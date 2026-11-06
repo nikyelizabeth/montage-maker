@@ -64,10 +64,10 @@ test('the main process wires owners and the lock path', () => {
   assert.match(src, /onWindowGone\(\(id\) => \{\s*releasePlayback\(id\)\s*dropWanted\(id\)/)
   // Views are destroyed while the key is still held: before the app lock drops it, before project and area keys go.
   // (G7: the extra Browser windows are remembered first, then every view window is destroyed without waiting for any of them.)
-  assert.match(src, /beforeLock: \(\) => \{\s*freezeBrowserWindows\(\)[^\n]*\s*closeViews\(\)/)
+  assert.match(src, /beforeLock: \(\) => \{\s*void stopRecordingSafely\('lock'\)[^\n]*\s*freezeBrowserWindows\(\)[^\n]*\s*closeViews\(\)/)
   assert.match(src, /forgetTextWorker\(\)\s*closeViews\(\)\s*keyring\.lock\(ids\)/)
   assert.match(src, /broadcast\('library:locked', domains\)\s*closeViews\(\)/)
-  assert.match(src, /shutdown \?\?= \(async \(\) => \{\s*(?:void saveLayout\(\)[^\n]*\s*)?(?:markExit\(\)\s*)?closeViews\(\)\s*(?:await shutBrowser\(\)[^\n]*\s*)?keyring\.lockAll\(\)/)
+  assert.match(src, /shutdown \?\?= \(async \(\) => \{\s*await stopRecordingSafely\(reason\)\s*(?:void saveLayout\(\)[^\n]*\s*)?(?:markExit\(\)\s*)?closeViews\(\)\s*(?:await shutBrowser\(\)[^\n]*\s*)?keyring\.lockAll\(\)/)
   // The app lock forgets what windows reported.
   assert.match(src, /releasePlayback\(\)\s*dropWanted\(\)/)
   const sec = readSource('src/main/security.ts')

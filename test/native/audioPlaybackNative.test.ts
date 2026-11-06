@@ -62,7 +62,7 @@ async function withFixture(frames: number, fn: (svc: AudioService, file: string,
     const file = path.join(dir, 'a.wav')
     writeFileSync(file, wavBytes(48000, pcm))
     assert.equal(await svc.ensureStarted(), true)
-    assert.equal(svc.protocolVersion, 4)
+    assert.equal(svc.protocolVersion, 5)
     await fn(svc, file, pcm)
   } finally {
     await svc.stop()

@@ -45,6 +45,19 @@ Sources: `docs/spec/architecture-readiness.md` (stages 1–7, constraints table,
 | L-26 | Preview sizes | proxy-sized | Preview design [repo] | Preview never decodes full 32K frames. | Stays. |
 | L-27 | Memory per frame at 32K | RGBA8 ≈ 2.4 GB, RGBA16F ≈ 4.8 GB, RGBA32F ≈ 9.7 GB | Arithmetic [hyp, from `architecture-readiness.md`] | Frame cannot be assumed to fit in VRAM. | Out-of-core tiles (deferred; needs an approved decision). |
 
+## E. Channel layouts and multichannel (DAW-C1, 1.6.6)
+Model values come from `src/shared/music/channelLayout.ts`. Device, file and codec rows are **planned**: nothing here changes behaviour yet.
+
+| ID | Limit | Value | Where | Reason / status | How to raise |
+|---|---|---|---|---|---|
+| L-28 | Channel count in the layout model | no maximum (discrete `count`: safe integer ≥ 1) | `channelLayout.ts` `discreteLayout`, `parseLayout` [repo] | Model rule (ADDENDUM-IMMERSIVE-AUDIO): limits come from devices, plugins, formats and CPU, not the model. Capacity is measured per device. | Not a model limit; add a row for each device, format or plugin ceiling. |
+| L-29 | Sample-rate value in the model | integer 8000..192000 Hz | `channelLayout.ts` `MIN_SAMPLE_RATE_HZ`, `MAX_SAMPLE_RATE_HZ` [repo] | Value only. Device support is checked in the DAW-B2 paths. L-04 (three copies of the rate list) is unchanged. | Raise after the model is reviewed. |
+| L-30 | Route gain | 0..4 (linear) | `channelLayout.ts` `MAX_ROUTE_GAIN` [repo] | Mirrors the audio graph gain bound (DAW-B3). | Same as the graph bound. |
+| L-31 | WAV channel mask | 18 named speaker positions (WAVEFORMATEXTENSIBLE) | Not in code yet [doc, to verify] | Many height layouts need unassigned channels plus layout metadata (ADM BWF or sidecar). | Planned for multichannel export (1.6.9). |
+| L-32 | Codec channel ceilings (Opus, AAC, MP3, FLAC) | see L-06; Opus with a mapping family can carry more [hyp] | `src/shared/audioQuality.ts` [repo] for L-06 | Per codec. The Opus figure is not verified. | Check the codec's own rules before raising any value. |
+| L-33 | Device channel modes | WASAPI shared: Windows speaker setup; exclusive and ASIO: raw interface channels | DAW-B2 paths [planned, untested beyond WASAPI shared] | Shared mode follows the speaker setup, raw modes have no speaker meaning (ADDENDUM). | Device tests in DAW-B2 and the multichannel recording task. |
+| L-34 | Plugin channel layouts (VST3) | plugin-specific | Not in code [todo] | Plugins vary in what they accept. | Negotiate per plugin in 1.6.8. |
+
 ## D. Process
 - Adding a hard limit anywhere in code means adding a row here in the same commit.
 - A row changes only with its reason and evidence. Estimates are marked [hyp]; measurements replace them when the hardware matrix runs (1.6.25).

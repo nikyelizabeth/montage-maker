@@ -6,7 +6,8 @@
  * After a rebuild the transport is stopped at the saved position: audio never starts by itself after a crash.
  * Electron-free; works with any `AudioService`.
  */
-import type { AudioReply, TransportAction } from '../shared/audioProtocol'
+import { validateRequest, type AudioReply, type TransportAction } from '../shared/audioProtocol'
+import { insertRequest, type MusicInsert } from '../shared/audioInserts'
 import { validateGraphDescription, type GraphDescription, type GraphTrack } from '../shared/audioGraph'
 import type { AudioService } from './audioService'
 
@@ -28,6 +29,8 @@ export class AudioEngineSession {
   private syncing = false
   private rebuilds = 0
   private lastRebuildError: string | null = null
+  /** Insert positions last set (key "track#pos"), resent after a rebuild. */
+  private readonly inserts = new Map<string, ReturnType<typeof insertRequest>>()
 
   private readonly service: AudioService
 
@@ -76,6 +79,29 @@ export class AudioEngineSession {
     return r
   }
 
+  /**
+   * DAW-C8: sets one insert position (`track` = graph track id or "@master"; `ins` null empties it). The session remembers
+   * every position so a restarted service gets the chains back with the graph; the reply carries `latencySamples` (chain total).
+   */
+  async setInsert(track: string, pos: number, ins: MusicInsert | null): Promise<AudioReply> {
+    const req = insertRequest(track, pos, ins)
+    const checked = validateRequest({ ...req, id: 0 })
+    if (!checked.ok) return fail(checked.error)
+    const key = `${track}#${pos}`
+    const remember = () => {
+      if (req.kind === 0) this.inserts.delete(key)
+      else this.inserts.set(key, req)
+    }
+    if (!this.ready()) {
+      remember()
+      return fail('engine not ready')
+    }
+    const { type, ...rest } = req
+    const r = await this.service.request({ type, ...rest })
+    if (r.ok) remember()
+    return r
+  }
+
   async transport(a: TransportAction): Promise<AudioReply> {
     if (!this.ready()) return fail('engine not ready')
     const r = await this.service.request({ type: 'transport', ...a })
@@ -99,7 +125,11 @@ export class AudioEngineSession {
           this.lastRebuildError = `graph: ${r.error}`
           return
         }
-        this.rebuilds++
+        for (const req of this.inserts.values()) {
+          const { type, ...rest } = req
+          const ir = await this.service.request({ type, ...rest })
+          if (!ir.ok) this.lastRebuildError = `insert ${req.track}#${req.pos}: ${ir.error}`
+        }
       }
       if (this.loop) {
         const r = await this.service.request({ type: 'transport', action: 'loop', ...this.loop })
@@ -109,6 +139,8 @@ export class AudioEngineSession {
         const r = await this.service.request({ type: 'transport', action: 'locate', position: this.position })
         if (!r.ok) this.lastRebuildError = `position: ${r.error}`
       }
+      // Publish completion only after all remembered state is restored, never after just setGraph.
+      if (this.graph && !this.lastRebuildError) this.rebuilds++
     } finally {
       this.syncing = false
     }

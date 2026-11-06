@@ -168,6 +168,11 @@ const api = {
   openRecent: (file: string): Promise<OpenedProject | LockedProjectFile | { error: string; gone?: boolean }> => ipcRenderer.invoke('project:openRecent', file),
   /** Projects with their own password. */
   project: {
+    audioOriginals: (domain: string | null): Promise<{ source: string; ref: string; hash: string; removedAt?: number }[]> => ipcRenderer.invoke('audio:protection:originals', domain),
+    audioMigrationFailure: (domain: string | null): Promise<string | null> => ipcRenderer.invoke('audio:protection:failure', domain),
+    pendingAudioProjects: (domain: string | null): Promise<number> => ipcRenderer.invoke('audio:protection:pending', domain),
+    showAudioOriginal: (domain: string | null, index: number): Promise<void> => ipcRenderer.invoke('audio:protection:showOriginal', domain, index),
+    removeAudioOriginals: (domain: string | null): Promise<{ removed: string[]; retained: string[] }> => ipcRenderer.invoke('audio:protection:removeOriginals', domain),
     unlockFile: (file: string, password: string): Promise<OpenedProject | { error: string }> => ipcRenderer.invoke('project:unlockFile', file, password),
     recoverFile: (file: string, recoveryKey: string, next: string): Promise<OpenedProject | { error: string }> =>
       ipcRenderer.invoke('project:recoverFile', file, recoveryKey, next),
@@ -604,6 +609,9 @@ const api = {
     /** Saved device choice only (reads the file; never starts the engine). */
     savedPrefs: (): Promise<unknown> => ipcRenderer.invoke('audio:savedPrefs'),
     debugUnplug: (plugged: boolean): Promise<unknown> => ipcRenderer.invoke('audio:debugUnplug', plugged),
+    /** Test hooks only: manual null clock with a test input of `channels` channels / advance it by `frames`. */
+    debugNull: (channels: number): Promise<unknown> => ipcRenderer.invoke('audio:debugNull', channels),
+    debugAdvance: (frames: number): Promise<unknown> => ipcRenderer.invoke('audio:debugAdvance', frames),
     onState: (cb: (s: unknown) => void): (() => void) => listen('audio:state', cb),
     onMeters: (cb: (m: unknown) => void): (() => void) => listen('audio:meters', cb),
     /** Playback (DAW-B7d2). References only; replies are `{ ok, ... }`. */
@@ -614,6 +622,23 @@ const api = {
       transport: (action: unknown): Promise<unknown> => ipcRenderer.invoke('audio:transport', action),
       setReports: (hz: number): Promise<unknown> => ipcRenderer.invoke('audio:transportReports', hz),
       onTransportState: (cb: (s: unknown) => void): (() => void) => listen('audio:transportState', cb)
+    },
+    /** Input recording (DAW-C2b). `available` is false in a normal build until the capture sink exists (DAW-C5): then show no record controls. */
+    rec: {
+      available: (): Promise<unknown> => ipcRenderer.invoke('audio:rec:available'),
+      configure: (tracks: number[][]): Promise<unknown> => ipcRenderer.invoke('audio:rec:configure', tracks),
+      track: (track: number, change: { armed?: boolean; gain?: number; monitor?: 'off' | 'software' }): Promise<unknown> => ipcRenderer.invoke('audio:rec:track', track, change),
+      /** `opts`: punch/loop window (timeline samples), `playFrom` (pre-roll) and `play` (default true: the transport runs with the take). */
+      start: (opts?: { window?: { punchIn?: number; punchOut?: number; loopStart?: number; loopEnd?: number }; playFrom?: number; play?: boolean }): Promise<unknown> => ipcRenderer.invoke('audio:rec:start', opts),
+      stop: (): Promise<unknown> => ipcRenderer.invoke('audio:rec:stop'),
+      status: (): Promise<unknown> => ipcRenderer.invoke('audio:rec:status'),
+      /** DAW-C5: takes that did not end normally. Reply `{ ok, takes: [{ id, createdAt, seconds, tracks, problems, locked }] }`. */
+      recoverable: (): Promise<unknown> => ipcRenderer.invoke('audio:rec:recoverable'),
+      keep: (id: string): Promise<unknown> => ipcRenderer.invoke('audio:rec:keep', id),
+      discard: (id: string): Promise<unknown> => ipcRenderer.invoke('audio:rec:discard', id),
+      onStatus: (cb: (s: unknown) => void): (() => void) => listen('audio:rec:status', cb),
+      /** DAW-C9: a take was stopped by lock, logout or device disconnect. `{ reason, message }`; the audio is kept as a recoverable take. */
+      onNotice: (cb: (n: unknown) => void): (() => void) => listen('audio:rec:notice', cb)
     },
     /** Offline WAV render (DAW-B8): a job in the Jobs list. Main asks for the file (save dialog). Reply `{ ok, id, file }`, `{ ok: false, cancelled: true }` or `{ ok: false, error }`. */
     render: {

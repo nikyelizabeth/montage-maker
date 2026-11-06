@@ -1,12 +1,57 @@
 // Builds native/audio-service (JUCE) with CMake + the installed MSVC. Output: native/audio-service/build/Release/mm-audio-service.exe
 import { spawnSync } from 'node:child_process'
+import { copyFileSync, existsSync, mkdirSync } from 'node:fs'
+import path from 'node:path'
 
-const run = (args) => {
-  const r = spawnSync('cmake', args, { stdio: 'inherit', shell: false })
+const run = (args, env = process.env) => {
+  const r = spawnSync('cmake', args, { encoding: 'utf8', shell: false, env, maxBuffer: 16 * 1024 * 1024, windowsHide: true })
+  if (r.stdout) process.stdout.write(r.stdout)
+  if (r.stderr) process.stderr.write(r.stderr)
+  return r
+}
+const requireSuccess = (r, what) => {
   if (r.error || r.status !== 0) {
-    console.error(`cmake ${args.join(' ')} failed${r.error ? `: ${r.error.message}` : ` (exit ${r.status})`}`)
+    console.error(`${what} failed${r.error ? `: ${r.error.message}` : ` (exit ${r.status})`}`)
     process.exit(r.status || 1)
   }
 }
-run(['-S', 'native/audio-service', '-B', 'native/audio-service/build'])
-run(['--build', 'native/audio-service/build', '--config', 'Release'])
+const source = 'native/audio-service'
+const build = `${source}/build`
+const configured = run(['-S', source, '-B', build])
+const output = `${configured.stdout ?? ''}\n${configured.stderr ?? ''}`
+if (configured.status === 0) {
+  requireSuccess(run(['--build', build, '--config', 'Release']), 'native build')
+} else if (process.platform === 'win32' && /MSB4184/.test(output) && /Microsoft SDKs/.test(output) && /denied/i.test(output)) {
+  // MSBuild enumerates per-user SDK folders even when the system Windows SDK is selected.
+  // A restricted account can still build everything with the same installed MSVC through Ninja.
+  const vswhere = path.join(process.env['ProgramFiles(x86)'] ?? 'C:/Program Files (x86)', 'Microsoft Visual Studio/Installer/vswhere.exe')
+  const found = spawnSync(vswhere, ['-latest', '-products', '*', '-requires', 'Microsoft.VisualStudio.Component.VC.Tools.x86.x64', '-property', 'installationPath'], { encoding: 'utf8', windowsHide: true })
+  const installation = found.status === 0 ? found.stdout.trim() : ''
+  const devCmd = path.join(installation, 'Common7/Tools/VsDevCmd.bat')
+  const ninja = path.join(installation, 'Common7/IDE/CommonExtensions/Microsoft/CMake/Ninja/ninja.exe')
+  if (!installation || /[&|<>^%"\r\n]/.test(installation) || !existsSync(devCmd) || !existsSync(ninja)) requireSuccess(configured, 'native configure (no installed MSVC/Ninja fallback)')
+  console.log('Per-user SDK discovery is restricted; rebuilding all native targets with installed MSVC/Ninja.')
+  // Capture setup variables in memory; never print the environment (it may contain credentials).
+  const setup = spawnSync(process.env.ComSpec ?? 'cmd.exe', ['/d', '/s', '/c', `""${devCmd}" -no_logo -arch=x64 -host_arch=x64 && set"`], { encoding: 'utf8', windowsHide: true, windowsVerbatimArguments: true, maxBuffer: 8 * 1024 * 1024 })
+  if (setup.error || setup.status !== 0) {
+    console.error('Could not initialize the installed MSVC environment.')
+    if (setup.error) console.error(setup.error.message)
+    if (setup.stderr) console.error(setup.stderr.trim())
+    process.exit(1)
+  }
+  const env = { ...process.env }
+  for (const line of setup.stdout.split(/\r?\n/)) {
+    const at = line.indexOf('=')
+    if (at > 0) env[line.slice(0, at)] = line.slice(at + 1)
+  }
+  for (const key of ['CMAKE_GENERATOR_PLATFORM', 'CMAKE_GENERATOR_TOOLSET', 'CMAKE_GENERATOR_INSTANCE']) delete env[key]
+  const ninjaBuild = `${source}/build-ninja`
+  requireSuccess(run(['-S', source, '-B', ninjaBuild, '-G', 'Ninja', `-DCMAKE_MAKE_PROGRAM=${ninja}`, '-DCMAKE_BUILD_TYPE=Release'], env), 'MSVC/Ninja configure')
+  requireSuccess(run(['--build', ninjaBuild, '--config', 'Release', '--parallel', '4'], env), 'MSVC/Ninja build')
+  // Publish the usual development/packaging paths only after every target built successfully.
+  const destination = path.join(build, 'Release')
+  const binaries = ['mm-audio-service.exe', 'mm-rt-test.exe', 'mm-rec-test.exe', 'mm-dsp-test.exe']
+  for (const name of binaries) if (!existsSync(path.join(ninjaBuild, 'Release', name))) throw new Error(`Native output missing: ${name}`)
+  mkdirSync(destination, { recursive: true })
+  for (const name of binaries) copyFileSync(path.join(ninjaBuild, 'Release', name), path.join(destination, name))
+} else requireSuccess(configured, 'native configure')

@@ -12,6 +12,57 @@ If this file and the directive disagree about detail, the directive and the orig
 
 ## Release order
 
+Owner-approved suite-first order (2026-11-06) supersedes the historical 1.6.10+ map below. Source: [owner decision](roadmap/OWNER-REORDER-2026-11-06.txt). Published releases and 1.6.6-1.6.9 are unchanged; all held requirements remain. Shared foundations precede studio depth; 1.6.16 is stabilization only. Original addenda are preserved verbatim and their old release references resolve through the owner's mapping.
+
+| Release | Content |
+|---|---|
+| 1.6.10 | Documents workspace and shared scripts/lyrics/text. |
+| 1.6.11 | Shared AI providers/model manager, enhancement foundation, analysis cache, scene/shot detection (NF-3), local runtimes. |
+| 1.6.12 | Capture engine, screenshots/crop/frame extraction and region recording; shared with Library and Live. |
+| 1.6.13 | Shared colour, LUTs, scopes and HDR/wide gamut for Video, Image and Live. |
+| 1.6.14 | Shared effects/motion library for all studios. |
+| 1.6.15 | Shared layers, masks and compositing; GPU prototype decision first; offline/cached paths permitted. |
+| 1.6.16 | Stabilization only: bugs, performance, docs and test gaps across foundations; no new features. |
+| 1.6.17 | Advanced timeline part 1: ripple/roll/slip/slide, J/L, tracks, shortcuts and history; rational frame timing. |
+| 1.6.18 | Advanced timeline part 2: compound clips, multiple timelines and multicam; project migration gate. |
+| 1.6.19 | Captions/text/templates, text-based editing (NF-2), podcast/interview mode (NF-8). |
+| 1.6.20 | Audio/ElevenLabs, authoritative mix migration, Auto Montage (NF-1) and spectral repair (NF-7). |
+| 1.6.21 | Advanced AI enhancement, interpolation/restoration, voice isolation, smart reframe and AI project operations/routing. |
+| 1.6.22 | Motion tracking (NF-4) and local reviewed privacy redaction (NF-5). |
+| 1.6.23 | Export, persistent render queue and batch formats (NF-9), extended/8K/10-bit delivery. |
+| 1.6.24 | Connect Explorer integration. |
+| 1.6.25 | Connect Chrome/native messaging, watch folders and Browser capture. |
+| 1.6.26 | Project management, local review (NF-10), extensions (NF-11), collect/archive (NF-12). |
+| 1.6.27 | Final polish, full held-task/feature audit, i18n/help completion and three-platform/hardware matrix. |
+| 1.7.x | Live Studio, including NF-13 screen/webcam recording and teleprompter in 1.7.0. |
+| 1.8.x | Image Studio, reusing finished shared foundations. |
+| 1.9.x | Commercial readiness, licensing/signing and platform beta decisions; purchases require owner. |
+
+PQ-1/PQ-2/PQ-3/PQ-5 foundation remains in 1.6.7; Linux/macOS beta artifacts start in 1.6.8; PQ-4 starts in 1.6.9. Progressive PQ-3/PQ-4 extraction/help and PQ-5 matrix completion move to 1.6.27. Both 1.6.9 and 1.6.18 require atomic backed-up migration, old-format round-trip and safe newer-version refusal tests.
+
+### Historical release map and addendum placement (superseded 2026-11-06)
+
+Platform quality and new-feature addenda are preserved unchanged in [platform quality](roadmap/ADDENDUM-PLATFORM-QUALITY-2026-11-05.txt) and [new features](roadmap/ADDENDUM-FEATURES-2026-11-05.txt). Their original release numbers below will be mapped by the separately queued owner-approved suite-order documentation task; no approved requirement is removed.
+
+- 1.6.7: PQ-1 local crash diagnostics and reviewable bundle; no automatic upload.
+- 1.6.7 before Combined: PQ-2 atomic migrations and rolling encrypted backups with restore-as-copy.
+- 1.6.7 and every release through 1.6.25: PQ-3 i18n foundation, English extraction and pseudo-locale checks.
+- 1.6.9 and every studio through 1.6.25: PQ-4 local help, onboarding and licensed sample copies.
+- 1.6.7/1.6.8/1.6.25/1.9: PQ-5 free three-platform CI, Linux/macOS beta artifacts, hardware audit and signing decision; refuse weak Linux credential storage.
+- 1.6.9: NF-6 key/chord/tempo confidence and editable analysis.
+- 1.6.12: NF-3 offline scene/shot detection with frame fixtures.
+- 1.6.20: NF-1 deterministic Auto Montage through undoable operations.
+- 1.6.20: NF-7 nondestructive spectral repair with measured fixtures.
+- 1.6.21: NF-2 transcript-based editing with encrypted word timing.
+- 1.6.21: NF-8 two-speaker podcast/interview workflow.
+- 1.6.22: NF-4 point/planar motion tracking and manual correction.
+- 1.6.22: NF-5 local tracked privacy redaction with mandatory review.
+- 1.6.23: NF-9 persistent multi-output render queue and batch export.
+- 1.6.24: NF-10 local review packages and timestamped feedback.
+- 1.6.24: NF-11 sandboxed permission-scoped extension API.
+- 1.6.24: NF-12 collect/archive with encrypted protected packages.
+- 1.7.0: NF-13 screen/webcam recording and Documents teleprompter.
+
 | Release | Content |
 |---|---|
 | 1.6.1 | Finish and release (no new features). |

@@ -131,7 +131,8 @@ import { checkInputs, clearRenderCache, removeRenderParts } from './render'
 import { estimateSnapshot, forgetPerfHistory, sampleSnapshot } from './estimate'
 import { probeOverlayFiles } from './overlays'
 import { stopAudioService } from './audioService'
-import { registerAudioIpc } from './audioIpc'
+import { activeAudioProtectionDomain, registerAudioIpc, setRecordingIdleListener, setRecordingProjectDomain, stopRecordingSafely, withIdleRecording, withStoppedRecording } from './audioIpc'
+import { audioMigrationFailure, audioOriginals, domainOwnsAudio, pendingAudioProjects, queueMusicAudio, removeAudioOriginals, serializeAudioProtection, setAudioMigrationGate } from './audioProtectionMigration'
 import { cancelRenders, registerAudioPlaybackIpc, resetPlayback } from './audioPlaybackIpc'
 import { closeTextWorker,FONT_EXTS, forgetTextWorker, readFontFile } from './textRender'
 import { benchProgress, cancelBenchmark, initBenchmark, lastBenchmark, loadBenchmarkHint, runBenchmark } from './benchmark'
@@ -192,6 +193,7 @@ import {
   newProjectRecoveryKey,
   openProjectIds,
   protectProject,
+  queueProfileAudioProtection,
   readProject,
   readSession,
   recoverProjectFile,
@@ -324,6 +326,7 @@ import {
   isThumbnailPath,
   proxiesDir,
   readProjectFile,
+  readWipeIndex,
   readThumbnail,
   renderCacheDir,
   thumbsDir,
@@ -398,6 +401,11 @@ function profileUserDataPath(): string {
   return userDataFor(r, app.getPath('appData'), DATA_FOLDER, profilesRoot)
 }
 setDataDir(app.getPath('userData'))
+setAudioMigrationGate(withIdleRecording)
+setRecordingIdleListener(() => {
+  void readSession().catch(() => {})
+  if (isEncrypted()) void queueProfileAudioProtection().catch(() => {})
+})
 configureAudit(app.getPath('userData'))
 setSealer({ available: () => safeStorage.isEncryptionAvailable(), seal: (t) => safeStorage.encryptString(t), unseal: (b) => safeStorage.decryptString(b) })
 // Isolated runs (MONTAGE_USER_DATA) may move the clock to check time-based security rules.
@@ -566,6 +574,8 @@ async function openedProject(file: string, read: ReadProject): Promise<OpenedPro
   await updateWipeIndex({ addProjects: [file], media: project.media.map((m) => m.path) })
   void noteLibraryUse(file, project, !!read.protection)
   if (read.protection) openProjectJobs(read.protection.id)
+  setRecordingProjectDomain(read.protection?.id ?? null)
+  if (isEncrypted()) void queueProfileAudioProtection().catch(() => {})
   lockedFiles.delete(file)
   const readOnly = newerFileReason(read.value)
   return { project, filePath: file, protection: read.protection, ...(readOnly ? { readOnly } : {}) }
@@ -593,7 +603,8 @@ async function writeProjectTo(file: string, saved: Project, protection: DomainRe
     if (old === null || isLegacyProject(old) || musicNeedsMigration((old as { music?: unknown }).music)) await backupProjectFile(file)
   }
   if (protection) await writeProtectedProject(file, project, protection)
-  else await writeProjectFile(file, project, plain)
+  else if (!plain && isEncrypted()) await queueMusicAudio(project, APP_DOMAIN, (next) => writeProjectFile(file, next, false), true, `file:${file}`)
+  else await serializeAudioProtection(() => writeProjectFile(file, project, plain))
   await updateWipeIndex({ addProjects: [file], media: project.media.map((m) => m.path) })
 }
 
@@ -616,6 +627,15 @@ function flushWindow(): Promise<void> {
 /** Locks protected projects: autosave first, their exports pause and seal, then the keys go. */
 async function lockProjects(ids: string[]): Promise<void> {
   if (!ids.length) return
+  if (ids.includes(activeAudioProtectionDomain() ?? '')) return withStoppedRecording(async () => {
+    resetPlayback()
+    cancelRenders()
+    await stopAudioService()
+    await finishProjectLocks(ids)
+  })
+  await finishProjectLocks(ids)
+}
+async function finishProjectLocks(ids: string[]): Promise<void> {
   await flushWindow()
   for (const id of ids) await closeProjectJobs(id)
   forgetTextWorker()
@@ -1052,6 +1072,7 @@ function registerIpc(): void {
     // The next autosave rewrites it in the new format; keep the old one first.
     if (!read.protection && (read.raw as { version?: number }).version !== session?.version) await backupAppFile('session')
     if (session && read.protection) openProjectJobs(read.protection.id)
+    if (session) setRecordingProjectDomain(read.protection?.id ?? null)
     return session && { ...session, protection: read.protection }
   }
   handle('session:get', async () => sessionFrom(await readSession()))
@@ -1065,6 +1086,7 @@ function registerIpc(): void {
   })
   handle('session:set', async (_e, data: SessionData) => {
     await writeSession(data)
+    setRecordingProjectDomain(data.protection?.id ?? null)
     const p = data.project
     await updateWipeIndex({ media: [...p.media.map((m) => m.path), ...p.audio.map((a) => a.path)] })
   })
@@ -1095,11 +1117,12 @@ function registerIpc(): void {
     opsApprovals.clear()
     if (act.pauseAndLock) {
       // The ordinary shutdown: keys dropped, jobs saved and stopped, staging removed. The picker starts once that is done.
-      await shutDown().catch(() => {})
+      await shutDown('logout').catch(() => {})
       startPickerProcess()
       app.quit()
       return { ok: true, lingering: false }
     }
+    await stopRecordingSafely('logout')
     await beginLinger()
     startPickerProcess()
     return { ok: true, lingering: true }
@@ -1317,7 +1340,15 @@ function registerIpc(): void {
     const bad = securityRefusal(await readPrivacy(app.getPath('userData')), change)
     return bad ? { ok: false, error: bad } : null
   }
-  handle('security:setPrimary', async (_e, auth: string, mode: LockMode, secret: string) => (await privacyRefusal({ kind: 'lock', mode })) ?? setPrimary(str(auth), mode, str(secret)), true)
+  handle('security:setPrimary', async (_e, auth: string, mode: LockMode, secret: string) => {
+    const refusal = await privacyRefusal({ kind: 'lock', mode })
+    if (refusal) return refusal
+    const change = async () => {
+      if (mode === 'off' && getDataKey() && await domainOwnsAudio(APP_DOMAIN)) return { ok: false as const, error: 'The app lock still protects encrypted recordings or mixes. Keep the lock so their key is not lost. Removing audio protection needs a verified copy workflow that is not available yet.' }
+      return setPrimary(str(auth), mode, str(secret))
+    }
+    return mode === 'off' ? serializeAudioProtection(() => withIdleRecording(change)) : change()
+  }, true)
   handle('security:setMaster', (_e, auth: string, value: string | null) => (isGuestRole() ? { ok: false as const, error: 'A guest session has no app lock.' } : null) ?? setMaster(str(auth), value === null ? null : str(value)))
   handle('security:newRecoveryKey', (_e, auth: string) => newRecoveryKey(str(auth)))
   handle('security:removeRecoveryKey', (_e, auth: string) => removeRecoveryKey(str(auth)))
@@ -1358,7 +1389,13 @@ function registerIpc(): void {
   handle('security:clearLog', (_e, auth: string) => clearSecurityLog(str(auth)))
   handle('security:dismissAlert', () => dismissAlert())
   handle('security:ackClose', () => ackCloseProject())
-  handle('security:setEncrypted', async (_e, auth: string, on: boolean) => (await privacyRefusal({ kind: 'encrypt', on: !!on })) ?? setEncrypted(str(auth), !!on))
+  handle('security:setEncrypted', async (_e, auth: string, on: boolean) => {
+    const refusal = await privacyRefusal({ kind: 'encrypt', on: !!on })
+    if (refusal) return refusal
+    const result = await serializeAudioProtection(() => withIdleRecording(() => setEncrypted(str(auth), !!on)))
+    if (result.ok && on) void readWipeIndex().then((index) => queueProfileAudioProtection(index.projects)).catch(() => {})
+    return result
+  })
 
   handle('fonts:pick', async () => {
     const res = await dialog.showOpenDialog(win!, {
@@ -2032,14 +2069,42 @@ function registerIpc(): void {
   })
   handle('project:protect', async (_e, password: string, recovery: boolean, filePath: string | null) => {
     const file = filePath ? str(filePath) : null
-    const made = await protectProject(str(password), !!recovery, file)
+    const made = await serializeAudioProtection(() => withIdleRecording(() => protectProject(str(password), !!recovery, file)))
+    setRecordingProjectDomain(made.record.id)
     await protectProjectJobs(made.record.id, file)
+    if (file) await readProject(file)
     return made
+  })
+  const audioDomain = (raw: unknown): string => {
+    if (raw === null) return APP_DOMAIN
+    if (typeof raw !== 'string' || !/^[0-9a-f]{32}$/.test(raw) || raw === APP_DOMAIN) throw new Error('Invalid project audio domain.')
+    return raw
+  }
+  handle('audio:protection:originals', (_e, domain: unknown) => audioOriginals(audioDomain(domain)))
+  handle('audio:protection:failure', (_e, domain: unknown) => audioMigrationFailure(audioDomain(domain)))
+  handle('audio:protection:pending', async (_e, domain: unknown) => audioDomain(domain) === APP_DOMAIN && isEncrypted() ? (await pendingAudioProjects()).length : 0)
+  handle('audio:protection:showOriginal', async (_e, domain: unknown, index: unknown) => {
+    const originals = (await audioOriginals(audioDomain(domain))).filter((x) => !x.removedAt)
+    if (!Number.isInteger(index) || Number(index) < 0 || Number(index) >= originals.length) throw new Error('Invalid original recording.')
+    shell.showItemInFolder(originals[Number(index)]!.source)
+  })
+  handle('audio:protection:removeOriginals', async (_e, domain: unknown) => {
+    const id = audioDomain(domain)
+    const originals = (await audioOriginals(id)).filter((x) => !x.removedAt)
+    if (!originals.length) return { removed: [], retained: [] }
+    const result = await dialog.showMessageBox(win!, {
+      type: 'warning', title: 'Remove unencrypted originals?',
+      message: `Remove ${originals.length} unencrypted original recording${originals.length === 1 ? '' : 's'}?`,
+      detail: 'Any other project still using these originals will show missing media; you can relink it. Only originals with a verified encrypted copy will be removed. Deleting files is not a secure wipe, especially on SSDs.',
+      buttons: ['Cancel', 'Remove unencrypted originals'], defaultId: 0, cancelId: 0, noLink: true
+    })
+    return result.response === 1 ? removeAudioOriginals(id, true) : { removed: [], retained: [] }
   })
   handle('project:unprotect', async (_e, record: unknown, password: string, filePath: string | null) => {
     const r = projectRecord(record)
-    if (!(await unprotectProject(r, str(password), filePath ? str(filePath) : null))) return wrongPassword
+    if (!(await serializeAudioProtection(() => withIdleRecording(() => unprotectProject(r, str(password), filePath ? str(filePath) : null))))) return wrongPassword
     unprotectProjectJobs(r.id)
+    setRecordingProjectDomain(null)
     return { ok: true }
   })
   /**
@@ -2053,10 +2118,10 @@ function registerIpc(): void {
     keyring.lock([target])
   })
   handle('project:changePassword', async (_e, record: unknown, current: string, next: string, filePath: string | null) => {
-    const updated = await changeProjectPassword(projectRecord(record), str(current), str(next), filePath ? str(filePath) : null)
+    const updated = await serializeAudioProtection(() => changeProjectPassword(projectRecord(record), str(current), str(next), filePath ? str(filePath) : null))
     return updated ? { record: updated } : wrongPassword
   })
-  handle('project:newRecoveryKey', (_e, record: unknown, filePath: string | null) => newProjectRecoveryKey(projectRecord(record), filePath ? str(filePath) : null))
+  handle('project:newRecoveryKey', (_e, record: unknown, filePath: string | null) => serializeAudioProtection(() => newProjectRecoveryKey(projectRecord(record), filePath ? str(filePath) : null)))
   handle('project:lock', (_e, id: string) => lockProjects(openProjectIds().filter((x) => x === str(id))))
   /** The window's answer to `project:flush`; works while the app is locking, for protected autosaves only. */
   handle(
@@ -2412,8 +2477,11 @@ app.whenReady().then(async () => {
     // The window's own memory (project, recent list, Library) is dropped by reloading it, so neither side of a decoy session can show the other.
     onDecoyChange: () => win?.webContents.reloadIgnoringCache(),
     beforeLock: () => {
+      void stopRecordingSafely('lock').finally(() => stopAudioService()) // pins the recording key before keys go; flush before service shutdown
       freezeBrowserWindows() // the extra Browser windows are destroyed next; remember them first
       closeViews()
+      resetPlayback()
+      cancelRenders()
       // Pending Browser changes are written while the key is still held; then every page is destroyed.
       void flushBrowser().finally(forgetBrowser)
       closeBrowserViews()
@@ -2451,6 +2519,7 @@ app.whenReady().then(async () => {
         if (isEncrypted()) void clearProxies()
         else cancelProxies()
       } else {
+        if (isEncrypted()) void queueProfileAudioProtection().catch(() => {})
         void sendPendingProject()
         void flushHardwareCache()
         void ensureSettings().then(async (s) => {
@@ -2479,6 +2548,7 @@ app.whenReady().then(async () => {
     decryptAll
   })
   await ensureSettings()
+  if (isEncrypted() && !isLocked()) void readWipeIndex().then((index) => queueProfileAudioProtection(index.projects)).catch(() => {})
   void cleanStaleWork()
   // Work folders of other profiles are removed only when their owner is gone (never a live process's).
   if (lockEnabled()) void sweepDeadProfileWork(os.tmpdir(), WORK_FOLDER, getRole().kind === 'profile' ? (getRole() as { folderId: string }).folderId : null, (id) => isAlive(guardName(id)))
@@ -2536,6 +2606,7 @@ app.whenReady().then(async () => {
       broadcast('library:locked', domains)
       closeViews()
       resetPlayback()
+      cancelRenders()
       void stopAudioService() // the service must not outlive the unlocked profile; a music workspace starts it again lazily
     },
     pauseJobs: pauseJobsReading,
@@ -2630,9 +2701,10 @@ app.whenReady().then(async () => {
  */
 let shutdown: Promise<void> | null = null
 let shutdownDone = false
-function shutDown(): Promise<void> {
+function shutDown(reason: 'quit' | 'logout' = 'quit'): Promise<void> {
   markQuitting()
   shutdown ??= (async () => {
+    await stopRecordingSafely(reason)
     void saveLayout() // reads the open windows before closeViews() destroys them
     markExit()
     closeViews()

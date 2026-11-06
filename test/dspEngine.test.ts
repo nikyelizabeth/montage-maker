@@ -1,0 +1,21 @@
+// Runs the native built-in processor tests (native/audio-service/test/dsp_test.cpp, DAW-C8; no JUCE, no device): EQ response,
+// high/low pass slopes, compressor curve, limiter ceiling and latency, gate, delay and reverb tails, bypass and dry/wet,
+// identical output for two runs and for 64/480/4096 frame blocks, and "no allocation in render" with every processor active.
+// Skipped (with the reason) when the native test program has not been built (`npm run build:native`).
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import fs from 'node:fs'
+import path from 'node:path'
+import test from 'node:test'
+
+const exe = path.join(process.cwd(), 'native', 'audio-service', 'build', 'Release', process.platform === 'win32' ? 'mm-dsp-test.exe' : 'mm-dsp-test')
+const skip = fs.existsSync(exe) ? false : 'native dsp test program not built (npm run build:native)'
+
+test('native processors: all headless tests pass', { skip, timeout: 55000 }, () => {
+  const r = spawnSync(exe, [], { encoding: 'utf8', timeout: 50000 })
+  const out = `${r.stdout ?? ''}${r.stderr ?? ''}`
+  assert.equal(r.status, 0, out)
+  assert.match(out, /ALL PASSED/)
+  for (const part of ['eq response', 'high/low pass', 'compressor curve', 'limiter ceiling and latency', 'gate', 'delay tail', 'reverb tail', 'insert chain'])
+    assert.ok(out.includes(part), `ran: ${part}`)
+})

@@ -5,6 +5,7 @@ import { layoutLabel, parseResolution } from '../../shared/montage/layouts'
 import { insertedLabel } from '../../shared/montage/scenes'
 import { isPanel, isSection, PANEL_TITLES, VIEW_READY, type PanelId } from '../../shared/workspace'
 import { BrowserView } from './components/BrowserView'
+import { TransportBar } from './components/music/TransportBar'
 import { TimelineView } from './components/TimelineView'
 import { JobsBody, MixerBody, SectionsBody, sectionTitle } from './components/ViewPanels'
 import { startViewMode, useShared, viewRedo, viewUndo } from './store/viewReplica'
@@ -64,6 +65,9 @@ function Body({ panel, section }: { panel: PanelId; section?: string }): React.J
       return <MixerBody />
     case 'jobs':
       return <JobsBody />
+    case 'transport':
+      return <TransportBar sampleRate={48000} engineReady />
+    // arrangement and musicMixer are registered but not view-ready: their editing goes through intents (not built yet)
     default:
       return null
   }

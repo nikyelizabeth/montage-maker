@@ -23,8 +23,8 @@ test('unknown and disabled kinds in a saved layout are ignored without a crash',
   assert.deepEqual(parseLayout(text).map((w) => w.panel), ['timeline'])
   assert.deepEqual(openableKeys(['mixer', 'pianoRoll', 'properties:sound', 'properties:bogus', 5, 'mixer', null]), ['mixer', 'properties:sound'])
   assert.deepEqual(openableKeys('x'), [])
-  const s = normalizeStudios({ music: { mode: 'advanced', quick: lay(300), advanced: lay(400), detached: ['arrangement', 'library'] } })
-  assert.deepEqual(s?.music?.detached, ['library'])
+  const s = normalizeStudios({ music: { mode: 'advanced', quick: lay(300), advanced: lay(400), detached: ['arrangement', 'pianoRoll', 'library'] } })
+  assert.deepEqual(s?.music?.detached, ['arrangement', 'library'])
 })
 
 test('each workspace keeps its own detached windows and layout; switching never touches the project', () => {

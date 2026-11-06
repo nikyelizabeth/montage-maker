@@ -31,6 +31,7 @@ import {
   openRule,
   OpenPanels,
   PANEL_TITLES,
+  VIEW_READY,
   parseKey,
   parseLayout,
   serializeLayout,
@@ -204,6 +205,7 @@ export function popOut(key: unknown, from?: SavedWindow): boolean {
   if (!hooks || !k || typeof key !== 'string') return false
   if (hooks.isLocked()) return false
   const { panel, section } = k
+  if (!VIEW_READY.includes(panel)) return false
   const rule = openRule([...wins.keys()].filter((o) => wins.get(o) && !wins.get(o)!.isDestroyed()), key)
   if (!rule.allowed) {
     const w = rule.focus ? wins.get(rule.focus) : undefined

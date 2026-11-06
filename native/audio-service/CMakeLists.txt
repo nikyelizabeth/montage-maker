@@ -40,6 +40,22 @@ set_target_properties(mm_rt_test PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
     OUTPUT_NAME "mm-rt-test")
 
+# Built-in processor tests (DAW-C8): plain C++17, deterministic fixtures. Run: build/Release/mm-dsp-test.exe
+add_executable(mm_dsp_test test/dsp_test.cpp)
+target_include_directories(mm_dsp_test PRIVATE src)
+set_target_properties(mm_dsp_test PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release"
+    RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
+    OUTPUT_NAME "mm-dsp-test")
+
+# Recording core tests (DAW-C2): plain C++17, simulated input. Run: build/Release/mm-rec-test.exe
+add_executable(mm_rec_test test/rec_test.cpp)
+target_include_directories(mm_rec_test PRIVATE src)
+set_target_properties(mm_rec_test PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release"
+    RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
+    OUTPUT_NAME "mm-rec-test")
+
 # Output: native/audio-service/build/Release/mm-audio-service.exe (single-config layout for packaging).
 set_target_properties(mm_audio_service PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release"

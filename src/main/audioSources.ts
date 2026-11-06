@@ -13,6 +13,9 @@ import { readableFromEncrypted } from './audioProtected'
 import { cacheDir, openEncrypted, resolveProtected } from './library/access'
 import { keyring } from './keyring'
 import createPeaksWorker from './workers/peaks-worker?nodeWorker'
+import { isProtectedAudioRef } from '../shared/protectedAudio'
+import { protectedAudioInput, protectedAudioKey, protectedAudioPaths } from './protectedAudioStore'
+import { activeAudioProtectionDomain } from './audioIpc'
 
 export interface PeakRequest {
   /** Media reference: a validated local path or an `mmlib:` reference. */
@@ -26,6 +29,21 @@ export interface PeakRequest {
 }
 
 export async function peaksFor(r: PeakRequest): Promise<PeakData> {
+  if (isProtectedAudioRef(r.ref)) {
+    const p = protectedAudioPaths(r.ref)
+    const st = await stat(p.file)
+    const input = await protectedAudioInput(r.ref, r.signal)
+    try {
+      return await getPeaks({
+        bin: FFMPEG, input, mediaId: r.mediaId,
+        fingerprint: { size: st.size, mtimeMs: st.mtimeMs }, sampleRate: r.sampleRate, sourceChannels: r.sourceChannels,
+        store: encryptedPeakStore(p.peaks, p.domain, () => protectedAudioKey(p.domain)),
+        createWorker: () => createPeaksWorker({}), signal: r.signal
+      })
+    } finally {
+      if ('stream' in input) input.stream.destroy()
+    }
+  }
   if (isProtectedPath(r.ref)) {
     const p = await resolveProtected(r.ref)
     if (!p) throw new Error('This item is in a locked protected folder. Unlock it in the Library first.')
@@ -40,8 +58,15 @@ export async function peaksFor(r: PeakRequest): Promise<PeakData> {
     })
   }
   const st = await stat(r.ref)
+  const plain = plainPeakStore(r.plainCacheDir)
   return getPeaks({
     bin: FFMPEG, input: { path: path.resolve(r.ref) }, mediaId: r.mediaId, fingerprint: { size: st.size, mtimeMs: st.mtimeMs },
-    sampleRate: r.sampleRate, sourceChannels: r.sourceChannels, store: plainPeakStore(r.plainCacheDir), createWorker: () => createPeaksWorker({}), signal: r.signal
+    sampleRate: r.sampleRate, sourceChannels: r.sourceChannels,
+    store: {
+      get: (key) => activeAudioProtectionDomain() ? Promise.resolve(null) : plain.get(key),
+      // Re-check at completion too: a decode started before protection must not recreate a swept plaintext cache.
+      put: (key, data, prefix) => activeAudioProtectionDomain() ? Promise.resolve() : plain.put(key, data, prefix)
+    },
+    createWorker: () => createPeaksWorker({}), signal: r.signal
   })
 }

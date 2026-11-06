@@ -21,6 +21,7 @@
 
 #include "RtEngine.h"
 #include "OfflineRender.h"
+#include "RecEngine.h"
 
 #include <algorithm>
 #include <atomic>
@@ -29,6 +30,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <mutex>
 #include <memory>
 #include <string>
 #include <thread>
@@ -36,7 +38,7 @@
 
 namespace
 {
-constexpr int kProtocolVersion = 4;
+constexpr int kProtocolVersion = 5;
 constexpr int kMinProtocolVersion = 1;
 constexpr uint32_t kMaxJsonBytes = 64 * 1024;
 constexpr uint32_t kMaxBinaryBytes = 4 * 1024 * 1024;
@@ -74,6 +76,9 @@ int64_t hostNowNs() noexcept
 // Lowest protocol version that understands a request (src/shared/audioProtocol.ts requiredVersion()).
 int requiredVersion (const juce::String& t)
 {
+    static const char* v5[] = { "recConfigure", "recTrack", "recStart", "recStop", "recStatus", "setNullInput", "recSinkRead", "recPull", "setInsert" };
+    for (auto* n : v5)
+        if (t == n) return 5;
     static const char* v4[] = { "renderPull", "renderCancel", "captureStart", "captureRead" };
     for (auto* n : v4)
         if (t == n) return 4;
@@ -315,6 +320,17 @@ struct Request
     int64_t handle = 0, clipOffset = 0;
     // DAW-B8 (protocol v4)
     mmrt::OfflineSpec offline;
+    // DAW-C2b (protocol v5)
+    std::vector<mmrec::RecEngine::TrackConfig> recTracks;
+    int insertPos = 0;
+    mmrt::InsertSpec insert;
+    int64_t recTrack = 0;
+    bool hasArmed = false, armed = false, hasRecGain = false, hasMonitor = false, monitorSoftware = false;
+    float recGain = 1.0f;
+    int channels = 0;
+    // DAW-C11: record window of recStart (timeline samples). Absent fields keep the defaults of RecEngine::Window.
+    bool hasRecWindow = false, hasRecOrigin = false;
+    mmrec::RecEngine::Window recWindow;
 };
 
 const char* fieldsFor (const juce::String& t)
@@ -328,6 +344,7 @@ const char* fieldsFor (const juce::String& t)
     if (t == "transport") return "action,position,atSample,start,end,enabled";
     if (t == "setTrack") return "track,gain,pan,mute,solo";
     if (t == "setMaster") return "gain";
+    if (t == "setInsert") return "track,pos,kind,bypass,mix,params";
     if (t == "renderBlocks") return "sampleRate,frames,blockSize";
     if (t == "setClockMaster") return "master";
     if (t == "setTransportReports") return "hz";
@@ -340,6 +357,13 @@ const char* fieldsFor (const juce::String& t)
     if (t == "dropClipRange") return "handle,offset,frames";
     if (t == "renderPull" || t == "captureStart") return "frames";
     if (t == "renderCancel" || t == "captureRead") return "";
+    if (t == "recConfigure") return "tracks";
+    if (t == "recTrack") return "track,armed,gain,monitor";
+    if (t == "setNullInput") return "channels";
+    if (t == "recSinkRead") return "track";
+    if (t == "recPull") return "track,frames";
+    if (t == "recStart") return "origin,punchIn,punchOut,loopStart,loopEnd";
+    if (t == "recStop" || t == "recStatus") return "";
     if (t == "getLatency" || t == "getTransportState" || t == "getSecurity") return "";
     if (t == "ping" || t == "getState" || t == "shutdown" || t == "selfTest" || t == "listBackends" || t == "closeDevice" || t == "getDeviceState" || t == "getEngineState") return "";
     return nullptr;
@@ -421,6 +445,29 @@ bool validateEngineRequest (juce::DynamicObject* obj, const juce::String& t, Req
         out.gain = (float) d;
         return true;
     }
+    if (t == "setInsert")
+    {
+        const auto tv = obj->getProperty ("track");
+        if (! (tv.isString() && tv.toString() == "@master") && ! validId (tv)) { error = "bad track id"; return false; }
+        out.track = tv.toString();
+        if (! intIn (obj->getProperty ("pos"), 0, mmdsp::kMaxInserts - 1, i)) { error = "insert position out of range"; return false; }
+        out.insertPos = (int) i;
+        if (! intIn (obj->getProperty ("kind"), 0, mmdsp::kTypeCount - 1, i)) { error = "unknown processor type"; return false; }
+        out.insert.type = (uint8_t) i;
+        if (! obj->getProperty ("bypass").isBool()) { error = "bad bypass flag"; return false; }
+        out.insert.bypass = (bool) obj->getProperty ("bypass");
+        if (! numIn (obj->getProperty ("mix"), 0.0, 1.0, d)) { error = "dry/wet out of range"; return false; }
+        out.insert.mix = (float) d;
+        const auto pv = obj->getProperty ("params");
+        if (! pv.isArray() || pv.size() > mmdsp::kParams) { error = "parameter out of range"; return false; }
+        mmdsp::defaultParams ((mmdsp::FxType) out.insert.type, out.insert.p.data());
+        for (int k = 0; k < pv.size(); ++k)
+        {
+            if (! numIn (pv[k], -1.0e6, 1.0e6, d)) { error = "parameter out of range"; return false; }
+            out.insert.p[(size_t) k] = (float) d;
+        }
+        return true;
+    }
     if (t == "setTrack")
     {
         if (! validId (obj->getProperty ("track"))) { error = "bad track id"; return false; }
@@ -497,6 +544,73 @@ bool validateEngineRequest (juce::DynamicObject* obj, const juce::String& t, Req
     if (t == "captureStart")
     {
         if (! intIn (obj->getProperty ("frames"), 1, 10000000, out.frames)) { error = "frames out of range"; return false; }
+        return true;
+    }
+    if (t == "recConfigure")
+    {
+        const auto tracks = obj->getProperty ("tracks");
+        if (! tracks.isArray() || tracks.size() > mmrec::kMaxRecTracks) { error = "bad or too many recording tracks"; return false; }
+        for (int k = 0; k < tracks.size(); ++k)
+        {
+            const auto ch = tracks[k];
+            if (! ch.isArray() || ch.size() < 1 || ch.size() > mmrec::kMaxTrackChannels) { error = "bad channel count"; return false; }
+            mmrec::RecEngine::TrackConfig cfg;
+            cfg.channelCount = ch.size();
+            for (int c = 0; c < ch.size(); ++c)
+            {
+                if (! intIn (ch[c], 0, mmrec::kMaxDeviceInputs - 1, i)) { error = "bad input channel"; return false; }
+                cfg.inputs[c] = (int) i;
+            }
+            out.recTracks.push_back (cfg);
+        }
+        return true;
+    }
+    if (t == "recTrack")
+    {
+        if (! intIn (obj->getProperty ("track"), 0, mmrec::kMaxRecTracks - 1, out.recTrack)) { error = "bad recording track"; return false; }
+        if (obj->hasProperty ("armed")) { if (! obj->getProperty ("armed").isBool()) { error = "bad arm flag"; return false; } out.hasArmed = true; out.armed = (bool) obj->getProperty ("armed"); }
+        if (obj->hasProperty ("gain")) { if (! numIn (obj->getProperty ("gain"), 0.0, 1e6, d)) { error = "gain out of range"; return false; } out.hasRecGain = true; out.recGain = mmrec::clampInputGain ((float) d); }
+        if (obj->hasProperty ("monitor"))
+        {
+            const auto m = obj->getProperty ("monitor");
+            if (! m.isString() || (m.toString() != "off" && m.toString() != "software")) { error = "bad monitor mode"; return false; }
+            out.hasMonitor = true;
+            out.monitorSoftware = m.toString() == "software";
+        }
+        if (! out.hasArmed && ! out.hasRecGain && ! out.hasMonitor) { error = "nothing to change"; return false; }
+        return true;
+    }
+    if (t == "setNullInput")
+    {
+        if (! intIn (obj->getProperty ("channels"), 0, mmrec::kMaxTrackChannels, i)) { error = "bad channel count"; return false; }
+        out.channels = (int) i;
+        return true;
+    }
+    if (t == "recStart")
+    {
+        // Window validation beyond the ranges (punch order, loop length) is RecEngine::setWindow's, applied when recording starts.
+        const int64_t lim = mmrec::kNoPunchOut;
+        const struct { const char* name; int64_t* dst; } fields[] = {
+            { "origin", &out.recWindow.origin }, { "punchIn", &out.recWindow.punchIn }, { "punchOut", &out.recWindow.punchOut },
+            { "loopStart", &out.recWindow.loopStart }, { "loopEnd", &out.recWindow.loopEnd } };
+        for (const auto& f : fields)
+        {
+            if (! obj->hasProperty (f.name)) continue;
+            if (! intIn (obj->getProperty (f.name), -lim, lim, *f.dst)) { error = juce::String (f.name) + " out of range"; return false; }
+            out.hasRecWindow = true;
+            if (juce::String (f.name) == "origin") out.hasRecOrigin = true;
+        }
+        return true;
+    }
+    if (t == "recSinkRead")
+    {
+        if (! intIn (obj->getProperty ("track"), 0, mmrec::kMaxRecTracks - 1, out.recTrack)) { error = "bad recording track"; return false; }
+        return true;
+    }
+    if (t == "recPull")
+    {
+        if (! intIn (obj->getProperty ("track"), 0, mmrec::kMaxRecTracks - 1, out.recTrack)) { error = "bad recording track"; return false; }
+        if (! intIn (obj->getProperty ("frames"), 1, 4096, out.frames)) { error = "frames out of range"; return false; }
         return true;
     }
     if (t == "loadClip" || t == "endClip" || t == "unloadClip" || t == "dropClipRange")
@@ -717,12 +831,218 @@ public:
     bool tone() const { return toneOn.load(); }
     int xruns() const { return device != nullptr ? device->getXRunCount() : 0; }
     bool testHooks = false;
+    bool retainTestRecording = true; // hash fixtures retain pulled samples; long soaks use the production queue
     bool unplugged = false; // simulated, test hook only
     mmrt::Engine* rt = nullptr; // graph, transport, mixing (RtEngine.h); outlives the device
     bool fallbackToNull = true; // device lost -> keep the clock running on the null device instead of stopping
     juce::String master { "audio" };
 
-    ~Engine() { stopNull(); }
+    ~Engine() { recHalt(); stopNull(); }
+
+    // ---- multitrack input recording (DAW-C2b). The callback calls rec.process()/mixMonitor() only (RecEngine.h); a writer thread
+    // drains the rings into the sink. Until the crash-safe capture sink exists (DAW-C5) the sink is a bounded memory buffer that
+    // only a test-hooks service may start. ----
+    mmrec::RecEngine rec;
+    static constexpr size_t kSinkFloats = (size_t) 1 << 24; // 64 MiB shared by all tracks, test sink only
+    std::vector<std::vector<float>> sink;
+    size_t sinkCapFloats = 0;
+    std::atomic<uint64_t> sinkDropped { 0 };
+    // DAW-C5: the sink is a bounded queue that main empties with recPull (the service never writes captured audio to disk). In
+    // test-hooks mode pulled frames stay in the vectors so recSinkRead can still hash the whole take. sinkMx guards sink/sinkPulled
+    // between the writer thread, recPull and recSinkRead (never the audio callback).
+    std::mutex sinkMx;
+    std::vector<uint64_t> sinkPulled; // frames already handed out per track
+    std::vector<char> sinkFull;       // 1 once a track's queue overflowed (the rest of that take is dropped)
+    int64_t recStartPos = 0;
+    int64_t recWindowOrigin = 0;
+    std::vector<int> sinkTakesSent;   // takes already reported by recPull, per track (sinkMx)
+
+    int inputCount() const { return device != nullptr ? devIn : (nullOpen ? nullInCh.load() : 0); }
+
+    // Test hook (manual null clock only): the clock now carries a deterministic input signal (mmrec test pattern, exact in float32).
+    std::string setNullInput (int ch)
+    {
+        if (! nullManual || ! nullOpen) return "no manual null clock is open";
+        if (rec.isRecording()) return "recording is running";
+        nullInPos = 0;
+        nullInCh.store (ch);
+        return {};
+    }
+
+    // DAW-C11: `w` is the record window; without one the take records everything from the transport position (origin = playhead).
+    std::string recStart (int& armed, const mmrec::RecEngine::Window* w, bool originGiven)
+    {
+        if (rec.isRecording() || recWriter.joinable()) return "already recording";
+        if (rec.trackCount() == 0) return "no recording tracks are configured";
+        if (! (isOpen() || nullOpen)) return "no device or clock is open";
+        {
+            mmrec::RecEngine::Window win = w != nullptr ? *w : mmrec::RecEngine::Window();
+            if (w == nullptr || ! originGiven) win.origin = rt->publishedPlayhead();
+            const auto e = rec.setWindow (win);
+            if (! e.empty()) return e;
+            recWindowOrigin = win.origin;
+        }
+        {
+            std::lock_guard<std::mutex> lk (sinkMx);
+            sink.assign ((size_t) rec.trackCount(), {});
+            sinkPulled.assign ((size_t) rec.trackCount(), 0);
+            sinkFull.assign ((size_t) rec.trackCount(), 0);
+            sinkTakesSent.assign ((size_t) rec.trackCount(), 0);
+        }
+        sinkCapFloats = kSinkFloats / (size_t) rec.trackCount();
+        for (auto& s : sink) s.reserve (std::min (sinkCapFloats, (size_t) 1 << 20));
+        sinkDropped = 0;
+        recStartPos = rt->publishedPlayhead();
+        armed = rec.start();
+        if (armed == 0) return "no track is armed";
+        recWriterStop = false;
+        recWriter = std::thread ([this] {
+            for (;;)
+            {
+                const bool last = recWriterStop.load();
+                drainAll();
+                if (last) break;
+                Sleep (3);
+            }
+        });
+        return {};
+    }
+
+    // Stops the audio side, waits for the block in flight, then lets the writer drain everything and exit.
+    void recHalt()
+    {
+        rec.stop();
+        rec.quiesce();
+        if (recWriter.joinable())
+        {
+            recWriterStop = true;
+            recWriter.join();
+        }
+    }
+
+    void drainAll()
+    {
+        for (int ti = 0; ti < rec.trackCount() && ti < (int) sink.size(); ++ti)
+            rec.drain (ti, [&] (const float* p, size_t frames, int nc) {
+                std::lock_guard<std::mutex> lk (sinkMx);
+                auto& s = sink[(size_t) ti];
+                const size_t room = sinkCapFloats > s.size() ? sinkCapFloats - s.size() : 0;
+                // Once a track's queue overflowed, the rest of that take is dropped (counted) so what main pulls is always a gapless prefix.
+                const size_t take = sinkFull[(size_t) ti] ? 0 : std::min (frames, room / (size_t) nc);
+                s.insert (s.end(), p, p + take * (size_t) nc);
+                if (take < frames) { sinkFull[(size_t) ti] = 1; sinkDropped.fetch_add ((uint64_t) (frames - take)); }
+            });
+    }
+
+    juce::var recStatusJson (bool resetPeak)
+    {
+        auto o = makeObject();
+        put (o, "recording", rec.isRecording());
+        put (o, "deviceInputs", inputCount());
+        put (o, "samplePosition", (juce::int64) rt->publishedPlayhead());
+        put (o, "startPosition", (juce::int64) recStartPos);
+        put (o, "recPosition", (juce::int64) rec.position());   // DAW-C11: the recorder's timeline position (may be negative in a count-in)
+        put (o, "recOrigin", (juce::int64) recWindowOrigin);
+        put (o, "loopCycle", (juce::int64) rec.loopCycle());
+        put (o, "sinkDroppedFrames", (juce::int64) sinkDropped.load());
+        juce::Array<juce::var> tracks;
+        for (int ti = 0; ti < rec.trackCount(); ++ti)
+        {
+            const auto s = rec.status (ti, resetPeak);
+            auto t = makeObject();
+            put (t, "armed", rec.isArmed (ti));
+            put (t, "gain", (double) rec.gain (ti));
+            put (t, "monitor", rec.monitorMode (ti) == mmrec::MonitorMode::Software ? "software" : "off");
+            put (t, "peak", (double) s.peak);
+            put (t, "clipped", s.clipped);
+            put (t, "clippedSamples", (juce::int64) s.clippedSamples);
+            put (t, "recordedFrames", (juce::int64) s.recordedFrames);
+            put (t, "lostFrames", (juce::int64) s.lostFrames);
+            tracks.add (t);
+        }
+        put (o, "tracks", juce::var (tracks));
+        return o;
+    }
+
+    // DAW-C5: hands out up to `maxFrames` queued frames of one track (a reply stays under the 64 KiB JSON limit: <= 8000 floats).
+    juce::var recPull (int ti, int64_t maxFrames)
+    {
+        auto o = makeObject();
+        std::lock_guard<std::mutex> lk (sinkMx);
+        const int nc = ti >= 0 && ti < rec.trackCount() ? rec.channels (ti) : 0;
+        size_t take = 0;
+        uint64_t offset = 0;
+        size_t remaining = 0;
+        std::vector<uint8_t> bytes;
+        if (nc > 0 && ti < (int) sink.size())
+        {
+            auto& s = sink[(size_t) ti];
+            const bool retain = testHooks && retainTestRecording;
+            const size_t base = retain ? (size_t) (sinkPulled[(size_t) ti] * (uint64_t) nc) : 0;
+            const size_t queued = (s.size() - base) / (size_t) nc;
+            take = std::min<size_t> ({ queued, (size_t) maxFrames, (size_t) (8000 / nc) });
+            offset = sinkPulled[(size_t) ti];
+            bytes.resize (take * (size_t) nc * 4);
+            if (take > 0) std::memcpy (bytes.data(), s.data() + base, bytes.size()); // little-endian float32 on every supported host
+            sinkPulled[(size_t) ti] += take;
+            if (! retain) s.erase (s.begin(), s.begin() + (std::ptrdiff_t) (take * (size_t) nc));
+            remaining = queued - take;
+        }
+        put (o, "offset", (juce::int64) offset);
+        put (o, "frames", (juce::int64) take);
+        put (o, "channels", nc);
+        put (o, "data", juce::Base64::toBase64 (bytes.data(), bytes.size()));
+        put (o, "remaining", (juce::int64) remaining);
+        // DAW-C11: take boundaries not reported yet (each once, in order): `startFrame` is the stream frame (the `offset` scale),
+        // `timelinePos` the project sample of that frame. A reply stays small (at most 32 entries; the rest comes with the next pull).
+        juce::Array<juce::var> takes;
+        if (ti >= 0 && ti < (int) sinkTakesSent.size())
+        {
+            const int total = rec.takeCount (ti);
+            int& sent = sinkTakesSent[(size_t) ti];
+            for (; sent < total && takes.size() < 32; ++sent)
+            {
+                const auto info = rec.takeInfo (ti, sent);
+                auto t = makeObject();
+                put (t, "startFrame", (juce::int64) info.startFrame);
+                put (t, "timelinePos", (juce::int64) info.timelinePos);
+                put (t, "cycle", (juce::int64) info.cycle);
+                takes.add (t);
+            }
+            put (o, "takesLeft", total - sent);
+            put (o, "takesOverflow", rec.takesOverflowed (ti));
+        }
+        put (o, "takes", juce::var (takes));
+        put (o, "dropped", (juce::int64) sinkDropped.load());
+        put (o, "recording", rec.isRecording());
+        return o;
+    }
+
+    // Test hook: what the memory sink holds for one track (frames, FNV-1a over the float bits, peak).
+    juce::var recSinkRead (int ti)
+    {
+        auto o = makeObject();
+        uint64_t hash = 1469598103934665603ull;
+        double peak = 0.0;
+        size_t frames = 0;
+        std::lock_guard<std::mutex> lk (sinkMx);
+        if (ti >= 0 && ti < (int) sink.size())
+        {
+            const int nc = rec.channels (ti);
+            for (float v : sink[(size_t) ti])
+            {
+                uint32_t bits;
+                std::memcpy (&bits, &v, 4);
+                hash = (hash ^ bits) * 1099511628211ull;
+                peak = std::max (peak, (double) std::abs (v));
+            }
+            frames = nc > 0 ? sink[(size_t) ti].size() / (size_t) nc : 0;
+        }
+        put (o, "frames", (juce::int64) frames);
+        put (o, "floatHash", juce::String::toHexString ((juce::int64) hash));
+        put (o, "peak", peak);
+        return o;
+    }
 
     // ---- null device: a clock with no hardware (silent). Paced = a thread plays the audio thread's part at real time;
     // manual (test hooks) = it moves only with advance(), so tests are exact and independent of the machine's speed. ----
@@ -756,6 +1076,9 @@ public:
         toneGain = 0.0f;
         nullA.assign ((size_t) kNullChunk, 0.0f);
         nullB.assign ((size_t) kNullChunk, 0.0f);
+        nullInBuf.assign ((size_t) kNullChunk * mmrec::kMaxTrackChannels, 0.0f);
+        nullInCh.store (0);
+        nullInPos = 0;
         rt->setSampleRate ((double) rate);
         if (! manualClock)
         {
@@ -773,7 +1096,17 @@ public:
         while (frames > 0)
         {
             const int n = (int) std::min<int64_t> (frames, (int64_t) std::min (nullBuf, kNullChunk));
-            audioDeviceIOCallbackWithContext (nullptr, 0, outs, 2, n, ctx);
+            const int ich = nullInCh.load();
+            const float* ins[mmrec::kMaxTrackChannels] = {};
+            for (int c = 0; c < ich; ++c)
+            {
+                float* b = nullInBuf.data() + (size_t) c * (size_t) kNullChunk;
+                for (int i = 0; i < n; ++i)
+                    b[i] = (float) ((int) (((nullInPos + i) * 7 + c * 13) % 2048) - 1024) / 2048.0f; // = nullInputSample() in audioProtocol.ts
+                ins[c] = b;
+            }
+            nullInPos += n;
+            audioDeviceIOCallbackWithContext (ich > 0 ? ins : nullptr, ich, outs, 2, n, ctx);
             frames -= n;
         }
     }
@@ -890,7 +1223,9 @@ public:
         if (d == nullptr) return "could not create the device";
         juce::BigInteger ins, outs;
         const int nOut = std::min (2, d->getOutputChannelNames().size());
-        const int nIn = c.inputId.isNotEmpty() ? std::min (2, d->getInputChannelNames().size()) : 0;
+        // DAW-C11: every input channel the device offers (up to the recorder's limit) is opened, so multichannel interfaces can record
+        // discrete channels. Verified headless with the null device only; real multichannel hardware is untested.
+        const int nIn = c.inputId.isNotEmpty() ? std::min (mmrec::kMaxDeviceInputs, d->getInputChannelNames().size()) : 0;
         if (nOut < 1) return "the output device has no channels";
         outs.setRange (0, nOut, true);
         if (nIn > 0) ins.setRange (0, nIn, true);
@@ -899,6 +1234,7 @@ public:
         choice = c;
         type = std::move (t);
         device = std::move (d);
+        devIn = nIn;
         errorFlag = false;
         disconnected = false;
         xrunsBase = 0;
@@ -1052,6 +1388,14 @@ public:
             sendJson (h, eventMsg ("engineStats", engineStats (*rt, 0)));
         }
         reportTransport (h, now);
+        // Recording meters and counts, 10 Hz while any track is armed or recording, plus one last report when that ends.
+        const bool recActive = (isOpen() || nullOpen) && rec.trackCount() > 0 && (rec.isRecording() || rec.anyArmed());
+        if ((recActive || recWasActive) && now - lastRecStatus >= 100)
+        {
+            lastRecStatus = now;
+            recWasActive = recActive;
+            sendJson (h, eventMsg ("recStatus", recStatusJson (true)));
+        }
         flush (h);
     }
 
@@ -1081,12 +1425,20 @@ public:
         const double inc = 2.0 * juce::MathConstants<double>::pi * 440.0 / sr;
         float op = 0.0f;
         int off = 0;
+        const int nInRec = std::min (nIn, mmrec::kMaxDeviceInputs);
+        const float* inOff[mmrec::kMaxDeviceInputs];
         while (off < n)
         {
             const int m = std::min (mmrt::kMaxBlock, n - off);
             rt->render (mixL, mixR, m);
             if (capOn.load (std::memory_order_acquire))
                 for (int i = 0; i < m && capN < capL.size(); ++i) { capL[capN] = mixL[i]; capR[capN] = mixR[i]; ++capN; } // buffers sized in captureStart
+            if (rec.trackCount() > 0) // input recording and software monitor: lock-free, no allocation (RecEngine.h)
+            {
+                for (int c = 0; c < nInRec; ++c) inOff[c] = in[c] != nullptr ? in[c] + off : nullptr;
+                rec.process (inOff, nInRec, m);
+                rec.mixMonitor (inOff, nInRec, mixL, mixR, m);
+            }
             for (int i = 0; i < m; ++i)
             {
                 if (toneGain < target) toneGain = std::min (target, toneGain + step);
@@ -1141,7 +1493,14 @@ private:
     std::atomic<bool> nullStop { false };
     bool nullOpen = false, nullManual = false, nullFallback = false;
     int nullRate = 48000, nullBuf = 256;
-    std::vector<float> nullA, nullB;
+    std::vector<float> nullA, nullB, nullInBuf;
+    std::atomic<int> nullInCh { 0 };
+    int64_t nullInPos = 0;
+    int devIn = 0;
+    std::thread recWriter;
+    std::atomic<bool> recWriterStop { false };
+    bool recWasActive = false;
+    uint32_t lastRecStatus = 0;
     uint32_t lastReport = 0;
     int64_t lastReportPos = -1;
     bool lastReportPlaying = false;
@@ -1307,7 +1666,7 @@ juce::var describePipeSecurity (HANDLE h, const UserSid& u, bool clientVerified)
 
 std::atomic<bool> gConnected { false };
 
-int run (const juce::String& pipeName, bool testHooks)
+int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording)
 {
     std::wstring wname = pipeName.toWideCharPointer();
     UserSid user;
@@ -1346,6 +1705,7 @@ int run (const juce::String& pipeName, bool testHooks)
     Engine engine;
     engine.rt = rt;
     engine.testHooks = testHooks;
+    engine.retainTestRecording = ! streamTestRecording;
     int code = 0;
     for (;;)
     {
@@ -1524,6 +1884,17 @@ int run (const juce::String& pipeName, bool testHooks)
             }
             reply = e.empty() ? replyOk (req.id, makeObject()) : replyError (req.id, e);
         }
+        else if (req.type == "setInsert")
+        {
+            const auto e = ctl.setInsert (req.track.toStdString(), req.insertPos, req.insert);
+            if (e.empty())
+            {
+                auto r = makeObject();
+                put (r, "latencySamples", ctl.chainLatency (req.track.toStdString(), rt->sampleRate()));
+                reply = replyOk (req.id, r);
+            }
+            else reply = replyError (req.id, e);
+        }
         else if (req.type == "transport")
         {
             std::string e;
@@ -1654,6 +2025,59 @@ int run (const juce::String& pipeName, bool testHooks)
         }
         else if (req.type == "captureRead")
             reply = engine.testHooks ? replyOk (req.id, engine.captureRead()) : replyError (req.id, "test hooks are off");
+        else if (req.type == "recConfigure")
+        {
+            const auto e = engine.rec.configure (req.recTracks, engine.inputCount());
+            reply = e.empty() ? replyOk (req.id, engine.recStatusJson (false)) : replyError (req.id, juce::String (e));
+        }
+        else if (req.type == "recTrack")
+        {
+            if (req.recTrack >= engine.rec.trackCount()) reply = replyError (req.id, "no such recording track");
+            else
+            {
+                const int ti = (int) req.recTrack;
+                if (req.hasArmed) engine.rec.setArmed (ti, req.armed);
+                if (req.hasRecGain) engine.rec.setGain (ti, req.recGain);
+                if (req.hasMonitor) engine.rec.setMonitor (ti, req.monitorSoftware ? mmrec::MonitorMode::Software : mmrec::MonitorMode::Off);
+                reply = replyOk (req.id, engine.recStatusJson (false));
+            }
+        }
+        else if (req.type == "recStart")
+        {
+            // DAW-C5: the captured audio is pulled by main (recPull) and written there, encrypted for a protected profile; the service
+            // keeps only a bounded in-memory queue and never writes it to disk.
+            int armed = 0;
+            {
+                const auto e = engine.recStart (armed, req.hasRecWindow ? &req.recWindow : nullptr, req.hasRecOrigin);
+                if (! e.empty()) reply = replyError (req.id, juce::String (e));
+                else
+                {
+                    auto r = engine.recStatusJson (false);
+                    put (r, "armed", armed);
+                    reply = replyOk (req.id, r);
+                }
+            }
+        }
+        else if (req.type == "recStop")
+        {
+            if (! engine.rec.isRecording()) reply = replyError (req.id, "not recording");
+            else { engine.recHalt(); reply = replyOk (req.id, engine.recStatusJson (true)); }
+        }
+        else if (req.type == "recStatus")
+            reply = replyOk (req.id, engine.recStatusJson (false));
+        else if (req.type == "setNullInput")
+        {
+            const auto e = engine.testHooks ? engine.setNullInput ((int) req.channels) : std::string ("test hooks are off");
+            reply = e.empty() ? replyOk (req.id, makeObject()) : replyError (req.id, juce::String (e));
+        }
+        else if (req.type == "recPull")
+            reply = replyOk (req.id, engine.recPull ((int) req.recTrack, req.frames));
+        else if (req.type == "recSinkRead")
+        {
+            if (! engine.testHooks) reply = replyError (req.id, "test hooks are off");
+            else if (engine.rec.isRecording()) reply = replyError (req.id, "recording is running");
+            else reply = replyOk (req.id, engine.recSinkRead ((int) req.recTrack));
+        }
         else if (req.type == "getSecurity")
             reply = replyOk (req.id, describePipeSecurity (h, user, clientVerified));
         else
@@ -1680,18 +2104,19 @@ int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI juceInit;
     juce::String pipe;
-    bool headless = false, testHooks = false;
+    bool headless = false, testHooks = false, streamTestRecording = false;
     for (int i = 1; i < argc; ++i)
     {
         const juce::String a = juce::String::fromUTF8 (argv[i]);
         if (a == "--headless") headless = true;
         else if (a == "--test-hooks") testHooks = true;
+        else if (a == "--stream-test-recording") streamTestRecording = true;
         else if (a == "--pipe" && i + 1 < argc) pipe = juce::String::fromUTF8 (argv[++i]);
     }
-    if (! headless || ! pipe.startsWith ("\\\\.\\pipe\\mm-audio-"))
+    if (! headless || ! pipe.startsWith ("\\\\.\\pipe\\mm-audio-") || (streamTestRecording && ! testHooks))
     {
         std::fputs ("usage: mm-audio-service --headless --pipe \\\\.\\pipe\\mm-audio-<id> [--test-hooks]\n", stderr);
         return 2;
     }
-    return run (pipe, testHooks);
+    return run (pipe, testHooks, streamTestRecording);
 }

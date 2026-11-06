@@ -3,6 +3,7 @@ import type { MusicSection } from '../../../../shared/music/model'
 import { MAX_GAIN_DB, MIN_GAIN_DB } from '../../../../shared/music/model'
 import { dbLabel } from '../../../../shared/musicUi'
 import { musicCommand } from '../../store/musicEdits'
+import { RecordInputs } from './RecordInputs'
 import { Fader, LevelMeter, PanKnob } from './Strip'
 
 /**
@@ -55,6 +56,9 @@ function MixerMeter({ label }: { label: string }): React.JSX.Element {
   )
 }
 
+/** DAW-C7: the label of a non-audio track kind (audio tracks show no label). */
+const TYPE_LABEL: Record<string, string> = { folder: 'Folder', bus: 'Group', aux: 'Return' }
+
 function TrackStrip({ track }: { track: MusicSection['tracks'][number] }): React.JSX.Element {
   const [db, setDb, endDb] = useGesture(track.gainDb, (v) => musicCommand({ op: 'setTrack', id: track.id, gainDb: clampDb(v) }))
   const [pan, setPan, endPan] = useGesture(track.pan, (v) => musicCommand({ op: 'setTrack', id: track.id, pan: Math.max(-1, Math.min(1, v)) }))
@@ -63,10 +67,11 @@ function TrackStrip({ track }: { track: MusicSection['tracks'][number] }): React
     endPan()
   }
   return (
-    <section className="mx-strip" data-testid="mixer-strip" aria-label={`Channel ${track.name}`} onPointerUp={end} onKeyUp={end}>
+    <section className="mx-strip" data-testid="mixer-strip" data-track-type={track.type} aria-label={`Channel ${track.name}`} onPointerUp={end} onKeyUp={end}>
       <h4 className="mx-name" title={track.name}>
         {track.name}
       </h4>
+      {TYPE_LABEL[track.type] ? <span className="mx-type">{TYPE_LABEL[track.type]}</span> : null}
       <PanKnob pan={pan} label={track.name} onChange={setPan} />
       <Fader db={db} label={track.name} onChange={(v) => setDb(clampDb(v))} />
       <output className="mu-readout" aria-live="off">
@@ -104,11 +109,17 @@ export function Mixer({ section }: { section: MusicSection }): React.JSX.Element
   return (
     <div className="mixer" data-testid="mixer" role="group" aria-label="Mixer">
       <div className="mx-strips">
-        {section.tracks.map((t) => (
+        {section.tracks.map((t) => t.type === 'audio' ? (
           <TrackStrip key={t.id} track={t} />
+        ) : (
+          <section key={t.id} className="mx-strip" data-testid="mixer-pending-track" aria-label={`Saved track ${t.name}`}>
+            <h4 className="mx-name">{t.name}</h4>
+            <p className="muted small">Saved {TYPE_LABEL[t.type] ?? t.type} track. Playback and editing are unavailable in this version.</p>
+          </section>
         ))}
       </div>
       <MasterStrip gainDb={section.master.gainDb} />
+      <RecordInputs />
     </div>
   )
 }

@@ -102,6 +102,7 @@ function SongBody({ section }: Props): React.JSX.Element {
 }
 
 function TrackBody({ track }: { track: MusicTrack }): React.JSX.Element {
+  if (track.type !== 'audio') return <p className="muted">Saved track data is kept. Playback and editing for this track type are unavailable in this version.</p>
   return (
     <div className="inspector-fields" data-testid="inspector-track">
       <TextField label="Name" value={track.name} testId="insp-track-name" onCommit={(name) => note(musicCommand({ op: 'renameTrack', id: track.id, name }))} />

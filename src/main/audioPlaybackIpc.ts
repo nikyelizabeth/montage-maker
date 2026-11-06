@@ -17,14 +17,16 @@ import path from 'node:path'
 import { MAX_REF_LENGTH, RateGate, lengthInSamples, placeSequential, validateImportRequest, validateTransportRequest } from '../shared/audioPlayback'
 import { DEFAULT_RENDER_NAME, RENDER_CHANNELS, RENDER_FILE_FILTER, outputFileProblem, renderSpan, validateRenderRequest, wavSizeProblem } from '../shared/audioRender'
 import { testHooksOn } from '../shared/testHooks'
-import { AudioRenderJobs, plainSink } from './audioRender'
+import { AudioRenderJobs, encryptedSink, plainSink } from './audioRender'
 import { notifyJobs, registerExternalJobs } from './jobs'
 import { freeBytes } from './work'
 import { validateTransportState, type TransportState } from '../shared/audioProtocol'
 import { isProtectedPath } from '../shared/library'
 import { readMusic } from '../shared/music/model'
+import { musicRenderRefusal } from '../shared/music/availability'
 import { AUDIO_EXTS, VIDEO_EXTS } from '../shared/types'
-import { musicAudioService } from './audioIpc'
+import { activeAudioProtectionDomain, musicAudioService } from './audioIpc'
+import { audioOriginals, registerProtectedAudioOutput } from './audioProtectionMigration'
 import { AudioEngineSession } from './audioEngine'
 import type { DecodeInput } from './audioDecode'
 import { ClipPump, PlaybackSession, type MediaResolver } from './audioPump'
@@ -34,6 +36,8 @@ import type { AudioService } from './audioService'
 import { FFMPEG, probeMedia } from './ffmpeg'
 import { broadcast } from './ipcGuard'
 import { openEncrypted, resolveProtected } from './library/access'
+import { isProtectedAudioRef } from '../shared/protectedAudio'
+import { closeProtectedAudioReaders, protectedAudioInput, protectedAudioKey, protectedAudioMetadata } from './protectedAudioStore'
 
 type Handle = (channel: string, fn: (e: unknown, ...args: any[]) => unknown) => void // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -44,8 +48,14 @@ const MAX_REFS = 4096
 export async function checkMediaRef(ref: unknown): Promise<{ ok: true; ref: string; protected: boolean } | { ok: false; error: string }> {
   if (typeof ref !== 'string' || ref.length < 1 || ref.length > MAX_REF_LENGTH || /[\u0000-\u001f]/.test(ref)) return { ok: false, error: 'That file reference is not valid.' }
   if (isProtectedPath(ref)) return { ok: true, ref, protected: true }
+  if (isProtectedAudioRef(ref)) return { ok: true, ref, protected: true }
   if (!path.isAbsolute(ref) || /^\\\\[?.]\\/.test(ref)) return { ok: false, error: 'That file reference is not valid.' }
   const full = path.resolve(ref)
+  const domain = activeAudioProtectionDomain()
+  if (domain) {
+    const copied = (await audioOriginals(domain)).find((original) => isProtectedAudioRef(original.ref) && path.resolve(original.source).toLowerCase() === full.toLowerCase())
+    if (copied) return { ok: true, ref: copied.ref, protected: true }
+  }
   if (!MEDIA_EXTS.has(path.extname(full).toLowerCase())) return { ok: false, error: 'That is not an audio or video file.' }
   const st = await stat(full).catch(() => null)
   if (!st?.isFile()) return { ok: false, error: "The file can't be found." }
@@ -54,6 +64,7 @@ export async function checkMediaRef(ref: unknown): Promise<{ ok: true; ref: stri
 
 /** Decode input for a checked reference: a path, or the item decrypted in memory (never a staging file). */
 async function decodeInputFor(ref: string): Promise<DecodeInput> {
+  if (isProtectedAudioRef(ref)) return protectedAudioInput(ref)
   if (!isProtectedPath(ref)) return { path: ref }
   const p = await resolveProtected(ref)
   if (!p) throw new Error('This item is in a locked protected folder. Unlock it in the Library first.')
@@ -65,7 +76,7 @@ const resolveMedia: MediaResolver = async (ref, sampleRate) => {
   const c = await checkMediaRef(ref)
   if (!c.ok) return c
   try {
-    const info = await probeMedia(c.ref)
+    const info = isProtectedAudioRef(c.ref) ? { ...await protectedAudioMetadata(c.ref), hasAudio: true } : await probeMedia(c.ref)
     if (!info.hasAudio || !info.channels || !info.duration) return { ok: false, error: 'The file has no audio.' }
     return { ok: true, input: () => decodeInputFor(c.ref), sourceChannels: info.channels, frames: lengthInSamples(info.duration, sampleRate) }
   } catch (err) {
@@ -87,6 +98,7 @@ function cleanRefs(refsRaw: unknown): Record<string, string> | null {
 }
 const entriesCount = (v: unknown): number => (typeof v === 'object' && v !== null && !Array.isArray(v) ? Object.keys(v).length : 0)
 
+const LOCATE_GAP_MS = 10
 let session: PlaybackSession | null = null
 let gate: RateGate<TransportState> | null = null
 let hz = 30
@@ -111,6 +123,7 @@ function playback(): { s: PlaybackSession } | { error: string } {
 
 /** Lock, logout, quit: drop the session (the service itself is stopped by `stopAudioService`). */
 export function resetPlayback(): void {
+  void closeProtectedAudioReaders()
   session?.pump.dispose()
   gate?.dispose()
   session = null
@@ -154,12 +167,16 @@ const isTestHooks = (): boolean => testHooksOn(process.env, app.isPackaged)
 
 export function registerAudioPlaybackIpc(handle: Handle): void {
   handle('audio:render:start', async (e, raw: unknown, refsRaw: unknown, requestRaw: unknown) => {
-    const k = playback()
-    if ('error' in k) return { ok: false, error: k.error }
     const m = readMusic(raw)
     if (m.status !== 'ok') return { ok: false, error: 'This project has no editable music section.' }
+    const limitation = musicRenderRefusal(m.section)
+    if (limitation) return { ok: false, error: limitation }
+    const k = playback()
+    if ('error' in k) return { ok: false, error: k.error }
     const refs = cleanRefs(refsRaw)
     if (!refs) return { ok: false, error: 'Bad media references.' }
+    const domain = activeAudioProtectionDomain()
+    if (!domain && Object.values(refs).some((ref) => isProtectedPath(ref) || isProtectedAudioRef(ref))) return { ok: false, error: 'Protect this project before rendering protected audio; an encrypted destination is required.' }
     const rq = validateRenderRequest(requestRaw)
     if (!rq.ok) return { ok: false, error: rq.error }
     const span = renderSpan(m.section, rq.value.range)
@@ -181,10 +198,10 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
     const dir = path.dirname(file)
     const st = await stat(dir).catch(() => null)
     if (!st?.isDirectory()) return { ok: false, error: "That folder can't be found." }
-    const target = path.resolve(file)
+    const target = path.resolve(domain ? file + '.mmenc' : file)
     const section = m.section
     const r = renderJobs(k.s.service).add({
-      title: 'Mix as WAV',
+      title: domain ? 'Encrypted mix as WAV' : 'Mix as WAV',
       file: target,
       request: rq.value,
       sampleRate: section.sampleRate,
@@ -194,7 +211,13 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
         const s = await k.s.sync(section, refs)
         return { ok: s.ok, error: s.error, missing: s.missing, failed: s.failed }
       },
-      openSink: () => plainSink(target),
+      openSink: async () => {
+        if (!domain) return plainSink(target)
+        await registerProtectedAudioOutput(domain, target)
+        const key = protectedAudioKey(domain)
+        if (!key) throw new Error('Unlock this audio protection domain to render the mix.')
+        return encryptedSink(target, key, Buffer.from(domain, 'hex'))
+      },
       spaceProblem: async (bytes) => {
         const free = await freeBytes(dir).catch(() => null)
         return free !== null && free < bytes + 50e6 ? 'There is not enough free space for this render on that drive.' : null
@@ -229,9 +252,9 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
       const c = await checkMediaRef(r)
       if (!c.ok) { skipped.push({ ref: r, error: c.error }); continue }
       try {
-        const info = await probeMedia(c.ref)
+        const info = isProtectedAudioRef(c.ref) ? { ...await protectedAudioMetadata(c.ref), hasAudio: true } : await probeMedia(c.ref)
         if (!info.hasAudio || !info.channels || !info.duration) { skipped.push({ ref: r, error: 'The file has no audio.' }); continue }
-        items.push({ ref: c.ref, name: isProtectedPath(c.ref) ? 'Protected audio' : path.basename(c.ref), duration: info.duration, lengthSamples: lengthInSamples(info.duration, q.value.sampleRate), channels: info.channels, sourceRate: info.sampleRate })
+        items.push({ ref: c.ref, name: c.protected ? 'Protected audio' : path.basename(c.ref), duration: info.duration, lengthSamples: lengthInSamples(info.duration, q.value.sampleRate), channels: info.channels, sourceRate: info.sampleRate })
       } catch (err) {
         skipped.push({ ref: r, error: err instanceof Error ? err.message : 'The file could not be read.' })
       }
@@ -256,14 +279,26 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
     }
   })
 
-  handle('audio:transport', wrap(async (s, raw) => {
+  // A window may not flood the engine with locates: one per sender every LOCATE_GAP_MS is passed on, the rest are dropped (latest user action wins on the next).
+  const lastLocate = new Map<number, number>()
+  handle('audio:transport', async (e, raw: unknown) => {
+    const k = playback()
+    if ('error' in k) return { ok: false, error: k.error }
+    const s = k.s
     const a = validateTransportRequest(raw)
     if (!a.ok) return { ok: false, error: a.error }
+    if (a.value.action === 'locate') {
+      const id = (e as { sender?: { id?: number } }).sender?.id ?? 0
+      const now = Date.now()
+      if (now - (lastLocate.get(id) ?? 0) < LOCATE_GAP_MS) return { ok: true, result: 'throttled' }
+      lastLocate.set(id, now)
+      if (lastLocate.size > 64) lastLocate.clear()
+    }
     if (!(await s.service.ensureStarted())) return { ok: false, error: 'The audio engine is not available.' }
     if (a.value.action === 'play') await s.service.request({ type: 'setTransportReports', hz })
     const r = await s.engine.transport(a.value)
     return r.ok ? { ok: true, result: r.result } : { ok: false, error: r.error }
-  }))
+  })
 
   handle('audio:transportReports', wrap(async (s, raw) => {
     if (typeof raw !== 'number' || !Number.isFinite(raw) || raw < 0 || raw > 60) return { ok: false, error: 'Bad report rate.' }

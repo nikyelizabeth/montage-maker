@@ -73,7 +73,35 @@ Owner principle 03:50 PT (one project, many workspaces, no loss of work) is copi
 
 Not in 1.6.5 (stays `planned` in the matrix): recording, takes and comping, clip split/slip/stretch (1.6.6, DAW-C); MIDI and instruments (1.6.7); VST3 and plugin scanning (1.6.8); FLAC/MP3/stems, mastering, Combined music+video, journeys 3 and 4 (1.6.9). Size: 11 task files (two are small: the docs-only ADR and the journey test) plus 3 gates; if 3290 or 3295 return partial, move them to a follow-on release by renumbering only unpublished later PLAN files.
 
-## Release map after this addendum
+## Current suite-first release map (owner-approved 2026-11-06)
+
+Source: [OWNER-REORDER-2026-11-06.txt](OWNER-REORDER-2026-11-06.txt). 1.6.6-1.6.9 and published versions do not change. All earlier acceptance criteria, tasks and requirements remain; original version references map through the owner decision. Final coverage in historical paragraphs means 1.6.27. New-feature/PQ release assignments are in feature-inventory.csv. 1.6.9 and 1.6.18 explicitly gate atomic backed-up project migration and newer-format refusal.
+
+| Release | Content |
+|---|---|
+| 1.6.10 | Documents workspace and shared scripts/lyrics/text. |
+| 1.6.11 | Shared AI providers/model manager, enhancement foundation, analysis cache, scene/shot detection (NF-3), local runtimes. |
+| 1.6.12 | Capture engine, screenshots/crop/frame extraction and region recording; shared with Library and Live. |
+| 1.6.13 | Shared colour, LUTs, scopes and HDR/wide gamut for Video, Image and Live. |
+| 1.6.14 | Shared effects/motion library for all studios. |
+| 1.6.15 | Shared layers, masks and compositing; GPU prototype decision first; offline/cached paths permitted. |
+| 1.6.16 | Stabilization only: bugs, performance, docs and test gaps across foundations; no new features. |
+| 1.6.17 | Advanced timeline part 1: ripple/roll/slip/slide, J/L, tracks, shortcuts and history; rational frame timing. |
+| 1.6.18 | Advanced timeline part 2: compound clips, multiple timelines and multicam; project migration gate. |
+| 1.6.19 | Captions/text/templates, text-based editing (NF-2), podcast/interview mode (NF-8). |
+| 1.6.20 | Audio/ElevenLabs, authoritative mix migration, Auto Montage (NF-1) and spectral repair (NF-7). |
+| 1.6.21 | Advanced AI enhancement, interpolation/restoration, voice isolation, smart reframe and AI project operations/routing. |
+| 1.6.22 | Motion tracking (NF-4) and local reviewed privacy redaction (NF-5). |
+| 1.6.23 | Export, persistent render queue and batch formats (NF-9), extended/8K/10-bit delivery. |
+| 1.6.24 | Connect Explorer integration. |
+| 1.6.25 | Connect Chrome/native messaging, watch folders and Browser capture. |
+| 1.6.26 | Project management, local review (NF-10), extensions (NF-11), collect/archive (NF-12). |
+| 1.6.27 | Final polish, full held-task/feature audit, i18n/help completion and three-platform/hardware matrix. |
+| 1.7.x | Live Studio, including NF-13 screen/webcam recording and teleprompter in 1.7.0. |
+| 1.8.x | Image Studio, reusing finished shared foundations. |
+| 1.9.x | Commercial readiness, licensing/signing and platform beta decisions; purchases require owner. |
+
+## Release map after the DAW addendum (superseded 2026-11-06)
 
 | Release | Content |
 |---|---|
@@ -116,3 +144,56 @@ Licensing and commercial work stays in 1.7.x.
 | 9 | SH1 / SH1b no-project mode |
 | 10 | SH1b lifecycle spec (`docs/spec/2026-11-04-workspace-lifecycle.md`); recording parts in DAW 1.6.6 / 1.6.9 |
 | 13 | All of the above, built on SH1 rather than rebuilt; QA checks in 2170 |
+
+## 1.6.6 DAW recording, audio editing, mixer: task files (planned 2026-11-04)
+
+Queue files in `planning/queue/` (planning/ is not versioned; this table is the permanent record). Release size: 10 build tasks, at the limit, so no split and no renumbering. Gates: QA, prep, release.
+
+| Task file | Id | Covers (addendum section) |
+|---|---|---|
+| `3310-DAW-C1-channel-layout-routing-model.md` | DAW-C1 (haiku) | Immersive and scale addenda: channel-layout registry, routing matrix, limits register; 2A tracks/buses/clips layouts |
+| `3320-DAW-C2-record-arm-inputs-monitoring.md` | DAW-C2 (sonnet) | 2B multichannel inputs, record-arm, monitoring, input metering, latency indicators; 7 multi-input recording while UI busy |
+| `3330-DAW-C3-punch-loop-recording.md` | DAW-C3 (sonnet) | 2B punch-in/out, loop recording, overdub, sample-accurate punch boundaries |
+| `3340-DAW-C4-takes-comping-model.md` | DAW-C4 (haiku) | 2B takes, playlists, comping, automatic take lanes, auto-crossfades (data and logic) |
+| `3345-DAW-C5-recording-crash-recovery.md` | DAW-C5 (sonnet) | 2B recovery of incomplete recordings; 4/7 no leaked plaintext temp media; release blocker: recording loss |
+| `3350-DAW-C6-clip-edit-ops.md` | DAW-C6 (haiku) | 2A clip drag/trim/split/slip/fade/gain/reverse/duplicate/consolidate/bounce with undo; 2G nondestructive default (stretch and pitch stay in DAW-E 1.6.8) |
+| `3360-DAW-C7-tracks-routing-markers.md` | DAW-C7 (haiku) | 2E tracks, folders, groups, aux/returns, pre/post sends, master; 2A markers, memory locations, loop and punch ranges (sidechain, VCA, macros stay planned) |
+| `3370-DAW-C8-builtin-processing.md` | DAW-C8 (sonnet) | 2E built-in EQ, high/low pass, compressor, limiter, gate, reverb, delay; inserts, bypass, dry/wet, undoable params, PDC-ready latency report |
+| `3380-DAW-C9-waveform-cache-lock.md` | DAW-C9 (sonnet) | 2A/4/7 waveform cache; protected destinations encrypted; profile lock, logout and device disconnect behaviour defined and tested; owner principle (no loss on workspace switch) |
+| `3385-DAW-C10-detached-music-windows.md` | DAW-C10 (sonnet) | 0C/1.2 detached transport, arrangement and mixer; narrow view-window IPC allowlist; senior-engineer design review first; journey 6 slice |
+| `3388-REVIEW-1.6.6-haiku-tasks.md` | REVIEW-1.6.6 (sonnet) | Sonnet review of the haiku tasks (C1, C4, C6, C7) before QA |
+| `3397-QA-1.6.6.md` | QA-1.6.6 (sonnet) | Section 7 criteria that apply; journeys 2, 5, 6, 7 slices; release blockers; platform tested vs unverified |
+| `3398-prep-1.6.6.md` | PREP-1.6.6 | Version 1.6.6, HANDOFF/CHECKLIST, one full check run |
+| `3399-R-release-1.6.6.md` | R-1.6.6 | Version 1.6.6, automatic release after the gate |
+
+Owner principle 03:50 PT (one project, many workspaces, no loss of work) is copied into the acceptance criteria of 3320, 3380 and 3385. Architecture addendum: recording latency and monitoring use the ARCH-1 protocol v2 latency reports (3320, 3330); analysis tracks and shared automation are ARCH-2 (not in this release). Channel-layout model is APPROVED for 1.6.6 in the readiness document.
+
+Not in 1.6.6 (stays `planned` in the matrix): stretch, pitch, ripple editing, sidechain, VCA, macros, de-esser, noise reduction, de-click and transient tools (DAW-E 1.6.8 or later); MIDI and instruments (1.6.7); VST3 and scanning (1.6.8); FLAC/MP3/stems, mastering, Combined music+video (1.6.9).
+
+Dependencies noted at planning time: `docs/spec/2026-11-04-workspace-lifecycle.md` (SH1b) and `docs/spec/2026-11-04-timing-model.md` were not present when this was written (only `2026-11-04-rendering-architecture.md` exists); 3320, 3330 and 3380 must check for them and stop if absent.
+
+## 1.6.8 DAW plugins and precision editing: task files (planned 2026-11-05)
+
+Queue files in `planning/queue/` (planning/ is not versioned; this table is the permanent record). Release size: 10 build tasks (at the limit, as for 1.6.6), so no split and no renumbering; 3530 may split at execution time. Process-boundary decision (separate plugin-host process) is recorded in `planning/roadmap/ARCHITECTURE-READINESS.md` and is made by 3510 in the design doc.
+
+| Task file | Id | Covers (addendum section) |
+|---|---|---|
+| `3510-DAW-E1-plugin-host-design.md` | DAW-E1 (sonnet) | 2F evaluation and staging (VST3 first; AU, CLAP, LV2 staged, honest labels); plugin-host process design; 4 untrusted-plugin rules; IMM-PLUG rules; senior-engineer review of design |
+| `3520-DAW-E2-vst3-scan-cache-quarantine.md` | DAW-E2 (sonnet) | 2F background scan process, persistent cache, quarantine/blacklist, plugin management; 7 survive scan failure |
+| `3530-DAW-E3-vst3-hosting-bus-negotiation.md` | DAW-E3 (sonnet) | 2F VST3 instrument/effect hosting; IMM-PLUG bus negotiation (never drop channels); SCALE multichannel plugin I/O; crash isolation |
+| `3540-DAW-E4-plugin-state-missing-recovery.md` | DAW-E4 (sonnet) | 2F state save/restore, missing-plugin recovery, relinking, version portability; 4 protected state encrypted |
+| `3550-DAW-E5-plugin-editor-windows.md` | DAW-E5 (sonnet) | 2F plugin editors in detachable windows (UI13 framework); 0D journey 6 slice |
+| `3560-DAW-E6-plugin-latency-cpu-pdc.md` | DAW-E6 (sonnet) | 2F/2E PDC, CPU/memory/latency reporting, measured capacity (SCALE); ARCH-1 latency fields |
+| `3570-DAW-E7-automation-plugin-params.md` | DAW-E7 (sonnet) | 2E automation read/write/touch/latch/trim, breakpoint/curve editing, plugin parameter automation; ARCH-2 model |
+| `3575-DAW-E8-midi-learn-control-surface.md` | DAW-E8 (haiku) | 2C MIDI learn, transport controllers, control surface basics; MIDI Clock/MTC not in 1.6.8 |
+| `3580-DAW-E9-time-stretch-pitch.md` | DAW-E9 (sonnet) | 2G time stretch and pitch with quality modes; beat warp basic; licence check first |
+| `3585-DAW-E10-vocal-comping-pitch-basics.md` | DAW-E10 (sonnet) | 2G vocal comping UI, basic pitch correction, recording-artist template |
+| `3588-REVIEW-1.6.8-haiku-tasks.md` | REVIEW-1.6.8 (sonnet) | Sonnet review of haiku tasks (E8) before QA |
+| `3597-QA-1.6.8.md` | QA-1.6.8 (sonnet) | Section 7 criteria that apply; journeys 2, 6 slice, 7; release blockers; platform tested vs unverified |
+| `3598-prep-1.6.8.md`, `3599-R-release-1.6.8.md` | prep, release | Version 1.6.8, HANDOFF/CHECKLIST, one full check run, automatic release after the gate |
+
+Owner principle 03:50 PT (one project, many workspaces, no loss of work) applies to 3530, 3550 and 3560: switching workspaces never stops a plugin or an export.
+
+Not in 1.6.8 (stays `planned` in the matrix): MIDI Clock/MTC sync, de-esser, noise reduction, de-click and transient tools, harmonies, dialogue cleanup, breath/silence detection, note-level vocal editing, formant-preserving correction outside DAW-E9 high mode (planned, 1.6.25 final coverage or later); AU, CLAP and LV2 hosting (staged, not shipped); surround panner and multichannel export (1.6.9); FLAC/MP3/stems, mastering, Combined music+video (1.6.9).
+
+Dependencies noted at planning time: 3530 needs the 1.6.7 MIDI path (DAW-D tasks, not yet written when this was planned) and the 1.6.6 build; 3585 needs 3580. Licence check for the time-stretch library (3580) is a prerequisite for that task, not a planning decision.

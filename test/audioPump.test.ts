@@ -68,7 +68,7 @@ function withWav<T>(frames: number, fn: (file: string, pcm: Int16Array) => Promi
   const pcm = stereoPcm(frames)
   const file = path.join(dir, 'a.wav')
   writeFileSync(file, wavBytes(48000, 2, pcm))
-  return fn(file, pcm).finally(() => rmSync(dir, { recursive: true, force: true }))
+  return fn(file, pcm).finally(() => rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }))
 }
 const until = async (f: () => boolean, ms = 8000): Promise<void> => {
   const t = Date.now()
@@ -153,7 +153,7 @@ test('pump: a failing decode (not an audio file) fails the load and unloads', as
     assert.equal(r.ok, false)
     assert.equal(svc.types().at(-1), 'unloadClip')
   } finally {
-    rmSync(dir, { recursive: true, force: true })
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
   }
 })
 

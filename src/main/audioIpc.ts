@@ -8,9 +8,15 @@ import { normalizeDevicePrefs } from '../shared/audioDevices'
 import { FLAGS } from '../shared/startup'
 import { testHooksOn } from '../shared/testHooks'
 import { DeviceController } from './audioDevices'
+import { RecordingSession } from './audioRecording'
 import { devServiceBinaryPath, getAudioService, nativeServiceOptions, serviceBinaryPath, type AudioService } from './audioService'
 import { broadcast } from './ipcGuard'
 import { readAppJson, writeAppJson } from './storage'
+import path from 'node:path'
+import { APP_DOMAIN, keyring } from './keyring'
+import { getDataKey, isEncrypted } from './security'
+import { RecordingStore, type Protection } from './recordingStore'
+import { registerProtectedAudioOutput } from './audioProtectionMigration'
 
 type Handle = (channel: string, fn: (e: unknown, ...args: any[]) => unknown) => void // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -23,6 +29,7 @@ let ctl: DeviceController | null = null
 
 /** The app's one audio service, created on first use. Music workspaces only: refused (no process started) unless the flag or test hooks are on. */
 export function musicAudioService(): { svc: AudioService } | { error: string } {
+  if (recordingLocks) return { error: 'This audio workspace is locking.' }
   if (!enabled()) return { error: NOT_ENABLED.error }
   const opts = nativeServiceOptions([devServiceBinaryPath(app.getAppPath()), serviceBinaryPath(process.resourcesPath)], fs.existsSync)
   if (!opts) return { error: 'The audio engine is not installed in this build.' }
@@ -55,7 +62,182 @@ function controller(): { c: DeviceController } | { error: string } {
   return { c: ctl }
 }
 
+/** Test hooks only: the rate of the manual null clock opened by `audio:debugNull` (null otherwise). */
+let debugNullRate: number | null = null
+let recFor: AudioService | null = null
+let rec: RecordingSession | null = null
+let recordingOperations = 0
+let changingProtection = false
+let recordingLocks = 0
+export class RecordingProtectionBusyError extends Error {}
+let onRecordingIdle: () => void = () => {}
+export const setRecordingIdleListener = (listener: () => void): void => { onRecordingIdle = listener }
+
+/** Excludes starts, finalization and plaintext export while a protection change is running. */
+export async function withIdleRecording<T>(change: () => Promise<T>): Promise<T> {
+  if (changingProtection || recordingLocks) throw new RecordingProtectionBusyError('A protection change is already running.')
+  if (recordingOperations || rec?.hasOpenTake) throw new RecordingProtectionBusyError('Stop recording and let the take finish before changing protection.')
+  changingProtection = true
+  try {
+    return await change()
+  } finally {
+    changingProtection = false
+  }
+}
+
+async function recordingOperation<T>(run: () => Promise<T>): Promise<T | { ok: false; error: string }> {
+  if (changingProtection || recordingLocks) return { ok: false, error: 'Wait for the protection change to finish.' }
+  recordingOperations++
+  try {
+    return await run()
+  } finally {
+    recordingOperations--
+    if (!recordingOperations && !rec?.hasOpenTake) onRecordingIdle()
+  }
+}
+
+/**
+ * Recording (DAW-C2b). Available only with the test hooks until the crash-safe capture sink (DAW-C5) exists: nothing a user can
+ * reach records, and the renderer is told `available: false` so it shows no record controls.
+ */
+function recording(): { r: RecordingSession } | { error: string } {
+  const k = musicAudioService()
+  if ('error' in k) return k
+  if (k.svc !== recFor || !rec) {
+    recFor = k.svc
+    rec = new RecordingSession(k.svc, {
+      available: enabled,
+      capture: {
+        store: recordingStore(),
+        mediaDir: path.join(app.getPath('userData'), 'recordings', 'media'),
+        sampleRate: () => {
+          const s = ctl?.state
+          return s && s.state === 'open' && s.sampleRate > 0 ? s.sampleRate : debugNullRate
+        }
+      }
+    })
+    rec.onStatus((s) => broadcast('audio:rec:status', s))
+    rec.onNotice((reason, message) => broadcast('audio:rec:notice', { reason, message }))
+  }
+  return { r: rec }
+}
+
+/**
+ * Lock / logout while recording (DAW-C9): called from the lock's `beforeLock` hook while the key is still held. The key copy is
+ * pinned synchronously, so the returned promise (which the lock does not wait for) can still seal and flush what was captured.
+ */
+export async function stopRecordingSafely(reason: 'lock' | 'logout' | 'quit'): Promise<void> {
+  if (!rec) return
+  const stopped = rec.safeStop(reason).catch(() => null)
+  if (reason === 'lock') {
+    await stopped
+    return
+  }
+  // The journal stays recoverable if the engine or disk stalls during shutdown.
+  let timer: NodeJS.Timeout | undefined
+  try {
+    await Promise.race([stopped, new Promise<void>((resolve) => { timer = setTimeout(resolve, 5000) })])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+/** A project lock must pin/drain its recording before dropping the key, and admit no new audio workspace meanwhile. */
+export async function withStoppedRecording<T>(change: () => Promise<T>): Promise<T> {
+  recordingLocks++
+  try {
+    await stopRecordingSafely('lock')
+    return await change()
+  } finally { recordingLocks-- }
+}
+
+/**
+ * Takes live in the profile's private data folder. The protection follows the app vault: once it is encrypted, every block is sealed
+ * with the vault key (the keyring's app domain) before it is written, and recording is refused while the vault is locked.
+ */
+let store: RecordingStore | null = null
+let recordingProjectDomain: string | null = null
+export const activeAudioProtectionDomain = (): string | null => recordingProjectDomain ?? (isEncrypted() ? APP_DOMAIN : null)
+export function setRecordingProjectDomain(domain: string | null): void {
+  if (domain !== null && (!/^[0-9a-f]{32}$/.test(domain) || domain === APP_DOMAIN)) throw new Error('Invalid recording project domain.')
+  recordingProjectDomain = domain
+}
+function recordingStore(): RecordingStore {
+  store ??= new RecordingStore(path.join(app.getPath('userData'), 'recordings'), (): Protection => {
+    const domain = recordingProjectDomain
+    return domain ? { protected: true, domain, key: () => keyring.keyFor(domain, 'project') }
+      : isEncrypted() ? { protected: true, domain: APP_DOMAIN, key: () => getDataKey() } : { protected: false }
+  }, (domain) => domain === APP_DOMAIN ? getDataKey() : keyring.keyFor(domain, 'project'), registerProtectedAudioOutput)
+  return store
+}
+
+const recoveredDir = (): string => path.join(app.getPath('userData'), 'recovered-takes')
+
+function registerRecordingIpc(handle: Handle): void {
+  const wrap = (fn: (r: RecordingSession, ...a: unknown[]) => Promise<unknown> | unknown) => async (_e: unknown, ...a: unknown[]): Promise<unknown> => {
+    const k = recording()
+    if ('error' in k) return { ok: false, error: k.error }
+    return fn(k.r, ...a)
+  }
+  const obj = (v: unknown): Record<string, unknown> => (typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : {})
+  // Whether the record controls may be shown. Does not start the engine.
+  handle('audio:rec:available', () => ({ ok: true, available: enabled() }))
+  // Recovery of takes that did not end normally (crash, power failure, lock). Offered, never merged or deleted without a choice.
+  handle('audio:rec:recoverable', async () => {
+    if (!enabled()) return { ok: false, error: NOT_ENABLED.error }
+    const takes = await recordingStore().scan()
+    return {
+      ok: true,
+      takes: takes.map((t) => ({
+        id: t.id,
+        createdAt: t.journal?.createdAt ?? null,
+        seconds: t.journal && t.journal.sampleRate > 0 ? Math.max(0, ...t.tracks.map((x) => x.frames)) / t.journal.sampleRate : null,
+        tracks: t.tracks.map((x) => ({ frames: x.frames, damaged: x.damagedBytes > 0 })),
+        problems: t.problems,
+        locked: t.locked
+      }))
+    }
+  })
+  handle('audio:rec:keep', (_e: unknown, id: unknown) => recordingOperation(async () => {
+    if (!enabled()) return { ok: false, error: NOT_ENABLED.error }
+    if (typeof id !== 'string') return { ok: false, error: 'Bad take.' }
+    try {
+      return { ok: true, files: await recordingStore().keep(id, recoveredDir()) }
+    } catch (err) {
+      return { ok: false, error: (err as Error).message }
+    }
+  }))
+  handle('audio:rec:discard', async (_e: unknown, id: unknown) => {
+    if (!enabled()) return { ok: false, error: NOT_ENABLED.error }
+    if (typeof id !== 'string') return { ok: false, error: 'Bad take.' }
+    try {
+      await recordingStore().discard(id)
+      return { ok: true }
+    } catch (err) {
+      return { ok: false, error: (err as Error).message }
+    }
+  })
+  handle('audio:rec:configure', wrap((r, tracks) => r.configure(tracks)))
+  handle('audio:rec:track', wrap((r, track, change) => {
+    const c = obj(change)
+    return r.setTrack(track, { armed: c['armed'] as boolean | undefined, gain: c['gain'] as number | undefined, monitor: c['monitor'] as 'off' | 'software' | undefined })
+  }))
+  handle('audio:rec:start', wrap((r, raw) => recordingOperation(() => {
+    // The window comes from the renderer: only known numeric fields are passed on (the session and the service check them again).
+    const o = obj(raw)
+    const w = obj(o['window'])
+    const num = (v: unknown): number | undefined => (typeof v === 'number' ? v : undefined)
+    return r.start({
+      window: { punchIn: num(w['punchIn']), punchOut: num(w['punchOut']), loopStart: num(w['loopStart']), loopEnd: num(w['loopEnd']) },
+      playFrom: num(o['playFrom']),
+      play: typeof o['play'] === 'boolean' ? o['play'] : undefined
+    })
+  })))
+  handle('audio:rec:stop', wrap((r) => recordingOperation(() => r.stop())))
+  handle('audio:rec:status', wrap((r) => r.status()))
+}
+
 export function registerAudioIpc(handle: Handle): void {
+  registerRecordingIpc(handle)
   const wrap = (fn: (c: DeviceController, ...a: unknown[]) => Promise<unknown> | unknown) => async (_e: unknown, ...a: unknown[]): Promise<unknown> => {
     const k = controller()
     if ('error' in k) return { ok: false, error: k.error }
@@ -66,6 +248,29 @@ export function registerAudioIpc(handle: Handle): void {
   handle('audio:open', wrap((c, choice) => c.open(choice)))
   handle('audio:close', wrap((c) => c.close()))
   handle('audio:tone', wrap((c, on) => c.tone(on)))
+  // Test hooks only (unpackaged app with isolated data): a manual null clock that carries a deterministic input signal, and a way to
+  // move it. Lets the in-app harness record and force-quit without audio hardware. Never reachable in a normal build.
+  handle('audio:debugNull', async (_e: unknown, channels: unknown) => {
+    if (!testHooks()) return { ok: false, error: 'Not available.' }
+    const k = musicAudioService()
+    if ('error' in k) return { ok: false, error: k.error }
+    if (typeof channels !== 'number' || !Number.isInteger(channels) || channels < 0 || channels > 8) return { ok: false, error: 'Bad channel count.' }
+    if (!(await k.svc.ensureStarted())) return { ok: false, error: 'The audio engine is not available.' }
+    for (const req of [{ type: 'openNullDevice', sampleRate: 48000, bufferFrames: 256, manual: true }, { type: 'setNullInput', channels }] as const) {
+      const r = await k.svc.request(req)
+      if (!r.ok) return { ok: false, error: r.error }
+    }
+    debugNullRate = 48000
+    return { ok: true }
+  })
+  handle('audio:debugAdvance', async (_e: unknown, frames: unknown) => {
+    if (!testHooks()) return { ok: false, error: 'Not available.' }
+    const k = musicAudioService()
+    if ('error' in k) return { ok: false, error: k.error }
+    if (typeof frames !== 'number' || !Number.isInteger(frames) || frames < 1 || frames > 10_000_000) return { ok: false, error: 'Bad frame count.' }
+    const r = await k.svc.request({ type: 'advanceNull', frames })
+    return r.ok ? { ok: true } : { ok: false, error: r.error }
+  })
   handle('audio:debugUnplug', wrap((c, plugged) => (testHooks() ? c.debugUnplug(plugged) : { ok: false, error: 'Not available.' })))
   // Saved choice + what would be used now. Nothing is opened and the saved choice is never rewritten here.
   handle(

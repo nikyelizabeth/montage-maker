@@ -10,7 +10,7 @@
 export type WindowRole = 'editor' | 'workspace' | 'monitor' | 'player' | 'worker'
 
 /** Who receives a message the main process sends. Anything not listed is `editor` only (fails closed). */
-export type Delivery = 'editor' | 'all' | 'views'
+export type Delivery = 'editor' | 'all' | 'views' | 'shared'
 
 /** Messages to windows (`webContents.send`). `all` = the editor and every view; never the hidden worker. */
 export const DELIVERY: Readonly<Record<string, Delivery>> = {
@@ -51,6 +51,10 @@ export const DELIVERY: Readonly<Record<string, Delivery>> = {
   'browser:state': 'editor',
   // A right-click menu choice that needs the Browser panel (a destination or conversion dialog, a message) goes to the same window.
   'browser:menu': 'editor',
+  // Music transport and engine state (DAW-C10): the editor and the view windows, never the player. Payloads are positions and device
+  // names only; arrangement content reaches views through the replica path (closed first on lock). Rec status/notice, meters stay editor-only.
+  'audio:transportState': 'shared',
+  'audio:state': 'shared',
   // Only the editor holds the project and writes autosaves.
   'project:loaded': 'editor',
   'project:flush': 'editor'
@@ -105,7 +109,10 @@ export const VIEW_READ_INVOKE: readonly string[] = [
 ]
 
 // The Browser's pop-out window drives it; browser.ts also checks the sender is the window that hosts it.
-export const VIEW_INVOKE: ReadonlySet<string> = new Set<string>(['browser:get', 'browser:do', 'browser:bounds', 'appearance:get', ...VIEW_READ_INVOKE])
+// DAW-C10: `audio:transport` is the only audio invoke a view has. Its validator accepts play, stop, locate and loop only (pinned by a test);
+// `audio:transportReports`, `audio:rec:*`, `audio:playback:*`, open/close/devices and the rest stay editor-only.
+export const VIEW_AUDIO_INVOKE: readonly string[] = ['audio:transport']
+export const VIEW_INVOKE: ReadonlySet<string> = new Set<string>(['browser:get', 'browser:do', 'browser:bounds', 'appearance:get', ...VIEW_READ_INVOKE, ...VIEW_AUDIO_INVOKE])
 
 /** Messages (`ipcRenderer.send`) the hidden text worker may send. It may invoke nothing. */
 export const WORKER_SEND: ReadonlySet<string> = new Set(['text:ready', 'text:done', 'overlay:done'])
@@ -193,7 +200,7 @@ export class WindowRegistry<W> {
   targets(delivery: Delivery): W[] {
     const out: W[] = []
     if (delivery !== 'views') for (const e of this.byId.values()) if (e.role === 'editor') out.push(e.win)
-    if (delivery === 'all' || delivery === 'views') for (const e of this.byId.values()) if (e.role === 'workspace' || e.role === 'monitor') out.push(e.win)
+    if (delivery === 'all' || delivery === 'views' || delivery === 'shared') for (const e of this.byId.values()) if (e.role === 'workspace' || e.role === 'monitor') out.push(e.win)
     // The player follows the theme and the lock messages, and nothing else.
     if (delivery === 'all') for (const e of this.byId.values()) if (e.role === 'player') out.push(e.win)
     return out

@@ -4,6 +4,7 @@
  * (0 = JSON control message, 1 = binary PCM, reserved), payload. Pure: no Node or Electron imports.
  */
 import { isBackendId, validateChoice, type BackendId, type DeviceChoice } from './audioDevices'
+import { MAX_INSERTS, MAX_INSERT_PARAMS } from './audioInserts'
 import { MAX_GAIN, MAX_SAMPLE, isValidId, validateGraphDescription, type GraphDescription } from './audioGraph'
 
 const SAMPLE_RATES: readonly number[] = [44100, 48000, 88200, 96000]
@@ -14,9 +15,11 @@ const SAMPLE_RATES: readonly number[] = [44100, 48000, 88200, 96000]
  * request that needs a newer version than the negotiated one is refused with "needs protocol N" (the validators here and in
  * the native service are version-independent; the version gate is a separate step, `requiredVersion`).
  */
-export const PROTOCOL_VERSION = 4
+export const PROTOCOL_VERSION = 5
 /** Frames per `renderPull` at most (32 KiB of float32 stereo = 43.7 KiB of base64, inside one JSON frame). */
 export const MAX_RENDER_PULL_FRAMES = 4096
+/** Largest `recPull` request; the service also limits a reply to about 45 KB of samples so the JSON frame stays under 64 KiB. */
+export const MAX_REC_PULL_FRAMES = 4096
 export const MIN_PROTOCOL_VERSION = 1
 export const MAX_JSON_BYTES = 64 * 1024
 export const MAX_BINARY_BYTES = 4 * 1024 * 1024
@@ -43,6 +46,8 @@ export type AudioRequest =
   | ({ type: 'transport'; id: number } & TransportAction)
   | { type: 'setTrack'; id: number; track: string; gain?: number; pan?: number; mute?: boolean; solo?: boolean }
   | { type: 'setMaster'; id: number; gain: number }
+  /** DAW-C8: one insert position of a track chain (`track` = a graph track id, or "@master"). `kind` 0 empties the position. */
+  | { type: 'setInsert'; id: number; track: string; pos: number; kind: number; bypass: boolean; mix: number; params: number[] }
   | { type: 'getEngineState'; id: number }
   /** Test hook only (`--test-hooks`, no device open): renders on a fixed clock and returns a checksum of the exact output. */
   | { type: 'renderBlocks'; id: number; sampleRate: number; frames: number; blockSize: number }
@@ -79,6 +84,71 @@ export type AudioRequest =
   /** Test hooks only: record the real-time path's float output (headless fixed clock), then read its hash. */
   | { type: 'captureStart'; id: number; frames: number }
   | { type: 'captureRead'; id: number }
+  // Protocol v5 (DAW-C2b): multitrack input recording. Track = index into the configured list (not a graph track id).
+  /** Declares the recording tracks: per track the device input channel index of each of its 1..8 channels. Refused while recording; resets arm/gain/monitor. */
+  | { type: 'recConfigure'; id: number; tracks: number[][] }
+  /** Arm, input gain (clamped 0..4 by the service) and software monitor for one recording track. */
+  | { type: 'recTrack'; id: number; track: number; armed?: boolean; gain?: number; monitor?: RecMonitor }
+  /**
+   * Starts every armed track at the next block. DAW-C11 record window (timeline samples, from `planRecording`/`toNativeWindow`):
+   * `origin` is the timeline sample of the first recorded block (default: the transport position, may be negative for a count-in),
+   * `punchIn`/`punchOut` (exclusive) the kept range, `loopStart`/`loopEnd` a loop (every pass is a take). All optional.
+   */
+  | { type: 'recStart'; id: number; origin?: number; punchIn?: number; punchOut?: number; loopStart?: number; loopEnd?: number }
+  /** Stops the audio side, drains the rings, replies with the final per-track counts. */
+  | { type: 'recStop'; id: number }
+  /** The `recStatus` event payload on demand (does not reset the peak). */
+  | { type: 'recStatus'; id: number }
+  /** Test hook: the null device receives a deterministic input signal on `channels` channels (0 = none). */
+  | { type: 'setNullInput'; id: number; channels: number }
+  /** Test hook: size, FNV hash and peak of what the in-memory test sink holds for one recording track. */
+  | { type: 'recSinkRead'; id: number; track: number }
+  /**
+   * DAW-C5 pull model (like `renderPull`): takes up to `frames` captured frames of one track from the service's bounded queue.
+   * Reply `{offset, frames, channels, data (base64 float32 LE, interleaved), remaining, dropped, recording}`; `offset` is the take
+   * frame index of the first returned frame, so main can check the stream is gapless. The service never writes the audio anywhere.
+   */
+  | { type: 'recPull'; id: number; track: number; frames: number }
+
+export type RecMonitor = 'off' | 'software'
+export const REC_MONITORS: readonly RecMonitor[] = ['off', 'software']
+export const MAX_REC_TRACKS = 32
+export const MAX_REC_TRACK_CHANNELS = 8
+export const MAX_REC_DEVICE_INPUTS = 64
+export const MAX_REC_INPUT_GAIN = 4
+
+/** The deterministic test input of `setNullInput` for frame `n` (counted from the request) of channel `ch`; exact in float32. */
+export function nullInputSample(n: number, ch: number): number {
+  return (((n * 7 + ch * 13) % 2048) - 1024) / 2048
+}
+
+/** `recStatus` event / reply. peak = max |sample| since the last event (the UI keeps the hold). */
+export interface RecStatusReport {
+  recording: boolean
+  deviceInputs: number
+  samplePosition: number
+  startPosition: number
+  /** DAW-C11: the recorder's own timeline position (next frame; negative during a count-in), its origin and the loop pass in progress. */
+  recPosition?: number
+  recOrigin?: number
+  loopCycle?: number
+  sinkDroppedFrames: number
+  tracks: { armed: boolean; gain: number; monitor: RecMonitor; peak: number; clipped: boolean; clippedSamples: number; recordedFrames: number; lostFrames: number }[]
+}
+
+export function validateRecStatus(v: unknown): Checked<RecStatusReport> {
+  if (!isPlain(v) || typeof v['recording'] !== 'boolean' || !Array.isArray(v['tracks']) || v['tracks'].length > MAX_REC_TRACKS) return bad('bad recording status')
+  if (!whole(v['deviceInputs'], 0, MAX_REC_DEVICE_INPUTS) || !whole(v['samplePosition'], 0, MAX_SAMPLE * 4) || !whole(v['startPosition'], 0, MAX_SAMPLE * 4)) return bad('bad recording status')
+  if (!whole(v['sinkDroppedFrames'], 0, Number.MAX_SAFE_INTEGER)) return bad('bad recording status')
+  for (const k of ['recPosition', 'recOrigin']) if (v[k] !== undefined && !whole(v[k], -(2 ** 60), 2 ** 60)) return bad('bad recording status')
+  if (v['loopCycle'] !== undefined && !whole(v['loopCycle'], 0, Number.MAX_SAFE_INTEGER)) return bad('bad recording status')
+  for (const t of v['tracks'] as unknown[]) {
+    if (!isPlain(t) || typeof t['armed'] !== 'boolean' || typeof t['clipped'] !== 'boolean' || !REC_MONITORS.includes(t['monitor'] as never)) return bad('bad recording track')
+    if (!num(t['gain'], 0, MAX_REC_INPUT_GAIN) || !num(t['peak'], 0, 1e6)) return bad('bad recording track')
+    for (const k of ['clippedSamples', 'recordedFrames', 'lostFrames']) if (!whole(t[k], 0, Number.MAX_SAFE_INTEGER)) return bad('bad recording track')
+  }
+  return { ok: true, value: v as unknown as RecStatusReport }
+}
 
 export type ClockMaster = 'audio' | 'video'
 export const CLOCK_MASTERS: readonly ClockMaster[] = ['audio', 'video']
@@ -116,8 +186,9 @@ export interface OfflineRenderSpec {
 
 /** Lowest protocol version that understands a request type (1 for everything that existed before v2). */
 export function requiredVersion(type: string): number {
-  return V4_TYPES.has(type) ? 4 : V3_TYPES.has(type) ? 3 : V2_TYPES.has(type) ? 2 : 1
+  return V5_TYPES.has(type) ? 5 : V4_TYPES.has(type) ? 4 : V3_TYPES.has(type) ? 3 : V2_TYPES.has(type) ? 2 : 1
 }
+const V5_TYPES = new Set(['recConfigure', 'recTrack', 'recStart', 'recStop', 'recStatus', 'setNullInput', 'recSinkRead', 'recPull', 'setInsert'])
 const V4_TYPES = new Set(['renderPull', 'renderCancel', 'captureStart', 'captureRead'])
 const V3_TYPES = new Set(['loadClip', 'endClip', 'unloadClip', 'dropClipRange'])
 /** Handles are u32 >= 1; a clip holds at most 2^32-1 frames (the chunk offset is a u32). */
@@ -142,7 +213,7 @@ export type AudioReply =
   | { type: 'reply'; id: number; ok: false; error: string }
 
 /** `engineStats`: playing, position, clock, graphGen, xruns (device), callbackOverruns, lateCommands, cpuLoad, cpuPeak (fractions of the time budget). */
-export type AudioEvent = { type: 'event'; name: 'state' | 'meters' | 'deviceState' | 'engineStats' | 'transportState' | 'deviceLost' | 'deviceRestored' | 'clipAck'; data: Record<string, unknown> }
+export type AudioEvent = { type: 'event'; name: 'state' | 'meters' | 'deviceState' | 'engineStats' | 'transportState' | 'deviceLost' | 'deviceRestored' | 'clipAck' | 'recStatus'; data: Record<string, unknown> }
 
 /**
  * `transportState` (v2), published by the service's control thread from atomics the audio callback updates (never by the callback):
@@ -217,6 +288,7 @@ const REQUEST_FIELDS: Record<string, readonly string[]> = {
   transport: ['action', 'position', 'atSample', 'start', 'end', 'enabled'],
   setTrack: ['track', 'gain', 'pan', 'mute', 'solo'],
   setMaster: ['gain'],
+  setInsert: ['track', 'pos', 'kind', 'bypass', 'mix', 'params'],
   getEngineState: [],
   renderBlocks: ['sampleRate', 'frames', 'blockSize'],
   getLatency: [],
@@ -234,9 +306,17 @@ const REQUEST_FIELDS: Record<string, readonly string[]> = {
   renderPull: ['frames'],
   renderCancel: [],
   captureStart: ['frames'],
-  captureRead: []
+  captureRead: [],
+  recConfigure: ['tracks'],
+  recTrack: ['track', 'armed', 'gain', 'monitor'],
+  recStart: ['origin', 'punchIn', 'punchOut', 'loopStart', 'loopEnd'],
+  recStop: [],
+  recStatus: [],
+  setNullInput: ['channels'],
+  recSinkRead: ['track'],
+  recPull: ['track', 'frames']
 }
-const EVENT_NAMES = new Set(['state', 'meters', 'deviceState', 'engineStats', 'transportState', 'deviceLost', 'deviceRestored', 'clipAck'])
+const EVENT_NAMES = new Set(['state', 'meters', 'deviceState', 'engineStats', 'transportState', 'deviceLost', 'deviceRestored', 'clipAck', 'recStatus'])
 export const MAX_OFFLINE_EVENTS = 256
 export const MAX_OFFLINE_FADES = 4
 const BUFFER_SIZES: readonly number[] = [64, 128, 256, 512, 1024, 2048]
@@ -252,6 +332,16 @@ function validateEngineRequest(m: Record<string, unknown>): { ok: false; error: 
     }
     case 'setMaster':
       return num(m['gain'], 0, MAX_GAIN) ? null : bad('master gain out of range')
+    case 'setInsert': {
+      if (m['track'] !== '@master' && !isValidId(m['track'])) return bad('bad track id')
+      if (!whole(m['pos'], 0, MAX_INSERTS - 1)) return bad('insert position out of range')
+      if (!whole(m['kind'], 0, 8)) return bad('unknown processor type')
+      if (typeof m['bypass'] !== 'boolean') return bad('bad bypass flag')
+      if (!num(m['mix'], 0, 1)) return bad('dry/wet out of range')
+      const p = m['params']
+      if (!Array.isArray(p) || p.length > MAX_INSERT_PARAMS || !p.every((x) => num(x, -1e6, 1e6))) return bad('parameter out of range')
+      return null
+    }
     case 'setTrack': {
       if (!isValidId(m['track'])) return bad('bad track id')
       if (m['gain'] !== undefined && !num(m['gain'], 0, MAX_GAIN)) return bad('gain out of range')
@@ -294,6 +384,33 @@ function validateEngineRequest(m: Record<string, unknown>): { ok: false; error: 
       return whole(m['frames'], 1, MAX_RENDER_PULL_FRAMES) ? null : bad('frames out of range')
     case 'captureStart':
       return whole(m['frames'], 1, 10_000_000) ? null : bad('frames out of range')
+    case 'recConfigure': {
+      const t = m['tracks']
+      if (!Array.isArray(t) || t.length > MAX_REC_TRACKS) return bad('bad or too many recording tracks')
+      for (const ch of t) {
+        if (!Array.isArray(ch) || ch.length < 1 || ch.length > MAX_REC_TRACK_CHANNELS) return bad('bad channel count')
+        if (!ch.every((x) => whole(x, 0, MAX_REC_DEVICE_INPUTS - 1))) return bad('bad input channel')
+      }
+      return null
+    }
+    case 'recTrack':
+      if (!whole(m['track'], 0, MAX_REC_TRACKS - 1)) return bad('bad recording track')
+      if (m['armed'] !== undefined && typeof m['armed'] !== 'boolean') return bad('bad arm flag')
+      if (m['gain'] !== undefined && !num(m['gain'], 0, 1e6)) return bad('gain out of range') // the service clamps to 0..4
+      if (m['monitor'] !== undefined && !REC_MONITORS.includes(m['monitor'] as never)) return bad('bad monitor mode')
+      return ['armed', 'gain', 'monitor'].some((k) => m[k] !== undefined) ? null : bad('nothing to change')
+    case 'setNullInput':
+      return whole(m['channels'], 0, MAX_REC_TRACK_CHANNELS) ? null : bad('bad channel count')
+    case 'recStart': {
+      const lim = 2 ** 60
+      for (const k of ['origin', 'punchIn', 'punchOut', 'loopStart', 'loopEnd']) if (m[k] !== undefined && !whole(m[k], -lim, lim)) return bad(`${k} out of range`)
+      return null
+    }
+    case 'recSinkRead':
+      return whole(m['track'], 0, MAX_REC_TRACKS - 1) ? null : bad('bad recording track')
+    case 'recPull':
+      if (!whole(m['track'], 0, MAX_REC_TRACKS - 1)) return bad('bad recording track')
+      return whole(m['frames'], 1, MAX_REC_PULL_FRAMES) ? null : bad('frames out of range')
     case 'loadClip':
       if (!whole(m['handle'], 1, MAX_CLIP_HANDLE)) return bad('bad clip handle')
       if (!SAMPLE_RATES.includes(m['sampleRate'] as never)) return bad('unsupported sample rate')
