@@ -12,6 +12,36 @@ If this file and the directive disagree about detail, the directive and the orig
 
 ## Release order
 
+Additional owner-approved [mixer/audio](roadmap/ADDENDUM-AUDIO-MIXER-2026-11-06.txt) and [music/feedback/demo](roadmap/ADDENDUM-MUSIC-EXTRAS-2026-11-06.txt) requirements (2026-11-06) are additive and keep the suite-first numbers:
+
+- 1.6.7: MX-1 Mixer strip basics.
+- 1.6.7: MX-3 Clip gain.
+- 1.6.7: MX-4 Pan law setting per project (0 / -3 / -4.5 / -6 dB, default documented), applied consistently in playback, bounce and export (tests)..
+- 1.6.8: MX-2 Monitoring and cue mixes (sonnet, real-time).
+- 1.6.8: MX-5 Strip shows inserts and sends.
+- 1.6.9: MX-6 Built-in channel strip.
+- 1.6.9: MX-7 Multiband compressor for mastering (3-5 bands, linear-phase option if feasible, latency reported)..
+- 1.6.9: MX-8 Mixer snapshots and mix versions.
+- 1.6.9: MX-9 Loudness targets per platform.
+- 1.6.9: MX-10 Dialogue / music / effects buses and DME stem export for video delivery, mapped automatically in Combined projects..
+- 1.6.20: MX-11 Auto gain staging.
+- 1.6.20: MX-12 Masking detection.
+- 1.6.20: MX-13 Mix and master assistant.
+- 1.6.20: MX-14 Audio quantize (beat detective).
+- 1.6.20: MX-15 Convolution reverb (user and licence-clean bundled impulse responses), amp and cabinet simulator for direct-input guitar/bass, and vocal chain presets (podcast, rap, singing, voice-over) built from MX-6 processors..
+- 1.7.0: MX-16 Live Studio uses the same mixer engine.
+- 1.6.7: MU-3 Chord pads and scale lock.
+- 1.6.7: MU-7 Tuner and advanced metronome.
+- 1.6.8: MU-2 MPE support.
+- 1.6.9: MU-4 Loop and one-shot library.
+- 1.6.9: MU-9 Stem/project exchange.
+- 1.6.10: MU-1 Chord track and arranger.
+- 1.6.10: MU-6 Notation view.
+- 1.6.11: MU-8 Audio-to-MIDI.
+- 1.6.11: MU-5 Drum replacement/triggering.
+- 1.6.7: PQ-6 "Send feedback" (Help menu + shortcut).
+- every release from 1.6.7: PQ-7 Demo project per release.
+
 Owner-approved suite-first order (2026-11-06) supersedes the historical 1.6.10+ map below. Source: [owner decision](roadmap/OWNER-REORDER-2026-11-06.txt). Published releases and 1.6.6-1.6.9 are unchanged; all held requirements remain. Shared foundations precede studio depth; 1.6.16 is stabilization only. Original addenda are preserved verbatim and their old release references resolve through the owner's mapping.
 
 | Release | Content |
