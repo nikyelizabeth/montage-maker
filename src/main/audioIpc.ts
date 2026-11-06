@@ -95,8 +95,20 @@ function recording(): { r: RecordingSession } | { error: string } {
  * Lock / logout while recording (DAW-C9): called from the lock's `beforeLock` hook while the key is still held. The key copy is
  * pinned synchronously, so the returned promise (which the lock does not wait for) can still seal and flush what was captured.
  */
-export function stopRecordingSafely(reason: 'lock' | 'logout'): Promise<unknown> {
-  return rec ? rec.safeStop(reason).catch(() => null) : Promise.resolve(null)
+export async function stopRecordingSafely(reason: 'lock' | 'logout' | 'quit'): Promise<void> {
+  if (!rec) return
+  const stopped = rec.safeStop(reason).catch(() => null)
+  if (reason === 'lock') {
+    await stopped
+    return
+  }
+  // The journal stays recoverable if the engine or disk stalls during shutdown.
+  let timer: NodeJS.Timeout | undefined
+  try {
+    await Promise.race([stopped, new Promise<void>((resolve) => { timer = setTimeout(resolve, 5000) })])
+  } finally {
+    clearTimeout(timer)
+  }
 }
 
 /**

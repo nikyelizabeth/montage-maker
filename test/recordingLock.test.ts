@@ -164,6 +164,18 @@ test('logout stops a take with its own notice; a second stop and an idle stop ar
   }
 })
 
+test('quit waits for captured audio to be recoverable', async () => {
+  const { root, store, s } = await setup(false, 5000, 0.25)
+  try {
+    await s.start()
+    await s.safeStop('quit')
+    assert.equal(s.lastTake?.stoppedBy, 'quit')
+    assert.equal((await store.scan())[0]?.tracks[0]?.frames, 5000)
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
 test('waveform cache by content hash: encrypted store holds no plaintext outline; locked area still returns peaks', async () => {
   const root = mkdtempSync(path.join(tmpdir(), 'mm-peaks-'))
   try {

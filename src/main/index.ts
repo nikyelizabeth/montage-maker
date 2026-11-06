@@ -1095,11 +1095,12 @@ function registerIpc(): void {
     opsApprovals.clear()
     if (act.pauseAndLock) {
       // The ordinary shutdown: keys dropped, jobs saved and stopped, staging removed. The picker starts once that is done.
-      await shutDown().catch(() => {})
+      await shutDown('logout').catch(() => {})
       startPickerProcess()
       app.quit()
       return { ok: true, lingering: false }
     }
+    await stopRecordingSafely('logout')
     await beginLinger()
     startPickerProcess()
     return { ok: true, lingering: true }
@@ -2631,9 +2632,10 @@ app.whenReady().then(async () => {
  */
 let shutdown: Promise<void> | null = null
 let shutdownDone = false
-function shutDown(): Promise<void> {
+function shutDown(reason: 'quit' | 'logout' = 'quit'): Promise<void> {
   markQuitting()
   shutdown ??= (async () => {
+    await stopRecordingSafely(reason)
     void saveLayout() // reads the open windows before closeViews() destroys them
     markExit()
     closeViews()

@@ -51,11 +51,12 @@ export interface TakeInfo {
   recoverable?: boolean
 }
 
-export type StopReason = 'lock' | 'logout' | 'device'
+export type StopReason = 'lock' | 'logout' | 'quit' | 'device'
 
 const NOTICES: Record<StopReason, string> = {
   lock: 'The profile was locked, so the recording was stopped. What was captured is saved (encrypted) and can be recovered after you unlock.',
   logout: 'You signed out, so the recording was stopped. What was captured is saved and can be recovered the next time you sign in.',
+  quit: 'The app closed, so the recording was stopped. Captured audio can be recovered the next time you open the app.',
   device: 'The audio device was disconnected, so the recording was stopped. What was captured is saved and can be recovered.'
 }
 
@@ -147,7 +148,11 @@ export class RecordingSession {
   async safeStop(reason: StopReason): Promise<TakeInfo | null> {
     const w = this.writer
     const pump = this.pump
-    if (!w || !pump || this.safe) return this.take
+    if (!w || !pump) return this.take
+    if (this.safe) {
+      await pump
+      return this.take
+    }
     w.pinKey()
     this.safe = reason
     if (this.take) {
