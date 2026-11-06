@@ -61,6 +61,14 @@ Source: [RELEASE-MAP.md](roadmap/RELEASE-MAP.md). Resolve old addendum versions 
 
 Source: [Music Studio improvements](roadmap/ADDENDUM-MUSIC-PLUS-2026-11-06.txt). Music expansion is now 1.8.7 (MS-1/2/3/6/7/8/9/11/12); reference matching MS-5 stays in Mastering 1.6.12; editable-MIDI AI helpers MS-4 and practice/transcribe MS-10 land in Advanced AI 1.8.10. These are planned requirements, with RT-safe DSP, licence-clean presets/samples, preview and undo.
 
+## Breadth-first suite requirements (planned)
+
+[Owner breadth-first decision](roadmap/OWNER-BREADTH-FIRST-2026-11-06.txt) supplies G9-LIVE-1..3, G9-IMG-1..4, G9-DOC-1..4 and G9-CAP-1..4: solid studio cores before depth rounds. [Suite-wide features](roadmap/ADDENDUM-SUITE-WIDE-2026-11-06.txt) supplies SW-1..10: history/health in Documents 1.6.18; licence tracking in AI foundation 1.6.13; hardware dashboard in capture 1.6.17; markers in compositing 1.6.16; templates in Image 1.7.3; storage/accessibility in stabilization 1.7.4; DAW import in Music expansion 1.8.7; natural-language actions in Advanced AI 1.8.10.
+
+All 25 entries remain planned. Protected histories/scans/caches stay encrypted; cleanup/restore preview and confirmation preserve originals. Browser sources are sandboxed, OBS import never runs plugins, and recording/performance gates remain mandatory. G9 depth versions resolve by milestone: Image design 1.8.12, Documents depth 1.8.16, Capture depth 1.8.17.
+
+FP-34 web plus desktop stays future and unscheduled after 1.0. Desktop remains primary for 1.x; shared-core/platform-interface readiness is documented without starting hosted implementation or buying services.
+
 ## Earlier maps and notes (superseded; retained for traceability)
 
 
