@@ -8,6 +8,8 @@ C++17, JUCE 9.0.5 (vendored). Build: `npm run build:native` (also builds `mm-rt-
 
 ## Real-time rules (review checklist for anything called from the audio thread)
 
+DAW-D1 checkpoint: `MidiQueue.h` is a standalone bounded SPSC core, not yet used by the service callback/protocol. `mm-midi-test` verifies exact block offsets, late-event reporting, whole-batch refusal and 200,000-event concurrent order; normal push/dispatch allocation count remains unchanged. The single producer serializes events by monotonic output sample; musical loops/seeks must be converted by the future scheduler. Capacity is1,024 events; malformed/out-of-order/full batches are refused atomically and counted. A future recording caller must treat refusal as a recoverable capture failure, never silently discard it. No MIDI device or sound-producing feature is exposed by this checkpoint.
+
 Audio thread = `Engine::render` and everything it calls (`renderBlock`, `renderSegment`, `mixGraph`, `fillClip`, `drain`, `apply*`), plus the JUCE callback in `Main.cpp`.
 
 1. No locks, no `std::mutex`, no waiting, no `sleep`, no condition variables, no futex-style atomics waits.

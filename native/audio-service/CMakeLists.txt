@@ -57,6 +57,15 @@ set_target_properties(mm_rec_test PROPERTIES
     OUTPUT_NAME "mm-rec-test")
 
 # Output: native/audio-service/build/Release/mm-audio-service.exe (single-config layout for packaging).
+add_executable(mm_midi_test test/midi_test.cpp)
+find_package(Threads REQUIRED)
+target_link_libraries(mm_midi_test PRIVATE Threads::Threads)
+target_include_directories(mm_midi_test PRIVATE src)
+set_target_properties(mm_midi_test PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release"
+    RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
+    OUTPUT_NAME "mm-midi-test")
+
 set_target_properties(mm_audio_service PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release"
     RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
