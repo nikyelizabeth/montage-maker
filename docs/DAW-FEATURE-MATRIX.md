@@ -2,6 +2,8 @@
 
 ## 1.6.7 D3 conversion checkpoint (2026-11-06)
 
+D3a adds an **unexposed storage checkpoint**: append-only plain/encrypted MIDI journals with file/sequence binding, fsync acknowledgement, explicit interruption status and read-only verified-prefix recovery. Filesystem kill/truncation/key-loss/fault-injection tests cover storage; real device capture/lifecycle/project placement/UI remains D3b. This is not a completed MIDI recording feature or a new production migration.
+
 MIDI recording remains **partial / not exposed**. `src/shared/music/midiRecording.ts` converts immutable sample-addressed packets from one pass into existing operation-backed MIDI clips, with FIFO note pairing, controller/sustain/chase, explicit interruption closure, canonical tempo conversion and bounded whole-result refusal. `test/midiRecording.test.ts` covers this pure logic. Durable encrypted journals, actual capture drain/pass mapping, recording UI/overdub/punch/loop/recovery and process-death/protected disk evidence remain3413a. No instrument/playback feature is enabled; current unsupported-MIDI render refusal stays. See the conversion spec for precise boundaries.
 
 Source of requirements: `docs/roadmap/ADDENDUM-DAW-v2-2026-11-04.txt` sections 2 (A-H), 3 and 7. Engine decision: `docs/spec/2026-11-04-daw-engine-adr.md`.

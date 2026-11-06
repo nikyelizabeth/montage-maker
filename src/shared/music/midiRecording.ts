@@ -21,7 +21,7 @@ const integer = (v: unknown, max: number): v is number => typeof v === 'number' 
 const requireValue = (ok: unknown, error: string): void => { if (!ok) throw new Error(error) }
 
 /** MIDI1 full messages only, no running-status ambiguity. Unsupported system messages fail explicitly. */
-function checkPacket(packet: RecordedMidiPacket): void {
+export function validateRecordedMidiPacket(packet: RecordedMidiPacket): void {
   requireValue(packet && isSample(packet.sample) && validMidiDeviceId(packet.inputId) && Array.isArray(packet.bytes), 'Invalid MIDI packet identity or sample')
   const b = packet.bytes
   requireValue(b.length > 0 && integer(b[0], 255) && b[0] >= 0x80, 'MIDI packet needs a status byte')
@@ -43,7 +43,7 @@ export function buildMidiTake(packets: readonly RecordedMidiPacket[], window: Mi
     requireValue(['stop', 'disconnect', 'overflow', 'recovery', 'pass'].includes(window.endReason), 'Invalid MIDI take completion reason')
     requireValue(tempo instanceof TempoMap, 'MIDI take needs a validated tempo snapshot')
     let previous = -1
-    for (const packet of packets) { checkPacket(packet); requireValue(packet.sample >= previous, 'MIDI packets are out of order; split loop/locate passes first'); previous = packet.sample }
+    for (const packet of packets) { validateRecordedMidiPacket(packet); requireValue(packet.sample >= previous, 'MIDI packets are out of order; split loop/locate passes first'); previous = packet.sample }
     const startTick = Math.round(tempo.samplesToTicks(window.startSample))
     const endTick = Math.max(startTick + 1, Math.round(tempo.samplesToTicks(window.endSample)))
     requireValue(Number.isSafeInteger(startTick) && startTick >= 0 && endTick <= MAX_TICKS, 'MIDI take exceeds tick range')
