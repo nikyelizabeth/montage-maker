@@ -154,6 +154,8 @@ Target model (not scheduled; after 1.0): one shared core, two front ends.
 - Web app: hosted UI built from the same React/shared code; cloud services for accounts, sync, sharing/review, storage and render workers.
 - Desktop as companion: when installed, the web app can use the local engine (real-time audio, VST3, capture, local AI, local files) through a paired, authenticated, origin-checked local channel (explicit user pairing, per-capability permission, no open localhost API).
 - Same project format and ids on both; sync is operation-based so offline desktop edits merge later.
-- Protected profiles stay end-to-end encrypted: keys never leave the user's devices; the server stores ciphertext only.
+- E2E storage is the protected-content default: long-lived keys stay on user devices and the server stores ciphertext only. A separately authorized cloud job may receive only short-lived scoped job keys; that processing is never labelled end-to-end encrypted.
 Rule for new work now: keep every feature runnable through the shared core + platform interfaces above, and mark which capabilities need the desktop/companion.
+
+RH-3 is specified in [Cloud processing and encryption model](../adr/2026-11-06-cloud-processing-encryption-model.md): **E2E storage** processes on user devices; **Authorized cloud processing** needs explicit per-job protected-profile consent, isolated workers, policy-verified attestation where required, minimal inputs, encrypted output, expiring keys and an audit record; **Standard cloud** is non-protected only and labelled **not end-to-end**. Refuse unsupported protected processing rather than weaken policy. Web implementation, provider purchases, migration and security claims remain gated; FP-34 is unscheduled after 1.0.
 
