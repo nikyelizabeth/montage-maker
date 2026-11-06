@@ -10,15 +10,53 @@ import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 import { FRAME_JSON, FrameReader, encodeFrame, encodeJson, parseJsonPayload, validateIncoming, validateRequest, validateTransportState } from '../../src/shared/audioProtocol'
-import { devServiceBinaryPath, nativeServiceOptions } from '../../src/main/audioService'
+import { AudioService, devServiceBinaryPath, nativeServiceOptions } from '../../src/main/audioService'
 import { validateMidiDevices } from '../../src/shared/midiDevices'
 import { parseMidiInputLease } from '../../src/shared/midiInputCapture'
 import { parseMidiClockAnchor, midiInputSample } from '../../src/shared/midiClock'
 import { MidiRecordingJournal, recoverMidiJournal, midiJournalPath } from '../../src/main/midiRecordingStore'
+import { MidiRecordingCapture } from '../../src/main/midiRecordingCapture'
 
 const opts = nativeServiceOptions([devServiceBinaryPath(process.cwd())], fs.existsSync)
 const skip = opts ? false : 'native binary not built (npm run build:native)'
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+test('single-pass main capture controller uses actual native input and encrypted journal, then stops without restarting', { skip }, async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mm-native-midi-controller-'))
+  const svc = new AudioService({ ...opts!, args: [...(opts!.args ?? []), '--test-hooks'], startTimeoutMs: 15000 })
+  const capture = new MidiRecordingCapture(svc)
+  const id = randomBytes(16).toString('hex'), key = randomBytes(32), domain = randomBytes(16).toString('hex')
+  const scope = { protected: true as const, domain, key: () => key }, inputId = 'mm-test-midi-input'
+  const req = async (r: Parameters<AudioService['request']>[0]) => { const reply = await svc.request(r); assert.ok(reply.ok, reply.ok ? '' : reply.error); return reply.ok ? reply.result : {} }
+  try {
+    assert.ok(await svc.ensureStarted())
+    await req({ type: 'openNullDevice', sampleRate: 48000, bufferFrames: 256, manual: false }); await sleep(30)
+    await req({ type: 'midiInputSelect', ids: [inputId] })
+    await capture.start({
+      current: () => true,
+      context: { formatVersion: 1, projectToken: 'private-controller-native', sampleRate: 48000, tempo: { tempo: [{ tick: 0, bpm: 120 }], sig: [{ bar: 1, num: 4, den: 4 }] }, projectStartSample: 24000, routes: [{ inputId, trackId: 'keys' }] },
+      open: context => MidiRecordingJournal.create(root, id, scope, context)
+    })
+    await req({ type: 'midiInputInject', deviceId: inputId, messages: [[0x90, 60, 100], [0xb0, 64, 127]] })
+    await sleep(20)
+    await req({ type: 'midiInputInject', deviceId: inputId, messages: [[0x80, 60, 20], [0xb0, 64, 0]] })
+    const state = await capture.stop()
+    assert.equal(state.phase, 'finished'); assert.equal(state.interrupted, false); assert.equal(state.durablePackets, 4)
+    const recovered = await recoverMidiJournal(root, id, scope)
+    assert.equal(recovered.packetCount, 4); assert.equal(recovered.complete, true); assert.equal(recovered.interrupted, false)
+    const packets = recovered.records.flatMap(r => r.type === 'packets' ? r.packets : [])
+    assert.deepEqual(packets.map(p => p.bytes), [[0x90, 60, 100], [0xb0, 64, 127], [0x80, 60, 20], [0xb0, 64, 0]])
+    assert.ok(packets.every(p => p.sample >= recovered.context!.outputStartSample))
+    assert.equal((await req({ type: 'midiInputLease', deviceId: inputId }))!.leaseId, 0)
+    await assert.rejects(capture.start({ current: () => true, context: recovered.context!, open: async () => { throw new Error('must not reopen') } }), /already owns/)
+    assert.equal(fs.readFileSync(midiJournalPath(root, id)).includes(Buffer.from('private-controller-native')), false)
+  } finally {
+    await capture.dispose(); await svc.stop(); key.fill(0)
+    const resolved = path.resolve(root)
+    assert.equal(path.dirname(resolved).toLowerCase(), path.resolve(os.tmpdir()).toLowerCase()); assert.ok(path.basename(resolved).startsWith('mm-native-midi-controller-'))
+    fs.rmSync(resolved, { recursive: true, force: true })
+  }
+})
 
 test('real native leased timestamps persist encrypted before ack and recover exact MIDI packets', { skip }, async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mm-native-midi-journal-'))
