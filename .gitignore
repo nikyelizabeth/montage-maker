@@ -7,3 +7,4 @@ dist-dev/
 .claude/scheduled_tasks.lock
 planning/
 native/audio-service/build/
+native/audio-service/build-ninja/
