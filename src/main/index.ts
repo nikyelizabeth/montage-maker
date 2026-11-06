@@ -131,8 +131,8 @@ import { checkInputs, clearRenderCache, removeRenderParts } from './render'
 import { estimateSnapshot, forgetPerfHistory, sampleSnapshot } from './estimate'
 import { probeOverlayFiles } from './overlays'
 import { stopAudioService } from './audioService'
-import { registerAudioIpc, setRecordingIdleListener, setRecordingProjectDomain, stopRecordingSafely, withIdleRecording } from './audioIpc'
-import { audioMigrationFailure, audioOriginals, queueMusicAudio, removeAudioOriginals, serializeAudioProtection, setAudioMigrationGate } from './audioProtectionMigration'
+import { activeAudioProtectionDomain, registerAudioIpc, setRecordingIdleListener, setRecordingProjectDomain, stopRecordingSafely, withIdleRecording, withStoppedRecording } from './audioIpc'
+import { audioMigrationFailure, audioOriginals, domainOwnsAudio, pendingAudioProjects, queueMusicAudio, removeAudioOriginals, serializeAudioProtection, setAudioMigrationGate } from './audioProtectionMigration'
 import { cancelRenders, registerAudioPlaybackIpc, resetPlayback } from './audioPlaybackIpc'
 import { closeTextWorker,FONT_EXTS, forgetTextWorker, readFontFile } from './textRender'
 import { benchProgress, cancelBenchmark, initBenchmark, lastBenchmark, loadBenchmarkHint, runBenchmark } from './benchmark'
@@ -402,7 +402,10 @@ function profileUserDataPath(): string {
 }
 setDataDir(app.getPath('userData'))
 setAudioMigrationGate(withIdleRecording)
-setRecordingIdleListener(() => { void readSession().catch(() => {}) })
+setRecordingIdleListener(() => {
+  void readSession().catch(() => {})
+  if (isEncrypted()) void queueProfileAudioProtection().catch(() => {})
+})
 configureAudit(app.getPath('userData'))
 setSealer({ available: () => safeStorage.isEncryptionAvailable(), seal: (t) => safeStorage.encryptString(t), unseal: (b) => safeStorage.decryptString(b) })
 // Isolated runs (MONTAGE_USER_DATA) may move the clock to check time-based security rules.
@@ -600,7 +603,7 @@ async function writeProjectTo(file: string, saved: Project, protection: DomainRe
     if (old === null || isLegacyProject(old) || musicNeedsMigration((old as { music?: unknown }).music)) await backupProjectFile(file)
   }
   if (protection) await writeProtectedProject(file, project, protection)
-  else if (!plain && isEncrypted()) await queueMusicAudio(project, APP_DOMAIN, (next) => writeProjectFile(file, next, false))
+  else if (!plain && isEncrypted()) await queueMusicAudio(project, APP_DOMAIN, (next) => writeProjectFile(file, next, false), true, `file:${file}`)
   else await serializeAudioProtection(() => writeProjectFile(file, project, plain))
   await updateWipeIndex({ addProjects: [file], media: project.media.map((m) => m.path) })
 }
@@ -624,6 +627,15 @@ function flushWindow(): Promise<void> {
 /** Locks protected projects: autosave first, their exports pause and seal, then the keys go. */
 async function lockProjects(ids: string[]): Promise<void> {
   if (!ids.length) return
+  if (ids.includes(activeAudioProtectionDomain() ?? '')) return withStoppedRecording(async () => {
+    resetPlayback()
+    cancelRenders()
+    await stopAudioService()
+    await finishProjectLocks(ids)
+  })
+  await finishProjectLocks(ids)
+}
+async function finishProjectLocks(ids: string[]): Promise<void> {
   await flushWindow()
   for (const id of ids) await closeProjectJobs(id)
   forgetTextWorker()
@@ -1328,7 +1340,15 @@ function registerIpc(): void {
     const bad = securityRefusal(await readPrivacy(app.getPath('userData')), change)
     return bad ? { ok: false, error: bad } : null
   }
-  handle('security:setPrimary', async (_e, auth: string, mode: LockMode, secret: string) => (await privacyRefusal({ kind: 'lock', mode })) ?? setPrimary(str(auth), mode, str(secret)), true)
+  handle('security:setPrimary', async (_e, auth: string, mode: LockMode, secret: string) => {
+    const refusal = await privacyRefusal({ kind: 'lock', mode })
+    if (refusal) return refusal
+    const change = async () => {
+      if (mode === 'off' && getDataKey() && await domainOwnsAudio(APP_DOMAIN)) return { ok: false as const, error: 'The app lock still protects encrypted recordings or mixes. Keep the lock so their key is not lost. Removing audio protection needs a verified copy workflow that is not available yet.' }
+      return setPrimary(str(auth), mode, str(secret))
+    }
+    return mode === 'off' ? serializeAudioProtection(() => withIdleRecording(change)) : change()
+  }, true)
   handle('security:setMaster', (_e, auth: string, value: string | null) => (isGuestRole() ? { ok: false as const, error: 'A guest session has no app lock.' } : null) ?? setMaster(str(auth), value === null ? null : str(value)))
   handle('security:newRecoveryKey', (_e, auth: string) => newRecoveryKey(str(auth)))
   handle('security:removeRecoveryKey', (_e, auth: string) => removeRecoveryKey(str(auth)))
@@ -2062,6 +2082,7 @@ function registerIpc(): void {
   }
   handle('audio:protection:originals', (_e, domain: unknown) => audioOriginals(audioDomain(domain)))
   handle('audio:protection:failure', (_e, domain: unknown) => audioMigrationFailure(audioDomain(domain)))
+  handle('audio:protection:pending', async (_e, domain: unknown) => audioDomain(domain) === APP_DOMAIN && isEncrypted() ? (await pendingAudioProjects()).length : 0)
   handle('audio:protection:showOriginal', async (_e, domain: unknown, index: unknown) => {
     const originals = (await audioOriginals(audioDomain(domain))).filter((x) => !x.removedAt)
     if (!Number.isInteger(index) || Number(index) < 0 || Number(index) >= originals.length) throw new Error('Invalid original recording.')

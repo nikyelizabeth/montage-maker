@@ -25,7 +25,7 @@ import { isProtectedPath } from '../shared/library'
 import { readMusic } from '../shared/music/model'
 import { AUDIO_EXTS, VIDEO_EXTS } from '../shared/types'
 import { activeAudioProtectionDomain, musicAudioService } from './audioIpc'
-import { audioOriginals } from './audioProtectionMigration'
+import { audioOriginals, registerProtectedAudioOutput } from './audioProtectionMigration'
 import { AudioEngineSession } from './audioEngine'
 import type { DecodeInput } from './audioDecode'
 import { ClipPump, PlaybackSession, type MediaResolver } from './audioPump'
@@ -52,7 +52,7 @@ export async function checkMediaRef(ref: unknown): Promise<{ ok: true; ref: stri
   const full = path.resolve(ref)
   const domain = activeAudioProtectionDomain()
   if (domain) {
-    const copied = (await audioOriginals(domain)).find((original) => path.resolve(original.source).toLowerCase() === full.toLowerCase())
+    const copied = (await audioOriginals(domain)).find((original) => isProtectedAudioRef(original.ref) && path.resolve(original.source).toLowerCase() === full.toLowerCase())
     if (copied) return { ok: true, ref: copied.ref, protected: true }
   }
   if (!MEDIA_EXTS.has(path.extname(full).toLowerCase())) return { ok: false, error: 'That is not an audio or video file.' }
@@ -208,8 +208,9 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
         const s = await k.s.sync(section, refs)
         return { ok: s.ok, error: s.error, missing: s.missing, failed: s.failed }
       },
-      openSink: () => {
+      openSink: async () => {
         if (!domain) return plainSink(target)
+        await registerProtectedAudioOutput(domain, target)
         const key = protectedAudioKey(domain)
         if (!key) throw new Error('Unlock this audio protection domain to render the mix.')
         return encryptedSink(target, key, Buffer.from(domain, 'hex'))

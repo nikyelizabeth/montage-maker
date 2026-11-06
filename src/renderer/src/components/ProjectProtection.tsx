@@ -404,6 +404,7 @@ export function RemoveProjectPasswordDialog({
         }}
       >
         <h2 id="proj-remove-title">Remove the project's password?</h2>
+        <p className="muted small">If this password still protects encrypted recordings or mixes, removal is unavailable so their key is kept.</p>
         <div className="danger-box">
           <p>
             {filePath ? 'The saved file and the autosave' : 'The autosave'} will be written {appEncrypted ? "with only the app's own encryption" : 'unencrypted'}, and its export jobs

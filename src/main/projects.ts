@@ -4,7 +4,7 @@ import type { SessionData } from '../shared/types'
 import { writeAtomic } from './atomic'
 import { APP_DOMAIN, keyring } from './keyring'
 import { isEncrypted } from './security'
-import { migrateMusicAudio, pendingAudioProjects, queueMusicAudio, queueMusicAudioRead, savePendingAudioProjects, serializeAudioProtection } from './audioProtectionMigration'
+import { domainOwnsAudio, migrateMusicAudio, migrateProfileRawAudio, pendingAudioProjects, queueMusicAudio, queueMusicAudioRead, recordAudioMigrationFailure, savePendingAudioProjects, serializeAudioProtection } from './audioProtectionMigration'
 import { isProtectedEnvelope, openEnvelope, ProjectLockedError, rewrapEnvelope, sealProject, type ProtectedEnvelope } from './projectFile'
 import { readAppJson, readProjectFile, writeAppJson, writeProjectFile, writeSealedAppJson } from './storage'
 
@@ -40,7 +40,7 @@ export async function readProject(file: string): Promise<ReadProject> {
     if (isEncrypted()) queueMusicAudioRead(async () => {
       const current = await readProjectFile(file)
       return isProtectedEnvelope(current) || !isEncrypted() ? null : current
-    }, APP_DOMAIN, (next) => writeProjectFile(file, next, false))
+    }, APP_DOMAIN, (next) => writeProjectFile(file, next, false), `file:${file}`)
     return { value: raw, protection: null }
   }
   const key = projectKey(raw.record.id)
@@ -63,7 +63,7 @@ function queueProtectedFileAudio(file: string, record: DomainRecord): void {
     const key = projectKey(record.id)
     if (!key) throw new ProjectLockedError(record)
     return openEnvelope(key, current)
-  }, record.id, (next) => writeEnvelope(file, sealUnlockedProject(record, next)))
+  }, record.id, (next) => writeEnvelope(file, sealUnlockedProject(record, next)), `file:${file}`)
 }
 
 /** The encrypted pending list survives locked projects and restarts; no locked envelope is rewritten. */
@@ -72,6 +72,7 @@ export function queueProfileAudioProtection(files: string[] = []): Promise<void>
     if (!isEncrypted()) return
     const pending = [...new Set([...(await pendingAudioProjects()), ...files])]
     await savePendingAudioProjects(pending)
+    await migrateProfileRawAudio().then(() => recordAudioMigrationFailure(APP_DOMAIN, 'raw-recordings', null), (error) => recordAudioMigrationFailure(APP_DOMAIN, 'raw-recordings', error instanceof Error ? error.message : 'Raw recordings still need protection.'))
     for (const file of [...pending]) {
       try {
         const raw = await readProjectFile(file)
@@ -84,7 +85,10 @@ export function queueProfileAudioProtection(files: string[] = []): Promise<void>
         }
         pending.splice(pending.indexOf(file), 1)
         await savePendingAudioProjects(pending)
-      } catch { /* Missing, unreadable or still-locked projects remain queued; keep every original. */ }
+        recordAudioMigrationFailure(APP_DOMAIN, `project:${file}`, null)
+      } catch (error) {
+        recordAudioMigrationFailure(APP_DOMAIN, `project:${file}`, error instanceof Error ? error.message : 'A project still needs audio protection.')
+      }
     }
   })
 }
@@ -92,7 +96,7 @@ export function queueProfileAudioProtection(files: string[] = []): Promise<void>
 export async function writeProtectedProject(file: string, value: unknown, record: DomainRecord): Promise<void> {
   const key = projectKey(record.id)
   if (!key) throw new ProjectLockedError(record)
-  await queueMusicAudio(value, record.id, (next) => writeEnvelope(file, sealUnlockedProject(record, next)))
+  await queueMusicAudio(value, record.id, (next) => writeEnvelope(file, sealUnlockedProject(record, next)), true, `file:${file}`)
 }
 
 /** Null when the password is wrong. */
@@ -152,6 +156,7 @@ export async function protectProject(password: string, recovery: boolean, file: 
 export async function unprotectProject(record: DomainRecord, password: string, file: string | null): Promise<boolean> {
   requireOpen(record)
   if (!(await keyring.verify(record, password))) return false
+  if (await domainOwnsAudio(record.id)) throw new Error('This password still protects encrypted recordings or mixes. Keep the password so their key is not lost. Removing audio protection needs a verified copy workflow that is not available yet.')
   const key = projectKey(record.id)
   if (!key) throw new ProjectLockedError(record)
   if (file && existsSync(file)) {
@@ -192,13 +197,13 @@ export async function writeSession(data: SessionData): Promise<void> {
   const { protection, ...rest } = data
   if (!protection) {
     if (isEncrypted()) {
-      await queueMusicAudio(rest.project, APP_DOMAIN, (project) => writeAppJson('session', { ...rest, project }, true))
+      await queueMusicAudio(rest.project, APP_DOMAIN, (project) => writeAppJson('session', { ...rest, project }, true), true, 'session')
     } else await serializeAudioProtection(() => writeAppJson('session', rest, true))
     return
   }
   const key = projectKey(protection.id)
   if (!key) throw new ProjectLockedError(protection)
-  await queueMusicAudio(rest.project, protection.id, (project) => writeSealedAppJson('session', { version: 3, sealed: sealUnlockedProject(protection, { ...rest, project }) }))
+  await queueMusicAudio(rest.project, protection.id, (project) => writeSealedAppJson('session', { version: 3, sealed: sealUnlockedProject(protection, { ...rest, project }) }), true, 'session')
 }
 
 export type SessionRead = { raw: unknown; protection: DomainRecord | null } | { locked: DomainRecord }
@@ -234,7 +239,7 @@ function queueSessionAudio(domain: string, record: DomainRecord | null): void {
     const updated = { ...session, project }
     if (record) await writeSealedAppJson('session', { version: 3, sealed: sealUnlockedProject(record, updated) })
     else await writeAppJson('session', updated, true)
-  })
+  }, 'session')
 }
 
 /** Null when the password is wrong. */

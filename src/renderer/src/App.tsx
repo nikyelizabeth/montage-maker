@@ -75,6 +75,7 @@ import { availableModes, parseWorkspaceMode, studioWindowPlan, switchStudioLayou
 import { StudioNotice } from './components/StudioNotice'
 import { AudioOriginalsNotice } from './components/AudioOriginalsNotice'
 import { sourcesOf } from '../../shared/music/sources'
+import { isProtectedAudioRef } from '../../shared/protectedAudio'
 import type { MenuItem } from './components/Menu'
 import { registerCommands, runCommand } from './store/commands'
 import { EMPTY_STATE_COMMANDS } from '../../shared/emptyStates'
@@ -1298,7 +1299,7 @@ export default function App(): React.JSX.Element {
   const protectedAudioMappings = useCallback((originals: { source: string; ref: string; hash: string }[]) => {
     const current = store.getState()
     const sources = sourcesOf(current.project.music)
-    const mapping = new Map(originals.map((x) => [x.source, x]))
+    const mapping = new Map(originals.filter((x) => isProtectedAudioRef(x.ref)).map((x) => [x.source, x]))
     if (!sources.some((source) => mapping.has(source.ref))) return
     store.edit('Protect recorded audio', (draft) => {
       if (!draft.music) return

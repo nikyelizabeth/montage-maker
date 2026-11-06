@@ -323,3 +323,23 @@ test('recovery selects the take journal domain after the active project changes'
     assert.equal(existsSync(path.join(work, 'locked-out')), false)
   } finally { rmSync(work, { recursive: true, force: true }) }
 })
+
+test('recovering an old plain take after enabling profile protection writes only encrypted output', async () => {
+  const work = mkdtempSync(path.join(tmpdir(), 'mm-rec-plain-to-protected-'))
+  try {
+    const key = randomBytes(32)
+    const domain = randomBytes(16).toString('hex')
+    let protectedProfile = false
+    const store = new RecordingStore(work, () => protectedProfile ? { protected: true, domain, key: () => key } : { protected: false })
+    const writer = await store.begin({ sampleRate: 48000, channels: [1], startPosition: 0 })
+    await writer.write(0, 0, new Float32Array([0.25, -0.125]))
+    await writer.abandon()
+    protectedProfile = true
+    const [file] = await store.keep(writer.id, path.join(work, 'out'))
+    assert.ok(file!.endsWith('.wav.mmenc'))
+    assert.notEqual(readFileSync(file!).subarray(0, 4).toString(), 'RIFF')
+    const reader = await EncryptedReader.open(file!, (id) => id.toString('hex') === domain ? key : null)
+    assert.equal((await reader.read(0, 3)).toString(), 'RIFF')
+    await reader.close()
+  } finally { rmSync(work, { recursive: true, force: true }) }
+})

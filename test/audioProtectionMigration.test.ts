@@ -11,6 +11,9 @@ import { APP_DOMAIN, keyring } from '../src/main/keyring'
 import { setDataDir } from '../src/main/platform'
 import { audioMigrationFailure, audioOriginals, migrateMusicAudio, pendingAudioProjects, queueMusicAudio, queueMusicAudioRead, removeAudioOriginals, savePendingAudioProjects, serializeAudioProtection, setAudioMigrationGate } from '../src/main/audioProtectionMigration'
 import { protectedAudioInput } from '../src/main/protectedAudioStore'
+import { RecordingStore, parseJournal } from '../src/main/recordingStore'
+import { copyProtectedTake } from '../src/main/recordingProtectionCopy'
+import { registerAudioOriginal, recordAudioMigrationFailure } from '../src/main/audioProtectionMigration'
 
 test('project migration persists before copying, resumes failed switches, preserves originals and removes old plain peaks', async () => {
   const dir = await mkdtemp(path.join(tmpdir(), 'mm-audio-migration-'))
@@ -35,6 +38,7 @@ test('project migration persists before copying, resumes failed switches, preser
     }), /Crash at switch/)
     assert.equal(writes, 2)
     assert.equal((await audioOriginals(domain)).length, 1)
+    assert.deepEqual((await removeAudioOriginals(domain, true)).retained, [source], 'a registered copy cannot be removed before its switch checkpoint')
     let saved = project
     const switched = await migrateMusicAudio(project, domain, async (next) => { saved = next })
     assert.deepEqual(switched, saved)
@@ -78,6 +82,60 @@ test('project migration persists before copying, resumes failed switches, preser
     setAudioMigrationGate((run) => run())
     keyring.lockAll()
     keyring.setKdf(null)
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('raw take blocks, an exported WAV and derived audio migrate together; confirmed removal leaves no plaintext audio in data/temp', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'mm-full-audio-protect-'))
+  setDataDir(dir)
+  keyring.setKdf({ N: 1024, r: 8, p: 1 })
+  try {
+    const domain = (await keyring.create('project', 'test')).record.id
+    const key = () => keyring.keyFor(domain, 'project')
+    const root = path.join(dir, 'recordings')
+    const store = new RecordingStore(root, () => ({ protected: false }), (id) => id === domain ? key() : null)
+    const writer = await store.begin({ sampleRate: 48000, channels: [1], startPosition: 0 })
+    const samples = Float32Array.from({ length: 1024 }, (_, n) => (n * 7919 % 10000 - 5000) / 10000)
+    await writer.write(0, 0, samples)
+    await writer.finish()
+    const media = path.join(root, 'media')
+    const [exported] = await store.exportTakes(writer.id, media)
+    const derived = path.join(media, 'derived.wav')
+    await writeFile(derived, await readFile(exported!.file))
+    const project = { music: { ...emptyMusicSection(), sources: [exported!.file, derived].map((ref, index) => ({ id: `source-${index}`, ref, name: 'Recording', duration: samples.length / 48000, channels: 1, sampleRate: 48000 })) } }
+    await assert.rejects(copyProtectedTake({ root, takeId: writer.id, domain, key, registerOriginal: (original) => registerAudioOriginal(domain, original), afterState: (state) => { if (state === 'journal') throw new Error('Crash after journal switch') } }), /Crash after journal switch/)
+    const switched = await migrateMusicAudio(project, domain, async () => {})
+    assert.ok(switched.music.sources.every((source) => source.ref.startsWith('mmaudio:')))
+    const originals = await audioOriginals(domain)
+    assert.equal(originals.length, 3)
+    assert.equal(originals.filter((source) => source.ref.startsWith('mmrecord:')).length, 1)
+    const journalFile = path.join(root, writer.id, 'take.json')
+    assert.equal(parseJournal(await readFile(journalFile, 'utf8'), writer.id)!.protected, true)
+    const removal = await removeAudioOriginals(domain, true)
+    assert.equal(removal.removed.length, 3)
+    assert.deepEqual(removal.retained, [])
+    assert.deepEqual(Array.from((await store.readTrack(writer.id, 0))!.samples), Array.from(samples))
+    const marker = Buffer.from(samples.buffer).subarray(0, 256)
+    async function scan(folder: string): Promise<void> {
+      for (const item of await readdir(folder, { withFileTypes: true })) {
+        const file = path.join(folder, item.name)
+        if (item.isDirectory()) await scan(file)
+        else assert.equal((await readFile(file)).includes(marker), false, `plaintext audio in ${file}`)
+      }
+    }
+    await scan(dir)
+    await rm(journalFile)
+    await copyProtectedTake({ root, takeId: writer.id, domain, key, registerOriginal: (original) => registerAudioOriginal(domain, original) })
+    assert.equal(parseJournal(await readFile(journalFile, 'utf8'), writer.id)!.protected, true)
+    assert.deepEqual(Array.from((await store.readTrack(writer.id, 0))!.samples), Array.from(samples))
+    recordAudioMigrationFailure(domain, 'unrelated-job', 'Other migration still failed')
+    await queueMusicAudio(switched, domain, async () => {}, true, 'successful-job')
+    await serializeAudioProtection(async () => {})
+    assert.match(audioMigrationFailure(domain)!, /Other migration still failed/)
+    recordAudioMigrationFailure(domain, 'unrelated-job', null)
+  } finally {
+    keyring.lockAll(); keyring.setKdf(null)
     await rm(dir, { recursive: true, force: true })
   }
 })

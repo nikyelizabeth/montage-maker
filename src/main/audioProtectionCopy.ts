@@ -12,11 +12,13 @@ interface CopyOptions {
   switchReferences: (sha256: string) => Promise<void>
   /** A different saved project may share an existing verified encrypted copy. */
   replaySwitched?: boolean
+  /** Fault injection after a durable checkpoint (tests only). */
+  afterState?: (state: 'pending' | 'encrypted' | 'verified' | 'switched') => void
   signal?: AbortSignal
 }
 
 interface Progress {
-  state: 'pending' | 'verified' | 'switched'
+  state: 'pending' | 'encrypted' | 'verified' | 'switched'
   domain: string
   sha256?: string
 }
@@ -28,7 +30,10 @@ export async function copyAndSwitchAudio(options: CopyOptions): Promise<void> {
   if (path.resolve(source).toLowerCase() === path.resolve(destination).toLowerCase()) throw new Error('The encrypted copy needs a separate destination.')
   const progressFile = destination + '.migration.json'
   const keyFor = (id: Buffer): Buffer | null => id.toString('hex') === domain ? key() : null
-  const save = (progress: Progress): Promise<void> => writeAtomic(progressFile, JSON.stringify(progress))
+  const save = async (progress: Progress): Promise<void> => {
+    await writeAtomic(progressFile, JSON.stringify(progress))
+    options.afterState?.(progress.state)
+  }
   const destinationExists = async (): Promise<boolean> => lstat(destination).then(() => true, (err: NodeJS.ErrnoException) => {
     if (err.code === 'ENOENT') return false
     throw err
@@ -69,9 +74,8 @@ export async function copyAndSwitchAudio(options: CopyOptions): Promise<void> {
       const copy = await encryptVerified(source, destination, domainKey, domain, keyFor, { signal })
       sha256 = copy.sha256
     }
-    if ((await hashEncrypted(destination, keyFor, signal)) !== sha256) throw new Error('The encrypted audio copy does not match the original.')
-    await save({ state: 'verified', domain, sha256 })
-  } else if (progress.state === 'verified' && typeof progress.sha256 === 'string') {
+    await save({ state: 'encrypted', domain, sha256 })
+  } else if ((progress.state === 'encrypted' || progress.state === 'verified') && typeof progress.sha256 === 'string' && /^[0-9a-f]{64}$/.test(progress.sha256)) {
     sha256 = progress.sha256
   } else {
     throw new Error('Invalid audio migration progress.')
@@ -80,6 +84,7 @@ export async function copyAndSwitchAudio(options: CopyOptions): Promise<void> {
   if ((await hashFile(source, signal)) !== sha256 || (await hashEncrypted(destination, keyFor, signal)) !== sha256) {
     throw new Error('The audio changed before its references could be switched.')
   }
+  if (progress.state !== 'verified') await save({ state: 'verified', domain, sha256 })
   signal?.throwIfAborted()
   await switchReferences(sha256)
   await save({ state: 'switched', domain, sha256 })

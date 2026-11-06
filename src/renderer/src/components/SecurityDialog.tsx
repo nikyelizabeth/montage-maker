@@ -243,6 +243,7 @@ function LockTab({ state, auth, run, setMessage }: TabProps): React.JSX.Element 
         ))}
       </div>
 
+      {mode === 'off' && hasLock && <p className="hint">The lock cannot be removed while its key still protects encrypted recordings or mixes.</p>}
       <form
         className="security-form"
         onSubmit={(e) => {

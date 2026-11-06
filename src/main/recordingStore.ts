@@ -35,6 +35,8 @@ export interface TakeJournal {
   channels: number[]
   protected: boolean
   domain?: string
+  /** Verified encrypted copies of legacy plain tracks, relative to this take's directory. */
+  trackFiles?: string[]
   state: TakeState
   /** Frames written per track, set when the take was stopped normally. */
   frames?: number[]
@@ -112,6 +114,10 @@ export function parseJournal(text: string, id: string): TakeJournal | null {
   if (typeof j['protected'] !== 'boolean') return null
   if (j['domain'] !== undefined && (typeof j['domain'] !== 'string' || !/^[0-9a-f]{32}$/.test(j['domain']))) return null
   if (j['protected'] && j['domain'] === undefined) return null
+  if (j['trackFiles'] !== undefined) {
+    if (!j['protected'] || !Array.isArray(j['trackFiles']) || j['trackFiles'].length !== ch.length ||
+      !j['trackFiles'].every((file, track) => file === `protected/${j['domain']}/t${track}.mmrec`)) return null
+  }
   const st = j['state']
   if (st !== 'recording' && st !== 'stopped' && st !== 'recovered' && st !== 'discarded') return null
   const fr = j['frames']
@@ -259,11 +265,13 @@ export class RecordingStore {
   private readonly protection: () => Protection
 
   private readonly domainKey?: (domain: string) => Buffer | null
+  private readonly protectedOutput?: (domain: string, file: string) => Promise<void>
 
-  constructor(root: string, protection: () => Protection, domainKey?: (domain: string) => Buffer | null) {
+  constructor(root: string, protection: () => Protection, domainKey?: (domain: string) => Buffer | null, protectedOutput?: (domain: string, file: string) => Promise<void>) {
     this.root = root
     this.protection = protection
     this.domainKey = domainKey
+    this.protectedOutput = protectedOutput
   }
 
   private dirOf(id: string): string {
@@ -315,7 +323,7 @@ export class RecordingStore {
 
   /** Reads a track file and calls `onBlock` for every verified record. Never throws for damage: it reports it. */
   private async scanTrack(dir: string, track: number, j: TakeJournal | null, onBlock?: (first: number, samples: Float32Array) => Promise<void> | void): Promise<TrackScan> {
-    const file = path.join(dir, `t${track}.mmrec`)
+    const file = path.join(dir, j?.trackFiles?.[track] ?? `t${track}.mmrec`)
     const data = await readFile(file)
     const res: TrackScan = { track, channels: 0, sampleRate: 0, frames: 0, records: 0, damagedBytes: 0 }
     if (data.length < HEADER || !data.subarray(0, 8).equals(MAGIC)) {
@@ -409,7 +417,7 @@ export class RecordingStore {
         const { j, problem } = await this.journalOf(dir, id)
         if (j && j.state !== 'recording') continue
         const problems: string[] = problem ? [problem] : []
-        const names = (await readdir(dir)).map((n) => TRACK_RE.exec(n)).filter((m): m is RegExpExecArray => !!m).map((m) => Number(m[1])).sort((a, b) => a - b)
+        const names = j?.trackFiles ? j.channels.map((_, track) => track) : (await readdir(dir)).map((n) => TRACK_RE.exec(n)).filter((m): m is RegExpExecArray => !!m).map((m) => Number(m[1])).sort((a, b) => a - b)
         const tracks: TrackScan[] = []
         let locked = false
         for (const t of names) {
@@ -454,7 +462,7 @@ export class RecordingStore {
       if (!this.protectionKey(j)) throw new Error('This recording is in a locked profile.')
     }
     const files: string[] = []
-    const names = (await readdir(dir)).map((n) => TRACK_RE.exec(n)).filter((m): m is RegExpExecArray => !!m).map((m) => Number(m[1])).sort((a, b) => a - b)
+    const names = j?.trackFiles ? j.channels.map((_, track) => track) : (await readdir(dir)).map((n) => TRACK_RE.exec(n)).filter((m): m is RegExpExecArray => !!m).map((m) => Number(m[1])).sort((a, b) => a - b)
     const scans = j ? [] : await Promise.all(names.map((t) => this.scanTrack(dir, t, null)))
     const legacyProtected = scans.some((track) => track.encrypted)
     if (legacyProtected && scans.some((track) => !track.encrypted && track.records > 0)) {
@@ -464,17 +472,20 @@ export class RecordingStore {
     if (legacyProtected && (!protection.protected || !protection.key() || !scans.some((track) => track.encrypted && track.records > 0))) {
       throw new Error('The protected recording cannot be recovered with the current profile key.')
     }
+    if (protection.protected && !protection.key()) throw new Error('This recording is in a locked profile.')
     await mkdir(destDir, { recursive: true })
     for (const t of names) {
       if (legacyProtected && !scans.find((track) => track.track === t)?.encrypted) continue
       const tr = await this.readTrack(id, t)
       if (!tr || tr.samples.length === 0) continue
-      const file = path.join(destDir, `${name.replace(/[\\/:*?"<>|]/g, '_')}-track${t + 1}.wav`)
+      const protectOutput = !!j?.protected || legacyProtected || protection.protected
+      const file = path.join(destDir, `${name.replace(/[\\/:*?"<>|]/g, '_')}-track${t + 1}.wav${protectOutput ? '.mmenc' : ''}`)
       const head = wavHeader(tr.channels, tr.sampleRate, 32, tr.samples.length / tr.channels)
       const body = Buffer.from(tr.samples.buffer, tr.samples.byteOffset, tr.samples.byteLength)
-      if (j?.protected || legacyProtected) {
+      if (protectOutput) {
         const p = protection
         if (!p.protected) throw new Error('This recording is in a locked profile.')
+        await this.protectedOutput?.(p.domain, file)
         const key = p.key()
         if (!key) throw new Error('This recording is in a locked profile.')
         const w = await ChunkedWriter.create(key, Buffer.from(p.domain, 'hex'), file)

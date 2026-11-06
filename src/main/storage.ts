@@ -6,6 +6,7 @@ import { writeAtomic } from './atomic'
 import { CUSTOM_THUMB_PREFIX } from '../shared/customThumb'
 import { decryptBuffer, encryptBuffer, isEncryptedBuffer, sealJson, unsealJson } from './crypto'
 import { getDataKey, isEncrypted } from './security'
+import { isProtectedEnvelope } from './projectFile'
 
 /** App files stored as `<name>.json`, or `<name>.enc` while encryption is on. */
 export type AppFile = 'settings' | 'session' | 'metacache' | 'jobs' | 'hwcache' | 'benchmark' | 'perfhistory' | 'splitrates' | 'updates' | 'browser' | 'wspresets' | 'audiodevices'
@@ -160,7 +161,13 @@ async function convertProjects(key: Buffer, encrypt: boolean): Promise<void> {
     const buf = await readFile(file).catch(() => null)
     if (!buf) continue
     const enc = isEncryptedBuffer(buf)
-    if (encrypt && !enc) await writeFile(file, encryptBuffer(key, buf))
+    if (encrypt && !enc) {
+      let project: unknown
+      try { project = JSON.parse(buf.toString('utf8')) } catch { continue }
+      // An independently protected or unreadable project is deferred; its own password must stay sufficient to open it.
+      if (isProtectedEnvelope(project)) continue
+      await writeAtomic(file, encryptBuffer(key, buf))
+    }
     if (!encrypt && enc) await writeFile(file, decryptBuffer(key, buf)).catch(() => {})
   }
 }

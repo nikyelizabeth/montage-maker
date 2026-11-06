@@ -16,6 +16,7 @@ import path from 'node:path'
 import { APP_DOMAIN, keyring } from './keyring'
 import { getDataKey, isEncrypted } from './security'
 import { RecordingStore, type Protection } from './recordingStore'
+import { registerProtectedAudioOutput } from './audioProtectionMigration'
 
 type Handle = (channel: string, fn: (e: unknown, ...args: any[]) => unknown) => void // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -28,6 +29,7 @@ let ctl: DeviceController | null = null
 
 /** The app's one audio service, created on first use. Music workspaces only: refused (no process started) unless the flag or test hooks are on. */
 export function musicAudioService(): { svc: AudioService } | { error: string } {
+  if (recordingLocks) return { error: 'This audio workspace is locking.' }
   if (!enabled()) return { error: NOT_ENABLED.error }
   const opts = nativeServiceOptions([devServiceBinaryPath(app.getAppPath()), serviceBinaryPath(process.resourcesPath)], fs.existsSync)
   if (!opts) return { error: 'The audio engine is not installed in this build.' }
@@ -66,13 +68,14 @@ let recFor: AudioService | null = null
 let rec: RecordingSession | null = null
 let recordingOperations = 0
 let changingProtection = false
+let recordingLocks = 0
 export class RecordingProtectionBusyError extends Error {}
 let onRecordingIdle: () => void = () => {}
 export const setRecordingIdleListener = (listener: () => void): void => { onRecordingIdle = listener }
 
 /** Excludes starts, finalization and plaintext export while a protection change is running. */
 export async function withIdleRecording<T>(change: () => Promise<T>): Promise<T> {
-  if (changingProtection) throw new RecordingProtectionBusyError('A protection change is already running.')
+  if (changingProtection || recordingLocks) throw new RecordingProtectionBusyError('A protection change is already running.')
   if (recordingOperations || rec?.hasOpenTake) throw new RecordingProtectionBusyError('Stop recording and let the take finish before changing protection.')
   changingProtection = true
   try {
@@ -83,7 +86,7 @@ export async function withIdleRecording<T>(change: () => Promise<T>): Promise<T>
 }
 
 async function recordingOperation<T>(run: () => Promise<T>): Promise<T | { ok: false; error: string }> {
-  if (changingProtection) return { ok: false, error: 'Wait for the protection change to finish.' }
+  if (changingProtection || recordingLocks) return { ok: false, error: 'Wait for the protection change to finish.' }
   recordingOperations++
   try {
     return await run()
@@ -138,6 +141,14 @@ export async function stopRecordingSafely(reason: 'lock' | 'logout' | 'quit'): P
     clearTimeout(timer)
   }
 }
+/** A project lock must pin/drain its recording before dropping the key, and admit no new audio workspace meanwhile. */
+export async function withStoppedRecording<T>(change: () => Promise<T>): Promise<T> {
+  recordingLocks++
+  try {
+    await stopRecordingSafely('lock')
+    return await change()
+  } finally { recordingLocks-- }
+}
 
 /**
  * Takes live in the profile's private data folder. The protection follows the app vault: once it is encrypted, every block is sealed
@@ -155,7 +166,7 @@ function recordingStore(): RecordingStore {
     const domain = recordingProjectDomain
     return domain ? { protected: true, domain, key: () => keyring.keyFor(domain, 'project') }
       : isEncrypted() ? { protected: true, domain: APP_DOMAIN, key: () => getDataKey() } : { protected: false }
-  }, (domain) => domain === APP_DOMAIN ? getDataKey() : keyring.keyFor(domain, 'project'))
+  }, (domain) => domain === APP_DOMAIN ? getDataKey() : keyring.keyFor(domain, 'project'), registerProtectedAudioOutput)
   return store
 }
 

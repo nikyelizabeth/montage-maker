@@ -170,6 +170,7 @@ const api = {
   project: {
     audioOriginals: (domain: string | null): Promise<{ source: string; ref: string; hash: string; removedAt?: number }[]> => ipcRenderer.invoke('audio:protection:originals', domain),
     audioMigrationFailure: (domain: string | null): Promise<string | null> => ipcRenderer.invoke('audio:protection:failure', domain),
+    pendingAudioProjects: (domain: string | null): Promise<number> => ipcRenderer.invoke('audio:protection:pending', domain),
     showAudioOriginal: (domain: string | null, index: number): Promise<void> => ipcRenderer.invoke('audio:protection:showOriginal', domain, index),
     removeAudioOriginals: (domain: string | null): Promise<{ removed: string[]; retained: string[] }> => ipcRenderer.invoke('audio:protection:removeOriginals', domain),
     unlockFile: (file: string, password: string): Promise<OpenedProject | { error: string }> => ipcRenderer.invoke('project:unlockFile', file, password),
