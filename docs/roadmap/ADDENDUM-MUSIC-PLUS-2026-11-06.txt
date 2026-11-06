@@ -1,0 +1,20 @@
+ADDENDUM: MUSIC STUDIO IMPROVEMENTS (owner-approved 2026-11-06 03:25 PT: "add them")
+ADDENDUM only; group MS. Adds a NEW milestone "Music expansion" right after "Mastering + music+video" (owner-approved new release; RELEASE-MAP updated, later unpublished versions +1). Rules: real-time safe DSP with bypass/latency/automation (MX rules); presets and samples licence-clean; AI songwriting helpers output editable MIDI only (never audio), licence-checked models, previewed and undoable; PQ rules apply.
+
+Milestone "Music expansion" (new release; planner may split):
+MS-1 Creative effects pack: algorithmic reverb, delay/echo (tempo-synced, ping-pong), chorus, flanger, phaser, auto-filter with LFO/envelope, transient shaper, stereo imager, bitcrusher/lo-fi.
+MS-2 Clip launcher (session view): grid of clips/scenes per track, quantized launch, follow actions, record into slots, capture to arrangement.
+MS-3 More instruments: wavetable synth, FM synth, granular synth; electric piano, organ and string-ensemble presets (licence-clean samples or synthesis).
+MS-6 Instrument racks, layers and keyboard splits (velocity/key zones, macros).
+MS-7 MIDI effects rack: note echo, chord generator, randomizer, velocity curve, note length (with the existing arpeggiator).
+MS-8 Vocal harmonizer (in key, from chord track/scale), doubler, vocoder.
+MS-9 Scoring to picture: hit-point markers from video cuts/markers, tempo suggestions that land downbeats on hit points, timecode/feet+frames display, video-sync overview (needs Combined projects).
+MS-11 Tempo ramps: smooth tempo curves on the tempo track with audio/MIDI following correctly.
+MS-12 Sound design from anything: drag audio from any video clip, capture or stream recording into the sampler/granular synth (through Send to / Library).
+
+Milestone "Mastering + music+video":
+MS-5 Reference matching: compare mix vs reference track (spectrum, loudness, stereo width) and suggest EQ/loudness moves ("match EQ"), previewed and undoable.
+
+Milestone "Advanced AI":
+MS-4 AI songwriting helpers: chord progression, melody, bass line and drum pattern suggestions as editable MIDI clips, key/tempo aware, local model or chosen provider, licence-checked.
+MS-10 Practice/transcribe mode: slow down without pitch change, loop sections, isolate parts with stem separation, pitch/chord display.
