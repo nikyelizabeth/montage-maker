@@ -17,6 +17,7 @@ import { ChannelLayoutError, defaultLayout, defaultRouting, parseRoutingMatrix, 
 import { validateAnalysisRefs, type AnalysisRef } from './analysis'
 import { validateAutomation, type AutomationCurve } from './automation'
 import { validateMidiVisual, type MidiVisualSection } from './midiVisual'
+import { applyMidiCommand, validateMidiData, type MidiCommand, type MidiData } from './midi'
 import { sourcesOf, validateSources, type MusicSource } from './sources'
 import { CompError, compRegions, toTake, validateComping, type Comp, type CompPick, type CompRegion, type FadeCurve, type MusicTake, type NewTake, type TakeLane } from './comping'
 
@@ -116,6 +117,8 @@ export interface MusicSection {
   automation?: AutomationCurve[]
   /** ARCH-2, optional: MIDI-driven visual mappings and their source events. */
   midiVisual?: MidiVisualSection
+  /** DAW-D0: validated MIDI data only; devices, playback and editing UI remain unavailable. */
+  midi?: MidiData
   /** DAW-B7d3d, optional: audio files the clips use (`media: { kind: 'music' }`). Kept in the music section, not in the video media. */
   sources?: MusicSource[]
   /** DAW-C4, optional: takes (each references a source by id and a time range), take lanes and comps. See `comping.ts`. */
@@ -308,6 +311,7 @@ function validateSection(s: Record<string, unknown>): MusicSection {
     ['analysis', () => validateAnalysisRefs(s.analysis)],
     ['automation', () => validateAutomation(s.automation)],
     ['midiVisual', () => validateMidiVisual(s.midiVisual)],
+    ['midi', () => validateMidiData(s.midi, new Set((s.tracks as MusicTrack[]).filter((t) => ['midi', 'instrument', 'drum'].includes(t.type)).map((t) => t.id)))],
     ['sources', () => validateSources(s.sources)]
   ]
   for (const [key, check] of optional) {
@@ -437,6 +441,7 @@ export interface NewClip {
 }
 
 export type MusicCommand =
+  | { op: 'midi'; command: MidiCommand }
   | { op: 'addTrack'; id: string; name: string; type?: string }
   | { op: 'removeTrack'; id: string }
   | { op: 'renameTrack'; id: string; name: string }
@@ -489,6 +494,7 @@ export type MusicResult = { ok: true; section: MusicSection } | { ok: false; rea
 /** The label shown for the undo step. */
 export function commandLabel(c: MusicCommand): string {
   switch (c.op) {
+    case 'midi': return 'Edit MIDI clip'
     case 'addTrack': return 'Add track'
     case 'removeTrack': return 'Remove track'
     case 'renameTrack': return 'Rename track'
@@ -555,6 +561,10 @@ const mapTrack = (s: MusicSection, id: string, f: (t: MusicTrack) => MusicTrack)
 
 function run(s: MusicSection, cmd: MusicCommand): MusicSection | Refusal {
   switch (cmd.op) {
+    case 'midi': {
+      try { return { ...s, midi: applyMidiCommand(s.midi, cmd.command) } }
+      catch (e) { return no((e as Error).message) }
+    }
     case 'addTrack': {
       const type = cmd.type ?? 'audio'
       if (!(TRACK_TYPES as readonly string[]).includes(type)) return no(`unknown track type ${type}`)
