@@ -1,6 +1,7 @@
 # Render and parity benchmarks (ARCH-3)
 
 Files in this folder:
+- `daw-1.6.6-soak.md` / `daw-1.6.6-results.json`: real-service ten-minute eight-track DSP and four-input encrypted recording CPU/memory measurements, with hardware and null-clock limits stated separately.
 - `render-baseline.md` / `render-baseline.json`: export benchmark from the app's own benchmark (Performance > Benchmark), run on the isolated test instance by `planning/app/checks/arch3-bench.mjs` (after `npm run build`). Machine information is recorded in the file.
 - `parity-results.md`: Preview vs export frame comparisons from `planning/app/checks/arch3-parity.mjs`, with the known differences and open items.
 
