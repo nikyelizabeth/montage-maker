@@ -69,6 +69,10 @@ All 25 entries remain planned. Protected histories/scans/caches stay encrypted; 
 
 FP-34 web plus desktop stays future and unscheduled after 1.0. Desktop remains primary for 1.x; shared-core/platform-interface readiness is documented without starting hosted implementation or buying services.
 
+## Reconciliation commitments (planned)
+
+[Review hardening](roadmap/ADDENDUM-REVIEW-HARDENING-2026-11-06.txt) preserves recovery drills, plugin containment, precise cloud modes and requirement reconciliation. Immersive audio is scheduled at 1.8.8 and extreme offline resolution at 1.8.14 with go/no-go first; Dolby capabilities remain licence-gated. [Suite principles](roadmap/ADDENDUM-SUITE-PRINCIPLES-2026-11-06.txt), [professional workflows](roadmap/ADDENDUM-PRO-WORKFLOW-2026-11-06.txt) and [production features](roadmap/ADDENDUM-PRODUCTION-FEATURES-2026-11-06.txt) are inventoried as planned, except explicitly future PW-7 and PF2-5. Production timeline is an integrated view in Live integration 1.8.22, using the common clock rather than a new studio.
+
 ## Earlier maps and notes (superseded; retained for traceability)
 
 
