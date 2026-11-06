@@ -11,6 +11,7 @@ import { Arrangement } from './Arrangement'
 import { Mixer } from './Mixer'
 import { MusicInspector } from './MusicInspector'
 import { TransportBar } from './TransportBar'
+import { musicRenderRefusal } from '../../../../shared/music/availability'
 
 /**
  * The Music Studio area of the one project (DAW-B6). It shows the audio engine status (starting / ready / unavailable with the
@@ -57,6 +58,7 @@ export function MusicWorkspace({ music, view }: { music: unknown; view: Workspac
   const tempo = section?.tempoMap[0]?.bpm
   const sig = section?.timeSigMap[0]
   const ready = status.kind === 'ready'
+  const limitation = section ? musicRenderRefusal(section) : null
   const [syncError, setSyncError] = useState('')
   // The engine follows the section: after an edit (debounced) the clips are loaded and the graph is set, so play streams audio.
   useEffect(() => {
@@ -95,6 +97,8 @@ export function MusicWorkspace({ music, view }: { music: unknown; view: Workspac
         </div>
       )}
       <TransportBar engineReady={status.kind === 'ready'} sampleRate={status.kind === 'ready' ? status.sampleRate : (section?.sampleRate ?? 48000)} />
+      {limitation && <p className="warn" role="alert" data-testid="music-feature-notice">{limitation}</p>}
+      {!!section?.takeLanes?.length && <p className="muted small" data-testid="music-takes-notice">Earlier recording passes are saved. Take selection and comp editing are unavailable in this version; the latest recorded pass is on the timeline.</p>}
       {section && <Arrangement section={section} />}
       {section && <Mixer section={section} />}
       {section && <MusicInspector section={section} />}

@@ -296,12 +296,12 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
                   <button type="button" className={`arr-track-name${selectedTrack === t.id ? ' selected' : ''}`} data-testid="arr-track-select" aria-pressed={selectedTrack === t.id} title={`${t.name} (select to inspect)`} onClick={() => setSelectedTrack(selectedTrack === t.id ? null : t.id)}>
                     {t.name}
                   </button>
-                  <button type="button" data-testid="arr-mute" aria-pressed={t.mute} aria-label={`Mute ${t.name}`} title="Mute" onClick={() => musicCommand({ op: 'setTrack', id: t.id, mute: !t.mute })}>
+                  {t.type === 'audio' && <><button type="button" data-testid="arr-mute" aria-pressed={t.mute} aria-label={`Mute ${t.name}`} title="Mute" onClick={() => musicCommand({ op: 'setTrack', id: t.id, mute: !t.mute })}>
                     M
                   </button>
                   <button type="button" data-testid="arr-solo" aria-pressed={t.solo} aria-label={`Solo ${t.name}`} title="Solo" onClick={() => musicCommand({ op: 'setTrack', id: t.id, solo: !t.solo })}>
                     S
-                  </button>
+                  </button></>}
                 </div>
                 <div className="arr-lane" style={{ width }} onPointerDown={() => setSelected([])}>
                   {(t.clips ?? []).map((c) => {

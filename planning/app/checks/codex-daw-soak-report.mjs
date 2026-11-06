@@ -38,7 +38,7 @@ The four-input run saved ${capture.take.frames.join(' / ')} frames, finished nor
 
 ## Limits and corrections
 
-- No available input device reports four hardware channels. Real four-input recording is untested. The current real-device opener also needs its multichannel follow-up; no hardware-input capability is claimed here.
+- No available input device reports four hardware channels. Real four-input recording is untested. The opener requests the device's available inputs up to 64, but that hardware path is not established by this benchmark.
 - Deterministic input currently requires the manual null clock. The script advances it against wall time in bounded steps while normal IPC/disk draining runs. This measures four-input capture throughput and memory, but its null-clock xruns/overruns do not establish OS callback scheduling performance. Only the separate real-device run establishes that scheduling result.
 - An initial paced-null attempt was refused by the existing input hook. An initial manual run used the test hash sink, which deliberately retains pulled samples up to 64 MiB; it was stopped and is excluded from the measurements. A new explicitly test-only --stream-test-recording launch option makes pulls consume samples exactly as in production. Normal hash fixtures retain their old behavior; the option is refused without --test-hooks.
 - The investigation found ignored dropped-frame reports in main. Capture now stops on loss, drains queued frames into the recoverable take, surfaces an error and never calls the truncated take a normal success. Regression tests cover that behavior.

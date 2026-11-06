@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { validateRecStatus, validateTransportState, type RecStatusReport } from '../../../../shared/audioProtocol'
-import { canArm, latencyIndicator, newMeter, resetMeterClip, updateMeter, type MeterState } from '../../../../shared/music/recording'
+import { canArm, latencyIndicator, newMeter, updateMeter, type MeterState } from '../../../../shared/music/recording'
 import { addRecordedTake, recordStart } from '../../store/musicRecord'
 import { LevelMeter } from './Strip'
 
@@ -105,6 +105,8 @@ export function RecordInputs(): React.JSX.Element | null {
 
   return (
     <div className="mixer-inputs" data-testid="rec-inputs" role="group" aria-label="Recording inputs">
+      <p className="muted small">Protected recordings are saved encrypted. Adding them to the arrangement is not available in this version.</p>
+      <p className="muted small">Recording timing is not adjusted for input latency in this version.</p>
       {recoverable.length > 0 ? (
         <div className="rec-recover" data-testid="rec-recover" role="alert">
           <strong>{recoverable.length === 1 ? 'A recording was interrupted.' : `${recoverable.length} recordings were interrupted.`}</strong>
@@ -157,9 +159,9 @@ export function RecordInputs(): React.JSX.Element | null {
                 M
               </button>
               {t.clipped ? (
-                <button type="button" className="mu-toggle on" data-testid="rec-clip" title="Clipped. Click to clear." onClick={() => setMeters((ms) => ms.map((x, j) => (j === i ? resetMeterClip(x) : x)))}>
+                <output className="mu-toggle on" data-testid="rec-clip" title="Clipping detected in this take">
                   CLIP
-                </button>
+                </output>
               ) : null}
               {status?.recording && t.armed ? <output className="mu-readout" data-testid="rec-lost">{t.lostFrames > 0 ? `${t.lostFrames} lost` : 'ok'}</output> : null}
             </section>
@@ -167,9 +169,10 @@ export function RecordInputs(): React.JSX.Element | null {
         })}
       </div>
       <div className="mu-toggles" role="group" aria-label="Recorder">
+        {!deviceOpen && <p className="muted small">No audio input is open. Choose an input in device setup.</p>}
         {tracks.length === 0 ? (
           <>
-            <button type="button" data-testid="rec-setup" onClick={() => void setup()}>
+            <button type="button" data-testid="rec-setup" disabled={!deviceOpen} onClick={() => void setup()}>
               Set up inputs
             </button>
             {(status?.deviceInputs ?? 0) >= 2 ? (

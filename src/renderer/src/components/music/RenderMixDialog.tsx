@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { sectionRefs } from '../../../../shared/audioPlayback'
 import { MAX_TAIL_SECONDS, validateRenderRequest, type RenderBitDepth, type RenderRange } from '../../../../shared/audioRender'
 import { readMusic } from '../../../../shared/music/model'
+import { musicRenderRefusal } from '../../../../shared/music/availability'
 import * as store from '../../store/project'
 
 /**
@@ -20,10 +21,12 @@ export function RenderMixDialog({ onClose, onNotice }: { onClose: () => void; on
   const [error, setError] = useState('')
   const read = readMusic(store.getState().project.music)
   const section = read.status === 'ok' ? read.section : null
+  const limitation = section ? musicRenderRefusal(section) : null
   const hasLoop = !!section?.loop && section.loop.end > section.loop.start
 
   const start = async (): Promise<void> => {
     if (!section) return setError('This project has no music to render.')
+    if (limitation) return setError(limitation)
     const tailSeconds = Number(tail)
     const r: RenderRange = range === 'loop' ? { kind: 'loop' } : { kind: 'all', tailSeconds }
     const request = { range: r, bitDepth: bits, dither: bits === 16 && dither ? 'tpdf' : 'none' }
@@ -43,6 +46,7 @@ export function RenderMixDialog({ onClose, onNotice }: { onClose: () => void; on
     <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && !busy && onClose()}>
       <div className="modal" role="dialog" aria-modal="true" aria-label="Mix as WAV" data-testid="render-mix-dialog">
         <h2>Mix as WAV</h2>
+        {limitation && <p className="warn" role="alert" data-testid="render-feature-notice">{limitation}</p>}
         <p className="muted">The mix is made by the audio engine, the same way it plays, and saved as a WAV file. It runs as a job; video exports are not affected.</p>
         <p className="muted small">For protected projects or encrypted profiles, the WAV is saved encrypted with a .mmenc extension. No unencrypted audio copy is written.</p>
         <div className="field">
@@ -80,7 +84,7 @@ export function RenderMixDialog({ onClose, onNotice }: { onClose: () => void; on
           </div>
         )}
         <div className="modal-actions row">
-          <button autoFocus disabled={busy || !section} onClick={() => void start()} data-testid="render-start">
+          <button autoFocus disabled={busy || !section || !!limitation} onClick={() => void start()} data-testid="render-start">
             Choose file and render…
           </button>
           <button disabled={busy} onClick={onClose}>

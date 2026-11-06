@@ -2,9 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { MusicSection } from '../../../../shared/music/model'
 import { MAX_GAIN_DB, MIN_GAIN_DB } from '../../../../shared/music/model'
 import { dbLabel } from '../../../../shared/musicUi'
-import { nextMixName } from '../../../../shared/music/mixer'
 import { musicCommand } from '../../store/musicEdits'
-import { InsertStrip } from './InsertStrip'
 import { RecordInputs } from './RecordInputs'
 import { Fader, LevelMeter, PanKnob } from './Strip'
 
@@ -74,7 +72,6 @@ function TrackStrip({ track }: { track: MusicSection['tracks'][number] }): React
         {track.name}
       </h4>
       {TYPE_LABEL[track.type] ? <span className="mx-type">{TYPE_LABEL[track.type]}</span> : null}
-      <InsertStrip target={track.id} name={track.name} inserts={track.inserts} />
       <PanKnob pan={pan} label={track.name} onChange={setPan} />
       <Fader db={db} label={track.name} onChange={(v) => setDb(clampDb(v))} />
       <output className="mu-readout" aria-live="off">
@@ -92,12 +89,11 @@ function TrackStrip({ track }: { track: MusicSection['tracks'][number] }): React
   )
 }
 
-function MasterStrip({ gainDb, inserts }: { gainDb: number; inserts: MusicSection['master']['inserts'] }): React.JSX.Element {
+function MasterStrip({ gainDb }: { gainDb: number }): React.JSX.Element {
   const [db, setDb, end] = useGesture(gainDb, (v) => musicCommand({ op: 'setMaster', gainDb: clampDb(v) }))
   return (
     <section className="mx-strip mx-master" data-testid="mixer-master" aria-label="Channel Master" onPointerUp={end} onKeyUp={end}>
       <h4 className="mx-name">Master</h4>
-      <InsertStrip target="@master" name="Master" inserts={inserts} />
       <div className="mu-fader-row">
         <Fader db={db} label="Master" onChange={(v) => setDb(clampDb(v))} />
         <MixerMeter label="Master" />
@@ -109,35 +105,20 @@ function MasterStrip({ gainDb, inserts }: { gainDb: number; inserts: MusicSectio
   )
 }
 
-/** DAW-C7: the kinds of mixer track that can be added from the mixer (audio tracks come from imports). */
-const ADD_KINDS: Array<{ type: 'folder' | 'bus' | 'aux'; label: 'Folder' | 'Group' | 'Return' }> = [
-  { type: 'folder', label: 'Folder' },
-  { type: 'bus', label: 'Group' },
-  { type: 'aux', label: 'Return' }
-]
-
 export function Mixer({ section }: { section: MusicSection }): React.JSX.Element {
-  const [notice, setNotice] = useState('')
-  const add = (type: 'folder' | 'bus' | 'aux', label: 'Folder' | 'Group' | 'Return'): void => {
-    const why = musicCommand({ op: 'addTrack', id: crypto.randomUUID(), name: nextMixName(section, label), type })
-    setNotice(why ?? '')
-  }
   return (
     <div className="mixer" data-testid="mixer" role="group" aria-label="Mixer">
       <div className="mx-strips">
-        {section.tracks.map((t) => (
+        {section.tracks.map((t) => t.type === 'audio' ? (
           <TrackStrip key={t.id} track={t} />
+        ) : (
+          <section key={t.id} className="mx-strip" data-testid="mixer-pending-track" aria-label={`Saved track ${t.name}`}>
+            <h4 className="mx-name">{t.name}</h4>
+            <p className="muted small">Saved {TYPE_LABEL[t.type] ?? t.type} track. Playback and editing are unavailable in this version.</p>
+          </section>
         ))}
-        <div className="mx-add" role="group" aria-label="Add mixer track">
-          {ADD_KINDS.map((k) => (
-            <button key={k.type} type="button" className="mu-toggle" data-testid={`mixer-add-${k.type}`} onClick={() => add(k.type, k.label)}>
-              + {k.label}
-            </button>
-          ))}
-          {notice ? <output role="status">{notice}</output> : null}
-        </div>
       </div>
-      <MasterStrip gainDb={section.master.gainDb} inserts={section.master.inserts} />
+      <MasterStrip gainDb={section.master.gainDb} />
       <RecordInputs />
     </div>
   )

@@ -19,7 +19,7 @@ export function NewMusicDialog(p: { sampleRate?: number; onCreate: (o: StarterOp
     <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && p.onCancel()}>
       <div className="modal" role="dialog" aria-modal="true" aria-labelledby="newmusic-title" data-testid="new-music-sheet">
         <h2 id="newmusic-title">New Music Project</h2>
-        <p className="muted">These can all be changed later. Create starts right away with the values shown.</p>
+        <p className="muted">Tempo and time signature can be changed later. The sample rate is fixed for this project.</p>
         <label className="field">
           <span>Start from</span>
           <select value={template} onChange={(e) => setTemplate(e.target.value)} data-testid="nm-template">

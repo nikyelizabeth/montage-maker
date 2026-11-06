@@ -23,6 +23,7 @@ import { freeBytes } from './work'
 import { validateTransportState, type TransportState } from '../shared/audioProtocol'
 import { isProtectedPath } from '../shared/library'
 import { readMusic } from '../shared/music/model'
+import { musicRenderRefusal } from '../shared/music/availability'
 import { AUDIO_EXTS, VIDEO_EXTS } from '../shared/types'
 import { activeAudioProtectionDomain, musicAudioService } from './audioIpc'
 import { audioOriginals, registerProtectedAudioOutput } from './audioProtectionMigration'
@@ -166,10 +167,12 @@ const isTestHooks = (): boolean => testHooksOn(process.env, app.isPackaged)
 
 export function registerAudioPlaybackIpc(handle: Handle): void {
   handle('audio:render:start', async (e, raw: unknown, refsRaw: unknown, requestRaw: unknown) => {
-    const k = playback()
-    if ('error' in k) return { ok: false, error: k.error }
     const m = readMusic(raw)
     if (m.status !== 'ok') return { ok: false, error: 'This project has no editable music section.' }
+    const limitation = musicRenderRefusal(m.section)
+    if (limitation) return { ok: false, error: limitation }
+    const k = playback()
+    if ('error' in k) return { ok: false, error: k.error }
     const refs = cleanRefs(refsRaw)
     if (!refs) return { ok: false, error: 'Bad media references.' }
     const domain = activeAudioProtectionDomain()
