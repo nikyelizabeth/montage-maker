@@ -19,6 +19,7 @@ struct Event
     Kind kind = Kind::NoteOff;
     uint8_t channel = 0, number = 0;
     uint16_t value = 0;
+    uint64_t generation = 0; // assigned by the serialized producer, never supplied over IPC
 };
 inline bool valid (const Event& e) noexcept
 {
@@ -38,7 +39,7 @@ class Queue
     std::array<Event, kCapacity> events {};
     alignas (64) std::atomic<uint32_t> read { 0 };
     alignas (64) std::atomic<uint32_t> write { 0 };
-    std::atomic<uint64_t> refused { 0 }, late { 0 }, consumed { 0 };
+    std::atomic<uint64_t> refused { 0 }, late { 0 }, consumed { 0 }, cancelled { 0 }, activeGeneration { 1 };
     int64_t lastSample = -1; // producer only; clock remains monotonic for this queue's lifetime
 public:
     // Whole-batch publication: a refusal leaves all previously queued events intact.
@@ -53,11 +54,23 @@ public:
             if (! valid (input[i]) || input[i].sample < previous) { refused.fetch_add (1, std::memory_order_relaxed); return false; }
             previous = input[i].sample;
         }
-        for (size_t i = 0; i < count; ++i) events[(w + uint32_t (i)) & (kCapacity - 1)] = input[i];
+        const auto generation = activeGeneration.load (std::memory_order_relaxed);
+        for (size_t i = 0; i < count; ++i)
+        {
+            auto event = input[i]; event.generation = generation;
+            events[(w + uint32_t (i)) & (kCapacity - 1)] = event;
+        }
         lastSample = previous;
         write.store (w + uint32_t (count), std::memory_order_release);
         return true;
     }
+    // Control producer only. Never rewrites consumer indices or waits for a future scheduled event.
+    uint64_t cancel() noexcept
+    {
+        lastSample = -1;
+        return activeGeneration.fetch_add (1, std::memory_order_acq_rel) + 1;
+    }
+    uint64_t generation() const noexcept { return activeGeneration.load (std::memory_order_acquire); }
     // Audio thread: only the finite published prefix, at most kCapacity events, is inspected.
     // The callback must be noexcept and RT-safe. It receives the exact offset within this output block.
     template <typename Consumer> void dispatch (int64_t blockStart, int frames, Consumer&& callback) noexcept
@@ -69,6 +82,7 @@ public:
         while (r != w)
         {
             const auto& e = events[r & (kCapacity - 1)];
+            if (e.generation != generation()) { ++r; cancelled.fetch_add (1, std::memory_order_relaxed); continue; }
             if (e.sample >= blockStart + frames) break;
             const int offset = e.sample < blockStart ? 0 : int (e.sample - blockStart);
             if (e.sample < blockStart) ++delayed;
@@ -82,5 +96,6 @@ public:
     uint64_t refusedBatches() const noexcept { return refused.load (std::memory_order_relaxed); }
     uint64_t lateEvents() const noexcept { return late.load (std::memory_order_relaxed); }
     uint64_t consumedEvents() const noexcept { return consumed.load (std::memory_order_relaxed); }
+    uint64_t cancelledEvents() const noexcept { return cancelled.load (std::memory_order_relaxed); }
 };
 }

@@ -77,7 +77,7 @@ int64_t hostNowNs() noexcept
 // Lowest protocol version that understands a request (src/shared/audioProtocol.ts requiredVersion()).
 int requiredVersion (const juce::String& t)
 {
-    if (t == "midiBatch" || t == "midiStatus" || t == "midiTestRead" || t == "midiDevices") return 6;
+    if (t == "midiBatch" || t == "midiStatus" || t == "midiTestRead" || t == "midiDevices" || t == "midiCancel") return 6;
     static const char* v5[] = { "recConfigure", "recTrack", "recStart", "recStop", "recStatus", "setNullInput", "recSinkRead", "recPull", "setInsert" };
     for (auto* n : v5)
         if (t == n) return 5;
@@ -339,7 +339,7 @@ struct Request
 const char* fieldsFor (const juce::String& t)
 {
     if (t == "midiBatch") return "events";
-    if (t == "midiStatus" || t == "midiTestRead" || t == "midiDevices") return "";
+    if (t == "midiStatus" || t == "midiTestRead" || t == "midiDevices" || t == "midiCancel") return "";
     if (t == "hello") return "version";
     if (t == "listDevices") return "backend";
     if (t == "openDevice") return "backend,outputId,inputId,sampleRate,bufferFrames";
@@ -865,6 +865,9 @@ public:
         put (o, "late", (juce::int64) midi.lateEvents());
         put (o, "refused", (juce::int64) midi.refusedBatches());
         put (o, "observerDropped", (juce::int64) midi.observerDropped());
+        put (o, "generation", (juce::int64) midi.generation());
+        put (o, "appliedGeneration", (juce::int64) midi.acknowledgedGeneration());
+        put (o, "cancelled", (juce::int64) midi.cancelledEvents());
         put (o, "productionConsumer", false);
         return o;
     }
@@ -1972,6 +1975,11 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording)
                 if (bytes > 60000) reply = replyError (req.id, "MIDI device list exceeds protocol frame budget; no devices omitted");
                 else reply = replyOk (req.id, result);
             }
+        }
+        else if (req.type == "midiCancel")
+        {
+            engine.midi.cancel();
+            reply = replyOk (req.id, engine.midiStatusJson());
         }
         else if (req.type == "midiStatus")
             reply = replyOk (req.id, engine.midiStatusJson());

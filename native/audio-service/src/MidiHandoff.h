@@ -10,12 +10,15 @@ class Handoff
     std::array<Observed, kCapacity> observed {};
     std::atomic<uint32_t> observerRead { 0 }, observerWrite { 0 };
     std::atomic<uint64_t> clock { 0 }, observerOverflow { 0 };
+    std::atomic<uint64_t> appliedGeneration { 1 };
 public:
+    uint64_t cancel() noexcept { return queue.cancel(); }
     bool pushBatch (const Event* events, size_t count) noexcept { return queue.pushBatch (events, count); }
     // Called only by the actual audio/null callback. The debug observer is fixed-size and lock-free.
     void process (int frames, bool observe) noexcept
     {
         const auto start = clock.load (std::memory_order_relaxed);
+        appliedGeneration.store (queue.generation(), std::memory_order_release);
         queue.dispatch (int64_t (start), frames, [&] (const Event& e, int offset) noexcept {
             if (! observe) return;
             const auto w = observerWrite.load (std::memory_order_relaxed), r = observerRead.load (std::memory_order_acquire);
@@ -29,15 +32,22 @@ public:
     bool popObserved (Observed& result) noexcept
     {
         const auto r = observerRead.load (std::memory_order_relaxed), w = observerWrite.load (std::memory_order_acquire);
-        if (r == w) return false;
-        result = observed[r & (kCapacity - 1)];
-        observerRead.store (r + 1, std::memory_order_release);
-        return true;
+        auto next = r;
+        while (next != w)
+        {
+            result = observed[next & (kCapacity - 1)]; ++next;
+            observerRead.store (next, std::memory_order_release);
+            if (result.event.generation == queue.generation()) return true;
+        }
+        return false;
     }
     uint64_t outputClock() const noexcept { return clock.load (std::memory_order_acquire); }
     uint64_t refusedBatches() const noexcept { return queue.refusedBatches(); }
     uint64_t lateEvents() const noexcept { return queue.lateEvents(); }
     uint64_t consumedEvents() const noexcept { return queue.consumedEvents(); }
     uint64_t observerDropped() const noexcept { return observerOverflow.load (std::memory_order_relaxed); }
+    uint64_t generation() const noexcept { return queue.generation(); }
+    uint64_t acknowledgedGeneration() const noexcept { return appliedGeneration.load (std::memory_order_acquire); }
+    uint64_t cancelledEvents() const noexcept { return queue.cancelledEvents(); }
 };
 }

@@ -61,5 +61,21 @@ int main()
     Observed readback;
     check (handoff.popObserved (readback) && readback.event.id == 99 && readback.offset == 0);
     check (handoff.outputClock() == 64 && allocations.load() == beforeHandoff);
+    Queue cancellation;
+    Event future { 1000000, 1, 1, Kind::NoteOn, 0, 60, 100 };
+    check (cancellation.pushBatch (&future, 1));
+    cancellation.cancel();
+    Event immediate { 64, 1, 2, Kind::NoteOn, 0, 60, 100 };
+    check (cancellation.pushBatch (&immediate, 1));
+    count = 0;
+    cancellation.dispatch (64, 64, [&] (const Event& e, int offset) noexcept { check (e.id == 2 && offset == 0); ++count; });
+    check (count == 1 && cancellation.cancelledEvents() == 1);
+    Event staleObserved { 64, 1, 100, Kind::NoteOn, 0, 60, 100 };
+    check (handoff.pushBatch (&staleObserved, 1));
+    handoff.process (64, true);
+    const auto newGeneration = handoff.cancel();
+    check (! handoff.popObserved (readback));
+    handoff.process (64, true);
+    check (handoff.acknowledgedGeneration() == newGeneration);
     std::cout << "MIDI queue: timing, boundaries, no-allocation, whole-batch refusal, overflow and 200000-event SPSC pass\n";
 }

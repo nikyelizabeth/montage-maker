@@ -31,6 +31,7 @@ export type AudioRequest =
   | { type: 'midiBatch'; id: number; events: MidiWireEvent[] }
   | { type: 'midiStatus'; id: number }
   | { type: 'midiDevices'; id: number }
+  | { type: 'midiCancel'; id: number }
   /** Test-only observer. Normal services refuse batches until a sound/output consumer is implemented. */
   | { type: 'midiTestRead'; id: number }
   | { type: 'hello'; id: number; version: number }
@@ -194,7 +195,7 @@ export interface OfflineRenderSpec {
 export function requiredVersion(type: string): number {
   return V6_TYPES.has(type) ? 6 : V5_TYPES.has(type) ? 5 : V4_TYPES.has(type) ? 4 : V3_TYPES.has(type) ? 3 : V2_TYPES.has(type) ? 2 : 1
 }
-const V6_TYPES = new Set(['midiBatch', 'midiStatus', 'midiTestRead', 'midiDevices'])
+const V6_TYPES = new Set(['midiBatch', 'midiStatus', 'midiTestRead', 'midiDevices', 'midiCancel'])
 const V5_TYPES = new Set(['recConfigure', 'recTrack', 'recStart', 'recStop', 'recStatus', 'setNullInput', 'recSinkRead', 'recPull', 'setInsert'])
 const V4_TYPES = new Set(['renderPull', 'renderCancel', 'captureStart', 'captureRead'])
 const V3_TYPES = new Set(['loadClip', 'endClip', 'unloadClip', 'dropClipRange'])
@@ -322,6 +323,7 @@ const REQUEST_FIELDS: Record<string, readonly string[]> = {
   midiBatch: ['events'],
   midiStatus: [],
   midiDevices: [],
+  midiCancel: [],
   midiTestRead: [],
   setNullInput: ['channels'],
   recSinkRead: ['track'],

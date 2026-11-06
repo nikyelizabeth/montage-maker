@@ -53,6 +53,16 @@ test('protocol6 MIDI real callback: negotiation, validators, exact offsets, boun
       ids.push(...(result['events'] as { eventId: number }[]).map(e => e.eventId))
     }
     assert.deepEqual(ids, Array.from({ length: 1024 }, (_, i) => i + 4))
+    const clock = Number((await s.req({ type: 'midiStatus' })).result!['clock'])
+    assert.ok((await s.req({ type: 'midiBatch', events: [ev(1000000, 2000)] })).ok)
+    const cancelled = await s.req({ type: 'midiCancel' })
+    assert.ok(cancelled.ok)
+    assert.ok((await s.req({ type: 'midiBatch', events: [ev(clock, 2001)] })).ok, 'cancel permits new earlier events without waiting for future head')
+    assert.ok((await s.req({ type: 'advanceNull', frames: 64 })).ok)
+    const afterCancel = (await s.req({ type: 'midiTestRead' })).result!
+    assert.deepEqual(afterCancel['events'], [{ eventId: 2001, sample: clock, offset: 0 }])
+    assert.equal(afterCancel['cancelled'], 1)
+    assert.equal(afterCancel['appliedGeneration'], cancelled.result!['generation'])
   } finally { await s.close() }
   const normal = await new Raw().start()
   try {
