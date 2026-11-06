@@ -21,6 +21,12 @@ Source: [Capture improvements](roadmap/ADDENDUM-CAPTURE-PLUS-2026-11-06.txt). Th
 
 All remain planned. Explicit action/OS permission, visible recording and immediate Stop, no protected-content bypass, encrypted protected storage/buffers, per-profile history and honest platform limits apply throughout.
 
+## Live Studio improvements (planned, current milestone mapping)
+
+Source: [Live Studio improvements](roadmap/ADDENDUM-LIVE-PLUS-2026-11-06.txt). Its older stage numbers resolve through the authoritative release map: core 1.7.0 (LV-4/6/7/10/13a), broadcasting 1.7.1 (LV-1/2/12/13b), pro 1.8.6 (LV-3/8/9/11/14), integration 1.8.22 (LV-5/15). All 16 inventory entries remain planned.
+
+Live encoding/network work never waits on the DAW thread. Local AI has resource budgets and a visible safe fallback; platform keys stay in the OS keyring. Platform actions require user enablement and terms compliance, publication requires confirmation, and protected-content guards apply.
+
 ## Release order
 
 ## Current release map (owner-approved smaller releases, 2026-11-06 02:30)
