@@ -28,3 +28,5 @@ The same data editor is available in the current Music workspace with its develo
 ![Real development piano roll and shared Inspector](images/piano-roll.png)
 
 Related: [First MIDI phrase](../tutorials/first-midi-phrase.md), [Music basics](basics.md), [Devices](devices.md). Connecting a MIDI port does not enable recording.
+
+Controller data is in the collapsible [controller lane and event list](controllers.md) beneath the note list. Its saved-event count stays visible; expanding it does not change your notes.

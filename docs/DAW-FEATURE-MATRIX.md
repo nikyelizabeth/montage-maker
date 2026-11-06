@@ -1,5 +1,9 @@
 # DAW feature matrix (living)
 
+## 1.6.7 D5 controller-data checkpoint (2026-11-06)
+
+CC/sustain/modulation/expression, pitch bend, channel/poly pressure, program and SysEx7 payload data now use the existing clip model/shared undo through a bounded controller lane and paged event list. Stale forms refuse; projections sort copies, unknown/future data and exact SysEx bytes remain preserved. Plain/protected actual app reopen and lock privacy are tested in D5; no recording, output, instruments, MIDI2/MPE or whole musician journey completion is implied. [Help](help/music/controllers.md), [contract](spec/2026-11-06-midi-controllers.md).
+
 ## 1.6.7 D4 data editor checkpoint (2026-11-06)
 
 Data-only note create/select/move/resize/delete/velocity now works through shared music undo/Inspector, a visible tick/pitch grid and paged note list. Plain/protected app save-close-reopen and unknown note/controller preservation have real harness evidence. Playback/recording/instruments remain unavailable; common detached-host integration remains CARRY-5, so D4 overall is partial. [Help](help/music/piano-roll.md), [tutorial](help/tutorials/first-midi-phrase.md), [contract](spec/2026-11-06-piano-roll.md). No whole musician journey or physical4K/screen-reader/other-platform pass is inferred.

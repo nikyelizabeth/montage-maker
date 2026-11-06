@@ -5,6 +5,7 @@ import * as store from './project'
 import { readMusic } from '../../../shared/music/model'
 import { editPianoNotes, type NoteEdit } from '../../../shared/music/pianoRoll'
 import type { MidiClip } from '../../../shared/music/midi'
+import { editMidiControls, type ControlEdit } from '../../../shared/music/midiControllers'
 
 /**
  * Runs one music command as one step of the single project history, scope `music` (workspace-lifecycle rules 1-4).
@@ -30,8 +31,14 @@ export function musicCommand(cmd: MusicCommand, opts: { coalesce?: string } = {}
 
 /** Full-clip snapshots must never replace edits from a newer document/selection result. */
 export function pianoCommand(clip: MidiClip, edit: NoteEdit, expectedSerial: number): string | null {
+  return currentMidiClipCommand(clip, expectedSerial, () => editPianoNotes(clip, edit))
+}
+export function midiControlCommand(clip: MidiClip, edit: ControlEdit, expectedSerial: number): string | null {
+  return currentMidiClipCommand(clip, expectedSerial, () => editMidiControls(clip, edit))
+}
+function currentMidiClipCommand(clip: MidiClip, expectedSerial: number, build: () => MusicCommand): string | null {
   const live = readMusic(store.getState().project.music)
   if (expectedSerial !== store.getDocumentSerial() || live.status !== 'ok' || live.section.midi?.clips.find(c => c.id === clip.id) !== clip) return 'The MIDI clip or document changed. Retry the edit.'
-  try { return musicCommand(editPianoNotes(clip, edit)) }
+  try { return musicCommand(build()) }
   catch (error) { return error instanceof Error ? error.message : 'MIDI edit refused' }
 }

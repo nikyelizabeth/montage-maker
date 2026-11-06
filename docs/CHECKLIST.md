@@ -2,6 +2,9 @@
 
 ## 1.6.7 MIDI data editor checkpoint (2026-11-06)
 
+- [x] D5 data-only CC/bend/pressure/program/SysEx7 event editing, discrete lane/paged list, preserved unknown/order/bytes, guarded undo and protected reopen; help/tutorial shipped.
+- [ ] Native controller/SysEx playback/transmission, instruments and MIDI2/MPE beyond explicit later gates.
+
 - [x] D4 docked data-only note create/select/move/resize/delete/velocity, shared Inspector/undo, plain/protected save-reopen and current help/tutorial.
 - [ ] D4 detached editor host (common CARRY-5), physical4K/screen-reader/macOS/Linux evidence.
 - [ ] D3j production MIDI lock/native-only durability decision; MIDI recording stays hidden.

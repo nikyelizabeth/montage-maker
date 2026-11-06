@@ -1,5 +1,9 @@
 # Session handoff
 
+## Current checkpoint: 1.6.7 controller-data editor (2026-11-06)
+
+DAW-D5 adds discrete controller lanes and a bounded event list/form inside the data-only piano host, with exact SysEx7 payload editing and existing undo/protected persistence. No MIDI output/recording/instrument capability is enabled. Unknown future messages remain read-only/lossless; stale forms refuse. Read the [contract](spec/2026-11-06-midi-controllers.md), help and current CODEX report for actual validation. Continue the queued instrument scheduling task under its native/parity gates; D3 lock durability remains unresolved.
+
 ## Current checkpoint: 1.6.7 MIDI data editing (2026-11-06)
 
 DAW-D4 adds a data-only piano roll in the existing Music workspace/shared Inspector: create/select/move/resize/delete/velocity, scoped keys, bounded grid and paged note list, one-action undo and protected save/reopen. Playback, instruments and recording remain unavailable. D3j reproduced the synchronous lock/native-only MIDI durability conflict; do not wire production capture without resolving its [decision gate](spec/2026-11-06-midi-lock-decision.md). Detached Music bodies remain CARRY-5. See [editor contract](spec/2026-11-06-piano-roll.md) and current CODEX task/report for actual checks; no1.6.7 release gate is claimed.

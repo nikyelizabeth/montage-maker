@@ -7,6 +7,7 @@ import { musicCommand, pianoCommand } from '../../store/musicEdits'
 import { setSelectedMidi, setSelectedTrack, useMusicSelection } from '../../store/musicSelection'
 import { getDocumentSerial, onDocumentBoundary } from '../../store/project'
 import './pianoRoll.css'
+import { MidiControllers } from './MidiControllers'
 
 const STEP = 120, ROW = 20, PAGE = 32
 const uid = (): string => crypto.randomUUID()
@@ -143,6 +144,7 @@ export function PianoRoll({ section }: { section: MusicSection }): React.JSX.Ele
         <div className="arr-toolbar"><button disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}>Previous notes</button><span>Page {currentPage + 1} of {pageCount}</span><button disabled={currentPage + 1 >= pageCount} onClick={() => setPage(currentPage + 1)}>Next notes</button></div>
         <table><caption>Notes in this clip (32 per page)</caption><thead><tr><th>Select</th><th>Pitch</th><th>Tick</th><th>Duration</th><th>Velocity</th></tr></thead><tbody>{clip.notes.slice(currentPage * PAGE, (currentPage + 1) * PAGE).map(n => <tr key={n.id}><td><input type="checkbox" aria-label={`Select pitch ${n.pitch} at tick ${n.tick}`} checked={ids.includes(n.id)} onChange={() => choose(selectClip(ids, n.id, true))} /></td><td>{n.pitch}</td><td>{n.tick}</td><td>{n.duration}</td><td>{n.velocity}</td></tr>)}</tbody></table>
       </details>
+      <MidiControllers key={`${documentSerial}/${clip.id}`} clip={clip} tick={view.tick} ticksPerPixel={zoom} width={size.w} />
     </>}
   </section>
 }
