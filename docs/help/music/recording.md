@@ -23,6 +23,12 @@ The current development build fixes a final encrypted-flush failure when locking
 
 ![Actual Music Studio after encrypted capture, lock and unlock](images/recording-after-lock.png)
 
+Closing or locking a password-protected project now stops the recorder before its key is removed, including when you have already switched to another project. Open and unlock the original project to recover its protected audio. Locking another project can conservatively stop the current take too. A failed stop keeps the project key and reports the problem; retain the take for recovery. This does not enable MIDI recording.
+
+Locked recovery shows **Saved audio is locked**, with **Keep recovered audio** disabled until its protection is unlocked. Its duration is unavailable while locked; the card does not report zero seconds as a saved duration. The screenshot below is from an isolated native test-hook recording with a project key removed after its entire one-second stereo backlog was flushed.
+
+![Actual locked recovery after safe project-key removal](images/recording-project-key-removal.png)
+
 ## Interface levels and evidence
 
 Use current visible controls; three-level complexity is planned. The real fixture-only screenshot on [Music basics](basics.md) shows the current protected-placement/latency limit.1.6.6 QA verified capture/recovery/lock/protection subflows, not every input device or a completed whole musician journey. No new recording was faked for this page.

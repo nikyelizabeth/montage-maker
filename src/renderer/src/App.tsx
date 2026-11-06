@@ -806,7 +806,7 @@ export default function App(): React.JSX.Element {
     const id = doc.protection?.id ?? null
     const prev = shownProtection.current
     shownProtection.current = id
-    if (prev && prev !== id) void window.api.project.forget(prev)
+    if (prev && prev !== id) void window.api.project.forget(prev).catch(() => setNotice('The previous project key was kept because recording could not stop safely. Retain the recording for recovery.'))
   }, [doc.protection])
 
   const updatePanel = editPanel

@@ -129,9 +129,8 @@ export function RecordInputs(): React.JSX.Element | null {
           <strong>{recoverable.length === 1 ? 'A recording was interrupted.' : `${recoverable.length} recordings were interrupted.`}</strong>
           {recoverable.map((t) => (
             <div key={t.id} data-testid="rec-recover-take">
-              {t.seconds !== null ? `${t.seconds.toFixed(1)} s saved` : 'Saved audio found'}
-              {t.problems.length > 0 ? ` (${t.problems.join(' ')})` : ''}
-              {t.locked ? ' Unlock your profile to recover it.' : ''}
+              {t.locked ? 'Saved audio is locked. Unlock its original project or profile to recover it.' : t.seconds !== null ? `${t.seconds.toFixed(1)} s saved` : 'Saved audio found'}
+              {!t.locked && t.problems.length > 0 ? ` (${t.problems.join(' ')})` : ''}
               <button type="button" data-testid="rec-recover-keep" disabled={t.locked} onClick={() => void resolve(t.id, true)}>
                 Keep recovered audio
               </button>

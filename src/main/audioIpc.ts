@@ -68,6 +68,7 @@ let debugNullRate: number | null = null
 let recFor: AudioService | null = null
 let rec: RecordingSession | null = null
 let recordingOperations = 0
+const recordingOperationWaiters = new Set<() => void>()
 let changingProtection = false
 let recordingLocks = 0
 export class RecordingProtectionBusyError extends Error {}
@@ -93,6 +94,10 @@ async function recordingOperation<T>(run: () => Promise<T>): Promise<T | { ok: f
     return await run()
   } finally {
     recordingOperations--
+    if (!recordingOperations) {
+      for (const resolve of recordingOperationWaiters) resolve()
+      recordingOperationWaiters.clear()
+    }
     if (!recordingOperations && !rec?.hasOpenTake) onRecordingIdle()
   }
 }
@@ -127,8 +132,15 @@ function recording(): { r: RecordingSession } | { error: string } {
  * Lock / logout while recording (DAW-C9): called from the lock's `beforeLock` hook while the key is still held. The key copy is
  * pinned synchronously, so the returned promise (which the lock does not wait for) can still seal and flush what was captured.
  */
-export async function stopRecordingSafely(reason: 'lock' | 'logout' | 'quit', appFlushKey?: Buffer | null): Promise<void> {
+export async function stopRecordingSafely(reason: 'lock' | 'project' | 'logout' | 'quit', appFlushKey?: Buffer | null): Promise<void> {
   if (!rec) return
+  if (reason === 'project') {
+    // Unlike synchronous profile revocation, explicit project-key removal can fail closed.
+    // Do not destroy a key after a rejected stop or a failed final flush.
+    const take = await rec.safeStop(reason)
+    if (take?.error) throw new Error('The recording could not be fully saved. Its project key was kept; retain the recording for recovery.')
+    return
+  }
   const stopped = rec.safeStop(reason, appFlushKey ? { domain: APP_DOMAIN, key: appFlushKey } : undefined).catch(() => null)
   if (reason === 'lock') {
     await stopped
@@ -146,7 +158,11 @@ export async function stopRecordingSafely(reason: 'lock' | 'logout' | 'quit', ap
 export async function withStoppedRecording<T>(change: () => Promise<T>): Promise<T> {
   recordingLocks++
   try {
-    await stopRecordingSafely('lock')
+    // A start can be awaiting its store/native reply before it owns a writer. Exclude new
+    // operations synchronously, then let admitted work settle before draining that writer.
+    // Never time out into key destruction while an admitted start is still pending.
+    if (recordingOperations) await new Promise<void>(resolve => recordingOperationWaiters.add(resolve))
+    await stopRecordingSafely('project')
     return await change()
   } finally { recordingLocks-- }
 }

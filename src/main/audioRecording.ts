@@ -51,10 +51,11 @@ export interface TakeInfo {
   recoverable?: boolean
 }
 
-export type StopReason = 'lock' | 'logout' | 'quit' | 'device'
+export type StopReason = 'lock' | 'project' | 'logout' | 'quit' | 'device'
 export type RecordingNoticeReason = StopReason | 'capture'
 
 const NOTICES: Record<StopReason, string> = {
+  project: 'A project was closed or locked, so the recording was stopped. Captured audio is retained for recovery; unlock its original project to recover protected audio.',
   lock: 'The profile was locked, so the recording was stopped. What was captured is saved (encrypted) and can be recovered after you unlock.',
   logout: 'You signed out, so the recording was stopped. What was captured is saved and can be recovered the next time you sign in.',
   quit: 'The app closed, so the recording was stopped. Captured audio can be recovered the next time you open the app.',
@@ -140,6 +141,8 @@ export class RecordingSession {
   }
 
   private safe: StopReason | null = null
+  private safeStopWork: Promise<TakeInfo | null> | null = null
+  private safeStopReason: StopReason | null = null
 
   /**
    * Stops a running take safely for lock, logout or device disconnect. The key copy is pinned synchronously (call this before the
@@ -147,23 +150,45 @@ export class RecordingSession {
    * recoverable (journal still `recording`, so the next start offers it). Resolves when everything is on disk. No-op without a take.
    */
   async safeStop(reason: StopReason, flushKey?: { domain: string; key: Buffer }): Promise<TakeInfo | null> {
+    if (this.safeStopWork) {
+      const work = this.safeStopWork
+      if (reason !== 'project' && this.safeStopReason === 'project') {
+        // Pin synchronously while a profile lock's borrowed key is still live. Never
+        // carry that borrowed buffer into the asynchronous retry below.
+        this.writer?.pinKey(flushKey)
+        try { return await work }
+        catch {
+          if (this.safeStopWork === work) { this.safeStopWork = null; this.safeStopReason = null }
+          return this.safeStop(reason) // The existing writer owns its final-flush key copy.
+        }
+      }
+      return work
+    }
     const w = this.writer
     const pump = this.pump
     if (!w || !pump) return this.take
-    if (this.safe) {
-      await pump
-      return this.take
-    }
     w.pinKey(flushKey)
+    const work = this.finishSafeStop(reason, pump)
+    this.safeStopWork = work
+    this.safeStopReason = reason
+    try { return await work }
+    finally { if (this.safeStopWork === work) { this.safeStopWork = null; this.safeStopReason = null } }
+  }
+
+  private async finishSafeStop(reason: StopReason, pump: Promise<void>): Promise<TakeInfo | null> {
     this.safe = reason
+    const r = await this.service.request({ type: 'recStop' }).catch(() => null)
+    if (reason === 'project' && !r?.ok) {
+      this.safe = null
+      throw new Error('The audio input did not confirm a safe stop. Its project key was kept; stop recording before closing or locking the project.')
+    }
+    if (r?.ok) this.takeRunning = false
     if (this.take) {
       this.take.stoppedBy = reason
       this.take.notice = NOTICES[reason]
       this.take.recoverable = true
     }
     this.noticeListener?.(reason, NOTICES[reason])
-    const r = await this.service.request({ type: 'recStop' }).catch(() => null)
-    if (r?.ok) this.takeRunning = false
     if (this.startedPlay) {
       this.startedPlay = false
       await this.service.request({ type: 'transport', action: 'stop' }).catch(() => null)

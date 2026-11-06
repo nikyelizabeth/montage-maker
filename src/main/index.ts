@@ -131,7 +131,7 @@ import { checkInputs, clearRenderCache, removeRenderParts } from './render'
 import { estimateSnapshot, forgetPerfHistory, sampleSnapshot } from './estimate'
 import { probeOverlayFiles } from './overlays'
 import { stopAudioService } from './audioService'
-import { activeAudioProtectionDomain, registerAudioIpc, setRecordingIdleListener, setRecordingProjectDomain, stopRecordingSafely, withIdleRecording, withStoppedRecording } from './audioIpc'
+import { registerAudioIpc, setRecordingIdleListener, setRecordingProjectDomain, stopRecordingSafely, withIdleRecording, withStoppedRecording } from './audioIpc'
 import { audioMigrationFailure, audioOriginals, domainOwnsAudio, pendingAudioProjects, queueMusicAudio, removeAudioOriginals, serializeAudioProtection, setAudioMigrationGate } from './audioProtectionMigration'
 import { cancelRenders, registerAudioPlaybackIpc, resetPlayback } from './audioPlaybackIpc'
 import { closeTextWorker,FONT_EXTS, forgetTextWorker, readFontFile } from './textRender'
@@ -627,13 +627,14 @@ function flushWindow(): Promise<void> {
 /** Locks protected projects: autosave first, their exports pause and seal, then the keys go. */
 async function lockProjects(ids: string[]): Promise<void> {
   if (!ids.length) return
-  if (ids.includes(activeAudioProtectionDomain() ?? '')) return withStoppedRecording(async () => {
+  // The current project may already differ from an open writer's frozen protection domain.
+  // Conservatively drain before any project-key removal; a view/domain match is not authority.
+  await withStoppedRecording(async () => {
     resetPlayback()
     cancelRenders()
     await stopAudioService()
     await finishProjectLocks(ids)
   })
-  await finishProjectLocks(ids)
 }
 async function finishProjectLocks(ids: string[]): Promise<void> {
   await flushWindow()
@@ -2114,8 +2115,12 @@ function registerIpc(): void {
   handle('project:forget', async (_e, id: string) => {
     const target = str(id)
     if (!openProjectIds().includes(target) || projectJobsActive(target)) return
-    await closeProjectJobs(target)
-    keyring.lock([target])
+    await withStoppedRecording(async () => {
+      if (!openProjectIds().includes(target) || projectJobsActive(target)) return
+      await closeProjectJobs(target)
+      if (!openProjectIds().includes(target) || projectJobsActive(target)) return
+      keyring.lock([target])
+    })
   })
   handle('project:changePassword', async (_e, record: unknown, current: string, next: string, filePath: string | null) => {
     const updated = await serializeAudioProtection(() => changeProjectPassword(projectRecord(record), str(current), str(next), filePath ? str(filePath) : null))

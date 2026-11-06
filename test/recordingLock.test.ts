@@ -153,6 +153,60 @@ test('capture queue loss stops recording, drains every queued frame and reports 
     assert.equal(notices[0]?.reason, 'capture')
     const stopped = await s.stop()
     assert.equal(stopped.ok, false, 'a truncated take must never report a successful normal stop')
+    for (let retry = 0; retry < 2; retry++) assert.match((await s.safeStop('project'))?.error ?? '', /dropped recording frames/, 'closed failed take must still report its failure on repeated project-key removal attempts')
+  } finally { rmSync(root, { recursive: true, force: true }) }
+})
+
+test('project stop refuses failed native acknowledgement, shares concurrent failure and permits a safe retry', async () => {
+  const { root, store, s, f, notices } = await setup(true, 20000, 0.3)
+  const request = f.svc.request.bind(f.svc)
+  try {
+    assert.equal((await s.start()).ok, true)
+    f.svc.request = async req => req.type === 'recStop' ? { type: 'reply', id: 1, ok: false, error: 'injected failed stop' } : request(req)
+    const first = s.safeStop('project'), second = s.safeStop('project')
+    await Promise.all([assert.rejects(first, /did not confirm/), assert.rejects(second, /did not confirm/)])
+    assert.equal(f.isRecording(), true); assert.equal(s.hasOpenTake, true)
+    assert.equal(notices.length, 0, 'failed stop never claims capture was saved/stopped')
+    f.svc.request = request
+    const take = await s.safeStop('project')
+    assert.equal(f.isRecording(), false); assert.equal(take?.error, undefined)
+    assert.equal((await store.readTrack(take!.id, 0))?.samples.length, 20000)
+  } finally { f.svc.request = request; await s.safeStop('quit'); rmSync(root, { recursive: true, force: true }) }
+})
+
+test('profile lock joining a failed project stop retries the stronger stop with the already-pinned key', async () => {
+  const { root, key, s, f, lock } = await setup(true, 20000, 0.3)
+  const savedKey = Buffer.from(key), request = f.svc.request.bind(f.svc)
+  let release!: () => void, calls = 0
+  try {
+    assert.equal((await s.start()).ok, true)
+    f.svc.request = async req => {
+      if(req.type === 'recStop' && ++calls === 1) { await new Promise<void>(resolve => { release = resolve }); return { type: 'reply', id: 1, ok: false, error: 'injected failed project stop' } }
+      return request(req)
+    }
+    const projectStop = s.safeStop('project')
+    const locked = s.safeStop('lock')
+    lock(); release()
+    await assert.rejects(projectStop, /did not confirm/)
+    const take = await locked
+    assert.equal(f.isRecording(), false); assert.equal(take?.error, undefined); assert.equal(take?.stoppedBy, 'lock')
+    const recovered = new RecordingStore(root, () => ({ protected: true, domain: DOMAIN, key: () => savedKey }))
+    assert.equal((await recovered.readTrack(take!.id,0))?.samples.length,20000)
+  } finally { f.svc.request = request; await s.safeStop('quit'); savedKey.fill(0); rmSync(root, { recursive: true, force: true }) }
+})
+
+test('project close stops and retains encrypted capture with its own truthful recovery notice', async () => {
+  const { root, store, s, f, notices } = await setup(true, 20000, 0.3)
+  try {
+    assert.equal((await s.start()).ok, true)
+    const take = await s.safeStop('project')
+    assert.equal(take?.stoppedBy, 'project'); assert.equal(take?.error, undefined)
+    assert.equal(take?.recoverable, true); assert.equal(f.isRecording(), false)
+    assert.equal(notices[0]?.reason, 'project'); assert.match(notices[0]?.message ?? '', /original project/)
+    assert.doesNotMatch(notices[0]?.message ?? '', /profile was locked/)
+    const audio = await store.readTrack(take!.id, 0)
+    assert.equal(audio?.samples.length, 20000)
+    assert.ok(audio!.samples.every(sample => sample === Math.fround(0.3)))
   } finally { rmSync(root, { recursive: true, force: true }) }
 })
 
