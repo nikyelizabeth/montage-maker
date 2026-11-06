@@ -1,0 +1,34 @@
+/** Hardware identity only; selection is explicit and never starts recording or reconnects silently. */
+export interface MidiDeviceInfo { id: string; name: string }
+export interface MidiDeviceList { inputs: MidiDeviceInfo[]; outputs: MidiDeviceInfo[] }
+export interface MidiSelection { inputs: string[]; outputs: string[]; [unknown: string]: unknown }
+export const MIDI_DEVICE_CAPS = { listed: 4096, idLength: 1024, nameLength: 256 } as const
+const text = (v: unknown, max: number): v is string => typeof v === 'string' && v.length > 0 && v.length <= max && !/[\x00-\x1f\x7f]/.test(v)
+export function validateMidiDevices(raw: unknown): MidiDeviceList | null {
+  if (!raw || typeof raw !== 'object') return null
+  const value = raw as Record<string, unknown>
+  for (const direction of ['inputs', 'outputs']) {
+    const devices = value[direction]
+    if (!Array.isArray(devices) || devices.length > MIDI_DEVICE_CAPS.listed) return null
+    const ids = new Set<string>()
+    for (const rawDevice of devices) {
+      if (!rawDevice || typeof rawDevice !== 'object') return null
+      const device = rawDevice as Record<string, unknown>
+      if (!text(device.id, MIDI_DEVICE_CAPS.idLength) || !text(device.name, MIDI_DEVICE_CAPS.nameLength) || ids.has(device.id)) return null
+      ids.add(device.id)
+    }
+  }
+  return raw as MidiDeviceList
+}
+/** No fallback to another device, no removal of missing selections, and no automatic recording. */
+export function resolveMidiSelection(raw: unknown, devices: MidiDeviceList): { selection: MidiSelection; missingInputs: string[]; missingOutputs: string[] } | null {
+  if (!raw || typeof raw !== 'object' || !validateMidiDevices(devices)) return null
+  const value = raw as Record<string, unknown>
+  for (const direction of ['inputs', 'outputs']) {
+    const ids = value[direction]
+    if (!Array.isArray(ids) || ids.length > MIDI_DEVICE_CAPS.listed || new Set(ids).size !== ids.length) return null
+    for (const id of ids) if (!text(id, MIDI_DEVICE_CAPS.idLength)) return null
+  }
+  const selection = { ...value, inputs: [...value.inputs as string[]], outputs: [...value.outputs as string[]] }
+  return { selection, missingInputs: selection.inputs.filter(id => !devices.inputs.some(d => d.id === id)), missingOutputs: selection.outputs.filter(id => !devices.outputs.some(d => d.id === id)) }
+}

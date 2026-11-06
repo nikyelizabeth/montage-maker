@@ -77,7 +77,7 @@ int64_t hostNowNs() noexcept
 // Lowest protocol version that understands a request (src/shared/audioProtocol.ts requiredVersion()).
 int requiredVersion (const juce::String& t)
 {
-    if (t == "midiBatch" || t == "midiStatus" || t == "midiTestRead") return 6;
+    if (t == "midiBatch" || t == "midiStatus" || t == "midiTestRead" || t == "midiDevices") return 6;
     static const char* v5[] = { "recConfigure", "recTrack", "recStart", "recStop", "recStatus", "setNullInput", "recSinkRead", "recPull", "setInsert" };
     for (auto* n : v5)
         if (t == n) return 5;
@@ -339,7 +339,7 @@ struct Request
 const char* fieldsFor (const juce::String& t)
 {
     if (t == "midiBatch") return "events";
-    if (t == "midiStatus" || t == "midiTestRead") return "";
+    if (t == "midiStatus" || t == "midiTestRead" || t == "midiDevices") return "";
     if (t == "hello") return "version";
     if (t == "listDevices") return "backend";
     if (t == "openDevice") return "backend,outputId,inputId,sampleRate,bufferFrames";
@@ -1946,6 +1946,32 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording)
             else if (req.action == "locate") e = ctl.locate (req.position, req.atSample);
             else e = ctl.setLoop (req.loopStart, req.loopEnd, req.flag, req.atSample);
             reply = e.empty() ? replyOk (req.id, engineState (*rt, ctl, engine)) : replyError (req.id, e);
+        }
+        else if (req.type == "midiDevices")
+        {
+            // Explicit control-thread discovery only: never opens a port or starts capture.
+            auto result = makeObject();
+            const auto inputs = juce::MidiInput::getAvailableDevices();
+            const auto outputs = juce::MidiOutput::getAvailableDevices();
+            size_t bytes = 0;
+            auto encode = [&] (const auto& devices) {
+                juce::Array<juce::var> list;
+                for (const auto& device : devices)
+                {
+                    auto d = makeObject();
+                    put (d, "id", device.identifier); put (d, "name", device.name);
+                    bytes += size_t (juce::JSON::toString (d, true).getNumBytesAsUTF8()) + 1;
+                    list.add (d);
+                }
+                return list;
+            };
+            if (inputs.size() > 4096 || outputs.size() > 4096) reply = replyError (req.id, "MIDI device list exceeds discovery resource budget");
+            else
+            {
+                put (result, "inputs", encode (inputs)); put (result, "outputs", encode (outputs));
+                if (bytes > 60000) reply = replyError (req.id, "MIDI device list exceeds protocol frame budget; no devices omitted");
+                else reply = replyOk (req.id, result);
+            }
         }
         else if (req.type == "midiStatus")
             reply = replyOk (req.id, engine.midiStatusJson());

@@ -5,6 +5,7 @@
 import { app } from 'electron'
 import fs from 'node:fs'
 import { normalizeDevicePrefs } from '../shared/audioDevices'
+import { validateMidiDevices } from '../shared/midiDevices'
 import { FLAGS } from '../shared/startup'
 import { testHooksOn } from '../shared/testHooks'
 import { DeviceController } from './audioDevices'
@@ -237,6 +238,15 @@ function registerRecordingIpc(handle: Handle): void {
 }
 
 export function registerAudioIpc(handle: Handle): void {
+  handle('audio:midi:devices', async () => {
+    const k = musicAudioService()
+    if ('error' in k) return { ok: false, error: k.error }
+    if (!(await k.svc.ensureStarted())) return { ok: false, error: 'The audio engine is unavailable.' }
+    const reply = await k.svc.request({ type: 'midiDevices' })
+    if (!reply.ok) return { ok: false, error: reply.error }
+    const devices = validateMidiDevices(reply.result)
+    return devices ? { ok: true, devices } : { ok: false, error: 'The MIDI device list could not be read safely.' }
+  })
   registerRecordingIpc(handle)
   const wrap = (fn: (c: DeviceController, ...a: unknown[]) => Promise<unknown> | unknown) => async (_e: unknown, ...a: unknown[]): Promise<unknown> => {
     const k = controller()

@@ -596,6 +596,8 @@ const api = {
 
   /** Audio device setup (DAW-B2, editor only, refused unless the Music Studio flag or the test hooks are on). Every reply is `{ ok, ... }`. */
   audio: {
+    /** Explicit MIDI discovery only; no port is opened and recording is never started. */
+    midi: { devices: (): Promise<unknown> => ipcRenderer.invoke('audio:midi:devices') },
     backends: (): Promise<unknown> => ipcRenderer.invoke('audio:backends'),
     devices: (backend: string, refresh?: boolean): Promise<unknown> => ipcRenderer.invoke('audio:devices', backend, refresh === true),
     open: (choice: unknown): Promise<unknown> => ipcRenderer.invoke('audio:open', choice),

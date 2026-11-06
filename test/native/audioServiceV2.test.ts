@@ -8,6 +8,7 @@ import net from 'node:net'
 import test from 'node:test'
 import { FRAME_JSON, FrameReader, encodeFrame, encodeJson, parseJsonPayload, validateIncoming, validateRequest, validateTransportState } from '../../src/shared/audioProtocol'
 import { devServiceBinaryPath, nativeServiceOptions } from '../../src/main/audioService'
+import { validateMidiDevices } from '../../src/shared/midiDevices'
 
 const opts = nativeServiceOptions([devServiceBinaryPath(process.cwd())], fs.existsSync)
 const skip = opts ? false : 'native binary not built (npm run build:native)'
@@ -23,6 +24,10 @@ test('protocol6 MIDI real callback: negotiation, validators, exact offsets, boun
   const ev = (sample: number, eventId: number) => ({ sample, track: 1, eventId, kind: 'noteOn', channel: 0, number: 60, value: 100 })
   try {
     assert.ok((await s.hello(6)).ok)
+    const midiDevices = await s.req({ type: 'midiDevices' })
+    assert.ok(midiDevices.ok)
+    assert.ok(validateMidiDevices(midiDevices.result))
+    assert.equal((await s.req({ type: 'midiStatus' })).result!['clock'], 0, 'discovery never opens the audio clock')
     assert.ok((await s.req({ type: 'openNullDevice', sampleRate: 48000, bufferFrames: 256, manual: true })).ok)
     const invalid = [[], [ev(-1, 1)], [{ ...ev(0, 1), kind: 'sysex' }], [{ ...ev(0, 1), channel: 16 }], [{ ...ev(0, 1), value: 128 }], [{ ...ev(0, 1), extra: true }], [ev(2, 1), ev(1, 2)], new Array(129).fill(ev(0, 1))]
     for (const events of invalid) {
