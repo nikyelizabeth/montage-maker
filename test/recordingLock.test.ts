@@ -12,8 +12,74 @@ import { RecordingSession, type RecordingNoticeReason } from '../src/main/audioR
 import type { AudioService } from '../src/main/audioService'
 import { RecordingStore, type Protection } from '../src/main/recordingStore'
 import { encryptedPeakStore, getContentPeaks, plainPeakStore } from '../src/main/audioPeaks'
+import { APP_DOMAIN } from '../src/main/keyring'
+import { setDataDir, setSealer } from '../src/main/platform'
+import { __resetForTests, __settled, getDataKey, initSecurity, isLocked, lock as lockSecurity, setPrimary, setEncrypted, unlock } from '../src/main/security'
 
 const DOMAIN = 'ab'.repeat(16)
+
+test('actual security lock seals every queued app-vault recording frame while ordinary key access is already denied', async () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'mm-lock-security-recording-'))
+  let session: RecordingSession | undefined, stopping: Promise<unknown> | undefined, borrowed: Buffer | null = null
+  setDataDir(root); setSealer({ available: () => true, seal: text => Buffer.from('sealed:' + text), unseal: bytes => bytes.toString().slice(7) })
+  __resetForTests()
+  initSecurity({
+    onChange: () => {}, onWipe: async () => {}, encryptAll: async () => {}, decryptAll: async () => {},
+    beforeLock: recordingFlushKey => {
+      assert.equal(isLocked(), true); assert.equal(getDataKey(), null)
+      assert.ok(recordingFlushKey?.some(byte => byte !== 0)); borrowed = recordingFlushKey
+      stopping = session?.safeStop('lock', { domain: APP_DOMAIN, key: recordingFlushKey! })
+    }
+  })
+  try {
+    assert.equal((await setPrimary('', 'password', 'recording test password')).ok, true)
+    assert.equal((await setEncrypted('recording test password', true)).ok, true)
+    const store = new RecordingStore(path.join(root, 'recordings'), () => ({ protected: true, domain: APP_DOMAIN, key: getDataKey }))
+    const f = fake(20000, 0.125)
+    session = new RecordingSession(f.svc, { available: () => true, capture: { store, sampleRate: () => 48000, mediaDir: path.join(root, 'media') } })
+    await session.configure([[0]]); await session.setTrack(0, { armed: true }); assert.equal((await session.start()).ok, true)
+    lockSecurity(); await stopping
+    assert.ok(borrowed && (borrowed as Buffer).every(byte => byte === 0), 'borrowed live key is zeroed after the synchronous hook')
+    assert.equal(isLocked(), true); assert.equal(getDataKey(), null); assert.equal(f.isRecording(), false)
+    assert.equal(session.lastTake?.error, undefined, 'final queued frames must seal even though ordinary vault access is revoked')
+    assert.equal((await store.scan())[0].locked, true)
+    const pattern = Buffer.from(new Float32Array([0.125, 0.125, 0.125, 0.125]).buffer)
+    for (const file of files(root)) assert.equal(readFileSync(file).includes(pattern), false)
+    assert.equal((await unlock('primary', 'recording test password')).ok, true)
+    const recovered = await store.readTrack(session.lastTake!.id, 0)
+    assert.equal(recovered?.samples.length, 20000); assert.ok(recovered!.samples.every(value => value === 0.125))
+  } finally {
+    await __settled(); __resetForTests(); setSealer(null)
+    const resolved = path.resolve(root)
+    assert.equal(path.dirname(resolved).toLowerCase(), path.resolve(tmpdir()).toLowerCase()); assert.ok(path.basename(resolved).startsWith('mm-lock-security-recording-'))
+    rmSync(resolved, { recursive: true, force: true })
+  }
+})
+
+test('writer-only lock fallback cannot pin another domain or keep its copy after close', async () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'mm-lock-domain-flush-')), key = randomBytes(32)
+  let available = true
+  const store = new RecordingStore(root, () => ({ protected: true, domain: DOMAIN, key: () => available ? key : null }))
+  const writer = await store.begin({ sampleRate: 48000, channels: [1], startPosition: 0 })
+  try {
+    available = false
+    writer.pinKey({ domain: APP_DOMAIN, key })
+    await assert.rejects(writer.write(0, 0, new Float32Array([0.125])), /locked/)
+    writer.pinKey({ domain: DOMAIN, key: Buffer.alloc(3) })
+    await assert.rejects(writer.write(0, 0, new Float32Array([0.125])), /locked/)
+    writer.pinKey({ domain: DOMAIN, key })
+    const copy = (writer as unknown as { pinned: Buffer }).pinned
+    assert.notEqual(copy, key)
+    await writer.write(0, 0, new Float32Array([0.125]))
+    await writer.abandon()
+    assert.ok(copy.every(byte => byte === 0)); assert.ok(key.some(byte => byte !== 0))
+  } finally {
+    await writer.abandon(); key.fill(0)
+    const resolved = path.resolve(root)
+    assert.equal(path.dirname(resolved).toLowerCase(), path.resolve(tmpdir()).toLowerCase()); assert.ok(path.basename(resolved).startsWith('mm-lock-domain-flush-'))
+    rmSync(resolved, { recursive: true, force: true })
+  }
+})
 
 function status(recording: boolean) {
   return {

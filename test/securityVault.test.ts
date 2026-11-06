@@ -435,3 +435,19 @@ test('locking while encryption is running does not hand the job a zeroed key', a
   assert.equal(r.ok, true, JSON.stringify(r))
   assert.ok(seen && (seen as Buffer).some((b) => b !== 0), 'the key given to encryptAll stays intact')
 })
+
+test('a throwing before-lock flush hook still zeros its borrowed key and delivers the locked state', async () => {
+  fresh(); __resetForTests()
+  let borrowed: Buffer | null = null, delivered = false
+  initSecurity({ ...hooks, onChange: state => { delivered ||= state.locked }, beforeLock: key => {
+    assert.equal(isLocked(), true); assert.equal(getVaultKey(), null)
+    assert.ok(key?.some(byte => byte !== 0)); borrowed = key
+    throw new Error('injected trusted cleanup failure')
+  } })
+  await setPrimary('', 'password', 'recording flush test password')
+  delivered = false
+  assert.throws(() => lock(), /injected trusted cleanup failure/)
+  assert.equal(isLocked(), true); assert.equal(getVaultKey(), null); assert.equal(delivered, true)
+  assert.ok(borrowed && (borrowed as Buffer).every(byte => byte === 0))
+  assert.equal((await unlock('primary', 'recording flush test password')).ok, true)
+})

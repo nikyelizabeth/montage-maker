@@ -2,6 +2,8 @@
 
 ## 1.6.7 D3 conversion checkpoint (2026-11-06)
 
+D3d found and fixes an existing audio recording final-flush bug: the app key was already unavailable through ordinary access when the lock hook tried to pin it. The locked flag still denies ordinary access; only the existing writer receives a synchronous domain-bound final-flush copy. Real security/encrypted-files regressions and isolated Electron/native test-hook backlog recovery cover the corrected ordering. See [safety fix](spec/2026-11-06-recording-lock-flush.md). This does not expose MIDI capture.
+
 D3c adds a dormant single-pass main capture controller with post-await authority checks, native incarnation validation, encrypted fsync-before-ack, bounded stop/drain and retained failure handling. A real native test-hook integration recovers notes/sustain exactly; focused fake-port/real-files tests cover lock/restart/write/ack failure ordering. It is not wired to central project authority or app lifecycle/IPC; production integration and all placement/loop/recovery/UI acceptance remain D3d. See [controller contract](spec/2026-11-06-midi-capture-controller.md).
 
 D3a adds an **unexposed storage checkpoint**: append-only plain/encrypted MIDI journals with file/sequence binding, fsync acknowledgement, explicit interruption status and read-only verified-prefix recovery. D3b adds protocol7 retained native read/ack batches and actual native test-hook timestamps through encrypted journal recovery. Filesystem kill/truncation/key-loss/fault-injection tests cover storage; physical device capture, production authority/lifecycle, project placement and UI remain D3c. This is not a completed MIDI recording feature or a new production migration.

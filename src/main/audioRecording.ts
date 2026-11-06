@@ -146,7 +146,7 @@ export class RecordingSession {
    * lock destroys the key); the engine is stopped, every queued block is pulled, sealed and flushed, and the take is left
    * recoverable (journal still `recording`, so the next start offers it). Resolves when everything is on disk. No-op without a take.
    */
-  async safeStop(reason: StopReason): Promise<TakeInfo | null> {
+  async safeStop(reason: StopReason, flushKey?: { domain: string; key: Buffer }): Promise<TakeInfo | null> {
     const w = this.writer
     const pump = this.pump
     if (!w || !pump) return this.take
@@ -154,7 +154,7 @@ export class RecordingSession {
       await pump
       return this.take
     }
-    w.pinKey()
+    w.pinKey(flushKey)
     this.safe = reason
     if (this.take) {
       this.take.stoppedBy = reason

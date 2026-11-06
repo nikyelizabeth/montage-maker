@@ -96,8 +96,10 @@ export interface SecurityHooks {
   onWipe: (scope: WipeScope) => Promise<void>
   encryptAll: (key: Buffer) => Promise<void>
   decryptAll: (key: Buffer) => Promise<void>
-  /** Called while the key is still held, before it is dropped (windows other than the editor close here). */
-  beforeLock?: () => void
+  /** Ordinary access is already denied. Trusted main may synchronously copy this borrowed key only
+   * for the existing recording writer's final encrypted flush; it is zeroed immediately after this hook.
+   * Never expose it to IPC, retain the reference, or use it to start work/unlock another domain. */
+  beforeLock?: (recordingFlushKey: Buffer | null) => void
   /** The PIN/password lock is about to be removed (its key is destroyed): re-seal anything bound to the key. */
   beforeLockRemoved?: () => Promise<void>
   /** A decoy session starts or ends: the window must start from nothing (its memory may hold the other side's data). */
@@ -348,14 +350,17 @@ export function lock(why: 'lock' | 'auto-lock' | 'sleep-lock' = 'lock'): void {
   lockSeq++
   logEvent(why)
   locked = true
-  hooks?.beforeLock?.()
-  forgetKey()
-  sectionOpen.clear()
-  closeNow = false
-  sessionAlert = null
-  vault.access.lockedAt = now()
-  void serial(() => persist()).catch(() => {})
-  emit()
+  try { hooks?.beforeLock?.(dataKey) }
+  finally {
+    // A failing trusted cleanup hook must not retain the borrowed/live key or skip locked-state delivery.
+    forgetKey()
+    sectionOpen.clear()
+    closeNow = false
+    sessionAlert = null
+    vault.access.lockedAt = now()
+    void serial(() => persist()).catch(() => {})
+    emit()
+  }
 }
 
 export function noteActivity(): void {

@@ -2476,8 +2476,8 @@ app.whenReady().then(async () => {
     beforeLockRemoved: unbindStore,
     // The window's own memory (project, recent list, Library) is dropped by reloading it, so neither side of a decoy session can show the other.
     onDecoyChange: () => win?.webContents.reloadIgnoringCache(),
-    beforeLock: () => {
-      void stopRecordingSafely('lock').finally(() => stopAudioService()) // pins the recording key before keys go; flush before service shutdown
+    beforeLock: (recordingFlushKey) => {
+      void stopRecordingSafely('lock', recordingFlushKey).finally(() => stopAudioService()) // synchronous writer-only key copy; ordinary access is already denied
       freezeBrowserWindows() // the extra Browser windows are destroyed next; remember them first
       closeViews()
       resetPlayback()

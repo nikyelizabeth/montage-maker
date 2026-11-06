@@ -226,9 +226,10 @@ export class TakeWriter {
    * Lock/logout: keeps a private copy of the key (the live one is zeroed by the lock) so the audio already captured can still be
    * sealed and flushed. Must be called synchronously before the key goes. The copy is zeroed when the take is closed.
    */
-  pinKey(): void {
+  pinKey(flushKey?: { domain: string; key: Buffer }): void {
     if (!this.prot.protected || this.pinned || this.done) return
-    const k = this.prot.key()
+    // Only the trusted synchronous lock hook supplies this writer-only fallback, for its exact domain.
+    const k = this.prot.key() ?? (flushKey?.domain === this.prot.domain && Buffer.isBuffer(flushKey.key) && flushKey.key.length === 32 ? flushKey.key : null)
     if (k) this.pinned = Buffer.from(k)
   }
 

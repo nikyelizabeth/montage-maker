@@ -23,6 +23,12 @@ export function RecordInputs(): React.JSX.Element | null {
   const [latency, setLatency] = useState<ReturnType<typeof latencyIndicator> | null>(null)
   const meterRef = useRef<MeterState[]>([])
   const [recoverable, setRecoverable] = useState<RecoverableInfo[]>([])
+  const recoveryEpoch = useRef(0)
+  const mounted = useRef(false)
+  useEffect(() => {
+    mounted.current = true
+    return () => { mounted.current = false; recoveryEpoch.current++ }
+  }, [])
 
   const take = (r: unknown): void => {
     const reply = r as Reply
@@ -44,6 +50,7 @@ export function RecordInputs(): React.JSX.Element | null {
 
   useEffect(() => {
     if (!available) return
+    let recoveryTimer: ReturnType<typeof setTimeout> | undefined
     const offStatus = window.api.audio.rec.onStatus((raw) => {
       const v = validateRecStatus(raw)
       if (!v.ok) return
@@ -59,24 +66,34 @@ export function RecordInputs(): React.JSX.Element | null {
     const offNotice = window.api.audio.rec.onNotice((raw) => {
       const m = (raw as { message?: unknown }).message
       if (typeof m === 'string') setError(m)
-      setTimeout(loadRecoverable, 500) // the flush finishes just after the notice
+      clearTimeout(recoveryTimer)
+      recoveryTimer = setTimeout(loadRecoverable, 500) // the flush finishes just after the notice
     })
     void window.api.audio.rec.status().then(take)
     return () => {
       offNotice()
       offStatus()
       offTransport()
+      clearTimeout(recoveryTimer)
     }
   }, [available])
 
   const loadRecoverable = (): void => {
-    void window.api.audio.rec.recoverable().then((r) => {
-      const reply = r as { ok?: boolean; takes?: RecoverableInfo[] }
-      setRecoverable(reply.ok && Array.isArray(reply.takes) ? reply.takes : [])
-    })
+    const epoch = ++recoveryEpoch.current
+    void window.api.security.get().then(async security => {
+      if (!mounted.current || epoch !== recoveryEpoch.current) return
+      if (security.locked || security.needsNewSecret || security.decoy) { setRecoverable([]); return }
+      const reply = await window.api.audio.rec.recoverable() as { ok?: boolean; takes?: RecoverableInfo[] }
+      if (mounted.current && epoch === recoveryEpoch.current) setRecoverable(reply.ok && Array.isArray(reply.takes) ? reply.takes : [])
+    }).catch(() => { if (mounted.current && epoch === recoveryEpoch.current) setRecoverable([]) })
   }
   useEffect(() => {
     if (available) loadRecoverable()
+    return window.api.security.onChanged(security => {
+      recoveryEpoch.current++
+      setRecoverable([])
+      if (available && !security.locked && !security.needsNewSecret && !security.decoy) loadRecoverable()
+    })
   }, [available])
 
   if (!available) return null

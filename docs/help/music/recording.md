@@ -19,6 +19,10 @@ Protected recordings are stored encrypted, but adding protected takes to the arr
 
 If there is no input, open one in device setup. If capture reports lost frames/error, stop safely and retain the recovered data; do not treat a partial take as a clean recording. Lock, quit and sign-out coordinate a safe stop; after restart check recovery rather than assuming recording automatically resumed. Keep originals when protection conversion offers that option; deletion requires a separate explicit confirmation and safety checks.
 
+The current development build fixes a final encrypted-flush failure when locking an app-encrypted profile during recording. Captured audio remains locked until you unlock; check **Keep recovered audio** afterward. The isolated native test-hook capture below recovered its entire one-second stereo take and stayed stopped after unlock. Physical input and power-loss behavior still need separate checks.
+
+![Actual Music Studio after encrypted capture, lock and unlock](images/recording-after-lock.png)
+
 ## Interface levels and evidence
 
 Use current visible controls; three-level complexity is planned. The real fixture-only screenshot on [Music basics](basics.md) shows the current protected-placement/latency limit.1.6.6 QA verified capture/recovery/lock/protection subflows, not every input device or a completed whole musician journey. No new recording was faked for this page.
