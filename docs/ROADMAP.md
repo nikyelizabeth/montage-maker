@@ -49,6 +49,28 @@ Source: [ADDENDUM-IMAGE-PLUS-2026-11-06.txt](roadmap/ADDENDUM-IMAGE-PLUS-2026-11
 
 Non-destructive; originals preserved; shared foundations; local licence-checked labelled AI; protected catalogs/previews/masks/caches encrypted. All entries remain planned; no implemented journey is claimed.
 
+## Documents improvements (planned, current milestone mapping)
+
+Source: [ADDENDUM-DOCS-PLUS-2026-11-06.txt](roadmap/ADDENDUM-DOCS-PLUS-2026-11-06.txt). Older release numbers resolve by milestone through the authoritative release map.
+
+- 1.6.18: DO-3 Linked notes and backlinks.
+- 1.6.18: DO-4 Task lists with due dates.
+- 1.6.18: DO-5a Web clipper (in-app browser).
+- 1.6.18: DO-9 Import from other apps.
+- 1.6.18: DO-10 Tags and smart folders.
+- 1.6.18: DO-12 Present mode.
+- 1.6.18: DO-13 Sketch and handwriting.
+- 1.6.18: DO-14 Writing goals and stats.
+- 1.6.13: DO-6 Table read.
+- 1.6.13: DO-7 Grammar and style checker.
+- 1.6.13: DO-11 Document translation.
+- 1.8.3: DO-1 Script-to-caption alignment.
+- 1.8.3: DO-8 Brainstorm board.
+- 1.8.20: DO-5b Web clipper (Chrome extension).
+- 1.8.21: DO-2 Script breakdown.
+
+Protected documents/links/tags/tasks/boards encrypted and profile-local; local licence-checked engines; per-document provider permission; source URLs/dates retained; originals unchanged. All entries remain planned; no implemented journey is claimed.
+
 ## Release order
 
 ## Current release map (owner-approved smaller releases, 2026-11-06 02:30)

@@ -1,0 +1,27 @@
+ADDENDUM: DOCUMENTS IMPROVEMENTS (owner-approved 2026-11-06 03:23 PT: "add them")
+ADDENDUM only; extends DOC-1..7 and ADDENDUM-DOCS-IMAGE-2026-11-06 (DC). Group DO. Rules: documents, links, tags, tasks, clips and boards encrypted in protected profiles and never indexed outside the profile store; AI/text engines local first with licence checks, provider use only with per-document permission; web clips keep their source URL and capture date; imports never modify the originals; PQ rules apply.
+
+Documents workspace release (will split under the normal rule):
+DO-3 Linked notes and backlinks: [[document]] and [[document#heading]] links, link autocomplete, backlinks panel, rename-safe links, unlinked-mention suggestions.
+DO-4 Task lists with due dates: checkbox tasks with optional due date, assignee name (free text), priority; aggregated task view per project; feeds the content calendar (CX-7) when it exists.
+DO-5a Web clipper (in-app browser): clip selection/text/images/links from the Mirage browser into a document with source URL and date.
+DO-9 Import from other apps: Markdown folders (Obsidian-style, wiki links kept), Google Docs exports (DOCX/HTML), Notion exports (Markdown/CSV); structure, links and images kept; import report.
+DO-10 Tags and smart folders: tags on documents, saved filtered views ("lyrics in progress"), shared with search everything.
+DO-12 Present mode: full-screen slides from headings or notes view; presenter timer.
+DO-13 Sketch and handwriting: pen/mouse drawing blocks inside documents (pressure where available), exported as images.
+DO-14 Writing goals and stats: word/time goals, streaks (local only), readability score.
+
+AI foundation release:
+DO-6 Table read: read a screenplay aloud with a different local TTS voice per character (extends ST-12 read-aloud), with timing per scene.
+DO-7 Grammar and style checker: local grammar/clarity/tone suggestions (licence-checked engine or local model); accept/ignore; per-language.
+DO-11 Document translation: whole-document translation locally or via the chosen provider, side-by-side review.
+
+Captions/text-based editing release:
+DO-1 Script-to-caption alignment: forced alignment of a script's exact text to the recording for word-accurate captions; mismatch report where speech differs from the script.
+DO-8 Brainstorm board: free canvas with sticky notes, mind-map branches, images and links (shares the canvas component with the storyboard board DC-7).
+
+Connect: Chrome + watch folders release:
+DO-5b Web clipper (Chrome extension): the same clipping from Chrome into Mirage documents via the authorized Connect channel.
+
+Project management release:
+DO-2 Script breakdown: extract characters, locations, props, wardrobe and scenes from a screenplay (rules first, optional AI refine); feeds shot lists and call sheets (SF-27).
