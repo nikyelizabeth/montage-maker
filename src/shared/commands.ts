@@ -28,7 +28,7 @@ export type NeedKey =
 export type CommandPermission = 'assistant' | 'aiModels'
 
 /** Where a key is live (SH-2): everywhere, or only in one workspace's view. Bare keys (Space, S, Delete) belong to a workspace, never global. */
-export type ShortcutScope = 'global' | 'video' | 'music'
+export type ShortcutScope = 'global' | 'video' | 'music' | 'piano'
 
 export interface CommandDef {
   /** `area.verb`, unique. */
@@ -111,6 +111,15 @@ export const COMMANDS: readonly CommandDef[] = [
   def('music.locateBack', 'Music playhead back one beat', 'Playback', 'musicShortcuts.locateBack', 'Move the music playhead to the previous beat', { shortcut: 'Left', scope: 'music', needs: ['unlocked', 'music-studio'] }),
   def('music.locateForward', 'Music playhead forward one beat', 'Playback', 'musicShortcuts.locateForward', 'Move the music playhead to the next beat', { shortcut: 'Right', scope: 'music', needs: ['unlocked', 'music-studio'] }),
   def('music.deleteClips', 'Delete selected clips', 'Edit', 'Arrangement.onKeyDown(Delete)', 'Remove the selected clips from the arrangement (the audio files stay); Undo brings them back', { shortcut: 'Delete', scope: 'music', local: true, needs: ['unlocked', 'music-studio'] }),
+  def('piano.addNote', 'Add MIDI note', 'Edit', 'PianoRoll.keyDown(Insert)', 'Add a data-only note to this MIDI clip', { shortcut: 'Insert', scope: 'piano', local: true, needs: ['unlocked', 'music-studio', 'project-writable'] }),
+  def('piano.deleteNotes', 'Delete selected MIDI notes', 'Edit', 'PianoRoll.keyDown(Delete)', 'Remove selected notes in one undo step', { shortcut: 'Delete', scope: 'piano', local: true, needs: ['unlocked', 'music-studio', 'project-writable'] }),
+  def('piano.moveLeft', 'Move MIDI notes earlier', 'Edit', 'PianoRoll.keyDown(Left)', 'Move selected notes one grid step earlier', { shortcut: 'Left', scope: 'piano', local: true, needs: ['unlocked', 'music-studio', 'project-writable'] }),
+  def('piano.moveRight', 'Move MIDI notes later', 'Edit', 'PianoRoll.keyDown(Right)', 'Move selected notes one grid step later', { shortcut: 'Right', scope: 'piano', local: true, needs: ['unlocked', 'music-studio', 'project-writable'] }),
+  def('piano.pitchUp', 'Raise MIDI notes', 'Edit', 'PianoRoll.keyDown(Up)', 'Raise selected notes one semitone', { shortcut: 'Up', scope: 'piano', local: true, needs: ['unlocked', 'music-studio', 'project-writable'] }),
+  def('piano.pitchDown', 'Lower MIDI notes', 'Edit', 'PianoRoll.keyDown(Down)', 'Lower selected notes one semitone', { shortcut: 'Down', scope: 'piano', local: true, needs: ['unlocked', 'music-studio', 'project-writable'] }),
+  def('piano.shorten', 'Shorten MIDI notes', 'Edit', 'PianoRoll.keyDown(Shift+Left)', 'Shorten selected notes one grid step', { shortcut: 'Shift+Left', scope: 'piano', local: true, needs: ['unlocked', 'music-studio', 'project-writable'] }),
+  def('piano.lengthen', 'Lengthen MIDI notes', 'Edit', 'PianoRoll.keyDown(Shift+Right)', 'Lengthen selected notes one grid step', { shortcut: 'Shift+Right', scope: 'piano', local: true, needs: ['unlocked', 'music-studio', 'project-writable'] }),
+  def('piano.selectAll', 'Select all MIDI notes', 'Edit', 'PianoRoll.keyDown(Mod+A)', 'Select every note in the active MIDI clip', { shortcut: 'Mod+A', scope: 'piano', local: true, needs: ['unlocked', 'music-studio'] }),
   // View (App.tsx viewItems)
   def('view.focusPreview', 'Focus preview', 'View', 'App.setFocusPreview', 'Show the preview on its own', { needs: ['unlocked', 'workspace:montage'] }),
   def('view.fullscreen', 'Fullscreen', 'View', 'window.api.window.toggleFullscreen', 'Fill the screen; press again to leave', { shortcut: 'F11', needs: ['unlocked'] }),
@@ -354,6 +363,7 @@ export function validateCommands(list: readonly CommandDef[] = COMMANDS): string
   const ids = new Set<string>()
   const keys = new Map<string, { id: string; scope: ShortcutScope }[]>()
   for (const c of list) {
+    if (c.scope === 'piano' && !c.local) problems.push(`${c.id}: piano keys must stay component-local`)
     if (!/^[a-z][A-Za-z]*\.[a-z][A-Za-z]*$/.test(c.id)) problems.push(`bad id ${c.id}`)
     if (ids.has(c.id)) problems.push(`duplicate id ${c.id}`)
     ids.add(c.id)

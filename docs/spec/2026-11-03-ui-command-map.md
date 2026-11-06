@@ -4,6 +4,8 @@ Menu item -> registry id (`src/shared/commands.ts`) -> existing handler. Produce
 
 ## Registered ids (menu or local key)
 
+DAW-D4 piano-focus local handlers: `piano.addNote` (Insert), `piano.deleteNotes` (Delete), `piano.moveLeft` / `piano.moveRight` (Left/Right), `piano.pitchUp` / `piano.pitchDown` (Up/Down), `piano.shorten` / `piano.lengthen` (Shift Left/Right), `piano.selectAll` (Mod+A). The focused PianoRoll consumes these before Music transport/global listeners. Text inputs retain editing/navigation keys; global Undo/Redo remains shared. The `piano` scope is component-local only and never globally active; collisions within that scope and all global collisions remain checked.
+
 | Menu | Item | Id | Existing handler |
 |---|---|---|---|
 | File | New project | `file.new` | `App.newProject` (Ctrl+N) |

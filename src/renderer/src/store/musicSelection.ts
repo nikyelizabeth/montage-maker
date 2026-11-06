@@ -19,3 +19,4 @@ export const useMusicSelection = (): MusicSelection => useSyncExternalStore(subs
 export const setSelectedClips = (next: readonly string[] | ((prev: readonly string[]) => readonly string[])): void =>
   set({ clips: typeof next === 'function' ? next(sel.clips) : next, track: null })
 export const setSelectedTrack = (id: string | null): void => set({ clips: [], track: id })
+export const setSelectedMidi = (clipId: string, noteIds: readonly string[]): void => set({ clips: [], track: null, midi: { clipId, noteIds } })

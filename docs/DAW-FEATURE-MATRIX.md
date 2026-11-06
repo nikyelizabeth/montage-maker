@@ -1,5 +1,9 @@
 # DAW feature matrix (living)
 
+## 1.6.7 D4 data editor checkpoint (2026-11-06)
+
+Data-only note create/select/move/resize/delete/velocity now works through shared music undo/Inspector, a visible tick/pitch grid and paged note list. Plain/protected app save-close-reopen and unknown note/controller preservation have real harness evidence. Playback/recording/instruments remain unavailable; common detached-host integration remains CARRY-5, so D4 overall is partial. [Help](help/music/piano-roll.md), [tutorial](help/tutorials/first-midi-phrase.md), [contract](spec/2026-11-06-piano-roll.md). No whole musician journey or physical4K/screen-reader/other-platform pass is inferred.
+
 ## 1.6.7 D3 conversion checkpoint (2026-11-06)
 
 D3j independently reviewed the production lock/logout/quit prerequisite and reproduced the lock boundary with actual security/native/encrypted journal components: native-only packets remain unacknowledged at lock and disappear on service exit. Production MIDI stays hidden; the [decision brief](spec/2026-11-06-midi-lock-decision.md) records the contract-changing remedy requiring owner review and preserves full original acceptance. This is a safety gate, not completed recording. Independent note-editor work can continue.

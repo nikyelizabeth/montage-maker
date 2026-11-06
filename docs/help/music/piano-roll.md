@@ -1,0 +1,30 @@
+# Edit MIDI notes
+
+Compose and save MIDI note data in the development Music Studio. You can create, select, move, resize and delete notes and change their velocity. **These notes do not make sound yet. MIDI playback, instruments, recording and mix export are unavailable.**
+
+## Use it
+
+1. Open Music Studio and scroll to **Piano roll**. Choose **New MIDI clip**. It creates a data track if needed and a16-beat clip starting at tick0. Existing clips remain in the **Clip** list.
+2. Choose **Add note** for middle C at the clip start, or double-click an empty pitch row at the desired time. The ruler shows local beat/tick positions. One beat is480ticks; the grid is120ticks.
+3. Click a note to select it. Ctrl/Cmd-click toggles it; Shift-click extends the selection in note creation order. Drag notes to move them. Drag the right edge to change duration. Escape cancels a drag.
+4. In the shared Inspector below, choose **MIDI notes**. Change start tick, duration, pitch or velocity. For multiple notes, position/size changes preserve offsets. A mixed-velocity selection is labelled; changing velocity sets every selected note to that value.
+5. Use **Delete notes** to remove selected notes. Each accepted edit is one shared Undo step. **Delete MIDI clip** removes the active clip; other clips remain. After deleting every clip on a data track, **Remove empty MIDI track** removes that track. These actions support Undo.
+6. Save normally. MIDI data follows the project's existing password protection. Close and reopen the project; enter its password when requested. Earlier plain copies/backups are not retroactively protected.
+
+## Shortcuts
+
+While the note grid or a note has focus: Insert adds; Left/Right moves120ticks; Up/Down moves one semitone; Shift+Left/Right changes duration120ticks; Delete removes selected notes; Ctrl/Cmd+A selects all. Shared Undo/Redo works as elsewhere. Text fields keep text editing/undo. Toolbar buttons keep Space/Enter activation. Space in the grid does not start playback.
+
+## Limits and troubleshooting
+
+Use the **Note list** for paged checkbox selection, then the Inspector for keyboard edits. Pitch is0–127, velocity1–127, and notes must stay within the clip. If one selected note would cross a boundary, the entire edit is refused; move/resize less or change the selection. A changed-document message means the earlier edit was discarded safely; select the current notes and retry.
+
+Dense views draw at most1024 visible notes and show a notice. All notes remain saved and reachable in the note list. Coincident notes can overlap; use that list to select each individually. This checkpoint has a fixed grid and clip length, no note audition or instrument routing. MIDI/instrument/drum clips already in a supported file can be selected, but only a MIDI data track is created here. Detached piano-roll windows are unavailable.
+
+## Interface levels and evidence
+
+The same data editor is available in the current Music workspace with its development feature flag; it is not a released1.6.6 feature. Full Quick/Standard/Pro behavior is planned. Windows app-harness evidence covers edit/undo, text-key isolation, pointer move/resize/cancel, plain/protected save/reopen and unknown-data preservation. 4K renderer layout uses viewport emulation on the available ultrawide display; physical4K, screen-reader and macOS/Linux checks remain untested.
+
+![Real development piano roll and shared Inspector](images/piano-roll.png)
+
+Related: [First MIDI phrase](../tutorials/first-midi-phrase.md), [Music basics](basics.md), [Devices](devices.md). Connecting a MIDI port does not enable recording.

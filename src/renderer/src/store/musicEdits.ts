@@ -2,6 +2,9 @@ import { current, castDraft } from 'immer'
 import { applyMusicCommand, commandLabel, type MusicCommand } from '../../../shared/music/model'
 import type { Project } from '../../../shared/types'
 import * as store from './project'
+import { readMusic } from '../../../shared/music/model'
+import { editPianoNotes, type NoteEdit } from '../../../shared/music/pianoRoll'
+import type { MidiClip } from '../../../shared/music/midi'
 
 /**
  * Runs one music command as one step of the single project history, scope `music` (workspace-lifecycle rules 1-4).
@@ -23,4 +26,12 @@ export function musicCommand(cmd: MusicCommand, opts: { coalesce?: string } = {}
     { scope: 'music', ...(opts.coalesce ? { coalesce: opts.coalesce, sticky: true } : {}) }
   )
   return refused
+}
+
+/** Full-clip snapshots must never replace edits from a newer document/selection result. */
+export function pianoCommand(clip: MidiClip, edit: NoteEdit, expectedSerial: number): string | null {
+  const live = readMusic(store.getState().project.music)
+  if (expectedSerial !== store.getDocumentSerial() || live.status !== 'ok' || live.section.midi?.clips.find(c => c.id === clip.id) !== clip) return 'The MIDI clip or document changed. Retry the edit.'
+  try { return musicCommand(editPianoNotes(clip, edit)) }
+  catch (error) { return error instanceof Error ? error.message : 'MIDI edit refused' }
 }

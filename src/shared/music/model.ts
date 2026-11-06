@@ -8,7 +8,7 @@
  *  - A section from a newer version, an older opaque (SH1b) object, or a corrupt section is never
  *    edited, rewritten or "repaired": `readMusic` reports why, the raw data stays as it is.
  *  - Clips reference media by id only (project media or Library item). No audio data or paths are stored.
- *  - Track types other than `audio` are reserved: their data is preserved, editing commands refuse them.
+ *  - Audio/mix commands refuse reserved types. D4 explicitly creates MIDI data tracks; note edits remain data only.
  */
 import { MAX_SIG_EVENTS, MAX_TEMPO_EVENTS, SAMPLE_RATES, TempoMap, validateSync, type AnchorMode, type SigEvent, type SyncModel, type TempoEvent } from './timebase'
 import { isInt, isMusicId, isObj, isSample } from './check'
@@ -117,7 +117,7 @@ export interface MusicSection {
   automation?: AutomationCurve[]
   /** ARCH-2, optional: MIDI-driven visual mappings and their source events. */
   midiVisual?: MidiVisualSection
-  /** DAW-D0: validated MIDI data only; devices, playback and editing UI remain unavailable. */
+  /** Validated MIDI data. D4 piano editor uses these clips; playback/instruments remain unavailable. */
   midi?: MidiData
   /** DAW-B7d3d, optional: audio files the clips use (`media: { kind: 'music' }`). Kept in the music section, not in the video media. */
   sources?: MusicSource[]
@@ -441,6 +441,9 @@ export interface NewClip {
 }
 
 export type MusicCommand =
+  /** Data-only MIDI track; no instrument, audio routing or native service is enabled. */
+  | { op: 'addMidiTrack'; id: string; name: string }
+  | { op: 'removeEmptyMidiTrack'; id: string }
   | { op: 'midi'; command: MidiCommand }
   | { op: 'addTrack'; id: string; name: string; type?: string }
   | { op: 'removeTrack'; id: string }
@@ -494,6 +497,8 @@ export type MusicResult = { ok: true; section: MusicSection } | { ok: false; rea
 /** The label shown for the undo step. */
 export function commandLabel(c: MusicCommand): string {
   switch (c.op) {
+    case 'addMidiTrack': return 'Add MIDI track'
+    case 'removeEmptyMidiTrack': return 'Remove empty MIDI track'
     case 'midi': return 'Edit MIDI clip'
     case 'addTrack': return 'Add track'
     case 'removeTrack': return 'Remove track'
@@ -561,6 +566,17 @@ const mapTrack = (s: MusicSection, id: string, f: (t: MusicTrack) => MusicTrack)
 
 function run(s: MusicSection, cmd: MusicCommand): MusicSection | Refusal {
   switch (cmd.op) {
+    case 'addMidiTrack': {
+      if (findTrack(s, cmd.id)) return no('a track with this id exists')
+      if (s.tracks.length >= MUSIC_CAPS.tracks) return no(`a project holds at most ${MUSIC_CAPS.tracks} tracks`)
+      return { ...s, tracks: [...s.tracks, { id: cmd.id, type: 'midi', name: cmd.name, gainDb: 0, pan: 0, mute: false, solo: false }] }
+    }
+    case 'removeEmptyMidiTrack': {
+      const track = findTrack(s, cmd.id)
+      if (!track || track.type !== 'midi') return no('no such MIDI track')
+      if (track.clips?.length || s.midi?.clips.some(c => c.trackId === cmd.id) || s.takeLanes?.some(l => l.trackId === cmd.id) || s.comps?.some(c => c.trackId === cmd.id)) return no('remove the MIDI track content explicitly first')
+      return { ...s, tracks: s.tracks.filter(t => t.id !== cmd.id).map(t => unlinkTrack(t, cmd.id)) }
+    }
     case 'midi': {
       try { return { ...s, midi: applyMidiCommand(s.midi, cmd.command) } }
       catch (e) { return no((e as Error).message) }

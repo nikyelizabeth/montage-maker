@@ -12,6 +12,7 @@ import { Mixer } from './Mixer'
 import { MusicInspector } from './MusicInspector'
 import { TransportBar } from './TransportBar'
 import { musicRenderRefusal } from '../../../../shared/music/availability'
+import { PianoRoll } from './PianoRoll'
 
 /**
  * The Music Studio area of the one project (DAW-B6). It shows the audio engine status (starting / ready / unavailable with the
@@ -54,7 +55,7 @@ export function MusicWorkspace({ music, view }: { music: unknown; view: Workspac
   useEffect(() => registerMusicShortcuts(), [])
   const read = readMusic(music)
   const section = read.status === 'ok' ? read.section : null
-  const clips = section ? section.tracks.reduce((n, t) => n + (t.clips?.length ?? 0), 0) : 0
+  const clips = section ? section.tracks.reduce((n, t) => n + (t.clips?.length ?? 0), 0) + (section.midi?.clips.length ?? 0) : 0
   const tempo = section?.tempoMap[0]?.bpm
   const sig = section?.timeSigMap[0]
   const ready = status.kind === 'ready'
@@ -101,13 +102,14 @@ export function MusicWorkspace({ music, view }: { music: unknown; view: Workspac
       {!!section?.takeLanes?.length && <p className="muted small" data-testid="music-takes-notice">Earlier recording passes are saved. Take selection and comp editing are unavailable in this version; the latest recorded pass is on the timeline.</p>}
       {section && <Arrangement section={section} />}
       {section && <Mixer section={section} />}
+      {section && <PianoRoll section={section} />}
       {section && <MusicInspector section={section} />}
       <div className="studio-notice" data-testid="music-empty" data-state={section ? (clips ? 'content' : 'empty') : read.status}>
         {section && clips === 0 && (
           <>
             <h2>Start your song</h2>
             <p>
-              This project has {section.tracks.length} empty audio {section.tracks.length === 1 ? 'track' : 'tracks'} and a master. Choose your audio device above, then use “Add audio…” (or drop
+              This project has {section.tracks.filter(t => t.type === 'audio').length} empty audio tracks and a master. Choose your audio device above, then use “Add audio…” (or drop
               audio files on the tracks) to place sound at the playhead.
             </p>
           </>

@@ -1,0 +1,12 @@
+# Save a first MIDI phrase
+
+This is a data-composition exercise in the development Music Studio. It does not complete recording or mixing a song, and it produces no sound.
+
+1. Create a Music project. Scroll to **Piano roll** and choose **New MIDI clip**.
+2. Choose **Add note**. Focus the note grid, press Right twice and Up once. The note is now pitch61 at tick240.
+3. Press Shift+Right to lengthen it. Select the **MIDI notes** category in the Inspector and set **Velocity** to77.
+4. Choose **Add note** for another middle C. Use Ctrl/Cmd-click or the **Note list** checkboxes to select both notes. Changing velocity applies to both; moving them preserves their spacing. Try Undo once, then Redo.
+5. Save. Close the app and reopen the project. Verify note count, positions and velocities. For a protected exercise, use **Security > Protect with password…**, retain its recovery key, save, close and reopen with that password. Existing plain copies remain plain.
+6. Continue editing data, or remove the MIDI clips and then their empty MIDI track to return to a project containing only supported audio. Each removal is undoable. Do not export a mix expecting MIDI sound: playback/instruments/recording remain unavailable.
+
+This subflow supports J1 composition preparation; the complete musician journey remains partial. See [piano-roll help and real harness screenshot](../music/piano-roll.md). The harness uses fixture-only projects and verifies both plain and protected reopen. Current modes share the same editor; full three-level UI is planned. Windows tested; other platforms and screen-reader sessions are unverified.

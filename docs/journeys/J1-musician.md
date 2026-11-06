@@ -1,5 +1,7 @@
 # J1 — Musician
 
+D4 composition-preparation subflow: data-only piano notes/velocity now have an app-harness plain/protected save-close-reopen exercise and [tutorial](../help/tutorials/first-midi-phrase.md). This is not MIDI recording, audible instrument production or a completed journey stage; the stage statuses below remain conservative. Detached common-host, physical4K and assistive-technology evidence remain outstanding.
+
 Current source/CHECKLIST/release availability audit,2026-11-06. Runtime stage status: **not run as a complete journey**. Follow README save/close/reopen/hash/security rules for every stage. Availability is not a passing result.
 
 | Stage | Earliest milestone / dependency | Current availability | Exact stage acceptance | Audit evidence / gap |

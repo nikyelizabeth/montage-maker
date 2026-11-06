@@ -1,5 +1,11 @@
 # Checklist
 
+## 1.6.7 MIDI data editor checkpoint (2026-11-06)
+
+- [x] D4 docked data-only note create/select/move/resize/delete/velocity, shared Inspector/undo, plain/protected save-reopen and current help/tutorial.
+- [ ] D4 detached editor host (common CARRY-5), physical4K/screen-reader/macOS/Linux evidence.
+- [ ] D3j production MIDI lock/native-only durability decision; MIDI recording stays hidden.
+
 ## 1.6.7 MIDI port foundation (2026-11-06)
 
 - [x] D2a explicit input lifetime, bounded capture/activity, protected preferences and lock closure.

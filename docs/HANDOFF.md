@@ -1,5 +1,9 @@
 # Session handoff
 
+## Current checkpoint: 1.6.7 MIDI data editing (2026-11-06)
+
+DAW-D4 adds a data-only piano roll in the existing Music workspace/shared Inspector: create/select/move/resize/delete/velocity, scoped keys, bounded grid and paged note list, one-action undo and protected save/reopen. Playback, instruments and recording remain unavailable. D3j reproduced the synchronous lock/native-only MIDI durability conflict; do not wire production capture without resolving its [decision gate](spec/2026-11-06-midi-lock-decision.md). Detached Music bodies remain CARRY-5. See [editor contract](spec/2026-11-06-piano-roll.md) and current CODEX task/report for actual checks; no1.6.7 release gate is claimed.
+
 ## Current checkpoint: 1.6.7 MIDI port foundation (2026-11-06)
 
 1.6.6 is released through the approved release automation. DAW-D0/D1 data and bounded callback scheduling are followed by D2a input lifetime and D2b actual output workers. Explicit MIDI input/output setup preserves encrypted preferences and never reconnects automatically. Output workers use opaque targets, generation cancellation and independent driver panic acknowledgement; native timestamp mapping feeds the existing canonical timebase. Virtual fixtures verify behavior; physical MIDI timing and macOS/Linux are untested. Durable MIDI recording, track routing UI and instruments are still unavailable. Continue `planning/CODEX-TASK.md` / queue; do not release 1.6.7 without its own review/QA gate. Details: [MIDI port specification](spec/2026-11-06-midi-ports.md).
