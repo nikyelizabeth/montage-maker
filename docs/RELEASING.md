@@ -1,5 +1,7 @@
 # Releasing
 
+Current owner policy (2026-11-06): the manual publication instructions below are historical and superseded. Use the QA-gated planning/release-auto.ps1 workflow described in DEVELOPER-GUIDE.md and the current CODEX-HANDOFF. Never tag, push, upload or run dist:stable manually from the development worktree. Preserve the older notes for traceability only.
+
 Releases are published by hand to the public repository `nikyelizabeth/montage-maker-releases` (installers and notes only; no source, no token in the app). The app's updater (spec 31) reads that repository's releases.
 
 ## Rules

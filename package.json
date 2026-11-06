@@ -18,7 +18,8 @@
     "dist:stable": "node scripts/dist.mjs stable",
     "lint:boundaries": "node scripts/check-boundaries.mjs",
     "docs:map": "node scripts/docs-map.mjs",
-    "docs:map:check": "node scripts/docs-map.mjs --check"
+    "docs:map:check": "node scripts/docs-map.mjs --check",
+    "verify:dev": "node scripts/verify-dev-env.mjs"
   },
   "build": {
     "appId": "com.montagemaker.app",
