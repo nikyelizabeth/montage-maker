@@ -258,9 +258,12 @@ export class RecordingStore {
   private readonly root: string
   private readonly protection: () => Protection
 
-  constructor(root: string, protection: () => Protection) {
+  private readonly domainKey?: (domain: string) => Buffer | null
+
+  constructor(root: string, protection: () => Protection, domainKey?: (domain: string) => Buffer | null) {
     this.root = root
     this.protection = protection
+    this.domainKey = domainKey
   }
 
   private dirOf(id: string): string {
@@ -373,6 +376,7 @@ export class RecordingStore {
   }
 
   private protectionKey(j: TakeJournal | null): Buffer | null {
+    if (j?.protected && j.domain && this.domainKey) return this.domainKey(j.domain)
     const p = this.protection()
     if (!j?.protected || !p.protected || p.domain !== j.domain) return null
     return p.key()
@@ -447,8 +451,7 @@ export class RecordingStore {
     const dir = this.dirOf(id)
     const { j } = await this.journalOf(dir, id)
     if (j?.protected) {
-      const p = this.protection()
-      if (!p.protected || p.domain !== j.domain || !p.key()) throw new Error('This recording is in a locked profile.')
+      if (!this.protectionKey(j)) throw new Error('This recording is in a locked profile.')
     }
     const files: string[] = []
     const names = (await readdir(dir)).map((n) => TRACK_RE.exec(n)).filter((m): m is RegExpExecArray => !!m).map((m) => Number(m[1])).sort((a, b) => a - b)
@@ -457,7 +460,7 @@ export class RecordingStore {
     if (legacyProtected && scans.some((track) => !track.encrypted && track.records > 0)) {
       throw new Error('The recording contains tracks with inconsistent protection.')
     }
-    const protection = this.protection()
+    const protection: Protection = j?.protected && j.domain ? { protected: true, domain: j.domain, key: () => this.protectionKey(j) } : this.protection()
     if (legacyProtected && (!protection.protected || !protection.key() || !scans.some((track) => track.encrypted && track.records > 0))) {
       throw new Error('The protected recording cannot be recovered with the current profile key.')
     }
@@ -470,7 +473,7 @@ export class RecordingStore {
       const head = wavHeader(tr.channels, tr.sampleRate, 32, tr.samples.length / tr.channels)
       const body = Buffer.from(tr.samples.buffer, tr.samples.byteOffset, tr.samples.byteLength)
       if (j?.protected || legacyProtected) {
-        const p = this.protection()
+        const p = protection
         if (!p.protected) throw new Error('This recording is in a locked profile.')
         const key = p.key()
         if (!key) throw new Error('This recording is in a locked profile.')

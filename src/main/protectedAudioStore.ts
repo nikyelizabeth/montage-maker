@@ -29,6 +29,9 @@ function requireKey(domain: string): Buffer {
 }
 
 const readers = new Set<EncryptedReader>()
+export async function closeProtectedAudioReaders(): Promise<void> {
+  await Promise.all([...readers].map((reader) => reader.close().catch(() => {})))
+}
 keyring.onLock((domains) => {
   for (const reader of readers) if (domains.includes(reader.domain)) void reader.close().catch(() => {})
 })

@@ -42,6 +42,25 @@ function filesUnder(dir: string): string[] {
 
 const peaksWorker = (): Worker => new Worker(new URL('../src/main/workers/peaks-worker.ts', import.meta.url))
 
+test('discarding an unopened encrypted input closes and wipes its reader (peak-cache hit)', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'mm-protected-unused-'))
+  try {
+    const key = randomBytes(32)
+    const file = path.join(dir, 'input.mmenc')
+    writeFileSync(file, encryptChunked(key, randomBytes(16), Buffer.from('private audio')))
+    const reader = await EncryptedReader.open(file, () => key)
+    let closed = 0
+    const close = reader.close.bind(reader)
+    reader.close = async () => { closed++; await close() }
+    const stream = readableFromEncrypted(reader)
+    const done = new Promise<void>((resolve) => stream.once('close', resolve))
+    stream.destroy()
+    await done
+    assert.equal(closed, 1)
+    await assert.rejects(reader.read(0, 3))
+  } finally { rmSync(dir, { recursive: true, force: true }) }
+})
+
 test('PeakBuilder + codec: min/max per block, partial last block, roundtrip, malformed rejected', () => {
   const b = new PeakBuilder(48000, 4)
   b.push(Float32Array.from([0.5, -0.5, -1, 1, 0.25, 0, 0, 0.75])) // 4 frames

@@ -170,6 +170,14 @@ Different Windows logins remain the real separation, and the app says so.
 
 ## Limitations to know
 
+### Recording and music source protection (1.6.6 release gate)
+
+- New captures use the unlocked project's own key when the project has a password, otherwise the encrypted profile's key. A missing key refuses capture; it never falls back to plaintext. Recovery resolves the domain recorded in the take journal, independently of the currently open project.
+- Existing music source files are copied into the profile's private encrypted audio store and checked by SHA-256 before the protected project's reference switches. Copy checkpoints and encrypted project/autosave references make retries resumable. Migration runs asynchronously, serialized with project writes, and never copies audio during recording or finalization. Locked or unreadable profile projects remain in an encrypted pending list and are retried after unlock/open.
+- Private audio references are opaque. Project audio requires a project-kind key; Library area keys cannot open it. Playback, offline audio rendering and waveform generation stream decrypted audio in memory. Protected waveforms use a private encrypted cache. New protected mixes are encrypted MMENC2 files with a `.mmenc` suffix, including their partial files.
+- Originals are kept because another project or a Save As copy may still use them. The unlocked editor shows the remaining originals with **Show files** and **Remove unencrypted originals…**. Removal requires a separate confirmation warning about missing media and relinking. Main verifies the encrypted copy and the current original again, retains changed files and links, and records removals in the encrypted originals manifest. SSD deletion is not a secure wipe.
+- **Release blocker still open:** copying/switching the existing raw MMREC capture files is a separate record-format migration. The source-file migration and its disk scan do not establish that old raw takes are encrypted. The original recording-protection task and the 1.6.6 QA gate remain open until raw takes and the complete workflow pass their checks.
+
 - **PIN strength.** A 4-digit PIN has 10,000 possibilities. The retry limit and delays only apply inside the app; a program running as your Windows account could try all PINs against the app's key file offline. Use a password if you turn on the app's file encryption and care about other programs on the same account.
 - **Same-account programs and administrators** can read whatever is decrypted while it's in use (temporary copies, the app's memory). Encryption protects data at rest: a lost or stolen disk or backup, or another Windows account.
 - **Integrity across files.** Each encrypted file is authenticated, but an attacker who can write to the Library folder could swap encrypted files within one area or put back an older encrypted index; this can't reveal content but can confuse what's shown.

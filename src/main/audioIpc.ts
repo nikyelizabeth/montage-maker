@@ -13,7 +13,7 @@ import { devServiceBinaryPath, getAudioService, nativeServiceOptions, serviceBin
 import { broadcast } from './ipcGuard'
 import { readAppJson, writeAppJson } from './storage'
 import path from 'node:path'
-import { APP_DOMAIN } from './keyring'
+import { APP_DOMAIN, keyring } from './keyring'
 import { getDataKey, isEncrypted } from './security'
 import { RecordingStore, type Protection } from './recordingStore'
 
@@ -66,11 +66,14 @@ let recFor: AudioService | null = null
 let rec: RecordingSession | null = null
 let recordingOperations = 0
 let changingProtection = false
+export class RecordingProtectionBusyError extends Error {}
+let onRecordingIdle: () => void = () => {}
+export const setRecordingIdleListener = (listener: () => void): void => { onRecordingIdle = listener }
 
 /** Excludes starts, finalization and plaintext export while a protection change is running. */
 export async function withIdleRecording<T>(change: () => Promise<T>): Promise<T> {
-  if (changingProtection) throw new Error('A protection change is already running.')
-  if (recordingOperations || rec?.hasOpenTake) throw new Error('Stop recording and let the take finish before changing protection.')
+  if (changingProtection) throw new RecordingProtectionBusyError('A protection change is already running.')
+  if (recordingOperations || rec?.hasOpenTake) throw new RecordingProtectionBusyError('Stop recording and let the take finish before changing protection.')
   changingProtection = true
   try {
     return await change()
@@ -86,6 +89,7 @@ async function recordingOperation<T>(run: () => Promise<T>): Promise<T | { ok: f
     return await run()
   } finally {
     recordingOperations--
+    if (!recordingOperations && !rec?.hasOpenTake) onRecordingIdle()
   }
 }
 
@@ -140,10 +144,18 @@ export async function stopRecordingSafely(reason: 'lock' | 'logout' | 'quit'): P
  * with the vault key (the keyring's app domain) before it is written, and recording is refused while the vault is locked.
  */
 let store: RecordingStore | null = null
+let recordingProjectDomain: string | null = null
+export const activeAudioProtectionDomain = (): string | null => recordingProjectDomain ?? (isEncrypted() ? APP_DOMAIN : null)
+export function setRecordingProjectDomain(domain: string | null): void {
+  if (domain !== null && (!/^[0-9a-f]{32}$/.test(domain) || domain === APP_DOMAIN)) throw new Error('Invalid recording project domain.')
+  recordingProjectDomain = domain
+}
 function recordingStore(): RecordingStore {
-  store ??= new RecordingStore(path.join(app.getPath('userData'), 'recordings'), (): Protection =>
-    isEncrypted() ? { protected: true, domain: APP_DOMAIN, key: () => getDataKey() } : { protected: false }
-  )
+  store ??= new RecordingStore(path.join(app.getPath('userData'), 'recordings'), (): Protection => {
+    const domain = recordingProjectDomain
+    return domain ? { protected: true, domain, key: () => keyring.keyFor(domain, 'project') }
+      : isEncrypted() ? { protected: true, domain: APP_DOMAIN, key: () => getDataKey() } : { protected: false }
+  }, (domain) => domain === APP_DOMAIN ? getDataKey() : keyring.keyFor(domain, 'project'))
   return store
 }
 

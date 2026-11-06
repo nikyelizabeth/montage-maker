@@ -73,6 +73,8 @@ import { NewMusicDialog } from './components/music/NewMusicDialog'
 import { AudioDeviceSetup } from './components/music/AudioDeviceSetup'
 import { availableModes, parseWorkspaceMode, studioWindowPlan, switchStudioLayouts, workspaceView, type WorkspaceMode } from '../../shared/workspaceMode'
 import { StudioNotice } from './components/StudioNotice'
+import { AudioOriginalsNotice } from './components/AudioOriginalsNotice'
+import { sourcesOf } from '../../shared/music/sources'
 import type { MenuItem } from './components/Menu'
 import { registerCommands, runCommand } from './store/commands'
 import { EMPTY_STATE_COMMANDS } from '../../shared/emptyStates'
@@ -1293,6 +1295,19 @@ export default function App(): React.JSX.Element {
     window.clearTimeout(sessionTimer.current)
     await window.api.setSession(sessionOf(store.getState()))
   }, [])
+  const protectedAudioMappings = useCallback((originals: { source: string; ref: string; hash: string }[]) => {
+    const current = store.getState()
+    const sources = sourcesOf(current.project.music)
+    const mapping = new Map(originals.map((x) => [x.source, x]))
+    if (!sources.some((source) => mapping.has(source.ref))) return
+    store.edit('Protect recorded audio', (draft) => {
+      if (!draft.music) return
+      draft.music.sources = sources.map((source) => {
+        const copy = mapping.get(source.ref)
+        return copy ? { ...source, ref: copy.ref, contentHash: copy.hash, name: 'Protected audio' } : source
+      })
+    })
+  }, [])
 
   const collected = useCallback((r: CollectResult) => {
     if (!Object.keys(r.refs).length) return
@@ -2300,6 +2315,7 @@ export default function App(): React.JSX.Element {
           onClose={() => setProjectDialog(null)}
         />
       )}
+      {unlocked && !security?.decoy && !projectLock && !projectDialog && (doc.protection || security?.encrypted) && <AudioOriginalsNotice key={doc.protection?.id ?? 'profile'} domain={doc.protection?.id ?? null} onMappings={protectedAudioMappings} />}
       {projectDialog === 'change' && doc.protection && (
         <ProjectPasswordDialog
           record={doc.protection}

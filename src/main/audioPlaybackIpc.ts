@@ -17,14 +17,15 @@ import path from 'node:path'
 import { MAX_REF_LENGTH, RateGate, lengthInSamples, placeSequential, validateImportRequest, validateTransportRequest } from '../shared/audioPlayback'
 import { DEFAULT_RENDER_NAME, RENDER_CHANNELS, RENDER_FILE_FILTER, outputFileProblem, renderSpan, validateRenderRequest, wavSizeProblem } from '../shared/audioRender'
 import { testHooksOn } from '../shared/testHooks'
-import { AudioRenderJobs, plainSink } from './audioRender'
+import { AudioRenderJobs, encryptedSink, plainSink } from './audioRender'
 import { notifyJobs, registerExternalJobs } from './jobs'
 import { freeBytes } from './work'
 import { validateTransportState, type TransportState } from '../shared/audioProtocol'
 import { isProtectedPath } from '../shared/library'
 import { readMusic } from '../shared/music/model'
 import { AUDIO_EXTS, VIDEO_EXTS } from '../shared/types'
-import { musicAudioService } from './audioIpc'
+import { activeAudioProtectionDomain, musicAudioService } from './audioIpc'
+import { audioOriginals } from './audioProtectionMigration'
 import { AudioEngineSession } from './audioEngine'
 import type { DecodeInput } from './audioDecode'
 import { ClipPump, PlaybackSession, type MediaResolver } from './audioPump'
@@ -35,7 +36,7 @@ import { FFMPEG, probeMedia } from './ffmpeg'
 import { broadcast } from './ipcGuard'
 import { openEncrypted, resolveProtected } from './library/access'
 import { isProtectedAudioRef } from '../shared/protectedAudio'
-import { protectedAudioInput, protectedAudioMetadata } from './protectedAudioStore'
+import { closeProtectedAudioReaders, protectedAudioInput, protectedAudioKey, protectedAudioMetadata } from './protectedAudioStore'
 
 type Handle = (channel: string, fn: (e: unknown, ...args: any[]) => unknown) => void // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -49,6 +50,11 @@ export async function checkMediaRef(ref: unknown): Promise<{ ok: true; ref: stri
   if (isProtectedAudioRef(ref)) return { ok: true, ref, protected: true }
   if (!path.isAbsolute(ref) || /^\\\\[?.]\\/.test(ref)) return { ok: false, error: 'That file reference is not valid.' }
   const full = path.resolve(ref)
+  const domain = activeAudioProtectionDomain()
+  if (domain) {
+    const copied = (await audioOriginals(domain)).find((original) => path.resolve(original.source).toLowerCase() === full.toLowerCase())
+    if (copied) return { ok: true, ref: copied.ref, protected: true }
+  }
   if (!MEDIA_EXTS.has(path.extname(full).toLowerCase())) return { ok: false, error: 'That is not an audio or video file.' }
   const st = await stat(full).catch(() => null)
   if (!st?.isFile()) return { ok: false, error: "The file can't be found." }
@@ -116,6 +122,7 @@ function playback(): { s: PlaybackSession } | { error: string } {
 
 /** Lock, logout, quit: drop the session (the service itself is stopped by `stopAudioService`). */
 export function resetPlayback(): void {
+  void closeProtectedAudioReaders()
   session?.pump.dispose()
   gate?.dispose()
   session = null
@@ -165,6 +172,8 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
     if (m.status !== 'ok') return { ok: false, error: 'This project has no editable music section.' }
     const refs = cleanRefs(refsRaw)
     if (!refs) return { ok: false, error: 'Bad media references.' }
+    const domain = activeAudioProtectionDomain()
+    if (!domain && Object.values(refs).some((ref) => isProtectedPath(ref) || isProtectedAudioRef(ref))) return { ok: false, error: 'Protect this project before rendering protected audio; an encrypted destination is required.' }
     const rq = validateRenderRequest(requestRaw)
     if (!rq.ok) return { ok: false, error: rq.error }
     const span = renderSpan(m.section, rq.value.range)
@@ -186,10 +195,10 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
     const dir = path.dirname(file)
     const st = await stat(dir).catch(() => null)
     if (!st?.isDirectory()) return { ok: false, error: "That folder can't be found." }
-    const target = path.resolve(file)
+    const target = path.resolve(domain ? file + '.mmenc' : file)
     const section = m.section
     const r = renderJobs(k.s.service).add({
-      title: 'Mix as WAV',
+      title: domain ? 'Encrypted mix as WAV' : 'Mix as WAV',
       file: target,
       request: rq.value,
       sampleRate: section.sampleRate,
@@ -199,7 +208,12 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
         const s = await k.s.sync(section, refs)
         return { ok: s.ok, error: s.error, missing: s.missing, failed: s.failed }
       },
-      openSink: () => plainSink(target),
+      openSink: () => {
+        if (!domain) return plainSink(target)
+        const key = protectedAudioKey(domain)
+        if (!key) throw new Error('Unlock this audio protection domain to render the mix.')
+        return encryptedSink(target, key, Buffer.from(domain, 'hex'))
+      },
       spaceProblem: async (bytes) => {
         const free = await freeBytes(dir).catch(() => null)
         return free !== null && free < bytes + 50e6 ? 'There is not enough free space for this render on that drive.' : null

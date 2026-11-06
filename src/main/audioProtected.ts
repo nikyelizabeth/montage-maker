@@ -10,6 +10,12 @@ const STEP = 1 << 20
 
 /** A Readable over an open EncryptedReader. Closing/destroying the stream closes the reader (wipes its key and chunk cache). */
 export function readableFromEncrypted(reader: EncryptedReader, signal?: AbortSignal): Readable {
+  let closed = false
+  const close = async (): Promise<void> => {
+    if (closed) return
+    closed = true
+    await reader.close()
+  }
   async function* gen(): AsyncGenerator<Buffer> {
     try {
       for (let at = 0; at < reader.size; at += STEP) {
@@ -18,8 +24,11 @@ export function readableFromEncrypted(reader: EncryptedReader, signal?: AbortSig
         yield data
       }
     } finally {
-      await reader.close()
+      await close()
     }
   }
-  return Readable.from(gen(), { objectMode: false, highWaterMark: STEP })
+  const stream = Readable.from(gen(), { objectMode: false, highWaterMark: STEP })
+  // A peak-cache hit can discard the input before the generator ever starts.
+  stream.once('close', () => { void close().catch(() => {}) })
+  return stream
 }

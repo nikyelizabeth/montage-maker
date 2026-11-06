@@ -300,3 +300,26 @@ test('rebuilding a missing protected take journal preserves its domain and seals
     rmSync(work, { recursive: true, force: true })
   }
 })
+
+test('recovery selects the take journal domain after the active project changes', async () => {
+  const work = mkdtempSync(path.join(tmpdir(), 'mm-rec-domains-'))
+  try {
+    const first = randomBytes(16).toString('hex')
+    const second = randomBytes(16).toString('hex')
+    const keys = new Map([[first, randomBytes(32)], [second, randomBytes(32)]])
+    let active = first
+    const store = new RecordingStore(work, () => ({ protected: true, domain: active, key: () => keys.get(active) ?? null }), (domain) => keys.get(domain) ?? null)
+    const take = await store.begin({ sampleRate: 48000, channels: [1], startPosition: 0 })
+    await take.write(0, 0, new Float32Array([0.125, -0.5]))
+    await take.abandon()
+    active = second
+    assert.deepEqual(Array.from((await store.readTrack(take.id, 0))!.samples), [0.125, -0.5])
+    const [file] = await store.keep(take.id, path.join(work, 'out'))
+    const reader = await EncryptedReader.open(file!, (domain) => domain.toString('hex') === first ? keys.get(first)! : null)
+    assert.equal(reader.domain, first)
+    await reader.close()
+    keys.delete(first)
+    await assert.rejects(store.keep(take.id, path.join(work, 'locked-out')), /locked/)
+    assert.equal(existsSync(path.join(work, 'locked-out')), false)
+  } finally { rmSync(work, { recursive: true, force: true }) }
+})

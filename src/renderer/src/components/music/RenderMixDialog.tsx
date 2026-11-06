@@ -44,6 +44,7 @@ export function RenderMixDialog({ onClose, onNotice }: { onClose: () => void; on
       <div className="modal" role="dialog" aria-modal="true" aria-label="Mix as WAV" data-testid="render-mix-dialog">
         <h2>Mix as WAV</h2>
         <p className="muted">The mix is made by the audio engine, the same way it plays, and saved as a WAV file. It runs as a job; video exports are not affected.</p>
+        <p className="muted small">For protected projects or encrypted profiles, the WAV is saved encrypted with a .mmenc extension. No unencrypted audio copy is written.</p>
         <div className="field">
           <label htmlFor="rm-range">What to render</label>
           <select id="rm-range" value={range} onChange={(e) => setRange(e.target.value as 'all' | 'loop')} data-testid="render-range">
