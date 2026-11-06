@@ -51,3 +51,5 @@ Read docs/MAP.md and the README/contract for every module you will touch before 
 - Obtain independent review for significant risk under the applicable task/gate; never infer approval.
 - Explain why/what and quote actual test output; never fabricate a pass.
 - Never quarantine security, data-integrity, encryption, project-recovery or recording-safety tests.
+
+New UI follows docs/spec/ux-guidelines.md and reuses shared components/design tokens; studio variants need a written reason and consistency QA.
