@@ -12,6 +12,27 @@ If this file and the directive disagree about detail, the directive and the orig
 
 ## Release order
 
+Platform quality and new-feature addenda are preserved unchanged in [platform quality](roadmap/ADDENDUM-PLATFORM-QUALITY-2026-11-05.txt) and [new features](roadmap/ADDENDUM-FEATURES-2026-11-05.txt). Their original release numbers below will be mapped by the separately queued owner-approved suite-order documentation task; no approved requirement is removed.
+
+- 1.6.7: PQ-1 local crash diagnostics and reviewable bundle; no automatic upload.
+- 1.6.7 before Combined: PQ-2 atomic migrations and rolling encrypted backups with restore-as-copy.
+- 1.6.7 and every release through 1.6.25: PQ-3 i18n foundation, English extraction and pseudo-locale checks.
+- 1.6.9 and every studio through 1.6.25: PQ-4 local help, onboarding and licensed sample copies.
+- 1.6.7/1.6.8/1.6.25/1.9: PQ-5 free three-platform CI, Linux/macOS beta artifacts, hardware audit and signing decision; refuse weak Linux credential storage.
+- 1.6.9: NF-6 key/chord/tempo confidence and editable analysis.
+- 1.6.12: NF-3 offline scene/shot detection with frame fixtures.
+- 1.6.20: NF-1 deterministic Auto Montage through undoable operations.
+- 1.6.20: NF-7 nondestructive spectral repair with measured fixtures.
+- 1.6.21: NF-2 transcript-based editing with encrypted word timing.
+- 1.6.21: NF-8 two-speaker podcast/interview workflow.
+- 1.6.22: NF-4 point/planar motion tracking and manual correction.
+- 1.6.22: NF-5 local tracked privacy redaction with mandatory review.
+- 1.6.23: NF-9 persistent multi-output render queue and batch export.
+- 1.6.24: NF-10 local review packages and timestamped feedback.
+- 1.6.24: NF-11 sandboxed permission-scoped extension API.
+- 1.6.24: NF-12 collect/archive with encrypted protected packages.
+- 1.7.0: NF-13 screen/webcam recording and Documents teleprompter.
+
 | Release | Content |
 |---|---|
 | 1.6.1 | Finish and release (no new features). |

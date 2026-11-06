@@ -121,3 +121,16 @@ Deterministic ops: tiled vs untiled reference max channel diff <= 1/255 (8-bit) 
 
 ### Decisions needing separate owner approval (not started)
 16K/32K offline render pipeline (tile executor, tile cache, streaming writers); adoption of the GPU compositor (existing go/no-go); a shared cross-process GPU resource system; bundling any AI model weights or vendor runtimes after licence review; an EXR writer dependency.
+
+## Platform quality constraints (owner-approved 2026-11-05, ADDENDUM-PLATFORM-QUALITY-2026-11-05.txt)
+- Every new persisted format has a formatVersion, preserves unknown fields where possible, migrates atomically with a backup, and refuses newer versions safely (PQ-2).
+- New user-facing text goes through the i18n layer once it exists (1.6.7); new CSS uses logical properties (PQ-3).
+- New processes/workers register with the crash/diagnostics layer; logs never contain media, keys, tokens or protected names (PQ-1).
+- New workspaces/panels ship help pages and onboarding steps (PQ-4).
+- Platform-specific code stays behind interfaces; macOS/Linux builds must keep compiling in CI where enabled (PQ-5).
+
+## New-feature constraints (owner-approved 2026-11-05 22:19, ADDENDUM-FEATURES-2026-11-05.txt)
+- One shared media-analysis cache (scenes, beats/key/chords, transcripts, faces/objects, tracking) keyed by content hash + analyser version, per profile, encrypted for protected profiles; every analyser registers there (NF-1..8).
+- Automated editors (Auto Montage, text-based editing, AI actions, extensions) produce ordinary operations through the operation registry with preview + undo; no private side paths.
+- The operation registry is the future extension API surface: keep it versioned and permission-tagged (NF-11).
+- Export pipeline must support a persistent multi-job queue and multiple outputs per timeline (NF-9).
