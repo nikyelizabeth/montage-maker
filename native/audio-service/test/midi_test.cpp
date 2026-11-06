@@ -1,5 +1,6 @@
 #include "MidiQueue.h"
 #include "MidiHandoff.h"
+#include "MidiInputQueue.h"
 #include <atomic>
 #include <cstdlib>
 #include <iostream>
@@ -77,5 +78,26 @@ int main()
     check (! handoff.popObserved (readback));
     handoff.process (64, true);
     check (handoff.acknowledgedGeneration() == newGeneration);
+    InputQueue<uint32_t, 1024> input;
+    const auto inputAllocations = allocations.load();
+    for (uint32_t i = 0; i < 1024; ++i) check (input.push (i));
+    check (! input.push (9999));
+    for (uint32_t i = 0; i < 1024; ++i) { uint32_t v = 0; check (input.pop (v) && v == i); }
+    uint32_t empty = 0; check (! input.pop (empty));
+    check (allocations.load() == inputAllocations);
+    std::array<std::thread, 2> producers;
+    for (uint32_t p = 0; p < 2; ++p) producers[p] = std::thread ([&, p] {
+        for (uint32_t i = 0; i < 50000; ++i) {
+            const uint32_t value = p * 50000 + i;
+            while (! input.push (value)) std::this_thread::yield(); // harness retries; real callbacks interrupt
+        }
+    });
+    std::array<uint32_t, 2> next {};
+    uint32_t inputCount = 0;
+    while (inputCount < 100000) {
+        uint32_t v = 0;
+        if (input.pop (v)) { const auto p = v / 50000; check (p < 2 && v % 50000 == next[p]++); ++inputCount; }
+    }
+    for (auto& p : producers) p.join();
     std::cout << "MIDI queue: timing, boundaries, no-allocation, whole-batch refusal, overflow and 200000-event SPSC pass\n";
 }

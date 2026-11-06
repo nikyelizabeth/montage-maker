@@ -209,7 +209,7 @@ export const PLATFORM_TABLE: readonly PlatformRow[] = [
 ]
 
 /** Not built here (1.6.6 and later); the dialog says so instead of hiding them. */
-export const PLANNED_FEATURES: readonly string[] = ['Round-trip latency calibration (not measured)', 'Latency compensation', 'Channel mapping', 'Clock-source selection', 'Recording']
+export const PLANNED_FEATURES: readonly string[] = ['Round-trip latency calibration (not measured)', 'Latency compensation', 'Advanced channel routing', 'Clock-source selection', 'MIDI recording']
 
 /** Removes anything that looks like a file path, a user folder or a given private name. Applied to diagnostics before they are shown or copied. */
 export function redactDiagnostics(text: string, privateNames: readonly string[] = []): string {

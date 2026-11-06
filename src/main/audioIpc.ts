@@ -5,7 +5,7 @@
 import { app } from 'electron'
 import fs from 'node:fs'
 import { normalizeDevicePrefs } from '../shared/audioDevices'
-import { validateMidiDevices } from '../shared/midiDevices'
+import { parseMidiInputState, resolveMidiSelection, validateMidiDevices, validMidiInputIds } from '../shared/midiDevices'
 import { FLAGS } from '../shared/startup'
 import { testHooksOn } from '../shared/testHooks'
 import { DeviceController } from './audioDevices'
@@ -238,6 +238,54 @@ function registerRecordingIpc(handle: Handle): void {
 }
 
 export function registerAudioIpc(handle: Handle): void {
+  const midiService = async () => {
+    const k = musicAudioService()
+    if ('error' in k) throw new Error(k.error)
+    if (!(await k.svc.ensureStarted())) throw new Error('The audio engine is unavailable.')
+    return k.svc
+  }
+  const midiWrap = (run: () => Promise<unknown>) => async () => { try { return await run() } catch (e) { return { ok: false, error: (e as Error).message } } }
+  handle('audio:midi:setup', midiWrap(async () => {
+    const svc = await midiService()
+    const reply = await svc.request({ type: 'midiDevices' })
+    if (!reply.ok) return { ok: false, error: reply.error }
+    const devices = validateMidiDevices(reply.result)
+    if (!devices) return { ok: false, error: 'The MIDI device list could not be read safely.' }
+    const saved = await readAppJson<Record<string, unknown>>('midi-devices') ?? { formatVersion: 1, inputs: [], outputs: [] }
+    const selection = resolveMidiSelection(saved, devices)
+    if (!selection || saved.formatVersion !== 1) return { ok: false, error: 'Saved MIDI preferences are invalid or from an unsupported format. They have been kept unchanged.' }
+    const state = await svc.request({ type: 'midiInputState' })
+    if (!state.ok) return { ok: false, error: state.error }
+    const parsed = parseMidiInputState(state.result)
+    return parsed ? { ok: true, devices, saved, selection, state: parsed } : { ok: false, error: 'The MIDI input state could not be read safely.' }
+  }))
+  const selectMidi = async (ids: unknown, remember: boolean) => {
+    if (!validMidiInputIds(ids)) return { ok: false, error: 'The MIDI input selection is invalid.' }
+    const svc = await midiService()
+    return withIdleRecording(async () => {
+      const saved = await readAppJson<Record<string, unknown>>('midi-devices') ?? { formatVersion: 1, inputs: [], outputs: [] }
+      if (saved.formatVersion !== 1 || !resolveMidiSelection(saved, { inputs: [], outputs: [] })) return { ok: false, error: 'The saved MIDI format is unsupported or invalid and has been kept unchanged.' }
+      const reply = await svc.request({ type: 'midiInputSelect', ids })
+      // Remember explicit intent even when hardware is absent; never choose a substitute.
+      if (remember) await writeAppJson('midi-devices', { ...saved, formatVersion: 1, writerVersion: app.getVersion(), inputs: ids })
+      if (!reply.ok) return { ok: false, error: reply.error }
+      const state = parseMidiInputState(reply.result)
+      return state ? { ok: true, state } : { ok: false, error: 'The MIDI input state could not be read safely.' }
+    })
+  }
+  handle('audio:midi:selectInputs', async (_e, ids: unknown) => { try { return await selectMidi(ids, true) } catch (e) { return { ok: false, error: (e as Error).message } } })
+  handle('audio:midi:disconnectInputs', midiWrap(() => selectMidi([], false)))
+  handle('audio:midi:inputState', midiWrap(async () => {
+    const svc = await midiService(), reply = await svc.request({ type: 'midiInputState' })
+    if (!reply.ok) return { ok: false, error: reply.error }
+    const state = parseMidiInputState(reply.result)
+    return state ? { ok: true, state } : { ok: false, error: 'The MIDI input state could not be read safely.' }
+  }))
+  handle('audio:midi:debugInput', async (_e, messages: number[][]) => {
+    if (!testHooks()) return { ok: false, error: 'Not available.' }
+    try { return await (await midiService()).request({ type: 'midiInputInject', deviceId: 'mm-test-midi-input', messages }) }
+    catch (e) { return { ok: false, error: (e as Error).message } }
+  })
   handle('audio:midi:devices', async () => {
     const k = musicAudioService()
     if ('error' in k) return { ok: false, error: k.error }

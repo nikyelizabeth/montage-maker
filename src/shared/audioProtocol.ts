@@ -6,6 +6,7 @@
 import { isBackendId, validateChoice, type BackendId, type DeviceChoice } from './audioDevices'
 import { MAX_INSERTS, MAX_INSERT_PARAMS } from './audioInserts'
 import { validMidiBatch, type MidiWireEvent } from './audioMidi'
+import { validMidiDeviceId, validMidiInputIds } from './midiDevices'
 import { MAX_GAIN, MAX_SAMPLE, isValidId, validateGraphDescription, type GraphDescription } from './audioGraph'
 
 const SAMPLE_RATES: readonly number[] = [44100, 48000, 88200, 96000]
@@ -32,6 +33,12 @@ export type AudioRequest =
   | { type: 'midiStatus'; id: number }
   | { type: 'midiDevices'; id: number }
   | { type: 'midiCancel'; id: number }
+  | { type: 'midiInputSelect'; id: number; ids: string[] }
+  | { type: 'midiInputState'; id: number }
+  | { type: 'midiInputPull'; id: number; deviceId: string }
+  | { type: 'midiInputCapture'; id: number; deviceId: string; on: boolean }
+  | { type: 'midiInputDisconnect'; id: number; deviceId: string }
+  | { type: 'midiInputInject'; id: number; deviceId: string; messages: number[][] }
   /** Test-only observer. Normal services refuse batches until a sound/output consumer is implemented. */
   | { type: 'midiTestRead'; id: number }
   | { type: 'hello'; id: number; version: number }
@@ -195,7 +202,7 @@ export interface OfflineRenderSpec {
 export function requiredVersion(type: string): number {
   return V6_TYPES.has(type) ? 6 : V5_TYPES.has(type) ? 5 : V4_TYPES.has(type) ? 4 : V3_TYPES.has(type) ? 3 : V2_TYPES.has(type) ? 2 : 1
 }
-const V6_TYPES = new Set(['midiBatch', 'midiStatus', 'midiTestRead', 'midiDevices', 'midiCancel'])
+const V6_TYPES = new Set(['midiBatch', 'midiStatus', 'midiTestRead', 'midiDevices', 'midiCancel', 'midiInputSelect', 'midiInputState', 'midiInputPull', 'midiInputInject', 'midiInputCapture', 'midiInputDisconnect'])
 const V5_TYPES = new Set(['recConfigure', 'recTrack', 'recStart', 'recStop', 'recStatus', 'setNullInput', 'recSinkRead', 'recPull', 'setInsert'])
 const V4_TYPES = new Set(['renderPull', 'renderCancel', 'captureStart', 'captureRead'])
 const V3_TYPES = new Set(['loadClip', 'endClip', 'unloadClip', 'dropClipRange'])
@@ -324,6 +331,12 @@ const REQUEST_FIELDS: Record<string, readonly string[]> = {
   midiStatus: [],
   midiDevices: [],
   midiCancel: [],
+  midiInputSelect: ['ids'],
+  midiInputState: [],
+  midiInputPull: ['deviceId'],
+  midiInputCapture: ['deviceId', 'on'],
+  midiInputDisconnect: ['deviceId'],
+  midiInputInject: ['deviceId', 'messages'],
   midiTestRead: [],
   setNullInput: ['channels'],
   recSinkRead: ['track'],
@@ -339,6 +352,17 @@ const whole = (v: unknown, lo: number, hi: number): v is number => num(v, lo, hi
 /** Range checks for the engine requests (the native side repeats them). */
 function validateEngineRequest(m: Record<string, unknown>): { ok: false; error: string } | null {
   switch (m['type']) {
+    case 'midiInputSelect': return validMidiInputIds(m['ids']) ? null : bad('invalid MIDI input selection')
+    case 'midiInputPull': case 'midiInputDisconnect': return validMidiDeviceId(m['deviceId']) ? null : bad('invalid MIDI device id')
+    case 'midiInputCapture': return validMidiDeviceId(m['deviceId']) && typeof m['on'] === 'boolean' ? null : bad('invalid MIDI capture request')
+    case 'midiInputInject': {
+      if (!validMidiDeviceId(m['deviceId']) || !Array.isArray(m['messages']) || m['messages'].length > 128) return bad('invalid MIDI test input')
+      for (const bytes of m['messages']) {
+        if (!Array.isArray(bytes) || bytes.length < 1 || bytes.length > 4) return bad('invalid MIDI test input')
+        for (const byte of bytes) if (!whole(byte, 0, 255)) return bad('invalid MIDI test input')
+      }
+      return null
+    }
     case 'midiBatch': return validMidiBatch(m['events']) ? null : bad('invalid MIDI batch')
     case 'setGraph': {
       const g = validateGraphDescription(m['graph'])

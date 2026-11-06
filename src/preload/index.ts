@@ -597,7 +597,15 @@ const api = {
   /** Audio device setup (DAW-B2, editor only, refused unless the Music Studio flag or the test hooks are on). Every reply is `{ ok, ... }`. */
   audio: {
     /** Explicit MIDI discovery only; no port is opened and recording is never started. */
-    midi: { devices: (): Promise<unknown> => ipcRenderer.invoke('audio:midi:devices') },
+    midi: {
+      devices: (): Promise<unknown> => ipcRenderer.invoke('audio:midi:devices'),
+      setup: (): Promise<unknown> => ipcRenderer.invoke('audio:midi:setup'),
+      selectInputs: (ids: string[]): Promise<unknown> => ipcRenderer.invoke('audio:midi:selectInputs', ids),
+      disconnectInputs: (): Promise<unknown> => ipcRenderer.invoke('audio:midi:disconnectInputs'),
+      inputState: (): Promise<unknown> => ipcRenderer.invoke('audio:midi:inputState'),
+      /** Isolated test hook only; never injects into a real hardware input. */
+      debugInput: (messages: number[][]): Promise<unknown> => ipcRenderer.invoke('audio:midi:debugInput', messages)
+    },
     backends: (): Promise<unknown> => ipcRenderer.invoke('audio:backends'),
     devices: (backend: string, refresh?: boolean): Promise<unknown> => ipcRenderer.invoke('audio:devices', backend, refresh === true),
     open: (choice: unknown): Promise<unknown> => ipcRenderer.invoke('audio:open', choice),

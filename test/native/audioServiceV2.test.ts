@@ -14,6 +14,57 @@ const opts = nativeServiceOptions([devServiceBinaryPath(process.cwd())], fs.exis
 const skip = opts ? false : 'native binary not built (npm run build:native)'
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
+test('MIDI port input: explicit selection, no auto-record, bounded capture, retained overflow and explicit reconnect', { skip }, async () => {
+  const s = await new Raw().start(['--test-hooks'])
+  const deviceId = 'mm-test-midi-input'
+  const streams = async () => (await s.req({ type: 'midiInputState' })).result!['streams'] as Array<{ open: boolean; capturing: boolean; pending: boolean; interrupted: boolean; accepted: number; refused: number }>
+  try {
+    assert.ok((await s.hello(6)).ok)
+    assert.deepEqual(await streams(), [])
+    assert.ok((await s.req({ type: 'midiInputSelect', ids: [deviceId] })).ok)
+    assert.equal((await streams())[0]?.capturing, false)
+    assert.ok((await s.req({ type: 'midiInputInject', deviceId, messages: [[0x90, 60, 100]] })).ok)
+    assert.equal((await streams())[0]?.accepted, 1)
+    assert.equal((await streams())[0]?.pending, false, 'unarmed activity never starts a take')
+    assert.ok((await s.req({ type: 'midiInputCapture', deviceId, on: true })).ok)
+    assert.ok((await s.req({ type: 'midiInputInject', deviceId, messages: [[0xfe], [0xf8]] })).ok)
+    assert.equal((await streams())[0]?.interrupted, false, 'heartbeat traffic does not abort musical capture')
+    assert.equal((await s.req({ type: 'midiInputSelect', ids: [] })).ok, false, 'selection cannot discard active capture')
+    assert.ok((await s.req({ type: 'midiInputInject', deviceId, messages: [[0x90, 61, 100], [0xb0, 64, 127], [0x80, 61, 0]] })).ok)
+    assert.ok((await s.req({ type: 'midiInputCapture', deviceId, on: false })).ok)
+    const captured = (await s.req({ type: 'midiInputPull', deviceId })).result!['packets'] as Array<{ data: number[]; deviceTimeSeconds: number; receivedHostNs: number }>
+    assert.deepEqual(captured.map(p => p.data), [[0x90, 61, 100], [0xb0, 64, 127], [0x80, 61, 0]])
+    assert.ok(captured.every(p => Number.isFinite(p.deviceTimeSeconds) && p.receivedHostNs >= 0))
+    assert.ok((await s.req({ type: 'midiInputCapture', deviceId, on: true })).ok)
+    for (let i = 0; i < 9; i++) assert.ok((await s.req({ type: 'midiInputInject', deviceId, messages: Array.from({ length: 128 }, () => [0x90, 62, 100]) })).ok)
+    const overflow = (await streams())[0]!
+    assert.equal(overflow.interrupted, true); assert.equal(overflow.refused, 1)
+    assert.ok((await s.req({ type: 'midiInputCapture', deviceId, on: false })).ok)
+    assert.equal((await s.req({ type: 'midiInputSelect', ids: [deviceId] })).ok, false, 'retained events prevent reconnect')
+    let kept = 0
+    for (let i = 0; i < 8; i++) kept += ((await s.req({ type: 'midiInputPull', deviceId })).result!['packets'] as unknown[]).length
+    assert.equal(kept, 1024)
+    assert.ok((await s.req({ type: 'midiInputDisconnect', deviceId })).ok)
+    assert.equal((await streams())[0]?.open, false)
+    assert.ok((await s.req({ type: 'midiInputSelect', ids: [deviceId] })).ok, 'explicit drained reconnect only')
+    assert.equal((await streams())[0]?.capturing, false)
+    assert.equal((await streams())[0]?.interrupted, false)
+    assert.equal((await s.req({ type: 'midiInputSelect', ids: ['missing-never-substitute'] })).ok, false)
+    assert.equal((await streams())[0]?.open, true, 'failed replacement preserves old port')
+    assert.ok((await s.req({ type: 'midiInputCapture', deviceId, on: true })).ok)
+    assert.ok((await s.req({ type: 'midiInputInject', deviceId, messages: [[0xf0, 1, 2, 0xf7]] })).ok)
+    assert.equal((await streams())[0]?.interrupted, true, 'unsupported capture cannot be called successful')
+    assert.ok((await s.req({ type: 'midiInputCapture', deviceId, on: false })).ok)
+    assert.ok((await s.req({ type: 'midiInputSelect', ids: [] })).ok)
+    assert.deepEqual(await streams(), [])
+  } finally { await s.close() }
+  const normal = await new Raw().start()
+  try {
+    assert.ok((await normal.hello(6)).ok)
+    assert.equal((await normal.req({ type: 'midiInputSelect', ids: [deviceId] })).ok, false, 'test input cannot exist in normal mode')
+  } finally { await normal.close() }
+})
+
 test('protocol6 MIDI real callback: negotiation, validators, exact offsets, bounded whole-batch refusal and no fake consumer', { skip }, async () => {
   const old = await new Raw().start(['--test-hooks'])
   try {
