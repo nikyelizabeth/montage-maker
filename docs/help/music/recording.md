@@ -35,6 +35,8 @@ Locked recovery shows **Saved audio is locked**, with **Keep recovered audio** d
 
 If the project or its protection changes while Stop is finishing, the returned audio is kept for recovery and is not inserted into the new project. Use the visible Record control to bind a new take to its document. Protected automatic placement remains unavailable, so a normal protected Stop now leaves its saved audio visible under **Recorded audio is kept for recovery**. The isolated screenshot shows a real one-second stereo test-hook take; close/reopen/unlock and encrypted Keep were verified separately.
 
+If a password/protection change finishes after you opened another document, the current document is left untouched. Open the original project to check the result. If protection changed but its autosave could not be confirmed, keep the original file and save again before continuing.
+
 ![Actual completed protected recording available for recovery](images/completed-recording-recovery.png)
 
 ## Interface levels and evidence

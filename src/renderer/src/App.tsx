@@ -133,6 +133,7 @@ import {
   RemoveProjectPasswordDialog
 } from './components/ProjectProtection'
 import { displayTitle } from '../../shared/titles'
+import { startProjectLifetime } from './store/projectLifetime'
 import { projectNameOf, projectNameProblem, renamedRecent } from '../../shared/projectName'
 import { setMixerOpen, useMixerOpen } from './store/mixer'
 import { setAdvancedMode } from './store/editorMode'
@@ -207,6 +208,7 @@ type UnlockAsk = { kind: 'session'; recovery: boolean } | { kind: 'file'; filePa
 export default function App(): React.JSX.Element {
   const [settings, setSettings] = useState<AppSettings | null>(null)
   const doc = store.useProjectState()
+  const documentSerial = store.getDocumentSerial()
   const project = doc.project
   useLibraryTitles()
   const { media, audio, panels } = project
@@ -313,9 +315,11 @@ export default function App(): React.JSX.Element {
   // Pop-out windows (D3.4): which panels are detached; a loaded project closes the previous project's windows.
   useEffect(() => {
     const off = startWorkspaceState()
+    const offLifetime = startProjectLifetime()
     const offLoad = store.onLoad((p, filePath) => void window.api.workspace.projectLoaded(!!filePath || p.media.length > 0))
     return () => {
       off()
+      offLifetime()
       offLoad()
     }
   }, [])
@@ -1291,10 +1295,14 @@ export default function App(): React.JSX.Element {
   )
 
   /** Puts the protected project in the workspace; its autosave is sealed right away. */
-  const protectedNow = useCallback(async (record: DomainRecord | null) => {
-    store.setProtection(record)
+  const protectedNow = useCallback(async (record: DomainRecord | null, expectedSerial: number): Promise<boolean> => {
+    if (!store.setProtection(record, expectedSerial)) {
+      setNotice('The earlier project protection changed. The current project was left untouched; open the original project to check it.')
+      return false
+    }
     window.clearTimeout(sessionTimer.current)
-    await window.api.setSession(sessionOf(store.getState()))
+    try { await window.api.setSession(sessionOf(store.getState())); return true }
+    catch { setNotice('Project protection changed, but its autosave could not be confirmed. Keep the original project and save again before continuing.'); return false }
   }, [])
   const protectedAudioMappings = useCallback((originals: { source: string; ref: string; hash: string }[]) => {
     const current = store.getState()
@@ -2312,7 +2320,7 @@ export default function App(): React.JSX.Element {
         <ProtectProjectDialog
           filePath={doc.filePath}
           external={new Set(externalSources(project).map((m) => m.path.toLowerCase())).size}
-          onProtected={(record) => protectedNow(record)}
+          onProtected={async (record) => { if (!await protectedNow(record, documentSerial)) throw new Error('Project protection could not be confirmed for this document. Keep the original project and check it before continuing.') }}
           onClose={() => setProjectDialog(null)}
         />
       )}
@@ -2321,8 +2329,8 @@ export default function App(): React.JSX.Element {
         <ProjectPasswordDialog
           record={doc.protection}
           filePath={doc.filePath}
-          onChanged={(record) => {
-            void protectedNow(record)
+          onChanged={async (record) => {
+            if (!await protectedNow(record, documentSerial)) return
             setProjectDialog(null)
             setNotice('Project password changed.')
           }}
@@ -2330,7 +2338,7 @@ export default function App(): React.JSX.Element {
         />
       )}
       {projectDialog === 'recovery' && doc.protection && (
-        <ProjectRecoveryKeyDialog record={doc.protection} filePath={doc.filePath} onChanged={(record) => void protectedNow(record)} onClose={() => setProjectDialog(null)} />
+        <ProjectRecoveryKeyDialog record={doc.protection} filePath={doc.filePath} onChanged={(record) => void protectedNow(record, documentSerial)} onClose={() => setProjectDialog(null)} />
       )}
       {projectDialog === 'remove' && doc.protection && (
         <RemoveProjectPasswordDialog
@@ -2338,7 +2346,7 @@ export default function App(): React.JSX.Element {
           filePath={doc.filePath}
           appEncrypted={security.encrypted}
           onRemoved={async () => {
-            await protectedNow(null)
+            if (!await protectedNow(null, documentSerial)) return
             setProjectDialog(null)
             setNotice('The project no longer has its own password.')
           }}

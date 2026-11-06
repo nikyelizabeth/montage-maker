@@ -69,3 +69,10 @@ test('unverified origin and stale start response retain audio without inventing 
   assert.match((await stopRecording(async()=>({ok:true,take:take()}))).message,/no clips were added/)
   assert.equal(store.getState().project,next)
 })
+
+test('a delayed project-protection result cannot change another document or emit a new boundary',()=>{
+  store.load(project(),null);const old=store.getDocumentSerial();store.load(project(),null)
+  const current=store.getState(),serial=store.getDocumentSerial()
+  assert.equal(store.setProtection(record('ab'.repeat(16)),old),false)
+  assert.equal(store.getState(),current);assert.equal(store.getDocumentSerial(),serial)
+})

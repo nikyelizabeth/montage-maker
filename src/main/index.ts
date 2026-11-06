@@ -132,6 +132,7 @@ import { estimateSnapshot, forgetPerfHistory, sampleSnapshot } from './estimate'
 import { probeOverlayFiles } from './overlays'
 import { stopAudioService } from './audioService'
 import { registerAudioIpc, setRecordingIdleListener, setRecordingProjectDomain, stopRecordingSafely, withIdleRecording, withStoppedRecording } from './audioIpc'
+import { ProjectLifetime } from './projectLifetime'
 import { audioMigrationFailure, audioOriginals, domainOwnsAudio, pendingAudioProjects, queueMusicAudio, removeAudioOriginals, serializeAudioProtection, setAudioMigrationGate } from './audioProtectionMigration'
 import { cancelRenders, registerAudioPlaybackIpc, resetPlayback } from './audioPlaybackIpc'
 import { closeTextWorker,FONT_EXTS, forgetTextWorker, readFontFile } from './textRender'
@@ -457,6 +458,17 @@ const runRegistry = createRunRegistry({
 })
 // Signed out with work still going: no window, the process ends when the queue is done (plan 4.1).
 let lingering = false
+let lifetimeEnding = false
+let lifetimeSecuritySignature: string | undefined
+const documentLifetime = new ProjectLifetime({
+  editorCurrent: owner => registry.editorId() === owner && !!win && !win.isDestroyed(),
+  profileAvailable: () => !lifetimeEnding && !lingering && !isLocked() && !inDecoy() && getRole().kind !== 'picker',
+  profileEncrypted: isEncrypted,
+  appKeyAvailable: () => getDataKey()?.length === 32,
+  projectKeyAvailable: id => openProjectIds().includes(id) && keyring.isUnlocked(id, 'project'),
+  drain: () => withStoppedRecording(async () => {})
+})
+keyring.onLock(ids => documentLifetime.invalidateDomains(ids))
 let lingerTimer: NodeJS.Timeout | null = null
 const liveJobs = (): boolean => listJobs().some((j) => j.status === 'running' || j.status === 'queued')
 const runningWork = (): RunningWork => (!liveJobs() ? 'none' : protectedJobsActive() ? 'protected' : 'unprotected')
@@ -627,6 +639,7 @@ function flushWindow(): Promise<void> {
 /** Locks protected projects: autosave first, their exports pause and seal, then the keys go. */
 async function lockProjects(ids: string[]): Promise<void> {
   if (!ids.length) return
+  documentLifetime.invalidateDomains(ids)
   // The current project may already differ from an open writer's frozen protection domain.
   // Conservatively drain before any project-key removal; a view/domain match is not authority.
   await withStoppedRecording(async () => {
@@ -705,12 +718,16 @@ function createWindow(): void {
   win.on('closed', closeOtherWindows)
   // The editor owns the project: if its page dies the app ends (last autosave on disk) and a waiting flush resolves.
   win.webContents.on('render-process-gone', (_e, d) => {
+    documentLifetime.resetEditor()
     flushed?.()
     if (d.reason === 'clean-exit') return
     closeOtherWindows()
     void shutDown().finally(() => app.quit())
   })
   win.webContents.once('did-finish-load', () => void sendPendingProject())
+  win.webContents.on('did-start-navigation', (_event, _url, inPlace, mainFrame) => {
+    if (mainFrame && !inPlace) documentLifetime.resetEditor()
+  })
 
   // Internal Music Studio primitives gallery (SH-3): never in a packaged build or without the test hooks.
   // MM_TEST_GALLERY=audio opens Audio Device Setup (DAW-B2) the same way: the Music Studio has no entry point yet.
@@ -955,6 +972,7 @@ function exportRequest(v: unknown): ExportRequest {
 }
 
 function registerIpc(): void {
+  handle('project:adopt', (event, request: unknown) => documentLifetime.adopt(event.sender.id, request))
   handle('settings:get', () => (isLocked() ? null : ensureSettings()), true)
   handle('settings:set', async (_e, incoming: AppSettings) => {
     // The Library folder is only changed through library:chooseDir (the renderer's copy may be older).
@@ -1113,6 +1131,7 @@ function registerIpc(): void {
   handle('profile:signOutInfo', () => ({ available: getRole().kind === 'profile', work: runningWork(), guest: isGuestRole() }))
   handle('profile:signOut', async (_e, choice: unknown, acknowledged: unknown) => {
     if (getRole().kind !== 'profile') return { ok: false, error: 'Sign-out is available once profiles are set up.' }
+    lifetimeEnding = true; documentLifetime.invalidate()
     // A guest never keeps anything running: its jobs end with the session and its folder is wiped (shutDown schedules that).
     const act = signOutAction(runningWork(), isGuestRole() ? 'pause' : choice === 'keep' ? 'keep' : 'pause', acknowledged === true)
     opsApprovals.clear()
@@ -1348,7 +1367,10 @@ function registerIpc(): void {
       if (mode === 'off' && getDataKey() && await domainOwnsAudio(APP_DOMAIN)) return { ok: false as const, error: 'The app lock still protects encrypted recordings or mixes. Keep the lock so their key is not lost. Removing audio protection needs a verified copy workflow that is not available yet.' }
       return setPrimary(str(auth), mode, str(secret))
     }
-    return mode === 'off' ? serializeAudioProtection(() => withIdleRecording(change)) : change()
+    if (mode !== 'off') return change()
+    const transition = documentLifetime.beginProtectionChange()
+    try { return await serializeAudioProtection(() => withIdleRecording(change)) }
+    finally { documentLifetime.finishProtectionChange(transition, { ok: false }) }
   }, true)
   handle('security:setMaster', (_e, auth: string, value: string | null) => (isGuestRole() ? { ok: false as const, error: 'A guest session has no app lock.' } : null) ?? setMaster(str(auth), value === null ? null : str(value)))
   handle('security:newRecoveryKey', (_e, auth: string) => newRecoveryKey(str(auth)))
@@ -1393,9 +1415,12 @@ function registerIpc(): void {
   handle('security:setEncrypted', async (_e, auth: string, on: boolean) => {
     const refusal = await privacyRefusal({ kind: 'encrypt', on: !!on })
     if (refusal) return refusal
-    const result = await serializeAudioProtection(() => withIdleRecording(() => setEncrypted(str(auth), !!on)))
-    if (result.ok && on) void readWipeIndex().then((index) => queueProfileAudioProtection(index.projects)).catch(() => {})
-    return result
+    const transition = documentLifetime.beginProtectionChange()
+    try {
+      const result = await serializeAudioProtection(() => withIdleRecording(() => setEncrypted(str(auth), !!on)))
+      if (result.ok && on) void readWipeIndex().then((index) => queueProfileAudioProtection(index.projects)).catch(() => {})
+      return result
+    } finally { documentLifetime.finishProtectionChange(transition, { ok: false }) } // Effective app scope is rederived, never implicitly restored.
   })
 
   handle('fonts:pick', async () => {
@@ -2070,11 +2095,16 @@ function registerIpc(): void {
   })
   handle('project:protect', async (_e, password: string, recovery: boolean, filePath: string | null) => {
     const file = filePath ? str(filePath) : null
-    const made = await serializeAudioProtection(() => withIdleRecording(() => protectProject(str(password), !!recovery, file)))
-    setRecordingProjectDomain(made.record.id)
-    await protectProjectJobs(made.record.id, file)
-    if (file) await readProject(file)
-    return made
+    const transition = documentLifetime.beginProtectionChange()
+    let changedDomain: string | undefined
+    try {
+      const made = await serializeAudioProtection(() => withIdleRecording(() => protectProject(str(password), !!recovery, file)))
+      changedDomain = made.record.id
+      setRecordingProjectDomain(made.record.id)
+      await protectProjectJobs(made.record.id, file)
+      if (file) await readProject(file)
+      return made
+    } finally { documentLifetime.finishProtectionChange(transition, { ok: changedDomain !== undefined, protectionId: changedDomain }) }
   })
   const audioDomain = (raw: unknown): string => {
     if (raw === null) return APP_DOMAIN
@@ -2103,10 +2133,15 @@ function registerIpc(): void {
   })
   handle('project:unprotect', async (_e, record: unknown, password: string, filePath: string | null) => {
     const r = projectRecord(record)
-    if (!(await serializeAudioProtection(() => withIdleRecording(() => unprotectProject(r, str(password), filePath ? str(filePath) : null))))) return wrongPassword
-    unprotectProjectJobs(r.id)
-    setRecordingProjectDomain(null)
-    return { ok: true }
+    const transition = documentLifetime.beginProtectionChange()
+    let changed = false
+    try {
+      if (!(await serializeAudioProtection(() => withIdleRecording(() => unprotectProject(r, str(password), filePath ? str(filePath) : null))))) return wrongPassword
+      changed = true
+      unprotectProjectJobs(r.id)
+      setRecordingProjectDomain(null)
+      return { ok: true }
+    } finally { documentLifetime.finishProtectionChange(transition, { ok: changed, protectionId: null }) }
   })
   /**
    * The window moved on from a protected project (another project, or its password was removed):
@@ -2115,6 +2150,7 @@ function registerIpc(): void {
   handle('project:forget', async (_e, id: string) => {
     const target = str(id)
     if (!openProjectIds().includes(target) || projectJobsActive(target)) return
+    documentLifetime.invalidateDomains([target])
     await withStoppedRecording(async () => {
       if (!openProjectIds().includes(target) || projectJobsActive(target)) return
       await closeProjectJobs(target)
@@ -2485,6 +2521,7 @@ app.whenReady().then(async () => {
       void stopRecordingSafely('lock', recordingFlushKey).finally(() => stopAudioService()) // synchronous writer-only key copy; ordinary access is already denied
       freezeBrowserWindows() // the extra Browser windows are destroyed next; remember them first
       closeViews()
+      documentLifetime.invalidate() // The locked-first security gate already denies grants; invalidate in this same synchronous hook.
       resetPlayback()
       cancelRenders()
       // Pending Browser changes are written while the key is still held; then every page is destroyed.
@@ -2492,6 +2529,8 @@ app.whenReady().then(async () => {
       closeBrowserViews()
     },
     onChange: (state) => {
+      const signature = JSON.stringify([state.locked, state.needsNewSecret, state.decoy, state.encrypted, state.mode])
+      if (signature !== lifetimeSecuritySignature) { lifetimeSecuritySignature = signature; documentLifetime.invalidate() }
       broadcast('security:changed', state)
       refreshTray()
       refreshAppMenu()
@@ -2667,6 +2706,7 @@ app.whenReady().then(async () => {
   onWindowGone((id) => {
     releasePlayback(id)
     dropWanted(id)
+    if (id === registry.editorId()) documentLifetime.resetEditor()
   })
   setDecoyGate(inDecoy)
   // Native parts (dialogs, context menus, scrollbars) follow the appearance; before a profile is open that is "Follow system".
@@ -2707,6 +2747,7 @@ app.whenReady().then(async () => {
 let shutdown: Promise<void> | null = null
 let shutdownDone = false
 function shutDown(reason: 'quit' | 'logout' = 'quit'): Promise<void> {
+  lifetimeEnding = true; documentLifetime.invalidate()
   markQuitting()
   shutdown ??= (async () => {
     await stopRecordingSafely(reason)

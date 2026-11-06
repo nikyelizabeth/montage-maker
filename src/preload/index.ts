@@ -1,4 +1,5 @@
 import type { BackgroundState } from '../shared/background'
+import type { ProjectAdoption, ProjectAdoptionReply } from '../shared/projectLifetime'
 import type { CloudAskResult, CloudConfig, CloudStatus } from '../shared/assistant/cloud'
 import type { ChangeStatus, ChatExchange, ChatProject, ChatSummary, OpenChat } from '../shared/assistant/chats'
 import type { PresetApplyResult, PresetListResult, WorkspacePreset } from '../shared/workspacePreset'
@@ -168,6 +169,8 @@ const api = {
   openRecent: (file: string): Promise<OpenedProject | LockedProjectFile | { error: string; gone?: boolean }> => ipcRenderer.invoke('project:openRecent', file),
   /** Projects with their own password. */
   project: {
+    /** Ephemeral document adoption only; conveys no media/key access or MIDI recording enablement. */
+    adopt: (request: ProjectAdoption): Promise<ProjectAdoptionReply> => ipcRenderer.invoke('project:adopt', request),
     audioOriginals: (domain: string | null): Promise<{ source: string; ref: string; hash: string; removedAt?: number }[]> => ipcRenderer.invoke('audio:protection:originals', domain),
     audioMigrationFailure: (domain: string | null): Promise<string | null> => ipcRenderer.invoke('audio:protection:failure', domain),
     pendingAudioProjects: (domain: string | null): Promise<number> => ipcRenderer.invoke('audio:protection:pending', domain),

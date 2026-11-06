@@ -313,10 +313,12 @@ export function load(project: Project, filePath: string | null, dirty = false, p
 }
 
 /** A new password record (protect, change, recovery) or null (removed). Not an undoable edit. */
-export function setProtection(protection: DomainRecord | null): void {
+export function setProtection(protection: DomainRecord | null, expectedSerial?: number): boolean {
+  if (expectedSerial !== undefined && expectedSerial !== documentSerial) return false
   const changed = (state.protection?.id ?? null) !== (protection?.id ?? null)
   if (changed) documentSerial++
   emit({ protection }, undefined, changed)
+  return true
 }
 
 /** `written` is the project that was saved; if it was edited meanwhile, only the file path is taken. */
