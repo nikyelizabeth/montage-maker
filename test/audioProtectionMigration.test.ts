@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
-import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
@@ -13,7 +13,28 @@ import { audioMigrationFailure, audioOriginals, migrateMusicAudio, pendingAudioP
 import { protectedAudioInput } from '../src/main/protectedAudioStore'
 import { RecordingStore, parseJournal } from '../src/main/recordingStore'
 import { copyProtectedTake } from '../src/main/recordingProtectionCopy'
-import { registerAudioOriginal, recordAudioMigrationFailure } from '../src/main/audioProtectionMigration'
+import { domainOwnsAudio, registerAudioOriginal, registerProtectedAudioOutput, recordAudioMigrationFailure } from '../src/main/audioProtectionMigration'
+
+test('registered encrypted output ownership retains its key when a sink is missing or its output is moved', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'mm-output-key-'))
+  setDataDir(dir)
+  keyring.setKdf({ N: 1024, r: 8, p: 1 })
+  try {
+    const domain = (await keyring.create('project', 'test')).record.id
+    assert.equal(await domainOwnsAudio(domain), false)
+    const output = path.join(dir, 'mix.wav.mmenc')
+    await registerProtectedAudioOutput(domain, output)
+    assert.equal(await domainOwnsAudio(domain), true, 'reserved output cannot discard its only wrapped key')
+    await writeFile(output, randomBytes(64))
+    await rename(output, path.join(dir, 'moved-mix.mmenc'))
+    assert.equal(await domainOwnsAudio(domain), true, 'the user can move the output without telling the app')
+    await rm(path.join(dir, 'moved-mix.mmenc'))
+    assert.equal(await domainOwnsAudio(domain), true, 'absence cannot rule out another saved copy')
+  } finally {
+    keyring.lockAll(); keyring.setKdf(null)
+    await rm(dir, { recursive: true, force: true })
+  }
+})
 
 test('project migration persists before copying, resumes failed switches, preserves originals and removes old plain peaks', async () => {
   const dir = await mkdtemp(path.join(tmpdir(), 'mm-audio-migration-'))

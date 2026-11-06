@@ -78,11 +78,9 @@ export async function domainOwnsAudio(domain: string): Promise<boolean> {
   requireKey(domain)
   const store = path.dirname(manifestFile(domain))
   if ((await readdir(store).catch((error: NodeJS.ErrnoException) => { if (error.code === 'ENOENT') return []; throw error })).some((file) => /^[0-9a-f]{64}\.mmenc$/.test(file))) return true
-  for (const file of await protectedAudioOutputs(domain)) {
-    for (const candidate of [file, file + '.part']) {
-      if (await lstat(candidate).then(() => true, (error: NodeJS.ErrnoException) => { if (error.code === 'ENOENT') return false; throw error })) return true
-    }
-  }
+  // An exported file may have been moved or copied outside our knowledge. Its old path's
+  // absence cannot prove the key is disposable, including a crash before sink creation.
+  if ((await protectedAudioOutputs(domain)).length) return true
   const root = path.join(dataDir(), 'recordings')
   for (const id of (await readdir(root).catch((error: NodeJS.ErrnoException) => { if (error.code === 'ENOENT') return []; throw error })).filter((id) => /^[0-9a-f]{32}$/.test(id))) {
     const journal = await readFile(path.join(root, id, 'take.json'), 'utf8').then((text) => parseJournal(text, id), (error: NodeJS.ErrnoException) => { if (error.code === 'ENOENT') return null; throw error })
