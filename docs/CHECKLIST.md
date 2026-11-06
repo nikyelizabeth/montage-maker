@@ -1,5 +1,16 @@
 # Checklist
 
+## 1.6.6 release checkpoint (2026-11-06)
+
+- [x] QA-1.6.6b: full JS suite, typecheck, build, native build, native/capture tests and isolated in-app protection/recording/privacy checks pass; no critical/high open in the gate.
+- [x] C1 setup/devices and C5 crash-safe recording store: tested on Windows; physical multichannel remains untested.
+- [~] C2/C2b input capture: production record/arm/monitor/meters work; protected clip placement, input latency compensation, count-in/pre-roll remain unavailable.
+- [~] C3 loop/punch and C4/C6 editing: recording windows and existing move/trim/delete/undo work; comp/take selection and additional clip-edit controls remain unavailable.
+- [~] C7 mixer/C8 processors: direct audio gain/pan/mute/solo/master work; built-in DSP core tested, GUI inserts and group/send/output routing unavailable.
+- [x] C9 stop on lock/logout/quit and protected recovery: production wiring, unit/native checks and in-app lock/graceful-quit recovery pass.
+- [~] C10 detached windows: transport dock/detach tested; arrangement/music mixer/plugin bodies unavailable; physical multi-monitor restore untested.
+- [~] C11 protected placement, C12 derived operations and C13 routing remain partial as described in [1.6.6-availability.md](1.6.6-availability.md); carry into the next plan. No mock feature marked complete.
+
 Spec: [spec/2026-10-30-editing-release-and-library.md](spec/2026-10-30-editing-release-and-library.md). Status: `[ ]` open, `[~]` partly done (see HANDOFF), `[x]` done and verified.
 
 ## Phase A
