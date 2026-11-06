@@ -125,7 +125,6 @@ export class AudioEngineSession {
           this.lastRebuildError = `graph: ${r.error}`
           return
         }
-        this.rebuilds++
         for (const req of this.inserts.values()) {
           const { type, ...rest } = req
           const ir = await this.service.request({ type, ...rest })
@@ -140,6 +139,8 @@ export class AudioEngineSession {
         const r = await this.service.request({ type: 'transport', action: 'locate', position: this.position })
         if (!r.ok) this.lastRebuildError = `position: ${r.error}`
       }
+      // Publish completion only after all remembered state is restored, never after just setGraph.
+      if (this.graph && !this.lastRebuildError) this.rebuilds++
     } finally {
       this.syncing = false
     }
