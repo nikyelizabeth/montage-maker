@@ -27,6 +27,28 @@ Source: [Live Studio improvements](roadmap/ADDENDUM-LIVE-PLUS-2026-11-06.txt). I
 
 Live encoding/network work never waits on the DAW thread. Local AI has resource budgets and a visible safe fallback; platform keys stay in the OS keyring. Platform actions require user enablement and terms compliance, publication requires confirmation, and protected-content guards apply.
 
+## Image Studio improvements (planned, current milestone mapping)
+
+Source: [ADDENDUM-IMAGE-PLUS-2026-11-06.txt](roadmap/ADDENDUM-IMAGE-PLUS-2026-11-06.txt). Older release numbers resolve by milestone through the authoritative release map.
+
+- 1.7.2: IG-2 Photo culling and ratings.
+- 1.7.2: IG-4 Copy/paste and sync edits.
+- 1.7.2: IG-5 Before/after compare.
+- 1.7.2; 1.8.13 (suite export): IG-6 Metadata privacy on export (suite-wide rule; Video side lands in the Export release).
+- 1.7.2: IG-11 History snapshots.
+- 1.7.2: IG-14 Modern formats.
+- 1.7.3: IG-1 Local adjustment masks.
+- 1.8.12: IG-7 Social post templates and carousel splitter (Instagram post/story/carousel and other formats; split a wide image into slides with safe margins)..
+- 1.8.12: IG-8 Collage and grid maker (layouts, spacing, borders, auto-fill from a selection)..
+- 1.8.12: IG-12 Vector shape tools.
+- 1.8.12: IG-15 Pixel art mode.
+- 1.8.23: IG-9 Photo to motion.
+- 1.8.24: IG-3 AI culling.
+- 1.8.24: IG-10 Sky replacement.
+- 1.8.24: IG-13 Content credentials (C2PA) for AI-edited images, optional and off by default for non-AI edits; records which AI steps were applied..
+
+Non-destructive; originals preserved; shared foundations; local licence-checked labelled AI; protected catalogs/previews/masks/caches encrypted. All entries remain planned; no implemented journey is claimed.
+
 ## Release order
 
 ## Current release map (owner-approved smaller releases, 2026-11-06 02:30)
