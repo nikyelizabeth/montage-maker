@@ -12,6 +12,77 @@ If this file and the directive disagree about detail, the directive and the orig
 
 ## Release order
 
+## Current release map (owner-approved smaller releases, 2026-11-06 02:30)
+
+Documents/Image additions from [the approved addendum](roadmap/ADDENDUM-DOCS-IMAGE-2026-11-06.txt) remain planned and resolve by the current milestone map:
+
+- 1.6.13: DC-1 Script/screenplay mode.
+- 1.6.13: DC-2 Timecode links.
+- 1.6.13: DC-3 Lyrics mode.
+- 1.6.13: DC-4 Speaking-time estimate.
+- 1.6.13: DC-6 Outline sidebar.
+- 1.6.13: DC-8 Comments and suggestions.
+- 1.6.13: DC-9 Per-document version history.
+- 1.6.13: DC-10 Templates.
+- 1.6.13: DC-12 Embedded media.
+- 1.6.13: DC-13 Focus/typewriter mode..
+- 1.6.13: DC-14 Styled export.
+- 1.6.14: DC-5 Creator AI helpers.
+- 1.6.14: DC-11 Dictation.
+- 1.6.22: DC-7 Storyboard board.
+- 1.8.0: IM-2 Smart objects and smart filters (non-destructive scale/transform/effects, editable later; linked or embedded sources)..
+- 1.8.0: IM-3 Artboards and multi-size export.
+- 1.8.0: IM-14 Layer comps (saved visibility/position/style states)..
+- 1.8.0: IM-15 Colour tools.
+- 1.8.1: IM-5 Liquify and face-aware retouch + portrait touch-up presets (natural limits by default)..
+- 1.8.1: IM-6 Perspective warp and puppet warp..
+- 1.8.1: IM-7 Advanced brush engine.
+- 1.8.1: IM-10 Photo merges.
+- 1.8.2: IM-1 Thumbnail maker.
+- 1.8.2: IM-11 Animated images.
+- 1.8.2: IM-12 Mockups.
+- 1.8.2: IM-13 Print tools.
+- 1.8.4: IM-4 Generative fill/expand (licence-gated model or the user's provider; outputs labelled AI-generated)..
+- 1.8.4: IM-8 Recorded actions and batch processing (record steps, replay on many images)..
+- 1.8.4: IM-9 Full layered PSD import/export (layers, masks, text as far as a licence-clean library allows; unsupported features reported, never silently dropped)..
+
+[RELEASE-MAP.md](roadmap/RELEASE-MAP.md) is authoritative by milestone name. It supersedes every older numeric mapping below; published1.6.0-1.6.6 is unchanged. Owner split MIDI across1.6.7-1.6.9 and plugins across1.6.10-1.6.11; Combined is1.6.12, Documents1.6.13, final polish1.6.30. Full QA gates remain per release. Earlier plan task locations are historical; current planning queue numbers in the table win.
+
++| Version | Milestone | Status |
+|---|---|---|
+| 1.6.0-1.6.5 | Foundations, player, essential editing, Music Studio foundation | published |
+| 1.6.6 | Recording, audio editing, mixer base, encrypted takes | published 2026-11-06 |
+| 1.6.7 | MIDI recording + piano roll + built-in synth; crash diagnostics; versioned files + rolling backups | tasks 3410-3428 |
+| 1.6.8 | Quantize/groove, chord pads/scale lock/arp, sampler, drum rack, sample browser, mixer strip basics, clip gain, pan law, tuner/metronome | tasks 3430-3448 |
+| 1.6.9 | Patterns/arrangement, MIDI files, freeze/bounce, song format + stems, i18n foundation, 3-platform CI, Send feedback, demo, music journey 1 | tasks 3450-3499 |
+| 1.6.10 | Plugins: VST3 scan/quarantine, hosting, state/missing recovery, editor windows, strip inserts/sends/GR/phase/width, Linux guard, Linux + macOS (beta) downloads | tasks 3520-3559 |
+| 1.6.11 | Plugins pro: latency/CPU/PDC, automation, MIDI learn, MPE, time-stretch/pitch, vocal comping, monitoring/cue mixes/talkback | tasks 3560-3599 |
+| 1.6.12 | Mastering + music+video (Combined), key/chord/tempo detection, onboarding foundation, channel strip/multiband/snapshots/loudness targets/DME stems, loop library, stem exchange | PLAN 3600 |
+| (prototype) | GPU compositor feasibility (disabled; go/no-go before shared compositing) | PLAN 3650 |
+| 1.6.13 | Documents workspace + chord track/arranger + notation view | PLAN 3700 |
+| 1.6.14 | AI foundation (providers, model manager, upscaling, analysis cache, scene detection, local runtimes, smart search, audio-to-MIDI, drum replacement) | PLAN 3800 |
+| 1.6.15 | Capture engine | PLAN 3900 |
+| 1.6.16 | Shared colour model (+ lens correction, LUT export, RAW/HEIC) | PLAN 4000 |
+| 1.6.17 | Shared effects and motion library (+ graph editor, brand kit, particles/3D titles) | PLAN 4100 |
+| 1.6.18 | Shared layers, masks, compositing (+ adjustment layers) | PLAN 4200 |
+| 1.6.19 | Stabilization (no new features) | PLAN 4300 |
+| 1.6.20 | Advanced timeline part 1 (+ speed ramps, shortcut editor/keymaps) | PLAN 4400 |
+| 1.6.21 | Advanced timeline part 2 + multicam | PLAN 4450 |
+| 1.6.22 | Captions, text-based editing, podcast mode (+ translation, script-to-rough-cut) | PLAN 4500 |
+| 1.6.23 | Audio + Auto Montage (+ AI mix tools, audio quantize, creative effects, licence-gated AI music) | PLAN 4600 |
+| 1.6.24 | Advanced AI (+ morph cut, AI dubbing, AI routing, AI project actions) | PLAN 4700 |
+| 1.6.25 | Motion tracking + privacy redaction | PLAN 4800 |
+| 1.6.26 | Export, render queue, short-form toolkit, background/batch/network rendering | PLAN 4900 |
+| 1.6.27 | Connect: Explorer | PLAN 5000 |
+| 1.6.28 | Connect: Chrome + watch folders | PLAN 5050 |
+| 1.6.29 | Project management, review, archive, extensions API, template packs, OpenFX, shot lists, cloud backup | PLAN 5100 |
+| 1.6.30 | Final polish, hardware panels, audio description, full coverage audit | PLAN 5200 |
+| 1.7.0-1.7.3 | Live Studio | PLAN 5300-5600 |
+| 1.8.0-1.8.4 | Image Studio | PLAN 5700-6100 |
+| 1.9.x | Commercial readiness, 1.0 | PLAN 6200 |
+
+## Earlier suite-first maps and placements (superseded 2026-11-06 02:30)
+
 Suite-feature additions are preserved in [ADDENDUM-SUITE-FEATURES](roadmap/ADDENDUM-SUITE-FEATURES-2026-11-06.txt); original suite-order numbers below resolve by milestone through the current release map. All are planned:
 
 - 1.6.11: SF-4 Smart media search.
