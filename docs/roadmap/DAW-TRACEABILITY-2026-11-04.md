@@ -110,7 +110,7 @@ The latest owner additions explicitly retain 1.6.7 MIDI/MX/MU/PQ, 1.6.8 plugins 
 | `3410-DAW-D0-midi-event-model-and-operation-contracts.md` | DAW-D0 | MIDI event model and operation contracts |
 | `3411-DAW-D1-midi-protocol-and-native-bounded-event-queue.md` | DAW-D1 | MIDI protocol and native bounded event queue |
 | `3412-DAW-D2-midi-device-input-and-output.md` | DAW-D2 | MIDI device input and output |
-| `3413-DAW-D3-midi-recording-overdub-and-punch.md` | DAW-D3 | MIDI recording overdub and punch |
+| `3413-DAW-D3-midi-recording-overdub-and-punch.md` | DAW-D3 | Partial: conversion, encrypted journal, retained native drain, dormant capture and generation-checked replay; production authority/lifecycle, loop/locate and recovery UI remain gated in DAW-D3f. See spec/2026-11-06-midi-replay.md. |
 | `3420-DAW-D4-piano-roll-notes-and-velocity.md` | DAW-D4 | Piano Roll notes and velocity |
 | `3421-DAW-D5-controller-lanes-and-midi-event-list.md` | DAW-D5 | Controller lanes and MIDI event list |
 | `3422-DAW-D6-quantize-humanize-swing-and-groove.md` | DAW-D6 | Quantize humanize swing and groove |

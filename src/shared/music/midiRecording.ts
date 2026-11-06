@@ -53,7 +53,7 @@ export function buildMidiTake(packets: readonly RecordedMidiPacket[], window: Mi
     let events: MidiControl[] = []
     const pending = new Map<string, Queue>()
     const chased = new Map<string, MidiControl>()
-    const pedals = new Map<number, number>()
+    const pedals = new Map<string, { inputId: string; channel: number; value: number }>()
     let unmatchedOffs = 0, closedAtEnd = 0, outsideWindow = 0, sysexBytes = 0
     const addControl = (event: MidiControl): void => {
       requireValue(events.length < MIDI_DATA_CAPS.events, 'MIDI take exceeds controller cap')
@@ -102,8 +102,7 @@ export function buildMidiTake(packets: readonly RecordedMidiPacket[], window: Mi
       else if (kind === 0xd0) event = { ...base, type: 'channelPressure', value: b[1] }
       else if (kind === 0xe0) event = { ...base, type: 'pitchBend', value: b[1] + b[2] * 128 }
       else throw new Error('Unsupported MIDI message; original capture must be retained')
-      if (kind === 0xb0 && b[1] === 64) pedals.set(channel, b[2])
-      if (kind === 0xb0 && b[1] === 121) pedals.set(channel, 0)
+      if (kind === 0xb0 && [64, 121].includes(b[1])) pedals.set(JSON.stringify([packet.inputId, channel]), { inputId: packet.inputId, channel, value: b[1] === 64 ? b[2] : 0 })
       if (packet.sample < window.startSample) {
         if (event.type !== 'sysex') chased.set(JSON.stringify([packet.inputId, channel, event.type, event.number ?? 0]), { ...event, tick: 0, chased: true })
       } else if (packet.sample <= window.endSample) addControl(event)
@@ -118,7 +117,7 @@ export function buildMidiTake(packets: readonly RecordedMidiPacket[], window: Mi
       if (note.packet.sample < window.endSample) closedAtEnd++
     }
     // A retained pedal-down must not leave playback held beyond this completed take.
-    for (const [channel, value] of pedals) if (value >= 64) addControl({ id: `pedal-end-${channel}`, tick: lengthTicks, channel, type: 'cc', number: 64, value: 0, generated: true, closedBy: window.endReason })
+    for (const [index, pedal] of [...pedals.values()].entries()) if (pedal.value >= 64) addControl({ id: `pedal-end-${index}`, tick: lengthTicks, inputId: pedal.inputId, channel: pedal.channel, type: 'cc', number: 64, value: 0, generated: true, closedBy: window.endReason })
     notes.sort((a, b) => a.tick - b.tick || Number(a.id.slice(2)) - Number(b.id.slice(2)))
     const clip: MidiClip = { id: window.clipId, trackId: window.trackId, startTick, lengthTicks, notes, events,
       recording: { formatVersion: 1, startSample: window.startSample, endSample: window.endSample, endReason: window.endReason, interrupted: ['disconnect', 'overflow', 'recovery'].includes(window.endReason), unmatchedOffs, closedAtEnd, outsideWindow } }

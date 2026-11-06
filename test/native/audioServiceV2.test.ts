@@ -16,6 +16,8 @@ import { parseMidiInputLease } from '../../src/shared/midiInputCapture'
 import { parseMidiClockAnchor, midiInputSample } from '../../src/shared/midiClock'
 import { MidiRecordingJournal, recoverMidiJournal, midiJournalPath } from '../../src/main/midiRecordingStore'
 import { MidiRecordingCapture } from '../../src/main/midiRecordingCapture'
+import { planMidiJournalReplay } from '../../src/main/midiRecordingReplay'
+import { applyMusicCommand, emptyMusicSection } from '../../src/shared/music/model'
 
 const opts = nativeServiceOptions([devServiceBinaryPath(process.cwd())], fs.existsSync)
 const skip = opts ? false : 'native binary not built (npm run build:native)'
@@ -34,7 +36,7 @@ test('single-pass main capture controller uses actual native input and encrypted
     await req({ type: 'midiInputSelect', ids: [inputId] })
     await capture.start({
       current: () => true,
-      context: { formatVersion: 1, projectToken: 'private-controller-native', sampleRate: 48000, tempo: { tempo: [{ tick: 0, bpm: 120 }], sig: [{ bar: 1, num: 4, den: 4 }] }, projectStartSample: 24000, routes: [{ inputId, trackId: 'keys' }] },
+      context: { formatVersion: 1, projectToken: 'private-controller-native', projectGeneration: 4, sampleRate: 48000, tempo: { tempo: [{ tick: 0, bpm: 120 }], sig: [{ bar: 1, num: 4, den: 4 }] }, projectStartSample: 24000, routes: [{ inputId, trackId: 'keys' }] },
       open: context => MidiRecordingJournal.create(root, id, scope, context)
     })
     await req({ type: 'midiInputInject', deviceId: inputId, messages: [[0x90, 60, 100], [0xb0, 64, 127]] })
@@ -47,6 +49,12 @@ test('single-pass main capture controller uses actual native input and encrypted
     const packets = recovered.records.flatMap(r => r.type === 'packets' ? r.packets : [])
     assert.deepEqual(packets.map(p => p.bytes), [[0x90, 60, 100], [0xb0, 64, 127], [0x80, 60, 20], [0xb0, 64, 0]])
     assert.ok(packets.every(p => p.sample >= recovered.context!.outputStartSample))
+    const section = { ...emptyMusicSection(), tracks: [{ id: 'keys', type: 'instrument', name: 'Native replay', gainDb: 0, pan: 0, mute: false, solo: false }] }
+    const plan = planMidiJournalReplay(recovered, { projectToken: 'private-controller-native', projectGeneration: 4, music: section }, () => 'native-replayed-clip')
+    assert.ok(plan.ok); assert.equal(plan.clips, 1)
+    const placed = applyMusicCommand(section, plan.command); assert.ok(placed.ok)
+    assert.equal(placed.section.midi!.clips[0].notes[0].pitch, 60)
+    assert.equal(placed.section.midi!.clips[0].events.some(event => event.type === 'cc' && event.number === 64), true)
     assert.equal((await req({ type: 'midiInputLease', deviceId: inputId }))!.leaseId, 0)
     await assert.rejects(capture.start({ current: () => true, context: recovered.context!, open: async () => { throw new Error('must not reopen') } }), /already owns/)
     assert.equal(fs.readFileSync(midiJournalPath(root, id)).includes(Buffer.from('private-controller-native')), false)

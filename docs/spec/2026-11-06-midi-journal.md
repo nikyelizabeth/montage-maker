@@ -12,6 +12,8 @@ Recovery streams bounded frames, retries short reads, checks expected protection
 
 Caller requirements: select root and protection through existing authorized per-profile/project services, never renderer-provided arbitrary paths; validate the project token/generation before placement; run safe-stop/drain/flush before normal lock/logout/quit key removal; retain raw data on every failure; split loop/locate clocks into explicit passes; never call this from an audio/MIDI real-time callback. Context alone is not permission to resolve media or choose another profile. No plaintext protected cache/temp/index or cross-profile dedupe.
 
+D3e adds optional validated `projectGeneration` and `punchWindow` to frozen context. Missing generation in older journals remains readable without migration, but the dormant [replay planner](2026-11-06-midi-replay.md) refuses automatic placement. This does not supply central production authority.
+
 Evidence: isolated filesystem tests cover plain/encrypted ordered batches/pass/end, encryption marker scans, missing/wrong key/domain, lock during recovery, truncation/tampering/foreign/reordered/future records, actual Node child-process kill after durable acknowledgement, and injected disk-full after a partial real write. These are not power-loss/VM-reset/hardware soak or a real native MIDI input recording run. Filesystem fsync acknowledgement is the measured software boundary; physical storage durability remains subject to the actual platform/device and later torture lab.
 
 ## D3b retained native drain checkpoint

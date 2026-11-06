@@ -50,6 +50,16 @@ test('pedal is retained as control, physical note length stays short and held pe
   assert.equal(result.clip.events[1].generated, true)
 })
 
+test('merged inputs keep independent pedal state and generate scoped releases at the take end', () => {
+  for (const release of [64, 121]) {
+    const result = made([packet(0, [0xb0, 64, 127], 'input-A'), packet(1000, [0xb0, release, 0], 'input-B'), packet(2000, [0xb1, 64, 127], 'input-B')])
+    assert.deepEqual(result.clip.events.filter(e => e.generated).map(e => [e.inputId, e.channel, e.number, e.value, e.tick]), [['input-A', 0, 64, 0, 960], ['input-B', 1, 64, 0, 960]])
+    assert.equal(new Set(result.clip.events.map(e => e.id)).size, result.clip.events.length)
+  }
+  const reset = made([packet(0, [0xb0, 64, 127], 'input-A'), packet(1000, [0xb0, 121, 0], 'input-A')])
+  assert.equal(reset.clip.events.some(e => e.generated), false)
+})
+
 test('all-notes/all-sound-off closes only the matching input channel', () => {
   const result = made([packet(0, [0x90, 60, 100]), packet(0, [0x91, 61, 100]), packet(0, [0x90, 62, 100], 'other'), packet(12000, [0xb0, 123, 0]), packet(24000, [0xb1, 120, 0])])
   assert.equal(result.clip.notes.find(n => n.pitch === 60)?.closedBy, 'allNotesOff')

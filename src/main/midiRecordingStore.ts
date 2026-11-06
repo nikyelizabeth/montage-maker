@@ -16,6 +16,9 @@ export interface MidiJournalContext {
   formatVersion: 1; projectToken: string; sampleRate: number; tempo: TempoMapData
   outputStartSample: number; projectStartSample: number
   routes: { inputId: string; trackId: string }[]
+  /** Required by production placement; old experiment journals without it remain recoverable, never auto-placed. */
+  projectGeneration?: number
+  punchWindow?: { startSample: number; endSample: number }
   [unknown: string]: unknown
 }
 export type MidiJournalRecord =
@@ -42,9 +45,11 @@ function ownScope(scope: MidiJournalProtection): MidiJournalProtection {
   checkScope(scope)
   return scope.protected ? { protected: true, domain: scope.domain, key: scope.key } : { protected: false }
 }
-function checkedContext(value: unknown): MidiJournalContext {
+export function validateMidiJournalContext(value: unknown): MidiJournalContext {
   need(object(value) && value.formatVersion === 1 && isMusicId(value.projectToken), 'Unsupported MIDI context or project identity')
   need((SAMPLE_RATES as readonly unknown[]).includes(value.sampleRate) && isSample(value.outputStartSample) && isSample(value.projectStartSample), 'Invalid MIDI context clock')
+  need(value.projectGeneration === undefined || (typeof value.projectGeneration === 'number' && Number.isSafeInteger(value.projectGeneration) && value.projectGeneration >= 0), 'Invalid MIDI project generation')
+  if (value.punchWindow !== undefined) need(object(value.punchWindow) && isSample(value.punchWindow.startSample) && isSample(value.punchWindow.endSample) && value.punchWindow.endSample > value.punchWindow.startSample, 'Invalid MIDI frozen punch window')
   new TempoMap(value.tempo as TempoMapData, value.sampleRate as number)
   need(Array.isArray(value.routes) && value.routes.length > 0 && value.routes.length <= 32, 'Invalid MIDI input route count')
   const routes = new Set<string>()
@@ -58,7 +63,7 @@ interface Progress { count: number; lastSample: number; pass: number; ended: boo
 function validateRecord(record: unknown, sequence: number, progress: Progress): void {
   need(sequence < MAX_RECORDS, 'MIDI journal exceeds record budget; retain this take')
   need(object(record) && typeof record.type === 'string' && !progress.ended, 'MIDI journal is ended or record is invalid')
-  if (sequence === 0) { need(record.type === 'begin', 'MIDI journal needs context first'); checkedContext(record.context); return }
+  if (sequence === 0) { need(record.type === 'begin', 'MIDI journal needs context first'); validateMidiJournalContext(record.context); return }
   switch (record.type) {
     case 'packets': {
       need(Array.isArray(record.packets) && record.packets.length > 0 && record.packets.length <= 128, 'Invalid MIDI journal packet batch')
@@ -138,9 +143,9 @@ export class MidiRecordingJournal {
 
   static async create(root: string, id: string, scope: MidiJournalProtection, context: MidiJournalContext): Promise<MidiRecordingJournal> {
     const protection = ownScope(scope)
-    checkedContext(context)
+    validateMidiJournalContext(context)
     const snapshot = JSON.parse(JSON.stringify(context)) as MidiJournalContext
-    checkedContext(snapshot)
+    validateMidiJournalContext(snapshot)
     const filePath = midiJournalPath(root, id)
     await mkdir(root, { recursive: true, mode: 0o700 })
     const file = await open(filePath, 'wx', 0o600)

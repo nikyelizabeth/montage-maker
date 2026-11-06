@@ -11,7 +11,7 @@ import { midiInputSample, parseMidiClockAnchor } from '../shared/midiClock'
 export interface MidiCaptureGrant {
   /** Host validates profile, project generation, armed routes, protection and current transport/pass. */
   current: () => boolean
-  context: Pick<MidiJournalContext, 'formatVersion' | 'projectToken' | 'sampleRate' | 'tempo' | 'projectStartSample' | 'routes'>
+  context: Pick<MidiJournalContext, 'formatVersion' | 'projectToken' | 'sampleRate' | 'tempo' | 'projectStartSample' | 'routes' | 'projectGeneration' | 'punchWindow'>
   /** Authorized main host chooses root/protection; the capture controller never receives paths or keys. */
   open: (context: MidiJournalContext) => Promise<MidiRecordingJournal>
 }
