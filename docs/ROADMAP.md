@@ -12,6 +12,49 @@ If this file and the directive disagree about detail, the directive and the orig
 
 ## Release order
 
+Suite-feature additions are preserved in [ADDENDUM-SUITE-FEATURES](roadmap/ADDENDUM-SUITE-FEATURES-2026-11-06.txt); original suite-order numbers below resolve by milestone through the current release map. All are planned:
+
+- 1.6.11: SF-4 Smart media search.
+- 1.6.13: SF-11 Lens correction.
+- 1.6.13: SF-12 LUT creation/export.
+- 1.6.13: SF-15 RAW and HEIC stills.
+- 1.6.14: SF-2 Keyframe graph editor.
+- 1.6.14: SF-8 Brand kit.
+- 1.6.14: SF-18 Particles and simple 3D titles.
+- 1.6.15: SF-3 Adjustment layers.
+- 1.6.17: SF-1 Speed ramps and time remapping.
+- 1.6.17: SF-7 Keyboard shortcut editor + keymap presets.
+- 1.6.19: SF-5 Caption/subtitle translation.
+- 1.6.19: SF-9 Script-to-rough-cut.
+- 1.6.20: SF-26 AI music generation (gated).
+- 1.6.21: SF-10 Morph cut / jump-cut smoothing for talking-head footage (local model or flow-based), previewed, with fallback to a dissolve..
+- 1.6.21: SF-17 AI dubbing.
+- 1.6.23: SF-6 Short-form toolkit.
+- 1.6.23: SF-13 Background rendering.
+- 1.6.23: SF-16 Batch processing.
+- 1.6.23: SF-30 Network rendering (stretch; may be split out).
+- 1.6.26: SF-14 Template packs.
+- 1.6.26: SF-25 OpenFX video plugins.
+- 1.6.26: SF-27 Shot list and call sheets.
+- 1.6.26: SF-31 Optional encrypted cloud backup.
+- 1.6.27: SF-24 Hardware editing panels.
+- 1.6.27: SF-29 Audio description track.
+- 1.7.1: SF-20 Stream chat overlay and alerts using platform APIs and user login; tokens only in OS keyring..
+- 1.7.1: SF-28 Scheduled streams and recordings..
+- 1.7.2: SF-19 Remote guests via WebRTC; explicit join approval and encrypted transport; recording notice..
+- 1.7.2: SF-21 Instant replay/clip buffer with RAM/disk budget and protected encryption..
+
+## Future plans (not scheduled)
+
+Owner approval is required before scheduling [these future ideas](roadmap/FUTURE-PLANS.md). They are preserved, not part of any release gate:
+
+- FP-22: Phone companion app; owner store accounts required.
+- FP-23: Phone/tablet remote control with explicit local pairing.
+- FP-32: Marketplace after licensing/payment/moderation policy.
+- FP-33: Community plugin/extension gallery after signing/review policy.
+
+## Current and historical release maps
+
 Additional owner-approved [mixer/audio](roadmap/ADDENDUM-AUDIO-MIXER-2026-11-06.txt) and [music/feedback/demo](roadmap/ADDENDUM-MUSIC-EXTRAS-2026-11-06.txt) requirements (2026-11-06) are additive and keep the suite-first numbers:
 
 - 1.6.7: MX-1 Mixer strip basics.
