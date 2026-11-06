@@ -17,7 +17,7 @@
 import { mkdir, open, readdir, readFile, rename, rm, stat, writeFile, type FileHandle } from 'node:fs/promises'
 import path from 'node:path'
 import { randomBytes } from 'node:crypto'
-import { decryptBuffer, encryptBuffer } from './crypto'
+import { decryptBuffer, encryptBuffer, isEncryptedBuffer } from './crypto'
 import { ChunkedWriter } from './chunked'
 import { wavHeader } from '../shared/audioRender'
 
@@ -61,6 +61,7 @@ export interface TrackScan {
   /** Bytes after the last good record (a cut-off or damaged tail); 0 when the file ends cleanly. */
   damagedBytes: number
   problem?: string
+  encrypted?: boolean
 }
 
 export interface RecoverableTake {
@@ -326,8 +327,12 @@ export class RecordingStore {
       res.problem = 'The recording file header is damaged.'
       return res
     }
-    const prot = j?.protected ?? false
-    const key = prot ? this.protectionKey(j) : null
+    const length = data.length >= HEADER + 4 ? data.readUInt32LE(HEADER) : 0
+    const encrypted = length <= MAX_BODY && isEncryptedBuffer(data.subarray(HEADER + 4, HEADER + 4 + length))
+    res.encrypted = encrypted
+    const prot = j?.protected ?? encrypted
+    const legacy = this.protection()
+    const key = j ? this.protectionKey(j) : legacy.protected ? legacy.key() : null
     let pos = HEADER
     for (;;) {
       if (pos === data.length) break
@@ -445,16 +450,26 @@ export class RecordingStore {
       const p = this.protection()
       if (!p.protected || p.domain !== j.domain || !p.key()) throw new Error('This recording is in a locked profile.')
     }
-    await mkdir(destDir, { recursive: true })
     const files: string[] = []
     const names = (await readdir(dir)).map((n) => TRACK_RE.exec(n)).filter((m): m is RegExpExecArray => !!m).map((m) => Number(m[1])).sort((a, b) => a - b)
+    const scans = j ? [] : await Promise.all(names.map((t) => this.scanTrack(dir, t, null)))
+    const legacyProtected = scans.some((track) => track.encrypted)
+    if (legacyProtected && scans.some((track) => !track.encrypted && track.records > 0)) {
+      throw new Error('The recording contains tracks with inconsistent protection.')
+    }
+    const protection = this.protection()
+    if (legacyProtected && (!protection.protected || !protection.key() || !scans.some((track) => track.encrypted && track.records > 0))) {
+      throw new Error('The protected recording cannot be recovered with the current profile key.')
+    }
+    await mkdir(destDir, { recursive: true })
     for (const t of names) {
+      if (legacyProtected && !scans.find((track) => track.track === t)?.encrypted) continue
       const tr = await this.readTrack(id, t)
       if (!tr || tr.samples.length === 0) continue
       const file = path.join(destDir, `${name.replace(/[\\/:*?"<>|]/g, '_')}-track${t + 1}.wav`)
       const head = wavHeader(tr.channels, tr.sampleRate, 32, tr.samples.length / tr.channels)
       const body = Buffer.from(tr.samples.buffer, tr.samples.byteOffset, tr.samples.byteLength)
-      if (j?.protected) {
+      if (j?.protected || legacyProtected) {
         const p = this.protection()
         if (!p.protected) throw new Error('This recording is in a locked profile.')
         const key = p.key()
@@ -476,9 +491,9 @@ export class RecordingStore {
       files.push(file)
     }
     // A missing or damaged journal is replaced by one rebuilt from the track headers, so the take is not offered again.
-    const first = names.length ? await this.scanTrack(dir, names[0]!, null) : null
+    const first = scans.find((track) => track.channels > 0 && (!legacyProtected || track.encrypted))
     const rebuilt: TakeJournal | null = !j && first && first.channels > 0
-      ? { format: 1, id, createdAt: Date.now(), sampleRate: first.sampleRate, startPosition: 0, channels: names.map(() => first.channels), protected: false, state: 'recovered' }
+      ? { format: 1, id, createdAt: Date.now(), sampleRate: first.sampleRate, startPosition: 0, channels: names.map((track) => scans.find((scan) => scan.track === track)?.channels || first.channels), protected: legacyProtected, ...(legacyProtected && protection.protected ? { domain: protection.domain } : {}), state: 'recovered' }
       : null
     if (j) await writeAtomic(path.join(dir, 'take.json'), JSON.stringify({ ...j, state: 'recovered' }))
     else if (rebuilt) await writeAtomic(path.join(dir, 'take.json'), JSON.stringify(rebuilt))

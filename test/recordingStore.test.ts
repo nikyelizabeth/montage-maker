@@ -270,3 +270,33 @@ test('take marks: an unfinished or protected take is never turned into plain fil
     rmSync(work, { recursive: true, force: true })
   }
 })
+
+test('rebuilding a missing protected take journal preserves its domain and seals recovered audio', async () => {
+  const work = mkdtempSync(path.join(tmpdir(), 'mm-rec-rebuild-'))
+  try {
+    const key = randomBytes(32)
+    const domain = randomBytes(16).toString('hex')
+    let unlocked = true
+    const store = new RecordingStore(work, () => ({ protected: true, domain, key: () => unlocked ? key : null }))
+    const take = await store.begin({ sampleRate: 48000, channels: [1], startPosition: 0 })
+    await take.write(0, 0, new Float32Array([0.25, 0.5]))
+    await take.abandon()
+    const journal = path.join(work, take.id, 'take.json')
+    rmSync(journal)
+    const dest = path.join(work, 'out')
+    unlocked = false
+    assert.equal((await store.scan())[0]?.locked, true)
+    await assert.rejects(store.keep(take.id, dest), /profile key/)
+    assert.equal(existsSync(dest), false)
+    unlocked = true
+    const [file] = await store.keep(take.id, dest)
+    assert.ok(file)
+    assert.notEqual(readFileSync(file).subarray(0, 4).toString(), 'RIFF')
+    const rebuilt = parseJournal(readFileSync(journal, 'utf8'), take.id)
+    assert.equal(rebuilt?.protected, true)
+    assert.equal(rebuilt?.domain, domain)
+    assert.deepEqual(Array.from((await store.readTrack(take.id, 0))!.samples), [0.25, 0.5])
+  } finally {
+    rmSync(work, { recursive: true, force: true })
+  }
+})
