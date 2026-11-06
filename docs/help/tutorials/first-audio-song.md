@@ -1,0 +1,14 @@
+# Make a first audio song
+
+This tutorial covers currently usable parts of J1: create a song, add existing audio, play/edit, basic balance, save/reopen and WAV export. It does not complete mastering, MIDI instruments, artwork, protected-take placement or a synchronized music video.
+
+1. Use an original/licence-free WAV you can keep in place. The repository benchmark marker WAV is suitable for checking steps, but is a synthetic tone, not a musical demo.
+2. Choose **New Music Project** and create it. Open audio device setup if output is not ready.
+3. Choose **Add audio…**. Play with **Space**. Select/move/trim the clip with Snap as needed; try Undo once to verify the change is reversible.
+4. Set basic track/Master gain and pan/mute/solo. Do not expect hidden insert/routing controls to work.
+5. Save, close and reopen. Verify the clip, source and settings remain. Keep original audio files; ordinary imports reference them.
+6. Use [Mix as WAV](../music/export-wav.md), follow Jobs and listen/check the output. A saved unsupported-processing warning is a refusal, not a successful empty mix.
+
+To record, follow [recording and recovery](../music/recording.md) with a real input and its stated limits. Prefer Keep recovered audio after interruption. Protected takes remain encrypted but cannot yet be placed; never convert to plaintext as a workaround.
+
+Current three-level complexity is planned. See the real [starter screenshot](../music/basics.md) and [export-refusal screenshot](../music/export-wav.md). These are harness images, not a claim this entire tutorial passed a timed real-musician journey. Stage pass/time/hash/UX evidence is collected by the future J1 harness.

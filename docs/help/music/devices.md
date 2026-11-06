@@ -1,0 +1,24 @@
+# Choose audio and MIDI devices
+
+Audio device setup chooses the input/output used by Music Studio. Development MIDI setup selects explicit ports; a port connection alone does not provide an instrument or durable MIDI recording.
+
+## Use it
+
+1. Open **Audio device setup…** from the Music view/menu. Choose the available backend/output/input, sample rate and buffer settings, then apply/open as offered.
+2. Read the actual device/latency status. Some drivers use a fixed actual buffer/rate; requested values do not guarantee lower latency.
+3. For MIDI development controls, select named inputs/outputs and choose **Connect selected inputs/outputs** explicitly. **Refresh MIDI devices** updates discovery; **Disconnect** closes the chosen ports. Missing saved ports do not silently connect another device.
+4. Dedicate output ports to this app: MIDI cancellation/Stop/close attempts all-channel sustain/all-notes/all-sound reset. Do not share a port with another active performance that must keep sounding.
+
+## Shortcuts
+
+No dedicated device-setup shortcut is registered. Use the working menu/control; MIDI connection requires explicit user action.
+
+## Limits and troubleshooting
+
+Windows WASAPI has recorded service tests. ASIO is not enabled in the current native build; do not assume the label of another backend means it ships here. Physical MIDI timing/loopback and macOS/Linux are untested. Driver acceptance of a reset is not proof a physical synth received it. There is no automatic reconnect or silent port fallback; reconnect deliberately after device/lock changes.
+
+Protected preferences are encrypted and real ports close at lock/decoy transitions. A locked profile cannot use real-profile MIDI settings. If no device appears, verify OS availability and Refresh; do not install a driver or accept a licence just to dismiss an error without the owner's normal setup decision. Device setup does not complete MIDI instrument/piano-roll features.
+
+## Interface levels and evidence
+
+Use current controls; full three-level UI is planned. MIDI port pages describe the1.6.7 development foundation rather than claiming released1.6.6 MIDI recording. Prior real-app port harness checks are recorded in the task log; the general [Music screenshot](basics.md) shows the setup entry point. Physical device validation remains outstanding.

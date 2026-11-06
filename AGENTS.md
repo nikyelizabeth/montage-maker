@@ -17,3 +17,5 @@ Read docs/MAP.md and the README/contract for every module you will touch before 
 - Never quarantine security, data-integrity, encryption, project-recovery or recording-safety tests.
 
 New UI follows docs/spec/ux-guidelines.md and reuses shared components/design tokens; studio variants need a written reason and consistency QA.
+
+A user-visible feature is not done without its current docs/help page and real app-harness screenshots where relevant; each newly possible journey stage ships a truthful tutorial (HD-1/2).
