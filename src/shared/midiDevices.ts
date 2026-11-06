@@ -4,6 +4,21 @@ export interface MidiDeviceList { inputs: MidiDeviceInfo[]; outputs: MidiDeviceI
 export interface MidiSelection { inputs: string[]; outputs: string[]; [unknown: string]: unknown }
 export interface MidiInputStream extends MidiDeviceInfo { selected: boolean; open: boolean; capturing: boolean; interrupted: boolean; pending: boolean; accepted: number; unsupported: number; refused: number }
 export interface MidiInputState { streams: MidiInputStream[] }
+export interface MidiOutputStream extends MidiDeviceInfo { handle: number; selected: boolean; open: boolean; failed: boolean; delivered: number; refused: number; panicGeneration: number; maxLatenessNs: number }
+export interface MidiOutputState { streams: MidiOutputStream[]; generation: number }
+export function parseMidiOutputState(raw: unknown): MidiOutputState | null {
+  if (!raw || typeof raw !== 'object') return null
+  const state = raw as MidiOutputState
+  if (!Array.isArray(state.streams) || state.streams.length > 4096 || !Number.isSafeInteger(state.generation) || state.generation < 1) return null
+  const ids = new Set<string>(), handles = new Set<number>()
+  for (const s of state.streams) {
+    if (!s || !validMidiDeviceId(s.id) || !text(s.name, MIDI_DEVICE_CAPS.nameLength) || ids.has(s.id) || handles.has(s.handle) || !Number.isInteger(s.handle) || s.handle < 1 || s.handle >= 4096) return null
+    ids.add(s.id); handles.add(s.handle)
+    for (const k of ['selected', 'open', 'failed'] as const) if (typeof s[k] !== 'boolean') return null
+    for (const k of ['delivered', 'refused', 'panicGeneration', 'maxLatenessNs'] as const) if (!Number.isSafeInteger(s[k]) || s[k] < 0) return null
+  }
+  return state
+}
 export const MIDI_DEVICE_CAPS = { listed: 4096, idLength: 1024, nameLength: 256 } as const
 const text = (v: unknown, max: number): v is string => typeof v === 'string' && v.length > 0 && v.length <= max && !/[\x00-\x1f\x7f]/.test(v)
 export const validMidiDeviceId = (v: unknown): v is string => text(v, MIDI_DEVICE_CAPS.idLength)

@@ -62,6 +62,13 @@ int main()
     Observed readback;
     check (handoff.popObserved (readback) && readback.event.id == 99 && readback.offset == 0);
     check (handoff.outputClock() == 64 && allocations.load() == beforeHandoff);
+    InputQueue<Event, 1024> workerQueue;
+    Event routed { 64, 1, 101, Kind::NoteOn, 0, 60, 100 };
+    check (handoff.pushBatch (&routed, 1));
+    const auto beforeRoute = allocations.load();
+    handoff.process (64, false, [&] (const Event& event, int offset) noexcept { check (offset == 0 && workerQueue.push (event)); });
+    Event sent;
+    check (workerQueue.pop (sent) && sent.id == 101 && allocations.load() == beforeRoute);
     Queue cancellation;
     Event future { 1000000, 1, 1, Kind::NoteOn, 0, 60, 100 };
     check (cancellation.pushBatch (&future, 1));
@@ -71,7 +78,7 @@ int main()
     count = 0;
     cancellation.dispatch (64, 64, [&] (const Event& e, int offset) noexcept { check (e.id == 2 && offset == 0); ++count; });
     check (count == 1 && cancellation.cancelledEvents() == 1);
-    Event staleObserved { 64, 1, 100, Kind::NoteOn, 0, 60, 100 };
+    Event staleObserved { 128, 1, 100, Kind::NoteOn, 0, 60, 100 };
     check (handoff.pushBatch (&staleObserved, 1));
     handoff.process (64, true);
     const auto newGeneration = handoff.cancel();

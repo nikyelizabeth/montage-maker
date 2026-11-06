@@ -57,6 +57,6 @@ export function MidiInputsSetup(): React.JSX.Element {
       <button disabled={busy} onClick={() => void load()}>Refresh MIDI devices</button>
     </div>
     {streams.map(stream => <p key={stream.id} data-testid="midi-stream-state">{stream.name}: {stream.interrupted ? 'Interrupted — queued events are kept; reconnect after recovery' : stream.open ? 'Connected' : 'Disconnected'} · {stream.accepted} messages · {stream.capturing ? 'Capture active' : 'Recording off'}{stream.unsupported ? ` · ${stream.unsupported} unsupported messages` : ''}</p>)}
-    <p className="mu-note">MIDI output scheduling and MIDI recording controls are not available yet. Input activity alone never creates a recording.</p>
+    <p className="mu-note">MIDI recording controls are not available yet. Input activity alone never creates a recording.</p>
   </section>
 }

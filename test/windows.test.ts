@@ -179,7 +179,7 @@ test('DAW-C10: a view may invoke audio:transport (play/stop/locate/loop only) an
   for (const ch of ['audio:transportReports', 'audio:open', 'audio:close', 'audio:devices', 'audio:backends', 'audio:tone', 'audio:setup', 'audio:savePrefs', 'audio:playback:sync', 'audio:playback:import', 'audio:playback:peaks', 'audio:render:start', 'audio:rec:start', 'audio:rec:stop', 'audio:rec:configure', 'audio:rec:keep', 'audio:rec:discard', 'audio:measure', 'audio:diagnostics'])
     for (const id of [2, 3, 4]) assert.ok(r.refusal(from(id), ch, 'invoke'), `${ch} from ${id}`)
   assert.equal(r.refusal(from(1), 'audio:open', 'invoke'), null, 'the editor keeps everything')
-  for (const channel of ['audio:midi:devices', 'audio:midi:setup', 'audio:midi:selectInputs', 'audio:midi:disconnectInputs', 'audio:midi:inputState', 'audio:midi:debugInput']) {
+  for (const channel of ['audio:midi:devices', 'audio:midi:setup', 'audio:midi:selectInputs', 'audio:midi:disconnectInputs', 'audio:midi:inputState', 'audio:midi:debugInput', 'audio:midi:selectOutputs', 'audio:midi:disconnectOutputs', 'audio:midi:outputState']) {
     assert.equal(r.refusal(from(1), channel, 'invoke'), null)
     for (const id of [2, 3, 4]) assert.ok(r.refusal(from(id), channel, 'invoke'), `${channel} stays editor-only`)
   }

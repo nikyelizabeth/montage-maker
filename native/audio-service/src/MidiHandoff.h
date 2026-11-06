@@ -1,4 +1,4 @@
-// Callback handoff plus bounded test observer; no production MIDI consumer is claimed.
+// Callback handoff to registered consumers plus a bounded test observer.
 #pragma once
 #include "MidiQueue.h"
 namespace mmmidi
@@ -15,11 +15,12 @@ public:
     uint64_t cancel() noexcept { return queue.cancel(); }
     bool pushBatch (const Event* events, size_t count) noexcept { return queue.pushBatch (events, count); }
     // Called only by the actual audio/null callback. The debug observer is fixed-size and lock-free.
-    void process (int frames, bool observe) noexcept
+    template <typename Consumer> void process (int frames, bool observe, Consumer&& consumer) noexcept
     {
         const auto start = clock.load (std::memory_order_relaxed);
         appliedGeneration.store (queue.generation(), std::memory_order_release);
         queue.dispatch (int64_t (start), frames, [&] (const Event& e, int offset) noexcept {
+            consumer (e, offset);
             if (! observe) return;
             const auto w = observerWrite.load (std::memory_order_relaxed), r = observerRead.load (std::memory_order_acquire);
             if (uint32_t (w - r) == kCapacity) { observerOverflow.fetch_add (1, std::memory_order_relaxed); return; }
@@ -28,6 +29,7 @@ public:
         });
         clock.store (start + uint64_t (frames), std::memory_order_release);
     }
+    void process (int frames, bool observe) noexcept { process (frames, observe, [] (const Event&, int) noexcept {}); }
     // Control thread only; serialization/allocating JSON happens after this copy, outside the callback.
     bool popObserved (Observed& result) noexcept
     {

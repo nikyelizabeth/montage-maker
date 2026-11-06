@@ -24,6 +24,7 @@
 #include "RecEngine.h"
 #include "MidiHandoff.h"
 #include "MidiPortInput.h"
+#include "MidiOutputManager.h"
 
 #include <algorithm>
 #include <atomic>
@@ -80,6 +81,7 @@ int64_t hostNowNs() noexcept
 // Lowest protocol version that understands a request (src/shared/audioProtocol.ts requiredVersion()).
 int requiredVersion (const juce::String& t)
 {
+    if (t.startsWith ("midiOutput") || t == "midiClock") return 6;
     if (t == "midiBatch" || t == "midiStatus" || t == "midiTestRead" || t == "midiDevices" || t == "midiCancel") return 6;
     if (t == "midiInputSelect" || t == "midiInputState" || t == "midiInputPull" || t == "midiInputInject" || t == "midiInputCapture" || t == "midiInputDisconnect") return 6;
     static const char* v5[] = { "recConfigure", "recTrack", "recStart", "recStop", "recStatus", "setNullInput", "recSinkRead", "recPull", "setInsert" };
@@ -345,6 +347,10 @@ struct Request
 
 const char* fieldsFor (const juce::String& t)
 {
+    if (t == "midiOutputSelect") return "ids";
+    if (t == "midiOutputState" || t == "midiClock") return "";
+    if (t == "midiOutputTestRead" || t == "midiOutputDisconnect") return "deviceId";
+    if (t == "midiOutputTestHold") return "deviceId,on";
     if (t == "midiInputSelect") return "ids";
     if (t == "midiInputState") return "";
     if (t == "midiInputPull") return "deviceId";
@@ -455,7 +461,7 @@ bool validateEngineRequest (juce::DynamicObject* obj, const juce::String& t, Req
 {
     int64_t i = 0;
     double d = 0;
-    if (t == "midiInputSelect")
+    if (t == "midiInputSelect" || t == "midiOutputSelect")
     {
         const auto ids = obj->getProperty ("ids");
         if (! ids.isArray() || ids.size() > 4096) { error = "invalid MIDI input selection"; return false; }
@@ -469,14 +475,14 @@ bool validateEngineRequest (juce::DynamicObject* obj, const juce::String& t, Req
         }
         return true;
     }
-    if (t == "midiInputPull" || t == "midiInputInject" || t == "midiInputCapture" || t == "midiInputDisconnect")
+    if (t == "midiInputPull" || t == "midiInputInject" || t == "midiInputCapture" || t == "midiInputDisconnect" || t == "midiOutputTestRead" || t == "midiOutputDisconnect" || t == "midiOutputTestHold")
     {
         const auto id = obj->getProperty ("deviceId");
         if (! id.isString() || id.toString().isEmpty() || id.toString().length() > 1024) { error = "invalid MIDI device id"; return false; }
         for (auto c : id.toString()) if (c < 32 || c == 127) { error = "invalid MIDI device id"; return false; }
         out.midiDeviceId = id.toString();
-        if (t == "midiInputPull" || t == "midiInputDisconnect") return true;
-        if (t == "midiInputCapture") { if (! obj->getProperty ("on").isBool()) { error = "invalid MIDI capture request"; return false; } out.flag = (bool) obj->getProperty ("on"); return true; }
+        if (t == "midiInputPull" || t == "midiInputDisconnect" || t == "midiOutputTestRead" || t == "midiOutputDisconnect") return true;
+        if (t == "midiInputCapture" || t == "midiOutputTestHold") { if (! obj->getProperty ("on").isBool()) { error = "invalid MIDI capture request"; return false; } out.flag = (bool) obj->getProperty ("on"); return true; }
         const auto messages = obj->getProperty ("messages");
         if (! messages.isArray() || messages.size() > 128) { error = "invalid MIDI test input"; return false; }
         for (int n = 0; n < messages.size(); ++n)
@@ -948,6 +954,7 @@ public:
             if (! input->open (virtualTest)) return "The selected MIDI input could not be opened; existing inputs kept";
             additions.emplace (id, std::move (input));
         }
+        if (wanted == selectedMidiInputs && additions.empty()) return {};
         for (auto& pair : midiInputs) if (wanted.count (pair.first) == 0) pair.second->close();
         for (auto& pair : additions) midiInputs[pair.first] = std::move (pair.second);
         selectedMidiInputs = std::move (wanted);
@@ -971,6 +978,33 @@ public:
         }
     }
     mmmidi::Handoff midi;
+    mmmidi::OutputManager midiOutputs { midi, hostNowNs };
+    mmrt::ClockSnap midiOutputAnchor;
+    std::atomic<int> midiOutputLatency { 0 };
+    std::atomic<bool> midiAnchorValid { false };
+    double lastMidiOutputPoll = 0;
+    juce::var midiOutputsJson()
+    {
+        auto o = makeObject(); juce::Array<juce::var> streams;
+        for (const auto& pair : midiOutputs.all())
+        {
+            const auto& port = *pair.second; auto s = makeObject();
+            put (s, "id", port.id); put (s, "name", port.name); put (s, "handle", (juce::int64) port.handle);
+            put (s, "selected", midiOutputs.isSelected (port.id)); put (s, "open", port.isOpen()); put (s, "failed", port.isFailed());
+            put (s, "delivered", (juce::int64) port.deliveredCount()); put (s, "refused", (juce::int64) port.refusedCount());
+            put (s, "panicGeneration", (juce::int64) port.acknowledgedPanic()); put (s, "maxLatenessNs", (juce::int64) port.latenessNs());
+            streams.add (s);
+        }
+        put (o, "streams", streams); put (o, "generation", (juce::int64) midi.generation()); return o;
+    }
+    juce::var midiClockJson()
+    {
+        auto o = makeObject(); int64_t sample = 0, ns = 0; bool running = false;
+        const bool valid = midiAnchorValid.load (std::memory_order_acquire) && (isOpen() || isNull()) && midiOutputAnchor.read (sample, ns, running);
+        put (o, "valid", valid); put (o, "sample", (juce::int64) sample); put (o, "hostTimeNs", (juce::int64) ns);
+        put (o, "sampleRate", rt->sampleRate()); put (o, "outputLatencySamples", midiOutputLatency.load (std::memory_order_relaxed));
+        put (o, "nowHostNs", (juce::int64) hostNowNs()); return o;
+    }
     juce::var midiStatusJson()
     {
         auto o = makeObject();
@@ -982,7 +1016,7 @@ public:
         put (o, "generation", (juce::int64) midi.generation());
         put (o, "appliedGeneration", (juce::int64) midi.acknowledgedGeneration());
         put (o, "cancelled", (juce::int64) midi.cancelledEvents());
-        put (o, "productionConsumer", false);
+        put (o, "productionConsumer", midiOutputs.hasConsumer());
         return o;
     }
     bool isOpen() const { return device != nullptr; }
@@ -1230,6 +1264,8 @@ public:
         nullFallback = fallback;
         nullOpen = true;
         sr = (double) rate;
+        midiOutputLatency.store (0, std::memory_order_relaxed);
+        midiAnchorValid.store (false, std::memory_order_release);
         phase = 0.0;
         toneOn = false;
         toneGain = 0.0f;
@@ -1412,6 +1448,7 @@ public:
 
     void close (bool keepChoice)
     {
+        midi.cancel();
         if (device != nullptr)
         {
             device->stop();
@@ -1422,6 +1459,7 @@ public:
         type.reset();
         toneOn = false;
         if (! keepChoice) { haveChoice = false; disconnected = false; stopNull(); }
+        midiAnchorValid.store (false, std::memory_order_release);
     }
 
     // The device vanished or failed: stop it cleanly, remember the choice, wait for it to come back. Playback does not stop:
@@ -1485,6 +1523,8 @@ public:
     void tick (HANDLE h)
     {
         pollMidiInputs();
+        const auto midiNow = juce::Time::getMillisecondCounterHiRes();
+        if (midiNow - lastMidiOutputPoll >= 1000) { lastMidiOutputPoll = midiNow; midiOutputs.poll (testHooks); }
         const auto now = juce::Time::getMillisecondCounter();
         bool changed = false;
         if (device != nullptr)
@@ -1565,6 +1605,8 @@ public:
     void audioDeviceAboutToStart (juce::AudioIODevice* d) override
     {
         sr = std::max (1.0, d->getCurrentSampleRate());
+        midiAnchorValid.store (false, std::memory_order_release);
+        midiOutputLatency.store (std::max (0, d->getOutputLatencyInSamples()), std::memory_order_relaxed);
         phase = 0.0;
     }
     void audioDeviceStopped() override {}
@@ -1587,10 +1629,14 @@ public:
         int off = 0;
         const int nInRec = std::min (nIn, mmrec::kMaxDeviceInputs);
         const float* inOff[mmrec::kMaxDeviceInputs];
+        const auto midiCallbackNs = hostNowNs();
+        midiOutputAnchor.publish ((int64_t) midi.outputClock(), midiCallbackNs, true);
+        midiAnchorValid.store (true, std::memory_order_release);
         while (off < n)
         {
             const int m = std::min (mmrt::kMaxBlock, n - off);
-            midi.process (m, testHooks);
+            const auto midiBlockNs = midiCallbackNs + int64_t (double (off) * 1000000000.0 / sr);
+            midi.process (m, testHooks, [&] (const mmmidi::Event& event, int offset) noexcept { midiOutputs.enqueue (event, int64_t (offset) + midiOutputLatency.load (std::memory_order_relaxed), midiBlockNs, sr); });
             rt->render (mixL, mixR, m);
             if (capOn.load (std::memory_order_acquire))
                 for (int i = 0; i < m && capN < capL.size(); ++i) { capL[capN] = mixL[i]; capR[capN] = mixR[i]; ++capN; } // buffers sized in captureStart
@@ -2063,7 +2109,43 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording)
             else if (req.action == "stop") e = ctl.stop (req.atSample);
             else if (req.action == "locate") e = ctl.locate (req.position, req.atSample);
             else e = ctl.setLoop (req.loopStart, req.loopEnd, req.flag, req.atSample);
+            if (e.empty() && (req.action == "stop" || req.action == "locate")) engine.midi.cancel();
             reply = e.empty() ? replyOk (req.id, engineState (*rt, ctl, engine)) : replyError (req.id, e);
+        }
+        else if (req.type == "midiOutputSelect")
+        {
+            std::string error;
+            if (engine.rec.isRecording()) error = "Stop recording before changing MIDI outputs";
+            for (const auto& pair : engine.midiInputs) if (pair.second->isCapturing()) error = "Stop MIDI capture before changing outputs";
+            if (error.empty()) error = engine.midiOutputs.select (req.midiInputIds, engine.testHooks);
+            reply = error.empty() ? replyOk (req.id, engine.midiOutputsJson()) : replyError (req.id, error);
+        }
+        else if (req.type == "midiOutputState")
+        {
+            engine.midiOutputs.poll (engine.testHooks);
+            reply = replyOk (req.id, engine.midiOutputsJson());
+        }
+        else if (req.type == "midiClock") reply = replyOk (req.id, engine.midiClockJson());
+        else if (req.type == "midiOutputTestRead" || req.type == "midiOutputTestHold" || req.type == "midiOutputDisconnect")
+        {
+            const auto found = engine.midiOutputs.all().find (req.midiDeviceId);
+            if (! engine.testHooks || req.midiDeviceId != "mm-test-midi-output") reply = replyError (req.id, "test hooks are off or not a virtual test output");
+            else if (found == engine.midiOutputs.all().end()) reply = replyError (req.id, "MIDI output is not selected");
+            else
+            {
+                auto& port = *found->second;
+                if (req.type == "midiOutputDisconnect") engine.midiOutputs.disconnected (req.midiDeviceId);
+                if (req.type == "midiOutputTestHold") port.holdForTest (req.flag);
+                auto o = engine.midiOutputsJson(); juce::Array<juce::var> events; mmmidi::SentPacket packet;
+                if (req.type == "midiOutputTestRead") for (int n = 0; n < 128 && port.popSent (packet); ++n)
+                {
+                    auto p = makeObject(); juce::Array<juce::var> bytes;
+                    for (int k = 0; k < packet.size; ++k) bytes.add ((int) packet.bytes[(size_t) k]);
+                    put (p, "bytes", bytes); put (p, "eventId", (juce::int64) packet.eventId); put (p, "generation", (juce::int64) packet.generation);
+                    put (p, "dueNs", (juce::int64) packet.dueNs); put (p, "sentNs", (juce::int64) packet.sentNs); put (p, "panic", packet.panic); events.add (p);
+                }
+                put (o, "events", events); put (o, "held", port.isHeldForTest()); put (o, "observerDropped", (juce::int64) port.observerLost()); reply = replyOk (req.id, o);
+            }
         }
         else if (req.type == "midiInputSelect")
         {
@@ -2109,7 +2191,7 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording)
                     {
                         auto p = makeObject(); juce::Array<juce::var> bytes;
                         for (int k = 0; k < packet.size; ++k) bytes.add ((int) packet.data[(size_t) k]);
-                        put (p, "data", bytes); put (p, "deviceTimeSeconds", packet.deviceTimeSeconds); put (p, "receivedHostNs", (juce::int64) packet.receivedHostNs); packets.add (p);
+                        put (p, "data", bytes); put (p, "deviceTimeSeconds", packet.deviceTimeSeconds); put (p, "receivedDeviceTimeSeconds", packet.receivedDeviceTimeSeconds); put (p, "receivedHostNs", (juce::int64) packet.receivedHostNs); packets.add (p);
                     }
                     put (o, "packets", packets); put (o, "interrupted", input.isInterrupted()); put (o, "pending", input.hasPending()); put (o, "capturing", input.isCapturing());
                     reply = replyOk (req.id, o);
@@ -2122,7 +2204,8 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording)
             auto result = makeObject();
             auto inputs = juce::MidiInput::getAvailableDevices();
             if (engine.testHooks) inputs.add ({ "Test MIDI input (deterministic)", "mm-test-midi-input" });
-            const auto outputs = juce::MidiOutput::getAvailableDevices();
+            auto outputs = juce::MidiOutput::getAvailableDevices();
+            if (engine.testHooks) outputs.add ({ "Test MIDI output (deterministic)", "mm-test-midi-output" });
             size_t bytes = 0;
             auto encode = [&] (const auto& devices) {
                 juce::Array<juce::var> list;
@@ -2152,7 +2235,10 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording)
             reply = replyOk (req.id, engine.midiStatusJson());
         else if (req.type == "midiBatch")
         {
-            if (! engine.testHooks) reply = replyError (req.id, "MIDI output consumer is unavailable in this build");
+            bool routesValid = true;
+            if (engine.midiOutputs.hasConsumer()) for (const auto& event : req.midiEvents) if (! engine.midiOutputs.accepts (event.track)) routesValid = false;
+            if (! engine.testHooks && ! engine.midiOutputs.hasConsumer()) reply = replyError (req.id, "MIDI output consumer is unavailable in this build");
+            else if (! routesValid) reply = replyError (req.id, "MIDI output target is unavailable; none enqueued");
             else if (! engine.isOpen() && ! engine.isNull()) reply = replyError (req.id, "a clock device must be open");
             else if (! engine.midi.pushBatch (req.midiEvents.data(), req.midiEvents.size())) reply = replyError (req.id, "MIDI queue full or batch precedes the previous batch; none enqueued");
             else reply = replyOk (req.id, engine.midiStatusJson());

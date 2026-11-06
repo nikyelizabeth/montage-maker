@@ -84,6 +84,7 @@ public:
         packet.size = (uint8_t) n;
         for (int i = 0; i < n; ++i) packet.data[(size_t) i] = bytes[i];
         packet.deviceTimeSeconds = message.getTimeStamp();
+        packet.receivedDeviceTimeSeconds = juce::Time::getMillisecondCounterHiRes() / 1000.0;
         packet.receivedHostNs = hostClock();
         if (! packets.push (packet)) { refused.fetch_add (1, std::memory_order_relaxed); interrupted.store (true, std::memory_order_release); }
         else accepted.fetch_add (1, std::memory_order_relaxed);

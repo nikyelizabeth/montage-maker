@@ -29,6 +29,10 @@ export const FRAME_JSON = 0
 export const FRAME_BINARY = 1
 
 export type AudioRequest =
+  | { type: 'midiOutputSelect'; id: number; ids: string[] }
+  | { type: 'midiOutputState' | 'midiClock'; id: number }
+  | { type: 'midiOutputTestRead' | 'midiOutputDisconnect'; id: number; deviceId: string }
+  | { type: 'midiOutputTestHold'; id: number; deviceId: string; on: boolean }
   | { type: 'midiBatch'; id: number; events: MidiWireEvent[] }
   | { type: 'midiStatus'; id: number }
   | { type: 'midiDevices'; id: number }
@@ -203,6 +207,7 @@ export function requiredVersion(type: string): number {
   return V6_TYPES.has(type) ? 6 : V5_TYPES.has(type) ? 5 : V4_TYPES.has(type) ? 4 : V3_TYPES.has(type) ? 3 : V2_TYPES.has(type) ? 2 : 1
 }
 const V6_TYPES = new Set(['midiBatch', 'midiStatus', 'midiTestRead', 'midiDevices', 'midiCancel', 'midiInputSelect', 'midiInputState', 'midiInputPull', 'midiInputInject', 'midiInputCapture', 'midiInputDisconnect'])
+for (const type of ['midiOutputSelect', 'midiOutputState', 'midiOutputTestRead', 'midiOutputTestHold', 'midiOutputDisconnect', 'midiClock']) V6_TYPES.add(type)
 const V5_TYPES = new Set(['recConfigure', 'recTrack', 'recStart', 'recStop', 'recStatus', 'setNullInput', 'recSinkRead', 'recPull', 'setInsert'])
 const V4_TYPES = new Set(['renderPull', 'renderCancel', 'captureStart', 'captureRead'])
 const V3_TYPES = new Set(['loadClip', 'endClip', 'unloadClip', 'dropClipRange'])
@@ -332,6 +337,12 @@ const REQUEST_FIELDS: Record<string, readonly string[]> = {
   midiDevices: [],
   midiCancel: [],
   midiInputSelect: ['ids'],
+  midiOutputSelect: ['ids'],
+  midiOutputState: [],
+  midiClock: [],
+  midiOutputTestRead: ['deviceId'],
+  midiOutputDisconnect: ['deviceId'],
+  midiOutputTestHold: ['deviceId', 'on'],
   midiInputState: [],
   midiInputPull: ['deviceId'],
   midiInputCapture: ['deviceId', 'on'],
@@ -352,9 +363,9 @@ const whole = (v: unknown, lo: number, hi: number): v is number => num(v, lo, hi
 /** Range checks for the engine requests (the native side repeats them). */
 function validateEngineRequest(m: Record<string, unknown>): { ok: false; error: string } | null {
   switch (m['type']) {
-    case 'midiInputSelect': return validMidiInputIds(m['ids']) ? null : bad('invalid MIDI input selection')
-    case 'midiInputPull': case 'midiInputDisconnect': return validMidiDeviceId(m['deviceId']) ? null : bad('invalid MIDI device id')
-    case 'midiInputCapture': return validMidiDeviceId(m['deviceId']) && typeof m['on'] === 'boolean' ? null : bad('invalid MIDI capture request')
+    case 'midiInputSelect': case 'midiOutputSelect': return validMidiInputIds(m['ids']) ? null : bad('invalid MIDI device selection')
+    case 'midiInputPull': case 'midiInputDisconnect': case 'midiOutputTestRead': case 'midiOutputDisconnect': return validMidiDeviceId(m['deviceId']) ? null : bad('invalid MIDI device id')
+    case 'midiInputCapture': case 'midiOutputTestHold': return validMidiDeviceId(m['deviceId']) && typeof m['on'] === 'boolean' ? null : bad('invalid MIDI capture request')
     case 'midiInputInject': {
       if (!validMidiDeviceId(m['deviceId']) || !Array.isArray(m['messages']) || m['messages'].length > 128) return bad('invalid MIDI test input')
       for (const bytes of m['messages']) {

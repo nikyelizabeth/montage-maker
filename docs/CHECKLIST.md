@@ -1,5 +1,12 @@
 # Checklist
 
+## 1.6.7 MIDI port foundation (2026-11-06)
+
+- [x] D2a explicit input lifetime, bounded capture/activity, protected preferences and lock closure.
+- [x] D2b output workers, opaque routing, cancellation/panic acknowledgement, explicit output setup and native timestamp mapping; Windows deterministic fixtures only.
+- [ ] Physical MIDI timing/loopback and macOS/Linux verification.
+- [ ] D3 durable MIDI recording/overdub/punch, track routing UI, instruments and release QA.
+
 ## 1.6.6 release checkpoint (2026-11-06)
 
 - [x] QA-1.6.6b: full JS suite, typecheck, build, native build, native/capture tests and isolated in-app protection/recording/privacy checks pass; no critical/high open in the gate.

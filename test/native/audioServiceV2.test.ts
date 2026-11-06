@@ -14,6 +14,74 @@ const opts = nativeServiceOptions([devServiceBinaryPath(process.cwd())], fs.exis
 const skip = opts ? false : 'native binary not built (npm run build:native)'
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
+test('MIDI output worker: explicit opaque route, exact bytes, cancellation acknowledgement and explicit reconnect', { skip }, async () => {
+  const s = await new Raw().start(['--test-hooks'])
+  const deviceId = 'mm-test-midi-output'
+  type Stream = { handle: number; open: boolean; selected: boolean; panicGeneration: number; failed: boolean; refused: number }
+  type Sent = { eventId: number; generation: number; bytes: number[]; panic: boolean }
+  const state = async () => (await s.req({ type: 'midiOutputState' })).result! as { streams: Stream[]; generation: number }
+  const read = async () => (await s.req({ type: 'midiOutputTestRead', deviceId })).result! as { streams: Stream[]; generation: number; events: Sent[]; held: boolean }
+  async function until(check: () => Promise<boolean>) {
+    for (let i = 0; i < 200; i++) { if (await check()) return; await sleep(5) }
+    assert.fail('MIDI worker did not reach expected state')
+  }
+  try {
+    assert.ok((await s.hello(6)).ok)
+    assert.deepEqual((await state()).streams, [])
+    assert.ok((await s.req({ type: 'midiOutputSelect', ids: [deviceId] })).ok)
+    await until(async () => { const r = await state(); return r.streams[0]!.panicGeneration === r.generation })
+    const initial = await read()
+    assert.deepEqual(initial.events.map(e => e.bytes), Array.from({ length: 16 }, (_, ch) => [64, 123, 120].map(cc => [0xb0 | ch, cc, 0])).flat())
+    const track = initial.streams[0]!.handle
+    assert.ok((await s.req({ type: 'openNullDevice', sampleRate: 48000, bufferFrames: 256, manual: true })).ok)
+    assert.equal((await s.req({ type: 'midiClock' })).result!['valid'], false)
+    const ev = (eventId: number, kind = 'noteOn', value = 100) => ({ sample: 0, track, eventId, kind, channel: 2, number: 60, value })
+    assert.equal((await s.req({ type: 'midiBatch', events: [{ ...ev(99), track: 4095 }] })).ok, false)
+    assert.ok((await s.req({ type: 'midiBatch', events: [ev(1), ev(2, 'program', 7), ev(3, 'pitchBend', 8193)] })).ok)
+    assert.ok((await s.req({ type: 'advanceNull', frames: 256 })).ok)
+    assert.equal((await s.req({ type: 'midiClock' })).result!['valid'], true)
+    const delivered: Sent[] = []
+    await until(async () => { delivered.push(...(await read()).events); return delivered.filter(e => !e.panic).length === 3 })
+    assert.deepEqual(delivered.filter(e => !e.panic).map(e => e.bytes), [[0x92, 60, 100], [0xc2, 7], [0xe2, 1, 64]])
+    assert.ok((await s.req({ type: 'midiOutputTestHold', deviceId, on: true })).ok)
+    assert.ok((await s.req({ type: 'midiBatch', events: [{ ...ev(4), sample: 256 }] })).ok)
+    await s.req({ type: 'advanceNull', frames: 256 })
+    await until(async () => (await read()).held)
+    const cancel = await s.req({ type: 'midiCancel' })
+    const generation = Number(cancel.result!['generation'])
+    await until(async () => (await state()).streams[0]!.panicGeneration === generation)
+    await s.req({ type: 'midiOutputTestHold', deviceId, on: false })
+    const after = await read()
+    assert.equal(after.events.some(e => e.eventId === 4), false, 'held stale note cannot follow panic acknowledgement')
+    assert.equal(after.events.filter(e => e.panic && e.generation === generation).length, 48)
+    assert.equal((await s.req({ type: 'midiOutputSelect', ids: ['missing-never-substitute'] })).ok, false)
+    assert.equal((await state()).streams[0]!.open, true)
+    assert.ok((await s.req({ type: 'midiOutputDisconnect', deviceId })).ok)
+    assert.equal((await state()).streams[0]!.open, false)
+    assert.equal((await state()).streams[0]!.selected, true)
+    assert.ok((await s.req({ type: 'midiOutputSelect', ids: [deviceId] })).ok)
+    assert.equal((await state()).streams[0]!.open, true)
+    const reconnectHandle = (await state()).streams[0]!.handle
+    await s.req({ type: 'midiOutputTestHold', deviceId, on: true })
+    for (let batch = 0; batch < 9; batch++) {
+      assert.ok((await s.req({ type: 'midiBatch', events: Array.from({ length: 128 }, (_, i) => ({ ...ev(1000 + batch * 128 + i), track: reconnectHandle, sample: 512 + batch * 128 })) })).ok)
+      assert.ok((await s.req({ type: 'advanceNull', frames: 128 })).ok)
+    }
+    await until(async () => (await state()).streams[0]!.failed)
+    assert.ok((await state()).streams[0]!.refused > 0, 'worker overflow interrupts rather than silently dropping a successful output stream')
+    assert.ok((await s.req({ type: 'midiOutputSelect', ids: [deviceId] })).ok, 'failed worker requires explicit replacement')
+    await s.req({ type: 'closeDevice' })
+    assert.equal((await s.req({ type: 'midiClock' })).result!['valid'], false)
+    assert.ok((await s.req({ type: 'midiOutputSelect', ids: [] })).ok)
+  } finally { await s.close() }
+  const normal = await new Raw().start()
+  try {
+    await normal.hello(6)
+    assert.equal((await normal.req({ type: 'midiOutputSelect', ids: [deviceId] })).ok, false)
+    assert.equal((await normal.req({ type: 'midiOutputTestRead', deviceId })).ok, false)
+  } finally { await normal.close() }
+})
+
 test('MIDI port input: explicit selection, no auto-record, bounded capture, retained overflow and explicit reconnect', { skip }, async () => {
   const s = await new Raw().start(['--test-hooks'])
   const deviceId = 'mm-test-midi-input'

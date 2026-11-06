@@ -601,6 +601,9 @@ const api = {
       devices: (): Promise<unknown> => ipcRenderer.invoke('audio:midi:devices'),
       setup: (): Promise<unknown> => ipcRenderer.invoke('audio:midi:setup'),
       selectInputs: (ids: string[]): Promise<unknown> => ipcRenderer.invoke('audio:midi:selectInputs', ids),
+      selectOutputs: (ids: string[]): Promise<unknown> => ipcRenderer.invoke('audio:midi:selectOutputs', ids),
+      disconnectOutputs: (): Promise<unknown> => ipcRenderer.invoke('audio:midi:disconnectOutputs'),
+      outputState: (): Promise<unknown> => ipcRenderer.invoke('audio:midi:outputState'),
       disconnectInputs: (): Promise<unknown> => ipcRenderer.invoke('audio:midi:disconnectInputs'),
       inputState: (): Promise<unknown> => ipcRenderer.invoke('audio:midi:inputState'),
       /** Isolated test hook only; never injects into a real hardware input. */

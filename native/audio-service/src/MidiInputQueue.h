@@ -51,6 +51,7 @@ struct InputPacket
     std::array<uint8_t, 3> data {};
     uint8_t size = 0;
     double deviceTimeSeconds = 0;
+    double receivedDeviceTimeSeconds = 0;
     int64_t receivedHostNs = 0;
 };
 }

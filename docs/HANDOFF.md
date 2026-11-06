@@ -1,5 +1,9 @@
 # Session handoff
 
+## Current checkpoint: 1.6.7 MIDI port foundation (2026-11-06)
+
+1.6.6 is released through the approved release automation. DAW-D0/D1 data and bounded callback scheduling are followed by D2a input lifetime and D2b actual output workers. Explicit MIDI input/output setup preserves encrypted preferences and never reconnects automatically. Output workers use opaque targets, generation cancellation and independent driver panic acknowledgement; native timestamp mapping feeds the existing canonical timebase. Virtual fixtures verify behavior; physical MIDI timing and macOS/Linux are untested. Durable MIDI recording, track routing UI and instruments are still unavailable. Continue `planning/CODEX-TASK.md` / queue; do not release 1.6.7 without its own review/QA gate. Details: [MIDI port specification](spec/2026-11-06-midi-ports.md).
+
 ## Current checkpoint: 1.6.6 release preparation (2026-11-06)
 
 QA-1.6.6b passed: JavaScript 2174 passed/1 skipped, native 39/39 plus recording 14/14, typecheck/build/native build passed. In-app quit/lock/recovery/Private-window/decoy checks pass; benchmark measurements are in `benchmarks/daw-1.6.6-soak.md`. Release only through `planning/release-auto.ps1` after this prep commit. See [RELEASE-1.6.6.md](RELEASE-1.6.6.md) and [1.6.6-availability.md](1.6.6-availability.md) for honest availability. Music Studio stays behind its existing feature flag. Inserts, group/send routing, comp editing, derived editing and unfinished detached bodies are unavailable; saved data is kept and incomplete mixes are refused. Protected capture is encrypted but arrangement placement and input latency compensation remain unavailable. Physical multichannel, multi-monitor and macOS/Linux remain untested. Next: release automation, platform/new-feature addenda, then PLAN-1.6.7 with all C-stage remainders carried forward.
