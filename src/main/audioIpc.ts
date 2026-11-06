@@ -64,6 +64,30 @@ function controller(): { c: DeviceController } | { error: string } {
 let debugNullRate: number | null = null
 let recFor: AudioService | null = null
 let rec: RecordingSession | null = null
+let recordingOperations = 0
+let changingProtection = false
+
+/** Excludes starts, finalization and plaintext export while a protection change is running. */
+export async function withIdleRecording<T>(change: () => Promise<T>): Promise<T> {
+  if (changingProtection) throw new Error('A protection change is already running.')
+  if (recordingOperations || rec?.hasOpenTake) throw new Error('Stop recording and let the take finish before changing protection.')
+  changingProtection = true
+  try {
+    return await change()
+  } finally {
+    changingProtection = false
+  }
+}
+
+async function recordingOperation<T>(run: () => Promise<T>): Promise<T | { ok: false; error: string }> {
+  if (changingProtection) return { ok: false, error: 'Wait for the protection change to finish.' }
+  recordingOperations++
+  try {
+    return await run()
+  } finally {
+    recordingOperations--
+  }
+}
 
 /**
  * Recording (DAW-C2b). Available only with the test hooks until the crash-safe capture sink (DAW-C5) exists: nothing a user can
@@ -150,7 +174,7 @@ function registerRecordingIpc(handle: Handle): void {
       }))
     }
   })
-  handle('audio:rec:keep', async (_e: unknown, id: unknown) => {
+  handle('audio:rec:keep', (_e: unknown, id: unknown) => recordingOperation(async () => {
     if (!enabled()) return { ok: false, error: NOT_ENABLED.error }
     if (typeof id !== 'string') return { ok: false, error: 'Bad take.' }
     try {
@@ -158,7 +182,7 @@ function registerRecordingIpc(handle: Handle): void {
     } catch (err) {
       return { ok: false, error: (err as Error).message }
     }
-  })
+  }))
   handle('audio:rec:discard', async (_e: unknown, id: unknown) => {
     if (!enabled()) return { ok: false, error: NOT_ENABLED.error }
     if (typeof id !== 'string') return { ok: false, error: 'Bad take.' }
@@ -174,7 +198,7 @@ function registerRecordingIpc(handle: Handle): void {
     const c = obj(change)
     return r.setTrack(track, { armed: c['armed'] as boolean | undefined, gain: c['gain'] as number | undefined, monitor: c['monitor'] as 'off' | 'software' | undefined })
   }))
-  handle('audio:rec:start', wrap((r, raw) => {
+  handle('audio:rec:start', wrap((r, raw) => recordingOperation(() => {
     // The window comes from the renderer: only known numeric fields are passed on (the session and the service check them again).
     const o = obj(raw)
     const w = obj(o['window'])
@@ -184,8 +208,8 @@ function registerRecordingIpc(handle: Handle): void {
       playFrom: num(o['playFrom']),
       play: typeof o['play'] === 'boolean' ? o['play'] : undefined
     })
-  }))
-  handle('audio:rec:stop', wrap((r) => r.stop()))
+  })))
+  handle('audio:rec:stop', wrap((r) => recordingOperation(() => r.stop())))
   handle('audio:rec:status', wrap((r) => r.status()))
 }
 

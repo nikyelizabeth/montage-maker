@@ -222,6 +222,10 @@ export class RecordingSession {
   // ---- crash-safe capture (DAW-C5) ----
   private writer: TakeWriter | null = null
   private pump: Promise<void> | null = null
+
+  get hasOpenTake(): boolean {
+    return this.takeRunning || this.writer !== null
+  }
   private stopping = false
   private aborted = false
   private pulled: number[] = []

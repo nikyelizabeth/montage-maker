@@ -131,7 +131,7 @@ import { checkInputs, clearRenderCache, removeRenderParts } from './render'
 import { estimateSnapshot, forgetPerfHistory, sampleSnapshot } from './estimate'
 import { probeOverlayFiles } from './overlays'
 import { stopAudioService } from './audioService'
-import { registerAudioIpc, stopRecordingSafely } from './audioIpc'
+import { registerAudioIpc, stopRecordingSafely, withIdleRecording } from './audioIpc'
 import { cancelRenders, registerAudioPlaybackIpc, resetPlayback } from './audioPlaybackIpc'
 import { closeTextWorker,FONT_EXTS, forgetTextWorker, readFontFile } from './textRender'
 import { benchProgress, cancelBenchmark, initBenchmark, lastBenchmark, loadBenchmarkHint, runBenchmark } from './benchmark'
@@ -1359,7 +1359,7 @@ function registerIpc(): void {
   handle('security:clearLog', (_e, auth: string) => clearSecurityLog(str(auth)))
   handle('security:dismissAlert', () => dismissAlert())
   handle('security:ackClose', () => ackCloseProject())
-  handle('security:setEncrypted', async (_e, auth: string, on: boolean) => (await privacyRefusal({ kind: 'encrypt', on: !!on })) ?? setEncrypted(str(auth), !!on))
+  handle('security:setEncrypted', async (_e, auth: string, on: boolean) => (await privacyRefusal({ kind: 'encrypt', on: !!on })) ?? withIdleRecording(() => setEncrypted(str(auth), !!on)))
 
   handle('fonts:pick', async () => {
     const res = await dialog.showOpenDialog(win!, {
@@ -2031,12 +2031,12 @@ function registerIpc(): void {
     const read = await recoverProjectFile(target, str(recoveryKey), str(next))
     return read ? openedProject(target, read) : { error: 'That recovery key isn’t right.' }
   })
-  handle('project:protect', async (_e, password: string, recovery: boolean, filePath: string | null) => {
+  handle('project:protect', (_e, password: string, recovery: boolean, filePath: string | null) => withIdleRecording(async () => {
     const file = filePath ? str(filePath) : null
     const made = await protectProject(str(password), !!recovery, file)
     await protectProjectJobs(made.record.id, file)
     return made
-  })
+  }))
   handle('project:unprotect', async (_e, record: unknown, password: string, filePath: string | null) => {
     const r = projectRecord(record)
     if (!(await unprotectProject(r, str(password), filePath ? str(filePath) : null))) return wrongPassword
