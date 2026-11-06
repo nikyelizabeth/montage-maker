@@ -3,6 +3,7 @@
 // sink (the crash-safe file capture is DAW-C5), and `recSinkRead` returns an FNV-1a hash of the float bits, which must equal the hash
 // of the expected signal computed here (bit exact). Run with `npm run test:native` after `npm run build:native`.
 import assert from 'node:assert/strict'
+import { PROTOCOL_VERSION } from '../../src/shared/audioProtocol'
 import { randomBytes } from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -69,7 +70,7 @@ async function withNull(bufferFrames: number, fn: (svc: AudioService) => Promise
   const svc = make(true)
   try {
     assert.equal(await svc.ensureStarted(), true)
-    assert.equal(svc.protocolVersion, 6)
+    assert.equal(svc.protocolVersion, PROTOCOL_VERSION)
     await req(svc, { type: 'openNullDevice', sampleRate: 48000, bufferFrames, manual: true })
     await req(svc, { type: 'setNullInput', channels: 3 })
     await fn(svc)

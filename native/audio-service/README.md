@@ -1,5 +1,7 @@
 # mm-audio-service (native)
 
+Current D3b checkpoint: protocol7 adds control-thread input leases (`midiInputLease`/`midiInputAck`) with fixed128-packet retention until durable main-writer acknowledgement. Repeated reads return the same packets/token; repeated previous acknowledgements never release a newer batch. Pending leases prevent destructive pulls, new capture and stream deletion. Callback rings/RT behavior stay unchanged; native MIDI test checks no-allocation plus retained read/ack semantics. Actual MIDI recording controller/UI remains unfinished; older protocol6 requests still negotiate independently.
+
 C++17, JUCE 9.0.5 (vendored). Build: `npm run build:native` (also builds `mm-rt-test`). Details: `docs/DAW-AUDIO-SERVICE.md`.
 
 - `src/Main.cpp`: pipe protocol, device setup, the device callback (calls `mmrt::Engine::render`).

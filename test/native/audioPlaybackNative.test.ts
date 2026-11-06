@@ -2,6 +2,7 @@
 // session feed the engine, and the output is checked bit-exact against the generated WAV. Run with `npm run test:native` after
 // `npm run build:native`. Skipped when the binary is missing.
 import assert from 'node:assert/strict'
+import { PROTOCOL_VERSION } from '../../src/shared/audioProtocol'
 import fs from 'node:fs'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -62,7 +63,7 @@ async function withFixture(frames: number, fn: (svc: AudioService, file: string,
     const file = path.join(dir, 'a.wav')
     writeFileSync(file, wavBytes(48000, pcm))
     assert.equal(await svc.ensureStarted(), true)
-    assert.equal(svc.protocolVersion, 6)
+    assert.equal(svc.protocolVersion, PROTOCOL_VERSION)
     await fn(svc, file, pcm)
   } finally {
     await svc.stop()

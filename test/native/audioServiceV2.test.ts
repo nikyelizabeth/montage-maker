@@ -1,18 +1,111 @@
 // REAL native service, protocol v2 + pipe security (ARCH-1). `npm run test:native` after `npm run build:native`; skipped when not built.
 // Talks to the binary over its own pipe with a raw client so version negotiation, bad frames and the ACL can be tested directly.
 import assert from 'node:assert/strict'
+import { PROTOCOL_VERSION } from '../../src/shared/audioProtocol'
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import fs from 'node:fs'
 import net from 'node:net'
+import os from 'node:os'
+import path from 'node:path'
 import test from 'node:test'
 import { FRAME_JSON, FrameReader, encodeFrame, encodeJson, parseJsonPayload, validateIncoming, validateRequest, validateTransportState } from '../../src/shared/audioProtocol'
 import { devServiceBinaryPath, nativeServiceOptions } from '../../src/main/audioService'
 import { validateMidiDevices } from '../../src/shared/midiDevices'
+import { parseMidiInputLease } from '../../src/shared/midiInputCapture'
+import { parseMidiClockAnchor, midiInputSample } from '../../src/shared/midiClock'
+import { MidiRecordingJournal, recoverMidiJournal, midiJournalPath } from '../../src/main/midiRecordingStore'
 
 const opts = nativeServiceOptions([devServiceBinaryPath(process.cwd())], fs.existsSync)
 const skip = opts ? false : 'native binary not built (npm run build:native)'
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+test('real native leased timestamps persist encrypted before ack and recover exact MIDI packets', { skip }, async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mm-native-midi-journal-'))
+  const s = await new Raw().start(['--test-hooks']), deviceId = 'mm-test-midi-input'
+  const id = randomBytes(16).toString('hex'), domain = randomBytes(16).toString('hex'), key = randomBytes(32)
+  const scope = { protected: true as const, domain, key: () => key }
+  let journal: MidiRecordingJournal | undefined
+  try {
+    assert.ok((await s.hello(7)).ok)
+    assert.ok((await s.req({ type: 'openNullDevice', sampleRate: 48000, bufferFrames: 256, manual: false })).ok)
+    await sleep(30)
+    const origin = parseMidiClockAnchor((await s.req({ type: 'midiClock' })).result)
+    assert.ok(origin?.valid)
+    journal = await MidiRecordingJournal.create(root, id, scope, { formatVersion: 1, projectToken: 'lease-native-private-context', sampleRate: 48000, tempo: { tempo: [{ tick: 0, bpm: 120 }], sig: [{ bar: 1, num: 4, den: 4 }] }, outputStartSample: origin.sample, projectStartSample: 0, routes: [{ inputId: deviceId, trackId: 'keys' }] })
+    assert.ok((await s.req({ type: 'midiInputSelect', ids: [deviceId] })).ok)
+    assert.ok((await s.req({ type: 'midiInputCapture', deviceId, on: true })).ok)
+    assert.ok((await s.req({ type: 'midiInputInject', deviceId, messages: [[0x90, 60, 100]] })).ok)
+    await sleep(20)
+    assert.ok((await s.req({ type: 'midiInputInject', deviceId, messages: [[0x80, 60, 30]] })).ok)
+    assert.ok((await s.req({ type: 'midiInputCapture', deviceId, on: false })).ok)
+    const lease = parseMidiInputLease((await s.req({ type: 'midiInputLease', deviceId })).result)
+    const clock = parseMidiClockAnchor((await s.req({ type: 'midiClock' })).result)
+    assert.ok(lease && clock?.valid); assert.equal(lease.packets.length, 2)
+    const packets = lease.packets.map(packet => {
+      const sample = midiInputSample(packet, clock)
+      assert.ok(sample !== null && sample >= origin.sample)
+      return { sample, inputId: deviceId, bytes: packet.data }
+    })
+    await journal.append({ type: 'packets', packets, lease: { inputId: deviceId, id: lease.leaseId } })
+    assert.deepEqual((await s.req({ type: 'midiInputLease', deviceId })).result!.packets, lease.packets, 'native retains unacknowledged durable batch')
+    assert.ok((await s.req({ type: 'midiInputAck', deviceId, leaseId: lease.leaseId })).ok)
+    await journal.append({ type: 'end', outputSample: Math.max(clock.sample, ...packets.map(p => p.sample)), reason: 'stop' }); await journal.close()
+    const recovered = await recoverMidiJournal(root, id, scope)
+    assert.equal(recovered.complete, true); assert.equal(recovered.interrupted, false); assert.equal(recovered.packetCount, 2)
+    const record = recovered.records[1]; assert.ok(record.type === 'packets')
+    assert.deepEqual(record.packets, packets); assert.equal(record.lease?.id, lease.leaseId)
+    assert.equal((await s.req({ type: 'midiInputLease', deviceId })).result!.leaseId, 0)
+    assert.equal(fs.readFileSync(midiJournalPath(root, id)).includes(Buffer.from('lease-native-private-context')), false)
+  } finally {
+    await journal?.close().catch(() => {}); await s.close(); key.fill(0)
+    const resolved = path.resolve(root)
+    assert.equal(path.dirname(resolved).toLowerCase(), path.resolve(os.tmpdir()).toLowerCase())
+    assert.ok(path.basename(resolved).startsWith('mm-native-midi-journal-'))
+    fs.rmSync(resolved, { recursive: true, force: true })
+  }
+})
+
+test('MIDI input protocol7 retains a read until durable ack, retries safely and refuses mixed consumers', { skip }, async () => {
+  const old = await new Raw().start(['--test-hooks'])
+  try {
+    assert.ok((await old.hello(6)).ok)
+    const refusal = await old.req({ type: 'midiInputLease', deviceId: 'mm-test-midi-input' })
+    assert.equal(refusal.ok, false)
+    assert.match(String(refusal.error), /protocol 7/)
+  } finally { await old.close() }
+  const s = await new Raw().start(['--test-hooks'])
+  const deviceId = 'mm-test-midi-input'
+  try {
+    assert.ok((await s.hello(7)).ok)
+    assert.ok((await s.req({ type: 'midiInputSelect', ids: [deviceId] })).ok)
+    assert.ok((await s.req({ type: 'midiInputCapture', deviceId, on: true })).ok)
+    const messages = Array.from({ length: 128 }, (_, i) => [0x90, i, 100])
+    assert.ok((await s.req({ type: 'midiInputInject', deviceId, messages })).ok)
+    assert.ok((await s.req({ type: 'midiInputInject', deviceId, messages: [[0x80, 0, 0], [0x80, 1, 0]] })).ok)
+    const first = (await s.req({ type: 'midiInputLease', deviceId })).result! as { leaseId: number; packets: { data: number[] }[]; pending: boolean }
+    assert.equal(first.leaseId, 1); assert.equal(first.packets.length, 128)
+    assert.deepEqual(first.packets.map(p => p.data), messages)
+    assert.equal((await s.req({ type: 'midiInputPull', deviceId })).ok, false)
+    assert.equal((await s.req({ type: 'midiInputAck', deviceId, leaseId: 2 })).ok, false)
+    const retry = (await s.req({ type: 'midiInputLease', deviceId })).result!
+    assert.equal(retry.leaseId, first.leaseId); assert.deepEqual(retry.packets, first.packets)
+    assert.ok((await s.req({ type: 'midiInputAck', deviceId, leaseId: 1 })).ok)
+    assert.ok((await s.req({ type: 'midiInputAck', deviceId, leaseId: 1 })).ok)
+    const next = (await s.req({ type: 'midiInputLease', deviceId })).result!
+    assert.equal(next.leaseId, 2)
+    assert.deepEqual((next.packets as { data: number[] }[]).map(p => p.data), [[0x80, 0, 0], [0x80, 1, 0]])
+    assert.ok((await s.req({ type: 'midiInputAck', deviceId, leaseId: 1 })).ok, 'old ack retry is harmless')
+    assert.deepEqual((await s.req({ type: 'midiInputLease', deviceId })).result!.packets, next.packets)
+    assert.ok((await s.req({ type: 'midiInputCapture', deviceId, on: false })).ok)
+    assert.equal((await s.req({ type: 'midiInputCapture', deviceId, on: true })).ok, false, 'pending data cannot be overwritten by a new take')
+    assert.ok((await s.req({ type: 'midiInputSelect', ids: [] })).ok)
+    assert.deepEqual((await s.req({ type: 'midiInputLease', deviceId })).result!.packets, next.packets, 'port close retains the lease')
+    assert.ok((await s.req({ type: 'midiInputAck', deviceId, leaseId: 2 })).ok)
+    const drained = (await s.req({ type: 'midiInputLease', deviceId })).result!
+    assert.equal(drained.leaseId, 0); assert.deepEqual(drained.packets, []); assert.equal(drained.pending, false)
+  } finally { await s.close() }
+})
 
 test('MIDI output worker: explicit opaque route, exact bytes, cancellation acknowledgement and explicit reconnect', { skip }, async () => {
   const s = await new Raw().start(['--test-hooks'])
@@ -372,7 +465,7 @@ test('hello negotiates min(client, service); a v1 client works and cannot use v2
   }
   const next = await new Raw().start()
   try {
-    assert.equal((await next.hello(99)).result?.['version'], 6, 'a newer client is answered with what the service speaks')
+    assert.equal((await next.hello(99)).result?.['version'], PROTOCOL_VERSION, 'a newer client is answered with what the service speaks')
     assert.ok((await next.req({ type: 'getLatency' })).ok)
   } finally {
     await next.close()

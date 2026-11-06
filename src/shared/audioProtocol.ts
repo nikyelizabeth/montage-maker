@@ -16,8 +16,9 @@ const SAMPLE_RATES: readonly number[] = [44100, 48000, 88200, 96000]
  * peers keep working: `hello` carries the client's highest version, the service answers with min(client, its own), and a
  * request that needs a newer version than the negotiated one is refused with "needs protocol N" (the validators here and in
  * the native service are version-independent; the version gate is a separate step, `requiredVersion`).
+ * Version7 adds retry-safe MIDI input leases/acknowledgements; version6 peers retain prior requests.
  */
-export const PROTOCOL_VERSION = 6
+export const PROTOCOL_VERSION = 7
 /** Frames per `renderPull` at most (32 KiB of float32 stereo = 43.7 KiB of base64, inside one JSON frame). */
 export const MAX_RENDER_PULL_FRAMES = 4096
 /** Largest `recPull` request; the service also limits a reply to about 45 KB of samples so the JSON frame stays under 64 KiB. */
@@ -40,6 +41,8 @@ export type AudioRequest =
   | { type: 'midiInputSelect'; id: number; ids: string[] }
   | { type: 'midiInputState'; id: number }
   | { type: 'midiInputPull'; id: number; deviceId: string }
+  | { type: 'midiInputLease'; id: number; deviceId: string }
+  | { type: 'midiInputAck'; id: number; deviceId: string; leaseId: number }
   | { type: 'midiInputCapture'; id: number; deviceId: string; on: boolean }
   | { type: 'midiInputDisconnect'; id: number; deviceId: string }
   | { type: 'midiInputInject'; id: number; deviceId: string; messages: number[][] }
@@ -204,8 +207,9 @@ export interface OfflineRenderSpec {
 
 /** Lowest protocol version that understands a request type (1 for everything that existed before v2). */
 export function requiredVersion(type: string): number {
-  return V6_TYPES.has(type) ? 6 : V5_TYPES.has(type) ? 5 : V4_TYPES.has(type) ? 4 : V3_TYPES.has(type) ? 3 : V2_TYPES.has(type) ? 2 : 1
+  return V7_TYPES.has(type) ? 7 : V6_TYPES.has(type) ? 6 : V5_TYPES.has(type) ? 5 : V4_TYPES.has(type) ? 4 : V3_TYPES.has(type) ? 3 : V2_TYPES.has(type) ? 2 : 1
 }
+const V7_TYPES = new Set(['midiInputLease', 'midiInputAck'])
 const V6_TYPES = new Set(['midiBatch', 'midiStatus', 'midiTestRead', 'midiDevices', 'midiCancel', 'midiInputSelect', 'midiInputState', 'midiInputPull', 'midiInputInject', 'midiInputCapture', 'midiInputDisconnect'])
 for (const type of ['midiOutputSelect', 'midiOutputState', 'midiOutputTestRead', 'midiOutputTestHold', 'midiOutputDisconnect', 'midiClock']) V6_TYPES.add(type)
 const V5_TYPES = new Set(['recConfigure', 'recTrack', 'recStart', 'recStop', 'recStatus', 'setNullInput', 'recSinkRead', 'recPull', 'setInsert'])
@@ -345,6 +349,8 @@ const REQUEST_FIELDS: Record<string, readonly string[]> = {
   midiOutputTestHold: ['deviceId', 'on'],
   midiInputState: [],
   midiInputPull: ['deviceId'],
+  midiInputLease: ['deviceId'],
+  midiInputAck: ['deviceId', 'leaseId'],
   midiInputCapture: ['deviceId', 'on'],
   midiInputDisconnect: ['deviceId'],
   midiInputInject: ['deviceId', 'messages'],
@@ -364,7 +370,8 @@ const whole = (v: unknown, lo: number, hi: number): v is number => num(v, lo, hi
 function validateEngineRequest(m: Record<string, unknown>): { ok: false; error: string } | null {
   switch (m['type']) {
     case 'midiInputSelect': case 'midiOutputSelect': return validMidiInputIds(m['ids']) ? null : bad('invalid MIDI device selection')
-    case 'midiInputPull': case 'midiInputDisconnect': case 'midiOutputTestRead': case 'midiOutputDisconnect': return validMidiDeviceId(m['deviceId']) ? null : bad('invalid MIDI device id')
+    case 'midiInputPull': case 'midiInputLease': case 'midiInputDisconnect': case 'midiOutputTestRead': case 'midiOutputDisconnect': return validMidiDeviceId(m['deviceId']) ? null : bad('invalid MIDI device id')
+    case 'midiInputAck': return validMidiDeviceId(m['deviceId']) && whole(m['leaseId'], 1, 2 ** 40) ? null : bad('invalid MIDI input acknowledgement')
     case 'midiInputCapture': case 'midiOutputTestHold': return validMidiDeviceId(m['deviceId']) && typeof m['on'] === 'boolean' ? null : bad('invalid MIDI capture request')
     case 'midiInputInject': {
       if (!validMidiDeviceId(m['deviceId']) || !Array.isArray(m['messages']) || m['messages'].length > 128) return bad('invalid MIDI test input')

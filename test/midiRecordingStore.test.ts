@@ -186,3 +186,36 @@ test('a valid encrypted record copied from another take in the same key domain i
     assert.deepEqual(await readFile(midiJournalPath(root, id)), substituted)
   })
 })
+
+test('journal lease identity prevents duplicate persistence and detects a skipped native batch', async () => {
+  await isolated(async root => {
+    const j = await MidiRecordingJournal.create(root, id, sealed(), context())
+    const lease = { inputId: packet().inputId, id: 4 }
+    await j.append({ type: 'packets', packets: [packet(1)], lease })
+    const before = await readFile(midiJournalPath(root, id))
+    await assert.rejects(j.append({ type: 'packets', packets: [packet(2)], lease }), /Duplicate|skipped/)
+    await assert.rejects(j.append({ type: 'packets', packets: [packet(2)], lease: { ...lease, id: 6 } }), /Duplicate|skipped/)
+    assert.deepEqual(await readFile(midiJournalPath(root, id)), before)
+    await j.append({ type: 'packets', packets: [packet(2)], lease: { ...lease, id: 5 } })
+    await j.close()
+    const r = await recoverMidiJournal(root, id, sealed())
+    assert.equal(r.packetCount, 2)
+    assert.deepEqual(r.records.filter(r => r.type === 'packets').map(r => r.type === 'packets' ? r.lease?.id : 0), [4, 5])
+  })
+})
+
+test('independent input drains may interleave while each input order and final cutoff remain validated', async () => {
+  await isolated(async root => {
+    const ctx = context(); ctx.routes.push({ inputId: 'second', trackId: 'keys-2' })
+    const j = await MidiRecordingJournal.create(root, id, sealed(), ctx)
+    await j.append({ type: 'packets', packets: [packet(100), packet(200)], lease: { inputId: packet().inputId, id: 1 } })
+    await j.append({ type: 'packets', packets: [{ ...packet(50), inputId: 'second' }, { ...packet(150), inputId: 'second' }], lease: { inputId: 'second', id: 1 } })
+    await assert.rejects(j.append({ type: 'packets', packets: [{ ...packet(149), inputId: 'second' }] }), /order/)
+    await assert.rejects(j.append({ type: 'end', outputSample: 151, reason: 'stop' }), /Invalid.*end/)
+    await j.append({ type: 'pass', outputSample: 200, projectSample: 0, pass: 1 })
+    await assert.rejects(j.append({ type: 'packets', packets: [{ ...packet(199), inputId: 'second' }] }), /order/)
+    await j.append({ type: 'end', outputSample: 200, reason: 'stop' }); await j.close()
+    const r = await recoverMidiJournal(root, id, sealed())
+    assert.equal(r.packetCount, 4); assert.equal(r.complete, true); assert.equal(r.interrupted, false)
+  })
+})

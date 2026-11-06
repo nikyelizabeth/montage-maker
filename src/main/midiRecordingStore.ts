@@ -20,7 +20,7 @@ export interface MidiJournalContext {
 }
 export type MidiJournalRecord =
   | { type: 'begin'; context: MidiJournalContext }
-  | { type: 'packets'; packets: RecordedMidiPacket[] }
+  | { type: 'packets'; packets: RecordedMidiPacket[]; lease?: { inputId: string; id: number } }
   | { type: 'pass'; outputSample: number; projectSample: number; pass: number }
   | { type: 'end'; outputSample: number; reason: MidiTakeWindow['endReason'] }
 export interface MidiJournalRecovery {
@@ -54,7 +54,7 @@ function checkedContext(value: unknown): MidiJournalContext {
   }
   return value as unknown as MidiJournalContext
 }
-interface Progress { count: number; lastSample: number; pass: number; ended: boolean; inputs: ReadonlySet<string> }
+interface Progress { count: number; lastSample: number; pass: number; ended: boolean; inputs: ReadonlySet<string>; leases: Map<string, number>; lastInputs: Map<string, number> }
 function validateRecord(record: unknown, sequence: number, progress: Progress): void {
   need(sequence < MAX_RECORDS, 'MIDI journal exceeds record budget; retain this take')
   need(object(record) && typeof record.type === 'string' && !progress.ended, 'MIDI journal is ended or record is invalid')
@@ -63,11 +63,17 @@ function validateRecord(record: unknown, sequence: number, progress: Progress): 
     case 'packets': {
       need(Array.isArray(record.packets) && record.packets.length > 0 && record.packets.length <= 128, 'Invalid MIDI journal packet batch')
       need(progress.count + record.packets.length <= MIDI_TAKE_PACKET_CAP, 'MIDI journal exceeds packet cap')
-      let last = progress.lastSample
+      if (record.lease !== undefined) {
+        need(object(record.lease) && validMidiDeviceId(record.lease.inputId) && Number.isSafeInteger(record.lease.id) && Number(record.lease.id) >= 1 && Number(record.lease.id) <= 2 ** 40, 'Invalid MIDI journal lease identity')
+        const previous = progress.leases.get(record.lease.inputId)
+        need(previous === undefined || record.lease.id === previous + 1, 'Duplicate or skipped MIDI journal lease; retry acknowledgement without appending again')
+      }
+      const last = new Map(progress.lastInputs)
       for (const packet of record.packets) {
         validateRecordedMidiPacket(packet)
-        need(progress.inputs.has(packet.inputId) && packet.sample >= last, 'MIDI journal packet is unrouted or out of order')
-        last = packet.sample
+        need(progress.inputs.has(packet.inputId) && packet.sample >= last.get(packet.inputId)!, 'MIDI journal packet is unrouted or out of order')
+        if (record.lease !== undefined) need(packet.inputId === (record.lease as { inputId: string }).inputId, 'MIDI journal lease mixes inputs')
+        last.set(packet.inputId, packet.sample)
       }
       break
     }
@@ -81,12 +87,22 @@ function validateRecord(record: unknown, sequence: number, progress: Progress): 
   }
 }
 function advance(record: MidiJournalRecord, progress: Progress): void {
-  if (record.type === 'begin') { progress.lastSample = record.context.outputStartSample; progress.inputs = new Set(record.context.routes.map(r => r.inputId)) }
-  if (record.type === 'packets') { progress.count += record.packets.length; progress.lastSample = record.packets[record.packets.length - 1].sample }
-  if (record.type === 'pass') { progress.lastSample = record.outputSample; progress.pass = record.pass }
+  if (record.type === 'begin') {
+    progress.lastSample = record.context.outputStartSample; progress.inputs = new Set(record.context.routes.map(r => r.inputId))
+    progress.lastInputs = new Map(record.context.routes.map(r => [r.inputId, record.context.outputStartSample]))
+  }
+  if (record.type === 'packets') {
+    progress.count += record.packets.length
+    for (const packet of record.packets) { progress.lastSample = Math.max(progress.lastSample, packet.sample); progress.lastInputs.set(packet.inputId, packet.sample) }
+    if (record.lease) progress.leases.set(record.lease.inputId, record.lease.id)
+  }
+  if (record.type === 'pass') {
+    progress.lastSample = record.outputSample; progress.pass = record.pass
+    for (const input of progress.inputs) progress.lastInputs.set(input, record.outputSample)
+  }
   if (record.type === 'end') { progress.lastSample = record.outputSample; progress.ended = true }
 }
-const initialProgress = (): Progress => ({ count: 0, lastSample: 0, pass: 0, ended: false, inputs: new Set() })
+const initialProgress = (): Progress => ({ count: 0, lastSample: 0, pass: 0, ended: false, inputs: new Set(), leases: new Map(), lastInputs: new Map() })
 async function writeAll(file: FileHandle, data: Buffer): Promise<void> {
   let offset = 0
   while (offset < data.length) { const r = await file.write(data, offset, data.length - offset, null); need(r.bytesWritten > 0, 'MIDI journal write made no progress'); offset += r.bytesWritten }

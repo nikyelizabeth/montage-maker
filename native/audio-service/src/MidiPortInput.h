@@ -2,6 +2,7 @@
 #pragma once
 #include <juce_audio_devices/juce_audio_devices.h>
 #include "MidiInputQueue.h"
+#include "MidiInputLease.h"
 #include <chrono>
 #include <memory>
 #include <thread>
@@ -11,6 +12,7 @@ namespace mmmidi
 class PortInput : public juce::MidiInputCallback
 {
     InputQueue<InputPacket, 1024> packets;
+    InputLease<InputPacket> lease; // Control thread only; retains a read until durable journal acknowledgement.
     std::unique_ptr<juce::MidiInput> port;
     std::atomic<bool> interrupted { false };
     std::atomic<bool> capture { false };
@@ -41,7 +43,7 @@ public:
         virtualPort = false;
     }
     bool isOpen() const noexcept { return virtualPort || port != nullptr; } // control thread only
-    bool hasPending() const noexcept { return ! packets.empty(); } // single consumer/control thread only
+    bool hasPending() const noexcept { return lease.pending() || ! packets.empty(); } // single consumer/control thread only
     bool isInterrupted() const noexcept { return interrupted.load (std::memory_order_acquire); }
     bool isCapturing() const noexcept { return capture.load (std::memory_order_acquire); }
     bool setCapture (bool on)
@@ -65,7 +67,11 @@ public:
     uint64_t unsupportedCount() const noexcept { return unsupported.load (std::memory_order_relaxed); }
     uint64_t refusedCount() const noexcept { return refused.load (std::memory_order_relaxed); }
     uint64_t timingCount() const noexcept { return timing.load (std::memory_order_relaxed); }
-    bool pop (InputPacket& result) noexcept { return packets.pop (result); }
+    bool hasLease() const noexcept { return lease.pending(); }
+    bool readLease() noexcept { return lease.read ([this] (InputPacket& result) noexcept { return packets.pop (result); }); }
+    const InputLease<InputPacket>& leased() const noexcept { return lease; }
+    bool ackLease (uint64_t token) noexcept { return lease.ack (token); }
+    bool pop (InputPacket& result) noexcept { return ! lease.pending() && packets.pop (result); }
     void handleIncomingMidiMessage (juce::MidiInput*, const juce::MidiMessage& message) override
     {
         struct Active { std::atomic<uint32_t>& n; explicit Active (std::atomic<uint32_t>& v) noexcept : n (v) { n.fetch_add (1); } ~Active() { n.fetch_sub (1); } } active (callbacks);

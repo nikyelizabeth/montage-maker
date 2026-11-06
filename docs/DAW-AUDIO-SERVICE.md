@@ -1,5 +1,9 @@
 # DAW audio service: supervisor, protocol, packaging (task DAW-B1a, 1.6.5)
 
+## Protocol7 MIDI input handoff (development checkpoint)
+
+`midiInputLease{deviceId}` retains up to128 packets on the native control thread until `midiInputAck{deviceId,leaseId}`. A retry returns the same immutable packet batch and token (status/counters may update); zero token means empty. Ack retries are idempotent and an old acknowledgement cannot discard a newer batch. Main must journal and fsync the batch first, recording its input/token identity, then acknowledge. Legacy destructive pulls refuse while a lease is outstanding. Stops/port closure retain pending leases; no auto reconnect or new take over pending data. Protocol6 peers keep previous requests, while new lease requests need7. This contract does not itself expose recording or prove power-loss safety.
+
 Status: **supervisor + protocol (B1a) and the native service (B1b) exist.** `native/audio-service/` (C++17, JUCE 9.0.5) builds with `npm run build:native` and speaks protocol v1: hello, ping, getState (WASAPI device names and defaults), selfTest (enumeration only, no tone), shutdown. Device open/close, test tone and disconnect recovery were added by DAW-B2 (see below). `npm run test:native` runs the real binary (start, ping, devices, clean shutdown, restart after kill); `npm test` still uses the labelled Node stub (`test/fixtures/audio-service-stub.mjs`), which is never the engine. `nativeServiceOptions()` in `audioService.ts` returns the real binary's options (arg `--headless`) or null when it is absent. As of DAW-B10d (1.6.5) the `musicStudio` flag is on: the service starts only when a music project/Music Studio needs it (video-only projects spawn nothing, checked in B10b); later sections describe playback, rendering and the failure drills.
 
 ## Native build in a restricted Windows account

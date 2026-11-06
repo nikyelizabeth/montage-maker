@@ -43,7 +43,7 @@
 
 namespace
 {
-constexpr int kProtocolVersion = 6;
+constexpr int kProtocolVersion = 7;
 constexpr int kMinProtocolVersion = 1;
 constexpr uint32_t kMaxJsonBytes = 64 * 1024;
 constexpr uint32_t kMaxBinaryBytes = 4 * 1024 * 1024;
@@ -81,6 +81,7 @@ int64_t hostNowNs() noexcept
 // Lowest protocol version that understands a request (src/shared/audioProtocol.ts requiredVersion()).
 int requiredVersion (const juce::String& t)
 {
+    if (t == "midiInputLease" || t == "midiInputAck") return 7;
     if (t.startsWith ("midiOutput") || t == "midiClock") return 6;
     if (t == "midiBatch" || t == "midiStatus" || t == "midiTestRead" || t == "midiDevices" || t == "midiCancel") return 6;
     if (t == "midiInputSelect" || t == "midiInputState" || t == "midiInputPull" || t == "midiInputInject" || t == "midiInputCapture" || t == "midiInputDisconnect") return 6;
@@ -306,6 +307,7 @@ struct Request
 {
     std::vector<juce::String> midiInputIds;
     juce::String midiDeviceId;
+    uint64_t midiLeaseId = 0;
     std::vector<std::vector<uint8_t>> midiTestMessages;
     std::vector<mmmidi::Event> midiEvents;
     juce::String type;
@@ -354,6 +356,8 @@ const char* fieldsFor (const juce::String& t)
     if (t == "midiInputSelect") return "ids";
     if (t == "midiInputState") return "";
     if (t == "midiInputPull") return "deviceId";
+    if (t == "midiInputLease") return "deviceId";
+    if (t == "midiInputAck") return "deviceId,leaseId";
     if (t == "midiInputInject") return "deviceId,messages";
     if (t == "midiInputCapture") return "deviceId,on";
     if (t == "midiInputDisconnect") return "deviceId";
@@ -475,13 +479,14 @@ bool validateEngineRequest (juce::DynamicObject* obj, const juce::String& t, Req
         }
         return true;
     }
-    if (t == "midiInputPull" || t == "midiInputInject" || t == "midiInputCapture" || t == "midiInputDisconnect" || t == "midiOutputTestRead" || t == "midiOutputDisconnect" || t == "midiOutputTestHold")
+    if (t == "midiInputPull" || t == "midiInputLease" || t == "midiInputAck" || t == "midiInputInject" || t == "midiInputCapture" || t == "midiInputDisconnect" || t == "midiOutputTestRead" || t == "midiOutputDisconnect" || t == "midiOutputTestHold")
     {
         const auto id = obj->getProperty ("deviceId");
         if (! id.isString() || id.toString().isEmpty() || id.toString().length() > 1024) { error = "invalid MIDI device id"; return false; }
         for (auto c : id.toString()) if (c < 32 || c == 127) { error = "invalid MIDI device id"; return false; }
         out.midiDeviceId = id.toString();
-        if (t == "midiInputPull" || t == "midiInputDisconnect" || t == "midiOutputTestRead" || t == "midiOutputDisconnect") return true;
+        if (t == "midiInputAck") { if (! intIn (obj->getProperty ("leaseId"), 1, int64_t (1) << 40, i)) { error = "invalid MIDI input acknowledgement"; return false; } out.midiLeaseId = (uint64_t) i; return true; }
+        if (t == "midiInputPull" || t == "midiInputLease" || t == "midiInputDisconnect" || t == "midiOutputTestRead" || t == "midiOutputDisconnect") return true;
         if (t == "midiInputCapture" || t == "midiOutputTestHold") { if (! obj->getProperty ("on").isBool()) { error = "invalid MIDI capture request"; return false; } out.flag = (bool) obj->getProperty ("on"); return true; }
         const auto messages = obj->getProperty ("messages");
         if (! messages.isArray() || messages.size() > 128) { error = "invalid MIDI test input"; return false; }
@@ -2157,14 +2162,20 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording)
             engine.pollMidiInputs();
             reply = replyOk (req.id, engine.midiInputsJson());
         }
-        else if (req.type == "midiInputPull" || req.type == "midiInputCapture" || req.type == "midiInputInject" || req.type == "midiInputDisconnect")
+        else if (req.type == "midiInputPull" || req.type == "midiInputLease" || req.type == "midiInputAck" || req.type == "midiInputCapture" || req.type == "midiInputInject" || req.type == "midiInputDisconnect")
         {
             const auto found = engine.midiInputs.find (req.midiDeviceId);
             if (found == engine.midiInputs.end()) reply = replyError (req.id, "MIDI input is not selected or has no retained stream");
             else
             {
                 auto& input = *found->second;
-                if (req.type == "midiInputCapture")
+                if (req.type == "midiInputAck")
+                {
+                    reply = input.ackLease (req.midiLeaseId) ? replyOk (req.id, engine.midiInputsJson()) : replyError (req.id, "MIDI input acknowledgement does not match its outstanding batch");
+                }
+                else if (req.type == "midiInputPull" && input.hasLease())
+                    reply = replyError (req.id, "A leased MIDI batch must be durably acknowledged before destructive pulls");
+                else if (req.type == "midiInputCapture")
                 {
                     if (! input.setCapture (req.flag)) reply = replyError (req.id, "MIDI input is interrupted, has pending events, or its callback did not stop in time");
                     else reply = replyOk (req.id, engine.midiInputsJson());
@@ -2186,15 +2197,28 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording)
                 }
                 else
                 {
-                    auto o = makeObject(); juce::Array<juce::var> packets; mmmidi::InputPacket packet;
-                    for (int n = 0; n < 128 && input.pop (packet); ++n)
+                    if (req.type == "midiInputLease" && ! input.readLease()) { reply = replyError (req.id, "MIDI input lease identity exhausted; stop and retain this take"); }
+                    else
                     {
-                        auto p = makeObject(); juce::Array<juce::var> bytes;
-                        for (int k = 0; k < packet.size; ++k) bytes.add ((int) packet.data[(size_t) k]);
-                        put (p, "data", bytes); put (p, "deviceTimeSeconds", packet.deviceTimeSeconds); put (p, "receivedDeviceTimeSeconds", packet.receivedDeviceTimeSeconds); put (p, "receivedHostNs", (juce::int64) packet.receivedHostNs); packets.add (p);
+                        auto o = makeObject(); juce::Array<juce::var> packets; mmmidi::InputPacket packet;
+                        const bool leased = req.type == "midiInputLease";
+                        for (int n = 0; n < 128; ++n)
+                        {
+                            if (leased) { if (size_t (n) >= input.leased().size()) break; packet = input.leased().at ((size_t) n); }
+                            else if (! input.pop (packet)) break;
+                            auto p = makeObject(); juce::Array<juce::var> bytes;
+                            for (int k = 0; k < packet.size; ++k) bytes.add ((int) packet.data[(size_t) k]);
+                            put (p, "data", bytes); put (p, "deviceTimeSeconds", packet.deviceTimeSeconds); put (p, "receivedDeviceTimeSeconds", packet.receivedDeviceTimeSeconds); put (p, "receivedHostNs", (juce::int64) packet.receivedHostNs); packets.add (p);
+                        }
+                        if (leased)
+                        {
+                            put (o, "leaseId", (juce::int64) input.leased().token());
+                            put (o, "accepted", (juce::int64) input.acceptedCount()); put (o, "unsupported", (juce::int64) input.unsupportedCount());
+                            put (o, "refused", (juce::int64) input.refusedCount()); put (o, "timing", (juce::int64) input.timingCount());
+                        }
+                        put (o, "packets", packets); put (o, "interrupted", input.isInterrupted()); put (o, "pending", input.hasPending()); put (o, "capturing", input.isCapturing());
+                        reply = replyOk (req.id, o);
                     }
-                    put (o, "packets", packets); put (o, "interrupted", input.isInterrupted()); put (o, "pending", input.hasPending()); put (o, "capturing", input.isCapturing());
-                    reply = replyOk (req.id, o);
                 }
             }
         }

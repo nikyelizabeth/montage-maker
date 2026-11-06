@@ -1,6 +1,7 @@
 #include "MidiQueue.h"
 #include "MidiHandoff.h"
 #include "MidiInputQueue.h"
+#include "MidiInputLease.h"
 #include <atomic>
 #include <cstdlib>
 #include <iostream>
@@ -106,5 +107,18 @@ int main()
         if (input.pop (v)) { const auto p = v / 50000; check (p < 2 && v % 50000 == next[p]++); ++inputCount; }
     }
     for (auto& p : producers) p.join();
+    InputQueue<uint32_t, 1024> leasedInput;
+    InputLease<uint32_t> lease;
+    for (uint32_t i = 0; i < 200; ++i) check (leasedInput.push (i));
+    const auto leaseAllocations = allocations.load();
+    auto pull = [&] (uint32_t& value) noexcept { return leasedInput.pop (value); };
+    check (lease.read (pull) && lease.size() == 128 && lease.token() == 1);
+    check (! lease.ack (2) && ! lease.ack (0));
+    check (lease.read (pull) && lease.token() == 1 && lease.at (127) == 127);
+    check (lease.ack (1) && lease.ack (1));
+    check (lease.read (pull) && lease.size() == 72 && lease.token() == 2 && lease.at (0) == 128);
+    check (lease.ack (1) && lease.size() == 72 && lease.token() == 2); // old ack cannot erase newer data
+    check (lease.ack (2) && lease.read (pull) && lease.size() == 0 && lease.token() == 0);
+    check (allocations.load() == leaseAllocations);
     std::cout << "MIDI queue: timing, boundaries, no-allocation, whole-batch refusal, overflow and 200000-event SPSC pass\n";
 }
