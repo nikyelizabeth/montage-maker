@@ -198,7 +198,7 @@ function registerRecordingIpc(handle: Handle): void {
   const obj = (v: unknown): Record<string, unknown> => (typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : {})
   // Whether the record controls may be shown. Does not start the engine.
   handle('audio:rec:available', () => ({ ok: true, available: enabled() }))
-  // Recovery of takes that did not end normally (crash, power failure, lock). Offered, never merged or deleted without a choice.
+  // Interrupted takes and completed raw fallbacks without proven durable placement. Never merged/deleted without a choice.
   handle('audio:rec:recoverable', async () => {
     if (!enabled()) return { ok: false, error: NOT_ENABLED.error }
     const takes = await recordingStore().scan()
@@ -210,7 +210,8 @@ function registerRecordingIpc(handle: Handle): void {
         seconds: t.journal && t.journal.sampleRate > 0 ? Math.max(0, ...t.tracks.map((x) => x.frames)) / t.journal.sampleRate : null,
         tracks: t.tracks.map((x) => ({ frames: x.frames, damaged: x.damagedBytes > 0 })),
         problems: t.problems,
-        locked: t.locked
+        locked: t.locked,
+        placementPending: t.journal?.state === 'stopped' && t.journal.needsPlacement === true
       }))
     }
   })

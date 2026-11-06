@@ -346,7 +346,10 @@ test('recording: DAW-C5 capture through RecordingSession and the crash-safe stor
           assert.equal(r.channels, inputs.length)
           assert.deepEqual(r.samples, expectedSamples(100_000, [...inputs]))
         }
-        assert.equal((await store.scan()).length, 0, 'a normal stop leaves nothing to recover')
+        const fallback=await store.scan()
+        assert.equal(fallback.length,1,'normal session stop retains a discoverable raw fallback until explicit recovery resolution')
+        assert.equal(fallback[0].journal?.state,'stopped');assert.equal(fallback[0].journal?.needsPlacement,true)
+        assert.equal(fallback[0].tracks[0].frames,100_000)
         if (protectedProfile) {
           const marker = Buffer.alloc(8)
           marker.writeFloatLE(nullInputSample(1000, 0), 0)

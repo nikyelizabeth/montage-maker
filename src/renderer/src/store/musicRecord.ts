@@ -13,6 +13,23 @@ export interface RecordStart {
   window: { punchIn?: number; punchOut?: number; loopStart?: number; loopEnd?: number }
   playFrom: number
 }
+export interface RecordingReply { ok: boolean; error?: string; status?: unknown; take?: unknown }
+let recordingOrigin: { serial: number } | null = null
+
+/** Only a successful explicit start binds a take to the editor document that requested it. */
+export async function startRecording(send: (options: RecordStart) => Promise<unknown> = options => window.api.audio.rec.start(options)): Promise<RecordingReply> {
+  const origin = { serial: store.getDocumentSerial() }
+  const reply = await send(recordStart()) as RecordingReply
+  if (reply.ok) recordingOrigin = origin
+  return reply
+}
+
+export async function stopRecording(send: () => Promise<unknown> = () => window.api.audio.rec.stop()): Promise<{ reply: RecordingReply; message: string }> {
+  const origin = recordingOrigin
+  const reply = await send() as RecordingReply
+  if (reply.ok && recordingOrigin === origin) recordingOrigin = null
+  return { reply, message: reply.ok ? addRecordedTake(reply.take, origin?.serial ?? null) : reply.error ?? '' }
+}
 
 export function recordStart(): RecordStart {
   const read = readMusic(store.getState().project.music)
@@ -50,7 +67,8 @@ function recordedTracks(raw: unknown): RecordedTrack[] {
 }
 
 /** Adds the finished take to the project as one undo step. Returns the message to show (empty when there is nothing to say). */
-export function addRecordedTake(take: unknown): string {
+export function addRecordedTake(take: unknown, expectedDocumentSerial: number | null): string {
+  if (expectedDocumentSerial === null || expectedDocumentSerial !== store.getDocumentSerial()) return 'The recording belongs to another or unverified document lifetime. Its audio was kept for recovery; no clips were added to this project.'
   const t = take as { notice?: string } | undefined
   if (!t) return ''
   const read = readMusic(store.getState().project.music)

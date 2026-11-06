@@ -336,7 +336,7 @@ export class RecordingSession {
       const rate = cap.sampleRate()
       if (!rate) return fail('Open an audio device first.')
       try {
-        w = await cap.store.begin({ sampleRate: rate, channels: pending.channels, startPosition: Math.max(0, o.playFrom ?? this.last?.samplePosition ?? 0) })
+        w = await cap.store.begin({ sampleRate: rate, channels: pending.channels, startPosition: Math.max(0, o.playFrom ?? this.last?.samplePosition ?? 0), needsPlacement: true })
         pending.writer = w
       } catch (err) {
         return fail((err as Error).message)

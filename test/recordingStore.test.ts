@@ -42,6 +42,31 @@ function allFiles(dir: string): string[] {
   return out
 }
 
+test('a session placement fallback is durable before capture and stays discoverable after normal finish/restart', async () => {
+  const root=mkdtempSync(path.join(tmpdir(),'mm-unplaced-')),key=randomBytes(32),domain='de'.repeat(16)
+  const scope:Protection={protected:true,domain,key:()=>key}
+  try{
+    const store=new RecordingStore(root,()=>scope)
+    const writer=await store.begin({sampleRate:48000,channels:[1],startPosition:0,needsPlacement:true})
+    const journal=path.join(root,writer.id,'take.json')
+    assert.equal(JSON.parse(readFileSync(journal,'utf8')).needsPlacement,true)
+    await writer.write(0,0,new Float32Array(32).fill(0.25));await writer.finish()
+    const restarted=new RecordingStore(root,()=>scope),found=await restarted.scan()
+    assert.equal(found.length,1);assert.equal(found[0].journal?.state,'stopped');assert.equal(found[0].journal?.needsPlacement,true)
+    assert.equal(found[0].tracks[0].frames,32)
+    const raw=readFileSync(path.join(root,writer.id,'t0.mmrec'))
+    assert.equal(raw.includes(Buffer.from(new Float32Array(8).fill(0.25).buffer)),false)
+    const payload=JSON.parse(readFileSync(journal,'utf8'));payload.futureField={keep:1};writeFileSync(journal,JSON.stringify(payload))
+    await restarted.keep(writer.id,path.join(root,'recovered'))
+    assert.equal((await restarted.scan()).length,0,'only explicit recovery resolution hides the fallback')
+    assert.deepEqual(JSON.parse(readFileSync(journal,'utf8')).futureField,{keep:1})
+    assert.deepEqual(readFileSync(path.join(root,writer.id,'t0.mmrec')),raw)
+    assert.equal(parseJournal(JSON.stringify({...payload,needsPlacement:'yes'}),writer.id),null)
+  }finally{
+    key.fill(0);const resolved=path.resolve(root);assert.equal(path.dirname(resolved).toLowerCase(),path.resolve(tmpdir()).toLowerCase());assert.ok(path.basename(resolved).startsWith('mm-unplaced-'));rmSync(resolved,{recursive:true,force:true})
+  }
+})
+
 test('crc32 matches the standard check value', () => {
   assert.equal(crc32(Buffer.from('123456789')), 0xcbf43926)
 })

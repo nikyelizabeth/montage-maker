@@ -9,6 +9,8 @@ The recorder captures armed inputs, shows their meters and keeps interrupted aud
 3. Choose **Record**. Watch the input/CLIP and lost-frame indicators. Choose **Stop recording** when finished; do not use a transport view change as a substitute for Stop.
 4. An ordinary completed take becomes clips in one undo step. Save and reopen to verify it. If recovery is offered after an interruption, prefer **Keep recovered audio**; locked protected takes must be unlocked first. **Discard** removes the take, so keep it unless you deliberately want that loss.
 
+New completed takes also keep a raw recovery fallback until you explicitly choose Keep or Discard. Adding clips in memory does not remove this fallback. Keep it while placement is unavailable or your edits are not safely saved; this can use extra disk space. Discarding the raw fallback does not delete separate recording WAVs already used by arrangement clips.
+
 ## Shortcuts
 
 Use the visible Record/Stop recording controls; no dedicated global Record shortcut is documented here. Transport Space is play/stop music, not permission to assume capture is stopped.
@@ -30,6 +32,10 @@ If you lock while recording is still starting, the start is cancelled. Recording
 Locked recovery shows **Saved audio is locked**, with **Keep recovered audio** disabled until its protection is unlocked. Its duration is unavailable while locked; the card does not report zero seconds as a saved duration. The screenshot below is from an isolated native test-hook recording with a project key removed after its entire one-second stereo backlog was flushed.
 
 ![Actual locked recovery after safe project-key removal](images/recording-project-key-removal.png)
+
+If the project or its protection changes while Stop is finishing, the returned audio is kept for recovery and is not inserted into the new project. Use the visible Record control to bind a new take to its document. Protected automatic placement remains unavailable, so a normal protected Stop now leaves its saved audio visible under **Recorded audio is kept for recovery**. The isolated screenshot shows a real one-second stereo test-hook take; close/reopen/unlock and encrypted Keep were verified separately.
+
+![Actual completed protected recording available for recovery](images/completed-recording-recovery.png)
 
 ## Interface levels and evidence
 

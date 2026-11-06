@@ -38,6 +38,8 @@ export interface TakeJournal {
   /** Verified encrypted copies of legacy plain tracks, relative to this take's directory. */
   trackFiles?: string[]
   state: TakeState
+  /** Set before session capture starts. Keep stopped raw audio discoverable until explicit recovery resolution. */
+  needsPlacement?: boolean
   /** Frames written per track, set when the take was stopped normally. */
   frames?: number[]
   /**
@@ -120,6 +122,7 @@ export function parseJournal(text: string, id: string): TakeJournal | null {
   }
   const st = j['state']
   if (st !== 'recording' && st !== 'stopped' && st !== 'recovered' && st !== 'discarded') return null
+  if (j['needsPlacement'] !== undefined && typeof j['needsPlacement'] !== 'boolean') return null
   const fr = j['frames']
   if (fr !== undefined && (!Array.isArray(fr) || fr.length !== ch.length || !fr.every((f) => int(f, 0, 2 ** 53)))) return null
   const tk = j['takes']
@@ -280,7 +283,7 @@ export class RecordingStore {
     return path.join(this.root, id)
   }
 
-  async begin(o: { sampleRate: number; channels: number[]; startPosition: number }): Promise<TakeWriter> {
+  async begin(o: { sampleRate: number; channels: number[]; startPosition: number; needsPlacement?: boolean }): Promise<TakeWriter> {
     const prot = this.protection()
     if (prot.protected) {
       const k = prot.key()
@@ -299,7 +302,8 @@ export class RecordingStore {
       channels: [...o.channels],
       protected: prot.protected,
       ...(prot.protected ? { domain: prot.domain } : {}),
-      state: 'recording'
+      state: 'recording',
+      ...(o.needsPlacement ? { needsPlacement: true } : {})
     }
     const files: FileHandle[] = []
     try {
@@ -402,7 +406,7 @@ export class RecordingStore {
     return j ? { j } : { j: null, problem: 'The take description is damaged.' }
   }
 
-  /** Takes that did not end normally (journal still `recording`, or damaged/missing), oldest first. Reads only; changes nothing. */
+  /** Interrupted/damaged takes and completed session fallbacks awaiting explicit recovery, oldest first. Reads only; changes nothing. */
   async scan(): Promise<RecoverableTake[]> {
     let ids: string[]
     try {
@@ -416,7 +420,7 @@ export class RecordingStore {
       try {
         if (!(await stat(dir)).isDirectory()) continue
         const { j, problem } = await this.journalOf(dir, id)
-        if (j && j.state !== 'recording') continue
+        if (j && j.state !== 'recording' && !(j.state === 'stopped' && j.needsPlacement)) continue
         const problems: string[] = problem ? [problem] : []
         const names = j?.trackFiles ? j.channels.map((_, track) => track) : (await readdir(dir)).map((n) => TRACK_RE.exec(n)).filter((m): m is RegExpExecArray => !!m).map((m) => Number(m[1])).sort((a, b) => a - b)
         const tracks: TrackScan[] = []

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { validateRecStatus, validateTransportState, type RecStatusReport } from '../../../../shared/audioProtocol'
 import { canArm, latencyIndicator, newMeter, updateMeter, type MeterState } from '../../../../shared/music/recording'
-import { addRecordedTake, recordStart } from '../../store/musicRecord'
+import { startRecording, stopRecording } from '../../store/musicRecord'
 import { LevelMeter } from './Strip'
 
 /**
@@ -12,7 +12,7 @@ import { LevelMeter } from './Strip'
  */
 const MAX_DEFAULT_TRACKS = 8
 type Reply = { ok: boolean; error?: string; status?: unknown }
-type RecoverableInfo = { id: string; seconds: number | null; problems: string[]; locked: boolean }
+type RecoverableInfo = { id: string; seconds: number | null; problems: string[]; locked: boolean; placementPending?: boolean }
 
 export function RecordInputs(): React.JSX.Element | null {
   const [available, setAvailable] = useState(false)
@@ -106,9 +106,8 @@ export function RecordInputs(): React.JSX.Element | null {
 
   // Stop: the take is finished on disk first, then added to the project as clips (one undo step).
   const stop = async (): Promise<void> => {
-    const r = (await window.api.audio.rec.stop()) as Reply & { take?: unknown }
-    take(r)
-    if (r.ok) setNote(addRecordedTake(r.take))
+    const result = await stopRecording()
+    if (mounted.current) { take(result.reply); setNote(result.message); loadRecoverable() }
   }
 
   const tracks = status?.tracks ?? []
@@ -126,7 +125,8 @@ export function RecordInputs(): React.JSX.Element | null {
       <p className="muted small">Recording timing is not adjusted for input latency in this version.</p>
       {recoverable.length > 0 ? (
         <div className="rec-recover" data-testid="rec-recover" role="alert">
-          <strong>{recoverable.length === 1 ? 'A recording was interrupted.' : `${recoverable.length} recordings were interrupted.`}</strong>
+          <strong>{recoverable.some(t => t.placementPending) ? 'Recorded audio is kept for recovery.' : recoverable.length === 1 ? 'A recording was interrupted.' : `${recoverable.length} recordings were interrupted.`}</strong>
+          {recoverable.some(t => t.placementPending) ? <p>Completed takes stay here until you choose Keep or Discard. Preserve this fallback while placement is unavailable or your edits are not safely saved.</p> : null}
           {recoverable.map((t) => (
             <div key={t.id} data-testid="rec-recover-take">
               {t.locked ? 'Saved audio is locked. Unlock its original project or profile to recover it.' : t.seconds !== null ? `${t.seconds.toFixed(1)} s saved` : 'Saved audio found'}
@@ -202,7 +202,7 @@ export function RecordInputs(): React.JSX.Element | null {
             Stop recording
           </button>
         ) : (
-          <button type="button" data-testid="rec-start" disabled={!tracks.some((t) => t.armed)} onClick={async () => { setNote(''); take(await window.api.audio.rec.start(recordStart())) }}>
+          <button type="button" data-testid="rec-start" disabled={!tracks.some((t) => t.armed)} onClick={async () => { setNote(''); take(await startRecording()) }}>
             Record
           </button>
         )}
