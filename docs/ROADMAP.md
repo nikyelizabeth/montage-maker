@@ -10,6 +10,17 @@ Master plan after 1.6.1. Approved by the owner on 2026-11-04. Permanent referenc
 
 If this file and the directive disagree about detail, the directive and the original task files in `planning/queue-hold/` win. Nothing may be silently dropped: a feature that moves is changed in the CSV, never deleted.
 
+## Capture improvements (planned, current milestone mapping)
+
+Source: [Capture improvements](roadmap/ADDENDUM-CAPTURE-PLUS-2026-11-06.txt). The authoritative release map resolves older version references by milestone.
+
+- 1.6.17 capture core: CP-2..6, CP-8..11 and CP-13 (separate tracks, markers/encrypted save-last buffer, scrolling capture, quick clips, history, mic cleanup, profiles, timed/gameplay capture and designer tools). Scope may split under the normal release rule and G-CAPTURE applies.
+- 1.6.15 shared effects: CP-1 editable tutorial auto-zoom with Preview/Export parity.
+- 1.8.18 tracking/privacy redaction: CP-7 local detection with proposed redactions reviewed before saving.
+- 1.8.13 export: CP-12 recording chapters.
+
+All remain planned. Explicit action/OS permission, visible recording and immediate Stop, no protected-content bypass, encrypted protected storage/buffers, per-profile history and honest platform limits apply throughout.
+
 ## Release order
 
 ## Current release map (owner-approved smaller releases, 2026-11-06 02:30)
