@@ -2,6 +2,8 @@
 
 ## 1.6.7 D3 conversion checkpoint (2026-11-06)
 
+D3j independently reviewed the production lock/logout/quit prerequisite and reproduced the lock boundary with actual security/native/encrypted journal components: native-only packets remain unacknowledged at lock and disappear on service exit. Production MIDI stays hidden; the [decision brief](spec/2026-11-06-midi-lock-decision.md) records the contract-changing remedy requiring owner review and preserves full original acceptance. This is a safety gate, not completed recording. Independent note-editor work can continue.
+
 D3d found and fixes an existing audio recording final-flush bug: the app key was already unavailable through ordinary access when the lock hook tried to pin it. The locked flag still denies ordinary access; only the existing writer receives a synchronous domain-bound final-flush copy. Real security/encrypted-files regressions and isolated Electron/native test-hook backlog recovery cover the corrected ordering. See [safety fix](spec/2026-11-06-recording-lock-flush.md). This does not expose MIDI capture.
 
 D3c adds a dormant single-pass main capture controller with post-await authority checks, native incarnation validation, encrypted fsync-before-ack, bounded stop/drain and retained failure handling. A real native test-hook integration recovers notes/sustain exactly; focused fake-port/real-files tests cover lock/restart/write/ack failure ordering. It is not wired to central project authority or app lifecycle/IPC; production integration and all placement/loop/recovery/UI acceptance remain D3d. See [controller contract](spec/2026-11-06-midi-capture-controller.md).

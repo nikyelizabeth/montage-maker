@@ -18,10 +18,89 @@ import { MidiRecordingJournal, recoverMidiJournal, midiJournalPath } from '../..
 import { MidiRecordingCapture } from '../../src/main/midiRecordingCapture'
 import { planMidiJournalReplay } from '../../src/main/midiRecordingReplay'
 import { applyMusicCommand, emptyMusicSection } from '../../src/shared/music/model'
+import { setDataDir, setSealer } from '../../src/main/platform'
+import { APP_DOMAIN } from '../../src/main/keyring'
+import { __resetForTests, __settled, getDataKey, initSecurity, isLocked, lock, setPrimary, setEncrypted, unlock } from '../../src/main/security'
 
 const opts = nativeServiceOptions([devServiceBinaryPath(process.cwd())], fs.existsSync)
 const skip = opts ? false : 'native binary not built (npm run build:native)'
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+test('actual profile lock retains native-only MIDI but cannot seal it; service exit loses that unpersisted batch', { skip }, async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mm-native-midi-lock-audit-'))
+  const svc = new AudioService({ ...opts!, args: [...(opts!.args ?? []), '--test-hooks'], startTimeoutMs: 15000 })
+  const capture = new MidiRecordingCapture(svc), id = randomBytes(16).toString('hex'), inputId = 'mm-test-midi-input'
+  const replacement = new AudioService({ ...opts!, args: [...(opts!.args ?? []), '--test-hooks'], startTimeoutMs: 15000 })
+  let revoking: Promise<unknown> | undefined, lockedHook = false
+  setDataDir(root)
+  setSealer({ available: () => true, seal: text => Buffer.from('sealed:' + text), unseal: bytes => bytes.toString().slice(7) })
+  __resetForTests()
+  initSecurity({
+    onChange: () => {}, onWipe: async () => {}, encryptAll: async () => {}, decryptAll: async () => {},
+    beforeLock: () => {
+      lockedHook = true
+      assert.equal(isLocked(), true); assert.equal(getDataKey(), null)
+      // Deliberately do not borrow the AUDIO writer exception for MIDI.
+      revoking = capture.revoke()
+    }
+  })
+  const scope = { protected: true as const, domain: APP_DOMAIN, key: getDataKey }
+  const req = async (r: Parameters<AudioService['request']>[0]) => {
+    const reply = await svc.request(r); assert.ok(reply.ok, reply.ok ? '' : reply.error)
+    return reply.ok ? reply.result : {}
+  }
+  try {
+    assert.equal((await setPrimary('', 'password', 'isolated MIDI lock audit')).ok, true)
+    assert.equal((await setEncrypted('isolated MIDI lock audit', true)).ok, true)
+    assert.ok(await svc.ensureStarted())
+    await req({ type: 'openNullDevice', sampleRate: 48000, bufferFrames: 256, manual: false }); await sleep(30)
+    await req({ type: 'midiInputSelect', ids: [inputId] })
+    await capture.start({
+      current: () => !isLocked(),
+      context: { formatVersion: 1, projectToken: 'private-lock-audit-context', projectGeneration: 1, sampleRate: 48000, tempo: { tempo: [{ tick: 0, bpm: 120 }], sig: [{ bar: 1, num: 4, den: 4 }] }, projectStartSample: 0, routes: [{ inputId, trackId: 'keys' }] },
+      open: context => MidiRecordingJournal.create(root, id, scope, context)
+    })
+    // Invoke the real synchronous lock before returning the successful injection reply
+    // to capture's polling queue. This removes timing dependence on its 40ms timer.
+    const request = svc.request.bind(svc)
+    svc.request = async r => {
+      const reply = await request(r)
+      if (r.type === 'midiInputInject' && reply.ok) lock()
+      return reply
+    }
+    const messages = [[0x90, 61, 113], [0x80, 61, 23]]
+    await req({ type: 'midiInputInject', deviceId: inputId, messages }); await revoking
+    assert.ok(lockedHook); assert.equal(getDataKey(), null)
+    assert.equal(capture.state.phase, 'retained'); assert.equal(capture.state.nativePending, true)
+    assert.equal(capture.state.durablePackets, 0)
+    const lease = parseMidiInputLease(await req({ type: 'midiInputLease', deviceId: inputId }))
+    assert.ok(lease); assert.equal(lease.capturing, false)
+    assert.deepEqual(lease.packets.map(p => p.data), messages)
+    assert.deepEqual((await req({ type: 'midiInputLease', deviceId: inputId }))!.packets, lease.packets)
+    assert.equal((await recoverMidiJournal(root, id, scope)).locked, true)
+    await assert.rejects(capture.retryAcknowledgements(), /authority/)
+    assert.equal((await unlock('primary', 'isolated MIDI lock audit')).ok, true)
+    const recovered = await recoverMidiJournal(root, id, scope)
+    assert.equal(recovered.packetCount, 0); assert.equal(recovered.interrupted, true)
+    assert.ok(recovered.context); assert.equal(recovered.complete, false)
+    // Destructive exit is ONLY a test of an isolated virtual input, never a
+    // proposed production recovery policy. The journal cannot recover native RAM.
+    await svc.stop(); assert.ok(await replacement.ensureStarted())
+    assert.ok((await replacement.request({ type: 'midiInputSelect', ids: [inputId] })).ok)
+    const reply = await replacement.request({ type: 'midiInputLease', deviceId: inputId })
+    assert.ok(reply.ok)
+    const afterExit = parseMidiInputLease(reply.result)
+    assert.ok(afterExit); assert.equal(afterExit.packets.length, 0)
+    assert.equal((await recoverMidiJournal(root, id, scope)).packetCount, 0)
+    assert.equal(fs.readFileSync(midiJournalPath(root, id)).includes(Buffer.from('private-lock-audit-context')), false)
+  } finally {
+    await capture.dispose(); await svc.stop(); await replacement.stop(); await __settled(); __resetForTests(); setSealer(null)
+    const resolved = path.resolve(root)
+    assert.equal(path.dirname(resolved).toLowerCase(), path.resolve(os.tmpdir()).toLowerCase())
+    assert.ok(path.basename(resolved).startsWith('mm-native-midi-lock-audit-'))
+    fs.rmSync(resolved, { recursive: true, force: true })
+  }
+})
 
 test('single-pass main capture controller uses actual native input and encrypted journal, then stops without restarting', { skip }, async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mm-native-midi-controller-'))
