@@ -70,3 +70,14 @@ set_target_properties(mm_audio_service PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release"
     RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
     OUTPUT_NAME "mm-audio-service")
+
+# D8 unexposed JUCE instrument DSP leaf; no production service/graph consumer is enabled.
+juce_add_console_app(mm_synth_test PRODUCT_NAME "mm-synth-test")
+target_sources(mm_synth_test PRIVATE test/synth_test.cpp test/synth_api_test.cpp)
+target_include_directories(mm_synth_test PRIVATE src)
+target_compile_definitions(mm_synth_test PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 MM_SYNTH_TEST_ADAPTER=1)
+target_link_libraries(mm_synth_test PRIVATE juce::juce_core juce::juce_audio_basics juce::juce_recommended_config_flags)
+set_target_properties(mm_synth_test PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release"
+    RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
+    OUTPUT_NAME "mm-synth-test")

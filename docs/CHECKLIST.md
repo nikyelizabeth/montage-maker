@@ -1,5 +1,10 @@
 # Checklist
 
+## 1.6.7 dormant instrument DSP (2026-11-06)
+
+- [x] D8 real JUCE leaf: fixed voices, envelope/filter/LFO, explicit scope/refusal, direct/serialized adapter bit parity, no guarded allocation/deallocation.
+- [ ] D8 production service graph/master/insert integration, concurrent generation isolation, transport/chase/loop/offline actual-service parity and user-facing instrument controls/help.
+
 ## 1.6.7 MIDI data editor checkpoint (2026-11-06)
 
 - [x] D5 data-only CC/bend/pressure/program/SysEx7 event editing, discrete lane/paged list, preserved unknown/order/bytes, guarded undo and protected reopen; help/tutorial shipped.

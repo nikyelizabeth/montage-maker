@@ -1,5 +1,9 @@
 # DAW feature matrix (living)
 
+## 1.6.7 D8 dormant DSP checkpoint (2026-11-06)
+
+Real JUCE polyphonic DSP leaf/test executable now provides measured note/envelope/filter/LFO, fixed-voice refusal and bit-identical serialized Handoff/direct sample tests. No production service/graph/instrument playback is wired; the test adapter is compiled out normally and does not solve concurrent generation consumption. D8 remains partial; [precise scope and required production follow-up](spec/2026-11-06-poly-synth-dsp.md). No new audible creator journey or user control claimed.
+
 ## 1.6.7 D5 controller-data checkpoint (2026-11-06)
 
 CC/sustain/modulation/expression, pitch bend, channel/poly pressure, program and SysEx7 payload data now use the existing clip model/shared undo through a bounded controller lane and paged event list. Stale forms refuse; projections sort copies, unknown/future data and exact SysEx bytes remain preserved. Plain/protected actual app reopen and lock privacy are tested in D5; no recording, output, instruments, MIDI2/MPE or whole musician journey completion is implied. [Help](help/music/controllers.md), [contract](spec/2026-11-06-midi-controllers.md).

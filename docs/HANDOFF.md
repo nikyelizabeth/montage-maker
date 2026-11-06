@@ -1,5 +1,9 @@
 # Session handoff
 
+## Current checkpoint: 1.6.7 unexposed instrument DSP (2026-11-06)
+
+D8 now has a real JUCE polyphonic DSP leaf/test target, with exact scheduled sample fixtures, block/direct adapter parity, fixed-voice interruption and zero guarded allocation/deallocation. It is **not wired to the service/graph or UI**, and serialized test adapter cancellation is not concurrent production replacement isolation. D8 remains partial. Read [the precise contract](spec/2026-11-06-poly-synth-dsp.md); D8a must solve production generation consumption, existing graph/master/insert lifetime, transport/chase/loop/offline/service parity before exposure. Existing recording/privacy gates and audio-only behavior stay unchanged.
+
 ## Current checkpoint: 1.6.7 controller-data editor (2026-11-06)
 
 DAW-D5 adds discrete controller lanes and a bounded event list/form inside the data-only piano host, with exact SysEx7 payload editing and existing undo/protected persistence. No MIDI output/recording/instrument capability is enabled. Unknown future messages remain read-only/lossless; stale forms refuse. Read the [contract](spec/2026-11-06-midi-controllers.md), help and current CODEX report for actual validation. Continue the queued instrument scheduling task under its native/parity gates; D3 lock durability remains unresolved.
