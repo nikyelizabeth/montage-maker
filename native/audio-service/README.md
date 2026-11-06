@@ -22,3 +22,10 @@ Audio thread = `Engine::render` and everything it calls (`renderBlock`, `renderS
 8. Every value that arrives over the pipe is range-checked before it enters the queue (`parseGraph`, `validateEngineRequest`, `Controller::*`).
 
 How it is checked: `rt_test` fails if `render()` allocates (counting `operator new` while `RtGuard` is active; covers rendering, command application, looping and crossfades). Locks, I/O and unbounded loops are checked by review against the list above; add the file/function to this list when new code joins the callback.
+
+
+## Module contract (EN-2)
+
+Ownership: native real-time audio maintainers. Public boundary: versioned shared audio protocol via the main audio client; entry points Main.cpp/RtEngine.h and bounded MIDI queue/handoff. Permitted dependencies: internal native core, JUCE and reviewed native support. Forbidden: renderer/UI imports, profile keys/files, blocking broker work in the callback. Product controls/decoder threads resolve inputs; no ambient profile authority.
+
+Keep the real-time invariants above. Tests: npm run build:native, npm run test:native, npm run test:rt and targeted capture/MIDI fixtures. Common failures: callback allocation/locks/I/O, queue overflow silently losing capture, stale generation delivery, device loss and teardown ownership. Read docs/DAW-AUDIO-SERVICE.md and exact changed core headers first; preserve bounded queues and failure acknowledgement; prove recovery and actual callback guards. Never remove a needed project/recording recovery fallback. Adoption of a new native engine requires its separate owner gate; changing tooling never authorizes a migration. Regenerate docs/MAP.md after source/contract changes.
