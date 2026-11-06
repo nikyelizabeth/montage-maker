@@ -1,5 +1,19 @@
 # Health trends and creator journeys
 
+## Journeys (source availability audit, not runtime passes)
+
+| Journey | Available | Partial | Not yet | Total | Runtime passing / possible |
+|---|---|---|---|---|---|
+| [J1 Musician](journeys/J1-musician.md) | 2 | 4 | 2 | 8 | unknown / not measured |
+| [J2 YouTuber / streamer](journeys/J2-youtuber-streamer.md) | 0 | 2 | 6 | 8 | unknown / not measured |
+| [J3 Podcaster](journeys/J3-podcaster.md) | 0 | 3 | 4 | 7 | unknown / not measured |
+| [J4 Filmmaker](journeys/J4-filmmaker.md) | 0 | 6 | 2 | 8 | unknown / not measured |
+| [J5 Photographer / designer](journeys/J5-photographer-designer.md) | 0 | 1 | 4 | 5 | unknown / not measured |
+| [J6 Writer / screenwriter](journeys/J6-writer-screenwriter.md) | 0 | 0 | 5 | 5 | unknown / not measured |
+| [J7 Educator](journeys/J7-educator.md) | 0 | 1 | 4 | 5 | unknown / not measured |
+
+These are stage definitions and code-availability classifications, not completed harness runs or quality scores. See journeys/README.md for mandatory save/close/reopen/hash evidence.
+
 Journey status comes first.1.6.6 QA does not establish complete J1..J7 stage counts: recording/recovery/visibility and protected-audio subflows have evidence; legacy journey probe was partial and Documents unavailable. Counts are **not measured** until the queued journey harness records real save/close/reopen stages. Never turn sub-check counts into whole-journey completion or a studio9/10 claim.
 
 | Version / evidence | Reliability | Performance | Maintainability | Test health | Operational independence |

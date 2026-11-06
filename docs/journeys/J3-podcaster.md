@@ -1,0 +1,17 @@
+# J3 — Podcaster
+
+Current source/CHECKLIST/release availability audit,2026-11-06. Runtime stage status: **not run as a complete journey**. Follow README save/close/reopen/hash/security rules for every stage. Availability is not a passing result.
+
+| Stage | Earliest milestone / dependency | Current availability | Exact stage acceptance | Audit evidence / gap |
+|---|---|---|---|---|
+| 1. Script/outline | 1.6.18 | not yet | Create original episode outline with time links and reopen exact structure. Then save/close/reopen, compare canonical content/source/output hashes, and record time/crashes/data loss/workarounds/UX/budgets. | Documents core |
+| 2. Multi-mic recording | 1.6.6 basic;1.6.7 carry | partial | Record declared inputs with aligned markers and separate tracks; preserve samples through Stop/quit/recovery and protected encryption. Then save/close/reopen, compare canonical content/source/output hashes, and record time/crashes/data loss/workarounds/UX/budgets. | QA1.6.6 two-input/capture evidence; physical multichannel limits |
+| 3. Cleanup and levels | 1.6.12 strip;1.8.5 advanced | partial | Apply working cleanup/EQ/compression, A/B retained dry source and measured loudness, no hidden unsupported chain exported. Then save/close/reopen, compare canonical content/source/output hashes, and record time/crashes/data loss/workarounds/UX/budgets. | 1.6.6 basic faders only; processing controls not fully exposed |
+| 4. Chapters/transcript | 1.8.3;1.8.13 | not yet | Review transcript/caption alignment, marker chapters match exact times and reopen links. Then save/close/reopen, compare canonical content/source/output hashes, and record time/crashes/data loss/workarounds/UX/budgets. | Captions/export plans |
+| 5. Video podcast edit | 1.6.12 Combined;1.8.3 podcast | not yet | Sync camera/audio, edit speakers without AV drift, verify exported video/audio against reference. Then save/close/reopen, compare canonical content/source/output hashes, and record time/crashes/data loss/workarounds/UX/budgets. | Combined/podcast integration pending |
+| 6. Audiograms/clips | 1.8.3;1.8.4 | not yet | Create previewable captioned waveform/vertical clip with editable recipe/retained output and no source overwrite. Then save/close/reopen, compare canonical content/source/output hashes, and record time/crashes/data loss/workarounds/UX/budgets. | Caption/variation plans |
+| 7. Loudness-compliant export | 1.6.12 | partial | Render fixed target,measure integrated LUFS/true peak/channel layout, save/reopen session; report actual tolerance and output hash. Then save/close/reopen, compare canonical content/source/output hashes, and record time/crashes/data loss/workarounds/UX/budgets. | Current WAV export exists; mastering targets pending |
+
+Fixtures: manifest stereo marker PCM/chart/script for deterministic plumbing; add hashed reviewed realistic material appropriate to each stage. A stage needing unavailable input hardware, licence, future engine or missing fixture stays partial/not-run and is never mocked. Explicit publication/broadcast stages require separately authorized safe endpoints; documentation does not send anything.
+
+Evidence baseline: docs/CHECKLIST.md, docs/RELEASE-1.6.6.md, planning/reports/QA-1.6.6b.md, current shared/music/model and workspaceMode plus relevant current PLAN overrides. Historical checklist x-marks may describe pure models or partial UI; limitations in release notes/QA win over inferred complete workflows.
