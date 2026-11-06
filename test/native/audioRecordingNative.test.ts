@@ -69,7 +69,7 @@ async function withNull(bufferFrames: number, fn: (svc: AudioService) => Promise
   const svc = make(true)
   try {
     assert.equal(await svc.ensureStarted(), true)
-    assert.equal(svc.protocolVersion, 5)
+    assert.equal(svc.protocolVersion, 6)
     await req(svc, { type: 'openNullDevice', sampleRate: 48000, bufferFrames, manual: true })
     await req(svc, { type: 'setNullInput', channels: 3 })
     await fn(svc)

@@ -1,4 +1,5 @@
 #include "MidiQueue.h"
+#include "MidiHandoff.h"
 #include <atomic>
 #include <cstdlib>
 #include <iostream>
@@ -52,5 +53,13 @@ int main()
     while (received < total) concurrent.dispatch (0, 64, [&] (const Event& e, int offset) noexcept { check (e.id == received++ && offset == 0); });
     producer.join();
     check (concurrent.consumedEvents() == total);
+    Handoff handoff;
+    Event observed { 0, 1, 99, Kind::NoteOn, 0, 60, 100 };
+    const auto beforeHandoff = allocations.load();
+    check (handoff.pushBatch (&observed, 1));
+    handoff.process (64, true);
+    Observed readback;
+    check (handoff.popObserved (readback) && readback.event.id == 99 && readback.offset == 0);
+    check (handoff.outputClock() == 64 && allocations.load() == beforeHandoff);
     std::cout << "MIDI queue: timing, boundaries, no-allocation, whole-batch refusal, overflow and 200000-event SPSC pass\n";
 }

@@ -13,6 +13,50 @@ const opts = nativeServiceOptions([devServiceBinaryPath(process.cwd())], fs.exis
 const skip = opts ? false : 'native binary not built (npm run build:native)'
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
+test('protocol6 MIDI real callback: negotiation, validators, exact offsets, bounded whole-batch refusal and no fake consumer', { skip }, async () => {
+  const old = await new Raw().start(['--test-hooks'])
+  try {
+    assert.ok((await old.hello(5)).ok)
+    assert.match((await old.req({ type: 'midiStatus' })).error ?? '', /needs protocol 6/)
+  } finally { await old.close() }
+  const s = await new Raw().start(['--test-hooks'])
+  const ev = (sample: number, eventId: number) => ({ sample, track: 1, eventId, kind: 'noteOn', channel: 0, number: 60, value: 100 })
+  try {
+    assert.ok((await s.hello(6)).ok)
+    assert.ok((await s.req({ type: 'openNullDevice', sampleRate: 48000, bufferFrames: 256, manual: true })).ok)
+    const invalid = [[], [ev(-1, 1)], [{ ...ev(0, 1), kind: 'sysex' }], [{ ...ev(0, 1), channel: 16 }], [{ ...ev(0, 1), value: 128 }], [{ ...ev(0, 1), extra: true }], [ev(2, 1), ev(1, 2)], new Array(129).fill(ev(0, 1))]
+    for (const events of invalid) {
+      const msg = { type: 'midiBatch', id: 1, events }
+      assert.equal(validateRequest(msg).ok, false)
+      assert.equal((await s.req(msg)).ok, false)
+    }
+    assert.ok((await s.req({ type: 'midiBatch', events: [ev(0, 1), ev(255, 2), ev(256, 3)] })).ok)
+    assert.ok((await s.req({ type: 'advanceNull', frames: 256 })).ok)
+    const first = (await s.req({ type: 'midiTestRead' })).result!
+    assert.deepEqual(first['events'], [{ eventId: 1, sample: 0, offset: 0 }, { eventId: 2, sample: 255, offset: 255 }])
+    assert.ok((await s.req({ type: 'advanceNull', frames: 64 })).ok)
+    assert.deepEqual((await s.req({ type: 'midiTestRead' })).result!['events'], [{ eventId: 3, sample: 256, offset: 0 }])
+    for (let i = 0; i < 8; i++) assert.ok((await s.req({ type: 'midiBatch', events: Array.from({ length: 128 }, (_, n) => ev(10000, i * 128 + n + 4)) })).ok)
+    assert.equal((await s.req({ type: 'midiBatch', events: [ev(10000, 9999)] })).ok, false)
+    const status = (await s.req({ type: 'midiStatus' })).result!
+    assert.equal(status['refused'], 1); assert.equal(status['productionConsumer'], false)
+    assert.ok((await s.req({ type: 'advanceNull', frames: 10000 })).ok)
+    const ids: number[] = []
+    for (let i = 0; i < 8; i++) {
+      const result = (await s.req({ type: 'midiTestRead' })).result!
+      assert.equal(result['observerDropped'], 0)
+      ids.push(...(result['events'] as { eventId: number }[]).map(e => e.eventId))
+    }
+    assert.deepEqual(ids, Array.from({ length: 1024 }, (_, i) => i + 4))
+  } finally { await s.close() }
+  const normal = await new Raw().start()
+  try {
+    assert.ok((await normal.hello(6)).ok)
+    assert.match((await normal.req({ type: 'midiBatch', events: [ev(0, 1)] })).error ?? '', /consumer is unavailable/)
+    assert.match((await normal.req({ type: 'midiTestRead' })).error ?? '', /test hooks are off/)
+  } finally { await normal.close() }
+})
+
 type Ev = { name: string; data: Record<string, unknown> }
 type Rep = { ok: boolean; result?: Record<string, unknown>; error?: string }
 
@@ -194,7 +238,7 @@ test('hello negotiates min(client, service); a v1 client works and cannot use v2
   }
   const next = await new Raw().start()
   try {
-    assert.equal((await next.hello(99)).result?.['version'], 5, 'a newer client is answered with what the service speaks')
+    assert.equal((await next.hello(99)).result?.['version'], 6, 'a newer client is answered with what the service speaks')
     assert.ok((await next.req({ type: 'getLatency' })).ok)
   } finally {
     await next.close()

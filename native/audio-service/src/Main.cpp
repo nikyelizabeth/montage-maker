@@ -22,6 +22,7 @@
 #include "RtEngine.h"
 #include "OfflineRender.h"
 #include "RecEngine.h"
+#include "MidiHandoff.h"
 
 #include <algorithm>
 #include <atomic>
@@ -38,7 +39,7 @@
 
 namespace
 {
-constexpr int kProtocolVersion = 5;
+constexpr int kProtocolVersion = 6;
 constexpr int kMinProtocolVersion = 1;
 constexpr uint32_t kMaxJsonBytes = 64 * 1024;
 constexpr uint32_t kMaxBinaryBytes = 4 * 1024 * 1024;
@@ -76,6 +77,7 @@ int64_t hostNowNs() noexcept
 // Lowest protocol version that understands a request (src/shared/audioProtocol.ts requiredVersion()).
 int requiredVersion (const juce::String& t)
 {
+    if (t == "midiBatch" || t == "midiStatus" || t == "midiTestRead") return 6;
     static const char* v5[] = { "recConfigure", "recTrack", "recStart", "recStop", "recStatus", "setNullInput", "recSinkRead", "recPull", "setInsert" };
     for (auto* n : v5)
         if (t == n) return 5;
@@ -296,6 +298,7 @@ struct Choice
 
 struct Request
 {
+    std::vector<mmmidi::Event> midiEvents;
     juce::String type;
     int64_t id = 0;
     int version = 0;
@@ -335,6 +338,8 @@ struct Request
 
 const char* fieldsFor (const juce::String& t)
 {
+    if (t == "midiBatch") return "events";
+    if (t == "midiStatus" || t == "midiTestRead") return "";
     if (t == "hello") return "version";
     if (t == "listDevices") return "backend";
     if (t == "openDevice") return "backend,outputId,inputId,sampleRate,bufferFrames";
@@ -437,6 +442,31 @@ bool validateEngineRequest (juce::DynamicObject* obj, const juce::String& t, Req
 {
     int64_t i = 0;
     double d = 0;
+    if (t == "midiBatch")
+    {
+        const auto list = obj->getProperty ("events");
+        if (! list.isArray() || list.size() < 1 || list.size() > 128) { error = "invalid MIDI batch"; return false; }
+        int64_t previous = -1;
+        const juce::StringArray kinds { "noteOff", "noteOn", "cc", "pitchBend", "channelPressure", "polyPressure", "program", "allNotesOff" };
+        for (int n = 0; n < list.size(); ++n)
+        {
+            auto* e = list[n].getDynamicObject();
+            if (e == nullptr || ! onlyFields (e, "sample,track,eventId,kind,channel,number,value")) { error = "invalid MIDI batch"; return false; }
+            mmmidi::Event event;
+            const auto kind = e->getProperty ("kind");
+            const int kindIndex = kind.isString() ? kinds.indexOf (kind.toString()) : -1;
+            if (kindIndex < 0 || ! intIn (e->getProperty ("sample"), 0, mmmidi::kMaxSample, event.sample) || event.sample < previous) { error = "invalid MIDI batch"; return false; }
+            event.kind = (mmmidi::Kind) kindIndex;
+            if (! intIn (e->getProperty ("track"), 1, 0xffffffffLL, i)) { error = "invalid MIDI batch"; return false; } event.track = (uint32_t) i;
+            if (! intIn (e->getProperty ("eventId"), 0, 0xffffffffLL, i)) { error = "invalid MIDI batch"; return false; } event.id = (uint32_t) i;
+            if (! intIn (e->getProperty ("channel"), 0, 15, i)) { error = "invalid MIDI batch"; return false; } event.channel = (uint8_t) i;
+            if (! intIn (e->getProperty ("number"), 0, 127, i)) { error = "invalid MIDI batch"; return false; } event.number = (uint8_t) i;
+            if (! intIn (e->getProperty ("value"), 0, kindIndex == 3 ? 16383 : 127, i)) { error = "invalid MIDI batch"; return false; } event.value = (uint16_t) i;
+            previous = event.sample;
+            out.midiEvents.push_back (event);
+        }
+        return true;
+    }
     if (t == "setGraph")
         return parseGraph (obj->getProperty ("graph"), out.graph, error);
     if (t == "setMaster")
@@ -826,6 +856,18 @@ juce::var engineStats (mmrt::Engine& rt, int deviceXruns)
 class Engine : public juce::AudioIODeviceCallback
 {
 public:
+    mmmidi::Handoff midi;
+    juce::var midiStatusJson()
+    {
+        auto o = makeObject();
+        put (o, "clock", (juce::int64) midi.outputClock());
+        put (o, "consumed", (juce::int64) midi.consumedEvents());
+        put (o, "late", (juce::int64) midi.lateEvents());
+        put (o, "refused", (juce::int64) midi.refusedBatches());
+        put (o, "observerDropped", (juce::int64) midi.observerDropped());
+        put (o, "productionConsumer", false);
+        return o;
+    }
     bool isOpen() const { return device != nullptr; }
     bool isDisconnected() const { return disconnected; }
     bool tone() const { return toneOn.load(); }
@@ -1430,6 +1472,7 @@ public:
         while (off < n)
         {
             const int m = std::min (mmrt::kMaxBlock, n - off);
+            midi.process (m, testHooks);
             rt->render (mixL, mixR, m);
             if (capOn.load (std::memory_order_acquire))
                 for (int i = 0; i < m && capN < capL.size(); ++i) { capL[capN] = mixL[i]; capR[capN] = mixR[i]; ++capN; } // buffers sized in captureStart
@@ -1903,6 +1946,35 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording)
             else if (req.action == "locate") e = ctl.locate (req.position, req.atSample);
             else e = ctl.setLoop (req.loopStart, req.loopEnd, req.flag, req.atSample);
             reply = e.empty() ? replyOk (req.id, engineState (*rt, ctl, engine)) : replyError (req.id, e);
+        }
+        else if (req.type == "midiStatus")
+            reply = replyOk (req.id, engine.midiStatusJson());
+        else if (req.type == "midiBatch")
+        {
+            if (! engine.testHooks) reply = replyError (req.id, "MIDI output consumer is unavailable in this build");
+            else if (! engine.isOpen() && ! engine.isNull()) reply = replyError (req.id, "a clock device must be open");
+            else if (! engine.midi.pushBatch (req.midiEvents.data(), req.midiEvents.size())) reply = replyError (req.id, "MIDI queue full or batch precedes the previous batch; none enqueued");
+            else reply = replyOk (req.id, engine.midiStatusJson());
+        }
+        else if (req.type == "midiTestRead")
+        {
+            if (! engine.testHooks) reply = replyError (req.id, "test hooks are off");
+            else
+            {
+                auto o = engine.midiStatusJson();
+                juce::Array<juce::var> events;
+                mmmidi::Observed observed;
+                for (uint32_t n = 0; n < 128 && engine.midi.popObserved (observed); ++n)
+                {
+                    auto e = makeObject();
+                    put (e, "eventId", (juce::int64) observed.event.id);
+                    put (e, "sample", (juce::int64) observed.event.sample);
+                    put (e, "offset", observed.offset);
+                    events.add (e);
+                }
+                put (o, "events", events);
+                reply = replyOk (req.id, o);
+            }
         }
         else if (req.type == "getEngineState")
             reply = replyOk (req.id, engineState (*rt, ctl, engine));

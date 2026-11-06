@@ -5,6 +5,7 @@
  */
 import { isBackendId, validateChoice, type BackendId, type DeviceChoice } from './audioDevices'
 import { MAX_INSERTS, MAX_INSERT_PARAMS } from './audioInserts'
+import { validMidiBatch, type MidiWireEvent } from './audioMidi'
 import { MAX_GAIN, MAX_SAMPLE, isValidId, validateGraphDescription, type GraphDescription } from './audioGraph'
 
 const SAMPLE_RATES: readonly number[] = [44100, 48000, 88200, 96000]
@@ -15,7 +16,7 @@ const SAMPLE_RATES: readonly number[] = [44100, 48000, 88200, 96000]
  * request that needs a newer version than the negotiated one is refused with "needs protocol N" (the validators here and in
  * the native service are version-independent; the version gate is a separate step, `requiredVersion`).
  */
-export const PROTOCOL_VERSION = 5
+export const PROTOCOL_VERSION = 6
 /** Frames per `renderPull` at most (32 KiB of float32 stereo = 43.7 KiB of base64, inside one JSON frame). */
 export const MAX_RENDER_PULL_FRAMES = 4096
 /** Largest `recPull` request; the service also limits a reply to about 45 KB of samples so the JSON frame stays under 64 KiB. */
@@ -27,6 +28,10 @@ export const FRAME_JSON = 0
 export const FRAME_BINARY = 1
 
 export type AudioRequest =
+  | { type: 'midiBatch'; id: number; events: MidiWireEvent[] }
+  | { type: 'midiStatus'; id: number }
+  /** Test-only observer. Normal services refuse batches until a sound/output consumer is implemented. */
+  | { type: 'midiTestRead'; id: number }
   | { type: 'hello'; id: number; version: number }
   | { type: 'ping'; id: number }
   | { type: 'getState'; id: number }
@@ -186,8 +191,9 @@ export interface OfflineRenderSpec {
 
 /** Lowest protocol version that understands a request type (1 for everything that existed before v2). */
 export function requiredVersion(type: string): number {
-  return V5_TYPES.has(type) ? 5 : V4_TYPES.has(type) ? 4 : V3_TYPES.has(type) ? 3 : V2_TYPES.has(type) ? 2 : 1
+  return V6_TYPES.has(type) ? 6 : V5_TYPES.has(type) ? 5 : V4_TYPES.has(type) ? 4 : V3_TYPES.has(type) ? 3 : V2_TYPES.has(type) ? 2 : 1
 }
+const V6_TYPES = new Set(['midiBatch', 'midiStatus', 'midiTestRead'])
 const V5_TYPES = new Set(['recConfigure', 'recTrack', 'recStart', 'recStop', 'recStatus', 'setNullInput', 'recSinkRead', 'recPull', 'setInsert'])
 const V4_TYPES = new Set(['renderPull', 'renderCancel', 'captureStart', 'captureRead'])
 const V3_TYPES = new Set(['loadClip', 'endClip', 'unloadClip', 'dropClipRange'])
@@ -312,6 +318,9 @@ const REQUEST_FIELDS: Record<string, readonly string[]> = {
   recStart: ['origin', 'punchIn', 'punchOut', 'loopStart', 'loopEnd'],
   recStop: [],
   recStatus: [],
+  midiBatch: ['events'],
+  midiStatus: [],
+  midiTestRead: [],
   setNullInput: ['channels'],
   recSinkRead: ['track'],
   recPull: ['track', 'frames']
@@ -326,6 +335,7 @@ const whole = (v: unknown, lo: number, hi: number): v is number => num(v, lo, hi
 /** Range checks for the engine requests (the native side repeats them). */
 function validateEngineRequest(m: Record<string, unknown>): { ok: false; error: string } | null {
   switch (m['type']) {
+    case 'midiBatch': return validMidiBatch(m['events']) ? null : bad('invalid MIDI batch')
     case 'setGraph': {
       const g = validateGraphDescription(m['graph'])
       return g.ok ? null : bad(g.error)
