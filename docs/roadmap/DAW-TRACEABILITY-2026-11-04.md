@@ -73,7 +73,35 @@ Owner principle 03:50 PT (one project, many workspaces, no loss of work) is copi
 
 Not in 1.6.5 (stays `planned` in the matrix): recording, takes and comping, clip split/slip/stretch (1.6.6, DAW-C); MIDI and instruments (1.6.7); VST3 and plugin scanning (1.6.8); FLAC/MP3/stems, mastering, Combined music+video, journeys 3 and 4 (1.6.9). Size: 11 task files (two are small: the docs-only ADR and the journey test) plus 3 gates; if 3290 or 3295 return partial, move them to a follow-on release by renumbering only unpublished later PLAN files.
 
-## Release map after this addendum
+## Current suite-first release map (owner-approved 2026-11-06)
+
+Source: [OWNER-REORDER-2026-11-06.txt](OWNER-REORDER-2026-11-06.txt). 1.6.6-1.6.9 and published versions do not change. All earlier acceptance criteria, tasks and requirements remain; original version references map through the owner decision. Final coverage in historical paragraphs means 1.6.27. New-feature/PQ release assignments are in feature-inventory.csv. 1.6.9 and 1.6.18 explicitly gate atomic backed-up project migration and newer-format refusal.
+
+| Release | Content |
+|---|---|
+| 1.6.10 | Documents workspace and shared scripts/lyrics/text. |
+| 1.6.11 | Shared AI providers/model manager, enhancement foundation, analysis cache, scene/shot detection (NF-3), local runtimes. |
+| 1.6.12 | Capture engine, screenshots/crop/frame extraction and region recording; shared with Library and Live. |
+| 1.6.13 | Shared colour, LUTs, scopes and HDR/wide gamut for Video, Image and Live. |
+| 1.6.14 | Shared effects/motion library for all studios. |
+| 1.6.15 | Shared layers, masks and compositing; GPU prototype decision first; offline/cached paths permitted. |
+| 1.6.16 | Stabilization only: bugs, performance, docs and test gaps across foundations; no new features. |
+| 1.6.17 | Advanced timeline part 1: ripple/roll/slip/slide, J/L, tracks, shortcuts and history; rational frame timing. |
+| 1.6.18 | Advanced timeline part 2: compound clips, multiple timelines and multicam; project migration gate. |
+| 1.6.19 | Captions/text/templates, text-based editing (NF-2), podcast/interview mode (NF-8). |
+| 1.6.20 | Audio/ElevenLabs, authoritative mix migration, Auto Montage (NF-1) and spectral repair (NF-7). |
+| 1.6.21 | Advanced AI enhancement, interpolation/restoration, voice isolation, smart reframe and AI project operations/routing. |
+| 1.6.22 | Motion tracking (NF-4) and local reviewed privacy redaction (NF-5). |
+| 1.6.23 | Export, persistent render queue and batch formats (NF-9), extended/8K/10-bit delivery. |
+| 1.6.24 | Connect Explorer integration. |
+| 1.6.25 | Connect Chrome/native messaging, watch folders and Browser capture. |
+| 1.6.26 | Project management, local review (NF-10), extensions (NF-11), collect/archive (NF-12). |
+| 1.6.27 | Final polish, full held-task/feature audit, i18n/help completion and three-platform/hardware matrix. |
+| 1.7.x | Live Studio, including NF-13 screen/webcam recording and teleprompter in 1.7.0. |
+| 1.8.x | Image Studio, reusing finished shared foundations. |
+| 1.9.x | Commercial readiness, licensing/signing and platform beta decisions; purchases require owner. |
+
+## Release map after the DAW addendum (superseded 2026-11-06)
 
 | Release | Content |
 |---|---|
