@@ -13,6 +13,8 @@ import { readableFromEncrypted } from './audioProtected'
 import { cacheDir, openEncrypted, resolveProtected } from './library/access'
 import { keyring } from './keyring'
 import createPeaksWorker from './workers/peaks-worker?nodeWorker'
+import { isProtectedAudioRef } from '../shared/protectedAudio'
+import { protectedAudioInput, protectedAudioKey, protectedAudioPaths } from './protectedAudioStore'
 
 export interface PeakRequest {
   /** Media reference: a validated local path or an `mmlib:` reference. */
@@ -26,6 +28,21 @@ export interface PeakRequest {
 }
 
 export async function peaksFor(r: PeakRequest): Promise<PeakData> {
+  if (isProtectedAudioRef(r.ref)) {
+    const p = protectedAudioPaths(r.ref)
+    const st = await stat(p.file)
+    const input = await protectedAudioInput(r.ref, r.signal)
+    try {
+      return await getPeaks({
+      bin: FFMPEG, input, mediaId: r.mediaId,
+      fingerprint: { size: st.size, mtimeMs: st.mtimeMs }, sampleRate: r.sampleRate, sourceChannels: r.sourceChannels,
+      store: encryptedPeakStore(p.peaks, p.domain, () => protectedAudioKey(p.domain)),
+      createWorker: () => createPeaksWorker({}), signal: r.signal
+      })
+    } finally {
+      if ('stream' in input) input.stream.destroy()
+    }
+  }
   if (isProtectedPath(r.ref)) {
     const p = await resolveProtected(r.ref)
     if (!p) throw new Error('This item is in a locked protected folder. Unlock it in the Library first.')

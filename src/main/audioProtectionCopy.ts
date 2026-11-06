@@ -10,6 +10,8 @@ interface CopyOptions {
   key: () => Buffer | null
   /** Must durably update references and tolerate being called again after a crash. */
   switchReferences: (sha256: string) => Promise<void>
+  /** A different saved project may share an existing verified encrypted copy. */
+  replaySwitched?: boolean
   signal?: AbortSignal
 }
 
@@ -45,7 +47,18 @@ export async function copyAndSwitchAudio(options: CopyOptions): Promise<void> {
     await save(progress)
   }
   if (progress.domain !== domain) throw new Error('The audio migration belongs to another protection domain.')
-  if (progress.state === 'switched') return
+  if (progress.state === 'switched') {
+    if (options.replaySwitched) {
+      if (!progress.sha256 || await hashEncrypted(destination, keyFor, signal) !== progress.sha256) throw new Error('The encrypted audio copy no longer verifies.')
+      try {
+        if (await hashFile(source, signal) !== progress.sha256) throw new Error('The original audio changed after migration.')
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err
+      }
+      await switchReferences(progress.sha256)
+    }
+    return
+  }
   let sha256: string
   if (progress.state === 'pending') {
     // The existing verified copy primitive streams and hashes both the input and decrypted output.

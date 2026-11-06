@@ -34,6 +34,8 @@ import type { AudioService } from './audioService'
 import { FFMPEG, probeMedia } from './ffmpeg'
 import { broadcast } from './ipcGuard'
 import { openEncrypted, resolveProtected } from './library/access'
+import { isProtectedAudioRef } from '../shared/protectedAudio'
+import { protectedAudioInput, protectedAudioMetadata } from './protectedAudioStore'
 
 type Handle = (channel: string, fn: (e: unknown, ...args: any[]) => unknown) => void // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -44,6 +46,7 @@ const MAX_REFS = 4096
 export async function checkMediaRef(ref: unknown): Promise<{ ok: true; ref: string; protected: boolean } | { ok: false; error: string }> {
   if (typeof ref !== 'string' || ref.length < 1 || ref.length > MAX_REF_LENGTH || /[\u0000-\u001f]/.test(ref)) return { ok: false, error: 'That file reference is not valid.' }
   if (isProtectedPath(ref)) return { ok: true, ref, protected: true }
+  if (isProtectedAudioRef(ref)) return { ok: true, ref, protected: true }
   if (!path.isAbsolute(ref) || /^\\\\[?.]\\/.test(ref)) return { ok: false, error: 'That file reference is not valid.' }
   const full = path.resolve(ref)
   if (!MEDIA_EXTS.has(path.extname(full).toLowerCase())) return { ok: false, error: 'That is not an audio or video file.' }
@@ -54,6 +57,7 @@ export async function checkMediaRef(ref: unknown): Promise<{ ok: true; ref: stri
 
 /** Decode input for a checked reference: a path, or the item decrypted in memory (never a staging file). */
 async function decodeInputFor(ref: string): Promise<DecodeInput> {
+  if (isProtectedAudioRef(ref)) return protectedAudioInput(ref)
   if (!isProtectedPath(ref)) return { path: ref }
   const p = await resolveProtected(ref)
   if (!p) throw new Error('This item is in a locked protected folder. Unlock it in the Library first.')
@@ -65,7 +69,7 @@ const resolveMedia: MediaResolver = async (ref, sampleRate) => {
   const c = await checkMediaRef(ref)
   if (!c.ok) return c
   try {
-    const info = await probeMedia(c.ref)
+    const info = isProtectedAudioRef(c.ref) ? { ...await protectedAudioMetadata(c.ref), hasAudio: true } : await probeMedia(c.ref)
     if (!info.hasAudio || !info.channels || !info.duration) return { ok: false, error: 'The file has no audio.' }
     return { ok: true, input: () => decodeInputFor(c.ref), sourceChannels: info.channels, frames: lengthInSamples(info.duration, sampleRate) }
   } catch (err) {
@@ -230,9 +234,9 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
       const c = await checkMediaRef(r)
       if (!c.ok) { skipped.push({ ref: r, error: c.error }); continue }
       try {
-        const info = await probeMedia(c.ref)
+        const info = isProtectedAudioRef(c.ref) ? { ...await protectedAudioMetadata(c.ref), hasAudio: true } : await probeMedia(c.ref)
         if (!info.hasAudio || !info.channels || !info.duration) { skipped.push({ ref: r, error: 'The file has no audio.' }); continue }
-        items.push({ ref: c.ref, name: isProtectedPath(c.ref) ? 'Protected audio' : path.basename(c.ref), duration: info.duration, lengthSamples: lengthInSamples(info.duration, q.value.sampleRate), channels: info.channels, sourceRate: info.sampleRate })
+        items.push({ ref: c.ref, name: c.protected ? 'Protected audio' : path.basename(c.ref), duration: info.duration, lengthSamples: lengthInSamples(info.duration, q.value.sampleRate), channels: info.channels, sourceRate: info.sampleRate })
       } catch (err) {
         skipped.push({ ref: r, error: err instanceof Error ? err.message : 'The file could not be read.' })
       }
