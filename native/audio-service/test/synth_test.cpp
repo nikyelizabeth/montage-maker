@@ -1,5 +1,7 @@
 // Real JUCE DSP leaf, fixed clocks; deliberately not a production service/device test.
 #include "../src/PolySynth.h"
+#include "../src/RtEngine.h"
+#include "../src/OfflineRender.h"
 #include <cstdio>
 #include <cstdlib>
 #include <new>
@@ -71,8 +73,11 @@ static double rms (const std::vector<float>& v, int begin, int end)
 static int positiveCrossings (const std::vector<float>& v)
 { int n = 0; for (size_t i = 1; i < v.size(); ++i) if (v[i - 1] <= 0 && v[i] > 0) ++n; return n; }
 
+#include "synth_graph_test.h"
+
 int main()
 {
+    testSynthGraph();
     {
         Parameters p; p.cutoff = 1500; p.lfoDepth = 0.8f; p.release = 0.01f;
         const std::vector<Event> schedule { event (0, Kind::Control, 1, 127), event (113, Kind::NoteOn), event (200, Kind::NoteOn), event (257, Kind::NoteOn, 72, 100, 1),

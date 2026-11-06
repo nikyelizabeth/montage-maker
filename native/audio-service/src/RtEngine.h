@@ -200,10 +200,34 @@ private:
     int64_t totalFrames = 0;
 };
 
+// Dormant opt-in boundary: DSP implementations stay outside this JUCE-free core.
+// Construct/bind on control thread; one Engine owns all mutable source calls.
+// Tokens are lifetime bookkeeping, never project/security authorization.
+struct MonoSourceContext
+{
+    int64_t outputSample = 0, timelineSample = 0;
+    double sampleRate = 48000.0;
+    bool playing = false;
+};
+class MonoSource
+{
+public:
+    MonoSource (uint64_t owner, double preparedRate) : ownerToken (owner), preparedSampleRate (preparedRate) {}
+    virtual ~MonoSource() = default; // control-side graph reclamation only
+    MonoSource (const MonoSource&) = delete;
+    MonoSource& operator= (const MonoSource&) = delete;
+    const uint64_t ownerToken;
+    const double preparedSampleRate;
+    // Must fill every sample, never wait/allocate/deallocate/I/O. Failure silences
+    // this source's whole segment. Host owns seek/stop/panic semantics explicitly.
+    virtual bool renderMono (float* output, int frames, const MonoSourceContext&) noexcept = 0;
+};
+
 struct Track
 {
     int slot = -1;
     std::vector<Clip> clips; // sorted by start
+    std::shared_ptr<MonoSource> instrument; // copied/released only on control thread
 };
 
 // Immutable once handed to the engine.
@@ -236,6 +260,7 @@ struct Stats
 {
     uint64_t blocks = 0, lateCommands = 0, overruns = 0, swaps = 0;
     uint64_t missingFrames = 0; // clip frames that played as silence because their audio was not (or no longer) there
+    uint64_t sourceFailures = 0; // dormant source failure/rate/nonfinite segments, not a service protocol field
     double cpuAvg = 0.0;  // busy time / available time since the previous stats() call
     double cpuPeak = 0.0; // worst single callback since the previous stats() call
     int64_t clock = 0, playhead = 0;
@@ -293,8 +318,13 @@ inline void panGains (float pan, float& l, float& r)
 class Engine
 {
 public:
-    Engine()
+    explicit Engine (bool enableMonoSources = false)
     {
+        if (enableMonoSources)
+        {
+            sourceOwner = nextSourceOwner.fetch_add (1, std::memory_order_relaxed);
+            sourceScratch.assign ((size_t) kMaxTracks * 2 * kMaxBlock, 0.0f);
+        }
         scratchMono.assign (kMaxBlock, 0.0f);
         scratchL.assign (kMaxBlock, 0.0f);
         scratchR.assign (kMaxBlock, 0.0f);
@@ -307,6 +337,7 @@ public:
     }
 
     // ---------- control thread ----------
+    uint64_t monoSourceOwner() const noexcept { return sourceOwner; } // 0 means unsupported; immutable after construction
     ParamSlot& slot (int i) { return slots[(size_t) i]; }
     // Insert chain of a track slot, or of the master when i == kMaxTracks (DAW-C8).
     mmdsp::Chain& chain (int i) { return chains[(size_t) i]; }
@@ -363,6 +394,7 @@ public:
         s.overruns = overrunCount.load();
         s.swaps = swapCount.load();
         s.missingFrames = missing.load();
+        s.sourceFailures = sourceFailures.load (std::memory_order_relaxed);
         const uint64_t busy = busyNs.load(), budget = budgetNs.load();
         s.cpuAvg = budget > winBudget ? (double) (busy - winBusy) / (double) (budget - winBudget) : 0.0;
         winBusy = busy;
@@ -428,6 +460,12 @@ private:
     SlotState masterState { 1.0f, 0.0f, 1.0f, 1.0f };
     std::array<ParamSlot, kMaxTracks> slots {};
     std::vector<float> scratchMono, scratchL, scratchR, scratchSL, scratchSR, scratchTL, scratchTR;
+    inline static std::atomic<uint64_t> nextSourceOwner { 1 };
+    uint64_t sourceOwner = 0;
+    std::vector<float> sourceScratch; // optional 128 x4096 samples, allocated at construction only
+    std::array<MonoSource*, kMaxTracks * 2> segmentSources {}; // nonowning, graph lifetime pins every entry
+    int segmentSourceCount = 0;
+    std::atomic<uint64_t> sourceFailures { 0 };
     std::unique_ptr<mmdsp::Chain[]> chains; // kMaxTracks track chains + the master chain (index kMaxTracks)
     std::array<std::unique_ptr<float[]>, mmdsp::kHeavyBuffers> heavyPool;
     int heavyUsed = 0; // control thread only
@@ -589,6 +627,36 @@ private:
         if (miss > 0) missing.fetch_add (miss, std::memory_order_relaxed);
     }
 
+    // Same context is shared by old/current graphs. Dedup by source identity, NOT
+    // parameter slot (a slot can be reused by another tenant). No shared_ptr copies.
+    void prepareMonoSources (int n, int64_t outputSample)
+    {
+        segmentSourceCount = 0;
+        if (sourceOwner == 0) return;
+        for (const Graph* g : { cur, old })
+        {
+            if (g == nullptr) continue;
+            for (const auto& track : g->tracks)
+            {
+                auto* source = track.instrument.get();
+                if (source == nullptr) continue;
+                int index = 0;
+                while (index < segmentSourceCount && segmentSources[(size_t) index] != source) ++index;
+                if (index < segmentSourceCount) continue;
+                // Controller bounds each graph to64tracks; two graphs fit128entries.
+                if (segmentSourceCount == kMaxTracks * 2) { sourceFailures.fetch_add (1, std::memory_order_relaxed); continue; }
+                segmentSources[(size_t) segmentSourceCount++] = source;
+                float* buffer = sourceScratch.data() + (size_t) index * kMaxBlock;
+                std::fill_n (buffer, n, 0.0f);
+                const MonoSourceContext context { outputSample, playhead, rate, playing };
+                bool ok = source->ownerToken == sourceOwner && source->preparedSampleRate == rate;
+                if (ok) ok = source->renderMono (buffer, n, context);
+                if (ok) for (int i = 0; i < n; ++i) if (! std::isfinite (buffer[i])) { ok = false; break; }
+                if (! ok) { std::fill_n (buffer, n, 0.0f); sourceFailures.fetch_add (1, std::memory_order_relaxed); }
+            }
+        }
+    }
+
     // Adds the graph's mix of [pos0, pos0+n) into L/R. `st` is advanced (callers pass a copy when mixing a fading graph).
     void mixGraph (const Graph* g, std::array<SlotState, kMaxTracks>& st, const Targets& tg, float* L, float* R, int n, int64_t pos0,
                    bool useInserts = true)
@@ -598,6 +666,13 @@ private:
         for (auto& tr : g->tracks)
         {
             std::memset (mono, 0, sizeof (float) * (size_t) n);
+            if (tr.instrument)
+                for (int source = 0; source < segmentSourceCount; ++source)
+                    if (segmentSources[(size_t) source] == tr.instrument.get())
+                    {
+                        std::copy_n (sourceScratch.data() + (size_t) source * kMaxBlock, n, mono);
+                        break;
+                    }
             float* sl = scratchSL.data();
             float* sr = scratchSR.data();
             bool stereo = false; // some audio clip overlaps this block
@@ -692,10 +767,11 @@ private:
         }
     }
 
-    void renderSegment (float* L, float* R, int n)
+    void renderSegment (float* L, float* R, int n, int64_t outputSample)
     {
         std::memset (L, 0, sizeof (float) * (size_t) n);
         std::memset (R, 0, sizeof (float) * (size_t) n);
+        prepareMonoSources (n, outputSample);
         Targets tg;
         computeTargets (tg);
         for (int i = 0; i < kMaxTracks; ++i)
@@ -765,7 +841,7 @@ private:
             if (pendingCount > 0) seg = (int) std::min<int64_t> (seg, pending[0].at - (clockPos + done));
             if (playing && loopOn && loopEnd > loopStart) seg = (int) std::min<int64_t> (seg, loopEnd - playhead);
             if (seg < 1) seg = 1; // cannot happen (due commands were applied), kept as a guard against an endless loop
-            renderSegment (L + done, R + done, seg);
+            renderSegment (L + done, R + done, seg, clockPos + done);
             done += seg;
         }
         clockPos += n;
@@ -783,6 +859,7 @@ struct TrackSpec
     float gain = 1.0f, pan = 0.0f;
     bool mute = false, solo = false;
     std::vector<Clip> clips;
+    std::shared_ptr<MonoSource> instrument; // opt-in only; never shared across Engines/offline renders
 };
 
 struct GraphSpec
@@ -821,6 +898,14 @@ public:
         {
             auto& t = spec.tracks[i];
             if (t.id.empty() || t.id.size() > 128) return "bad track id";
+            if (t.instrument)
+            {
+                if (engine.monoSourceOwner() == 0) return "instrument sources unavailable";
+                if (t.instrument->ownerToken != engine.monoSourceOwner()) return "foreign instrument source owner";
+                if (! std::isfinite (t.instrument->preparedSampleRate) || t.instrument->preparedSampleRate != engine.sampleRate()) return "instrument sample rate mismatch";
+                for (size_t j = 0; j < i; ++j)
+                    if (spec.tracks[j].instrument.get() == t.instrument.get()) return "duplicate instrument source";
+            }
             for (size_t j = 0; j < i; ++j)
                 if (spec.tracks[j].id == t.id) return "duplicate track id";
             if (! (t.gain >= 0.0f && t.gain <= kMaxGain)) return "gain out of range";
@@ -882,6 +967,7 @@ public:
         {
             Track t;
             t.slot = next[i].second;
+            t.instrument = spec.tracks[i].instrument;
             t.clips = spec.tracks[i].clips;
             // A handle that is not loaded (media missing, or not streamed yet) leaves buf null: the clip is silent, not an error.
             if (store != nullptr)

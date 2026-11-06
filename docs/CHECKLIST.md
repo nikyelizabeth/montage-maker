@@ -4,6 +4,7 @@
 
 - [x] D8 real JUCE leaf: fixed voices, envelope/filter/LFO, explicit scope/refusal, direct/serialized adapter bit parity, no guarded allocation/deallocation.
 - [x] D8a optional expected-generation queue consumption: forced cancellation/replacement retention, clock/observer/counters and guarded SPSC evidence; no production caller.
+- [x] D8b dormant existing-mixer source boundary, real JUCE single-advance/crossfade/routing and control-reclamation tests; default/service/offline route still refuses.
 - [ ] D8 production service graph/master/insert integration, concurrent generation isolation, transport/chase/loop/offline actual-service parity and user-facing instrument controls/help.
 
 ## 1.6.7 MIDI data editor checkpoint (2026-11-06)

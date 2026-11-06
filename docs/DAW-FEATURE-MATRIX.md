@@ -1,5 +1,7 @@
 # DAW feature matrix (living)
 
+D8b proves an opt-in mono-source boundary inside the existing mixer with actual JUCE, single advance across shared graph crossfades, explicit source ownership and control-side reclamation. Default/service/offline Engines refuse it; no instrument availability or production service/live-offline parity is claimed. [Exact contract and D8c remainder](spec/2026-11-06-instrument-graph-source.md).
+
 D8a now proves optional expected-generation queue consumption and replacement retention with forced races/guarded SPSC tests. No production caller or audible capability is added; future host must discard/mute on false and implement voice/graph lifecycle. [Contract and remaining D8b gate](spec/2026-11-06-midi-expected-generation.md).
 
 ## 1.6.7 D8 dormant DSP checkpoint (2026-11-06)

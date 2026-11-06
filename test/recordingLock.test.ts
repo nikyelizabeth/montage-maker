@@ -43,6 +43,11 @@ test('actual security lock seals every queued app-vault recording frame while or
     assert.equal(isLocked(), true); assert.equal(getDataKey(), null); assert.equal(f.isRecording(), false)
     assert.equal(session.lastTake?.error, undefined, 'final queued frames must seal even though ordinary vault access is revoked')
     assert.equal((await store.scan())[0].locked, true)
+    // lock() queues atomic vault/log persistence independently of the recorder.
+    // Keep immediate key/recording assertions above, then wait for that existing
+    // queue before enumerating files: rename can remove a listed *.tmp meanwhile.
+    await __settled()
+    assert.equal(isLocked(), true); assert.equal(getDataKey(), null)
     const pattern = Buffer.from(new Float32Array([0.125, 0.125, 0.125, 0.125]).buffer)
     for (const file of files(root)) assert.equal(readFileSync(file).includes(pattern), false)
     assert.equal((await unlock('primary', 'recording test password')).ok, true)
