@@ -67,6 +67,11 @@ const NOT_AVAILABLE = 'Recording is not available. Turn on the music studio to r
 /** The record window of `recStart` (timeline samples). `origin` is not sent by the app: the recorder starts at the transport position. */
 export interface RecWindowInput { punchIn?: number; punchOut?: number; loopStart?: number; loopEnd?: number }
 export interface StartOptions { window?: RecWindowInput; play?: boolean; playFrom?: number }
+interface PendingStart {
+  reason: StopReason | null; writer: TakeWriter | null; nativeSent: boolean; engineChanged: boolean
+  channels: number[]; armed: number[]; done: Promise<void>; settle: () => void
+}
+const START_CANCELLED = 'Recording start was cancelled. Any captured audio is retained for recovery.'
 /** What the window of one finished take looks like to the project: files, positions and counts per recorded track. */
 export interface TakeResult {
   id: string
@@ -111,6 +116,7 @@ export class RecordingSession {
   /** Set when the service restarted during a take; cleared by the next start. The take's audio so far is whatever the sink kept. */
   private interrupted = false
   private last: RecStatusReport | null = null
+  private inputOperations = 0
   private listener: ((s: RecStatusReport) => void) | null = null
 
   private readonly service: AudioService
@@ -119,7 +125,10 @@ export class RecordingSession {
   constructor(service: AudioService, opts: RecordingOptions) {
     this.service = service
     this.opts = opts
-    service.addReadyListener(() => void this.resync())
+    service.addReadyListener(() => {
+      if (this.pendingStart) { this.pendingStart.reason ??= 'device'; this.pendingStart.engineChanged = true }
+      void this.resync()
+    })
     service.addEventListener((e) => {
       if (e.name === 'deviceState') {
         if ((e.data as Record<string, unknown> | undefined)?.['state'] === 'disconnected') void this.safeStop('device')
@@ -150,6 +159,13 @@ export class RecordingSession {
    * recoverable (journal still `recording`, so the next start offers it). Resolves when everything is on disk. No-op without a take.
    */
   async safeStop(reason: StopReason, flushKey?: { domain: string; key: Buffer }): Promise<TakeInfo | null> {
+    const pending = this.pendingStart
+    if (pending) {
+      pending.reason ??= reason // Cancellation is synchronous, before any key revocation.
+      pending.writer?.pinKey(flushKey)
+      flushKey = undefined // Never retain/reuse a borrowed live key across the wait.
+      await pending.done
+    }
     if (this.safeStopWork) {
       const work = this.safeStopWork
       if (reason !== 'project' && this.safeStopReason === 'project') {
@@ -166,7 +182,15 @@ export class RecordingSession {
     }
     const w = this.writer
     const pump = this.pump
-    if (!w || !pump) return this.take
+    if (!w || !pump) {
+      if (this.takeRunning) {
+        const reply = await this.service.request({ type: 'recStop' }).catch(() => null)
+        if (reason === 'project' && !reply?.ok) throw new Error('The audio input did not confirm a safe stop. Keep the project open.')
+        if (reply?.ok) this.takeRunning = false
+        if (this.startedPlay) { this.startedPlay = false; await this.service.request({ type: 'transport', action: 'stop' }).catch(() => null) }
+      }
+      return this.take
+    }
     w.pinKey(flushKey)
     const work = this.finishSafeStop(reason, pump)
     this.safeStopWork = work
@@ -220,38 +244,46 @@ export class RecordingSession {
 
   /** Declares the recording tracks (device input channels per track). Refused while a take runs. Resets arm, gain and monitor. */
   async configure(tracks: unknown): Promise<RecResult> {
-    if (this.takeRunning) return fail('Stop the recording first.')
+    if (this.takeRunning || this.pendingStart || this.safeStopWork) return fail('Stop the recording first.')
     const checked = validateRequest({ type: 'recConfigure', id: 0, tracks })
     if (!checked.ok) return fail(checked.error)
-    const r = await this.send({ type: 'recConfigure', tracks: (checked.value as Extract<AudioRequest, { type: 'recConfigure' }>).tracks })
-    if (r.ok) {
-      this.tracks = structuredClone((checked.value as Extract<AudioRequest, { type: 'recConfigure' }>).tracks)
-      this.setup = this.tracks.map(() => ({ armed: false, gain: 1, monitor: 'off' as RecMonitor }))
-    }
-    return r
+    this.inputOperations++
+    try {
+      const r = await this.send({ type: 'recConfigure', tracks: (checked.value as Extract<AudioRequest, { type: 'recConfigure' }>).tracks })
+      if (r.ok) {
+        this.tracks = structuredClone((checked.value as Extract<AudioRequest, { type: 'recConfigure' }>).tracks)
+        this.setup = this.tracks.map(() => ({ armed: false, gain: 1, monitor: 'off' as RecMonitor }))
+      }
+      return r
+    } finally { this.inputOperations-- }
   }
 
   /** Arm, input gain (clamped to 0..4 by the service) and software monitoring for one track. Allowed during a take (they apply to the next). */
   async setTrack(track: unknown, change: { armed?: boolean; gain?: number; monitor?: RecMonitor }): Promise<RecResult> {
+    if (this.pendingStart) return fail('Wait for recording to start or stop before changing its inputs.')
     const req = { type: 'recTrack' as const, track: track as number, ...pick(change) }
     const checked = validateRequest({ ...req, id: 0 })
     if (!checked.ok) return fail(checked.error)
-    const r = await this.send(req)
-    const t = this.setup[req.track]
-    if (r.ok && t) {
-      const s = r.status.tracks[req.track]
-      if (s) Object.assign(t, { armed: s.armed, gain: s.gain, monitor: s.monitor })
-    }
-    return r
+    this.inputOperations++
+    try {
+      const r = await this.send(req)
+      const t = this.setup[req.track]
+      if (r.ok && t) {
+        const s = r.status.tracks[req.track]
+        if (s) Object.assign(t, { armed: s.armed, gain: s.gain, monitor: s.monitor })
+      }
+      return r
+    } finally { this.inputOperations-- }
   }
 
   // ---- crash-safe capture (DAW-C5) ----
   private writer: TakeWriter | null = null
+  private pendingStart: PendingStart | null = null
   private pump: Promise<void> | null = null
   private captureLoss: string | null = null
 
   get hasOpenTake(): boolean {
-    return this.takeRunning || this.writer !== null
+    return this.takeRunning || this.writer !== null || this.pendingStart !== null
   }
   private stopping = false
   private aborted = false
@@ -271,10 +303,31 @@ export class RecordingSession {
    */
   async start(o: StartOptions = {}): Promise<RecResult> {
     if (!this.opts.available()) return fail(NOT_AVAILABLE)
-    if (this.writer) return fail('Already recording.')
+    if (this.inputOperations) return fail('Wait for recording input setup to finish.')
+    if (this.writer || this.takeRunning || this.pendingStart || this.safeStopWork) return fail('Already recording or stopping.')
     const win = o.window ?? {}
     const problem = windowProblem(win, o.playFrom)
     if (problem) return fail(problem)
+    let settle!: () => void
+    const done = new Promise<void>(resolve => { settle = resolve })
+    const pending: PendingStart = { reason: null, writer: null, nativeSent: false, engineChanged: false, channels: this.tracks.map(t => t.length), armed: this.setup.map(s => s.armed ? 1 : 0), done, settle }
+    this.pendingStart = pending
+    let result: RecResult
+    try { result = await this.beginStart(structuredClone(o), pending) }
+    catch (error) { result = fail(error instanceof Error ? error.message : 'Recording could not start.') }
+    finally {
+      if (this.pendingStart === pending) this.pendingStart = null
+      pending.settle() // Stop waiters can now drain; never await safeStop before settling.
+    }
+    if (pending.reason && pending.nativeSent && !pending.engineChanged) {
+      try { await this.safeStop(pending.reason) }
+      catch (error) { return fail(error instanceof Error ? error.message : START_CANCELLED) }
+    }
+    return result
+  }
+
+  private async beginStart(o: StartOptions, pending: PendingStart): Promise<RecResult> {
+    const win = o.window ?? {}
     this.interrupted = false
     this.captureLoss = null
     const cap = this.opts.capture
@@ -283,51 +336,60 @@ export class RecordingSession {
       const rate = cap.sampleRate()
       if (!rate) return fail('Open an audio device first.')
       try {
-        w = await cap.store.begin({ sampleRate: rate, channels: this.tracks.map((t) => t.length), startPosition: Math.max(0, o.playFrom ?? this.last?.samplePosition ?? 0) })
+        w = await cap.store.begin({ sampleRate: rate, channels: pending.channels, startPosition: Math.max(0, o.playFrom ?? this.last?.samplePosition ?? 0) })
+        pending.writer = w
       } catch (err) {
         return fail((err as Error).message)
       }
     }
     const play = o.play !== false
     this.startedPlay = false
-    if (play) {
-      const t = await this.transportStart(o.playFrom, win)
-      if (t) {
-        if (w) {
-          await w.abandon()
-          await cap!.store.discard(w.id).catch(() => {})
-        }
-        return fail(t)
-      }
-      this.startedPlay = true
-    }
-    const r = await this.send({ type: 'recStart', ...win })
-    if (!r.ok) {
-      if (this.startedPlay) await this.service.request({ type: 'transport', action: 'stop' }).catch(() => null)
+    const abandonBeforeNative = async (message: string): Promise<RecResult> => {
+      if (this.startedPlay && !pending.engineChanged) await this.service.request({ type: 'transport', action: 'stop' }).catch(() => null)
       this.startedPlay = false
       if (w) {
         await w.abandon()
-        await cap!.store.discard(w.id).catch(() => {}) // nothing was recorded: the empty take is not offered for recovery
+        if (pending.reason) this.take = { id: w.id, frames: pending.channels.map(() => 0), finished: false, stoppedBy: pending.reason, recoverable: true, notice: START_CANCELLED }
+        else await cap!.store.discard(w.id).catch(() => {}) // No native start was attempted.
       }
-      return r
+      return fail(message)
     }
+    if (pending.reason) return abandonBeforeNative(START_CANCELLED)
+    if (play) {
+      const t = await this.transportStart(o.playFrom, win, pending)
+      if (t) return abandonBeforeNative(t)
+    }
+    if (pending.reason) return abandonBeforeNative(START_CANCELLED)
+    pending.nativeSent = true
+    const r = await this.send({ type: 'recStart', ...win })
+    if (pending.engineChanged) {
+      this.startedPlay = false; this.takeRunning = false; this.interrupted = true
+      if (w) {
+        await w.abandon()
+        this.take = { id: w.id, frames: pending.channels.map(() => 0), finished: false, recoverable: true, stoppedBy: 'device', error: 'The audio engine restarted during recording start; retain the incomplete take for recovery.' }
+      }
+      return fail('The audio engine changed during recording start; capture was not resumed.')
+    }
+    if (!r.ok) pending.reason ??= 'device' // A timeout/negative reply does not prove no native data exists.
     this.takeRunning = true
     if (w) {
       this.writer = w
       this.stopping = false
       this.aborted = false
-      this.pulled = this.setup.map((s) => (s.armed ? 1 : 0))
-      this.take = { id: w.id, frames: this.tracks.map(() => 0), finished: false }
+      this.pulled = pending.armed
+      this.take = { id: w.id, frames: pending.channels.map(() => 0), finished: false, ...(!r.ok ? { error: 'The audio engine did not confirm recording start; captured audio was retained for recovery.', recoverable: true } : {}) }
       this.pump = this.runPump(w)
     }
-    return r
+    return pending.reason ? fail(!r.ok ? r.error : START_CANCELLED) : r
   }
 
   /** Locate (pre-roll), loop and play, in that order, so the transport runs the region the recorder expects. Returns a reason on failure. */
-  private async transportStart(playFrom: number | undefined, win: RecWindowInput): Promise<string | null> {
+  private async transportStart(playFrom: number | undefined, win: RecWindowInput, pending: PendingStart): Promise<string | null> {
     const step = async (req: Parameters<AudioService['request']>[0]): Promise<string | null> => {
+      if (pending.reason) return START_CANCELLED
+      if (req.type === 'transport' && req.action === 'play') this.startedPlay = true
       const r = await this.service.request(req)
-      return r.ok ? null : r.error
+      return pending.reason ? START_CANCELLED : r.ok ? null : r.error
     }
     if (playFrom !== undefined) {
       const e = await step({ type: 'transport', action: 'locate', position: playFrom })
@@ -342,6 +404,10 @@ export class RecordingSession {
 
   /** The finished take as clips-ready files (set by `stop` when the take ended normally and its profile is not protected). */
   async stop(): Promise<RecResult & { take?: TakeResult }> {
+    if (this.pendingStart) {
+      try { await this.safeStop('project'); return fail(START_CANCELLED) }
+      catch (error) { return fail(error instanceof Error ? error.message : START_CANCELLED) }
+    }
     const r = await this.send({ type: 'recStop' })
     if (r.ok) this.takeRunning = false
     if (this.startedPlay) {
@@ -449,18 +515,22 @@ export class RecordingSession {
 
   /** On every ready event: sends the track setup again. A take that was running is over (interrupted); it is never restarted. */
   async resync(): Promise<void> {
-    if (this.takeRunning) {
-      this.takeRunning = false
-      this.interrupted = true
-      this.aborted = true // the pump ends the capture; what was flushed stays saved and is offered for recovery
-    }
-    if (this.tracks.length === 0) return
-    const r = await this.send({ type: 'recConfigure', tracks: this.tracks })
-    if (!r.ok) return
-    for (let i = 0; i < this.setup.length; i++) {
-      const s = this.setup[i]!
-      await this.send({ type: 'recTrack', track: i, armed: s.armed, gain: s.gain, monitor: s.monitor })
-    }
+    if (this.pendingStart) await this.pendingStart.done
+    this.inputOperations++
+    try {
+      if (this.takeRunning) {
+        this.takeRunning = false
+        this.interrupted = true
+        this.aborted = true // the pump ends the capture; what was flushed stays saved and is offered for recovery
+      }
+      if (this.tracks.length === 0) return
+      const r = await this.send({ type: 'recConfigure', tracks: this.tracks })
+      if (!r.ok) return
+      for (let i = 0; i < this.setup.length; i++) {
+        const s = this.setup[i]!
+        await this.send({ type: 'recTrack', track: i, armed: s.armed, gain: s.gain, monitor: s.monitor })
+      }
+    } finally { this.inputOperations-- }
   }
 }
 

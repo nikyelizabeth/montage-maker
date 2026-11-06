@@ -25,6 +25,8 @@ The current development build fixes a final encrypted-flush failure when locking
 
 Closing or locking a password-protected project now stops the recorder before its key is removed, including when you have already switched to another project. Open and unlock the original project to recover its protected audio. Locking another project can conservatively stop the current take too. A failed stop keeps the project key and reports the problem; retain the take for recovery. This does not enable MIDI recording.
 
+If you lock while recording is still starting, the start is cancelled. Recording does not resume after unlock. A cancelled start can leave an empty recovery entry if no audio had reached the input yet; retained audio stays available for recovery. Wait for input setup to finish before starting again. The development checks cover cancellation during encrypted-store creation, transport setup and a delayed native start reply; they do not prove physical-device or power-loss behavior.
+
 Locked recovery shows **Saved audio is locked**, with **Keep recovered audio** disabled until its protection is unlocked. Its duration is unavailable while locked; the card does not report zero seconds as a saved duration. The screenshot below is from an isolated native test-hook recording with a project key removed after its entire one-second stereo backlog was flushed.
 
 ![Actual locked recovery after safe project-key removal](images/recording-project-key-removal.png)
