@@ -275,7 +275,7 @@ return { imported: n, keys: Object.keys(s).slice(0, 12), total: (s.assets ?? s.i
     },
 
     /** Restarts the app on a project file (as when the user opens it), then clears dialogs and waits for the project. */
-    async open(file) {
+    async open(file, { music = false } = {}) {
       kill()
       await wait(1500)
       launch(file)
@@ -284,7 +284,12 @@ return { imported: n, keys: Object.keys(s).slice(0, 12), total: (s.assets ?? s.i
       await clickThroughSetup()
       // (The app reopens its last project at start-up; the file is opened over it the way the user does, Project > Open….)
       const how = await openByMenu()
-      if (await waitLoaded(15000, file)) return file
+      if (music) {
+        for (let i = 0; i < 30; i++) {
+          if (await ev(`return (await window.api.getSession())?.filePath === ${JSON.stringify(file)}`, 5000).catch(() => false)) return file
+          await wait(500)
+        }
+      } else if (await waitLoaded(15000, file)) return file
       throw new Error(`The project did not open: ${file}: ${JSON.stringify({ how, ...(await diag()) })}`)
     },
 
