@@ -2,14 +2,15 @@
 Last commit: see git log (Replay intro command, Claude)
 Done: CP2 "Replay intro" (help.replayIntro in Help menu/Ctrl K; replay leaves recorded setup status alone). Studios step deliberately NOT added: with musicStudio off only Video Studio exists, so a step would be empty (unshipped studios hidden); add it when musicStudio ships. CP4 part 1: build/icon.svg + `npm run icons:build` (build/icon.png, icon-256.png, icon.ico), win/mac/linux icon + nsis icon/shortcut fields in package.json.
 CP4 part 2 (2026-11-07): `npm run dist` (dev identity, no upload) built dist-dev\Montage-Maker-Setup-1.6.7.exe (+ zip, blockmap) with the icon/NSIS config; check-no-tokens OK. Installer NOT run (would install on this PC); no installer screenshots taken.
-Next action: optionally set BrowserWindow icon from build/icon-256.png; then CP1 (look step in SETUP_STEPS), CP5 help pages + report, full npm test + build once.
+CP5 (2026-11-07): help page docs/help/settings/first-run-and-installer.md, report written; full npm test 2679/2680 pass (1 skipped), build OK. No look/studios step (decision in report).
+Next action: task done; follow-up queue/3435h4a-UX-first-run-harness-and-shots.md covers harness check + screenshots.
 Failing: none
 Files in progress (uncommitted): none of mine. Pre-existing dirty (not committed): planning/CODEX-LOG.md, planning/CODEX-TASK.md, Testing/
 Survey findings: CP2/CP3 largely exist already: startupPrompt() (src/shared/setup.ts:156) gives 'setup' for new / 'intro' for existing users; startRoute() (src/shared/profile.ts:74) routes by lock/name/autoOpen (the "Open last project on start" checkbox is Profile.autoOpen, HomePage.tsx:68); Settings->Setup... is registered as 'help.setup' (App.tsx:1695). Tests: test/setup.test.ts, test/profile.test.ts. Missing: studios/look steps in SETUP_STEPS (current: welcome, folders, protection, performance, outputs, interface, summary), "Replay intro" command, build/ icons and NSIS branding (package.json build.nsis has no icon/installer assets; no icon files anywhere in the repo), help pages.
 
 # Task
 
-Status: ready
+Status: done
 Model: sonnet
 Id: UX-first-run-onboarding-and-installer
 Release: 1.6.8
