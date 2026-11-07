@@ -20,6 +20,7 @@
   --state-warning: var(--warn);
   --state-success: var(--ok);
   --state-disabled-opacity: 0.4;
+  --scrim: rgba(0, 0, 0, 0.65);
   --space-0: 0px;
   --space-1: 2px;
   --space-2: 4px;

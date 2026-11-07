@@ -69,6 +69,7 @@ export function tokenVars(): [string, string][] {
     ['state-warning', 'var(--warn)'],
     ['state-success', 'var(--ok)'],
     ['state-disabled-opacity', '0.4'],
+    ['scrim', 'rgba(0, 0, 0, 0.65)'],
   )
   for (const [k, v] of Object.entries(SPACE)) out.push([`space-${k}`, px(v)])
   for (const [k, v] of Object.entries(RADIUS)) out.push([`radius-${k}`, px(v)])

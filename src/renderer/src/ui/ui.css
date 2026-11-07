@@ -1,0 +1,360 @@
+/* Shared UI library styles (UX-component-library cp2). Tokens only: no raw colours, sizes come from --space-*, --radius-*, --font-*. */
+
+/* Buttons */
+.ui-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  min-height: var(--hit-target-min);
+  min-width: var(--hit-target-min);
+  padding: calc(var(--space-3) * var(--control-pad)) calc(var(--space-5) * var(--control-pad));
+  border: var(--border-thin) solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--panel-2);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--font-md);
+  cursor: pointer;
+  transition: background var(--motion-fast) var(--ease-out), border-color var(--motion-fast) var(--ease-out);
+}
+.ui-btn:hover:not(:disabled) {
+  background: var(--state-hover);
+  border-color: var(--accent);
+}
+.ui-btn:active:not(:disabled) {
+  background: var(--state-active);
+}
+.ui-btn.is-selected {
+  background: var(--state-selected);
+  border-color: var(--accent);
+}
+.ui-btn:disabled {
+  opacity: var(--state-disabled-opacity);
+  cursor: default;
+}
+.ui-btn-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-fg);
+}
+.ui-btn-primary:hover:not(:disabled) {
+  background: var(--accent-2);
+  border-color: var(--accent-2);
+}
+.ui-btn-ghost {
+  background: transparent;
+  border-color: transparent;
+}
+.ui-btn-danger {
+  border-color: var(--state-error);
+  color: var(--state-error);
+}
+.ui-btn-danger:hover:not(:disabled) {
+  background: var(--state-error);
+  border-color: var(--state-error);
+  color: var(--bg);
+}
+.ui-btn.is-error {
+  border-color: var(--state-error);
+}
+.ui-btn.is-loading {
+  cursor: progress;
+  opacity: 1;
+}
+.ui-btn.is-loading::after {
+  content: '';
+  width: var(--font-md);
+  height: var(--font-md);
+  border: var(--border-thick) solid currentColor;
+  border-right-color: transparent;
+  border-radius: var(--radius-pill);
+  animation: ui-spin 0.8s linear infinite;
+}
+.ui-icon-btn {
+  padding: var(--space-2);
+}
+@keyframes ui-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ui-btn.is-loading::after {
+    animation: none;
+  }
+}
+
+/* Fields: switch, checkbox, radio */
+.ui-field {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--hit-target-min);
+}
+.ui-label {
+  font-size: var(--font-md);
+  cursor: pointer;
+}
+.ui-hint {
+  color: var(--muted);
+  font-size: var(--font-sm);
+}
+.ui-radio-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.ui-check,
+.ui-radio {
+  width: var(--font-lg);
+  height: var(--font-lg);
+  accent-color: var(--accent);
+  margin: 0;
+}
+.ui-check.is-error {
+  outline: var(--border-thick) solid var(--state-error);
+}
+.ui-switch {
+  position: relative;
+  width: calc(var(--space-7) + var(--space-2));
+  height: var(--space-6);
+  padding: 0;
+  border: var(--border-thin) solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--panel-2);
+  cursor: pointer;
+  transition: background var(--motion-base) var(--ease-out);
+}
+.ui-switch-knob {
+  position: absolute;
+  top: var(--space-1);
+  left: var(--space-1);
+  width: calc(var(--space-6) - var(--space-3));
+  height: calc(var(--space-6) - var(--space-3));
+  border-radius: var(--radius-pill);
+  background: var(--muted);
+  transition: transform var(--motion-base) var(--ease-out), background var(--motion-base) var(--ease-out);
+}
+.ui-switch.is-on {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.ui-switch.is-on .ui-switch-knob {
+  background: var(--accent-fg);
+  transform: translateX(var(--space-6));
+}
+.ui-switch:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+.ui-switch:disabled {
+  opacity: var(--state-disabled-opacity);
+  cursor: default;
+}
+.ui-switch.is-error {
+  border-color: var(--state-error);
+}
+
+/* Tabs and segmented control */
+.ui-tabs {
+  display: flex;
+  gap: var(--space-2);
+}
+.ui-tabs.is-vertical {
+  flex-direction: column;
+}
+.ui-tab {
+  min-height: var(--hit-target-min);
+  padding: var(--space-3) var(--space-5);
+  border: var(--border-thin) solid transparent;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--font-md);
+  cursor: pointer;
+}
+.ui-tab:hover:not(:disabled) {
+  background: var(--state-hover);
+  color: var(--text);
+}
+.ui-tab.is-selected {
+  color: var(--text);
+  border-bottom: var(--border-thick) solid var(--accent);
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+}
+.ui-tab:disabled {
+  opacity: var(--state-disabled-opacity);
+  cursor: default;
+}
+.ui-tab-badge {
+  margin-left: var(--space-3);
+  color: var(--muted);
+  font-size: var(--font-xs);
+}
+.ui-tabs-segmented {
+  gap: 0;
+  padding: var(--space-1);
+  border: var(--border-thin) solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--panel-2);
+  width: fit-content;
+}
+.ui-tabs-segmented .ui-tab.is-selected {
+  background: var(--accent);
+  color: var(--accent-fg);
+  border-color: var(--accent);
+  border-radius: var(--radius-sm);
+}
+
+/* Dialog: sized to the visible window, so nothing reaches under the taskbar */
+.ui-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-content: center;
+  padding: var(--space-6);
+  background: var(--scrim);
+}
+.ui-dialog {
+  width: 100%;
+  max-height: calc(100vh - var(--space-8) * 2);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  padding: var(--space-6);
+  overflow: auto;
+  background: var(--surface-overlay);
+  border: var(--border-thin) solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-3);
+  color: var(--text);
+}
+.ui-dialog-title {
+  margin: 0;
+  font-family: var(--font-family-display);
+  font-size: var(--font-xl);
+  line-height: var(--leading-tight);
+}
+.ui-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-4);
+}
+
+/* Display */
+.ui-badge {
+  display: inline-block;
+  padding: 0 var(--space-3);
+  border: var(--border-thin) solid currentColor;
+  border-radius: var(--radius-pill);
+  font-size: var(--font-xs);
+  line-height: var(--leading-loose);
+}
+.ui-tone-neutral {
+  color: var(--muted);
+}
+.ui-tone-accent {
+  color: var(--accent-2);
+}
+.ui-tone-ok {
+  color: var(--state-success);
+}
+.ui-tone-warn {
+  color: var(--state-warning);
+}
+.ui-tone-error {
+  color: var(--state-error);
+}
+.ui-card {
+  padding: var(--space-5);
+  background: var(--panel);
+  border: var(--border-thin) solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-1);
+}
+.ui-card.is-selected {
+  border-color: var(--accent);
+}
+.ui-progress {
+  height: var(--space-3);
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--bg);
+}
+.ui-progress-fill {
+  height: 100%;
+  background: var(--accent);
+  transition: width var(--motion-base) var(--ease-out);
+}
+.ui-progress.is-indeterminate .ui-progress-fill {
+  width: 40%;
+  animation: ui-slide 1.2s var(--ease-in-out) infinite;
+}
+@keyframes ui-slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ui-progress.is-indeterminate .ui-progress-fill {
+    animation: none;
+    width: 100%;
+  }
+}
+.ui-notice {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-5);
+  border: var(--border-thin) solid currentColor;
+  border-radius: var(--radius-md);
+  font-size: var(--font-md);
+}
+.ui-notice > div {
+  color: var(--text);
+}
+.ui-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.ui-skeleton-line {
+  height: var(--font-md);
+  border-radius: var(--radius-sm);
+  background: var(--panel-2);
+  animation: ui-pulse 1.4s var(--ease-in-out) infinite;
+}
+@keyframes ui-pulse {
+  50% {
+    opacity: 0.5;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ui-skeleton-line {
+    animation: none;
+  }
+}
+.ui-counter {
+  font-family: var(--font-family-counter);
+  font-size: var(--font-lg);
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+@media (forced-colors: active) {
+  .ui-btn,
+  .ui-tab,
+  .ui-switch {
+    border-color: ButtonText;
+  }
+  .ui-switch.is-on,
+  .ui-tab.is-selected,
+  .ui-btn.is-selected {
+    outline: var(--border-thick) solid Highlight;
+  }
+}
