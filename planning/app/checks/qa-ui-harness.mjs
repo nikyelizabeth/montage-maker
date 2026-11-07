@@ -56,8 +56,7 @@ const SURFACES = [
 // Not present in this build: no command, window or feature flag exists for them (grep of src/shared/commands.ts and src/shared/testHooks.ts, 2026-11-07).
 // They are reported "untested: not present" (medium) so the gap stays visible and a later release that adds them must drive them here.
 const NOT_PRESENT = ['login', 'live', 'capture', 'image', 'documents']
-// Still to write (checkpoint 2): pop-out + dock + restore round trip, undo/redo on shared actions.
-const NOT_DRIVEN = ['popout-dock-restore', 'undo-redo-shared-actions']
+const NOT_DRIVEN = [] // drivers now live in drivers() below (UX-ui-qa-gate-d cp1)
 
 const results = []
 const add = (stage, id, status, severity, detail = '') => results.push({ stage, id, status, severity, detail })
@@ -94,7 +93,8 @@ async function compare(id, file) {
 }
 
 let port = 9380
-for (const size of M.sizes) {
+const driversOnly = args.includes('--drivers-only') // quick loop while writing/fixing the drivers; results.json then holds only the driver rows
+for (const size of driversOnly ? [] : M.sizes) {
   for (const scale of M.scales) {
     const tag = `${size}@${Math.round(scale * 100)}`
     let app
@@ -146,6 +146,64 @@ for (const size of M.sizes) {
   }
 }
 for (const n of NOT_PRESENT) add('harness', `${n} (untested: not present in this build)`, 'untested', 'medium', 'no command, window or feature flag exists for it yet')
-for (const n of NOT_DRIVEN) add('harness', `${n} (driver not written yet)`, 'untested', 'medium', 'see follow-up queue file UX-ui-qa-gate-b')
+
+// ---- Drivers (UX-ui-qa-gate-d cp1): pop-out + dock + restore, undo/redo through the real shortcuts. One app, 1920x1080, a project with a video clip. ----
+const keyJs = (key, code, mods) => `document.body.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(key)}, code: ${JSON.stringify(code)}, ctrlKey: true, altKey: ${!!mods.alt}, shiftKey: ${!!mods.shift}, bubbles: true, cancelable: true })); await new Promise((r) => setTimeout(r, 700)); return true`
+const PROJECT_JSON = `return JSON.stringify(window.__mmPreview.project)`
+const LAYOUT_JSON = `const s = await window.api.getSettings(); return JSON.stringify({ ui: s.ui ?? null, detached: [...(await window.api.workspace.state())].sort() })`
+async function drivers() {
+  let app
+  try {
+    app = await startFresh({ port: port++, env: { MM_FLAG_MUSIC_STUDIO: '1', MM_TEST_WINDOW_SIZE: '1920x1080', MM_TEST_DPR: '1' } })
+    const f = await app.makeProject({ name: 'qa-ui-drv', panels: [{ rect: { x: 0, y: 0, w: 0.5, h: 1 }, media: 'videos/clip01.mp4', mediaInfo: { kind: 'video', width: 640, height: 360, naturalDuration: 6 } }, { rect: { x: 0.5, y: 0, w: 0.5, h: 1 }, media: 'images/photo02.png' }], sceneLength: 4 })
+    await app.open(f)
+    await wait(2500)
+    await app.ev(`${FREEZE}; return true`)
+    await app.ev(`const b = [...document.querySelectorAll('.mode-switch button')].find((x) => x.textContent.trim().startsWith('Advanced')); b?.click(); await new Promise((r) => setTimeout(r, 900)); return !!b`)
+    await app.ev(nav('^Montage'), 15000).catch(() => {})
+    // 1. pop-out + dock + restore
+    try {
+      const pj0 = await app.ev(PROJECT_JSON), ly0 = await app.ev(LAYOUT_JSON)
+      const popped = await app.ev(`const ok = await window.api.workspace.popOut('properties'); await new Promise((r) => setTimeout(r, 3000)); return { ok, state: await window.api.workspace.state() }`, 20000)
+      const winOpen = (await app.targets()).some((t) => /#popout|#view|[?&]view=/i.test(t.url))
+      await app.ev(`await window.api.workspace.dock('properties'); await new Promise((r) => setTimeout(r, 2500)); return true`, 20000)
+      const pj1 = await app.ev(PROJECT_JSON), ly1 = await app.ev(LAYOUT_JSON)
+      const detail = `popOut=${popped.ok} window=${winOpen} state=${JSON.stringify(popped.state)}; project ${pj0 === pj1 ? 'same' : 'DIFFERS'}; layout ${ly0 === ly1 ? 'same' : 'DIFFERS'}`
+      add('driver', 'popout-dock-restore', popped.ok && winOpen && pj0 === pj1 && ly0 === ly1 ? 'pass' : 'fail', 'high', detail)
+    } catch (e) { add('driver', 'popout-dock-restore', 'fail', 'high', String(e.message).slice(0, 200)) }
+    // 2. undo / redo with the real keys (Ctrl+Z, Ctrl+Shift+Z): add title, add transition, clip volume
+    const step = async (id, action) => {
+      try {
+        const before = await app.ev(PROJECT_JSON)
+        await action()
+        const after = await app.ev(PROJECT_JSON)
+        if (after === before) { add('driver', id, 'fail', 'high', 'the action did not change the project'); return }
+        await app.ev(keyJs('z', 'KeyZ', {}))
+        const undone = await app.ev(PROJECT_JSON)
+        await app.ev(keyJs('Z', 'KeyZ', { shift: true }))
+        const redone = await app.ev(PROJECT_JSON)
+        const okU = undone === before, okR = redone === after
+        add('driver', id, okU && okR ? 'pass' : 'fail', 'high', `after undo ${okU ? 'equals before' : 'DIFFERS from before'}; after redo ${okR ? 'equals after' : 'DIFFERS from after'}`)
+        if (!okU || !okR) { await app.ev(keyJs('z', 'KeyZ', {})) }
+      } catch (e) { add('driver', id, 'fail', 'high', String(e.message).slice(0, 200)) }
+    }
+    // Click the left (video) panel in the Preview until the selection is a clip; different spots, in case a title sits on one of them.
+    const selectClip = () => app.ev(`const sleep = (ms) => new Promise((r) => setTimeout(r, ms)); const r = document.querySelector('canvas.preview-canvas')?.getBoundingClientRect(); if (!r) return false
+for (const [fx, fy] of [[0.25, 0.5], [0.12, 0.2], [0.12, 0.85], [0.35, 0.15]]) { const cx = Math.round(r.x + r.width * fx), cy = Math.round(r.y + r.height * fy); const o = { clientX: cx, clientY: cy, bubbles: true, button: 0, pointerId: 1, isPrimary: true }; const el = document.elementFromPoint(cx, cy); for (const t of ['pointerdown','mousedown','pointerup','mouseup','click']) el.dispatchEvent(new (t.startsWith('pointer') ? PointerEvent : MouseEvent)(t, o)); await sleep(700); if ((window.__mmSel?.get?.() ?? []).some((k) => !/text/i.test(k))) return true } return false`)
+    await step('undo-redo add title', () => app.ev(keyJs('t', 'KeyT', { alt: true })))
+    await selectClip()
+    await step('undo-redo add transition', async () => {
+      const sel = await app.ev(`return window.__mmSel?.get?.() ?? null`).catch(() => null)
+      console.log('transition: selection', JSON.stringify(sel))
+      await app.ev(keyJs('r', 'KeyR', { alt: true }))
+    })
+    await selectClip()
+    await step('undo-redo clip volume', () => app.ev(`const i = document.querySelector('[data-testid="clip-volume"]'); if (!i) throw new Error('no clip volume slider (clip not selected?)'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, '-6'); i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new Event('change', { bubbles: true })); await new Promise((r) => setTimeout(r, 700)); return true`))
+  } catch (e) {
+    for (const id of ['popout-dock-restore', 'undo-redo add title', 'undo-redo add transition', 'undo-redo clip volume']) if (!results.some((r) => r.id === id)) add('driver', id, 'fail', 'high', `driver app did not start: ${String(e.message).slice(0, 200)}`)
+  } finally { await app?.stop().catch(() => {}) }
+}
+await drivers()
+void NOT_DRIVEN
 writeFileSync(path.join(outDir, 'results.json'), JSON.stringify(results, null, 2))
 console.log(`harness: ${results.length} results, ${results.filter((r) => r.status === 'fail').length} fail, ${results.filter((r) => r.status === 'untested').length} untested`)
