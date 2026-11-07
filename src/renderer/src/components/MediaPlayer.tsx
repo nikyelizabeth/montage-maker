@@ -1185,9 +1185,7 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
           <Toolbar
             label="Player transport"
             items={[
-              { id: 'prev', label: 'Previous item', icon: '⏮', shortcut: 'Page Up', group: 'nav', disabled: shuffle ? history.current.length === 0 : index <= 0 && !(repeatAll && items.length > 1), run: actions.previous },
-              { id: 'frame-back', label: 'Previous frame', icon: '◀|', hint: step.tip, group: 'nav', disabled: !step.ok, run: actions.stepBack },
-              { id: 'frame-fwd', label: 'Next frame', icon: '|▶', hint: step.tip, group: 'nav', disabled: !step.ok, run: actions.stepForward },
+              { id: 'prev', label: 'Previous item', icon: '⏮', shortcut: 'Page Up', group: 'play', disabled: shuffle ? history.current.length === 0 : index <= 0 && !(repeatAll && items.length > 1), run: actions.previous },
               ...(timed
                 ? [
                     { id: 'play', label: playing ? 'Pause' : 'Play', icon: playing ? '⏸' : '▶', shortcut: 'Space', group: 'play', run: actions.playPause },
@@ -1195,6 +1193,8 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
                   ]
                 : []),
               { id: 'next', label: 'Next item', icon: '⏭', shortcut: 'Page Down', group: 'play', disabled: shuffle || repeatAll ? items.length < 2 : index >= items.length - 1, run: actions.next },
+              { id: 'frame-back', label: 'Previous frame', icon: '◀|', hint: step.tip, group: 'frame', disabled: !step.ok, run: actions.stepBack },
+              { id: 'frame-fwd', label: 'Next frame', icon: '|▶', hint: step.tip, group: 'frame', disabled: !step.ok, run: actions.stepForward },
               { id: 'repeat-all', label: 'Repeat all', icon: '🔁 All', shortcut: 'R', hint: 'start the queue again after the last item', group: 'mode', pressed: repeatAll, run: actions.repeatAll },
               { id: 'shuffle', label: 'Shuffle', icon: '🔀', shortcut: 'Shift+S', hint: 'play the items in random order, each once per round', group: 'mode', pressed: shuffle, run: actions.shuffle },
               { id: 'queue', label: 'Queue', icon: '☰ Queue', shortcut: 'Q', hint: 'show or hide the queue list', group: 'mode', pressed: showQueue, run: actions.queue }

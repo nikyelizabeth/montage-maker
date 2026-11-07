@@ -817,10 +817,11 @@ export function BrowserView(): React.JSX.Element {
           label="Browser tools"
           items={[
             { id: 'bookmark', label: bookmarked ? 'Remove bookmark' : 'Bookmark this page', icon: bookmarked ? '★' : '☆', group: 'page', disabled: !tab?.url, pressed: bookmarked, run: () => void act('bookmark', { id: tab?.id }) },
-            { id: 'bookmarks', label: 'Bookmarks', hint: 'show your bookmarks', group: 'panels', pressed: panel === 'bookmarks', run: () => setPanel(panel === 'bookmarks' ? null : 'bookmarks') },
             { id: 'external', label: 'Open externally', hint: 'open this page in your usual browser, for sign-ins that do not work here', group: 'page', disabled: !tab?.url, run: () => void act('external', { id: tab?.id }) },
+            { id: 'bookmarks', label: 'Bookmarks', hint: 'show your bookmarks', group: 'panels', pressed: panel === 'bookmarks', run: () => setPanel(panel === 'bookmarks' ? null : 'bookmarks') },
             { id: 'media', label: `Media${tab && tab.media.count > 0 ? ` (${tab.media.count})` : ''}`, hint: 'list the video, audio and images found on this page', group: 'panels', disabled: !tab?.url, pressed: panel === 'media', run: () => setPanel(panel === 'media' ? null : 'media') },
             { id: 'history', label: 'History', shortcut: 'Ctrl+H', hint: 'browsing history', group: 'panels', pressed: panel === 'history', run: () => setPanel(panel === 'history' ? null : 'history') },
+            { id: 'settings', label: 'Settings', hint: 'homepage, popups, history and sign-in settings', group: 'panels', pressed: panel === 'settings', run: () => setPanel(panel === 'settings' ? null : 'settings') },
             {
               id: 'private',
               testId: 'browser-private-toggle',
@@ -830,7 +831,6 @@ export function BrowserView(): React.JSX.Element {
               pressed: isPrivate,
               run: () => void act('togglePrivate', {})
             },
-            { id: 'settings', label: 'Settings', hint: 'homepage, popups, history and sign-in settings', group: 'panels', pressed: panel === 'settings', run: () => setPanel(panel === 'settings' ? null : 'settings') },
             ...(!window.location.search.includes('view=')
               ? [{ id: 'pop-out', label: 'Pop out', hint: 'show the Browser in a window of its own, for a second monitor', group: 'window', run: () => void window.api.workspace.popOut('browser') }]
               : []),
