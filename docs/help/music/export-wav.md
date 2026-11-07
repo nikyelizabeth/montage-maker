@@ -18,7 +18,7 @@ No dedicated export-mix shortcut is registered. Use the menu/current command sea
 
 Only WAV mix export is available here; FLAC,MP3,stems and complete Combined export come later. Protected projects/encrypted profiles save encrypted audio with a `.mmenc` extension; this is not an ordinary plaintext WAV and must remain protected. No unencrypted fallback is written.
 
-If the dialog says saved effects/routing/non-audio processing is unsupported, rendering is disabled so the mix cannot silently omit it. Data remains saved. Use a version that actually supports the processing; do not strip the project to make the warning disappear unless you explicitly choose an undoable creative edit. A missing/locked source must be restored/unlocked through the normal project/profile path.
+If the dialog says saved insert effects or non-audio processing are unsupported (groups, returns, sends, polarity and outputs are supported), rendering is disabled so the mix cannot silently omit it. Data remains saved. Use a version that actually supports the processing; do not strip the project to make the warning disappear unless you explicitly choose an undoable creative edit. A missing/locked source must be restored/unlocked through the normal project/profile path.
 
 ## Interface levels and evidence
 

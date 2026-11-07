@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { MusicSection } from '../../../../shared/music/model'
-import { MAX_GAIN_DB, MIN_GAIN_DB } from '../../../../shared/music/model'
+import { MASTER_OUTPUT, MAX_GAIN_DB, MIN_GAIN_DB, OUTPUT_TARGET_TYPES, SEND_TRACK_TYPES } from '../../../../shared/music/model'
 import { dbLabel } from '../../../../shared/musicUi'
 import { musicCommand } from '../../store/musicEdits'
 import { RecordInputs } from './RecordInputs'
@@ -59,7 +59,69 @@ function MixerMeter({ label }: { label: string }): React.JSX.Element {
 /** DAW-C7: the label of a non-audio track kind (audio tracks show no label). */
 const TYPE_LABEL: Record<string, string> = { folder: 'Folder', bus: 'Group', aux: 'Return' }
 
-function TrackStrip({ track }: { track: MusicSection['tracks'][number] }): React.JSX.Element {
+const SEND_DEFAULT_DB = -12
+
+/**
+ * DAW-CARRY-2b: routing of one strip: where it plays to (master, a group or a return), polarity, and sends to returns.
+ * Each change is one `setOutput` / `setTrack` / `setSend` / `removeSend` command (one undo step); a refusal (a loop) is shown.
+ */
+function RoutingControls({ section, track }: { section: MusicSection; track: MusicSection['tracks'][number] }): React.JSX.Element {
+  const [why, setWhy] = useState<string | null>(null)
+  const run = (cmd: Parameters<typeof musicCommand>[0]): void => setWhy(musicCommand(cmd))
+  const targets = section.tracks.filter((x) => x.id !== track.id && OUTPUT_TARGET_TYPES.includes(x.type))
+  const returns = section.tracks.filter((x) => x.type === 'aux')
+  const sends = track.sends ?? []
+  const canSend = SEND_TRACK_TYPES.includes(track.type)
+  return (
+    <div className="mx-routing" data-testid="mixer-routing" role="group" aria-label={`${track.name} routing`}>
+      <label className="small">
+        Output
+        <select data-testid="mixer-output" value={track.output?.to ?? MASTER_OUTPUT} aria-label={`Output of ${track.name}`} onChange={(e) => run({ op: 'setOutput', id: track.id, to: e.target.value })}>
+          <option value={MASTER_OUTPUT}>Master</option>
+          {targets.map((x) => (
+            <option key={x.id} value={x.id}>
+              {x.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <button type="button" className={`mu-toggle${track.invert ? ' on' : ''}`} data-testid="mixer-invert" aria-pressed={track.invert === true} aria-label={`Invert polarity of ${track.name}`} title="Invert polarity" onClick={() => run({ op: 'setTrack', id: track.id, invert: !track.invert })}>
+        Ø
+      </button>
+      {canSend
+        ? sends.map((s) => (
+            <div key={s.id} className="mx-send" data-testid="mixer-send">
+              <span className="small">{section.tracks.find((x) => x.id === s.to)?.name ?? 'Return'}</span>
+              <input type="range" min={MIN_GAIN_DB} max={MAX_GAIN_DB} step={0.5} value={s.level} aria-label={`Send level of ${track.name} to ${section.tracks.find((x) => x.id === s.to)?.name ?? 'return'}`} onChange={(e) => run({ op: 'setSend', trackId: track.id, send: { ...s, level: clampDb(Number(e.target.value)) } })} />
+              <button type="button" className={`mu-toggle${s.post ? ' on' : ''}`} aria-pressed={s.post} title={s.post ? 'Post-fader (follows the fader)' : 'Pre-fader'} onClick={() => run({ op: 'setSend', trackId: track.id, send: { ...s, post: !s.post } })}>
+                {s.post ? 'Post' : 'Pre'}
+              </button>
+              <button type="button" className="mu-toggle" aria-label={`Remove send to ${section.tracks.find((x) => x.id === s.to)?.name ?? 'return'}`} onClick={() => run({ op: 'removeSend', trackId: track.id, sendId: s.id })}>
+                ×
+              </button>
+            </div>
+          ))
+        : null}
+      {canSend && returns.some((r) => !sends.some((s) => s.to === r.id)) ? (
+        <select data-testid="mixer-add-send" value="" aria-label={`Add a send from ${track.name}`} onChange={(e) => e.target.value && run({ op: 'setSend', trackId: track.id, send: { id: crypto.randomUUID(), to: e.target.value, level: SEND_DEFAULT_DB, post: true } })}>
+          <option value="">Add send…</option>
+          {returns.filter((r) => !sends.some((s) => s.to === r.id)).map((r) => (
+            <option key={r.id} value={r.id}>
+              {r.name}
+            </option>
+          ))}
+        </select>
+      ) : null}
+      {why ? (
+        <p className="muted small" role="status" data-testid="mixer-routing-refused">
+          {why}
+        </p>
+      ) : null}
+    </div>
+  )
+}
+
+function TrackStrip({ section, track }: { section: MusicSection; track: MusicSection['tracks'][number] }): React.JSX.Element {
   const [db, setDb, endDb] = useGesture(track.gainDb, (v) => musicCommand({ op: 'setTrack', id: track.id, gainDb: clampDb(v) }))
   const [pan, setPan, endPan] = useGesture(track.pan, (v) => musicCommand({ op: 'setTrack', id: track.id, pan: Math.max(-1, Math.min(1, v)) }))
   const end = (): void => {
@@ -85,6 +147,7 @@ function TrackStrip({ track }: { track: MusicSection['tracks'][number] }): React
           S
         </button>
       </div>
+      <RoutingControls section={section} track={track} />
     </section>
   )
 }
@@ -109,14 +172,22 @@ export function Mixer({ section }: { section: MusicSection }): React.JSX.Element
   return (
     <div className="mixer" data-testid="mixer" role="group" aria-label="Mixer">
       <div className="mx-strips">
-        {section.tracks.map((t) => t.type === 'audio' ? (
-          <TrackStrip key={t.id} track={t} />
+        {section.tracks.map((t) => t.type === 'audio' || t.type === 'bus' || t.type === 'aux' ? (
+          <TrackStrip key={t.id} section={section} track={t} />
         ) : (
           <section key={t.id} className="mx-strip" data-testid="mixer-pending-track" aria-label={`Saved track ${t.name}`}>
             <h4 className="mx-name">{t.name}</h4>
             <p className="muted small">{t.type === 'midi' ? 'Edit MIDI notes in the piano roll below. Plays through the built-in instrument.' : `Saved ${TYPE_LABEL[t.type] ?? t.type} track. It plays through the built-in instrument when it has MIDI clips; editing it is unavailable in this version.`}</p>
           </section>
         ))}
+      </div>
+      <div className="mx-add" role="group" aria-label="Add routing track">
+        <button type="button" className="btn" data-testid="mixer-add-group" onClick={() => musicCommand({ op: 'addTrack', id: crypto.randomUUID(), name: `Group ${section.tracks.filter((t) => t.type === 'bus').length + 1}`, type: 'bus' })}>
+          Add group
+        </button>
+        <button type="button" className="btn" data-testid="mixer-add-return" onClick={() => musicCommand({ op: 'addTrack', id: crypto.randomUUID(), name: `Return ${section.tracks.filter((t) => t.type === 'aux').length + 1}`, type: 'aux' })}>
+          Add return
+        </button>
       </div>
       <MasterStrip gainDb={section.master.gainDb} />
       <RecordInputs />

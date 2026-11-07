@@ -16,26 +16,23 @@ test('saved effects, routing, non-audio tracks and comps get an explicit render 
   const section = starterMusicSection()
   section.master.inserts = [newInsert('master-eq', 'eq')]
   section.tracks[0]!.inserts = [newInsert('track-eq', 'eq')]
-  section.tracks[1]!.type = 'bus'
-  section.tracks[0]!.parent = section.tracks[1]!.id
-  section.tracks[0]!.invert = true
+  section.tracks[1]!.type = 'midi'
   section.comps = [{ id: 'comp', trackId: section.tracks[0]!.id, regions: [], fadeLength: 0, fadeCurve: 'linear' }]
   const before = JSON.stringify(section)
   const reason = musicRenderRefusal(section)!
   assert.match(reason, /Saved insert effects/)
-  assert.match(reason, /routing/)
+  assert.doesNotMatch(reason, /routing/)
   assert.match(reason, /Non-audio/)
   assert.match(reason, /Take comping/)
   assert.match(reason, /Saved data is kept/)
   assert.equal(JSON.stringify(section), before)
 })
 
-test('unwired settings are detected even on ordinary audio tracks', () => {
-  for (const change of [{ invert: true }, { parent: 'folder' }, { sends: [{ id: 'send', to: 'aux', level: -6, post: true }] }, { output: { to: 'bus' } }]) {
-    const section = starterMusicSection()
-    Object.assign(section.tracks[0]!, change)
-    assert.match(musicRenderRefusal(section)!, /routing/)
-  }
+test('routing (groups, returns, sends, polarity, outputs) is renderable; saved inserts are still refused', () => {
+  const routed = starterMusicSection()
+  routed.tracks[1]!.type = 'bus'
+  Object.assign(routed.tracks[0]!, { invert: true, parent: routed.tracks[1]!.id, sends: [{ id: 'send', to: 'aux', level: -6, post: true }], output: { to: routed.tracks[1]!.id } })
+  assert.equal(musicRenderRefusal(routed), null)
   const section = starterMusicSection()
   section.tracks[0]!.inserts = [newInsert('eq', 'eq')]
   assert.match(musicRenderRefusal(section)!, /insert/)
