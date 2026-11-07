@@ -41,6 +41,13 @@ export function testDeviceScale(env: Record<string, string | undefined>, isPacka
   return Number.isFinite(d) && d >= 0.5 && d <= 4 ? d : null
 }
 
+/** Test-only forced crash (PQ-1): MM_TEST_CRASH=main|renderer, same conditions as every hook. A packaged build never crashes on request. */
+export function testCrashTarget(env: Record<string, string | undefined>, isPackaged: boolean): 'main' | 'renderer' | null {
+  if (!testHooksOn(env, isPackaged)) return null
+  const t = env['MM_TEST_CRASH']
+  return t === 'main' || t === 'renderer' ? t : null
+}
+
 /**
  * Test-only: answers the Open project dialog (which a script cannot click) with MM_TEST_OPEN_PATH. Only a *.montage.json path,
  * and only where `testHooksOn`; an installed build always shows the real dialog.

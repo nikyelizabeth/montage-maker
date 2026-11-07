@@ -58,7 +58,7 @@ import { BRAND_NAME } from '../shared/brand'
 import { APP_TITLE, DISPLAY_TITLE, CHANNEL, DATA_FOLDER, WORK_FOLDER } from './channel'
 import { initUpdates, startAutoChecks } from './updates'
 import { RELEASES_URL, testSaveAsPath } from '../shared/updates'
-import { devMusicStudioFlag, testDeviceScale, testHooksOn, testOpenPath, testPickAudio, testWindowSize } from '../shared/testHooks'
+import { devMusicStudioFlag, testCrashTarget, testDeviceScale, testHooksOn, testOpenPath, testPickAudio, testWindowSize } from '../shared/testHooks'
 import { FLAGS } from '../shared/startup'
 import { galleryRequested } from '../shared/musicUi'
 import { flushMeta, forgetMeta, getMetaHash, setMetaHash } from './metaCache'
@@ -736,6 +736,15 @@ function createWindow(): void {
     void shutDown().finally(() => app.quit())
   })
   win.webContents.once('did-finish-load', () => void sendPendingProject())
+  // PQ-1 forced-crash check (unpackaged + MM_TEST_HOOKS only): proves a local report/log record per process.
+  const forcedCrash = testCrashTarget(process.env, app.isPackaged)
+  if (forcedCrash) {
+    const wc = win.webContents
+    wc.once('did-finish-load', () => {
+      diagLog()?.log('warn', 'main', 'forced-crash', undefined, { target: forcedCrash })
+      setTimeout(() => (forcedCrash === 'renderer' ? wc.forcefullyCrashRenderer() : process.crash()), 1500)
+    })
+  }
   win.webContents.on('did-start-navigation', (_event, _url, inPlace, mainFrame) => {
     if (mainFrame && !inPlace) documentLifetime.resetEditor()
   })
