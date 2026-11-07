@@ -286,6 +286,10 @@ h3:first-child {
 .music-lanes-note { color: var(--muted); font-size: 12px; padding: 4px 12px; }
 .mixer { display: flex; gap: 8px; padding: 8px; border-top: 1px solid var(--border); overflow-x: auto; flex: none; }
 .mx-strips { display: flex; gap: 8px; }
+.mx-view { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 6px; }
+.mixer.narrow .mx-strip { min-width: 56px; padding: 4px 2px; }
+.mixer.narrow .mx-style, .mixer.narrow .mx-type { display: none; }
+.mixer.narrow .mx-name { font-size: 11px; max-width: 56px; overflow: hidden; text-overflow: ellipsis; }
 .mx-strip { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 84px; padding: 6px; }
 .mx-strip .mu-slider.v { height: 110px; }
 /* MX-1 strip meters: L / R peak and RMS bars next to the fader, the clip latch and the peak readout under them. */

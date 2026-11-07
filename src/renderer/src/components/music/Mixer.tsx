@@ -5,6 +5,8 @@ import { stripArm } from '../../../../shared/music/recording'
 import { useRecStrips } from '../../store/recStrips'
 import { dbLabel, panLabel, parseDbInput, parsePanInput, TRACK_COLORS, TRACK_ICONS, trackIconGlyph } from '../../../../shared/musicUi'
 import { groupGains } from '../../../../shared/mixerFeel'
+import { stripHiddenReason } from '../../../../shared/mixerView'
+import { pruneMixerView, setMixerWide, showAllStrips, toggleFolderCollapsed, toggleStripHidden, useMixerView } from '../../store/mixerView'
 import { musicCommand } from '../../store/musicEdits'
 import { pickStrip, useMixerSelection } from '../../store/mixerSelection'
 import { resetStripClip, useStripLevel } from '../../store/trackMeters'
@@ -269,6 +271,7 @@ function TrackStrip({ section, track, ordinal, db, selected, onFader, onFaderEnd
         </div>
       </details>
       {TYPE_LABEL[track.type] ? <span className="mx-type">{TYPE_LABEL[track.type]}</span> : null}
+      <button type="button" className="btn mx-hide" data-testid="mixer-hide" aria-label={`Hide ${track.name} strip`} title="Hide this strip (the track keeps playing)" onClick={() => toggleStripHidden(track.id)}>Hide</button>
       <PanKnob pan={pan} label={track.name} onChange={setPan} onEnd={endPan} />
       <div className="mu-fader-row">
         <Fader db={db} label={track.name} onChange={onFader} onEnd={onFaderEnd} />
@@ -330,6 +333,9 @@ function MasterStrip({ gainDb }: { gainDb: number }): React.JSX.Element {
  */
 export function Mixer({ section }: { section: MusicSection }): React.JSX.Element {
   const selection = useMixerSelection()
+  const view = useMixerView()
+  const trackKey = section.tracks.map((t) => t.id).join(',')
+  useEffect(() => pruneMixerView(trackKey ? trackKey.split(',') : []), [trackKey])
   const [live, setLive] = useState<Record<string, number> | null>(null)
   const gesture = useRef<FaderGesture | null>(null)
   const levelOf = (id: string, db: number): number => live?.[id] ?? db
@@ -358,9 +364,25 @@ export function Mixer({ section }: { section: MusicSection }): React.JSX.Element
     musicCommand(cmds.length === 1 ? cmds[0] : { op: 'batch', label: `Move ${cmds.length} faders`, commands: cmds })
   }
   return (
-    <div className="mixer" data-testid="mixer" role="group" aria-label="Mixer">
+    <div className={`mixer${view.wide ? '' : ' narrow'}`} data-testid="mixer" data-wide={view.wide} role="group" aria-label="Mixer">
+      <div className="mx-view" role="group" aria-label="Mixer view">
+        <button type="button" className="btn" data-testid="mixer-width" aria-pressed={!view.wide} title="Narrow strips fit more tracks; wide strips show every control" onClick={() => setMixerWide(!view.wide)}>
+          {view.wide ? 'Narrow strips' : 'Wide strips'}
+        </button>
+        {view.hidden.length > 0 ? (
+          <span data-testid="mixer-hidden-list">
+            <span className="muted small">{view.hidden.length} hidden (still playing): </span>
+            {view.hidden.map((id) => (
+              <button key={id} type="button" className="btn" data-testid="mixer-show" onClick={() => toggleStripHidden(id)}>
+                Show {section.tracks.find((x) => x.id === id)?.name ?? id}
+              </button>
+            ))}
+            <button type="button" className="btn" data-testid="mixer-show-all" onClick={showAllStrips}>Show all</button>
+          </span>
+        ) : null}
+      </div>
       <div className="mx-strips">
-        {section.tracks.map((t, idx) => t.type === 'audio' || t.type === 'bus' || t.type === 'aux' ? (
+        {section.tracks.map((t, idx) => stripHiddenReason(section.tracks, view, t.id) ? null : t.type === 'audio' || t.type === 'bus' || t.type === 'aux' ? (
           <TrackStrip
             key={t.id}
             section={section}
@@ -374,6 +396,12 @@ export function Mixer({ section }: { section: MusicSection }): React.JSX.Element
         ) : (
           <section key={t.id} className="mx-strip" data-testid="mixer-pending-track" aria-label={`Saved track ${t.name}`}>
             <h4 className="mx-name">{t.name}</h4>
+            {t.type === 'folder' ? (
+              <button type="button" className="btn" data-testid="mixer-folder-toggle" aria-expanded={!view.collapsed.includes(t.id)} title="Show or hide the strips of the tracks in this folder (they keep playing)" onClick={() => toggleFolderCollapsed(t.id)}>
+                {view.collapsed.includes(t.id) ? 'Expand folder' : 'Collapse folder'}
+              </button>
+            ) : null}
+            <button type="button" className="btn" data-testid="mixer-hide" aria-label={`Hide ${t.name} strip`} title="Hide this strip (the track keeps playing)" onClick={() => toggleStripHidden(t.id)}>Hide</button>
             <p className="muted small">{t.type === 'midi' ? 'Edit MIDI notes in the piano roll below. Plays through the built-in instrument.' : `Saved ${TYPE_LABEL[t.type] ?? t.type} track. It plays through the built-in instrument when it has MIDI clips; editing it is unavailable in this version.`}</p>
           </section>
         ))}

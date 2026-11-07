@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { applyMusicCommand, emptyMusicSection, type MusicCommand, type MusicSection } from '../src/shared/music/model'
+import { DEFAULT_MIXER_VIEW, ancestorsOf, pruneView, showAll, stripHiddenReason, toggleCollapsed, toggleHidden, visibleStripIds } from '../src/shared/mixerView'
 import { stripArm } from '../src/shared/music/recording'
 import { TRACK_ICONS, trackIconGlyph, parseDbInput, parsePanInput, panLabel } from '../src/shared/musicUi'
 
@@ -46,6 +47,21 @@ test('rename is one command and every offered icon is accepted by the model', ()
   assert.equal(s.tracks[0].name, 'Kick In')
   for (const i of TRACK_ICONS) assert.equal(applyMusicCommand(s, { op: 'setTrack', id: 'a', icon: i.id }).ok, true, i.id)
   assert.equal(trackIconGlyph('nope'), '')
+})
+
+test('cp4: hide and folder collapse are view state; hidden tracks stay in the section and reappear on show', () => {
+  const tracks = [{ id: 'f' }, { id: 'a', parent: 'f' }, { id: 'b', parent: 'a' }, { id: 'c' }]
+  let v = DEFAULT_MIXER_VIEW
+  assert.deepEqual(visibleStripIds(tracks, v), ['f', 'a', 'b', 'c'])
+  v = toggleCollapsed(v, 'f')
+  assert.deepEqual(visibleStripIds(tracks, v), ['f', 'c'], 'nested members are hidden too')
+  assert.equal(stripHiddenReason(tracks, v, 'b'), 'collapsed')
+  v = toggleHidden(toggleCollapsed(v, 'f'), 'c')
+  assert.equal(stripHiddenReason(tracks, v, 'c'), 'hidden')
+  assert.equal(tracks.length, 4, 'the tracks themselves are untouched')
+  assert.deepEqual(visibleStripIds(tracks, showAll(v)), ['f', 'a', 'b', 'c'])
+  assert.deepEqual(pruneView(toggleHidden(v, 'gone'), ['a', 'c']).hidden, ['c'])
+  assert.deepEqual(ancestorsOf([{ id: 'x', parent: 'y' }, { id: 'y', parent: 'x' }], 'x'), ['y', 'x'], 'a loop cannot hang')
 })
 
 test('cp3: typed values parse exactly and reject text that is not a number', () => {
