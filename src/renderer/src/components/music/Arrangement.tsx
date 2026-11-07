@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { MusicClip, MusicSection } from '../../../../shared/music/model'
+import { trackIconGlyph } from '../../../../shared/musicUi'
 import { TempoMap } from '../../../../shared/music/timebase'
 import { isSnapGrid, snapSample, SNAP_GRIDS, type SnapGrid } from '../../../../shared/music/snap'
 import {
@@ -293,8 +294,8 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
             {section.tracks.map((t, ti) => (
               <div key={t.id} className="arr-row music-lane" data-testid="music-lane" style={{ height: LANE_H }}>
                 <div className="arr-head" style={{ width: HEADER_W }} data-testid="arr-header">
-                  <button type="button" className={`arr-track-name${selectedTrack === t.id ? ' selected' : ''}`} data-testid="arr-track-select" aria-pressed={selectedTrack === t.id} title={`${t.name} (select to inspect)`} onClick={() => setSelectedTrack(selectedTrack === t.id ? null : t.id)}>
-                    {t.name}
+                  <button type="button" className={`arr-track-name${selectedTrack === t.id ? ' selected' : ''}`} data-testid="arr-track-select" aria-pressed={selectedTrack === t.id} style={t.color ? { borderLeft: `4px solid ${t.color}` } : undefined} title={`${t.name} (select to inspect)`} onClick={() => setSelectedTrack(selectedTrack === t.id ? null : t.id)}>
+                    {trackIconGlyph(t.icon) ? `${trackIconGlyph(t.icon)} ` : ''}{t.name}
                   </button>
                   {t.type === 'audio' && <><button type="button" data-testid="arr-mute" aria-pressed={t.mute} aria-label={`Mute ${t.name}`} title="Mute" onClick={() => musicCommand({ op: 'setTrack', id: t.id, mute: !t.mute })}>
                     M

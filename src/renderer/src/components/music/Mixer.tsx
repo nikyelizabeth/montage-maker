@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { MusicSection } from '../../../../shared/music/model'
 import { MASTER_OUTPUT, MAX_GAIN_DB, MIN_GAIN_DB, OUTPUT_TARGET_TYPES, SEND_TRACK_TYPES } from '../../../../shared/music/model'
-import { dbLabel } from '../../../../shared/musicUi'
+import { dbLabel, TRACK_COLORS, TRACK_ICONS, trackIconGlyph } from '../../../../shared/musicUi'
 import { groupGains } from '../../../../shared/mixerFeel'
 import { musicCommand } from '../../store/musicEdits'
 import { pickStrip, useMixerSelection } from '../../store/mixerSelection'
@@ -155,6 +155,15 @@ interface FaderGesture { starts: Record<string, number>; latest: Record<string, 
 
 function TrackStrip({ section, track, db, selected, onFader, onFaderEnd }: { section: MusicSection; track: MusicSection['tracks'][number]; db: number; selected: boolean; onFader: (db: number, alt: boolean) => void; onFaderEnd: () => void }): React.JSX.Element {
   const [pan, setPan, endPan] = useGesture(track.pan, (v) => musicCommand({ op: 'setTrack', id: track.id, pan: Math.max(-1, Math.min(1, v)) }))
+  const [editing, setEditing] = useState(false)
+  const nameDone = useRef(false)
+  const commitName = (raw: string): void => {
+    if (nameDone.current) return
+    nameDone.current = true
+    setEditing(false)
+    const name = raw.trim()
+    if (name && name !== track.name) musicCommand({ op: 'renameTrack', id: track.id, name })
+  }
   const end = (): void => {
     endPan()
     onFaderEnd()
@@ -162,24 +171,62 @@ function TrackStrip({ section, track, db, selected, onFader, onFaderEnd }: { sec
   const additive = (e: { ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }): boolean => e.ctrlKey || e.metaKey || e.shiftKey
   return (
     <section className={`mx-strip${selected ? ' selected' : ''}`} data-testid="mixer-strip" data-track-type={track.type} data-selected={selected} aria-label={`Channel ${track.name}`} onPointerUp={end} onKeyUp={end}>
-      <h4
-        className="mx-name"
-        title={`${track.name}: click to select (Ctrl/Cmd or Shift to add)`}
-        role="button"
-        tabIndex={0}
-        aria-pressed={selected}
-        aria-label={`Select ${track.name}`}
-        data-testid="mixer-select"
-        onClick={(e) => pickStrip(track.id, additive(e))}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault()
-            pickStrip(track.id, additive(e))
-          }
-        }}
-      >
-        {track.name}
-      </h4>
+      {editing ? (
+        <input
+          className="mx-name-edit"
+          data-testid="mixer-name-input"
+          autoFocus
+          defaultValue={track.name}
+          aria-label={`Name of ${track.name}`}
+          maxLength={60}
+          onBlur={(e) => commitName(e.currentTarget.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') commitName(e.currentTarget.value)
+            else if (e.key === 'Escape') { nameDone.current = true; setEditing(false) }
+          }}
+        />
+      ) : (
+        <h4
+          className="mx-name"
+          style={track.color ? { borderTop: `4px solid ${track.color}` } : undefined}
+          title={`${track.name}: click to select (Ctrl/Cmd or Shift to add); double-click or F2 to rename`}
+          role="button"
+          tabIndex={0}
+          aria-pressed={selected}
+          aria-label={`Select ${track.name}`}
+          data-testid="mixer-select"
+          onClick={(e) => pickStrip(track.id, additive(e))}
+          onDoubleClick={() => { nameDone.current = false; setEditing(true) }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault()
+              pickStrip(track.id, additive(e))
+            } else if (e.key === 'F2') {
+              e.preventDefault()
+              nameDone.current = false
+              setEditing(true)
+            }
+          }}
+        >
+          {trackIconGlyph(track.icon) ? <span aria-hidden="true">{trackIconGlyph(track.icon)} </span> : null}
+          {track.name}
+        </h4>
+      )}
+      <details className="mx-style" data-testid="mixer-style">
+        <summary aria-label={`Colour and icon of ${track.name}`} title="Colour and icon">Style</summary>
+        <div role="group" aria-label={`${track.name} colour`} className="mx-swatches">
+          {TRACK_COLORS.map((c) => (
+            <button key={c.hex} type="button" data-testid="mixer-color" className="mx-swatch" style={{ background: c.hex }} aria-pressed={track.color === c.hex} aria-label={`${c.name} for ${track.name}`} title={c.name} onClick={() => musicCommand({ op: 'setTrack', id: track.id, color: c.hex })} />
+          ))}
+          <button type="button" data-testid="mixer-color-clear" className="mx-swatch-clear" aria-label={`Default colour for ${track.name}`} onClick={() => musicCommand({ op: 'setTrack', id: track.id, color: null })}>×</button>
+        </div>
+        <div role="group" aria-label={`${track.name} icon`} className="mx-swatches">
+          {TRACK_ICONS.map((i) => (
+            <button key={i.id} type="button" data-testid="mixer-icon" className="mx-swatch-icon" aria-pressed={track.icon === i.id} aria-label={`${i.name} icon for ${track.name}`} title={i.name} onClick={() => musicCommand({ op: 'setTrack', id: track.id, icon: i.id })}>{i.glyph}</button>
+          ))}
+          <button type="button" data-testid="mixer-icon-clear" className="mx-swatch-clear" aria-label={`No icon for ${track.name}`} onClick={() => musicCommand({ op: 'setTrack', id: track.id, icon: null })}>×</button>
+        </div>
+      </details>
       {TYPE_LABEL[track.type] ? <span className="mx-type">{TYPE_LABEL[track.type]}</span> : null}
       <PanKnob pan={pan} label={track.name} onChange={setPan} onEnd={endPan} />
       <div className="mu-fader-row">

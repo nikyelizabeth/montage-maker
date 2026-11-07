@@ -1,0 +1,35 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { applyMusicCommand, emptyMusicSection, type MusicCommand, type MusicSection } from '../src/shared/music/model'
+import { TRACK_ICONS, trackIconGlyph } from '../src/shared/musicUi'
+
+// MX-1c cp1: strip name, colour and icon are single commands on the track model (one history entry each).
+function run(s: MusicSection, cmd: MusicCommand): MusicSection {
+  const r = applyMusicCommand(s, cmd)
+  assert.ok(r.ok, r.ok ? '' : r.reason)
+  return r.section as MusicSection
+}
+const base = (): MusicSection => run(emptyMusicSection(), { op: 'addTrack', id: 'a', name: 'Kick' })
+
+test('colour and icon are set and cleared by setTrack and keep unknown fields', () => {
+  let s = run(base(), { op: 'setTrack', id: 'a', color: '#e5484d', icon: 'drums' })
+  assert.equal(s.tracks[0].color, '#e5484d')
+  assert.equal(s.tracks[0].icon, 'drums')
+  s = run(s, { op: 'setTrack', id: 'a', gainDb: -3 })
+  assert.equal(s.tracks[0].color, '#e5484d')
+  s = run(s, { op: 'setTrack', id: 'a', color: null, icon: null })
+  assert.ok(!('color' in s.tracks[0]) && !('icon' in s.tracks[0]))
+})
+
+test('a bad colour or an unknown icon is refused and changes nothing', () => {
+  const s = base()
+  assert.equal(applyMusicCommand(s, { op: 'setTrack', id: 'a', color: 'red' }).ok, false)
+  assert.equal(applyMusicCommand(s, { op: 'setTrack', id: 'a', icon: 'nope' }).ok, false)
+})
+
+test('rename is one command and every offered icon is accepted by the model', () => {
+  const s = run(base(), { op: 'renameTrack', id: 'a', name: 'Kick In' })
+  assert.equal(s.tracks[0].name, 'Kick In')
+  for (const i of TRACK_ICONS) assert.equal(applyMusicCommand(s, { op: 'setTrack', id: 'a', icon: i.id }).ok, true, i.id)
+  assert.equal(trackIconGlyph('nope'), '')
+})

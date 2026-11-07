@@ -225,5 +225,17 @@ export function sliderKey(key: string, shift: boolean, value: number, min: numbe
   }
 }
 
+/** MX-1c: the strip colours and icons (icon ids must match TRACK_ICON_IDS in music/model.ts). */
+export const TRACK_COLORS: readonly { hex: string; name: string }[] = [
+  { hex: '#e5484d', name: 'Red' }, { hex: '#f76b15', name: 'Orange' }, { hex: '#f5d90a', name: 'Yellow' }, { hex: '#30a46c', name: 'Green' },
+  { hex: '#12a594', name: 'Teal' }, { hex: '#0090ff', name: 'Blue' }, { hex: '#6e56cf', name: 'Violet' }, { hex: '#d6409f', name: 'Pink' }
+]
+export const TRACK_ICONS: readonly { id: string; glyph: string; name: string }[] = [
+  { id: 'mic', glyph: '🎤', name: 'Microphone' }, { id: 'guitar', glyph: '🎸', name: 'Guitar' }, { id: 'keys', glyph: '🎹', name: 'Keys' },
+  { id: 'drums', glyph: '🥁', name: 'Drums' }, { id: 'bass', glyph: '🎻', name: 'Bass' }, { id: 'vocal', glyph: '🗣', name: 'Voice' },
+  { id: 'synth', glyph: '🎛', name: 'Synth' }, { id: 'fx', glyph: '✨', name: 'Effects' }, { id: 'speaker', glyph: '🔊', name: 'Speaker' }, { id: 'note', glyph: '🎵', name: 'Note' }
+]
+export const trackIconGlyph = (id: string | undefined): string => TRACK_ICONS.find((i) => i.id === id)?.glyph ?? ''
+
 /** The dev gallery is opened by the main process only (unpackaged + MM_TEST_HOOKS=1 + isolated data + MM_TEST_GALLERY=music). */
 export const galleryRequested = (env: Record<string, string | undefined>): boolean => env['MM_TEST_GALLERY'] === 'music'

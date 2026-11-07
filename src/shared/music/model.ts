@@ -85,6 +85,10 @@ export interface MusicTrack {
   parent?: string | null
   /** DAW-C7: polarity (phase) inverted. */
   invert?: boolean
+  /** MX-1c: strip and header colour, `#rrggbb` (absent: the default). */
+  color?: string
+  /** MX-1c: strip and header icon id from `TRACK_ICONS` (absent: none). */
+  icon?: string
   /** DAW-C7: sends to aux returns. */
   sends?: MusicSend[]
   /** DAW-C13: output routing (see `MusicOutput`). */
@@ -471,7 +475,7 @@ export type MusicCommand =
   | { op: 'removeTrack'; id: string }
   | { op: 'renameTrack'; id: string; name: string }
   | { op: 'reorderTrack'; id: string; to: number }
-  | { op: 'setTrack'; id: string; gainDb?: number; pan?: number; mute?: boolean; solo?: boolean; invert?: boolean }
+  | { op: 'setTrack'; id: string; gainDb?: number; pan?: number; mute?: boolean; solo?: boolean; invert?: boolean; color?: string | null; icon?: string | null }
   /** DAW-D9: sets the instrument preset of a midi/instrument/drum track; `null` removes it. Other track types are refused. */
   | { op: 'setInstrument'; id: string; instrument: MusicInstrument | null; sources?: MusicSource[] }
   /** DAW-C7: puts a track in a folder or group bus (`null`: top level). No loops. */
@@ -557,6 +561,8 @@ export function commandLabel(c: MusicCommand): string {
 }
 
 type Refusal = { ok: false; reason: string }
+/** MX-1c: the icon ids a strip can carry (the labels and glyphs live in `musicUi.ts`). */
+const TRACK_ICON_IDS: readonly string[] = ['mic', 'guitar', 'keys', 'drums', 'bass', 'vocal', 'synth', 'fx', 'speaker', 'note']
 const no = (reason: string): Refusal => ({ ok: false, reason })
 
 /** Why music commands cannot run on this stored value (null: they can, including when it is absent: the first command creates the section). */
@@ -655,7 +661,18 @@ function run(s: MusicSection, cmd: MusicCommand): MusicSection | Refusal {
       // Instrument tracks (MIDI) may only be muted/soloed here (Freeze track mutes one); the rest of the mixer fields stay audio-side.
       const muteOnly = INSTRUMENT_HOST_TRACK_TYPES.includes(t.type) && Object.keys(defined).every((k) => k === 'mute' || k === 'solo')
       if (!MIX_TRACK_TYPES.includes(t.type) && !muteOnly) return no(unsupported(t))
-      return mapTrack(s, cmd.id, (x) => ({ ...x, ...defined }))
+      // MX-1c: colour and icon are validated; null clears them.
+      if (typeof cmd.color === 'string' && !/^#[0-9a-fA-F]{6}$/.test(cmd.color)) return no('colour must be #rrggbb')
+      if (typeof cmd.icon === 'string' && !TRACK_ICON_IDS.includes(cmd.icon)) return no('unknown track icon')
+      const { color: _c, icon: _i, ...plain } = defined
+      return mapTrack(s, cmd.id, (x) => {
+        const out: MusicTrack = { ...x, ...plain }
+        if (cmd.color === null) delete out.color
+        else if (cmd.color !== undefined) out.color = cmd.color
+        if (cmd.icon === null) delete out.icon
+        else if (cmd.icon !== undefined) out.icon = cmd.icon
+        return out
+      })
     }
     case 'setInstrument': {
       const t = findTrack(s, cmd.id)
