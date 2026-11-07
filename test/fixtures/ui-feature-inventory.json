@@ -1,11 +1,11 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 173,
+    "commands": 174,
     "menuEntries": 157,
     "withShortcut": 86,
     "localShortcuts": 80,
-    "commandSearchOnly": 26,
+    "commandSearchOnly": 27,
     "dynamicMenus": 2,
     "keyConflictsSameScope": 6
   },
@@ -928,6 +928,24 @@
       "commandSearch": true,
       "nativeMenu": false,
       "handler": "MusicInspector.focusClipField(insp-clip-gain)"
+    },
+    {
+      "id": "music.clipEnvelopeClear",
+      "label": "Remove clip gain envelope",
+      "category": "Edit",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "music-studio",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "musicEdits.runClipEdit(clearEnvelope)"
     },
     {
       "id": "music.clipFades",

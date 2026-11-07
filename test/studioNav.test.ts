@@ -118,7 +118,7 @@ test('video commands are hidden in Music Studio and offered in Video and Combine
   // The scope-music keys of DAW-B9d (all bound while the Music workspace is mounted).
   const MUSIC_KEYS = ['music.playStop', 'music.loopToggle', 'music.locateBack', 'music.locateForward', 'music.deleteClips']
   // DAW-CARRY-3b1: clip edits (Arrangement keys split/duplicate; Command Search entries that run the edit or focus its Inspector field).
-  const CLIP_EDITS = ['music.splitClip', 'music.duplicateClip', 'music.clipSlip', 'music.clipGain', 'music.clipFades']
+  const CLIP_EDITS = ['music.splitClip', 'music.duplicateClip', 'music.clipSlip', 'music.clipGain', 'music.clipFades', 'music.clipEnvelopeClear']
   // Only DAW commands that work are registered: device setup (DAW-B6), Add audio (DAW-B7d3d) and Mix as WAV (DAW-B8); any other must not exist yet.
   assert.ok(COMMANDS.every((x) => !/^(music|daw|pianoRoll)\./.test(x.id) || x.id === 'music.deviceSetup' || x.id === 'music.addAudio' || x.id === 'music.exportWav' || MUSIC_KEYS.includes(x.id) || CLIP_EDITS.includes(x.id)), 'no DAW command is registered before it works')
 })

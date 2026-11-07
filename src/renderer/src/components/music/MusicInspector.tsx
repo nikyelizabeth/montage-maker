@@ -4,7 +4,8 @@ import { MAX_GAIN_DB, MIN_GAIN_DB, type MusicClip, type MusicSection, type Music
 import { MUSIC_SECTIONS, musicKindOf, registerMusicInspector } from '../../../../shared/music/inspectorKinds'
 import { dbLabel } from '../../../../shared/musicUi'
 import { getInspectorKind, setInspectorKind } from '../../store/inspectorKind'
-import { clipFadesCommand, clipGainCommand, duplicateClipCommand, newClipId, pianoCommand, musicCommand, playheadInsideClip, slipClipCommand, splitClipCommand } from '../../store/musicEdits'
+import { readEnvelope } from '../../../../shared/music/clipEnvelope'
+import { clipEnvelopeCommand, clipFadesCommand, clipGainCommand, duplicateClipCommand, newClipId, pianoCommand, musicCommand, playheadInsideClip, slipClipCommand, splitClipCommand } from '../../store/musicEdits'
 import { useMusicPlayhead } from '../../store/musicTransport'
 import { useMusicSelection } from '../../store/musicSelection'
 import { uiCmd, useUi } from '../../store/viewUi'
@@ -128,6 +129,7 @@ function ClipBody({ clip, sampleRate, source, selected }: { clip: MusicClip; sam
   const [derivedProblem, setDerivedProblem] = useState('')
   const secs = (n: number): number => Math.round((n / sampleRate) * 1000) / 1000
   const playhead = useMusicPlayhead()
+  const envPoints = readEnvelope(clip.gainEnv, clip.length)?.length ?? clip.gainEnv?.length ?? 0
   // the latest source offset that still leaves the clip length inside the source file (unknown source: no upper limit)
   const slipMax = source ? Math.max(0, Math.round(source.duration * sampleRate) - clip.length) : undefined
   return (
@@ -145,6 +147,14 @@ function ClipBody({ clip, sampleRate, source, selected }: { clip: MusicClip; sam
           Duplicate
         </Button>
       </div>
+      {clip.gainEnv && (
+        <div className="inspector-actions" data-testid="insp-clip-envelope">
+          <span className="muted">Gain envelope: {envPoints} point{envPoints === 1 ? '' : 's'}</span>
+          <Button data-testid="insp-clip-envelope-remove" title="Remove the gain envelope from this clip" onClick={() => note(musicCommand(clipEnvelopeCommand(clip, null)))}>
+            Remove envelope
+          </Button>
+        </div>
+      )}
       <DerivedAudioActions clipIds={[...selected]} onError={setDerivedProblem} />
       {derivedProblem && <p role="alert" className="muted" data-testid="derive-problem">{derivedProblem}</p>}
       <p className="muted">Length {secs(clip.length)} s · source offset {secs(clip.sourceStart)} s. Drag the clip edges in the arrangement to trim.</p>

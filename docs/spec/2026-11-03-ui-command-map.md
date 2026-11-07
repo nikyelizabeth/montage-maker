@@ -21,6 +21,7 @@ DAW-D4 piano-focus local handlers: `piano.addNote` (Insert), `piano.deleteNotes`
 | Edit | Split clip at playhead (DAW-CARRY-3b1; scope `music`, local key S of the arrangement, one selected audio clip, playhead strictly inside it) | `music.splitClip` | `Arrangement.onKeyDown(S)` and Command Search: `runClipEdit('split')` (store/musicEdits.ts), one `splitClip` op |
 | Edit | Duplicate clip (DAW-CARRY-3b1; scope `music`, local key Mod+D of the arrangement, one selected audio clip) | `music.duplicateClip` | `Arrangement.onKeyDown(Mod+D)` and Command Search: `runClipEdit('duplicate')`, one `duplicateClip` op |
 | Edit | Clip source offset… / Clip gain… / Clip fades… (DAW-CARRY-3b1; Command Search only, they need a value: they focus the Clip field in the Inspector and run nothing) | `music.clipSlip`, `music.clipGain`, `music.clipFades` | `MusicInspector.focusClipField(insp-clip-…)` |
+| Edit | Remove clip gain envelope (MX-3b; runs on the selected audio clip, Undo restores the points) | `music.clipEnvelopeClear` | `musicEdits.runClipEdit(clearEnvelope)` |
 | File | Export > Mix as WAV… (DAW-B8; hidden while the `musicStudio` flag is off) | `music.exportWav` | `App.setShowRenderMix`: `RenderMixDialog` (components/music), then `audio:render:start` queues a render job (main asks for the file) |
 | File | New private window | `browser.newPrivateWindow` | `window.api.browser.do('newPrivateWindow')` |
 | Tools | Private Browsing | `browser.privateToggle` | `window.api.browser.do('togglePrivate')` |

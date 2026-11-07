@@ -73,7 +73,7 @@ export const clipEnvelopeCommand = (clip: MusicClip, points: Array<{ at: number;
 /** True when a timeline sample lies strictly inside the clip (the only place Split at playhead can cut it). */
 export const playheadInsideClip = (clip: MusicClip, at: number): boolean => at > clip.start && at < clip.start + clip.length
 
-export type ClipEditAction = 'split' | 'duplicate'
+export type ClipEditAction = 'split' | 'duplicate' | 'clearEnvelope'
 /**
  * The arrangement's key for a clip edit (pure, no DOM): S splits at the playhead, Mod+D duplicates. Shift and Alt are not part of
  * either key, so Shift+S and Alt+Mod+D fall through to whatever else owns them.
@@ -97,6 +97,7 @@ export function runClipEdit(action: ClipEditAction): string | null {
   const clip = sel.clips.length === 1 ? live.section.tracks.flatMap((t) => t.clips ?? []).find((c) => c.id === sel.clips[0]) : undefined
   if (!clip) return 'Select one audio clip first.'
   if (action === 'duplicate') return musicCommand(duplicateClipCommand(clip, newClipId()))
+  if (action === 'clearEnvelope') return clip.gainEnv ? musicCommand(clipEnvelopeCommand(clip, null)) : 'This clip has no gain envelope.'
   const at = musicPlayhead()
   if (!playheadInsideClip(clip, at)) return 'Move the playhead inside the clip to split it.'
   return musicCommand(splitClipCommand(clip, at, newClipId()))
