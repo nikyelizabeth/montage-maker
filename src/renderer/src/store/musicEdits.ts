@@ -5,6 +5,7 @@ import * as store from './project'
 import { readMusic } from '../../../shared/music/model'
 import { editPianoNotes, type NoteEdit } from '../../../shared/music/pianoRoll'
 import type { MidiClip } from '../../../shared/music/midi'
+import { transformMidiCommand, type Transform } from '../../../shared/music/noteTransforms'
 import { editMidiControls, type ControlEdit } from '../../../shared/music/midiControllers'
 
 /**
@@ -32,6 +33,10 @@ export function musicCommand(cmd: MusicCommand, opts: { coalesce?: string } = {}
 /** Full-clip snapshots must never replace edits from a newer document/selection result. */
 export function pianoCommand(clip: MidiClip, edit: NoteEdit, expectedSerial: number): string | null {
   return currentMidiClipCommand(clip, expectedSerial, () => editPianoNotes(clip, edit))
+}
+/** DAW-D6b: apply a quantize/humanize/swing/groove transform as one undoable batch (same stale-clip guard as piano edits). */
+export function transformCommand(clip: MidiClip, t: Transform, ids: readonly string[] | undefined, expectedSerial: number): string | null {
+  return currentMidiClipCommand(clip, expectedSerial, () => transformMidiCommand(clip, t, ids))
 }
 export function midiControlCommand(clip: MidiClip, edit: ControlEdit, expectedSerial: number): string | null {
   return currentMidiClipCommand(clip, expectedSerial, () => editMidiControls(clip, edit))

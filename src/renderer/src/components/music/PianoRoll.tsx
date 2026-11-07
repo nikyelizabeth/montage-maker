@@ -10,6 +10,7 @@ import './pianoRoll.css'
 import { MidiControllers } from './MidiControllers'
 import { InstrumentPicker } from './InstrumentPicker'
 import { InstrumentFreeze } from './InstrumentFreeze'
+import { NoteTransformPanel } from './NoteTransformPanel'
 
 const STEP = 120, ROW = 20, PAGE = 32
 const uid = (): string => crypto.randomUUID()
@@ -121,6 +122,7 @@ export function PianoRoll({ section }: { section: MusicSection }): React.JSX.Ele
       {section.tracks.filter(t => t.type === 'midi' && !clips.some(c => c.trackId === t.id)).map(t => <button key={t.id} data-testid="midi-remove-empty-track" onClick={() => { const error = musicCommand({op:'removeEmptyMidiTrack',id:t.id}); if(error)setProblem(error) }}>Remove empty MIDI track: {t.name}</button>)}
       {clip && (() => { const t = section.tracks.find(x => x.id === clip.trackId); return t ? <><InstrumentPicker key={t.id} track={t} onError={setProblem} /><InstrumentFreeze key={`f${t.id}`} track={t} onError={setProblem} /></> : null })()}
       {clip && <><label>Clip<select value={clip.id} data-testid="midi-clip-select" onChange={e => { cancelDrag(); setClipId(e.target.value); setPage(0); setSelectedMidi(e.target.value, []) }}>{clips.map((c, i) => <option key={c.id} value={c.id}>{section.tracks.find(t => t.id === c.trackId)?.name ?? 'MIDI'} · clip {i + 1}</option>)}</select></label>
+        <NoteTransformPanel clip={clip} ids={ids} serial={documentSerial} onPreview={setPreview} onError={setProblem} />
         <button onClick={() => add()} data-testid="midi-add-note">Add note</button>
         <button onClick={() => { commit({ type: 'delete', ids }); choose([]) }} disabled={!ids.length} data-testid="midi-delete-notes">Delete notes</button>
         <button onClick={() => { const error = musicCommand({ op: 'midi', command: { op: 'removeClip', id: clip.id } }); if (error) setProblem(error); else { setClipId(''); setSelectedTrack(null) } }} data-testid="midi-delete-clip">Delete MIDI clip</button>

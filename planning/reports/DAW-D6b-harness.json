@@ -1,0 +1,55 @@
+{
+  "results": [
+    {
+      "name": "three notes added",
+      "pass": true,
+      "detail": [
+        "Pitch 60, tick 0, duration 120, velocity 100",
+        "Pitch 60, tick 0, duration 120, velocity 100",
+        "Pitch 60, tick 0, duration 120, velocity 100"
+      ]
+    },
+    {
+      "name": "panel shows a preview status",
+      "pass": true
+    },
+    {
+      "name": "Apply changes notes",
+      "pass": true,
+      "detail": [
+        "Pitch 60, tick 0, duration 120, velocity 100",
+        "Pitch 60, tick 0, duration 120, velocity 100",
+        "Pitch 60, tick 2, duration 120, velocity 98"
+      ]
+    },
+    {
+      "name": "one Undo restores the notes exactly",
+      "pass": true,
+      "detail": [
+        "Pitch 60, tick 0, duration 120, velocity 100",
+        "Pitch 60, tick 0, duration 120, velocity 100",
+        "Pitch 60, tick 0, duration 120, velocity 100"
+      ]
+    },
+    {
+      "name": "same seed repeats the exact result",
+      "pass": true,
+      "detail": {
+        "first": [
+          "Pitch 60, tick 0, duration 120, velocity 100",
+          "Pitch 60, tick 0, duration 120, velocity 100",
+          "Pitch 60, tick 2, duration 120, velocity 98"
+        ],
+        "second": [
+          "Pitch 60, tick 0, duration 120, velocity 100",
+          "Pitch 60, tick 0, duration 120, velocity 100",
+          "Pitch 60, tick 2, duration 120, velocity 98"
+        ]
+      }
+    },
+    {
+      "name": "Cancel changes nothing",
+      "pass": true
+    }
+  ]
+}

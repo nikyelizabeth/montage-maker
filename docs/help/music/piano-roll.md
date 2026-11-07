@@ -11,6 +11,18 @@ Compose and save MIDI note data in the development Music Studio. You can create,
 5. Use **Delete notes** to remove selected notes. Each accepted edit is one shared Undo step. **Delete MIDI clip** removes the active clip; other clips remain. After deleting every clip on a data track, **Remove empty MIDI track** removes that track. These actions support Undo.
 6. Save normally. MIDI data follows the project's existing password protection. Close and reopen the project; enter its password when requested. Earlier plain copies/backups are not retroactively protected.
 
+## Quantize, humanize, swing and groove
+
+1. Select the notes to change (Ctrl/Cmd+A selects all). With nothing selected the transform applies to every note in the clip.
+2. Choose **Transform notes…** in the piano roll toolbar and pick **Quantize**, **Humanize**, **Swing** or **Groove**.
+3. Set the options: grid (1/4 to 1/32) and strength for Quantize and Groove; swing percent for Swing; seed, timing ± ticks and velocity ± for Humanize. The same seed always gives the same result.
+4. The grid shows a live preview and the panel says how many notes would change. Nothing is saved yet. **Cancel** discards the preview.
+5. **Apply** changes the notes as one shared Undo step. Undo restores every note exactly.
+
+Only note start times (and, for Humanize, velocity) change. Note lengths never change, starts never go below 0, and controllers (CC, pitch bend) are left where they are.
+
+![Transform notes panel in the piano roll](images/note-transform-panel.png)
+
 ## Shortcuts
 
 While the note grid or a note has focus: Insert adds; Left/Right moves120ticks; Up/Down moves one semitone; Shift+Left/Right changes duration120ticks; Delete removes selected notes; Ctrl/Cmd+A selects all. Shared Undo/Redo works as elsewhere. Text fields keep text editing/undo. Toolbar buttons keep Space/Enter activation. Space in the grid does not start playback.
