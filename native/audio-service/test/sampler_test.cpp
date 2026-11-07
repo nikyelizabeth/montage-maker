@@ -6,6 +6,8 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <chrono>
+#include <cmath>
 
 static int gFailed = 0;
 #define CHECK(cond, msg) do { if (! (cond)) { std::printf ("  FAIL: %s (%s:%d)\n", msg, __FILE__, __LINE__); ++gFailed; } } while (0)
@@ -216,6 +218,117 @@ static void testOfflineFeed()
     CHECK (! bad.begin (graph, nullptr, o2, std::make_unique<SamplerOfflineFeed> ("nope", nullptr, Params {}, std::vector<Note> {}, 4)).empty(), "unknown track / no sample refused");
 }
 
+// DAW-D10b cp2: automated listening checks. A smooth 440 Hz sine sample (so any click is a real discontinuity) rendered through the
+// sampler with voice steals, release tails and 64-voice churn. The detector is the largest sample-to-sample step.
+static std::shared_ptr<mmrt::ClipBuf> makeSine (mmrt::ClipStore& store, uint32_t handle, int frames)
+{
+    CHECK (store.load (handle, frames).empty(), "sine load");
+    std::vector<float> st ((size_t) frames * 2);
+    for (int i = 0; i < frames; ++i) st[(size_t) i * 2] = st[(size_t) i * 2 + 1] = (float) (0.5 * std::sin (6.283185307179586 * 440.0 * i / 48000.0));
+    CHECK (store.write (handle, 0, 2048, st.data()).empty(), "sine write 0");
+    CHECK (store.write (handle, 2048, frames - 2048, st.data() + 2048 * 2).empty(), "sine write 1");
+    CHECK (store.end (handle, frames).empty(), "sine end");
+    return store.find (handle);
+}
+
+static double maxStep (const std::vector<float>& x)
+{
+    double worst = 0;
+    for (size_t i = 1; i < x.size(); ++i) worst = std::max (worst, (double) std::fabs (x[i] - x[i - 1]));
+    return worst;
+}
+
+static std::vector<float> renderAll (SamplerSource& s, int64_t total, double& worstBlockMs, double& totalMs, int& maxActive)
+{
+    std::vector<float> out ((size_t) total), blk (mmrt::kMaxBlock);
+    mmrt::MonoSourceContext ctx; ctx.playing = true; ctx.sampleRate = 48000.0;
+    const int sizes[] = { 128, 480, 256, 61 };
+    worstBlockMs = 0; totalMs = 0; maxActive = 0;
+    int64_t at = 0;
+    for (int k = 0; at < total; ++k)
+    {
+        const int n = (int) std::min<int64_t> (sizes[k % 4], total - at);
+        ctx.timelineSample = at;
+        const auto t0 = std::chrono::steady_clock::now();
+        const bool ok = s.renderMono (blk.data(), n, ctx);
+        const double ms = std::chrono::duration<double, std::milli> (std::chrono::steady_clock::now() - t0).count();
+        CHECK (ok, "render block");
+        worstBlockMs = std::max (worstBlockMs, ms); totalMs += ms;
+        maxActive = std::max (maxActive, s.activeVoices());
+        std::copy (blk.begin(), blk.begin() + n, out.begin() + at);
+        at += n;
+    }
+    return out;
+}
+
+static void testDiscontinuity()
+{
+    // detector sanity: it must catch an injected hard cut, so a pass below is not vacuous
+    std::vector<float> cut (2000);
+    for (int i = 0; i < 2000; ++i) cut[(size_t) i] = i < 1000 ? (float) (0.5 * std::sin (0.0576 * i)) : 0.0f;
+    cut[999] = 0.5f;
+    CHECK (maxStep (cut) > 0.4, "detector catches a hard cut");
+
+    mmrt::ClipStore store;
+    auto buf = makeSine (store, 20, 49152);
+    Params p; p.attack = 0.002; p.release = 0.02; p.sustain = 1;
+    std::vector<Note> notes;
+    const int pitches[] = { 60, 64, 67, 72, 55, 62, 69, 71, 60, 66 };
+    for (int k = 0; k < 10; ++k) notes.push_back ({ 500 + (int64_t) k * 3000, 500 + (int64_t) k * 3000 + 5000, pitches[k], 1.0 }); // 3rd+ note steals; release tails overlap
+    std::string err;
+    auto s = SamplerSource::create (1, 48000.0, buf, p, notes, 2, err);
+    CHECK (s != nullptr, "create steal source");
+    if (! s) return;
+    double worst, total; int maxActive;
+    const auto out = renderAll (*s, 45000, worst, total, maxActive);
+    // allowed step: (2 voices + 1 stolen tail + 1 releasing) * amplitude 0.5 * 2*pi*440/48000 * pitch ratio up to 2^(12/12)
+    const double bound = 4 * 0.5 * 6.283185307179586 * 440.0 / 48000.0 * 1.26;
+    const double step = maxStep (out);
+    double peak = 0; for (float f : out) peak = std::max (peak, (double) std::fabs (f));
+    std::printf ("  steal/release run: max step %.4f (bound %.4f), peak %.3f, max active voices %d, underruns %u\n", step, bound, peak, maxActive, s->underrunCount());
+    CHECK (peak > 0.3, "steal run is audible");
+    CHECK (step < bound, "no click across steals and release tails");
+    CHECK (maxActive <= 2, "pool of two never exceeds two primary voices");
+    CHECK (s->underrunCount() == 0, "no underruns");
+}
+
+static void test64VoiceLongRender()
+{
+    mmrt::ClipStore store;
+    auto buf = makeSine (store, 21, 49152);
+    Params p; p.attack = 0.002; p.release = 0.03; p.sustain = 1;
+    const int64_t total = 48000 * 30; // 30 s of timeline
+    std::vector<Note> notes;
+    uint32_t rng = 12345;
+    for (int64_t t = 100; t < total - 20000; t += 200)
+    {
+        rng = rng * 1664525u + 1013904223u;
+        const int dur = 8000 + (int) ((rng >> 8) % 8000);
+        notes.push_back ({ t, t + dur, 48 + (int) ((rng >> 4) % 25), 1.0 }); // ~70 sounding notes against the 32-voice cap: constant stealing
+    }
+    std::string err;
+    auto s = SamplerSource::create (1, 48000.0, buf, p, notes, mmsampler::kMaxVoices, err);
+    CHECK (s != nullptr, "create 64 voice source");
+    if (! s) return;
+    double worst, totalMs; int maxActive;
+    const auto out = renderAll (*s, total, worst, totalMs, maxActive);
+    bool finite = true; double peak = 0;
+    for (float f : out) { finite = finite && std::isfinite (f); peak = std::max (peak, (double) std::fabs (f)); }
+    // block of 256 frames = 5.33 ms of real time; report the real-time factor and the worst single block
+    std::printf ("  64-voice 30 s: %zu notes, max active %d (cap %d), peak %.3f, underruns %u, render %.0f ms (%.1fx real time), worst block %.3f ms\n",
+                 notes.size(), maxActive, (int) mmsampler::kMaxVoices, peak, s->underrunCount(), totalMs, 30000.0 / totalMs, worst);
+    CHECK (finite, "no NaN or inf in 30 s of 64-voice output");
+    CHECK (maxActive <= mmsampler::kMaxVoices && maxActive >= mmsampler::kMaxVoices - 2, "voice pool saturates but never exceeds the cap");
+    CHECK (s->underrunCount() == 0, "no underruns with all pages resident");
+    CHECK (peak < (mmsampler::kMaxVoices * 2) * 0.5, "peak stays under the (pool + stolen tails) amplitude bound");
+    CHECK (30000.0 / totalMs > 4.0, "renders at least 4x real time (callback budget is nowhere near used)");
+    // determinism: an identical second run is bit-identical (no hidden state growth or uninitialised voices)
+    double w2, t2; int a2;
+    auto s2 = SamplerSource::create (1, 48000.0, buf, p, notes, mmsampler::kMaxVoices, err);
+    const auto out2 = renderAll (*s2, total, w2, t2, a2);
+    CHECK (out == out2, "64-voice render is deterministic");
+}
+
 int main()
 {
     std::printf ("sampler golden\n"); testGolden();
@@ -226,6 +339,8 @@ int main()
     std::printf ("sampler budget\n"); testBudget();
     std::printf ("sampler missing page\n"); testOfflineMissingPage();
     std::printf ("sampler offline feed\n"); testOfflineFeed();
+    std::printf ("sampler discontinuity\n"); testDiscontinuity();
+    std::printf ("sampler 64 voice long render\n"); test64VoiceLongRender();
     std::printf (gFailed == 0 ? "ALL PASSED\n" : "%d FAILED\n", gFailed);
     return gFailed == 0 ? 0 : 1;
 }

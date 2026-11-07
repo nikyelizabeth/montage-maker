@@ -14,5 +14,5 @@ test('native sampler: golden vectors, underruns, scheduling, steal fade, wipe', 
   const out = `${r.stdout ?? ''}${r.stderr ?? ''}`
   assert.equal(r.status, 0, out)
   assert.match(out, /ALL PASSED/)
-  for (const part of ['sampler golden', 'sampler underrun', 'sampler source', 'sampler steal', 'clipbuf wipe', 'sampler budget', 'sampler missing page', 'sampler offline feed'])assert.ok(out.includes(part), `ran: ${part}`)
+  for (const part of ['sampler golden', 'sampler underrun', 'sampler source', 'sampler steal', 'clipbuf wipe', 'sampler budget', 'sampler missing page', 'sampler offline feed', 'sampler discontinuity', 'sampler 64 voice long render'])assert.ok(out.includes(part), `ran: ${part}`)
 })
