@@ -17,6 +17,7 @@ else if (view === 'monitor') {
   const q = new URLSearchParams(location.search)
   void import('./MonitorApp').then((m) => m.mountMonitor(q.get('scene') ?? '', q.get('panel') ?? ''))
 } else if (view === 'music-gallery') void import('./components/music/Gallery').then((m) => m.mountGallery())
+else if (view === 'ui-gallery') void import('./ui/Gallery').then((m) => m.mountGallery())
 else if (view === 'audio-setup') void import('./components/music/AudioSetupPage').then((m) => m.mountAudioSetup())
 else if (view === 'player') void import('./PlayerApp').then((m) => m.mountPlayer())
 else if (view) void import('./ViewApp').then((m) => m.mountView(view, new URLSearchParams(location.search).get('section') ?? undefined))
