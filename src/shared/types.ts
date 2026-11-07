@@ -663,6 +663,8 @@ export interface Project {
    * over the file. Older versions ignore it.
    */
   requires?: string[]
+  /** App version that last saved the file (stamped by the main process on every save, PQ-2); informational, never gates anything. */
+  writerVersion?: string
   /** DERIVED description of the content (`shared/projectKind.ts`), recomputed on load and save; never gates anything. Absent means video. */
   kinds?: ProjectKind[]
   /**

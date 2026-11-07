@@ -617,7 +617,7 @@ async function noteLibraryUse(file: string, project: Project, protectedProject =
 /** Writes a project file (protected, app-encrypted or plain); a file from a newer version is never saved over. */
 async function writeProjectTo(file: string, saved: Project, protection: DomainRecord | null, plain: boolean): Promise<void> {
   // the content description and the list of features the file needs are recomputed on every save (never trusted from the window)
-  const project = withRequires(withDerivedKinds(saved))
+  const project: Project = { ...withRequires(withDerivedKinds(saved)), writerVersion: app.getVersion() }
   if (existsSync(file)) {
     const old = await readProjectFile(file).catch(() => null)
     const newer = newerFileReason(old)
