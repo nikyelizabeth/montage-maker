@@ -74,6 +74,7 @@ import { AudioDeviceSetup } from './components/music/AudioDeviceSetup'
 import { availableModes, parseWorkspaceMode, studioWindowPlan, switchStudioLayouts, workspaceView, type WorkspaceMode } from '../../shared/workspaceMode'
 import { StudioNotice } from './components/StudioNotice'
 import { AudioOriginalsNotice } from './components/AudioOriginalsNotice'
+import { CrashNotice } from './components/CrashNotice'
 import { sourcesOf } from '../../shared/music/sources'
 import { isProtectedAudioRef } from '../../shared/protectedAudio'
 import type { MenuItem } from './components/Menu'
@@ -2324,6 +2325,7 @@ export default function App(): React.JSX.Element {
           onClose={() => setProjectDialog(null)}
         />
       )}
+      {unlocked && !security?.decoy && <CrashNotice />}
       {unlocked && !security?.decoy && !projectLock && !projectDialog && (doc.protection || security?.encrypted) && <AudioOriginalsNotice key={doc.protection?.id ?? 'profile'} domain={doc.protection?.id ?? null} onMappings={protectedAudioMappings} />}
       {projectDialog === 'change' && doc.protection && (
         <ProjectPasswordDialog

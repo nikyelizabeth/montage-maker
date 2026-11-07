@@ -111,7 +111,11 @@ const api = {
     get: (): Promise<Appearance> => ipcRenderer.invoke('appearance:get'),
     onChanged: (cb: (a: Appearance) => void): (() => void) => listen('appearance:changed', cb)
   },
-  /** The editor window's chrome: static facts, fullscreen toggle (F11 / Exit fullscreen) and state changes. */
+  /** Crash diagnostics (PQ-1): non-null once per launch when the previous run did not quit cleanly. */
+  diagnostics: {
+    previousRun: (): Promise<{ endedUncleanly: true; startedAt: string } | null> => ipcRenderer.invoke('diagnostics:previousRun')
+  },
+  /** The editor window's chrome:static facts, fullscreen toggle (F11 / Exit fullscreen) and state changes. */
   window: {
     info: (): Promise<WindowInfo> => ipcRenderer.invoke('window:info'),
     toggleFullscreen: (): Promise<boolean> => ipcRenderer.invoke('window:fullscreen'),

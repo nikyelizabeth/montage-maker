@@ -8,8 +8,7 @@ export const DECOY_PASS = new Set<string>(['security:get', 'security:lock', 'sec
 /** Neutral answers served in place of the real handler. `settings:get` is supplied by the caller (it needs the defaults). */
 export const DECOY_REPLIES: Record<string, (args: unknown[]) => unknown> = {
   'settings:set': (args) => args[0],
-  'session:get': () => null,
-  'session:set': () => undefined,
+  'session:get': () => null,  'session:set': () => undefined,
   'library:snapshot': () => null,
   'jobs:list': () => [],
   'perf:status': () => null,

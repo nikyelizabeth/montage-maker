@@ -997,7 +997,13 @@ function registerIpc(): void {
     await updateWipeIndex({ outputDir: next.outputDir })
   })
   // Workspace pop-outs (D3.4). Editor-only: views can't invoke these (windows.ts), closing a window docks it.
-  handle('workspace:popOut', (_e, panel: unknown) => popOut(panel))
+  // PQ-1 cp3b: the calm "last time ended unexpectedly" notice. Read once per launch, then cleared; holds only a time.
+  handle('diagnostics:previousRun', () => {
+    const at = previousRun.previousCrashAt
+    previousRun.previousCrashAt = null
+    return at ? { endedUncleanly: true, startedAt: at } : null
+  })
+  handle('workspace:popOut',(_e, panel: unknown) => popOut(panel))
   handle('workspace:dock', (_e, panel: unknown) => dock(panel))
   handle('window:info', (): WindowInfo => ({ ...windowState(), channel: CHANNEL, platform: process.platform, integrated: integratedChrome('editor') }), true)
   handle(
