@@ -469,7 +469,22 @@ test('instrument host protocol (DAW-D8c cp4): test-hooks only, authenticated lif
     assert.ok((await s.req({ type: 'advanceNull', frames: 256 })).ok)
     const after = (await s.req({ type: 'instrumentStatus' })).result!
     assert.equal(after['silenced'], false, 'funnel cancel does not latch'); assert.equal(after['refusals'], 0); assert.equal(after['routed'], 3)
+    // live mixer edits do not retire or disturb the active host; retire then returns events to the plain Handoff path
+    assert.ok((await s.req({ type: 'setTrack', track: 'syn', gain: 0.5 })).ok)
+    assert.ok((await s.req({ type: 'setMaster', gain: 0.8 })).ok)
+    assert.equal((await s.req({ type: 'instrumentStatus' })).result!['state'], 'active', 'setTrack/setMaster keep the host active')
+    assert.ok((await s.req({ type: 'instrumentRetire' })).ok)
+    const retired = (await s.req({ type: 'instrumentStatus' })).result!
+    assert.equal(retired['state'], 'none')
+    const dispatchesBefore = retired['dispatches']
+    assert.ok((await s.req({ type: 'midiBatch', events: [note(Number((await s.req({ type: 'midiStatus' })).result!['clock']), 30, 'noteOn')] })).ok)
+    assert.ok((await s.req({ type: 'advanceNull', frames: 256 })).ok)
+    assert.deepEqual(((await s.req({ type: 'midiTestRead' })).result!['events'] as { eventId: number }[]).map((e) => e.eventId), [20, 30], 'after retire the Handoff path delivers the observer events again')
+    assert.equal((await s.req({ type: 'instrumentStatus' })).result!['dispatches'], dispatchesBefore, 'a retired host dispatches nothing')
     // setGraph retires the host (re-prepare required); the retire path is idempotent
+    assert.ok((await s.req({ type: 'setGraph', graph })).ok)
+    assert.ok((await s.req(prepare)).ok)
+    assert.ok((await s.req({ type: 'instrumentActivate' })).ok)
     assert.ok((await s.req({ type: 'setGraph', graph })).ok)
     assert.equal((await s.req({ type: 'instrumentStatus' })).result!['state'], 'none')
     assert.ok((await s.req(prepare)).ok)
