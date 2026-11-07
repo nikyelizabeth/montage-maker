@@ -8,7 +8,7 @@ import { startFresh, wait } from './lib/fresh.mjs'
 let app
 try {
   const data = path.join(tmpdir(), 'mm-h1', `pq9b-fps-${Date.now()}`)
-  app = await startFresh({ port: 9378, data })
+  app = await startFresh({ port: 9378, data, args: ['--disable-renderer-backgrounding', '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows'] })
   const file = await app.makeProject({ name: 'pq9bfps', panels: [{ rect: { x: 0, y: 0, w: 1, h: 1 }, media: 'videos/clip01.mp4', mediaInfo: { width: 640, height: 360, naturalDuration: 6 } }] })
   await app.open(file)
   await wait(1500)
