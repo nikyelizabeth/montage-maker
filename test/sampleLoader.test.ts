@@ -32,6 +32,13 @@ test('unavailable, unresolved and refused media fail with a message', async () =
   assert.deepEqual(await mk({ pumpOk: false }).loader.load('a'), { ok: false, error: 'pump refused' })
 })
 
+test('a refused pump load unloads its own handle', async () => {
+  const { loader, loaded, unloaded } = mk({ pumpOk: false })
+  await loader.load('a')
+  assert.deepEqual(unloaded, loaded)
+  assert.equal(unloaded.length, 1)
+})
+
 test('unload forwards to the pump', async () => {
   const { loader, unloaded } = mk()
   await loader.unload(SAMPLER_HANDLE_BASE)

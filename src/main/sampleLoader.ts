@@ -29,7 +29,11 @@ export function createSampleLoader(o: SampleLoaderOptions): SampleLoader {
       if (!m.ok) return { ok: false, error: m.error }
       const handle = next++
       const r = await o.pump.load({ handle, input: m.input, sampleRate: rate, sourceChannels: m.sourceChannels, frames: m.frames })
-      if (!r.ok) return { ok: false, error: r.error }
+      if (!r.ok) {
+        // A failed load may leave a registered handle; release it here since the caller never learns it.
+        await o.pump.unload(handle).catch(() => undefined)
+        return { ok: false, error: r.error }
+      }
       return { ok: true, handle }
     },
     async unload(handle) {

@@ -40,7 +40,7 @@ export interface SamplerSources { plan(trackId: string): SamplerPlan | null; loa
 
 /**
  * Streams each distinct sample medium once (shared by live playback and the offline render) and returns the wire tracks with
- * `sampler` zones holding clip handles. Every handle loaded is pushed on `loaded` (even on failure) so the caller can unload it.
+ * `sampler` zones holding clip handles. Every handle loaded successfully is pushed on `loaded` so the caller can unload it; a loader unloads its own failed handle.
  */
 export async function attachSamplers(tracks: WireInstrumentTrack[], src: SamplerSources, loaded: number[]): Promise<{ ok: true; tracks: WireInstrumentTrack[] } | { ok: false; error: string }> {
   const handles = new Map<string, number>()
