@@ -84,7 +84,7 @@ export function InspectorShell({ defs, ids, prefs, onPrefs, away, actions, onPre
   const categories = reg.applicable(kind, available)
   const hasPins = local.pins.some((p) => available.has(p))
   const tabs = hasPins ? [PINNED, ...categories] : categories
-  const category = local.category === PINNED && hasPins ? PINNED : pickCategory(local.category, categories)
+  const category = local.category === PINNED && hasPins ? PINNED : pickCategory(local.category, categories, kind)
 
   const sectionIds = (cat: string): string[] => {
     if (cat === PINNED) return local.pins.filter((p) => available.has(p))

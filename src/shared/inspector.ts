@@ -214,9 +214,12 @@ export function normalizeInspector(saved: unknown): InspectorPrefs {
 
 export const togglePin = (pins: readonly string[], id: string): string[] => (pins.includes(id) ? pins.filter((p) => p !== id) : [...pins, id])
 
-/** The category to show: the saved one if it still applies, else the first. */
-export const pickCategory = (saved: string | undefined, applicable: readonly InspectorCategory[]): InspectorCategory =>
-  saved && applicable.includes(saved) ? saved : (applicable[0] ?? 'general')
+/**
+ * The category to show: the saved one if it still applies, else (nothing chosen yet) Effects for a selected clip, which holds the clip's
+ * own controls (UX-video-efficiency-reduce-b), else the first. Once the user picks any tab it is saved and wins.
+ */
+export const pickCategory = (saved: string | undefined, applicable: readonly InspectorCategory[], kind?: InspectorKind): InspectorCategory =>
+  saved && applicable.includes(saved) ? saved : kind === 'clip' && applicable.includes('effects') ? 'effects' : (applicable[0] ?? 'general')
 
 /** "Reset view": forgets open sections, pins, search and scroll (never any project setting). */
 export const resetInspectorView = (): InspectorPrefs => ({ ...DEFAULT_INSPECTOR, open: {}, pins: [], scroll: {} })

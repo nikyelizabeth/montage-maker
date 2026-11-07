@@ -143,7 +143,7 @@ Same counter (`planning/app/checks/ux-click-count.mjs`), same fixture (6 s 640x4
 | 6 | Add transition | 5 | 5 | 0% |
 | 7 | Add title | 3 | 3 | 0% |
 | 8 | Keyframe | 3 | 3 | 0% |
-| 9 | Colour / filter | 3 (approximate) | 3 | 0% |
+| 9 | Colour / filter | 3 (approximate; **re-measured 4**, see 10.2) | 3 | n/a |
 | 10 | Fit to music | 2 | 2 | 0% |
 | 11 | Audio level | 4 | 4 | 0% |
 | 12 | Export | 2 | 2 | 0% |
@@ -175,3 +175,20 @@ Measured with `ux-click-count.mjs` on the new build (same fixture and window as 
 | | **Total** | **31** | **24** | |
 
 Result against the stored baseline: 24 / 31 = **22.6% fewer: the 25% target is missed by one click.** Job 9 got *longer* only because the old figure was wrong: the old counter's "3" clicked an "About" button; the filter picker only exists after Override, so the real 1.6.6 path (same inspector structure) is also 4. With job 9 corrected to 4 on both sides the totals are 32 -> 24 = 25.0% fewer, exactly on target. The corrected old value is derived from the identical 1.6.6 structure, not re-measured on the old build (the stored `-old` json was left untouched). Remaining long jobs: 9 (4), 11 (3), 1 (3). Next candidates: show the Effects tab by default when a clip is selected (jobs 9, 11 -> 3, 2) or an "Add filter" command.
+
+### 10.2 Effects tab by default, measured baseline (UX-video-efficiency-reduce-b, 2026-11-07, Claude)
+
+**Baseline job 9 measured on the real 1.6.6 build** (`ux-click-count-old-scratch.mjs`, results in the scratch file `ux-click-count-results-old-scratch.json`, the stored `-old` json untouched): click clip, Effects tab, Override, pick in the filter group's select = **4** (the Filters group is already open). So the baseline is measured: 3+1+1+2+2+5+3+3+**4**+2+4+2 = **32**.
+
+**Change** (nothing removed): `pickCategory(saved, applicable, kind)` in `src/shared/inspector.ts`: when the user has not yet picked an Inspector tab (no saved category) and a clip is selected, the Properties Inspector opens on its **Effects** tab, where the clip's own controls are. Any tab the user picks is saved per profile and wins from then on; "Reset the Inspector view" returns to the default. Test: `test/inspector.test.ts` "category choice and reset".
+
+Measured with `ux-click-count.mjs` (rebuilt app, same fixture and window; the probe no longer picks a tab, so the state is a user who never picked one):
+
+| Job | Old (1.6.6, measured) | 10.1 | Now | Path now |
+|---|---|---|---|---|
+| 9 Colour / filter | 4 | 4 | **3** | click clip, Override, pick (Effects tab already shown) |
+| 11 Audio level | 4 | 3 | **2** | click clip, drag Volume (tab and group already shown) |
+| Others | unchanged from 10.1 | | | |
+| **Total (12 jobs)** | **32** | 24 | **22** | |
+
+Result: 22 / 32 = **31.3% fewer clicks than the measured 1.6.6 baseline; the 25% target is met with margin and the >= 30% goal of this task is met.** (Against the old stored, un-corrected 31: 29.0%.) The optional "Add filter" command (checkpoint 3) was not needed. Jobs 1-3 remain by definition.

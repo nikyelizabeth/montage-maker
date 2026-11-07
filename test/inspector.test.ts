@@ -194,5 +194,9 @@ test('category choice and reset', () => {
   assert.equal(pickCategory('audio', ['general', 'audio']), 'audio')
   assert.equal(pickCategory('layout', ['general', 'audio']), 'general')
   assert.equal(pickCategory(undefined, []), 'general')
+  // A selected clip opens Effects until the user picks a tab; a saved choice always wins.
+  assert.equal(pickCategory(undefined, ['general', 'effects'], 'clip'), 'effects')
+  assert.equal(pickCategory('general', ['general', 'effects'], 'clip'), 'general')
+  assert.equal(pickCategory(undefined, ['general', 'effects'], 'none'), 'general')
   assert.deepEqual(resetInspectorView(), { open: {}, pins: [], search: '', scroll: {} })
 })
