@@ -313,6 +313,7 @@ struct Request
     std::vector<mmmidi::Event> midiEvents;
     // DAW-D8c checkpoint 4 (test-hooks only): graph track id -> MIDI track number for instrumentPrepare.
     std::vector<std::pair<std::string, uint32_t>> instrumentTracks;
+    std::vector<mmsynth::Parameters> instrumentVoices; // parallel to instrumentTracks (default voice when the wire entry has no `voice`)
     bool offlineInstruments = false; // renderOffline carried `instruments` (tracks in instrumentTracks, score in midiEvents)
     juce::String type;
     int64_t id = 0;
@@ -411,6 +412,23 @@ bool listedRate (const juce::var& v, int& out)
     return true;
 }
 
+// DAW-D9 checkpoint 4: optional per-track synth voice. All ten fields are required when `voice` is present (no partial
+// objects), every one range-checked here; PolySynth::prepare re-checks and also applies the sample-rate cutoff limit.
+bool parseWireVoice (const juce::var& v, mmsynth::Parameters& out)
+{
+    auto* o = v.getDynamicObject();
+    if (o == nullptr || ! onlyFields (o, "attack,decay,sustain,release,filter,cutoff,q,lfoHz,lfoDepth,gain")) return false;
+    double a = 0, d = 0, s = 0, r = 0, cutoff = 0, q = 0, hz = 0, depth = 0, gain = 0;
+    const auto filter = o->getProperty ("filter");
+    if (! filter.isBool()) return false;
+    if (! numIn (o->getProperty ("attack"), 0, 10, a) || ! numIn (o->getProperty ("decay"), 0, 10, d) || ! numIn (o->getProperty ("sustain"), 0, 1, s)
+        || ! numIn (o->getProperty ("release"), 0, 10, r) || ! numIn (o->getProperty ("cutoff"), 20, 96000.0 * 0.45, cutoff) || ! numIn (o->getProperty ("q"), 0.1, 1, q)
+        || ! numIn (o->getProperty ("lfoHz"), 0, 20, hz) || ! numIn (o->getProperty ("lfoDepth"), 0, 1, depth) || ! numIn (o->getProperty ("gain"), 0, 0.25, gain)) return false;
+    out.attack = (float) a; out.decay = (float) d; out.sustain = (float) s; out.release = (float) r; out.filter = (bool) filter;
+    out.cutoff = cutoff; out.q = q; out.lfoHz = hz; out.lfoDepth = (float) depth; out.gain = (float) gain;
+    return true;
+}
+
 // Wire MIDI events (midiBatch and the offline instrument score share this): sorted by sample, every field range-checked.
 bool parseWireMidiEvents (const juce::var& list, std::vector<mmmidi::Event>& dest, const char* message, juce::String& error)
 {
@@ -469,10 +487,13 @@ bool validateOfflineSpec (juce::DynamicObject* obj, Request& out, juce::String& 
         for (int n = 0; n < list.size(); ++n)
         {
             auto* e = list[n].getDynamicObject();
-            if (e == nullptr || ! onlyFields (e, "id,track") || ! validId (e->getProperty ("id")) || ! intIn (e->getProperty ("track"), 1, 0xffffffffLL, i))
+            if (e == nullptr || ! onlyFields (e, "id,track,voice") || ! validId (e->getProperty ("id")) || ! intIn (e->getProperty ("track"), 1, 0xffffffffLL, i))
             { error = "invalid instruments"; return false; }
+            mmsynth::Parameters voice;
+            if (e->hasProperty ("voice") && ! parseWireVoice (e->getProperty ("voice"), voice)) { error = "invalid instrument voice"; return false; }
             if (! ids.insert (e->getProperty ("id").toString().toStdString()).second || ! numbers.insert ((uint32_t) i).second) { error = "duplicate instrument track"; return false; }
             out.instrumentTracks.emplace_back (e->getProperty ("id").toString().toStdString(), (uint32_t) i);
+            out.instrumentVoices.push_back (voice);
         }
         if (! parseWireMidiEvents (score, out.midiEvents, "invalid instruments", error)) return false;
         out.offlineInstruments = true;
@@ -571,10 +592,13 @@ bool validateEngineRequest (juce::DynamicObject* obj, const juce::String& t, Req
         for (int n = 0; n < list.size(); ++n)
         {
             auto* e = list[n].getDynamicObject();
-            if (e == nullptr || ! onlyFields (e, "id,track") || ! validId (e->getProperty ("id")) || ! intIn (e->getProperty ("track"), 1, 0xffffffffLL, i))
+            if (e == nullptr || ! onlyFields (e, "id,track,voice") || ! validId (e->getProperty ("id")) || ! intIn (e->getProperty ("track"), 1, 0xffffffffLL, i))
             { error = "invalid instrument tracks"; return false; }
+            mmsynth::Parameters voice;
+            if (e->hasProperty ("voice") && ! parseWireVoice (e->getProperty ("voice"), voice)) { error = "invalid instrument voice"; return false; }
             if (! ids.insert (e->getProperty ("id").toString().toStdString()).second || ! numbers.insert ((uint32_t) i).second) { error = "duplicate instrument track"; return false; }
             out.instrumentTracks.emplace_back (e->getProperty ("id").toString().toStdString(), (uint32_t) i);
+            out.instrumentVoices.push_back (voice);
         }
         return true;
     }
@@ -2404,7 +2428,7 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
                     auto spec = std::find_if (live.tracks.begin(), live.tracks.end(), [&] (const mmrt::TrackSpec& t) { return t.id == req.instrumentTracks[n].first; });
                     if (spec == live.tracks.end()) { error = "unknown graph track"; host.reset(); break; }
                     if (spec->instrument) { error = "graph track already has an instrument"; host.reset(); break; }
-                    spec->instrument = host->addSource (req.instrumentTracks[n].second, mmsynth::Parameters {}, error);
+                    spec->instrument = host->addSource (req.instrumentTracks[n].second, req.instrumentVoices[n], error);
                     if (! spec->instrument) { host.reset(); break; }
                 }
                 if (host)
@@ -2549,7 +2573,7 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
                 if (req.offlineInstruments)
                 {
                     std::vector<mmsynth::OfflineSourceFeed::Track> tracks;
-                    for (const auto& t : req.instrumentTracks) tracks.push_back ({ t.first, t.second });
+                    for (size_t n = 0; n < req.instrumentTracks.size(); ++n) tracks.push_back ({ req.instrumentTracks[n].first, req.instrumentTracks[n].second, std::optional<mmsynth::Parameters> (req.instrumentVoices[n]) });
                     feed = std::make_unique<mmsynth::OfflineSourceFeed> (std::move (tracks), req.midiEvents);
                 }
                 const auto e = offline.begin (lastSpec, &clipStore, req.offline, std::move (feed));

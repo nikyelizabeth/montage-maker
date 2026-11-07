@@ -7,9 +7,9 @@
  *    Never rename or reuse an id; add new ids instead. Unknown ids are kept by `model.ts` (opaque) and simply not found here.
  *  - `SynthVoice` mirrors the field names and ranges of `mmsynth::Parameters` (native/audio-service/src/PolySynth.h).
  *    Times are seconds (0..10), `sustain` and `lfoDepth` are 0..1, `gain` is 0..0.25, `cutoff` is 20 Hz up to the native limit.
- *  - NOT YET APPLIED: the service still plays every instrument with the default voice (`Parameters {}`, see Main.cpp
- *    `addSource`). Until the parameter transport lands, a preset selects a name only and does not change the sound. Nothing
- *    here is exposed in the UI (the preset browser is a later DAW-D9 checkpoint).
+ *  - TRANSPORT DONE (DAW-D9 cp4): the service accepts an optional `voice` per instrument track on `instrumentPrepare` and
+ *    `renderOffline.instruments`. NOT YET WIRED: `instrumentScore.ts` / `instrumentLive.ts` do not yet send the track's preset
+ *    voice, so playback still uses the default voice. Nothing here is exposed in the UI (preset browser is a later checkpoint).
  */
 import { INSTRUMENT_HOST_TRACK_TYPES } from './model'
 
@@ -48,7 +48,7 @@ export const INSTRUMENT_PRESETS: readonly InstrumentPreset[] = Object.freeze([
   { id: 'builtin.init', name: 'Init', voice: NATIVE_DEFAULT_VOICE },
   { id: 'builtin.keys', name: 'Keys', voice: { attack: 0.002, decay: 0.35, sustain: 0.4, release: 0.25, filter: true, cutoff: 9000, q: 0.7, lfoHz: 5, lfoDepth: 0, gain: 0.25 } },
   { id: 'builtin.pad', name: 'Pad', voice: { attack: 0.6, decay: 0.8, sustain: 0.75, release: 1.5, filter: true, cutoff: 4000, q: 0.5, lfoHz: 0.3, lfoDepth: 0.15, gain: 0.2 } },
-  { id: 'builtin.bass', name: 'Bass', voice: { attack: 0.003, decay: 0.2, sustain: 0.6, release: 0.08, filter: true, cutoff: 1200, q: 1.2, lfoHz: 5, lfoDepth: 0, gain: 0.25 } },
+  { id: 'builtin.bass', name: 'Bass', voice: { attack: 0.003, decay: 0.2, sustain: 0.6, release: 0.08, filter: true, cutoff: 1200, q: 1, lfoHz: 5, lfoDepth: 0, gain: 0.25 } },
 ].map((p) => Object.freeze(p)))
 
 export const INSTRUMENT_TEMPLATES: readonly InstrumentTemplate[] = Object.freeze([

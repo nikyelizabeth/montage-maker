@@ -47,7 +47,7 @@ export type AudioRequest =
   | { type: 'midiInputDisconnect'; id: number; deviceId: string }
   | { type: 'midiInputInject'; id: number; deviceId: string; messages: number[][] }
   /** DAW-D8c checkpoint 4. Test-hooks services only: no production caller until checkpoint 7 lifts the refusal. */
-  | { type: 'instrumentPrepare'; id: number; tracks: { id: string; track: number }[] }
+  | { type: 'instrumentPrepare'; id: number; tracks: WireInstrumentTrack[] }
   | { type: 'instrumentActivate' | 'instrumentRetire' | 'instrumentStatus'; id: number }
   /** Test-only observer. Normal services refuse batches until a sound/output consumer is implemented. */
   | { type: 'midiTestRead'; id: number }
@@ -207,7 +207,7 @@ export interface OfflineRenderSpec {
   /** Optional timed event list (the "mix migration" form); absent = render the current graph. */
   events?: OfflineMixEvent[]
   /** Test-hooks only (DAW-D8c 6b): render instrument tracks from a MIDI score; score sample times are relative to the render start. */
-  instruments?: { tracks: { id: string; track: number }[]; score: MidiWireEvent[] }
+  instruments?: { tracks: WireInstrumentTrack[]; score: MidiWireEvent[] }
 }
 
 /** Lowest protocol version that understands a request type (1 for everything that existed before v2). */
@@ -216,6 +216,18 @@ export function requiredVersion(type: string): number {
 }
 const V7_TYPES = new Set(['midiInputLease', 'midiInputAck', 'instrumentPrepare', 'instrumentActivate', 'instrumentRetire', 'instrumentStatus'])
 export const MAX_INSTRUMENT_TRACKS = 8
+/** DAW-D9: synth voice for one instrument track (mirrors `mmsynth::Parameters`; all ten fields required when present). */
+export interface WireVoice { attack: number; decay: number; sustain: number; release: number; filter: boolean; cutoff: number; q: number; lfoHz: number; lfoDepth: number; gain: number }
+export interface WireInstrumentTrack { id: string; track: number; voice?: WireVoice }
+/** Same ranges as the native parseWireVoice (cutoff upper bound is the 96 kHz limit; the service re-checks it per sample rate). */
+export function validWireVoice(v: unknown): v is WireVoice {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return false
+  const o = v as Record<string, unknown>
+  const keys = ['attack', 'decay', 'sustain', 'release', 'filter', 'cutoff', 'q', 'lfoHz', 'lfoDepth', 'gain']
+  if (Object.keys(o).length !== keys.length || keys.some((k) => !(k in o)) || typeof o['filter'] !== 'boolean') return false
+  return num(o['attack'], 0, 10) && num(o['decay'], 0, 10) && num(o['sustain'], 0, 1) && num(o['release'], 0, 10) && num(o['cutoff'], 20, 96000 * 0.45) &&
+    num(o['q'], 0.1, 1) && num(o['lfoHz'], 0, 20) && num(o['lfoDepth'], 0, 1) && num(o['gain'], 0, 0.25)
+}
 export const MAX_OFFLINE_SCORE = 4096
 const V6_TYPES = new Set(['midiBatch', 'midiStatus', 'midiTestRead', 'midiDevices', 'midiCancel', 'midiInputSelect', 'midiInputState', 'midiInputPull', 'midiInputInject', 'midiInputCapture', 'midiInputDisconnect'])
 for (const type of ['midiOutputSelect', 'midiOutputState', 'midiOutputTestRead', 'midiOutputTestHold', 'midiOutputDisconnect', 'midiClock']) V6_TYPES.add(type)
@@ -400,7 +412,8 @@ function validateEngineRequest(m: Record<string, unknown>): { ok: false; error: 
       for (const t of list) {
         if (typeof t !== 'object' || t === null || Array.isArray(t)) return bad('invalid instrument tracks')
         const o = t as Record<string, unknown>
-        if (Object.keys(o).some((k) => k !== 'id' && k !== 'track') || !isValidId(o['id']) || !whole(o['track'], 1, 0xffffffff)) return bad('invalid instrument tracks')
+        if (Object.keys(o).some((k) => k !== 'id' && k !== 'track' && k !== 'voice') || !isValidId(o['id']) || !whole(o['track'], 1, 0xffffffff)) return bad('invalid instrument tracks')
+        if ('voice' in o && !validWireVoice(o['voice'])) return bad('invalid instrument voice')
         if (ids.has(o['id']) || numbers.has(o['track'])) return bad('duplicate instrument track')
         ids.add(o['id']); numbers.add(o['track'])
       }
@@ -525,7 +538,8 @@ function validateOfflineSpec(m: Record<string, unknown>): { ok: false; error: st
     if (!Array.isArray(list) || list.length < 1 || list.length > MAX_INSTRUMENT_TRACKS || !validMidiBatch(ins['score'], MAX_OFFLINE_SCORE, 0)) return bad('invalid instruments')
     const ids = new Set<string>(), numbers = new Set<number>()
     for (const t of list) {
-      if (!isPlain(t) || Object.keys(t).some((k) => k !== 'id' && k !== 'track') || !isValidId(t['id']) || !whole(t['track'], 1, 0xffffffff)) return bad('invalid instruments')
+      if (!isPlain(t) || Object.keys(t).some((k) => k !== 'id' && k !== 'track' && k !== 'voice') || !isValidId(t['id']) || !whole(t['track'], 1, 0xffffffff)) return bad('invalid instruments')
+      if ('voice' in t && !validWireVoice(t['voice'])) return bad('invalid instrument voice')
       if (ids.has(t['id'] as string) || numbers.has(t['track'] as number)) return bad('duplicate instrument track')
       ids.add(t['id'] as string); numbers.add(t['track'] as number)
     }

@@ -17,7 +17,7 @@ test('every preset voice is inside the native Parameters ranges', () => {
     for (const u of [v.sustain, v.lfoDepth]) assert.ok(u >= 0 && u <= 1, `${p.id} unit ${u}`)
     assert.ok(v.gain >= 0 && v.gain <= 0.25, `${p.id} gain`)
     assert.ok(v.cutoff >= 20 && v.cutoff <= 18000, `${p.id} cutoff`)
-    assert.ok(v.q > 0 && Number.isFinite(v.lfoHz), `${p.id} q/lfo`)
+    assert.ok(v.q >= 0.1 && v.q <= 1 && Number.isFinite(v.lfoHz), `${p.id} q/lfo`)
     assert.equal(typeof v.filter, 'boolean', `${p.id} filter`)
   }
 })

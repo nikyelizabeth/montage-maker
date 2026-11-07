@@ -557,6 +557,18 @@ test('offline instrument render (DAW-D8c cp6b): test-hooks only, deterministic, 
     const silent = await render(s, { ...ins, score: [] })
     assert.equal(silent.peak, 0)
     assert.notEqual(silent.hash, a.hash)
+    // DAW-D9 cp4: a per-track voice reaches the synth (different sound), is deterministic, and the native side refuses bad voices
+    const pad = { attack: 0.6, decay: 0.8, sustain: 0.75, release: 1.5, filter: true, cutoff: 4000, q: 0.5, lfoHz: 0.3, lfoDepth: 0.15, gain: 0.2 }
+    const withVoice = (voice: unknown) => ({ tracks: [{ id: 'syn', track: 7, voice }], score })
+    const v1 = await render(s, withVoice(pad))
+    assert.equal(v1.error, undefined)
+    assert.notEqual(v1.hash, a.hash, 'a different voice renders a different sound')
+    assert.equal((await render(s, withVoice(pad))).hash, v1.hash, 'the same voice renders byte-identically')
+    const init = { attack: 0.005, decay: 0.05, sustain: 0.7, release: 0.1, filter: true, cutoff: 18000, q: 0.7071067811865476, lfoHz: 5, lfoDepth: 0, gain: 0.25 }
+    assert.equal((await render(s, withVoice(init))).hash, a.hash, 'the Init voice equals the default voice')
+    for (const bad of [{ ...pad, gain: 1 }, { ...pad, q: 5 }, { ...pad, extra: 1 }, { ...pad, filter: 'yes' }, {}, { ...pad, cutoff: 40000 }])
+      assert.ok((await render(s, withVoice(bad))).error, `native refuses ${JSON.stringify(bad)}`)
+    assert.ok((await s.req({ type: 'renderPull', frames: 16 })).error, 'a refused voice leaves no render active')
     // the render is private: no live host exists and the live graph is still source-free
     assert.equal((await s.req({ type: 'instrumentStatus' })).result!['state'], 'none')
     const plain = await s.req({ type: 'renderOffline', ...spec })

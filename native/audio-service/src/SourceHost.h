@@ -10,6 +10,7 @@
 #include "OfflineRender.h"
 #include <algorithm>
 #include <chrono>
+#include <optional>
 #include <thread>
 
 namespace mmsynth
@@ -235,7 +236,8 @@ public:
 class OfflineSourceFeed final : public mmrt::OfflineFeed
 {
 public:
-    struct Track { std::string graphId; uint32_t midiTrack; };
+    // `voice` (DAW-D9) overrides the feed-wide `p` for that track; unset = `p`.
+    struct Track { std::string graphId; uint32_t midiTrack; std::optional<Parameters> voice {}; };
     OfflineSourceFeed (std::vector<Track> t, std::vector<mmmidi::Event> s, Parameters p = {}) : tracks (std::move (t)), score (std::move (s)), parameters (p) {}
     std::string attach (mmrt::Engine& engine, mmrt::GraphSpec& graph) override
     {
@@ -251,7 +253,7 @@ public:
             auto spec = std::find_if (graph.tracks.begin(), graph.tracks.end(), [&] (const mmrt::TrackSpec& s) { return s.id == t.graphId; });
             if (spec == graph.tracks.end()) return "unknown graph track";
             if (spec->instrument) return "graph track already has an instrument";
-            spec->instrument = host->addSource (t.midiTrack, parameters, error);
+            spec->instrument = host->addSource (t.midiTrack, t.voice.value_or (parameters), error);
             if (! spec->instrument) return error;
         }
         for (const auto& e : score) // every event must map to an instrument track: hardware routing does not exist offline
