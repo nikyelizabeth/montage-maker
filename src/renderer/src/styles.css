@@ -6684,7 +6684,7 @@ html[data-chrome='integrated'] .view-head :is(button, input, select, a) {
 .player-seekbox input[type=range] { width: 100%; position: relative; }
 .player-abrange { position: absolute; top: 50%; height: 8px; margin-top: -4px; background: var(--accent-soft); border: 1px solid var(--accent); border-radius: 3px; opacity: .6; pointer-events: none; box-sizing: border-box; }
 .player-abrange.on { opacity: 1; background: var(--accent); }
-.player-time { font-variant-numeric: tabular-nums; font-size: 12px; min-width: 38px; }
+.player-time { font-family: var(--font-family-counter); font-variant-numeric: tabular-nums; font-size: var(--font-md, 13px); letter-spacing: var(--counter-letter-spacing); font-weight: var(--counter-weight); text-shadow: var(--counter-glow, none); min-width: 46px; }
 .player-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .player-controls button, .player-controls select { padding: 3px 8px; }
 .player-controls button.active, .player-controls button[aria-pressed=true] { background: var(--accent-soft); border-color: var(--accent); }
