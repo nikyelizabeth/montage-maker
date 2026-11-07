@@ -11,7 +11,7 @@ Staying signed in and saving a password are two separate settings. Turning one o
 ### Stay signed in to websites
 1. Click **Settings** in the Browser toolbar.
 2. Under **History and sign-ins**, leave **Stay signed in to websites (keep cookies and site data)** ticked. It is on by default.
-3. To see which websites remember you, click **Show websites that remember me**. Click **Sign out of this site** next to a website to remove its sign-in. Clearing cookies and site data under **Clear** signs you out of every site.
+3. To see which websites remember you, click **Show websites that remember me**. Click **Sign out of this site** next to a website to remove its sign-in. Clearing cookies and site data under **Clear** usually signs you out of websites.
 
 With the box unticked, the Browser uses a temporary session that is wiped when you close the app. Open tabs reload when you change this setting.
 
@@ -39,10 +39,12 @@ Saved passwords are offered only on the exact website they were saved for. They 
    - **Reveal** shows the password on the screen for 10 seconds.
    - **Copy password** copies it to the clipboard. Montage Maker clears the clipboard 30 seconds later, if it still holds that password.
 4. Use **Edit** to change the user name or to type a new password. Leave the new password box empty to keep the current one.
-5. Use **Delete** to remove one saved password, or **Delete all saved passwords** to remove them all. Each of these needs a second click to confirm.
+5. Use **Delete** to remove one saved password. Use **Delete all saved passwords** to remove them all; it needs a second click to confirm.
 6. Under **Never offered for**, press **Remove** to allow offers again for a site.
 
 Without an app lock, **Reveal** and **Copy password** need only a click, and the Browser shows a note telling you so.
+
+Each successful Reveal or Copy is added to the **Activity** tab of **Security** as "Saved Browser password shown or copied". The entry does not name the website or the password.
 
 Deleting saved passwords does not clear cookies or history, and clearing cookies or history does not delete saved passwords.
 
@@ -61,7 +63,6 @@ No keyboard shortcut is assigned to saved passwords. The buttons above can be re
 These are not supported in this version. Do not expect them to work:
 - **Two-step sign-ins** (for example, a sign-in that asks for a code from your phone after the password): the Browser does not save or fill the second step.
 - **Sign-in forms inside frames** (a login form embedded in another part of a page): saving and filling work only on the top page.
-- **Security-log entries for Reveal and Copy**: revealing or copying a password is not written to the Security activity log yet.
 
 ### Limits that apply
 - **Malware**: software running as your Windows user on this computer, while the app is unlocked, can read saved passwords, as it can with other browsers.
@@ -76,10 +77,6 @@ These are not supported in this version. Do not expect them to work:
 - **"The saved passwords cannot be opened."**: the store was saved by another Windows account, or under an app lock that has since been replaced. It is kept untouched. To start again, press **Reset saved passwords**. This deletes all saved passwords and cannot be undone.
 - **Fill button does nothing**: the page may still be loading, or the form is not on the exact website the password was saved for. Reload the page and try again.
 - **Website still asks you to sign in after you restart**: keep **Stay signed in to websites** ticked, and check that the website does not expire its own sessions.
-
-## Interface levels
-
-Quick, Standard, and Pro do not change the saved passwords or sign-in settings. The same controls appear in every mode.
 
 ## Evidence
 
