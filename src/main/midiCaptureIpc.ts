@@ -1,0 +1,73 @@
+/** DAW-D3 cp1c: the single `midi:capture` IPC channel. Electron-free; the host, the gate and the project-switch hook are injected.
+ * Editor window only (not in VIEW_INVOKE / PLAYER_INVOKE, so `mayInvoke` refuses every other role; pinned by test).
+ * The request is a strict union: the renderer names intents and track ids, never routes, tempo, keys, paths or project identity.
+ * Replies are `{ ok: true, state }` or `{ ok: false, error }`; nothing from the grant or journal crosses the boundary.
+ */
+import type { MidiCaptureHost, MidiCaptureHostState } from './midiCaptureHost'
+
+type Handle = (channel: string, fn: (e: unknown, ...args: any[]) => unknown) => void // eslint-disable-line @typescript-eslint/no-explicit-any
+
+export const MIDI_CAPTURE_CHANNEL = 'midi:capture'
+const ID = /^[A-Za-z0-9_-]{1,64}$/
+const MAX_TRACKS = 32
+
+export type MidiCaptureRequest =
+  | { action: 'arm' | 'disarm'; trackIds: string[] }
+  | { action: 'start' | 'stop' | 'state' | 'projectChanged' }
+
+export function validateMidiCaptureRequest(raw: unknown): { ok: true; value: MidiCaptureRequest } | { ok: false; error: string } {
+  const bad = { ok: false as const, error: 'Bad MIDI recording request.' }
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return bad
+  const o = raw as Record<string, unknown>
+  const keys = Object.keys(o)
+  switch (o['action']) {
+    case 'arm':
+    case 'disarm': {
+      if (keys.length !== 2 || !keys.includes('trackIds')) return bad
+      const ids = o['trackIds']
+      if (!Array.isArray(ids) || ids.length > MAX_TRACKS || !ids.every(id => typeof id === 'string' && ID.test(id))) return bad
+      return { ok: true, value: { action: o['action'], trackIds: [...ids] as string[] } }
+    }
+    case 'start':
+    case 'stop':
+    case 'state':
+    case 'projectChanged':
+      return keys.length === 1 ? { ok: true, value: { action: o['action'] } } : bad
+    default:
+      return bad
+  }
+}
+
+export interface MidiCaptureIpcDeps {
+  /** True only when MIDI recording is really available (musicStudio flag + a wired host). Until then every call is refused. */
+  enabled: () => boolean
+  host: () => MidiCaptureHost | null
+  /** The renderer started/closed/switched a project: bump the main-owned generation so a live take fails closed. */
+  onProjectChanged: () => void
+}
+
+type Reply = { ok: true; state: MidiCaptureHostState | null } | { ok: false; error: string }
+
+export function registerMidiCaptureIpc(handle: Handle, deps: MidiCaptureIpcDeps): void {
+  handle(MIDI_CAPTURE_CHANNEL, async (_e, raw: unknown): Promise<Reply> => {
+    const req = validateMidiCaptureRequest(raw)
+    if (!req.ok) return req
+    const v = req.value
+    // A project switch must always take effect, even while recording is unavailable: it only revokes.
+    if (v.action === 'projectChanged') { deps.onProjectChanged(); return { ok: true, state: deps.host()?.state ?? null } }
+    if (!deps.enabled()) return { ok: false, error: 'MIDI recording is not available.' }
+    const host = deps.host()
+    if (!host) return { ok: false, error: 'MIDI recording is not available.' }
+    try {
+      switch (v.action) {
+        case 'arm': return { ok: true, state: host.arm(v.trackIds) }
+        case 'disarm': return { ok: true, state: host.disarm(v.trackIds) }
+        case 'start': return { ok: true, state: await host.start() }
+        case 'stop': return { ok: true, state: await host.stop() }
+        default: return { ok: true, state: host.state }
+      }
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : 'MIDI recording failed.' }
+    }
+  })
+}

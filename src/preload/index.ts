@@ -653,6 +653,8 @@ const api = {
       /** The built-in instrument failed while playing (the transport was stopped): `{ message }`. */
       onInstrumentNotice: (cb: (n: unknown) => void): (() => void) => listen('audio:instrument:notice', cb)
     },
+    /** MIDI take intents (DAW-D3 cp1c). Track ids only; main resolves routes, tempo, project and protection. Editor window only. */
+    midiCapture: (request: unknown): Promise<unknown> => ipcRenderer.invoke('midi:capture', request),
     /** Input recording (DAW-C2b). `available` is false in a normal build until the capture sink exists (DAW-C5): then show no record controls. */
     rec: {
       available: (): Promise<unknown> => ipcRenderer.invoke('audio:rec:available'),

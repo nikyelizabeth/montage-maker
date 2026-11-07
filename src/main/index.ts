@@ -137,6 +137,7 @@ import { probeOverlayFiles } from './overlays'
 import { stopAudioService } from './audioService'
 import { flushMidiBeforeRevocation, hasMidiFlusher } from './midiLockFlush'
 import { bumpProjectGeneration } from './projectGeneration'
+import { registerMidiCaptureIpc } from './midiCaptureIpc'
 import { registerAudioIpc, setRecordingIdleListener, setRecordingProjectDomain, stopRecordingSafely, withIdleRecording, withStoppedRecording } from './audioIpc'
 import { ProjectLifetime } from './projectLifetime'
 import { audioMigrationFailure, audioOriginals, domainOwnsAudio, pendingAudioProjects, queueMusicAudio, removeAudioOriginals, serializeAudioProtection, setAudioMigrationGate } from './audioProtectionMigration'
@@ -1664,6 +1665,9 @@ function registerIpc(): void {
   handle('flags:get', () => ({ musicStudio: FLAGS.musicStudio === true }))
   registerAudioIpc(handle)
   registerAudioPlaybackIpc(handle)
+  // DAW-D3 cp1c: MIDI take intents. The host is not constructed yet (cp1c2 wires plan/scope/lock epoch), so recording stays refused
+  // and hidden; a project-change signal still bumps the generation so any future take fails closed.
+  registerMidiCaptureIpc(handle, { enabled: () => false, host: () => null, onProjectChanged: () => { bumpProjectGeneration() } })
   handle('ops:policy', async () => ({ allowProtected: await aiAllowsProtected() }))
   handle('assistant:status', () => assistantStatus())
   // One assistant: the model answers and, where it fits, proposes a batch; the editor dry-runs it and the person approves
