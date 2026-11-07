@@ -129,7 +129,11 @@ export function validateGraphDescription(v: unknown): Checked<GraphDescription> 
 // ---- building from a project's music section ----
 
 export interface MusicClipInput { id: string; startSample: number; lengthSamples: number; source: ClipSource }
-export interface MusicTrackInput { id: string; gain?: number; pan?: number; mute?: boolean; solo?: boolean; clips: MusicClipInput[] }
+export interface MusicTrackInput {
+  id: string; gain?: number; pan?: number; mute?: boolean; solo?: boolean; clips: MusicClipInput[]
+  /** Routing (DAW-CARRY-2b), passed through unchanged; absent fields keep the graph byte-equal to an unrouted one. */
+  outputTo?: string; noOutput?: boolean; invert?: boolean; folderGain?: number; sends?: GraphSend[]
+}
 /** What the music section of a project provides (DAW-B5 maps its model to this). Sample positions are at `sampleRate`. */
 export interface MusicSectionInput { sampleRate: number; masterGain?: number; tracks: MusicTrackInput[] }
 
@@ -147,6 +151,11 @@ export function buildGraphDescription(section: MusicSectionInput): Checked<Graph
     pan: r6(t.pan ?? 0),
     mute: t.mute === true,
     solo: t.solo === true,
+    ...(t.outputTo !== undefined ? { outputTo: t.outputTo } : {}),
+    ...(t.noOutput ? { noOutput: true } : {}),
+    ...(t.invert ? { invert: true } : {}),
+    ...(t.folderGain !== undefined ? { folderGain: r6(t.folderGain) } : {}),
+    ...(t.sends && t.sends.length > 0 ? { sends: t.sends.map((x) => ({ to: x.to, level: r6(x.level), post: x.post === true })) } : {}),
     clips: [...t.clips]
       .sort((a, b) => a.startSample - b.startSample || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
       .map((c) => ({
