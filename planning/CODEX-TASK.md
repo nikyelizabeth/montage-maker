@@ -4,7 +4,8 @@ Done: cp3 (contrast 8/8 AA; sizes/DPI not checked); blank-window bug fixed; cp1 
 Done also: 1440 shots (video/music, dark/light) copied to docs/help/timeline/images/timeline-{video,music}-1440-{dark,light}.png (1280 not copied yet; no help page references them yet).
 Done also (this session): cp4 code: src/shared/splitPresets.ts + Timeline-header preset picker in AdvancedView.tsx (4 presets set layout.bottom; existing bottom Splitter is the drag divider); test/splitPresets.test.ts 3/3, typecheck clean. Deviation: preset is stored in the existing per-mode layout (layout.bottom), not per project. No harness screenshot of two presets yet.
 Done also (2026-11-07 session 3): Music arrangement squash FIXED: `.mixer` max-height min(66vh,560px) -> min(38vh,560px) (sticky mixer covered the arrangement); the earlier attempts had no effect because the harness runs the BUILT bundle: run `npm run build` before `hw.ps1 check` after any renderer change. Shots re-taken 6/6, arrangement + waveform clip visible at 1440x900; 1440 music dark/light re-copied to docs/help/timeline/images.
-Next action: (a) harness screenshots of two split presets (cp4 remainder, needs build first); then cp5 filmstrip/waveform, cp6 timebase tests, cp2 fidelity, cp7 full tests+build.
+Done also (2026-11-07 session 4): cp4 COMPLETE: planning/app/checks/ux-split-presets.mjs 3/3 (Advanced mode; viewer-large timeline 211px vs timeline-large 465px at 1440x900), shots copied to docs/help/timeline/images/split-{viewer-large,timeline-large}.png.
+Next action: cp5 filmstrip/waveform, cp6 timebase tests, cp2 fidelity, cp7 full tests+build.
 Failing: none
 Files in progress (uncommitted): none of mine. NOTE: planning/app/checks/ux-timeline-shots.mjs shows deleted in the working tree (other planning files too; git restore is refused). Content equals HEAD; I re-created it with Write.
 
