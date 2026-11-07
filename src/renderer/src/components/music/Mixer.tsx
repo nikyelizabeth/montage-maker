@@ -212,6 +212,8 @@ function TrackStrip({ section, track, ordinal, db, selected, folded, onFader, on
     endPan()
     onFaderEnd()
   }
+  const outTo = track.output?.to ?? MASTER_OUTPUT
+  const outLabel = outTo === MASTER_OUTPUT ? 'Master' : (section.tracks.find((x) => x.id === outTo)?.name ?? outTo)
   const additive = (e: { ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }): boolean => e.ctrlKey || e.metaKey || e.shiftKey
   return (
     <section className={`mx-strip${selected ? ' selected' : ''}`} data-testid="mixer-strip" data-track-type={track.type} data-selected={selected} aria-label={`Channel ${track.name}`} onPointerUp={end} onKeyUp={end}>
@@ -309,6 +311,10 @@ function TrackStrip({ section, track, ordinal, db, selected, folded, onFader, on
         </div>
       ) : null}
       {folded ? null : <RoutingControls section={section} track={track} />}
+      <p className="mx-io muted small" data-testid="mixer-io" title={`Input: ${arm?.inputLabel ?? (track.type === 'audio' ? 'none' : 'n/a')}. Output: ${outLabel}`}>
+        <span>In {arm?.inputLabel ?? '–'}</span> <span>Out {outLabel}</span>
+      </p>
+      <div className="mx-band" data-testid="mixer-band" style={track.color ? { background: track.color } : undefined} aria-hidden="true">{ordinal}</div>
     </section>
   )
 }

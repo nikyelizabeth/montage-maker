@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-07 by Claude)
 Last commit: (cp2 part 2, see git log) 1.6.8 DAW-UI-polish cp2 arrangement/mixer split handle
 Done: cp2 part 2 (drag/keyboard separator between Arrangement and Mixer in MusicWorkspace.tsx, height 120-900px in local storage as view state via --arr-h on .arr-scroll; typecheck clean, no harness run yet). cp2 part 1 (fader/meter height 90-360px via -/+/slider, default 140, view state; per-strip fold of style/routing/record rows; meter text 11px; mixerIdentity 7/7, typecheck clean). cp1 (compact/normal/expanded presets for all or one track, drag bottom edge, vertical zoom buttons + Alt+Up/Down, waveform follows lane height, heights per saved project in local storage as view state; trackHeights 6/6, arrangementView + musicUi pass, typecheck clean, harness daw-track-heights pass with screenshots planning/app/shots/daw-height-*-1280x800.png)
-Next action: finish cp2: colour band + input/output label rows on mixer strips, harness screenshots at 1280x800 and 4K incl. the split handle (no harness run yet for cp2). Then cp3. Still to do from cp1: help page line + 4K shot (fold into cp5).
+Next action: cp2 harness screenshots at 1280x800 and 4K incl. split handle and the new bottom colour band + In/Out label (mixer-io, mixer-band added in Mixer.tsx; mixerIdentity 7/7, typecheck clean; no harness run yet). Then cp3. Still to do from cp1: help page line + 4K shot (fold into cp5).
 Failing: none
 Files in progress (uncommitted): none
 
