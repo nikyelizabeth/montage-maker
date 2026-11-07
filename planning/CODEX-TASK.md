@@ -1,7 +1,8 @@
 ﻿## STATE (updated 2026-11-07 by Claude)
 Last commit: see git log (cp3 partial: grouped Edit tools toolbar)
 Done: cp1 (audit, estimated baseline). cp2 partial: library already had primary/secondary/ghost(quiet)/danger, IconButton (label required), selected toggle, SegmentedControl, Toolbar with overflow; added SplitButton + test. cp3 partial: ui Toolbar got group separators + hint tooltips (groupBreakBefore); TimelineView Split/Blade all/Blade | Duplicate/Remove now render through it with overflow (uiLibrary 16/16, typecheck OK). Not yet harness-screenshotted.
-Next action: cp3 rest: move Select matching, Snap, Storyboard, Rows into groups (Snapping/Linking, Markers, View) and a selection-context toolbar, per-profile show/hide/reorder; then cp1b harness script ux-efficiency.mjs; gallery entry for SplitButton.
+Also done (2026-11-07 later): Snap (pressed toggle) and Storyboard moved into a "Timeline view" Toolbar (groups snapping/view); typecheck OK, uiLibrary 16/16; no test/harness referenced the old checkbox.
+Next action: cp3 rest: move Select matching and Rows into the toolbars, selection-context toolbar, per-profile show/hide/reorder; then cp1b harness script ux-efficiency.mjs (screenshots); gallery entry for SplitButton; cp4-7 or split into 3435g3/g4 follow-ups.
 Failing: none
 Files in progress (uncommitted): none
 

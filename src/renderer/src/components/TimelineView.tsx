@@ -3408,17 +3408,27 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
               ⚠ Library or settings changed · Rebuild…
             </button>
           ))}
-        {editable && (
-          <label className="tl-snap" title="Snap trims to the playhead, clip edges and scene edges (hold Alt to bypass)">
-            <input type="checkbox" checked={snap} onChange={(e) => setSnap(e.target.checked)} /> Snap
-          </label>
-        )}
-        <button className="icon-btn" aria-pressed={storyboard} title="Storyboard: scene tiles to jump around and reorder" onClick={() => {
-            if (!storyboard) onWantHeight?.(440)
-            setStoryboard((v) => !v)
-          }}>
-          Storyboard
-        </button>
+        <Toolbar
+          label="Timeline view"
+          items={
+            [
+              ...(editable
+                ? [{ id: 'snap', label: 'Snap', group: 'snapping', pressed: snap, hint: 'snap trims to the playhead, clip edges and scene edges (hold Alt to bypass)', run: () => setSnap((v) => !v) }]
+                : []),
+              {
+                id: 'storyboard',
+                label: 'Storyboard',
+                group: 'view',
+                pressed: storyboard,
+                hint: 'scene tiles to jump around and reorder',
+                run: () => {
+                  if (!storyboard) onWantHeight?.(440)
+                  setStoryboard((v) => !v)
+                }
+              }
+            ] as ToolbarItem[]
+          }
+        />
         <input
           type="search"
           className="tl-jump"
