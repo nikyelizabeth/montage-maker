@@ -18,6 +18,8 @@ Music Studio adds MIDI notes on **MIDI** tracks (created by **New MIDI clip**). 
 
 In the piano-roll toolbar, **Find instrument** narrows the list and **Instrument** picks a built-in preset for the selected instrument track (or **Default voice**). Picking is one undoable step, is saved with the project and is the same sound for Play and Mix as WAV. If a project names a preset this version does not know, it is shown as "(custom, kept)", stays saved and plays with the default voice.
 
+![Real development Music Studio: the piano-roll toolbar with the instrument preset picker](images/instrument-picker.png)
+
 ## Freeze track and Bounce to audio
 
 Both buttons sit next to the preset picker and render the selected instrument track's MIDI into **new audio**:
@@ -26,6 +28,8 @@ Both buttons sit next to the preset picker and render the selected instrument tr
 - **Freeze track** does the same and also mutes the instrument track, so you hear the audio instead of the synthesizer (useful when a passage is heavy on voices).
 
 Each is a single undo step: **Undo** removes the new audio track (and unmutes the instrument). The MIDI notes, the preset and the instrument track are never changed. While the audio is made, "Making audio…" shows and the buttons are disabled. If you edit the project while it is being made, nothing is applied and a message says so; press the button again. A muted track, a track with no notes, or one longer than the limit shown in the message is refused with a message.
+
+![Real development Music Studio: after Bounce to audio, a new audio track holds the rendered instrument](images/instrument-bounce.png)
 
 In a protected project the new audio is written only to an encrypted file. The rendered files live in the app's derived-audio folder; the audio of a Freeze you later undo stays on disk until a future cleanup (it uses disk space only and is not shown anywhere).
 
