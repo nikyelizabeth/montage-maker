@@ -15,6 +15,7 @@ import { commitMusicLoop, locateMusic, musicLoop, setMusicLoop, useMusicLoop, us
 import { ClipWave } from './ArrangementLanes'
 import * as projectStore from '../../store/project'
 import { getHeights, putHeights, useTrackHeights } from '../../store/trackHeights'
+import { RULER_H } from '../../../../shared/timelineVisuals'
 import { OPEN_LOWER_EVENT } from '../../store/lowerPanel'
 import { heightOf, isCompact, laneAtHeights, nextPreset, PRESETS, pruneHeights, setAllPreset, setTrackHeight, setTrackPreset, zoomHeights, type HeightPreset, type TrackHeights } from '../../../../shared/music/trackHeights'
 
@@ -26,7 +27,6 @@ import { heightOf, isCompact, laneAtHeights, nextPreset, PRESETS, pruneHeights, 
  * the Music workspace only. Zoom and scroll are the arrangement's own, independent from the video timeline.
  */
 const HEADER_W = 176
-const RULER_H = 26
 
 interface Drag {
   id: string
