@@ -26,7 +26,7 @@ import { addTitle, duplicateTextById, editTextFields, focusTextItem, getTextItem
 import { overrideOccurrence } from '../../../shared/montage/text'
 import type { TextScript } from '../../../shared/montage/model'
 import { formatTime, type Timeline } from '../../../shared/timeline'
-import { clipFillAlpha, kindTrackVar, RULER_H, TRACK_BAND_W, tickLabel, tickStepFor, trackSlotVar } from '../../../shared/timelineVisuals'
+import { clipFillAlpha, kindTrackVar, readableInk, RULER_H, TRACK_BAND_W, tickLabel, tickStepFor, trackSlotVar } from '../../../shared/timelineVisuals'
 import { CUT, FILTER_LABELS, type FilterName, type MediaItem, type Project, type RenderSettings, type TransitionKind } from '../../../shared/types'
 import { useActivePreview, usePreviewState } from '../preview/active'
 import { TransportBar } from './TransportBar'
@@ -766,7 +766,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
           c.strokeRect(x + 1, y + 2, Math.max(1, w - 2), rowH - 4)
         }
         if (w > 44 && rowH >= 18) {
-          c.fillStyle = '#000'
+          c.fillStyle = b.item ? readableInk(kinds[b.item.kind]) : '#fff'
           const badge = speedBadge(b.clip)
           const marks = `${badge ? `[${badge}] ` : ''}${b.clip.flip ? '⇋ ' : ''}${b.clip.crop ? '⛶ ' : ''}`
           c.save()

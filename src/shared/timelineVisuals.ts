@@ -66,6 +66,32 @@ export function clipFillAlpha(selected: boolean, muted: boolean): number {
   return muted ? 0.25 : selected ? 0.6 : 0.4
 }
 
+function channel(v: number): number {
+  const s = v / 255
+  return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4)
+}
+
+/** WCAG relative luminance of a `#rrggbb` colour, or null when it is not that form. */
+export function hexLuminance(hex: string): number | null {
+  const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex.trim())
+  if (!m) return null
+  return 0.2126 * channel(parseInt(m[1], 16)) + 0.7152 * channel(parseInt(m[2], 16)) + 0.0722 * channel(parseInt(m[3], 16))
+}
+
+/** WCAG contrast ratio (1..21) between two `#rrggbb` colours; 1 when either is not parseable. */
+export function contrastRatio(a: string, b: string): number {
+  const la = hexLuminance(a)
+  const lb = hexLuminance(b)
+  if (la === null || lb === null) return 1
+  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05)
+}
+
+/** Clip label ink (black or white) with the better contrast on `fill`; black when the fill is not a `#rrggbb` colour. */
+export function readableInk(fill: string): '#000000' | '#ffffff' {
+  if (hexLuminance(fill) === null) return '#000000'
+  return contrastRatio(fill, '#000000') >= contrastRatio(fill, '#ffffff') ? '#000000' : '#ffffff'
+}
+
 /** Height of the time ruler in pixels (Video canvas and Arrangement ruler row). */
 export const RULER_H = 18
 /** Minimum pixel distance between two labelled ruler ticks. */

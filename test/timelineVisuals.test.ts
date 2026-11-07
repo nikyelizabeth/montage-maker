@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { clipFillAlpha, kindTrackVar, overviewBlocks, overviewScrollFor, overviewTimeAt, overviewViewBox, MIN_TICK_PX, TICK_STEPS, tickLabel, tickStepFor, trackSlotVar } from '../src/shared/timelineVisuals'
+import { readFileSync } from 'node:fs'
+import { contrastRatio, readableInk, clipFillAlpha,kindTrackVar, overviewBlocks, overviewScrollFor, overviewTimeAt, overviewViewBox, MIN_TICK_PX, TICK_STEPS, tickLabel, tickStepFor, trackSlotVar } from '../src/shared/timelineVisuals'
 
 test('tickStepFor picks the smallest step with enough pixels between ticks', () => {
   assert.equal(tickStepFor(100), 1) // 1 s * 100 px >= 70
@@ -45,6 +46,18 @@ test('clipFillAlpha dims muted and strengthens selected', () => {
   assert.equal(clipFillAlpha(false, false), 0.4)
   assert.equal(clipFillAlpha(true, false), 0.6)
   assert.equal(clipFillAlpha(true, true), 0.25)
+})
+
+test('clip label ink meets WCAG AA (4.5:1) on every --track-N fill in tokens.css', () => {
+  const css = readFileSync('src/renderer/src/ui/tokens.css', 'utf8')
+  const fills = [...css.matchAll(/--track-(\d+):\s*(#[0-9a-fA-F]{6})/g)]
+  assert.equal(fills.length, 8)
+  for (const [, n, hex] of fills) {
+    const ink = readableInk(hex)
+    assert.ok(contrastRatio(hex, ink) >= 4.5, `--track-${n} ${hex} with ${ink}: ${contrastRatio(hex, ink).toFixed(2)}`)
+  }
+  assert.equal(readableInk('#000000'), '#ffffff')
+  assert.equal(readableInk('not-a-colour'), '#000000')
 })
 
 test('tickLabel shows tenths only below one second steps', () => {
