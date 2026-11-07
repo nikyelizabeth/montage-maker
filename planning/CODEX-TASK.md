@@ -1,34 +1,33 @@
 ﻿## STATE (updated 2026-11-07 by Claude)
-Last commit: 6358e2a1 (the reduce commit follows it)
-Done: cp1, cp2, cp3 (31 -> 24 clicks: 22.6% vs stored baseline, 25.0% with job 9 corrected)
-Next action: none for this task; remainder is queue/3435h4e-UX-video-efficiency-reduce-b.md
+Last commit: (see git log) UX-ui-qa-gate cp-static: scripts/qa-ui (run, png diff, report), npm run qa:ui, control ratchet, test/ui/qaUi.test.ts
+Done: static stages (design-token lint, one-off control ratchet, inventory/shortcut reachability), PNG decode+diff, report writer with severity gating
+Next action: write planning/app/checks/qa-ui-harness.mjs (writes planning/app/shots/qa-ui/results.json in the run.mjs result format): per size/scale relaunch via startFresh env MM_TEST_WINDOW_SIZE/MM_TEST_DPR, themes via data-theme/data-skin/data-contrast on <html>, surfaces by clicking nav[aria-label=Workspace]/aria-label=Studio; baselines in test/ui/baselines; axe via node_modules/axe-core/axe.min.js; taskbar/clipping/pop-out/undo checks; then cp5 template wiring and report
 Failing: none
-Files in progress (uncommitted): none
+Files in progress (uncommitted): none (planning/app/checks/ux-click-count.mjs and Testing/ were dirty on entry, not mine)
 
 # Task
 
-Status: done
+Status: ready
 Model: sonnet
-Id: UX-video-efficiency-reduce
+Id: UX-ui-qa-gate
 Release: 1.6.8
 Lane: A
 Size: medium
-Depends: UX-video-efficiency-measure-c
-Owns: src/renderer (Video Studio clip inspector, command registry for Add transition / Add title), scripts/ux-click-count.mjs, planning/app/checks/ux-click-count.mjs, docs/spec/2026-11-07-video-ux-efficiency.md
-Must-not-touch: native/, export pipeline behaviour
+Depends: UX-studio-organization-pass
+Owns: scripts/qa-ui, test/ui, package.json (script only), planning/reports
+Must-not-touch: native/ audio callback code, export pipeline behaviour
 
 ## Goal
-Measure-c showed old (1.6.6) = new (develop) on all 12 jobs (0% fewer clicks, table in docs/spec/2026-11-07-video-ux-efficiency.md section 10). Shorten the worst jobs (6 = 5 clicks, 11 = 4, 7 = 3, 8 = 3) so the overall result is >= 25% fewer than the 1.6.6 baseline, with no feature removed.
-
-## Manager decisions (already made)
-- Baseline stays the 1.6.6 numbers in section 10 (`ux-click-count-results-old.json`); re-measure only the new build with `ux-click-count.mjs`.
-- Options already chosen: open the Transition and Masking/sound groups by default when a clip is selected (remembered per user, collapsible); register "Add transition" and "Add title" as commands with shortcuts through the shared command registry (Ctrl K); no control removed or hidden.
-- Job 9 needs a data-testid on the filter picker so the counter measures the real control (fix counter on both builds is not possible: the old build has no id, keep the text fallback there).
+Owner directive 2026-11-07 (sections 8-9). Permanent automated UI gate: `npm run qa:ui`, required for 1.6.8 and every later release.
 
 ## Checkpoints
-1. data-testid on the clip filter picker; counter targets it. Done when job 9 reports the real picker.
-2. Default-open Transition and Masking/sound groups + commands/shortcuts for Add transition and Add title. Done when `npm run typecheck` and the reachability/inventory tests pass and jobs 6, 7, 11 report fewer clicks.
-3. Re-run `ux-click-count.mjs`, update section 10 with a "New (after)" column; overall >= 25% fewer or list each miss. Report planning/reports/UX-video-efficiency-reduce.md; commit subjects end `(Claude)`.
+1. Visual regression: harness screenshots of every major workspace (Home, Login, Video, Music, Combined, Live, Capture, Image, Documents, Player, Browser, Settings, a dialog, component gallery) x themes (Mirage, Light, High-contrast at minimum; all 8 nightly) x sizes (1366x768, 1920x1080, 3440x1440) x scale (100, 150%); baselines stored; diff threshold; deliberate changes need baseline update in the same commit.
+2. Functional: feature reachability vs inventory, shortcut map unchanged vs baseline, keyboard walk, axe-core 0 serious/critical, no element under a simulated taskbar, no clipped toolbar items (overflow used), pop-out + dock + restore round trip, undo/redo consistency on shared actions.
+3. Design-standard lint (raw colours/sizes outside tokens, one-off controls) from 3435h slice D included.
+4. Output planning/reports/qa-ui-<version>.md with pass/fail and severity; critical/high failures block release.
+5. Wire into REVIEW/QA templates for 1.6.8 and future releases (update the release task template used for new releases).
+6. Report planning/reports/UX-ui-qa-gate.md; Status: done.
 
 
-Manager note 2026-11-07 11:35 PT: target in numbers: old total 31 clicks for the 12 jobs, so the new total must be <= 23 (save >= 8). Biggest wins: Add transition 5 -> 2 (default-open Transitions + drop/shortcut), Audio level 4 -> 2 (volume in the clip header/inspector top), Add title 3 -> 2, Keyframe 3 -> 2, Colour 3 -> 2. Every change keeps all features reachable (reachability test) and existing shortcuts.
+## Required evidence (manager 2026-11-07 08:10)
+- Video editor efficiency: measured click/keystroke table for the 12 owner jobs (in-app counter from UX-video-efficiency-c), >=25% fewer overall vs the old flow. If not met, it is a high-severity qa:ui finding that blocks release until fixed or the owner is shown the measured shortfall.
