@@ -12,6 +12,7 @@ import {
   cleanAppearance,
   contrast,
   effectiveAppearance,
+  HIGH_CONTRAST_SURFACES,
   resolveSkin,
   resolveTheme,
   SKIN_SURFACES,
@@ -46,6 +47,29 @@ test('cleanAppearance keeps valid reduceMotion and clamps uiScale', () => {
   assert.equal(cleanAppearance({ uiScale: 10 }).uiScale, 80)
   assert.equal(cleanAppearance({ uiScale: 100 }).uiScale, undefined)
   assert.equal(cleanAppearance({ uiScale: 'x', reduceMotion: 'y' }).reduceMotion, undefined)
+})
+
+test('A3: high contrast and plain counter prefs are kept, CSS matches HIGH_CONTRAST_SURFACES and passes AAA', () => {
+  assert.equal(cleanAppearance({ highContrast: true }).highContrast, true)
+  assert.equal(cleanAppearance({ highContrast: 'yes', plainCounter: 1 }).highContrast, undefined)
+  assert.equal(cleanAppearance({ plainCounter: true }).plainCounter, true)
+  const tokens = src('renderer/src/ui/tokens.css')
+  const m = tokens.match(/:root\[data-contrast='high'\]\[data-theme='dark'\]\s*\{([^}]*)\}/)
+  assert.ok(m, 'high-contrast block missing')
+  const decl: Record<string, string> = {}
+  for (const d of m![1].matchAll(/(--[a-z0-9-]+):\s*([^;]+);/g)) decl[d[1]] = d[2].trim()
+  const H = HIGH_CONTRAST_SURFACES
+  assert.deepEqual([decl['--bg'], decl['--panel'], decl['--panel-2'], decl['--border'], decl['--text'], decl['--muted']], [H.bg, H.panel, H.panel2, H.border, H.text, H.muted])
+  assert.ok(contrast(H.text, H.panel2) >= 7 && contrast(H.muted, H.panel2) >= 7 && contrast(H.border, H.bg) >= 3)
+  assert.equal(decl['--counter-glow'], 'none')
+})
+
+test('A3: reduced motion and the plain counter switch off the counter glow', () => {
+  const tokens = src('renderer/src/ui/tokens.css')
+  assert.match(tokens, /prefers-reduced-motion: reduce\) \{\s*:root \{\s*--counter-glow: none;/)
+  assert.match(tokens, /:root\[data-reduce-motion='true'\] \{\s*--counter-glow: none;/)
+  assert.match(tokens, /:root\[data-counter='plain'\] \{\s*--font-family-counter: var\(--font-family-ui\);\s*--counter-glow: none;/)
+  assert.match(src('renderer/src/ui/ui.css'), /text-shadow: var\(--counter-glow, none\)/)
 })
 
 test('light palette and kind colours in styles.css equal the shared tables', () => {

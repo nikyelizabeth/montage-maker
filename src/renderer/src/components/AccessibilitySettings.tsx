@@ -51,6 +51,30 @@ export function AccessibilitySettings({ ui, onChange }: Props): React.JSX.Elemen
         />
         <span>Colour-blind-safe track colours</span>
       </label>
+      <label className="field">
+        <input
+          type="checkbox"
+          data-testid="high-contrast-pref"
+          checked={a.highContrast === true}
+          onChange={(e) => {
+            const { highContrast: _h, ...rest } = a
+            onChange({ ...ui, appearance: e.target.checked ? { ...rest, highContrast: true } : rest })
+          }}
+        />
+        <span>High contrast (dark themes)</span>
+      </label>
+      <label className="field">
+        <input
+          type="checkbox"
+          data-testid="plain-counter-pref"
+          checked={a.plainCounter === true}
+          onChange={(e) => {
+            const { plainCounter: _p, ...rest } = a
+            onChange({ ...ui, appearance: e.target.checked ? { ...rest, plainCounter: true } : rest })
+          }}
+        />
+        <span>Plain counter font</span>
+      </label>
       <p className="hint">Each profile keeps its own choice. The Preview and your exports are never changed by these settings.</p>
     </section>
   )

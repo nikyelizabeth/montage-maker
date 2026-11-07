@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-07 by Claude)
-Last commit: (this A2 commit) on top of bbaf752b
-Done: A1, A2 code+test (theme preview cards, themePreviewSkins, test passes 15/15, typecheck clean)
-Next action: A2 screenshots of Settings in all themes via planning/hw.ps1 harness, then A3 (high-contrast Mirage, reduced-motion counter glow, plain counter font).
+Last commit: (this A3 commit) on top of a9eddbc4
+Done: A1, A2 code+test, A3 (highContrast + plainCounter prefs, --counter-glow token off under reduced motion, test 17/17, typecheck clean)
+Next action: A4 (Mirage pink default accent #FF4F9A for users with no saved accent, tokens for counter style/type scale/spacing/radius/elevation + extend token test); A2 screenshots still owed (hw.ps1 harness).
 Failing: none
 Files in progress (uncommitted): none (other dirty planning/ files pre-existed)
 

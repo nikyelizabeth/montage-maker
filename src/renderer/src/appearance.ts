@@ -27,6 +27,10 @@ export function applyAppearance(a: Appearance, root: HTMLElement = document.docu
   else root.dataset['reduceMotion'] = String(a.reduceMotion)
   if (a.colorBlindTracks) root.dataset['colorBlind'] = 'true'
   else delete root.dataset['colorBlind']
+  if (a.highContrast) root.dataset['contrast'] = 'high'
+  else delete root.dataset['contrast']
+  if (a.plainCounter) root.dataset['counter'] = 'plain'
+  else delete root.dataset['counter']
   root.style.zoom = a.uiScale ? String(a.uiScale / 100) : ''
   for (const v of ['--accent', '--accent-2', '--accent-fg']) root.style.removeProperty(v)
   if (a.custom) {
@@ -54,7 +58,7 @@ export function startAppearance(): void {
  */
 export function useAppearance(stored: unknown, readable: boolean): void {
   const a = effectiveAppearance(stored, readable)
-  const key = `${a.theme}|${a.accent}|${a.custom ?? ''}|${a.daw ?? ''}|${a.reduceMotion ?? ''}|${a.uiScale ?? ''}|${a.colorBlindTracks ?? ''}`
+  const key = `${a.theme}|${a.accent}|${a.custom ?? ''}|${a.daw ?? ''}|${a.reduceMotion ?? ''}|${a.uiScale ?? ''}|${a.colorBlindTracks ?? ''}|${a.highContrast ?? ''}|${a.plainCounter ?? ''}`
   useEffect(() => {
     startAppearance()
     applyAppearance(a)

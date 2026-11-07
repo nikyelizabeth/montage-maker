@@ -58,6 +58,20 @@ export interface Appearance {
   uiScale?: number
   /** Settings > Accessibility: offer the colour-blind-safe track colours. Absent = standard palette. */
   colorBlindTracks?: boolean
+  /** Settings > Accessibility: high-contrast Mirage surfaces and borders. Absent = normal contrast. */
+  highContrast?: boolean
+  /** Settings > Accessibility: the time counters use the plain UI font instead of the display (Share Tech Mono) font. */
+  plainCounter?: boolean
+}
+
+/** Surface overrides of the high-contrast variant (dark base). `styles.css` holds the same values; every pair is checked in the test. */
+export const HIGH_CONTRAST_SURFACES: Readonly<Pick<Surfaces, 'bg' | 'panel' | 'panel2' | 'border' | 'text' | 'muted'>> = {
+  bg: '#000000',
+  panel: '#0a0a0f',
+  panel2: '#14141c',
+  border: '#9aa0b4',
+  text: '#ffffff',
+  muted: '#d0d4e0'
 }
 
 export const UI_SCALE_MIN = 80
@@ -229,7 +243,9 @@ export function cleanAppearance(v: unknown): Appearance {
     ...(isDawStyle(o['daw']) && o['daw'] !== 'mirage' ? { daw: o['daw'] } : {}),
     ...(typeof o['reduceMotion'] === 'boolean' ? { reduceMotion: o['reduceMotion'] } : {}),
     ...(uiScale ? { uiScale } : {}),
-    ...(o['colorBlindTracks'] === true ? { colorBlindTracks: true } : {})
+    ...(o['colorBlindTracks'] === true ? { colorBlindTracks: true } : {}),
+    ...(o['highContrast'] === true ? { highContrast: true } : {}),
+    ...(o['plainCounter'] === true ? { plainCounter: true } : {})
   }
 }
 

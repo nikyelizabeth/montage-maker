@@ -396,6 +396,7 @@
   font-size: var(--font-lg);
   font-variant-numeric: tabular-nums;
   color: var(--text);
+  text-shadow: var(--counter-glow, none);
 }
 
 /* Inputs */

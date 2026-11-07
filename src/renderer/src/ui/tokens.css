@@ -77,6 +77,35 @@
   --motion-base: 0ms;
   --motion-slow: 0ms;
 }
+/* Counter glow (Mirage display look) is off whenever motion is reduced; the plain counter pref swaps the font. */
+:root {
+  --counter-glow: 0 0 6px color-mix(in srgb, var(--accent) 55%, transparent);
+}
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --counter-glow: none;
+  }
+}
+:root[data-reduce-motion='true'] {
+  --counter-glow: none;
+}
+:root[data-reduce-motion='false'] {
+  --counter-glow: 0 0 6px color-mix(in srgb, var(--accent) 55%, transparent);
+}
+:root[data-counter='plain'] {
+  --font-family-counter: var(--font-family-ui);
+  --counter-glow: none;
+}
+/* High-contrast Mirage (pref): black surfaces, strong borders, white text. Values equal HIGH_CONTRAST_SURFACES. */
+:root[data-contrast='high'][data-theme='dark'] {
+  --bg: #000000;
+  --panel: #0a0a0f;
+  --panel-2: #14141c;
+  --border: #9aa0b4;
+  --text: #ffffff;
+  --muted: #d0d4e0;
+  --counter-glow: none;
+}
 :root[data-reduce-motion='false'] {
   --motion-fast: 90ms;
   --motion-base: 160ms;
