@@ -603,6 +603,40 @@ static void testRoutedInsertUpdates()
     CHECK (c.setInsert ("nope", 0, lowPass (200.0f, false, 1.0f)).size() > 0, "unknown target refused");
 }
 
+// ---- MX-0 cp1: 64-bit summing, no internal clipping ----
+static void testDoubleSumming()
+{
+    std::printf ("MX-0 cp1: double accumulators (64 full-scale tracks, cancellation below float resolution)\n");
+    float pl = 0, pr = 0;
+    panGains (-1.0f, pl, pr);
+    { // 64 full-scale hard-left tracks: the sum (about 64) must reach the output without an internal clip
+        GraphSpec g; g.master = 1.0f;
+        for (int i = 0; i < 64; ++i) g.tracks.push_back (track (("t" + std::to_string (i)).c_str(), 1.0f, -1.0f, { dc (0, 100000, 1.0f) }));
+        Engine e; e.setSampleRate (48000.0);
+        Controller c (e);
+        CHECK (c.setGraph (g).empty(), "64 track graph");
+        c.play (0);
+        Out o = renderAll (e, 1024, 256);
+        double ref = 0; for (int i = 0; i < 64; ++i) ref += (double) (1.0f * pl);
+        CHECK (std::isfinite (o.l[700]) && std::fabs ((double) o.l[700] - (double) (float) ref) < 1.0e-6, "64 x full scale matches the double reference, no internal clip");
+        CHECK (o.l[700] > 63.0f, "sum exceeds 1.0 (headroom kept until the output)");
+    }
+    { // a tiny signal first, then +1 x31 and -1 x31: a float accumulator loses it (1 + 1e-9 == 1), a double one keeps it
+        GraphSpec g; g.master = 1.0f;
+        g.tracks.push_back (track ("tiny", 1.0f, 0.0f, { dc (0, 100000, 1.0e-9f) }));
+        for (int i = 0; i < 31; ++i) g.tracks.push_back (track (("p" + std::to_string (i)).c_str(), 1.0f, 0.0f, { dc (0, 100000, 1.0f) }));
+        for (int i = 0; i < 31; ++i) { auto t = track (("n" + std::to_string (i)).c_str(), 1.0f, 0.0f, { dc (0, 100000, 1.0f) }); t.invert = true; g.tracks.push_back (t); }
+        Engine e; e.setSampleRate (48000.0);
+        Controller c (e);
+        CHECK (c.setGraph (g).empty(), "cancellation graph");
+        c.play (0);
+        Out o = renderAll (e, 1024, 256);
+        float cl = 0, cr = 0; panGains (0.0f, cl, cr);
+        const double ref = (double) (1.0e-9f * cl);
+        CHECK (ref > 0 && std::fabs ((double) o.l[700] - ref) < ref * 1.0e-3, "tiny signal survives 62 cancelling full-scale tracks");
+    }
+}
+
 int main (int argc, char** argv)
 {
     if (argc >= 3 && std::string (argv[1]) == "soak") { soak (std::atoi (argv[2])); return 0; }
@@ -621,6 +655,7 @@ int main (int argc, char** argv)
     testRouting();
     testRoutingOfflineParity();
     testRoutedInsertUpdates();
+    testDoubleSumming();
     std::printf (gFailed == 0 ? "ALL PASSED\n" : "%d FAILED\n", gFailed);
     return gFailed == 0 ? 0 : 1;
 }

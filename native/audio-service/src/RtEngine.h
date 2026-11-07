@@ -353,13 +353,15 @@ public:
             sourceScratch.assign ((size_t) kMaxTracks * 2 * kMaxBlock, 0.0f);
         }
         scratchMono.assign (kMaxBlock, 0.0f);
-        scratchL.assign (kMaxBlock, 0.0f);
-        scratchR.assign (kMaxBlock, 0.0f);
+        scratchL.assign (kMaxBlock, 0.0);
+        scratchR.assign (kMaxBlock, 0.0);
+        accL.assign (kMaxBlock, 0.0);
+        accR.assign (kMaxBlock, 0.0);
         scratchSL.assign (kMaxBlock, 0.0f);
         scratchSR.assign (kMaxBlock, 0.0f);
         scratchTL.assign (kMaxBlock, 0.0f);
         scratchTR.assign (kMaxBlock, 0.0f);
-        busIn.assign ((size_t) kMaxTracks * 2 * kMaxBlock, 0.0f);
+        busIn.assign ((size_t) kMaxTracks * 2 * kMaxBlock, 0.0);
         chains.reset (new mmdsp::Chain[(size_t) kMaxTracks + 1]);
         for (auto& s : state) s = SlotState {};
     }
@@ -488,8 +490,11 @@ private:
     std::array<SlotState, kMaxTracks> state {};
     SlotState masterState { 1.0f, 0.0f, 1.0f, 1.0f };
     std::array<ParamSlot, kMaxTracks> slots {};
-    std::vector<float> scratchMono, scratchL, scratchR, scratchSL, scratchSR, scratchTL, scratchTR;
-    std::vector<float> busIn; // per graph-track stereo input accumulators (L then R), allocated at construction only
+    std::vector<float> scratchMono, scratchSL, scratchSR, scratchTL, scratchTR;
+    // MX-0 cp1: every summing point (master bus, outgoing-graph bus, group/aux bus inputs) accumulates in double so that
+    // many full-scale tracks neither clip nor lose low bits internally; the single rounding to float happens at the output.
+    std::vector<double> scratchL, scratchR, accL, accR;
+    std::vector<double> busIn; // per graph-track stereo input accumulators (L then R), allocated at construction only
     inline static std::atomic<uint64_t> nextSourceOwner { 1 };
     uint64_t sourceOwner = 0;
     std::vector<float> sourceScratch; // optional 128 x4096 samples, allocated at construction only
@@ -700,11 +705,11 @@ private:
         }
     }
 
-    float* busL (size_t ti) { return busIn.data() + ti * 2 * kMaxBlock; }
-    float* busR (size_t ti) { return busIn.data() + ti * 2 * kMaxBlock + kMaxBlock; }
+    double* busL (size_t ti) { return busIn.data() + ti * 2 * kMaxBlock; }
+    double* busR (size_t ti) { return busIn.data() + ti * 2 * kMaxBlock + kMaxBlock; }
 
-    // Adds the graph's mix of [pos0, pos0+n) into L/R. `st` is advanced (callers pass a copy when mixing a fading graph).
-    void mixGraph (const Graph* g, std::array<SlotState, kMaxTracks>& st, const Targets& tg, float* L, float* R, int n, int64_t pos0,
+    // Adds the graph's mix of [pos0, pos0+n) into L/R (double accumulators). `st` is advanced (callers pass a copy when mixing a fading graph).
+    void mixGraph (const Graph* g, std::array<SlotState, kMaxTracks>& st, const Targets& tg, double* L, double* R, int n, int64_t pos0,
                    bool useInserts = true)
     {
         float* mono = scratchMono.data();
@@ -712,8 +717,8 @@ private:
         for (size_t ti = 0; ti < g->tracks.size(); ++ti)
             if (g->tracks[ti].hasInput)
             {
-                std::memset (busL (ti), 0, sizeof (float) * (size_t) n);
-                std::memset (busR (ti), 0, sizeof (float) * (size_t) n);
+                std::memset (busL (ti), 0, sizeof (double) * (size_t) n);
+                std::memset (busR (ti), 0, sizeof (double) * (size_t) n);
             }
         for (size_t ti = 0; ti < g->tracks.size(); ++ti)
         {
@@ -754,8 +759,8 @@ private:
                 // fader * folder gain -> post sends -> output (master, a later track, or nowhere).
                 float* tl = scratchTL.data();
                 float* tr2 = scratchTR.data();
-                const float* bl = tr.hasInput ? busL (ti) : nullptr;
-                const float* br = tr.hasInput ? busR (ti) : nullptr;
+                const double* bl = tr.hasInput ? busL (ti) : nullptr;
+                const double* br = tr.hasInput ? busR (ti) : nullptr;
                 const float pol = tr.invert ? -1.0f : 1.0f;
                 for (int i = 0; i < n; ++i)
                 {
@@ -766,19 +771,19 @@ private:
                         panGains (s.pan, s.pl, s.pr);
                     }
                     const float bal_l = s.pan > 0.0f ? 1.0f - s.pan : 1.0f, bal_r = s.pan < 0.0f ? 1.0f + s.pan : 1.0f;
-                    float a = mono[i] * s.pl, b = mono[i] * s.pr;
+                    double a = mono[i] * s.pl, b = mono[i] * s.pr;
                     if (stereo) { a += sl[i] * bal_l; b += sr[i] * bal_r; }
                     if (bl != nullptr) { a += bl[i] * bal_l; b += br[i] * bal_r; }
-                    tl[i] = a * pol;
-                    tr2[i] = b * pol;
+                    tl[i] = (float) (a * pol);
+                    tr2[i] = (float) (b * pol);
                 }
                 if (useInserts && chains[(size_t) tr.slot].active()) chains[(size_t) tr.slot].process (tl, tr2, n, rate);
                 const float audibleMul = tg.audible[tr.slot] ? 1.0f : 0.0f;
                 for (auto& sd : tr.sends)
                     if (! sd.post && sd.to > (int) ti && sd.to < (int) g->tracks.size())
                     {
-                        float* dl = busL ((size_t) sd.to);
-                        float* dr = busR ((size_t) sd.to);
+                        double* dl = busL ((size_t) sd.to);
+                        double* dr = busR ((size_t) sd.to);
                         const float k = sd.level * audibleMul;
                         for (int i = 0; i < n; ++i) { dl[i] += tl[i] * k; dr[i] += tr2[i] * k; }
                     }
@@ -796,16 +801,16 @@ private:
                 for (auto& sd : tr.sends)
                     if (sd.post && sd.to > (int) ti && sd.to < (int) g->tracks.size())
                     {
-                        float* dl = busL ((size_t) sd.to);
-                        float* dr = busR ((size_t) sd.to);
+                        double* dl = busL ((size_t) sd.to);
+                        double* dr = busR ((size_t) sd.to);
                         for (int i = 0; i < n; ++i) { dl[i] += tl[i] * sd.level; dr[i] += tr2[i] * sd.level; }
                     }
                 if (tr.outTo == -1)
                     for (int i = 0; i < n; ++i) { L[i] += tl[i]; R[i] += tr2[i]; }
                 else if (tr.outTo > (int) ti && tr.outTo < (int) g->tracks.size())
                 {
-                    float* dl = busL ((size_t) tr.outTo);
-                    float* dr = busR ((size_t) tr.outTo);
+                    double* dl = busL ((size_t) tr.outTo);
+                    double* dr = busR ((size_t) tr.outTo);
                     for (int i = 0; i < n; ++i) { dl[i] += tl[i]; dr[i] += tr2[i]; }
                 }
                 continue;
@@ -882,10 +887,12 @@ private:
         }
     }
 
-    void renderSegment (float* L, float* R, int n, int64_t outputSample)
+    void renderSegment (float* outL, float* outR, int n, int64_t outputSample)
     {
-        std::memset (L, 0, sizeof (float) * (size_t) n);
-        std::memset (R, 0, sizeof (float) * (size_t) n);
+        double* L = accL.data();
+        double* R = accR.data();
+        std::memset (L, 0, sizeof (double) * (size_t) n);
+        std::memset (R, 0, sizeof (double) * (size_t) n);
         prepareMonoSources (n, outputSample);
         Targets tg;
         computeTargets (tg);
@@ -903,18 +910,18 @@ private:
             {
                 // Fading: render the old graph from a copy of the state so the shared smoothing advances once.
                 std::array<SlotState, kMaxTracks> copy = state;
-                float* xl = scratchL.data();
-                float* xr = scratchR.data();
-                std::memset (xl, 0, sizeof (float) * (size_t) n);
-                std::memset (xr, 0, sizeof (float) * (size_t) n);
+                double* xl = scratchL.data();
+                double* xr = scratchR.data();
+                std::memset (xl, 0, sizeof (double) * (size_t) n);
+                std::memset (xr, 0, sizeof (double) * (size_t) n);
                 mixGraph (old, copy, tg, xl, xr, n, playhead, false); // the outgoing graph is dry: insert state advances once
                 mixGraph (cur, state, tg, L, R, n, playhead);
                 for (int i = 0; i < n; ++i)
                 {
                     const int k = fadePos + i;
-                    const float w = k >= kCrossfadeSamples ? 1.0f : (float) (k + 1) / (float) kCrossfadeSamples;
-                    L[i] = L[i] * w + xl[i] * (1.0f - w);
-                    R[i] = R[i] * w + xr[i] * (1.0f - w);
+                    const double w = k >= kCrossfadeSamples ? 1.0 : (double) (k + 1) / (double) kCrossfadeSamples;
+                    L[i] = L[i] * w + xl[i] * (1.0 - w);
+                    R[i] = R[i] * w + xr[i] * (1.0 - w);
                 }
             }
             playhead += n;
@@ -937,10 +944,10 @@ private:
                 const float d = mt - masterState.gain;
                 masterState.gain = d > step ? masterState.gain + step : (d < -step ? masterState.gain - step : mt);
             }
-            L[i] *= masterState.gain;
-            R[i] *= masterState.gain;
+            outL[i] = (float) (L[i] * (double) masterState.gain); // the one rounding to float on the master path
+            outR[i] = (float) (R[i] * (double) masterState.gain);
         }
-        if (playing && chains[(size_t) kMaxTracks].active()) chains[(size_t) kMaxTracks].process (L, R, n, rate);
+        if (playing && chains[(size_t) kMaxTracks].active()) chains[(size_t) kMaxTracks].process (outL, outR, n, rate);
     }
 
     // One block of at most kMaxBlock frames, cut into segments at command times and at the loop end.
