@@ -30,7 +30,7 @@
         "cache.totalMiB": { "status": "unmeasured", "reason": "PL-2 total cache budget; planning/app/checks/pq9b-open-export-cache.mjs measures it but the fixture export currently fails in this dev environment (2026-11-07: 'Couldn't read clip01.mp4: Error opening input files: Option not found'; same failure in mp2-export-baseline.mjs). Fix the export error first" },
         "project.fixtureOpenMs": { "status": "unmeasured", "reason": "pq9b-open-export-cache.mjs gave 9779 ms for app relaunch + project load (1 run, 2026-11-07), which includes process restart and setup, not a clean open time; needs an in-app open hook" },
         "preview.fps": { "status": "unmeasured", "reason": "preview frame rate listed as 'not measured yet' in docs/benchmarks/README.md" },
-        "installer.sizeBytes": { "status": "unmeasured", "reason": "no dist/ installer exists in this worktree; measured by the release build" },
+        "installer.sizeBytes": { "status": "measured", "value": 246756692, "direction": "max", "unit": "bytes, NSIS installer", "source": "npm run dist then npm run bench:distsize 2026-11-07, Montage-Maker-Setup-1.6.6.exe (zip 314584059 bytes; win-unpacked 852901596 bytes)" },
         "audioSoak.tenMinuteDedicatedRun": { "status": "unmeasured", "reason": "existing run (610 s) is the 10-minute soak; re-run needed per release" }
       }
     },
