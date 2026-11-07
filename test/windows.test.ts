@@ -196,5 +196,5 @@ test('DAW-C10: transport and engine state reach the editor and views, never the 
   const r = setup()
   r.register(5, 'player', 'player')
   for (const ch of ['audio:transportState', 'audio:state']) assert.deepEqual(r.targets(deliveryOf(ch)), ['editor', 'timeline', 'monitor'], ch)
-  for (const ch of ['audio:meters', 'audio:rec:status', 'audio:rec:notice']) assert.deepEqual(r.targets(deliveryOf(ch)), ['editor'], ch)
+  for (const ch of ['audio:meters', 'audio:rec:status', 'audio:rec:notice', 'audio:instrument:notice']) assert.deepEqual(r.targets(deliveryOf(ch)), ['editor'], ch)
 })

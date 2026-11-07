@@ -637,7 +637,9 @@ const api = {
       peaks: (ref: string, mediaId: string, channels: number, sampleRate: number): Promise<unknown> => ipcRenderer.invoke('audio:playback:peaks', ref, mediaId, channels, sampleRate),
       transport: (action: unknown): Promise<unknown> => ipcRenderer.invoke('audio:transport', action),
       setReports: (hz: number): Promise<unknown> => ipcRenderer.invoke('audio:transportReports', hz),
-      onTransportState: (cb: (s: unknown) => void): (() => void) => listen('audio:transportState', cb)
+      onTransportState: (cb: (s: unknown) => void): (() => void) => listen('audio:transportState', cb),
+      /** The built-in instrument failed while playing (the transport was stopped): `{ message }`. */
+      onInstrumentNotice: (cb: (n: unknown) => void): (() => void) => listen('audio:instrument:notice', cb)
     },
     /** Input recording (DAW-C2b). `available` is false in a normal build until the capture sink exists (DAW-C5): then show no record controls. */
     rec: {

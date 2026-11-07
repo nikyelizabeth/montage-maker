@@ -121,7 +121,12 @@ function playback(): { s: PlaybackSession } | { error: string } {
     })
     session = new PlaybackSession(svc, new AudioEngineSession(svc), new ClipPump(svc, { bin: FFMPEG }), resolveMedia)
     void live?.stop()
-    live = new LiveInstruments({ request: (r) => svc.request(r as never) as Promise<LiveReply> })
+    const eng = session.engine
+    // #8: a host that fails while playing is already retired; stop the transport too and tell the window (never silent playback).
+    live = new LiveInstruments({ request: (r) => svc.request(r as never) as Promise<LiveReply> }, (message) => {
+      void eng.transport({ action: 'stop' }).catch(() => undefined)
+      broadcast('audio:instrument:notice', { message })
+    })
     liveSection = null
   }
   return { s: session }

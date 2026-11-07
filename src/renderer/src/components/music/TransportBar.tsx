@@ -46,6 +46,11 @@ export function TransportBar({ sampleRate, engineReady }: { sampleRate: number; 
     return () => setMusicPlaying(false)
   }, [playing])
 
+  useEffect(() => window.api.audio.playback.onInstrumentNotice((n) => {
+    const m = (n as { message?: unknown } | null)?.message
+    setError(typeof m === 'string' && m ? `Playback stopped: ${m}` : 'Playback stopped: the instrument failed.')
+  }), [])
+
   const act = (p: Promise<unknown>, onOk?: () => void): void => {
     void (p as Promise<Reply | undefined>).then((r) => {
       if (r && r.ok === false) return setError(r.error ?? 'The audio engine did not answer.')
