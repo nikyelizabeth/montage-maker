@@ -105,5 +105,19 @@ static void testSourceHost()
         CHECK(!SourceHost::create(r.e,r.signal,2,error)&&!SourceHost::create(r.e,{},1,error),"wrong generation or missing signal refused");
         CHECK(!r.host->addSource(47,flat(),error)&&!r.host->addSource(51,flat(),error),"no sources after activation");
     }
+    {   // HostSlot: callback branch selection and safe unpublish
+        Rig r;mmsynth::HostSlot slot;bool ran=false;
+        CHECK(!slot.with([&](SourceHost&){ran=true;})&&!ran&&!slot.published()&&!slot.unpublish(),"empty slot: callback falls back, nothing to retire");
+        CHECK(!slot.publish({})&&slot.publish(r.host)&&!slot.publish(r.host)&&slot.published(),"publish once");
+        bool ok=false;{Guard g;CHECK(slot.with([&](SourceHost& h){ok=h.dispatch(64);}),"with runs on published host");}
+        CHECK(ok&&r.signal->outputClock()==64,"dispatch through slot consumes once");
+        std::atomic<bool> inside{false},release{false};std::thread cb([&]{slot.with([&](SourceHost&){inside=true;while(!release.load())std::this_thread::yield();});});
+        while(!inside.load())std::this_thread::yield();
+        CHECK(!slot.unpublish(std::chrono::milliseconds(50)),"unpublish waits for a callback still inside and does not release the host");
+        CHECK(!slot.with([&](SourceHost&){ran=true;})&&!ran,"new callbacks no longer see the host once unpublished");
+        release=true;cb.join();
+        auto back=slot.unpublish();CHECK(back==r.host&&!slot.published(),"unpublish returns the host after the callback leaves");
+        const auto clock=r.signal->outputClock();bool again=true;r.span(64,64,&again);CHECK(!again&&r.signal->outputClock()==clock&&r.a->sourceState()==SourceState::HostMuted,"unpublished host is muted and no longer touches the Handoff");
+    }
     std::puts("PASS test-only source host: single Handoff consumer per span, per-track fan-out, panic on false ownership, no re-dispatch on splits (no service/Main caller)");
 }

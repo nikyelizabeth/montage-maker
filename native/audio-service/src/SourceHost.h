@@ -6,6 +6,8 @@
 // is a different mode and is never mixed with this one. Generation checks are detection only.
 #pragma once
 #include "PolySynthSource.h"
+#include <chrono>
+#include <thread>
 
 namespace mmsynth
 {
@@ -176,5 +178,48 @@ public:
         return dispatch (frames, false, [this] (const mmmidi::Event&, int) noexcept { shared->unknownTrack.fetch_add (1, std::memory_order_relaxed); });
     }
     const HostShared& stats() const noexcept { return *shared; }
+};
+
+// Publication guard for the one live SourceHost (DAW-D8c checkpoint 2a, still no Main/service caller).
+// Audio thread: with() bumps an in-flight counter, reads the raw pointer, runs f, drops the counter (no
+// allocation, locks or waits). Control thread: publish() once; unpublish() = clear pointer, retire (mute),
+// wait until no callback is inside with(), then hand the owning shared_ptr back for control-side reclamation.
+class HostSlot
+{
+    std::atomic<SourceHost*> ptr { nullptr };
+    std::atomic<int> inFlight { 0 };
+    std::shared_ptr<SourceHost> owner; // control thread only
+public:
+    bool publish (std::shared_ptr<SourceHost> host)
+    {
+        if (! host || owner) return false;
+        owner = std::move (host);
+        ptr.store (owner.get(), std::memory_order_seq_cst);
+        return true;
+    }
+    template <typename F> bool with (F&& f) noexcept
+    {
+        inFlight.fetch_add (1, std::memory_order_seq_cst);
+        auto* p = ptr.load (std::memory_order_seq_cst);
+        if (p) f (*p);
+        inFlight.fetch_sub (1, std::memory_order_seq_cst);
+        return p != nullptr;
+    }
+    // Returns the host once no callback can still reference it; empty if none was published or the
+    // wait timed out (the host then stays owned by the slot, muted, and unpublish may be retried).
+    std::shared_ptr<SourceHost> unpublish (std::chrono::milliseconds timeout = std::chrono::milliseconds (2000))
+    {
+        if (! owner) return {};
+        ptr.store (nullptr, std::memory_order_seq_cst);
+        owner->retire();
+        const auto deadline = std::chrono::steady_clock::now() + timeout;
+        while (inFlight.load (std::memory_order_seq_cst) != 0)
+        {
+            if (std::chrono::steady_clock::now() > deadline) return {};
+            std::this_thread::yield();
+        }
+        return std::move (owner);
+    }
+    bool published() const noexcept { return ptr.load (std::memory_order_acquire) != nullptr; }
 };
 }
