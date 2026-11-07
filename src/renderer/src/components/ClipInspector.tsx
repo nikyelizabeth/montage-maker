@@ -325,6 +325,7 @@ export function ClipInspector({ saved, onSaved }: { saved: FilterPreset[]; onSav
         <label className="field slider">
           <span>Volume</span>
           <input
+            data-testid="clip-volume"
             type="range"
             min={-40}
             max={12}

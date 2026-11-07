@@ -43,6 +43,7 @@ export function TransitionPicker({
       <label className="field">
         <span>{label}</span>
         <select
+          data-testid="transition-select"
           value={kind}
           title={mixed ? 'The selected items have different transitions; choosing one sets all of them' : 'How one picture changes into the next; a cut switches instantly'}
           onChange={(e) => {

@@ -3,9 +3,21 @@
 // Each job runs a scripted path; every click/keydown that reaches the page is counted. A job that cannot be driven is reported "not reachable" with the reason.
 // Run: powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-click-count.mjs
 // Restored in UX-video-efficiency-measure (it was deleted by an unrelated styles commit, 83ce025f).
-import { writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { shotsDir, startFresh } from './lib/fresh.mjs'
+
+// Fixture (cp2): licence-clean media made from lavfi sources with the bundled ffmpeg (nothing third-party): a 6 s 640x480 video with a
+// 440 Hz tone, and a 120 BPM click track (a 40 ms 1 kHz burst every 0.5 s) as the "music with beats".
+const fixDir = path.join(tmpdir(), 'mm-ux-count-fixture')
+mkdirSync(fixDir, { recursive: true })
+const ffmpegExe = path.join(process.cwd(), 'node_modules', 'ffmpeg-static', 'ffmpeg.exe')
+const video = path.join(fixDir, 'ux-video.mp4')
+const music = path.join(fixDir, 'ux-beats.wav')
+if (!existsSync(video)) spawnSync(ffmpegExe, ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=640x480:rate=30:duration=6', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=6', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', video])
+if (!existsSync(music)) spawnSync(ffmpegExe, ['-v', 'error', '-y', '-f', 'lavfi', '-i', "aevalsrc='sin(2*PI*1000*t)*lt(mod(t,0.5),0.04)':s=44100:d=12", music])
 
 const results = []
 const rec = (job, name, status, clicks, detail) => { results.push({ job, name, status, clicks, detail }); console.log(`${status.padEnd(13)} job ${job} ${name}  clicks/keys=${clicks}  ${JSON.stringify(detail).slice(0, 500)}`) }
@@ -13,9 +25,9 @@ let app
 try {
   app = await startFresh({ port: 9376, env: { MM_TEST_WINDOW_SIZE: '1280x800' } })
   const f = await app.makeProject({ name: 'ux-count', panels: [
-    { rect: { x: 0, y: 0, w: 0.5, h: 1 }, media: 'images/photo01.png' },
+    { rect: { x: 0, y: 0, w: 0.5, h: 1 }, media: video, mediaInfo: { kind: 'video', width: 640, height: 480, naturalDuration: 6 } },
     { rect: { x: 0.5, y: 0, w: 0.5, h: 1 }, media: 'images/photo02.png' }
-  ] })
+  ], sceneLength: 4 })
   await app.open(f)
   await app.ev(`[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Advanced')?.click(); await new Promise((r) => setTimeout(r, 1500)); return 1`)
   console.log('probe', await app.ev(`const sc = document.querySelector('.tl-scroll, [role="application"][aria-label^="Timeline"]'); const cls = [...new Set([...(sc?.querySelectorAll('*') ?? [])].map((e) => e.className?.toString?.() ?? '').filter((c) => /clip|seg|bar|block/i.test(c)))].slice(0, 20); return JSON.stringify({ sc: !!sc, cls, top: [...document.querySelectorAll('button')].map((b) => b.textContent.trim().slice(0, 18)).filter(Boolean).slice(0, 60) })`))
@@ -50,37 +62,46 @@ try {
   // Job 7: Add title. Path: open the Text panel (tab/button), then Add title.
   await reset()
   const t0 = await shape()
-  const open7 = (await app.ev(`return !![...document.querySelectorAll('button')].find((x) => x.textContent.trim() === 'Add title')`)) ? 'already open' : await clickText('^Text$')
-  const t = await app.ev(`const b = [...document.querySelectorAll('button')].find((x) => x.textContent.trim() === 'Add title'); if (!b) return { found: false, buttons: [...document.querySelectorAll('button')].map((x) => x.textContent.trim().slice(0, 16)).slice(20, 80) }; b.click(); await new Promise((r) => setTimeout(r, 600)); return { found: true }`)
+  // The settings column is made of collapsed accordions whose button text starts with the arrow + title: opening one is 1 click.
+  const openSection = (name) => app.ev(`const b = [...document.querySelectorAll('button')].find((x) => x.textContent.trim().startsWith('▸' + ${JSON.stringify(name)})); if (!b) return [...document.querySelectorAll('button')].map((x) => x.textContent.trim().slice(0, 24)).filter((t) => /^[▸▾]/.test(t)); b.click(); await new Promise((r) => setTimeout(r, 600)); return true`)
+  // Settings tabs (General, Layout, Media & Timing, Text, Background, Effects, Audio, Export): the last button with that exact text (the header has its own Text/Effects/Audio shortcuts first).
+  const settingsTab = (name) => app.ev(`const b = [...document.querySelectorAll('button')].filter((x) => x.textContent.trim() === ${JSON.stringify(name)}).pop(); if (!b) return false; b.click(); await new Promise((r) => setTimeout(r, 600)); return true`)
+  const tab7 = await settingsTab('Text')
+  const open7 = await openSection('Titles')
+  const t = await app.ev(`const b = document.querySelector('[data-testid="text-add-title"]'); if (!b) return { found: false }; b.click(); await new Promise((r) => setTimeout(r, 600)); return { found: true }`)
   const t1 = await shape()
-  rec(7, 'Add title (open Text panel, Add title)', t.found && t0 !== t1 ? 'measured' : 'not reachable', await read(), { open7, ...t, before: t0, after: t1 })
+  rec(7, 'Add title (open Titles & text section, Add title)', t.found && t0 !== t1 ? 'measured' : 'not reachable', await read(), { tab7, open7, ...t, before: t0, after: t1 })
 
   // Job 6: Add transition. Probe: the Effects section / palette chips and the scene transition control.
   await reset()
   const tr0 = await shape()
-  const eff = await clickText('^Effects$')
-  await app.ev(`const h = [...document.querySelectorAll('button')].find((x) => /^▸\\s*Effects/.test(x.textContent.trim())); h?.click(); await new Promise((r) => setTimeout(r, 500)); return 1`)
-  const chips = await app.ev(`return [...document.querySelectorAll('.effect-palette .chip')].map((x) => x.textContent.trim().slice(0, 24) + (x.draggable ? '*' : '')).slice(0, 30)`)
-  const trSel = await app.ev(`return [...document.querySelectorAll('select')].map((s) => (s.getAttribute('aria-label') ?? s.title ?? '') + ':' + [...s.options].map((o) => o.text).join('|').slice(0, 80)).filter((s) => /trans|cut|fade|dissolve/i.test(s))`)
+  const tab6 = await settingsTab('Effects')
+  const secs = await openSection('Effects')
+  const trSel = await app.ev(`return [...document.querySelectorAll('[data-testid="transition-select"]')].map((s) => s.value)`)
   const tr1 = await shape()
-  rec(6, 'Add transition', 'probe', await read(), { eff, chips, trSel, before: tr0, after: tr1 })
+  rec(6, 'Add transition', 'probe', await read(), { tab6, secs, trSel, before: tr0, after: tr1 })
 
   // Jobs 8, 9, 11: inspector. Path: click a clip, find the control.
   await reset()
   const sel8 = await selectClip()
-  const insp = await labels('button, label, summary')
-  rec(0, 'inspector probe (not a job)', 'info', await read(), { sel8, insp })
+  const tab8 = await settingsTab('Media & Timing')
+  const clipsOpen = await openSection('Clips')
+  const insp = await labels('.settings button, .settings label, .settings select')
+  rec(0, 'inspector probe (not a job)', 'info', await read(), { sel8, tab8, clipsOpen, insp })
   const kf = await app.ev(`const b = [...document.querySelectorAll('button')].find((x) => /keyframe/i.test((x.getAttribute('aria-label') ?? '') + ' ' + (x.title ?? ''))); if (!b || b.disabled) return false; b.click(); await new Promise((r) => setTimeout(r, 500)); return (b.getAttribute('aria-label') ?? b.title).slice(0, 60)`)
   rec(8, 'Keyframe (click clip, keyframe diamond)', kf ? 'measured' : 'not reachable', await read(), { sel8, kf })
   const lut = await app.ev(`const e = [...document.querySelectorAll('select, button, [role="combobox"]')].find((x) => /lut|filter|colou?r|look/i.test((x.getAttribute('aria-label') ?? '') + ' ' + (x.title ?? '') + ' ' + x.textContent.slice(0, 40)) && !/Show filters/i.test(x.title ?? '')); if (!e) return false; return (e.getAttribute('aria-label') ?? e.title ?? e.textContent).slice(0, 60)`)
   rec(9, 'Colour / LUT (click clip, open control)', lut && sel8 ? 'measured' : 'not reachable', (await read()) + (lut ? 1 : 0), { lut, note: 'control found after clip select; +1 click to open/choose' })
-  const vol = await app.ev(`const row = [...document.querySelectorAll('span')].find((x) => x.textContent.trim() === 'Volume'); const r = row?.closest('label, div')?.querySelector('input[type="range"], input[type="number"]'); if (!r) return false; return { type: r.type, value: r.value }`)
-  rec(11, 'Audio level (click clip, set Volume slider = 1 drag)', vol && sel8 ? 'measured' : 'not reachable', (await read()) + (vol ? 1 : 0), { vol, note: vol ? 'slider drag counted as 1 by definition' : 'image clips have no Volume control' })
+  const tabMT = 'Clips section (already open)'
+  const vol =await app.ev(`const r = document.querySelector('[data-testid="clip-volume"]'); if (!r) return false; return { type: r.type, value: r.value }`)
+  rec(11, 'Audio level (click clip, set Volume slider = 1 drag)', vol && sel8 ? 'measured' : 'not reachable', (await read()) + (vol ? 1 : 0), { vol, tabMT, note: vol ? 'slider drag counted as 1 by definition; the Media & Timing tab click is already in the count' : 'image clips have no Volume control' })
 
   // Job 10: Music + beat sync (Music Studio is behind the musicStudio flag).
   await reset()
-  const mus = await app.ev(`return [...document.querySelectorAll('button, [role="tab"]')].map((x) => x.textContent.trim()).filter((s) => /music|audio|beat/i.test(s)).slice(0, 8)`)
-  rec(10, 'Music + beat sync', mus.length ? 'probe' : 'not reachable', await read(), { mus })
+  const tab10 = await settingsTab('Audio')
+  const open10 = await openSection('Music')
+  const mus = await app.ev(`return [...document.querySelectorAll('button, [role="tab"]')].map((x) => x.textContent.trim().slice(0, 30)).filter((s) => /music|audio|beat|add|import/i.test(s)).slice(0, 20)`)
+  rec(10, 'Music + beat sync', 'probe', await read(), { tab10, open10, mus })
 
   // Job 12: Export. Path: the header/Export button, then the dialog's confirm button is reached.
   await reset()

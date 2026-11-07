@@ -138,7 +138,7 @@ export function TextPanel({ project: p, presets, onPresets, quick }: Props): Rea
   return (
     <div className="settings layers texts">
       <div className="row wrap">
-        <button onClick={addTitle} title="Add a text over the montage, starting at the preview's playhead">
+        <button data-testid="text-add-title" onClick={addTitle} title="Add a text over the montage, starting at the preview's playhead">
           Add title
         </button>
         {quick && (
