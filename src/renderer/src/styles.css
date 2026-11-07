@@ -288,6 +288,13 @@ h3:first-child {
 .mx-strips { display: flex; gap: 8px; }
 .mx-strip { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 84px; padding: 6px; }
 .mx-strip .mu-slider.v { height: 110px; }
+/* MX-1 strip meters: L / R peak and RMS bars next to the fader, the clip latch and the peak readout under them. */
+.mx-meters { display: grid; grid-template-columns: repeat(3, 8px); column-gap: 2px; row-gap: 4px; align-items: stretch; justify-content: center; }
+.mx-strip .mx-meters .mu-meter.v { height: 110px; }
+.mx-meters .mx-clip, .mx-meters .mu-readout { grid-column: 1 / -1; justify-self: center; }
+.mx-clip { font-size: 10px; line-height: 1; padding: 2px 3px; border: 1px solid var(--border); border-radius: 3px; background: var(--bg); color: var(--muted); cursor: pointer; }
+.mx-clip.on { background: var(--danger); color: #fff; border-color: var(--danger); font-weight: 600; }
+.mx-meters .mu-readout { font-size: 10px; white-space: nowrap; }
 .mx-routing { display: flex; flex-direction: column; align-items: stretch; gap: 4px; width: 100%; }
 .mx-routing select, .mx-routing input[type="range"] { width: 100%; min-width: 0; }
 .mx-send { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }

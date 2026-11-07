@@ -8,6 +8,7 @@ import { normalizeDevicePrefs } from '../shared/audioDevices'
 import { parseMidiInputState, parseMidiOutputState, resolveMidiSelection, validateMidiDevices, validMidiInputIds } from '../shared/midiDevices'
 import { FLAGS } from '../shared/startup'
 import { testHooksOn } from '../shared/testHooks'
+import { sanitizeTrackMeters } from '../shared/trackMeters'
 import { DeviceController } from './audioDevices'
 import { RecordingSession } from './audioRecording'
 import { devServiceBinaryPath, getAudioService, nativeServiceOptions, serviceBinaryPath, type AudioService } from './audioService'
@@ -53,7 +54,7 @@ export function musicAudioService(): { svc: AudioService } | { error: string } {
         broadcast('audio:state', ctl?.state)
       } else if (e.name === 'meters') {
         const n = (x: unknown): number => (typeof x === 'number' && Number.isFinite(x) ? Math.min(1, Math.max(0, x)) : 0)
-        broadcast('audio:meters', { outputPeak: n(e.data['outputPeak']), inputPeak: n(e.data['inputPeak']) })
+        broadcast('audio:meters', { outputPeak: n(e.data['outputPeak']), inputPeak: n(e.data['inputPeak']), tracks: sanitizeTrackMeters(e.data['tracks']) })
       }
     }
   }))

@@ -3,6 +3,7 @@ import type { MusicSection } from '../../../../shared/music/model'
 import { MASTER_OUTPUT, MAX_GAIN_DB, MIN_GAIN_DB, OUTPUT_TARGET_TYPES, SEND_TRACK_TYPES } from '../../../../shared/music/model'
 import { dbLabel } from '../../../../shared/musicUi'
 import { musicCommand } from '../../store/musicEdits'
+import { resetStripClip, useStripLevel } from '../../store/trackMeters'
 import { RecordInputs } from './RecordInputs'
 import { Fader, LevelMeter, PanKnob } from './Strip'
 
@@ -121,6 +122,27 @@ function RoutingControls({ section, track }: { section: MusicSection; track: Mus
   )
 }
 
+/**
+ * MX-1: post-fader level of one strip, from the audio thread's per-block reports. Left and right peak bars share one peak hold, the
+ * RMS bar is the louder channel, and the CLIP latch (a sample at or above 0 dBFS) stays lit until it is clicked.
+ */
+function StripMeters({ id, name }: { id: string; name: string }): React.JSX.Element {
+  const lv = useStripLevel(id)
+  return (
+    <div className="mx-meters" data-testid="mixer-strip-meters" data-peak-l={lv.peakDbL.toFixed(2)} data-peak-r={lv.peakDbR.toFixed(2)} data-rms={lv.rmsDb.toFixed(2)} data-clip={lv.clip}>
+      <LevelMeter kind="peak" db={lv.peakDbL} hold={lv.hold.db} label={`${name} left`} vertical />
+      <LevelMeter kind="peak" db={lv.peakDbR} hold={lv.hold.db} label={`${name} right`} vertical />
+      <LevelMeter kind="rms" db={lv.rmsDb} label={name} vertical />
+      <button type="button" className={`mx-clip${lv.clip ? ' on' : ''}`} data-testid="mixer-clip" aria-pressed={lv.clip} aria-label={`Clip indicator of ${name}${lv.clip ? ': clipped, click to reset' : ''}`} title={lv.clip ? 'Clipped. Click to reset the clip indicator and the peak hold' : 'No clipping. Click to reset the peak hold'} onClick={() => resetStripClip(id)}>
+        {lv.clip ? 'CLIP' : 'OK'}
+      </button>
+      <output className="mu-readout" data-testid="mixer-peak-readout" aria-live="off">
+        {lv.hold.db > -Infinity ? `${dbLabel(lv.hold.db)} dB` : '-inf dB'}
+      </output>
+    </div>
+  )
+}
+
 function TrackStrip({ section, track }: { section: MusicSection; track: MusicSection['tracks'][number] }): React.JSX.Element {
   const [db, setDb, endDb] = useGesture(track.gainDb, (v) => musicCommand({ op: 'setTrack', id: track.id, gainDb: clampDb(v) }))
   const [pan, setPan, endPan] = useGesture(track.pan, (v) => musicCommand({ op: 'setTrack', id: track.id, pan: Math.max(-1, Math.min(1, v)) }))
@@ -135,7 +157,10 @@ function TrackStrip({ section, track }: { section: MusicSection; track: MusicSec
       </h4>
       {TYPE_LABEL[track.type] ? <span className="mx-type">{TYPE_LABEL[track.type]}</span> : null}
       <PanKnob pan={pan} label={track.name} onChange={setPan} />
-      <Fader db={db} label={track.name} onChange={(v) => setDb(clampDb(v))} />
+      <div className="mu-fader-row">
+        <Fader db={db} label={track.name} onChange={(v) => setDb(clampDb(v))} />
+        <StripMeters id={track.id} name={track.name} />
+      </div>
       <output className="mu-readout" aria-live="off">
         {dbLabel(db)} dB
       </output>
