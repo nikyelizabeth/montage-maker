@@ -13,7 +13,19 @@ Music Studio opens the audio arrangement, transport and basic mixer in the same 
 7. Exact values: click the dB or pan readout under a strip (or focus it and press **Enter**), type a value such as `-6`, `+3` or `-inf` for volume, or `C`, `L40`, `R12` for pan, then press **Enter**. **Esc** cancels; text that is not a number keeps the box open and marked invalid. One typed value is one Undo step.
 8. Strip names, colours and icons: **double-click** or press **F2** on the name to rename; **Style** picks a colour and icon. The arrangement header shows the same name, colour and icon. The **R** button arms an audio track for recording and is disabled with its reason (for example "No audio input is open") when it cannot work.
 9. Strip view: **Narrow strips** makes the strips slimmer. **Hide** removes a strip from the mixer view only: the track keeps playing and exporting, and the "hidden" list above the strips brings it back (**Show**, **Show all**). A folder's **Collapse folder** hides the strips of the tracks inside it. None of this is saved with the project.
-   Not yet available in 1.6.8: per-strip input trim, strip lock and strip notes (planned, follow-up work), and choosing a different input for a strip.
+10. Input trim, lock, note and pin (audio tracks and groups):
+   - **Trim** (the slider above the pan) turns the track's own sound up or down by up to 24 dB **before** its effects, so a quiet recording reaches a compressor at a useful level. It does not move the fader or the send level. Double-click puts it back to 0 dB; arrow keys step 0.5 dB, Ctrl/Cmd for finer steps.
+   - **Lock** (the padlock next to M and S) stops accidental changes: a locked strip refuses fader, pan, mute, solo, polarity, trim, record arm, output and send changes and says "is locked. Unlock the strip to change it." Name, colour, icon and note can still be edited. The lock is saved with the project, so the strip stays locked after you reopen it.
+   - **Note** (under Details) holds up to 500 characters of text for that strip, saved with the project. In a protected project the note is stored inside the encrypted project like every other field; it is never written as plain text.
+   - **Pin** keeps a strip at the left edge while the other strips scroll. It affects the view only and is not saved.
+   - **Fader top** (above the strips) switches the fader range between +6 dB (default) and +12 dB. 0 dB stays at the same position and no stored level changes.
+   Not yet available in 1.6.8: choosing a different input for a strip.
+
+![Trim, Pin and Note on the strips (the lock keeps a nudge from changing the fader)](images/mx1b2-trim-lock-note.png)
+
+![A pinned strip stays at the left edge after the strips scroll right](images/mx1b2-pin-scrolled.png)
+
+![Fader top set to +12 dB](images/mx1b2-fader-top-12.png)
 
 ![Typing an exact volume and pan on a strip](images/mx1c-strip-entry.png)
 
