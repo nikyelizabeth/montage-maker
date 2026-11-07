@@ -220,8 +220,16 @@ return { left: !!document.querySelector('.modal, [role="dialog"]'), log };`, 600
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const starts = (t) => [...document.querySelectorAll('button, [role="menuitem"]')].find((b) => b.textContent.trim().startsWith(t));
 const exact = (t) => [...document.querySelectorAll('button, [role="menuitem"]')].find((x) => x.textContent.trim() === t);
-const b = exact('File') ?? starts('Project');
-for (const t of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) b?.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, button: 0 }));
+const press = (el) => { for (const t of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) el?.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, button: 0 })); };
+// Wide header: a "File" menu-bar button. Compact header (current): the hamburger button (aria-label "Menu"), then its "File" entry.
+let b = exact('File') ?? starts('Project');
+if (!b) {
+  b = document.querySelector('button[aria-label="Menu"]');
+  press(b);
+  await wait(500);
+  const file = starts('File');
+  press(file);
+} else press(b);
 await wait(600);
 const open = starts('Open…');
 open?.click();

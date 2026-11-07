@@ -1,35 +1,32 @@
 ﻿## STATE (updated 2026-11-07 by Claude)
-Last commit: see git log (UX-studio-organization-pass-e)
-Done: cp1, cp2, cp3, cp4, cp5
-Next action: none; report at planning/reports/UX-studio-organization-pass-e.md
-Failing: none
+Last commit: (this commit) 1.6.8 UX-video-efficiency-measure-b cp1
+Done: cp1 (openByMenu uses the compact header Menu > File > Open…; jobs 4, 5, 12 measured, job 7 "Add title" still not reachable by the counter, 6/8/9/10/11 need the video fixture)
+Next action: cp2 — generate video+audio clip and beat music fixtures with the bundled ffmpeg, add data-testid to the Text/Effects/Volume/Music controls, point the counter at them (jobs 6, 7, 8, 9, 10, 11).
+Failing: none (job 7 not reachable: Text panel "Add title" button not found; job 11: image clips have no Volume)
 Files in progress (uncommitted): none
 
 # Task
 
-Status: done
+Status: ready
 Model: sonnet
-Id: UX-studio-organization-pass-e
+Id: UX-video-efficiency-measure-b
 Release: 1.6.8
 Lane: A
 Size: medium
-Depends: UX-studio-organization-pass-d
-Owns: planning/app/checks/, docs/help/, planning/reports/, test/
-Must-not-touch: native/ audio callback code, export pipeline behaviour, src/renderer layout (unless a measured defect needs a bounded fix)
+Depends: UX-studio-organization-pass
+Owns: scripts/ux-click-count.mjs, planning/app/checks/ux-click-count.mjs, planning/app/checks/lib/fresh.mjs, test/fixtures (video fixture), src/renderer (Video Studio only where a job is unreachable or too slow), docs/spec/2026-11-07-video-ux-efficiency.md
+Must-not-touch: native/, export pipeline behaviour
 
 ## Goal
-Finish pass-d checkpoints 2 and 3 (pass-d cp1 Jobs header grouping is committed, 5c1e425e; cp4 inventory ran clean).
+Continue UX-video-efficiency-measure (all of its checkpoints are still open): measure the 12 common Video jobs on the old flow and the current build and show >=25% fewer clicks, or list each miss with its reason.
 
 ## Manager decisions (already made)
-- Jobs header is grouped with plain `.jobs-toolbar-group` wrappers (primary: title, pop-out, Details; secondary: Performance + budget; advanced: background controls + hint). Do not redo.
-- Live/Capture/Image/Documents studios are not built: do not stub them.
+- Old flow = the commit just before the first 1.6.8 UX-video-efficiency commit (8cf4b644^), built in a separate git worktree under %TEMP% (never the main checkout `..\montage-maker`, never stable data). Link or install node_modules there, run `npm run build`, run the same counter with cwd = that worktree. Remove the worktree afterwards.
+- planning/app/checks/ux-click-count.mjs was restored by the previous session (an unrelated styles commit had deleted it); keep it in planning/app/checks.
 
 ## Checkpoints
-1. Efficiency: five most common jobs per surface (Convert, Jobs, Player, Browser): clicks before (v1.6.7 behaviour from git history) and after. Done when a table is in planning/reports/UX-studio-organization-pass-e.md.
-2. Harness screenshots via `planning/hw.ps1 check planning/app/checks/<x>.mjs` of Settings (search hit and no hit), Convert, Jobs, Player, Browser at 1366x768, 1920x1080, 2560x1440 and 150% scale, Mirage + Light. Done when the shots exist and the Jobs header does not overflow at 1366x768.
-3. Copy 1-2 per area with `npm run help:shot`; add a Settings search line to the help page. Done when the help page references real images.
-4. Verify Convert checkbox label height >= 20 px in the app (measured, quote the number).
-5. `npm run ui:inventory`, report, Status: done.
-
-
-Manager note 2026-11-07 11:06 PT: this is the LAST studio-organization slice (cap reached). Finish what you can in this slice, run the reachability test, commit, and list any studio still not organized in the report and in queue/3435h5-UX-ui-qa-gate.md under "Hand-off from studio organization". Do not create another 3435h4x follow-up.
+1. Fix `makeProject`/`open` in planning/app/checks/lib/fresh.mjs (fails with "The base project did not open", menu/open flow changed). Done when `planning/hw.ps1 check planning/app/checks/ux-click-count.mjs` runs jobs 4, 5, 7, 12 again and writes planning/app/shots/ux-click-count-results.json.
+2. Fixture: licence-clean video clip with audio (generate with the bundled ffmpeg from lavfi sources) and a music track with beats, so jobs 6, 8, 9, 10, 11 are reachable. Counter targets stable test ids (add `data-testid` to the controls if missing), not text. Done when each of those jobs reports `measured`.
+3. Baseline on the old-flow worktree, all 12 jobs. Done when the results JSON for the old build exists.
+4. Table old / new / change for all 12 in docs/spec/2026-11-07-video-ux-efficiency.md section 10. If overall < 25% fewer, change layouts/shortcuts/defaults for the worst jobs (no feature removed; reachability test passes) and re-measure, or list each remaining miss with its reason.
+5. Report planning/reports/UX-video-efficiency-measure-b.md with the final table; Status: done.
