@@ -1,37 +1,38 @@
 ﻿## STATE (updated 2026-11-07 by Claude)
-Last commit: see git log (1.6.8 DAW: DAW-D10b cp2 ...)
-Done: DAW-D10b cp1 (QA recs 2-5 tests), cp2 (native discontinuity + 32-voice 30 s churn tests in sampler_test.cpp; soak-rt ran but does not include the sampler: sampler under WASAPI = hardware unverified; voice cap is 32 not 64)
-cp3 DONE (except preview button, drag from Library, 4K screenshot): SamplerEditor.tsx + shared/music/samplerEdit.ts; harness check planning/app/checks/claude-sampler-editor.mjs 14/14 on rebuilt app (add 2 samples, edit zones/voices, undo/redo, save/reopen identical, WAV non-silent, Play no error, remove zones). Harness found and fixed 2 real bugs: (a) editor on a track with no instrument sent empty preset (now builtin.init); (b) sectionRefs omitted sampler zone sources so live Play said "Sample media is not available" and RenderMixDialog export would too (fixed in shared/audioPlayback.ts + test in samplerEdit.test.ts 6/6). Help screenshot docs/help/music/images/sampler-editor.png written by the check.
-cp4a DONE: src/shared/music/samplerPatch.ts (exportPatch/parsePatch/bindPatch JSON patch, parseSfz with unsupported-opcode report) + test/samplerPatch.test.ts 7/7 + test/fixtures/sampler-fixture.sfz; typecheck clean.
-cp4b DONE (code): SamplerEditor Import patch or SFZ / Export patch buttons; new IPC sampler:openPatch / resolveSample / savePatch (main/index.ts, preload); setSampler in samplerEdit.ts (test 7/7); typecheck clean; EXS/NKI deferred row already present. Harness step for import NOT yet run.
-cp4 harness DONE (MM_TEST_PICK_PATCH hook; claude-sampler-editor 17/17 incl. SFZ import) and cp5 DONE (docs/help/music/sampler.md, report planning/reports/DAW-D10b.md). Full npm test 2497 pass / 0 fail, build ok.
-Next action: none, task DONE.
+Last commit: (cp1 commit below) 1.6.8 DAW: DAW-D11b cp1 MM_TEST_PICK_SAMPLE hook (Claude)
+Done: cp1 (testPickSample in testHooks.ts; media:pickFiles kind 'sampleRelink'; SamplerEditor relink uses it; typecheck clean)
+Next action: cp2 write planning/app/checks/claude-sampler-relink.mjs (model on codex-instrument-* checks, MM_TEST_PICK_AUDIO for add, MM_TEST_PICK_SAMPLE for relink) and run via planning/hw.ps1 check.
 Failing: none
-Files in progress (uncommitted): none of mine (planning/ files were dirty on entry)
+Files in progress (uncommitted): none
 
 # Task
 
-Status: done
+Status: ready
 Model: sonnet
-Id: DAW-D10b
-Release: 1.6.8
+Id: DAW-D11b
+Release: 1.6.8 DAW MIDI and instruments
 Lane: A
 Size: medium
-Depends: DAW-D10
-Owns: src/renderer (sampler editor UI), src/main (sampleLoader, instrumentSampler), src/shared/music (sampler), native/audio-service (sampler tests only unless a defect is found), test/, planning/app/checks, docs/help
-Must-not-touch: native/third_party
+Depends: DAW-D11
+Owns: src/shared/testHooks.ts, src/main/index.ts (test hook only), src/renderer/src/components/music/SamplerEditor.tsx (only if a harness hook is needed), planning/app/checks/claude-sampler-relink.mjs (new), docs/help/music/sampler.md, docs/help/music/images/
+Must-not-touch: src/main/crypto.ts, src/main/security.ts, protected-media staging, stable install paths, watcher/release scripts, PAUSE
 
 ## Goal
-Finish the sampler from reports/DAW-D10.md "Deferred (follow-up needed)" so it is user-visible and fully tested in 1.6.8.
+Finish the DAW-D11 acceptance that the first checkpoints (cp1 relink logic and fixtures, cp2 editor Relink button) did not verify in the real app: relink/undo in the app, save/reopen, protected patch persistence, and a current help screenshot. Continues `planning/reports/DAW-D11.md`.
 
-## Manager decisions (2026-11-07 02:52 PT, final; do not ask the owner)
-- The sampler editor UI ships in 1.6.8 (it is in the release map). Keep the UI hidden only if a critical/high defect is found, and then record it in the report and DEFERRED-FEATURES.
-- Patch import/export: use our own JSON patch format (zones, layers, round-robin, envelopes) plus import of SFZ text files (open format; samples referenced by relative path). Other formats (EXS, NKI, ...) are deferred, with a DEFERRED-FEATURES row.
-- Manual listening/hardware checks are replaced by automated checks (click/discontinuity detector on renders, steal/sustain fixtures, real WASAPI soak via hw.ps1 soak-rt). Anything still hardware-only is labelled "hardware unverified", the same as earlier releases. Not a blocker.
+## Manager decisions (already made)
+- Relink is allowed only to a source already registered in the section (`relinkZone` refuses anything else). Do not add a path-typed or unregistered relink.
+- Time modification (stretch without pitch change) is NOT built in 1.6.8. Pitch is tuneCents only. Record "time modification not built" in the D11 report and feature matrix; do not add a stretch engine in this task.
+- Patch files store sample names, never audio. Protected profiles keep samples encrypted through the normal import path; do not add a new storage path.
+- No hardware claims: sampler under real WASAPI stays "hardware unverified" (see DAW-D10b).
 
-## Checkpoints (each: tests, commit, STATE)
-1. QA recs 2-5 from reports/DAW-D10.md: slow-pump test (load resolves only when pages written); offline release ordering after cancel+retry; live resync with stale refs + lock-while-playing unloads handles (no plaintext in temp scan); edge cases zero zones / voices out of range. Done when: all new tests pass.
-2. Automated listening checks: discontinuity detector over live and offline renders with voice steals, sustain pedal and loop points; 64-voice long render (no xruns, memory bounded); soak via hw.ps1 soak-rt with the sampler. Done when: pass, numbers in report.
-3. Sampler editor UI: load samples (drag from Library/files), map zones (key range, root key, velocity layers, round-robin groups), per-zone tune/gain/pan, amp envelope, voice count, preview; undoable; keyboard accessible; 1280x800 and 4K. Done when: renderer tests + harness check (create sampler, map 2 zones, play notes, export WAV non-silent, save/reopen identical).
-4. Patch import/export: JSON patch round trip; SFZ import (regions, lokey/hikey, lovel/hivel, pitch_keycenter, seq_length/seq_position, ampeg_*); unsupported opcodes reported, never silently dropped. Protected profiles: imported samples encrypted, no plaintext copies. Done when: tests incl. a fixture SFZ.
-5. Help page + screenshots (npm run help:shot), report planning/reports/DAW-D10b.md, Status: done.
+## Checkpoints
+1. Harness hook `MM_TEST_PICK_SAMPLE` (same gating as `MM_TEST_PICK_PATCH` in src/shared/testHooks.ts) so the harness can pick a replacement file without the native dialog. Done when: hook unit-gated and `npm run typecheck` clean.
+2. `planning/app/checks/claude-sampler-relink.mjs` (run via `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/claude-sampler-relink.mjs`): build a project with two sampler zones; move one sample file away; reopen; zone shows "Missing sample" and the Relink button; relink to a second file; Undo restores the missing state; Redo relinks; save and reopen gives identical plan. Done when: check output shows every assertion passing (quote the real output). Screenshot to planning/app/shots/.
+3. Protected profile: same project in a protected profile: save/reopen keeps the sampler plan; scan the isolated data folder and shared cache for plaintext copies of the sample or patch (must find none). Done when: check or unit output quoted; if the scan is not automatable, state it as unverified.
+4. Play and Mix as WAV use the relinked zone (non-silent peak). Done when: harness output quoted with the peak value.
+5. Help: add a screenshot of the Relink state to docs/help/music/images/ via `npm run help:shot -- <shot> <dest>` (add the script if it is missing) and reference it from docs/help/music/sampler.md.
+6. Final checkpoint: `npm test` and `npm run build` once; update docs/HANDOFF.md and docs/CHECKLIST.md only if the whole D11 acceptance is now met, otherwise leave them and say so in the report.
+
+## Commit rule
+One commit per checkpoint on develop, subject `1.6.8 DAW: DAW-D11b cpN ... (Claude)`. Write the report to planning/reports/DAW-D11b.md with real command output. Run `qa-engineer` only if the whole D11 stage is being closed.

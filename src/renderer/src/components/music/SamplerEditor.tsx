@@ -47,7 +47,7 @@ export function SamplerEditor({ track, section, onError }: { track: MusicTrack; 
   const relinkSample = async (i: number): Promise<void> => {
     setBusy(true)
     try {
-      const files = await window.api.pickFiles('audio')
+      const files = await window.api.pickFiles('sampleRelink')
       if (!files.length) return
       const reply = (await window.api.audio.playback.importRefs({ refs: files.slice(0, 1), playhead: musicPlayhead(), sampleRate: section.sampleRate })) as ImportReply | undefined
       const it = reply?.items?.[0]

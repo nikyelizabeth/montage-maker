@@ -144,7 +144,7 @@ const api = {
   recoverSession: (recoveryKey: string, next: string): Promise<SessionData | LockedSession | { error: string } | null> =>
     ipcRenderer.invoke('session:recover', recoveryKey, next),
 
-  pickFiles: (kind: 'media' | 'audio'): Promise<string[]> => ipcRenderer.invoke('media:pickFiles', kind),
+  pickFiles: (kind: 'media' | 'audio' | 'sampleRelink'): Promise<string[]> => ipcRenderer.invoke('media:pickFiles', kind),
   pickFolder: (): Promise<string[]> => ipcRenderer.invoke('media:pickFolder'),
   startScan: (paths: string[], recursive: boolean): Promise<number> => ipcRenderer.invoke('scan:start', paths, recursive),
   cancelScan: (scanId: number): Promise<void> => ipcRenderer.invoke('scan:cancel', scanId),
