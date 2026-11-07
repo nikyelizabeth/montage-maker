@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Toolbar } from '../ui'
 import { matchesEvent, parseAccelerator, type Accelerator } from '../../../shared/accelerator'
 import { COMMANDS } from '../../../shared/commands'
 import { isProtectedPath } from '../../../shared/library'
@@ -1181,19 +1182,24 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
           )}
         </div>
         <div className="player-controls">
-          <button title="Previous item (Page Up or P)" aria-label="Previous item" disabled={shuffle ? history.current.length === 0 : index <= 0 && !(repeatAll && items.length > 1)} onClick={actions.previous}>⏮</button>
-          <button title={step.tip} aria-label="Previous frame" disabled={!step.ok} onClick={actions.stepBack}>◀|</button>
-          <button title={step.tip} aria-label="Next frame" disabled={!step.ok} onClick={actions.stepForward}>|▶</button>
-          {timed && (
-            <>
-              <button className="primary" title="Play or pause (Space)" aria-label={playing ? 'Pause' : 'Play'} onClick={actions.playPause}>{playing ? '⏸' : '▶'}</button>
-              <button title="Stop: back to the start and free the file (X)" aria-label="Stop" onClick={actions.stop}>⏹</button>
-            </>
-          )}
-          <button title="Next item (Page Down or N)" aria-label="Next item" disabled={shuffle || repeatAll ? items.length < 2 : index >= items.length - 1} onClick={actions.next}>⏭</button>
-          <button title="Repeat all: start the queue again after the last item (R)" aria-label="Repeat all" aria-pressed={repeatAll} className={repeatAll ? 'active' : ''} onClick={actions.repeatAll}>🔁 All</button>
-          <button title="Shuffle: play the items in random order, each once per round (Shift+S)" aria-label="Shuffle" aria-pressed={shuffle} className={shuffle ? 'active' : ''} onClick={actions.shuffle}>🔀</button>
-          <button title="Show or hide the queue list (Q)" aria-label="Queue" aria-pressed={showQueue} className={showQueue ? 'active' : ''} onClick={actions.queue}>☰ Queue</button>
+          <Toolbar
+            label="Player transport"
+            items={[
+              { id: 'prev', label: 'Previous item', icon: '⏮', shortcut: 'Page Up', group: 'nav', disabled: shuffle ? history.current.length === 0 : index <= 0 && !(repeatAll && items.length > 1), run: actions.previous },
+              { id: 'frame-back', label: 'Previous frame', icon: '◀|', hint: step.tip, group: 'nav', disabled: !step.ok, run: actions.stepBack },
+              { id: 'frame-fwd', label: 'Next frame', icon: '|▶', hint: step.tip, group: 'nav', disabled: !step.ok, run: actions.stepForward },
+              ...(timed
+                ? [
+                    { id: 'play', label: playing ? 'Pause' : 'Play', icon: playing ? '⏸' : '▶', shortcut: 'Space', group: 'play', run: actions.playPause },
+                    { id: 'stop', label: 'Stop', icon: '⏹', shortcut: 'X', hint: 'back to the start and free the file', group: 'play', run: actions.stop }
+                  ]
+                : []),
+              { id: 'next', label: 'Next item', icon: '⏭', shortcut: 'Page Down', group: 'play', disabled: shuffle || repeatAll ? items.length < 2 : index >= items.length - 1, run: actions.next },
+              { id: 'repeat-all', label: 'Repeat all', icon: '🔁 All', shortcut: 'R', hint: 'start the queue again after the last item', group: 'mode', pressed: repeatAll, run: actions.repeatAll },
+              { id: 'shuffle', label: 'Shuffle', icon: '🔀', shortcut: 'Shift+S', hint: 'play the items in random order, each once per round', group: 'mode', pressed: shuffle, run: actions.shuffle },
+              { id: 'queue', label: 'Queue', icon: '☰ Queue', shortcut: 'Q', hint: 'show or hide the queue list', group: 'mode', pressed: showQueue, run: actions.queue }
+            ]}
+          />
           {!timed && (
             <select title="Move on to the next item by itself after this many seconds (pictures and GIFs)" aria-label="Slide time" value={slide ?? ''} onChange={(e) => setSlide(e.target.value ? Number(e.target.value) : null)}>
               {SLIDE_SECONDS.map((s) => (
