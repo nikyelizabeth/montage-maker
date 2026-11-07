@@ -4,6 +4,8 @@ Development MIDI composition: [Piano roll](music/piano-roll.md) and [first MIDI 
 
 Development controller data: [Controller lane and event list](music/controllers.md), including bounded SysEx7 payload editing. No native output, recording, MIDI2 or MPE is claimed.
 
+Video projects: [Restore from backup](video/restore-from-backup.md) recovers an earlier automatic backup as a new copy.
+
 Diagnostics: [Report a problem](report-a-problem.md) builds a local, reviewable zip; nothing is uploaded.
 
 Help describes actual tested behavior. A new/changed user-visible feature is not done until its current help page ships, with real app-harness screenshots where relevant. A pure model or unavailable control gets a clear limit, never fictional usage instructions. Every newly possible creator journey stage also needs a tutorial using the journey fixtures.
