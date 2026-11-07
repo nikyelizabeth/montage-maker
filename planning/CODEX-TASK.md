@@ -1,32 +1,31 @@
 ﻿## STATE (updated 2026-11-07 by Claude)
-Last commit: B1 part 1 (dialogs/menus/toast tokens) on top of 3b4e2e08
-Done: A1-A4, B1 part 1 (modal, menu, toast, recovery bar, locked card use shared tokens; appearance test 18/18, typecheck clean). Remainder moved to queue/3435h1b.
-Next action: closed as partial; follow-up 3435h1b does remaining shell token pass + screenshots.
+Last commit: see git log (B1 cp1 tokens)
+Done: cp1 (lock banner and Home tile radii now tokens; typecheck + appearance.test.ts 18/18 pass)
+Next action: follow-up 3435h1b2 covers cp2 (harness screenshots) and cp3 (privacy harness, full npm test, build).
 Failing: none
-Files in progress (uncommitted): none (other dirty planning/ files pre-existed)
+Files in progress (uncommitted): none
 
 # Task
 
 Status: done
 Model: sonnet
-Id: UX-app-wide-design-standard-b
+Id: UX-app-wide-design-standard-b2
 Release: 1.6.8
 Lane: A
-Size: large
-Depends: UX-app-wide-design-standard (A1 done, commit bb1a7cb8)
-Owns: src/renderer (styles.css tokens, appearance, AppearanceSettings, shell screens), src/shared/theme.ts, src/shared/appearance.ts + test/appearance.test.ts, src/main (window background/title-bar colours only), docs/help, planning/app/checks, docs/spec
-Must-not-touch: native/, export/render pipeline, security/encryption logic (visuals of lock/login screens only), saved project data (only UI prefs)
+Size: medium
+Depends: UX-app-wide-design-standard-b (A1-A4 done, B1 CSS part done)
+Owns: src/renderer (styles.css, shell screens), docs/help, planning/app/checks, docs/spec
+Must-not-touch: native/, export/render pipeline, security/encryption logic (visuals only), saved project data
 
 ## Goal
-Finish slice A and do slice B of planning/CODEX-TASK.md (original text: UX-app-wide-design-standard). A1 is committed: themes mirage/studio/hardware/light/gray/pink + system in `src/shared/appearance.ts` (`SKIN_SURFACES`, `resolveSkin`, `skinBase`), `data-skin` CSS blocks in styles.css, AA contrast + parity test.
+Finish B1 of UX-app-wide-design-standard-b. Done in b: modal, menu, toast, recovery bar, project-locked card use the shared radius/elevation/scrim/surface tokens (styles.css). Owed: A2 screenshots, B1 screenshots, remaining shell surfaces.
 
 ## Checkpoints
-1. A2 Settings > Appearance live previews of each theme (swatch card per theme from `SKIN_SURFACES`, no new raw colours). Done when: test asserts a preview per `THEME_MODES` entry + screenshots of Settings in all themes.
-2. A3 High-contrast Mirage variant (`forced-colors` and a pref), reduced-motion turns off counter glow/animations, counter font switch (plain). Done when: test/appearance.test.ts covers them.
-3. A4 Mirage pink default accent #FF4F9A for users who never chose an accent (keep any saved accent); token for counter display style, type scale, spacing, radius, elevation; "every theme defines every token" test extended to them. Done when: tests pass.
-4. B1 Shell restyle: top bar/workspace switcher, login/profile picker, lock screen, decoy/Private Browsing indicators (visuals only), Home, Settings, dialogs, menus, toasts, Command search. Done when: harness screenshots in Mirage + one other theme at 1280x800 and 4K; privacy harness passes.
+1. Restyle the remaining shell surfaces with tokens only (top bar and workspace switcher, login/profile picker, lock screen incl. decoy and Private Browsing indicators, Home tiles, Settings panels, Command search): replace raw px radius/shadow/rgba with `--radius-*`, `--elevation-*`, `--scrim`, `--space-*`. Done when: `node --import ./test/ts-hooks.mjs --test test/appearance.test.ts` and typecheck pass.
+2. Harness screenshots via `planning/hw.ps1` (new check in planning/app/checks): Mirage + one other theme at 1280x800 and 4K for Settings > Appearance, Home, login/lock, a dialog, a menu, a toast, Command search. Done when: PNGs exist in planning/app/shots and are copied with `npm run help:shot` for docs/help/settings.
+3. Privacy harness passes (existing privacy check), then full `npm test` and `npm run build` once before the last commit.
 
 ## Manager decisions (already made)
-- `data-theme` stays light|dark (base); `data-skin` holds the concrete theme. Legacy stored `dark` migrates to `mirage`; default is `mirage`.
-- Visual alignment only; no behaviour change; existing tests/harness unchanged.
-- Report: planning/reports/UX-app-wide-design-standard-b.md. Typecheck + relevant tests per checkpoint; full npm test once before the last commit.
+- Visual alignment only; no behaviour change.
+- Tokens come from src/ui/tokens.css (generated); do not add raw colours.
+- Report: planning/reports/UX-app-wide-design-standard-b.md (extend).
