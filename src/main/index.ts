@@ -138,10 +138,15 @@ import { stopAudioService } from './audioService'
 import { flushMidiBeforeRevocation, hasMidiFlusher } from './midiLockFlush'
 import { bumpProjectGeneration } from './projectGeneration'
 import { registerMidiCaptureIpc } from './midiCaptureIpc'
+import { MidiCaptureHost } from './midiCaptureHost'
+import { planMidiTake, sectionHasMidiTrack } from './midiCapturePlan'
+import { createHash, randomUUID } from 'node:crypto'
+import { projectGeneration } from './projectGeneration'
+import { currentRecordingProtection, selectedMidiInputs } from './audioIpc'
 import { registerAudioIpc, setRecordingIdleListener, setRecordingProjectDomain, stopRecordingSafely, withIdleRecording, withStoppedRecording } from './audioIpc'
 import { ProjectLifetime } from './projectLifetime'
 import { audioMigrationFailure, audioOriginals, domainOwnsAudio, pendingAudioProjects, queueMusicAudio, removeAudioOriginals, serializeAudioProtection, setAudioMigrationGate } from './audioProtectionMigration'
-import { cancelRenders, registerAudioPlaybackIpc, resetPlayback } from './audioPlaybackIpc'
+import { cancelRenders, midiCaptureSources, registerAudioPlaybackIpc, resetPlayback } from './audioPlaybackIpc'
 import { closeTextWorker,FONT_EXTS, forgetTextWorker, readFontFile } from './textRender'
 import { benchProgress, cancelBenchmark, initBenchmark, lastBenchmark, loadBenchmarkHint, runBenchmark } from './benchmark'
 import { detectHardware, flushHardwareCache, getHardware } from './hardware'
@@ -301,6 +306,7 @@ import {
   setPolicy,
   setPrimary,
   setQuestions,
+  lockEpoch,
   unlock,
   verifyAuth
 } from './security'
@@ -586,11 +592,16 @@ async function sendPendingProject(): Promise<void> {
   }
 }
 
+/** Main-owned identity of the open project for MIDI takes: a path hash for an opened file, a fresh random id after the window
+ * reports a new/closed project (never shown to or chosen by the window). */
+let midiProjectToken: string | null = null
+
 /** Protected project files that asked for their password; only these can be unlocked by path. */
 const lockedFiles = new Set<string>()
 
 async function openProjectFile(file: string): Promise<OpenedProject | LockedProjectFile> {
   bumpProjectGeneration() // a take started on the previous project must fail closed (DAW-D3)
+  midiProjectToken = createHash('sha256').update(path.resolve(file).toLowerCase()).digest('hex').slice(0, 32)
   try {
     return await openedProject(file, await readProject(file))
   } catch (err) {
@@ -1665,9 +1676,32 @@ function registerIpc(): void {
   handle('flags:get', () => ({ musicStudio: FLAGS.musicStudio === true }))
   registerAudioIpc(handle)
   registerAudioPlaybackIpc(handle)
-  // DAW-D3 cp1c: MIDI take intents. The host is not constructed yet (cp1c2 wires plan/scope/lock epoch), so recording stays refused
-  // and hidden; a project-change signal still bumps the generation so any future take fails closed.
-  registerMidiCaptureIpc(handle, { enabled: () => false, host: () => null, onProjectChanged: () => { bumpProjectGeneration() } })
+  // DAW-D3 cp1c2b: the production MIDI capture host. Everything it needs (routes, tempo, clock position, project identity, lock
+  // epoch, protection scope) is resolved here in main; the window only names intents and track ids. Available only behind musicStudio.
+  let midiHost: MidiCaptureHost | null = null
+  const getMidiHost = (): MidiCaptureHost | null => {
+    if (!FLAGS.musicStudio) return null
+    midiHost ??= new MidiCaptureHost({
+      service: () => midiCaptureSources.service(),
+      engine: midiCaptureSources.engine,
+      transport: () => midiCaptureSources.transport(),
+      projectGeneration,
+      projectToken: () => (midiProjectToken ??= randomUUID()),
+      unlocked: () => !isLocked(),
+      lockEpoch,
+      scope: currentRecordingProtection,
+      hasMidiTrack: () => sectionHasMidiTrack(midiCaptureSources.section()),
+      plan: (armed) => planMidiTake(midiCaptureSources.section(), selectedMidiInputs(), armed, midiCaptureSources.position()),
+      journalRoot: path.join(app.getPath('userData'), 'midi-takes'),
+      newId: () => randomUUID()
+    })
+    return midiHost
+  }
+  registerMidiCaptureIpc(handle, {
+    enabled: () => FLAGS.musicStudio === true,
+    host: getMidiHost,
+    onProjectChanged: () => { bumpProjectGeneration(); midiProjectToken = randomUUID() }
+  })
   handle('ops:policy', async () => ({ allowProtected: await aiAllowsProtected() }))
   handle('assistant:status', () => assistantStatus())
   // One assistant: the model answers and, where it fits, proposes a batch; the editor dry-runs it and the person approves

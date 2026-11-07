@@ -146,6 +146,9 @@ let needsNewSecret = false
 let decoy = false
 /** Counts locks, so an unlock that was still working when one arrived does not leave the app open. */
 let lockSeq = 0
+let unlockSeq = 0
+/** Changes on every lock and every unlock: a MIDI take granted in one epoch fails closed in any other (DAW-D3). */
+export const lockEpoch = (): number => lockSeq + unlockSeq
 let lastActivity = now()
 /** In-session checks (Security page, section locks, Browser reveal) have their own delay and never disable the PIN or wipe. */
 let authFailures = 0
@@ -609,6 +612,7 @@ async function completeUnlock(key: Buffer, method: UnlockMethod, secret: string,
   closeNow = closeDue(vault.projectClose, vault.access.lockedAt, t)
   dataKey = key
   locked = false
+  unlockSeq++
   needsNewSecret = method === 'recovery' || method === 'questions'
   lastActivity = t
   authFailures = 0

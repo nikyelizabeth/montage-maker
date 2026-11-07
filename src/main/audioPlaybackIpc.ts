@@ -121,8 +121,9 @@ function playback(): { s: PlaybackSession } | { error: string } {
     svc.addEventListener((e) => {
       if (e.name !== 'transportState') return
       const v = validateTransportState(e.data)
-      if (v.ok) g.push(v.value)
+      if (v.ok) { lastTransport = v.value; g.push(v.value) }
     })
+    lastTransport = null
     session = new PlaybackSession(svc, new AudioEngineSession(svc), new ClipPump(svc, { bin: FFMPEG }), resolveMedia)
     void live?.stop()
     const eng = session.engine
@@ -140,12 +141,26 @@ function playback(): { s: PlaybackSession } | { error: string } {
 let live: LiveInstruments | null = null
 let liveSection: MusicSection | null = null
 let bouncesRunning = 0
+/** DAW-D3: main's own view of the transport and of the section last synced by the editor; the MIDI capture host reads these
+ * (the renderer never supplies routes, tempo or position). Cleared with the session on lock/logout/quit. */
+let lastTransport: TransportState | null = null
+let lastSyncedSection: MusicSection | null = null
+export const midiCaptureSources = {
+  /** Status-only: never creates the service or the session (video-only projects stay service-free). */
+  service: (): AudioService | null => session?.service ?? null,
+  engine: { get passId(): number { return session?.engine.passId ?? -1 } },
+  transport: (): 'stopped' | 'playing' => (lastTransport?.playing ? 'playing' : 'stopped'),
+  position: (): number => lastTransport?.samplePosition ?? 0,
+  section: (): MusicSection | null => lastSyncedSection
+}
 
 /** Lock, logout, quit: drop the session (the service itself is stopped by `stopAudioService`). */
 export function resetPlayback(): void {
   void live?.stop()
   live = null
   liveSection = null
+  lastTransport = null
+  lastSyncedSection = null
   void closeProtectedAudioReaders()
   session?.pump.dispose()
   gate?.dispose()
@@ -327,6 +342,7 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
     // A new graph retires the instrument host (the service does the same on setGraph); play starts a fresh one.
     await live?.stop()
     liveSection = instrumentsOn() && hasInstrumentClips(m.section) ? m.section : null
+    lastSyncedSection = m.section
     return s.sync(m.section, refs)
   }))
 
