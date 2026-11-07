@@ -1,4 +1,5 @@
 import { Switch } from '../ui'
+import { Dialog } from '../ui/Dialog'
 import { AppearanceSettings } from './AppearanceSettings'
 import { AccessibilitySettings } from './AccessibilitySettings'
 import { OnlineAssistantSettings } from './OnlineAssistantSettings'
@@ -38,9 +39,14 @@ interface Props {
 
 export function PreferencesDialog({ ui, onChange, onRestoreWorkspace, background: bg, onBackground, encrypted, onCloudEnabled, backupKeep, onBackupKeep, onClose }: Props): React.JSX.Element {
   return (
-    <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
-      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="prefs-title" style={{ maxHeight: "90vh", overflowY: "auto" }}>
-        <h2 id="prefs-title">Preferences</h2>
+    <Dialog
+      title="Preferences"
+      size="L"
+      onClose={onClose}
+      actions={
+        <button onClick={onClose}>Close</button>
+      }
+    >
         <AppearanceSettings ui={ui} onChange={onChange} />
         <AccessibilitySettings ui={ui} onChange={onChange} />
         <label className="field">
@@ -294,12 +300,6 @@ export function PreferencesDialog({ ui, onChange, onRestoreWorkspace, background
           <input type="number" min={COUNTDOWN_MIN} max={COUNTDOWN_MAX} value={bg.countdown} onChange={(e) => onBackground({ ...bg, countdown: Math.min(COUNTDOWN_MAX, Math.max(COUNTDOWN_MIN, Number(e.target.value) || 60)) })} />
         </label>
         <OnlineAssistantSettings onEnabled={onCloudEnabled} />
-        <div className="modal-actions">
-          <button onClick={onClose} autoFocus>
-            Close
-          </button>
-        </div>
-      </div>
-    </div>
+    </Dialog>
   )
 }
