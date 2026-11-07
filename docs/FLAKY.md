@@ -17,6 +17,19 @@ The original docs audit declared no new flaky tests; the D5 observation above is
 
 ## MT-code-health-flaky continuation (Codex, 2026-11-06)
 
+PQ-8 dependency refresh recurrence (Agent: Codex, 2026-11-06): the full native
+suite under `planning/hw.ps1 test-native` failed the WASAPI device-list
+assertion at `test/native/audioServiceNative.test.ts:77`, `assert.ok(l.ok)`:
+`tests 48 / pass 47 / fail 1 / skipped 0` (43121.5947 ms).
+Evidence: `planning/pq8-native-tests.log`. This occurred under the hardware
+lock; the earlier contention hypothesis is not established and this issue
+remains open for native audio/QA maintainers before the 1.6.7 QA gate. No test,
+assertion, timeout or production code was changed or quarantined.
+The unchanged serialized full rerun passed `tests 48 / pass 48 / fail 0 /
+skipped 0` (38674.2597 ms), including the Odyssey output at 44.1/48 kHz.
+Evidence: `planning/pq8-native-rerun.log`. The first failure remains unresolved;
+this refresh does not clear the release QA gate.
+
 Source review corrects one hypothesis above: both peak-store `put` implementations
 already **await** `sweep`; asynchronous stale-entry removal is not established as
 the cause. `readableFromEncrypted` awaits reader closure in its generator's

@@ -6,7 +6,7 @@ Rules: pin/refresh within current majors only; never auto-accept breaking or sec
 ## Bundled engines (checked 2026-11-06 by `npm run audit:release`)
 | Component | Version | Source |
 |---|---|---|
-| Electron | 45.1.0 | npm devDependency `^45.1.0` |
+| Electron | 45.2.3 | npm devDependency `^45.2.3`; Chromium 156.0.8078.80, Node 24.22.2 |
 | FFmpeg binary | release tag b6.1.1 | npm `ffmpeg-static` 5.3.0 |
 | sharp | 0.35.5 | npm dependency |
 | libvips | 8.18.7 (`sharp.versions.vips`) | bundled in `@img/sharp-win32-x64` |
@@ -19,6 +19,10 @@ electron-updater ^6.8.11, ffmpeg-static ^5.3.0, ffprobe-static ^3.1.0, hash-wasm
 | Date | Scope | Result |
 |---|---|---|
 | 2026-11-06 | `npm audit --omit=dev` | 0 vulnerabilities (info/low/moderate/high/critical all 0) |
+| 2026-11-06 | PQ-8 refresh: `npm audit --omit=dev` / `audit:release` | 0 production vulnerabilities after install |
+| 2026-11-06 | Full `npm audit` (includes development tools) | 6 moderate, 0 high/critical: minimatch GHSA-g3hv-75wg-m249 and five affected packaging ancestors; development dependency tree, absent from production audit. No force-fix or major downgrade applied. |
+| 2026-11-06 | Electron release notes 45.2.0 through 45.2.3 | Reviewed before refresh: upstream Chromium/V8 fixes, Chromium/Node updates and window/CSS fixes; 45.2.3 includes upstream FFmpeg fixes. This is not a complete vendor-advisory clearance for release QA. |
+| 2026-11-06 | JUCE latest release | Official latest is 9.0.5, matching vendored version; no refresh available. |
 
 Add a row each time the gate is run for a release. Advisories for Electron/FFmpeg/libvips/JUCE are not covered by npm audit: check the vendor release notes manually and record them here.
 
@@ -26,3 +30,9 @@ Add a row each time the gate is run for a release. Advisories for Electron/FFmpe
 | Date | Change |
 |---|---|
 | 2026-11-06 | Baseline recorded; no dependency was upgraded in this step (refresh within current majors still to do: `npm outdated` was not runnable in the unattended session). |
+| 2026-11-06 | Agent: Codex. Public npm registry refresh: Electron 45.1.0 -> 45.2.3, Vite 8.3.5 -> 8.3.6, @vitejs/plugin-react 6.1.2 -> 6.2.1. All three remain MIT in both old/new lockfile metadata and registry responses; no licence changes or new packages. Integrity hashes committed in package-lock.json. |
+| 2026-11-06 | `deps:outdated` after refresh reports only @babel/parser 7.29.12 -> 8.1.0; major upgrade deferred to a separate planned upgrade. FFmpeg/sharp and other direct npm packages have no wanted update. JUCE stays 9.0.5. |
+
+Refresh sources: [Electron 45.2.0](https://releases.electronjs.org/release/v45.2.0), [45.2.1](https://releases.electronjs.org/release/v45.2.1), [45.2.2](https://releases.electronjs.org/release/v45.2.2), [45.2.3](https://releases.electronjs.org/release/v45.2.3), [JUCE 9.0.5](https://github.com/juce-framework/JUCE/releases/tag/9.0.5), [minimatch advisory](https://github.com/advisories/GHSA-g3hv-75wg-m249).
+
+Codex decision: retain the existing FFmpeg binary/export defaults and JUCE licence arrangement. No codec/build/licence switch is part of this refresh. Release QA still owes the complete Electron/FFmpeg/libvips/JUCE advisory assessment; EN-10 inventory/policy and PQ-9 budgets remain in the original task.
