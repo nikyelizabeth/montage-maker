@@ -109,6 +109,19 @@ export function canArm(t: { hasInput: boolean; deviceOpen: boolean }): ArmCheck 
   return { ok: true, reason: null }
 }
 
+/**
+ * MX-1c: what a mixer strip shows for record arm. `ordinal` is the strip's position among the audio tracks (input N records to the
+ * N-th audio track). `null` = recording is not available, so the strip shows no record controls. A disabled arm always carries its reason.
+ */
+export interface StripArm { inputLabel: string | null; armed: boolean; enabled: boolean; reason: string | null }
+export function stripArm(ordinal: number, rec: { available: boolean; deviceInputs: number; tracks: readonly { armed: boolean }[] } | null): StripArm | null {
+  if (!rec || !rec.available) return null
+  const input = rec.tracks[ordinal]
+  const check = canArm({ hasInput: input !== undefined, deviceOpen: rec.deviceInputs > 0 })
+  const reason = check.ok ? null : check.reason === 'no device' ? 'No audio input is open. Choose an input in device setup.' : 'No input is set up for this track. Use Set up inputs under the mixer.'
+  return { inputLabel: input !== undefined ? `Input ${ordinal + 1}` : null, armed: input?.armed === true, enabled: check.ok, reason }
+}
+
 // ---- meters ---------------------------------------------------------------------------------------------------------
 
 export const PEAK_HOLD_MS = 1500

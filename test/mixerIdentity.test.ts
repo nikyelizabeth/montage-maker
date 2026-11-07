@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { applyMusicCommand, emptyMusicSection, type MusicCommand, type MusicSection } from '../src/shared/music/model'
+import { stripArm } from '../src/shared/music/recording'
 import { TRACK_ICONS, trackIconGlyph } from '../src/shared/musicUi'
 
 // MX-1c cp1: strip name, colour and icon are single commands on the track model (one history entry each).
@@ -25,6 +26,19 @@ test('a bad colour or an unknown icon is refused and changes nothing', () => {
   const s = base()
   assert.equal(applyMusicCommand(s, { op: 'setTrack', id: 'a', color: 'red' }).ok, false)
   assert.equal(applyMusicCommand(s, { op: 'setTrack', id: 'a', icon: 'nope' }).ok, false)
+})
+
+test('cp2: strip arm follows the recorder status and a disabled arm shows its reason', () => {
+  assert.equal(stripArm(0, null), null, 'recording unavailable: no record controls')
+  assert.equal(stripArm(0, { available: false, deviceInputs: 2, tracks: [] }), null)
+  const noDevice = stripArm(0, { available: true, deviceInputs: 0, tracks: [] })
+  assert.equal(noDevice?.enabled, false)
+  assert.match(noDevice?.reason ?? '', /No audio input is open/)
+  const noInput = stripArm(1, { available: true, deviceInputs: 2, tracks: [{ armed: false }] })
+  assert.equal(noInput?.enabled, false)
+  assert.match(noInput?.reason ?? '', /Set up inputs/)
+  const ok = stripArm(1, { available: true, deviceInputs: 2, tracks: [{ armed: false }, { armed: true }] })
+  assert.deepEqual(ok, { inputLabel: 'Input 2', armed: true, enabled: true, reason: null })
 })
 
 test('rename is one command and every offered icon is accepted by the model', () => {

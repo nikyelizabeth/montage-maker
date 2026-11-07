@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import type { MusicSection } from '../../../../shared/music/model'
 import { MASTER_OUTPUT, MAX_GAIN_DB, MIN_GAIN_DB, OUTPUT_TARGET_TYPES, SEND_TRACK_TYPES } from '../../../../shared/music/model'
+import { stripArm } from '../../../../shared/music/recording'
+import { useRecStrips } from '../../store/recStrips'
 import { dbLabel, TRACK_COLORS, TRACK_ICONS, trackIconGlyph } from '../../../../shared/musicUi'
 import { groupGains } from '../../../../shared/mixerFeel'
 import { musicCommand } from '../../store/musicEdits'
@@ -153,7 +155,9 @@ function StripMeters({ id, name }: { id: string; name: string }): React.JSX.Elem
 
 interface FaderGesture { starts: Record<string, number>; latest: Record<string, number> }
 
-function TrackStrip({ section, track, db, selected, onFader, onFaderEnd }: { section: MusicSection; track: MusicSection['tracks'][number]; db: number; selected: boolean; onFader: (db: number, alt: boolean) => void; onFaderEnd: () => void }): React.JSX.Element {
+function TrackStrip({ section, track, ordinal, db, selected, onFader, onFaderEnd }: { section: MusicSection; track: MusicSection['tracks'][number]; ordinal: number; db: number; selected: boolean; onFader: (db: number, alt: boolean) => void; onFaderEnd: () => void }): React.JSX.Element {
+  const rec = useRecStrips()
+  const arm = track.type === 'audio' ? stripArm(ordinal, rec.available ? { available: true, deviceInputs: rec.status?.deviceInputs ?? 0, tracks: rec.status?.tracks ?? [] } : null) : null
   const [pan, setPan, endPan] = useGesture(track.pan, (v) => musicCommand({ op: 'setTrack', id: track.id, pan: Math.max(-1, Math.min(1, v)) }))
   const [editing, setEditing] = useState(false)
   const nameDone = useRef(false)
@@ -244,6 +248,17 @@ function TrackStrip({ section, track, db, selected, onFader, onFaderEnd }: { sec
           S
         </button>
       </div>
+      {arm ? (
+        <div className="mx-rec" data-testid="mixer-rec" role="group" aria-label={`${track.name} recording`}>
+          <button type="button" className={`mu-toggle t-arm${arm.armed ? ' on' : ''}`} data-testid="mixer-arm" aria-pressed={arm.armed} aria-label={`Record arm ${track.name}`} title={arm.enabled ? 'Record arm' : (arm.reason ?? 'Cannot arm')} disabled={!arm.enabled} onClick={() => void window.api.audio.rec.track(ordinal, { armed: !arm.armed })}>
+            R
+          </button>
+          <select data-testid="mixer-input" disabled aria-label={`Input of ${track.name}`} title={arm.reason ?? 'Inputs follow the audio track order'} value="cur">
+            <option value="cur">{arm.inputLabel ?? 'No input'}</option>
+          </select>
+          {arm.reason ? <p className="muted small" data-testid="mixer-arm-reason">{arm.reason}</p> : null}
+        </div>
+      ) : null}
       <RoutingControls section={section} track={track} />
     </section>
   )
@@ -302,11 +317,12 @@ export function Mixer({ section }: { section: MusicSection }): React.JSX.Element
   return (
     <div className="mixer" data-testid="mixer" role="group" aria-label="Mixer">
       <div className="mx-strips">
-        {section.tracks.map((t) => t.type === 'audio' || t.type === 'bus' || t.type === 'aux' ? (
+        {section.tracks.map((t, idx) => t.type === 'audio' || t.type === 'bus' || t.type === 'aux' ? (
           <TrackStrip
             key={t.id}
             section={section}
             track={t}
+            ordinal={section.tracks.slice(0, idx).filter((x) => x.type === 'audio').length}
             db={levelOf(t.id, t.gainDb)}
             selected={selection.has(t.id)}
             onFader={(db, alt) => faderMove(t.id, db, alt)}
