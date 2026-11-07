@@ -25,16 +25,29 @@ struct HostShared
     std::atomic<uint64_t> routed { 0 }, unknownTrack { 0 }, unsupported { 0 }, lateEvents { 0 }, refusals { 0 }, dispatches { 0 };
 };
 
+// Fixed-size event mailbox shared by live instrument sources (audio thread only: dispatch and render share the callback).
+struct MailboxCore
+{
+    struct Slot { int64_t at = 0; mmmidi::Event event; };
+    std::array<Slot, kMailboxCapacity> box {};
+    uint32_t head = 0, tail = 0;
+    bool full() const noexcept { return tail - head == kMailboxCapacity; }
+    bool empty() const noexcept { return head == tail; }
+    void clear() noexcept { head = tail = 0; }
+    void push (int64_t at, const mmmidi::Event& e) noexcept { box[tail++ & (kMailboxCapacity - 1)] = { at, e }; } // caller checks full()
+    bool frontBefore (int64_t limit) const noexcept { return head != tail && box[head & (kMailboxCapacity - 1)].at < limit; }
+    Slot pop() noexcept { return box[head++ & (kMailboxCapacity - 1)]; }
+};
+
 class LiveSynthSource final : public mmrt::MonoSource
 {
     friend class SourceHost;
-    struct Slot { int64_t at = 0; mmmidi::Event event; };
+    using Slot = MailboxCore::Slot;
     const std::shared_ptr<HostShared> shared;
     const uint32_t track;
     PolySynth synth;
     std::array<float, mmrt::kMaxBlock> right {};
-    std::array<Slot, kMailboxCapacity> box {};
-    uint32_t head = 0, tail = 0; // audio thread only (dispatch and render share the callback)
+    MailboxCore mailbox;
     int64_t nextOutput = 0;
     bool observed = false;
     SourceState state = SourceState::Ready;
@@ -43,20 +56,20 @@ class LiveSynthSource final : public mmrt::MonoSource
         : MonoSource (engine.monoSourceOwner(), engine.sampleRate()), shared (std::move (s)), track (t) {}
     bool fail (SourceState reason, float* output, int n) noexcept
     {
-        state = reason; synth.cancel(); head = tail = 0; std::fill_n (output, n, 0.0f); return false;
+        state = reason; synth.cancel(); mailbox.clear(); std::fill_n (output, n, 0.0f); return false;
     }
     bool push (int64_t at, const mmmidi::Event& e) noexcept
     {
         if (state != SourceState::Ready && state != SourceState::Playing) return false;
-        if (tail - head == kMailboxCapacity) { state = SourceState::MailboxOverflow; synth.cancel(); head = tail = 0; return false; }
-        box[tail++ & (kMailboxCapacity - 1)] = { at, e };
+        if (mailbox.full()) { state = SourceState::MailboxOverflow; synth.cancel(); mailbox.clear(); return false; }
+        mailbox.push (at, e);
         return true;
     }
-    void panic (SourceState reason) noexcept { if (state == SourceState::Ready || state == SourceState::Playing) state = reason; synth.cancel(); head = tail = 0; }
+    void panic (SourceState reason) noexcept { if (state == SourceState::Ready || state == SourceState::Playing) state = reason; synth.cancel(); mailbox.clear(); }
     // Authorized funnel cancel: silence, clear mailbox and bind the new generation without latching.
     void rebind (uint64_t generation) noexcept
     {
-        head = tail = 0;
+        mailbox.clear();
         if ((state == SourceState::Ready || state == SourceState::Playing) && ! synth.rebind (generation)) state = SourceState::DspRefused;
     }
 public:
@@ -73,9 +86,9 @@ public:
             || (observed && context.outputSample != nextOutput)) return fail (SourceState::ClockMismatch, output, n);
         observed = true; nextOutput = context.outputSample + n; state = SourceState::Playing;
         int done = 0;
-        while (head != tail && box[head & (kMailboxCapacity - 1)].at < context.outputSample + n)
+        while (mailbox.frontBefore (context.outputSample + n))
         {
-            const auto slot = box[head++ & (kMailboxCapacity - 1)];
+            const auto slot = mailbox.pop();
             int offset = 0;
             if (slot.at < context.outputSample) shared->lateEvents.fetch_add (1, std::memory_order_relaxed); // apply-and-count
             else offset = int (slot.at - context.outputSample);
