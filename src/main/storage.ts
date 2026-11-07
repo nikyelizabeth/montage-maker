@@ -2,6 +2,8 @@ import { app } from 'electron'
 import { existsSync } from 'node:fs'
 import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
+import { createHash } from 'node:crypto'
+import { DEFAULT_BACKUP_POLICY, planBackupRetention, type BackupEntry, type BackupPolicy } from '../shared/backupPolicy'
 import { writeAtomic } from './atomic'
 import { CUSTOM_THUMB_PREFIX } from '../shared/customThumb'
 import { decryptBuffer, encryptBuffer, isEncryptedBuffer, sealJson, unsealJson } from './crypto'
@@ -102,9 +104,51 @@ async function writeBackup(buf: Buffer, label: string): Promise<string> {
   const sealed = isEncryptedBuffer(buf) ? buf : isEncrypted() ? encryptBuffer(requireKey(), buf) : null
   const out = path.join(backupsDir(), `${stamp}_${label}${sealed ? '.enc' : '.json'}`)
   await writeFile(out, sealed ?? buf)
-  const names = (await readdir(backupsDir())).sort()
+  // only the flat files are the legacy set; the rolling-backup folder is pruned by its own policy
+  const names: string[] = []
+  for (const n of (await readdir(backupsDir())).sort()) if ((await stat(path.join(backupsDir(), n)).catch(() => null))?.isFile()) names.push(n)
   for (const old of names.slice(0, Math.max(0, names.length - BACKUP_KEEP))) await rm(path.join(backupsDir(), old), { force: true })
   return out
+}
+
+/** Rolling project backups (PQ-2): `backups/rolling/<stamp>_<pathhash>.json|.enc`, never carrying the project's name. */
+export const rollingBackupsDir = (): string => path.join(backupsDir(), 'rolling')
+const ROLLING_MIN_GAP_MS = 5 * 60 * 1000
+
+const projectKey = (file: string): string => createHash('sha256').update(path.resolve(file).toLowerCase()).digest('hex').slice(0, 12)
+
+/**
+ * Copies the project file's current bytes (before they are overwritten) into the rolling set, then
+ * prunes that project's set with planBackupRetention. Skipped when the newest copy is under 5 minutes old,
+ * so frequent autosaves do not rotate real history out. Encrypted while encryption is on; protected
+ * project files are copied as is (already sealed). Best effort: never blocks a save.
+ */
+export async function rollingBackupProject(file: string, now = Date.now(), policy: BackupPolicy = DEFAULT_BACKUP_POLICY): Promise<string | null> {
+  try {
+    const buf = await readFile(file).catch(() => null)
+    if (!buf) return null
+    const dir = rollingBackupsDir()
+    await mkdir(dir, { recursive: true })
+    const key = projectKey(file)
+    const list = async (): Promise<BackupEntry[]> => {
+      const out: BackupEntry[] = []
+      for (const n of await readdir(dir)) {
+        if (!n.includes(`_${key}.`)) continue
+        const s = await stat(path.join(dir, n)).catch(() => null)
+        if (s?.isFile()) out.push({ name: n, time: s.mtimeMs, bytes: s.size })
+      }
+      return out
+    }
+    const before = await list()
+    if (before.some((e) => now - e.time < ROLLING_MIN_GAP_MS)) return null
+    const sealed = isEncryptedBuffer(buf) ? buf : isEncrypted() ? encryptBuffer(requireKey(), buf) : null
+    const out = path.join(dir, `${new Date(now).toISOString().replace(/[:.]/g, '-')}_${key}${sealed ? '.enc' : '.json'}`)
+    await writeFile(out, sealed ?? buf)
+    for (const e of planBackupRetention(await list(), now, policy).remove) await rm(path.join(dir, e.name), { force: true })
+    return out
+  } catch {
+    return null
+  }
 }
 
 export async function backupProjectFile(file: string): Promise<string | null> {

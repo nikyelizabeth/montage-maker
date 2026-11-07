@@ -322,6 +322,7 @@ import { draftFrom, initialSetup, normalizeSetup } from '../shared/setup'
 import {
   backupAppFile,
   backupProjectFile,
+  rollingBackupProject,
   backupsDir,
   clearBackups,
   clearThumbnails,
@@ -623,6 +624,7 @@ async function writeProjectTo(file: string, saved: Project, protection: DomainRe
     if (newer) throw new Error(`This file can't be saved over: ${newer} Save the project under another name.`)
     // an older music section format is backed up before the first save in the new one (DAW-B5 migration rule)
     if (old === null || isLegacyProject(old) || musicNeedsMigration((old as { music?: unknown }).music)) await backupProjectFile(file)
+    await rollingBackupProject(file)
   }
   if (protection) await writeProtectedProject(file, project, protection)
   else if (!plain && isEncrypted()) await queueMusicAudio(project, APP_DOMAIN, (next) => writeProjectFile(file, next, false), true, `file:${file}`)
