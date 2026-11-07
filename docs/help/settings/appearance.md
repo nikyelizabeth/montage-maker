@@ -16,6 +16,12 @@ Pick a theme from the **Theme** list or click a card under **Theme previews**. C
 - **Accent colour**: eight presets, or **Your own colour**. A colour too dark to see is refused. The accent colours what is selected or active and the keyboard focus.
 - **Accessibility**: Reduce motion (Follow Windows or on/off), UI scale, colour-blind-safe track colours, High contrast (dark themes) and Plain counter font.
 
+## Search settings
+
+Type in the **Search settings** box at the top of Edit > Preferences (for example "theme", "backups" or "tooltips") to show only the matching settings. Nothing is hidden for good: clear the box, or press Esc in it, to see every section again. A word that matches nothing shows the note "No setting matches … Try a shorter word." instead of a list.
+
+![Preferences with the search box showing the matches for "theme"](images/settings-search-mirage.png)
+
 ## Command search
 
 Press **Ctrl+Shift+P** (or **Help → Command Search…**) to find a command by name; shortcuts are shown beside each entry.

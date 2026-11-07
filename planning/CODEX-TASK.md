@@ -1,33 +1,35 @@
 ﻿## STATE (updated 2026-11-07 by Claude)
-Last commit: (cp1 commit, see git log) 1.6.8 UX-studio-organization-pass-b cp1: Browser and Player menus
-Done: cp1 (Browser + Player menus in menuModel.ts, inventory regenerated, commands/uiReachability/nativeMenu/menuItems/playerKeys tests pass, typecheck clean)
-Next action: cp2 - group Convert/Jobs/Player/Browser toolbars (primary/secondary/advanced) with shared Toolbar/Section; Convert checkbox labels >= 20 px.
+Last commit: see git log (UX-studio-organization-pass-e)
+Done: cp1, cp2, cp3, cp4, cp5
+Next action: none; report at planning/reports/UX-studio-organization-pass-e.md
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
 Model: sonnet
-Id: UX-studio-organization-pass-b
+Id: UX-studio-organization-pass-e
 Release: 1.6.8
 Lane: A
-Size: large
-Depends: UX-studio-organization-pass
-Owns: src/renderer (Convert, Jobs, Player, Browser UI), src/shared/menuModel.ts, test/, planning/app/checks/, docs/help/
-Must-not-touch: native/ audio callback code, export pipeline behaviour
+Size: medium
+Depends: UX-studio-organization-pass-d
+Owns: planning/app/checks/, docs/help/, planning/reports/, test/
+Must-not-touch: native/ audio callback code, export pipeline behaviour, src/renderer layout (unless a measured defect needs a bounded fix)
 
 ## Goal
-Finish what UX-studio-organization-pass left (its Settings search is done, commit see its report). Read planning/reports/UX-studio-organization-pass.md and planning/reports/UI-AUDIT.md section 2 first.
+Finish pass-d checkpoints 2 and 3 (pass-d cp1 Jobs header grouping is committed, 5c1e425e; cp4 inventory ran clean).
 
 ## Manager decisions (already made)
-- Live, Capture, Image and Documents studios do not exist as views yet (UI-AUDIT section 2): nothing to organize; they are covered when they are built. Do not stub them.
-- Settings = the existing Preferences dialog with a search box and ten sections (src/shared/settingsSections.ts). Keep it a dialog.
-- No menu or command is removed; new menus only add entries (aliases keep old paths).
+- Jobs header is grouped with plain `.jobs-toolbar-group` wrappers (primary: title, pop-out, Details; secondary: Performance + budget; advanced: background controls + hint). Do not redo.
+- Live/Capture/Image/Documents studios are not built: do not stub them.
 
 ## Checkpoints
-1. Browser menu (new window, private window, Private Browsing toggle, History) and a Player menu/submenu (Playback / Audio / Compare / Marks / Send-to) in src/shared/menuModel.ts; same command ids and shortcuts. Done when the reachability test from 3435f3 passes and the "Hidden / undiscoverable" Player and Browser counts in UI-FEATURE-INVENTORY.md drop.
-2. Convert, Jobs, Player, Browser: group toolbar by workflow (primary / secondary / advanced) using shared Toolbar/Section components; Convert checkbox labels at least 20 px high. Done when typecheck and the touched tests pass and design:check stays clean.
-3. Efficiency: five most common jobs per surface, clicks before/after in the report (never more than before).
-4. Harness screenshots of Settings (search with a hit and no hit), Convert, Jobs, Player, Browser at 1366x768, 1920x1080, 2560x1440 and 150% scale, Mirage + Light; copy 1-2 per area into docs/help with `npm run help:shot`; add a short Settings search line to the help page.
-5. Report planning/reports/UX-studio-organization-pass-b.md, add new features to UI-FEATURE-INVENTORY.md, Status: done.
+1. Efficiency: five most common jobs per surface (Convert, Jobs, Player, Browser): clicks before (v1.6.7 behaviour from git history) and after. Done when a table is in planning/reports/UX-studio-organization-pass-e.md.
+2. Harness screenshots via `planning/hw.ps1 check planning/app/checks/<x>.mjs` of Settings (search hit and no hit), Convert, Jobs, Player, Browser at 1366x768, 1920x1080, 2560x1440 and 150% scale, Mirage + Light. Done when the shots exist and the Jobs header does not overflow at 1366x768.
+3. Copy 1-2 per area with `npm run help:shot`; add a Settings search line to the help page. Done when the help page references real images.
+4. Verify Convert checkbox label height >= 20 px in the app (measured, quote the number).
+5. `npm run ui:inventory`, report, Status: done.
+
+
+Manager note 2026-11-07 11:06 PT: this is the LAST studio-organization slice (cap reached). Finish what you can in this slice, run the reachability test, commit, and list any studio still not organized in the report and in queue/3435h5-UX-ui-qa-gate.md under "Hand-off from studio organization". Do not create another 3435h4x follow-up.
