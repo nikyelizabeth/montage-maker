@@ -1,32 +1,27 @@
 ﻿## STATE (updated 2026-11-07 by Claude)
-Last commit: see git log (1.6.8 UX-video-efficiency-d cp1)
-Done: cp1 (4 of 12 jobs measured, spec section 9), cp2-4 done in -c
-Next action: none; remaining jobs handed to queue/3435h1
+Last commit: see git log (UX-taskbar-safe-b)
+Done: cp1, cp2 (no gap, no test needed), cp3
+Next action: none, task done
 Failing: none
-Files in progress (uncommitted): none of mine (runner-side planning changes only)
+Files in progress (uncommitted): none
 
 Status: done
 Model: sonnet
-Id: UX-video-efficiency-d
+Id: UX-taskbar-safe-b
 Release: 1.6.8
 Lane: A
-Size: medium
-Depends: UX-video-efficiency-c
-Owns: src/renderer (Video Studio, Music Studio toolbars), test/, planning/app/checks, docs/help, docs/spec
-Must-not-touch: native/, export/render pipeline, project data format
+Size: small
+Depends: none
+Owns: src/renderer (menus, popovers, toasts, docked panels), test/, docs/help, planning/app/checks
+Must-not-touch: native/, export pipeline
 
-## Goal
-Finish UX-video-efficiency-c (see planning/reports/UX-video-efficiency-c.md): cp1 is partly done (ux-click-count.mjs exists, 2 of 12 jobs measured).
+# Follow-up to UX-taskbar-safe (cp1-3, cp5 done; cp4 evidence left)
+
+## Manager decisions (already made)
+- Esc is NOT used to leave fullscreen (spec ux-plan: Esc belongs to Focus preview and dialogs). The exit hint is the header button "Exit fullscreen (F11)"; Preferences text corrected.
+- In-window popovers/context menus/tooltips already clamp to the window via shared/popover.ts placePopover (tested in test/popover.test.ts); the window is placed inside the workArea, so no new placement code is needed unless a check finds a gap.
 
 ## Checkpoints
-1. Extend ux-click-count.mjs: open the Text panel then Add title (job 7), ripple delete (5), transition (6), inspector jobs (8, 9, 11), Music (10). Done when: spec section 8 table lists each as measured or "not reachable" with a reason.
-2. Draggable effects/transitions palette dropping onto timeline clips (applyToRefs; one undo step). Done when: undo test passes and one harness screenshot.
-3. SplitButton entry in the UI gallery (restore ui-gallery.mjs from HEAD if absent) and a harness shot of the Music Studio toolbar at 1280x800. Done when: check passes via planning/hw.ps1.
-4. MusicWorkspace renderer tests; full npm test and npm run build before the last commit.
-
-## Manager decisions
-- Nothing is removed or hidden; if a measured result misses 25%, report it as missed; do not adjust the method.
-- Jobs that need a native dialog or a pointer drag are counted by definition (1 drag) and labelled so.
-
-
-Manager note 2026-11-07 08:10 PT: FINAL video-efficiency slice (cap reached). Required: measured click/keystroke table for all 12 jobs with the in-app counter (old flow vs new), target >=25% fewer overall; if a job misses, fix it or state exactly why. Anything else left goes to queue/3435h1 under "Hand-off from video efficiency" - do not create another 3434x follow-up.
+1. Harness check (one, via planning/hw.ps1 check) with the window maximized and a simulated bottom and left taskbar: toasts (.ui-toasts / .toast), a context menu opened near the bottom-right and the bottom-docked transport/timeline are fully visible. Done when: screenshots saved under planning/app/shots and any overflow found is fixed.
+2. If a gap is found, add a renderer/shared test for it. Done when: test passes (quote output).
+3. Write planning/reports/UX-taskbar-safe.md final audit (table of window paths from cp1) and set Status: done.
