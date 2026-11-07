@@ -27,4 +27,6 @@ At 1440x900 the viewer is about 211 px tall with Large viewer, and the timeline 
 
 ## Not covered yet
 
-DPI scaling (100 to 200 %) of clip text has not been checked for this page, and no comparison against the design mockup has been done (the mockup file is not in the repository).
+**Display scaling (checked).** At 100, 125, 150 and 200 % Windows scaling the Video and Music timelines keep their text readable: the smallest text is 9 px (the Video timeline's "+N hidden" badge and marker names, drawn on its canvas, which stays sharp at every scale), clip names are 10 px, and the toolbar and Music track text are 11 to 12 px. The Music studio's clips are 49 px tall and its lanes 55 px at every scale.
+
+**Design mockup (not compared).** No comparison against the design mockup has been done: the mockup image is not in the repository.
