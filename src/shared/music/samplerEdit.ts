@@ -5,7 +5,8 @@
  */
 import { MAX_SAMPLER_VOICES, MAX_SAMPLER_ZONES } from '../audioProtocol'
 import { samplerFromInstrument, type StoredSampler, type StoredSamplerZone } from './instrumentSampler'
-import { sanitizeSliceMarkers } from './sampleSlices'
+import { equalSlicePoints, MAX_SLICES, onsetSlicePoints, sanitizeSliceMarkers } from './sampleSlices'
+import type { AnalysisData } from './analysis'
 import type { MusicInstrument } from './model'
 
 export type ZonePatch = Partial<Omit<StoredSamplerZone, 'media'>>
@@ -86,6 +87,27 @@ export function setZoneSlices(inst: MusicInstrument, index: number, points: unkn
   if (!(index >= 0 && index < p.zones.length)) return { ok: false, error: 'No such zone.' }
   const markers = sanitizeSliceMarkers(points, totalSamples)
   return updateZone(inst, index, { slices: markers.length > 0 ? markers : undefined })
+}
+
+/** DAW-D13b: equal slice markers, `count` slices (2..MAX_SLICES) across the whole sample. One command = one setInstrument. */
+export function sliceZoneEqual(inst: MusicInstrument, index: number, count: number, totalSamples: number): EditResult {
+  if (!Number.isInteger(count) || count < 2 || count > MAX_SLICES) return { ok: false, error: `Slices must be 2 to ${MAX_SLICES}.` }
+  const points = equalSlicePoints(totalSamples, count)
+  if (points.length === 0) return { ok: false, error: 'The sample is too short to slice.' }
+  return setZoneSlices(inst, index, points, totalSamples)
+}
+
+/**
+ * DAW-D13b: onset slice markers from a REAL analysis only. Onsets are rescaled from the analysis rate to the file's rate. No
+ * analysis (or no onsets) is refused with the reason, so the editor shows it instead of inventing markers.
+ */
+export function sliceZoneOnset(inst: MusicInstrument, index: number, analysis: AnalysisData | null | undefined, totalSamples: number, fileSampleRate: number): EditResult {
+  if (!analysis || !Array.isArray(analysis.onsets) || !(analysis.sampleRate > 0)) return { ok: false, error: 'No analysis yet for this sample.' }
+  const rate = fileSampleRate / analysis.sampleRate
+  const scaled = analysis.onsets.map((s) => Math.round(s * rate))
+  const points = onsetSlicePoints({ ...analysis, onsets: scaled }, totalSamples)
+  if (points.length === 0) return { ok: false, error: 'The analysis found no onsets in this sample.' }
+  return setZoneSlices(inst, index, points, totalSamples)
 }
 
 const NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']
