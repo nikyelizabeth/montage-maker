@@ -3,8 +3,9 @@ import type { MusicClip, MusicSection } from '../../../../shared/music/model'
 import { autoCrossfades, FADE_CURVES, takeLaneRows, type FadeCurve } from '../../../../shared/music/comping'
 import { musicCommand, pickTakeCommand } from '../../store/musicEdits'
 import { waveformColumns } from '../../../../shared/music/waveform'
-import { readEnvelope } from '../../../../shared/music/clipEnvelope'
-import { envelopeLine, pointToPixel } from './envelopeView'
+import { readEnvelope, type EnvPoint } from '../../../../shared/music/clipEnvelope'
+import { envelopeLine, pointToPixel, xToSample, yToDb } from './envelopeView'
+import { addPoint, createEnvelope, deletePoint, envelopeOk, movePoint } from './envelopeEdit'
 import { LevelMeter } from './Strip'
 import { Button } from '../../ui/Button'
 import { Select, TextField } from '../../ui/Fields'
@@ -31,14 +32,65 @@ function peaksOf(ref: string, mediaId: string, channels: number, sampleRate: num
   return p
 }
 
-export function ClipWave({ clip, source, sampleRate }: { clip: MusicClip; source: { ref: string; channels: number; id: string } | undefined; sampleRate: number }): React.JSX.Element {
+export function ClipWave({
+  clip,
+  source,
+  sampleRate,
+  onEnvelope,
+  snap
+}: {
+  clip: MusicClip
+  source: { ref: string; channels: number; id: string } | undefined
+  sampleRate: number
+  /** MX-3b: commits one envelope gesture (null = remove). Absent = the envelope is drawn but not editable. */
+  onEnvelope?: (points: EnvPoint[] | null) => void
+  /** Snaps a timeline sample to the arrangement grid. */
+  snap?: (timelineSample: number) => number
+}): React.JSX.Element {
   const box = useRef<HTMLDivElement>(null)
+  const [draft, setDraft] = useState<EnvPoint[] | null>(null)
+  const [sel, setSel] = useState<number | null>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const [peaks, setPeaks] = useState<Peaks | null>(null)
   const [width, setWidth] = useState(0)
   const [height, setHeight] = useState(48)
 
   const env = readEnvelope(clip.gainEnv, clip.length)
+  const shown = draft ?? env
+
+  /** Pointer position inside the clip as (clip-relative sample snapped to the grid, dB). */
+  const relPos = (e: { clientX: number; clientY: number }): { at: number; db: number } | null => {
+    const el = box.current
+    if (!el || width < 1) return null
+    const rect = el.getBoundingClientRect()
+    const raw = xToSample(e.clientX - rect.left, clip.length, width)
+    const at = snap ? snap(clip.start + raw) - clip.start : raw
+    return { at, db: yToDb(e.clientY - rect.top, height) }
+  }
+
+  /** Drag point `index` of `base`; the draft shows live, pointer-up commits ONE command. */
+  const startDrag = (e: React.PointerEvent, base: EnvPoint[], index: number): void => {
+    const target = e.currentTarget as Element
+    target.setPointerCapture?.(e.pointerId)
+    let latest = base
+    setDraft(base)
+    const move = (ev: PointerEvent): void => {
+      const r = relPos(ev)
+      if (!r) return
+      latest = movePoint(base, index, r.at, r.db, clip.length, 0)
+      setDraft(latest)
+    }
+    const up = (): void => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      window.removeEventListener('pointercancel', up)
+      setDraft(null)
+      if (onEnvelope && envelopeOk(latest, clip.length)) onEnvelope(latest)
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', up)
+  }
 
   useEffect(() => {
     let alive = true
@@ -81,14 +133,81 @@ export function ClipWave({ clip, source, sampleRate }: { clip: MusicClip; source
   }, [peaks, width, height, clip.sourceStart, clip.length])
 
   return (
-    <div ref={box} className="music-clip-wave" data-testid="clip-wave" data-state={!source ? 'missing' : peaks ? 'ready' : 'loading'}>
+    <div
+      ref={box}
+      className="music-clip-wave"
+      data-testid="clip-wave"
+      onPointerDownCapture={(e) => {
+        // Alt+click on a clip without an envelope makes the first two points, flat at the clicked level
+        if (!onEnvelope || !e.altKey || env || e.button !== 0) return
+        e.stopPropagation()
+        const r = relPos(e)
+        if (r) onEnvelope(createEnvelope(clip.length, r.db))
+      }}
+      data-state={!source ? 'missing' : peaks ? 'ready' : 'loading'}>
       <canvas ref={canvas} width={Math.max(1, width)} height={height} data-height={height} />
-      {env && width > 0 && (
-        <svg className="clip-env" data-testid="clip-envelope" data-points={env.length} width={width} height={height} viewBox={`0 0 ${width} ${height}`} aria-hidden="true">
-          <polyline className="clip-env-line" points={envelopeLine(env, clip.length, { width, height }).map((q) => `${q.x.toFixed(1)},${q.y.toFixed(1)}`).join(' ')} />
-          {env.map((p, i) => {
+      {shown && width > 0 && (
+        <svg
+          className={`clip-env${onEnvelope ? ' editable' : ''}`}
+          data-testid="clip-envelope"
+          data-points={shown.length}
+          width={width}
+          height={height}
+          viewBox={`0 0 ${width} ${height}`}
+          aria-hidden={onEnvelope ? undefined : 'true'}
+        >
+          <polyline className="clip-env-line" points={envelopeLine(shown, clip.length, { width, height }).map((q) => `${q.x.toFixed(1)},${q.y.toFixed(1)}`).join(' ')} />
+          {onEnvelope && (
+            <polyline
+              className="clip-env-hit"
+              data-testid="clip-envelope-hit"
+              points={envelopeLine(shown, clip.length, { width, height }).map((q) => `${q.x.toFixed(1)},${q.y.toFixed(1)}`).join(' ')}
+              onPointerDown={(e) => {
+                e.stopPropagation()
+                const r = relPos(e)
+                const added = r && env ? addPoint(env, r.at, r.db, clip.length, 0) : null
+                if (added) {
+                  setSel(added.index)
+                  startDrag(e, added.points, added.index)
+                }
+              }}
+              onDoubleClick={(e) => {
+                e.stopPropagation()
+                onEnvelope(null)
+              }}
+            />
+          )}
+          {shown.map((p, i) => {
             const q = pointToPixel(p, clip.length, { width, height })
-            return <circle key={i} className="clip-env-point" cx={q.x} cy={q.y} r={3} />
+            return (
+              <circle
+                key={i}
+                className={`clip-env-point${sel === i ? ' selected' : ''}`}
+                data-testid="clip-envelope-point"
+                cx={q.x}
+                cy={q.y}
+                r={4}
+                tabIndex={onEnvelope ? 0 : undefined}
+                onPointerDown={(e) => {
+                  if (!onEnvelope || !env) return
+                  e.stopPropagation()
+                  setSel(i)
+                  startDrag(e, env, i)
+                }}
+                onDoubleClick={(e) => {
+                  e.stopPropagation()
+                  onEnvelope?.(null)
+                }}
+                onKeyDown={(e) => {
+                  if (onEnvelope && env && (e.key === 'Delete' || e.key === 'Backspace')) {
+                    e.preventDefault()
+                    e.stopPropagation()
+                    setSel(null)
+                    onEnvelope(deletePoint(env, i))
+                  }
+                }}
+              />
+            )
           })}
         </svg>
       )}

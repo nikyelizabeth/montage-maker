@@ -68,6 +68,8 @@ export const duplicateClipCommand = (clip: MusicClip, newId: string): MusicComma
 export const slipClipCommand = (clip: MusicClip, sourceStart: number): MusicCommand => ({ op: 'slipClip', id: clip.id, sourceStart })
 export const clipGainCommand = (clip: MusicClip, gainDb: number): MusicCommand => ({ op: 'setClipGain', id: clip.id, gainDb })
 export const clipFadesCommand = (clip: MusicClip, fadeIn: number, fadeOut: number): MusicCommand => ({ op: 'setClipFades', id: clip.id, fadeIn, fadeOut })
+/** One envelope gesture = one command (undo name "Edit clip gain envelope"); null points remove the envelope. */
+export const clipEnvelopeCommand = (clip: MusicClip, points: Array<{ at: number; db: number }> | null): MusicCommand => ({ op: 'setClipEnvelope', id: clip.id, points })
 /** True when a timeline sample lies strictly inside the clip (the only place Split at playhead can cut it). */
 export const playheadInsideClip = (clip: MusicClip, at: number): boolean => at > clip.start && at < clip.start + clip.length
 

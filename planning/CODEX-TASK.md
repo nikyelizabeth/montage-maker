@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-07 by Claude)
-Last commit: (see git log) MX-3b cp1 draw
-Done: cp1 code (envelope line+points SVG in ClipWave, envelopeView.ts pure mapping, test/clipEnvelopeView.test.ts 4/4). cp1 screenshot NOT yet taken: no way to create an envelope from the UI until cp2 (decision: alt+click on a clip creates the first point pair at the clicked level; then click on line adds). Take the screenshot after cp2 with a new check planning/app/checks/mx3b-envelope.mjs.
-Next action: cp2 gestures (pure gesture-to-command helpers in components/music/envelopeView.ts or musicEdits.ts, wire into ClipWave pointer events, tests in test/clipEnvelopeEdit.test.ts).
+Last commit: (see git log) MX-3b cp2 gestures
+Done: cp1 code (draw, test/clipEnvelopeView.test.ts 4/4); cp2 (envelopeEdit.ts pure helpers, ClipWave gestures: Alt+click creates, click line adds, drag moves with grid snap + 0.1 dB, Delete on a focused point removes, double-click removes envelope; one setClipEnvelope per gesture; model refuses locked tracks; test/clipEnvelopeEdit.test.ts 6/6). cp1 screenshot still NOT taken: do it with a new check planning/app/checks/mx3b-envelope.mjs (Alt+click a clip, add a point, screenshot to planning/app/shots/).
+Next action: cp3 Inspector "Gain envelope" section (hidden when none) + register music.clipEnvelope.clear in src/shared/commands.ts, add to UI-FEATURE-INVENTORY.md; then the cp1/cp2 harness check + screenshot.
 Failing: none
 Files in progress (uncommitted): none (pre-existing dirty, not mine: planning/CODEX-LOG.md, planning/app/checks/ux-click-count.mjs, planning/queue/3435h5b-UX-ui-qa-gate-b.md deleted, Testing/)
 

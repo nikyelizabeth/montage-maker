@@ -658,6 +658,7 @@ function lockRefusal(s: MusicSection, cmd: MusicCommand): Refusal | null {
   if (cmd.op === 'setTrack') id = LOCKED_REFUSES.some((k) => cmd[k] !== undefined) ? cmd.id : undefined
   else if (cmd.op === 'setSend' || cmd.op === 'removeSend') id = cmd.trackId
   else if (cmd.op === 'setOutput') id = cmd.id
+  else if (cmd.op === 'setClipEnvelope') id = locate(s, cmd.id)?.track.id // MX-3b: the envelope is a level edit
   const t = id === undefined ? undefined : findTrack(s, id)
   return t?.locked === true ? no(`${t.name} is locked. Unlock the strip to change it.`) : null
 }

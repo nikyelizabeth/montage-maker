@@ -9,7 +9,7 @@ import {
 } from '../../../../shared/music/arrangementView'
 import { importAudioRefs, libraryAudioRefs } from '../../store/musicImport'
 import { droppedItems, endDrag } from '../../store/dragPayload'
-import { clipEditKeyAction, musicCommand, runClipEdit } from '../../store/musicEdits'
+import { clipEditKeyAction, clipEnvelopeCommand, musicCommand, runClipEdit } from '../../store/musicEdits'
 import { setSelectedClips, setSelectedTrack, useMusicSelection } from '../../store/musicSelection'
 import { commitMusicLoop, locateMusic, musicLoop, setMusicLoop, useMusicLoop, useMusicPlayhead } from '../../store/musicTransport'
 import { ClipWave, TakeLanesPanel } from './ArrangementLanes'
@@ -454,7 +454,7 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
                           setPreview(null)
                         }}
                       >
-                        <ClipWave clip={{ ...c, ...g }} source={src ? { ref: src.ref, channels: src.channels, id: src.id } : undefined} sampleRate={sr} />
+                        <ClipWave clip={{ ...c, ...g }} source={src ? { ref: src.ref, channels: src.channels, id: src.id } : undefined} sampleRate={sr} snap={snap} onEnvelope={p ? undefined : (pts) => setNote(musicCommand(clipEnvelopeCommand(c, pts)) ?? '')} />
                       </div>
                     )
                   })}
