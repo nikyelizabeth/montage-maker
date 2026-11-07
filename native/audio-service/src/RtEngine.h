@@ -437,12 +437,14 @@ public:
         return s;
     }
 
+    std::atomic<bool> denormalGuard { true }; // FTZ/DAZ during render; tests switch it off to measure the unprotected cost
     std::atomic<double> budgetScale { 1.0 }; // tests: shrink the time budget to provoke overrun counting
 
     // ---------- audio thread ----------
     // Renders n frames of stereo. n of any size; processed in pieces of at most kMaxBlock.
     void render (float* outL, float* outR, int n)
     {
+        mmdsp::ScopedNoDenormals noDenormals (denormalGuard.load (std::memory_order_relaxed)); // MX-0 cp2
         const auto t0 = std::chrono::steady_clock::now();
         int off = 0;
         while (off < n)

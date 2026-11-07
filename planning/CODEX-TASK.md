@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-07 by Claude)
-Last commit: (this commit) MX-0 cp1 double accumulators
-Done: cp1 (RtEngine.h busIn/accL/accR/scratchL/R double; test testDoubleSumming in rt_test.cpp; rt tests ALL PASSED, test:native 50/50)
-Next action: cp2 denormal protection (FTZ/DAZ on audio threads + DSP guards, timing fixture), then cp3-cp7.
+Last commit: 599ed04 MX-0 cp1 double accumulators (cp2 commit follows)
+Done: cp1 (RtEngine.h double accumulators; testDoubleSumming); cp2 (Dsp.h ScopedNoDenormals in Engine::render, Engine::denormalGuard test switch; testDenormals: tail median 134.7us unprotected vs 19.3us protected, max |on-off| 1.17e-38; rt ALL PASSED)
+Next action: cp3 parameter smoothing audit (gain/pan already slew 1/256 per sample; add send/trim smoothing + step-change ramp test), then cp4-cp7.
 Failing: none
 Files in progress (uncommitted): none
 

@@ -23,8 +23,43 @@
 #include <cstdint>
 #include <cstring>
 
+#if defined(__SSE__) || defined(_M_X64) || defined(_M_IX86)
+#include <xmmintrin.h>
+#define MM_HAS_MXCSR 1
+#else
+#define MM_HAS_MXCSR 0
+#endif
+
 namespace mmdsp
 {
+// MX-0 cp2: flush-to-zero + denormals-are-zero for the scope of an audio callback (x86 SSE; restored on exit, so the
+// caller's own floating point state is untouched). Values below ~1e-38 become exact zeros: a decaying filter/reverb tail
+// can never fall into the slow denormal path. No allocation, no locks.
+struct ScopedNoDenormals
+{
+    explicit ScopedNoDenormals (bool on = true) noexcept
+    {
+#if MM_HAS_MXCSR
+        saved = _mm_getcsr();
+        active = on;
+        if (on) _mm_setcsr (saved | 0x8040u); // FTZ (bit 15) | DAZ (bit 6)
+#else
+        (void) on;
+#endif
+    }
+    ~ScopedNoDenormals()
+    {
+#if MM_HAS_MXCSR
+        if (active) _mm_setcsr (saved);
+#endif
+    }
+    ScopedNoDenormals (const ScopedNoDenormals&) = delete;
+    ScopedNoDenormals& operator= (const ScopedNoDenormals&) = delete;
+private:
+    unsigned int saved = 0;
+    bool active = false;
+};
+
 constexpr int kMaxInserts = 6;
 constexpr int kParams = 16;
 constexpr int kMaxLook = 256;                   // limiter look-ahead cap in frames

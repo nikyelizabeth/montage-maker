@@ -637,6 +637,71 @@ static void testDoubleSumming()
     }
 }
 
+// ---- MX-0 cp2: denormal protection ----
+static double medianUs (std::vector<double> v)
+{
+    if (v.empty()) return 0.0;
+    std::nth_element (v.begin(), v.begin() + (long) v.size() / 2, v.end());
+    return v[v.size() / 2];
+}
+
+static void testDenormals()
+{
+    std::printf ("MX-0 cp2: denormal protection (FTZ/DAZ scope, reverb + filter tail timing, identical output)\n");
+    { // the scope flushes denormals and restores the caller's state
+#if MM_HAS_MXCSR
+        volatile float tiny = 1.0e-38f;
+        volatile float before = tiny * 0.25f;
+        CHECK (before != 0.0f, "premise: without the scope 1e-38 * 0.25 is a denormal, not zero");
+        {
+            mmdsp::ScopedNoDenormals g;
+            volatile float inside = tiny * 0.25f;
+            CHECK (inside == 0.0f, "inside the scope the denormal is flushed to zero");
+        }
+        volatile float after = tiny * 0.25f;
+        CHECK (after != 0.0f, "the caller's floating point state is restored");
+#endif
+    }
+    using mmdsp::FxType;
+    auto fx = [] (FxType t, float a, float b, float c) {
+        InsertSpec s; s.type = (uint8_t) t; s.mix = 1.0f;
+        mmdsp::defaultParams (t, s.p.data()); s.p[0] = a; s.p[1] = b; s.p[2] = c;
+        return s;
+    };
+    auto run = [&] (bool guard, std::vector<double>& early, std::vector<double>& tail) {
+        GraphSpec g; g.master = 1.0f;
+        g.tracks.push_back (track ("a", 1.0f, 0.0f, { click (0, 0.9f) }));
+        Engine e; e.setSampleRate (48000.0); Controller c (e);
+        e.denormalGuard.store (guard);
+        CHECK (c.setGraph (g).empty(), "denormal graph");
+        CHECK (c.setInsert ("a", 0, fx (FxType::Reverb, 0.9f, 0.1f, 1.0f)).empty(), "reverb insert");
+        CHECK (c.setInsert ("a", 1, fx (FxType::LowPass, 400.0f, 48.0f, 0.0f)).empty(), "low pass insert");
+        c.play (0);
+        Out o; const int block = 256, blocks = 48000 * 60 / block; // 60 s: the tail decays through the denormal range
+        o.l.resize ((size_t) block * blocks); o.r.resize (o.l.size());
+        for (int b = 0; b < blocks; ++b)
+        {
+            const auto t0 = std::chrono::steady_clock::now();
+            e.render (o.l.data() + (size_t) b * block, o.r.data() + (size_t) b * block, block);
+            const double us = std::chrono::duration<double, std::micro> (std::chrono::steady_clock::now() - t0).count();
+            if (b < 100) early.push_back (us); else if (b > blocks - 400) tail.push_back (us);
+        }
+        return o;
+    };
+    std::vector<double> earlyOn, tailOn, earlyOff, tailOff;
+    Out on = run (true, earlyOn, tailOn);
+    Out off = run (false, earlyOff, tailOff);
+    double worst = 0.0;
+    for (size_t i = 0; i < on.l.size(); ++i) worst = std::max (worst, (double) std::fabs (on.l[i] - off.l[i]));
+    for (size_t i = 0; i < on.r.size(); ++i) worst = std::max (worst, (double) std::fabs (on.r[i] - off.r[i]));
+    bool finite = true; for (float v : on.l) if (! std::isfinite (v)) finite = false;
+    std::printf ("  median block us: guard on early %.1f tail %.1f | guard off early %.1f tail %.1f; max |on-off| %.3g\n",
+                 medianUs (earlyOn), medianUs (tailOn), medianUs (earlyOff), medianUs (tailOff), worst);
+    CHECK (finite, "protected output is finite");
+    CHECK (worst < 1.0e-20, "output is identical with and without the guard (differences only below audibility, < 1e-20)");
+    CHECK (medianUs (tailOn) < std::max (3.0 * medianUs (earlyOn), 50.0), "no CPU spike in the decaying tail with the guard on");
+}
+
 int main (int argc, char** argv)
 {
     if (argc >= 3 && std::string (argv[1]) == "soak") { soak (std::atoi (argv[2])); return 0; }
@@ -656,6 +721,7 @@ int main (int argc, char** argv)
     testRoutingOfflineParity();
     testRoutedInsertUpdates();
     testDoubleSumming();
+    testDenormals();
     std::printf (gFailed == 0 ? "ALL PASSED\n" : "%d FAILED\n", gFailed);
     return gFailed == 0 ? 0 : 1;
 }
