@@ -81,9 +81,11 @@ static int positiveCrossings (const std::vector<float>& v)
 #include "synth_graph_test.h"
 #include "synth_source_test.h"
 #include "source_host_test.h"
+#include "live_sampler_test.h"
 
 int main()
 {
+    testLiveSampler();
     testSynthGraph();
     testSynthSource();
     testSourceHost();
