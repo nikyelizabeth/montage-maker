@@ -12,7 +12,7 @@ import { droppedItems, endDrag } from '../../store/dragPayload'
 import { clipEditKeyAction, musicCommand, runClipEdit } from '../../store/musicEdits'
 import { setSelectedClips, setSelectedTrack, useMusicSelection } from '../../store/musicSelection'
 import { commitMusicLoop, locateMusic, musicLoop, setMusicLoop, useMusicLoop, useMusicPlayhead } from '../../store/musicTransport'
-import { ClipWave } from './ArrangementLanes'
+import { ClipWave, TakeLanesPanel } from './ArrangementLanes'
 import * as projectStore from '../../store/project'
 import { getHeights, putHeights, useTrackHeights } from '../../store/trackHeights'
 import { RULER_H, TRACK_BAND_W, trackSlotVar } from '../../../../shared/timelineVisuals'
@@ -466,6 +466,7 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
           <Playhead sr={sr} pps={pps} />
         </div>
       </div>
+      <TakeLanesPanel section={section} />
       {note && (
         <div className="music-lanes-note" role="status" data-testid="music-lanes-note">
           {note}

@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import type { MusicClip } from '../../../../shared/music/model'
+import type { MusicClip, MusicSection } from '../../../../shared/music/model'
+import { autoCrossfades, FADE_CURVES, takeLaneRows, type FadeCurve } from '../../../../shared/music/comping'
+import { pickTakeCommand } from '../../store/musicEdits'
 import { waveformColumns } from '../../../../shared/music/waveform'
 import { LevelMeter } from './Strip'
 
@@ -75,6 +77,93 @@ export function ClipWave({ clip, source, sampleRate }: { clip: MusicClip; source
   return (
     <div ref={box} className="music-clip-wave" data-testid="clip-wave" data-state={!source ? 'missing' : peaks ? 'ready' : 'loading'}>
       <canvas ref={canvas} width={Math.max(1, width)} height={height} data-height={height} />
+    </div>
+  )
+}
+
+/**
+ * Take lanes and comp editing for recorded takes (DAW-CARRY-3c). Each track with take lanes lists its takes; "Use" picks
+ * a take for its whole range as one undoable "Set comp" step. Comp playback is NOT available yet (3436d gate), so the
+ * panel says so and offers no play control.
+ */
+export function TakeLanesPanel({ section }: { section: MusicSection }): React.JSX.Element | null {
+  const [msg, setMsg] = useState('')
+  const trackIds = [...new Set((section.takeLanes ?? []).map((l) => l.trackId))]
+  if (trackIds.length === 0) return null
+  const sr = section.sampleRate
+  return (
+    <div className="take-lanes" data-testid="take-lanes">
+      {trackIds.map((trackId) => {
+        const track = section.tracks.find((t) => t.id === trackId)
+        const comp = (section.comps ?? []).find((c) => c.trackId === trackId)
+        const rows = takeLaneRows(section, trackId)
+        const fades = comp ? autoCrossfades(comp.regions, comp.fadeLength, comp.fadeCurve) : []
+        const pick = (takeId: string, start: number, end: number): void => setMsg(pickTakeCommand(trackId, takeId, start, end) ?? '')
+        return (
+          <section key={trackId} className="take-track" data-testid={`take-track-${trackId}`}>
+            <h4>{track?.name ?? trackId} takes</h4>
+            {rows.map((row) => (
+              <ul key={row.laneId} className="take-lane" data-testid={`take-lane-${row.laneId}`}>
+                {row.takes.map((t, i) => {
+                  const used = row.regions.some((r) => r.takeId === t.id)
+                  return (
+                    <li key={t.id} data-testid={`take-${t.id}`} data-used={used ? '1' : '0'}>
+                      Take {i + 1} · {(t.start / sr).toFixed(2)} s, {(t.length / sr).toFixed(2)} s long{' '}
+                      <button type="button" onClick={() => pick(t.id, t.start, t.start + t.length)} aria-label={`Use take ${i + 1} in the comp`}>
+                        Use
+                      </button>
+                    </li>
+                  )
+                })}
+              </ul>
+            ))}
+            <label>
+              Crossfade (samples){' '}
+              <input
+                type="number"
+                min={0}
+                step={1}
+                value={comp?.fadeLength ?? 0}
+                disabled={!comp}
+                data-testid={`comp-fade-${trackId}`}
+                onChange={(e) => {
+                  const first = comp?.regions[0]
+                  if (comp && first) setMsg(pickTakeCommand(trackId, first.takeId, first.start, first.end, { length: Number(e.target.value), curve: comp.fadeCurve }) ?? '')
+                }}
+              />
+            </label>
+            <label>
+              Curve{' '}
+              <select
+                value={comp?.fadeCurve ?? 'linear'}
+                disabled={!comp}
+                data-testid={`comp-curve-${trackId}`}
+                onChange={(e) => {
+                  const first = comp?.regions[0]
+                  if (comp && first) setMsg(pickTakeCommand(trackId, first.takeId, first.start, first.end, { length: comp.fadeLength, curve: e.target.value as FadeCurve }) ?? '')
+                }}
+              >
+                {FADE_CURVES.map((c) => (
+                  <option key={c} value={c}>
+                    {c === 'equalPower' ? 'Equal power' : 'Linear'}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {comp && (
+              <p className="muted small" data-testid={`comp-summary-${trackId}`}>
+                {comp.regions.length} comp region(s), {fades.length} crossfade(s)
+              </p>
+            )}
+            <p className="muted small" data-testid="comp-playback-gate">Comp playback not available yet</p>
+          </section>
+        )
+      })}
+      {msg && (
+        <p className="warn" role="alert" data-testid="comp-error">
+          {msg}
+        </p>
+      )}
     </div>
   )
 }

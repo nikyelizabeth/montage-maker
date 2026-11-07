@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { applyMusicCommand, commandLabel, readMusic, type MusicCommand, type MusicSection, type MusicSource } from '../src/shared/music/model'
-import { autoCrossfades, compRegions, takesFromPasses, toTake, type CompPick, type MusicTake, type NewTake } from '../src/shared/music/comping'
+import { autoCrossfades, compRegions, picksWithNewPick, takeLaneRows, takesFromPasses, toTake, type CompPick, type MusicTake, type NewTake } from '../src/shared/music/comping'
 import { expectedTakes, type RecWindow } from '../src/shared/music/punch'
 
 const src: MusicSource = { id: 's1', ref: 'C:\\a\\x.wav', name: 'x.wav', duration: 2, channels: 2, sampleRate: 44100 }
@@ -144,4 +144,39 @@ test('REVIEW-1.6.6: removing a track removes its take lanes, takes and comps and
   s = ok(s, { op: 'removeTrack', id: 't1' })
   const m = sectionOf(s)
   assert.deepEqual([m.takes, m.takeLanes, m.comps], [[], [], []])
+})
+
+// DAW-CARRY-3c: take lane view, validated picks, crossfade windows
+test('takeLaneRows lists lane takes and comp regions of the track', () => {
+  const s = sectionOf(ok(threeTakeRaw(), { op: 'setComp', trackId: 't1', id: 'k1', picks: PICKS, fadeLength: 0, fadeCurve: 'linear' }))
+  const rows = takeLaneRows(s, 't1')
+  assert.equal(rows.length, 1)
+  assert.deepEqual(rows[0].takes.map((t) => t.id), ['A', 'B', 'C'])
+  assert.equal(rows[0].regions.length, s.comps![0].regions.length)
+  assert.deepEqual(takeLaneRows(s, 'nope'), [])
+})
+
+test('picksWithNewPick: pick, refusals, old comp untouched', () => {
+  const s = sectionOf(threeTakeRaw())
+  const takes = s.takes!
+  const picks = picksWithNewPick(takes, undefined, { takeId: 'B', start: 100, end: 400 }, 32)
+  assert.deepEqual(picks, [{ takeId: 'B', start: 100, end: 400 }])
+  const s2 = sectionOf(ok(threeTakeRaw(), { op: 'setComp', trackId: 't1', id: 'k1', picks, fadeLength: 32, fadeCurve: 'linear' }))
+  const old = s2.comps![0]
+  const next = picksWithNewPick(takes, old, { takeId: 'C', start: 200, end: 300 }, 32)
+  assert.equal(next.length, 2)
+  assert.equal(old.regions.length, 1)
+  assert.throws(() => picksWithNewPick(takes, old, { takeId: 'X', start: 0, end: 10 }, 0), /no take X/)
+  assert.throws(() => picksWithNewPick(takes, old, { takeId: 'A', start: 50, end: 50 }, 0), /positive/)
+  assert.throws(() => picksWithNewPick(takes, old, { takeId: 'A', start: 60, end: 20 }, 0), /positive/)
+  assert.throws(() => picksWithNewPick(takes, old, { takeId: 'A', start: 2000, end: 2100 }, 0), /outside the take/)
+  assert.throws(() => picksWithNewPick(takes, old, { takeId: 'A', start: 0, end: 10 }, -1), /fade length/)
+})
+
+test('auto crossfade window is centred on the region boundary at sample precision', () => {
+  const [x] = autoCrossfades([{ takeId: 'A', start: 0, end: 500 }, { takeId: 'B', start: 500, end: 1000 }], 65, 'equalPower')
+  assert.equal(x.at, 500)
+  assert.equal(x.start, 468)
+  assert.equal(x.end - x.start, 65)
+  assert.equal(x.curve, 'equalPower')
 })

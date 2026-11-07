@@ -9,6 +9,7 @@ import { editPianoNotes, type NoteEdit } from '../../../shared/music/pianoRoll'
 import type { MidiClip } from '../../../shared/music/midi'
 import { transformMidiCommand, type Transform } from '../../../shared/music/noteTransforms'
 import { arpeggioMidiCommand, insertChordMidiCommand, progressionMidiCommand, scaleLockMidiCommand, type ArpPattern, type ScaleName } from '../../../shared/music/scales'
+import { CompError, picksWithNewPick, type FadeCurve } from '../../../shared/music/comping'
 import { editMidiControls, type ControlEdit } from '../../../shared/music/midiControllers'
 
 /**
@@ -31,6 +32,24 @@ export function musicCommand(cmd: MusicCommand, opts: { coalesce?: string } = {}
     { scope: 'music', ...(opts.coalesce ? { coalesce: opts.coalesce, sticky: true } : {}) }
   )
   return refused
+}
+
+/**
+ * Picks a take for a timeline range of a track's comp as one `setComp` step (undo name "Set comp"). Returns null on
+ * success or the refusal text (unknown take, empty/outside range, bad fade); a refusal changes nothing.
+ */
+export function pickTakeCommand(trackId: string, takeId: string, start: number, end: number, fade?: { length: number; curve: FadeCurve }): string | null {
+  const r = readMusic(store.getState().project.music)
+  if (r.status !== 'ok') return 'the music section cannot be edited'
+  const old = (r.section.comps ?? []).find((c) => c.trackId === trackId)
+  const fadeLength = fade?.length ?? old?.fadeLength ?? 0
+  try {
+    const picks = picksWithNewPick(r.section.takes ?? [], old, { takeId, start, end }, fadeLength)
+    return musicCommand({ op: 'setComp', trackId, id: old?.id ?? `comp-${trackId}`, picks, fadeLength, fadeCurve: fade?.curve ?? old?.fadeCurve ?? 'linear' })
+  } catch (e) {
+    if (e instanceof CompError) return e.message
+    throw e
+  }
 }
 
 /** A fresh id for a clip made by Split or Duplicate (the model refuses an id that already exists). */
