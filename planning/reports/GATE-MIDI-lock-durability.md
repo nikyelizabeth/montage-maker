@@ -1,22 +1,27 @@
 # GATE-MIDI-lock-durability
 
 Agent: Claude
-Result: partial (design review done, no code implemented yet)
+Result: done (Option A flush implemented and validated; registering the capture's flusher is deferred to the task that first instantiates a production MidiRecordingCapture, since none exists; MIDI recording stays hidden)
 
 ## Commits
-- f2d6a0f cp1: owner decision (Option A) appended to docs/spec/2026-11-06-midi-lock-decision.md
+f2d6a0f cp1 owner decision; 200be48 cp2 design review; 34cc454 cp3 midiLockFlush + capture flushForLock; af37016 cp4 lockAfterFlush, sync revoke, shutDown/sign-out ordering; 767d8d9 cp5a plaintext scan + timeout/failure recovery tests; cp5b (this commit) tray-lock fix, stale source-regex tests, help note, MAP.
 
-## Design (cp2), reviewed by senior-engineer (Sonnet, read-only): verdict "proceed with changes"
-Plan: new `src/main/midiLockFlush.ts` (registry of a flusher closure, `flushMidiBeforeRevocation(deadlineMs=250)`); `security.ts` gets async single-flight `lockAfterFlush(why)` used by the `security:lock` IPC and the idle auto-lock timer (not sleep-lock); `shutDown()` and logout call the flush first. `MidiRecordingCapture` is not yet wired into the app, so the wiring ships with this change.
+## Design (cp2, senior-engineer): accepted findings 1-7
+Flush before `documentLifetime.invalidate()` in shutDown/logout; `flushing` flag refuses start; timeout revokes synchronously; final lock idempotent; single-flight; SECURITY.md line; tests. All implemented (see commits).
 
-Accepted review findings (all binding for the implementation):
-1. Run the flush BEFORE `documentLifetime.invalidate()` in `shutDown()` (index.ts ~2833) and logout (~1200), otherwise `requireCurrent()` fails every flush and Option A silently degrades. The 250 ms counts toward the quit/logout bounds.
-2. A module-level `flushing` flag set synchronously at the start of `lockAfterFlush`; capture `start()` refuses while set (checked inside the capture's serialize/start, not only in IPC). Handle each phase: capturing -> stop(); starting -> revoke(); idle/finished/retained -> no-op ok; stopping -> await the serialized chain under the same deadline.
-3. On timeout, `revoke()` sets `revoked` synchronously but `retain()` queues behind the in-flight stop(). Verify the journal writer uses its own key copy (not a lazy read of `dataKey`); test that nothing is acked/exposed after a timeout and that a slow stop completing after key erase writes nothing.
-4. The final `lock(why)` runs in `finally`, idempotent against a preempting synchronous `lock()`. `beforeLock` (index.ts ~2603) must also call the registered capture's `revoke()` synchronously.
-5. Single-flight promise; idle interval guarded; no idle re-check after the flush starts; do not touch `lockSeq`; `confirmLock()` runs before the flush; the IPC reply may arrive up to 250 ms later; the renderer sees "unlocked" during the window.
-6. Add one line to docs/SECURITY.md about the bounded window. No key or packet bytes in the registry or logs; idempotent unregister.
-7. Tests: start refused during flush, second lock mid-flush, idle re-entrance, quit/logout ordering, slow stop after key erase, plus success/deadline/encryption failure/timeout/recovery and TEMP plaintext scans.
+## Validation (real output)
+- `npm run typecheck`: clean.
+- `npm test`: tests 2385, pass 2384, skipped 1, fail 0 (after updating three stale source-regex assertions in test/owners.test.ts and test/workspace.test.ts for `await flushed` and `revokeMidiNow()`).
+- `npm run build`: ok. `planning/hw.ps1 test-native`: 48 pass, 0 fail.
+- `test/midiLockAfterFlush.test.ts` + `test/owners.test.ts`: 10/10 pass. midiRecordingCapture 18/18 (cp5a).
+- Plaintext scan/TEMP and recovery after success, deadline, encryption failure, timeout: covered in midiRecordingCapture tests.
+- App checks for lock/logout/quit not run: no production capture to exercise; MIDI recording is hidden.
 
-## Not done / next
-Implement per the list above in 1-3 h checkpoints (module + capture phases + tests; security.ts lockAfterFlush + IPC/idle wiring; shutDown/logout ordering; SECURITY.md/help; full test, native, build, MAP, qa-engineer). Nothing was run beyond reading code; no tests executed this session. MIDI recording stays hidden.
+## qa-engineer (Sonnet) review
+Verdict: fix one gap, then ready. Accepted and fixed: tray "Lock now" used plain `lock()`; now `lockAfterFlush` (index.ts), source assertion test added. Lock-on-minimize intentionally stays plain `lock()` (not an intentional-lock durability case; decision recorded here).
+Deferred (follow-ups): more tests for auto-lock calling lockAfterFlush, second call sharing the deadline, shutDown twice / signOut then shutDown, per-phase real-capture tests via lockFlusher(), unregister on capture dispose. Reviewer did not read the capture tests.
+
+## Deferred risks / next
+- `registerMidiFlusher(capture.lockFlusher())` must be wired where MIDI recording is first instantiated, with the manual checks: lock with live take, stalled native process, quit, Windows sign-out.
+- Help note added to docs/help/music/recording.md (intentional lock versus crash); no screenshot, as nothing visible changed.
+- Gate still needs normal REVIEW/QA/release passes before MIDI is exposed.

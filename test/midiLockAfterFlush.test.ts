@@ -1,7 +1,7 @@
 // GATE-MIDI-lock cp4: security.lockAfterFlush runs the bounded MIDI flush while the key is still held, then locks;
 // a plain lock() revokes synchronously; a stalled flush fails closed at the deadline.
 import assert from 'node:assert/strict'
-import { mkdtempSync } from 'node:fs'
+import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
@@ -28,6 +28,12 @@ test('lockAfterFlush flushes while unlocked with the key held, then locks', asyn
     assert.equal(isLocked(), true); assert.equal(getDataKey(), null)
     assert.ok(revoked >= 1, 'lock() also revokes synchronously after the flush')
   } finally { off(); await __settled() }
+})
+
+test('intentional tray lock and shutdown go through the bounded MIDI flush', () => {
+  const src = readFileSync('src/main/index.ts', 'utf8')
+  assert.match(src, /lock: \(\) => \{ void lockAfterFlush\(\) \}/)
+  assert.match(src, /const flushed = invalidateAfterMidiFlush\(\)/)
 })
 
 test('a stalled flush fails closed at the deadline: revoked, then locked', async () => {

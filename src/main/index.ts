@@ -2779,7 +2779,7 @@ app.whenReady().then(async () => {
     inDecoy,
     sectionLocked: () => sectionLocked('jobs'),
     lockConfigured,
-    lock: () => lock(),
+    lock: () => { void lockAfterFlush() }, // tray "Lock now" is intentional: bounded MIDI flush first (Option A)
     protectedActive: protectedJobsActive,
     quit: () => app.quit()
   })

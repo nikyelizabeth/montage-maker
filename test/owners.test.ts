@@ -67,9 +67,9 @@ test('the main process wires owners and the lock path', () => {
   assert.match(src, /beforeLock: \(recordingFlushKey\) => \{\s*void stopRecordingSafely\('lock', recordingFlushKey\)[^\n]*\s*freezeBrowserWindows\(\)[^\n]*\s*closeViews\(\)/)
   assert.match(src, /forgetTextWorker\(\)\s*closeViews\(\)\s*keyring\.lock\(ids\)/)
   assert.match(src, /broadcast\('library:locked', domains\)\s*closeViews\(\)/)
-  assert.match(src, /shutdown \?\?= \(async \(\) => \{\s*await stopRecordingSafely\(reason\)\s*(?:void saveLayout\(\)[^\n]*\s*)?(?:markExit\(\)\s*)?closeViews\(\)\s*(?:await shutBrowser\(\)[^\n]*\s*)?keyring\.lockAll\(\)/)
+  assert.match(src, /shutdown \?\?= \(async \(\) => \{\s*await flushed\s*await stopRecordingSafely\(reason\)\s*(?:void saveLayout\(\)[^\n]*\s*)?(?:markExit\(\)\s*)?closeViews\(\)\s*(?:await shutBrowser\(\)[^\n]*\s*)?keyring\.lockAll\(\)/)
   // The app lock forgets what windows reported.
   assert.match(src, /releasePlayback\(\)\s*dropWanted\(\)/)
   const sec = readSource('src/main/security.ts')
-  assert.match(sec, /locked = true\s*try \{ hooks\?\.beforeLock\?\.\(dataKey\) \}\s*finally \{/)
+  assert.match(sec, /locked = true\s*revokeMidiNow\(\)[^\n]*\s*try \{ hooks\?\.beforeLock\?\.\(dataKey\) \}\s*finally \{/)
 })

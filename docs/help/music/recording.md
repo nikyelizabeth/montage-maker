@@ -41,6 +41,10 @@ If a password/protection change finishes after you opened another document, the 
 
 ![Actual completed protected recording available for recovery](images/completed-recording-recovery.png)
 
+## Intentional lock versus a crash (MIDI, not yet enabled)
+
+MIDI recording is still hidden and cannot be used. When it is enabled for protected profiles, an intentional lock, sign-out or quit will first try to save pending MIDI events securely for up to about a quarter of a second, then remove the key. If that save is late or fails, the profile still locks, the take is marked interrupted and no MIDI is written unencrypted. A crash, power loss or unexpected sleep gives no such chance, so recovery shows only what was already saved. After either case, check recovery rather than assuming the take resumed.
+
 ## Interface levels and evidence
 
 Use current visible controls; three-level complexity is planned. The real fixture-only screenshot on [Music basics](basics.md) shows the current protected-placement/latency limit.1.6.6 QA verified capture/recovery/lock/protection subflows, not every input device or a completed whole musician journey. No new recording was faked for this page.
