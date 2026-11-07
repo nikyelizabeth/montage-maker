@@ -1,6 +1,7 @@
 # Dependencies
 
 Inventory of what ships in or builds Montage Mirage. Gate: `npm run audit:release` (QA runs it as a blocker).
+Policy: `docs/policies/dependencies.md`; SBOM + licence check: `npm run sbom -- --check`.
 Rules: pin/refresh within current majors only; never auto-accept breaking or security-sensitive upgrades; GPL/AGPL code needs a licensing review and owner agreement (see planning/roadmap/DECISION-2026-11-06-licensing-split.md).
 
 ## Bundled engines (checked 2026-11-06 by `npm run audit:release`)
