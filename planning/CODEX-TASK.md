@@ -1,36 +1,32 @@
 ﻿## STATE (updated 2026-11-07 by Claude)
-Last commit: see git log (1.6.8 DAW: DAW-D7c ...)
-Done: post-capture scale fold (build, placement, IPC, UI, help, tests)
-Next action: none; task done (follow-up: harness screenshot of the fold control).
+Last commit: see git log (DAW-D10 checkpoint 1)
+Done: D10-cp1 pure reference sampler voice src/shared/music/samplerVoice.ts (samplerVoice 7/7). D10-cp2 design docs/spec/2026-11-07-daw-d10-native-sampler-design.md, senior-engineer reviewed (proceed with changes, recorded in the doc). Docs only, no code.
+Next action: D10-cp3a add fadeFrames (default 0) to samplerVoice.ts + vectors; then cp3b native SamplerSource + ClipBuf destructor zero-fill + C++ test against golden vectors (hw.ps1 test-native).
 Failing: none
-Files in progress (uncommitted): none of this task
+Files in progress (uncommitted): none of mine; tree was dirty on entry (planning/app/checks/*, planning/reports/*, docs/help/music/images/*.png, deleted queue 3431b/3431c) and is left uncommitted.
 
 # Task
 
-Status: done
+Status: ready
 Model: sonnet
-Id: DAW-D7c
+Id: DAW-D10
 Release: 1.6.8 DAW MIDI and instruments
-Lane: A
-Size: small
-Depends: DAW-D7b (report planning/reports/DAW-D7b.md, item 4 deferred)
-Owns: src/shared/music/scales.ts, src/renderer/src/components/music/ScalePadPanel.tsx, planning/reports/DAW-D7c.md, planning/CODEX-TASK.md (STATE), planning/CODEX-LOG.md
-Must-not-touch: live MIDI capture path until the design review below is written, stable install paths, watcher/release scripts, PAUSE, queue-b/, merge-b/, AGENT-* files
 
 ## Goal
-DAW-D7b item 4: scale lock/fold for live MIDI input (recorded takes), as in MU-3 "scale lock/fold for MIDI input".
+Sampler audio scheduling. Real sampler in existing native graph using existing protected audio reader/pump; pitch/envelope and sample starts; bounded page streaming, cache ownership, underruns explicit; no protected plaintext decode files.
 
-## Blocked because
-Changes the live capture path. Needs a senior-engineer design review of how the lock is applied to incoming note-on events without changing recording safety (audio/RT isolation, no IPC on the capture thread, take integrity). Do not start until that review is recorded in the report.
+Dependencies: D0 D1 D8. Audit current code/reports first; do not duplicate completed behavior. Planning reference: PLAN-1.6.8, 1.6.6 availability and QA-1.6.6b.
 
-## Done when
-Design review recorded; lock applied to live input only if the capture path can do it without new blocking work; otherwise record `needs owner` in the report and stop.
+## Authoritative acceptance (copied from approved addenda)
+- Multisample mapping, velocity layers, round-robin, envelopes, pitch/time modification, and sampler patch import/export where licensing permits.
 
-## Manager decision (2026-11-07 02:00 PT, final; supersedes the "needs owner" in reports/DAW-D7c.md)
-Do option 1, post-capture fold, NOT a live-input lock:
-- The raw journal and capture path stay unchanged (no native/capture-host change). Take integrity (journal, recordedStartSample, packet count) is untouched.
-- The fold is applied in buildMidiTake (pure) at placement time, and is non-destructive. Store the fold setting as a NEW OPTIONAL field in the clip `recording` block (e.g. `scaleFold: {key, scale, mode:'nearest'|'down'|'up'}`); NO formatVersion bump. Older readers ignore the field and keep the unknown field (existing rule). Recovery builds the same clip for the same setting. "Unfold" restores the raw notes from the journal.
-- Off by default; an opt-in per track/take ("Fold recorded notes to scale"). Drum/percussion tracks are exempt. Overlapping notes created by the fold are merged (keep the longer note, max velocity). Poly-pressure (0xa0) follows its note's new pitch; other CCs are untouched.
-- Tests: fold on/off/unfold round trip; recovery parity with the fold; drum exemption; overlap merge; poly-pressure remap; old-reader unknown-field preservation; protected profile has no plaintext.
-- Live monitoring through the instrument with a fold is DEFERRED (DEFERRED-FEATURES row), not part of this task.
-Finish (set the task Status to done) when all of the above tests pass and the help page is updated.
+This checkpoint owns the goal's slice of the copied acceptance; all remaining clauses stay tracked in the plan/feature matrix. Do not mark the whole copied paragraph complete based on this slice.
+
+## Checks and in-app evidence
+bit-exact unity samples; pitch/envelope tolerances; page boundaries; protected temp scan; native render parity. Use deterministic fixtures and real native service where applicable; fake service tests alone do not prove audio. Run relevant typecheck/tests, real save/reopen/play/render when behavior is exposed, and short planning/app/checks harness with screenshots for changed UI. Record device/platform limits explicitly. Security/data-loss failures create fixes before QA and keep the release gate closed.
+
+## Rules
+Work only on develop in montage-maker-dev. Never edit watcher/release-auto/start-watcher or PAUSE. Preserve saved data and unknown fields; no mock or inert feature marked complete. Video-only never starts audio. Protected source/derived/analysis data never persists plaintext or enters shared caches. Audio callback never waits on IPC/disk/locks or allocates. Use existing service, ops, docking, Library/Player/jobs and timebase.ts. UI says Private Browsing / Private window. Keep unavailable controls hidden/labelled until production playback/render is verified. Isolated TEMP data only. Use PQ-3 text layer when available; logical CSS. Document tested versus unverified platforms/hardware. Any task exceeding a safe 1-3h checkpoint is split into a numbered follow-up before review/QA, preserving its complete acceptance. Commit validated work on develop with '<release> <area>: <Id> ... (Codex)' (or watcher equivalent), write report, update feature matrix honestly. Never leave finished work uncommitted. Full npm test/build at final task checkpoint; typecheck and focused tests while working; native tests for native/protocol/audio changes.
+
+
+RH-4 acceptance preservation: read applicable DAW-v2, AUDIO-MIXER, MUSIC-EXTRAS, PLATFORM-QUALITY, RELEASE-HYGIENE, MAINTAINABILITY, UX-SYSTEM, CREATOR-JOURNEYS and HELP-AND-CODECS addenda in planning/roadmap. These add acceptance, never replace original scope: real protected save/reopen, unchanged video-only engine behavior, native RT isolation, restore drills, truthful journey evidence, proportional checks and current help for exposed features. Scope stays the current release map; later features remain behind gates.
