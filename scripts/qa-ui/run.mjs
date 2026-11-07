@@ -69,10 +69,28 @@ function harnessStage(argv) {
   return JSON.parse(readFileSync(HARNESS_RESULTS, 'utf8'))
 }
 
+/** Click-count stage: reads the stored results of planning/app/checks/ux-click-count.mjs (new build vs the 1.6.6 baseline) and fails high below `min` reduction. */
+export function clickCountStage(dir = 'planning/app/shots', min = 0.25) {
+  const id = `video-job click count: at least ${Math.round(min * 100)}% fewer clicks than 1.6.6 (stored ux-click-count results)`
+  const load = (f) => (existsSync(path.join(dir, f)) ? JSON.parse(readFileSync(path.join(dir, f), 'utf8')) : null)
+  const now = load('ux-click-count-results.json')
+  const old = load('ux-click-count-results-old.json')
+  if (!now || !old) return { stage: 'functional', id, status: 'untested', severity: 'high', detail: 'results missing: run planning/app/checks/ux-click-count.mjs (and with --baseline on 1.6.6)' }
+  const measured = (r) => new Map(r.filter((x) => x.job > 0 && x.status === 'measured' && Number.isFinite(x.clicks)).map((x) => [x.job, x.clicks]))
+  const a = measured(now)
+  const b = measured(old)
+  const jobs = [...a.keys()].filter((j) => b.has(j))
+  const newSum = jobs.reduce((s, j) => s + a.get(j), 0)
+  const oldSum = jobs.reduce((s, j) => s + b.get(j), 0)
+  if (!jobs.length || oldSum === 0) return { stage: 'functional', id, status: 'untested', severity: 'high', detail: 'no job measured in both result files' }
+  const red = 1 - newSum / oldSum
+  return { stage: 'functional', id, status: red >= min ? 'pass' : 'fail', severity: 'high', detail: `${jobs.length} jobs: ${oldSum} -> ${newSum} clicks (${(red * 100).toFixed(1)}% fewer)` }
+}
+
 if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
   const argv = process.argv.slice(2)
   const pkg = JSON.parse(readFileSync('package.json', 'utf8'))
-  const results = [...staticStages(argv), ...harnessStage(argv)]
+  const results = [...staticStages(argv), clickCountStage(), ...harnessStage(argv)]
   const s = summarize(results)
   const file = `planning/reports/qa-ui-${pkg.version}.md`
   mkdirSync('planning/reports', { recursive: true })

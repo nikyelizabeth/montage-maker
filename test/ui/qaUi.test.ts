@@ -6,7 +6,7 @@ import { decodePng, diffImages } from '../../scripts/qa-ui/png.mjs'
 // @ts-expect-error plain .mjs helper
 import { blocks, renderReport, summarize } from '../../scripts/qa-ui/report.mjs'
 // @ts-expect-error plain .mjs helper
-import { scanControls } from '../../scripts/qa-ui/run.mjs'
+import { scanControls, clickCountStage } from '../../scripts/qa-ui/run.mjs'
 
 function crc(buf: Buffer): number {
   let c = ~0
@@ -93,4 +93,22 @@ test('controls: the scan counts raw controls outside ui/ and the committed allow
   assert.ok(Object.keys(cur).length > 50)
   assert.ok(!Object.keys(cur).some((f) => f.startsWith('src/renderer/src/ui/')))
   for (const [f, n] of Object.entries(cur)) assert.ok(n <= (allow[f] ?? 0), `${f}: ${n} raw controls, allowed ${allow[f] ?? 0}`)
+})
+
+test('click count stage: pass at >= 25% fewer clicks, fail high below it, untested when results are missing', async () => {
+  const { mkdtempSync, writeFileSync } = await import('node:fs')
+  const { tmpdir } = await import('node:os')
+  const { join } = await import('node:path')
+  const dir = mkdtempSync(join(tmpdir(), 'qa-click-'))
+  const rows = (c: number[]): unknown[] => [{ job: 0, status: 'info', clicks: 9 }, ...c.map((clicks, i) => ({ job: i + 4, status: 'measured', clicks }))]
+  assert.equal(clickCountStage(dir).status, 'untested')
+  writeFileSync(join(dir, 'ux-click-count-results-old.json'), JSON.stringify(rows([4, 4, 4, 4])))
+  writeFileSync(join(dir, 'ux-click-count-results.json'), JSON.stringify(rows([3, 3, 3, 3])))
+  const ok = clickCountStage(dir)
+  assert.equal(ok.status, 'pass')
+  assert.match(ok.detail, /16 -> 12 clicks \(25\.0% fewer\)/)
+  writeFileSync(join(dir, 'ux-click-count-results.json'), JSON.stringify(rows([4, 4, 3, 4])))
+  const bad = clickCountStage(dir)
+  assert.equal(bad.status, 'fail')
+  assert.equal(bad.severity, 'high')
 })

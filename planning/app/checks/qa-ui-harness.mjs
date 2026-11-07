@@ -25,30 +25,47 @@ const SMOKE = { themes: [T('mirage', 'mirage'), T('light', 'light')], sizes: ['1
 const M = matrix === 'nightly' ? NIGHTLY : matrix === 'smoke' ? SMOKE : PR
 
 // Surfaces: a navigation step run in the page; returns true when the surface is showing. Anything else = "not reachable".
-const nav = (re) => `const b = [...document.querySelectorAll('nav[aria-label="Workspace"] button')].find((x) => /${re}/i.test(x.textContent.trim())); if (!b) return false; b.click(); await new Promise((r) => setTimeout(r, 900)); return true`
-const studio = (m) => `const b = document.querySelector('[data-studio="${m}"]'); if (!b || b.disabled) return false; b.click(); await new Promise((r) => setTimeout(r, 1200)); return true`
+// At narrow widths the Workspace tabs and the Studio switch collapse into menus (Header layout.tabs / layout.studio === 'menu'): open the menu, click the item.
+const sleep = `const sleep = (ms) => new Promise((r) => setTimeout(r, ms));`
+const menuPick = (triggerRe, itemRe) => `${sleep} const t = [...document.querySelectorAll('header button[aria-label]')].find((x) => /${triggerRe}/i.test(x.getAttribute('aria-label'))); if (!t) return false; t.click(); await sleep(400); const it = [...document.querySelectorAll('[role^="menuitem"]')].find((x) => /${itemRe}/i.test(x.textContent.trim())); if (!it) { document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return false } it.click(); await sleep(1000); return true`
+// Command Search (Ctrl+Shift+P, the real shortcut): type a query, click the first enabled result matching the label. Commands only, nothing is typed into a project.
+const palette = (q, labelRe) => `${sleep} document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'P', code: 'KeyP', ctrlKey: true, shiftKey: true, bubbles: true })); await sleep(600); const i = document.querySelector('input[aria-label="Search commands"]'); if (!i) return false; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, ${JSON.stringify(q)}); i.dispatchEvent(new Event('input', { bubbles: true })); await sleep(500); const o = [...document.querySelectorAll('[role="option"]')].find((x) => /${labelRe}/i.test(x.textContent.trim()) && x.getAttribute('aria-disabled') !== 'true'); if (!o) { i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return false } o.click(); await sleep(1200); return true`
+const nav = (re) => `${sleep} const b = [...document.querySelectorAll('nav[aria-label="Workspace"] button')].find((x) => /${re}/i.test(x.textContent.trim())); if (!b) { ${menuPick('^Workspace', re).replace('const sleep = (ms) => new Promise((r) => setTimeout(r, ms));', '')} } b.click(); await sleep(900); return true`
+const studio = (m, label) => `const b = document.querySelector('[data-studio="${m}"]'); if (b) { if (b.disabled) return false; b.click(); await new Promise((r) => setTimeout(r, 2500)); return true } ${menuPick('switch Studio', label).replace('await sleep(1000)', 'await sleep(2500)')}`
+// Close an open dialog: its Close/Done/Cancel button when it has one, else Escape on the dialog itself.
+const closeDialog = `const d = document.querySelector('[role="dialog"], [role="alertdialog"]'); if (d) { const b = [...d.querySelectorAll('button')].find((x) => /^(close|done|cancel|×|✕)$/i.test(x.textContent.trim()) || /^close$/i.test(x.getAttribute('aria-label') ?? '')); if (b) b.click(); else d.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) } await new Promise((r) => setTimeout(r, 600)); return !document.querySelector('[role="dialog"], [role="alertdialog"]')`
+const pressEsc = `document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true })); document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await new Promise((r) => setTimeout(r, 500)); return true`
 const SURFACES = [
-  { id: 'home', go: nav('^Home') },
-  { id: 'video', go: `${nav('^Montage').replace('return true', '')} const v = document.querySelector('[data-studio="video"]'); v?.click(); await new Promise((r) => setTimeout(r, 900)); return true` },
-  { id: 'music', go: studio('music') },
-  { id: 'combined', go: studio('combined') },
+  { id: 'home', go: palette('Home', '^Home') }, // command file.home (Home is not a workspace tab)
+  { id: 'video', go: `const r = await (async () => { ${nav('^Montage')} })(); ${studio('video', 'Video')}` },
+  { id: 'music', go: studio('music', 'Music') },
+  { id: 'combined', go: studio('combined', 'Combined') },
   { id: 'library', go: nav('^Library') },
   { id: 'convert', go: nav('^Convert') },
   { id: 'split', go: nav('^Split') },
   { id: 'jobs', go: nav('^Jobs') },
   { id: 'browser', go: nav('^Browser') },
-  { id: 'dialog-ctrl-k', go: `document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', code: 'KeyK', ctrlKey: true, bubbles: true })); await new Promise((r) => setTimeout(r, 700)); return !!document.querySelector('[role="dialog"], [role="combobox"], .cmd-palette, .search-dialog')` },
-  { id: 'dialog-close', go: `document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true })); await new Promise((r) => setTimeout(r, 400)); return true`, silent: true }
+  // Command Search is Ctrl+Shift+P (Ctrl K is the timeline blade key); the key goes to document.body like a real press with nothing focused.
+  { id: 'dialog-command-search', go: `document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'P', code: 'KeyP', ctrlKey: true, shiftKey: true, bubbles: true })); await new Promise((r) => setTimeout(r, 700)); return !!document.querySelector('[role="dialog"][aria-label="Command Search"]')` },
+  { id: 'dialog-close', go: pressEsc, silent: true },
+  { id: 'settings', go: palette('Preferences', '^Preferences'), close: closeDialog },
+  { id: 'profile', go: palette('Profile', '^Profile'), close: closeDialog },
+  { id: 'player', go: palette('Media Player', '^Open Media Player'), close: palette('Player: close', '^Player: close') },
+  { id: 'back-to-montage', go: nav('^Montage'), silent: true }
 ]
-// Not reachable from the editor window with this driver yet (listed as untested, medium; follow-up queue file): Login, Live, Capture, Image,
-// Documents, Player, Settings (separate windows / flagged studios), pop-out + dock + restore round trip, undo/redo on shared actions.
-const NOT_DRIVEN = ['login', 'live', 'capture', 'image', 'documents', 'player', 'settings', 'popout-dock-restore', 'undo-redo-shared-actions']
+// Not present in this build: no command, window or feature flag exists for them (grep of src/shared/commands.ts and src/shared/testHooks.ts, 2026-11-07).
+// They are reported "untested: not present" (medium) so the gap stays visible and a later release that adds them must drive them here.
+const NOT_PRESENT = ['login', 'live', 'capture', 'image', 'documents']
+// Still to write (checkpoint 2): pop-out + dock + restore round trip, undo/redo on shared actions.
+const NOT_DRIVEN = ['popout-dock-restore', 'undo-redo-shared-actions']
 
 const results = []
 const add = (stage, id, status, severity, detail = '') => results.push({ stage, id, status, severity, detail })
 
 const AXE = readFileSync(path.join(process.cwd(), 'node_modules', 'axe-core', 'axe.min.js'), 'utf8')
-const setTheme = (t) => `const r = document.documentElement; r.dataset.skin = ${JSON.stringify(t.skin)}; r.dataset.theme = ${JSON.stringify(t.skin === 'light' ? 'light' : 'dark')}; ${t.contrast ? "r.dataset.contrast = 'high'" : 'delete r.dataset.contrast'}; window.dispatchEvent(new Event('mm-appearance')); await new Promise((x) => setTimeout(x, 400)); return true`
+// Freeze time-based paint (animations, transitions, caret) so identical runs give identical pixels (checkpoint 4 flake pass, docs/FLAKY.md).
+const FREEZE = `if (!document.getElementById('qa-freeze')) { const s = document.createElement('style'); s.id = 'qa-freeze'; s.textContent = '*, *::before, *::after { animation: none !important; transition: none !important; caret-color: transparent !important; scroll-behavior: auto !important }'; document.head.appendChild(s) }`
+const setTheme = (t) => `${FREEZE}; const r = document.documentElement; r.dataset.skin = ${JSON.stringify(t.skin)}; r.dataset.theme = ${JSON.stringify(t.skin === 'light' ? 'light' : 'dark')}; ${t.contrast ? "r.dataset.contrast = 'high'" : 'delete r.dataset.contrast'}; window.dispatchEvent(new Event('mm-appearance')); await new Promise((x) => setTimeout(x, 400)); return true`
 
 const AXE_RUN = `if (!window.axe) { (0, eval)(${JSON.stringify(AXE)}) } const r = await window.axe.run(document, { resultTypes: ['violations'] }); return r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => ({ id: v.id, impact: v.impact, n: v.nodes.length, sample: v.nodes[0]?.target?.join(' ').slice(0, 80) }))`
 const GEOMETRY = `const vw = innerWidth, vh = innerHeight; const out = { fixedOutside: [], clippedBars: [], unnamed: 0, noRing: [] }
@@ -82,7 +99,7 @@ for (const size of M.sizes) {
     const tag = `${size}@${Math.round(scale * 100)}`
     let app
     try {
-      app = await startFresh({ port: port++, env: { MM_TEST_WINDOW_SIZE: size, MM_TEST_DPR: String(scale) } })
+      app = await startFresh({ port: port++, env: { MM_FLAG_MUSIC_STUDIO: '1', MM_TEST_WINDOW_SIZE: size, MM_TEST_DPR: String(scale) } })
       const f = await app.makeProject({ name: 'qa-ui', panels: [{ rect: { x: 0, y: 0, w: 0.5, h: 1 }, media: 'images/photo01.png' }, { rect: { x: 0.5, y: 0, w: 0.5, h: 1 }, media: 'images/photo02.png' }], sceneLength: 4 })
       await app.open(f)
       await wait(1500)
@@ -103,6 +120,7 @@ for (const size of M.sizes) {
             add('a11y', `axe ${id}`, ax.length ? 'fail' : 'pass', crit ? 'critical' : 'high', ax.map((v) => `${v.id}(${v.impact},${v.n}) ${v.sample}`).join('; '))
           }
           const g = await app.ev(GEOMETRY, 20000)
+          if (s.close) await app.ev(s.close, 15000).catch(() => {})
           add('layout', `fixed elements inside viewport ${id}`, g.fixedOutside.length ? 'fail' : 'pass', 'high', g.fixedOutside.join('; '))
           add('layout', `no clipped toolbar items ${id}`, g.clippedBars.length ? 'fail' : 'pass', 'high', g.clippedBars.join('; '))
           add('keyboard', `controls named + focus ring ${id}`, g.unnamed || g.noRing.length ? 'fail' : 'pass', 'medium', `${g.unnamed} unnamed; no ring: ${g.noRing.slice(0, 5).join(', ')}`)
@@ -127,6 +145,7 @@ for (const size of M.sizes) {
     }
   }
 }
+for (const n of NOT_PRESENT) add('harness', `${n} (untested: not present in this build)`, 'untested', 'medium', 'no command, window or feature flag exists for it yet')
 for (const n of NOT_DRIVEN) add('harness', `${n} (driver not written yet)`, 'untested', 'medium', 'see follow-up queue file UX-ui-qa-gate-b')
 writeFileSync(path.join(outDir, 'results.json'), JSON.stringify(results, null, 2))
 console.log(`harness: ${results.length} results, ${results.filter((r) => r.status === 'fail').length} fail, ${results.filter((r) => r.status === 'untested').length} untested`)

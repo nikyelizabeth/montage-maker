@@ -316,7 +316,7 @@ export function PreferencesDialog({ ui, onChange, onRestoreWorkspace, background
                   <td><Switch hideLabel label={`Open folder for ${KIND_LABEL[k]}`} checked={d.openFolder} onChange={(v) => set({ openFolder: v })} title="Shows the first finished file in its folder" /></td>
                   <td><Switch hideLabel label={`Open Library for ${KIND_LABEL[k]}`} checked={d.openLibrary} onChange={(v) => set({ openLibrary: v })} title="Switches to the Library when the job added files to it" /></td>
                   <td>
-                    <select value={d.then} onChange={(e) => set({ then: e.target.value as FinishAction })} title="After everything has finished (nothing running, waiting or paused, no failures)">
+                    <select aria-label={`When everything has finished, for ${KIND_LABEL[k]}`} value={d.then} onChange={(e) => set({ then: e.target.value as FinishAction })} title="After everything has finished (nothing running, waiting or paused, no failures)">
                       <option value="nothing">Nothing</option>
                       <option value="quit">Quit the app</option>
                       <option value="sleep">Sleep the computer</option>
