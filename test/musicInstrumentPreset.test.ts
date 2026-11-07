@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { MUSIC_CAPS, emptyMusicSection, migrateMusic, readMusic } from '../src/shared/music/model'
+import { MUSIC_CAPS, applyMusicCommand, commandLabel, emptyMusicSection, migrateMusic, readMusic } from '../src/shared/music/model'
 
 const midi = (extra: Record<string, unknown> = {}) => ({ id: 't1', type: 'midi', name: 'Keys', gainDb: 0, pan: 0, mute: false, solo: false, ...extra })
 const section = (track: Record<string, unknown>) => ({ ...emptyMusicSection(), tracks: [track] })
@@ -63,4 +63,30 @@ test('the instrument field survives a migration pass unchanged', () => {
   const raw = section(midi({ instrument: { preset: 'builtin.pad', keep: 1 } })) as Record<string, unknown>
   const { section: out } = migrateMusic(raw, 1)
   assert.deepEqual((out.tracks as Record<string, unknown>[])[0].instrument, { preset: 'builtin.pad', keep: 1 })
+})
+
+test('setInstrument sets and clears the preset on a host track, and leaves the other track fields alone', () => {
+  const raw = section(midi({ gainDb: -3 }))
+  const set = applyMusicCommand(raw, { op: 'setInstrument', id: 't1', instrument: { preset: 'builtin.pad', level: 2 } })
+  assert.equal(set.ok, true)
+  const t = (set as { section: { tracks: Record<string, unknown>[] } }).section.tracks[0]
+  assert.deepEqual(t.instrument, { preset: 'builtin.pad', level: 2 })
+  assert.equal(t.gainDb, -3)
+  const cleared = applyMusicCommand((set as { section: unknown }).section, { op: 'setInstrument', id: 't1', instrument: null })
+  assert.equal(cleared.ok, true)
+  assert.equal('instrument' in (cleared as { section: { tracks: object[] } }).section.tracks[0], false)
+  assert.equal(commandLabel({ op: 'setInstrument', id: 't1', instrument: null }), 'Remove instrument')
+  assert.equal(commandLabel({ op: 'setInstrument', id: 't1', instrument: { preset: 'p' } }), 'Change instrument')
+})
+
+test('setInstrument refuses other track types and a bad preset name, and does not change the input', () => {
+  const audio = { id: 'a1', type: 'audio', name: 'Vox', gainDb: 0, pan: 0, mute: false, solo: false, clips: [] }
+  const raw = section(audio)
+  const before = JSON.stringify(raw)
+  const refused = applyMusicCommand(raw, { op: 'setInstrument', id: 'a1', instrument: { preset: 'builtin.pad' } })
+  assert.equal(refused.ok, false)
+  assert.match((refused as { reason: string }).reason, /audio tracks cannot have an instrument/)
+  assert.equal(applyMusicCommand(raw, { op: 'setInstrument', id: 'missing', instrument: { preset: 'p' } }).ok, false)
+  assert.equal(applyMusicCommand(section(midi()), { op: 'setInstrument', id: 't1', instrument: { preset: '' } }).ok, false)
+  assert.equal(JSON.stringify(raw), before)
 })
