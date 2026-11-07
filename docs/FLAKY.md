@@ -14,3 +14,36 @@ Investigate on first observation; target repair within one release. **Never quar
 **Recording in QA (MT-4):** when a test fails and then passes on rerun during a QA gate, add a row here in the same pass (test, first observed, the failing output, suspected cause, owner, fix target). A rerun never erases the failure. Tests in the never-quarantine list above (security, data integrity, encryption, project recovery, recording safety) always block the gate until the cause is fixed or a human decision is logged; they are never skipped or retried silently. `npm run health:check` (see `scripts/health/`) is a separate ratchet on cycles, boundary violations and function complexity and does not touch test status.
 
 The original docs audit declared no new flaky tests; the D5 observation above is now tracked separately. The1.6.6 engine rebuild race was repaired in198af21 with a deterministic deferred-reply test; earlier native device-contention observations are in CODEX-LOG and require serialized reproduction if they recur. A skip is not automatically a flaky quarantine; inspect its reason at the relevant gate.
+
+## MT-code-health-flaky continuation (Codex, 2026-11-06)
+
+Source review corrects one hypothesis above: both peak-store `put` implementations
+already **await** `sweep`; asynchronous stale-entry removal is not established as
+the cause. `readableFromEncrypted` awaits reader closure in its generator's
+`finally`, but its unopened-stream `close` listener launches closure without
+awaiting it. Investigate that lifecycle separately; these observations do not
+prove the D3e file-level failure (which had no detailed cause). Do not add retries
+or change protected assertions on the basis of these hypotheses alone.
+
+The unchanged full JS suite passed `tests 2303 / pass 2296 / fail 0 / skipped 7`.
+After a local native build, the serialized native suite passed
+`tests 48 / pass 48 / fail 0 / skipped 0`, including the real Odyssey output at
+44.1/48 kHz. Its separate device-loss check logged `no output device on this
+machine`, so that physical-device branch remains unverified. Logs are in
+`planning/logs/MT-code-health-flaky-codex-*.log`. Neither historic flaky case was
+repaired by this pass; both remain open for Lane A investigation.
+
+Further reproduction: while the coverage suite was running, sequential protected
+repetition 13 failed after three passing tests, before the peaks test completed:
+`test at test\\audioProtected.test.ts:1:1`, `'test failed'`,
+`tests 4 / pass 3 / fail 1` (304.7249 ms). The first 12 repetitions passed 4/4.
+Log: `planning/logs/MT-code-health-flaky-codex-protected-20.log`.
+A subsequent TAP diagnostic series passed all 20 repetitions, 4/4 each
+(`MT-code-health-flaky-codex-protected-tap.log`); this does not clear the failure.
+The first coverage run also exited 1 despite producing percentages; its detailed
+child output was lost by the pre-existing collector. The collector now preserves
+the exit status and prints failing child output. The diagnostic coverage rerun
+exited 0. Its reported coverage is 94.54% lines, 87.70% branches, 88.54% functions.
+The precise process-exit cause remains unproven; capture TAP exitCode/signal on
+the next failure before changing production lifecycle code. This protected-data
+failure continues to block QA under MT-4; no retries or quarantine were added.

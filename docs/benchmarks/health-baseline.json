@@ -2,9 +2,9 @@
   "schema": 1,
   "complexityThreshold": 40,
   "totals": {
-    "files": 1007,
-    "jsFiles": 975,
-    "functions": 18430,
+    "files": 1011,
+    "jsFiles": 978,
+    "functions": 18441,
     "highComplexityFunctions": 59,
     "parseErrors": 0
   },
@@ -56,9 +56,9 @@
     },
     "tools": {
       "root": "scripts",
-      "files": 11,
-      "lines": 692,
-      "functions": 57,
+      "files": 15,
+      "lines": 818,
+      "functions": 68,
       "highComplexity": 0,
       "maxComplexity": 24,
       "duplicatedLines": 0
@@ -439,7 +439,7 @@
   ],
   "duplication": {
     "window": 8,
-    "productLines": 91222,
+    "productLines": 91305,
     "duplicatedLines": 306,
     "percent": 0.34,
     "duplicatedBlocks": 37,
@@ -542,8 +542,12 @@
   ],
   "unresolvedImports": 0,
   "coverage": {
-    "measured": false,
-    "note": "run with --coverage (slow: executes the full JS suite)"
+    "measured": true,
+    "exitCode": 0,
+    "testsPassed": true,
+    "linePercent": 94.54,
+    "branchPercent": 87.7,
+    "functionPercent": 88.54
   },
   "parseErrors": []
 }

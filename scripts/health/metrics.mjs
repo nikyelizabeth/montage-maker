@@ -9,6 +9,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parse } from '@babel/parser'
 import { inventory, areaOf, areas } from '../module-areas.mjs'
+import { coverageSummary } from './coverage.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 export const COMPLEXITY_THRESHOLD = 40 // ratchet: functions at or above this are "high"
@@ -143,11 +144,18 @@ export function collect(root, { coverage = false } = {}) {
 
 function runCoverage(root) {
   let out = ''
+  let exitCode = 0
   try {
     out = execFileSync(process.execPath, ['--import', './test/ts-hooks.mjs', '--test', '--experimental-test-coverage', '--test-timeout=60000', ...readdirTests(root)], { cwd: root, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 })
-  } catch (e) { out = String(e.stdout ?? '') }
-  const m = /all files\s*\|\s*([\d.]+)\s*\|\s*([\d.]+)\s*\|\s*([\d.]+)/.exec(out)
-  return m ? { measured: true, linePercent: +m[1], branchPercent: +m[2], functionPercent: +m[3] } : { measured: false, note: 'coverage summary not found in test output' }
+  } catch (e) {
+    out = String(e.stdout ?? '')
+    exitCode = e.status ?? 1
+    // Keep actual failing tests available to QA, not just the coverage table.
+    process.stderr.write(out)
+    if (e.stderr) process.stderr.write(String(e.stderr))
+    console.error(`Coverage suite failed (exit ${exitCode}): ${e.message.split('\n')[0]}`)
+  }
+  return coverageSummary(out, exitCode)
 }
 function readdirTests(root) {
   return inventory(root).filter((f) => /^test\/[^/]+\.test\.ts$/.test(f))
@@ -165,4 +173,5 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   for (const [id, m] of Object.entries(result.modules)) console.log(`  ${id.padEnd(8)} files ${String(m.files).padStart(4)} lines ${String(m.lines).padStart(7)} fns ${String(m.functions).padStart(5)} maxCx ${String(m.maxComplexity).padStart(3)} dup ${m.duplicatedLines}`)
   if (out) console.log(`Wrote ${out}`)
   else if (process.argv.includes('--json')) process.stdout.write(json)
+  if (result.coverage.exitCode) process.exitCode = 1
 }
