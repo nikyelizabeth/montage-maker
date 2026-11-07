@@ -27,16 +27,19 @@ Only note start times (and, for Humanize, velocity) change. Note lengths never c
 
 1. Choose **Scale and chords…** in the piano roll toolbar, then pick a **Key** and a **Scale**.
 2. **Lock selected notes to scale** (or **all notes** when none are selected) moves each note to the nearest note in the scale. Ties move down. It is one Undo step.
-3. Tick **Scale lock for note entry** and new notes from **Add note** or a double-click snap into the scale. The setting is not saved with the project; untick it to enter notes freely again. Dragging and arrow-key moves are not locked yet.
+3. Tick **Scale lock for note entry** and new notes from **Add note** or a double-click snap into the scale. While it is on, dragging a note snaps the note you grab into the scale, and Up/Down arrows move the selection by one scale step. The setting is not saved with the project; untick it to enter notes freely again.
 4. For a seven-note scale (major, natural or harmonic minor, or a mode) the panel shows one chord button per scale degree. Pick an **Inversion** and a **Voicing** (Close, Open or Drop 2), then set the **Start tick** and **Length ticks**, and press a chord button. It writes the chord's notes into the clip at that position; one Undo removes the whole chord.
 
-Chords are written as MIDI notes. They are not played back from this panel yet, so use Play in the transport to hear them. Scale lock and chord pads never change controllers (CC, pitch bend).
+5. **Insert progression** writes a list of degrees in the key as consecutive chords. Type them as roman numerals or numbers, separated by spaces, commas or dashes (for example **I V vi IV** or **1 5 6 4**). Each chord uses the **Length ticks** value, starting at the **Start tick**. The whole progression is one Undo step, and a progression that would run past the end of the clip is refused.
+6. **Insert arpeggio** plays the selected notes (or the notes of a selected chord) one at a time. Choose the pattern (Up, Down, Up and down, or Selection order), the rate (1/8, 1/16 or 1/32), the gate percentage (how long each step sounds), the octaves (1 to 4) and the number of steps (1 to 64). It starts at the earliest selected note and is one Undo step. Select notes first; the button is off when nothing is selected.
 
-![Scale and chords panel in the piano roll](images/scale-chord-panel.png)
+Chords and arpeggios are written as MIDI notes. They are not played back from this panel yet, so use Play in the transport to hear them. Scale lock and chord pads never change controllers (CC, pitch bend).
+
+![Scale, chord and arpeggio panel in the piano roll](images/scale-chord-arpeggio-panel.png)
 
 ## Shortcuts
 
-While the note grid or a note has focus: Insert adds; Left/Right moves120ticks; Up/Down moves one semitone; Shift+Left/Right changes duration120ticks; Delete removes selected notes; Ctrl/Cmd+A selects all. Shared Undo/Redo works as elsewhere. Text fields keep text editing/undo. Toolbar buttons keep Space/Enter activation. Space in the grid does not start playback.
+While the note grid or a note has focus: Insert adds; Left/Right moves120ticks; Up/Down moves one semitone (one scale step while Scale lock for note entry is on); Shift+Left/Right changes duration120ticks; Delete removes selected notes; Ctrl/Cmd+A selects all. Shared Undo/Redo works as elsewhere. Text fields keep text editing/undo. Toolbar buttons keep Space/Enter activation. Space in the grid does not start playback.
 
 ## Limits and troubleshooting
 

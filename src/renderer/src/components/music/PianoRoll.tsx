@@ -12,11 +12,11 @@ import { InstrumentPicker } from './InstrumentPicker'
 import { InstrumentFreeze } from './InstrumentFreeze'
 import { NoteTransformPanel } from './NoteTransformPanel'
 import { ScalePadPanel, type ScaleLock } from './ScalePadPanel'
-import { scaleLockPitch } from '../../../../shared/music/scales'
+import { scaleLockPitch, scaleStepDelta, snapPitchDelta } from '../../../../shared/music/scales'
 
 const STEP = 120, ROW = 20, PAGE = 32
 const uid = (): string => crypto.randomUUID()
-interface Drag { x: number; y: number; clip: MidiClip; ids: readonly string[]; serial: number; resize: boolean; ticks: number; pitches: number }
+interface Drag { x: number; y: number; clip: MidiClip; ids: readonly string[]; serial: number; resize: boolean; ticks: number; pitches: number; pitch: number }
 /** Docked editor follows the existing arrangement/Inspector host; no independent windows or clocks. */
 export function PianoRoll({ section }: { section: MusicSection }): React.JSX.Element {
   const documentSerial = getDocumentSerial()
@@ -73,14 +73,16 @@ export function PianoRoll({ section }: { section: MusicSection }): React.JSX.Ele
     if (e.ctrlKey || e.metaKey || e.shiftKey) { selectNote(noteId, e); return }
     const selected = ids.includes(noteId) ? ids : [noteId]; choose(selected)
     const rect = e.currentTarget.getBoundingClientRect()
-    drag.current = { x: e.clientX, y: e.clientY, clip, ids: selected, serial: getDocumentSerial(), resize: rect.right - e.clientX <= 7, ticks: 0, pitches: 0 }
+    drag.current = { x: e.clientX, y: e.clientY, clip, ids: selected, serial: getDocumentSerial(), resize: rect.right - e.clientX <= 7, ticks: 0, pitches: 0, pitch: clip.notes.find(n => n.id === noteId)?.pitch ?? 0 }
     try { e.currentTarget.setPointerCapture(e.pointerId) } catch { /* canceled pointer */ }
   }
   const pointerMove = (e: React.PointerEvent): void => {
     const d = drag.current
     if (!d) return
     d.ticks = Math.round((e.clientX - d.x) * zoom / STEP) * STEP
-    d.pitches = d.resize ? 0 : -Math.round((e.clientY - d.y) / ROW)
+    const raw = d.resize ? 0 : -Math.round((e.clientY - d.y) / ROW)
+    // DAW-D7b: with scale lock on, the grabbed note's final pitch snaps into the scale; the same shift applies to the selection.
+    d.pitches = d.resize || !lock ? raw : snapPitchDelta(d.pitch, raw, lock.root, lock.scale)
     try {
       const cmd = editPianoNotes(d.clip, d.resize ? { type: 'resize', ids: d.ids, ticks: d.ticks } : { type: 'move', ids: d.ids, ticks: d.ticks, pitches: d.pitches })
       if (cmd.op === 'batch' && cmd.commands[0].op === 'midi' && cmd.commands[0].command.op === 'putClip') setPreview(cmd.commands[0].command.clip)
@@ -111,7 +113,13 @@ export function PianoRoll({ section }: { section: MusicSection }): React.JSX.Ele
     else if (ids.length && ['ArrowLeft', 'ArrowRight'].includes(e.key)) {
       const ticks = e.key === 'ArrowLeft' ? -STEP : STEP
       commit(e.shiftKey ? { type: 'resize', ids, ticks } : { type: 'move', ids, ticks, pitches: 0 })
-    } else if (ids.length && ['ArrowUp', 'ArrowDown'].includes(e.key)) commit({ type: 'move', ids, ticks: 0, pitches: e.key === 'ArrowUp' ? 1 : -1 })
+    } else if (ids.length && ['ArrowUp', 'ArrowDown'].includes(e.key)) {
+      const dir = e.key === 'ArrowUp' ? 1 : -1
+      // DAW-D7b: with scale lock on, one press moves the selection to the next in-scale pitch of its first note.
+      const first = lock ? clip.notes.find(n => n.id === ids[0]) : undefined
+      const pitches = lock && first ? scaleStepDelta(first.pitch, dir, lock.root, lock.scale) : dir
+      if (pitches) commit({ type: 'move', ids, ticks: 0, pitches })
+    }
     else if ([' ', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Delete'].includes(e.key)) { /* piano focus owns these; never dispatch transport */ }
     else handled = false
     if (handled) { e.preventDefault(); e.stopPropagation() }

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { arpeggiate, chordPitches, diatonicChordPads, insertChordMidiCommand, isInScale, lockNotesToScale, scaleLockMidiCommand, scaleLockPitch, scalePitchClasses } from '../src/shared/music/scales'
+import { arpeggiate, arpeggioMidiCommand, chordPitches, diatonicChordPads, insertChordMidiCommand, isInScale, lockNotesToScale, parseDegrees, progressionMidiCommand, scaleLockMidiCommand, scaleLockPitch, scalePitchClasses, scaleStepDelta, snapPitchDelta } from '../src/shared/music/scales'
 import type { MidiClip, MidiNote } from '../src/shared/music/midi'
 import { applyMusicCommand, emptyMusicSection } from '../src/shared/music/model'
 
@@ -110,4 +110,52 @@ test('insert chord adds one note per pitch at one position, as one batch', () =>
   assert.throws(() => insertChordMidiCommand(c, [60], { tick: 0, duration: 10, idPrefix: '' }))
   assert.throws(() => insertChordMidiCommand({ ...c, notes: [{ ...c.notes[0], id: 'x-0' }] }, [60], { tick: 0, duration: 10, idPrefix: 'x' }))
   assert.throws(() => insertChordMidiCommand(c, [128], { tick: 0, duration: 10, idPrefix: 'y' }))
+})
+
+test('DAW-D7b: scale step (arrows) and scale-locked drag snap in D major', () => {
+  // D major pitch classes: 1 2 4 6 7 9 11. C# (61) steps up to D (62) and down to B (59).
+  assert.equal(scaleStepDelta(61, 1, 2, 'major'), 1)
+  assert.equal(scaleStepDelta(61, -1, 2, 'major'), -2)
+  assert.equal(scaleStepDelta(127, 1, 2, 'major'), 0, 'no step above the top of the range')
+  assert.throws(() => scaleStepDelta(60, 0 as never, 2, 'major'))
+  // Drag: C (60, not in D major) with delta 0 folds down to B (59); with +1 it lands on C# (61).
+  assert.equal(snapPitchDelta(60, 0, 2, 'major'), -1)
+  assert.equal(snapPitchDelta(60, 1, 2, 'major'), 1)
+  assert.equal(snapPitchDelta(61, 0, 2, 'major'), 0, 'in-scale notes do not move')
+  assert.equal(snapPitchDelta(127, 9, 2, 'major'), 0, 'drag past 127 clamps to 127, which is G (in D major)')
+  assert.equal(snapPitchDelta(0, -5, 2, 'major'), 1, 'drag below 0 clamps to 0 (C, not in key) and folds up to C#')
+})
+
+test('DAW-D7b: progression degree parser accepts roman and numeric degrees and refuses bad input', () => {
+  assert.deepEqual(parseDegrees('I V vi IV'), [1, 5, 6, 4])
+  assert.deepEqual(parseDegrees('1-5, 6 4'), [1, 5, 6, 4])
+  assert.deepEqual(parseDegrees('vii'), [7])
+  for (const bad of ['', '   ', 'IX', '8', '0', 'constructor', 'I V I V I V I V I V I V I V I V I']) assert.throws(() => parseDegrees(bad), bad)
+})
+
+test('DAW-D7b: progression writes consecutive diatonic chords as one batch and refuses past the clip end', () => {
+  const c = clipFixture()
+  const cmd = progressionMidiCommand(c, 0, 'major', [1, 5, 6, 4], { tick: 0, chordTicks: 480, idPrefix: 'p' })
+  const out = applyOn(c, cmd)
+  assert.equal(out.notes.length, 2 + 12, 'four triads, three notes each, plus the fixture notes')
+  const added = out.notes.filter(n => n.id.startsWith('p-'))
+  assert.deepEqual([...new Set(added.map(n => n.tick))], [0, 480, 960, 1440])
+  assert.deepEqual(added.filter(n => n.tick === 480).map(n => n.pitch).sort((a, b) => a - b), [67, 71, 74], 'V in C major is G B D')
+  assert.equal(new Set(out.notes.map(n => n.id)).size, out.notes.length)
+  assert.equal(cmd.op, 'batch')
+  assert.throws(() => progressionMidiCommand(c, 0, 'major', [1, 5, 6, 4], { tick: 960, chordTicks: 480, idPrefix: 'q' }), /past the end/)
+  assert.throws(() => progressionMidiCommand(c, 0, 'major', [8], { tick: 0, chordTicks: 480, idPrefix: 'q' }))
+  assert.throws(() => progressionMidiCommand(c, 0, 'chromatic', [1], { tick: 0, chordTicks: 480, idPrefix: 'q' }), 'chord pads need a seven-note scale')
+})
+
+test('DAW-D7b: arpeggio from selected pitches writes timed steps as one batch and refuses past the clip end', () => {
+  const c = clipFixture()
+  const cmd = arpeggioMidiCommand(c, [60, 64, 67], { tick: 240, idPrefix: 'arp', pattern: 'up', stepTicks: 120, gatePercent: 50, octaves: 1, steps: 4 })
+  const out = applyOn(c, cmd)
+  const added = out.notes.filter(n => n.id.startsWith('arp-')).sort((a, b) => a.tick - b.tick)
+  assert.deepEqual(added.map(n => n.tick), [240, 360, 480, 600])
+  assert.deepEqual(added.map(n => n.pitch), [60, 64, 67, 60])
+  assert.ok(added.every(n => n.duration === 60))
+  assert.throws(() => arpeggioMidiCommand(c, [60], { tick: 1900, idPrefix: 'x', stepTicks: 120, steps: 4 }), /past the end/)
+  assert.throws(() => arpeggioMidiCommand(c, [], { tick: 0, idPrefix: 'x' }))
 })

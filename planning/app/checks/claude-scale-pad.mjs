@@ -39,8 +39,36 @@ try {
   check('chord status reports one undo step', /Inserted C/.test(await status()), await status())
   await undo()
   check('one Undo removes the whole chord', (await snap()).length === before, await snap())
+  // DAW-D7b: scale-locked arrow step, arpeggio from the selected note, progression; each is one undo step.
+  const press = async key => { await app.ev(`document.querySelector('[data-testid="piano-scroll"]').focus();document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:${JSON.stringify(key)},bubbles:true,cancelable:true}));return true`); await wait(200) }
+  await setField('midi-scale-root', 2); await setField('midi-scale-name', 'major')
+  await click('midi-add-note')
+  await click('midi-scale-lock-input')
+  const lockedOn = await app.ev(`return document.querySelector('[data-testid="midi-scale-lock-input"]').checked`)
+  check('scale lock toggled on for the arrow test', lockedOn === true, lockedOn)
+  const beforeArrow = await snap()
+  await press('ArrowUp')
+  const afterArrow = await snap()
+  const up = afterArrow.filter(l => !beforeArrow.includes(l))
+  check('arrow up with scale lock steps to the next D-major pitch (60 to 61)', up.length === 1 && /Pitch 61,/.test(up[0]) && beforeArrow.some(l => /Pitch 60,/.test(l)), { beforeArrow, afterArrow })
+  await undo()
+  check('one Undo reverts the arrow step', JSON.stringify(await snap()) === JSON.stringify(beforeArrow), await snap())
+  await setField('midi-arp-steps', 4)
+  const beforeArp = (await snap()).length
+  await click('midi-arp-insert')
+  check('arpeggio from the selected note adds four notes', (await snap()).length === beforeArp + 4, { beforeArp, after: (await snap()).length })
+  await undo()
+  check('one Undo removes the arpeggio', (await snap()).length === beforeArp, await snap())
+  await setField('midi-progression-input', 'I V vi IV')
+  await setField('midi-chord-start', 0)
+  const beforeProg = (await snap()).length
+  await click('midi-progression-insert')
+  // snap() lists only notes in the visible grid window; chords two to four start past it, so the status line is the evidence.
+  check('progression I V vi IV reports four chords in one step', /Inserted 4 chords/.test(await status()) && (await snap()).length >= beforeProg + 3, { beforeProg, visibleAfter: (await snap()).length, status: await status() })
+  await undo()
+  check('one Undo removes the progression', (await snap()).length === beforeProg, await snap())
   await app.ev(`document.querySelector('[data-testid="midi-scale-panel"]').scrollIntoView({block:'center'});return true`); await wait(300)
   await app.shot(path.join(shotsDir, 'claude-scale-pad.png'))
 } catch (error) { check('harness completed', false, String(error)); await app.shot(path.join(shotsDir, 'claude-scale-pad-failure.png')).catch(() => {}) }
 finally { await app.stop() }
-writeFileSync('planning/reports/DAW-D7-harness.json', JSON.stringify({ results }, null, 2)); console.log(`${results.filter(r => r.pass).length}/${results.length} passed`); process.exit(results.every(r => r.pass) ? 0 : 1)
+writeFileSync('planning/reports/DAW-D7b-harness.json',JSON.stringify({ results }, null, 2)); console.log(`${results.filter(r => r.pass).length}/${results.length} passed`); process.exit(results.every(r => r.pass) ? 0 : 1)

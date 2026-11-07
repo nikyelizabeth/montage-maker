@@ -6,7 +6,7 @@ import { readMusic } from '../../../shared/music/model'
 import { editPianoNotes, type NoteEdit } from '../../../shared/music/pianoRoll'
 import type { MidiClip } from '../../../shared/music/midi'
 import { transformMidiCommand, type Transform } from '../../../shared/music/noteTransforms'
-import { insertChordMidiCommand, scaleLockMidiCommand, type ScaleName } from '../../../shared/music/scales'
+import { arpeggioMidiCommand, insertChordMidiCommand, progressionMidiCommand, scaleLockMidiCommand, type ArpPattern, type ScaleName } from '../../../shared/music/scales'
 import { editMidiControls, type ControlEdit } from '../../../shared/music/midiControllers'
 
 /**
@@ -46,6 +46,14 @@ export function scaleLockCommand(clip: MidiClip, root: number, scale: ScaleName,
 /** DAW-D7: insert a chord (pitches at one start/length) as one undoable batch. */
 export function insertChordCommand(clip: MidiClip, pitches: readonly number[], at: { tick: number; duration: number; idPrefix: string }, expectedSerial: number): string | null {
   return currentMidiClipCommand(clip, expectedSerial, () => insertChordMidiCommand(clip, pitches, at))
+}
+/** DAW-D7b: insert an arpeggio of the given pitches as one undoable batch (same stale-clip guard). */
+export function arpeggioCommand(clip: MidiClip, pitches: readonly number[], at: { tick: number; idPrefix: string; pattern: ArpPattern; stepTicks: number; gatePercent: number; octaves: number; steps: number }, expectedSerial: number): string | null {
+  return currentMidiClipCommand(clip, expectedSerial, () => arpeggioMidiCommand(clip, pitches, at))
+}
+/** DAW-D7b: insert a diatonic chord progression (scale degrees) as one undoable batch. */
+export function progressionCommand(clip: MidiClip, root: number, scale: ScaleName, degrees: readonly number[], at: { tick: number; chordTicks: number; idPrefix: string; inversion: number; voicing: 'close' | 'open' | 'drop2' }, expectedSerial: number): string | null {
+  return currentMidiClipCommand(clip, expectedSerial, () => progressionMidiCommand(clip, root, scale, degrees, at))
 }
 export function midiControlCommand(clip: MidiClip, edit: ControlEdit, expectedSerial: number): string | null {
   return currentMidiClipCommand(clip, expectedSerial, () => editMidiControls(clip, edit))

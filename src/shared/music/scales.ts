@@ -153,6 +153,15 @@ export function scaleLockMidiCommand(clip: MidiClip, root: number, scale: ScaleN
   return { op: 'batch', label: 'Lock MIDI notes to scale', commands: [{ op: 'midi', command: { op: 'putClip', clip: next } }] }
 }
 
+/** Append new notes to a clip as one batch command. Refuses duplicate or already-used ids and invalid clip data. */
+function addNotesCommand(clip: MidiClip, added: MidiNote[], label: string): MusicCommand {
+  const taken = new Set(clip.notes.map(n => n.id))
+  if (added.some(n => taken.has(n.id)) || new Set(added.map(n => n.id)).size !== added.length) throw new Error('Chord note id already exists')
+  const next = { ...clip, notes: [...clip.notes, ...added] }
+  validateMidiData({ formatVersion: 1, clips: [next] })
+  return { op: 'batch', label, commands: [{ op: 'midi', command: { op: 'putClip', clip: next } }] }
+}
+
 /** Insert a chord (one note per pitch, same start and length) as one batch command. `idPrefix` makes the new note ids unique.
  * Refuses when the chord would run past the clip end or the ids already exist. */
 export function insertChordMidiCommand(clip: MidiClip, pitches: readonly number[], at: { tick: number; duration: number; idPrefix: string; channel?: number; velocity?: number }): MusicCommand {
@@ -160,12 +169,56 @@ export function insertChordMidiCommand(clip: MidiClip, pitches: readonly number[
   if (!Number.isSafeInteger(at.tick) || at.tick < 0 || !Number.isSafeInteger(at.duration) || at.duration < 1) throw new Error('Invalid chord position')
   if (at.tick + at.duration > clip.lengthTicks) throw new Error('Chord runs past the end of the clip')
   if (!at.idPrefix) throw new Error('Missing note id prefix')
-  const taken = new Set(clip.notes.map(n => n.id))
   const added: MidiNote[] = [...new Set(pitches)].sort((a, b) => a - b).map((pitch, i) => ({ id: `${at.idPrefix}-${i}`, tick: at.tick, duration: at.duration, pitch, channel: at.channel ?? 0, velocity: at.velocity ?? 100 }))
-  if (added.some(n => taken.has(n.id))) throw new Error('Chord note id already exists')
-  const next = { ...clip, notes: [...clip.notes, ...added] }
-  validateMidiData({ formatVersion: 1, clips: [next] })
-  return { op: 'batch', label: 'Insert chord', commands: [{ op: 'midi', command: { op: 'putClip', clip: next } }] }
+  return addNotesCommand(clip, added, 'Insert chord')
+}
+
+/** DAW-D7b: semitones from `pitch` to the next in-scale pitch above (direction 1) or below (-1); 0 when there is none in 0..127.
+ * Arrow keys use it while scale lock is on, so each press moves one scale step. */
+export function scaleStepDelta(pitch: number, direction: 1 | -1, root: number, scale: ScaleName): number {
+  int(pitch, 0, 127, 'pitch')
+  if (direction !== 1 && direction !== -1) throw new Error('Invalid direction')
+  for (let p = pitch + direction; p >= 0 && p <= 127; p += direction) if (isInScale(p, root, scale)) return p - pitch
+  return 0
+}
+
+/** DAW-D7b: scale-locked drag. Moves the grabbed note by `delta` semitones and folds its final pitch into the scale
+ * (same rule as scaleLockPitch, clamped to 0..127). Returns the semitone delta to apply to every dragged note. */
+export function snapPitchDelta(pitch: number, delta: number, root: number, scale: ScaleName): number {
+  int(pitch, 0, 127, 'pitch')
+  const target = Math.min(127, Math.max(0, pitch + Math.round(delta)))
+  return scaleLockPitch(target, root, scale) - pitch
+}
+
+const ROMAN_DEGREES: Record<string, number> = { i: 1, ii: 2, iii: 3, iv: 4, v: 5, vi: 6, vii: 7 }
+/** DAW-D7b: parse a chord progression such as "I V vi IV" or "1 5 6 4" (commas or dashes also separate). Degrees are 1..7; case is ignored.
+ * Refuses empty text, unknown tokens and more than 16 chords. */
+export function parseDegrees(text: string): number[] {
+  const tokens = text.trim().split(/[\s,-]+/).filter(Boolean)
+  if (!tokens.length || tokens.length > 16) throw new Error('Progression needs 1 to 16 degrees')
+  return tokens.map(t => {
+    const k = t.toLowerCase()
+    const n = /^[1-7]$/.test(k) ? Number(k) : has(ROMAN_DEGREES, k) ? ROMAN_DEGREES[k] : 0
+    if (!n) throw new Error(`Unknown degree "${t}"`)
+    return n
+  })
+}
+
+/** DAW-D7b: insert a progression as consecutive diatonic chords, each `chordTicks` long, starting at `at.tick`, as one batch.
+ * Degrees are scale degrees 1..7 of the key. Refuses when the progression would run past the clip end. */
+export function progressionMidiCommand(clip: MidiClip, root: number, scale: ScaleName, degrees: readonly number[], at: { tick: number; chordTicks: number; idPrefix: string; inversion?: number; voicing?: Voicing; channel?: number; velocity?: number }): MusicCommand {
+  if (!degrees.length || degrees.length > 16 || degrees.some(d => !Number.isSafeInteger(d) || d < 1 || d > 7)) throw new Error('Invalid progression')
+  if (!Number.isSafeInteger(at.tick) || at.tick < 0 || !Number.isSafeInteger(at.chordTicks) || at.chordTicks < 1) throw new Error('Invalid chord position')
+  if (at.tick + at.chordTicks * degrees.length > clip.lengthTicks) throw new Error('Progression runs past the end of the clip')
+  if (!at.idPrefix) throw new Error('Missing note id prefix')
+  const pads = diatonicChordPads(root, scale)
+  const added: MidiNote[] = []
+  degrees.forEach((degree, i) => {
+    const pad = pads[degree - 1]
+    const pitches = chordPitches(60 + pad.root, pad.type, { inversion: at.inversion, voicing: at.voicing })
+    pitches.forEach((pitch, j) => added.push({ id: `${at.idPrefix}-${i}-${j}`, tick: at.tick + i * at.chordTicks, duration: at.chordTicks, pitch, channel: at.channel ?? 0, velocity: at.velocity ?? 100 }))
+  })
+  return addNotesCommand(clip, added, 'Insert chord progression')
 }
 
 export interface ArpStep {
@@ -191,4 +244,15 @@ export function arpeggiate(pitches: readonly number[], opts: { pattern?: ArpPatt
   const cycle = pattern === 'order' ? [...pitches] : pattern === 'down' ? [...ladder].reverse() : pattern === 'upDown' && ladder.length > 1 ? [...ladder, ...ladder.slice(1, -1).reverse()] : ladder
   const duration = Math.max(1, Math.floor((stepTicks * gate) / 100))
   return Array.from({ length: count }, (_, i) => ({ tick: i * stepTicks, duration, pitch: cycle[i % cycle.length] }))
+}
+
+/** DAW-D7b: insert an arpeggio of `pitches` (see arpeggiate) starting at `at.tick` as one batch. Refuses when it runs past the clip end. */
+export function arpeggioMidiCommand(clip: MidiClip, pitches: readonly number[], at: { tick: number; idPrefix: string; channel?: number; velocity?: number; pattern?: ArpPattern; stepTicks?: number; gatePercent?: number; octaves?: number; steps?: number }): MusicCommand {
+  if (!Number.isSafeInteger(at.tick) || at.tick < 0) throw new Error('Invalid arpeggio position')
+  if (!at.idPrefix) throw new Error('Missing note id prefix')
+  const events = arpeggiate(pitches, at)
+  const end = Math.max(...events.map(e => e.tick + e.duration))
+  if (at.tick + end > clip.lengthTicks) throw new Error('Arpeggio runs past the end of the clip')
+  const added: MidiNote[] = events.map((e, i) => ({ id: `${at.idPrefix}-${i}`, tick: at.tick + e.tick, duration: e.duration, pitch: e.pitch, channel: at.channel ?? 0, velocity: at.velocity ?? 100 }))
+  return addNotesCommand(clip, added, 'Insert arpeggio')
 }
