@@ -24,6 +24,7 @@
     "lint:boundaries": "node scripts/check-boundaries.mjs",
     "docs:map": "node scripts/docs-map.mjs",
     "docs:map:check": "node scripts/docs-map.mjs --check",
+    "audit:release": "node scripts/audit-release.mjs",
     "health:metrics": "node scripts/health/metrics.mjs",
     "health:check": "node scripts/health/check.mjs",
     "docs:copy-instrument-shots": "node -e \"const f=require('fs');const s='planning/app/shots/codex-instrument-';const d='docs/help/music/images/';f.copyFileSync(s+'picker-1280x800.png',d+'instrument-picker.png');f.copyFileSync(s+'bounce-1280x800.png',d+'instrument-bounce.png')\"",
