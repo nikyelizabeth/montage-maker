@@ -114,7 +114,7 @@ export function Mixer({ section }: { section: MusicSection }): React.JSX.Element
         ) : (
           <section key={t.id} className="mx-strip" data-testid="mixer-pending-track" aria-label={`Saved track ${t.name}`}>
             <h4 className="mx-name">{t.name}</h4>
-            <p className="muted small">{t.type === 'midi' ? 'Edit MIDI notes in the piano roll below. Playback is unavailable.' : `Saved ${TYPE_LABEL[t.type] ?? t.type} track. Playback and editing are unavailable in this version.`}</p>
+            <p className="muted small">{t.type === 'midi' ? 'Edit MIDI notes in the piano roll below. Plays through the built-in instrument.' : `Saved ${TYPE_LABEL[t.type] ?? t.type} track. It plays through the built-in instrument when it has MIDI clips; editing it is unavailable in this version.`}</p>
           </section>
         ))}
       </div>

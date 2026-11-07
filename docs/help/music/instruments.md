@@ -8,6 +8,10 @@ In the development Music Studio, MIDI, instrument and drum tracks now sound thro
 2. Press Play. The instrument starts with the transport, follows Stop and Locate, and stops cleanly when you change the project, lock the profile or change the audio device. A project with no MIDI clips never starts the instrument.
 3. Export with **Mix as WAV**. The export is made by the same synthesizer as playback, so the file matches what you heard. Protected projects export only to an encrypted destination, like every other protected audio.
 
+![Real development Music Studio: eight MIDI notes in the piano roll, which Play and Mix as WAV sound through the built-in instrument](images/instrument-piano-roll.png)
+
+Music Studio adds MIDI notes on **MIDI** tracks (created by **New MIDI clip**). A project that has only MIDI clips and no audio clips can be exported with **Mix as WAV**; its length is the end of the last MIDI clip or note.
+
 ## What the instrument supports
 
 - Notes with velocity, 32 voices at once. If a passage needs more than 32 voices, playback or export stops with a message instead of silently dropping notes.

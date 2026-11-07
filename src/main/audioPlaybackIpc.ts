@@ -186,8 +186,10 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
     if (m.status !== 'ok') return { ok: false, error: 'This project has no editable music section.' }
     // MIDI/instrument tracks are rendered by the in-service instrument path; the audio graph sees an audio-only section.
     const viaInstruments = instrumentsOn() && !!m.section.midi?.clips.length
-    const section = viaInstruments ? audioOnlySection(m.section) : m.section
-    const limitation = musicRenderRefusal(section)
+    // The graph keeps the instrument tracks (as clip-less tracks: the service attaches the sources to them by id, and their
+    // fader/pan/mute/solo apply); only the refusal check looks at the audio-only view.
+    const section = m.section
+    const limitation = musicRenderRefusal(viaInstruments ? audioOnlySection(m.section) : m.section)
     if (limitation) return { ok: false, error: limitation }
     const k = playback()
     if ('error' in k) return { ok: false, error: k.error }

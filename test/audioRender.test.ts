@@ -24,6 +24,16 @@ test('render span: whole arrangement end + tail, loop range, time selection; not
   assert.equal(renderSpan(emptyMusicSection(), { kind: 'all', tailSeconds: 0 }).ok, false)
 })
 
+test('render span: a project with only MIDI clips has an end (instrument export)', () => {
+  const s = emptyMusicSection(48000)
+  s.tracks = [{ id: 'i', type: 'instrument', name: 'I', gainDb: 0, pan: 0, mute: false, solo: false }]
+  s.midi = { formatVersion: 1, clips: [{ id: 'c', trackId: 'i', startTick: 0, lengthTicks: 1920, events: [], notes: [{ id: 'n', tick: 1800, duration: 480, channel: 0, pitch: 60, velocity: 100 }] }] }
+  const end = arrangementEnd(s)
+  assert.ok(end > 0)
+  assert.ok(end >= 48000 * 2 * 0.95, `a 4-beat clip plus a late note at 120 bpm is about 2.4 s, got ${end}`)
+  assert.equal(renderSpan(s, { kind: 'all', tailSeconds: 0 }).ok, true)
+})
+
 test('render request validation: untrusted input', () => {
   const good = { range: { kind: 'all', tailSeconds: 0 }, bitDepth: 24, dither: 'none' }
   assert.equal(validateRenderRequest(good).ok, true)
