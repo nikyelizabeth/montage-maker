@@ -15,7 +15,8 @@ import {
   restoreApp,
   setPrivacyMode
 } from './background'
-import { logProcessGone, startDiagnostics } from './crashSetup'
+import { diagLog, logProcessGone, startDiagnostics } from './crashSetup'
+import { beginRun, endRunCleanly } from './crashNotice'
 import { dataPathsOk, readPrivacy, writePrivacy } from './profilePrivacy'
 import { changePrivacy, listedNow, securityRefusal, type PrivacyKey } from '../shared/privacy'
 import { defaultBackground, normalizeBackground, type BackgroundSettings } from '../shared/background'
@@ -406,6 +407,9 @@ function profileUserDataPath(): string {
 setDataDir(app.getPath('userData'))
 // PQ-1: local-only crash capture and structured log (no network; native dumps only for an unprotected data folder).
 startDiagnostics({ dataDir: app.getPath('userData'), roleKind: getRole().kind, crash: crashReporter })
+// PQ-1 cp3: the previous run's unclean end (null if it quit normally); the renderer notice reads this.
+const previousRun = beginRun(app.getPath('userData'))
+if (previousRun.previousCrashAt) diagLog()?.log('warn', 'main', 'previous-run-unclean', undefined, { startedAt: previousRun.previousCrashAt })
 app.on('child-process-gone', (_e, d) => logProcessGone(d.type === 'GPU' ? 'gpu' : 'utility', d))
 setAudioMigrationGate(withIdleRecording)
 setRecordingIdleListener(() => {
@@ -2776,6 +2780,7 @@ function shutDown(reason: 'quit' | 'logout' = 'quit'): Promise<void> {
     abortAllJobs()
     await clearStaging().catch(() => {})
     scheduleGuestWipe()
+    endRunCleanly(app.getPath('userData'))
   })().finally(() => {
     shutdownDone = true
   })
