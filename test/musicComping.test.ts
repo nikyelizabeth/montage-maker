@@ -94,6 +94,23 @@ test('unknown fields on takes, lanes and comps survive later edits and a save', 
   assert.deepEqual(saved.takeLanes?.[0].takeIds, ['A', 'B', 'C', 'D'])
 })
 
+test('save and reopen keeps takes, lanes, comps and unknown fields (stringify/parse through readMusic)', () => {
+  const p = plain(threeTakeRaw()) as { takes: Record<string, unknown>[]; takeLanes: Record<string, unknown>[] }
+  p.takes[1].futureField = [1, 2]
+  p.takeLanes[0].futureLane = 'kept'
+  const withComp = ok(p, { op: 'setComp', trackId: 't1', id: 'comp1', picks: PICKS, fadeLength: 64, fadeCurve: 'linear' })
+  const first = sectionOf(withComp)
+  const reopened = sectionOf(JSON.parse(JSON.stringify(first)))
+  assert.deepEqual(reopened.takes, first.takes)
+  assert.deepEqual(reopened.takeLanes, first.takeLanes)
+  assert.deepEqual(reopened.comps, first.comps)
+  assert.equal(reopened.comps?.length, 1)
+  assert.equal(reopened.comps?.[0].id, 'comp1')
+  assert.equal(reopened.comps?.[0].fadeLength, 64)
+  assert.deepEqual(reopened.takes?.[1].futureField, [1, 2])
+  assert.equal(reopened.takeLanes?.[0].futureLane, 'kept')
+})
+
 test('stored comping data is checked: references, ranges and overlaps', () => {
   const good = plain(ok(threeTakeRaw(), { op: 'setComp', trackId: 't1', id: 'comp1', picks: PICKS, fadeLength: 64, fadeCurve: 'linear' })) as Record<string, unknown>
   const comps = (good.comps as Array<{ regions: Array<Record<string, number | string>> }>)
