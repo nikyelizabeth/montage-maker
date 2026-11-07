@@ -81,9 +81,17 @@ export function diffImages(a, b, tolerance = 8) {
   if (a.width !== b.width || a.height !== b.height) return { sizeMismatch: true, differing: Math.max(a.width * a.height, b.width * b.height), total: Math.max(a.width * a.height, b.width * b.height), ratio: 1 }
   const total = a.width * a.height
   let differing = 0
+  let x0 = a.width, y0 = a.height, x1 = -1, y1 = -1 // bounding box of the differing pixels (to find what changes between identical runs)
   for (let i = 0; i < total; i++) {
     const o = i * 4
-    if (Math.abs(a.data[o] - b.data[o]) > tolerance || Math.abs(a.data[o + 1] - b.data[o + 1]) > tolerance || Math.abs(a.data[o + 2] - b.data[o + 2]) > tolerance) differing++
+    if (Math.abs(a.data[o] - b.data[o]) > tolerance || Math.abs(a.data[o + 1] - b.data[o + 1]) > tolerance || Math.abs(a.data[o + 2] - b.data[o + 2]) > tolerance) {
+      differing++
+      const x = i % a.width, y = (i - x) / a.width
+      if (x < x0) x0 = x
+      if (x > x1) x1 = x
+      if (y < y0) y0 = y
+      if (y > y1) y1 = y
+    }
   }
-  return { sizeMismatch: false, differing, total, ratio: total ? differing / total : 0 }
+  return { sizeMismatch: false, differing, total, ratio: total ? differing / total : 0, bbox: differing ? { x0, y0, x1, y1 } : null }
 }

@@ -1,13 +1,13 @@
 ﻿## STATE (updated 2026-11-07 by Claude)
-Last commit: see git log (UX-ui-qa-gate-d cp1 drivers)
-Done: cp1 (drivers() in qa-ui-harness.mjs: popout-dock-restore + undo-redo add title / add transition / clip volume all pass via `--matrix=smoke --drivers-only`; new flag --drivers-only); cp2 (taskbarAndScale(): window moved/resized via window.moveTo/resizeTo into a 1280x720 corner of the work area, popups inside; uiScale 150 via Preferences > Accessibility, 12 surfaces layout pass)
-Next action: cp0 flake (diff bounding box of a failing pair; run pr twice), then cp3 full test + build + qa:ui + report planning/reports/UX-ui-qa-gate-d.md
+Last commit: see git log (UX-ui-qa-gate-d final)
+Done: ALL checkpoints (cp0 flake fixed via STABILIZE + baselines, cp3 typecheck/npm test 2688 pass/build, report planning/reports/UX-ui-qa-gate-d.md). cp1 (drivers() in qa-ui-harness.mjs: popout-dock-restore + undo-redo add title / add transition / clip volume all pass via `--matrix=smoke --drivers-only`; new flag --drivers-only); cp2 (taskbarAndScale(): window moved/resized via window.moveTo/resizeTo into a 1280x720 corner of the work area, popups inside; uiScale 150 via Preferences > Accessibility, 12 surfaces layout pass)
+Next action: none (task done); REVIEW-1.6.8 repeats the pr matrix twice
 Failing: none known
 Files in progress (uncommitted): planning/CODEX-LOG.md, planning/app/checks/ux-click-count.mjs, queue/3435h5b deletion, Testing/ (all pre-existing, not mine, not committed)
 
 # Task
 
-Status: ready
+Status: done
 Model: sonnet
 Id: UX-ui-qa-gate-d
 Release: 1.6.8
@@ -31,3 +31,6 @@ Remainder of UX-ui-qa-gate-c. Done there: surfaces reached (Home, Montage, Music
 - Login, Live, Capture, Image and Documents have no command/window/flag in this build: they stay "untested: not present" (medium) and a release that adds one adds its driver.
 - Harness freezes animations/transitions/caret (style `qa-freeze`) before shots; do not add masks unless a diff still changes between identical runs.
 - Accessibility fixes never remove, hide or reorder a feature.
+
+
+Manager note 2026-11-07 14:08 PT (time box): commit now, write planning/reports/qa-ui-<version>.md with pass/open findings and severity, hand leftovers to queue/3445-REVIEW-1.6.8.md under "Hand-off from qa:ui gate", set Status: done, and finish WITHOUT leaving any background process running (CURRENT-RULES). No further qa-gate follow-up.

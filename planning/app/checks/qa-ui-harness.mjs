@@ -64,6 +64,9 @@ const add = (stage, id, status, severity, detail = '') => results.push({ stage, 
 const AXE = readFileSync(path.join(process.cwd(), 'node_modules', 'axe-core', 'axe.min.js'), 'utf8')
 // Freeze time-based paint (animations, transitions, caret) so identical runs give identical pixels (checkpoint 4 flake pass, docs/FLAKY.md).
 const FREEZE = `if (!document.getElementById('qa-freeze')) { const s = document.createElement('style'); s.id = 'qa-freeze'; s.textContent = '*, *::before, *::after { animation: none !important; transition: none !important; caret-color: transparent !important; scroll-behavior: auto !important }'; document.head.appendChild(s) }`
+// Run-dependent text (measured data, not layout): the header's export-time estimate reads "Est. export: 1–4 s" or "up to 4 s" depending on what was measured so far
+// (found by the diff bounding box of two identical runs, UX-ui-qa-gate-d cp0). Its text is replaced by a fixed one before the shot; the element and its place stay.
+const STABILIZE = `for (const e of document.querySelectorAll('header *, [class*="export"]')) { if (e.children.length === 0 && /^Est\\. export:/.test(e.textContent.trim())) { const old = e.textContent.trim(); const b = e.closest('button'); e.textContent = 'Est. export: 2 s'; if (b?.getAttribute('aria-label')?.includes(old)) b.setAttribute('aria-label', b.getAttribute('aria-label').replace(old, 'Est. export: 2 s')) } } return true`
 const setTheme = (t) => `${FREEZE}; const r = document.documentElement; r.dataset.skin = ${JSON.stringify(t.skin)}; r.dataset.theme = ${JSON.stringify(t.skin === 'light' ? 'light' : 'dark')}; ${t.contrast ? "r.dataset.contrast = 'high'" : 'delete r.dataset.contrast'}; window.dispatchEvent(new Event('mm-appearance')); await new Promise((x) => setTimeout(x, 400)); return true`
 
 const AXE_RUN = `if (!window.axe) { (0, eval)(${JSON.stringify(AXE)}) } const r = await window.axe.run(document, { resultTypes: ['violations'] }); return r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => ({ id: v.id, impact: v.impact, n: v.nodes.length, sample: v.nodes[0]?.target?.join(' ').slice(0, 80) }))`
@@ -86,9 +89,10 @@ async function compare(id, file) {
   }
   const d = diffImages(decodePng(readFileSync(base)), decodePng(readFileSync(file)), 8)
   const pct = (d.ratio * 100).toFixed(2)
+  const where = d.bbox ? ` (region x${d.bbox.x0}-${d.bbox.x1} y${d.bbox.y0}-${d.bbox.y1})` : ''
   if (d.sizeMismatch) add('visual', id, 'fail', 'high', 'screenshot size differs from baseline')
-  else if (d.ratio > 0.02) add('visual', id, 'fail', 'high', `${pct}% of pixels differ (limit 2%)`)
-  else if (d.ratio > 0.002) add('visual', id, 'fail', 'medium', `${pct}% of pixels differ (limit 0.2%)`)
+  else if (d.ratio > 0.02) add('visual', id, 'fail', 'high', `${pct}% of pixels differ (limit 2%)${where}`)
+  else if (d.ratio > 0.002) add('visual', id, 'fail', 'medium', `${pct}% of pixels differ (limit 0.2%)${where}`)
   else add('visual', id, 'pass', 'info')
 }
 
@@ -112,6 +116,7 @@ for (const size of driversOnly ? [] : M.sizes) {
           if (s.silent) continue
           if (!ok) { add('visual', id, 'untested', 'medium', `surface "${s.id}" not reachable in this window/size`); continue }
           const file = path.join(outDir, `${id}.png`)
+          await app.ev(STABILIZE).catch(() => {})
           await app.shot(file)
           await compare(id, file)
           if (scale === 1) {
