@@ -24,11 +24,11 @@ export async function startRecording(send: (options: RecordStart) => Promise<unk
   return reply
 }
 
-export async function stopRecording(send: () => Promise<unknown> = () => window.api.audio.rec.stop()): Promise<{ reply: RecordingReply; message: string }> {
+export async function stopRecording(send: () => Promise<unknown> = () => window.api.audio.rec.stop(), compensation?: number | null): Promise<{ reply: RecordingReply; message: string }> {
   const origin = recordingOrigin
   const reply = await send() as RecordingReply
   if (reply.ok && recordingOrigin === origin) recordingOrigin = null
-  return { reply, message: reply.ok ? addRecordedTake(reply.take, origin?.serial ?? null) : reply.error ?? '' }
+  return { reply, message: reply.ok ? addRecordedTake(reply.take, origin?.serial ?? null, compensation) : reply.error ?? '' }
 }
 
 export function recordStart(): RecordStart {
@@ -67,7 +67,7 @@ function recordedTracks(raw: unknown): RecordedTrack[] {
 }
 
 /** Adds the finished take to the project as one undo step. Returns the message to show (empty when there is nothing to say). */
-export function addRecordedTake(take: unknown, expectedDocumentSerial: number | null): string {
+export function addRecordedTake(take: unknown, expectedDocumentSerial: number | null, compensation?: number | null): string {
   if (expectedDocumentSerial === null || expectedDocumentSerial !== store.getDocumentSerial()) return 'The recording belongs to another or unverified document lifetime. Its audio was kept for recovery; no clips were added to this project.'
   const t = take as { notice?: string } | undefined
   if (!t) return ''
@@ -75,7 +75,7 @@ export function addRecordedTake(take: unknown, expectedDocumentSerial: number | 
   if (read.status !== 'ok' && read.status !== 'absent') return read.notice
   const section = read.status === 'ok' ? read.section : null
   const rate = section?.sampleRate ?? 48000
-  const plan = recordingCommands(section, rate, recordedTracks(take), () => crypto.randomUUID())
+  const plan = recordingCommands(section, rate, recordedTracks(take), () => crypto.randomUUID(), compensation)
   if (plan.commands.length === 0) return [t.notice, ...plan.problems].filter(Boolean).join(' ') || 'Nothing was recorded.'
   const why = musicCommand({ op: 'batch', label: RECORD_LABEL, commands: plan.commands })
   if (why) return `The recording is saved but could not be added to the project: ${why}`

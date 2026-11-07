@@ -106,7 +106,7 @@ export function RecordInputs(): React.JSX.Element | null {
 
   // Stop: the take is finished on disk first, then added to the project as clips (one undo step).
   const stop = async (): Promise<void> => {
-    const result = await stopRecording()
+    const result = await stopRecording(undefined, latency?.compensationSamples ?? null)
     if (mounted.current) { take(result.reply); setNote(result.message); loadRecoverable() }
   }
 
@@ -122,7 +122,7 @@ export function RecordInputs(): React.JSX.Element | null {
   return (
     <div className="mixer-inputs" data-testid="rec-inputs" role="group" aria-label="Recording inputs">
       <p className="muted small">Protected recordings are saved encrypted. Adding them to the arrangement is not available in this version.</p>
-      <p className="muted small">Recording timing is not adjusted for input latency in this version.</p>
+      <p className="muted small">New recordings are moved earlier by the measured input and output latency shown below; without a measurement they are placed as recorded.</p>
       {recoverable.length > 0 ? (
         <div className="rec-recover" data-testid="rec-recover" role="alert">
           <strong>{recoverable.some(t => t.placementPending) ? 'Recorded audio is kept for recovery.' : recoverable.length === 1 ? 'A recording was interrupted.' : `${recoverable.length} recordings were interrupted.`}</strong>
