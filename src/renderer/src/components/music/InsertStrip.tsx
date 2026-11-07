@@ -4,6 +4,7 @@ import {
   type InsertType, type MusicInsert
 } from '../../../../shared/audioInserts'
 import { musicCommand } from '../../store/musicEdits'
+import { Button } from '../../ui'
 import './insertStrip.css'
 
 /**
@@ -54,9 +55,9 @@ export function InsertStrip({ target, name, inserts }: { target: string; name: s
       <ol className="ins-list">
         {chain.map((ins, i) => (
           <li key={ins.id} className={`ins-item${ins.bypass ? ' bypassed' : ''}`} data-testid="insert-item" data-insert-type={ins.type}>
-            <button type="button" className={`mu-toggle${ins.bypass ? '' : ' on'}`} aria-pressed={!ins.bypass} aria-label={`${ins.bypass ? 'Enable' : 'Bypass'} ${NAMES[ins.type]} on ${name}`} title={ins.bypass ? 'Bypassed: click to enable' : 'Active: click to bypass'} data-testid="insert-bypass" onClick={() => send(changeInsert(chain, ins.id, { bypass: !ins.bypass }), ins.bypass ? 'Enable insert' : 'Bypass insert')}>
+            <Button className="mu-toggle t-solo" selected={!ins.bypass} tone="ok" aria-label={`${ins.bypass ? 'Enable' : 'Bypass'} ${NAMES[ins.type]} on ${name}`} title={ins.bypass ? 'Bypassed: click to enable' : 'Active: click to bypass'} data-testid="insert-bypass" onClick={() => send(changeInsert(chain, ins.id, { bypass: !ins.bypass }), ins.bypass ? 'Enable insert' : 'Bypass insert')}>
               ●
-            </button>
+            </Button>
             <button type="button" className="ins-name" aria-expanded={open === ins.id} onClick={() => setOpen(open === ins.id ? null : ins.id)}>
               {NAMES[ins.type]}
             </button>
