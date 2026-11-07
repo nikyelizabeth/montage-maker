@@ -2,7 +2,7 @@ import { memo, useCallback, useEffect, useState } from 'react'
 import { BackgroundControls } from './BackgroundControls'
 import { EmptyState } from './EmptyState'
 import { JOBS_ARCHIVE_EMPTY, JOBS_EMPTY } from '../../../shared/emptyStates'
-import { ErrorNotice } from '../ui'
+import { ErrorNotice, ProgressBar } from '../ui'
 import { PerfStrip } from './PerfStrip'
 import { PopOutButton } from './PopOut'
 import { ConfirmDialog, DeleteOutputsDialog } from './JobsCleanup'
@@ -102,9 +102,7 @@ const JobRow = memo(function JobRow({
           Stopped when the app closed. Finished files are kept; resuming redoes only the unfinished ones.
         </p>
       )}
-      <div className="progress">
-        <div style={{ width: `${Math.min(1, fraction) * 100}%` }} />
-      </div>
+      <ProgressBar label={`${job.title} progress`} value={fraction} />
       <div className="job-stats">
         {job.type === 'extract' && job.extract ? (
           <span>
