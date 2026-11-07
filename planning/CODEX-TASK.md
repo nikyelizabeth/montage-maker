@@ -7,7 +7,8 @@ Also done: cp2-part2a (components/OverviewStrip.tsx + .tl-overview CSS; mounted 
 Also done: cp2-part2b (OverviewStrip mounted above the DAW arrangement via ArrangementOverview in music/Arrangement.tsx, shares the mm.timelineOverview toggle; typecheck clean; no harness screenshot yet)
 Also done: cp3-part1 (shared TRACK_BAND_W/trackSlotVar in timelineVisuals; Video label column draws a coloured band per row, Arrangement header falls back to the palette slot; timelineVisuals 5/5, typecheck clean; no harness screenshot yet)
 Also done: cp3-part2 (shared clipFillAlpha; Video music clip uses it and the accent selection stroke like the DAW; timelineVisuals 6/6, typecheck clean; no harness screenshot yet)
-Next action: harness screenshot of Video + DAW timelines (hw.ps1 check), then cp4 contrast/DPI, cp5 consistency check, split-view cp6+ as follow-up queue files if usage runs short. Note: Video timeline is canvas-drawn (TimelineView.tsx ~3900 lines), the DAW is DOM, so share pure values/draw helpers rather than components.
+Also done: cp5-part1 (test/timelineConsistency.test.ts 2/2: timeline components import shared/timelineVisuals, nobody redefines RULER_H/TICK_STEPS; typecheck clean)
+Next action: harness screenshot of Video + DAW timelines (hw.ps1 check), then cp4 contrast/DPI, split-view cp6+ and report as follow-up queue files if usage runs short. Note: Video timeline is canvas-drawn (TimelineView.tsx ~3900 lines), the DAW is DOM, so share pure values/draw helpers rather than components.
 Failing: none
 Files in progress (uncommitted): none of mine (planning/ files dirty from the runner)
 
