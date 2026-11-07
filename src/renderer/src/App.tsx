@@ -322,7 +322,11 @@ export default function App(): React.JSX.Element {
   useEffect(() => {
     const off = startWorkspaceState()
     const offLifetime = startProjectLifetime()
-    const offLoad = store.onLoad((p, filePath) => void window.api.workspace.projectLoaded(!!filePath || p.media.length > 0))
+    const offLoad = store.onLoad((p, filePath) => {
+      void window.api.workspace.projectLoaded(!!filePath || p.media.length > 0)
+      // A new/opened/closed project ends any MIDI take: main bumps its project generation (DAW-D3 cp1c3). Failure is harmless.
+      void Promise.resolve(window.api.audio.midiCapture({ action: 'projectChanged' })).catch(() => undefined)
+    })
     return () => {
       off()
       offLifetime()
