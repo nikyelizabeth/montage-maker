@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Toolbar } from '../ui'
+import { ListRow, Toolbar } from '../ui'
 import { matchesEvent, parseAccelerator, type Accelerator } from '../../../shared/accelerator'
 import { COMMANDS } from '../../../shared/commands'
 import { isProtectedPath } from '../../../shared/library'
@@ -1310,9 +1310,10 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
                   setOverRow(null)
                 }}
               >
-                <button
+                <ListRow
                   className="q-jump"
-                  aria-current={i === index ? 'true' : undefined}
+                  selected={i === index}
+                  current={i === index}
                   title={`${it.title}: play this item. Alt+Up / Alt+Down move it, Delete removes it.`}
                   onClick={() => jumpRef.current(i)}
                   onKeyDown={(e) => {
@@ -1334,7 +1335,7 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
                   <span className="muted">{i + 1}</span>
                   <span className="q-title">{it.title}</span>
                   <span className="muted">{it.kind === 'video' ? '🎬' : it.kind === 'audio' ? '🎵' : '🖼'}</span>
-                </button>
+                </ListRow>
                 <button className="q-x" aria-label={`Remove ${it.title} from the queue`} title="Remove from the queue" onClick={() => queueOps.remove(i)}>✕</button>
               </li>
             ))}

@@ -32,11 +32,11 @@ export function InspectorRow({ label, children }: { label: string; children: Rea
 }
 
 /** Selectable row of a list. Clickable rows are buttons so they take focus and Enter/Space. */
-export function ListRow({ selected, disabled, onClick, children }: { selected?: boolean; disabled?: boolean; onClick?: () => void; children: React.ReactNode }): React.JSX.Element {
-  const cls = `ui-list-row${selected ? ' is-selected' : ''}`
-  if (!onClick) return <div className={cls}>{children}</div>
+export function ListRow({ selected, disabled, onClick, className, title, current, onKeyDown, children }: { selected?: boolean; disabled?: boolean; onClick?: () => void; className?: string; title?: string; /** Marks the row as the current item (aria-current) instead of a toggle (aria-pressed). */ current?: boolean; onKeyDown?: React.KeyboardEventHandler<HTMLElement>; children: React.ReactNode }): React.JSX.Element {
+  const cls = `ui-list-row${selected ? ' is-selected' : ''}${className ? ` ${className}` : ''}`
+  if (!onClick) return <div className={cls} title={title} onKeyDown={onKeyDown}>{children}</div>
   return (
-    <button type="button" className={cls} aria-pressed={selected} disabled={disabled} onClick={onClick}>
+    <button type="button" className={cls} aria-pressed={current === undefined ? selected : undefined} aria-current={current ? 'true' : undefined} title={title} disabled={disabled} onClick={onClick} onKeyDown={onKeyDown}>
       {children}
     </button>
   )
