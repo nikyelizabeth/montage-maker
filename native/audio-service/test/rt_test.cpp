@@ -836,6 +836,37 @@ static void testBadOutputGuard()
     }
 }
 
+// ---- MX-0 cp6: null tests (offline == real-time is covered by testRoutingOfflineParity) ----
+static void testNullTests()
+{
+    std::printf ("MX-0 cp6: null tests (inverted copy cancels, gain and pan law exact)\n");
+    { // a track and its polarity-inverted copy cancel to exactly zero
+        GraphSpec g;
+        g.tracks.push_back (track ("a", 1.0f, 0.3f, { sine (0, 100000, 997.0f, 0.7f) }));
+        auto b = track ("b", 1.0f, 0.3f, { sine (0, 100000, 997.0f, 0.7f) }); b.invert = true;
+        g.tracks.push_back (b);
+        Engine e; e.setSampleRate (48000.0); Controller c (e);
+        CHECK (c.setGraph (g).empty(), "null graph");
+        c.play (0);
+        const Out o = renderAll (e, 48000, 256);
+        float worst = 0.0f; for (size_t i = 0; i < o.l.size(); ++i) worst = std::max ({ worst, std::fabs (o.l[i]), std::fabs (o.r[i]) });
+        CHECK (worst == 0.0f, "inverted copy cancels exactly");
+    }
+    { // gain x constant-power pan law on a DC source: L = amp * gain * cos(pi/4 (pan+1)), R = ... sin(...)
+        const float pans[] = { -1.0f, -0.5f, 0.0f, 0.5f, 1.0f };
+        for (float pan : pans)
+        {
+            GraphSpec g; g.tracks.push_back (track ("a", 0.5f, pan, { dc (0, 100000, 0.8f) }));
+            Engine e; e.setSampleRate (48000.0); Controller c (e);
+            CHECK (c.setGraph (g).empty(), "law graph");
+            c.play (0);
+            const Out o = renderAll (e, 2048, 128);
+            const double a = (pan + 1.0) * 0.78539816339744830962;
+            CHECK (std::fabs (o.l[2047] - 0.8 * 0.5 * std::cos (a)) < 1e-6 && std::fabs (o.r[2047] - 0.8 * 0.5 * std::sin (a)) < 1e-6, "gain and pan law exact");
+        }
+    }
+}
+
 int main (int argc, char** argv)
 {
     if (argc >= 3 && std::string (argv[1]) == "soak") { soak (std::atoi (argv[2])); return 0; }
@@ -860,6 +891,7 @@ int main (int argc, char** argv)
     testSmoothing();
     testSwitchesClickFree();
     testBadOutputGuard();
+    testNullTests();
     std::printf (gFailed == 0 ? "ALL PASSED\n" : "%d FAILED\n", gFailed);
     return gFailed == 0 ? 0 : 1;
 }
