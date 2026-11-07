@@ -15,6 +15,7 @@ import {
   restoreApp,
   setPrivacyMode
 } from './background'
+import { logProcessGone, startDiagnostics } from './crashSetup'
 import { dataPathsOk, readPrivacy, writePrivacy } from './profilePrivacy'
 import { changePrivacy, listedNow, securityRefusal, type PrivacyKey } from '../shared/privacy'
 import { defaultBackground, normalizeBackground, type BackgroundSettings } from '../shared/background'
@@ -22,6 +23,7 @@ import {
   app,
   BrowserWindow,
   dialog,
+  crashReporter,
   Menu,
   powerMonitor,
   protocol,
@@ -402,6 +404,9 @@ function profileUserDataPath(): string {
   return userDataFor(r, app.getPath('appData'), DATA_FOLDER, profilesRoot)
 }
 setDataDir(app.getPath('userData'))
+// PQ-1: local-only crash capture and structured log (no network; native dumps only for an unprotected data folder).
+startDiagnostics({ dataDir: app.getPath('userData'), roleKind: getRole().kind, crash: crashReporter })
+app.on('child-process-gone', (_e, d) => logProcessGone(d.type === 'GPU' ? 'gpu' : 'utility', d))
 setAudioMigrationGate(withIdleRecording)
 setRecordingIdleListener(() => {
   void readSession().catch(() => {})
@@ -718,6 +723,7 @@ function createWindow(): void {
   win.on('closed', closeOtherWindows)
   // The editor owns the project: if its page dies the app ends (last autosave on disk) and a waiting flush resolves.
   win.webContents.on('render-process-gone', (_e, d) => {
+    logProcessGone('renderer', d)
     documentLifetime.resetEditor()
     flushed?.()
     if (d.reason === 'clean-exit') return
