@@ -39,17 +39,17 @@ Music Studio opens the audio arrangement, transport and basic mixer in the same 
 
 Select one audio clip in the arrangement; its **Clip** section in the Inspector holds these controls. Each change is one Undo step with the name shown in Edit (for example "Split clip"):
 
-- **Split at playhead** cuts the clip where the playhead is. It is available only when the playhead is strictly inside the clip; the two parts keep the same source, and the fade-in stays on the left part and the fade-out on the right part.
-- **Duplicate** copies the clip right after itself on the same track. The copy uses the same source and settings and can be moved afterwards.
+- **Split at playhead** (key **S**) cuts the clip where the playhead is. It is available only when the playhead is strictly inside the clip; the two parts keep the same source, and the fade-in stays on the left part and the fade-out on the right part.
+- **Duplicate** (key **Ctrl+D**; **Cmd+D** on macOS) copies the clip right after itself on the same track. The copy uses the same source and settings and can be moved afterwards.
 - **Source offset (seconds)** slips the clip inside its source file: the clip keeps its place and length, and plays a different part of the audio. The field will not accept a value that runs past the end of the source file.
 - **Clip gain (dB)** changes this clip only, between −96 and +24 dB. The track fader and master are not moved.
 - **Fade in** and **Fade out (seconds)** set the fade lengths. Together they cannot be longer than the clip.
 
-A locked strip refuses these changes and the message says why. A refused change changes nothing. Not yet available: take lanes and comping (choosing between recorded takes), and keyboard shortcuts for Split and Duplicate; use the Inspector buttons for now. Dragging the clip edges still trims as before.
+A locked strip refuses these changes and the message says why. A refused change changes nothing. The keys S and Ctrl+D work while the arrangement has focus and one audio clip is selected; Command Search (Ctrl K) also finds Split at playhead and Duplicate, and its Source offset, Clip gain and Fades entries take you to those fields, since they need a value. Not yet available: take lanes and comping (choosing between recorded takes). Dragging the clip edges still trims as before.
 
 ## Shortcuts
 
-With Music Studio focused: **Space** play/stop, **Left/Right** move one beat, **L** toggle loop. **Delete** removes selected clips from the arrangement, leaving source files intact. Standard Undo/Redo follows the app's shortcut list; typing in a text field keeps its text-edit keys.
+With Music Studio focused: **Space** play/stop, **Left/Right** move one beat, **L** toggle loop. **Delete** removes selected clips from the arrangement, leaving source files intact. **S** splits the selected audio clip at the playhead and **Ctrl+D** duplicates it (see Edit audio clips). Standard Undo/Redo follows the app's shortcut list; typing in a text field keeps its text-edit keys.
 
 **Track heights:** choose Compact, Normal or Expanded for all tracks or one track, drag a track's bottom edge, or press **Alt+Up/Down** for vertical zoom. Waveforms follow the lane height, and heights are saved with the project view. **Mixer and arrangement split:** drag the separator between them (or focus it and use the arrow keys). **Lower panel:** **Alt+L** collapses or opens the tabbed panel (Piano roll, Clip editor, Song properties); double-clicking an audio clip opens the Clip editor tab. All music-workspace text is at least 11 px and its buttons at least 24 px.
 
