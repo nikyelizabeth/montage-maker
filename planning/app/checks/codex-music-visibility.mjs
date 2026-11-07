@@ -1,7 +1,8 @@
 import { startFresh, shotsDir, wait } from './lib/fresh.mjs'
 import { readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
-import { newInsert } from '../../../src/shared/audioInserts.ts'
+import '../../../test/ts-hooks.mjs' // hw.ps1 runs plain node; the hooks make .ts imports load as ES modules
+const { newInsert } = await import('../../../src/shared/audioInserts.ts')
 const app = await startFresh({ port: 9386, env: { MM_FLAG_MUSIC_STUDIO: '1', MM_TEST_WINDOW_SIZE: '1280x800' } })
 const results = []
 function check(name, pass, detail) { results.push({ name, pass: !!pass, detail }); console.log(pass ? 'PASS' : 'FAIL', name, detail ?? '') }

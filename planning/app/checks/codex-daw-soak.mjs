@@ -6,12 +6,13 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { randomBytes } from 'node:crypto'
-import { AudioService, devServiceBinaryPath, nativeServiceOptions } from '../../../src/main/audioService.ts'
-import { DeviceController } from '../../../src/main/audioDevices.ts'
-import { AudioEngineSession } from '../../../src/main/audioEngine.ts'
-import { RecordingSession } from '../../../src/main/audioRecording.ts'
-import { RecordingStore } from '../../../src/main/recordingStore.ts'
-import { newInsert } from '../../../src/shared/audioInserts.ts'
+import '../../../test/ts-hooks.mjs' // hw.ps1 runs plain node; the hooks make .ts imports load as ES modules
+const { AudioService, devServiceBinaryPath, nativeServiceOptions } = await import('../../../src/main/audioService.ts')
+const { DeviceController } = await import('../../../src/main/audioDevices.ts')
+const { AudioEngineSession } = await import('../../../src/main/audioEngine.ts')
+const { RecordingSession } = await import('../../../src/main/audioRecording.ts')
+const { RecordingStore } = await import('../../../src/main/recordingStore.ts')
+const { newInsert } = await import('../../../src/shared/audioInserts.ts')
 
 const run = promisify(execFile)
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
