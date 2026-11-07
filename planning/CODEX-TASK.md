@@ -1,38 +1,39 @@
 ﻿## STATE (updated 2026-11-07 by Claude)
-Last commit: see git log (ux-timeline-shots Music fix on top of 60a084b9)
-Done: cp3 (contrast 8/8 AA; sizes/DPI not checked); blank-window bug fixed; cp1 screenshots complete: ux-timeline-shots.mjs 6/6 (Video + Music with a 6 s tone clip via MM_TEST_PICK_AUDIO, 1280x800 + 1440x900, dark + light) in planning/app/shots/ux-tl-{video,music}-<W>-<theme>.png. Studio switch fix was the script (menu item text carries a prefix, startsWith -> includes), not the app.
-Done also: 1440 shots (video/music, dark/light) copied to docs/help/timeline/images/timeline-{video,music}-1440-{dark,light}.png (1280 not copied yet; no help page references them yet).
-Done also (this session): cp4 code: src/shared/splitPresets.ts + Timeline-header preset picker in AdvancedView.tsx (4 presets set layout.bottom; existing bottom Splitter is the drag divider); test/splitPresets.test.ts 3/3, typecheck clean. Deviation: preset is stored in the existing per-mode layout (layout.bottom), not per project. No harness screenshot of two presets yet.
-Done also (2026-11-07 session 3): Music arrangement squash FIXED: `.mixer` max-height min(66vh,560px) -> min(38vh,560px) (sticky mixer covered the arrangement); the earlier attempts had no effect because the harness runs the BUILT bundle: run `npm run build` before `hw.ps1 check` after any renderer change. Shots re-taken 6/6, arrangement + waveform clip visible at 1440x900; 1440 music dark/light re-copied to docs/help/timeline/images.
-Done also (2026-11-07 session 4): cp4 COMPLETE: planning/app/checks/ux-split-presets.mjs 3/3 (Advanced mode; viewer-large timeline 211px vs timeline-large 465px at 1440x900), shots copied to docs/help/timeline/images/split-{viewer-large,timeline-large}.png.
-Done also (session 5): cp5 frame-time test, cp6 timebaseSync tests, styles.css token fix, full npm test 2636/2637 pass 0 fail, build OK. Remainder (cp2 fidelity, help page, DPI) is queue/3435g1b-UX-shared-timeline-visuals-c.md.
-Next action: none; task closed, follow-up queued.
+Last commit: see git log (cp1 doc: docs/spec/2026-11-07-video-ux-efficiency.md)
+Done: cp1 (audit of timeline + header toolbars, baseline table with estimated click counts, redesign plan). Depends UX-shared-timeline-visuals is done (-d).
+Next action: cp1b: add planning/app/checks/ux-efficiency.mjs to measure the 12 jobs in the app and replace the "?"/estimate rows in the spec; then cp2 button system.
 Failing: none
-Files in progress (uncommitted): none of mine. NOTE: planning/app/checks/ux-timeline-shots.mjs shows deleted in the working tree (other planning files too; git restore is refused). Content equals HEAD; I re-created it with Write.
+Files in progress (uncommitted): none
 
-Status: done
+# Task
+
+Status: ready
 Model: sonnet
-Id: UX-shared-timeline-visuals-b
+Id: UX-video-efficiency
 Release: 1.6.8
 Lane: A
-Size: large
+Size: large (split into 3435g3/3435g4 follow-ups yourself if needed; keep names sorting before 3435h)
 Depends: UX-shared-timeline-visuals
-Owns: src/renderer (timeline visuals, split view, filmstrip/waveform rendering), test/, planning/app/checks, docs/help, docs/spec
-Must-not-touch: native/, export/render pipeline, project data format (only optional UI prefs; split preset is a per-project UI pref, not a format change)
+Owns: src/renderer (Video Studio: toolbars, buttons, panels, inspector, layouts; shared button/icon components), test/, planning/app/checks, docs/help, docs/spec
+Must-not-touch: native/, export/render pipeline, project data format (UI prefs only)
 
 ## Goal
-Finish the parts of UX-shared-timeline-visuals that the first task did not reach. Code for cp1-3 and cp5-part1 is committed (see reports/UX-shared-timeline-visuals.md).
+Owner 2026-11-07 04:12 PT: the redesign must also make buttons and layouts MORE EFFICIENT, not only restyled - especially in the visual (video) editor. Fewer clicks, clearer controls, less clutter, same features. Follows the approved design standard (planning/roadmap/DECISION-2026-11-07-visual-design-standard.md).
 
 ## Checkpoints
-1. Harness screenshots: Video and Music timelines side by side at 1280x800 and 1440x900, Mirage dark and light, via `planning/hw.ps1 check`. Done when: PNGs exist under planning/app/shots and are copied with `npm run help:shot` into docs/help; eyeball the black clip text on the sky-blue/orange/green --track-N fills and the OverviewStrip playhead.
-2. Mockup fidelity check (artboard vs harness screenshot, differences listed fixed / intentional / follow-up) in the report.
-3. cp4 accessibility: WCAG AA contrast of clip text on every --track-N fill in both themes (pure test over token values), minimum sizes, DPI 100/150/200%. Done when: a contrast test passes and failures are fixed in tokens.
-4. cp6 Video preview-to-timeline split: drag divider + presets viewer-large / balanced / timeline-large / tall timeline, remembered per project (UI pref). Done when: renderer tests + harness screenshots of two presets.
-5. cp7 real filmstrip thumbnails (fill the clip at every zoom, one poster when tiny, stills and titles show their own preview, skeleton first) and real waveforms from the existing analysis caches. Done when: tests on the pure layout and no frame >16 ms on a 30-track fixture.
-6. cp8 shared timebase: tests that a tempo change, frame-rate change and clip move keep Video and Music views and export in sync (reuse timebase.ts parity fixtures).
-7. Full `npm test` and `npm run build` once before the last commit; refresh help pages; final report with Result: done.
+1. Audit + baseline: list every toolbar/button/panel in Video Studio; measure clicks/keystrokes and pointer travel for the 12 most common jobs (import, add to timeline, trim, split, ripple delete, add transition, add title, keyframe a property, colour/LUT, add music + beat sync, adjust audio level, export). Write docs/spec/<date>-video-ux-efficiency.md with the baseline table and the redesign plan. Done when: doc committed.
+2. Button system (shared, used app-wide): primary / secondary / quiet / icon-only / toggle / segmented / split-button variants with token sizes (min 32 px height, 44 px touch targets in touch mode), one consistent icon set (our own or a permissive icon library, licence checked), every icon-only button has a tooltip + shortcut hint + aria-label. Done when: catalogue entries + tests.
+3. Toolbars: group by job (Edit tools | Snapping/Linking | Markers | View), one row, overflow menu instead of wrapping; context toolbar above the timeline shows only actions valid for the current selection; customizable (show/hide/reorder, saved per profile); keyboard shortcut for every toolbar action. Done when: renderer tests + harness screenshots.
+4. Layouts: workspace presets (Edit, Trim, Effects/Colour, Audio, Review) one click or shortcut, saved custom layouts, panel collapse to icon rails, the adjustable viewer/timeline split, inspector shows the selected clip's most-used properties first with the rest in collapsible groups; no dead space at 1280x800, sensible use at 4K/ultrawide. Done when: harness screenshots of each preset at 1280x800, 1440x900, 3440x1440.
+5. Direct manipulation over dialogs where safe: trim/slip/roll handles on clips, drag transitions onto edits, drag effects onto clips, inline rename, right-click menus with the same actions; dialogs only for destructive or multi-field actions. Done when: tests for each gesture + undo.
+6. Re-measure the 12 jobs: target at least 25% fewer clicks on average and no job worse; table before/after in the report. Done when: report shows the numbers; all existing Video Studio tests, harness checks and export parity pass unchanged.
+7. Apply the same button system and toolbar rules to the Music Studio toolbars (consistency), help pages/screenshots updated; report planning/reports/UX-video-efficiency.md, Status: done.
 
-## Manager decisions (already made)
-- Share pure values/draw helpers (src/shared/timelineVisuals.ts), not components: the Video timeline is canvas-drawn (TimelineView.tsx), the DAW is DOM.
-- Linked A2 music track shows a "linked" badge only; live sync belongs to 1.6.12 Combined.
-- Visual and interaction alignment only; no timeline engine rebuild.
+## Manager decisions
+- No feature is removed or hidden without a path to it (menu, shortcut, command search); command search lists every action.
+- Mirage identity and themes from 3435h apply; this task defines the shared button/toolbar components that 3435h then rolls out app-wide.
+
+Owner-shared design review 2026-11-07 04:46 PT: apply planning/roadmap/DESIGN-REFINEMENTS-2026-11-07.md (sections relevant to this task are binding acceptance; responsive table section 5 applies to every screen you touch).
+
+
+Owner UI/UX directive 2026-11-07 05:05 (roadmap/DIRECTIVE-2026-11-07-ui-ux-excellence.md) is binding: use the 3435f2 component library/tokens and 3435f3 registries; preserve every feature (reachability test passes).
