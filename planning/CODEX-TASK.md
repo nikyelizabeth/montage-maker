@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-06 by Claude)
-Last commit: (cp3, see git log) 1.6.7 MIDI: GATE-MIDI-lock cp3 midiLockFlush module + capture flushForLock
-Done: cp1 owner decision in spec; cp2 design review; cp3 src/main/midiLockFlush.ts (registry, single-flight, 250 ms deadline, fail-closed revoke), MidiRecordingCapture.flushForLock/lockFlusher + start refusal during flush, 5 tests in test/midiRecordingCapture.test.ts (15/15 pass, typecheck clean)
-Next action: cp4 security.ts async single-flight lockAfterFlush(why) for security:lock IPC + idle auto-lock, beforeLock must call capture revoke() synchronously, then shutDown()/logout flush BEFORE documentLifetime.invalidate() (findings 1,4,5), SECURITY.md line, help, MAP, full tests, qa-engineer.
+Last commit: (cp4, see git log) 1.6.7 MIDI: GATE-MIDI-lock cp4 lockAfterFlush + shutDown/sign-out flush ordering
+Done: cp1 owner decision; cp2 design review; cp3 midiLockFlush module + capture flushForLock; cp4 security.lockAfterFlush (single-flight; security:lock IPC, bg:hide lock, idle auto-lock), lock() calls revokeMidiNow() synchronously, index.ts shutDown/profile:signOut flush before documentLifetime.invalidate(), SECURITY.md line, test/midiLockAfterFlush.test.ts 3/3; recordingLock+securityVault+midiRecordingCapture 47/47 pass, typecheck clean
+Next action: cp5 register capture.lockFlusher() via registerMidiFlusher where the capture is instantiated (no production instantiation of MidiRecordingCapture exists yet in src/main; wire when MIDI recording is enabled), plaintext disk/TEMP scan test, recovery-after-each-failure tests, help page note (intentional lock vs crash), docs/MAP regen, full npm test + build + test:native, qa-engineer, report planning/reports/GATE-MIDI-lock-durability.md + CODEX-LOG line.
 Failing: none known
 Files in progress (uncommitted): none of mine (other dirty planning/app/checks files predate this task)
 

@@ -135,6 +135,7 @@ import { checkInputs, clearRenderCache, removeRenderParts } from './render'
 import { estimateSnapshot, forgetPerfHistory, sampleSnapshot } from './estimate'
 import { probeOverlayFiles } from './overlays'
 import { stopAudioService } from './audioService'
+import { flushMidiBeforeRevocation, hasMidiFlusher } from './midiLockFlush'
 import { registerAudioIpc, setRecordingIdleListener, setRecordingProjectDomain, stopRecordingSafely, withIdleRecording, withStoppedRecording } from './audioIpc'
 import { ProjectLifetime } from './projectLifetime'
 import { audioMigrationFailure, audioOriginals, domainOwnsAudio, pendingAudioProjects, queueMusicAudio, removeAudioOriginals, serializeAudioProtection, setAudioMigrationGate } from './audioProtectionMigration'
@@ -286,6 +287,7 @@ import {
   isLocked,
   lastActivityAt,
   lock,
+  lockAfterFlush,
   lockConfigured,
   lockOnMinimizeEnabled,
   newRecoveryKey,
@@ -1197,7 +1199,7 @@ function registerIpc(): void {
   handle('profile:signOutInfo', () => ({ available: getRole().kind === 'profile', work: runningWork(), guest: isGuestRole() }))
   handle('profile:signOut', async (_e, choice: unknown, acknowledged: unknown) => {
     if (getRole().kind !== 'profile') return { ok: false, error: 'Sign-out is available once profiles are set up.' }
-    lifetimeEnding = true; documentLifetime.invalidate()
+    lifetimeEnding = true; await invalidateAfterMidiFlush()
     // A guest never keeps anything running: its jobs end with the session and its folder is wiped (shutDown schedules that).
     const act = signOutAction(runningWork(), isGuestRole() ? 'pause' : choice === 'keep' ? 'keep' : 'pause', acknowledged === true)
     opsApprovals.clear()
@@ -1393,7 +1395,7 @@ function registerIpc(): void {
   handle(
     'security:lock',
     async () => {
-      if (await confirmLock()) lock()
+      if (await confirmLock()) await lockAfterFlush()
     },
     true
   )
@@ -1402,7 +1404,7 @@ function registerIpc(): void {
   handle('bg:hide', async (_e, alsoLock: unknown) => {
     if (alsoLock === true && lockConfigured() && !(await confirmLock())) return { ok: false, reason: 'Locking was cancelled.' }
     const r = hideApp()
-    if (r.ok && alsoLock === true) lock()
+    if (r.ok && alsoLock === true) await lockAfterFlush()
     return r
   })
   handle('bg:arm', (_e, action: unknown) => arm(action === 'quit' || action === 'sleep' ? action : 'nothing'))
@@ -2829,10 +2831,17 @@ app.whenReady().then(async () => {
  */
 let shutdown: Promise<void> | null = null
 let shutdownDone = false
+/** Option A: the bounded MIDI flush runs BEFORE the document grant is invalidated (the capture needs its authority to seal). */
+function invalidateAfterMidiFlush(): Promise<void> {
+  if (!hasMidiFlusher()) { documentLifetime.invalidate(); return Promise.resolve() }
+  return flushMidiBeforeRevocation().then(() => undefined, () => undefined).finally(() => documentLifetime.invalidate())
+}
 function shutDown(reason: 'quit' | 'logout' = 'quit'): Promise<void> {
-  lifetimeEnding = true; documentLifetime.invalidate()
+  lifetimeEnding = true
+  const flushed = invalidateAfterMidiFlush()
   markQuitting()
   shutdown ??= (async () => {
+    await flushed
     await stopRecordingSafely(reason)
     void saveLayout() // reads the open windows before closeViews() destroys them
     markExit()

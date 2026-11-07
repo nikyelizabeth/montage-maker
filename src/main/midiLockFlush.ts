@@ -18,6 +18,11 @@ export function registerMidiFlusher(next: MidiLockFlusher): () => void {
   flusher = next
   return () => { if (flusher === next) flusher = null } // idempotent, never clears a newer registration
 }
+export const hasMidiFlusher = (): boolean => flusher !== null
+/** Synchronous revoke for non-intentional/immediate locks (minimize, sleep, any lock() call); never throws. */
+export function revokeMidiNow(): void {
+  try { flusher?.revoke() } catch { /* fail closed regardless */ }
+}
 /** True from the synchronous start of a flush until it settles; capture start() refuses meanwhile. */
 export const midiFlushInProgress = (): boolean => inflight !== null
 

@@ -44,6 +44,7 @@ import {
 } from '../shared/securityPolicy'
 import { checkVerifier, makeVerifier, type Verifier } from './kdf'
 import { dataDir, now } from './platform'
+import { flushMidiBeforeRevocation, hasMidiFlusher, revokeMidiNow } from './midiLockFlush'
 import {
   addPending,
   append,
@@ -309,7 +310,7 @@ export function initSecurity(h: SecurityHooks): void {
   locked = hasLock()
   idleTimer = setInterval(() => {
     const idle = vault.options.idleMinutes
-    if (!locked && hasLock() && idle > 0 && now() - lastActivity > idle * 60_000) lock('auto-lock')
+    if (!locked && hasLock() && idle > 0 && now() - lastActivity > idle * 60_000) void lockAfterFlush('auto-lock')
   }, 5_000)
   idleTimer.unref?.()
 }
@@ -350,6 +351,7 @@ export function lock(why: 'lock' | 'auto-lock' | 'sleep-lock' = 'lock'): void {
   lockSeq++
   logEvent(why)
   locked = true
+  revokeMidiNow() // synchronous fail-closed: any immediate lock stops MIDI sealing before the key goes (Option A, no flush here)
   try { hooks?.beforeLock?.(dataKey) }
   finally {
     // A failing trusted cleanup hook must not retain the borrowed/live key or skip locked-state delivery.
@@ -361,6 +363,16 @@ export function lock(why: 'lock' | 'auto-lock' | 'sleep-lock' = 'lock'): void {
     void serial(() => persist()).catch(() => {})
     emit()
   }
+}
+
+let pendingLock: Promise<void> | null = null
+/** Intentional lock (lock button, idle auto-lock): bounded MIDI flush (<= 250 ms) while the key is still held, then lock().
+ * Single flight; with no MIDI take running it locks synchronously exactly like lock(). Crash/sleep paths call lock() directly. */
+export function lockAfterFlush(why: 'lock' | 'auto-lock' = 'lock'): Promise<void> {
+  if (pendingLock) return pendingLock
+  if (!hasMidiFlusher() || !hasLock() || locked) { lock(why); return Promise.resolve() }
+  pendingLock = flushMidiBeforeRevocation().then(() => undefined, () => undefined).finally(() => { pendingLock = null; lock(why) })
+  return pendingLock
 }
 
 export function noteActivity(): void {
