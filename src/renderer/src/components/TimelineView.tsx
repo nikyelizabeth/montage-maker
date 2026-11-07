@@ -30,7 +30,7 @@ import { clipFillAlpha, kindTrackVar, readableInk, RULER_H, TRACK_BAND_W, tickLa
 import { CUT, FILTER_LABELS, type FilterName, type MediaItem, type Project, type RenderSettings, type TransitionKind } from '../../../shared/types'
 import { useActivePreview, usePreviewState } from '../preview/active'
 import { TransportBar } from './TransportBar'
-import { duplicateSelected, moveSelection, nudgeSelectedEdge, removeSelected, rippleDeleteSelected, selectFromPlayhead, setSelectedLength, splitAt, trimDrag } from '../store/clipEdits'
+import { duplicateSelected, moveSelection, nudgeSelectedEdge, removeSelected, rippleDeleteSelected, selectFromPlayhead, setSelectedLength, slipDrag, splitAt, trimDrag } from '../store/clipEdits'
 import { parseClipLength } from '../../../shared/montage/ripple'
 import { getMusicSelection, placedMusic, removeSelectedMusic, selectMusic, splitMusicAt, trimMusicDrag, useMusicSelection } from '../store/music'
 import * as store from '../store/project'
@@ -299,6 +299,7 @@ type Drag =
   | { kind: 'press'; block: Block; x: number; y: number; ctrl: boolean; shift: boolean }
   | { kind: 'move'; refs: ClipRef[]; target: MoveTarget | null; marker: { row: number; t: number } | null }
   | { kind: 'trim'; id: string; block: Block; edge: 'start' | 'end'; original: ClipInstance; snapAt: number | null; x: number; join?: string }
+  | { kind: 'slip'; id: string; block: Block; original: ClipInstance; x: number; moved: boolean }
   | { kind: 'marquee'; t0: number; r0: number; t1: number; r1: number; base: Set<string>; x: number; y: number; moved: boolean }
   | { kind: 'mtrim'; id: string; clip: string; edge: 'start' | 'end'; original: MusicClip[]; t0: number }
   | { kind: 'text'; id: string; press: TextPress; x: number; moved: boolean; snapAt: number | null }
@@ -2628,6 +2629,15 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
           return
         }
       }
+      if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+        // Alt+drag on a clip body slips it: same place and length, the source window moves (one undo step).
+        const original = locate(store.getState().project.arrangement, b.ref)?.clip
+        if (original) {
+          if (!getSelection().keys.has(b.key)) setSelection([b.key], b.key)
+          drag.current = { kind: 'slip', id: `${++dragIds}`, block: b, original: { ...original }, x, moved: false }
+          return
+        }
+      }
       drag.current = { kind: 'press', block: b, x, y, ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey }
       if (!getSelection().keys.has(b.key) && !e.shiftKey && !e.ctrlKey) setSelection([b.key], b.key)
       return
@@ -2841,6 +2851,11 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       const s = snapTime(timeAt(x), e.altKey, b)
       d.snapAt = s.at
       trimDrag(d.id, b.ref!, d.original, d.edge, s.t - edgeT)
+    } else if (d.kind === 'slip') {
+      if (!d.moved && Math.abs(x - d.x) < DRAG_PX) return
+      d.moved = true
+      slipDrag(d.id, d.block.ref!, d.original, (x - d.x) / pps)
+      el.style.cursor = 'ew-resize'
     } else if (d.kind === 'text') {
       if (!d.moved && Math.abs(x - d.x) < DRAG_PX) return
       d.moved = true
@@ -2920,6 +2935,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       } else seek(d.from)
       requestDraw()
     } else if (d.kind === 'press') select(d.block, d.ctrl, d.shift)
+    else if (d.kind === 'slip' && !d.moved) select(d.block, false, false)
     else if (d.kind === 'trim' && d.join) setSelection([d.join], d.join)
     else if (d.kind === 'bgshift' && !d.moved) openBackground(d.target)
     else if (d.kind === 'stretch') {

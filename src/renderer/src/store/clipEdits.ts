@@ -16,6 +16,7 @@ import {
   settleEdits,
   speedRefusal,
   splitClip,
+  slipClip,
   trimClipStart,
   type ClipFields,
   type ClipRef,
@@ -352,6 +353,25 @@ export function trimDrag(drag: string, r: ClipRef, original: ClipInstance, edge:
       else trimClipStart(c, delta, fps, c.sourceId ? items.get(c.sourceId) : undefined)
     },
     `trim:${drag}`
+  )
+}
+
+/**
+ * Live slip during a drag (Alt+drag on a clip): the clip keeps its place and length, the source window moves.
+ * Like trimDrag, every call replaces the previous one, so the whole drag is one undo step.
+ */
+export function slipDrag(drag: string, r: ClipRef, original: ClipInstance, delta: number): void {
+  editClips(
+    'Slip clip',
+    (a, items, fps) => {
+      const l = locate(a as Arrangement, r)
+      if (!l) return
+      const c = l.clip
+      if (original.in !== undefined) c.in = original.in
+      else delete c.in
+      slipClip(c, delta, fps, c.sourceId ? items.get(c.sourceId) : undefined)
+    },
+    `slip:${drag}`
   )
 }
 
