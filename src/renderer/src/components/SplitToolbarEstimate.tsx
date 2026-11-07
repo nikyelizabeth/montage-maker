@@ -25,7 +25,7 @@ export function SplitToolbarEstimate({ short }: { short: boolean }): React.JSX.E
       <button
         className={`estimate-btn${busy ? ' updating' : ''}`}
         aria-describedby="toolbar-estimate-tip"
-        aria-label={`Estimated ${verb} time: ${est ? time : 'not known yet'}${space ? `. Disk space: ${SPACE_LABELS[space]}` : ''}. Go to the estimate details`}
+        aria-label={`${label}. Estimated ${verb} time: ${est ? time : 'not known yet'}${space ? `. Disk space: ${SPACE_LABELS[space]}` : ''}. Go to the estimate details`}
         onClick={open}
       >
         {label}

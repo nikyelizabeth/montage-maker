@@ -512,7 +512,7 @@ export function MediaLibrary({ media, settings, scan, onCancelScan, onChange, on
               </label>
               <button
                 className="link"
-                aria-label="Sort direction"
+                aria-label={`Sort direction: ${order.desc ? 'descending' : 'ascending'}`}
                 title={order.desc ? 'Descending: click for ascending' : 'Ascending: click for descending'}
                 onClick={() => setOrder({ ...order, desc: !order.desc })}
               >

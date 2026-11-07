@@ -39,7 +39,7 @@ import { getTimelineView, patchTimelineView, useTimelineView } from '../store/ti
 import { OverviewStrip } from './OverviewStrip'
 import { TIMELINE_EMPTY } from '../../../shared/emptyStates'
 import { EmptyState } from './EmptyState'
-import { clampLabelW, clampRowStep, LABEL_W_MAX, LABEL_W_MIN, stepForHeight } from '../../../shared/timelineView'
+import { clampLabelW, clampRowStep, LABEL_W_MAX, LABEL_W_MIN, ROW_STEP_MAX, ROW_STEP_MIN, stepForHeight } from '../../../shared/timelineView'
 import { clipCount, collapsedHeader, collapsedSpans, liveIds, spanAt } from '../../../shared/sceneCollapse'
 import { registerCommands } from '../store/commands'
 import { clearSelection, getSelection, selectedRefs, onRevealInTimeline, setSelection, useSelection } from '../store/selection'
@@ -3752,6 +3752,9 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
           role="separator"
           aria-orientation="horizontal"
           aria-label="Row height"
+          aria-valuemin={ROW_STEP_MIN}
+          aria-valuemax={ROW_STEP_MAX}
+          aria-valuenow={rowStep}
           tabIndex={0}
           title="Drag to change the row height (double-click to reset)"
           style={{ top: headerH - 3, width: Math.max(10, LABEL_W - 6) }}

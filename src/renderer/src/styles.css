@@ -377,7 +377,7 @@ h3:first-child {
 .music-workspace > * { flex-shrink: 0; min-width: 0; }
 .music-status { display: flex; align-items: center; gap: 12px; padding: 6px 12px; border-bottom: 1px solid var(--border); background: var(--surface-transport); }
 .music-status .music-status-text { font-weight: 600; }
-.music-status[data-state='ready'] .music-status-text { color: var(--accent); }
+.music-status[data-state='ready'] .music-status-text { color: var(--accent-2); }
 .music-status[data-state='unavailable'] .music-status-text { color: var(--muted); }
 .music-status .music-status-song { color: var(--muted); margin-left: auto; }
 .music-transport { display: flex; flex-direction: column; gap: 6px; padding: 6px 12px; border-bottom: 1px solid var(--border); background: var(--surface-transport); }
@@ -1133,6 +1133,7 @@ select + .muted.desc {
 button.primary {
   background: var(--accent);
   border-color: var(--accent);
+  color: var(--accent-fg);
   margin-left: 8px;
 }
 
@@ -1224,6 +1225,7 @@ button.primary {
 .tabs button.active {
   background: var(--accent);
   border-color: var(--accent);
+  color: var(--accent-fg);
 }
 .card.selected {
   border-color: var(--accent);
@@ -2410,7 +2412,7 @@ input.narrow {
   line-height: 1.6;
 }
 .warn-text {
-  color: var(--gif);
+  color: var(--warn);
 }
 .bench-table {
   font-size: var(--font-xs);
@@ -2591,8 +2593,8 @@ input.narrow {
   border-color: var(--border);
 }
 .estimate-btn.updating {
-  opacity: 0.6;
-  transition: opacity 0.3s;
+  cursor: progress;
+  font-style: italic;
 }
 .estimate-dot {
   position: absolute;
@@ -6307,6 +6309,9 @@ html[data-chrome='integrated'] .view-head :is(button, input, select, a) {
   padding: 6px 8px 0;
   overflow-x: auto;
   border-bottom: 1px solid var(--border);
+}
+.browser-tablist {
+  display: contents;
 }
 .browser-tab {
   display: flex;

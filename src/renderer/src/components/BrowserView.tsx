@@ -721,8 +721,6 @@ export function BrowserView(): React.JSX.Element {
     >
       <div
         className="browser-tabs"
-        role="tablist"
-        aria-label="Browser tabs"
         onDragOver={(e) => {
           if (e.dataTransfer.types.includes(MIME)) {
             e.preventDefault()
@@ -737,12 +735,11 @@ export function BrowserView(): React.JSX.Element {
           void act('moveTab', { id, to: 'here' })
         }}
       >
+        <div className="browser-tablist" role="group" aria-label="Browser tabs">
         {state.tabs.map((t) => (
           <div
             key={t.id}
             className={`browser-tab${t.id === state.active ? ' active' : ''}`}
-            role="tab"
-            aria-selected={t.id === state.active}
             draggable
             onContextMenu={(e) => {
               e.preventDefault()
@@ -758,7 +755,7 @@ export function BrowserView(): React.JSX.Element {
               if (e.dataTransfer.dropEffect === 'none' && (e.screenX !== 0 || e.screenY !== 0)) void act('moveTab', { id: t.id, to: 'new', x: e.screenX, y: e.screenY })
             }}
           >
-            <button className="browser-tab-title" title={t.title || t.url || 'New tab'} onClick={() => void act('activate', { id: t.id })}>
+            <button className="browser-tab-title" aria-pressed={t.id === state.active} title={t.title || t.url || 'New tab'} onClick={() => void act('activate', { id: t.id })}>
               {t.loading ? '… ' : ''}
               {t.title || (t.url ? siteOf(t.url) : '') || 'New tab'}
             </button>
@@ -767,6 +764,7 @@ export function BrowserView(): React.JSX.Element {
             </button>
           </div>
         ))}
+        </div>
         <button className="icon-btn" aria-label="New tab" title="Open a new blank tab" onClick={() => void act('open', {})}>
           +
         </button>
