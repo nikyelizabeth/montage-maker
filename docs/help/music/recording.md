@@ -27,8 +27,7 @@ The current development build fixes a final encrypted-flush failure when locking
 
 ![Actual Music Studio after encrypted capture, lock and unlock](images/recording-after-lock.png)
 
-Closing or locking a password-protected project now stops the recorder before its key is removed, including when you have already switched to another project. Open and unlock the original project to recover its protected audio. Locking another project can conservatively stop the current take too. A failed stop keeps the project key and reports the problem; retain the take for recovery. This does not enable MIDI recording.
-
+Closing or locking a password-protected project now stops the recorder before its key is removed, including when you have already switched to another project. Open and unlock the original project to recover its protected audio. Locking another project can conservatively stop the current take too. A failed stop keeps the project key and reports the problem; retain the take for recovery.
 If you lock while recording is still starting, the start is cancelled. Recording does not resume after unlock. A cancelled start can leave an empty recovery entry if no audio had reached the input yet; retained audio stays available for recovery. Wait for input setup to finish before starting again. The development checks cover cancellation during encrypted-store creation, transport setup and a delayed native start reply; they do not prove physical-device or power-loss behavior.
 
 Locked recovery shows **Saved audio is locked**, with **Keep recovered audio** disabled until its protection is unlocked. Its duration is unavailable while locked; the card does not report zero seconds as a saved duration. The screenshot below is from an isolated native test-hook recording with a project key removed after its entire one-second stereo backlog was flushed.
@@ -41,9 +40,21 @@ If a password/protection change finishes after you opened another document, the 
 
 ![Actual completed protected recording available for recovery](images/completed-recording-recovery.png)
 
-## Intentional lock versus a crash (MIDI, not yet enabled)
+## Record MIDI
 
-MIDI recording is still hidden and cannot be used. When it is enabled for protected profiles, an intentional lock, sign-out or quit will first try to save pending MIDI events securely for up to about a quarter of a second, then remove the key. If that save is late or fails, the profile still locks, the take is marked interrupted and no MIDI is written unencrypted. A crash, power loss or unexpected sleep gives no such chance, so recovery shows only what was already saved. After either case, check recovery rather than assuming the take resumed.
+1. In Music Studio, select a MIDI or instrument track and open a MIDI input in [device setup](devices.md).
+2. Choose **Record MIDI**. This arms the track, starts playback and begins the take. While a take runs, **Record MIDI** and Play are disabled and Stop is available.
+3. Play, then choose **Stop**. The take is placed on the selected track as one undo step (**Edit > Undo** removes the whole take).
+
+![Actual Music Studio during a MIDI take](images/midi-record-live.png)
+
+Checked in the app harness with a test MIDI source: recording, placing and undoing a take, and quitting during a take in a PIN-protected profile (the take's journal stayed on disk with no plaintext MIDI, and recording did not resume after unlock). Physical MIDI keyboards, sign-out and a stalled audio engine were not checked in the app. Those cases are covered by unit tests only; the stalled engine fails closed.
+
+Video-only projects never start the audio or MIDI services.
+
+## Intentional lock versus a crash (MIDI)
+
+An intentional lock, sign-out or quit first tries to save pending MIDI events securely for up to about a quarter of a second, then removes the key. If that save is late or fails, the profile still locks, the take is marked interrupted and no MIDI is written unencrypted. A crash, power loss or unexpected sleep gives no such chance, so recovery shows only what was already saved. After either case, check recovery rather than assuming the take resumed.
 
 ## Interface levels and evidence
 
