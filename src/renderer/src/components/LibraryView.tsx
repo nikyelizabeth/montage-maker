@@ -25,10 +25,10 @@ import {
   type LibrarySort,
   type ProtectedArea
 } from '../../../shared/library'
-import { LIBRARY_BANNER, assetDetails, breadcrumbs, emptyState, sourceBadge } from '../../../shared/libraryUi'
+import { LIBRARY_BANNER, assetDetails, breadcrumbs, emptyState, sourceBadge, statusBadges } from '../../../shared/libraryUi'
 import { redactedPageAddress } from '../../../shared/redactUrl'
 import { formatTime } from '../../../shared/timeline'
-import { Dialog } from '../ui'
+import { Badge, Dialog } from '../ui'
 import type { LibraryPrefs } from '../../../shared/types'
 import { useSelection } from '../selection'
 import { ASSET_DRAG, endDrag, startDrag } from '../store/dragPayload'
@@ -869,7 +869,7 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
           <VirtualGrid
             items={entries}
             minCardWidth={prefs.thumb}
-            cardHeight={Math.round(prefs.thumb * 0.62) + 52}
+            cardHeight={Math.round(prefs.thumb * 0.62) + 76}
             reveal={revealReq && { key: revealReq.id, n: revealReq.n }}
             getKey={(e) => e.id}
             fullRow={(e) => e.type === 'head'}
@@ -1626,6 +1626,15 @@ const Card = memo(function Card({ a, selected, dim, h }: { a: AssetView; selecte
         </div>
         <div className="muted small lib-meta">
           {a.duration ? formatTime(a.duration) : ''} {a.width ? `${a.width}×${a.height}` : ''} {formatBytes(a.size)}
+        </div>
+        <div className="lib-status" aria-label="Status">
+          {statusBadges(a)
+            .filter((b) => b.label !== 'Preparing' && b.label !== 'Prep failed') // the thumbnail already carries the preparation chip
+            .map((b) => (
+              <span key={b.label} title={b.tip}>
+                <Badge tone={b.tone}>{b.label}</Badge>
+              </span>
+            ))}
         </div>
       </div>
     </div>

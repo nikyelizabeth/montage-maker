@@ -5406,6 +5406,15 @@ button.lib-place.locked:not(:disabled) {
   right: 6px;
   color: var(--gif);
 }
+.lib-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+.lib-status:empty {
+  display: none;
+}
 .lib-chip.warn-chip {
   color: var(--warn-on-dark);
 }

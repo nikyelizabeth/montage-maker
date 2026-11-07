@@ -1,30 +1,28 @@
 ﻿## STATE (updated 2026-11-07 by Claude)
-Last commit: see git log (UX-app-wide-design-standard-b3 cp1-3)
-Done: cp1, cp2, cp3
-Next action: none, task done (report planning/reports/UX-app-wide-design-standard-b3.md)
+Last commit: see git log (cp1 part 1 of UX-app-wide-design-standard-c)
+Done: cp1 part 1 (Library card status badges Audio/No audio/Offline via shared Badge, statusBadges() in shared/libraryUi + test; typecheck + test/library-ui.test.ts pass)
+Next action: cp1 harness screenshots (Mirage + Light) for the Library badges, then cp2 Media Player (MediaPlayer.tsx counter/Toolbar/meters/ListRow), then cp3 Browser, cp4 Convert/Jobs, cp5 final checks + report.
 Failing: none
-Files in progress (uncommitted): none
+Files in progress (uncommitted): none (planning/ files dirty before this session were not touched)
 
 # Task
 
-Status: done
+Status: ready
 Model: sonnet
-Id: UX-app-wide-design-standard-b3
+Id: UX-app-wide-design-standard-c
 Release: 1.6.8
 Lane: A
 Size: medium
-Depends: UX-app-wide-design-standard-b2 (cp1 done)
-Owns: src/renderer (styles.css), docs/help, planning/app/checks, docs/spec, planning/reports
-Must-not-touch: native/, export/render pipeline, security/encryption logic (visuals only), saved project data
+Depends: UX-app-wide-design-standard-b3
+Owns: src/renderer (Documents, Inspector, panels/docking/detached windows, onboarding, help viewer), scripts + package.json (design-standard check), docs/help, planning/app/checks, docs/spec
+Must-not-touch: native/, export pipeline behaviour, playback/decoding logic
 
 ## Goal
-Finish B1: screenshots and final validation. Token restyle of shell surfaces is done in b2 cp1 (lock banner, Home tile; other shell surfaces had no raw radius/shadow).
+Slice C of the app-wide design standard (planning/reports/UX-app-wide-design-standard.md; DECISION-2026-11-07-visual-design-standard.md; DIRECTIVE-2026-11-07-ui-ux-excellence.md). Recreated by the manager 2026-11-07 09:00 PT: the original 3464c/3435h1c file was lost in a promote race. Media surfaces onto the shared tokens/components/registries, visuals only, behaviour unchanged.
 
 ## Checkpoints
-1. New harness check in planning/app/checks (run via `planning/hw.ps1 check ...`): Mirage + one other theme at 1280x800 and 4K for Settings > Appearance, Home, login/lock, a dialog, a menu, a toast, Command search. Done when PNGs exist in planning/app/shots.
-2. Copy with `npm run help:shot -- <src> <dst>` into docs/help/settings/images and reference them from the Appearance help page. Done when files exist and the page links them.
-3. Existing privacy harness check passes; then full `npm test` and `npm run build` once; extend planning/reports/UX-app-wide-design-standard-b.md with real output.
-
-## Manager decisions (already made)
-- Visual alignment only; no behaviour change; tokens only, no raw colours.
-- Screenshots are agent-run, not owner by-eye checks.
+1. Library / Media pool: thumbnail badges (audio present, proxy/offline/cloud status), grid/list toggle, clear filenames, hover-scrub hook point (SE-1 lands in 1.6.10), shared EmptyState. Done when: harness screenshots Mirage + Light; existing library tests unchanged.
+2. Media Player: Mirage counter display for timecode, transport on the shared Toolbar, meters, playlist on shared list rows. Done when: screenshots + player tests unchanged.
+3. Browser: tabs, toolbar and Private Browsing chrome on shared Tabs/Toolbar (same safety behaviour; say "Private Browsing"). Done when: screenshots + browser/privacy tests unchanged.
+4. Convert and Jobs: shared components, ProgressBar, ErrorNotice; jobs detail (Pause/Cancel/Show log) per HomeV2. Done when: screenshots + tests unchanged.
+5. Reachability test (3435f3) passes; typecheck, targeted tests, then full npm test + build before the final commit. Report planning/reports/UX-app-wide-design-standard-c.md, Status: done.
