@@ -1,0 +1,76 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { buildInstrumentScore } from '../src/shared/music/instrumentScore'
+import { validMidiBatch } from '../src/shared/audioMidi'
+
+const SR = 48000
+// 120 bpm: one quarter = 24000 samples, 480 ticks.
+const base = (extra: Record<string, unknown> = {}) => ({
+  sampleRate: SR,
+  tempoMap: [{ tick: 0, bpm: 120 }],
+  timeSigMap: [{ bar: 1, num: 4, den: 4 }],
+  tracks: [
+    { id: 'i1', type: 'instrument', name: 'A', gainDb: 0, pan: 0, mute: false, solo: false },
+    { id: 'i2', type: 'midi', name: 'B', gainDb: 0, pan: 0, mute: false, solo: false },
+    { id: 'a1', type: 'audio', name: 'Au', gainDb: 0, pan: 0, mute: false, solo: false }
+  ],
+  midi: { formatVersion: 1, clips: [
+    { id: 'c1', trackId: 'i1', startTick: 0, lengthTicks: 1920, events: [{ id: 'e1', tick: 0, channel: 0, type: 'program', value: 5 }], notes: [
+      { id: 'n1', tick: 0, duration: 480, channel: 0, pitch: 60, velocity: 100 },
+      { id: 'n2', tick: 480, duration: 480, channel: 0, pitch: 62, velocity: 90 }
+    ] },
+    { id: 'c2', trackId: 'i2', startTick: 960, lengthTicks: 960, events: [], notes: [{ id: 'n3', tick: 0, duration: 480, channel: 1, pitch: 40, velocity: 80 }] }
+  ] },
+  ...extra
+}) as never
+
+test('maps notes and controllers to a sorted valid wire score', () => {
+  const r = buildInstrumentScore(base(), 0, SR * 4)
+  assert.ok(r.ok)
+  if (!r.ok) return
+  assert.deepEqual(r.value.tracks, [{ id: 'i1', track: 1 }, { id: 'i2', track: 2 }])
+  assert.ok(validMidiBatch(r.value.score, 4096, 0))
+  const s = r.value.score
+  assert.equal(s.length, 7)
+  assert.deepEqual([s[0].kind, s[0].sample], ['program', 0])
+  assert.deepEqual([s[1].kind, s[1].sample, s[1].number], ['noteOn', 0, 60])
+  // note-off of n1 and note-on of n2 share sample 24000: off first.
+  assert.deepEqual([s[2].kind, s[3].kind, s[2].sample, s[3].sample], ['noteOff', 'noteOn', 24000, 24000])
+  assert.deepEqual(s.map((e) => e.eventId), [0, 1, 2, 3, 4, 5, 6])
+})
+
+test('render range: relative times, sounding note starts at 0, later notes dropped', () => {
+  const r = buildInstrumentScore(base(), 12000, 24000)
+  assert.ok(r.ok)
+  if (!r.ok) return
+  const on = r.value.score.filter((e) => e.kind === 'noteOn')
+  // n1 is sounding at the start (plays from 0); n2 starts 12000 in; n3 (48000+) is past the range.
+  assert.deepEqual(on.map((e) => e.sample), [0, 12000])
+  assert.equal(r.value.score.find((e) => e.kind === 'noteOff')?.sample, 12000)
+  assert.equal(r.value.score.find((e) => e.kind === 'program')?.sample, 0)
+})
+
+test('mute and solo choose tracks; empty and bad inputs are refused', () => {
+  const t = base() as { tracks: { id: string; mute: boolean; solo: boolean }[] }
+  t.tracks[1].mute = true
+  const muted = buildInstrumentScore(t as never, 0, SR)
+  assert.ok(muted.ok && muted.value.tracks.length === 1 && muted.value.tracks[0].id === 'i1')
+  const s = base() as { tracks: { solo: boolean }[] }
+  s.tracks[1].solo = true
+  const solo = buildInstrumentScore(s as never, 0, SR * 4)
+  assert.ok(solo.ok && solo.value.score.every((e) => e.track === 2))
+  assert.equal(buildInstrumentScore(base({ midi: undefined }), 0, SR).ok, false)
+  assert.equal(buildInstrumentScore(base(), -1, SR).ok, false)
+  assert.equal(buildInstrumentScore(base(), 0, 0).ok, false)
+})
+
+test('SysEx and too many tracks are refused, never dropped', () => {
+  const m = base() as { midi: { clips: { events: unknown[] }[] } }
+  m.midi.clips[0].events.push({ id: 'sx', tick: 10, channel: 0, type: 'sysex', data: [1, 2] })
+  const r = buildInstrumentScore(m as never, 0, SR * 4)
+  assert.equal(r.ok, false)
+  const many = base() as { tracks: unknown[]; midi: { clips: unknown[] } }
+  many.tracks = Array.from({ length: 9 }, (_, i) => ({ id: `t${i}`, type: 'instrument', name: 'x', gainDb: 0, pan: 0, mute: false, solo: false }))
+  many.midi.clips = many.tracks.map((t, i) => ({ id: `c${i}`, trackId: (t as { id: string }).id, startTick: 0, lengthTicks: 480, events: [], notes: [{ id: 'n', tick: 0, duration: 10, channel: 0, pitch: 60, velocity: 100 }] }))
+  assert.equal(buildInstrumentScore(many as never, 0, SR).ok, false)
+})

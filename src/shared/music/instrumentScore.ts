@@ -1,0 +1,70 @@
+/**
+ * DAW-D8c checkpoint 6c: Main-side domain mapping. Pure function from the validated project MIDI data + tempo map to the
+ * `renderOffline.instruments` payload (tracks + sorted wire score). Main owns project/track/origin/tempo authority; the
+ * service only receives the result. Nothing here is dropped silently: anything that cannot be played (SysEx, too many
+ * tracks/events, bad ranges) returns an error and the caller keeps the unsupported-MIDI refusal.
+ */
+import type { MidiWireEvent } from '../audioMidi'
+import { MAX_INSTRUMENT_TRACKS, MAX_OFFLINE_SCORE } from '../audioProtocol'
+import { TempoMap } from './timebase'
+import type { MidiClip, MidiData } from './midi'
+import type { MusicSection } from './model'
+
+const INSTRUMENT_TYPES: readonly string[] = ['midi', 'instrument', 'drum']
+export interface InstrumentScore { tracks: { id: string; track: number }[]; score: MidiWireEvent[] }
+export type InstrumentScoreResult = { ok: true; value: InstrumentScore } | { ok: false; reason: string }
+
+/** Notes already sounding at `startSample` start at render sample 0 (a note is never dropped for starting early). */
+export function buildInstrumentScore(section: Pick<MusicSection, 'tracks' | 'tempoMap' | 'timeSigMap' | 'sampleRate' | 'midi'>, startSample: number, lengthSamples: number): InstrumentScoreResult {
+  const midi: MidiData | undefined = section.midi
+  if (!midi || midi.clips.length === 0) return { ok: false, reason: 'no MIDI clips' }
+  if (!Number.isSafeInteger(startSample) || startSample < 0 || !Number.isSafeInteger(lengthSamples) || lengthSamples < 1) return { ok: false, reason: 'invalid render range' }
+  const tracks = section.tracks.filter((t) => INSTRUMENT_TYPES.includes(t.type))
+  const wire = new Map<string, number>()
+  const used = new Set(midi.clips.map((c) => c.trackId))
+  const out: { id: string; track: number }[] = []
+  for (const t of tracks) {
+    if (!used.has(t.id) || t.mute) continue
+    if (out.length >= MAX_INSTRUMENT_TRACKS) return { ok: false, reason: `more than ${MAX_INSTRUMENT_TRACKS} instrument tracks` }
+    wire.set(t.id, out.length + 1)
+    out.push({ id: t.id, track: out.length + 1 })
+  }
+  const soloed = tracks.some((t) => t.solo && wire.has(t.id))
+  if (soloed) {
+    for (const t of tracks) if (!t.solo && wire.has(t.id)) wire.delete(t.id)
+  }
+  for (const c of midi.clips) if (!wire.has(c.trackId) && !tracks.some((t) => t.id === c.trackId)) return { ok: false, reason: 'MIDI clip references a track that is not a MIDI/instrument/drum track' }
+  let map: TempoMap
+  try { map = new TempoMap({ tempo: section.tempoMap, sig: section.timeSigMap }, section.sampleRate) } catch (e) { return { ok: false, reason: (e as Error).message } }
+  const end = startSample + lengthSamples
+  const rows: { e: MidiWireEvent; order: number; at: number }[] = []
+  const push = (at: number, track: number, kind: MidiWireEvent['kind'], channel: number, number: number, value: number, order: number): void => {
+    rows.push({ e: { sample: Math.max(0, at - startSample), track, eventId: 0, kind, channel, number, value }, order, at })
+  }
+  try {
+    for (const c of midi.clips as MidiClip[]) {
+      const track = wire.get(c.trackId)
+      if (track === undefined) continue
+      for (const n of c.notes) {
+        const on = map.ticksToSamples(c.startTick + n.tick)
+        const off = map.ticksToSamples(c.startTick + n.tick + n.duration)
+        if (off <= startSample || on >= end) continue
+        push(on, track, 'noteOn', n.channel, n.pitch, n.velocity, 2)
+        if (off < end) push(off, track, 'noteOff', n.channel, n.pitch, n.releaseVelocity ?? 0, 0)
+      }
+      for (const e of c.events) {
+        if (e.type === 'sysex') return { ok: false, reason: 'SysEx is not supported by the instrument' }
+        const at = map.ticksToSamples(c.startTick + e.tick)
+        if (at >= end) continue
+        // Controller state before the range is chased to sample 0 so the sound matches a full-length render.
+        if (e.type === 'cc' || e.type === 'polyPressure') push(at, track, e.type, e.channel, e.number ?? 0, e.value ?? 0, 1)
+        else push(at, track, e.type, e.channel, 0, e.value ?? 0, 1)
+      }
+    }
+  } catch (e) { return { ok: false, reason: (e as Error).message } }
+  if (rows.length > MAX_OFFLINE_SCORE) return { ok: false, reason: `more than ${MAX_OFFLINE_SCORE} MIDI events in the range` }
+  // Same render sample: note-offs, then controllers, then note-ons; then original time (chased pre-range controllers stay in order).
+  rows.sort((a, b) => a.e.sample - b.e.sample || a.order - b.order || a.at - b.at)
+  const score = rows.map((r, i) => ({ ...r.e, eventId: i }))
+  return { ok: true, value: { tracks: out.filter((t) => wire.has(t.id)), score } }
+}
