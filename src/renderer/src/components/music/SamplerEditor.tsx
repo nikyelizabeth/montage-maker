@@ -6,6 +6,7 @@ import { exportPatch, parsePatch, parseSfz, bindPatch } from '../../../../shared
 import { addZone, relinkZone, missingZoneIndexes, removeZone, setSampler, setVoices, updateZone, noteName, type EditResult, type ZonePatch } from '../../../../shared/music/samplerEdit'
 import { musicCommand } from '../../store/musicEdits'
 import { musicPlayhead } from '../../store/musicTransport'
+import { SampleSlices } from './SampleSlices'
 
 type ImportReply = { ok?: boolean; error?: string; items?: { ref: string; name: string; duration: number; channels: number; sourceRate: number | null }[]; skipped?: { error: string }[] }
 
@@ -132,6 +133,10 @@ export function SamplerEditor({ track, section, onError }: { track: MusicTrack; 
         <td>{num('Release (s)', i, 'release', { min: 0, max: 10, step: 0.001 })}</td>
         <td><button onClick={() => commit(removeZone(inst, i))} aria-label={`Remove zone ${i + 1}`} data-testid={`sampler-remove-${i}`}>Remove</button></td>
       </tr>)}</tbody></table>}
+    {plan && plan.zones.map((z, i) => <details key={`slices-${i}`} className="sampler-slices-zone" data-testid={`sampler-slices-${i}`}>
+      <summary>Slices: {sources.get(z.media)?.name ?? 'Missing sample'}{z.slices?.length ? ` (${z.slices.length + 1} slices)` : ''}</summary>
+      <SampleSlices inst={inst} index={i} source={sources.get(z.media)} points={z.slices ?? []} sampleRate={section.sampleRate} commit={commit} />
+    </details>)}
   </details>
 }
 
