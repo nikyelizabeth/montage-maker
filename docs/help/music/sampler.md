@@ -19,6 +19,19 @@ If a sample file was moved or deleted, its zone is marked **Missing sample**. Cl
 
 ![A zone marked Missing sample with its Relink button](images/sampler-relink.png)
 
+## Slice a sample
+
+Open **Slices** under a zone's sample to cut that sample into pieces. The waveform shows the whole sample, with a marker at each slice boundary.
+
+![The slice editor with four equal slices](images/sample-slices.png)
+
+- **Slice equally** cuts the sample into the number of parts you type (2 to 64).
+- **Move a marker** by dragging it, or select it and press the left or right arrow key. Each move is one step in Undo (Ctrl+Z).
+- **Clear slices** removes every marker.
+- **Slice at onsets** places markers at the starts of sounds. It needs an analysis of the sample first, so it stays disabled, with the reason "No analysis yet for this sample.", until one exists.
+
+Slice markers are saved with the project and come back when you reopen it. Playback still uses the whole sample: slices are not played separately yet, and one-shot conversion is not available yet. If a waveform cannot be drawn, the editor says so; slicing by count still works.
+
 ## Import and export patches
 
 - **Export patch…** saves the zones and settings as a JSON file. It stores sample file names, not the audio, so the patch needs the sample files next to it to play.
