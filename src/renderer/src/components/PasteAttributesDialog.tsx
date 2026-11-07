@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
+import { Button, Dialog } from '../ui'
 import { parseRef, locate } from '../../../shared/montage/edit'
 import * as project from '../store/project'
 import { getCopied, offered, planFor, rememberedGroups, rememberGroups, runPaste, selectedTargets, setPasteDialog } from '../store/pasteAttributes'
@@ -13,13 +14,6 @@ export function PasteAttributesDialog({ onNote }: { onNote: (text: string) => vo
   const [checked, setChecked] = useState<string[]>(() => (rememberedGroups() ?? []).filter((id) => list.some((g) => g.id === id)))
   const [error, setError] = useState<string | null>(null)
   const close = (): void => setPasteDialog(false)
-  useEffect(() => {
-    const k = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') close()
-    }
-    window.addEventListener('keydown', k)
-    return () => window.removeEventListener('keydown', k)
-  }, [])
   if (!copied) return null
   const plan = planFor(p, copied, targets, checked)
   const count = 'error' in plan ? 0 : plan.targets.length
@@ -42,9 +36,19 @@ export function PasteAttributesDialog({ onNote }: { onNote: (text: string) => vo
     close()
   }
   return (
-    <div className="modal-backdrop" onClick={close}>
-      <div className="modal" role="dialog" aria-label="Paste Attributes" onClick={(e) => e.stopPropagation()}>
-        <h2>Paste Attributes</h2>
+    <Dialog
+      title="Paste Attributes"
+      onClose={close}
+      actions={
+        <>
+          <Button onClick={close}>Cancel</Button>
+          <Button kind="primary" disabled={!ok} title={ok ? 'Paste the chosen attributes in one step (Undo reverts all of them)' : 'Choose at least one attribute that the selected clips can take'} onClick={apply}>
+            Paste onto {count} clip{count === 1 ? '' : 's'}
+          </Button>
+        </>
+      }
+    >
+      <>
         <p className="muted">Choose what to copy onto {targets.length.toLocaleString()} selected clip{targets.length === 1 ? '' : 's'}. Only what the copied clip has is listed.</p>
         <div style={{ display: 'grid', gap: 6, margin: '8px 0' }}>
           {list.map((g) => (
@@ -66,13 +70,7 @@ export function PasteAttributesDialog({ onNote }: { onNote: (text: string) => vo
           </div>
         )}
         {error && <div role="alert" className="small">{error}</div>}
-        <div className="modal-actions">
-          <button onClick={close}>Cancel</button>
-          <button className="primary" disabled={!ok} title={ok ? 'Paste the chosen attributes in one step (Undo reverts all of them)' : 'Choose at least one attribute that the selected clips can take'} onClick={apply}>
-            Paste onto {count} clip{count === 1 ? '' : 's'}
-          </button>
-        </div>
-      </div>
-    </div>
+      </>
+    </Dialog>
   )
 }

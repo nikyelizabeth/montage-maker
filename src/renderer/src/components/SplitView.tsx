@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { SegmentedControl } from '../ui'
 import { AUDIO_CODECS, audioPresets, cleanAudio, presetOfAudio, type AudioContainer } from '../../../shared/audioQuality'
 import { SPACE_LABELS } from '../../../shared/estimate'
 import { EXPORT_FORMATS } from '../../../shared/exportFormats'
@@ -461,13 +462,7 @@ export function SplitView({
       </section>
 
       <aside className="panel split-side">
-        <div className="segmented split-modes" role="tablist" aria-label="How to cut">
-          {MODES.map((m) => (
-            <button key={m.id} role="tab" aria-selected={s.mode === m.id} className={s.mode === m.id ? 'active' : ''} title={m.title} onClick={() => editSplit({ mode: m.id })}>
-              {m.label}
-            </button>
-          ))}
-        </div>
+        <SegmentedControl className="split-modes" label="How to cut" items={MODES} value={s.mode} onChange={(id) => editSplit({ mode: id })} />
 
         {s.mode === 'equal' && (
           <div className="split-mode-body">

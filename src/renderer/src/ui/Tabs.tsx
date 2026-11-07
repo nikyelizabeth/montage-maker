@@ -1,7 +1,7 @@
 import { useRef } from 'react'
 import { rovingIndex } from './keys'
 
-export type TabItem<T extends string> = { id: T; label: string; disabled?: boolean; badge?: string | number }
+export type TabItem<T extends string> = { id: T; label: string; disabled?: boolean; badge?: string | number; /** Tooltip text. */ title?: string }
 
 type Props<T extends string> = {
   label: string
@@ -49,6 +49,7 @@ export function Tabs<T extends string>({ label, items, value, onChange, vertical
           aria-selected={t.id === value}
           tabIndex={t.id === value ? 0 : -1}
           disabled={t.disabled}
+          title={t.title}
           className={`ui-tab${t.id === value ? ' is-selected' : ''}`}
           onClick={() => onChange(t.id)}
         >
