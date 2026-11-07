@@ -2,6 +2,7 @@ import { memo, useCallback, useEffect, useState } from 'react'
 import { BackgroundControls } from './BackgroundControls'
 import { EmptyState } from './EmptyState'
 import { JOBS_ARCHIVE_EMPTY, JOBS_EMPTY } from '../../../shared/emptyStates'
+import { ErrorNotice } from '../ui'
 import { PerfStrip } from './PerfStrip'
 import { PopOutButton } from './PopOut'
 import { ConfirmDialog, DeleteOutputsDialog } from './JobsCleanup'
@@ -187,7 +188,12 @@ const JobRow = memo(function JobRow({
         </p>
       )}
       {job.library && <LibraryLine out={job.library} />}
-      {job.error && <p className="error small">{job.error}</p>}
+      {job.error && (
+        <>
+          <ErrorNotice error={job.error} />
+          <p className="muted small">Details: {job.error}</p>
+        </>
+      )}
       <div className="job-actions">
         {job.needsCpu && (
           <button
