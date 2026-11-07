@@ -19,6 +19,7 @@
     "ui:tokens": "node --import ./test/ts-hooks.mjs scripts/ui-tokens.ts",
     "ui:audit": "node --import ./test/ts-hooks.mjs scripts/ui-audit/audit.ts",
     "help:shot": "node scripts/copy-help-shot.mjs",
+    "icons:build": "node scripts/make-icons.mjs",
     "build:native": "node scripts/build-native.mjs",
     "test:repeat": "node scripts/repeat-test.mjs",
     "test:native": "node --import ./test/ts-hooks.mjs --test --test-timeout=60000 test/native/audioServiceNative.test.ts test/native/audioEngineNative.test.ts test/native/audioServiceV2.test.ts test/native/audioClipNative.test.ts test/native/audioPlaybackNative.test.ts test/native/audioBusyProtectedNative.test.ts",
@@ -51,6 +52,7 @@
       "package.json"
     ],
     "win": {
+      "icon": "build/icon.ico",
       "target": [
         "nsis",
         "zip"
@@ -62,7 +64,21 @@
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,
       "deleteAppDataOnUninstall": false,
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "installerHeaderIcon": "build/icon.ico",
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Montage Maker",
       "artifactName": "Montage-Maker-Setup-${version}.${ext}"
+    },
+    "mac": {
+      "icon": "build/icon.png",
+      "category": "public.app-category.video"
+    },
+    "linux": {
+      "icon": "build/icon.png",
+      "category": "AudioVideo"
     },
     "publish": [
       {
