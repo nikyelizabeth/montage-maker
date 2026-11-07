@@ -74,7 +74,7 @@ These are not supported in this version. Do not expect them to work:
 - **No "Save password?" bar appears**: check that **Offer to save passwords when I sign in to a website** is ticked. The site must use https (or be a localhost address).
 - **"Unlock the app to use saved passwords."**: unlock the app with your PIN or password, then try again.
 - **"Windows data protection is not available, so passwords cannot be saved safely."**: the Browser refuses to save passwords rather than store them unprotected. Existing passwords stay untouched.
-- **"The saved passwords cannot be opened."**: the store was saved by another Windows account, or under an app lock that has since been replaced. It is kept untouched. To start again, press **Reset saved passwords**. This deletes all saved passwords and cannot be undone.
+- **"The saved passwords cannot be opened with this Windows account or lock."**: the store was saved by another Windows account, or under an app lock that has since been replaced. It is kept untouched. To start again, press **Reset saved passwords**. This deletes all saved passwords and cannot be undone.
 - **Fill button does nothing**: the page may still be loading, or the form is not on the exact website the password was saved for. Reload the page and try again.
 - **Website still asks you to sign in after you restart**: keep **Stay signed in to websites** ticked, and check that the website does not expire its own sessions.
 
