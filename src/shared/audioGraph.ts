@@ -230,7 +230,15 @@ export interface CompInput {
  */
 export function compToClips(takes: readonly CompTakeInput[], comp: CompInput, handleOf: (sourceId: string) => number | undefined): MusicClipInput[] {
   const byId = new Map(takes.map((t) => [t.id, t]))
-  const regs = comp.regions.filter((r) => byId.has(r.takeId) && r.end > r.start)
+  // DAW-CARRY-4b cp3: sort by start and clamp each region to its take's bounds, so a hand-edited section can never give a
+  // negative source offset or read past the take; regions that end up empty are dropped.
+  const regs = comp.regions
+    .map((r) => {
+      const t = byId.get(r.takeId)
+      return t ? { takeId: r.takeId, start: Math.max(r.start, t.start), end: Math.min(r.end, t.start + t.length) } : undefined
+    })
+    .filter((r): r is { takeId: string; start: number; end: number } => r !== undefined && r.end > r.start)
+    .sort((a, b) => a.start - b.start || a.end - b.end)
   const F = Math.max(0, Math.floor(comp.fadeLength))
   const before = Math.floor(F / 2)
   const after = F - before

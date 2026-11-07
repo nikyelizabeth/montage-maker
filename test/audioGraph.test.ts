@@ -99,6 +99,25 @@ test('DAW-CARRY-3d: a comp maps to overlapping audio clips with crossfades and a
   assert.equal(edge[1].source.fadeIn, 500, 'lead is capped at half of the previous region')
 })
 
+test('DAW-CARRY-4b: compToClips sorts regions and clamps them to take bounds (offsets never negative)', () => {
+  const takes = [{ id: 't1', sourceId: 's1', sourceStart: 50, start: 1000, length: 2000 }]
+  const comp = {
+    id: 'c',
+    regions: [
+      { takeId: 't1', start: 2000, end: 5000 }, // runs past the take end (3000)
+      { takeId: 't1', start: 500, end: 1500 }, // starts before take.start
+      { takeId: 't1', start: 9000, end: 9500 } // wholly outside: dropped
+    ],
+    fadeLength: 0,
+    fadeCurve: 'equalPower' as const
+  }
+  const clips = compToClips(takes, comp, () => 1)
+  assert.deepEqual(clips.map((c) => [c.startSample, c.lengthSamples, c.source.offset]), [[1000, 500, 50], [2000, 1000, 1050]])
+  for (const c of clips) assert.ok(c.source.offset >= 0)
+  const faded = compToClips(takes, { ...comp, fadeLength: 400 }, () => 1)
+  for (const c of faded) assert.ok(c.source.offset >= 0 && c.source.offset + c.lengthSamples <= 50 + 2000)
+})
+
 test('graph description: whole-or-nothing validation', () => {
   const ok = { tracks: [{ id: 't', clips: [{ start: 0, length: 10, source: { kind: 'dc' } }] }] }
   assert.ok(validateGraphDescription(ok).ok)
