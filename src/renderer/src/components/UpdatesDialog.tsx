@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { UpdatesView } from '../../../shared/updates'
 import { NOTICES } from '../../../shared/notices'
+import { Button, Dialog } from '../ui'
 
 interface Props {
   onClose: () => void
@@ -72,9 +73,17 @@ export function UpdatesDialog({ onClose, onInstall }: Props): React.JSX.Element 
 
   const checking = v?.status.state === 'checking'
   return (
-    <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
-      <div className="modal updates-dialog" role="dialog" aria-modal="true" aria-labelledby="updates-title">
-        <h2 id="updates-title">About and updates</h2>
+    <Dialog
+      title="About and updates"
+      onClose={onClose}
+      width={720}
+      actions={
+        <Button onClick={onClose} autoFocus>
+          Close
+        </Button>
+      }
+    >
+      <div className="updates-dialog">
         {!v ? (
           <p className="muted">Loading…</p>
         ) : (
@@ -184,12 +193,7 @@ export function UpdatesDialog({ onClose, onInstall }: Props): React.JSX.Element 
             </p>
           </>
         )}
-        <div className="modal-actions">
-          <button onClick={onClose} autoFocus>
-            Close
-          </button>
-        </div>
       </div>
-    </div>
+    </Dialog>
   )
 }

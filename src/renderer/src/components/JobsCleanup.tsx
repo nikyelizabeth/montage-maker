@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { deleteSummary, formatBytes, type DeletePlan, type DeleteResult } from '../../../shared/jobCleanup'
+import { Button, Dialog } from '../ui'
 
 const SHOWN = 40
 const base = (p: string): string => p.split(/[\\/]/).pop() ?? p
@@ -7,24 +8,27 @@ const base = (p: string): string => p.split(/[\\/]/).pop() ?? p
 /** A plain yes / no question for bulk list actions (no files are touched by these). */
 export function ConfirmDialog({ title, body, ok, danger, onOk, onClose }: { title: string; body: string; ok: string; danger?: boolean; onOk: () => void; onClose: () => void }): React.JSX.Element {
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal jobs-confirm" role="dialog" aria-label={title} onClick={(e) => e.stopPropagation()}>
-        <h3>{title}</h3>
-        <p>{body}</p>
-        <div className="modal-actions">
-          <button onClick={onClose}>Cancel</button>
-          <button
-            className={danger ? 'danger' : 'primary'}
+    <Dialog
+      title={title}
+      onClose={onClose}
+      width={460}
+      actions={
+        <>
+          <Button onClick={onClose}>Cancel</Button>
+          <Button
+            kind={danger ? 'danger' : 'primary'}
             onClick={() => {
               onOk()
               onClose()
             }}
           >
             {ok}
-          </button>
-        </div>
-      </div>
-    </div>
+          </Button>
+        </>
+      }
+    >
+      <p>{body}</p>
+    </Dialog>
   )
 }
 
@@ -66,9 +70,44 @@ export function DeleteOutputsDialog({ ids, onDone, onClose }: { ids: string[]; o
   const n = ids.length
   const nothing = plan && !plan.files.length && !plan.library.length
   return (
-    <div className="modal-backdrop" onClick={busy ? undefined : onClose}>
-      <div className="modal jobs-delete" role="dialog" aria-label="Delete output files" onClick={(e) => e.stopPropagation()}>
-        <h3>Delete output files{n > 1 ? ` of ${n.toLocaleString()} jobs` : ''}</h3>
+    <Dialog
+      title={`Delete output files${n > 1 ? ` of ${n.toLocaleString()} jobs` : ''}`}
+      dismissible={!busy}
+      onClose={onClose}
+      width={640}
+      actions={
+        plan && !first ? (
+          <>
+            <Button onClick={onClose} disabled={busy}>
+              Cancel
+            </Button>
+            {!nothing && (
+              <Button kind="danger" disabled={busy} onClick={() => void run(false)} title="Moves the files to the Windows Recycle Bin. The job records stay in the list.">
+                {busy ? 'Deleting…' : plan.files.length ? 'Move to Recycle Bin' : 'Remove from Library'}
+              </Button>
+            )}
+          </>
+        ) : first ? (
+          <>
+            <Button
+              disabled={busy}
+              onClick={() => {
+                onDone(deleteSummary(first))
+                onClose()
+              }}
+            >
+              Keep them
+            </Button>
+            <Button kind="danger" disabled={busy} onClick={() => void run(true)}>
+              Delete permanently
+            </Button>
+          </>
+        ) : (
+          <Button onClick={onClose}>Cancel</Button>
+        )
+      }
+    >
+      <div>
         {error && <p className="error small">{error}</p>}
         {!plan && !error && <p className="muted">Checking the files…</p>}
         {plan && !first && (
@@ -112,16 +151,6 @@ export function DeleteOutputsDialog({ ids, onDone, onClose }: { ids: string[]; o
               </p>
             )}
             {nothing && <p className="muted">There are no output files to delete.</p>}
-            <div className="modal-actions">
-              <button onClick={onClose} disabled={busy}>
-                Cancel
-              </button>
-              {!nothing && (
-                <button className="danger" disabled={busy} onClick={() => void run(false)} title="Moves the files to the Windows Recycle Bin. The job records stay in the list.">
-                  {busy ? 'Deleting…' : plan.files.length ? 'Move to Recycle Bin' : 'Remove from Library'}
-                </button>
-              )}
-            </div>
           </>
         )}
         {first && (
@@ -137,23 +166,9 @@ export function DeleteOutputsDialog({ ids, onDone, onClose }: { ids: string[]; o
               {first.noRecycleBin.length > SHOWN && <li className="muted">and {(first.noRecycleBin.length - SHOWN).toLocaleString()} more</li>}
             </ul>
             <p className="muted small">{deleteSummary({ ...first, noRecycleBin: [] })}</p>
-            <div className="modal-actions">
-              <button
-                disabled={busy}
-                onClick={() => {
-                  onDone(deleteSummary(first))
-                  onClose()
-                }}
-              >
-                Keep them
-              </button>
-              <button className="danger" disabled={busy} onClick={() => void run(true)}>
-                Delete permanently
-              </button>
-            </div>
           </>
         )}
       </div>
-    </div>
+    </Dialog>
   )
 }

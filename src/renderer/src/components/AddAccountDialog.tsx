@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { AddAccountMode } from '../../../shared/accounts'
+import { Button, Dialog } from '../ui'
 import { ProfileManagerDialog } from './ProfileManagerDialog'
 
 /**
@@ -18,11 +19,9 @@ export function AddAccountDialog({ onClose }: { onClose: () => void }): React.JS
   }, [])
   if (mode === 'manager') return <ProfileManagerDialog startAdd onClose={onClose} />
   const close = (
-    <div className="modal-actions">
-      <button type="button" onClick={onClose} disabled={busy}>
-        Close
-      </button>
-    </div>
+    <Button onClick={onClose} disabled={busy}>
+      Close
+    </Button>
   )
   let body: React.JSX.Element
   if (mode === null) body = <p className="muted">Checking…</p>
@@ -86,12 +85,8 @@ export function AddAccountDialog({ onClose }: { onClose: () => void }): React.JS
     body = <p>Only an administrator can add accounts. Ask one to add yours, or to allow anyone to create an account (Settings → Profile… → Manage profiles…).</p>
   }
   return (
-    <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && !busy && onClose()}>
-      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="addacc-title">
-        <h2 id="addacc-title">Add account</h2>
-        {body}
-        {close}
-      </div>
-    </div>
+    <Dialog title="Add account" dismissible={!busy} onClose={onClose} actions={close}>
+      {body}
+    </Dialog>
   )
 }

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { PREP_POLICIES, type LibrarySnapshot } from '../../../shared/library'
 import type { StorageInfo, StorageKind } from '../../../shared/types'
-import { Switch } from '../ui'
+import { Button, Dialog, Switch } from '../ui'
 import { useLibrary } from '../store/library'
 import { ModelDialog } from './ModelDialog'
 
@@ -165,9 +165,17 @@ export function StorageDialog({ onClose }: Props): React.JSX.Element {
   }
 
   return (
-    <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
-      <div className="modal storage-dialog" role="dialog" aria-modal="true" aria-labelledby="storage-title">
-        <h2 id="storage-title">Storage and cache</h2>
+    <Dialog
+      title="Storage and cache"
+      onClose={onClose}
+      width={760}
+      actions={
+        <Button onClick={onClose} autoFocus={!confirmBackups}>
+          Close
+        </Button>
+      }
+    >
+      <div className="storage-dialog">
         {!info ? (
           <p className="muted">Measuring…</p>
         ) : (
@@ -220,12 +228,7 @@ export function StorageDialog({ onClose }: Props): React.JSX.Element {
           </div>
         )}
         {message && <p className="error">{message}</p>}
-        <div className="modal-actions">
-          <button onClick={onClose} autoFocus={!confirmBackups}>
-            Close
-          </button>
-        </div>
       </div>
-    </div>
+    </Dialog>
   )
 }

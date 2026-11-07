@@ -5,6 +5,7 @@ import type { DupReason, MediaDupGroup } from '../../../shared/mediaDuplicates'
 import { displayTitle } from '../../../shared/titles'
 import type { MediaItem } from '../../../shared/types'
 import { mergeDuplicatesNow } from '../store/mediaMerge'
+import { Button, Dialog } from '../ui'
 import { Thumb } from './Thumb'
 
 const REASON: Record<DupReason, { label: string; tip: string }> = {
@@ -85,9 +86,25 @@ export function MediaDuplicatesDialog({
   const removable = mergeable.reduce((n, x) => n + x.members.length - 1, 0)
 
   return (
-    <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
-      <div className="modal lib-dup-modal" role="dialog" aria-modal="true" aria-labelledby="media-dup-title">
-        <h2 id="media-dup-title">Remove duplicates</h2>
+    <Dialog
+      title="Remove duplicates"
+      onClose={onClose}
+      width={820}
+      actions={
+        <>
+          <Button
+            kind="primary"
+            disabled={removable === 0}
+            title={removable ? 'Merge every set, keeping the entry marked in each (one undo step)' : 'Nothing to merge'}
+            onClick={() => mergeSome(mergeable)}
+          >
+            Remove exact duplicates
+          </Button>
+          <Button onClick={onClose}>Close</Button>
+        </>
+      }
+    >
+      <div className="lib-dup-modal">
         <p className="muted small">
           Lists entries of this project's media that are the same file listed twice, the same Library item, or files with exactly the same content. Similar pictures are
           never merged. Merging makes every clip use the one you keep and takes the others off the list; your files are not deleted, and Undo restores the list.
@@ -160,18 +177,7 @@ export function MediaDuplicatesDialog({
             })}
           </div>
         )}
-        <div className="row">
-          <button
-            className="primary"
-            disabled={removable === 0}
-            title={removable ? 'Merge every set, keeping the entry marked in each (one undo step)' : 'Nothing to merge'}
-            onClick={() => mergeSome(mergeable)}
-          >
-            Remove exact duplicates
-          </button>
-          <button onClick={onClose}>Close</button>
-        </div>
       </div>
-    </div>
+    </Dialog>
   )
 }

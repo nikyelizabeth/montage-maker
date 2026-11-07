@@ -4,6 +4,7 @@ import { DEFAULT_STYLE, isScheduled, parseSrt, scriptCues, scriptReport, splitSc
 import { formatTime } from '../../../shared/timeline'
 import type { Project } from '../../../shared/types'
 import { addScript, replaceBlocks } from '../store/texts'
+import { Button, Dialog } from '../ui'
 
 export type ScriptDialogMode = { kind: 'new' } | { kind: 'srt' } | { kind: 'replace'; id: string }
 
@@ -73,9 +74,27 @@ export function ScriptDialog({ mode, project: p, onClose }: { mode: ScriptDialog
   }
 
   return (
-    <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
-      <div className="modal script-dialog" role="dialog" aria-modal="true" aria-labelledby="script-title">
-        <h2 id="script-title">{replacing ? `Replace the text of “${replacing.name}”` : srt ? 'Import subtitles' : 'Add a script'}</h2>
+    <Dialog
+      title={replacing ? `Replace the text of “${replacing.name}”` : srt ? 'Import subtitles' : 'Add a script'}
+      onClose={onClose}
+      width={900}
+      actions={
+        <>
+          <Button title="Close without adding or changing any text" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button
+            kind="primary"
+            disabled={!result.blocks.length || deferred !== source}
+            title={result.blocks.length ? `Use the ${result.blocks.length.toLocaleString()} blocks shown on the right` : 'Paste or open some text first'}
+            onClick={apply}
+          >
+            {replacing ? 'Replace text' : srt ? 'Import subtitles' : 'Add script'}
+          </Button>
+        </>
+      }
+    >
+      <div className="script-dialog">
         <div className="row wrap">
           <button title="Load a plain text file into the box below, replacing what is there" onClick={() => void open('txt')}>
             Open a text file…
@@ -164,20 +183,7 @@ export function ScriptDialog({ mode, project: p, onClose }: { mode: ScriptDialog
             {!srt && result.blocks.length > 0 && <p className="hint">Each block shows for {perBlock} s unless you give it its own length; reading speed, gaps, repeats and loops are set on the script afterwards.</p>}
           </div>
         </div>
-        <div className="modal-actions">
-          <button title="Close without adding or changing any text" onClick={onClose}>
-            Cancel
-          </button>
-          <button
-            className="primary"
-            disabled={!result.blocks.length || deferred !== source}
-            title={result.blocks.length ? `Use the ${result.blocks.length.toLocaleString()} blocks shown on the right` : 'Paste or open some text first'}
-            onClick={apply}
-          >
-            {replacing ? 'Replace text' : srt ? 'Import subtitles' : 'Add script'}
-          </button>
-        </div>
       </div>
-    </div>
+    </Dialog>
   )
 }

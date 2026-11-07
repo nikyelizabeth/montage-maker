@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { ModelInfo, ModelsProgress, ModelsStatus } from '../../../shared/ai'
+import { Button, Dialog } from '../ui'
 import { formatBytes } from './StorageDialog'
 
 interface Props {
@@ -75,9 +76,37 @@ export function ModelDialog({ kind = 'search', onClose }: Props): React.JSX.Elem
   const title = assistant ? 'Assistant model' : 'Search model'
 
   return (
-    <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && !busy && onClose()}>
-      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="model-title">
-        <h2 id="model-title">{title}</h2>
+    <Dialog
+      title={title}
+      dismissible={!busy}
+      onClose={onClose}
+      actions={
+        <>
+          {all && status?.canManage && !installed && !unpinned && !busy && (
+            <Button kind="primary" disabled={lowDisk} title={lowDisk ? 'Free some disk space first' : 'Downloads and checks the files'} onClick={() => void download()}>
+              Download
+            </Button>
+          )}
+          {busy && (
+            <Button onClick={cancel} title="Stops the download and deletes the partial file">
+              Cancel download
+            </Button>
+          )}
+          {all && status?.canManage && installed && !busy && (
+            <Button
+              onClick={() => void remove()}
+              title={assistant ? 'Deletes the assistant from this PC (all profiles). It stops working until it is downloaded again.' : 'Deletes the model from this PC (all profiles). Search by meaning stops working until it is downloaded again.'}
+            >
+              Remove {assistant ? 'assistant' : 'model'}
+            </Button>
+          )}
+          <Button onClick={onClose} disabled={busy} autoFocus>
+            Close
+          </Button>
+        </>
+      }
+    >
+      <div>
         {!status ? (
           <p className="muted">Checking…</p>
         ) : !status.available ? (
@@ -126,30 +155,7 @@ export function ModelDialog({ kind = 'search', onClose }: Props): React.JSX.Elem
           </>
         )}
         {message && <p className="error">{message}</p>}
-        <div className="modal-actions">
-          {all && status?.canManage && !installed && !unpinned && !busy && (
-            <button className="primary" disabled={lowDisk} title={lowDisk ? 'Free some disk space first' : 'Downloads and checks the files'} onClick={() => void download()}>
-              Download
-            </button>
-          )}
-          {busy && (
-            <button onClick={cancel} title="Stops the download and deletes the partial file">
-              Cancel download
-            </button>
-          )}
-          {all && status?.canManage && installed && !busy && (
-            <button
-              onClick={() => void remove()}
-              title={assistant ? 'Deletes the assistant from this PC (all profiles). It stops working until it is downloaded again.' : 'Deletes the model from this PC (all profiles). Search by meaning stops working until it is downloaded again.'}
-            >
-              Remove {assistant ? 'assistant' : 'model'}
-            </button>
-          )}
-          <button onClick={onClose} disabled={busy} autoFocus>
-            Close
-          </button>
-        </div>
       </div>
-    </div>
+    </Dialog>
   )
 }
