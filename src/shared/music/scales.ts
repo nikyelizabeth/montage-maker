@@ -3,7 +3,8 @@
  * Scale lock = scaleLockPitch / lockNotesToScale (pure; returns new objects, input never mutated).
  * Chord pads = chordPitches (voicing) + diatonicChordPads (chord set per key). Arpeggio = arpeggiate. */
 import { TICKS_PER_QUARTER } from './timebase'
-import type { MidiNote } from './midi'
+import { validateMidiData, type MidiClip, type MidiNote } from './midi'
+import type { MusicCommand } from './model'
 
 export const PITCH_CLASS_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'] as const
 
@@ -139,6 +140,32 @@ export function diatonicChordPads(root: number, scale: ScaleName): ChordPad[] {
     pads.push({ degree: i + 1, root: a, type, name: `${PITCH_CLASS_NAMES[a]}${suffix}` })
   }
   return pads
+}
+
+/** Apply scale lock as one batch command (one undo step). Refuses unknown/duplicate selections and invalid clip data. */
+export function scaleLockMidiCommand(clip: MidiClip, root: number, scale: ScaleName, ids?: readonly string[]): MusicCommand {
+  if (ids) {
+    const existing = new Set(clip.notes.map(n => n.id))
+    if (!ids.length || new Set(ids).size !== ids.length || ids.some(id => !existing.has(id))) throw new Error('MIDI note selection changed')
+  }
+  const next = { ...clip, notes: lockNotesToScale(clip.notes, root, scale, ids) }
+  validateMidiData({ formatVersion: 1, clips: [next] })
+  return { op: 'batch', label: 'Lock MIDI notes to scale', commands: [{ op: 'midi', command: { op: 'putClip', clip: next } }] }
+}
+
+/** Insert a chord (one note per pitch, same start and length) as one batch command. `idPrefix` makes the new note ids unique.
+ * Refuses when the chord would run past the clip end or the ids already exist. */
+export function insertChordMidiCommand(clip: MidiClip, pitches: readonly number[], at: { tick: number; duration: number; idPrefix: string; channel?: number; velocity?: number }): MusicCommand {
+  if (!pitches.length || pitches.some(p => !Number.isSafeInteger(p) || p < 0 || p > 127)) throw new Error('Invalid chord pitches')
+  if (!Number.isSafeInteger(at.tick) || at.tick < 0 || !Number.isSafeInteger(at.duration) || at.duration < 1) throw new Error('Invalid chord position')
+  if (at.tick + at.duration > clip.lengthTicks) throw new Error('Chord runs past the end of the clip')
+  if (!at.idPrefix) throw new Error('Missing note id prefix')
+  const taken = new Set(clip.notes.map(n => n.id))
+  const added: MidiNote[] = [...new Set(pitches)].sort((a, b) => a - b).map((pitch, i) => ({ id: `${at.idPrefix}-${i}`, tick: at.tick, duration: at.duration, pitch, channel: at.channel ?? 0, velocity: at.velocity ?? 100 }))
+  if (added.some(n => taken.has(n.id))) throw new Error('Chord note id already exists')
+  const next = { ...clip, notes: [...clip.notes, ...added] }
+  validateMidiData({ formatVersion: 1, clips: [next] })
+  return { op: 'batch', label: 'Insert chord', commands: [{ op: 'midi', command: { op: 'putClip', clip: next } }] }
 }
 
 export interface ArpStep {

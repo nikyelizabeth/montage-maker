@@ -1,7 +1,20 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { arpeggiate, chordPitches, diatonicChordPads, isInScale, lockNotesToScale, scaleLockPitch, scalePitchClasses } from '../src/shared/music/scales'
-import type { MidiNote } from '../src/shared/music/midi'
+import { arpeggiate, chordPitches, diatonicChordPads, insertChordMidiCommand, isInScale, lockNotesToScale, scaleLockMidiCommand, scaleLockPitch, scalePitchClasses } from '../src/shared/music/scales'
+import type { MidiClip, MidiNote } from '../src/shared/music/midi'
+import { applyMusicCommand, emptyMusicSection } from '../src/shared/music/model'
+
+const clipFixture = (): MidiClip => ({ id: 'c1', trackId: 'm', startTick: 0, lengthTicks: 1920, events: [], notes: [
+  { id: 'a', tick: 0, duration: 240, pitch: 61, velocity: 100, channel: 0 },
+  { id: 'b', tick: 240, duration: 120, pitch: 66, velocity: 90, channel: 0 },
+] })
+const applyOn = (c: MidiClip, cmd: ReturnType<typeof scaleLockMidiCommand>) => {
+  const section = { ...emptyMusicSection(), tracks: [{ id: 'm', name: 'MIDI', type: 'midi', gainDb: 0, pan: 0, mute: false, solo: false }], midi: { formatVersion: 1, clips: [c] } }
+  const res = applyMusicCommand(section as never, cmd)
+  assert.equal(res.ok, true)
+  if (!res.ok) throw new Error('refused')
+  return (res.section.midi as { clips: MidiClip[] }).clips[0]
+}
 
 test('scale pitch classes and membership for C major and A minor fixtures', () => {
   assert.deepEqual(scalePitchClasses(0, 'major'), [0, 2, 4, 5, 7, 9, 11])
@@ -71,4 +84,30 @@ test('arpeggiator patterns, octaves, gate and integer ticks', () => {
   assert.ok(arpeggiate([60], { stepTicks: 101, steps: 3 }).every(s => Number.isInteger(s.tick) && Number.isInteger(s.duration)))
   assert.throws(() => arpeggiate([]))
   assert.throws(() => arpeggiate([60], { stepTicks: 0 }))
+})
+
+test('scale lock command is one batch that moves only the selected notes', () => {
+  const c = clipFixture()
+  const cmd = scaleLockMidiCommand(c, 0, 'major', ['b'])
+  assert.equal(cmd.op, 'batch')
+  assert.equal(cmd.commands.length, 1)
+  const out = applyOn(c, cmd)
+  assert.deepEqual(out.notes.map(n => n.pitch), [61, 65])
+  assert.throws(() => scaleLockMidiCommand(c, 0, 'major', []))
+  assert.throws(() => scaleLockMidiCommand(c, 0, 'major', ['zz']))
+  assert.throws(() => scaleLockMidiCommand(c, 0, 'major', ['a', 'a']))
+})
+
+test('insert chord adds one note per pitch at one position, as one batch', () => {
+  const c = clipFixture()
+  const cmd = insertChordMidiCommand(c, chordPitches(60, 'major', { inversion: 1 }), { tick: 480, duration: 480, idPrefix: 'chord-1' })
+  assert.equal(cmd.op, 'batch')
+  const out = applyOn(c, cmd)
+  const added = out.notes.filter(n => n.id.startsWith('chord-1'))
+  assert.deepEqual(added.map(n => [n.pitch, n.tick, n.duration]), [[64, 480, 480], [67, 480, 480], [72, 480, 480]])
+  assert.equal(out.notes.length, 5)
+  assert.throws(() => insertChordMidiCommand(c, [60], { tick: 1600, duration: 480, idPrefix: 'x' }))
+  assert.throws(() => insertChordMidiCommand(c, [60], { tick: 0, duration: 10, idPrefix: '' }))
+  assert.throws(() => insertChordMidiCommand({ ...c, notes: [{ ...c.notes[0], id: 'x-0' }] }, [60], { tick: 0, duration: 10, idPrefix: 'x' }))
+  assert.throws(() => insertChordMidiCommand(c, [128], { tick: 0, duration: 10, idPrefix: 'y' }))
 })
