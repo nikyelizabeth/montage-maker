@@ -47,6 +47,8 @@ export function TransportBar({ sampleRate, engineReady, midiTrackIds = [] }: { s
   const rate = st?.sampleRate || sampleRate
   const reported = st ? Math.max(0, st.samplePosition - st.outputLatencySamples) : 0
   const playing = st?.playing === true
+  const playingRef = useRef(false)
+  playingRef.current = playing
   // transportState is sent only while playing: when stopped, the bar shows the position the user last set (locate or stop).
   const position = playing ? reported : held
   useEffect(() => {
@@ -85,6 +87,9 @@ export function TransportBar({ sampleRate, engineReady, midiTrackIds = [] }: { s
     if (!playing) {
       const p = (await window.api.audio.playback.transport({ action: 'play' })) as Reply | undefined
       if (p && p.ok === false) return setError(p.error ?? 'The audio engine did not answer.')
+      // Main learns that the transport runs from the engine's first transport report, not from the play reply.
+      for (let waited = 0; !playingRef.current && waited < 3000; waited += 50) await new Promise((r) => setTimeout(r, 50))
+      if (!playingRef.current) return setError('Playback did not start, so recording was not started.')
     }
     const started = await midiCapture({ action: 'start' })
     if (!started.ok) {

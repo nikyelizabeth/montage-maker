@@ -1693,7 +1693,7 @@ function registerIpc(): void {
       hasMidiTrack: () => sectionHasMidiTrack(midiCaptureSources.section()),
       plan: (armed) => planMidiTake(midiCaptureSources.section(), selectedMidiInputs(), armed, midiCaptureSources.position()),
       journalRoot: path.join(app.getPath('userData'), 'midi-takes'),
-      newId: () => randomUUID()
+      newId: () => randomUUID().replaceAll('-', '') // journal ids are 32 lowercase hex characters
     })
     return midiHost
   }
