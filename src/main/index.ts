@@ -136,6 +136,7 @@ import { estimateSnapshot, forgetPerfHistory, sampleSnapshot } from './estimate'
 import { probeOverlayFiles } from './overlays'
 import { stopAudioService } from './audioService'
 import { flushMidiBeforeRevocation, hasMidiFlusher } from './midiLockFlush'
+import { bumpProjectGeneration } from './projectGeneration'
 import { registerAudioIpc, setRecordingIdleListener, setRecordingProjectDomain, stopRecordingSafely, withIdleRecording, withStoppedRecording } from './audioIpc'
 import { ProjectLifetime } from './projectLifetime'
 import { audioMigrationFailure, audioOriginals, domainOwnsAudio, pendingAudioProjects, queueMusicAudio, removeAudioOriginals, serializeAudioProtection, setAudioMigrationGate } from './audioProtectionMigration'
@@ -588,6 +589,7 @@ async function sendPendingProject(): Promise<void> {
 const lockedFiles = new Set<string>()
 
 async function openProjectFile(file: string): Promise<OpenedProject | LockedProjectFile> {
+  bumpProjectGeneration() // a take started on the previous project must fail closed (DAW-D3)
   try {
     return await openedProject(file, await readProject(file))
   } catch (err) {

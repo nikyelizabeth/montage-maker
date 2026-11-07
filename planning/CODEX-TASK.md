@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-06 by Claude)
-Last commit: see git log (cp3 tests + deferral row, subject "1.6.7 MIDI: DAW-D3 cp3 ...")
-Done: cp3 (auto-lock/sign-out/quit wiring test; per-phase, shared-deadline and shutDown-twice tests already existed in midiRecordingCapture.test.ts)
-Next action: cp1 needs a senior-engineer design for a main-owned MidiCaptureGrant host (armed routes, tempo, projectGeneration, pass authority, journal root/protection); no such host exists in src/main yet. Then cp2, cp4 (hw.ps1), cp5, cp6.
+Last commit: see git log (subject "1.6.7 MIDI: DAW-D3 cp1a ...")
+Done: cp3 (auto-lock/sign-out/quit wiring test); cp1 split a (AudioEngineSession.passId bumps on accepted transport + rebuild; src/main/projectGeneration.ts bumped in openProjectFile; test/midiPassAuthority.test.ts). Known gap: main is not told about renderer "new project"/close, so generation only moves on open/openRecent; host `arm` (split b/c) must also bump or carry a renderer project-switch signal.
+Next action: design split b: src/main/midiCaptureHost.ts (injected deps, grant.current() using engine.passId + projectGeneration, flusher register before start / unregister in finally), fake-service tests; then c..e, cp2, cp4 (hw.ps1), cp5, cp6. Design: planning/reports/DAW-D3-cp1-design.md.
 Failing: none
 Files in progress (uncommitted): none (unrelated planning/app/checks edits pre-existed)
 

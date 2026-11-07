@@ -102,10 +102,20 @@ export class AudioEngineSession {
     return r
   }
 
+  /**
+   * Main-owned transport pass authority (DAW-D3): bumps on every accepted transport action (play, stop, locate, loop)
+   * and on every service restart/rebuild. A MIDI take records the value at start and fails closed if it ever differs.
+   */
+  private pass = 0
+  get passId(): number {
+    return this.pass
+  }
+
   async transport(a: TransportAction): Promise<AudioReply> {
     if (!this.ready()) return fail('engine not ready')
     const r = await this.service.request({ type: 'transport', ...a })
     if (r.ok) {
+      this.pass++
       if (a.action === 'locate') this.position = a.position
       if (a.action === 'loop') this.loop = { start: a.start, end: a.end, enabled: a.enabled }
       const p = r.result['position']
@@ -117,6 +127,7 @@ export class AudioEngineSession {
   /** Resends everything the service lost. Runs on each ready event (also the first one, if a graph was set earlier). */
   async rebuild(): Promise<void> {
     this.syncing = true
+    this.pass++
     this.lastRebuildError = null
     try {
       if (this.graph) {
