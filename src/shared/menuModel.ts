@@ -36,6 +36,7 @@ export const MENU_MODEL: readonly TopMenu[] = [
       c('file.saveAs'),
       c('file.rename'),
       c('file.cover'),
+      c('file.restoreBackup'),
       c('file.saveUnencrypted'),
       SEP,
       c('file.export'),

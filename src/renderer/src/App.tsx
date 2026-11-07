@@ -161,6 +161,7 @@ import { startMonitorFeed, useOpenMonitors } from './store/monitors'
 import { clampMaxMonitors, nextMaxMonitors } from '../../shared/monitors'
 import { startWorkspaceState, useDetached } from './store/workspace'
 import { WorkspacePresetDialog } from './components/WorkspacePresetDialog'
+import { RestoreBackupDialog } from './components/RestoreBackupDialog'
 import { applyLayout, builtinPresets, layoutOf, type WorkspacePreset } from '../../shared/workspacePreset'
 import { mediaUrl, unloadProtectedMedia } from './util'
 
@@ -270,6 +271,7 @@ export default function App(): React.JSX.Element {
   const [saving, setSaving] = useState(false)
   /** Bumped by Project ▾ → Rename…: the top bar opens the name for editing. */
   const [renameAsk, setRenameAsk] = useState(0)
+  const [backupAsk, setBackupAsk] = useState<string | null>(null)
   const [pending, setPending] = useState<{ action: string; run: () => void } | null>(null)
   const [showSignOut, setShowSignOut] = useState(false)
   const [showShortcuts, setShowShortcuts] = useState(false)
@@ -1594,6 +1596,13 @@ export default function App(): React.JSX.Element {
     'file.saveAs': { run: () => void saveProject('saveAs') },
     'file.rename': { run: () => setRenameAsk((n) => n + 1) },
     'file.cover': { run: () => openThumbnailDialog({ target: { kind: 'project' } }) },
+    'file.restoreBackup': {
+      run: () => {
+        const f = store.getState().filePath
+        if (f) setBackupAsk(f)
+        else setNotice('Save the project first. Backups are made from saved projects.')
+      }
+    },
     'file.saveUnencrypted': { run: () => void saveProject('plain') },
     'file.export': { run: () => setRendering({ details: false }) },
     'project.unlock': { run: () => {
@@ -2185,6 +2194,17 @@ export default function App(): React.JSX.Element {
         />
       )}
       {showSignOut && <SignOutDialog onClose={() => setShowSignOut(false)} />}
+      {backupAsk && unlocked && (
+        <RestoreBackupDialog
+          file={backupAsk}
+          onClose={() => setBackupAsk(null)}
+          onRestored={(restored) => {
+            setBackupAsk(null)
+            addRecent(restored)
+            setNotice(`Restored as a new copy: ${restored}. Open it from the recent list.`)
+          }}
+        />
+      )}
       {presetDialog && unlocked && (
         <WorkspacePresetDialog
           kind={presetDialog}

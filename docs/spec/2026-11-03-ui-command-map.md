@@ -25,6 +25,7 @@ DAW-D4 piano-focus local handlers: `piano.addNote` (Insert), `piano.deleteNotes`
 | File | Save / Save as… | `file.save`, `file.saveAs` | `App.saveProject('save' \| 'saveAs')` (Ctrl+S, Ctrl+Shift+S) |
 | File | Rename… | `file.rename` | `setRenameAsk` (F2) |
 | File | Project cover… | `file.cover` | `openThumbnailDialog({ target: project })` |
+| File | Restore from backup… | `file.restoreBackup` | `RestoreBackupDialog` (lists rolling backups, restores as a new copy) |
 | File | Save unencrypted copy… | `file.saveUnencrypted` | `saveProject('plain')`, only when encrypted or protected |
 | File | Export… | `file.export` | `setRendering({ details: false })` (TopBar `onExport`) |
 | Edit | Undo / Redo | `edit.undo`, `edit.redo` | `store.undo` / `store.redo` (Ctrl+Z, Ctrl+Y, Ctrl+Shift+Z) |
