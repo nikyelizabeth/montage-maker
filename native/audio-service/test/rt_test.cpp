@@ -558,6 +558,51 @@ static void testRoutingOfflineParity()
     off.end();
 }
 
+// DAW-CARRY-2b cp3: insert chains on a bus, an aux return and the master take live parameter changes without clicks or allocation.
+static float maxStep (const std::vector<float>& v, size_t from, size_t to)
+{
+    float m = 0.0f;
+    for (size_t i = std::max<size_t> (from, 1); i < to && i < v.size(); ++i) m = std::max (m, std::fabs (v[i] - v[i - 1]));
+    return m;
+}
+
+static void testRoutedInsertUpdates()
+{
+    std::printf ("routing: live insert updates on bus, aux and master are click-free\n");
+    using mmdsp::FxType;
+    auto lowPass = [] (float hz, bool bypass, float mix) {
+        InsertSpec s; s.type = (uint8_t) FxType::LowPass; s.mix = mix; s.bypass = bypass;
+        mmdsp::defaultParams (FxType::LowPass, s.p.data()); s.p[0] = hz; s.p[1] = 48;
+        return s;
+    };
+    GraphSpec g; g.master = 1.0f;
+    auto a = track ("a", 1.0f, 0.0f, { sine (0, 200000, 3000.0f, 0.5f) }); a.outTo = "bus"; a.sends.push_back ({ "aux", 0.5f, true });
+    g.tracks.push_back (a); g.tracks.push_back (track ("bus", 1.0f, 0.0f, {})); g.tracks.push_back (track ("aux", 1.0f, 0.0f, {}));
+    Engine e; e.setSampleRate (48000.0); Controller c (e);
+    CHECK (c.setGraph (g).empty(), "routed graph accepted");
+    CHECK (c.setInsert ("bus", 0, lowPass (20000.0f, false, 1.0f)).empty(), "bus insert");
+    CHECK (c.setInsert ("aux", 0, lowPass (20000.0f, false, 1.0f)).empty(), "aux insert");
+    CHECK (c.setInsert ("@master", 0, lowPass (20000.0f, false, 1.0f)).empty(), "master insert");
+    c.play (0);
+    const long before = gAllocs.load();
+    const Out o = renderAll (e, 48000, 128, [&] (int f) {
+        if (f == 9600) c.setInsert ("bus", 0, lowPass (200.0f, false, 1.0f));
+        if (f == 19200) c.setInsert ("aux", 0, lowPass (200.0f, false, 1.0f));
+        if (f == 28800) c.setInsert ("@master", 0, lowPass (200.0f, false, 0.5f));
+        if (f == 38400) c.setInsert ("bus", 0, lowPass (200.0f, true, 1.0f));
+    });
+    CHECK (gAllocs.load() == before, "insert updates allocate nothing on the audio thread");
+    const float natural = maxStep (o.l, 4800, 9600);
+    CHECK (natural > 0.05f, "source is audible before the updates");
+    // The steepest sample step of the whole run stays within the source's own steepest step: no click at any update.
+    CHECK (maxStep (o.l, 9600, 48000) <= natural * 1.05f, "no click on any live insert update");
+    float tailPeak = 0.0f;
+    for (size_t i = 30000; i < 38000; ++i) tailPeak = std::max (tailPeak, std::fabs (o.l[i]));
+    CHECK (tailPeak < 0.1f, "bus, aux and master low passes take effect");
+    CHECK (c.setInsert ("bus", 3, lowPass (200.0f, false, 2.0f)).size() > 0, "bad dry/wet refused");
+    CHECK (c.setInsert ("nope", 0, lowPass (200.0f, false, 1.0f)).size() > 0, "unknown target refused");
+}
+
 int main (int argc, char** argv)
 {
     if (argc >= 3 && std::string (argv[1]) == "soak") { soak (std::atoi (argv[2])); return 0; }
@@ -575,6 +620,7 @@ int main (int argc, char** argv)
     testClockSnap();
     testRouting();
     testRoutingOfflineParity();
+    testRoutedInsertUpdates();
     std::printf (gFailed == 0 ? "ALL PASSED\n" : "%d FAILED\n", gFailed);
     return gFailed == 0 ? 0 : 1;
 }
