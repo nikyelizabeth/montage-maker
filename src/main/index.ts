@@ -35,6 +35,7 @@ import {
 import type { JobSummary } from '../shared/jobs'
 import { applyAppearance, initAppearance, overlayColors } from './appearance'
 import { getAppearance, windowBackground } from './appearanceState'
+import { splashHtml } from './splashHtml'
 import { DECOY_REPLIES } from './decoy'
 import { setClock, setDataDir, setSealer } from './platform'
 import { registerReplicaRelay } from './replicaRelay'
@@ -48,7 +49,7 @@ import { initExtract } from './extract'
 import { closeBrowserViews, flushBrowser, forgetBrowser, freezeBrowserWindows, initBrowser, rehostBrowser, shutBrowser, wakeBrowser } from './browser'
 import { arrangeWindows, resetPositions, editorStartup, trackEditor, detachedPanels, dock, focusWindow, panelWindow, dockAll, initWorkspaceWindows, popOut, projectLoaded, resetWorkspace, saveLayout, ensurePresets, listPresets, savePreset, renamePresetById, deletePresetById, applyPreset, type PresetSaveInput } from './workspaceWindows'
 import { chromeOptions, parseChromeMode, type WindowInfo, type WindowState } from '../shared/chrome'
-import { broadcast, closeOtherWindows, closeViews, createAppWindow, guardedHandle, integratedChrome, registry, setDecoyGate, onSessionEnd, onWindowGone } from './ipcGuard'
+import { broadcast, closeOtherWindows, closeViews, createAppWindow, createSplashWindow, guardedHandle, integratedChrome, registry, setDecoyGate, onSessionEnd, onWindowGone } from './ipcGuard'
 import { existsSync, readdirSync } from 'node:fs'
 import { buildBundleEntries, bundlePreview, zipEntries, type BundleEntry } from './diagnosticsBundle'
 import { readFile, rm, stat, writeFile } from 'node:fs/promises'
@@ -717,7 +718,12 @@ function createWindow(): void {
     plan.fullscreen = false
     plan.maximize = false
   }
+  // Splash (UX first run): only for real starts, never under test hooks or the fixed test size. The editor stays hidden
+  // until its first paint (or 10 s), then the splash closes, so nothing waits on it.
+  const bg = windowBackground()
+  const splash = testSize || testHooksOn(process.env, app.isPackaged) ? null : createSplashWindow(splashHtml(BRAND_NAME, bg), bg)
   win = createAppWindow('editor', {
+    ...(splash ? { show: false } : {}),
     ...plan.bounds,
     ...(testSize ? { ...testSize, x: 0, y: 0, useContentSize: true } : {}),
     minWidth: 1100,
@@ -736,6 +742,20 @@ function createWindow(): void {
   })
 
   win.on('page-title-updated', (e) => e.preventDefault())
+  if (splash) {
+    const editor = win
+    let revealed = false
+    const reveal = (): void => {
+      if (revealed) return
+      revealed = true
+      clearTimeout(fallback)
+      if (!editor.isDestroyed()) editor.show()
+      if (!splash.isDestroyed()) splash.destroy()
+    }
+    const fallback = setTimeout(reveal, 10000)
+    editor.once('ready-to-show', reveal)
+    editor.once('closed', reveal)
+  }
   if (plan.maximize && !plan.fullscreen) win.maximize()
   trackEditor(win)
   // Fullscreen/maximize/focus changes reach the header (Exit fullscreen button, Restore look) without polling.

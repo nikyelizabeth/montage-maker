@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-07 by Claude)
-Last commit: see git log (cp2 part 13: PerformanceDialog)
-Done: cp1, cp2 partial (Assign, Relink, Titles, Suggestions, Preferences, UpdateNotice, ThumbnailDialog, App.tsx x2, ConvertView, ExportSetup, HomePage x3, LibraryView picker, PerformanceDialog migrated to ui/Dialog; a11yKeyboard test 7/7 pass)
-Next action: cp2 - continue migrating legacy `.modal-backdrop` dialogs one file at a time (remaining: ProfileManagerDialog, SetupWizard x2, SecurityDialog), keeping CommandSearch and Thumb.tsx as variants. InstallUpdateFlow done; BrowserView/TourOverlay covered-checks now also match `.ui-scrim`.
+Last commit: see git log (cp2 part 14: SecurityDialog)
+Done: cp1, cp2 partial (SecurityDialog, Assign, Relink, Titles, Suggestions, Preferences, UpdateNotice, ThumbnailDialog, App.tsx x2, ConvertView, ExportSetup, HomePage x3, LibraryView picker, PerformanceDialog migrated to ui/Dialog; a11yKeyboard test 7/7 pass)
+Next action: cp2 and cp3 DONE (cp3 = audit table updated: crash notice and New Music already on Dialog, lock screen is a full-window gate kept as is, no New Project dialog, no splash window exists). Continue with cp4: create the splash/intro window (src/main) with screenshot + startup timing, then cp5 screenshots.
 Failing: none (typecheck clean; no unit tests cover Relink/Titles). Note: commit d0e4a924 changed line endings across src/renderer/src/styles.css (220-line diff, only 4 real lines); git restore/checkout were refused, so it was left. Use Edit on styles.css with care (CRLF).
 Files in progress (uncommitted): none of mine (planning/CODEX-LOG.md, CODEX-TASK.md are runner edits)
 
