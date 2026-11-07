@@ -12,7 +12,10 @@ import {
   cleanAppearance,
   contrast,
   effectiveAppearance,
+  resolveSkin,
   resolveTheme,
+  SKIN_SURFACES,
+  THEME_MODES,
   windowColors,
   withAlpha,
   type ResolvedTheme
@@ -105,8 +108,11 @@ test('theme switching: resolve follows Windows only for Follow system', () => {
   assert.equal(resolveTheme('system', true), 'dark')
   assert.equal(resolveTheme('system', false), 'light')
   assert.equal(resolveTheme('light', true), 'light')
-  assert.equal(resolveTheme('dark', false), 'dark')
-  assert.deepEqual(DEFAULT_APPEARANCE, { theme: 'system', accent: 'purple' })
+  assert.equal(resolveTheme('mirage', false), 'dark')
+  assert.equal(resolveTheme('pink', false), 'dark')
+  assert.equal(resolveSkin('system', true), 'mirage')
+  assert.equal(resolveSkin('system', false), 'light')
+  assert.deepEqual(DEFAULT_APPEARANCE, { theme: 'mirage', accent: 'purple' })
   const rend = src('renderer/src/appearance.ts')
   assert.ok(rend.includes("matchMedia('(prefers-color-scheme: dark)')") && rend.includes("addEventListener?.('change'"), 'live switch without restart')
   assert.ok(src('main/appearance.ts').includes("nativeTheme.on('updated'"), 'title bar follows Windows live')
@@ -116,7 +122,8 @@ test('stored values are cleaned; unknown ones fall back to the default', () => {
   assert.deepEqual(cleanAppearance(undefined), DEFAULT_APPEARANCE)
   assert.deepEqual(cleanAppearance({ theme: 'neon', accent: 'plaid', custom: 'red' }), DEFAULT_APPEARANCE)
   assert.deepEqual(cleanAppearance({ theme: 'light', accent: 'teal' }), { theme: 'light', accent: 'teal' })
-  assert.deepEqual(cleanAppearance({ theme: 'dark', accent: 'blue', custom: '#101010' }), { theme: 'dark', accent: 'blue' })
+  assert.deepEqual(cleanAppearance({ theme: 'dark', accent: 'blue', custom: '#101010' }), { theme: 'mirage', accent: 'blue' })
+  assert.deepEqual(cleanAppearance({ theme: 'gray', accent: 'teal' }), { theme: 'gray', accent: 'teal' })
 })
 
 test('custom accent: refused when too dark, too light or not a colour; accepted when visible in both themes', () => {
@@ -125,9 +132,9 @@ test('custom accent: refused when too dark, too light or not a colour; accepted 
   assert.equal(checkCustomAccent('blue').ok, false)
   assert.equal(checkCustomAccent(undefined).ok, false)
   assert.ok(checkCustomAccent('#3b6fd8').ok)
-  assert.deepEqual(cleanAppearance({ theme: 'dark', accent: 'blue', custom: '#3B6FD8' }), { theme: 'dark', accent: 'blue', custom: '#3b6fd8' })
+  assert.deepEqual(cleanAppearance({ theme: 'dark', accent: 'blue', custom: '#3B6FD8' }), { theme: 'mirage', accent: 'blue', custom: '#3b6fd8' })
   for (const theme of ['dark', 'light'] as ResolvedTheme[]) {
-    const c = accentColors({ theme, accent: 'blue', custom: '#3b6fd8' }, theme)
+    const c = accentColors({ theme: theme === 'dark' ? 'mirage' : 'light', accent: 'blue', custom: '#3b6fd8' }, theme)
     assert.equal(c.accent, '#3b6fd8')
     assert.ok(contrast(c.accent2, SURFACES[theme].panel2) >= 4.5, `${theme} custom accent as text`)
   }
@@ -167,6 +174,25 @@ test('detached windows, the title bar and the native theme follow the same choic
   assert.equal(light.symbolColor, SURFACES.light.text)
   assert.equal(windowColors('light').background, SURFACES.light.bg)
   assert.ok(chromeOptions('editor', 'win32', 'integrated').titleBarOverlay!.color === THEME.panel, 'dark by default')
+})
+
+test('every theme defines every surface token, matches styles.css and passes AA text contrast', () => {
+  const keys = ['bg', 'panel', 'panel2', 'border', 'text', 'muted', 'danger', 'warn', 'ok'] as const
+  const modes = THEME_MODES.filter((m) => m !== 'system')
+  assert.equal(modes.length, 6)
+  for (const m of modes) {
+    const s = SKIN_SURFACES[m]
+    for (const k of keys) assert.match(s[k], /^#[0-9a-f]{6}$/, `${m}.${k}`)
+    for (const surface of [s.bg, s.panel, s.panel2]) {
+      assert.ok(contrast(s.text, surface) >= 7, `${m} text on ${surface}`)
+      for (const k of ['muted', 'danger', 'warn', 'ok'] as const) assert.ok(contrast(s[k], surface) >= 4.5, `${m} ${k} on ${surface}`)
+    }
+    if (m === 'mirage' || m === 'light') continue
+    const b = block(`:root[data-skin='${m}']`)
+    for (const [k, v] of [['bg', '--bg'], ['panel', '--panel'], ['panel2', '--panel-2'], ['border', '--border'], ['muted', '--muted']] as const) assert.equal(b[v], s[k], `${m} ${v}`)
+    if (b['--text']) assert.equal(b['--text'], s.text, `${m} --text`)
+  }
+  assert.equal(SKIN_SURFACES.mirage.bg, THEME.bg)
 })
 
 test('high contrast and reduced motion are respected', () => {

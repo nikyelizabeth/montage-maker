@@ -74,6 +74,45 @@
   --hover-strong: rgba(0, 0, 0, 0.1);
   color-scheme: light;
 }
+/* Themes (3435h slice A). Mirage is the base :root block (data-theme=dark) and Light is data-theme=light above; the others
+   are dark-based (data-theme=dark) and only re-map the surface tokens. `src/shared/appearance.ts` SKIN_SURFACES holds the same values. */
+:root[data-skin='studio'] {
+  --bg: #101216;
+  --panel: #16181d;
+  --panel-2: #1b1e24;
+  --border: #2b2f38;
+  --muted: #9097a8;
+}
+:root[data-skin='hardware'] {
+  --bg: #0b0c0e;
+  --panel: #14161a;
+  --panel-2: #1c1f24;
+  --border: #343841;
+  --text: #eceef2;
+  --muted: #9aa1b0;
+}
+:root[data-skin='gray'] {
+  --bg: #2b2d31;
+  --panel: #36393f;
+  --panel-2: #40444a;
+  --border: #585d66;
+  --text: #f0f1f3;
+  --muted: #c0c4cc;
+  --danger: #ffa3ac;
+  --warn: #f0b94a;
+  --ok: #52dc8f;
+}
+:root[data-skin='pink'] {
+  --bg: #1d1018;
+  --panel: #281723;
+  --panel-2: #341d2e;
+  --border: #563249;
+  --text: #fbeaf3;
+  --muted: #cfa5bd;
+  --danger: #ff7a8a;
+  --warn: #f0b94a;
+  --ok: #4ade90;
+}
 /* Accent colours, dark theme (the default theme). Purple is the base :root value. */
 :root[data-accent='blue'] { --accent: #3b82f6; --accent-2: #7db0ff; --accent-fg: #10131a; }
 :root[data-accent='teal'] { --accent: #14b8a6; --accent-2: #5eead4; --accent-fg: #06201d; }

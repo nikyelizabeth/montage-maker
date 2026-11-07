@@ -4,7 +4,7 @@
  */
 import { nativeTheme } from 'electron'
 import { effectiveAppearance, windowColors, type Appearance } from '../shared/appearance'
-import { getAppearance, resolvedNow, setCurrentAppearance } from './appearanceState'
+import { getAppearance, nativeThemeSource, resolvedNow, setCurrentAppearance } from './appearanceState'
 import { broadcast, registry } from './ipcGuard'
 
 /** Title-bar colours for the current theme, for a window's overlay (zoom changes pass the height with them). */
@@ -40,13 +40,13 @@ export function refreshWindows(): void {
 export function applyAppearance(raw: unknown, readable: boolean): Appearance {
   const a = effectiveAppearance(raw, readable)
   setCurrentAppearance(a)
-  nativeTheme.themeSource = a.theme
+  nativeTheme.themeSource = nativeThemeSource(a.theme)
   refreshWindows()
   broadcast('appearance:changed', a)
   return a
 }
 
 export function initAppearance(): void {
-  nativeTheme.themeSource = getAppearance().theme
+  nativeTheme.themeSource = nativeThemeSource(getAppearance().theme)
   nativeTheme.on('updated', () => refreshWindows())
 }

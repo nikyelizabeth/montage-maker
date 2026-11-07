@@ -1,6 +1,6 @@
 import { StrictMode, useEffect, useMemo, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { ACCENTS, ACCENT_LABEL, THEME_LABEL, type AccentName, type ThemeMode } from '../../../../shared/appearance'
+import { ACCENTS, ACCENT_LABEL, THEME_LABEL, THEME_MODES, type AccentName, type ThemeMode } from '../../../../shared/appearance'
 import { bbtLabel, peakHold, secondsToBbt, timecodeLabel, type Meter, type MidiNote, type PeakHold } from '../../../../shared/musicUi'
 import { applyAppearance } from '../../appearance'
 import '../../styles.css'
@@ -26,7 +26,7 @@ const strip = (name: string, db: number, pan: number, over: Partial<StripData> =
 })
 
 function Gallery(): React.JSX.Element {
-  const [theme, setTheme] = useState<ThemeMode>('dark')
+  const [theme, setTheme] = useState<ThemeMode>('mirage')
   const [accent, setAccent] = useState<AccentName>('purple')
   const [scale, setScale] = useState(1)
   const [strips, setStrips] = useState<StripData[]>([
@@ -47,7 +47,7 @@ function Gallery(): React.JSX.Element {
       <header className="mu-gallery-head">
         <h1>Music Studio primitives</h1>
         <p className="mu-note">Internal design gallery. Sample data only; nothing here is a feature or audio.</p>
-        <label>Theme <select value={theme} onChange={(e) => setTheme(e.target.value as ThemeMode)}>{(['system', 'light', 'dark'] as ThemeMode[]).map((t) => <option key={t} value={t}>{THEME_LABEL[t]}</option>)}</select></label>
+        <label>Theme <select value={theme} onChange={(e) => setTheme(e.target.value as ThemeMode)}>{([...THEME_MODES] as ThemeMode[]).map((t) => <option key={t} value={t}>{THEME_LABEL[t]}</option>)}</select></label>
         <label>Accent <select value={accent} onChange={(e) => setAccent(e.target.value as AccentName)}>{ACCENTS.map((a) => <option key={a} value={a}>{ACCENT_LABEL[a]}</option>)}</select></label>
         <label>Scale <select value={scale} onChange={(e) => setScale(Number(e.target.value))}>{[1, 1.25, 1.5].map((s) => <option key={s} value={s}>{s * 100}%</option>)}</select></label>
       </header>

@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { accentColors, DEFAULT_APPEARANCE, effectiveAppearance, resolveTheme, type Appearance, type ResolvedTheme } from '../../shared/appearance'
+import { accentColors, DEFAULT_APPEARANCE, effectiveAppearance, resolveSkin, resolveTheme, skinBase, type Appearance, type ResolvedTheme } from '../../shared/appearance'
 
 /**
  * Applies the appearance to this window's <html> element (UI-1). Every window (editor, pop-outs, monitors) calls
@@ -16,8 +16,10 @@ export const resolvedTheme = (): ResolvedTheme => resolveTheme(current.theme, mq
 /** Writes data-theme, data-accent and (for a custom accent) the accent variables. */
 export function applyAppearance(a: Appearance, root: HTMLElement = document.documentElement): ResolvedTheme {
   current = a
-  const theme = resolveTheme(a.theme, mq()?.matches ?? true)
+  const skin = resolveSkin(a.theme, mq()?.matches ?? true)
+  const theme = skinBase(skin)
   root.dataset['theme'] = theme
+  root.dataset['skin'] = skin
   root.dataset['accent'] = a.custom ? 'custom' : a.accent
   root.dataset['daw'] = a.daw ?? 'mirage'
   for (const v of ['--accent', '--accent-2', '--accent-fg']) root.style.removeProperty(v)

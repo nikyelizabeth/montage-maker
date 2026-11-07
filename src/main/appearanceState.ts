@@ -4,7 +4,9 @@
  * Never holds a locked profile's choice: while locked or in a decoy session it is the neutral default.
  */
 import { nativeTheme } from 'electron'
-import { DEFAULT_APPEARANCE, resolveTheme, windowColors, type Appearance, type ResolvedTheme } from '../shared/appearance'
+import { DEFAULT_APPEARANCE, nativeThemeSource, resolveSkin, windowColors, type Appearance, type ThemeSkin } from '../shared/appearance'
+
+export { nativeThemeSource }
 
 let current: Appearance = { ...DEFAULT_APPEARANCE }
 
@@ -14,8 +16,8 @@ export const setCurrentAppearance = (a: Appearance): void => {
 }
 
 /** The theme the native parts show now ("Follow system" asks Windows through `nativeTheme`). */
-export function resolvedNow(): ResolvedTheme {
-  return resolveTheme(current.theme, nativeTheme.shouldUseDarkColors)
+export function resolvedNow(): ThemeSkin {
+  return resolveSkin(current.theme, nativeTheme.shouldUseDarkColors)
 }
 
 export const windowBackground = (): string => windowColors(resolvedNow()).background

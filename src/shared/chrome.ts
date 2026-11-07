@@ -2,7 +2,7 @@
  * Window chrome (UI plan 2.2 and 15 items 1 and 5). Pure: no Electron import, so it is unit-tested.
  * `createAppWindow` merges `chromeOptions()` into the BrowserWindow options for every editor and pop-out window.
  */
-import { windowColors, type ResolvedTheme } from './appearance'
+import { windowColors, type WindowTheme } from './appearance'
 
 export type ChromePlatform = 'win32' | 'darwin' | 'linux' | (string & {})
 export type ChromeRole = 'editor' | 'workspace' | 'monitor' | 'player' | 'worker'
@@ -36,7 +36,7 @@ export function overlayHeight(base: number, zoom: number): number {
   return Math.round(base * z)
 }
 
-export function chromeOptions(role: ChromeRole, platform: ChromePlatform, mode: ChromeMode = 'auto', zoom = 1, theme: ResolvedTheme = 'dark'): ChromeOptions {
+export function chromeOptions(role: ChromeRole, platform: ChromePlatform, mode: ChromeMode = 'auto', zoom = 1, theme: WindowTheme = 'dark'): ChromeOptions {
   if (!isIntegrated(platform, role, mode)) return {}
   const base = role === 'editor' ? CHROME_H : STRIP_H
   const c = windowColors(theme)

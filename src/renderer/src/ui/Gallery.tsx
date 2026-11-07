@@ -33,7 +33,7 @@ function Row({ title, children }: { title: string; children: React.ReactNode }):
 }
 
 function Gallery(): React.JSX.Element {
-  const [theme, setTheme] = useState<ThemeMode>('dark')
+  const [theme, setTheme] = useState<ThemeMode>('mirage')
   const [accent, setAccent] = useState<AccentName>('purple')
   const [density, setDensity] = useState<'comfortable' | 'compact'>('comfortable')
   const [reduce, setReduce] = useState<'off' | 'on'>('off')
@@ -68,7 +68,7 @@ function Gallery(): React.JSX.Element {
     <div className="ug" style={{ padding: 16, overflow: 'auto', height: '100vh', boxSizing: 'border-box' }}>
       <header className="ug-head" style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'end' }}>
         <h1 style={{ margin: 0, fontSize: 18 }}>UI library gallery</h1>
-        <Select label="Theme" value={theme} options={(['dark', 'light'] as ThemeMode[]).map((v) => ({ value: v, label: THEME_LABEL[v] }))} onChange={setTheme} />
+        <Select label="Theme" value={theme} options={(['mirage', 'light'] as ThemeMode[]).map((v) => ({ value: v, label: THEME_LABEL[v] }))} onChange={setTheme} />
         <Select label="Accent" value={accent} options={ACCENTS.map((v) => ({ value: v, label: ACCENT_LABEL[v] }))} onChange={setAccent} />
         <Select label="Density" value={density} options={[{ value: 'comfortable', label: 'Comfortable' }, { value: 'compact', label: 'Compact' }]} onChange={setDensity} />
         <Select label="Reduce motion" value={reduce} options={[{ value: 'off', label: 'Off' }, { value: 'on', label: 'On' }]} onChange={setReduce} />
