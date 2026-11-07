@@ -9,7 +9,7 @@ import {
 } from '../../../../shared/music/arrangementView'
 import { importAudioRefs, libraryAudioRefs } from '../../store/musicImport'
 import { droppedItems, endDrag } from '../../store/dragPayload'
-import { musicCommand } from '../../store/musicEdits'
+import { clipEditKeyAction, musicCommand, runClipEdit } from '../../store/musicEdits'
 import { setSelectedClips, setSelectedTrack, useMusicSelection } from '../../store/musicSelection'
 import { commitMusicLoop, locateMusic, musicLoop, setMusicLoop, useMusicLoop, useMusicPlayhead } from '../../store/musicTransport'
 import { ClipWave } from './ArrangementLanes'
@@ -247,6 +247,14 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
 
   const onKeyDown = (e: React.KeyboardEvent): void => {
     if ((e.target as HTMLElement).closest('input, select, textarea')) return
+    // S / Mod+D act on the one selected audio clip only; with no clip selected the key is left alone
+    const edit = clipEditKeyAction(e)
+    if (edit && selected.length === 1) {
+      e.preventDefault()
+      const err = runClipEdit(edit)
+      if (err) setNote(err)
+      return
+    }
     if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
       e.preventDefault()
       editHeights(zoomHeights(heights, ids, e.key === 'ArrowUp' ? 1.25 : 0.8))

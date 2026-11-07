@@ -106,3 +106,17 @@ test('split and duplicate results survive save and reopen, with unknown fields k
   assert.deepEqual(back.future, { a: [1, { b: 2 }] })
   assert.deepEqual((clipsOf(back)[1] as MusicClip & { warp?: unknown }).warp, { mode: 'x' })
 })
+
+// DAW-CARRY-3b1: the arrangement keys. S splits and Mod+D duplicates; Shift/Alt variants and Ctrl+S (save) are not clip edits.
+test('clip edit keys: S splits, Mod+D duplicates, nothing else', () => {
+  const k = (key: string, m: { ctrlKey?: boolean; metaKey?: boolean; altKey?: boolean; shiftKey?: boolean } = {}) => ({ key, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, ...m })
+  assert.equal(edits.clipEditKeyAction(k('s')), 'split')
+  assert.equal(edits.clipEditKeyAction(k('S')), 'split')
+  assert.equal(edits.clipEditKeyAction(k('d', { ctrlKey: true })), 'duplicate')
+  assert.equal(edits.clipEditKeyAction(k('D', { metaKey: true })), 'duplicate')
+  assert.equal(edits.clipEditKeyAction(k('s', { ctrlKey: true })), null, 'Ctrl+S is save')
+  assert.equal(edits.clipEditKeyAction(k('S', { shiftKey: true })), null)
+  assert.equal(edits.clipEditKeyAction(k('d', { ctrlKey: true, altKey: true })), null)
+  assert.equal(edits.clipEditKeyAction(k('d')), null)
+  assert.equal(edits.clipEditKeyAction(k('x')), null)
+})

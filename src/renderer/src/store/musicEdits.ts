@@ -2,6 +2,8 @@ import { current, castDraft } from 'immer'
 import { applyMusicCommand, commandLabel, type MusicClip, type MusicCommand } from '../../../shared/music/model'
 import type { Project } from '../../../shared/types'
 import * as store from './project'
+import { musicSelection } from './musicSelection'
+import { musicPlayhead } from './musicTransport'
 import { readMusic } from '../../../shared/music/model'
 import { editPianoNotes, type NoteEdit } from '../../../shared/music/pianoRoll'
 import type { MidiClip } from '../../../shared/music/midi'
@@ -49,6 +51,35 @@ export const clipGainCommand = (clip: MusicClip, gainDb: number): MusicCommand =
 export const clipFadesCommand = (clip: MusicClip, fadeIn: number, fadeOut: number): MusicCommand => ({ op: 'setClipFades', id: clip.id, fadeIn, fadeOut })
 /** True when a timeline sample lies strictly inside the clip (the only place Split at playhead can cut it). */
 export const playheadInsideClip = (clip: MusicClip, at: number): boolean => at > clip.start && at < clip.start + clip.length
+
+export type ClipEditAction = 'split' | 'duplicate'
+/**
+ * The arrangement's key for a clip edit (pure, no DOM): S splits at the playhead, Mod+D duplicates. Shift and Alt are not part of
+ * either key, so Shift+S and Alt+Mod+D fall through to whatever else owns them.
+ */
+export function clipEditKeyAction(e: { key: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean; shiftKey: boolean }): ClipEditAction | null {
+  if (e.altKey || e.shiftKey) return null
+  const k = e.key.toLowerCase()
+  if (k === 's' && !e.ctrlKey && !e.metaKey) return 'split'
+  if (k === 'd' && (e.ctrlKey || e.metaKey)) return 'duplicate'
+  return null
+}
+
+/**
+ * Runs a clip edit on the one selected audio clip, reading the live selection, playhead and document (the Arrangement key and the
+ * Command Search entry share it). Returns the reason when nothing ran, else null.
+ */
+export function runClipEdit(action: ClipEditAction): string | null {
+  const live = readMusic(store.getState().project.music)
+  if (live.status !== 'ok') return 'The music section is not available.'
+  const sel = musicSelection()
+  const clip = sel.clips.length === 1 ? live.section.tracks.flatMap((t) => t.clips ?? []).find((c) => c.id === sel.clips[0]) : undefined
+  if (!clip) return 'Select one audio clip first.'
+  if (action === 'duplicate') return musicCommand(duplicateClipCommand(clip, newClipId()))
+  const at = musicPlayhead()
+  if (!playheadInsideClip(clip, at)) return 'Move the playhead inside the clip to split it.'
+  return musicCommand(splitClipCommand(clip, at, newClipId()))
+}
 
 /** Full-clip snapshots must never replace edits from a newer document/selection result. */
 export function pianoCommand(clip: MidiClip, edit: NoteEdit, expectedSerial: number): string | null {
