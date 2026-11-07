@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-07 by Claude)
-Last commit: 78a57f0 1.6.7 QA: QA-1.6.7j older/newer project in-app check 6/6, report, STATE (Claude)
-Done: CP1 (tempo-change MIDI unit tests 23/23 + 30/30, reports/QA-1.6.7k.md)
-Next action: CP2 lock/logout recovery of a MIDI take (reuse claude-midi-recovery.mjs / qa-recording-lock check via hw.ps1).
+Last commit: 4ae941a 1.6.7 QA: QA-1.6.7k CP1 tempo-change MIDI record/map tests 53/53, report, STATE (Claude)
+Done: CP1 (tempo-change MIDI unit tests), CP2 (claude-midi-record 15/15 + claude-midi-recovery 10/10; reports/QA-1.6.7k.md)
+Next action: CP3 PQ-1 crash diagnostics (existing tests: local report, redaction, zero network).
 Failing: none
 Files in progress (uncommitted): pre-existing dirty files from entry (docs/help images, planning checks/reports, CODEX-LOG.md) not mine; not committed.
 
