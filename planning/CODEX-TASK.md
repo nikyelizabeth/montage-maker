@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-07 by Claude)
-Last commit: see git log (cp1 part 3: BackgroundFields/BgAreaHandles/SoundAndTransitions markers)
-Done: cp1 part 1 (MarkersPanel, DiagnosticsReportDialog, SecurityExtras use tokens); cp1 part 2 (saved-data/generated colours in 7 components marked); cp1 part 3 (BackgroundFields, BgAreaHandles, SoundAndTransitions lines carry design-check-allow markers with reasons; allowlist now 19 files)
-Next action: remaining cp1 files (EffectSample, TimelineView, styles.css tokens), then Mirage+Light harness shots, then cp2 full test/build/report.
+Last commit: see git log (cp1 part 4: EffectSample markers)
+Done: cp1 part 1 (MarkersPanel, DiagnosticsReportDialog, SecurityExtras use tokens); cp1 part 2 (saved-data/generated colours in 7 components marked); cp1 part 3 (BackgroundFields, BgAreaHandles, SoundAndTransitions marked); cp1 part 4 (EffectSample generated-picture colours marked; allowlist now 18 files, 464 lines)
+Next action: remaining cp1 files (TimelineView 39 colours, styles.css tokens), then Mirage+Light harness shots, then cp2 full test/build/report.
 Failing: none
 Files in progress (uncommitted): none
 
