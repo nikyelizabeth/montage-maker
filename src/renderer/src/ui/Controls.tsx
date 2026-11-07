@@ -264,7 +264,24 @@ export function MenuList({ entries, label, onClose }: { entries: MenuEntry[]; la
 }
 
 /** Button that opens a menu below it (placed with placePopover, so it stays in the work area). */
-export function Menu({ label, trigger, entries }: { label: string; trigger: React.ReactNode; entries: MenuEntry[] }): React.JSX.Element {
+export function Menu({
+  label,
+  trigger,
+  entries,
+  tb,
+  tabIndex,
+  disabled,
+  title
+}: {
+  label: string
+  trigger: React.ReactNode
+  entries: MenuEntry[]
+  /** Inside a Toolbar: take part in its arrow-key roving and overflow measuring, ghost style. */
+  tb?: boolean
+  tabIndex?: number
+  disabled?: boolean
+  title?: string
+}): React.JSX.Element {
   const [open, setOpen] = useState(false)
   const btn = useRef<HTMLButtonElement>(null)
   const { anchor, ref, style } = usePopoverPlace<HTMLSpanElement, HTMLDivElement>(open)
@@ -283,7 +300,19 @@ export function Menu({ label, trigger, entries }: { label: string; trigger: Reac
   }
   return (
     <span ref={anchor} className="ui-tooltip-anchor">
-      <button ref={btn} type="button" className="ui-btn ui-btn-secondary" aria-haspopup="menu" aria-expanded={open} aria-label={label} onClick={() => setOpen(!open)}>
+      <button
+        ref={btn}
+        type="button"
+        {...(tb ? { 'data-tb': '' } : {})}
+        className={tb ? 'ui-btn ui-btn-ghost ui-tb-text' : 'ui-btn ui-btn-secondary'}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={label}
+        aria-disabled={disabled || undefined}
+        tabIndex={tabIndex}
+        title={title}
+        onClick={() => !disabled && setOpen(!open)}
+      >
         {trigger}
       </button>
       {open ? (
@@ -343,7 +372,76 @@ export function ContextMenu({ at, entries, label, onClose }: { at: { x: number; 
   )
 }
 
-export type ToolbarItem = { id: string; label: string; icon?: React.ReactNode; shortcut?: string; disabled?: boolean; pressed?: boolean; run?: () => void; commandId?: string; /** Items with the same group sit together; a separator is drawn between groups. */ group?: string; /** Longer tooltip text appended after the label and shortcut. */ hint?: string }
+export type ToolbarItem = { id: string; label: string; icon?: React.ReactNode; shortcut?: string; disabled?: boolean; pressed?: boolean; run?: () => void; commandId?: string; /** Items with the same group sit together; a separator is drawn between groups. */ group?: string; /** Longer tooltip text appended after the label and shortcut. */ hint?: string
+  /** Menu button: the item opens these entries. In the overflow ("More") menu they are listed inline as "Label: entry". */
+  menu?: MenuEntry[]
+  /** Popover button: the item opens this content below it (`close` dismisses). In overflow it opens below the "More" button. */
+  popover?: (close: () => void) => React.ReactNode
+}
+
+/** Entries the overflow menu shows for a hidden item: a menu item contributes its entries inline, anything else itself. */
+export function overflowEntries(hidden: ToolbarItem[], openPopover: (id: string) => void): MenuEntry[] {
+  return hidden.flatMap<MenuEntry>((it) => {
+    if (it.menu) {
+      return it.menu.map((e) => ('separator' in e ? e : { ...e, id: `${it.id}:${e.id}`, label: `${toolbarLabel(it)}: ${e.label}`, disabled: e.disabled || it.disabled }))
+    }
+    if (it.popover) return [{ id: it.id, label: toolbarLabel(it), shortcut: it.shortcut, disabled: it.disabled, run: () => openPopover(it.id) }]
+    return [{ id: it.id, label: toolbarLabel(it), shortcut: it.shortcut, disabled: it.disabled, checked: it.pressed, run: it.run, commandId: it.commandId }]
+  })
+}
+
+/** Toolbar button that opens free-form content in a popover (kept inside the work area). */
+function ToolbarPopoverButton({ item, open, setOpen, tb, tabIndex }: { item: ToolbarItem; open: boolean; setOpen: (o: boolean) => void; tb: boolean; tabIndex?: number }): React.JSX.Element {
+  const btn = useRef<HTMLButtonElement>(null)
+  const { anchor, ref, style } = usePopoverPlace<HTMLSpanElement, HTMLDivElement>(open)
+  useEffect(() => {
+    if (!open) return
+    const away = (e: MouseEvent): void => {
+      const t = e.target as Node
+      if (!ref.current?.contains(t) && !btn.current?.contains(t)) setOpen(false)
+    }
+    document.addEventListener('mousedown', away)
+    return () => document.removeEventListener('mousedown', away)
+  }, [open, ref, setOpen])
+  return (
+    <span ref={anchor} className="ui-tooltip-anchor">
+      {tb ? (
+        <button
+          ref={btn}
+          data-tb=""
+          type="button"
+          className="ui-btn ui-btn-ghost ui-tb-text"
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          aria-disabled={item.disabled || undefined}
+          tabIndex={tabIndex}
+          title={item.hint ? `${tipText(toolbarLabel(item), item.shortcut)}: ${item.hint}` : tipText(toolbarLabel(item), item.shortcut)}
+          onClick={() => !item.disabled && setOpen(!open)}
+        >
+          {item.icon ?? toolbarLabel(item)} ▾
+        </button>
+      ) : null}
+      {open ? (
+        <div
+          ref={ref}
+          className="ui-popover"
+          style={style}
+          role="dialog"
+          aria-label={toolbarLabel(item)}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') {
+              e.stopPropagation()
+              setOpen(false)
+              btn.current?.focus()
+            }
+          }}
+        >
+          {item.popover?.(() => setOpen(false))}
+        </div>
+      ) : null}
+    </span>
+  )
+}
 
 /** True when a separator belongs before item `i` (its group differs from the previous item's). */
 export function groupBreakBefore(items: ToolbarItem[], i: number): boolean {
@@ -378,6 +476,8 @@ export function Toolbar({ label, items, orientation = 'horizontal' }: { label: s
   }, [items.length, orientation])
   const shown = items.slice(0, visible)
   const hidden = items.slice(visible)
+  const [popId, setPopId] = useState<string | null>(null)
+  const hiddenPop = hidden.find((it) => it.popover && it.id === popId)
   const vertical = orientation === 'vertical'
   const go = (it: ToolbarItem): void => {
     if (it.disabled) return
@@ -402,6 +502,19 @@ export function Toolbar({ label, items, orientation = 'horizontal' }: { label: s
       {shown.map((it, i) => (
         <Fragment key={it.id}>
         {groupBreakBefore(shown, i) && <span className="ui-toolbar-sep" role="separator" aria-orientation={vertical ? 'horizontal' : 'vertical'} />}
+        {it.menu ? (
+          <Menu
+            tb
+            label={toolbarLabel(it)}
+            trigger={<>{it.icon ?? toolbarLabel(it)} ▾</>}
+            entries={it.menu}
+            tabIndex={i === idx ? 0 : -1}
+            disabled={it.disabled}
+            title={it.hint ? `${tipText(toolbarLabel(it), it.shortcut)}: ${it.hint}` : tipText(toolbarLabel(it), it.shortcut)}
+          />
+        ) : it.popover ? (
+          <ToolbarPopoverButton item={it} tb open={popId === it.id} setOpen={(o) => setPopId(o ? it.id : null)} tabIndex={i === idx ? 0 : -1} />
+        ) : (
         <button
           data-tb=""
           type="button"
@@ -415,11 +528,11 @@ export function Toolbar({ label, items, orientation = 'horizontal' }: { label: s
         >
           {it.icon ?? toolbarLabel(it)}
         </button>
+        )}
         </Fragment>
       ))}
-      {hidden.length ? (
-        <Menu label={`More ${label}`} trigger="⋯" entries={hidden.map((it) => ({ id: it.id, label: toolbarLabel(it), shortcut: it.shortcut, disabled: it.disabled, checked: it.pressed, run: it.run, commandId: it.commandId }))} />
-      ) : null}
+      {hidden.length ? <Menu label={`More ${label}`} trigger="⋯" entries={overflowEntries(hidden, setPopId)} /> : null}
+      {hiddenPop ? <ToolbarPopoverButton item={hiddenPop} tb={false} open setOpen={(o) => setPopId(o ? hiddenPop.id : null)} /> : null}
     </div>
   )
 }

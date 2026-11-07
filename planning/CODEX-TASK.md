@@ -1,33 +1,35 @@
 ﻿## STATE (updated 2026-11-07 by Claude)
-Last commit: see git log (UX-taskbar-safe cp3/cp5 finish)
-Done: cp1, cp2, cp3 (exit button "Exit fullscreen (F11)"), cp5 help page + report; cp4 verified by code (placePopover clamps to window)
-Next action: follow-up queue/3435g5-UX-taskbar-safe-b.md (cp4 harness screenshots)
-Failing: none (typecheck OK)
-Files in progress (uncommitted): none
+Last commit: see git log (cp1 commit "UX-video-efficiency-b cp1")
+Done: cp1 (ToolbarItem menu/popover, overflow inlines menu entries, Select matching + Rows moved into Timeline toolbars; uiLibrary 17/17, timelineView/timelineVisual pass, typecheck clean)
+Next action: cp2 selection-context toolbar + per-profile toolbar item show/hide/reorder (UI prefs only), then cp3 harness script.
+Failing: none
+Files in progress (uncommitted): none (pre-existing dirty planning/ files are the runner's)
 
 # Task
 
-Status: done
+Status: ready
 Model: sonnet
-Id: UX-taskbar-safe
+Id: UX-video-efficiency-b
 Release: 1.6.8
 Lane: A
-Size: medium
-Depends: none
-Owns: src/main (window creation/placement: index.ts, browser.ts, playerWindow.ts, workspaceWindows.ts, monitorWindows.ts, background.ts, dialogs), src/renderer (menus, popovers, tooltips, toasts, docked panels), test/, docs/help
-Must-not-touch: native/, export pipeline
+Size: large
+Depends: UX-video-efficiency (cp1, cp2, cp3 partial done: see planning/reports/UX-video-efficiency.md and docs/spec video-ux-efficiency doc)
+Owns: src/renderer (Video Studio toolbars, panels, inspector, layouts; src/renderer/src/ui), test/, planning/app/checks, docs/help, docs/spec
+Must-not-touch: native/, export/render pipeline, project data format (UI prefs only)
 
 ## Goal
-Owner 2026-11-07 04:38 PT: always account for a user's taskbar (locked / always visible on Windows, any edge, any size) so nothing in Montage Mirage is ever hidden behind it unless the user chooses that (e.g. explicit fullscreen). Same for the macOS Dock/menu bar and Linux panels.
+Finish UX-video-efficiency checkpoints 3 (rest) to 7. Original text: planning/CODEX-TASK.md history / queue file of UX-video-efficiency. Binding: DIRECTIVE-2026-11-07-ui-ux-excellence.md, DESIGN-REFINEMENTS-2026-11-07.md.
 
 ## Checkpoints
-1. Audit every BrowserWindow / BrowserView creation and placement path (main window, detached workspace windows, player window, monitor windows, browser windows, background/alwaysOnTop windows, dialogs) and list whether it uses display.workArea. Several already do (monitorWindows.ts, playerWindow.ts, workspaceWindows.ts); fix the rest. Done when: an audit table in the report and every path uses workArea for placement, restore and maximize.
-2. Live changes: listen to screen 'display-metrics-changed', 'display-added', 'display-removed' (taskbar moved, resized, locked/unlocked, auto-hide toggled, DPI changed, monitor unplugged) and re-fit any window that now overlaps the taskbar or lies off-screen; restored saved positions are clamped to the current work area. Done when: unit tests with mocked displays (taskbar bottom/top/left/right, 40-120 px, mixed DPI, two monitors with different taskbars, monitor removed).
-3. Fullscreen only on purpose: the app never starts or restores into fullscreen/kiosk unless the user explicitly chose it last time AND the setting "Restore fullscreen on start" is on (default off); a visible exit hint (Esc / F11) every time fullscreen starts. Done when: tests for start/restore paths.
-4. In-window UI never under the taskbar: menus, context menus, dropdowns, popovers, tooltips, toasts and the command palette flip/shift to stay inside the window's visible work area; toasts stack above the bottom edge; bottom-docked transport/timeline/lower panel stays fully visible when the window is maximized. Done when: renderer tests with a window touching the taskbar edge + harness screenshots with a simulated bottom and left taskbar.
-5. Help page note (window placement, fullscreen setting); report planning/reports/UX-taskbar-safe.md, Status: done.
+1. Toolbar popover items: add `menu?: {id,label,hint?,run}[]` (menu button) and a `popover` render slot to `ToolbarItem` in src/renderer/src/ui/Controls.tsx so overflow keeps them; move "Select matching" (TimelineView, 3 menu entries) and "Rows" (popover) into the Timeline toolbars. Done when: uiLibrary test covers menu items incl. overflow; TimelineView still passes its tests; typecheck.
+2. Selection-context toolbar above the timeline (only actions valid for the selection) plus per-profile show/hide/reorder of toolbar items (UI prefs only) and a shortcut/command for every item. Done when: renderer tests + one harness screenshot.
+3. Harness script planning/app/checks/ux-efficiency.mjs: screenshots of toolbars at 1280x800 and overflow; SplitButton entry in the UI gallery. Done when: check passes via planning/hw.ps1.
+4. Layout presets (Edit, Trim, Effects/Colour, Audio, Review), saved layouts, icon rails, inspector most-used-first. Done when: harness screenshots at 1280x800, 1440x900, 3440x1440.
+5. Direct manipulation gestures with undo tests (as original cp5).
+6. Re-measure the 12 jobs (before/after table, at least 25% fewer clicks average, none worse); existing Video Studio tests and export parity unchanged.
+7. Music Studio toolbars use the same components; help pages and screenshots updated; report planning/reports/UX-video-efficiency-b.md; split further into 3435g5 if needed.
 
-Owner-shared design review 2026-11-07 04:46 PT: apply planning/roadmap/DESIGN-REFINEMENTS-2026-11-07.md (sections relevant to this task are binding acceptance; responsive table section 5 applies to every screen you touch).
-
-
-Owner UI/UX directive 2026-11-07 05:05 (roadmap/DIRECTIVE-2026-11-07-ui-ux-excellence.md) is binding: use the 3435f2 component library/tokens and 3435f3 registries; preserve every feature (reachability test passes).
+## Manager decisions
+- Popover items stay in the shared Toolbar (no one-off controls); an overflowed menu item opens as a nested menu in the More menu.
+- No feature removed or hidden; every action stays in command search.
+- Safest option: keep existing Select matching and Rows buttons working unchanged until checkpoint 1 lands.

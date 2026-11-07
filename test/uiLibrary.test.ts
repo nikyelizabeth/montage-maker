@@ -5,7 +5,7 @@ import { createElement as h } from 'react'
 import { renderToStaticMarkup as html } from 'react-dom/server'
 import {
   Button, IconButton, Switch, Checkbox, RadioGroup, Tabs, SegmentedControl, Dialog, Badge, ProgressBar, ErrorNotice, CounterDisplay,
-  TextField, SearchField, Select, Slider, Section, InspectorRow, ListRow, Tooltip, ToastStack, Fader, Knob, Combobox, Menu, MenuList, SplitButton, Toolbar, groupBreakBefore, sliderKey, filterOptions, splitOverflow, rovingIndex, tipText, stepValue
+  TextField, SearchField, Select, Slider, Section, InspectorRow, ListRow, Tooltip, ToastStack, Fader, Knob, Combobox, Menu, MenuList, SplitButton, Toolbar, groupBreakBefore, overflowEntries, sliderKey, filterOptions, splitOverflow, rovingIndex, tipText, stepValue
 } from '../src/renderer/src/ui/index'
 
 test('Button states: disabled, loading (busy, blocked), selected (pressed), error, kinds', () => {
@@ -183,6 +183,27 @@ test('toolbar groups: separator between groups only, hint goes into the tooltip'
   const out = html(h(Toolbar, { label: 'T', items }))
   assert.equal((out.match(/role="separator"/g) ?? []).length, 1)
   assert.ok(out.includes('title="C (X): does c"'))
+})
+
+test('toolbar menu and popover items render as buttons; overflow lists menu entries inline', () => {
+  const items = [
+    { id: 'sel', label: 'Select matching', menu: [{ id: 'file', label: 'Same file' }, { id: 'kind', label: 'Same type' }] },
+    { id: 'rows', label: 'Rows', popover: () => h('b', null, 'x') },
+    { id: 'plain', label: 'Plain', disabled: true }
+  ]
+  const out = html(h(Toolbar, { label: 'T', items }))
+  assert.match(out, /aria-haspopup="menu"/)
+  assert.match(out, /aria-haspopup="dialog"/)
+  assert.equal((out.match(/data-tb=""/g) ?? []).length, 3)
+  const opened: string[] = []
+  const e = overflowEntries(items, (id) => opened.push(id))
+  assert.deepEqual(e.map((x) => x.id), ['sel:file', 'sel:kind', 'rows', 'plain'])
+  assert.equal((e[0] as { label: string }).label, 'Select matching: Same file')
+  ;(e[2] as { run: () => void }).run()
+  assert.deepEqual(opened, ['rows'])
+  assert.equal((e[3] as { disabled?: boolean }).disabled, true)
+  const dis = overflowEntries([{ id: 'm', label: 'M', disabled: true, menu: [{ id: 'a', label: 'A' }] }], () => {})
+  assert.equal((dis[0] as { disabled?: boolean }).disabled, true)
 })
 
 test('SplitButton: main action with shortcut tooltip plus a named caret menu', () => {

@@ -6478,6 +6478,7 @@ html[data-chrome='integrated'] .view-head :is(button, input, select, a) {
 .tl-hint { max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tl-rows { position: relative; display: inline-block; }
 .tl-rows-pop { position: absolute; z-index: 30; top: 100%; left: 0; min-width: 220px; max-height: 60vh; overflow: auto; padding: 8px; background: var(--panel); border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 6px 20px rgba(0,0,0,.4); }
+.tl-rows-body { min-width: 220px; max-height: 60vh; overflow: auto; padding: 8px; }
 .tl-rows-head { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; }
 .tl-rows-list { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px 8px; }
 .lib-folder-pic { display: inline-block; flex: none; width: 22px; height: 22px; margin-right: 6px; border-radius: 3px; overflow: hidden; vertical-align: middle; background: var(--bg); }

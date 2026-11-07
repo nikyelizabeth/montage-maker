@@ -78,7 +78,6 @@ import { isProtectedPath } from '../../../shared/library'
 import { mediaUrl } from '../util'
 import { openSection } from './PreviewPanels'
 import { onProtectedThumbsForgotten, onThumbRefreshed } from './Thumb'
-import { usePopoverPlace } from './usePopoverPlace'
 import { Toolbar, type ToolbarItem } from '../ui'
 import { GROUP_HEADER_H, GROUP_SUMMARY_H, bottomLayout, mergeSpans, clipJumpTime, fillRowHeight, panelSpace, stepRowHeight, ROW_DENSITIES, ROW_H_MAX, ROW_H_MIN, type RowDensity } from '../../../shared/timelineLayout'
 import { canvasSize,MAX_TILES_PER_FRAME, planRow, STRIP_FRAMES, stripFrame, ThumbQueue, VISUAL_SIZES, type VisualSize } from '../../../shared/timelineVisual'
@@ -370,7 +369,6 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     toggleCollapsed(filePath, ids, collapse)
     requestDraw()
   }
-  const [rowsOpen, setRowsOpen] = useState(false)
   const [jumpQ, setJumpQ] = useState('')
   const [jumpFound, setJumpFound] = useState<{ q: string; matches: number[]; at: number } | null>(null)
   const [view, setView] = useState({ w: 0, h: 0 })
@@ -392,9 +390,6 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     const t = setTimeout(() => setPanelNote(null), 5000)
     return () => clearTimeout(t)
   }, [panelNote])
-  const [matchOpen, setMatchOpen] = useState(false)
-  const matchPlace = usePopoverPlace<HTMLButtonElement, HTMLSpanElement>(matchOpen)
-  const rowsPlace = usePopoverPlace<HTMLButtonElement, HTMLDivElement>(rowsOpen)
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null)
   const [markersOpen, setMarkersOpen] = useState(false)
   const pasteOpen = usePasteDialog()
@@ -1780,7 +1775,6 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     } else setSelection([b.key], b.key)
   }
   const selectMatching = (how: 'source' | 'kind' | 'filter'): void => {
-    setMatchOpen(false)
     const anchor = getSelection().anchor ?? [...getSelection().keys][0]
     const l = anchor ? locate(a, { scene: anchor.split('/')[0], panel: anchor.split('/')[1], clip: anchor.split('/')[2] }) : null
     if (!l) return
@@ -3337,34 +3331,22 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
                     disabled: !count && !musicSel,
                     hint: musicSel && !count ? 'remove the selected music clip' : count ? 'remove the selected clips from the timeline; the library keeps them' : 'select clips or a music clip first',
                     run: () => (musicSel && !count ? removeSelectedMusic() : removeSelected())
+                  },
+                  {
+                    id: 'select-matching',
+                    label: 'Select matching',
+                    group: 'select',
+                    disabled: !count,
+                    hint: count ? 'select every clip like the selected one, anywhere in the montage' : 'select a clip first, then pick what the others should have in common',
+                    menu: [
+                      { id: 'source', label: 'Same file', run: () => selectMatching('source') },
+                      { id: 'kind', label: 'Same type (photo, GIF, video)', run: () => selectMatching('kind') },
+                      { id: 'filter', label: 'Same filter', run: () => selectMatching('filter') }
+                    ]
                   }
                 ] as ToolbarItem[]
               }
             />
-            <span className="tl-menu">
-              <button
-                ref={matchPlace.anchor}
-                title={count ? 'Select every clip like the selected one, anywhere in the montage' : 'Select a clip first, then pick what the others should have in common'}
-                disabled={!count}
-                aria-expanded={matchOpen}
-                onClick={() => setMatchOpen((o) => !o)}
-              >
-                Select matching ▾
-              </button>
-              {matchOpen && (
-                <span ref={matchPlace.ref} className="tl-menu-list" role="menu" style={matchPlace.style} onMouseLeave={() => setMatchOpen(false)}>
-                  <button role="menuitem" title="Every clip that uses the same media file" onClick={() => selectMatching('source')}>
-                    Same file
-                  </button>
-                  <button role="menuitem" title="Every photo, every GIF or every video, matching the selected clip" onClick={() => selectMatching('kind')}>
-                    Same type (photo, GIF, video)
-                  </button>
-                  <button role="menuitem" title="Every clip with the same filter settings as the selected clip" onClick={() => selectMatching('filter')}>
-                    Same filter
-                  </button>
-                </span>
-              )}
-            </span>
             <span className="muted small tl-hint" aria-live="polite" title="Click, Ctrl+click, Shift+click or drag to select">
               {count ? `${count.toLocaleString()} selected` : 'Click, Ctrl+click, Shift+click or drag to select'}
             </span>
@@ -3425,6 +3407,74 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
                   if (!storyboard) onWantHeight?.(440)
                   setStoryboard((v) => !v)
                 }
+              },
+              {
+                id: 'rows',
+                label: `Rows${hiddenRows.size ? ` (${model.rowCount - hiddenRows.size}/${model.rowCount})` : ''}${spans.length ? ` · ${spans.length} collapsed` : ''}`,
+                group: 'view',
+                hint: 'show or collapse each panel row and change the row height; only changes this view',
+                popover: () => (
+                  <div className="tl-rows-body" role="group" aria-label="Panel rows">
+                    <div className="tl-rows-head">
+                      <button aria-label="Shorter rows" title="Shorter rows" disabled={rowH <= ROW_H_MIN} onClick={() => setRowStep((n) => n - 1)}>
+                        −
+                      </button>
+                      <span className="muted small">Row height {rowH}px</span>
+                      <button aria-label="Taller rows" title="Taller rows" disabled={rowH >= ROW_H_MAX} onClick={() => setRowStep((n) => n + 1)}>
+                        +
+                      </button>
+                      <button title="Show every panel row and the default height" onClick={() => (setHiddenRows(new Set()), setRowStep(0), setDensity('normal'))}>
+                        Reset
+                      </button>
+                    </div>
+                    <div className="tl-rows-head" role="group" aria-label="Row density">
+                      <span className="muted small">Density</span>
+                      {ROW_DENSITIES.map((d) => (
+                        <button
+                          key={d}
+                          aria-pressed={density === d}
+                          title={`${d[0].toUpperCase()}${d.slice(1)} rows. Rows share the free height; with many panels the list scrolls.`}
+                          onClick={() => (setDensity(d), setRowStep(0))}
+                        >
+                          {d[0].toUpperCase()}{d.slice(1)}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="tl-rows-head" role="group" aria-label="Scenes">
+                      <span className="muted small">Scenes{spans.length ? ` (${spans.length} collapsed)` : ''}</span>
+                      <button
+                        title="Collapse the selected scenes (or all, with none selected) to one header each. Only changes this view."
+                        disabled={a.scenes.length < 2}
+                        onClick={() => setSceneCollapsed(selectedScenes.length ? selectedScenes : a.scenes.map((sc) => sc.id), true)}
+                      >
+                        Collapse
+                      </button>
+                      <button title="Expand every collapsed scene" disabled={!spans.length} onClick={() => setSceneCollapsed(spans.map((sp) => sp.id), false)}>
+                        Expand all
+                      </button>
+                    </div>
+                    <div className="tl-rows-list">
+                      {Array.from({ length: model.rowCount }, (_, r) => (
+                        <label key={r}>
+                          <input
+                            type="checkbox"
+                            checked={!hiddenRows.has(r)}
+                            disabled={!hiddenRows.has(r) && hiddenRows.size >= model.rowCount - 1}
+                            onChange={(e) =>
+                              setHiddenRows((h) => {
+                                const n = new Set(h)
+                                if (e.target.checked) n.delete(r)
+                                else n.add(r)
+                                return n
+                              })
+                            }
+                          />{' '}
+                          P{r + 1}
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                )
               }
             ] as ToolbarItem[]
           }
@@ -3450,80 +3500,6 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
             {jumpFound.matches.length ? `${jumpFound.matches.length >= 500 ? '500+' : jumpFound.matches.length} match${jumpFound.matches.length === 1 ? '' : 'es'}` : 'No match'}
           </span>
         )}
-        <span className="tl-rows">
-          <button
-            ref={rowsPlace.anchor}
-            className="icon-btn"
-            aria-pressed={rowsOpen}
-            aria-expanded={rowsOpen}
-            title="Panel rows: show or collapse each panel row and change the row height. Only changes this view."
-            onClick={() => setRowsOpen((v) => !v)}
-          >
-            Rows{hiddenRows.size ? ` (${model.rowCount - hiddenRows.size}/${model.rowCount})` : ''}{spans.length ? ` · ${spans.length} collapsed` : ''}
-          </button>
-          {rowsOpen && (
-            <div ref={rowsPlace.ref} className="tl-rows-pop" role="group" aria-label="Panel rows" style={rowsPlace.style}>
-              <div className="tl-rows-head">
-                <button aria-label="Shorter rows" title="Shorter rows" disabled={rowH <= ROW_H_MIN} onClick={() => setRowStep((n) => n - 1)}>
-                  −
-                </button>
-                <span className="muted small">Row height {rowH}px</span>
-                <button aria-label="Taller rows" title="Taller rows" disabled={rowH >= ROW_H_MAX} onClick={() => setRowStep((n) => n + 1)}>
-                  +
-                </button>
-                <button title="Show every panel row and the default height" onClick={() => (setHiddenRows(new Set()), setRowStep(0), setDensity('normal'))}>
-                  Reset
-                </button>
-              </div>
-              <div className="tl-rows-head" role="group" aria-label="Row density">
-                <span className="muted small">Density</span>
-                {ROW_DENSITIES.map((d) => (
-                  <button
-                    key={d}
-                    aria-pressed={density === d}
-                    title={`${d[0].toUpperCase()}${d.slice(1)} rows. Rows share the free height; with many panels the list scrolls.`}
-                    onClick={() => (setDensity(d), setRowStep(0))}
-                  >
-                    {d[0].toUpperCase()}{d.slice(1)}
-                  </button>
-                ))}
-              </div>
-              <div className="tl-rows-head" role="group" aria-label="Scenes">
-                <span className="muted small">Scenes{spans.length ? ` (${spans.length} collapsed)` : ''}</span>
-                <button
-                  title="Collapse the selected scenes (or all, with none selected) to one header each. Only changes this view."
-                  disabled={a.scenes.length < 2}
-                  onClick={() => setSceneCollapsed(selectedScenes.length ? selectedScenes : a.scenes.map((sc) => sc.id), true)}
-                >
-                  Collapse
-                </button>
-                <button title="Expand every collapsed scene" disabled={!spans.length} onClick={() => setSceneCollapsed(spans.map((sp) => sp.id), false)}>
-                  Expand all
-                </button>
-              </div>
-              <div className="tl-rows-list">
-                {Array.from({ length: model.rowCount }, (_, r) => (
-                  <label key={r}>
-                    <input
-                      type="checkbox"
-                      checked={!hiddenRows.has(r)}
-                      disabled={!hiddenRows.has(r) && hiddenRows.size >= model.rowCount - 1}
-                      onChange={(e) =>
-                        setHiddenRows((h) => {
-                          const n = new Set(h)
-                          if (e.target.checked) n.delete(r)
-                          else n.add(r)
-                          return n
-                        })
-                      }
-                    />{' '}
-                    P{r + 1}
-                  </label>
-                ))}
-              </div>
-            </div>
-          )}
-        </span>
         <select
           className="tl-visual"
           aria-label="Timeline thumbnails"
