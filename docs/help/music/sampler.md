@@ -17,6 +17,8 @@ Every change is one step in Undo (Ctrl+Z) and Redo (Ctrl+Y). Play, Mix as WAV an
 
 If a sample file was moved or deleted, its zone is marked **Missing sample**. Click **Relink…** on that zone and choose the replacement file. Only that zone changes, and the key range, velocity, tune and envelope stay as they were. Undo brings back the old file reference.
 
+![A zone marked Missing sample with its Relink button](images/sampler-relink.png)
+
 ## Import and export patches
 
 - **Export patch…** saves the zones and settings as a JSON file. It stores sample file names, not the audio, so the patch needs the sample files next to it to play.

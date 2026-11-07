@@ -1,13 +1,13 @@
 ﻿## STATE (updated 2026-11-07 by Claude)
-Last commit: (cp1 commit below) 1.6.8 DAW: DAW-D11b cp1 MM_TEST_PICK_SAMPLE hook (Claude)
-Done: cp1 (testPickSample in testHooks.ts; media:pickFiles kind 'sampleRelink'; SamplerEditor relink uses it; typecheck clean)
-Next action: cp2 write planning/app/checks/claude-sampler-relink.mjs (model on codex-instrument-* checks, MM_TEST_PICK_AUDIO for add, MM_TEST_PICK_SAMPLE for relink) and run via planning/hw.ps1 check.
+Last commit: see git log, "1.6.8 DAW: DAW-D11b cp2-cp6 ... (Claude)"
+Done: cp1-cp6 (relink check 12/12, protected reopen check 9/9, help screenshot, npm test 2504 pass/0 fail, build ok). Task DONE; report planning/reports/DAW-D11b.md.
+Next action: none for this task.
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
 Model: sonnet
 Id: DAW-D11b
 Release: 1.6.8 DAW MIDI and instruments
