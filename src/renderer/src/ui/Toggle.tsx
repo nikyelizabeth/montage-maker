@@ -8,17 +8,21 @@ type Common = {
   error?: boolean
   hint?: string
   className?: string
+  /** Tooltip for the whole control (switch and label). */
+  title?: string
+  testId?: string
 }
 
 /** On/off setting. Announces on/off to screen readers (role=switch). Space and Enter toggle. */
-export function Switch({ label, checked, onChange, disabled, error, hint, className }: Common): React.JSX.Element {
+export function Switch({ label, checked, onChange, disabled, error, hint, className, title, testId }: Common): React.JSX.Element {
   const id = useId()
   return (
-    <span className={`ui-field ${className ?? ''}`.trim()}>
+    <span className={`ui-field ${className ?? ''}`.trim()} title={title}>
       <button
         type="button"
         role="switch"
         id={id}
+        data-testid={testId}
         aria-checked={checked}
         aria-invalid={error || undefined}
         aria-describedby={hint ? `${id}-hint` : undefined}

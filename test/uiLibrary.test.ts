@@ -29,6 +29,9 @@ test('IconButton has an accessible name and a tooltip; shortcut hint is shown in
 test('Switch announces on/off; Checkbox and RadioGroup are labelled', () => {
   assert.match(html(h(Switch, { label: 'Snap', checked: true, onChange: () => {} })), /role="switch"[^>]*aria-checked="true"|aria-checked="true"[^>]*role="switch"/)
   assert.match(html(h(Switch, { label: 'Snap', checked: false, onChange: () => {}, error: true })), /aria-invalid="true"/)
+  const tipped = html(h(Switch, { label: 'Snap', checked: false, onChange: () => {}, title: 'Snaps to clips', testId: 'snap-pref' }))
+  assert.match(tipped, /title="Snaps to clips"/)
+  assert.match(tipped, /data-testid="snap-pref"/)
   assert.match(html(h(Checkbox, { label: 'Loop', checked: true, onChange: () => {} })), /<label[^>]*>Loop<\/label>/)
   const r = html(h(RadioGroup, { label: 'Mode', value: 'a', options: [{ value: 'a', label: 'A' }, { value: 'b', label: 'B', disabled: true }], onChange: () => {} }))
   assert.match(r, /role="radiogroup"/)

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { Switch } from '../ui'
 import { CLOUD_ADAPTERS, destinationHost, type CloudProviderId, type CloudStatus } from '../../../shared/assistant/cloud'
 import { CLOUD_CHANGED_EVENT, cloudOfflineReason, defaultCloudForm, showCloudSettings, validateCloudForm, type CloudForm } from '../../../shared/assistant/cloudUi'
 
@@ -70,10 +71,7 @@ export function OnlineAssistantSettings({ onEnabled }: { onEnabled: (on: boolean
       <p className="hint">
         Off by default. When on, you can send a question to an online provider you choose, using your own key. Media and protected text are never sent, and every request first shows you the exact text that would leave this PC, with Cancel as the default.
       </p>
-      <label className="field">
-        <span>Use the online assistant</span>
-        <input type="checkbox" checked={status.enabled} onChange={(e) => void toggle(e.target.checked)} title="Adds an “Ask online” switch to the assistant panel (needs a saved key)" />
-      </label>
+      <Switch className="field" label="Use the online assistant" checked={status.enabled} onChange={(on) => void toggle(on)} title="Adds an “Ask online” switch to the assistant panel (needs a saved key)" />
       <label className="field">
         <span>Provider</span>
         <select value={form.provider} onChange={(e) => setProvider(e.target.value as CloudProviderId)} disabled={busy}>

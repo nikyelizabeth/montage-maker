@@ -1,3 +1,4 @@
+import { Switch } from '../ui'
 import { AppearanceSettings } from './AppearanceSettings'
 import { OnlineAssistantSettings } from './OnlineAssistantSettings'
 import { UpdateSettingsSection } from './UpdateSettingsSection'
@@ -130,29 +131,27 @@ export function PreferencesDialog({ ui, onChange, onRestoreWorkspace, background
           </select>
         </label>
         <p className="hint">The very first start on a new profile is fullscreen. Leave fullscreen with F11, the Exit button in the header or the View menu.</p>
-        <label className="field inline" title="When a panel opens in its own window, put it where it fits best (another monitor, or beside the main window) without covering it. A window you moved yourself stays where you put it.">
-          <input
-            type="checkbox"
-            data-testid="autoplace-pref"
-            checked={ui.window?.autoPlace !== false}
-            onChange={(e) => onChange({ ...ui, window: { ...ui.window, startup: ui.window?.startup ?? 'last', autoPlace: e.target.checked } })}
-          />{' '}
-          Place detached windows automatically
-        </label>
+        <Switch
+          className="field inline"
+          testId="autoplace-pref"
+          label="Place detached windows automatically"
+          title="When a panel opens in its own window, put it where it fits best (another monitor, or beside the main window) without covering it. A window you moved yourself stays where you put it."
+          checked={ui.window?.autoPlace !== false}
+          onChange={(on) => onChange({ ...ui, window: { ...ui.window, startup: ui.window?.startup ?? 'last', autoPlace: on } })}
+        />
         <p className="hint">Window menu → Arrange detached windows places all open ones again; Reset detached window positions brings them back on screen.</p>
         <div className="field">
           <span>Montage toolbar</span>
           <span data-testid="toolbar-prefs">
             {optionalTools('montage').map((t) => (
-              <label key={t.id} className="inline" title={t.defaultIn.length === 1 ? `${t.label} is shown in Advanced Mode only` : `Show ${t.label} in the toolbar`}>
-                <input
-                  type="checkbox"
-                  checked={!ui.toolbar?.hidden.includes(t.id)}
-                  onChange={(e) => onChange({ ...ui, toolbar: setToolHidden(ui.toolbar, t.id, !e.target.checked) })}
-                />{' '}
-                {t.label}
-                {t.defaultIn.length === 1 ? ' (Advanced)' : ''}{' '}
-              </label>
+              <Switch
+                key={t.id}
+                className="inline"
+                label={`${t.label}${t.defaultIn.length === 1 ? ' (Advanced)' : ''}`}
+                title={t.defaultIn.length === 1 ? `${t.label} is shown in Advanced Mode only` : `Show ${t.label} in the toolbar`}
+                checked={!ui.toolbar?.hidden.includes(t.id)}
+                onChange={(on) => onChange({ ...ui, toolbar: setToolHidden(ui.toolbar, t.id, !on) })}
+              />
             ))}
             <button disabled={!ui.toolbar} title="Show every tool again" onClick={() => onChange({ ...ui, toolbar: undefined })}>
               Reset toolbar
@@ -205,20 +204,31 @@ export function PreferencesDialog({ ui, onChange, onRestoreWorkspace, background
           <span>May keep running while the app is hidden</span>
           <span>
             {JOB_KINDS.map((k) => (
-              <label key={k} className="inline" title={`If this is off, Hide app is refused while ${KIND_LABEL[k].toLowerCase()} are running (nothing is paused behind your back).`}>
-                <input type="checkbox" checked={bg.hiddenTypes[k]} onChange={(e) => onBackground({ ...bg, hiddenTypes: { ...bg.hiddenTypes, [k]: e.target.checked } })} /> {KIND_LABEL[k]}{' '}
-              </label>
+              <Switch
+                key={k}
+                className="inline"
+                label={KIND_LABEL[k]}
+                title={`If this is off, Hide app is refused while ${KIND_LABEL[k].toLowerCase()} are running (nothing is paused behind your back).`}
+                checked={bg.hiddenTypes[k]}
+                onChange={(on) => onBackground({ ...bg, hiddenTypes: { ...bg.hiddenTypes, [k]: on } })}
+              />
             ))}
           </span>
         </div>
-        <label className="field">
-          <span>Show the app again when the work ends</span>
-          <input type="checkbox" checked={bg.restoreWhenDone} onChange={(e) => onBackground({ ...bg, restoreWhenDone: e.target.checked })} title="A hidden app comes back when nothing is running or waiting any more, so it never sits invisible with nothing to do." />
-        </label>
-        <label className="field">
-          <span>Keep the computer awake while jobs run</span>
-          <input type="checkbox" checked={bg.keepAwake} onChange={(e) => onBackground({ ...bg, keepAwake: e.target.checked })} title="Stops Windows from going to sleep on its own while something is running. The screen may still turn off." />
-        </label>
+        <Switch
+          className="field"
+          label="Show the app again when the work ends"
+          checked={bg.restoreWhenDone}
+          onChange={(on) => onBackground({ ...bg, restoreWhenDone: on })}
+          title="A hidden app comes back when nothing is running or waiting any more, so it never sits invisible with nothing to do."
+        />
+        <Switch
+          className="field"
+          label="Keep the computer awake while jobs run"
+          checked={bg.keepAwake}
+          onChange={(on) => onBackground({ ...bg, keepAwake: on })}
+          title="Stops Windows from going to sleep on its own while something is running. The screen may still turn off."
+        />
         <label className="field">
           <span>Queue while the app is locked</span>
           <select

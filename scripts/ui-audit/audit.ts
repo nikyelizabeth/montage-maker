@@ -39,7 +39,8 @@ for (const f of files) {
     add('role=tab', count(s, /role=["']tab["']/g))
     add('role=dialog', count(s, /role=["']dialog["']/g))
     add('role=slider', count(s, /role=["']slider["']/g))
-    add('role=switch', count(s, /role=["']switch["']/g))
+    // Literal role="switch" plus <Switch> uses (the library Switch renders role=switch); the gallery's demo switches are not product usage.
+    add('role=switch', count(s, /role=["']switch["']/g) + (f.endsWith('ui/Gallery.tsx') ? 0 : count(s, /<Switch\b/g)))
     add('aria-label', count(s, /aria-label=/g))
     add('title= (tooltip attr)', count(s, /\btitle=\{?["'`]/g))
     add('InfoTip', count(s, /<InfoTip\b/g))
