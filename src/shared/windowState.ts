@@ -142,7 +142,7 @@ export function fitInto(b: Rect, wa: Rect): { bounds: Rect; fits: boolean } {
  * which opens fullscreen once (req 23). An upgrading install is not new: it opens as before and starts recording.
  * An explicit startup option (fullscreen / maximized / windowed) beats "last" and the first-run rule.
  */
-export function startupPlan(state: WindowState, startup: StartupMode, displays: readonly DisplayInfo[], isNewProfile: boolean): StartupPlan {
+export function startupPlan(state: WindowState, startup: StartupMode, displays: readonly DisplayInfo[], isNewProfile: boolean, restoreFullscreen = false): StartupPlan {
   const primary = displays.find((d) => d.primary) ?? displays[0]
   if (!primary) return { bounds: { x: 0, y: 0, ...EDITOR_DEFAULT }, maximize: false, fullscreen: startup === 'fullscreen' }
   const saved = state.main
@@ -161,8 +161,10 @@ export function startupPlan(state: WindowState, startup: StartupMode, displays: 
   const firstRun = isNewProfile && !state.firstRunDone
   let mode: 'fullscreen' | 'maximized' | 'windowed'
   if (startup !== 'last') mode = startup
-  else if (firstRun) mode = 'fullscreen'
-  else if (saved) mode = saved.fullscreen ? 'fullscreen' : saved.maximized ? 'maximized' : 'windowed'
+  // Taskbar-safe: the app never opens fullscreen on its own. First run maximizes (inside the work area); a fullscreen the
+  // user left is restored only with "Restore fullscreen on start" (default off), otherwise it opens maximized.
+  else if (firstRun) mode = 'maximized'
+  else if (saved) mode = saved.fullscreen ? (restoreFullscreen ? 'fullscreen' : 'maximized') : saved.maximized ? 'maximized' : 'windowed'
   else mode = 'windowed'
   // A display too small for the minimum window: maximize (the window cannot be smaller than the work area anyway).
   return { bounds, maximize: mode === 'maximized' || (mode === 'windowed' && !fits), fullscreen: mode === 'fullscreen' }

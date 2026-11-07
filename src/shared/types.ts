@@ -517,7 +517,7 @@ export interface UiPrefs {
   /** Contextual toolbar: optional tools the user switched off (unset: the defaults of the mode). */
   toolbar?: { hidden: string[] }
   /** Window & Workspace: how the editor window opens (profile-owned, like the other preferences). */
-  window?: { startup: 'last' | 'fullscreen' | 'maximized' | 'windowed'; autoPlace?: boolean; restoreHidden?: boolean }
+  window?: { startup: 'last' | 'fullscreen' | 'maximized' | 'windowed'; autoPlace?: boolean; restoreHidden?: boolean; restoreFullscreen?: boolean }
   /** What the app shows at launch (SH-1; unset: restore the last session, as before). Profile-owned. */
   launch?: StartupPref
   /** The workspace view (Video / Music / Combined Studio) the profile's main window was last in (SH-1b). A view only; never part of a project. Unset: video. */

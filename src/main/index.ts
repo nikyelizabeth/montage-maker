@@ -711,7 +711,7 @@ function refreshAppMenu(): void {
 
 function createWindow(): void {
   // Startup plan (first run fullscreen, restore of the last state, Always options): bounds, maximize, fullscreen.
-  const plan = editorStartup(settings?.ui.window?.startup)
+  const plan = editorStartup(settings?.ui.window?.startup, settings ? settings.ui.window?.restoreFullscreen === true : undefined)
   const testSize = testWindowSize(process.env, app.isPackaged)
   if (testSize) {
     plan.fullscreen = false

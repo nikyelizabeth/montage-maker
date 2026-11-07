@@ -76,7 +76,8 @@ export function normalizeUi(saved: Partial<UiPrefs> | undefined): UiPrefs {
           window: {
             startup: parseStartup(saved.window.startup),
             ...(typeof saved.window.autoPlace === 'boolean' ? { autoPlace: saved.window.autoPlace } : {}),
-            ...(typeof saved.window.restoreHidden === 'boolean' ? { restoreHidden: saved.window.restoreHidden } : {})
+            ...(typeof saved.window.restoreHidden === 'boolean' ? { restoreHidden: saved.window.restoreHidden } : {}),
+            ...(typeof saved.window.restoreFullscreen === 'boolean' ? { restoreFullscreen: saved.window.restoreFullscreen } : {})
           }
         }
       : {})
