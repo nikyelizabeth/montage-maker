@@ -33,7 +33,7 @@ export function DiagnosticsReportDialog({ title, intro, onClose }: { title: stri
         <div style={{ maxHeight: 260, overflow: 'auto' }}>
           {entries.map((e) => <details key={e.name}>
             <summary>{e.name} ({e.bytes.toLocaleString()} bytes{e.binary ? ', crash dump' : ''})</summary>
-            {e.text !== undefined && <pre style={{ whiteSpace: 'pre-wrap', fontSize: 11 }}>{e.text || '(empty)'}</pre>}
+            {e.text !== undefined && <pre style={{ whiteSpace: 'pre-wrap', fontSize: 'var(--font-xs)' }}>{e.text || '(empty)'}</pre>}
           </details>)}
         </div>
       </div>}
