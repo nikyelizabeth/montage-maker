@@ -1,6 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { planBackupRetention, type BackupEntry } from '../src/shared/backupPolicy'
+import { backupPolicyFor, planBackupRetention, type BackupEntry } from '../src/shared/backupPolicy'
+
+test('backupPolicyFor clamps the keep setting to 1-50, default 10', () => {
+  assert.equal(backupPolicyFor(undefined).keepLast, 10)
+  assert.equal(backupPolicyFor('x').keepLast, 10)
+  assert.equal(backupPolicyFor(0).keepLast, 1)
+  assert.equal(backupPolicyFor(500).keepLast, 50)
+  assert.equal(backupPolicyFor(7.9).keepLast, 7)
+})
 
 const H = 3_600_000
 const NOW = new Date(2026, 10, 6, 12, 0, 0).getTime()

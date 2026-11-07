@@ -302,6 +302,7 @@ import {
 } from './security'
 import type { AccessSettings } from './security'
 import { defaultSettings, loadSettings, saveSettings } from './settings'
+import { backupPolicyFor } from '../shared/backupPolicy'
 import { getProfile, setProfile } from './profile'
 import { ModelManager } from './models/manager'
 import { modelsRoot } from './models/download'
@@ -624,7 +625,7 @@ async function writeProjectTo(file: string, saved: Project, protection: DomainRe
     if (newer) throw new Error(`This file can't be saved over: ${newer} Save the project under another name.`)
     // an older music section format is backed up before the first save in the new one (DAW-B5 migration rule)
     if (old === null || isLegacyProject(old) || musicNeedsMigration((old as { music?: unknown }).music)) await backupProjectFile(file)
-    await rollingBackupProject(file)
+    await rollingBackupProject(file, Date.now(), backupPolicyFor(settings?.backupKeep))
   }
   if (protection) await writeProtectedProject(file, project, protection)
   else if (!plain && isEncrypted()) await queueMusicAudio(project, APP_DOMAIN, (next) => writeProjectFile(file, next, false), true, `file:${file}`)

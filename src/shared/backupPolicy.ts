@@ -19,6 +19,12 @@ export interface BackupPolicy {
 
 export const DEFAULT_BACKUP_POLICY: BackupPolicy = { keepLast: 10, dailyDays: 7, maxBytes: 512 * 1024 * 1024 }
 
+/** Policy for the user's "backups to keep" setting (1-50); anything else falls back to the default 10. */
+export function backupPolicyFor(keep: unknown): BackupPolicy {
+  const n = typeof keep === 'number' && Number.isFinite(keep) ? Math.min(50, Math.max(1, Math.floor(keep))) : DEFAULT_BACKUP_POLICY.keepLast
+  return { ...DEFAULT_BACKUP_POLICY, keepLast: n }
+}
+
 const DAY_MS = 86_400_000
 
 /** Calendar day key in local time, so "one per day" matches what the user sees. */
