@@ -153,6 +153,7 @@ import { playerQueueOf, queueFrom } from '../../shared/player'
 import { forgetProtectedSceneShots } from './preview/sceneShots'
 import { forgetCapture } from './preview/capture'
 import { ThumbnailDialog } from './components/ThumbnailDialog'
+import { Dialog as UiDialog } from './ui/Dialog'
 import { closeThumbnailDialog, openThumbnailDialog } from './store/thumbDialog'
 import { applyIntent } from './store/intents'
 import { startReplication } from './store/replication'
@@ -2141,14 +2142,15 @@ export default function App(): React.JSX.Element {
         />
       )}
       {afterAsk !== null && (
-        <div className="modal-backdrop">
-          <div className="modal" role="alertdialog" aria-modal="true">
-            <h2>An export has finished</h2>
-            <p className="muted">Save and close the project it came from? Closing a project does not quit the app or delete any file.</p>
-            <div className="modal-actions row">
+        <UiDialog
+          title="An export has finished"
+          size="S"
+          onClose={() => setAfterAsk(null)}
+          actions={
+            <>
+              <button onClick={() => setAfterAsk(null)}>Keep it open</button>
               <button
                 className="primary"
-                autoFocus
                 onClick={() => {
                   const st = store.getState()
                   const same = projectKey(st.filePath, st.protection?.id ?? null) === afterAsk
@@ -2158,10 +2160,10 @@ export default function App(): React.JSX.Element {
                 }}>
                 Save and close project
               </button>
-              <button onClick={() => setAfterAsk(null)}>Keep it open</button>
-            </div>
-          </div>
-        </div>
+            </>
+          }>
+          <p className="muted">Save and close the project it came from? Closing a project does not quit the app or delete any file.</p>
+        </UiDialog>
       )}
       {newMusicAsk !== null && (
         <NewMusicDialog
@@ -2175,16 +2177,15 @@ export default function App(): React.JSX.Element {
       )}
       {showRenderMix && <RenderMixDialog onClose={() => setShowRenderMix(false)} onNotice={setNotice} />}
       {showAudioSetup && (
-        <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && setShowAudioSetup(false)}>
-          <div className="modal" role="dialog" aria-modal="true" aria-label="Audio device setup" style={{ maxHeight: '90vh', overflowY: 'auto' }} data-testid="audio-setup-dialog">
+        <UiDialog
+          title="Audio device setup"
+          size="L"
+          onClose={() => setShowAudioSetup(false)}
+          actions={<button onClick={() => setShowAudioSetup(false)}>Close</button>}>
+          <div data-testid="audio-setup-dialog">
             <AudioDeviceSetup />
-            <div className="modal-actions row">
-              <button autoFocus onClick={() => setShowAudioSetup(false)}>
-                Close
-              </button>
-            </div>
           </div>
-        </div>
+        </UiDialog>
       )}
       {showPrefs && (
         <PreferencesDialog
