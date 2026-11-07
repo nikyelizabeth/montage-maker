@@ -94,3 +94,16 @@ Method: source-derived, same counting rules as section 4. No in-app click counte
 | 6-12 | Transition, title, keyframe, colour, music, level, export | unmeasured | unmeasured | no baseline, so no claim |
 
 Result: the "at least 25% fewer clicks on average" target is NOT demonstrated. The measurable rows did not get shorter; the gains of this task are discoverability (toolbar overflow, selection toolbar, presets Trim / Effects and colour / Review, slip gesture) rather than fewer clicks. Follow-up: add an in-app click counter to the harness and baseline rows 6-12.
+
+## 8. In-app click counter (UX-video-efficiency-c cp1, 2026-11-07, Claude)
+
+`planning/app/checks/ux-click-count.mjs` (run via `planning/hw.ps1 check ...`) injects capture-phase `click`/`keydown` listeners into the page (dev-only, nothing added to the app or project) and counts events along a scripted path per job.
+
+| # | Job | Measured in app | Note |
+|---|---|---|---|
+| 4 | Split | 2 (1 key S, plus 1 click to place the playhead; clip count 1 -> 2 confirmed) | matches the estimate |
+| 12 | Export | 2 (Export button opens the dialog, confirm button reachable and enabled) | estimate was "?" |
+| 7 | Add title | not measured | the "Add title" button is not on screen in the default layout; the Text panel has to be opened first, so the path is longer than 1 click |
+| 1-3, 5, 6, 8-11 | rest | not measured | no scripted path yet (native dialog, drags, inspector, Music Studio) |
+
+Verdict on the 25% target: **missed / not demonstrated.** Only 2 of 12 jobs are measured and neither is shorter than before this task, so no before/after average can be computed. The method was not adjusted. Remaining jobs need scripted paths (follow-up).
