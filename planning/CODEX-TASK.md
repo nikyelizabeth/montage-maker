@@ -3,7 +3,8 @@ Last commit: 05e39eb 1.6.7 QA: QA-1.6.7e harness checks load .ts via ts-hooks un
 Done: gate commands, six MIDI/instrument harness checks, PQ-1/PQ-2 unit tests 51/51, scope check (MX/MU/PQ-3/5/6/7 are not in 1.6.7), FLAC/MP3/stems resolved as out of scope (UI says later update), bench:budgets (0 failing, 5 unmeasured), health:check OK; reports QA-1.6.7.md, b, c
 Loader fix done in QA-1.6.7e (checks register test/ts-hooks.mjs + dynamic import); soak null phase 610 s clean (xruns 0).
 QA-1.6.7f: Mixer group/return/send controls are wired in Mixer.tsx so visible by design; InsertStrip is unused so inserts stay hidden; codex-music-visibility.mjs assertion updated, 8/8 pass via hw.ps1.
-Next action: privacy/layout harness, remaining soak phases, real 1.6.6 project check; Result stays partial.
+QA-1.6.7g: privacy harness 162-qa3d-run.mjs (decoy + Private window) passes via hw.ps1; report QA-1.6.7g.md.
+Next action: layout screenshots, remaining soak phases, real 1.6.6 project check; Result stays partial.
 Failing: none; claude-midi-record-stall.mjs flaky once (docs/FLAKY.md)
 Files in progress (uncommitted): none from this task
 
