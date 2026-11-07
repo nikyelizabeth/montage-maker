@@ -2,7 +2,9 @@
 Last commit: see git log (MX-1b2 cp1 input trim)
 Done: cp1 (native trim in RtEngine mixGraph before pan/inserts, ParamSlot.trim live + graph `trim`, protocol/graph validators, `inputTrimDb` model field + setTrack, TrimKnob in Mixer for audio tracks; rt_test testInputTrim ALL PASSED, test/musicInputTrim.test.ts 3/3, typecheck clean). Not yet: save/reopen harness shot (cp6), live IPC sending of trim on drag relies on graph rebuild.
 Also done: cp2 strip lock (model `locked` + lockRefusal in run(), lock button + visible reason in Mixer TrackStrip, arm disabled, multi-fader gesture skips locked; test/musicStripLock.test.ts 3/3; harness nudge check deferred to cp6).
-Next action: cp3 strip notes — FIRST consult senior-engineer once (protected-profile encryption path for the `note` field), then implement.
+Also done (code, harness check pending in cp6): cp4 pin (store/mixerView.ts usePinnedStrips/toggleStripPinned, sticky-left .mx-strip.pinned, Pin button data-testid mixer-pin).
+senior-engineer design review for cp3 launched once (result arrives as a notification; if lost, re-read it is NOT needed: do not launch a second one, implement per the Manager decision: note lives inside the sealed project JSON; refuse otherwise).
+Next action: cp3 strip notes (model `note` sanitise max 500, setTrack, UI, tests incl. protected round trip + bytes-do-not-contain-note), then cp5, then cp6.
 Failing: none
 Files in progress (uncommitted): none (planning/CODEX-LOG.md is the runner's)
 

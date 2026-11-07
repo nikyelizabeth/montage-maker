@@ -7,7 +7,7 @@ import { dbLabel, panLabel, parseDbInput, parsePanInput, TRACK_COLORS, TRACK_ICO
 import { groupGains } from '../../../../shared/mixerFeel'
 import { stripHiddenReason } from '../../../../shared/mixerView'
 import { FADER_HEIGHT_MAX, FADER_HEIGHT_MIN, FADER_HEIGHT_STEP } from '../../../../shared/mixerView'
-import { pruneMixerView, setMixerFaderHeight, setMixerWide, showAllStrips, toggleFolderCollapsed, toggleStripFolded, toggleStripHidden, useMixerView } from '../../store/mixerView'
+import { pruneMixerView, setMixerFaderHeight, setMixerWide, showAllStrips, toggleFolderCollapsed, toggleStripFolded, toggleStripHidden, toggleStripPinned, useMixerView, usePinnedStrips } from '../../store/mixerView'
 import { musicCommand } from '../../store/musicEdits'
 import { pickStrip, useMixerSelection } from '../../store/mixerSelection'
 import { resetStripClip, useStripLevel } from '../../store/trackMeters'
@@ -195,7 +195,7 @@ function StripMeters({ id, name }: { id: string; name: string }): React.JSX.Elem
 
 interface FaderGesture { starts: Record<string, number>; latest: Record<string, number> }
 
-function TrackStrip({ section, track, ordinal, db, selected, folded, onFader, onFaderEnd }: { section: MusicSection; track: MusicSection['tracks'][number]; ordinal: number; db: number; selected: boolean; folded: boolean; onFader: (db: number, alt: boolean) => void; onFaderEnd: () => void }): React.JSX.Element {
+function TrackStrip({ section, track, ordinal, db, selected, folded, pinIndex, narrow, onFader, onFaderEnd }: { section: MusicSection; track: MusicSection['tracks'][number]; ordinal: number; db: number; selected: boolean; folded: boolean; pinIndex: number; narrow: boolean; onFader: (db: number, alt: boolean) => void; onFaderEnd: () => void }): React.JSX.Element {
   const rec = useRecStrips()
   const arm = track.type === 'audio' ? stripArm(ordinal, rec.available ? { available: true, deviceInputs: rec.status?.deviceInputs ?? 0, tracks: rec.status?.tracks ?? [] } : null) : null
   // MX-1b2: a refused edit (a locked strip) shows its reason on the strip; the model is the authority, this only displays it.
@@ -226,7 +226,7 @@ function TrackStrip({ section, track, ordinal, db, selected, folded, onFader, on
   const outLabel = outTo === MASTER_OUTPUT ? 'Master' : (section.tracks.find((x) => x.id === outTo)?.name ?? outTo)
   const additive = (e: { ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }): boolean => e.ctrlKey || e.metaKey || e.shiftKey
   return (
-    <section className={`mx-strip${selected ? ' selected' : ''}`} data-testid="mixer-strip" data-track-type={track.type} data-selected={selected} aria-label={`Channel ${track.name}`} onPointerUp={end} onKeyUp={end}>
+    <section className={`mx-strip${selected ? ' selected' : ''}${pinIndex >= 0 ? ' pinned' : ''}`} style={pinIndex >= 0 ? { left: pinIndex * (narrow ? 64 : 92) } : undefined} data-testid="mixer-strip" data-pinned={pinIndex >= 0} data-track-type={track.type} data-selected={selected} aria-label={`Channel ${track.name}`} onPointerUp={end} onKeyUp={end}>
       {editing ? (
         <input
           className="mx-name-edit"
@@ -294,6 +294,7 @@ function TrackStrip({ section, track, ordinal, db, selected, folded, onFader, on
           <TrimKnob db={trim} label={track.name} onChange={setTrim} onEnd={endTrim} />
         </div>
       ) : null}
+      <button type="button" className={`btn mx-pin${pinIndex >= 0 ? ' on' : ''}`} data-testid="mixer-pin" aria-pressed={pinIndex >= 0} aria-label={`Pin ${track.name} strip`} title={pinIndex >= 0 ? 'Pinned: stays at the left edge while the strips scroll. Click to unpin.' : 'Pin this strip at the left edge while the strips scroll (not saved)'} onClick={() => toggleStripPinned(track.id)}>{pinIndex >= 0 ? 'Pinned' : 'Pin'}</button>
       <PanKnob pan={pan} label={track.name} onChange={setPan} onEnd={endPan} />
       <div className="mu-fader-row">
         <Fader db={db} label={track.name} onChange={faderMove} onEnd={onFaderEnd} />
@@ -364,6 +365,7 @@ function MasterStrip({ gainDb }: { gainDb: number }): React.JSX.Element {
 export function Mixer({ section }: { section: MusicSection }): React.JSX.Element {
   const selection = useMixerSelection()
   const view = useMixerView()
+  const pinned = usePinnedStrips()
   const trackKey = section.tracks.map((t) => t.id).join(',')
   useEffect(() => pruneMixerView(trackKey ? trackKey.split(',') : []), [trackKey])
   const [live, setLive] = useState<Record<string, number> | null>(null)
@@ -427,6 +429,8 @@ export function Mixer({ section }: { section: MusicSection }): React.JSX.Element
             db={levelOf(t.id, t.gainDb)}
             selected={selection.has(t.id)}
             folded={view.folded.includes(t.id)}
+            pinIndex={pinned.indexOf(t.id)}
+            narrow={!view.wide}
             onFader={(db, alt) => faderMove(t.id, db, alt)}
             onFaderEnd={faderEnd}
           />

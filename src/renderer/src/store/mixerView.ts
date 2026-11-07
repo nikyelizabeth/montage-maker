@@ -19,7 +19,22 @@ export const toggleFolderCollapsed = (id: string): void => set(toggleCollapsed(v
 export const showAllStrips = (): void => set(showAll(view))
 export const setMixerFaderHeight = (px: number): void => set(setFaderHeight(view, px))
 export const toggleStripFolded = (id: string): void => set(toggleFolded(view, id))
+
+/** MX-1b2: strips pinned to the left edge of the scrolling strips. UI state only: not saved with the project, gone at restart. */
+let pinned: readonly string[] = []
+const pinListeners = new Set<() => void>()
+const setPinned = (p: readonly string[]): void => {
+  pinned = p
+  for (const l of pinListeners) l()
+}
+export function usePinnedStrips(): readonly string[] {
+  return useSyncExternalStore((cb) => { pinListeners.add(cb); return () => pinListeners.delete(cb) }, () => pinned)
+}
+export const toggleStripPinned = (id: string): void => setPinned(pinned.includes(id) ? pinned.filter((x) => x !== id) : [...pinned, id])
+
 export function pruneMixerView(existing: readonly string[]): void {
+  const keep = new Set(existing)
+  if (pinned.some((x) => !keep.has(x))) setPinned(pinned.filter((x) => keep.has(x)))
   const next = pruneView(view, existing)
   if (next.hidden.length !== view.hidden.length || next.collapsed.length !== view.collapsed.length || next.folded.length !== view.folded.length) set(next)
 }

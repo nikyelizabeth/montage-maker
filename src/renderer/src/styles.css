@@ -297,6 +297,8 @@ h3:first-child {
 .mixer.narrow .mx-style, .mixer.narrow .mx-type { display: none; }
 .mixer.narrow .mx-name { font-size: 11px; max-width: 56px; overflow: hidden; text-overflow: ellipsis; }
 .mx-trim { display: flex; flex-direction: column; align-items: stretch; gap: 2px; width: 100%; }
+.mx-strip.pinned { position: sticky; z-index: 2; background: var(--surface-mixer); box-shadow: 2px 0 0 var(--border); }
+.mx-pin.on { background: var(--accent); color: var(--on-accent, #fff); }
 .mx-lock-why { margin: 0; max-width: 100%; text-align: center; color: var(--muted); font-size: 11px; }
 .mx-trim-label { font-size: 11px; text-align: center; color: var(--muted); }
 .mx-strip { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 84px; padding: 6px; }
