@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import { audioOnlySection, buildInstrumentScore } from '../src/shared/music/instrumentScore'
 import { musicRenderRefusal } from '../src/shared/music/availability'
 import { validMidiBatch } from '../src/shared/audioMidi'
+import { validateRequest } from '../src/shared/audioProtocol'
+import { builtinPreset } from '../src/shared/music/instrumentPresets'
 import { readMusic, type MusicSection } from '../src/shared/music/model'
 import { starterMusicSection } from '../src/shared/music/starter'
 
@@ -40,6 +42,20 @@ test('maps notes and controllers to a sorted valid wire score', () => {
   // note-off of n1 and note-on of n2 share sample 24000: off first.
   assert.deepEqual([s[2].kind, s[3].kind, s[2].sample, s[3].sample], ['noteOff', 'noteOn', 24000, 24000])
   assert.deepEqual(s.map((e) => e.eventId), [0, 1, 2, 3, 4, 5, 6])
+})
+
+test('DAW-D9: a known preset sends its voice; no or unknown preset sends none (id stays in the project)', () => {
+  const tracks = [
+    { id: 'i1', type: 'instrument', name: 'A', gainDb: 0, pan: 0, mute: false, solo: false, instrument: { preset: 'builtin.pad' } },
+    { id: 'i2', type: 'midi', name: 'B', gainDb: 0, pan: 0, mute: false, solo: false, instrument: { preset: 'thirdparty.unknown' } }
+  ]
+  const r = buildInstrumentScore(base({ tracks }), 0, SR * 4)
+  assert.ok(r.ok)
+  if (!r.ok) return
+  assert.deepEqual(r.value.tracks[0].voice, builtinPreset('builtin.pad')?.voice)
+  assert.equal('voice' in r.value.tracks[1], false)
+  assert.ok(validateRequest({ type: 'instrumentPrepare', id: 1, tracks: r.value.tracks }).ok)
+  assert.equal(r.value.tracks[0].voice === builtinPreset('builtin.pad')?.voice, false, 'the wire voice is a copy of the frozen preset')
 })
 
 test('render range: relative times, sounding note starts at 0, later notes dropped', () => {

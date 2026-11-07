@@ -8,8 +8,8 @@
  *  - `SynthVoice` mirrors the field names and ranges of `mmsynth::Parameters` (native/audio-service/src/PolySynth.h).
  *    Times are seconds (0..10), `sustain` and `lfoDepth` are 0..1, `gain` is 0..0.25, `cutoff` is 20 Hz up to the native limit.
  *  - TRANSPORT DONE (DAW-D9 cp4): the service accepts an optional `voice` per instrument track on `instrumentPrepare` and
- *    `renderOffline.instruments`. NOT YET WIRED: `instrumentScore.ts` / `instrumentLive.ts` do not yet send the track's preset
- *    voice, so playback still uses the default voice. Nothing here is exposed in the UI (preset browser is a later checkpoint).
+ *    `renderOffline.instruments`, and `buildInstrumentScore` (live and offline) sends the voice of the track's known preset.
+ *    No preset or an unknown id plays the default voice. Nothing here is exposed in the UI (preset browser is a later checkpoint).
  */
 import { INSTRUMENT_HOST_TRACK_TYPES } from './model'
 

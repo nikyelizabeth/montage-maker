@@ -5,13 +5,14 @@
  * tracks/events, bad ranges) returns an error and the caller keeps the unsupported-MIDI refusal.
  */
 import type { MidiWireEvent } from '../audioMidi'
-import { MAX_INSTRUMENT_TRACKS, MAX_OFFLINE_SCORE } from '../audioProtocol'
+import { MAX_INSTRUMENT_TRACKS, MAX_OFFLINE_SCORE, type WireInstrumentTrack } from '../audioProtocol'
+import { builtinPreset } from './instrumentPresets'
 import { TempoMap } from './timebase'
 import type { MidiClip, MidiData } from './midi'
 import type { MusicSection } from './model'
 
 const INSTRUMENT_TYPES: readonly string[] = ['midi', 'instrument', 'drum']
-export interface InstrumentScore { tracks: { id: string; track: number }[]; score: MidiWireEvent[] }
+export interface InstrumentScore { tracks: WireInstrumentTrack[]; score: MidiWireEvent[] }
 export type InstrumentScoreResult = { ok: true; value: InstrumentScore } | { ok: false; reason: string }
 
 /**
@@ -38,12 +39,14 @@ export function buildInstrumentScore(section: Pick<MusicSection, 'tracks' | 'tem
   const tracks = section.tracks.filter((t) => INSTRUMENT_TYPES.includes(t.type))
   const wire = new Map<string, number>()
   const used = new Set(midi.clips.map((c) => c.trackId))
-  const out: { id: string; track: number }[] = []
+  const out: WireInstrumentTrack[] = []
   for (const t of tracks) {
     if (!used.has(t.id) || t.mute) continue
     if (out.length >= MAX_INSTRUMENT_TRACKS) return { ok: false, reason: `more than ${MAX_INSTRUMENT_TRACKS} instrument tracks` }
     wire.set(t.id, out.length + 1)
-    out.push({ id: t.id, track: out.length + 1 })
+    // DAW-D9: a known built-in preset sends its voice; no preset or an unknown/third-party id plays the default voice (the id is kept in the project).
+    const voice = t.instrument ? builtinPreset(t.instrument.preset)?.voice : undefined
+    out.push({ id: t.id, track: out.length + 1, ...(voice ? { voice: { ...voice } } : {}) })
   }
   // A soloed audio track also silences unsoloed instrument tracks.
   const soloed = section.tracks.some((t) => t.solo && !t.mute && (wire.has(t.id) || !INSTRUMENT_TYPES.includes(t.type)))
