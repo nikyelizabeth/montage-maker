@@ -18,7 +18,9 @@ function sine(file, hz) {
 }
 const s1 = path.join(tmp, `mm-sampler-lo-${stamp}.wav`), s2 = path.join(tmp, `mm-sampler-hi-${stamp}.wav`)
 sine(s1, 220); sine(s2, 440)
-const app = await startFresh({ port: 9389, env: { MM_FLAG_MUSIC_STUDIO: '1', MM_TEST_WINDOW_SIZE: '1280x800', MM_TEST_SAVE_WAV: wav, MM_TEST_PICK_AUDIO: `${s1}|${s2}` } })
+const sfz = path.join(tmp, `mm-sampler-patch-${stamp}.sfz`)
+writeFileSync(sfz, `<group> ampeg_release=0.2 cutoff=800\n<region> sample=${path.basename(s1)} lokey=0 hikey=59 pitch_keycenter=57\n<region> sample=${path.basename(s2)} lokey=60 hikey=127 pitch_keycenter=69\n`)
+const app = await startFresh({ port: 9389, env: { MM_FLAG_MUSIC_STUDIO: '1', MM_TEST_WINDOW_SIZE: '1280x800', MM_TEST_SAVE_WAV: wav, MM_TEST_PICK_AUDIO: `${s1}|${s2}`, MM_TEST_PICK_PATCH: sfz } })
 const results = []
 function check(name, pass, detail) { results.push({ name, pass: !!pass, detail }); console.log(pass ? 'PASS' : 'FAIL', name, detail === undefined ? '' : JSON.stringify(detail)) }
 const setNum = (testid, v) => app.ev(`const el = document.querySelector('[data-testid="${testid}"]'); if (!el) return false; const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(el, '${v}'); el.dispatchEvent(new Event('input', { bubbles: true })); return true`)
@@ -108,6 +110,16 @@ try {
   await app.ev(`document.querySelector('[data-testid="sampler-remove-1"]')?.click(); return true`); await wait(300)
   await app.ev(`document.querySelector('[data-testid="sampler-remove-0"]')?.click(); return true`); await wait(500)
   check('removing every zone clears the sampler', !(await sampler()), await sampler())
+
+  // SFZ import (cp4): two regions, one unsupported opcode reported, then patch export button is available
+  await app.ev(`document.querySelector('[data-testid="sampler-import-patch"]')?.click(); return true`)
+  await wait(3000)
+  sm = await sampler()
+  check('SFZ import creates two zones with the file ranges', sm?.zones?.length === 2 && sm.zones[0].highNote === 59 && sm.zones[1].lowNote === 60 && sm.zones[1].rootNote === 69, { sm, error: await app.ev(`return document.querySelector('[data-testid="midi-edit-error"]')?.textContent ?? null`) })
+  const note = await app.ev(`return document.querySelector('[data-testid="sampler-unsupported"]')?.textContent ?? null`)
+  check('the unsupported SFZ opcode is reported', /cutoff/.test(note ?? ''), note)
+  check('Export patch is offered', await app.ev(`return !!document.querySelector('[data-testid="sampler-export-patch"]')`))
+  await app.shot(path.join(shotsDir, 'sampler-sfz-import.png'))
 } catch (error) {
   check('check ran to completion', false, String(error))
   await app.shot(path.join(shotsDir, 'sampler-editor-failure.png')).catch(() => {})

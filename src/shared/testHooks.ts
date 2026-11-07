@@ -22,6 +22,13 @@ export function testPickAudio(env: Record<string, string | undefined>, isPackage
   return files.length ? files : null
 }
 
+/** Test-only counterpart for the sampler "Import patch or SFZ" dialog: MM_TEST_PICK_PATCH holds one .json/.sfz path (same conditions). */
+export function testPickPatch(env: Record<string, string | undefined>, isPackaged: boolean): string | null {
+  if (!testHooksOn(env, isPackaged)) return null
+  const p = env['MM_TEST_PICK_PATCH']
+  return p && /\.(json|sfz)$/i.test(p) ? p : null
+}
+
 /**
  * Test-only window size for the responsive checks (DAW-B9f): MM_TEST_WINDOW_SIZE=WxH (content size, 800..7680 x 500..4320) and
  * MM_TEST_DPR (device scale factor, 0.5..4). Same conditions as every hook: unpackaged, MM_TEST_HOOKS=1, isolated data folder.

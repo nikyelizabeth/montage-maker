@@ -58,7 +58,7 @@ import { BRAND_NAME } from '../shared/brand'
 import { APP_TITLE, DISPLAY_TITLE, CHANNEL, DATA_FOLDER, WORK_FOLDER } from './channel'
 import { initUpdates, startAutoChecks } from './updates'
 import { RELEASES_URL, testSaveAsPath } from '../shared/updates'
-import { devMusicStudioFlag, testCrashTarget, testDeviceScale, testHooksOn, testOpenPath, testPickAudio, testWindowSize } from '../shared/testHooks'
+import { devMusicStudioFlag, testCrashTarget, testDeviceScale, testHooksOn, testOpenPath, testPickAudio, testPickPatch, testWindowSize } from '../shared/testHooks'
 import { FLAGS } from '../shared/startup'
 import { galleryRequested } from '../shared/musicUi'
 import { flushMeta, forgetMeta, getMetaHash, setMetaHash } from './metaCache'
@@ -1539,7 +1539,8 @@ function registerIpc(): void {
   // DAW-D10b cp4b: sampler patch files (JSON patch or SFZ). The renderer parses the text; the sample files are then resolved
   // relative to the patch file's folder and imported through the normal media path (encrypted for protected profiles).
   handle('sampler:openPatch', async () => {
-    const res = await dialog.showOpenDialog(win!, {
+    const answered = testPickPatch(process.env, app.isPackaged)
+    const res = answered ? { canceled: false, filePaths: [answered] } : await dialog.showOpenDialog(win!, {
       title: 'Import a sampler patch',
       properties: ['openFile'],
       filters: [{ name: 'Sampler patch (JSON or SFZ)', extensions: ['json', 'sfz'] }]

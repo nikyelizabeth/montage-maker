@@ -4,13 +4,14 @@ Done: DAW-D10b cp1 (QA recs 2-5 tests), cp2 (native discontinuity + 32-voice 30 
 cp3 DONE (except preview button, drag from Library, 4K screenshot): SamplerEditor.tsx + shared/music/samplerEdit.ts; harness check planning/app/checks/claude-sampler-editor.mjs 14/14 on rebuilt app (add 2 samples, edit zones/voices, undo/redo, save/reopen identical, WAV non-silent, Play no error, remove zones). Harness found and fixed 2 real bugs: (a) editor on a track with no instrument sent empty preset (now builtin.init); (b) sectionRefs omitted sampler zone sources so live Play said "Sample media is not available" and RenderMixDialog export would too (fixed in shared/audioPlayback.ts + test in samplerEdit.test.ts 6/6). Help screenshot docs/help/music/images/sampler-editor.png written by the check.
 cp4a DONE: src/shared/music/samplerPatch.ts (exportPatch/parsePatch/bindPatch JSON patch, parseSfz with unsupported-opcode report) + test/samplerPatch.test.ts 7/7 + test/fixtures/sampler-fixture.sfz; typecheck clean.
 cp4b DONE (code): SamplerEditor Import patch or SFZ / Export patch buttons; new IPC sampler:openPatch / resolveSample / savePatch (main/index.ts, preload); setSampler in samplerEdit.ts (test 7/7); typecheck clean; EXS/NKI deferred row already present. Harness step for import NOT yet run.
-Next action: add a harness step (planning/app/checks/claude-sampler-editor.mjs: import fixture SFZ via test dialog hook or skip if no hook) then cp5 help page (docs/help/music) + planning/reports/DAW-D10b.md, Status: done.
+cp4 harness DONE (MM_TEST_PICK_PATCH hook; claude-sampler-editor 17/17 incl. SFZ import) and cp5 DONE (docs/help/music/sampler.md, report planning/reports/DAW-D10b.md). Full npm test 2497 pass / 0 fail, build ok.
+Next action: none, task DONE.
 Failing: none
 Files in progress (uncommitted): none of mine (planning/ files were dirty on entry)
 
 # Task
 
-Status: ready
+Status: done
 Model: sonnet
 Id: DAW-D10b
 Release: 1.6.8
