@@ -1,28 +1,29 @@
 ﻿## STATE (updated 2026-11-07 by Claude)
-Last commit: see git log (UX-audit-and-feature-inventory)
-Done: cp1 cp2 cp3 cp4 cp5
-Next action: none, task done; priorities are in planning/reports/UX-audit-and-feature-inventory.md
+Last commit: see git log (cp1 tokens)
+Done: cp1 (src/shared/designTokens.ts -> src/renderer/src/ui/tokens.css via `npm run ui:tokens`, test/designTokens.test.ts 4/4, typecheck clean)
+Next action: cp2 components in src/renderer/src/ui/ (start with Button, IconButton, Toggle, Dialog, Tabs, Tooltip; reuse Menu/Popup/usePopoverPlace for taskbar-safe positioning), then cp3 docs/design-system + gallery.
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: done
+Status: ready
 Model: sonnet
-Id: UX-audit-and-feature-inventory
+Id: UX-component-library-and-tokens
 Release: 1.6.8
 Lane: A
-Size: medium
-Depends: none
-Owns: planning/reports, scripts/ui-audit, test/
+Size: large
+Depends: UX-audit-and-feature-inventory
+Owns: src/renderer (shared components, tokens), docs/design-system, test/
 Must-not-touch: native/ audio callback code, export pipeline behaviour
 
 ## Goal
-Owner directive 2026-11-07 05:05 PT (planning/roadmap/DIRECTIVE-2026-11-07-ui-ux-excellence.md, section 8: audit first). Produce the baseline every later design task measures against. No visual changes in this task.
+Owner directive 2026-11-07 (section 1). One design family: a shared, documented component library on shared tokens, used by every later design task. 3435h slice A then builds the theme engine on these tokens (do not duplicate).
 
 ## Checkpoints
-1. Feature inventory: walk every studio/workspace/page (Home, Login, Video, Music, Combined, Live, Capture, Image, Documents, Player, Browser, Convert, Jobs, Settings, dialogs, detached windows) and list every user-facing command/control: where it is, how it is reached (menu, toolbar, context menu, shortcut, Ctrl K), its shortcut. Generate as much as possible from code (menus, shortcut maps, IPC commands); write planning/reports/UI-FEATURE-INVENTORY.md + machine-readable test/fixtures/ui-feature-inventory.json. Done when: inventory covers every menu item and registered shortcut found in code (script prints any missing).
-2. Component audit: list every distinct button/slider/toggle/dropdown/tab/panel/dialog implementation, duplicated styles, raw colours/sizes outside tokens, missing interaction states, inconsistent behaviour between studios. Rank by impact. Done when: planning/reports/UI-AUDIT.md with counts and file references.
-3. Organization audit: per studio, list cluttered toolbars, deep menus (>2 levels), hidden/undiscoverable features, primary actions not where expected; propose regrouping (no removal).
-4. Responsive/multi-monitor audit: screenshots at the responsive table sizes and 125/150% scaling via the harness; list clipped/tiny/inaccessible controls; pop-out and docking paths list.
-5. Report planning/reports/UX-audit-and-feature-inventory.md summarizing priorities for 3435f2/f3/g*/h*; Status: done.
+1. Tokens: colour roles (surfaces levels, text, accents incl. Mirage Pink #FF4F9A / Violet #9B7BFF, track/clip palette incl. colour-blind-safe set, state colours), type scale (Inter / Space Grotesk / Share Tech Mono counter), spacing, radii, borders, shadows, motion (durations/easings, reduce-motion aware), hit-target and font minimums, density (compact/normal). Single source; CSS variables generated.
+2. Components with all states (hover, active, selected, focus-visible, disabled, loading, error): Button (primary/secondary/ghost/danger/icon), IconButton, Toggle/Switch, Checkbox, Radio, Slider + Fader + Knob (fine-adjust, double-click reset, value readout), Select/Dropdown, Combobox, TextField, SearchField, Tabs, SegmentedControl, Toolbar + ToolbarGroup with overflow, Menu/ContextMenu, Tooltip with shortcut hint, Popover, Dialog/Sheet, Toast, ProgressBar/Ring, Badge, Card, Panel/Section (collapsible), Inspector rows, ListRow, EmptyState, ErrorNotice, Skeleton, CounterDisplay. Keyboard + aria built in. Taskbar-safe positioning for floating elements.
+3. Docs: docs/design-system/ (usage rules, do/don't, when to use which emphasis, examples) + a live component gallery page in the harness showing every component x state x theme.
+4. Migrate the highest-impact duplicates from UI-AUDIT.md (top 10) to the library without behaviour change; existing tests unchanged.
+5. Tests: component unit tests (states, keyboard, aria), gallery screenshots in all themes; raw-value lint (shared with 3435h slice D) passes for library code.
+6. Report planning/reports/UX-component-library-and-tokens.md; Status: done.
