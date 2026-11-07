@@ -4,6 +4,8 @@ import { autoCrossfades, FADE_CURVES, takeLaneRows, type FadeCurve } from '../..
 import { pickTakeCommand } from '../../store/musicEdits'
 import { waveformColumns } from '../../../../shared/music/waveform'
 import { LevelMeter } from './Strip'
+import { Button } from '../../ui/Button'
+import { Select, TextField } from '../../ui/Fields'
 
 /**
  * Track lanes of the Music Studio with a waveform on every audio clip (DAW-B7d3d). The lanes show the same WINDOW_SECONDS from 0
@@ -109,47 +111,37 @@ export function TakeLanesPanel({ section }: { section: MusicSection }): React.JS
                   return (
                     <li key={t.id} data-testid={`take-${t.id}`} data-used={used ? '1' : '0'}>
                       Take {i + 1} · {(t.start / sr).toFixed(2)} s, {(t.length / sr).toFixed(2)} s long{' '}
-                      <button type="button" onClick={() => pick(t.id, t.start, t.start + t.length)} aria-label={`Use take ${i + 1} in the comp`}>
+                      <Button onClick={() => pick(t.id, t.start, t.start + t.length)} aria-label={`Use take ${i + 1} in the comp`}>
                         Use
-                      </button>
+                      </Button>
                     </li>
                   )
                 })}
               </ul>
             ))}
-            <label>
-              Crossfade (samples){' '}
-              <input
-                type="number"
-                min={0}
-                step={1}
-                value={comp?.fadeLength ?? 0}
-                disabled={!comp}
-                data-testid={`comp-fade-${trackId}`}
-                onChange={(e) => {
-                  const first = comp?.regions[0]
-                  if (comp && first) setMsg(pickTakeCommand(trackId, first.takeId, first.start, first.end, { length: Number(e.target.value), curve: comp.fadeCurve }) ?? '')
-                }}
-              />
-            </label>
-            <label>
-              Curve{' '}
-              <select
-                value={comp?.fadeCurve ?? 'linear'}
-                disabled={!comp}
-                data-testid={`comp-curve-${trackId}`}
-                onChange={(e) => {
-                  const first = comp?.regions[0]
-                  if (comp && first) setMsg(pickTakeCommand(trackId, first.takeId, first.start, first.end, { length: comp.fadeLength, curve: e.target.value as FadeCurve }) ?? '')
-                }}
-              >
-                {FADE_CURVES.map((c) => (
-                  <option key={c} value={c}>
-                    {c === 'equalPower' ? 'Equal power' : 'Linear'}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <TextField
+              label="Crossfade (samples)"
+              type="number"
+              min={0}
+              step={1}
+              value={String(comp?.fadeLength ?? 0)}
+              disabled={!comp}
+              data-testid={`comp-fade-${trackId}`}
+              onChange={(v) => {
+                const first = comp?.regions[0]
+                if (comp && first) setMsg(pickTakeCommand(trackId, first.takeId, first.start, first.end, { length: Number(v), curve: comp.fadeCurve }) ?? '')
+              }}
+            />
+            <Select<FadeCurve>
+              label="Curve"
+              value={comp?.fadeCurve ?? 'linear'}
+              disabled={!comp}
+              options={FADE_CURVES.map((c) => ({ value: c, label: c === 'equalPower' ? 'Equal power' : 'Linear' }))}
+              onChange={(c) => {
+                const first = comp?.regions[0]
+                if (comp && first) setMsg(pickTakeCommand(trackId, first.takeId, first.start, first.end, { length: comp.fadeLength, curve: c }) ?? '')
+              }}
+            />
             {comp && (
               <p className="muted small" data-testid={`comp-summary-${trackId}`}>
                 {comp.regions.length} comp region(s), {fades.length} crossfade(s)

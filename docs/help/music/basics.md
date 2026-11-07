@@ -45,7 +45,7 @@ Select one audio clip in the arrangement; its **Clip** section in the Inspector 
 - **Clip gain (dB)** changes this clip only, between −96 and +24 dB. The track fader and master are not moved.
 - **Fade in** and **Fade out (seconds)** set the fade lengths. Together they cannot be longer than the clip.
 
-A locked strip refuses these changes and the message says why. A refused change changes nothing. The keys S and Ctrl+D work while the arrangement has focus and one audio clip is selected; Command Search (Ctrl K) also finds Split at playhead and Duplicate, and its Source offset, Clip gain and Fades entries take you to those fields, since they need a value. Not yet available: take lanes and comping (choosing between recorded takes). Dragging the clip edges still trims as before.
+A locked strip refuses these changes and the message says why. A refused change changes nothing. The keys S and Ctrl+D work while the arrangement has focus and one audio clip is selected; Command Search (Ctrl K) also finds Split at playhead and Duplicate, and its Source offset, Clip gain and Fades entries take you to those fields, since they need a value. Recorded takes are chosen in the take lanes panel (see [Take lanes and comping](take-lanes.md)); comp playback is not available yet. Dragging the clip edges still trims as before.
 
 ## Shortcuts
 
