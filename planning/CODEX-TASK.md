@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-07 by Claude)
-Last commit: see git log (cp2 commit "UX-video-efficiency-b cp2")
-Done: cp1 (ToolbarItem menu/popover, overflow); cp2 code (selection toolbar shown only with a selection: Duplicate, Remove, Select matching; "Tools" popover to show/hide/reorder edit tools, stored in localStorage mm.toolbar.timeline.default; pure helpers ui/toolbarPrefs.ts; uiLibrary 35 tests incl. prefs, typecheck clean). cp2 harness screenshot NOT yet taken: do it inside cp3 (ux-efficiency.mjs).
-Next action: cp3 harness script planning/app/checks/ux-efficiency.mjs (toolbars 1280x800, overflow, selection toolbar, Tools popover) via planning/hw.ps1; SplitButton gallery entry.
+Last commit: see git log ("UX-video-efficiency-b cp3")
+Done: cp1; cp2; cp3 harness (planning/app/checks/ux-efficiency.mjs passes 8/8 via hw.ps1 after npm run build; shots planning/app/shots/ux-eff-*.png: toolbars 1280/1440, overflow, selection, Tools popover). Not done in cp3: SplitButton gallery entry (planning/app/checks/ui-gallery.mjs is deleted in the runner's dirty tree; add the entry when it is restored).
+Next action: cp4 layout presets (Edit, Trim, Effects/Colour, Audio, Review), saved layouts, icon rails, inspector most-used-first; harness shots at 1280x800, 1440x900, 3440x1440.
 Failing: none
 Files in progress (uncommitted): none (pre-existing dirty planning/ files are the runner's)
 
