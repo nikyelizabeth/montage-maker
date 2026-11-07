@@ -1,5 +1,6 @@
 import { memo, useMemo, useRef, useState } from 'react'
 import { ErrorNotice } from '../ui'
+import { Dialog } from '../ui/Dialog'
 import { AUDIO_CODECS, AUDIO_FILE_FORMATS, audioSummary, type AudioFileFormat } from '../../../shared/audioQuality'
 import {
   audioSeconds,
@@ -618,9 +619,19 @@ export function ConvertView({ media, audio, settings, scan, onSettings, onImport
       </aside>
 
       {confirm && (
-        <div className="modal-backdrop">
-          <div className="modal">
-            <h2>{confirm.sample ? 'Convert a sample?' : `Convert ${plan.ok.length.toLocaleString()} files?`}</h2>
+        <Dialog
+          title={confirm.sample ? 'Convert a sample?' : `Convert ${plan.ok.length.toLocaleString()} files?`}
+          onClose={() => setConfirm(null)}
+          actions={
+            <>
+              <button className="primary" onClick={() => void start(confirm.sample)}>
+                Start
+              </button>
+              <button onClick={() => setConfirm(null)}>Back</button>
+            </>
+          }
+        >
+          <>
             <table className="summary-table">
               <tbody>
                 <tr>
@@ -677,14 +688,8 @@ export function ConvertView({ media, audio, settings, scan, onSettings, onImport
               </tbody>
             </table>
             <p className="muted small">Originals stay exactly as they are. You can pause or cancel from the Jobs tab.</p>
-            <div className="modal-actions">
-              <button onClick={() => setConfirm(null)}>Back</button>
-              <button className="primary" onClick={() => void start(confirm.sample)}>
-                Start
-              </button>
-            </div>
-          </div>
-        </div>
+          </>
+        </Dialog>
       )}
     </div>
   )
