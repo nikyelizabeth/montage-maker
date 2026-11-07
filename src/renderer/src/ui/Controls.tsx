@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { dbLabel, dbToFader, faderToDb } from '../../../shared/musicUi'
 import { commandById } from '../../../shared/commands'
 import { runCommand } from '../store/commands'
@@ -343,7 +343,12 @@ export function ContextMenu({ at, entries, label, onClose }: { at: { x: number; 
   )
 }
 
-export type ToolbarItem = { id: string; label: string; icon?: React.ReactNode; shortcut?: string; disabled?: boolean; pressed?: boolean; run?: () => void; commandId?: string }
+export type ToolbarItem = { id: string; label: string; icon?: React.ReactNode; shortcut?: string; disabled?: boolean; pressed?: boolean; run?: () => void; commandId?: string; /** Items with the same group sit together; a separator is drawn between groups. */ group?: string; /** Longer tooltip text appended after the label and shortcut. */ hint?: string }
+
+/** True when a separator belongs before item `i` (its group differs from the previous item's). */
+export function groupBreakBefore(items: ToolbarItem[], i: number): boolean {
+  return i > 0 && (items[i].group ?? '') !== (items[i - 1].group ?? '')
+}
 
 /** Label for a toolbar item: its own label, or the registered command's. */
 export function toolbarLabel(it: ToolbarItem): string {
@@ -395,13 +400,14 @@ export function Toolbar({ label, items, orientation = 'horizontal' }: { label: s
       }}
     >
       {shown.map((it, i) => (
+        <Fragment key={it.id}>
+        {groupBreakBefore(shown, i) && <span className="ui-toolbar-sep" role="separator" aria-orientation={vertical ? 'horizontal' : 'vertical'} />}
         <button
-          key={it.id}
           data-tb=""
           type="button"
-          className="ui-btn ui-btn-ghost ui-icon-btn"
+          className={`ui-btn ui-btn-ghost ui-icon-btn${it.icon ? '' : ' ui-tb-text'}`}
           aria-label={toolbarLabel(it)}
-          title={tipText(toolbarLabel(it), it.shortcut)}
+          title={it.hint ? `${tipText(toolbarLabel(it), it.shortcut)}: ${it.hint}` : tipText(toolbarLabel(it), it.shortcut)}
           aria-pressed={it.pressed}
           aria-disabled={it.disabled || undefined}
           tabIndex={i === idx ? 0 : -1}
@@ -409,6 +415,7 @@ export function Toolbar({ label, items, orientation = 'horizontal' }: { label: s
         >
           {it.icon ?? toolbarLabel(it)}
         </button>
+        </Fragment>
       ))}
       {hidden.length ? (
         <Menu label={`More ${label}`} trigger="⋯" entries={hidden.map((it) => ({ id: it.id, label: toolbarLabel(it), shortcut: it.shortcut, disabled: it.disabled, checked: it.pressed, run: it.run, commandId: it.commandId }))} />

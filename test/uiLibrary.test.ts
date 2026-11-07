@@ -5,7 +5,7 @@ import { createElement as h } from 'react'
 import { renderToStaticMarkup as html } from 'react-dom/server'
 import {
   Button, IconButton, Switch, Checkbox, RadioGroup, Tabs, SegmentedControl, Dialog, Badge, ProgressBar, ErrorNotice, CounterDisplay,
-  TextField, SearchField, Select, Slider, Section, InspectorRow, ListRow, Tooltip, ToastStack, Fader, Knob, Combobox, Menu, MenuList, SplitButton, Toolbar, sliderKey, filterOptions, splitOverflow, rovingIndex, tipText, stepValue
+  TextField, SearchField, Select, Slider, Section, InspectorRow, ListRow, Tooltip, ToastStack, Fader, Knob, Combobox, Menu, MenuList, SplitButton, Toolbar, groupBreakBefore, sliderKey, filterOptions, splitOverflow, rovingIndex, tipText, stepValue
 } from '../src/renderer/src/ui/index'
 
 test('Button states: disabled, loading (busy, blocked), selected (pressed), error, kinds', () => {
@@ -171,6 +171,18 @@ test('Combobox, Menu and Toolbar: roles, aria, filtering, overflow split', () =>
   assert.equal(splitOverflow([30, 30, 30], 100, 40), 3)
   assert.equal(splitOverflow([30, 30, 30], 80, 40), 1)
   assert.equal(splitOverflow([30, 30], 20, 40), 0)
+})
+
+test('toolbar groups: separator between groups only, hint goes into the tooltip', () => {
+  const items = [
+    { id: 'a', label: 'A', group: 'g1' },
+    { id: 'b', label: 'B', group: 'g1' },
+    { id: 'c', label: 'C', group: 'g2', shortcut: 'X', hint: 'does c' }
+  ]
+  assert.deepEqual(items.map((_, i) => groupBreakBefore(items, i)), [false, false, true])
+  const out = html(h(Toolbar, { label: 'T', items }))
+  assert.equal((out.match(/role="separator"/g) ?? []).length, 1)
+  assert.ok(out.includes('title="C (X): does c"'))
 })
 
 test('SplitButton: main action with shortcut tooltip plus a named caret menu', () => {

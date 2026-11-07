@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-07 by Claude)
-Last commit: see git log (cp2 partial: SplitButton in ui library)
-Done: cp1 (audit, estimated baseline). cp2 partial: library already had primary/secondary/ghost(quiet)/danger, IconButton (label required), selected toggle, SegmentedControl, Toolbar with overflow; added SplitButton + test (uiLibrary 15/15, typecheck OK). Gallery entry for SplitButton and the catalogue screenshot still open.
-Next action: cp3 first (register timeline actions in the command registry and render .tl-toolbar through ui Toolbar with groups + overflow); then cp1b harness script ux-efficiency.mjs to measure the 12 jobs.
+Last commit: see git log (cp3 partial: grouped Edit tools toolbar)
+Done: cp1 (audit, estimated baseline). cp2 partial: library already had primary/secondary/ghost(quiet)/danger, IconButton (label required), selected toggle, SegmentedControl, Toolbar with overflow; added SplitButton + test. cp3 partial: ui Toolbar got group separators + hint tooltips (groupBreakBefore); TimelineView Split/Blade all/Blade | Duplicate/Remove now render through it with overflow (uiLibrary 16/16, typecheck OK). Not yet harness-screenshotted.
+Next action: cp3 rest: move Select matching, Snap, Storyboard, Rows into groups (Snapping/Linking, Markers, View) and a selection-context toolbar, per-profile show/hide/reorder; then cp1b harness script ux-efficiency.mjs; gallery entry for SplitButton.
 Failing: none
 Files in progress (uncommitted): none
 

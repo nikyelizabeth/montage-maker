@@ -79,6 +79,7 @@ import { mediaUrl } from '../util'
 import { openSection } from './PreviewPanels'
 import { onProtectedThumbsForgotten, onThumbRefreshed } from './Thumb'
 import { usePopoverPlace } from './usePopoverPlace'
+import { Toolbar, type ToolbarItem } from '../ui'
 import { GROUP_HEADER_H, GROUP_SUMMARY_H, bottomLayout, mergeSpans, clipJumpTime, fillRowHeight, panelSpace, stepRowHeight, ROW_DENSITIES, ROW_H_MAX, ROW_H_MIN, type RowDensity } from '../../../shared/timelineLayout'
 import { canvasSize,MAX_TILES_PER_FRAME, planRow, STRIP_FRAMES, stripFrame, ThumbQueue, VISUAL_SIZES, type VisualSize } from '../../../shared/timelineVisual'
 
@@ -3313,46 +3314,33 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
         <TransportBar engine={engine} playing={!!preview?.playing} rate={preview?.rate ?? 1} dir={preview?.dir} skipped={preview?.skipped} disabled={!engine || (preview?.duration ?? 0) <= 0} />
         {editable && (
           <>
-            <button
-              title={musicSel && !count ? 'Split the selected music at the playhead (S)' : 'Split the selected clips (or every clip) at the playhead (S)'}
-              onClick={() => (musicSel && !count ? splitMusicAt(playhead.current) : splitAt(playhead.current))}
-            >
-              Split
-            </button>
-            <button
-              title="Blade across all panels: split every clip under the playhead (Ctrl+Shift+K)"
-              onClick={() => splitAt(playhead.current, 'all')}
-            >
-              Blade all
-            </button>
-            <button
-              aria-pressed={blade}
-              className={blade ? 'on' : undefined}
-              title="Blade tool: click a clip to split it there (C; Esc leaves)"
-              onClick={() => setBlade((v) => !v)}
-            >
-              Blade
-            </button>
-            <button
-              title={count ? 'Duplicate the selected clips (Ctrl+D)' : 'Select clips on the timeline to duplicate them (Ctrl+D)'}
-              disabled={!count}
-              onClick={duplicateSelected}
-            >
-              Duplicate
-            </button>
-            <button
-              title={
-                musicSel && !count
-                  ? 'Remove the selected music clip (Delete)'
-                  : count
-                    ? 'Remove the selected clips from the timeline; the library keeps them (Delete)'
-                    : 'Select clips or a music clip on the timeline to remove them (Delete)'
+            <Toolbar
+              label="Edit tools"
+              items={
+                [
+                  {
+                    id: 'split',
+                    label: 'Split',
+                    shortcut: 'S',
+                    group: 'cut',
+                    hint: musicSel && !count ? 'split the selected music at the playhead' : 'split the selected clips (or every clip) at the playhead',
+                    run: () => (musicSel && !count ? splitMusicAt(playhead.current) : splitAt(playhead.current))
+                  },
+                  { id: 'blade-all', label: 'Blade all', shortcut: 'Ctrl+Shift+K', group: 'cut', hint: 'split every clip under the playhead, in all panels', run: () => splitAt(playhead.current, 'all') },
+                  { id: 'blade', label: 'Blade', shortcut: 'C', group: 'cut', pressed: blade, hint: 'click a clip to split it there (Esc leaves)', run: () => setBlade((v) => !v) },
+                  { id: 'duplicate', label: 'Duplicate', shortcut: 'Ctrl+D', group: 'clip', disabled: !count, hint: count ? 'duplicate the selected clips' : 'select clips on the timeline first', run: duplicateSelected },
+                  {
+                    id: 'remove',
+                    label: 'Remove',
+                    shortcut: 'Delete',
+                    group: 'clip',
+                    disabled: !count && !musicSel,
+                    hint: musicSel && !count ? 'remove the selected music clip' : count ? 'remove the selected clips from the timeline; the library keeps them' : 'select clips or a music clip first',
+                    run: () => (musicSel && !count ? removeSelectedMusic() : removeSelected())
+                  }
+                ] as ToolbarItem[]
               }
-              disabled={!count && !musicSel}
-              onClick={() => (musicSel && !count ? removeSelectedMusic() : removeSelected())}
-            >
-              Remove
-            </button>
+            />
             <span className="tl-menu">
               <button
                 ref={matchPlace.anchor}

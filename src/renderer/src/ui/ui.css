@@ -683,6 +683,17 @@ button.ui-list-row:disabled {
   min-width: 0;
   overflow: hidden;
 }
+.ui-toolbar-sep {
+  align-self: stretch;
+  width: 0;
+  min-height: var(--space-4);
+  margin: 0 var(--space-1);
+  border-left: var(--border-thin) solid var(--border);
+}
+.ui-tb-text {
+  width: auto;
+  padding: 0 var(--space-3);
+}
 .ui-toolbar.is-vertical {
   flex-direction: column;
 }
