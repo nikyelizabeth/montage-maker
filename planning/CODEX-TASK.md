@@ -1,8 +1,8 @@
 ﻿## STATE (updated 2026-11-07 by Claude)
 Last commit: b12b7bc 1.6.7 QA: QA-1.6.7 gate run (this pass adds report QA-1.6.7b.md)
-Done: gate commands, six MIDI/instrument harness checks, PQ-1/PQ-2 unit tests 51/51, scope check (MX/MU/PQ-3/5/6/7 are not in 1.6.7); reports QA-1.6.7.md and QA-1.6.7b.md
-Next action: harness checks for FLAC/MP3/stems export, 1.6.7 privacy re-run, real-workload benchmark, then re-decide Result.
-Failing: none (claude-midi-record-stall.mjs failed once at setup, passed on rerun; logged in docs/FLAKY.md)
+Done: gate commands, six MIDI/instrument harness checks, PQ-1/PQ-2 unit tests 51/51, scope check (MX/MU/PQ-3/5/6/7 are not in 1.6.7), FLAC/MP3/stems resolved as out of scope (UI says later update), bench:budgets (0 failing, 5 unmeasured), health:check OK; reports QA-1.6.7.md, b, c
+Next action: fix hw.ps1 `check` loading of .ts imports (codex-daw-soak.mjs and codex-music-visibility.mjs fail with "does not provide an export named", see reports/QA-1.6.7d.md), then privacy/layout harness, audio soak, real 1.6.6 project check; Result stays partial.
+Failing: hw.ps1 check of codex-daw-soak.mjs / codex-music-visibility.mjs: import of .ts export fails (harness loader; (claude-midi-record-stall.mjs failed once at setup, passed on rerun; logged in docs/FLAKY.md)
 Files in progress (uncommitted): none from this task
 
 # Task
