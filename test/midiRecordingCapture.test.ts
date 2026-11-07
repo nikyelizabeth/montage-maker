@@ -188,3 +188,46 @@ test('lock flush: nothing registered is a no-op and unregister is idempotent', a
   const off = registerMidiFlusher({ flush: async () => {}, revoke: () => {} }); off(); off()
   assert.equal(await flushMidiBeforeRevocation(20), 'none')
 })
+
+async function scanTree(dir: string, needles: string[]): Promise<string[]> {
+  const { readdir } = await import('node:fs/promises')
+  const hits: string[] = []
+  for (const entry of await readdir(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name)
+    if (entry.isDirectory()) { hits.push(...await scanTree(full, needles)); continue }
+    const bytes = await readFile(full)
+    for (const needle of needles) if (bytes.includes(Buffer.from(needle))) hits.push(`${full}:${needle}`)
+  }
+  return hits
+}
+const NEEDLES = ['private-project-capture', 'private-capture-input']
+test('lock flush: success leaves no plaintext project/route data in the journal tree and recovers complete', async () => fixture(async f => {
+  await f.capture.start(f.grant); f.port.queue.push(...Array.from({ length: 3 }, (_, n) => f.port.packet(101 + n)))
+  const off = registerMidiFlusher(f.capture.lockFlusher())
+  try { assert.equal(await flushMidiBeforeRevocation(250), 'flushed') } finally { off() }
+  f.revoke()
+  assert.deepEqual(await scanTree(f.root, NEEDLES), [])
+  const r = await read(f.root); assert.equal(r.packetCount, 3); assert.equal(r.complete, true); assert.equal(r.interrupted, false)
+}))
+test('lock flush: deadline timeout with a stalled native request revokes, retains and recovers interrupted without plaintext', async () => fixture(async f => {
+  await f.capture.start(f.grant); f.port.queue.push(f.port.packet())
+  const original = f.port.request.bind(f.port)
+  f.port.request = async req => { if (req.type === 'midiInputLease') await new Promise(resolve => setTimeout(resolve, 80)); return original(req) }
+  const off = registerMidiFlusher(f.capture.lockFlusher())
+  try { assert.equal(await flushMidiBeforeRevocation(20), 'timeout') } finally { off() }
+  f.revoke()
+  await new Promise(resolve => setTimeout(resolve, 200))
+  assert.equal(f.capture.state.phase, 'retained'); assert.equal(f.capture.state.interrupted, true); assert.equal(f.port.ackCalls, 0)
+  assert.deepEqual(await scanTree(f.root, NEEDLES), [])
+  const r = await read(f.root); assert.equal(r.complete, false); assert.equal(r.interrupted, true)
+}))
+test('lock flush: journal append failure fails closed, recovers interrupted, native batch retained, no plaintext', async () => fixture(async f => {
+  await f.capture.start(f.grant); f.port.queue.push(f.port.packet())
+  f.journal().append = async () => { throw new Error('injected encrypt failure') }
+  const off = registerMidiFlusher(f.capture.lockFlusher())
+  try { assert.equal(await flushMidiBeforeRevocation(250), 'failed') } finally { off() }
+  f.revoke()
+  assert.equal(f.port.ackCalls, 0); assert.equal(f.port.held.length, 1); assert.equal(f.capture.state.phase, 'retained')
+  assert.deepEqual(await scanTree(f.root, NEEDLES), [])
+  const r = await read(f.root); assert.equal(r.packetCount, 0); assert.equal(r.complete, false); assert.equal(r.interrupted, true)
+}))

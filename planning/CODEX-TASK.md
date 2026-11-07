@@ -1,5 +1,6 @@
 ﻿## STATE (updated 2026-11-06 by Claude)
-Last commit: (cp4, see git log) 1.6.7 MIDI: GATE-MIDI-lock cp4 lockAfterFlush + shutDown/sign-out flush ordering
+Last commit: (cp5a, see git log) 1.6.7 MIDI: GATE-MIDI-lock cp5a plaintext-scan + timeout/failure recovery tests (midiRecordingCapture 18/18, typecheck clean). Remaining cp5: help note (intentional lock vs crash), docs/MAP regen, full npm test + build + test:native, qa-engineer, report + CODEX-LOG line. registerMidiFlusher wiring waits for production capture instantiation.
+Previous: cp4 lockAfterFlush + shutDown/sign-out flush ordering
 Done: cp1 owner decision; cp2 design review; cp3 midiLockFlush module + capture flushForLock; cp4 security.lockAfterFlush (single-flight; security:lock IPC, bg:hide lock, idle auto-lock), lock() calls revokeMidiNow() synchronously, index.ts shutDown/profile:signOut flush before documentLifetime.invalidate(), SECURITY.md line, test/midiLockAfterFlush.test.ts 3/3; recordingLock+securityVault+midiRecordingCapture 47/47 pass, typecheck clean
 Next action: cp5 register capture.lockFlusher() via registerMidiFlusher where the capture is instantiated (no production instantiation of MidiRecordingCapture exists yet in src/main; wire when MIDI recording is enabled), plaintext disk/TEMP scan test, recovery-after-each-failure tests, help page note (intentional lock vs crash), docs/MAP regen, full npm test + build + test:native, qa-engineer, report planning/reports/GATE-MIDI-lock-durability.md + CODEX-LOG line.
 Failing: none known
