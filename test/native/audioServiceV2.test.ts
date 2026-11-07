@@ -495,6 +495,66 @@ test('instrument host protocol (DAW-D8c cp4): test-hooks only, authenticated lif
   } finally { await s.close() }
 })
 
+test('offline instrument render (DAW-D8c cp6b): test-hooks only, deterministic, private to the render, schema parity', { skip }, async () => {
+  const graph = { master: 1, tracks: [{ id: 'syn', gain: 1, pan: 0, clips: [] }, { id: 'other', gain: 1, pan: 0, clips: [] }] }
+  const spec = { sampleRate: 48000, startSample: 0, lengthSamples: 9600, format: 'wav', bitDepth: 32, dither: 'none', seed: 1 }
+  const note = (sample: number, eventId: number, kind: string) => ({ sample, track: 7, eventId, kind, channel: 0, number: 60, value: 100 })
+  const score = [note(0, 1, 'noteOn'), note(4800, 2, 'noteOff')]
+  const ins = { tracks: [{ id: 'syn', track: 7 }], score }
+  const schemaBad: Record<string, unknown>[] = [
+    { ...spec, instruments: { tracks: [], score } }, { ...spec, instruments: { tracks: ins.tracks } }, { ...spec, instruments: { ...ins, extra: 1 } },
+    { ...spec, instruments: { tracks: [{ id: 'syn', track: 7 }, { id: 'syn', track: 8 }], score } }, { ...spec, instruments: { ...ins, score: [score[1], score[0]] } },
+    { ...spec, instruments: { ...ins, score: [{ ...score[0], kind: 'bogus' }] } }, { ...spec, instruments: ins, events: [] }, { ...spec, instruments: 'x' }
+  ]
+  for (const m of schemaBad) assert.equal(validateRequest({ type: 'renderOffline', id: 1, ...m }).ok, false, `TS rejects ${JSON.stringify(m)}`)
+  assert.ok(validateRequest({ type: 'renderOffline', id: 1, ...spec, instruments: ins }).ok)
+  assert.ok(validateRequest({ type: 'renderOffline', id: 1, ...spec, instruments: { ...ins, score: [] } }).ok, 'an empty score is a valid (silent) render')
+  const render = async (s: Raw, instruments: unknown) => {
+    const started = await s.req({ type: 'renderOffline', ...spec, instruments })
+    if (!started.ok) return { error: started.error ?? '' }
+    let last: Record<string, unknown> = {}
+    for (let i = 0; i < 10; i++) {
+      const pull = await s.req({ type: 'renderPull', frames: 4096 })
+      assert.ok(pull.ok, pull.error ?? '')
+      last = pull.result!
+      if (last['done']) break
+    }
+    assert.equal(last['done'], true)
+    return { hash: String(last['floatHash']), peak: Number(last['peak']), missing: Number(last['missingFrames']) }
+  }
+  const normal = await new Raw().start()
+  try {
+    assert.ok((await normal.hello(7)).ok)
+    assert.ok((await normal.req({ type: 'setGraph', graph })).ok)
+    assert.match((await normal.req({ type: 'renderOffline', ...spec, instruments: ins })).error ?? '', /test hooks are off/)
+    assert.ok((await normal.req({ type: 'renderOffline', ...spec })).ok, 'a plain render still works without hooks')
+  } finally { await normal.close() }
+  const s = await new Raw().start(['--test-hooks'])
+  try {
+    assert.ok((await s.hello(7)).ok)
+    assert.match((await render(s, ins)).error ?? '', /no graph is set/)
+    assert.ok((await s.req({ type: 'setGraph', graph })).ok)
+    for (const m of schemaBad) assert.equal((await s.req({ type: 'renderOffline', ...m })).ok, false, `native rejects ${JSON.stringify(m)}`)
+    assert.match((await render(s, { tracks: [{ id: 'missing', track: 7 }], score })).error ?? '', /unknown graph track/)
+    assert.match((await render(s, { tracks: ins.tracks, score: [{ ...score[0], track: 9 }] })).error ?? '', /unknown track/)
+    assert.ok((await s.req({ type: 'renderPull', frames: 16 })).error, 'a refused start leaves no render active')
+    const a = await render(s, ins)
+    assert.equal(a.error, undefined)
+    assert.ok((a.peak ?? 0) > 0.001, `the note is audible (peak ${a.peak})`)
+    assert.equal(a.missing, 0)
+    const b = await render(s, ins)
+    assert.equal(b.hash, a.hash, 'the same score renders byte-identically')
+    const silent = await render(s, { ...ins, score: [] })
+    assert.equal(silent.peak, 0)
+    assert.notEqual(silent.hash, a.hash)
+    // the render is private: no live host exists and the live graph is still source-free
+    assert.equal((await s.req({ type: 'instrumentStatus' })).result!['state'], 'none')
+    const plain = await s.req({ type: 'renderOffline', ...spec })
+    assert.ok(plain.ok, 'a plain render after instrument renders is source-free')
+    assert.equal(((await s.req({ type: 'renderPull', frames: 4096 })).result!)['frames'], 4096)
+  } finally { await s.close() }
+})
+
 type Ev = { name: string; data: Record<string, unknown> }
 type Rep = { ok: boolean; result?: Record<string, unknown>; error?: string }
 

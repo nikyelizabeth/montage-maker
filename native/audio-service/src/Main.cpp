@@ -313,6 +313,7 @@ struct Request
     std::vector<mmmidi::Event> midiEvents;
     // DAW-D8c checkpoint 4 (test-hooks only): graph track id -> MIDI track number for instrumentPrepare.
     std::vector<std::pair<std::string, uint32_t>> instrumentTracks;
+    bool offlineInstruments = false; // renderOffline carried `instruments` (tracks in instrumentTracks, score in midiEvents)
     juce::String type;
     int64_t id = 0;
     int version = 0;
@@ -383,7 +384,7 @@ const char* fieldsFor (const juce::String& t)
     if (t == "setTransportReports") return "hz";
     if (t == "openNullDevice") return "sampleRate,bufferFrames,manual";
     if (t == "advanceNull") return "frames";
-    if (t == "renderOffline") return "sampleRate,startSample,lengthSamples,format,bitDepth,dither,seed,events";
+    if (t == "renderOffline") return "sampleRate,startSample,lengthSamples,format,bitDepth,dither,seed,events,instruments";
     if (t == "loadClip") return "handle,sampleRate,frames";
     if (t == "endClip") return "handle,frames";
     if (t == "unloadClip") return "handle";
@@ -410,6 +411,32 @@ bool listedRate (const juce::var& v, int& out)
     return true;
 }
 
+// Wire MIDI events (midiBatch and the offline instrument score share this): sorted by sample, every field range-checked.
+bool parseWireMidiEvents (const juce::var& list, std::vector<mmmidi::Event>& dest, const char* message, juce::String& error)
+{
+    int64_t i = 0;
+    int64_t previous = -1;
+    const juce::StringArray kinds { "noteOff", "noteOn", "cc", "pitchBend", "channelPressure", "polyPressure", "program", "allNotesOff" };
+    for (int n = 0; n < list.size(); ++n)
+    {
+        auto* e = list[n].getDynamicObject();
+        if (e == nullptr || ! onlyFields (e, "sample,track,eventId,kind,channel,number,value")) { error = message; return false; }
+        mmmidi::Event event;
+        const auto kind = e->getProperty ("kind");
+        const int kindIndex = kind.isString() ? kinds.indexOf (kind.toString()) : -1;
+        if (kindIndex < 0 || ! intIn (e->getProperty ("sample"), 0, mmmidi::kMaxSample, event.sample) || event.sample < previous) { error = message; return false; }
+        event.kind = (mmmidi::Kind) kindIndex;
+        if (! intIn (e->getProperty ("track"), 1, 0xffffffffLL, i)) { error = message; return false; } event.track = (uint32_t) i;
+        if (! intIn (e->getProperty ("eventId"), 0, 0xffffffffLL, i)) { error = message; return false; } event.id = (uint32_t) i;
+        if (! intIn (e->getProperty ("channel"), 0, 15, i)) { error = message; return false; } event.channel = (uint8_t) i;
+        if (! intIn (e->getProperty ("number"), 0, 127, i)) { error = message; return false; } event.number = (uint8_t) i;
+        if (! intIn (e->getProperty ("value"), 0, kindIndex == 3 ? 16383 : 127, i)) { error = message; return false; } event.value = (uint16_t) i;
+        previous = event.sample;
+        dest.push_back (event);
+    }
+    return true;
+}
+
 // Offline render request (shape fixed by ARCH-1, implemented by DAW-B8): same rules as validateOfflineSpec() in audioProtocol.ts.
 bool validateOfflineSpec (juce::DynamicObject* obj, Request& out, juce::String& error)
 {
@@ -428,6 +455,29 @@ bool validateOfflineSpec (juce::DynamicObject* obj, Request& out, juce::String& 
     out.offline.bitDepth = (int) depth;
     out.offline.tpdf = dither.toString() == "tpdf";
     out.offline.seed = (uint32_t) i;
+    if (obj->hasProperty ("instruments"))
+    {
+        // DAW-D8c checkpoint 6b (test hooks only, checked at the handler): { tracks: [{id, track}], score: [wire MIDI events] },
+        // score times are output samples relative to the render start. Never combined with the mix-migration `events` form.
+        auto* ins = obj->getProperty ("instruments").getDynamicObject();
+        if (ins == nullptr || ! onlyFields (ins, "tracks,score") || obj->hasProperty ("events")) { error = "invalid instruments"; return false; }
+        const auto list = ins->getProperty ("tracks");
+        const auto score = ins->getProperty ("score");
+        if (! list.isArray() || list.size() < 1 || list.size() > (int) mmsynth::kHostMaxSources || ! score.isArray() || score.size() > 4096) { error = "invalid instruments"; return false; }
+        std::set<std::string> ids;
+        std::set<uint32_t> numbers;
+        for (int n = 0; n < list.size(); ++n)
+        {
+            auto* e = list[n].getDynamicObject();
+            if (e == nullptr || ! onlyFields (e, "id,track") || ! validId (e->getProperty ("id")) || ! intIn (e->getProperty ("track"), 1, 0xffffffffLL, i))
+            { error = "invalid instruments"; return false; }
+            if (! ids.insert (e->getProperty ("id").toString().toStdString()).second || ! numbers.insert ((uint32_t) i).second) { error = "duplicate instrument track"; return false; }
+            out.instrumentTracks.emplace_back (e->getProperty ("id").toString().toStdString(), (uint32_t) i);
+        }
+        if (! parseWireMidiEvents (score, out.midiEvents, "invalid instruments", error)) return false;
+        out.offlineInstruments = true;
+        return true;
+    }
     if (! obj->hasProperty ("events")) return true;
     const auto ev = obj->getProperty ("events");
     if (! ev.isArray() || ev.size() > 256) { error = "too many events"; return false; }
@@ -509,26 +559,7 @@ bool validateEngineRequest (juce::DynamicObject* obj, const juce::String& t, Req
     {
         const auto list = obj->getProperty ("events");
         if (! list.isArray() || list.size() < 1 || list.size() > 128) { error = "invalid MIDI batch"; return false; }
-        int64_t previous = -1;
-        const juce::StringArray kinds { "noteOff", "noteOn", "cc", "pitchBend", "channelPressure", "polyPressure", "program", "allNotesOff" };
-        for (int n = 0; n < list.size(); ++n)
-        {
-            auto* e = list[n].getDynamicObject();
-            if (e == nullptr || ! onlyFields (e, "sample,track,eventId,kind,channel,number,value")) { error = "invalid MIDI batch"; return false; }
-            mmmidi::Event event;
-            const auto kind = e->getProperty ("kind");
-            const int kindIndex = kind.isString() ? kinds.indexOf (kind.toString()) : -1;
-            if (kindIndex < 0 || ! intIn (e->getProperty ("sample"), 0, mmmidi::kMaxSample, event.sample) || event.sample < previous) { error = "invalid MIDI batch"; return false; }
-            event.kind = (mmmidi::Kind) kindIndex;
-            if (! intIn (e->getProperty ("track"), 1, 0xffffffffLL, i)) { error = "invalid MIDI batch"; return false; } event.track = (uint32_t) i;
-            if (! intIn (e->getProperty ("eventId"), 0, 0xffffffffLL, i)) { error = "invalid MIDI batch"; return false; } event.id = (uint32_t) i;
-            if (! intIn (e->getProperty ("channel"), 0, 15, i)) { error = "invalid MIDI batch"; return false; } event.channel = (uint8_t) i;
-            if (! intIn (e->getProperty ("number"), 0, 127, i)) { error = "invalid MIDI batch"; return false; } event.number = (uint8_t) i;
-            if (! intIn (e->getProperty ("value"), 0, kindIndex == 3 ? 16383 : 127, i)) { error = "invalid MIDI batch"; return false; } event.value = (uint16_t) i;
-            previous = event.sample;
-            out.midiEvents.push_back (event);
-        }
-        return true;
+        return parseWireMidiEvents (list, out.midiEvents, "invalid MIDI batch", error);
     }
     if (t == "instrumentActivate" || t == "instrumentRetire" || t == "instrumentStatus") return true;
     if (t == "instrumentPrepare")
@@ -2501,9 +2532,18 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording)
             offline.end();
             if (parsedHasEvents(parsed)) reply = replyError (req.id, "an event list is not supported yet");
             else if (! haveSpec) reply = replyError (req.id, "no graph is set");
+            else if (req.offlineInstruments && ! engine.testHooks) reply = replyError (req.id, "test hooks are off");
             else
             {
-                const auto e = offline.begin (lastSpec, &clipStore, req.offline);
+                // Instrument renders use a feed on the render's own private Engine; the live Engine, Handoff and sources are untouched.
+                std::unique_ptr<mmrt::OfflineFeed> feed;
+                if (req.offlineInstruments)
+                {
+                    std::vector<mmsynth::OfflineSourceFeed::Track> tracks;
+                    for (const auto& t : req.instrumentTracks) tracks.push_back ({ t.first, t.second });
+                    feed = std::make_unique<mmsynth::OfflineSourceFeed> (std::move (tracks), req.midiEvents);
+                }
+                const auto e = offline.begin (lastSpec, &clipStore, req.offline, std::move (feed));
                 if (! e.empty()) reply = replyError (req.id, juce::String (e));
                 else
                 {

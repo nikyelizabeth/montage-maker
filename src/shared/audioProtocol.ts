@@ -206,6 +206,8 @@ export interface OfflineRenderSpec {
   seed: number
   /** Optional timed event list (the "mix migration" form); absent = render the current graph. */
   events?: OfflineMixEvent[]
+  /** Test-hooks only (DAW-D8c 6b): render instrument tracks from a MIDI score; score sample times are relative to the render start. */
+  instruments?: { tracks: { id: string; track: number }[]; score: MidiWireEvent[] }
 }
 
 /** Lowest protocol version that understands a request type (1 for everything that existed before v2). */
@@ -214,6 +216,7 @@ export function requiredVersion(type: string): number {
 }
 const V7_TYPES = new Set(['midiInputLease', 'midiInputAck', 'instrumentPrepare', 'instrumentActivate', 'instrumentRetire', 'instrumentStatus'])
 export const MAX_INSTRUMENT_TRACKS = 8
+export const MAX_OFFLINE_SCORE = 4096
 const V6_TYPES = new Set(['midiBatch', 'midiStatus', 'midiTestRead', 'midiDevices', 'midiCancel', 'midiInputSelect', 'midiInputState', 'midiInputPull', 'midiInputInject', 'midiInputCapture', 'midiInputDisconnect'])
 for (const type of ['midiOutputSelect', 'midiOutputState', 'midiOutputTestRead', 'midiOutputTestHold', 'midiOutputDisconnect', 'midiClock']) V6_TYPES.add(type)
 const V5_TYPES = new Set(['recConfigure', 'recTrack', 'recStart', 'recStop', 'recStatus', 'setNullInput', 'recSinkRead', 'recPull', 'setInsert'])
@@ -325,7 +328,7 @@ const REQUEST_FIELDS: Record<string, readonly string[]> = {
   setTransportReports: ['hz'],
   openNullDevice: ['sampleRate', 'bufferFrames', 'manual'],
   advanceNull: ['frames'],
-  renderOffline: ['sampleRate', 'startSample', 'lengthSamples', 'format', 'bitDepth', 'dither', 'seed', 'events'],
+  renderOffline: ['sampleRate', 'startSample', 'lengthSamples', 'format', 'bitDepth', 'dither', 'seed', 'events', 'instruments'],
   getSecurity: [],
   loadClip: ['handle', 'sampleRate', 'frames'],
   endClip: ['handle', 'frames'],
@@ -514,6 +517,20 @@ function validateOfflineSpec(m: Record<string, unknown>): { ok: false; error: st
   if (m['dither'] !== 'none' && m['dither'] !== 'tpdf') return bad('unsupported dither')
   if (m['dither'] === 'tpdf' && m['bitDepth'] === 32) return bad('dither does not apply to 32-bit float')
   if (!whole(m['seed'], 0, 0xffffffff)) return bad('seed must be a uint32')
+  if (m['instruments'] !== undefined) {
+    // DAW-D8c 6b (service honours it only with test hooks): offline instrument render, never combined with the mix `events` form.
+    const ins = m['instruments']
+    if (!isPlain(ins) || m['events'] !== undefined || Object.keys(ins).some((k) => k !== 'tracks' && k !== 'score')) return bad('invalid instruments')
+    const list = ins['tracks']
+    if (!Array.isArray(list) || list.length < 1 || list.length > MAX_INSTRUMENT_TRACKS || !validMidiBatch(ins['score'], MAX_OFFLINE_SCORE, 0)) return bad('invalid instruments')
+    const ids = new Set<string>(), numbers = new Set<number>()
+    for (const t of list) {
+      if (!isPlain(t) || Object.keys(t).some((k) => k !== 'id' && k !== 'track') || !isValidId(t['id']) || !whole(t['track'], 1, 0xffffffff)) return bad('invalid instruments')
+      if (ids.has(t['id'] as string) || numbers.has(t['track'] as number)) return bad('duplicate instrument track')
+      ids.add(t['id'] as string); numbers.add(t['track'] as number)
+    }
+    return null
+  }
   if (m['events'] === undefined) return null
   const ev = m['events']
   if (!Array.isArray(ev) || ev.length > MAX_OFFLINE_EVENTS) return bad('too many events')

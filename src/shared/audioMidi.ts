@@ -5,8 +5,8 @@ export interface MidiWireEvent { sample: number; track: number; eventId: number;
 export const MAX_MIDI_BATCH = 128
 const integer = (v: unknown, min: number, max: number): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= min && v <= max
 /** Refuse unsupported/SysEx/UMP wire types rather than dropping or guessing them. */
-export function validMidiBatch(raw: unknown): raw is MidiWireEvent[] {
-  if (!Array.isArray(raw) || raw.length < 1 || raw.length > MAX_MIDI_BATCH) return false
+export function validMidiBatch(raw: unknown, max = MAX_MIDI_BATCH, min = 1): raw is MidiWireEvent[] {
+  if (!Array.isArray(raw) || raw.length < min || raw.length > max) return false
   let previous = -1
   for (const value of raw) {
     if (!value || typeof value !== 'object' || Array.isArray(value)) return false
