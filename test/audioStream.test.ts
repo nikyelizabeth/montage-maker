@@ -261,6 +261,24 @@ test('decode: mono is centred, resample 44.1k to 48k has the expected length, in
   assert.ok(peak > 0.45 && peak < 0.52, `peak ${peak}`)
 })
 
+test('decode: gen.return() resolves only after ffmpeg has exited, so the input file is deletable at once', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'mm-stream-'))
+  try {
+    const f = path.join(dir, 'long.wav')
+    writeFileSync(f, wavBytes(48000, 2, new Int16Array(48000 * 20 * 2)))
+    for (let i = 0; i < 8; i++) {
+      const g = decodeToStereo({ bin: FFMPEG, input: { path: f }, sampleRate: 48000, sourceChannels: 2, chunkFrames: 4096 })
+      assert.ok(!(await g.next()).done) // ffmpeg is running and holds the file open
+      await g.return(0)
+      // No retries: a still-running ffmpeg keeps the file open and Windows refuses the removal with EPERM/EBUSY.
+      rmSync(f, { force: true, maxRetries: 0 })
+      writeFileSync(f, wavBytes(48000, 2, new Int16Array(48000 * 20 * 2)))
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
 test('decode: backpressure (consumer pausing) and abort kill the process; bad input throws', async () => {
   const frames = 48000 * 20
   const pcm = new Int16Array(frames * 2)
