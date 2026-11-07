@@ -1,13 +1,13 @@
 ﻿## STATE (updated 2026-11-07 by Claude)
-Last commit: see git log (cp2 batch 1)
-Done: cp1 tokens; cp2 batch 1 in src/renderer/src/ui/ (Button, IconButton, Switch, Checkbox, RadioGroup, Tabs, SegmentedControl, Dialog, Badge, Card, ProgressBar, ErrorNotice, Skeleton, CounterDisplay, keys.ts helpers, ui.css tokens-only) + test/uiLibrary.test.ts 8/8 (test/ts-hooks.mjs now loads .tsx via rolldown/utils transformSync; TS 7 has no JS transpile API); typecheck clean.
-Next action: cp2 batch 2: Slider/Fader/Knob (use stepValue), Select, Combobox, TextField, SearchField, Toolbar+overflow, Menu/ContextMenu, Tooltip (tipText), Popover (placePopover/usePopoverPlace), Toast, Section (collapsible), InspectorRow, ListRow; then cp3 docs/design-system + harness gallery, cp4 migrate top-10 duplicates, cp5 gallery shots, cp6 report.
+Last commit: see git log (cp2 batch 2 + docs)
+Done: cp1 tokens; cp2 partial (24 components in src/renderer/src/ui/, uiLibrary test 10/10, ts-hooks loads .tsx via rolldown/utils); cp3 docs/design-system/README.md written (gallery NOT done). Task 3434 split: remainder is planning/queue/3434b-UX-component-library-and-tokens-b.md (Fader, Knob, Combobox, Toolbar overflow, Menu, gallery, migration, screenshots, report).
+Next action: set Status done for this task (partial) and let the runner promote 3434b; nothing else in this file to do.
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
 Model: sonnet
 Id: UX-component-library-and-tokens
 Release: 1.6.8
