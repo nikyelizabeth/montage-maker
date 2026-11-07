@@ -48,7 +48,13 @@ If a password/protection change finishes after you opened another document, the 
 
 ![Actual Music Studio during a MIDI take](images/midi-record-live.png)
 
-Checked in the app harness with a test MIDI source: recording, placing and undoing a take, and quitting during a take in a PIN-protected profile (the take's journal stayed on disk with no plaintext MIDI, and recording did not resume after unlock). Physical MIDI keyboards, sign-out and a stalled audio engine were not checked in the app. Those cases are covered by unit tests only; the stalled engine fails closed.
+### A finished take that was never placed
+
+If the app was closed or crashed right after a take finished but before it was placed, the take is kept on disk. When you open the saved project again, Music Studio shows **A finished MIDI recording from an earlier session was not placed** with **Place it** and **Not now**. **Place it** adds the take as one undo step; **Not now** leaves it for later. Nothing is deleted either way. Only takes made in that same saved project are offered; a project that was never saved has no stable identity, so its takes are kept but not offered. A take that was interrupted before it ended is never offered, and a locked profile offers nothing until you unlock.
+
+![Actual Music Studio offering an unplaced MIDI take after restart](images/midi-recovery-notice.png)
+
+Checked in the app harness with a test MIDI source: recording, placing and undoing a take; quitting during a take in a PIN-protected profile (the take's journal stayed on disk with no plaintext MIDI, and recording did not resume after unlock); offering and placing a finished take after a restart; and suspending the native audio process during a take in a PIN-protected profile (the take was not reported as finished, the app did not hang, and no plaintext MIDI was on disk). Physical MIDI keyboards and a real Windows sign-out were not checked in the app. Those cases are covered by unit tests only.
 
 Video-only projects never start the audio or MIDI services.
 
