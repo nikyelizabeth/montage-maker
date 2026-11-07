@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Dialog } from '../ui/Dialog'
 import {
   DEFAULT_PERFORMANCE,
   encoderLabel,
@@ -315,9 +316,29 @@ export function PerformanceDialog({ settings, activeJobs, quality, onChange, onC
   const custom = settings.mode === 'custom'
 
   return (
-    <div className="modal-backdrop">
-      <div className="modal perf-dialog">
-        <h2>Performance</h2>
+    <Dialog
+      title="Performance"
+      size="L"
+      onClose={onClose}
+      actions={
+        <>
+          <button
+            disabled={settings.mode === 'auto' && JSON.stringify(settings) === JSON.stringify(DEFAULT_PERFORMANCE)}
+            title={
+              settings.mode === 'auto' && JSON.stringify(settings) === JSON.stringify(DEFAULT_PERFORMANCE)
+                ? 'Already using the Auto settings'
+                : 'Returns every performance setting to Auto. Jobs already queued keep their settings.'
+            }
+            onClick={() => onChange({ ...DEFAULT_PERFORMANCE })}>
+            Reset to Auto
+          </button>
+          <button className="primary" onClick={onClose}>
+            Done
+          </button>
+        </>
+      }
+    >
+      <div className="perf-dialog">
         {snap ? <Hardware snap={snap} onRetest={() => void window.api.perf.retest()} /> : <p className="muted">Reading hardware…</p>}
 
         <section>
@@ -439,23 +460,7 @@ export function PerformanceDialog({ settings, activeJobs, quality, onChange, onC
         </section>
 
         <Benchmark hwReady={hw?.state === 'ready'} quality={quality} />
-
-        <div className="modal-actions">
-          <button
-            disabled={settings.mode === 'auto' && JSON.stringify(settings) === JSON.stringify(DEFAULT_PERFORMANCE)}
-            title={
-              settings.mode === 'auto' && JSON.stringify(settings) === JSON.stringify(DEFAULT_PERFORMANCE)
-                ? 'Already using the Auto settings'
-                : 'Returns every performance setting to Auto. Jobs already queued keep their settings.'
-            }
-            onClick={() => onChange({ ...DEFAULT_PERFORMANCE })}>
-            Reset to Auto
-          </button>
-          <button className="primary" onClick={onClose}>
-            Done
-          </button>
-        </div>
       </div>
-    </div>
+    </Dialog>
   )
 }
