@@ -12,7 +12,10 @@
  * through the Library's own access (locked folders refuse). The renderer never sees handles, keys or decrypted bytes.
  */
 import { app, BrowserWindow, dialog } from 'electron'
-import { stat } from 'node:fs/promises'
+import { mkdir, stat } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
+import { deriveAudio, encryptedDest, plainDest } from './derivedAudio'
+import { planInstrumentBounce } from '../shared/music/instrumentBounce'
 import path from 'node:path'
 import { MAX_REF_LENGTH, RateGate, lengthInSamples, placeSequential, validateImportRequest, validateTransportRequest } from '../shared/audioPlayback'
 import { DEFAULT_RENDER_NAME, RENDER_CHANNELS, RENDER_FILE_FILTER, outputFileProblem, renderSpan, validateRenderRequest, wavSizeProblem } from '../shared/audioRender'
@@ -256,6 +259,48 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
       }
     })
     return r.ok ? { ok: true, id: r.id, file: target } : { ok: false, error: r.error }
+  })
+
+  /**
+   * DAW-D9 7b-ii: freeze / bounce an instrument track into NEW audio (reply `{ ok, made }`; the window builds the one-undo commands
+   * with `derivedCommands`). Files go to `<userData>/derived-audio/<random id>.wav[.mmenc]`, encrypted and registered in the outputs
+   * manifest (inside `encryptedDest.open`) for a protected profile. Same gate as the mix render: Music Studio flag or test hooks.
+   */
+  handle('audio:derive:instrumentBounce', async (_e, raw: unknown, trackIdRaw: unknown, freezeRaw: unknown) => {
+    if (!instrumentsOn()) return { ok: false, error: 'Instrument tracks are not available.' }
+    const m = readMusic(raw)
+    if (m.status !== 'ok') return { ok: false, error: 'This project has no editable music section.' }
+    if (typeof trackIdRaw !== 'string' || trackIdRaw.length < 1 || trackIdRaw.length > 200) return { ok: false, error: 'Select an instrument track.' }
+    const planned = planInstrumentBounce(m.section, trackIdRaw, { freeze: freezeRaw === true })
+    if (!planned.ok) return { ok: false, error: planned.reason }
+    const k = playback()
+    if ('error' in k) return { ok: false, error: k.error }
+    const domain = activeAudioProtectionDomain()
+    const tooBig = wavSizeProblem(planned.plan.lengthSamples, RENDER_CHANNELS, 32)
+    if (tooBig) return { ok: false, error: tooBig }
+    const dir = path.join(app.getPath('userData'), 'derived-audio')
+    await mkdir(dir, { recursive: true })
+    const dest = domain
+      ? encryptedDest(dir, Buffer.from(domain, 'hex'), () => protectedAudioKey(domain), (f) => registerProtectedAudioOutput(domain, f))
+      : plainDest(dir)
+    const r = await deriveAudio({
+      plan: planned.plan,
+      jobs: renderJobs(k.s.service),
+      dest,
+      newId: () => randomUUID(),
+      prepare: async () => {
+        await live?.stop() // the sync replaces the service graph and retires any host: stop the feeder first
+        const s = await k.s.sync(planned.plan.renderSection, {})
+        return { ok: s.ok, error: s.error, missing: s.missing, failed: s.failed }
+      },
+      spaceProblem: async (bytes) => {
+        const free = await freeBytes(dir).catch(() => null)
+        return free !== null && free < bytes + 50e6 ? 'There is not enough free space for this audio on that drive.' : null
+      }
+    })
+    // The graph now holds the bounce section; the window syncs its real section again before the next play.
+    liveSection = null
+    return r.ok ? { ok: true, made: r.made, bytes: r.bytes } : { ok: false, error: r.error }
   })
 
   const wrap = (fn: (s: PlaybackSession, ...a: unknown[]) => Promise<unknown> | unknown) => async (_e: unknown, ...a: unknown[]): Promise<unknown> => {

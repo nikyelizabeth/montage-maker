@@ -661,6 +661,10 @@ const api = {
     /** Offline WAV render (DAW-B8): a job in the Jobs list. Main asks for the file (save dialog). Reply `{ ok, id, file }`, `{ ok: false, cancelled: true }` or `{ ok: false, error }`. */
     render: {
       start: (section: unknown, refs: Record<string, string>, request: unknown): Promise<unknown> => ipcRenderer.invoke('audio:render:start', section, refs, request)
+    },
+    /** DAW-D9: freeze / bounce an instrument track into new audio. Reply `{ ok, made, bytes }` or `{ ok: false, error }`; the window applies `derivedCommands` (one undo). */
+    derive: {
+      instrumentBounce: (section: unknown, trackId: string, freeze: boolean): Promise<unknown> => ipcRenderer.invoke('audio:derive:instrumentBounce', section, trackId, freeze)
     }
   },
 
