@@ -103,7 +103,8 @@ for (const src of sources) {
       queue.push(importer)
     }
   }
-  const tests = [...seen].filter((f) => /^test\/.+\.test\.ts$/.test(f))
+  // Only top-level tests are reached through imports: test/native/* run via test:native, not npm test.
+  const tests = [...seen].filter((f) => /^test\/[^/]+\.test\.ts$/.test(f))
   if (tests.length === 0) finish(runAllTests(`changed source ${src} is not reached by any test`))
   for (const f of seen) reached.add(f)
   tests.forEach((t) => selected.add(t))
