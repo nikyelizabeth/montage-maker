@@ -14,6 +14,21 @@ Audio and instrument tracks start together after Play or Locate. Locating during
 
 Music Studio adds MIDI notes on **MIDI** tracks (created by **New MIDI clip**). A project that has only MIDI clips and no audio clips can be exported with **Mix as WAV**; its length is the end of the last MIDI clip or note.
 
+## Choose a preset
+
+In the piano-roll toolbar, **Find instrument** narrows the list and **Instrument** picks a built-in preset for the selected instrument track (or **Default voice**). Picking is one undoable step, is saved with the project and is the same sound for Play and Mix as WAV. If a project names a preset this version does not know, it is shown as "(custom, kept)", stays saved and plays with the default voice.
+
+## Freeze track and Bounce to audio
+
+Both buttons sit next to the preset picker and render the selected instrument track's MIDI into **new audio**:
+
+- **Bounce to audio** adds a new audio track with the rendered sound; the instrument track keeps playing as before.
+- **Freeze track** does the same and also mutes the instrument track, so you hear the audio instead of the synthesizer (useful when a passage is heavy on voices).
+
+Each is a single undo step: **Undo** removes the new audio track (and unmutes the instrument). The MIDI notes, the preset and the instrument track are never changed. While the audio is made, "Making audio…" shows and the buttons are disabled. If you edit the project while it is being made, nothing is applied and a message says so; press the button again. A muted track, a track with no notes, or one longer than the limit shown in the message is refused with a message.
+
+In a protected project the new audio is written only to an encrypted file. The rendered files live in the app's derived-audio folder; the audio of a Freeze you later undo stays on disk until a future cleanup (it uses disk space only and is not shown anywhere).
+
 ## What the instrument supports
 
 - Notes with velocity, 32 voices at once. If a passage needs more than 32 voices, playback or export stops with a message instead of silently dropping notes.
@@ -29,7 +44,7 @@ Music Studio adds MIDI notes on **MIDI** tracks (created by **New MIDI clip**). 
 - **No release tail for a selection or loop export**: notes still sounding at the end of a selected or loop range are cut there. Exporting the whole arrangement keeps the tail setting.
 - **Solo** works across audio and instrument tracks together: soloing an audio track silences instrument tracks that are not soloed, and the other way round.
 - A project whose tempo map cannot be used says so when you export, rather than "no audio to render".
-- The instrument sound is fixed (no patch editor). Inserts, sends, folders and comping are still unsupported in playback and export, and are refused with a message as before; the data is kept.
+- There is no patch editor: you choose one of the small built-in presets (below). Inserts, sends, folders and comping are still unsupported in playback and export, and are refused with a message as before; the data is kept.
 - If the audio device is lost while playing, the instrument is stopped and you must press Play again; it never resumes by itself.
 
 ## Privacy

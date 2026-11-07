@@ -126,7 +126,7 @@ test('reserved track types are rejected for editing but their data is preserved'
   }
   const s = { ...emptyMusicSection(), tracks: [{ id: 'm1', type: 'midi', name: 'Keys', gainDb: 0, pan: 0, mute: false, solo: false, notes: [[60, 0, 480]] }] }
   assert.equal(readMusic(s).status, 'ok')
-  for (const c of [{ op: 'removeTrack', id: 'm1' }, { op: 'renameTrack', id: 'm1', name: 'z' }, { op: 'setTrack', id: 'm1', mute: true }, { op: 'addClip', trackId: 'm1', clip: clip('c') }] as MusicCommand[]) {
+  for (const c of [{ op: 'removeTrack', id: 'm1' }, { op: 'renameTrack', id: 'm1', name: 'z' }, { op: 'setTrack', id: 'm1', gainDb: -3 }, { op: 'addClip', trackId: 'm1', clip: clip('c') }] as MusicCommand[]) {
     assert.equal(applyMusicCommand(s, c).ok, false, c.op)
   }
   // editing another track leaves the midi track untouched
