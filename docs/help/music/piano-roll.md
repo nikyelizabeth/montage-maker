@@ -23,6 +23,17 @@ Only note start times (and, for Humanize, velocity) change. Note lengths never c
 
 ![Transform notes panel in the piano roll](images/note-transform-panel.png)
 
+## Scale, key and chord pads
+
+1. Choose **Scale and chords…** in the piano roll toolbar, then pick a **Key** and a **Scale**.
+2. **Lock selected notes to scale** (or **all notes** when none are selected) moves each note to the nearest note in the scale. Ties move down. It is one Undo step.
+3. Tick **Scale lock for note entry** and new notes from **Add note** or a double-click snap into the scale. The setting is not saved with the project; untick it to enter notes freely again. Dragging and arrow-key moves are not locked yet.
+4. For a seven-note scale (major, natural or harmonic minor, or a mode) the panel shows one chord button per scale degree. Pick an **Inversion** and a **Voicing** (Close, Open or Drop 2), then set the **Start tick** and **Length ticks**, and press a chord button. It writes the chord's notes into the clip at that position; one Undo removes the whole chord.
+
+Chords are written as MIDI notes. They are not played back from this panel yet, so use Play in the transport to hear them. Scale lock and chord pads never change controllers (CC, pitch bend).
+
+![Scale and chords panel in the piano roll](images/scale-chord-panel.png)
+
 ## Shortcuts
 
 While the note grid or a note has focus: Insert adds; Left/Right moves120ticks; Up/Down moves one semitone; Shift+Left/Right changes duration120ticks; Delete removes selected notes; Ctrl/Cmd+A selects all. Shared Undo/Redo works as elsewhere. Text fields keep text editing/undo. Toolbar buttons keep Space/Enter activation. Space in the grid does not start playback.

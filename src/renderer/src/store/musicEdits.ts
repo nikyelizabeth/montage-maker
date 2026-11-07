@@ -6,6 +6,7 @@ import { readMusic } from '../../../shared/music/model'
 import { editPianoNotes, type NoteEdit } from '../../../shared/music/pianoRoll'
 import type { MidiClip } from '../../../shared/music/midi'
 import { transformMidiCommand, type Transform } from '../../../shared/music/noteTransforms'
+import { insertChordMidiCommand, scaleLockMidiCommand, type ScaleName } from '../../../shared/music/scales'
 import { editMidiControls, type ControlEdit } from '../../../shared/music/midiControllers'
 
 /**
@@ -37,6 +38,14 @@ export function pianoCommand(clip: MidiClip, edit: NoteEdit, expectedSerial: num
 /** DAW-D6b: apply a quantize/humanize/swing/groove transform as one undoable batch (same stale-clip guard as piano edits). */
 export function transformCommand(clip: MidiClip, t: Transform, ids: readonly string[] | undefined, expectedSerial: number): string | null {
   return currentMidiClipCommand(clip, expectedSerial, () => transformMidiCommand(clip, t, ids))
+}
+/** DAW-D7: scale lock (fold selected or all notes to a key/scale) as one undoable batch. */
+export function scaleLockCommand(clip: MidiClip, root: number, scale: ScaleName, ids: readonly string[] | undefined, expectedSerial: number): string | null {
+  return currentMidiClipCommand(clip, expectedSerial, () => scaleLockMidiCommand(clip, root, scale, ids))
+}
+/** DAW-D7: insert a chord (pitches at one start/length) as one undoable batch. */
+export function insertChordCommand(clip: MidiClip, pitches: readonly number[], at: { tick: number; duration: number; idPrefix: string }, expectedSerial: number): string | null {
+  return currentMidiClipCommand(clip, expectedSerial, () => insertChordMidiCommand(clip, pitches, at))
 }
 export function midiControlCommand(clip: MidiClip, edit: ControlEdit, expectedSerial: number): string | null {
   return currentMidiClipCommand(clip, expectedSerial, () => editMidiControls(clip, edit))

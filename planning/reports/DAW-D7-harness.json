@@ -1,0 +1,56 @@
+{
+  "results": [
+    {
+      "name": "scale lock on entry moves C4 to B3 in D major",
+      "pass": true,
+      "detail": [
+        "Pitch 59, tick 0, duration 120, velocity 100"
+      ]
+    },
+    {
+      "name": "note entry without lock keeps pitch 60",
+      "pass": true,
+      "detail": [
+        "Pitch 59, tick 0, duration 120, velocity 100",
+        "Pitch 60, tick 0, duration 120, velocity 100"
+      ]
+    },
+    {
+      "name": "lock apply folds every note into D major (one step)",
+      "pass": true,
+      "detail": [
+        "Pitch 59, tick 0, duration 120, velocity 100",
+        "Pitch 59, tick 0, duration 120, velocity 100"
+      ]
+    },
+    {
+      "name": "one Undo restores the pre-lock notes",
+      "pass": true,
+      "detail": [
+        "Pitch 59, tick 0, duration 120, velocity 100",
+        "Pitch 60, tick 0, duration 120, velocity 100"
+      ]
+    },
+    {
+      "name": "chord pad inserts three notes",
+      "pass": true,
+      "detail": {
+        "before": 2,
+        "after": 5
+      }
+    },
+    {
+      "name": "chord status reports one undo step",
+      "pass": true,
+      "detail": "Inserted C (3 notes, one undo step)."
+    },
+    {
+      "name": "one Undo removes the whole chord",
+      "pass": true,
+      "detail": [
+        "Pitch 59, tick 0, duration 120, velocity 100",
+        "Pitch 60, tick 0, duration 120, velocity 100"
+      ]
+    }
+  ]
+}

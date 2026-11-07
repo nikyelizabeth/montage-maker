@@ -11,6 +11,8 @@ import { MidiControllers } from './MidiControllers'
 import { InstrumentPicker } from './InstrumentPicker'
 import { InstrumentFreeze } from './InstrumentFreeze'
 import { NoteTransformPanel } from './NoteTransformPanel'
+import { ScalePadPanel, type ScaleLock } from './ScalePadPanel'
+import { scaleLockPitch } from '../../../../shared/music/scales'
 
 const STEP = 120, ROW = 20, PAGE = 32
 const uid = (): string => crypto.randomUUID()
@@ -21,6 +23,7 @@ export function PianoRoll({ section }: { section: MusicSection }): React.JSX.Ele
   const sel = useMusicSelection(), clips = section.midi?.clips ?? []
   const [clipId, setClipId] = useState(''), [zoom, setZoom] = useState(4), [scroll, setScroll] = useState({ x: 0, y: 60 * ROW }), [size, setSize] = useState({ w: 800, h: 260 })
   const [page, setPage] = useState(0), [problem, setProblem] = useState(''), [preview, setPreview] = useState<MidiClip | null>(null)
+  const [lock, setLock] = useState<ScaleLock | null>(null)
   const scroller = useRef<HTMLDivElement>(null), drag = useRef<Drag | null>(null)
   const anchor = useRef<string | null>(null)
   const cancelDrag = (): void => { drag.current = null; setPreview(null) }
@@ -51,7 +54,8 @@ export function PianoRoll({ section }: { section: MusicSection }): React.JSX.Ele
       setProblem('')
     } catch (error) { setProblem(error instanceof Error ? error.message : 'MIDI edit refused') }
   }
-  const add = (tick = 0, pitch = 60): void => {
+  const add = (tick = 0, pitchIn = 60): void => {
+    const pitch = lock ? scaleLockPitch(pitchIn, lock.root, lock.scale) : pitchIn
     if (!clip) return
     const id = uid(); commit({ type: 'add', note: { id, tick, duration: Math.min(STEP, clip.lengthTicks - tick), pitch, channel: 0, velocity: 100 } }); choose([id])
   }
@@ -123,6 +127,7 @@ export function PianoRoll({ section }: { section: MusicSection }): React.JSX.Ele
       {clip && (() => { const t = section.tracks.find(x => x.id === clip.trackId); return t ? <><InstrumentPicker key={t.id} track={t} onError={setProblem} /><InstrumentFreeze key={`f${t.id}`} track={t} onError={setProblem} /></> : null })()}
       {clip && <><label>Clip<select value={clip.id} data-testid="midi-clip-select" onChange={e => { cancelDrag(); setClipId(e.target.value); setPage(0); setSelectedMidi(e.target.value, []) }}>{clips.map((c, i) => <option key={c.id} value={c.id}>{section.tracks.find(t => t.id === c.trackId)?.name ?? 'MIDI'} · clip {i + 1}</option>)}</select></label>
         <NoteTransformPanel clip={clip} ids={ids} serial={documentSerial} onPreview={setPreview} onError={setProblem} />
+        <ScalePadPanel clip={clip} ids={ids} serial={documentSerial} lock={lock} onLock={setLock} onError={setProblem} />
         <button onClick={() => add()} data-testid="midi-add-note">Add note</button>
         <button onClick={() => { commit({ type: 'delete', ids }); choose([]) }} disabled={!ids.length} data-testid="midi-delete-notes">Delete notes</button>
         <button onClick={() => { const error = musicCommand({ op: 'midi', command: { op: 'removeClip', id: clip.id } }); if (error) setProblem(error); else { setClipId(''); setSelectedTrack(null) } }} data-testid="midi-delete-clip">Delete MIDI clip</button>
