@@ -1,13 +1,13 @@
 ﻿## STATE (updated 2026-11-07 by Claude)
-Last commit: (this commit) 1.6.8 UX-component-library-c cp1 gallery
-Done: cp1 (ui-gallery view + check passes, shots planning/app/shots/ui-gallery-*.png)
-Next action: cp2 migrate top-10 duplicates from planning/reports/UI-AUDIT.md section 1 (Dialog, Switch, Tabs); run `npm run ui:audit` before/after.
-Failing: none
-Files in progress (uncommitted): none (planning/CODEX-LOG.md, deleted queue/report files and Testing/ are runner-owned, not mine)
+Last commit: 2d4ec8e6 (+ final docs/report commit) 1.6.8 UX-component-library-c
+Done: cp1, cp3, cp4; cp2 partial (2 dialogs, 1 tab strip)
+Next action: none for this task; remaining migration is queue/3434d-UX-component-library-and-tokens-d.md
+Failing: none (npm test 2606/2607 pass, 1 skipped; typecheck and build clean)
+Files in progress (uncommitted): none of mine
 
 # Task
 
-Status: ready
+Status: done
 Model: sonnet
 Id: UX-component-library-and-tokens-c
 Release: 1.6.8

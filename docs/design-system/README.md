@@ -49,5 +49,14 @@ One component library (`src/renderer/src/ui/`, import from `'../ui'`) on one set
 - Don't use `title=` alone as the tooltip for a new control; use `Tooltip` or `IconButton label`.
 - Don't add one-off classes for tabs, chips or toggles; extend the library.
 
-## Not yet in the library (next slice)
-Fader and Knob (fine adjust, reset, readout), Combobox, Toolbar with overflow, Menu / ContextMenu, Radio/Select theming beyond native, live harness gallery. Existing `Menu`, `ContextMenu`, `Popup` and `PanelMenu` in `components/` stay until they are migrated.
+## Also in the library
+`Fader` and `Knob` (role=slider; arrows, Shift = fine, Page = x10, Home/End, Enter or double-click resets), `Combobox` (type to filter), `Menu` / `MenuList` / `ContextMenu` (roving focus, shortcuts shown), `Toolbar` (one tab stop; items that do not fit move into a "More" menu, none are hidden; an item runs `run` or a shared `commandId`, so it also appears in Ctrl K).
+
+## Gallery
+The live gallery shows every component in every state with selects for theme, accent, density and reduce-motion. It is for developers only: it opens with `MM_TEST_HOOKS=1 MM_TEST_GALLERY=ui` in an unpackaged build (`?view=ui-gallery`) and never in a packaged app. `planning/app/checks/ui-gallery.mjs` drives it (screenshots, a text-clip scan over every element, Fader/Knob/Toolbar/Dialog keyboard assertions).
+
+![UI gallery, dark](../help/design-system/images/ui-gallery-dark.png)
+![UI gallery, light](../help/design-system/images/ui-gallery-light.png)
+
+## Migration status
+Migrated to the library so far: `UnsavedDialog`, `PasteAttributesDialog` (Dialog), SplitView "How to cut" (SegmentedControl). Still on the old `.modal-backdrop` / `.modal`, tab and toggle markup: the other dialogs listed by `npm run ui:audit` (`role=dialog`, `buttonClassVariants`); they move one at a time without changing behaviour. Existing `Menu`, `ContextMenu`, `Popup` and `PanelMenu` in `components/` stay until migrated.
