@@ -1,5 +1,7 @@
-import { Switch } from '../ui'
+import { useState } from 'react'
+import { SearchField, Switch } from '../ui'
 import { Dialog } from '../ui/Dialog'
+import { matchSettingsSections, SETTINGS_SECTIONS } from '../../../shared/settingsSections'
 import { AppearanceSettings } from './AppearanceSettings'
 import { AccessibilitySettings } from './AccessibilitySettings'
 import { OnlineAssistantSettings } from './OnlineAssistantSettings'
@@ -37,7 +39,21 @@ interface Props {
   onClose: () => void
 }
 
+/** One section of the window. `heading` is false when the child component draws its own heading. */
+function Group({ id, show, heading = true, children }: { id: string; show: string[]; heading?: boolean; children: React.ReactNode }): React.JSX.Element | null {
+  if (!show.includes(id)) return null
+  const title = SETTINGS_SECTIONS.find((s) => s.id === id)?.title ?? id
+  return (
+    <section className="prefs-group" data-settings-section={id}>
+      {heading && <h3>{title}</h3>}
+      {children}
+    </section>
+  )
+}
+
 export function PreferencesDialog({ ui, onChange, onRestoreWorkspace, background: bg, onBackground, encrypted, onCloudEnabled, backupKeep, onBackupKeep, onClose }: Props): React.JSX.Element {
+  const [query, setQuery] = useState('')
+  const show = matchSettingsSections(query)
   return (
     <Dialog
       title="Preferences"
@@ -47,8 +63,15 @@ export function PreferencesDialog({ ui, onChange, onRestoreWorkspace, background
         <button onClick={onClose}>Close</button>
       }
     >
-        <AppearanceSettings ui={ui} onChange={onChange} />
-        <AccessibilitySettings ui={ui} onChange={onChange} />
+        <SearchField label="Search settings" placeholder="Search settings (theme, backups, tooltips…)" value={query} onChange={setQuery} />
+        {show.length === 0 && <p className="hint" role="status">No setting matches “{query}”. Try a shorter word.</p>}
+        <Group id="appearance" show={show} heading={false}>
+          <AppearanceSettings ui={ui} onChange={onChange} />
+        </Group>
+        <Group id="accessibility" show={show} heading={false}>
+          <AccessibilitySettings ui={ui} onChange={onChange} />
+        </Group>
+        <Group id="startup" show={show}>
         <label className="field">
           <span>When the app opens</span>
           <select
@@ -87,6 +110,30 @@ export function PreferencesDialog({ ui, onChange, onRestoreWorkspace, background
           </select>
         </label>
         <label className="field">
+          <span>When Montage Mirage starts</span>
+          <select
+            data-testid="startup-pref"
+            value={ui.window?.startup ?? 'last'}
+            title="How the main window opens. Takes effect the next time the app starts."
+            onChange={(e) => onChange({ ...ui, window: { ...ui.window, startup: e.target.value as StartupMode } })}>
+            <option value="last">Open as I left it (fullscreen, maximized or windowed)</option>
+            <option value="fullscreen">Always fullscreen</option>
+            <option value="maximized">Always maximized</option>
+            <option value="windowed">Always windowed</option>
+          </select>
+        </label>
+        <p className="hint">The app never starts fullscreen on its own, so the taskbar stays visible. Leave fullscreen with F11, the Exit button in the header or the View menu.</p>
+        <Switch
+          className="field inline"
+          testId="restore-fullscreen-pref"
+          label="Restore fullscreen on start"
+          title="With “Open as I left it”, reopen fullscreen if you closed the app in fullscreen. Off: it opens maximized instead."
+          checked={ui.window?.restoreFullscreen === true}
+          onChange={(on) => onChange({ ...ui, window: { ...ui.window, startup: ui.window?.startup ?? 'last', restoreFullscreen: on } })}
+        />
+        </Group>
+        <Group id="help" show={show}>
+        <label className="field">
           <span>Tooltips</span>
           <select
             value={ui.tips && !ui.tips.show ? 'off' : String(ui.tips?.delayMs ?? DEFAULT_TOOLTIPS.delayMs)}
@@ -117,6 +164,8 @@ export function PreferencesDialog({ ui, onChange, onRestoreWorkspace, background
             <option value="off">Only from the ▶ button</option>
           </select>
         </label>
+        </Group>
+        <Group id="workspace" show={show}>
         <div className="field">
           <span>Workspace layout</span>
           <button title="Puts the open sections and region sizes back to their defaults in both modes" onClick={onRestoreWorkspace}>Restore default layout</button>
@@ -124,29 +173,6 @@ export function PreferencesDialog({ ui, onChange, onRestoreWorkspace, background
         <p className="hint">
           Restores which sections are open and the sizes of the Advanced Mode regions, for both modes. Projects are not affected.
         </p>
-        <h3>Window and workspace</h3>
-        <label className="field">
-          <span>When Montage Mirage starts</span>
-          <select
-            data-testid="startup-pref"
-            value={ui.window?.startup ?? 'last'}
-            title="How the main window opens. Takes effect the next time the app starts."
-            onChange={(e) => onChange({ ...ui, window: { ...ui.window, startup: e.target.value as StartupMode } })}>
-            <option value="last">Open as I left it (fullscreen, maximized or windowed)</option>
-            <option value="fullscreen">Always fullscreen</option>
-            <option value="maximized">Always maximized</option>
-            <option value="windowed">Always windowed</option>
-          </select>
-        </label>
-        <p className="hint">The app never starts fullscreen on its own, so the taskbar stays visible. Leave fullscreen with F11, the Exit button in the header or the View menu.</p>
-        <Switch
-          className="field inline"
-          testId="restore-fullscreen-pref"
-          label="Restore fullscreen on start"
-          title="With “Open as I left it”, reopen fullscreen if you closed the app in fullscreen. Off: it opens maximized instead."
-          checked={ui.window?.restoreFullscreen === true}
-          onChange={(on) => onChange({ ...ui, window: { ...ui.window, startup: ui.window?.startup ?? 'last', restoreFullscreen: on } })}
-        />
         <Switch
           className="field inline"
           testId="autoplace-pref"
@@ -175,6 +201,8 @@ export function PreferencesDialog({ ui, onChange, onRestoreWorkspace, background
           </span>
         </div>
         <p className="hint">Save is always shown. Quick Mode shows the basic tools; Advanced Mode shows all of those you leave ticked.</p>
+        </Group>
+        <Group id="projects" show={show}>
         <div className="field">
           <span>Recent projects</span>
           <button
@@ -200,8 +228,11 @@ export function PreferencesDialog({ ui, onChange, onRestoreWorkspace, background
           />
         </label>
         <p className="hint">File → Restore from backup… lists them; restoring always makes a new copy and never overwrites your project.</p>
-        <UpdateSettingsSection />
-        <h3>Background work</h3>
+        </Group>
+        <Group id="updates" show={show} heading={false}>
+          <UpdateSettingsSection />
+        </Group>
+        <Group id="background" show={show}>
         <p className="hint">
           What happens while exports, conversions, splits and downloads run and you are not looking. Hiding the app does not lock it. Jobs that use protected files or projects always pause when the app locks; they continue after you unlock.
         </p>
@@ -257,7 +288,8 @@ export function PreferencesDialog({ ui, onChange, onRestoreWorkspace, background
           </select>
         </label>
         {encrypted && <p className="hint">With app encryption on, progress cannot be saved while locked, so the queue always waits.</p>}
-        <h3>When a job finishes</h3>
+        </Group>
+        <Group id="finish" show={show}>
         <p className="hint">
           Notifications show no file names while the app is locked or the job is protected. Open folder and Open in Library never run for protected outputs or while locked. Quit and sleep always show a countdown with a Cancel button, and only run after every job has finished successfully.
         </p>
@@ -299,7 +331,10 @@ export function PreferencesDialog({ ui, onChange, onRestoreWorkspace, background
           <span>Countdown before quit or sleep (seconds)</span>
           <input type="number" min={COUNTDOWN_MIN} max={COUNTDOWN_MAX} value={bg.countdown} onChange={(e) => onBackground({ ...bg, countdown: Math.min(COUNTDOWN_MAX, Math.max(COUNTDOWN_MIN, Number(e.target.value) || 60)) })} />
         </label>
-        <OnlineAssistantSettings onEnabled={onCloudEnabled} />
+        </Group>
+        <Group id="assistant" show={show} heading={false}>
+          <OnlineAssistantSettings onEnabled={onCloudEnabled} />
+        </Group>
     </Dialog>
   )
 }
