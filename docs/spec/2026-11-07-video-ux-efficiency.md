@@ -107,3 +107,24 @@ Result: the "at least 25% fewer clicks on average" target is NOT demonstrated. T
 | 1-3, 5, 6, 8-11 | rest | not measured | no scripted path yet (native dialog, drags, inspector, Music Studio) |
 
 Verdict on the 25% target: **missed / not demonstrated.** Only 2 of 12 jobs are measured and neither is shorter than before this task, so no before/after average can be computed. The method was not adjusted. Remaining jobs need scripted paths (follow-up).
+
+## 9. Final slice: the 12 jobs (UX-video-efficiency-d cp1, 2026-11-07, Claude)
+
+Same counter and method as section 8 (`ux-click-count.mjs`, 1280x800, Advanced mode, 2 photo panels). The timeline is canvas-drawn, so clip selection goes through the in-app check hook `__mmSel` and the click on the clip is counted as 1 by definition.
+
+| # | Job | Result | Count | Note |
+|---|---|---|---|---|
+| 1 | Import media | by definition | 3 | native file dialog (button, pick, confirm); not driven |
+| 2 | Add to timeline | by definition | 1 drag | Library drag; not driven |
+| 3 | Trim | by definition | 1 drag | pointer drag |
+| 4 | Split | measured | 2 | 1 click on the ruler + key S; clips [1,1] -> [2,2] |
+| 5 | Ripple delete | measured | 2 | select clip (1) + Shift+Delete (1); clips [2,2] -> [1,2] |
+| 6 | Add transition | not reachable | - | Effects tab opens, but no transition chips/select were found by the script (palette section is collapsed in the script's path); not measured |
+| 7 | Add title | measured earlier | 2 | Text tab (1) + Add title (1), clip texts 0 -> 1 (measured in the default Quick layout, run before the script switched to Advanced); in the Advanced run the Add title button was not found after the Text click, so it is not stable across modes |
+| 8 | Keyframe | not measured | - | the script matched the "Expand the keyframe lane" toggle, not the property diamond; a value would be wrong, so none is claimed |
+| 9 | Colour / LUT | not measured | - | the script matched a Library filter control, not the clip colour control; none is claimed |
+| 10 | Music + beat sync | not reachable | - | only the Music strip header ("No music") and Audio tab are visible; beat sync not scripted |
+| 11 | Audio level | not reachable | - | photo clips have no Volume control; needs a video clip fixture |
+| 12 | Export | measured | 2 | Export button + confirm in the dialog (confirm not pressed) |
+
+Verdict: **the 25% fewer clicks target is missed / not demonstrated.** Measured: 4 of 12 (jobs 4, 5, 7, 12) plus 3 by definition. There is no old-flow measurement to compare against (the old flow is the same UI for these jobs; no job got shorter in this release), so no average can be computed. The gains of 1.6.8 are discoverability, not fewer clicks. Remaining work (jobs 6, 8, 9, 10, 11 scripted paths with a video fixture) is handed to queue/3435h1 ("Hand-off from video efficiency").
