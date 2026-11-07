@@ -270,6 +270,37 @@ struct ParamSlot
     std::atomic<float> gain { 1.0f }, pan { 0.0f };
     std::atomic<bool> mute { false }, solo { false };
     std::atomic<bool> snap { true }; // new tenant: the smoothed state jumps to the target instead of gliding
+    // MX-1 cp1 meters: one record per block (post-fader peak, sum of squares, frames) in a single-producer single-consumer ring.
+    // The audio thread only writes a record and advances `mHead`; the control thread drains the ring, so a reading is always the
+    // exact aggregate of whole blocks (no torn sums/frames, no lost peak). If the control thread stalls for the whole ring the
+    // newest record is dropped and counted in `meterDrops`.
+    static constexpr uint32_t kMeterRing = 256; // blocks per track (power of two)
+    struct MeterRec { float pl, pr; double sl, sr; uint32_t frames; };
+    std::unique_ptr<MeterRec[]> mRing { new MeterRec[kMeterRing]() }; // allocated at construction, never on the audio thread
+    std::atomic<uint32_t> mHead { 0 }, mTail { 0 };
+    std::atomic<uint64_t> meterDrops { 0 };
+};
+
+// What one block of one track contributed after its fader (accumulated locally, published once per block).
+struct MeterAcc
+{
+    float pl = 0.0f, pr = 0.0f;
+    double sl = 0.0, sr = 0.0;
+    void add (double l, double r)
+    {
+        const float al = (float) std::fabs (l), ar = (float) std::fabs (r);
+        if (al > pl) pl = al;
+        if (ar > pr) pr = ar;
+        sl += l * l;
+        sr += r * r;
+    }
+};
+
+struct MeterReading
+{
+    float peakL = 0.0f, peakR = 0.0f;
+    double rmsL = 0.0, rmsR = 0.0;
+    uint64_t frames = 0;
 };
 
 enum class CmdType : uint8_t { Play, Stop, Locate, Loop, Swap };
@@ -381,6 +412,33 @@ public:
         return heavyPool[(size_t) heavyUsed++].get();
     }
     std::atomic<float> masterGain { 1.0f };
+
+    // MX-1 cp1. Control thread: the post-fader peak and RMS of a track slot since the previous take, then reset. frames == 0 means
+    // the track produced no audio in the interval (transport stopped), which the UI shows as silence, not as a stale level.
+    MeterReading takeMeter (int s)
+    {
+        auto& p = slots[(size_t) s];
+        MeterReading r;
+        double sl = 0.0, sr = 0.0;
+        const uint32_t head = p.mHead.load (std::memory_order_acquire);
+        uint32_t tail = p.mTail.load (std::memory_order_relaxed);
+        for (; tail != head; ++tail)
+        {
+            const auto& m = p.mRing[tail & (ParamSlot::kMeterRing - 1)];
+            r.peakL = std::max (r.peakL, m.pl);
+            r.peakR = std::max (r.peakR, m.pr);
+            sl += m.sl;
+            sr += m.sr;
+            r.frames += m.frames;
+        }
+        p.mTail.store (tail, std::memory_order_release);
+        if (r.frames > 0)
+        {
+            r.rmsL = std::sqrt (sl / (double) r.frames);
+            r.rmsR = std::sqrt (sr / (double) r.frames);
+        }
+        return r;
+    }
 
     // Not while driven.
     void setSampleRate (double sr) { rate = sr; }
@@ -750,6 +808,24 @@ private:
         }
     }
 
+    // Audio thread: writes one record for a track's block. Wait-free, no allocation.
+    void publishMeter (int s, const MeterAcc& a, int n)
+    {
+        auto& p = slots[(size_t) s];
+        const uint32_t h = p.mHead.load (std::memory_order_relaxed);
+        if (h - p.mTail.load (std::memory_order_acquire) >= ParamSlot::kMeterRing) { p.meterDrops.fetch_add (1, std::memory_order_relaxed); return; }
+        p.mRing[h & (ParamSlot::kMeterRing - 1)] = ParamSlot::MeterRec { a.pl, a.pr, a.sl, a.sr, (uint32_t) n };
+        p.mHead.store (h + 1, std::memory_order_release);
+    }
+    struct MeterScope
+    {
+        Engine& e;
+        int slot, n;
+        bool on;
+        MeterAcc acc;
+        ~MeterScope() { if (on) e.publishMeter (slot, acc, n); }
+    };
+
     double* busL (size_t ti) { return busIn.data() + ti * 2 * kMaxBlock; }
     double* busR (size_t ti) { return busIn.data() + ti * 2 * kMaxBlock + kMaxBlock; }
 
@@ -798,6 +874,7 @@ private:
             }
             auto& s = st[(size_t) tr.slot];
             const float tgG = tg.gain[tr.slot], tgP = tg.pan[tr.slot];
+            MeterScope meter { *this, tr.slot, n, useInserts, {} }; // MX-1 cp1: post-fader level, published when the track is done
             if (tr.routed)
             {
                 // Routed path (DAW-CARRY-2b): sources + bus input -> pan -> polarity -> inserts (pre-fader) -> pre sends ->
@@ -842,6 +919,7 @@ private:
                     const float k = s.gain * tr.folderGain;
                     tl[i] *= k;
                     tr2[i] *= k;
+                    meter.acc.add (tl[i], tr2[i]);
                 }
                 for (auto& sd : tr.sends)
                     if (sd.post && sd.to > (int) ti && sd.to < (int) g->tracks.size())
@@ -889,8 +967,10 @@ private:
                         const float d = tgG - s.gain;
                         s.gain = d > step ? s.gain + step : (d < -step ? s.gain - step : tgG);
                     }
-                    L[i] += tl[i] * s.gain;
-                    R[i] += tr2[i] * s.gain;
+                    const double ol = (double) tl[i] * s.gain, orr = (double) tr2[i] * s.gain;
+                    L[i] += ol;
+                    R[i] += orr;
+                    meter.acc.add (ol, orr);
                 }
                 continue;
             }
@@ -908,15 +988,26 @@ private:
                     panGains (s.pan, s.pl, s.pr);
                 }
                 const float v = mono[i] * s.gain;
-                L[i] += v * s.pl;
-                R[i] += v * s.pr;
+                double ml = v * s.pl, mr = v * s.pr;
                 // Stereo audio keeps its image: the pan control is a balance (the louder side stays at unity), so centre,
                 // unity gain and unity clip gain give back the decoded samples bit for bit.
                 if (stereo)
                 {
-                    L[i] += sl[i] * s.gain * (s.pan > 0.0f ? 1.0f - s.pan : 1.0f);
-                    R[i] += sr[i] * s.gain * (s.pan < 0.0f ? 1.0f + s.pan : 1.0f);
+                    L[i] += v * s.pl; // same additions in the same order as before the meter: the mix stays bit-exact
+                    R[i] += v * s.pr;
+                    const double al = sl[i] * s.gain * (s.pan > 0.0f ? 1.0f - s.pan : 1.0f);
+                    const double ar = sr[i] * s.gain * (s.pan < 0.0f ? 1.0f + s.pan : 1.0f);
+                    L[i] += al;
+                    R[i] += ar;
+                    ml += al;
+                    mr += ar;
                 }
+                else
+                {
+                    L[i] += v * s.pl;
+                    R[i] += v * s.pr;
+                }
+                meter.acc.add (ml, mr);
             }
         }
     }
@@ -1333,6 +1424,15 @@ public:
         owned.erase (std::remove_if (owned.begin(), owned.end(),
                                      [&] (const std::unique_ptr<Graph>& g) { return g->applied.load() && g->gen != c && g->gen != o; }),
                      owned.end());
+    }
+
+    // MX-1 cp1: the post-fader level of every track since the previous call (control thread; reads what the audio thread published).
+    std::vector<std::pair<std::string, MeterReading>> takeMeters()
+    {
+        std::vector<std::pair<std::string, MeterReading>> out;
+        out.reserve (model.size());
+        for (auto& [id, slot] : model) out.emplace_back (id, engine.takeMeter (slot));
+        return out;
     }
 
     size_t ownedGraphs() const { return owned.size(); }

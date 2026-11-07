@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <functional>
+#include <map>
 #include <new>
 #include <thread>
 
@@ -867,6 +868,80 @@ static void testNullTests()
     }
 }
 
+// ---- MX-1 cp1: per-track post-fader peak and RMS match an offline reference ----
+static double dbOf (double v) { return v > 1.0e-9 ? 20.0 * std::log10 (v) : -180.0; }
+
+static void testTrackMeters()
+{
+    std::printf ("MX-1 cp1: per-track peak/RMS reports match the offline reference within 0.1 dB, any block size\n");
+    auto make = [] (bool withA, bool withB) {
+        GraphSpec g; g.master = 1.0f;
+        if (withB) { TrackSpec b = track ("b", 0.6f, 0.4f, { sine (0, 400000, 1700.0f, 0.3f) }); b.outTo = "g"; b.invert = true; g.tracks.push_back (b); }
+        if (withA) g.tracks.push_back (track ("a", 0.7f, -0.5f, { sine (0, 400000, 440.0f, 0.5f) }));
+        TrackSpec bus = track ("g", 1.0f, 0.0f, {}); g.tracks.push_back (bus);
+        return g;
+    };
+    const int frames = 48000;
+    // Reference: each track rendered alone, the level measured from the engine's output itself.
+    struct Ref { double pl, pr, rl, rr; };
+    auto reference = [&] (bool a, bool b) {
+        Engine e; e.setSampleRate (48000.0); Controller c (e);
+        CHECK (c.setGraph (make (a, b)).empty(), "reference graph");
+        c.play (0);
+        const Out o = renderAll (e, frames, 512);
+        Ref r { 0, 0, 0, 0 };
+        for (int i = 0; i < frames; ++i)
+        {
+            r.pl = std::max (r.pl, (double) std::fabs (o.l[(size_t) i])); r.pr = std::max (r.pr, (double) std::fabs (o.r[(size_t) i]));
+            r.rl += (double) o.l[(size_t) i] * o.l[(size_t) i]; r.rr += (double) o.r[(size_t) i] * o.r[(size_t) i];
+        }
+        r.rl = std::sqrt (r.rl / frames); r.rr = std::sqrt (r.rr / frames);
+        return r;
+    };
+    const Ref refA = reference (true, false), refB = reference (false, true);
+    for (int block : { 64, 480, 1024 })
+    {
+        Engine e; e.setSampleRate (48000.0); Controller c (e);
+        CHECK (c.setGraph (make (true, true)).empty(), "mixed graph");
+        CHECK (c.takeMeters().size() == 3, "one reading per track");
+        c.play (0);
+        std::map<std::string, MeterReading> got;
+        double sumL[3] = { 0, 0, 0 }; uint64_t fr[3] = { 0, 0, 0 };
+        const char* ids[3] = { "a", "b", "g" };
+        renderAll (e, frames, block, [&] (int f) {
+            if (f > 0 && (f / block) % 7 == 0) // drain at an irregular rate, as the 100 ms report does
+                for (auto& [id, r] : c.takeMeters())
+                {
+                    auto& m = got[id];
+                    m.peakL = std::max (m.peakL, r.peakL); m.peakR = std::max (m.peakR, r.peakR);
+                    for (int k = 0; k < 3; ++k) if (id == ids[k]) { sumL[k] += r.rmsL * r.rmsL * (double) r.frames; fr[k] += r.frames; }
+                }
+        });
+        for (auto& [id, r] : c.takeMeters())
+        {
+            auto& m = got[id];
+            m.peakL = std::max (m.peakL, r.peakL); m.peakR = std::max (m.peakR, r.peakR);
+            for (int k = 0; k < 3; ++k) if (id == ids[k]) { sumL[k] += r.rmsL * r.rmsL * (double) r.frames; fr[k] += r.frames; }
+        }
+        const double rmsA = std::sqrt (sumL[0] / (double) fr[0]), rmsB = std::sqrt (sumL[1] / (double) fr[1]), rmsG = std::sqrt (sumL[2] / (double) fr[2]);
+        std::printf ("  block %4d: a peakL %.2f dB (ref %.2f) rmsL %.2f dB (ref %.2f); b peakR %.2f dB (ref %.2f); bus rmsL %.2f dB (ref %.2f)\n",
+                     block, dbOf (got["a"].peakL), dbOf (refA.pl), dbOf (rmsA), dbOf (refA.rl), dbOf (got["b"].peakR), dbOf (refB.pr), dbOf (rmsG), dbOf (refB.rl));
+        CHECK (fr[0] == (uint64_t) frames && fr[1] == (uint64_t) frames, "every played frame is reported exactly once");
+        CHECK (std::fabs (dbOf (got["a"].peakL) - dbOf (refA.pl)) < 0.1 && std::fabs (dbOf (got["a"].peakR) - dbOf (refA.pr)) < 0.1, "plain track peak within 0.1 dB");
+        CHECK (std::fabs (dbOf (rmsA) - dbOf (refA.rl)) < 0.1, "plain track RMS within 0.1 dB");
+        CHECK (std::fabs (dbOf (got["b"].peakR) - dbOf (refB.pr)) < 0.1 && std::fabs (dbOf (got["b"].peakL) - dbOf (refB.pl)) < 0.1, "routed track peak within 0.1 dB");
+        CHECK (std::fabs (dbOf (rmsB) - dbOf (refB.rl)) < 0.1, "routed track RMS within 0.1 dB");
+        CHECK (std::fabs (dbOf (rmsG) - dbOf (refB.rl)) < 0.1 && std::fabs (dbOf (got["g"].peakL) - dbOf (refB.pl)) < 0.1, "group bus meters what it carries");
+        CHECK (e.slot (0).meterDrops.load() + e.slot (1).meterDrops.load() + e.slot (2).meterDrops.load() == 0, "no record dropped");
+    }
+    {
+        Engine e; e.setSampleRate (48000.0); Controller c (e);
+        CHECK (c.setGraph (make (true, false)).empty(), "idle graph");
+        renderAll (e, 4800, 256); // transport stopped
+        for (auto& [id, r] : c.takeMeters()) CHECK (r.frames == 0 && r.peakL == 0.0f, "stopped transport reports no audio");
+    }
+}
+
 int main (int argc, char** argv)
 {
     if (argc >= 3 && std::string (argv[1]) == "soak") { soak (std::atoi (argv[2])); return 0; }
@@ -892,6 +967,7 @@ int main (int argc, char** argv)
     testSwitchesClickFree();
     testBadOutputGuard();
     testNullTests();
+    testTrackMeters();
     std::printf (gFailed == 0 ? "ALL PASSED\n" : "%d FAILED\n", gFailed);
     return gFailed == 0 ? 0 : 1;
 }

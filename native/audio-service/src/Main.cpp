@@ -1217,6 +1217,7 @@ public:
     bool retainTestRecording = true; // hash fixtures retain pulled samples; long soaks use the production queue
     bool unplugged = false; // simulated, test hook only
     mmrt::Engine* rt = nullptr; // graph, transport, mixing (RtEngine.h); outlives the device
+    mmrt::Controller* ctl = nullptr; // control-thread owner of the track model (MX-1 meters); set once at start
     bool fallbackToNull = true; // device lost -> keep the clock running on the null device instead of stopping
     juce::String master { "audio" };
 
@@ -1743,6 +1744,22 @@ public:
                 auto m = makeObject();
                 put (m, "outputPeak", (double) outPeak.exchange (0.0f));
                 put (m, "inputPeak", (double) inPeak.exchange (0.0f));
+                if (ctl != nullptr) // MX-1 cp1: post-fader peak and RMS per track since the previous report (whole blocks, RT-safe)
+                {
+                    juce::Array<juce::var> list;
+                    for (auto& [tid, r] : ctl->takeMeters())
+                    {
+                        if (r.frames == 0) continue; // nothing played: the UI shows silence
+                        auto t = makeObject();
+                        put (t, "id", juce::String (tid));
+                        put (t, "peakL", (double) r.peakL);
+                        put (t, "peakR", (double) r.peakR);
+                        put (t, "rmsL", r.rmsL);
+                        put (t, "rmsR", r.rmsR);
+                        list.add (t);
+                    }
+                    m.getDynamicObject()->setProperty ("tracks", list);
+                }
                 sendJson (h, eventMsg ("meters", m));
             }
             if (device != nullptr && now - lastStats > 250)
@@ -2117,6 +2134,7 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
     mmrt::OfflineRender offline; // at most one offline render at a time; its own Engine, so playback is never touched
     Engine engine;
     engine.rt = rt;
+    engine.ctl = &ctl;
     engine.testHooks = testHooks;
     engine.instrumentsEnabled = testHooks || instruments;
     engine.retainTestRecording = ! streamTestRecording;
