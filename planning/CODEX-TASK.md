@@ -1,13 +1,13 @@
 ﻿## STATE (updated 2026-11-07 by Claude)
-Last commit: (see git log) UX-extensible-ui-architecture SE-7 Focus mode (view.focusMode, key F video scope, shared/focusMode.ts, test/focusMode.test.ts 3/3, uiReachability+commands 24/24 with fixture regenerated, typecheck clean)
-Done: SE-7 Focus mode (hides left/right/bottom + mixer, restores exact snapshot; per mode ref in App; music scope has no F binding yet); cp5 (reachability test, 4/4; command registry shared/commands.ts + store/commands.ts + Ctrl K + menuModel already exist, so cp1 and cp3 only need audit/gap-fill); cp2 (shared/toolbarModel.ts: ToolPriority, overflowOrder, registerToolbar; per-tool hide + "More" overflow already existed; Header still drops tail tools, wiring headerLayout to overflowOrder is a small remaining item)
-Next action: cp4 panel registry (shared descriptor table over PANELS: id, default dock, min size, pop-out; saved layouts per studio/profile), then cp6 docs/design-system/extending.md, cp7 report; optionally feed overflowOrder into Header's headerLayout tools order.
+Last commit: (see git log) UX-extensible-ui-architecture cp4 panel registry, cp6 extending.md, report; full npm test 2621 (2620 pass, 0 fail, 1 skip), build and typecheck clean
+Done: all checkpoints cp1-cp7 and SE-7. Report planning/reports/UX-extensible-ui-architecture.md.
+Next action: none (task done). Small deferred items are listed in the report.
 Failing: none
-Files in progress (uncommitted): none of mine (planning/ files were dirty on entry)
+Files in progress (uncommitted): none of mine
 
 # Task
 
-Status: ready
+Status: done
 Model: sonnet
 Id: UX-extensible-ui-architecture
 Release: 1.6.8
