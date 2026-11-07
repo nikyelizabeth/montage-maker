@@ -1,29 +1,33 @@
 ﻿## STATE (updated 2026-11-07 by Claude)
-Last commit: see git log (cp2 batch 2 + docs)
-Done: cp1 tokens; cp2 partial (24 components in src/renderer/src/ui/, uiLibrary test 10/10, ts-hooks loads .tsx via rolldown/utils); cp3 docs/design-system/README.md written (gallery NOT done). Task 3434 split: remainder is planning/queue/3434b-UX-component-library-and-tokens-b.md (Fader, Knob, Combobox, Toolbar overflow, Menu, gallery, migration, screenshots, report).
-Next action: set Status done for this task (partial) and let the runner promote 3434b; nothing else in this file to do.
+Last commit: (checkpoint 1 commit below)
+Done: 1 (Fader, Knob, Combobox, Menu/MenuList/ContextMenu, Toolbar in src/renderer/src/ui/Controls.tsx; uiLibrary 12/12, typecheck clean)
+Next action: checkpoint 2 - write planning/app/checks/ui-gallery.mjs (model on components/music/Gallery.tsx) and run via planning/hw.ps1 check.
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: done
+Status: ready
 Model: sonnet
-Id: UX-component-library-and-tokens
+Id: UX-component-library-and-tokens-b
 Release: 1.6.8
 Lane: A
 Size: large
-Depends: UX-audit-and-feature-inventory
-Owns: src/renderer (shared components, tokens), docs/design-system, test/
+Depends: UX-component-library-and-tokens
+Owns: src/renderer/src/ui, src/renderer/src/components (migration only), docs/design-system, test/uiLibrary.test.ts, planning/app/checks
 Must-not-touch: native/ audio callback code, export pipeline behaviour
 
 ## Goal
-Owner directive 2026-11-07 (section 1). One design family: a shared, documented component library on shared tokens, used by every later design task. 3435h slice A then builds the theme engine on these tokens (do not duplicate).
+Finish what 3434 (UX-component-library-and-tokens) did not: remaining components, harness gallery, migration of the top duplicates, screenshots, report. Done so far (see git log, docs/design-system/README.md): single-source tokens (src/shared/designTokens.ts -> ui/tokens.css via `npm run ui:tokens`), and in src/renderer/src/ui: Button, IconButton, Switch, Checkbox, RadioGroup, Tabs, SegmentedControl, Dialog, Badge, Card, ProgressBar, ErrorNotice, Skeleton, CounterDisplay, TextField, SearchField, Select, Slider, Section, InspectorRow, ListRow, Tooltip, Popover, ToastStack; test/uiLibrary.test.ts renders them with react-dom/server (test/ts-hooks.mjs loads .tsx).
 
 ## Checkpoints
-1. Tokens: colour roles (surfaces levels, text, accents incl. Mirage Pink #FF4F9A / Violet #9B7BFF, track/clip palette incl. colour-blind-safe set, state colours), type scale (Inter / Space Grotesk / Share Tech Mono counter), spacing, radii, borders, shadows, motion (durations/easings, reduce-motion aware), hit-target and font minimums, density (compact/normal). Single source; CSS variables generated.
-2. Components with all states (hover, active, selected, focus-visible, disabled, loading, error): Button (primary/secondary/ghost/danger/icon), IconButton, Toggle/Switch, Checkbox, Radio, Slider + Fader + Knob (fine-adjust, double-click reset, value readout), Select/Dropdown, Combobox, TextField, SearchField, Tabs, SegmentedControl, Toolbar + ToolbarGroup with overflow, Menu/ContextMenu, Tooltip with shortcut hint, Popover, Dialog/Sheet, Toast, ProgressBar/Ring, Badge, Card, Panel/Section (collapsible), Inspector rows, ListRow, EmptyState, ErrorNotice, Skeleton, CounterDisplay. Keyboard + aria built in. Taskbar-safe positioning for floating elements.
-3. Docs: docs/design-system/ (usage rules, do/don't, when to use which emphasis, examples) + a live component gallery page in the harness showing every component x state x theme.
-4. Migrate the highest-impact duplicates from UI-AUDIT.md (top 10) to the library without behaviour change; existing tests unchanged.
-5. Tests: component unit tests (states, keyboard, aria), gallery screenshots in all themes; raw-value lint (shared with 3435h slice D) passes for library code.
-6. Report planning/reports/UX-component-library-and-tokens.md; Status: done.
+1. Remaining components with the same state/aria/test standard: Fader and Knob (fine adjust with Shift, double-click reset, value readout, role=slider, aria-valuetext; reuse `stepValue`; match the mixer fader's +6 dB / unity travel from musicFaderTop), Combobox, Toolbar + ToolbarGroup with overflow (register through the shared registries), Menu / ContextMenu on `placePopover`. Done when: each has a uiLibrary test for roles, keyboard (rovingIndex/stepValue) and aria; `npm run typecheck` clean.
+2. Harness gallery page (planning/app/checks/ui-gallery.mjs, modelled on components/music/Gallery.tsx) showing every component x state x theme (dark, light, accents, compact density, reduce-motion). Done when: `planning/hw.ps1 check planning/app/checks/ui-gallery.mjs` passes and writes shots to planning/app/shots/ui-gallery-*.png with the text-clip check clean.
+3. Migrate the top 10 duplicates from planning/reports/UI-AUDIT.md section 1 without behaviour change (start with the `.modal-backdrop`/`.modal` dialogs in ProjectProtection, ProtectionDialogs, LibraryView, LibraryTransfer, RenderDialog -> `Dialog`; checkbox toggles -> `Switch` only where the label already says on/off; the five tab strips -> `Tabs`; `.mu-toggle` -> `Switch`). Done when: existing tests unchanged and passing, the related harness checks still pass, `npm run ui:audit` shows fewer distinct button/dialog implementations (quote before/after).
+4. Docs: update docs/design-system/README.md (remove "not yet" items; add gallery screenshots via `npm run help:shot`), add new components to planning/reports/UI-FEATURE-INVENTORY.md if they add commands; `npm run docs:map`.
+5. Full `npm test`, `npm run build`, typecheck; report planning/reports/UX-component-library-and-tokens.md; Status: done; CODEX-LOG line.
+
+## Manager decisions (already made)
+- Native `<select>`, `<input type=range>` and `<input type=checkbox>` stay the base of Select/Slider/Checkbox (keyboard and OS behaviour for free); only Fader/Knob are custom.
+- Fonts (Inter, Space Grotesk, Share Tech Mono) are font-family stacks with system fallbacks; bundling font files needs a licence note in docs/DEPENDENCIES.md first (all three are OFL) and is a separate small step inside this task.
+- Colours stay in styles.css/appearance.ts until 3435h slice A; the library only reads variables.

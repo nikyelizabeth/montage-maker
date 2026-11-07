@@ -5,7 +5,7 @@ import { createElement as h } from 'react'
 import { renderToStaticMarkup as html } from 'react-dom/server'
 import {
   Button, IconButton, Switch, Checkbox, RadioGroup, Tabs, SegmentedControl, Dialog, Badge, ProgressBar, ErrorNotice, CounterDisplay,
-  TextField, SearchField, Select, Slider, Section, InspectorRow, ListRow, Tooltip, ToastStack, rovingIndex, tipText, stepValue
+  TextField, SearchField, Select, Slider, Section, InspectorRow, ListRow, Tooltip, ToastStack, Fader, Knob, Combobox, Menu, MenuList, Toolbar, sliderKey, filterOptions, splitOverflow, rovingIndex, tipText, stepValue
 } from '../src/renderer/src/ui/index'
 
 test('Button states: disabled, loading (busy, blocked), selected (pressed), error, kinds', () => {
@@ -103,6 +103,52 @@ test('layout and popups: Section toggles expose aria-expanded, ListRow is a butt
   assert.match(toasts, /role="alert"/)
   assert.match(toasts, /role="status"/)
   assert.match(html(h(Tooltip, { text: 'Play', shortcut: 'Space', children: h('span', {}, 'x') })), /ui-tooltip-anchor/)
+})
+
+test('Fader and Knob: role=slider, aria-valuetext, unity at 0.75 of travel, keys via sliderKey', () => {
+  const f = html(h(Fader, { label: 'Master', db: 0, onChange: () => {} }))
+  assert.match(f, /role="slider"/)
+  assert.match(f, /aria-orientation="vertical"/)
+  assert.match(f, /aria-valuenow="75"/)
+  assert.match(f, /aria-valuetext="\+?0\.0 dB"/)
+  assert.match(html(h(Fader, { label: 'M', db: 6, onChange: () => {} })), /aria-valuenow="100"/)
+  assert.match(html(h(Fader, { label: 'M', db: -Infinity, onChange: () => {} })), /aria-valuetext="-inf dB"/)
+  assert.match(html(h(Fader, { label: 'M', db: 0, disabled: true, onChange: () => {} })), /aria-disabled="true"/)
+  const k = html(h(Knob, { label: 'Pan', value: 0, min: -1, max: 1, step: 0.1, format: (v: number) => `P${v}`, onChange: () => {} }))
+  assert.match(k, /role="slider"/)
+  assert.match(k, /aria-valuetext="P0"/)
+  assert.equal(sliderKey('ArrowUp', false, 0.5, 0, 1, 0.01), 0.51)
+  assert.equal(sliderKey('ArrowUp', true, 0.5, 0, 1, 0.01), 0.501)
+  assert.equal(sliderKey('PageDown', false, 0.5, 0, 1, 0.01), 0.4)
+  assert.equal(sliderKey('Home', false, 0.5, 0, 1, 0.01), 0)
+  assert.equal(sliderKey('End', false, 0.5, 0, 1, 0.01), 1)
+  assert.equal(sliderKey('Enter', false, 0.5, 0, 1, 0.01, 0.75), 0.75)
+  assert.equal(sliderKey('a', false, 0.5, 0, 1, 0.01), null)
+})
+
+test('Combobox, Menu and Toolbar: roles, aria, filtering, overflow split', () => {
+  const c = html(h(Combobox, { label: 'Font', value: 'b', options: [{ value: 'a', label: 'Alpha' }, { value: 'b', label: 'Beta' }], onChange: () => {} }))
+  assert.match(c, /role="combobox"/)
+  assert.match(c, /aria-expanded="false"/)
+  assert.match(c, /value="Beta"/)
+  assert.deepEqual(filterOptions([{ label: 'Alpha' }, { label: 'Beta' }], ' AL '), [{ label: 'Alpha' }])
+  assert.equal(filterOptions([{ label: 'x' }], '').length, 1)
+  const m = html(h(MenuList, { label: 'Clip', onClose: () => {}, entries: [{ id: 'a', label: 'Split', shortcut: 'S' }, { id: 's', separator: true }, { id: 'b', label: 'Delete', disabled: true, danger: true }, { id: 'c', label: 'Loop', checked: true }] }))
+  assert.match(m, /role="menu"/)
+  assert.match(m, /role="separator"/)
+  assert.match(m, /role="menuitemcheckbox"/)
+  assert.match(m, /aria-checked="true"/)
+  assert.match(m, /aria-disabled="true"/)
+  assert.equal((m.match(/tabindex="0"/g) ?? []).length, 1)
+  assert.match(html(h(Menu, { label: 'More', trigger: 'x', entries: [] })), /aria-haspopup="menu"/)
+  const t = html(h(Toolbar, { label: 'Edit', items: [{ id: 'a', label: 'Cut', shortcut: 'X', pressed: true }, { id: 'b', label: 'Copy' }] }))
+  assert.match(t, /role="toolbar"/)
+  assert.match(t, /aria-label="Cut"/)
+  assert.match(t, /title="Cut \(X\)"/)
+  assert.equal((t.match(/tabindex="0"/g) ?? []).length, 1)
+  assert.equal(splitOverflow([30, 30, 30], 100, 40), 3)
+  assert.equal(splitOverflow([30, 30, 30], 80, 40), 1)
+  assert.equal(splitOverflow([30, 30], 20, 40), 0)
 })
 
 test('raw-value lint: ui.css uses tokens only (no colour literals, no px except 0)', () => {
