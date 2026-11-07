@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { Dialog } from '../ui/Dialog'
 import { designLayout, designRects, toDesign, validateDesign } from '../../../shared/montage/layouts'
 import type { Design, LayoutRef } from '../../../shared/montage/model'
 import { MAX_PANELS, type LayoutPreset } from '../../../shared/types'
@@ -162,9 +163,27 @@ export function LayoutDesigner({ initial, W, H, presets, onPresets, onApply, onC
   const canSplit = picked.some((i) => design.cells[i] && (design.cells[i].cs > 1 || design.cells[i].rs > 1))
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal layout-designer" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.key === 'Escape' && onClose()}>
-        <h2>Design a layout</h2>
+    <Dialog
+      title="Design a layout"
+      size="L"
+      onClose={onClose}
+      actions={
+        <>
+          <button onClick={onClose} title="Close the designer without changing the layout">
+            Cancel
+          </button>
+          <button
+            className="primary"
+            disabled={!!error}
+            title={error ? 'Fix the problem shown above first' : 'Use this design as the montage layout'}
+            onClick={() => onApply(designLayout(design))}
+          >
+            Use this layout
+          </button>
+        </>
+      }
+    >
+      <div className="layout-designer">
         <p className="muted small">
           Click panels to select them (Ctrl or Shift for several). Drag the dividers to resize rows and columns, or focus one and use the arrow keys.
         </p>
@@ -305,7 +324,12 @@ export function LayoutDesigner({ initial, W, H, presets, onPresets, onApply, onC
             placeholder="Preset name"
             aria-label="Preset name"
             title="Name for saving this design as a layout preset (up to 40 characters); an existing preset with the same name is replaced"
-            value={name} maxLength={40} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && savePreset()} />
+            value={name} maxLength={40} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault()
+                savePreset()
+              }
+            }} />
           <button
             disabled={!name.trim() || !!error}
             title={error ? 'Fix the problem shown above first' : !name.trim() ? 'Type a name first' : 'Save this design so it appears in the layout gallery of every project'}
@@ -329,20 +353,7 @@ export function LayoutDesigner({ initial, W, H, presets, onPresets, onApply, onC
           )}
         </div>
 
-        <div className="modal-actions">
-          <button onClick={onClose} title="Close the designer without changing the layout">
-            Cancel
-          </button>
-          <button
-            className="primary"
-            disabled={!!error}
-            title={error ? 'Fix the problem shown above first' : 'Use this design as the montage layout'}
-            onClick={() => onApply(designLayout(design))}
-          >
-            Use this layout
-          </button>
-        </div>
       </div>
-    </div>
+    </Dialog>
   )
 }
