@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-07 by Claude)
 Last commit: see git log (UX-ui-qa-gate-d cp1 drivers)
-Done: cp1 (drivers() in qa-ui-harness.mjs: popout-dock-restore + undo-redo add title / add transition / clip volume all pass via `--matrix=smoke --drivers-only`; new flag --drivers-only)
-Next action: cp2 taskbar/work-area + uiScale 150 checks, then cp0 flake (diff bounding box of a failing pair), then cp3 full test + build + qa:ui + report planning/reports/UX-ui-qa-gate-d.md
+Done: cp1 (drivers() in qa-ui-harness.mjs: popout-dock-restore + undo-redo add title / add transition / clip volume all pass via `--matrix=smoke --drivers-only`; new flag --drivers-only); cp2 (taskbarAndScale(): window moved/resized via window.moveTo/resizeTo into a 1280x720 corner of the work area, popups inside; uiScale 150 via Preferences > Accessibility, 12 surfaces layout pass)
+Next action: cp0 flake (diff bounding box of a failing pair; run pr twice), then cp3 full test + build + qa:ui + report planning/reports/UX-ui-qa-gate-d.md
 Failing: none known
 Files in progress (uncommitted): planning/CODEX-LOG.md, planning/app/checks/ux-click-count.mjs, queue/3435h5b deletion, Testing/ (all pre-existing, not mine, not committed)
 

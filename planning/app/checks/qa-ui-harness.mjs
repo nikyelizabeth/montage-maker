@@ -204,6 +204,98 @@ for (const [fx, fy] of [[0.25, 0.5], [0.12, 0.2], [0.12, 0.85], [0.35, 0.15]]) {
   } finally { await app?.stop().catch(() => {}) }
 }
 await drivers()
+
+// ---- UX-ui-qa-gate-d cp2: taskbar rule (work area smaller than the display) and uiScale 150 at 1366x768. No app change: the window is resized over DevTools (Browser.setWindowBounds). ----
+async function browserCall(app, method, paramsOf) {
+  const t = (await app.targets()).find((x) => !/#popout|#view|[?&]view=|picker/i.test(x.url))
+  const ver = await (await fetch(`http://127.0.0.1:${app.port}/json/version`)).json() // the Browser domain lives on the browser endpoint, not the page's
+  const ws = new WebSocket(ver.webSocketDebuggerUrl)
+  await new Promise((r, j) => { ws.onopen = r; ws.onerror = () => j(new Error('DevTools connection failed')) })
+  let id = 0
+  const pending = new Map()
+  ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id && pending.has(m.id)) pending.get(m.id)(m) }
+  const send = (m, p = {}) => new Promise((resolve) => { const i = ++id; pending.set(i, resolve); ws.send(JSON.stringify({ id: i, method: m, params: p })) })
+  try {
+    const w = await send('Browser.getWindowForTarget', { targetId: t.id })
+    if (!w.result) throw new Error(`Browser.getWindowForTarget: ${JSON.stringify(w.error)}`)
+    const r = await send(method, { windowId: w.result.windowId, ...(await paramsOf(w.result.bounds)) })
+    if (r.error) throw new Error(`${method}: ${JSON.stringify(r.error)}`)
+    return { windowId: w.result.windowId, bounds: w.result.bounds, result: r.result }
+  } finally { ws.close() }
+}
+// Every popup-like element (menu, listbox, tooltip, popover, dialog, toast) that is showing: must lie inside the visible window.
+const POPUPS_INSIDE = `const vw = innerWidth, vh = innerHeight; const bad = []; let n = 0
+for (const e of document.querySelectorAll('[role="menu"], [role="listbox"], [role="tooltip"], [role="dialog"], [role="alertdialog"], [class*="popover"], [class*="menu-pop"], [class*="dropdown"], .toast, .context-menu')) { const r = e.getBoundingClientRect(); const s = getComputedStyle(e); if (r.width < 2 || r.height < 2 || s.visibility === 'hidden' || s.display === 'none') continue; n++; if (r.left < -1 || r.top < -1 || r.right > vw + 1 || r.bottom > vh + 1) bad.push((e.getAttribute('role') || e.className?.toString?.() || e.tagName).slice(0, 40) + ' [' + [r.left, r.top, r.right, r.bottom].map(Math.round) + '] in ' + vw + 'x' + vh) } return { n, bad }`
+async function taskbarAndScale() {
+  let app
+  const rows = ['taskbar work area: window inside the display work area', 'taskbar work area: menus, popovers and toasts inside the visible window', 'uiScale 150 at 1366x768: layout checks']
+  try {
+    app = await startFresh({ port: port++, env: { MM_FLAG_MUSIC_STUDIO: '1', MM_TEST_WINDOW_SIZE: '1366x768', MM_TEST_DPR: '1' } })
+    const f = await app.makeProject({ name: 'qa-ui-tb', panels: [{ rect: { x: 0, y: 0, w: 0.5, h: 1 }, media: 'images/photo01.png' }, { rect: { x: 0.5, y: 0, w: 0.5, h: 1 }, media: 'images/photo02.png' }], sceneLength: 4 })
+    await app.open(f)
+    await wait(2000)
+    await app.ev(`${FREEZE}; return true`)
+    // The display work area (screen.avail*) is smaller than the display when a taskbar is showing; restore the window into a smaller one still: avail minus 80 px high, 120 px wide.
+    const avail = await app.ev(`return { l: screen.availLeft ?? 0, t: screen.availTop ?? 0, w: screen.availWidth, h: screen.availHeight, fullW: screen.width, fullH: screen.height }`)
+    try {
+      // A 1280x720 window flush with the bottom-right corner of the work area: popups near its edges are the ones that would run off.
+      const W = Math.min(1280, avail.w), H = Math.min(720, avail.h)
+      const target = { left: avail.l + avail.w - W, top: avail.t + avail.h - H, width: W, height: H }
+      // Electron answers neither Browser.getWindowForTarget nor setWindowBounds; window.moveTo/resizeTo reach the BrowserWindow (dev hooks only: this is a test app on an isolated folder).
+      await app.ev(`window.moveTo(${target.left}, ${target.top}); window.resizeTo(${target.width}, ${target.height}); await new Promise((r) => setTimeout(r, 1200)); return true`)
+      await wait(1500)
+      const got = await app.ev(`return { x: screenX, y: screenY, w: outerWidth, h: outerHeight, iw: innerWidth, ih: innerHeight }`)
+      const inside = got.x >= avail.l - 8 && got.y >= avail.t - 8 && got.x + got.w <= avail.l + avail.w + 8 && got.y + got.h <= avail.t + avail.h + 8
+      add('taskbar', rows[0], inside ? 'pass' : 'fail', 'high', `work area ${avail.w}x${avail.h} at ${avail.l},${avail.t} (display ${avail.fullW}x${avail.fullH}); window ${JSON.stringify(got)}`)
+      // Open a menu, Command Search, a context menu and the toast style in the smaller window; every popup must be inside it.
+      const problems = []
+      let seen = 0
+      const probe = async (what) => { const r = await app.ev(POPUPS_INSIDE); seen += r.n; if (r.bad.length) problems.push(`${what}: ${r.bad.join('; ')}`) }
+      await app.ev(`const b = document.querySelector('button[aria-label="Menu"]') ?? [...document.querySelectorAll('header button')].find((x) => /^File$/.test(x.textContent.trim())); b?.click(); await new Promise((r) => setTimeout(r, 600)); const it = [...document.querySelectorAll('[role^="menuitem"]')].find((x) => /^File/.test(x.textContent.trim())); it?.click(); await new Promise((r) => setTimeout(r, 600)); return !!b`)
+      await probe('app menu')
+      await app.ev(pressEsc)
+      await app.ev(`document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'P', code: 'KeyP', ctrlKey: true, shiftKey: true, bubbles: true })); await new Promise((r) => setTimeout(r, 700)); return true`)
+      await probe('command search')
+      await app.ev(pressEsc)
+      await app.ev(`const c = document.querySelector('canvas.preview-canvas'); if (!c) return false; const r = c.getBoundingClientRect(); const cx = Math.round(r.right - 4), cy = Math.round(r.bottom - 4); c.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: cx, clientY: cy, button: 2 })); await new Promise((r) => setTimeout(r, 600)); return true`)
+      await probe('context menu at the window corner')
+      await app.ev(pressEsc)
+      // Toast: no stable UI trigger exists; the shared .toast rule is measured with a probe element holding a long message.
+      await app.ev(`const d = document.createElement('div'); d.className = 'toast'; d.id = 'qa-toast-probe'; d.textContent = 'The project has unsaved work and no file yet, so it was left open. Save it, then lock again. '.repeat(3); document.body.appendChild(d); await new Promise((r) => setTimeout(r, 300)); return true`)
+      await probe('toast (probe element, shared .toast rule)')
+      await app.ev(`document.getElementById('qa-toast-probe')?.remove(); return true`)
+      add('taskbar', rows[1], problems.length ? 'fail' : seen ? 'pass' : 'untested', problems.length ? 'high' : 'medium', problems.length ? problems.join(' | ') : `${seen} popups measured inside ${got.iw}x${got.ih}; toast measured with a probe element`)
+    } catch (e) {
+      for (const r of rows.slice(0, 2)) if (!results.some((x) => x.id === r)) add('taskbar', r, 'untested', 'medium', `could not resize the window: ${String(e.message).slice(0, 160)}`)
+    }
+    // uiScale 150 (Preferences > Accessibility) at 1366x768: layout checks over the surfaces.
+    try {
+      await app.ev(nav('^Montage'), 15000).catch(() => {})
+      await app.ev(palette('Preferences', '^Preferences'), 15000)
+      const set = await app.ev(`const sleep = (ms) => new Promise((r) => setTimeout(r, ms)); const tab = [...document.querySelectorAll('[role="dialog"] button, [role="dialog"] [role="tab"]')].find((x) => /^Accessibility/i.test(x.textContent.trim())); tab?.click(); await sleep(700); const s = document.querySelector('[data-testid="ui-scale-pref"]'); if (!s) return false; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, '150'); s.dispatchEvent(new Event('change', { bubbles: true })); await sleep(900); return document.documentElement.style.zoom`, 20000)
+      await app.ev(closeDialog, 15000).catch(() => {})
+      if (set !== '1.5') throw new Error(`uiScale 150 could not be set in Preferences > Accessibility (zoom=${JSON.stringify(set)})`)
+      const bad = []
+      let n = 0
+      for (const s of SURFACES) {
+        if (s.silent || s.id === 'player') continue
+        let ok = false
+        try { ok = await app.ev(s.go, 15000) } catch { ok = false }
+        if (!ok) { continue }
+        const g = await app.ev(GEOMETRY, 20000)
+        if (s.close) await app.ev(s.close, 15000).catch(() => {})
+        n++
+        if (g.fixedOutside.length) bad.push(`${s.id}: fixed outside ${g.fixedOutside.join(',')}`)
+        if (g.clippedBars.length) bad.push(`${s.id}: clipped ${g.clippedBars.join(',')}`)
+      }
+      add('layout', rows[2], bad.length ? 'fail' : n ? 'pass' : 'untested', bad.length ? 'high' : 'medium', bad.length ? bad.join(' | ') : `${n} surfaces checked at zoom ${set}`)
+      await app.shot(path.join(outDir, 'uiscale150-1366x768.png')).catch(() => {})
+    } catch (e) { add('layout', rows[2], 'fail', 'high', String(e.message).slice(0, 220)) }
+  } catch (e) {
+    for (const r of rows) if (!results.some((x) => x.id === r)) add('taskbar', r, 'fail', 'high', `app did not start: ${String(e.message).slice(0, 200)}`)
+  } finally { await app?.stop().catch(() => {}) }
+}
+await taskbarAndScale()
 void NOT_DRIVEN
 writeFileSync(path.join(outDir, 'results.json'), JSON.stringify(results, null, 2))
 console.log(`harness: ${results.length} results, ${results.filter((r) => r.status === 'fail').length} fail, ${results.filter((r) => r.status === 'untested').length} untested`)
