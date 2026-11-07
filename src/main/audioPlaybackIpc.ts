@@ -17,6 +17,7 @@ import path from 'node:path'
 import { MAX_REF_LENGTH, RateGate, lengthInSamples, placeSequential, validateImportRequest, validateTransportRequest } from '../shared/audioPlayback'
 import { DEFAULT_RENDER_NAME, RENDER_CHANNELS, RENDER_FILE_FILTER, outputFileProblem, renderSpan, validateRenderRequest, wavSizeProblem } from '../shared/audioRender'
 import { testHooksOn } from '../shared/testHooks'
+import { FLAGS } from '../shared/startup'
 import { AudioRenderJobs, encryptedSink, plainSink } from './audioRender'
 import { notifyJobs, registerExternalJobs } from './jobs'
 import { freeBytes } from './work'
@@ -176,13 +177,15 @@ export function cancelRenders(): void {
 }
 
 const isTestHooks = (): boolean => testHooksOn(process.env, app.isPackaged)
+/** Instrument playback/export (DAW-D8c 7d-ii): on whenever the Music Studio is (the service gets `--instruments` then), or under test hooks. */
+const instrumentsOn = (): boolean => FLAGS.musicStudio || isTestHooks()
 
 export function registerAudioPlaybackIpc(handle: Handle): void {
   handle('audio:render:start', async (e, raw: unknown, refsRaw: unknown, requestRaw: unknown) => {
     const m = readMusic(raw)
     if (m.status !== 'ok') return { ok: false, error: 'This project has no editable music section.' }
-    // Test hooks only: MIDI/instrument tracks are rendered by the in-service instrument path; the audio graph sees an audio-only section.
-    const viaInstruments = isTestHooks() && !!m.section.midi?.clips.length
+    // MIDI/instrument tracks are rendered by the in-service instrument path; the audio graph sees an audio-only section.
+    const viaInstruments = instrumentsOn() && !!m.section.midi?.clips.length
     const section = viaInstruments ? audioOnlySection(m.section) : m.section
     const limitation = musicRenderRefusal(section)
     if (limitation) return { ok: false, error: limitation }
@@ -262,7 +265,7 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
     if (!refs) return { ok: false, error: entriesCount(refsRaw) > MAX_REFS ? 'Too many media references.' : 'Bad media references.' }
     // A new graph retires the instrument host (the service does the same on setGraph); play starts a fresh one.
     await live?.stop()
-    liveSection = isTestHooks() && hasInstrumentClips(m.section) ? m.section : null
+    liveSection = instrumentsOn() && hasInstrumentClips(m.section) ? m.section : null
     return s.sync(m.section, refs)
   }))
 
@@ -321,7 +324,7 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
     }
     if (!(await s.service.ensureStarted())) return { ok: false, error: 'The audio engine is not available.' }
     if (a.value.action === 'play') await s.service.request({ type: 'setTransportReports', hz })
-    const instruments = isTestHooks() && live && liveSection ? { live, section: liveSection } : null
+    const instruments = instrumentsOn() && live && liveSection ? { live, section: liveSection } : null
     if (instruments) {
       // Host first, then the transport: events are queued ahead of the MIDI clock before the first block plays.
       if (a.value.action === 'stop') await instruments.live.stop()

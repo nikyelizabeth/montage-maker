@@ -12,6 +12,7 @@ import { Mixer } from './Mixer'
 import { MusicInspector } from './MusicInspector'
 import { TransportBar } from './TransportBar'
 import { musicRenderRefusal } from '../../../../shared/music/availability'
+import { audioOnlySection } from '../../../../shared/music/instrumentScore'
 import { PianoRoll } from './PianoRoll'
 
 /**
@@ -59,7 +60,7 @@ export function MusicWorkspace({ music, view }: { music: unknown; view: Workspac
   const tempo = section?.tempoMap[0]?.bpm
   const sig = section?.timeSigMap[0]
   const ready = status.kind === 'ready'
-  const limitation = section ? musicRenderRefusal(section) : null
+  const limitation = section ? musicRenderRefusal(audioOnlySection(section)) : null
   const [syncError, setSyncError] = useState('')
   // The engine follows the section: after an edit (debounced) the clips are loaded and the graph is set, so play streams audio.
   useEffect(() => {
