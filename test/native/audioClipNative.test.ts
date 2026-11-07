@@ -146,6 +146,45 @@ test('clip: clip gain and fades follow the documented formulas (linear and equal
     }
   }))
 
+test('clip: gain envelope (MX-3) follows the documented rule bit-exactly, with clip gain and fades; bad envelopes are refused', { skip, timeout: 40000 }, () =>
+  withService(async (svc) => {
+    const pcm = fixture()
+    const LEN = 3000, GAIN = 0.5, FI = 100
+    const env: Array<[number, number]> = [[200, 1], [900, 0.25], [900, 2], [2000, 0], [2500, 0.75]]
+    const envAt = (k: number): number => {
+      if (k <= env[0]![0]) return Math.fround(env[0]![1])
+      let seg = 0
+      while (seg + 1 < env.length && k >= env[seg + 1]![0]) seg++
+      if (seg + 1 >= env.length) return Math.fround(env[env.length - 1]![1])
+      const a = Math.fround(env[seg]![1]), b = Math.fround(env[seg + 1]![1])
+      return Math.fround(a + ((b - a) * (k - env[seg]![0])) / (env[seg + 1]![0] - env[seg]![0]))
+    }
+    await stream(svc, 1, pcm)
+    const r = await play(svc, oneTrack([audio(1, 0, LEN, { gain: GAIN, fadeIn: FI, env })]), LEN + 100)
+    const at = (i: number): [number, number] | null => {
+      if (i >= LEN) return null
+      const fade = Math.fround(i < FI ? i / FI : 1)
+      const g = Math.fround(Math.fround(Math.fround(GAIN) * envAt(i)) * fade)
+      return [Math.fround(pcm[2 * i]! * g) + 0, Math.fround(pcm[2 * i + 1]! * g) + 0]
+    }
+    assert.equal(norm(r['checksum']), expected(LEN + 100, at))
+    // no envelope: unchanged from the plain clip-gain path (same checksum as before MX-3 would give)
+    const fresh = make()
+    try {
+      assert.equal(await fresh.ensureStarted(), true)
+      await stream(fresh, 1, pcm)
+      const plain = await play(fresh, oneTrack([audio(1, 0, LEN, { gain: GAIN })]), LEN + 100)
+      assert.equal(norm(plain['checksum']), expected(LEN + 100, (i) => (i < LEN ? [Math.fround(pcm[2 * i]! * 0.5), Math.fround(pcm[2 * i + 1]! * 0.5)] : null)))
+    } finally {
+      await fresh.stop()
+    }
+    const withSource = (source: object): GraphDescription => ({ tracks: [{ id: 't', clips: [{ start: 0, length: LEN, source }] }] }) as unknown as GraphDescription
+    for (const bad of [[], [[5, 1], [1, 1]], [[LEN + 1, 1]], [[0, 9]]]) {
+      const reply = await svc.request({ type: 'setGraph', graph: withSource({ kind: 'audio', handle: 1, env: bad }) })
+      assert.equal(reply.ok, false, JSON.stringify(bad))
+    }
+  }))
+
 test('clip: pan is a balance for stereo audio (the louder side stays at unity)', { skip, timeout: 30000 }, () =>
   withService(async (svc) => {
     const pcm = fixture()

@@ -284,7 +284,7 @@ bool parseGraph (const juce::var& v, mmrt::GraphSpec& out, juce::String& error)
             if (! intIn (c->getProperty ("start"), 0, mmrt::kMaxSample, cl.start)) { error = "clip start out of range"; return false; }
             if (! intIn (c->getProperty ("length"), 1, mmrt::kMaxSample, cl.length)) { error = "clip length out of range"; return false; }
             auto* s = c->getProperty ("source").getDynamicObject();
-            if (s == nullptr || ! onlyFields (s, "kind,freq,amp,handle,offset,loopFrames,gain,fadeIn,fadeOut,fadeInShape,fadeOutShape")) { error = "bad clip source"; return false; }
+            if (s == nullptr || ! onlyFields (s, "kind,freq,amp,handle,offset,loopFrames,gain,fadeIn,fadeOut,fadeInShape,fadeOutShape,env")) { error = "bad clip source"; return false; }
             const auto kind = s->getProperty ("kind").toString();
             if (kind == "sine") cl.source = mmrt::Source::Sine;
             else if (kind == "click") cl.source = mmrt::Source::Click;
@@ -302,6 +302,24 @@ bool parseGraph (const juce::var& v, mmrt::GraphSpec& out, juce::String& error)
                 if (s->hasProperty ("gain")) { if (! numIn (s->getProperty ("gain"), 0.0, mmrt::kMaxGain, d)) { error = "clip gain out of range"; return false; } cl.clipGain = (float) d; }
                 if (s->hasProperty ("fadeIn")) { if (! intIn (s->getProperty ("fadeIn"), 0, cl.length, cl.fadeIn)) { error = "fade longer than the clip"; return false; } }
                 if (s->hasProperty ("fadeOut")) { if (! intIn (s->getProperty ("fadeOut"), 0, cl.length, cl.fadeOut)) { error = "fade longer than the clip"; return false; } }
+                if (s->hasProperty ("env"))
+                {
+                    // MX-3 clip gain envelope: 1..kMaxEnv pairs [frame, linear gain], frames ascending inside the clip.
+                    const auto env = s->getProperty ("env");
+                    if (! env.isArray() || env.size() < 1 || env.size() > mmrt::Clip::kMaxEnv) { error = "bad clip envelope"; return false; }
+                    int64_t prev = 0;
+                    for (int e = 0; e < env.size(); ++e)
+                    {
+                        const auto pt = env[e];
+                        int64_t at = 0;
+                        double g = 0.0;
+                        if (! pt.isArray() || pt.size() != 2 || ! intIn (pt[0], 0, cl.length, at) || at < prev || ! numIn (pt[1], 0.0, mmrt::kMaxGain, g)) { error = "bad clip envelope point"; return false; }
+                        cl.envAt[e] = at;
+                        cl.envGain[e] = (float) g;
+                        prev = at;
+                    }
+                    cl.envCount = env.size();
+                }
                 for (int which = 0; which < 2; ++which)
                 {
                     const char* key = which == 0 ? "fadeInShape" : "fadeOutShape";
@@ -311,7 +329,7 @@ bool parseGraph (const juce::var& v, mmrt::GraphSpec& out, juce::String& error)
                     (which == 0 ? cl.fadeInEqualPower : cl.fadeOutEqualPower) = shape.toString() == "equalPower";
                 }
             }
-            else if (s->hasProperty ("handle") || s->hasProperty ("offset") || s->hasProperty ("loopFrames") || s->hasProperty ("gain") || s->hasProperty ("fadeIn") || s->hasProperty ("fadeOut") || s->hasProperty ("fadeInShape") || s->hasProperty ("fadeOutShape"))
+            else if (s->hasProperty ("handle") || s->hasProperty ("offset") || s->hasProperty ("loopFrames") || s->hasProperty ("gain") || s->hasProperty ("fadeIn") || s->hasProperty ("fadeOut") || s->hasProperty ("fadeInShape") || s->hasProperty ("fadeOutShape") || s->hasProperty ("env"))
             { error = "bad clip source"; return false; }
             if (s->hasProperty ("freq")) { if (! numIn (s->getProperty ("freq"), 1.0, 20000.0, d)) { error = "frequency out of range"; return false; } cl.freq = (float) d; }
             if (s->hasProperty ("amp")) { if (! numIn (s->getProperty ("amp"), 0.0, 1.0, d)) { error = "amplitude out of range"; return false; } cl.amp = (float) d; }

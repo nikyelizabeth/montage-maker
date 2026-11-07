@@ -12,6 +12,7 @@
  */
 import { MAX_SIG_EVENTS, MAX_TEMPO_EVENTS, SAMPLE_RATES, TempoMap, validateSync, type AnchorMode, type SigEvent, type SyncModel, type TempoEvent } from './timebase'
 import { isInt, isMusicId, isObj, isSample } from './check'
+import { checkEnvelope, readEnvelope, sliceEnvelope, type EnvPoint } from './clipEnvelope'
 import { chainProblem, type MusicInsert } from '../audioInserts'
 import { ChannelLayoutError, defaultLayout, defaultRouting, parseRoutingMatrix, type RoutingMatrix } from './channelLayout'
 import { validateAnalysisRefs, type AnalysisRef } from './analysis'
@@ -62,6 +63,8 @@ export interface MusicClip {
   gainDb: number
   fadeIn: number
   fadeOut: number
+  /** MX-3: gain envelope points (see clipEnvelope.ts); absent = none. Read it with `readEnvelope`, never trust it raw. */
+  gainEnv?: Array<{ at: number; db: number }>
   [unknown: string]: unknown
 }
 /** DAW-C7: a send from a track to an aux return. `post` taps after the fader (follows it); otherwise pre-fader (not moved by it). */
@@ -558,6 +561,8 @@ export type MusicCommand =
   | { op: 'setClipGain'; id: string; gainDb: number }
   /** DAW-C6: fade lengths as data (nondestructive). Refused when the fades would be longer than the clip. */
   | { op: 'setClipFades'; id: string; fadeIn: number; fadeOut: number }
+  /** MX-3: sets the clip's gain envelope (points relative to the clip start), or removes it with `points: null`. */
+  | { op: 'setClipEnvelope'; id: string; points: Array<{ at: number; db: number }> | null }
   /** DAW-C6: several commands as one user action (one undo step). Applied in order; any refusal refuses the whole batch. Batches do not nest. */
   | { op: 'batch'; label: string; commands: MusicCommand[] }
 
@@ -598,6 +603,7 @@ export function commandLabel(c: MusicCommand): string {
     case 'duplicateClip': return 'Duplicate clip'
     case 'setClipGain': return 'Change clip gain'
     case 'setClipFades': return 'Change clip fades'
+    case 'setClipEnvelope': return c.points === null ? 'Remove clip gain envelope' : 'Edit clip gain envelope'
     case 'batch': return c.label
   }
 }
@@ -869,7 +875,19 @@ function run(s: MusicSection, cmd: MusicCommand): MusicSection | Refusal {
       if (!at) return no('no such clip')
       const fadeIn = Math.min(at.clip.fadeIn, cmd.length)
       const fadeOut = Math.min(at.clip.fadeOut, cmd.length - fadeIn)
-      return mapTrack(s, at.track.id, (t) => ({ ...t, clips: (t.clips ?? []).map((c) => (c.id === cmd.id ? { ...c, sourceStart: cmd.sourceStart, length: cmd.length, start: cmd.start, fadeIn, fadeOut } : c)) }))
+      // MX-3: the envelope follows the sound: re-based to the new start and cut to the new length.
+      const { gainEnv: _env, ...plain } = at.clip
+      const keep = sliceEnvelope(readEnvelope(at.clip.gainEnv, at.clip.length), cmd.start - at.clip.start, cmd.start - at.clip.start + cmd.length)
+      const hadEnv = at.clip.gainEnv !== undefined
+      return mapTrack(s, at.track.id, (t) => ({
+        ...t,
+        clips: (t.clips ?? []).map((c) => {
+          if (c.id !== cmd.id) return c
+          if (!hadEnv) return { ...c, sourceStart: cmd.sourceStart, length: cmd.length, start: cmd.start, fadeIn, fadeOut }
+          // A hand-edited (unreadable) envelope is kept untouched rather than silently dropped; a readable one is re-based.
+          return { ...plain, ...(keep ? { gainEnv: keep } : readEnvelope(at.clip.gainEnv, at.clip.length) ? {} : { gainEnv: at.clip.gainEnv }), sourceStart: cmd.sourceStart, length: cmd.length, start: cmd.start, fadeIn, fadeOut }
+        })
+      }))
     }
     case 'removeClip': {
       const at = locate(s, cmd.id)
@@ -934,8 +952,11 @@ function run(s: MusicSection, cmd: MusicCommand): MusicSection | Refusal {
       const left = cmd.at - c.start
       if (left <= 0 || left >= c.length) return no('split point is not inside the clip')
       const right = c.length - left
-      const leftClip: MusicClip = { ...c, length: left, fadeIn: Math.min(c.fadeIn, left), fadeOut: 0 }
-      const rightClip: MusicClip = { ...c, id: cmd.newId, start: cmd.at, sourceStart: c.sourceStart + left, length: right, fadeIn: 0, fadeOut: Math.min(c.fadeOut, right) }
+      const env = readEnvelope(c.gainEnv, c.length)
+      const { gainEnv: _env, ...plain } = c
+      const withEnv = (e: EnvPoint[] | undefined): { gainEnv?: EnvPoint[] } => (e ? { gainEnv: e } : {})
+      const leftClip: MusicClip = { ...plain, ...withEnv(sliceEnvelope(env, 0, left)), length: left, fadeIn: Math.min(c.fadeIn, left), fadeOut: 0 }
+      const rightClip: MusicClip = { ...plain, ...withEnv(sliceEnvelope(env, left, c.length)), id: cmd.newId, start: cmd.at, sourceStart: c.sourceStart + left, length: right, fadeIn: 0, fadeOut: Math.min(c.fadeOut, right) }
       return mapTrack(s, at.track.id, (t) => ({ ...t, clips: (t.clips ?? []).flatMap((x) => (x.id === cmd.id ? [leftClip, rightClip] : [x])) }))
     }
     case 'slipClip': {
@@ -967,6 +988,22 @@ function run(s: MusicSection, cmd: MusicCommand): MusicSection | Refusal {
       if (!isInt(cmd.fadeIn) || !isInt(cmd.fadeOut) || cmd.fadeIn < 0 || cmd.fadeOut < 0) return no('fade length out of range')
       if (cmd.fadeIn + cmd.fadeOut > at.clip.length) return no('fades are longer than the clip')
       return mapTrack(s, at.track.id, (t) => ({ ...t, clips: (t.clips ?? []).map((x) => (x.id === cmd.id ? { ...x, fadeIn: cmd.fadeIn, fadeOut: cmd.fadeOut } : x)) }))
+    }
+    case 'setClipEnvelope': {
+      const at = locate(s, cmd.id)
+      if (!at) return no('no such clip')
+      if (cmd.points !== null) {
+        const bad = checkEnvelope(cmd.points, at.clip.length)
+        if (bad) return no(bad)
+      }
+      return mapTrack(s, at.track.id, (t) => ({
+        ...t,
+        clips: (t.clips ?? []).map((x) => {
+          if (x.id !== cmd.id) return x
+          const { gainEnv: _old, ...rest } = x
+          return cmd.points === null ? rest : { ...rest, gainEnv: cmd.points.map((p) => ({ at: p.at, db: p.db })) }
+        })
+      }))
     }
     case 'batch': {
       let cur = s

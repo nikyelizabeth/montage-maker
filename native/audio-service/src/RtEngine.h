@@ -98,7 +98,25 @@ struct Clip
     int64_t fadeIn = 0, fadeOut = 0; // frames
     bool fadeInEqualPower = false, fadeOutEqualPower = false;
     float clipGain = 1.0f;
+    // MX-3 clip gain envelope: envCount points (frame inside the clip, linear gain), ascending frames; 0 = none (unity).
+    static constexpr int kMaxEnv = 64;
+    int envCount = 0;
+    int64_t envAt[kMaxEnv] = {};
+    float envGain[kMaxEnv] = {};
 };
+
+// Envelope rule (shared with src/shared/music/clipEnvelope.ts): linear interpolation of the linear gain between points;
+// the first value holds before the first point, the last after the last. `seg` is a cursor that only moves forward while k
+// increases (the audio thread calls this per frame without searching from the start); pass 0 at the first frame.
+inline float envelopeGain (const Clip& c, int64_t k, int& seg)
+{
+    if (c.envCount <= 0) return 1.0f;
+    if (k <= c.envAt[0]) return c.envGain[0];
+    while (seg + 1 < c.envCount && k >= c.envAt[seg + 1]) ++seg;
+    if (seg + 1 >= c.envCount) return c.envGain[c.envCount - 1];
+    const double a = c.envGain[seg], b = c.envGain[seg + 1];
+    return (float) (a + (b - a) * (double) (k - c.envAt[seg]) / (double) (c.envAt[seg + 1] - c.envAt[seg]));
+}
 
 // Fade rule (DAW-B7b), k = frame index inside the clip (0 = first), len = clip length:
 //   fade in  (k < fadeIn):  w = k / fadeIn                  linear;  sin(w * pi/2)  equal power
@@ -747,7 +765,8 @@ private:
         const ClipBuf* buf = c.buf.get();
         if (buf == nullptr) { missing.fetch_add ((uint64_t) (b - a), std::memory_order_relaxed); return; }
         const int64_t srcLen = buf->length.load (std::memory_order_acquire);
-        const bool shaped = c.fadeIn > 0 || c.fadeOut > 0 || c.clipGain != 1.0f;
+        const bool shaped = c.fadeIn > 0 || c.fadeOut > 0 || c.clipGain != 1.0f || c.envCount > 0;
+        int envSeg = 0;
         int64_t k = a - c.start;
         int64_t rel = c.loopFrames > 0 ? k % c.loopFrames : k;
         int64_t cachedPage = -1;
@@ -765,7 +784,7 @@ private:
                     float l = buf->data[(size_t) src * 2], r = buf->data[(size_t) src * 2 + 1];
                     if (shaped)
                     {
-                        const float g = c.clipGain * fadeGain (k, c.length, c);
+                        const float g = c.clipGain * envelopeGain (c, k, envSeg) * fadeGain (k, c.length, c);
                         l *= g;
                         r *= g;
                     }
@@ -1239,6 +1258,9 @@ public:
                     if (c.loopFrames < 0 || c.loopFrames > kMaxSample) return "source loop length out of range";
                     if (c.fadeIn < 0 || c.fadeIn > c.length || c.fadeOut < 0 || c.fadeOut > c.length) return "fade longer than the clip";
                     if (! (c.clipGain >= 0.0f && c.clipGain <= kMaxGain)) return "clip gain out of range";
+                    if (c.envCount < 0 || c.envCount > Clip::kMaxEnv) return "bad clip envelope";
+                    for (int e = 0; e < c.envCount; ++e)
+                        if (c.envAt[e] < 0 || c.envAt[e] > c.length || (e > 0 && c.envAt[e] < c.envAt[e - 1]) || ! (c.envGain[e] >= 0.0f && c.envGain[e] <= kMaxGain)) return "bad clip envelope point";
                 }
             }
         }

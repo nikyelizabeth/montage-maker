@@ -37,8 +37,11 @@ export interface ClipSource {
   fadeOut?: number
   fadeInShape?: FadeShape
   fadeOutShape?: FadeShape
+  /** MX-3: clip gain envelope `[frame, linearGain]` pairs (frame inside the clip, ascending, 1..64, gain 0..MAX_GAIN); absent = none. */
+  env?: Array<[number, number]>
 }
-const AUDIO_SOURCE_KEYS = ['handle', 'offset', 'loopFrames', 'gain', 'fadeIn', 'fadeOut', 'fadeInShape', 'fadeOutShape'] as const
+const AUDIO_SOURCE_KEYS = ['handle', 'offset', 'loopFrames', 'gain', 'fadeIn', 'fadeOut', 'fadeInShape', 'fadeOutShape', 'env'] as const
+const MAX_ENV = 64
 export interface GraphClip { id?: string; start: number; length: number; source: ClipSource }
 /** DAW-CARRY-2b: a send tap; `to` is a later track of the graph, `level` linear. */
 export interface GraphSend { to: string; level: number; post?: boolean }
@@ -125,6 +128,15 @@ export function validateGraphDescription(v: unknown): Checked<GraphDescription> 
         if (s['gain'] !== undefined && !inRange(s['gain'], 0, MAX_GAIN)) return bad('clip gain out of range')
         for (const k of ['fadeIn', 'fadeOut'] as const) if (s[k] !== undefined && !isInt(s[k], 0, len)) return bad('fade longer than the clip')
         for (const k of ['fadeInShape', 'fadeOutShape'] as const) if (s[k] !== undefined && s[k] !== 'linear' && s[k] !== 'equalPower') return bad('bad fade shape')
+        if (s['env'] !== undefined) {
+          const env = s['env']
+          if (!Array.isArray(env) || env.length < 1 || env.length > MAX_ENV) return bad('bad clip envelope')
+          let prev = 0
+          for (const p of env as unknown[]) {
+            if (!Array.isArray(p) || p.length !== 2 || !isInt(p[0], 0, len) || p[0] < prev || !inRange(p[1], 0, MAX_GAIN)) return bad('bad clip envelope point')
+            prev = p[0]
+          }
+        }
       } else if (AUDIO_SOURCE_KEYS.some((k) => s[k] !== undefined)) return bad('bad clip source')
     }
   }
@@ -179,7 +191,8 @@ export function buildGraphDescription(section: MusicSectionInput): Checked<Graph
                 fadeIn: Math.round(c.source.fadeIn ?? 0),
                 fadeOut: Math.round(c.source.fadeOut ?? 0),
                 fadeInShape: c.source.fadeInShape ?? 'linear',
-                fadeOutShape: c.source.fadeOutShape ?? 'linear'
+                fadeOutShape: c.source.fadeOutShape ?? 'linear',
+                ...(c.source.env && c.source.env.length > 0 ? { env: c.source.env.map((p): [number, number] => [Math.round(p[0]), r6(p[1])]) } : {})
               }
             : { kind: c.source.kind, freq: r6(c.source.freq ?? 440), amp: r6(c.source.amp ?? 0.5) }
       }))
@@ -191,7 +204,7 @@ export function buildGraphDescription(section: MusicSectionInput): Checked<Graph
 export function serializeGraph(g: GraphDescription): string {
   const src = (s: ClipSource): Record<string, unknown> =>
     s.kind === 'audio'
-      ? { kind: s.kind, handle: s.handle, offset: s.offset, loopFrames: s.loopFrames, gain: s.gain, fadeIn: s.fadeIn, fadeOut: s.fadeOut, fadeInShape: s.fadeInShape, fadeOutShape: s.fadeOutShape }
+      ? { kind: s.kind, handle: s.handle, offset: s.offset, loopFrames: s.loopFrames, gain: s.gain, fadeIn: s.fadeIn, fadeOut: s.fadeOut, fadeInShape: s.fadeInShape, fadeOutShape: s.fadeOutShape, ...(s.env !== undefined ? { env: s.env } : {}) }
       : { kind: s.kind, freq: s.freq, amp: s.amp }
   const clip = (c: GraphClip): Record<string, unknown> => ({ id: c.id, start: c.start, length: c.length, source: src(c.source) })
   // Routing keys are written only when present, so a graph without routing serialises exactly as before.

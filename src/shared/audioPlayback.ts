@@ -8,6 +8,7 @@ import type { TransportAction } from './audioProtocol'
 import { dbToGain } from './montage/audio'
 import { MASTER_OUTPUT, OUTPUT_TRACK_TYPES, mixAncestors, type MusicSection, type MusicTrack } from './music/model'
 import type { Comp } from './music/comping'
+import { envelopeToGraph, readEnvelope } from './music/clipEnvelope'
 import { defaultLayout, defaultRouting } from './music/channelLayout'
 import { samplerFromInstrument } from './music/instrumentSampler'
 import { isAudibleInMix, isMutedInMix, mixOrder, trackOutput } from './music/mixer'
@@ -121,13 +122,20 @@ export function sectionToGraph(section: MusicSection, handleOf: (key: string) =>
                 offset: c.sourceStart,
                 gain: dbToGain(c.gainDb),
                 fadeIn: Math.min(c.fadeIn, c.length),
-                fadeOut: Math.min(c.fadeOut, c.length)
+                fadeOut: Math.min(c.fadeOut, c.length),
+                // MX-3: only a readable envelope is played; a hand-edited bad one is ignored (and kept in the file).
+                ...envOf(c)
               }
             }]
           })
       }
     })
   })
+}
+
+const envOf = (c: { gainEnv?: unknown; length: number }): { env?: Array<[number, number]> } => {
+  const e = readEnvelope(c.gainEnv, c.length)
+  return e ? { env: envelopeToGraph(e) } : {}
 }
 
 // ---------------------------------------------------------------- request validation
