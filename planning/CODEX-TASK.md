@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-07 by Claude)
-Last commit: see git log (subject "UX-video-efficiency-measure-c cp3-5")
-Done: cp1-cp5. Old (1.6.6) = new on all 12 jobs (0% fewer); table in docs/spec/2026-11-07-video-ux-efficiency.md section 10; report planning/reports/UX-video-efficiency-measure-c.md.
-Next action: none for this task (Status done); reduction work is queue/3435h4d-UX-video-efficiency-reduce.md.
+Last commit: 6358e2a1 (the reduce commit follows it)
+Done: cp1, cp2, cp3 (31 -> 24 clicks: 22.6% vs stored baseline, 25.0% with job 9 corrected)
+Next action: none for this task; remainder is queue/3435h4e-UX-video-efficiency-reduce-b.md
 Failing: none
 Files in progress (uncommitted): none
 
@@ -9,30 +9,26 @@ Files in progress (uncommitted): none
 
 Status: done
 Model: sonnet
-Id: UX-video-efficiency-measure-c
+Id: UX-video-efficiency-reduce
 Release: 1.6.8
 Lane: A
 Size: medium
-Depends: UX-video-efficiency-measure-b
-Owns: scripts/ux-click-count.mjs, planning/app/checks/ux-click-count.mjs, planning/app/checks/lib/fresh.mjs, test/fixtures (video fixture), src/renderer (Video Studio only where a job is unreachable or too slow), docs/spec/2026-11-07-video-ux-efficiency.md
+Depends: UX-video-efficiency-measure-c
+Owns: src/renderer (Video Studio clip inspector, command registry for Add transition / Add title), scripts/ux-click-count.mjs, planning/app/checks/ux-click-count.mjs, docs/spec/2026-11-07-video-ux-efficiency.md
 Must-not-touch: native/, export pipeline behaviour
 
 ## Goal
-Finish UX-video-efficiency-measure-b (its checkpoint 1 is done, commit 31b902fb): measure the 12 common Video jobs on the old flow and the current build and show >=25% fewer clicks, or list each miss with its reason.
+Measure-c showed old (1.6.6) = new (develop) on all 12 jobs (0% fewer clicks, table in docs/spec/2026-11-07-video-ux-efficiency.md section 10). Shorten the worst jobs (6 = 5 clicks, 11 = 4, 7 = 3, 8 = 3) so the overall result is >= 25% fewer than the 1.6.6 baseline, with no feature removed.
 
 ## Manager decisions (already made)
-- Old flow = commit 8cf4b644^ in a separate git worktree under %TEMP% (never the main checkout `..\montage-maker`, never stable data); link/install node_modules, `npm run build`, run the same counter with cwd = that worktree, remove the worktree afterwards.
-- The harness now opens projects through the compact header: button[aria-label="Menu"] > File > Openâ€¦ (fresh.mjs `openByMenu`). Keep that.
-- Current measurements (cp1 run): job 4 = 2, job 5 = 2, job 12 = 2 measured; 8 = 2 and 9 = 3 measured on image clips; job 7 "Add title" not reachable (Text panel button not found by the counter), job 6 (transition chips not found), job 10 (Music panel, no tracks), job 11 (image clips have no Volume) need the video+music fixture; 1, 2, 3 by definition.
+- Baseline stays the 1.6.6 numbers in section 10 (`ux-click-count-results-old.json`); re-measure only the new build with `ux-click-count.mjs`.
+- Options already chosen: open the Transition and Masking/sound groups by default when a clip is selected (remembered per user, collapsible); register "Add transition" and "Add title" as commands with shortcuts through the shared command registry (Ctrl K); no control removed or hidden.
+- Job 9 needs a data-testid on the filter picker so the counter measures the real control (fix counter on both builds is not possible: the old build has no id, keep the text fallback there).
 
 ## Checkpoints
-2. Fixture: licence-clean video clip with audio and a music track with beats, generated with the bundled ffmpeg from lavfi sources, so jobs 6, 8, 9, 10, 11 are reachable; make job 7 reachable (add `data-testid` to Text panel "Add title"). Counter targets stable test ids, not text. Done when each reports `measured`.
-3. Baseline on the old-flow worktree, all 12 jobs. Done when the old-build results JSON exists.
-4. Table old / new / change for all 12 in docs/spec/2026-11-07-video-ux-efficiency.md section 10. If overall < 25% fewer, change layouts/shortcuts/defaults for the worst jobs (no feature removed; reachability test passes) and re-measure, or list each miss with its reason.
-5. Report planning/reports/UX-video-efficiency-measure-c.md with the final table; Status: done. Commit each checkpoint, subject ending `(Claude)`.
+1. data-testid on the clip filter picker; counter targets it. Done when job 9 reports the real picker.
+2. Default-open Transition and Masking/sound groups + commands/shortcuts for Add transition and Add title. Done when `npm run typecheck` and the reachability/inventory tests pass and jobs 6, 7, 11 report fewer clicks.
+3. Re-run `ux-click-count.mjs`, update section 10 with a "New (after)" column; overall >= 25% fewer or list each miss. Report planning/reports/UX-video-efficiency-reduce.md; commit subjects end `(Claude)`.
 
 
-Manager note 2026-11-07 11:16 PT: BASELINE SOURCE: use the released build archive dist-dev/"Montage Maker Dev 1.6.7 win-x64.zip" - extract it to a temp folder (e.g. %TEMP%\mm-1.6.7, via an npm/node script or the hw.ps1 check, unattended-safe) and launch that exe with the click-counter harness (Playwright electron executablePath) for the old-flow numbers. No git worktree needed. Use a fresh user-data dir for each run. Then build the fixture, measure all 12 jobs on both builds and write the table. This is the last measure slice; leftovers go to queue/3435h5 under "Hand-off from video efficiency measure".
-
-
-Manager CORRECTION 2026-11-07 11:18 PT: the "1.6.7" zip in dist-dev was rebuilt today at 10:43 PT from current code (the version is not bumped yet), so it is NOT a baseline. Use dist-dev/"Montage Maker Dev 1.6.6 win-x64.zip" (built 2026-11-06 22:38 PT, before all 1.6.8 UI work) as the old-flow baseline and say so in the table header. If the tag v1.6.7 release asset can be fetched by an allowed command, prefer it; otherwise 1.6.6 is acceptable.
+Manager note 2026-11-07 11:35 PT: target in numbers: old total 31 clicks for the 12 jobs, so the new total must be <= 23 (save >= 8). Biggest wins: Add transition 5 -> 2 (default-open Transitions + drop/shortcut), Audio level 4 -> 2 (volume in the clip header/inspector top), Add title 3 -> 2, Keyframe 3 -> 2, Colour 3 -> 2. Every change keeps all features reachable (reachability test) and existing shortcuts.

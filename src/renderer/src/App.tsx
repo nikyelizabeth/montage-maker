@@ -141,7 +141,8 @@ import { startProjectLifetime } from './store/projectLifetime'
 import { projectNameOf, projectNameProblem, renamedRecent } from '../../shared/projectName'
 import { setMixerOpen, useMixerOpen } from './store/mixer'
 import { setAdvancedMode } from './store/editorMode'
-import { forgetProtectedText } from './store/texts'
+import { addTitle, forgetProtectedText } from './store/texts'
+import { addTransitionToSelection } from './store/clipEdits'
 import { onMonitor, setMonitor } from './preview/monitor'
 import { activePreview } from './preview/active'
 import { forgetProtectedThumbs } from './components/Thumb'
@@ -1662,6 +1663,9 @@ export default function App(): React.JSX.Element {
     'view.fullscreen': { run: () => void window.api.window.toggleFullscreen() },
     'view.expandSections': { run: () => setAllSections(true) },
     'view.collapseSections': { run: () => setAllSections(false) },
+    'text.addTitle': { run: () => addTitle() },
+    'clip.addTransition': { run: () => void addTransitionToSelection() },
+    'render.fitToMusic': { run: () => editRender({ lengthMode: 'audio' }) },
     'section.text': { run: () => setModeLayout({ sections: { ...modeLayout.sections, text: true } }) },
     'section.effects': { run: () => setModeLayout({ sections: { ...modeLayout.sections, effects: true } }) },
     'section.notes': { run: () => setModeLayout({ sections: { ...modeLayout.sections, notes: true } }) },

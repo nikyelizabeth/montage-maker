@@ -169,7 +169,7 @@ function StepRow({ step, onChange, onRemove }: { step: FilterStep; onChange: (s:
   const s = step.strength ?? 1
   return (
     <div className="row wrap step-row">
-      <select aria-label="Filter" title={FILTER_HELP[step.name]} value={step.name} onChange={(e) => onChange({ ...step, name: e.target.value as FilterName })}>
+      <select aria-label="Filter" data-testid="filter-step-select" title={FILTER_HELP[step.name]} value={step.name} onChange={(e) => onChange({ ...step, name: e.target.value as FilterName })}>
         {FILTERS.map((f) => (
           <option key={f} value={f} title={FILTER_HELP[f]}>
             {FILTER_LABELS[f]}

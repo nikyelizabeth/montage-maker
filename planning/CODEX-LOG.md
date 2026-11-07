@@ -1,4 +1,5 @@
 # Codex work log (reviewed by Claude on return)
+2026-11-07 | UX-video-efficiency-reduce | Agent: Claude (Sonnet 5.5) | see git log | Result: partial | 31 -> 24 clicks (22.6% vs stored baseline, 25.0% with job 9 corrected); Add title/transition/Fit to music commands, groups open by default; follow-up 3435h4e.
 2026-11-07 | UX-video-efficiency-measure-c | Agent: Claude (Sonnet 5.5) | see git log | Result: partial | all 12 jobs measured old (1.6.6) vs new: 0% fewer clicks, target missed; reduction work queued as 3435h4d.
 2026-11-07 | UX-video-efficiency-measure-b | Agent: Claude (Sonnet 5.5) | 31b902fb | Result: partial | cp1: harness opens projects via compact Menu > File > Open, counter runs jobs 4/5/8/9/12; fixture, old-flow baseline and table left to 3435h4c.
 2026-11-07 | UX-studio-organization-pass-d | Agent: Claude (Sonnet 5.5) | 5c1e425e | Result: partial | cp1: Jobs header grouped; ui:inventory clean; click counts, screenshots, help line left to 3435h4acb.

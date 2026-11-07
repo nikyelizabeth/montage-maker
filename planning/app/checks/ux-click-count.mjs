@@ -82,12 +82,11 @@ try {
   const openSection = (name) => app.ev(`const b = [...document.querySelectorAll('button')].find((x) => x.textContent.trim().startsWith('▸' + ${JSON.stringify(name)})); if (!b) return [...document.querySelectorAll('button')].map((x) => x.textContent.trim().slice(0, 24)).filter((t) => /^[▸▾]/.test(t)); b.click(); await new Promise((r) => setTimeout(r, 600)); return true`)
   // Settings tabs (General, Layout, Media & Timing, Text, Background, Effects, Audio, Export): the last button with that exact text (the header has its own Text/Effects/Audio shortcuts first).
   const settingsTab = (name) => app.ev(`const b = [...document.querySelectorAll('button')].filter((x) => x.textContent.trim() === ${JSON.stringify(name)}).pop(); if (!b) return false; b.click(); await new Promise((r) => setTimeout(r, 600)); return true`)
-  const tab7 = await settingsTab('Text')
-  const open7 = await openSection('Titles')
-  const t = await app.ev(`const b = document.querySelector('[data-testid="text-add-title"]') ?? [...document.querySelectorAll('button')].find((x) => /^\\+?\\s*Add title/i.test(x.textContent.trim())); if (!b) return { found: false }; b.click(); await new Promise((r) => setTimeout(r, 600)); return { found: true }`)
+  // After UX-video-efficiency-reduce: the "Add title" command has its own key (Ctrl+Alt+T), a real keydown on the page (counted 1). The 1.6.6 baseline (no such key) is stored in the -old results.
+  const globalKey = (key, code) => app.ev(`document.body.focus(); window.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(key)}, code: ${JSON.stringify(code)}, ctrlKey: true, altKey: true, bubbles: true, cancelable: true })); await new Promise((r) => setTimeout(r, 700)); return true`)
+  const t = { found: await globalKey('t', 'KeyT') }
   const t1 = await shape()
-  const lbl7 = t.found ? null : await labels('button')
-  rec(7, 'Add title (open Titles & text section, Add title)', t.found && t0 !== t1 ? 'measured' : 'not reachable', await read(), { tab7, open7, ...t, before: t0, after: t1, lbl7 })
+  rec(7, 'Add title (Ctrl+Alt+T)', t0 !== t1 ? 'measured' : 'not reachable', await read(), { ...t, before: t0, after: t1 })
 
   // Jobs 8, 9, 11: inspector. Path: click a clip, find the control.
   await reset()
@@ -96,8 +95,15 @@ try {
   const clipsOpen = await openSection('Clips')
   const insp = await labels('.settings button, .settings label, .settings select')
   rec(0, 'inspector probe (not a job)', 'info', await read(), { sel8, tab8, clipsOpen, insp })
-  const kf = await app.ev(`const b = [...document.querySelectorAll('button')].find((x) => /keyframe/i.test((x.getAttribute('aria-label') ?? '') + ' ' + (x.title ?? ''))); if (!b || b.disabled) return false; b.click(); await new Promise((r) => setTimeout(r, 500)); return (b.getAttribute('aria-label') ?? b.title).slice(0, 60)`)
-  rec(8, 'Keyframe (click clip, keyframe diamond)', kf ? 'measured' : 'not reachable', await read(), { sel8, kf })
+  // Job 8 (reduce): select the clip (1) and press K (Add keyframe at the playhead for Volume, an existing command): the clip's data must change.
+  await reset()
+  const clipJson = () => app.ev(`const c = window.__mmPreview.project.arrangement.scenes[0].panels[0].clips[0]; return JSON.stringify(c)`)
+  const sel8k = await selectClip()
+  await app.ev(`window.__mmPreview.seek(0.5); return 1`)
+  const k0 = await clipJson()
+  const kf = sel8k && (await timelineKey('k'))
+  const k1 = await clipJson()
+  rec(8, 'Keyframe (click clip, press K)', kf && k0 !== k1 ? 'measured' : 'not reachable', await read(), { sel8, sel8k, kf, changed: k0 !== k1 })
   // Inspector groups are <details>: opening one is 1 click on its summary.
   const openGroup = (name) => app.ev(`const s = [...document.querySelectorAll('summary')].find((x) => x.textContent.trim() === ${JSON.stringify(name)}); if (!s) return false; if (s.parentElement.open) return 'already open'; s.click(); await new Promise((r) => setTimeout(r, 600)); return true`)
   // Job 9: Colour / filter. Path: click clip, Effects tab, open the Filters group, choose a filter in its select (counted 1).
@@ -105,8 +111,11 @@ try {
   const sel9 = await selectClip()
   const tab9 = await settingsTab('Effects')
   const grp9 = await openGroup('Filters')
-  const lut = await app.ev(`const d = [...document.querySelectorAll('summary')].find((x) => x.textContent.trim() === 'Filters')?.parentElement; const s = d?.querySelector('select, input, button:not(.info)'); if (!s) return d ? 'group has no control: ' + d.innerText.slice(0, 120) : false; window.__mmCount.click++; return s.tagName + ':' + (s.getAttribute('aria-label') ?? s.title ?? s.textContent).slice(0, 50)`)
-  rec(9, 'Colour / filter (click clip, Effects tab, open Filters group, choose a filter)', lut && sel9 ? 'measured' : 'not reachable', await read(), { sel9, tab9, grp9, options: lut })
+  // The filter picker (data-testid filter-step-select) only exists once the clip has its own filter rule: Override (1), then choose a filter (1).
+  const fgroup = `[...document.querySelectorAll('summary')].find((x) => x.textContent.trim() === 'Filters')?.parentElement`
+  const ov9 = await app.ev(`const d = ${fgroup}; const b = d && [...d.querySelectorAll('button')].find((x) => /^Override$/.test(x.textContent.trim())); if (!b) return false; b.click(); await new Promise((r) => setTimeout(r, 600)); return true`)
+  const lut = await app.ev(`const s = document.querySelector('[data-testid="filter-step-select"]'); if (!s) return false; const o = [...s.options].find((x) => x.value !== s.value && !x.disabled); if (!o) return false; const set = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set; set.call(s, o.value); s.dispatchEvent(new Event('change', { bubbles: true })); window.__mmCount.click++; await new Promise((r) => setTimeout(r, 600)); return o.value`)
+  rec(9, 'Colour / filter (click clip, Effects tab, Override, choose a filter in the real picker)', lut && ov9 && sel9 ? 'measured' : 'not reachable', await read(), { sel9, tab9, grp9, ov9, picked: lut })
   // Jobs 11 and 6: the Clips section (clip inspector) is in the Properties "Effects" tab, open by default, with collapsed groups.
   await reset()
   const sel11 = await selectClip()
@@ -116,13 +125,13 @@ try {
   rec(11, 'Audio level (click clip, Effects tab, open Masking/sound group, set Volume slider = 1 drag)', vol && sel11 ? 'measured' : 'not reachable', (await read()) + (vol ? 1 : 0), { vol, tab11, grp11, note: 'slider drag counted as 1 by definition' })
 
   // Job 6: Add transition into the clip. Path: clip select, Effects tab (+2 counted below, already done above), Transition group, Override, choose a kind.
+  // Job 6 (reduce): select the clip (1), press Ctrl+Alt+R (Add transition to selected clips): the clip gets its own transition rule.
   await reset()
-  const tr0 = await shape()
-  const grp6 = await openGroup('Transition')
-  const ov6 = await app.ev(`const fs = [...document.querySelectorAll('fieldset.scope-card')].find((f) => /Transition into the clip/.test(f.querySelector('legend')?.textContent ?? '')); const b = fs && [...fs.querySelectorAll('button')].find((x) => /^Override$/.test(x.textContent.trim())); if (!b) return false; b.click(); await new Promise((r) => setTimeout(r, 600)); return true`)
-  const pick6 = await app.ev(`const s = document.querySelector('[data-testid="transition-select"]') ?? [...document.querySelectorAll('fieldset.scope-card')].find((f) => /Transition into the clip/.test(f.querySelector('legend')?.textContent ?? ''))?.querySelector('select'); if (!s) return false; const o = [...s.options].find((x) => x.value === 'fade' && !x.disabled) ?? [...s.options].find((x) => !x.disabled && x.value !== s.value); if (!o) return false; const set = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set; set.call(s, o.value); s.dispatchEvent(new Event('change', { bubbles: true })); window.__mmCount.click++; await new Promise((r) => setTimeout(r, 600)); return o.value`)
-  const tr1 = await shape()
-  rec(6, 'Add transition (click clip, Transition group, Override, pick kind)', ov6 && pick6 ? 'measured' : 'not reachable', (await read()) + 2, { grp6, ov6, pick6, before: tr0, after: tr1, note: '+2 for clip select and Effects tab (done in job 11 before the reset); the select change is counted as 1 click' })
+  const tr0 = await clipJson()
+  const sel6 = await selectClip()
+  const key6 = await globalKey('r', 'KeyR')
+  const tr1 = await clipJson()
+  rec(6, 'Add transition (click clip, Ctrl+Alt+R)', sel6 && key6 && tr0 !== tr1 ? 'measured' : 'not reachable', await read(), { sel6, key6, before: tr0.slice(0, 200), after: tr1.slice(0, 400) })
 
   // Job 10: Music + beat sync (Music Studio is behind the musicStudio flag).
   await reset()
@@ -130,9 +139,11 @@ try {
   const fit = () => app.ev(`const b = [...document.querySelectorAll('button')].find((x) => x.textContent.trim() === 'Fit to music'); if (!b) return false; b.click(); await new Promise((r) => setTimeout(r, 600)); return b.getAttribute('aria-pressed')`)
   // The Music section is in the left column (collapsed by default in Advanced): open it, press Fit to music.
   await reset()
-  const open10 = await openSection('Music')
-  const fit10 = open10 === true && (await fit())
-  rec(10, 'Fit to music (open Music section, Fit to music)', fit10 ? 'measured' : 'not reachable', await read(), { open10, fit10 })
+  // Job 10 (reduce): Ctrl+Alt+M (Fit video to music): render.lengthMode becomes 'audio'.
+  const mode0 = await app.ev(`return window.__mmPreview.project.render.lengthMode`)
+  await globalKey('m', 'KeyM')
+  const mode1 = await app.ev(`return window.__mmPreview.project.render.lengthMode`)
+  rec(10, 'Fit to music (Ctrl+Alt+M)', mode1 === 'audio' && mode0 !== 'audio' ? 'measured' : 'not reachable', await read(), { mode0, mode1 })
 
   // Job 12: Export. Path: the header/Export button, then the dialog's confirm button is reached.
   await reset()

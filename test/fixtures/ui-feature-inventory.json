@@ -1,9 +1,9 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 165,
-    "menuEntries": 154,
-    "withShortcut": 81,
+    "commands": 168,
+    "menuEntries": 157,
+    "withShortcut": 84,
     "localShortcuts": 78,
     "commandSearchOnly": 21,
     "dynamicMenus": 2,
@@ -1569,6 +1569,67 @@
       "commandSearch": true,
       "nativeMenu": true,
       "handler": "App.setShowUpdates"
+    },
+    {
+      "id": "text.addTitle",
+      "label": "Add title",
+      "category": "Edit",
+      "menus": [
+        "Clip > Add title"
+      ],
+      "shortcut": "Mod+Alt+T",
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "project-writable",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "texts.addTitle"
+    },
+    {
+      "id": "clip.addTransition",
+      "label": "Add transition to selected clips",
+      "category": "Edit",
+      "menus": [
+        "Clip > Add transition to selected clips"
+      ],
+      "shortcut": "Mod+Alt+R",
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "project-writable",
+        "workspace:montage",
+        "selection:clip"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "clipEdits.addTransitionToSelection"
+    },
+    {
+      "id": "render.fitToMusic",
+      "label": "Fit video to music",
+      "category": "Edit",
+      "menus": [
+        "Clip > Fit video to music"
+      ],
+      "shortcut": "Mod+Alt+M",
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "project-writable",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "renderEdits.editRender(lengthMode audio)"
     },
     {
       "id": "section.text",

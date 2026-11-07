@@ -380,6 +380,14 @@ export function applyFields(scope: Scope, fields: ClipFields, label: string, coa
   return applyToRefs(scopeRefs(scope), fields, label, coalesce)
 }
 
+/**
+ * "Add transition" command: gives the selected clips their own dissolve (0.5 s), the same start as the Transition card's Override
+ * button in the clip inspector, in one undo step. Returns false when nothing is selected.
+ */
+export function addTransitionToSelection(): boolean {
+  return applyFields('selected', { rules: { transition: { mode: 'override', value: { pick: 'single', options: [{ kind: 'dissolve', duration: 0.5 }] } } } }, 'Transition') > 0
+}
+
 /** Fields an effect-palette drop sets on a clip. */
 export function effectFields(e: { type: 'filter'; filter: FilterName } | { type: 'transition'; kind: TransitionKind }): ClipFields {
   return e.type === 'filter' ? { filter: e.filter } : { transition: e.kind === 'cut' ? { kind: 'cut', duration: 0 } : { kind: e.kind, duration: 0.5 } }

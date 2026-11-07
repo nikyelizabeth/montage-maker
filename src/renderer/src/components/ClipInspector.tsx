@@ -48,7 +48,7 @@ function clipCard<T>(located: Located[], render: Parameters<typeof effectiveAt>[
   }
 }
 
-// In the Inspector the long clip section folds into groups: Filters start open for a clip, the rest start folded (UI-7d).
+// In the Inspector the long clip section folds into groups: Filters, Transition and Masking/sound/crop start open for a clip (UX-video-efficiency-reduce), the rest start folded (UI-7d). A group the user opens or closes stays that way (InspectorGroup remembers it).
 const FILTER_OPEN = ['clip']
 const NONE_OPEN: string[] = []
 
@@ -230,7 +230,7 @@ export function ClipInspector({ saved, onSaved }: { saved: FilterPreset[]; onSav
       </ScopeCard>
       </InspectorGroup>
 
-      <InspectorGroup title="Transition" hint="The transition into these clips" openFor={NONE_OPEN}>
+      <InspectorGroup title="Transition" hint="The transition into these clips" openFor={FILTER_OPEN}>
       <ScopeCard<TransitionRule>
         title="Transition into the clip"
         help={CATEGORY_HELP.transition}
@@ -288,7 +288,7 @@ export function ClipInspector({ saved, onSaved }: { saved: FilterPreset[]; onSav
         )}
       </div>
 
-      <InspectorGroup title="Masking, sound and crop" hint="Whole-frame overlay masking, the clip's own volume and EQ, and cropping" openFor={NONE_OPEN}>
+      <InspectorGroup title="Masking, sound and crop" hint="Whole-frame overlay masking, the clip's own volume and EQ, and cropping" openFor={FILTER_OPEN}>
       <fieldset className="overlay-fields">
         <legend>Whole-frame overlays</legend>
         <label className="check" title="Whole-frame overlays are drawn once over every panel together; this cuts them away over this clip's panel while the clip shows.">

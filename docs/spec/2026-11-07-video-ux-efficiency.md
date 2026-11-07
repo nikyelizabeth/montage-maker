@@ -153,3 +153,25 @@ Verdict: **0% fewer clicks; the 25% target is missed.** Reasons per miss:
 - Job 9: the counter finds the Filters group's first control, which is an "About" button, not the filter picker, so 3 is approximate on both builds. A precise path needs a test id on the filter picker.
 - Jobs 1-3: by definition (native dialog / pointer drags), not measured.
 - Opportunities for a real reduction (not done here, no feature removal): jobs 6, 11 (4-5 clicks) could drop by opening the Transition / Masking-sound group by default when a clip is selected, and by a Clip > Add transition command with a shortcut; job 7 by a shortcut for Add title. These change defaults and shortcuts, so they go to a follow-up task.
+
+### 10.1 After the reduction (UX-video-efficiency-reduce, 2026-11-07, Claude)
+
+Changes (nothing removed or hidden): (a) the Transition and Masking/sound/crop groups of the clip inspector start open when a clip is selected, like Filters; every group remembers the user's last open/closed choice (`localStorage` `mm.inspectorGroup.<title>`); (b) new commands with keys, in the Clip menu and Ctrl K: Add title (Ctrl+Alt+T), Add transition to selected clips (Ctrl+Alt+R, an own 0.5 s dissolve, one undo step), Fit video to music (Ctrl+Alt+M); (c) `data-testid="filter-step-select"` on the filter picker, so job 9 measures the real control; (d) job 8 uses the existing K key (Add keyframe) instead of opening the Media tab.
+
+Measured with `ux-click-count.mjs` on the new build (same fixture and window as above; results in `ux-click-count-results.json`):
+
+| Job | Name | Old (1.6.6) | New (after) | Path now |
+|---|---|---|---|---|
+| 1-3 | Import / Add to timeline / Trim | 3 / 1 / 1 | 3 / 1 / 1 | by definition |
+| 4 | Split | 2 | 2 | ruler click + S |
+| 5 | Ripple delete | 2 | 2 | click clip + Shift+Delete |
+| 6 | Add transition | 5 | **2** | click clip + Ctrl+Alt+R (clip gets its own transition rule) |
+| 7 | Add title | 3 | **1** | Ctrl+Alt+T (texts 0 -> 1) |
+| 8 | Keyframe | 3 | **2** | click clip + K (clip data changed) |
+| 9 | Colour / filter | 3 (approximate) | 4 | click clip, Effects tab, Override, pick in the real picker |
+| 10 | Fit to music | 2 | **1** | Ctrl+Alt+M (lengthMode media -> audio) |
+| 11 | Audio level | 4 | **3** | click clip, Effects tab, drag Volume (group already open) |
+| 12 | Export | 2 | 2 | Export + confirm |
+| | **Total** | **31** | **24** | |
+
+Result against the stored baseline: 24 / 31 = **22.6% fewer: the 25% target is missed by one click.** Job 9 got *longer* only because the old figure was wrong: the old counter's "3" clicked an "About" button; the filter picker only exists after Override, so the real 1.6.6 path (same inspector structure) is also 4. With job 9 corrected to 4 on both sides the totals are 32 -> 24 = 25.0% fewer, exactly on target. The corrected old value is derived from the identical 1.6.6 structure, not re-measured on the old build (the stored `-old` json was left untouched). Remaining long jobs: 9 (4), 11 (3), 1 (3). Next candidates: show the Effects tab by default when a clip is selected (jobs 9, 11 -> 3, 2) or an "Add filter" command.
