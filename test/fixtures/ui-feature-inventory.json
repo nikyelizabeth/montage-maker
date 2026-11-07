@@ -1,11 +1,11 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 168,
+    "commands": 173,
     "menuEntries": 157,
-    "withShortcut": 84,
-    "localShortcuts": 78,
-    "commandSearchOnly": 21,
+    "withShortcut": 86,
+    "localShortcuts": 80,
+    "commandSearchOnly": 26,
     "dynamicMenus": 2,
     "keyConflictsSameScope": 6
   },
@@ -858,6 +858,93 @@
       "commandSearch": true,
       "nativeMenu": false,
       "handler": "Arrangement.onKeyDown(Delete)"
+    },
+    {
+      "id": "music.splitClip",
+      "label": "Split clip at playhead",
+      "category": "Edit",
+      "menus": [],
+      "shortcut": "S",
+      "also": [],
+      "scope": "music",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "music-studio",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "Arrangement.onKeyDown(S)"
+    },
+    {
+      "id": "music.duplicateClip",
+      "label": "Duplicate clip",
+      "category": "Edit",
+      "menus": [],
+      "shortcut": "Mod+D",
+      "also": [],
+      "scope": "music",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "music-studio",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "Arrangement.onKeyDown(Mod+D)"
+    },
+    {
+      "id": "music.clipSlip",
+      "label": "Clip source offset…",
+      "category": "Edit",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "music-studio"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MusicInspector.focusClipField(insp-clip-slip)"
+    },
+    {
+      "id": "music.clipGain",
+      "label": "Clip gain…",
+      "category": "Edit",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "music-studio"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MusicInspector.focusClipField(insp-clip-gain)"
+    },
+    {
+      "id": "music.clipFades",
+      "label": "Clip fades…",
+      "category": "Edit",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "music-studio"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MusicInspector.focusClipField(insp-clip-fade-in)"
     },
     {
       "id": "piano.addNote",

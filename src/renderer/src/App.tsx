@@ -69,6 +69,8 @@ import { normalizeDevicePrefs } from '../../shared/audioDevices'
 import { starterMusicSection, type StarterOptions } from '../../shared/music/starter'
 import { MusicWorkspace } from './components/music/MusicWorkspace'
 import { pickAndImportAudio } from './store/musicImport'
+import { runClipEdit } from './store/musicEdits'
+import { focusClipField } from './components/music/MusicInspector'
 import { RenderMixDialog } from './components/music/RenderMixDialog'
 import { NewMusicDialog } from './components/music/NewMusicDialog'
 import { AudioDeviceSetup } from './components/music/AudioDeviceSetup'
@@ -1592,6 +1594,9 @@ export default function App(): React.JSX.Element {
     setModeLayout({ hidden: next.hidden })
     if (next.mixerOpen !== mixerOpen) setMixerOpen(next.mixerOpen)
   }
+  const noticeIfRefused = (reason: string | null): void => {
+    if (reason) setNotice(reason)
+  }
   // Handlers moved out of the old item lists (H2b); labels that depend on state stay dynamic.
   appCommands.current = {
     'file.home': { run: () => setView('home') },
@@ -1600,6 +1605,12 @@ export default function App(): React.JSX.Element {
     'music.deviceSetup': { run: () => setShowAudioSetup(true) },
     'music.exportWav': { run: () => setShowRenderMix(true) },
     'music.addAudio': { run: () => void pickAndImportAudio().then((m) => m && setNotice(m)) },
+    // Keys for these live in the Arrangement (local); these entries are the Command Search path to the same edit.
+    'music.splitClip': { run: () => noticeIfRefused(runClipEdit('split')) },
+    'music.duplicateClip': { run: () => noticeIfRefused(runClipEdit('duplicate')) },
+    'music.clipSlip': { run: () => noticeIfRefused(focusClipField('insp-clip-slip')) },
+    'music.clipGain': { run: () => noticeIfRefused(focusClipField('insp-clip-gain')) },
+    'music.clipFades': { run: () => noticeIfRefused(focusClipField('insp-clip-fade-in')) },
     'file.open': { run: openProject },
     'browser.newPrivateWindow': { run: () => void window.api.browser.do('newPrivateWindow').then((r) => !r.ok && r.error && setNotice(r.error)) },
     'browser.privateToggle': { run: () => void window.api.browser.do('togglePrivate').then((r) => !r.ok && r.error && setNotice(r.error)) },
