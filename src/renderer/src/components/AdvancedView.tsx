@@ -115,6 +115,7 @@ export function AdvancedView({ detached, ctx, layout, onLayout, inspector, onIns
     const warn = r === 'left' ? defs.media.warnings!.length + defs.music.warnings!.length : r === 'right' ? defs.layout.warnings!.length : 0
     return (
       <button className={`region-folded ${r}`} title={`Show the ${TITLES[r]} panel again`} aria-label={`Show ${TITLES[r]}`} onClick={() => hide(r, false)}>
+        <span className="rail-icon" aria-hidden="true">{r === 'left' ? '▸' : r === 'right' ? '◂' : '▴'}</span>
         <span>{TITLES[r]}</span>
         {warn > 0 && <span className="warn-badge">⚠ {warn}</span>}
       </button>

@@ -20,6 +20,8 @@ The thin strip above the tracks shows the whole edit as coloured clip blocks, a 
 
 The Timeline header has a split picker with four presets: Large viewer, Balanced, Large timeline and Tall timeline. Each gives the timeline a share of the studio height (25 %, 40 %, 55 % and 70 %). You can still drag the divider freely; the picker then shows "Custom". The choice is a layout preference for the studio you are in, not part of the project, so it never changes your project file.
 
+Workspace layouts (Window menu, Workspaces) now include Trim (big timeline, clips and lengths first), Effects and colour (inspector open on effects) and Review (preview and a slim timeline only), next to Editing and Audio mixing. A side panel you hide folds into a thin rail with an arrow and its name; click the rail to bring the panel back. Layouts only change which panels show, never your project.
+
 At 1440x900 the viewer is about 211 px tall with Large viewer, and the timeline about 465 px tall with Large timeline.
 
 ![Large viewer preset](images/split-viewer-large.png)

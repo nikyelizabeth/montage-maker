@@ -3166,8 +3166,17 @@ input.narrow {
 .region-folded.right {
   writing-mode: vertical-rl;
 }
-.region-folded.left span:first-child {
+.region-folded.left span:nth-child(2) {
   transform: rotate(180deg);
+}
+.region-folded .rail-icon {
+  font-size: 14px;
+  color: var(--accent, currentColor);
+}
+.region-folded.left .rail-icon,
+.region-folded.right .rail-icon {
+  transform: none;
+  margin-bottom: 4px;
 }
 .detached-rail {
   display: flex;
