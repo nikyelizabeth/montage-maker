@@ -6,6 +6,7 @@ import type { WorkspaceView } from '../../../../shared/workspaceMode'
 import { runCommand } from '../../store/commands'
 import { registerMusicShortcuts } from '../../store/musicShortcuts'
 import { sectionRefs } from '../../../../shared/audioPlayback'
+import { Toolbar } from '../../ui/Controls'
 import { OutputMeter } from './ArrangementLanes'
 import { Arrangement } from './Arrangement'
 import { Mixer } from './Mixer'
@@ -108,12 +109,13 @@ export function MusicWorkspace({ music, view }: { music: unknown; view: Workspac
           </span>
         )}
         <OutputMeter />
-        <button type="button" onClick={() => void runCommand('music.addAudio')} disabled={read.status !== 'ok' && read.status !== 'absent'} data-testid="music-add-audio">
-          Add audio…
-        </button>
-        <button type="button" onClick={() => void runCommand('music.deviceSetup')} data-testid="open-device-setup">
-          Open device setup…
-        </button>
+        <Toolbar
+          label="Music Studio"
+          items={[
+            { id: 'music-add-audio', label: 'Add audio…', commandId: 'music.addAudio', disabled: read.status !== 'ok' && read.status !== 'absent', run: () => void runCommand('music.addAudio') },
+            { id: 'open-device-setup', label: 'Open device setup…', commandId: 'music.deviceSetup', run: () => void runCommand('music.deviceSetup') }
+          ]}
+        />
       </div>
       {syncError && (
         <div className="transport-error" role="alert" data-testid="sync-error">

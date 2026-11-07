@@ -5,7 +5,7 @@ Music Studio opens the audio arrangement, transport and basic mixer in the same 
 ## Use it
 
 1. Choose **New Music Project** from Home or File and create the starter song.
-2. Choose **Add audio…** and select an audio file, or drop supported audio from the Library. Ordinary added files are referenced; keep the original in place.
+2. Choose **Add audio…** (in the Music Studio toolbar beside the engine status; **Open device setup…** is there too, and on a narrow window both fold into **More** and still work from the command search) and select an audio file, or drop supported audio from the Library. Ordinary added files are referenced; keep the original in place.
 3. Play with the transport. Select and drag an audio clip to move it; drag its edge to trim. Use Snap and the Bars/Seconds ruler to position it. Each completed edit can be undone.
 4. Use audio-track gain, pan, mute/solo and Master gain for the basic mix. Save the project before closing, then reopen it to check the same clips and sources.
 5. Route in the mixer (stereo): under a strip, **Output** sends it to Master, a group or a return. **Add group** and **Add return** create a group (a bus that several tracks can send to; it has its own fader) or an effects return. **Add send…** feeds a return at its own level, Pre- or Post-fader (× removes it). **Ø** inverts polarity. Each change is one Undo step, and a change that would make a loop is refused with a message. Playback and WAV export use the same routing.
