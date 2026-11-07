@@ -62,7 +62,7 @@ export function ClipWave({ clip, source, sampleRate }: { clip: MusicClip; source
     const ctx = c.getContext('2d')
     if (!ctx) return
     ctx.clearRect(0, 0, c.width, h)
-    ctx.fillStyle = '#9ad'
+    ctx.fillStyle = '#9ad' // design-check-allow: waveform ink drawn on canvas
     const cols = waveformColumns(peaks.data, peaks.blockFrames, clip.sourceStart, clip.length, width)
     const mid = h / 2
     cols.forEach((col, x) => {

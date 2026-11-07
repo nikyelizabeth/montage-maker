@@ -107,8 +107,8 @@ export function addShape(type: ShapeType): void {
     id = newLayerId(layers)
     const thin = type === 'line' || type === 'arrow'
     const shape = thin
-      ? { type, fill: null, stroke: '#ffffff', strokeWidth: 8, radius: 0 }
-      : { type, fill: '#ffffff', stroke: null, strokeWidth: 6, radius: type === 'rect' ? 0.1 : 0 }
+      ? { type, fill: null, stroke: '#ffffff', strokeWidth: 8, radius: 0 } // design-check-allow: default colour of a new saved shape
+      : { type, fill: '#ffffff', stroke: null, strokeWidth: 6, radius: type === 'rect' ? 0.1 : 0 } // design-check-allow: default colour of a new saved shape
     return [...layers, { id, name: SHAPE_NAMES[type], shape, target: 'frame', ...timing(p, null), ...defaultLayerBox({ shape }, 1, 1), opacity: 0.8 }]
   })
   if (id) selectLayer(id)

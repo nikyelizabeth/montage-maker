@@ -1,12 +1,4 @@
 {
-  "src/renderer/src/components/music/ArrangementLanes.tsx": {
-    "colour": 1,
-    "fontSize": 0
-  },
-  "src/renderer/src/components/music/Canvases.tsx": {
-    "colour": 4,
-    "fontSize": 0
-  },
   "src/renderer/src/components/music/insertStrip.css": {
     "colour": 0,
     "fontSize": 2
@@ -15,37 +7,9 @@
     "colour": 0,
     "fontSize": 4
   },
-  "src/renderer/src/components/music/SampleSlices.tsx": {
-    "colour": 1,
-    "fontSize": 0
-  },
-  "src/renderer/src/preview/compositor.ts": {
-    "colour": 1,
-    "fontSize": 0
-  },
-  "src/renderer/src/preview/engine.ts": {
-    "colour": 1,
-    "fontSize": 0
-  },
-  "src/renderer/src/preview/monitorPainter.ts": {
-    "colour": 1,
-    "fontSize": 0
-  },
-  "src/renderer/src/store/layers.ts": {
-    "colour": 2,
-    "fontSize": 0
-  },
-  "src/renderer/src/store/scenes.ts": {
-    "colour": 3,
-    "fontSize": 0
-  },
   "src/renderer/src/styles.css": {
     "colour": 180,
     "fontSize": 216
-  },
-  "src/renderer/src/text/draw.ts": {
-    "colour": 4,
-    "fontSize": 0
   },
   "src/renderer/src/ui/Gallery.tsx": {
     "colour": 0,

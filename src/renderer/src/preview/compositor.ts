@@ -444,7 +444,7 @@ function paintPanel(g: CanvasRenderingContext2D, scale: number, background: Back
   if (p.label && !p.frame) {
     g.save()
     g.setTransform(scale, 0, 0, scale, 0, 0)
-    g.fillStyle = 'rgba(255,255,255,0.55)'
+    g.fillStyle = 'rgba(255,255,255,0.55)' // design-check-allow: preview overlay drawn over footage
     g.font = `${Math.max(12, Math.round(h / 18))}px Segoe UI, sans-serif`
     g.textAlign = 'center'
     g.textBaseline = 'middle'

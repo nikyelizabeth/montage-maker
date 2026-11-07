@@ -131,7 +131,7 @@ export function drawTextBlock(g: Ctx, text: string, style: TextStyle, w: number,
     const bw = blockW + 2 * (pad + outline)
     const r = Math.max(0, style.box.radius * scale)
     g.globalAlpha = Math.max(0, Math.min(1, style.box.opacity))
-    g.fillStyle = safeColor(style.box.color, '#000000')
+    g.fillStyle = safeColor(style.box.color, '#000000') // design-check-allow: fallback for saved text colour
     g.beginPath()
     g.roundRect(x, y0 - pad - outline, bw, textH + 2 * (pad + outline), r)
     g.fill()
@@ -141,7 +141,7 @@ export function drawTextBlock(g: Ctx, text: string, style: TextStyle, w: number,
   const shadow = style.shadow
   const withShadow = (on: boolean): void => {
     if (on && shadow) {
-      g.shadowColor = safeColor(shadow.color, '#000000')
+      g.shadowColor = safeColor(shadow.color, '#000000') // design-check-allow: fallback for saved text colour
       g.shadowBlur = Math.max(0, shadow.blur * scale)
       g.shadowOffsetX = shadow.x * scale
       g.shadowOffsetY = shadow.y * scale
@@ -160,11 +160,11 @@ export function drawTextBlock(g: Ctx, text: string, style: TextStyle, w: number,
       withShadow(true)
       g.lineJoin = 'round'
       g.lineWidth = style.outline.width * scale * 2
-      g.strokeStyle = safeColor(style.outline.color, '#000000')
+      g.strokeStyle = safeColor(style.outline.color, '#000000') // design-check-allow: fallback for saved text colour
       g.strokeText(line, x, y)
       withShadow(false)
     } else withShadow(true)
-    g.fillStyle = safeColor(style.color, '#ffffff')
+    g.fillStyle = safeColor(style.color, '#ffffff') // design-check-allow: fallback for saved text colour
     g.fillText(line, x, y)
   })
   withShadow(false)

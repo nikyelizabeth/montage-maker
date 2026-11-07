@@ -88,7 +88,7 @@ export function SampleSlices({ inst, index, source, points, sampleRate, commit }
     if (!ctx) return
     const h = c.height
     ctx.clearRect(0, 0, c.width, h)
-    ctx.fillStyle = '#9ad'
+    ctx.fillStyle = '#9ad' // design-check-allow: waveform ink drawn on canvas
     const cols = waveformColumns(peaks.data, peaks.blockFrames, 0, peaks.totalFrames, width)
     const mid = h / 2
     cols.forEach((col, x) => {

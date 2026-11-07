@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-07 by Claude)
-Last commit: see git log (cp1 part 6: AppearanceSettings, EffectRules, InsertedScenes, ThumbnailDialog marked; allowlist now 13 files, 421 lines)
-Done: cp1 part 1 (MarkersPanel, DiagnosticsReportDialog, SecurityExtras use tokens); cp1 part 2 (saved-data/generated colours in 7 components marked); cp1 part 3 (BackgroundFields, BgAreaHandles, SoundAndTransitions marked); cp1 part 4 (EffectSample marked); cp1 part 5 (TimelineView canvas colours marked; allowlist now 17 files, 425 lines)
-Next action: remaining cp1 files (styles.css tokens and other allowlisted files), then Mirage+Light harness shots, then cp2 full test/build/report.
+Last commit: see git log (cp1 part 7: music canvases, preview, store/layers+scenes, text/draw marked; allowlist now 4 files, 403 lines)
+Done: cp1 parts 1-6 (see git log); cp1 part 7 (ArrangementLanes, Canvases, SampleSlices, compositor, engine, monitorPainter, layers, scenes, text/draw marked with reasons)
+Next action: remaining allowlist: styles.css (180 colour, 216 fontSize lines: replace with tokens from ui/tokens.css), music/insertStrip.css (2) + pianoRoll.css (4) fontSize, ui/Gallery.tsx (1); then Mirage+Light harness shots, then cp2 full test/build/report.
 Failing: none
 Files in progress (uncommitted): none
 
@@ -27,3 +27,6 @@ Remainder of UX-app-wide-design-standard-d: checkpoints 1 and 3. Checkpoint 2 (`
 ## Manager decisions (already made)
 - design:check is a ratchet: counts per file may only go down; new raw colours/font sizes need a token or a `design-check-allow` marker with a reason.
 - Report: planning/reports/UX-app-wide-design-standard-d2.md.
+
+
+Manager note 2026-11-07 09:58 PT: the conflict markers you saw came from lane B's automatic rebase rewriting the shared planning folder every minute; lane B is now halted. This file on disk is clean and authoritative: continue UX-app-wide-design-standard-d2 from STATE. DAW-UI-polish-b is long done; ignore it. If git shows planning/CODEX-TASK.md modified, just include it in your next commit.
