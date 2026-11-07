@@ -1,0 +1,87 @@
+// Test-only SourceHost: one Handoff consumer per device span. Real JUCE DSP; no service/Main/UI caller.
+static void testSourceHost()
+{
+    using mmsynth::SourceHost;using mmsynth::SourceState;
+    struct Rig
+    {
+        std::unique_ptr<mmrt::Engine> storage=std::make_unique<mmrt::Engine>(true);mmrt::Engine& e=*storage;mmrt::Controller ctl{e};
+        std::shared_ptr<mmmidi::Handoff> signal=std::make_shared<mmmidi::Handoff>();std::shared_ptr<SourceHost> host;
+        std::shared_ptr<mmsynth::LiveSynthSource> a,b;std::string error;
+        Rig(bool second=true)
+        {
+            host=SourceHost::create(e,signal,1,error);CHECK(host&&error.empty(),"host create");
+            a=host->addSource(47,flat(),error);auto graph=sourceGraph(a);graph.tracks[0].pan=-1;
+            if(second){b=host->addSource(48,flat(),error);mmrt::TrackSpec t;t.id="second";t.pan=1;t.instrument=b;graph.tracks.push_back(t);}
+            CHECK(host->activate()&&ctl.setGraph(graph).empty()&&ctl.play().empty(),"host rig prepare");
+        }
+        // One device span: dispatch once, then render it, optionally as engine-internal sub-blocks.
+        Buffer span(int frames,int sub,bool* ok=nullptr)
+        {
+            Buffer out(frames);bool good;{Guard g;good=host->dispatch(frames);for(int at=0;at<frames;at+=sub)e.render(out.l.data()+at,out.r.data()+at,std::min(sub,frames-at));}
+            if(ok)*ok=good;return out;
+        }
+    };
+    const auto ev=[](int64_t at,Kind k,uint8_t note,uint32_t track){auto x=event(at,k,note);x.track=track;return x;};
+    {   // one consumer: N sources, events consumed and clock advanced once
+        Rig r;const Event batch[]={ev(0,Kind::NoteOn,69,47),ev(0,Kind::NoteOn,72,48),ev(40,Kind::NoteOff,69,47)};
+        CHECK(r.signal->pushBatch(batch,3),"host batch");const auto out=r.span(128,128);
+        CHECK(r.signal->consumedEvents()==3&&r.signal->outputClock()==128&&r.host->stats().routed==3,"events consumed and clock advanced exactly once with two sources");
+        CHECK(out.l[10]!=0&&out.r[10]!=0&&r.a->activeVoices()==0&&r.b->activeVoices()==1,"each track receives only its own events");
+        CHECK(r.a->sourceState()==SourceState::Playing&&r.b->sourceState()==SourceState::Playing,"sources playing");
+    }
+    {   // sample-exact against direct DSP across engine-internal sub-blocks (late events apply at offset 0 and are counted only when truly late)
+        const std::vector<Event> score{event(32,Kind::NoteOn),event(100,Kind::NoteOff)};
+        Buffer reference(256);{PolySynth s;CHECK(s.prepare(47,1,48000,flat()),"ref prepare");size_t next=0;Guard g;for(int i=0;i<256;++i){while(next<score.size()&&score[next].sample==i)s.apply(score[next++]);s.renderSamples(reference.l.data()+i,reference.r.data()+i,1);}}
+        float pl,pr;mmrt::panGains(-1,pl,pr);
+        for(int sub:{1,64,100,256})
+        {
+            Rig r(false);CHECK(r.signal->pushBatch(score.data(),2),"exact batch");const auto out=r.span(256,sub);bool match=true;
+            for(int i=0;i<256;++i)match=match&&std::abs(out.l[size_t(i)]-reference.l[size_t(i)]*pl)<2.0e-9f;
+            CHECK(match&&r.signal->consumedEvents()==2&&r.host->stats().dispatches==1,"live host matches direct DSP across internal splits, single dispatch");
+        }
+    }
+    {   // locate/loop/stop splits never re-dispatch and never kill live notes
+        for(int mode=0;mode<3;++mode)
+        {
+            Rig r(false);const Event on=ev(0,Kind::NoteOn,69,47);CHECK(r.signal->pushBatch(&on,1),"split batch");
+            CHECK((mode==0?r.ctl.locate(7,64):mode==1?r.ctl.setLoop(0,64,true):r.ctl.stop(64)).empty(),"timed transport command");
+            const auto out=r.span(128,128);
+            CHECK(out.l[10]!=0&&(mode==2||out.l[100]!=0)&&r.a->activeVoices()==1&&r.signal->consumedEvents()==1&&r.host->stats().dispatches==1&&r.a->sourceState()==SourceState::Playing,"transport split leaves live note and does not re-consume");
+        }
+    }
+    {   // generation bump: stale owner mutes and panics every source in the same callback; global clock still advances
+        Rig r;const Event batch[]={ev(0,Kind::NoteOn,69,47),ev(0,Kind::NoteOn,72,48)};CHECK(r.signal->pushBatch(batch,2),"gen batch");r.span(64,64);
+        CHECK(r.a->activeVoices()==1&&r.b->activeVoices()==1,"voices before revoke");
+        r.signal->cancel();bool ok=true;const auto out=r.span(64,64,&ok);
+        CHECK(!ok&&r.a->activeVoices()==0&&r.b->activeVoices()==0&&out.l[0]==0&&out.r[0]==0&&r.a->sourceState()==SourceState::HostMuted&&r.b->sourceState()==SourceState::HostMuted,"generation bump mutes and panics all sources immediately");
+        CHECK(r.signal->outputClock()==128&&r.host->stats().refusals==1,"refused span still advances global clock");
+        const auto later=r.span(64,64,&ok);CHECK(!ok&&later.l[0]==0&&r.signal->outputClock()==192&&r.host->stats().refusals==1,"mute is a latch; clock keeps advancing");
+    }
+    {   // misuse and unknown/unsupported routing
+        Rig r;float pitchless[1]={};(void)pitchless;
+        Buffer none(64);{Guard g;r.e.render(none.l.data(),none.r.data(),64);}
+        CHECK(none.l[0]==0&&r.a->sourceState()==SourceState::ClockMismatch,"render without dispatch is refused (clock lock)");
+        Rig q;Event unknown=ev(0,Kind::NoteOn,69,99),program=ev(0,Kind::Program,3,47),good=ev(0,Kind::NoteOn,69,47);const Event batch[]={unknown,program,good};
+        CHECK(q.signal->pushBatch(batch,3),"routing batch");q.span(64,64);
+        CHECK(q.host->stats().unknownTrack==1&&q.host->stats().unsupported==1&&q.host->stats().routed==1&&q.a->activeVoices()==1,"unknown track and unsupported kind counted and dropped");
+    }
+    {   // retire: sources silent, Handoff untouched so the real owner can be restored
+        Rig r;const Event on=ev(0,Kind::NoteOn,69,47);CHECK(r.signal->pushBatch(&on,1),"retire batch");r.span(64,64);
+        r.host->retire();const auto clock=r.signal->outputClock();bool ok=true;const auto out=r.span(64,64,&ok);
+        CHECK(!ok&&out.l[0]==0&&r.a->activeVoices()==0&&r.a->sourceState()==SourceState::HostMuted&&r.signal->outputClock()==clock,"retire mutes, panics and stops touching the Handoff");
+        std::string error;CHECK(!r.host->addSource(49,flat(),error)&&!r.host->activate(),"retired host cannot be reused");
+    }
+    {   // rate change, voice exhaustion, mailbox overflow, lifecycle refusals
+        Rig r(false);std::array<float,64> out{};bool ok;{Guard g;r.host->dispatch(64);ok=r.a->renderMono(out.data(),64,{0,0,44100,true});}
+        CHECK(!ok&&r.a->sourceState()==SourceState::RateChanged,"rate mismatch latches");
+        Rig d(false);std::vector<Event> dense(33,event(0,Kind::NoteOn));for(size_t i=0;i<dense.size();++i)dense[i].number=uint8_t(30+i);
+        CHECK(d.signal->pushBatch(dense.data(),dense.size()),"dense batch");const auto dout=d.span(64,64);
+        CHECK(dout.l[0]==0&&d.a->activeVoices()==0&&d.a->sourceState()==SourceState::DspRefused,"32-voice exhaustion silences and never revives");
+        Rig m(false);for(int i=0;i<5&&m.a->sourceState()!=SourceState::MailboxOverflow;++i){std::vector<Event> burst(200,event(int64_t(m.signal->outputClock()),Kind::NoteOn));for(size_t k=0;k<burst.size();++k)burst[k].number=uint8_t(k%100);m.signal->pushBatch(burst.data(),burst.size());Guard g;m.host->dispatch(64);}
+        CHECK(m.a->sourceState()==SourceState::MailboxOverflow,"mailbox overflow interrupts the source instead of dropping silently");
+        std::string error;auto storage=std::make_unique<mmrt::Engine>(false);CHECK(!SourceHost::create(*storage,r.signal,1,error),"default engine refuses host");
+        CHECK(!SourceHost::create(r.e,r.signal,2,error)&&!SourceHost::create(r.e,{},1,error),"wrong generation or missing signal refused");
+        CHECK(!r.host->addSource(47,flat(),error)&&!r.host->addSource(51,flat(),error),"no sources after activation");
+    }
+    std::puts("PASS test-only source host: single Handoff consumer per span, per-track fan-out, panic on false ownership, no re-dispatch on splits (no service/Main caller)");
+}

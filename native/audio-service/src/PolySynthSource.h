@@ -7,7 +7,7 @@
 
 namespace mmsynth
 {
-enum class SourceState : uint8_t { Ready, Playing, TransportStopped, NeedsChase, ClockMismatch, RateChanged, GenerationRevoked, DspRefused };
+enum class SourceState : uint8_t { Ready, Playing, TransportStopped, NeedsChase, ClockMismatch, RateChanged, GenerationRevoked, DspRefused, HostMuted, MailboxOverflow };
 class PolySynthSource final : public mmrt::MonoSource
 {
     const std::shared_ptr<const mmmidi::Handoff> generationSignal; // lifetime pinned; no callback refcount changes
@@ -26,6 +26,7 @@ class PolySynthSource final : public mmrt::MonoSource
     {
         state = reason; synth.cancel(); std::fill_n(output,n,0.0f); return false;
     }
+public:
     static bool supported (const mmmidi::Event& e) noexcept
     {
         if (!mmmidi::valid(e)) return false;
