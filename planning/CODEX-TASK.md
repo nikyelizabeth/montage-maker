@@ -1,13 +1,13 @@
 ﻿## STATE (updated 2026-11-07 by Claude)
-Last commit: (cp1 commit below)
-Done: cp1 (sectionToGraph/sectionRefs use compToClips for a track with a comp; test/compGraph.test.ts 3 pass; a comp REPLACES the track's own clips on that track, decision recorded)
-Next action: cp2 native test through the service (comped section from WAV sources, offline render hash equals real-time capture), then cp3 harness, cp4 gate (label stays until cp2/cp3 pass; musicAudioLimitations 'Take comping' still refuses render).
+Last commit: 5a0a8f4f cp1 (final commit "3436e cp2-4" follows)
+Done: cp1, cp2, cp3 (unprotected + protected), cp4 gate (label and render refusal removed), qa-engineer, report planning/reports/3436e.md
+Next action: none; task done. Leftovers are in planning/queue/3437 "Hand-off from DAW-CARRY-3".
 Failing: none
-Files in progress (uncommitted): none of mine (pre-existing dirty: planning/CODEX-LOG.md, planning/app/checks/ux-click-count.mjs, planning/queue/3435h5b-UX-ui-qa-gate-b.md deleted, Testing/)
+Files in progress (uncommitted): none of mine
 
 # 3436e DAW-CARRY-3e: comp playback and render wiring in the app, then the gate
 
-Status: ready
+Status: done
 Model: sonnet
 Id: 3436e
 Release: 1.6.8 DAW MIDI and instruments
@@ -31,3 +31,6 @@ Must-not-touch: src/shared/montage/**, stable paths, watcher/release scripts, PA
 - cp3: real save / reopen / play / render on an unprotected and a protected project (isolated TEMP data via planning/hw.ps1 check). Done when: harness log shows the playhead moving over a comped region and the rendered WAV matches the offline hash; screenshot of the take lanes panel with the label removed.
 - cp4: gate: remove the 3436c label, update the help page "Take lanes and comping" with a real screenshot; if cp2/cp3 fail the label stays and the report says so. Done when: report states the decision with output.
 - Final: full `npm test` + `npm run build` once; qa-engineer at the end of the DAW-CARRY-3 stage.
+
+
+Manager note 2026-11-07 15:25 PT: this is the LAST DAW-CARRY-3 slice (cap reached). Finish the comp wiring, run tests, commit. Anything left goes to queue/3437-DAW-CARRY-4-derived-audio-production-actions.md under "Hand-off from DAW-CARRY-3" - no 3436f follow-up.

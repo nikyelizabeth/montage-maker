@@ -23,7 +23,7 @@ test('saved effects, routing, non-audio tracks and comps get an explicit render 
   assert.match(reason, /Saved insert effects/)
   assert.doesNotMatch(reason, /routing/)
   assert.match(reason, /Non-audio/)
-  assert.match(reason, /Take comping/)
+  assert.doesNotMatch(reason, /comping/) // 3436e: comps play and render
   assert.match(reason, /Saved data is kept/)
   assert.equal(JSON.stringify(section), before)
 })

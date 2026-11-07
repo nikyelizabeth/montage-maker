@@ -17,7 +17,10 @@ Each pick is one undo step, named **Set comp**. A pick that cannot be applied (u
 ## Save and reopen
 Takes, lanes and comps are saved with the project and come back unchanged when you reopen it. Data from a newer version that this version does not know is kept.
 
+## Playing and mixing a comp
+A track that has a comp **plays its comp**: press Play on the transport as usual, and **File > Export > Mix as WAV…** renders the same comp. While a comp is set, the clips on that track are not played (they are kept in the project and play again if the track has no comp). The panel shows this note under the lists. At every take change the crossfade you set is applied; with 0 the takes are cut hard. A take whose audio file cannot be found is silent, like a missing clip. In a protected project the comp is played and rendered the same way, and the mix is saved encrypted.
+
 ## Not available yet
-**Comp playback is not available yet.** The panel says "Comp playback not available yet" and has no play control; the comp is stored and edited, but the timeline does not play it. Choosing among takes by range inside a take (splitting a take into several picks) is also not available; **Use** takes a whole take.
+Choosing among takes by range inside a take (splitting a take into several picks) is not available; **Use** takes a whole take. There is no way yet to remove a comp so that the track's own clips play again.
 
 Related: [Recording](recording.md), [Music basics](basics.md).

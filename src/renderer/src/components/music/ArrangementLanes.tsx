@@ -85,8 +85,8 @@ export function ClipWave({ clip, source, sampleRate }: { clip: MusicClip; source
 
 /**
  * Take lanes and comp editing for recorded takes (DAW-CARRY-3c). Each track with take lanes lists its takes; "Use" picks
- * a take for its whole range as one undoable "Set comp" step. Comp playback is NOT available yet (3436d gate), so the
- * panel says so and offers no play control.
+ * a take for its whole range as one undoable "Set comp" step. A track with a comp plays it (3436e: compToClips in
+ * sectionToGraph, so Play and the mix export both use it); the panel says that the track's own clips are then not played.
  */
 export function TakeLanesPanel({ section }: { section: MusicSection }): React.JSX.Element | null {
   const [msg, setMsg] = useState('')
@@ -147,7 +147,7 @@ export function TakeLanesPanel({ section }: { section: MusicSection }): React.JS
                 {comp.regions.length} comp region(s), {fades.length} crossfade(s)
               </p>
             )}
-            <p className="muted small" data-testid="comp-playback-gate">Comp playback not available yet</p>
+            {comp && <p className="muted small" data-testid="comp-playback-note">This track plays its comp; the clips on the track are not played while a comp is set.</p>}
           </section>
         )
       })}

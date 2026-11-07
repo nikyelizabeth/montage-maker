@@ -14,6 +14,8 @@ import type { GraphClip, GraphDescription } from '../../src/shared/audioGraph'
 import { DITHER_SEED, type RenderBitDepth, type RenderDither } from '../../src/shared/audioRender'
 import { encodeClipChunk } from '../../src/shared/audioStream'
 import { TempoMap } from '../../src/shared/music/timebase'
+import { sectionToGraph } from '../../src/shared/audioPlayback'
+import { applyMusicCommand, readMusic, type MusicCommand, type MusicSource } from '../../src/shared/music/model'
 
 const opts = nativeServiceOptions([devServiceBinaryPath(process.cwd())], fs.existsSync)
 const skip = opts ? false : 'native binary not built (npm run build:native)'
@@ -241,6 +243,64 @@ test('real-time path (headless fixed clock, captured) equals the offline render:
     assert.equal(res.frames, N)
     assert.equal(String(res.floatHash), String(cap['floatHash']), 'float output identical to the real-time path')
     assert.equal(res.peak, cap['peak'])
+  }))
+
+test('3436e: a comped section (sectionToGraph, two WAV-like takes) plays in real time and renders offline to the same bits', { skip, timeout: 60000 }, () =>
+  withHarness(async (h) => {
+    const a = fixture(12000), b = fixture(12000, 7000)
+    await stream(h.svc, 1, a)
+    await stream(h.svc, 2, b)
+    const mk = (id: string): MusicSource => ({ id, ref: `C:\\${id}.wav`, name: `${id}.wav`, duration: 0.25, channels: 2, sampleRate: SR })
+    let sec: unknown
+    const run = (cmd: MusicCommand): void => {
+      const r = applyMusicCommand(sec, cmd)
+      assert.ok(r.ok, r.ok ? '' : r.reason)
+      if (r.ok) sec = r.section
+    }
+    run({ op: 'addTrack', id: 't1', name: 'Audio 1' })
+    run({ op: 'addClip', trackId: 't1', source: mk('s1'), clip: { id: 'c1', media: { kind: 'music', id: 's1' }, length: 12000, start: 0 } })
+    run({ op: 'addClip', trackId: 't1', source: mk('s2'), clip: { id: 'c2', media: { kind: 'music', id: 's2' }, length: 12000, start: 12000 } })
+    run({ op: 'addTakes', trackId: 't1', laneId: 'l1', takes: [{ id: 'A', sourceId: 's1', start: 0, length: 12000 }, { id: 'B', sourceId: 's2', start: 0, length: 12000 }] })
+    run({ op: 'setComp', trackId: 't1', id: 'comp1', picks: [{ takeId: 'A', start: 0, end: 6000 }, { takeId: 'B', start: 6000, end: 12000 }], fadeLength: 960, fadeCurve: 'equalPower' })
+    const read = readMusic(sec)
+    assert.equal(read.status, 'ok')
+    if (read.status !== 'ok') return
+    const handles: Record<string, number> = { 'music:s1': 1, 'music:s2': 2 }
+    const checked = sectionToGraph(read.section, (k) => handles[k])
+    assert.ok(checked.ok)
+    if (!checked.ok) return
+    const g = checked.value
+    assert.deepEqual(g.tracks[0]!.clips!.map((c) => c.id), ['comp1:0', 'comp1:1'], 'the comp replaces the track clips')
+    const N = 12500
+    await req(h.svc, { type: 'openNullDevice', sampleRate: SR, bufferFrames: 256, manual: true })
+    await req(h.svc, { type: 'setGraph', graph: g })
+    await req(h.svc, { type: 'transport', action: 'locate', position: 0 })
+    await req(h.svc, { type: 'captureStart', frames: N })
+    await req(h.svc, { type: 'transport', action: 'play' })
+    await req(h.svc, { type: 'advanceNull', frames: N })
+    const cap = await req(h.svc, { type: 'captureRead' })
+    assert.equal(cap['frames'], N)
+    await req(h.svc, { type: 'closeDevice' })
+    const r = await render(h, 'comp.wav', { graph: g, length: N, bits: 32 })
+    const res = h.jobs.result(r.id)!
+    assert.equal(String(res.floatHash), String(cap['floatHash']), 'comp: offline render equals the real-time capture')
+    assert.ok(Number(res.peak) > 0.1, 'the comp is audible')
+    const again = await render(h, 'comp2.wav', { graph: g, length: N, bits: 32 })
+    assert.equal(sha(again.wav), sha(r.wav), 'comp render is deterministic')
+    // outside the crossfade window (5520..6480) the comp equals plain take A (before) and plain take B (after), bit for bit
+    const ref = await render(h, 'ref.wav', { graph: { master: g.master, tracks: [{ id: g.tracks[0]!.id, gain: g.tracks[0]!.gain, pan: g.tracks[0]!.pan, clips: [audio(1, 0, 5000), audio(2, 7000, 5000, { offset: 7000 })] }] }, length: N, bits: 32 })
+    const w = parseWav(r.wav), wr = parseWav(ref.wav)
+    let compared = 0
+    for (const [from, to] of [[0, 5000], [7000, 12000]] as const) {
+      for (let i = from; i < to; i++) for (const ch of [0, 1]) {
+        assert.equal(sampleAt(w, i, ch), sampleAt(wr, i, ch), `frame ${i} ch ${ch}`)
+        compared++
+      }
+    }
+    assert.equal(compared, 20000)
+    let inWindow = 0
+    for (let i = 5520; i < 6480; i++) if (sampleAt(w, i, 0) !== sampleAt(wr, i, 0)) inWindow++
+    assert.ok(inWindow > 400, 'the crossfade window differs from the plain takes')
   }))
 
 test('cancel stops promptly, deletes the partial file and leaves nothing under the final name', { skip, timeout: 60000 }, () =>

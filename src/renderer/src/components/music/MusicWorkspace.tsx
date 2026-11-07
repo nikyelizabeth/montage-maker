@@ -124,7 +124,7 @@ export function MusicWorkspace({ music, view }: { music: unknown; view: Workspac
       )}
       <TransportBar midiTrackIds={section ? section.tracks.filter(t => INSTRUMENT_HOST_TRACK_TYPES.includes(t.type)).map(t => t.id) : []} engineReady={status.kind === 'ready'} sampleRate={status.kind === 'ready' ? status.sampleRate : (section?.sampleRate ?? 48000)} />
       {limitation && <p className="warn" role="alert" data-testid="music-feature-notice">{limitation}</p>}
-      {!!section?.takeLanes?.length && <p className="muted small" data-testid="music-takes-notice">Earlier recording passes are saved as take lanes. Pick takes and fades in the take lanes panel under the arrangement; comp playback is not available yet.</p>}
+      {!!section?.takeLanes?.length && <p className="muted small" data-testid="music-takes-notice">Earlier recording passes are saved as take lanes. Pick takes and fades in the take lanes panel under the arrangement; a track with a comp plays the comp.</p>}
       {section && (
         <div className="split-arr" style={{ ['--arr-h' as string]: `${arrH}px` }}>
           <Arrangement section={section} />

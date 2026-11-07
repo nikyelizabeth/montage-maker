@@ -66,6 +66,13 @@ export function validateRenderRequest(v: unknown): Checked<RenderRequest> {
 export function arrangementEnd(section: MusicSection): number {
   let end = 0
   for (const t of section.tracks) for (const c of t.clips ?? []) end = Math.max(end, c.start + c.length)
+  // 3436e: a track plays its (first) comp instead of its clips, so a comp region past the last clip must still be rendered.
+  const seen = new Set<string>()
+  for (const c of section.comps ?? []) {
+    if (seen.has(c.trackId)) continue
+    seen.add(c.trackId)
+    for (const r of c.regions) end = Math.max(end, r.end)
+  }
   // MIDI clips (instrument path, DAW-D8c): a project with only MIDI still has something to render. End = last clip/note end.
   if (section.midi?.clips.length) {
     try {

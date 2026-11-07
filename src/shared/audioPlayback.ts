@@ -27,8 +27,10 @@ const MAX_POS = 2 ** 40
 export const mediaKey = (m: { kind: string; id: string }): string => `${m.kind}:${m.id}`
 
 /** The comp a track plays (the first comp saved for it), or undefined: the track then plays its own clips unchanged. */
-const trackComp = (section: MusicSection, trackId: string): Comp | undefined =>
-  (section.comps ?? []).find((c) => c.trackId === trackId)
+const trackComp = (section: MusicSection, trackId: string): Comp | undefined => {
+  const c = (section.comps ?? []).find((k) => k.trackId === trackId) // same comp the take lanes panel edits
+  return c && c.regions.length > 0 ? c : undefined // an empty comp never silences the track's own clips
+}
 
 /**
  * Media key -> file reference for every media the section's audio clips use, as `audio:playback:sync` wants it. `music` clips
