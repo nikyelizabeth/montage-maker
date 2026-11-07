@@ -1,18 +1,18 @@
 .piano-roll { min-inline-size: 0; padding: 8px; border-block-start: 1px solid var(--border); }
 .piano-roll .arr-toolbar { flex-wrap: wrap; }
 .piano-roll h3 { margin: 0; }
-.piano-ruler { position: relative; overflow: hidden; block-size: 20px; color: var(--muted); font-size: 11px; }
+.piano-ruler { position: relative; overflow: hidden; block-size: 20px; color: var(--muted); font-size: var(--font-xs); }
 .piano-ruler span { position: absolute; white-space: nowrap; }
 .piano-scroll { overflow: auto; block-size: 260px; border: 1px solid var(--border); background: var(--bg); }
 .piano-plane { position: relative; background: var(--panel); }
 .piano-row { position: absolute; inset-inline: 0; border-block-end: 1px solid var(--border); pointer-events: none; }
-.piano-row span { position: sticky; inset-inline-start: 0; color: var(--muted); font-size: 11px; pointer-events: none; }
-.piano-note { position: absolute; padding: 0; overflow: hidden; border: 1px solid var(--accent); background: var(--panel); color: var(--text); cursor: move; touch-action: none; font-size: 11px; }
+.piano-row span { position: sticky; inset-inline-start: 0; color: var(--muted); font-size: var(--font-xs); pointer-events: none; }
+.piano-note { position: absolute; padding: 0; overflow: hidden; border: 1px solid var(--accent); background: var(--panel); color: var(--text); cursor: move; touch-action: none; font-size: var(--font-xs); }
 .piano-note.selected { outline: 2px solid var(--accent); outline-offset: -2px; background: var(--bg); }
 .piano-roll table { inline-size: 100%; text-align: start; }
 .midi-controllers { border-block-start: 1px solid var(--border); margin-block-start: 8px; }
 .midi-controllers .arr-toolbar input { inline-size: 64px; }
 .midi-controller-lane { inline-size: 100%; border: 1px solid var(--border); background: var(--panel); color: var(--text); }
 .midi-controller-lane line, .midi-controller-lane circle { stroke: var(--accent); fill: var(--accent); }
-.midi-controller-lane text { fill: var(--muted); font-size: 11px; pointer-events: none; }
+.midi-controller-lane text { fill: var(--muted); font-size: var(--font-xs); pointer-events: none; }
 .midi-event-table { overflow-x: auto; }

@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-07 by Claude)
-Last commit: see git log (cp1 part 7: music canvases, preview, store/layers+scenes, text/draw marked; allowlist now 4 files, 403 lines)
-Done: cp1 parts 1-6 (see git log); cp1 part 7 (ArrangementLanes, Canvases, SampleSlices, compositor, engine, monitorPainter, layers, scenes, text/draw marked with reasons)
-Next action: remaining allowlist: styles.css (180 colour, 216 fontSize lines: replace with tokens from ui/tokens.css), music/insertStrip.css (2) + pianoRoll.css (4) fontSize, ui/Gallery.tsx (1); then Mirage+Light harness shots, then cp2 full test/build/report.
+Last commit: see git log (cp1 part 8: insertStrip.css, pianoRoll.css, Gallery.tsx font sizes use --font-xs/--font-xl; allowlist now only styles.css, 396 lines)
+Done: cp1 parts 1-8 (see git log)
+Next action: only styles.css remains in the allowlist (180 colour, 216 fontSize lines: replace with tokens from ui/tokens.css, in chunks, lowering counts); then Mirage+Light harness shots, then cp2 full test/build/report.
 Failing: none
 Files in progress (uncommitted): none
 

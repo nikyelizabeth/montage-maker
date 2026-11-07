@@ -1,18 +1,6 @@
 {
-  "src/renderer/src/components/music/insertStrip.css": {
-    "colour": 0,
-    "fontSize": 2
-  },
-  "src/renderer/src/components/music/pianoRoll.css": {
-    "colour": 0,
-    "fontSize": 4
-  },
   "src/renderer/src/styles.css": {
     "colour": 180,
     "fontSize": 216
-  },
-  "src/renderer/src/ui/Gallery.tsx": {
-    "colour": 0,
-    "fontSize": 1
   }
 }
