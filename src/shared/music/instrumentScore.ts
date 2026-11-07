@@ -22,7 +22,12 @@ export type InstrumentScoreResult = { ok: true; value: InstrumentScore } | { ok:
 export function audioOnlySection<T extends Pick<MusicSection, 'tracks' | 'midi'>>(section: T): T {
   const { midi: _midi, ...rest } = section
   void _midi
-  return { ...rest, tracks: section.tracks.filter((t) => !INSTRUMENT_TYPES.includes(t.type)) } as T
+  const audio = section.tracks.filter((t) => !INSTRUMENT_TYPES.includes(t.type))
+  // Solo spans both kinds: a soloed instrument track (and no soloed audio track) silences the unsoloed audio tracks.
+  const instrumentSolo = section.tracks.some((t) => INSTRUMENT_TYPES.includes(t.type) && t.solo && !t.mute)
+  const audioSolo = audio.some((t) => t.solo && !t.mute)
+  const tracks = instrumentSolo && !audioSolo ? audio.map((t) => ({ ...t, mute: true })) : audio
+  return { ...rest, tracks } as T
 }
 
 /** Notes already sounding at `startSample` start at render sample 0 (a note is never dropped for starting early). */
@@ -40,7 +45,8 @@ export function buildInstrumentScore(section: Pick<MusicSection, 'tracks' | 'tem
     wire.set(t.id, out.length + 1)
     out.push({ id: t.id, track: out.length + 1 })
   }
-  const soloed = tracks.some((t) => t.solo && wire.has(t.id))
+  // A soloed audio track also silences unsoloed instrument tracks.
+  const soloed = section.tracks.some((t) => t.solo && !t.mute && (wire.has(t.id) || !INSTRUMENT_TYPES.includes(t.type)))
   if (soloed) {
     for (const t of tracks) if (!t.solo && wire.has(t.id)) wire.delete(t.id)
   }

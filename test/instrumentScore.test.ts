@@ -67,6 +67,29 @@ test('mute and solo choose tracks; empty and bad inputs are refused', () => {
   assert.equal(buildInstrumentScore(base(), 0, 0).ok, false)
 })
 
+test('solo spans audio and instrument tracks (graph flags and score)', () => {
+  // Audio track soloed, instruments not: the score has no tracks (instruments silenced), the audio graph is unchanged.
+  const a = base() as { tracks: { solo: boolean }[] }
+  a.tracks[2].solo = true
+  const r1 = buildInstrumentScore(a as never, 0, SR * 4)
+  assert.ok(r1.ok && r1.value.tracks.length === 0 && r1.value.score.length === 0)
+  const g1 = audioOnlySection(a as never) as unknown as { tracks: { id: string; mute: boolean }[] }
+  assert.deepEqual(g1.tracks.map((t) => [t.id, t.mute]), [['a1', false]])
+  // Instrument soloed, audio not: the audio track is muted in the graph view, the score plays.
+  const b = base() as { tracks: { solo: boolean }[] }
+  b.tracks[0].solo = true
+  const r2 = buildInstrumentScore(b as never, 0, SR * 4)
+  assert.ok(r2.ok && r2.value.tracks.length === 1 && r2.value.score.every((e) => e.track === 1))
+  const g2 = audioOnlySection(b as never) as unknown as { tracks: { id: string; mute: boolean }[] }
+  assert.deepEqual(g2.tracks.map((t) => [t.id, t.mute]), [['a1', true]])
+  // Both soloed: both play.
+  const c = base() as { tracks: { solo: boolean }[] }
+  c.tracks[0].solo = true
+  c.tracks[2].solo = true
+  const g3 = audioOnlySection(c as never) as unknown as { tracks: { mute: boolean }[] }
+  assert.equal(g3.tracks[0].mute, false)
+})
+
 test('audioOnlySection drops MIDI and instrument tracks, keeps audio, passes the render refusal', () => {
   const s = base({ master: { gainDb: 0 } }) as unknown as { tracks: { id: string }[]; midi?: unknown }
   assert.ok(musicRenderRefusal(s as never))

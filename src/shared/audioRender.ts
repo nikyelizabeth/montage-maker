@@ -84,7 +84,13 @@ export function arrangementEnd(section: MusicSection): number {
 export function renderSpan(section: MusicSection, range: RenderRange): Checked<{ startSample: number; lengthSamples: number }> {
   if (range.kind === 'all') {
     const end = arrangementEnd(section)
-    if (end < 1) return bad('There is no audio to render yet.')
+    if (end < 1) {
+      if (section.midi?.clips.length) {
+        // Not "no audio": the MIDI is there but its tempo map cannot be used, so say that.
+        try { new TempoMap({ tempo: section.tempoMap, sig: section.timeSigMap }, section.sampleRate) } catch (e) { return bad(`The tempo map cannot be used: ${(e as Error).message}`) }
+      }
+      return bad('There is no audio to render yet.')
+    }
     return { ok: true, value: { startSample: 0, lengthSamples: end + Math.round(range.tailSeconds * section.sampleRate) } }
   }
   if (range.kind === 'loop') {

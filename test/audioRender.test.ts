@@ -34,6 +34,16 @@ test('render span: a project with only MIDI clips has an end (instrument export)
   assert.equal(renderSpan(s, { kind: 'all', tailSeconds: 0 }).ok, true)
 })
 
+test('render span: MIDI with an unusable tempo map reports the tempo, not "no audio"', () => {
+  const s = emptyMusicSection(48000)
+  s.tracks = [{ id: 'i', type: 'instrument', name: 'I', gainDb: 0, pan: 0, mute: false, solo: false }]
+  s.midi = { formatVersion: 1, clips: [{ id: 'c', trackId: 'i', startTick: 0, lengthTicks: 1920, events: [], notes: [] }] }
+  s.tempoMap = [{ tick: 0, bpm: -5 }] as never
+  const r = renderSpan(s, { kind: 'all', tailSeconds: 0 })
+  assert.equal(r.ok, false)
+  if (!r.ok) assert.match(r.error, /tempo/i)
+})
+
 test('render request validation: untrusted input', () => {
   const good = { range: { kind: 'all', tailSeconds: 0 }, bitDepth: 24, dither: 'none' }
   assert.equal(validateRenderRequest(good).ok, true)

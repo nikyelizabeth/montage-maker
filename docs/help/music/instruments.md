@@ -23,7 +23,10 @@ Music Studio adds MIDI notes on **MIDI** tracks (created by **New MIDI clip**). 
 - **Pressure, program change and other controllers are refused**, not ignored. The message names the problem and nothing plays or exports until you remove the event. The data stays saved in your project.
 - SysEx events are refused for the same reason.
 - At most 8 instrument tracks with clips, and at most 4096 MIDI events in the played or exported range.
-- **Looping is not available with instruments yet**: turning on the loop while a project with MIDI plays stops the instrument and shows a message.
+- **Looping is not available with instruments yet** for live Play: turning on the loop while a project with MIDI plays stops the instrument and shows a message. Exporting a loop range as a WAV is not affected.
+- **No release tail for a selection or loop export**: notes still sounding at the end of a selected or loop range are cut there. Exporting the whole arrangement keeps the tail setting.
+- **Solo** works across audio and instrument tracks together: soloing an audio track silences instrument tracks that are not soloed, and the other way round.
+- A project whose tempo map cannot be used says so when you export, rather than "no audio to render".
 - The instrument sound is fixed (no patch editor). Inserts, sends, folders and comping are still unsupported in playback and export, and are refused with a message as before; the data is kept.
 - If the audio device is lost while playing, the instrument is stopped and you must press Play again; it never resumes by itself.
 
