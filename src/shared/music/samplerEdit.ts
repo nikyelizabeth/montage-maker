@@ -57,6 +57,25 @@ export function setVoices(inst: MusicInstrument, voices: number): EditResult {
   return withSampler(inst, { ...p, voices })
 }
 
+/** Indexes of zones whose sample is not one of the section's registered sources (absent or unlinked samples). */
+export function missingZoneIndexes(inst: MusicInstrument, knownSourceIds: ReadonlySet<string>): number[] {
+  const p = samplerFromInstrument(inst)
+  if (!p) return []
+  return p.zones.flatMap((z, i) => (knownSourceIds.has(z.media) ? [] : [i]))
+}
+
+/**
+ * D11: point zone `index` at another REGISTERED project source (relink of an absent sample). The target must be in
+ * `knownSourceIds`, so a relink can never store an arbitrary path or an unregistered id. Ranges, tune, envelope, round-robin
+ * and unknown keys are kept; the editor commits the result as one undoable `setInstrument`.
+ */
+export function relinkZone(inst: MusicInstrument, index: number, media: string, knownSourceIds: ReadonlySet<string>): EditResult {
+  const p = planOf(inst)
+  if (!(index >= 0 && index < p.zones.length)) return { ok: false, error: 'No such zone.' }
+  if (typeof media !== 'string' || !knownSourceIds.has(media)) return { ok: false, error: 'Choose a sample that is in this project.' }
+  return withSampler(inst, { ...p, zones: p.zones.map((z, i) => (i === index ? { ...z, media } : z)) })
+}
+
 const NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']
 /** Note number to a name, middle C (60) = C4. */
 export const noteName = (n: number): string => `${NAMES[((n % 12) + 12) % 12]}${Math.floor(n / 12) - 1}`
