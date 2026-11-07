@@ -12,6 +12,7 @@
     "test": "node --import ./test/ts-hooks.mjs --test --test-timeout=60000 --test-concurrency=8 test/*.test.ts",
     "test:changed": "node scripts/test-changed.mjs",
     "drill:crash": "node --import ./test/ts-hooks.mjs scripts/drill/run.ts",
+    "drill:restore": "node --import ./test/ts-hooks.mjs --test test/restoreDrill.test.ts",
     "build:native": "node scripts/build-native.mjs",
     "test:repeat": "node scripts/repeat-test.mjs",
     "test:native":"node --import ./test/ts-hooks.mjs --test --test-timeout=60000 test/native/audioServiceNative.test.ts test/native/audioEngineNative.test.ts test/native/audioServiceV2.test.ts test/native/audioClipNative.test.ts test/native/audioPlaybackNative.test.ts test/native/audioBusyProtectedNative.test.ts",
