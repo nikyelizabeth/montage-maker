@@ -1,9 +1,10 @@
 ﻿## STATE (updated 2026-11-07 by Claude)
-Last commit: b12b7bc 1.6.7 QA: QA-1.6.7 gate run (this pass adds report QA-1.6.7b.md)
+Last commit: 05e39eb 1.6.7 QA: QA-1.6.7e harness checks load .ts via ts-hooks under hw.ps1; STATE (Claude)
 Done: gate commands, six MIDI/instrument harness checks, PQ-1/PQ-2 unit tests 51/51, scope check (MX/MU/PQ-3/5/6/7 are not in 1.6.7), FLAC/MP3/stems resolved as out of scope (UI says later update), bench:budgets (0 failing, 5 unmeasured), health:check OK; reports QA-1.6.7.md, b, c
 Loader fix done in QA-1.6.7e (checks register test/ts-hooks.mjs + dynamic import); soak null phase 610 s clean (xruns 0).
-Next action: decide whether Mixer send/group/return + insert-strip controls are meant to be visible, then update the stale assertion in codex-music-visibility.mjs; then privacy/layout harness, remaining soak phases, real 1.6.6 project check; Result stays partial.
-Failing: codex-music-visibility.mjs 7/8 ("unwired inserts and group/return/folder creation controls are absent": check is stale vs 1.6.7 Mixer, see reports/QA-1.6.7e.md); claude-midi-record-stall.mjs flaky once (docs/FLAKY.md)
+QA-1.6.7f: Mixer group/return/send controls are wired in Mixer.tsx so visible by design; InsertStrip is unused so inserts stay hidden; codex-music-visibility.mjs assertion updated, 8/8 pass via hw.ps1.
+Next action: privacy/layout harness, remaining soak phases, real 1.6.6 project check; Result stays partial.
+Failing: none; claude-midi-record-stall.mjs flaky once (docs/FLAKY.md)
 Files in progress (uncommitted): none from this task
 
 # Task
