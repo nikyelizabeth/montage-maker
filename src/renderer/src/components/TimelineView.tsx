@@ -26,6 +26,7 @@ import { addTitle, duplicateTextById, editTextFields, focusTextItem, getTextItem
 import { overrideOccurrence } from '../../../shared/montage/text'
 import type { TextScript } from '../../../shared/montage/model'
 import { formatTime, type Timeline } from '../../../shared/timeline'
+import { RULER_H, tickLabel, tickStepFor } from '../../../shared/timelineVisuals'
 import { CUT, FILTER_LABELS, type FilterName, type MediaItem, type Project, type RenderSettings, type TransitionKind } from '../../../shared/types'
 import { useActivePreview, usePreviewState } from '../preview/active'
 import { TransportBar } from './TransportBar'
@@ -108,7 +109,6 @@ interface Props {
 }
 
 const NO_ROWS: number[] = []
-const RULER_H = 18
 const SCENE_H = 18
 const MUSIC_H = 22
 /** Text band (spec §19): row height, rows shown before it scrolls, bar colour. */
@@ -128,7 +128,6 @@ const EDGE_PX = 6
 const SNAP_PX = 8
 const DRAG_PX = 4
 const KIND_COLOR: Record<string, string> = { image: '--photo', gif: '--gif', video: '--video' }
-const TICK_STEPS = [0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200]
 
 /** `text` shortened with an ellipsis to fit `maxW` pixels in the context's current font. */
 function fitText(c: CanvasRenderingContext2D, text: string, maxW: number): string {
@@ -288,12 +287,6 @@ function blockAt(row: Block[] | undefined, t: number): Block | null {
   if (!row) return null
   const i = firstAfter(row, t)
   return i < row.length && row[i].x0 <= t ? row[i] : null
-}
-
-function tickLabel(t: number, step: number): string {
-  if (step >= 1) return formatTime(t)
-  const m = Math.floor(t / 60)
-  return `${m}:${(t - m * 60).toFixed(1).padStart(4, '0')}`
 }
 
 type Drag =
@@ -936,7 +929,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     // Ruler
     c.fillStyle = col.panel
     c.fillRect(LABEL_W, 0, g.w - LABEL_W, headerH)
-    const step = TICK_STEPS.find((s) => s * pps >= 70) ?? 7200
+    const step = tickStepFor(pps)
     c.fillStyle = col.muted
     c.strokeStyle = col.border
     c.font = '10px system-ui, sans-serif'
