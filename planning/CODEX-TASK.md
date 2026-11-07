@@ -9,7 +9,8 @@ d done (2026-11-06 Claude): src/main/midiTakePlacement.ts (pure planMidiTakePlac
 e done (2026-11-06 Claude): video-only guard and lock-during-take tests already existed in test/midiCaptureHost.test.ts; added recoverMidiJournal complete assertion after lock flush (7/7 pass).
 cp2a done (2026-11-06 Claude): host.placeLastTake(midiTracks) (once per take, journal kept) + IPC action 'place' returning {placement:{command,clips}} for the renderer's single edit(); typecheck clean; midiCaptureHost/Ipc/TakePlacement tests 16/16.
 cp2b done (2026-11-06 Claude): music/TransportBar.tsx "Record MIDI" button (selected MIDI/instrument track -> arm, play, start; Stop/engine stop -> stop, disarm, place, musicCommand = one undo); typecheck clean; no renderer unit test, covered by cp4 harness.
-Next action: cp3 missing gate tests (auto-lock lockAfterFlush, shared deadline, shutDown twice/signOut then shutDown, per-phase lockFlusher), regenerate docs/MAP.md, then cp4 (hw.ps1 harness incl. record+place+undo), cp5, cp6. Design: planning/reports/DAW-D3-cp1-design.md.
+cp3 verified done (2026-11-06 Claude): all gate tests already exist (midiLockAfterFlush 5/5 + midiRecordingCapture 18/18 pass); MAP regenerated.
+Next action: cp4 (hw.ps1 harness: record+place+undo, lock with live take, quit, sign-out, stalled native; plaintext scans), then cp5 help page, cp6. Design: planning/reports/DAW-D3-cp1-design.md.
 Failing: none
 Files in progress (uncommitted): none (unrelated planning/app/checks edits pre-existed)
 
