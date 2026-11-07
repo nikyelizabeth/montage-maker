@@ -30,7 +30,7 @@ const SONG_SECONDS = 4 * 3600
  * media once through the existing clip pump (protected media decrypts in memory, nothing is staged) and returns an opaque handle.
  * Handles are unloaded after `instrumentRetire` (or when preparing fails). No plan for a track = the synth path, unchanged.
  */
-export type SamplerZonePlan = Omit<WireSamplerZone, 'clip'> & { media: string }
+export type SamplerZonePlan = Omit<WireSamplerZone, 'clip'> & { media: string; slices?: number[] }
 export interface SamplerPlan { voices?: number; zones: SamplerZonePlan[] }
 export interface SampleLoader {
   load(media: string): Promise<{ ok: true; handle: number } | { ok: false; error: string }>
@@ -58,8 +58,9 @@ export async function attachSamplers(tracks: WireInstrumentTrack[], src: Sampler
         handles.set(z.media, handle)
         loaded.push(handle)
       }
-      const { media: _media, ...rest } = z
-      void _media
+      // DAW-D13b: slice markers are editor data; they are not part of the audio wire zone.
+      const { media: _media, slices: _slices, ...rest } = z
+      void _media; void _slices
       zones.push({ ...rest, clip: handle })
     }
     const sampler = { ...(plan.voices !== undefined ? { voices: plan.voices } : {}), zones }

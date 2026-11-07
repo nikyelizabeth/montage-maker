@@ -27,7 +27,8 @@ function patchValid(p: SamplerPatch): boolean {
 /** Serialize a stored sampler as a JSON patch; `nameOf` gives the sample file name for a media id (null = unknown media). */
 export function exportPatch(sampler: StoredSampler, nameOf: (media: string) => string | null): { ok: true; text: string } | PatchFail {
   const zones: PatchZone[] = []
-  for (const { media, ...rest } of sampler.zones) {
+  // DAW-D13b: slice markers are sample-specific, so they are not part of a patch.
+  for (const { media, slices: _slices, ...rest } of sampler.zones) {
     const sample = nameOf(media)
     if (!sample) return fail('A zone uses a sample that is no longer in the project.')
     zones.push({ sample, ...rest })

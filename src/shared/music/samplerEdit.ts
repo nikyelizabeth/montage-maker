@@ -5,6 +5,7 @@
  */
 import { MAX_SAMPLER_VOICES, MAX_SAMPLER_ZONES } from '../audioProtocol'
 import { samplerFromInstrument, type StoredSampler, type StoredSamplerZone } from './instrumentSampler'
+import { sanitizeSliceMarkers } from './sampleSlices'
 import type { MusicInstrument } from './model'
 
 export type ZonePatch = Partial<Omit<StoredSamplerZone, 'media'>>
@@ -74,6 +75,17 @@ export function relinkZone(inst: MusicInstrument, index: number, media: string, 
   if (!(index >= 0 && index < p.zones.length)) return { ok: false, error: 'No such zone.' }
   if (typeof media !== 'string' || !knownSourceIds.has(media)) return { ok: false, error: 'Choose a sample that is in this project.' }
   return withSampler(inst, { ...p, zones: p.zones.map((z, i) => (i === index ? { ...z, media } : z)) })
+}
+
+/**
+ * DAW-D13b: slice markers of zone `index` (sample positions at the file's own rate). Points are sanitised against the sample length
+ * (out-of-range, non-finite and duplicate points are dropped); an empty result removes the `slices` key.
+ */
+export function setZoneSlices(inst: MusicInstrument, index: number, points: unknown, totalSamples: number): EditResult {
+  const p = planOf(inst)
+  if (!(index >= 0 && index < p.zones.length)) return { ok: false, error: 'No such zone.' }
+  const markers = sanitizeSliceMarkers(points, totalSamples)
+  return updateZone(inst, index, { slices: markers.length > 0 ? markers : undefined })
 }
 
 const NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']

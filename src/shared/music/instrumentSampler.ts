@@ -8,7 +8,8 @@
  */
 import { validWireSampler, type WireSamplerZone } from '../audioProtocol'
 
-export type StoredSamplerZone = Omit<WireSamplerZone, 'clip'> & { media: string }
+/** DAW-D13b: `slices` are optional slice markers (sample positions at the file's rate); they never reach the audio wire. */
+export type StoredSamplerZone = Omit<WireSamplerZone, 'clip'> & { media: string; slices?: number[] }
 export interface StoredSampler { voices?: number; zones: StoredSamplerZone[] }
 
 /** The valid stored sampler of an instrument, or null (absent or invalid: synth path). */
@@ -25,6 +26,6 @@ export function samplerFromInstrument(instrument: { [k: string]: unknown } | und
     zones.push(z as StoredSamplerZone)
   }
   const out: StoredSampler = o.voices === undefined ? { zones } : { voices: o.voices as number, zones }
-  const wire = { ...(out.voices === undefined ? {} : { voices: out.voices }), zones: zones.map(({ media: _m, ...rest }) => ({ ...rest, clip: 1 })) }
+  const wire = { ...(out.voices === undefined ? {} : { voices: out.voices }), zones: zones.map(({ media: _m, slices: _sl, ...rest }) => ({ ...rest, clip: 1 })) }
   return validWireSampler(wire) ? out : null
 }
