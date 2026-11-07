@@ -12,6 +12,7 @@ import {
 import { INSPECTOR_SHOW, type InspectorShowDetail } from '../inspectorBus'
 import { useInspectorKindValue } from '../store/inspectorKind'
 import type { SectionDef } from './montageSections'
+import { Tabs } from '../ui'
 import { Section } from './Section'
 import { InInspector } from './InspectorGroup'
 
@@ -121,15 +122,6 @@ export function InspectorShell({ defs, ids, prefs, onPrefs, away, actions, onPre
   })
 
   const isOpen = (d: SectionDef): boolean => local.open[d.id] ?? d.open.advanced
-  const tabRefs = useRef<(HTMLButtonElement | null)[]>([])
-  const onTabKey = (e: React.KeyboardEvent, i: number): void => {
-    const n = tabs.length
-    const to = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? (i + 1) % n : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? (i + n - 1) % n : e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : -1
-    if (to < 0) return
-    e.preventDefault()
-    tabRefs.current[to]?.focus()
-    change((p) => ({ ...p, category: tabs[to] }))
-  }
   const label = (c: string): string => (c === PINNED ? '★ Pinned' : reg.labelOf(c))
   const pinButton = (d: SectionDef): React.JSX.Element => {
     const on = local.pins.includes(d.id)
@@ -165,25 +157,13 @@ export function InspectorShell({ defs, ids, prefs, onPrefs, away, actions, onPre
         </button>
       </div>
       {!searching && (
-        <div className="inspector-tabs" role="tablist" aria-label="Inspector categories">
-          {tabs.map((c, i) => (
-            <button
-              key={c}
-              ref={(el) => {
-                tabRefs.current[i] = el
-              }}
-              role="tab"
-              id={`inspector-tab-${c}`}
-              aria-selected={c === category}
-              tabIndex={c === category ? 0 : -1}
-              className={c === category ? 'active' : ''}
-              onKeyDown={(e) => onTabKey(e, i)}
-              onClick={() => change((p) => ({ ...p, category: c }))}
-            >
-              {label(c)}
-            </button>
-          ))}
-        </div>
+        <Tabs
+          className="inspector-tabs"
+          label="Inspector categories"
+          items={tabs.map((c) => ({ id: c, label: label(c) }))}
+          value={category}
+          onChange={(c) => change((p) => ({ ...p, category: c }))}
+        />
       )}
       <div
         className="inspector-body"
