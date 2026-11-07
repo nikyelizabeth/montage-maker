@@ -1,7 +1,8 @@
 ﻿## STATE (updated 2026-11-07 by Claude)
 Last commit: see git log (cp4b)
 Done: cp4a (friendlyError + 11 tests), cp4b (ErrorNotice accepts error + onFix), cp4c (JobsPanel), cp4d (ConvertView, JobsCleanup, LibraryBackup, AudioDeviceSetup use ErrorNotice; unknown errors show raw text; typecheck ok). HomePage lock-error left as is (intentional password messages).
-Next action: cp5 empty states (Library, Recent, Templates, Jobs, search), then cp1-3, cp6
+cp5 (Home Recent uses EmptyState RECENT_EMPTY; Library/Jobs/Timeline already did; Library no-results already has Clear button; no Templates list exists yet; screenshots not taken).
+Next action: cp1-3 (keyboard walk, aria/axe, Settings > Accessibility), then cp6 report
 Failing: none
 Files in progress (uncommitted): none
 

@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { commandById } from '../src/shared/commands'
-import { DOCUMENTS_EMPTY, EMPTY_STATE_COMMANDS, JOBS_ARCHIVE_EMPTY, JOBS_EMPTY, LIBRARY_NONE, TIMELINE_EMPTY, libraryFirstModel } from '../src/shared/emptyStates'
+import { DOCUMENTS_EMPTY, EMPTY_STATE_COMMANDS, JOBS_ARCHIVE_EMPTY, JOBS_EMPTY, LIBRARY_NONE, RECENT_EMPTY, TIMELINE_EMPTY, libraryFirstModel } from '../src/shared/emptyStates'
 import { clearCommands, registerCommand } from '../src/renderer/src/store/commands'
 import { runEmptyCommand } from '../src/renderer/src/store/emptyActions'
 
-const MODELS = [TIMELINE_EMPTY, JOBS_EMPTY, JOBS_ARCHIVE_EMPTY, LIBRARY_NONE, DOCUMENTS_EMPTY, libraryFirstModel('t', 'h')]
+const MODELS = [TIMELINE_EMPTY, JOBS_EMPTY, JOBS_ARCHIVE_EMPTY, LIBRARY_NONE, DOCUMENTS_EMPTY, RECENT_EMPTY, libraryFirstModel('t', 'h')]
 
 test('every empty state has a title, text, screen-reader text and unique action ids', () => {
   for (const m of MODELS) {

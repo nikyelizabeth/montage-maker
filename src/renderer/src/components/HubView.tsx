@@ -1,4 +1,6 @@
 import { commandById } from '../../../shared/commands'
+import { RECENT_EMPTY } from '../../../shared/emptyStates'
+import { EmptyState } from './EmptyState'
 import { FLAGS, hubRecents, hubTiles, type HubTile } from '../../../shared/startup'
 
 interface Props {
@@ -49,7 +51,7 @@ export function HubView({ onCommand, recent, covers, onOpenRecent, continueName,
       <section className="hub-section">
         <h2>Recent</h2>
         {files.length === 0 ? (
-          <p className="muted">No recent projects yet.</p>
+          <EmptyState model={RECENT_EMPTY} compact handlers={{ new: () => onCommand('file.new'), open: () => onCommand('file.open') }} />
         ) : (
           <ul className="hub-recent">
             {files.map((f) => (

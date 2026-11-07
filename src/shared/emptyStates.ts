@@ -88,6 +88,19 @@ export const DOCUMENTS_EMPTY: EmptyModel = {
   actions: []
 }
 
+/** Home's Recent list with no projects yet. Shown in the editor window only; the Hub runs the commands itself (not in EMPTY_STATE_COMMANDS). */
+export const RECENT_EMPTY: EmptyModel = {
+  id: 'recent',
+  icon: '🕘',
+  title: 'No recent projects yet',
+  text: 'Projects you open or save appear here so you can pick up where you left off.',
+  srText: 'No recent projects yet. Start a new project or open a saved one.',
+  actions: [
+    { id: 'new', label: 'New project', title: 'Start an empty project', primary: true, command: 'file.new' },
+    { id: 'open', label: 'Open…', title: 'Open a saved project', command: 'file.open' }
+  ]
+}
+
 /** Command ids the empty states may ask the editor to run from a pop-out window (anything else is refused). */
 export const EMPTY_STATE_COMMANDS: readonly string[] = [
   ...new Set(
