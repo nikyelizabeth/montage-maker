@@ -65,6 +65,7 @@ These are not supported in this version. Do not expect them to work:
 
 ### Limits that apply
 - **Malware**: software running as your Windows user on this computer, while the app is unlocked, can read saved passwords, as it can with other browsers.
+- **Websites**: after you fill a password, the website's own scripts can read the field, as they can with any sign-in you type yourself.
 - **Windows account**: saved passwords can only be opened by the same Windows account on the same computer. Another account or another PC cannot open them.
 - **Separate from the Browser lock**: the Browser lock keeps the Browser's screens hidden. The app lock is what keeps saved passwords sealed while the app is locked.
 
