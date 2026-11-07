@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-07 by Claude)
 Last commit: a3ae297 1.6.7 QA: QA-1.6.7k CP2 MIDI take lock/unlock recovery 15/15 + 10/10, report, STATE (Claude)
-Done: CP1 (tempo-change MIDI unit tests), CP2 (claude-midi-record 15/15 + claude-midi-recovery 10/10), CP3 (crash diagnostics 7/7); reports/QA-1.6.7k.md
-Next action: CP4 real-workload benchmark for 1.6.7 (synth-track music project, CPU/memory/xruns via hw.ps1).
+Done: CP1 (tempo-change MIDI unit tests), CP2 (claude-midi-record 15/15 + claude-midi-recovery 10/10), CP3 (crash diagnostics 7/7), CP4 (benchmark numbers from 610 s soak, 0 xruns), CP5 (test-native 48/48); reports/QA-1.6.7k.md
+Next action: CP6 fix claude-midi-record-stall.mjs input-list race, rerun 3x, update docs/FLAKY.md; then CP7 header update of reports/QA-1.6.7.md.
 Failing: none
 Files in progress (uncommitted): pre-existing dirty files from entry (docs/help images, planning checks/reports, CODEX-LOG.md) not mine; not committed.
 

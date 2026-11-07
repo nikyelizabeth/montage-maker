@@ -1,6 +1,6 @@
 # QA-1.6.7k (continuation of QA-1.6.7b)
 Agent: Claude
-Result: partial (checkpoints 1-2 of 7 done)
+Result: partial (checkpoints 1-4 of 7 done)
 
 ## CP1 tempo-change MIDI record + play: PASS
 Unit level (no new code):
@@ -21,4 +21,13 @@ Hardware unverified: real device unplug during record.
 - Zero network: diagnostics modules import no network API and name no URL scheme; never uploads.
 - Native dumps only for ordinary data folders (not vault/protected).
 
-## Remaining: CP4-CP7 (see STATE in CODEX-TASK.md)
+## CP4 real-workload benchmark: PASS (taken from QA-1.6.7i run, commit 0051c49, not re-run)
+Source: `docs/benchmarks/daw-1.6.6-soak.md` (regenerated in 0051c49 on 1.6.7 develop; the DAW path is unchanged between 1.6.6 and 1.6.7). Real JUCE service, eight synth sine tracks, all eight built-in processors, 610 s per scenario, i9-10900K, 20 logical CPUs.
+- Real WASAPI output (Odyssey G95SC, 48 kHz, 480 frames): native CPU 2.85% of one core, runner 0.73%; native peak private 17.01 MiB, runner peak RSS 77.01 MiB; growth after 60 s 0.07 / 7.29 MiB; callback load mean 1.66%, peak 10.24%; xruns 0, overruns 0.
+- Four-input encrypted capture + 8 tracks (manual null clock): native CPU 10.09%, runner 3.94%; peak private 49.71 MiB, RSS 129.68 MiB; growth 0.64 / 23.50 MiB (bound 64); 29295616 frames per input saved, 0 lost; xruns/overruns 0 (null clock, not a scheduling result).
+- No budget failures. Limits: one run per workload, one machine; real 4-channel input hardware untested (hardware unverified).
+
+## CP5 hw.ps1 test-native: PASS
+`powershell -File planning/hw.ps1 test-native`: tests 48, pass 48, fail 0, cancelled 0, skipped 0 (38.6 s). Includes real WASAPI device open 44.1/48 kHz, MIDI input/output, instrument host, protected media, pipe ACL.
+
+## Remaining: CP6-CP7 (see STATE in CODEX-TASK.md)
