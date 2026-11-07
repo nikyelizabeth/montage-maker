@@ -1,0 +1,2927 @@
+{
+  "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
+  "counts": {
+    "commands": 163,
+    "menuEntries": 102,
+    "withShortcut": 80,
+    "localShortcuts": 78,
+    "commandSearchOnly": 67,
+    "dynamicMenus": 2,
+    "keyConflictsSameScope": 6
+  },
+  "dynamicMenus": [
+    "File > <recent>",
+    "View > <presets>"
+  ],
+  "commands": [
+    {
+      "id": "file.new",
+      "label": "New project",
+      "category": "File",
+      "menus": [
+        "File > New project"
+      ],
+      "shortcut": "Mod+N",
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.newProject"
+    },
+    {
+      "id": "file.newMusic",
+      "label": "New Music Project",
+      "category": "File",
+      "menus": [
+        "File > New > New Music Project"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "music-studio"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.newMusicProject"
+    },
+    {
+      "id": "file.open",
+      "label": "Open…",
+      "category": "File",
+      "menus": [
+        "File > Open…"
+      ],
+      "shortcut": "Mod+O",
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.openProject"
+    },
+    {
+      "id": "file.home",
+      "label": "Home",
+      "category": "File",
+      "menus": [
+        "File > Home"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.setHub(true)"
+    },
+    {
+      "id": "file.newBrowserWindow",
+      "label": "New Browser window",
+      "category": "File",
+      "menus": [
+        "File > New Browser window"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "window.api.browser.do(newWindow)"
+    },
+    {
+      "id": "browser.newPrivateWindow",
+      "label": "New private window",
+      "category": "File",
+      "menus": [
+        "File > New private window"
+      ],
+      "shortcut": "Mod+Shift+N",
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "window.api.browser.do(newPrivateWindow)"
+    },
+    {
+      "id": "browser.privateToggle",
+      "label": "Private Browsing",
+      "category": "Tools",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "window.api.browser.do(togglePrivate)"
+    },
+    {
+      "id": "browser.history",
+      "label": "Browser history",
+      "category": "Tools",
+      "menus": [],
+      "shortcut": "Mod+H",
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "App.setView(browser) + requestBrowserPanel(history)"
+    },
+    {
+      "id": "file.save",
+      "label": "Save",
+      "category": "File",
+      "menus": [
+        "File > Save"
+      ],
+      "shortcut": "Mod+S",
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.saveProject(save)"
+    },
+    {
+      "id": "file.saveAs",
+      "label": "Save as…",
+      "category": "File",
+      "menus": [
+        "File > Save as…"
+      ],
+      "shortcut": "Mod+Shift+S",
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.saveProject(saveAs)"
+    },
+    {
+      "id": "file.rename",
+      "label": "Rename…",
+      "category": "File",
+      "menus": [
+        "File > Rename…"
+      ],
+      "shortcut": "F2",
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.setRenameAsk"
+    },
+    {
+      "id": "file.cover",
+      "label": "Project cover…",
+      "category": "File",
+      "menus": [
+        "File > Project cover…"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.openThumbnailDialog(project)"
+    },
+    {
+      "id": "file.restoreBackup",
+      "label": "Restore from backup…",
+      "category": "File",
+      "menus": [
+        "File > Restore from backup…"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.setBackupAsk"
+    },
+    {
+      "id": "file.saveUnencrypted",
+      "label": "Save unencrypted copy…",
+      "category": "File",
+      "menus": [
+        "File > Save unencrypted copy…"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "project-writable",
+        "project-secured"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.saveProject(plain)"
+    },
+    {
+      "id": "file.export",
+      "label": "Export…",
+      "category": "File",
+      "menus": [
+        "File > Export…"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.setRendering"
+    },
+    {
+      "id": "project.unlock",
+      "label": "Unlock project…",
+      "category": "Security",
+      "menus": [
+        "Security > Unlock project…"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "project-locked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.setUnlockAsk(session)"
+    },
+    {
+      "id": "project.lock",
+      "label": "Lock project",
+      "category": "Security",
+      "menus": [
+        "Security > Lock project"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "project-protected"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.lockProject"
+    },
+    {
+      "id": "project.changePassword",
+      "label": "Change project password…",
+      "category": "Security",
+      "menus": [
+        "Security > Change project password…"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "project-protected"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.setProjectDialog(change)"
+    },
+    {
+      "id": "project.recovery",
+      "label": "Recovery key…",
+      "category": "Security",
+      "menus": [
+        "Security > Recovery key…"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "project-protected"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.setProjectDialog(recovery)"
+    },
+    {
+      "id": "project.removePassword",
+      "label": "Remove project password…",
+      "category": "Security",
+      "menus": [
+        "Security > Remove project password…"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "project-protected"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.setProjectDialog(remove)"
+    },
+    {
+      "id": "project.protect",
+      "label": "Protect with password…",
+      "category": "Security",
+      "menus": [
+        "Security > Protect with password…"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "project-unprotected"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.setProjectDialog(protect)"
+    },
+    {
+      "id": "project.collect",
+      "label": "Collect external sources…",
+      "category": "Security",
+      "menus": [
+        "Security > Collect external sources…"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.setProjectDialog(collect)"
+    },
+    {
+      "id": "security.lockNow",
+      "label": "Lock now",
+      "category": "Security",
+      "menus": [
+        "Security > Lock now"
+      ],
+      "shortcut": "Mod+L",
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.lockNow"
+    },
+    {
+      "id": "security.open",
+      "label": "Security…",
+      "category": "Security",
+      "menus": [
+        "Security > Security…"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.setShowSecurity"
+    },
+    {
+      "id": "profile.open",
+      "label": "Profile…",
+      "category": "Security",
+      "menus": [
+        "Security > Profile…"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.setShowProfile"
+    },
+    {
+      "id": "security.signOut",
+      "label": "Sign out…",
+      "category": "Security",
+      "menus": [
+        "Security > Sign out…"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.guard(setShowSignOut)"
+    },
+    {
+      "id": "edit.undo",
+      "label": "Undo",
+      "category": "Edit",
+      "menus": [
+        "Edit > Undo"
+      ],
+      "shortcut": "Mod+Z",
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "store.undo"
+    },
+    {
+      "id": "edit.redo",
+      "label": "Redo",
+      "category": "Edit",
+      "menus": [
+        "Edit > Redo"
+      ],
+      "shortcut": "Mod+Y",
+      "also": [
+        "Mod+Shift+Z"
+      ],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "store.redo"
+    },
+    {
+      "id": "prefs.open",
+      "label": "Preferences…",
+      "category": "Edit",
+      "menus": [
+        "Edit > Preferences…"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.setShowPrefs"
+    },
+    {
+      "id": "workspace.montage",
+      "label": "Montage",
+      "category": "View",
+      "menus": [
+        "View > Montage"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.setView(montage)"
+    },
+    {
+      "id": "workspace.library",
+      "label": "Library",
+      "category": "View",
+      "menus": [
+        "View > Library",
+        "Media > Library"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.setView(library)"
+    },
+    {
+      "id": "workspace.convert",
+      "label": "Convert",
+      "category": "Tools",
+      "menus": [
+        "Tools > Convert"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.setView(convert)"
+    },
+    {
+      "id": "workspace.split",
+      "label": "Split/Trim",
+      "category": "Tools",
+      "menus": [
+        "Tools > Split/Trim"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.setView(split)"
+    },
+    {
+      "id": "workspace.jobs",
+      "label": "Background jobs",
+      "category": "Tools",
+      "menus": [
+        "Tools > Background jobs"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.setView(jobs)"
+    },
+    {
+      "id": "workspace.browser",
+      "label": "Browser",
+      "category": "Tools",
+      "menus": [
+        "Tools > Browser"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.setView(browser)"
+    },
+    {
+      "id": "studio.video",
+      "label": "Video Studio",
+      "category": "View",
+      "menus": [
+        "View > Video Studio"
+      ],
+      "shortcut": "Mod+Alt+1",
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.switchStudio(video)"
+    },
+    {
+      "id": "studio.music",
+      "label": "Music Studio",
+      "category": "View",
+      "menus": [
+        "View > Music Studio"
+      ],
+      "shortcut": "Mod+Alt+2",
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "music-studio"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.switchStudio(music)"
+    },
+    {
+      "id": "studio.combined",
+      "label": "Combined Studio",
+      "category": "View",
+      "menus": [
+        "View > Combined Studio"
+      ],
+      "shortcut": "Mod+Alt+3",
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "music-studio"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.switchStudio(combined)"
+    },
+    {
+      "id": "music.deviceSetup",
+      "label": "Audio device setup…",
+      "category": "View",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "music-studio"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "App.setShowAudioSetup"
+    },
+    {
+      "id": "music.exportWav",
+      "label": "Mix as WAV…",
+      "category": "File",
+      "menus": [
+        "File > Export > Mix as WAV…"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "music-studio"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.setShowRenderMix"
+    },
+    {
+      "id": "music.addAudio",
+      "label": "Add audio…",
+      "category": "Edit",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "music-studio",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "App.addMusicAudio"
+    },
+    {
+      "id": "music.playStop",
+      "label": "Play / stop music",
+      "category": "Playback",
+      "menus": [],
+      "shortcut": "Space",
+      "also": [],
+      "scope": "music",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "music-studio"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "musicShortcuts.playStop"
+    },
+    {
+      "id": "music.loopToggle",
+      "label": "Music loop on/off",
+      "category": "Playback",
+      "menus": [],
+      "shortcut": "L",
+      "also": [],
+      "scope": "music",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "music-studio"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "musicShortcuts.loopToggle"
+    },
+    {
+      "id": "music.locateBack",
+      "label": "Music playhead back one beat",
+      "category": "Playback",
+      "menus": [],
+      "shortcut": "Left",
+      "also": [],
+      "scope": "music",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "music-studio"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "musicShortcuts.locateBack"
+    },
+    {
+      "id": "music.locateForward",
+      "label": "Music playhead forward one beat",
+      "category": "Playback",
+      "menus": [],
+      "shortcut": "Right",
+      "also": [],
+      "scope": "music",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "music-studio"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "musicShortcuts.locateForward"
+    },
+    {
+      "id": "music.deleteClips",
+      "label": "Delete selected clips",
+      "category": "Edit",
+      "menus": [],
+      "shortcut": "Delete",
+      "also": [],
+      "scope": "music",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "music-studio"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "Arrangement.onKeyDown(Delete)"
+    },
+    {
+      "id": "piano.addNote",
+      "label": "Add MIDI note",
+      "category": "Edit",
+      "menus": [],
+      "shortcut": "Insert",
+      "also": [],
+      "scope": "piano",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "music-studio",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "PianoRoll.keyDown(Insert)"
+    },
+    {
+      "id": "piano.deleteNotes",
+      "label": "Delete selected MIDI notes",
+      "category": "Edit",
+      "menus": [],
+      "shortcut": "Delete",
+      "also": [],
+      "scope": "piano",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "music-studio",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "PianoRoll.keyDown(Delete)"
+    },
+    {
+      "id": "piano.moveLeft",
+      "label": "Move MIDI notes earlier",
+      "category": "Edit",
+      "menus": [],
+      "shortcut": "Left",
+      "also": [],
+      "scope": "piano",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "music-studio",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "PianoRoll.keyDown(Left)"
+    },
+    {
+      "id": "piano.moveRight",
+      "label": "Move MIDI notes later",
+      "category": "Edit",
+      "menus": [],
+      "shortcut": "Right",
+      "also": [],
+      "scope": "piano",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "music-studio",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "PianoRoll.keyDown(Right)"
+    },
+    {
+      "id": "piano.pitchUp",
+      "label": "Raise MIDI notes",
+      "category": "Edit",
+      "menus": [],
+      "shortcut": "Up",
+      "also": [],
+      "scope": "piano",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "music-studio",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "PianoRoll.keyDown(Up)"
+    },
+    {
+      "id": "piano.pitchDown",
+      "label": "Lower MIDI notes",
+      "category": "Edit",
+      "menus": [],
+      "shortcut": "Down",
+      "also": [],
+      "scope": "piano",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "music-studio",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "PianoRoll.keyDown(Down)"
+    },
+    {
+      "id": "piano.shorten",
+      "label": "Shorten MIDI notes",
+      "category": "Edit",
+      "menus": [],
+      "shortcut": "Shift+Left",
+      "also": [],
+      "scope": "piano",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "music-studio",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "PianoRoll.keyDown(Shift+Left)"
+    },
+    {
+      "id": "piano.lengthen",
+      "label": "Lengthen MIDI notes",
+      "category": "Edit",
+      "menus": [],
+      "shortcut": "Shift+Right",
+      "also": [],
+      "scope": "piano",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "music-studio",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "PianoRoll.keyDown(Shift+Right)"
+    },
+    {
+      "id": "piano.selectAll",
+      "label": "Select all MIDI notes",
+      "category": "Edit",
+      "menus": [],
+      "shortcut": "Mod+A",
+      "also": [],
+      "scope": "piano",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "music-studio"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "PianoRoll.keyDown(Mod+A)"
+    },
+    {
+      "id": "view.focusPreview",
+      "label": "Focus preview",
+      "category": "View",
+      "menus": [
+        "View > Focus preview"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.setFocusPreview"
+    },
+    {
+      "id": "view.fullscreen",
+      "label": "Fullscreen",
+      "category": "View",
+      "menus": [
+        "View > Fullscreen"
+      ],
+      "shortcut": "F11",
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "window.api.window.toggleFullscreen"
+    },
+    {
+      "id": "view.expandSections",
+      "label": "Expand all sections",
+      "category": "View",
+      "menus": [
+        "Timeline > Expand all sections",
+        "View > Expand all sections"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.setAllSections(true)"
+    },
+    {
+      "id": "view.collapseSections",
+      "label": "Collapse all sections",
+      "category": "View",
+      "menus": [
+        "Timeline > Collapse all sections",
+        "View > Collapse all sections"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.setAllSections(false)"
+    },
+    {
+      "id": "view.restoreWorkspace",
+      "label": "Restore workspace",
+      "category": "View",
+      "menus": [
+        "View > Restore workspace"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.setUi(DEFAULT_MODE_LAYOUT)"
+    },
+    {
+      "id": "view.mixer",
+      "label": "Mixer",
+      "category": "View",
+      "menus": [
+        "View > Mixer"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.onMixer (setMixerOpen / popOut mixer)"
+    },
+    {
+      "id": "window.dockAll",
+      "label": "Dock all windows",
+      "category": "Window",
+      "menus": [
+        "Window > Dock all windows"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "windows-open"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "workspace.dockAll"
+    },
+    {
+      "id": "window.monitorsAtOnce",
+      "label": "Monitor windows at once",
+      "category": "Window",
+      "menus": [
+        "Window > Monitor windows at once"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.setUi(maxMonitors)"
+    },
+    {
+      "id": "window.arrange",
+      "label": "Arrange detached windows",
+      "category": "Window",
+      "menus": [
+        "Window > Arrange detached windows"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "windows-open"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "workspace.arrange"
+    },
+    {
+      "id": "window.resetPositions",
+      "label": "Reset detached window positions",
+      "category": "Window",
+      "menus": [
+        "Window > Reset detached window positions"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "windows-open"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "workspace.resetPositions"
+    },
+    {
+      "id": "window.reset",
+      "label": "Reset workspace",
+      "category": "Window",
+      "menus": [
+        "Window > Reset workspace"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "workspace.reset"
+    },
+    {
+      "id": "window.savePreset",
+      "label": "Save workspace layout…",
+      "category": "Window",
+      "menus": [
+        "Window > Save workspace layout…"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.setPresetDialog(save)"
+    },
+    {
+      "id": "window.managePresets",
+      "label": "Manage presets…",
+      "category": "Window",
+      "menus": [
+        "Window > Manage presets…"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.setPresetDialog(manage)"
+    },
+    {
+      "id": "window.restoreDefault",
+      "label": "Restore default workspace",
+      "category": "Window",
+      "menus": [
+        "Window > Restore default workspace"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.applyPreset(builtin-editing)+workspace.reset"
+    },
+    {
+      "id": "window.rememberPopouts",
+      "label": "Remember pop-outs",
+      "category": "Window",
+      "menus": [
+        "Window > Remember pop-outs"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.setUi(rememberPopouts)"
+    },
+    {
+      "id": "perf.open",
+      "label": "Performance…",
+      "category": "Tools",
+      "menus": [
+        "Tools > Performance…"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.setShowPerf"
+    },
+    {
+      "id": "storage.open",
+      "label": "Storage and cache…",
+      "category": "Tools",
+      "menus": [
+        "Tools > Storage and cache…"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.setShowStorage"
+    },
+    {
+      "id": "media.importFiles",
+      "label": "Import files…",
+      "category": "Media",
+      "menus": [
+        "Media > Import files…"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.importPaths(pickFiles)"
+    },
+    {
+      "id": "media.importFolder",
+      "label": "Import folder…",
+      "category": "Media",
+      "menus": [
+        "Media > Import folder…"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.importPaths(pickFolder)"
+    },
+    {
+      "id": "media.fromLibrary",
+      "label": "Add from Library…",
+      "category": "Media",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "App.setPicker(media)"
+    },
+    {
+      "id": "ai.openAssistant",
+      "label": "Assistant",
+      "category": "AI",
+      "menus": [
+        "AI > Assistant"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.setShowAssistant"
+    },
+    {
+      "id": "help.tutorial",
+      "label": "Tutorial",
+      "category": "Help",
+      "menus": [
+        "Help > Tutorial"
+      ],
+      "shortcut": "F1",
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.setShowTutorial"
+    },
+    {
+      "id": "search.open",
+      "label": "Command Search…",
+      "category": "Help",
+      "menus": [
+        "Help > Command Search…"
+      ],
+      "shortcut": "Mod+Shift+P",
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.setShowSearch"
+    },
+    {
+      "id": "help.shortcuts",
+      "label": "Keyboard shortcuts",
+      "category": "Help",
+      "menus": [
+        "Help > Keyboard shortcuts"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.setShowShortcuts"
+    },
+    {
+      "id": "help.setup",
+      "label": "Setup…",
+      "category": "Help",
+      "menus": [
+        "Help > Setup…"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.setShowSetup"
+    },
+    {
+      "id": "help.checkUpdates",
+      "label": "Check for updates",
+      "category": "Help",
+      "menus": [
+        "Help > Check for updates"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "window.api.updates.check"
+    },
+    {
+      "id": "help.reportProblem",
+      "label": "Report a problem…",
+      "category": "Help",
+      "menus": [
+        "Help > Report a problem…"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.setShowReportProblem"
+    },
+    {
+      "id": "help.about",
+      "label": "About and updates…",
+      "category": "Help",
+      "menus": [
+        "Help > About and updates…"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.setShowUpdates"
+    },
+    {
+      "id": "section.text",
+      "label": "Text",
+      "category": "View",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "App.setModeLayout(sections.text)"
+    },
+    {
+      "id": "section.effects",
+      "label": "Effects",
+      "category": "View",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "App.setModeLayout(sections.effects)"
+    },
+    {
+      "id": "section.notes",
+      "label": "Project notes",
+      "category": "View",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "App.setModeLayout(sections.notes)"
+    },
+    {
+      "id": "view.modeQuick",
+      "label": "Quick mode",
+      "category": "View",
+      "menus": [
+        "View > Quick mode"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.setUi(mode quick)"
+    },
+    {
+      "id": "view.modeAdvanced",
+      "label": "Advanced mode",
+      "category": "View",
+      "menus": [
+        "View > Advanced mode"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.setUi(mode advanced)"
+    },
+    {
+      "id": "preview.playPause",
+      "label": "Play / pause",
+      "category": "Playback",
+      "menus": [
+        "Playback > Play / pause"
+      ],
+      "shortcut": "Space",
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "PreviewPlayer transport.toggle"
+    },
+    {
+      "id": "preview.stepBack",
+      "label": "Previous frame",
+      "category": "Playback",
+      "menus": [
+        "Playback > Previous frame"
+      ],
+      "shortcut": ",",
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "PreviewPlayer transport.step(-1)"
+    },
+    {
+      "id": "preview.stepForward",
+      "label": "Next frame",
+      "category": "Playback",
+      "menus": [
+        "Playback > Next frame"
+      ],
+      "shortcut": ".",
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "PreviewPlayer transport.step(1)"
+    },
+    {
+      "id": "playback.stop",
+      "label": "Stop",
+      "category": "Playback",
+      "menus": [
+        "Playback > Stop"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "PreviewPlayer transport.stop"
+    },
+    {
+      "id": "playback.reverse",
+      "label": "Play backwards",
+      "category": "Playback",
+      "menus": [
+        "Playback > Play backwards"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "PreviewPlayer transport.playReverse"
+    },
+    {
+      "id": "playback.slower",
+      "label": "Slower",
+      "category": "Playback",
+      "menus": [
+        "Playback > Slower"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "PreviewPlayer transport.setRate(stepRate -1)"
+    },
+    {
+      "id": "playback.faster",
+      "label": "Faster",
+      "category": "Playback",
+      "menus": [
+        "Playback > Faster"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "PreviewPlayer transport.setRate(stepRate +1)"
+    },
+    {
+      "id": "playback.normal",
+      "label": "Normal speed",
+      "category": "Playback",
+      "menus": [
+        "Playback > Normal speed"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "PreviewPlayer transport.setRate(1)"
+    },
+    {
+      "id": "timeline.split",
+      "label": "Split at playhead",
+      "category": "Timeline",
+      "menus": [
+        "Trim > Split at playhead",
+        "Clip > Split at playhead"
+      ],
+      "shortcut": "S",
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "TimelineView.editKey(s)"
+    },
+    {
+      "id": "timeline.bladeSelected",
+      "label": "Blade at playhead (selected clips)",
+      "category": "Timeline",
+      "menus": [
+        "Trim > Blade at playhead (selected clips)"
+      ],
+      "shortcut": "Mod+K",
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "TimelineView.editKey(Mod+K)"
+    },
+    {
+      "id": "timeline.bladeAll",
+      "label": "Blade across all panels",
+      "category": "Timeline",
+      "menus": [
+        "Trim > Blade across all panels"
+      ],
+      "shortcut": "Mod+Shift+K",
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "TimelineView.editKey(Mod+Shift+K)"
+    },
+    {
+      "id": "timeline.bladeTool",
+      "label": "Blade tool",
+      "category": "Timeline",
+      "menus": [
+        "Trim > Blade tool"
+      ],
+      "shortcut": "C",
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "TimelineView.bladeTool(C)"
+    },
+    {
+      "id": "timeline.selectRight",
+      "label": "Select all to the right of the playhead",
+      "category": "Timeline",
+      "menus": [
+        "Trim > Select all to the right of the playhead"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "TimelineView.selectFromPlayhead(right,all)"
+    },
+    {
+      "id": "timeline.selectLeft",
+      "label": "Select all to the left of the playhead",
+      "category": "Timeline",
+      "menus": [
+        "Trim > Select all to the left of the playhead"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "TimelineView.selectFromPlayhead(left,all)"
+    },
+    {
+      "id": "timeline.selectRightRow",
+      "label": "Select this row to the right of the playhead",
+      "category": "Timeline",
+      "menus": [
+        "Trim > Select this row to the right of the playhead"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "workspace:montage",
+        "selection:clip"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "TimelineView.selectFromPlayhead(right,row)"
+    },
+    {
+      "id": "timeline.selectLeftRow",
+      "label": "Select this row to the left of the playhead",
+      "category": "Timeline",
+      "menus": [
+        "Trim > Select this row to the left of the playhead"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "workspace:montage",
+        "selection:clip"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "TimelineView.selectFromPlayhead(left,row)"
+    },
+    {
+      "id": "timeline.delete",
+      "label": "Remove from timeline",
+      "category": "Timeline",
+      "menus": [
+        "Edit > Remove from timeline",
+        "Clip > Remove from timeline"
+      ],
+      "shortcut": "Delete",
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "workspace:montage",
+        "selection:clip"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "TimelineView.editKey(delete)"
+    },
+    {
+      "id": "timeline.duplicate",
+      "label": "Duplicate",
+      "category": "Timeline",
+      "menus": [
+        "Edit > Duplicate",
+        "Clip > Duplicate"
+      ],
+      "shortcut": "Mod+D",
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "workspace:montage",
+        "selection:clip"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "TimelineView.editKey(Mod+D)"
+    },
+    {
+      "id": "timeline.copyAttributes",
+      "label": "Copy Attributes",
+      "category": "Edit",
+      "menus": [
+        "Edit > Copy Attributes"
+      ],
+      "shortcut": "Mod+Alt+C",
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "workspace:montage",
+        "selection:clip"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "TimelineView.copyAttributes"
+    },
+    {
+      "id": "timeline.pasteAttributes",
+      "label": "Paste Attributes…",
+      "category": "Edit",
+      "menus": [
+        "Edit > Paste Attributes…"
+      ],
+      "shortcut": "Mod+Alt+V",
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "workspace:montage",
+        "selection:clip"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "TimelineView.pasteAttributes"
+    },
+    {
+      "id": "timeline.selectAll",
+      "label": "Select all",
+      "category": "Timeline",
+      "menus": [
+        "Edit > Select all"
+      ],
+      "shortcut": "Mod+A",
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "TimelineView.editKey(Mod+A)"
+    },
+    {
+      "id": "timeline.zoomIn",
+      "label": "Zoom in",
+      "category": "Timeline",
+      "menus": [
+        "Timeline > Zoom in"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "TimelineView.zoomTo(x1.5)"
+    },
+    {
+      "id": "timeline.zoomOut",
+      "label": "Zoom out",
+      "category": "Timeline",
+      "menus": [
+        "Timeline > Zoom out"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "TimelineView.zoomTo(/1.5)"
+    },
+    {
+      "id": "timeline.zoomFit",
+      "label": "Fit to window",
+      "category": "Timeline",
+      "menus": [
+        "Timeline > Fit to window"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "TimelineView.setZoom(null)"
+    },
+    {
+      "id": "timeline.addMarker",
+      "label": "Add marker",
+      "category": "Timeline",
+      "menus": [
+        "Timeline > Add marker"
+      ],
+      "shortcut": "M",
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "TimelineView.editKey(M)"
+    },
+    {
+      "id": "timeline.nextMarker",
+      "label": "Next marker",
+      "category": "Timeline",
+      "menus": [
+        "Timeline > Next marker"
+      ],
+      "shortcut": "Alt+Shift+Right",
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "TimelineView.onKeyDown(Alt+Shift+Right)"
+    },
+    {
+      "id": "timeline.prevMarker",
+      "label": "Previous marker",
+      "category": "Timeline",
+      "menus": [
+        "Timeline > Previous marker"
+      ],
+      "shortcut": "Alt+Shift+Left",
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "TimelineView.onKeyDown(Alt+Shift+Left)"
+    },
+    {
+      "id": "timeline.markers",
+      "label": "Markers…",
+      "category": "Timeline",
+      "menus": [
+        "Timeline > Markers…"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "TimelineView.markersPanel"
+    },
+    {
+      "id": "timeline.addKeyframe",
+      "label": "Add keyframe",
+      "category": "Timeline",
+      "menus": [
+        "Clip > Add keyframe"
+      ],
+      "shortcut": "K",
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "TimelineView.editKey(K)"
+    },
+    {
+      "id": "player.openFile",
+      "label": "Play a file…",
+      "category": "Media",
+      "menus": [
+        "Media > Play a file…"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.openPlayerFile"
+    },
+    {
+      "id": "player.open",
+      "label": "Open Media Player",
+      "category": "Media",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "App.openMediaPlayer"
+    },
+    {
+      "id": "player.playPause",
+      "label": "Player: play / pause",
+      "category": "Playback",
+      "menus": [],
+      "shortcut": "Space",
+      "also": [
+        "K"
+      ],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MediaPlayer.actions.playPause"
+    },
+    {
+      "id": "player.stop",
+      "label": "Player: stop",
+      "category": "Playback",
+      "menus": [],
+      "shortcut": "X",
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MediaPlayer.actions.stop"
+    },
+    {
+      "id": "player.next",
+      "label": "Player: next item",
+      "category": "Playback",
+      "menus": [],
+      "shortcut": "PageDown",
+      "also": [
+        "N"
+      ],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MediaPlayer.actions.next"
+    },
+    {
+      "id": "player.previous",
+      "label": "Player: previous item",
+      "category": "Playback",
+      "menus": [],
+      "shortcut": "PageUp",
+      "also": [
+        "P"
+      ],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MediaPlayer.actions.previous"
+    },
+    {
+      "id": "player.seekBack",
+      "label": "Player: back 5 seconds",
+      "category": "Playback",
+      "menus": [],
+      "shortcut": "ArrowLeft",
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MediaPlayer.actions.seek(-5)"
+    },
+    {
+      "id": "player.seekForward",
+      "label": "Player: forward 5 seconds",
+      "category": "Playback",
+      "menus": [],
+      "shortcut": "ArrowRight",
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MediaPlayer.actions.seek(5)"
+    },
+    {
+      "id": "player.stepBack",
+      "label": "Player: previous frame",
+      "category": "Playback",
+      "menus": [],
+      "shortcut": ",",
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MediaPlayer.actions.step(-1)"
+    },
+    {
+      "id": "player.stepForward",
+      "label": "Player: next frame",
+      "category": "Playback",
+      "menus": [],
+      "shortcut": ".",
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MediaPlayer.actions.step(1)"
+    },
+    {
+      "id": "player.slower",
+      "label": "Player: slower",
+      "category": "Playback",
+      "menus": [],
+      "shortcut": "[",
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MediaPlayer.actions.speed(-1)"
+    },
+    {
+      "id": "player.faster",
+      "label": "Player: faster",
+      "category": "Playback",
+      "menus": [],
+      "shortcut": "]",
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MediaPlayer.actions.speed(1)"
+    },
+    {
+      "id": "player.mute",
+      "label": "Player: mute",
+      "category": "Playback",
+      "menus": [],
+      "shortcut": "M",
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MediaPlayer.actions.mute"
+    },
+    {
+      "id": "player.volumeUp",
+      "label": "Player: volume up",
+      "category": "Playback",
+      "menus": [],
+      "shortcut": "ArrowUp",
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MediaPlayer.actions.volume(+)"
+    },
+    {
+      "id": "player.volumeDown",
+      "label": "Player: volume down",
+      "category": "Playback",
+      "menus": [],
+      "shortcut": "ArrowDown",
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MediaPlayer.actions.volume(-)"
+    },
+    {
+      "id": "player.loop",
+      "label": "Player: loop",
+      "category": "Playback",
+      "menus": [],
+      "shortcut": "L",
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MediaPlayer.actions.loop"
+    },
+    {
+      "id": "player.abRepeat",
+      "label": "Player: A-B repeat",
+      "category": "Playback",
+      "menus": [],
+      "shortcut": "A",
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MediaPlayer.actions.abRepeat"
+    },
+    {
+      "id": "player.clearMarks",
+      "label": "Player: clear In / Out marks",
+      "category": "Playback",
+      "menus": [],
+      "shortcut": "Shift+X",
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MediaPlayer.actions.clearMarks"
+    },
+    {
+      "id": "player.repeatAll",
+      "label": "Player: repeat all",
+      "category": "Playback",
+      "menus": [],
+      "shortcut": "R",
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MediaPlayer.actions.repeatAll"
+    },
+    {
+      "id": "player.shuffle",
+      "label": "Player: shuffle",
+      "category": "Playback",
+      "menus": [],
+      "shortcut": "Shift+S",
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MediaPlayer.actions.shuffle"
+    },
+    {
+      "id": "player.queue",
+      "label": "Player: queue",
+      "category": "Playback",
+      "menus": [],
+      "shortcut": "Q",
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MediaPlayer.actions.queue"
+    },
+    {
+      "id": "player.audioTrack",
+      "label": "Player: next audio track",
+      "category": "Playback",
+      "menus": [],
+      "shortcut": "Shift+A",
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MediaPlayer.actions.audioTrack"
+    },
+    {
+      "id": "player.subtitles",
+      "label": "Player: cycle subtitles",
+      "category": "Playback",
+      "menus": [],
+      "shortcut": "T",
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MediaPlayer.actions.subtitles"
+    },
+    {
+      "id": "player.normalize",
+      "label": "Player: normalize volume",
+      "category": "Playback",
+      "menus": [],
+      "shortcut": "Shift+N",
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MediaPlayer.actions.normalize"
+    },
+    {
+      "id": "player.compare",
+      "label": "Player: compare with another item",
+      "category": "Playback",
+      "menus": [],
+      "shortcut": "Shift+C",
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MediaPlayer.actions.compare"
+    },
+    {
+      "id": "player.compareLayout",
+      "label": "Player: compare layout",
+      "category": "Playback",
+      "menus": [],
+      "shortcut": "Shift+L",
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MediaPlayer.actions.compareLayout"
+    },
+    {
+      "id": "player.compareAudio",
+      "label": "Player: compare sound A / B",
+      "category": "Playback",
+      "menus": [],
+      "shortcut": "Shift+B",
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MediaPlayer.actions.compareAudio"
+    },
+    {
+      "id": "player.fullscreen",
+      "label": "Player: fullscreen",
+      "category": "Playback",
+      "menus": [],
+      "shortcut": "F",
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MediaPlayer.actions.fullscreen"
+    },
+    {
+      "id": "player.fit",
+      "label": "Player: fit / fill",
+      "category": "Playback",
+      "menus": [],
+      "shortcut": "V",
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MediaPlayer.actions.fit"
+    },
+    {
+      "id": "player.zoomIn",
+      "label": "Player: zoom in",
+      "category": "Playback",
+      "menus": [],
+      "shortcut": "+",
+      "also": [
+        "="
+      ],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MediaPlayer.actions.zoom(1)"
+    },
+    {
+      "id": "player.zoomOut",
+      "label": "Player: zoom out",
+      "category": "Playback",
+      "menus": [],
+      "shortcut": "-",
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MediaPlayer.actions.zoom(-1)"
+    },
+    {
+      "id": "player.info",
+      "label": "Player: media info",
+      "category": "Playback",
+      "menus": [],
+      "shortcut": "I",
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MediaPlayer.actions.info"
+    },
+    {
+      "id": "player.detach",
+      "label": "Player: open in its own window",
+      "category": "Playback",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MediaPlayer.actions.detach"
+    },
+    {
+      "id": "player.close",
+      "label": "Player: close",
+      "category": "Playback",
+      "menus": [],
+      "shortcut": "Escape",
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MediaPlayer.actions.close"
+    },
+    {
+      "id": "player.markIn",
+      "label": "Player: mark In",
+      "category": "Playback",
+      "menus": [],
+      "shortcut": "Shift+I",
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MediaPlayer.actions.markIn"
+    },
+    {
+      "id": "player.markOut",
+      "label": "Player: mark Out",
+      "category": "Playback",
+      "menus": [],
+      "shortcut": "Shift+O",
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MediaPlayer.actions.markOut"
+    },
+    {
+      "id": "player.addToProject",
+      "label": "Player: add to project",
+      "category": "Media",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MediaPlayer.actions.addToProject"
+    },
+    {
+      "id": "player.assignToPanel",
+      "label": "Player: assign to selected panel",
+      "category": "Media",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MediaPlayer.actions.assignToPanel"
+    },
+    {
+      "id": "player.openInSplit",
+      "label": "Player: open in Split / Trim",
+      "category": "Media",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MediaPlayer.actions.openInSplit"
+    },
+    {
+      "id": "player.sendRange",
+      "label": "Player: send marked range to timeline",
+      "category": "Media",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MediaPlayer.actions.sendRange"
+    },
+    {
+      "id": "player.captureFrame",
+      "label": "Player: capture frame",
+      "category": "Media",
+      "menus": [],
+      "shortcut": "C",
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MediaPlayer.actions.captureFrame"
+    },
+    {
+      "id": "player.setThumbnail",
+      "label": "Player: set as thumbnail",
+      "category": "Media",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MediaPlayer.actions.setThumbnail"
+    },
+    {
+      "id": "player.addToLibrary",
+      "label": "Player: add to Library",
+      "category": "Media",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MediaPlayer.actions.addToLibrary"
+    },
+    {
+      "id": "player.showInLibrary",
+      "label": "Player: show in Library",
+      "category": "Media",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MediaPlayer.actions.showInLibrary"
+    },
+    {
+      "id": "player.showInProjectMedia",
+      "label": "Player: show in Project Media",
+      "category": "Media",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MediaPlayer.actions.showInProjectMedia"
+    },
+    {
+      "id": "player.properties",
+      "label": "Player: media properties",
+      "category": "Media",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MediaPlayer.actions.properties"
+    }
+  ]
+}
