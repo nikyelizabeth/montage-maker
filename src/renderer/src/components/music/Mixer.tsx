@@ -376,6 +376,7 @@ export function Mixer({ section }: { section: MusicSection }): React.JSX.Element
   return (
     <div className={`mixer${view.wide ? '' : ' narrow'}`} data-testid="mixer" data-wide={view.wide} data-fader-height={view.faderHeight} style={{ '--mx-fader-h': `${view.faderHeight}px` } as React.CSSProperties} role="group" aria-label="Mixer">
       <div className="mx-view" role="group" aria-label="Mixer view">
+        <h3 className="music-section-title">Mixer</h3>
         <span className="mx-height" role="group" aria-label="Mixer height">
           <button type="button" className="btn" data-testid="mixer-shorter" aria-label="Shorter faders and meters" title="Shorter faders and meters" disabled={view.faderHeight <= FADER_HEIGHT_MIN} onClick={() => setMixerFaderHeight(view.faderHeight - FADER_HEIGHT_STEP)}>−</button>
           <input type="range" data-testid="mixer-height" className="mx-height-range" min={FADER_HEIGHT_MIN} max={FADER_HEIGHT_MAX} step={FADER_HEIGHT_STEP} value={view.faderHeight} aria-label="Fader and meter height" onChange={(e) => setMixerFaderHeight(Number(e.target.value))} />

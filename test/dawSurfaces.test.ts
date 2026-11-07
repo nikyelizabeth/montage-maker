@@ -30,6 +30,14 @@ test('music surface tokens exist and reuse palette tokens only', () => {
   for (const t of SURFACE_TOKENS) assert.match(surfaces[t] ?? '', /^var\(--(bg|panel|panel-2)\)$/, t)
 })
 
+test('music section headers share one class on arrangement, mixer and piano roll', () => {
+  for (const f of ['Arrangement', 'Mixer', 'PianoRoll']) {
+    const src = readSource(new URL(`../src/renderer/src/components/music/${f}.tsx`, import.meta.url))
+    assert.match(src, /<h3 className="music-section-title">/, f)
+  }
+  assert.match(css, /\.music-section-title\s*\{[^}]*color:\s*var\(--muted\)/)
+})
+
 for (const [name, theme] of [['dark', dark], ['light', light]] as const) {
   test(`music surfaces: text and muted text pass WCAG AA on every level (${name})`, () => {
     for (const t of SURFACE_TOKENS) {

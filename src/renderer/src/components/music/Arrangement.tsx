@@ -249,6 +249,7 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
   return (
     <div className="arrangement" data-testid="arrangement" tabIndex={0} aria-label="Arrangement" onKeyDown={onKeyDown}>
       <div className="arr-toolbar">
+        <h3 className="music-section-title">Arrangement</h3>
         <div role="group" aria-label="Ruler">
           <button type="button" data-testid="arr-ruler-bars" aria-pressed={mode === 'bars'} onClick={() => setMode('bars')}>
             Bars
