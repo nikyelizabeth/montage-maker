@@ -1492,6 +1492,24 @@
       "handler": "App.setShowSetup"
     },
     {
+      "id": "help.replayIntro",
+      "label": "Replay intro",
+      "category": "Help",
+      "menus": [
+        "Help > Replay intro"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.setShowIntro"
+    },
+    {
       "id": "help.checkUpdates",
       "label": "Check for updates",
       "category": "Help",

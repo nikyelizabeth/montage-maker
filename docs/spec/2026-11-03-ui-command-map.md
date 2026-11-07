@@ -62,6 +62,7 @@ DAW-D4 piano-focus local handlers: `piano.addNote` (Insert), `piano.deleteNotes`
 | Window | Restore default workspace | `window.restoreDefault` | `App.applyPreset(builtin-editing)+workspace.reset` |
 | Help | Tutorial | `help.tutorial` | `setShowTutorial` (F1) |
 | Help | Setup… | `help.setup` | `setShowSetup` |
+| Help | Replay intro | `help.replayIntro` | `setShowIntro` |
 | Help | Check for updates / About and updates… | `help.checkUpdates`, `help.about` | `updates.check` + `setShowUpdates`; `setShowUpdates` |
 | Help | Report a problem… | `help.reportProblem` | `setShowReportProblem` (review-then-save local diagnostics zip; nothing uploaded) |
 

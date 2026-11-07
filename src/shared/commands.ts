@@ -153,6 +153,7 @@ export const COMMANDS: readonly CommandDef[] = [
   def('search.open', 'Command Search…', 'Help', 'App.setShowSearch', 'Find any command by name', { shortcut: 'Mod+Shift+P', needs: ['unlocked'] }),
   def('help.shortcuts','Keyboard shortcuts', 'Help', 'App.setShowShortcuts', 'List every keyboard shortcut', { needs: ['unlocked'] }),
   def('help.setup','Setup…', 'Help', 'App.setShowSetup', 'Folders, protection, performance and defaults, step by step', { needs: ['unlocked'] }),
+  def('help.replayIntro','Replay intro', 'Help', 'App.setShowIntro', 'Show the short introduction again; it changes nothing', { needs: ['unlocked'] }),
   def('help.checkUpdates', 'Check for updates', 'Help', 'window.api.updates.check', 'Ask the release page whether a newer version is published', { needs: ['unlocked'] }),
   def('help.reportProblem', 'Report a problem…', 'Help', 'App.setShowReportProblem', 'Review and save a local diagnostics report; nothing is uploaded', { needs: ['unlocked'] }),
   def('help.about','About and updates…', 'Help', 'App.setShowUpdates', 'Version, build and channel', { needs: ['unlocked'] }),

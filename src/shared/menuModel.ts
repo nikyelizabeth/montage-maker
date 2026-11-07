@@ -160,7 +160,7 @@ export const MENU_MODEL: readonly TopMenu[] = [
   {
     id: 'help',
     label: 'Help',
-    items: [c('help.tutorial'), c('search.open'), c('help.shortcuts'), c('help.setup'), SEP, c('help.checkUpdates'), c('help.reportProblem'), c('help.about')]
+    items: [c('help.tutorial'), c('search.open'), c('help.shortcuts'), c('help.setup'), c('help.replayIntro'), SEP, c('help.checkUpdates'), c('help.reportProblem'), c('help.about')]
   }
 ]
 

@@ -1693,6 +1693,7 @@ export default function App(): React.JSX.Element {
     'ai.openAssistant': { run: () => setShowAssistant((v) => !v) },
     'help.tutorial': { run: () => setShowTutorial(!showTutorial) },
     'help.setup': { run: () => setShowSetup(true) },
+    'help.replayIntro': { run: () => setShowIntro(true) },
     'help.checkUpdates': { run: () => { void window.api.updates.check(); setShowUpdates(true) } },
     'help.reportProblem': { run: () => setShowReportProblem(true) },
     'help.about': { run: () => setShowUpdates(true) }
@@ -2309,12 +2310,13 @@ export default function App(): React.JSX.Element {
         <SetupIntro
           onSetup={() => {
             setShowIntro(false)
-            patchSettings({ setup: { ...(settings.setup ?? initialSetup('existing')), status: 'started' } })
+            // A replayed intro (setup already done or skipped) leaves the recorded status alone.
+            if (!settings.setup || settings.setup.status === 'pending') patchSettings({ setup: { ...(settings.setup ?? initialSetup('existing')), status: 'started' } })
             setShowSetup(true)
           }}
           onDismiss={() => {
             setShowIntro(false)
-            patchSettings({ setup: { ...(settings.setup ?? initialSetup('existing')), status: 'skipped' } })
+            if (!settings.setup || settings.setup.status === 'pending') patchSettings({ setup: { ...(settings.setup ?? initialSetup('existing')), status: 'skipped' } })
           }}
         />
       )}

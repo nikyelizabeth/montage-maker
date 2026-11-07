@@ -43,6 +43,7 @@ export const LEGACY_MENUS: Readonly<Record<'project' | 'settings' | 'view', Menu
     c('prefs.open'),
     SEP,
     c('help.setup'),
+    c('help.replayIntro'),
     c('help.checkUpdates'),
     c('help.reportProblem'),
     c('help.about')
@@ -84,7 +85,7 @@ export const APP_COMMAND_IDS: readonly string[] = [
   'view.focusPreview', 'view.expandSections', 'view.collapseSections', 'view.restoreWorkspace', 'view.mixer', 'section.text', 'section.effects', 'section.notes', 'view.modeQuick', 'view.modeAdvanced',
   'window.dockAll', 'window.monitorsAtOnce', 'window.arrange', 'window.resetPositions', 'window.reset', 'window.rememberPopouts', 'window.savePreset', 'window.managePresets', 'window.restoreDefault',
   'perf.open', 'storage.open', 'ai.openAssistant',
-  'help.tutorial', 'help.setup', 'help.checkUpdates', 'help.reportProblem', 'help.about'
+  'help.tutorial', 'help.setup', 'help.replayIntro', 'help.checkUpdates', 'help.reportProblem', 'help.about'
 ]
 
 export function platformOf(): AccPlatform {

@@ -1,32 +1,33 @@
 ﻿## STATE (updated 2026-11-07 by Claude)
-Last commit: see git log (cp2 part 14: SecurityDialog)
-Done: cp1, cp2 partial (SecurityDialog, Assign, Relink, Titles, Suggestions, Preferences, UpdateNotice, ThumbnailDialog, App.tsx x2, ConvertView, ExportSetup, HomePage x3, LibraryView picker, PerformanceDialog migrated to ui/Dialog; a11yKeyboard test 7/7 pass)
-Next action: cp2 and cp3 DONE (cp3 = audit table updated: crash notice and New Music already on Dialog, lock screen is a full-window gate kept as is, no New Project dialog, no splash window exists). Continue with cp4: create the splash/intro window (src/main) with screenshot + startup timing, then cp5 screenshots.
-Failing: none (typecheck clean; no unit tests cover Relink/Titles). Note: commit d0e4a924 changed line endings across src/renderer/src/styles.css (220-line diff, only 4 real lines); git restore/checkout were refused, so it was left. Use Edit on styles.css with care (CRLF).
-Files in progress (uncommitted): none of mine (planning/CODEX-LOG.md, CODEX-TASK.md are runner edits)
+Last commit: see git log (Replay intro command, Claude)
+Done: CP2 "Replay intro" (help.replayIntro in Help menu/Ctrl K; replay leaves recorded setup status alone). Studios step deliberately NOT added: with musicStudio off only Video Studio exists, so a step would be empty (unshipped studios hidden); add it when musicStudio ships.
+Next action: Start checkpoint 4 (no icon source or build/ folder exists; create build/icon source + .ico/.png via an npm script, add build.nsis branding), or checkpoint 1 (extend SETUP_STEPS in src/shared/setup.ts with studios/look steps).
+Failing: none
+Files in progress (uncommitted): none of mine. Pre-existing dirty (not committed): planning/CODEX-LOG.md, planning/CODEX-TASK.md, Testing/
+Survey findings: CP2/CP3 largely exist already: startupPrompt() (src/shared/setup.ts:156) gives 'setup' for new / 'intro' for existing users; startRoute() (src/shared/profile.ts:74) routes by lock/name/autoOpen (the "Open last project on start" checkbox is Profile.autoOpen, HomePage.tsx:68); Settings->Setup... is registered as 'help.setup' (App.tsx:1695). Tests: test/setup.test.ts, test/profile.test.ts. Missing: studios/look steps in SETUP_STEPS (current: welcome, folders, protection, performance, outputs, interface, summary), "Replay intro" command, build/ icons and NSIS branding (package.json build.nsis has no icon/installer assets; no icon files anywhere in the repo), help pages.
 
 # Task
 
 Status: ready
 Model: sonnet
-Id: UX-first-run-dialogs-and-splash
+Id: UX-first-run-onboarding-and-installer
 Release: 1.6.8
 Lane: A
 Size: large
-Depends: UX-app-wide-design-standard
-Owns: src/renderer (every dialog/modal component, ui/Dialog.tsx, styles), src/main (splash window), test/, planning/app/checks, docs/help
-Must-not-touch: native/, export pipeline, encryption/profile security logic (presentation only)
+Depends: UX-first-run-dialogs-and-splash
+Owns: src/renderer (SetupWizard.tsx/onboarding, App.tsx start routing), src/main (first-run state), build/ installer assets, package.json "build.nsis"/mac/linux icon fields, test/, planning/app/checks, docs/help
+Must-not-touch: native/, export pipeline, encryption/profile security logic
 
 ## Goal
-Checkpoints 2-3 of UX-first-run-and-installer. Audit table: planning/reports/UX-first-run-and-installer.md (read it first).
+Checkpoints 4-7 of the original task UX-first-run-and-installer (text in planning/roadmap/tasks or git history of planning/CODEX-TASK.md): onboarding ending in the Hub, start routing, branded installer/icons, help pages.
 
 ## Checkpoints
-1. Extend ui/Dialog.tsx: sizes S/M/L, fixed button order (primary/secondary/quiet), Enter = primary, danger variant naming the object, no stacked modals. Done when: keyboard/focus tests pass (node --import ./test/ts-hooks.mjs --test).
-2. Migrate the legacy `.modal-backdrop` dialogs listed in the audit (leave CommandSearch and Thumb full preview as documented palette/viewer variants). Done when: grep for `className="modal-backdrop"` shows only those two; typecheck passes.
-3. Locate and migrate the dialogs the audit lists as not found (splash, crash notice, lock/unlock, New Music, New Project). Done when: table updated.
-4. Splash/intro per original task cp3. Done when: screenshot + startup timing within noise.
-5. Screenshots of 6 dialogs in Mirage + one other theme via planning/hw.ps1 check; update report.
+1. Onboarding steps a-f (welcome, studios, look, profile/privacy reusing existing flows, optional quick setup, land in Hub). Done when: harness check runs skip and full paths and lands on Home.
+2. State migration: existing users never see onboarding; "Replay intro" in Help. Done when: unit tests.
+3. Start routing: Hub on launch unless "Open last project on start"; profile picker first when protected. Done when: tests.
+4. Installer + icon set (NSIS, DMG, Linux, .ico/.icns/png). Done when: branded installer built locally via allowed npm form, screenshots in report; never publish.
+5. Help pages + screenshots; final report; full npm test + build once.
 
 ## Manager decisions
-- Security dialogs (ProfileManager, SecurityDialog): markup/styling only, existing tests stay green.
-- Skip is always visible; Esc closes non-destructive dialogs.
+- No feature locked behind onboarding; unshipped studios hidden.
+- Security flows reused unchanged.
