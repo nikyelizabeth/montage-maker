@@ -24,4 +24,6 @@ None. The command is in the Help menu and in command search.
 The command and dialog are the same in every mode. No data is hidden by a level.
 
 ## Evidence
-Release 1.6.7 (PQ-1), unit tests: diagnosticsLog, diagnosticsBundle, diagnosticsSafety, crashNotice, crashSetup. A real harness screenshot of the dialog is not yet captured, so this page is partial coverage.
+Release 1.6.7 (PQ-1), unit tests: diagnosticsLog, diagnosticsBundle, diagnosticsSafety, crashNotice, crashSetup. Real app run (isolated data, test hooks): a forced renderer crash and a forced main-process crash each left a local log line and a crash dump in the app data folder; nothing was sent anywhere. The dialog below was captured from the real app (the review list and save step are covered by unit tests).
+
+![Report a problem dialog](images/report-a-problem.png)
