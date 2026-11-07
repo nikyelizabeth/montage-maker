@@ -4,6 +4,7 @@ import { musicCommand } from '../../store/musicEdits'
 import { useMusicSelection } from '../../store/musicSelection'
 import { validateTransportState, type TransportState } from '../../../../shared/audioProtocol'
 import { commitMusicLoop, locateMusic, setMusicPlayhead, setMusicPlaying, useMusicLoop, useMusicPlayhead, validLoop } from '../../store/musicTransport'
+import { PITCH_CLASS_NAMES, SCALES, type ScaleName } from '../../../../shared/music/scales'
 import { rulerSample, WINDOW_SECONDS, type LoopRange } from '../../../../shared/audioPlayback'
 
 /**
@@ -40,6 +41,9 @@ export function TransportBar({ sampleRate, engineReady, midiTrackIds = [] }: { s
   const st = useTransportState()
   const selected = useMusicSelection().track
   const [recording, setRecording] = useState(false)
+  // Opt-in "Fold recorded notes to scale" (off by default). Applied when a take is placed; the recording itself is never changed.
+  const [fold, setFold] = useState<{ on: boolean; key: number; scale: ScaleName }>({ on: false, key: 0, scale: 'major' })
+  const foldArg = (): { scaleFold?: { key: number; scale: ScaleName; mode: 'nearest' } } => (fold.on ? { scaleFold: { key: fold.key, scale: fold.scale, mode: 'nearest' } } : {})
   const finishing = useRef(false)
   const loop = useMusicLoop()
   const held = useMusicPlayhead()
@@ -111,7 +115,7 @@ export function TransportBar({ sampleRate, engineReady, midiTrackIds = [] }: { s
     await window.api.audio.playback.transport({ action: 'stop' })
     if (track) await midiCapture({ action: 'disarm', trackIds: [track] })
     if (!stopped.ok) return setError(stopped.error ?? 'Recording stopped with a problem; the take was kept for recovery.')
-    const placed = await midiCapture({ action: 'place' })
+    const placed = await midiCapture({ action: 'place', ...foldArg() })
     if (!placed.ok || !placed.placement) return setError(placed.error ?? 'The MIDI take was kept but not placed.')
     const refused = musicCommand(placed.placement.command)
     if (refused) setError(`The MIDI take was kept but not placed: ${refused}`)
@@ -135,7 +139,7 @@ export function TransportBar({ sampleRate, engineReady, midiTrackIds = [] }: { s
   const placeRecovered = async (): Promise<void> => {
     const [id, ...rest] = recoverable
     if (!id) return
-    const placed = await midiCapture({ action: 'placeRecovered', id })
+    const placed = await midiCapture({ action: 'placeRecovered', id, ...foldArg() })
     setRecoverable(rest)
     if (!placed.ok || !placed.placement) return setError(placed.error ?? 'The MIDI recording was kept but not placed.')
     const refused = musicCommand(placed.placement.command)
@@ -205,6 +209,21 @@ export function TransportBar({ sampleRate, engineReady, midiTrackIds = [] }: { s
         <button type="button" data-testid="loop-toggle" aria-pressed={loop.enabled} disabled={!engineReady} onClick={toggleLoop}>
           Loop {loop.enabled ? 'on' : 'off'}
         </button>
+      </div>
+      <div className="transport-fold" data-testid="midi-fold">
+        <label title="When a recorded take is placed, move out-of-key notes to the nearest note in the chosen scale. The recording itself is kept unchanged. Drum tracks are never folded.">
+          <input type="checkbox" data-testid="midi-fold-on" checked={fold.on} onChange={(e) => setFold({ ...fold, on: e.target.checked })} /> Fold recorded notes to scale
+        </label>
+        {fold.on && (
+          <>
+            <select aria-label="Fold key" data-testid="midi-fold-key" value={fold.key} onChange={(e) => setFold({ ...fold, key: Number(e.target.value) })}>
+              {PITCH_CLASS_NAMES.map((n, i) => <option key={n} value={i}>{n}</option>)}
+            </select>
+            <select aria-label="Fold scale" data-testid="midi-fold-scale" value={fold.scale} onChange={(e) => setFold({ ...fold, scale: e.target.value as ScaleName })}>
+              {(Object.keys(SCALES) as ScaleName[]).map((s) => <option key={s} value={s}>{s}</option>)}
+            </select>
+          </>
+        )}
       </div>
       {recoverable.length > 0 && (
         <div className="transport-notice" role="status" data-testid="midi-recovery">

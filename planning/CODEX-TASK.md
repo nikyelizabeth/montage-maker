@@ -1,32 +1,36 @@
 ﻿## STATE (updated 2026-11-07 by Claude)
-Last commit: see git log (1.6.8 DAW: DAW-D6b ...)
-Done: DAW-D6b checkpoints 1-5
-Next action: none for this task; next queue task.
+Last commit: see git log (1.6.8 DAW: DAW-D7c ...)
+Done: post-capture scale fold (build, placement, IPC, UI, help, tests)
+Next action: none; task done (follow-up: harness screenshot of the fold control).
 Failing: none
-Files in progress (uncommitted): none
+Files in progress (uncommitted): none of this task
 
 # Task
 
 Status: done
 Model: sonnet
-Id: DAW-D6b
+Id: DAW-D7c
 Release: 1.6.8 DAW MIDI and instruments
 Lane: A
-Size: medium
-Depends: DAW-D6 (checkpoint 1 done: src/shared/music/noteTransforms.ts, test/noteTransforms.test.ts)
-Owns: src/renderer/src/** (piano roll transform panel and its wiring only), src/shared/music/noteTransforms.ts, src/shared/music/model.ts (only if a command must change), test/noteTransforms.test.ts, test/pianoRoll.test.ts (only additions), docs/help/music/**, docs/CHECKLIST.md, docs/HANDOFF.md, planning/CODEX-TASK.md (STATE), planning/reports/DAW-D6b.md, planning/CODEX-LOG.md
-Must-not-touch: stable install paths, watcher/release scripts, PAUSE, queue/, queue-b/, merge-b/, AGENT-* files
-Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/noteTransforms.test.ts test/pianoRoll.test.ts; full npm test + npm run build once before the final commit
+Size: small
+Depends: DAW-D7b (report planning/reports/DAW-D7b.md, item 4 deferred)
+Owns: src/shared/music/scales.ts, src/renderer/src/components/music/ScalePadPanel.tsx, planning/reports/DAW-D7c.md, planning/CODEX-TASK.md (STATE), planning/CODEX-LOG.md
+Must-not-touch: live MIDI capture path until the design review below is written, stable install paths, watcher/release scripts, PAUSE, queue-b/, merge-b/, AGENT-* files
 
 ## Goal
-Remainder of DAW-D6 (quantize, humanize, swing and groove). Checkpoint 1 (pure, deterministic engine with fixtures) is done. Remaining acceptance: expose the transforms in the piano roll with preview and ONE undo, and ship them honestly.
+DAW-D7b item 4: scale lock/fold for live MIDI input (recorded takes), as in MU-3 "scale lock/fold for MIDI input".
 
-## Remaining checkpoints
-1. Piano roll transform panel (behind the existing `musicStudio` gate, same as the piano roll): choose transform (quantize / humanize / swing / groove), grid, strength/amount, seed for humanize. Live preview from `transformNotes` (pure, no mutation); Apply dispatches `transformMidiCommand` once; Cancel discards the preview. Selection-aware (selected notes only, all when none selected). Labels/shortcuts follow docs/spec/ux-guidelines.md and reuse shared controls; no inert controls.
-2. Controller alignment decision: state in the report whether MIDI controllers (`clip.events`) must move with transformed notes. Default (safest): leave controllers untouched and say so; do not invent a behaviour silently.
-3. Real checks: typecheck + the two test files; one in-app harness check (planning/app/checks, via `planning/hw.ps1 check ...`) that Apply then Undo restores the notes exactly and that a seed repeats. Use isolated TEMP data only.
-4. Help: add the transform section to the piano roll help page (docs/help/music) with a truthful tutorial and a real screenshot via `npm run help:shot`.
-5. Final: full npm test + npm run build once, docs:map regenerated, CHECKLIST/HANDOFF updated, report planning/reports/DAW-D6b.md with verbatim counts, CODEX-LOG line, commit subject `1.6.8 DAW: DAW-D6b ... (Claude)`.
+## Blocked because
+Changes the live capture path. Needs a senior-engineer design review of how the lock is applied to incoming note-on events without changing recording safety (audio/RT isolation, no IPC on the capture thread, take integrity). Do not start until that review is recorded in the report.
 
 ## Done when
-Acceptance clauses from the parent DAW-D6 goal (seed repeatability, no negative/invalid lengths, controller decision, apply/undo fixtures) are proven with real output. Do not mark DAW-D6 complete in the feature matrix until checkpoints 1-5 are done.
+Design review recorded; lock applied to live input only if the capture path can do it without new blocking work; otherwise record `needs owner` in the report and stop.
+
+## Manager decision (2026-11-07 02:00 PT, final; supersedes the "needs owner" in reports/DAW-D7c.md)
+Do option 1, post-capture fold, NOT a live-input lock:
+- The raw journal and capture path stay unchanged (no native/capture-host change). Take integrity (journal, recordedStartSample, packet count) is untouched.
+- The fold is applied in buildMidiTake (pure) at placement time, and is non-destructive. Store the fold setting as a NEW OPTIONAL field in the clip `recording` block (e.g. `scaleFold: {key, scale, mode:'nearest'|'down'|'up'}`); NO formatVersion bump. Older readers ignore the field and keep the unknown field (existing rule). Recovery builds the same clip for the same setting. "Unfold" restores the raw notes from the journal.
+- Off by default; an opt-in per track/take ("Fold recorded notes to scale"). Drum/percussion tracks are exempt. Overlapping notes created by the fold are merged (keep the longer note, max velocity). Poly-pressure (0xa0) follows its note's new pitch; other CCs are untouched.
+- Tests: fold on/off/unfold round trip; recovery parity with the fold; drum exemption; overlap merge; poly-pressure remap; old-reader unknown-field preservation; protected profile has no plaintext.
+- Live monitoring through the instrument with a fold is DEFERRED (DEFERRED-FEATURES row), not part of this task.
+Finish (set the task Status to done) when all of the above tests pass and the help page is updated.

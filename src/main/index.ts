@@ -1707,6 +1707,7 @@ function registerIpc(): void {
     enabled: () => FLAGS.musicStudio === true,
     host: getMidiHost,
     midiTracks: () => new Set((midiCaptureSources.section()?.tracks ?? []).filter(t => INSTRUMENT_HOST_TRACK_TYPES.includes(t.type)).map(t => t.id)),
+    drumTracks: () => new Set((midiCaptureSources.section()?.tracks ?? []).filter(t => t.type === 'drum').map(t => t.id)),
     onProjectChanged: () => {
       bumpProjectGeneration()
       midiProjectToken = midiTokenFromOpen !== null && midiTokenFromOpen === midiProjectToken ? midiProjectToken : randomUUID()

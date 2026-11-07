@@ -6,7 +6,7 @@
 import { access, readdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { recoverMidiJournal, type MidiJournalProtection, type MidiJournalRecovery, type MidiJournalRecord } from './midiRecordingStore'
-import { buildMidiTake, type RecordedMidiPacket } from '../shared/music/midiRecording'
+import { buildMidiTake, type RecordedMidiPacket, type ScaleFold } from '../shared/music/midiRecording'
 import { TempoMap } from '../shared/music/timebase'
 import type { MusicCommand } from '../shared/music/model'
 
@@ -19,6 +19,9 @@ export interface MidiPlacementTarget {
   newClipId: () => string
   /** Recovery of a take from an earlier session: the generation counter restarts every run, so only the stable project token must match. */
   recovered?: boolean
+  /** Opt-in post-capture fold (DAW-D7c). Never applied to `drumTracks`. The raw journal is unchanged either way. */
+  scaleFold?: ScaleFold
+  drumTracks?: ReadonlySet<string>
 }
 export type MidiPlacement = { ok: true; command: MusicCommand; clips: number } | { ok: false; error: string }
 
@@ -51,7 +54,8 @@ export function planMidiTakePlacement(rec: MidiJournalRecovery, target: MidiPlac
   }
   const commands: MusicCommand[] = []
   for (const [trackId, packets] of byTrack) {
-    const built = buildMidiTake(packets, { clipId: target.newClipId(), trackId, startSample: start, endSample: stop, endReason: end.reason }, tempo)
+    const built = buildMidiTake(packets, { clipId: target.newClipId(), trackId, startSample: start, endSample: stop, endReason: end.reason }, tempo,
+      target.scaleFold && !target.drumTracks?.has(trackId) ? target.scaleFold : undefined)
     if (!built.ok) return fail(`The MIDI recording could not be converted (${built.error}); it was kept and not placed.`)
     if (!built.clip.notes.length && !built.clip.events.length) continue
     commands.push({ op: 'midi', command: { op: 'putClip', clip: built.clip } })

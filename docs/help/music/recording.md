@@ -48,6 +48,10 @@ If a password/protection change finishes after you opened another document, the 
 
 ![Actual Music Studio during a MIDI take](images/midi-record-live.png)
 
+### Fold recorded notes to scale (optional)
+
+Tick **Fold recorded notes to scale** next to the transport, then pick a key and scale. It is off by default. When the take is placed (a fresh take, or one offered by **Place it**), each out-of-key note moves to the nearest note in the scale. The raw recording on disk is not changed, so placing again without the option gives the original notes. The setting is remembered in the clip. Drum tracks are never folded. If two notes land on the same pitch and overlap, the longer one is kept with the louder velocity. Poly-pressure follows its note; other controllers are not changed. This does not change what you hear while you play (live monitoring through a fold is not available yet). Checked by unit tests only; no in-app screenshot yet.
+
 ### A finished take that was never placed
 
 If the app was closed or crashed right after a take finished but before it was placed, the take is kept on disk. When you open the saved project again, Music Studio shows **A finished MIDI recording from an earlier session was not placed** with **Place it** and **Not now**. **Place it** adds the take as one undo step; **Not now** leaves it for later. Nothing is deleted either way. Only takes made in that same saved project are offered; a project that was never saved has no stable identity, so its takes are kept but not offered. A take that was interrupted before it ended is never offered, and a locked profile offers nothing until you unlock.
