@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { Button, Dialog } from '../../ui'
 import { SAMPLE_RATES } from '../../../../shared/music/timebase'
 import { availableTemplates, DEFAULT_TEMPLATE, MAX_BPM, MIN_BPM, normalizeStarterOptions, STARTER_DEFAULTS, type StarterOptions } from '../../../../shared/music/starter'
 
@@ -16,9 +17,20 @@ export function NewMusicDialog(p: { sampleRate?: number; onCreate: (o: StarterOp
   useEffect(() => create.current?.focus(), [])
   const accept = (): void => p.onCreate(normalizeStarterOptions({ template, bpm: Number(bpm), num: Number(num), den: Number(den), sampleRate: rate }))
   return (
-    <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && p.onCancel()}>
-      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="newmusic-title" data-testid="new-music-sheet">
-        <h2 id="newmusic-title">New Music Project</h2>
+    <Dialog
+      title="New Music Project"
+      onClose={p.onCancel}
+      width={480}
+      actions={
+        <>
+          <Button onClick={p.onCancel}>Cancel</Button>
+          <Button kind="primary" ref={create} onClick={accept} data-testid="nm-create">
+            Create
+          </Button>
+        </>
+      }
+    >
+      <div data-testid="new-music-sheet">
         <p className="muted">Tempo and time signature can be changed later. The sample rate is fixed for this project.</p>
         <label className="field">
           <span>Start from</span>
@@ -57,15 +69,7 @@ export function NewMusicDialog(p: { sampleRate?: number; onCreate: (o: StarterOp
             ))}
           </select>
         </label>
-        <div className="modal-actions">
-          <button type="button" onClick={p.onCancel}>
-            Cancel
-          </button>
-          <button type="button" className="primary" ref={create} onClick={accept} data-testid="nm-create">
-            Create
-          </button>
-        </div>
       </div>
-    </div>
+    </Dialog>
   )
 }
