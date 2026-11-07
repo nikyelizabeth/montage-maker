@@ -1,41 +1,26 @@
-﻿## STATE (updated 2026-11-07 by Claude)
-cp5 done (2026-11-07 Claude): docs/help/music/recording.md now has "Record MIDI" section + real shot images/midi-record-live.png (via help:shot); "not yet enabled" text removed. Next: cp6 (full npm test, build, build:native, test:native, qa-engineer, report, Status done; note deferred sign-out/stalled-native harness in DEFERRED-FEATURES/report).
-Last commit: see git log (subject "1.6.7 MIDI: DAW-D3 cp1c2b ...")
-c2b done: real MidiCaptureHost built lazily in index.ts (getMidiHost), enabled only when FLAGS.musicStudio; sources: audioPlaybackIpc `midiCaptureSources` (service status-only, engine.passId, transport playing/stopped, position, lastSyncedSection), audioIpc `currentRecordingProtection`/`selectedMidiInputs`, security `lockEpoch()` (lock+unlock counter), index.ts `midiProjectToken` (path hash on open, random on projectChanged). Remaining caveats: transport 'recording' not distinguished (playing counts); journal root = userData/midi-takes; no renderer UI calls midiCapture yet (cp2), so nothing is user-visible. Still no test of getMidiHost wiring itself (index.ts untestable); cover with a harness check in cp4.
-c2 findings (for the next session): (1) AudioEngineSession (engine.passId) is private to audioPlaybackIpc.ts `session` (created lazily in playback()); expose a getter (e.g. `currentEngineSession()`) rather than a second instance. (2) Main already holds the synced MusicSection only transiently (audio:playback:sync -> liveSection); keep a main-side `lastSyncedSection` for plan/hasMidiTrack. (3) No per-track input routing exists in the model; saved selection is `midi-devices` app JSON `inputs: string[]`; c2a rule = exactly one armed MIDI/instrument track, all selected inputs feed it (src/main/midiCapturePlan.ts). (4) transport() 'stopped'|'playing'|'recording' must come from the audio:transportState events in audioPlaybackIpc; keyring lock epoch and projectToken/scope (protected key getter) still to be sourced in index.ts. (5) MidiJournalContext requires outputStartSample, which MidiStartPlan/host grant context does not set yet: check midiRecordingCapture before enabling.
-Done (this session): cp1 split c2a: pure planner src/main/midiCapturePlan.ts (planMidiTake, sectionHasMidiTrack) + test/midiCapturePlan.test.ts 4/4, typecheck clean, MAP regenerated. Recording still disabled/hidden.
-Done: cp1 split c1 (src/main/midiCaptureIpc.ts `midi:capture` strict-union channel, editor-only, preload `audio.midiCapture`, registered disabled in index.ts, test/midiCaptureIpc.test.ts 4/4, typecheck clean, MAP regenerated); cp3 (auto-lock/sign-out/quit wiring test); cp1 split a (AudioEngineSession.passId bumps on accepted transport + rebuild; src/main/projectGeneration.ts bumped in openProjectFile; test/midiPassAuthority.test.ts); cp1 split b (src/main/midiCaptureHost.ts, injected deps, flusher registered before start / unregistered after dispose; test/midiCaptureHost.test.ts 7/7). Known gap: main is not told about renderer "new project"/close, so generation only moves on open/openRecent; split c (IPC) must carry a project-switch signal that calls bumpProjectGeneration.
-c3 done (2026-11-06 Claude): App.tsx store.onLoad listener now calls window.api.audio.midiCapture({action:'projectChanged'}) on every project load (new/open/close/restore); typecheck clean; no unit test (renderer wiring only).
-d done (2026-11-06 Claude): src/main/midiTakePlacement.ts (pure planMidiTakePlacement -> one `batch` 'Record MIDI' command for the renderer's single edit; refuses stale generation/token, missing track, interrupted/locked/pass journals; scanUnplacedMidiJournals recovery list, never places/deletes) + test/midiTakePlacement.test.ts 4/4, typecheck clean, MAP regenerated. NOT yet wired: cp2 must add an IPC op returning the planned command on stop (host needs midiTracks/newClipId deps and the renderer applies it via musicCommand), and call the scan on project open.
-e done (2026-11-06 Claude): video-only guard and lock-during-take tests already existed in test/midiCaptureHost.test.ts; added recoverMidiJournal complete assertion after lock flush (7/7 pass).
-cp2a done (2026-11-06 Claude): host.placeLastTake(midiTracks) (once per take, journal kept) + IPC action 'place' returning {placement:{command,clips}} for the renderer's single edit(); typecheck clean; midiCaptureHost/Ipc/TakePlacement tests 16/16.
-cp2b done (2026-11-06 Claude): music/TransportBar.tsx "Record MIDI" button (selected MIDI/instrument track -> arm, play, start; Stop/engine stop -> stop, disarm, place, musicCommand = one undo); typecheck clean; no renderer unit test, covered by cp4 harness.
-cp3 verified done (2026-11-06 Claude): all gate tests already exist (midiLockAfterFlush 5/5 + midiRecordingCapture 18/18 pass); MAP regenerated.
-cp4a done (2026-11-07 Claude): planning/app/checks/claude-midi-record.mjs 15/15 via hw.ps1 (record -> place as 1 clip -> one undo; PIN profile lock with live take: take finished/journaled, no resume, no plaintext markers). Harness found 2 real bugs, fixed: journal id must be 32 hex (index.ts newId used dashed UUID), and Record waited not for main's transport 'playing' report (TransportBar now waits for playing before start). NOTE: out/ must be rebuilt (npm run build) before harness checks see code changes. Caveats: plaintext scan is weak (journal format has no 'MThd'/'pitch' markers; strengthen by scanning for the note bytes or checking the journal header is encrypted); track stays armed after lock/unlock (not recording).
-cp4b partial (2026-11-07 Claude): planning/app/checks/claude-midi-record-quit.mjs 9/9 via hw.ps1 (graceful quit mid-take in PIN profile: journal on disk, no plaintext, no resume after unlock). Video-only zero services already covered by pq9b-video-only-no-services.mjs. Still not harnessed: sign-out simulation, stalled native process (fail closed; unit-covered by midiLockAfterFlush).
-Next action: cp5 help page (sign-out/stalled-native harness deferred, note in report), then cp5 help page (docs/help/music/recording.md + npm run help:shot of planning/app/shots/claude-midi-record-*.png), cp6. Design: planning/reports/DAW-D3-cp1-design.md.
-Failing: none
-Files in progress (uncommitted): none (unrelated planning/app/checks edits pre-existed)
+﻿## STATE (updated 2026-11-06 by Claude)
+Last commit: (see git log) 1.6.7 MIDI: DAW-D3b cp1+cp3 project-change reset and epoch-before-first-packet test
+Done: cp1 (MidiCaptureHost.resetForProjectChange wired in midiCaptureIpc projectChanged; test), cp3 (epoch change before first packet test)
+Next action: cp2 wire scanUnplacedMidiJournals (src/main/midiTakePlacement.ts:64) to project open with a recovery prompt, then cp4 harness checks (sign-out, stalled native), help page, report.
+Failing: none (midiCaptureHost 10/10, midiCaptureIpc pass, typecheck clean)
+Files in progress (uncommitted): none
 
 # Task
 
 Status: ready
-Id: DAW-D3-enable-midi-recording
+Id: DAW-D3b-midi-recording-qa-followups
 Release: 1.6.7
 Lane: A
 Model: sonnet
-Size: large
-Owns: src/main (MIDI recording capture instantiation, lock flusher registration), src/renderer (record controls for MIDI/instrument tracks), test/, planning/app/checks, docs/help/music
+Size: medium
+Owns: src/main (midiCaptureHost, App project-change wiring), src/renderer (music recording recovery UI), test/, planning/app/checks, docs/help/music
 Must-not-touch: release/runner scripts; the Option A lock contract (planning/roadmap/DECISION-2026-11-06-midi-lock-option-A.md) must not be weakened
-Tests: npm run typecheck; npm test; npm run build; npm run build:native; npm run test:native; harness checks (lock with live take, quit, sign-out, stalled native process) via planning/hw.ps1; protected plaintext scans
-Depends: GATE-MIDI-lock-durability (done, 815f64d)
+Tests: npm run typecheck; focused tests (midiCaptureHost, midiCaptureIpc, midiLockAfterFlush, midiRecordingCapture); hw.ps1 harness checks; full npm test + build before last commit
+Depends: DAW-D3-enable-midi-recording (done apart from these items)
 
-Owner decision (2026-11-06 17:05): once the Option A gate is validated, enable MIDI recording in protected profiles through the normal release gates. The gate is done (815f64d) but MIDI recording is still hidden: no production MidiRecordingCapture is instantiated (see planning/reports/GATE-MIDI-lock-durability.md "Deferred risks / next").
-Checkpoints (commit each, update STATE):
-1. Instantiate the production MidiRecordingCapture where recording starts (main-owned armed route/tempo/native pass authority per DAW-D3 originals in planning/roadmap/tasks/DAW-D3*-original.md); call `registerMidiFlusher(capture.lockFlusher())` and unregister on dispose.
-2. Record controls for MIDI/instrument tracks (arm, record, overdub/punch/loop as already implemented in the model), one undo per take, recovery after crash via the existing journal.
-3. Missing gate tests from the report: auto-lock path calls lockAfterFlush; second call shares the deadline; shutDown twice / signOut then shutDown; per-phase real-capture tests via lockFlusher().
-4. Harness checks (planning/hw.ps1 check ...): record a live MIDI take then intentional lock (take saved encrypted, within 250 ms or marked interrupted), quit during a take, Windows sign-out simulation, stalled native process (fail closed). Plaintext scans of TEMP/profile after each. Video-only projects still start zero audio services.
-5. Help page (docs/help/music/recording.md: MIDI recording, protected profiles, intentional lock vs crash) with real harness screenshots (npm run help:shot).
-6. Full npm test, build, native build + tests, qa-engineer review. Commit `1.6.7 MIDI: enable MIDI recording ... (<agent>)`, report, Status: done.
-If something cannot be made safe within 1.6.7, do NOT expose it: keep it hidden, add a row to planning/roadmap/DEFERRED-FEATURES.md, and finish with Result: partial (never silently drop it).
+Remainder of DAW-D3 from the qa-engineer review (see planning/reports/DAW-D3-enable-midi-recording.md and DEFERRED-FEATURES.md). Checkpoints, commit each:
+1. Call midiHost.dispose() (or an equivalent fail-closed reset) on project change, with a test that a take in progress on a project switch is closed and the flusher unregistered.
+2. Wire scanUnplacedMidiJournals to project open so finished-but-unplaced takes in userData/midi-takes (after crash/restart) get a recovery prompt; test plus one harness check.
+3. Test: lock-epoch change between start() and the first packet fails closed.
+4. Harness checks: Windows sign-out simulation and stalled native process (fail closed), with plaintext scans of TEMP/profile.
+Then update the help page if recovery UI is user-visible (with a real shot), report, Status: done.

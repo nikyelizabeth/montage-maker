@@ -138,6 +138,18 @@ export class MidiCaptureHost {
     return plan
   }
 
+  /** Project switch/close: fail-closed reset. Revokes and releases any take (flusher unregistered), forgets armed tracks and
+   * the placed set, but keeps the host usable for the next project. The finished journal stays on disk for recovery. */
+  async resetForProjectChange(): Promise<void> {
+    const capture = this.capture
+    this.armed = new Set()
+    this.placed.clear()
+    this.last = IDLE
+    if (!capture) return
+    this.capture = null
+    try { await capture.dispose() } finally { this.last = capture.state; this.unregister?.(); this.unregister = null }
+  }
+
   /** Revokes and releases any take; safe to call repeatedly (shutdown, sign-out, project close). */
   async dispose(): Promise<void> {
     this.disposed = true

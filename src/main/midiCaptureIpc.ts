@@ -59,7 +59,12 @@ export function registerMidiCaptureIpc(handle: Handle, deps: MidiCaptureIpcDeps)
     if (!req.ok) return req
     const v = req.value
     // A project switch must always take effect, even while recording is unavailable: it only revokes.
-    if (v.action === 'projectChanged') { deps.onProjectChanged(); return { ok: true, state: deps.host()?.state ?? null } }
+    if (v.action === 'projectChanged') {
+      deps.onProjectChanged()
+      const h = deps.host()
+      try { await h?.resetForProjectChange() } catch { /* the take is already revoked by the generation bump; the journal is kept */ }
+      return { ok: true, state: h?.state ?? null }
+    }
     if (!deps.enabled()) return { ok: false, error: 'MIDI recording is not available.' }
     const host = deps.host()
     if (!host) return { ok: false, error: 'MIDI recording is not available.' }

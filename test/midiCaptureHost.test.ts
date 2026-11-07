@@ -106,6 +106,23 @@ test('dispose mid-take stops native inputs and is idempotent', async () => fixtu
   assert.throws(() => f.host.arm(['keys']))
 }))
 
+test('project change mid-take closes the take, unregisters the flusher, clears arming and keeps the host usable', async () => fixture(async f => {
+  f.host.arm(['keys']); await f.host.start()
+  assert.equal(hasMidiFlusher(), true)
+  await f.host.resetForProjectChange()
+  assert.equal(f.port.capturing, false); assert.equal(hasMidiFlusher(), false)
+  assert.deepEqual(f.host.state.armed, []); assert.equal(f.host.state.capture.phase === 'capturing', false)
+  f.host.arm(['keys']); await f.host.start(); await f.host.stop() // still usable for the next project
+}))
+
+test('lock epoch change between start() and the first packet fails closed', async () => fixture(async f => {
+  f.host.arm(['keys']); await f.host.start()
+  f.env.epoch++ // sign-out/lock/unlock before any packet arrived
+  await assert.rejects(f.host.stop())
+  assert.equal(f.host.state.capture.phase, 'retained'); assert.equal(f.host.state.capture.durablePackets, 0)
+  assert.equal(hasMidiFlusher(), false); assert.equal(f.port.capturing, false)
+}))
+
 test('placeLastTake refuses with no take or while capturing; an empty take is kept and not placed', async () => fixture(async f => {
   assert.equal((await f.host.placeLastTake(new Set(['keys']))).ok, false)
   f.host.arm(['keys'])
