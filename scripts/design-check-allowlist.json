@@ -35,10 +35,6 @@
     "colour": 1,
     "fontSize": 0
   },
-  "src/renderer/src/components/TimelineView.tsx": {
-    "colour": 39,
-    "fontSize": 0
-  },
   "src/renderer/src/preview/compositor.ts": {
     "colour": 1,
     "fontSize": 0

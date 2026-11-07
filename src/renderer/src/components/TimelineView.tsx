@@ -119,10 +119,10 @@ const MUSIC_H = 22
 /** Text band (spec §19): row height, rows shown before it scrolls, bar colour. */
 const TEXT_H = 16
 const TEXT_ROWS = 5
-const TEXT_COLOR = '#e0a030'
+const TEXT_COLOR = '#e0a030' // design-check-allow: timeline text-bar canvas colour
 /** Overlays band (plan §5.2, B10): rows shown before it scrolls, bar colour (rows are `TEXT_H` high). */
 const OV_ROWS = 3
-const OV_COLOR = '#4aa8d8'
+const OV_COLOR = '#4aa8d8' // design-check-allow: timeline overlay-bar canvas colour
 /** Backgrounds group (plan §5.1, F5b): one row per layer, `BG_H` high or `BG_BIG` when its layer is expanded (thumbnails). */
 const BG_H = 18
 const BG_BIG = 34
@@ -712,18 +712,19 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     const css = getComputedStyle(el)
     const v = (name: string, fallback: string): string => css.getPropertyValue(name).trim() || fallback
     const col = {
-      bg: v('--bg', '#111'),
-      panel: v('--panel', '#1b1b1f'),
-      panel2: v('--panel-2', '#25252b'),
-      border: v('--border', '#333'),
-      muted: v('--muted', '#888'),
-      text: v('--text', '#eee'),
-      accent: v('--accent', '#7c5cff'),
-      danger: v('--danger', '#e5484d'),
-      audio: v('--audio', '#3fb68b')
+      // design-check-allow on each line: fallbacks used only when the theme variable is missing
+      bg: v('--bg', '#111'), // design-check-allow: theme variable fallback
+      panel: v('--panel', '#1b1b1f'), // design-check-allow: theme variable fallback
+      panel2: v('--panel-2', '#25252b'), // design-check-allow: theme variable fallback
+      border: v('--border', '#333'), // design-check-allow: theme variable fallback
+      muted: v('--muted', '#888'), // design-check-allow: theme variable fallback
+      text: v('--text', '#eee'), // design-check-allow: theme variable fallback
+      accent: v('--accent', '#7c5cff'), // design-check-allow: theme variable fallback
+      danger: v('--danger', '#e5484d'), // design-check-allow: theme variable fallback
+      audio: v('--audio', '#3fb68b') // design-check-allow: theme variable fallback
     }
     const kinds: Record<string, string> = {}
-    for (const [k, name] of Object.entries(KIND_COLOR)) kinds[k] = v(name, '#888')
+    for (const [k, name] of Object.entries(KIND_COLOR)) kinds[k] = v(name, '#888') // design-check-allow: theme variable fallback
     c.clearRect(0, 0, g.w, g.h)
     c.fillStyle = col.panel
     c.fillRect(0, 0, g.w, g.h)
@@ -762,14 +763,14 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
         const sel = b.ref !== null && keys.has(b.key)
         // See-through and hidden panels are drawn dimmed (never fainter than a quarter, so they stay findable).
         c.globalAlpha = (b.ref ? 1 : 0.55) * (b.opacity === undefined ? 1 : 0.25 + 0.5 * b.opacity)
-        c.fillStyle = b.item ? kinds[b.item.kind] : '#000'
+        c.fillStyle = b.item ? kinds[b.item.kind] : '#000' // design-check-allow: missing-media clip body
         c.fillRect(x, y + 2, w, rowH - 4)
         if (b.clip.hold > 0 && b.holdAt < b.x1) {
-          c.fillStyle = 'rgba(0,0,0,0.38)'
+          c.fillStyle = 'rgba(0,0,0,0.38)' // design-check-allow: hold shade drawn over clip colour
           c.fillRect(X(b.holdAt), y + 2, Math.max(1, (b.x1 - b.holdAt) * pps - 1), rowH - 4)
         }
         if (b.clip.look?.length || b.clip.dynamic) {
-          c.fillStyle = 'rgba(255,255,255,0.55)'
+          c.fillStyle = 'rgba(255,255,255,0.55)' // design-check-allow: effect strip drawn over clip colour
           c.fillRect(x, y + 2, w, 2)
         }
         c.globalAlpha = 1
@@ -778,12 +779,12 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
           c.fillRect(X(b.x1) - 2, y + 1, 2, rowH - 2)
         }
         if (sel) {
-          c.strokeStyle = '#fff'
+          c.strokeStyle = '#fff' // design-check-allow: selection outline on clip colour
           c.lineWidth = 2
           c.strokeRect(x + 1, y + 2, Math.max(1, w - 2), rowH - 4)
         }
         if (w > 44 && rowH >= 18) {
-          c.fillStyle = b.item ? readableInk(kinds[b.item.kind]) : '#fff'
+          c.fillStyle = b.item ? readableInk(kinds[b.item.kind]) : '#fff' // design-check-allow: label ink on clip colour
           const badge = speedBadge(b.clip)
           const marks = `${badge ? `[${badge}] ` : ''}${b.clip.flip ? '⇋ ' : ''}${b.clip.crop ? '⛶ ' : ''}`
           c.save()
@@ -819,7 +820,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
           }
           c.restore()
           if (b.ref !== null && keys.has(b.key)) {
-            c.strokeStyle = '#fff'
+            c.strokeStyle = '#fff' // design-check-allow: selection outline on clip colour
             c.lineWidth = 2
             c.strokeRect(x + 1, y + 2, Math.max(1, w - 2), rowH - 4)
           }
@@ -853,7 +854,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       const jp = posOf.get(j.row)
       if (jp === undefined || jp < firstRow || jp > lastRow || j.to < t0 || j.from > t1) continue
       const y = rowsTop + jp * rowH - g.sy
-      drawJoin(c, j, X, y, rowH, j.short ? col.danger : '#fff')
+      drawJoin(c, j, X, y, rowH, j.short ? col.danger : '#fff') // design-check-allow: join marker on clip colour
     }
     // Scene boundaries
     c.strokeStyle = col.muted
@@ -950,7 +951,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       const text = c.measureText(full).width <= LABEL_W - 10 ? full : `${full.replace('Panel ', 'P')}`
       c.fillText(fitText(c, text, LABEL_W - 10), 6 + TRACK_BAND_W, y + rowH / 2)
       // Track colour band, same width and palette as the Music arrangement headers.
-      c.fillStyle = v(trackSlotVar(p), '#888')
+      c.fillStyle = v(trackSlotVar(p), '#888') // design-check-allow: theme variable fallback
       c.fillRect(0, y + 1, TRACK_BAND_W, rowH - 2)
       c.fillStyle = col.muted
     }
@@ -1204,7 +1205,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       c.globalAlpha = 1
       const fadeIn = Math.max(m.clip.fadeIn ?? 0, m.crossfade)
       const fadeOut = Math.max(m.clip.fadeOut ?? 0, music[i + 1]?.crossfade ?? 0)
-      c.strokeStyle = '#fff'
+      c.strokeStyle = '#fff' // design-check-allow: fade line on clip colour
       c.lineWidth = 1
       c.beginPath()
       c.moveTo(x, fadeIn > 0 ? top + bh : top)
@@ -1213,7 +1214,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       c.lineTo(X(e), fadeOut > 0 ? top + bh : top)
       c.stroke()
       if (m.crossfade > 0) {
-        c.fillStyle = 'rgba(255,255,255,0.12)'
+        c.fillStyle = 'rgba(255,255,255,0.12)' // design-check-allow: crossfade shade on clip colour
         c.fillRect(x, top, m.crossfade * pps, bh)
       }
       if (sel) {
@@ -1233,7 +1234,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     })
     const end = a.duration
     if (end > 0 && musicEnd > end) {
-      c.fillStyle = 'rgba(0,0,0,0.5)'
+      c.fillStyle = 'rgba(0,0,0,0.5)' // design-check-allow: shade over music past the end
       c.fillRect(X(end), my + 1, (musicEnd - end) * pps, MUSIC_H - 2)
       c.fillStyle = col.danger
       c.fillRect(X(end) - 1, my + 1, 2, MUSIC_H - 2)
@@ -1350,12 +1351,12 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
         c.fillStyle = b.source.color
         c.fillRect(x, top, w, h)
         label = b.source.color
-        ink = luminance(b.source.color) > 0.55 ? '#000' : '#fff'
+        ink = luminance(b.source.color) > 0.55 ? '#000' : '#fff' // design-check-allow: label ink on saved colour
       } else {
         c.fillStyle = item && !item.missing ? kinds[item.kind] ?? col.muted : col.danger
         c.fillRect(x, top, w, h)
         label = item ? `${displayTitle(item)}${item.missing ? ' (missing)' : ''}` : 'Missing file'
-        ink = '#000'
+        ink = '#000' // design-check-allow: label ink on thumbnail
         const img = item && !item.missing ? rowThumb(item.path, requestDraw) : null
         if (img === 'locked') label += ' (locked)'
         else if (img) {
@@ -1381,7 +1382,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
         }
       }
       if (bgSel === `${b.scope}|${b.unit}`) {
-        c.strokeStyle = '#fff'
+        c.strokeStyle = '#fff' // design-check-allow: selection outline on clip colour
         c.lineWidth = 2
         c.strokeRect(x + 1, top, Math.max(1, w - 2), h)
       }
@@ -1396,14 +1397,14 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       }
     }
     // Ranges where the panels hide the background (the preview may pause it there).
-    c.fillStyle = 'rgba(0,0,0,0.5)'
+    c.fillStyle = 'rgba(0,0,0,0.5)' // design-check-allow: covered-range shade over clip colour
     for (const [c0, c1] of bgBand.covered) {
       if (c1 < fA || c0 > fB) continue
       c.fillRect(X(c0 / fps), top, ((c1 - c0) / fps) * pps, h)
     }
     for (const j of bgBand.rows[layer]?.joins ?? []) {
       if (j.to < fA || j.from > fB) continue
-      drawJoin(c, { row: -1, at: j.at / fps, from: j.from / fps, to: j.to / fps, label: '', short: false }, X, y, bgH, '#fff')
+      drawJoin(c, { row: -1, at: j.at / fps, from: j.from / fps, to: j.to / fps, label: '', short: false }, X, y, bgH, '#fff') // design-check-allow: join marker on clip colour
     }
     // Scene cuts, as in the rows.
     c.strokeStyle = col.muted
@@ -1424,9 +1425,9 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       const text = areaLabel(area)
       c.font = '10px system-ui, sans-serif'
       const bw = c.measureText(text).width + 8
-      c.fillStyle = 'rgba(0,0,0,0.7)'
+      c.fillStyle = 'rgba(0,0,0,0.7)' // design-check-allow: badge backing over thumbnail
       c.fillRect(LABEL_W + 3, y + 3, bw, bgH - 6)
-      c.fillStyle = '#4fc3f7'
+      c.fillStyle = '#4fc3f7' // design-check-allow: badge ink over thumbnail
       c.textBaseline = 'middle'
       c.fillText(text, LABEL_W + 7, y + bgH / 2)
     }
@@ -1506,7 +1507,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
           }
           if (runB > runA) c.fillRect(runA, y + 4, runB - runA, TEXT_H - 8)
           if (sel) {
-            c.strokeStyle = '#fff'
+            c.strokeStyle = '#fff' // design-check-allow: selection outline on clip colour
             c.lineWidth = 2
             c.strokeRect(x + 1, y + 2, Math.max(1, w - 2), TEXT_H - 4)
           }
@@ -1527,12 +1528,12 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
           c.fillRect(x, y + 2, w, TEXT_H - 4)
           c.globalAlpha = base
           if (focusItem?.text === t.id && (it.occ !== undefined ? it.occ === focusItem.occ : it.block === focusItem.block)) {
-            c.strokeStyle = '#fff'
+            c.strokeStyle = '#fff' // design-check-allow: focus outline on clip colour
             c.lineWidth = 2
             c.strokeRect(x + 1, y + 2, Math.max(1, w - 2), TEXT_H - 4)
           }
           if (it.changed) {
-            c.fillStyle = '#fff'
+            c.fillStyle = '#fff' // design-check-allow: changed marker on clip colour
             c.beginPath()
             c.moveTo(x, y + 2)
             c.lineTo(x + 6, y + 2)
@@ -1544,7 +1545,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
             c.beginPath()
             c.rect(x + 2, y, w - 4, TEXT_H)
             c.clip()
-            c.fillStyle = '#000'
+            c.fillStyle = '#000' // design-check-allow: label ink on clip colour
             const label = it.block !== undefined ? (t.blocks[it.block]?.text ?? '').split('\n')[0] : occLabel(it.occ!, a)
             c.fillText(label, x + 4, y + TEXT_H / 2)
             c.restore()
@@ -1624,7 +1625,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
         c.fillRect(x, y + 2, w, TEXT_H - 4)
         c.globalAlpha = base
         if (sel) {
-          c.strokeStyle = '#fff'
+          c.strokeStyle = '#fff' // design-check-allow: selection outline on clip colour
           c.lineWidth = 2
           c.strokeRect(x + 1, y + 2, Math.max(1, w - 2), TEXT_H - 4)
         }
@@ -1633,7 +1634,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
           c.beginPath()
           c.rect(x + 2, y, w - 4, TEXT_H)
           c.clip()
-          c.fillStyle = '#000'
+          c.fillStyle = '#000' // design-check-allow: label ink on clip colour
           const where = l.target === 'clip' ? '▶ ' : l.target === 'panel' ? `${panelShort(l.panel ?? 0, project.panels[l.panel ?? 0])} ` : ''
           c.fillText(`${where}${l.name}`, Math.max(x, LABEL_W) + 4, y + TEXT_H / 2)
           c.restore()
@@ -2183,7 +2184,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     setMenu({
       ...at,
       items: [
-        { label: 'Add colour layer…', disabled: !editable || full, title: why, onSelect: () => pickColour('#808080', (c) => layerCall('Add background layer', { op: 'background.addLayer', args: { scope, color: c } })) },
+        { label: 'Add colour layer…', disabled: !editable || full, title: why, onSelect: () => pickColour('#808080', (c) => layerCall('Add background layer', { op: 'background.addLayer', args: { scope, color: c } })) }, // design-check-allow: default colour of a new saved layer
         {
           label: 'Add picture or video layer…',
           disabled: !editable || full,
@@ -2395,7 +2396,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     }
     const items: MenuItem[] = []
     if (editable && rule) {
-      const colour = b.source?.kind === 'color' ? b.source.color : (rule.options.find((x) => x.kind === 'color') as { color: string } | undefined)?.color ?? project.render.background ?? '#000000'
+      const colour = b.source?.kind === 'color' ? b.source.color : (rule.options.find((x) => x.kind === 'color') as { color: string } | undefined)?.color ?? project.render.background ?? '#000000' // design-check-allow: default of saved project data
       const only = 'Only this background item; the setting stays'
       items.push(
         { label: 'Use a colour here…', title: only, onSelect: () => pickColour(colour, (c) => put({ ...o, skip: undefined, source: { kind: 'color', color: c } }, 'Background colour here', `bg-colour:${b.scope}|${b.unit}`)) },
@@ -3842,7 +3843,7 @@ function hatchTile(color: string): HTMLCanvasElement {
   t.width = 8
   t.height = 8
   const c = t.getContext('2d')!
-  c.fillStyle = 'rgba(0,0,0,0.6)'
+  c.fillStyle = 'rgba(0,0,0,0.6)' // design-check-allow: generated hatch pattern
   c.fillRect(0, 0, 8, 8)
   c.strokeStyle = color
   c.globalAlpha = 0.6
