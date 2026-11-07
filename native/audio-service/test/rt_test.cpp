@@ -560,6 +560,90 @@ static void testRoutingOfflineParity()
     off.end();
 }
 
+// DAW-CARRY-3d cp2-3: a comp (two takes, one take change with an equal-power crossfade) as overlapping audio clips, exactly as
+// compToClips (src/shared/audioGraph.ts) builds them. The real-time engine, the offline render (twice: stable hash) and an
+// analytic reference agree; no allocation in the callback.
+static void testCompCrossfade()
+{
+    std::printf("comp: take regions and a crossfade, real time equals offline equals the analytic reference\n");
+    const int64_t total = kPageFrames * 40, edge = 20000, half = 480;
+    ClipStore store;
+    std::vector<float> a ((size_t) total * 2), b ((size_t) total * 2);
+    for (int64_t i = 0; i < total; ++i)
+    {
+        a[(size_t) i * 2] = 0.5f * (float) std::sin (0.05 * (double) i);       a[(size_t) i * 2 + 1] = 0.25f * (float) std::sin (0.03 * (double) i);
+        b[(size_t) i * 2] = 0.4f * (float) std::sin (0.11 * (double) i + 1.0); b[(size_t) i * 2 + 1] = 0.3f * (float) std::cos (0.07 * (double) i);
+    }
+    for (uint32_t h = 1; h <= 2; ++h)
+        CHECK (store.load (h, total).empty() && store.write (h, 0, total, (h == 1 ? a : b).data()).empty() && store.end (h, total).empty(), "take source streamed");
+    auto audio = [&] (uint32_t h, int64_t start, int64_t len, int64_t fin, int64_t fout)
+    {
+        Clip c; c.source = Source::Audio; c.handle = h; c.start = start; c.length = len; c.offset = start; // takes sit at timeline 0, source 0
+        c.fadeIn = fin; c.fadeOut = fout; c.fadeInEqualPower = c.fadeOutEqualPower = true; return c;
+    };
+    GraphSpec g;
+    g.tracks.push_back (track ("comp", 1.0f, 0.0f, { audio (1, 0, edge + half, 0, 2 * half), audio (2, edge - half, 30000 - (edge - half), 2 * half, 0) }));
+    const int frames = 30000;
+
+    Engine e; e.setSampleRate (48000.0); Controller ctl (e); ctl.store = &store;
+    CHECK (ctl.setGraph (g).empty(), "comp graph accepted");
+    ctl.play (0);
+    const long allocs = gAllocs.load();
+    const Out rt = renderAll (e, frames, 256);
+    CHECK (gAllocs.load() == allocs, "no allocation in the callback while rendering a comp");
+    CHECK (e.stats().missingFrames == 0, "no missing media");
+
+    // analytic reference: stereo audio at pan 0 is a balance, both sides at unity (clip test "pan is a balance"); fade rule of fadeGain with k and len
+    const double pan = 1.0;
+    float worst = 0.0f;
+    bool windowSeen = false;
+    for (int64_t p = 0; p < frames; ++p)
+    {
+        double l = 0.0, r = 0.0;
+        if (p < edge + half)
+        {
+            const int64_t j = (edge + half) - 1 - p;
+            const double gA = j < 2 * half ? std::sin ((double) j / (2.0 * half) * 1.5707963267948966) : 1.0;
+            l += a[(size_t) p * 2] * gA; r += a[(size_t) p * 2 + 1] * gA;
+        }
+        if (p >= edge - half)
+        {
+            const int64_t k = p - (edge - half);
+            const double gB = k < 2 * half ? std::sin ((double) k / (2.0 * half) * 1.5707963267948966) : 1.0;
+            l += b[(size_t) p * 2] * gB; r += b[(size_t) p * 2 + 1] * gB;
+            if (k < 2 * half) windowSeen = true;
+        }
+        worst = std::max ({ worst, std::fabs (rt.l[(size_t) p] - (float) (l * pan)), std::fabs (rt.r[(size_t) p] - (float) (r * pan)) });
+    }
+    CHECK (windowSeen && worst < 1.0e-5f, "comp output matches the analytic take/crossfade reference");
+    CHECK (std::fabs (rt.l[10000] - (float) (a[10000 * 2] * pan)) < 1.0e-6f, "before the window only take A plays");
+    CHECK (std::fabs (rt.l[25000] - (float) (b[25000 * 2] * pan)) < 1.0e-6f, "after the window only take B plays");
+
+    uint64_t hashes[2] = { 0, 0 };
+    for (int run = 0; run < 2; ++run)
+    {
+        OfflineSpec o; o.sampleRate = 48000; o.start = 0; o.length = frames; o.bitDepth = 32;
+        OfflineRender off;
+        CHECK (off.begin (g, &store, o).empty(), "offline comp render starts");
+        std::vector<uint8_t> bytes;
+        while (! off.done()) CHECK (off.pull (frames, bytes) > 0, "offline pull");
+        bool exact = bytes.size() == (size_t) frames * 8;
+        for (int i = 0; exact && i < frames; ++i)
+        {
+            float l, r;
+            std::memcpy (&l, bytes.data() + (size_t) i * 8, 4);
+            std::memcpy (&r, bytes.data() + (size_t) i * 8 + 4, 4);
+            if (l != rt.l[(size_t) i] || r != rt.r[(size_t) i]) exact = false;
+        }
+        CHECK (exact, "offline comp render equals the real-time engine, sample for sample");
+        CHECK (off.missingFrames() == 0, "offline: no missing media");
+        hashes[run] = off.floatHash();
+        off.end();
+    }
+    CHECK (hashes[0] != 0 && hashes[0] == hashes[1], "offline comp render hash is stable across two runs");
+    std::printf("  comp float hash %016llx\n", (unsigned long long) hashes[0]);
+}
+
 // DAW-CARRY-2b cp3: insert chains on a bus, an aux return and the master take live parameter changes without clicks or allocation.
 static float maxStep (const std::vector<float>& v, size_t from, size_t to)
 {
@@ -1009,6 +1093,7 @@ int main (int argc, char** argv)
     testClockSnap();
     testRouting();
     testRoutingOfflineParity();
+    testCompCrossfade();
     testRoutedInsertUpdates();
     testDoubleSumming();
     testDenormals();

@@ -206,3 +206,67 @@ export function serializeGraph(g: GraphDescription): string {
   })
   return JSON.stringify({ master: g.master, tracks: g.tracks.map(track) })
 }
+
+// ---- comps (DAW-CARRY-3d) ----
+
+/** Structural subset of a take / comp (src/shared/music/comping.ts) so this file stays free of project-model imports. */
+export interface CompTakeInput { id: string; sourceId: string; sourceStart: number; start: number; length: number }
+export interface CompInput {
+  id: string
+  regions: { takeId: string; start: number; end: number }[]
+  fadeLength: number
+  fadeCurve: FadeShape
+}
+
+/**
+ * Maps a comp onto ordinary audio clips of one track, so playback and offline render (the same mmrt::Engine) need no new
+ * native path: a region is one clip (`offset` = take.sourceStart + clipStart - take.start), and a take change is an overlap
+ * of the outgoing clip (fadeOut) and the incoming clip (fadeIn) over the crossfade window, using the engine's fade rule.
+ * The window is centred on the edge (it starts floor(fadeLength / 2) before it, as `autoCrossfades`) and is shortened per
+ * side to what the takes can supply (never past a take's audio) and to half of the adjacent region, down to a hard cut.
+ * Where regions do not touch (a gap) the incoming clip fades in before its start and the outgoing clip is not extended.
+ * Touching regions of one take need no fade. `handleOf` gives the loaded clip handle of a source id; a take without one
+ * yields no clip (media missing). Pure and deterministic; clips come back sorted by start.
+ */
+export function compToClips(takes: readonly CompTakeInput[], comp: CompInput, handleOf: (sourceId: string) => number | undefined): MusicClipInput[] {
+  const byId = new Map(takes.map((t) => [t.id, t]))
+  const regs = comp.regions.filter((r) => byId.has(r.takeId) && r.end > r.start)
+  const F = Math.max(0, Math.floor(comp.fadeLength))
+  const before = Math.floor(F / 2)
+  const after = F - before
+  const lead = regs.map(() => 0) // samples a clip starts before its region (fade in)
+  const tail = regs.map(() => 0) // samples a clip runs past its region (fade out)
+  for (let i = 1; i < regs.length; i++) {
+    const a = regs[i - 1]
+    const b = regs[i]
+    if (F === 0 || (a.takeId === b.takeId && a.end === b.start)) continue
+    const ta = byId.get(a.takeId)!
+    const tb = byId.get(b.takeId)!
+    lead[i] = Math.max(0, Math.min(before, Math.floor((a.end - a.start) / 2), b.start - tb.start))
+    if (a.end === b.start) tail[i - 1] = Math.max(0, Math.min(after, Math.floor((b.end - b.start) / 2), ta.start + ta.length - b.start))
+  }
+  const out: MusicClipInput[] = []
+  regs.forEach((r, i) => {
+    const t = byId.get(r.takeId)!
+    const handle = handleOf(t.sourceId)
+    if (handle === undefined) return
+    const start = r.start - lead[i]
+    const len = r.end + tail[i] - start
+    out.push({
+      id: `${comp.id}:${i}`,
+      startSample: start,
+      lengthSamples: len,
+      source: {
+        kind: 'audio',
+        handle,
+        offset: t.sourceStart + (start - t.start),
+        gain: 1,
+        fadeIn: lead[i],
+        fadeOut: tail[i],
+        fadeInShape: comp.fadeCurve,
+        fadeOutShape: comp.fadeCurve
+      }
+    })
+  })
+  return out.sort((a, b) => a.startSample - b.startSample || (a.id < b.id ? -1 : 1))
+}
