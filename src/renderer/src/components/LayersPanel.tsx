@@ -707,7 +707,7 @@ function ShapeFields({ shape: s, locked, onChange }: { shape: ShapeStyle; locked
         <label className="field">
           <span>Fill</span>
           <span className="row">
-            <input type="checkbox" aria-label="Filled" checked={!!s.fill} disabled={locked} title={locked ? LOCKED_TIP : 'Fill the inside of the shape with a colour'} onChange={(e) => onChange({ ...s, fill: e.target.checked ? '#ffffff' : null })} />
+            <input type="checkbox" aria-label="Filled" /* design-check-allow: default shape colour (saved data) */ checked={!!s.fill} disabled={locked} title={locked ? LOCKED_TIP : 'Fill the inside of the shape with a colour'} onChange={(e) => onChange({ ...s, fill: e.target.checked ? '#ffffff' : null })} />
             {s.fill && <input type="color" aria-label="Fill colour" value={s.fill} disabled={locked} title={locked ? LOCKED_TIP : 'Colour inside the shape'} onChange={(e) => onChange({ ...s, fill: e.target.value }, true)} />}
           </span>
         </label>
@@ -715,9 +715,9 @@ function ShapeFields({ shape: s, locked, onChange }: { shape: ShapeStyle; locked
       <label className="field">
         <span>{thin ? 'Colour' : 'Outline'}</span>
         <span className="row">
-          {!thin && <input type="checkbox" aria-label="Outlined" checked={!!s.stroke} disabled={locked} title={locked ? LOCKED_TIP : 'Draw an outline around the shape'} onChange={(e) => onChange({ ...s, stroke: e.target.checked ? '#000000' : null })} />}
+          {!thin && <input type="checkbox" aria-label="Outlined" /* design-check-allow: default shape colour (saved data) */ checked={!!s.stroke} disabled={locked} title={locked ? LOCKED_TIP : 'Draw an outline around the shape'} onChange={(e) => onChange({ ...s, stroke: e.target.checked ? '#000000' : null })} />}
           {(s.stroke || thin) && (
-            <input type="color" aria-label={thin ? 'Colour' : 'Outline colour'} value={s.stroke ?? '#ffffff'} disabled={locked} title={locked ? LOCKED_TIP : thin ? 'Colour of the line' : 'Colour of the outline'} onChange={(e) => onChange({ ...s, stroke: e.target.value }, true)} />
+            <input type="color" aria-label={thin ? 'Colour' : 'Outline colour'} /* design-check-allow: default shape colour (saved data) */ value={s.stroke ?? '#ffffff'} disabled={locked} title={locked ? LOCKED_TIP : thin ? 'Colour of the line' : 'Colour of the outline'} onChange={(e) => onChange({ ...s, stroke: e.target.value }, true)} />
           )}
         </span>
       </label>

@@ -1,28 +1,29 @@
 ﻿## STATE (updated 2026-11-07 by Claude)
-Last commit: see git log (cp3 part 1 of UX-app-wide-design-standard-c)
-Done: cp1 part 1 (Library card status badges); cp2 parts 1, 2a, 2b (player counter tokens, Toolbar transport, ListRow queue); cp3 part 1 (BrowserView nav + tools bars on shared Toolbar, Private badge on shared Badge; ToolbarItem gained optional testId; tab strip stays custom because it needs drag/tear-off; 27 browser tests pass)
-Next action: (cp4 part 1 done: JobsPanel job progress uses shared ProgressBar; ErrorNotice already used in Convert/Jobs; the jobs-detail Pause/Cancel/Show log buttons remain plain buttons, restyle next if cheap) then screenshots for cp1-cp3 via hw.ps1; then cp5 final checks (full npm test + build) + report planning/reports/UX-app-wide-design-standard-c.md.
+Last commit: see git log (cp1 part 1: Markers/Diagnostics/Security tokens)
+Done: cp1 part 1 (MarkersPanel, DiagnosticsReportDialog, SecurityExtras use tokens); cp1 part 2 (saved-data/generated colours in BookmarksBar, HomePage, LayersPanel, LayoutPanel, PanelMenu, PanelsPanel, TextPanel carry design-check-allow markers with reasons; allowlist now 22 files)
+Next action: remaining cp1 files (BackgroundFields, BgAreaHandles, EffectSample, SoundAndTransitions, TimelineView, styles.css tokens), then Mirage+Light harness shots, then cp2 full test/build/report.
 Failing: none
-Files in progress (uncommitted): none (planning/ files dirty before this session were not touched)
+Files in progress (uncommitted): none
 
 # Task
 
 Status: ready
 Model: sonnet
-Id: UX-app-wide-design-standard-c
+Id: UX-app-wide-design-standard-d2
 Release: 1.6.8
 Lane: A
-Size: medium
-Depends: UX-app-wide-design-standard-b3
-Owns: src/renderer (Documents, Inspector, panels/docking/detached windows, onboarding, help viewer), scripts + package.json (design-standard check), docs/help, planning/app/checks, docs/spec
-Must-not-touch: native/, export pipeline behaviour, playback/decoding logic
+Size: large
+Depends: UX-app-wide-design-standard-d
+Owns: src/renderer (Documents, Inspector, panels/docking/detached windows, onboarding, help viewer), scripts/design-check-allowlist.json, docs/help, planning/app/checks, docs/spec
+Must-not-touch: native/, export/render pipeline, security/encryption logic, saved project data
 
 ## Goal
-Slice C of the app-wide design standard (planning/reports/UX-app-wide-design-standard.md; DECISION-2026-11-07-visual-design-standard.md; DIRECTIVE-2026-11-07-ui-ux-excellence.md). Recreated by the manager 2026-11-07 09:00 PT: the original 3464c/3435h1c file was lost in a promote race. Media surfaces onto the shared tokens/components/registries, visuals only, behaviour unchanged.
+Remainder of UX-app-wide-design-standard-d: checkpoints 1 and 3. Checkpoint 2 (`npm run design:check`, allowlist scripts/design-check-allowlist.json, test/designCheck.test.ts) is done in commit 07c05eb9.
 
 ## Checkpoints
-1. Library / Media pool: thumbnail badges (audio present, proxy/offline/cloud status), grid/list toggle, clear filenames, hover-scrub hook point (SE-1 lands in 1.6.10), shared EmptyState. Done when: harness screenshots Mirage + Light; existing library tests unchanged.
-2. Media Player: Mirage counter display for timecode, transport on the shared Toolbar, meters, playlist on shared list rows. Done when: screenshots + player tests unchanged.
-3. Browser: tabs, toolbar and Private Browsing chrome on shared Tabs/Toolbar (same safety behaviour; say "Private Browsing"). Done when: screenshots + browser/privacy tests unchanged.
-4. Convert and Jobs: shared components, ProgressBar, ErrorNotice; jobs detail (Pause/Cancel/Show log) per HomeV2. Done when: screenshots + tests unchanged.
-5. Reachability test (3435f3) passes; typecheck, targeted tests, then full npm test + build before the final commit. Report planning/reports/UX-app-wide-design-standard-c.md, Status: done.
+1. Documents editor chrome, Inspector, panels/docking/detached windows, onboarding and help viewer use the shared components/tokens (docs/design-system/). Each change lowers the matching counts in the allowlist (`npm run design:check -- --update` only after counts went down). Done when: `npm run design:check` passes and Mirage + Light harness screenshots exist for each screen (planning/app/checks, one or two checks).
+2. Full `npm test`, `npm run build`, harness checks and export parity pass; report with before/after screenshots per screen; set parent UX-app-wide-design-standard done. Done when: outputs quoted in planning/reports/UX-app-wide-design-standard-d2.md.
+
+## Manager decisions (already made)
+- design:check is a ratchet: counts per file may only go down; new raw colours/font sizes need a token or a `design-check-allow` marker with a reason.
+- Report: planning/reports/UX-app-wide-design-standard-d2.md.

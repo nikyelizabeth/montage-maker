@@ -11,10 +11,6 @@
     "colour": 5,
     "fontSize": 1
   },
-  "src/renderer/src/components/BookmarksBar.tsx": {
-    "colour": 1,
-    "fontSize": 0
-  },
   "src/renderer/src/components/EffectRules.tsx": {
     "colour": 1,
     "fontSize": 0
@@ -23,19 +19,7 @@
     "colour": 13,
     "fontSize": 0
   },
-  "src/renderer/src/components/HomePage.tsx": {
-    "colour": 1,
-    "fontSize": 0
-  },
   "src/renderer/src/components/InsertedScenes.tsx": {
-    "colour": 1,
-    "fontSize": 0
-  },
-  "src/renderer/src/components/LayersPanel.tsx": {
-    "colour": 3,
-    "fontSize": 0
-  },
-  "src/renderer/src/components/LayoutPanel.tsx": {
     "colour": 1,
     "fontSize": 0
   },
@@ -59,19 +43,7 @@
     "colour": 1,
     "fontSize": 0
   },
-  "src/renderer/src/components/PanelMenu.tsx": {
-    "colour": 1,
-    "fontSize": 0
-  },
-  "src/renderer/src/components/PanelsPanel.tsx": {
-    "colour": 1,
-    "fontSize": 0
-  },
   "src/renderer/src/components/SoundAndTransitions.tsx": {
-    "colour": 3,
-    "fontSize": 0
-  },
-  "src/renderer/src/components/TextPanel.tsx": {
     "colour": 3,
     "fontSize": 0
   },

@@ -7,7 +7,7 @@ import { avatarHue, DISPLAY_NAME_MAX, displayNameProblem, initials, type Profile
 export function ProfileAvatar({ name, size = 'normal' }: { name: string; size?: 'normal' | 'large' }): React.JSX.Element {
   const hue = avatarHue(name)
   return (
-    <span className={`profile-avatar ${size}`} aria-hidden="true" style={{ background: `hsl(${hue} 55% 42%)` }}>
+    <span className={`profile-avatar ${size}`} aria-hidden="true" /* design-check-allow: per-profile generated hue */ style={{ background: `hsl(${hue} 55% 42%)` }}>
       {initials(name)}
     </span>
   )
