@@ -1,4 +1,4 @@
-// UX-video-efficiency-b cp3: Video Studio timeline toolbars at 1280x800 / 1440x900, overflow, selection toolbar, Tools popover.
+// UX-video-efficiency-b cp3/cp4: Video Studio timeline toolbars at 1280x800 / 1440x900, overflow, selection toolbar, Tools popover, built-in layout presets.
 // Run: powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-efficiency.mjs
 import { writeFileSync } from 'node:fs'
 import path from 'node:path'
@@ -60,6 +60,17 @@ try {
   const tools = await app.ev(`const b = [...document.querySelectorAll('[role="toolbar"] button')].find((x) => (x.getAttribute('aria-label') ?? x.textContent ?? '').trim().startsWith('Tools')); if (!b) return { found: false }; b.click(); await new Promise((r) => setTimeout(r, 400)); const g = document.querySelector('[role="group"][aria-label="Edit tools"]'); return { found: true, open: !!g, rows: g ? g.querySelectorAll('input[type="checkbox"]').length : 0 }`)
   rec('Tools popover lists edit tools', tools.found && tools.open && tools.rows > 0, tools)
   await app.shot(path.join(shotsDir, 'ux-eff-tools-popover.png'))
+  await app.ev(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return 1`)
+
+  // cp4: built-in layout presets (View menu) at three sizes. The menu may stay open after a choice, so open it only when closed.
+  for (const [W, H] of [[1280, 800], [1440, 900], [3440, 1440]]) {
+    await setSize(W, H)
+    for (const name of ['Trim', 'Effects and colour', 'Review']) {
+      const r = await app.ev(`const bar = [...document.querySelectorAll('[role="menubar"] [role="menuitem"], [role="menubar"] button')].find((x) => (x.textContent ?? '').trim() === 'View'); if (!bar) return { ok: false, why: 'no View menu' }; if (!document.querySelector('[role="menu"] [role^="menuitem"]')) { bar.click(); await new Promise((r) => setTimeout(r, 300)) } const find = () => [...document.querySelectorAll('[role="menu"] [role^="menuitem"]')].find((x) => (x.textContent ?? '').trim().startsWith(${JSON.stringify(name)})); if (!find()) { const sub = [...document.querySelectorAll('[role="menu"] [role^="menuitem"]')].find((x) => (x.textContent ?? '').trim().startsWith('Workspace presets')); if (sub) { sub.click(); await new Promise((r) => setTimeout(r, 300)) } } const it = find(); if (!it) return { ok: false, why: 'no preset item', items: [...document.querySelectorAll('[role^="menuitem"]')].map((x) => (x.textContent ?? '').trim().slice(0, 30)) }; it.click(); await new Promise((r) => setTimeout(r, 700)); return { ok: true, w: innerWidth }`)
+      rec(`preset ${name} applies (${W}x${H})`, r.ok, r)
+      await app.shot(path.join(shotsDir, `ux-eff-preset-${name.toLowerCase().replace(/\W+/g, '-')}-${W}.png`))
+    }
+  }
 } catch (e) {
   rec('script error', false, String(e?.stack ?? e))
 } finally {
