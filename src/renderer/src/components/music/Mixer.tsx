@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from 'react'
 import type { MusicSection } from '../../../../shared/music/model'
 import { MASTER_OUTPUT, MAX_GAIN_DB, MIN_GAIN_DB, OUTPUT_TARGET_TYPES, SEND_TRACK_TYPES } from '../../../../shared/music/model'
 import { dbLabel } from '../../../../shared/musicUi'
+import { groupGains } from '../../../../shared/mixerFeel'
 import { musicCommand } from '../../store/musicEdits'
+import { pickStrip, useMixerSelection } from '../../store/mixerSelection'
 import { resetStripClip, useStripLevel } from '../../store/trackMeters'
 import { RecordInputs } from './RecordInputs'
 import { Fader, LevelMeter, PanKnob } from './Strip'
@@ -133,32 +135,55 @@ function StripMeters({ id, name }: { id: string; name: string }): React.JSX.Elem
       <LevelMeter kind="peak" db={lv.peakDbL} hold={lv.hold.db} label={`${name} left`} vertical />
       <LevelMeter kind="peak" db={lv.peakDbR} hold={lv.hold.db} label={`${name} right`} vertical />
       <LevelMeter kind="rms" db={lv.rmsDb} label={name} vertical />
-      <button type="button" className={`mx-clip${lv.clip ? ' on' : ''}`} data-testid="mixer-clip" aria-pressed={lv.clip} aria-label={`Clip indicator of ${name}${lv.clip ? ': clipped, click to reset' : ''}`} title={lv.clip ? 'Clipped. Click to reset the clip indicator and the peak hold' : 'No clipping. Click to reset the peak hold'} onClick={() => resetStripClip(id)}>
+      <button type="button" className={`mx-clip${lv.clip ? ' on' : ''}`} data-testid="mixer-clip" aria-pressed={lv.clip} aria-label={`Clip indicator of ${name}: ${lv.clips} clip${lv.clips === 1 ? '' : 's'}${lv.clip ? ', click to reset' : ''}`} title={lv.clip ? 'Clipped. Click to reset the clip indicator, the clip count, the max peak and the peak hold' : 'No clipping. Click to reset the clip count, the max peak and the peak hold'} onClick={() => resetStripClip(id)}>
         {lv.clip ? 'CLIP' : 'OK'}
+        {lv.clips > 0 ? ` ×${lv.clips}` : ''}
       </button>
+      <output className="mu-readout" data-testid="mixer-max-readout" aria-label={`${name} max peak`} aria-live="off">
+        {`max ${lv.maxDb > -Infinity ? dbLabel(lv.maxDb) : '-inf'} dB`}
+      </output>
       <output className="mu-readout" data-testid="mixer-peak-readout" aria-live="off">
         {lv.hold.db > -Infinity ? `${dbLabel(lv.hold.db)} dB` : '-inf dB'}
       </output>
+      {/* MX-1b: clip warnings are announced once per new clip, not on every report */}
+      <span className="sr-only" role="status" data-testid="mixer-clip-live">{lv.clips > 0 ? `${name} clipped, ${lv.clips} time${lv.clips === 1 ? '' : 's'}` : ''}</span>
     </div>
   )
 }
 
-function TrackStrip({ section, track }: { section: MusicSection; track: MusicSection['tracks'][number] }): React.JSX.Element {
-  const [db, setDb, endDb] = useGesture(track.gainDb, (v) => musicCommand({ op: 'setTrack', id: track.id, gainDb: clampDb(v) }))
+interface FaderGesture { starts: Record<string, number>; latest: Record<string, number> }
+
+function TrackStrip({ section, track, db, selected, onFader, onFaderEnd }: { section: MusicSection; track: MusicSection['tracks'][number]; db: number; selected: boolean; onFader: (db: number, alt: boolean) => void; onFaderEnd: () => void }): React.JSX.Element {
   const [pan, setPan, endPan] = useGesture(track.pan, (v) => musicCommand({ op: 'setTrack', id: track.id, pan: Math.max(-1, Math.min(1, v)) }))
   const end = (): void => {
-    endDb()
     endPan()
+    onFaderEnd()
   }
+  const additive = (e: { ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }): boolean => e.ctrlKey || e.metaKey || e.shiftKey
   return (
-    <section className="mx-strip" data-testid="mixer-strip" data-track-type={track.type} aria-label={`Channel ${track.name}`} onPointerUp={end} onKeyUp={end}>
-      <h4 className="mx-name" title={track.name}>
+    <section className={`mx-strip${selected ? ' selected' : ''}`} data-testid="mixer-strip" data-track-type={track.type} data-selected={selected} aria-label={`Channel ${track.name}`} onPointerUp={end} onKeyUp={end}>
+      <h4
+        className="mx-name"
+        title={`${track.name}: click to select (Ctrl/Cmd or Shift to add)`}
+        role="button"
+        tabIndex={0}
+        aria-pressed={selected}
+        aria-label={`Select ${track.name}`}
+        data-testid="mixer-select"
+        onClick={(e) => pickStrip(track.id, additive(e))}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault()
+            pickStrip(track.id, additive(e))
+          }
+        }}
+      >
         {track.name}
       </h4>
       {TYPE_LABEL[track.type] ? <span className="mx-type">{TYPE_LABEL[track.type]}</span> : null}
-      <PanKnob pan={pan} label={track.name} onChange={setPan} />
+      <PanKnob pan={pan} label={track.name} onChange={setPan} onEnd={endPan} />
       <div className="mu-fader-row">
-        <Fader db={db} label={track.name} onChange={(v) => setDb(clampDb(v))} />
+        <Fader db={db} label={track.name} onChange={onFader} onEnd={onFaderEnd} />
         <StripMeters id={track.id} name={track.name} />
       </div>
       <output className="mu-readout" aria-live="off">
@@ -183,7 +208,7 @@ function MasterStrip({ gainDb }: { gainDb: number }): React.JSX.Element {
     <section className="mx-strip mx-master" data-testid="mixer-master" aria-label="Channel Master" onPointerUp={end} onKeyUp={end}>
       <h4 className="mx-name">Master</h4>
       <div className="mu-fader-row">
-        <Fader db={db} label="Master" onChange={(v) => setDb(clampDb(v))} />
+        <Fader db={db} label="Master" onChange={(v) => setDb(clampDb(v))} onEnd={end} />
         <MixerMeter label="Master" />
       </div>
       <output className="mu-readout" aria-live="off">
@@ -193,12 +218,53 @@ function MasterStrip({ gainDb }: { gainDb: number }): React.JSX.Element {
   )
 }
 
+/**
+ * MX-1b: fader moves. Dragging (or nudging) a fader moves the selected strips with it, keeping their offsets; Alt sets every
+ * selected strip to the same value. The shown values follow the gesture, and the whole gesture is ONE `batch` command (one undo
+ * step) when it ends. With no selection only the dragged strip moves. Nothing here creates a group or changes the mix ordering.
+ */
 export function Mixer({ section }: { section: MusicSection }): React.JSX.Element {
+  const selection = useMixerSelection()
+  const [live, setLive] = useState<Record<string, number> | null>(null)
+  const gesture = useRef<FaderGesture | null>(null)
+  const levelOf = (id: string, db: number): number => live?.[id] ?? db
+  const faderMove = (anchorId: string, db: number, alt: boolean): void => {
+    if (!gesture.current) {
+      const ids = new Set<string>(selection.has(anchorId) || alt ? [...selection, anchorId] : [anchorId])
+      const starts: Record<string, number> = {}
+      for (const t of section.tracks) if (ids.has(t.id) && (t.type === 'audio' || t.type === 'bus' || t.type === 'aux')) starts[t.id] = t.gainDb
+      if (starts[anchorId] === undefined) return
+      gesture.current = { starts, latest: starts }
+    }
+    const g = gesture.current
+    const out = groupGains(g.starts, anchorId, clampDb(db), alt, MIN_GAIN_DB, MAX_GAIN_DB)
+    g.latest = out
+    setLive(out)
+  }
+  const faderEnd = (): void => {
+    const g = gesture.current
+    gesture.current = null
+    setLive(null)
+    if (!g) return
+    const cmds = Object.keys(g.latest)
+      .filter((id) => g.latest[id] !== g.starts[id])
+      .map((id) => ({ op: 'setTrack' as const, id, gainDb: g.latest[id] }))
+    if (cmds.length === 0) return
+    musicCommand(cmds.length === 1 ? cmds[0] : { op: 'batch', label: `Move ${cmds.length} faders`, commands: cmds })
+  }
   return (
     <div className="mixer" data-testid="mixer" role="group" aria-label="Mixer">
       <div className="mx-strips">
         {section.tracks.map((t) => t.type === 'audio' || t.type === 'bus' || t.type === 'aux' ? (
-          <TrackStrip key={t.id} section={section} track={t} />
+          <TrackStrip
+            key={t.id}
+            section={section}
+            track={t}
+            db={levelOf(t.id, t.gainDb)}
+            selected={selection.has(t.id)}
+            onFader={(db, alt) => faderMove(t.id, db, alt)}
+            onFaderEnd={faderEnd}
+          />
         ) : (
           <section key={t.id} className="mx-strip" data-testid="mixer-pending-track" aria-label={`Saved track ${t.name}`}>
             <h4 className="mx-name">{t.name}</h4>

@@ -37,3 +37,18 @@ test('strip level: exact dB, peak hold, clip latch until reset', () => {
   s = nextStripLevel(s, { id: 'a', peakL: 0.9999, peakR: 0, rmsL: 0, rmsR: 0 }, 1300)
   assert.equal(s.clip, false, 'just below full scale is not a clip')
 })
+
+test('clip count counts edges, max-peak holds without decay, and a click resets both', () => {
+  let s = nextStripLevel(SILENT_LEVEL, { id: 'a', peakL: 1.1, peakR: 0, rmsL: 0.5, rmsR: 0.5 }, 0)
+  assert.equal(s.clips, 1)
+  s = nextStripLevel(s, { id: 'a', peakL: 1.3, peakR: 0, rmsL: 0.5, rmsR: 0.5 }, 100)
+  assert.equal(s.clips, 1, 'a clip that continues across reports is still one event')
+  s = nextStripLevel(s, { id: 'a', peakL: 0.2, peakR: 0, rmsL: 0, rmsR: 0 }, 200)
+  s = nextStripLevel(s, { id: 'a', peakL: 1, peakR: 0, rmsL: 0, rmsR: 0 }, 300)
+  assert.equal(s.clips, 2, 'a new clip after a quiet report is a new event')
+  s = nextStripLevel(s, null, 60000)
+  assert.ok(Math.abs(s.maxDb - linToDb(1.3)) < 1e-9, 'max-peak does not decay with the hold')
+  s = resetStripLevel(s)
+  assert.equal(s.clips, 0)
+  assert.equal(s.maxDb, -Infinity)
+})
