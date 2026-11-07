@@ -1,13 +1,13 @@
 ﻿## STATE (updated 2026-11-07 by Claude)
-Last commit: a3ae297 1.6.7 QA: QA-1.6.7k CP2 MIDI take lock/unlock recovery 15/15 + 10/10, report, STATE (Claude)
-Done: CP1 (tempo-change MIDI unit tests), CP2 (claude-midi-record 15/15 + claude-midi-recovery 10/10), CP3 (crash diagnostics 7/7), CP4 (benchmark numbers from 610 s soak, 0 xruns), CP5 (test-native 48/48); reports/QA-1.6.7k.md
-Next action: CP6 fix claude-midi-record-stall.mjs input-list race, rerun 3x, update docs/FLAKY.md; then CP7 header update of reports/QA-1.6.7.md.
+Last commit: 7ea9f5f 1.6.7 QA: QA-1.6.7k CP4 benchmark numbers, CP5 test-native 48/48, report, STATE (Claude)
+Done: CP1-CP7 all done (CP6 stall race fixed, 3x 12/12; QA-1.6.7.md header Result: done); reports/QA-1.6.7k.md
+Next action: none (task done).
 Failing: none
 Files in progress (uncommitted): pre-existing dirty files from entry (docs/help images, planning checks/reports, CODEX-LOG.md) not mine; not committed.
 
 # Task
 
-Status: ready
+Status: done
 Model: sonnet
 Id: QA-1.6.7b-continuation
 Release: 1.6.7

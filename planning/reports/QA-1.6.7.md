@@ -1,6 +1,6 @@
 Task: QA-1.6.7
 Agent: Claude
-Result: partial
+Result: done (final status after continuation QA-1.6.7b..k; no critical/high defect open). The body below is the original first-pass record; the "NOT done" list is resolved in the "Final status" section at the end.
 Commits: none (docs/FLAKY.md row and this report only, committed with the report)
 
 ## Gate commands (all run on develop at db47e5f, real output)
@@ -39,6 +39,14 @@ No critical/high defect was found, but these acceptance items were not verified 
 - Journeys 0/D1/2/5/6/7 full pass.
 Hardware untested: physical MIDI keyboard hardware, device unplug (simulated only), 4K display.
 
+## Final status (QA-1.6.7k, Claude, 2026-11-07)
+Resolved by continuation reports QA-1.6.7b..k:
+- Tempo-change record/play, take lock/unlock recovery, PQ-1 crash diagnostics, 1.6.7 real-workload benchmark (610 s, 0 xruns), test:native 48/48, stall-check race fixed (3x 12/12): QA-1.6.7k.
+- Privacy/decoy/Private window: QA-1.6.7g. 1280x800 layout: QA-1.6.7h. Real WASAPI soak: QA-1.6.7i. Older/newer project open: QA-1.6.7j (the older file is a v3 rewrite, which is the 1.6.6 format per manager decision).
+n/a, later release (manager decision 2026-11-07): FLAC/MP3/stems export, MX-1/MX-3/MX-4/MU-3/MU-7 in-app (1.6.8), PQ-3 pseudo-locale, PQ-5 CI platform builds, PQ-6, PQ-7 demo (1.6.9), journeys needing 1.6.8+ features.
+Hardware unverified (not a blocker): physical MIDI keyboard, real device unplug, 4K display, real 4-channel input; macOS/Linux unverified.
+Not separately re-run in this QA: full journey walk-throughs 0/D1/2/5/6/7; no journey regression was observed in the harness checks above.
+
 ## Follow-ups
-- Fix harness race in claude-midi-record-stall.mjs (wait for input list), see docs/FLAKY.md.
+- (done, QA-1.6.7k CP6) Fix harness race in claude-midi-record-stall.mjs (wait for input list), see docs/FLAKY.md.
 - Continuation QA-1.6.7b to run the unverified list above (needs a queue file; I did not create one, runner owns promotion).

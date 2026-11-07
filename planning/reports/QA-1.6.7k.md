@@ -1,6 +1,6 @@
 # QA-1.6.7k (continuation of QA-1.6.7b)
 Agent: Claude
-Result: partial (checkpoints 1-4 of 7 done)
+Result: done (checkpoints 1-7 done; no critical/high open)
 
 ## CP1 tempo-change MIDI record + play: PASS
 Unit level (no new code):
@@ -30,4 +30,7 @@ Source: `docs/benchmarks/daw-1.6.6-soak.md` (regenerated in 0051c49 on 1.6.7 dev
 ## CP5 hw.ps1 test-native: PASS
 `powershell -File planning/hw.ps1 test-native`: tests 48, pass 48, fail 0, cancelled 0, skipped 0 (38.6 s). Includes real WASAPI device open 44.1/48 kHz, MIDI input/output, instrument host, protected media, pipe ACL.
 
-## Remaining: CP6-CP7 (see STATE in CODEX-TASK.md)
+## CP6 claude-midi-record-stall.mjs race fix: PASS
+Harness-only change: `select test MIDI input` now polls (refresh `midi.devices()` then `selectInputs`) until `ok`, up to 20 s. `hw.ps1 check` x3: 12/12, 12/12, 12/12. docs/FLAKY.md updated (fixed entry; original failure kept in the log).
+
+## CP7 QA-1.6.7 header: see reports/QA-1.6.7.md (updated in this commit)

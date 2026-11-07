@@ -23,7 +23,8 @@ try {
   await wait(800)
   check('PIN configured', (await app.ev(`return await window.api.security.setPrimary('', 'pin', '7391')`))?.ok)
   check('profile encryption enabled', (await app.ev(`return await window.api.security.setEncrypted('7391', true)`))?.ok)
-  check('select test MIDI input', (await app.ev(`return await window.api.audio.midi.selectInputs(['mm-test-midi-input'])`))?.ok)
+  // The test input only becomes selectable once discovery has listed it: refresh the list and retry until accepted.
+  check('select test MIDI input', await poll(`await window.api.audio.midi.devices(); const r = await window.api.audio.midi.selectInputs(['mm-test-midi-input']); return r?.ok === true`, 20000))
   await app.ev(`const b = [...document.querySelectorAll('[data-testid="arr-track-select"]')].find(x => !/^Audio/.test(x.textContent)); b?.click(); return !!b`)
   check('Record MIDI enabled', await poll(`const b = document.querySelector('[data-testid="transport-record-midi"]'); return b && !b.disabled`))
   await app.ev(`document.querySelector('[data-testid="transport-record-midi"]').click(); return true`)

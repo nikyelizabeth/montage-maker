@@ -73,3 +73,5 @@ Separate finding from the same runs: `protected profile payloads contain no cont
 ## claude-midi-record-stall.mjs setup (Claude, QA-1.6.7, 2026-11-07)
 
 First run 10/12: FAIL "select test MIDI input" and FAIL "take started" (stop then said "No MIDI take in progress"; the stall, lock and restart assertions passed). Immediate rerun 12/12. Suspected cause: harness races the MIDI test input becoming selectable after profile encryption; unproven. Owner: Claude. Fix target: wait for the input list before selecting (harness only; product recording-safety assertions unchanged). Not quarantined; a rerun does not erase the failure.
+
+**Fixed (QA-1.6.7k CP6, Claude, 2026-11-07):** the check now refreshes `audio.midi.devices()` and polls `selectInputs(['mm-test-midi-input'])` until it returns `ok` (up to 20 s). No product code or recording-safety assertion changed. Three consecutive runs via `hw.ps1 check`: 12/12, 12/12, 12/12.
