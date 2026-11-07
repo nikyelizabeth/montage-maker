@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { applyMusicCommand, emptyMusicSection, type MusicCommand, type MusicSection } from '../src/shared/music/model'
 import { stripArm } from '../src/shared/music/recording'
-import { TRACK_ICONS, trackIconGlyph } from '../src/shared/musicUi'
+import { TRACK_ICONS, trackIconGlyph, parseDbInput, parsePanInput, panLabel } from '../src/shared/musicUi'
 
 // MX-1c cp1: strip name, colour and icon are single commands on the track model (one history entry each).
 function run(s: MusicSection, cmd: MusicCommand): MusicSection {
@@ -46,4 +46,21 @@ test('rename is one command and every offered icon is accepted by the model', ()
   assert.equal(s.tracks[0].name, 'Kick In')
   for (const i of TRACK_ICONS) assert.equal(applyMusicCommand(s, { op: 'setTrack', id: 'a', icon: i.id }).ok, true, i.id)
   assert.equal(trackIconGlyph('nope'), '')
+})
+
+test('cp3: typed values parse exactly and reject text that is not a number', () => {
+  assert.equal(parseDbInput('-6'), -6)
+  assert.equal(parseDbInput(' +3.5 dB '), 3.5)
+  assert.equal(parseDbInput('-2,5'), -2.5)
+  assert.equal(parseDbInput('-inf'), -Infinity)
+  assert.equal(parseDbInput('abc'), null)
+  assert.equal(parseDbInput(''), null)
+  assert.equal(parseDbInput('1e3'), null)
+  assert.equal(parsePanInput('C'), 0)
+  assert.equal(parsePanInput('L40'), -0.4)
+  assert.equal(parsePanInput('r12'), 0.12)
+  assert.equal(parsePanInput('-30'), -0.3)
+  assert.equal(parsePanInput('250'), 1, 'clamped')
+  assert.equal(parsePanInput('left'), null)
+  assert.equal(panLabel(parsePanInput('L40') ?? 9), 'L40', 'round-trips the shown label')
 })

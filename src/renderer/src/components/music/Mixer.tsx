@@ -3,7 +3,7 @@ import type { MusicSection } from '../../../../shared/music/model'
 import { MASTER_OUTPUT, MAX_GAIN_DB, MIN_GAIN_DB, OUTPUT_TARGET_TYPES, SEND_TRACK_TYPES } from '../../../../shared/music/model'
 import { stripArm } from '../../../../shared/music/recording'
 import { useRecStrips } from '../../store/recStrips'
-import { dbLabel, TRACK_COLORS, TRACK_ICONS, trackIconGlyph } from '../../../../shared/musicUi'
+import { dbLabel, panLabel, parseDbInput, parsePanInput, TRACK_COLORS, TRACK_ICONS, trackIconGlyph } from '../../../../shared/musicUi'
 import { groupGains } from '../../../../shared/mixerFeel'
 import { musicCommand } from '../../store/musicEdits'
 import { pickStrip, useMixerSelection } from '../../store/mixerSelection'
@@ -38,6 +38,43 @@ function useGesture<T>(value: T, commit: (v: T) => void): [T, (v: T) => void, ()
       if (v !== null && v !== value) commit(v)
     }
   ]
+}
+
+/**
+ * Shows a value; click or Enter opens a text box to type an exact value. Enter applies (`onApply` returns false for text that is not
+ * a number, which keeps the box open and flags it), Escape or leaving the box cancels. Apply is one command, so one undo step.
+ */
+function ValueEntry({ text, label, hint, onApply, testId }: { text: string; label: string; hint: string; onApply: (raw: string) => boolean; testId: string }): React.JSX.Element {
+  const [open, setOpen] = useState(false)
+  const [bad, setBad] = useState(false)
+  if (!open) {
+    return (
+      <button type="button" className="mu-readout mx-value" data-testid={testId} title={`${label}: ${text}. Click or press Enter to type an exact value (${hint})`} aria-label={`${label}: ${text}. Type an exact value`} onClick={() => setOpen(true)}>
+        {text}
+      </button>
+    )
+  }
+  return (
+    <input
+      className={`mx-value-edit${bad ? ' bad' : ''}`}
+      data-testid={`${testId}-input`}
+      autoFocus
+      defaultValue={text.replace(/ dB$/, '')}
+      aria-label={`Type ${label}`}
+      aria-invalid={bad}
+      title={hint}
+      onFocus={(e) => e.currentTarget.select()}
+      onBlur={() => { setOpen(false); setBad(false) }}
+      onKeyDown={(e) => {
+        e.stopPropagation()
+        if (e.key === 'Escape') { e.preventDefault(); setOpen(false); setBad(false) }
+        else if (e.key === 'Enter') {
+          e.preventDefault()
+          if (onApply(e.currentTarget.value)) { setOpen(false); setBad(false) } else setBad(true)
+        }
+      }}
+    />
+  )
 }
 
 function MixerMeter({ label }: { label: string }): React.JSX.Element {
@@ -237,9 +274,14 @@ function TrackStrip({ section, track, ordinal, db, selected, onFader, onFaderEnd
         <Fader db={db} label={track.name} onChange={onFader} onEnd={onFaderEnd} />
         <StripMeters id={track.id} name={track.name} />
       </div>
-      <output className="mu-readout" aria-live="off">
-        {dbLabel(db)} dB
-      </output>
+      <ValueEntry
+        testId="mixer-db" label={`${track.name} volume`} text={`${dbLabel(db)} dB`} hint="dB such as -6 or +3, or -inf"
+        onApply={(raw) => { const v = parseDbInput(raw); if (v === null) return false; onFader(clampDb(v), false); onFaderEnd(); return true }}
+      />
+      <ValueEntry
+        testId="mixer-pan" label={`${track.name} pan`} text={panLabel(pan)} hint="C, L40, R12 or a percent from -100 to 100"
+        onApply={(raw) => { const v = parsePanInput(raw); if (v === null) return false; setPan(v); endPan(); return true }}
+      />
       <div className="mu-toggles" role="group" aria-label={`${track.name} controls`}>
         <button type="button" className={`mu-toggle t-mute${track.mute ? ' on' : ''}`} data-testid="mixer-mute" aria-pressed={track.mute} aria-label={`Mute ${track.name}`} title="Mute" onClick={() => musicCommand({ op: 'setTrack', id: track.id, mute: !track.mute })}>
           M
@@ -273,9 +315,10 @@ function MasterStrip({ gainDb }: { gainDb: number }): React.JSX.Element {
         <Fader db={db} label="Master" onChange={(v) => setDb(clampDb(v))} onEnd={end} />
         <MixerMeter label="Master" />
       </div>
-      <output className="mu-readout" aria-live="off">
-        {dbLabel(db)} dB
-      </output>
+      <ValueEntry
+        testId="mixer-master-db" label="Master volume" text={`${dbLabel(db)} dB`} hint="dB such as -6 or +3, or -inf"
+        onApply={(raw) => { const v = parseDbInput(raw); if (v === null) return false; setDb(clampDb(v)); end(); return true }}
+      />
     </section>
   )
 }

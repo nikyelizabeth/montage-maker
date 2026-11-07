@@ -45,7 +45,28 @@ export function panLabel(pan: number): string {
   return v === 0 ? 'C' : v < 0 ? `L${-v}` : `R${v}`
 }
 
-export type MeterZone = 'low' | 'mid' | 'hot' | 'clip'
+/**
+ * Typed fader value: "-6", "-6.5 dB", "+3", "-inf". Returns dB (-Infinity for "-inf"/"off"), or null when it is not a number.
+ * The caller clamps to the allowed gain range.
+ */
+export function parseDbInput(raw: string): number | null {
+  const t = raw.trim().toLowerCase().replace(/\s*db$/, '').replace(',', '.').replace('−', '-')
+  if (/^[-+]?(inf|infinity|∞)$/.test(t) || t === 'off') return -Infinity
+  if (!/^[-+]?(\d+\.?\d*|\.\d+)$/.test(t)) return null
+  const v = Number(t)
+  return Number.isFinite(v) ? v : null
+}
+
+/** Typed pan: "C", "L40", "R12" (percent, as shown by panLabel) or a signed percent such as "-40". Returns -1..1 or null. */
+export function parsePanInput(raw: string): number | null {
+  const t = raw.trim().toLowerCase().replace('−', '-').replace(',', '.')
+  if (t === 'c' || t === 'centre' || t === 'center') return 0
+  const m = /^([lr])\s*(\d+\.?\d*)$/.exec(t)
+  const v = m ? (m[1] === 'l' ? -1 : 1) * Number(m[2]) : /^[-+]?(\d+\.?\d*|\.\d+)$/.test(t) ? Number(t) : null
+  return v === null || !Number.isFinite(v) ? null : clamp(v / 100, -1, 1)
+}
+
+export type MeterZone ='low' | 'mid' | 'hot' | 'clip'
 
 /** Meter bar fill 0..1 for a dB level (linear in dB between the floor and 0). */
 export const meterFill = (db: number, floor = METER_FLOOR_DB): number => (db > -Infinity ? clamp((db - floor) / -floor, 0, 1) : 0)

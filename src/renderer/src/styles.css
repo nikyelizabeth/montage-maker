@@ -6569,6 +6569,10 @@ html[data-chrome='integrated'] .view-head :is(button, input, select, a) {
 .mu-strip-name { margin: 0; font-size: 12px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mu-fader-row { display: flex; gap: 6px; align-items: stretch; }
 .mu-readout { font-variant-numeric: tabular-nums; font-size: 11px; color: var(--muted); }
+button.mx-value { background: transparent; border: 1px solid transparent; border-radius: 4px; padding: 1px 6px; cursor: text; }
+button.mx-value:hover, button.mx-value:focus-visible { border-color: var(--border, currentColor); color: var(--text, inherit); }
+.mx-value-edit { width: 6.5em; font-size: 11px; text-align: center; font-variant-numeric: tabular-nums; }
+.mx-value-edit.bad { outline: 2px solid var(--danger, #d33); }
 .mu-slots { list-style: none; margin: 0; padding: 0; width: 100%; display: grid; gap: 2px; }
 .mu-slot { width: 100%; height: 20px; padding: 0 4px; font-size: 11px; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: 1px dashed var(--border); border-radius: 3px; background: none; color: var(--muted); }
 .mu-slot:disabled { opacity: 1; cursor: default; }

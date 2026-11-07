@@ -1,7 +1,9 @@
 ﻿## STATE (updated 2026-11-07 by Claude)
 Last commit: see git log (MX-1c cp1)
 Done: cp1 (name/colour/icon on the strip; setTrack gained optional color/icon, they did NOT exist on the track before; F2 or double-click renames because Enter selects)
-Next action: cp2 record-arm and input picker per strip, reusing RecordInputs / audioRecording plumbing
+Done also: cp2 unit part (stripArm in shared/music/recording.ts, store/recStrips.ts, arm button + read-only input label per audio strip; arm is recording-session state, input N = N-th audio track, so it is not saved in the project; the input select is disabled with its reason because remapping is not supported). Harness arming with the real service is still to do in cp5.
+Done also: cp3 typed exact value (parseDbInput/parsePanInput in shared/musicUi, ValueEntry in Mixer.tsx: click or Enter opens the box, Enter applies as one command, Escape/blur cancels, bad text flags aria-invalid; fader, pan and master); mixerIdentity 5/5, typecheck clean. Double-click/Ctrl-drag/wheel were already there from MX-1b.
+Next action: cp4 narrow/wide + show/hide + folder collapse, then cp5 harness, help, full tests, report
 Failing: none
 Files in progress (uncommitted): none
 
