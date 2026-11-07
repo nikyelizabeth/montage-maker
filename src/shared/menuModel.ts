@@ -108,6 +108,43 @@ export const MENU_MODEL: readonly TopMenu[] = [
     ]
   },
   { id: 'media', label: 'Media', items: [c('media.importFiles'), c('media.importFolder'), SEP, c('workspace.library'), c('player.openFile')] },
+  // Browser menu (UX-studio-organization-pass-b): File keeps its two Browser entries as aliases; nothing is removed.
+  {
+    id: 'browser',
+    label: 'Browser',
+    items: [c('file.newBrowserWindow'), c('browser.newPrivateWindow'), c('browser.privateToggle'), SEP, c('browser.history'), c('workspace.browser')]
+  },
+  // Player menu: the player.* commands are bound only while the media player is open, so rows for a closed player are
+  // left out (never dead rows); Open stays available. Same ids and shortcuts as Ctrl K and the player keys.
+  {
+    id: 'player',
+    label: 'Player',
+    items: [
+      c('player.open'),
+      c('player.openFile'),
+      SEP,
+      {
+        submenu: 'Playback',
+        items: [
+          c('player.playPause'), c('player.stop'), c('player.previous'), c('player.next'), SEP,
+          c('player.seekBack'), c('player.seekForward'), c('player.stepBack'), c('player.stepForward'), SEP,
+          c('player.slower'), c('player.faster'), SEP,
+          c('player.loop'), c('player.abRepeat'), c('player.repeatAll'), c('player.shuffle'), c('player.queue')
+        ]
+      },
+      { submenu: 'Audio', items: [c('player.mute'), c('player.volumeUp'), c('player.volumeDown'), SEP, c('player.audioTrack'), c('player.subtitles'), c('player.normalize')] },
+      { submenu: 'Compare', items: [c('player.compare'), c('player.compareLayout'), c('player.compareAudio')] },
+      { submenu: 'Marks', items: [c('player.markIn'), c('player.markOut'), c('player.clearMarks'), SEP, c('player.captureFrame'), c('player.setThumbnail')] },
+      {
+        submenu: 'Send to',
+        items: [
+          c('player.addToProject'), c('player.assignToPanel'), c('player.openInSplit'), c('player.sendRange'), SEP,
+          c('player.addToLibrary'), c('player.showInLibrary'), c('player.showInProjectMedia'), c('player.properties')
+        ]
+      },
+      { submenu: 'View', items: [c('player.fullscreen'), c('player.fit'), c('player.zoomIn'), c('player.zoomOut'), c('player.info'), SEP, c('player.detach'), c('player.close')] }
+    ]
+  },
   { id: 'ai', label: 'AI', items: [c('ai.openAssistant')] },
   {
     id: 'tools',

@@ -1,11 +1,11 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 164,
-    "menuEntries": 102,
+    "commands": 165,
+    "menuEntries": 154,
     "withShortcut": 81,
     "localShortcuts": 78,
-    "commandSearchOnly": 68,
+    "commandSearchOnly": 21,
     "dynamicMenus": 2,
     "keyConflictsSameScope": 6
   },
@@ -92,7 +92,8 @@
       "label": "New Browser window",
       "category": "File",
       "menus": [
-        "File > New Browser window"
+        "File > New Browser window",
+        "Browser > New Browser window"
       ],
       "shortcut": null,
       "also": [],
@@ -110,7 +111,8 @@
       "label": "New private window",
       "category": "File",
       "menus": [
-        "File > New private window"
+        "File > New private window",
+        "Browser > New private window"
       ],
       "shortcut": "Mod+Shift+N",
       "also": [],
@@ -127,7 +129,9 @@
       "id": "browser.privateToggle",
       "label": "Private Browsing",
       "category": "Tools",
-      "menus": [],
+      "menus": [
+        "Browser > Private Browsing"
+      ],
       "shortcut": null,
       "also": [],
       "scope": "global",
@@ -136,14 +140,16 @@
         "unlocked"
       ],
       "commandSearch": true,
-      "nativeMenu": false,
+      "nativeMenu": true,
       "handler": "window.api.browser.do(togglePrivate)"
     },
     {
       "id": "browser.history",
       "label": "Browser history",
       "category": "Tools",
-      "menus": [],
+      "menus": [
+        "Browser > Browser history"
+      ],
       "shortcut": "Mod+H",
       "also": [],
       "scope": "global",
@@ -152,7 +158,7 @@
         "unlocked"
       ],
       "commandSearch": true,
-      "nativeMenu": false,
+      "nativeMenu": true,
       "handler": "App.setView(browser) + requestBrowserPanel(history)"
     },
     {
@@ -644,6 +650,7 @@
       "label": "Browser",
       "category": "Tools",
       "menus": [
+        "Browser > Browser",
         "Tools > Browser"
       ],
       "shortcut": null,
@@ -2217,7 +2224,8 @@
       "label": "Play a file…",
       "category": "Media",
       "menus": [
-        "Media > Play a file…"
+        "Media > Play a file…",
+        "Player > Play a file…"
       ],
       "shortcut": null,
       "also": [],
@@ -2234,7 +2242,9 @@
       "id": "player.open",
       "label": "Open Media Player",
       "category": "Media",
-      "menus": [],
+      "menus": [
+        "Player > Open Media Player"
+      ],
       "shortcut": null,
       "also": [],
       "scope": "global",
@@ -2243,14 +2253,16 @@
         "unlocked"
       ],
       "commandSearch": true,
-      "nativeMenu": false,
+      "nativeMenu": true,
       "handler": "App.openMediaPlayer"
     },
     {
       "id": "player.playPause",
       "label": "Player: play / pause",
       "category": "Playback",
-      "menus": [],
+      "menus": [
+        "Player > Playback > Player: play / pause"
+      ],
       "shortcut": "Space",
       "also": [
         "K"
@@ -2261,14 +2273,16 @@
         "unlocked"
       ],
       "commandSearch": true,
-      "nativeMenu": false,
+      "nativeMenu": true,
       "handler": "MediaPlayer.actions.playPause"
     },
     {
       "id": "player.stop",
       "label": "Player: stop",
       "category": "Playback",
-      "menus": [],
+      "menus": [
+        "Player > Playback > Player: stop"
+      ],
       "shortcut": "X",
       "also": [],
       "scope": "global",
@@ -2277,14 +2291,16 @@
         "unlocked"
       ],
       "commandSearch": true,
-      "nativeMenu": false,
+      "nativeMenu": true,
       "handler": "MediaPlayer.actions.stop"
     },
     {
       "id": "player.next",
       "label": "Player: next item",
       "category": "Playback",
-      "menus": [],
+      "menus": [
+        "Player > Playback > Player: next item"
+      ],
       "shortcut": "PageDown",
       "also": [
         "N"
@@ -2295,14 +2311,16 @@
         "unlocked"
       ],
       "commandSearch": true,
-      "nativeMenu": false,
+      "nativeMenu": true,
       "handler": "MediaPlayer.actions.next"
     },
     {
       "id": "player.previous",
       "label": "Player: previous item",
       "category": "Playback",
-      "menus": [],
+      "menus": [
+        "Player > Playback > Player: previous item"
+      ],
       "shortcut": "PageUp",
       "also": [
         "P"
@@ -2313,14 +2331,16 @@
         "unlocked"
       ],
       "commandSearch": true,
-      "nativeMenu": false,
+      "nativeMenu": true,
       "handler": "MediaPlayer.actions.previous"
     },
     {
       "id": "player.seekBack",
       "label": "Player: back 5 seconds",
       "category": "Playback",
-      "menus": [],
+      "menus": [
+        "Player > Playback > Player: back 5 seconds"
+      ],
       "shortcut": "ArrowLeft",
       "also": [],
       "scope": "global",
@@ -2329,14 +2349,16 @@
         "unlocked"
       ],
       "commandSearch": true,
-      "nativeMenu": false,
+      "nativeMenu": true,
       "handler": "MediaPlayer.actions.seek(-5)"
     },
     {
       "id": "player.seekForward",
       "label": "Player: forward 5 seconds",
       "category": "Playback",
-      "menus": [],
+      "menus": [
+        "Player > Playback > Player: forward 5 seconds"
+      ],
       "shortcut": "ArrowRight",
       "also": [],
       "scope": "global",
@@ -2345,14 +2367,16 @@
         "unlocked"
       ],
       "commandSearch": true,
-      "nativeMenu": false,
+      "nativeMenu": true,
       "handler": "MediaPlayer.actions.seek(5)"
     },
     {
       "id": "player.stepBack",
       "label": "Player: previous frame",
       "category": "Playback",
-      "menus": [],
+      "menus": [
+        "Player > Playback > Player: previous frame"
+      ],
       "shortcut": ",",
       "also": [],
       "scope": "global",
@@ -2361,14 +2385,16 @@
         "unlocked"
       ],
       "commandSearch": true,
-      "nativeMenu": false,
+      "nativeMenu": true,
       "handler": "MediaPlayer.actions.step(-1)"
     },
     {
       "id": "player.stepForward",
       "label": "Player: next frame",
       "category": "Playback",
-      "menus": [],
+      "menus": [
+        "Player > Playback > Player: next frame"
+      ],
       "shortcut": ".",
       "also": [],
       "scope": "global",
@@ -2377,14 +2403,16 @@
         "unlocked"
       ],
       "commandSearch": true,
-      "nativeMenu": false,
+      "nativeMenu": true,
       "handler": "MediaPlayer.actions.step(1)"
     },
     {
       "id": "player.slower",
       "label": "Player: slower",
       "category": "Playback",
-      "menus": [],
+      "menus": [
+        "Player > Playback > Player: slower"
+      ],
       "shortcut": "[",
       "also": [],
       "scope": "global",
@@ -2393,14 +2421,16 @@
         "unlocked"
       ],
       "commandSearch": true,
-      "nativeMenu": false,
+      "nativeMenu": true,
       "handler": "MediaPlayer.actions.speed(-1)"
     },
     {
       "id": "player.faster",
       "label": "Player: faster",
       "category": "Playback",
-      "menus": [],
+      "menus": [
+        "Player > Playback > Player: faster"
+      ],
       "shortcut": "]",
       "also": [],
       "scope": "global",
@@ -2409,14 +2439,16 @@
         "unlocked"
       ],
       "commandSearch": true,
-      "nativeMenu": false,
+      "nativeMenu": true,
       "handler": "MediaPlayer.actions.speed(1)"
     },
     {
       "id": "player.mute",
       "label": "Player: mute",
       "category": "Playback",
-      "menus": [],
+      "menus": [
+        "Player > Audio > Player: mute"
+      ],
       "shortcut": "M",
       "also": [],
       "scope": "global",
@@ -2425,14 +2457,16 @@
         "unlocked"
       ],
       "commandSearch": true,
-      "nativeMenu": false,
+      "nativeMenu": true,
       "handler": "MediaPlayer.actions.mute"
     },
     {
       "id": "player.volumeUp",
       "label": "Player: volume up",
       "category": "Playback",
-      "menus": [],
+      "menus": [
+        "Player > Audio > Player: volume up"
+      ],
       "shortcut": "ArrowUp",
       "also": [],
       "scope": "global",
@@ -2441,14 +2475,16 @@
         "unlocked"
       ],
       "commandSearch": true,
-      "nativeMenu": false,
+      "nativeMenu": true,
       "handler": "MediaPlayer.actions.volume(+)"
     },
     {
       "id": "player.volumeDown",
       "label": "Player: volume down",
       "category": "Playback",
-      "menus": [],
+      "menus": [
+        "Player > Audio > Player: volume down"
+      ],
       "shortcut": "ArrowDown",
       "also": [],
       "scope": "global",
@@ -2457,14 +2493,16 @@
         "unlocked"
       ],
       "commandSearch": true,
-      "nativeMenu": false,
+      "nativeMenu": true,
       "handler": "MediaPlayer.actions.volume(-)"
     },
     {
       "id": "player.loop",
       "label": "Player: loop",
       "category": "Playback",
-      "menus": [],
+      "menus": [
+        "Player > Playback > Player: loop"
+      ],
       "shortcut": "L",
       "also": [],
       "scope": "global",
@@ -2473,14 +2511,16 @@
         "unlocked"
       ],
       "commandSearch": true,
-      "nativeMenu": false,
+      "nativeMenu": true,
       "handler": "MediaPlayer.actions.loop"
     },
     {
       "id": "player.abRepeat",
       "label": "Player: A-B repeat",
       "category": "Playback",
-      "menus": [],
+      "menus": [
+        "Player > Playback > Player: A-B repeat"
+      ],
       "shortcut": "A",
       "also": [],
       "scope": "global",
@@ -2489,14 +2529,16 @@
         "unlocked"
       ],
       "commandSearch": true,
-      "nativeMenu": false,
+      "nativeMenu": true,
       "handler": "MediaPlayer.actions.abRepeat"
     },
     {
       "id": "player.clearMarks",
       "label": "Player: clear In / Out marks",
       "category": "Playback",
-      "menus": [],
+      "menus": [
+        "Player > Marks > Player: clear In / Out marks"
+      ],
       "shortcut": "Shift+X",
       "also": [],
       "scope": "global",
@@ -2505,14 +2547,16 @@
         "unlocked"
       ],
       "commandSearch": true,
-      "nativeMenu": false,
+      "nativeMenu": true,
       "handler": "MediaPlayer.actions.clearMarks"
     },
     {
       "id": "player.repeatAll",
       "label": "Player: repeat all",
       "category": "Playback",
-      "menus": [],
+      "menus": [
+        "Player > Playback > Player: repeat all"
+      ],
       "shortcut": "R",
       "also": [],
       "scope": "global",
@@ -2521,14 +2565,16 @@
         "unlocked"
       ],
       "commandSearch": true,
-      "nativeMenu": false,
+      "nativeMenu": true,
       "handler": "MediaPlayer.actions.repeatAll"
     },
     {
       "id": "player.shuffle",
       "label": "Player: shuffle",
       "category": "Playback",
-      "menus": [],
+      "menus": [
+        "Player > Playback > Player: shuffle"
+      ],
       "shortcut": "Shift+S",
       "also": [],
       "scope": "global",
@@ -2537,14 +2583,16 @@
         "unlocked"
       ],
       "commandSearch": true,
-      "nativeMenu": false,
+      "nativeMenu": true,
       "handler": "MediaPlayer.actions.shuffle"
     },
     {
       "id": "player.queue",
       "label": "Player: queue",
       "category": "Playback",
-      "menus": [],
+      "menus": [
+        "Player > Playback > Player: queue"
+      ],
       "shortcut": "Q",
       "also": [],
       "scope": "global",
@@ -2553,14 +2601,16 @@
         "unlocked"
       ],
       "commandSearch": true,
-      "nativeMenu": false,
+      "nativeMenu": true,
       "handler": "MediaPlayer.actions.queue"
     },
     {
       "id": "player.audioTrack",
       "label": "Player: next audio track",
       "category": "Playback",
-      "menus": [],
+      "menus": [
+        "Player > Audio > Player: next audio track"
+      ],
       "shortcut": "Shift+A",
       "also": [],
       "scope": "global",
@@ -2569,14 +2619,16 @@
         "unlocked"
       ],
       "commandSearch": true,
-      "nativeMenu": false,
+      "nativeMenu": true,
       "handler": "MediaPlayer.actions.audioTrack"
     },
     {
       "id": "player.subtitles",
       "label": "Player: cycle subtitles",
       "category": "Playback",
-      "menus": [],
+      "menus": [
+        "Player > Audio > Player: cycle subtitles"
+      ],
       "shortcut": "T",
       "also": [],
       "scope": "global",
@@ -2585,14 +2637,16 @@
         "unlocked"
       ],
       "commandSearch": true,
-      "nativeMenu": false,
+      "nativeMenu": true,
       "handler": "MediaPlayer.actions.subtitles"
     },
     {
       "id": "player.normalize",
       "label": "Player: normalize volume",
       "category": "Playback",
-      "menus": [],
+      "menus": [
+        "Player > Audio > Player: normalize volume"
+      ],
       "shortcut": "Shift+N",
       "also": [],
       "scope": "global",
@@ -2601,14 +2655,16 @@
         "unlocked"
       ],
       "commandSearch": true,
-      "nativeMenu": false,
+      "nativeMenu": true,
       "handler": "MediaPlayer.actions.normalize"
     },
     {
       "id": "player.compare",
       "label": "Player: compare with another item",
       "category": "Playback",
-      "menus": [],
+      "menus": [
+        "Player > Compare > Player: compare with another item"
+      ],
       "shortcut": "Shift+C",
       "also": [],
       "scope": "global",
@@ -2617,14 +2673,16 @@
         "unlocked"
       ],
       "commandSearch": true,
-      "nativeMenu": false,
+      "nativeMenu": true,
       "handler": "MediaPlayer.actions.compare"
     },
     {
       "id": "player.compareLayout",
       "label": "Player: compare layout",
       "category": "Playback",
-      "menus": [],
+      "menus": [
+        "Player > Compare > Player: compare layout"
+      ],
       "shortcut": "Shift+L",
       "also": [],
       "scope": "global",
@@ -2633,14 +2691,16 @@
         "unlocked"
       ],
       "commandSearch": true,
-      "nativeMenu": false,
+      "nativeMenu": true,
       "handler": "MediaPlayer.actions.compareLayout"
     },
     {
       "id": "player.compareAudio",
       "label": "Player: compare sound A / B",
       "category": "Playback",
-      "menus": [],
+      "menus": [
+        "Player > Compare > Player: compare sound A / B"
+      ],
       "shortcut": "Shift+B",
       "also": [],
       "scope": "global",
@@ -2649,14 +2709,16 @@
         "unlocked"
       ],
       "commandSearch": true,
-      "nativeMenu": false,
+      "nativeMenu": true,
       "handler": "MediaPlayer.actions.compareAudio"
     },
     {
       "id": "player.fullscreen",
       "label": "Player: fullscreen",
       "category": "Playback",
-      "menus": [],
+      "menus": [
+        "Player > View > Player: fullscreen"
+      ],
       "shortcut": "F",
       "also": [],
       "scope": "global",
@@ -2665,14 +2727,16 @@
         "unlocked"
       ],
       "commandSearch": true,
-      "nativeMenu": false,
+      "nativeMenu": true,
       "handler": "MediaPlayer.actions.fullscreen"
     },
     {
       "id": "player.fit",
       "label": "Player: fit / fill",
       "category": "Playback",
-      "menus": [],
+      "menus": [
+        "Player > View > Player: fit / fill"
+      ],
       "shortcut": "V",
       "also": [],
       "scope": "global",
@@ -2681,14 +2745,16 @@
         "unlocked"
       ],
       "commandSearch": true,
-      "nativeMenu": false,
+      "nativeMenu": true,
       "handler": "MediaPlayer.actions.fit"
     },
     {
       "id": "player.zoomIn",
       "label": "Player: zoom in",
       "category": "Playback",
-      "menus": [],
+      "menus": [
+        "Player > View > Player: zoom in"
+      ],
       "shortcut": "+",
       "also": [
         "="
@@ -2699,14 +2765,16 @@
         "unlocked"
       ],
       "commandSearch": true,
-      "nativeMenu": false,
+      "nativeMenu": true,
       "handler": "MediaPlayer.actions.zoom(1)"
     },
     {
       "id": "player.zoomOut",
       "label": "Player: zoom out",
       "category": "Playback",
-      "menus": [],
+      "menus": [
+        "Player > View > Player: zoom out"
+      ],
       "shortcut": "-",
       "also": [],
       "scope": "global",
@@ -2715,14 +2783,16 @@
         "unlocked"
       ],
       "commandSearch": true,
-      "nativeMenu": false,
+      "nativeMenu": true,
       "handler": "MediaPlayer.actions.zoom(-1)"
     },
     {
       "id": "player.info",
       "label": "Player: media info",
       "category": "Playback",
-      "menus": [],
+      "menus": [
+        "Player > View > Player: media info"
+      ],
       "shortcut": "I",
       "also": [],
       "scope": "global",
@@ -2731,14 +2801,16 @@
         "unlocked"
       ],
       "commandSearch": true,
-      "nativeMenu": false,
+      "nativeMenu": true,
       "handler": "MediaPlayer.actions.info"
     },
     {
       "id": "player.detach",
       "label": "Player: open in its own window",
       "category": "Playback",
-      "menus": [],
+      "menus": [
+        "Player > View > Player: open in its own window"
+      ],
       "shortcut": null,
       "also": [],
       "scope": "global",
@@ -2747,14 +2819,16 @@
         "unlocked"
       ],
       "commandSearch": true,
-      "nativeMenu": false,
+      "nativeMenu": true,
       "handler": "MediaPlayer.actions.detach"
     },
     {
       "id": "player.close",
       "label": "Player: close",
       "category": "Playback",
-      "menus": [],
+      "menus": [
+        "Player > View > Player: close"
+      ],
       "shortcut": "Escape",
       "also": [],
       "scope": "global",
@@ -2763,14 +2837,16 @@
         "unlocked"
       ],
       "commandSearch": true,
-      "nativeMenu": false,
+      "nativeMenu": true,
       "handler": "MediaPlayer.actions.close"
     },
     {
       "id": "player.markIn",
       "label": "Player: mark In",
       "category": "Playback",
-      "menus": [],
+      "menus": [
+        "Player > Marks > Player: mark In"
+      ],
       "shortcut": "Shift+I",
       "also": [],
       "scope": "global",
@@ -2779,14 +2855,16 @@
         "unlocked"
       ],
       "commandSearch": true,
-      "nativeMenu": false,
+      "nativeMenu": true,
       "handler": "MediaPlayer.actions.markIn"
     },
     {
       "id": "player.markOut",
       "label": "Player: mark Out",
       "category": "Playback",
-      "menus": [],
+      "menus": [
+        "Player > Marks > Player: mark Out"
+      ],
       "shortcut": "Shift+O",
       "also": [],
       "scope": "global",
@@ -2795,14 +2873,16 @@
         "unlocked"
       ],
       "commandSearch": true,
-      "nativeMenu": false,
+      "nativeMenu": true,
       "handler": "MediaPlayer.actions.markOut"
     },
     {
       "id": "player.addToProject",
       "label": "Player: add to project",
       "category": "Media",
-      "menus": [],
+      "menus": [
+        "Player > Send to > Player: add to project"
+      ],
       "shortcut": null,
       "also": [],
       "scope": "global",
@@ -2811,14 +2891,16 @@
         "unlocked"
       ],
       "commandSearch": true,
-      "nativeMenu": false,
+      "nativeMenu": true,
       "handler": "MediaPlayer.actions.addToProject"
     },
     {
       "id": "player.assignToPanel",
       "label": "Player: assign to selected panel",
       "category": "Media",
-      "menus": [],
+      "menus": [
+        "Player > Send to > Player: assign to selected panel"
+      ],
       "shortcut": null,
       "also": [],
       "scope": "global",
@@ -2827,14 +2909,16 @@
         "unlocked"
       ],
       "commandSearch": true,
-      "nativeMenu": false,
+      "nativeMenu": true,
       "handler": "MediaPlayer.actions.assignToPanel"
     },
     {
       "id": "player.openInSplit",
       "label": "Player: open in Split / Trim",
       "category": "Media",
-      "menus": [],
+      "menus": [
+        "Player > Send to > Player: open in Split / Trim"
+      ],
       "shortcut": null,
       "also": [],
       "scope": "global",
@@ -2843,14 +2927,16 @@
         "unlocked"
       ],
       "commandSearch": true,
-      "nativeMenu": false,
+      "nativeMenu": true,
       "handler": "MediaPlayer.actions.openInSplit"
     },
     {
       "id": "player.sendRange",
       "label": "Player: send marked range to timeline",
       "category": "Media",
-      "menus": [],
+      "menus": [
+        "Player > Send to > Player: send marked range to timeline"
+      ],
       "shortcut": null,
       "also": [],
       "scope": "global",
@@ -2859,14 +2945,16 @@
         "unlocked"
       ],
       "commandSearch": true,
-      "nativeMenu": false,
+      "nativeMenu": true,
       "handler": "MediaPlayer.actions.sendRange"
     },
     {
       "id": "player.captureFrame",
       "label": "Player: capture frame",
       "category": "Media",
-      "menus": [],
+      "menus": [
+        "Player > Marks > Player: capture frame"
+      ],
       "shortcut": "C",
       "also": [],
       "scope": "global",
@@ -2875,14 +2963,16 @@
         "unlocked"
       ],
       "commandSearch": true,
-      "nativeMenu": false,
+      "nativeMenu": true,
       "handler": "MediaPlayer.actions.captureFrame"
     },
     {
       "id": "player.setThumbnail",
       "label": "Player: set as thumbnail",
       "category": "Media",
-      "menus": [],
+      "menus": [
+        "Player > Marks > Player: set as thumbnail"
+      ],
       "shortcut": null,
       "also": [],
       "scope": "global",
@@ -2891,14 +2981,16 @@
         "unlocked"
       ],
       "commandSearch": true,
-      "nativeMenu": false,
+      "nativeMenu": true,
       "handler": "MediaPlayer.actions.setThumbnail"
     },
     {
       "id": "player.addToLibrary",
       "label": "Player: add to Library",
       "category": "Media",
-      "menus": [],
+      "menus": [
+        "Player > Send to > Player: add to Library"
+      ],
       "shortcut": null,
       "also": [],
       "scope": "global",
@@ -2907,14 +2999,16 @@
         "unlocked"
       ],
       "commandSearch": true,
-      "nativeMenu": false,
+      "nativeMenu": true,
       "handler": "MediaPlayer.actions.addToLibrary"
     },
     {
       "id": "player.showInLibrary",
       "label": "Player: show in Library",
       "category": "Media",
-      "menus": [],
+      "menus": [
+        "Player > Send to > Player: show in Library"
+      ],
       "shortcut": null,
       "also": [],
       "scope": "global",
@@ -2923,14 +3017,16 @@
         "unlocked"
       ],
       "commandSearch": true,
-      "nativeMenu": false,
+      "nativeMenu": true,
       "handler": "MediaPlayer.actions.showInLibrary"
     },
     {
       "id": "player.showInProjectMedia",
       "label": "Player: show in Project Media",
       "category": "Media",
-      "menus": [],
+      "menus": [
+        "Player > Send to > Player: show in Project Media"
+      ],
       "shortcut": null,
       "also": [],
       "scope": "global",
@@ -2939,14 +3035,16 @@
         "unlocked"
       ],
       "commandSearch": true,
-      "nativeMenu": false,
+      "nativeMenu": true,
       "handler": "MediaPlayer.actions.showInProjectMedia"
     },
     {
       "id": "player.properties",
       "label": "Player: media properties",
       "category": "Media",
-      "menus": [],
+      "menus": [
+        "Player > Send to > Player: media properties"
+      ],
       "shortcut": null,
       "also": [],
       "scope": "global",
@@ -2955,7 +3053,7 @@
         "unlocked"
       ],
       "commandSearch": true,
-      "nativeMenu": false,
+      "nativeMenu": true,
       "handler": "MediaPlayer.actions.properties"
     }
   ]
