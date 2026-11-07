@@ -11,10 +11,12 @@ type Common = {
   /** Tooltip for the whole control (switch and label). */
   title?: string
   testId?: string
+  /** Keep the label for screen readers only (table cells whose column header already shows the words). */
+  hideLabel?: boolean
 }
 
 /** On/off setting. Announces on/off to screen readers (role=switch). Space and Enter toggle. */
-export function Switch({ label, checked, onChange, disabled, error, hint, className, title, testId }: Common): React.JSX.Element {
+export function Switch({ label, checked, onChange, disabled, error, hint, className, title, testId, hideLabel }: Common): React.JSX.Element {
   const id = useId()
   return (
     <span className={`ui-field ${className ?? ''}`.trim()} title={title}>
@@ -32,7 +34,7 @@ export function Switch({ label, checked, onChange, disabled, error, hint, classN
       >
         <span className="ui-switch-knob" aria-hidden="true" />
       </button>
-      <label htmlFor={id} className="ui-label">
+      <label htmlFor={id} className={hideLabel ? 'ui-label sr-only' : 'ui-label'}>
         {label}
       </label>
       {hint ? (

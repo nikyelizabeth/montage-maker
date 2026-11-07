@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-07 by Claude)
 Last commit: b4713d65 cp2 (part) Button tone, Strip+Mixer mute/solo/arm migrated (Claude)
 Done: cp2 code (Button tone; Strip, Mixer mute/solo/arm/invert/post/lock, RecordInputs arm/monitor, InsertStrip bypass all on Button; musicStudio harness screenshot NOT taken, list in report); cp1 (Tabs testId/controls/trailing/null value; LowerPanel migrated; BrowserView tabs NOT migrated: draggable tab divs with nested close button + context menu + cross-window drop do not fit a plain tab button, kept as is)
-Next action: cp3 (Switch with visually-hidden label for table cells; Preferences notification table, role=switch >= 16), then cp4; no report/log line written yet.
+Next action: cp4 (remaining .modal-backdrop dialogs to role=dialog <= 25, simplest first; then full npm test, build, docs:map, README paragraph, report, hand-off into queue/3435h, log line). cp3 done: Switch hideLabel, Preferences notification table on Switch, ui:audit role=switch 16.
 Failing: none
 Files in progress (uncommitted): none of mine; pre-existing dirty planning/* files (CODEX-LOG, CODEX-TASK, deleted queue/report files) left uncommitted
 

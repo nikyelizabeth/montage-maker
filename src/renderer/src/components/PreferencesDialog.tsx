@@ -263,10 +263,10 @@ export function PreferencesDialog({ ui, onChange, onRestoreWorkspace, background
               return (
                 <tr key={k}>
                   <td>{KIND_LABEL[k]}</td>
-                  <td><input type="checkbox" checked={d.notify} onChange={(e) => set({ notify: e.target.checked })} title="A Windows notification, only when Montage Mirage is not in front" /></td>
-                  <td><input type="checkbox" checked={d.sound} onChange={(e) => set({ sound: e.target.checked })} title="A short beep" /></td>
-                  <td><input type="checkbox" checked={d.openFolder} onChange={(e) => set({ openFolder: e.target.checked })} title="Shows the first finished file in its folder" /></td>
-                  <td><input type="checkbox" checked={d.openLibrary} onChange={(e) => set({ openLibrary: e.target.checked })} title="Switches to the Library when the job added files to it" /></td>
+                  <td><Switch hideLabel label={`Notify for ${KIND_LABEL[k]}`} checked={d.notify} onChange={(v) => set({ notify: v })} title="A Windows notification, only when Montage Mirage is not in front" /></td>
+                  <td><Switch hideLabel label={`Sound for ${KIND_LABEL[k]}`} checked={d.sound} onChange={(v) => set({ sound: v })} title="A short beep" /></td>
+                  <td><Switch hideLabel label={`Open folder for ${KIND_LABEL[k]}`} checked={d.openFolder} onChange={(v) => set({ openFolder: v })} title="Shows the first finished file in its folder" /></td>
+                  <td><Switch hideLabel label={`Open Library for ${KIND_LABEL[k]}`} checked={d.openLibrary} onChange={(v) => set({ openLibrary: v })} title="Switches to the Library when the job added files to it" /></td>
                   <td>
                     <select value={d.then} onChange={(e) => set({ then: e.target.value as FinishAction })} title="After everything has finished (nothing running, waiting or paused, no failures)">
                       <option value="nothing">Nothing</option>
