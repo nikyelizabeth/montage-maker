@@ -1107,6 +1107,9 @@ public:
     bool tone() const { return toneOn.load(); }
     int xruns() const { return device != nullptr ? device->getXRunCount() : 0; }
     bool testHooks = false;
+    // DAW-D8c 7d-i: product capability for instrument sources, independent of --test-hooks (which also enables virtual MIDI
+    // test devices and test recording). Set only by --instruments or --test-hooks.
+    bool instrumentsEnabled = false;
     bool retainTestRecording = true; // hash fixtures retain pulled samples; long soaks use the production queue
     bool unplugged = false; // simulated, test hook only
     mmrt::Engine* rt = nullptr; // graph, transport, mixing (RtEngine.h); outlives the device
@@ -1960,7 +1963,7 @@ juce::var describePipeSecurity (HANDLE h, const UserSid& u, bool clientVerified)
 
 std::atomic<bool> gConnected { false };
 
-int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording)
+int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording, bool instruments)
 {
     std::wstring wname = pipeName.toWideCharPointer();
     UserSid user;
@@ -1988,8 +1991,8 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording)
     }
     int negotiated = 1; // protocol version agreed by hello
 
-    // Instrument sources exist only in test-hooks builds until checkpoint 7 lifts the production refusal (DAW-D8c).
-    auto rtOwner = std::make_unique<mmrt::Engine> (testHooks); // declared before `engine`: outlives the device
+    // Instrument sources exist only when the service was started with --instruments or --test-hooks (DAW-D8c 7d-i).
+    auto rtOwner = std::make_unique<mmrt::Engine> (testHooks || instruments); // declared before `engine`: outlives the device
     mmrt::Engine* rt = rtOwner.get();
     mmrt::Controller ctl (*rt);
     mmrt::ClipStore clipStore; // decoded clip audio streamed in by main (protocol v3); buffers outlive the graphs that use them
@@ -2005,6 +2008,7 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording)
     Engine engine;
     engine.rt = rt;
     engine.testHooks = testHooks;
+    engine.instrumentsEnabled = testHooks || instruments;
     engine.retainTestRecording = ! streamTestRecording;
     // Unpublish (mute, wait for the callback), drop the prepared host, then replace the live graph by the clean lastSpec
     // and reclaim the retired storage. Returns an error text when the host is still busy (retry) or the graph swap failed.
@@ -2381,7 +2385,7 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording)
         else if (req.type == "instrumentPrepare")
         {
             std::string error;
-            if (! engine.testHooks) error = "test hooks are off";
+            if (! engine.instrumentsEnabled) error = "instruments are off";
             else if (! haveSpec) error = "no graph is set";
             else if (! engine.isOpen() && ! engine.isNull()) error = "a clock device must be open";
             else if (pendingHost || instrumentGraphLive || engine.instrumentHost.controlHost()) error = "an instrument host already exists";
@@ -2414,7 +2418,7 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording)
         else if (req.type == "instrumentActivate")
         {
             std::string error;
-            if (! engine.testHooks) error = "test hooks are off";
+            if (! engine.instrumentsEnabled) error = "instruments are off";
             else if (! pendingHost) error = "no prepared instrument host";
             else if (engine.midi.generation() != pendingGeneration) error = "MIDI generation changed since prepare; retire and prepare again";
             else if (! pendingHost->activate()) error = "instrument host cannot activate";
@@ -2425,12 +2429,12 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording)
         }
         else if (req.type == "instrumentRetire")
         {
-            const auto error = engine.testHooks ? retireInstruments() : std::string ("test hooks are off");
+            const auto error = engine.instrumentsEnabled ? retireInstruments() : std::string ("instruments are off");
             if (! error.empty()) reply = replyError (req.id, error);
             else reply = replyOk (req.id, instrumentStatus());
         }
         else if (req.type == "instrumentStatus")
-            reply = engine.testHooks ? replyOk (req.id, instrumentStatus()) : replyError (req.id, "test hooks are off");
+            reply = engine.instrumentsEnabled ? replyOk (req.id, instrumentStatus()) : replyError (req.id, "instruments are off");
         else if (req.type == "midiBatch")
         {
             bool routesValid = true;
@@ -2532,7 +2536,7 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording)
             offline.end();
             if (parsedHasEvents(parsed)) reply = replyError (req.id, "an event list is not supported yet");
             else if (! haveSpec) reply = replyError (req.id, "no graph is set");
-            else if (req.offlineInstruments && ! engine.testHooks) reply = replyError (req.id, "test hooks are off");
+            else if (req.offlineInstruments && ! engine.instrumentsEnabled) reply = replyError (req.id, "instruments are off");
             else
             {
                 // Instrument renders use a feed on the render's own private Engine; the live Engine, Handoff and sources are untouched.
@@ -2671,12 +2675,13 @@ int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI juceInit;
     juce::String pipe;
-    bool headless = false, testHooks = false, streamTestRecording = false;
+    bool headless = false, testHooks = false, streamTestRecording = false, instruments = false;
     for (int i = 1; i < argc; ++i)
     {
         const juce::String a = juce::String::fromUTF8 (argv[i]);
         if (a == "--headless") headless = true;
         else if (a == "--test-hooks") testHooks = true;
+        else if (a == "--instruments") instruments = true;
         else if (a == "--stream-test-recording") streamTestRecording = true;
         else if (a == "--pipe" && i + 1 < argc) pipe = juce::String::fromUTF8 (argv[++i]);
     }
@@ -2685,5 +2690,5 @@ int main (int argc, char** argv)
         std::fputs ("usage: mm-audio-service --headless --pipe \\\\.\\pipe\\mm-audio-<id> [--test-hooks]\n", stderr);
         return 2;
     }
-    return run (pipe, testHooks, streamTestRecording);
+    return run (pipe, testHooks, streamTestRecording, instruments);
 }

@@ -424,8 +424,18 @@ test('instrument host protocol (DAW-D8c cp4): test-hooks only, authenticated lif
     assert.ok((await normal.req({ type: 'setGraph', graph })).ok)
     assert.ok((await normal.req({ type: 'openNullDevice', sampleRate: 48000, bufferFrames: 256, manual: false })).ok)
     for (const msg of [prepare, { type: 'instrumentActivate' }, { type: 'instrumentRetire' }, { type: 'instrumentStatus' }])
-      assert.match((await normal.req(msg)).error ?? '', /test hooks are off/)
+      assert.match((await normal.req(msg)).error ?? '', /instruments are off/)
   } finally { await normal.close() }
+  // 7d-i: --instruments alone is the product capability: instrument messages work, test-only devices and hooks stay off.
+  const product = await new Raw().start(['--instruments'])
+  try {
+    assert.ok((await product.hello(7)).ok)
+    assert.ok((await product.req({ type: 'instrumentStatus' })).ok)
+    assert.match((await product.req({ type: 'instrumentPrepare', tracks: [{ id: 'syn', track: 7 }] })).error ?? '', /no graph is set/)
+    assert.match((await product.req({ type: 'midiTestRead' })).error ?? '', /test hooks are off/)
+    const devices = await product.req({ type: 'midiDevices' })
+    assert.ok(!JSON.stringify(devices.result ?? {}).includes('mm-test-midi'), 'no virtual test MIDI devices in product mode')
+  } finally { await product.close() }
   const s = await new Raw().start(['--test-hooks'])
   try {
     assert.ok((await s.hello(7)).ok)
@@ -526,7 +536,7 @@ test('offline instrument render (DAW-D8c cp6b): test-hooks only, deterministic, 
   try {
     assert.ok((await normal.hello(7)).ok)
     assert.ok((await normal.req({ type: 'setGraph', graph })).ok)
-    assert.match((await normal.req({ type: 'renderOffline', ...spec, instruments: ins })).error ?? '', /test hooks are off/)
+    assert.match((await normal.req({ type: 'renderOffline', ...spec, instruments: ins })).error ?? '', /instruments are off/)
     assert.ok((await normal.req({ type: 'renderOffline', ...spec })).ok, 'a plain render still works without hooks')
   } finally { await normal.close() }
   const s = await new Raw().start(['--test-hooks'])

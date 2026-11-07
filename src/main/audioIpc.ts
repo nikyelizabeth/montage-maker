@@ -36,7 +36,8 @@ export function musicAudioService(): { svc: AudioService } | { error: string } {
   if (!opts) return { error: 'The audio engine is not installed in this build.' }
   const svc = getAudioService(() => ({
     ...opts,
-    args: [...(opts.args ?? []), ...(testHooks() ? ['--test-hooks'] : [])],
+    // `--instruments` is the product capability for instrument sources (DAW-D8c 7d-i); it does not enable test devices.
+    args: [...(opts.args ?? []), ...(testHooks() ? ['--test-hooks'] : []), ...(FLAGS.musicStudio ? ['--instruments'] : [])],
     // Test-only spawn counter (journey 2 asserts it stays 0): one line per spawn appended to MM_TEST_SPAWN_LOG.
     ...(testHooks() && process.env['MM_TEST_SPAWN_LOG'] ? { onSpawn: () => fs.appendFileSync(process.env['MM_TEST_SPAWN_LOG']!, 'spawn\n') } : {}),
     onEvent: (e) => {
