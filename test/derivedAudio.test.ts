@@ -191,6 +191,14 @@ test('protected destination: only an encrypted file reaches the disk (reverse in
     const locked = await deriveAudio({ plan: p.plan, jobs, dest: encryptedDest(dir, randomBytes(16), () => null), newId, prepare: prep })
     assert.equal(locked.ok, false)
     assert.equal((await readdir(dir)).length, 2)
+    // Output registration happens at open time, before any bytes exist; a locked profile registers nothing.
+    const seen: string[] = []
+    const reg = async (f: string): Promise<void> => { seen.push(f); assert.equal((await readdir(dir)).includes(path.basename(f)), false, 'registered before the file exists') }
+    const ok = await deriveAudio({ plan: p.plan, jobs, dest: encryptedDest(dir, randomBytes(16), () => key, reg), newId, prepare: prep })
+    assert.ok(ok.ok)
+    assert.deepEqual(seen, [ok.made.source.ref])
+    await deriveAudio({ plan: p.plan, jobs, dest: encryptedDest(dir, randomBytes(16), () => null, reg), newId, prepare: prep })
+    assert.equal(seen.length, 1)
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
