@@ -180,5 +180,20 @@ static void testSourceHost()
         CHECK(!r.feedFailed()&&at==total,"load render produced every frame without feed failure");CHECK(finite&&peak>0.001f,"load render is finite and audible");
         CHECK(secs<4.0,"load render is faster than real time");
     }
+    {   // DAW-D8c-F1: solo spans audio and instrument tracks in the service graph (instrument hard left, audio clip hard right)
+        const auto run=[&](bool soloAudio,bool soloInstrument,float& left,float& right){
+            auto storage=std::make_unique<mmrt::Engine>(true);auto& e=*storage;mmrt::Controller ctl{e};
+            auto signal=std::make_shared<mmmidi::Handoff>();std::string error;auto host=SourceHost::create(e,signal,1,error);
+            auto a=host->addSource(47,flat(),error);auto graph=sourceGraph(a);graph.tracks[0].pan=-1;graph.tracks[0].solo=soloInstrument;
+            mmrt::TrackSpec audio;audio.id="audio";audio.pan=1;audio.solo=soloAudio;mmrt::Clip c;c.start=0;c.length=100000;c.source=mmrt::Source::Dc;c.amp=0.5f;audio.clips.push_back(c);graph.tracks.push_back(audio);
+            CHECK(host->activate()&&ctl.setGraph(graph).empty()&&ctl.play().empty(),"solo rig prepare");
+            const Event on=ev(0,Kind::NoteOn,69,47);CHECK(signal->pushBatch(&on,1),"solo note");
+            Buffer out(512);{Guard g;CHECK(host->dispatch(512),"solo dispatch");e.render(out.l.data(),out.r.data(),512);}
+            left=0;right=0;for(int i=64;i<512;++i){left=std::max(left,std::abs(out.l[size_t(i)]));right=std::max(right,std::abs(out.r[size_t(i)]));}};
+        float l=0,r=0;
+        run(false,false,l,r);CHECK(l>0.001f&&r>0.001f,"no solo: instrument (left) and audio (right) both sound");
+        run(true,false,l,r);CHECK(l<1.0e-6f&&r>0.001f,"soloed audio track silences the unsoloed instrument track");
+        run(false,true,l,r);CHECK(l>0.001f&&r<1.0e-6f,"soloed instrument track silences the unsoloed audio track");
+    }
     std::puts("PASS test-only source host: single Handoff consumer per span, per-track fan-out, panic on false ownership, no re-dispatch on splits (no service/Main caller)");
 }
