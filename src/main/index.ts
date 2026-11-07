@@ -1009,6 +1009,11 @@ function registerIpc(): void {
   handle('diagnostics:bundlePreview', () => {
     const dataDir = app.getPath('userData')
     const logs = diagLog()?.files() ?? []
+    // The audio service's content-free native crash records (code + module+offset only) travel as text like logs, in any profile.
+    try {
+      const ld = path.join(dataDir, 'logs')
+      for (const f of readdirSync(ld)) if (/^native-crash-\d+-\d+\.txt$/.test(f)) logs.push(path.join(ld, f))
+    } catch { /* none */ }
     let dumps: string[] = []
     if (crashDumpsAllowed(dataDir, getRole().kind)) {
       try {

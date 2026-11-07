@@ -26,6 +26,7 @@
 #include "MidiPortInput.h"
 #include "MidiOutputManager.h"
 #include "SourceHost.h"
+#include "CrashHandler.h"
 
 #include <algorithm>
 #include <atomic>
@@ -2703,21 +2704,31 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
 int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI juceInit;
-    juce::String pipe;
-    bool headless = false, testHooks = false, streamTestRecording = false, instruments = false;
+    juce::String pipe, crashDir;
+    bool headless = false, testHooks = false, streamTestRecording = false, instruments = false, crashTest = false;
     for (int i = 1; i < argc; ++i)
     {
         const juce::String a = juce::String::fromUTF8 (argv[i]);
         if (a == "--headless") headless = true;
+        else if (a == "--crash-dir" && i + 1 < argc) crashDir = juce::String::fromUTF8 (argv[++i]);
+        else if (a == "--crash-test") crashTest = true;
         else if (a == "--test-hooks") testHooks = true;
         else if (a == "--instruments") instruments = true;
         else if (a == "--stream-test-recording") streamTestRecording = true;
         else if (a == "--pipe" && i + 1 < argc) pipe = juce::String::fromUTF8 (argv[++i]);
     }
-    if (! headless || ! pipe.startsWith ("\\\\.\\pipe\\mm-audio-") || (streamTestRecording && ! testHooks))
+    if (! headless || ! pipe.startsWith ("\\\\.\\pipe\\mm-audio-") || (streamTestRecording && ! testHooks) || (crashTest && ! testHooks))
     {
-        std::fputs ("usage: mm-audio-service --headless --pipe \\\\.\\pipe\\mm-audio-<id> [--test-hooks]\n", stderr);
+        std::fputs ("usage: mm-audio-service --headless --pipe \\\\.\\pipe\\mm-audio-<id> [--test-hooks] [--crash-dir <existing dir>]\n", stderr);
         return 2;
+    }
+    // PQ-1: content-free native crash record (CrashHandler.h). Best effort: an unusable directory just means no record.
+    if (crashDir.isNotEmpty()) mmcrash::install (crashDir.toWideCharPointer());
+    if (crashTest)
+    {
+        // Test hook only (needs --test-hooks): deliberately faults so the record can be proven.
+        volatile int* bad = nullptr;
+        *bad = 1;
     }
     return run (pipe, testHooks, streamTestRecording, instruments);
 }

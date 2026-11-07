@@ -29,6 +29,12 @@ const NOT_ENABLED = { ok: false, error: 'Music Studio is not enabled in this bui
 let ctlFor: AudioService | null = null
 let ctl: DeviceController | null = null
 
+/** PQ-1: where the service writes its content-free native crash record (the app's existing log folder, only if it exists). */
+function crashDirArgs(): string[] {
+  const dir = path.join(app.getPath('userData'), 'logs')
+  return fs.existsSync(dir) ? ['--crash-dir', dir] : []
+}
+
 /** The app's one audio service, created on first use. Music workspaces only: refused (no process started) unless the flag or test hooks are on. */
 export function musicAudioService(): { svc: AudioService } | { error: string } {
   if (recordingLocks) return { error: 'This audio workspace is locking.' }
@@ -38,7 +44,7 @@ export function musicAudioService(): { svc: AudioService } | { error: string } {
   const svc = getAudioService(() => ({
     ...opts,
     // `--instruments` is the product capability for instrument sources (DAW-D8c 7d-i); it does not enable test devices.
-    args: [...(opts.args ?? []), ...(testHooks() ? ['--test-hooks'] : []), ...(FLAGS.musicStudio ? ['--instruments'] : [])],
+    args: [...(opts.args ?? []), ...(testHooks() ? ['--test-hooks'] : []), ...(FLAGS.musicStudio ? ['--instruments'] : []), ...crashDirArgs()],
     // Test-only spawn counter (journey 2 asserts it stays 0): one line per spawn appended to MM_TEST_SPAWN_LOG.
     ...(testHooks() && process.env['MM_TEST_SPAWN_LOG'] ? { onSpawn: () => fs.appendFileSync(process.env['MM_TEST_SPAWN_LOG']!, 'spawn\n') } : {}),
     onEvent: (e) => {
