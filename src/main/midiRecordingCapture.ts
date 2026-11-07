@@ -126,7 +126,10 @@ export class MidiRecordingCapture {
     switch (this.value.phase) {
       case 'capturing': await this.stop(); return
       case 'starting': await this.revoke(); return
-      case 'stopping': await this.tail; return
+      case 'stopping':
+        await this.tail
+        check((this.value.phase as string) === 'finished','MIDI take did not finish before lock')
+        return
       default: return
     }
   }
