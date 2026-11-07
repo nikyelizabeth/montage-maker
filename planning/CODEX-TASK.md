@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-07 by Claude)
-Last commit: 8ba67bd MX-0 cp2 denormal protection (cp3 commit follows)
-Done: cp1 (double accumulators; testDoubleSumming); cp2 (FTZ/DAZ; testDenormals); cp3 (testSmoothing in rt_test.cpp: gain/pan/master step ramps bounded by 1/256 slew, send-level change bounded by the 128-sample swap crossfade; rt ALL PASSED). Decision: sends are graph-immutable (changed via crossfaded setGraph) and there is no trim parameter yet, so no new engine code; add live send/trim slots only when MX-1 needs them.
-Next action: cp4 click-free mute/solo/bypass/insert add-remove (check how mute/solo apply in mixGraph; add discontinuity-detector test), then cp5-cp7.
+Last commit: d89a758 MX-0 cp3 (cp4 commit follows)
+Done: cp1 (double accumulators; testDoubleSumming); cp2 (FTZ/DAZ; testDenormals); cp3 (testSmoothing; sends change via crossfaded setGraph, no trim param yet); cp4 (Dsp.h Chain::process: insert add fades in from wet 0, remove keeps running with last params while wet glides to 0 (St.lastP), wet==1 passes the wet signal untouched so output stays block-size independent; mute/solo already glide via gain slew; testSwitchesClickFree; rt ALL PASSED, dspEngine 1/1, test:native 50/50 before the wet==1 tweak)
+Next action: cp5 bad-output guard per node (NaN/Inf/extreme -> mute node + notice) and DC-offset protection on outputs, then cp6 null tests, cp7 design note + report.
 Failing: none
 Files in progress (uncommitted): none
 

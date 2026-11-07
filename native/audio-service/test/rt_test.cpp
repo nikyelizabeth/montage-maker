@@ -745,6 +745,45 @@ static void testSmoothing()
     }
 }
 
+// ---- MX-0 cp4: click-free mute / solo / bypass / insert add-remove ----
+static void testSwitchesClickFree()
+{
+    std::printf ("MX-0 cp4: mute, solo, insert bypass, insert add and remove are click-free (discontinuity detector)\n");
+    using mmdsp::FxType;
+    auto lowPass = [] (float hz, bool bypass) {
+        InsertSpec s; s.type = (uint8_t) FxType::LowPass; s.mix = 1.0f; s.bypass = bypass;
+        mmdsp::defaultParams (FxType::LowPass, s.p.data()); s.p[0] = hz; s.p[1] = 48;
+        return s;
+    };
+    GraphSpec g; g.master = 1.0f;
+    g.tracks.push_back (track ("a", 1.0f, 0.0f, { sine (0, 400000, 3000.0f, 0.5f) }));
+    g.tracks.push_back (track ("b", 1.0f, 0.0f, { sine (0, 400000, 1700.0f, 0.3f) }));
+    Engine e; e.setSampleRate (48000.0); Controller c (e);
+    CHECK (c.setGraph (g).empty(), "switch graph");
+    c.play (0);
+    const int frames = 96000;
+    const Out o = renderAll (e, frames, 128, [&] (int f) {
+        if (f == 8000) { ParamUpdate u; u.mute = true; c.setTrack ("b", u); }
+        if (f == 16000) { ParamUpdate u; u.mute = false; c.setTrack ("b", u); }
+        if (f == 24000) { ParamUpdate u; u.solo = true; c.setTrack ("a", u); }
+        if (f == 32000) { ParamUpdate u; u.solo = false; c.setTrack ("a", u); }
+        if (f == 40000) c.setInsert ("a", 0, lowPass (300.0f, false)); // add
+        if (f == 48000) c.setInsert ("a", 0, lowPass (300.0f, true));  // bypass on
+        if (f == 56000) c.setInsert ("a", 0, lowPass (300.0f, false)); // bypass off
+        if (f == 64000) { InsertSpec none; none.type = 0; c.setInsert ("a", 0, none); } // remove
+    });
+    const float natural = maxStep (o.l, 2000, 7000);
+    CHECK (natural > 0.05f, "premise: the program is audible");
+    // A 1/256 per-sample level glide of a signal of peak P adds at most about P/256 to a step; the detector allows the program's own
+    // steepest step plus a 5 percent margin. A hard switch would jump by up to the whole level (about 0.8 x 0.5).
+    float worst = 0.0f; size_t at = 0;
+    for (size_t i = 1; i < (size_t) frames; ++i) { const float d = std::fabs (o.l[i] - o.l[i - 1]); if (d > worst) { worst = d; at = i; } }
+    std::printf ("  steepest step %.4f at %zu (program's own %.4f)\n", worst, at, natural);
+    CHECK (worst <= natural * 1.05f, "no click at any mute / solo / bypass / insert add / insert remove");
+    float tail = 0.0f; for (size_t i = 70000; i < 90000; ++i) tail = std::max (tail, std::fabs (o.l[i]));
+    CHECK (tail > 0.3f, "after removal the dry signal is fully back");
+}
+
 int main (int argc, char** argv)
 {
     if (argc >= 3 && std::string (argv[1]) == "soak") { soak (std::atoi (argv[2])); return 0; }
@@ -766,6 +805,7 @@ int main (int argc, char** argv)
     testDoubleSumming();
     testDenormals();
     testSmoothing();
+    testSwitchesClickFree();
     std::printf (gFailed == 0 ? "ALL PASSED\n" : "%d FAILED\n", gFailed);
     return gFailed == 0 ? 0 : 1;
 }

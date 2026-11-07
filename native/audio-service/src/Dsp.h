@@ -504,16 +504,29 @@ public:
         {
             auto& ip = ins[k];
             auto& st = state[k];
-            const auto t = (FxType) std::min<int> (ip.type.load (std::memory_order_relaxed), kTypeCount - 1);
-            if (t == FxType::None) { st.wet = 0; st.idle = false; st.type = FxType::None; continue; }
+            auto t = (FxType) std::min<int> (ip.type.load (std::memory_order_relaxed), kTypeCount - 1);
+            // Click-free removal: an insert that was audible keeps running with its last parameters while its wet level
+            // glides to 0, and only then is it dropped.
+            const bool removing = t == FxType::None && st.type != FxType::None && st.wet > 0.0f;
+            if (t == FxType::None && ! removing) { st.wet = 0; st.idle = false; st.type = FxType::None; continue; }
             float p[kParams];
-            for (int j = 0; j < kParams; ++j) p[j] = ip.p[j].load (std::memory_order_relaxed);
             float* heavy = ip.heavy.load (std::memory_order_acquire);
+            if (removing)
+            {
+                t = st.type;
+                for (int j = 0; j < kParams; ++j) p[j] = st.lastP[j];
+            }
+            else
+            {
+                for (int j = 0; j < kParams; ++j) p[j] = ip.p[j].load (std::memory_order_relaxed);
+                for (int j = 0; j < kParams; ++j) st.lastP[j] = p[j];
+            }
             if (needsHeavy (t) && heavy == nullptr) continue; // no buffer attached: pass through
             const float mix = clampf (ip.mix.load (std::memory_order_relaxed), 0, 1);
-            const float target = ip.bypass.load (std::memory_order_relaxed) ? 0.0f : mix;
+            const float target = removing ? 0.0f : (ip.bypass.load (std::memory_order_relaxed) ? 0.0f : mix);
             const int lat = latencyFor (t, rate);
-            if (st.type != t) { st.type = t; st.wet = target; st.idle = false; st.dryW = 0; std::memset (st.dry, 0, sizeof (st.dry)); }
+            // A newly added insert fades in from dry (wet 0); a replaced one switches type at its target level.
+            if (st.type != t) { const bool added = st.type == FxType::None; st.type = t; st.wet = added ? 0.0f : target; st.idle = false; st.dryW = 0; std::memset (st.dry, 0, sizeof (st.dry)); }
             if (target == 0.0f && st.wet == 0.0f)
             {
                 if (! st.idle) { st.fx.reset (t, rate, heavy); st.idle = true; }
@@ -540,6 +553,7 @@ public:
                         const float d = target - st.wet;
                         st.wet = d > kSlew ? st.wet + kSlew : (d < -kSlew ? st.wet - kSlew : target);
                     }
+                    if (st.wet == 1.0f) continue; // exactly the wet signal, so output does not depend on where the block ended
                     L[i] = dryL[i] + (L[i] - dryL[i]) * st.wet;
                     R[i] = dryR[i] + (R[i] - dryR[i]) * st.wet;
                 }
@@ -555,6 +569,7 @@ private:
         float wet = 0;
         bool idle = false;
         float dry[2][kMaxLook + 1] = {};
+        float lastP[kParams] = {};
         int dryW = 0;
     };
     St state[kMaxInserts];
