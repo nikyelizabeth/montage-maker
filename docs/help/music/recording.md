@@ -17,7 +17,7 @@ Use the visible Record/Stop recording controls; no dedicated global Record short
 
 ## Limits and troubleshooting
 
-Protected recordings are stored encrypted, but adding protected takes to the arrangement is currently unavailable. They remain recoverable; do not look for a plaintext workaround. Input timing is not yet compensated for latency. Count-in/pre-roll, comp/take-selection editing and physical multichannel/device-unplug coverage are incomplete. Software monitoring adds device latency.
+Protected recordings are stored encrypted. When you stop one, each take is re-encrypted into the profile's protected audio store and added to the arrangement as an opaque encrypted reference; no plaintext copy is written, and an unlock is needed first if the profile is locked. If the export is interrupted the raw recording stays available for recovery and a retry produces the same files. This path is covered by unit tests; a full capture, save, reopen, play and render check on real hardware is still pending. Recorded takes are shifted to compensate for input latency. Count-in/pre-roll, comp/take-selection editing and physical multichannel/device-unplug coverage are incomplete. Software monitoring adds device latency.
 
 If there is no input, open one in device setup. If capture reports lost frames/error, stop safely and retain the recovered data; do not treat a partial take as a clean recording. Lock, quit and sign-out coordinate a safe stop; after restart check recovery rather than assuming recording automatically resumed. Keep originals when protection conversion offers that option; deletion requires a separate explicit confirmation and safety checks.
 
@@ -33,7 +33,7 @@ Locked recovery shows **Saved audio is locked**, with **Keep recovered audio** d
 
 ![Actual locked recovery after safe project-key removal](images/recording-project-key-removal.png)
 
-If the project or its protection changes while Stop is finishing, the returned audio is kept for recovery and is not inserted into the new project. Use the visible Record control to bind a new take to its document. Protected automatic placement remains unavailable, so a normal protected Stop now leaves its saved audio visible under **Recorded audio is kept for recovery**. The isolated screenshot shows a real one-second stereo test-hook take; close/reopen/unlock and encrypted Keep were verified separately.
+If the project or its protection changes while Stop is finishing, the returned audio is kept for recovery and is not inserted into the new project. Use the visible Record control to bind a new take to its document. If protected placement cannot finish (for example the profile is locked), a protected Stop leaves its saved audio visible under **Recorded audio is kept for recovery**. The isolated screenshot shows a real one-second stereo test-hook take; close/reopen/unlock and encrypted Keep were verified separately.
 
 If a password/protection change finishes after you opened another document, the current document is left untouched. Open the original project to check the result. If protection changed but its autosave could not be confirmed, keep the original file and save again before continuing.
 
