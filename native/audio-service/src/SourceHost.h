@@ -47,6 +47,12 @@ class LiveSynthSource final : public mmrt::MonoSource
         return true;
     }
     void panic (SourceState reason) noexcept { if (state == SourceState::Ready || state == SourceState::Playing) state = reason; synth.cancel(); head = tail = 0; }
+    // Authorized funnel cancel: silence, clear mailbox and bind the new generation without latching.
+    void rebind (uint64_t generation) noexcept
+    {
+        head = tail = 0;
+        if ((state == SourceState::Ready || state == SourceState::Playing) && ! synth.rebind (generation)) state = SourceState::DspRefused;
+    }
 public:
     SourceState sourceState() const noexcept { return state; }
     size_t activeVoices() const noexcept { return synth.activeVoices(); }
@@ -80,13 +86,15 @@ public:
 class SourceHost
 {
     const std::shared_ptr<mmmidi::Handoff> handoff;
-    const uint64_t expected;
+    std::atomic<uint64_t> expected;
+    std::atomic<bool> transitioning { false }; // control side: funnel cancel in progress
+    uint64_t bound = 0;                         // audio thread only: generation the sources are bound to
     mmrt::Engine& engine;
     const std::shared_ptr<HostShared> shared = std::make_shared<HostShared>();
     std::array<std::shared_ptr<LiveSynthSource>, kHostMaxSources> sources {};
     size_t count = 0;
     std::atomic<bool> active { false }, retired { false };
-    SourceHost (mmrt::Engine& e, std::shared_ptr<mmmidi::Handoff> h, uint64_t g) : handoff (std::move (h)), expected (g), engine (e) {}
+    SourceHost (mmrt::Engine& e, std::shared_ptr<mmmidi::Handoff> h, uint64_t g) : handoff (std::move (h)), expected (g), bound (g), engine (e) {}
 public:
     // Control thread. The host must not outlive the engine; the caller owns both lifetimes.
     static std::shared_ptr<SourceHost> create (mmrt::Engine& engine, std::shared_ptr<mmmidi::Handoff> handoff, uint64_t generation, std::string& error)
@@ -104,32 +112,57 @@ public:
         if (track == 0 || count == kHostMaxSources) { error = "invalid or too many instrument tracks"; return {}; }
         for (size_t i = 0; i < count; ++i) if (sources[i]->track == track) { error = "duplicate instrument track"; return {}; }
         auto s = std::shared_ptr<LiveSynthSource> (new LiveSynthSource (engine, shared, track));
-        if (! s->synth.prepare (track, expected, engine.sampleRate(), parameters)) { error = "invalid instrument parameters or sample rate"; return {}; }
+        if (! s->synth.prepare (track, expected.load (std::memory_order_acquire), engine.sampleRate(), parameters)) { error = "invalid instrument parameters or sample rate"; return {}; }
         sources[count++] = s;
         return s;
     }
     bool activate() noexcept { if (count == 0 || retired.load()) return false; active.store (true, std::memory_order_release); return true; }
+    // Control thread: the ONLY authorized cancel path (Stop/locate all-off). Bumps the Handoff generation and
+    // publishes it as the expected owner; the callback then panics and rebinds every source once, no latch.
+    // A Handoff cancel from anywhere else leaves `expected` behind and latches the mute.
+    uint64_t cancelMidi() noexcept
+    {
+        transitioning.store (true, std::memory_order_release);
+        const auto next = handoff->cancel();
+        expected.store (next, std::memory_order_release);
+        transitioning.store (false, std::memory_order_release);
+        return next;
+    }
     // Control thread: mute latch. Sources go silent and panic at their next render; reclamation is by graph replacement.
     // After retire() dispatch() no longer touches the Handoff, so the queue/clock owner can be restored.
     void retire() noexcept { retired.store (true, std::memory_order_release); shared->silenced.store (true, std::memory_order_release); }
     // Audio thread, exactly once per device span, before rt.render for the same frames.
     // Returns false when this host is not (or no longer) the current owner: all sources are muted and panicked
     // in this callback, but the Handoff clock still advanced (global output time) unless retired.
-    bool dispatch (int frames) noexcept
+    // Events for non-instrument tracks go to `hardware(e, offset)` (never both); `observe` feeds the Handoff
+    // debug observer exactly like Handoff::process.
+    template <typename Hardware> bool dispatch (int frames, bool observe, Hardware&& hardware) noexcept
     {
         if (! active.load (std::memory_order_acquire) || retired.load (std::memory_order_acquire)) return false;
         shared->dispatches.fetch_add (1, std::memory_order_relaxed);
+        const auto exp = expected.load (std::memory_order_acquire);
+        if (exp != bound && ! shared->silenced.load (std::memory_order_relaxed)) // authorized cancel: panic once, no latch
+        {
+            for (size_t i = 0; i < count; ++i) sources[i]->rebind (exp);
+            bound = exp;
+        }
         const auto start = int64_t (handoff->outputClock());
         shared->spanStart = start; shared->spanEnd = start + frames;
         // Always call: a refused/stale owner still advances the GLOBAL clock (silenced is a latch, generations never return).
-        const bool current = handoff->processExpected (frames, expected, false, [&] (const mmmidi::Event& e, int offset) noexcept {
+        const bool current = handoff->processExpected (frames, exp, observe, [&] (const mmmidi::Event& e, int offset) noexcept {
                 LiveSynthSource* target = nullptr;
                 for (size_t i = 0; i < count; ++i) if (sources[i]->track == e.track) { target = sources[i].get(); break; }
-                if (! target) { shared->unknownTrack.fetch_add (1, std::memory_order_relaxed); return; }
+                if (! target) { hardware (e, offset); return; }
                 if (! PolySynthSource::supported (e)) { shared->unsupported.fetch_add (1, std::memory_order_relaxed); return; }
                 if (target->push (start + offset, e)) shared->routed.fetch_add (1, std::memory_order_relaxed);
             });
         if (current && ! shared->silenced.load (std::memory_order_acquire)) return true;
+        if (! current && ! shared->silenced.load (std::memory_order_relaxed)
+            && (transitioning.load (std::memory_order_acquire) || expected.load (std::memory_order_acquire) != exp))
+        {   // a funnel cancel is in flight or published: silence now, rebind on the next span, do not latch
+            for (size_t i = 0; i < count; ++i) sources[i]->rebind (bound);
+            return false;
+        }
         if (! shared->silenced.load (std::memory_order_relaxed))
         {
             shared->silenced.store (true, std::memory_order_release);
@@ -137,6 +170,10 @@ public:
         }
         for (size_t i = 0; i < count; ++i) sources[i]->panic (SourceState::HostMuted);
         return false;
+    }
+    bool dispatch (int frames) noexcept
+    {
+        return dispatch (frames, false, [this] (const mmmidi::Event&, int) noexcept { shared->unknownTrack.fetch_add (1, std::memory_order_relaxed); });
     }
     const HostShared& stats() const noexcept { return *shared; }
 };

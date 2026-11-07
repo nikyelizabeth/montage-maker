@@ -192,6 +192,19 @@ public:
     // Exclusive DSP owner only; a producer signals through an external atomic
     // generation, never mutates voice state. Cancellation is permanent.
     void cancel() noexcept { value.cancelled = true; silence(); }
+    // Non-latching DSP panic for an authorized Stop/cancel funnel: silences voices, clears sustain/bend/modulation
+    // and binds the new service-assigned generation. A cancelled/interrupted leaf is never revived.
+    bool rebind (uint64_t newGeneration) noexcept
+    {
+        if (! prepared || value.interrupted || value.cancelled || newGeneration == 0) return false;
+        silence();
+        for (size_t c = 0; c < bend.size(); ++c)
+        {
+            sustain[c] = false; bend[c] = 1.0; modulation[c] = 0;
+            expression[c].setCurrentAndTargetValue (1);
+        }
+        generation = newGeneration; return true;
+    }
     bool renderSamples (float* left, float* right, int frames) noexcept
     {
         if (! left || ! right || left == right || frames <= 0 || frames > 4096) return false;

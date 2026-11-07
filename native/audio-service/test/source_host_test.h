@@ -57,6 +57,28 @@ static void testSourceHost()
         CHECK(r.signal->outputClock()==128&&r.host->stats().refusals==1,"refused span still advances global clock");
         const auto later=r.span(64,64,&ok);CHECK(!ok&&later.l[0]==0&&r.signal->outputClock()==192&&r.host->stats().refusals==1,"mute is a latch; clock keeps advancing");
     }
+    {   // authorized cancel funnel: panics once, never latches, new generation plays
+        Rig r;const Event batch[]={ev(0,Kind::NoteOn,69,47),ev(0,Kind::NoteOn,72,48)};CHECK(r.signal->pushBatch(batch,2),"funnel batch");r.span(64,64);
+        CHECK(r.a->activeVoices()==1&&r.b->activeVoices()==1,"voices before funnel cancel");
+        const auto next=r.host->cancelMidi();bool ok=false;const auto quiet=r.span(64,64,&ok);
+        CHECK(next==2&&ok&&r.a->activeVoices()==0&&r.b->activeVoices()==0&&quiet.l[0]==0&&r.host->stats().refusals==0,"funnel cancel silences all sources without latching");
+        CHECK(r.a->sourceState()==SourceState::Playing&&r.b->sourceState()==SourceState::Playing,"sources stay playable after funnel cancel");
+        const Event again=ev(0,Kind::NoteOn,69,47);CHECK(r.signal->pushBatch(&again,1),"post-cancel batch");
+        const auto loud=r.span(64,64,&ok);CHECK(ok&&loud.l[10]!=0&&r.a->activeVoices()==1&&r.host->stats().refusals==0,"new generation sounds after funnel cancel");
+        r.host->cancelMidi();r.host->cancelMidi();r.span(64,64,&ok);CHECK(ok&&r.a->activeVoices()==0&&r.host->stats().refusals==0,"repeated funnel cancels stay non-latching");
+        r.signal->cancel();r.span(64,64,&ok);CHECK(!ok&&r.host->stats().refusals==1&&r.a->sourceState()==SourceState::HostMuted,"foreign cancel still latches the mute");
+    }
+    {   // hardware/instrument exclusive routing and observer fan-out; hardware sequence equals Handoff::process
+        const Event batch[]={ev(0,Kind::NoteOn,60,99),ev(10,Kind::NoteOn,69,47),ev(20,Kind::NoteOff,60,99),ev(30,Kind::Control,64,98)};
+        std::vector<std::pair<uint32_t,int>> viaProcess,viaHost;viaProcess.reserve(8);viaHost.reserve(8); // reserve outside the allocation guard
+        {mmmidi::Handoff h;CHECK(h.pushBatch(batch,4),"process batch");h.process(64,false,[&](const mmmidi::Event& e,int o)noexcept{if(e.track!=47)viaProcess.push_back({uint32_t(e.number)<<8|e.track,o});});}
+        Rig r(false);CHECK(r.signal->pushBatch(batch,4),"hw batch");bool ok;
+        Buffer out(64);{Guard g;ok=r.host->dispatch(64,true,[&](const mmmidi::Event& e,int o)noexcept{viaHost.push_back({uint32_t(e.number)<<8|e.track,o});});r.e.render(out.l.data(),out.r.data(),64);}
+        CHECK(ok&&viaHost==viaProcess&&viaHost.size()==3,"hardware events equal Handoff::process sequence and never include instrument tracks");
+        CHECK(r.a->activeVoices()==1&&r.host->stats().routed==1&&r.host->stats().unknownTrack==0,"instrument event routed once and not duplicated to hardware");
+        mmmidi::Observed seen;int observed=0;while(r.signal->popObserved(seen))++observed;
+        CHECK(observed==4,"observer sees every consumed event exactly once");
+    }
     {   // misuse and unknown/unsupported routing
         Rig r;float pitchless[1]={};(void)pitchless;
         Buffer none(64);{Guard g;r.e.render(none.l.data(),none.r.data(),64);}
