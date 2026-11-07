@@ -87,6 +87,8 @@ export interface MusicTrack {
   invert?: boolean
   /** MX-1b2: input trim in dB before the inserts, -24..+24 (absent = 0). */
   inputTrimDb?: number
+  /** MX-1b2: strip lock. A locked strip refuses fader, pan, mute, solo, polarity, trim, output and send edits (absent = unlocked). */
+  locked?: boolean
   /** MX-1c: strip and header colour, `#rrggbb` (absent: the default). */
   color?: string
   /** MX-1c: strip and header icon id from `TRACK_ICONS` (absent: none). */
@@ -286,6 +288,7 @@ function validateSection(s: Record<string, unknown>): MusicSection {
     if (!isDb(tr.gainDb)) bad(`track ${String(tr.id)}: gain out of range`)
     if (typeof tr.pan !== 'number' || !(tr.pan >= -1 && tr.pan <= 1)) bad(`track ${String(tr.id)}: pan out of range`)
     if (typeof tr.mute !== 'boolean' || typeof tr.solo !== 'boolean') bad(`track ${String(tr.id)}: mute/solo must be true or false`)
+    if (tr.locked !== undefined && typeof tr.locked !== 'boolean') bad(`track ${String(tr.id)}: locked must be true or false`)
     if (tr.inputTrimDb !== undefined && !isTrimDb(tr.inputTrimDb)) bad(`track ${String(tr.id)}: input trim out of range`)
     if (tr.clips !== undefined) {
       if (!Array.isArray(tr.clips)) bad(`track ${String(tr.id)}: clips is not a list`)
@@ -481,7 +484,7 @@ export type MusicCommand =
   | { op: 'removeTrack'; id: string }
   | { op: 'renameTrack'; id: string; name: string }
   | { op: 'reorderTrack'; id: string; to: number }
-  | { op: 'setTrack'; id: string; gainDb?: number; pan?: number; inputTrimDb?: number; mute?: boolean; solo?: boolean; invert?: boolean; color?: string | null; icon?: string | null }
+  | { op: 'setTrack'; id: string; gainDb?: number; pan?: number; inputTrimDb?: number; locked?: boolean; mute?: boolean; solo?: boolean; invert?: boolean; color?: string | null; icon?: string | null }
   /** DAW-D9: sets the instrument preset of a midi/instrument/drum track; `null` removes it. Other track types are refused. */
   | { op: 'setInstrument'; id: string; instrument: MusicInstrument | null; sources?: MusicSource[] }
   /** DAW-C7: puts a track in a folder or group bus (`null`: top level). No loops. */
@@ -601,7 +604,22 @@ const findTrack = (s: MusicSection, id: string): MusicTrack | undefined => s.tra
 const unsupported = (t: { type: string }): string => `${t.type} tracks are not supported yet`
 const mapTrack = (s: MusicSection, id: string, f: (t: MusicTrack) => MusicTrack): MusicSection => ({ ...s, tracks: s.tracks.map((t) => (t.id === id ? f(t) : t)) })
 
+/** MX-1b2: the setTrack fields a locked strip refuses (colour, icon and the lock itself stay editable). */
+const LOCKED_REFUSES = ['gainDb', 'pan', 'mute', 'solo', 'invert', 'inputTrimDb'] as const
+
+/** The refusal for a command that would change the mix of a locked strip, or null when the command may proceed. */
+function lockRefusal(s: MusicSection, cmd: MusicCommand): Refusal | null {
+  let id: string | undefined
+  if (cmd.op === 'setTrack') id = LOCKED_REFUSES.some((k) => cmd[k] !== undefined) ? cmd.id : undefined
+  else if (cmd.op === 'setSend' || cmd.op === 'removeSend') id = cmd.trackId
+  else if (cmd.op === 'setOutput') id = cmd.id
+  const t = id === undefined ? undefined : findTrack(s, id)
+  return t?.locked === true ? no(`${t.name} is locked. Unlock the strip to change it.`) : null
+}
+
 function run(s: MusicSection, cmd: MusicCommand): MusicSection | Refusal {
+  const locked = lockRefusal(s, cmd)
+  if (locked) return locked
   switch (cmd.op) {
     case 'addMidiTrack': {
       if (findTrack(s, cmd.id)) return no('a track with this id exists')
@@ -671,9 +689,12 @@ function run(s: MusicSection, cmd: MusicCommand): MusicSection | Refusal {
       if (typeof cmd.color === 'string' && !/^#[0-9a-fA-F]{6}$/.test(cmd.color)) return no('colour must be #rrggbb')
       if (typeof cmd.icon === 'string' && !TRACK_ICON_IDS.includes(cmd.icon)) return no('unknown track icon')
       if (cmd.inputTrimDb !== undefined && !isTrimDb(cmd.inputTrimDb)) return no('input trim out of range (-24 to +24 dB)')
-      const { color: _c, icon: _i, inputTrimDb: _t, ...plain } = defined
+      const { color: _c, icon: _i, inputTrimDb: _t, locked: _l, ...plain } = defined
       return mapTrack(s, cmd.id, (x) => {
         const out: MusicTrack = { ...x, ...plain }
+        // `locked` is stored only while true.
+        if (cmd.locked === false) delete out.locked
+        else if (cmd.locked === true) out.locked = true
         // 0 dB is the default and is not stored.
         if (cmd.inputTrimDb === 0) delete out.inputTrimDb
         else if (cmd.inputTrimDb !== undefined) out.inputTrimDb = cmd.inputTrimDb

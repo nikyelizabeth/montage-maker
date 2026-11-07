@@ -198,8 +198,16 @@ interface FaderGesture { starts: Record<string, number>; latest: Record<string, 
 function TrackStrip({ section, track, ordinal, db, selected, folded, onFader, onFaderEnd }: { section: MusicSection; track: MusicSection['tracks'][number]; ordinal: number; db: number; selected: boolean; folded: boolean; onFader: (db: number, alt: boolean) => void; onFaderEnd: () => void }): React.JSX.Element {
   const rec = useRecStrips()
   const arm = track.type === 'audio' ? stripArm(ordinal, rec.available ? { available: true, deviceInputs: rec.status?.deviceInputs ?? 0, tracks: rec.status?.tracks ?? [] } : null) : null
-  const [pan, setPan, endPan] = useGesture(track.pan, (v) => musicCommand({ op: 'setTrack', id: track.id, pan: Math.max(-1, Math.min(1, v)) }))
-  const [trim, setTrim, endTrim] = useGesture(track.inputTrimDb ?? 0, (v) => musicCommand({ op: 'setTrack', id: track.id, inputTrimDb: v }))
+  // MX-1b2: a refused edit (a locked strip) shows its reason on the strip; the model is the authority, this only displays it.
+  const [why, setWhy] = useState<string | null>(null)
+  const lockedNote = `${track.name} is locked. Unlock the strip to change it.`
+  const [pan, setPan, endPan] = useGesture(track.pan, (v) => setWhy(musicCommand({ op: 'setTrack', id: track.id, pan: Math.max(-1, Math.min(1, v)) })))
+  const [trim, setTrim, endTrim] = useGesture(track.inputTrimDb ?? 0, (v) => setWhy(musicCommand({ op: 'setTrack', id: track.id, inputTrimDb: v })))
+  const faderMove = (v: number, alt: boolean): void => {
+    if (track.locked) { setWhy(lockedNote); return }
+    setWhy(null)
+    onFader(v, alt)
+  }
   const [editing, setEditing] = useState(false)
   const nameDone = useRef(false)
   const commitName = (raw: string): void => {
@@ -288,28 +296,32 @@ function TrackStrip({ section, track, ordinal, db, selected, folded, onFader, on
       ) : null}
       <PanKnob pan={pan} label={track.name} onChange={setPan} onEnd={endPan} />
       <div className="mu-fader-row">
-        <Fader db={db} label={track.name} onChange={onFader} onEnd={onFaderEnd} />
+        <Fader db={db} label={track.name} onChange={faderMove} onEnd={onFaderEnd} />
         <StripMeters id={track.id} name={track.name} />
       </div>
       <ValueEntry
         testId="mixer-db" label={`${track.name} volume`} text={`${dbLabel(db)} dB`} hint="dB such as -6 or +3, or -inf"
-        onApply={(raw) => { const v = parseDbInput(raw); if (v === null) return false; onFader(clampDb(v), false); onFaderEnd(); return true }}
+        onApply={(raw) => { const v = parseDbInput(raw); if (v === null) return false; faderMove(clampDb(v), false); onFaderEnd(); return true }}
       />
       <ValueEntry
         testId="mixer-pan" label={`${track.name} pan`} text={panLabel(pan)} hint="C, L40, R12 or a percent from -100 to 100"
         onApply={(raw) => { const v = parsePanInput(raw); if (v === null) return false; setPan(v); endPan(); return true }}
       />
       <div className="mu-toggles" role="group" aria-label={`${track.name} controls`}>
-        <button type="button" className={`mu-toggle t-mute${track.mute ? ' on' : ''}`} data-testid="mixer-mute" aria-pressed={track.mute} aria-label={`Mute ${track.name}`} title="Mute" onClick={() => musicCommand({ op: 'setTrack', id: track.id, mute: !track.mute })}>
+        <button type="button" className={`mu-toggle t-mute${track.mute ? ' on' : ''}`} data-testid="mixer-mute" aria-pressed={track.mute} aria-label={`Mute ${track.name}`} title="Mute" onClick={() => setWhy(musicCommand({ op: 'setTrack', id: track.id, mute: !track.mute }))}>
           M
         </button>
-        <button type="button" className={`mu-toggle t-solo${track.solo ? ' on' : ''}`} data-testid="mixer-solo" aria-pressed={track.solo} aria-label={`Solo ${track.name}`} title="Solo" onClick={() => musicCommand({ op: 'setTrack', id: track.id, solo: !track.solo })}>
+        <button type="button" className={`mu-toggle t-solo${track.solo ? ' on' : ''}`} data-testid="mixer-solo" aria-pressed={track.solo} aria-label={`Solo ${track.name}`} title="Solo" onClick={() => setWhy(musicCommand({ op: 'setTrack', id: track.id, solo: !track.solo }))}>
           S
         </button>
+        <button type="button" className={`mu-toggle t-lock${track.locked ? ' on' : ''}`} data-testid="mixer-lock" aria-pressed={track.locked === true} aria-label={`Lock ${track.name}`} title={track.locked ? 'Locked: fader, pan, mute, solo, trim, record arm, output and sends cannot change. Click to unlock.' : 'Lock this strip against accidental changes'} onClick={() => setWhy(musicCommand({ op: 'setTrack', id: track.id, locked: !track.locked }))}>
+          <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true" focusable="false"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="currentColor" />{track.locked ? <path d="M5 7V5a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" strokeWidth="1.6" /> : <path d="M5 7V5a3 3 0 0 1 5.6-1.5" fill="none" stroke="currentColor" strokeWidth="1.6" />}</svg>
+        </button>
       </div>
+      {why ? <p className="mx-lock-why small" role="status" data-testid="mixer-lock-why">{why}</p> : null}
       {arm && !folded ? (
         <div className="mx-rec" data-testid="mixer-rec" role="group" aria-label={`${track.name} recording`}>
-          <button type="button" className={`mu-toggle t-arm${arm.armed ? ' on' : ''}`} data-testid="mixer-arm" aria-pressed={arm.armed} aria-label={`Record arm ${track.name}`} title={arm.enabled ? 'Record arm' : (arm.reason ?? 'Cannot arm')} disabled={!arm.enabled} onClick={() => void window.api.audio.rec.track(ordinal, { armed: !arm.armed })}>
+          <button type="button" className={`mu-toggle t-arm${arm.armed ? ' on' : ''}`} data-testid="mixer-arm" aria-pressed={arm.armed} aria-label={`Record arm ${track.name}`} title={track.locked ? `${track.name} is locked. Unlock the strip to arm it.` : arm.enabled ? 'Record arm' : (arm.reason ?? 'Cannot arm')} disabled={!arm.enabled || track.locked === true} onClick={() => void window.api.audio.rec.track(ordinal, { armed: !arm.armed })}>
             R
           </button>
           <select data-testid="mixer-input" disabled aria-label={`Input of ${track.name}`} title={arm.reason ?? 'Inputs follow the audio track order'} value="cur">
@@ -361,7 +373,7 @@ export function Mixer({ section }: { section: MusicSection }): React.JSX.Element
     if (!gesture.current) {
       const ids = new Set<string>(selection.has(anchorId) || alt ? [...selection, anchorId] : [anchorId])
       const starts: Record<string, number> = {}
-      for (const t of section.tracks) if (ids.has(t.id) && (t.type === 'audio' || t.type === 'bus' || t.type === 'aux')) starts[t.id] = t.gainDb
+      for (const t of section.tracks) if (ids.has(t.id) && !t.locked && (t.type === 'audio' || t.type === 'bus' || t.type === 'aux')) starts[t.id] = t.gainDb
       if (starts[anchorId] === undefined) return
       gesture.current = { starts, latest: starts }
     }
