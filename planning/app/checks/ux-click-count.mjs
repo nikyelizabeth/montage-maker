@@ -72,15 +72,6 @@ try {
   const t1 = await shape()
   rec(7, 'Add title (open Titles & text section, Add title)', t.found && t0 !== t1 ? 'measured' : 'not reachable', await read(), { tab7, open7, ...t, before: t0, after: t1 })
 
-  // Job 6: Add transition. Probe: the Effects section / palette chips and the scene transition control.
-  await reset()
-  const tr0 = await shape()
-  const tab6 = await settingsTab('Effects')
-  const secs = await openSection('Effects')
-  const trSel = await app.ev(`return [...document.querySelectorAll('[data-testid="transition-select"]')].map((s) => s.value)`)
-  const tr1 = await shape()
-  rec(6, 'Add transition', 'probe', await read(), { tab6, secs, trSel, before: tr0, after: tr1 })
-
   // Jobs 8, 9, 11: inspector. Path: click a clip, find the control.
   await reset()
   const sel8 = await selectClip()
@@ -92,16 +83,34 @@ try {
   rec(8, 'Keyframe (click clip, keyframe diamond)', kf ? 'measured' : 'not reachable', await read(), { sel8, kf })
   const lut = await app.ev(`const e = [...document.querySelectorAll('select, button, [role="combobox"]')].find((x) => /lut|filter|colou?r|look/i.test((x.getAttribute('aria-label') ?? '') + ' ' + (x.title ?? '') + ' ' + x.textContent.slice(0, 40)) && !/Show filters/i.test(x.title ?? '')); if (!e) return false; return (e.getAttribute('aria-label') ?? e.title ?? e.textContent).slice(0, 60)`)
   rec(9, 'Colour / LUT (click clip, open control)', lut && sel8 ? 'measured' : 'not reachable', (await read()) + (lut ? 1 : 0), { lut, note: 'control found after clip select; +1 click to open/choose' })
-  const tabMT = 'Clips section (already open)'
-  const vol =await app.ev(`const r = document.querySelector('[data-testid="clip-volume"]'); if (!r) return false; return { type: r.type, value: r.value }`)
-  rec(11, 'Audio level (click clip, set Volume slider = 1 drag)', vol && sel8 ? 'measured' : 'not reachable', (await read()) + (vol ? 1 : 0), { vol, tabMT, note: vol ? 'slider drag counted as 1 by definition; the Media & Timing tab click is already in the count' : 'image clips have no Volume control' })
+  // Inspector groups are <details>: opening one is 1 click on its summary.
+  const openGroup = (name) => app.ev(`const s = [...document.querySelectorAll('summary')].find((x) => x.textContent.trim() === ${JSON.stringify(name)}); if (!s) return false; if (s.parentElement.open) return 'already open'; s.click(); await new Promise((r) => setTimeout(r, 600)); return true`)
+  // Jobs 11 and 6: the Clips section (clip inspector) is in the Properties "Effects" tab, open by default, with collapsed groups.
+  await reset()
+  const sel11 = await selectClip()
+  const tab11 = await settingsTab('Effects')
+  const grp11 = await openGroup('Masking, sound and crop')
+  const vol = await app.ev(`const r = document.querySelector('[data-testid="clip-volume"]'); if (!r) return false; return { type: r.type, value: r.value }`)
+  rec(11, 'Audio level (click clip, Effects tab, open Masking/sound group, set Volume slider = 1 drag)', vol && sel11 ? 'measured' : 'not reachable', (await read()) + (vol ? 1 : 0), { vol, tab11, grp11, note: 'slider drag counted as 1 by definition' })
+
+  // Job 6: Add transition into the clip. Path: clip select, Effects tab (+2 counted below, already done above), Transition group, Override, choose a kind.
+  await reset()
+  const tr0 = await shape()
+  const grp6 = await openGroup('Transition')
+  const ov6 = await app.ev(`const fs = [...document.querySelectorAll('fieldset.scope-card')].find((f) => /Transition into the clip/.test(f.querySelector('legend')?.textContent ?? '')); const b = fs && [...fs.querySelectorAll('button')].find((x) => /^Override$/.test(x.textContent.trim())); if (!b) return false; b.click(); await new Promise((r) => setTimeout(r, 600)); return true`)
+  const pick6 = await app.ev(`const s = document.querySelector('[data-testid="transition-select"]'); if (!s) return false; const o = [...s.options].find((x) => x.value === 'fade' && !x.disabled) ?? [...s.options].find((x) => !x.disabled && x.value !== s.value); if (!o) return false; const set = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set; set.call(s, o.value); s.dispatchEvent(new Event('change', { bubbles: true })); window.__mmCount.click++; await new Promise((r) => setTimeout(r, 600)); return o.value`)
+  const tr1 = await shape()
+  rec(6, 'Add transition (click clip, Transition group, Override, pick kind)', ov6 && pick6 ? 'measured' : 'not reachable', (await read()) + 2, { grp6, ov6, pick6, before: tr0, after: tr1, note: '+2 for clip select and Effects tab (done in job 11 before the reset); the select change is counted as 1 click' })
 
   // Job 10: Music + beat sync (Music Studio is behind the musicStudio flag).
   await reset()
-  const tab10 = await settingsTab('Audio')
+  // Job 10: Fit video to music = the "Fit to music" length mode (Music section). Tab and section are tried in turn; only the path that works is counted.
+  const fit = () => app.ev(`const b = [...document.querySelectorAll('button')].find((x) => x.textContent.trim() === 'Fit to music'); if (!b) return false; b.click(); await new Promise((r) => setTimeout(r, 600)); return b.getAttribute('aria-pressed')`)
+  // The Music section is in the left column (collapsed by default in Advanced): open it, press Fit to music.
+  await reset()
   const open10 = await openSection('Music')
-  const mus = await app.ev(`return [...document.querySelectorAll('button, [role="tab"]')].map((x) => x.textContent.trim().slice(0, 30)).filter((s) => /music|audio|beat|add|import/i.test(s)).slice(0, 20)`)
-  rec(10, 'Music + beat sync', 'probe', await read(), { tab10, open10, mus })
+  const fit10 = open10 === true && (await fit())
+  rec(10, 'Fit to music (open Music section, Fit to music)', fit10 ? 'measured' : 'not reachable', await read(), { open10, fit10 })
 
   // Job 12: Export. Path: the header/Export button, then the dialog's confirm button is reached.
   await reset()
