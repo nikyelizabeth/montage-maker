@@ -51,6 +51,21 @@ function useEngineStatus(): EngineStatus {
   return status
 }
 
+// Height of the arrangement area above the mixer: view state only (local storage), never part of the project.
+const ARR_KEY = 'mm.music.arrangementHeight'
+const ARR_MIN = 120
+const ARR_MAX = 900
+const ARR_DEFAULT = 300
+const clampArrH = (n: number): number => Math.max(ARR_MIN, Math.min(ARR_MAX, Math.round(n)))
+function loadArrH(): number {
+  try {
+    const n = Number(localStorage.getItem(ARR_KEY))
+    return Number.isFinite(n) && n > 0 ? clampArrH(n) : ARR_DEFAULT
+  } catch {
+    return ARR_DEFAULT
+  }
+}
+
 export function MusicWorkspace({ music, view }: { music: unknown; view: WorkspaceView }): React.JSX.Element {
   const status = useEngineStatus()
   useEffect(() => registerMusicShortcuts(), [])
@@ -62,6 +77,14 @@ export function MusicWorkspace({ music, view }: { music: unknown; view: Workspac
   const ready = status.kind === 'ready'
   const limitation = section ? musicRenderRefusal(audioOnlySection(section)) : null
   const [syncError, setSyncError] = useState('')
+  const [arrH, setArrH] = useState(loadArrH)
+  useEffect(() => {
+    try {
+      localStorage.setItem(ARR_KEY, String(arrH))
+    } catch {
+      /* view state only */
+    }
+  }, [arrH])
   // The engine follows the section: after an edit (debounced) the clips are loaded and the graph is set, so play streams audio.
   useEffect(() => {
     if (!ready || !section) return
@@ -101,7 +124,41 @@ export function MusicWorkspace({ music, view }: { music: unknown; view: Workspac
       <TransportBar midiTrackIds={section ? section.tracks.filter(t => INSTRUMENT_HOST_TRACK_TYPES.includes(t.type)).map(t => t.id) : []} engineReady={status.kind === 'ready'} sampleRate={status.kind === 'ready' ? status.sampleRate : (section?.sampleRate ?? 48000)} />
       {limitation && <p className="warn" role="alert" data-testid="music-feature-notice">{limitation}</p>}
       {!!section?.takeLanes?.length && <p className="muted small" data-testid="music-takes-notice">Earlier recording passes are saved. Take selection and comp editing are unavailable in this version; the latest recorded pass is on the timeline.</p>}
-      {section && <Arrangement section={section} />}
+      {section && (
+        <div className="split-arr" style={{ ['--arr-h' as string]: `${arrH}px` }}>
+          <Arrangement section={section} />
+        </div>
+      )}
+      {section && (
+        <div
+          className="split-handle"
+          role="separator"
+          aria-orientation="horizontal"
+          aria-label="Resize arrangement and mixer"
+          aria-valuemin={ARR_MIN}
+          aria-valuemax={ARR_MAX}
+          aria-valuenow={arrH}
+          tabIndex={0}
+          data-testid="arr-mixer-split"
+          onPointerDown={(e) => {
+            const y0 = e.clientY
+            const h0 = arrH
+            const move = (ev: PointerEvent): void => setArrH(clampArrH(h0 + ev.clientY - y0))
+            const up = (): void => {
+              window.removeEventListener('pointermove', move)
+              window.removeEventListener('pointerup', up)
+            }
+            window.addEventListener('pointermove', move)
+            window.addEventListener('pointerup', up)
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowUp') setArrH((h) => clampArrH(h - 20))
+            else if (e.key === 'ArrowDown') setArrH((h) => clampArrH(h + 20))
+            else return
+            e.preventDefault()
+          }}
+        />
+      )}
       {section && <Mixer section={section} />}
       {section && <PianoRoll section={section} />}
       {section && <MusicInspector section={section} />}
