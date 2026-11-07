@@ -138,3 +138,53 @@ test('explicit revocation while poll is awaiting a reply prevents a queued later
   assert.equal(f.port.capturing, false); assert.equal(f.port.ackCalls, 0); assert.equal(f.port.held.length, 1)
   assert.equal((await read(f.root)).packetCount, 0)
 }))
+
+// GATE-MIDI-lock-durability (Option A): bounded pre-revocation flush
+import { registerMidiFlusher, flushMidiBeforeRevocation, midiFlushInProgress } from '../src/main/midiLockFlush'
+test('lock flush: pending packets are durable and complete before authority is revoked', async () => fixture(async f => {
+  await f.capture.start(f.grant); f.port.queue.push(...Array.from({ length: 5 }, (_, n) => f.port.packet(101 + n)))
+  const off = registerMidiFlusher(f.capture.lockFlusher())
+  try {
+    const pending = flushMidiBeforeRevocation(250)
+    assert.equal(midiFlushInProgress(), true)
+    assert.equal(await pending, 'flushed'); assert.equal(midiFlushInProgress(), false)
+  } finally { off() }
+  f.revoke()
+  const r = await read(f.root)
+  assert.equal(f.capture.state.phase, 'finished'); assert.equal(r.packetCount, 5); assert.equal(r.complete, true)
+  assert.equal((await readFile(midiJournalPath(f.root, id))).includes(Buffer.from('private-project-capture')), false)
+}))
+test('lock flush: start is refused while a flush is in progress', async () => fixture(async f => {
+  await f.capture.start(f.grant)
+  const off = registerMidiFlusher(f.capture.lockFlusher())
+  try {
+    const pending = flushMidiBeforeRevocation(250)
+    const other = new MidiRecordingCapture(new Port())
+    await assert.rejects(other.start(f.grant), /lock flush/); await other.dispose()
+    assert.equal(await pending, 'flushed')
+  } finally { off() }
+}))
+test('lock flush: encryption/commit failure fails closed, retains the take and revokes', async () => fixture(async f => {
+  await f.capture.start(f.grant); f.port.queue.push(f.port.packet())
+  f.port.failAck = true
+  const off = registerMidiFlusher(f.capture.lockFlusher())
+  try { assert.equal(await flushMidiBeforeRevocation(250), 'failed') } finally { off() }
+  assert.equal(f.capture.state.phase, 'retained'); assert.equal(f.capture.state.interrupted, true)
+  assert.equal(f.port.capturing, false)
+  const r = await read(f.root); assert.equal(r.complete, false)
+}))
+test('lock flush: deadline expiry revokes synchronously and shares one flight', async () => {
+  let revoked = 0, release: () => void = () => {}
+  const off = registerMidiFlusher({ flush: () => new Promise<void>(resolve => { release = resolve }), revoke: () => { revoked++ } })
+  try {
+    const first = flushMidiBeforeRevocation(20), second = flushMidiBeforeRevocation(20)
+    assert.equal(first, second)
+    assert.equal(await first, 'timeout'); assert.equal(revoked, 1); release()
+    await new Promise(resolve => setTimeout(resolve, 5)); assert.equal(revoked, 1); assert.equal(midiFlushInProgress(), false)
+  } finally { off() }
+})
+test('lock flush: nothing registered is a no-op and unregister is idempotent', async () => {
+  assert.equal(await flushMidiBeforeRevocation(20), 'none')
+  const off = registerMidiFlusher({ flush: async () => {}, revoke: () => {} }); off(); off()
+  assert.equal(await flushMidiBeforeRevocation(20), 'none')
+})

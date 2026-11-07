@@ -4,6 +4,7 @@
  */
 import type { AudioService } from './audioService'
 import type { MidiJournalContext, MidiRecordingJournal } from './midiRecordingStore'
+import { midiFlushInProgress } from './midiLockFlush'
 import { parseMidiInputState } from '../shared/midiDevices'
 import { parseMidiInputLease } from '../shared/midiInputCapture'
 import { midiInputSample, parseMidiClockAnchor } from '../shared/midiClock'
@@ -70,6 +71,7 @@ export class MidiRecordingCapture {
   /** Call only after host freezes an authorized single-pass origin. No loop/locate claims. */
   start(grant: MidiCaptureGrant): Promise<MidiCaptureState> {
     return this.serialize(async () => {
+      check(!midiFlushInProgress(), 'MIDI capture cannot start during a lock flush')
       check(this.value.phase === 'idle', 'MIDI capture controller already owns a take')
       check(this.service.status === 'ready' && this.service.protocolVersion >= 7 && this.service.pid !== undefined, 'MIDI capture needs a ready protocol7 engine')
       const snapshot = structuredClone(grant.context)
@@ -117,6 +119,20 @@ export class MidiRecordingCapture {
       if (this.value.phase !== 'idle' && this.value.phase !== 'finished' && this.value.phase !== 'retained') await this.retain()
       return this.state
     })
+  }
+  /** Option A: bounded pre-revocation flush while authority is still current. Resolves when the take is durable
+   * (finished) or has nothing to flush; rejects (take retained, interrupted) on any failure. */
+  async flushForLock(): Promise<void> {
+    switch (this.value.phase) {
+      case 'capturing': await this.stop(); return
+      case 'starting': await this.revoke(); return
+      case 'stopping': await this.tail; return
+      default: return
+    }
+  }
+  /** Registry adapter for src/main/midiLockFlush.ts. */
+  lockFlusher(): { flush: () => Promise<void>; revoke: () => void } {
+    return { flush: () => this.flushForLock(), revoke: () => { void this.revoke().catch(() => {}) } }
   }
   async dispose(): Promise<void> {
     try { await this.revoke() } finally { this.removeReadyListener() }

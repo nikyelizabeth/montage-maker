@@ -1,29 +1,36 @@
-﻿## STATE (updated 2026-11-07 by Claude)
-Last commit: see CODEX-LOG.md PQ-9c line
-Done: preview-fps rerun with no-throttle flags (still invalid: media clock 0.5 s in 3 s); budgets.json reason updated
-Next action: none (task ends Result partial, no follow-ups per task text)
-Failing: none
-Files in progress (uncommitted): none
+﻿## STATE (updated 2026-11-06 by Claude)
+Last commit: (cp3, see git log) 1.6.7 MIDI: GATE-MIDI-lock cp3 midiLockFlush module + capture flushForLock
+Done: cp1 owner decision in spec; cp2 design review; cp3 src/main/midiLockFlush.ts (registry, single-flight, 250 ms deadline, fail-closed revoke), MidiRecordingCapture.flushForLock/lockFlusher + start refusal during flush, 5 tests in test/midiRecordingCapture.test.ts (15/15 pass, typecheck clean)
+Next action: cp4 security.ts async single-flight lockAfterFlush(why) for security:lock IPC + idle auto-lock, beforeLock must call capture revoke() synchronously, then shutDown()/logout flush BEFORE documentLifetime.invalidate() (findings 1,4,5), SECURITY.md line, help, MAP, full tests, qa-engineer.
+Failing: none known
+Files in progress (uncommitted): none of mine (other dirty planning/app/checks files predate this task)
 
 # Task
 
-Status: done
-Id: PQ-9c-open-time-preview-fps-vram
+Status: ready
+Id: GATE-MIDI-lock-durability
 Release: 1.6.7
-Lane: A
 Model: sonnet
-Size: small
-Owns: scripts/bench, planning/app/checks, test/, docs/benchmarks/budgets.json
-Must-not-touch: native/ sources, release/runner scripts
-Tests: npm run bench:budgets; npm run typecheck
-Depends: PQ-9b-budget-instrumentation
+Lane: A
+Owns: src/main, native/audio-service, test/midiLock, docs/spec/2026-11-06-midi-lock-decision.md
+Must-not-touch: planning/, release/runner scripts, the AUDIO key exception, video-only service start rules
+Tests: npm run typecheck; npm test; npm run build; npm run build:native; npm run test:native; protected disk/TEMP plaintext scan; app checks for lock/logout/quit
+Depends: DAW-D3j, DAW-D8c
 
-Remainder of PQ-9b (see planning/reports/PQ-9b-budget-instrumentation.md). Items 2-6 are done. Still unmeasured, all needing a non-throttled harness window (earlier runs of pq9b-preview-fps.mjs gave 15.2 / 5.3 frames/s with stalled clock and 1 s render gaps):
-1. Clean project open time (excluding relaunch; the 9.8 s figure included relaunch).
-2. Preview fps.
-3. VRAM during preview/export.
-Try: run via planning/hw.ps1 check with the window shown/focused (backgroundThrottling off in the harness only) and sample after warm-up. Record real numbers in budgets.json; if still inconclusive, keep the stated reason and finish with Result partial, no more follow-ups. Commit `1.6.7 platform: PQ-9c ... (<agent>)`.
+NOTE: the owner decision text is in planning/roadmap/DECISION-2026-11-06-midi-lock-option-A.md. In your first checkpoint append it unchanged as a section "## Owner decision (2026-11-06 17:05 PT): Option A approved" at the end of docs/spec/2026-11-06-midi-lock-decision.md and commit it.
 
-## Manager note (2026-11-06 23:00 PT) - not release-blocking
-Cause of the bad fps numbers: Chromium throttles the harness window in the background. For benchmark runs only, launch it with `--disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows` and `backgroundThrottling: false` under MM_TEST_HOOKS (unpackaged test builds only). Re-run 3x; results must agree within 10%.
-This task must NOT hold up 1.6.7: if it is not conclusive after this approach, record the items as unmeasured with the reason in budgets.json, write the report with Result: partial, and set Status: done (the remainder becomes part of 1.6.8). Never mark it blocked.
+OWNER DECISION RECORDED (2026-11-06 17:05 PT): Option A approved. Read planning/roadmap/DECISION-2026-11-06-midi-lock-option-A.md first; it is binding and overrides the earlier "needs owner / do not delay lock" wording only to the extent of a bounded (target <= 250 ms) flush on INTENTIONAL lock/logout/quit.
+
+Implement:
+- Bounded pre-revocation flush of pending MIDI events on intentional profile lock, logout and app shutdown: drain, encrypt with the existing protected path, commit durably (fsync before ACK) BEFORE the key is destroyed.
+- Fail closed when the deadline passes or encryption/commit fails: lock securely, destroy keys as required, mark the recording interrupted, never expose plaintext MIDI (disk/TEMP/cache/logs/IPC).
+- Native RT callback never blocks/waits/allocates/does IPC; flush works only on data already handed off to the control side.
+- Distinguish intentional locks from crash/power failure/unexpected sleep (existing interrupted + recovery semantics; document in help).
+- Tests: successful lock flush, interrupted (deadline) flush, encryption failure, timeout, recording recovery after each, plaintext scans.
+- Minimal and compatible with the existing audio architecture. No new native encryption subsystem (Option B) unless tests prove Option A inadequate; then stop with Result: blocked and a measured report for the owner.
+
+Do a design review first (Claude: senior-engineer + qa-engineer subagents; Codex: separate read-only review pass) and record it in planning/reports/GATE-MIDI-lock-durability.md, then implement in safe checkpoints. After validation, MIDI recording may be enabled in protected profiles, but exposure only passes through the normal REVIEW/QA/release gates (no gate relaxation, no release with critical/high open).
+
+Retain complete original production acceptance in planning/roadmap/tasks/DAW-D3-original.md, DAW-D3a-original.md and DAW-D3j-original.md (main-owned model/armed-route/tempo/native pass authority, frozen-owner shutdown, lock/suspend/logout/quit/process death/overflow, protected disk/TEMP scans, unchanged video-only zero audio/RT rules, operation-backed overdub/punch/loop/one undo, explicit scope-bound recovery, raw retention until durable placement proof, unknown/newer/controller/SysEx acceptance, protected save-close-reopen, current help/real app screenshots). Split into 1-3 h checkpoints if needed (follow-up files numbered before 3425).
+
+Read docs/MAP.md and touched module contracts; targeted/full/typecheck/build/native/app checks with actual output and map freshness. Commit every validated checkpoint on develop with `1.6.7 MIDI: GATE-MIDI-lock ... (<agent>)`, report and log it. Never edit release/watch/runner scripts, PAUSE, main checkout.
