@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-06 by Claude)
-Last commit: see git log (subject "1.6.7 MIDI: DAW-D3 cp1a ...")
-Done: cp3 (auto-lock/sign-out/quit wiring test); cp1 split a (AudioEngineSession.passId bumps on accepted transport + rebuild; src/main/projectGeneration.ts bumped in openProjectFile; test/midiPassAuthority.test.ts). Known gap: main is not told about renderer "new project"/close, so generation only moves on open/openRecent; host `arm` (split b/c) must also bump or carry a renderer project-switch signal.
-Next action: design split b: src/main/midiCaptureHost.ts (injected deps, grant.current() using engine.passId + projectGeneration, flusher register before start / unregister in finally), fake-service tests; then c..e, cp2, cp4 (hw.ps1), cp5, cp6. Design: planning/reports/DAW-D3-cp1-design.md.
+Last commit: see git log (subject "1.6.7 MIDI: DAW-D3 cp1b ...")
+Done: cp3 (auto-lock/sign-out/quit wiring test); cp1 split a (AudioEngineSession.passId bumps on accepted transport + rebuild; src/main/projectGeneration.ts bumped in openProjectFile; test/midiPassAuthority.test.ts); cp1 split b (src/main/midiCaptureHost.ts, injected deps, flusher registered before start / unregistered after dispose; test/midiCaptureHost.test.ts 7/7). Known gap: main is not told about renderer "new project"/close, so generation only moves on open/openRecent; split c (IPC) must carry a project-switch signal that calls bumpProjectGeneration.
+Next action: split c: `midi:capture` IPC channel (strict union arm|disarm|start|stop|state, same sender check as audio:transport), preload type, validation tests, wire real deps (engine.passId, projectGeneration, lock epoch, scope) in src/main/index.ts; then d (placement as one edit + open-time recovery scan), e (video-only guard integration), cp2, cp4 (hw.ps1), cp5, cp6. Design: planning/reports/DAW-D3-cp1-design.md.
 Failing: none
 Files in progress (uncommitted): none (unrelated planning/app/checks edits pre-existed)
 
