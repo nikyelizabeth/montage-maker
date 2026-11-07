@@ -287,6 +287,7 @@ struct Stats
 {
     uint64_t blocks = 0, lateCommands = 0, overruns = 0, swaps = 0;
     uint64_t missingFrames = 0; // clip frames that played as silence because their audio was not (or no longer) there
+    uint64_t nodeFaults = 0, outputFaults = 0; // MX-0 cp5: nodes muted for bad output / blocks whose output had to be sanitised
     uint64_t sourceFailures = 0; // dormant source failure/rate/nonfinite segments, not a service protocol field
     double cpuAvg = 0.0;  // busy time / available time since the previous stats() call
     double cpuPeak = 0.0; // worst single callback since the previous stats() call
@@ -425,6 +426,8 @@ public:
         s.swaps = swapCount.load();
         s.missingFrames = missing.load();
         s.sourceFailures = sourceFailures.load (std::memory_order_relaxed);
+        s.nodeFaults = nodeFaults.load (std::memory_order_relaxed);
+        s.outputFaults = outputFaults.load (std::memory_order_relaxed);
         const uint64_t busy = busyNs.load(), budget = budgetNs.load();
         s.cpuAvg = budget > winBudget ? (double) (busy - winBusy) / (double) (budget - winBudget) : 0.0;
         winBusy = busy;
@@ -436,6 +439,21 @@ public:
         s.graphGen = curGen.load();
         return s;
     }
+
+    // MX-0 cp5. A node (a track's insert chain, or the master chain) whose block holds NaN/Inf or a sample beyond +-kExtremeSample
+    // is muted (a track node renders silence, the master chain is skipped) and counted; the output stage replaces any
+    // non-finite or extreme sample with 0, so the device never receives one. Control thread: clearNodeFault() flushes the node.
+    static constexpr float kExtremeSample = 1.0e4f; // +80 dBFS
+    std::atomic<uint64_t> nodeFaults { 0 }, outputFaults { 0 };
+    bool nodeFaulted (int i) const { return faulted[(size_t) i].load (std::memory_order_acquire); } // i = slot, kMaxTracks = master
+    void clearNodeFault (int i)
+    {
+        chains[(size_t) i].flush.store (true, std::memory_order_release);
+        faulted[(size_t) i].store (false, std::memory_order_release);
+    }
+    // DC offset protection of the outputs (one-pole high-pass, about 2 Hz). Off by default so engines used as test instruments keep
+    // exact levels; the device engine switches it on.
+    std::atomic<bool> dcBlock { false };
 
     std::atomic<bool> denormalGuard { true }; // FTZ/DAZ during render; tests switch it off to measure the unprotected cost
     std::atomic<double> budgetScale { 1.0 }; // tests: shrink the time budget to provoke overrun counting
@@ -507,6 +525,31 @@ private:
     std::array<std::unique_ptr<float[]>, mmdsp::kHeavyBuffers> heavyPool;
     int heavyUsed = 0; // control thread only
     std::atomic<uint64_t> missing { 0 };
+    std::array<std::atomic<bool>, kMaxTracks + 1> faulted {};
+    double dcX[2] = { 0.0, 0.0 }, dcY[2] = { 0.0, 0.0 };
+
+    static bool badSamples (const float* a, const float* b, int n)
+    {
+        for (int i = 0; i < n; ++i)
+            if (! (std::fabs (a[i]) <= kExtremeSample) || ! (std::fabs (b[i]) <= kExtremeSample)) return true; // NaN fails both
+        return false;
+    }
+    // Runs a node's chain with the fault guard. Returns false when the node is (now) muted and the buffers hold silence.
+    bool guardedChain (int node, float* l, float* r, int n, bool master)
+    {
+        if (faulted[(size_t) node].load (std::memory_order_relaxed))
+        {
+            if (! master) { std::memset (l, 0, sizeof (float) * (size_t) n); std::memset (r, 0, sizeof (float) * (size_t) n); }
+            return ! master;
+        }
+        chains[(size_t) node].process (l, r, n, rate);
+        if (! badSamples (l, r, n)) return true;
+        faulted[(size_t) node].store (true, std::memory_order_release);
+        nodeFaults.fetch_add (1, std::memory_order_relaxed);
+        std::memset (l, 0, sizeof (float) * (size_t) n);
+        std::memset (r, 0, sizeof (float) * (size_t) n);
+        return false;
+    }
 
     // -- published for other threads --
     std::atomic<bool> drivenFlag { false };
@@ -779,7 +822,7 @@ private:
                     tl[i] = (float) (a * pol);
                     tr2[i] = (float) (b * pol);
                 }
-                if (useInserts && chains[(size_t) tr.slot].active()) chains[(size_t) tr.slot].process (tl, tr2, n, rate);
+                if (useInserts && chains[(size_t) tr.slot].active()) guardedChain (tr.slot, tl, tr2, n, false);
                 const float audibleMul = tg.audible[tr.slot] ? 1.0f : 0.0f;
                 for (auto& sd : tr.sends)
                     if (! sd.post && sd.to > (int) ti && sd.to < (int) g->tracks.size())
@@ -838,7 +881,7 @@ private:
                         tr2[i] += sr[i] * (s.pan < 0.0f ? 1.0f + s.pan : 1.0f);
                     }
                 }
-                chains[(size_t) tr.slot].process (tl, tr2, n, rate);
+                guardedChain (tr.slot, tl, tr2, n, false);
                 for (int i = 0; i < n; ++i)
                 {
                     if (s.gain != tgG)
@@ -949,7 +992,28 @@ private:
             outL[i] = (float) (L[i] * (double) masterState.gain); // the one rounding to float on the master path
             outR[i] = (float) (R[i] * (double) masterState.gain);
         }
-        if (playing && chains[(size_t) kMaxTracks].active()) chains[(size_t) kMaxTracks].process (outL, outR, n, rate);
+        if (playing && chains[(size_t) kMaxTracks].active()) guardedChain (kMaxTracks, outL, outR, n, true);
+        // Output stage (MX-0 cp5): nothing non-finite or extreme reaches the device; optional DC removal.
+        if (badSamples (outL, outR, n))
+        {
+            outputFaults.fetch_add (1, std::memory_order_relaxed);
+            for (int i = 0; i < n; ++i)
+            {
+                if (! (std::fabs (outL[i]) <= kExtremeSample)) outL[i] = 0.0f;
+                if (! (std::fabs (outR[i]) <= kExtremeSample)) outR[i] = 0.0f;
+            }
+        }
+        if (dcBlock.load (std::memory_order_relaxed))
+        {
+            const double R0 = 1.0 - 6.283185307179586 * 2.0 / rate;
+            for (int i = 0; i < n; ++i)
+            {
+                const double xl = outL[i], xr = outR[i];
+                const double yl = xl - dcX[0] + R0 * dcY[0], yr = xr - dcX[1] + R0 * dcY[1];
+                dcX[0] = xl; dcX[1] = xr; dcY[0] = yl; dcY[1] = yr;
+                outL[i] = (float) yl; outR[i] = (float) yr;
+            }
+        }
     }
 
     // One block of at most kMaxBlock frames, cut into segments at command times and at the loop end.
@@ -1221,6 +1285,7 @@ public:
         ip.mix.store (s.mix);
         ip.bypass.store (s.bypass);
         ip.type.store (s.type);
+        if (engine.nodeFaulted (ci)) engine.clearNodeFault (ci); // the user changed the chain: try it again from a clean state
         return {};
     }
 

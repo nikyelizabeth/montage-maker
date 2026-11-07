@@ -498,8 +498,20 @@ public:
     }
 
     // Audio thread: runs every insert in order on L/R in place.
+    // MX-0 cp5: control thread asks for a state flush after the node was muted for bad output; the audio thread clears the
+    // processors (so a NaN in a filter/delay state is gone) and every insert fades back in from dry.
+    std::atomic<bool> flush { false };
+
     void process (float* L, float* R, int n, double rate)
     {
+        if (flush.exchange (false, std::memory_order_acq_rel))
+            for (int k = 0; k < kMaxInserts; ++k)
+            {
+                auto& st = state[k];
+                if (st.type != FxType::None) st.fx.reset (st.type, rate, ins[k].heavy.load (std::memory_order_acquire));
+                st.type = FxType::None; st.wet = 0; st.idle = false; st.dryW = 0;
+                std::memset (st.dry, 0, sizeof (st.dry));
+            }
         for (int k = 0; k < kMaxInserts; ++k)
         {
             auto& ip = ins[k];

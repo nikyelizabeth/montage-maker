@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-07 by Claude)
-Last commit: d89a758 MX-0 cp3 (cp4 commit follows)
-Done: cp1 (double accumulators; testDoubleSumming); cp2 (FTZ/DAZ; testDenormals); cp3 (testSmoothing; sends change via crossfaded setGraph, no trim param yet); cp4 (Dsp.h Chain::process: insert add fades in from wet 0, remove keeps running with last params while wet glides to 0 (St.lastP), wet==1 passes the wet signal untouched so output stays block-size independent; mute/solo already glide via gain slew; testSwitchesClickFree; rt ALL PASSED, dspEngine 1/1, test:native 50/50 before the wet==1 tweak)
-Next action: cp5 bad-output guard per node (NaN/Inf/extreme -> mute node + notice) and DC-offset protection on outputs, then cp6 null tests, cp7 design note + report.
+Last commit: b72e191 MX-0 cp4 (cp5 commit follows)
+Done: cp5 (RtEngine.h: guardedChain per node, nodeFaults/outputFaults stats + engineStats fields, output sanitiser, optional dcBlock one-pole 2 Hz HP on, in Main.cpp, whenever not --test-hooks; Dsp.h Chain::flush; setInsert clears a fault; testBadOutputGuard; rt ALL PASSED, test:native 50/50, typecheck ok); cp1 (double accumulators; testDoubleSumming); cp2 (FTZ/DAZ; testDenormals); cp3 (testSmoothing; sends change via crossfaded setGraph, no trim param yet); cp4 (Dsp.h Chain::process: insert add fades in from wet 0, remove keeps running with last params while wet glides to 0 (St.lastP), wet==1 passes the wet signal untouched so output stays block-size independent; mute/solo already glide via gain slew; testSwitchesClickFree; rt ALL PASSED, dspEngine 1/1, test:native 50/50 before the wet==1 tweak)
+Next action: cp6 null tests (inverted copy cancels, gain/pan law exact, offline == real-time; soak-rt via hw.ps1), then cp7 design note + report + full npm test/build.
 Failing: none
 Files in progress (uncommitted): none
 

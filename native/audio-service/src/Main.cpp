@@ -1060,6 +1060,8 @@ juce::var engineStats (mmrt::Engine& rt, int deviceXruns)
     put (o, "lateCommands", (juce::int64) s.lateCommands);
     put (o, "swaps", (juce::int64) s.swaps);
     put (o, "missingFrames", (juce::int64) s.missingFrames);
+    put (o, "nodeFaults", (juce::int64) s.nodeFaults);
+    put (o, "outputFaults", (juce::int64) s.outputFaults);
     put (o, "cpuLoad", std::round (s.cpuAvg * 10000.0) / 10000.0);
     put (o, "cpuPeak", std::round (s.cpuPeak * 10000.0) / 10000.0);
     return o;
@@ -2101,6 +2103,7 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
     // Instrument sources exist only when the service was started with --instruments or --test-hooks (DAW-D8c 7d-i).
     auto rtOwner = std::make_unique<mmrt::Engine> (testHooks || instruments); // declared before `engine`: outlives the device
     mmrt::Engine* rt = rtOwner.get();
+    rt->dcBlock.store (! testHooks); // MX-0 cp5: DC offset protection on the real output; test-hook sessions keep exact levels
     mmrt::Controller ctl (*rt);
     mmrt::ClipStore clipStore; // decoded clip audio streamed in by main (protocol v3); buffers outlive the graphs that use them
     ctl.store = &clipStore;

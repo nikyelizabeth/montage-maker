@@ -784,12 +784,65 @@ static void testSwitchesClickFree()
     CHECK (tail > 0.3f, "after removal the dry signal is fully back");
 }
 
+// ---- MX-0 cp5: bad-output guard per node, output sanitising, DC offset protection ----
+static void testBadOutputGuard()
+{
+    std::printf ("MX-0 cp5: NaN node is muted with a notice, output stays finite; DC offset is removed\n");
+    using mmdsp::FxType;
+    const int64_t frames = kPageFrames * 64, nanAt = kPageFrames + 100;
+    ClipStore store;
+    CHECK (store.load (1, frames).empty(), "nan clip loads");
+    std::vector<float> data ((size_t) frames * 2, 0.25f);
+    data[(size_t) nanAt * 2] = std::numeric_limits<float>::quiet_NaN();
+    data[(size_t) nanAt * 2 + 1] = std::numeric_limits<float>::infinity();
+    CHECK (store.write (1, 0, frames, data.data()).empty() && store.end (1, frames).empty(), "nan clip streamed");
+    auto nanClip = [&] { Clip c; c.source = Source::Audio; c.handle = 1; c.start = 0; c.length = frames; return c; };
+    auto allFinite = [] (const Out& o) { for (size_t i = 0; i < o.l.size(); ++i) if (! std::isfinite (o.l[i]) || ! std::isfinite (o.r[i])) return false; return true; };
+    InsertSpec lp; lp.type = (uint8_t) FxType::LowPass; lp.mix = 1.0f; mmdsp::defaultParams (FxType::LowPass, lp.p.data()); lp.p[0] = 2000.0f; lp.p[1] = 48;
+    { // node guard: track "a" (with an insert) is fed a NaN, track "b" must keep playing
+        GraphSpec g; g.tracks.push_back (track ("a", 1.0f, 0.0f, { nanClip() })); g.tracks.push_back (track ("b", 1.0f, 0.0f, { dc (0, 100000, 0.4f) }));
+        Engine e; e.setSampleRate (48000.0); Controller c (e); c.store = &store;
+        CHECK (c.setGraph (g).empty(), "guard graph");
+        CHECK (c.setInsert ("a", 0, lp).empty(), "insert on a");
+        c.play (0);
+        const Out o = renderAll (e, (int) frames, 128);
+        CHECK (allFinite (o), "output stays finite with a NaN/Inf node");
+        CHECK (e.stats().nodeFaults == 1 && e.nodeFaulted (0), "the faulty node was muted once and reported");
+        float peak = 0.0f; for (size_t i = 30000; i < 40000; ++i) peak = std::max (peak, std::fabs (o.l[i]));
+        CHECK (std::fabs (peak - 0.4f * 0.70710678f) < 1e-4f, "the other track plays on unharmed after the fault");
+        c.setInsert ("a", 0, lp); // control thread re-sets the chain: fault cleared, state flushed
+        CHECK (! e.nodeFaulted (0), "re-setting the insert clears the fault");
+    }
+    { // output stage alone: no insert, so the NaN reaches the output sanitiser
+        GraphSpec g; g.tracks.push_back (track ("a", 1.0f, 0.0f, { nanClip() }));
+        Engine e; e.setSampleRate (48000.0); Controller c (e); c.store = &store;
+        CHECK (c.setGraph (g).empty(), "plain guard graph");
+        c.play (0);
+        const Out o = renderAll (e, (int) frames, 128);
+        CHECK (allFinite (o) && e.stats().outputFaults >= 1, "output sanitiser removes NaN/Inf and counts it");
+    }
+    { // DC offset: a constant 0.5 decays to ~0 with the protection on, stays exact with it off
+        for (int on = 0; on < 2; ++on)
+        {
+            GraphSpec g; g.tracks.push_back (track ("a", 1.0f, 0.0f, { dc (0, 400000, 0.5f) }));
+            Engine e; e.setSampleRate (48000.0); e.dcBlock.store (on == 1); Controller c (e);
+            CHECK (c.setGraph (g).empty(), "dc graph");
+            c.play (0);
+            const Out o = renderAll (e, 96000, 128);
+            const float tail = std::fabs (o.l[95000]);
+            if (on) CHECK (tail < 1e-3f, "DC removed from the output");
+            else CHECK (std::fabs (tail - 0.5f * 0.70710678f) < 1e-5f, "without the protection levels are exact");
+        }
+    }
+}
+
 int main (int argc, char** argv)
 {
     if (argc >= 3 && std::string (argv[1]) == "soak") { soak (std::atoi (argv[2])); return 0; }
 #ifdef _WIN32
     timeBeginPeriod (1); // 1 ms sleeps for the paced threads in the stress tests
 #endif
+    std::setvbuf (stdout, nullptr, _IONBF, 0); // unbuffered: a crash still shows how far the run got
     testBlockIndependence();
     testSampleAccurate();
     testSwapContinuity();
@@ -806,6 +859,7 @@ int main (int argc, char** argv)
     testDenormals();
     testSmoothing();
     testSwitchesClickFree();
+    testBadOutputGuard();
     std::printf (gFailed == 0 ? "ALL PASSED\n" : "%d FAILED\n", gFailed);
     return gFailed == 0 ? 0 : 1;
 }
