@@ -1,6 +1,6 @@
 # Edit MIDI notes
 
-Compose and save MIDI note data in the development Music Studio. You can create, select, move, resize and delete notes and change their velocity. **These notes do not make sound yet. MIDI playback, instruments, recording and mix export are unavailable.**
+Compose and save MIDI note data in the development Music Studio. You can create, select, move, resize and delete notes and change their velocity. **Notes play and export through the built-in instrument; see [Hear and export MIDI](instruments.md) for what it supports.**
 
 ## Use it
 
@@ -19,7 +19,7 @@ While the note grid or a note has focus: Insert adds; Left/Right moves120ticks; 
 
 Use the **Note list** for paged checkbox selection, then the Inspector for keyboard edits. Pitch is0–127, velocity1–127, and notes must stay within the clip. If one selected note would cross a boundary, the entire edit is refused; move/resize less or change the selection. A changed-document message means the earlier edit was discarded safely; select the current notes and retry.
 
-Dense views draw at most1024 visible notes and show a notice. All notes remain saved and reachable in the note list. Coincident notes can overlap; use that list to select each individually. This checkpoint has a fixed grid and clip length, no note audition or instrument routing. MIDI/instrument/drum clips already in a supported file can be selected, but only a MIDI data track is created here. Detached piano-roll windows are unavailable.
+Dense views draw at most1024 visible notes and show a notice. All notes remain saved and reachable in the note list. Coincident notes can overlap; use that list to select each individually. This checkpoint has a fixed grid and clip length and no note audition. MIDI/instrument/drum clips already in a supported file can be selected, but only a MIDI data track is created here. Detached piano-roll windows are unavailable.
 
 ## Interface levels and evidence
 

@@ -32,6 +32,10 @@ Audio thread = `Engine::render` and everything it calls (`renderBlock`, `renderS
 How it is checked: `rt_test` fails if `render()` allocates (counting `operator new` while `RtGuard` is active; covers rendering, command application, looping and crossfades). Locks, I/O and unbounded loops are checked by review against the list above; add the file/function to this list when new code joins the callback.
 
 
+## Service capabilities (spawn flags)
+
+`--test-hooks` enables virtual MIDI test devices, midiTestRead, manual null clock and test recording (tests only). `--instruments` is the product capability for the built-in instrument path (instrumentPrepare/Activate/Retire/Status and `renderOffline.instruments`); Main passes it when Music Studio is on and it does not enable any test device. Without either, those messages answer "instruments are off".
+
 ## Module contract (EN-2)
 
 Ownership: native real-time audio maintainers. Public boundary: versioned shared audio protocol via the main audio client; entry points Main.cpp/RtEngine.h and bounded MIDI queue/handoff. Permitted dependencies: internal native core, JUCE and reviewed native support. Forbidden: renderer/UI imports, profile keys/files, blocking broker work in the callback. Product controls/decoder threads resolve inputs; no ambient profile authority.

@@ -1,6 +1,6 @@
 # User help
 
-Development MIDI composition: [Piano roll](music/piano-roll.md) and [first MIDI phrase](tutorials/first-midi-phrase.md). These edit/save data only; MIDI playback and recording remain unavailable.
+Development MIDI composition: [Piano roll](music/piano-roll.md) and [first MIDI phrase](tutorials/first-midi-phrase.md). MIDI tracks play and export through the built-in instrument ([Hear and export MIDI](music/instruments.md)); MIDI recording remains unavailable.
 
 Development controller data: [Controller lane and event list](music/controllers.md), including bounded SysEx7 payload editing. No native output, recording, MIDI2 or MPE is claimed.
 
