@@ -1565,13 +1565,13 @@ button.link:hover {
   font-size: var(--font-sm);
 }
 
-.modal.security .field {
+.security.field {
   display: flex;
   align-items: center;
   gap: 8px;
   margin: 8px 0;
 }
-.modal.security .field > span:first-child {
+.security.field > span:first-child {
   width: 150px;
 }
 .security-form {
@@ -1580,34 +1580,30 @@ button.link:hover {
 .security-form .primary {
   margin: 4px 0 0;
 }
-.modal.security code {
+.securitycode {
   font-size: var(--font-xs);
 }
-.modal.security {
-  max-height: 88vh;
-  overflow-y: auto;
-}
-.modal.security h3 {
+.securityh3 {
   margin-top: 16px;
 }
-.modal.security .tabs {
+.security.tabs {
   margin-bottom: 10px;
 }
-.modal.security .security-form input:not([type='checkbox']):not([type='radio']),
-.modal.security .security-form select {
+.security.security-form input:not([type='checkbox']):not([type='radio']),
+.security.security-form select {
   width: 100%;
 }
-.modal.security .security-form > input {
+.security.security-form > input {
   display: block;
   margin: 6px 0;
 }
-.modal.security .row {
+.security.row {
   margin-top: 6px;
 }
-.modal.security .row .primary {
+.security.row .primary {
   margin: 0;
 }
-.modal.security .check {
+.security.check {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -1634,7 +1630,7 @@ button.link:hover {
   border-radius: 8px;
   text-align: center;
 }
-.modal.security .recovery-key code {
+.security.recovery-key code {
   font-size: 16px; /* design-check-allow: intentional non-token size (icon/badge/hero text) */
   letter-spacing: 1px;
   user-select: all;

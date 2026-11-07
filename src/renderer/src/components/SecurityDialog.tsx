@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Dialog } from '../ui/Dialog'
 import { ActivityTab, AccessTab, DecoyTab, OverviewTab } from './SecurityExtras'
 import type { LockMode, RetryAction, RetryPolicy, SecurityResult, SecurityState, WipeScope } from '../../../shared/types'
 
@@ -99,9 +100,8 @@ export function SecurityDialog({ state, onClose, tabs = Object.keys(TAB_LABELS) 
   const locked = gated && hasLock && !open
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal security" onClick={(e) => e.stopPropagation()}>
-        <h2>Security</h2>
+    <Dialog title="Security" size="L" onClose={onClose} actions={<button onClick={onClose}>Done</button>}>
+      <div className="security">
         {note && <p className="muted small">{note}</p>}
         <div className="tabs">
           {tabs.map((t) => (
@@ -180,12 +180,8 @@ export function SecurityDialog({ state, onClose, tabs = Object.keys(TAB_LABELS) 
         )}
 
         {message && <div className={message.ok ? 'note' : 'lock-error'}>{message.text}</div>}
-
-        <div className="modal-actions">
-          <button onClick={onClose}>Done</button>
-        </div>
       </div>
-    </div>
+    </Dialog>
   )
 }
 
