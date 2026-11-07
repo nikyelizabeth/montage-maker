@@ -120,5 +120,21 @@ static void testSourceHost()
         auto back=slot.unpublish();CHECK(back==r.host&&!slot.published()&&slot.controlHost()==nullptr,"unpublish returns the host after the callback leaves");
         const auto clock=r.signal->outputClock();bool again=true;r.span(64,64,&again);CHECK(!again&&r.signal->outputClock()==clock&&r.a->sourceState()==SourceState::HostMuted,"unpublished host is muted and no longer touches the Handoff");
     }
+    {   // checkpoint 5 parity: the same score through a private Handoff + SourceHost is block-size independent and equals direct DSP (offline == live chunking)
+        constexpr int total=7680;std::vector<Event> score;
+        for(int i=0;i<12;++i){score.push_back(ev(int64_t(i)*600+17,Kind::NoteOn,uint8_t(48+i*3),47));score.push_back(ev(int64_t(i)*600+17,Kind::NoteOn,uint8_t(52+i),48));score.push_back(ev(int64_t(i)*600+350,Kind::NoteOff,uint8_t(48+i*3),47));}
+        score.push_back(ev(5000,Kind::NoteOff,52,48));std::stable_sort(score.begin(),score.end(),[](const Event& a,const Event& b){return a.sample<b.sample;});
+        const auto run=[&](int block){Rig r;Buffer all(total);size_t pushed=0;
+            for(int at=0;at<total;at+=block){while(pushed<score.size()&&score[pushed].sample<at+block){CHECK(r.signal->pushBatch(&score[pushed],1),"parity push");++pushed;}
+                const auto part=r.span(block,block);std::copy(part.l.begin(),part.l.begin()+block,all.l.begin()+at);std::copy(part.r.begin(),part.r.begin()+block,all.r.begin()+at);}
+            CHECK(r.signal->consumedEvents()==score.size()&&r.host->stats().refusals==0,"parity run consumed the whole score once");return all;};
+        const auto base=run(64);bool audible=false;for(int i=0;i<total;++i)audible=audible||base.l[size_t(i)]!=0;CHECK(audible,"parity baseline is audible");
+        for(int block:{128,480,512})
+        {
+            const auto out=run(block);bool same=true;
+            for(int i=0;i<total;++i)same=same&&std::abs(out.l[size_t(i)]-base.l[size_t(i)])<1.0e-6f&&std::abs(out.r[size_t(i)]-base.r[size_t(i)])<1.0e-6f;
+            CHECK(same,"host output identical across device block sizes 64/128/480/512");
+        }
+    }
     std::puts("PASS test-only source host: single Handoff consumer per span, per-track fan-out, panic on false ownership, no re-dispatch on splits (no service/Main caller)");
 }

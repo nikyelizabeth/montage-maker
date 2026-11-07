@@ -437,7 +437,7 @@ test('instrument host protocol (DAW-D8c cp4): test-hooks only, authenticated lif
     assert.match((await s.req({ type: 'instrumentPrepare', tracks: [{ id: 'missing', track: 7 }] })).error ?? '', /unknown graph track/)
     assert.equal((await s.req({ type: 'instrumentStatus' })).result!['state'], 'none', 'a refused prepare leaves nothing behind')
     const prepared = await s.req(prepare)
-    assert.ok(prepared.ok, prepared.error)
+    assert.ok(prepared.ok, prepared.error ?? '')
     assert.equal(prepared.result!['state'], 'prepared')
     assert.match((await s.req(prepare)).error ?? '', /already exists/)
     // prepared but not active: the old Handoff path still owns the clock and hardware events
@@ -452,7 +452,7 @@ test('instrument host protocol (DAW-D8c cp4): test-hooks only, authenticated lif
     assert.equal((await s.req({ type: 'instrumentStatus' })).result!['state'], 'none')
     assert.ok((await s.req(prepare)).ok)
     const active = await s.req({ type: 'instrumentActivate' })
-    assert.ok(active.ok, active.error)
+    assert.ok(active.ok, active.error ?? '')
     assert.equal(active.result!['state'], 'active')
     const clock = Number((await s.req({ type: 'midiStatus' })).result!['clock'])
     assert.ok((await s.req({ type: 'midiBatch', events: [{ ...note(clock, 10, 'noteOn'), track: 7 }, { ...note(clock, 11, 'noteOn'), track: 9 }, { ...note(clock + 1, 12, 'pitchBend'), track: 7 }] })).ok)
