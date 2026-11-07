@@ -1,4 +1,5 @@
-// Test-only native host (DAW-D8c). No Main/protocol/service/UI includes this header.
+// Native instrument host (DAW-D8c). Main.cpp links it (checkpoint 2b) but DORMANT: nothing publishes a host
+// until the authenticated instrumentPrepare/Activate path (checkpoint 4); no protocol/UI includes it.
 // ONE SourceHost is the single Handoff consumer/global-clock owner for a device span: dispatch()
 // runs once per span BEFORE rt.render and fans events out by track to fixed mailboxes.
 // Sources never touch the Handoff. Live mode is transport independent (locate/loop/stop splits
@@ -220,6 +221,8 @@ public:
         }
         return std::move (owner);
     }
+    // Control thread only: the owned host (null if none published). Valid until unpublish() returns it.
+    SourceHost* controlHost() const noexcept { return owner.get(); }
     bool published() const noexcept { return ptr.load (std::memory_order_acquire) != nullptr; }
 };
 }

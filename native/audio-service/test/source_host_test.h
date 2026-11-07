@@ -116,7 +116,8 @@ static void testSourceHost()
         CHECK(!slot.unpublish(std::chrono::milliseconds(50)),"unpublish waits for a callback still inside and does not release the host");
         CHECK(!slot.with([&](SourceHost&){ran=true;})&&!ran,"new callbacks no longer see the host once unpublished");
         release=true;cb.join();
-        auto back=slot.unpublish();CHECK(back==r.host&&!slot.published(),"unpublish returns the host after the callback leaves");
+        CHECK(slot.controlHost()==r.host.get(),"control side sees the published host (cancel funnel target)");
+        auto back=slot.unpublish();CHECK(back==r.host&&!slot.published()&&slot.controlHost()==nullptr,"unpublish returns the host after the callback leaves");
         const auto clock=r.signal->outputClock();bool again=true;r.span(64,64,&again);CHECK(!again&&r.signal->outputClock()==clock&&r.a->sourceState()==SourceState::HostMuted,"unpublished host is muted and no longer touches the Handoff");
     }
     std::puts("PASS test-only source host: single Handoff consumer per span, per-track fan-out, panic on false ownership, no re-dispatch on splits (no service/Main caller)");

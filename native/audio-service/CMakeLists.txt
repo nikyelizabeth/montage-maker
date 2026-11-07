@@ -83,6 +83,9 @@ set_target_properties(mm_synth_test PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
     OUTPUT_NAME "mm-synth-test")
 
+# Manager ruling 2026-11-06: mm_audio_service includes SourceHost.h macro-OFF. MM_SYNTH_TEST_ADAPTER only adds the
+# inline member PolySynth::renderTestBlock (no members/layout change) and is defined solely for mm_synth_test, a
+# separate program, so no program ever contains both definitions.
 # Normal API assertions are a separate, unlinked compile-only target. Linking
 # macro-on and macro-off PolySynth/Queue definitions into one program violates ODR.
 add_library(mm_synth_api_check OBJECT test/synth_api_test.cpp)

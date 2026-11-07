@@ -25,6 +25,7 @@
 #include "MidiHandoff.h"
 #include "MidiPortInput.h"
 #include "MidiOutputManager.h"
+#include "SourceHost.h"
 
 #include <algorithm>
 #include <atomic>
@@ -965,7 +966,7 @@ public:
         selectedMidiInputs = std::move (wanted);
         for (auto it = midiInputs.begin(); it != midiInputs.end();)
             if (! it->second->isOpen() && ! it->second->hasPending() && selectedMidiInputs.count (it->first) == 0) it = midiInputs.erase (it); else ++it;
-        midi.cancel();
+        cancelMidi();
         return {};
     }
     void pollMidiInputs()
@@ -979,10 +980,35 @@ public:
             auto& input = *pair.second;
             bool present = testHooks && pair.first == "mm-test-midi-input";
             for (const auto& d : devices) if (d.identifier == pair.first) present = true;
-            if (input.isOpen() && (! present || input.isInterrupted())) { input.disconnect(); midi.cancel(); }
+            if (input.isOpen() && (! present || input.isInterrupted())) { input.disconnect(); cancelMidi(); }
         }
     }
     mmmidi::Handoff midi;
+    // DAW-D8c checkpoint 2b: the optional instrument SourceHost. DORMANT: nothing publishes a host yet (the
+    // authenticated instrumentPrepare/Activate path is checkpoint 4). With no host published the callback runs
+    // exactly the old midi.process path. Control thread only, except HostSlot::with() in the audio callback.
+    mmsynth::HostSlot instrumentHost;
+    // The ONLY authorized MIDI cancel funnel (Stop/locate/device change/close). With a host published it bumps the
+    // generation AND publishes it as the expected owner so sources panic and rebind once instead of latching muted.
+    void cancelMidi() noexcept
+    {
+        if (auto* host = instrumentHost.controlHost()) host->cancelMidi(); else midi.cancel();
+    }
+    // Control thread. Builds a host over this engine's own Handoff (non-owning alias: the Engine owns its lifetime and
+    // the slot is always unpublished before teardown). Returns null and sets error when unavailable.
+    std::shared_ptr<mmsynth::SourceHost> createInstrumentHost (mmrt::Engine& graph, std::string& error)
+    {
+        return mmsynth::SourceHost::create (graph, std::shared_ptr<mmmidi::Handoff> (std::shared_ptr<void>(), &midi), midi.generation(), error);
+    }
+    bool publishInstrumentHost (std::shared_ptr<mmsynth::SourceHost> host) { return instrumentHost.publish (std::move (host)); }
+    // Unpublish (mute), wait for any callback still inside the host, then reclaim retired graph storage.
+    bool retireInstrumentHost (mmrt::Controller& ctl)
+    {
+        if (! instrumentHost.controlHost()) return true;
+        auto host = instrumentHost.unpublish();
+        if (! host) return false; // a callback is still inside: host stays owned and muted; retry
+        host.reset(); ctl.reclaim(); return true;
+    }
     mmmidi::OutputManager midiOutputs { midi, hostNowNs };
     mmrt::ClockSnap midiOutputAnchor;
     std::atomic<int> midiOutputLatency { 0 };
@@ -1453,7 +1479,7 @@ public:
 
     void close (bool keepChoice)
     {
-        midi.cancel();
+        cancelMidi();
         if (device != nullptr)
         {
             device->stop();
@@ -1641,7 +1667,11 @@ public:
         {
             const int m = std::min (mmrt::kMaxBlock, n - off);
             const auto midiBlockNs = midiCallbackNs + int64_t (double (off) * 1000000000.0 / sr);
-            midi.process (m, testHooks, [&] (const mmmidi::Event& event, int offset) noexcept { midiOutputs.enqueue (event, int64_t (offset) + midiOutputLatency.load (std::memory_order_relaxed), midiBlockNs, sr); });
+            auto hardware = [&] (const mmmidi::Event& event, int offset) noexcept { midiOutputs.enqueue (event, int64_t (offset) + midiOutputLatency.load (std::memory_order_relaxed), midiBlockNs, sr); };
+            // One Handoff consumer per chunk: the published host (instrument tracks to sources, the rest to the same
+            // hardware path) or, with no host, exactly the previous midi.process call.
+            if (! instrumentHost.with ([&] (mmsynth::SourceHost& host) noexcept { host.dispatch (m, testHooks, hardware); }))
+                midi.process (m, testHooks, hardware);
             rt->render (mixL, mixR, m);
             if (capOn.load (std::memory_order_acquire))
                 for (int i = 0; i < m && capN < capL.size(); ++i) { capL[capN] = mixL[i]; capR[capN] = mixR[i]; ++capN; } // buffers sized in captureStart
@@ -2114,7 +2144,7 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording)
             else if (req.action == "stop") e = ctl.stop (req.atSample);
             else if (req.action == "locate") e = ctl.locate (req.position, req.atSample);
             else e = ctl.setLoop (req.loopStart, req.loopEnd, req.flag, req.atSample);
-            if (e.empty() && (req.action == "stop" || req.action == "locate")) engine.midi.cancel();
+            if (e.empty() && (req.action == "stop" || req.action == "locate")) engine.cancelMidi();
             reply = e.empty() ? replyOk (req.id, engineState (*rt, ctl, engine)) : replyError (req.id, e);
         }
         else if (req.type == "midiOutputSelect")
@@ -2186,7 +2216,7 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording)
                     else if (req.type == "midiInputInject" && ! input.isOpen()) reply = replyError (req.id, "test MIDI input is closed");
                     else
                     {
-                        if (req.type == "midiInputDisconnect") { input.disconnect(); engine.midi.cancel(); }
+                        if (req.type == "midiInputDisconnect") { input.disconnect(); engine.cancelMidi(); }
                         else for (const auto& bytes : req.midiTestMessages)
                         {
                             const juce::MidiMessage message (bytes.data(), (int) bytes.size(), juce::Time::getMillisecondCounterHiRes() / 1000.0);
@@ -2252,7 +2282,7 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording)
         }
         else if (req.type == "midiCancel")
         {
-            engine.midi.cancel();
+            engine.cancelMidi();
             reply = replyOk (req.id, engine.midiStatusJson());
         }
         else if (req.type == "midiStatus")
