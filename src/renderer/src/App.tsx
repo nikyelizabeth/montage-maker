@@ -1479,6 +1479,8 @@ export default function App(): React.JSX.Element {
     }
   }
   const uiSync = useRef<UiSync | null>(null)
+  // Declared before the early returns below (hooks must not be conditional). Used by toggleFocusMode (SE-7).
+  const focusSaved = useRef<Partial<Record<string, FocusSnapshot>>>({})
   useEffect(() => {
     const ui = startUiSync({ run: (n, a) => uiRun.current(n, a), setScenes: setSelectedScenes, setPanel: setSelectedPanel })
     uiSync.current = ui
@@ -1582,7 +1584,6 @@ export default function App(): React.JSX.Element {
     : [{ label: 'No recent projects', disabled: true }]
   const setAllSections = (open: boolean): void => setModeLayout({ sections: Object.fromEntries(SECTION_IDS.map((id) => [id, open])) })
   // Focus mode (SE-7): hides the side/lower regions and the mixer; the snapshot is view state per mode, restored exactly on the second press.
-  const focusSaved = useRef<Partial<Record<string, FocusSnapshot>>>({})
   const toggleFocusMode = (): void => {
     const next = toggleFocus({ hidden: modeLayout.hidden, mixerOpen, saved: focusSaved.current[mode] ?? null })
     focusSaved.current[mode] = next.saved ?? undefined
