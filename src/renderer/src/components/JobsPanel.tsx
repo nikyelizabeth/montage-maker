@@ -2,7 +2,7 @@ import { memo, useCallback, useEffect, useState } from 'react'
 import { BackgroundControls } from './BackgroundControls'
 import { EmptyState } from './EmptyState'
 import { JOBS_ARCHIVE_EMPTY, JOBS_EMPTY } from '../../../shared/emptyStates'
-import { ErrorNotice, ProgressBar } from '../ui'
+import { Button, ErrorNotice, ProgressBar } from '../ui'
 import { PerfStrip } from './PerfStrip'
 import { PopOutButton } from './PopOut'
 import { ConfirmDialog, DeleteOutputsDialog } from './JobsCleanup'
@@ -194,21 +194,21 @@ const JobRow = memo(function JobRow({
       )}
       <div className="job-actions">
         {job.needsCpu && (
-          <button
-            className="primary"
+          <Button
+            kind="primary"
             title="Carry on with the CPU encoder instead. Finished work is kept; only what used the failed encoder is redone."
             onClick={() => window.api.jobs.continueOnCpu(job.id)}
           >
             Continue on CPU
-          </button>
+          </Button>
         )}
         {job.status === 'running' && (
-          <button
+          <Button
             title={job.type === 'convert' ? 'Stops after the files currently being converted. Resume carries on from there.' : 'Pauses the job; Resume carries on from there.'}
             onClick={() => window.api.jobs.pause(job.id)}
           >
             Pause
-          </button>
+          </Button>
         )}
         {job.spacePaused && job.status === 'paused' && (
           <button
@@ -227,9 +227,9 @@ const JobRow = memo(function JobRow({
           </button>
         )}
         {active && (
-          <button className="danger" title="Stops the job for good; it can't be resumed afterwards. Use Pause to continue later." onClick={() => window.api.jobs.cancel(job.id)}>
+          <Button kind="danger" title="Stops the job for good; it can't be resumed afterwards. Use Pause to continue later." onClick={() => window.api.jobs.cancel(job.id)}>
             Cancel
-          </button>
+          </Button>
         )}
         {!active && !gone && (job.failed > 0 || job.status === 'failed') && (
           <button
