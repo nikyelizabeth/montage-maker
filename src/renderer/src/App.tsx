@@ -325,7 +325,8 @@ export default function App(): React.JSX.Element {
     const offLoad = store.onLoad((p, filePath) => {
       void window.api.workspace.projectLoaded(!!filePath || p.media.length > 0)
       // A new/opened/closed project ends any MIDI take: main bumps its project generation (DAW-D3 cp1c3). Failure is harmless.
-      void Promise.resolve(window.api.audio.midiCapture({ action: 'projectChanged' })).catch(() => undefined)
+      // When it has settled, the music transport re-checks for finished takes of this project that were never placed.
+      void Promise.resolve(window.api.audio.midiCapture({ action: 'projectChanged' })).catch(() => undefined).then(() => window.dispatchEvent(new Event('mm:midi-project-changed')))
     })
     return () => {
       off()

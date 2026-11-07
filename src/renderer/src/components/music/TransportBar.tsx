@@ -121,11 +121,15 @@ export function TransportBar({ sampleRate, engineReady, midiTrackIds = [] }: { s
   useEffect(() => {
     if (midiTrackIds.length === 0) return
     let live = true
-    void midiCapture({ action: 'unplaced' }).then((r) => {
-      const list = (r as { unplaced?: { id: string; complete: boolean; locked: boolean }[] }).unplaced
-      if (live && r.ok && Array.isArray(list)) setRecoverable(list.filter((t) => t.complete && !t.locked).map((t) => t.id))
-    }).catch(() => undefined)
-    return () => { live = false }
+    const scan = (): void => {
+      void midiCapture({ action: 'unplaced' }).then((r) => {
+        const list = (r as { unplaced?: { id: string; complete: boolean; locked: boolean }[] }).unplaced
+        if (live && r.ok && Array.isArray(list)) setRecoverable(list.filter((t) => t.complete && !t.locked).map((t) => t.id))
+      }).catch(() => undefined)
+    }
+    scan()
+    window.addEventListener('mm:midi-project-changed', scan)
+    return () => { live = false; window.removeEventListener('mm:midi-project-changed', scan) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [midiTrackIds.length > 0])
   const placeRecovered = async (): Promise<void> => {
