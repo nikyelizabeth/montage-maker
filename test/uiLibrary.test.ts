@@ -5,7 +5,7 @@ import { createElement as h } from 'react'
 import { renderToStaticMarkup as html } from 'react-dom/server'
 import {
   Button, IconButton, Switch, Checkbox, RadioGroup, Tabs, SegmentedControl, Dialog, Badge, ProgressBar, ErrorNotice, CounterDisplay,
-  rovingIndex, tipText, stepValue
+  TextField, SearchField, Select, Slider, Section, InspectorRow, ListRow, Tooltip, ToastStack, rovingIndex, tipText, stepValue
 } from '../src/renderer/src/ui/index'
 
 test('Button states: disabled, loading (busy, blocked), selected (pressed), error, kinds', () => {
@@ -75,6 +75,34 @@ test('Dialog: labelled modal; ProgressBar/ErrorNotice/Counter expose roles', () 
   assert.match(html(h(ErrorNotice, { title: 'Failed' })), /role="alert"/)
   assert.match(html(h(CounterDisplay, { label: 'Time', value: '00:01' })), /aria-label="Time 00:01"/)
   assert.match(html(h(Badge, { tone: 'ok', children: 'Saved' })), /ui-tone-ok/)
+})
+
+test('fields: labels are linked, errors set aria-invalid and are described, slider exposes valuetext', () => {
+  const t = html(h(TextField, { label: 'Name', value: 'a', onChange: () => {}, error: 'Required' }))
+  const id = /<input[^>]*?\sid="([^"]+)"/.exec(t)?.[1]
+  assert.ok(id, t)
+  assert.ok(t.includes(`for="${id}"`), t)
+  assert.ok(t.includes(`aria-describedby="${id}-note"`), t)
+  assert.match(t, /aria-invalid="true"/)
+  assert.match(html(h(SearchField, { label: 'Search clips', value: '', onChange: () => {} })), /type="search"[^>]*aria-label="Search clips"|aria-label="Search clips"[^>]*type="search"/)
+  const s = html(h(Select, { label: 'Quality', value: 'hi', options: [{ value: 'hi', label: 'High' }, { value: 'lo', label: 'Low', disabled: true }], onChange: () => {} }))
+  assert.match(s, /<select[^>]*>/)
+  assert.match(s, /<option value="lo" disabled="">/)
+  const sl = html(h(Slider, { label: 'Volume', value: -6, min: -60, max: 12, format: (v: number) => `${v.toFixed(1)} dB`, onChange: () => {} }))
+  assert.match(sl, /aria-valuetext="-6.0 dB"/)
+  assert.match(sl, /<output[^>]*>-6.0 dB<\/output>/)
+})
+
+test('layout and popups: Section toggles expose aria-expanded, ListRow is a button only when clickable, toasts announce', () => {
+  assert.match(html(h(Section, { title: 'Audio', children: 'x' })), /aria-expanded="true"/)
+  assert.doesNotMatch(html(h(Section, { title: 'Audio', defaultOpen: false, children: 'x' })), /ui-section-body/)
+  assert.match(html(h(ListRow, { onClick: () => {}, selected: true, children: 'a' })), /<button[^>]*aria-pressed="true"/)
+  assert.match(html(h(ListRow, { children: 'a' })), /^<div/)
+  assert.match(html(h(InspectorRow, { label: 'Gain', children: 'c' })), /Gain/)
+  const toasts = html(h(ToastStack, { items: [{ id: '1', text: 'Failed', tone: 'error' }, { id: '2', text: 'Saved', tone: 'ok' }], onDismiss: () => {} }))
+  assert.match(toasts, /role="alert"/)
+  assert.match(toasts, /role="status"/)
+  assert.match(html(h(Tooltip, { text: 'Play', shortcut: 'Space', children: h('span', {}, 'x') })), /ui-tooltip-anchor/)
 })
 
 test('raw-value lint: ui.css uses tokens only (no colour literals, no px except 0)', () => {
