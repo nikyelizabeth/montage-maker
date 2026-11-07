@@ -253,6 +253,12 @@ export const TRACK_COLORS: readonly { hex: string; name: string }[] = [
   { hex: '#e5484d', name: 'Red' }, { hex: '#f76b15', name: 'Orange' }, { hex: '#f5d90a', name: 'Yellow' }, { hex: '#30a46c', name: 'Green' },
   { hex: '#12a594', name: 'Teal' }, { hex: '#0090ff', name: 'Blue' }, { hex: '#6e56cf', name: 'Violet' }, { hex: '#d6409f', name: 'Pink' }
 ]
+/** Colour-blind-safe strip colours (Okabe-Ito set plus white; min pairwise distance under protan/deutan simulation is tested). Settings > Accessibility; same count as TRACK_COLORS. */
+export const TRACK_COLORS_CB: readonly { hex: string; name: string }[] = [
+  { hex: '#d55e00', name: 'Vermillion' }, { hex: '#e69f00', name: 'Orange' }, { hex: '#f0e442', name: 'Yellow' }, { hex: '#009e73', name: 'Bluish green' },
+  { hex: '#56b4e9', name: 'Sky blue' }, { hex: '#0072b2', name: 'Blue' }, { hex: '#cc79a7', name: 'Reddish purple' }, { hex: '#ffffff', name: 'White' }
+]
+export const trackPalette = (colorBlindSafe: boolean | undefined): readonly { hex: string; name: string }[] => (colorBlindSafe ? TRACK_COLORS_CB : TRACK_COLORS)
 export const TRACK_ICONS: readonly { id: string; glyph: string; name: string }[] = [
   { id: 'mic', glyph: '🎤', name: 'Microphone' }, { id: 'guitar', glyph: '🎸', name: 'Guitar' }, { id: 'keys', glyph: '🎹', name: 'Keys' },
   { id: 'drums', glyph: '🥁', name: 'Drums' }, { id: 'bass', glyph: '🎻', name: 'Bass' }, { id: 'vocal', glyph: '🗣', name: 'Voice' },

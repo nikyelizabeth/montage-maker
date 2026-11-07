@@ -56,6 +56,8 @@ export interface Appearance {
   reduceMotion?: boolean
   /** Settings > Accessibility: UI scale in percent (80-200); absent = 100. */
   uiScale?: number
+  /** Settings > Accessibility: offer the colour-blind-safe track colours. Absent = standard palette. */
+  colorBlindTracks?: boolean
 }
 
 export const UI_SCALE_MIN = 80
@@ -223,7 +225,8 @@ export function cleanAppearance(v: unknown): Appearance {
     ...(custom ? { custom } : {}),
     ...(isDawStyle(o['daw']) && o['daw'] !== 'mirage' ? { daw: o['daw'] } : {}),
     ...(typeof o['reduceMotion'] === 'boolean' ? { reduceMotion: o['reduceMotion'] } : {}),
-    ...(uiScale ? { uiScale } : {})
+    ...(uiScale ? { uiScale } : {}),
+    ...(o['colorBlindTracks'] === true ? { colorBlindTracks: true } : {})
   }
 }
 

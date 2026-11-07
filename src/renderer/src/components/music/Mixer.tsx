@@ -4,7 +4,7 @@ import { MASTER_OUTPUT, MAX_GAIN_DB, MIN_GAIN_DB, OUTPUT_TARGET_TYPES, SEND_TRAC
 import { Button } from '../../ui'
 import { stripArm } from '../../../../shared/music/recording'
 import { useRecStrips } from '../../store/recStrips'
-import { dbLabel, panLabel, parseDbInput, parsePanInput, TRACK_COLORS, TRACK_ICONS, trackIconGlyph } from '../../../../shared/musicUi'
+import { dbLabel, panLabel, parseDbInput, parsePanInput, trackPalette, TRACK_ICONS, trackIconGlyph } from '../../../../shared/musicUi'
 import { groupGains } from '../../../../shared/mixerFeel'
 import { stripHiddenReason } from '../../../../shared/mixerView'
 import { FADER_HEIGHT_MAX, FADER_HEIGHT_MIN, FADER_HEIGHT_STEP } from '../../../../shared/mixerView'
@@ -277,7 +277,7 @@ function TrackStrip({ section, track, ordinal, db, selected, folded, pinIndex, n
       {folded ? null : <details className="mx-style" data-testid="mixer-style">
         <summary aria-label={`Colour and icon of ${track.name}`} title="Colour and icon">Style</summary>
         <div role="group" aria-label={`${track.name} colour`} className="mx-swatches">
-          {TRACK_COLORS.map((c) => (
+          {trackPalette(document.documentElement.dataset['colorBlind'] === 'true').map((c) => (
             <button key={c.hex} type="button" data-testid="mixer-color" className="mx-swatch" style={{ background: c.hex }} aria-pressed={track.color === c.hex} aria-label={`${c.name} for ${track.name}`} title={c.name} onClick={() => musicCommand({ op: 'setTrack', id: track.id, color: c.hex })} />
           ))}
           <button type="button" data-testid="mixer-color-clear" className="mx-swatch-clear" aria-label={`Default colour for ${track.name}`} onClick={() => musicCommand({ op: 'setTrack', id: track.id, color: null })}>×</button>

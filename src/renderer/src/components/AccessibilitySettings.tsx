@@ -39,6 +39,18 @@ export function AccessibilitySettings({ ui, onChange }: Props): React.JSX.Elemen
           ))}
         </select>
       </label>
+      <label className="field">
+        <input
+          type="checkbox"
+          data-testid="color-blind-pref"
+          checked={a.colorBlindTracks === true}
+          onChange={(e) => {
+            const { colorBlindTracks: _c, ...rest } = a
+            onChange({ ...ui, appearance: e.target.checked ? { ...rest, colorBlindTracks: true } : rest })
+          }}
+        />
+        <span>Colour-blind-safe track colours</span>
+      </label>
       <p className="hint">Each profile keeps its own choice. The Preview and your exports are never changed by these settings.</p>
     </section>
   )

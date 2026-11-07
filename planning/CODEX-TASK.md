@@ -3,7 +3,8 @@ Last commit: see git log (cp4b)
 Done: cp4a (friendlyError + 11 tests), cp4b (ErrorNotice accepts error + onFix), cp4c (JobsPanel), cp4d (ConvertView, JobsCleanup, LibraryBackup, AudioDeviceSetup use ErrorNotice; unknown errors show raw text; typecheck ok). HomePage lock-error left as is (intentional password messages).
 cp5 (Home Recent uses EmptyState RECENT_EMPTY; Library/Jobs/Timeline already did; Library no-results already has Clear button; no Templates list exists yet; screenshots not taken).
 cp3 partial: Preferences > Accessibility has Reduce motion (follow Windows/on/off) + UI scale 80-200% (CSS zoom on root, per profile appearance); tests pass, no screenshots yet. Colour-blind track palette NOT done.
-Next action: cp3 remainder (colour-blind palette + screenshots 80/150/200%), cp1 keyboard-walk test, cp2 axe-core (needs npm install axe-core, MIT, record in docs/DEPENDENCIES.md), then cp6 report
+cp3 colour-blind track palette DONE (Okabe-Ito+white, Accessibility checkbox, Mixer uses it, test/track-palette-cb.test.ts passes protan/deutan sim).
+Next action: cp3 screenshots 80/150/200% (optional), cp1 keyboard-walk test, cp2 axe-core (needs npm install axe-core, MIT, record in docs/DEPENDENCIES.md), then cp6 report
 Failing: none
 Files in progress (uncommitted): none
 
