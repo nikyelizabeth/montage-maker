@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-07 by Claude)
-Last commit: see git log (cp2 part 2: RelinkDialog, TitlesDialog)
-Done: cp1, cp2 partial (AssignDialog, RelinkDialog, TitlesDialog migrated to ui/Dialog)
-Next action: cp2 - continue migrating legacy `.modal-backdrop` dialogs one file at a time (remaining: App.tsx x2, ConvertView, ExportSetup, HomePage x2, InstallUpdateFlow, LayoutDesigner, LibraryView, PerformanceDialog, PreferencesDialog, ProfileManagerDialog, SetupWizard x2, SmartPanel, SecurityDialog, ThumbnailDialog, UpdateNotice x2), keeping CommandSearch and Thumb.tsx as variants.
+Last commit: see git log (cp2 part 4: UpdateNotice x2)
+Done: cp1, cp2 partial (Assign, Relink, Titles, Suggestions, Preferences, UpdateNotice migrated to ui/Dialog)
+Next action: cp2 - continue migrating legacy `.modal-backdrop` dialogs one file at a time (remaining: App.tsx x2, ConvertView, ExportSetup, HomePage x2, InstallUpdateFlow, LayoutDesigner, LibraryView, PerformanceDialog, ProfileManagerDialog, SetupWizard x2, SecurityDialog, ThumbnailDialog), keeping CommandSearch and Thumb.tsx as variants.
 Failing: none (typecheck clean; no unit tests cover Relink/Titles)
 Files in progress (uncommitted): none of mine (planning/CODEX-LOG.md, CODEX-TASK.md are runner edits)
 
