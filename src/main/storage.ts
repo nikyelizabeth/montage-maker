@@ -151,6 +151,44 @@ export async function rollingBackupProject(file: string, now = Date.now(), polic
   }
 }
 
+export interface RollingBackupInfo { name: string; time: number; bytes: number; sealed: boolean }
+
+/** Lists the rolling backups of one project, newest first (name is an opaque file name, no project name). */
+export async function listRollingBackups(file: string): Promise<RollingBackupInfo[]> {
+  const dir = rollingBackupsDir()
+  const key = projectKey(file)
+  const out: RollingBackupInfo[] = []
+  for (const n of await readdir(dir).catch(() => [] as string[])) {
+    if (!n.includes(`_${key}.`)) continue
+    const s = await stat(path.join(dir, n)).catch(() => null)
+    if (s?.isFile()) out.push({ name: n, time: s.mtimeMs, bytes: s.size, sealed: n.endsWith('.enc') })
+  }
+  return out.sort((a, b) => b.time - a.time)
+}
+
+/**
+ * Restores a rolling backup as a NEW file beside the project; never overwrites anything. The bytes are
+ * copied verbatim, so a sealed backup stays sealed (no plaintext is ever written). Returns the new path.
+ */
+export async function restoreRollingBackupCopy(file: string, backupName: string): Promise<string> {
+  if (backupName !== path.basename(backupName) || !(await listRollingBackups(file)).some((b) => b.name === backupName)) {
+    throw new Error('That backup does not belong to this project.')
+  }
+  const buf = await readFile(path.join(rollingBackupsDir(), backupName))
+  const ext = path.extname(file)
+  const base = file.slice(0, file.length - ext.length)
+  for (let i = 1; i < 1000; i++) {
+    const target = `${base} (restored${i > 1 ? ` ${i}` : ''})${ext}`
+    try {
+      await writeFile(target, buf, { flag: 'wx' })
+      return target
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e
+    }
+  }
+  throw new Error('Too many restored copies already exist.')
+}
+
 export async function backupProjectFile(file: string): Promise<string | null> {
   const buf = await readFile(file).catch(() => null)
   return buf ? writeBackup(buf, 'project') : null
