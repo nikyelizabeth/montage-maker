@@ -130,7 +130,7 @@ export function PreferencesDialog({ ui, onChange, onRestoreWorkspace, background
             <option value="windowed">Always windowed</option>
           </select>
         </label>
-        <p className="hint">The app never starts fullscreen on its own, so the taskbar stays visible. Leave fullscreen with Esc or F11, the Exit button in the header or the View menu.</p>
+        <p className="hint">The app never starts fullscreen on its own, so the taskbar stays visible. Leave fullscreen with F11, the Exit button in the header or the View menu.</p>
         <Switch
           className="field inline"
           testId="restore-fullscreen-pref"

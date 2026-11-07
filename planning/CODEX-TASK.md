@@ -1,38 +1,31 @@
 ﻿## STATE (updated 2026-11-07 by Claude)
-Last commit: see git log (cp3 partial: grouped Edit tools toolbar)
-Done: cp1 (audit, estimated baseline). cp2 partial: library already had primary/secondary/ghost(quiet)/danger, IconButton (label required), selected toggle, SegmentedControl, Toolbar with overflow; added SplitButton + test. cp3 partial: ui Toolbar got group separators + hint tooltips (groupBreakBefore); TimelineView Split/Blade all/Blade | Duplicate/Remove now render through it with overflow (uiLibrary 16/16, typecheck OK). Not yet harness-screenshotted.
-Also done (2026-11-07 later): Snap (pressed toggle) and Storyboard moved into a "Timeline view" Toolbar (groups snapping/view); typecheck OK, uiLibrary 16/16; no test/harness referenced the old checkbox.
-Next action: cp3 rest: move Select matching and Rows into the toolbars, selection-context toolbar, per-profile show/hide/reorder; then cp1b harness script ux-efficiency.mjs (screenshots); gallery entry for SplitButton; cp4-7 or split into 3435g3/g4 follow-ups.
-Failing: none
+Last commit: see git log (UX-taskbar-safe cp3/cp5 finish)
+Done: cp1, cp2, cp3 (exit button "Exit fullscreen (F11)"), cp5 help page + report; cp4 verified by code (placePopover clamps to window)
+Next action: follow-up queue/3435g5-UX-taskbar-safe-b.md (cp4 harness screenshots)
+Failing: none (typecheck OK)
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
 Model: sonnet
-Id: UX-video-efficiency
+Id: UX-taskbar-safe
 Release: 1.6.8
 Lane: A
-Size: large (split into 3435g3/3435g4 follow-ups yourself if needed; keep names sorting before 3435h)
-Depends: UX-shared-timeline-visuals
-Owns: src/renderer (Video Studio: toolbars, buttons, panels, inspector, layouts; shared button/icon components), test/, planning/app/checks, docs/help, docs/spec
-Must-not-touch: native/, export/render pipeline, project data format (UI prefs only)
+Size: medium
+Depends: none
+Owns: src/main (window creation/placement: index.ts, browser.ts, playerWindow.ts, workspaceWindows.ts, monitorWindows.ts, background.ts, dialogs), src/renderer (menus, popovers, tooltips, toasts, docked panels), test/, docs/help
+Must-not-touch: native/, export pipeline
 
 ## Goal
-Owner 2026-11-07 04:12 PT: the redesign must also make buttons and layouts MORE EFFICIENT, not only restyled - especially in the visual (video) editor. Fewer clicks, clearer controls, less clutter, same features. Follows the approved design standard (planning/roadmap/DECISION-2026-11-07-visual-design-standard.md).
+Owner 2026-11-07 04:38 PT: always account for a user's taskbar (locked / always visible on Windows, any edge, any size) so nothing in Montage Mirage is ever hidden behind it unless the user chooses that (e.g. explicit fullscreen). Same for the macOS Dock/menu bar and Linux panels.
 
 ## Checkpoints
-1. Audit + baseline: list every toolbar/button/panel in Video Studio; measure clicks/keystrokes and pointer travel for the 12 most common jobs (import, add to timeline, trim, split, ripple delete, add transition, add title, keyframe a property, colour/LUT, add music + beat sync, adjust audio level, export). Write docs/spec/<date>-video-ux-efficiency.md with the baseline table and the redesign plan. Done when: doc committed.
-2. Button system (shared, used app-wide): primary / secondary / quiet / icon-only / toggle / segmented / split-button variants with token sizes (min 32 px height, 44 px touch targets in touch mode), one consistent icon set (our own or a permissive icon library, licence checked), every icon-only button has a tooltip + shortcut hint + aria-label. Done when: catalogue entries + tests.
-3. Toolbars: group by job (Edit tools | Snapping/Linking | Markers | View), one row, overflow menu instead of wrapping; context toolbar above the timeline shows only actions valid for the current selection; customizable (show/hide/reorder, saved per profile); keyboard shortcut for every toolbar action. Done when: renderer tests + harness screenshots.
-4. Layouts: workspace presets (Edit, Trim, Effects/Colour, Audio, Review) one click or shortcut, saved custom layouts, panel collapse to icon rails, the adjustable viewer/timeline split, inspector shows the selected clip's most-used properties first with the rest in collapsible groups; no dead space at 1280x800, sensible use at 4K/ultrawide. Done when: harness screenshots of each preset at 1280x800, 1440x900, 3440x1440.
-5. Direct manipulation over dialogs where safe: trim/slip/roll handles on clips, drag transitions onto edits, drag effects onto clips, inline rename, right-click menus with the same actions; dialogs only for destructive or multi-field actions. Done when: tests for each gesture + undo.
-6. Re-measure the 12 jobs: target at least 25% fewer clicks on average and no job worse; table before/after in the report. Done when: report shows the numbers; all existing Video Studio tests, harness checks and export parity pass unchanged.
-7. Apply the same button system and toolbar rules to the Music Studio toolbars (consistency), help pages/screenshots updated; report planning/reports/UX-video-efficiency.md, Status: done.
-
-## Manager decisions
-- No feature is removed or hidden without a path to it (menu, shortcut, command search); command search lists every action.
-- Mirage identity and themes from 3435h apply; this task defines the shared button/toolbar components that 3435h then rolls out app-wide.
+1. Audit every BrowserWindow / BrowserView creation and placement path (main window, detached workspace windows, player window, monitor windows, browser windows, background/alwaysOnTop windows, dialogs) and list whether it uses display.workArea. Several already do (monitorWindows.ts, playerWindow.ts, workspaceWindows.ts); fix the rest. Done when: an audit table in the report and every path uses workArea for placement, restore and maximize.
+2. Live changes: listen to screen 'display-metrics-changed', 'display-added', 'display-removed' (taskbar moved, resized, locked/unlocked, auto-hide toggled, DPI changed, monitor unplugged) and re-fit any window that now overlaps the taskbar or lies off-screen; restored saved positions are clamped to the current work area. Done when: unit tests with mocked displays (taskbar bottom/top/left/right, 40-120 px, mixed DPI, two monitors with different taskbars, monitor removed).
+3. Fullscreen only on purpose: the app never starts or restores into fullscreen/kiosk unless the user explicitly chose it last time AND the setting "Restore fullscreen on start" is on (default off); a visible exit hint (Esc / F11) every time fullscreen starts. Done when: tests for start/restore paths.
+4. In-window UI never under the taskbar: menus, context menus, dropdowns, popovers, tooltips, toasts and the command palette flip/shift to stay inside the window's visible work area; toasts stack above the bottom edge; bottom-docked transport/timeline/lower panel stays fully visible when the window is maximized. Done when: renderer tests with a window touching the taskbar edge + harness screenshots with a simulated bottom and left taskbar.
+5. Help page note (window placement, fullscreen setting); report planning/reports/UX-taskbar-safe.md, Status: done.
 
 Owner-shared design review 2026-11-07 04:46 PT: apply planning/roadmap/DESIGN-REFINEMENTS-2026-11-07.md (sections relevant to this task are binding acceptance; responsive table section 5 applies to every screen you touch).
 

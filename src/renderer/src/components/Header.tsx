@@ -411,7 +411,7 @@ export function Header(p: Props): React.JSX.Element {
         </button>
         {chrome?.fullscreen && (
           <button className="exit-fullscreen" title="Leave fullscreen (F11)" onClick={() => void window.api.window.toggleFullscreen()}>
-            <Icon name="exitFullscreen" /> Exit fullscreen
+            <Icon name="exitFullscreen" /> Exit fullscreen (F11)
           </button>
         )}
       </div>
