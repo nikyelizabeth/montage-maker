@@ -113,7 +113,11 @@ const api = {
   },
   /** Crash diagnostics (PQ-1): non-null once per launch when the previous run did not quit cleanly. */
   diagnostics: {
-    previousRun: (): Promise<{ endedUncleanly: true; startedAt: string } | null> => ipcRenderer.invoke('diagnostics:previousRun')
+    previousRun: (): Promise<{ endedUncleanly: true; startedAt: string } | null> => ipcRenderer.invoke('diagnostics:previousRun'),
+    /** Exact contents of the report (names, sizes, text) for review before saving. */
+    bundlePreview: (): Promise<{ name: string; bytes: number; text?: string; binary: boolean }[]> => ipcRenderer.invoke('diagnostics:bundlePreview'),
+    /** Asks where to save the previewed report as a .zip; null if cancelled. */
+    bundleSave: (): Promise<string | null> => ipcRenderer.invoke('diagnostics:bundleSave')
   },
   /** The editor window's chrome:static facts, fullscreen toggle (F11 / Exit fullscreen) and state changes. */
   window: {

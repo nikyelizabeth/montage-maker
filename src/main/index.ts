@@ -15,7 +15,7 @@ import {
   restoreApp,
   setPrivacyMode
 } from './background'
-import { diagLog, logProcessGone, startDiagnostics } from './crashSetup'
+import { crashDumpsAllowed, diagLog, logProcessGone, startDiagnostics } from './crashSetup'
 import { beginRun, endRunCleanly } from './crashNotice'
 import { dataPathsOk, readPrivacy, writePrivacy } from './profilePrivacy'
 import { changePrivacy, listedNow, securityRefusal, type PrivacyKey } from '../shared/privacy'
@@ -49,7 +49,8 @@ import { closeBrowserViews, flushBrowser, forgetBrowser, freezeBrowserWindows, i
 import { arrangeWindows, resetPositions, editorStartup, trackEditor, detachedPanels, dock, focusWindow, panelWindow, dockAll, initWorkspaceWindows, popOut, projectLoaded, resetWorkspace, saveLayout, ensurePresets, listPresets, savePreset, renamePresetById, deletePresetById, applyPreset, type PresetSaveInput } from './workspaceWindows'
 import { chromeOptions, parseChromeMode, type WindowInfo, type WindowState } from '../shared/chrome'
 import { broadcast, closeOtherWindows, closeViews, createAppWindow, guardedHandle, integratedChrome, registry, setDecoyGate, onSessionEnd, onWindowGone } from './ipcGuard'
-import { existsSync } from 'node:fs'
+import { existsSync, readdirSync } from 'node:fs'
+import { buildBundleEntries, bundlePreview, zipEntries, type BundleEntry } from './diagnosticsBundle'
 import { readFile, rm, stat, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
@@ -1002,6 +1003,36 @@ function registerIpc(): void {
     const at = previousRun.previousCrashAt
     previousRun.previousCrashAt = null
     return at ? { endedUncleanly: true, startedAt: at } : null
+  })
+  // PQ-1 cp4: "Report a problem". The preview is built from the exact entries that the save then writes; nothing is sent.
+  let bundleDraft: BundleEntry[] | null = null
+  handle('diagnostics:bundlePreview', () => {
+    const dataDir = app.getPath('userData')
+    const logs = diagLog()?.files() ?? []
+    let dumps: string[] = []
+    if (crashDumpsAllowed(dataDir, getRole().kind)) {
+      try {
+        dumps = readdirSync(app.getPath('crashDumps')).filter((f) => f.endsWith('.dmp')).map((f) => path.join(app.getPath('crashDumps'), f))
+      } catch { /* no dumps */ }
+    }
+    bundleDraft = buildBundleEntries({
+      versions: { app: app.getVersion(), channel: CHANNEL, electron: process.versions.electron, chrome: process.versions.chrome, node: process.versions.node, platform: process.platform, arch: process.arch, os: os.release() },
+      hardware: getHardware(),
+      logFiles: logs,
+      dumpFiles: dumps
+    })
+    return bundlePreview(bundleDraft)
+  })
+  handle('diagnostics:bundleSave', async () => {
+    if (!bundleDraft) throw new Error('Review the report first.')
+    const res = await dialog.showSaveDialog(win!, {
+      title: 'Save the diagnostics report',
+      defaultPath: path.join(app.getPath('documents'), 'Montage Maker diagnostics.zip'),
+      filters: [{ name: 'Zip file', extensions: ['zip'] }]
+    })
+    if (res.canceled || !res.filePath) return null
+    await writeFile(res.filePath, zipEntries(bundleDraft))
+    return res.filePath
   })
   handle('workspace:popOut',(_e, panel: unknown) => popOut(panel))
   handle('workspace:dock', (_e, panel: unknown) => dock(panel))
