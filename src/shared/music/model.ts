@@ -42,7 +42,7 @@ export const OUTPUT_TARGET_TYPES: readonly string[] = ['bus', 'aux']
 export const MASTER_OUTPUT = 'master'
 
 /** Size caps: a corrupt or hostile project must not allocate unboundedly. */
-export const MUSIC_CAPS = { tracks: 256, clips: 20_000, markers: 10_000, tempoEvents: MAX_TEMPO_EVENTS, sigEvents: MAX_SIG_EVENTS, nameLength: 200, sendsPerTrack: 8 } as const
+export const MUSIC_CAPS = { tracks: 256, clips: 20_000, markers: 10_000, tempoEvents: MAX_TEMPO_EVENTS, sigEvents: MAX_SIG_EVENTS, nameLength: 200, sendsPerTrack: 8, instrumentBytes: 8192 } as const
 
 export const MIN_GAIN_DB = -96
 export const MAX_GAIN_DB = 24
@@ -91,8 +91,17 @@ export interface MusicTrack {
   output?: MusicOutput
   /** DAW-C8: built-in processors in order (see `audioInserts.ts`). */
   inserts?: MusicInsert[]
+  /** DAW-D9: the instrument preset of an instrument-playing track (see `MusicInstrument`). */
+  instrument?: MusicInstrument
   [unknown: string]: unknown
 }
+/**
+ * DAW-D9: the preset an instrument-playing track uses. `preset` is an opaque id: an id this build does not know is kept
+ * unchanged (never cleared or rewritten on save). Unknown keys inside the object are kept too.
+ */
+export interface MusicInstrument { preset: string; [unknown: string]: unknown }
+/** DAW-D9: track types that can carry `instrument` (the types `instrumentScore.ts` plays as instruments). */
+export const INSTRUMENT_HOST_TRACK_TYPES: readonly string[] = ['midi', 'instrument', 'drum']
 /** DAW-C7: `memory` is a memory location (a named position the user returns to); `marker` is a plain arrangement marker. */
 export type MarkerKind = 'marker' | 'memory'
 export interface MusicMarker { id: string; sample: number; name: string; kind?: MarkerKind; [unknown: string]: unknown }
@@ -267,6 +276,13 @@ function validateSection(s: Record<string, unknown>): MusicSection {
       clipCount += (tr.clips as unknown[]).length
       if (clipCount > MUSIC_CAPS.clips) bad(`more than ${MUSIC_CAPS.clips} clips`)
       if (tr.type === 'audio') for (const c of tr.clips as unknown[]) validateClip(c, `track ${String(tr.id)}`)
+    }
+    if (tr.instrument !== undefined) {
+      if (!isObj(tr.instrument)) bad(`track ${String(tr.id)}: instrument must be an object`)
+      const ins = tr.instrument as Record<string, unknown>
+      if (typeof ins.preset !== 'string' || ins.preset.length === 0 || !isName(ins.preset)) bad(`track ${String(tr.id)}: instrument preset must be a name of 1 to ${MUSIC_CAPS.nameLength} characters`)
+      if (!INSTRUMENT_HOST_TRACK_TYPES.includes(String(tr.type))) bad(`track ${String(tr.id)}: ${String(tr.type)} tracks cannot have an instrument`)
+      if (JSON.stringify(ins).length > MUSIC_CAPS.instrumentBytes) bad(`track ${String(tr.id)}: instrument data is larger than ${MUSIC_CAPS.instrumentBytes} bytes`)
     }
   }
   validateMixRefs(tracks as Record<string, unknown>[])
