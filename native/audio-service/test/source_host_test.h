@@ -136,5 +136,34 @@ static void testSourceHost()
             CHECK(same,"host output identical across device block sizes 64/128/480/512");
         }
     }
+    {   // checkpoint 6: OfflineRender with an OfflineSourceFeed (private Handoff + SourceHost) equals the live host path and is pull-size independent
+        constexpr int total=7680;std::vector<Event> score;
+        for(int i=0;i<12;++i){score.push_back(ev(int64_t(i)*600+17,Kind::NoteOn,uint8_t(48+i*3),47));score.push_back(ev(int64_t(i)*600+17,Kind::NoteOn,uint8_t(52+i),48));score.push_back(ev(int64_t(i)*600+350,Kind::NoteOff,uint8_t(48+i*3),47));}
+        score.push_back(ev(5000,Kind::NoteOff,52,48));std::stable_sort(score.begin(),score.end(),[](const Event& a,const Event& b){return a.sample<b.sample;});
+        mmrt::GraphSpec graph;{mmrt::TrackSpec t;t.id="first";t.pan=-1;graph.tracks.push_back(t);t.id="second";t.pan=1;graph.tracks.push_back(t);}
+        const auto makeFeed=[&](std::vector<Event> s){return std::make_unique<mmsynth::OfflineSourceFeed>(std::vector<mmsynth::OfflineSourceFeed::Track>{{"first",47},{"second",48}},std::move(s),flat());};
+        const auto offline=[&](int pull,std::vector<Event> s,std::string* err=nullptr,bool* failed=nullptr){
+            mmrt::OfflineRender r;mmrt::OfflineSpec o;o.sampleRate=48000;o.start=0;o.length=total;o.bitDepth=32;
+            Buffer out(total);const auto e=r.begin(graph,nullptr,o,makeFeed(std::move(s)));if(err)*err=e;if(!e.empty())return out;
+            int at=0;while(!r.done()&&!r.feedFailed()){std::vector<uint8_t> pcm;const auto n=r.pull(pull,pcm);if(n<1)break;
+                for(int i=0;i<n;++i){float l,rr;std::memcpy(&l,pcm.data()+size_t(i)*8,4);std::memcpy(&rr,pcm.data()+size_t(i)*8+4,4);out.l[size_t(at+i)]=l;out.r[size_t(at+i)]=rr;}at+=int(n);}
+            if(failed)*failed=r.feedFailed();CHECK(r.feedFailed()||at==total,"offline feed render produced every frame");return out;};
+        Rig live;Buffer ref(total);size_t pushed=0;
+        for(int at=0;at<total;at+=480){const int m=std::min(480,total-at);while(pushed<score.size()&&score[pushed].sample<at+m){live.signal->pushBatch(&score[pushed],1);++pushed;}
+            const auto part=live.span(m,m);std::copy(part.l.begin(),part.l.begin()+m,ref.l.begin()+at);std::copy(part.r.begin(),part.r.begin()+m,ref.r.begin()+at);}
+        bool audible=false;for(int i=0;i<total;++i)audible=audible||ref.l[size_t(i)]!=0;CHECK(audible,"live reference is audible");
+        for(int pull:{64,480,4096})
+        {
+            const auto out=offline(pull,score);bool same=true;
+            for(int i=0;i<total;++i)same=same&&std::abs(out.l[size_t(i)]-ref.l[size_t(i)])<1.0e-6f&&std::abs(out.r[size_t(i)]-ref.r[size_t(i)])<1.0e-6f;
+            CHECK(same,"offline instrument render equals the live host output at pull sizes 64/480/4096");
+        }
+        std::string err;offline(512,{},&err);CHECK(err.empty(),"an empty score renders silence without error");
+        auto badTrack=score;badTrack[0].track=99;offline(512,badTrack,&err);CHECK(!err.empty(),"event for a track without an instrument is refused (no hardware route offline)");
+        auto unsorted=score;std::swap(unsorted.front(),unsorted.back());offline(512,unsorted,&err);CHECK(!err.empty(),"unsorted score refused");
+        { mmrt::OfflineRender r;mmrt::OfflineSpec o;o.length=64;o.bitDepth=32;auto unknown=std::make_unique<mmsynth::OfflineSourceFeed>(std::vector<mmsynth::OfflineSourceFeed::Track>{{"nope",47}},std::vector<Event>{},flat());
+          CHECK(!r.begin(graph,nullptr,o,std::move(unknown)).empty()&&!r.active(),"unknown graph track refused and leaves no render active"); }
+        { mmrt::OfflineRender r;mmrt::OfflineSpec o;o.length=64;o.bitDepth=32;CHECK(r.begin(graph,nullptr,o).empty(),"plain offline begin still works with no feed");std::vector<uint8_t> pcm;CHECK(r.pull(64,pcm)==64&&!r.feedFailed(),"plain offline pull unchanged"); }
+    }
     std::puts("PASS test-only source host: single Handoff consumer per span, per-track fan-out, panic on false ownership, no re-dispatch on splits (no service/Main caller)");
 }

@@ -7,6 +7,8 @@
 // is a different mode and is never mixed with this one. Generation checks are detection only.
 #pragma once
 #include "PolySynthSource.h"
+#include "OfflineRender.h"
+#include <algorithm>
 #include <chrono>
 #include <thread>
 
@@ -224,5 +226,60 @@ public:
     // Control thread only: the owned host (null if none published). Valid until unpublish() returns it.
     SourceHost* controlHost() const noexcept { return owner.get(); }
     bool published() const noexcept { return ptr.load (std::memory_order_acquire) != nullptr; }
+};
+
+// DAW-D8c checkpoint 6: offline instrument feed. Builds the SAME SourceHost/LiveSynthSource on a PRIVATE Handoff over the
+// offline render's own Engine (never the live Engine's Handoff or sources) and dispatches it once per rendered chunk,
+// pushing each event just before the chunk that contains it. `score` times are output-clock samples relative to the
+// render start (clock 0 = OfflineSpec::start), sorted ascending, exactly like live midiBatch. Used only by OfflineRender.
+class OfflineSourceFeed final : public mmrt::OfflineFeed
+{
+public:
+    struct Track { std::string graphId; uint32_t midiTrack; };
+    OfflineSourceFeed (std::vector<Track> t, std::vector<mmmidi::Event> s, Parameters p = {}) : tracks (std::move (t)), score (std::move (s)), parameters (p) {}
+    std::string attach (mmrt::Engine& engine, mmrt::GraphSpec& graph) override
+    {
+        if (tracks.empty()) return "no instrument tracks";
+        for (size_t i = 1; i < score.size(); ++i) if (score[i].sample < score[i - 1].sample) return "instrument events must be sorted by time";
+        for (const auto& e : score) if (e.sample < 0 || e.sample > mmmidi::kMaxSample) return "instrument event time out of range";
+        std::string error;
+        handoff = std::make_shared<mmmidi::Handoff>();
+        host = SourceHost::create (engine, handoff, handoff->generation(), error);
+        if (! host) return error;
+        for (const auto& t : tracks)
+        {
+            auto spec = std::find_if (graph.tracks.begin(), graph.tracks.end(), [&] (const mmrt::TrackSpec& s) { return s.id == t.graphId; });
+            if (spec == graph.tracks.end()) return "unknown graph track";
+            if (spec->instrument) return "graph track already has an instrument";
+            spec->instrument = host->addSource (t.midiTrack, parameters, error);
+            if (! spec->instrument) return error;
+        }
+        for (const auto& e : score) // every event must map to an instrument track: hardware routing does not exist offline
+            if (std::none_of (tracks.begin(), tracks.end(), [&] (const Track& t) { return t.midiTrack == e.track; })) return "instrument event for an unknown track";
+        if (! host->activate()) return "instrument host cannot activate";
+        return {};
+    }
+    bool before (int frames) override
+    {
+        if (! host || frames < 1 || frames > mmrt::kMaxBlock) return false;
+        const int64_t end = int64_t (handoff->outputClock()) + frames;
+        while (next < score.size() && score[next].sample < end)
+        {
+            size_t count = 1; // push in small batches; the queue is bounded and drained each chunk
+            while (next + count < score.size() && count < 256 && score[next + count].sample < end) ++count;
+            if (! handoff->pushBatch (score.data() + next, count)) return false;
+            next += count;
+        }
+        return host->dispatch (frames);
+    }
+    const HostShared* stats() const noexcept { return host ? &host->stats() : nullptr; }
+    uint64_t consumed() const noexcept { return handoff ? handoff->consumedEvents() : 0; }
+private:
+    std::vector<Track> tracks;
+    std::vector<mmmidi::Event> score;
+    Parameters parameters;
+    std::shared_ptr<mmmidi::Handoff> handoff;
+    std::shared_ptr<SourceHost> host;
+    size_t next = 0;
 };
 }
