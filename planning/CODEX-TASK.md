@@ -6,7 +6,8 @@ QA-1.6.7f: Mixer group/return/send controls are wired in Mixer.tsx so visible by
 QA-1.6.7g: privacy harness 162-qa3d-run.mjs (decoy + Private window) passes via hw.ps1; report QA-1.6.7g.md.
 QA-1.6.7h: codex-piano-roll.mjs stale assertion (MIDI refusal lifted by D8c) fixed, 28/28 via hw.ps1 incl. 1280x800 layout; report QA-1.6.7h.md.
 QA-1.6.7i: soak real (WASAPI output) phase 610 s clean (xruns 0, native growth 0.07 MiB, runner 7.3 MiB); codex-daw-soak.mjs takes phase as argv (hw.ps1 passes no env); soak report regenerated. First real run was killed at 591 s by my own 10 min limit, rerun with 20 min.
-Next action: real 1.6.6 project check only; Result stays partial.
+QA-1.6.7j: claude-older-newer-project.mjs 6/6 via hw.ps1 (v3 file opens editable; v99 opens read-only with banner, save refused, file unchanged). No released-1.6.6 fixture available.
+Next action: none for this session; remaining untested list in QA-1.6.7.md needs a continuation queue file (runner owns promotion); Result stays partial.
 Failing: none; claude-midi-record-stall.mjs flaky once (docs/FLAKY.md)
 Files in progress (uncommitted): none from this task
 
