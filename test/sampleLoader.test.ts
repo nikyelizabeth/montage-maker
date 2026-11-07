@@ -1,0 +1,39 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { createSampleLoader, SAMPLER_HANDLE_BASE } from '../src/main/sampleLoader'
+
+const input = async () => { throw new Error('unused') }
+function mk(over: { pumpOk?: boolean; resolveOk?: boolean } = {}) {
+  const loaded: number[] = []
+  const unloaded: number[] = []
+  const loader = createSampleLoader({
+    pump: {
+      async load(spec) { loaded.push(spec.handle); return over.pumpOk === false ? { ok: false as const, error: 'pump refused' } : { ok: true as const, frames: spec.frames } },
+      async unload(h) { unloaded.push(h) },
+    },
+    resolve: async () => over.resolveOk === false ? { ok: false, error: 'gone' } : { ok: true, input, sourceChannels: 2, frames: 100 },
+    sampleRate: () => 48000,
+    ref: (m) => (m === 'missing' ? undefined : `ref:${m}`),
+  })
+  return { loader, loaded, unloaded }
+}
+
+test('loads into the sampler handle range, distinct handles', async () => {
+  const { loader, loaded } = mk()
+  const a = await loader.load('a'); const b = await loader.load('b')
+  assert.ok(a.ok && b.ok)
+  if (a.ok && b.ok) { assert.ok(a.handle >= SAMPLER_HANDLE_BASE); assert.notEqual(a.handle, b.handle) }
+  assert.equal(loaded.length, 2)
+})
+
+test('unavailable, unresolved and refused media fail with a message', async () => {
+  assert.deepEqual(await mk().loader.load('missing'), { ok: false, error: 'Sample media is not available: missing' })
+  assert.deepEqual(await mk({ resolveOk: false }).loader.load('a'), { ok: false, error: 'gone' })
+  assert.deepEqual(await mk({ pumpOk: false }).loader.load('a'), { ok: false, error: 'pump refused' })
+})
+
+test('unload forwards to the pump', async () => {
+  const { loader, unloaded } = mk()
+  await loader.unload(SAMPLER_HANDLE_BASE)
+  assert.deepEqual(unloaded, [SAMPLER_HANDLE_BASE])
+})
