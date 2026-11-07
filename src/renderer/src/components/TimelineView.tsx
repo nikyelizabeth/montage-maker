@@ -26,7 +26,7 @@ import { addTitle, duplicateTextById, editTextFields, focusTextItem, getTextItem
 import { overrideOccurrence } from '../../../shared/montage/text'
 import type { TextScript } from '../../../shared/montage/model'
 import { formatTime, type Timeline } from '../../../shared/timeline'
-import { kindTrackVar, RULER_H, TRACK_BAND_W, tickLabel, tickStepFor, trackSlotVar } from '../../../shared/timelineVisuals'
+import { clipFillAlpha, kindTrackVar, RULER_H, TRACK_BAND_W, tickLabel, tickStepFor, trackSlotVar } from '../../../shared/timelineVisuals'
 import { CUT, FILTER_LABELS, type FilterName, type MediaItem, type Project, type RenderSettings, type TransitionKind } from '../../../shared/types'
 import { useActivePreview, usePreviewState } from '../preview/active'
 import { TransportBar } from './TransportBar'
@@ -1163,7 +1163,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       const w = Math.max(1, m.clip.duration * pps - 1)
       const sel = musicSel === m.clip.id
       const track = project.audio.find((tr) => tr.id === m.clip.sourceId)
-      c.globalAlpha = muted ? 0.25 : sel ? 0.6 : 0.4
+      c.globalAlpha = clipFillAlpha(sel, muted)
       c.fillStyle = col.audio
       c.fillRect(x, top, w, bh)
       c.globalAlpha = muted ? 0.4 : 0.95
@@ -1200,7 +1200,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
         c.fillRect(x, top, m.crossfade * pps, bh)
       }
       if (sel) {
-        c.strokeStyle = '#fff'
+        c.strokeStyle = col.accent
         c.lineWidth = 2
         c.strokeRect(x + 1, top, Math.max(1, w - 2), bh)
       }

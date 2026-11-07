@@ -6,7 +6,8 @@ Also done: cp2-part1 (pure overview-strip geometry in timelineVisuals.ts: overvi
 Also done: cp2-part2a (components/OverviewStrip.tsx + .tl-overview CSS; mounted above the Video timeline in TimelineView with an Overview hide toggle kept in localStorage mm.timelineOverview; typecheck clean; playhead line only moves on re-render, no harness screenshot yet)
 Also done: cp2-part2b (OverviewStrip mounted above the DAW arrangement via ArrangementOverview in music/Arrangement.tsx, shares the mm.timelineOverview toggle; typecheck clean; no harness screenshot yet)
 Also done: cp3-part1 (shared TRACK_BAND_W/trackSlotVar in timelineVisuals; Video label column draws a coloured band per row, Arrangement header falls back to the palette slot; timelineVisuals 5/5, typecheck clean; no harness screenshot yet)
-Next action: cp3-part2 clip body shared values (name/fade/selection styling), then harness screenshot of Video + DAW timelines. Note: Video timeline is canvas-drawn (TimelineView.tsx ~3900 lines), the DAW is DOM, so share pure values/draw helpers rather than components.
+Also done: cp3-part2 (shared clipFillAlpha; Video music clip uses it and the accent selection stroke like the DAW; timelineVisuals 6/6, typecheck clean; no harness screenshot yet)
+Next action: harness screenshot of Video + DAW timelines (hw.ps1 check), then cp4 contrast/DPI, cp5 consistency check, split-view cp6+ as follow-up queue files if usage runs short. Note: Video timeline is canvas-drawn (TimelineView.tsx ~3900 lines), the DAW is DOM, so share pure values/draw helpers rather than components.
 Failing: none
 Files in progress (uncommitted): none of mine (planning/ files dirty from the runner)
 

@@ -61,6 +61,11 @@ export function overviewScrollFor(t: number, viewSec: number, total: number): nu
   return Math.min(Math.max(0, total - viewSec), Math.max(0, t - viewSec / 2))
 }
 
+/** Fill opacity of a tinted clip body: dimmed when its track is muted, stronger when selected (Video music clips and DAW clips). */
+export function clipFillAlpha(selected: boolean, muted: boolean): number {
+  return muted ? 0.25 : selected ? 0.6 : 0.4
+}
+
 /** Height of the time ruler in pixels (Video canvas and Arrangement ruler row). */
 export const RULER_H = 18
 /** Minimum pixel distance between two labelled ruler ticks. */
