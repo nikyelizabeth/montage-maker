@@ -151,6 +151,26 @@ struct Note
     double gain = 1;        // velocity gain already mapped by the caller
 };
 
+// DAW-D10 cp4: control-thread running total of sampler frames (design review: sampler cap = 1/4 of kMaxStoreFrames, summed
+// across all sampler patches, separate from the shared clip budget so a big bank cannot starve clips). Not thread safe:
+// owned by the control side. An over-budget reserve returns an error string; the caller shows DspRefused and plays nothing.
+class SamplerBudget
+{
+public:
+    static constexpr int64_t kCapFrames = mmrt::kMaxStoreFrames / 4;
+    std::string reserve (int64_t frames)
+    {
+        if (frames < 1) return "sampler sample is empty";
+        if (frames > kCapFrames - total) return "sampler memory limit reached";
+        total += frames;
+        return {};
+    }
+    void release (int64_t frames) noexcept { total = std::max<int64_t> (0, total - std::max<int64_t> (0, frames)); }
+    int64_t used() const noexcept { return total; }
+private:
+    int64_t total = 0;
+};
+
 // Plays a prepared, sorted list of notes (the live MIDI path is a later checkpoint). The transport must be contiguous:
 // a seek or stop ends every voice and notes that started before the new position are not chased.
 class SamplerSource final : public mmrt::MonoSource

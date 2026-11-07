@@ -154,6 +154,38 @@ static void testWipe()
     CHECK (zero, "wipe zero-fills decoded audio");
 }
 
+static void testBudget()
+{
+    SamplerBudget b;
+    CHECK (! b.reserve (0).empty(), "empty refused");
+    CHECK (b.reserve (SamplerBudget::kCapFrames / 2).empty(), "half fits");
+    CHECK (b.reserve (SamplerBudget::kCapFrames / 2).empty(), "second half fits exactly");
+    CHECK (b.reserve (1) == "sampler memory limit reached", "over cap refused with message");
+    CHECK (b.used() == SamplerBudget::kCapFrames, "refusal does not change total");
+    b.release (SamplerBudget::kCapFrames / 2);
+    CHECK (b.reserve (10).empty(), "release frees room");
+    b.release (SamplerBudget::kCapFrames * 4);
+    CHECK (b.used() == 0, "release clamps at zero");
+    CHECK (SamplerBudget::kCapFrames * 4 == mmrt::kMaxStoreFrames, "cap is a quarter of the clip store");
+}
+
+static void testOfflineMissingPage()
+{   // Offline render must treat a missing page as an error, not silence: the source exposes the counter to check.
+    mmrt::ClipStore store;
+    auto buf = makeBuf (store, 7, true);
+    store.drop (7, 1024, 1024); // page 1 missing
+    std::string error;
+    Params p;
+    auto src = SamplerSource::create (1, 48000.0, buf, p, std::vector<Note> { { 0, -1, 60, 1.0 } }, 4, error);
+    CHECK (src != nullptr, "create");
+    if (! src) return;
+    std::vector<float> out (mmrt::kMaxBlock);
+    mmrt::MonoSourceContext ctx;
+    ctx.playing = true; ctx.sampleRate = 48000.0;
+    for (int64_t at = 0; at < goldens::kSrcLen; at += 256) { ctx.timelineSample = at; src->renderMono (out.data(), 256, ctx); }
+    CHECK (src->underrunCount() > 0, "unwritten pages are counted so offline export can fail");
+}
+
 int main()
 {
     std::printf ("sampler golden\n"); testGolden();
@@ -161,6 +193,8 @@ int main()
     std::printf ("sampler source\n"); testSource();
     std::printf ("sampler steal\n"); testSteal();
     std::printf ("clipbuf wipe\n"); testWipe();
+    std::printf ("sampler budget\n"); testBudget();
+    std::printf ("sampler missing page\n"); testOfflineMissingPage();
     std::printf (gFailed == 0 ? "ALL PASSED\n" : "%d FAILED\n", gFailed);
     return gFailed == 0 ? 0 : 1;
 }
