@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { Dialog } from '../ui/Dialog'
 import { BLOCKER_TEXT, SAVE_DIALOG, discardDialogKey, saveDialogKey, saveMethod, savePlan, type InstallBlocker } from '../../../shared/updates'
 
 /** What the flow needs to know about the open project, read fresh each time (the user may edit while it runs). */
@@ -109,12 +110,19 @@ export function InstallUpdateFlow({ info, save, onClose }: Props): React.JSX.Ele
   }
 
   const modal = (title: string, body: React.ReactNode, actions: React.ReactNode, onKey?: (e: React.KeyboardEvent) => void): React.JSX.Element => (
-    <div className="modal-backdrop" onKeyDown={onKey} data-testid="install-flow" ref={root}>
-      <div className="modal" role="alertdialog" aria-modal="true" aria-labelledby="install-title" aria-describedby="install-body">
-        <h2 id="install-title">{title}</h2>
+    // Escape and Enter stay with the flow's own handlers (they differ per step), so the shared Dialog is not dismissible here.
+    // Enter on a non-button is handled by Dialog (clicks the primary); the flow's handler skips keys Dialog already handled.
+    <div
+      data-testid="install-flow"
+      ref={root}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' && e.defaultPrevented) return
+        onKey?.(e)
+      }}
+    >
+      <Dialog title={title} size="S" dismissible={false} onClose={onClose} actions={actions}>
         <div id="install-body">{body}</div>
-        <div className="modal-actions row">{actions}</div>
-      </div>
+      </Dialog>
     </div>
   )
 

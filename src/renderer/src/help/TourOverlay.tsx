@@ -149,7 +149,7 @@ export function TourOverlay({ tour, onClose }: Props): React.JSX.Element {
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       // Dialogs opened meanwhile keep their own keys.
-      if (document.querySelector('.modal-backdrop')) return
+      if (document.querySelector('.modal-backdrop, .ui-scrim')) return
       if (e.key === 'Escape') {
         // First in line while a tour runs (the workspace has its own Escape handlers).
         e.preventDefault()
