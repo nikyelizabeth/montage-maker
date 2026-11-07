@@ -160,8 +160,10 @@ export function MusicWorkspace({ music, view }: { music: unknown; view: Workspac
           }}
         />
       )}
-      {section && <Mixer section={section} />}
+      {/* 3436b1b: the lower panel (Piano roll, Clip editor, Song properties) sits right under the arrangement so its fields are visible
+          at 1920x1080 without scrolling past the tall mixer; the mixer follows it and the workspace scrolls to it. */}
       {section && <LowerPanel section={section} />}
+      {section && <Mixer section={section} />}
       <div className="studio-notice" data-testid="music-empty" data-state={section ? (clips ? 'content' : 'empty') : read.status}>
         {section && clips === 0 && (
           <>
