@@ -14,6 +14,17 @@ export function kindTrackVar(kind: string): string {
   return slot ? `--track-${slot}` : '--video'
 }
 
+/** Number of `--track-N` palette slots. */
+export const TRACK_SLOTS = 8
+/** Width in pixels of the coloured band on the left of a track header (Video label column and Arrangement header). */
+export const TRACK_BAND_W = 4
+
+/** CSS custom property for the track colour of the 0-based row `index`; the palette repeats after `TRACK_SLOTS` rows. */
+export function trackSlotVar(index: number): string {
+  const i = Number.isFinite(index) ? Math.floor(index) : 0
+  return `--track-${((i % TRACK_SLOTS) + TRACK_SLOTS) % TRACK_SLOTS + 1}`
+}
+
 /** One coloured block in the overview strip (a clip), in seconds on a track row. */
 export interface OverviewBlock { start: number; end: number; row: number }
 /** Overview strip geometry: percentages of the strip width/height, ready for CSS `left/width/top/height`. */

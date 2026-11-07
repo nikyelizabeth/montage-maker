@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { kindTrackVar, overviewBlocks, overviewScrollFor, overviewTimeAt, overviewViewBox, MIN_TICK_PX, TICK_STEPS, tickLabel, tickStepFor } from '../src/shared/timelineVisuals'
+import { kindTrackVar, overviewBlocks, overviewScrollFor, overviewTimeAt, overviewViewBox, MIN_TICK_PX, TICK_STEPS, tickLabel, tickStepFor, trackSlotVar } from '../src/shared/timelineVisuals'
 
 test('tickStepFor picks the smallest step with enough pixels between ticks', () => {
   assert.equal(tickStepFor(100), 1) // 1 s * 100 px >= 70
@@ -31,6 +31,14 @@ test('overview strip geometry: blocks, view box, click-to-time, scroll centring'
   assert.equal(overviewScrollFor(50, 20, 100), 40)
   assert.equal(overviewScrollFor(2, 20, 100), 0)
   assert.equal(overviewScrollFor(99, 20, 100), 80)
+})
+
+test('trackSlotVar cycles through the 8 palette slots', () => {
+  assert.equal(trackSlotVar(0), '--track-1')
+  assert.equal(trackSlotVar(7), '--track-8')
+  assert.equal(trackSlotVar(8), '--track-1')
+  assert.equal(trackSlotVar(-1), '--track-8')
+  assert.equal(trackSlotVar(NaN), '--track-1')
 })
 
 test('tickLabel shows tenths only below one second steps', () => {

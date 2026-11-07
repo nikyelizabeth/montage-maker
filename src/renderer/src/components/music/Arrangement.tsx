@@ -15,7 +15,7 @@ import { commitMusicLoop, locateMusic, musicLoop, setMusicLoop, useMusicLoop, us
 import { ClipWave } from './ArrangementLanes'
 import * as projectStore from '../../store/project'
 import { getHeights, putHeights, useTrackHeights } from '../../store/trackHeights'
-import { RULER_H } from '../../../../shared/timelineVisuals'
+import { RULER_H, TRACK_BAND_W, trackSlotVar } from '../../../../shared/timelineVisuals'
 import { OverviewStrip } from '../OverviewStrip'
 import { OPEN_LOWER_EVENT } from '../../store/lowerPanel'
 import { heightOf, isCompact, laneAtHeights, nextPreset, PRESETS, pruneHeights, setAllPreset, setTrackHeight, setTrackPreset, zoomHeights, type HeightPreset, type TrackHeights } from '../../../../shared/music/trackHeights'
@@ -386,7 +386,7 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
             {section.tracks.map((t, ti) => (
               <div key={t.id} className="arr-row music-lane" data-testid="music-lane" style={{ height: laneHs[ti] }} data-height={laneHs[ti]} data-compact={isCompact(laneHs[ti])}>
                 <div className="arr-head" style={{ width: HEADER_W }} data-testid="arr-header">
-                  <button type="button" className={`arr-track-name${selectedTrack === t.id ? ' selected' : ''}`} data-testid="arr-track-select" aria-pressed={selectedTrack === t.id} style={t.color ? { borderLeft: `4px solid ${t.color}` } : undefined} title={`${t.name} (select to inspect)`} onClick={() => setSelectedTrack(selectedTrack === t.id ? null : t.id)}>
+                  <button type="button" className={`arr-track-name${selectedTrack === t.id ? ' selected' : ''}`} data-testid="arr-track-select" aria-pressed={selectedTrack === t.id} style={{ borderLeft: `${TRACK_BAND_W}px solid ${t.color ?? `var(${trackSlotVar(ti)})`}` }} title={`${t.name} (select to inspect)`} onClick={() => setSelectedTrack(selectedTrack === t.id ? null : t.id)}>
                     {trackIconGlyph(t.icon) ? `${trackIconGlyph(t.icon)} ` : ''}{t.name}
                   </button>
                   {t.type === 'audio' && <><button type="button" data-testid="arr-mute" aria-pressed={t.mute} aria-label={`Mute ${t.name}`} title="Mute" onClick={() => musicCommand({ op: 'setTrack', id: t.id, mute: !t.mute })}>

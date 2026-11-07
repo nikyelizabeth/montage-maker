@@ -26,7 +26,7 @@ import { addTitle, duplicateTextById, editTextFields, focusTextItem, getTextItem
 import { overrideOccurrence } from '../../../shared/montage/text'
 import type { TextScript } from '../../../shared/montage/model'
 import { formatTime, type Timeline } from '../../../shared/timeline'
-import { kindTrackVar, RULER_H, tickLabel, tickStepFor } from '../../../shared/timelineVisuals'
+import { kindTrackVar, RULER_H, TRACK_BAND_W, tickLabel, tickStepFor, trackSlotVar } from '../../../shared/timelineVisuals'
 import { CUT, FILTER_LABELS, type FilterName, type MediaItem, type Project, type RenderSettings, type TransitionKind } from '../../../shared/types'
 import { useActivePreview, usePreviewState } from '../preview/active'
 import { TransportBar } from './TransportBar'
@@ -931,7 +931,11 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       const full = `${panelLabel(r, project.panels[r])}${mark}`
       // "Panel 3 - Name" whenever the column has room; the short "P3 - Name" only when it does not.
       const text = c.measureText(full).width <= LABEL_W - 10 ? full : `${full.replace('Panel ', 'P')}`
-      c.fillText(fitText(c, text, LABEL_W - 10), 6, y + rowH / 2)
+      c.fillText(fitText(c, text, LABEL_W - 10), 6 + TRACK_BAND_W, y + rowH / 2)
+      // Track colour band, same width and palette as the Music arrangement headers.
+      c.fillStyle = v(trackSlotVar(p), '#888')
+      c.fillRect(0, y + 1, TRACK_BAND_W, rowH - 2)
+      c.fillStyle = col.muted
     }
     c.restore()
 
