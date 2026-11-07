@@ -61,7 +61,7 @@ export function backgroundRuleText(s: Scoped<BackgroundRule> | undefined, p?: Pr
   return `${r.pick === 'random' ? 'Random' : 'In turn'}: ${r.options.length} backgrounds, ${unit}`
 }
 
-export const freshBackground = (base: string | undefined): BackgroundRule => ({ pick: 'single', options: [{ kind: 'color', color: base && /^#[0-9a-f]{6}$/i.test(base) ? base : '#000000' }] })
+export const freshBackground = (base: string | undefined): BackgroundRule => ({ pick: 'single', options: [{ kind: 'color', color: base && /^#[0-9a-f]{6}$/i.test(base) ? base : '#000000' }] }) // design-check-allow: saved-data default background colour
 
 /** Problems of extra media files for backgrounds: missing, locked, or no preview in strict mode. */
 function useMediaState(p: Project): (id: string) => { item?: MediaItem; problem: string | null; strict: boolean } {
@@ -119,7 +119,7 @@ export function BackgroundCard({ project: p, level, scene, compact, saved, onSav
         own={own}
         effective={card && (!own || own.mode === 'inherit') ? { value: { mode: 'inherit' }, source: 'scene' } : effective}
         inherited={card ? undefined : inherited}
-        text={(s) => (card && (!s || s.mode === 'inherit') ? `Its own colour (${scene?.card?.color ?? '#000000'})` : backgroundRuleText(s, p))}
+        text={(s) => (card && (!s || s.mode === 'inherit') ? `Its own colour (${scene?.card?.color ?? '#000000'})` : backgroundRuleText(s, p))} /* design-check-allow: saved-data default colour shown as text */
         fresh={() => freshBackground(card ? scene?.card?.color : r.background)}
         offLabel="None"
         onChange={(v, c) => {
@@ -151,7 +151,7 @@ export function BackgroundCard({ project: p, level, scene, compact, saved, onSav
         }}
       </ScopeCard>
       {card && <p className="hint small">A title card shows its own colour unless it gets a background here; the montage background doesn’t reach it.</p>}
-      {inheriting && <p className="hint small">Without a montage background this scene shows its own colour ({scene?.card?.color ?? '#000000'}).</p>}
+      {/* design-check-allow: saved-data default colour shown as text */ inheriting && <p className="hint small">Without a montage background this scene shows its own colour ({scene?.card?.color ?? '#000000'}).</p>}
     </div>
   )
 }
@@ -199,7 +199,7 @@ function BackgroundLayers(props: FieldsProps): React.JSX.Element {
     <div className="bg-layers">
       <div className="row wrap">
         <strong className="small">Layers ({all.length})</strong>
-        <button type="button" disabled={full} title={full ? `At most ${MAX_BG_LAYERS} layers` : 'A colour layer on top of the others'} onClick={() => { run('Add background layer', { op: 'background.addLayer', args: { scope: scopeId, color: '#808080', opacity: 0.5 } }); selectBgLayer(all.length) }}>
+        <button type="button" /* design-check-allow: new layers start mid-grey, saved data */ disabled={full} title={full ? `At most ${MAX_BG_LAYERS} layers` : 'A colour layer on top of the others'} onClick={() => { run('Add background layer', { op: 'background.addLayer', args: { scope: scopeId, color: '#808080', opacity: 0.5 } }); selectBgLayer(all.length) }}>
           Add colour layer
         </button>
         <button
@@ -353,7 +353,7 @@ function AreaFields({ area, onChange }: { area: BgArea | undefined; onChange: (a
 function BackgroundRuleFields({ project: p, rule, set, compact, saved, onSaved, scopeId, onFiles }: FieldsProps): React.JSX.Element {
   const state = useMediaState(p)
   const kind = kindOf(rule)
-  const base = p.render.background ?? '#000000'
+  const base = p.render.background ?? '#000000' // design-check-allow: saved-data default background colour
   const media = p.layerMedia ?? []
   const mediaIds = rule.options.flatMap((o) => (o.kind === 'media' ? [o.sourceId] : []))
   const moving = mediaIds.some((id) => state(id).item?.kind !== 'image')
@@ -374,7 +374,7 @@ function BackgroundRuleFields({ project: p, rule, set, compact, saved, onSaved, 
       if (known) return set({ ...single, pick: 'single', options: [known] })
       return onFiles(false, (ids) => ({ ...single, pick: 'single', options: [{ kind: 'media', sourceId: ids[0] }] }))
     }
-    set({ ...rule, pick: 'random', options: rule.options.length > 1 ? rule.options : [...rule.options, { kind: 'color', color: firstColor === '#ffffff' ? '#000000' : '#ffffff' }] })
+    set({ ...rule, pick: 'random', options: rule.options.length > 1 ? rule.options : [...rule.options, { kind: 'color', color: firstColor === '#ffffff' ? '#000000' : '#ffffff' }] }) // design-check-allow: saved-data colours
   }
   const setOption = (i: number, o: BgSource, coalesce?: boolean): void => set({ ...rule, options: rule.options.map((x, j) => (j === i ? o : x)) }, coalesce)
   const removeOption = (i: number): void =>
@@ -701,7 +701,7 @@ function ItemOverrides({
               onChange={(e) => {
                 const v = e.target.value
                 const next = { ...o }
-                if (v === 'color') next.source = { kind: 'color', color: '#000000' }
+                if (v === 'color') next.source = { kind: 'color', color: '#000000' } // design-check-allow: saved-data default colour
                 else if (v === 'media' && p.layerMedia?.[0]) next.source = { kind: 'media', sourceId: p.layerMedia[0].id }
                 else delete next.source
                 put(it.unit, next)

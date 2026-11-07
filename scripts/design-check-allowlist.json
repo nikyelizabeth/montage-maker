@@ -3,14 +3,6 @@
     "colour": 1,
     "fontSize": 0
   },
-  "src/renderer/src/components/BackgroundFields.tsx": {
-    "colour": 7,
-    "fontSize": 0
-  },
-  "src/renderer/src/components/BgAreaHandles.tsx": {
-    "colour": 5,
-    "fontSize": 1
-  },
   "src/renderer/src/components/EffectRules.tsx": {
     "colour": 1,
     "fontSize": 0
@@ -41,10 +33,6 @@
   },
   "src/renderer/src/components/music/SampleSlices.tsx": {
     "colour": 1,
-    "fontSize": 0
-  },
-  "src/renderer/src/components/SoundAndTransitions.tsx": {
-    "colour": 3,
     "fontSize": 0
   },
   "src/renderer/src/components/ThumbnailDialog.tsx": {
