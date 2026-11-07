@@ -1,30 +1,32 @@
 ﻿## STATE (updated 2026-11-07 by Claude)
-Last commit: (this commit) cp1+cp2 keyboard walk and axe test
-Done: cp1 (test/a11yKeyboard.test.tsx, 6 pass), cp2 (axe 0 serious/critical on Home, NamePrompt, Unlock PIN+password, ProfileDialog, Dialog; fixed Password aria-label, role=alert on lock-error)
-Next action: cp3 harness screenshots (hw.ps1) + Accessibility help page, then cp4 full npm test/build and report.
-Failing: none
-Files in progress (uncommitted): none
+Last commit: d2cdc49b 1.6.8 UX-first-run-dialogs-and-splash cp1: Dialog sizes S/M/L, Enter runs primary, danger variant
+Done: cp1, cp2 partial (AssignDialog migrated to ui/Dialog)
+Next action: cp2 - continue migrating legacy `.modal-backdrop` dialogs one file at a time (list in planning/reports/UX-first-run-and-installer.md; next RelinkDialog, TitlesDialog), keeping CommandSearch and Thumb.tsx as variants.
+Failing: none (a11yKeyboard.test.tsx 7/7, typecheck clean)
+Files in progress (uncommitted): none of mine (planning/CODEX-LOG.md, CODEX-TASK.md are runner edits)
+
+# Task
 
 Status: ready
 Model: sonnet
-Id: UX-accessibility-errors-empty-states-b
+Id: UX-first-run-dialogs-and-splash
 Release: 1.6.8
 Lane: A
-Size: medium
-Depends: UX-accessibility-errors-empty-states
-Owns: src/renderer (shared components, theme tokens), test/, docs/help, docs/DEPENDENCIES.md, package.json, package-lock.json
-Must-not-touch: native/, export pipeline
+Size: large
+Depends: UX-app-wide-design-standard
+Owns: src/renderer (every dialog/modal component, ui/Dialog.tsx, styles), src/main (splash window), test/, planning/app/checks, docs/help
+Must-not-touch: native/, export pipeline, encryption/profile security logic (presentation only)
 
-# Goal
-Finish the remainder of UX-accessibility-errors-empty-states (cp1, cp2, cp3 screenshots, cp5 screenshots). cp3 palette, cp4 and cp5 code are done and committed.
+## Goal
+Checkpoints 2-3 of UX-first-run-and-installer. Audit table: planning/reports/UX-first-run-and-installer.md (read it first).
 
-# Checkpoints
-1. Keyboard-walk test over Home, login, onboarding and dialogs (Tab/Shift-Tab, visible focus ring, Esc closes, focus returns to trigger). Done when: a test file passes and its output is quoted in the report.
-2. axe-core (MIT; `npm install axe-core`, record licence in docs/DEPENDENCIES.md, `npm audit --omit=dev`). Run on harness pages; fix serious/critical issues (aria labels on icon-only buttons, slider value + unit, live region for job progress). Done when: 0 serious/critical.
-3. Harness screenshots of Preferences > Accessibility at UI scale 80%, 150%, 200% (taskbar-safe, via planning/hw.ps1) and of the empty states (Home Recent, Library, Jobs). Copy to docs/help with `npm run help:shot`; add the Accessibility help page (reduce motion, UI scale, colour-blind track colours).
-4. Final: full `npm test` and `npm run build` once; report planning/reports/UX-accessibility-errors-empty-states-b.md; list remaining raw error strings.
+## Checkpoints
+1. Extend ui/Dialog.tsx: sizes S/M/L, fixed button order (primary/secondary/quiet), Enter = primary, danger variant naming the object, no stacked modals. Done when: keyboard/focus tests pass (node --import ./test/ts-hooks.mjs --test).
+2. Migrate the legacy `.modal-backdrop` dialogs listed in the audit (leave CommandSearch and Thumb full preview as documented palette/viewer variants). Done when: grep for `className="modal-backdrop"` shows only those two; typecheck passes.
+3. Locate and migrate the dialogs the audit lists as not found (splash, crash notice, lock/unlock, New Music, New Project). Done when: table updated.
+4. Splash/intro per original task cp3. Done when: screenshot + startup timing within noise.
+5. Screenshots of 6 dialogs in Mirage + one other theme via planning/hw.ps1 check; update report.
 
-# Manager decisions
-- Colour-blind palette is Okabe-Ito plus white, stored as appearance.colorBlindTracks; verified by a protan/deutan simulation test (min distance > 0.1).
-- Unknown errors show their raw text inside ErrorNotice; HomePage password errors stay as written.
-- Beyond the palette setting, screenshots are the only part that needs the harness.
+## Manager decisions
+- Security dialogs (ProfileManager, SecurityDialog): markup/styling only, existing tests stay green.
+- Skip is always visible; Esc closes non-destructive dialogs.

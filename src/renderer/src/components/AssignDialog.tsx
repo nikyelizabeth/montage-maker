@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { ASSIGN_MODES } from '../../../shared/assign'
 import { panelLabel } from '../../../shared/montage/panelName'
 import type { AssignMode, PanelConfig } from '../../../shared/types'
+import { Dialog } from '../ui/Dialog'
 
 interface Props {
   count: number
@@ -22,9 +23,26 @@ export function AssignDialog({ count, layout, panels, title, onApply, onClose }:
     mode === 'copy' ? count : chosen.length ? `about ${Math.round(count / chosen.length)}` : 0
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal" onClick={(e) => e.stopPropagation()}>
-        <h2>{title}</h2>
+    <Dialog
+      title={title}
+      onClose={onClose}
+      actions={
+        <>
+          <button title="Close without changing any assignments" onClick={onClose}>
+            Cancel
+          </button>
+          <button
+            className="primary"
+            disabled={needsPanels && chosen.length === 0}
+            title={needsPanels && chosen.length === 0 ? 'Tick at least one panel first' : 'Change which panels these items play in (Undo brings the old assignments back)'}
+            onClick={() => onApply(chosen, mode)}
+          >
+            Apply
+          </button>
+        </>
+      }
+    >
+      <div>
         <p className="muted">
           {count} item{count === 1 ? '' : 's'}. Choose which panels they play in.
         </p>
@@ -68,20 +86,7 @@ export function AssignDialog({ count, layout, panels, title, onApply, onClose }:
           </p>
         )}
 
-        <div className="modal-actions">
-          <button title="Close without changing any assignments" onClick={onClose}>
-            Cancel
-          </button>
-          <button
-            className="primary"
-            disabled={needsPanels && chosen.length === 0}
-            title={needsPanels && chosen.length === 0 ? 'Tick at least one panel first' : 'Change which panels these items play in (Undo brings the old assignments back)'}
-            onClick={() => onApply(chosen, mode)}
-          >
-            Apply
-          </button>
-        </div>
       </div>
-    </div>
+    </Dialog>
   )
 }
