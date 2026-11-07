@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { buildInstrumentScore } from '../src/shared/music/instrumentScore'
+import { audioOnlySection, buildInstrumentScore } from '../src/shared/music/instrumentScore'
+import { musicRenderRefusal } from '../src/shared/music/availability'
 import { validMidiBatch } from '../src/shared/audioMidi'
 
 const SR = 48000
@@ -62,6 +63,16 @@ test('mute and solo choose tracks; empty and bad inputs are refused', () => {
   assert.equal(buildInstrumentScore(base({ midi: undefined }), 0, SR).ok, false)
   assert.equal(buildInstrumentScore(base(), -1, SR).ok, false)
   assert.equal(buildInstrumentScore(base(), 0, 0).ok, false)
+})
+
+test('audioOnlySection drops MIDI and instrument tracks, keeps audio, passes the render refusal', () => {
+  const s = base({ master: { gainDb: 0 } }) as unknown as { tracks: { id: string }[]; midi?: unknown }
+  assert.ok(musicRenderRefusal(s as never))
+  const a = audioOnlySection(s as never) as unknown as { tracks: { id: string }[]; midi?: unknown }
+  assert.deepEqual(a.tracks.map((t) => t.id), ['a1'])
+  assert.equal(a.midi, undefined)
+  assert.equal(musicRenderRefusal(a as never), null)
+  assert.equal(s.tracks.length, 3, 'input not mutated')
 })
 
 test('SysEx and too many tracks are refused, never dropped', () => {

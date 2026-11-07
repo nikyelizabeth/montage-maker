@@ -24,6 +24,7 @@ import { validateTransportState, type TransportState } from '../shared/audioProt
 import { isProtectedPath } from '../shared/library'
 import { readMusic } from '../shared/music/model'
 import { musicRenderRefusal } from '../shared/music/availability'
+import { audioOnlySection, buildInstrumentScore, type InstrumentScore } from '../shared/music/instrumentScore'
 import { AUDIO_EXTS, VIDEO_EXTS } from '../shared/types'
 import { activeAudioProtectionDomain, musicAudioService } from './audioIpc'
 import { audioOriginals, registerProtectedAudioOutput } from './audioProtectionMigration'
@@ -169,7 +170,10 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
   handle('audio:render:start', async (e, raw: unknown, refsRaw: unknown, requestRaw: unknown) => {
     const m = readMusic(raw)
     if (m.status !== 'ok') return { ok: false, error: 'This project has no editable music section.' }
-    const limitation = musicRenderRefusal(m.section)
+    // Test hooks only: MIDI/instrument tracks are rendered by the in-service instrument path; the audio graph sees an audio-only section.
+    const viaInstruments = isTestHooks() && !!m.section.midi?.clips.length
+    const section = viaInstruments ? audioOnlySection(m.section) : m.section
+    const limitation = musicRenderRefusal(section)
     if (limitation) return { ok: false, error: limitation }
     const k = playback()
     if ('error' in k) return { ok: false, error: k.error }
@@ -199,8 +203,14 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
     const st = await stat(dir).catch(() => null)
     if (!st?.isDirectory()) return { ok: false, error: "That folder can't be found." }
     const target = path.resolve(domain ? file + '.mmenc' : file)
-    const section = m.section
+    let instruments: InstrumentScore | undefined
+    if (viaInstruments) {
+      const built = buildInstrumentScore(m.section, span.value.startSample, span.value.lengthSamples)
+      if (!built.ok) return { ok: false, error: `MIDI cannot be rendered: ${built.reason}.` }
+      instruments = built.value
+    }
     const r = renderJobs(k.s.service).add({
+      ...(instruments ? { instruments } : {}),
       title: domain ? 'Encrypted mix as WAV' : 'Mix as WAV',
       file: target,
       request: rq.value,

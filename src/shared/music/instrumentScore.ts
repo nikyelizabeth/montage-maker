@@ -14,6 +14,17 @@ const INSTRUMENT_TYPES: readonly string[] = ['midi', 'instrument', 'drum']
 export interface InstrumentScore { tracks: { id: string; track: number }[]; score: MidiWireEvent[] }
 export type InstrumentScoreResult = { ok: true; value: InstrumentScore } | { ok: false; reason: string }
 
+/**
+ * Test-hooks export entry (DAW-D8c): the audio-only view of a section whose MIDI is rendered by the instrument path.
+ * Instrument/MIDI/drum tracks and the MIDI data are removed so the unchanged audio graph/refusal logic sees only audio.
+ * Anything else unsupported (folders, sends, inserts, comps, other track types) still hits the refusal on the result.
+ */
+export function audioOnlySection<T extends Pick<MusicSection, 'tracks' | 'midi'>>(section: T): T {
+  const { midi: _midi, ...rest } = section
+  void _midi
+  return { ...rest, tracks: section.tracks.filter((t) => !INSTRUMENT_TYPES.includes(t.type)) } as T
+}
+
 /** Notes already sounding at `startSample` start at render sample 0 (a note is never dropped for starting early). */
 export function buildInstrumentScore(section: Pick<MusicSection, 'tracks' | 'tempoMap' | 'timeSigMap' | 'sampleRate' | 'midi'>, startSample: number, lengthSamples: number): InstrumentScoreResult {
   const midi: MidiData | undefined = section.midi
