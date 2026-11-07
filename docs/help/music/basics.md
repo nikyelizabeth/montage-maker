@@ -47,6 +47,8 @@ Select one audio clip in the arrangement; its **Clip** section in the Inspector 
 
 - **Reverse**, **Consolidate** and **Bounce to new track** make NEW audio from the selected clip or clips (select clips of one track; Reverse takes one clip). The audio is rendered by the same offline engine as Mix as WAV, in the Jobs list where it can be cancelled. **Reverse** replaces the clip with a backwards copy (its fades swap sides). **Consolidate** merges the clips, with clip gain and fades baked in, into one clip. **Bounce** renders the clips through the track (gain, pan, inserts) onto a new track and keeps the originals. Your original audio files are never changed, each action is one Undo step, and in a protected profile the new audio is stored encrypted. If there is not enough free space, or the project changes while the audio is being made, nothing is changed. Reverse is limited to 5 minutes of audio; split longer clips first.
 
+![Clip section with the Reverse, Consolidate and Bounce to new track buttons](images/clip-derive-buttons.png)
+
 A locked strip refuses these changes and the message says why. A refused change changes nothing. The keys S and Ctrl+D work while the arrangement has focus and one audio clip is selected; Command Search (Ctrl K) also finds Split at playhead and Duplicate, and its Source offset, Clip gain and Fades entries take you to those fields, since they need a value. Recorded takes are chosen in the take lanes panel (see [Take lanes and comping](take-lanes.md)); a track with a comp plays and mixes its comp. Dragging the clip edges still trims as before.
 
 ## Shortcuts
