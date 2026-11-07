@@ -21,10 +21,15 @@ const FOCUSABLE = 'button:not(:disabled), [href], input:not(:disabled), select:n
 export function Dialog({ title, onClose, children, actions, width = 560, dismissible = true }: Props): React.JSX.Element {
   const id = useId()
   const box = useRef<HTMLDivElement>(null)
+  // Captured during the first render, before React applies any child autoFocus.
+  const openerRef = useRef<HTMLElement | null>(typeof document === 'undefined' ? null : (document.activeElement as HTMLElement | null))
   useEffect(() => {
-    const opener = document.activeElement as HTMLElement | null
-    const first = box.current?.querySelector<HTMLElement>(FOCUSABLE)
-    ;(first ?? box.current)?.focus()
+    const opener = openerRef.current
+    // An element that asked for autoFocus (e.g. Cancel in a destructive confirmation) keeps it.
+    if (box.current && !box.current.contains(document.activeElement)) {
+      const first = box.current.querySelector<HTMLElement>(FOCUSABLE)
+      ;(first ?? box.current).focus()
+    }
     return () => opener?.focus?.()
   }, [])
   const onKey = (e: React.KeyboardEvent): void => {

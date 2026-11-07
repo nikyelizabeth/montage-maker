@@ -1,33 +1,34 @@
 ﻿## STATE (updated 2026-11-07 by Claude)
-Last commit: 2d4ec8e6 (+ final docs/report commit) 1.6.8 UX-component-library-c
-Done: cp1, cp3, cp4; cp2 partial (2 dialogs, 1 tab strip)
-Next action: none for this task; remaining migration is queue/3434d-UX-component-library-and-tokens-d.md
-Failing: none (npm test 2606/2607 pass, 1 skipped; typecheck and build clean)
-Files in progress (uncommitted): none of mine
+Last commit: (cp1 commit pending, see git log)
+Done: cp1 (dialogs: LibraryView x5, LibraryTransfer x5, RenderDialog x4, ProtectionDialogs x6, ProjectProtection x6 -> Dialog; role=dialog 60 -> 43; Dialog keeps a child's autoFocus). LibraryPickerDialog (wraps whole LibraryView, no title) intentionally left as modal.
+Next action: cp2 Toggles (Preferences checkbox settings -> Switch), then cp3 Tabs, cp4 final (npm test, build, ui-gallery.mjs harness check via hw.ps1, docs:map, README, report).
+Failing: none
+Files in progress (uncommitted): none
 
 # Task
 
-Status: done
+Status: ready
 Model: sonnet
-Id: UX-component-library-and-tokens-c
+Id: UX-component-library-and-tokens-d
 Release: 1.6.8
 Lane: A
-Size: large
-Depends: UX-component-library-and-tokens-b
-Owns: src/renderer/src/ui, src/renderer/src/components (migration only), src/renderer/src/main.tsx (gallery view only), src/main/index.ts (gallery view lines only), docs/design-system, test/uiLibrary.test.ts, planning/app/checks, package.json (scripts only)
-Must-not-touch: native/ audio callback code, export pipeline behaviour
+Size: medium
+Depends: UX-component-library-and-tokens-c
+Owns: src/renderer/src/components (migration only), src/renderer/src/ui, docs/design-system, test/uiLibrary.test.ts, planning/app/checks
+Must-not-touch: native/ audio callback code, export pipeline behaviour, encryption/protected-media logic inside dialogs (only their wrapper markup may change)
 
 ## Goal
-Finish 3434b. Done already: all components incl. Fader, Knob, Combobox, Menu/MenuList/ContextMenu, Toolbar (src/renderer/src/ui/Controls.tsx; uiLibrary 12/12, typecheck clean; commit 4561ae09). Remaining: gallery, migration, docs, final checks.
+Finish the migration part of 3434c cp2. Done: gallery (`?view=ui-gallery`, ui-gallery.mjs passes), docs, UnsavedDialog + PasteAttributesDialog -> Dialog, SplitView mode strip -> SegmentedControl. Baseline after 3434c: `npm run ui:audit` role=dialog 60, role=tab 4, role=switch 1, button class variants 135 (before 3434c: 61 / 5 / 1 / 136).
 
 ## Checkpoints
-1. Gallery view `?view=ui-gallery` (src/renderer/src/ui/Gallery.tsx, mounted from main.tsx like `music-gallery`; main/index.ts opens it when MM_TEST_HOOKS=1, unpackaged, MM_TEST_GALLERY=ui, same guard as the music gallery) showing every component x state, with selects for theme (dark, light, accents), density (comfortable/compact) and reduce-motion. Check planning/app/checks/ui-gallery.mjs modelled on 162-sh3-gallery.mjs (isolated MONTAGE_USER_DATA, shots to planning/app/shots/ui-gallery-*.png, text-clip check over every element, Fader/Knob keyboard assertions). Done when: `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ui-gallery.mjs` passes with a clean text-clip result.
-2. Migrate the top 10 duplicates from planning/reports/UI-AUDIT.md section 1 without behaviour change (`.modal-backdrop`/`.modal` dialogs in ProjectProtection, ProtectionDialogs, LibraryView, LibraryTransfer, RenderDialog -> Dialog; on/off checkbox toggles -> Switch; five tab strips -> Tabs; `.mu-toggle` -> Switch). Done when: existing tests unchanged and passing, related harness checks pass, `npm run ui:audit` shows fewer distinct button/dialog implementations (quote before/after).
-3. Docs: docs/design-system/README.md (remove "not yet" items, add gallery screenshots via `npm run help:shot`), new components in planning/reports/UI-FEATURE-INVENTORY.md, `npm run docs:map`. Optional small step: bundle fonts only after a docs/DEPENDENCIES.md OFL note.
-4. Full `npm test`, `npm run build`, typecheck; report planning/reports/UX-component-library-and-tokens.md; CODEX-LOG line; Status done.
+1. Dialogs: migrate `.modal-backdrop`/`.modal` dialogs without behaviour change, simplest first: LibraryView (6), LibraryTransfer (5), RenderDialog (4), then ProjectProtection (6) and ProtectionDialogs (6) wrapper markup only. Forms: keep the `<form>`/submit logic by giving the form an id and using `form=` on the action buttons, or put the form inside Dialog children. Escape/backdrop rules: `dismissible={false}` where the old dialog ignored them (busy, destructive confirmations). Done when: `npm run ui:audit` role=dialog <= 45, related tests pass, one harness check (a migrated dialog opens, traps focus, closes with Escape).
+2. Toggles: on/off checkbox settings -> Switch (Preferences first). `.mu-toggle` mute/solo/arm are pressed-state buttons, not switches: migrate them to `Button selected`/IconButton, not Switch. Done when: role=switch >= 10 in ui:audit and existing tests pass.
+3. Tabs: InspectorShell, LowerPanel and BrowserView tab strips -> Tabs only where the markup allows (BrowserView tabs have close buttons: extend Tabs with an optional trailing action first, or leave and record why). Done when: role=tab strips use the library or the reason is in the report.
+4. Final: full `npm test`, `npm run build`, typecheck, `npm run docs:map`, update the Migration status paragraph in docs/design-system/README.md, report planning/reports/UX-component-library-and-tokens-d.md.
 
 ## Manager decisions (already made)
-- Native select/range/checkbox stay the base of Select/Slider/Checkbox; only Fader/Knob are custom (done).
-- The gallery is test-hook-only, never reachable in a packaged build (same guard as music-gallery).
-- Toolbar items run a `run` callback or a shared `commandId` via runCommand, so they appear in Ctrl K; overflow moves items into a "More" Menu, never hides them.
-- Colours stay in styles.css/appearance.ts until 3435h slice A; the library only reads variables.
+- Native select/range/checkbox stay the base of Select/Slider/Checkbox.
+- Dialog role is `dialog` (the old UnsavedDialog `alertdialog` became `dialog`; accepted in 3434c).
+- Mute/solo/arm are Buttons with `selected`, never Switch.
+- Do not touch encryption or protected-media code inside dialogs; only the wrapper markup.
+- Bundling fonts needs a docs/DEPENDENCIES.md OFL note first; still deferred.

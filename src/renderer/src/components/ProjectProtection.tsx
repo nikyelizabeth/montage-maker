@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { isProtectedPath, type CollectResult, type DomainRecord, type LibrarySnapshot } from '../../../shared/library'
 import type { AudioTrack, MediaItem, Project } from '../../../shared/types'
+import { Dialog } from '../ui'
 import { errText, MIN, RecoveryKeyShown } from './ProtectionDialogs'
 
 /** An error to show, or null when it worked. */
@@ -53,18 +54,52 @@ export function ProjectUnlockDialog({
     }
   }
   return (
-    <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && !busy && onCancel()}>
+    <Dialog
+      title={mode === 'password' ? `Unlock ${name}` : 'Set a new password with the recovery key'}
+      onClose={onCancel}
+      dismissible={!busy}
+      actions={
+        <>
+          <button
+            type="submit"
+            form="proj-unlock-form"
+            className="primary"
+            disabled={busy || (mode === 'password' ? !pw : !!recoverProblem)}
+            title={
+              busy
+                ? 'Checking…'
+                : mode === 'password'
+                  ? !pw
+                    ? 'Type the project password first'
+                    : 'Opens the project until it is locked again'
+                  : recoverProblem ?? 'Sets the new password on the saved file and autosave, then opens the project'
+            }
+          >
+            {busy ? 'Checking…' : mode === 'password' ? 'Unlock' : 'Set password and unlock'}
+          </button>
+          {recovery && (
+            <button
+              type="button"
+              className="link"
+              title={mode === 'password' ? "Use this project's recovery key to set a new password" : 'Go back to unlocking with the password'}
+              onClick={() => setMode(mode === 'password' ? 'recover' : 'password')}
+            >
+              {mode === 'password' ? 'Forgot the password?' : 'Use the password'}
+            </button>
+          )}
+          <button type="button" onClick={onCancel} disabled={busy}>
+            Cancel
+          </button>
+        </>
+      }
+    >
       <form
-        className="modal"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="proj-unlock-title"
+        id="proj-unlock-form"
         onSubmit={(e) => {
           e.preventDefault()
           if (!busy && (mode === 'password' ? pw : !recoverProblem)) void submit()
         }}
       >
-        <h2 id="proj-unlock-title">{mode === 'password' ? `Unlock ${name}` : 'Set a new password with the recovery key'}</h2>
         {mode === 'password' ? (
           <>
             <p className="muted small">This project has its own password. {SEPARATE_NOTE}</p>
@@ -113,39 +148,8 @@ export function ProjectUnlockDialog({
           </>
         )}
         {error && <p className="warn">{error}</p>}
-        <div className="modal-actions row">
-          <button
-            type="submit"
-            className="primary"
-            disabled={busy || (mode === 'password' ? !pw : !!recoverProblem)}
-            title={
-              busy
-                ? 'Checking…'
-                : mode === 'password'
-                  ? !pw
-                    ? 'Type the project password first'
-                    : 'Opens the project until it is locked again'
-                  : recoverProblem ?? 'Sets the new password on the saved file and autosave, then opens the project'
-            }
-          >
-            {busy ? 'Checking…' : mode === 'password' ? 'Unlock' : 'Set password and unlock'}
-          </button>
-          {recovery && (
-            <button
-              type="button"
-              className="link"
-              title={mode === 'password' ? "Use this project's recovery key to set a new password" : 'Go back to unlocking with the password'}
-              onClick={() => setMode(mode === 'password' ? 'recover' : 'password')}
-            >
-              {mode === 'password' ? 'Forgot the password?' : 'Use the password'}
-            </button>
-          )}
-          <button type="button" onClick={onCancel} disabled={busy}>
-            Cancel
-          </button>
-        </div>
       </form>
-    </div>
+    </Dialog>
   )
 }
 
@@ -173,9 +177,46 @@ export function ProtectProjectDialog({
   if (key) return <RecoveryKeyShown title="Save the recovery key for this project" value={key} onDone={onClose} />
 
   return (
-    <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && !busy && onClose()}>
-      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="proj-protect-title">
-        <h2 id="proj-protect-title">Protect this project with a password</h2>
+    <Dialog
+      title="Protect this project with a password"
+      onClose={onClose}
+      dismissible={!busy}
+      actions={
+        <>
+          <button
+            className="primary"
+            disabled={!!problem || busy}
+            title={
+              busy
+                ? 'Protecting…'
+                : problem ?? 'Encrypts the project file and its autosave with this password. Files the project uses are not encrypted'
+            }
+            onClick={async () => {
+              setBusy(true)
+              setError(null)
+              try {
+                const r = await window.api.project.protect(pw, recovery, filePath)
+                setPw('')
+                setAgain('')
+                await onProtected(r.record)
+                if (r.recoveryKey) setKey(r.recoveryKey)
+                else onClose()
+              } catch (err) {
+                setError(errText(err))
+              } finally {
+                setBusy(false)
+              }
+            }}
+          >
+            {busy ? 'Protecting…' : 'Protect project'}
+          </button>
+          <button onClick={onClose} disabled={busy}>
+            Cancel
+          </button>
+        </>
+      }
+    >
+      <>
         <p>
           The project file, its autosave and the copies export jobs keep are encrypted with this password. While the project is locked, nothing in it can be read: not its texts,
           the files it uses, or its settings.
@@ -233,40 +274,8 @@ export function ProtectProjectDialog({
         )}
         {error && <p className="warn">{error}</p>}
         {(pw || again) && problem && <p className="muted small">{problem}</p>}
-        <div className="modal-actions row">
-          <button
-            className="primary"
-            disabled={!!problem || busy}
-            title={
-              busy
-                ? 'Protecting…'
-                : problem ?? 'Encrypts the project file and its autosave with this password. Files the project uses are not encrypted'
-            }
-            onClick={async () => {
-              setBusy(true)
-              setError(null)
-              try {
-                const r = await window.api.project.protect(pw, recovery, filePath)
-                setPw('')
-                setAgain('')
-                await onProtected(r.record)
-                if (r.recoveryKey) setKey(r.recoveryKey)
-                else onClose()
-              } catch (err) {
-                setError(errText(err))
-              } finally {
-                setBusy(false)
-              }
-            }}
-          >
-            {busy ? 'Protecting…' : 'Protect project'}
-          </button>
-          <button onClick={onClose} disabled={busy}>
-            Cancel
-          </button>
-        </div>
-      </div>
-    </div>
+      </>
+    </Dialog>
   )
 }
 
@@ -289,12 +298,29 @@ export function ProjectPasswordDialog({
   const [error, setError] = useState<string | null>(null)
   const problem = !current ? 'Enter the current password.' : next.length < MIN ? `Use at least ${MIN} characters for the new password.` : next !== again ? 'The two new passwords are different.' : null
   return (
-    <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && !busy && onCancel()}>
+    <Dialog
+      title="Change the project's password"
+      onClose={onCancel}
+      dismissible={!busy}
+      actions={
+        <>
+          <button
+            type="submit"
+            form="proj-change-form"
+            className="primary"
+            disabled={busy || !!problem}
+            title={busy ? 'Changing…' : problem ?? 'Re-saves the saved file and autosave under the new password. Copies saved elsewhere keep the old one'}
+          >
+            {busy ? 'Changing…' : 'Change password'}
+          </button>
+          <button type="button" onClick={onCancel} disabled={busy}>
+            Cancel
+          </button>
+        </>
+      }
+    >
       <form
-        className="modal"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="proj-change-title"
+        id="proj-change-form"
         onSubmit={async (e) => {
           e.preventDefault()
           if (busy || problem) return
@@ -316,7 +342,6 @@ export function ProjectPasswordDialog({
           }
         }}
       >
-        <h2 id="proj-change-title">Change the project's password</h2>
         <p className="muted small">
           The saved file and the autosave take the new password now; unsaved changes stay unsaved. Copies saved elsewhere earlier keep the old password. The recovery key, if there
           is one, keeps working.
@@ -342,21 +367,8 @@ export function ProjectPasswordDialog({
         </label>
         {error && <p className="warn">{error}</p>}
         {(next || again) && problem && <p className="muted small">{problem}</p>}
-        <div className="modal-actions row">
-          <button
-            type="submit"
-            className="primary"
-            disabled={busy || !!problem}
-            title={busy ? 'Changing…' : problem ?? 'Re-saves the saved file and autosave under the new password. Copies saved elsewhere keep the old one'}
-          >
-            {busy ? 'Changing…' : 'Change password'}
-          </button>
-          <button type="button" onClick={onCancel} disabled={busy}>
-            Cancel
-          </button>
-        </div>
       </form>
-    </div>
+    </Dialog>
   )
 }
 
@@ -378,12 +390,37 @@ export function RemoveProjectPasswordDialog({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   return (
-    <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && !busy && onCancel()}>
+    <Dialog
+      title="Remove the project's password?"
+      onClose={onCancel}
+      dismissible={!busy}
+      actions={
+        <>
+          <button
+            type="submit"
+            form="proj-remove-form"
+            className="danger"
+            disabled={busy || !pw}
+            title={
+              busy
+                ? 'Removing…'
+                : !pw
+                  ? 'Type the project password first'
+                  : appEncrypted
+                    ? "Re-saves the project with only the app's own encryption"
+                    : 'Re-saves the project unencrypted. Anyone who can open the file can read it'
+            }
+          >
+            {busy ? 'Removing…' : 'Remove password'}
+          </button>
+          <button type="button" onClick={onCancel} disabled={busy}>
+            Cancel
+          </button>
+        </>
+      }
+    >
       <form
-        className="modal"
-        role="alertdialog"
-        aria-modal="true"
-        aria-labelledby="proj-remove-title"
+        id="proj-remove-form"
         onSubmit={async (e) => {
           e.preventDefault()
           if (busy || !pw) return
@@ -403,7 +440,6 @@ export function RemoveProjectPasswordDialog({
           }
         }}
       >
-        <h2 id="proj-remove-title">Remove the project's password?</h2>
         <p className="muted small">If this password still protects encrypted recordings or mixes, removal is unavailable so their key is kept.</p>
         <div className="danger-box">
           <p>
@@ -423,29 +459,8 @@ export function RemoveProjectPasswordDialog({
           />
         </label>
         {error && <p className="warn">{error}</p>}
-        <div className="modal-actions row">
-          <button
-            type="submit"
-            className="danger"
-            disabled={busy || !pw}
-            title={
-              busy
-                ? 'Removing…'
-                : !pw
-                  ? 'Type the project password first'
-                  : appEncrypted
-                    ? "Re-saves the project with only the app's own encryption"
-                    : 'Re-saves the project unencrypted. Anyone who can open the file can read it'
-            }
-          >
-            {busy ? 'Removing…' : 'Remove password'}
-          </button>
-          <button type="button" onClick={onCancel} disabled={busy}>
-            Cancel
-          </button>
-        </div>
       </form>
-    </div>
+    </Dialog>
   )
 }
 
@@ -466,15 +481,12 @@ export function ProjectRecoveryKeyDialog({
   const [key, setKey] = useState<string | null>(null)
   if (key) return <RecoveryKeyShown title="Save the new recovery key for this project" value={key} onDone={onClose} />
   return (
-    <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && !busy && onClose()}>
-      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="proj-rk-title">
-        <h2 id="proj-rk-title">{record.recovery ? 'Replace the recovery key' : 'Create a recovery key'}</h2>
-        <p className="muted small">
-          {record.recovery ? 'The old recovery key stops working for the saved file and the autosave. ' : ''}A recovery key lets you set a new password if you forget this one.
-          Copies of the project saved elsewhere keep what they had.
-        </p>
-        {error && <p className="warn">{error}</p>}
-        <div className="modal-actions row">
+    <Dialog
+      title={record.recovery ? 'Replace the recovery key' : 'Create a recovery key'}
+      onClose={onClose}
+      dismissible={!busy}
+      actions={
+        <>
           <button
             className="primary"
             disabled={busy}
@@ -502,9 +514,17 @@ export function ProjectRecoveryKeyDialog({
           <button onClick={onClose} disabled={busy}>
             Cancel
           </button>
-        </div>
-      </div>
-    </div>
+        </>
+      }
+    >
+      <>
+        <p className="muted small">
+          {record.recovery ? 'The old recovery key stops working for the saved file and the autosave. ' : ''}A recovery key lets you set a new password if you forget this one.
+          Copies of the project saved elsewhere keep what they had.
+        </p>
+        {error && <p className="warn">{error}</p>}
+      </>
+    </Dialog>
   )
 }
 
@@ -558,9 +578,55 @@ export function CollectSourcesDialog({
   const tooLittle = lib?.free != null && bytes > lib.free
 
   return (
-    <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && !busy && onClose()}>
-      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="collect-title">
-        <h2 id="collect-title">Collect external sources</h2>
+    <Dialog
+      title="Collect external sources"
+      onClose={onClose}
+      dismissible={!busy}
+      actions={
+        result ? (
+          <button className="primary" onClick={onClose}>
+            Done
+          </button>
+        ) : (
+          <>
+            <button
+              className="primary"
+              disabled={busy || !unique.length || !folderId || tooLittle}
+              title={
+                busy
+                  ? 'Copying…'
+                  : !unique.length
+                    ? 'Nothing to collect: every file is already in a protected folder'
+                    : !folderId
+                      ? 'Unlock or create a protected folder first'
+                      : tooLittle
+                        ? "Not enough free space on the Library's drive"
+                        : 'Copies, encrypts and verifies each file, then points the project at the copies. Originals stay unencrypted'
+              }
+              onClick={async () => {
+                setBusy(true)
+                setError(null)
+                try {
+                  const r = await window.api.library.collect(unique, folderId)
+                  onCollected(r)
+                  setResult(r)
+                } catch (err) {
+                  setError(errText(err))
+                } finally {
+                  setBusy(false)
+                }
+              }}
+            >
+              {busy ? 'Copying…' : 'Collect'}
+            </button>
+            <button onClick={onClose} disabled={busy}>
+              {busy ? 'Copying…' : 'Cancel'}
+            </button>
+          </>
+        )
+      }
+    >
+      <>
         {result ? (
           <>
             <p>
@@ -574,11 +640,6 @@ export function CollectSourcesDialog({
               </p>
             )}
             <p className="muted small">The original files are unchanged and stay where they are, unencrypted. Remove them yourself if you no longer want them.</p>
-            <div className="modal-actions row">
-              <button className="primary" onClick={onClose}>
-                Done
-              </button>
-            </div>
           </>
         ) : (
           <>
@@ -617,44 +678,9 @@ export function CollectSourcesDialog({
               </progress>
             )}
             {error && <p className="warn">{error}</p>}
-            <div className="modal-actions row">
-              <button
-                className="primary"
-                disabled={busy || !unique.length || !folderId || tooLittle}
-                title={
-                  busy
-                    ? 'Copying…'
-                    : !unique.length
-                      ? 'Nothing to collect: every file is already in a protected folder'
-                      : !folderId
-                        ? 'Unlock or create a protected folder first'
-                        : tooLittle
-                          ? "Not enough free space on the Library's drive"
-                          : 'Copies, encrypts and verifies each file, then points the project at the copies. Originals stay unencrypted'
-                }
-                onClick={async () => {
-                  setBusy(true)
-                  setError(null)
-                  try {
-                    const r = await window.api.library.collect(unique, folderId)
-                    onCollected(r)
-                    setResult(r)
-                  } catch (err) {
-                    setError(errText(err))
-                  } finally {
-                    setBusy(false)
-                  }
-                }}
-              >
-                {busy ? 'Copying…' : 'Collect'}
-              </button>
-              <button onClick={onClose} disabled={busy}>
-                {busy ? 'Copying…' : 'Cancel'}
-              </button>
-            </div>
           </>
         )}
-      </div>
-    </div>
+      </>
+    </Dialog>
   )
 }
