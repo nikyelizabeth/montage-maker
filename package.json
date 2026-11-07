@@ -27,6 +27,7 @@
     "audit:release": "node scripts/audit-release.mjs",
     "sbom": "node scripts/sbom.mjs",
     "bench:budgets":"node scripts/bench-budgets.mjs",
+    "bench:coldstart": "node scripts/bench/coldstart.mjs",
     "deps:outdated": "npm outdated --json || exit 0",
     "health:metrics": "node scripts/health/metrics.mjs",
     "health:check": "node scripts/health/check.mjs",
