@@ -22,9 +22,10 @@ import { notifyJobs, registerExternalJobs } from './jobs'
 import { freeBytes } from './work'
 import { validateTransportState, type TransportState } from '../shared/audioProtocol'
 import { isProtectedPath } from '../shared/library'
-import { readMusic } from '../shared/music/model'
+import { readMusic, type MusicSection } from '../shared/music/model'
 import { musicRenderRefusal } from '../shared/music/availability'
 import { audioOnlySection, buildInstrumentScore, type InstrumentScore } from '../shared/music/instrumentScore'
+import { LiveInstruments, hasInstrumentClips, type LiveReply } from './instrumentLive'
 import { AUDIO_EXTS, VIDEO_EXTS } from '../shared/types'
 import { activeAudioProtectionDomain, musicAudioService } from './audioIpc'
 import { audioOriginals, registerProtectedAudioOutput } from './audioProtectionMigration'
@@ -118,12 +119,22 @@ function playback(): { s: PlaybackSession } | { error: string } {
       if (v.ok) g.push(v.value)
     })
     session = new PlaybackSession(svc, new AudioEngineSession(svc), new ClipPump(svc, { bin: FFMPEG }), resolveMedia)
+    void live?.stop()
+    live = new LiveInstruments({ request: (r) => svc.request(r as never) as Promise<LiveReply> })
+    liveSection = null
   }
   return { s: session }
 }
 
+/** DAW-D8c 7a (test hooks only): the live instrument route. `liveSection` is the section last synced to the graph. */
+let live: LiveInstruments | null = null
+let liveSection: MusicSection | null = null
+
 /** Lock, logout, quit: drop the session (the service itself is stopped by `stopAudioService`). */
 export function resetPlayback(): void {
+  void live?.stop()
+  live = null
+  liveSection = null
   void closeProtectedAudioReaders()
   session?.pump.dispose()
   gate?.dispose()
@@ -248,6 +259,9 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
     if (typeof refsRaw !== 'object' || refsRaw === null || Array.isArray(refsRaw)) return { ok: false, error: 'Bad media references.' }
     const refs = cleanRefs(refsRaw)
     if (!refs) return { ok: false, error: entriesCount(refsRaw) > MAX_REFS ? 'Too many media references.' : 'Bad media references.' }
+    // A new graph retires the instrument host (the service does the same on setGraph); play starts a fresh one.
+    await live?.stop()
+    liveSection = isTestHooks() && hasInstrumentClips(m.section) ? m.section : null
     return s.sync(m.section, refs)
   }))
 
@@ -306,7 +320,26 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
     }
     if (!(await s.service.ensureStarted())) return { ok: false, error: 'The audio engine is not available.' }
     if (a.value.action === 'play') await s.service.request({ type: 'setTransportReports', hz })
+    const instruments = isTestHooks() && live && liveSection ? { live, section: liveSection } : null
+    if (instruments) {
+      // Host first, then the transport: events are queued ahead of the MIDI clock before the first block plays.
+      if (a.value.action === 'stop') await instruments.live.stop()
+      if (a.value.action === 'play') {
+        if (s.engine.state.loop?.enabled) return { ok: false, error: 'Looping is not available with instruments yet.' }
+        const started = await instruments.live.start(instruments.section, s.engine.state.position)
+        if (!started.ok) return { ok: false, error: started.error }
+      }
+    }
     const r = await s.engine.transport(a.value)
+    if (instruments && !r.ok) await instruments.live.stop()
+    // A locate or loop change while playing re-seeds the host at the new position (or stops it if looping was switched on).
+    if (instruments && r.ok && instruments.live.active && (a.value.action === 'locate' || a.value.action === 'loop')) {
+      if (a.value.action === 'loop' && a.value.enabled) await instruments.live.stop()
+      else {
+        const restarted = await instruments.live.start(instruments.section, s.engine.state.position)
+        if (!restarted.ok) return { ok: false, error: restarted.error }
+      }
+    }
     return r.ok ? { ok: true, result: r.result } : { ok: false, error: r.error }
   })
 

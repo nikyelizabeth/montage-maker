@@ -1,0 +1,106 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { LiveInstruments, hasInstrumentClips, type LiveReply } from '../src/main/instrumentLive'
+
+const SR = 48000
+const section = (notes: { tick: number; duration: number }[], mute = false): Parameters<LiveInstruments['start']>[0] => ({
+  sampleRate: SR,
+  tempoMap: [{ tick: 0, bpm: 120 }],
+  timeSigMap: [{ bar: 1, num: 4, den: 4 }],
+  tracks: [{ id: 'syn', type: 'instrument', name: 'S', gainDb: 0, pan: 0, mute, solo: false }],
+  midi: { formatVersion: 1, clips: [{ id: 'c1', trackId: 'syn', startTick: 0, lengthTicks: 480 * 200, notes: notes.map((n, i) => ({ id: `n${i}`, ...n, channel: 0, pitch: 60, velocity: 100 })), events: [] }] }
+}) as never
+
+function fake(clock = 1000, failOn?: string) {
+  const log: Record<string, unknown>[] = []
+  return {
+    log,
+    request: async (req: Record<string, unknown>): Promise<LiveReply> => {
+      log.push(req)
+      if (req['type'] === failOn) return { ok: false, error: `${failOn} refused` }
+      if (req['type'] === 'midiStatus') return { ok: true, result: { clock } }
+      return { ok: true, result: {} }
+    }
+  }
+}
+const types = (f: { log: Record<string, unknown>[] }): unknown[] => f.log.map((r) => r['type'])
+
+test('hasInstrumentClips', () => {
+  assert.equal(hasInstrumentClips({}), false)
+  assert.equal(hasInstrumentClips(section([{ tick: 0, duration: 480 }])), true)
+})
+
+test('start prepares, activates, then feeds a lookahead window ahead of the clock; stop retires', async () => {
+  const f = fake()
+  const live = new LiveInstruments(f)
+  const r = await live.start(section([{ tick: 0, duration: 120 }, { tick: 120, duration: 120 }, { tick: 480 * 60, duration: 120 }]), 0, false)
+  assert.deepEqual(r, { ok: true, tracks: 1 })
+  assert.deepEqual(types(f).slice(0, 4), ['instrumentPrepare', 'instrumentActivate', 'midiStatus', 'midiBatch'])
+  const batch = f.log.find((q) => q['type'] === 'midiBatch') as { events: { sample: number; kind: string }[] }
+  assert.equal(batch.events.length, 4, 'two notes inside 0.5 s lookahead (on+off each); the note 30 s away waits')
+  assert.equal(batch.events[0]!.sample, 1000 + Math.round(0.02 * SR), 'first event sits at clock + lead')
+  assert.equal(live.active, true)
+  await live.stop()
+  assert.equal(f.log.at(-1)!['type'], 'instrumentRetire')
+  assert.equal(live.active, false)
+  await live.stop()
+  assert.equal(f.log.filter((q) => q['type'] === 'instrumentRetire').length, 1, 'a second stop sends nothing')
+})
+
+test('later ticks feed only what came into the window; each event is sent exactly once', async () => {
+  const f = fake()
+  const clock = { v: 1000 }
+  const svc = { request: async (q: Record<string, unknown>): Promise<LiveReply> => { f.log.push(q); return q['type'] === 'midiStatus' ? { ok: true, result: { clock: clock.v } } : { ok: true, result: {} } } }
+  const live = new LiveInstruments(svc)
+  await live.start(section([{ tick: 0, duration: 120 }, { tick: 480 * 4, duration: 120 }]), 0, false)
+  const first = live.sent
+  await live.tick()
+  assert.equal(live.sent, first, 'clock has not moved: nothing new')
+  clock.v += SR * 2
+  await live.tick()
+  assert.equal(live.sent, 4)
+  await live.tick()
+  const events = f.log.filter((q) => q['type'] === 'midiBatch').flatMap((q) => (q as { events: { eventId: number }[] }).events)
+  assert.deepEqual(events.map((e) => e.eventId), [0, 1, 2, 3])
+})
+
+test('a refused prepare or activate leaves nothing running and reports the reason', async () => {
+  for (const failOn of ['instrumentPrepare', 'instrumentActivate']) {
+    const f = fake(1000, failOn)
+    const live = new LiveInstruments(f)
+    const r = await live.start(section([{ tick: 0, duration: 480 }]), 0, false)
+    assert.equal(r.ok, false)
+    assert.match((r as { error: string }).error, new RegExp(failOn))
+    assert.equal(live.active, false)
+    assert.ok(!types(f).includes('midiBatch'))
+    if (failOn === 'instrumentActivate') assert.ok(types(f).includes('instrumentRetire'), 'a prepared host is retired when activation fails')
+  }
+})
+
+test('a refused batch stops the host and reports; no auto-resume', async () => {
+  const errors: string[] = []
+  const f = fake(1000, 'midiBatch')
+  const live = new LiveInstruments(f, (m) => errors.push(m))
+  await live.start(section([{ tick: 0, duration: 480 }]), 0, false)
+  assert.equal(live.active, false)
+  assert.equal(errors.length, 1)
+  assert.match(errors[0]!, /refused/)
+  assert.equal(f.log.at(-1)!['type'], 'instrumentRetire')
+})
+
+test('muted instrument tracks host nothing and send no request', async () => {
+  const f = fake()
+  const live = new LiveInstruments(f)
+  assert.deepEqual(await live.start(section([{ tick: 0, duration: 480 }], true), 0, false), { ok: true, tracks: 0 })
+  assert.equal(f.log.length, 0)
+  assert.equal(live.active, false)
+})
+
+test('start from a later position begins at sample 0 of the window (locate)', async () => {
+  const f = fake()
+  const live = new LiveInstruments(f)
+  await live.start(section([{ tick: 0, duration: 120 }, { tick: 480 * 2, duration: 120 }]), SR, false) // 1 s = beat 3
+  const batch = f.log.find((q) => q['type'] === 'midiBatch') as { events: { sample: number; kind: string }[] }
+  assert.equal(batch.events[0]!.kind, 'noteOn')
+  assert.equal(batch.events[0]!.sample, 1000 + Math.round(0.02 * SR))
+})
