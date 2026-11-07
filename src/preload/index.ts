@@ -175,6 +175,10 @@ const api = {
     ipcRenderer.invoke('project:save', p, opts),
   openProject: (): Promise<OpenedProject | LockedProjectFile | null> => ipcRenderer.invoke('project:open'),
   openRecent: (file: string): Promise<OpenedProject | LockedProjectFile | { error: string; gone?: boolean }> => ipcRenderer.invoke('project:openRecent', file),
+  listBackups: (file: string): Promise<{ name: string; time: number; bytes: number; sealed: boolean }[] | { error: string }> =>
+    ipcRenderer.invoke('project:listBackups', file),
+  restoreBackup: (file: string, name: string): Promise<{ filePath: string } | { error: string }> =>
+    ipcRenderer.invoke('project:restoreBackup', file, name),
   /** Projects with their own password. */
   project: {
     /** Ephemeral document adoption only; conveys no media/key access or MIDI recording enablement. */

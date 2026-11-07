@@ -331,6 +331,8 @@ import {
   dirUsage,
   encryptAll,
   isThumbnailPath,
+  listRollingBackups,
+  restoreRollingBackupCopy,
   proxiesDir,
   readProjectFile,
   readWipeIndex,
@@ -2138,6 +2140,23 @@ function registerIpc(): void {
     if (!existsSync(target)) return { error: 'That project file no longer exists.', gone: true }
     try {
       return await openProjectFile(target)
+    } catch (err) {
+      return { error: (err as Error).message }
+    }
+  })
+
+  /** Rolling backups of a project the user has in the recent list (names are opaque; no project name leaks). */
+  handle('project:listBackups', async (_e, file: string): Promise<{ name: string; time: number; bytes: number; sealed: boolean }[] | { error: string }> => {
+    const target = str(file)
+    if (!(await ensureSettings())?.ui.recent.includes(target)) return { error: 'Open the project first.' }
+    return listRollingBackups(target)
+  })
+  /** Restores a backup as a NEW file beside the project; never overwrites. */
+  handle('project:restoreBackup', async (_e, file: string, backupName: string): Promise<{ filePath: string } | { error: string }> => {
+    const target = str(file)
+    if (!(await ensureSettings())?.ui.recent.includes(target)) return { error: 'Open the project first.' }
+    try {
+      return { filePath: await restoreRollingBackupCopy(target, str(backupName)) }
     } catch (err) {
       return { error: (err as Error).message }
     }
