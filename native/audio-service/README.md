@@ -34,6 +34,8 @@ How it is checked: `rt_test` fails if `render()` allocates (counting `operator n
 
 ## Service capabilities (spawn flags)
 
+DAW-D8c-F1: instrument playback schedules the audio transport at the seeded MIDI output-clock origin. An immediate Stop supersedes older pending Play commands; explicitly timed Stops retain timeline ordering. The bounded RT drain removes only Play commands, preserves graph ownership and allocates nothing. Test-only `captureRead` reports `firstNonZeroLeft`/`firstNonZeroRight` (-1 for silence) on the manual null clock for sample-onset comparisons.
+
 `--test-hooks` enables virtual MIDI test devices, midiTestRead, manual null clock and test recording (tests only). `--instruments` is the product capability for the built-in instrument path (instrumentPrepare/Activate/Retire/Status and `renderOffline.instruments`); Main passes it when Music Studio is on and it does not enable any test device. Without either, those messages answer "instruments are off".
 
 ## Module contract (EN-2)

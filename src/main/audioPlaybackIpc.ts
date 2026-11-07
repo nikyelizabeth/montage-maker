@@ -332,6 +332,21 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
     if (!(await s.service.ensureStarted())) return { ok: false, error: 'The audio engine is not available.' }
     if (a.value.action === 'play') await s.service.request({ type: 'setTransportReports', hz })
     const instruments = instrumentsOn() && live && liveSection ? { live, section: liveSection } : null
+    // A playing locate must pause the audio graph while the replacement host is seeded.
+    // Otherwise audio advances during prepare and then runs ahead by the MIDI lookahead lead.
+    if (instruments?.live.active && a.value.action === 'locate') {
+      const stopped = await s.engine.transport({ action: 'stop' })
+      await instruments.live.stop()
+      if (!stopped.ok) return { ok: false, error: stopped.error }
+      const located = await s.engine.transport(a.value)
+      if (!located.ok) return { ok: false, error: located.error }
+      const seeded = await instruments.live.start(instruments.section, a.value.position)
+      if (!seeded.ok) return { ok: false, error: seeded.error }
+      const atSample = instruments.live.startClock
+      const resumed = await s.engine.transport({ action: 'play', ...(atSample === null ? {} : { atSample }) })
+      if (!resumed.ok) await instruments.live.stop()
+      return resumed.ok ? { ok: true, result: resumed.result } : { ok: false, error: resumed.error }
+    }
     if (instruments) {
       // Host first, then the transport: events are queued ahead of the MIDI clock before the first block plays.
       if (a.value.action === 'stop') await instruments.live.stop()
@@ -341,7 +356,8 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
         if (!started.ok) return { ok: false, error: started.error }
       }
     }
-    const r = await s.engine.transport(a.value)
+    const startClock = a.value.action === 'play' ? instruments?.live.startClock : null
+    const r = await s.engine.transport(startClock == null ? a.value : { ...a.value, atSample: startClock })
     if (instruments && !r.ok) await instruments.live.stop()
     // A locate or loop change while playing re-seeds the host at the new position (or stops it if looping was switched on).
     if (instruments && r.ok && instruments.live.active && (a.value.action === 'locate' || a.value.action === 'loop')) {

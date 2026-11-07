@@ -1413,17 +1413,22 @@ public:
         capOn.store (false, std::memory_order_release);
         uint64_t hash = 1469598103934665603ull;
         double peak = 0.0;
+        int64_t firstLeft = -1, firstRight = -1;
         auto mix = [&] (float v) { uint32_t bits; std::memcpy (&bits, &v, 4); hash = (hash ^ bits) * 1099511628211ull; };
         for (size_t i = 0; i < capN; ++i)
         {
             mix (capL[i]);
             mix (capR[i]);
+            if (firstLeft < 0 && capL[i] != 0.0f) firstLeft = (int64_t) i;
+            if (firstRight < 0 && capR[i] != 0.0f) firstRight = (int64_t) i;
             peak = std::max ({ peak, (double) std::abs (capL[i]), (double) std::abs (capR[i]) });
         }
         auto o = makeObject();
         put (o, "frames", (juce::int64) capN);
         put (o, "floatHash", juce::String::toHexString ((juce::int64) hash));
         put (o, "peak", peak);
+        put (o, "firstNonZeroLeft", (juce::int64) firstLeft);
+        put (o, "firstNonZeroRight", (juce::int64) firstRight);
         return o;
     }
 

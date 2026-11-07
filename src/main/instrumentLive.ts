@@ -47,6 +47,8 @@ export class LiveInstruments {
   }
 
   get active(): boolean { return this.score !== null }
+  /** Absolute output sample of the seeded score origin; transport must start at the same sample. */
+  get startClock(): number | null { return this.score ? this.base : null }
   get error(): string | null { return this.lastError }
   /** Events sent so far (test and status use). */
   get sent(): number { return this.next }

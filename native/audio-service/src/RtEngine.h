@@ -501,8 +501,20 @@ private:
     void drain()
     {
         Command c;
-        while (pendingCount < kPendingCapacity && pop (c))
+        int drained = 0;
+        while (drained < kPendingCapacity && pendingCount < kPendingCapacity && pop (c))
         {
+            ++drained; // Stop may shrink pendingCount; producer refill must not extend this callback's work.
+            // An explicit immediate Stop supersedes starts queued before it, including
+            // a MIDI-aligned start still in the future. A later Play remains a new intent.
+            if (c.type == CmdType::Stop && c.at < 0)
+            {
+                int kept = 0;
+                for (int j = 0; j < pendingCount; ++j)
+                    if (pending[(size_t) j].type != CmdType::Play)
+                        pending[(size_t) kept++] = pending[(size_t) j];
+                pendingCount = kept;
+            }
             if (c.at < 0) c.at = clockPos;
             else if (c.at < clockPos) { late.fetch_add (1, std::memory_order_relaxed); c.at = clockPos; }
             int i = pendingCount;

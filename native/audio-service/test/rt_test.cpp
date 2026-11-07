@@ -401,6 +401,34 @@ static void testClockSnap()
     CHECK (snap.read (p, t, pl) && t == p * 1000, "final snapshot consistent");
 }
 
+static void testStopSupersedesFuturePlay()
+{
+    std::printf ("immediate stop cancels older scheduled starts; later play and timed stop survive\n");
+    for (int bs : kSizes)
+    {
+        Engine e; Controller c (e);
+        GraphSpec g; g.tracks.push_back (track ("a", 1.0f, 0.0f, { dc (0, 20000, 0.1f) }));
+        c.setGraph (g);
+        c.play (960);
+        renderAll (e, 64, 64); // Start is already in the RT pending list.
+        c.stop();
+        const long before = gAllocs.load();
+        auto o = renderAll (e, 2048, bs);
+        CHECK (! e.stats().playing, "stop must not be undone by the pending Play");
+        CHECK (std::all_of (o.l.begin(), o.l.end(), [] (float v) { return v == 0.0f; }), "no sound after cancelled start");
+        CHECK (gAllocs.load() == before, "superseding Play allocates nothing on RT");
+        c.play(); renderAll (e, 64, 64);
+        CHECK (e.stats().playing, "a later explicit Play remains valid");
+        c.stop(); c.play(); renderAll (e, 64, 64);
+        CHECK (e.stats().playing, "FIFO stop then play in one drain preserves later Play");
+        c.stop(); renderAll (e, 64, 64);
+        const auto now = e.stats().clock;
+        c.play (now + 960); c.stop (now + 480);
+        renderAll (e, 2048, bs);
+        CHECK (e.stats().playing, "timed Stop preserves an intentionally later timed Play");
+    }
+}
+
 int main (int argc, char** argv)
 {
     if (argc >= 3 && std::string (argv[1]) == "soak") { soak (std::atoi (argv[2])); return 0; }
@@ -414,6 +442,7 @@ int main (int argc, char** argv)
     testGraphRejected();
     testOverrunCounter();
     testNoAllocation();
+    testStopSupersedesFuturePlay();
     testClockSnap();
     std::printf (gFailed == 0 ? "ALL PASSED\n" : "%d FAILED\n", gFailed);
     return gFailed == 0 ? 0 : 1;

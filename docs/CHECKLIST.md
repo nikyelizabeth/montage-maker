@@ -1,5 +1,7 @@
 # Checklist
 
+- [x] DAW-D8c-F1 timing: measured 960-sample onset gap, fixed shared-clock Play/Locate scheduling; immediate Stop supersedes queued starts without unbounded RT work. See the task report for measured service/app/native evidence; no release gate claimed.
+
 ## 1.6.7 dormant instrument DSP (2026-11-06)
 
 - [x] D8 real JUCE leaf: fixed voices, envelope/filter/LFO, explicit scope/refusal, direct/serialized adapter bit parity, no guarded allocation/deallocation.
