@@ -89,6 +89,8 @@ export interface MusicTrack {
   inputTrimDb?: number
   /** MX-1b2: strip lock. A locked strip refuses fader, pan, mute, solo, polarity, trim, output and send edits (absent = unlocked). */
   locked?: boolean
+  /** MX-1b2: strip note, plain text up to `NOTE_MAX` characters. Lives inside the sealed project like every other field; never put its text in errors, labels or logs. */
+  note?: string
   /** MX-1c: strip and header colour, `#rrggbb` (absent: the default). */
   color?: string
   /** MX-1c: strip and header icon id from `TRACK_ICONS` (absent: none). */
@@ -367,6 +369,35 @@ function validateSection(s: Record<string, unknown>): MusicSection {
 }
 
 /** What this build can do with `Project.music`. Never throws and never changes its input. */
+/** MX-1b2: longest strip note, in characters. */
+export const NOTE_MAX = 500
+// C0/C1 control characters and the Unicode line/paragraph separators, built from a string so the source holds only ASCII escapes.
+const NOTE_CONTROL = new RegExp('[\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]', 'g')
+
+/**
+ * Strip note text: control characters other than a line break become nothing, line breaks collapse to one space, the text is trimmed
+ * and capped at `NOTE_MAX` characters. Returns '' when nothing is left (the field is then removed).
+ */
+export function sanitiseNote(raw: unknown): string {
+  if (typeof raw !== 'string') return ''
+  // eslint-disable-next-line no-control-regex
+  return raw.replace(/[\r\n\t]+/g, ' ').replace(NOTE_CONTROL, '').trim().slice(0, NOTE_MAX).trim() /* superseded pattern:  */
+}
+
+/** A saved note that is not clean text (hand-edited file) is cleaned or dropped; the rest of the section still loads. Never reports the text. */
+function withCleanNotes(s: MusicSection): MusicSection {
+  if (!s.tracks.some((t) => t.note !== undefined && t.note !== sanitiseNote(t.note))) return s
+  return {
+    ...s,
+    tracks: s.tracks.map((t) => {
+      if (t.note === undefined || t.note === sanitiseNote(t.note)) return t
+      const { note: _n, ...rest } = t
+      const clean = sanitiseNote(t.note)
+      return clean ? { ...rest, note: clean } : rest
+    })
+  }
+}
+
 export function readMusic(raw: unknown): MusicRead {
   if (raw === undefined || raw === null) return { status: 'absent' }
   if (!isObj(raw)) return { status: 'corrupt', reason: 'the music section is not an object', notice: 'The music part of this project could not be read (it is not a valid section). It is kept unchanged.' }
@@ -379,7 +410,7 @@ export function readMusic(raw: unknown): MusicRead {
   }
   if (v < MUSIC_VERSION) return readMusic(migrateMusic(raw, v).section)
   try {
-    return { status: 'ok', section: validateSection(raw) }
+    return { status: 'ok', section: withCleanNotes(validateSection(raw)) }
   } catch (e) {
     if (!(e instanceof Invalid)) throw e
     return { status: 'corrupt', reason: e.message, notice: `The music part of this project failed a check (${e.message}). It is kept unchanged and music editing is off for this project.` }
@@ -484,7 +515,7 @@ export type MusicCommand =
   | { op: 'removeTrack'; id: string }
   | { op: 'renameTrack'; id: string; name: string }
   | { op: 'reorderTrack'; id: string; to: number }
-  | { op: 'setTrack'; id: string; gainDb?: number; pan?: number; inputTrimDb?: number; locked?: boolean; mute?: boolean; solo?: boolean; invert?: boolean; color?: string | null; icon?: string | null }
+  | { op: 'setTrack'; id: string; gainDb?: number; pan?: number; inputTrimDb?: number; locked?: boolean; note?: string | null; mute?: boolean; solo?: boolean; invert?: boolean; color?: string | null; icon?: string | null }
   /** DAW-D9: sets the instrument preset of a midi/instrument/drum track; `null` removes it. Other track types are refused. */
   | { op: 'setInstrument'; id: string; instrument: MusicInstrument | null; sources?: MusicSource[] }
   /** DAW-C7: puts a track in a folder or group bus (`null`: top level). No loops. */
@@ -689,9 +720,15 @@ function run(s: MusicSection, cmd: MusicCommand): MusicSection | Refusal {
       if (typeof cmd.color === 'string' && !/^#[0-9a-fA-F]{6}$/.test(cmd.color)) return no('colour must be #rrggbb')
       if (typeof cmd.icon === 'string' && !TRACK_ICON_IDS.includes(cmd.icon)) return no('unknown track icon')
       if (cmd.inputTrimDb !== undefined && !isTrimDb(cmd.inputTrimDb)) return no('input trim out of range (-24 to +24 dB)')
-      const { color: _c, icon: _i, inputTrimDb: _t, locked: _l, ...plain } = defined
+      const { color: _c, icon: _i, inputTrimDb: _t, locked: _l, note: _nt, ...plain } = defined
       return mapTrack(s, cmd.id, (x) => {
         const out: MusicTrack = { ...x, ...plain }
+        // A note is cleaned and capped here; empty removes it. The refusal text never repeats the note.
+        if (cmd.note !== undefined) {
+          const clean = sanitiseNote(cmd.note)
+          if (clean) out.note = clean
+          else delete out.note
+        }
         // `locked` is stored only while true.
         if (cmd.locked === false) delete out.locked
         else if (cmd.locked === true) out.locked = true

@@ -286,6 +286,20 @@ function TrackStrip({ section, track, ordinal, db, selected, folded, pinIndex, n
           <button type="button" data-testid="mixer-icon-clear" className="mx-swatch-clear" aria-label={`No icon for ${track.name}`} onClick={() => musicCommand({ op: 'setTrack', id: track.id, icon: null })}>×</button>
         </div>
       </details>}
+      {folded || !(track.type === 'audio' || track.type === 'bus' || track.type === 'aux') ? null : (
+        <details className="mx-note" data-testid="mixer-note" open={Boolean(track.note)}>
+          <summary aria-label={`Note of ${track.name}`} title="A short note for this strip (saved with the project, encrypted in a protected project)">Note{track.note ? ' •' : ''}</summary>
+          <textarea
+            key={track.note ?? ''}
+            data-testid="mixer-note-text"
+            aria-label={`Note for ${track.name}`}
+            maxLength={500}
+            rows={3}
+            defaultValue={track.note ?? ''}
+            onBlur={(e) => { if (e.currentTarget.value !== (track.note ?? '')) setWhy(musicCommand({ op: 'setTrack', id: track.id, note: e.currentTarget.value })) }}
+          />
+        </details>
+      )}
       {TYPE_LABEL[track.type] ? <span className="mx-type">{TYPE_LABEL[track.type]}</span> : null}
       <button type="button" className="btn mx-hide" data-testid="mixer-hide" aria-label={`Hide ${track.name} strip`} title="Hide this strip (the track keeps playing)" onClick={() => toggleStripHidden(track.id)}>Hide</button>
       {track.type === 'audio' ? (

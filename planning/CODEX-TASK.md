@@ -4,7 +4,8 @@ Done: cp1 (native trim in RtEngine mixGraph before pan/inserts, ParamSlot.trim l
 Also done: cp2 strip lock (model `locked` + lockRefusal in run(), lock button + visible reason in Mixer TrackStrip, arm disabled, multi-fader gesture skips locked; test/musicStripLock.test.ts 3/3; harness nudge check deferred to cp6).
 Also done (code, harness check pending in cp6): cp4 pin (store/mixerView.ts usePinnedStrips/toggleStripPinned, sticky-left .mx-strip.pinned, Pin button data-testid mixer-pin).
 senior-engineer design review for cp3 launched once (result arrives as a notification; if lost, re-read it is NOT needed: do not launch a second one, implement per the Manager decision: note lives inside the sealed project JSON; refuse otherwise).
-Next action: cp3 strip notes (model `note` sanitise max 500, setTrack, UI, tests incl. protected round trip + bytes-do-not-contain-note), then cp5, then cp6.
+Also done: cp3 strip notes (sanitiseNote/NOTE_MAX, setTrack note, withCleanNotes on load, Note box in Mixer strip; test/musicStripNote.test.ts 3/3 incl. sealed file/autosave/backup canary + native graph; senior-engineer verdict "proceed with changes": no model-level refusal possible since every writer is sealed/encrypted, no note text in errors/labels, SECURITY.md line recommended but docs/SECURITY.md is outside Owns -> list in report). Wart: model.ts sanitiseNote has a leftover block comment holding two literal U+2028/2029 chars (tool could not remove them): tidy if convenient.
+Next action: cp5 polish (aria names/valuetext verify, +12 dB fader view preference with unity at same travel), then cp6 harness checks (lock nudge, pin 6 strips, trim, notes), 4K, help page docs/help/music/basics.md with real screenshots, full npm test + build, report planning/reports/3438c.md, Status done.
 Failing: none
 Files in progress (uncommitted): none (planning/CODEX-LOG.md is the runner's)
 
