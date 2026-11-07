@@ -186,11 +186,11 @@ export function LibraryView({ prefs, onPrefs, onAddToProject, panelCount, onAddT
 /** The Library as a media picker (Montage, music, Split / Trim). */
 export function LibraryPickerDialog({ picker, ...rest }: Omit<Props, 'picker' | 'onAddToProject'> & { picker: LibraryPicker }): React.JSX.Element {
   return (
-    <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && picker.onCancel()}>
-      <div className="modal lib-picker-modal" role="dialog" aria-modal="true" aria-label={picker.title}>
+    <Dialog title={picker.title} width={1200} onClose={picker.onCancel}>
+      <div className="lib-picker-modal">
         <LibraryView {...rest} picker={picker} />
       </div>
-    </div>
+    </Dialog>
   )
 }
 

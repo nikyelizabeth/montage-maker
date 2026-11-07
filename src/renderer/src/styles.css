@@ -5608,10 +5608,8 @@ button.lib-place.locked:not(:disabled) {
   max-height: 160px;
   overflow-y: auto;
 }
-.modal.lib-picker-modal {
-  width: min(1200px, 94vw);
-  height: min(820px, 90vh);
-  padding: 0;
+.lib-picker-modal {
+  height: min(680px, 70vh);
   display: flex;
 }
 .lib-picker-modal .library-ws {
