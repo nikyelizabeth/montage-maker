@@ -305,6 +305,51 @@ test('3436e: a comped section (sectionToGraph, two WAV-like takes) plays in real
     assert.ok(inWindow > 400, 'the crossfade window differs from the plain takes')
   }))
 
+test('DAW-CARRY-4b: a protected comp render is MMENC2, decrypts to exactly the plain comp WAV, and no plaintext file ever appears', { skip, timeout: 60000 }, () =>
+  withHarness(async (h) => {
+    await stream(h.svc, 1, fixture(12000))
+    await stream(h.svc, 2, fixture(12000, 7000))
+    const mk = (id: string): MusicSource => ({ id, ref: `C:\\${id}.wav`, name: `${id}.wav`, duration: 0.25, channels: 2, sampleRate: SR })
+    let sec: unknown
+    const run = (cmd: MusicCommand): void => {
+      const r = applyMusicCommand(sec, cmd)
+      assert.ok(r.ok, r.ok ? '' : r.reason)
+      if (r.ok) sec = r.section
+    }
+    run({ op: 'addTrack', id: 't1', name: 'Audio 1' })
+    run({ op: 'addClip', trackId: 't1', source: mk('s1'), clip: { id: 'c1', media: { kind: 'music', id: 's1' }, length: 12000, start: 0 } })
+    run({ op: 'addClip', trackId: 't1', source: mk('s2'), clip: { id: 'c2', media: { kind: 'music', id: 's2' }, length: 12000, start: 12000 } })
+    run({ op: 'addTakes', trackId: 't1', laneId: 'l1', takes: [{ id: 'A', sourceId: 's1', start: 0, length: 12000 }, { id: 'B', sourceId: 's2', start: 0, length: 12000 }] })
+    run({ op: 'setComp', trackId: 't1', id: 'comp1', picks: [{ takeId: 'A', start: 0, end: 6000 }, { takeId: 'B', start: 6000, end: 12000 }], fadeLength: 960, fadeCurve: 'equalPower' })
+    const read = readMusic(sec)
+    assert.equal(read.status, 'ok')
+    if (read.status !== 'ok') return
+    const handles: Record<string, number> = { 'music:s1': 1, 'music:s2': 2 }
+    const checked = sectionToGraph(read.section, (k) => handles[k])
+    assert.ok(checked.ok)
+    if (!checked.ok) return
+    const g = checked.value
+    assert.deepEqual(g.tracks[0]!.clips!.map((c) => c.id), ['comp1:0', 'comp1:1'])
+    const plain = await render(h, 'plain.wav', { graph: g, length: 12500, bits: 32 })
+    assert.ok(Number(h.jobs.result(plain.id)!.peak) > 0.1, 'the comp is audible')
+    const key = Buffer.alloc(32, 5)
+    const domain = Buffer.alloc(16, 3)
+    const target = path.join(h.dir, 'comp-secret.wav')
+    const seen = new Set<string>()
+    const watch = setInterval(() => fs.readdirSync(h.dir).forEach((n) => seen.add(n)), 2)
+    const r = h.jobs.add(params(h, 'comp-secret.wav', { graph: g, length: 12500, bits: 32, sink: () => encryptedSink(target, key, domain) }))
+    assert.ok(r.ok)
+    await h.jobs.idle()
+    clearInterval(watch)
+    fs.readdirSync(h.dir).forEach((n) => seen.add(n))
+    assert.equal(h.jobs.list().find((j) => j.id === (r as { id: string }).id)!.status, 'done')
+    const enc = fs.readFileSync(target)
+    assert.equal(enc.toString('latin1', 0, 6), 'MMENC2')
+    assert.equal(enc.includes(Buffer.from('RIFF')), false, 'no plaintext header in the encrypted comp')
+    assert.deepEqual(decryptChunked(key, enc), plain.wav, 'decrypted protected comp = plain comp render')
+    assert.deepEqual([...seen].filter((n) => !['plain.wav', 'comp-secret.wav', 'comp-secret.wav.part'].includes(n)), [], 'no plaintext temp file')
+  }))
+
 test('CARRY-4: deriveAudio with the real engine: reverse is the exact time reverse, consolidate/bounce equal the plan render, encrypted output decrypts to the same WAV with no plaintext leftovers', { skip, timeout: 90000 }, () =>
   withHarness(async (h) => {
     await stream(h.svc, 1, fixture(9000))
