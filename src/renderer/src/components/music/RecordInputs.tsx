@@ -121,7 +121,7 @@ export function RecordInputs(): React.JSX.Element | null {
 
   return (
     <div className="mixer-inputs" data-testid="rec-inputs" role="group" aria-label="Recording inputs">
-      <p className="muted small">Protected recordings are saved encrypted. Adding them to the arrangement is not available in this version.</p>
+      <p className="muted small">Protected recordings are saved encrypted, and they are added to the arrangement as encrypted audio.</p>
       <p className="muted small">New recordings are moved earlier by the measured input and output latency shown below; without a measurement they are placed as recorded.</p>
       {recoverable.length > 0 ? (
         <div className="rec-recover" data-testid="rec-recover" role="alert">

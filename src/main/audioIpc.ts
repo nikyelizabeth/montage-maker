@@ -18,6 +18,7 @@ import { APP_DOMAIN, keyring } from './keyring'
 import { getDataKey, isEncrypted } from './security'
 import { RecordingStore, type Protection } from './recordingStore'
 import { registerProtectedAudioOutput } from './audioProtectionMigration'
+import { protectedAudioPaths } from './protectedAudioStore'
 
 type Handle = (channel: string, fn: (e: unknown, ...args: any[]) => unknown) => void // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -184,7 +185,11 @@ function recordingStore(): RecordingStore {
     const domain = recordingProjectDomain
     return domain ? { protected: true, domain, key: () => keyring.keyFor(domain, 'project') }
       : isEncrypted() ? { protected: true, domain: APP_DOMAIN, key: () => getDataKey() } : { protected: false }
-  }, (domain) => domain === APP_DOMAIN ? getDataKey() : keyring.keyFor(domain, 'project'), registerProtectedAudioOutput)
+  }, (domain) => domain === APP_DOMAIN ? getDataKey() : keyring.keyFor(domain, 'project'), registerProtectedAudioOutput, (domain, id) => {
+    const ref = `mmaudio:${domain}:${id}`
+    const p = protectedAudioPaths(ref)
+    return { ref, file: p.file, metadata: p.metadata }
+  })
   return store
 }
 

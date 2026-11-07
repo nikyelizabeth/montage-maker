@@ -296,6 +296,42 @@ test('take marks: an unfinished or protected take is never turned into plain fil
   }
 })
 
+test('DAW-CARRY-1b: a protected take is exported as opaque encrypted refs (no plaintext on disk) and a lock mid-export leaves nothing', async () => {
+  const work = mkdtempSync(path.join(tmpdir(), 'mm-rec-prot-'))
+  try {
+    const key = randomBytes(32)
+    const domain = randomBytes(16).toString('hex')
+    let unlocked = true
+    const slices = (d: string, id: string): { ref: string; file: string; metadata: string } => ({ ref: `mmaudio:${d}:${id}`, file: path.join(work, 'store', `${id}.mmenc`), metadata: path.join(work, 'store', `${id}.meta.mmenc`) })
+    const registered: string[] = []
+    const store = new RecordingStore(work, (): Protection => ({ protected: true, domain, key: () => (unlocked ? key : null) }), (d) => (d === domain && unlocked ? key : null), async (_d, f) => void registered.push(f), slices)
+    const w = await store.begin({ sampleRate: 48000, channels: [1], startPosition: 0 })
+    w.addMark(0, { startFrame: 0, timelinePos: 500, cycle: 0 })
+    w.addMark(0, { startFrame: 40, timelinePos: 500, cycle: 1 })
+    const pcm = new Float32Array(100).map((_, i) => 0.125 + i / 1000)
+    await w.write(0, 0, pcm)
+    const j = await w.finish()
+    const files = await store.exportTakes(j.id, path.join(work, 'media'))
+    assert.deepEqual(files.map((f) => f.frames), [40, 60])
+    assert.ok(files.every((f) => /^mmaudio:[0-9a-f]{32}:[0-9a-f]{64}$/.test(f.file)), 'only opaque refs leave the store')
+    assert.equal(existsSync(path.join(work, 'media')), false, 'no plain media folder is made')
+    const id = files[0]!.file.split(':')[2]!
+    const sealed = readFileSync(path.join(work, 'store', `${id}.mmenc`))
+    assert.equal(sealed.includes(Buffer.from(pcm.subarray(0, 8).buffer)), false, 'the slice is encrypted')
+    assert.equal(allFiles(work).some((f) => f.endsWith('.part')), false)
+    assert.equal(registered.length, 2)
+    // Locking while the next export runs: nothing is kept, the journal stays `stopped`, and a retry after unlocking works.
+    unlocked = false
+    await assert.rejects(store.exportTakes(j.id, path.join(work, 'media')), /locked/)
+    unlocked = true
+    const again = await store.exportTakes(j.id, path.join(work, 'media'))
+    assert.deepEqual(again.map((f) => f.file), files.map((f) => f.file), 'a retry converges on the same refs')
+    assert.equal(JSON.parse(readFileSync(path.join(work, j.id, 'take.json'), 'utf8')).state, 'stopped')
+  } finally {
+    rmSync(work, { recursive: true, force: true })
+  }
+})
+
 test('rebuilding a missing protected take journal preserves its domain and seals recovered audio', async () => {
   const work = mkdtempSync(path.join(tmpdir(), 'mm-rec-rebuild-'))
   try {

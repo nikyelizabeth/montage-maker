@@ -16,9 +16,10 @@
  */
 import { mkdir, open, readdir, readFile, rename, rm, stat, writeFile, type FileHandle } from 'node:fs/promises'
 import path from 'node:path'
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { decryptBuffer, encryptBuffer, isEncryptedBuffer } from './crypto'
-import { ChunkedWriter } from './chunked'
+import { ChunkedWriter, encryptChunked } from './chunked'
+import { writeAtomic as writeAtomicFile } from './atomic'
 import { wavHeader } from '../shared/audioRender'
 
 export type Protection = { protected: false } | { protected: true; domain: string; key: () => Buffer | null }
@@ -271,11 +272,15 @@ export class RecordingStore {
   private readonly domainKey?: (domain: string) => Buffer | null
   private readonly protectedOutput?: (domain: string, file: string) => Promise<void>
 
-  constructor(root: string, protection: () => Protection, domainKey?: (domain: string) => Buffer | null, protectedOutput?: (domain: string, file: string) => Promise<void>) {
+  /** DAW-CARRY-1b: where one exported slice of a protected take lives in the profile's protected audio store (`ref` is the opaque `mmaudio:` reference). */
+  private readonly protectedSlice?: (domain: string, id: string) => { ref: string; file: string; metadata: string }
+
+  constructor(root: string, protection: () => Protection, domainKey?: (domain: string) => Buffer | null, protectedOutput?: (domain: string, file: string) => Promise<void>, protectedSlice?: (domain: string, id: string) => { ref: string; file: string; metadata: string }) {
     this.root = root
     this.protection = protection
     this.domainKey = domainKey
     this.protectedOutput = protectedOutput
+    this.protectedSlice = protectedSlice
   }
 
   private dirOf(id: string): string {
@@ -521,16 +526,20 @@ export class RecordingStore {
 
   /**
    * DAW-C11: a normally stopped, unprotected take becomes one 32-bit float WAV per take and track in `destDir`
-   * (`<id>-t<track>-<n>.wav`), streamed block by block so a long recording is never held in memory. The raw files stay. A protected
-   * take is refused here (its audio stays sealed in the store; no plaintext copy is ever made).
+   * (`<id>-t<track>-<n>.wav`), streamed block by block so a long recording is never held in memory. The raw files stay.
+   * DAW-CARRY-1b: a protected take is re-encrypted slice by slice straight into the protected audio store (never plaintext on disk,
+   * never the shared cache) and `file` is the opaque `mmaudio:<domain>:<id>` reference. The ids are derived from take/track/slice, so a
+   * retry after a lock or crash overwrites the same files; the journal stays `stopped` and a failed export removes what it wrote.
    */
   async exportTakes(id: string, destDir: string): Promise<ExportedTake[]> {
     const dir = this.dirOf(id)
     const { j } = await this.journalOf(dir, id)
     if (!j || j.state !== 'stopped' || !j.frames) throw new Error('This recording did not finish, so it cannot be turned into clips.')
-    if (j.protected) throw new Error('This recording is in a protected profile; its audio stays encrypted and is not copied out as clips.')
-    await mkdir(destDir, { recursive: true })
+    if (j.protected && (!j.domain || !this.protectedSlice)) throw new Error('This recording is in a protected profile; its audio stays encrypted and is not copied out as clips.')
+    if (j.protected && !this.protectionKey(j)) throw new Error('This recording is in a locked profile; unlock it to add the recording to the arrangement.')
+    if (!j.protected) await mkdir(destDir, { recursive: true })
     const out: ExportedTake[] = []
+    const created: string[] = [] // real files written (a reference is not a path); removed again if the export fails
     for (let t = 0; t < j.channels.length; t++) {
       const total = j.frames[t]!
       if (total === 0) continue
@@ -545,18 +554,52 @@ export class RecordingStore {
         if (slices.length > 0) slices[slices.length - 1]!.end = start
         slices.push({ start, end: total, mark: m })
       }
-      const written: string[] = []
       let cur = 0
       let fh: FileHandle | null = null
       let tmp = ''
+      let sealed: ChunkedWriter | null = null
+      let sealedFile = ''
       const fileOf = (k: number): string => path.join(destDir, `${id}-t${t + 1}-${k + 1}.wav`)
-      const closeCur = async (): Promise<void> => {
-        if (!fh) return
-        await fh.sync()
-        await fh.close()
+      const sliceOf = (k: number): { ref: string; file: string; metadata: string } => this.protectedSlice!(j.domain!, createHash('sha256').update(`take:${id}:${t}:${k}`).digest('hex'))
+      const openSlice = async (s: { start: number; end: number }): Promise<void> => {
+        const head = wavHeader(nc, j.sampleRate, 32, s.end - s.start)
+        if (j.protected) {
+          const key = this.protectionKey(j)
+          if (!key) throw new Error('This recording is in a locked profile.')
+          const target = sliceOf(cur)
+          await mkdir(path.dirname(target.file), { recursive: true })
+          await this.protectedOutput?.(j.domain!, target.file)
+          sealedFile = target.file
+          created.push(target.file, target.metadata)
+          sealed = await ChunkedWriter.create(key, Buffer.from(j.domain!, 'hex'), target.file)
+          await sealed.write(head)
+        } else {
+          tmp = `${fileOf(cur)}.part`
+          fh = await open(tmp, 'w')
+          await fh.write(head)
+        }
+      }
+      const closeCur = async (s: { start: number; end: number }): Promise<string> => {
+        if (j.protected) {
+          const w = sealed as ChunkedWriter | null
+          if (!w) throw new Error('The recording is incomplete.')
+          await w.finish()
+          sealed = null
+          const key = this.protectionKey(j)
+          if (!key) throw new Error('This recording is in a locked profile.')
+          const target = sliceOf(cur)
+          const meta = { duration: (s.end - s.start) / j.sampleRate, channels: nc, sampleRate: j.sampleRate }
+          await writeAtomicFile(target.metadata, encryptChunked(key, Buffer.from(j.domain!, 'hex'), Buffer.from(JSON.stringify(meta))))
+          return target.ref
+        }
+        const h = fh as FileHandle | null
+        if (!h) throw new Error('The recording is incomplete.')
+        await h.sync()
+        await h.close()
         fh = null
         await rename(tmp, fileOf(cur))
-        written.push(fileOf(cur))
+        created.push(fileOf(cur))
+        return fileOf(cur)
       }
       try {
         const scan = await this.scanTrack(dir, t, j, async (first, samples) => {
@@ -565,17 +608,15 @@ export class RecordingStore {
           while (done < n) {
             const s = slices[cur]
             if (!s) return
-            if (!fh) {
-              tmp = `${fileOf(cur)}.part`
-              fh = await open(tmp, 'w')
-              await fh.write(wavHeader(nc, j.sampleRate, 32, s.end - s.start))
-            }
+            if (!fh && !sealed) await openSlice(s)
             const piece = Math.min(n - done, s.end - (first + done))
-            await fh.write(Buffer.from(samples.buffer, samples.byteOffset + done * nc * 4, piece * nc * 4))
+            const bytes = Buffer.from(samples.buffer, samples.byteOffset + done * nc * 4, piece * nc * 4)
+            if (j.protected) await (sealed as ChunkedWriter | null)!.write(bytes)
+            else await (fh as FileHandle | null)!.write(bytes)
             done += piece
             if (first + done >= s.end) {
-              await closeCur()
-              out.push({ track: t, file: fileOf(cur), timelinePos: s.mark.timelinePos, frames: s.end - s.start, channels: nc, sampleRate: j.sampleRate, cycle: s.mark.cycle })
+              const file = await closeCur(s)
+              out.push({ track: t, file, timelinePos: s.mark.timelinePos, frames: s.end - s.start, channels: nc, sampleRate: j.sampleRate, cycle: s.mark.cycle })
               cur++
             }
           }
@@ -583,8 +624,9 @@ export class RecordingStore {
         if (scan.problem || scan.frames !== total || cur !== slices.length) throw new Error(scan.problem ?? 'The recording is incomplete.')
       } catch (err) {
         if (fh) await (fh as FileHandle).close().catch(() => {})
-        for (const f of [...written, tmp]) if (f) await rm(f, { force: true }).catch(() => {})
-        for (const e of out) await rm(e.file, { force: true }).catch(() => {})
+        if (sealed) await (sealed as ChunkedWriter).abort().catch(() => {})
+        for (const f of [...created, tmp]) if (f) await rm(f, { force: true }).catch(() => {})
+        if (sealedFile) await rm(`${sealedFile}.part`, { force: true }).catch(() => {})
         throw err
       }
     }
