@@ -75,6 +75,7 @@ import { availableModes, parseWorkspaceMode, studioWindowPlan, switchStudioLayou
 import { StudioNotice } from './components/StudioNotice'
 import { AudioOriginalsNotice } from './components/AudioOriginalsNotice'
 import { CrashNotice } from './components/CrashNotice'
+import { DiagnosticsReportDialog } from './components/DiagnosticsReportDialog'
 import { sourcesOf } from '../../shared/music/sources'
 import { isProtectedAudioRef } from '../../shared/protectedAudio'
 import type { MenuItem } from './components/Menu'
@@ -272,6 +273,7 @@ export default function App(): React.JSX.Element {
   const [pending, setPending] = useState<{ action: string; run: () => void } | null>(null)
   const [showSignOut, setShowSignOut] = useState(false)
   const [showShortcuts, setShowShortcuts] = useState(false)
+  const [showReportProblem, setShowReportProblem] = useState(false)
   const [showSearch, setShowSearch] = useState(false)
   // Accounts: what the Home page's "Add account" does here, whether this is a guest session, and the pending request to open it.
   const [addMode, setAddMode] = useState<string | null>(null)
@@ -1665,6 +1667,7 @@ export default function App(): React.JSX.Element {
     'help.tutorial': { run: () => setShowTutorial(!showTutorial) },
     'help.setup': { run: () => setShowSetup(true) },
     'help.checkUpdates': { run: () => { void window.api.updates.check(); setShowUpdates(true) } },
+    'help.reportProblem': { run: () => setShowReportProblem(true) },
     'help.about': { run: () => setShowUpdates(true) }
   }
   const cmdCtx: CommandContext = {
@@ -2326,6 +2329,8 @@ export default function App(): React.JSX.Element {
         />
       )}
       {unlocked && !security?.decoy && <CrashNotice />}
+      {showReportProblem && !security?.decoy && <DiagnosticsReportDialog title="Report a problem" onClose={() => setShowReportProblem(false)}
+        intro={<p>Build a diagnostics report from this computer's recent logs and settings. Review exactly what it contains, then save it as a .zip. Nothing is uploaded automatically.</p>} />}
       {unlocked && !security?.decoy && !projectLock && !projectDialog && (doc.protection || security?.encrypted) && <AudioOriginalsNotice key={doc.protection?.id ?? 'profile'} domain={doc.protection?.id ?? null} onMappings={protectedAudioMappings} />}
       {projectDialog === 'change' && doc.protection && (
         <ProjectPasswordDialog
