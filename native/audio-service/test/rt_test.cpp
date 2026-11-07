@@ -8,6 +8,7 @@
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <functional>
 #include <new>
 #include <thread>
 
@@ -702,6 +703,48 @@ static void testDenormals()
     CHECK (medianUs (tailOn) < std::max (3.0 * medianUs (earlyOn), 50.0), "no CPU spike in the decaying tail with the guard on");
 }
 
+// ---- MX-0 cp3: parameter smoothing (gain, pan, master glide at 1/kSlewSamples per sample; sends change via the 128-sample swap crossfade) ----
+static void testSmoothing()
+{
+    std::printf ("MX-0 cp3: parameter smoothing (step change of gain, pan, master, send level: bounded ramp, no discontinuity)\n");
+    const int frames = 4096, block = 128, at = 2048;
+    const double slew = 1.0 / (double) kSlewSamples;
+    auto run = [&] (GraphSpec g, const std::function<void (Controller&)>& change, const std::function<void (Controller&)>& swapIn = {}) {
+        Engine e; e.setSampleRate (48000.0); Controller c (e);
+        CHECK (c.setGraph (g).empty(), "smoothing graph");
+        c.play (0);
+        return renderAll (e, frames, block, [&] (int f) { if (f == at) { if (change) change (c); if (swapIn) swapIn (c); } });
+    };
+    const double c0 = 0.5 * 0.70710678;
+    { // fader 1.0 -> 0.2: a linear ramp of 1/256 per sample (x source level), complete after 0.8 * 256 samples, then flat
+        GraphSpec g; g.tracks.push_back (track ("a", 1.0f, 0.0f, { dc (0, 100000, 0.5f) }));
+        Out o = run (g, [] (Controller& c) { ParamUpdate u; u.gain = 0.2f; c.setTrack ("a", u); });
+        CHECK (std::fabs (o.l[at - 1] - c0) < 1e-6, "level before the change");
+        CHECK (maxStep (o.l, 0, frames) <= c0 * slew * 1.001 + 1e-7, "gain step: no sample-to-sample jump above the slew rate");
+        CHECK (maxStep (o.l, 0, frames) > c0 * slew * 0.5, "gain step: actually ramps (not frozen)");
+        CHECK (std::fabs (o.l[at + 256] - c0 * 0.2) < 1e-6 && std::fabs (o.l[frames - 1] - c0 * 0.2) < 1e-6, "gain step: reaches the target within 256 samples");
+    }
+    { // pan hard left -> hard right: the left channel falls smoothly, bounded by the pan law slope
+        GraphSpec g; g.tracks.push_back (track ("a", 1.0f, -1.0f, { dc (0, 100000, 0.5f) }));
+        Out o = run (g, [] (Controller& c) { ParamUpdate u; u.pan = 1.0f; c.setTrack ("a", u); });
+        const double bound = 0.5 * (3.14159265 / 4.0) * 2.0 * slew + 1e-6; // d(cos(pi/4 (p+1)))/dp <= pi/4, p moves 2 per 512 samples
+        CHECK (maxStep (o.l, 0, frames) <= 0.5 * (3.14159265 / 4.0) * slew * 1.01 + 1e-7 && maxStep (o.r, 0, frames) <= bound, "pan step: bounded ramp, no jump");
+        CHECK (std::fabs (o.l[frames - 1]) < 1e-6 && std::fabs (o.r[frames - 1] - 0.5) < 1e-6, "pan step: ends hard right");
+    }
+    { // master 1.0 -> 0.0 through the same glide
+        GraphSpec g; g.tracks.push_back (track ("a", 1.0f, 0.0f, { dc (0, 100000, 0.5f) }));
+        Out o = run (g, [] (Controller&) {}, [&] (Controller& c) { c.setMaster (0.0f); });
+        CHECK (maxStep (o.l, 0, frames) <= c0 * slew * 1.001 + 1e-7 && std::fabs (o.l[frames - 1]) < 1e-9, "master step: bounded ramp to silence");
+    }
+    { // send level 1.0 -> 0.0 (a graph swap): the 128-sample crossfade bounds the jump
+        GraphSpec g; auto a = track ("a", 1.0f, 0.0f, { dc (0, 100000, 0.5f) }); a.sends.push_back ({ "aux", 1.0f, true }); g.tracks.push_back (a); g.tracks.push_back (track ("aux", 1.0f, 0.0f, {}));
+        GraphSpec g2 = g; g2.tracks[0].sends[0].level = 0.0f;
+        Out o = run (g, [&] (Controller& c) { CHECK (c.setGraph (g2).empty(), "send swap"); });
+        CHECK (std::fabs (o.l[at - 1] - 2.0 * c0) < 1e-6 && std::fabs (o.l[frames - 1] - c0) < 1e-6, "send levels before and after");
+        CHECK (maxStep (o.l, 0, frames) <= c0 / (double) kCrossfadeSamples * 1.01 + 1e-7, "send change: bounded by the crossfade, no click");
+    }
+}
+
 int main (int argc, char** argv)
 {
     if (argc >= 3 && std::string (argv[1]) == "soak") { soak (std::atoi (argv[2])); return 0; }
@@ -722,6 +765,7 @@ int main (int argc, char** argv)
     testRoutedInsertUpdates();
     testDoubleSumming();
     testDenormals();
+    testSmoothing();
     std::printf (gFailed == 0 ? "ALL PASSED\n" : "%d FAILED\n", gFailed);
     return gFailed == 0 ? 0 : 1;
 }

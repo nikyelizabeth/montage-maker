@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-07 by Claude)
-Last commit: 599ed04 MX-0 cp1 double accumulators (cp2 commit follows)
-Done: cp1 (RtEngine.h double accumulators; testDoubleSumming); cp2 (Dsp.h ScopedNoDenormals in Engine::render, Engine::denormalGuard test switch; testDenormals: tail median 134.7us unprotected vs 19.3us protected, max |on-off| 1.17e-38; rt ALL PASSED)
-Next action: cp3 parameter smoothing audit (gain/pan already slew 1/256 per sample; add send/trim smoothing + step-change ramp test), then cp4-cp7.
+Last commit: 8ba67bd MX-0 cp2 denormal protection (cp3 commit follows)
+Done: cp1 (double accumulators; testDoubleSumming); cp2 (FTZ/DAZ; testDenormals); cp3 (testSmoothing in rt_test.cpp: gain/pan/master step ramps bounded by 1/256 slew, send-level change bounded by the 128-sample swap crossfade; rt ALL PASSED). Decision: sends are graph-immutable (changed via crossfaded setGraph) and there is no trim parameter yet, so no new engine code; add live send/trim slots only when MX-1 needs them.
+Next action: cp4 click-free mute/solo/bypass/insert add-remove (check how mute/solo apply in mixGraph; add discontinuity-detector test), then cp5-cp7.
 Failing: none
 Files in progress (uncommitted): none
 
