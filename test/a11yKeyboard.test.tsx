@@ -176,3 +176,48 @@ test('shared Dialog: focus moves in, Tab is trapped both ways, Esc closes, focus
   assert.equal(active(), trigger, 'focus returns to the opener')
   unmount()
 })
+
+test('shared Dialog: sizes S/M/L, Enter runs the primary action, danger names the object and ignores Esc/Enter', () => {
+  const w = (size?: 'S' | 'M' | 'L'): string => {
+    mount(h(Dialog, { title: 'T', size, onClose: () => {}, children: h('input', { 'aria-label': 'Name' }) }))
+    const v = (doc.querySelector('.ui-dialog') as HTMLElement).style.maxWidth
+    unmount()
+    return v
+  }
+  assert.deepEqual([w('S'), w('M'), w('L'), w()], ['400px', '560px', '760px', '560px'])
+
+  let ok = 0
+  let closed = 0
+  mount(
+    h(Dialog, {
+      title: 'Rename',
+      onClose: () => closed++,
+      actions: [h(Button, { key: 'c', onClick: () => closed++ }, 'Cancel'), h('button', { key: 'p', className: 'primary', onClick: () => ok++ }, 'Save')],
+      children: h('input', { 'aria-label': 'Name' })
+    })
+  )
+  assert.equal((active() as HTMLElement).tagName, 'INPUT')
+  press('Enter')
+  assert.equal(ok, 1, 'Enter in the input runs the primary button')
+  unmount()
+
+  let deleted = 0
+  mount(
+    h(Dialog, {
+      title: 'Delete project?',
+      danger: { object: 'Summer trip' },
+      onClose: () => closed++,
+      actions: h('button', { className: 'primary', onClick: () => deleted++ }, 'Delete'),
+      children: h('input', { 'aria-label': 'Confirm' })
+    })
+  )
+  const dlg = doc.querySelector('[role=alertdialog]') as HTMLElement
+  assert.ok(dlg, 'danger dialogs are alertdialogs')
+  assert.equal(dlg.querySelector('.ui-dialog-object')?.textContent, 'Summer trip')
+  const before = closed
+  press('Enter')
+  press('Escape')
+  assert.equal(deleted, 0, 'Enter never triggers the destructive action')
+  assert.equal(closed, before, 'Esc does not dismiss a danger dialog')
+  unmount()
+})

@@ -8,6 +8,10 @@ type Props = {
   actions?: React.ReactNode
   /** Width cap in px; the dialog always stays inside the visible window (taskbar-safe, scrolls when short). */
   width?: number
+  /** Standard width: S 400, M 560 (default), L 760. `width` overrides it. */
+  size?: 'S' | 'M' | 'L'
+  /** Destructive variant: marks the dialog and names the object being affected (shown under the title). Not dismissible by Escape or backdrop. */
+  danger?: { object: string }
   /** Close on Escape and backdrop click (default true). Turn off for destructive confirmations that need a choice. */
   dismissible?: boolean
 }
@@ -18,7 +22,11 @@ const FOCUSABLE = 'button:not(:disabled), [href], input:not(:disabled), select:n
  * Modal dialog: role=dialog, aria-modal, labelled by its title, focus moves in on open, Tab stays inside, Escape closes,
  * focus returns to the opener on close. Sized with max-height/width of the window so it never reaches under the taskbar.
  */
-export function Dialog({ title, onClose, children, actions, width = 560, dismissible = true }: Props): React.JSX.Element {
+const SIZES = { S: 400, M: 560, L: 760 } as const
+
+export function Dialog({ title, onClose, children, actions, width, size = 'M', danger, dismissible: dismissibleProp = true }: Props): React.JSX.Element {
+  const dismissible = dismissibleProp && !danger
+  const maxWidth = width ?? SIZES[size]
   const id = useId()
   const box = useRef<HTMLDivElement>(null)
   // Captured during the first render, before React applies any child autoFocus.
@@ -38,6 +46,17 @@ export function Dialog({ title, onClose, children, actions, width = 560, dismiss
       onClose()
       return
     }
+    if (e.key === 'Enter' && !e.defaultPrevented && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey && box.current) {
+      // Enter = the primary action, unless focus is on something that uses Enter itself. Danger dialogs never default to the destructive button.
+      const t = e.target as HTMLElement
+      if (/^(TEXTAREA|BUTTON|A|SELECT)$/.test(t.tagName) || t.isContentEditable) return
+      const primary = box.current.querySelector<HTMLButtonElement>('.ui-dialog-actions button.primary:not(:disabled), .ui-dialog-actions button[data-primary]:not(:disabled)')
+      if (primary && !danger) {
+        e.preventDefault()
+        primary.click()
+      }
+      return
+    }
     if (e.key !== 'Tab' || !box.current) return
     const list = [...box.current.querySelectorAll<HTMLElement>(FOCUSABLE)]
     if (list.length === 0) return
@@ -54,17 +73,18 @@ export function Dialog({ title, onClose, children, actions, width = 560, dismiss
     <div className="ui-scrim" onMouseDown={(e) => e.target === e.currentTarget && dismissible && onClose()}>
       <div
         ref={box}
-        className="ui-dialog"
-        role="dialog"
+        className={danger ? 'ui-dialog ui-dialog-danger' : 'ui-dialog'}
+        role={danger ? 'alertdialog' : 'dialog'}
         aria-modal="true"
         aria-labelledby={id}
         tabIndex={-1}
-        style={{ maxWidth: width }}
+        style={{ maxWidth }}
         onKeyDown={onKey}
       >
         <h2 id={id} className="ui-dialog-title">
           {title}
         </h2>
+        {danger ? <p className="ui-dialog-object">{danger.object}</p> : null}
         <div className="ui-dialog-body">{children}</div>
         {actions ? <div className="ui-dialog-actions">{actions}</div> : null}
       </div>

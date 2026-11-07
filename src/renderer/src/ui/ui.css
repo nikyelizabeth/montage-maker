@@ -289,6 +289,15 @@
   font-size: var(--font-xl);
   line-height: var(--leading-tight);
 }
+.ui-dialog-danger {
+  border-color: var(--danger);
+}
+.ui-dialog-object {
+  margin: calc(var(--space-3) * -1) 0 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  color: var(--danger);
+}
 .ui-dialog-actions {
   display: flex;
   justify-content: flex-end;
