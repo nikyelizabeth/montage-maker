@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-07 by Claude)
-Last commit: see git log (cp1 commit "UX-video-efficiency-b cp1")
-Done: cp1 (ToolbarItem menu/popover, overflow inlines menu entries, Select matching + Rows moved into Timeline toolbars; uiLibrary 17/17, timelineView/timelineVisual pass, typecheck clean)
-Next action: cp2 selection-context toolbar + per-profile toolbar item show/hide/reorder (UI prefs only), then cp3 harness script.
+Last commit: see git log (cp2 commit "UX-video-efficiency-b cp2")
+Done: cp1 (ToolbarItem menu/popover, overflow); cp2 code (selection toolbar shown only with a selection: Duplicate, Remove, Select matching; "Tools" popover to show/hide/reorder edit tools, stored in localStorage mm.toolbar.timeline.default; pure helpers ui/toolbarPrefs.ts; uiLibrary 35 tests incl. prefs, typecheck clean). cp2 harness screenshot NOT yet taken: do it inside cp3 (ux-efficiency.mjs).
+Next action: cp3 harness script planning/app/checks/ux-efficiency.mjs (toolbars 1280x800, overflow, selection toolbar, Tools popover) via planning/hw.ps1; SplitButton gallery entry.
 Failing: none
 Files in progress (uncommitted): none (pre-existing dirty planning/ files are the runner's)
 

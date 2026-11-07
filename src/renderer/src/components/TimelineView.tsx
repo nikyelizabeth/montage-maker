@@ -78,7 +78,11 @@ import { isProtectedPath } from '../../../shared/library'
 import { mediaUrl } from '../util'
 import { openSection } from './PreviewPanels'
 import { onProtectedThumbsForgotten, onThumbRefreshed } from './Thumb'
-import { Toolbar, type ToolbarItem } from '../ui'
+import { Toolbar, applyToolbarPrefs, moveToolbarItem, parseToolbarPrefs, type ToolbarItem, type ToolbarPrefs } from '../ui'
+
+/** Edit-tool ids that act on the selection: shown in the selection toolbar only while something is selected. */
+const SELECTION_TOOLS = new Set(['duplicate', 'remove', 'select-matching'])
+const TOOLBAR_PREFS_KEY = 'mm.toolbar.timeline.default'
 import { GROUP_HEADER_H, GROUP_SUMMARY_H, bottomLayout, mergeSpans, clipJumpTime, fillRowHeight, panelSpace, stepRowHeight, ROW_DENSITIES, ROW_H_MAX, ROW_H_MIN, type RowDensity } from '../../../shared/timelineLayout'
 import { canvasSize,MAX_TILES_PER_FRAME, planRow, STRIP_FRAMES, stripFrame, ThumbQueue, VISUAL_SIZES, type VisualSize } from '../../../shared/timelineVisual'
 
@@ -382,6 +386,22 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       return true
     }
   })
+  /** Which edit tools show and in what order: a view preference (local storage), never project data. */
+  const [toolPrefs, setToolPrefsState] = useState<ToolbarPrefs>(() => {
+    try {
+      return parseToolbarPrefs(localStorage.getItem(TOOLBAR_PREFS_KEY))
+    } catch {
+      return parseToolbarPrefs(null)
+    }
+  })
+  const setToolPrefs = (p: ToolbarPrefs): void => {
+    setToolPrefsState(p)
+    try {
+      localStorage.setItem(TOOLBAR_PREFS_KEY, JSON.stringify(p))
+    } catch {
+      /* preference only */
+    }
+  }
   const [confirmRebuild, setConfirmRebuild] = useState(false)
   const [panelNote, setPanelNote] = useState<string | null>(null)
   const [removeAsk, setRemoveAsk] = useState<number | null>(null)
@@ -3302,51 +3322,49 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     const x0 = t * pps
     if (x0 < el.scrollLeft || x0 > el.scrollLeft + el.clientWidth - LABEL_W - 24) el.scrollLeft = Math.max(0, x0 - 12)
   }
+  const editItems: ToolbarItem[] = [
+    {
+      id: 'split',
+      label: 'Split',
+      shortcut: 'S',
+      group: 'cut',
+      hint: musicSel && !count ? 'split the selected music at the playhead' : 'split the selected clips (or every clip) at the playhead',
+      run: () => (musicSel && !count ? splitMusicAt(playhead.current) : splitAt(playhead.current))
+    },
+    { id: 'blade-all', label: 'Blade all', shortcut: 'Ctrl+Shift+K', group: 'cut', hint: 'split every clip under the playhead, in all panels', run: () => splitAt(playhead.current, 'all') },
+    { id: 'blade', label: 'Blade', shortcut: 'C', group: 'cut', pressed: blade, hint: 'click a clip to split it there (Esc leaves)', run: () => setBlade((v) => !v) },
+    { id: 'duplicate', label: 'Duplicate', shortcut: 'Ctrl+D', group: 'clip', hint: 'duplicate the selected clips', run: duplicateSelected, disabled: !count },
+    {
+      id: 'remove',
+      label: 'Remove',
+      shortcut: 'Delete',
+      group: 'clip',
+      hint: musicSel && !count ? 'remove the selected music clip' : 'remove the selected clips from the timeline; the library keeps them',
+      run: () => (musicSel && !count ? removeSelectedMusic() : removeSelected())
+    },
+    {
+      id: 'select-matching',
+      label: 'Select matching',
+      group: 'select',
+      disabled: !count,
+      hint: 'select every clip like the selected one, anywhere in the montage',
+      menu: [
+        { id: 'source', label: 'Same file', run: () => selectMatching('source') },
+        { id: 'kind', label: 'Same type (photo, GIF, video)', run: () => selectMatching('kind') },
+        { id: 'filter', label: 'Same filter', run: () => selectMatching('filter') }
+      ]
+    }
+  ]
+  const editShown = applyToolbarPrefs(editItems, toolPrefs)
+  const hasSelection = count > 0 || musicSel
   return (
     <footer className="timeline tl-editor">
       <div className="tl-toolbar" role="toolbar" aria-label="Timeline">
         <TransportBar engine={engine} playing={!!preview?.playing} rate={preview?.rate ?? 1} dir={preview?.dir} skipped={preview?.skipped} disabled={!engine || (preview?.duration ?? 0) <= 0} />
         {editable && (
           <>
-            <Toolbar
-              label="Edit tools"
-              items={
-                [
-                  {
-                    id: 'split',
-                    label: 'Split',
-                    shortcut: 'S',
-                    group: 'cut',
-                    hint: musicSel && !count ? 'split the selected music at the playhead' : 'split the selected clips (or every clip) at the playhead',
-                    run: () => (musicSel && !count ? splitMusicAt(playhead.current) : splitAt(playhead.current))
-                  },
-                  { id: 'blade-all', label: 'Blade all', shortcut: 'Ctrl+Shift+K', group: 'cut', hint: 'split every clip under the playhead, in all panels', run: () => splitAt(playhead.current, 'all') },
-                  { id: 'blade', label: 'Blade', shortcut: 'C', group: 'cut', pressed: blade, hint: 'click a clip to split it there (Esc leaves)', run: () => setBlade((v) => !v) },
-                  { id: 'duplicate', label: 'Duplicate', shortcut: 'Ctrl+D', group: 'clip', disabled: !count, hint: count ? 'duplicate the selected clips' : 'select clips on the timeline first', run: duplicateSelected },
-                  {
-                    id: 'remove',
-                    label: 'Remove',
-                    shortcut: 'Delete',
-                    group: 'clip',
-                    disabled: !count && !musicSel,
-                    hint: musicSel && !count ? 'remove the selected music clip' : count ? 'remove the selected clips from the timeline; the library keeps them' : 'select clips or a music clip first',
-                    run: () => (musicSel && !count ? removeSelectedMusic() : removeSelected())
-                  },
-                  {
-                    id: 'select-matching',
-                    label: 'Select matching',
-                    group: 'select',
-                    disabled: !count,
-                    hint: count ? 'select every clip like the selected one, anywhere in the montage' : 'select a clip first, then pick what the others should have in common',
-                    menu: [
-                      { id: 'source', label: 'Same file', run: () => selectMatching('source') },
-                      { id: 'kind', label: 'Same type (photo, GIF, video)', run: () => selectMatching('kind') },
-                      { id: 'filter', label: 'Same filter', run: () => selectMatching('filter') }
-                    ]
-                  }
-                ] as ToolbarItem[]
-              }
-            />
+            <Toolbar label="Edit tools" items={editShown.filter((it) => !SELECTION_TOOLS.has(it.id))} />
+            {hasSelection && <Toolbar label="Selection tools" items={editShown.filter((it) => SELECTION_TOOLS.has(it.id))} />}
             <span className="muted small tl-hint" aria-live="polite" title="Click, Ctrl+click, Shift+click or drag to select">
               {count ? `${count.toLocaleString()} selected` : 'Click, Ctrl+click, Shift+click or drag to select'}
             </span>
@@ -3396,6 +3414,49 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
             [
               ...(editable
                 ? [{ id: 'snap', label: 'Snap', group: 'snapping', pressed: snap, hint: 'snap trims to the playhead, clip edges and scene edges (hold Alt to bypass)', run: () => setSnap((v) => !v) }]
+                : []),
+              ...(editable
+                ? [
+                    {
+                      id: 'customize-tools',
+                      label: 'Tools',
+                      group: 'snapping',
+                      hint: 'choose which edit tools show and their order; hidden tools stay in Ctrl K and keep their shortcuts',
+                      popover: () => {
+                        const ordered = applyToolbarPrefs(editItems, { hidden: [], order: toolPrefs.order }).map((it) => it.id)
+                        return (
+                          <div className="tl-rows-body" role="group" aria-label="Edit tools">
+                            {ordered.map((id, i) => {
+                              const it = editItems.find((e) => e.id === id)!
+                              return (
+                                <div key={id} className="tl-rows-head">
+                                  <label>
+                                    <input
+                                      type="checkbox"
+                                      checked={!toolPrefs.hidden.includes(id)}
+                                      onChange={(e) => setToolPrefs({ order: ordered, hidden: e.target.checked ? toolPrefs.hidden.filter((h) => h !== id) : [...toolPrefs.hidden, id] })}
+                                    />{' '}
+                                    {it.label}
+                                  </label>
+                                  <button aria-label={`Move ${it.label} earlier`} title="Move earlier" disabled={i === 0} onClick={() => setToolPrefs({ hidden: toolPrefs.hidden, order: moveToolbarItem(ordered, id, -1) })}>
+                                    ↑
+                                  </button>
+                                  <button aria-label={`Move ${it.label} later`} title="Move later" disabled={i === ordered.length - 1} onClick={() => setToolPrefs({ hidden: toolPrefs.hidden, order: moveToolbarItem(ordered, id, 1) })}>
+                                    ↓
+                                  </button>
+                                </div>
+                              )
+                            })}
+                            <div className="tl-rows-head">
+                              <button title="Show every tool in the default order" onClick={() => setToolPrefs({ hidden: [], order: [] })}>
+                                Reset
+                              </button>
+                            </div>
+                          </div>
+                        )
+                      }
+                    }
+                  ]
                 : []),
               {
                 id: 'storyboard',

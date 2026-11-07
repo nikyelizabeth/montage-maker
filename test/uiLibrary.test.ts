@@ -5,7 +5,8 @@ import { createElement as h } from 'react'
 import { renderToStaticMarkup as html } from 'react-dom/server'
 import {
   Button, IconButton, Switch, Checkbox, RadioGroup, Tabs, SegmentedControl, Dialog, Badge, ProgressBar, ErrorNotice, CounterDisplay,
-  TextField, SearchField, Select, Slider, Section, InspectorRow, ListRow, Tooltip, ToastStack, Fader, Knob, Combobox, Menu, MenuList, SplitButton, Toolbar, groupBreakBefore, overflowEntries, sliderKey, filterOptions, splitOverflow, rovingIndex, tipText, stepValue
+  TextField, SearchField, Select, Slider, Section, InspectorRow, ListRow, Tooltip, ToastStack, Fader, Knob, Combobox, Menu, MenuList, SplitButton, Toolbar, groupBreakBefore, overflowEntries, sliderKey, filterOptions, splitOverflow, rovingIndex, tipText, stepValue,
+  applyToolbarPrefs, parseToolbarPrefs, moveToolbarItem, EMPTY_TOOLBAR_PREFS
 } from '../src/renderer/src/ui/index'
 
 test('Button states: disabled, loading (busy, blocked), selected (pressed), error, kinds', () => {
@@ -212,6 +213,18 @@ test('SplitButton: main action with shortcut tooltip plus a named caret menu', (
   assert.match(s, /title="Add transition \(T\)"/)
   assert.match(s, /aria-haspopup="menu"/)
   assert.match(s, /aria-label="More transitions"/)
+})
+
+test('toolbar prefs: order and hide per profile, unknown ids ignored, new items stay visible, bad storage = defaults', () => {
+  const items = ['a', 'b', 'c', 'd'].map((id) => ({ id }))
+  assert.deepEqual(applyToolbarPrefs(items, EMPTY_TOOLBAR_PREFS).map((i) => i.id), ['a', 'b', 'c', 'd'])
+  assert.deepEqual(applyToolbarPrefs(items, { order: ['c', 'zzz', 'a'], hidden: ['b', 'nope'] }).map((i) => i.id), ['c', 'a', 'd'])
+  assert.deepEqual(parseToolbarPrefs('{not json'), EMPTY_TOOLBAR_PREFS)
+  assert.deepEqual(parseToolbarPrefs('{"hidden":[1,"x"],"order":"bad"}'), { hidden: ['x'], order: [] })
+  assert.deepEqual(parseToolbarPrefs(null), EMPTY_TOOLBAR_PREFS)
+  assert.deepEqual(moveToolbarItem(['a', 'b', 'c'], 'b', -1), ['b', 'a', 'c'])
+  assert.deepEqual(moveToolbarItem(['a', 'b', 'c'], 'a', -1), ['a', 'b', 'c'])
+  assert.deepEqual(moveToolbarItem(['a', 'b', 'c'], 'c', 1), ['a', 'b', 'c'])
 })
 
 test('raw-value lint: ui.css uses tokens only (no colour literals, no px except 0)', () => {
