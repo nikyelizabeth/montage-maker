@@ -1,5 +1,8 @@
 # Session handoff
 
+## Current checkpoint: 1.6.8 shared timeline visuals (2026-11-07)
+Help page docs/help/timeline/README.md written (screenshots, overview strip, split presets). Not done: mockup fidelity comparison (the mockup artboard is not in the repo) and the 100-200 % DPI check; both in planning/queue/3435g1c-UX-shared-timeline-visuals-d.md.
+
 ## Current checkpoint: 1.6.7 release preparation (2026-11-07)
 
 DAW-D6b (Agent: Claude, 2026-11-07): the piano roll now has a **Transform notes** panel (`NoteTransformPanel.tsx`, behind `musicStudio`): quantize, humanize (seeded), swing, groove; live pure preview, Apply = one undo step via `transformCommand` (`store/musicEdits.ts`), Cancel discards; selected notes only, all when none selected. Controller decision: `clip.events` are NOT moved (documented in the help page and panel text). Harness `planning/app/checks/claude-note-transform.mjs` 6/6 (Apply, Undo exact, seed repeats, Cancel). Help section and real screenshot added to `docs/help/music/piano-roll.md`. DAW-D6 is complete; MIDI controller alignment with transformed notes is a possible later option. Exact next step: continue `planning/CODEX-TASK.md` / queue.

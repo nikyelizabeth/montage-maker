@@ -1,0 +1,30 @@
+# Timeline: shared look, overview strip and split presets
+
+The Video and Music studios use the same timeline visuals: the same ruler, track headers, clip styling, playhead and selection colours, in both the dark and light themes. The screenshots below were taken in the real app at 1440x900.
+
+## Video studio
+
+![Video timeline, dark theme, 1440x900](images/timeline-video-1440-dark.png)
+![Video timeline, light theme, 1440x900](images/timeline-video-1440-light.png)
+
+## Music studio
+
+![Music timeline, dark theme, 1440x900](images/timeline-music-1440-dark.png)
+![Music timeline, light theme, 1440x900](images/timeline-music-1440-light.png)
+
+## Overview strip
+
+The thin strip above the tracks shows the whole edit as coloured clip blocks, a box marking the part you are looking at, and a line for the playhead. Click or drag in the strip to move the view, or focus it and use the Left and Right arrow keys; the small toggle at its left end shows or hides it.
+
+## Preview / timeline split presets
+
+The Timeline header has a split picker with four presets: Large viewer, Balanced, Large timeline and Tall timeline. Each gives the timeline a share of the studio height (25 %, 40 %, 55 % and 70 %). You can still drag the divider freely; the picker then shows "Custom". The choice is a layout preference for the studio you are in, not part of the project, so it never changes your project file.
+
+At 1440x900 the viewer is about 211 px tall with Large viewer, and the timeline about 465 px tall with Large timeline.
+
+![Large viewer preset](images/split-viewer-large.png)
+![Large timeline preset](images/split-timeline-large.png)
+
+## Not covered yet
+
+DPI scaling (100 to 200 %) of clip text has not been checked for this page, and no comparison against the design mockup has been done (the mockup file is not in the repository).
