@@ -32,9 +32,15 @@ export interface SamplerVoiceParams {
   release: number
   /** Output frame at which note-off arrives, or -1 for never within this render. */
   releaseAt: number
+  /**
+   * Voice-steal / panic / stop fade (optional, default off). From output frame `fadeAt` the output is multiplied by a linear
+   * ramp 1 -> 0 over `fadeFrames` frames, then the voice ends. `fadeFrames` 0 with `fadeAt` >= 0 is a hard cut at `fadeAt`.
+   */
+  fadeAt?: number
+  fadeFrames?: number
 }
 
-export const SAMPLER_LIMITS = { maxSeconds: 10, maxCents: 4800 } as const
+export const SAMPLER_LIMITS = { maxSeconds: 10, maxCents: 4800, maxFadeFrames: 4096 } as const
 
 function num(v: number, lo: number, hi: number, def: number): number {
   if (typeof v !== 'number' || Number.isNaN(v)) return def
@@ -54,8 +60,21 @@ export function normalizeSamplerParams(p: SamplerVoiceParams): SamplerVoiceParam
     decay: num(p.decay, 0, SAMPLER_LIMITS.maxSeconds, 0),
     sustain: num(p.sustain, 0, 1, 1),
     release: num(p.release, 0, SAMPLER_LIMITS.maxSeconds, 0),
-    releaseAt: Number.isFinite(p.releaseAt) ? Math.floor(p.releaseAt) : -1
+    releaseAt: Number.isFinite(p.releaseAt) ? Math.floor(p.releaseAt) : -1,
+    fadeAt: typeof p.fadeAt === 'number' && Number.isFinite(p.fadeAt) ? Math.max(-1, Math.floor(p.fadeAt)) : -1,
+    fadeFrames: Math.floor(num(p.fadeFrames ?? 0, 0, SAMPLER_LIMITS.maxFadeFrames, 0))
   }
+}
+
+/** Steal/stop fade multiplier at output frame `n`; 1 when no fade, 0 once the fade completed. */
+export function samplerFade(p: SamplerVoiceParams, n: number): number {
+  const q = normalizeSamplerParams(p)
+  const at = q.fadeAt as number
+  const len = q.fadeFrames as number
+  if (at < 0 || n < at) return 1
+  if (len <= 0) return 0
+  const t = n - at
+  return t >= len ? 0 : 1 - t / len
 }
 
 /** Source frames advanced per output frame. */
@@ -96,7 +115,7 @@ export function renderSamplerVoice(source: Float32Array, params: SamplerVoicePar
   const n = Math.max(0, Math.floor(frames))
   const out = new Float32Array(n)
   const ratio = samplerRatio(q)
-  const unity = ratio === 1 && q.attack === 0 && q.decay === 0 && q.sustain === 1 && q.releaseAt < 0 && q.gain === 1
+  const unity = ratio === 1 && q.attack === 0 && q.decay === 0 && q.sustain === 1 && q.releaseAt < 0 && q.gain === 1 && (q.fadeAt as number) < 0
   let ended = false
   for (let i = 0; i < n; i++) {
     const pos = q.startOffset + i * ratio
@@ -110,11 +129,16 @@ export function renderSamplerVoice(source: Float32Array, params: SamplerVoicePar
       ended = true
       break
     }
+    const fade = unity ? 1 : samplerFade(q, i)
+    if (fade === 0) {
+      ended = true
+      break
+    }
     const frac = pos - i0
     const s0 = source[i0]
     const s1 = i0 + 1 < source.length ? source[i0 + 1] : 0
     const s = frac === 0 ? s0 : s0 + (s1 - s0) * frac
-    out[i] = unity ? s : s * env * q.gain
+    out[i] = unity ? s : s * env * q.gain * fade
   }
   return { out, ended }
 }

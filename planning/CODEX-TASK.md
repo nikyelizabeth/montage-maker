@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-07 by Claude)
-Last commit: see git log (DAW-D10 checkpoint 1)
-Done: D10-cp1 pure reference sampler voice src/shared/music/samplerVoice.ts (samplerVoice 7/7). D10-cp2 design docs/spec/2026-11-07-daw-d10-native-sampler-design.md, senior-engineer reviewed (proceed with changes, recorded in the doc). Docs only, no code.
-Next action: D10-cp3a add fadeFrames (default 0) to samplerVoice.ts + vectors; then cp3b native SamplerSource + ClipBuf destructor zero-fill + C++ test against golden vectors (hw.ps1 test-native).
+Last commit: see git log (DAW-D10 checkpoint 3a)
+Done: D10-cp1 pure reference sampler voice src/shared/music/samplerVoice.ts. D10-cp2 design docs/spec/2026-11-07-daw-d10-native-sampler-design.md, senior-engineer reviewed. D10-cp3a oracle gains optional fadeAt/fadeFrames steal fade + samplerFade (samplerVoice 8/8, typecheck clean).
+Next action: D10-cp3b native SamplerSource + ClipBuf destructor zero-fill + C++ test against golden vectors incl. fade (hw.ps1 test-native).
 Failing: none
 Files in progress (uncommitted): none of mine; tree was dirty on entry (planning/app/checks/*, planning/reports/*, docs/help/music/images/*.png, deleted queue 3431b/3431c) and is left uncommitted.
 

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { renderSamplerVoice, samplerEnvelope, samplerRatio, normalizeSamplerParams, type SamplerVoiceParams } from '../src/shared/music/samplerVoice'
+import { renderSamplerVoice, samplerEnvelope, samplerFade, samplerRatio, normalizeSamplerParams, type SamplerVoiceParams } from '../src/shared/music/samplerVoice'
 
 const base: SamplerVoiceParams = {
   note: 60, rootNote: 60, tuneCents: 0, sampleRate: 48000, outputRate: 48000, startOffset: 0,
@@ -60,6 +60,28 @@ test('release to silence ends the voice', () => {
   assert.equal(r.ended, true)
   assert.equal(r.out[9], 0.5)
   assert.equal(r.out[100], 0)
+})
+
+test('steal fade is linear, ends the voice, and absent fade keeps unity bit-exact', () => {
+  const src = new Float32Array(1000).fill(0.5)
+  const p = { ...base, fadeAt: 10, fadeFrames: 4 }
+  assert.equal(samplerFade(p, 9), 1)
+  assert.equal(samplerFade(p, 10), 1)
+  assert.equal(samplerFade(p, 12), 0.5)
+  assert.equal(samplerFade(p, 14), 0)
+  const r = renderSamplerVoice(src, p, 40)
+  assert.equal(r.ended, true)
+  assert.equal(r.out[9], 0.5)
+  assert.equal(r.out[11], 0.375)
+  assert.equal(r.out[14], 0)
+  const cut = renderSamplerVoice(src, { ...base, fadeAt: 5, fadeFrames: 0 }, 20)
+  assert.equal(cut.out[4], 0.5)
+  assert.equal(cut.out[5], 0)
+  assert.equal(cut.ended, true)
+  const s = ramp(50)
+  const u = renderSamplerVoice(s, { ...base, fadeFrames: 8 }, 50)
+  for (let i = 0; i < 50; i++) assert.ok(Object.is(u.out[i], s[i]))
+  assert.equal(normalizeSamplerParams({ ...base, fadeAt: NaN, fadeFrames: 1e9 }).fadeFrames, 4096)
 })
 
 test('hostile numbers are clamped, never NaN', () => {
