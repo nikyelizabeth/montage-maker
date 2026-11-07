@@ -1,5 +1,19 @@
 # Checklist
 
+## 1.6.7 release checkpoint (2026-11-07)
+
+- [x] QA-1.6.7 gate `Result: done` (planning/reports/QA-1.6.7.md, final status from QA-1.6.7k): tempo-change MIDI record/play, take lock/unlock recovery, PQ-1 crash diagnostics, 610 s real-workload benchmark with 0 xruns, `test:native` 48/48, stall-check race fixed (3x 12/12).
+- [x] PREP-1.6.7: package and lockfile 1.6.7, release notes [RELEASE-1.6.7.md](RELEASE-1.6.7.md), HANDOFF/checklist/matrix updated; full `npm test`, typecheck and build run for this commit.
+- [x] MIDI recording (D3) in-app: record 15/15, unplaced-take recovery 10/10, graceful quit 9/9 (behind `musicStudio`).
+- [x] Piano roll and controller editing (D4/D5) in-app: play and WAV render 11/11, protected reopen 10/10.
+- [x] Built-in synth preset picker (D9) with help. Bounce to audio / Freeze track are documented in help but were not separately exercised in QA-1.6.7 (unit and native parity tests only).
+- [x] PQ-1 local crash diagnostics (no upload) and PQ-2 rolling backups with restore-as-copy.
+- [x] CARRY-1 input latency compensation and protected take placement; CARRY-2 mixer routing UI (output, group/return, sends, polarity).
+- [ ] Not in 1.6.7: FLAC/MP3/stems export (WAV only), MX-1/3/4 and MU-3/7 in-app checks (1.6.8), PQ-3, PQ-5, PQ-6, PQ-7 (1.6.9), instrument patch editor, plugin hosting.
+- [ ] Hardware unverified: physical MIDI keyboard, real device unplug (simulated only), 4K display, real 4-input recording. macOS and Linux unverified.
+- [ ] Not simulated: a real Windows sign-out during MIDI recording; a file written by a released 1.6.6 build (a v3 rewrite was used).
+- [ ] Open from D4/D3: detached Music editor host (CARRY-5), MIDI lock durability decision (D3j).
+
 - [x] PQ-8 dependency install checkpoint: within-major Electron/Vite/React-plugin refresh, public-registry lockfile, licence/version log and required checks recorded (Agent: Codex). Native WASAPI flake remains open; this is not release QA clearance.
 - [ ] PQ-9 measured budgets and EN-10 supply-chain inventory/policy (original PQ-8-9 task continues with Claude).
 

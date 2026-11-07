@@ -1,5 +1,13 @@
 # DAW feature matrix (living)
 
+## 1.6.7 release availability (2026-11-07, PREP-1.6.7)
+
+Available in 1.6.7 (Windows, behind `musicStudio`, verified in-app by QA-1.6.7 / QA-1.6.7k): MIDI take recording with one clip and one undo step, lock/quit/recovery of takes, tempo-change record and play; piano roll note editing and controller/SysEx data lanes (data-only editing); built-in polyphonic synth with preset picker for instrument tracks, played and rendered to WAV mix; protected project reopen of MIDI and instrument data; CARRY-1 input latency compensation and protected take placement; CARRY-2 mixer routing UI; PQ-1 local crash diagnostics (no upload); PQ-2 rolling backups and restore-as-copy. Bounce to audio and Freeze track are in help but were not separately exercised in QA-1.6.7.
+
+Not available in 1.6.7: FLAC, MP3 and stems export (WAV mix only); instrument patch editor; VST/plugin hosting; detached Music editor bodies (CARRY-5); MIDI controller/SysEx transmission to hardware beyond the built-in synth. Physical MIDI hardware, 4K display, real multichannel input and macOS/Linux are untested. Details: [RELEASE-1.6.7.md](RELEASE-1.6.7.md) and [QA-1.6.7](../planning/reports/QA-1.6.7.md).
+
+Older entries below are the development history and keep their original wording.
+
 D8b proves an opt-in mono-source boundary inside the existing mixer with actual JUCE, single advance across shared graph crossfades, explicit source ownership and control-side reclamation. Default/service/offline Engines refuse it; no instrument availability or production service/live-offline parity is claimed. [Exact contract and D8c remainder](spec/2026-11-06-instrument-graph-source.md).
 
 D8a now proves optional expected-generation queue consumption and replacement retention with forced races/guarded SPSC tests. No production caller or audible capability is added; future host must discard/mute on false and implement voice/graph lifecycle. [Contract and remaining D8b gate](spec/2026-11-06-midi-expected-generation.md).
