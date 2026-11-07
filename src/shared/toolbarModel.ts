@@ -23,12 +23,37 @@ export interface ToolDef {
   essential?: boolean
   /** Modes in which the tool is shown by default. */
   defaultIn: readonly EditorMode[]
+  /** Overflow tier; see `toolPriority` for the default. */
+  priority?: ToolPriority
+}
+
+/**
+ * Extension point: a new studio/feature registers its tools for a workspace (every id must be a registry command; ids unique).
+ * Re-registering the same workspace replaces its list. Returns false (and registers nothing) if an id is duplicated.
+ */
+export function registerToolbar(workspace: string, tools: readonly ToolDef[]): boolean {
+  if (new Set(tools.map((t) => t.id)).size !== tools.length) return false
+  TOOLBARS[workspace] = tools
+  return true
 }
 
 const BOTH: readonly EditorMode[] = ['quick', 'advanced']
 const ADV: readonly EditorMode[] = ['advanced']
 
-export const TOOLBARS: Readonly<Record<string, readonly ToolDef[]>> = {
+/** Priority tier: primary tools stay longest when the bar is narrow; advanced ones go to "More" first. Default: essential = primary, shown in Quick = secondary, else advanced. */
+export type ToolPriority = 'primary' | 'secondary' | 'advanced'
+const PRIORITY_RANK: Record<ToolPriority, number> = { primary: 0, secondary: 1, advanced: 2 }
+
+export function toolPriority(t: ToolDef): ToolPriority {
+  return t.priority ?? (t.essential ? 'primary' : t.defaultIn.includes('quick') ? 'secondary' : 'advanced')
+}
+
+/** Ids from most to least important (stable within a tier): the order in which `headerLayout` callers should keep tools when space runs out. */
+export function overflowOrder(tools: readonly ToolDef[]): string[] {
+  return tools.map((t, i) => ({ id: t.id, r: PRIORITY_RANK[toolPriority(t)], i })).sort((a, b) => a.r - b.r || a.i - b.i).map((x) => x.id)
+}
+
+export const TOOLBARS: Record<string, readonly ToolDef[]> = {
   montage: [
     { id: 'file.save', label: 'Save', icon: 'save', group: 'file', essential: true, defaultIn: BOTH },
     { id: 'media.importFiles', label: 'Import', icon: 'importFiles', group: 'media', defaultIn: BOTH },
