@@ -1,0 +1,191 @@
+{
+ "shots": [
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\ux-media-library-mirage.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\ux-media-browser-mirage.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\ux-media-jobs-mirage.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\ux-media-player-mirage.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\ux-media-library-light.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\ux-media-browser-light.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\ux-media-jobs-light.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\ux-media-player-light.png"
+ ],
+ "notes": [
+  [
+   "import",
+   {
+    "n": 1,
+    "assets": 24
+   }
+  ],
+  [
+   "theme-mirage",
+   "ok"
+  ],
+  [
+   "theme-card-mirage",
+   true
+  ],
+  [
+   "prefs-closed",
+   true
+  ],
+  [
+   "skin-mirage",
+   "mirage"
+  ],
+  [
+   "library-mirage-view",
+   true
+  ],
+  [
+   "library-cards",
+   24
+  ],
+  [
+   "browser-mirage-view",
+   true
+  ],
+  [
+   "private-toggle",
+   true
+  ],
+  [
+   "private-windows",
+   1
+  ],
+  [
+   "job-mirage",
+   {
+    "ok": true,
+    "id": "aa5e725e-934a-414e-81af-2e6bcf8c3135",
+    "count": 3000
+   }
+  ],
+  [
+   "jobs-mirage-view",
+   true
+  ],
+  [
+   "jobs-state",
+   {
+    "pause": true,
+    "cancel": true,
+    "progress": 1,
+    "rows": 1
+   }
+  ],
+  [
+   "home-mirage",
+   "ok"
+  ],
+  [
+   "player-open-mirage",
+   true
+  ],
+  [
+   "player-library",
+   true
+  ],
+  [
+   "player-pick",
+   {
+    "cards": 3,
+    "selected": 0,
+    "primary": [],
+    "opened": true
+   }
+  ],
+  [
+   "player-queue",
+   {
+    "toggled": true,
+    "rows": 1
+   }
+  ],
+  [
+   "theme-light",
+   "ok"
+  ],
+  [
+   "theme-card-light",
+   true
+  ],
+  [
+   "prefs-closed",
+   true
+  ],
+  [
+   "skin-light",
+   "light"
+  ],
+  [
+   "library-light-view",
+   true
+  ],
+  [
+   "library-cards",
+   24
+  ],
+  [
+   "browser-light-view",
+   true
+  ],
+  [
+   "private-toggle",
+   true
+  ],
+  [
+   "private-windows",
+   1
+  ],
+  [
+   "job-light",
+   {
+    "ok": true,
+    "id": "bc215d04-3b4d-43ac-912f-131b3ad6934f",
+    "count": 3000
+   }
+  ],
+  [
+   "jobs-light-view",
+   true
+  ],
+  [
+   "jobs-state",
+   {
+    "pause": true,
+    "cancel": true,
+    "progress": 2,
+    "rows": 2
+   }
+  ],
+  [
+   "home-light",
+   "ok"
+  ],
+  [
+   "player-open-light",
+   true
+  ],
+  [
+   "player-library",
+   false
+  ],
+  [
+   "player-pick",
+   {
+    "cards": 0,
+    "selected": 0,
+    "primary": [],
+    "opened": false
+   }
+  ],
+  [
+   "player-queue",
+   {
+    "toggled": true,
+    "rows": 1
+   }
+  ]
+ ]
+}

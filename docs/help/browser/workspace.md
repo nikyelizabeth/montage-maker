@@ -31,7 +31,11 @@ The Browser workspace provides an isolated web browser inside Montage Maker for 
 ### Several Browser windows
 1. Open a new window by clicking **+ window** in the tab strip, pressing **Ctrl+N** while focused in the Browser, or selecting **File** > **New Browser window**.
 2. Up to 8 Browser windows can be open at once, with up to 12 tabs per window and 40 tabs total across all windows. All windows share cookies, bookmarks, and preferences.
-3. To open a Private window, press **Ctrl+Shift+N** or choose **New private window** from the **Windows** menu. Private windows operate in an isolated in-memory session that keeps no history and wipes site data when closed.
+3. To open a Private window, press **Ctrl+Shift+N** or choose **New private window** from the **Windows** menu. Private windows operate in an isolated in-memory session that keeps no history and wipes site data when closed. The Private window shows a **Private** badge beside the address bar.
+
+![Private Browser window with the Private badge, Mirage theme](images/private-window-mirage.png)
+
+![Private Browser window with the Private badge, Light theme](images/private-window-light.png)
 4. Drag a tab out of the tab strip into empty space to tear it off into a new window, or drop a tab onto another window's tab strip to transfer it.
 5. Right-click a tab for **Move to new window**, **Move to window**, or **Close tab**. To consolidate windows, choose **Windows** > **Merge all windows into this one**.
 
