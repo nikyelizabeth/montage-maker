@@ -30,6 +30,14 @@ test('midi, instrument and drum tracks may carry an instrument; audio, folder, b
   }
 })
 
+test('an instrument track can be muted or soloed (Freeze track) but its other mixer fields stay refused', () => {
+  const s = section(midi()) as never
+  const muted = applyMusicCommand(s, { op: 'setTrack', id: 't1', mute: true })
+  assert.equal(muted.ok, true)
+  assert.equal((muted as { section: { tracks: { mute: boolean }[] } }).section.tracks[0].mute, true)
+  assert.equal(applyMusicCommand(s, { op: 'setTrack', id: 't1', gainDb: -3 }).ok, false, 'gain refused')
+})
+
 test('a malformed instrument is refused with a specific reason and the raw section is not changed', () => {
   const bads: Array<[unknown, RegExp]> = [
     [null, /must be an object/],

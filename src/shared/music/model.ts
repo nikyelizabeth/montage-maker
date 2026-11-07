@@ -644,9 +644,11 @@ function run(s: MusicSection, cmd: MusicCommand): MusicSection | Refusal {
     case 'setTrack': {
       const t = findTrack(s, cmd.id)
       if (!t) return no('no such track')
-      if (!MIX_TRACK_TYPES.includes(t.type)) return no(unsupported(t))
       const { op: _op, id: _id, ...changes } = cmd
       const defined = Object.fromEntries(Object.entries(changes).filter(([, v]) => v !== undefined))
+      // Instrument tracks (MIDI) may only be muted/soloed here (Freeze track mutes one); the rest of the mixer fields stay audio-side.
+      const muteOnly = INSTRUMENT_HOST_TRACK_TYPES.includes(t.type) && Object.keys(defined).every((k) => k === 'mute' || k === 'solo')
+      if (!MIX_TRACK_TYPES.includes(t.type) && !muteOnly) return no(unsupported(t))
       return mapTrack(s, cmd.id, (x) => ({ ...x, ...defined }))
     }
     case 'setInstrument': {
