@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-07 by Claude)
 Last commit: see git log (cp4b)
-Done: cp4a (friendlyError + 11 tests), cp4b (ErrorNotice accepts error + onFix, typecheck ok)
-Next action: replace raw error strings in touched areas with <ErrorNotice error=... onFix=...>; then cp1-3, cp5, cp6
+Done: cp4a (friendlyError + 11 tests), cp4b (ErrorNotice accepts error + onFix), cp4c (JobsPanel), cp4d (ConvertView, JobsCleanup, LibraryBackup, AudioDeviceSetup use ErrorNotice; unknown errors show raw text; typecheck ok). HomePage lock-error left as is (intentional password messages).
+Next action: cp5 empty states (Library, Recent, Templates, Jobs, search), then cp1-3, cp6
 Failing: none
 Files in progress (uncommitted): none
 

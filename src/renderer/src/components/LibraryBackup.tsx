@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { BackupCheck, CopyProgress } from '../../../shared/library'
 import { refreshLibrary } from '../store/library'
-import { Dialog } from '../ui'
+import { Dialog, ErrorNotice } from '../ui'
 import { errText } from './ProtectionDialogs'
 import { formatBytes } from './StorageDialog'
 
@@ -127,7 +127,7 @@ export function LibraryCopyDialog({ kind, onClose, onNotice }: { kind: CopyKind;
         )}
         {done && <p className="small">{done}</p>}
         {busy && <Progress p={progress} />}
-        {error && <p className="error small">{error}</p>}
+        {error && <ErrorNotice error={error} />}
         <div className="ui-dialog-actions">
           {busy ? (
             <button title="Stop copying. The unfinished copy is removed; the current Library is not changed." onClick={() => void window.api.library.cancelCopy()}>

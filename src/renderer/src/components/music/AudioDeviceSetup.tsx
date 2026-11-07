@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { ErrorNotice } from '../../ui'
 import {
   BACKEND_LABEL,
   BUFFER_SIZES,
@@ -244,7 +245,7 @@ export function AudioDeviceSetup(p: { testHooks?: boolean }): React.JSX.Element 
       </div>
       {state.sampleRateChangedTo ? <p className="mu-audio-warn" role="note">The driver changed the sample rate to {state.sampleRateChangedTo} Hz.</p> : null}
       {notices.map((n) => <p key={n} className="mu-audio-warn" role="note">{n}</p>)}
-      {error && <p className="mu-audio-error" role="alert">{error}</p>}
+      {error && <ErrorNotice error={error} />}
 
       <div className="mu-audio-grid">
         <label>Driver

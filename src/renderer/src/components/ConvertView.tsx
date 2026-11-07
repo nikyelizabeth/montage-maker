@@ -1,4 +1,5 @@
 import { memo, useMemo, useRef, useState } from 'react'
+import { ErrorNotice } from '../ui'
 import { AUDIO_CODECS, AUDIO_FILE_FORMATS, audioSummary, type AudioFileFormat } from '../../../shared/audioQuality'
 import {
   audioSeconds,
@@ -583,7 +584,7 @@ export function ConvertView({ media, audio, settings, scan, onSettings, onImport
               {target.keepFile && <PlainOutputNote paths={plan.ok.map((m) => m.path)} />}
             </>
           )}
-          {error && <p className="error small">{error}</p>}
+          {error && <ErrorNotice error={error} />}
           <div className="row">
             <button
               disabled={!plan.ok.length || !!targetIssue}

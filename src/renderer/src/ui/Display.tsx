@@ -46,10 +46,12 @@ export function ErrorNotice({
 }): React.JSX.Element {
   const friendly = error !== undefined ? friendlyError(error) : undefined
   const fix = friendly?.fix
+  const rawText = typeof error === 'string' ? error : error instanceof Error ? error.message : ''
   return (
     <div className="ui-notice ui-tone-error" role="alert">
       <strong>{title ?? friendly?.title ?? 'Something went wrong'}</strong>
       {children ?? friendly ? <div>{children ?? friendly?.why}</div> : null}
+      {!children && friendly?.id === 'unknown' && rawText ? <div className="small">{rawText}</div> : null}
       {action ? <div className="ui-notice-action">{action}</div> : null}
       {!action && fix && onFix ? (
         <div className="ui-notice-action">

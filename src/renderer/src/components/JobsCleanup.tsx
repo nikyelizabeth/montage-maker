@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { deleteSummary, formatBytes, type DeletePlan, type DeleteResult } from '../../../shared/jobCleanup'
-import { Button, Dialog } from '../ui'
+import { Button, Dialog, ErrorNotice } from '../ui'
 
 const SHOWN = 40
 const base = (p: string): string => p.split(/[\\/]/).pop() ?? p
@@ -108,7 +108,7 @@ export function DeleteOutputsDialog({ ids, onDone, onClose }: { ids: string[]; o
       }
     >
       <div>
-        {error && <p className="error small">{error}</p>}
+        {error && <ErrorNotice error={error} />}
         {!plan && !error && <p className="muted">Checking the files…</p>}
         {plan && !first && (
           <>
