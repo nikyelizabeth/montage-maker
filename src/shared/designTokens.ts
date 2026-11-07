@@ -79,6 +79,14 @@ export function tokenVars(): [string, string][] {
   for (const [k, v] of Object.entries(FONT_FAMILY)) out.push([`font-family-${k}`, v])
   for (const [k, v] of Object.entries(SHADOW)) out.push([`shadow-${k}`, v])
   out.push(
+    ['elevation-0', 'none'],
+    ['elevation-1', 'var(--shadow-1)'],
+    ['elevation-2', 'var(--shadow-2)'],
+    ['elevation-3', 'var(--shadow-3)'],
+    ['counter-letter-spacing', '0.04em'],
+    ['counter-weight', '400'],
+  )
+  out.push(
     ['motion-fast', `${MOTION.fast}ms`],
     ['motion-base', `${MOTION.base}ms`],
     ['motion-slow', `${MOTION.slow}ms`],
@@ -103,6 +111,14 @@ export function tokensCss(): string {
   const reduce =
     '@media (prefers-reduced-motion: reduce) {\n  :root {\n    --motion-fast: 0ms;\n    --motion-base: 0ms;\n    --motion-slow: 0ms;\n  }\n}\n' +
     ":root[data-reduce-motion='true'] {\n  --motion-fast: 0ms;\n  --motion-base: 0ms;\n  --motion-slow: 0ms;\n}\n" +
+    '/* Counter glow (Mirage display look) is off whenever motion is reduced; the plain counter pref swaps the font. */\n' +
+    ':root {\n  --counter-glow: 0 0 6px color-mix(in srgb, var(--accent) 55%, transparent);\n}\n' +
+    '@media (prefers-reduced-motion: reduce) {\n  :root {\n    --counter-glow: none;\n  }\n}\n' +
+    ":root[data-reduce-motion='true'] {\n  --counter-glow: none;\n}\n" +
+    ":root[data-reduce-motion='false'] {\n  --counter-glow: 0 0 6px color-mix(in srgb, var(--accent) 55%, transparent);\n}\n" +
+    ":root[data-counter='plain'] {\n  --font-family-counter: var(--font-family-ui);\n  --counter-glow: none;\n}\n" +
+    '/* High-contrast Mirage (pref): black surfaces, strong borders, white text. Values equal HIGH_CONTRAST_SURFACES. */\n' +
+    ":root[data-contrast='high'][data-theme='dark'] {\n  --bg: #000000;\n  --panel: #0a0a0f;\n  --panel-2: #14141c;\n  --border: #9aa0b4;\n  --text: #ffffff;\n  --muted: #d0d4e0;\n  --counter-glow: none;\n}\n" +
     ":root[data-reduce-motion='false'] {\n  --motion-fast: 90ms;\n  --motion-base: 160ms;\n  --motion-slow: 280ms;\n}\n"
   return `${head}${root}${compact}${reduce}`
 }

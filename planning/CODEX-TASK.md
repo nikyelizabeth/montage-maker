@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-07 by Claude)
-Last commit: see git log (B1 cp1 tokens)
-Done: cp1 (lock banner and Home tile radii now tokens; typecheck + appearance.test.ts 18/18 pass)
-Next action: follow-up 3435h1b2 covers cp2 (harness screenshots) and cp3 (privacy harness, full npm test, build).
+Last commit: see git log (UX-app-wide-design-standard-b3 cp1-3)
+Done: cp1, cp2, cp3
+Next action: none, task done (report planning/reports/UX-app-wide-design-standard-b3.md)
 Failing: none
 Files in progress (uncommitted): none
 
@@ -9,23 +9,22 @@ Files in progress (uncommitted): none
 
 Status: done
 Model: sonnet
-Id: UX-app-wide-design-standard-b2
+Id: UX-app-wide-design-standard-b3
 Release: 1.6.8
 Lane: A
 Size: medium
-Depends: UX-app-wide-design-standard-b (A1-A4 done, B1 CSS part done)
-Owns: src/renderer (styles.css, shell screens), docs/help, planning/app/checks, docs/spec
+Depends: UX-app-wide-design-standard-b2 (cp1 done)
+Owns: src/renderer (styles.css), docs/help, planning/app/checks, docs/spec, planning/reports
 Must-not-touch: native/, export/render pipeline, security/encryption logic (visuals only), saved project data
 
 ## Goal
-Finish B1 of UX-app-wide-design-standard-b. Done in b: modal, menu, toast, recovery bar, project-locked card use the shared radius/elevation/scrim/surface tokens (styles.css). Owed: A2 screenshots, B1 screenshots, remaining shell surfaces.
+Finish B1: screenshots and final validation. Token restyle of shell surfaces is done in b2 cp1 (lock banner, Home tile; other shell surfaces had no raw radius/shadow).
 
 ## Checkpoints
-1. Restyle the remaining shell surfaces with tokens only (top bar and workspace switcher, login/profile picker, lock screen incl. decoy and Private Browsing indicators, Home tiles, Settings panels, Command search): replace raw px radius/shadow/rgba with `--radius-*`, `--elevation-*`, `--scrim`, `--space-*`. Done when: `node --import ./test/ts-hooks.mjs --test test/appearance.test.ts` and typecheck pass.
-2. Harness screenshots via `planning/hw.ps1` (new check in planning/app/checks): Mirage + one other theme at 1280x800 and 4K for Settings > Appearance, Home, login/lock, a dialog, a menu, a toast, Command search. Done when: PNGs exist in planning/app/shots and are copied with `npm run help:shot` for docs/help/settings.
-3. Privacy harness passes (existing privacy check), then full `npm test` and `npm run build` once before the last commit.
+1. New harness check in planning/app/checks (run via `planning/hw.ps1 check ...`): Mirage + one other theme at 1280x800 and 4K for Settings > Appearance, Home, login/lock, a dialog, a menu, a toast, Command search. Done when PNGs exist in planning/app/shots.
+2. Copy with `npm run help:shot -- <src> <dst>` into docs/help/settings/images and reference them from the Appearance help page. Done when files exist and the page links them.
+3. Existing privacy harness check passes; then full `npm test` and `npm run build` once; extend planning/reports/UX-app-wide-design-standard-b.md with real output.
 
 ## Manager decisions (already made)
-- Visual alignment only; no behaviour change.
-- Tokens come from src/ui/tokens.css (generated); do not add raw colours.
-- Report: planning/reports/UX-app-wide-design-standard-b.md (extend).
+- Visual alignment only; no behaviour change; tokens only, no raw colours.
+- Screenshots are agent-run, not owner by-eye checks.
