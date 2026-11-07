@@ -258,7 +258,7 @@ function Dialog({ initial, useCapture }: { initial: ThumbTarget; useCapture: boo
             {refused ? (
               <div className="warn-text small">A video in a protected folder can’t be sampled here. Pick a photo, or capture a frame from the preview.</div>
             ) : (
-              <canvas ref={canvas} style={{ maxWidth: '100%', maxHeight: 280, background: '#000' }} aria-label="Result" />
+              <canvas ref={canvas} style={{ maxWidth: '100%', maxHeight: 280, background: '#000' /* design-check-allow: black video-frame backdrop, not a theme colour */ }} aria-label="Result" />
             )}
           </div>
         )}

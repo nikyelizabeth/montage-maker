@@ -1,5 +1,5 @@
 ﻿## STATE (updated 2026-11-07 by Claude)
-Last commit: see git log (cp1 part 5: TimelineView markers)
+Last commit: see git log (cp1 part 6: AppearanceSettings, EffectRules, InsertedScenes, ThumbnailDialog marked; allowlist now 13 files, 421 lines)
 Done: cp1 part 1 (MarkersPanel, DiagnosticsReportDialog, SecurityExtras use tokens); cp1 part 2 (saved-data/generated colours in 7 components marked); cp1 part 3 (BackgroundFields, BgAreaHandles, SoundAndTransitions marked); cp1 part 4 (EffectSample marked); cp1 part 5 (TimelineView canvas colours marked; allowlist now 17 files, 425 lines)
 Next action: remaining cp1 files (styles.css tokens and other allowlisted files), then Mirage+Light harness shots, then cp2 full test/build/report.
 Failing: none

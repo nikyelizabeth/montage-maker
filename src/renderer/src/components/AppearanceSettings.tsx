@@ -15,7 +15,7 @@ interface Props {
 export function AppearanceSettings({ ui, onChange }: Props): React.JSX.Element {
   const a = cleanAppearance(ui.appearance)
   const [problem, setProblem] = useState<string | null>(null)
-  const [draft, setDraft] = useState(a.custom ?? '#3366cc')
+  const [draft, setDraft] = useState(a.custom ?? '#3366cc') // design-check-allow: default of the user-picked custom accent (saved data)
   const theme = resolvedTheme()
   const set = (patch: Partial<typeof a>): void => onChange({ ...ui, appearance: { ...a, ...patch } })
   const pickPreset = (accent: AccentName): void => {

@@ -600,7 +600,7 @@ export function TransitionRuleFields({
           onChange={(e) => {
             const pick = e.target.value as TransitionPick
             const { weights: _w, ...rest } = rule
-            const options = pick === 'single' ? rule.options.slice(0, 1) : rule.options.length > 1 ? rule.options : [...rule.options, { kind: 'fade' as const, duration: 0.5, color: '#000000' }]
+            const options = pick === 'single' ? rule.options.slice(0, 1) : rule.options.length > 1 ? rule.options : [...rule.options, { kind: 'fade' as const, duration: 0.5, color: '#000000' /* design-check-allow: fade colour saved in project data */ }]
             onChange({ ...rest, pick, options })
           }}
         >

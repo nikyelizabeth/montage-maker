@@ -1,16 +1,4 @@
 {
-  "src/renderer/src/components/AppearanceSettings.tsx": {
-    "colour": 1,
-    "fontSize": 0
-  },
-  "src/renderer/src/components/EffectRules.tsx": {
-    "colour": 1,
-    "fontSize": 0
-  },
-  "src/renderer/src/components/InsertedScenes.tsx": {
-    "colour": 1,
-    "fontSize": 0
-  },
   "src/renderer/src/components/music/ArrangementLanes.tsx": {
     "colour": 1,
     "fontSize": 0
@@ -28,10 +16,6 @@
     "fontSize": 4
   },
   "src/renderer/src/components/music/SampleSlices.tsx": {
-    "colour": 1,
-    "fontSize": 0
-  },
-  "src/renderer/src/components/ThumbnailDialog.tsx": {
     "colour": 1,
     "fontSize": 0
   },
