@@ -218,7 +218,40 @@ const V7_TYPES = new Set(['midiInputLease', 'midiInputAck', 'instrumentPrepare',
 export const MAX_INSTRUMENT_TRACKS = 8
 /** DAW-D9: synth voice for one instrument track (mirrors `mmsynth::Parameters`; all ten fields required when present). */
 export interface WireVoice { attack: number; decay: number; sustain: number; release: number; filter: boolean; cutoff: number; q: number; lfoHz: number; lfoDepth: number; gain: number }
-export interface WireInstrumentTrack { id: string; track: number; voice?: WireVoice }
+export interface WireInstrumentTrack { id: string; track: number; voice?: WireVoice; sampler?: WireSampler }
+/** DAW-D10 cp4d: a sampler track. Zones reference already-loaded clip handles (loadClip), never paths or bytes. Mirrors native parseWireSampler. */
+export interface WireSamplerZone {
+  clip: number; lowNote?: number; highNote?: number; lowVel?: number; highVel?: number; rrIndex?: number; rootNote?: number
+  tuneCents?: number; startOffset?: number; gain?: number; attack?: number; decay?: number; sustain?: number; release?: number
+}
+export interface WireSampler { voices?: number; zones: WireSamplerZone[] }
+export const MAX_SAMPLER_ZONES = 64
+export const MAX_SAMPLER_VOICES = 32
+const SAMPLER_ZONE_RANGES: Record<string, [number, number, boolean]> = {
+  lowNote: [0, 127, true], highNote: [0, 127, true], lowVel: [1, 127, true], highVel: [1, 127, true], rrIndex: [0, 1023, true], rootNote: [0, 127, true],
+  tuneCents: [-4800, 4800, false], startOffset: [0, 2147483648, false], gain: [0, 4, false], attack: [0, 10, false], decay: [0, 10, false], sustain: [0, 1, false], release: [0, 10, false],
+}
+export function validWireSampler(v: unknown): v is WireSampler {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return false
+  const o = v as Record<string, unknown>
+  if (Object.keys(o).some((k) => k !== 'voices' && k !== 'zones')) return false
+  if ('voices' in o && !(typeof o['voices'] === 'number' && Number.isInteger(o['voices']) && o['voices'] >= 1 && o['voices'] <= MAX_SAMPLER_VOICES)) return false
+  const zones = o['zones']
+  if (!Array.isArray(zones) || zones.length < 1 || zones.length > MAX_SAMPLER_ZONES) return false
+  return zones.every((z) => {
+    if (typeof z !== 'object' || z === null || Array.isArray(z)) return false
+    const zo = z as Record<string, unknown>
+    if (!(typeof zo['clip'] === 'number' && Number.isInteger(zo['clip']) && zo['clip'] >= 1 && zo['clip'] <= 0xffffffff)) return false
+    for (const k of Object.keys(zo)) {
+      if (k === 'clip') continue
+      const r = SAMPLER_ZONE_RANGES[k]
+      const x = zo[k]
+      if (!r || typeof x !== 'number' || !Number.isFinite(x) || x < r[0] || x > r[1] || (r[2] && !Number.isInteger(x))) return false
+    }
+    const lo = (zo['lowNote'] ?? 0) as number, hi = (zo['highNote'] ?? 127) as number, vl = (zo['lowVel'] ?? 1) as number, vh = (zo['highVel'] ?? 127) as number
+    return lo <= hi && vl <= vh
+  })
+}
 /** Same ranges as the native parseWireVoice (cutoff upper bound is the 96 kHz limit; the service re-checks it per sample rate). */
 export function validWireVoice(v: unknown): v is WireVoice {
   if (typeof v !== 'object' || v === null || Array.isArray(v)) return false
@@ -412,8 +445,10 @@ function validateEngineRequest(m: Record<string, unknown>): { ok: false; error: 
       for (const t of list) {
         if (typeof t !== 'object' || t === null || Array.isArray(t)) return bad('invalid instrument tracks')
         const o = t as Record<string, unknown>
-        if (Object.keys(o).some((k) => k !== 'id' && k !== 'track' && k !== 'voice') || !isValidId(o['id']) || !whole(o['track'], 1, 0xffffffff)) return bad('invalid instrument tracks')
+        if (Object.keys(o).some((k) => k !== 'id' && k !== 'track' && k !== 'voice' && k !== 'sampler') || !isValidId(o['id']) || !whole(o['track'], 1, 0xffffffff)) return bad('invalid instrument tracks')
+        if ('voice' in o && 'sampler' in o) return bad('an instrument track is a synth or a sampler, not both')
         if ('voice' in o && !validWireVoice(o['voice'])) return bad('invalid instrument voice')
+        if ('sampler' in o && !validWireSampler(o['sampler'])) return bad('invalid instrument sampler')
         if (ids.has(o['id']) || numbers.has(o['track'])) return bad('duplicate instrument track')
         ids.add(o['id']); numbers.add(o['track'])
       }

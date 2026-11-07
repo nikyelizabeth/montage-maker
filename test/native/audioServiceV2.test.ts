@@ -505,6 +505,45 @@ test('instrument host protocol (DAW-D8c cp4): test-hooks only, authenticated lif
   } finally { await s.close() }
 })
 
+test('sampler instrument prepare (DAW-D10 cp4d): clip handles resolve, refusals leave nothing behind, budget releases on retire', { skip }, async () => {
+  const graph = { master: 1, tracks: [{ id: 'smp', gain: 1, pan: 0, clips: [] }, { id: 'syn', gain: 1, pan: 0, clips: [] }] }
+  const sampler = (clip: number, extra: Record<string, unknown> = {}) => ({ type: 'instrumentPrepare', tracks: [{ id: 'smp', track: 3, sampler: { zones: [{ clip, ...extra }] } }] })
+  const s = await new Raw().start(['--test-hooks'])
+  try {
+    assert.ok((await s.hello(7)).ok)
+    assert.ok((await s.req({ type: 'setGraph', graph })).ok)
+    assert.ok((await s.req({ type: 'openNullDevice', sampleRate: 48000, bufferFrames: 256, manual: true })).ok)
+    assert.match((await s.req(sampler(9))).error ?? '', /unknown clip/)
+    assert.equal((await s.req({ type: 'instrumentStatus' })).result!['state'], 'none', 'a refused prepare leaves nothing behind')
+    assert.match((await s.req({ type: 'instrumentPrepare', tracks: [{ id: 'smp', track: 3, sampler: { zones: [{ clip: 9 }] }, voice: {} }] })).error ?? '', /synth or a sampler|invalid/)
+    assert.ok((await s.req({ type: 'loadClip', handle: 9, sampleRate: 48000, frames: 4096 })).ok)
+    assert.ok((await s.req({ type: 'endClip', handle: 9, frames: 4096 })).ok)
+    const prepared = await s.req(sampler(9, { lowNote: 0, highNote: 127, rootNote: 60 }))
+    assert.ok(prepared.ok, prepared.error ?? '')
+    assert.equal(prepared.result!['state'], 'prepared')
+    assert.ok((await s.req({ type: 'instrumentActivate' })).ok)
+    assert.ok((await s.req({ type: 'instrumentRetire' })).ok)
+    // the reservation was released: the same clip can be prepared again, and a retired host leaves no budget behind
+    assert.ok((await s.req(sampler(9))).ok)
+    assert.ok((await s.req({ type: 'instrumentRetire' })).ok)
+    // over the sampler cap: nothing is prepared and the error is explicit
+    const big = 1 << 22
+    let handle = 20
+    let refused = ''
+    for (let n = 0; n < 40 && !refused; n++, handle++) {
+      const load = await s.req({ type: 'loadClip', handle, sampleRate: 48000, frames: big })
+      if (!load.ok) break
+      await s.req({ type: 'endClip', handle, frames: big })
+      const r = await s.req({ type: 'instrumentPrepare', tracks: [{ id: 'smp', track: 3, sampler: { zones: Array.from({ length: n + 1 }, (_, k) => ({ clip: 20 + k })) } }] })
+      if (!r.ok) refused = r.error ?? ''
+      else await s.req({ type: 'instrumentRetire' })
+    }
+    assert.match(refused, /sampler memory limit/)
+    assert.equal((await s.req({ type: 'instrumentStatus' })).result!['state'], 'none')
+    assert.ok((await s.req(sampler(9))).ok, 'a refused over-cap prepare released everything it reserved')
+  } finally { await s.close() }
+})
+
 test('offline instrument render (DAW-D8c cp6b): test-hooks only, deterministic, private to the render, schema parity', { skip }, async () => {
   const graph = { master: 1, tracks: [{ id: 'syn', gain: 1, pan: 0, clips: [] }, { id: 'other', gain: 1, pan: 0, clips: [] }] }
   const spec = { sampleRate: 48000, startSample: 0, lengthSamples: 9600, format: 'wav', bitDepth: 32, dither: 'none', seed: 1 }

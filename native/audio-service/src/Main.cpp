@@ -37,6 +37,7 @@
 #include <cstring>
 #include <mutex>
 #include <memory>
+#include <optional>
 #include <string>
 #include <thread>
 #include <vector>
@@ -336,6 +337,10 @@ struct Request
     // DAW-D8c checkpoint 4 (test-hooks only): graph track id -> MIDI track number for instrumentPrepare.
     std::vector<std::pair<std::string, uint32_t>> instrumentTracks;
     std::vector<mmsynth::Parameters> instrumentVoices; // parallel to instrumentTracks (default voice when the wire entry has no `voice`)
+    // DAW-D10 cp4d: parallel to instrumentTracks; a set entry makes that track a live sampler (zones carry clip HANDLES, resolved
+    // against the ClipStore at prepare; never paths or bytes).
+    struct WireSampler { int voices = 8; std::vector<std::pair<uint32_t, mmsynth::SamplerZoneSpec>> zones; };
+    std::vector<std::optional<WireSampler>> instrumentSamplers;
     bool offlineInstruments = false; // renderOffline carried `instruments` (tracks in instrumentTracks, score in midiEvents)
     juce::String type;
     int64_t id = 0;
@@ -448,6 +453,49 @@ bool parseWireVoice (const juce::var& v, mmsynth::Parameters& out)
         || ! numIn (o->getProperty ("lfoHz"), 0, 20, hz) || ! numIn (o->getProperty ("lfoDepth"), 0, 1, depth) || ! numIn (o->getProperty ("gain"), 0, 0.25, gain)) return false;
     out.attack = (float) a; out.decay = (float) d; out.sustain = (float) s; out.release = (float) r; out.filter = (bool) filter;
     out.cutoff = cutoff; out.q = q; out.lfoHz = hz; out.lfoDepth = (float) depth; out.gain = (float) gain;
+    return true;
+}
+
+// DAW-D10 cp4d: optional per-track sampler. { voices?, zones: [{ clip, lowNote?, highNote?, lowVel?, highVel?, rrIndex?, rootNote?,
+// tuneCents?, startOffset?, gain?, attack?, decay?, sustain?, release? }] }. Every field range-checked; unknown fields refused.
+bool parseWireSampler (const juce::var& v, Request::WireSampler& out)
+{
+    auto* o = v.getDynamicObject();
+    if (o == nullptr || ! onlyFields (o, "voices,zones")) return false;
+    int64_t i = 0;
+    if (o->hasProperty ("voices")) { if (! intIn (o->getProperty ("voices"), 1, mmsampler::kMaxVoices, i)) return false; out.voices = (int) i; }
+    const auto zones = o->getProperty ("zones");
+    if (! zones.isArray() || zones.size() < 1 || zones.size() > (int) mmsynth::kSamplerMaxZones) return false;
+    for (int n = 0; n < zones.size(); ++n)
+    {
+        auto* z = zones[n].getDynamicObject();
+        if (z == nullptr || ! onlyFields (z, "clip,lowNote,highNote,lowVel,highVel,rrIndex,rootNote,tuneCents,startOffset,gain,attack,decay,sustain,release")) return false;
+        mmsynth::SamplerZoneSpec s;
+        s.params.sampleRate = std::nan (""); // clips are decoded at the engine rate
+        int64_t clip = 0;
+        if (! intIn (z->getProperty ("clip"), 1, 0xffffffffLL, clip)) return false;
+        auto optInt = [&] (const char* name, int64_t lo, int64_t hi, int& dest) {
+            if (! z->hasProperty (name)) return true;
+            if (! intIn (z->getProperty (name), lo, hi, i)) return false;
+            dest = (int) i; return true;
+        };
+        auto optNum = [&] (const char* name, double lo, double hi, double& dest) {
+            if (! z->hasProperty (name)) return true;
+            double d = 0;
+            if (! numIn (z->getProperty (name), lo, hi, d)) return false;
+            dest = d; return true;
+        };
+        double start = 0;
+        if (! optInt ("lowNote", 0, 127, s.lowNote) || ! optInt ("highNote", 0, 127, s.highNote) || ! optInt ("lowVel", 1, 127, s.lowVel)
+            || ! optInt ("highVel", 1, 127, s.highVel) || ! optInt ("rrIndex", 0, 1023, s.rrIndex) || ! optInt ("rootNote", 0, 127, s.params.rootNote)
+            || s.lowNote > s.highNote || s.lowVel > s.highVel) return false;
+        if (! optNum ("tuneCents", -mmsampler::kMaxCents, mmsampler::kMaxCents, s.params.tuneCents) || ! optNum ("startOffset", 0, 2147483648.0, start)
+            || ! optNum ("gain", 0, 4, s.params.gain) || ! optNum ("attack", 0, mmsampler::kMaxSeconds, s.params.attack)
+            || ! optNum ("decay", 0, mmsampler::kMaxSeconds, s.params.decay) || ! optNum ("sustain", 0, 1, s.params.sustain)
+            || ! optNum ("release", 0, mmsampler::kMaxSeconds, s.params.release)) return false;
+        s.params.startOffset = (int64_t) std::floor (start);
+        out.zones.emplace_back ((uint32_t) clip, std::move (s));
+    }
     return true;
 }
 
@@ -614,13 +662,17 @@ bool validateEngineRequest (juce::DynamicObject* obj, const juce::String& t, Req
         for (int n = 0; n < list.size(); ++n)
         {
             auto* e = list[n].getDynamicObject();
-            if (e == nullptr || ! onlyFields (e, "id,track,voice") || ! validId (e->getProperty ("id")) || ! intIn (e->getProperty ("track"), 1, 0xffffffffLL, i))
+            if (e == nullptr || ! onlyFields (e, "id,track,voice,sampler") || ! validId (e->getProperty ("id")) || ! intIn (e->getProperty ("track"), 1, 0xffffffffLL, i))
             { error = "invalid instrument tracks"; return false; }
             mmsynth::Parameters voice;
+            if (e->hasProperty ("voice") && e->hasProperty ("sampler")) { error = "an instrument track is a synth or a sampler, not both"; return false; }
             if (e->hasProperty ("voice") && ! parseWireVoice (e->getProperty ("voice"), voice)) { error = "invalid instrument voice"; return false; }
+            std::optional<Request::WireSampler> sampler;
+            if (e->hasProperty ("sampler")) { Request::WireSampler ws; if (! parseWireSampler (e->getProperty ("sampler"), ws)) { error = "invalid instrument sampler"; return false; } sampler = std::move (ws); }
             if (! ids.insert (e->getProperty ("id").toString().toStdString()).second || ! numbers.insert ((uint32_t) i).second) { error = "duplicate instrument track"; return false; }
             out.instrumentTracks.emplace_back (e->getProperty ("id").toString().toStdString(), (uint32_t) i);
             out.instrumentVoices.push_back (voice);
+            out.instrumentSamplers.push_back (std::move (sampler));
         }
         return true;
     }
@@ -2063,9 +2115,19 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
     engine.retainTestRecording = ! streamTestRecording;
     // Unpublish (mute, wait for the callback), drop the prepared host, then replace the live graph by the clean lastSpec
     // and reclaim the retired storage. Returns an error text when the host is still busy (retry) or the graph swap failed.
+    // DAW-D10 cp4d: sampler frames reserved by the prepared/live host (cap = SamplerBudget::kCapFrames), released when it retires.
+    mmsampler::SamplerBudget samplerBudget;
+    std::set<uint32_t> reservedClips;
+    std::vector<std::pair<uint32_t, int64_t>> samplerReserved;
+    auto releaseSamplerBudget = [&]() {
+        for (const auto& r : samplerReserved) samplerBudget.release (r.second);
+        samplerReserved.clear();
+        reservedClips.clear();
+    };
     auto retireInstruments = [&]() -> std::string {
         if (! engine.retireInstrumentHost (ctl)) return "instrument host is busy; retry";
         pendingHost.reset();
+        releaseSamplerBudget();
         pendingGeneration = 0;
         if (instrumentGraphLive)
         {
@@ -2450,13 +2512,35 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
                     auto spec = std::find_if (live.tracks.begin(), live.tracks.end(), [&] (const mmrt::TrackSpec& t) { return t.id == req.instrumentTracks[n].first; });
                     if (spec == live.tracks.end()) { error = "unknown graph track"; host.reset(); break; }
                     if (spec->instrument) { error = "graph track already has an instrument"; host.reset(); break; }
-                    spec->instrument = host->addSource (req.instrumentTracks[n].second, req.instrumentVoices[n], error);
+                    if (n < req.instrumentSamplers.size() && req.instrumentSamplers[n])
+                    {
+                        // Resolve clip handles against the ClipStore (shared_ptr pins the buffer); reserve each distinct clip once.
+                        auto zones = std::vector<mmsynth::SamplerZoneSpec>();
+                        for (const auto& wz : req.instrumentSamplers[n]->zones)
+                        {
+                            auto z = wz.second;
+                            z.buf = clipStore.find (wz.first);
+                            if (! z.buf) { error = "sampler zone references an unknown clip"; break; }
+                            if (reservedClips.insert (wz.first).second)
+                            {
+                                error = samplerBudget.reserve (z.buf->length.load());
+                                if (! error.empty()) { reservedClips.erase (wz.first); break; }
+                                samplerReserved.emplace_back (wz.first, z.buf->length.load());
+                            }
+                            zones.push_back (std::move (z));
+                        }
+                        if (! error.empty()) { host.reset(); break; }
+                        spec->instrument = host->addSampler (req.instrumentTracks[n].second, zones, req.instrumentSamplers[n]->voices, error);
+                    }
+                    else spec->instrument = host->addSource (req.instrumentTracks[n].second, req.instrumentVoices[n], error);
                     if (! spec->instrument) { host.reset(); break; }
                 }
+                if (! host) releaseSamplerBudget();
                 if (host)
                 {
                     error = ctl.setGraph (live); // publishes the graph with the sources (control thread; sources dormant until activate)
-                    if (error.empty())
+                    if (! error.empty()) releaseSamplerBudget();
+                    else
                     {
                         pendingHost = std::move (host); pendingGeneration = generation; instrumentGraphLive = true;
                         if (engine.midi.generation() != generation) { pendingGeneration = 0; error = "MIDI generation changed during prepare; retire and prepare again"; }
