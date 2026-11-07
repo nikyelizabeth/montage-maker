@@ -60,3 +60,9 @@ exited 0. Its reported coverage is 94.54% lines, 87.70% branches, 88.54% functio
 The precise process-exit cause remains unproven; capture TAP exitCode/signal on
 the next failure before changing production lifecycle code. This protected-data
 failure continues to block QA under MT-4; no retries or quarantine were added.
+
+## QA-harness-future-message-session-probe continuation (Claude, 2026-11-06)
+
+D5 music-open session probe (`getSession().filePath` after the known controller project loaded): NOT reproduced in two serial runs of `planning/app/checks/codex-midi-controllers.mjs` (both passed every music-open, future-message, save/reopen and lock step). Root cause stays unestablished; no helper change was made.
+
+Separate finding from the same runs: `protected profile payloads contain no controller metadata marker` failed 2/2 (28/29). The marker sat in plaintext rolling backups (`backups/rolling/*.json`) of the project before protection; `rollingBackupProject` (`src/main/storage.ts`) copies plain bytes on plain saves and `protectProject` does not reseal them. This is a real at-rest exposure, not a harness error. Split to queued `3424z-QA-rolling-backup-plaintext-after-protect` (sonnet, design review first). The check stays unchanged and the 1.6.7 release gate stays closed until it passes. Report: `planning/reports/QA-harness-future-message-session-probe.md`.
