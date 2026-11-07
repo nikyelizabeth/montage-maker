@@ -14,4 +14,11 @@ Via `planning/hw.ps1 check` (isolated profile under %TEMP%):
 - `claude-midi-recovery.mjs`: 10/10. Finished take recovered after reopen: notice shown, place adds exactly one clip, notice cleared, journal kept.
 Hardware unverified: real device unplug during record.
 
-## Remaining: CP3-CP7 (see STATE in CODEX-TASK.md)
+## CP3 PQ-1 crash diagnostics: PASS
+`node --import ./test/ts-hooks.mjs --test test/crashSetup.test.ts test/crashNotice.test.ts test/diagnosticsSafety.test.ts`: tests 7, pass 7, fail 0.
+- Local report: unclean exit reported once at next start; marker holds only a flag and a time.
+- Redaction: startDiagnostics logs uncaught errors and process-gone content-free; protected-profile disk scan finds no plaintext names or paths in logs/bundle.
+- Zero network: diagnostics modules import no network API and name no URL scheme; never uploads.
+- Native dumps only for ordinary data folders (not vault/protected).
+
+## Remaining: CP4-CP7 (see STATE in CODEX-TASK.md)
