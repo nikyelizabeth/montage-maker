@@ -324,7 +324,11 @@ h3:first-child {
 .arr-scroll { position: relative; overflow: auto; max-height: 40vh; min-height: 120px; }
 .arr-scroll.dropping { outline: 2px dashed var(--accent); outline-offset: -2px; }
 .arr-plane { position: relative; }
-.arr-row { display: flex; border-bottom: 1px solid var(--border); }
+.arr-row { display: flex; border-bottom: 1px solid var(--border); position: relative; }
+.arr-resize { position: absolute; left: 0; right: 0; bottom: -3px; height: 7px; cursor: ns-resize; touch-action: none; z-index: 4; }
+.arr-resize:hover, .arr-resize:focus-visible { background: color-mix(in srgb, var(--accent) 40%, transparent); }
+.music-lane[data-compact='true'] .arr-head { gap: 2px; padding: 0 4px; }
+.music-lane[data-compact='true'] .arr-head button { padding: 0 2px; }
 .arr-head { position: sticky; left: 0; z-index: 3; flex: none; box-sizing: border-box; display: flex; align-items: center; gap: 4px; padding: 0 6px; background: var(--panel, var(--bg)); border-right: 1px solid var(--border); font-size: 12px; }
 .arr-head button { min-width: 22px; padding: 0 4px; font-size: 11px; }
 .arr-head button[aria-pressed='true'] { background: var(--accent); color: var(--accent-fg); }

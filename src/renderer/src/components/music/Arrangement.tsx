@@ -4,7 +4,7 @@ import { trackIconGlyph } from '../../../../shared/musicUi'
 import { TempoMap } from '../../../../shared/music/timebase'
 import { isSnapGrid, snapSample, SNAP_GRIDS, type SnapGrid } from '../../../../shared/music/snap'
 import {
-  barBeatLabel, clampPps, clipInRange, contentWidthPx, DEFAULT_PPS, dragClip, dragModeAt, EDGE_PX, laneAt, pxToSample, rulerMarks, sampleToPx, selectClip, visibleRange, zoomAround,
+  barBeatLabel, clampPps, clipInRange, contentWidthPx, DEFAULT_PPS, dragClip, dragModeAt, EDGE_PX, pxToSample, rulerMarks, sampleToPx, selectClip, visibleRange, zoomAround,
   type ClipGeom, type DragMode
 } from '../../../../shared/music/arrangementView'
 import { importAudioRefs, libraryAudioRefs } from '../../store/musicImport'
@@ -13,6 +13,9 @@ import { musicCommand } from '../../store/musicEdits'
 import { setSelectedClips, setSelectedTrack, useMusicSelection } from '../../store/musicSelection'
 import { commitMusicLoop, locateMusic, musicLoop, setMusicLoop, useMusicLoop, useMusicPlayhead } from '../../store/musicTransport'
 import { ClipWave } from './ArrangementLanes'
+import * as projectStore from '../../store/project'
+import { getHeights, putHeights, useTrackHeights } from '../../store/trackHeights'
+import { heightOf, isCompact, laneAtHeights, nextPreset, PRESETS, pruneHeights, setAllPreset, setTrackHeight, setTrackPreset, zoomHeights, type HeightPreset, type TrackHeights } from '../../../../shared/music/trackHeights'
 
 /**
  * Arrangement of the Music Studio (DAW-B9b): track headers (name, mute, solo), a ruler (bars/beats or seconds), virtualised
@@ -22,7 +25,6 @@ import { ClipWave } from './ArrangementLanes'
  * the Music workspace only. Zoom and scroll are the arrangement's own, independent from the video timeline.
  */
 const HEADER_W = 132
-const LANE_H = 56
 const RULER_H = 26
 
 interface Drag {
@@ -53,6 +55,16 @@ function Playhead({ sr, pps }: { sr: number; pps: number }): React.JSX.Element {
 
 export function Arrangement({ section }: { section: MusicSection }): React.JSX.Element {
   const sr = section.sampleRate
+  const filePath = projectStore.useProjectState().filePath
+  const heights = useTrackHeights(filePath)
+  const ids = section.tracks.map((t) => t.id)
+  const laneHs = section.tracks.map((t) => heightOf(heights, t.id))
+  const editHeights = (next: TrackHeights): void => putHeights(filePath, next)
+  const resizeDrag = useRef<{ id: string; y: number; h: number } | null>(null)
+  useEffect(() => {
+    const pruned = pruneHeights(heights, ids)
+    if (pruned !== heights) putHeights(filePath, pruned)
+  }, [ids.join('|')]) // eslint-disable-line react-hooks/exhaustive-deps
   const [pps, setPps] = useState(DEFAULT_PPS)
   const [scrollPx, setScrollPx] = useState(0)
   const [viewW, setViewW] = useState(900)
@@ -178,7 +190,7 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
     if (!d.moved && Math.abs(dx) < 3 && d.mode !== 'move') return
     d.moved = true
     const lanes = e.currentTarget.closest('.arr-lanes')?.getBoundingClientRect()
-    const lane = d.mode === 'move' && lanes ? laneAt(e.clientY - lanes.top, LANE_H, section.tracks.length) : d.trackIndex
+    const lane = d.mode === 'move' && lanes ? laneAtHeights(e.clientY - lanes.top, laneHs) : d.trackIndex
     const g = m ? dragClip(d.mode, d.origin, (dx / pps) * sr, { grid, map: m, sourceSamples: d.sourceSamples, edges: d.edges, radius: pxToSample(EDGE_PX, sr, pps) }) : d.origin
     const next = { id: d.id, trackIndex: lane, ...g }
     previewRef.current = next // read on release, which can arrive before the next render
@@ -205,7 +217,10 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
 
   const onKeyDown = (e: React.KeyboardEvent): void => {
     if ((e.target as HTMLElement).closest('input, select, textarea')) return
-    if ((e.key === 'Delete' || e.key === 'Backspace') && selected.length) {
+    if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+      e.preventDefault()
+      editHeights(zoomHeights(heights, ids, e.key === 'ArrowUp' ? 1.25 : 0.8))
+    } else if ((e.key === 'Delete' || e.key === 'Backspace') && selected.length) {
       e.preventDefault()
       const gone = selected
       setSelected([])
@@ -252,6 +267,19 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
             ))}
           </select>
         </label>
+        <div role="group" aria-label="Track height, all tracks">
+          {PRESETS.map((p) => (
+            <button key={p} type="button" data-testid={`arr-height-${p}`} aria-pressed={heights.all === p && !Object.keys(heights.per).length} title={`${p[0].toUpperCase()}${p.slice(1)} track height (all tracks)`} onClick={() => editHeights(setAllPreset(heights, p))}>
+              {p[0].toUpperCase()}{p.slice(1)}
+            </button>
+          ))}
+          <button type="button" data-testid="arr-vzoom-out" aria-label="Shorter tracks" title="Shorter tracks (Alt+Down)" onClick={() => editHeights(zoomHeights(heights, ids, 0.8))}>
+            ↧
+          </button>
+          <button type="button" data-testid="arr-vzoom-in" aria-label="Taller tracks" title="Taller tracks (Alt+Up)" onClick={() => editHeights(zoomHeights(heights, ids, 1.25))}>
+            ↥
+          </button>
+        </div>
         <div role="group" aria-label="Zoom">
           <button type="button" data-testid="arr-zoom-out" aria-label="Zoom out" onClick={() => zoomBy(0.8)} disabled={pps <= clampPps(0)}>
             −
@@ -292,7 +320,7 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
           </div>
           <div className="arr-lanes" data-testid="arrangement-lanes">
             {section.tracks.map((t, ti) => (
-              <div key={t.id} className="arr-row music-lane" data-testid="music-lane" style={{ height: LANE_H }}>
+              <div key={t.id} className="arr-row music-lane" data-testid="music-lane" style={{ height: laneHs[ti] }} data-height={laneHs[ti]} data-compact={isCompact(laneHs[ti])}>
                 <div className="arr-head" style={{ width: HEADER_W }} data-testid="arr-header">
                   <button type="button" className={`arr-track-name${selectedTrack === t.id ? ' selected' : ''}`} data-testid="arr-track-select" aria-pressed={selectedTrack === t.id} style={t.color ? { borderLeft: `4px solid ${t.color}` } : undefined} title={`${t.name} (select to inspect)`} onClick={() => setSelectedTrack(selectedTrack === t.id ? null : t.id)}>
                     {trackIconGlyph(t.icon) ? `${trackIconGlyph(t.icon)} ` : ''}{t.name}
@@ -303,6 +331,29 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
                   <button type="button" data-testid="arr-solo" aria-pressed={t.solo} aria-label={`Solo ${t.name}`} title="Solo" onClick={() => musicCommand({ op: 'setTrack', id: t.id, solo: !t.solo })}>
                     S
                   </button></>}
+                  <button type="button" data-testid="arr-track-height" aria-label={`Height of ${t.name}: ${laneHs[ti]} pixels. Click for the next size`} title="Track height (compact / normal / expanded)" onClick={() => editHeights(setTrackPreset(heights, t.id, nextPreset(laneHs[ti])))}>
+                    ↕
+                  </button>
+                  <div
+                    className="arr-resize"
+                    data-testid="arr-resize"
+                    role="separator"
+                    aria-orientation="horizontal"
+                    aria-label={`Resize ${t.name}`}
+                    aria-valuenow={laneHs[ti]}
+                    title="Drag to resize this track"
+                    onPointerDown={(e) => {
+                      if (e.button !== 0) return
+                      capture(e)
+                      resizeDrag.current = { id: t.id, y: e.clientY, h: laneHs[ti] }
+                    }}
+                    onPointerMove={(e) => {
+                      const d = resizeDrag.current
+                      if (d) editHeights(setTrackHeight(getHeights(filePath), d.id, d.h + e.clientY - d.y))
+                    }}
+                    onPointerUp={() => (resizeDrag.current = null)}
+                    onPointerCancel={() => (resizeDrag.current = null)}
+                  />
                 </div>
                 <div className="arr-lane" style={{ width }} onPointerDown={() => setSelected([])}>
                   {(t.clips ?? []).map((c) => {

@@ -30,6 +30,7 @@ export function ClipWave({ clip, source, sampleRate }: { clip: MusicClip; source
   const canvas = useRef<HTMLCanvasElement>(null)
   const [peaks, setPeaks] = useState<Peaks | null>(null)
   const [width, setWidth] = useState(0)
+  const [height, setHeight] = useState(48)
 
   useEffect(() => {
     let alive = true
@@ -43,7 +44,11 @@ export function ClipWave({ clip, source, sampleRate }: { clip: MusicClip; source
   useEffect(() => {
     const el = box.current
     if (!el) return
-    const measure = (): void => setWidth(Math.round(el.clientWidth))
+    // the waveform follows the lane height (DAW-UI-polish cp1): redraw at the clip's real pixel height
+    const measure = (): void => {
+      setWidth(Math.round(el.clientWidth))
+      if (el.clientHeight >= 8) setHeight(Math.round(el.clientHeight))
+    }
     measure()
     const ro = new ResizeObserver(measure)
     ro.observe(el)
@@ -65,11 +70,11 @@ export function ClipWave({ clip, source, sampleRate }: { clip: MusicClip; source
       const bottom = mid - col.min * mid
       ctx.fillRect(x, top, 1, Math.max(1, bottom - top))
     })
-  }, [peaks, width, clip.sourceStart, clip.length])
+  }, [peaks, width, height, clip.sourceStart, clip.length])
 
   return (
     <div ref={box} className="music-clip-wave" data-testid="clip-wave" data-state={!source ? 'missing' : peaks ? 'ready' : 'loading'}>
-      <canvas ref={canvas} width={Math.max(1, width)} height={48} />
+      <canvas ref={canvas} width={Math.max(1, width)} height={height} data-height={height} />
     </div>
   )
 }
