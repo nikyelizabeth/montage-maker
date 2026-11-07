@@ -115,6 +115,7 @@ export async function deriveAudio(p: DeriveParams): Promise<DeriveResult> {
     // Only the name the job is listed and reserved under; the real file is chosen by `dest`.
     file: `${sourceId}.wav`,
     request,
+    ...(plan.instruments ? { instruments: plan.instruments } : {}),
     sampleRate,
     startSample: plan.startSample,
     lengthSamples: plan.lengthSamples,
