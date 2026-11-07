@@ -17,6 +17,8 @@ export interface SweepParams {
   referenced: Iterable<string> | null
   jobRunning: boolean
   forget?: (file: string) => Promise<void>
+  /** Remove only stale `.part` files; finished files are always kept (the app cannot list every project sharing the folder). */
+  partsOnly?: boolean
 }
 
 export async function sweepDerivedAudio(p: SweepParams): Promise<{ removed: string[]; kept: string[] }> {
@@ -29,7 +31,7 @@ export async function sweepDerivedAudio(p: SweepParams): Promise<{ removed: stri
     if (!OWN_FILE.test(name)) continue
     const file = path.join(p.dir, name)
     const isPart = name.endsWith('.part')
-    if (isPart ? p.jobRunning : keep.has(norm(file))) { kept.push(file); continue }
+    if (isPart ? p.jobRunning : p.partsOnly || keep.has(norm(file))) { kept.push(file); continue }
     const entry = await lstat(file).catch(() => null)
     if (!entry || !entry.isFile() || entry.isSymbolicLink()) { kept.push(file); continue }
     await rm(file)

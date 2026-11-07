@@ -15,6 +15,7 @@ import { app, BrowserWindow, dialog } from 'electron'
 import { mkdir, stat } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { deriveAudio, encryptedDest, plainDest } from './derivedAudio'
+import { sweepDerivedAudio } from './derivedAudioSweep'
 import { planInstrumentBounce } from '../shared/music/instrumentBounce'
 import path from 'node:path'
 import { MAX_REF_LENGTH, RateGate, lengthInSamples, placeSequential, validateImportRequest, validateTransportRequest } from '../shared/audioPlayback'
@@ -138,6 +139,7 @@ function playback(): { s: PlaybackSession } | { error: string } {
 /** DAW-D8c 7a (test hooks only): the live instrument route. `liveSection` is the section last synced to the graph. */
 let live: LiveInstruments | null = null
 let liveSection: MusicSection | null = null
+let bouncesRunning = 0
 
 /** Lock, logout, quit: drop the session (the service itself is stopped by `stopAudioService`). */
 export function resetPlayback(): void {
@@ -280,6 +282,12 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
     if (tooBig) return { ok: false, error: tooBig }
     const dir = path.join(app.getPath('userData'), 'derived-audio')
     await mkdir(dir, { recursive: true })
+    // Stale `.part` files from a crashed earlier bounce: removed only while no other bounce runs. Finished files are never swept
+    // here (the app cannot list every project that references the shared folder).
+    const others = bouncesRunning
+    bouncesRunning++
+    try {
+    await sweepDerivedAudio({ dir, referenced: [], jobRunning: others > 0, partsOnly: true }).catch(() => undefined)
     const dest = domain
       ? encryptedDest(dir, Buffer.from(domain, 'hex'), () => protectedAudioKey(domain), (f) => registerProtectedAudioOutput(domain, f))
       : plainDest(dir)
@@ -301,6 +309,7 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
     // The graph now holds the bounce section; the window syncs its real section again before the next play.
     liveSection = null
     return r.ok ? { ok: true, made: r.made, bytes: r.bytes } : { ok: false, error: r.error }
+    } finally { bouncesRunning-- }
   })
 
   const wrap = (fn: (s: PlaybackSession, ...a: unknown[]) => Promise<unknown> | unknown) => async (_e: unknown, ...a: unknown[]): Promise<unknown> => {

@@ -30,6 +30,18 @@ test('sweep removes only unreferenced own files; part files wait for idle jobs; 
   } finally { await rm(dir, { recursive: true, force: true }) }
 })
 
+test('partsOnly removes stale part files and never a finished file, even if unreferenced', async () => {
+  const { dir, derived } = await fixture()
+  try {
+    for (const n of ['done.wav', 'done2.wav.mmenc', 'a.wav.part', 'b.wav.mmenc.part']) await writeFile(path.join(derived, n), randomBytes(16))
+    const busy = await sweepDerivedAudio({ dir: derived, referenced: [], jobRunning: true, partsOnly: true })
+    assert.deepEqual(busy.removed, [])
+    const idle = await sweepDerivedAudio({ dir: derived, referenced: [], jobRunning: false, partsOnly: true })
+    assert.deepEqual(idle.removed.map((f) => path.basename(f)).sort(), ['a.wav.part', 'b.wav.mmenc.part'])
+    assert.deepEqual((await readdir(derived)).sort(), ['done.wav', 'done2.wav.mmenc'])
+  } finally { await rm(dir, { recursive: true, force: true }) }
+})
+
 test('sweep deletes nothing when a sharing project could not be read, or the folder is missing', async () => {
   const { dir, derived } = await fixture()
   try {
