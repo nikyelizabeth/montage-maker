@@ -5,6 +5,15 @@
  */
 import { formatTime } from './timeline'
 
+/** Track-palette slot (1-based, matches the `--track-N` CSS tokens) per Video clip kind, so clips use the DAW track colour language. */
+export const KIND_TRACK_SLOT: Readonly<Record<string, number>> = { video: 5, image: 2, gif: 3 }
+
+/** CSS custom property for a clip kind's track colour, or the legacy kind variable for an unknown kind. */
+export function kindTrackVar(kind: string): string {
+  const slot = KIND_TRACK_SLOT[kind]
+  return slot ? `--track-${slot}` : '--video'
+}
+
 /** Height of the time ruler in pixels (Video canvas and Arrangement ruler row). */
 export const RULER_H = 18
 /** Minimum pixel distance between two labelled ruler ticks. */

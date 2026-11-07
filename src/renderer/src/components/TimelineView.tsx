@@ -26,7 +26,7 @@ import { addTitle, duplicateTextById, editTextFields, focusTextItem, getTextItem
 import { overrideOccurrence } from '../../../shared/montage/text'
 import type { TextScript } from '../../../shared/montage/model'
 import { formatTime, type Timeline } from '../../../shared/timeline'
-import { RULER_H, tickLabel, tickStepFor } from '../../../shared/timelineVisuals'
+import { kindTrackVar, RULER_H, tickLabel, tickStepFor } from '../../../shared/timelineVisuals'
 import { CUT, FILTER_LABELS, type FilterName, type MediaItem, type Project, type RenderSettings, type TransitionKind } from '../../../shared/types'
 import { useActivePreview, usePreviewState } from '../preview/active'
 import { TransportBar } from './TransportBar'
@@ -127,7 +127,7 @@ const BG_FILTERS = (Object.keys(FILTER_LABELS) as FilterName[]).filter((f) => f 
 const EDGE_PX = 6
 const SNAP_PX = 8
 const DRAG_PX = 4
-const KIND_COLOR: Record<string, string> = { image: '--photo', gif: '--gif', video: '--video' }
+const KIND_COLOR: Record<string, string> = { image: kindTrackVar('image'), gif: kindTrackVar('gif'), video: kindTrackVar('video') }
 
 /** `text` shortened with an ellipsis to fit `maxW` pixels in the context's current font. */
 function fitText(c: CanvasRenderingContext2D, text: string, maxW: number): string {
