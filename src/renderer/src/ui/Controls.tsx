@@ -295,6 +295,34 @@ export function Menu({ label, trigger, entries }: { label: string; trigger: Reac
   )
 }
 
+/** Split button: the main action on the left, a caret menu with the related choices on the right. Both parts are real buttons with names. */
+export function SplitButton({
+  label,
+  shortcut,
+  onClick,
+  children,
+  menuLabel,
+  entries,
+  disabled
+}: {
+  label: string
+  shortcut?: string
+  onClick: () => void
+  children: React.ReactNode
+  menuLabel: string
+  entries: MenuEntry[]
+  disabled?: boolean
+}): React.JSX.Element {
+  return (
+    <span className="ui-split-btn" role="group" aria-label={label}>
+      <button type="button" className="ui-btn ui-btn-secondary" disabled={disabled} title={tipText(label, shortcut)} onClick={onClick}>
+        {children}
+      </button>
+      <Menu label={menuLabel} trigger={<span aria-hidden="true">▾</span>} entries={entries} />
+    </span>
+  )
+}
+
 /** Context menu at a point (right-click / Menu key). Clamped into the window by placing a zero-size anchor. */
 export function ContextMenu({ at, entries, label, onClose }: { at: { x: number; y: number }; entries: MenuEntry[]; label: string; onClose: () => void }): React.JSX.Element {
   const { anchor, ref, style } = usePopoverPlace<HTMLSpanElement, HTMLDivElement>(true)

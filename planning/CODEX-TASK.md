@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-07 by Claude)
-Last commit: see git log (cp1 doc: docs/spec/2026-11-07-video-ux-efficiency.md)
-Done: cp1 (audit of timeline + header toolbars, baseline table with estimated click counts, redesign plan). Depends UX-shared-timeline-visuals is done (-d).
-Next action: cp1b: add planning/app/checks/ux-efficiency.mjs to measure the 12 jobs in the app and replace the "?"/estimate rows in the spec; then cp2 button system.
+Last commit: see git log (cp2 partial: SplitButton in ui library)
+Done: cp1 (audit, estimated baseline). cp2 partial: library already had primary/secondary/ghost(quiet)/danger, IconButton (label required), selected toggle, SegmentedControl, Toolbar with overflow; added SplitButton + test (uiLibrary 15/15, typecheck OK). Gallery entry for SplitButton and the catalogue screenshot still open.
+Next action: cp3 first (register timeline actions in the command registry and render .tl-toolbar through ui Toolbar with groups + overflow); then cp1b harness script ux-efficiency.mjs to measure the 12 jobs.
 Failing: none
 Files in progress (uncommitted): none
 

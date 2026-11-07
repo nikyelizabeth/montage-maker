@@ -5,7 +5,7 @@ import { createElement as h } from 'react'
 import { renderToStaticMarkup as html } from 'react-dom/server'
 import {
   Button, IconButton, Switch, Checkbox, RadioGroup, Tabs, SegmentedControl, Dialog, Badge, ProgressBar, ErrorNotice, CounterDisplay,
-  TextField, SearchField, Select, Slider, Section, InspectorRow, ListRow, Tooltip, ToastStack, Fader, Knob, Combobox, Menu, MenuList, Toolbar, sliderKey, filterOptions, splitOverflow, rovingIndex, tipText, stepValue
+  TextField, SearchField, Select, Slider, Section, InspectorRow, ListRow, Tooltip, ToastStack, Fader, Knob, Combobox, Menu, MenuList, SplitButton, Toolbar, sliderKey, filterOptions, splitOverflow, rovingIndex, tipText, stepValue
 } from '../src/renderer/src/ui/index'
 
 test('Button states: disabled, loading (busy, blocked), selected (pressed), error, kinds', () => {
@@ -171,6 +171,14 @@ test('Combobox, Menu and Toolbar: roles, aria, filtering, overflow split', () =>
   assert.equal(splitOverflow([30, 30, 30], 100, 40), 3)
   assert.equal(splitOverflow([30, 30, 30], 80, 40), 1)
   assert.equal(splitOverflow([30, 30], 20, 40), 0)
+})
+
+test('SplitButton: main action with shortcut tooltip plus a named caret menu', () => {
+  const s = html(h(SplitButton, { label: 'Add transition', shortcut: 'T', onClick: () => {}, menuLabel: 'More transitions', entries: [{ id: 'x', label: 'Fade' }], children: 'Add' }))
+  assert.match(s, /role="group"/)
+  assert.match(s, /title="Add transition \(T\)"/)
+  assert.match(s, /aria-haspopup="menu"/)
+  assert.match(s, /aria-label="More transitions"/)
 })
 
 test('raw-value lint: ui.css uses tokens only (no colour literals, no px except 0)', () => {

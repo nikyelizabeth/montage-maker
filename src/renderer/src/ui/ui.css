@@ -92,6 +92,23 @@
   border-radius: var(--radius-pill);
   animation: ui-spin 0.8s linear infinite;
 }
+.ui-split-btn {
+  display: inline-flex;
+  align-items: stretch;
+}
+.ui-split-btn > .ui-btn,
+.ui-split-btn > .ui-tooltip-anchor > .ui-btn {
+  border-radius: 0;
+}
+.ui-split-btn > .ui-btn {
+  border-top-left-radius: var(--radius-md);
+  border-bottom-left-radius: var(--radius-md);
+}
+.ui-split-btn > .ui-tooltip-anchor > .ui-btn {
+  border-left-width: 0;
+  border-top-right-radius: var(--radius-md);
+  border-bottom-right-radius: var(--radius-md);
+}
 .ui-icon-btn {
   padding: var(--space-2);
 }

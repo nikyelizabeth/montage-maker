@@ -50,7 +50,7 @@ One component library (`src/renderer/src/ui/`, import from `'../ui'`) on one set
 - Don't add one-off classes for tabs, chips or toggles; extend the library.
 
 ## Also in the library
-`Fader` and `Knob` (role=slider; arrows, Shift = fine, Page = x10, Home/End, Enter or double-click resets), `Combobox` (type to filter), `Menu` / `MenuList` / `ContextMenu` (roving focus, shortcuts shown), `Toolbar` (one tab stop; items that do not fit move into a "More" menu, none are hidden; an item runs `run` or a shared `commandId`, so it also appears in Ctrl K).
+`Fader` and `Knob` (role=slider; arrows, Shift = fine, Page = x10, Home/End, Enter or double-click resets), `Combobox` (type to filter), `SplitButton` (main action plus a caret `Menu` of related choices; both parts named, shortcut in the tooltip), `Menu` / `MenuList` / `ContextMenu` (roving focus, shortcuts shown), `Toolbar` (one tab stop; items that do not fit move into a "More" menu, none are hidden; an item runs `run` or a shared `commandId`, so it also appears in Ctrl K).
 
 ## Gallery
 The live gallery shows every component in every state with selects for theme, accent, density and reduce-motion. It is for developers only: it opens with `MM_TEST_HOOKS=1 MM_TEST_GALLERY=ui` in an unpackaged build (`?view=ui-gallery`) and never in a packaged app. `planning/app/checks/ui-gallery.mjs` drives it (screenshots, a text-clip scan over every element, Fader/Knob/Toolbar/Dialog keyboard assertions).
