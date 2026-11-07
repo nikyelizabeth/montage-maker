@@ -1890,6 +1890,17 @@ button.link:hover {
   gap: 8px 16px;
   margin-bottom: 12px;
 }
+.jobs-toolbar-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.jobs-toolbar-secondary,
+.jobs-toolbar-advanced {
+  padding-left: 16px;
+  border-left: 1px solid var(--border);
+}
 .jobs-toolbar .bg-controls {
   display: inline-flex;
   flex-wrap: wrap;

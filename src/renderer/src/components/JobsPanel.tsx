@@ -389,35 +389,41 @@ export function JobsPanel({ jobs, performance, onPerformance, onOpenPerformance,
   return (
     <div className="jobs-panel">
       <div className="jobs-toolbar">
-        <h2>Jobs</h2>
-        <PopOutButton id="jobs" label="Jobs" />
-        <BackgroundControls jobs={jobs} />
-        <label title="Same setting as in Performance…. Applies to jobs added from now on.">
-          Performance
-          <select
-            value={performance.mode}
-            onChange={(e) => {
-              const mode = e.target.value as PerfMode
-              if (mode === 'custom') onOpenPerformance()
-              else onPerformance({ ...performance, mode })
-            }}
-          >
-            {(Object.keys(MODE_LABELS) as PerfMode[]).map((m) => (
-              <option key={m} value={m}>
-                {MODE_LABELS[m].label}
-              </option>
-            ))}
-          </select>
-        </label>
-        {budget && (
-          <span className="small">
-            {budget.workers} file{budget.workers === 1 ? '' : 's'} / {budget.segmentWorkers} clips at a time · {encoderLabel(budget.encoder)}
-          </span>
-        )}
-        <button title="Open Performance settings: mode, video encoder, files at a time, processor threads and memory, with a benchmark of this computer." onClick={onOpenPerformance}>
-          Details…
-        </button>
-        <span className="muted small">Jobs run one after another and are remembered if the app closes.</span>
+        <div className="jobs-toolbar-group jobs-toolbar-primary" role="group" aria-label="Jobs">
+          <h2>Jobs</h2>
+          <PopOutButton id="jobs" label="Jobs" />
+          <button title="Open Performance settings: mode, video encoder, files at a time, processor threads and memory, with a benchmark of this computer." onClick={onOpenPerformance}>
+            Details…
+          </button>
+        </div>
+        <div className="jobs-toolbar-group jobs-toolbar-secondary" role="group" aria-label="Performance">
+          <label title="Same setting as in Performance…. Applies to jobs added from now on.">
+            Performance
+            <select
+              value={performance.mode}
+              onChange={(e) => {
+                const mode = e.target.value as PerfMode
+                if (mode === 'custom') onOpenPerformance()
+                else onPerformance({ ...performance, mode })
+              }}
+            >
+              {(Object.keys(MODE_LABELS) as PerfMode[]).map((m) => (
+                <option key={m} value={m}>
+                  {MODE_LABELS[m].label}
+                </option>
+              ))}
+            </select>
+          </label>
+          {budget && (
+            <span className="small">
+              {budget.workers} file{budget.workers === 1 ? '' : 's'} / {budget.segmentWorkers} clips at a time · {encoderLabel(budget.encoder)}
+            </span>
+          )}
+        </div>
+        <div className="jobs-toolbar-group jobs-toolbar-advanced" role="group" aria-label="Background work">
+          <BackgroundControls jobs={jobs} />
+          <span className="muted small">Jobs run one after another and are remembered if the app closes.</span>
+        </div>
       </div>
       <div className="jobs-views">
         <button className={view === 'list' ? 'active' : ''} title="Running, waiting and recent jobs" onClick={() => setView('list')}>
