@@ -1,11 +1,11 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 163,
+    "commands": 164,
     "menuEntries": 102,
-    "withShortcut": 80,
+    "withShortcut": 81,
     "localShortcuts": 78,
-    "commandSearchOnly": 67,
+    "commandSearchOnly": 68,
     "dynamicMenus": 2,
     "keyConflictsSameScope": 6
   },
@@ -1031,6 +1031,23 @@
       "commandSearch": true,
       "nativeMenu": true,
       "handler": "App.setFocusPreview"
+    },
+    {
+      "id": "view.focusMode",
+      "label": "Focus mode",
+      "category": "View",
+      "menus": [],
+      "shortcut": "F",
+      "also": [],
+      "scope": "video",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "App.toggleFocusMode"
     },
     {
       "id": "view.fullscreen",

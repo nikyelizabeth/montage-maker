@@ -1,5 +1,6 @@
 import { castDraft } from 'immer'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { toggleFocus, type FocusSnapshot } from '../../shared/focusMode'
 import { getSelection, subscribeSelection } from './store/selection'
 import { focusPanel, useDeriveInspectorKind } from './store/inspectorKind'
 import { assignItems } from '../../shared/assign'
@@ -1580,6 +1581,14 @@ export default function App(): React.JSX.Element {
     ? settings.ui.recent.map((f) => ({ label: f.split(/[\\/]/).pop()!, title: f, picture: recentCovers[f], onSelect: () => openRecent(f) }))
     : [{ label: 'No recent projects', disabled: true }]
   const setAllSections = (open: boolean): void => setModeLayout({ sections: Object.fromEntries(SECTION_IDS.map((id) => [id, open])) })
+  // Focus mode (SE-7): hides the side/lower regions and the mixer; the snapshot is view state per mode, restored exactly on the second press.
+  const focusSaved = useRef<Partial<Record<string, FocusSnapshot>>>({})
+  const toggleFocusMode = (): void => {
+    const next = toggleFocus({ hidden: modeLayout.hidden, mixerOpen, saved: focusSaved.current[mode] ?? null })
+    focusSaved.current[mode] = next.saved ?? undefined
+    setModeLayout({ hidden: next.hidden })
+    if (next.mixerOpen !== mixerOpen) setMixerOpen(next.mixerOpen)
+  }
   // Handlers moved out of the old item lists (H2b); labels that depend on state stay dynamic.
   appCommands.current = {
     'file.home': { run: () => setView('home') },
@@ -1647,6 +1656,7 @@ export default function App(): React.JSX.Element {
     'view.focusPreview': { run: () => setFocusPreview(!focusPreview), label: () => (focusPreview ? 'Leave focus' : 'Focus preview') },
     'view.modeQuick': { run: () => setUi((ui) => ({ ...ui, mode: 'quick' })), checked: () => mode === 'quick' },
     'view.modeAdvanced': { run: () => setUi((ui) => ({ ...ui, mode: 'advanced' })), checked: () => mode === 'advanced' },
+    'view.focusMode': { run: toggleFocusMode, checked: () => !!focusSaved.current[mode] },
     'view.fullscreen': { run: () => void window.api.window.toggleFullscreen() },
     'view.expandSections': { run: () => setAllSections(true) },
     'view.collapseSections': { run: () => setAllSections(false) },

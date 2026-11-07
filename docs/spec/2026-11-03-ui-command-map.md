@@ -32,6 +32,7 @@ DAW-D4 piano-focus local handlers: `piano.addNote` (Insert), `piano.deleteNotes`
 | Edit | Preferences… | `prefs.open` | `setShowPrefs` |
 | View | Video / Music / Combined Studio (SH-2, Ctrl+Alt+1/2/3; also the header switcher) | `studio.video`, `studio.music`, `studio.combined` | `App.switchStudio`: a view change plus the per-studio saved layout; Music/Combined show the "arrives in 1.6.5" notice while the `musicStudio` flag is off |
 | View | Montage / Library | `workspace.montage`, `workspace.library` | `setView` |
+| View | Focus mode | `view.focusMode` | `App.toggleFocusMode` (key F in the video scope; hides left/right/bottom regions and the mixer, second press restores the saved layout; SE-7) |
 | View | Focus preview | `view.focusPreview` | `setFocusPreview` (label becomes "Leave focus"; checked from state in H2b) |
 | View | Fullscreen (F11) | `view.fullscreen` | `window.api.window.toggleFullscreen` (main: `window:fullscreen`, editor window only); the header's "Exit fullscreen" button runs the same |
 | View | Mixer | `view.mixer` | TopBar `onMixer`: `setMixerOpen` or `workspace.popOut('mixer')` |
