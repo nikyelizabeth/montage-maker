@@ -116,6 +116,27 @@ export function TransportBar({ sampleRate, engineReady, midiTrackIds = [] }: { s
     const refused = musicCommand(placed.placement.command)
     if (refused) setError(`The MIDI take was kept but not placed: ${refused}`)
   }
+  // Finished takes left by a crash/restart: offered on open, placed only when the person asks (one undo step each). Nothing is deleted.
+  const [recoverable, setRecoverable] = useState<string[]>([])
+  useEffect(() => {
+    if (midiTrackIds.length === 0) return
+    let live = true
+    void midiCapture({ action: 'unplaced' }).then((r) => {
+      const list = (r as { unplaced?: { id: string; complete: boolean; locked: boolean }[] }).unplaced
+      if (live && r.ok && Array.isArray(list)) setRecoverable(list.filter((t) => t.complete && !t.locked).map((t) => t.id))
+    }).catch(() => undefined)
+    return () => { live = false }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [midiTrackIds.length > 0])
+  const placeRecovered = async (): Promise<void> => {
+    const [id, ...rest] = recoverable
+    if (!id) return
+    const placed = await midiCapture({ action: 'placeRecovered', id })
+    setRecoverable(rest)
+    if (!placed.ok || !placed.placement) return setError(placed.error ?? 'The MIDI recording was kept but not placed.')
+    const refused = musicCommand(placed.placement.command)
+    if (refused) setError(`The MIDI recording was kept but not placed: ${refused}`)
+  }
   // A take that the engine ended (stopped playback, lock, device loss) leaves the bar in sync.
   useEffect(() => {
     if (recording && !playing && st !== null) void finishTake()
@@ -181,6 +202,13 @@ export function TransportBar({ sampleRate, engineReady, midiTrackIds = [] }: { s
           Loop {loop.enabled ? 'on' : 'off'}
         </button>
       </div>
+      {recoverable.length > 0 && (
+        <div className="transport-notice" role="status" data-testid="midi-recovery">
+          <span>{recoverable.length === 1 ? 'A finished MIDI recording from an earlier session was not placed.' : `${recoverable.length} finished MIDI recordings from earlier sessions were not placed.`}</span>
+          <button type="button" data-testid="midi-recovery-place" onClick={() => void placeRecovered()}>Place it</button>
+          <button type="button" data-testid="midi-recovery-dismiss" onClick={() => setRecoverable([])}>Not now</button>
+        </div>
+      )}
       {error && (
         <div className="transport-error" role="alert" data-testid="transport-error">
           {error}

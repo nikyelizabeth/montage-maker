@@ -6,7 +6,7 @@
  */
 import { MidiRecordingCapture, type MidiCaptureGrant, type MidiCaptureState } from './midiRecordingCapture'
 import { MidiRecordingJournal, recoverMidiJournal, type MidiJournalContext, type MidiJournalProtection } from './midiRecordingStore'
-import { planMidiTakePlacement, type MidiPlacement } from './midiTakePlacement'
+import { planMidiTakePlacement, scanUnplacedMidiJournals, type MidiPlacement, type UnplacedMidiTake, markMidiTakePlaced } from './midiTakePlacement'
 import { registerMidiFlusher } from './midiLockFlush'
 
 type CaptureService = ConstructorParameters<typeof MidiRecordingCapture>[0]
@@ -134,7 +134,32 @@ export class MidiCaptureHost {
     try { rec = await recoverMidiJournal(this.deps.journalRoot, id, { ...this.deps.scope() }) }
     catch { return { ok: false, error: 'The MIDI take could not be read; it was kept for recovery.' } }
     const plan = planMidiTakePlacement(rec, { generation: this.deps.projectGeneration(), token, midiTracks, newClipId: () => this.deps.newId() })
-    if (plan.ok) this.placed.add(id)
+    if (plan.ok) { this.placed.add(id); await markMidiTakePlaced(this.deps.journalRoot, id) }
+    return plan
+  }
+
+  /** Finished-but-unplaced takes of the open project left by an earlier session (crash/restart). Lists only; places nothing. */
+  async listUnplaced(): Promise<UnplacedMidiTake[]> {
+    const token = this.deps.projectToken()
+    if (this.disposed || !token) return []
+    const live = this.last.journalId
+    const skip = new Set(this.placed)
+    if (live) skip.add(live) // the take from this session is handled by the normal place step
+    return scanUnplacedMidiJournals(this.deps.journalRoot, { ...this.deps.scope() }, token, skip)
+  }
+
+  /** Plans placement of one listed journal (earlier session). Same one-edit command as a fresh take; the journal is kept. */
+  async placeRecovered(id: string, midiTracks: ReadonlySet<string>): Promise<MidiPlacement> {
+    if (this.disposed) return { ok: false, error: 'MIDI capture host is closed' }
+    const token = this.deps.projectToken()
+    if (!/^[0-9a-f]{32}$/.test(id) || !token) return { ok: false, error: 'There is no such MIDI recording to place.' }
+    if (this.capture) return { ok: false, error: 'Finish the current MIDI take first.' }
+    if (this.placed.has(id)) return { ok: false, error: 'This MIDI take was already placed.' }
+    let rec
+    try { rec = await recoverMidiJournal(this.deps.journalRoot, id, { ...this.deps.scope() }) }
+    catch { return { ok: false, error: 'The MIDI take could not be read; it was kept for recovery.' } }
+    const plan = planMidiTakePlacement(rec, { generation: this.deps.projectGeneration(), token, midiTracks, newClipId: () => this.deps.newId(), recovered: true })
+    if (plan.ok) { this.placed.add(id); await markMidiTakePlaced(this.deps.journalRoot, id) }
     return plan
   }
 

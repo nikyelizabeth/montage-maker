@@ -22,6 +22,10 @@ function setup(over: { enabled?: boolean; host?: unknown } = {}) {
 test('validator accepts only the strict union', () => {
   assert.ok(validateMidiCaptureRequest({ action: 'arm', trackIds: ['t1'] }).ok)
   assert.ok(validateMidiCaptureRequest({ action: 'start' }).ok)
+  assert.ok(validateMidiCaptureRequest({ action: 'unplaced' }).ok)
+  assert.ok(validateMidiCaptureRequest({ action: 'placeRecovered', id: 'ab'.repeat(16) }).ok)
+  for (const bad of [{ action: 'placeRecovered' }, { action: 'placeRecovered', id: '../x' }, { action: 'placeRecovered', id: 'AB'.repeat(16) }, { action: 'placeRecovered', id: 'ab'.repeat(16), path: 'C:\\x' }, { action: 'unplaced', id: 'ab'.repeat(16) }])
+    assert.equal(validateMidiCaptureRequest(bad).ok, false, JSON.stringify(bad))
   for (const bad of [null, [], 'start', {}, { action: 'nope' }, { action: 'start', extra: 1 }, { action: 'arm' }, { action: 'arm', trackIds: ['a/b'] },
     { action: 'arm', trackIds: [1] }, { action: 'arm', trackIds: Array(33).fill('a') }, { action: 'arm', trackIds: ['a'], routes: [] }, { action: 'state', path: 'C:\\x' }])
     assert.equal(validateMidiCaptureRequest(bad).ok, false, JSON.stringify(bad))

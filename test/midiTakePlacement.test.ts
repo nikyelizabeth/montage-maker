@@ -4,7 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import path from 'node:path'
 import os from 'node:os'
 import { MidiRecordingJournal, recoverMidiJournal, type MidiJournalContext, type MidiJournalProtection } from '../src/main/midiRecordingStore'
-import { planMidiTakePlacement, scanUnplacedMidiJournals, MIDI_RECORD_LABEL } from '../src/main/midiTakePlacement'
+import { planMidiTakePlacement, scanUnplacedMidiJournals, markMidiTakePlaced, MIDI_RECORD_LABEL } from '../src/main/midiTakePlacement'
 
 const id = 'ab'.repeat(16), id2 = 'ef'.repeat(16), domain = 'cd'.repeat(16), key = Buffer.alloc(32, 7)
 const plain: MidiJournalProtection = { protected: false }
@@ -37,6 +37,18 @@ test('complete take becomes one batch command with one MIDI clip in project time
   assert.equal(cmd.commands[0].command.clip.trackId, 'keys')
   assert.equal(cmd.commands[0].command.clip.notes.length, 1)
   assert.equal(cmd.commands[0].command.clip.startTick, 960) // 48000 samples at 120 bpm / 48 kHz = 1 s = 2 beats = 960 ticks at 480 ppq
+}))
+
+test('recovery of an earlier-session take ignores the generation but still needs the project token; a placed marker hides it from the scan', async () => isolated(async root => {
+  await write(root, id, plain)
+  const rec = await recoverMidiJournal(root, id, plain)
+  assert.equal(planMidiTakePlacement(rec, target({ generation: 99 })).ok, false)
+  assert.equal(planMidiTakePlacement(rec, target({ generation: 99, recovered: true })).ok, true)
+  assert.equal(planMidiTakePlacement(rec, target({ generation: 99, recovered: true, token: 'proj-2' })).ok, false)
+  assert.equal((await scanUnplacedMidiJournals(root, plain, 'proj-1')).length, 1)
+  await markMidiTakePlaced(root, id)
+  assert.deepEqual(await scanUnplacedMidiJournals(root, plain, 'proj-1'), [])
+  assert.equal((await recoverMidiJournal(root, id, plain)).complete, true) // the journal itself is untouched
 }))
 
 test('refuses stale generation, other project, missing track, interrupted and locked takes (journal untouched)', async () => isolated(async root => {

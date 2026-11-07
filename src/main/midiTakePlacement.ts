@@ -3,7 +3,8 @@
  * renderer's single edit() (one undo step) and the journal stays on disk until a saved project contains the take.
  * Recovery list entries carry no device ids, paths or packets. A locked profile yields `locked: true` only.
  */
-import { readdir } from 'node:fs/promises'
+import { readdir, writeFile } from 'node:fs/promises'
+import path from 'node:path'
 import { recoverMidiJournal, type MidiJournalProtection, type MidiJournalRecovery, type MidiJournalRecord } from './midiRecordingStore'
 import { buildMidiTake, type RecordedMidiPacket } from '../shared/music/midiRecording'
 import { TempoMap } from '../shared/music/timebase'
@@ -16,6 +17,8 @@ export interface MidiPlacementTarget {
   /** Track ids that currently exist as MIDI/instrument tracks. */
   midiTracks: ReadonlySet<string>
   newClipId: () => string
+  /** Recovery of a take from an earlier session: the generation counter restarts every run, so only the stable project token must match. */
+  recovered?: boolean
 }
 export type MidiPlacement = { ok: true; command: MusicCommand; clips: number } | { ok: false; error: string }
 
@@ -24,7 +27,8 @@ export function planMidiTakePlacement(rec: MidiJournalRecovery, target: MidiPlac
   if (rec.locked) return fail('Unlock the profile to place this MIDI recording.')
   const ctx = rec.context
   if (!ctx || !rec.complete) return fail('This MIDI recording was interrupted; it is kept for recovery and was not placed.')
-  if (ctx.projectGeneration === undefined || ctx.projectGeneration !== target.generation || ctx.projectToken !== target.token) return fail('This MIDI recording belongs to another project or an earlier project session; it was kept and not placed.')
+  if (!target.recovered && (ctx.projectGeneration === undefined || ctx.projectGeneration !== target.generation)) return fail('This MIDI recording belongs to another project or an earlier project session; it was kept and not placed.')
+  if (ctx.projectToken !== target.token) return fail('This MIDI recording belongs to another project or an earlier project session; it was kept and not placed.')
   if (rec.records.some((r: MidiJournalRecord) => r.type === 'pass')) return fail('Loop or locate passes cannot be placed yet; the recording was kept.')
   const end = rec.records[rec.records.length - 1]
   if (!end || end.type !== 'end') return fail('This MIDI recording has no end; it was kept and not placed.')
@@ -58,6 +62,14 @@ export function planMidiTakePlacement(rec: MidiJournalRecovery, target: MidiPlac
 
 export interface UnplacedMidiTake { id: string; complete: boolean; interrupted: boolean; packetCount: number; locked: boolean; currentProject: boolean }
 const JOURNAL_FILE = /^([0-9a-f]{32})\.mmmidi$/
+const PLACED_MARKER = /^([0-9a-f]{32})\.placed$/
+
+/** Records that a take was handed to the editor so it is not offered again on every open. The journal itself is never touched
+ * (it stays on disk); the marker holds no data. Best effort: a failure only means the take may be offered again. */
+export async function markMidiTakePlaced(root: string, id: string): Promise<void> {
+  if (!/^[0-9a-f]{32}$/.test(id)) return
+  try { await writeFile(path.join(root, id + '.placed'), '') } catch { /* offered again next time */ }
+}
 
 /** Recovery list for the open project: never places anything. Journals of other projects are not listed, and
  * unreadable files are skipped silently (they stay on disk untouched). A locked journal is listed as `locked:true` only. */
@@ -65,9 +77,10 @@ export async function scanUnplacedMidiJournals(root: string, scope: MidiJournalP
   let names: string[]
   try { names = await readdir(root) } catch { return [] }
   const out: UnplacedMidiTake[] = []
+  const marked = new Set(names.map(n => PLACED_MARKER.exec(n)?.[1]).filter((x): x is string => !!x))
   for (const name of names.sort()) {
     const m = JOURNAL_FILE.exec(name)
-    if (!m || placed.has(m[1])) continue
+    if (!m || placed.has(m[1]) || marked.has(m[1])) continue
     try {
       const rec = await recoverMidiJournal(root, m[1], scope)
       if (rec.locked) { out.push({ id: m[1], complete: false, interrupted: true, packetCount: 0, locked: true, currentProject: false }); continue }

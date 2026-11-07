@@ -115,6 +115,26 @@ test('project change mid-take closes the take, unregisters the flusher, clears a
   f.host.arm(['keys']); await f.host.start(); await f.host.stop() // still usable for the next project
 }))
 
+test('after a restart a finished unplaced take is listed, placed once without the old generation, then hidden', async () => fixture(async f => {
+  const { MidiRecordingJournal } = await import('../src/main/midiRecordingStore')
+  const jid = 'ab'.repeat(16), key = Buffer.alloc(32, 9)
+  const scope = { protected: true as const, domain, key: () => key }
+  const j = await MidiRecordingJournal.create(f.root, jid, scope, { formatVersion: 1, projectToken: f.env.token, sampleRate: 48000, tempo: { tempo: [{ tick: 0, bpm: 120 }], sig: [{ bar: 1, num: 4, den: 4 }] }, outputStartSample: 1000, projectStartSample: 48000, projectGeneration: 77, routes: [{ inputId, trackId: 'keys' }] })
+  await j.append({ type: 'packets', packets: [{ sample: 5800, inputId, bytes: [0x90, 60, 100] }, { sample: 10600, inputId, bytes: [0x80, 60, 0] }] })
+  await j.append({ type: 'end', outputSample: 25000, reason: 'stop' })
+  await j.close()
+  assert.deepEqual((await f.host.listUnplaced()).map(t => t.id), [jid])
+  f.env.token = 'another-project'; assert.deepEqual(await f.host.listUnplaced(), []); f.env.token = 'host-project-token'
+  assert.equal((await f.host.placeRecovered('not-an-id', new Set(['keys']))).ok, false)
+  assert.equal((await f.host.placeRecovered(jid, new Set())).ok, false) // track gone: refused and kept
+  const p = await f.host.placeRecovered(jid, new Set(['keys']))
+  assert.equal(p.ok, true)
+  assert.equal((await f.host.placeRecovered(jid, new Set(['keys']))).ok, false)
+  await f.host.resetForProjectChange()
+  assert.deepEqual(await f.host.listUnplaced(), [])
+  assert.equal((await recoverMidiJournal(f.root, jid, scope)).complete, true)
+}))
+
 test('lock epoch change between start() and the first packet fails closed', async () => fixture(async f => {
   f.host.arm(['keys']); await f.host.start()
   f.env.epoch++ // sign-out/lock/unlock before any packet arrived

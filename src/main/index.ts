@@ -595,6 +595,9 @@ async function sendPendingProject(): Promise<void> {
 /** Main-owned identity of the open project for MIDI takes: a path hash for an opened file, a fresh random id after the window
  * reports a new/closed project (never shown to or chosen by the window). */
 let midiProjectToken: string | null = null
+/** Set when a project file was just opened successfully: the window's following `projectChanged` must keep the path-hash token
+ * (a random one would make takes from an earlier session unrecoverable). Consumed by that call; a new/closed project gets a random id. */
+let midiTokenFromOpen: string | null = null
 
 /** Protected project files that asked for their password; only these can be unlocked by path. */
 const lockedFiles = new Set<string>()
@@ -602,8 +605,11 @@ const lockedFiles = new Set<string>()
 async function openProjectFile(file: string): Promise<OpenedProject | LockedProjectFile> {
   bumpProjectGeneration() // a take started on the previous project must fail closed (DAW-D3)
   midiProjectToken = createHash('sha256').update(path.resolve(file).toLowerCase()).digest('hex').slice(0, 32)
+  midiTokenFromOpen = null
   try {
-    return await openedProject(file, await readProject(file))
+    const opened = await openedProject(file, await readProject(file))
+    midiTokenFromOpen = midiProjectToken
+    return opened
   } catch (err) {
     if (!(err instanceof ProjectLockedError)) throw err
     lockedFiles.add(file)
@@ -1701,7 +1707,11 @@ function registerIpc(): void {
     enabled: () => FLAGS.musicStudio === true,
     host: getMidiHost,
     midiTracks: () => new Set((midiCaptureSources.section()?.tracks ?? []).filter(t => INSTRUMENT_HOST_TRACK_TYPES.includes(t.type)).map(t => t.id)),
-    onProjectChanged: () => { bumpProjectGeneration(); midiProjectToken = randomUUID() }
+    onProjectChanged: () => {
+      bumpProjectGeneration()
+      midiProjectToken = midiTokenFromOpen !== null && midiTokenFromOpen === midiProjectToken ? midiProjectToken : randomUUID()
+      midiTokenFromOpen = null
+    }
   })
   handle('ops:policy', async () => ({ allowProtected: await aiAllowsProtected() }))
   handle('assistant:status', () => assistantStatus())

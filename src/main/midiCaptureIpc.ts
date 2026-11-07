@@ -5,6 +5,7 @@
  */
 import type { MidiCaptureHost, MidiCaptureHostState } from './midiCaptureHost'
 import type { MusicCommand } from '../shared/music/model'
+import type { UnplacedMidiTake } from './midiTakePlacement'
 
 type Handle = (channel: string, fn: (e: unknown, ...args: any[]) => unknown) => void // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -14,7 +15,8 @@ const MAX_TRACKS = 32
 
 export type MidiCaptureRequest =
   | { action: 'arm' | 'disarm'; trackIds: string[] }
-  | { action: 'start' | 'stop' | 'state' | 'place' | 'projectChanged' }
+  | { action: 'start' | 'stop' | 'state' | 'place' | 'projectChanged' | 'unplaced' }
+  | { action: 'placeRecovered'; id: string }
 
 export function validateMidiCaptureRequest(raw: unknown): { ok: true; value: MidiCaptureRequest } | { ok: false; error: string } {
   const bad = { ok: false as const, error: 'Bad MIDI recording request.' }
@@ -29,6 +31,12 @@ export function validateMidiCaptureRequest(raw: unknown): { ok: true; value: Mid
       if (!Array.isArray(ids) || ids.length > MAX_TRACKS || !ids.every(id => typeof id === 'string' && ID.test(id))) return bad
       return { ok: true, value: { action: o['action'], trackIds: [...ids] as string[] } }
     }
+    case 'placeRecovered': {
+      const id = o['id']
+      if (keys.length !== 2 || typeof id !== 'string' || !/^[0-9a-f]{32}$/.test(id)) return bad
+      return { ok: true, value: { action: 'placeRecovered', id } }
+    }
+    case 'unplaced':
     case 'start':
     case 'stop':
     case 'state':
@@ -51,7 +59,7 @@ export interface MidiCaptureIpcDeps {
 }
 
 /** `place` returns the project command for the renderer's single edit() (one undo); it contains only musical data. */
-type Reply = { ok: true; state: MidiCaptureHostState | null; placement?: { command: MusicCommand; clips: number } } | { ok: false; error: string }
+type Reply = { ok: true; state: MidiCaptureHostState | null; placement?: { command: MusicCommand; clips: number }; unplaced?: UnplacedMidiTake[] } | { ok: false; error: string }
 
 export function registerMidiCaptureIpc(handle: Handle, deps: MidiCaptureIpcDeps): void {
   handle(MIDI_CAPTURE_CHANNEL, async (_e, raw: unknown): Promise<Reply> => {
@@ -76,6 +84,11 @@ export function registerMidiCaptureIpc(handle: Handle, deps: MidiCaptureIpcDeps)
         case 'stop': return { ok: true, state: await host.stop() }
         case 'place': {
           const p = await host.placeLastTake(deps.midiTracks())
+          return p.ok ? { ok: true, state: host.state, placement: { command: p.command, clips: p.clips } } : { ok: false, error: p.error }
+        }
+        case 'unplaced': return { ok: true, state: host.state, unplaced: await host.listUnplaced() }
+        case 'placeRecovered': {
+          const p = await host.placeRecovered(v.id, deps.midiTracks())
           return p.ok ? { ok: true, state: host.state, placement: { command: p.command, clips: p.clips } } : { ok: false, error: p.error }
         }
         default: return { ok: true, state: host.state }
