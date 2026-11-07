@@ -64,7 +64,7 @@ export async function startFresh(opts = {}) {
     for (const k of ['MM_ENABLE_LOCK', 'MM_PROFILES_TEST', 'MM_PROFILES_ROOT', 'MM_TEST_SAVEAS_PATH', 'MM_UPDATE_DEV_CHECK', 'MM_UPDATE_FEED_URL', 'MM_TEST_OPEN_PATH']) delete env[k]
     if (project) env.MM_TEST_OPEN_PATH = project
     Object.assign(env, opts.env ?? {}) // e.g. { MM_ENABLE_LOCK: '1' } to test the lock in an isolated run
-    const args = ['.', `--remote-debugging-port=${port}`, '--remote-debugging-address=127.0.0.1']
+    const args = ['.', `--remote-debugging-port=${port}`, '--remote-debugging-address=127.0.0.1', ...(opts.args ?? [])] // opts.args e.g. Chromium no-throttle flags (harness only)
     child = spawn(electronExe(), args, { cwd: repo, env, stdio: ['ignore', 'pipe', 'pipe'] })
     const launched = child
     const capture = (bytes) => { if (child === launched) launchOutput = (launchOutput + String(bytes)).slice(-12000) }
@@ -322,7 +322,7 @@ const p = JSON.parse(JSON.stringify(window.__mmPreview.project));
 const dur = spec.sceneLength;
 const sc = p.arrangement.scenes[0];
 p.arrangement.scenes = [sc];
-p.media = spec.panels.map((q, i) => q.media && ({ id: 'h1m' + i, path: q.media, name: q.media.split(/[\\\\/]/).pop(), kind: q.mediaInfo?.kind ?? 'image', naturalDuration: q.mediaInfo?.naturalDuration ?? null,
+p.media = spec.panels.map((q, i) => q.media && ({ id: 'h1m' + i, path: q.media, name: q.media.split(/[\\\\/]/).pop(), kind: q.mediaInfo?.kind ?? (/\\.(mp4|mov|mkv|webm|avi|m4v)$/i.test(q.media) ? 'video' : 'image'), naturalDuration: q.mediaInfo?.naturalDuration ?? null,
   width: q.mediaInfo?.width ?? 640, height: q.mediaInfo?.height ?? 480, durationOverride: null, filter: q.filter ?? 'inherit', panels: [], orientation: 1, hasAudio: false, ...(q.mediaInfo?.alpha ? { alpha: true } : {}) })).filter(Boolean);
 const tpl = sc.panels[0];
 sc.layout = { kind: 'custom', rects: spec.panels.map((q) => q.rect) };

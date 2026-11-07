@@ -1,0 +1,25 @@
+# Dormant instrument source in the existing mixer
+
+DAW-D8b provides an opt-in `mmrt::Engine(true)` mono-source boundary, not a service instrument feature. Main.cpp, the pipe protocol, the ordinary Engine and OfflineRender constructors, MIDI dispatch, renderer controls and protected-media authority are unchanged. Default and offline Engines refuse graphs containing mutable instrument sources. The existing unsupported-MIDI playback/export refusal remains.
+
+## Demonstrated limitation and thin extension
+
+The existing mixer renders outgoing and current graphs during a swap. Calling a mutable JUCE synth inside both `mixGraph` passes advances its oscillators/envelopes twice; an actual JUCE fixture reproduces different samples from this naive approach. Parameter-slot caching is also insufficient because a new track can reuse a slot while the old graph fades.
+
+The optional Engine allocates128 x4096 float samples (2MiB) at construction on the control thread. Normal Engines allocate no source buffers. Each segment gathers source **object identity** from the current/outgoing graphs, at most64tracks each, and invokes each unique source once into its own preallocated buffer. Both graph passes read those samples as mono before the existing pan, track inserts, fader, master gain and master inserts. The RT core remains JUCE-free; the real JUCE wrapper exists only in the native test program. No after-master renderer is added.
+
+Both passes use exactly the same absolute output sample, timeline sample, playing flag, sample rate and frame span from that `renderSegment`. Identity dedup never spans different segment contexts. This API has no per-track time mapping; a future host must explicitly handle seek/loop/stop/rate transitions, and use a distinct prepared source when state/context compatibility requires replacement. The outgoing graph remains **dry**, matching existing `useInserts=false` behavior; normal-path insert parity does not establish wet outgoing-effect parity.
+
+## Ownership and failure
+
+`MonoSource` binds an immutable Engine owner token and prepared sample rate at control-side construction. Tokens are lifetime bookkeeping, not security authority. Foreign Engine/default Engine, wrong-rate and duplicate-source-in-one-graph requests refuse before publication. Reusing one mutable source with an offline or second Engine is forbidden and rejected. A fresh independent DSP source would be needed for future offline integration.
+
+Only immutable graph snapshots own shared pointers. Source preparation/configuration and reference-count changes occur on the control thread; callback code uses raw pointers while existing graph generations pin their lifetime. The existing control-side reclamation releases outgoing sources after the callback stops referencing their graph. No callback destructor/refcount operation is introduced. External code must never mutate a published source concurrently; the Engine is its sole render consumer.
+
+Every source invocation must fill finite samples with no waits/locks/allocation/deallocation/I/O/IPC/logging. False, mismatched rate/owner or any nonfinite sample silences that source's entire segment and increments `Stats::sourceFailures`; unrelated audio remains intact. This counter is developer-native status, not a new pipe field or truthful UI failure delivery. Stopped segments still inform the source host of `playing=false`, while the Engine emits silence. Muted sources advance normally behind the existing fader. This does not implement synth panic/chase or security revocation.
+
+## Evidence and remaining acceptance
+
+The real JUCE leaf is scheduled by a deterministic test-only wrapper through this same mixer at44.1/48/88.2/96kHz. Blocks1/64/127/256/512/2048/4096 produce bit-identical samples within each rate, including a timed graph swap at777 with one shared identity, onset113 and off1300. The normal mono source route matches an equivalent DC clip bit-for-bit through existing pan/track inserts/fader/master/master inserts. Distinct replacement identities have exact crossfade endpoints;128 distinct old/new sources fit, mutable state is not advanced twice, muted/stopped contexts and failure/NaN/rate counters pass, and destruction occurs only at explicit control-side reclaim. All source/render work is under ordinary/array/sized/aligned allocation/deallocation guards; source review separately checks no locks/I/O/unbounded work.
+
+This is not production live/offline parity, a listening test, native scheduling or service-load certification. D8c retains the full actual main/service route and owner/generation/event/transport authority, single Handoff clock/consumer, stop/locate/loop/chase/panic, rate/device failure, explicit unsupported/resource failure delivery, actual-service live/offline and load proofs. The serialized PolySynth test adapter stays test-only. UI/help/tutorial/screenshots/protected persistence must ship before an audible journey becomes available. D3 recording durability remains a separate gate.

@@ -1,0 +1,17 @@
+# User help
+
+Development MIDI composition: [Piano roll](music/piano-roll.md) and [first MIDI phrase](tutorials/first-midi-phrase.md). MIDI tracks play and export through the built-in instrument ([Hear and export MIDI](music/instruments.md)); MIDI recording remains unavailable.
+
+Development controller data: [Controller lane and event list](music/controllers.md), including bounded SysEx7 payload editing. No native output, recording, MIDI2 or MPE is claimed.
+
+Video projects: [Restore from backup](video/restore-from-backup.md) recovers an earlier automatic backup as a new copy.
+
+Diagnostics: [Report a problem](report-a-problem.md) builds a local, reviewable zip; nothing is uploaded.
+
+Help describes actual tested behavior. A new/changed user-visible feature is not done until its current help page ships, with real app-harness screenshots where relevant. A pure model or unavailable control gets a clear limit, never fictional usage instructions. Every newly possible creator journey stage also needs a tutorial using the journey fixtures.
+
+Studio folders: music, video, capture, documents, live, image and library; tutorials joins studios. Current first pages cover [Music basics](music/basics.md), [recording and recovery](music/recording.md), [WAV mix export](music/export-wav.md), [audio/MIDI device setup](music/devices.md) and [a first audio song](tutorials/first-audio-song.md).
+
+Follow STYLE.md. COVERAGE.md conservatively indexes checklist and feature-matrix candidates by source line and page presence; it is not proof that all features have complete help. Missing pages and partial coverage are explicit debt. QA checks current text, working links, shortcut names and release-matching harness images. No competitor manuals/UI/assets are copied.
+
+Offline in-app viewer, Help menu/F1/contextual question links and command search integration are planned HD-3 work in1.6.12; these Markdown pages alone do not claim that viewer exists. Protected-profile help needs no network. No external upload or account is needed to read these files.

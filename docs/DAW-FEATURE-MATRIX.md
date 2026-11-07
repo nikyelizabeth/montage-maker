@@ -1,5 +1,41 @@
 # DAW feature matrix (living)
 
+## 1.6.7 release availability (2026-11-07, PREP-1.6.7)
+
+Available in 1.6.7 (Windows, behind `musicStudio`, verified in-app by QA-1.6.7 / QA-1.6.7k): MIDI take recording with one clip and one undo step, lock/quit/recovery of takes, tempo-change record and play; piano roll note editing and controller/SysEx data lanes (data-only editing); built-in polyphonic synth with preset picker for instrument tracks, played and rendered to WAV mix; protected project reopen of MIDI and instrument data; CARRY-1 input latency compensation and protected take placement; CARRY-2 mixer routing UI; PQ-1 local crash diagnostics (no upload); PQ-2 rolling backups and restore-as-copy. Bounce to audio and Freeze track are in help but were not separately exercised in QA-1.6.7.
+
+Not available in 1.6.7: FLAC, MP3 and stems export (WAV mix only); instrument patch editor; VST/plugin hosting; detached Music editor bodies (CARRY-5); MIDI controller/SysEx transmission to hardware beyond the built-in synth. Physical MIDI hardware, 4K display, real multichannel input and macOS/Linux are untested. Details: [RELEASE-1.6.7.md](RELEASE-1.6.7.md) and [QA-1.6.7](../planning/reports/QA-1.6.7.md).
+
+Older entries below are the development history and keep their original wording.
+
+D8b proves an opt-in mono-source boundary inside the existing mixer with actual JUCE, single advance across shared graph crossfades, explicit source ownership and control-side reclamation. Default/service/offline Engines refuse it; no instrument availability or production service/live-offline parity is claimed. [Exact contract and D8c remainder](spec/2026-11-06-instrument-graph-source.md).
+
+D8a now proves optional expected-generation queue consumption and replacement retention with forced races/guarded SPSC tests. No production caller or audible capability is added; future host must discard/mute on false and implement voice/graph lifecycle. [Contract and remaining D8b gate](spec/2026-11-06-midi-expected-generation.md).
+
+## 1.6.7 D8 dormant DSP checkpoint (2026-11-06)
+
+Real JUCE polyphonic DSP leaf/test executable now provides measured note/envelope/filter/LFO, fixed-voice refusal and bit-identical serialized Handoff/direct sample tests. No production service/graph/instrument playback is wired; the test adapter is compiled out normally and does not solve concurrent generation consumption. D8 remains partial; [precise scope and required production follow-up](spec/2026-11-06-poly-synth-dsp.md). No new audible creator journey or user control claimed.
+
+## 1.6.7 D5 controller-data checkpoint (2026-11-06)
+
+CC/sustain/modulation/expression, pitch bend, channel/poly pressure, program and SysEx7 payload data now use the existing clip model/shared undo through a bounded controller lane and paged event list. Stale forms refuse; projections sort copies, unknown/future data and exact SysEx bytes remain preserved. Plain/protected actual app reopen and lock privacy are tested in D5; no recording, output, instruments, MIDI2/MPE or whole musician journey completion is implied. [Help](help/music/controllers.md), [contract](spec/2026-11-06-midi-controllers.md).
+
+## 1.6.7 D4 data editor checkpoint (2026-11-06)
+
+Data-only note create/select/move/resize/delete/velocity now works through shared music undo/Inspector, a visible tick/pitch grid and paged note list. Plain/protected app save-close-reopen and unknown note/controller preservation have real harness evidence. Playback/recording/instruments remain unavailable; common detached-host integration remains CARRY-5, so D4 overall is partial. [Help](help/music/piano-roll.md), [tutorial](help/tutorials/first-midi-phrase.md), [contract](spec/2026-11-06-piano-roll.md). No whole musician journey or physical4K/screen-reader/other-platform pass is inferred.
+
+## 1.6.7 D3 conversion checkpoint (2026-11-06)
+
+D3j independently reviewed the production lock/logout/quit prerequisite and reproduced the lock boundary with actual security/native/encrypted journal components: native-only packets remain unacknowledged at lock and disappear on service exit. Production MIDI stays hidden; the [decision brief](spec/2026-11-06-midi-lock-decision.md) records the contract-changing remedy requiring owner review and preserves full original acceptance. This is a safety gate, not completed recording. Independent note-editor work can continue.
+
+D3d found and fixes an existing audio recording final-flush bug: the app key was already unavailable through ordinary access when the lock hook tried to pin it. The locked flag still denies ordinary access; only the existing writer receives a synchronous domain-bound final-flush copy. Real security/encrypted-files regressions and isolated Electron/native test-hook backlog recovery cover the corrected ordering. See [safety fix](spec/2026-11-06-recording-lock-flush.md). This does not expose MIDI capture.
+
+D3c adds a dormant single-pass main capture controller with post-await authority checks, native incarnation validation, encrypted fsync-before-ack, bounded stop/drain and retained failure handling. A real native test-hook integration recovers notes/sustain exactly; focused fake-port/real-files tests cover lock/restart/write/ack failure ordering. It is not wired to central project authority or app lifecycle/IPC; production integration and all placement/loop/recovery/UI acceptance remain D3d. See [controller contract](spec/2026-11-06-midi-capture-controller.md).
+
+D3a adds an **unexposed storage checkpoint**: append-only plain/encrypted MIDI journals with file/sequence binding, fsync acknowledgement, explicit interruption status and read-only verified-prefix recovery. D3b adds protocol7 retained native read/ack batches and actual native test-hook timestamps through encrypted journal recovery. Filesystem kill/truncation/key-loss/fault-injection tests cover storage; physical device capture, production authority/lifecycle, project placement and UI remain D3c. This is not a completed MIDI recording feature or a new production migration.
+
+MIDI recording remains **partial / not exposed**. `src/shared/music/midiRecording.ts` converts immutable sample-addressed packets from one pass into existing operation-backed MIDI clips, with FIFO note pairing, controller/sustain/chase, explicit interruption closure, canonical tempo conversion and bounded whole-result refusal. `test/midiRecording.test.ts` covers this pure logic. Production capture/pass mapping, authority/lifecycle, recording UI/overdub/punch/loop/recovery remain3413c. No instrument/playback feature is enabled; current unsupported-MIDI render refusal stays. See the conversion and journal specs for precise boundaries.
+
 Source of requirements: `docs/roadmap/ADDENDUM-DAW-v2-2026-11-04.txt` sections 2 (A-H), 3 and 7. Engine decision: `docs/spec/2026-11-04-daw-engine-adr.md`.
 
 Rules: Status is one of `planned` / `partial` / `implemented` / `tested`. Nothing is marked implemented without a passing test or in-app evidence. Each task updates only its own rows. Platforms: Windows tested only where evidence says so; macOS/Linux are **planned, untested** until a runner or hardware exists. `Release` and `Task` columns show the intended owner; "later" means no task id assigned yet. The `musicStudio` flag is off until task 3295.
@@ -26,7 +62,7 @@ Rules: Status is one of `planned` / `partial` / `implemented` / `tested`. Nothin
 | B | Latency calibration, round-trip monitoring/compensation, channel mapping, clock-source awareness | planned (the dialog says "not measured" / "planned") | 1.6.6 | later | none | none / all unverified |
 | B | Backends: ASIO and WASAPI (Windows), CoreAudio, ALSA/JACK/PipeWire | partial: WASAPI shared tested; WASAPI exclusive built, untested; ASIO listed as "not available in this build" (Steinberg agreement not signed); CoreAudio, ALSA, JACK, PipeWire listed as planned, untested | 1.6.5 | DAW-B2 | `test/native/audioServiceNative.test.ts`, platform table in the dialog | WASAPI shared on Windows / the rest unverified |
 | B | Recording survives a busy renderer, docked windows moving, imports, video preview | planned | 1.6.6 | later | none | none / all unverified |
-| C | MIDI device in/out, recording, piano roll, step editor, drum grid, event list, CC lanes, SysEx | planned | later | later | none | none / all unverified |
+| C | MIDI device in/out, recording, piano roll, step editor, drum grid, event list, CC lanes, SysEx | partial: versioned note/controller model; bounded callback/output workers with opaque routing, cancel/panic acknowledgement and native clock mapping; explicit input/output setup and encrypted preferences; MIDI recording, track routing UI and editors remain unavailable | 1.6.7 | DAW-D0..D5 | `test/midiData.test.ts`, `test/midiDevices.test.ts`, `test/midiClock.test.ts`, real-service port/callback tests; codex-midi-inputs15/15, codex-midi-outputs16/16 | Windows deterministic virtual input/output/UI tested; physical MIDI and macOS/Linux unverified |
 | C | Scale/chord tools, arpeggiators, quantize, humanize, swing, MIDI effects, drum maps, pattern clips | planned | later | later | none | none / all unverified |
 | C | Controller mapping, control surfaces, MIDI Clock/MTC | planned | later | later | none | none / all unverified |
 | C | MPE, per-note expression, MIDI 2.0 / UMP | planned | later | later | none | none / all unverified |

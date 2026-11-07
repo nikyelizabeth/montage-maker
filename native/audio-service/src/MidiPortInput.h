@@ -1,0 +1,99 @@
+// JUCE port ownership lives on control thread; callbacks only copy fixed short messages into bounded MPSC storage.
+#pragma once
+#include <juce_audio_devices/juce_audio_devices.h>
+#include "MidiInputQueue.h"
+#include "MidiInputLease.h"
+#include <chrono>
+#include <memory>
+#include <thread>
+#include <cmath>
+namespace mmmidi
+{
+class PortInput : public juce::MidiInputCallback
+{
+    InputQueue<InputPacket, 1024> packets;
+    InputLease<InputPacket> lease; // Control thread only; retains a read until durable journal acknowledgement.
+    std::unique_ptr<juce::MidiInput> port;
+    std::atomic<bool> interrupted { false };
+    std::atomic<bool> capture { false };
+    std::atomic<uint32_t> callbacks { 0 };
+    std::atomic<uint64_t> accepted { 0 }, unsupported { 0 }, refused { 0 };
+    std::atomic<uint64_t> timing { 0 };
+    bool virtualPort = false;
+    int64_t (*hostClock)() noexcept;
+public:
+    juce::String id, name;
+    explicit PortInput (juce::String identifier, juce::String label, int64_t (*clock)() noexcept) : hostClock (clock), id (std::move (identifier)), name (std::move (label)) {}
+    ~PortInput() override { close(); }
+    bool open (bool virtualTest = false)
+    {
+        if (isOpen()) return true;
+        if (interrupted.load()) return false; // drain/reset explicitly, never silently reconnect a failed stream
+        virtualPort = virtualTest;
+        if (virtualTest) return true;
+        port = juce::MidiInput::openDevice (id, this);
+        if (! port) return false;
+        port->start();
+        return true;
+    }
+    void close()
+    {
+        capture.store (false);
+        if (port) { port->stop(); port.reset(); }
+        virtualPort = false;
+    }
+    bool isOpen() const noexcept { return virtualPort || port != nullptr; } // control thread only
+    bool hasPending() const noexcept { return lease.pending() || ! packets.empty(); } // single consumer/control thread only
+    bool isInterrupted() const noexcept { return interrupted.load (std::memory_order_acquire); }
+    bool isCapturing() const noexcept { return capture.load (std::memory_order_acquire); }
+    bool setCapture (bool on)
+    {
+        if (on && (! isOpen() || isInterrupted() || hasPending())) return false;
+        capture.store (on); // paired with callback activity, so stop can prove every accepted packet was published
+        if (! on)
+        {
+            const auto end = std::chrono::steady_clock::now() + std::chrono::milliseconds (100);
+            while (callbacks.load() != 0)
+            {
+                if (std::chrono::steady_clock::now() >= end) return false;
+                std::this_thread::sleep_for (std::chrono::milliseconds (1)); // control thread only
+            }
+        }
+        return true;
+    }
+    void disconnect() { interrupted.store (true, std::memory_order_release); capture.store (false, std::memory_order_release); close(); }
+    bool resetAfterDrain() { if (isOpen() || hasPending()) return false; interrupted.store (false, std::memory_order_release); return true; }
+    uint64_t acceptedCount() const noexcept { return accepted.load (std::memory_order_relaxed); }
+    uint64_t unsupportedCount() const noexcept { return unsupported.load (std::memory_order_relaxed); }
+    uint64_t refusedCount() const noexcept { return refused.load (std::memory_order_relaxed); }
+    uint64_t timingCount() const noexcept { return timing.load (std::memory_order_relaxed); }
+    bool hasLease() const noexcept { return lease.pending(); }
+    bool readLease() noexcept { return lease.read ([this] (InputPacket& result) noexcept { return packets.pop (result); }); }
+    const InputLease<InputPacket>& leased() const noexcept { return lease; }
+    bool ackLease (uint64_t token) noexcept { return lease.ack (token); }
+    bool pop (InputPacket& result) noexcept { return ! lease.pending() && packets.pop (result); }
+    void handleIncomingMidiMessage (juce::MidiInput*, const juce::MidiMessage& message) override
+    {
+        struct Active { std::atomic<uint32_t>& n; explicit Active (std::atomic<uint32_t>& v) noexcept : n (v) { n.fetch_add (1); } ~Active() { n.fetch_sub (1); } } active (callbacks);
+        if (interrupted.load (std::memory_order_acquire)) return;
+        const int n = message.getRawDataSize();
+        const auto* bytes = message.getRawData();
+        // Active sensing and timing-clock heartbeats are not musical events. Clock synchronization is staged separately.
+        if (n == 1 && (bytes[0] == 0xfe || bytes[0] == 0xf8)) { timing.fetch_add (1, std::memory_order_relaxed); return; }
+        // Only MIDI1 channel-voice short messages; system/SysEx/UMP need a separate bounded contract.
+        bool valid = n >= 2 && n <= 3 && bytes[0] >= 0x80 && bytes[0] < 0xf0 && std::isfinite (message.getTimeStamp());
+        if (valid) valid = n == (((bytes[0] & 0xe0) == 0xc0) ? 2 : 3);
+        for (int i = 1; valid && i < n; ++i) valid = bytes[i] <= 127;
+        if (! valid) { unsupported.fetch_add (1, std::memory_order_relaxed); if (capture.load()) interrupted.store (true, std::memory_order_release); return; }
+        if (! capture.load()) { accepted.fetch_add (1, std::memory_order_relaxed); return; } // activity only, never starts a take
+        InputPacket packet;
+        packet.size = (uint8_t) n;
+        for (int i = 0; i < n; ++i) packet.data[(size_t) i] = bytes[i];
+        packet.deviceTimeSeconds = message.getTimeStamp();
+        packet.receivedDeviceTimeSeconds = juce::Time::getMillisecondCounterHiRes() / 1000.0;
+        packet.receivedHostNs = hostClock();
+        if (! packets.push (packet)) { refused.fetch_add (1, std::memory_order_relaxed); interrupted.store (true, std::memory_order_release); }
+        else accepted.fetch_add (1, std::memory_order_relaxed);
+    }
+};
+}

@@ -38,6 +38,7 @@ namespace mmrt
 {
 constexpr int kMaxTracks = 64;
 constexpr int kMaxClipsPerTrack = 256;
+constexpr int kMaxSendsPerTrack = 16;
 constexpr int kMaxClipsTotal = 2048;
 constexpr uint32_t kQueueCapacity = 4096; // power of two
 constexpr int kPendingCapacity = 256;
@@ -200,10 +201,49 @@ private:
     int64_t totalFrames = 0;
 };
 
+// Dormant opt-in boundary: DSP implementations stay outside this JUCE-free core.
+// Construct/bind on control thread; one Engine owns all mutable source calls.
+// Tokens are lifetime bookkeeping, never project/security authorization.
+struct MonoSourceContext
+{
+    int64_t outputSample = 0, timelineSample = 0;
+    double sampleRate = 48000.0;
+    bool playing = false;
+};
+class MonoSource
+{
+public:
+    MonoSource (uint64_t owner, double preparedRate) : ownerToken (owner), preparedSampleRate (preparedRate) {}
+    virtual ~MonoSource() = default; // control-side graph reclamation only
+    MonoSource (const MonoSource&) = delete;
+    MonoSource& operator= (const MonoSource&) = delete;
+    const uint64_t ownerToken;
+    const double preparedSampleRate;
+    // Must fill every sample, never wait/allocate/deallocate/I/O. Failure silences
+    // this source's whole segment. Host owns seek/stop/panic semantics explicitly.
+    virtual bool renderMono (float* output, int frames, const MonoSourceContext&) noexcept = 0;
+};
+
+// DAW-CARRY-2b: a send tap to a later track of the same graph (index into Graph::tracks, always greater than the sender's).
+struct SendTap
+{
+    int to = -1;
+    float level = 1.0f; // linear
+    bool post = false;  // post-fader: follows the track fader and the folder gain
+};
+
 struct Track
 {
     int slot = -1;
     std::vector<Clip> clips; // sorted by start
+    std::shared_ptr<MonoSource> instrument; // copied/released only on control thread
+    // Routing (DAW-CARRY-2b). outTo: -1 = master, >= 0 = a later track (bus / aux return), -2 = no output (folder).
+    int outTo = -1;
+    bool invert = false;   // polarity
+    bool hasInput = false; // another track feeds this one (bus / aux return)
+    bool routed = false;   // any of the above or sends or folderGain != 1: takes the routed path (plain graphs stay bit-exact)
+    float folderGain = 1.0f; // product of the folder ancestors' gains, fixed for the life of the graph
+    std::vector<SendTap> sends;
 };
 
 // Immutable once handed to the engine.
@@ -236,6 +276,7 @@ struct Stats
 {
     uint64_t blocks = 0, lateCommands = 0, overruns = 0, swaps = 0;
     uint64_t missingFrames = 0; // clip frames that played as silence because their audio was not (or no longer) there
+    uint64_t sourceFailures = 0; // dormant source failure/rate/nonfinite segments, not a service protocol field
     double cpuAvg = 0.0;  // busy time / available time since the previous stats() call
     double cpuPeak = 0.0; // worst single callback since the previous stats() call
     int64_t clock = 0, playhead = 0;
@@ -293,8 +334,13 @@ inline void panGains (float pan, float& l, float& r)
 class Engine
 {
 public:
-    Engine()
+    explicit Engine (bool enableMonoSources = false)
     {
+        if (enableMonoSources)
+        {
+            sourceOwner = nextSourceOwner.fetch_add (1, std::memory_order_relaxed);
+            sourceScratch.assign ((size_t) kMaxTracks * 2 * kMaxBlock, 0.0f);
+        }
         scratchMono.assign (kMaxBlock, 0.0f);
         scratchL.assign (kMaxBlock, 0.0f);
         scratchR.assign (kMaxBlock, 0.0f);
@@ -302,11 +348,13 @@ public:
         scratchSR.assign (kMaxBlock, 0.0f);
         scratchTL.assign (kMaxBlock, 0.0f);
         scratchTR.assign (kMaxBlock, 0.0f);
+        busIn.assign ((size_t) kMaxTracks * 2 * kMaxBlock, 0.0f);
         chains.reset (new mmdsp::Chain[(size_t) kMaxTracks + 1]);
         for (auto& s : state) s = SlotState {};
     }
 
     // ---------- control thread ----------
+    uint64_t monoSourceOwner() const noexcept { return sourceOwner; } // 0 means unsupported; immutable after construction
     ParamSlot& slot (int i) { return slots[(size_t) i]; }
     // Insert chain of a track slot, or of the master when i == kMaxTracks (DAW-C8).
     mmdsp::Chain& chain (int i) { return chains[(size_t) i]; }
@@ -363,6 +411,7 @@ public:
         s.overruns = overrunCount.load();
         s.swaps = swapCount.load();
         s.missingFrames = missing.load();
+        s.sourceFailures = sourceFailures.load (std::memory_order_relaxed);
         const uint64_t busy = busyNs.load(), budget = budgetNs.load();
         s.cpuAvg = budget > winBudget ? (double) (busy - winBusy) / (double) (budget - winBudget) : 0.0;
         winBusy = busy;
@@ -406,6 +455,7 @@ private:
     struct Targets
     {
         float gain[kMaxTracks], pan[kMaxTracks];
+        bool audible[kMaxTracks];
     };
 
     // -- queue --
@@ -428,6 +478,13 @@ private:
     SlotState masterState { 1.0f, 0.0f, 1.0f, 1.0f };
     std::array<ParamSlot, kMaxTracks> slots {};
     std::vector<float> scratchMono, scratchL, scratchR, scratchSL, scratchSR, scratchTL, scratchTR;
+    std::vector<float> busIn; // per graph-track stereo input accumulators (L then R), allocated at construction only
+    inline static std::atomic<uint64_t> nextSourceOwner { 1 };
+    uint64_t sourceOwner = 0;
+    std::vector<float> sourceScratch; // optional 128 x4096 samples, allocated at construction only
+    std::array<MonoSource*, kMaxTracks * 2> segmentSources {}; // nonowning, graph lifetime pins every entry
+    int segmentSourceCount = 0;
+    std::atomic<uint64_t> sourceFailures { 0 };
     std::unique_ptr<mmdsp::Chain[]> chains; // kMaxTracks track chains + the master chain (index kMaxTracks)
     std::array<std::unique_ptr<float[]>, mmdsp::kHeavyBuffers> heavyPool;
     int heavyUsed = 0; // control thread only
@@ -463,8 +520,20 @@ private:
     void drain()
     {
         Command c;
-        while (pendingCount < kPendingCapacity && pop (c))
+        int drained = 0;
+        while (drained < kPendingCapacity && pendingCount < kPendingCapacity && pop (c))
         {
+            ++drained; // Stop may shrink pendingCount; producer refill must not extend this callback's work.
+            // An explicit immediate Stop supersedes starts queued before it, including
+            // a MIDI-aligned start still in the future. A later Play remains a new intent.
+            if (c.type == CmdType::Stop && c.at < 0)
+            {
+                int kept = 0;
+                for (int j = 0; j < pendingCount; ++j)
+                    if (pending[(size_t) j].type != CmdType::Play)
+                        pending[(size_t) kept++] = pending[(size_t) j];
+                pendingCount = kept;
+            }
             if (c.at < 0) c.at = clockPos;
             else if (c.at < clockPos) { late.fetch_add (1, std::memory_order_relaxed); c.at = clockPos; }
             int i = pendingCount;
@@ -518,6 +587,7 @@ private:
         {
             auto& s = slots[(size_t) i];
             const bool audible = ! s.mute.load (std::memory_order_relaxed) && (! anySolo || s.solo.load (std::memory_order_relaxed));
+            t.audible[i] = audible;
             t.gain[i] = audible ? std::clamp (s.gain.load (std::memory_order_relaxed), 0.0f, kMaxGain) : 0.0f;
             t.pan[i] = std::clamp (s.pan.load (std::memory_order_relaxed), -1.0f, 1.0f);
         }
@@ -589,15 +659,62 @@ private:
         if (miss > 0) missing.fetch_add (miss, std::memory_order_relaxed);
     }
 
+    // Same context is shared by old/current graphs. Dedup by source identity, NOT
+    // parameter slot (a slot can be reused by another tenant). No shared_ptr copies.
+    void prepareMonoSources (int n, int64_t outputSample)
+    {
+        segmentSourceCount = 0;
+        if (sourceOwner == 0) return;
+        for (const Graph* g : { cur, old })
+        {
+            if (g == nullptr) continue;
+            for (const auto& track : g->tracks)
+            {
+                auto* source = track.instrument.get();
+                if (source == nullptr) continue;
+                int index = 0;
+                while (index < segmentSourceCount && segmentSources[(size_t) index] != source) ++index;
+                if (index < segmentSourceCount) continue;
+                // Controller bounds each graph to64tracks; two graphs fit128entries.
+                if (segmentSourceCount == kMaxTracks * 2) { sourceFailures.fetch_add (1, std::memory_order_relaxed); continue; }
+                segmentSources[(size_t) segmentSourceCount++] = source;
+                float* buffer = sourceScratch.data() + (size_t) index * kMaxBlock;
+                std::fill_n (buffer, n, 0.0f);
+                const MonoSourceContext context { outputSample, playhead, rate, playing };
+                bool ok = source->ownerToken == sourceOwner && source->preparedSampleRate == rate;
+                if (ok) ok = source->renderMono (buffer, n, context);
+                if (ok) for (int i = 0; i < n; ++i) if (! std::isfinite (buffer[i])) { ok = false; break; }
+                if (! ok) { std::fill_n (buffer, n, 0.0f); sourceFailures.fetch_add (1, std::memory_order_relaxed); }
+            }
+        }
+    }
+
+    float* busL (size_t ti) { return busIn.data() + ti * 2 * kMaxBlock; }
+    float* busR (size_t ti) { return busIn.data() + ti * 2 * kMaxBlock + kMaxBlock; }
+
     // Adds the graph's mix of [pos0, pos0+n) into L/R. `st` is advanced (callers pass a copy when mixing a fading graph).
     void mixGraph (const Graph* g, std::array<SlotState, kMaxTracks>& st, const Targets& tg, float* L, float* R, int n, int64_t pos0,
                    bool useInserts = true)
     {
         float* mono = scratchMono.data();
         const float step = 1.0f / (float) kSlewSamples;
-        for (auto& tr : g->tracks)
+        for (size_t ti = 0; ti < g->tracks.size(); ++ti)
+            if (g->tracks[ti].hasInput)
+            {
+                std::memset (busL (ti), 0, sizeof (float) * (size_t) n);
+                std::memset (busR (ti), 0, sizeof (float) * (size_t) n);
+            }
+        for (size_t ti = 0; ti < g->tracks.size(); ++ti)
         {
+            auto& tr = g->tracks[ti];
             std::memset (mono, 0, sizeof (float) * (size_t) n);
+            if (tr.instrument)
+                for (int source = 0; source < segmentSourceCount; ++source)
+                    if (segmentSources[(size_t) source] == tr.instrument.get())
+                    {
+                        std::copy_n (sourceScratch.data() + (size_t) source * kMaxBlock, n, mono);
+                        break;
+                    }
             float* sl = scratchSL.data();
             float* sr = scratchSR.data();
             bool stereo = false; // some audio clip overlaps this block
@@ -620,6 +737,68 @@ private:
             }
             auto& s = st[(size_t) tr.slot];
             const float tgG = tg.gain[tr.slot], tgP = tg.pan[tr.slot];
+            if (tr.routed)
+            {
+                // Routed path (DAW-CARRY-2b): sources + bus input -> pan -> polarity -> inserts (pre-fader) -> pre sends ->
+                // fader * folder gain -> post sends -> output (master, a later track, or nowhere).
+                float* tl = scratchTL.data();
+                float* tr2 = scratchTR.data();
+                const float* bl = tr.hasInput ? busL (ti) : nullptr;
+                const float* br = tr.hasInput ? busR (ti) : nullptr;
+                const float pol = tr.invert ? -1.0f : 1.0f;
+                for (int i = 0; i < n; ++i)
+                {
+                    if (s.pan != tgP)
+                    {
+                        const float d = tgP - s.pan;
+                        s.pan = d > step ? s.pan + step : (d < -step ? s.pan - step : tgP);
+                        panGains (s.pan, s.pl, s.pr);
+                    }
+                    const float bal_l = s.pan > 0.0f ? 1.0f - s.pan : 1.0f, bal_r = s.pan < 0.0f ? 1.0f + s.pan : 1.0f;
+                    float a = mono[i] * s.pl, b = mono[i] * s.pr;
+                    if (stereo) { a += sl[i] * bal_l; b += sr[i] * bal_r; }
+                    if (bl != nullptr) { a += bl[i] * bal_l; b += br[i] * bal_r; }
+                    tl[i] = a * pol;
+                    tr2[i] = b * pol;
+                }
+                if (useInserts && chains[(size_t) tr.slot].active()) chains[(size_t) tr.slot].process (tl, tr2, n, rate);
+                const float audibleMul = tg.audible[tr.slot] ? 1.0f : 0.0f;
+                for (auto& sd : tr.sends)
+                    if (! sd.post && sd.to > (int) ti && sd.to < (int) g->tracks.size())
+                    {
+                        float* dl = busL ((size_t) sd.to);
+                        float* dr = busR ((size_t) sd.to);
+                        const float k = sd.level * audibleMul;
+                        for (int i = 0; i < n; ++i) { dl[i] += tl[i] * k; dr[i] += tr2[i] * k; }
+                    }
+                for (int i = 0; i < n; ++i)
+                {
+                    if (s.gain != tgG)
+                    {
+                        const float d = tgG - s.gain;
+                        s.gain = d > step ? s.gain + step : (d < -step ? s.gain - step : tgG);
+                    }
+                    const float k = s.gain * tr.folderGain;
+                    tl[i] *= k;
+                    tr2[i] *= k;
+                }
+                for (auto& sd : tr.sends)
+                    if (sd.post && sd.to > (int) ti && sd.to < (int) g->tracks.size())
+                    {
+                        float* dl = busL ((size_t) sd.to);
+                        float* dr = busR ((size_t) sd.to);
+                        for (int i = 0; i < n; ++i) { dl[i] += tl[i] * sd.level; dr[i] += tr2[i] * sd.level; }
+                    }
+                if (tr.outTo == -1)
+                    for (int i = 0; i < n; ++i) { L[i] += tl[i]; R[i] += tr2[i]; }
+                else if (tr.outTo > (int) ti && tr.outTo < (int) g->tracks.size())
+                {
+                    float* dl = busL ((size_t) tr.outTo);
+                    float* dr = busR ((size_t) tr.outTo);
+                    for (int i = 0; i < n; ++i) { dl[i] += tl[i]; dr[i] += tr2[i]; }
+                }
+                continue;
+            }
             if (useInserts && chains[(size_t) tr.slot].active())
             {
                 // Insert path (DAW-C8): pan, then the insert chain (pre-fader), then the fader gain.
@@ -692,10 +871,11 @@ private:
         }
     }
 
-    void renderSegment (float* L, float* R, int n)
+    void renderSegment (float* L, float* R, int n, int64_t outputSample)
     {
         std::memset (L, 0, sizeof (float) * (size_t) n);
         std::memset (R, 0, sizeof (float) * (size_t) n);
+        prepareMonoSources (n, outputSample);
         Targets tg;
         computeTargets (tg);
         for (int i = 0; i < kMaxTracks; ++i)
@@ -765,7 +945,7 @@ private:
             if (pendingCount > 0) seg = (int) std::min<int64_t> (seg, pending[0].at - (clockPos + done));
             if (playing && loopOn && loopEnd > loopStart) seg = (int) std::min<int64_t> (seg, loopEnd - playhead);
             if (seg < 1) seg = 1; // cannot happen (due commands were applied), kept as a guard against an endless loop
-            renderSegment (L + done, R + done, seg);
+            renderSegment (L + done, R + done, seg, clockPos + done);
             done += seg;
         }
         clockPos += n;
@@ -777,12 +957,26 @@ private:
 // ---------------------------------------------------------------------------------------------------------------
 // Control side: builds graphs, assigns parameter slots, sends commands, frees graphs the audio thread is done with.
 // All methods are for the control thread only.
+struct SendSpec
+{
+    std::string to; // track id (an aux return or bus)
+    float level = 1.0f; // linear, 0..kMaxGain
+    bool post = false;
+};
+
 struct TrackSpec
 {
+    // DAW-CARRY-2b routing. The tracks of a GraphSpec must be in mix order (a track after every track that feeds it).
+    std::string outTo;      // "" = master, otherwise the id of a later track (group bus / aux return)
+    bool noOutput = false;  // folder: renders nothing to the mix itself
+    bool invert = false;    // polarity
+    float folderGain = 1.0f; // product of the folder ancestors' gains
+    std::vector<SendSpec> sends;
     std::string id;
     float gain = 1.0f, pan = 0.0f;
     bool mute = false, solo = false;
     std::vector<Clip> clips;
+    std::shared_ptr<MonoSource> instrument; // opt-in only; never shared across Engines/offline renders
 };
 
 struct GraphSpec
@@ -821,6 +1015,14 @@ public:
         {
             auto& t = spec.tracks[i];
             if (t.id.empty() || t.id.size() > 128) return "bad track id";
+            if (t.instrument)
+            {
+                if (engine.monoSourceOwner() == 0) return "instrument sources unavailable";
+                if (t.instrument->ownerToken != engine.monoSourceOwner()) return "foreign instrument source owner";
+                if (! std::isfinite (t.instrument->preparedSampleRate) || t.instrument->preparedSampleRate != engine.sampleRate()) return "instrument sample rate mismatch";
+                for (size_t j = 0; j < i; ++j)
+                    if (spec.tracks[j].instrument.get() == t.instrument.get()) return "duplicate instrument source";
+            }
             for (size_t j = 0; j < i; ++j)
                 if (spec.tracks[j].id == t.id) return "duplicate track id";
             if (! (t.gain >= 0.0f && t.gain <= kMaxGain)) return "gain out of range";
@@ -845,6 +1047,48 @@ public:
         }
         if (clips > (size_t) kMaxClipsTotal) return "too many clips";
         if (atSample > kMaxSample) return "sample position out of range";
+
+        // Routing: every target exists and comes LATER in the list, so the graph is acyclic by construction and one pass
+        // renders sources before the buses they feed. A cycle never reaches the audio thread.
+        std::vector<Track> routing (spec.tracks.size());
+        auto indexOf = [&] (const std::string& id) -> int
+        {
+            for (size_t j = 0; j < spec.tracks.size(); ++j)
+                if (spec.tracks[j].id == id) return (int) j;
+            return -1;
+        };
+        for (size_t i = 0; i < spec.tracks.size(); ++i)
+        {
+            auto& t = spec.tracks[i];
+            auto& r = routing[i];
+            if (! (t.folderGain >= 0.0f && t.folderGain <= kMaxGain)) return "folder gain out of range";
+            if (t.sends.size() > (size_t) kMaxSendsPerTrack) return "too many sends";
+            r.invert = t.invert;
+            r.folderGain = t.folderGain;
+            if (t.noOutput) r.outTo = -2;
+            else if (! t.outTo.empty())
+            {
+                const int to = indexOf (t.outTo);
+                if (to < 0) return "unknown output target";
+                if (to <= (int) i) return "routing cycle or tracks not in mix order";
+                r.outTo = to;
+            }
+            for (auto& sd : t.sends)
+            {
+                const int to = indexOf (sd.to);
+                if (to < 0) return "unknown send target";
+                if (to <= (int) i) return "routing cycle or tracks not in mix order";
+                if (! (sd.level >= 0.0f && sd.level <= kMaxGain)) return "send level out of range";
+                r.sends.push_back (SendTap { to, sd.level, sd.post });
+            }
+        }
+        for (auto& r : routing)
+        {
+            if (r.outTo >= 0) routing[(size_t) r.outTo].hasInput = true;
+            for (auto& sd : r.sends) routing[(size_t) sd.to].hasInput = true;
+        }
+        for (auto& r : routing)
+            r.routed = r.outTo != -1 || r.invert || r.hasInput || r.folderGain != 1.0f || ! r.sends.empty();
 
         // Slot assignment: a track keeps its slot (and its smoothing state) across swaps.
         std::vector<std::pair<std::string, int>> next;
@@ -882,6 +1126,13 @@ public:
         {
             Track t;
             t.slot = next[i].second;
+            t.instrument = spec.tracks[i].instrument;
+            t.outTo = routing[i].outTo;
+            t.invert = routing[i].invert;
+            t.hasInput = routing[i].hasInput;
+            t.routed = routing[i].routed;
+            t.folderGain = routing[i].folderGain;
+            t.sends = routing[i].sends;
             t.clips = spec.tracks[i].clips;
             // A handle that is not loaded (media missing, or not streamed yet) leaves buf null: the clip is silent, not an error.
             if (store != nullptr)

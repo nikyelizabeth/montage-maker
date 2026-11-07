@@ -6,7 +6,7 @@
 // No Electron imports (tests run it directly). No migration exists yet: DATA_VERSION 1 is the baseline of every current folder.
 import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rm } from 'node:fs/promises'
 import path from 'node:path'
 import { writeAtomic } from './atomic'
 
@@ -85,7 +85,8 @@ async function makeBackup(dir: string, backupDir: string, files: string[]): Prom
     }
     const bytes = await readFile(live)
     await mkdir(path.dirname(path.join(backupDir, name)), { recursive: true })
-    await writeFile(path.join(backupDir, name), bytes)
+    // Atomic and fsynced: the manifest below vouches for these bytes, so a power cut must not leave it pointing at short copies (RH-1).
+    await writeAtomic(path.join(backupDir, name), bytes)
     manifest.files.push({ name, existed: true, sha256: sha(bytes), size: bytes.length })
   }
   await writeAtomic(path.join(backupDir, 'manifest.json'), JSON.stringify(manifest, null, 2))

@@ -9,6 +9,7 @@
 // The old clips' sources stay in the project (undo restores everything; the source list is pruned only by the user).
 import type { MusicClip, MusicCommand, MusicSection, MusicTrack } from './model'
 import type { MusicSource } from './sources'
+import type { InstrumentScore } from './instrumentScore'
 
 export type DerivedOp = 'reverse' | 'consolidate' | 'bounce'
 
@@ -22,6 +23,10 @@ export interface DerivedPlan {
   clipIds: string[]
   /** Name for the new source and clip. */
   name: string
+  /** Instrument bounce/freeze (DAW-D9 cp7): the MIDI score the offline renderer plays; absent for audio plans. */
+  instruments?: InstrumentScore
+  /** Freeze: this instrument track is muted in the same undo step as the new audio is added. */
+  muteTrackId?: string
 }
 
 export type DerivedPlanResult = { ok: true; plan: DerivedPlan } | { ok: false; reason: string }
@@ -83,7 +88,8 @@ export function derivedCommands(section: MusicSection, plan: DerivedPlan, made: 
     if (!made.newTrackId) return { reason: 'A bounce needs a new track.' }
     commands.push({ op: 'addTrack', id: made.newTrackId, name: plan.name })
     commands.push({ op: 'addClip', trackId: made.newTrackId, source: made.source, clip: { id: made.clipId, media, sourceStart: 0, length, start: plan.startSample, anchor: 'absolute' } })
-    return { op: 'batch', label: 'Bounce', commands }
+    if (plan.muteTrackId) commands.push({ op: 'setTrack', id: plan.muteTrackId, mute: true })
+    return { op: 'batch', label: plan.muteTrackId ? 'Freeze track' : 'Bounce', commands }
   }
   for (const id of plan.clipIds) commands.push({ op: 'removeClip', id })
   const clip = plan.op === 'reverse'

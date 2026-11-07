@@ -137,3 +137,27 @@ Deterministic ops: tiled vs untiled reference max channel diff <= 1/255 (8-bit) 
 
 ## Suite-first order (owner 2026-11-06, OWNER-REORDER-2026-11-06.txt)
 Shared foundations are built once for the whole suite and must expose suite-wide interfaces from the start: colour (1.6.13), effects (1.6.14) and compositing (1.6.15) serve Video, Image Studio and Live Studio; the capture engine (1.6.12) serves Capture, Library and Live Studio; the AI foundation + analysis cache (1.6.11) serves every studio; Documents (1.6.10) serves lyrics, scripts, captions and the teleprompter. 1.6.16 is a no-new-features stabilization release.
+
+## Web readiness (owner 2026-11-06 03:46: the suite will likely become web-hosted later, e.g. on AWS; FP-34)
+Cheap rules for all new work so a later web edition is possible without a rewrite (no web work is scheduled now):
+- Keep product logic (models, operations, render plans, timelines, mixer graph descriptions, documents) in pure shared TypeScript with no Electron/Node imports; Electron-only code stays behind interfaces.
+- Platform services behind interfaces: storage/files, crypto + key storage (OS keyring today; a web edition needs client-side/end-to-end encryption so a server never sees protected content), job execution (local today; remote render workers later), capture, audio/MIDI devices, notifications, updater.
+- IPC calls are typed request/response contracts (serialisable, versioned) so they could run over a network transport later; no passing live objects or file handles through product logic.
+- Render plan IR and the job queue stay executor-agnostic (local FFmpeg/GPU today; a cloud worker could execute the same plan later).
+- Media references are ids + resolvers, never raw absolute paths inside product logic.
+- Native-only capabilities (JUCE real-time audio service, VST3/OpenFX plugin hosting, low-latency monitoring, desktop capture, local AI runtimes) are declared as capabilities with "desktop only" status, so a web edition can show a reduced or companion-app mode honestly.
+- Document model changes keep collaboration possible later (stable ids, operation-based edits), without building collaboration now.
+
+### Web + desktop direction (owner 2026-11-06 03:49: "web based plus desktop")
+Target model (not scheduled; after 1.0): one shared core, two front ends.
+- Desktop app: the full product (native audio engine, plugins, capture, local AI, offline), as today.
+- Web app: hosted UI built from the same React/shared code; cloud services for accounts, sync, sharing/review, storage and render workers.
+- Desktop as companion: when installed, the web app can use the local engine (real-time audio, VST3, capture, local AI, local files) through a paired, authenticated, origin-checked local channel (explicit user pairing, per-capability permission, no open localhost API).
+- Same project format and ids on both; sync is operation-based so offline desktop edits merge later.
+- E2E storage is the protected-content default: long-lived keys stay on user devices and the server stores ciphertext only. A separately authorized cloud job may receive only short-lived scoped job keys; that processing is never labelled end-to-end encrypted.
+Rule for new work now: keep every feature runnable through the shared core + platform interfaces above, and mark which capabilities need the desktop/companion.
+
+RH-3 is specified in [Cloud processing and encryption model](../adr/2026-11-06-cloud-processing-encryption-model.md): **E2E storage** processes on user devices; **Authorized cloud processing** needs explicit per-job protected-profile consent, isolated workers, policy-verified attestation where required, minimal inputs, encrypted output, expiring keys and an audit record; **Standard cloud** is non-protected only and labelled **not end-to-end**. Refuse unsupported protected processing rather than weaken policy. Web implementation, provider purchases, migration and security claims remain gated; FP-34 is unscheduled after 1.0.
+
+## Target architecture (owner-approved 2026-11-06 04:28) - see ARCHITECTURE-TARGET-2026-11-06.md
+That file is authoritative for the 12-part target, the status categories (TARGET / APPROVED IMPLEMENTATION / EXPERIMENT / PRODUCTION MIGRATION), the safeguards S1-S3 and the gates G-DATA, G-MIGRATE, G-MEDIA, G-GPU. Corrections to earlier wording: WebGPU means tested visual equivalence within tolerances, not identical output; OpenColorIO is the core of colour management, not all of it; shared memory does not imply zero-copy GPU transfer; an operation log is a basis for collaboration, not a solution; SQLCipher protects only the database, so blobs, temp files, indexes, backups and keys need their own model.

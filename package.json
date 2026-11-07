@@ -1,6 +1,6 @@
 {
   "name": "montage-maker",
-  "version": "1.6.6",
+  "version": "1.6.7",
   "description": "Desktop app for making compilation/montage videos from photos, gifs, videos and music",
   "main": "out/main/index.js",
   "scripts": {
@@ -9,13 +9,31 @@
     "start": "electron-vite preview",
     "typecheck": "tsc --noEmit",
     "check:tokens": "node scripts/check-no-tokens.mjs out package.json",
-    "test": "node --import ./test/ts-hooks.mjs --test --test-timeout=60000 test/*.test.ts",
+    "test": "node --import ./test/ts-hooks.mjs --test --test-timeout=60000 --test-concurrency=8 test/*.test.ts",
+    "test:changed": "node scripts/test-changed.mjs",
+    "drill:crash": "node --import ./test/ts-hooks.mjs scripts/drill/run.ts",
+    "drill:restore": "node --import ./test/ts-hooks.mjs --test test/restoreDrill.test.ts",
+    "help:shot": "node scripts/copy-help-shot.mjs",
     "build:native": "node scripts/build-native.mjs",
-    "test:native": "node --import ./test/ts-hooks.mjs --test --test-timeout=60000 test/native/audioServiceNative.test.ts test/native/audioEngineNative.test.ts test/native/audioServiceV2.test.ts test/native/audioClipNative.test.ts test/native/audioPlaybackNative.test.ts test/native/audioBusyProtectedNative.test.ts",
+    "test:repeat": "node scripts/repeat-test.mjs",
+    "test:native":"node --import ./test/ts-hooks.mjs --test --test-timeout=60000 test/native/audioServiceNative.test.ts test/native/audioEngineNative.test.ts test/native/audioServiceV2.test.ts test/native/audioClipNative.test.ts test/native/audioPlaybackNative.test.ts test/native/audioBusyProtectedNative.test.ts",
     "test:rt": "native\\audio-service\\build\\Release\\mm-rt-test.exe",
     "soak:rt": "native\\audio-service\\build\\Release\\mm-rt-test.exe soak 60",
     "dist": "node scripts/dist.mjs dev",
-    "dist:stable": "node scripts/dist.mjs stable"
+    "dist:stable": "node scripts/dist.mjs stable",
+    "lint:boundaries": "node scripts/check-boundaries.mjs",
+    "docs:map": "node scripts/docs-map.mjs",
+    "docs:map:check": "node scripts/docs-map.mjs --check",
+    "audit:release": "node scripts/audit-release.mjs",
+    "sbom": "node scripts/sbom.mjs",
+    "bench:budgets":"node scripts/bench-budgets.mjs",
+    "bench:distsize": "node scripts/bench/dist-size.mjs",
+    "bench:coldstart":"node scripts/bench/coldstart.mjs",
+    "deps:outdated": "npm outdated --json || exit 0",
+    "health:metrics": "node scripts/health/metrics.mjs",
+    "health:check": "node scripts/health/check.mjs",
+    "docs:copy-instrument-shots": "node -e \"const f=require('fs');const s='planning/app/shots/codex-instrument-';const d='docs/help/music/images/';f.copyFileSync(s+'picker-1280x800.png',d+'instrument-picker.png');f.copyFileSync(s+'bounce-1280x800.png',d+'instrument-bounce.png')\"",
+    "verify:dev": "node scripts/verify-dev-env.mjs"
   },
   "build": {
     "appId": "com.montagemaker.app",
@@ -79,13 +97,14 @@
     "@types/node": "^26.6.6",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^6.1.2",
-    "electron": "^45.1.0",
+    "@vitejs/plugin-react": "^6.2.1",
+    "electron": "^45.2.3",
     "electron-builder": "^26.18.0",
     "electron-vite": "^6.0.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "typescript": "^7.0.2",
-    "vite": "^8.3.5"
+    "vite": "^8.3.6",
+    "@babel/parser": "7.29.12"
   }
 }

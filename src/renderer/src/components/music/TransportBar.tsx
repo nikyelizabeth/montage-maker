@@ -1,4 +1,7 @@
-import { useEffect, useState, type MouseEvent } from 'react'
+import { useEffect, useRef, useState, type MouseEvent } from 'react'
+import type { MusicCommand } from '../../../../shared/music/model'
+import { musicCommand } from '../../store/musicEdits'
+import { useMusicSelection } from '../../store/musicSelection'
 import { validateTransportState, type TransportState } from '../../../../shared/audioProtocol'
 import { commitMusicLoop, locateMusic, setMusicPlayhead, setMusicPlaying, useMusicLoop, useMusicPlayhead, validLoop } from '../../store/musicTransport'
 import { rulerSample, WINDOW_SECONDS, type LoopRange } from '../../../../shared/audioPlayback'
@@ -28,14 +31,24 @@ export function formatPosition(samples: number, sampleRate: number): string {
 
 const validRange = validLoop
 
-export function TransportBar({ sampleRate, engineReady }: { sampleRate: number; engineReady: boolean }): React.JSX.Element {
+type MidiReply = { ok: boolean; error?: string; placement?: { command: MusicCommand } }
+const midiCapture = (request: unknown): Promise<MidiReply> => (window.api.audio.midiCapture(request) as Promise<MidiReply>)
+
+/** `midiTrackIds`: MIDI/instrument tracks of the open project. Recording needs exactly one of them selected; main resolves
+ * everything else (inputs, tempo, punch, protection) and returns only the finished take as one command (one undo step). */
+export function TransportBar({ sampleRate, engineReady, midiTrackIds = [] }: { sampleRate: number; engineReady: boolean; midiTrackIds?: readonly string[] }): React.JSX.Element {
   const st = useTransportState()
+  const selected = useMusicSelection().track
+  const [recording, setRecording] = useState(false)
+  const finishing = useRef(false)
   const loop = useMusicLoop()
   const held = useMusicPlayhead()
   const [error, setError] = useState<string | null>(null)
   const rate = st?.sampleRate || sampleRate
   const reported = st ? Math.max(0, st.samplePosition - st.outputLatencySamples) : 0
   const playing = st?.playing === true
+  const playingRef = useRef(false)
+  playingRef.current = playing
   // transportState is sent only while playing: when stopped, the bar shows the position the user last set (locate or stop).
   const position = playing ? reported : held
   useEffect(() => {
@@ -45,6 +58,11 @@ export function TransportBar({ sampleRate, engineReady }: { sampleRate: number; 
     setMusicPlaying(playing)
     return () => setMusicPlaying(false)
   }, [playing])
+
+  useEffect(() => window.api.audio.playback.onInstrumentNotice((n) => {
+    const m = (n as { message?: unknown } | null)?.message
+    setError(typeof m === 'string' && m ? `Playback stopped: ${m}` : 'Playback stopped: the instrument failed.')
+  }), [])
 
   const act = (p: Promise<unknown>, onOk?: () => void): void => {
     void (p as Promise<Reply | undefined>).then((r) => {
@@ -57,8 +75,77 @@ export function TransportBar({ sampleRate, engineReady }: { sampleRate: number; 
   const play = (): void => act(window.api.audio.playback.transport({ action: 'play' }))
   const stop = (): void => {
     setMusicPlayhead(reported)
+    if (recording) return void finishTake()
     act(window.api.audio.playback.transport({ action: 'stop' }))
   }
+  const canRecord = engineReady && !recording && selected !== null && midiTrackIds.includes(selected)
+  const record = async (): Promise<void> => {
+    if (!canRecord || selected === null) return
+    setError(null)
+    const armed = await midiCapture({ action: 'arm', trackIds: [selected] })
+    if (!armed.ok) return setError(armed.error ?? 'Could not arm the track.')
+    if (!playing) {
+      const p = (await window.api.audio.playback.transport({ action: 'play' })) as Reply | undefined
+      if (p && p.ok === false) return setError(p.error ?? 'The audio engine did not answer.')
+      // Main learns that the transport runs from the engine's first transport report, not from the play reply.
+      for (let waited = 0; !playingRef.current && waited < 3000; waited += 50) await new Promise((r) => setTimeout(r, 50))
+      if (!playingRef.current) return setError('Playback did not start, so recording was not started.')
+    }
+    const started = await midiCapture({ action: 'start' })
+    if (!started.ok) {
+      await midiCapture({ action: 'disarm', trackIds: [selected] })
+      return setError(started.error ?? 'Recording could not start.')
+    }
+    setRecording(true)
+  }
+  /** Ends the take, stops the transport, then places the take as ONE project edit. A refused placement keeps the take on disk. */
+  const finishTake = async (): Promise<void> => {
+    if (finishing.current) return
+    finishing.current = true
+    try { await finishTakeOnce() } finally { finishing.current = false }
+  }
+  const finishTakeOnce = async (): Promise<void> => {
+    const track = selected
+    const stopped = await midiCapture({ action: 'stop' })
+    setRecording(false)
+    await window.api.audio.playback.transport({ action: 'stop' })
+    if (track) await midiCapture({ action: 'disarm', trackIds: [track] })
+    if (!stopped.ok) return setError(stopped.error ?? 'Recording stopped with a problem; the take was kept for recovery.')
+    const placed = await midiCapture({ action: 'place' })
+    if (!placed.ok || !placed.placement) return setError(placed.error ?? 'The MIDI take was kept but not placed.')
+    const refused = musicCommand(placed.placement.command)
+    if (refused) setError(`The MIDI take was kept but not placed: ${refused}`)
+  }
+  // Finished takes left by a crash/restart: offered on open, placed only when the person asks (one undo step each). Nothing is deleted.
+  const [recoverable, setRecoverable] = useState<string[]>([])
+  useEffect(() => {
+    if (midiTrackIds.length === 0) return
+    let live = true
+    const scan = (): void => {
+      void midiCapture({ action: 'unplaced' }).then((r) => {
+        const list = (r as { unplaced?: { id: string; complete: boolean; locked: boolean }[] }).unplaced
+        if (live && r.ok && Array.isArray(list)) setRecoverable(list.filter((t) => t.complete && !t.locked).map((t) => t.id))
+      }).catch(() => undefined)
+    }
+    scan()
+    window.addEventListener('mm:midi-project-changed', scan)
+    return () => { live = false; window.removeEventListener('mm:midi-project-changed', scan) }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [midiTrackIds.length > 0])
+  const placeRecovered = async (): Promise<void> => {
+    const [id, ...rest] = recoverable
+    if (!id) return
+    const placed = await midiCapture({ action: 'placeRecovered', id })
+    setRecoverable(rest)
+    if (!placed.ok || !placed.placement) return setError(placed.error ?? 'The MIDI recording was kept but not placed.')
+    const refused = musicCommand(placed.placement.command)
+    if (refused) setError(`The MIDI recording was kept but not placed: ${refused}`)
+  }
+  // A take that the engine ended (stopped playback, lock, device loss) leaves the bar in sync.
+  useEffect(() => {
+    if (recording && !playing && st !== null) void finishTake()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [playing])
 
   const commitLoop = (next: LoopRange): void => void commitMusicLoop(next).then(setError)
   const setLoopIn = (): void => {
@@ -93,8 +180,12 @@ export function TransportBar({ sampleRate, engineReady }: { sampleRate: number; 
         <button type="button" data-testid="transport-play" disabled={!engineReady || playing} onClick={play} title="Play">
           ▶
         </button>
-        <button type="button" data-testid="transport-stop" disabled={!engineReady || !playing} onClick={stop} title="Stop">
+        <button type="button" data-testid="transport-stop" disabled={!engineReady || !(playing || recording)} onClick={stop} title="Stop">
           ■
+        </button>
+        <button type="button" data-testid="transport-record-midi" aria-pressed={recording} disabled={!canRecord} onClick={() => void record()}
+          title={canRecord ? 'Record MIDI on the selected track' : 'Select one MIDI or instrument track to record'}>
+          ● Record MIDI
         </button>
         <span className="transport-time" data-testid="transport-time">
           {formatPosition(position, rate)}
@@ -115,6 +206,13 @@ export function TransportBar({ sampleRate, engineReady }: { sampleRate: number; 
           Loop {loop.enabled ? 'on' : 'off'}
         </button>
       </div>
+      {recoverable.length > 0 && (
+        <div className="transport-notice" role="status" data-testid="midi-recovery">
+          <span>{recoverable.length === 1 ? 'A finished MIDI recording from an earlier session was not placed.' : `${recoverable.length} finished MIDI recordings from earlier sessions were not placed.`}</span>
+          <button type="button" data-testid="midi-recovery-place" onClick={() => void placeRecovered()}>Place it</button>
+          <button type="button" data-testid="midi-recovery-dismiss" onClick={() => setRecoverable([])}>Not now</button>
+        </div>
+      )}
       {error && (
         <div className="transport-error" role="alert" data-testid="transport-error">
           {error}

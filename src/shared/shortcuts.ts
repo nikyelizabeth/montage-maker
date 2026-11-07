@@ -20,6 +20,7 @@ export interface ShortcutEntry {
 
 /** A key's scope is live in this workspace; in Combined Studio the side that has focus decides (default: video). */
 export function scopeActive(scope: ShortcutScope, studio: WorkspaceMode, focus: 'video' | 'music' = 'video'): boolean {
+  if (scope === 'piano') return false // Only the focused piano component handles these, never global dispatch.
   if (scope === 'global') return true
   return studio === 'combined' ? scope === focus : scope === studio
 }

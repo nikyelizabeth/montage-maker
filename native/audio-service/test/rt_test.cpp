@@ -2,6 +2,7 @@
 //   mm-rt-test.exe            runs every test, exit code 0 = all passed
 //   mm-rt-test.exe soak <s>   paced run of <s> seconds at 4 buffer sizes; prints xrun (deadline miss) and CPU numbers
 // A global operator new counts allocations made while a "real-time" guard is active: render() must make none.
+#include "../src/OfflineRender.h"
 #include "../src/RtEngine.h"
 
 #include <chrono>
@@ -401,6 +402,207 @@ static void testClockSnap()
     CHECK (snap.read (p, t, pl) && t == p * 1000, "final snapshot consistent");
 }
 
+static void testStopSupersedesFuturePlay()
+{
+    std::printf ("immediate stop cancels older scheduled starts; later play and timed stop survive\n");
+    for (int bs : kSizes)
+    {
+        Engine e; Controller c (e);
+        GraphSpec g; g.tracks.push_back (track ("a", 1.0f, 0.0f, { dc (0, 20000, 0.1f) }));
+        c.setGraph (g);
+        c.play (960);
+        renderAll (e, 64, 64); // Start is already in the RT pending list.
+        c.stop();
+        const long before = gAllocs.load();
+        auto o = renderAll (e, 2048, bs);
+        CHECK (! e.stats().playing, "stop must not be undone by the pending Play");
+        CHECK (std::all_of (o.l.begin(), o.l.end(), [] (float v) { return v == 0.0f; }), "no sound after cancelled start");
+        CHECK (gAllocs.load() == before, "superseding Play allocates nothing on RT");
+        c.play(); renderAll (e, 64, 64);
+        CHECK (e.stats().playing, "a later explicit Play remains valid");
+        c.stop(); c.play(); renderAll (e, 64, 64);
+        CHECK (e.stats().playing, "FIFO stop then play in one drain preserves later Play");
+        c.stop(); renderAll (e, 64, 64);
+        const auto now = e.stats().clock;
+        c.play (now + 960); c.stop (now + 480);
+        renderAll (e, 2048, bs);
+        CHECK (e.stats().playing, "timed Stop preserves an intentionally later timed Play");
+    }
+}
+
+// ---- DAW-CARRY-2b: buses, aux returns, pre/post sends, polarity, folder gain; cycles refused before the audio thread ----
+static bool closeTo (float a, float b) { return std::abs (a - b) < 1.0e-5f; }
+
+// Renders 1024 frames from sample 0 and returns the L/R pair at frame 700 (all sources are constant DC, so every frame agrees).
+static bool routedLevels (const GraphSpec& g, float& l, float& r, std::string* err = nullptr)
+{
+    Engine e; e.setSampleRate (48000.0);
+    Controller c (e);
+    const std::string s = c.setGraph (g);
+    if (err != nullptr) *err = s;
+    if (! s.empty()) return false;
+    c.play (0);
+    Out o = renderAll (e, 1024, 256);
+    l = o.l[700]; r = o.r[700];
+    return true;
+}
+
+static void testRouting()
+{
+    std::printf ("routing: bus, aux return, pre/post send, polarity, folder gain, cycles\n");
+    const float c0 = 0.5f * 0.70710678f; // a centred DC 0.5 source after the constant-power pan
+    float l = 0, r = 0;
+    auto src = [] (const char* id, float gain) { return track (id, gain, 0.0f, { dc (0, 100000, 0.5f) }); };
+
+    { // track -> bus -> master
+        GraphSpec g; auto a = src ("a", 1.0f); a.outTo = "bus"; g.tracks.push_back (a); g.tracks.push_back (track ("bus", 0.5f, 0.0f, {}));
+        CHECK (routedLevels (g, l, r), "bus graph");
+        CHECK (closeTo (l, c0 * 0.5f) && closeTo (r, c0 * 0.5f), "track -> bus(0.5) -> master");
+    }
+    { // pre-fader send: independent of the fader (track fader 0.5, send 0.5, aux unity), plus the direct path
+        GraphSpec g; auto a = src ("a", 0.5f); a.sends.push_back ({ "aux", 0.5f, false }); g.tracks.push_back (a); g.tracks.push_back (track ("aux", 1.0f, 0.0f, {}));
+        CHECK (routedLevels (g, l, r), "pre send graph");
+        CHECK (closeTo (l, c0 * 0.5f + c0 * 0.5f) && closeTo (r, l), "pre send: direct 0.5 + tap 0.5 of the unfadered signal");
+    }
+    { // post-fader send follows the fader
+        GraphSpec g; auto a = src ("a", 0.5f); a.sends.push_back ({ "aux", 0.5f, true }); g.tracks.push_back (a); g.tracks.push_back (track ("aux", 1.0f, 0.0f, {}));
+        CHECK (routedLevels (g, l, r), "post send graph");
+        CHECK (closeTo (l, c0 * 0.5f + c0 * 0.25f), "post send: direct 0.5 + tap 0.5 x 0.5");
+    }
+    { // output to the aux only (no direct path) through a muted source: silent; a muted source's pre send is silent too
+        GraphSpec g; auto a = track ("a", 1.0f, 0.0f, { dc (0, 100000, 0.5f) }, true); a.sends.push_back ({ "aux", 1.0f, false }); g.tracks.push_back (a); g.tracks.push_back (track ("aux", 1.0f, 0.0f, {}));
+        CHECK (routedLevels (g, l, r) && closeTo (l, 0.0f) && closeTo (r, 0.0f), "muted source: neither direct nor pre send is audible");
+    }
+    { // polarity
+        GraphSpec g; auto a = src ("a", 1.0f); a.invert = true; g.tracks.push_back (a);
+        CHECK (routedLevels (g, l, r) && closeTo (l, -c0) && closeTo (r, -c0), "inverted polarity");
+    }
+    { // polarity cancels against a normal copy through a bus
+        GraphSpec g; auto a = src ("a", 1.0f); a.outTo = "bus"; auto b = src ("b", 1.0f); b.outTo = "bus"; b.invert = true;
+        g.tracks.push_back (a); g.tracks.push_back (b); g.tracks.push_back (track ("bus", 1.0f, 0.0f, {}));
+        CHECK (routedLevels (g, l, r) && closeTo (l, 0.0f) && closeTo (r, 0.0f), "a + inverted b cancel at the bus");
+    }
+    { // folder gain scales the child; a folder has no output of its own
+        GraphSpec g; auto a = src ("a", 1.0f); a.folderGain = 0.5f; auto f = track ("folder", 1.0f, 0.0f, {}); f.noOutput = true;
+        g.tracks.push_back (a); g.tracks.push_back (f);
+        CHECK (routedLevels (g, l, r) && closeTo (l, c0 * 0.5f), "folder gain 0.5");
+    }
+    { // channels are not swapped or dropped: hard right through a bus
+        GraphSpec g; auto a = track ("a", 1.0f, 1.0f, { dc (0, 100000, 0.5f) }); a.outTo = "bus"; g.tracks.push_back (a); g.tracks.push_back (track ("bus", 1.0f, 0.0f, {}));
+        CHECK (routedLevels (g, l, r) && closeTo (l, 0.0f) && closeTo (r, 0.5f), "hard-right source stays right through a bus");
+    }
+    { // cycles, self loops, unknown targets and a wrong order are refused by setGraph; the running graph stays
+        std::string err;
+        GraphSpec g; auto a = src ("a", 1.0f); a.outTo = "b"; auto b = src ("b", 1.0f); b.outTo = "a"; g.tracks.push_back (a); g.tracks.push_back (b);
+        CHECK (! routedLevels (g, l, r, &err) && ! err.empty(), "output cycle refused");
+        GraphSpec s1; auto x = src ("x", 1.0f); x.sends.push_back ({ "x", 1.0f, false }); s1.tracks.push_back (x);
+        CHECK (! routedLevels (s1, l, r, &err) && ! err.empty(), "send to itself refused");
+        GraphSpec s2; auto y = src ("y", 1.0f); y.outTo = "nowhere"; s2.tracks.push_back (y);
+        CHECK (! routedLevels (s2, l, r, &err) && ! err.empty(), "unknown output target refused");
+        GraphSpec s3; auto p = src ("p", 1.0f); p.outTo = "q"; s3.tracks.push_back (track ("q", 1.0f, 0.0f, {})); s3.tracks.push_back (p);
+        CHECK (! routedLevels (s3, l, r, &err) && ! err.empty(), "target before its source (not in mix order) refused");
+        Engine e; e.setSampleRate (48000.0); Controller c (e);
+        CHECK (c.setGraph (fixtureGraph()).empty(), "good graph");
+        const auto swapsBefore = e.stats().swaps;
+        CHECK (! c.setGraph (g).empty(), "cycle refused on a live controller");
+        CHECK (e.stats().swaps == swapsBefore, "refused graph never reached the engine");
+    }
+    { // no allocation while rendering a routed graph, with a swap crossfade
+        Engine e; e.setSampleRate (48000.0); Controller c (e);
+        GraphSpec g; auto a = src ("a", 1.0f); a.outTo = "bus"; a.sends.push_back ({ "aux", 0.3f, true }); g.tracks.push_back (a);
+        g.tracks.push_back (track ("bus", 1.0f, 0.0f, {})); g.tracks.push_back (track ("aux", 1.0f, 0.0f, {}));
+        c.setGraph (g); c.play (0);
+        const long before = gAllocs.load();
+        renderAll (e, 4096, 128, [&] (int f) { if (f == 1024) c.setGraph (g); });
+        CHECK (gAllocs.load() == before, "routed render allocates nothing on the audio thread");
+    }
+}
+
+// DAW-CARRY-2b cp2: the offline render and the real-time engine agree on a routed fixture (bus, aux, pre/post send, polarity).
+static void testRoutingOfflineParity()
+{
+    std::printf("routing: offline render equals the real-time engine on a routed fixture\n");
+    GraphSpec g;
+    g.master = 0.9f;
+    auto a = track ("a", 0.8f, -0.5f, { sine (0, 30000, 440.0f, 0.5f) }); a.outTo = "bus"; a.sends.push_back ({ "aux", 0.4f, false });
+    auto b = track ("b", 0.6f, 0.3f, { sine (2000, 30000, 330.0f, 0.4f) }); b.outTo = "bus"; b.invert = true; b.sends.push_back ({ "aux", 0.25f, true });
+    auto c = track ("c", 1.0f, 0.0f, { sine (0, 30000, 1000.0f, 0.2f) }); c.folderGain = 0.5f;
+    g.tracks.push_back (a); g.tracks.push_back (b); g.tracks.push_back (c);
+    g.tracks.push_back (track ("bus", 0.7f, 0.0f, {})); g.tracks.push_back (track ("aux", 0.9f, 0.0f, {}));
+    const int frames = 24000;
+
+    Engine e; e.setSampleRate (48000.0); Controller ctl (e);
+    CHECK (ctl.setGraph (g).empty(), "routed fixture accepted");
+    ctl.play (0);
+    const Out rt = renderAll (e, frames, 256);
+    float peak = 0.0f;
+    for (float v : rt.l) peak = std::max (peak, std::fabs (v));
+    CHECK (peak > 0.05f, "fixture is audible");
+
+    OfflineSpec o; o.sampleRate = 48000; o.start = 0; o.length = frames; o.bitDepth = 32;
+    OfflineRender off;
+    ClipStore store;
+    CHECK (off.begin (g, &store, o).empty(), "offline render starts");
+    std::vector<uint8_t> bytes;
+    while (! off.done()) CHECK (off.pull (frames, bytes) > 0, "offline pull");
+    CHECK (bytes.size() == (size_t) frames * 8, "offline byte count");
+    bool exact = bytes.size() == (size_t) frames * 8;
+    for (int i = 0; exact && i < frames; ++i)
+    {
+        float l, r;
+        std::memcpy (&l, bytes.data() + (size_t) i * 8, 4);
+        std::memcpy (&r, bytes.data() + (size_t) i * 8 + 4, 4);
+        if (l != rt.l[(size_t) i] || r != rt.r[(size_t) i]) exact = false;
+    }
+    CHECK (exact, "offline 32-bit samples equal the real-time engine, sample for sample");
+    off.end();
+}
+
+// DAW-CARRY-2b cp3: insert chains on a bus, an aux return and the master take live parameter changes without clicks or allocation.
+static float maxStep (const std::vector<float>& v, size_t from, size_t to)
+{
+    float m = 0.0f;
+    for (size_t i = std::max<size_t> (from, 1); i < to && i < v.size(); ++i) m = std::max (m, std::fabs (v[i] - v[i - 1]));
+    return m;
+}
+
+static void testRoutedInsertUpdates()
+{
+    std::printf ("routing: live insert updates on bus, aux and master are click-free\n");
+    using mmdsp::FxType;
+    auto lowPass = [] (float hz, bool bypass, float mix) {
+        InsertSpec s; s.type = (uint8_t) FxType::LowPass; s.mix = mix; s.bypass = bypass;
+        mmdsp::defaultParams (FxType::LowPass, s.p.data()); s.p[0] = hz; s.p[1] = 48;
+        return s;
+    };
+    GraphSpec g; g.master = 1.0f;
+    auto a = track ("a", 1.0f, 0.0f, { sine (0, 200000, 3000.0f, 0.5f) }); a.outTo = "bus"; a.sends.push_back ({ "aux", 0.5f, true });
+    g.tracks.push_back (a); g.tracks.push_back (track ("bus", 1.0f, 0.0f, {})); g.tracks.push_back (track ("aux", 1.0f, 0.0f, {}));
+    Engine e; e.setSampleRate (48000.0); Controller c (e);
+    CHECK (c.setGraph (g).empty(), "routed graph accepted");
+    CHECK (c.setInsert ("bus", 0, lowPass (20000.0f, false, 1.0f)).empty(), "bus insert");
+    CHECK (c.setInsert ("aux", 0, lowPass (20000.0f, false, 1.0f)).empty(), "aux insert");
+    CHECK (c.setInsert ("@master", 0, lowPass (20000.0f, false, 1.0f)).empty(), "master insert");
+    c.play (0);
+    const long before = gAllocs.load();
+    const Out o = renderAll (e, 48000, 128, [&] (int f) {
+        if (f == 9600) c.setInsert ("bus", 0, lowPass (200.0f, false, 1.0f));
+        if (f == 19200) c.setInsert ("aux", 0, lowPass (200.0f, false, 1.0f));
+        if (f == 28800) c.setInsert ("@master", 0, lowPass (200.0f, false, 0.5f));
+        if (f == 38400) c.setInsert ("bus", 0, lowPass (200.0f, true, 1.0f));
+    });
+    CHECK (gAllocs.load() == before, "insert updates allocate nothing on the audio thread");
+    const float natural = maxStep (o.l, 4800, 9600);
+    CHECK (natural > 0.05f, "source is audible before the updates");
+    // The steepest sample step of the whole run stays within the source's own steepest step: no click at any update.
+    CHECK (maxStep (o.l, 9600, 48000) <= natural * 1.05f, "no click on any live insert update");
+    float tailPeak = 0.0f;
+    for (size_t i = 30000; i < 38000; ++i) tailPeak = std::max (tailPeak, std::fabs (o.l[i]));
+    CHECK (tailPeak < 0.1f, "bus, aux and master low passes take effect");
+    CHECK (c.setInsert ("bus", 3, lowPass (200.0f, false, 2.0f)).size() > 0, "bad dry/wet refused");
+    CHECK (c.setInsert ("nope", 0, lowPass (200.0f, false, 1.0f)).size() > 0, "unknown target refused");
+}
+
 int main (int argc, char** argv)
 {
     if (argc >= 3 && std::string (argv[1]) == "soak") { soak (std::atoi (argv[2])); return 0; }
@@ -414,7 +616,11 @@ int main (int argc, char** argv)
     testGraphRejected();
     testOverrunCounter();
     testNoAllocation();
+    testStopSupersedesFuturePlay();
     testClockSnap();
+    testRouting();
+    testRoutingOfflineParity();
+    testRoutedInsertUpdates();
     std::printf (gFailed == 0 ? "ALL PASSED\n" : "%d FAILED\n", gFailed);
     return gFailed == 0 ? 0 : 1;
 }

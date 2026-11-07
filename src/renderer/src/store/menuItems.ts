@@ -44,6 +44,7 @@ export const LEGACY_MENUS: Readonly<Record<'project' | 'settings' | 'view', Menu
     SEP,
     c('help.setup'),
     c('help.checkUpdates'),
+    c('help.reportProblem'),
     c('help.about')
   ],
   view: [
@@ -74,7 +75,7 @@ export interface AppCommand {
 
 /** Every command id whose handler lives in App.tsx (the rest of COMMANDS are component-local keys). */
 export const APP_COMMAND_IDS: readonly string[] = [
-  'file.home', 'file.new', 'file.open', 'file.newBrowserWindow', 'browser.newPrivateWindow', 'browser.privateToggle', 'browser.history', 'file.save', 'file.saveAs', 'file.rename', 'file.cover', 'file.saveUnencrypted', 'file.export',
+  'file.home', 'file.new', 'file.open', 'file.newBrowserWindow', 'browser.newPrivateWindow', 'browser.privateToggle', 'browser.history', 'file.save', 'file.saveAs', 'file.rename', 'file.cover', 'file.restoreBackup', 'file.saveUnencrypted', 'file.export',
   'project.unlock', 'project.lock', 'project.changePassword', 'project.recovery', 'project.removePassword', 'project.protect', 'project.collect',
   'security.lockNow', 'security.open', 'profile.open', 'security.signOut', 'media.importFiles', 'media.importFolder', 'media.fromLibrary', 'player.openFile', 'player.open', 'help.shortcuts', 'search.open',
   'edit.undo', 'edit.redo', 'prefs.open',
@@ -83,7 +84,7 @@ export const APP_COMMAND_IDS: readonly string[] = [
   'view.focusPreview', 'view.expandSections', 'view.collapseSections', 'view.restoreWorkspace', 'view.mixer', 'section.text', 'section.effects', 'section.notes', 'view.modeQuick', 'view.modeAdvanced',
   'window.dockAll', 'window.monitorsAtOnce', 'window.arrange', 'window.resetPositions', 'window.reset', 'window.rememberPopouts', 'window.savePreset', 'window.managePresets', 'window.restoreDefault',
   'perf.open', 'storage.open', 'ai.openAssistant',
-  'help.tutorial', 'help.setup', 'help.checkUpdates', 'help.about'
+  'help.tutorial', 'help.setup', 'help.checkUpdates', 'help.reportProblem', 'help.about'
 ]
 
 export function platformOf(): AccPlatform {

@@ -6,7 +6,9 @@
 import { buildGraphDescription, type Checked, type GraphDescription, type MusicClipInput } from './audioGraph'
 import type { TransportAction } from './audioProtocol'
 import { dbToGain } from './montage/audio'
-import type { MusicSection } from './music/model'
+import { MASTER_OUTPUT, OUTPUT_TRACK_TYPES, mixAncestors, type MusicSection, type MusicTrack } from './music/model'
+import { defaultLayout, defaultRouting } from './music/channelLayout'
+import { isAudibleInMix, isMutedInMix, mixOrder, trackOutput } from './music/mixer'
 
 export const MAX_IMPORT_ITEMS = 64
 export const MAX_REF_LENGTH = 2048
@@ -45,15 +47,39 @@ export function sectionRefs(section: MusicSection, other: (m: { kind: string; id
  * (not loaded, missing) are left out, so they play silence rather than failing the whole graph. Non-audio tracks carry no clips.
  */
 export function sectionToGraph(section: MusicSection, handleOf: (key: string) => number | undefined): Checked<GraphDescription> {
+  // DAW-CARRY-2b: routing. Tracks go to the engine in mix order (sources before the buses and returns they feed).
+  const order = mixOrder(section)
+  const pos = new Map(order.map((id, i) => [id, i]))
+  const stereo = JSON.stringify(defaultRouting(defaultLayout(), defaultLayout()))
+  const byId = new Map(section.tracks.map((t) => [t.id, t]))
+  for (const t of section.tracks) {
+    const from = pos.get(t.id) ?? 0
+    const targets = [...(OUTPUT_TRACK_TYPES.includes(t.type) && t.output && t.output.to !== MASTER_OUTPUT ? [t.output.to] : []), ...(t.sends ?? []).map((s) => s.to)]
+    if (targets.some((to) => (pos.get(to) ?? -1) <= from)) return { ok: false, error: 'routing contains a cycle or a missing target' }
+    if (t.output && OUTPUT_TRACK_TYPES.includes(t.type) && JSON.stringify(trackOutput(section, t.id).matrix) !== stereo) return { ok: false, error: 'only the stereo output map is supported by the engine' }
+  }
+  const ordered = order.map((id) => byId.get(id)).filter((t): t is MusicTrack => t !== undefined)
   return buildGraphDescription({
     sampleRate: section.sampleRate,
     masterGain: dbToGain(section.master.gainDb),
-    tracks: section.tracks.map((t) => ({
+    tracks: ordered.map((t) => {
+      const folders = mixAncestors(section, t.id).map((a) => byId.get(a)).filter((a): a is MusicTrack => a?.type === 'folder')
+      const folderGain = folders.reduce((g, f) => g * dbToGain(f.gainDb), 1)
+      const to = OUTPUT_TRACK_TYPES.includes(t.type) ? trackOutput(section, t.id).to : MASTER_OUTPUT
+      // Solo/mute are resolved here with the mixer rule (a soloed folder keeps its members audible), so the engine's own solo stays off.
+      // Only audio tracks follow solo; buses and returns follow mute (otherwise soloing a track would silence its own send returns).
+      const audible = t.type === 'audio' ? isAudibleInMix(section, t.id) : !isMutedInMix(section, t.id)
+      return {
       id: t.id,
       gain: dbToGain(t.gainDb),
       pan: t.pan,
-      mute: t.mute,
-      solo: t.solo,
+      mute: !audible,
+      solo: false,
+      ...(to !== MASTER_OUTPUT ? { outputTo: to } : {}),
+      ...(t.type === 'folder' ? { noOutput: true } : {}),
+      ...(t.invert === true ? { invert: true } : {}),
+      ...(folderGain !== 1 ? { folderGain } : {}),
+      ...(t.sends && t.sends.length > 0 ? { sends: t.sends.map((s) => ({ to: s.to, level: dbToGain(s.level), post: s.post })) } : {}),
       clips: t.type !== 'audio'
         ? []
         : (t.clips ?? []).flatMap((c): MusicClipInput[] => {
@@ -73,7 +99,8 @@ export function sectionToGraph(section: MusicSection, handleOf: (key: string) =>
               }
             }]
           })
-    }))
+      }
+    })
   })
 }
 

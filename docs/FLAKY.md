@@ -1,0 +1,77 @@
+# Flaky-test register
+
+Investigate on first observation; target repair within one release. **Never quarantine security, data-integrity, encryption, project-recovery or recording-safety tests.** Preserve logs and actual failures; isolated rerun alone never erases a full-suite failure.
+
+| Test / fixture | First observed | Failure evidence | Owner | Root cause | Fix / target | Validation |
+|---|---|---|---|---|---|---|
+| `test/audioProtected.test.ts` (protected data: never quarantined) | 2026-11-06 D3e (12:01 PT) | Full JS run: 1 fail in this file; isolated 4/4 and an unchanged full retry passed. Also seen at D8a (row below): failure after assertions, EPERM removing an owned TEMP directory. Isolated rerun on this PC (MT-code-health-flaky, 4/4, 443 ms). | Audio lifecycle/QA maintainers | NOT proven; leading hypothesis (code read, not reproduced): the tests `rmSync` their work directory in `finally` while an `EncryptedReader` file handle (tests 3/4: `reader` is never awaited-closed, it relies on the stream closing it) or the peaks `rm(...).catch(()=>{})` stale-entry cleanup in `src/main/audioPeaks.ts` is still in flight; on Windows, under full-suite CPU load plus AV/indexer scans of fresh files, that gives EPERM/EBUSY or a leftover stale file (`readdirSync(plainDir).length === 1`). | Lane A task `3424a` (src/main + test bodies are outside this lane): await `reader.close()`/stream `close` before cleanup, `rmSync(..., { maxRetries, retryDelay })`, assertion messages that print the directory listing. Assertions themselves are NOT weakened. | After 3424a: audioProtected run 20x sequentially and once under load (`npm test`); this row stays open until a clean full run series. |
+| Native `test/native/audioServiceNative.test.ts` WASAPI device-list assertion | 2026-11-06 D3c (08:27 PT) | Full native suite 44/45 once on the device-list assertion (`ctl.devices('wasapi-shared')` / `assert.ok(l.ok)` area); isolated test and unchanged full rerun passed 45/45 with the real Odyssey output. Repeated 45/46 at D8a (device open `assert(l.ok)`). | Native audio/QA maintainers | NOT proven; leading hypothesis (not reproduced here): `describeBackendDevices` (`native/audio-service/src/Main.cpp` ~L888) creates a fresh WASAPI type and calls `scanForDevices()` once; Windows endpoint enumeration can fail or return an empty/partial list while another process (the other lane's native/RT test, the app, or a monitor/Bluetooth endpoint re-enumerating) holds or is changing the endpoint. Two concurrent native runs were possible before `planning/hw.ps1` existed; lane B now always uses the hardware lock. | Lane A task `3424a`: when a scan returns an error or zero outputs, rescan once after ~200 ms in the service (genuine "no device" still reports no device), and make the test print the full reply and the device list on failure. Do not weaken the assertions. | If it recurs while serialised through `hw.ps1`, capture the failing reply (kept by the new message) and reopen. |
+| recordingLock actual-security privacy scan vs atomic vault rename |2026-11-06 D8b| FullJS2279pass/1fail/1skip: files(root) stat of vault.json.<pid>.tmp raised ENOENT after readdir while lock's queued persistence renamed it. | Recording/security QA maintainers | Test awaited recording safeStop but not lock's separate serial persistence; source lock() queues persist asynchronously. | Await existing __settled() before stable privacy enumeration; immediate key revocation, frame sealing/recovery and all-files plaintext scan remain asserted, no ignore/retry/quarantine. | Focused/full final outputs in D8b report. |
+| JS audioProtected file-level exit/audioPump TEMP cleanup; native device open |2026-11-06 D8a| Initial full JS2278pass/2fail/1skip: protected test process failed after its assertions; refused pump cleanup EPERM on owned TEMP directory. Initial native45/46 failed device open assert(l.ok). Logs retained under planning/logs/DAW-D8a-*. | Audio lifecycle/QA maintainers | Not established. Earlier overlapping validation may contribute to device contention; no environment-only conclusion. | Sequential reproduction/lifecycle cleanup diagnostic before1.6.7 QA, queued3424v6; no quarantine. | Focused protected/pump17/17; complete JS rerun2280pass/0fail/1skip. Native rerun recorded in D8a report. Initial failures remain evidence. |
+| audioPump refused-chunk cleanup EPERM (resolves the pump half of the D8a row above) |2026-11-06 D8a| `rmSync` of the owned TEMP dir after `pump: a refused chunk fails the load...` raised EPERM despite 5x100 ms retries. | Audio lifecycle maintainers | `decodeToStereo` `finally` called `child.kill()` (asynchronous) and returned without waiting for the process to close, so `gen.return()`/abort/error returned while ffmpeg still held the input file open; Windows refuses deleting an open file. | `await exited` after the kill in `src/main/audioDecode.ts`; no sleeps, retries or test changes. | New test `decode: gen.return() resolves only after ffmpeg has exited` failed with the same EPERM before the fix (1/1) and passes after; audioPump 30/30, audioStream/audioPump/audioProtected 34/34. Native `assert(l.ok)` half of the D8a row remains open (not reproducible without the hardware lock; see QA-audio-lifecycle-reproduction report). |
+| JS audioProtected file-level exit `0xC0000005` (MT-F1, resolves the D8a/MT row above) |2026-11-06 MT| ~1 run in 30-125 sequential runs (19/30, 4/80, 106+141/250): subtests 1-3 ok, the file process dies with exit 3221225477 (access violation) while the peaks-worker subtest runs; no assertion failure, no stderr. | Audio lifecycle/QA maintainers | `getPeaks` force-called `worker.terminate()` in `finally` on every path, immediately after the idle peaks worker posted its result; terminating a worker thread right then crashed the node process intermittently on Windows. Not the test's TEMP/TMP mutation (disabled in an A/B run: still 2/250 failures), not AV/cleanup, not detached transfer buffers (decode chunks are fresh arrays). | `getPeaks` now sends `{op:'close'}`; the worker closes its port and exits by itself, awaited via the `exit` event. `terminate()` remains only for error/abort paths. Test and assertions unchanged. | Before: 3 reproductions above. After: 400/400 (subtests 3+4) and 30/30 (full file) via `npm run test:repeat`; full `npm test` 2302 pass/0 fail/1 skip; typecheck clean. |
+| App harness `fresh.mjs` music-open session probe after unsupported future-message fixture |2026-11-06 D5 | One run timed out comparing `getSession().filePath` after the visible known controller project had loaded; full subsequent run passed29/29 incl actual save/reopen. The temporary200ms project-lock assertion also ran before async lock completion; replaced with condition polling and all privacy assertions retained. | App-harness/recovery maintainers | Session-probe cause not established; source audit confirms1s autosave debounce and swallowed IPC error remain existing behavior. No production data-loss inference from the helper timeout alone. | Diagnose probe/session ordering in queued1.6.7 RH-1/recovery QA; no quarantine or UI-only substitute for durable persistence proof. | Final D5 exact same open/save/reopen29/29; protected1109events/SysEx/unknown data and84file marker scan pass; final full2279pass/1skip. Prior failed probe retained in D5 report. |
+
+**Recording in QA (MT-4):** when a test fails and then passes on rerun during a QA gate, add a row here in the same pass (test, first observed, the failing output, suspected cause, owner, fix target). A rerun never erases the failure. Tests in the never-quarantine list above (security, data integrity, encryption, project recovery, recording safety) always block the gate until the cause is fixed or a human decision is logged; they are never skipped or retried silently. `npm run health:check` (see `scripts/health/`) is a separate ratchet on cycles, boundary violations and function complexity and does not touch test status.
+
+The original docs audit declared no new flaky tests; the D5 observation above is now tracked separately. The1.6.6 engine rebuild race was repaired in198af21 with a deterministic deferred-reply test; earlier native device-contention observations are in CODEX-LOG and require serialized reproduction if they recur. A skip is not automatically a flaky quarantine; inspect its reason at the relevant gate.
+
+## MT-code-health-flaky continuation (Codex, 2026-11-06)
+
+PQ-8 dependency refresh recurrence (Agent: Codex, 2026-11-06): the full native
+suite under `planning/hw.ps1 test-native` failed the WASAPI device-list
+assertion at `test/native/audioServiceNative.test.ts:77`, `assert.ok(l.ok)`:
+`tests 48 / pass 47 / fail 1 / skipped 0` (43121.5947 ms).
+Evidence: `planning/pq8-native-tests.log`. This occurred under the hardware
+lock; the earlier contention hypothesis is not established and this issue
+remains open for native audio/QA maintainers before the 1.6.7 QA gate. No test,
+assertion, timeout or production code was changed or quarantined.
+The unchanged serialized full rerun passed `tests 48 / pass 48 / fail 0 /
+skipped 0` (38674.2597 ms), including the Odyssey output at 44.1/48 kHz.
+Evidence: `planning/pq8-native-rerun.log`. The first failure remains unresolved;
+this refresh does not clear the release QA gate.
+
+Source review corrects one hypothesis above: both peak-store `put` implementations
+already **await** `sweep`; asynchronous stale-entry removal is not established as
+the cause. `readableFromEncrypted` awaits reader closure in its generator's
+`finally`, but its unopened-stream `close` listener launches closure without
+awaiting it. Investigate that lifecycle separately; these observations do not
+prove the D3e file-level failure (which had no detailed cause). Do not add retries
+or change protected assertions on the basis of these hypotheses alone.
+
+The unchanged full JS suite passed `tests 2303 / pass 2296 / fail 0 / skipped 7`.
+After a local native build, the serialized native suite passed
+`tests 48 / pass 48 / fail 0 / skipped 0`, including the real Odyssey output at
+44.1/48 kHz. Its separate device-loss check logged `no output device on this
+machine`, so that physical-device branch remains unverified. Logs are in
+`planning/logs/MT-code-health-flaky-codex-*.log`. Neither historic flaky case was
+repaired by this pass; both remain open for Lane A investigation.
+
+Further reproduction: while the coverage suite was running, sequential protected
+repetition 13 failed after three passing tests, before the peaks test completed:
+`test at test\\audioProtected.test.ts:1:1`, `'test failed'`,
+`tests 4 / pass 3 / fail 1` (304.7249 ms). The first 12 repetitions passed 4/4.
+Log: `planning/logs/MT-code-health-flaky-codex-protected-20.log`.
+A subsequent TAP diagnostic series passed all 20 repetitions, 4/4 each
+(`MT-code-health-flaky-codex-protected-tap.log`); this does not clear the failure.
+The first coverage run also exited 1 despite producing percentages; its detailed
+child output was lost by the pre-existing collector. The collector now preserves
+the exit status and prints failing child output. The diagnostic coverage rerun
+exited 0. Its reported coverage is 94.54% lines, 87.70% branches, 88.54% functions.
+The precise process-exit cause remains unproven; capture TAP exitCode/signal on
+the next failure before changing production lifecycle code. This protected-data
+failure continues to block QA under MT-4; no retries or quarantine were added.
+
+## QA-harness-future-message-session-probe continuation (Claude, 2026-11-06)
+
+D5 music-open session probe (`getSession().filePath` after the known controller project loaded): NOT reproduced in two serial runs of `planning/app/checks/codex-midi-controllers.mjs` (both passed every music-open, future-message, save/reopen and lock step). Root cause stays unestablished; no helper change was made.
+
+Separate finding from the same runs: `protected profile payloads contain no controller metadata marker` failed 2/2 (28/29). The marker sat in plaintext rolling backups (`backups/rolling/*.json`) of the project before protection; `rollingBackupProject` (`src/main/storage.ts`) copies plain bytes on plain saves and `protectProject` does not reseal them. This is a real at-rest exposure, not a harness error. Split to queued `3424z-QA-rolling-backup-plaintext-after-protect` (sonnet, design review first). The check stays unchanged and the 1.6.7 release gate stays closed until it passes. Report: `planning/reports/QA-harness-future-message-session-probe.md`.
+
+**Resolved (QA-rolling-backup-plaintext-after-protect, Claude, 2026-11-06):** `protectProject` (`src/main/projects.ts`) now calls `sealPlainRollingBackups` (`src/main/storage.ts`) before writing the envelope, which rewrites that project's earlier plain rolling copies in place as protected envelopes (kept, not deleted; throws rather than leaving readable history). The second plaintext copy in the profile was the harness's own separate UNPROTECTED "future message" fixture project (its plain rolling backup is by design); the fixture now replaces the private marker in that copy. The profile-wide scan itself is unchanged. `codex-midi-controllers.mjs` 29/29 twice in a row.
+
+## claude-midi-record-stall.mjs setup (Claude, QA-1.6.7, 2026-11-07)
+
+First run 10/12: FAIL "select test MIDI input" and FAIL "take started" (stop then said "No MIDI take in progress"; the stall, lock and restart assertions passed). Immediate rerun 12/12. Suspected cause: harness races the MIDI test input becoming selectable after profile encryption; unproven. Owner: Claude. Fix target: wait for the input list before selecting (harness only; product recording-safety assertions unchanged). Not quarantined; a rerun does not erase the failure.
+
+**Fixed (QA-1.6.7k CP6, Claude, 2026-11-07):** the check now refreshes `audio.midi.devices()` and polls `selectInputs(['mm-test-midi-input'])` until it returns `ok` (up to 20 s). No product code or recording-safety assertion changed. Three consecutive runs via `hw.ps1 check`: 12/12, 12/12, 12/12.

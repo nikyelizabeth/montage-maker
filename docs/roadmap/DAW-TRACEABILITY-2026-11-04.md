@@ -1,5 +1,162 @@
 # DAW v2 addendum: traceability (2026-11-04)
 
+## Current release map (authoritative breadth-first milestones, 2026-11-06 04:20 PT)
+
+Source: [RELEASE-MAP.md](RELEASE-MAP.md). Resolve old addendum versions by milestone; published versions stay fixed.
+
+| Version | Milestone | Queue |
+|---|---|---|
+| 1.6.0-1.6.6 | Foundations ... recording/encrypted takes | published (1.6.6 on 2026-11-06) |
+| 1.6.7 | MIDI recording + piano roll + built-in synth; crash diagnostics; versioned files + backups; dependency hygiene + budgets | 3410-3428 |
+| 1.6.8 | Quantize/groove, chord pads, sampler, drum rack, sample browser, mixer strip basics, clip gain, pan law, tuner/metronome | 3430-3448 |
+| 1.6.9 | Patterns/arrangement, MIDI files, freeze/bounce, song format + stems, i18n foundation, 3-platform CI, Send feedback, demo | 3450-3499 |
+| 1.6.10 | Plugins: VST3 scan/hosting/state/editors, strip inserts/sends, Linux + macOS beta downloads | 3520-3559 |
+| 1.6.11 | Plugins pro: PDC, automation, MIDI learn, MPE, time-stretch/pitch, comping, monitoring/cue mixes, Ableton Link, MIDI clock | 3560-3599 |
+| 1.6.12 | Mastering + music+video (Combined), key/tempo detection, onboarding, channel strip, snapshots, loudness targets, DME stems, loops, stem exchange, reference matching, Send-to foundation, transpose | PLAN 3600 |
+| (prototype) | GPU compositor feasibility (disabled; go/no-go before 1.6.16) | PLAN 3699y0 |
+| (evaluation) | Shared text layout (TextSpec, golden tests; G-TEXT before 1.6.15) | PLAN 3899y0 |
+| (prototype) | Capture & crash-safe recording (paths A/B/C, torture lab; G-CAPTURE before 1.6.17) | PLAN 4099y0 |
+| (evaluation) | Document editing model + pagination/PDF (G-DOCS before 1.6.18) | PLAN 4199y0 |
+| 1.6.13 | AI foundation (providers, model manager, upscaling, analysis cache, scene detection, local runtimes, smart search, search everything, performance modes, audio-to-MIDI, drum replacement, dictation, read-aloud, AI helpers, table read, grammar, translation) | PLAN 3700 |
+| 1.6.14 | Shared colour model (+ lens correction, LUT export, RAW/HEIC) | PLAN 3800 |
+| 1.6.15 | Shared effects and motion library (+ graph editor, brand kit, particles/3D titles, preset browser, auto-zoom) | PLAN 3900 |
+| 1.6.16 | Shared layers, masks, compositing (+ adjustment layers, split-screen/PiP templates) | PLAN 4000 |
+| 1.6.17 | Capture engine core (+ separate audio tracks, markers/save-last, profiles, quick trim, Mac/Linux parity, 4K60 budget) | PLAN 4100 |
+| 1.6.18 | Documents core (+ script mode, timecode links, lyrics, speaking time, outline, versions, backlinks, tasks, chord track, PDF annotate/sign) | PLAN 4200 |
+| 1.7.0 | Live Studio core (+ browser sources, per-source filters, virtual camera, privacy curtain, templates, blur, auto-framing) | PLAN 4300 |
+| 1.7.1 | Live broadcasting (+ OBS import, setup wizard, adaptive bitrate, health, chat/alerts, markers, scheduled) | PLAN 4400 |
+| 1.7.2 | Image Studio core (+ quick edit, culling/ratings, sync edits, metadata privacy, keymaps, large-image budget) | PLAN 4500 |
+| 1.7.3 | Image for creators (retouch, masks, brushes, merges, thumbnail maker, social templates, filter set) | PLAN 4600 |
+| 1.7.4 | Stabilization (no new features) | PLAN 4700 |
+| 1.8.0 | Advanced timeline part 1 (+ speed ramps, shortcut editor, freeze/reverse) | PLAN 4800 |
+| 1.8.1 | Advanced timeline part 2 + multicam | PLAN 4840 |
+| 1.8.2 | Pro ingest, interchange and offline-to-online conforming (OTIO, FCPXML, EDL, AAF where licensed; verified offload; timecode/waveform sync; recorder matching; proxies; conform) | PLAN 4880 |
+| 1.8.3 | Captions, text-based editing, podcast mode, take stacks (+ translation, script-to-rough-cut, burned-in subtitles, storyboard, script-to-caption, brainstorm) | PLAN 4920 |
+| 1.8.4 | Linked variations (master + YouTube/vertical/lyric/teaser/clean versions with inheritance and overrides) | PLAN 4960 |
+| 1.8.5 | Audio + Auto Montage (+ AI mix tools, audio quantize, creative audio effects, licence-gated AI music) | PLAN 5000 |
+| 1.8.6 | Live Studio pro (+ live captions, auto switching, graphics panel, soundboard, Stream Deck, guests, instant replay) | PLAN 5040 |
+| 1.8.7 | Music expansion (effects pack, clip launcher, synths, racks, MIDI FX, harmonizer, scoring to picture, tempo ramps, DAW import) | PLAN 5080 |
+| 1.8.8 | Immersive audio (object authoring, 3D panner, binaural monitoring, ADM BWF, calibration; Dolby only if licensed) | PLAN 5120 |
+| 1.8.9 | Audio post-production (ADR, Foley, SFX spotting, dialogue conforming, cue sheets, DME delivery) | PLAN 5160 |
+| 1.8.10 | Advanced AI (+ continuity assistant, morph cut, dubbing, routing, project actions, songwriting helpers, practice mode, quick actions) | PLAN 5200 |
+| 1.8.11 | Localization (language versions: titles, graphics, captions, dubbing, mixes, change tracking) | PLAN 5240 |
+| 1.8.12 | Image design (typography, paths, styles, mockups, print, collage, vector, pixel art, animated, 16/32-bit HDR) | PLAN 5280 |
+| 1.8.13 | Export and publishing (render queue, short-form, media QC, background/batch/network render, direct publishing, auto-chapters, metadata privacy) | PLAN 5320 |
+| 1.8.14 | Extreme resolution (16K/32K offline; starts with a go/no-go) | PLAN 5360 |
+| 1.8.15 | Stabilization 2 (no new features) | PLAN 5400 |
+| 1.8.16 | Documents depth | PLAN 5440 |
+| 1.8.17 | Capture depth | PLAN 5480 |
+| 1.8.18 | Motion tracking + privacy redaction + unified subject model | PLAN 5520 |
+| 1.8.19 | Connect: Explorer | PLAN 5560 |
+| 1.8.20 | Connect: Chrome + watch folders (+ stock media, Chrome clipper) | PLAN 5600 |
+| 1.8.21 | Project management + extensions (+ workflow builder, review/approval, rights, templates, OpenFX, shot lists, cloud backup, calendar) | PLAN 5640 |
+| 1.8.22 | Live Studio integration (+ show control, production timeline, presentation/performance playback, post-stream package) | PLAN 5680 |
+| 1.8.23 | Image live links + photo to motion | PLAN 5720 |
+| 1.8.24 | Image AI + interop (generative fill, batch, PSD, AI culling, sky, content credentials) | PLAN 5760 |
+| 1.9.0 | Final polish and full coverage audit (hardware panels, audio description) | PLAN 5900 |
+| 1.9.1+ | Security review, licensing, signing, manual/website, repo backup, 1.0 | PLAN 6200 |
+
+
+## Earlier maps and notes (superseded; retained for traceability)
+
+
+## Current release map (owner-approved smaller releases, 2026-11-06 02:30)
+
+Source: [RELEASE-MAP.md](RELEASE-MAP.md). It supersedes old numeric mappings and the initial oversized1.6.7 plan below; resolve addenda by milestone name. Current queue implements MIDI in1.6.7/1.6.8/1.6.9 and plugins in1.6.10/1.6.11. Later foundations shift by milestone, not by a blind numerical offset. Prior task tables remain historical; current queue filenames/releases take precedence.
+
++| Version | Milestone | Status |
+|---|---|---|
+| 1.6.0-1.6.5 | Foundations, player, essential editing, Music Studio foundation | published |
+| 1.6.6 | Recording, audio editing, mixer base, encrypted takes | published 2026-11-06 |
+| 1.6.7 | MIDI recording + piano roll + built-in synth; crash diagnostics; versioned files + rolling backups | tasks 3410-3428 |
+| 1.6.8 | Quantize/groove, chord pads/scale lock/arp, sampler, drum rack, sample browser, mixer strip basics, clip gain, pan law, tuner/metronome | tasks 3430-3448 |
+| 1.6.9 | Patterns/arrangement, MIDI files, freeze/bounce, song format + stems, i18n foundation, 3-platform CI, Send feedback, demo, music journey 1 | tasks 3450-3499 |
+| 1.6.10 | Plugins: VST3 scan/quarantine, hosting, state/missing recovery, editor windows, strip inserts/sends/GR/phase/width, Linux guard, Linux + macOS (beta) downloads | tasks 3520-3559 |
+| 1.6.11 | Plugins pro: latency/CPU/PDC, automation, MIDI learn, MPE, time-stretch/pitch, vocal comping, monitoring/cue mixes/talkback | tasks 3560-3599 |
+| 1.6.12 | Mastering + music+video (Combined), key/chord/tempo detection, onboarding foundation, channel strip/multiband/snapshots/loudness targets/DME stems, loop library, stem exchange | PLAN 3600 |
+| (prototype) | GPU compositor feasibility (disabled; go/no-go before shared compositing) | PLAN 3650 |
+| 1.6.13 | Documents workspace + chord track/arranger + notation view | PLAN 3700 |
+| 1.6.14 | AI foundation (providers, model manager, upscaling, analysis cache, scene detection, local runtimes, smart search, audio-to-MIDI, drum replacement) | PLAN 3800 |
+| 1.6.15 | Capture engine | PLAN 3900 |
+| 1.6.16 | Shared colour model (+ lens correction, LUT export, RAW/HEIC) | PLAN 4000 |
+| 1.6.17 | Shared effects and motion library (+ graph editor, brand kit, particles/3D titles) | PLAN 4100 |
+| 1.6.18 | Shared layers, masks, compositing (+ adjustment layers) | PLAN 4200 |
+| 1.6.19 | Stabilization (no new features) | PLAN 4300 |
+| 1.6.20 | Advanced timeline part 1 (+ speed ramps, shortcut editor/keymaps) | PLAN 4400 |
+| 1.6.21 | Advanced timeline part 2 + multicam | PLAN 4450 |
+| 1.6.22 | Captions, text-based editing, podcast mode (+ translation, script-to-rough-cut) | PLAN 4500 |
+| 1.6.23 | Audio + Auto Montage (+ AI mix tools, audio quantize, creative effects, licence-gated AI music) | PLAN 4600 |
+| 1.6.24 | Advanced AI (+ morph cut, AI dubbing, AI routing, AI project actions) | PLAN 4700 |
+| 1.6.25 | Motion tracking + privacy redaction | PLAN 4800 |
+| 1.6.26 | Export, render queue, short-form toolkit, background/batch/network rendering | PLAN 4900 |
+| 1.6.27 | Connect: Explorer | PLAN 5000 |
+| 1.6.28 | Connect: Chrome + watch folders | PLAN 5050 |
+| 1.6.29 | Project management, review, archive, extensions API, template packs, OpenFX, shot lists, cloud backup | PLAN 5100 |
+| 1.6.30 | Final polish, hardware panels, audio description, full coverage audit | PLAN 5200 |
+| 1.7.0-1.7.3 | Live Studio | PLAN 5300-5600 |
+| 1.8.0-1.8.4 | Image Studio | PLAN 5700-6100 |
+| 1.9.x | Commercial readiness, 1.0 | PLAN 6200 |
+
+## Earlier plan and release maps (superseded 2026-11-06 02:30)
+
+## 1.6.7 executable plan (2026-11-06)
+
+Audit: current MIDI support is ARCH-2 visual-event data only; track types are reserved and editing remains audio-only. There is no production MIDI device, synth, sampler, piano-roll or pattern path to reuse. Existing native service, timing model, encrypted sources/store, operations, shared Library/Player and docking remain the foundations. Do not build a second audio engine.
+
+The latest owner additions explicitly retain 1.6.7 MIDI/MX/MU/PQ, 1.6.8 plugins and 1.6.9 Combined, while Track B forbids introducing releases without approval. Codex decision: preserve these explicit assignments and split work into small dependency-ordered checkpoints rather than renumbering the approved suite map. This exceeds the earlier approximate ten-task planning threshold; no release gate is relaxed. Each task must split further if a safe 1-3h checkpoint requires it. Full journey acceptance stays at the final gate; a model/core checkpoint alone never completes a feature.
+
+| Queue file | Id | Scope |
+|---|---|---|
+| `3410-DAW-D0-midi-event-model-and-operation-contracts.md` | DAW-D0 | MIDI event model and operation contracts |
+| `3411-DAW-D1-midi-protocol-and-native-bounded-event-queue.md` | DAW-D1 | MIDI protocol and native bounded event queue |
+| `3412-DAW-D2-midi-device-input-and-output.md` | DAW-D2 | MIDI device input and output |
+| `3413-DAW-D3-midi-recording-overdub-and-punch.md` | DAW-D3 | Partial: conversion, encrypted journal, retained native drain, dormant capture and generation-checked replay; production authority/lifecycle, loop/locate and recovery UI remain gated in DAW-D3f. See spec/2026-11-06-midi-replay.md. |
+| `3420-DAW-D4-piano-roll-notes-and-velocity.md` | DAW-D4 | Piano Roll notes and velocity |
+| `3421-DAW-D5-controller-lanes-and-midi-event-list.md` | DAW-D5 | Controller lanes and MIDI event list |
+| `3422-DAW-D6-quantize-humanize-swing-and-groove.md` | DAW-D6 | Quantize humanize swing and groove |
+| `3423-DAW-D7-chord-pads-scale-lock-and-arpeggiator.md` | DAW-D7 | Chord pads scale lock and arpeggiator |
+| `3430-DAW-D8-polyphonic-synth-scheduling-and-offline-parity.md` | DAW-D8 | Polyphonic synth scheduling and offline parity |
+| `3431-DAW-D9-instrument-presets-and-track-integration.md` | DAW-D9 | Instrument presets and track integration |
+| `3432-DAW-D10-sampler-audio-scheduling.md` | DAW-D10 | Sampler audio scheduling |
+| `3433-DAW-D11-multisample-and-velocity-round-robin-mapping.md` | DAW-D11 | Multisample and velocity round-robin mapping |
+| `3440-DAW-D12-drum-rack-step-editor-probability-and-ratchets.md` | DAW-D12 | Drum rack step editor probability and ratchets |
+| `3441-DAW-D13-shared-sample-browser-and-slicing.md` | DAW-D13 | Shared sample browser and slicing |
+| `3442-DAW-D14-patterns-and-midi-arrangement-regions.md` | DAW-D14 | Patterns and MIDI arrangement regions |
+| `3450-DAW-D15-standard-midi-import-and-export.md` | DAW-D15 | Standard MIDI import and export |
+| `3451-DAW-D16-freeze-commit-and-bounce-instruments.md` | DAW-D16 | Freeze commit and bounce instruments |
+| `3452-DAW-D17-song-format-and-stem-export.md` | DAW-D17 | Song format and stem export |
+| `3460-DAW-CARRY-1-protected-take-placement-and-input-compensation.md` | DAW-CARRY-1 | Protected take placement and input compensation |
+| `3461-DAW-CARRY-2-routing-and-insert-production-graph.md` | DAW-CARRY-2 | Routing and insert production graph |
+| `3462-DAW-CARRY-3-audio-clip-edit-controls-and-take-lanes.md` | DAW-CARRY-3 | Audio clip edit controls and take lanes |
+| `3463-DAW-CARRY-4-derived-audio-production-actions.md` | DAW-CARRY-4 | Derived audio production actions |
+| `3464-DAW-CARRY-5-detached-music-panels-and-layouts.md` | DAW-CARRY-5 | Detached music panels and layouts |
+| `3470-MX-1-mixer-strip-basics.md` | MX-1 | Mixer strip basics |
+| `3471-MX-3-clip-gain-envelope.md` | MX-3 | Clip gain envelope |
+| `3472-MX-4-project-pan-law.md` | MX-4 | Project pan law |
+| `3473-MU-7-tuner-and-advanced-metronome.md` | MU-7 | Tuner and advanced metronome |
+| `3490-DAW-D18-complete-music-journey-and-hardening.md` | DAW-D18 | Complete music journey and hardening |
+| `3480-PQ-1-local-crash-diagnostics.md` | PQ-1 | Local crash diagnostics |
+| `3481-PQ-2-versioned-documents-atomic-migration-and-rolling-backups.md` | PQ-2 | Versioned documents atomic migration and rolling backups |
+| `3482-PQ-3-i18n-foundation-and-touched-area-extraction.md` | PQ-3 | i18n foundation and touched-area extraction |
+| `3483-PQ-5-free-three-platform-build-and-test-ci.md` | PQ-5 | Free three-platform build and test CI |
+| `3484-PQ-6-local-send-feedback-bundle.md` | PQ-6 | Local Send feedback bundle |
+| `3485-PQ-7-licence-clean-release-demo.md` | PQ-7 | Licence-clean release demo |
+| `3496-REVIEW-1.6.7.md` | REVIEW-1.6.7 | Review every 1.6.7 commit and task against its copied authoritative acceptance,  |
+| `3497-QA-1.6.7.md` | QA-1.6.7 | Run typecheck, full npm test, build, build:native, test:native and all new nativ |
+| `3498-prep-1.6.7.md` | PREP-1.6.7 | Read latest QA-1.6.7 report. Proceed only Result done with no critical/high open |
+| `3499-R-release-1.6.7.md` | R-1.6.7 | Latest QA must be Result done with no critical/high open and prep committed. Fro |
+
+### 1.6.6 carry-over ledger
+
+- C2b/C3/C11: production capture/recovery and copy-switch protection now verified; remaining protected take placement and measured input latency compensation belong to DAW-CARRY-1. Count-in/pre-roll is MU-7/D3 work. Do not repeat resolved 3390-3394 fixes.
+- C4/C6: take/comp and clip-operation data exists, UI/render completion belongs to DAW-CARRY-3. Preserve negative-origin takes explicitly and validate crossfades.
+- C7/C8/C13: core processors/routing data exists, production graph wiring and actual output parity belong to DAW-CARRY-2. Unsupported saved settings remain preserved and incomplete mix export refused until then.
+- C12: derived-operation helpers exist; real-engine jobs and encrypted output ownership belong to DAW-CARRY-4 and D16.
+- C10: working transport remains enabled; actual arrangement/mixer/piano-roll window bodies belong to DAW-CARRY-5. Plugin windows stay with 1.6.8.
+- Physical multichannel, display/hardware matrix and platform backends remain unverified until real evidence; CI does not imply hardware testing.
+
+Readiness check: MIDI is integer ticks converted through timebase.ts to scheduled sample offsets; ARCH-2 visual mappings consume the same event identity. Native queue bounds and overflow preserve recoverability; no renderer/audio callback coupling. Sampler/derived audio uses existing domain-scoped encrypted readers and private cache. Diagnostics must use content-free reports rather than unencrypted dumps for protected sessions unless encryption before persistence is proven. Existing FFmpeg video path and future tiled/32K extension points are unchanged. All addenda acceptance is copied into relevant queue files; PQ criteria augment the final gate. Section2C MIDI Clock/MTC, controller learn and MPE remain explicitly traced to E8/MU-2 in1.6.8; MIDI2/UMP and expanded synthesis stay planned pending verified capability, not silently completed here.
+
 Source: `ADDENDUM-DAW-v2-2026-11-04.txt` (owner, 03:40 PT). This is the only DAW addendum the planner received; the "earlier DAW addendum" it mentions never arrived, so v2 is treated as complete. It is additive: every earlier roadmap item, inventory row and held task stays.
 
 ## Engineering decisions (documented, reversible)

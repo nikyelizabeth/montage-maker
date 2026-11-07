@@ -28,10 +28,13 @@ interface Props {
   encrypted: boolean
   /** The online assistant switch was saved by main; the App mirrors it in its own copy of the settings so a later save does not undo it. */
   onCloudEnabled: (on: boolean) => void
+  /** Rolling project backups to keep (already clamped 1-50). */
+  backupKeep: number
+  onBackupKeep: (n: number) => void
   onClose: () => void
 }
 
-export function PreferencesDialog({ ui, onChange, onRestoreWorkspace, background: bg, onBackground, encrypted, onCloudEnabled, onClose }: Props): React.JSX.Element {
+export function PreferencesDialog({ ui, onChange, onRestoreWorkspace, background: bg, onBackground, encrypted, onCloudEnabled, backupKeep, onBackupKeep, onClose }: Props): React.JSX.Element {
   return (
     <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
       <div className="modal" role="dialog" aria-modal="true" aria-labelledby="prefs-title" style={{ maxHeight: "90vh", overflowY: "auto" }}>
@@ -166,6 +169,22 @@ export function PreferencesDialog({ ui, onChange, onRestoreWorkspace, background
             Clear list ({ui.recent.length})
           </button>
         </div>
+        <label className="field">
+          <span>Automatic backups to keep</span>
+          <input
+            type="number"
+            min={1}
+            max={50}
+            data-pref="backup-keep"
+            value={backupKeep}
+            title="How many automatic backups of each project are kept (1 to 50). The newest backup of each of the last 7 days is also kept, within a size limit. Protected projects keep them encrypted."
+            onChange={(e) => {
+              const n = Math.floor(Number(e.target.value))
+              if (Number.isFinite(n)) onBackupKeep(Math.min(50, Math.max(1, n)))
+            }}
+          />
+        </label>
+        <p className="hint">File → Restore from backup… lists them; restoring always makes a new copy and never overwrites your project.</p>
         <UpdateSettingsSection />
         <h3>Background work</h3>
         <p className="hint">

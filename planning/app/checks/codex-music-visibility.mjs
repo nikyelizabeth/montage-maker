@@ -1,7 +1,8 @@
 import { startFresh, shotsDir, wait } from './lib/fresh.mjs'
 import { readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
-import { newInsert } from '../../../src/shared/audioInserts.ts'
+import '../../../test/ts-hooks.mjs' // hw.ps1 runs plain node; the hooks make .ts imports load as ES modules
+const { newInsert } = await import('../../../src/shared/audioInserts.ts')
 const app = await startFresh({ port: 9386, env: { MM_FLAG_MUSIC_STUDIO: '1', MM_TEST_WINDOW_SIZE: '1280x800' } })
 const results = []
 function check(name, pass, detail) { results.push({ name, pass: !!pass, detail }); console.log(pass ? 'PASS' : 'FAIL', name, detail ?? '') }
@@ -11,7 +12,7 @@ try {
   await app.ev(`document.querySelector('[data-testid="nm-create"]').click(); return true`)
   await wait(2200)
   check('finished audio mixer controls remain present', await app.ev(`return document.querySelectorAll('[data-testid="mixer-mute"]').length === 4 && !!document.querySelector('[data-testid="mixer-master"]')`))
-  check('unwired inserts and group/return/folder creation controls are absent', await app.ev(`return !document.querySelector('[data-testid="insert-strip"], [data-testid^="mixer-add-"]')`))
+  check('unwired insert strip and folder creation are absent; wired group/return controls (1.6.7) are present', await app.ev(`return !document.querySelector('[data-testid="insert-strip"], [data-testid="mixer-add-folder"]') && !!document.querySelector('[data-testid="mixer-add-group"]') && !!document.querySelector('[data-testid="mixer-add-return"]')`))
   const detached = await app.ev(`const values = {}; for (const key of ['pluginBrowser','pluginEditor','arrangement','musicMixer','transport']) values[key] = await window.api.workspace.popOut(key); await window.api.workspace.dock('transport'); return values`)
   check('plugins and unfinished panels cannot open; working transport can', detached.pluginBrowser === false && detached.pluginEditor === false && detached.arrangement === false && detached.musicMixer === false && detached.transport === true, detached)
   const session = await app.ev(`return await window.api.getSession()`)

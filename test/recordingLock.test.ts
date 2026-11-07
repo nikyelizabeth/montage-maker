@@ -12,8 +12,79 @@ import { RecordingSession, type RecordingNoticeReason } from '../src/main/audioR
 import type { AudioService } from '../src/main/audioService'
 import { RecordingStore, type Protection } from '../src/main/recordingStore'
 import { encryptedPeakStore, getContentPeaks, plainPeakStore } from '../src/main/audioPeaks'
+import { APP_DOMAIN } from '../src/main/keyring'
+import { setDataDir, setSealer } from '../src/main/platform'
+import { __resetForTests, __settled, getDataKey, initSecurity, isLocked, lock as lockSecurity, setPrimary, setEncrypted, unlock } from '../src/main/security'
 
 const DOMAIN = 'ab'.repeat(16)
+
+test('actual security lock seals every queued app-vault recording frame while ordinary key access is already denied', async () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'mm-lock-security-recording-'))
+  let session: RecordingSession | undefined, stopping: Promise<unknown> | undefined, borrowed: Buffer | null = null
+  setDataDir(root); setSealer({ available: () => true, seal: text => Buffer.from('sealed:' + text), unseal: bytes => bytes.toString().slice(7) })
+  __resetForTests()
+  initSecurity({
+    onChange: () => {}, onWipe: async () => {}, encryptAll: async () => {}, decryptAll: async () => {},
+    beforeLock: recordingFlushKey => {
+      assert.equal(isLocked(), true); assert.equal(getDataKey(), null)
+      assert.ok(recordingFlushKey?.some(byte => byte !== 0)); borrowed = recordingFlushKey
+      stopping = session?.safeStop('lock', { domain: APP_DOMAIN, key: recordingFlushKey! })
+    }
+  })
+  try {
+    assert.equal((await setPrimary('', 'password', 'recording test password')).ok, true)
+    assert.equal((await setEncrypted('recording test password', true)).ok, true)
+    const store = new RecordingStore(path.join(root, 'recordings'), () => ({ protected: true, domain: APP_DOMAIN, key: getDataKey }))
+    const f = fake(20000, 0.125)
+    session = new RecordingSession(f.svc, { available: () => true, capture: { store, sampleRate: () => 48000, mediaDir: path.join(root, 'media') } })
+    await session.configure([[0]]); await session.setTrack(0, { armed: true }); assert.equal((await session.start()).ok, true)
+    lockSecurity(); await stopping
+    assert.ok(borrowed && (borrowed as Buffer).every(byte => byte === 0), 'borrowed live key is zeroed after the synchronous hook')
+    assert.equal(isLocked(), true); assert.equal(getDataKey(), null); assert.equal(f.isRecording(), false)
+    assert.equal(session.lastTake?.error, undefined, 'final queued frames must seal even though ordinary vault access is revoked')
+    assert.equal((await store.scan())[0].locked, true)
+    // lock() queues atomic vault/log persistence independently of the recorder.
+    // Keep immediate key/recording assertions above, then wait for that existing
+    // queue before enumerating files: rename can remove a listed *.tmp meanwhile.
+    await __settled()
+    assert.equal(isLocked(), true); assert.equal(getDataKey(), null)
+    const pattern = Buffer.from(new Float32Array([0.125, 0.125, 0.125, 0.125]).buffer)
+    for (const file of files(root)) assert.equal(readFileSync(file).includes(pattern), false)
+    assert.equal((await unlock('primary', 'recording test password')).ok, true)
+    const recovered = await store.readTrack(session.lastTake!.id, 0)
+    assert.equal(recovered?.samples.length, 20000); assert.ok(recovered!.samples.every(value => value === 0.125))
+  } finally {
+    await __settled(); __resetForTests(); setSealer(null)
+    const resolved = path.resolve(root)
+    assert.equal(path.dirname(resolved).toLowerCase(), path.resolve(tmpdir()).toLowerCase()); assert.ok(path.basename(resolved).startsWith('mm-lock-security-recording-'))
+    rmSync(resolved, { recursive: true, force: true })
+  }
+})
+
+test('writer-only lock fallback cannot pin another domain or keep its copy after close', async () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'mm-lock-domain-flush-')), key = randomBytes(32)
+  let available = true
+  const store = new RecordingStore(root, () => ({ protected: true, domain: DOMAIN, key: () => available ? key : null }))
+  const writer = await store.begin({ sampleRate: 48000, channels: [1], startPosition: 0 })
+  try {
+    available = false
+    writer.pinKey({ domain: APP_DOMAIN, key })
+    await assert.rejects(writer.write(0, 0, new Float32Array([0.125])), /locked/)
+    writer.pinKey({ domain: DOMAIN, key: Buffer.alloc(3) })
+    await assert.rejects(writer.write(0, 0, new Float32Array([0.125])), /locked/)
+    writer.pinKey({ domain: DOMAIN, key })
+    const copy = (writer as unknown as { pinned: Buffer }).pinned
+    assert.notEqual(copy, key)
+    await writer.write(0, 0, new Float32Array([0.125]))
+    await writer.abandon()
+    assert.ok(copy.every(byte => byte === 0)); assert.ok(key.some(byte => byte !== 0))
+  } finally {
+    await writer.abandon(); key.fill(0)
+    const resolved = path.resolve(root)
+    assert.equal(path.dirname(resolved).toLowerCase(), path.resolve(tmpdir()).toLowerCase()); assert.ok(path.basename(resolved).startsWith('mm-lock-domain-flush-'))
+    rmSync(resolved, { recursive: true, force: true })
+  }
+})
 
 function status(recording: boolean) {
   return {
@@ -87,6 +158,60 @@ test('capture queue loss stops recording, drains every queued frame and reports 
     assert.equal(notices[0]?.reason, 'capture')
     const stopped = await s.stop()
     assert.equal(stopped.ok, false, 'a truncated take must never report a successful normal stop')
+    for (let retry = 0; retry < 2; retry++) assert.match((await s.safeStop('project'))?.error ?? '', /dropped recording frames/, 'closed failed take must still report its failure on repeated project-key removal attempts')
+  } finally { rmSync(root, { recursive: true, force: true }) }
+})
+
+test('project stop refuses failed native acknowledgement, shares concurrent failure and permits a safe retry', async () => {
+  const { root, store, s, f, notices } = await setup(true, 20000, 0.3)
+  const request = f.svc.request.bind(f.svc)
+  try {
+    assert.equal((await s.start()).ok, true)
+    f.svc.request = async req => req.type === 'recStop' ? { type: 'reply', id: 1, ok: false, error: 'injected failed stop' } : request(req)
+    const first = s.safeStop('project'), second = s.safeStop('project')
+    await Promise.all([assert.rejects(first, /did not confirm/), assert.rejects(second, /did not confirm/)])
+    assert.equal(f.isRecording(), true); assert.equal(s.hasOpenTake, true)
+    assert.equal(notices.length, 0, 'failed stop never claims capture was saved/stopped')
+    f.svc.request = request
+    const take = await s.safeStop('project')
+    assert.equal(f.isRecording(), false); assert.equal(take?.error, undefined)
+    assert.equal((await store.readTrack(take!.id, 0))?.samples.length, 20000)
+  } finally { f.svc.request = request; await s.safeStop('quit'); rmSync(root, { recursive: true, force: true }) }
+})
+
+test('profile lock joining a failed project stop retries the stronger stop with the already-pinned key', async () => {
+  const { root, key, s, f, lock } = await setup(true, 20000, 0.3)
+  const savedKey = Buffer.from(key), request = f.svc.request.bind(f.svc)
+  let release!: () => void, calls = 0
+  try {
+    assert.equal((await s.start()).ok, true)
+    f.svc.request = async req => {
+      if(req.type === 'recStop' && ++calls === 1) { await new Promise<void>(resolve => { release = resolve }); return { type: 'reply', id: 1, ok: false, error: 'injected failed project stop' } }
+      return request(req)
+    }
+    const projectStop = s.safeStop('project')
+    const locked = s.safeStop('lock')
+    lock(); release()
+    await assert.rejects(projectStop, /did not confirm/)
+    const take = await locked
+    assert.equal(f.isRecording(), false); assert.equal(take?.error, undefined); assert.equal(take?.stoppedBy, 'lock')
+    const recovered = new RecordingStore(root, () => ({ protected: true, domain: DOMAIN, key: () => savedKey }))
+    assert.equal((await recovered.readTrack(take!.id,0))?.samples.length,20000)
+  } finally { f.svc.request = request; await s.safeStop('quit'); savedKey.fill(0); rmSync(root, { recursive: true, force: true }) }
+})
+
+test('project close stops and retains encrypted capture with its own truthful recovery notice', async () => {
+  const { root, store, s, f, notices } = await setup(true, 20000, 0.3)
+  try {
+    assert.equal((await s.start()).ok, true)
+    const take = await s.safeStop('project')
+    assert.equal(take?.stoppedBy, 'project'); assert.equal(take?.error, undefined)
+    assert.equal(take?.recoverable, true); assert.equal(f.isRecording(), false)
+    assert.equal(notices[0]?.reason, 'project'); assert.match(notices[0]?.message ?? '', /original project/)
+    assert.doesNotMatch(notices[0]?.message ?? '', /profile was locked/)
+    const audio = await store.readTrack(take!.id, 0)
+    assert.equal(audio?.samples.length, 20000)
+    assert.ok(audio!.samples.every(sample => sample === Math.fround(0.3)))
   } finally { rmSync(root, { recursive: true, force: true }) }
 })
 

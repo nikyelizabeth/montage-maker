@@ -189,3 +189,5 @@ Different Windows logins remain the real separation, and the app says so.
 - See [HANDOFF.md](HANDOFF.md) "Unresolved issues" for the per-stage list of untested paths and smaller limitations.
 
 - Updates (D12): builds are unsigned, so the sha512 in a release proves integrity only, not who published it; anyone with write access to the public releases repo could ship code. Code signing is a hard gate before wider distribution.
+
+- MIDI recording and lock (GATE-MIDI-lock, Option A): an intentional lock (lock button, idle auto-lock), sign-out or quit first runs a bounded (<= 250 ms) flush that encrypts and fsyncs pending MIDI while the key is still held, then locks. If the flush fails or times out, MIDI sealing is revoked synchronously, the take is kept encrypted and marked interrupted for explicit recovery, and no plaintext MIDI is written. Immediate locks (minimize, sleep) and crashes or power loss never wait: they revoke at once, so events not yet committed can be lost.

@@ -3,6 +3,7 @@
 // exact float output, so "bit exact" means the checksum equals the one computed here from the fixture.
 // Run with `npm run test:native` after `npm run build:native`. Skipped when the binary is missing.
 import assert from 'node:assert/strict'
+import { PROTOCOL_VERSION } from '../../src/shared/audioProtocol'
 import fs from 'node:fs'
 import test from 'node:test'
 import { AudioService, devServiceBinaryPath, nativeServiceOptions } from '../../src/main/audioService'
@@ -76,7 +77,7 @@ async function withService(fn: (svc: AudioService) => Promise<void>) {
   const svc = make()
   try {
     assert.equal(await svc.ensureStarted(), true)
-    assert.equal(svc.protocolVersion, 5)
+    assert.equal(svc.protocolVersion, PROTOCOL_VERSION)
     await fn(svc)
   } finally {
     await svc.stop()

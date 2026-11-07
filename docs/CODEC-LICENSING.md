@@ -1,0 +1,83 @@
+# Codec, container and binary licensing evidence
+
+Audit2026-11-06 (CL-1/2). **Needs owner/legal review** before distribution decisions, especially paid distribution. This is engineering inventory and evidence, not a legal conclusion, patent-clearance opinion or compliance certification. No export defaults, codecs, FFmpeg build, runtime dependencies or licence agreements are changed. Free distribution does not automatically remove copyright/patent obligations.
+
+## Binary identity and build configuration
+
+| Component | Actual Windows binary evidence | Scope |
+|---|---|---|
+| ffmpeg-static wrapper5.3.0 |FFmpeg6.1.1 essentials_build-www.gyan.dev; GCC12.2.0; SHA256 `04e1307997530f9cf2fe35cba2ca7e8875ca91da02f89d6c7243df819c94ad00` |Separate executable spawned by main; not linked into JUCE |
+| ffprobe-static wrapper3.1.0 |ffprobe4.0.2; GCC7.3.1; SHA256 `4303ec85855340689b1f8aa5d9c1dc06ef3e3090682de3034edc3fca2b0798d5` |Separate probe executable; wrapper MIT does not determine binary licence |
+
+Both queried binaries report `--enable-gpl --enable-version3`, with x264/x265 and other libraries. FFmpeg configuration also includes static linking, libaom/libvpx/libopus/libmp3lame/libvorbis, libwebp/libopenjpeg, libass/freetype/fribidi/harfbuzz, libvmaf, librubberband and hardware/OS interface options. Exact unedited `-buildconf` and capability lists are retained under [codec evidence](codec-evidence/README.md); runtime capability listing is not proof all hardware/licences work.
+
+The installed ffmpeg.exe.README identifies upstream FFmpeg commit `e38092ef93`, GPLv3 and gyan build provenance. This is useful identity evidence, **not proof of complete corresponding source/build scripts/patches/dependency sources** for this exact static executable. ffprobe is a different older build; do not reuse the6.1.1 source reference as if it covered4.0.2. Other-platform binaries require independent inspection before release.
+
+## Product encode/decode/container paths
+
+| Codec / container | Selected implementation and actual product source | Review boundary |
+|---|---|---|
+| H.264, MP4/MKV; proxy/segment/internal animation |Software libx264; hardware h264_nvenc/h264_qsv/h264_amf in main/encoderArgs.ts, encoders.ts, proxies/render/convert paths; opaque animated WebP conversion uses x264 |Current default behavior unchanged; intermediate encodes count too |
+| HEVC, MP4/MKV; HDR |Software libx265; hevc_nvenc where selected; main/encoderArgs.ts HDR tags/profile behavior |No new QSV/AMF HEVC route inferred from build capability |
+| AV1, MP4 |Product export uses av1_nvenc; libaom is compiled but no offered CPU AV1 export in shared/exportFormats.ts |Do not expose a software fallback merely because binary lists it |
+| VP9, WebM |libvpx-vp9 CPU; Opus audio; convert/export/encoderArgs |8-bit product path; HDR restriction remains |
+| ProRes, MOV |FFmpeg prores_ks CPU, selected422 profiles/10-bit; encoderArgs/exportFormats |An encoder name/vendor tag is not Apple product certification |
+| AAC, MP4/M4A/MKV |FFmpeg native aac, main/convert/mix and shared/audioQuality.ts |Distinct copyright build obligations and codec patent questions |
+| Opus, Ogg/WebM/MKV |libopus selected by audioQuality/convert |Review implementation licence and patent grant terms separately |
+| MP3 |libmp3lame in shared/audioQuality.ts; decoding via FFmpeg/browser as applicable |Native JUCE MP3 format disabled in current CMake; do not infer Fraunhofer implementation use |
+| FLAC |FFmpeg flac in audioQuality; lossless container/depth settings |Music mix dialog currently WAV-only; conversion capability is not DAW stem support |
+| PCM16/24/float32, WAV/RF64/internal raw |FFmpeg pcm_s16le/pcm_s24le/pcm_f32le for conversions/decoding; native engine/main audio-render WAV writer; recording journal stores float samples/encrypted records |Different writer from libav/FFmpeg; journal is not generic media container |
+| PNG/JPEG/WebP/GIF/APNG/TIFF/HEIC/HEIF and still pipes |Sharp/libvips and image-worker; heic-decode/libheif; FFmpeg rawvideo/PNG-in-MOV/internal image/frame/GIF paths where selected; main/images/animatedWebp/frameStrip/thumbs and shared/stillGif |Separate underlying libvips/libheif/codec notices/licences; image format support/patents need component review; do not claim every compiled format is offered |
+| DNxHD/DNxHR |No explicit chosen exporter found in current src grep; generic FFmpeg decode may accept compiled formats |Capability evidence lists exact binary codec support; no new interchange codec adopted |
+| Generic imported codecs/containers |FFmpeg/ffprobe decode/demux/probe; Chromium media element playback and image loaders where appropriate; stream-copy mux when valid |Open-ended inputs are bounded by actual binary/browser capability, not a finite UI picker list; preserve exact decoder/demux lists and platform limitations |
+| OS/hardware interfaces |Current Windows encoder selection NVENC/QSV/AMF through FFmpeg; build includes Media Foundation options; Chromium/OS decode may vary |No direct new Media Foundation/VideoToolbox exporter is established by this audit; no claim OS/GPU vendor pays every application patent obligation |
+
+Container registry: shared/exportFormats.ts offers MP4(H.264/HEVC/AV1),MKV(H.264/HEVC),MOV(ProRes),WebM(VP9); audioQuality includes M4A,MP3,WAV,FLAC and internal Ogg Opus. Main extract/split/convert can remux or stream-copy input containers where validated. Image sequences/rawvideo/internal caches have separate paths. See the complete source-hit/capability evidence rather than treating the user-visible list as every accepted decoder.
+
+## Copyright and distribution checklist
+
+[FFmpeg's official legal page](https://ffmpeg.org/legal.html) distinguishes base/library licensing and optional GPL components and provides a compliance checklist. The queried GPL/version3 builds must not be described as an LGPL-only distribution. This project currently runs the binaries separately; whether the complete distribution meets applicable obligations is **needs legal review**, not determined merely by process separation.
+
+| Check | Observed evidence | Gap / action |
+|---|---|---|
+| Licence text ships |Inspected fresh development app.asar: ffmpeg-static/LICENSE and ffmpeg.exe.LICENSE contain full GPLv3; ffmpeg.exe.README ships; ffprobe-static/LICENSE is the MIT wrapper licence |No clear absent-GPL-text finding for this inspected package; common GPL text is present. Verify each final platform/release artifact and accessibility/attribution requirements |
+| About notice |notices.ts identifies GPL FFmpeg; ffprobe notice is clarified in this task to distinguish MIT wrapper from observed GPLv3 Windows binary |No assertion that all other platforms share this binary licence/config |
+| Binary provenance |Version/buildconf/hash and shipped README commit/source pointer captured |Archive exact correspondence/build recipes/patches/dependency sources and verified access or compliant offer; upstream homepage/commit alone may not suffice — needs legal review |
+| ffprobe source |Actual4.0.2 GPL/version3 binary differs from FFmpeg6.1.1 |Exact builder/dependency/source provenance not established; needs owner/legal remediation plan before claiming compliance |
+| Separation |main spawns FFmpeg/ffprobe; JUCE separately compiled into audio service |No conclusion that aggregation/process IPC resolves all licence interaction; review actual packaging, EULA and combined behavior |
+| Static external libraries |Buildconf enumerates many third-party components beyond x264/x265 |Complete component/source/licence/SBOM review outstanding; transitive native/image/model/installer components count too |
+| Distribution web/source offer |Current notice/source pointer and release pipeline evidence only |No newly created binding source offer or claim external hosting is complete; owner/legal determines required exact sources/offer/availability/retention |
+
+This task fixes the concrete ambiguous ffprobe notice; it does not fabricate missing corresponding source, accept terms, create an offer or purchase a licence. No unproven allegation that a shipped licence text is absent: it was found inside app.asar. Existing1.6.6 release is not republished manually.
+
+## Patent/licensor questions (not clearance conclusions)
+
+| Codec | Primary/licensor references checked2026-11-06 | Required review |
+|---|---|---|
+| H.264/AVC |[Via LA AVC program](https://www.via-la.com/licensing-programs/avc-h-264/) |Application encoder/decoder/device/distribution uses and jurisdictions; no assumption free app or hardware path clears it |
+| HEVC/H.265 |[Via LA HEVC/VVC](https://www.via-la.com/licensing-programs/hevc-vvc/), [Access Advance VCL](https://accessadvance.com/licensing-programs/vcl-advance/) |Current administrators/program scope and other claimants; needs legal review |
+| AAC |[Via LA AAC](https://www.via-la.com/licensing-programs/aac/) |Native FFmpeg implementation licence is separate from codec-use questions; needs legal review |
+| AV1 |[AOMedia legal/patent policy](https://aomedia.org/about/legal/), [AV1 patent licence](https://github.com/AOMediaCodec/av1-spec/blob/master/PATENTS.md), [Access Advance VDP](https://accessadvance.com/licensing-programs/vdp-pool/) |AOMedia policy/grants and third-party pool claims have different scope; no blanket patent-free assertion; applicability to this app needs legal review |
+| VP9 |[WebM licences](https://www.webmproject.org/license/) and [additional patent grant](https://www.webmproject.org/license/additional/); VDP above |Review implementation grant/conditions and external claims; no automatic all-patent clearance |
+| Opus |[Official Opus licence/patent grants](https://www.opus-codec.org/license/) |Review exact component/version and grant conditions; do not equate software licence with universal clearance |
+| MP3 |[Fraunhofer licensing page](https://www.iis.fraunhofer.de/en/ff/amm/lizenz/mp3.html) and [its program-history explanation](https://www.audioblog.iis.fraunhofer.com/mp3-software-patents-licenses) |Historical licensing program ended; do not infer a legal opinion covering every jurisdiction/implementation; LAME/FFmpeg copyright obligations remain |
+| ProRes |[Apple authorized products/licensing](https://support.apple.com/en-gb/118584) |No Apple certification/authorization claim for FFmpeg prores_ks; codec/trademark/certification applicability needs legal review |
+| DNxHD/DNxHR |[Avid Developer](https://developer.avid.com/) |No SDK adopted. Separate FFmpeg implementation, format/patent/trademark use and any future SDK terms; needs owner/legal review before adoption |
+
+Pool pages state their own claimed coverage; this audit does not determine patent validity, ownership, essentiality, obligations, rates, licences required or exemptions. No unsolicited legal action is taken. Jurisdiction, free/paid distribution, app/device/service role and actual shipped configuration need counsel/owner decision.
+
+## Options for owner evaluation (CL-2/3)
+
+| Option | Engineering trade-offs | Evidence before recommendation |
+|---|---|---|
+| A own reproducible LGPL-oriented FFmpeg without x264/x265 |Need audited configure/dependency graph and reproducible source/build publication; GPU/OS H.264/HEVC alternatives vary by hardware/OS and may lack universal CPU fallback |Full feature/decoder/filter/quality/compatibility matrix, old-project recovery, low-end/no-GPU and legal review; removing two libraries alone does not prove LGPL compliance |
+| B retain separate GPL build with complete obligations handled |Preserves current software quality/fallback/format behavior; requires exact component/source/notice/distribution analysis |Verified build provenance/corresponding sources/offer and packaging/EULA review; process separation alone is not approval |
+| C evaluate AV1/VP9/Opus/FLAC-oriented defaults while retaining compatibility options |Potentially different speed/quality/device compatibility; current AV1 export needs NVENC, VP9 CPU slower; ecosystem patent claims still require review |Same QB fixtures/settings, VMAF/SSIM/PSNR, audio null/LUFS, colour/HDR/alpha/channel metadata, wall time/resources/power, decoder-device compatibility and capture/live latency/soak |
+
+Do not change defaults or the FFmpeg build for licensing reasons without the owner's recorded decision. Capture/Live may evaluate GPU/OS encoders with software safety fallback under CL/EG gates; no assumption of automatic platform patent coverage. Owner decides before paid distribution; commercial PLAN1.9.1 has the codec/legal gate. A benchmark recommendation requires actual measurements, not this document.
+
+## JUCE interaction and maintenance
+
+Current audio service statically uses JUCE9.0.5 under the recorded EULA path; [THIRD-PARTY-AUDIO.md](THIRD-PARTY-AUDIO.md) contains the earlier review. [JUCE9 EULA §2.3](https://juce.com/legal/juce-9-licence/) restricts licensing arrangements requiring specified source/distribution treatment of the framework. Have counsel review the actual separately shipped FFmpeg/ffprobe and JUCE distribution, linking/IPC and EULA terms together; this audit reaches no compatibility conclusion. Tier/revenue/branding/source-disclosure choices remain owner/legal and no agreement is accepted.
+
+Every codec/encoder/library/FFmpeg build change updates this inventory, exact binary hashes/buildconf/component notices and tests in the same task. EN-10 SBOM includes native/vendor/model/installer/build tooling. Recheck final package rather than development node_modules alone. Outstanding legal/source questions are explicit owner follow-ups; software feature gates never override them.

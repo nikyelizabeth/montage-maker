@@ -32,7 +32,23 @@ export interface RecordingCommands {
   clips: number
 }
 
-export function recordingCommands(section: MusicSection | null, projectRate: number, recorded: readonly RecordedTrack[], newId: () => string): RecordingCommands {
+interface Placement { start: number; sourceStart: number; length: number }
+
+/**
+ * Input compensation: the take is moved EARLIER by `comp` samples (the measured input + output latency). Anchoring is source-safe
+ * and never negative: when that would put the start before sample 0, the clip starts at 0 and skips the same number of samples at
+ * the head of the recording instead (they are the latency lead-in), so no recorded sample is moved out of its true place.
+ */
+function placeCompensated(t: RecordedFile, comp: number): Placement {
+  const shifted = t.timelinePos - comp
+  if (shifted >= 0) return { start: shifted, sourceStart: 0, length: t.frames }
+  const skip = -shifted
+  return { start: 0, sourceStart: skip, length: t.frames - skip }
+}
+
+/** `compensation` is `latencyIndicator().compensationSamples`: null/absent/invalid means no shift (never guess a latency). */
+export function recordingCommands(section: MusicSection | null, projectRate: number, recorded: readonly RecordedTrack[], newId: () => string, compensation?: number | null): RecordingCommands {
+  const comp = typeof compensation === 'number' && Number.isSafeInteger(compensation) && compensation > 0 ? compensation : 0
   const commands: MusicCommand[] = []
   const problems: string[] = []
   const audioTracks = (section?.tracks ?? []).filter((t) => t.type === 'audio')
@@ -50,21 +66,27 @@ export function recordingCommands(section: MusicSection | null, projectRate: num
       problems.push(`Input ${rt.track + 1} starts before the beginning of the timeline, so it was not added. The recording is saved.`)
       continue
     }
+    const placed = takes.map((t) => placeCompensated(t, comp))
+    if (placed.some((p) => p.length <= 0)) {
+      problems.push(`Input ${rt.track + 1} is shorter than the input latency, so it was not added. The recording is saved.`)
+      continue
+    }
     let trackId = audioTracks[rt.track]?.id
     if (!trackId) {
       trackId = newId()
       commands.push({ op: 'addTrack', id: trackId, name: `Audio ${audioTracks.length + ++added}` })
     }
-    const made: { clipId: string; sourceId: string; take: RecordedFile }[] = []
+    const made: { clipId: string; sourceId: string; place: Placement }[] = []
     takes.forEach((t, k) => {
+      const place = placed[k]!
       const source: MusicSource = { id: newId(), ref: t.file, name: takes.length > 1 ? `Take ${k + 1} (input ${rt.track + 1})` : `Recording (input ${rt.track + 1})`, duration: t.frames / t.sampleRate, channels: t.channels, sampleRate: t.sampleRate }
       const clipId = newId()
-      commands.push({ op: 'addClip', trackId: trackId!, source, clip: { id: clipId, media: { kind: 'music', id: source.id }, length: t.frames, start: t.timelinePos, anchor: 'absolute' } })
-      made.push({ clipId, sourceId: source.id, take: t })
+      commands.push({ op: 'addClip', trackId: trackId!, source, clip: { id: clipId, media: { kind: 'music', id: source.id }, sourceStart: place.sourceStart, length: place.length, start: place.start, anchor: 'absolute' } })
+      made.push({ clipId, sourceId: source.id, place })
     })
     if (made.length > 1) {
       for (const m of made.slice(0, -1)) commands.push({ op: 'removeClip', id: m.clipId })
-      commands.push({ op: 'addTakes', trackId, laneId: newId(), takes: made.map((m) => ({ id: newId(), sourceId: m.sourceId, sourceStart: 0, start: m.take.timelinePos, length: m.take.frames })) })
+      commands.push({ op: 'addTakes', trackId, laneId: newId(), takes: made.map((m) => ({ id: newId(), sourceId: m.sourceId, sourceStart: m.place.sourceStart, start: m.place.start, length: m.place.length })) })
     }
     clips += 1
   }

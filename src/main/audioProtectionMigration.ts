@@ -74,6 +74,12 @@ export async function registerProtectedAudioOutput(domain: string, file: string)
   await mkdir(path.dirname(manifest), { recursive: true })
   await writeAtomic(manifest, encryptChunked(requireKey(domain), Buffer.from(domain, 'hex'), Buffer.from(JSON.stringify(files))))
 }
+/** Forget a swept output (the file was deleted by us). Without this domainOwnsAudio would stay true forever. */
+export async function unregisterProtectedAudioOutput(domain: string, file: string): Promise<void> {
+  const files = await protectedAudioOutputs(domain)
+  if (!files.includes(file)) return
+  await writeAtomic(outputManifest(domain), encryptChunked(requireKey(domain), Buffer.from(domain, 'hex'), Buffer.from(JSON.stringify(files.filter((f) => f !== file)))))
+}
 export async function domainOwnsAudio(domain: string): Promise<boolean> {
   requireKey(domain)
   const store = path.dirname(manifestFile(domain))

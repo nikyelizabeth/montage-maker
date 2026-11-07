@@ -4,11 +4,14 @@ import { MAX_GAIN_DB, MIN_GAIN_DB, type MusicClip, type MusicSection, type Music
 import { MUSIC_SECTIONS, musicKindOf, registerMusicInspector } from '../../../../shared/music/inspectorKinds'
 import { dbLabel } from '../../../../shared/musicUi'
 import { getInspectorKind, setInspectorKind } from '../../store/inspectorKind'
-import { musicCommand } from '../../store/musicEdits'
+import { musicCommand, pianoCommand } from '../../store/musicEdits'
 import { useMusicSelection } from '../../store/musicSelection'
 import { uiCmd, useUi } from '../../store/viewUi'
 import { InspectorShell } from '../InspectorShell'
 import type { SectionDef } from '../montageSections'
+import type { NoteEdit } from '../../../../shared/music/pianoRoll'
+import type { MidiClip } from '../../../../shared/music/midi'
+import { getDocumentSerial } from '../../store/project'
 
 /**
  * Inspector of the Music Studio (DAW-B9d): the song, the selected audio track, or the selected audio clip, in the same Inspector
@@ -141,14 +144,30 @@ export function MusicInspector({ section }: Props): React.JSX.Element {
   const clipId = sel.clips[sel.clips.length - 1]
   const clipFound = useMemo(() => section.tracks.flatMap((t) => t.clips ?? []).find((c) => c.id === clipId), [section, clipId])
   const track = section.tracks.find((t) => t.id === sel.track)
+  const midi = section.midi?.clips.find(c => c.id === sel.midi?.clipId)
   const defs: Record<string, SectionDef> = {
     [MUSIC_SECTIONS.musicProject]: { id: MUSIC_SECTIONS.musicProject, title: 'Song', summary: 'Tempo, time signature, sample rate', open: OPEN, body: <SongBody section={section} /> }
   }
   if (track) defs[MUSIC_SECTIONS.audioTrack] = { id: MUSIC_SECTIONS.audioTrack, title: track.name, summary: 'Name, gain, pan, mute, solo', open: OPEN, body: <TrackBody track={track} /> }
   if (clipFound) defs[MUSIC_SECTIONS.audioClip] = { id: MUSIC_SECTIONS.audioClip, title: 'Clip', summary: 'Start and length', open: OPEN, body: <ClipBody clip={clipFound} sampleRate={section.sampleRate} /> }
+  if (midi) defs[MUSIC_SECTIONS.midiNotes] = { id: MUSIC_SECTIONS.midiNotes, title: 'MIDI notes', summary: 'Tick, duration, pitch and velocity', open: OPEN, body: <MidiNotesBody key={`${getDocumentSerial()}/${midi.id}/${sel.midi?.noteIds.join(',')}`} clip={midi} ids={sel.midi?.noteIds ?? []} serial={getDocumentSerial()} /> }
   return (
     <div className="music-inspector" data-testid="music-inspector" data-kind={kind}>
       <InspectorShell defs={defs} ids={Object.values(MUSIC_SECTIONS)} prefs={ui.inspector} onPrefs={(p) => uiCmd('inspector', p)} />
     </div>
   )
+}
+
+function MidiNotesBody({ clip, ids, serial }: { clip: MidiClip; ids: readonly string[]; serial: number }): React.JSX.Element {
+  const chosen = new Set(ids), selected = clip.notes.filter(n => chosen.has(n.id)), first = selected[0]
+  const commit = (edit: NoteEdit): void => note(pianoCommand(clip, edit, serial))
+  if (!first) return <p className="muted">Select notes in the piano roll or its note list. MIDI editing stores data only; playback and recording are unavailable.</p>
+  const mixed = new Set(selected.map(n => n.velocity)).size > 1
+  return <div className="inspector-fields" data-testid="inspector-midi-notes">
+    <p>{selected.length} selected {mixed ? '(mixed velocities)' : ''}. Position and size changes preserve the other selected notes’ offsets.</p>
+    <NumberField label="Start tick (first selected)" value={first.tick} min={0} max={clip.lengthTicks - first.duration} testId="midi-note-tick" onCommit={tick => commit({ type: 'move', ids, ticks: tick - first.tick, pitches: 0 })} />
+    <NumberField label="Duration ticks (first selected)" value={first.duration} min={1} max={clip.lengthTicks - first.tick} testId="midi-note-duration" onCommit={duration => commit({ type: 'resize', ids, ticks: duration - first.duration })} />
+    <NumberField label="Pitch (first selected, 0–127)" value={first.pitch} min={0} max={127} testId="midi-note-pitch" onCommit={pitch => commit({ type: 'move', ids, ticks: 0, pitches: pitch - first.pitch })} />
+    <NumberField label={mixed ? 'Velocity (set all selected)' : 'Velocity'} value={first.velocity} min={1} max={127} testId="midi-note-velocity" onCommit={velocity => commit({ type: 'velocity', ids, velocity })} />
+  </div>
 }

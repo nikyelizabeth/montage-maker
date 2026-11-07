@@ -11,6 +11,7 @@
  */
 import type { Checked } from './audioGraph'
 import type { MusicSection } from './music/model'
+import { TempoMap } from './music/timebase'
 
 export const RENDER_BIT_DEPTHS = [16, 24, 32] as const
 export type RenderBitDepth = (typeof RENDER_BIT_DEPTHS)[number]
@@ -65,6 +66,17 @@ export function validateRenderRequest(v: unknown): Checked<RenderRequest> {
 export function arrangementEnd(section: MusicSection): number {
   let end = 0
   for (const t of section.tracks) for (const c of t.clips ?? []) end = Math.max(end, c.start + c.length)
+  // MIDI clips (instrument path, DAW-D8c): a project with only MIDI still has something to render. End = last clip/note end.
+  if (section.midi?.clips.length) {
+    try {
+      const map = new TempoMap({ tempo: section.tempoMap, sig: section.timeSigMap }, section.sampleRate)
+      for (const c of section.midi.clips) {
+        let endTick = c.startTick + c.lengthTicks
+        for (const n of c.notes) endTick = Math.max(endTick, c.startTick + n.tick + n.duration)
+        end = Math.max(end, map.ticksToSamples(endTick))
+      }
+    } catch { /* a bad tempo map is refused later by buildInstrumentScore */ }
+  }
   return end
 }
 
@@ -72,7 +84,13 @@ export function arrangementEnd(section: MusicSection): number {
 export function renderSpan(section: MusicSection, range: RenderRange): Checked<{ startSample: number; lengthSamples: number }> {
   if (range.kind === 'all') {
     const end = arrangementEnd(section)
-    if (end < 1) return bad('There is no audio to render yet.')
+    if (end < 1) {
+      if (section.midi?.clips.length) {
+        // Not "no audio": the MIDI is there but its tempo map cannot be used, so say that.
+        try { new TempoMap({ tempo: section.tempoMap, sig: section.timeSigMap }, section.sampleRate) } catch (e) { return bad(`The tempo map cannot be used: ${(e as Error).message}`) }
+      }
+      return bad('There is no audio to render yet.')
+    }
     return { ok: true, value: { startSample: 0, lengthSamples: end + Math.round(range.tailSeconds * section.sampleRate) } }
   }
   if (range.kind === 'loop') {

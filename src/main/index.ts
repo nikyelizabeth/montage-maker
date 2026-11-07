@@ -15,6 +15,8 @@ import {
   restoreApp,
   setPrivacyMode
 } from './background'
+import { crashDumpsAllowed, diagLog, logProcessGone, startDiagnostics } from './crashSetup'
+import { beginRun, endRunCleanly } from './crashNotice'
 import { dataPathsOk, readPrivacy, writePrivacy } from './profilePrivacy'
 import { changePrivacy, listedNow, securityRefusal, type PrivacyKey } from '../shared/privacy'
 import { defaultBackground, normalizeBackground, type BackgroundSettings } from '../shared/background'
@@ -22,6 +24,7 @@ import {
   app,
   BrowserWindow,
   dialog,
+  crashReporter,
   Menu,
   powerMonitor,
   protocol,
@@ -46,7 +49,8 @@ import { closeBrowserViews, flushBrowser, forgetBrowser, freezeBrowserWindows, i
 import { arrangeWindows, resetPositions, editorStartup, trackEditor, detachedPanels, dock, focusWindow, panelWindow, dockAll, initWorkspaceWindows, popOut, projectLoaded, resetWorkspace, saveLayout, ensurePresets, listPresets, savePreset, renamePresetById, deletePresetById, applyPreset, type PresetSaveInput } from './workspaceWindows'
 import { chromeOptions, parseChromeMode, type WindowInfo, type WindowState } from '../shared/chrome'
 import { broadcast, closeOtherWindows, closeViews, createAppWindow, guardedHandle, integratedChrome, registry, setDecoyGate, onSessionEnd, onWindowGone } from './ipcGuard'
-import { existsSync } from 'node:fs'
+import { existsSync, readdirSync } from 'node:fs'
+import { buildBundleEntries, bundlePreview, zipEntries, type BundleEntry } from './diagnosticsBundle'
 import { readFile, rm, stat, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
@@ -54,7 +58,7 @@ import { BRAND_NAME } from '../shared/brand'
 import { APP_TITLE, DISPLAY_TITLE, CHANNEL, DATA_FOLDER, WORK_FOLDER } from './channel'
 import { initUpdates, startAutoChecks } from './updates'
 import { RELEASES_URL, testSaveAsPath } from '../shared/updates'
-import { devMusicStudioFlag, testDeviceScale, testHooksOn, testOpenPath, testPickAudio, testWindowSize } from '../shared/testHooks'
+import { devMusicStudioFlag, testCrashTarget, testDeviceScale, testHooksOn, testOpenPath, testPickAudio, testWindowSize } from '../shared/testHooks'
 import { FLAGS } from '../shared/startup'
 import { galleryRequested } from '../shared/musicUi'
 import { flushMeta, forgetMeta, getMetaHash, setMetaHash } from './metaCache'
@@ -131,9 +135,18 @@ import { checkInputs, clearRenderCache, removeRenderParts } from './render'
 import { estimateSnapshot, forgetPerfHistory, sampleSnapshot } from './estimate'
 import { probeOverlayFiles } from './overlays'
 import { stopAudioService } from './audioService'
-import { activeAudioProtectionDomain, registerAudioIpc, setRecordingIdleListener, setRecordingProjectDomain, stopRecordingSafely, withIdleRecording, withStoppedRecording } from './audioIpc'
+import { flushMidiBeforeRevocation, hasMidiFlusher } from './midiLockFlush'
+import { bumpProjectGeneration } from './projectGeneration'
+import { registerMidiCaptureIpc } from './midiCaptureIpc'
+import { MidiCaptureHost } from './midiCaptureHost'
+import { planMidiTake, sectionHasMidiTrack } from './midiCapturePlan'
+import { createHash, randomUUID } from 'node:crypto'
+import { projectGeneration } from './projectGeneration'
+import { currentRecordingProtection, selectedMidiInputs } from './audioIpc'
+import { registerAudioIpc, setRecordingIdleListener, setRecordingProjectDomain, stopRecordingSafely, withIdleRecording, withStoppedRecording } from './audioIpc'
+import { ProjectLifetime } from './projectLifetime'
 import { audioMigrationFailure, audioOriginals, domainOwnsAudio, pendingAudioProjects, queueMusicAudio, removeAudioOriginals, serializeAudioProtection, setAudioMigrationGate } from './audioProtectionMigration'
-import { cancelRenders, registerAudioPlaybackIpc, resetPlayback } from './audioPlaybackIpc'
+import { cancelRenders, midiCaptureSources, registerAudioPlaybackIpc, resetPlayback } from './audioPlaybackIpc'
 import { closeTextWorker,FONT_EXTS, forgetTextWorker, readFontFile } from './textRender'
 import { benchProgress, cancelBenchmark, initBenchmark, lastBenchmark, loadBenchmarkHint, runBenchmark } from './benchmark'
 import { detectHardware, flushHardwareCache, getHardware } from './hardware'
@@ -281,6 +294,7 @@ import {
   isLocked,
   lastActivityAt,
   lock,
+  lockAfterFlush,
   lockConfigured,
   lockOnMinimizeEnabled,
   newRecoveryKey,
@@ -292,11 +306,13 @@ import {
   setPolicy,
   setPrimary,
   setQuestions,
+  lockEpoch,
   unlock,
   verifyAuth
 } from './security'
 import type { AccessSettings } from './security'
 import { defaultSettings, loadSettings, saveSettings } from './settings'
+import { backupPolicyFor } from '../shared/backupPolicy'
 import { getProfile, setProfile } from './profile'
 import { ModelManager } from './models/manager'
 import { modelsRoot } from './models/download'
@@ -317,6 +333,7 @@ import { draftFrom, initialSetup, normalizeSetup } from '../shared/setup'
 import {
   backupAppFile,
   backupProjectFile,
+  rollingBackupProject,
   backupsDir,
   clearBackups,
   clearThumbnails,
@@ -324,6 +341,8 @@ import {
   dirUsage,
   encryptAll,
   isThumbnailPath,
+  listRollingBackups,
+  restoreRollingBackupCopy,
   proxiesDir,
   readProjectFile,
   readWipeIndex,
@@ -336,7 +355,7 @@ import {
 import { wipe } from './wipe'
 import { isLegacyProject, newerFileReason, normalizeProject, normalizeSession, withRequires } from '../shared/montage/migrate'
 import { withDerivedKinds } from '../shared/projectKind'
-import { musicNeedsMigration } from '../shared/music/model'
+import { INSTRUMENT_HOST_TRACK_TYPES, musicNeedsMigration } from '../shared/music/model'
 import type { ConvertSettings } from '../shared/convert'
 import type { ExportRequest } from '../shared/exportFormats'
 import { MAX_PARTS } from '../shared/parts'
@@ -401,6 +420,12 @@ function profileUserDataPath(): string {
   return userDataFor(r, app.getPath('appData'), DATA_FOLDER, profilesRoot)
 }
 setDataDir(app.getPath('userData'))
+// PQ-1: local-only crash capture and structured log (no network; native dumps only for an unprotected data folder).
+startDiagnostics({ dataDir: app.getPath('userData'), roleKind: getRole().kind, crash: crashReporter })
+// PQ-1 cp3: the previous run's unclean end (null if it quit normally); the renderer notice reads this.
+const previousRun = beginRun(app.getPath('userData'))
+if (previousRun.previousCrashAt) diagLog()?.log('warn', 'main', 'previous-run-unclean', undefined, { startedAt: previousRun.previousCrashAt })
+app.on('child-process-gone', (_e, d) => logProcessGone(d.type === 'GPU' ? 'gpu' : 'utility', d))
 setAudioMigrationGate(withIdleRecording)
 setRecordingIdleListener(() => {
   void readSession().catch(() => {})
@@ -457,6 +482,17 @@ const runRegistry = createRunRegistry({
 })
 // Signed out with work still going: no window, the process ends when the queue is done (plan 4.1).
 let lingering = false
+let lifetimeEnding = false
+let lifetimeSecuritySignature: string | undefined
+const documentLifetime = new ProjectLifetime({
+  editorCurrent: owner => registry.editorId() === owner && !!win && !win.isDestroyed(),
+  profileAvailable: () => !lifetimeEnding && !lingering && !isLocked() && !inDecoy() && getRole().kind !== 'picker',
+  profileEncrypted: isEncrypted,
+  appKeyAvailable: () => getDataKey()?.length === 32,
+  projectKeyAvailable: id => openProjectIds().includes(id) && keyring.isUnlocked(id, 'project'),
+  drain: () => withStoppedRecording(async () => {})
+})
+keyring.onLock(ids => documentLifetime.invalidateDomains(ids))
 let lingerTimer: NodeJS.Timeout | null = null
 const liveJobs = (): boolean => listJobs().some((j) => j.status === 'running' || j.status === 'queued')
 const runningWork = (): RunningWork => (!liveJobs() ? 'none' : protectedJobsActive() ? 'protected' : 'unprotected')
@@ -556,12 +592,24 @@ async function sendPendingProject(): Promise<void> {
   }
 }
 
+/** Main-owned identity of the open project for MIDI takes: a path hash for an opened file, a fresh random id after the window
+ * reports a new/closed project (never shown to or chosen by the window). */
+let midiProjectToken: string | null = null
+/** Set when a project file was just opened successfully: the window's following `projectChanged` must keep the path-hash token
+ * (a random one would make takes from an earlier session unrecoverable). Consumed by that call; a new/closed project gets a random id. */
+let midiTokenFromOpen: string | null = null
+
 /** Protected project files that asked for their password; only these can be unlocked by path. */
 const lockedFiles = new Set<string>()
 
 async function openProjectFile(file: string): Promise<OpenedProject | LockedProjectFile> {
+  bumpProjectGeneration() // a take started on the previous project must fail closed (DAW-D3)
+  midiProjectToken = createHash('sha256').update(path.resolve(file).toLowerCase()).digest('hex').slice(0, 32)
+  midiTokenFromOpen = null
   try {
-    return await openedProject(file, await readProject(file))
+    const opened = await openedProject(file, await readProject(file))
+    midiTokenFromOpen = midiProjectToken
+    return opened
   } catch (err) {
     if (!(err instanceof ProjectLockedError)) throw err
     lockedFiles.add(file)
@@ -594,13 +642,14 @@ async function noteLibraryUse(file: string, project: Project, protectedProject =
 /** Writes a project file (protected, app-encrypted or plain); a file from a newer version is never saved over. */
 async function writeProjectTo(file: string, saved: Project, protection: DomainRecord | null, plain: boolean): Promise<void> {
   // the content description and the list of features the file needs are recomputed on every save (never trusted from the window)
-  const project = withRequires(withDerivedKinds(saved))
+  const project: Project = { ...withRequires(withDerivedKinds(saved)), writerVersion: app.getVersion() }
   if (existsSync(file)) {
     const old = await readProjectFile(file).catch(() => null)
     const newer = newerFileReason(old)
     if (newer) throw new Error(`This file can't be saved over: ${newer} Save the project under another name.`)
     // an older music section format is backed up before the first save in the new one (DAW-B5 migration rule)
     if (old === null || isLegacyProject(old) || musicNeedsMigration((old as { music?: unknown }).music)) await backupProjectFile(file)
+    await rollingBackupProject(file, Date.now(), backupPolicyFor(settings?.backupKeep))
   }
   if (protection) await writeProtectedProject(file, project, protection)
   else if (!plain && isEncrypted()) await queueMusicAudio(project, APP_DOMAIN, (next) => writeProjectFile(file, next, false), true, `file:${file}`)
@@ -627,13 +676,15 @@ function flushWindow(): Promise<void> {
 /** Locks protected projects: autosave first, their exports pause and seal, then the keys go. */
 async function lockProjects(ids: string[]): Promise<void> {
   if (!ids.length) return
-  if (ids.includes(activeAudioProtectionDomain() ?? '')) return withStoppedRecording(async () => {
+  documentLifetime.invalidateDomains(ids)
+  // The current project may already differ from an open writer's frozen protection domain.
+  // Conservatively drain before any project-key removal; a view/domain match is not authority.
+  await withStoppedRecording(async () => {
     resetPlayback()
     cancelRenders()
     await stopAudioService()
     await finishProjectLocks(ids)
   })
-  await finishProjectLocks(ids)
 }
 async function finishProjectLocks(ids: string[]): Promise<void> {
   await flushWindow()
@@ -704,12 +755,26 @@ function createWindow(): void {
   win.on('closed', closeOtherWindows)
   // The editor owns the project: if its page dies the app ends (last autosave on disk) and a waiting flush resolves.
   win.webContents.on('render-process-gone', (_e, d) => {
+    logProcessGone('renderer', d)
+    documentLifetime.resetEditor()
     flushed?.()
     if (d.reason === 'clean-exit') return
     closeOtherWindows()
     void shutDown().finally(() => app.quit())
   })
   win.webContents.once('did-finish-load', () => void sendPendingProject())
+  // PQ-1 forced-crash check (unpackaged + MM_TEST_HOOKS only): proves a local report/log record per process.
+  const forcedCrash = testCrashTarget(process.env, app.isPackaged)
+  if (forcedCrash) {
+    const wc = win.webContents
+    wc.once('did-finish-load', () => {
+      diagLog()?.log('warn', 'main', 'forced-crash', undefined, { target: forcedCrash })
+      setTimeout(() => (forcedCrash === 'renderer' ? wc.forcefullyCrashRenderer() : process.crash()), 1500)
+    })
+  }
+  win.webContents.on('did-start-navigation', (_event, _url, inPlace, mainFrame) => {
+    if (mainFrame && !inPlace) documentLifetime.resetEditor()
+  })
 
   // Internal Music Studio primitives gallery (SH-3): never in a packaged build or without the test hooks.
   // MM_TEST_GALLERY=audio opens Audio Device Setup (DAW-B2) the same way: the Music Studio has no entry point yet.
@@ -954,6 +1019,7 @@ function exportRequest(v: unknown): ExportRequest {
 }
 
 function registerIpc(): void {
+  handle('project:adopt', (event, request: unknown) => documentLifetime.adopt(event.sender.id, request))
   handle('settings:get', () => (isLocked() ? null : ensureSettings()), true)
   handle('settings:set', async (_e, incoming: AppSettings) => {
     // The Library folder is only changed through library:chooseDir (the renderer's copy may be older).
@@ -968,7 +1034,48 @@ function registerIpc(): void {
     await updateWipeIndex({ outputDir: next.outputDir })
   })
   // Workspace pop-outs (D3.4). Editor-only: views can't invoke these (windows.ts), closing a window docks it.
-  handle('workspace:popOut', (_e, panel: unknown) => popOut(panel))
+  // PQ-1 cp3b: the calm "last time ended unexpectedly" notice. Read once per launch, then cleared; holds only a time.
+  handle('diagnostics:previousRun', () => {
+    const at = previousRun.previousCrashAt
+    previousRun.previousCrashAt = null
+    return at ? { endedUncleanly: true, startedAt: at } : null
+  })
+  // PQ-1 cp4: "Report a problem". The preview is built from the exact entries that the save then writes; nothing is sent.
+  let bundleDraft: BundleEntry[] | null = null
+  handle('diagnostics:bundlePreview', () => {
+    const dataDir = app.getPath('userData')
+    const logs = diagLog()?.files() ?? []
+    // The audio service's content-free native crash records (code + module+offset only) travel as text like logs, in any profile.
+    try {
+      const ld = path.join(dataDir, 'logs')
+      for (const f of readdirSync(ld)) if (/^native-crash-\d+-\d+\.txt$/.test(f)) logs.push(path.join(ld, f))
+    } catch { /* none */ }
+    let dumps: string[] = []
+    if (crashDumpsAllowed(dataDir, getRole().kind)) {
+      try {
+        dumps = readdirSync(app.getPath('crashDumps')).filter((f) => f.endsWith('.dmp')).map((f) => path.join(app.getPath('crashDumps'), f))
+      } catch { /* no dumps */ }
+    }
+    bundleDraft = buildBundleEntries({
+      versions: { app: app.getVersion(), channel: CHANNEL, electron: process.versions.electron, chrome: process.versions.chrome, node: process.versions.node, platform: process.platform, arch: process.arch, os: os.release() },
+      hardware: getHardware(),
+      logFiles: logs,
+      dumpFiles: dumps
+    })
+    return bundlePreview(bundleDraft)
+  })
+  handle('diagnostics:bundleSave', async () => {
+    if (!bundleDraft) throw new Error('Review the report first.')
+    const res = await dialog.showSaveDialog(win!, {
+      title: 'Save the diagnostics report',
+      defaultPath: path.join(app.getPath('documents'), 'Montage Maker diagnostics.zip'),
+      filters: [{ name: 'Zip file', extensions: ['zip'] }]
+    })
+    if (res.canceled || !res.filePath) return null
+    await writeFile(res.filePath, zipEntries(bundleDraft))
+    return res.filePath
+  })
+  handle('workspace:popOut',(_e, panel: unknown) => popOut(panel))
   handle('workspace:dock', (_e, panel: unknown) => dock(panel))
   handle('window:info', (): WindowInfo => ({ ...windowState(), channel: CHANNEL, platform: process.platform, integrated: integratedChrome('editor') }), true)
   handle(
@@ -1112,6 +1219,7 @@ function registerIpc(): void {
   handle('profile:signOutInfo', () => ({ available: getRole().kind === 'profile', work: runningWork(), guest: isGuestRole() }))
   handle('profile:signOut', async (_e, choice: unknown, acknowledged: unknown) => {
     if (getRole().kind !== 'profile') return { ok: false, error: 'Sign-out is available once profiles are set up.' }
+    lifetimeEnding = true; await invalidateAfterMidiFlush()
     // A guest never keeps anything running: its jobs end with the session and its folder is wiped (shutDown schedules that).
     const act = signOutAction(runningWork(), isGuestRole() ? 'pause' : choice === 'keep' ? 'keep' : 'pause', acknowledged === true)
     opsApprovals.clear()
@@ -1307,7 +1415,7 @@ function registerIpc(): void {
   handle(
     'security:lock',
     async () => {
-      if (await confirmLock()) lock()
+      if (await confirmLock()) await lockAfterFlush()
     },
     true
   )
@@ -1316,7 +1424,7 @@ function registerIpc(): void {
   handle('bg:hide', async (_e, alsoLock: unknown) => {
     if (alsoLock === true && lockConfigured() && !(await confirmLock())) return { ok: false, reason: 'Locking was cancelled.' }
     const r = hideApp()
-    if (r.ok && alsoLock === true) lock()
+    if (r.ok && alsoLock === true) await lockAfterFlush()
     return r
   })
   handle('bg:arm', (_e, action: unknown) => arm(action === 'quit' || action === 'sleep' ? action : 'nothing'))
@@ -1347,7 +1455,10 @@ function registerIpc(): void {
       if (mode === 'off' && getDataKey() && await domainOwnsAudio(APP_DOMAIN)) return { ok: false as const, error: 'The app lock still protects encrypted recordings or mixes. Keep the lock so their key is not lost. Removing audio protection needs a verified copy workflow that is not available yet.' }
       return setPrimary(str(auth), mode, str(secret))
     }
-    return mode === 'off' ? serializeAudioProtection(() => withIdleRecording(change)) : change()
+    if (mode !== 'off') return change()
+    const transition = documentLifetime.beginProtectionChange()
+    try { return await serializeAudioProtection(() => withIdleRecording(change)) }
+    finally { documentLifetime.finishProtectionChange(transition, { ok: false }) }
   }, true)
   handle('security:setMaster', (_e, auth: string, value: string | null) => (isGuestRole() ? { ok: false as const, error: 'A guest session has no app lock.' } : null) ?? setMaster(str(auth), value === null ? null : str(value)))
   handle('security:newRecoveryKey', (_e, auth: string) => newRecoveryKey(str(auth)))
@@ -1392,9 +1503,12 @@ function registerIpc(): void {
   handle('security:setEncrypted', async (_e, auth: string, on: boolean) => {
     const refusal = await privacyRefusal({ kind: 'encrypt', on: !!on })
     if (refusal) return refusal
-    const result = await serializeAudioProtection(() => withIdleRecording(() => setEncrypted(str(auth), !!on)))
-    if (result.ok && on) void readWipeIndex().then((index) => queueProfileAudioProtection(index.projects)).catch(() => {})
-    return result
+    const transition = documentLifetime.beginProtectionChange()
+    try {
+      const result = await serializeAudioProtection(() => withIdleRecording(() => setEncrypted(str(auth), !!on)))
+      if (result.ok && on) void readWipeIndex().then((index) => queueProfileAudioProtection(index.projects)).catch(() => {})
+      return result
+    } finally { documentLifetime.finishProtectionChange(transition, { ok: false }) } // Effective app scope is rederived, never implicitly restored.
   })
 
   handle('fonts:pick', async () => {
@@ -1568,6 +1682,37 @@ function registerIpc(): void {
   handle('flags:get', () => ({ musicStudio: FLAGS.musicStudio === true }))
   registerAudioIpc(handle)
   registerAudioPlaybackIpc(handle)
+  // DAW-D3 cp1c2b: the production MIDI capture host. Everything it needs (routes, tempo, clock position, project identity, lock
+  // epoch, protection scope) is resolved here in main; the window only names intents and track ids. Available only behind musicStudio.
+  let midiHost: MidiCaptureHost | null = null
+  const getMidiHost = (): MidiCaptureHost | null => {
+    if (!FLAGS.musicStudio) return null
+    midiHost ??= new MidiCaptureHost({
+      service: () => midiCaptureSources.service(),
+      engine: midiCaptureSources.engine,
+      transport: () => midiCaptureSources.transport(),
+      projectGeneration,
+      projectToken: () => (midiProjectToken ??= randomUUID()),
+      unlocked: () => !isLocked(),
+      lockEpoch,
+      scope: currentRecordingProtection,
+      hasMidiTrack: () => sectionHasMidiTrack(midiCaptureSources.section()),
+      plan: (armed) => planMidiTake(midiCaptureSources.section(), selectedMidiInputs(), armed, midiCaptureSources.position()),
+      journalRoot: path.join(app.getPath('userData'), 'midi-takes'),
+      newId: () => randomUUID().replaceAll('-', '') // journal ids are 32 lowercase hex characters
+    })
+    return midiHost
+  }
+  registerMidiCaptureIpc(handle, {
+    enabled: () => FLAGS.musicStudio === true,
+    host: getMidiHost,
+    midiTracks: () => new Set((midiCaptureSources.section()?.tracks ?? []).filter(t => INSTRUMENT_HOST_TRACK_TYPES.includes(t.type)).map(t => t.id)),
+    onProjectChanged: () => {
+      bumpProjectGeneration()
+      midiProjectToken = midiTokenFromOpen !== null && midiTokenFromOpen === midiProjectToken ? midiProjectToken : randomUUID()
+      midiTokenFromOpen = null
+    }
+  })
   handle('ops:policy', async () => ({ allowProtected: await aiAllowsProtected() }))
   handle('assistant:status', () => assistantStatus())
   // One assistant: the model answers and, where it fits, proposes a batch; the editor dry-runs it and the person approves
@@ -2053,6 +2198,23 @@ function registerIpc(): void {
     }
   })
 
+  /** Rolling backups of a project the user has in the recent list (names are opaque; no project name leaks). */
+  handle('project:listBackups', async (_e, file: string): Promise<{ name: string; time: number; bytes: number; sealed: boolean }[] | { error: string }> => {
+    const target = str(file)
+    if (!(await ensureSettings())?.ui.recent.includes(target)) return { error: 'Open the project first.' }
+    return listRollingBackups(target)
+  })
+  /** Restores a backup as a NEW file beside the project; never overwrites. */
+  handle('project:restoreBackup', async (_e, file: string, backupName: string): Promise<{ filePath: string } | { error: string }> => {
+    const target = str(file)
+    if (!(await ensureSettings())?.ui.recent.includes(target)) return { error: 'Open the project first.' }
+    try {
+      return { filePath: await restoreRollingBackupCopy(target, str(backupName)) }
+    } catch (err) {
+      return { error: (err as Error).message }
+    }
+  })
+
   // ---------- projects with their own password ----------
   const wrongPassword = { error: 'That password isn’t right.' }
   handle('project:unlockFile', async (_e, file: string, password: string) => {
@@ -2069,11 +2231,16 @@ function registerIpc(): void {
   })
   handle('project:protect', async (_e, password: string, recovery: boolean, filePath: string | null) => {
     const file = filePath ? str(filePath) : null
-    const made = await serializeAudioProtection(() => withIdleRecording(() => protectProject(str(password), !!recovery, file)))
-    setRecordingProjectDomain(made.record.id)
-    await protectProjectJobs(made.record.id, file)
-    if (file) await readProject(file)
-    return made
+    const transition = documentLifetime.beginProtectionChange()
+    let changedDomain: string | undefined
+    try {
+      const made = await serializeAudioProtection(() => withIdleRecording(() => protectProject(str(password), !!recovery, file)))
+      changedDomain = made.record.id
+      setRecordingProjectDomain(made.record.id)
+      await protectProjectJobs(made.record.id, file)
+      if (file) await readProject(file)
+      return made
+    } finally { documentLifetime.finishProtectionChange(transition, { ok: changedDomain !== undefined, protectionId: changedDomain }) }
   })
   const audioDomain = (raw: unknown): string => {
     if (raw === null) return APP_DOMAIN
@@ -2102,10 +2269,15 @@ function registerIpc(): void {
   })
   handle('project:unprotect', async (_e, record: unknown, password: string, filePath: string | null) => {
     const r = projectRecord(record)
-    if (!(await serializeAudioProtection(() => withIdleRecording(() => unprotectProject(r, str(password), filePath ? str(filePath) : null))))) return wrongPassword
-    unprotectProjectJobs(r.id)
-    setRecordingProjectDomain(null)
-    return { ok: true }
+    const transition = documentLifetime.beginProtectionChange()
+    let changed = false
+    try {
+      if (!(await serializeAudioProtection(() => withIdleRecording(() => unprotectProject(r, str(password), filePath ? str(filePath) : null))))) return wrongPassword
+      changed = true
+      unprotectProjectJobs(r.id)
+      setRecordingProjectDomain(null)
+      return { ok: true }
+    } finally { documentLifetime.finishProtectionChange(transition, { ok: changed, protectionId: null }) }
   })
   /**
    * The window moved on from a protected project (another project, or its password was removed):
@@ -2114,8 +2286,13 @@ function registerIpc(): void {
   handle('project:forget', async (_e, id: string) => {
     const target = str(id)
     if (!openProjectIds().includes(target) || projectJobsActive(target)) return
-    await closeProjectJobs(target)
-    keyring.lock([target])
+    documentLifetime.invalidateDomains([target])
+    await withStoppedRecording(async () => {
+      if (!openProjectIds().includes(target) || projectJobsActive(target)) return
+      await closeProjectJobs(target)
+      if (!openProjectIds().includes(target) || projectJobsActive(target)) return
+      keyring.lock([target])
+    })
   })
   handle('project:changePassword', async (_e, record: unknown, current: string, next: string, filePath: string | null) => {
     const updated = await serializeAudioProtection(() => changeProjectPassword(projectRecord(record), str(current), str(next), filePath ? str(filePath) : null))
@@ -2476,10 +2653,11 @@ app.whenReady().then(async () => {
     beforeLockRemoved: unbindStore,
     // The window's own memory (project, recent list, Library) is dropped by reloading it, so neither side of a decoy session can show the other.
     onDecoyChange: () => win?.webContents.reloadIgnoringCache(),
-    beforeLock: () => {
-      void stopRecordingSafely('lock').finally(() => stopAudioService()) // pins the recording key before keys go; flush before service shutdown
+    beforeLock: (recordingFlushKey) => {
+      void stopRecordingSafely('lock', recordingFlushKey).finally(() => stopAudioService()) // synchronous writer-only key copy; ordinary access is already denied
       freezeBrowserWindows() // the extra Browser windows are destroyed next; remember them first
       closeViews()
+      documentLifetime.invalidate() // The locked-first security gate already denies grants; invalidate in this same synchronous hook.
       resetPlayback()
       cancelRenders()
       // Pending Browser changes are written while the key is still held; then every page is destroyed.
@@ -2487,6 +2665,8 @@ app.whenReady().then(async () => {
       closeBrowserViews()
     },
     onChange: (state) => {
+      const signature = JSON.stringify([state.locked, state.needsNewSecret, state.decoy, state.encrypted, state.mode])
+      if (signature !== lifetimeSecuritySignature) { lifetimeSecuritySignature = signature; documentLifetime.invalidate() }
       broadcast('security:changed', state)
       refreshTray()
       refreshAppMenu()
@@ -2650,7 +2830,7 @@ app.whenReady().then(async () => {
     inDecoy,
     sectionLocked: () => sectionLocked('jobs'),
     lockConfigured,
-    lock: () => lock(),
+    lock: () => { void lockAfterFlush() }, // tray "Lock now" is intentional: bounded MIDI flush first (Option A)
     protectedActive: protectedJobsActive,
     quit: () => app.quit()
   })
@@ -2662,6 +2842,7 @@ app.whenReady().then(async () => {
   onWindowGone((id) => {
     releasePlayback(id)
     dropWanted(id)
+    if (id === registry.editorId()) documentLifetime.resetEditor()
   })
   setDecoyGate(inDecoy)
   // Native parts (dialogs, context menus, scrollbars) follow the appearance; before a profile is open that is "Follow system".
@@ -2701,9 +2882,17 @@ app.whenReady().then(async () => {
  */
 let shutdown: Promise<void> | null = null
 let shutdownDone = false
+/** Option A: the bounded MIDI flush runs BEFORE the document grant is invalidated (the capture needs its authority to seal). */
+function invalidateAfterMidiFlush(): Promise<void> {
+  if (!hasMidiFlusher()) { documentLifetime.invalidate(); return Promise.resolve() }
+  return flushMidiBeforeRevocation().then(() => undefined, () => undefined).finally(() => documentLifetime.invalidate())
+}
 function shutDown(reason: 'quit' | 'logout' = 'quit'): Promise<void> {
+  lifetimeEnding = true
+  const flushed = invalidateAfterMidiFlush()
   markQuitting()
   shutdown ??= (async () => {
+    await flushed
     await stopRecordingSafely(reason)
     void saveLayout() // reads the open windows before closeViews() destroys them
     markExit()
@@ -2724,6 +2913,7 @@ function shutDown(reason: 'quit' | 'logout' = 'quit'): Promise<void> {
     abortAllJobs()
     await clearStaging().catch(() => {})
     scheduleGuestWipe()
+    endRunCleanly(app.getPath('userData'))
   })().finally(() => {
     shutdownDone = true
   })

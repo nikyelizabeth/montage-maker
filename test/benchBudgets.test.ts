@@ -1,0 +1,27 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+// @ts-expect-error plain .mjs script
+import { compareBudgets } from '../scripts/bench-budgets.mjs'
+
+const budgets = JSON.parse(fs.readFileSync('docs/benchmarks/budgets.json', 'utf8'))
+
+test('budgets.json: measured metrics have numeric value, unmeasured have a reason', () => {
+  for (const [name, m] of Object.entries<any>(budgets.profiles.reference.metrics)) {
+    if (m.status === 'measured') assert.equal(typeof m.value, 'number', name)
+    else assert.ok(m.reason, name)
+  }
+  assert.equal(budgets.profiles.lowEnd.status, 'unmeasured')
+})
+
+test('compareBudgets: tolerance, zero and min directions', () => {
+  const ok = compareBudgets(budgets, { 'export.x264.montageFinalMs': 8800, 'audioSoak.xruns': 0, 'export.x264.montageFrames': 4050 })
+  const by = Object.fromEntries(ok.map((r: any) => [r.name, r.state]))
+  assert.equal(by['export.x264.montageFinalMs'], 'ok')
+  assert.equal(by['audioSoak.xruns'], 'ok')
+  const bad = compareBudgets(budgets, { 'export.x264.montageFinalMs': 9000, 'audioSoak.xruns': 1, 'export.x264.montageFrames': 3000 })
+  const by2 = Object.fromEntries(bad.map((r: any) => [r.name, r.state]))
+  assert.equal(by2['export.x264.montageFinalMs'], 'FAIL')
+  assert.equal(by2['audioSoak.xruns'], 'FAIL')
+  assert.equal(by2['export.x264.montageFrames'], 'FAIL')
+})

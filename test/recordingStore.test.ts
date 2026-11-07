@@ -42,6 +42,31 @@ function allFiles(dir: string): string[] {
   return out
 }
 
+test('a session placement fallback is durable before capture and stays discoverable after normal finish/restart', async () => {
+  const root=mkdtempSync(path.join(tmpdir(),'mm-unplaced-')),key=randomBytes(32),domain='de'.repeat(16)
+  const scope:Protection={protected:true,domain,key:()=>key}
+  try{
+    const store=new RecordingStore(root,()=>scope)
+    const writer=await store.begin({sampleRate:48000,channels:[1],startPosition:0,needsPlacement:true})
+    const journal=path.join(root,writer.id,'take.json')
+    assert.equal(JSON.parse(readFileSync(journal,'utf8')).needsPlacement,true)
+    await writer.write(0,0,new Float32Array(32).fill(0.25));await writer.finish()
+    const restarted=new RecordingStore(root,()=>scope),found=await restarted.scan()
+    assert.equal(found.length,1);assert.equal(found[0].journal?.state,'stopped');assert.equal(found[0].journal?.needsPlacement,true)
+    assert.equal(found[0].tracks[0].frames,32)
+    const raw=readFileSync(path.join(root,writer.id,'t0.mmrec'))
+    assert.equal(raw.includes(Buffer.from(new Float32Array(8).fill(0.25).buffer)),false)
+    const payload=JSON.parse(readFileSync(journal,'utf8'));payload.futureField={keep:1};writeFileSync(journal,JSON.stringify(payload))
+    await restarted.keep(writer.id,path.join(root,'recovered'))
+    assert.equal((await restarted.scan()).length,0,'only explicit recovery resolution hides the fallback')
+    assert.deepEqual(JSON.parse(readFileSync(journal,'utf8')).futureField,{keep:1})
+    assert.deepEqual(readFileSync(path.join(root,writer.id,'t0.mmrec')),raw)
+    assert.equal(parseJournal(JSON.stringify({...payload,needsPlacement:'yes'}),writer.id),null)
+  }finally{
+    key.fill(0);const resolved=path.resolve(root);assert.equal(path.dirname(resolved).toLowerCase(),path.resolve(tmpdir()).toLowerCase());assert.ok(path.basename(resolved).startsWith('mm-unplaced-'));rmSync(resolved,{recursive:true,force:true})
+  }
+})
+
 test('crc32 matches the standard check value', () => {
   assert.equal(crc32(Buffer.from('123456789')), 0xcbf43926)
 })
@@ -266,6 +291,42 @@ test('take marks: an unfinished or protected take is never turned into plain fil
     await b.finish()
     await assert.rejects(prot.exportTakes(b.id, path.join(work, 'media')), /protected profile/)
     assert.equal(existsSync(path.join(work, 'media')), false)
+  } finally {
+    rmSync(work, { recursive: true, force: true })
+  }
+})
+
+test('DAW-CARRY-1b: a protected take is exported as opaque encrypted refs (no plaintext on disk) and a lock mid-export leaves nothing', async () => {
+  const work = mkdtempSync(path.join(tmpdir(), 'mm-rec-prot-'))
+  try {
+    const key = randomBytes(32)
+    const domain = randomBytes(16).toString('hex')
+    let unlocked = true
+    const slices = (d: string, id: string): { ref: string; file: string; metadata: string } => ({ ref: `mmaudio:${d}:${id}`, file: path.join(work, 'store', `${id}.mmenc`), metadata: path.join(work, 'store', `${id}.meta.mmenc`) })
+    const registered: string[] = []
+    const store = new RecordingStore(work, (): Protection => ({ protected: true, domain, key: () => (unlocked ? key : null) }), (d) => (d === domain && unlocked ? key : null), async (_d, f) => void registered.push(f), slices)
+    const w = await store.begin({ sampleRate: 48000, channels: [1], startPosition: 0 })
+    w.addMark(0, { startFrame: 0, timelinePos: 500, cycle: 0 })
+    w.addMark(0, { startFrame: 40, timelinePos: 500, cycle: 1 })
+    const pcm = new Float32Array(100).map((_, i) => 0.125 + i / 1000)
+    await w.write(0, 0, pcm)
+    const j = await w.finish()
+    const files = await store.exportTakes(j.id, path.join(work, 'media'))
+    assert.deepEqual(files.map((f) => f.frames), [40, 60])
+    assert.ok(files.every((f) => /^mmaudio:[0-9a-f]{32}:[0-9a-f]{64}$/.test(f.file)), 'only opaque refs leave the store')
+    assert.equal(existsSync(path.join(work, 'media')), false, 'no plain media folder is made')
+    const id = files[0]!.file.split(':')[2]!
+    const sealed = readFileSync(path.join(work, 'store', `${id}.mmenc`))
+    assert.equal(sealed.includes(Buffer.from(pcm.subarray(0, 8).buffer)), false, 'the slice is encrypted')
+    assert.equal(allFiles(work).some((f) => f.endsWith('.part')), false)
+    assert.equal(registered.length, 2)
+    // Locking while the next export runs: nothing is kept, the journal stays `stopped`, and a retry after unlocking works.
+    unlocked = false
+    await assert.rejects(store.exportTakes(j.id, path.join(work, 'media')), /locked/)
+    unlocked = true
+    const again = await store.exportTakes(j.id, path.join(work, 'media'))
+    assert.deepEqual(again.map((f) => f.file), files.map((f) => f.file), 'a retry converges on the same refs')
+    assert.equal(JSON.parse(readFileSync(path.join(work, j.id, 'take.json'), 'utf8')).state, 'stopped')
   } finally {
     rmSync(work, { recursive: true, force: true })
   }

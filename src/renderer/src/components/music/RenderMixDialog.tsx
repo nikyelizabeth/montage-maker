@@ -3,6 +3,7 @@ import { sectionRefs } from '../../../../shared/audioPlayback'
 import { MAX_TAIL_SECONDS, validateRenderRequest, type RenderBitDepth, type RenderRange } from '../../../../shared/audioRender'
 import { readMusic } from '../../../../shared/music/model'
 import { musicRenderRefusal } from '../../../../shared/music/availability'
+import { audioOnlySection } from '../../../../shared/music/instrumentScore'
 import * as store from '../../store/project'
 
 /**
@@ -21,7 +22,8 @@ export function RenderMixDialog({ onClose, onNotice }: { onClose: () => void; on
   const [error, setError] = useState('')
   const read = readMusic(store.getState().project.music)
   const section = read.status === 'ok' ? read.section : null
-  const limitation = section ? musicRenderRefusal(section) : null
+  // MIDI/instrument tracks are made by the instrument path (Main rebuilds the same audio-only view); only what is still unsupported is refused.
+  const limitation = section ? musicRenderRefusal(audioOnlySection(section)) : null
   const hasLoop = !!section?.loop && section.loop.end > section.loop.start
 
   const start = async (): Promise<void> => {

@@ -1,0 +1,80 @@
+# Browser workspace
+
+The Browser workspace provides an isolated web browser inside Montage Maker for researching assets, previewing web content, and collecting media. Web pages run in a sandboxed session separated from the application, keeping your projects and system files safe.
+
+## Use it
+
+### Open the Browser and navigate
+1. Switch to the Browser workspace by clicking **Browser** in the top navigation bar, or choose **Tools** > **Browser**.
+2. Type a website address or search term into the address bar and press **Enter**. Bare domain names automatically load over HTTPS; search terms open your chosen search engine.
+3. Use the navigation buttons in the toolbar: **Back** (◀), **Forward** (▶), **Reload** / **Stop** (⟳ / ✕), and **Home** (⌂).
+4. If a website requires passkeys or blocks embedded browsers, click **Open externally** in the toolbar to open the current page in your operating system's default browser.
+
+### Homepage and search settings
+1. Click **Settings** in the Browser toolbar to open the settings panel.
+2. Under **Homepage**, enter an address and click **Save homepage**, or use **Use current page**, **Use Google**, or **Use blank page**.
+3. Under **Search engine**, select Google, Bing, DuckDuckGo, Brave Search, or Custom. For a custom search, enter an HTTPS template with `%s` where the query goes and click **Use custom search**.
+4. Under **When the Browser opens**, choose **Open the homepage**, **Open a blank tab**, or **Restore the previous tabs**.
+
+### Manage bookmarks and the bookmarks bar
+1. Click the star icon (**☆**) in the toolbar to bookmark the current page. The star turns filled (**★**).
+2. Click **Bookmarks** in the toolbar to search bookmarks, organize folders, or edit entries.
+3. Right-click any bookmark in the panel to choose **Show on bookmarks bar** or **Move to bookmarks list only**.
+4. The bookmarks bar appears directly beneath the address bar whenever **Show bookmarks bar** is enabled and at least one bookmark is assigned to it.
+5. Drag bookmark chips horizontally to reorder them on the bar. Excess bookmarks collapse behind the overflow menu (**»**). Right-click any bar bookmark for **Open**, **Open in new tab**, **Edit…**, **Move to bookmarks list only**, or **Delete**.
+
+### Popup blocking
+1. The Browser blocks unauthorized popups automatically unless opened within 1.2 seconds of a mouse click or key press.
+2. When a popup is blocked, a status bar appears listing the address with buttons for **Allow once**, **Always allow <site>**, and **Dismiss**.
+3. Allowed popups open as new tabs within the current session. Manage site exceptions under **Settings** > **Popups**.
+
+### Several Browser windows
+1. Open a new window by clicking **+ window** in the tab strip, pressing **Ctrl+N** while focused in the Browser, or selecting **File** > **New Browser window**.
+2. Up to 8 Browser windows can be open at once, with up to 12 tabs per window and 40 tabs total across all windows. All windows share cookies, bookmarks, and preferences.
+3. To open a Private window, press **Ctrl+Shift+N** or choose **New private window** from the **Windows** menu. Private windows operate in an isolated in-memory session that keeps no history and wipes site data when closed.
+4. Drag a tab out of the tab strip into empty space to tear it off into a new window, or drop a tab onto another window's tab strip to transfer it.
+5. Right-click a tab for **Move to new window**, **Move to window**, or **Close tab**. To consolidate windows, choose **Windows** > **Merge all windows into this one**.
+
+### Browser right-click menu
+1. Right-click any link to open it in a new tab or window, copy the address, set it as your homepage, bookmark it, or choose **Download linked file**.
+2. Right-click an image, video, or audio element to **Open media in new tab**, **Download media**, **Download to Library…**, **Extract & Convert…**, or **Copy media address**.
+3. Right-click an empty area of the page to navigate back/forward, reload, move the tab to a new window, or bookmark the page.
+
+### Browser lock
+1. If an app lock (PIN or password) is configured in Security, click **Lock Browser** in the toolbar to lock browsing immediately.
+2. Locking immediately closes all active web pages, terminates background audio and network scripts, closes all secondary Browser windows, and hides open URLs, history, and bookmarks.
+3. To resume browsing, enter your app PIN or password on the lock screen and click **Unlock Browser**. Tabs and extra windows reload their previous addresses upon unlocking.
+4. Under **Settings** > **Protect**, enable **Protect the Browser tab** to start the Browser locked whenever Montage Maker launches.
+
+## Shortcuts
+
+- **Ctrl+N**: Open a new Browser window (when the Browser has focus; registered as **New Browser window** under File).
+- **Ctrl+Shift+N**: Open a new private window (registered as **New private window** under File).
+- **Ctrl+H**: Open or close the browsing history panel (registered as **Browser history** under Tools).
+- **Enter**: Navigate to the typed address or search query in the address bar.
+- Standard clipboard shortcuts (**Ctrl+C**, **Ctrl+V**, **Ctrl+A**) function in address inputs and editable page fields.
+
+## Limits and troubleshooting
+
+### Limits and deferred items
+- **Isolation boundaries**: Web pages cannot access local files, project contents, internal media protocols (`media://`), or Node.js APIs. Addresses with embedded user credentials (`user:password@`) are blocked.
+- **Site permissions**: All website permission requests (such as camera, microphone, geolocation, and notifications) are refused automatically. Per-site permission prompts and granular permission grants are not available.
+- **History viewer**: Browsing history is stored with configurable retention (7, 30, 90, 365 days, or until cleared) and can be searched, deleted per entry, or cleared by time range in the sidebar. A dedicated full-page history viewer is not available.
+- **Authentication**: HTTP basic and digest authentication modal prompts are not supported. Popup-based sign-in flows (such as OAuth dialogs expecting direct opener communication) do not communicate back to the originating tab because popups open as new tabs; use **Open externally** to authenticate such services in your system browser.
+- **Developer tools and inspection**: In-page developer tools and "Inspect element" context menu items are disabled.
+- **Page zoom and page search**: In-page text search (find on page) and dedicated page zoom controls are not available.
+- **Tab reordering**: Dragging tabs to rearrange their order within the same tab strip is not supported; dragging a tab only tears it off into a new window or moves it to another window.
+
+### Troubleshooting
+- **Page fails to load or shows an error**: Verify your internet connection and address spelling. Click **Try again** to reload the page. If the destination rejects embedded browsing or requires external authentication hardware/passkeys, click **Open in external browser**.
+- **Popups do not appear**: Popups opened without a recent user click or key press are blocked. Check the blocked popup banner below the toolbar and click **Allow once** or **Always allow <site>**.
+- **Audio continues after switching workspaces**: Navigating away from the Browser tab leaves web pages running in memory. Click **Lock Browser** in the toolbar to destroy page views and stop audio playback instantly.
+- **Window or tab limits reached**: If the app refuses a new tab or window, you have reached the capacity limit (8 windows, 12 tabs per window, or 40 total tabs). Close unneeded tabs or extra windows before opening more.
+- **Bookmarks bar is hidden**: The bookmarks bar only displays when **Show bookmarks bar** is enabled in Settings or the Bookmarks panel, and at least one bookmark has been set to show on the bar.
+- **Access lock vs encryption**: Browser lock prevents unauthorized viewing while the app remains open. Saved sign-in cookies and site data are stored in your profile's data folder and are not encrypted by the Browser lock; use your operating system user account protections and app lock policies to secure device storage.
+
+## Interface levels and evidence
+
+Quick, Standard, and Pro interface levels do not alter the Browser workspace controls. The same toolbar, panels, right-click actions, and window limits apply across all modes.
+
+Screenshots: pending

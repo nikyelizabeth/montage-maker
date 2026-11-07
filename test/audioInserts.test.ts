@@ -98,6 +98,29 @@ test('setInserts command: track and master, one undo step label, input unchanged
   assert.ok(!applyMusicCommand(corrupt, { op: 'setMaster', gainDb: 0 }).ok)
 })
 
+test('setInserts on bus, aux and master: parameter edit and its undo restore the exact previous chain', () => {
+  let s: MusicSection = emptyMusicSection()
+  for (const [id, type] of [['b1', 'bus'], ['x1', 'aux']] as const) {
+    const a = applyMusicCommand(s, { op: 'addTrack', id, name: id, type })
+    assert.ok(a.ok, `${type} added`)
+    if (a.ok) s = a.section
+  }
+  for (const target of ['b1', 'x1', '@master']) {
+    const eq = newInsert('e1', 'eq')
+    const first = applyMusicCommand(s, { op: 'setInserts', target, inserts: [eq] })
+    assert.ok(first.ok, target)
+    if (!first.ok) return
+    const edited = changeInsert([eq], 'e1', { mix: 0.5, bypass: true })
+    assert.ok(edited.ok)
+    if (!edited.ok) return
+    const second = applyMusicCommand(first.section, { op: 'setInserts', target, inserts: edited.chain, label: 'Change EQ' })
+    assert.ok(second.ok, target)
+    if (!second.ok) return
+    const undo = applyMusicCommand(second.section, { op: 'setInserts', target, inserts: [eq] })
+    assert.ok(undo.ok && JSON.stringify(undo.section) === JSON.stringify(first.section), `${target}: undo restores the chain`)
+  }
+})
+
 test('setInsert protocol request: validated, needs protocol 5, latency-free types', () => {
   const ok = validateRequest({ ...insertRequest('t1', 0, newInsert('e1', 'eq')), id: 1 })
   assert.ok(ok.ok, JSON.stringify(ok))

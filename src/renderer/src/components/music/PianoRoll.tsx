@@ -1,0 +1,153 @@
+import { useEffect, useRef, useState } from 'react'
+import type { MusicSection } from '../../../../shared/music/model'
+import type { MidiClip } from '../../../../shared/music/midi'
+import { editPianoNotes, pianoNoteRange, pianoPoint, visiblePianoNotes, type NoteEdit, type PianoViewport } from '../../../../shared/music/pianoRoll'
+import { selectClip } from '../../../../shared/music/arrangementView'
+import { musicCommand, pianoCommand } from '../../store/musicEdits'
+import { setSelectedMidi, setSelectedTrack, useMusicSelection } from '../../store/musicSelection'
+import { getDocumentSerial, onDocumentBoundary } from '../../store/project'
+import './pianoRoll.css'
+import { MidiControllers } from './MidiControllers'
+import { InstrumentPicker } from './InstrumentPicker'
+import { InstrumentFreeze } from './InstrumentFreeze'
+
+const STEP = 120, ROW = 20, PAGE = 32
+const uid = (): string => crypto.randomUUID()
+interface Drag { x: number; y: number; clip: MidiClip; ids: readonly string[]; serial: number; resize: boolean; ticks: number; pitches: number }
+/** Docked editor follows the existing arrangement/Inspector host; no independent windows or clocks. */
+export function PianoRoll({ section }: { section: MusicSection }): React.JSX.Element {
+  const documentSerial = getDocumentSerial()
+  const sel = useMusicSelection(), clips = section.midi?.clips ?? []
+  const [clipId, setClipId] = useState(''), [zoom, setZoom] = useState(4), [scroll, setScroll] = useState({ x: 0, y: 60 * ROW }), [size, setSize] = useState({ w: 800, h: 260 })
+  const [page, setPage] = useState(0), [problem, setProblem] = useState(''), [preview, setPreview] = useState<MidiClip | null>(null)
+  const scroller = useRef<HTMLDivElement>(null), drag = useRef<Drag | null>(null)
+  const anchor = useRef<string | null>(null)
+  const cancelDrag = (): void => { drag.current = null; setPreview(null) }
+  const clip = clips.find(c => c.id === clipId) ?? clips[0]
+  useEffect(() => { cancelDrag(); anchor.current = null }, [clip?.id])
+  const existing = new Set(clip?.notes.map(n => n.id)), selected = new Set(sel.midi?.clipId === clip?.id ? sel.midi?.noteIds : [])
+  const ids = clip && sel.midi?.clipId === clip.id ? sel.midi.noteIds.filter(id => existing.has(id)) : []
+  const view: PianoViewport = { tick: scroll.x * zoom, ticksPerPixel: zoom, topPitch: 127 - Math.floor(scroll.y / ROW), rowHeight: ROW, width: size.w, height: size.h + ROW }
+  useEffect(() => onDocumentBoundary(() => { drag.current = null; anchor.current = null; setPreview(null); setClipId(''); setPage(0); setProblem(''); setSelectedTrack(null) }), [])
+  useEffect(() => {
+    const el = scroller.current
+    if (!el) return
+    el.scrollTop = 60 * ROW
+    const measure = (): void => setSize({ w: el.clientWidth, h: el.clientHeight })
+    measure(); const observer = new ResizeObserver(measure); observer.observe(el)
+    return () => observer.disconnect()
+  }, [!!clip])
+  const choose = (next: readonly string[], keepAnchor = false): void => { if (!keepAnchor) anchor.current = next.at(-1) ?? null; if (clip) setSelectedMidi(clip.id, next) }
+  const selectNote = (id: string, modifiers: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean }): void => {
+    if (!clip) return
+    if (modifiers.shiftKey) choose(pianoNoteRange(clip, anchor.current, id), true)
+    else choose(selectClip(ids, id, modifiers.ctrlKey || modifiers.metaKey))
+  }
+  const commit = (edit: NoteEdit, source = clip): void => {
+    if (!source) return
+    try {
+      const error = pianoCommand(source, edit, documentSerial); if (error) throw new Error(error)
+      setProblem('')
+    } catch (error) { setProblem(error instanceof Error ? error.message : 'MIDI edit refused') }
+  }
+  const add = (tick = 0, pitch = 60): void => {
+    if (!clip) return
+    const id = uid(); commit({ type: 'add', note: { id, tick, duration: Math.min(STEP, clip.lengthTicks - tick), pitch, channel: 0, velocity: 100 } }); choose([id])
+  }
+  const create = (): void => {
+    cancelDrag()
+    const id = uid(), track = section.tracks.find(t => t.type === 'midi'), trackId = track?.id ?? uid()
+    const next: MidiClip = { id, trackId, startTick: 0, lengthTicks: 7680, notes: [], events: [] }
+    const error = musicCommand({ op: 'batch', label: 'Add MIDI clip', commands: [...(track ? [] : [{ op: 'addMidiTrack' as const, id: trackId, name: 'MIDI notes' }]), { op: 'midi', command: { op: 'putClip', clip: next } }] })
+    if (error) setProblem(error)
+    else { setClipId(id); setPage(0); setSelectedMidi(id, []) }
+  }
+  const pointerDown = (e: React.PointerEvent<HTMLButtonElement>, noteId: string): void => {
+    if (!clip || e.button !== 0) return
+    e.stopPropagation(); e.currentTarget.focus()
+    if (e.ctrlKey || e.metaKey || e.shiftKey) { selectNote(noteId, e); return }
+    const selected = ids.includes(noteId) ? ids : [noteId]; choose(selected)
+    const rect = e.currentTarget.getBoundingClientRect()
+    drag.current = { x: e.clientX, y: e.clientY, clip, ids: selected, serial: getDocumentSerial(), resize: rect.right - e.clientX <= 7, ticks: 0, pitches: 0 }
+    try { e.currentTarget.setPointerCapture(e.pointerId) } catch { /* canceled pointer */ }
+  }
+  const pointerMove = (e: React.PointerEvent): void => {
+    const d = drag.current
+    if (!d) return
+    d.ticks = Math.round((e.clientX - d.x) * zoom / STEP) * STEP
+    d.pitches = d.resize ? 0 : -Math.round((e.clientY - d.y) / ROW)
+    try {
+      const cmd = editPianoNotes(d.clip, d.resize ? { type: 'resize', ids: d.ids, ticks: d.ticks } : { type: 'move', ids: d.ids, ticks: d.ticks, pitches: d.pitches })
+      if (cmd.op === 'batch' && cmd.commands[0].op === 'midi' && cmd.commands[0].command.op === 'putClip') setPreview(cmd.commands[0].command.clip)
+    } catch { setPreview(null) }
+  }
+  const pointerUp = (): void => {
+    const d = drag.current; drag.current = null; setPreview(null)
+    if (!d || (!d.ticks && !d.pitches)) return
+    if (d.serial !== getDocumentSerial()) { setProblem('The document changed. Retry the edit.'); return }
+    commit(d.resize ? { type: 'resize', ids: d.ids, ticks: d.ticks } : { type: 'move', ids: d.ids, ticks: d.ticks, pitches: d.pitches }, d.clip)
+  }
+  const keyDown = (e: React.KeyboardEvent): void => {
+    const el = e.target as HTMLElement
+    if (el.closest('input,textarea,select,[contenteditable="true"]')) return
+    if (!el.closest('.piano-scroll')) {
+      // Toolbar/list buttons keep native Space/Enter activation. Their arrows
+      // must not bubble into Music transport while a control owns focus.
+      if ([' ', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) e.stopPropagation()
+      return
+    }
+    if (!clip || e.altKey) return
+    let handled = true
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') choose(clip.notes.map(n => n.id))
+    else if (e.ctrlKey || e.metaKey) return // shared Undo/Redo still owns its keys
+    else if (e.key === 'Escape') { drag.current = null; setPreview(null); choose([]) }
+    else if (e.key === 'Insert') add()
+    else if (e.key === 'Delete' && ids.length) { commit({ type: 'delete', ids }); choose([]) }
+    else if (ids.length && ['ArrowLeft', 'ArrowRight'].includes(e.key)) {
+      const ticks = e.key === 'ArrowLeft' ? -STEP : STEP
+      commit(e.shiftKey ? { type: 'resize', ids, ticks } : { type: 'move', ids, ticks, pitches: 0 })
+    } else if (ids.length && ['ArrowUp', 'ArrowDown'].includes(e.key)) commit({ type: 'move', ids, ticks: 0, pitches: e.key === 'ArrowUp' ? 1 : -1 })
+    else if ([' ', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Delete'].includes(e.key)) { /* piano focus owns these; never dispatch transport */ }
+    else handled = false
+    if (handled) { e.preventDefault(); e.stopPropagation() }
+  }
+  const shown = preview?.id === clip?.id ? preview : clip
+  const pageCount = Math.max(1, Math.ceil((clip?.notes.length ?? 0) / PAGE)), currentPage = Math.min(page, pageCount - 1)
+  const allVisible = shown ? visiblePianoNotes(shown, view) : [], visible = allVisible.slice(-1024)
+  const firstBeat = Math.ceil(view.tick / 480), beatCount = Math.ceil(size.w * zoom / 480)
+  return <section className="piano-roll" data-testid="piano-roll" aria-label="Piano roll" onKeyDown={keyDown}>
+    <div className="arr-toolbar">
+      <h3>Piano roll</h3><button onClick={create} data-testid="midi-new-clip">New MIDI clip</button>
+      {section.tracks.filter(t => t.type === 'midi' && !clips.some(c => c.trackId === t.id)).map(t => <button key={t.id} data-testid="midi-remove-empty-track" onClick={() => { const error = musicCommand({op:'removeEmptyMidiTrack',id:t.id}); if(error)setProblem(error) }}>Remove empty MIDI track: {t.name}</button>)}
+      {clip && (() => { const t = section.tracks.find(x => x.id === clip.trackId); return t ? <><InstrumentPicker key={t.id} track={t} onError={setProblem} /><InstrumentFreeze key={`f${t.id}`} track={t} onError={setProblem} /></> : null })()}
+      {clip && <><label>Clip<select value={clip.id} data-testid="midi-clip-select" onChange={e => { cancelDrag(); setClipId(e.target.value); setPage(0); setSelectedMidi(e.target.value, []) }}>{clips.map((c, i) => <option key={c.id} value={c.id}>{section.tracks.find(t => t.id === c.trackId)?.name ?? 'MIDI'} · clip {i + 1}</option>)}</select></label>
+        <button onClick={() => add()} data-testid="midi-add-note">Add note</button>
+        <button onClick={() => { commit({ type: 'delete', ids }); choose([]) }} disabled={!ids.length} data-testid="midi-delete-notes">Delete notes</button>
+        <button onClick={() => { const error = musicCommand({ op: 'midi', command: { op: 'removeClip', id: clip.id } }); if (error) setProblem(error); else { setClipId(''); setSelectedTrack(null) } }} data-testid="midi-delete-clip">Delete MIDI clip</button>
+        <label>Zoom <select value={zoom} onChange={e => setZoom(Number(e.target.value))}><option value={8}>60 px/beat</option><option value={4}>120 px/beat</option><option value={2}>240 px/beat</option></select></label></>}
+    </div>
+    <p className="muted small">Notes play through the built-in instrument (Play and Mix as WAV); there is no MIDI recording or output here. Double-click a row to add; drag a note to move or its right edge to resize. Grid: 120 ticks (¼ beat).</p>
+    {problem && <p role="alert" data-testid="midi-edit-error">{problem}</p>}
+    {clip && <>
+      <div className="piano-ruler" aria-hidden="true">{Array.from({length: beatCount}, (_, i) => firstBeat + i).filter(beat => beat * 480 < clip.lengthTicks).map(beat => <span key={beat} style={{insetInlineStart: (beat * 480 - view.tick) / zoom}}>Beat {beat + 1} · {beat * 480}</span>)}</div>
+      <div ref={scroller} className="piano-scroll" data-testid="piano-scroll" tabIndex={0} role="group" aria-label="Note grid. Insert adds; arrows move; Shift Left or Right resizes; Delete removes; Control A selects all. Note list below offers the same selection."
+        onScroll={e => setScroll({ x: e.currentTarget.scrollLeft, y: e.currentTarget.scrollTop })}>
+        <div className="piano-plane" style={{ width: Math.max(size.w, clip.lengthTicks / zoom), height: 128 * ROW }}
+          onDoubleClick={e => { if (e.target !== e.currentTarget) return; const box = e.currentTarget.getBoundingClientRect(); const at = pianoPoint(e.clientX - box.left, e.clientY - box.top, { ...view, tick: 0, topPitch: 127 }, STEP); if (at.tick < clip.lengthTicks) add(at.tick, at.pitch) }}>
+          {Array.from({ length: Math.ceil(size.h / ROW) + 2 }, (_, i) => 127 - Math.floor(scroll.y / ROW) - i).filter(p => p >= 0 && p <= 127).map(p => <div className="piano-row" key={p} style={{ top: (127 - p) * ROW, height: ROW }}><span>{p}</span></div>)}
+          {visible.map(n => <button key={n.id} className={`piano-note${selected.has(n.id) ? ' selected' : ''}`} data-testid="piano-note" data-note-id={n.id} aria-pressed={selected.has(n.id)} aria-label={`Pitch ${n.pitch}, tick ${n.tick}, duration ${n.duration}, velocity ${n.velocity}`} title={`Pitch ${n.pitch} · tick ${n.tick} · velocity ${n.velocity}`}
+            style={{ insetInlineStart: n.tick / zoom, top: (127 - n.pitch) * ROW, width: Math.max(7, n.duration / zoom), height: ROW - 2 }}
+            onPointerDown={e => pointerDown(e, n.id)} onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={cancelDrag} onLostPointerCapture={cancelDrag}
+            onClick={e => { if (e.detail === 0) selectNote(n.id, e) }}>{n.velocity}</button>)}
+        </div>
+      </div>
+      {allVisible.length > visible.length && <p className="warn">Dense view: showing the last {visible.length} of {allVisible.length} visible notes. Zoom in or use the note list to inspect every note. All notes are kept.</p>}
+      <p role="status" data-testid="midi-selection-count">{ids.length} notes selected · {clip.notes.length} notes total. Arrows move; Shift Left/Right resizes; Insert adds; Delete removes. Inspect selected notes below.</p>
+      <details><summary>Note list (keyboard and accessible selection)</summary>
+        <div className="arr-toolbar"><button disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}>Previous notes</button><span>Page {currentPage + 1} of {pageCount}</span><button disabled={currentPage + 1 >= pageCount} onClick={() => setPage(currentPage + 1)}>Next notes</button></div>
+        <table><caption>Notes in this clip (32 per page)</caption><thead><tr><th>Select</th><th>Pitch</th><th>Tick</th><th>Duration</th><th>Velocity</th></tr></thead><tbody>{clip.notes.slice(currentPage * PAGE, (currentPage + 1) * PAGE).map(n => <tr key={n.id}><td><input type="checkbox" aria-label={`Select pitch ${n.pitch} at tick ${n.tick}`} checked={ids.includes(n.id)} onChange={() => choose(selectClip(ids, n.id, true))} /></td><td>{n.pitch}</td><td>{n.tick}</td><td>{n.duration}</td><td>{n.velocity}</td></tr>)}</tbody></table>
+      </details>
+      <MidiControllers key={`${documentSerial}/${clip.id}`} clip={clip} tick={view.tick} ticksPerPixel={zoom} width={size.w} />
+    </>}
+  </section>
+}

@@ -1,17 +1,581 @@
 // REAL native service, protocol v2 + pipe security (ARCH-1). `npm run test:native` after `npm run build:native`; skipped when not built.
 // Talks to the binary over its own pipe with a raw client so version negotiation, bad frames and the ACL can be tested directly.
 import assert from 'node:assert/strict'
+import { PROTOCOL_VERSION } from '../../src/shared/audioProtocol'
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import fs from 'node:fs'
 import net from 'node:net'
+import os from 'node:os'
+import path from 'node:path'
 import test from 'node:test'
 import { FRAME_JSON, FrameReader, encodeFrame, encodeJson, parseJsonPayload, validateIncoming, validateRequest, validateTransportState } from '../../src/shared/audioProtocol'
-import { devServiceBinaryPath, nativeServiceOptions } from '../../src/main/audioService'
+import { AudioService, devServiceBinaryPath, nativeServiceOptions } from '../../src/main/audioService'
+import { validateMidiDevices } from '../../src/shared/midiDevices'
+import { parseMidiInputLease } from '../../src/shared/midiInputCapture'
+import { parseMidiClockAnchor, midiInputSample } from '../../src/shared/midiClock'
+import { MidiRecordingJournal, recoverMidiJournal, midiJournalPath } from '../../src/main/midiRecordingStore'
+import { MidiRecordingCapture } from '../../src/main/midiRecordingCapture'
+import { planMidiJournalReplay } from '../../src/main/midiRecordingReplay'
+import { applyMusicCommand, emptyMusicSection } from '../../src/shared/music/model'
+import { setDataDir, setSealer } from '../../src/main/platform'
+import { APP_DOMAIN } from '../../src/main/keyring'
+import { __resetForTests, __settled, getDataKey, initSecurity, isLocked, lock, setPrimary, setEncrypted, unlock } from '../../src/main/security'
 
 const opts = nativeServiceOptions([devServiceBinaryPath(process.cwd())], fs.existsSync)
 const skip = opts ? false : 'native binary not built (npm run build:native)'
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+test('actual profile lock retains native-only MIDI but cannot seal it; service exit loses that unpersisted batch', { skip }, async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mm-native-midi-lock-audit-'))
+  const svc = new AudioService({ ...opts!, args: [...(opts!.args ?? []), '--test-hooks'], startTimeoutMs: 15000 })
+  const capture = new MidiRecordingCapture(svc), id = randomBytes(16).toString('hex'), inputId = 'mm-test-midi-input'
+  const replacement = new AudioService({ ...opts!, args: [...(opts!.args ?? []), '--test-hooks'], startTimeoutMs: 15000 })
+  let revoking: Promise<unknown> | undefined, lockedHook = false
+  setDataDir(root)
+  setSealer({ available: () => true, seal: text => Buffer.from('sealed:' + text), unseal: bytes => bytes.toString().slice(7) })
+  __resetForTests()
+  initSecurity({
+    onChange: () => {}, onWipe: async () => {}, encryptAll: async () => {}, decryptAll: async () => {},
+    beforeLock: () => {
+      lockedHook = true
+      assert.equal(isLocked(), true); assert.equal(getDataKey(), null)
+      // Deliberately do not borrow the AUDIO writer exception for MIDI.
+      revoking = capture.revoke()
+    }
+  })
+  const scope = { protected: true as const, domain: APP_DOMAIN, key: getDataKey }
+  const req = async (r: Parameters<AudioService['request']>[0]) => {
+    const reply = await svc.request(r); assert.ok(reply.ok, reply.ok ? '' : reply.error)
+    return reply.ok ? reply.result : {}
+  }
+  try {
+    assert.equal((await setPrimary('', 'password', 'isolated MIDI lock audit')).ok, true)
+    assert.equal((await setEncrypted('isolated MIDI lock audit', true)).ok, true)
+    assert.ok(await svc.ensureStarted())
+    await req({ type: 'openNullDevice', sampleRate: 48000, bufferFrames: 256, manual: false }); await sleep(30)
+    await req({ type: 'midiInputSelect', ids: [inputId] })
+    await capture.start({
+      current: () => !isLocked(),
+      context: { formatVersion: 1, projectToken: 'private-lock-audit-context', projectGeneration: 1, sampleRate: 48000, tempo: { tempo: [{ tick: 0, bpm: 120 }], sig: [{ bar: 1, num: 4, den: 4 }] }, projectStartSample: 0, routes: [{ inputId, trackId: 'keys' }] },
+      open: context => MidiRecordingJournal.create(root, id, scope, context)
+    })
+    // Invoke the real synchronous lock before returning the successful injection reply
+    // to capture's polling queue. This removes timing dependence on its 40ms timer.
+    const request = svc.request.bind(svc)
+    svc.request = async r => {
+      const reply = await request(r)
+      if (r.type === 'midiInputInject' && reply.ok) lock()
+      return reply
+    }
+    const messages = [[0x90, 61, 113], [0x80, 61, 23]]
+    await req({ type: 'midiInputInject', deviceId: inputId, messages }); await revoking
+    assert.ok(lockedHook); assert.equal(getDataKey(), null)
+    assert.equal(capture.state.phase, 'retained'); assert.equal(capture.state.nativePending, true)
+    assert.equal(capture.state.durablePackets, 0)
+    const lease = parseMidiInputLease(await req({ type: 'midiInputLease', deviceId: inputId }))
+    assert.ok(lease); assert.equal(lease.capturing, false)
+    assert.deepEqual(lease.packets.map(p => p.data), messages)
+    assert.deepEqual((await req({ type: 'midiInputLease', deviceId: inputId }))!.packets, lease.packets)
+    assert.equal((await recoverMidiJournal(root, id, scope)).locked, true)
+    await assert.rejects(capture.retryAcknowledgements(), /authority/)
+    assert.equal((await unlock('primary', 'isolated MIDI lock audit')).ok, true)
+    const recovered = await recoverMidiJournal(root, id, scope)
+    assert.equal(recovered.packetCount, 0); assert.equal(recovered.interrupted, true)
+    assert.ok(recovered.context); assert.equal(recovered.complete, false)
+    // Destructive exit is ONLY a test of an isolated virtual input, never a
+    // proposed production recovery policy. The journal cannot recover native RAM.
+    await svc.stop(); assert.ok(await replacement.ensureStarted())
+    assert.ok((await replacement.request({ type: 'midiInputSelect', ids: [inputId] })).ok)
+    const reply = await replacement.request({ type: 'midiInputLease', deviceId: inputId })
+    assert.ok(reply.ok)
+    const afterExit = parseMidiInputLease(reply.result)
+    assert.ok(afterExit); assert.equal(afterExit.packets.length, 0)
+    assert.equal((await recoverMidiJournal(root, id, scope)).packetCount, 0)
+    assert.equal(fs.readFileSync(midiJournalPath(root, id)).includes(Buffer.from('private-lock-audit-context')), false)
+  } finally {
+    await capture.dispose(); await svc.stop(); await replacement.stop(); await __settled(); __resetForTests(); setSealer(null)
+    const resolved = path.resolve(root)
+    assert.equal(path.dirname(resolved).toLowerCase(), path.resolve(os.tmpdir()).toLowerCase())
+    assert.ok(path.basename(resolved).startsWith('mm-native-midi-lock-audit-'))
+    fs.rmSync(resolved, { recursive: true, force: true })
+  }
+})
+
+test('single-pass main capture controller uses actual native input and encrypted journal, then stops without restarting', { skip }, async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mm-native-midi-controller-'))
+  const svc = new AudioService({ ...opts!, args: [...(opts!.args ?? []), '--test-hooks'], startTimeoutMs: 15000 })
+  const capture = new MidiRecordingCapture(svc)
+  const id = randomBytes(16).toString('hex'), key = randomBytes(32), domain = randomBytes(16).toString('hex')
+  const scope = { protected: true as const, domain, key: () => key }, inputId = 'mm-test-midi-input'
+  const req = async (r: Parameters<AudioService['request']>[0]) => { const reply = await svc.request(r); assert.ok(reply.ok, reply.ok ? '' : reply.error); return reply.ok ? reply.result : {} }
+  try {
+    assert.ok(await svc.ensureStarted())
+    await req({ type: 'openNullDevice', sampleRate: 48000, bufferFrames: 256, manual: false }); await sleep(30)
+    await req({ type: 'midiInputSelect', ids: [inputId] })
+    await capture.start({
+      current: () => true,
+      context: { formatVersion: 1, projectToken: 'private-controller-native', projectGeneration: 4, sampleRate: 48000, tempo: { tempo: [{ tick: 0, bpm: 120 }], sig: [{ bar: 1, num: 4, den: 4 }] }, projectStartSample: 24000, routes: [{ inputId, trackId: 'keys' }] },
+      open: context => MidiRecordingJournal.create(root, id, scope, context)
+    })
+    await req({ type: 'midiInputInject', deviceId: inputId, messages: [[0x90, 60, 100], [0xb0, 64, 127]] })
+    await sleep(20)
+    await req({ type: 'midiInputInject', deviceId: inputId, messages: [[0x80, 60, 20], [0xb0, 64, 0]] })
+    const state = await capture.stop()
+    assert.equal(state.phase, 'finished'); assert.equal(state.interrupted, false); assert.equal(state.durablePackets, 4)
+    const recovered = await recoverMidiJournal(root, id, scope)
+    assert.equal(recovered.packetCount, 4); assert.equal(recovered.complete, true); assert.equal(recovered.interrupted, false)
+    const packets = recovered.records.flatMap(r => r.type === 'packets' ? r.packets : [])
+    assert.deepEqual(packets.map(p => p.bytes), [[0x90, 60, 100], [0xb0, 64, 127], [0x80, 60, 20], [0xb0, 64, 0]])
+    assert.ok(packets.every(p => p.sample >= recovered.context!.outputStartSample))
+    const section = { ...emptyMusicSection(), tracks: [{ id: 'keys', type: 'instrument', name: 'Native replay', gainDb: 0, pan: 0, mute: false, solo: false }] }
+    const plan = planMidiJournalReplay(recovered, { projectToken: 'private-controller-native', projectGeneration: 4, music: section }, () => 'native-replayed-clip')
+    assert.ok(plan.ok); assert.equal(plan.clips, 1)
+    const placed = applyMusicCommand(section, plan.command); assert.ok(placed.ok)
+    assert.equal(placed.section.midi!.clips[0].notes[0].pitch, 60)
+    assert.equal(placed.section.midi!.clips[0].events.some(event => event.type === 'cc' && event.number === 64), true)
+    assert.equal((await req({ type: 'midiInputLease', deviceId: inputId }))!.leaseId, 0)
+    await assert.rejects(capture.start({ current: () => true, context: recovered.context!, open: async () => { throw new Error('must not reopen') } }), /already owns/)
+    assert.equal(fs.readFileSync(midiJournalPath(root, id)).includes(Buffer.from('private-controller-native')), false)
+  } finally {
+    await capture.dispose(); await svc.stop(); key.fill(0)
+    const resolved = path.resolve(root)
+    assert.equal(path.dirname(resolved).toLowerCase(), path.resolve(os.tmpdir()).toLowerCase()); assert.ok(path.basename(resolved).startsWith('mm-native-midi-controller-'))
+    fs.rmSync(resolved, { recursive: true, force: true })
+  }
+})
+
+test('real native leased timestamps persist encrypted before ack and recover exact MIDI packets', { skip }, async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mm-native-midi-journal-'))
+  const s = await new Raw().start(['--test-hooks']), deviceId = 'mm-test-midi-input'
+  const id = randomBytes(16).toString('hex'), domain = randomBytes(16).toString('hex'), key = randomBytes(32)
+  const scope = { protected: true as const, domain, key: () => key }
+  let journal: MidiRecordingJournal | undefined
+  try {
+    assert.ok((await s.hello(7)).ok)
+    assert.ok((await s.req({ type: 'openNullDevice', sampleRate: 48000, bufferFrames: 256, manual: false })).ok)
+    await sleep(30)
+    const origin = parseMidiClockAnchor((await s.req({ type: 'midiClock' })).result)
+    assert.ok(origin?.valid)
+    journal = await MidiRecordingJournal.create(root, id, scope, { formatVersion: 1, projectToken: 'lease-native-private-context', sampleRate: 48000, tempo: { tempo: [{ tick: 0, bpm: 120 }], sig: [{ bar: 1, num: 4, den: 4 }] }, outputStartSample: origin.sample, projectStartSample: 0, routes: [{ inputId: deviceId, trackId: 'keys' }] })
+    assert.ok((await s.req({ type: 'midiInputSelect', ids: [deviceId] })).ok)
+    assert.ok((await s.req({ type: 'midiInputCapture', deviceId, on: true })).ok)
+    assert.ok((await s.req({ type: 'midiInputInject', deviceId, messages: [[0x90, 60, 100]] })).ok)
+    await sleep(20)
+    assert.ok((await s.req({ type: 'midiInputInject', deviceId, messages: [[0x80, 60, 30]] })).ok)
+    assert.ok((await s.req({ type: 'midiInputCapture', deviceId, on: false })).ok)
+    const lease = parseMidiInputLease((await s.req({ type: 'midiInputLease', deviceId })).result)
+    const clock = parseMidiClockAnchor((await s.req({ type: 'midiClock' })).result)
+    assert.ok(lease && clock?.valid); assert.equal(lease.packets.length, 2)
+    const packets = lease.packets.map(packet => {
+      const sample = midiInputSample(packet, clock)
+      assert.ok(sample !== null && sample >= origin.sample)
+      return { sample, inputId: deviceId, bytes: packet.data }
+    })
+    await journal.append({ type: 'packets', packets, lease: { inputId: deviceId, id: lease.leaseId } })
+    assert.deepEqual((await s.req({ type: 'midiInputLease', deviceId })).result!.packets, lease.packets, 'native retains unacknowledged durable batch')
+    assert.ok((await s.req({ type: 'midiInputAck', deviceId, leaseId: lease.leaseId })).ok)
+    await journal.append({ type: 'end', outputSample: Math.max(clock.sample, ...packets.map(p => p.sample)), reason: 'stop' }); await journal.close()
+    const recovered = await recoverMidiJournal(root, id, scope)
+    assert.equal(recovered.complete, true); assert.equal(recovered.interrupted, false); assert.equal(recovered.packetCount, 2)
+    const record = recovered.records[1]; assert.ok(record.type === 'packets')
+    assert.deepEqual(record.packets, packets); assert.equal(record.lease?.id, lease.leaseId)
+    assert.equal((await s.req({ type: 'midiInputLease', deviceId })).result!.leaseId, 0)
+    assert.equal(fs.readFileSync(midiJournalPath(root, id)).includes(Buffer.from('lease-native-private-context')), false)
+  } finally {
+    await journal?.close().catch(() => {}); await s.close(); key.fill(0)
+    const resolved = path.resolve(root)
+    assert.equal(path.dirname(resolved).toLowerCase(), path.resolve(os.tmpdir()).toLowerCase())
+    assert.ok(path.basename(resolved).startsWith('mm-native-midi-journal-'))
+    fs.rmSync(resolved, { recursive: true, force: true })
+  }
+})
+
+test('MIDI input protocol7 retains a read until durable ack, retries safely and refuses mixed consumers', { skip }, async () => {
+  const old = await new Raw().start(['--test-hooks'])
+  try {
+    assert.ok((await old.hello(6)).ok)
+    const refusal = await old.req({ type: 'midiInputLease', deviceId: 'mm-test-midi-input' })
+    assert.equal(refusal.ok, false)
+    assert.match(String(refusal.error), /protocol 7/)
+  } finally { await old.close() }
+  const s = await new Raw().start(['--test-hooks'])
+  const deviceId = 'mm-test-midi-input'
+  try {
+    assert.ok((await s.hello(7)).ok)
+    assert.ok((await s.req({ type: 'midiInputSelect', ids: [deviceId] })).ok)
+    assert.ok((await s.req({ type: 'midiInputCapture', deviceId, on: true })).ok)
+    const messages = Array.from({ length: 128 }, (_, i) => [0x90, i, 100])
+    assert.ok((await s.req({ type: 'midiInputInject', deviceId, messages })).ok)
+    assert.ok((await s.req({ type: 'midiInputInject', deviceId, messages: [[0x80, 0, 0], [0x80, 1, 0]] })).ok)
+    const first = (await s.req({ type: 'midiInputLease', deviceId })).result! as { leaseId: number; packets: { data: number[] }[]; pending: boolean }
+    assert.equal(first.leaseId, 1); assert.equal(first.packets.length, 128)
+    assert.deepEqual(first.packets.map(p => p.data), messages)
+    assert.equal((await s.req({ type: 'midiInputPull', deviceId })).ok, false)
+    assert.equal((await s.req({ type: 'midiInputAck', deviceId, leaseId: 2 })).ok, false)
+    const retry = (await s.req({ type: 'midiInputLease', deviceId })).result!
+    assert.equal(retry.leaseId, first.leaseId); assert.deepEqual(retry.packets, first.packets)
+    assert.ok((await s.req({ type: 'midiInputAck', deviceId, leaseId: 1 })).ok)
+    assert.ok((await s.req({ type: 'midiInputAck', deviceId, leaseId: 1 })).ok)
+    const next = (await s.req({ type: 'midiInputLease', deviceId })).result!
+    assert.equal(next.leaseId, 2)
+    assert.deepEqual((next.packets as { data: number[] }[]).map(p => p.data), [[0x80, 0, 0], [0x80, 1, 0]])
+    assert.ok((await s.req({ type: 'midiInputAck', deviceId, leaseId: 1 })).ok, 'old ack retry is harmless')
+    assert.deepEqual((await s.req({ type: 'midiInputLease', deviceId })).result!.packets, next.packets)
+    assert.ok((await s.req({ type: 'midiInputCapture', deviceId, on: false })).ok)
+    assert.equal((await s.req({ type: 'midiInputCapture', deviceId, on: true })).ok, false, 'pending data cannot be overwritten by a new take')
+    assert.ok((await s.req({ type: 'midiInputSelect', ids: [] })).ok)
+    assert.deepEqual((await s.req({ type: 'midiInputLease', deviceId })).result!.packets, next.packets, 'port close retains the lease')
+    assert.ok((await s.req({ type: 'midiInputAck', deviceId, leaseId: 2 })).ok)
+    const drained = (await s.req({ type: 'midiInputLease', deviceId })).result!
+    assert.equal(drained.leaseId, 0); assert.deepEqual(drained.packets, []); assert.equal(drained.pending, false)
+  } finally { await s.close() }
+})
+
+test('MIDI output worker: explicit opaque route, exact bytes, cancellation acknowledgement and explicit reconnect', { skip }, async () => {
+  const s = await new Raw().start(['--test-hooks'])
+  const deviceId = 'mm-test-midi-output'
+  type Stream = { handle: number; open: boolean; selected: boolean; panicGeneration: number; failed: boolean; refused: number }
+  type Sent = { eventId: number; generation: number; bytes: number[]; panic: boolean }
+  const state = async () => (await s.req({ type: 'midiOutputState' })).result! as { streams: Stream[]; generation: number }
+  const read = async () => (await s.req({ type: 'midiOutputTestRead', deviceId })).result! as { streams: Stream[]; generation: number; events: Sent[]; held: boolean }
+  async function until(check: () => Promise<boolean>) {
+    for (let i = 0; i < 200; i++) { if (await check()) return; await sleep(5) }
+    assert.fail('MIDI worker did not reach expected state')
+  }
+  try {
+    assert.ok((await s.hello(6)).ok)
+    assert.deepEqual((await state()).streams, [])
+    assert.ok((await s.req({ type: 'midiOutputSelect', ids: [deviceId] })).ok)
+    await until(async () => { const r = await state(); return r.streams[0]!.panicGeneration === r.generation })
+    const initial = await read()
+    assert.deepEqual(initial.events.map(e => e.bytes), Array.from({ length: 16 }, (_, ch) => [64, 123, 120].map(cc => [0xb0 | ch, cc, 0])).flat())
+    const track = initial.streams[0]!.handle
+    assert.ok((await s.req({ type: 'openNullDevice', sampleRate: 48000, bufferFrames: 256, manual: true })).ok)
+    assert.equal((await s.req({ type: 'midiClock' })).result!['valid'], false)
+    const ev = (eventId: number, kind = 'noteOn', value = 100) => ({ sample: 0, track, eventId, kind, channel: 2, number: 60, value })
+    assert.equal((await s.req({ type: 'midiBatch', events: [{ ...ev(99), track: 4095 }] })).ok, false)
+    assert.ok((await s.req({ type: 'midiBatch', events: [ev(1), ev(2, 'program', 7), ev(3, 'pitchBend', 8193)] })).ok)
+    assert.ok((await s.req({ type: 'advanceNull', frames: 256 })).ok)
+    assert.equal((await s.req({ type: 'midiClock' })).result!['valid'], true)
+    const delivered: Sent[] = []
+    await until(async () => { delivered.push(...(await read()).events); return delivered.filter(e => !e.panic).length === 3 })
+    assert.deepEqual(delivered.filter(e => !e.panic).map(e => e.bytes), [[0x92, 60, 100], [0xc2, 7], [0xe2, 1, 64]])
+    assert.ok((await s.req({ type: 'midiOutputTestHold', deviceId, on: true })).ok)
+    assert.ok((await s.req({ type: 'midiBatch', events: [{ ...ev(4), sample: 256 }] })).ok)
+    await s.req({ type: 'advanceNull', frames: 256 })
+    await until(async () => (await read()).held)
+    const cancel = await s.req({ type: 'midiCancel' })
+    const generation = Number(cancel.result!['generation'])
+    await until(async () => (await state()).streams[0]!.panicGeneration === generation)
+    await s.req({ type: 'midiOutputTestHold', deviceId, on: false })
+    const after = await read()
+    assert.equal(after.events.some(e => e.eventId === 4), false, 'held stale note cannot follow panic acknowledgement')
+    assert.equal(after.events.filter(e => e.panic && e.generation === generation).length, 48)
+    assert.equal((await s.req({ type: 'midiOutputSelect', ids: ['missing-never-substitute'] })).ok, false)
+    assert.equal((await state()).streams[0]!.open, true)
+    assert.ok((await s.req({ type: 'midiOutputDisconnect', deviceId })).ok)
+    assert.equal((await state()).streams[0]!.open, false)
+    assert.equal((await state()).streams[0]!.selected, true)
+    assert.ok((await s.req({ type: 'midiOutputSelect', ids: [deviceId] })).ok)
+    assert.equal((await state()).streams[0]!.open, true)
+    const reconnectHandle = (await state()).streams[0]!.handle
+    await s.req({ type: 'midiOutputTestHold', deviceId, on: true })
+    for (let batch = 0; batch < 9; batch++) {
+      assert.ok((await s.req({ type: 'midiBatch', events: Array.from({ length: 128 }, (_, i) => ({ ...ev(1000 + batch * 128 + i), track: reconnectHandle, sample: 512 + batch * 128 })) })).ok)
+      assert.ok((await s.req({ type: 'advanceNull', frames: 128 })).ok)
+    }
+    await until(async () => (await state()).streams[0]!.failed)
+    assert.ok((await state()).streams[0]!.refused > 0, 'worker overflow interrupts rather than silently dropping a successful output stream')
+    assert.ok((await s.req({ type: 'midiOutputSelect', ids: [deviceId] })).ok, 'failed worker requires explicit replacement')
+    await s.req({ type: 'closeDevice' })
+    assert.equal((await s.req({ type: 'midiClock' })).result!['valid'], false)
+    assert.ok((await s.req({ type: 'midiOutputSelect', ids: [] })).ok)
+  } finally { await s.close() }
+  const normal = await new Raw().start()
+  try {
+    await normal.hello(6)
+    assert.equal((await normal.req({ type: 'midiOutputSelect', ids: [deviceId] })).ok, false)
+    assert.equal((await normal.req({ type: 'midiOutputTestRead', deviceId })).ok, false)
+  } finally { await normal.close() }
+})
+
+test('MIDI port input: explicit selection, no auto-record, bounded capture, retained overflow and explicit reconnect', { skip }, async () => {
+  const s = await new Raw().start(['--test-hooks'])
+  const deviceId = 'mm-test-midi-input'
+  const streams = async () => (await s.req({ type: 'midiInputState' })).result!['streams'] as Array<{ open: boolean; capturing: boolean; pending: boolean; interrupted: boolean; accepted: number; refused: number }>
+  try {
+    assert.ok((await s.hello(6)).ok)
+    assert.deepEqual(await streams(), [])
+    assert.ok((await s.req({ type: 'midiInputSelect', ids: [deviceId] })).ok)
+    assert.equal((await streams())[0]?.capturing, false)
+    assert.ok((await s.req({ type: 'midiInputInject', deviceId, messages: [[0x90, 60, 100]] })).ok)
+    assert.equal((await streams())[0]?.accepted, 1)
+    assert.equal((await streams())[0]?.pending, false, 'unarmed activity never starts a take')
+    assert.ok((await s.req({ type: 'midiInputCapture', deviceId, on: true })).ok)
+    assert.ok((await s.req({ type: 'midiInputInject', deviceId, messages: [[0xfe], [0xf8]] })).ok)
+    assert.equal((await streams())[0]?.interrupted, false, 'heartbeat traffic does not abort musical capture')
+    assert.equal((await s.req({ type: 'midiInputSelect', ids: [] })).ok, false, 'selection cannot discard active capture')
+    assert.ok((await s.req({ type: 'midiInputInject', deviceId, messages: [[0x90, 61, 100], [0xb0, 64, 127], [0x80, 61, 0]] })).ok)
+    assert.ok((await s.req({ type: 'midiInputCapture', deviceId, on: false })).ok)
+    const captured = (await s.req({ type: 'midiInputPull', deviceId })).result!['packets'] as Array<{ data: number[]; deviceTimeSeconds: number; receivedHostNs: number }>
+    assert.deepEqual(captured.map(p => p.data), [[0x90, 61, 100], [0xb0, 64, 127], [0x80, 61, 0]])
+    assert.ok(captured.every(p => Number.isFinite(p.deviceTimeSeconds) && p.receivedHostNs >= 0))
+    assert.ok((await s.req({ type: 'midiInputCapture', deviceId, on: true })).ok)
+    for (let i = 0; i < 9; i++) assert.ok((await s.req({ type: 'midiInputInject', deviceId, messages: Array.from({ length: 128 }, () => [0x90, 62, 100]) })).ok)
+    const overflow = (await streams())[0]!
+    assert.equal(overflow.interrupted, true); assert.equal(overflow.refused, 1)
+    assert.ok((await s.req({ type: 'midiInputCapture', deviceId, on: false })).ok)
+    assert.equal((await s.req({ type: 'midiInputSelect', ids: [deviceId] })).ok, false, 'retained events prevent reconnect')
+    let kept = 0
+    for (let i = 0; i < 8; i++) kept += ((await s.req({ type: 'midiInputPull', deviceId })).result!['packets'] as unknown[]).length
+    assert.equal(kept, 1024)
+    assert.ok((await s.req({ type: 'midiInputDisconnect', deviceId })).ok)
+    assert.equal((await streams())[0]?.open, false)
+    assert.ok((await s.req({ type: 'midiInputSelect', ids: [deviceId] })).ok, 'explicit drained reconnect only')
+    assert.equal((await streams())[0]?.capturing, false)
+    assert.equal((await streams())[0]?.interrupted, false)
+    assert.equal((await s.req({ type: 'midiInputSelect', ids: ['missing-never-substitute'] })).ok, false)
+    assert.equal((await streams())[0]?.open, true, 'failed replacement preserves old port')
+    assert.ok((await s.req({ type: 'midiInputCapture', deviceId, on: true })).ok)
+    assert.ok((await s.req({ type: 'midiInputInject', deviceId, messages: [[0xf0, 1, 2, 0xf7]] })).ok)
+    assert.equal((await streams())[0]?.interrupted, true, 'unsupported capture cannot be called successful')
+    assert.ok((await s.req({ type: 'midiInputCapture', deviceId, on: false })).ok)
+    assert.ok((await s.req({ type: 'midiInputSelect', ids: [] })).ok)
+    assert.deepEqual(await streams(), [])
+  } finally { await s.close() }
+  const normal = await new Raw().start()
+  try {
+    assert.ok((await normal.hello(6)).ok)
+    assert.equal((await normal.req({ type: 'midiInputSelect', ids: [deviceId] })).ok, false, 'test input cannot exist in normal mode')
+  } finally { await normal.close() }
+})
+
+test('protocol6 MIDI real callback: negotiation, validators, exact offsets, bounded whole-batch refusal and no fake consumer', { skip }, async () => {
+  const old = await new Raw().start(['--test-hooks'])
+  try {
+    assert.ok((await old.hello(5)).ok)
+    assert.match((await old.req({ type: 'midiStatus' })).error ?? '', /needs protocol 6/)
+  } finally { await old.close() }
+  const s = await new Raw().start(['--test-hooks'])
+  const ev = (sample: number, eventId: number) => ({ sample, track: 1, eventId, kind: 'noteOn', channel: 0, number: 60, value: 100 })
+  try {
+    assert.ok((await s.hello(6)).ok)
+    const midiDevices = await s.req({ type: 'midiDevices' })
+    assert.ok(midiDevices.ok)
+    assert.ok(validateMidiDevices(midiDevices.result))
+    assert.equal((await s.req({ type: 'midiStatus' })).result!['clock'], 0, 'discovery never opens the audio clock')
+    assert.ok((await s.req({ type: 'openNullDevice', sampleRate: 48000, bufferFrames: 256, manual: true })).ok)
+    const invalid = [[], [ev(-1, 1)], [{ ...ev(0, 1), kind: 'sysex' }], [{ ...ev(0, 1), channel: 16 }], [{ ...ev(0, 1), value: 128 }], [{ ...ev(0, 1), extra: true }], [ev(2, 1), ev(1, 2)], new Array(129).fill(ev(0, 1))]
+    for (const events of invalid) {
+      const msg = { type: 'midiBatch', id: 1, events }
+      assert.equal(validateRequest(msg).ok, false)
+      assert.equal((await s.req(msg)).ok, false)
+    }
+    assert.ok((await s.req({ type: 'midiBatch', events: [ev(0, 1), ev(255, 2), ev(256, 3)] })).ok)
+    assert.ok((await s.req({ type: 'advanceNull', frames: 256 })).ok)
+    const first = (await s.req({ type: 'midiTestRead' })).result!
+    assert.deepEqual(first['events'], [{ eventId: 1, sample: 0, offset: 0 }, { eventId: 2, sample: 255, offset: 255 }])
+    assert.ok((await s.req({ type: 'advanceNull', frames: 64 })).ok)
+    assert.deepEqual((await s.req({ type: 'midiTestRead' })).result!['events'], [{ eventId: 3, sample: 256, offset: 0 }])
+    for (let i = 0; i < 8; i++) assert.ok((await s.req({ type: 'midiBatch', events: Array.from({ length: 128 }, (_, n) => ev(10000, i * 128 + n + 4)) })).ok)
+    assert.equal((await s.req({ type: 'midiBatch', events: [ev(10000, 9999)] })).ok, false)
+    const status = (await s.req({ type: 'midiStatus' })).result!
+    assert.equal(status['refused'], 1); assert.equal(status['productionConsumer'], false)
+    assert.ok((await s.req({ type: 'advanceNull', frames: 10000 })).ok)
+    const ids: number[] = []
+    for (let i = 0; i < 8; i++) {
+      const result = (await s.req({ type: 'midiTestRead' })).result!
+      assert.equal(result['observerDropped'], 0)
+      ids.push(...(result['events'] as { eventId: number }[]).map(e => e.eventId))
+    }
+    assert.deepEqual(ids, Array.from({ length: 1024 }, (_, i) => i + 4))
+    const clock = Number((await s.req({ type: 'midiStatus' })).result!['clock'])
+    assert.ok((await s.req({ type: 'midiBatch', events: [ev(1000000, 2000)] })).ok)
+    const cancelled = await s.req({ type: 'midiCancel' })
+    assert.ok(cancelled.ok)
+    assert.ok((await s.req({ type: 'midiBatch', events: [ev(clock, 2001)] })).ok, 'cancel permits new earlier events without waiting for future head')
+    assert.ok((await s.req({ type: 'advanceNull', frames: 64 })).ok)
+    const afterCancel = (await s.req({ type: 'midiTestRead' })).result!
+    assert.deepEqual(afterCancel['events'], [{ eventId: 2001, sample: clock, offset: 0 }])
+    assert.equal(afterCancel['cancelled'], 1)
+    assert.equal(afterCancel['appliedGeneration'], cancelled.result!['generation'])
+  } finally { await s.close() }
+  const normal = await new Raw().start()
+  try {
+    assert.ok((await normal.hello(6)).ok)
+    assert.match((await normal.req({ type: 'midiBatch', events: [ev(0, 1)] })).error ?? '', /consumer is unavailable/)
+    assert.match((await normal.req({ type: 'midiTestRead' })).error ?? '', /test hooks are off/)
+  } finally { await normal.close() }
+})
+
+test('instrument host protocol (DAW-D8c cp4): test-hooks only, authenticated lifecycle, refusals and retire', { skip }, async () => {
+  const graph = { master: 1, tracks: [{ id: 'syn', gain: 1, pan: 0, clips: [] }, { id: 'other', gain: 1, pan: 0, clips: [] }] }
+  const note = (sample: number, eventId: number, kind: string, number = 60) => ({ sample, track: 7, eventId, kind, channel: 0, number, value: 100 })
+  const prepare = { type: 'instrumentPrepare', tracks: [{ id: 'syn', track: 7 }] }
+  // schema agreement
+  for (const bad of [{ tracks: [] }, { tracks: [{ id: 'syn', track: 0 }] }, { tracks: [{ id: 'syn', track: 7 }, { id: 'syn', track: 8 }] }, { tracks: [{ id: 'a', track: 7 }, { id: 'b', track: 7 }] },
+    { tracks: [{ id: 'syn', track: 7, extra: 1 }] }, { tracks: Array.from({ length: 9 }, (_, i) => ({ id: `t${i}`, track: i + 1 })) }])
+    assert.equal(validateRequest({ type: 'instrumentPrepare', id: 1, ...bad }).ok, false)
+  assert.ok(validateRequest({ ...prepare, id: 1 }).ok)
+  const normal = await new Raw().start()
+  try {
+    assert.ok((await normal.hello(7)).ok)
+    assert.ok((await normal.req({ type: 'setGraph', graph })).ok)
+    assert.ok((await normal.req({ type: 'openNullDevice', sampleRate: 48000, bufferFrames: 256, manual: false })).ok)
+    for (const msg of [prepare, { type: 'instrumentActivate' }, { type: 'instrumentRetire' }, { type: 'instrumentStatus' }])
+      assert.match((await normal.req(msg)).error ?? '', /instruments are off/)
+  } finally { await normal.close() }
+  // 7d-i: --instruments alone is the product capability: instrument messages work, test-only devices and hooks stay off.
+  const product = await new Raw().start(['--instruments'])
+  try {
+    assert.ok((await product.hello(7)).ok)
+    assert.ok((await product.req({ type: 'instrumentStatus' })).ok)
+    assert.match((await product.req({ type: 'instrumentPrepare', tracks: [{ id: 'syn', track: 7 }] })).error ?? '', /no graph is set/)
+    assert.match((await product.req({ type: 'midiTestRead' })).error ?? '', /test hooks are off/)
+    const devices = await product.req({ type: 'midiDevices' })
+    assert.ok(!JSON.stringify(devices.result ?? {}).includes('mm-test-midi'), 'no virtual test MIDI devices in product mode')
+  } finally { await product.close() }
+  const s = await new Raw().start(['--test-hooks'])
+  try {
+    assert.ok((await s.hello(7)).ok)
+    assert.match((await s.req(prepare)).error ?? '', /no graph is set/)
+    assert.ok((await s.req({ type: 'setGraph', graph })).ok)
+    assert.match((await s.req(prepare)).error ?? '', /clock device must be open/)
+    assert.ok((await s.req({ type: 'openNullDevice', sampleRate: 48000, bufferFrames: 256, manual: true })).ok)
+    assert.match((await s.req({ type: 'instrumentActivate' })).error ?? '', /no prepared instrument host/)
+    assert.match((await s.req({ type: 'instrumentPrepare', tracks: [{ id: 'missing', track: 7 }] })).error ?? '', /unknown graph track/)
+    assert.equal((await s.req({ type: 'instrumentStatus' })).result!['state'], 'none', 'a refused prepare leaves nothing behind')
+    const prepared = await s.req(prepare)
+    assert.ok(prepared.ok, prepared.error ?? '')
+    assert.equal(prepared.result!['state'], 'prepared')
+    assert.match((await s.req(prepare)).error ?? '', /already exists/)
+    // prepared but not active: the old Handoff path still owns the clock and hardware events
+    assert.ok((await s.req({ type: 'midiBatch', events: [note(0, 1, 'noteOn')] })).ok)
+    assert.ok((await s.req({ type: 'advanceNull', frames: 256 })).ok)
+    assert.deepEqual((await s.req({ type: 'midiTestRead' })).result!['events'], [{ eventId: 1, sample: 0, offset: 0 }])
+    assert.equal((await s.req({ type: 'instrumentStatus' })).result!['dispatches'], 0)
+    // a Stop (cancel) between prepare and activate changes the generation: activation is refused, never latched silently
+    assert.ok((await s.req({ type: 'midiCancel' })).ok)
+    assert.match((await s.req({ type: 'instrumentActivate' })).error ?? '', /generation changed/)
+    assert.ok((await s.req({ type: 'instrumentRetire' })).ok)
+    assert.equal((await s.req({ type: 'instrumentStatus' })).result!['state'], 'none')
+    assert.ok((await s.req(prepare)).ok)
+    const active = await s.req({ type: 'instrumentActivate' })
+    assert.ok(active.ok, active.error ?? '')
+    assert.equal(active.result!['state'], 'active')
+    const clock = Number((await s.req({ type: 'midiStatus' })).result!['clock'])
+    assert.ok((await s.req({ type: 'midiBatch', events: [{ ...note(clock, 10, 'noteOn'), track: 7 }, { ...note(clock, 11, 'noteOn'), track: 9 }, { ...note(clock + 1, 12, 'pitchBend'), track: 7 }] })).ok)
+    assert.ok((await s.req({ type: 'advanceNull', frames: 256 })).ok)
+    const st = (await s.req({ type: 'instrumentStatus' })).result!
+    assert.equal(st['routed'], 2, 'the instrument track note and bend reach their source; the other track does not')
+    assert.equal(st['unsupported'], 0)
+    assert.deepEqual(((await s.req({ type: 'midiTestRead' })).result!['events'] as { eventId: number }[]).map((e) => e.eventId), [10, 11, 12], 'the debug observer still sees every event once, in order')
+    assert.equal(st['refusals'], 0); assert.equal(st['silenced'], false)
+    // the authorized funnel cancel (midiCancel) must not latch the host muted
+    assert.ok((await s.req({ type: 'midiCancel' })).ok)
+    assert.ok((await s.req({ type: 'advanceNull', frames: 256 })).ok)
+    assert.ok((await s.req({ type: 'midiBatch', events: [note(Number((await s.req({ type: 'midiStatus' })).result!['clock']), 20, 'noteOn')] })).ok)
+    assert.ok((await s.req({ type: 'advanceNull', frames: 256 })).ok)
+    const after = (await s.req({ type: 'instrumentStatus' })).result!
+    assert.equal(after['silenced'], false, 'funnel cancel does not latch'); assert.equal(after['refusals'], 0); assert.equal(after['routed'], 3)
+    // live mixer edits do not retire or disturb the active host; retire then returns events to the plain Handoff path
+    assert.ok((await s.req({ type: 'setTrack', track: 'syn', gain: 0.5 })).ok)
+    assert.ok((await s.req({ type: 'setMaster', gain: 0.8 })).ok)
+    assert.equal((await s.req({ type: 'instrumentStatus' })).result!['state'], 'active', 'setTrack/setMaster keep the host active')
+    assert.ok((await s.req({ type: 'instrumentRetire' })).ok)
+    const retired = (await s.req({ type: 'instrumentStatus' })).result!
+    assert.equal(retired['state'], 'none')
+    const dispatchesBefore = retired['dispatches']
+    assert.ok((await s.req({ type: 'midiBatch', events: [note(Number((await s.req({ type: 'midiStatus' })).result!['clock']), 30, 'noteOn')] })).ok)
+    assert.ok((await s.req({ type: 'advanceNull', frames: 256 })).ok)
+    assert.deepEqual(((await s.req({ type: 'midiTestRead' })).result!['events'] as { eventId: number }[]).map((e) => e.eventId), [20, 30], 'after retire the Handoff path delivers the observer events again')
+    assert.equal((await s.req({ type: 'instrumentStatus' })).result!['dispatches'], dispatchesBefore, 'a retired host dispatches nothing')
+    // setGraph retires the host (re-prepare required); the retire path is idempotent
+    assert.ok((await s.req({ type: 'setGraph', graph })).ok)
+    assert.ok((await s.req(prepare)).ok)
+    assert.ok((await s.req({ type: 'instrumentActivate' })).ok)
+    assert.ok((await s.req({ type: 'setGraph', graph })).ok)
+    assert.equal((await s.req({ type: 'instrumentStatus' })).result!['state'], 'none')
+    assert.ok((await s.req(prepare)).ok)
+    assert.ok((await s.req({ type: 'instrumentActivate' })).ok)
+    assert.ok((await s.req({ type: 'closeDevice' })).ok)
+    assert.equal((await s.req({ type: 'instrumentStatus' })).result!['state'], 'none', 'closing the device retires the host')
+    assert.ok((await s.req({ type: 'instrumentRetire' })).ok)
+  } finally { await s.close() }
+})
+
+test('offline instrument render (DAW-D8c cp6b): test-hooks only, deterministic, private to the render, schema parity', { skip }, async () => {
+  const graph = { master: 1, tracks: [{ id: 'syn', gain: 1, pan: 0, clips: [] }, { id: 'other', gain: 1, pan: 0, clips: [] }] }
+  const spec = { sampleRate: 48000, startSample: 0, lengthSamples: 9600, format: 'wav', bitDepth: 32, dither: 'none', seed: 1 }
+  const note = (sample: number, eventId: number, kind: string) => ({ sample, track: 7, eventId, kind, channel: 0, number: 60, value: 100 })
+  const score = [note(0, 1, 'noteOn'), note(4800, 2, 'noteOff')]
+  const ins = { tracks: [{ id: 'syn', track: 7 }], score }
+  const schemaBad: Record<string, unknown>[] = [
+    { ...spec, instruments: { tracks: [], score } }, { ...spec, instruments: { tracks: ins.tracks } }, { ...spec, instruments: { ...ins, extra: 1 } },
+    { ...spec, instruments: { tracks: [{ id: 'syn', track: 7 }, { id: 'syn', track: 8 }], score } }, { ...spec, instruments: { ...ins, score: [score[1], score[0]] } },
+    { ...spec, instruments: { ...ins, score: [{ ...score[0], kind: 'bogus' }] } }, { ...spec, instruments: ins, events: [] }, { ...spec, instruments: 'x' }
+  ]
+  for (const m of schemaBad) assert.equal(validateRequest({ type: 'renderOffline', id: 1, ...m }).ok, false, `TS rejects ${JSON.stringify(m)}`)
+  assert.ok(validateRequest({ type: 'renderOffline', id: 1, ...spec, instruments: ins }).ok)
+  assert.ok(validateRequest({ type: 'renderOffline', id: 1, ...spec, instruments: { ...ins, score: [] } }).ok, 'an empty score is a valid (silent) render')
+  const render = async (s: Raw, instruments: unknown) => {
+    const started = await s.req({ type: 'renderOffline', ...spec, instruments })
+    if (!started.ok) return { error: started.error ?? '' }
+    let last: Record<string, unknown> = {}
+    for (let i = 0; i < 10; i++) {
+      const pull = await s.req({ type: 'renderPull', frames: 4096 })
+      assert.ok(pull.ok, pull.error ?? '')
+      last = pull.result!
+      if (last['done']) break
+    }
+    assert.equal(last['done'], true)
+    return { hash: String(last['floatHash']), peak: Number(last['peak']), missing: Number(last['missingFrames']) }
+  }
+  const normal = await new Raw().start()
+  try {
+    assert.ok((await normal.hello(7)).ok)
+    assert.ok((await normal.req({ type: 'setGraph', graph })).ok)
+    assert.match((await normal.req({ type: 'renderOffline', ...spec, instruments: ins })).error ?? '', /instruments are off/)
+    assert.ok((await normal.req({ type: 'renderOffline', ...spec })).ok, 'a plain render still works without hooks')
+  } finally { await normal.close() }
+  const s = await new Raw().start(['--test-hooks'])
+  try {
+    assert.ok((await s.hello(7)).ok)
+    assert.match((await render(s, ins)).error ?? '', /no graph is set/)
+    assert.ok((await s.req({ type: 'setGraph', graph })).ok)
+    for (const m of schemaBad) assert.equal((await s.req({ type: 'renderOffline', ...m })).ok, false, `native rejects ${JSON.stringify(m)}`)
+    assert.match((await render(s, { tracks: [{ id: 'missing', track: 7 }], score })).error ?? '', /unknown graph track/)
+    assert.match((await render(s, { tracks: ins.tracks, score: [{ ...score[0], track: 9 }] })).error ?? '', /unknown track/)
+    assert.ok((await s.req({ type: 'renderPull', frames: 16 })).error, 'a refused start leaves no render active')
+    const a = await render(s, ins)
+    assert.equal(a.error, undefined)
+    assert.ok((a.peak ?? 0) > 0.001, `the note is audible (peak ${a.peak})`)
+    assert.equal(a.missing, 0)
+    const b = await render(s, ins)
+    assert.equal(b.hash, a.hash, 'the same score renders byte-identically')
+    const silent = await render(s, { ...ins, score: [] })
+    assert.equal(silent.peak, 0)
+    assert.notEqual(silent.hash, a.hash)
+    // DAW-D9 cp4: a per-track voice reaches the synth (different sound), is deterministic, and the native side refuses bad voices
+    const pad = { attack: 0.6, decay: 0.8, sustain: 0.75, release: 1.5, filter: true, cutoff: 4000, q: 0.5, lfoHz: 0.3, lfoDepth: 0.15, gain: 0.2 }
+    const withVoice = (voice: unknown) => ({ tracks: [{ id: 'syn', track: 7, voice }], score })
+    const v1 = await render(s, withVoice(pad))
+    assert.equal(v1.error, undefined)
+    assert.notEqual(v1.hash, a.hash, 'a different voice renders a different sound')
+    assert.equal((await render(s, withVoice(pad))).hash, v1.hash, 'the same voice renders byte-identically')
+    const init = { attack: 0.005, decay: 0.05, sustain: 0.7, release: 0.1, filter: true, cutoff: 18000, q: 0.7071067811865476, lfoHz: 5, lfoDepth: 0, gain: 0.25 }
+    assert.equal((await render(s, withVoice(init))).hash, a.hash, 'the Init voice equals the default voice')
+    for (const bad of [{ ...pad, gain: 1 }, { ...pad, q: 5 }, { ...pad, extra: 1 }, { ...pad, filter: 'yes' }, {}, { ...pad, cutoff: 40000 }])
+      assert.ok((await render(s, withVoice(bad))).error, `native refuses ${JSON.stringify(bad)}`)
+    assert.ok((await s.req({ type: 'renderPull', frames: 16 })).error, 'a refused voice leaves no render active')
+    // the render is private: no live host exists and the live graph is still source-free
+    assert.equal((await s.req({ type: 'instrumentStatus' })).result!['state'], 'none')
+    const plain = await s.req({ type: 'renderOffline', ...spec })
+    assert.ok(plain.ok, 'a plain render after instrument renders is source-free')
+    assert.equal(((await s.req({ type: 'renderPull', frames: 4096 })).result!)['frames'], 4096)
+  } finally { await s.close() }
+})
 
 type Ev = { name: string; data: Record<string, unknown> }
 type Rep = { ok: boolean; result?: Record<string, unknown>; error?: string }
@@ -194,7 +758,7 @@ test('hello negotiates min(client, service); a v1 client works and cannot use v2
   }
   const next = await new Raw().start()
   try {
-    assert.equal((await next.hello(99)).result?.['version'], 5, 'a newer client is answered with what the service speaks')
+    assert.equal((await next.hello(99)).result?.['version'], PROTOCOL_VERSION, 'a newer client is answered with what the service speaks')
     assert.ok((await next.req({ type: 'getLatency' })).ok)
   } finally {
     await next.close()

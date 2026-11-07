@@ -30,6 +30,9 @@ test('player keys do not collide with any other command key (player keys are che
     if (c.local && !c.scope) continue
     // Music Studio keys (scope music) are live only in the Music workspace, which has no media player (DAW-B9d).
     if (c.scope === 'music') continue
+    // Piano keys are component-local and stop bubbling while its grid owns focus.
+    // They cannot be live in a focused media player (including Combined Studio).
+    if (c.scope === 'piano') { assert.equal(c.local, true); continue }
     for (const t of [c.shortcut, ...(c.also ?? [])]) {
       if (t === undefined) continue
       const acc = parseAccelerator(t)
@@ -57,7 +60,7 @@ test('player isolation guards: lock closes the window and drops the queue; bound
   assert.ok(/onViewsClosed\(\(\) => \{[^}]*pending = null[^}]*settleAll/.test(win), 'locking drops the queue and answers waiting requests')
   assert.ok(win.includes("app.getPath('userData'), 'player-window.json'"), 'bounds live in the profile data folder')
   assert.ok(idx.includes('persist: () => !isGuestRole() && !inDecoy()'))
-  assert.ok(/beforeLock: \(\) => \{[^}]*closeViews\(\)/.test(idx) && /locking: \(domains\) => \{[^}]*closeViews\(\)/.test(idx))
+  assert.ok(/beforeLock: \(recordingFlushKey\) => \{[^}]*closeViews\(\)/.test(idx) && /locking: \(domains\) => \{[^}]*closeViews\(\)/.test(idx))
   // The saved file holds numbers and flags only: no path, title or queue.
   const shared = readSource(new URL('../src/shared/playerBounds.ts', import.meta.url))
   assert.ok(!/title|path|queue|file\b/i.test(shared.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '')), 'saved bounds carry no media details')

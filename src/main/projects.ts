@@ -6,7 +6,7 @@ import { APP_DOMAIN, keyring } from './keyring'
 import { isEncrypted } from './security'
 import { domainOwnsAudio, migrateMusicAudio, migrateProfileRawAudio, pendingAudioProjects, queueMusicAudio, queueMusicAudioRead, recordAudioMigrationFailure, savePendingAudioProjects, serializeAudioProtection } from './audioProtectionMigration'
 import { isProtectedEnvelope, openEnvelope, ProjectLockedError, rewrapEnvelope, sealProject, type ProtectedEnvelope } from './projectFile'
-import { readAppJson, readProjectFile, writeAppJson, writeProjectFile, writeSealedAppJson } from './storage'
+import { readAppJson, readProjectFile, sealPlainRollingBackups, writeAppJson, writeProjectFile, writeSealedAppJson } from './storage'
 
 /**
  * Projects with their own password: the file, the autosave and its jobs are sealed under the
@@ -148,7 +148,11 @@ export async function protectProject(password: string, recovery: boolean, file: 
   if (current?.protection) throw new Error('That project file already has its own password.')
   const made = await keyring.create('project', password, { recovery })
   entered.add(made.record.id)
-  if (file && current) await writeEnvelope(file, sealUnlockedProject(made.record, current.value))
+  if (file && current) {
+    // earlier plain rolling copies of this project are sealed first, so no readable history is left behind
+    await sealPlainRollingBackups(file, (v) => (isProtectedEnvelope(v) ? null : sealUnlockedProject(made.record, v)))
+    await writeEnvelope(file, sealUnlockedProject(made.record, current.value))
+  }
   return made
 }
 

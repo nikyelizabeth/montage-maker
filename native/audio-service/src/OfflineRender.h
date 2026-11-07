@@ -34,6 +34,20 @@ struct OfflineSpec
     uint32_t seed = 0;
 };
 
+// DAW-D8c checkpoint 6: optional instrument feed for an offline render (the planned in-service instrument export
+// path, Manager decision 2). The feed lives and dies with ONE render: it builds its sources on the render's own
+// private Engine (never shared with the live Engine), and is dispatched exactly once per rendered chunk, before
+// that chunk is rendered, with the same chunk limit (kMaxBlock) the device callback uses.
+class OfflineFeed
+{
+public:
+    virtual ~OfflineFeed() = default;
+    // Control side, before the graph is published: add instrument sources to `graph` (built on `engine`). "" on success.
+    virtual std::string attach (Engine& engine, GraphSpec& graph) = 0;
+    // Once per chunk of `frames` (<= kMaxBlock) before engine render. false = the feed failed; the render stops.
+    virtual bool before (int frames) = 0;
+};
+
 class OfflineRender
 {
 public:
@@ -41,19 +55,25 @@ public:
     static constexpr int kPullFrames = 4096; // 4096 * 2 * 4 bytes = 32 KiB, 43.7 KiB as base64: fits one JSON frame
 
     // "" on success, otherwise the reason. `spec` is the graph exactly as the real-time engine has it.
-    std::string begin (const GraphSpec& graph, ClipStore* store, const OfflineSpec& o)
+    // `feed` (optional) supplies instrument sources and per-chunk MIDI; a feed render uses a source-capable private Engine.
+    std::string begin (const GraphSpec& graph, ClipStore* store, const OfflineSpec& o, std::unique_ptr<OfflineFeed> newFeed = nullptr)
     {
         if (o.length < 1 || o.start < 0 || o.start > kMaxSample || o.length > kMaxSample) return "render range out of range";
         if (o.bitDepth != 16 && o.bitDepth != 24 && o.bitDepth != 32) return "unsupported bit depth";
         if (o.tpdf && o.bitDepth == 32) return "dither does not apply to 32-bit float";
-        eng = std::make_unique<Engine>();
+        end();
+        eng = std::make_unique<Engine> (newFeed != nullptr);
         ctl = std::make_unique<Controller> (*eng);
         ctl->store = store;
         eng->setSampleRate ((double) o.sampleRate);
-        auto e = ctl->setGraph (graph);
+        auto withSources = graph;
+        std::string e;
+        if (newFeed) { feed = std::move (newFeed); e = feed->attach (*eng, withSources); }
+        if (e.empty()) e = ctl->setGraph (withSources);
         if (e.empty()) e = ctl->locate (o.start);
         if (e.empty()) e = ctl->play();
-        if (! e.empty()) { eng.reset(); ctl.reset(); return e; }
+        if (! e.empty()) { end(); return e; }
+        failed = false;
         spec = o;
         rendered = 0;
         hash = 1469598103934665603ull;
@@ -78,7 +98,8 @@ public:
     {
         if (eng == nullptr) return 0;
         const int n = (int) std::min<int64_t> ({ maxFrames, (int64_t) kPullFrames, spec.length - rendered });
-        if (n < 1) return 0;
+        if (n < 1 || failed) return 0;
+        if (feed && ! feed->before (n)) { failed = true; return 0; }
         eng->render (bufL.data(), bufR.data(), n);
         const size_t base = out.size();
         out.resize (base + (size_t) n * (size_t) bytesPerFrame());
@@ -97,8 +118,11 @@ public:
         return n;
     }
 
+    bool feedFailed() const { return failed; }
+
     void end()
     {
+        feed.reset(); // sources reference the Engine: destroy before it
         ctl.reset();
         eng.reset();
     }
@@ -106,6 +130,8 @@ public:
 private:
     std::unique_ptr<Engine> eng;
     std::unique_ptr<Controller> ctl; // declared after eng, destroyed first
+    std::unique_ptr<OfflineFeed> feed; // declared last, destroyed first
+    bool failed = false;
     OfflineSpec spec;
     int64_t rendered = 0;
     uint64_t hash = 0;

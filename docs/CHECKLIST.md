@@ -1,5 +1,48 @@
 # Checklist
 
+## 1.6.7 release checkpoint (2026-11-07)
+
+- [x] QA-1.6.7 gate `Result: done` (planning/reports/QA-1.6.7.md, final status from QA-1.6.7k): tempo-change MIDI record/play, take lock/unlock recovery, PQ-1 crash diagnostics, 610 s real-workload benchmark with 0 xruns, `test:native` 48/48, stall-check race fixed (3x 12/12).
+- [x] PREP-1.6.7: package and lockfile 1.6.7, release notes [RELEASE-1.6.7.md](RELEASE-1.6.7.md), HANDOFF/checklist/matrix updated; full `npm test`, typecheck and build run for this commit.
+- [x] MIDI recording (D3) in-app: record 15/15, unplaced-take recovery 10/10, graceful quit 9/9 (behind `musicStudio`).
+- [x] Piano roll and controller editing (D4/D5) in-app: play and WAV render 11/11, protected reopen 10/10.
+- [x] Built-in synth preset picker (D9) with help. Bounce to audio / Freeze track are documented in help but were not separately exercised in QA-1.6.7 (unit and native parity tests only).
+- [x] PQ-1 local crash diagnostics (no upload) and PQ-2 rolling backups with restore-as-copy.
+- [x] CARRY-1 input latency compensation and protected take placement; CARRY-2 mixer routing UI (output, group/return, sends, polarity).
+- [ ] Not in 1.6.7: FLAC/MP3/stems export (WAV only), MX-1/3/4 and MU-3/7 in-app checks (1.6.8), PQ-3, PQ-5, PQ-6, PQ-7 (1.6.9), instrument patch editor, plugin hosting.
+- [ ] Hardware unverified: physical MIDI keyboard, real device unplug (simulated only), 4K display, real 4-input recording. macOS and Linux unverified.
+- [ ] Not simulated: a real Windows sign-out during MIDI recording; a file written by a released 1.6.6 build (a v3 rewrite was used).
+- [ ] Open from D4/D3: detached Music editor host (CARRY-5), MIDI lock durability decision (D3j).
+
+- [x] PQ-8 dependency install checkpoint: within-major Electron/Vite/React-plugin refresh, public-registry lockfile, licence/version log and required checks recorded (Agent: Codex). Native WASAPI flake remains open; this is not release QA clearance.
+- [ ] PQ-9 measured budgets and EN-10 supply-chain inventory/policy (original PQ-8-9 task continues with Claude).
+
+- [x] DAW-D8c-F1 timing: measured 960-sample onset gap, fixed shared-clock Play/Locate scheduling; immediate Stop supersedes queued starts without unbounded RT work. See the task report for measured service/app/native evidence; no release gate claimed.
+- [x] DAW-D8c-F1 export safety: packaged native service runs with product `--instruments` and no test hooks; real-app protected MIDI-only MMENC2 export authenticates with audible PCM, isolated TEMP/profile plaintext scan clean, mid-instrument cancel leaves no output/partial. Native solo evidence remains at 3328a22.
+
+## 1.6.7 dormant instrument DSP (2026-11-06)
+
+- [x] D8 real JUCE leaf: fixed voices, envelope/filter/LFO, explicit scope/refusal, direct/serialized adapter bit parity, no guarded allocation/deallocation.
+- [x] D8a optional expected-generation queue consumption: forced cancellation/replacement retention, clock/observer/counters and guarded SPSC evidence; no production caller.
+- [x] D8b dormant existing-mixer source boundary, real JUCE single-advance/crossfade/routing and control-reclamation tests; default/service/offline route still refuses.
+- [ ] D8 production service graph/master/insert integration, concurrent generation isolation, transport/chase/loop/offline actual-service parity and user-facing instrument controls/help.
+
+## 1.6.7 MIDI data editor checkpoint (2026-11-06)
+
+- [x] D5 data-only CC/bend/pressure/program/SysEx7 event editing, discrete lane/paged list, preserved unknown/order/bytes, guarded undo and protected reopen; help/tutorial shipped.
+- [ ] Native controller/SysEx playback/transmission, instruments and MIDI2/MPE beyond explicit later gates.
+
+- [x] D4 docked data-only note create/select/move/resize/delete/velocity, shared Inspector/undo, plain/protected save-reopen and current help/tutorial.
+- [ ] D4 detached editor host (common CARRY-5), physical4K/screen-reader/macOS/Linux evidence.
+- [ ] D3j production MIDI lock/native-only durability decision; MIDI recording stays hidden.
+
+## 1.6.7 MIDI port foundation (2026-11-06)
+
+- [x] D2a explicit input lifetime, bounded capture/activity, protected preferences and lock closure.
+- [x] D2b output workers, opaque routing, cancellation/panic acknowledgement, explicit output setup and native timestamp mapping; Windows deterministic fixtures only.
+- [ ] Physical MIDI timing/loopback and macOS/Linux verification.
+- [ ] D3 durable MIDI recording/overdub/punch, track routing UI, instruments and release QA.
+
 ## 1.6.6 release checkpoint (2026-11-06)
 
 - [x] QA-1.6.6b: full JS suite, typecheck, build, native build, native/capture tests and isolated in-app protection/recording/privacy checks pass; no critical/high open in the gate.

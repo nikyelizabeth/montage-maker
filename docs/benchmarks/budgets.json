@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "updated": "2026-11-06",
+  "tolerancePercent": 10,
+  "note": "Values come only from recorded measurements (sources named per metric). status 'unmeasured' = no number invented; 'reason' says why. direction: 'max' = result must be <= value*(1+tol); 'min' = result must be >= value*(1-tol); 'zero' = must equal 0.",
+  "profiles": {
+    "reference": {
+      "machine": "Intel(R) Core(TM) i9-10900K CPU @ 3.70GHz, 20 threads, 32 GB RAM, NVIDIA GeForce RTX 4080, Windows 11 10.0.26300",
+      "metrics": {
+        "audioSoak.xruns": { "status": "measured", "value": 0, "direction": "zero", "unit": "count", "source": "docs/benchmarks/daw-1.6.6-results.json real scenario, 610 s, 8 tracks" },
+        "audioSoak.callbackOverruns": { "status": "measured", "value": 0, "direction": "zero", "unit": "count", "source": "docs/benchmarks/daw-1.6.6-results.json" },
+        "audioSoak.nativeCpuOneCorePercent": { "status": "measured", "value": 2.37, "direction": "max", "unit": "% of one core", "source": "docs/benchmarks/daw-1.6.6-results.json summary" },
+        "audioSoak.callbackCpuMean": { "status": "measured", "value": 0.0155, "direction": "max", "unit": "fraction of buffer", "source": "docs/benchmarks/daw-1.6.6-results.json summary" },
+        "audioSoak.nativePrivatePeakMiB": { "status": "measured", "value": 12.85, "direction": "max", "unit": "MiB", "source": "docs/benchmarks/daw-1.6.6-results.json summary" },
+        "audioSoak.runnerRssPeakMiB": { "status": "measured", "value": 81.59, "direction": "max", "unit": "MiB", "source": "docs/benchmarks/daw-1.6.6-results.json summary (test runner, not the app)" },
+        "export.x264.montageFinalMs": { "status": "measured", "value": 8093, "direction": "max", "unit": "ms", "source": "docs/benchmarks/render-baseline.json (2-panel 720p30, 60 clips + 90 photos)" },
+        "export.x264.montageFrames": { "status": "measured", "value": 4050, "direction": "min", "unit": "frames", "source": "docs/benchmarks/render-baseline.json" },
+        "export.x264.montageSsim": { "status": "measured", "value": 0.992573, "direction": "min", "unit": "ssim", "source": "docs/benchmarks/render-baseline.json" },
+        "export.x264.conversionMs": { "status": "measured", "value": 6945, "direction": "max", "unit": "ms", "source": "docs/benchmarks/render-baseline.json (12 s 1080p30)" },
+        "export.nvenc.montageFinalMs": { "status": "measured", "value": 5832, "direction": "max", "unit": "ms", "source": "docs/benchmarks/render-baseline.json" },
+        "export.nvenc.conversionMs": { "status": "measured", "value": 1505, "direction": "max", "unit": "ms", "source": "docs/benchmarks/render-baseline.json" },
+        "startup.coldMs": { "status": "unmeasured", "reason": "needs the post-reboot run: the lane A runner calls npm run bench:coldstart once after each Windows restart (docs/benchmarks/coldstart-latest.json, label cold); value is taken from it when it exists" },
+        "startup.warmCacheColdstartMs": { "status": "measured", "value": 923, "direction": "max", "unit": "ms", "source": "npm run bench:coldstart 2026-11-07 (label warm-cache, 1 run, fresh isolated data; boot was 2026-11-03 so the file cache is warm)" },
+        "startup.warmMs": { "status": "measured", "value": 843, "direction": "max", "unit": "ms", "source": "planning/app/checks/pq9-startup-idle.mjs 2026-11-06, worst of 3 runs (843/772/769): spawn to window.api ready with text rendered, built app, isolated data with a 1-photo library" },
+        "startup.simpleProjectProcesses": { "status": "measured", "value": 6, "direction": "max", "unit": "processes", "source": "pq9-startup-idle.mjs: crashpad, gpu, renderer, browser, 2 utility; no audio-service/plugin-scan/AI/Live executable in the tree. Caveat: only the empty-project start is covered; a photo-crop/video-trim process test (PL-2) is still to write" },
+        "idle.ramMiB": { "status": "measured", "value": 548, "direction": "max", "unit": "MiB working set, all processes", "source": "pq9-startup-idle.mjs, max of 3 runs (548/539.7/547.2) 8 s after ready; private bytes 408-417 MiB" },
+        "idle.vramMiB": { "status": "measured", "value": 253.7, "direction": "max", "unit": "MiB dedicated GPU memory, app process tree", "source": "planning/app/checks/pq9b-vram-idle.mjs 2026-11-07 (Windows 'GPU Process Memory' counters, GPU process, 3 samples all 253.7, 1-photo library). Idle only; VRAM during preview/export is still unmeasured" },
+        "vram.duringPreviewExport": { "status": "unmeasured", "reason": "needs a harness that drives preview playback and a fixture export while sampling; project-driving instrumentation not written yet" },
+        "idle.cpuPercent": { "status": "measured", "value": 9.54, "direction": "max", "unit": "% of one core, all processes", "source": "pq9-startup-idle.mjs 2026-11-06 re-run, 25 s settle then 10 s window, worst of 3 runs (2.35/5.77/9.54); earlier 8 s settle gave 17.51. Still noisy between runs" },
+        "cache.totalMiB": { "status": "measured", "value": 0.8, "direction": "max", "unit": "MiB, render-cache + proxies + thumbs after a 6 s 640x360 fixture export", "source": "planning/app/checks/pq9b-open-export-cache.mjs 2026-11-07 (render-cache 0.56, proxies 0.23, thumbs 0.01; whole data dir 8.37 -> 8.94 MiB, mostly Chromium GPU/shader caches). Tiny fixture only, not a long-project cache figure" },
+        "project.fixtureOpenMs": { "status": "unmeasured", "reason": "pq9b-open-export-cache.mjs gave 9779 ms for app relaunch + project load (1 run, 2026-11-07), which includes process restart and setup, not a clean open time; needs an in-app open hook" },
+        "preview.fps": { "status": "unmeasured", "reason": "planning/app/checks/pq9b-preview-fps.mjs (2026-11-07) gave inconsistent runs under the harness: 15.2 then 5.3 distinct frames/s, the playback clock advanced only 2 s of 4 s then 0.5 s of 3 s, with ~1 s gaps between render calls, i.e. the harness window was throttled/stalled, not a valid fps. Needs a visible, focused window (or a non-throttled harness) before a number is recorded. PQ-9c 2026-11-07: with Chromium no-throttle flags (--disable-renderer-backgrounding, --disable-background-timer-throttling, --disable-backgrounding-occluded-windows) the render loop ran at 41 calls/s with worst gap 4.5 ms (throttling gone) but the media clock still advanced only 0.5 s in 3 s (4.995 distinct frames/s, 1 run), i.e. playback is waiting on the decoder/clock in the harness; not a valid fps, so still unmeasured" },
+        "installer.sizeBytes": { "status": "measured", "value": 246756692, "direction": "max", "unit": "bytes, NSIS installer", "source": "npm run dist then npm run bench:distsize 2026-11-07, Montage-Maker-Setup-1.6.6.exe (zip 314584059 bytes; win-unpacked 852901596 bytes)" },
+        "audioSoak.tenMinuteDedicatedRun": { "status": "unmeasured", "reason": "existing run (610 s) is the 10-minute soak; re-run needed per release" }
+      }
+    },
+    "lowEnd": {
+      "machine": "none yet",
+      "metrics": {},
+      "status": "unmeasured",
+      "reason": "No low-end machine or VM run exists; add measurements when one is available. Never copy reference numbers here."
+    }
+  }
+}

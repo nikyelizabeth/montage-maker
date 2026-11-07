@@ -131,6 +131,8 @@ export async function getPeaks(j: PeakJob): Promise<PeakData> {
   if (cached) return cached
 
   const worker = j.createWorker()
+  const exited = new Promise<void>((resolve) => { worker.once('exit', () => resolve()) })
+  let finished = false
   try {
     const done = new Promise<PeakData>((resolve, reject) => {
       worker.on('message', (m: PeakWorkerResponse) => resolve(m.peaks))
@@ -149,10 +151,15 @@ export async function getPeaks(j: PeakJob): Promise<PeakData> {
     }
     send({ op: 'finish', id: 1 })
     const peaks = await done
+    // Let the idle worker leave by itself: force-terminating a thread right after its last message crashed node
+    // intermittently (0xC0000005 in test/audioProtected.test.ts, ~1 in 100 runs on Windows).
+    send({ op: 'close' })
+    await exited
+    finished = true
     const prefix = peakCacheKey(j.mediaId, j.sampleRate, blockFrames, { size: 0, mtimeMs: 0 }).replace(/-0-0$/, '-')
     await j.store.put(key, encodePeaks(peaks), prefix)
     return peaks
   } finally {
-    await worker.terminate().catch(() => {})
+    if (!finished) await worker.terminate().catch(() => {}) // error/abort paths only
   }
 }

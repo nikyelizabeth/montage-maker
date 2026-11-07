@@ -57,7 +57,37 @@ set_target_properties(mm_rec_test PROPERTIES
     OUTPUT_NAME "mm-rec-test")
 
 # Output: native/audio-service/build/Release/mm-audio-service.exe (single-config layout for packaging).
+add_executable(mm_midi_test test/midi_test.cpp)
+find_package(Threads REQUIRED)
+target_link_libraries(mm_midi_test PRIVATE Threads::Threads)
+target_compile_definitions(mm_midi_test PRIVATE MM_MIDI_TEST_HOOKS=1)
+target_include_directories(mm_midi_test PRIVATE src)
+set_target_properties(mm_midi_test PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release"
+    RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
+    OUTPUT_NAME "mm-midi-test")
+
 set_target_properties(mm_audio_service PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release"
     RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
     OUTPUT_NAME "mm-audio-service")
+
+# D8 unexposed JUCE instrument DSP leaf; no production service/graph consumer is enabled.
+juce_add_console_app(mm_synth_test PRODUCT_NAME "mm-synth-test")
+target_sources(mm_synth_test PRIVATE test/synth_test.cpp)
+target_include_directories(mm_synth_test PRIVATE src)
+target_compile_definitions(mm_synth_test PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 MM_SYNTH_TEST_ADAPTER=1)
+target_link_libraries(mm_synth_test PRIVATE juce::juce_core juce::juce_audio_basics juce::juce_recommended_config_flags)
+set_target_properties(mm_synth_test PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release"
+    RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
+    OUTPUT_NAME "mm-synth-test")
+
+# Manager ruling 2026-11-06: mm_audio_service includes SourceHost.h macro-OFF. MM_SYNTH_TEST_ADAPTER only adds the
+# inline member PolySynth::renderTestBlock (no members/layout change) and is defined solely for mm_synth_test, a
+# separate program, so no program ever contains both definitions.
+# Normal API assertions are a separate, unlinked compile-only target. Linking
+# macro-on and macro-off PolySynth/Queue definitions into one program violates ODR.
+add_library(mm_synth_api_check OBJECT test/synth_api_test.cpp)
+target_include_directories(mm_synth_api_check PRIVATE src ../third_party/JUCE/modules)
+target_compile_definitions(mm_synth_api_check PRIVATE JUCE_GLOBAL_MODULE_SETTINGS_INCLUDED=1 JUCE_STANDALONE_APPLICATION=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)

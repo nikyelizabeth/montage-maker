@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { validateRecStatus, validateTransportState, type RecStatusReport } from '../../../../shared/audioProtocol'
 import { canArm, latencyIndicator, newMeter, updateMeter, type MeterState } from '../../../../shared/music/recording'
-import { addRecordedTake, recordStart } from '../../store/musicRecord'
+import { startRecording, stopRecording } from '../../store/musicRecord'
 import { LevelMeter } from './Strip'
 
 /**
@@ -12,7 +12,7 @@ import { LevelMeter } from './Strip'
  */
 const MAX_DEFAULT_TRACKS = 8
 type Reply = { ok: boolean; error?: string; status?: unknown }
-type RecoverableInfo = { id: string; seconds: number | null; problems: string[]; locked: boolean }
+type RecoverableInfo = { id: string; seconds: number | null; problems: string[]; locked: boolean; placementPending?: boolean }
 
 export function RecordInputs(): React.JSX.Element | null {
   const [available, setAvailable] = useState(false)
@@ -23,6 +23,12 @@ export function RecordInputs(): React.JSX.Element | null {
   const [latency, setLatency] = useState<ReturnType<typeof latencyIndicator> | null>(null)
   const meterRef = useRef<MeterState[]>([])
   const [recoverable, setRecoverable] = useState<RecoverableInfo[]>([])
+  const recoveryEpoch = useRef(0)
+  const mounted = useRef(false)
+  useEffect(() => {
+    mounted.current = true
+    return () => { mounted.current = false; recoveryEpoch.current++ }
+  }, [])
 
   const take = (r: unknown): void => {
     const reply = r as Reply
@@ -44,6 +50,7 @@ export function RecordInputs(): React.JSX.Element | null {
 
   useEffect(() => {
     if (!available) return
+    let recoveryTimer: ReturnType<typeof setTimeout> | undefined
     const offStatus = window.api.audio.rec.onStatus((raw) => {
       const v = validateRecStatus(raw)
       if (!v.ok) return
@@ -59,24 +66,34 @@ export function RecordInputs(): React.JSX.Element | null {
     const offNotice = window.api.audio.rec.onNotice((raw) => {
       const m = (raw as { message?: unknown }).message
       if (typeof m === 'string') setError(m)
-      setTimeout(loadRecoverable, 500) // the flush finishes just after the notice
+      clearTimeout(recoveryTimer)
+      recoveryTimer = setTimeout(loadRecoverable, 500) // the flush finishes just after the notice
     })
     void window.api.audio.rec.status().then(take)
     return () => {
       offNotice()
       offStatus()
       offTransport()
+      clearTimeout(recoveryTimer)
     }
   }, [available])
 
   const loadRecoverable = (): void => {
-    void window.api.audio.rec.recoverable().then((r) => {
-      const reply = r as { ok?: boolean; takes?: RecoverableInfo[] }
-      setRecoverable(reply.ok && Array.isArray(reply.takes) ? reply.takes : [])
-    })
+    const epoch = ++recoveryEpoch.current
+    void window.api.security.get().then(async security => {
+      if (!mounted.current || epoch !== recoveryEpoch.current) return
+      if (security.locked || security.needsNewSecret || security.decoy) { setRecoverable([]); return }
+      const reply = await window.api.audio.rec.recoverable() as { ok?: boolean; takes?: RecoverableInfo[] }
+      if (mounted.current && epoch === recoveryEpoch.current) setRecoverable(reply.ok && Array.isArray(reply.takes) ? reply.takes : [])
+    }).catch(() => { if (mounted.current && epoch === recoveryEpoch.current) setRecoverable([]) })
   }
   useEffect(() => {
     if (available) loadRecoverable()
+    return window.api.security.onChanged(security => {
+      recoveryEpoch.current++
+      setRecoverable([])
+      if (available && !security.locked && !security.needsNewSecret && !security.decoy) loadRecoverable()
+    })
   }, [available])
 
   if (!available) return null
@@ -89,9 +106,8 @@ export function RecordInputs(): React.JSX.Element | null {
 
   // Stop: the take is finished on disk first, then added to the project as clips (one undo step).
   const stop = async (): Promise<void> => {
-    const r = (await window.api.audio.rec.stop()) as Reply & { take?: unknown }
-    take(r)
-    if (r.ok) setNote(addRecordedTake(r.take))
+    const result = await stopRecording(undefined, latency?.compensationSamples ?? null)
+    if (mounted.current) { take(result.reply); setNote(result.message); loadRecoverable() }
   }
 
   const tracks = status?.tracks ?? []
@@ -105,16 +121,16 @@ export function RecordInputs(): React.JSX.Element | null {
 
   return (
     <div className="mixer-inputs" data-testid="rec-inputs" role="group" aria-label="Recording inputs">
-      <p className="muted small">Protected recordings are saved encrypted. Adding them to the arrangement is not available in this version.</p>
-      <p className="muted small">Recording timing is not adjusted for input latency in this version.</p>
+      <p className="muted small">Protected recordings are saved encrypted, and they are added to the arrangement as encrypted audio.</p>
+      <p className="muted small">New recordings are moved earlier by the measured input and output latency shown below; without a measurement they are placed as recorded.</p>
       {recoverable.length > 0 ? (
         <div className="rec-recover" data-testid="rec-recover" role="alert">
-          <strong>{recoverable.length === 1 ? 'A recording was interrupted.' : `${recoverable.length} recordings were interrupted.`}</strong>
+          <strong>{recoverable.some(t => t.placementPending) ? 'Recorded audio is kept for recovery.' : recoverable.length === 1 ? 'A recording was interrupted.' : `${recoverable.length} recordings were interrupted.`}</strong>
+          {recoverable.some(t => t.placementPending) ? <p>Completed takes stay here until you choose Keep or Discard. Preserve this fallback while placement is unavailable or your edits are not safely saved.</p> : null}
           {recoverable.map((t) => (
             <div key={t.id} data-testid="rec-recover-take">
-              {t.seconds !== null ? `${t.seconds.toFixed(1)} s saved` : 'Saved audio found'}
-              {t.problems.length > 0 ? ` (${t.problems.join(' ')})` : ''}
-              {t.locked ? ' Unlock your profile to recover it.' : ''}
+              {t.locked ? 'Saved audio is locked. Unlock its original project or profile to recover it.' : t.seconds !== null ? `${t.seconds.toFixed(1)} s saved` : 'Saved audio found'}
+              {!t.locked && t.problems.length > 0 ? ` (${t.problems.join(' ')})` : ''}
               <button type="button" data-testid="rec-recover-keep" disabled={t.locked} onClick={() => void resolve(t.id, true)}>
                 Keep recovered audio
               </button>
@@ -186,7 +202,7 @@ export function RecordInputs(): React.JSX.Element | null {
             Stop recording
           </button>
         ) : (
-          <button type="button" data-testid="rec-start" disabled={!tracks.some((t) => t.armed)} onClick={async () => { setNote(''); take(await window.api.audio.rec.start(recordStart())) }}>
+          <button type="button" data-testid="rec-start" disabled={!tracks.some((t) => t.armed)} onClick={async () => { setNote(''); take(await startRecording()) }}>
             Record
           </button>
         )}

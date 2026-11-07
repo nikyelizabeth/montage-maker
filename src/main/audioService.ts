@@ -111,8 +111,9 @@ export class AudioService {
   private eventListeners: ((e: AudioEvent) => void)[] = []
 
   /** Called each time the service becomes ready (first start and after every restart), before `ensureStarted` waiters resolve. */
-  addReadyListener(fn: (restarted: boolean) => void): void {
+  addReadyListener(fn: (restarted: boolean) => void): () => void {
     this.readyListeners.push(fn)
+    return () => { this.readyListeners = this.readyListeners.filter(listener => listener !== fn) }
   }
 
   /** Called for each coalesced event, in addition to the `onEvent` option. */

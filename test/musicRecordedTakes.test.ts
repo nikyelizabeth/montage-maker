@@ -13,6 +13,22 @@ function run(section: MusicSection, cmds: ReturnType<typeof recordingCommands>):
   return r.section
 }
 
+test('input compensation moves the take earlier; null/zero/invalid means no shift', () => {
+  for (const c of [null, undefined, 0, -5, 1.5, NaN]) {
+    const p = recordingCommands(emptyMusicSection(), 48000, [{ track: 0, takes: [file()] }], id, c)
+    assert.equal(run(emptyMusicSection(), p).tracks[0]!.clips![0]!.start, 48000, String(c))
+  }
+  const c = run(emptyMusicSection(), recordingCommands(emptyMusicSection(), 48000, [{ track: 0, takes: [file()] }], id, 1440)).tracks[0]!.clips![0]!
+  assert.equal(c.start, 46560); assert.equal(c.sourceStart, 0); assert.equal(c.length, 96000)
+})
+
+test('compensation past sample 0 anchors at 0 and skips the lead-in of the source (never negative, never moves audio)', () => {
+  const s = run(emptyMusicSection(), recordingCommands(emptyMusicSection(), 48000, [{ track: 0, takes: [file({ timelinePos: 1000 })] }], id, 1440)).tracks[0]!.clips![0]!
+  assert.equal(s.start, 0); assert.equal(s.sourceStart, 440); assert.equal(s.length, 96000 - 440)
+  const plan = recordingCommands(emptyMusicSection(), 48000, [{ track: 0, takes: [file({ timelinePos: 0, frames: 1000 })] }], id, 1440)
+  assert.equal(plan.clips, 0); assert.equal(plan.commands.length, 0); assert.match(plan.problems[0]!, /shorter than the input latency/)
+})
+
 test('one pass: a track is added and one clip lands at the take position (a single undo step)', () => {
   const plan = recordingCommands(emptyMusicSection(), 48000, [{ track: 0, takes: [file()] }], id)
   assert.deepEqual(plan.problems, [])

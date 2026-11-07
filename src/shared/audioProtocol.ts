@@ -5,6 +5,8 @@
  */
 import { isBackendId, validateChoice, type BackendId, type DeviceChoice } from './audioDevices'
 import { MAX_INSERTS, MAX_INSERT_PARAMS } from './audioInserts'
+import { validMidiBatch, type MidiWireEvent } from './audioMidi'
+import { validMidiDeviceId, validMidiInputIds } from './midiDevices'
 import { MAX_GAIN, MAX_SAMPLE, isValidId, validateGraphDescription, type GraphDescription } from './audioGraph'
 
 const SAMPLE_RATES: readonly number[] = [44100, 48000, 88200, 96000]
@@ -14,8 +16,9 @@ const SAMPLE_RATES: readonly number[] = [44100, 48000, 88200, 96000]
  * peers keep working: `hello` carries the client's highest version, the service answers with min(client, its own), and a
  * request that needs a newer version than the negotiated one is refused with "needs protocol N" (the validators here and in
  * the native service are version-independent; the version gate is a separate step, `requiredVersion`).
+ * Version7 adds retry-safe MIDI input leases/acknowledgements; version6 peers retain prior requests.
  */
-export const PROTOCOL_VERSION = 5
+export const PROTOCOL_VERSION = 7
 /** Frames per `renderPull` at most (32 KiB of float32 stereo = 43.7 KiB of base64, inside one JSON frame). */
 export const MAX_RENDER_PULL_FRAMES = 4096
 /** Largest `recPull` request; the service also limits a reply to about 45 KB of samples so the JSON frame stays under 64 KiB. */
@@ -27,6 +30,27 @@ export const FRAME_JSON = 0
 export const FRAME_BINARY = 1
 
 export type AudioRequest =
+  | { type: 'midiOutputSelect'; id: number; ids: string[] }
+  | { type: 'midiOutputState' | 'midiClock'; id: number }
+  | { type: 'midiOutputTestRead' | 'midiOutputDisconnect'; id: number; deviceId: string }
+  | { type: 'midiOutputTestHold'; id: number; deviceId: string; on: boolean }
+  | { type: 'midiBatch'; id: number; events: MidiWireEvent[] }
+  | { type: 'midiStatus'; id: number }
+  | { type: 'midiDevices'; id: number }
+  | { type: 'midiCancel'; id: number }
+  | { type: 'midiInputSelect'; id: number; ids: string[] }
+  | { type: 'midiInputState'; id: number }
+  | { type: 'midiInputPull'; id: number; deviceId: string }
+  | { type: 'midiInputLease'; id: number; deviceId: string }
+  | { type: 'midiInputAck'; id: number; deviceId: string; leaseId: number }
+  | { type: 'midiInputCapture'; id: number; deviceId: string; on: boolean }
+  | { type: 'midiInputDisconnect'; id: number; deviceId: string }
+  | { type: 'midiInputInject'; id: number; deviceId: string; messages: number[][] }
+  /** DAW-D8c checkpoint 4. Test-hooks services only: no production caller until checkpoint 7 lifts the refusal. */
+  | { type: 'instrumentPrepare'; id: number; tracks: WireInstrumentTrack[] }
+  | { type: 'instrumentActivate' | 'instrumentRetire' | 'instrumentStatus'; id: number }
+  /** Test-only observer. Normal services refuse batches until a sound/output consumer is implemented. */
+  | { type: 'midiTestRead'; id: number }
   | { type: 'hello'; id: number; version: number }
   | { type: 'ping'; id: number }
   | { type: 'getState'; id: number }
@@ -182,12 +206,31 @@ export interface OfflineRenderSpec {
   seed: number
   /** Optional timed event list (the "mix migration" form); absent = render the current graph. */
   events?: OfflineMixEvent[]
+  /** Test-hooks only (DAW-D8c 6b): render instrument tracks from a MIDI score; score sample times are relative to the render start. */
+  instruments?: { tracks: WireInstrumentTrack[]; score: MidiWireEvent[] }
 }
 
 /** Lowest protocol version that understands a request type (1 for everything that existed before v2). */
 export function requiredVersion(type: string): number {
-  return V5_TYPES.has(type) ? 5 : V4_TYPES.has(type) ? 4 : V3_TYPES.has(type) ? 3 : V2_TYPES.has(type) ? 2 : 1
+  return V7_TYPES.has(type) ? 7 : V6_TYPES.has(type) ? 6 : V5_TYPES.has(type) ? 5 : V4_TYPES.has(type) ? 4 : V3_TYPES.has(type) ? 3 : V2_TYPES.has(type) ? 2 : 1
 }
+const V7_TYPES = new Set(['midiInputLease', 'midiInputAck', 'instrumentPrepare', 'instrumentActivate', 'instrumentRetire', 'instrumentStatus'])
+export const MAX_INSTRUMENT_TRACKS = 8
+/** DAW-D9: synth voice for one instrument track (mirrors `mmsynth::Parameters`; all ten fields required when present). */
+export interface WireVoice { attack: number; decay: number; sustain: number; release: number; filter: boolean; cutoff: number; q: number; lfoHz: number; lfoDepth: number; gain: number }
+export interface WireInstrumentTrack { id: string; track: number; voice?: WireVoice }
+/** Same ranges as the native parseWireVoice (cutoff upper bound is the 96 kHz limit; the service re-checks it per sample rate). */
+export function validWireVoice(v: unknown): v is WireVoice {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return false
+  const o = v as Record<string, unknown>
+  const keys = ['attack', 'decay', 'sustain', 'release', 'filter', 'cutoff', 'q', 'lfoHz', 'lfoDepth', 'gain']
+  if (Object.keys(o).length !== keys.length || keys.some((k) => !(k in o)) || typeof o['filter'] !== 'boolean') return false
+  return num(o['attack'], 0, 10) && num(o['decay'], 0, 10) && num(o['sustain'], 0, 1) && num(o['release'], 0, 10) && num(o['cutoff'], 20, 96000 * 0.45) &&
+    num(o['q'], 0.1, 1) && num(o['lfoHz'], 0, 20) && num(o['lfoDepth'], 0, 1) && num(o['gain'], 0, 0.25)
+}
+export const MAX_OFFLINE_SCORE = 4096
+const V6_TYPES = new Set(['midiBatch', 'midiStatus', 'midiTestRead', 'midiDevices', 'midiCancel', 'midiInputSelect', 'midiInputState', 'midiInputPull', 'midiInputInject', 'midiInputCapture', 'midiInputDisconnect'])
+for (const type of ['midiOutputSelect', 'midiOutputState', 'midiOutputTestRead', 'midiOutputTestHold', 'midiOutputDisconnect', 'midiClock']) V6_TYPES.add(type)
 const V5_TYPES = new Set(['recConfigure', 'recTrack', 'recStart', 'recStop', 'recStatus', 'setNullInput', 'recSinkRead', 'recPull', 'setInsert'])
 const V4_TYPES = new Set(['renderPull', 'renderCancel', 'captureStart', 'captureRead'])
 const V3_TYPES = new Set(['loadClip', 'endClip', 'unloadClip', 'dropClipRange'])
@@ -297,7 +340,7 @@ const REQUEST_FIELDS: Record<string, readonly string[]> = {
   setTransportReports: ['hz'],
   openNullDevice: ['sampleRate', 'bufferFrames', 'manual'],
   advanceNull: ['frames'],
-  renderOffline: ['sampleRate', 'startSample', 'lengthSamples', 'format', 'bitDepth', 'dither', 'seed', 'events'],
+  renderOffline: ['sampleRate', 'startSample', 'lengthSamples', 'format', 'bitDepth', 'dither', 'seed', 'events', 'instruments'],
   getSecurity: [],
   loadClip: ['handle', 'sampleRate', 'frames'],
   endClip: ['handle', 'frames'],
@@ -312,6 +355,29 @@ const REQUEST_FIELDS: Record<string, readonly string[]> = {
   recStart: ['origin', 'punchIn', 'punchOut', 'loopStart', 'loopEnd'],
   recStop: [],
   recStatus: [],
+  midiBatch: ['events'],
+  midiStatus: [],
+  midiDevices: [],
+  midiCancel: [],
+  midiInputSelect: ['ids'],
+  midiOutputSelect: ['ids'],
+  midiOutputState: [],
+  midiClock: [],
+  midiOutputTestRead: ['deviceId'],
+  midiOutputDisconnect: ['deviceId'],
+  midiOutputTestHold: ['deviceId', 'on'],
+  midiInputState: [],
+  midiInputPull: ['deviceId'],
+  midiInputLease: ['deviceId'],
+  midiInputAck: ['deviceId', 'leaseId'],
+  midiInputCapture: ['deviceId', 'on'],
+  midiInputDisconnect: ['deviceId'],
+  midiInputInject: ['deviceId', 'messages'],
+  midiTestRead: [],
+  instrumentPrepare: ['tracks'],
+  instrumentActivate: [],
+  instrumentRetire: [],
+  instrumentStatus: [],
   setNullInput: ['channels'],
   recSinkRead: ['track'],
   recPull: ['track', 'frames']
@@ -326,6 +392,33 @@ const whole = (v: unknown, lo: number, hi: number): v is number => num(v, lo, hi
 /** Range checks for the engine requests (the native side repeats them). */
 function validateEngineRequest(m: Record<string, unknown>): { ok: false; error: string } | null {
   switch (m['type']) {
+    case 'midiInputSelect': case 'midiOutputSelect': return validMidiInputIds(m['ids']) ? null : bad('invalid MIDI device selection')
+    case 'midiInputPull': case 'midiInputLease': case 'midiInputDisconnect': case 'midiOutputTestRead': case 'midiOutputDisconnect': return validMidiDeviceId(m['deviceId']) ? null : bad('invalid MIDI device id')
+    case 'midiInputAck': return validMidiDeviceId(m['deviceId']) && whole(m['leaseId'], 1, 2 ** 40) ? null : bad('invalid MIDI input acknowledgement')
+    case 'midiInputCapture': case 'midiOutputTestHold': return validMidiDeviceId(m['deviceId']) && typeof m['on'] === 'boolean' ? null : bad('invalid MIDI capture request')
+    case 'midiInputInject': {
+      if (!validMidiDeviceId(m['deviceId']) || !Array.isArray(m['messages']) || m['messages'].length > 128) return bad('invalid MIDI test input')
+      for (const bytes of m['messages']) {
+        if (!Array.isArray(bytes) || bytes.length < 1 || bytes.length > 4) return bad('invalid MIDI test input')
+        for (const byte of bytes) if (!whole(byte, 0, 255)) return bad('invalid MIDI test input')
+      }
+      return null
+    }
+    case 'midiBatch': return validMidiBatch(m['events']) ? null : bad('invalid MIDI batch')
+    case 'instrumentPrepare': {
+      const list = m['tracks']
+      if (!Array.isArray(list) || list.length < 1 || list.length > MAX_INSTRUMENT_TRACKS) return bad('invalid instrument tracks')
+      const ids = new Set<string>(), numbers = new Set<number>()
+      for (const t of list) {
+        if (typeof t !== 'object' || t === null || Array.isArray(t)) return bad('invalid instrument tracks')
+        const o = t as Record<string, unknown>
+        if (Object.keys(o).some((k) => k !== 'id' && k !== 'track' && k !== 'voice') || !isValidId(o['id']) || !whole(o['track'], 1, 0xffffffff)) return bad('invalid instrument tracks')
+        if ('voice' in o && !validWireVoice(o['voice'])) return bad('invalid instrument voice')
+        if (ids.has(o['id']) || numbers.has(o['track'])) return bad('duplicate instrument track')
+        ids.add(o['id']); numbers.add(o['track'])
+      }
+      return null
+    }
     case 'setGraph': {
       const g = validateGraphDescription(m['graph'])
       return g.ok ? null : bad(g.error)
@@ -437,6 +530,21 @@ function validateOfflineSpec(m: Record<string, unknown>): { ok: false; error: st
   if (m['dither'] !== 'none' && m['dither'] !== 'tpdf') return bad('unsupported dither')
   if (m['dither'] === 'tpdf' && m['bitDepth'] === 32) return bad('dither does not apply to 32-bit float')
   if (!whole(m['seed'], 0, 0xffffffff)) return bad('seed must be a uint32')
+  if (m['instruments'] !== undefined) {
+    // DAW-D8c 6b (service honours it only with test hooks): offline instrument render, never combined with the mix `events` form.
+    const ins = m['instruments']
+    if (!isPlain(ins) || m['events'] !== undefined || Object.keys(ins).some((k) => k !== 'tracks' && k !== 'score')) return bad('invalid instruments')
+    const list = ins['tracks']
+    if (!Array.isArray(list) || list.length < 1 || list.length > MAX_INSTRUMENT_TRACKS || !validMidiBatch(ins['score'], MAX_OFFLINE_SCORE, 0)) return bad('invalid instruments')
+    const ids = new Set<string>(), numbers = new Set<number>()
+    for (const t of list) {
+      if (!isPlain(t) || Object.keys(t).some((k) => k !== 'id' && k !== 'track' && k !== 'voice') || !isValidId(t['id']) || !whole(t['track'], 1, 0xffffffff)) return bad('invalid instruments')
+      if ('voice' in t && !validWireVoice(t['voice'])) return bad('invalid instrument voice')
+      if (ids.has(t['id'] as string) || numbers.has(t['track'] as number)) return bad('duplicate instrument track')
+      ids.add(t['id'] as string); numbers.add(t['track'] as number)
+    }
+    return null
+  }
   if (m['events'] === undefined) return null
   const ev = m['events']
   if (!Array.isArray(ev) || ev.length > MAX_OFFLINE_EVENTS) return bad('too many events')

@@ -1,0 +1,9 @@
+# Operation capabilities (PL-1)
+
+Proposed serializable declaration: `{ schemaVersion, operationId, operationVersion, requires: [{ kind, constraints }], optional: [{ kind, fallbackId }], authorizationScope, inputSchema, outputSchema, cancellable, resourceClass }`. Initial kinds are display, GPU, audio-device, native-plugins, network and local-hardware; typed constraints declare supported versions, formats and device requirements, never credentials or arbitrary code. Registry evolution follows API stability policy. This is a contract, not an implemented universal registry.
+
+The runner validates bounded schema/version, resolves declared capabilities against actual tested host adapters, then checks profile/project/media permissions and applicable engine/migration gates. Required capability missing means explicit refusal **before mutation or plaintext work**. Optional fallback must be registered, semantically compatible and shown when behavior/quality changes; never silently upload to cloud or bypass protection. A declared capability never authorizes access by itself.
+
+GUI, CLI, batch and future hosted runners use the same operation implementations and contracts. Headless rendering may operate without an audio device if the existing offline engine supports it; an interactive live-input operation cannot pretend hardware exists. No display means display-dependent operation refuses or uses its explicitly supported offline equivalent. Video-only operations do not initialize DAW/plugins/AI/Live unnecessarily.
+
+Local API stays disabled by default. Explicit enablement, authenticated approved operations, origin/transport controls, replay protection, scoped expiry and revocation are required. CLI/API cannot bypass unlock, hidden/decoy boundaries or central media brokers. Test parity of validation, result and failure behavior across runners with real fixtures; unsupported is a truthful result, not a mock success.

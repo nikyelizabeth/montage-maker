@@ -8,7 +8,7 @@
  *  - A section from a newer version, an older opaque (SH1b) object, or a corrupt section is never
  *    edited, rewritten or "repaired": `readMusic` reports why, the raw data stays as it is.
  *  - Clips reference media by id only (project media or Library item). No audio data or paths are stored.
- *  - Track types other than `audio` are reserved: their data is preserved, editing commands refuse them.
+ *  - Audio/mix commands refuse reserved types. D4 explicitly creates MIDI data tracks; note edits remain data only.
  */
 import { MAX_SIG_EVENTS, MAX_TEMPO_EVENTS, SAMPLE_RATES, TempoMap, validateSync, type AnchorMode, type SigEvent, type SyncModel, type TempoEvent } from './timebase'
 import { isInt, isMusicId, isObj, isSample } from './check'
@@ -17,6 +17,7 @@ import { ChannelLayoutError, defaultLayout, defaultRouting, parseRoutingMatrix, 
 import { validateAnalysisRefs, type AnalysisRef } from './analysis'
 import { validateAutomation, type AutomationCurve } from './automation'
 import { validateMidiVisual, type MidiVisualSection } from './midiVisual'
+import { applyMidiCommand, validateMidiData, type MidiCommand, type MidiData } from './midi'
 import { sourcesOf, validateSources, type MusicSource } from './sources'
 import { CompError, compRegions, toTake, validateComping, type Comp, type CompPick, type CompRegion, type FadeCurve, type MusicTake, type NewTake, type TakeLane } from './comping'
 
@@ -41,7 +42,7 @@ export const OUTPUT_TARGET_TYPES: readonly string[] = ['bus', 'aux']
 export const MASTER_OUTPUT = 'master'
 
 /** Size caps: a corrupt or hostile project must not allocate unboundedly. */
-export const MUSIC_CAPS = { tracks: 256, clips: 20_000, markers: 10_000, tempoEvents: MAX_TEMPO_EVENTS, sigEvents: MAX_SIG_EVENTS, nameLength: 200, sendsPerTrack: 8 } as const
+export const MUSIC_CAPS = { tracks: 256, clips: 20_000, markers: 10_000, tempoEvents: MAX_TEMPO_EVENTS, sigEvents: MAX_SIG_EVENTS, nameLength: 200, sendsPerTrack: 8, instrumentBytes: 8192 } as const
 
 export const MIN_GAIN_DB = -96
 export const MAX_GAIN_DB = 24
@@ -90,8 +91,17 @@ export interface MusicTrack {
   output?: MusicOutput
   /** DAW-C8: built-in processors in order (see `audioInserts.ts`). */
   inserts?: MusicInsert[]
+  /** DAW-D9: the instrument preset of an instrument-playing track (see `MusicInstrument`). */
+  instrument?: MusicInstrument
   [unknown: string]: unknown
 }
+/**
+ * DAW-D9: the preset an instrument-playing track uses. `preset` is an opaque id: an id this build does not know is kept
+ * unchanged (never cleared or rewritten on save). Unknown keys inside the object are kept too.
+ */
+export interface MusicInstrument { preset: string; [unknown: string]: unknown }
+/** DAW-D9: track types that can carry `instrument` (the types `instrumentScore.ts` plays as instruments). */
+export const INSTRUMENT_HOST_TRACK_TYPES: readonly string[] = ['midi', 'instrument', 'drum']
 /** DAW-C7: `memory` is a memory location (a named position the user returns to); `marker` is a plain arrangement marker. */
 export type MarkerKind = 'marker' | 'memory'
 export interface MusicMarker { id: string; sample: number; name: string; kind?: MarkerKind; [unknown: string]: unknown }
@@ -116,6 +126,8 @@ export interface MusicSection {
   automation?: AutomationCurve[]
   /** ARCH-2, optional: MIDI-driven visual mappings and their source events. */
   midiVisual?: MidiVisualSection
+  /** Validated MIDI data. D4 piano editor uses these clips; playback/instruments remain unavailable. */
+  midi?: MidiData
   /** DAW-B7d3d, optional: audio files the clips use (`media: { kind: 'music' }`). Kept in the music section, not in the video media. */
   sources?: MusicSource[]
   /** DAW-C4, optional: takes (each references a source by id and a time range), take lanes and comps. See `comping.ts`. */
@@ -229,6 +241,12 @@ function validateMixRefs(tracks: Record<string, unknown>[]): void {
       }
     }
   }
+  // DAW-CARRY-2: outputs and sends together must not form a loop (a bus sending to a return that outputs back into it).
+  for (const t of tracks) {
+    for (const next of feedTargets(t as Parameters<typeof feedTargets>[0])) {
+      if (feedsReach({ tracks: tracks as unknown as Parameters<typeof feedsReach>[0]['tracks'] }, next, String(t.id))) bad(`track ${String(t.id)}: routing loop through sends and outputs`)
+    }
+  }
 }
 
 /** Throws `Invalid` with a specific reason. Only the shapes this build edits are checked deeply; other track types are kept untouched. */
@@ -264,6 +282,13 @@ function validateSection(s: Record<string, unknown>): MusicSection {
       clipCount += (tr.clips as unknown[]).length
       if (clipCount > MUSIC_CAPS.clips) bad(`more than ${MUSIC_CAPS.clips} clips`)
       if (tr.type === 'audio') for (const c of tr.clips as unknown[]) validateClip(c, `track ${String(tr.id)}`)
+    }
+    if (tr.instrument !== undefined) {
+      if (!isObj(tr.instrument)) bad(`track ${String(tr.id)}: instrument must be an object`)
+      const ins = tr.instrument as Record<string, unknown>
+      if (typeof ins.preset !== 'string' || ins.preset.length === 0 || !isName(ins.preset)) bad(`track ${String(tr.id)}: instrument preset must be a name of 1 to ${MUSIC_CAPS.nameLength} characters`)
+      if (!INSTRUMENT_HOST_TRACK_TYPES.includes(String(tr.type))) bad(`track ${String(tr.id)}: ${String(tr.type)} tracks cannot have an instrument`)
+      if (JSON.stringify(ins).length > MUSIC_CAPS.instrumentBytes) bad(`track ${String(tr.id)}: instrument data is larger than ${MUSIC_CAPS.instrumentBytes} bytes`)
     }
   }
   validateMixRefs(tracks as Record<string, unknown>[])
@@ -308,6 +333,7 @@ function validateSection(s: Record<string, unknown>): MusicSection {
     ['analysis', () => validateAnalysisRefs(s.analysis)],
     ['automation', () => validateAutomation(s.automation)],
     ['midiVisual', () => validateMidiVisual(s.midiVisual)],
+    ['midi', () => validateMidiData(s.midi, new Set((s.tracks as MusicTrack[]).filter((t) => ['midi', 'instrument', 'drum'].includes(t.type)).map((t) => t.id)))],
     ['sources', () => validateSources(s.sources)]
   ]
   for (const [key, check] of optional) {
@@ -437,11 +463,17 @@ export interface NewClip {
 }
 
 export type MusicCommand =
+  /** Data-only MIDI track; no instrument, audio routing or native service is enabled. */
+  | { op: 'addMidiTrack'; id: string; name: string }
+  | { op: 'removeEmptyMidiTrack'; id: string }
+  | { op: 'midi'; command: MidiCommand }
   | { op: 'addTrack'; id: string; name: string; type?: string }
   | { op: 'removeTrack'; id: string }
   | { op: 'renameTrack'; id: string; name: string }
   | { op: 'reorderTrack'; id: string; to: number }
   | { op: 'setTrack'; id: string; gainDb?: number; pan?: number; mute?: boolean; solo?: boolean; invert?: boolean }
+  /** DAW-D9: sets the instrument preset of a midi/instrument/drum track; `null` removes it. Other track types are refused. */
+  | { op: 'setInstrument'; id: string; instrument: MusicInstrument | null }
   /** DAW-C7: puts a track in a folder or group bus (`null`: top level). No loops. */
   | { op: 'setParent'; id: string; parent: string | null }
   /** DAW-C7: adds or replaces a send (by `send.id`) on an audio or group track; `send.to` must be an aux return. */
@@ -489,11 +521,15 @@ export type MusicResult = { ok: true; section: MusicSection } | { ok: false; rea
 /** The label shown for the undo step. */
 export function commandLabel(c: MusicCommand): string {
   switch (c.op) {
+    case 'addMidiTrack': return 'Add MIDI track'
+    case 'removeEmptyMidiTrack': return 'Remove empty MIDI track'
+    case 'midi': return 'Edit MIDI clip'
     case 'addTrack': return 'Add track'
     case 'removeTrack': return 'Remove track'
     case 'renameTrack': return 'Rename track'
     case 'reorderTrack': return 'Move track'
     case 'setTrack': return 'Change track'
+    case 'setInstrument': return c.instrument ? 'Change instrument' : 'Remove instrument'
     case 'setMaster': return 'Change master'
     case 'setInserts': return c.label ?? 'Change inserts'
     case 'addClip': return 'Add clip'
@@ -555,6 +591,21 @@ const mapTrack = (s: MusicSection, id: string, f: (t: MusicTrack) => MusicTrack)
 
 function run(s: MusicSection, cmd: MusicCommand): MusicSection | Refusal {
   switch (cmd.op) {
+    case 'addMidiTrack': {
+      if (findTrack(s, cmd.id)) return no('a track with this id exists')
+      if (s.tracks.length >= MUSIC_CAPS.tracks) return no(`a project holds at most ${MUSIC_CAPS.tracks} tracks`)
+      return { ...s, tracks: [...s.tracks, { id: cmd.id, type: 'midi', name: cmd.name, gainDb: 0, pan: 0, mute: false, solo: false }] }
+    }
+    case 'removeEmptyMidiTrack': {
+      const track = findTrack(s, cmd.id)
+      if (!track || track.type !== 'midi') return no('no such MIDI track')
+      if (track.clips?.length || s.midi?.clips.some(c => c.trackId === cmd.id) || s.takeLanes?.some(l => l.trackId === cmd.id) || s.comps?.some(c => c.trackId === cmd.id)) return no('remove the MIDI track content explicitly first')
+      return { ...s, tracks: s.tracks.filter(t => t.id !== cmd.id).map(t => unlinkTrack(t, cmd.id)) }
+    }
+    case 'midi': {
+      try { return { ...s, midi: applyMidiCommand(s.midi, cmd.command) } }
+      catch (e) { return no((e as Error).message) }
+    }
     case 'addTrack': {
       const type = cmd.type ?? 'audio'
       if (!(TRACK_TYPES as readonly string[]).includes(type)) return no(`unknown track type ${type}`)
@@ -599,10 +650,21 @@ function run(s: MusicSection, cmd: MusicCommand): MusicSection | Refusal {
     case 'setTrack': {
       const t = findTrack(s, cmd.id)
       if (!t) return no('no such track')
-      if (!MIX_TRACK_TYPES.includes(t.type)) return no(unsupported(t))
       const { op: _op, id: _id, ...changes } = cmd
       const defined = Object.fromEntries(Object.entries(changes).filter(([, v]) => v !== undefined))
+      // Instrument tracks (MIDI) may only be muted/soloed here (Freeze track mutes one); the rest of the mixer fields stay audio-side.
+      const muteOnly = INSTRUMENT_HOST_TRACK_TYPES.includes(t.type) && Object.keys(defined).every((k) => k === 'mute' || k === 'solo')
+      if (!MIX_TRACK_TYPES.includes(t.type) && !muteOnly) return no(unsupported(t))
       return mapTrack(s, cmd.id, (x) => ({ ...x, ...defined }))
+    }
+    case 'setInstrument': {
+      const t = findTrack(s, cmd.id)
+      if (!t) return no('no such track')
+      if (!INSTRUMENT_HOST_TRACK_TYPES.includes(t.type)) return no(`${t.type} tracks cannot have an instrument`)
+      return mapTrack(s, cmd.id, (x) => {
+        const { instrument: _old, ...rest } = x
+        return cmd.instrument === null ? rest : { ...rest, instrument: { ...cmd.instrument } }
+      })
     }
     case 'setParent': {
       const t = findTrack(s, cmd.id)
@@ -622,6 +684,7 @@ function run(s: MusicSection, cmd: MusicCommand): MusicSection | Refusal {
       const target = findTrack(s, cmd.send.to)
       if (!target || target.type !== 'aux') return no('a send goes to an aux return')
       if (!isDb(cmd.send.level)) return no('send level out of range')
+      if (feedsReach(s, cmd.send.to, t.id)) return no('that send would make a loop')
       const sends = t.sends ?? []
       const exists = sends.some((x) => x.id === cmd.send.id)
       if (!exists && sends.length >= MUSIC_CAPS.sendsPerTrack) return no(`a track holds at most ${MUSIC_CAPS.sendsPerTrack} sends`)
@@ -641,7 +704,7 @@ function run(s: MusicSection, cmd: MusicCommand): MusicSection | Refusal {
       if (cmd.to !== MASTER_OUTPUT) {
         const target = findTrack(s, cmd.to)
         if (!target || !OUTPUT_TARGET_TYPES.includes(target.type)) return no('an output goes to master, a group bus or an aux return')
-        if (cmd.to === cmd.id || outputChain(s, cmd.to).includes(cmd.id)) return no('that output would make a loop')
+        if (cmd.to === cmd.id || outputChain(s, cmd.to).includes(cmd.id) || feedsReach(s, cmd.to, cmd.id)) return no('that output would make a loop')
       }
       let matrix: RoutingMatrix
       try {
@@ -840,6 +903,31 @@ export function outputChain(s: MusicSection, id: string): string[] {
     cur = findTrack(s, cur)?.output?.to
   }
   return out
+}
+
+/** DAW-CARRY-2: the tracks a track feeds directly: its output target (not master) and the aux returns it sends to. */
+export function feedTargets(t: { output?: { to?: unknown }; sends?: Array<{ to?: unknown }> }): string[] {
+  const out: string[] = []
+  const o = t.output?.to
+  if (typeof o === 'string' && o !== MASTER_OUTPUT) out.push(o)
+  for (const x of Array.isArray(t.sends) ? t.sends : []) if (typeof x?.to === 'string') out.push(x.to)
+  return out
+}
+
+/** DAW-CARRY-2: true when the signal of `from` reaches `to` through outputs and sends (`from === to` counts). Cycle-safe. */
+export function feedsReach(s: { tracks: ReadonlyArray<{ id: string; output?: { to?: unknown }; sends?: Array<{ to?: unknown }> }> }, from: string, to: string): boolean {
+  const byId = new Map(s.tracks.map((t) => [t.id, t]))
+  const seen = new Set<string>()
+  const stack = [from]
+  while (stack.length > 0) {
+    const cur = stack.pop() as string
+    if (cur === to) return true
+    if (seen.has(cur)) continue
+    seen.add(cur)
+    const t = byId.get(cur)
+    if (t) stack.push(...feedTargets(t))
+  }
+  return false
 }
 
 /** Removes references to a track that is being removed: membership, sends and outputs (an orphaned output goes back to master). */

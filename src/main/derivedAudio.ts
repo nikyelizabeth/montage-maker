@@ -29,12 +29,14 @@ export function plainDest(dir: string): DerivedDest {
 }
 
 /** Protected profile: the file is MMENC2 under the area key. The key is asked for at open time, never kept. */
-export function encryptedDest(dir: string, domain: Buffer, key: () => Buffer | null): DerivedDest {
+export function encryptedDest(dir: string, domain: Buffer, key: () => Buffer | null, register?: (file: string) => Promise<void>): DerivedDest {
   return {
     open: async (id) => {
       const k = key()
       if (!k) throw new Error('The profile is locked; unlock it to make new audio.')
       const file = path.join(dir, `${id}.wav.mmenc`)
+      // Registered BEFORE the sink exists (covers reverse's late open): a crash can never leave an unknown encrypted file.
+      if (register) await register(file)
       return { sink: await encryptedSink(file, k, domain), ref: file }
     }
   }
@@ -115,6 +117,7 @@ export async function deriveAudio(p: DeriveParams): Promise<DeriveResult> {
     // Only the name the job is listed and reserved under; the real file is chosen by `dest`.
     file: `${sourceId}.wav`,
     request,
+    ...(plan.instruments ? { instruments: plan.instruments } : {}),
     sampleRate,
     startSample: plan.startSample,
     lengthSamples: plan.lengthSamples,

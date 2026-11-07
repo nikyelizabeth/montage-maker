@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { arrangementEnd, outputFileProblem, renderSpan, validateRenderRequest, wavHeader, wavSizeProblem } from '../src/shared/audioRender'
+import { sectionToGraph } from '../src/shared/audioPlayback'
 import { emptyMusicSection, type MusicSection } from '../src/shared/music/model'
 
 const section = (): MusicSection => {
@@ -22,6 +23,36 @@ test('render span: whole arrangement end + tail, loop range, time selection; not
   assert.deepEqual(renderSpan(s, { kind: 'loop' }), { ok: true, value: { startSample: 1000, lengthSamples: 2000 } })
   assert.deepEqual(renderSpan(s, { kind: 'selection', start: 10, end: 50 }), { ok: true, value: { startSample: 10, lengthSamples: 40 } })
   assert.equal(renderSpan(emptyMusicSection(), { kind: 'all', tailSeconds: 0 }).ok, false)
+})
+
+test('render span: a project with only MIDI clips has an end (instrument export)', () => {
+  const s = emptyMusicSection(48000)
+  s.tracks = [{ id: 'i', type: 'instrument', name: 'I', gainDb: 0, pan: 0, mute: false, solo: false }]
+  s.midi = { formatVersion: 1, clips: [{ id: 'c', trackId: 'i', startTick: 0, lengthTicks: 1920, events: [], notes: [{ id: 'n', tick: 1800, duration: 480, channel: 0, pitch: 60, velocity: 100 }] }] }
+  const end = arrangementEnd(s)
+  assert.ok(end > 0)
+  assert.ok(end >= 48000 * 2 * 0.95, `a 4-beat clip plus a late note at 120 bpm is about 2.4 s, got ${end}`)
+  assert.equal(renderSpan(s, { kind: 'all', tailSeconds: 0 }).ok, true)
+})
+
+test('render span: MIDI with an unusable tempo map reports the tempo, not "no audio"', () => {
+  const s = emptyMusicSection(48000)
+  s.tracks = [{ id: 'i', type: 'instrument', name: 'I', gainDb: 0, pan: 0, mute: false, solo: false }]
+  s.midi = { formatVersion: 1, clips: [{ id: 'c', trackId: 'i', startTick: 0, lengthTicks: 1920, events: [], notes: [] }] }
+  s.tempoMap = [{ tick: 0, bpm: -5 }] as never
+  const r = renderSpan(s, { kind: 'all', tailSeconds: 0 })
+  assert.equal(r.ok, false)
+  if (!r.ok) assert.match(r.error, /tempo/i)
+})
+
+test('graph track cap counts instrument tracks (64 audio + 1 instrument is refused with a message)', () => {
+  const s = emptyMusicSection(48000)
+  const mk = (id: string, type: 'audio' | 'instrument') => ({ id, type, name: id, gainDb: 0, pan: 0, mute: false, solo: false, clips: [] as never[] })
+  s.tracks = [...Array.from({ length: 64 }, (_, i) => mk(`a${i}`, 'audio')), mk('i', 'instrument')]
+  const g = sectionToGraph(s, () => undefined)
+  assert.equal(g.ok, false)
+  s.tracks = s.tracks.slice(1)
+  assert.equal(sectionToGraph(s, () => undefined).ok, true)
 })
 
 test('render request validation: untrusted input', () => {

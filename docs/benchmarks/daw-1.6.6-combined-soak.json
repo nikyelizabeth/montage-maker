@@ -1,0 +1,5019 @@
+{
+  "date": "2026-11-07T08:20:12.724Z",
+  "secondsRequested": 610,
+  "system": {
+    "platform": "win32",
+    "release": "10.0.26300",
+    "cpu": "Intel(R) Core(TM) i9-10900K CPU @ 3.70GHz",
+    "logicalProcessors": 20,
+    "ramGiB": 31.882102966308594
+  },
+  "scenarios": [
+    {
+      "kind": "null",
+      "samples": [
+        {
+          "seconds": 10.6292896,
+          "native": {
+            "cpuSeconds": 1.09375,
+            "workingSet": 43634688,
+            "privateBytes": 50974720
+          },
+          "runner": {
+            "rss": 80707584,
+            "heapUsed": 13247792,
+            "cpu": {
+              "user": 406000,
+              "system": 140000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 498176,
+            "clock": 498176,
+            "graphGen": 1,
+            "blocks": 973,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0152,
+            "cpuPeak": 0.0228
+          },
+          "recording": {
+            "recording": true,
+            "deviceInputs": 4,
+            "samplePosition": 506368,
+            "startPosition": 0,
+            "recPosition": 506368,
+            "recOrigin": 0,
+            "loopCycle": 0,
+            "sinkDroppedFrames": 0,
+            "tracks": [
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 506368,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 506368,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 506368,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 506368,
+                "lostFrames": 0
+              }
+            ]
+          }
+        },
+        {
+          "seconds": 20.923347399999997,
+          "native": {
+            "cpuSeconds": 2.203125,
+            "workingSet": 43728896,
+            "privateBytes": 51085312
+          },
+          "runner": {
+            "rss": 86319104,
+            "heapUsed": 15927208,
+            "cpu": {
+              "user": 781000,
+              "system": 281000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 992768,
+            "clock": 992768,
+            "graphGen": 1,
+            "blocks": 1939,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0152,
+            "cpuPeak": 0.017
+          },
+          "recording": {
+            "recording": true,
+            "deviceInputs": 4,
+            "samplePosition": 998400,
+            "startPosition": 0,
+            "recPosition": 998400,
+            "recOrigin": 0,
+            "loopCycle": 0,
+            "sinkDroppedFrames": 0,
+            "tracks": [
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 998400,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 998400,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 998400,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 998400,
+                "lostFrames": 0
+              }
+            ]
+          }
+        },
+        {
+          "seconds": 31.213120900000003,
+          "native": {
+            "cpuSeconds": 3.21875,
+            "workingSet": 43999232,
+            "privateBytes": 51449856
+          },
+          "runner": {
+            "rss": 84348928,
+            "heapUsed": 14845952,
+            "cpu": {
+              "user": 1094000,
+              "system": 343000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 1488384,
+            "clock": 1488384,
+            "graphGen": 1,
+            "blocks": 2907,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0155,
+            "cpuPeak": 0.0256
+          },
+          "recording": {
+            "recording": true,
+            "deviceInputs": 4,
+            "samplePosition": 1491456,
+            "startPosition": 0,
+            "recPosition": 1491456,
+            "recOrigin": 0,
+            "loopCycle": 0,
+            "sinkDroppedFrames": 0,
+            "tracks": [
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 1491456,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 1491456,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 1491456,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 1491456,
+                "lostFrames": 0
+              }
+            ]
+          }
+        },
+        {
+          "seconds": 41.5062503,
+          "native": {
+            "cpuSeconds": 4.1875,
+            "workingSet": 43999232,
+            "privateBytes": 51449856
+          },
+          "runner": {
+            "rss": 82145280,
+            "heapUsed": 13856328,
+            "cpu": {
+              "user": 1360000,
+              "system": 421000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 1982976,
+            "clock": 1982976,
+            "graphGen": 1,
+            "blocks": 3873,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0149,
+            "cpuPeak": 0.0159
+          },
+          "recording": {
+            "recording": true,
+            "deviceInputs": 4,
+            "samplePosition": 1989120,
+            "startPosition": 0,
+            "recPosition": 1989120,
+            "recOrigin": 0,
+            "loopCycle": 0,
+            "sinkDroppedFrames": 0,
+            "tracks": [
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 1989120,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 1989120,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 1989120,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 1989120,
+                "lostFrames": 0
+              }
+            ]
+          }
+        },
+        {
+          "seconds": 51.805613799999996,
+          "native": {
+            "cpuSeconds": 5.265625,
+            "workingSet": 43999232,
+            "privateBytes": 51449856
+          },
+          "runner": {
+            "rss": 88498176,
+            "heapUsed": 15529816,
+            "cpu": {
+              "user": 1656000,
+              "system": 718000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 2479616,
+            "clock": 2479616,
+            "graphGen": 1,
+            "blocks": 4843,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0152,
+            "cpuPeak": 0.0164
+          },
+          "recording": {
+            "recording": true,
+            "deviceInputs": 4,
+            "samplePosition": 2481152,
+            "startPosition": 0,
+            "recPosition": 2481152,
+            "recOrigin": 0,
+            "loopCycle": 0,
+            "sinkDroppedFrames": 0,
+            "tracks": [
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 2481152,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 2481152,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 2481152,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 2481152,
+                "lostFrames": 0
+              }
+            ]
+          }
+        },
+        {
+          "seconds": 62.09715549999999,
+          "native": {
+            "cpuSeconds": 6.4375,
+            "workingSet": 44003328,
+            "privateBytes": 51449856
+          },
+          "runner": {
+            "rss": 78696448,
+            "heapUsed": 8934288,
+            "cpu": {
+              "user": 2000000,
+              "system": 812000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 2975744,
+            "clock": 2975744,
+            "graphGen": 1,
+            "blocks": 5812,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0158,
+            "cpuPeak": 0.0315
+          },
+          "recording": {
+            "recording": true,
+            "deviceInputs": 4,
+            "samplePosition": 2978304,
+            "startPosition": 0,
+            "recPosition": 2978304,
+            "recOrigin": 0,
+            "loopCycle": 0,
+            "sinkDroppedFrames": 0,
+            "tracks": [
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 2978304,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 2978304,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 2978304,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 2978304,
+                "lostFrames": 0
+              }
+            ]
+          }
+        },
+        {
+          "seconds": 72.3966167,
+          "native": {
+            "cpuSeconds": 7.4375,
+            "workingSet": 44003328,
+            "privateBytes": 51449856
+          },
+          "runner": {
+            "rss": 85397504,
+            "heapUsed": 9847072,
+            "cpu": {
+              "user": 2235000,
+              "system": 906000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 3469824,
+            "clock": 3469824,
+            "graphGen": 1,
+            "blocks": 6777,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.016,
+            "cpuPeak": 0.0216
+          },
+          "recording": {
+            "recording": true,
+            "deviceInputs": 4,
+            "samplePosition": 3469824,
+            "startPosition": 0,
+            "recPosition": 3469824,
+            "recOrigin": 0,
+            "loopCycle": 0,
+            "sinkDroppedFrames": 0,
+            "tracks": [
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 3469824,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 3469824,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 3469824,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 3469824,
+                "lostFrames": 0
+              }
+            ]
+          }
+        },
+        {
+          "seconds": 82.69988910000001,
+          "native": {
+            "cpuSeconds": 8.421875,
+            "workingSet": 44085248,
+            "privateBytes": 51585024
+          },
+          "runner": {
+            "rss": 91455488,
+            "heapUsed": 13047656,
+            "cpu": {
+              "user": 2516000,
+              "system": 1078000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 3965952,
+            "clock": 3965952,
+            "graphGen": 1,
+            "blocks": 7746,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0154,
+            "cpuPeak": 0.0171
+          },
+          "recording": {
+            "recording": true,
+            "deviceInputs": 4,
+            "samplePosition": 3967488,
+            "startPosition": 0,
+            "recPosition": 3967488,
+            "recOrigin": 0,
+            "loopCycle": 0,
+            "sinkDroppedFrames": 0,
+            "tracks": [
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 3967488,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 3967488,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 3967488,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 3967488,
+                "lostFrames": 0
+              }
+            ]
+          }
+        },
+        {
+          "seconds": 92.9850457,
+          "native": {
+            "cpuSeconds": 9.5625,
+            "workingSet": 44093440,
+            "privateBytes": 51585024
+          },
+          "runner": {
+            "rss": 89260032,
+            "heapUsed": 10742128,
+            "cpu": {
+              "user": 2906000,
+              "system": 1140000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 4462080,
+            "clock": 4462080,
+            "graphGen": 1,
+            "blocks": 8715,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0151,
+            "cpuPeak": 0.0163
+          },
+          "recording": {
+            "recording": true,
+            "deviceInputs": 4,
+            "samplePosition": 4460544,
+            "startPosition": 0,
+            "recPosition": 4460544,
+            "recOrigin": 0,
+            "loopCycle": 0,
+            "sinkDroppedFrames": 0,
+            "tracks": [
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 4460544,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 4460544,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 4460544,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 4460544,
+                "lostFrames": 0
+              }
+            ]
+          }
+        },
+        {
+          "seconds": 103.27606850000001,
+          "native": {
+            "cpuSeconds": 10.40625,
+            "workingSet": 44093440,
+            "privateBytes": 51585024
+          },
+          "runner": {
+            "rss": 99459072,
+            "heapUsed": 10887608,
+            "cpu": {
+              "user": 3250000,
+              "system": 1296000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 4944384,
+            "clock": 4944384,
+            "graphGen": 1,
+            "blocks": 9657,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0149,
+            "cpuPeak": 0.0193
+          },
+          "recording": {
+            "recording": true,
+            "deviceInputs": 4,
+            "samplePosition": 4952064,
+            "startPosition": 0,
+            "recPosition": 4952064,
+            "recOrigin": 0,
+            "loopCycle": 0,
+            "sinkDroppedFrames": 0,
+            "tracks": [
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 4952064,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 4952064,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 4952064,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 4952064,
+                "lostFrames": 0
+              }
+            ]
+          }
+        },
+        {
+          "seconds": 113.56589300000002,
+          "native": {
+            "cpuSeconds": 11.25,
+            "workingSet": 44093440,
+            "privateBytes": 51585024
+          },
+          "runner": {
+            "rss": 100712448,
+            "heapUsed": 10379728,
+            "cpu": {
+              "user": 3563000,
+              "system": 1421000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 5438976,
+            "clock": 5438976,
+            "graphGen": 1,
+            "blocks": 10623,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0162,
+            "cpuPeak": 0.0373
+          },
+          "recording": {
+            "recording": true,
+            "deviceInputs": 4,
+            "samplePosition": 5449216,
+            "startPosition": 0,
+            "recPosition": 5449216,
+            "recOrigin": 0,
+            "loopCycle": 0,
+            "sinkDroppedFrames": 0,
+            "tracks": [
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 5449216,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 5449216,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 5449216,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 5449216,
+                "lostFrames": 0
+              }
+            ]
+          }
+        },
+        {
+          "seconds": 123.851651,
+          "native": {
+            "cpuSeconds": 12.203125,
+            "workingSet": 44093440,
+            "privateBytes": 51585024
+          },
+          "runner": {
+            "rss": 98082816,
+            "heapUsed": 14067400,
+            "cpu": {
+              "user": 3891000,
+              "system": 1578000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 5934080,
+            "clock": 5934080,
+            "graphGen": 1,
+            "blocks": 11590,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.015,
+            "cpuPeak": 0.0171
+          },
+          "recording": {
+            "recording": true,
+            "deviceInputs": 4,
+            "samplePosition": 5942784,
+            "startPosition": 0,
+            "recPosition": 5942784,
+            "recOrigin": 0,
+            "loopCycle": 0,
+            "sinkDroppedFrames": 0,
+            "tracks": [
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 5942784,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 5942784,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 5942784,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 5942784,
+                "lostFrames": 0
+              }
+            ]
+          }
+        },
+        {
+          "seconds": 134.1402869,
+          "native": {
+            "cpuSeconds": 13.34375,
+            "workingSet": 44064768,
+            "privateBytes": 51523584
+          },
+          "runner": {
+            "rss": 101548032,
+            "heapUsed": 11376096,
+            "cpu": {
+              "user": 4141000,
+              "system": 1718000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 6429184,
+            "clock": 6429184,
+            "graphGen": 1,
+            "blocks": 12557,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0156,
+            "cpuPeak": 0.0272
+          },
+          "recording": {
+            "recording": true,
+            "deviceInputs": 4,
+            "samplePosition": 6435328,
+            "startPosition": 0,
+            "recPosition": 6435328,
+            "recOrigin": 0,
+            "loopCycle": 0,
+            "sinkDroppedFrames": 0,
+            "tracks": [
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 6435328,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 6435328,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 6435328,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 6435328,
+                "lostFrames": 0
+              }
+            ]
+          }
+        },
+        {
+          "seconds": 144.4276496,
+          "native": {
+            "cpuSeconds": 14.28125,
+            "workingSet": 44064768,
+            "privateBytes": 51523584
+          },
+          "runner": {
+            "rss": 101130240,
+            "heapUsed": 14879672,
+            "cpu": {
+              "user": 4313000,
+              "system": 1906000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 6922240,
+            "clock": 6922240,
+            "graphGen": 1,
+            "blocks": 13520,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.015,
+            "cpuPeak": 0.0161
+          },
+          "recording": {
+            "recording": true,
+            "deviceInputs": 4,
+            "samplePosition": 6927360,
+            "startPosition": 0,
+            "recPosition": 6927360,
+            "recOrigin": 0,
+            "loopCycle": 0,
+            "sinkDroppedFrames": 0,
+            "tracks": [
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 6927360,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 6927360,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 6927360,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 6927360,
+                "lostFrames": 0
+              }
+            ]
+          }
+        },
+        {
+          "seconds": 154.7094797,
+          "native": {
+            "cpuSeconds": 15.265625,
+            "workingSet": 44064768,
+            "privateBytes": 51523584
+          },
+          "runner": {
+            "rss": 92848128,
+            "heapUsed": 12309720,
+            "cpu": {
+              "user": 4531000,
+              "system": 2109000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 7417856,
+            "clock": 7417856,
+            "graphGen": 1,
+            "blocks": 14488,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0153,
+            "cpuPeak": 0.0246
+          },
+          "recording": {
+            "recording": true,
+            "deviceInputs": 4,
+            "samplePosition": 7419904,
+            "startPosition": 0,
+            "recPosition": 7419904,
+            "recOrigin": 0,
+            "loopCycle": 0,
+            "sinkDroppedFrames": 0,
+            "tracks": [
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 7419904,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 7419904,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 7419904,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 7419904,
+                "lostFrames": 0
+              }
+            ]
+          }
+        },
+        {
+          "seconds": 164.99027859999998,
+          "native": {
+            "cpuSeconds": 16.171875,
+            "workingSet": 44142592,
+            "privateBytes": 51658752
+          },
+          "runner": {
+            "rss": 101466112,
+            "heapUsed": 11929576,
+            "cpu": {
+              "user": 4828000,
+              "system": 2171000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 7912448,
+            "clock": 7912448,
+            "graphGen": 1,
+            "blocks": 15454,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0154,
+            "cpuPeak": 0.0242
+          },
+          "recording": {
+            "recording": true,
+            "deviceInputs": 4,
+            "samplePosition": 7917568,
+            "startPosition": 0,
+            "recPosition": 7917568,
+            "recOrigin": 0,
+            "loopCycle": 0,
+            "sinkDroppedFrames": 0,
+            "tracks": [
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 7917568,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 7917568,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 7917568,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 7917568,
+                "lostFrames": 0
+              }
+            ]
+          }
+        },
+        {
+          "seconds": 175.2970725,
+          "native": {
+            "cpuSeconds": 17.234375,
+            "workingSet": 44142592,
+            "privateBytes": 51658752
+          },
+          "runner": {
+            "rss": 102121472,
+            "heapUsed": 8825240,
+            "cpu": {
+              "user": 5203000,
+              "system": 2390000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 8410112,
+            "clock": 8410112,
+            "graphGen": 1,
+            "blocks": 16426,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0171,
+            "cpuPeak": 0.0378
+          },
+          "recording": {
+            "recording": true,
+            "deviceInputs": 4,
+            "samplePosition": 8410624,
+            "startPosition": 0,
+            "recPosition": 8410624,
+            "recOrigin": 0,
+            "loopCycle": 0,
+            "sinkDroppedFrames": 0,
+            "tracks": [
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 8410624,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 8410624,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 8410624,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 8410624,
+                "lostFrames": 0
+              }
+            ]
+          }
+        },
+        {
+          "seconds": 185.58300160000002,
+          "native": {
+            "cpuSeconds": 18.25,
+            "workingSet": 44142592,
+            "privateBytes": 51658752
+          },
+          "runner": {
+            "rss": 101044224,
+            "heapUsed": 12881352,
+            "cpu": {
+              "user": 5485000,
+              "system": 2562000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 8905216,
+            "clock": 8905216,
+            "graphGen": 1,
+            "blocks": 17393,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0152,
+            "cpuPeak": 0.016
+          },
+          "recording": {
+            "recording": true,
+            "deviceInputs": 4,
+            "samplePosition": 8902144,
+            "startPosition": 0,
+            "recPosition": 8902144,
+            "recOrigin": 0,
+            "loopCycle": 0,
+            "sinkDroppedFrames": 0,
+            "tracks": [
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 8902144,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 8902144,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 8902144,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 8902144,
+                "lostFrames": 0
+              }
+            ]
+          }
+        },
+        {
+          "seconds": 195.8784994,
+          "native": {
+            "cpuSeconds": 19.296875,
+            "workingSet": 44142592,
+            "privateBytes": 51658752
+          },
+          "runner": {
+            "rss": 88354816,
+            "heapUsed": 10045072,
+            "cpu": {
+              "user": 5875000,
+              "system": 2703000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 9400832,
+            "clock": 9400832,
+            "graphGen": 1,
+            "blocks": 18361,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0152,
+            "cpuPeak": 0.0162
+          },
+          "recording": {
+            "recording": true,
+            "deviceInputs": 4,
+            "samplePosition": 9395712,
+            "startPosition": 0,
+            "recPosition": 9395712,
+            "recOrigin": 0,
+            "loopCycle": 0,
+            "sinkDroppedFrames": 0,
+            "tracks": [
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 9395712,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 9395712,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 9395712,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 9395712,
+                "lostFrames": 0
+              }
+            ]
+          }
+        },
+        {
+          "seconds": 206.1830567,
+          "native": {
+            "cpuSeconds": 20.40625,
+            "workingSet": 44142592,
+            "privateBytes": 51658752
+          },
+          "runner": {
+            "rss": 101830656,
+            "heapUsed": 13383656,
+            "cpu": {
+              "user": 6063000,
+              "system": 2765000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 9884672,
+            "clock": 9884672,
+            "graphGen": 1,
+            "blocks": 19306,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0151,
+            "cpuPeak": 0.0161
+          },
+          "recording": {
+            "recording": true,
+            "deviceInputs": 4,
+            "samplePosition": 9893376,
+            "startPosition": 0,
+            "recPosition": 9893376,
+            "recOrigin": 0,
+            "loopCycle": 0,
+            "sinkDroppedFrames": 0,
+            "tracks": [
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 9893376,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 9893376,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 9893376,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 9893376,
+                "lostFrames": 0
+              }
+            ]
+          }
+        },
+        {
+          "seconds": 216.49300169999998,
+          "native": {
+            "cpuSeconds": 21.4375,
+            "workingSet": 44142592,
+            "privateBytes": 51658752
+          },
+          "runner": {
+            "rss": 102494208,
+            "heapUsed": 10826168,
+            "cpu": {
+              "user": 6297000,
+              "system": 3015000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 10380288,
+            "clock": 10380288,
+            "graphGen": 1,
+            "blocks": 20274,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0153,
+            "cpuPeak": 0.0178
+          },
+          "recording": {
+            "recording": true,
+            "deviceInputs": 4,
+            "samplePosition": 10385408,
+            "startPosition": 0,
+            "recPosition": 10385408,
+            "recOrigin": 0,
+            "loopCycle": 0,
+            "sinkDroppedFrames": 0,
+            "tracks": [
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 10385408,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 10385408,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 10385408,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 10385408,
+                "lostFrames": 0
+              }
+            ]
+          }
+        },
+        {
+          "seconds": 226.80394830000003,
+          "native": {
+            "cpuSeconds": 22.34375,
+            "workingSet": 44142592,
+            "privateBytes": 51658752
+          },
+          "runner": {
+            "rss": 101666816,
+            "heapUsed": 8744424,
+            "cpu": {
+              "user": 6438000,
+              "system": 3218000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 10875904,
+            "clock": 10875904,
+            "graphGen": 1,
+            "blocks": 21242,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0154,
+            "cpuPeak": 0.0163
+          },
+          "recording": {
+            "recording": true,
+            "deviceInputs": 4,
+            "samplePosition": 10883072,
+            "startPosition": 0,
+            "recPosition": 10883072,
+            "recOrigin": 0,
+            "loopCycle": 0,
+            "sinkDroppedFrames": 0,
+            "tracks": [
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 10883072,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 10883072,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 10883072,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 10883072,
+                "lostFrames": 0
+              }
+            ]
+          }
+        },
+        {
+          "seconds": 237.106718,
+          "native": {
+            "cpuSeconds": 23.375,
+            "workingSet": 44212224,
+            "privateBytes": 51793920
+          },
+          "runner": {
+            "rss": 94339072,
+            "heapUsed": 12384352,
+            "cpu": {
+              "user": 6594000,
+              "system": 3406000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 11371520,
+            "clock": 11371520,
+            "graphGen": 1,
+            "blocks": 22210,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0153,
+            "cpuPeak": 0.021
+          },
+          "recording": {
+            "recording": true,
+            "deviceInputs": 4,
+            "samplePosition": 11379712,
+            "startPosition": 0,
+            "recPosition": 11379712,
+            "recOrigin": 0,
+            "loopCycle": 0,
+            "sinkDroppedFrames": 0,
+            "tracks": [
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 11379712,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 11379712,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 11379712,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 11379712,
+                "lostFrames": 0
+              }
+            ]
+          }
+        },
+        {
+          "seconds": 247.40696100000002,
+          "native": {
+            "cpuSeconds": 24.421875,
+            "workingSet": 44220416,
+            "privateBytes": 51793920
+          },
+          "runner": {
+            "rss": 100876288,
+            "heapUsed": 8687072,
+            "cpu": {
+              "user": 6813000,
+              "system": 3546000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 11866112,
+            "clock": 11866112,
+            "graphGen": 1,
+            "blocks": 23176,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0158,
+            "cpuPeak": 0.026
+          },
+          "recording": {
+            "recording": true,
+            "deviceInputs": 4,
+            "samplePosition": 11871744,
+            "startPosition": 0,
+            "recPosition": 11871744,
+            "recOrigin": 0,
+            "loopCycle": 0,
+            "sinkDroppedFrames": 0,
+            "tracks": [
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 11871744,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 11871744,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 11871744,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 11871744,
+                "lostFrames": 0
+              }
+            ]
+          }
+        },
+        {
+          "seconds": 257.7155876,
+          "native": {
+            "cpuSeconds": 25.375,
+            "workingSet": 44220416,
+            "privateBytes": 51793920
+          },
+          "runner": {
+            "rss": 102477824,
+            "heapUsed": 11670792,
+            "cpu": {
+              "user": 7000000,
+              "system": 3687000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 12360704,
+            "clock": 12360704,
+            "graphGen": 1,
+            "blocks": 24142,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0159,
+            "cpuPeak": 0.0243
+          },
+          "recording": {
+            "recording": true,
+            "deviceInputs": 4,
+            "samplePosition": 12368896,
+            "startPosition": 0,
+            "recPosition": 12368896,
+            "recOrigin": 0,
+            "loopCycle": 0,
+            "sinkDroppedFrames": 0,
+            "tracks": [
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 12368896,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 12368896,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 12368896,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 12368896,
+                "lostFrames": 0
+              }
+            ]
+          }
+        },
+        {
+          "seconds": 268.0279053,
+          "native": {
+            "cpuSeconds": 26.28125,
+            "workingSet": 44220416,
+            "privateBytes": 51793920
+          },
+          "runner": {
+            "rss": 102023168,
+            "heapUsed": 8168328,
+            "cpu": {
+              "user": 7156000,
+              "system": 3843000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 12856320,
+            "clock": 12856320,
+            "graphGen": 1,
+            "blocks": 25110,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0157,
+            "cpuPeak": 0.019
+          },
+          "recording": {
+            "recording": true,
+            "deviceInputs": 4,
+            "samplePosition": 12862464,
+            "startPosition": 0,
+            "recPosition": 12862464,
+            "recOrigin": 0,
+            "loopCycle": 0,
+            "sinkDroppedFrames": 0,
+            "tracks": [
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 12862464,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 12862464,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 12862464,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 12862464,
+                "lostFrames": 0
+              }
+            ]
+          }
+        },
+        {
+          "seconds": 278.3326875,
+          "native": {
+            "cpuSeconds": 27.328125,
+            "workingSet": 44220416,
+            "privateBytes": 51793920
+          },
+          "runner": {
+            "rss": 101990400,
+            "heapUsed": 11774728,
+            "cpu": {
+              "user": 7360000,
+              "system": 3906000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 13350912,
+            "clock": 13350912,
+            "graphGen": 1,
+            "blocks": 26076,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0154,
+            "cpuPeak": 0.0174
+          },
+          "recording": {
+            "recording": true,
+            "deviceInputs": 4,
+            "samplePosition": 13354496,
+            "startPosition": 0,
+            "recPosition": 13354496,
+            "recOrigin": 0,
+            "loopCycle": 0,
+            "sinkDroppedFrames": 0,
+            "tracks": [
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 13354496,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 13354496,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 13354496,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 13354496,
+                "lostFrames": 0
+              }
+            ]
+          }
+        },
+        {
+          "seconds": 288.645304,
+          "native": {
+            "cpuSeconds": 28.265625,
+            "workingSet": 44220416,
+            "privateBytes": 51793920
+          },
+          "runner": {
+            "rss": 92430336,
+            "heapUsed": 11646496,
+            "cpu": {
+              "user": 7625000,
+              "system": 4046000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 13845504,
+            "clock": 13845504,
+            "graphGen": 1,
+            "blocks": 27042,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0158,
+            "cpuPeak": 0.0236
+          },
+          "recording": {
+            "recording": true,
+            "deviceInputs": 4,
+            "samplePosition": 13850624,
+            "startPosition": 0,
+            "recPosition": 13850624,
+            "recOrigin": 0,
+            "loopCycle": 0,
+            "sinkDroppedFrames": 0,
+            "tracks": [
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 13850624,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 13850624,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 13850624,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 13850624,
+                "lostFrames": 0
+              }
+            ]
+          }
+        },
+        {
+          "seconds": 298.94550649999996,
+          "native": {
+            "cpuSeconds": 29.375,
+            "workingSet": 44220416,
+            "privateBytes": 51793920
+          },
+          "runner": {
+            "rss": 102494208,
+            "heapUsed": 11477680,
+            "cpu": {
+              "user": 7813000,
+              "system": 4203000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 14341120,
+            "clock": 14341120,
+            "graphGen": 1,
+            "blocks": 28010,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.015,
+            "cpuPeak": 0.0162
+          },
+          "recording": {
+            "recording": true,
+            "deviceInputs": 4,
+            "samplePosition": 14344192,
+            "startPosition": 0,
+            "recPosition": 14344192,
+            "recOrigin": 0,
+            "loopCycle": 0,
+            "sinkDroppedFrames": 0,
+            "tracks": [
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 14344192,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 14344192,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 14344192,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 14344192,
+                "lostFrames": 0
+              }
+            ]
+          }
+        },
+        {
+          "seconds": 309.24014239999997,
+          "native": {
+            "cpuSeconds": 30.53125,
+            "workingSet": 44437504,
+            "privateBytes": 51892224
+          },
+          "runner": {
+            "rss": 120078336,
+            "heapUsed": 18445560,
+            "cpu": {
+              "user": 8016000,
+              "system": 4343000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 14835200,
+            "clock": 14835200,
+            "graphGen": 1,
+            "blocks": 28975,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0156,
+            "cpuPeak": 0.0327
+          },
+          "recording": {
+            "recording": true,
+            "deviceInputs": 4,
+            "samplePosition": 14837760,
+            "startPosition": 0,
+            "recPosition": 14837760,
+            "recOrigin": 0,
+            "loopCycle": 0,
+            "sinkDroppedFrames": 0,
+            "tracks": [
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 14837760,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 14837760,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 14837760,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 14837760,
+                "lostFrames": 0
+              }
+            ]
+          }
+        },
+        {
+          "seconds": 319.53443469999996,
+          "native": {
+            "cpuSeconds": 31.640625,
+            "workingSet": 44437504,
+            "privateBytes": 51892224
+          },
+          "runner": {
+            "rss": 129101824,
+            "heapUsed": 14834808,
+            "cpu": {
+              "user": 8188000,
+              "system": 4453000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 15330816,
+            "clock": 15330816,
+            "graphGen": 1,
+            "blocks": 29943,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0157,
+            "cpuPeak": 0.0243
+          },
+          "recording": {
+            "recording": true,
+            "deviceInputs": 4,
+            "samplePosition": 15335424,
+            "startPosition": 0,
+            "recPosition": 15335424,
+            "recOrigin": 0,
+            "loopCycle": 0,
+            "sinkDroppedFrames": 0,
+            "tracks": [
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 15335424,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 15335424,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 15335424,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 15335424,
+                "lostFrames": 0
+              }
+            ]
+          }
+        },
+        {
+          "seconds": 329.8204266999999,
+          "native": {
+            "cpuSeconds": 32.578125,
+            "workingSet": 44519424,
+            "privateBytes": 52027392
+          },
+          "runner": {
+            "rss": 129187840,
+            "heapUsed": 13618352,
+            "cpu": {
+              "user": 8422000,
+              "system": 4546000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 15825920,
+            "clock": 15825920,
+            "graphGen": 1,
+            "blocks": 30910,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0152,
+            "cpuPeak": 0.0213
+          },
+          "recording": {
+            "recording": true,
+            "deviceInputs": 4,
+            "samplePosition": 15827456,
+            "startPosition": 0,
+            "recPosition": 15827456,
+            "recOrigin": 0,
+            "loopCycle": 0,
+            "sinkDroppedFrames": 0,
+            "tracks": [
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 15827456,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 15827456,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 15827456,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 15827456,
+                "lostFrames": 0
+              }
+            ]
+          }
+        },
+        {
+          "seconds": 340.109901,
+          "native": {
+            "cpuSeconds": 33.515625,
+            "workingSet": 44519424,
+            "privateBytes": 52027392
+          },
+          "runner": {
+            "rss": 104353792,
+            "heapUsed": 9876880,
+            "cpu": {
+              "user": 8594000,
+              "system": 4671000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 16322560,
+            "clock": 16322560,
+            "graphGen": 1,
+            "blocks": 31880,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0153,
+            "cpuPeak": 0.0175
+          },
+          "recording": {
+            "recording": true,
+            "deviceInputs": 4,
+            "samplePosition": 16320000,
+            "startPosition": 0,
+            "recPosition": 16320000,
+            "recOrigin": 0,
+            "loopCycle": 0,
+            "sinkDroppedFrames": 0,
+            "tracks": [
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 16320000,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 16320000,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 16320000,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 16320000,
+                "lostFrames": 0
+              }
+            ]
+          }
+        },
+        {
+          "seconds": 350.4032437,
+          "native": {
+            "cpuSeconds": 34.546875,
+            "workingSet": 44519424,
+            "privateBytes": 52027392
+          },
+          "runner": {
+            "rss": 132128768,
+            "heapUsed": 19521280,
+            "cpu": {
+              "user": 8844000,
+              "system": 4812000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 16817664,
+            "clock": 16817664,
+            "graphGen": 1,
+            "blocks": 32847,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0154,
+            "cpuPeak": 0.0172
+          },
+          "recording": {
+            "recording": true,
+            "deviceInputs": 4,
+            "samplePosition": 16818176,
+            "startPosition": 0,
+            "recPosition": 16818176,
+            "recOrigin": 0,
+            "loopCycle": 0,
+            "sinkDroppedFrames": 0,
+            "tracks": [
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 16818176,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 16818176,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 16818176,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 16818176,
+                "lostFrames": 0
+              }
+            ]
+          }
+        },
+        {
+          "seconds": 360.6956969,
+          "native": {
+            "cpuSeconds": 35.640625,
+            "workingSet": 44519424,
+            "privateBytes": 52027392
+          },
+          "runner": {
+            "rss": 131977216,
+            "heapUsed": 15624584,
+            "cpu": {
+              "user": 9094000,
+              "system": 4984000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 17300480,
+            "clock": 17300480,
+            "graphGen": 1,
+            "blocks": 33790,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0147,
+            "cpuPeak": 0.0169
+          },
+          "recording": {
+            "recording": true,
+            "deviceInputs": 4,
+            "samplePosition": 17309696,
+            "startPosition": 0,
+            "recPosition": 17309696,
+            "recOrigin": 0,
+            "loopCycle": 0,
+            "sinkDroppedFrames": 0,
+            "tracks": [
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 17309696,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 17309696,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 17309696,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 17309696,
+                "lostFrames": 0
+              }
+            ]
+          }
+        },
+        {
+          "seconds": 370.99055469999996,
+          "native": {
+            "cpuSeconds": 36.890625,
+            "workingSet": 44519424,
+            "privateBytes": 52027392
+          },
+          "runner": {
+            "rss": 133648384,
+            "heapUsed": 11874128,
+            "cpu": {
+              "user": 9375000,
+              "system": 5140000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 17797632,
+            "clock": 17797632,
+            "graphGen": 1,
+            "blocks": 34761,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.015,
+            "cpuPeak": 0.0166
+          },
+          "recording": {
+            "recording": true,
+            "deviceInputs": 4,
+            "samplePosition": 17802752,
+            "startPosition": 0,
+            "recPosition": 17802752,
+            "recOrigin": 0,
+            "loopCycle": 0,
+            "sinkDroppedFrames": 0,
+            "tracks": [
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 17802752,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 17802752,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 17802752,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 17802752,
+                "lostFrames": 0
+              }
+            ]
+          }
+        },
+        {
+          "seconds": 381.28254179999993,
+          "native": {
+            "cpuSeconds": 37.9375,
+            "workingSet": 44519424,
+            "privateBytes": 52027392
+          },
+          "runner": {
+            "rss": 129212416,
+            "heapUsed": 15762680,
+            "cpu": {
+              "user": 9625000,
+              "system": 5359000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 18292224,
+            "clock": 18292224,
+            "graphGen": 1,
+            "blocks": 35727,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0158,
+            "cpuPeak": 0.0277
+          },
+          "recording": {
+            "recording": true,
+            "deviceInputs": 4,
+            "samplePosition": 18294784,
+            "startPosition": 0,
+            "recPosition": 18294784,
+            "recOrigin": 0,
+            "loopCycle": 0,
+            "sinkDroppedFrames": 0,
+            "tracks": [
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 18294784,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 18294784,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 18294784,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 18294784,
+                "lostFrames": 0
+              }
+            ]
+          }
+        },
+        {
+          "seconds": 391.57714419999996,
+          "native": {
+            "cpuSeconds": 39,
+            "workingSet": 44519424,
+            "privateBytes": 52027392
+          },
+          "runner": {
+            "rss": 130093056,
+            "heapUsed": 20386800,
+            "cpu": {
+              "user": 9828000,
+              "system": 5531000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 18788352,
+            "clock": 18788352,
+            "graphGen": 1,
+            "blocks": 36696,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.017,
+            "cpuPeak": 0.0369
+          },
+          "recording": {
+            "recording": true,
+            "deviceInputs": 4,
+            "samplePosition": 18793984,
+            "startPosition": 0,
+            "recPosition": 18793984,
+            "recOrigin": 0,
+            "loopCycle": 0,
+            "sinkDroppedFrames": 0,
+            "tracks": [
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 18793984,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 18793984,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 18793984,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 18793984,
+                "lostFrames": 0
+              }
+            ]
+          }
+        },
+        {
+          "seconds": 401.8729754,
+          "native": {
+            "cpuSeconds": 40.078125,
+            "workingSet": 44539904,
+            "privateBytes": 52064256
+          },
+          "runner": {
+            "rss": 132755456,
+            "heapUsed": 12481776,
+            "cpu": {
+              "user": 10016000,
+              "system": 5640000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 19284992,
+            "clock": 19284992,
+            "graphGen": 1,
+            "blocks": 37666,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0159,
+            "cpuPeak": 0.0345
+          },
+          "recording": {
+            "recording": true,
+            "deviceInputs": 4,
+            "samplePosition": 19286016,
+            "startPosition": 0,
+            "recPosition": 19286016,
+            "recOrigin": 0,
+            "loopCycle": 0,
+            "sinkDroppedFrames": 0,
+            "tracks": [
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 19286016,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 19286016,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 19286016,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 19286016,
+                "lostFrames": 0
+              }
+            ]
+          }
+        },
+        {
+          "seconds": 412.20777929999997,
+          "native": {
+            "cpuSeconds": 41.203125,
+            "workingSet": 44548096,
+            "privateBytes": 52064256
+          },
+          "runner": {
+            "rss": 121901056,
+            "heapUsed": 17759448,
+            "cpu": {
+              "user": 10266000,
+              "system": 5781000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 19780096,
+            "clock": 19780096,
+            "graphGen": 1,
+            "blocks": 38633,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0172,
+            "cpuPeak": 0.0298
+          },
+          "recording": {
+            "recording": true,
+            "deviceInputs": 4,
+            "samplePosition": 19780608,
+            "startPosition": 0,
+            "recPosition": 19780608,
+            "recOrigin": 0,
+            "loopCycle": 0,
+            "sinkDroppedFrames": 0,
+            "tracks": [
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 19780608,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 19780608,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 19780608,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 19780608,
+                "lostFrames": 0
+              }
+            ]
+          }
+        },
+        {
+          "seconds": 422.5324079,
+          "native": {
+            "cpuSeconds": 42.359375,
+            "workingSet": 44548096,
+            "privateBytes": 52064256
+          },
+          "runner": {
+            "rss": 132378624,
+            "heapUsed": 18559440,
+            "cpu": {
+              "user": 10485000,
+              "system": 6000000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 20275712,
+            "clock": 20275712,
+            "graphGen": 1,
+            "blocks": 39601,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0156,
+            "cpuPeak": 0.0175
+          },
+          "recording": {
+            "recording": true,
+            "deviceInputs": 4,
+            "samplePosition": 20275712,
+            "startPosition": 0,
+            "recPosition": 20275712,
+            "recOrigin": 0,
+            "loopCycle": 0,
+            "sinkDroppedFrames": 0,
+            "tracks": [
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 20275712,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 20275712,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 20275712,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 20275712,
+                "lostFrames": 0
+              }
+            ]
+          }
+        },
+        {
+          "seconds": 432.82272359999996,
+          "native": {
+            "cpuSeconds": 43.390625,
+            "workingSet": 44548096,
+            "privateBytes": 52064256
+          },
+          "runner": {
+            "rss": 132042752,
+            "heapUsed": 20894904,
+            "cpu": {
+              "user": 10750000,
+              "system": 6125000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 20771840,
+            "clock": 20771840,
+            "graphGen": 1,
+            "blocks": 40570,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0159,
+            "cpuPeak": 0.0246
+          },
+          "recording": {
+            "recording": true,
+            "deviceInputs": 4,
+            "samplePosition": 20770816,
+            "startPosition": 0,
+            "recPosition": 20770816,
+            "recOrigin": 0,
+            "loopCycle": 0,
+            "sinkDroppedFrames": 0,
+            "tracks": [
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 20770816,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 20770816,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 20770816,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 20770816,
+                "lostFrames": 0
+              }
+            ]
+          }
+        },
+        {
+          "seconds": 443.1203169,
+          "native": {
+            "cpuSeconds": 44.375,
+            "workingSet": 44548096,
+            "privateBytes": 52064256
+          },
+          "runner": {
+            "rss": 132308992,
+            "heapUsed": 13307536,
+            "cpu": {
+              "user": 10985000,
+              "system": 6296000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 21256192,
+            "clock": 21256192,
+            "graphGen": 1,
+            "blocks": 41516,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0154,
+            "cpuPeak": 0.0266
+          },
+          "recording": {
+            "recording": true,
+            "deviceInputs": 4,
+            "samplePosition": 21264384,
+            "startPosition": 0,
+            "recPosition": 21264384,
+            "recOrigin": 0,
+            "loopCycle": 0,
+            "sinkDroppedFrames": 0,
+            "tracks": [
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 21264384,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 21264384,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 21264384,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 21264384,
+                "lostFrames": 0
+              }
+            ]
+          }
+        },
+        {
+          "seconds": 453.4180881,
+          "native": {
+            "cpuSeconds": 45.3125,
+            "workingSet": 44548096,
+            "privateBytes": 52064256
+          },
+          "runner": {
+            "rss": 134004736,
+            "heapUsed": 12862680,
+            "cpu": {
+              "user": 11203000,
+              "system": 6421000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 21751296,
+            "clock": 21751296,
+            "graphGen": 1,
+            "blocks": 42483,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0156,
+            "cpuPeak": 0.0353
+          },
+          "recording": {
+            "recording": true,
+            "deviceInputs": 4,
+            "samplePosition": 21759488,
+            "startPosition": 0,
+            "recPosition": 21759488,
+            "recOrigin": 0,
+            "loopCycle": 0,
+            "sinkDroppedFrames": 0,
+            "tracks": [
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 21759488,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 21759488,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 21759488,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 21759488,
+                "lostFrames": 0
+              }
+            ]
+          }
+        },
+        {
+          "seconds": 463.70617209999995,
+          "native": {
+            "cpuSeconds": 46.390625,
+            "workingSet": 44548096,
+            "privateBytes": 52064256
+          },
+          "runner": {
+            "rss": 135528448,
+            "heapUsed": 17763624,
+            "cpu": {
+              "user": 11469000,
+              "system": 6562000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 22245376,
+            "clock": 22245376,
+            "graphGen": 1,
+            "blocks": 43448,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0151,
+            "cpuPeak": 0.0164
+          },
+          "recording": {
+            "recording": true,
+            "deviceInputs": 4,
+            "samplePosition": 22254080,
+            "startPosition": 0,
+            "recPosition": 22254080,
+            "recOrigin": 0,
+            "loopCycle": 0,
+            "sinkDroppedFrames": 0,
+            "tracks": [
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 22254080,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 22254080,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 22254080,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 22254080,
+                "lostFrames": 0
+              }
+            ]
+          }
+        },
+        {
+          "seconds": 473.9959765,
+          "native": {
+            "cpuSeconds": 47.359375,
+            "workingSet": 44548096,
+            "privateBytes": 52064256
+          },
+          "runner": {
+            "rss": 135499776,
+            "heapUsed": 13737872,
+            "cpu": {
+              "user": 11891000,
+              "system": 6703000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 22740992,
+            "clock": 22740992,
+            "graphGen": 1,
+            "blocks": 44416,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0147,
+            "cpuPeak": 0.0158
+          },
+          "recording": {
+            "recording": true,
+            "deviceInputs": 4,
+            "samplePosition": 22747648,
+            "startPosition": 0,
+            "recPosition": 22747648,
+            "recOrigin": 0,
+            "loopCycle": 0,
+            "sinkDroppedFrames": 0,
+            "tracks": [
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 22747648,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 22747648,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 22747648,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 22747648,
+                "lostFrames": 0
+              }
+            ]
+          }
+        },
+        {
+          "seconds": 484.29204849999996,
+          "native": {
+            "cpuSeconds": 48.34375,
+            "workingSet": 44548096,
+            "privateBytes": 52064256
+          },
+          "runner": {
+            "rss": 135290880,
+            "heapUsed": 9874352,
+            "cpu": {
+              "user": 12156000,
+              "system": 6890000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 23237120,
+            "clock": 23237120,
+            "graphGen": 1,
+            "blocks": 45385,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.015,
+            "cpuPeak": 0.0159
+          },
+          "recording": {
+            "recording": true,
+            "deviceInputs": 4,
+            "samplePosition": 23240704,
+            "startPosition": 0,
+            "recPosition": 23240704,
+            "recOrigin": 0,
+            "loopCycle": 0,
+            "sinkDroppedFrames": 0,
+            "tracks": [
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 23240704,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 23240704,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 23240704,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 23240704,
+                "lostFrames": 0
+              }
+            ]
+          }
+        },
+        {
+          "seconds": 494.6015046,
+          "native": {
+            "cpuSeconds": 49.515625,
+            "workingSet": 44548096,
+            "privateBytes": 52064256
+          },
+          "runner": {
+            "rss": 135413760,
+            "heapUsed": 19743528,
+            "cpu": {
+              "user": 12422000,
+              "system": 7093000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 23733248,
+            "clock": 23733248,
+            "graphGen": 1,
+            "blocks": 46354,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0156,
+            "cpuPeak": 0.0245
+          },
+          "recording": {
+            "recording": true,
+            "deviceInputs": 4,
+            "samplePosition": 23735296,
+            "startPosition": 0,
+            "recPosition": 23735296,
+            "recOrigin": 0,
+            "loopCycle": 0,
+            "sinkDroppedFrames": 0,
+            "tracks": [
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 23735296,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 23735296,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 23735296,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 23735296,
+                "lostFrames": 0
+              }
+            ]
+          }
+        },
+        {
+          "seconds": 504.95649089999995,
+          "native": {
+            "cpuSeconds": 50.546875,
+            "workingSet": 44548096,
+            "privateBytes": 52064256
+          },
+          "runner": {
+            "rss": 135335936,
+            "heapUsed": 15963688,
+            "cpu": {
+              "user": 12781000,
+              "system": 7171000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 24228864,
+            "clock": 24228864,
+            "graphGen": 1,
+            "blocks": 47322,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0175,
+            "cpuPeak": 0.0268
+          },
+          "recording": {
+            "recording": true,
+            "deviceInputs": 4,
+            "samplePosition": 24236032,
+            "startPosition": 0,
+            "recPosition": 24236032,
+            "recOrigin": 0,
+            "loopCycle": 0,
+            "sinkDroppedFrames": 0,
+            "tracks": [
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 24236032,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 24236032,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 24236032,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 24236032,
+                "lostFrames": 0
+              }
+            ]
+          }
+        },
+        {
+          "seconds": 515.2666074,
+          "native": {
+            "cpuSeconds": 51.625,
+            "workingSet": 44548096,
+            "privateBytes": 52064256
+          },
+          "runner": {
+            "rss": 134262784,
+            "heapUsed": 12244104,
+            "cpu": {
+              "user": 12985000,
+              "system": 7328000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 24724992,
+            "clock": 24724992,
+            "graphGen": 1,
+            "blocks": 48291,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.016,
+            "cpuPeak": 0.0268
+          },
+          "recording": {
+            "recording": true,
+            "deviceInputs": 4,
+            "samplePosition": 24729088,
+            "startPosition": 0,
+            "recPosition": 24729088,
+            "recOrigin": 0,
+            "loopCycle": 0,
+            "sinkDroppedFrames": 0,
+            "tracks": [
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 24729088,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 24729088,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 24729088,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 24729088,
+                "lostFrames": 0
+              }
+            ]
+          }
+        },
+        {
+          "seconds": 525.5549481,
+          "native": {
+            "cpuSeconds": 52.78125,
+            "workingSet": 44548096,
+            "privateBytes": 52064256
+          },
+          "runner": {
+            "rss": 134324224,
+            "heapUsed": 21642480,
+            "cpu": {
+              "user": 13125000,
+              "system": 7578000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 25219584,
+            "clock": 25219584,
+            "graphGen": 1,
+            "blocks": 49257,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0153,
+            "cpuPeak": 0.0184
+          },
+          "recording": {
+            "recording": true,
+            "deviceInputs": 4,
+            "samplePosition": 25220608,
+            "startPosition": 0,
+            "recPosition": 25220608,
+            "recOrigin": 0,
+            "loopCycle": 0,
+            "sinkDroppedFrames": 0,
+            "tracks": [
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 25220608,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 25220608,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 25220608,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 25220608,
+                "lostFrames": 0
+              }
+            ]
+          }
+        },
+        {
+          "seconds": 535.852537,
+          "native": {
+            "cpuSeconds": 53.875,
+            "workingSet": 44548096,
+            "privateBytes": 52064256
+          },
+          "runner": {
+            "rss": 133304320,
+            "heapUsed": 15673536,
+            "cpu": {
+              "user": 13360000,
+              "system": 7687000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 25716224,
+            "clock": 25716224,
+            "graphGen": 1,
+            "blocks": 50227,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0162,
+            "cpuPeak": 0.0254
+          },
+          "recording": {
+            "recording": true,
+            "deviceInputs": 4,
+            "samplePosition": 25718784,
+            "startPosition": 0,
+            "recPosition": 25718784,
+            "recOrigin": 0,
+            "loopCycle": 0,
+            "sinkDroppedFrames": 0,
+            "tracks": [
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 25718784,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 25718784,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 25718784,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 25718784,
+                "lostFrames": 0
+              }
+            ]
+          }
+        },
+        {
+          "seconds": 546.1423405,
+          "native": {
+            "cpuSeconds": 54.828125,
+            "workingSet": 44548096,
+            "privateBytes": 52064256
+          },
+          "runner": {
+            "rss": 116621312,
+            "heapUsed": 15321584,
+            "cpu": {
+              "user": 13531000,
+              "system": 7843000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 26210304,
+            "clock": 26210304,
+            "graphGen": 1,
+            "blocks": 51192,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0159,
+            "cpuPeak": 0.0283
+          },
+          "recording": {
+            "recording": true,
+            "deviceInputs": 4,
+            "samplePosition": 26213376,
+            "startPosition": 0,
+            "recPosition": 26213376,
+            "recOrigin": 0,
+            "loopCycle": 0,
+            "sinkDroppedFrames": 0,
+            "tracks": [
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 26213376,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 26213376,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 26213376,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 26213376,
+                "lostFrames": 0
+              }
+            ]
+          }
+        },
+        {
+          "seconds": 556.4596646,
+          "native": {
+            "cpuSeconds": 55.828125,
+            "workingSet": 44548096,
+            "privateBytes": 52064256
+          },
+          "runner": {
+            "rss": 133914624,
+            "heapUsed": 15047408,
+            "cpu": {
+              "user": 13735000,
+              "system": 8046000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 26706944,
+            "clock": 26706944,
+            "graphGen": 1,
+            "blocks": 52162,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0164,
+            "cpuPeak": 0.0246
+          },
+          "recording": {
+            "recording": true,
+            "deviceInputs": 4,
+            "samplePosition": 26706432,
+            "startPosition": 0,
+            "recPosition": 26706432,
+            "recOrigin": 0,
+            "loopCycle": 0,
+            "sinkDroppedFrames": 0,
+            "tracks": [
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 26706432,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 26706432,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 26706432,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 26706432,
+                "lostFrames": 0
+              }
+            ]
+          }
+        },
+        {
+          "seconds": 566.7434810999999,
+          "native": {
+            "cpuSeconds": 56.90625,
+            "workingSet": 44548096,
+            "privateBytes": 52064256
+          },
+          "runner": {
+            "rss": 133517312,
+            "heapUsed": 11526976,
+            "cpu": {
+              "user": 14000000,
+              "system": 8234000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 27202048,
+            "clock": 27202048,
+            "graphGen": 1,
+            "blocks": 53129,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0156,
+            "cpuPeak": 0.0185
+          },
+          "recording": {
+            "recording": true,
+            "deviceInputs": 4,
+            "samplePosition": 27199488,
+            "startPosition": 0,
+            "recPosition": 27199488,
+            "recOrigin": 0,
+            "loopCycle": 0,
+            "sinkDroppedFrames": 0,
+            "tracks": [
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 27199488,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 27199488,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 27199488,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 27199488,
+                "lostFrames": 0
+              }
+            ]
+          }
+        },
+        {
+          "seconds": 577.0545238000001,
+          "native": {
+            "cpuSeconds": 58.046875,
+            "workingSet": 44548096,
+            "privateBytes": 52064256
+          },
+          "runner": {
+            "rss": 132481024,
+            "heapUsed": 8795064,
+            "cpu": {
+              "user": 14406000,
+              "system": 8328000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 27685376,
+            "clock": 27685376,
+            "graphGen": 1,
+            "blocks": 54073,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0162,
+            "cpuPeak": 0.0261
+          },
+          "recording": {
+            "recording": true,
+            "deviceInputs": 4,
+            "samplePosition": 27695616,
+            "startPosition": 0,
+            "recPosition": 27695616,
+            "recOrigin": 0,
+            "loopCycle": 0,
+            "sinkDroppedFrames": 0,
+            "tracks": [
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 27695616,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 27695616,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 27695616,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 27695616,
+                "lostFrames": 0
+              }
+            ]
+          }
+        },
+        {
+          "seconds": 587.42947,
+          "native": {
+            "cpuSeconds": 59.015625,
+            "workingSet": 44548096,
+            "privateBytes": 52064256
+          },
+          "runner": {
+            "rss": 133472256,
+            "heapUsed": 9748520,
+            "cpu": {
+              "user": 14641000,
+              "system": 8453000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 28192768,
+            "clock": 28192768,
+            "graphGen": 1,
+            "blocks": 55064,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0177,
+            "cpuPeak": 0.0269
+          },
+          "recording": {
+            "recording": true,
+            "deviceInputs": 4,
+            "samplePosition": 28194304,
+            "startPosition": 0,
+            "recPosition": 28194304,
+            "recOrigin": 0,
+            "loopCycle": 0,
+            "sinkDroppedFrames": 0,
+            "tracks": [
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 28194304,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 28194304,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 28194304,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 28194304,
+                "lostFrames": 0
+              }
+            ]
+          }
+        },
+        {
+          "seconds": 597.739978,
+          "native": {
+            "cpuSeconds": 60.078125,
+            "workingSet": 44548096,
+            "privateBytes": 52064256
+          },
+          "runner": {
+            "rss": 135974912,
+            "heapUsed": 19625680,
+            "cpu": {
+              "user": 14891000,
+              "system": 8640000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 28677120,
+            "clock": 28677120,
+            "graphGen": 1,
+            "blocks": 56010,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0169,
+            "cpuPeak": 0.0377
+          },
+          "recording": {
+            "recording": true,
+            "deviceInputs": 4,
+            "samplePosition": 28688896,
+            "startPosition": 0,
+            "recPosition": 28688896,
+            "recOrigin": 0,
+            "loopCycle": 0,
+            "sinkDroppedFrames": 0,
+            "tracks": [
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 28688896,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 28688896,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 28688896,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 28688896,
+                "lostFrames": 0
+              }
+            ]
+          }
+        },
+        {
+          "seconds": 608.0592316000001,
+          "native": {
+            "cpuSeconds": 61.3125,
+            "workingSet": 44584960,
+            "privateBytes": 52125696
+          },
+          "runner": {
+            "rss": 135417856,
+            "heapUsed": 21431176,
+            "cpu": {
+              "user": 15188000,
+              "system": 8734000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 29185024,
+            "clock": 29185024,
+            "graphGen": 1,
+            "blocks": 57002,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0167,
+            "cpuPeak": 0.0288
+          },
+          "recording": {
+            "recording": true,
+            "deviceInputs": 4,
+            "samplePosition": 29185024,
+            "startPosition": 0,
+            "recPosition": 29185024,
+            "recOrigin": 0,
+            "loopCycle": 0,
+            "sinkDroppedFrames": 0,
+            "tracks": [
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 29185024,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 29185024,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 29185024,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 29185024,
+                "lostFrames": 0
+              }
+            ]
+          }
+        },
+        {
+          "seconds": 610.3319899,
+          "native": {
+            "cpuSeconds": 61.609375,
+            "workingSet": 44584960,
+            "privateBytes": 52125696
+          },
+          "runner": {
+            "rss": 103333888,
+            "heapUsed": 8755776,
+            "cpu": {
+              "user": 15235000,
+              "system": 8796000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 29283840,
+            "clock": 29283840,
+            "graphGen": 1,
+            "blocks": 57195,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0157,
+            "cpuPeak": 0.0207
+          },
+          "recording": {
+            "recording": true,
+            "deviceInputs": 4,
+            "samplePosition": 29291520,
+            "startPosition": 0,
+            "recPosition": 29291520,
+            "recOrigin": 0,
+            "loopCycle": 0,
+            "sinkDroppedFrames": 0,
+            "tracks": [
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 29291520,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 29291520,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 29291520,
+                "lostFrames": 0
+              },
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0.5,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 29291520,
+                "lostFrames": 0
+              }
+            ]
+          }
+        }
+      ],
+      "sampleRate": 48000,
+      "workload": "8 synthetic sine tracks through actual native graph; one each EQ/highpass/lowpass/compressor/limiter/gate/delay/reverb; quiet master",
+      "recording": "4 mono inputs, real RecordingSession IPC drain and encrypted crash-safe RecordingStore disk sink",
+      "clock": "manual null clock, advanced against wall time in <=4096-frame steps",
+      "summary": {
+        "elapsedSeconds": 610.3319899,
+        "nativeCpuOneCorePercent": 10.086723458504398,
+        "runnerCpuOneCorePercent": 3.9373653024376716,
+        "callbackCpuMean": 0.015437447168216503,
+        "callbackCpuPeak": 0.1228,
+        "xruns": 0,
+        "callbackOverruns": 0,
+        "nativePrivatePeakMiB": 49.7109375,
+        "runnerRssPeakMiB": 129.67578125,
+        "nativePrivateGrowthAfterWarmupMiB": 0.64453125,
+        "runnerRssGrowthAfterWarmupMiB": 23.49609375,
+        "memoryGrowthBoundMiB": 64
+      },
+      "take": {
+        "id": "0456382744f6fa6417cdfada0c618e66",
+        "frames": [
+          29295616,
+          29295616,
+          29295616,
+          29295616
+        ],
+        "finished": true
+      },
+      "finalRecording": {
+        "recording": false,
+        "deviceInputs": 4,
+        "samplePosition": 29295616,
+        "startPosition": 0,
+        "recPosition": 29295616,
+        "recOrigin": 0,
+        "loopCycle": 0,
+        "sinkDroppedFrames": 0,
+        "tracks": [
+          {
+            "armed": true,
+            "gain": 1,
+            "monitor": "off",
+            "peak": 0,
+            "clipped": false,
+            "clippedSamples": 0,
+            "recordedFrames": 29295616,
+            "lostFrames": 0
+          },
+          {
+            "armed": true,
+            "gain": 1,
+            "monitor": "off",
+            "peak": 0,
+            "clipped": false,
+            "clippedSamples": 0,
+            "recordedFrames": 29295616,
+            "lostFrames": 0
+          },
+          {
+            "armed": true,
+            "gain": 1,
+            "monitor": "off",
+            "peak": 0,
+            "clipped": false,
+            "clippedSamples": 0,
+            "recordedFrames": 29295616,
+            "lostFrames": 0
+          },
+          {
+            "armed": true,
+            "gain": 1,
+            "monitor": "off",
+            "peak": 0,
+            "clipped": false,
+            "clippedSamples": 0,
+            "recordedFrames": 29295616,
+            "lostFrames": 0
+          }
+        ]
+      },
+      "result": "done"
+    }
+  ]
+}

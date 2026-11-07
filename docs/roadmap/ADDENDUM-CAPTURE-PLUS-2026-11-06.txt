@@ -1,0 +1,23 @@
+ADDENDUM: CAPTURE IMPROVEMENTS (owner-approved 2026-11-06 03:19 PT: "add them")
+ADDENDUM only; versions per planning/roadmap/RELEASE-MAP.md (resolve by milestone name). Group CP. All Capture & Crop rules (CC-6 privacy/security, explicit user action + OS permission, recording indicator + immediate Stop, no DRM/protected-content bypass, protected captures only to private encrypted storage, no fake controls, untested platforms labelled) apply to every item. PQ rules apply.
+
+Capture engine release (likely split under the normal rule):
+CP-2 Separate audio tracks: system, mic and browser/app audio recorded as separate synchronized tracks (plus an optional mixed track); opens in Video and Music Studio with tracks intact.
+CP-3 Mark moments + save last N seconds: marker hotkey during any capture (named/coloured markers saved with the recording); "save last 30 s" (configurable) clip from a rolling encrypted-at-rest buffer without stopping the capture; RAM/disk budget shown.
+CP-4 Scrolling capture of any window: auto-scroll + stitch for windows that support programmatic scrolling, manual-scroll assisted stitching otherwise; seam checks; limits documented.
+CP-5 Quick GIF / short clip: draw a region, record up to N seconds, export GIF/WebP/MP4 with size/fps presets; copy to clipboard or send to Library.
+CP-6 Capture history: searchable list of all captures (metadata, OCR text via ST-10, markers), quick re-crop/re-export/Send to; per profile, encrypted in protected profiles; retention setting.
+CP-8 Live mic cleanup: noise suppression and auto-level on the mic while recording using the shared channel-strip processors (MX-6); original dry track kept when chosen.
+CP-9 Capture profiles: saved setups (Tutorial, Gameplay, Stream archive, Meeting, custom) for sources, quality/encoder, audio tracks, cursor, hotkeys, destination.
+CP-10 Delayed, interval and time-lapse capture: screenshot after 3/5/10 s, every N seconds/minutes, and time-lapse recording with chosen speed.
+CP-11 Gameplay mode: high-fps low-overhead capture of full-screen/borderless games through the OS desktop-duplication/graphics-capture APIs only (no process injection/hooking, so anti-cheat safe); encoder session budget respected; overlay-free.
+CP-13 Designer tools: on-screen colour picker (copies hex/RGB/HSL, saves to palettes/brand kit) and on-screen ruler/measure tool.
+
+Shared effects and motion library release:
+CP-1 Auto-zoom tutorial recording: records click/keystroke/cursor metadata with the capture; generates editable zoom/pan keyframes toward activity with smooth cursor motion and easing (graph editor), adjustable intensity, per-segment off switch; Preview/Export parity.
+
+Motion tracking + privacy redaction release:
+CP-7 Auto-redact sensitive info in captures: detect emails, password fields, card-like numbers, faces, notifications/toasts; propose blurs for review before saving (never silent); uses NF-5 detection; detections stay local.
+
+Export release:
+CP-12 Auto-chapters from recordings: chapters from window/app switches, markers and long pauses (feeds SF-6 auto-chapters and CX-2 publishing).

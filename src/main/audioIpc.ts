@@ -5,6 +5,7 @@
 import { app } from 'electron'
 import fs from 'node:fs'
 import { normalizeDevicePrefs } from '../shared/audioDevices'
+import { parseMidiInputState, parseMidiOutputState, resolveMidiSelection, validateMidiDevices, validMidiInputIds } from '../shared/midiDevices'
 import { FLAGS } from '../shared/startup'
 import { testHooksOn } from '../shared/testHooks'
 import { DeviceController } from './audioDevices'
@@ -17,6 +18,7 @@ import { APP_DOMAIN, keyring } from './keyring'
 import { getDataKey, isEncrypted } from './security'
 import { RecordingStore, type Protection } from './recordingStore'
 import { registerProtectedAudioOutput } from './audioProtectionMigration'
+import { protectedAudioPaths } from './protectedAudioStore'
 
 type Handle = (channel: string, fn: (e: unknown, ...args: any[]) => unknown) => void // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -27,6 +29,12 @@ const NOT_ENABLED = { ok: false, error: 'Music Studio is not enabled in this bui
 let ctlFor: AudioService | null = null
 let ctl: DeviceController | null = null
 
+/** PQ-1: where the service writes its content-free native crash record (the app's existing log folder, only if it exists). */
+function crashDirArgs(): string[] {
+  const dir = path.join(app.getPath('userData'), 'logs')
+  return fs.existsSync(dir) ? ['--crash-dir', dir] : []
+}
+
 /** The app's one audio service, created on first use. Music workspaces only: refused (no process started) unless the flag or test hooks are on. */
 export function musicAudioService(): { svc: AudioService } | { error: string } {
   if (recordingLocks) return { error: 'This audio workspace is locking.' }
@@ -35,7 +43,8 @@ export function musicAudioService(): { svc: AudioService } | { error: string } {
   if (!opts) return { error: 'The audio engine is not installed in this build.' }
   const svc = getAudioService(() => ({
     ...opts,
-    args: [...(opts.args ?? []), ...(testHooks() ? ['--test-hooks'] : [])],
+    // `--instruments` is the product capability for instrument sources (DAW-D8c 7d-i); it does not enable test devices.
+    args: [...(opts.args ?? []), ...(testHooks() ? ['--test-hooks'] : []), ...(FLAGS.musicStudio ? ['--instruments'] : []), ...crashDirArgs()],
     // Test-only spawn counter (journey 2 asserts it stays 0): one line per spawn appended to MM_TEST_SPAWN_LOG.
     ...(testHooks() && process.env['MM_TEST_SPAWN_LOG'] ? { onSpawn: () => fs.appendFileSync(process.env['MM_TEST_SPAWN_LOG']!, 'spawn\n') } : {}),
     onEvent: (e) => {
@@ -67,6 +76,7 @@ let debugNullRate: number | null = null
 let recFor: AudioService | null = null
 let rec: RecordingSession | null = null
 let recordingOperations = 0
+const recordingOperationWaiters = new Set<() => void>()
 let changingProtection = false
 let recordingLocks = 0
 export class RecordingProtectionBusyError extends Error {}
@@ -92,6 +102,10 @@ async function recordingOperation<T>(run: () => Promise<T>): Promise<T | { ok: f
     return await run()
   } finally {
     recordingOperations--
+    if (!recordingOperations) {
+      for (const resolve of recordingOperationWaiters) resolve()
+      recordingOperationWaiters.clear()
+    }
     if (!recordingOperations && !rec?.hasOpenTake) onRecordingIdle()
   }
 }
@@ -126,9 +140,16 @@ function recording(): { r: RecordingSession } | { error: string } {
  * Lock / logout while recording (DAW-C9): called from the lock's `beforeLock` hook while the key is still held. The key copy is
  * pinned synchronously, so the returned promise (which the lock does not wait for) can still seal and flush what was captured.
  */
-export async function stopRecordingSafely(reason: 'lock' | 'logout' | 'quit'): Promise<void> {
+export async function stopRecordingSafely(reason: 'lock' | 'project' | 'logout' | 'quit', appFlushKey?: Buffer | null): Promise<void> {
   if (!rec) return
-  const stopped = rec.safeStop(reason).catch(() => null)
+  if (reason === 'project') {
+    // Unlike synchronous profile revocation, explicit project-key removal can fail closed.
+    // Do not destroy a key after a rejected stop or a failed final flush.
+    const take = await rec.safeStop(reason)
+    if (take?.error) throw new Error('The recording could not be fully saved. Its project key was kept; retain the recording for recovery.')
+    return
+  }
+  const stopped = rec.safeStop(reason, appFlushKey ? { domain: APP_DOMAIN, key: appFlushKey } : undefined).catch(() => null)
   if (reason === 'lock') {
     await stopped
     return
@@ -145,7 +166,11 @@ export async function stopRecordingSafely(reason: 'lock' | 'logout' | 'quit'): P
 export async function withStoppedRecording<T>(change: () => Promise<T>): Promise<T> {
   recordingLocks++
   try {
-    await stopRecordingSafely('lock')
+    // A start can be awaiting its store/native reply before it owns a writer. Exclude new
+    // operations synchronously, then let admitted work settle before draining that writer.
+    // Never time out into key destruction while an admitted start is still pending.
+    if (recordingOperations) await new Promise<void>(resolve => recordingOperationWaiters.add(resolve))
+    await stopRecordingSafely('project')
     return await change()
   } finally { recordingLocks-- }
 }
@@ -161,12 +186,21 @@ export function setRecordingProjectDomain(domain: string | null): void {
   if (domain !== null && (!/^[0-9a-f]{32}$/.test(domain) || domain === APP_DOMAIN)) throw new Error('Invalid recording project domain.')
   recordingProjectDomain = domain
 }
+/** DAW-D3: the MIDI inputs the person selected in this session (main-owned; the renderer never names routes for a take). */
+let selectedInputs: string[] = []
+export const selectedMidiInputs = (): readonly string[] => selectedInputs
+/** The protection the open project/profile implies for newly written private data (recordings, MIDI take journals). */
+export function currentRecordingProtection(): Protection {
+  const domain = recordingProjectDomain
+  return domain ? { protected: true, domain, key: () => keyring.keyFor(domain, 'project') }
+    : isEncrypted() ? { protected: true, domain: APP_DOMAIN, key: () => getDataKey() } : { protected: false }
+}
 function recordingStore(): RecordingStore {
-  store ??= new RecordingStore(path.join(app.getPath('userData'), 'recordings'), (): Protection => {
-    const domain = recordingProjectDomain
-    return domain ? { protected: true, domain, key: () => keyring.keyFor(domain, 'project') }
-      : isEncrypted() ? { protected: true, domain: APP_DOMAIN, key: () => getDataKey() } : { protected: false }
-  }, (domain) => domain === APP_DOMAIN ? getDataKey() : keyring.keyFor(domain, 'project'), registerProtectedAudioOutput)
+  store ??= new RecordingStore(path.join(app.getPath('userData'), 'recordings'), currentRecordingProtection, (domain) => domain === APP_DOMAIN ? getDataKey() : keyring.keyFor(domain, 'project'), registerProtectedAudioOutput, (domain, id) => {
+    const ref = `mmaudio:${domain}:${id}`
+    const p = protectedAudioPaths(ref)
+    return { ref, file: p.file, metadata: p.metadata }
+  })
   return store
 }
 
@@ -181,7 +215,7 @@ function registerRecordingIpc(handle: Handle): void {
   const obj = (v: unknown): Record<string, unknown> => (typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : {})
   // Whether the record controls may be shown. Does not start the engine.
   handle('audio:rec:available', () => ({ ok: true, available: enabled() }))
-  // Recovery of takes that did not end normally (crash, power failure, lock). Offered, never merged or deleted without a choice.
+  // Interrupted takes and completed raw fallbacks without proven durable placement. Never merged/deleted without a choice.
   handle('audio:rec:recoverable', async () => {
     if (!enabled()) return { ok: false, error: NOT_ENABLED.error }
     const takes = await recordingStore().scan()
@@ -193,7 +227,8 @@ function registerRecordingIpc(handle: Handle): void {
         seconds: t.journal && t.journal.sampleRate > 0 ? Math.max(0, ...t.tracks.map((x) => x.frames)) / t.journal.sampleRate : null,
         tracks: t.tracks.map((x) => ({ frames: x.frames, damaged: x.damagedBytes > 0 })),
         problems: t.problems,
-        locked: t.locked
+        locked: t.locked,
+        placementPending: t.journal?.state === 'stopped' && t.journal.needsPlacement === true
       }))
     }
   })
@@ -237,6 +272,88 @@ function registerRecordingIpc(handle: Handle): void {
 }
 
 export function registerAudioIpc(handle: Handle): void {
+  const midiService = async () => {
+    const k = musicAudioService()
+    if ('error' in k) throw new Error(k.error)
+    if (!(await k.svc.ensureStarted())) throw new Error('The audio engine is unavailable.')
+    return k.svc
+  }
+  const midiWrap = (run: () => Promise<unknown>) => async () => { try { return await run() } catch (e) { return { ok: false, error: (e as Error).message } } }
+  handle('audio:midi:setup', midiWrap(async () => {
+    const svc = await midiService()
+    const reply = await svc.request({ type: 'midiDevices' })
+    if (!reply.ok) return { ok: false, error: reply.error }
+    const devices = validateMidiDevices(reply.result)
+    if (!devices) return { ok: false, error: 'The MIDI device list could not be read safely.' }
+    const saved = await readAppJson<Record<string, unknown>>('midi-devices') ?? { formatVersion: 1, inputs: [], outputs: [] }
+    const selection = resolveMidiSelection(saved, devices)
+    if (!selection || saved.formatVersion !== 1) return { ok: false, error: 'Saved MIDI preferences are invalid or from an unsupported format. They have been kept unchanged.' }
+    selectedInputs = Array.isArray(saved['inputs']) ? [...saved['inputs']] : []
+    const state = await svc.request({ type: 'midiInputState' })
+    if (!state.ok) return { ok: false, error: state.error }
+    const parsed = parseMidiInputState(state.result)
+    const outputReply = await svc.request({ type: 'midiOutputState' })
+    const outputState = outputReply.ok ? parseMidiOutputState(outputReply.result) : null
+    return parsed && outputState ? { ok: true, devices, saved, selection, state: parsed, outputState } : { ok: false, error: 'The MIDI device state could not be read safely.' }
+  }))
+  const selectMidi = async (ids: unknown, remember: boolean) => {
+    if (!validMidiInputIds(ids)) return { ok: false, error: 'The MIDI input selection is invalid.' }
+    const svc = await midiService()
+    return withIdleRecording(async () => {
+      const saved = await readAppJson<Record<string, unknown>>('midi-devices') ?? { formatVersion: 1, inputs: [], outputs: [] }
+      if (saved.formatVersion !== 1 || !resolveMidiSelection(saved, { inputs: [], outputs: [] })) return { ok: false, error: 'The saved MIDI format is unsupported or invalid and has been kept unchanged.' }
+      const reply = await svc.request({ type: 'midiInputSelect', ids })
+      // Remember explicit intent even when hardware is absent; never choose a substitute.
+      if (remember) await writeAppJson('midi-devices', { ...saved, formatVersion: 1, writerVersion: app.getVersion(), inputs: ids })
+      if (!reply.ok) return { ok: false, error: reply.error }
+      const state = parseMidiInputState(reply.result)
+      if (state) selectedInputs = [...ids]
+      return state ? { ok: true, state } : { ok: false, error: 'The MIDI input state could not be read safely.' }
+    })
+  }
+  handle('audio:midi:selectInputs', async (_e, ids: unknown) => { try { return await selectMidi(ids, true) } catch (e) { return { ok: false, error: (e as Error).message } } })
+  handle('audio:midi:disconnectInputs', midiWrap(() => selectMidi([], false)))
+  const selectOutputs = async (ids: unknown, remember: boolean) => {
+    if (!validMidiInputIds(ids)) return { ok: false, error: 'The MIDI output selection is invalid.' }
+    const svc = await midiService()
+    return withIdleRecording(async () => {
+      const saved = await readAppJson<Record<string, unknown>>('midi-devices') ?? { formatVersion: 1, inputs: [], outputs: [] }
+      if (saved.formatVersion !== 1 || !resolveMidiSelection(saved, { inputs: [], outputs: [] })) return { ok: false, error: 'The saved MIDI format is unsupported or invalid and has been kept unchanged.' }
+      const reply = await svc.request({ type: 'midiOutputSelect', ids })
+      if (remember) await writeAppJson('midi-devices', { ...saved, formatVersion: 1, writerVersion: app.getVersion(), outputs: ids })
+      if (!reply.ok) return { ok: false, error: reply.error }
+      const state = parseMidiOutputState(reply.result)
+      return state ? { ok: true, state } : { ok: false, error: 'The MIDI output state could not be read safely.' }
+    })
+  }
+  handle('audio:midi:selectOutputs', async (_e, ids: unknown) => { try { return await selectOutputs(ids, true) } catch (e) { return { ok: false, error: (e as Error).message } } })
+  handle('audio:midi:disconnectOutputs', midiWrap(() => selectOutputs([], false)))
+  handle('audio:midi:outputState', midiWrap(async () => {
+    const reply = await (await midiService()).request({ type: 'midiOutputState' })
+    if (!reply.ok) return { ok: false, error: reply.error }
+    const state = parseMidiOutputState(reply.result)
+    return state ? { ok: true, state } : { ok: false, error: 'The MIDI output state could not be read safely.' }
+  }))
+  handle('audio:midi:inputState', midiWrap(async () => {
+    const svc = await midiService(), reply = await svc.request({ type: 'midiInputState' })
+    if (!reply.ok) return { ok: false, error: reply.error }
+    const state = parseMidiInputState(reply.result)
+    return state ? { ok: true, state } : { ok: false, error: 'The MIDI input state could not be read safely.' }
+  }))
+  handle('audio:midi:debugInput', async (_e, messages: number[][]) => {
+    if (!testHooks()) return { ok: false, error: 'Not available.' }
+    try { return await (await midiService()).request({ type: 'midiInputInject', deviceId: 'mm-test-midi-input', messages }) }
+    catch (e) { return { ok: false, error: (e as Error).message } }
+  })
+  handle('audio:midi:devices', async () => {
+    const k = musicAudioService()
+    if ('error' in k) return { ok: false, error: k.error }
+    if (!(await k.svc.ensureStarted())) return { ok: false, error: 'The audio engine is unavailable.' }
+    const reply = await k.svc.request({ type: 'midiDevices' })
+    if (!reply.ok) return { ok: false, error: reply.error }
+    const devices = validateMidiDevices(reply.result)
+    return devices ? { ok: true, devices } : { ok: false, error: 'The MIDI device list could not be read safely.' }
+  })
   registerRecordingIpc(handle)
   const wrap = (fn: (c: DeviceController, ...a: unknown[]) => Promise<unknown> | unknown) => async (_e: unknown, ...a: unknown[]): Promise<unknown> => {
     const k = controller()

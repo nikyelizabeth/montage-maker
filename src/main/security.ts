@@ -44,6 +44,7 @@ import {
 } from '../shared/securityPolicy'
 import { checkVerifier, makeVerifier, type Verifier } from './kdf'
 import { dataDir, now } from './platform'
+import { flushMidiBeforeRevocation, hasMidiFlusher, revokeMidiNow } from './midiLockFlush'
 import {
   addPending,
   append,
@@ -96,8 +97,10 @@ export interface SecurityHooks {
   onWipe: (scope: WipeScope) => Promise<void>
   encryptAll: (key: Buffer) => Promise<void>
   decryptAll: (key: Buffer) => Promise<void>
-  /** Called while the key is still held, before it is dropped (windows other than the editor close here). */
-  beforeLock?: () => void
+  /** Ordinary access is already denied. Trusted main may synchronously copy this borrowed key only
+   * for the existing recording writer's final encrypted flush; it is zeroed immediately after this hook.
+   * Never expose it to IPC, retain the reference, or use it to start work/unlock another domain. */
+  beforeLock?: (recordingFlushKey: Buffer | null) => void
   /** The PIN/password lock is about to be removed (its key is destroyed): re-seal anything bound to the key. */
   beforeLockRemoved?: () => Promise<void>
   /** A decoy session starts or ends: the window must start from nothing (its memory may hold the other side's data). */
@@ -143,6 +146,9 @@ let needsNewSecret = false
 let decoy = false
 /** Counts locks, so an unlock that was still working when one arrived does not leave the app open. */
 let lockSeq = 0
+let unlockSeq = 0
+/** Changes on every lock and every unlock: a MIDI take granted in one epoch fails closed in any other (DAW-D3). */
+export const lockEpoch = (): number => lockSeq + unlockSeq
 let lastActivity = now()
 /** In-session checks (Security page, section locks, Browser reveal) have their own delay and never disable the PIN or wipe. */
 let authFailures = 0
@@ -307,7 +313,7 @@ export function initSecurity(h: SecurityHooks): void {
   locked = hasLock()
   idleTimer = setInterval(() => {
     const idle = vault.options.idleMinutes
-    if (!locked && hasLock() && idle > 0 && now() - lastActivity > idle * 60_000) lock('auto-lock')
+    if (!locked && hasLock() && idle > 0 && now() - lastActivity > idle * 60_000) void lockAfterFlush('auto-lock')
   }, 5_000)
   idleTimer.unref?.()
 }
@@ -348,14 +354,28 @@ export function lock(why: 'lock' | 'auto-lock' | 'sleep-lock' = 'lock'): void {
   lockSeq++
   logEvent(why)
   locked = true
-  hooks?.beforeLock?.()
-  forgetKey()
-  sectionOpen.clear()
-  closeNow = false
-  sessionAlert = null
-  vault.access.lockedAt = now()
-  void serial(() => persist()).catch(() => {})
-  emit()
+  revokeMidiNow() // synchronous fail-closed: any immediate lock stops MIDI sealing before the key goes (Option A, no flush here)
+  try { hooks?.beforeLock?.(dataKey) }
+  finally {
+    // A failing trusted cleanup hook must not retain the borrowed/live key or skip locked-state delivery.
+    forgetKey()
+    sectionOpen.clear()
+    closeNow = false
+    sessionAlert = null
+    vault.access.lockedAt = now()
+    void serial(() => persist()).catch(() => {})
+    emit()
+  }
+}
+
+let pendingLock: Promise<void> | null = null
+/** Intentional lock (lock button, idle auto-lock): bounded MIDI flush (<= 250 ms) while the key is still held, then lock().
+ * Single flight; with no MIDI take running it locks synchronously exactly like lock(). Crash/sleep paths call lock() directly. */
+export function lockAfterFlush(why: 'lock' | 'auto-lock' = 'lock'): Promise<void> {
+  if (pendingLock) return pendingLock
+  if (!hasMidiFlusher() || !hasLock() || locked) { lock(why); return Promise.resolve() }
+  pendingLock = flushMidiBeforeRevocation().then(() => undefined, () => undefined).finally(() => { pendingLock = null; lock(why) })
+  return pendingLock
 }
 
 export function noteActivity(): void {
@@ -592,6 +612,7 @@ async function completeUnlock(key: Buffer, method: UnlockMethod, secret: string,
   closeNow = closeDue(vault.projectClose, vault.access.lockedAt, t)
   dataKey = key
   locked = false
+  unlockSeq++
   needsNewSecret = method === 'recovery' || method === 'questions'
   lastActivity = t
   authFailures = 0

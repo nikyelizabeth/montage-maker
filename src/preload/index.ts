@@ -1,4 +1,5 @@
 import type { BackgroundState } from '../shared/background'
+import type { ProjectAdoption, ProjectAdoptionReply } from '../shared/projectLifetime'
 import type { CloudAskResult, CloudConfig, CloudStatus } from '../shared/assistant/cloud'
 import type { ChangeStatus, ChatExchange, ChatProject, ChatSummary, OpenChat } from '../shared/assistant/chats'
 import type { PresetApplyResult, PresetListResult, WorkspacePreset } from '../shared/workspacePreset'
@@ -110,7 +111,15 @@ const api = {
     get: (): Promise<Appearance> => ipcRenderer.invoke('appearance:get'),
     onChanged: (cb: (a: Appearance) => void): (() => void) => listen('appearance:changed', cb)
   },
-  /** The editor window's chrome: static facts, fullscreen toggle (F11 / Exit fullscreen) and state changes. */
+  /** Crash diagnostics (PQ-1): non-null once per launch when the previous run did not quit cleanly. */
+  diagnostics: {
+    previousRun: (): Promise<{ endedUncleanly: true; startedAt: string } | null> => ipcRenderer.invoke('diagnostics:previousRun'),
+    /** Exact contents of the report (names, sizes, text) for review before saving. */
+    bundlePreview: (): Promise<{ name: string; bytes: number; text?: string; binary: boolean }[]> => ipcRenderer.invoke('diagnostics:bundlePreview'),
+    /** Asks where to save the previewed report as a .zip; null if cancelled. */
+    bundleSave: (): Promise<string | null> => ipcRenderer.invoke('diagnostics:bundleSave')
+  },
+  /** The editor window's chrome:static facts, fullscreen toggle (F11 / Exit fullscreen) and state changes. */
   window: {
     info: (): Promise<WindowInfo> => ipcRenderer.invoke('window:info'),
     toggleFullscreen: (): Promise<boolean> => ipcRenderer.invoke('window:fullscreen'),
@@ -166,8 +175,14 @@ const api = {
     ipcRenderer.invoke('project:save', p, opts),
   openProject: (): Promise<OpenedProject | LockedProjectFile | null> => ipcRenderer.invoke('project:open'),
   openRecent: (file: string): Promise<OpenedProject | LockedProjectFile | { error: string; gone?: boolean }> => ipcRenderer.invoke('project:openRecent', file),
+  listBackups: (file: string): Promise<{ name: string; time: number; bytes: number; sealed: boolean }[] | { error: string }> =>
+    ipcRenderer.invoke('project:listBackups', file),
+  restoreBackup: (file: string, name: string): Promise<{ filePath: string } | { error: string }> =>
+    ipcRenderer.invoke('project:restoreBackup', file, name),
   /** Projects with their own password. */
   project: {
+    /** Ephemeral document adoption only; conveys no media/key access or MIDI recording enablement. */
+    adopt: (request: ProjectAdoption): Promise<ProjectAdoptionReply> => ipcRenderer.invoke('project:adopt', request),
     audioOriginals: (domain: string | null): Promise<{ source: string; ref: string; hash: string; removedAt?: number }[]> => ipcRenderer.invoke('audio:protection:originals', domain),
     audioMigrationFailure: (domain: string | null): Promise<string | null> => ipcRenderer.invoke('audio:protection:failure', domain),
     pendingAudioProjects: (domain: string | null): Promise<number> => ipcRenderer.invoke('audio:protection:pending', domain),
@@ -596,6 +611,19 @@ const api = {
 
   /** Audio device setup (DAW-B2, editor only, refused unless the Music Studio flag or the test hooks are on). Every reply is `{ ok, ... }`. */
   audio: {
+    /** Explicit MIDI discovery only; no port is opened and recording is never started. */
+    midi: {
+      devices: (): Promise<unknown> => ipcRenderer.invoke('audio:midi:devices'),
+      setup: (): Promise<unknown> => ipcRenderer.invoke('audio:midi:setup'),
+      selectInputs: (ids: string[]): Promise<unknown> => ipcRenderer.invoke('audio:midi:selectInputs', ids),
+      selectOutputs: (ids: string[]): Promise<unknown> => ipcRenderer.invoke('audio:midi:selectOutputs', ids),
+      disconnectOutputs: (): Promise<unknown> => ipcRenderer.invoke('audio:midi:disconnectOutputs'),
+      outputState: (): Promise<unknown> => ipcRenderer.invoke('audio:midi:outputState'),
+      disconnectInputs: (): Promise<unknown> => ipcRenderer.invoke('audio:midi:disconnectInputs'),
+      inputState: (): Promise<unknown> => ipcRenderer.invoke('audio:midi:inputState'),
+      /** Isolated test hook only; never injects into a real hardware input. */
+      debugInput: (messages: number[][]): Promise<unknown> => ipcRenderer.invoke('audio:midi:debugInput', messages)
+    },
     backends: (): Promise<unknown> => ipcRenderer.invoke('audio:backends'),
     devices: (backend: string, refresh?: boolean): Promise<unknown> => ipcRenderer.invoke('audio:devices', backend, refresh === true),
     open: (choice: unknown): Promise<unknown> => ipcRenderer.invoke('audio:open', choice),
@@ -621,8 +649,12 @@ const api = {
       peaks: (ref: string, mediaId: string, channels: number, sampleRate: number): Promise<unknown> => ipcRenderer.invoke('audio:playback:peaks', ref, mediaId, channels, sampleRate),
       transport: (action: unknown): Promise<unknown> => ipcRenderer.invoke('audio:transport', action),
       setReports: (hz: number): Promise<unknown> => ipcRenderer.invoke('audio:transportReports', hz),
-      onTransportState: (cb: (s: unknown) => void): (() => void) => listen('audio:transportState', cb)
+      onTransportState: (cb: (s: unknown) => void): (() => void) => listen('audio:transportState', cb),
+      /** The built-in instrument failed while playing (the transport was stopped): `{ message }`. */
+      onInstrumentNotice: (cb: (n: unknown) => void): (() => void) => listen('audio:instrument:notice', cb)
     },
+    /** MIDI take intents (DAW-D3 cp1c). Track ids only; main resolves routes, tempo, project and protection. Editor window only. */
+    midiCapture: (request: unknown): Promise<unknown> => ipcRenderer.invoke('midi:capture', request),
     /** Input recording (DAW-C2b). `available` is false in a normal build until the capture sink exists (DAW-C5): then show no record controls. */
     rec: {
       available: (): Promise<unknown> => ipcRenderer.invoke('audio:rec:available'),
@@ -643,6 +675,10 @@ const api = {
     /** Offline WAV render (DAW-B8): a job in the Jobs list. Main asks for the file (save dialog). Reply `{ ok, id, file }`, `{ ok: false, cancelled: true }` or `{ ok: false, error }`. */
     render: {
       start: (section: unknown, refs: Record<string, string>, request: unknown): Promise<unknown> => ipcRenderer.invoke('audio:render:start', section, refs, request)
+    },
+    /** DAW-D9: freeze / bounce an instrument track into new audio. Reply `{ ok, made, bytes }` or `{ ok: false, error }`; the window applies `derivedCommands` (one undo). */
+    derive: {
+      instrumentBounce: (section: unknown, trackId: string, freeze: boolean): Promise<unknown> => ipcRenderer.invoke('audio:derive:instrumentBounce', section, trackId, freeze)
     }
   },
 

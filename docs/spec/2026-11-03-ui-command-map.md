@@ -4,6 +4,8 @@ Menu item -> registry id (`src/shared/commands.ts`) -> existing handler. Produce
 
 ## Registered ids (menu or local key)
 
+DAW-D4 piano-focus local handlers: `piano.addNote` (Insert), `piano.deleteNotes` (Delete), `piano.moveLeft` / `piano.moveRight` (Left/Right), `piano.pitchUp` / `piano.pitchDown` (Up/Down), `piano.shorten` / `piano.lengthen` (Shift Left/Right), `piano.selectAll` (Mod+A). The focused PianoRoll consumes these before Music transport/global listeners. Text inputs retain editing/navigation keys; global Undo/Redo remains shared. The `piano` scope is component-local only and never globally active; collisions within that scope and all global collisions remain checked.
+
 | Menu | Item | Id | Existing handler |
 |---|---|---|---|
 | File | New project | `file.new` | `App.newProject` (Ctrl+N) |
@@ -23,6 +25,7 @@ Menu item -> registry id (`src/shared/commands.ts`) -> existing handler. Produce
 | File | Save / Save as… | `file.save`, `file.saveAs` | `App.saveProject('save' \| 'saveAs')` (Ctrl+S, Ctrl+Shift+S) |
 | File | Rename… | `file.rename` | `setRenameAsk` (F2) |
 | File | Project cover… | `file.cover` | `openThumbnailDialog({ target: project })` |
+| File | Restore from backup… | `file.restoreBackup` | `RestoreBackupDialog` (lists rolling backups, restores as a new copy) |
 | File | Save unencrypted copy… | `file.saveUnencrypted` | `saveProject('plain')`, only when encrypted or protected |
 | File | Export… | `file.export` | `setRendering({ details: false })` (TopBar `onExport`) |
 | Edit | Undo / Redo | `edit.undo`, `edit.redo` | `store.undo` / `store.redo` (Ctrl+Z, Ctrl+Y, Ctrl+Shift+Z) |
@@ -59,6 +62,7 @@ Menu item -> registry id (`src/shared/commands.ts`) -> existing handler. Produce
 | Help | Tutorial | `help.tutorial` | `setShowTutorial` (F1) |
 | Help | Setup… | `help.setup` | `setShowSetup` |
 | Help | Check for updates / About and updates… | `help.checkUpdates`, `help.about` | `updates.check` + `setShowUpdates`; `setShowUpdates` |
+| Help | Report a problem… | `help.reportProblem` | `setShowReportProblem` (review-then-save local diagnostics zip; nothing uploaded) |
 
 Local keys (`local: true`: the component keeps the key binding, no global shortcut). Since H6 the component also registers the handler while it is mounted, so the menu row exists only while that panel is on screen: `preview.playPause`, `preview.stepBack`, `preview.stepForward`, `playback.stop`, `playback.reverse`, `playback.slower`, `playback.faster`, `playback.normal` (PreviewPlayer, the same engine calls as `TransportBar`), `timeline.split`, `timeline.bladeSelected` (Ctrl+K), `timeline.bladeAll` (Ctrl+Shift+K: every clip under the playhead, one undo step), `timeline.bladeTool` (C: click a clip to split it), `timeline.selectRight`, `timeline.selectLeft`, `timeline.selectRightRow`, `timeline.selectLeftRow` (select from the playhead, all panels or the selected clip's panel), `timeline.delete`, `timeline.duplicate`, `timeline.selectAll` (TimelineView `editKey`, the same function the keys use; no-op when the timeline is not editable), `timeline.copyAttributes` (Ctrl+Alt+C) and `timeline.pasteAttributes` (Ctrl+Alt+V; Paste Attributes, ED-PA: copy the selected clip, then choose attributes for the selected clips; one op `attributes.paste`, one undo step), `timeline.zoomIn`, `timeline.zoomOut`, `timeline.zoomFit` (TimelineView), `timeline.addKeyframe` (K, TimelineView: a keyframe at the playhead for the last edited property of the selected clip or music), `timeline.addMarker` (M), `timeline.nextMarker` (Alt+Shift+Right), `timeline.prevMarker` (Alt+Shift+Left; plain Alt+Arrow still moves the selected scene), `timeline.markers` (TimelineView: project timeline markers, K10; the list panel opens from the menu).
 

@@ -600,6 +600,8 @@ export interface AppSettings {
     /** Offered when importing into the Library; nothing in them is imported until you choose to. */
     favorites?: string[]
   }
+  /** Rolling project backups to keep (1-50); unset means 10. */
+  backupKeep?: number
   /** New projects ask for a password of their own. */
   protectNewProjects?: boolean
   /** What a new export does when its file exists; unset adds a number. */
@@ -663,6 +665,8 @@ export interface Project {
    * over the file. Older versions ignore it.
    */
   requires?: string[]
+  /** App version that last saved the file (stamped by the main process on every save, PQ-2); informational, never gates anything. */
+  writerVersion?: string
   /** DERIVED description of the content (`shared/projectKind.ts`), recomputed on load and save; never gates anything. Absent means video. */
   kinds?: ProjectKind[]
   /**

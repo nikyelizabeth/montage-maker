@@ -74,6 +74,8 @@ import { AudioDeviceSetup } from './components/music/AudioDeviceSetup'
 import { availableModes, parseWorkspaceMode, studioWindowPlan, switchStudioLayouts, workspaceView, type WorkspaceMode } from '../../shared/workspaceMode'
 import { StudioNotice } from './components/StudioNotice'
 import { AudioOriginalsNotice } from './components/AudioOriginalsNotice'
+import { CrashNotice } from './components/CrashNotice'
+import { DiagnosticsReportDialog } from './components/DiagnosticsReportDialog'
 import { sourcesOf } from '../../shared/music/sources'
 import { isProtectedAudioRef } from '../../shared/protectedAudio'
 import type { MenuItem } from './components/Menu'
@@ -91,6 +93,7 @@ import { UpdatesDialog } from './components/UpdatesDialog'
 import { UpdateNotice } from './components/UpdateNotice'
 import { InstallUpdateFlow, type ProjectInfo, type SaveOutcome } from './components/InstallUpdateFlow'
 import { PreferencesDialog } from './components/PreferencesDialog'
+import { backupPolicyFor } from '../../shared/backupPolicy'
 import { SetupIntro, SetupWizard } from './components/SetupWizard'
 import { TutorialPanel } from './help/TutorialPanel'
 import { AssistantPanel } from './components/AssistantPanel'
@@ -133,6 +136,7 @@ import {
   RemoveProjectPasswordDialog
 } from './components/ProjectProtection'
 import { displayTitle } from '../../shared/titles'
+import { startProjectLifetime } from './store/projectLifetime'
 import { projectNameOf, projectNameProblem, renamedRecent } from '../../shared/projectName'
 import { setMixerOpen, useMixerOpen } from './store/mixer'
 import { setAdvancedMode } from './store/editorMode'
@@ -158,6 +162,7 @@ import { startMonitorFeed, useOpenMonitors } from './store/monitors'
 import { clampMaxMonitors, nextMaxMonitors } from '../../shared/monitors'
 import { startWorkspaceState, useDetached } from './store/workspace'
 import { WorkspacePresetDialog } from './components/WorkspacePresetDialog'
+import { RestoreBackupDialog } from './components/RestoreBackupDialog'
 import { applyLayout, builtinPresets, layoutOf, type WorkspacePreset } from '../../shared/workspacePreset'
 import { mediaUrl, unloadProtectedMedia } from './util'
 
@@ -207,6 +212,7 @@ type UnlockAsk = { kind: 'session'; recovery: boolean } | { kind: 'file'; filePa
 export default function App(): React.JSX.Element {
   const [settings, setSettings] = useState<AppSettings | null>(null)
   const doc = store.useProjectState()
+  const documentSerial = store.getDocumentSerial()
   const project = doc.project
   useLibraryTitles()
   const { media, audio, panels } = project
@@ -266,9 +272,11 @@ export default function App(): React.JSX.Element {
   const [saving, setSaving] = useState(false)
   /** Bumped by Project ▾ → Rename…: the top bar opens the name for editing. */
   const [renameAsk, setRenameAsk] = useState(0)
+  const [backupAsk, setBackupAsk] = useState<string | null>(null)
   const [pending, setPending] = useState<{ action: string; run: () => void } | null>(null)
   const [showSignOut, setShowSignOut] = useState(false)
   const [showShortcuts, setShowShortcuts] = useState(false)
+  const [showReportProblem, setShowReportProblem] = useState(false)
   const [showSearch, setShowSearch] = useState(false)
   // Accounts: what the Home page's "Add account" does here, whether this is a guest session, and the pending request to open it.
   const [addMode, setAddMode] = useState<string | null>(null)
@@ -313,9 +321,16 @@ export default function App(): React.JSX.Element {
   // Pop-out windows (D3.4): which panels are detached; a loaded project closes the previous project's windows.
   useEffect(() => {
     const off = startWorkspaceState()
-    const offLoad = store.onLoad((p, filePath) => void window.api.workspace.projectLoaded(!!filePath || p.media.length > 0))
+    const offLifetime = startProjectLifetime()
+    const offLoad = store.onLoad((p, filePath) => {
+      void window.api.workspace.projectLoaded(!!filePath || p.media.length > 0)
+      // A new/opened/closed project ends any MIDI take: main bumps its project generation (DAW-D3 cp1c3). Failure is harmless.
+      // When it has settled, the music transport re-checks for finished takes of this project that were never placed.
+      void Promise.resolve(window.api.audio.midiCapture({ action: 'projectChanged' })).catch(() => undefined).then(() => window.dispatchEvent(new Event('mm:midi-project-changed')))
+    })
     return () => {
       off()
+      offLifetime()
       offLoad()
     }
   }, [])
@@ -806,7 +821,7 @@ export default function App(): React.JSX.Element {
     const id = doc.protection?.id ?? null
     const prev = shownProtection.current
     shownProtection.current = id
-    if (prev && prev !== id) void window.api.project.forget(prev)
+    if (prev && prev !== id) void window.api.project.forget(prev).catch(() => setNotice('The previous project key was kept because recording could not stop safely. Retain the recording for recovery.'))
   }, [doc.protection])
 
   const updatePanel = editPanel
@@ -1291,10 +1306,14 @@ export default function App(): React.JSX.Element {
   )
 
   /** Puts the protected project in the workspace; its autosave is sealed right away. */
-  const protectedNow = useCallback(async (record: DomainRecord | null) => {
-    store.setProtection(record)
+  const protectedNow = useCallback(async (record: DomainRecord | null, expectedSerial: number): Promise<boolean> => {
+    if (!store.setProtection(record, expectedSerial)) {
+      setNotice('The earlier project protection changed. The current project was left untouched; open the original project to check it.')
+      return false
+    }
     window.clearTimeout(sessionTimer.current)
-    await window.api.setSession(sessionOf(store.getState()))
+    try { await window.api.setSession(sessionOf(store.getState())); return true }
+    catch { setNotice('Project protection changed, but its autosave could not be confirmed. Keep the original project and save again before continuing.'); return false }
   }, [])
   const protectedAudioMappings = useCallback((originals: { source: string; ref: string; hash: string }[]) => {
     const current = store.getState()
@@ -1583,6 +1602,13 @@ export default function App(): React.JSX.Element {
     'file.saveAs': { run: () => void saveProject('saveAs') },
     'file.rename': { run: () => setRenameAsk((n) => n + 1) },
     'file.cover': { run: () => openThumbnailDialog({ target: { kind: 'project' } }) },
+    'file.restoreBackup': {
+      run: () => {
+        const f = store.getState().filePath
+        if (f) setBackupAsk(f)
+        else setNotice('Save the project first. Backups are made from saved projects.')
+      }
+    },
     'file.saveUnencrypted': { run: () => void saveProject('plain') },
     'file.export': { run: () => setRendering({ details: false }) },
     'project.unlock': { run: () => {
@@ -1656,6 +1682,7 @@ export default function App(): React.JSX.Element {
     'help.tutorial': { run: () => setShowTutorial(!showTutorial) },
     'help.setup': { run: () => setShowSetup(true) },
     'help.checkUpdates': { run: () => { void window.api.updates.check(); setShowUpdates(true) } },
+    'help.reportProblem': { run: () => setShowReportProblem(true) },
     'help.about': { run: () => setShowUpdates(true) }
   }
   const cmdCtx: CommandContext = {
@@ -2155,6 +2182,8 @@ export default function App(): React.JSX.Element {
           background={normalizeBackground(settings.background, !!security?.encrypted)}
           onBackground={(background) => patchSettings({ background })}
           encrypted={!!security?.encrypted}
+          backupKeep={backupPolicyFor(settings.backupKeep).keepLast}
+          onBackupKeep={(backupKeep) => patchSettings({ backupKeep })}
           onCloudEnabled={(enabled) => patchSettings({ ai: { ...settingsRef.current?.ai, cloud: { enabled } } })}
           onRestoreWorkspace={() => setUi((ui) => ({ ...ui, quick: DEFAULT_MODE_LAYOUT, advanced: DEFAULT_MODE_LAYOUT }))}
           onClose={() => setShowPrefs(false)}
@@ -2173,6 +2202,17 @@ export default function App(): React.JSX.Element {
         />
       )}
       {showSignOut && <SignOutDialog onClose={() => setShowSignOut(false)} />}
+      {backupAsk && unlocked && (
+        <RestoreBackupDialog
+          file={backupAsk}
+          onClose={() => setBackupAsk(null)}
+          onRestored={(restored) => {
+            setBackupAsk(null)
+            addRecent(restored)
+            setNotice(`Restored as a new copy: ${restored}. Open it from the recent list.`)
+          }}
+        />
+      )}
       {presetDialog && unlocked && (
         <WorkspacePresetDialog
           kind={presetDialog}
@@ -2312,17 +2352,20 @@ export default function App(): React.JSX.Element {
         <ProtectProjectDialog
           filePath={doc.filePath}
           external={new Set(externalSources(project).map((m) => m.path.toLowerCase())).size}
-          onProtected={(record) => protectedNow(record)}
+          onProtected={async (record) => { if (!await protectedNow(record, documentSerial)) throw new Error('Project protection could not be confirmed for this document. Keep the original project and check it before continuing.') }}
           onClose={() => setProjectDialog(null)}
         />
       )}
+      {unlocked && !security?.decoy && <CrashNotice />}
+      {showReportProblem && !security?.decoy && <DiagnosticsReportDialog title="Report a problem" onClose={() => setShowReportProblem(false)}
+        intro={<p>Build a diagnostics report from this computer's recent logs and settings. Review exactly what it contains, then save it as a .zip. Nothing is uploaded automatically.</p>} />}
       {unlocked && !security?.decoy && !projectLock && !projectDialog && (doc.protection || security?.encrypted) && <AudioOriginalsNotice key={doc.protection?.id ?? 'profile'} domain={doc.protection?.id ?? null} onMappings={protectedAudioMappings} />}
       {projectDialog === 'change' && doc.protection && (
         <ProjectPasswordDialog
           record={doc.protection}
           filePath={doc.filePath}
-          onChanged={(record) => {
-            void protectedNow(record)
+          onChanged={async (record) => {
+            if (!await protectedNow(record, documentSerial)) return
             setProjectDialog(null)
             setNotice('Project password changed.')
           }}
@@ -2330,7 +2373,7 @@ export default function App(): React.JSX.Element {
         />
       )}
       {projectDialog === 'recovery' && doc.protection && (
-        <ProjectRecoveryKeyDialog record={doc.protection} filePath={doc.filePath} onChanged={(record) => void protectedNow(record)} onClose={() => setProjectDialog(null)} />
+        <ProjectRecoveryKeyDialog record={doc.protection} filePath={doc.filePath} onChanged={(record) => void protectedNow(record, documentSerial)} onClose={() => setProjectDialog(null)} />
       )}
       {projectDialog === 'remove' && doc.protection && (
         <RemoveProjectPasswordDialog
@@ -2338,7 +2381,7 @@ export default function App(): React.JSX.Element {
           filePath={doc.filePath}
           appEncrypted={security.encrypted}
           onRemoved={async () => {
-            await protectedNow(null)
+            if (!await protectedNow(null, documentSerial)) return
             setProjectDialog(null)
             setNotice('The project no longer has its own password.')
           }}

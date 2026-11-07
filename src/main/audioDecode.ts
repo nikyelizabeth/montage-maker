@@ -116,6 +116,10 @@ export async function* decodeToStereo(o: DecodeOptions): AsyncGenerator<DecodedP
     return offset
   } finally {
     o.signal?.removeEventListener('abort', kill)
+    // Teardown ownership: do not return (gen.return(), abort, error) until the process has really closed. kill() is
+    // asynchronous; returning earlier let callers delete or reuse the input file while ffmpeg still held it open
+    // (Windows EPERM/EBUSY, QA-audio-lifecycle-reproduction). 'close' also fires after a spawn error.
     if (child.exitCode === null) child.kill()
+    await exited
   }
 }

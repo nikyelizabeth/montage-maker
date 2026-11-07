@@ -91,3 +91,33 @@ test('mix order puts every source before the bus it feeds', () => {
   assert.equal(order.length, s.tracks.length)
   for (const [from, to] of [['a', 'g1'], ['g1', 'g2'], ['g2', 'r']]) assert.ok(order.indexOf(from) < order.indexOf(to), `${from} before ${to}`)
 })
+
+// DAW-CARRY-2: sends are graph edges too: loops through sends and outputs are refused, and returns render after their senders.
+test('a send plus an output cannot close a loop; stored loops are corrupt', () => {
+  const send = { id: 's1', to: 'r', level: -6, post: true }
+  const s = run(base(), { op: 'setSend', trackId: 'g1', send }, { op: 'setOutput', id: 'a', to: 'g1' })
+  const r1 = applyMusicCommand(s, { op: 'setOutput', id: 'r', to: 'g1' })
+  assert.equal(r1.ok, false)
+  assert.match(r1.ok ? '' : r1.reason, /loop/)
+  const s2 = run(base(), { op: 'setOutput', id: 'r', to: 'g1' })
+  const r2 = applyMusicCommand(s2, { op: 'setSend', trackId: 'g1', send })
+  assert.equal(r2.ok, false)
+  assert.match(r2.ok ? '' : r2.reason, /loop/)
+  const raw = JSON.parse(JSON.stringify(s2))
+  raw.tracks.find((t: { id: string }) => t.id === 'g1').sends = [send]
+  assert.equal(readMusic(raw).status, 'corrupt')
+})
+
+test('mix order renders an aux return after every track that sends into it', () => {
+  const s = run(
+    base(),
+    { op: 'setSend', trackId: 'a', send: { id: 's1', to: 'r', level: 0, post: false } },
+    { op: 'setOutput', id: 'r', to: 'g2' },
+    { op: 'setOutput', id: 'g1', to: 'g2' }
+  )
+  const order = mixOrder(s)
+  assert.equal(order.length, s.tracks.length)
+  assert.ok(order.indexOf('a') < order.indexOf('r'))
+  assert.ok(order.indexOf('r') < order.indexOf('g2'))
+  assert.ok(order.indexOf('g1') < order.indexOf('g2'))
+})

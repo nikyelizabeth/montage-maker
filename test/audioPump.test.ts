@@ -258,6 +258,36 @@ test('sectionToGraph: gain, fades and source offset map from the music clip; non
   assert.equal(sectionToGraph(s, () => undefined).ok, true)
 })
 
+test('sectionToGraph: routing (bus, aux send, polarity, folder gain, mix order) maps into the graph', () => {
+  let s = emptyMusicSection(48000)
+  const apply = (c: Parameters<typeof applyMusicCommand>[1]): void => {
+    const r = applyMusicCommand(s, c)
+    assert.ok(r.ok, r.ok ? '' : r.reason)
+    if (r.ok) s = r.section
+  }
+  apply({ op: 'addTrack', id: 'bus1', name: 'Bus', type: 'bus' })
+  apply({ op: 'addTrack', id: 'ret', name: 'Ret', type: 'aux' })
+  apply({ op: 'addTrack', id: 'fold', name: 'Fold', type: 'folder' })
+  apply({ op: 'addTrack', id: 'a', name: 'A', type: 'audio' })
+  apply({ op: 'setOutput', id: 'a', to: 'bus1' })
+  apply({ op: 'setTrack', id: 'a', invert: true })
+  apply({ op: 'setTrack', id: 'fold', gainDb: -6 })
+  apply({ op: 'setParent', id: 'a', parent: 'fold' })
+  apply({ op: 'setSend', trackId: 'a', send: { id: 's1', to: 'ret', level: -6, post: true } })
+  const g = sectionToGraph(s, () => undefined)
+  assert.ok(g.ok, g.ok ? '' : g.error)
+  if (!g.ok) return
+  const ids = g.value.tracks.map((t) => t.id)
+  assert.ok(ids.indexOf('a') < ids.indexOf('bus1') && ids.indexOf('a') < ids.indexOf('ret'), `mix order ${ids.join(',')}`)
+  const a = g.value.tracks.find((t) => t.id === 'a')!
+  assert.equal(a.outputTo, 'bus1')
+  assert.equal(a.invert, true)
+  assert.ok(Math.abs((a.folderGain ?? 0) - 0.501187) < 1e-5)
+  assert.equal(a.sends?.[0]?.to, 'ret')
+  assert.equal(a.sends?.[0]?.post, true)
+  assert.equal(g.value.tracks.find((t) => t.id === 'fold')!.noOutput, true)
+})
+
 test('validateTransportRequest accepts the four actions and nothing else', () => {
   assert.deepEqual(validateTransportRequest({ action: 'play' }), { ok: true, value: { action: 'play' } })
   assert.deepEqual(validateTransportRequest({ action: 'locate', position: 480 }), { ok: true, value: { action: 'locate', position: 480 } })

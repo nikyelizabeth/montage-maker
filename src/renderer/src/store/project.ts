@@ -101,7 +101,7 @@ function clearHistory(): void {
 }
 
 /** `patches` take the previous project to the new one; leave them out when `patch.project` replaces it wholesale. */
-function emit(patch: Partial<ProjectState>, patches?: Patch[]): void {
+function emit(patch: Partial<ProjectState>, patches?: Patch[], boundary = false): void {
   state = {
     ...state,
     ...patch,
@@ -110,6 +110,7 @@ function emit(patch: Partial<ProjectState>, patches?: Patch[]): void {
     redoLabel: future.at(-1)?.label ?? null,
     revision: state.revision + 1
   }
+  if (boundary) documentBoundary() // State/serial are committed before any ordinary subscriber can act.
   for (const l of listeners) l()
   for (const l of deltaListeners) l(state, patch.project ? (patches ?? null) : [])
 }
@@ -169,6 +170,19 @@ export function mirror(s: { project: Project; filePath: string | null; name: str
 }
 
 const loadListeners = new Set<(project: Project, filePath: string | null) => void>()
+let documentSerial = 0
+export interface DocumentBoundary { serial: number; protectionId: string | null }
+const boundaryListeners = new Set<(boundary: DocumentBoundary) => void>()
+/** Ephemeral editor document lifetime; never persisted, replicated, or used as main-process authorization. */
+export const getDocumentSerial = (): number => documentSerial
+export function onDocumentBoundary(listener: (boundary: DocumentBoundary) => void): () => void {
+  boundaryListeners.add(listener)
+  return () => { boundaryListeners.delete(listener) }
+}
+function documentBoundary(): void {
+  const boundary = { serial: documentSerial, protectionId: state.protection?.id ?? null }
+  for (const listener of boundaryListeners) listener(boundary)
+}
 /** Called after a project is loaded (open, new, session restore): the editor closes the previous project's pop-outs. */
 export function onLoad(l: (project: Project, filePath: string | null) => void): () => void {
   loadListeners.add(l)
@@ -293,13 +307,18 @@ export function load(project: Project, filePath: string | null, dirty = false, p
   // Picks a file doesn't have saved yet are the ones it always showed (they follow from its seed).
   const picked = settlePicks({ ...project, arrangement: { ...project.arrangement, scenes: [] } }, project)
   switchExportDraft(filePath)
-  emit({ project: picked ? picked[0] : project, filePath, name: null, protection, ready: true })
+  documentSerial++
+  emit({ project: picked ? picked[0] : project, filePath, name: null, protection, ready: true }, undefined, true)
   for (const l of loadListeners) l(state.project, filePath)
 }
 
 /** A new password record (protect, change, recovery) or null (removed). Not an undoable edit. */
-export function setProtection(protection: DomainRecord | null): void {
-  emit({ protection })
+export function setProtection(protection: DomainRecord | null, expectedSerial?: number): boolean {
+  if (expectedSerial !== undefined && expectedSerial !== documentSerial) return false
+  const changed = (state.protection?.id ?? null) !== (protection?.id ?? null)
+  if (changed) documentSerial++
+  emit({ protection }, undefined, changed)
+  return true
 }
 
 /** `written` is the project that was saved; if it was edited meanwhile, only the file path is taken. */

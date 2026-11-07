@@ -2,6 +2,8 @@ import { app } from 'electron'
 import { existsSync } from 'node:fs'
 import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
+import { createHash } from 'node:crypto'
+import { DEFAULT_BACKUP_POLICY, planBackupRetention, type BackupEntry, type BackupPolicy } from '../shared/backupPolicy'
 import { writeAtomic } from './atomic'
 import { CUSTOM_THUMB_PREFIX } from '../shared/customThumb'
 import { decryptBuffer, encryptBuffer, isEncryptedBuffer, sealJson, unsealJson } from './crypto'
@@ -9,8 +11,8 @@ import { getDataKey, isEncrypted } from './security'
 import { isProtectedEnvelope } from './projectFile'
 
 /** App files stored as `<name>.json`, or `<name>.enc` while encryption is on. */
-export type AppFile = 'settings' | 'session' | 'metacache' | 'jobs' | 'hwcache' | 'benchmark' | 'perfhistory' | 'splitrates' | 'updates' | 'browser' | 'wspresets' | 'audiodevices'
-const APP_FILES: AppFile[] = ['settings', 'session', 'metacache', 'jobs', 'hwcache', 'benchmark', 'perfhistory', 'splitrates', 'updates', 'browser', 'wspresets', 'audiodevices']
+export type AppFile = 'settings' | 'session' | 'metacache' | 'jobs' | 'hwcache' | 'benchmark' | 'perfhistory' | 'splitrates' | 'updates' | 'browser' | 'wspresets' | 'audiodevices' | 'midi-devices'
+const APP_FILES: AppFile[] = ['settings', 'session', 'metacache', 'jobs', 'hwcache', 'benchmark', 'perfhistory', 'splitrates', 'updates', 'browser', 'wspresets', 'audiodevices', 'midi-devices']
 
 export const userDir = (): string => app.getPath('userData')
 export const thumbsDir = (): string => path.join(userDir(), 'thumbs')
@@ -102,9 +104,116 @@ async function writeBackup(buf: Buffer, label: string): Promise<string> {
   const sealed = isEncryptedBuffer(buf) ? buf : isEncrypted() ? encryptBuffer(requireKey(), buf) : null
   const out = path.join(backupsDir(), `${stamp}_${label}${sealed ? '.enc' : '.json'}`)
   await writeFile(out, sealed ?? buf)
-  const names = (await readdir(backupsDir())).sort()
+  // only the flat files are the legacy set; the rolling-backup folder is pruned by its own policy
+  const names: string[] = []
+  for (const n of (await readdir(backupsDir())).sort()) if ((await stat(path.join(backupsDir(), n)).catch(() => null))?.isFile()) names.push(n)
   for (const old of names.slice(0, Math.max(0, names.length - BACKUP_KEEP))) await rm(path.join(backupsDir(), old), { force: true })
   return out
+}
+
+/** Rolling project backups (PQ-2): `backups/rolling/<stamp>_<pathhash>.json|.enc`, never carrying the project's name. */
+export const rollingBackupsDir = (): string => path.join(backupsDir(), 'rolling')
+const ROLLING_MIN_GAP_MS = 5 * 60 * 1000
+
+const projectKey = (file: string): string => createHash('sha256').update(path.resolve(file).toLowerCase()).digest('hex').slice(0, 12)
+
+/**
+ * Copies the project file's current bytes (before they are overwritten) into the rolling set, then
+ * prunes that project's set with planBackupRetention. Skipped when the newest copy is under 5 minutes old,
+ * so frequent autosaves do not rotate real history out. Encrypted while encryption is on; protected
+ * project files are copied as is (already sealed). Best effort: never blocks a save.
+ */
+export async function rollingBackupProject(file: string, now = Date.now(), policy: BackupPolicy = DEFAULT_BACKUP_POLICY): Promise<string | null> {
+  try {
+    const buf = await readFile(file).catch(() => null)
+    if (!buf) return null
+    const dir = rollingBackupsDir()
+    await mkdir(dir, { recursive: true })
+    const key = projectKey(file)
+    const list = async (): Promise<BackupEntry[]> => {
+      const out: BackupEntry[] = []
+      for (const n of await readdir(dir)) {
+        if (!n.includes(`_${key}.`)) continue
+        const s = await stat(path.join(dir, n)).catch(() => null)
+        if (s?.isFile()) out.push({ name: n, time: s.mtimeMs, bytes: s.size })
+      }
+      return out
+    }
+    const before = await list()
+    if (before.some((e) => now - e.time < ROLLING_MIN_GAP_MS)) return null
+    const sealed = isEncryptedBuffer(buf) ? buf : isEncrypted() ? encryptBuffer(requireKey(), buf) : null
+    const out = path.join(dir, `${new Date(now).toISOString().replace(/[:.]/g, '-')}_${key}${sealed ? '.enc' : '.json'}`)
+    await writeFile(out, sealed ?? buf)
+    for (const e of planBackupRetention(await list(), now, policy).remove) await rm(path.join(dir, e.name), { force: true })
+    return out
+  } catch {
+    return null
+  }
+}
+
+/**
+ * When a project gets its own password, earlier PLAIN rolling copies of it are rewritten in place as
+ * sealed copies (`seal` returns the protected envelope; a value that is already sealed comes back as null).
+ * Copies are kept, never deleted; a copy that cannot be sealed makes the call throw so protecting fails
+ * loudly instead of leaving readable history behind. App-key (.enc) copies are left as they are.
+ */
+export async function sealPlainRollingBackups(file: string, seal: (value: unknown) => unknown | null): Promise<number> {
+  const dir = rollingBackupsDir()
+  const key = projectKey(file)
+  let sealed = 0, failed = 0
+  for (const n of await readdir(dir).catch(() => [] as string[])) {
+    if (!n.includes(`_${key}.`) || !n.endsWith('.json')) continue
+    const full = path.join(dir, n)
+    // One unreadable/corrupt copy must not leave the remaining plain copies readable: keep it untouched, seal the rest, report at the end.
+    try {
+      const buf = await readFile(full)
+      if (isEncryptedBuffer(buf)) continue
+      const next = seal(JSON.parse(buf.toString('utf8')))
+      if (next === null) continue
+      await writeAtomic(full, JSON.stringify(next, null, 2))
+      sealed++
+    } catch { failed++ }
+  }
+  if (failed > 0) throw new Error(`${failed} earlier backup cop${failed === 1 ? 'y' : 'ies'} could not be sealed and ${failed === 1 ? 'was' : 'were'} kept unchanged (corrupt or unreadable); ${sealed} sealed.`)
+  return sealed
+}
+
+export interface RollingBackupInfo { name: string; time: number; bytes: number; sealed: boolean }
+
+/** Lists the rolling backups of one project, newest first (name is an opaque file name, no project name). */
+export async function listRollingBackups(file: string): Promise<RollingBackupInfo[]> {
+  const dir = rollingBackupsDir()
+  const key = projectKey(file)
+  const out: RollingBackupInfo[] = []
+  for (const n of await readdir(dir).catch(() => [] as string[])) {
+    if (!n.includes(`_${key}.`)) continue
+    const s = await stat(path.join(dir, n)).catch(() => null)
+    if (s?.isFile()) out.push({ name: n, time: s.mtimeMs, bytes: s.size, sealed: n.endsWith('.enc') })
+  }
+  return out.sort((a, b) => b.time - a.time)
+}
+
+/**
+ * Restores a rolling backup as a NEW file beside the project; never overwrites anything. The bytes are
+ * copied verbatim, so a sealed backup stays sealed (no plaintext is ever written). Returns the new path.
+ */
+export async function restoreRollingBackupCopy(file: string, backupName: string): Promise<string> {
+  if (backupName !== path.basename(backupName) || !(await listRollingBackups(file)).some((b) => b.name === backupName)) {
+    throw new Error('That backup does not belong to this project.')
+  }
+  const buf = await readFile(path.join(rollingBackupsDir(), backupName))
+  const ext = path.extname(file)
+  const base = file.slice(0, file.length - ext.length)
+  for (let i = 1; i < 1000; i++) {
+    const target = `${base} (restored${i > 1 ? ` ${i}` : ''})${ext}`
+    try {
+      await writeFile(target, buf, { flag: 'wx' })
+      return target
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e
+    }
+  }
+  throw new Error('Too many restored copies already exist.')
 }
 
 export async function backupProjectFile(file: string): Promise<string | null> {

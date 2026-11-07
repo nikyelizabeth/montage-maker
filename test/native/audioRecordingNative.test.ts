@@ -3,6 +3,7 @@
 // sink (the crash-safe file capture is DAW-C5), and `recSinkRead` returns an FNV-1a hash of the float bits, which must equal the hash
 // of the expected signal computed here (bit exact). Run with `npm run test:native` after `npm run build:native`.
 import assert from 'node:assert/strict'
+import { PROTOCOL_VERSION } from '../../src/shared/audioProtocol'
 import { randomBytes } from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -12,11 +13,54 @@ import { RecordingSession } from '../../src/main/audioRecording'
 import { RecordingStore } from '../../src/main/recordingStore'
 import { AudioService, devServiceBinaryPath, nativeServiceOptions } from '../../src/main/audioService'
 import { nullInputSample, validateRecStatus, type AudioEvent } from '../../src/shared/audioProtocol'
+import { APP_DOMAIN } from '../../src/main/keyring'
+import { setDataDir, setSealer } from '../../src/main/platform'
+import { __resetForTests, __settled, getDataKey, initSecurity, lock as lockProfile, setPrimary, setEncrypted, unlock } from '../../src/main/security'
 
 const opts = nativeServiceOptions([devServiceBinaryPath(process.cwd())], fs.existsSync)
 const skip = opts ? false : 'native binary not built (npm run build:native)'
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 const make = (hooks: boolean) => new AudioService({ ...opts!, args: [...(opts!.args ?? []), ...(hooks ? ['--test-hooks'] : [])], startTimeoutMs: 15000, backoffBaseMs: 100, eventCoalesceMs: 5 })
+
+test('actual profile lock during delayed real native start reply drains encrypted backlog before service shutdown', { skip, timeout: 30000 }, async () => {
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'mm-native-pending-lock-')), temp=path.join(root,'temp')
+  fs.mkdirSync(temp)
+  const svc=new AudioService({...opts!,args:[...(opts!.args??[]),'--test-hooks','--stream-test-recording'],startTimeoutMs:15000,envExtra:{TEMP:temp,TMP:temp},maxRestarts:0})
+  const request=svc.request.bind(svc)
+  let session:RecordingSession|undefined,stopping:Promise<unknown>|undefined,borrowed:Buffer|null=null
+  let entered!:()=>void,release!:()=>void
+  const accepted=new Promise<void>(resolve=>{entered=resolve}),released=new Promise<void>(resolve=>{release=resolve})
+  setDataDir(root);setSealer({available:()=>true,seal:text=>Buffer.from('sealed:'+text),unseal:bytes=>bytes.toString().slice(7)});__resetForTests()
+  initSecurity({onChange:()=>{},onWipe:async()=>{},encryptAll:async()=>{},decryptAll:async()=>{},beforeLock:key=>{assert.equal(getDataKey(),null);borrowed=key;stopping=session!.safeStop('lock',{domain:APP_DOMAIN,key:key!}).finally(()=>svc.stop())}})
+  try {
+    assert.equal((await setPrimary('','password','native pending recording password')).ok,true)
+    assert.equal((await setEncrypted('native pending recording password',true)).ok,true)
+    assert.equal(await svc.ensureStarted(),true)
+    await req(svc,{type:'openNullDevice',sampleRate:48000,bufferFrames:256,manual:true});await req(svc,{type:'setNullInput',channels:2})
+    const store=new RecordingStore(path.join(root,'takes'),()=>({protected:true,domain:APP_DOMAIN,key:getDataKey}))
+    session=new RecordingSession(svc,{available:()=>true,capture:{store,sampleRate:()=>48000,mediaDir:path.join(root,'media')}})
+    await session.configure([[0,1]]);await session.setTrack(0,{armed:true})
+    svc.request=async message=>{
+      const reply=await request(message)
+      if(message.type==='recStart'&&reply.ok){assert.ok((await request({type:'advanceNull',frames:32000})).ok);await sleep(50);entered();await released}
+      return reply
+    }
+    const starting=session.start({play:false});await accepted
+    lockProfile();assert.ok(borrowed&&(borrowed as Buffer).every(byte=>byte===0));assert.equal(svc.status,'ready')
+    release();assert.equal((await starting).ok,false);await stopping
+    assert.equal(svc.status,'stopped');assert.equal(session.lastTake?.error,undefined)
+    assert.equal((await unlock('primary','native pending recording password')).ok,true)
+    const audio=await store.readTrack(session.lastTake!.id,0)
+    assert.equal(audio?.samples.length,64000)
+    for(let frame=0;frame<32000;frame++)for(let channel=0;channel<2;channel++)assert.equal(audio!.samples[frame*2+channel],nullInputSample(frame,channel))
+    const marker=Buffer.alloc(64);for(let n=0;n<8;n++)for(let channel=0;channel<2;channel++)marker.writeFloatLE(nullInputSample(1000+n,channel),(n*2+channel)*4)
+    const scan=(dir:string):void=>{for(const entry of fs.readdirSync(dir,{withFileTypes:true})){const file=path.join(dir,entry.name);assert.equal(entry.isSymbolicLink(),false);if(entry.isDirectory())scan(file);else assert.equal(fs.readFileSync(file).includes(marker),false)}}
+    scan(root)
+  } finally {
+    release();svc.request=request;await session?.safeStop('quit').catch(()=>{});await svc.stop();await __settled();__resetForTests();setSealer(null)
+    const resolved=path.resolve(root);assert.equal(path.dirname(resolved).toLowerCase(),path.resolve(os.tmpdir()).toLowerCase());assert.ok(path.basename(resolved).startsWith('mm-native-pending-lock-'));fs.rmSync(resolved,{recursive:true,force:true})
+  }
+})
 
 test('streaming test recording consumes pulled samples like production and keeps cumulative offsets', { skip }, async () => {
   const svc = new AudioService({ ...opts!, args: [...(opts!.args ?? []), '--test-hooks', '--stream-test-recording'], startTimeoutMs: 15000 })
@@ -69,7 +113,7 @@ async function withNull(bufferFrames: number, fn: (svc: AudioService) => Promise
   const svc = make(true)
   try {
     assert.equal(await svc.ensureStarted(), true)
-    assert.equal(svc.protocolVersion, 5)
+    assert.equal(svc.protocolVersion, PROTOCOL_VERSION)
     await req(svc, { type: 'openNullDevice', sampleRate: 48000, bufferFrames, manual: true })
     await req(svc, { type: 'setNullInput', channels: 3 })
     await fn(svc)
@@ -302,7 +346,10 @@ test('recording: DAW-C5 capture through RecordingSession and the crash-safe stor
           assert.equal(r.channels, inputs.length)
           assert.deepEqual(r.samples, expectedSamples(100_000, [...inputs]))
         }
-        assert.equal((await store.scan()).length, 0, 'a normal stop leaves nothing to recover')
+        const fallback=await store.scan()
+        assert.equal(fallback.length,1,'normal session stop retains a discoverable raw fallback until explicit recovery resolution')
+        assert.equal(fallback[0].journal?.state,'stopped');assert.equal(fallback[0].journal?.needsPlacement,true)
+        assert.equal(fallback[0].tracks[0].frames,100_000)
         if (protectedProfile) {
           const marker = Buffer.alloc(8)
           marker.writeFloatLE(nullInputSample(1000, 0), 0)

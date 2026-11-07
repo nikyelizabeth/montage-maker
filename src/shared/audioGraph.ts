@@ -38,7 +38,23 @@ export interface ClipSource {
 }
 const AUDIO_SOURCE_KEYS = ['handle', 'offset', 'loopFrames', 'gain', 'fadeIn', 'fadeOut', 'fadeInShape', 'fadeOutShape'] as const
 export interface GraphClip { id?: string; start: number; length: number; source: ClipSource }
-export interface GraphTrack { id: string; gain?: number; pan?: number; mute?: boolean; solo?: boolean; clips?: GraphClip[] }
+/** DAW-CARRY-2b: a send tap; `to` is a later track of the graph, `level` linear. */
+export interface GraphSend { to: string; level: number; post?: boolean }
+export interface GraphTrack {
+  id: string
+  gain?: number
+  pan?: number
+  mute?: boolean
+  solo?: boolean
+  clips?: GraphClip[]
+  /** Routing (DAW-CARRY-2b); tracks must be in mix order. `outputTo` absent = master; `noOutput` = folder (no own output). */
+  outputTo?: string
+  noOutput?: boolean
+  invert?: boolean
+  folderGain?: number
+  sends?: GraphSend[]
+}
+const MAX_SENDS_PER_TRACK = 16
 export interface GraphDescription { master?: number; tracks: GraphTrack[] }
 
 export type Checked<T> = { ok: true; value: T } | { ok: false; error: string }
@@ -62,10 +78,22 @@ export function validateGraphDescription(v: unknown): Checked<GraphDescription> 
   const seen = new Set<string>()
   let total = 0
   for (const t of tracks) {
-    if (!isPlain(t) || !onlyKeys(t, ['id', 'gain', 'pan', 'mute', 'solo', 'clips'])) return bad('bad track')
+    if (!isPlain(t) || !onlyKeys(t, ['id', 'gain', 'pan', 'mute', 'solo', 'clips', 'outputTo', 'noOutput', 'invert', 'folderGain', 'sends'])) return bad('bad track')
     if (!isValidId(t['id'])) return bad('bad track id')
     if (seen.has(t['id'])) return bad('duplicate track id')
     seen.add(t['id'])
+    if (t['outputTo'] !== undefined && !isValidId(t['outputTo'])) return bad('bad output target')
+    if (t['noOutput'] !== undefined && typeof t['noOutput'] !== 'boolean') return bad('bad noOutput flag')
+    if (t['invert'] !== undefined && typeof t['invert'] !== 'boolean') return bad('bad invert flag')
+    if (t['folderGain'] !== undefined && !inRange(t['folderGain'], 0, MAX_GAIN)) return bad('folder gain out of range')
+    if (t['sends'] !== undefined) {
+      if (!Array.isArray(t['sends']) || t['sends'].length > MAX_SENDS_PER_TRACK) return bad('bad or too many sends')
+      for (const sd of t['sends'] as unknown[]) {
+        if (!isPlain(sd) || !onlyKeys(sd, ['to', 'level', 'post']) || !isValidId(sd['to'])) return bad('bad send')
+        if (!inRange(sd['level'], 0, MAX_GAIN)) return bad('send level out of range')
+        if (sd['post'] !== undefined && typeof sd['post'] !== 'boolean') return bad('bad send post flag')
+      }
+    }
     if (t['gain'] !== undefined && !inRange(t['gain'], 0, MAX_GAIN)) return bad('gain out of range')
     if (t['pan'] !== undefined && !inRange(t['pan'], -1, 1)) return bad('pan out of range')
     if (t['mute'] !== undefined && typeof t['mute'] !== 'boolean') return bad('bad mute flag')
@@ -101,7 +129,11 @@ export function validateGraphDescription(v: unknown): Checked<GraphDescription> 
 // ---- building from a project's music section ----
 
 export interface MusicClipInput { id: string; startSample: number; lengthSamples: number; source: ClipSource }
-export interface MusicTrackInput { id: string; gain?: number; pan?: number; mute?: boolean; solo?: boolean; clips: MusicClipInput[] }
+export interface MusicTrackInput {
+  id: string; gain?: number; pan?: number; mute?: boolean; solo?: boolean; clips: MusicClipInput[]
+  /** Routing (DAW-CARRY-2b), passed through unchanged; absent fields keep the graph byte-equal to an unrouted one. */
+  outputTo?: string; noOutput?: boolean; invert?: boolean; folderGain?: number; sends?: GraphSend[]
+}
 /** What the music section of a project provides (DAW-B5 maps its model to this). Sample positions are at `sampleRate`. */
 export interface MusicSectionInput { sampleRate: number; masterGain?: number; tracks: MusicTrackInput[] }
 
@@ -119,6 +151,11 @@ export function buildGraphDescription(section: MusicSectionInput): Checked<Graph
     pan: r6(t.pan ?? 0),
     mute: t.mute === true,
     solo: t.solo === true,
+    ...(t.outputTo !== undefined ? { outputTo: t.outputTo } : {}),
+    ...(t.noOutput ? { noOutput: true } : {}),
+    ...(t.invert ? { invert: true } : {}),
+    ...(t.folderGain !== undefined ? { folderGain: r6(t.folderGain) } : {}),
+    ...(t.sends && t.sends.length > 0 ? { sends: t.sends.map((x) => ({ to: x.to, level: r6(x.level), post: x.post === true })) } : {}),
     clips: [...t.clips]
       .sort((a, b) => a.startSample - b.startSample || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
       .map((c) => ({
@@ -151,6 +188,14 @@ export function serializeGraph(g: GraphDescription): string {
       ? { kind: s.kind, handle: s.handle, offset: s.offset, loopFrames: s.loopFrames, gain: s.gain, fadeIn: s.fadeIn, fadeOut: s.fadeOut, fadeInShape: s.fadeInShape, fadeOutShape: s.fadeOutShape }
       : { kind: s.kind, freq: s.freq, amp: s.amp }
   const clip = (c: GraphClip): Record<string, unknown> => ({ id: c.id, start: c.start, length: c.length, source: src(c.source) })
-  const track = (t: GraphTrack): Record<string, unknown> => ({ id: t.id, gain: t.gain, pan: t.pan, mute: t.mute, solo: t.solo, clips: (t.clips ?? []).map(clip) })
+  // Routing keys are written only when present, so a graph without routing serialises exactly as before.
+  const track = (t: GraphTrack): Record<string, unknown> => ({
+    id: t.id, gain: t.gain, pan: t.pan, mute: t.mute, solo: t.solo, clips: (t.clips ?? []).map(clip),
+    ...(t.outputTo !== undefined ? { outputTo: t.outputTo } : {}),
+    ...(t.noOutput !== undefined ? { noOutput: t.noOutput } : {}),
+    ...(t.invert !== undefined ? { invert: t.invert } : {}),
+    ...(t.folderGain !== undefined ? { folderGain: t.folderGain } : {}),
+    ...(t.sends !== undefined ? { sends: t.sends.map((x) => ({ to: x.to, level: x.level, post: x.post })) } : {})
+  })
   return JSON.stringify({ master: g.master, tracks: g.tracks.map(track) })
 }
