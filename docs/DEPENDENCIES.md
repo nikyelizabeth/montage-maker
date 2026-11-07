@@ -33,6 +33,7 @@ Add a row each time the gate is run for a release. Advisories for Electron/FFmpe
 | 2026-11-06 | Baseline recorded; no dependency was upgraded in this step (refresh within current majors still to do: `npm outdated` was not runnable in the unattended session). |
 | 2026-11-06 | Agent: Codex. Public npm registry refresh: Electron 45.1.0 -> 45.2.3, Vite 8.3.5 -> 8.3.6, @vitejs/plugin-react 6.1.2 -> 6.2.1. All three remain MIT in both old/new lockfile metadata and registry responses; no licence changes or new packages. Integrity hashes committed in package-lock.json. |
 | 2026-11-06 | `deps:outdated` after refresh reports only @babel/parser 7.29.12 -> 8.1.0; major upgrade deferred to a separate planned upgrade. FFmpeg/sharp and other direct npm packages have no wanted update. JUCE stays 9.0.5. |
+| 2026-11-07 | Agent: Claude. Added devDependencies for accessibility tests (test-only, not packaged): `axe-core` (licence **MPL-2.0**, not MIT as the task assumed; unmodified, file-level copyleft, never bundled into the app, so no obligation on product code) and `jsdom` (MIT). `npm audit --omit=dev`: 0 vulnerabilities. |
 
 Refresh sources: [Electron 45.2.0](https://releases.electronjs.org/release/v45.2.0), [45.2.1](https://releases.electronjs.org/release/v45.2.1), [45.2.2](https://releases.electronjs.org/release/v45.2.2), [45.2.3](https://releases.electronjs.org/release/v45.2.3), [JUCE 9.0.5](https://github.com/juce-framework/JUCE/releases/tag/9.0.5), [minimatch advisory](https://github.com/advisories/GHSA-g3hv-75wg-m249).
 

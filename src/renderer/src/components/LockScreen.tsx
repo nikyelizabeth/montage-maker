@@ -247,6 +247,7 @@ function PrimaryUnlock({ state }: Props): React.JSX.Element {
             value={value}
             disabled={retryIn > 0}
             placeholder="Password"
+            aria-label="Password"
             title={retryIn > 0 ? `Wait ${retryIn}s before trying again` : 'Your app password. Press Enter to unlock'}
             onChange={(e) => {
               setValue(e.target.value)
@@ -263,7 +264,7 @@ function PrimaryUnlock({ state }: Props): React.JSX.Element {
           </button>
         </form>
       )}
-      <div className="lock-error">{retryIn > 0 ? `${error ?? ''} Try again in ${retryIn}s.` : (error ?? '')}</div>
+      <div className="lock-error" role="alert">{retryIn > 0 ? `${error ?? ''} Try again in ${retryIn}s.` : (error ?? '')}</div>
       {warning && <div className={`lock-warning ${state.policy.action === 'wipe' ? 'danger' : ''}`}>{warning}</div>}
     </div>
   )
@@ -334,7 +335,7 @@ function RecoveryForm(): React.JSX.Element {
           Unlock
         </button>
       </div>
-      <div className="lock-error">{message}</div>
+      <div className="lock-error" role="alert">{message}</div>
     </form>
   )
 }
@@ -373,7 +374,7 @@ function MasterForm(): React.JSX.Element {
       >
         Unlock
       </button>
-      <div className="lock-error full">{message}</div>
+      <div className="lock-error full" role="alert">{message}</div>
     </form>
     </div>
   )
@@ -417,7 +418,7 @@ function QuestionsForm({ prompts }: { prompts: string[] }): React.JSX.Element {
       >
         Unlock
       </button>
-      <div className="lock-error">{message}</div>
+      <div className="lock-error" role="alert">{message}</div>
     </form>
   )
 }
@@ -493,7 +494,7 @@ function ResetScreen({ state }: Props): React.JSX.Element {
           >
             Save and continue
           </button>
-          <div className="lock-error">{error ?? ''}</div>
+          <div className="lock-error" role="alert">{error ?? ''}</div>
         </form>
       </div>
     </div>

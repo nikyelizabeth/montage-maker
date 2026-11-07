@@ -18,10 +18,10 @@
     "ui:inventory": "node --import ./test/ts-hooks.mjs scripts/ui-audit/inventory.ts",
     "ui:tokens": "node --import ./test/ts-hooks.mjs scripts/ui-tokens.ts",
     "ui:audit": "node --import ./test/ts-hooks.mjs scripts/ui-audit/audit.ts",
-    "help:shot":"node scripts/copy-help-shot.mjs",
+    "help:shot": "node scripts/copy-help-shot.mjs",
     "build:native": "node scripts/build-native.mjs",
     "test:repeat": "node scripts/repeat-test.mjs",
-    "test:native":"node --import ./test/ts-hooks.mjs --test --test-timeout=60000 test/native/audioServiceNative.test.ts test/native/audioEngineNative.test.ts test/native/audioServiceV2.test.ts test/native/audioClipNative.test.ts test/native/audioPlaybackNative.test.ts test/native/audioBusyProtectedNative.test.ts",
+    "test:native": "node --import ./test/ts-hooks.mjs --test --test-timeout=60000 test/native/audioServiceNative.test.ts test/native/audioEngineNative.test.ts test/native/audioServiceV2.test.ts test/native/audioClipNative.test.ts test/native/audioPlaybackNative.test.ts test/native/audioBusyProtectedNative.test.ts",
     "test:rt": "native\\audio-service\\build\\Release\\mm-rt-test.exe",
     "soak:rt": "native\\audio-service\\build\\Release\\mm-rt-test.exe soak 60",
     "dist": "node scripts/dist.mjs dev",
@@ -31,9 +31,9 @@
     "docs:map:check": "node scripts/docs-map.mjs --check",
     "audit:release": "node scripts/audit-release.mjs",
     "sbom": "node scripts/sbom.mjs",
-    "bench:budgets":"node scripts/bench-budgets.mjs",
+    "bench:budgets": "node scripts/bench-budgets.mjs",
     "bench:distsize": "node scripts/bench/dist-size.mjs",
-    "bench:coldstart":"node scripts/bench/coldstart.mjs",
+    "bench:coldstart": "node scripts/bench/coldstart.mjs",
     "deps:outdated": "npm outdated --json || exit 0",
     "health:metrics": "node scripts/health/metrics.mjs",
     "health:check": "node scripts/health/check.mjs",
@@ -99,17 +99,20 @@
     "sharp": "^0.35.5"
   },
   "devDependencies": {
+    "@babel/parser": "7.29.12",
+    "@types/jsdom": "^30.0.0",
     "@types/node": "^26.6.6",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.2.1",
+    "axe-core": "^4.14.0",
     "electron": "^45.2.3",
     "electron-builder": "^26.18.0",
     "electron-vite": "^6.0.0",
+    "jsdom": "^31.0.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "typescript": "^7.0.2",
-    "vite": "^8.3.6",
-    "@babel/parser": "7.29.12"
+    "vite": "^8.3.6"
   }
 }

@@ -1,0 +1,178 @@
+// Keyboard walk (Tab / Shift+Tab / Esc / focus return) and axe-core checks over Home, name prompt, unlock and the shared Dialog.
+// jsdom has no Tab navigation, so the walk below moves focus in DOM order unless the component's own key handler prevented the default.
+import { test, afterEach, after } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { JSDOM } from 'jsdom'
+import { createElement as h, act, useState } from 'react'
+
+const dom = new JSDOM('<!doctype html><html lang="en"><head><title>Montage Mirage</title></head><body><main id="root"></main></body></html>', {
+  url: 'http://localhost/',
+  pretendToBeVisual: true,
+  runScripts: 'outside-only'
+})
+const g = globalThis as Record<string, unknown>
+for (const k of ['window', 'document', 'HTMLElement', 'Node', 'KeyboardEvent', 'MouseEvent', 'Event', 'getComputedStyle', 'MutationObserver']) {
+  Object.defineProperty(g, k, { value: (dom.window as unknown as Record<string, unknown>)[k], configurable: true, writable: true })
+}
+Object.defineProperty(g, 'navigator', { value: dom.window.navigator, configurable: true })
+g.IS_REACT_ACT_ENVIRONMENT = true
+// The unlock / profile screens read window.api only on user actions; this stub covers the mount-time calls.
+;(dom.window as unknown as Record<string, unknown>).api = { profile: { signOutInfo: async () => ({ available: false, guest: false }) } }
+
+const { createRoot } = await import('react-dom/client')
+const axe = (await import('axe-core')).default
+const { HomePage, NamePrompt, ProfileDialog } = await import('../src/renderer/src/components/HomePage')
+const { LockScreen } = await import('../src/renderer/src/components/LockScreen')
+const { Dialog } = await import('../src/renderer/src/ui/Dialog')
+const { Button } = await import('../src/renderer/src/ui/Button')
+
+const doc = dom.window.document
+const TABBABLE = 'a[href], button:not(:disabled), input:not(:disabled):not([type=hidden]), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])'
+
+let root: ReturnType<typeof createRoot>
+let host: HTMLElement
+function mount(node: React.ReactElement): void {
+  host = doc.createElement('div')
+  doc.body.appendChild(host)
+  root = createRoot(host)
+  act(() => root.render(node))
+}
+function unmount(): void {
+  act(() => root.unmount())
+  host.remove()
+}
+const active = (): Element | null => doc.activeElement
+const tabbables = (): HTMLElement[] => [...doc.body.querySelectorAll<HTMLElement>(TABBABLE)]
+
+/** Presses Tab or Shift+Tab: runs the component's handler, then (like a browser) moves focus in DOM order unless prevented. */
+function press(key: string, shift = false): boolean {
+  const target = (active() ?? doc.body) as HTMLElement
+  let prevented = false
+  act(() => {
+    const ev = new dom.window.KeyboardEvent('keydown', { key, shiftKey: shift, bubbles: true, cancelable: true })
+    target.dispatchEvent(ev)
+    prevented = ev.defaultPrevented
+  })
+  if (key === 'Tab' && !prevented) {
+    const list = tabbables()
+    const i = list.indexOf(active() as HTMLElement)
+    const next = shift ? list[(i <= 0 ? list.length : i) - 1] : list[(i + 1) % list.length]
+    act(() => next.focus())
+  }
+  return prevented
+}
+
+async function serious(): Promise<string[]> {
+  const res = await axe.run(doc.body, {
+    resultTypes: ['violations'],
+    // jsdom has no layout engine: colour contrast and region checks need a real browser (covered by the harness).
+    rules: { 'color-contrast': { enabled: false }, region: { enabled: false } }
+  })
+  return res.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => `${v.id}: ${v.nodes.map((n) => n.html.slice(0, 80)).join(' | ')}`)
+}
+
+const lockState = (mode: 'pin' | 'password') =>
+  ({
+    mode,
+    locked: true,
+    needsNewSecret: false,
+    hasMaster: true,
+    hasRecoveryKey: true,
+    questions: [],
+    attemptsLeft: null,
+    lockedOut: false,
+    passwordRequired: false,
+    policy: { action: 'wait', maxAttempts: 0 }
+  }) as never
+
+afterEach(() => {
+  // A failed test must not leak its DOM into the next one.
+  if (host?.isConnected) unmount()
+})
+after(() => dom.window.close())
+
+test('focus ring: a global :focus-visible outline exists and is not removed on buttons or inputs', () => {
+  const css = readFileSync(new URL('../src/renderer/src/styles.css', import.meta.url), 'utf8')
+  assert.match(css, /:focus-visible\s*\{\s*outline:\s*2px solid var\(--focus\)/)
+  assert.doesNotMatch(css, /(?:^|\n)\s*(?:button|input|select|textarea)\s*(?::focus)?\s*\{[^}]*outline:\s*(?:none|0)/)
+})
+
+test('Home: first tile has focus, Tab / Shift+Tab walk every control and wrap', async () => {
+  mount(h(HomePage, { name: 'Sam', hasLock: false, autoOpen: false, onOpen: () => {}, onAutoOpen: () => {}, addMode: 'new', onAddAccount: () => {} }))
+  const list = tabbables()
+  assert.equal(list.length, 3, 'user tile, add account, auto-open checkbox')
+  assert.equal(active(), list[0], 'the user tile has focus on open')
+  press('Tab')
+  assert.equal(active(), list[1])
+  press('Tab')
+  press('Tab')
+  assert.equal(active(), list[0], 'Tab wraps')
+  press('Tab', true)
+  assert.equal(active(), list[2], 'Shift+Tab goes back')
+  assert.deepEqual(await serious(), [])
+  unmount()
+})
+
+test('NamePrompt: name box focused, invalid state announced, axe clean', async () => {
+  mount(h(NamePrompt, { onSave: async () => null }))
+  assert.equal((active() as HTMLElement).getAttribute('aria-label'), 'Your name')
+  const dlg = doc.querySelector('[role=dialog]')
+  assert.ok(dlg?.getAttribute('aria-labelledby') && doc.getElementById(dlg.getAttribute('aria-labelledby') as string))
+  assert.deepEqual(await serious(), [])
+  unmount()
+})
+
+test('Unlock (PIN keypad and password): keys reachable by Tab, labelled, errors announced, axe clean', async () => {
+  mount(h(LockScreen, { state: lockState('pin'), name: 'Sam', onHome: () => {} }))
+  assert.ok(doc.querySelector('button[aria-label="Delete last digit"]') && doc.querySelector('button[aria-label="Unlock"]'))
+  assert.ok(tabbables().length >= 12)
+  assert.deepEqual(await serious(), [])
+  unmount()
+  mount(h(LockScreen, { state: lockState('password'), name: 'Sam', onHome: () => {} }))
+  assert.equal((active() as HTMLElement).getAttribute('type'), 'password', 'password box has focus')
+  const err = doc.querySelector('.lock-error')
+  assert.ok(err && (err.getAttribute('role') === 'alert' || err.getAttribute('aria-live')), 'the unlock error is a live region')
+  assert.deepEqual(await serious(), [])
+  unmount()
+})
+
+test('ProfileDialog: Escape closes', async () => {
+  let closed = 0
+  mount(h(ProfileDialog, { profile: { displayName: 'Sam', autoOpen: false } as never, hasLock: false, onSave: async () => null, onClose: () => closed++, onSignOut: () => {} }))
+  assert.equal((active() as HTMLElement).getAttribute('aria-label'), 'Your name')
+  // the handler is on the backdrop; the key event bubbles from the focused input
+  press('Escape')
+  assert.equal(closed, 1)
+  assert.deepEqual(await serious(), [])
+  unmount()
+})
+
+test('shared Dialog: focus moves in, Tab is trapped both ways, Esc closes, focus returns to the trigger', async () => {
+  function Host(): React.JSX.Element {
+    const [open, setOpen] = useState(false)
+    return h(
+      'div',
+      null,
+      h('button', { id: 'trigger', onClick: () => setOpen(true) }, 'Open'),
+      open ? h(Dialog, { title: 'Rename', onClose: () => setOpen(false), actions: h(Button, { onClick: () => setOpen(false) }, 'Done'), children: h('input', { 'aria-label': 'Name' }) }) : null
+    )
+  }
+  mount(h(Host))
+  const trigger = doc.getElementById('trigger') as HTMLElement
+  act(() => trigger.focus())
+  act(() => trigger.click())
+  const dlg = doc.querySelector('[role=dialog]') as HTMLElement
+  assert.ok(dlg.contains(active()), 'focus moved into the dialog')
+  const inside = [...dlg.querySelectorAll<HTMLElement>(TABBABLE)]
+  assert.equal(active(), inside[0])
+  press('Tab', true)
+  assert.equal(active(), inside[inside.length - 1], 'Shift+Tab from the first control wraps to the last')
+  press('Tab')
+  assert.equal(active(), inside[0], 'Tab from the last control wraps to the first')
+  assert.deepEqual(await serious(), [])
+  press('Escape')
+  assert.equal(doc.querySelector('[role=dialog]'), null, 'Esc closes')
+  assert.equal(active(), trigger, 'focus returns to the opener')
+  unmount()
+})
