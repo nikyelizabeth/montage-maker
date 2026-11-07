@@ -9,6 +9,7 @@ import { montageSections, type MontageCtx, type SectionDef } from './montageSect
 import { InspectorShell } from './InspectorShell'
 import { Section } from './Section'
 import { Splitter } from './Splitter'
+import { SPLIT_PRESETS, matchPreset, presetBottomHeight, type SplitPresetId } from '../../../shared/splitPresets'
 import type { InspectorPrefs } from '../../../shared/inspector'
 
 /** The Properties sections the Inspector can show, in their old order. */
@@ -204,7 +205,25 @@ export function AdvancedView({ detached, ctx, layout, onLayout, inspector, onIns
           folded('bottom')
         ) : (
           <>
-            {regionHead('bottom')}
+            {regionHead(
+              'bottom',
+              <select
+                className="split-preset"
+                aria-label="Preview and timeline split"
+                title="Choose how the window is shared between the preview and the timeline. You can also drag the divider."
+                value={matchPreset(shown.bottom, size.h, LIMITS.bottom[0], LIMITS.bottom[1]) ?? ''}
+                onChange={(e) => {
+                  if (e.target.value) onLayout({ bottom: presetBottomHeight(e.target.value as SplitPresetId, size.h, LIMITS.bottom[0], LIMITS.bottom[1]) })
+                }}
+              >
+                <option value="">Custom</option>
+                {SPLIT_PRESETS.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.label}
+                  </option>
+                ))}
+              </select>
+            )}
             <div className="region-body">{timeline}</div>
           </>
         )}
