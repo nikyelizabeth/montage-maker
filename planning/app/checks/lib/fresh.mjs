@@ -64,7 +64,8 @@ export async function startFresh(opts = {}) {
     for (const k of ['MM_ENABLE_LOCK', 'MM_PROFILES_TEST', 'MM_PROFILES_ROOT', 'MM_TEST_SAVEAS_PATH', 'MM_UPDATE_DEV_CHECK', 'MM_UPDATE_FEED_URL', 'MM_TEST_OPEN_PATH']) delete env[k]
     if (project) env.MM_TEST_OPEN_PATH = project
     Object.assign(env, opts.env ?? {}) // e.g. { MM_ENABLE_LOCK: '1' } to test the lock in an isolated run
-    const args = ['.', `--remote-debugging-port=${port}`, '--remote-debugging-address=127.0.0.1', ...(opts.args ?? [])] // opts.args e.g. Chromium no-throttle flags (harness only)
+    // opts.app: another build's app folder or app.asar run by this repo's Electron (the old-flow baseline of the click counter); default = this repo.
+    const args = [opts.app ?? '.', `--remote-debugging-port=${port}`, '--remote-debugging-address=127.0.0.1', ...(opts.args ?? [])] // opts.args e.g. Chromium no-throttle flags (harness only)
     child = spawn(electronExe(), args, { cwd: repo, env, stdio: ['ignore', 'pipe', 'pipe'] })
     const launched = child
     const capture = (bytes) => { if (child === launched) launchOutput = (launchOutput + String(bytes)).slice(-12000) }

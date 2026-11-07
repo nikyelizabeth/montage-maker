@@ -128,3 +128,28 @@ Same counter and method as section 8 (`ux-click-count.mjs`, 1280x800, Advanced m
 | 12 | Export | measured | 2 | Export button + confirm in the dialog (confirm not pressed) |
 
 Verdict: **the 25% fewer clicks target is missed / not demonstrated.** Measured: 4 of 12 (jobs 4, 5, 7, 12) plus 3 by definition. There is no old-flow measurement to compare against (the old flow is the same UI for these jobs; no job got shorter in this release), so no average can be computed. The gains of 1.6.8 are discoverability, not fewer clicks. Remaining work (jobs 6, 8, 9, 10, 11 scripted paths with a video fixture) is handed to queue/3435h1 ("Hand-off from video efficiency").
+
+## 10. Old flow vs current build, all 12 jobs (UX-video-efficiency-measure-c, 2026-11-07, Claude)
+
+Same counter (`planning/app/checks/ux-click-count.mjs`), same fixture (6 s 640x480 video with 440 Hz audio from lavfi, a 120 BPM click track, one image panel), same 1280x800 window, fresh isolated data each run. Old flow = the dev build `dist-dev/Montage Maker Dev 1.6.6 win-x64.zip` (built 2026-11-06 22:38 PT, before the 1.6.8 UI work; the 1.6.7 zip was rebuilt from current code and is not a baseline), extracted to `%TEMP%\mm-1.6.6-base` and run by this repo's Electron on its `app.asar` (unpackaged, so the test hooks work): `ux-click-count-old.mjs`. Results: `planning/app/shots/ux-click-count-results-old.json` (old) and `ux-click-count-results.json` (new).
+
+| Job | Name | Old (1.6.6) | New (develop) | Change |
+|---|---|---|---|---|
+| 1 | Import media | 3 (by definition) | 3 | 0% |
+| 2 | Add to timeline | 1 (by definition) | 1 | 0% |
+| 3 | Trim | 1 (by definition) | 1 | 0% |
+| 4 | Split | 2 | 2 | 0% |
+| 5 | Ripple delete | 2 | 2 | 0% |
+| 6 | Add transition | 5 | 5 | 0% |
+| 7 | Add title | 3 | 3 | 0% |
+| 8 | Keyframe | 3 | 3 | 0% |
+| 9 | Colour / filter | 3 (approximate) | 3 | 0% |
+| 10 | Fit to music | 2 | 2 | 0% |
+| 11 | Audio level | 4 | 4 | 0% |
+| 12 | Export | 2 | 2 | 0% |
+
+Verdict: **0% fewer clicks; the 25% target is missed.** Reasons per miss:
+- All jobs: the 1.6.6 build already had the same inspector structure (Effects tab, collapsed groups, Music section, header Export), so the 1.6.8 work reorganised and labelled it but did not shorten any path. Measured paths on both builds are identical.
+- Job 9: the counter finds the Filters group's first control, which is an "About" button, not the filter picker, so 3 is approximate on both builds. A precise path needs a test id on the filter picker.
+- Jobs 1-3: by definition (native dialog / pointer drags), not measured.
+- Opportunities for a real reduction (not done here, no feature removal): jobs 6, 11 (4-5 clicks) could drop by opening the Transition / Masking-sound group by default when a clip is selected, and by a Clip > Add transition command with a shortcut; job 7 by a shortcut for Add title. These change defaults and shortcuts, so they go to a follow-up task.

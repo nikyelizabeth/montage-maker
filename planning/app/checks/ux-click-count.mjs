@@ -19,11 +19,27 @@ const music = path.join(fixDir, 'ux-beats.wav')
 if (!existsSync(video)) spawnSync(ffmpegExe, ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=640x480:rate=30:duration=6', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=6', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', video])
 if (!existsSync(music)) spawnSync(ffmpegExe, ['-v', 'error', '-y', '-f', 'lavfi', '-i', "aevalsrc='sin(2*PI*1000*t)*lt(mod(t,0.5),0.04)':s=44100:d=12", music])
 
+// Baseline (cp3): UX_BASELINE=1 runs the released 1.6.6 dev build (dist-dev zip, built before the 1.6.8 UI work) extracted to %TEMP%\mm-1.6.6-base,
+// started by this repo's Electron on its app.asar (unpackaged, so the test hooks work). Results go to ux-click-count-results-old.json.
+const baseline = process.env.UX_BASELINE === '1'
+let appPath
+if (baseline) {
+  const dest = path.join(tmpdir(), 'mm-1.6.6-base')
+  const asar = path.join(dest, 'resources', 'app.asar')
+  if (!existsSync(asar)) {
+    mkdirSync(dest, { recursive: true })
+    const zip = path.join(process.cwd(), 'dist-dev', 'Montage Maker Dev 1.6.6 win-x64.zip')
+    const r = spawnSync('powershell', ['-NoProfile', '-Command', `Expand-Archive -LiteralPath '${zip}' -DestinationPath '${dest}' -Force`], { encoding: 'utf8' })
+    console.log('extract', r.status, r.stderr)
+  }
+  appPath = asar
+  console.log('baseline app', appPath, existsSync(appPath))
+}
 const results = []
 const rec = (job, name, status, clicks, detail) => { results.push({ job, name, status, clicks, detail }); console.log(`${status.padEnd(13)} job ${job} ${name}  clicks/keys=${clicks}  ${JSON.stringify(detail).slice(0, 500)}`) }
 let app
 try {
-  app = await startFresh({ port: 9376, env: { MM_TEST_WINDOW_SIZE: '1280x800' } })
+  app = await startFresh({ port: 9376, app: appPath, env: { MM_TEST_WINDOW_SIZE: '1280x800' } })
   const f = await app.makeProject({ name: 'ux-count', panels: [
     { rect: { x: 0, y: 0, w: 0.5, h: 1 }, media: video, mediaInfo: { kind: 'video', width: 640, height: 480, naturalDuration: 6 } },
     { rect: { x: 0.5, y: 0, w: 0.5, h: 1 }, media: 'images/photo02.png' }
@@ -68,9 +84,10 @@ try {
   const settingsTab = (name) => app.ev(`const b = [...document.querySelectorAll('button')].filter((x) => x.textContent.trim() === ${JSON.stringify(name)}).pop(); if (!b) return false; b.click(); await new Promise((r) => setTimeout(r, 600)); return true`)
   const tab7 = await settingsTab('Text')
   const open7 = await openSection('Titles')
-  const t = await app.ev(`const b = document.querySelector('[data-testid="text-add-title"]'); if (!b) return { found: false }; b.click(); await new Promise((r) => setTimeout(r, 600)); return { found: true }`)
+  const t = await app.ev(`const b = document.querySelector('[data-testid="text-add-title"]') ?? [...document.querySelectorAll('button')].find((x) => /^\\+?\\s*Add title/i.test(x.textContent.trim())); if (!b) return { found: false }; b.click(); await new Promise((r) => setTimeout(r, 600)); return { found: true }`)
   const t1 = await shape()
-  rec(7, 'Add title (open Titles & text section, Add title)', t.found && t0 !== t1 ? 'measured' : 'not reachable', await read(), { tab7, open7, ...t, before: t0, after: t1 })
+  const lbl7 = t.found ? null : await labels('button')
+  rec(7, 'Add title (open Titles & text section, Add title)', t.found && t0 !== t1 ? 'measured' : 'not reachable', await read(), { tab7, open7, ...t, before: t0, after: t1, lbl7 })
 
   // Jobs 8, 9, 11: inspector. Path: click a clip, find the control.
   await reset()
@@ -81,16 +98,21 @@ try {
   rec(0, 'inspector probe (not a job)', 'info', await read(), { sel8, tab8, clipsOpen, insp })
   const kf = await app.ev(`const b = [...document.querySelectorAll('button')].find((x) => /keyframe/i.test((x.getAttribute('aria-label') ?? '') + ' ' + (x.title ?? ''))); if (!b || b.disabled) return false; b.click(); await new Promise((r) => setTimeout(r, 500)); return (b.getAttribute('aria-label') ?? b.title).slice(0, 60)`)
   rec(8, 'Keyframe (click clip, keyframe diamond)', kf ? 'measured' : 'not reachable', await read(), { sel8, kf })
-  const lut = await app.ev(`const e = [...document.querySelectorAll('select, button, [role="combobox"]')].find((x) => /lut|filter|colou?r|look/i.test((x.getAttribute('aria-label') ?? '') + ' ' + (x.title ?? '') + ' ' + x.textContent.slice(0, 40)) && !/Show filters/i.test(x.title ?? '')); if (!e) return false; return (e.getAttribute('aria-label') ?? e.title ?? e.textContent).slice(0, 60)`)
-  rec(9, 'Colour / LUT (click clip, open control)', lut && sel8 ? 'measured' : 'not reachable', (await read()) + (lut ? 1 : 0), { lut, note: 'control found after clip select; +1 click to open/choose' })
   // Inspector groups are <details>: opening one is 1 click on its summary.
   const openGroup = (name) => app.ev(`const s = [...document.querySelectorAll('summary')].find((x) => x.textContent.trim() === ${JSON.stringify(name)}); if (!s) return false; if (s.parentElement.open) return 'already open'; s.click(); await new Promise((r) => setTimeout(r, 600)); return true`)
+  // Job 9: Colour / filter. Path: click clip, Effects tab, open the Filters group, choose a filter in its select (counted 1).
+  await reset()
+  const sel9 = await selectClip()
+  const tab9 = await settingsTab('Effects')
+  const grp9 = await openGroup('Filters')
+  const lut = await app.ev(`const d = [...document.querySelectorAll('summary')].find((x) => x.textContent.trim() === 'Filters')?.parentElement; const s = d?.querySelector('select, input, button:not(.info)'); if (!s) return d ? 'group has no control: ' + d.innerText.slice(0, 120) : false; window.__mmCount.click++; return s.tagName + ':' + (s.getAttribute('aria-label') ?? s.title ?? s.textContent).slice(0, 50)`)
+  rec(9, 'Colour / filter (click clip, Effects tab, open Filters group, choose a filter)', lut && sel9 ? 'measured' : 'not reachable', await read(), { sel9, tab9, grp9, options: lut })
   // Jobs 11 and 6: the Clips section (clip inspector) is in the Properties "Effects" tab, open by default, with collapsed groups.
   await reset()
   const sel11 = await selectClip()
   const tab11 = await settingsTab('Effects')
   const grp11 = await openGroup('Masking, sound and crop')
-  const vol = await app.ev(`const r = document.querySelector('[data-testid="clip-volume"]'); if (!r) return false; return { type: r.type, value: r.value }`)
+  const vol = await app.ev(`const r = document.querySelector('[data-testid="clip-volume"]') ?? [...document.querySelectorAll('summary')].find((x) => x.textContent.trim() === 'Masking, sound and crop')?.parentElement.querySelector('input[type="range"]'); if (!r) return false; return { type: r.type, value: r.value }`)
   rec(11, 'Audio level (click clip, Effects tab, open Masking/sound group, set Volume slider = 1 drag)', vol && sel11 ? 'measured' : 'not reachable', (await read()) + (vol ? 1 : 0), { vol, tab11, grp11, note: 'slider drag counted as 1 by definition' })
 
   // Job 6: Add transition into the clip. Path: clip select, Effects tab (+2 counted below, already done above), Transition group, Override, choose a kind.
@@ -98,7 +120,7 @@ try {
   const tr0 = await shape()
   const grp6 = await openGroup('Transition')
   const ov6 = await app.ev(`const fs = [...document.querySelectorAll('fieldset.scope-card')].find((f) => /Transition into the clip/.test(f.querySelector('legend')?.textContent ?? '')); const b = fs && [...fs.querySelectorAll('button')].find((x) => /^Override$/.test(x.textContent.trim())); if (!b) return false; b.click(); await new Promise((r) => setTimeout(r, 600)); return true`)
-  const pick6 = await app.ev(`const s = document.querySelector('[data-testid="transition-select"]'); if (!s) return false; const o = [...s.options].find((x) => x.value === 'fade' && !x.disabled) ?? [...s.options].find((x) => !x.disabled && x.value !== s.value); if (!o) return false; const set = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set; set.call(s, o.value); s.dispatchEvent(new Event('change', { bubbles: true })); window.__mmCount.click++; await new Promise((r) => setTimeout(r, 600)); return o.value`)
+  const pick6 = await app.ev(`const s = document.querySelector('[data-testid="transition-select"]') ?? [...document.querySelectorAll('fieldset.scope-card')].find((f) => /Transition into the clip/.test(f.querySelector('legend')?.textContent ?? ''))?.querySelector('select'); if (!s) return false; const o = [...s.options].find((x) => x.value === 'fade' && !x.disabled) ?? [...s.options].find((x) => !x.disabled && x.value !== s.value); if (!o) return false; const set = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set; set.call(s, o.value); s.dispatchEvent(new Event('change', { bubbles: true })); window.__mmCount.click++; await new Promise((r) => setTimeout(r, 600)); return o.value`)
   const tr1 = await shape()
   rec(6, 'Add transition (click clip, Transition group, Override, pick kind)', ov6 && pick6 ? 'measured' : 'not reachable', (await read()) + 2, { grp6, ov6, pick6, before: tr0, after: tr1, note: '+2 for clip select and Effects tab (done in job 11 before the reset); the select change is counted as 1 click' })
 
@@ -125,6 +147,6 @@ try {
   rec(0, 'script error', 'error', null, String(e?.stack ?? e))
 } finally {
   await app?.stop()
-  writeFileSync(path.join(shotsDir, 'ux-click-count-results.json'), JSON.stringify(results, null, 1))
+  writeFileSync(path.join(shotsDir, baseline ? 'ux-click-count-results-old.json' : 'ux-click-count-results.json'), JSON.stringify(results, null, 1))
   process.exit(0)
 }

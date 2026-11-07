@@ -1,13 +1,13 @@
 ﻿## STATE (updated 2026-11-07 by Claude)
-Last commit: see git log (cp2 partial, subject "UX-video-efficiency-measure-c cp2 partial")
-Done: cp1, cp2 complete: all 12 jobs report on the new build (run ux-click-count.mjs): 4=2, 5=2, 6=5 (clip, Effects tab, Transition group, Override, pick kind), 7=3, 8=3, 9=4, 10=2 (open Music section, Fit to music), 11=4 (clip, Effects tab, Masking/sound group, drag), 12=2; 1,2,3 by definition (3,1,1). Results JSON: planning/app/shots/ux-click-count-results.json.
-Next action: cp3 old-flow baseline: per the 11:18 CORRECTION use dist-dev "Montage Maker Dev 1.6.6 win-x64.zip" (extract to a new empty %TEMP% dir) or a worktree of the 1.6.6 commit if the counter needs source (counter needs data-testids text-add-title/transition-select/clip-volume, absent in old builds, so the old counter must fall back to text matching), then cp4 table, cp5 report.
+Last commit: see git log (subject "UX-video-efficiency-measure-c cp3-5")
+Done: cp1-cp5. Old (1.6.6) = new on all 12 jobs (0% fewer); table in docs/spec/2026-11-07-video-ux-efficiency.md section 10; report planning/reports/UX-video-efficiency-measure-c.md.
+Next action: none for this task (Status done); reduction work is queue/3435h4d-UX-video-efficiency-reduce.md.
 Failing: none
-Files in progress (uncommitted): none after this commit
+Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
 Model: sonnet
 Id: UX-video-efficiency-measure-c
 Release: 1.6.8
