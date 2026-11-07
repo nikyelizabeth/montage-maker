@@ -102,6 +102,9 @@ export const SKIN_SURFACES: Readonly<Record<ThemeSkin, Surfaces>> = {
   pink: { bg: '#1d1018', panel: '#281723', panel2: '#341d2e', border: '#563249', text: '#fbeaf3', muted: '#cfa5bd', danger: '#ff7a8a', warn: '#f0b94a', ok: '#4ade90' }
 }
 
+/** Settings > Appearance preview of a theme: the concrete skins it shows (`system` shows Mirage and Light side by side). */
+export const themePreviewSkins = (mode: ThemeMode): readonly ThemeSkin[] => (mode === 'system' ? ['mirage', 'light'] : [mode])
+
 /** Light or dark base of a concrete theme. */
 export const skinBase = (skin: ThemeSkin): ResolvedTheme => (skin === 'light' ? 'light' : 'dark')
 

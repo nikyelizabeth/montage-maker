@@ -146,6 +146,53 @@
   border-color: var(--text);
   box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--focus);
 }
+.theme-previews {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.theme-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 88px;
+  padding: 4px;
+  border: 2px solid var(--border);
+  border-radius: 6px;
+  text-align: center;
+}
+.theme-preview.on {
+  border-color: var(--text);
+  box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--focus);
+}
+.theme-preview-swatch {
+  display: flex;
+  height: 40px;
+  border-radius: 4px;
+  overflow: hidden;
+}
+.theme-preview-half {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.theme-preview-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 70%;
+  padding: 4px;
+  border: 1px solid;
+  border-radius: 3px;
+}
+.theme-preview-panel > span {
+  height: 3px;
+  border-radius: 2px;
+}
+.theme-preview-name {
+  font-size: 11px;
+}
 .accent-problem {
   color: var(--danger);
 }

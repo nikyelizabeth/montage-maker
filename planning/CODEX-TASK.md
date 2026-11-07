@@ -1,35 +1,32 @@
 ﻿## STATE (updated 2026-11-07 by Claude)
-Last commit: see git log (cp4b)
-Done: cp4a (friendlyError + 11 tests), cp4b (ErrorNotice accepts error + onFix), cp4c (JobsPanel), cp4d (ConvertView, JobsCleanup, LibraryBackup, AudioDeviceSetup use ErrorNotice; unknown errors show raw text; typecheck ok). HomePage lock-error left as is (intentional password messages).
-cp5 (Home Recent uses EmptyState RECENT_EMPTY; Library/Jobs/Timeline already did; Library no-results already has Clear button; no Templates list exists yet; screenshots not taken).
-cp3 partial: Preferences > Accessibility has Reduce motion (follow Windows/on/off) + UI scale 80-200% (CSS zoom on root, per profile appearance); tests pass, no screenshots yet. Colour-blind track palette NOT done.
-cp3 colour-blind track palette DONE (Okabe-Ito+white, Accessibility checkbox, Mixer uses it, test/track-palette-cb.test.ts passes protan/deutan sim).
-Next action: cp3 screenshots 80/150/200% (optional), cp1 keyboard-walk test, cp2 axe-core (needs npm install axe-core, MIT, record in docs/DEPENDENCIES.md), then cp6 report
+Last commit: (this A2 commit) on top of bbaf752b
+Done: A1, A2 code+test (theme preview cards, themePreviewSkins, test passes 15/15, typecheck clean)
+Next action: A2 screenshots of Settings in all themes via planning/hw.ps1 harness, then A3 (high-contrast Mirage, reduced-motion counter glow, plain counter font).
 Failing: none
-Files in progress (uncommitted): none
+Files in progress (uncommitted): none (other dirty planning/ files pre-existed)
 
 # Task
 
 Status: ready
 Model: sonnet
-Id: UX-accessibility-errors-empty-states
+Id: UX-app-wide-design-standard-b
 Release: 1.6.8
 Lane: A
-Size: medium
-Depends: UX-app-wide-design-standard
-Owns: src/renderer (shared components, theme tokens, error/empty-state components), src/main (error dialogs), test/, docs/help
-Must-not-touch: native/, export pipeline
+Size: large
+Depends: UX-app-wide-design-standard (A1 done, commit bb1a7cb8)
+Owns: src/renderer (styles.css tokens, appearance, AppearanceSettings, shell screens), src/shared/theme.ts, src/shared/appearance.ts + test/appearance.test.ts, src/main (window background/title-bar colours only), docs/help, planning/app/checks, docs/spec
+Must-not-touch: native/, export/render pipeline, security/encryption logic (visuals of lock/login screens only), saved project data (only UI prefs)
 
 ## Goal
-Owner 2026-11-07 04:56 PT (roadmap/ADDENDUM-UX-QUALITY-2026-11-07.md UQ-4 + UQ-6). Make the redesigned app usable by everyone and make every failure and blank screen point to a next step.
+Finish slice A and do slice B of planning/CODEX-TASK.md (original text: UX-app-wide-design-standard). A1 is committed: themes mirage/studio/hardware/light/gray/pink + system in `src/shared/appearance.ts` (`SKIN_SURFACES`, `resolveSkin`, `skinBase`), `data-skin` CSS blocks in styles.css, AA contrast + parity test.
 
 ## Checkpoints
-1. Keyboard: every hub page, dialog, Home section and editor toolbar reachable by Tab/Shift-Tab/arrows with a visible focus ring (theme token); Esc closes dialogs; focus returns to the trigger. Done when: automated keyboard-walk test over Home, login, onboarding, dialogs.
-2. Screen readers: aria labels/roles on icon-only buttons, sliders/faders expose value + unit, live regions for job progress. Done when: axe-core (MIT) run on harness pages has 0 serious/critical issues.
-3. Settings > Accessibility: Reduce motion (honours OS setting by default), UI scale 80-200% (layout stays taskbar-safe and follows the responsive table), colour-blind-safe track palette option (checked with a deuteranopia/protanopia simulation in tests). Done when: tests + harness screenshots at 80%, 150%, 200%.
-4. Errors: shared ErrorNotice component: what happened, why (plain words), one-click fix where possible (e.g. "Audio device disconnected - switch to speakers?", "Disk full - choose another export folder", "Missing media - relink"). Replace raw error strings in touched areas; list remaining ones in the report. Done when: unit tests for the top 10 error paths.
-5. Empty states: Library, Recent, Templates, Jobs, search no-results, each editor with no project: illustration-free card with a next-step button. Done when: harness screenshots.
-6. Report planning/reports/UX-accessibility-errors-empty-states.md, Status: done.
+1. A2 Settings > Appearance live previews of each theme (swatch card per theme from `SKIN_SURFACES`, no new raw colours). Done when: test asserts a preview per `THEME_MODES` entry + screenshots of Settings in all themes.
+2. A3 High-contrast Mirage variant (`forced-colors` and a pref), reduced-motion turns off counter glow/animations, counter font switch (plain). Done when: test/appearance.test.ts covers them.
+3. A4 Mirage pink default accent #FF4F9A for users who never chose an accent (keep any saved accent); token for counter display style, type scale, spacing, radius, elevation; "every theme defines every token" test extended to them. Done when: tests pass.
+4. B1 Shell restyle: top bar/workspace switcher, login/profile picker, lock screen, decoy/Private Browsing indicators (visuals only), Home, Settings, dialogs, menus, toasts, Command search. Done when: harness screenshots in Mirage + one other theme at 1280x800 and 4K; privacy harness passes.
 
-
-Owner UI/UX directive 2026-11-07 05:05 (roadmap/DIRECTIVE-2026-11-07-ui-ux-excellence.md) is binding: use the 3435f2 component library/tokens and 3435f3 registries; preserve every feature (reachability test passes).
+## Manager decisions (already made)
+- `data-theme` stays light|dark (base); `data-skin` holds the concrete theme. Legacy stored `dark` migrates to `mirage`; default is `mirage`.
+- Visual alignment only; no behaviour change; existing tests/harness unchanged.
+- Report: planning/reports/UX-app-wide-design-standard-b.md. Typecheck + relevant tests per checkpoint; full npm test once before the last commit.

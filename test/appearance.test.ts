@@ -16,6 +16,7 @@ import {
   resolveTheme,
   SKIN_SURFACES,
   THEME_MODES,
+  themePreviewSkins,
   windowColors,
   withAlpha,
   type ResolvedTheme
@@ -216,4 +217,16 @@ test('Preferences > Appearance offers the theme, the seven accents and a checked
   const ui = src('renderer/src/components/AppearanceSettings.tsx')
   assert.ok(ui.includes('ACCENTS.map') && ui.includes('checkCustomAccent') && ui.includes('THEME_MODES.map'))
   assert.equal(ACCENTS.length, 7)
+})
+
+test('Settings > Appearance shows a live preview for every theme, built from SKIN_SURFACES', () => {
+  const ui = src('renderer/src/components/AppearanceSettings.tsx')
+  assert.ok(ui.includes('THEME_MODES.map') && ui.includes('data-theme-preview={m}') && ui.includes('SKIN_SURFACES[s]'))
+  for (const m of THEME_MODES) {
+    const skins = themePreviewSkins(m)
+    assert.ok(skins.length >= 1)
+    for (const s of skins) assert.ok(SKIN_SURFACES[s], `${m} previews unknown skin ${s}`)
+  }
+  assert.deepEqual(themePreviewSkins('system'), ['mirage', 'light'])
+  assert.deepEqual(themePreviewSkins('pink'), ['pink'])
 })

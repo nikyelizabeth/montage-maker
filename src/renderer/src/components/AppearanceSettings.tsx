@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { DAW_STYLES, DAW_STYLE_LABEL, ACCENTS, ACCENT_COLORS, ACCENT_LABEL, THEME_LABEL, THEME_MODES, checkCustomAccent, cleanAppearance, type AccentName, type ThemeMode } from '../../../shared/appearance'
+import { DAW_STYLES, DAW_STYLE_LABEL, ACCENTS, ACCENT_COLORS, ACCENT_LABEL, THEME_LABEL, THEME_MODES, SKIN_SURFACES, themePreviewSkins, checkCustomAccent, cleanAppearance, type AccentName, type ThemeMode } from '../../../shared/appearance'
 import type { UiPrefs } from '../../../shared/types'
 import { resolvedTheme } from '../appearance'
 
@@ -48,6 +48,34 @@ export function AppearanceSettings({ ui, onChange }: Props): React.JSX.Element {
           ))}
         </select>
       </label>
+      <div className="field">
+        <span id="theme-preview-label">Theme previews</span>
+        <span className="theme-previews" role="radiogroup" aria-labelledby="theme-preview-label" data-testid="theme-previews">
+          {THEME_MODES.map((m) => (
+            <button
+              key={m}
+              type="button"
+              role="radio"
+              aria-checked={a.theme === m}
+              data-theme-preview={m}
+              className={`theme-preview${a.theme === m ? ' on' : ''}`}
+              title={THEME_LABEL[m]}
+              onClick={() => set({ theme: m })}>
+              <span className="theme-preview-swatch">
+                {themePreviewSkins(m).map((s) => (
+                  <span key={s} className="theme-preview-half" style={{ background: SKIN_SURFACES[s].bg, borderColor: SKIN_SURFACES[s].border }}>
+                    <span className="theme-preview-panel" style={{ background: SKIN_SURFACES[s].panel, borderColor: SKIN_SURFACES[s].border }}>
+                      <span style={{ background: SKIN_SURFACES[s].text }} />
+                      <span style={{ background: SKIN_SURFACES[s].muted }} />
+                    </span>
+                  </span>
+                ))}
+              </span>
+              <span className="theme-preview-name">{THEME_LABEL[m]}</span>
+            </button>
+          ))}
+        </span>
+      </div>
       <label className="field">
         <span>Music surfaces</span>
         <select
