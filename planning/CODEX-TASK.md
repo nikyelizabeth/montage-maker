@@ -1,11 +1,11 @@
 ﻿## STATE (updated 2026-11-07 by Claude)
-Last commit: (cp2 commit, see git log) 1.6.8 UX-video-efficiency-c cp2: draggable effects palette
-Done: cp1 (partial: 2 of 12 jobs measured; verdict recorded as not demonstrated); cp2 code + undo test (harness screenshot of the palette NOT yet taken)
-Next action: cp3 gallery SplitButton entry + Music Studio toolbar shot via planning/hw.ps1 (also take the palette screenshot), then cp4 full tests + build.
+Last commit: (cp3/cp4 commit, see git log) 1.6.8 UX-video-efficiency-c cp3-4: SplitButton in gallery, shots, full tests
+Done: cp1-cp4 (cp1 verdict: 25% target not demonstrated, 2 of 12 jobs measured)
+Next action: none for this task; remaining unmeasured jobs are in planning/queue/3434f-UX-video-efficiency-d.md.
 Failing: none
 Files in progress (uncommitted): none of mine (runner's dirty planning/ paths untouched)
 
-Status: ready
+Status: done
 Model: sonnet
 Id: UX-video-efficiency-c
 Release: 1.6.8

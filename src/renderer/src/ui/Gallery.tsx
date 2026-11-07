@@ -5,7 +5,7 @@ import { applyAppearance } from '../appearance'
 import '../styles.css'
 import {
   Badge, Button, Card, Checkbox, Combobox, ContextMenu, CounterDisplay, Dialog, ErrorNotice, Fader, IconButton, InspectorRow, Knob, ListRow, Menu, Popover, ProgressBar, RadioGroup,
-  SearchField, Section, SegmentedControl, Select, Skeleton, Slider, Switch, Tabs, TextField, ToastStack, Toolbar, Tooltip, type MenuEntry, type ToastItem, type Tone
+  SearchField, Section, SegmentedControl, Select, Skeleton, Slider, SplitButton, Switch, Tabs, TextField, ToastStack, Toolbar, Tooltip, type MenuEntry, type ToastItem, type Tone
 } from './index'
 
 /**
@@ -137,6 +137,7 @@ function Gallery(): React.JSX.Element {
         <Tooltip text="Tooltip text" shortcut="Ctrl+K"><Button>Hover for tooltip</Button></Tooltip>
         <Popover label="Popover" trigger="Open popover"><p style={{ margin: 8 }}>Popover body</p></Popover>
         <Menu label="Menu" trigger="Menu" entries={MENU} />
+        <SplitButton label="Split action" shortcut="Ctrl+E" onClick={() => undefined} menuLabel="Split action options" entries={MENU}>Split action</SplitButton>
         <Button onClick={() => setDialog(true)}>Open dialog</Button>
         <span onContextMenu={(e) => { e.preventDefault(); setCtx({ x: e.clientX, y: e.clientY }) }} data-testid="ctx-target" tabIndex={0} style={{ padding: 8 }}>Right-click here</span>
       </Row>
