@@ -112,8 +112,8 @@ export function MusicWorkspace({ music, view }: { music: unknown; view: Workspac
         <Toolbar
           label="Music Studio"
           items={[
-            { id: 'music-add-audio', label: 'Add audio…', commandId: 'music.addAudio', disabled: read.status !== 'ok' && read.status !== 'absent', run: () => void runCommand('music.addAudio') },
-            { id: 'open-device-setup', label: 'Open device setup…', commandId: 'music.deviceSetup', run: () => void runCommand('music.deviceSetup') }
+            { id: 'music-add-audio', testId: 'music-add-audio', label: 'Add audio…', commandId: 'music.addAudio', disabled: read.status !== 'ok' && read.status !== 'absent', run: () => void runCommand('music.addAudio') },
+            { id: 'open-device-setup', testId: 'open-device-setup', label: 'Open device setup…', commandId: 'music.deviceSetup', run: () => void runCommand('music.deviceSetup') }
           ]}
         />
       </div>
