@@ -8,6 +8,7 @@ import type { TransportAction } from './audioProtocol'
 import { dbToGain } from './montage/audio'
 import { MASTER_OUTPUT, OUTPUT_TRACK_TYPES, mixAncestors, type MusicSection, type MusicTrack } from './music/model'
 import { defaultLayout, defaultRouting } from './music/channelLayout'
+import { samplerFromInstrument } from './music/instrumentSampler'
 import { isAudibleInMix, isMutedInMix, mixOrder, trackOutput } from './music/mixer'
 
 export const MAX_IMPORT_ITEMS = 64
@@ -33,6 +34,11 @@ export function sectionRefs(section: MusicSection, other: (m: { kind: string; id
   const byId = new Map((section.sources ?? []).map((s) => [s.id, s.ref]))
   const out: Record<string, string> = {}
   for (const t of section.tracks) {
+    // DAW-D10b: sampler zones name a project source by its bare id (not a mediaKey); the sample loader looks them up that way.
+    for (const z of samplerFromInstrument(t.instrument as { [k: string]: unknown } | undefined)?.zones ?? []) {
+      const ref = byId.get(z.media)
+      if (ref !== undefined) out[z.media] = ref
+    }
     if (t.type !== 'audio') continue
     for (const c of t.clips ?? []) {
       const ref = c.media.kind === 'music' ? byId.get(c.media.id) : other(c.media)

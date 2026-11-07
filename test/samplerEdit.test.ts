@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import { addZone, updateZone, removeZone, setVoices, noteName } from '../src/shared/music/samplerEdit'
 import { samplerFromInstrument } from '../src/shared/music/instrumentSampler'
 import { applyMusicCommand, emptyMusicSection } from '../src/shared/music/model'
-import type { MusicInstrument } from '../src/shared/music/model'
+import type { MusicInstrument, MusicSection } from '../src/shared/music/model'
+import { sectionRefs } from '../src/shared/audioPlayback'
 
 const base: MusicInstrument = { preset: 'piano', keep: 7 }
 const ok = (r: ReturnType<typeof addZone>): MusicInstrument => { assert.equal(r.ok, true); return (r as { instrument: MusicInstrument }).instrument }
@@ -48,6 +49,12 @@ test('setInstrument registers sources once and undo data stays the section', () 
   const r1 = applyMusicCommand(sec, { op: 'setInstrument', id: 't1', instrument: inst, sources: [src, src] })
   assert.equal(r1.ok, true, r1.ok ? '' : r1.reason)
   assert.equal(r1.ok && r1.section.sources?.length, 1)
+})
+
+test('sectionRefs includes sampler zone sources by bare id (live Play and export need them)', () => {
+  const section = { ...emptyMusicSection(), sources: [{ id: 'src1', ref: 'C:/a.wav', name: 'a', duration: 1, channels: 1, sampleRate: 48000 }],
+    tracks: [{ id: 't1', type: 'midi', name: 'S', gainDb: 0, pan: 0, mute: false, solo: false, instrument: ok(addZone({ preset: 'builtin.init' }, 'src1')) }] } as unknown as MusicSection
+  assert.deepEqual(sectionRefs(section), { src1: 'C:/a.wav' })
 })
 
 test('note names', () => {

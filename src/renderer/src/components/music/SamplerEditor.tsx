@@ -16,7 +16,7 @@ type ImportReply = { ok?: boolean; error?: string; items?: { ref: string; name: 
  */
 export function SamplerEditor({ track, section, onError }: { track: MusicTrack; section: MusicSection; onError: (message: string) => void }): React.JSX.Element {
   const [busy, setBusy] = useState(false)
-  const inst = track.instrument ?? { preset: '' }
+  const inst = track.instrument ?? { preset: 'builtin.init' }
   const plan = samplerFromInstrument(inst)
   const sources = new Map((section.sources ?? []).map((s) => [s.id, s]))
   const commit = (r: EditResult, add?: MusicSource[]): void => {

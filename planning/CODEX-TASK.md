@@ -1,8 +1,8 @@
 ﻿## STATE (updated 2026-11-07 by Claude)
 Last commit: see git log (1.6.8 DAW: DAW-D10b cp2 ...)
 Done: DAW-D10b cp1 (QA recs 2-5 tests), cp2 (native discontinuity + 32-voice 30 s churn tests in sampler_test.cpp; soak-rt ran but does not include the sampler: sampler under WASAPI = hardware unverified; voice cap is 32 not 64)
-cp3 PARTIAL: SamplerEditor.tsx (in PianoRoll toolbar; add samples, zones: keys/root/velocity/round-robin/tune/gain/ADSR, voices, remove; one undoable setInstrument; setInstrument got optional `sources`), pure helpers shared/music/samplerEdit.ts, test/samplerEdit.test.ts 5/5, typecheck clean. NOT done: harness check (create sampler, 2 zones, play, export WAV non-silent, save/reopen), preview button, drag from Library, 4K/1280 screenshots, renderer test.
-Next action: cp3 remainder: write planning/app/checks/claude-sampler-editor.mjs via hw.ps1 check, run it; then cp4.
+cp3 DONE (except preview button, drag from Library, 4K screenshot): SamplerEditor.tsx + shared/music/samplerEdit.ts; harness check planning/app/checks/claude-sampler-editor.mjs 14/14 on rebuilt app (add 2 samples, edit zones/voices, undo/redo, save/reopen identical, WAV non-silent, Play no error, remove zones). Harness found and fixed 2 real bugs: (a) editor on a track with no instrument sent empty preset (now builtin.init); (b) sectionRefs omitted sampler zone sources so live Play said "Sample media is not available" and RenderMixDialog export would too (fixed in shared/audioPlayback.ts + test in samplerEdit.test.ts 6/6). Help screenshot docs/help/music/images/sampler-editor.png written by the check.
+Next action: cp4 patch import/export (JSON patch + SFZ import, fixture SFZ, unsupported opcodes reported); then cp5 help page + report.
 Failing: none
 Files in progress (uncommitted): none of mine (planning/ files were dirty on entry)
 
