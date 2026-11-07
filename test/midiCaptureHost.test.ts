@@ -94,6 +94,8 @@ test('intentional lock flush finishes the take through the registered flusher', 
   f.host.arm(['keys']); await f.host.start()
   assert.equal(await flushMidiBeforeRevocation(), 'flushed')
   assert.equal(f.host.state.capture.phase, 'finished')
+  const r = await recoverMidiJournal(f.root, f.host.state.capture.journalId!, { protected: true, domain, key: () => Buffer.alloc(32, 9) })
+  assert.equal(r.complete, true)
   await f.host.dispose(); assert.equal(hasMidiFlusher(), false)
 }))
 
