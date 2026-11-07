@@ -226,6 +226,11 @@ const api = {
     overlayFiles: (paths: string[]): Promise<{ items: MediaItem[]; failed: string[] }> => ipcRenderer.invoke('layers:probe', paths),
     onProxy: (cb: (r: ProxyResult) => void): (() => void) => listen('preview:proxy', cb)
   },
+  sampler: {
+    openPatch: (): Promise<{ name: string; dir: string; sfz: boolean; text: string } | { error: string } | null> => ipcRenderer.invoke('sampler:openPatch'),
+    resolveSample: (dir: string, sample: string): Promise<string | null> => ipcRenderer.invoke('sampler:resolveSample', dir, sample),
+    savePatch: (suggested: string, text: string): Promise<{ ok: true; name: string } | null> => ipcRenderer.invoke('sampler:savePatch', suggested, text)
+  },
   text: {
     /** Asks for font files; returns their paths. */
     pickFonts: (): Promise<string[]> => ipcRenderer.invoke('fonts:pick'),

@@ -2,7 +2,8 @@ import { useState } from 'react'
 import type { MusicSection, MusicSource, MusicTrack } from '../../../../shared/music/model'
 import { samplerFromInstrument } from '../../../../shared/music/instrumentSampler'
 import { MAX_SAMPLER_VOICES } from '../../../../shared/audioProtocol'
-import { addZone, removeZone, setVoices, updateZone, noteName, type EditResult, type ZonePatch } from '../../../../shared/music/samplerEdit'
+import { exportPatch, parsePatch, parseSfz, bindPatch } from '../../../../shared/music/samplerPatch'
+import { addZone, removeZone, setSampler, setVoices, updateZone, noteName, type EditResult, type ZonePatch } from '../../../../shared/music/samplerEdit'
 import { musicCommand } from '../../store/musicEdits'
 import { musicPlayhead } from '../../store/musicTransport'
 
@@ -42,6 +43,45 @@ export function SamplerEditor({ track, section, onError }: { track: MusicTrack; 
       commit(next, add)
     } finally { setBusy(false) }
   }
+  const [unsupported, setUnsupported] = useState<string[]>([])
+  const importPatch = async (): Promise<void> => {
+    setBusy(true)
+    setUnsupported([])
+    try {
+      const file = await window.api.sampler.openPatch()
+      if (!file) return
+      if ('error' in file) return onError(file.error)
+      const parsed = file.sfz ? parseSfz(file.text) : parsePatch(file.text)
+      if (!parsed.ok) return onError(parsed.error)
+      if (parsed.patch.zones.length === 0) return onError('The patch has no zones.')
+      // Import each distinct sample file through the normal path (protected profiles encrypt it); nothing is copied by us.
+      const mediaByName = new Map<string, string>()
+      const add: MusicSource[] = []
+      const missing: string[] = []
+      for (const name of new Set(parsed.patch.zones.map((z) => z.sample))) {
+        const abs = await window.api.sampler.resolveSample(file.dir, name)
+        if (!abs) { missing.push(name); continue }
+        const reply = (await window.api.audio.playback.importRefs({ refs: [abs], playhead: musicPlayhead(), sampleRate: section.sampleRate })) as ImportReply | undefined
+        const it = reply?.items?.[0]
+        if (!it) { missing.push(name); continue }
+        const known = [...sources.values(), ...add].find((s) => s.ref === it.ref)
+        const source: MusicSource = known ?? { id: crypto.randomUUID(), ref: it.ref, name: it.name, duration: it.duration, channels: it.channels, sampleRate: it.sourceRate ?? section.sampleRate }
+        if (!known) add.push(source)
+        mediaByName.set(name, source.id)
+      }
+      if (missing.length) return onError(`Nothing was imported. These samples were not found or could not be read: ${missing.join(', ')}`)
+      const bound = bindPatch(parsed.patch, (s) => mediaByName.get(s) ?? null)
+      if (!bound.ok) return onError(`Missing samples: ${bound.missing.join(', ')}`)
+      setUnsupported(parsed.unsupported)
+      commit(setSampler(inst, bound.sampler), add)
+    } finally { setBusy(false) }
+  }
+  const exportPatchFile = async (): Promise<void> => {
+    if (!plan) return
+    const out = exportPatch(plan, (media) => sources.get(media)?.name ?? null)
+    if (!out.ok) return onError(out.error)
+    await window.api.sampler.savePatch(`${track.name || 'sampler'}.json`, out.text)
+  }
   const num = (label: string, i: number, key: keyof ZonePatch, o: { min: number; max: number; step?: number; int?: boolean }): React.JSX.Element => {
     const z = plan!.zones[i]!
     const v = (z[key] as number | undefined) ?? (DEFAULTS[key] as number)
@@ -52,8 +92,11 @@ export function SamplerEditor({ track, section, onError }: { track: MusicTrack; 
     <summary>Sampler{plan ? ` (${plan.zones.length} ${plan.zones.length === 1 ? 'zone' : 'zones'})` : ''}</summary>
     <div className="arr-toolbar">
       <button disabled={busy} onClick={() => void addSamples()} data-testid="sampler-add">Add samples…</button>
+      <button disabled={busy} onClick={() => void importPatch()} data-testid="sampler-import-patch">Import patch or SFZ…</button>
+      {plan && <button disabled={busy} onClick={() => void exportPatchFile()} data-testid="sampler-export-patch">Export patch…</button>}
       {plan && <label>Voices <input type="number" min={1} max={MAX_SAMPLER_VOICES} value={plan.voices ?? 16} data-testid="sampler-voices" onChange={(e) => commit(setVoices(inst, Number(e.target.value)))} /></label>}
     </div>
+    {unsupported.length > 0 && <div role="status" className="muted" data-testid="sampler-unsupported">Imported, but these SFZ settings are not supported and were ignored: {unsupported.join(', ')}</div>}
     {!plan && <p className="muted">Add one or more samples to play this track from your own recordings instead of the built-in voice. Remove every zone to go back to the built-in voice.</p>}
     {plan && <table className="sampler-zones"><caption className="muted">Zones: each plays its sample for the keys and velocities it covers.</caption>
       <tbody>{plan.zones.map((z, i) => <tr key={i} data-testid={`sampler-zone-${i}`}>

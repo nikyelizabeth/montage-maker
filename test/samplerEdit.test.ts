@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { addZone, updateZone, removeZone, setVoices, noteName } from '../src/shared/music/samplerEdit'
+import { addZone, updateZone, removeZone, setVoices, setSampler, noteName } from '../src/shared/music/samplerEdit'
 import { samplerFromInstrument } from '../src/shared/music/instrumentSampler'
 import { applyMusicCommand, emptyMusicSection } from '../src/shared/music/model'
 import type { MusicInstrument, MusicSection } from '../src/shared/music/model'
@@ -33,6 +33,14 @@ test('invalid edits are refused and change nothing', () => {
   assert.equal(setVoices(i, 99).ok, false)
   assert.equal(setVoices(i, 2.5).ok, false)
   assert.equal(removeZone(i, 3).ok, false)
+})
+
+test('setSampler replaces the plan, keeps unknown keys, refuses zero zones', () => {
+  const inst = { preset: 'builtin.init', extra: 1 } as MusicInstrument
+  const r = setSampler(inst, { voices: 8, zones: [{ media: 'a', rootNote: 60, lowNote: 0, highNote: 59 }] })
+  assert.ok(r.ok)
+  if (r.ok) { assert.equal((r.instrument as Record<string, unknown>)['extra'], 1); assert.equal(samplerFromInstrument(r.instrument)?.voices, 8) }
+  assert.equal(setSampler(inst, { zones: [] }).ok, false)
 })
 
 test('zone cap', () => {

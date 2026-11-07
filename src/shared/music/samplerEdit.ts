@@ -16,7 +16,13 @@ const withSampler = (inst: MusicInstrument, sampler: StoredSampler): EditResult 
   return { ok: true, instrument: next }
 }
 
-const planOf = (inst: MusicInstrument): StoredSampler => samplerFromInstrument(inst) ?? { zones: [] }
+/** Replace the whole sampler plan (patch import). Zero zones is refused (remove zones one by one to go back to the synth). */
+export function setSampler(inst: MusicInstrument, sampler: StoredSampler): EditResult {
+  if (sampler.zones.length === 0) return { ok: false, error: 'The patch has no zones.' }
+  return withSampler(inst, sampler)
+}
+
+const planOf =(inst: MusicInstrument): StoredSampler => samplerFromInstrument(inst) ?? { zones: [] }
 
 /** A new zone for `media` covering the whole keyboard (root C4); the first zone of a plan starts the plan. */
 export function addZone(inst: MusicInstrument, media: string, patch: ZonePatch = {}): EditResult {

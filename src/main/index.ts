@@ -1536,6 +1536,38 @@ function registerIpc(): void {
     const text = utf16 ? buf.subarray(2).toString('utf16le') : buf.toString('utf8').replace(/^\uFEFF/, '')
     return { name: path.basename(file), text }
   })
+  // DAW-D10b cp4b: sampler patch files (JSON patch or SFZ). The renderer parses the text; the sample files are then resolved
+  // relative to the patch file's folder and imported through the normal media path (encrypted for protected profiles).
+  handle('sampler:openPatch', async () => {
+    const res = await dialog.showOpenDialog(win!, {
+      title: 'Import a sampler patch',
+      properties: ['openFile'],
+      filters: [{ name: 'Sampler patch (JSON or SFZ)', extensions: ['json', 'sfz'] }]
+    })
+    if (res.canceled || !res.filePaths[0]) return null
+    const file = res.filePaths[0]
+    const buf = await readFile(file).catch(() => null)
+    if (!buf) return { error: "The file couldn't be read." }
+    if (buf.length > 5 * 1024 * 1024) return { error: 'The file is larger than 5 MB.' }
+    return { name: path.basename(file), dir: path.dirname(file), sfz: path.extname(file).toLowerCase() === '.sfz', text: buf.toString('utf8').replace(/^﻿/, '') }
+  })
+  handle('sampler:resolveSample', async (_e, dir: string, sample: string) => {
+    const d = str(dir), s = str(sample)
+    if (!d || !s || path.isAbsolute(s) || /^[a-z]:/i.test(s)) return null
+    const file = path.resolve(d, s.replace(/\\/g, '/'))
+    if (!(AUDIO_EXTS as readonly string[]).includes(path.extname(file).toLowerCase())) return null
+    return (await stat(file).then((st) => st.isFile()).catch(() => false)) ? file : null
+  })
+  handle('sampler:savePatch', async (_e, suggested: string, text: string) => {
+    const res = await dialog.showSaveDialog(win!, {
+      title: 'Export sampler patch',
+      defaultPath: str(suggested) || 'sampler-patch.json',
+      filters: [{ name: 'Sampler patch', extensions: ['json'] }]
+    })
+    if (res.canceled || !res.filePath) return null
+    await writeFile(res.filePath, str(text), 'utf8')
+    return { ok: true as const, name: path.basename(res.filePath) }
+  })
   handle('media:pickFiles', async (_e, kind: 'media' | 'audio') => {
     const answered = kind === 'audio' ? testPickAudio(process.env, app.isPackaged) : null
     if (answered) return answered
