@@ -1,5 +1,5 @@
 import { current, castDraft } from 'immer'
-import { applyMusicCommand, commandLabel, type MusicCommand } from '../../../shared/music/model'
+import { applyMusicCommand, commandLabel, type MusicClip, type MusicCommand } from '../../../shared/music/model'
 import type { Project } from '../../../shared/types'
 import * as store from './project'
 import { readMusic } from '../../../shared/music/model'
@@ -30,6 +30,25 @@ export function musicCommand(cmd: MusicCommand, opts: { coalesce?: string } = {}
   )
   return refused
 }
+
+/** A fresh id for a clip made by Split or Duplicate (the model refuses an id that already exists). */
+export const newClipId = (): string => crypto.randomUUID()
+
+/*
+ * DAW-CARRY-3b: the clip edits of the Music Inspector, one MusicCommand each (one undo step, labelled by commandLabel). Pure: the
+ * caller decides what to run. Units: samples on the timeline and in the source, dB for gain. The model validates the values and
+ * refuses (returns a reason through musicCommand) a split point outside the clip, bad fades, or a locked/unsupported track.
+ */
+/** Split the clip at a timeline sample (the playhead). The right part gets `newId`. */
+export const splitClipCommand = (clip: MusicClip, at: number, newId: string): MusicCommand => ({ op: 'splitClip', id: clip.id, at, newId })
+/** Copy the clip right after itself on the same track (the copy shares the source). */
+export const duplicateClipCommand = (clip: MusicClip, newId: string): MusicCommand => ({ op: 'duplicateClip', id: clip.id, newId, start: clip.start + clip.length })
+/** Change where in the source the clip starts (slip edit; the length and timeline position stay). */
+export const slipClipCommand = (clip: MusicClip, sourceStart: number): MusicCommand => ({ op: 'slipClip', id: clip.id, sourceStart })
+export const clipGainCommand = (clip: MusicClip, gainDb: number): MusicCommand => ({ op: 'setClipGain', id: clip.id, gainDb })
+export const clipFadesCommand = (clip: MusicClip, fadeIn: number, fadeOut: number): MusicCommand => ({ op: 'setClipFades', id: clip.id, fadeIn, fadeOut })
+/** True when a timeline sample lies strictly inside the clip (the only place Split at playhead can cut it). */
+export const playheadInsideClip = (clip: MusicClip, at: number): boolean => at > clip.start && at < clip.start + clip.length
 
 /** Full-clip snapshots must never replace edits from a newer document/selection result. */
 export function pianoCommand(clip: MidiClip, edit: NoteEdit, expectedSerial: number): string | null {
