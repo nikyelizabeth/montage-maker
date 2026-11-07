@@ -8,7 +8,11 @@ Music Studio opens the audio arrangement, transport and basic mixer in the same 
 2. Choose **Add audio…** and select an audio file, or drop supported audio from the Library. Ordinary added files are referenced; keep the original in place.
 3. Play with the transport. Select and drag an audio clip to move it; drag its edge to trim. Use Snap and the Bars/Seconds ruler to position it. Each completed edit can be undone.
 4. Use audio-track gain, pan, mute/solo and Master gain for the basic mix. Save the project before closing, then reopen it to check the same clips and sources.
-5. Route in the mixer (stereo): under a strip, **Output** sends it to Master, a group or a return. **Add group** and **Add return** create a group (several tracks share one fader) or an effects return. **Add send…** feeds a return at its own level, Pre- or Post-fader (× removes it). **Ø** inverts polarity. Each change is one Undo step, and a change that would make a loop is refused with a message. Playback and WAV export use the same routing.
+5. Route in the mixer (stereo): under a strip, **Output** sends it to Master, a group or a return. **Add group** and **Add return** create a group (a bus that several tracks can send to; it has its own fader) or an effects return. **Add send…** feeds a return at its own level, Pre- or Post-fader (× removes it). **Ø** inverts polarity. Each change is one Undo step, and a change that would make a loop is refused with a message. Playback and WAV export use the same routing.
+6. Fader feel: a fader's dB readout shows under it and in its tooltip; **double-click** resets to 0 dB, **Ctrl/Cmd-drag** or **Ctrl/Cmd-wheel** moves it finely, the wheel and **arrow keys** nudge it (Shift for bigger steps). A drag, nudge or wheel run is one Undo step. Touch and pen drag a fader after a short move, so a scroll or tap does not move it. **Select** a strip by clicking its name (Ctrl/Cmd or Shift adds more): moving one selected fader moves all of them and keeps their offsets; **Alt** while moving sets all selected strips to the same value. Selection is not saved with the project. Each strip shows its peak hold, the **max** peak since the last reset, and a **clip count** (× n); clicking the clip indicator resets all of them.
+   Not yet available in 1.6.8: per-strip input trim, strip lock and strip notes (planned, follow-up work).
+
+![Two selected strips, both moved +0.2 dB by one keyboard nudge](images/mixer-fader-feel.png)
 
 ![Mixer with a group, a return, an output choice, a send and polarity](images/mixer-routing.png)
 
