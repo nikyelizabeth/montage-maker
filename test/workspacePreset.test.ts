@@ -99,9 +99,10 @@ test('add, rename and delete respect the cap and keep ids', () => {
 })
 
 test('built-ins: AI editing only when the assistant is allowed, found by id before custom ones', () => {
-  assert.equal(BUILTIN_PRESETS.length, 8)
+  assert.equal(BUILTIN_PRESETS.length, 11)
   assert.equal(builtinPresets(false).some((p) => p.name === 'AI editing'), false)
-  assert.equal(builtinPresets(true).length, 6)
+  assert.equal(builtinPresets(true).length, 9)
+  for (const id of ['builtin-trim', 'builtin-effects-colour', 'builtin-review']) assert.ok(findPreset(id, [], false), id)
   assert.equal(findPreset('builtin-ai', [], false), undefined)
   assert.ok(findPreset('builtin-ai', [], true))
 })

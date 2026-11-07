@@ -1,7 +1,8 @@
 ﻿## STATE (updated 2026-11-07 by Claude)
 Last commit: see git log ("UX-video-efficiency-b cp3")
 Done: cp1; cp2; cp3 harness (planning/app/checks/ux-efficiency.mjs passes 8/8 via hw.ps1 after npm run build; shots planning/app/shots/ux-eff-*.png: toolbars 1280/1440, overflow, selection, Tools popover). Not done in cp3: SplitButton gallery entry (planning/app/checks/ui-gallery.mjs is deleted in the runner's dirty tree; add the entry when it is restored).
-Next action: cp4 layout presets (Edit, Trim, Effects/Colour, Audio, Review), saved layouts, icon rails, inspector most-used-first; harness shots at 1280x800, 1440x900, 3440x1440.
+cp4 part 1: built-in presets Trim, Effects and colour, Review added to src/shared/workspacePreset.ts (Edit = existing Editing, Audio = existing Audio mixing; saved layouts already exist via WorkspacePresetDialog; sections = inspector open/most-used-first). test/workspacePreset.test.ts 11/11, typecheck ok.
+Next action: cp4 rest: icon rails for hidden side panels, harness shots of the presets at 1280x800, 1440x900, 3440x1440 (extend planning/app/checks/ux-efficiency.mjs), a help line for the new layouts; then cp5.
 Failing: none
 Files in progress (uncommitted): none (pre-existing dirty planning/ files are the runner's)
 

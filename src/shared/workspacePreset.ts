@@ -146,6 +146,10 @@ export const BUILTIN_PRESETS: readonly WorkspacePreset[] = [
   },
   { id: 'builtin-media', name: 'Media organisation', mode: 'advanced', layout: { sizes: { left: 640 }, hidden: { left: false, right: true, bottom: true } }, windows: [] },
   { id: 'builtin-ai', name: 'AI editing', mode: 'advanced', layout: { sizes: { right: 520, bottom: 170 }, hidden: { left: false, right: false, bottom: false } }, windows: [], assistant: true },
+  // Task layouts (UX-video-efficiency-b cp4): only panel sizes, visibility and which Properties sections are open (most used first).
+  { id: 'builtin-trim', name: 'Trim', mode: 'advanced', layout: { sizes: { left: 300, right: 300, bottom: 360 }, hidden: { left: false, right: true, bottom: false }, sections: { clips: true, lengths: true, effects: false, sound: false } }, windows: [] },
+  { id: 'builtin-effects-colour', name: 'Effects and colour', mode: 'advanced', layout: { sizes: { left: 300, right: 480, bottom: 170 }, hidden: { left: false, right: false, bottom: false }, sections: { effects: true, layers: true, text: false, clips: false } }, windows: [] },
+  { id: 'builtin-review', name: 'Review', mode: 'advanced', layout: { sizes: { bottom: 120 }, hidden: { left: true, right: true, bottom: false } }, windows: [] },
   { id: 'builtin-audio', name: 'Audio mixing', mode: 'advanced', layout: { sizes: { bottom: 300 }, hidden: { left: true, right: false, bottom: false } }, windows: [], mixer: true }
 ]
 
