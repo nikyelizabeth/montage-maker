@@ -78,6 +78,10 @@ These are not supported in this version. Do not expect them to work:
 - **Fill button does nothing**: the page may still be loading, or the form is not on the exact website the password was saved for. Reload the page and try again.
 - **Website still asks you to sign in after you restart**: keep **Stay signed in to websites** ticked, and check that the website does not expire its own sessions.
 
+## Interface levels
+
+Quick, Standard, and Pro do not change the saved passwords or sign-in settings. The same controls appear in every mode.
+
 ## Evidence
 
 Screenshots: pending
