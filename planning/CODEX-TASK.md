@@ -1,8 +1,8 @@
 ﻿## STATE (updated 2026-11-07 by Claude)
-Last commit: d2cdc49b 1.6.8 UX-first-run-dialogs-and-splash cp1: Dialog sizes S/M/L, Enter runs primary, danger variant
-Done: cp1, cp2 partial (AssignDialog migrated to ui/Dialog)
-Next action: cp2 - continue migrating legacy `.modal-backdrop` dialogs one file at a time (list in planning/reports/UX-first-run-and-installer.md; next RelinkDialog, TitlesDialog), keeping CommandSearch and Thumb.tsx as variants.
-Failing: none (a11yKeyboard.test.tsx 7/7, typecheck clean)
+Last commit: see git log (cp2 part 2: RelinkDialog, TitlesDialog)
+Done: cp1, cp2 partial (AssignDialog, RelinkDialog, TitlesDialog migrated to ui/Dialog)
+Next action: cp2 - continue migrating legacy `.modal-backdrop` dialogs one file at a time (remaining: App.tsx x2, ConvertView, ExportSetup, HomePage x2, InstallUpdateFlow, LayoutDesigner, LibraryView, PerformanceDialog, PreferencesDialog, ProfileManagerDialog, SetupWizard x2, SmartPanel, SecurityDialog, ThumbnailDialog, UpdateNotice x2), keeping CommandSearch and Thumb.tsx as variants.
+Failing: none (typecheck clean; no unit tests cover Relink/Titles)
 Files in progress (uncommitted): none of mine (planning/CODEX-LOG.md, CODEX-TASK.md are runner edits)
 
 # Task

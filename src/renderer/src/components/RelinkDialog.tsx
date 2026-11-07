@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Dialog } from '../ui/Dialog'
 import type { RelinkMatch } from '../../../shared/types'
 
 interface Props {
@@ -18,34 +19,12 @@ export function RelinkDialog({ matches, onApply, onClose }: Props): React.JSX.El
   const chosen = nameOnly ? [...exact, ...byName] : exact
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal relink" onClick={(e) => e.stopPropagation()}>
-        <h2>Relink missing files</h2>
-        <p className="muted">
-          {exact.length.toLocaleString()} matched by name and size · {byName.length.toLocaleString()} by name only ·{' '}
-          {none.length.toLocaleString()} not found
-        </p>
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={nameOnly}
-            title="When on, files found with the same name but a different size are relinked too. Turn off to relink only exact name-and-size matches."
-            onChange={(e) => setNameOnly(e.target.checked)}
-          />
-          Also use name-only matches (the file size differs, so it may be an edited copy)
-        </label>
-        <div className="relink-list">
-          {matches.slice(0, SHOWN).map((m) => (
-            <div key={m.id} className={`relink-row ${m.to ? '' : 'none'}`}>
-              <span title={m.from}>{m.from}</span>
-              <span className="muted">→</span>
-              <span title={m.to ?? ''}>{m.to ?? 'not found'}</span>
-              {m.how === 'name' && <span className="chip-mini">name only</span>}
-            </div>
-          ))}
-          {matches.length > SHOWN && <div className="muted small">…and {(matches.length - SHOWN).toLocaleString()} more</div>}
-        </div>
-        <div className="modal-actions">
+    <Dialog
+      title="Relink missing files"
+      size="L"
+      onClose={onClose}
+      actions={
+        <>
           <button onClick={onClose}>Cancel</button>
           <button
             className="primary"
@@ -59,8 +38,33 @@ export function RelinkDialog({ matches, onApply, onClose }: Props): React.JSX.El
           >
             Relink {chosen.length.toLocaleString()} files
           </button>
-        </div>
+        </>
+      }
+    >
+      <p className="muted">
+        {exact.length.toLocaleString()} matched by name and size · {byName.length.toLocaleString()} by name only ·{' '}
+        {none.length.toLocaleString()} not found
+      </p>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={nameOnly}
+          title="When on, files found with the same name but a different size are relinked too. Turn off to relink only exact name-and-size matches."
+          onChange={(e) => setNameOnly(e.target.checked)}
+        />
+        Also use name-only matches (the file size differs, so it may be an edited copy)
+      </label>
+      <div className="relink-list">
+        {matches.slice(0, SHOWN).map((m) => (
+          <div key={m.id} className={`relink-row ${m.to ? '' : 'none'}`}>
+            <span title={m.from}>{m.from}</span>
+            <span className="muted">→</span>
+            <span title={m.to ?? ''}>{m.to ?? 'not found'}</span>
+            {m.how === 'name' && <span className="chip-mini">name only</span>}
+          </div>
+        ))}
+        {matches.length > SHOWN && <div className="muted small">…and {(matches.length - SHOWN).toLocaleString()} more</div>}
       </div>
-    </div>
+    </Dialog>
   )
 }
