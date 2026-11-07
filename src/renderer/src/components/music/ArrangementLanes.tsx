@@ -3,6 +3,8 @@ import type { MusicClip, MusicSection } from '../../../../shared/music/model'
 import { autoCrossfades, FADE_CURVES, takeLaneRows, type FadeCurve } from '../../../../shared/music/comping'
 import { musicCommand, pickTakeCommand } from '../../store/musicEdits'
 import { waveformColumns } from '../../../../shared/music/waveform'
+import { readEnvelope } from '../../../../shared/music/clipEnvelope'
+import { envelopeLine, pointToPixel } from './envelopeView'
 import { LevelMeter } from './Strip'
 import { Button } from '../../ui/Button'
 import { Select, TextField } from '../../ui/Fields'
@@ -35,6 +37,8 @@ export function ClipWave({ clip, source, sampleRate }: { clip: MusicClip; source
   const [peaks, setPeaks] = useState<Peaks | null>(null)
   const [width, setWidth] = useState(0)
   const [height, setHeight] = useState(48)
+
+  const env = readEnvelope(clip.gainEnv, clip.length)
 
   useEffect(() => {
     let alive = true
@@ -79,6 +83,15 @@ export function ClipWave({ clip, source, sampleRate }: { clip: MusicClip; source
   return (
     <div ref={box} className="music-clip-wave" data-testid="clip-wave" data-state={!source ? 'missing' : peaks ? 'ready' : 'loading'}>
       <canvas ref={canvas} width={Math.max(1, width)} height={height} data-height={height} />
+      {env && width > 0 && (
+        <svg className="clip-env" data-testid="clip-envelope" data-points={env.length} width={width} height={height} viewBox={`0 0 ${width} ${height}`} aria-hidden="true">
+          <polyline className="clip-env-line" points={envelopeLine(env, clip.length, { width, height }).map((q) => `${q.x.toFixed(1)},${q.y.toFixed(1)}`).join(' ')} />
+          {env.map((p, i) => {
+            const q = pointToPixel(p, clip.length, { width, height })
+            return <circle key={i} className="clip-env-point" cx={q.x} cy={q.y} r={3} />
+          })}
+        </svg>
+      )}
     </div>
   )
 }

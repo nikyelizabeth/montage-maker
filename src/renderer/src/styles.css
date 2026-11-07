@@ -395,6 +395,10 @@ h3:first-child {
 .music-lane-clips { position: relative; height: 52px; border: 1px solid var(--border); border-radius: 4px; overflow: hidden; }
 .music-clip { position: absolute; top: 2px; bottom: 2px; border: 1px solid var(--accent-2); border-radius: 3px; background: color-mix(in srgb, var(--accent-2) 18%, transparent); overflow: hidden; }
 .music-clip-wave, .music-clip-wave canvas { display: block; width: 100%; height: 100%; }
+.music-clip-wave { position: relative; }
+.clip-env { position: absolute; inset: 0; pointer-events: none; }
+.clip-env-line { fill: none; stroke: var(--warn-on-dark); stroke-width: 1.5; }
+.clip-env-point { fill: var(--warn-on-dark); stroke: var(--surface-mixer); stroke-width: 1; }
 .music-lanes-note { color: var(--muted); font-size: var(--font-sm); padding: 4px 12px; }
 .mixer { display: flex; gap: 8px; padding: 8px; border-top: 1px solid var(--border); overflow: auto; max-height: min(38vh, 560px); flex: none; position: sticky; bottom: 0; z-index: 3; background: var(--surface-mixer); }
 .mx-strips { display: flex; gap: 8px; }
