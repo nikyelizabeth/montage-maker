@@ -355,7 +355,7 @@ import {
 import { wipe } from './wipe'
 import { isLegacyProject, newerFileReason, normalizeProject, normalizeSession, withRequires } from '../shared/montage/migrate'
 import { withDerivedKinds } from '../shared/projectKind'
-import { musicNeedsMigration } from '../shared/music/model'
+import { INSTRUMENT_HOST_TRACK_TYPES, musicNeedsMigration } from '../shared/music/model'
 import type { ConvertSettings } from '../shared/convert'
 import type { ExportRequest } from '../shared/exportFormats'
 import { MAX_PARTS } from '../shared/parts'
@@ -1700,6 +1700,7 @@ function registerIpc(): void {
   registerMidiCaptureIpc(handle, {
     enabled: () => FLAGS.musicStudio === true,
     host: getMidiHost,
+    midiTracks: () => new Set((midiCaptureSources.section()?.tracks ?? []).filter(t => INSTRUMENT_HOST_TRACK_TYPES.includes(t.type)).map(t => t.id)),
     onProjectChanged: () => { bumpProjectGeneration(); midiProjectToken = randomUUID() }
   })
   handle('ops:policy', async () => ({ allowProtected: await aiAllowsProtected() }))

@@ -15,7 +15,7 @@ function setup(over: { enabled?: boolean; host?: unknown } = {}) {
     start: async () => { calls.push('start'); throw new Error('Arm a MIDI track first') },
     stop: async () => { calls.push('stop'); return { armed: [] } }
   } : over.host
-  registerMidiCaptureIpc((ch, f) => { assert.equal(ch, MIDI_CAPTURE_CHANNEL); fn = f as Fn }, { enabled: () => over.enabled ?? true, host: () => host as never, onProjectChanged: () => { changed++ } })
+  registerMidiCaptureIpc((ch, f) => { assert.equal(ch, MIDI_CAPTURE_CHANNEL); fn = f as Fn }, { enabled: () => over.enabled ?? true, host: () => host as never, midiTracks: () => new Set(['m1']), onProjectChanged: () => { changed++ } })
   return { call: (raw: unknown) => fn!({}, raw), calls, changed: () => changed }
 }
 

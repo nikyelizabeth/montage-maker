@@ -5,7 +5,8 @@
  * The host never writes project state: placement of a finished take is a separate step (cp1d).
  */
 import { MidiRecordingCapture, type MidiCaptureGrant, type MidiCaptureState } from './midiRecordingCapture'
-import { MidiRecordingJournal, type MidiJournalContext, type MidiJournalProtection } from './midiRecordingStore'
+import { MidiRecordingJournal, recoverMidiJournal, type MidiJournalContext, type MidiJournalProtection } from './midiRecordingStore'
+import { planMidiTakePlacement, type MidiPlacement } from './midiTakePlacement'
 import { registerMidiFlusher } from './midiLockFlush'
 
 type CaptureService = ConstructorParameters<typeof MidiRecordingCapture>[0]
@@ -47,6 +48,7 @@ export class MidiCaptureHost {
   private unregister: (() => void) | null = null
   private last: MidiCaptureState = IDLE
   private disposed = false
+  private readonly placed = new Set<string>()
   constructor(deps: MidiCaptureHostDeps) { this.deps = deps }
 
   get state(): MidiCaptureHostState {
@@ -118,6 +120,22 @@ export class MidiCaptureHost {
     if (!capture) throw new Error('No MIDI take in progress')
     try { await capture.stop() } finally { await this.settle() }
     return this.state
+  }
+
+  /** Plans the one undoable edit for the last settled take. Returns a command for the renderer's single edit(); the host
+   * never writes project state and keeps the journal. A take is handed out once (a second call is refused, so one take = one undo). */
+  async placeLastTake(midiTracks: ReadonlySet<string>): Promise<MidiPlacement> {
+    if (this.disposed) return { ok: false, error: 'MIDI capture host is closed' }
+    await this.settle()
+    const id = this.last.journalId, token = this.deps.projectToken()
+    if (this.capture || !id || !token || this.last.phase !== 'finished') return { ok: false, error: 'There is no finished MIDI take to place.' }
+    if (this.placed.has(id)) return { ok: false, error: 'This MIDI take was already placed.' }
+    let rec
+    try { rec = await recoverMidiJournal(this.deps.journalRoot, id, { ...this.deps.scope() }) }
+    catch { return { ok: false, error: 'The MIDI take could not be read; it was kept for recovery.' } }
+    const plan = planMidiTakePlacement(rec, { generation: this.deps.projectGeneration(), token, midiTracks, newClipId: () => this.deps.newId() })
+    if (plan.ok) this.placed.add(id)
+    return plan
   }
 
   /** Revokes and releases any take; safe to call repeatedly (shutdown, sign-out, project close). */

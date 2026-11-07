@@ -4,6 +4,7 @@
  * Replies are `{ ok: true, state }` or `{ ok: false, error }`; nothing from the grant or journal crosses the boundary.
  */
 import type { MidiCaptureHost, MidiCaptureHostState } from './midiCaptureHost'
+import type { MusicCommand } from '../shared/music/model'
 
 type Handle = (channel: string, fn: (e: unknown, ...args: any[]) => unknown) => void // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -13,7 +14,7 @@ const MAX_TRACKS = 32
 
 export type MidiCaptureRequest =
   | { action: 'arm' | 'disarm'; trackIds: string[] }
-  | { action: 'start' | 'stop' | 'state' | 'projectChanged' }
+  | { action: 'start' | 'stop' | 'state' | 'place' | 'projectChanged' }
 
 export function validateMidiCaptureRequest(raw: unknown): { ok: true; value: MidiCaptureRequest } | { ok: false; error: string } {
   const bad = { ok: false as const, error: 'Bad MIDI recording request.' }
@@ -31,6 +32,7 @@ export function validateMidiCaptureRequest(raw: unknown): { ok: true; value: Mid
     case 'start':
     case 'stop':
     case 'state':
+    case 'place':
     case 'projectChanged':
       return keys.length === 1 ? { ok: true, value: { action: o['action'] } } : bad
     default:
@@ -44,9 +46,12 @@ export interface MidiCaptureIpcDeps {
   host: () => MidiCaptureHost | null
   /** The renderer started/closed/switched a project: bump the main-owned generation so a live take fails closed. */
   onProjectChanged: () => void
+  /** Ids of the MIDI/instrument tracks in the synced music section (main's copy), used to validate placement. */
+  midiTracks: () => ReadonlySet<string>
 }
 
-type Reply = { ok: true; state: MidiCaptureHostState | null } | { ok: false; error: string }
+/** `place` returns the project command for the renderer's single edit() (one undo); it contains only musical data. */
+type Reply = { ok: true; state: MidiCaptureHostState | null; placement?: { command: MusicCommand; clips: number } } | { ok: false; error: string }
 
 export function registerMidiCaptureIpc(handle: Handle, deps: MidiCaptureIpcDeps): void {
   handle(MIDI_CAPTURE_CHANNEL, async (_e, raw: unknown): Promise<Reply> => {
@@ -64,6 +69,10 @@ export function registerMidiCaptureIpc(handle: Handle, deps: MidiCaptureIpcDeps)
         case 'disarm': return { ok: true, state: host.disarm(v.trackIds) }
         case 'start': return { ok: true, state: await host.start() }
         case 'stop': return { ok: true, state: await host.stop() }
+        case 'place': {
+          const p = await host.placeLastTake(deps.midiTracks())
+          return p.ok ? { ok: true, state: host.state, placement: { command: p.command, clips: p.clips } } : { ok: false, error: p.error }
+        }
         default: return { ok: true, state: host.state }
       }
     } catch (err) {

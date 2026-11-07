@@ -105,3 +105,13 @@ test('dispose mid-take stops native inputs and is idempotent', async () => fixtu
   assert.equal(f.port.capturing, false); assert.equal(hasMidiFlusher(), false)
   assert.throws(() => f.host.arm(['keys']))
 }))
+
+test('placeLastTake refuses with no take or while capturing; an empty take is kept and not placed', async () => fixture(async f => {
+  assert.equal((await f.host.placeLastTake(new Set(['keys']))).ok, false)
+  f.host.arm(['keys'])
+  await f.host.start()
+  assert.equal((await f.host.placeLastTake(new Set(['keys']))).ok, false)
+  const s = await f.host.stop()
+  assert.equal((await f.host.placeLastTake(new Set(['keys']))).ok, false)
+  await recoverMidiJournal(f.root, s.capture.journalId!, { protected: true, domain, key: () => Buffer.alloc(32, 9) }) // journal still on disk
+}))
