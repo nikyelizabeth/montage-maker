@@ -46,6 +46,9 @@ export type AudioRequest =
   | { type: 'midiInputCapture'; id: number; deviceId: string; on: boolean }
   | { type: 'midiInputDisconnect'; id: number; deviceId: string }
   | { type: 'midiInputInject'; id: number; deviceId: string; messages: number[][] }
+  /** DAW-D8c checkpoint 4. Test-hooks services only: no production caller until checkpoint 7 lifts the refusal. */
+  | { type: 'instrumentPrepare'; id: number; tracks: { id: string; track: number }[] }
+  | { type: 'instrumentActivate' | 'instrumentRetire' | 'instrumentStatus'; id: number }
   /** Test-only observer. Normal services refuse batches until a sound/output consumer is implemented. */
   | { type: 'midiTestRead'; id: number }
   | { type: 'hello'; id: number; version: number }
@@ -209,7 +212,8 @@ export interface OfflineRenderSpec {
 export function requiredVersion(type: string): number {
   return V7_TYPES.has(type) ? 7 : V6_TYPES.has(type) ? 6 : V5_TYPES.has(type) ? 5 : V4_TYPES.has(type) ? 4 : V3_TYPES.has(type) ? 3 : V2_TYPES.has(type) ? 2 : 1
 }
-const V7_TYPES = new Set(['midiInputLease', 'midiInputAck'])
+const V7_TYPES = new Set(['midiInputLease', 'midiInputAck', 'instrumentPrepare', 'instrumentActivate', 'instrumentRetire', 'instrumentStatus'])
+export const MAX_INSTRUMENT_TRACKS = 8
 const V6_TYPES = new Set(['midiBatch', 'midiStatus', 'midiTestRead', 'midiDevices', 'midiCancel', 'midiInputSelect', 'midiInputState', 'midiInputPull', 'midiInputInject', 'midiInputCapture', 'midiInputDisconnect'])
 for (const type of ['midiOutputSelect', 'midiOutputState', 'midiOutputTestRead', 'midiOutputTestHold', 'midiOutputDisconnect', 'midiClock']) V6_TYPES.add(type)
 const V5_TYPES = new Set(['recConfigure', 'recTrack', 'recStart', 'recStop', 'recStatus', 'setNullInput', 'recSinkRead', 'recPull', 'setInsert'])
@@ -355,6 +359,10 @@ const REQUEST_FIELDS: Record<string, readonly string[]> = {
   midiInputDisconnect: ['deviceId'],
   midiInputInject: ['deviceId', 'messages'],
   midiTestRead: [],
+  instrumentPrepare: ['tracks'],
+  instrumentActivate: [],
+  instrumentRetire: [],
+  instrumentStatus: [],
   setNullInput: ['channels'],
   recSinkRead: ['track'],
   recPull: ['track', 'frames']
@@ -382,6 +390,19 @@ function validateEngineRequest(m: Record<string, unknown>): { ok: false; error: 
       return null
     }
     case 'midiBatch': return validMidiBatch(m['events']) ? null : bad('invalid MIDI batch')
+    case 'instrumentPrepare': {
+      const list = m['tracks']
+      if (!Array.isArray(list) || list.length < 1 || list.length > MAX_INSTRUMENT_TRACKS) return bad('invalid instrument tracks')
+      const ids = new Set<string>(), numbers = new Set<number>()
+      for (const t of list) {
+        if (typeof t !== 'object' || t === null || Array.isArray(t)) return bad('invalid instrument tracks')
+        const o = t as Record<string, unknown>
+        if (Object.keys(o).some((k) => k !== 'id' && k !== 'track') || !isValidId(o['id']) || !whole(o['track'], 1, 0xffffffff)) return bad('invalid instrument tracks')
+        if (ids.has(o['id']) || numbers.has(o['track'])) return bad('duplicate instrument track')
+        ids.add(o['id']); numbers.add(o['track'])
+      }
+      return null
+    }
     case 'setGraph': {
       const g = validateGraphDescription(m['graph'])
       return g.ok ? null : bad(g.error)

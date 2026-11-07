@@ -409,6 +409,77 @@ test('protocol6 MIDI real callback: negotiation, validators, exact offsets, boun
   } finally { await normal.close() }
 })
 
+test('instrument host protocol (DAW-D8c cp4): test-hooks only, authenticated lifecycle, refusals and retire', { skip }, async () => {
+  const graph = { master: 1, tracks: [{ id: 'syn', gain: 1, pan: 0, clips: [] }, { id: 'other', gain: 1, pan: 0, clips: [] }] }
+  const note = (sample: number, eventId: number, kind: string, number = 60) => ({ sample, track: 7, eventId, kind, channel: 0, number, value: 100 })
+  const prepare = { type: 'instrumentPrepare', tracks: [{ id: 'syn', track: 7 }] }
+  // schema agreement
+  for (const bad of [{ tracks: [] }, { tracks: [{ id: 'syn', track: 0 }] }, { tracks: [{ id: 'syn', track: 7 }, { id: 'syn', track: 8 }] }, { tracks: [{ id: 'a', track: 7 }, { id: 'b', track: 7 }] },
+    { tracks: [{ id: 'syn', track: 7, extra: 1 }] }, { tracks: Array.from({ length: 9 }, (_, i) => ({ id: `t${i}`, track: i + 1 })) }])
+    assert.equal(validateRequest({ type: 'instrumentPrepare', id: 1, ...bad }).ok, false)
+  assert.ok(validateRequest({ ...prepare, id: 1 }).ok)
+  const normal = await new Raw().start()
+  try {
+    assert.ok((await normal.hello(7)).ok)
+    assert.ok((await normal.req({ type: 'setGraph', graph })).ok)
+    assert.ok((await normal.req({ type: 'openNullDevice', sampleRate: 48000, bufferFrames: 256, manual: false })).ok)
+    for (const msg of [prepare, { type: 'instrumentActivate' }, { type: 'instrumentRetire' }, { type: 'instrumentStatus' }])
+      assert.match((await normal.req(msg)).error ?? '', /test hooks are off/)
+  } finally { await normal.close() }
+  const s = await new Raw().start(['--test-hooks'])
+  try {
+    assert.ok((await s.hello(7)).ok)
+    assert.match((await s.req(prepare)).error ?? '', /no graph is set/)
+    assert.ok((await s.req({ type: 'setGraph', graph })).ok)
+    assert.match((await s.req(prepare)).error ?? '', /clock device must be open/)
+    assert.ok((await s.req({ type: 'openNullDevice', sampleRate: 48000, bufferFrames: 256, manual: true })).ok)
+    assert.match((await s.req({ type: 'instrumentActivate' })).error ?? '', /no prepared instrument host/)
+    assert.match((await s.req({ type: 'instrumentPrepare', tracks: [{ id: 'missing', track: 7 }] })).error ?? '', /unknown graph track/)
+    assert.equal((await s.req({ type: 'instrumentStatus' })).result!['state'], 'none', 'a refused prepare leaves nothing behind')
+    const prepared = await s.req(prepare)
+    assert.ok(prepared.ok, prepared.error)
+    assert.equal(prepared.result!['state'], 'prepared')
+    assert.match((await s.req(prepare)).error ?? '', /already exists/)
+    // prepared but not active: the old Handoff path still owns the clock and hardware events
+    assert.ok((await s.req({ type: 'midiBatch', events: [note(0, 1, 'noteOn')] })).ok)
+    assert.ok((await s.req({ type: 'advanceNull', frames: 256 })).ok)
+    assert.deepEqual((await s.req({ type: 'midiTestRead' })).result!['events'], [{ eventId: 1, sample: 0, offset: 0 }])
+    assert.equal((await s.req({ type: 'instrumentStatus' })).result!['dispatches'], 0)
+    // a Stop (cancel) between prepare and activate changes the generation: activation is refused, never latched silently
+    assert.ok((await s.req({ type: 'midiCancel' })).ok)
+    assert.match((await s.req({ type: 'instrumentActivate' })).error ?? '', /generation changed/)
+    assert.ok((await s.req({ type: 'instrumentRetire' })).ok)
+    assert.equal((await s.req({ type: 'instrumentStatus' })).result!['state'], 'none')
+    assert.ok((await s.req(prepare)).ok)
+    const active = await s.req({ type: 'instrumentActivate' })
+    assert.ok(active.ok, active.error)
+    assert.equal(active.result!['state'], 'active')
+    const clock = Number((await s.req({ type: 'midiStatus' })).result!['clock'])
+    assert.ok((await s.req({ type: 'midiBatch', events: [{ ...note(clock, 10, 'noteOn'), track: 7 }, { ...note(clock, 11, 'noteOn'), track: 9 }, { ...note(clock + 1, 12, 'pitchBend'), track: 7 }] })).ok)
+    assert.ok((await s.req({ type: 'advanceNull', frames: 256 })).ok)
+    const st = (await s.req({ type: 'instrumentStatus' })).result!
+    assert.equal(st['routed'], 2, 'the instrument track note and bend reach their source; the other track does not')
+    assert.equal(st['unsupported'], 0)
+    assert.deepEqual(((await s.req({ type: 'midiTestRead' })).result!['events'] as { eventId: number }[]).map((e) => e.eventId), [10, 11, 12], 'the debug observer still sees every event once, in order')
+    assert.equal(st['refusals'], 0); assert.equal(st['silenced'], false)
+    // the authorized funnel cancel (midiCancel) must not latch the host muted
+    assert.ok((await s.req({ type: 'midiCancel' })).ok)
+    assert.ok((await s.req({ type: 'advanceNull', frames: 256 })).ok)
+    assert.ok((await s.req({ type: 'midiBatch', events: [note(Number((await s.req({ type: 'midiStatus' })).result!['clock']), 20, 'noteOn')] })).ok)
+    assert.ok((await s.req({ type: 'advanceNull', frames: 256 })).ok)
+    const after = (await s.req({ type: 'instrumentStatus' })).result!
+    assert.equal(after['silenced'], false, 'funnel cancel does not latch'); assert.equal(after['refusals'], 0); assert.equal(after['routed'], 3)
+    // setGraph retires the host (re-prepare required); the retire path is idempotent
+    assert.ok((await s.req({ type: 'setGraph', graph })).ok)
+    assert.equal((await s.req({ type: 'instrumentStatus' })).result!['state'], 'none')
+    assert.ok((await s.req(prepare)).ok)
+    assert.ok((await s.req({ type: 'instrumentActivate' })).ok)
+    assert.ok((await s.req({ type: 'closeDevice' })).ok)
+    assert.equal((await s.req({ type: 'instrumentStatus' })).result!['state'], 'none', 'closing the device retires the host')
+    assert.ok((await s.req({ type: 'instrumentRetire' })).ok)
+  } finally { await s.close() }
+})
+
 type Ev = { name: string; data: Record<string, unknown> }
 type Rep = { ok: boolean; result?: Record<string, unknown>; error?: string }
 

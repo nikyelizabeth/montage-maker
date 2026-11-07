@@ -82,7 +82,7 @@ int64_t hostNowNs() noexcept
 // Lowest protocol version that understands a request (src/shared/audioProtocol.ts requiredVersion()).
 int requiredVersion (const juce::String& t)
 {
-    if (t == "midiInputLease" || t == "midiInputAck") return 7;
+    if (t == "midiInputLease" || t == "midiInputAck" || t == "instrumentPrepare" || t == "instrumentActivate" || t == "instrumentRetire" || t == "instrumentStatus") return 7;
     if (t.startsWith ("midiOutput") || t == "midiClock") return 6;
     if (t == "midiBatch" || t == "midiStatus" || t == "midiTestRead" || t == "midiDevices" || t == "midiCancel") return 6;
     if (t == "midiInputSelect" || t == "midiInputState" || t == "midiInputPull" || t == "midiInputInject" || t == "midiInputCapture" || t == "midiInputDisconnect") return 6;
@@ -311,6 +311,8 @@ struct Request
     uint64_t midiLeaseId = 0;
     std::vector<std::vector<uint8_t>> midiTestMessages;
     std::vector<mmmidi::Event> midiEvents;
+    // DAW-D8c checkpoint 4 (test-hooks only): graph track id -> MIDI track number for instrumentPrepare.
+    std::vector<std::pair<std::string, uint32_t>> instrumentTracks;
     juce::String type;
     int64_t id = 0;
     int version = 0;
@@ -363,6 +365,8 @@ const char* fieldsFor (const juce::String& t)
     if (t == "midiInputCapture") return "deviceId,on";
     if (t == "midiInputDisconnect") return "deviceId";
     if (t == "midiBatch") return "events";
+    if (t == "instrumentPrepare") return "tracks";
+    if (t == "instrumentActivate" || t == "instrumentRetire" || t == "instrumentStatus") return "";
     if (t == "midiStatus" || t == "midiTestRead" || t == "midiDevices" || t == "midiCancel") return "";
     if (t == "hello") return "version";
     if (t == "listDevices") return "backend";
@@ -523,6 +527,23 @@ bool validateEngineRequest (juce::DynamicObject* obj, const juce::String& t, Req
             if (! intIn (e->getProperty ("value"), 0, kindIndex == 3 ? 16383 : 127, i)) { error = "invalid MIDI batch"; return false; } event.value = (uint16_t) i;
             previous = event.sample;
             out.midiEvents.push_back (event);
+        }
+        return true;
+    }
+    if (t == "instrumentActivate" || t == "instrumentRetire" || t == "instrumentStatus") return true;
+    if (t == "instrumentPrepare")
+    {
+        const auto list = obj->getProperty ("tracks");
+        if (! list.isArray() || list.size() < 1 || list.size() > (int) mmsynth::kHostMaxSources) { error = "invalid instrument tracks"; return false; }
+        std::set<std::string> ids;
+        std::set<uint32_t> numbers;
+        for (int n = 0; n < list.size(); ++n)
+        {
+            auto* e = list[n].getDynamicObject();
+            if (e == nullptr || ! onlyFields (e, "id,track") || ! validId (e->getProperty ("id")) || ! intIn (e->getProperty ("track"), 1, 0xffffffffLL, i))
+            { error = "invalid instrument tracks"; return false; }
+            if (! ids.insert (e->getProperty ("id").toString().toStdString()).second || ! numbers.insert ((uint32_t) i).second) { error = "duplicate instrument track"; return false; }
+            out.instrumentTracks.emplace_back (e->getProperty ("id").toString().toStdString(), (uint32_t) i);
         }
         return true;
     }
@@ -1936,18 +1957,53 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording)
     }
     int negotiated = 1; // protocol version agreed by hello
 
-    auto rtOwner = std::make_unique<mmrt::Engine>(); // declared before `engine`: outlives the device
+    // Instrument sources exist only in test-hooks builds until checkpoint 7 lifts the production refusal (DAW-D8c).
+    auto rtOwner = std::make_unique<mmrt::Engine> (testHooks); // declared before `engine`: outlives the device
     mmrt::Engine* rt = rtOwner.get();
     mmrt::Controller ctl (*rt);
     mmrt::ClipStore clipStore; // decoded clip audio streamed in by main (protocol v3); buffers outlive the graphs that use them
     ctl.store = &clipStore;
     mmrt::GraphSpec lastSpec; // the graph as the real-time engine has it (setGraph / setTrack / setMaster), what an offline render mixes
     bool haveSpec = false;
+    // DAW-D8c checkpoint 4 (test hooks only). The instrument graph is lastSpec plus sources; lastSpec itself never
+    // carries sources, so offline renders (own Engine, no sources) stay valid and never claim live parity.
+    std::shared_ptr<mmsynth::SourceHost> pendingHost; // prepared, not yet published
+    uint64_t pendingGeneration = 0;
+    bool instrumentGraphLive = false;
     mmrt::OfflineRender offline; // at most one offline render at a time; its own Engine, so playback is never touched
     Engine engine;
     engine.rt = rt;
     engine.testHooks = testHooks;
     engine.retainTestRecording = ! streamTestRecording;
+    // Unpublish (mute, wait for the callback), drop the prepared host, then replace the live graph by the clean lastSpec
+    // and reclaim the retired storage. Returns an error text when the host is still busy (retry) or the graph swap failed.
+    auto retireInstruments = [&]() -> std::string {
+        if (! engine.retireInstrumentHost (ctl)) return "instrument host is busy; retry";
+        pendingHost.reset();
+        pendingGeneration = 0;
+        if (instrumentGraphLive)
+        {
+            if (haveSpec) { const auto e = ctl.setGraph (lastSpec); if (! e.empty()) return e; } // flag stays set: retire can be retried
+            instrumentGraphLive = false;
+            ctl.reclaim();
+        }
+        return {};
+    };
+    auto instrumentStatus = [&]() {
+        auto o = makeObject();
+        auto* host = engine.instrumentHost.controlHost();
+        if (host == nullptr) host = pendingHost.get();
+        put (o, "state", juce::String (engine.instrumentHost.published() ? "active" : pendingHost ? "prepared" : "none"));
+        if (host != nullptr)
+        {
+            const auto& s = host->stats();
+            put (o, "routed", (juce::int64) s.routed.load()); put (o, "unsupported", (juce::int64) s.unsupported.load());
+            put (o, "unknownTrack", (juce::int64) s.unknownTrack.load()); put (o, "lateEvents", (juce::int64) s.lateEvents.load());
+            put (o, "refusals", (juce::int64) s.refusals.load()); put (o, "dispatches", (juce::int64) s.dispatches.load());
+            put (o, "silenced", s.silenced.load());
+        }
+        return o;
+    };
     int code = 0;
     for (;;)
     {
@@ -2067,10 +2123,11 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording)
         }
         else if (req.type == "openDevice")
         {
-            const auto e = engine.open (req.choice, {});
+            const auto retired = retireInstruments(); // a new device may change the rate: the host never survives
+            const auto e = retired.empty() ? engine.open (req.choice, {}) : juce::String (retired);
             if (e.isNotEmpty())
             {
-                engine.remember (req.choice);
+                if (retired.empty()) engine.remember (req.choice);
                 reply = replyError (req.id, e);
             }
             else
@@ -2078,8 +2135,9 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording)
         }
         else if (req.type == "closeDevice")
         {
-            engine.close (false);
-            reply = replyOk (req.id, engine.state());
+            const auto retired = retireInstruments(); // device/rate change: the host never survives (Main re-prepares)
+            if (! retired.empty()) reply = replyError (req.id, retired);
+            else { engine.close (false); reply = replyOk (req.id, engine.state()); }
         }
         else if (req.type == "getDeviceState")
             reply = replyOk (req.id, engine.state());
@@ -2096,7 +2154,9 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording)
         else if (req.type == "setGraph")
         {
             // Built and validated here (control thread), published to the audio thread by a Swap command.
-            const auto e = ctl.setGraph (req.graph);
+            // A new graph replaces the instrument sources: retire the host first (re-prepare afterwards).
+            auto e = retireInstruments();
+            if (e.empty()) e = ctl.setGraph (req.graph);
             if (! e.empty()) reply = replyError (req.id, e);
             else
             {
@@ -2287,6 +2347,59 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording)
         }
         else if (req.type == "midiStatus")
             reply = replyOk (req.id, engine.midiStatusJson());
+        else if (req.type == "instrumentPrepare")
+        {
+            std::string error;
+            if (! engine.testHooks) error = "test hooks are off";
+            else if (! haveSpec) error = "no graph is set";
+            else if (! engine.isOpen() && ! engine.isNull()) error = "a clock device must be open";
+            else if (pendingHost || instrumentGraphLive || engine.instrumentHost.controlHost()) error = "an instrument host already exists";
+            else
+            {
+                const auto generation = engine.midi.generation(); // captured before create; must still hold after the graph swap
+                auto host = engine.createInstrumentHost (*rt, error);
+                auto live = lastSpec;
+                for (size_t n = 0; host && n < req.instrumentTracks.size(); ++n)
+                {
+                    auto spec = std::find_if (live.tracks.begin(), live.tracks.end(), [&] (const mmrt::TrackSpec& t) { return t.id == req.instrumentTracks[n].first; });
+                    if (spec == live.tracks.end()) { error = "unknown graph track"; host.reset(); break; }
+                    if (spec->instrument) { error = "graph track already has an instrument"; host.reset(); break; }
+                    spec->instrument = host->addSource (req.instrumentTracks[n].second, mmsynth::Parameters {}, error);
+                    if (! spec->instrument) { host.reset(); break; }
+                }
+                if (host)
+                {
+                    error = ctl.setGraph (live); // publishes the graph with the sources (control thread; sources dormant until activate)
+                    if (error.empty())
+                    {
+                        pendingHost = std::move (host); pendingGeneration = generation; instrumentGraphLive = true;
+                        if (engine.midi.generation() != generation) { pendingGeneration = 0; error = "MIDI generation changed during prepare; retire and prepare again"; }
+                    }
+                }
+            }
+            if (! error.empty()) reply = replyError (req.id, error);
+            else reply = replyOk (req.id, instrumentStatus());
+        }
+        else if (req.type == "instrumentActivate")
+        {
+            std::string error;
+            if (! engine.testHooks) error = "test hooks are off";
+            else if (! pendingHost) error = "no prepared instrument host";
+            else if (engine.midi.generation() != pendingGeneration) error = "MIDI generation changed since prepare; retire and prepare again";
+            else if (! pendingHost->activate()) error = "instrument host cannot activate";
+            else if (! engine.publishInstrumentHost (pendingHost)) error = "an instrument host is already published";
+            else pendingHost.reset(); // now owned by the slot; kept above until publish succeeded
+            if (! error.empty()) reply = replyError (req.id, error);
+            else reply = replyOk (req.id, instrumentStatus());
+        }
+        else if (req.type == "instrumentRetire")
+        {
+            const auto error = engine.testHooks ? retireInstruments() : std::string ("test hooks are off");
+            if (! error.empty()) reply = replyError (req.id, error);
+            else reply = replyOk (req.id, instrumentStatus());
+        }
+        else if (req.type == "instrumentStatus")
+            reply = engine.testHooks ? replyOk (req.id, instrumentStatus()) : replyError (req.id, "test hooks are off");
         else if (req.type == "midiBatch")
         {
             bool routesValid = true;
@@ -2342,6 +2455,7 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording)
         {
             if (req.manual && ! engine.testHooks) reply = replyError (req.id, "test hooks are off");
             else if (engine.isOpen()) reply = replyError (req.id, "a device is open");
+            else if (const auto retired = retireInstruments(); ! retired.empty()) reply = replyError (req.id, retired);
             else
             {
                 engine.startNull (req.sampleRate, req.bufferFrames, req.manual, false);
