@@ -4,7 +4,8 @@ Done: gate commands, six MIDI/instrument harness checks, PQ-1/PQ-2 unit tests 51
 Loader fix done in QA-1.6.7e (checks register test/ts-hooks.mjs + dynamic import); soak null phase 610 s clean (xruns 0).
 QA-1.6.7f: Mixer group/return/send controls are wired in Mixer.tsx so visible by design; InsertStrip is unused so inserts stay hidden; codex-music-visibility.mjs assertion updated, 8/8 pass via hw.ps1.
 QA-1.6.7g: privacy harness 162-qa3d-run.mjs (decoy + Private window) passes via hw.ps1; report QA-1.6.7g.md.
-Next action: layout screenshots, remaining soak phases, real 1.6.6 project check; Result stays partial.
+QA-1.6.7h: codex-piano-roll.mjs stale assertion (MIDI refusal lifted by D8c) fixed, 28/28 via hw.ps1 incl. 1280x800 layout; report QA-1.6.7h.md.
+Next action: remaining soak phases, real 1.6.6 project check; Result stays partial.
 Failing: none; claude-midi-record-stall.mjs flaky once (docs/FLAKY.md)
 Files in progress (uncommitted): none from this task
 
