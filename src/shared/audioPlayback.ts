@@ -85,6 +85,7 @@ export function sectionToGraph(section: MusicSection, handleOf: (key: string) =>
   return buildGraphDescription({
     sampleRate: section.sampleRate,
     masterGain: dbToGain(section.master.gainDb),
+    ...(typeof section.master.panLawDb === 'number' ? { panLawDb: section.master.panLawDb } : {}),
     tracks: ordered.map((t) => {
       const folders = mixAncestors(section, t.id).map((a) => byId.get(a)).filter((a): a is MusicTrack => a?.type === 'folder')
       const folderGain = folders.reduce((g, f) => g * dbToGain(f.gainDb), 1)

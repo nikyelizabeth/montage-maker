@@ -194,6 +194,19 @@ test('clip: pan is a balance for stereo audio (the louder side stays at unity)',
     assert.equal(norm(r['checksum']), expected(4000, (i) => [Math.fround(Math.fround(pcm[2 * i]! * 1) * 0.5), pcm[2 * i + 1]!]))
   }))
 
+test('clip: project pan law (MX-4) reaches the real service and offline render: default = no field, each law differs, bad law refused', { skip, timeout: 40000 }, () =>
+  withService(async (svc) => {
+    const g = (law?: number): GraphDescription => ({ ...(law === undefined ? {} : { panLaw: law }), tracks: [{ id: 't', pan: 0.5, clips: [{ start: 0, length: 4000, source: { kind: 'dc', amp: 0.5 } }] }] })
+    const sums = new Map<string, string>()
+    // A fresh service per law: a second graph on a running service starts from the first one's smoothed state.
+    for (const law of [undefined, -3, 0, -4.5, -6]) await withService(async (s) => { sums.set(String(law), norm((await play(s, g(law), 4000))['checksum'])) })
+    assert.equal(sums.get('-3'), sums.get('undefined'), 'the default law is the old behaviour, byte for byte')
+    assert.equal(new Set([sums.get('-3'), sums.get('0'), sums.get('-4.5'), sums.get('-6')]).size, 4, 'each law renders differently')
+    const bad = await svc.request({ type: 'setGraph', graph: g(-2) })
+    assert.equal(bad.ok, false)
+    assert.equal((await svc.request({ type: 'setGraph', graph: g(-6) })).ok, true, 'the service keeps working after a refusal')
+  }))
+
 test('clip: missing media (handle never loaded) is accepted and plays silence, counted', { skip, timeout: 40000 }, () =>
   withService(async (svc) => {
     const r = await play(svc, oneTrack([audio(99, 0, 5000)]), 6000)

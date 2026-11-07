@@ -14,6 +14,7 @@ import { MAX_SIG_EVENTS, MAX_TEMPO_EVENTS, SAMPLE_RATES, TempoMap, validateSync,
 import { isInt, isMusicId, isObj, isSample } from './check'
 import { checkEnvelope, readEnvelope, sliceEnvelope, type EnvPoint } from './clipEnvelope'
 import { chainProblem, type MusicInsert } from '../audioInserts'
+import { DEFAULT_PAN_LAW_DB, PAN_LAWS_DB } from '../audioGraph'
 import { ChannelLayoutError, defaultLayout, defaultRouting, parseRoutingMatrix, type RoutingMatrix } from './channelLayout'
 import { validateAnalysisRefs, type AnalysisRef } from './analysis'
 import { validateAutomation, type AutomationCurve } from './automation'
@@ -324,6 +325,8 @@ function validateSection(s: Record<string, unknown>): MusicSection {
     }
   }
   if (!isObj(s.master) || !isDb((s.master as Record<string, unknown>).gainDb)) bad('master gain is missing or out of range')
+  const panLawDb = (s.master as Record<string, unknown>).panLawDb // MX-4: absent = -3 (the law every older project was mixed with)
+  if (panLawDb !== undefined && !(PAN_LAWS_DB as readonly unknown[]).includes(panLawDb)) bad('pan law is not 0, -3, -4.5 or -6 dB')
   const masterInserts = (s.master as Record<string, unknown>).inserts
   if (masterInserts !== undefined) {
     const p = chainProblem(masterInserts)
@@ -532,6 +535,8 @@ export type MusicCommand =
   | { op: 'setLoop'; range: { start: number; end: number; enabled: boolean } | null }
   | { op: 'setPunch'; range: { start: number; end: number; enabled: boolean } | null }
   | { op: 'setMaster'; gainDb: number }
+  /** MX-4: project pan law in dB (0, -3, -4.5 or -6). -3 removes the field (the default every older project uses). */
+  | { op: 'setPanLaw'; panLawDb: number }
   /**
    * DAW-C8: replaces the insert chain of a track (`target` = track id) or of the master (`target` = "@master"). Every chain
    * edit (add, remove, reorder, bypass, dry/wet, parameter, paste, preset) is built with the pure helpers in `audioInserts.ts`
@@ -581,6 +586,7 @@ export function commandLabel(c: MusicCommand): string {
     case 'setTrack': return 'Change track'
     case 'setInstrument': return c.instrument ? 'Change instrument' : 'Remove instrument'
     case 'setMaster': return 'Change master'
+    case 'setPanLaw': return 'Change pan law'
     case 'setInserts': return c.label ?? 'Change inserts'
     case 'addClip': return 'Add clip'
     case 'moveClip': return 'Move clip'
@@ -839,6 +845,11 @@ function run(s: MusicSection, cmd: MusicCommand): MusicSection | Refusal {
     case 'setMaster': {
       if (!isDb(cmd.gainDb)) return no('master gain out of range')
       return { ...s, master: { ...s.master, gainDb: cmd.gainDb } }
+    }
+    case 'setPanLaw': {
+      if (!(PAN_LAWS_DB as readonly unknown[]).includes(cmd.panLawDb)) return no('pan law must be 0, -3, -4.5 or -6 dB')
+      const { panLawDb: _old, ...master } = s.master
+      return { ...s, master: cmd.panLawDb === DEFAULT_PAN_LAW_DB ? master : { ...master, panLawDb: cmd.panLawDb } }
     }
     case 'addClip': {
       const t = findTrack(s, cmd.trackId)

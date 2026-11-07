@@ -280,6 +280,7 @@ struct Track
 struct Graph
 {
     uint32_t gen = 0;
+    uint8_t panLaw = 1; // MX-4: index into the pan law table (see panGains); immutable with the graph, so live and offline agree
     std::vector<Track> tracks;
     std::atomic<bool> applied { false }; // set by the audio thread after the graph became current
 };
@@ -386,11 +387,21 @@ private:
     std::atomic<bool> play { false };
 };
 
-inline void panGains (float pan, float& l, float& r)
+// MX-4 project pan law (index: 0 = 0 dB, 1 = -3 dB, 2 = -4.5 dB, 3 = -6 dB; 1 is the default and the pre-MX-4 behaviour,
+// bit-exact). With u = (pan + 1) / 2: -3 dB constant power cos/sin (centre 0.7071); -6 dB linear (1-u, u; centre 0.5);
+// -4.5 dB the geometric mean of those two; 0 dB constant power scaled by sqrt(2) (centre 1, hard sides +3 dB).
+constexpr uint8_t kPanLawDefault = 1;
+constexpr uint8_t kPanLawCount = 4;
+inline void panGains (float pan, float& l, float& r, uint8_t law = kPanLawDefault)
 {
-    const double a = ((double) pan + 1.0) * 0.78539816339744830962; // pi/4: constant power, centre = 0.7071 each
-    l = (float) std::cos (a);
-    r = (float) std::sin (a);
+    const double u = ((double) pan + 1.0) * 0.5;
+    const double a = u * 1.5707963267948966; // pi/2: constant power, centre = 0.7071 each
+    double gl = std::cos (a), gr = std::sin (a);
+    if (law == 0) { gl *= 1.4142135623730951; gr *= 1.4142135623730951; }
+    else if (law == 2) { gl = std::sqrt (gl * (1.0 - u)); gr = std::sqrt (gr * u); }
+    else if (law == 3) { gl = 1.0 - u; gr = u; }
+    l = (float) gl;
+    r = (float) gr;
 }
 
 class Engine
@@ -581,6 +592,7 @@ private:
     bool playing = false;
     bool loopOn = false;
     int64_t loopStart = 0, loopEnd = 0;
+    uint8_t lawApplied = kPanLawDefault; // MX-4: the pan law the slot states' pl/pr were computed with
     Graph* cur = nullptr;
     Graph* old = nullptr;
     int fadePos = 0;
@@ -928,7 +940,7 @@ private:
                     {
                         const float d = tgP - s.pan;
                         s.pan = d > step ? s.pan + step : (d < -step ? s.pan - step : tgP);
-                        panGains (s.pan, s.pl, s.pr);
+                        panGains (s.pan, s.pl, s.pr, lawApplied);
                     }
                     const float bal_l = s.pan > 0.0f ? 1.0f - s.pan : 1.0f, bal_r = s.pan < 0.0f ? 1.0f + s.pan : 1.0f;
                     double a = mono[i] * s.pl, b = mono[i] * s.pr;
@@ -987,7 +999,7 @@ private:
                     {
                         const float d = tgP - s.pan;
                         s.pan = d > step ? s.pan + step : (d < -step ? s.pan - step : tgP);
-                        panGains (s.pan, s.pl, s.pr);
+                        panGains (s.pan, s.pl, s.pr, lawApplied);
                     }
                     tl[i] = mono[i] * s.pl;
                     tr2[i] = mono[i] * s.pr;
@@ -1023,7 +1035,7 @@ private:
                 {
                     const float d = tgP - s.pan;
                     s.pan = d > step ? s.pan + step : (d < -step ? s.pan - step : tgP);
-                    panGains (s.pan, s.pl, s.pr);
+                    panGains (s.pan, s.pl, s.pr, lawApplied);
                 }
                 const float v = mono[i] * s.gain;
                 double ml = v * s.pl, mr = v * s.pr;
@@ -1058,7 +1070,7 @@ private:
             st.gain = tg.gain[i];
             st.pan = tg.pan[i];
             st.trim = tg.trim[i];
-            panGains (st.pan, st.pl, st.pr);
+            panGains (st.pan, st.pl, st.pr, lawApplied);
         }
     }
 
@@ -1077,8 +1089,13 @@ private:
                 state[(size_t) i].gain = tg.gain[i];
                 state[(size_t) i].pan = tg.pan[i];
                 state[(size_t) i].trim = tg.trim[i];
-                panGains (state[(size_t) i].pan, state[(size_t) i].pl, state[(size_t) i].pr);
+                panGains (state[(size_t) i].pan, state[(size_t) i].pl, state[(size_t) i].pr, lawApplied);
             }
+        if (cur != nullptr && cur->panLaw != lawApplied) // MX-4: the current graph carries another pan law: recompute every slot once
+        {
+            lawApplied = cur->panLaw;
+            for (auto& st : state) panGains (st.pan, st.pl, st.pr, lawApplied);
+        }
         if (playing)
         {
             if (cur != nullptr && old == nullptr) mixGraph (cur, state, tg, L, R, n, playhead);
@@ -1197,6 +1214,7 @@ struct TrackSpec
 struct GraphSpec
 {
     float master = 1.0f;
+    uint8_t panLaw = 1; // MX-4: 0 = 0 dB, 1 = -3 dB (default), 2 = -4.5 dB, 3 = -6 dB
     std::vector<TrackSpec> tracks;
 };
 
@@ -1225,6 +1243,7 @@ public:
     {
         if (spec.tracks.size() > (size_t) kMaxTracks) return "too many tracks";
         if (! (spec.master >= 0.0f && spec.master <= kMaxGain)) return "master gain out of range";
+        if (spec.panLaw >= kPanLawCount) return "pan law out of range";
         size_t clips = 0;
         for (size_t i = 0; i < spec.tracks.size(); ++i)
         {
@@ -1341,6 +1360,7 @@ public:
 
         auto g = std::make_unique<Graph>();
         g->gen = nextGen;
+        g->panLaw = spec.panLaw;
         for (size_t i = 0; i < spec.tracks.size(); ++i)
         {
             Track t;

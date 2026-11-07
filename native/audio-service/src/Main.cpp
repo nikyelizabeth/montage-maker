@@ -228,7 +228,14 @@ bool onlyFields (juce::DynamicObject* o, const char* list)
 bool parseGraph (const juce::var& v, mmrt::GraphSpec& out, juce::String& error)
 {
     auto* g = v.getDynamicObject();
-    if (g == nullptr || ! onlyFields (g, "master,tracks")) { error = "bad graph"; return false; }
+    if (g == nullptr || ! onlyFields (g, "master,panLaw,tracks")) { error = "bad graph"; return false; }
+    if (g->hasProperty ("panLaw")) // MX-4: dB value, exactly one of 0 / -3 / -4.5 / -6 (absent = -3, the pre-MX-4 law)
+    {
+        double pl = 0.0;
+        if (! numIn (g->getProperty ("panLaw"), -6.0, 0.0, pl)) { error = "pan law out of range"; return false; }
+        if (pl == 0.0) out.panLaw = 0; else if (pl == -3.0) out.panLaw = 1; else if (pl == -4.5) out.panLaw = 2; else if (pl == -6.0) out.panLaw = 3;
+        else { error = "pan law out of range"; return false; }
+    }
     double m = 1.0;
     if (g->hasProperty ("master") && ! numIn (g->getProperty ("master"), 0.0, mmrt::kMaxGain, m)) { error = "master gain out of range"; return false; }
     out.master = (float) m;

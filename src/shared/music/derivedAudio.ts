@@ -70,7 +70,7 @@ export function planDerived(section: MusicSection, op: DerivedOp, clipIds: reado
     ? { id: track.id, type: 'audio', name: track.name, gainDb: 0, pan: 0, mute: false, solo: false, clips }
     : { id: track.id, type: 'audio', name: track.name, gainDb: track.gainDb, pan: track.pan, mute: false, solo: false, invert: track.invert, ...(track.inserts ? { inserts: track.inserts } : {}), clips }
   const { loop: _l, punch: _p, takes: _t, takeLanes: _tl, comps: _c, ...rest } = section
-  const rs: MusicSection = { ...rest, tracks: [rt], master: { gainDb: 0 }, markers: [] }
+  const rs: MusicSection = { ...rest, tracks: [rt], master: { gainDb: 0, ...(!neutral && typeof section.master.panLawDb === 'number' ? { panLawDb: section.master.panLawDb } : {}) }, markers: [] }
   const label = op === 'reverse' ? 'Reversed' : op === 'consolidate' ? 'Consolidated' : 'Bounce'
   return { ok: true, plan: { op, renderSection: rs, startSample, lengthSamples, trackId: track.id, clipIds: ids, name: `${label} ${track.name}`.slice(0, 200) } }
 }

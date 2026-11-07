@@ -50,7 +50,7 @@ export function planInstrumentBounce(section: MusicSection, trackId: string, opt
   const rs: MusicSection = {
     ...rest,
     tracks: [{ ...track, mute: false, solo: false, gainDb: 0, pan: 0, clips: [] }],
-    master: { gainDb: 0 },
+    master: { gainDb: 0, ...(typeof section.master.panLawDb === 'number' ? { panLawDb: section.master.panLawDb } : {}) }, // MX-4: the bounce sounds like the live track
     markers: [],
     midi: { ...section.midi!, clips: clips }
   }

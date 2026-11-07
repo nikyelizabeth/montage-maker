@@ -952,6 +952,61 @@ static void testNullTests()
     }
 }
 
+// ---- MX-4: project pan law ----
+static void testPanLaws()
+{
+    std::printf ("MX-4: pan law 0/-3/-4.5/-6 dB: endpoints, centre, interior, default bit-exact, live swap, bad law refused\n");
+    const double pi2 = 1.5707963267948966;
+    const float pans[] = { -1.0f, -0.5f, 0.0f, 0.25f, 1.0f };
+    auto reference = [&] (int law, double pan, double& l, double& r)
+    {
+        const double u = (pan + 1.0) * 0.5, cl = std::cos (u * pi2), cr = std::sin (u * pi2);
+        if (law == 0) { l = cl * std::sqrt (2.0); r = cr * std::sqrt (2.0); }
+        else if (law == 1) { l = cl; r = cr; }
+        else if (law == 2) { l = std::sqrt (cl * (1.0 - u)); r = std::sqrt (cr * u); }
+        else { l = 1.0 - u; r = u; }
+    };
+    for (int law = 0; law < 4; ++law)
+        for (float pan : pans)
+        {
+            GraphSpec g; g.panLaw = (uint8_t) law; g.tracks.push_back (track ("a", 1.0f, pan, { dc (0, 100000, 0.5f) }));
+            Engine e; e.setSampleRate (48000.0); Controller c (e);
+            CHECK (c.setGraph (g).empty(), "pan law graph");
+            c.play (0);
+            const Out o = renderAll (e, 2048, 128);
+            double rl = 0.0, rr = 0.0; reference (law, pan, rl, rr);
+            CHECK (std::fabs (o.l[2047] - 0.5 * rl) < 1e-6 && std::fabs (o.r[2047] - 0.5 * rr) < 1e-6, "pan law matches the reference");
+        }
+    { // centre levels in dB: 0, -3.01, -4.5, -6.02 (the -4.5 centre is exactly the geometric mean)
+        const double centreDb[] = { 0.0, -3.0103, -4.5154, -6.0206 };
+        for (int law = 0; law < 4; ++law)
+        {
+            float l = 0, r = 0; panGains (0.0f, l, r, (uint8_t) law);
+            CHECK (std::fabs (20.0 * std::log10 ((double) l) - centreDb[law]) < 0.01 && std::fabs (l - r) < 1e-6f, "centre level");
+        }
+    }
+    { // the default law is bit-exact with the pre-MX-4 formula
+        for (float pan : pans)
+        {
+            float l = 0, r = 0; panGains (pan, l, r);
+            const double a = ((double) pan + 1.0) * 0.78539816339744830962;
+            CHECK (l == (float) std::cos (a) && r == (float) std::sin (a), "default law unchanged");
+        }
+    }
+    { // a graph swap with another law while playing: the new law is in force afterwards (no stale gains)
+        GraphSpec g; g.tracks.push_back (track ("a", 1.0f, 0.0f, { dc (0, 400000, 0.5f) }));
+        Engine e; e.setSampleRate (48000.0); Controller c (e);
+        CHECK (c.setGraph (g).empty(), "law swap first graph");
+        c.play (0);
+        renderAll (e, 1024, 128);
+        g.panLaw = 3;
+        CHECK (c.setGraph (g).empty(), "law swap second graph");
+        const Out o = renderAll (e, 8192, 128);
+        CHECK (std::fabs (o.l[8191] - 0.25) < 1e-6 && std::fabs (o.r[8191] - 0.25) < 1e-6, "swapped law applies");
+    }
+    { GraphSpec g; g.panLaw = 4; Engine e; e.setSampleRate (48000.0); Controller c (e); CHECK (! c.setGraph (g).empty(), "unknown pan law refused"); }
+}
+
 // ---- MX-1 cp1: per-track post-fader peak and RMS match an offline reference ----
 static double dbOf (double v) { return v > 1.0e-9 ? 20.0 * std::log10 (v) : -180.0; }
 
@@ -1101,6 +1156,7 @@ int main (int argc, char** argv)
     testSwitchesClickFree();
     testBadOutputGuard();
     testNullTests();
+    testPanLaws();
     testTrackMeters();
     testInputTrim();
     std::printf (gFailed == 0 ? "ALL PASSED\n" : "%d FAILED\n", gFailed);
