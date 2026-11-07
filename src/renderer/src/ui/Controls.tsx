@@ -372,7 +372,7 @@ export function ContextMenu({ at, entries, label, onClose }: { at: { x: number; 
   )
 }
 
-export type ToolbarItem = { id: string; label: string; icon?: React.ReactNode; shortcut?: string; disabled?: boolean; pressed?: boolean; run?: () => void; commandId?: string; /** Items with the same group sit together; a separator is drawn between groups. */ group?: string; /** Longer tooltip text appended after the label and shortcut. */ hint?: string
+export type ToolbarItem = { id: string; /** data-testid on the button. */ testId?: string; label: string; icon?: React.ReactNode; shortcut?: string; disabled?: boolean; pressed?: boolean; run?: () => void; commandId?: string; /** Items with the same group sit together; a separator is drawn between groups. */ group?: string; /** Longer tooltip text appended after the label and shortcut. */ hint?: string
   /** Menu button: the item opens these entries. In the overflow ("More") menu they are listed inline as "Label: entry". */
   menu?: MenuEntry[]
   /** Popover button: the item opens this content below it (`close` dismisses). In overflow it opens below the "More" button. */
@@ -517,6 +517,7 @@ export function Toolbar({ label, items, orientation = 'horizontal' }: { label: s
         ) : (
         <button
           data-tb=""
+          data-testid={it.testId}
           type="button"
           className={`ui-btn ui-btn-ghost ui-icon-btn${it.icon ? '' : ' ui-tb-text'}`}
           aria-label={toolbarLabel(it)}

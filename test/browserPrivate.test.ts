@@ -97,7 +97,8 @@ test('private browsing commands exist: new private window, toggle, history (Ctrl
   assert.equal(byId.get('browser.history')?.shortcut, 'Mod+H')
   const view = readSource(new URL('../src/renderer/src/components/BrowserView.tsx', import.meta.url))
   assert.match(view, /data-testid="browser-private-badge"/)
-  assert.match(view, /data-testid="browser-private-toggle"/)
+  // The toggle is an item of the shared Toolbar (which renders its testId as data-testid).
+  assert.match(view, /testId: 'browser-private-toggle'/)
   assert.match(view, /label: 'New private window'/)
 })
 

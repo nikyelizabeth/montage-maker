@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-07 by Claude)
-Last commit: see git log (cp2 part 1 of UX-app-wide-design-standard-c)
-Done: cp1 part 1 (Library card status badges); cp2 part 1 (player timecode on Mirage counter tokens); cp2 part 2a (player transport row now on shared Toolbar in MediaPlayer.tsx; typecheck + 35 player tests pass)
-Next action: cp2 part 2b DONE (queue rows use shared ListRow, drag/Alt+Arrows/Delete kept; 30 player tests pass). Next: screenshots for cp1/cp2 via hw.ps1, then cp3 Browser, cp4 Convert/Jobs, cp5 final checks + report.
+Last commit: see git log (cp3 part 1 of UX-app-wide-design-standard-c)
+Done: cp1 part 1 (Library card status badges); cp2 parts 1, 2a, 2b (player counter tokens, Toolbar transport, ListRow queue); cp3 part 1 (BrowserView nav + tools bars on shared Toolbar, Private badge on shared Badge; ToolbarItem gained optional testId; tab strip stays custom because it needs drag/tear-off; 27 browser tests pass)
+Next action: cp4 Convert and Jobs on shared components (ProgressBar, ErrorNotice); then screenshots for cp1-cp3 via hw.ps1; then cp5 final checks (full npm test + build) + report planning/reports/UX-app-wide-design-standard-c.md.
 Failing: none
 Files in progress (uncommitted): none (planning/ files dirty before this session were not touched)
 

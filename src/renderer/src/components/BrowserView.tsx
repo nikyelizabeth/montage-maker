@@ -5,6 +5,7 @@ import { COMPAT_CHANGES, HARD_GUARDS } from '../../../shared/extractCompat'
 import { BookmarksBar } from './BookmarksBar'
 import { ContextMenu } from './ContextMenu'
 import { Menu, type MenuItem } from './Menu'
+import { Badge, Toolbar } from '../ui'
 import { BrowserMediaDialog } from './BrowserMediaDialog'
 import type { MediaDialogRequest } from '../../../shared/browserMenu'
 import { barVisible, blankBrowserSnapshot, DEFAULT_HOMEPAGE, groupHistoryByDay, HISTORY_RANGES, HISTORY_RETENTION, SEARCH_ENGINES, SEARCH_ENGINE_LABELS, searchBookmarks, siteOf, type Bookmark, type BrowserSnapshot, type HistoryEntry, type HistoryRange, type TabView } from '../../../shared/browser'
@@ -776,27 +777,19 @@ export function BrowserView(): React.JSX.Element {
       {tabMenu && <ContextMenu {...tabMenu} onClose={() => setTabMenu(null)} />}
       <div className="browser-bar">
         {isPrivate && (
-          <span className="browser-private-badge" data-testid="browser-private-badge" title="Private Browsing: nothing from this window is kept. Closing it wipes its cookies and site data.">
-            Private
+          <span data-testid="browser-private-badge" title="Private Browsing: nothing from this window is kept. Closing it wipes its cookies and site data.">
+            <Badge tone="accent">Private</Badge>
           </span>
         )}
-        <button disabled={!tab?.canBack} title="Back" aria-label="Back" onClick={() => void act('back', { id: tab?.id })}>
-          ◀
-        </button>
-        <button disabled={!tab?.canForward} title="Forward" aria-label="Forward" onClick={() => void act('forward', { id: tab?.id })}>
-          ▶
-        </button>
-        <button
-          disabled={!tab}
-          title={tab?.loading ? 'Stop loading' : 'Reload'}
-          aria-label={tab?.loading ? 'Stop loading' : 'Reload'}
-          onClick={() => void act(tab?.loading ? 'stop' : 'reload', { id: tab?.id })}
-        >
-          {tab?.loading ? '✕' : '⟳'}
-        </button>
-        <button disabled={!tab} title="Go to the homepage" aria-label="Home" onClick={() => void act('home', { id: tab?.id })}>
-          ⌂
-        </button>
+        <Toolbar
+          label="Page navigation"
+          items={[
+            { id: 'back', label: 'Back', icon: '◀', group: 'nav', disabled: !tab?.canBack, run: () => void act('back', { id: tab?.id }) },
+            { id: 'forward', label: 'Forward', icon: '▶', group: 'nav', disabled: !tab?.canForward, run: () => void act('forward', { id: tab?.id }) },
+            { id: 'reload', label: tab?.loading ? 'Stop loading' : 'Reload', icon: tab?.loading ? '✕' : '⟳', group: 'nav', disabled: !tab, run: () => void act(tab?.loading ? 'stop' : 'reload', { id: tab?.id }) },
+            { id: 'home', label: 'Home', icon: '⌂', hint: 'go to the homepage', group: 'nav', disabled: !tab, run: () => void act('home', { id: tab?.id }) }
+          ]}
+        />
         <form
           className="browser-address"
           onSubmit={(e) => {
@@ -820,51 +813,31 @@ export function BrowserView(): React.JSX.Element {
             spellCheck={false}
           />
         </form>
-        <button
-          disabled={!tab?.url}
-          className={bookmarked ? 'active' : ''}
-          title={bookmarked ? 'Remove the bookmark' : 'Bookmark this page'}
-          aria-label={bookmarked ? 'Remove bookmark' : 'Bookmark this page'}
-          aria-pressed={bookmarked}
-          onClick={() => void act('bookmark', { id: tab?.id })}
-        >
-          {bookmarked ? '★' : '☆'}
-        </button>
-        <button className={panel === 'bookmarks' ? 'active' : ''} title="Show your bookmarks" onClick={() => setPanel(panel === 'bookmarks' ? null : 'bookmarks')}>
-          Bookmarks
-        </button>
-        <button disabled={!tab?.url} title="Open this page in your usual browser (for sign-ins that do not work here)" onClick={() => void act('external', { id: tab?.id })}>
-          Open externally
-        </button>
-        <button className={panel === 'media' ? 'active' : ''} disabled={!tab?.url} title="List the video, audio and images found on this page" onClick={() => setPanel(panel === 'media' ? null : 'media')}>
-          Media{tab && tab.media.count > 0 ? ` (${tab.media.count})` : ''}
-        </button>
-        <button className={panel === 'history' ? 'active' : ''} title="Browsing history (Ctrl+H)" onClick={() => setPanel(panel === 'history' ? null : 'history')}>
-          History
-        </button>
-        <button
-          className={isPrivate ? 'active' : ''}
-          aria-pressed={isPrivate}
-          data-testid="browser-private-toggle"
-          title={isPrivate ? 'Private Browsing is on in this window. Click to turn it off (closes this window and wipes it).' : 'Turn on Private Browsing (opens a private window; nothing is kept).'}
-          onClick={() => void act('togglePrivate', {})}
-        >
-          Private
-        </button>
-        <button className={panel === 'settings' ? 'active' : ''} title="Homepage, popups, history and sign-in settings" onClick={() => setPanel(panel === 'settings' ? null : 'settings')}>
-          Settings
-        </button>
+        <Toolbar
+          label="Browser tools"
+          items={[
+            { id: 'bookmark', label: bookmarked ? 'Remove bookmark' : 'Bookmark this page', icon: bookmarked ? '★' : '☆', group: 'page', disabled: !tab?.url, pressed: bookmarked, run: () => void act('bookmark', { id: tab?.id }) },
+            { id: 'bookmarks', label: 'Bookmarks', hint: 'show your bookmarks', group: 'panels', pressed: panel === 'bookmarks', run: () => setPanel(panel === 'bookmarks' ? null : 'bookmarks') },
+            { id: 'external', label: 'Open externally', hint: 'open this page in your usual browser, for sign-ins that do not work here', group: 'page', disabled: !tab?.url, run: () => void act('external', { id: tab?.id }) },
+            { id: 'media', label: `Media${tab && tab.media.count > 0 ? ` (${tab.media.count})` : ''}`, hint: 'list the video, audio and images found on this page', group: 'panels', disabled: !tab?.url, pressed: panel === 'media', run: () => setPanel(panel === 'media' ? null : 'media') },
+            { id: 'history', label: 'History', shortcut: 'Ctrl+H', hint: 'browsing history', group: 'panels', pressed: panel === 'history', run: () => setPanel(panel === 'history' ? null : 'history') },
+            {
+              id: 'private',
+              testId: 'browser-private-toggle',
+              label: 'Private',
+              hint: isPrivate ? 'Private Browsing is on in this window. Click to turn it off (closes this window and wipes it)' : 'turn on Private Browsing (opens a private window; nothing is kept)',
+              group: 'safety',
+              pressed: isPrivate,
+              run: () => void act('togglePrivate', {})
+            },
+            { id: 'settings', label: 'Settings', hint: 'homepage, popups, history and sign-in settings', group: 'panels', pressed: panel === 'settings', run: () => setPanel(panel === 'settings' ? null : 'settings') },
+            ...(!window.location.search.includes('view=')
+              ? [{ id: 'pop-out', label: 'Pop out', hint: 'show the Browser in a window of its own, for a second monitor', group: 'window', run: () => void window.api.workspace.popOut('browser') }]
+              : []),
+            ...(state.canProtect ? [{ id: 'lock', label: 'Lock Browser', hint: 'close every page and hide the Browser until you unlock it', group: 'window', run: () => void act('lock') }] : [])
+          ]}
+        />
         <Menu label="Windows" title="New Browser window, merge windows" items={windowItems} />
-        {!window.location.search.includes('view=') && (
-          <button title="Show the Browser in a window of its own (for a second monitor)" onClick={() => void window.api.workspace.popOut('browser')}>
-            Pop out
-          </button>
-        )}
-        {state.canProtect && (
-          <button title="Close every page and hide the Browser until you unlock it" onClick={() => void act('lock')}>
-            Lock Browser
-          </button>
-        )}
       </div>
       {barVisible(data.prefs.showBar, data.bookmarks) && (
         <BookmarksBar
