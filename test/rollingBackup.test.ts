@@ -84,4 +84,25 @@ test('list and restore-as-copy: newest first, never overwrites, rejects foreign 
   assert.deepEqual(readFileSync(sc), readFileSync(sealedProj))
 })
 
+test('sealPlainRollingBackups seals earlier plain copies in place, keeps them, skips sealed and other projects', async () => {
+  const { sealPlainRollingBackups } = await import('../src/main/storage')
+  const proj = path.join(dir, 'protect-me.mmproj')
+  const other = path.join(dir, 'not-me.mmproj')
+  const marker = 'PRIVATE-CONTROLLER-MARKER'
+  writeFileSync(proj, JSON.stringify({ title: marker }))
+  writeFileSync(other, JSON.stringify({ title: marker }))
+  await backup(proj, t0)
+  await backup(proj, t0 + 10 * 60_000)
+  await backup(other, t0)
+  const n = await sealPlainRollingBackups(proj, (v) => ({ envelope: true, blob: Buffer.from(JSON.stringify(v)).reverse().toString('hex') }))
+  assert.equal(n, 2, 'both plain copies sealed, none deleted')
+  const hits = (p: string): boolean => readFileSync(p, 'utf8').includes(marker)
+  const mine = (await (await import('../src/main/storage')).listRollingBackups(proj)).map((b) => path.join(rollingBackupsDir(), b.name))
+  assert.equal(mine.length, 2)
+  for (const p of mine) assert.ok(!hits(p), 'no marker left in the protected project\'s copies')
+  const theirs = (await (await import('../src/main/storage')).listRollingBackups(other)).map((b) => path.join(rollingBackupsDir(), b.name))
+  assert.ok(theirs.every(hits), 'another project is untouched')
+  assert.equal(await sealPlainRollingBackups(proj, (v) => ((v as { envelope?: boolean }).envelope ? null : { envelope: true })), 0, 'already-sealed copies are skipped')
+})
+
 test.after(() => rmSync(dir, { recursive: true, force: true }))

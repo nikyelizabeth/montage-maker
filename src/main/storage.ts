@@ -151,6 +151,29 @@ export async function rollingBackupProject(file: string, now = Date.now(), polic
   }
 }
 
+/**
+ * When a project gets its own password, earlier PLAIN rolling copies of it are rewritten in place as
+ * sealed copies (`seal` returns the protected envelope; a value that is already sealed comes back as null).
+ * Copies are kept, never deleted; a copy that cannot be sealed makes the call throw so protecting fails
+ * loudly instead of leaving readable history behind. App-key (.enc) copies are left as they are.
+ */
+export async function sealPlainRollingBackups(file: string, seal: (value: unknown) => unknown | null): Promise<number> {
+  const dir = rollingBackupsDir()
+  const key = projectKey(file)
+  let sealed = 0
+  for (const n of await readdir(dir).catch(() => [] as string[])) {
+    if (!n.includes(`_${key}.`) || !n.endsWith('.json')) continue
+    const full = path.join(dir, n)
+    const buf = await readFile(full)
+    if (isEncryptedBuffer(buf)) continue
+    const next = seal(JSON.parse(buf.toString('utf8')))
+    if (next === null) continue
+    await writeAtomic(full, JSON.stringify(next, null, 2))
+    sealed++
+  }
+  return sealed
+}
+
 export interface RollingBackupInfo { name: string; time: number; bytes: number; sealed: boolean }
 
 /** Lists the rolling backups of one project, newest first (name is an opaque file name, no project name). */
