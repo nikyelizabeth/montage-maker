@@ -9,6 +9,8 @@ export type PeakWorkerRequest =
   | { op: 'begin'; sampleRate: number; blockFrames: number }
   | { op: 'chunk'; samples: Float32Array }
   | { op: 'finish'; id: number }
+  /** Cooperative shutdown: the worker closes its port and exits on its own (no forced terminate of an idle thread). */
+  | { op: 'close' }
 
 export interface PeakWorkerResponse { id: number; peaks: PeakData }
 
@@ -17,6 +19,7 @@ let builder: PeakBuilder | null = null
 parentPort!.on('message', (m: PeakWorkerRequest) => {
   if (m.op === 'begin') builder = new PeakBuilder(m.sampleRate, m.blockFrames)
   else if (m.op === 'chunk') builder?.push(m.samples)
+  else if (m.op === 'close') { builder = null; parentPort!.close() }
   else if (m.op === 'finish' && builder) {
     const peaks = builder.finish()
     builder = null
