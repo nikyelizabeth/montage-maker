@@ -30,7 +30,9 @@ import { isProtectedPath } from '../shared/library'
 import { readMusic, type MusicSection } from '../shared/music/model'
 import { musicRenderRefusal } from '../shared/music/availability'
 import { audioOnlySection, buildInstrumentScore, type InstrumentScore } from '../shared/music/instrumentScore'
-import { LiveInstruments, hasInstrumentClips, type LiveReply } from './instrumentLive'
+import { LiveInstruments, hasInstrumentClips, type LiveReply, type SamplerSources } from './instrumentLive'
+import { createSampleLoader } from './sampleLoader'
+import { samplerFromInstrument } from '../shared/music/instrumentSampler'
 import { AUDIO_EXTS, VIDEO_EXTS } from '../shared/types'
 import { activeAudioProtectionDomain, musicAudioService } from './audioIpc'
 import { audioOriginals, registerProtectedAudioOutput } from './audioProtectionMigration'
@@ -128,10 +130,20 @@ function playback(): { s: PlaybackSession } | { error: string } {
     void live?.stop()
     const eng = session.engine
     // #8: a host that fails while playing is already retired; stop the transport too and tell the window (never silent playback).
+    // DAW-D10 cp4d-3c: sampler tracks. The plan comes from the section last synced (an optional `sampler` key inside the track's
+    // instrument; invalid = null = synth voice); samples stream through this session's pump and resolver (protected media in memory).
+    const pump = session.pump
+    const samplers: SamplerSources = {
+      plan: (trackId) => {
+        const t = liveSection?.tracks.find((x) => x.id === trackId)
+        return samplerFromInstrument(t?.instrument as { [k: string]: unknown } | undefined)
+      },
+      loader: createSampleLoader({ pump, resolve: resolveMedia, sampleRate: () => liveSection?.sampleRate ?? 48000, ref: (media) => liveRefs[media] })
+    }
     live = new LiveInstruments({ request: (r) => svc.request(r as never) as Promise<LiveReply> }, (message) => {
       void eng.transport({ action: 'stop' }).catch(() => undefined)
       broadcast('audio:instrument:notice', { message })
-    })
+    }, samplers)
     liveSection = null
   }
   return { s: session }
@@ -140,6 +152,7 @@ function playback(): { s: PlaybackSession } | { error: string } {
 /** DAW-D8c 7a (test hooks only): the live instrument route. `liveSection` is the section last synced to the graph. */
 let live: LiveInstruments | null = null
 let liveSection: MusicSection | null = null
+let liveRefs: Record<string, string> = {} // media id -> reference from the last sync (sampler zones name media by id)
 let bouncesRunning = 0
 /** DAW-D3: main's own view of the transport and of the section last synced by the editor; the MIDI capture host reads these
  * (the renderer never supplies routes, tempo or position). Cleared with the session on lock/logout/quit. */
@@ -159,6 +172,7 @@ export function resetPlayback(): void {
   void live?.stop()
   live = null
   liveSection = null
+  liveRefs = {}
   lastTransport = null
   lastSyncedSection = null
   void closeProtectedAudioReaders()
@@ -342,6 +356,7 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
     // A new graph retires the instrument host (the service does the same on setGraph); play starts a fresh one.
     await live?.stop()
     liveSection = instrumentsOn() && hasInstrumentClips(m.section) ? m.section : null
+    liveRefs = refs
     lastSyncedSection = m.section
     return s.sync(m.section, refs)
   }))
