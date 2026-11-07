@@ -13,6 +13,7 @@ import type { MidiWireEvent } from '../shared/audioMidi'
 import { MAX_MIDI_BATCH } from '../shared/audioMidi'
 import { buildInstrumentScore, type InstrumentScore } from '../shared/music/instrumentScore'
 import type { MusicSection } from '../shared/music/model'
+import { validWireSampler, type WireInstrumentTrack, type WireSamplerZone } from '../shared/audioProtocol'
 
 export interface LiveReply { ok: boolean; result?: Record<string, unknown>; error?: string }
 export interface LiveService { request(req: Record<string, unknown>): Promise<LiveReply> }
@@ -24,7 +25,20 @@ export const LIVE_PUMP_MS = 50
 const LEAD_SECONDS = 0.02
 const SONG_SECONDS = 4 * 3600
 
-export const hasInstrumentClips = (section: Pick<MusicSection, 'midi'>): boolean => !!section.midi?.clips.length
+/**
+ * DAW-D10 cp4d-2: sampler tracks. Main resolves a track to a plan (media refs + zone fields); `SampleLoader` streams each distinct
+ * media once through the existing clip pump (protected media decrypts in memory, nothing is staged) and returns an opaque handle.
+ * Handles are unloaded after `instrumentRetire` (or when preparing fails). No plan for a track = the synth path, unchanged.
+ */
+export type SamplerZonePlan = Omit<WireSamplerZone, 'clip'> & { media: string }
+export interface SamplerPlan { voices?: number; zones: SamplerZonePlan[] }
+export interface SampleLoader {
+  load(media: string): Promise<{ ok: true; handle: number } | { ok: false; error: string }>
+  unload(handle: number): Promise<void>
+}
+export interface SamplerSources { plan(trackId: string): SamplerPlan | null; loader: SampleLoader }
+
+export const hasInstrumentClips =(section: Pick<MusicSection, 'midi'>): boolean => !!section.midi?.clips.length
 
 export class LiveInstruments {
   private score: InstrumentScore | null = null
@@ -41,9 +55,51 @@ export class LiveInstruments {
   private readonly service: LiveService
   private readonly onError: (message: string) => void
 
-  constructor(service: LiveService, onError: (message: string) => void = () => {}) {
+  private readonly samplers: SamplerSources | undefined
+  private loaded: number[] = [] // sample handles streamed for the current host
+
+  constructor(service: LiveService, onError: (message: string) => void = () => {}, samplers?: SamplerSources) {
     this.service = service
     this.onError = onError
+    this.samplers = samplers
+  }
+
+  /** Streams the samples of every sampler track and returns the wire tracks (a sampler replaces the synth voice). */
+  private async withSamplers(tracks: WireInstrumentTrack[]): Promise<{ ok: true; tracks: WireInstrumentTrack[] } | { ok: false; error: string }> {
+    const src = this.samplers
+    if (!src) return { ok: true, tracks }
+    const handles = new Map<string, number>()
+    const out: WireInstrumentTrack[] = []
+    for (const t of tracks) {
+      const plan = src.plan(t.id)
+      if (!plan) { out.push(t); continue }
+      const zones: WireSamplerZone[] = []
+      for (const z of plan.zones) {
+        let handle = handles.get(z.media)
+        if (handle === undefined) {
+          const r = await src.loader.load(z.media)
+          if (!r.ok) return { ok: false, error: `A sample could not be loaded: ${r.error}` }
+          handle = r.handle
+          handles.set(z.media, handle)
+          this.loaded.push(handle)
+        }
+        const { media: _media, ...rest } = z
+        void _media
+        zones.push({ ...rest, clip: handle })
+      }
+      const sampler = { ...(plan.voices !== undefined ? { voices: plan.voices } : {}), zones }
+      if (!validWireSampler(sampler)) return { ok: false, error: 'The sampler settings are not valid.' }
+      const { voice: _voice, ...base } = t
+      void _voice
+      out.push({ ...base, sampler })
+    }
+    return { ok: true, tracks: out }
+  }
+
+  private async unloadSamples(): Promise<void> {
+    const handles = this.loaded
+    this.loaded = []
+    for (const h of handles) await this.samplers?.loader.unload(h).catch(() => undefined)
   }
 
   get active(): boolean { return this.score !== null }
@@ -68,6 +124,10 @@ export class LiveInstruments {
       const built = buildInstrumentScore(section, startSample, SONG_SECONDS * section.sampleRate)
       if (!built.ok) return this.fail(my, `MIDI cannot be played: ${built.reason}.`)
       if (built.value.tracks.length === 0) return { ok: true, tracks: 0 } // all instrument tracks muted: nothing to host
+      const wired = await this.withSamplers(built.value.tracks)
+      if (!wired.ok) { await this.unloadSamples(); return this.fail(my, wired.error) }
+      built.value = { ...built.value, tracks: wired.tracks }
+      if (my !== this.generation) { await this.unloadSamples(); return { ok: false, error: 'superseded' } }
       this.hostUp = true // from here on every failure path must retire, even a rejected reply
       const prepared = await this.service.request({ type: 'instrumentPrepare', tracks: built.value.tracks })
       if (!prepared.ok) { await this.retire(); return this.fail(my, prepared.error ?? 'The instrument could not be prepared.') }
@@ -141,9 +201,11 @@ export class LiveInstruments {
   }
 
   private async retire(): Promise<void> {
-    if (!this.hostUp) return
-    this.hostUp = false
-    await this.service.request({ type: 'instrumentRetire' }).catch(() => undefined)
+    if (this.hostUp) {
+      this.hostUp = false
+      await this.service.request({ type: 'instrumentRetire' }).catch(() => undefined)
+    }
+    await this.unloadSamples() // after retire: the host no longer reads the clips
   }
 
   private fail(my: number, error: string): { ok: false; error: string } {

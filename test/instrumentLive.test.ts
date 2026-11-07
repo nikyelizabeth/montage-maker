@@ -25,6 +25,37 @@ function fake(clock = 1000, failOn?: string) {
 }
 const types = (f: { log: Record<string, unknown>[] }): unknown[] => f.log.map((r) => r['type'])
 
+test('sampler track: each distinct sample streams once, zones carry handles, clips unload after retire, load failure unloads and sends nothing', async () => {
+  const f = fake()
+  const calls: string[] = []
+  let h = 100
+  const loader = {
+    load: async (m: string) => { calls.push('load:' + m); return { ok: true as const, handle: ++h } },
+    unload: async (x: number) => { calls.push('unload:' + x) }
+  }
+  const plan = { voices: 4, zones: [{ media: 'a', rootNote: 60 }, { media: 'a', lowNote: 61, highNote: 72, rootNote: 66 }, { media: 'b' }] }
+  const live = new LiveInstruments(f, undefined, { plan: () => plan, loader })
+  const r = await live.start(section([{ tick: 0, duration: 120 }]), 0, false)
+  assert.deepEqual(r, { ok: true, tracks: 1 })
+  assert.deepEqual(calls, ['load:a', 'load:b'])
+  const prep = f.log.find((q) => q['type'] === 'instrumentPrepare') as { tracks: { voice?: unknown; sampler: { voices: number; zones: { clip: number }[] } }[] }
+  assert.deepEqual(prep.tracks[0]!.sampler.zones.map((z) => z.clip), [101, 101, 102])
+  assert.equal(prep.tracks[0]!.sampler.voices, 4)
+  assert.equal(prep.tracks[0]!.voice, undefined)
+  await live.stop()
+  assert.deepEqual(calls.slice(2), ['unload:101', 'unload:102'])
+  assert.equal(f.log.at(-1)!['type'], 'instrumentRetire')
+
+  const f2 = fake()
+  const calls2: string[] = []
+  const loader2 = { load: async (m: string) => { calls2.push('load:' + m); return m === 'bad' ? { ok: false as const, error: 'no audio' } : { ok: true as const, handle: 7 } }, unload: async (x: number) => { calls2.push('unload:' + x) } }
+  const live2 = new LiveInstruments(f2, undefined, { plan: () => ({ zones: [{ media: 'a' }, { media: 'bad' }] }), loader: loader2 })
+  const r2 = await live2.start(section([{ tick: 0, duration: 120 }]), 0, false)
+  assert.equal(r2.ok, false)
+  assert.deepEqual(calls2, ['load:a', 'load:bad', 'unload:7'])
+  assert.equal(f2.log.length, 0, 'nothing is sent to the service when a sample fails')
+})
+
 test('hasInstrumentClips', () => {
   assert.equal(hasInstrumentClips({}), false)
   assert.equal(hasInstrumentClips(section([{ tick: 0, duration: 480 }])), true)
