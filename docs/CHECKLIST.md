@@ -1,6 +1,7 @@
 # Checklist
 
 - [x] DAW-D8c-F1 timing: measured 960-sample onset gap, fixed shared-clock Play/Locate scheduling; immediate Stop supersedes queued starts without unbounded RT work. See the task report for measured service/app/native evidence; no release gate claimed.
+- [x] DAW-D8c-F1 export safety: packaged native service runs with product `--instruments` and no test hooks; real-app protected MIDI-only MMENC2 export authenticates with audible PCM, isolated TEMP/profile plaintext scan clean, mid-instrument cancel leaves no output/partial. Native solo evidence remains at 3328a22.
 
 ## 1.6.7 dormant instrument DSP (2026-11-06)
 
