@@ -1,5 +1,6 @@
 import { Switch } from '../ui'
 import { AppearanceSettings } from './AppearanceSettings'
+import { AccessibilitySettings } from './AccessibilitySettings'
 import { OnlineAssistantSettings } from './OnlineAssistantSettings'
 import { UpdateSettingsSection } from './UpdateSettingsSection'
 import type { UiPrefs } from '../../../shared/types'
@@ -41,6 +42,7 @@ export function PreferencesDialog({ ui, onChange, onRestoreWorkspace, background
       <div className="modal" role="dialog" aria-modal="true" aria-labelledby="prefs-title" style={{ maxHeight: "90vh", overflowY: "auto" }}>
         <h2 id="prefs-title">Preferences</h2>
         <AppearanceSettings ui={ui} onChange={onChange} />
+        <AccessibilitySettings ui={ui} onChange={onChange} />
         <label className="field">
           <span>When the app opens</span>
           <select

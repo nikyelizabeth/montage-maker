@@ -102,6 +102,7 @@ export function tokensCss(): string {
   ]).join('\n')}\n}\n`
   const reduce =
     '@media (prefers-reduced-motion: reduce) {\n  :root {\n    --motion-fast: 0ms;\n    --motion-base: 0ms;\n    --motion-slow: 0ms;\n  }\n}\n' +
-    ":root[data-reduce-motion='true'] {\n  --motion-fast: 0ms;\n  --motion-base: 0ms;\n  --motion-slow: 0ms;\n}\n"
+    ":root[data-reduce-motion='true'] {\n  --motion-fast: 0ms;\n  --motion-base: 0ms;\n  --motion-slow: 0ms;\n}\n" +
+    ":root[data-reduce-motion='false'] {\n  --motion-fast: 90ms;\n  --motion-base: 160ms;\n  --motion-slow: 280ms;\n}\n"
   return `${head}${root}${compact}${reduce}`
 }

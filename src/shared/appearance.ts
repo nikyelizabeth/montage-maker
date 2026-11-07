@@ -52,6 +52,21 @@ export interface Appearance {
   daw?: Exclude<DawStyle, 'mirage'>
   /** A colour of the user's own (#rrggbb). Used instead of `accent` while set; only kept when it passes `checkCustomAccent`. */
   custom?: string
+  /** Settings > Accessibility: true = no animations, false = animate even if Windows asks for less; absent = follow Windows. */
+  reduceMotion?: boolean
+  /** Settings > Accessibility: UI scale in percent (80-200); absent = 100. */
+  uiScale?: number
+}
+
+export const UI_SCALE_MIN = 80
+export const UI_SCALE_MAX = 200
+export const UI_SCALE_STEPS = [80, 90, 100, 110, 125, 150, 175, 200] as const
+
+/** A usable UI scale: a whole percent clamped to 80-200, or undefined for 100. */
+export function cleanUiScale(v: unknown): number | undefined {
+  if (typeof v !== 'number' || !Number.isFinite(v)) return undefined
+  const n = Math.min(UI_SCALE_MAX, Math.max(UI_SCALE_MIN, Math.round(v)))
+  return n === 100 ? undefined : n
 }
 
 /** What the app uses before a profile is open and whenever settings are not readable (locked, decoy, picker): never a profile's own choice. */
@@ -200,12 +215,15 @@ export function checkCustomAccent(hex: unknown): AccentCheck {
 export function cleanAppearance(v: unknown): Appearance {
   const o = v && typeof v === 'object' ? (v as Record<string, unknown>) : {}
   const custom = typeof o['custom'] === 'string' && checkCustomAccent(o['custom'].toLowerCase()).ok ? o['custom'].toLowerCase() : undefined
+  const uiScale = cleanUiScale(o['uiScale'])
   return {
     // 'dark' is the pre-3435h name of what is now Mirage; unknown values fall back to Mirage.
     theme: o['theme'] === 'dark' ? 'mirage' : isThemeMode(o['theme']) ? o['theme'] : DEFAULT_APPEARANCE.theme,
     accent: isAccent(o['accent']) ? o['accent'] : DEFAULT_APPEARANCE.accent,
     ...(custom ? { custom } : {}),
-    ...(isDawStyle(o['daw']) && o['daw'] !== 'mirage' ? { daw: o['daw'] } : {})
+    ...(isDawStyle(o['daw']) && o['daw'] !== 'mirage' ? { daw: o['daw'] } : {}),
+    ...(typeof o['reduceMotion'] === 'boolean' ? { reduceMotion: o['reduceMotion'] } : {}),
+    ...(uiScale ? { uiScale } : {})
   }
 }
 

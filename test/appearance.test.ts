@@ -38,6 +38,15 @@ function block(selector: string, nth = 0): Record<string, string> {
   return out
 }
 
+test('cleanAppearance keeps valid reduceMotion and clamps uiScale', () => {
+  assert.equal(cleanAppearance({ reduceMotion: false, uiScale: 150 }).reduceMotion, false)
+  assert.equal(cleanAppearance({ reduceMotion: false, uiScale: 150 }).uiScale, 150)
+  assert.equal(cleanAppearance({ uiScale: 500 }).uiScale, 200)
+  assert.equal(cleanAppearance({ uiScale: 10 }).uiScale, 80)
+  assert.equal(cleanAppearance({ uiScale: 100 }).uiScale, undefined)
+  assert.equal(cleanAppearance({ uiScale: 'x', reduceMotion: 'y' }).reduceMotion, undefined)
+})
+
 test('light palette and kind colours in styles.css equal the shared tables', () => {
   const b = block(":root[data-theme='light']")
   const s = SURFACES.light

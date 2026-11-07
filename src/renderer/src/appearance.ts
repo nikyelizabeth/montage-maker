@@ -22,6 +22,10 @@ export function applyAppearance(a: Appearance, root: HTMLElement = document.docu
   root.dataset['skin'] = skin
   root.dataset['accent'] = a.custom ? 'custom' : a.accent
   root.dataset['daw'] = a.daw ?? 'mirage'
+  // Accessibility: absent reduceMotion follows Windows (the CSS media query); explicit true/false overrides it.
+  if (a.reduceMotion === undefined) delete root.dataset['reduceMotion']
+  else root.dataset['reduceMotion'] = String(a.reduceMotion)
+  root.style.zoom = a.uiScale ? String(a.uiScale / 100) : ''
   for (const v of ['--accent', '--accent-2', '--accent-fg']) root.style.removeProperty(v)
   if (a.custom) {
     const c = accentColors(a, theme)
@@ -48,7 +52,7 @@ export function startAppearance(): void {
  */
 export function useAppearance(stored: unknown, readable: boolean): void {
   const a = effectiveAppearance(stored, readable)
-  const key = `${a.theme}|${a.accent}|${a.custom ?? ''}|${a.daw ?? ''}`
+  const key = `${a.theme}|${a.accent}|${a.custom ?? ''}|${a.daw ?? ''}|${a.reduceMotion ?? ''}|${a.uiScale ?? ''}`
   useEffect(() => {
     startAppearance()
     applyAppearance(a)

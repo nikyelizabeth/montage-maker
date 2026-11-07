@@ -77,3 +77,8 @@
   --motion-base: 0ms;
   --motion-slow: 0ms;
 }
+:root[data-reduce-motion='false'] {
+  --motion-fast: 90ms;
+  --motion-base: 160ms;
+  --motion-slow: 280ms;
+}
