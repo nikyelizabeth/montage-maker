@@ -31,6 +31,12 @@
   --hover-strong: rgba(255, 255, 255, 0.12);
   --accent-soft: color-mix(in srgb, var(--accent) 18%, transparent);
   --focus: var(--accent-2);
+  /* Music workspace surface levels (DAW-UI-polish cp3): only existing palette tokens, so both themes follow. */
+  --surface-transport: var(--panel-2);
+  --surface-arrange: var(--bg);
+  --surface-mixer: var(--panel);
+  --surface-lower: var(--panel);
+  --surface-inspector: var(--panel);
 }
 :root[data-theme='light'] {
   --bg: #f4f5f8;
@@ -263,12 +269,12 @@ h3:first-child {
 .studio-notice .studio-actions { display: flex; gap: 8px; margin-top: 8px; }
 .music-workspace { flex: 1; display: flex; flex-direction: column; min-height: 0; min-width: 0; max-width: 100%; overflow: auto; }
 .music-workspace > * { flex-shrink: 0; min-width: 0; }
-.music-status { display: flex; align-items: center; gap: 12px; padding: 6px 12px; border-bottom: 1px solid var(--border); }
+.music-status { display: flex; align-items: center; gap: 12px; padding: 6px 12px; border-bottom: 1px solid var(--border); background: var(--surface-transport); }
 .music-status .music-status-text { font-weight: 600; }
 .music-status[data-state='ready'] .music-status-text { color: var(--accent); }
 .music-status[data-state='unavailable'] .music-status-text { color: var(--muted); }
 .music-status .music-status-song { color: var(--muted); margin-left: auto; }
-.music-transport { display: flex; flex-direction: column; gap: 6px; padding: 6px 12px; border-bottom: 1px solid var(--border); }
+.music-transport { display: flex; flex-direction: column; gap: 6px; padding: 6px 12px; border-bottom: 1px solid var(--border); background: var(--surface-transport); }
 .transport-buttons, .transport-loop-controls { display: flex; align-items: center; gap: 8px; }
 .transport-time { font-variant-numeric: tabular-nums; min-width: 6.5em; }
 .transport-ruler { position: relative; height: 22px; border: 1px solid var(--border); border-radius: 4px; cursor: pointer; overflow: hidden; }
@@ -284,7 +290,7 @@ h3:first-child {
 .music-clip { position: absolute; top: 2px; bottom: 2px; border: 1px solid var(--accent-2); border-radius: 3px; background: color-mix(in srgb, var(--accent-2) 18%, transparent); overflow: hidden; }
 .music-clip-wave, .music-clip-wave canvas { display: block; width: 100%; height: 100%; }
 .music-lanes-note { color: var(--muted); font-size: 12px; padding: 4px 12px; }
-.mixer { display: flex; gap: 8px; padding: 8px; border-top: 1px solid var(--border); overflow: auto; max-height: min(60vh, 440px); flex: none; position: sticky; bottom: 0; z-index: 3; background: var(--panel); }
+.mixer { display: flex; gap: 8px; padding: 8px; border-top: 1px solid var(--border); overflow: auto; max-height: min(60vh, 440px); flex: none; position: sticky; bottom: 0; z-index: 3; background: var(--surface-mixer); }
 .mx-strips { display: flex; gap: 8px; }
 .mx-view { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 6px; }
 .mixer.narrow .mx-strip { min-width: 56px; padding: 4px 2px; }
@@ -328,7 +334,7 @@ h3:first-child {
 .arr-toolbar { display: flex; align-items: center; gap: 12px; padding: 4px 12px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
 .arr-toolbar button[aria-pressed='true'] { background: var(--accent); color: var(--accent-fg); }
 .arr-hint { color: var(--muted); font-size: 11px; margin-left: auto; }
-.arr-scroll { position: relative; overflow: auto; max-height: var(--arr-h, 40vh); min-height: 120px; }
+.arr-scroll { position: relative; background: var(--surface-arrange); overflow: auto; max-height: var(--arr-h, 40vh); min-height: 120px; }
 .split-handle { height: 6px; flex: none; cursor: row-resize; background: var(--border); touch-action: none; }
 .split-handle:hover, .split-handle:focus-visible { background: var(--accent); outline: none; }
 .arr-scroll.dropping { outline: 2px dashed var(--accent); outline-offset: -2px; }
