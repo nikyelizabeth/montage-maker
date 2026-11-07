@@ -2,7 +2,7 @@
  * Mixer logic of the Music Studio (DAW-C7), pure: what is audible, where a send taps the signal, and names for new
  * mixer tracks. The stored data is in `model.ts` (track types, `parent`, `sends`, `invert`); nothing here changes it.
  */
-import { MASTER_OUTPUT, mixAncestors, type MusicOutput, type MusicSection, type MusicSend, type MusicTrack } from './model'
+import { MASTER_OUTPUT, feedTargets, mixAncestors, type MusicOutput, type MusicSection, type MusicSend, type MusicTrack } from './model'
 import { defaultLayout, defaultRouting } from './channelLayout'
 
 const trackOf = (s: MusicSection, id: string): MusicTrack | undefined => s.tracks.find((t) => t.id === id)
@@ -61,16 +61,17 @@ export function trackOutput(s: MusicSection, id: string): MusicOutput {
  * return is rendered after its sources. Stable (stored order breaks ties). Folders are included; they have no output.
  */
 export function mixOrder(s: MusicSection): string[] {
+  // DAW-CARRY-2: sends to aux returns are edges too (a return renders after every track that sends into it).
   const feeds = new Map<string, number>()
   for (const t of s.tracks) feeds.set(t.id, 0)
-  for (const t of s.tracks) if (t.output && feeds.has(t.output.to)) feeds.set(t.output.to, (feeds.get(t.output.to) ?? 0) + 1)
+  for (const t of s.tracks) for (const to of feedTargets(t)) if (feeds.has(to)) feeds.set(to, (feeds.get(to) ?? 0) + 1)
   const done: string[] = []
   const left = s.tracks.slice()
   while (left.length > 0) {
     const i = left.findIndex((t) => (feeds.get(t.id) ?? 0) === 0)
     const [t] = left.splice(i < 0 ? 0 : i, 1)
     done.push(t.id)
-    if (t.output && feeds.has(t.output.to)) feeds.set(t.output.to, (feeds.get(t.output.to) ?? 1) - 1)
+    for (const to of feedTargets(t)) if (feeds.has(to)) feeds.set(to, (feeds.get(to) ?? 1) - 1)
   }
   return done
 }

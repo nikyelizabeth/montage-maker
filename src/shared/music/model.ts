@@ -241,6 +241,12 @@ function validateMixRefs(tracks: Record<string, unknown>[]): void {
       }
     }
   }
+  // DAW-CARRY-2: outputs and sends together must not form a loop (a bus sending to a return that outputs back into it).
+  for (const t of tracks) {
+    for (const next of feedTargets(t as Parameters<typeof feedTargets>[0])) {
+      if (feedsReach({ tracks: tracks as unknown as Parameters<typeof feedsReach>[0]['tracks'] }, next, String(t.id))) bad(`track ${String(t.id)}: routing loop through sends and outputs`)
+    }
+  }
 }
 
 /** Throws `Invalid` with a specific reason. Only the shapes this build edits are checked deeply; other track types are kept untouched. */
@@ -678,6 +684,7 @@ function run(s: MusicSection, cmd: MusicCommand): MusicSection | Refusal {
       const target = findTrack(s, cmd.send.to)
       if (!target || target.type !== 'aux') return no('a send goes to an aux return')
       if (!isDb(cmd.send.level)) return no('send level out of range')
+      if (feedsReach(s, cmd.send.to, t.id)) return no('that send would make a loop')
       const sends = t.sends ?? []
       const exists = sends.some((x) => x.id === cmd.send.id)
       if (!exists && sends.length >= MUSIC_CAPS.sendsPerTrack) return no(`a track holds at most ${MUSIC_CAPS.sendsPerTrack} sends`)
@@ -697,7 +704,7 @@ function run(s: MusicSection, cmd: MusicCommand): MusicSection | Refusal {
       if (cmd.to !== MASTER_OUTPUT) {
         const target = findTrack(s, cmd.to)
         if (!target || !OUTPUT_TARGET_TYPES.includes(target.type)) return no('an output goes to master, a group bus or an aux return')
-        if (cmd.to === cmd.id || outputChain(s, cmd.to).includes(cmd.id)) return no('that output would make a loop')
+        if (cmd.to === cmd.id || outputChain(s, cmd.to).includes(cmd.id) || feedsReach(s, cmd.to, cmd.id)) return no('that output would make a loop')
       }
       let matrix: RoutingMatrix
       try {
@@ -896,6 +903,31 @@ export function outputChain(s: MusicSection, id: string): string[] {
     cur = findTrack(s, cur)?.output?.to
   }
   return out
+}
+
+/** DAW-CARRY-2: the tracks a track feeds directly: its output target (not master) and the aux returns it sends to. */
+export function feedTargets(t: { output?: { to?: unknown }; sends?: Array<{ to?: unknown }> }): string[] {
+  const out: string[] = []
+  const o = t.output?.to
+  if (typeof o === 'string' && o !== MASTER_OUTPUT) out.push(o)
+  for (const x of Array.isArray(t.sends) ? t.sends : []) if (typeof x?.to === 'string') out.push(x.to)
+  return out
+}
+
+/** DAW-CARRY-2: true when the signal of `from` reaches `to` through outputs and sends (`from === to` counts). Cycle-safe. */
+export function feedsReach(s: { tracks: ReadonlyArray<{ id: string; output?: { to?: unknown }; sends?: Array<{ to?: unknown }> }> }, from: string, to: string): boolean {
+  const byId = new Map(s.tracks.map((t) => [t.id, t]))
+  const seen = new Set<string>()
+  const stack = [from]
+  while (stack.length > 0) {
+    const cur = stack.pop() as string
+    if (cur === to) return true
+    if (seen.has(cur)) continue
+    seen.add(cur)
+    const t = byId.get(cur)
+    if (t) stack.push(...feedTargets(t))
+  }
+  return false
 }
 
 /** Removes references to a track that is being removed: membership, sends and outputs (an orphaned output goes back to master). */
