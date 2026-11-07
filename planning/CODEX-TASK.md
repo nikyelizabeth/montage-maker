@@ -4,7 +4,8 @@ Done: cp1; cp2; cp3 harness (planning/app/checks/ux-efficiency.mjs passes 8/8 vi
 cp4 part 1: built-in presets Trim, Effects and colour, Review added to src/shared/workspacePreset.ts (Edit = existing Editing, Audio = existing Audio mixing; saved layouts already exist via WorkspacePresetDialog; sections = inspector open/most-used-first). test/workspacePreset.test.ts 11/11, typecheck ok.
 cp4 part 2: folded-panel rails now show an arrow icon (AdvancedView.tsx, styles.css), help line in docs/help/timeline/README.md; typecheck ok. Harness shots of presets NOT yet done.
 cp4 DONE: ux-efficiency.mjs extended (View > Workspace presets > Trim / Effects and colour / Review at 1280x800, 1440x900, 3440x1440), 17/17 via hw.ps1; shots planning/app/shots/ux-eff-preset-*.png. The script file had been deleted in the runner's dirty tree; recreated from HEAD plus the preset block.
-Next action: cp5 direct-manipulation gestures with undo tests; then cp6 (re-measure 12 jobs), cp7 (Music Studio toolbars, help, report planning/reports/UX-video-efficiency-b.md).
+cp5 part 1 (Claude 2026-11-07): pure `slipClip` in src/shared/montage/edit.ts + test (test/edit.test.ts 9/9, typecheck ok). Already existing: edge trim, scene roll, rename (context menu/dblclick), media drop menu. NOT yet wired: slip drag in TimelineView (Alt+drag on a clip body → slipClip via store.edit, one undo step); drag transitions/effects from a palette onto clips (applyToRefs with ClipFields.filter/transition); undo tests of those.
+Next action: cp5 part 2 (wire slip drag + effect/transition drop, undo tests); then cp6 (re-measure 12 jobs), cp7 (Music Studio toolbars, help, report planning/reports/UX-video-efficiency-b.md).
 Failing: none
 Files in progress (uncommitted): none (pre-existing dirty planning/ files are the runner's)
 

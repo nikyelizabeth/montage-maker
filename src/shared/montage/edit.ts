@@ -254,6 +254,25 @@ export function trimClipStart(c: ClipInstance, delta: number, fps: number, item:
   if (c.kf && dt) setKf(c, shiftKeyframes(c.kf, dt))
 }
 
+/**
+ * Slip: moves the source window under a clip without changing its position or length (drag the clip's
+ * picture sideways). `delta` is in montage seconds (dragging right shows earlier source). Stays inside the
+ * source and on whole frames; photos, freezes and reversed clips don't slip. Returns the in-point change applied (source seconds).
+ */
+export function slipClip(c: ClipInstance, delta: number, fps: number, item: MediaItem | undefined): number {
+  if (!moving(item) || c.freeze || c.reverse) return 0
+  const s = clipSpeed(c)
+  const before = c.in ?? 0
+  const natural = item.naturalDuration
+  const max = natural && natural > 0 ? Math.max(0, natural - c.duration * s) : Infinity
+  const want = before - (Math.round(delta * fps) / fps) * s
+  const next = Math.max(0, Math.min(max, want))
+  if (Math.abs(next - before) < 1e-9) return 0
+  if (next > 1e-6) c.in = next
+  else delete c.in
+  return next - before
+}
+
 /** Sets or removes a clip's keyframes (keeps the field absent when empty). */
 function setKf(c: ClipInstance, kf: ReturnType<typeof shiftKeyframes>): void {
   if (kf) c.kf = kf

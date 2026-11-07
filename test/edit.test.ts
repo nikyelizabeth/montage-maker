@@ -12,6 +12,7 @@ import {
   setClipDuration,
   setClipFields,
   settleEdits,
+  slipClip,
   splitClip,
   trimClipStart,
   type ClipRef
@@ -203,6 +204,32 @@ test('durations and trims stay whole frames and inside the source', () => {
   trimClipStart(c, 1, FPS, r.media[0])
   assert.equal(c.in, undefined)
   assert.ok(Math.abs(c.duration - 1) < 1e-9)
+})
+
+test('slip moves the source window only, inside the source, and undoes by the opposite drag', () => {
+  const { a, r } = single()
+  const c = a.scenes[0].panels[0].clips[0]
+  const video = { ...r.media[1], naturalDuration: 10 }
+  c.duration = 2
+  c.hold = 0
+  c.in = 3
+  const start = c.start
+  assert.ok(Math.abs(slipClip(c, -1, FPS, video) - 1) < 1e-9)
+  assert.ok(Math.abs((c.in ?? 0) - 4) < 1e-9)
+  assert.equal(c.duration, 2)
+  assert.equal(c.start, start)
+  // Undo gesture: the opposite drag restores the in point.
+  slipClip(c, 1, FPS, video)
+  assert.ok(Math.abs((c.in ?? 0) - 3) < 1e-9)
+  // Clamped at both ends of the source.
+  slipClip(c, -100, FPS, video)
+  assert.ok(Math.abs((c.in ?? 0) - 8) < 1e-9)
+  slipClip(c, 100, FPS, video)
+  assert.equal(c.in, undefined)
+  // Photos and freezes do not slip.
+  assert.equal(slipClip(c, -1, FPS, r.media[0]), 0)
+  c.freeze = true
+  assert.equal(slipClip(c, -1, FPS, video), 0)
 })
 
 test('a scene sequence keeps scene lengths; short and long panels are reported', () => {
