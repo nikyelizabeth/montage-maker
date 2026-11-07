@@ -1,13 +1,13 @@
 ﻿## STATE (updated 2026-11-07 by Claude)
-Last commit: (this A4 commit) on top of 77c6df31
-Done: A1, A2 code+test, A3, A4 (accent 'mirage' #FF4F9A is default, saved accents kept; elevation/counter tokens + token test; appearance test 18/18, typecheck clean)
-Next action: B1 shell restyle (top bar, login/picker, lock, Home, Settings, dialogs, menus, toasts, Command search) + harness screenshots Mirage + one other theme at 1280x800 and 4K; A2 screenshots still owed (hw.ps1 harness).
+Last commit: B1 part 1 (dialogs/menus/toast tokens) on top of 3b4e2e08
+Done: A1-A4, B1 part 1 (modal, menu, toast, recovery bar, locked card use shared tokens; appearance test 18/18, typecheck clean). Remainder moved to queue/3435h1b.
+Next action: closed as partial; follow-up 3435h1b does remaining shell token pass + screenshots.
 Failing: none
 Files in progress (uncommitted): none (other dirty planning/ files pre-existed)
 
 # Task
 
-Status: ready
+Status: done
 Model: sonnet
 Id: UX-app-wide-design-standard-b
 Release: 1.6.8

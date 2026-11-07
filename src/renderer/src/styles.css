@@ -1656,10 +1656,11 @@ button.link:hover {
   bottom: 110px;
   left: 50%;
   transform: translateX(-50%);
-  background: var(--panel-2);
-  border: 1px solid var(--accent);
-  padding: 8px 14px;
-  border-radius: 8px;
+  background: var(--surface-raised);
+  border: var(--border-thin) solid var(--accent);
+  padding: var(--space-4) 14px;
+  border-radius: var(--radius-lg);
+  box-shadow: var(--elevation-2);
   cursor: pointer;
 }
 
@@ -1675,8 +1676,8 @@ button.link:hover {
   background: var(--panel-2);
   border: 1px solid var(--accent);
   padding: 8px 12px;
-  border-radius: 8px;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--elevation-2);
 }
 
 .project-locked {
@@ -1689,8 +1690,9 @@ button.link:hover {
   max-width: 460px;
   background: var(--panel);
   border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 24px;
+  border-radius: var(--radius-lg);
+  box-shadow: var(--elevation-2);
+  padding: var(--space-7);
   text-align: center;
 }
 .project-locked-card p {
@@ -1705,7 +1707,7 @@ button.link:hover {
   inset: 0;
   /* Above positioned page content (the Browser's page area comes later in the DOM and would otherwise cover the dialog), below menus and tips. */
   z-index: 100;
-  background: rgba(0, 0, 0, 0.65);
+  background: var(--scrim);
   display: grid;
   place-content: center;
 }
@@ -1717,7 +1719,7 @@ button.link:hover {
   position: absolute;
   inset: 0;
   z-index: 100;
-  background: rgba(0, 0, 0, 0.65);
+  background: var(--scrim);
   display: grid;
   place-content: center;
   overflow: hidden;
@@ -1730,9 +1732,10 @@ button.link:hover {
 }
 .modal {
   width: 560px;
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: 12px;
+  background: var(--surface-overlay);
+  border: var(--border-thin) solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--elevation-3);
   padding: 20px;
 }
 .modal h2 {
@@ -2659,10 +2662,10 @@ input.narrow {
   max-height: 70vh;
   overflow-y: auto;
   padding: 4px;
-  background: var(--panel-2);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5);
+  background: var(--surface-raised);
+  border: var(--border-thin) solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--elevation-3);
 }
 .menu button {
   display: flex;
@@ -2728,10 +2731,10 @@ input.narrow {
   z-index: 210;
   width: 300px;
   padding: 12px;
-  background: var(--panel-2);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5);
+  background: var(--surface-raised);
+  border: var(--border-thin) solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--elevation-3);
 }
 .menu > .menu-row:first-child > button:disabled {
   opacity: 1;
