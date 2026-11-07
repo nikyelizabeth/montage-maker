@@ -24,7 +24,7 @@
         "startup.simpleProjectProcesses": { "status": "measured", "value": 6, "direction": "max", "unit": "processes", "source": "pq9-startup-idle.mjs: crashpad, gpu, renderer, browser, 2 utility; no audio-service/plugin-scan/AI/Live executable in the tree. Caveat: only the empty-project start is covered; a photo-crop/video-trim process test (PL-2) is still to write" },
         "idle.ramMiB": { "status": "measured", "value": 548, "direction": "max", "unit": "MiB working set, all processes", "source": "pq9-startup-idle.mjs, max of 3 runs (548/539.7/547.2) 8 s after ready; private bytes 408-417 MiB" },
         "idle.vramMiB": { "status": "unmeasured", "reason": "VRAM across processes; needs harness sampling" },
-        "idle.cpuPercent": { "status": "measured", "value": 17.51, "direction": "max", "unit": "% of one core, all processes", "source": "pq9-startup-idle.mjs, 10 s window, runs 17.51/17.49/2.19 (noisy: first two runs still settling after launch; re-measure with a longer settle)" },
+        "idle.cpuPercent": { "status": "measured", "value": 9.54, "direction": "max", "unit": "% of one core, all processes", "source": "pq9-startup-idle.mjs 2026-11-06 re-run, 25 s settle then 10 s window, worst of 3 runs (2.35/5.77/9.54); earlier 8 s settle gave 17.51. Still noisy between runs" },
         "cache.totalMiB": { "status": "unmeasured", "reason": "PL-2 total cache budget; needs measurement after fixture export" },
         "project.fixtureOpenMs": { "status": "unmeasured", "reason": "fixture project open time not yet instrumented" },
         "preview.fps": { "status": "unmeasured", "reason": "preview frame rate listed as 'not measured yet' in docs/benchmarks/README.md" },
