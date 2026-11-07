@@ -37,8 +37,8 @@ try {
   await wait(1500)
   const after = size(data)
   const parts = breakdown(data)
-  console.log(JSON.stringify({ openMs, exportStatus: out?.status ?? null, dataMiBBefore: mib(before), dataMiBAfter: mib(after), breakdownMiB: Object.fromEntries(Object.entries(parts).map(([k, v]) => [k, mib(v)])) }))
-  console.log(out?.status === 'done' || out?.status === 'complete' ? 'PASS  open + export measured' : `CHECK export status ${out?.status}`)
+  console.log(JSON.stringify({ openMs, exportFile: out ?? null, dataMiBBefore: mib(before), dataMiBAfter: mib(after), breakdownMiB: Object.fromEntries(Object.entries(parts).map(([k, v]) => [k, mib(v)])) }))
+  console.log(typeof out === 'string' && out ? 'PASS  open + export measured' : 'CHECK export produced no file')
 } catch (e) {
   console.log('FAIL', String(e.message ?? e).slice(0, 400))
 } finally {
