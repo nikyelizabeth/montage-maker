@@ -2,6 +2,7 @@
 //   mm-rt-test.exe            runs every test, exit code 0 = all passed
 //   mm-rt-test.exe soak <s>   paced run of <s> seconds at 4 buffer sizes; prints xrun (deadline miss) and CPU numbers
 // A global operator new counts allocations made while a "real-time" guard is active: render() must make none.
+#include "../src/OfflineRender.h"
 #include "../src/RtEngine.h"
 
 #include <chrono>
@@ -517,6 +518,46 @@ static void testRouting()
     }
 }
 
+// DAW-CARRY-2b cp2: the offline render and the real-time engine agree on a routed fixture (bus, aux, pre/post send, polarity).
+static void testRoutingOfflineParity()
+{
+    std::printf("routing: offline render equals the real-time engine on a routed fixture\n");
+    GraphSpec g;
+    g.master = 0.9f;
+    auto a = track ("a", 0.8f, -0.5f, { sine (0, 30000, 440.0f, 0.5f) }); a.outTo = "bus"; a.sends.push_back ({ "aux", 0.4f, false });
+    auto b = track ("b", 0.6f, 0.3f, { sine (2000, 30000, 330.0f, 0.4f) }); b.outTo = "bus"; b.invert = true; b.sends.push_back ({ "aux", 0.25f, true });
+    auto c = track ("c", 1.0f, 0.0f, { sine (0, 30000, 1000.0f, 0.2f) }); c.folderGain = 0.5f;
+    g.tracks.push_back (a); g.tracks.push_back (b); g.tracks.push_back (c);
+    g.tracks.push_back (track ("bus", 0.7f, 0.0f, {})); g.tracks.push_back (track ("aux", 0.9f, 0.0f, {}));
+    const int frames = 24000;
+
+    Engine e; e.setSampleRate (48000.0); Controller ctl (e);
+    CHECK (ctl.setGraph (g).empty(), "routed fixture accepted");
+    ctl.play (0);
+    const Out rt = renderAll (e, frames, 256);
+    float peak = 0.0f;
+    for (float v : rt.l) peak = std::max (peak, std::fabs (v));
+    CHECK (peak > 0.05f, "fixture is audible");
+
+    OfflineSpec o; o.sampleRate = 48000; o.start = 0; o.length = frames; o.bitDepth = 32;
+    OfflineRender off;
+    ClipStore store;
+    CHECK (off.begin (g, &store, o).empty(), "offline render starts");
+    std::vector<uint8_t> bytes;
+    while (! off.done()) CHECK (off.pull (frames, bytes) > 0, "offline pull");
+    CHECK (bytes.size() == (size_t) frames * 8, "offline byte count");
+    bool exact = bytes.size() == (size_t) frames * 8;
+    for (int i = 0; exact && i < frames; ++i)
+    {
+        float l, r;
+        std::memcpy (&l, bytes.data() + (size_t) i * 8, 4);
+        std::memcpy (&r, bytes.data() + (size_t) i * 8 + 4, 4);
+        if (l != rt.l[(size_t) i] || r != rt.r[(size_t) i]) exact = false;
+    }
+    CHECK (exact, "offline 32-bit samples equal the real-time engine, sample for sample");
+    off.end();
+}
+
 int main (int argc, char** argv)
 {
     if (argc >= 3 && std::string (argv[1]) == "soak") { soak (std::atoi (argv[2])); return 0; }
@@ -533,6 +574,7 @@ int main (int argc, char** argv)
     testStopSupersedesFuturePlay();
     testClockSnap();
     testRouting();
+    testRoutingOfflineParity();
     std::printf (gFailed == 0 ? "ALL PASSED\n" : "%d FAILED\n", gFailed);
     return gFailed == 0 ? 0 : 1;
 }
