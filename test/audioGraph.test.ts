@@ -113,9 +113,12 @@ test('DAW-CARRY-4b: compToClips sorts regions and clamps them to take bounds (of
   }
   const clips = compToClips(takes, comp, () => 1)
   assert.deepEqual(clips.map((c) => [c.startSample, c.lengthSamples, c.source.offset]), [[1000, 500, 50], [2000, 1000, 1050]])
-  for (const c of clips) assert.ok(c.source.offset >= 0)
+  for (const c of clips) assert.ok((c.source.offset ?? -1) >= 0)
   const faded = compToClips(takes, { ...comp, fadeLength: 400 }, () => 1)
-  for (const c of faded) assert.ok(c.source.offset >= 0 && c.source.offset + c.lengthSamples <= 50 + 2000)
+  for (const c of faded) {
+    const off = c.source.offset ?? -1
+    assert.ok(off >= 0 && off + c.lengthSamples <= 50 + 2000)
+  }
 })
 
 test('graph description: whole-or-nothing validation', () => {

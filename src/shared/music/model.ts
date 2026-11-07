@@ -547,6 +547,7 @@ export type MusicCommand =
   | { op: 'addTakes'; trackId: string; laneId: string; takes: NewTake[] }
   /** DAW-C4: sets a comp from picks (newest pick wins where picks overlap); replaces the comp with this id. */
   | { op: 'setComp'; trackId: string; id: string; picks: CompPick[]; fadeLength: number; fadeCurve: FadeCurve }
+  | { op: 'clearComp'; trackId: string }
   /** DAW-C6: cuts a clip at timeline sample `at` (strictly inside it). The left part keeps `id`; the right part gets `newId`. */
   | { op: 'splitClip'; id: string; at: number; newId: string }
   /** DAW-C6: slip edit: changes the source offset only; the clip's timeline start and length stay the same. */
@@ -591,6 +592,7 @@ export function commandLabel(c: MusicCommand): string {
     case 'setPunch': return 'Change punch range'
     case 'addTakes': return 'Add takes'
     case 'setComp': return 'Set comp'
+    case 'clearComp': return 'Clear comp'
     case 'splitClip': return 'Split clip'
     case 'slipClip': return 'Slip clip'
     case 'duplicateClip': return 'Duplicate clip'
@@ -915,6 +917,13 @@ function run(s: MusicSection, cmd: MusicCommand): MusicSection | Refusal {
       const old = comps.find((c) => c.id === cmd.id)
       const comp: Comp = { ...old, id: cmd.id, trackId: cmd.trackId, regions, fadeLength: cmd.fadeLength, fadeCurve: cmd.fadeCurve }
       return { ...s, comps: old ? comps.map((c) => (c.id === cmd.id ? comp : c)) : [...comps, comp] }
+    }
+    case 'clearComp': {
+      if (!findTrack(s, cmd.trackId)) return no('no such track')
+      if (!s.comps?.some((c) => c.trackId === cmd.trackId)) return no('this track has no comp')
+      const comps = s.comps.filter((c) => c.trackId !== cmd.trackId)
+      const { comps: _old, ...rest } = s
+      return comps.length ? { ...rest, comps } : rest
     }
     case 'splitClip': {
       const at = locate(s, cmd.id)

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { MusicClip, MusicSection } from '../../../../shared/music/model'
 import { autoCrossfades, FADE_CURVES, takeLaneRows, type FadeCurve } from '../../../../shared/music/comping'
-import { pickTakeCommand } from '../../store/musicEdits'
+import { musicCommand, pickTakeCommand } from '../../store/musicEdits'
 import { waveformColumns } from '../../../../shared/music/waveform'
 import { LevelMeter } from './Strip'
 import { Button } from '../../ui/Button'
@@ -119,6 +119,14 @@ export function TakeLanesPanel({ section }: { section: MusicSection }): React.JS
                 })}
               </ul>
             ))}
+            <Button
+              disabled={!comp}
+              data-testid={`comp-clear-${trackId}`}
+              onClick={() => setMsg(musicCommand({ op: 'clearComp', trackId }) ?? '')}
+              aria-label="Clear the comp so the track plays its own clips again"
+            >
+              Clear comp
+            </Button>
             <TextField
               label="Crossfade (samples)"
               type="number"

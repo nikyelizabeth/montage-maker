@@ -21,6 +21,9 @@ Takes, lanes and comps are saved with the project and come back unchanged when y
 A track that has a comp **plays its comp**: press Play on the transport as usual, and **File > Export > Mix as WAV…** renders the same comp. While a comp is set, the clips on that track are not played (they are kept in the project and play again if the track has no comp). The panel shows this note under the lists. At every take change the crossfade you set is applied; with 0 the takes are cut hard. A take whose audio file cannot be found is silent, like a missing clip. In a protected project the comp is played and rendered the same way, and the mix is saved encrypted.
 
 ## Not available yet
-Choosing among takes by range inside a take (splitting a take into several picks) is not available; **Use** takes a whole take. There is no way yet to remove a comp so that the track's own clips play again.
+Choosing among takes by range inside a take (splitting a take into several picks) is not available; **Use** takes a whole take.
+
+## Clear comp
+Press **Clear comp** to remove the track's comp so the track plays its own clips again. It is one undo step, named **Clear comp**. The takes stay in the lanes, so you can build a new comp. The button is enabled only while the track has a comp.
 
 Related: [Recording](recording.md), [Music basics](basics.md).

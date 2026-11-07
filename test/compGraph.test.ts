@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { applyMusicCommand, readMusic, type MusicCommand, type MusicSection, type MusicSource } from '../src/shared/music/model'
+import { applyMusicCommand, commandLabel, readMusic, type MusicCommand, type MusicSection, type MusicSource } from '../src/shared/music/model'
 import { sectionRefs, sectionToGraph } from '../src/shared/audioPlayback'
 import { arrangementEnd } from '../src/shared/audioRender'
 import { serializeGraph } from '../src/shared/audioGraph'
@@ -62,6 +62,29 @@ test('render length covers a comp region past the last clip; an empty comp keeps
   const g = sectionToGraph(empty, (k) => handles[k])
   assert.ok(g.ok)
   if (g.ok) assert.deepEqual(g.value.tracks[0]!.clips!.map((c) => c.id), ['c0'])
+})
+
+test('DAW-CARRY-4b: Clear comp restores the track clips in graph and refs, is one named step, refuses without a comp', () => {
+  const src2: MusicSource = { ...src, id: 's2', ref: 'C:\\a\\y.wav', name: 'y.wav' }
+  let raw = ok(plainTrack(), { op: 'addTrack', id: 't2', name: 'Audio 2' })
+  raw = ok(raw, { op: 'addClip', trackId: 't2', source: src2, clip: { id: 'c9', media: { kind: 'music', id: 's2' }, length: 1000, start: 0 } })
+  raw = ok(raw, { op: 'addTakes', trackId: 't1', laneId: 'lane1', takes: [{ id: 'A', sourceId: 's2', start: 0, length: 1000 }] })
+  raw = ok(raw, { op: 'setComp', trackId: 't1', id: 'comp1', picks: [{ takeId: 'A', start: 0, end: 500 }], fadeLength: 0, fadeCurve: 'linear' })
+  const h: Record<string, number> = { 'music:s1': 7, 'music:s2': 8 }
+  const before = sectionToGraph(sectionOf(raw), (k) => h[k])
+  assert.ok(before.ok)
+  if (before.ok) assert.deepEqual(before.value.tracks[0]!.clips!.map((c) => c.id), ['comp1:0'])
+  const cleared = ok(raw, { op: 'clearComp', trackId: 't1' })
+  const s = sectionOf(cleared)
+  assert.equal(s.comps, undefined)
+  assert.equal(s.takes?.length, 1, 'takes are kept')
+  const g = sectionToGraph(s, (k) => h[k])
+  assert.ok(g.ok)
+  if (g.ok) assert.deepEqual(g.value.tracks[0]!.clips!.map((c) => c.id), ['c0'])
+  assert.equal(sectionRefs(s)['music:s1'], src.ref, "the track's own clip media is referenced again")
+  assert.equal(commandLabel({ op: 'clearComp', trackId: 't1' }), 'Clear comp')
+  const again = applyMusicCommand(cleared, { op: 'clearComp', trackId: 't1' })
+  assert.equal(again.ok, false)
 })
 
 test('comp take sources are in the refs, and a take without a loaded handle is silent', () => {
