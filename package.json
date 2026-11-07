@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit",
     "check:tokens": "node scripts/check-no-tokens.mjs out package.json",
     "test": "node --import ./test/ts-hooks.mjs --test --test-timeout=60000 test/*.test.ts",
+    "drill:crash": "node --import ./test/ts-hooks.mjs scripts/drill/run.ts",
     "build:native": "node scripts/build-native.mjs",
     "test:repeat": "node scripts/repeat-test.mjs",
     "test:native":"node --import ./test/ts-hooks.mjs --test --test-timeout=60000 test/native/audioServiceNative.test.ts test/native/audioEngineNative.test.ts test/native/audioServiceV2.test.ts test/native/audioClipNative.test.ts test/native/audioPlaybackNative.test.ts test/native/audioBusyProtectedNative.test.ts",
