@@ -1,0 +1,167 @@
+/** DAW-D7: pure scale, key, chord and arpeggio tools for MU-3 chord pads and scale lock.
+ * Data-only: no clock, device or UI. Pitches are MIDI numbers (0..127); ticks stay integer.
+ * Scale lock = scaleLockPitch / lockNotesToScale (pure; returns new objects, input never mutated).
+ * Chord pads = chordPitches (voicing) + diatonicChordPads (chord set per key). Arpeggio = arpeggiate. */
+import { TICKS_PER_QUARTER } from './timebase'
+import type { MidiNote } from './midi'
+
+export const PITCH_CLASS_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'] as const
+
+/** Scale interval patterns in semitones above the key root. */
+export const SCALES = {
+  major: [0, 2, 4, 5, 7, 9, 11],
+  naturalMinor: [0, 2, 3, 5, 7, 8, 10],
+  harmonicMinor: [0, 2, 3, 5, 7, 8, 11],
+  dorian: [0, 2, 3, 5, 7, 9, 10],
+  phrygian: [0, 1, 3, 5, 7, 8, 10],
+  lydian: [0, 2, 4, 6, 7, 9, 11],
+  mixolydian: [0, 2, 4, 5, 7, 9, 10],
+  majorPentatonic: [0, 2, 4, 7, 9],
+  minorPentatonic: [0, 3, 5, 7, 10],
+  blues: [0, 3, 5, 6, 7, 10],
+  chromatic: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+} as const
+export type ScaleName = keyof typeof SCALES
+
+/** Chord interval patterns in semitones above the chord root. */
+export const CHORD_TYPES = {
+  major: [0, 4, 7],
+  minor: [0, 3, 7],
+  diminished: [0, 3, 6],
+  augmented: [0, 4, 8],
+  sus2: [0, 2, 7],
+  sus4: [0, 5, 7],
+  dominant7: [0, 4, 7, 10],
+  major7: [0, 4, 7, 11],
+  minor7: [0, 3, 7, 10],
+  halfDiminished7: [0, 3, 6, 10],
+} as const
+export type ChordType = keyof typeof CHORD_TYPES
+
+export type Voicing = 'close' | 'open' | 'drop2'
+export type ArpPattern = 'up' | 'down' | 'upDown' | 'order'
+export type LockMode = 'nearest' | 'up' | 'down'
+
+const has = (o: object, k: string): boolean => Object.prototype.hasOwnProperty.call(o, k)
+const int = (v: number, lo: number, hi: number, name: string): number => {
+  if (!Number.isSafeInteger(v) || v < lo || v > hi) throw new Error(`Invalid ${name}`)
+  return v
+}
+const pc = (root: number): number => ((int(root, 0, 11, 'key root') % 12) + 12) % 12
+
+/** Pitch classes (0..11, ascending) of a key root and scale. */
+export function scalePitchClasses(root: number, scale: ScaleName): number[] {
+  if (!has(SCALES, scale)) throw new Error('Invalid scale')
+  const r = pc(root)
+  return [...new Set(SCALES[scale].map(s => (r + s) % 12))].sort((a, b) => a - b)
+}
+
+export function isInScale(pitch: number, root: number, scale: ScaleName): boolean {
+  return scalePitchClasses(root, scale).includes(((int(pitch, 0, 127, 'pitch') % 12) + 12) % 12)
+}
+
+/** Scale lock / fold for one pitch. Moves to the nearest in-scale pitch (ties go down), or the next one up/down.
+ * Result stays inside 0..127; if the requested side is out of range it falls back to the other side. */
+export function scaleLockPitch(pitch: number, root: number, scale: ScaleName, mode: LockMode = 'nearest'): number {
+  int(pitch, 0, 127, 'pitch')
+  if (!['nearest', 'up', 'down'].includes(mode)) throw new Error('Invalid lock mode')
+  if (isInScale(pitch, root, scale)) return pitch
+  const down = (): number | null => { for (let p = pitch - 1; p >= 0; p--) if (isInScale(p, root, scale)) return p; return null }
+  const up = (): number | null => { for (let p = pitch + 1; p <= 127; p++) if (isInScale(p, root, scale)) return p; return null }
+  if (mode === 'up') return up() ?? down() ?? pitch
+  if (mode === 'down') return down() ?? up() ?? pitch
+  const d = down(), u = up()
+  if (d === null) return u ?? pitch
+  if (u === null) return d
+  return pitch - d <= u - pitch ? d : u
+}
+
+/** Scale lock for notes (piano roll edit or live input). Only pitch changes; ticks, durations and ids are kept.
+ * `ids` limits the lock to selected notes; omitted = all notes. */
+export function lockNotesToScale(notes: readonly MidiNote[], root: number, scale: ScaleName, ids?: readonly string[]): MidiNote[] {
+  const selected = ids ? new Set(ids) : null
+  return notes.map(n => (!selected || selected.has(n.id) ? { ...n, pitch: scaleLockPitch(n.pitch, root, scale) } : { ...n }))
+}
+
+/** Chord pitches from a root note, chord type, inversion (0 = root position) and voicing. Ascending, all within 0..127.
+ * open: the middle note drops an octave. drop2: the second-highest note drops an octave (needs 3+ notes). */
+export function chordPitches(rootPitch: number, type: ChordType, opts: { inversion?: number; voicing?: Voicing } = {}): number[] {
+  int(rootPitch, 0, 127, 'root pitch')
+  if (!has(CHORD_TYPES, type)) throw new Error('Invalid chord type')
+  const intervals = CHORD_TYPES[type]
+  const inversion = int(opts.inversion ?? 0, 0, intervals.length - 1, 'inversion')
+  const voicing: Voicing = opts.voicing ?? 'close'
+  if (!['close', 'open', 'drop2'].includes(voicing)) throw new Error('Invalid voicing')
+  const notes = intervals.map(i => rootPitch + i)
+  for (let k = 0; k < inversion; k++) notes.push(notes.shift()! + 12)
+  let out = [...notes]
+  if (voicing === 'open' && out.length >= 3) {
+    const mid = Math.floor(out.length / 2)
+    out[mid] -= 12
+  }
+  if (voicing === 'drop2') {
+    if (out.length < 3) throw new Error('drop2 needs 3+ notes')
+    const sorted = [...out].sort((a, b) => a - b)
+    const second = sorted[sorted.length - 2]
+    out = out.map(p => (p === second ? p - 12 : p))
+  }
+  out.sort((a, b) => a - b)
+  if (out.some(p => p < 0 || p > 127)) throw new Error('Chord out of MIDI range')
+  return out
+}
+
+export interface ChordPad {
+  degree: number
+  root: number
+  type: ChordType
+  name: string
+}
+
+const triadType = (ints: number[]): ChordType | null => {
+  const key = ints.join(',')
+  const found = (Object.keys(CHORD_TYPES) as ChordType[]).find(t => CHORD_TYPES[t].slice(0, 3).join(',') === key && CHORD_TYPES[t].length === 3)
+  return found ?? null
+}
+
+/** Diatonic triads of a seven-note scale (the chord set for a key): one pad per scale degree.
+ * Only seven-note scales qualify (major, minors, modes). Other scales throw. */
+export function diatonicChordPads(root: number, scale: ScaleName): ChordPad[] {
+  if (!has(SCALES, scale) || SCALES[scale].length !== 7) throw new Error('Diatonic chords need a seven-note scale')
+  const r = pc(root)
+  const degrees = SCALES[scale].map(s => (r + s) % 12)
+  const pads: ChordPad[] = []
+  for (let i = 0; i < 7; i++) {
+    const a = degrees[i], b = degrees[(i + 2) % 7], c = degrees[(i + 4) % 7]
+    const iv = [0, (b - a + 12) % 12, (c - a + 12) % 12]
+    const type = triadType(iv)
+    if (!type) throw new Error('Unsupported diatonic triad')
+    const suffix = type === 'minor' ? 'm' : type === 'diminished' ? 'dim' : type === 'augmented' ? 'aug' : ''
+    pads.push({ degree: i + 1, root: a, type, name: `${PITCH_CLASS_NAMES[a]}${suffix}` })
+  }
+  return pads
+}
+
+export interface ArpStep {
+  tick: number
+  duration: number
+  pitch: number
+}
+
+/** Arpeggiator: plays `pitches` (sorted) over `octaves` octaves in a pattern, one step every `stepTicks`.
+ * gatePercent sets the note length as a share of the step (1..100). Returns `steps` events, integer ticks, relative to tick 0. */
+export function arpeggiate(pitches: readonly number[], opts: { pattern?: ArpPattern; stepTicks?: number; gatePercent?: number; octaves?: number; steps?: number } = {}): ArpStep[] {
+  if (!pitches.length) throw new Error('Arpeggio needs pitches')
+  pitches.forEach(p => int(p, 0, 127, 'pitch'))
+  const pattern: ArpPattern = opts.pattern ?? 'up'
+  if (!['up', 'down', 'upDown', 'order'].includes(pattern)) throw new Error('Invalid arp pattern')
+  const stepTicks = int(opts.stepTicks ?? TICKS_PER_QUARTER / 4, 1, TICKS_PER_QUARTER * 16, 'step ticks')
+  const gate = int(opts.gatePercent ?? 80, 1, 100, 'gate')
+  const octaves = int(opts.octaves ?? 1, 1, 4, 'octaves')
+  const count = int(opts.steps ?? 16, 1, 1024, 'steps')
+  const base = [...pitches].sort((a, b) => a - b)
+  const ladder: number[] = []
+  for (let o = 0; o < octaves; o++) for (const p of base) if (p + 12 * o <= 127) ladder.push(p + 12 * o)
+  const cycle = pattern === 'order' ? [...pitches] : pattern === 'down' ? [...ladder].reverse() : pattern === 'upDown' && ladder.length > 1 ? [...ladder, ...ladder.slice(1, -1).reverse()] : ladder
+  const duration = Math.max(1, Math.floor((stepTicks * gate) / 100))
+  return Array.from({ length: count }, (_, i) => ({ tick: i * stepTicks, duration, pitch: cycle[i % cycle.length] }))
+}
