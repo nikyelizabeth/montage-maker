@@ -17,6 +17,7 @@ import type { JobStatus, JobSummary } from '../shared/jobs'
 import { ChunkedWriter } from './chunked'
 import { renameRetrying } from './atomic'
 import type { AudioService } from './audioService'
+import type { InstrumentScore } from '../shared/music/instrumentScore'
 
 /** Where the bytes go. `write` is sequential; `commit` makes the file appear under its final name; `abort` leaves nothing. */
 export interface RenderSink {
@@ -81,6 +82,8 @@ export interface RenderJobParams {
   sampleRate: number
   startSample: number
   lengthSamples: number
+  /** Test-hooks only (DAW-D8c 6c): instrument tracks + MIDI score from `buildInstrumentScore`; sent as `renderOffline.instruments`. The service refuses it without its own test hooks, so this never plays in a product run. */
+  instruments?: InstrumentScore
   /** Loads the clips and sets the graph in the service (the same code path as playback); runs at the start of each attempt. */
   prepare: () => Promise<MediaPrep>
   /** Opens the sink at the start of each attempt. */
@@ -192,7 +195,8 @@ export class AudioRenderJobs {
         format: 'wav',
         bitDepth: job.p.request.bitDepth,
         dither: job.p.request.dither,
-        seed: DITHER_SEED
+        seed: DITHER_SEED,
+        ...(job.p.instruments ? { instruments: job.p.instruments } : {})
       })
       if (!start.ok) throw new Error(start.error === 'timeout' || start.error === 'engine stopped' ? ENGINE_STOPPED : start.error)
       sessionOpen = true
