@@ -28,6 +28,7 @@ import { Benchmark } from './PerformanceDialog'
 import { TOOLTIP_DELAYS } from '../../../shared/help'
 import { errText, ProtectSetupDialog } from './ProtectionDialogs'
 import { SecurityDialog } from './SecurityDialog'
+import { Dialog } from '../ui/Dialog'
 import { ResolutionPicker } from './ResolutionPicker'
 import { formatBytes } from './StorageDialog'
 import { DisplayNameInput } from './HomePage'
@@ -311,10 +312,75 @@ export function SetupWizard({ settings, security, onPatch, onClose, onNotice, on
   const id = SETUP_STEPS[step].id
   const last = step === SETUP_STEPS.length - 1
 
+  const wizardActions =
+    phase === 'done' ? (
+      <button
+        className="primary"
+        onClick={() => {
+          onClose()
+          if (draft.openTutorial) onOpenTutorial?.()
+        }}
+        autoFocus
+      >
+        Close
+      </button>
+    ) : (
+      <>
+        <button className="link small" disabled={phase !== 'edit'} title="Close; setup continues here next time" onClick={later}>
+          Finish later
+        </button>
+        {step > 0 && (
+          <button className="link small" disabled={phase !== 'edit'} title="Closes setup and discards these choices; nothing is changed. Setup stays in Settings → Setup…." onClick={skip}>
+            Skip setup
+          </button>
+        )}
+        <span className="spacer" />
+        {step === 0 && !changes.length && (
+          <button
+            disabled={phase !== 'edit'}
+            title="Keep the defaults; setup is in Settings → Setup… whenever you want it"
+            onClick={async () => {
+              if (!(await nameOk())) return
+              onPatch({ setup: { ...saved, status: 'done', step: 0, draft: undefined, finishedAt: new Date().toISOString() } })
+              onNotice('Using the default settings. Setup is in Settings → Setup… whenever you want it.')
+              onClose()
+            }}
+          >
+            Use the defaults
+          </button>
+        )}
+        {step > 0 && (
+          <button disabled={phase !== 'edit'} onClick={() => go(step - 1)}>
+            Back
+          </button>
+        )}
+        {last ? (
+          <button
+            className="primary"
+            disabled={phase !== 'edit'}
+            title={phase !== 'edit' ? 'Applying your choices…' : 'Saves the choices listed and does the Library steps shown. No files are imported, copied or moved.'}
+            onClick={() => void apply()}
+          >
+            {phase === 'applying' ? 'Applying…' : 'Apply'}
+          </button>
+        ) : (
+          <button className="primary" disabled={phase !== 'edit' || stepBlocked} title={stepBlocked ? 'Choose usable folders first' : 'Next step. Nothing changes until you click Apply on the last step.'} onClick={() => void go(step + 1)}>
+            Next
+          </button>
+        )}
+      </>
+    )
+
   return (
-    <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && phase === 'edit' && !security2 && later()}>
-      <div className="modal setup-wizard" role="dialog" aria-modal="true" aria-labelledby="setup-title">
-        <h2 id="setup-title">{phase === 'done' ? 'Setup finished' : 'Set up Montage Mirage'}</h2>
+    <>
+      <Dialog
+        title={phase === 'done' ? 'Setup finished' : 'Set up Montage Mirage'}
+        size="L"
+        onClose={() => {
+          if (phase === 'edit' && !security2) later()
+        }}
+        actions={wizardActions}
+      >
         {phase !== 'done' && (
           <ol className="setup-steps" aria-label="Steps">
             {SETUP_STEPS.map((s, i) => (
@@ -724,66 +790,7 @@ export function SetupWizard({ settings, security, onPatch, onClose, onNotice, on
           {error && <p className="warn">{error}</p>}
         </div>
 
-        <div className="modal-actions row">
-          {phase === 'done' ? (
-            <button
-              className="primary"
-              onClick={() => {
-                onClose()
-                if (draft.openTutorial) onOpenTutorial?.()
-              }}
-              autoFocus
-            >
-              Close
-            </button>
-          ) : (
-            <>
-              {step > 0 && (
-                <button disabled={phase !== 'edit'} onClick={() => go(step - 1)}>
-                  Back
-                </button>
-              )}
-              {last ? (
-                <button
-                  className="primary"
-                  disabled={phase !== 'edit'}
-                  title={phase !== 'edit' ? 'Applying your choices…' : 'Saves the choices listed and does the Library steps shown. No files are imported, copied or moved.'}
-                  onClick={() => void apply()}
-                >
-                  {phase === 'applying' ? 'Applying…' : 'Apply'}
-                </button>
-              ) : (
-                <button className="primary" disabled={phase !== 'edit' || stepBlocked} title={stepBlocked ? 'Choose usable folders first' : 'Next step. Nothing changes until you click Apply on the last step.'} onClick={() => void go(step + 1)}>
-                  Next
-                </button>
-              )}
-              {step === 0 && !changes.length && (
-                <button
-                  disabled={phase !== 'edit'}
-                  title="Keep the defaults; setup is in Settings → Setup… whenever you want it"
-                  onClick={async () => {
-                    if (!(await nameOk())) return
-                    onPatch({ setup: { ...saved, status: 'done', step: 0, draft: undefined, finishedAt: new Date().toISOString() } })
-                    onNotice('Using the default settings. Setup is in Settings → Setup… whenever you want it.')
-                    onClose()
-                  }}
-                >
-                  Use the defaults
-                </button>
-              )}
-              <span className="spacer" />
-              <button className="link small" disabled={phase !== 'edit'} title="Close; setup continues here next time" onClick={later}>
-                Finish later
-              </button>
-              {step > 0 && (
-                <button className="link small" disabled={phase !== 'edit'} title="Closes setup and discards these choices; nothing is changed. Setup stays in Settings → Setup…." onClick={skip}>
-                  Skip setup
-                </button>
-              )}
-            </>
-          )}
-        </div>
-      </div>
+      </Dialog>
       {security2 && (
         <SecurityDialog
           state={security}
@@ -792,16 +799,26 @@ export function SetupWizard({ settings, security, onPatch, onClose, onNotice, on
           onClose={() => setSecurity2(false)}
         />
       )}
-    </div>
+    </>
   )
 }
 
 /** Shown once to people who used the app before setup existed. */
 export function SetupIntro({ onSetup, onDismiss }: { onSetup: () => void; onDismiss: () => void }): React.JSX.Element {
   return (
-    <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && onDismiss()}>
-      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="intro-title">
-        <h2 id="intro-title">What's new</h2>
+    <Dialog
+      title="What's new"
+      onClose={onDismiss}
+      actions={
+        <>
+          <button onClick={onDismiss}>Not now</button>
+          <button className="primary" onClick={onSetup} autoFocus>
+            Open setup
+          </button>
+        </>
+      }
+    >
+      <>
         <ul>
           <li>
             <strong>Library</strong>: keep media for reuse in any project, with folders, collections, favourites and background preparation.
@@ -819,14 +836,8 @@ export function SetupIntro({ onSetup, onDismiss }: { onSetup: () => void; onDism
         <p className="muted small">
           Nothing has changed in your projects, folders or settings. A short setup can go through folders, protection, performance and defaults; nothing changes until you apply it.
         </p>
-        <div className="modal-actions row">
-          <button className="primary" onClick={onSetup} autoFocus>
-            Open setup
-          </button>
-          <button onClick={onDismiss}>Not now</button>
-        </div>
         <p className="muted small">Setup is always in Settings → Setup….</p>
-      </div>
-    </div>
+      </>
+    </Dialog>
   )
 }
