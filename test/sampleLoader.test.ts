@@ -39,6 +39,24 @@ test('a refused pump load unloads its own handle', async () => {
   assert.equal(unloaded.length, 1)
 })
 
+// DAW-D10b cp1 (QA rec 2): ClipPump.load resolves only after endClip, so the loader must not report ready earlier.
+test('load resolves only when the pump has written all pages (slow pump)', async () => {
+  let finish!: () => void
+  const written = new Promise<void>((r) => { finish = r })
+  const loader = createSampleLoader({
+    pump: { async load(spec) { await written; return { ok: true as const, frames: spec.frames } }, async unload() {} },
+    resolve: async () => ({ ok: true, input, sourceChannels: 2, frames: 100 }),
+    sampleRate: () => 48000,
+    ref: (m) => `ref:${m}`,
+  })
+  let done = false
+  const p = loader.load('a').then((r) => { done = true; return r })
+  await new Promise((r) => setTimeout(r, 30))
+  assert.equal(done, false, 'not ready while pages are still being written')
+  finish()
+  assert.equal((await p).ok, true)
+})
+
 test('unload forwards to the pump', async () => {
   const { loader, unloaded } = mk()
   await loader.unload(SAMPLER_HANDLE_BASE)
