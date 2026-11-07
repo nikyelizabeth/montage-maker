@@ -237,7 +237,7 @@ bool parseGraph (const juce::var& v, mmrt::GraphSpec& out, juce::String& error)
     for (int i = 0; i < tracks.size(); ++i)
     {
         auto* t = tracks[i].getDynamicObject();
-        if (t == nullptr || ! onlyFields (t, "id,gain,pan,mute,solo,clips")) { error = "bad track"; return false; }
+        if (t == nullptr || ! onlyFields (t, "id,gain,pan,mute,solo,clips,outputTo,noOutput,invert,folderGain,sends")) { error = "bad track"; return false; }
         mmrt::TrackSpec ts;
         if (! validId (t->getProperty ("id"))) { error = "bad track id"; return false; }
         ts.id = t->getProperty ("id").toString().toStdString();
@@ -248,6 +248,27 @@ bool parseGraph (const juce::var& v, mmrt::GraphSpec& out, juce::String& error)
         if (t->hasProperty ("pan")) { if (! numIn (t->getProperty ("pan"), -1.0, 1.0, d)) { error = "pan out of range"; return false; } ts.pan = (float) d; }
         if (t->hasProperty ("mute")) { if (! t->getProperty ("mute").isBool()) { error = "bad mute flag"; return false; } ts.mute = (bool) t->getProperty ("mute"); }
         if (t->hasProperty ("solo")) { if (! t->getProperty ("solo").isBool()) { error = "bad solo flag"; return false; } ts.solo = (bool) t->getProperty ("solo"); }
+        // DAW-CARRY-2b routing; the engine validates targets and mix order (setGraph).
+        if (t->hasProperty ("outputTo")) { if (! validId (t->getProperty ("outputTo"))) { error = "bad output target"; return false; } ts.outTo = t->getProperty ("outputTo").toString().toStdString(); }
+        if (t->hasProperty ("noOutput")) { if (! t->getProperty ("noOutput").isBool()) { error = "bad noOutput flag"; return false; } ts.noOutput = (bool) t->getProperty ("noOutput"); }
+        if (t->hasProperty ("invert")) { if (! t->getProperty ("invert").isBool()) { error = "bad invert flag"; return false; } ts.invert = (bool) t->getProperty ("invert"); }
+        if (t->hasProperty ("folderGain")) { if (! numIn (t->getProperty ("folderGain"), 0.0, mmrt::kMaxGain, d)) { error = "folder gain out of range"; return false; } ts.folderGain = (float) d; }
+        if (t->hasProperty ("sends"))
+        {
+            const auto sends = t->getProperty ("sends");
+            if (! sends.isArray() || sends.size() > mmrt::kMaxSendsPerTrack) { error = "bad or too many sends"; return false; }
+            for (int j = 0; j < sends.size(); ++j)
+            {
+                auto* sd = sends[j].getDynamicObject();
+                if (sd == nullptr || ! onlyFields (sd, "to,level,post") || ! validId (sd->getProperty ("to"))) { error = "bad send"; return false; }
+                mmrt::SendSpec ss;
+                ss.to = sd->getProperty ("to").toString().toStdString();
+                if (! numIn (sd->getProperty ("level"), 0.0, mmrt::kMaxGain, d)) { error = "send level out of range"; return false; }
+                ss.level = (float) d;
+                if (sd->hasProperty ("post")) { if (! sd->getProperty ("post").isBool()) { error = "bad send post flag"; return false; } ss.post = (bool) sd->getProperty ("post"); }
+                ts.sends.push_back (std::move (ss));
+            }
+        }
         const auto clips = t->getProperty ("clips");
         if (t->hasProperty ("clips") && (! clips.isArray() || clips.size() > mmrt::kMaxClipsPerTrack)) { error = "bad or too many clips"; return false; }
         totalClips += clips.isArray() ? clips.size() : 0;

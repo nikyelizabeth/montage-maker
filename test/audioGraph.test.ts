@@ -48,6 +48,19 @@ test('graph description: deterministic JSON from a music section', () => {
   if (c.ok) assert.equal(serializeGraph(c.value), serializeGraph(a.value))
 })
 
+test('DAW-CARRY-2b: routing fields validate, serialise only when present, bad ones are refused', () => {
+  const ok = validateGraphDescription({
+    tracks: [{ id: 'a', outputTo: 'bus', invert: true, folderGain: 0.5, sends: [{ to: 'aux', level: 0.5, post: true }] }, { id: 'bus' }, { id: 'aux', noOutput: false }]
+  })
+  assert.ok(ok.ok)
+  if (ok.ok) assert.ok(serializeGraph(ok.value).includes('"outputTo":"bus"') && serializeGraph(ok.value).includes('"sends":[{"to":"aux","level":0.5,"post":true}]'))
+  const plain = validateGraphDescription({ tracks: [{ id: 'a' }] })
+  assert.ok(plain.ok)
+  if (plain.ok) assert.doesNotMatch(serializeGraph(plain.value), /outputTo|sends|invert|folderGain|noOutput/)
+  const bads: unknown[] = [{ id: 'a', outputTo: 3 }, { id: 'a', invert: 'x' }, { id: 'a', folderGain: -1 }, { id: 'a', sends: [{ to: 'b' }] }, { id: 'a', sends: [{ to: 'b', level: 1, extra: 1 }] }, { id: 'a', sends: 'x' }]
+  for (const bad of bads) assert.equal(validateGraphDescription({ tracks: [bad] }).ok, false, JSON.stringify(bad))
+})
+
 test('graph description: whole-or-nothing validation', () => {
   const ok = { tracks: [{ id: 't', clips: [{ start: 0, length: 10, source: { kind: 'dc' } }] }] }
   assert.ok(validateGraphDescription(ok).ok)

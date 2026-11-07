@@ -429,6 +429,94 @@ static void testStopSupersedesFuturePlay()
     }
 }
 
+// ---- DAW-CARRY-2b: buses, aux returns, pre/post sends, polarity, folder gain; cycles refused before the audio thread ----
+static bool closeTo (float a, float b) { return std::abs (a - b) < 1.0e-5f; }
+
+// Renders 1024 frames from sample 0 and returns the L/R pair at frame 700 (all sources are constant DC, so every frame agrees).
+static bool routedLevels (const GraphSpec& g, float& l, float& r, std::string* err = nullptr)
+{
+    Engine e; e.setSampleRate (48000.0);
+    Controller c (e);
+    const std::string s = c.setGraph (g);
+    if (err != nullptr) *err = s;
+    if (! s.empty()) return false;
+    c.play (0);
+    Out o = renderAll (e, 1024, 256);
+    l = o.l[700]; r = o.r[700];
+    return true;
+}
+
+static void testRouting()
+{
+    std::printf ("routing: bus, aux return, pre/post send, polarity, folder gain, cycles\n");
+    const float c0 = 0.5f * 0.70710678f; // a centred DC 0.5 source after the constant-power pan
+    float l = 0, r = 0;
+    auto src = [] (const char* id, float gain) { return track (id, gain, 0.0f, { dc (0, 100000, 0.5f) }); };
+
+    { // track -> bus -> master
+        GraphSpec g; auto a = src ("a", 1.0f); a.outTo = "bus"; g.tracks.push_back (a); g.tracks.push_back (track ("bus", 0.5f, 0.0f, {}));
+        CHECK (routedLevels (g, l, r), "bus graph");
+        CHECK (closeTo (l, c0 * 0.5f) && closeTo (r, c0 * 0.5f), "track -> bus(0.5) -> master");
+    }
+    { // pre-fader send: independent of the fader (track fader 0.5, send 0.5, aux unity), plus the direct path
+        GraphSpec g; auto a = src ("a", 0.5f); a.sends.push_back ({ "aux", 0.5f, false }); g.tracks.push_back (a); g.tracks.push_back (track ("aux", 1.0f, 0.0f, {}));
+        CHECK (routedLevels (g, l, r), "pre send graph");
+        CHECK (closeTo (l, c0 * 0.5f + c0 * 0.5f) && closeTo (r, l), "pre send: direct 0.5 + tap 0.5 of the unfadered signal");
+    }
+    { // post-fader send follows the fader
+        GraphSpec g; auto a = src ("a", 0.5f); a.sends.push_back ({ "aux", 0.5f, true }); g.tracks.push_back (a); g.tracks.push_back (track ("aux", 1.0f, 0.0f, {}));
+        CHECK (routedLevels (g, l, r), "post send graph");
+        CHECK (closeTo (l, c0 * 0.5f + c0 * 0.25f), "post send: direct 0.5 + tap 0.5 x 0.5");
+    }
+    { // output to the aux only (no direct path) through a muted source: silent; a muted source's pre send is silent too
+        GraphSpec g; auto a = track ("a", 1.0f, 0.0f, { dc (0, 100000, 0.5f) }, true); a.sends.push_back ({ "aux", 1.0f, false }); g.tracks.push_back (a); g.tracks.push_back (track ("aux", 1.0f, 0.0f, {}));
+        CHECK (routedLevels (g, l, r) && closeTo (l, 0.0f) && closeTo (r, 0.0f), "muted source: neither direct nor pre send is audible");
+    }
+    { // polarity
+        GraphSpec g; auto a = src ("a", 1.0f); a.invert = true; g.tracks.push_back (a);
+        CHECK (routedLevels (g, l, r) && closeTo (l, -c0) && closeTo (r, -c0), "inverted polarity");
+    }
+    { // polarity cancels against a normal copy through a bus
+        GraphSpec g; auto a = src ("a", 1.0f); a.outTo = "bus"; auto b = src ("b", 1.0f); b.outTo = "bus"; b.invert = true;
+        g.tracks.push_back (a); g.tracks.push_back (b); g.tracks.push_back (track ("bus", 1.0f, 0.0f, {}));
+        CHECK (routedLevels (g, l, r) && closeTo (l, 0.0f) && closeTo (r, 0.0f), "a + inverted b cancel at the bus");
+    }
+    { // folder gain scales the child; a folder has no output of its own
+        GraphSpec g; auto a = src ("a", 1.0f); a.folderGain = 0.5f; auto f = track ("folder", 1.0f, 0.0f, {}); f.noOutput = true;
+        g.tracks.push_back (a); g.tracks.push_back (f);
+        CHECK (routedLevels (g, l, r) && closeTo (l, c0 * 0.5f), "folder gain 0.5");
+    }
+    { // channels are not swapped or dropped: hard right through a bus
+        GraphSpec g; auto a = track ("a", 1.0f, 1.0f, { dc (0, 100000, 0.5f) }); a.outTo = "bus"; g.tracks.push_back (a); g.tracks.push_back (track ("bus", 1.0f, 0.0f, {}));
+        CHECK (routedLevels (g, l, r) && closeTo (l, 0.0f) && closeTo (r, 0.5f), "hard-right source stays right through a bus");
+    }
+    { // cycles, self loops, unknown targets and a wrong order are refused by setGraph; the running graph stays
+        std::string err;
+        GraphSpec g; auto a = src ("a", 1.0f); a.outTo = "b"; auto b = src ("b", 1.0f); b.outTo = "a"; g.tracks.push_back (a); g.tracks.push_back (b);
+        CHECK (! routedLevels (g, l, r, &err) && ! err.empty(), "output cycle refused");
+        GraphSpec s1; auto x = src ("x", 1.0f); x.sends.push_back ({ "x", 1.0f, false }); s1.tracks.push_back (x);
+        CHECK (! routedLevels (s1, l, r, &err) && ! err.empty(), "send to itself refused");
+        GraphSpec s2; auto y = src ("y", 1.0f); y.outTo = "nowhere"; s2.tracks.push_back (y);
+        CHECK (! routedLevels (s2, l, r, &err) && ! err.empty(), "unknown output target refused");
+        GraphSpec s3; auto p = src ("p", 1.0f); p.outTo = "q"; s3.tracks.push_back (track ("q", 1.0f, 0.0f, {})); s3.tracks.push_back (p);
+        CHECK (! routedLevels (s3, l, r, &err) && ! err.empty(), "target before its source (not in mix order) refused");
+        Engine e; e.setSampleRate (48000.0); Controller c (e);
+        CHECK (c.setGraph (fixtureGraph()).empty(), "good graph");
+        const auto swapsBefore = e.stats().swaps;
+        CHECK (! c.setGraph (g).empty(), "cycle refused on a live controller");
+        CHECK (e.stats().swaps == swapsBefore, "refused graph never reached the engine");
+    }
+    { // no allocation while rendering a routed graph, with a swap crossfade
+        Engine e; e.setSampleRate (48000.0); Controller c (e);
+        GraphSpec g; auto a = src ("a", 1.0f); a.outTo = "bus"; a.sends.push_back ({ "aux", 0.3f, true }); g.tracks.push_back (a);
+        g.tracks.push_back (track ("bus", 1.0f, 0.0f, {})); g.tracks.push_back (track ("aux", 1.0f, 0.0f, {}));
+        c.setGraph (g); c.play (0);
+        const long before = gAllocs.load();
+        renderAll (e, 4096, 128, [&] (int f) { if (f == 1024) c.setGraph (g); });
+        CHECK (gAllocs.load() == before, "routed render allocates nothing on the audio thread");
+    }
+}
+
 int main (int argc, char** argv)
 {
     if (argc >= 3 && std::string (argv[1]) == "soak") { soak (std::atoi (argv[2])); return 0; }
@@ -444,6 +532,7 @@ int main (int argc, char** argv)
     testNoAllocation();
     testStopSupersedesFuturePlay();
     testClockSnap();
+    testRouting();
     std::printf (gFailed == 0 ? "ALL PASSED\n" : "%d FAILED\n", gFailed);
     return gFailed == 0 ? 0 : 1;
 }
