@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { applyMusicCommand, emptyMusicSection, type MusicCommand, type MusicSection } from '../src/shared/music/model'
-import { DEFAULT_MIXER_VIEW, ancestorsOf, pruneView, showAll, stripHiddenReason, toggleCollapsed, toggleHidden, visibleStripIds } from '../src/shared/mixerView'
+import { FADER_HEIGHT_DEFAULT, FADER_HEIGHT_MAX, FADER_HEIGHT_MIN, clampFaderHeight, setFaderHeight, toggleFolded, DEFAULT_MIXER_VIEW, ancestorsOf, pruneView, showAll, stripHiddenReason, toggleCollapsed, toggleHidden, visibleStripIds } from '../src/shared/mixerView'
 import { stripArm } from '../src/shared/music/recording'
 import { TRACK_ICONS, trackIconGlyph, parseDbInput, parsePanInput, panLabel } from '../src/shared/musicUi'
 
@@ -62,6 +62,19 @@ test('cp4: hide and folder collapse are view state; hidden tracks stay in the se
   assert.deepEqual(visibleStripIds(tracks, showAll(v)), ['f', 'a', 'b', 'c'])
   assert.deepEqual(pruneView(toggleHidden(v, 'gone'), ['a', 'c']).hidden, ['c'])
   assert.deepEqual(ancestorsOf([{ id: 'x', parent: 'y' }, { id: 'y', parent: 'x' }], 'x'), ['y', 'x'], 'a loop cannot hang')
+})
+
+test('DAW-UI-polish cp2: fader height is clamped, folding is per strip view state and pruned with the tracks', () => {
+  assert.equal(clampFaderHeight(10), FADER_HEIGHT_MIN)
+  assert.equal(clampFaderHeight(9999), FADER_HEIGHT_MAX)
+  assert.equal(clampFaderHeight(Number.NaN), FADER_HEIGHT_DEFAULT)
+  assert.equal(setFaderHeight(DEFAULT_MIXER_VIEW, 200).faderHeight, 200)
+  let v = toggleFolded(DEFAULT_MIXER_VIEW, 'a')
+  v = toggleFolded(v, 'b')
+  assert.deepEqual(v.folded, ['a', 'b'])
+  assert.deepEqual(pruneView(v, ['b']).folded, ['b'])
+  assert.deepEqual(toggleFolded(v, 'a').folded, ['b'])
+  assert.deepEqual(DEFAULT_MIXER_VIEW.folded, [], 'every strip starts expanded')
 })
 
 test('cp3: typed values parse exactly and reject text that is not a number', () => {

@@ -7,9 +7,24 @@ export interface MixerView {
   wide: boolean
   hidden: readonly string[]
   collapsed: readonly string[]
+  /** DAW-UI-polish cp2: height in px of every fader and meter (the mixer can take more height). */
+  faderHeight: number
+  /** Strips whose detail rows (style, routing, sends, record input) are folded away; the default is every strip expanded. */
+  folded: readonly string[]
 }
 
-export const DEFAULT_MIXER_VIEW: MixerView = { wide: true, hidden: [], collapsed: [] }
+export const FADER_HEIGHT_DEFAULT = 140
+export const FADER_HEIGHT_MIN = 90
+export const FADER_HEIGHT_MAX = 360
+export const FADER_HEIGHT_STEP = 30
+
+export const DEFAULT_MIXER_VIEW: MixerView = { wide: true, hidden: [], collapsed: [], faderHeight: FADER_HEIGHT_DEFAULT, folded: [] }
+
+/** Keeps a fader height inside the allowed range (a bad number falls back to the default). */
+export const clampFaderHeight = (px: number): number =>
+  Number.isFinite(px) ? Math.round(Math.max(FADER_HEIGHT_MIN, Math.min(FADER_HEIGHT_MAX, px))) : FADER_HEIGHT_DEFAULT
+export const setFaderHeight = (v: MixerView, px: number): MixerView => ({ ...v, faderHeight: clampFaderHeight(px) })
+export const toggleFolded = (v: MixerView, id: string): MixerView => ({ ...v, folded: v.folded.includes(id) ? v.folded.filter((x) => x !== id) : [...v.folded, id] })
 
 interface TrackRef { id: string; parent?: string | null }
 
@@ -42,5 +57,5 @@ export const showAll = (v: MixerView): MixerView => ({ ...v, hidden: [] })
 /** Drops ids of tracks that no longer exist so the lists cannot grow forever. */
 export const pruneView = (v: MixerView, existing: readonly string[]): MixerView => {
   const keep = new Set(existing)
-  return { ...v, hidden: v.hidden.filter((x) => keep.has(x)), collapsed: v.collapsed.filter((x) => keep.has(x)) }
+  return { ...v, hidden: v.hidden.filter((x) => keep.has(x)), collapsed: v.collapsed.filter((x) => keep.has(x)), folded: v.folded.filter((x) => keep.has(x)) }
 }
