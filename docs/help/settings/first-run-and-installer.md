@@ -24,4 +24,14 @@ The app opens on the Home page. If you turned on **Open last project on start**,
 
 The Windows installer and the app use one Montage Mirage icon (desktop and Start menu shortcuts included). Only unfinished studios are hidden: Video Studio is the only one shown until Music Studio ships.
 
-_No screenshots yet: the installer was built locally but not run on the build PC, and the Setup pages were not re-captured in this change._
+## Screenshots
+
+The Interface step of Setup:
+
+![Setup, Interface step](images/first-run-setup-interface.png)
+
+The intro shown by Help → Replay intro:
+
+![Intro shown by Replay intro](images/first-run-replay-intro.png)
+
+_The installer itself has no screenshot: it was built locally but not run on the build PC._
