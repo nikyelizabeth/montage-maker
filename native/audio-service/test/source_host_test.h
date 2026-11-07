@@ -165,5 +165,20 @@ static void testSourceHost()
           CHECK(!r.begin(graph,nullptr,o,std::move(unknown)).empty()&&!r.active(),"unknown graph track refused and leaves no render active"); }
         { mmrt::OfflineRender r;mmrt::OfflineSpec o;o.length=64;o.bitDepth=32;CHECK(r.begin(graph,nullptr,o).empty(),"plain offline begin still works with no feed");std::vector<uint8_t> pcm;CHECK(r.pull(64,pcm)==64&&!r.feedFailed(),"plain offline pull unchanged"); }
     }
+    {   // checkpoint 6c: voice/CPU load. 4 instrument tracks, 12 overlapping held notes each (48 > 32 voices) for 4 s offline, must stay finite, audible, unfailed and faster than real time
+        constexpr int rate=48000,total=rate*4;std::vector<Event> score;const char* ids[]={"t0","t1","t2","t3"};
+        for(int t=0;t<4;++t)for(int n=0;n<12;++n){score.push_back(ev(int64_t(n)*2000+t*7,Kind::NoteOn,uint8_t(36+n*4+t),uint8_t(50+t)));score.push_back(ev(int64_t(total)-4000+n*10,Kind::NoteOff,uint8_t(36+n*4+t),uint8_t(50+t)));}
+        std::stable_sort(score.begin(),score.end(),[](const Event& a,const Event& b){return a.sample<b.sample;});
+        mmrt::GraphSpec graph;std::vector<mmsynth::OfflineSourceFeed::Track> tracks;for(int t=0;t<4;++t){mmrt::TrackSpec ts;ts.id=ids[t];graph.tracks.push_back(ts);tracks.push_back({ids[t],uint8_t(50+t)});}
+        mmrt::OfflineRender r;mmrt::OfflineSpec o;o.sampleRate=rate;o.start=0;o.length=total;o.bitDepth=32;
+        CHECK(r.begin(graph,nullptr,o,std::make_unique<mmsynth::OfflineSourceFeed>(tracks,score,flat())).empty(),"load render begins");
+        const auto t0=std::chrono::steady_clock::now();int at=0;bool finite=true;float peak=0;
+        while(!r.done()&&!r.feedFailed()){std::vector<uint8_t> pcm;const auto n=r.pull(480,pcm);if(n<1)break;
+            for(int i=0;i<n;++i){float l;std::memcpy(&l,pcm.data()+size_t(i)*8,4);finite=finite&&std::isfinite(l);peak=std::max(peak,std::abs(l));}at+=int(n);}
+        const double secs=std::chrono::duration<double>(std::chrono::steady_clock::now()-t0).count();
+        std::printf("load: 48 notes over 32 voices, 4 s rendered in %.3f s (peak %.3f)\n",secs,double(peak));
+        CHECK(!r.feedFailed()&&at==total,"load render produced every frame without feed failure");CHECK(finite&&peak>0.001f,"load render is finite and audible");
+        CHECK(secs<4.0,"load render is faster than real time");
+    }
     std::puts("PASS test-only source host: single Handoff consumer per span, per-track fan-out, panic on false ownership, no re-dispatch on splits (no service/Main caller)");
 }

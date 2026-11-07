@@ -9,6 +9,9 @@
 #include <new>
 #include <vector>
 #include <cstring>
+#include <chrono>
+#include <cmath>
+#include <algorithm>
 #ifdef _WIN32
 #include <malloc.h>
 #endif
