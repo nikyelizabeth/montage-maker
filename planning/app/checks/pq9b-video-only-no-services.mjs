@@ -15,11 +15,16 @@ let app
 try {
   app = await startFresh({ port: 9463, env: { MM_TEST_SPAWN_LOG: spawnLog } })
   await app.makeLibrary(['images/photo01.png'])
-  await wait(8000)
+  await wait(3000)
+  // video-trim job: open a video project and export it (the real export job), still no audio service
+  const file = await app.makeProject({ name: 'pq9bnosvc', panels: [{ rect: { x: 0, y: 0, w: 1, h: 1 }, media: 'videos/clip01.mp4', mediaInfo: { width: 640, height: 360, naturalDuration: 6 } }] })
+  await app.open(file)
+  out.exportFile = (await app.exportClip('pq9bnosvc')) ?? null
+  await wait(3000)
   out.spawnLog = existsSync(spawnLog) ? readFileSync(spawnLog, 'utf8') : ''
   const r = spawnSync('powershell', ['-NoProfile', '-Command', "Get-CimInstance Win32_Process | Where-Object { $_.Name -match 'mm-audio-service|onnx|ncnn|obs' } | ForEach-Object { $_.Name }"], { encoding: 'utf8' })
   out.helperProcesses = r.stdout.split(/\r?\n/).map((s) => s.trim()).filter(Boolean)
-  out.pass = out.spawnLog === '' && out.helperProcesses.length === 0
+  out.pass = typeof out.exportFile === 'string' && out.exportFile !== '' && out.spawnLog === '' && out.helperProcesses.length === 0
 } catch (e) { out.error = String(e.message ?? e) } finally {
   mkdirSync(shotsDir, { recursive: true })
   writeFileSync(path.join(shotsDir, 'pq9b-video-only-no-services.json'), JSON.stringify(out, null, 1))
