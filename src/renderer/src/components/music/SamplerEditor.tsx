@@ -3,7 +3,7 @@ import type { MusicSection, MusicSource, MusicTrack } from '../../../../shared/m
 import { samplerFromInstrument } from '../../../../shared/music/instrumentSampler'
 import { MAX_SAMPLER_VOICES } from '../../../../shared/audioProtocol'
 import { exportPatch, parsePatch, parseSfz, bindPatch } from '../../../../shared/music/samplerPatch'
-import { addZone, removeZone, setSampler, setVoices, updateZone, noteName, type EditResult, type ZonePatch } from '../../../../shared/music/samplerEdit'
+import { addZone, relinkZone, missingZoneIndexes, removeZone, setSampler, setVoices, updateZone, noteName, type EditResult, type ZonePatch } from '../../../../shared/music/samplerEdit'
 import { musicCommand } from '../../store/musicEdits'
 import { musicPlayhead } from '../../store/musicTransport'
 
@@ -43,6 +43,22 @@ export function SamplerEditor({ track, section, onError }: { track: MusicTrack; 
       commit(next, add)
     } finally { setBusy(false) }
   }
+  /** D11: pick a replacement file for an absent zone; it is registered as a project source and linked in one undoable edit. */
+  const relinkSample = async (i: number): Promise<void> => {
+    setBusy(true)
+    try {
+      const files = await window.api.pickFiles('audio')
+      if (!files.length) return
+      const reply = (await window.api.audio.playback.importRefs({ refs: files.slice(0, 1), playhead: musicPlayhead(), sampleRate: section.sampleRate })) as ImportReply | undefined
+      const it = reply?.items?.[0]
+      if (!it) return onError(reply?.skipped?.[0]?.error ?? 'That file could not be used as a sample.')
+      const known = [...sources.values()].find((s) => s.ref === it.ref)
+      const source: MusicSource = known ?? { id: crypto.randomUUID(), ref: it.ref, name: it.name, duration: it.duration, channels: it.channels, sampleRate: it.sourceRate ?? section.sampleRate }
+      const registered = new Set([...sources.keys(), source.id])
+      commit(relinkZone(inst, i, source.id, registered), known ? [] : [source])
+    } finally { setBusy(false) }
+  }
+  const missing = new Set(missingZoneIndexes(inst, new Set(sources.keys())))
   const [unsupported, setUnsupported] = useState<string[]>([])
   const importPatch = async (): Promise<void> => {
     setBusy(true)
@@ -100,7 +116,8 @@ export function SamplerEditor({ track, section, onError }: { track: MusicTrack; 
     {!plan && <p className="muted">Add one or more samples to play this track from your own recordings instead of the built-in voice. Remove every zone to go back to the built-in voice.</p>}
     {plan && <table className="sampler-zones"><caption className="muted">Zones: each plays its sample for the keys and velocities it covers.</caption>
       <tbody>{plan.zones.map((z, i) => <tr key={i} data-testid={`sampler-zone-${i}`}>
-        <th scope="row">{sources.get(z.media)?.name ?? 'Missing sample'} <span className="muted">{noteName(z.lowNote ?? 0)}–{noteName(z.highNote ?? 127)}</span></th>
+        <th scope="row">{sources.get(z.media)?.name ?? 'Missing sample'} <span className="muted">{noteName(z.lowNote ?? 0)}–{noteName(z.highNote ?? 127)}</span>
+          {missing.has(i) && <> <button disabled={busy} onClick={() => void relinkSample(i)} data-testid={`sampler-relink-${i}`} aria-label={`Relink missing sample for zone ${i + 1}`}>Relink…</button></>}</th>
         <td>{num('Low key', i, 'lowNote', { min: 0, max: 127 })}</td>
         <td>{num('High key', i, 'highNote', { min: 0, max: 127 })}</td>
         <td>{num('Root key', i, 'rootNote', { min: 0, max: 127 })}</td>

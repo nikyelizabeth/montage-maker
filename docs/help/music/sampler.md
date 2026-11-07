@@ -8,17 +8,22 @@ Music Studio only. The Sampler plays audio files you choose, spread across the k
 
 1. Select a MIDI instrument track and open **Sampler** under its clip.
 2. **Add samples…** picks one or more audio files. Each becomes a zone.
-3. For each zone set the **low** and **high** key, the **root key** (the pitch the recording was made at), velocity range, round-robin group, tune, gain, pan, and the amp envelope (attack, decay, sustain, release).
+3. For each zone set the **low** and **high** key, the **root key** (the pitch the recording was made at), the **low** and **high velocity**, the **round-robin slot** (zones on the same keys and velocities take turns in slot order), tune in cents, gain, and the amp envelope (attack, decay, sustain, release).
 4. **Voices** sets how many notes can sound at once (1 to 32). When the limit is reached the oldest note is stopped with a short fade.
 
 Every change is one step in Undo (Ctrl+Z) and Redo (Ctrl+Y). Play, Mix as WAV and Bounce use the same sampler. Removing every zone returns the track to the built-in instrument.
 
+## Missing samples
+
+If a sample file was moved or deleted, its zone is marked **Missing sample**. Click **Relink…** on that zone and choose the replacement file. Only that zone changes, and the key range, velocity, tune and envelope stay as they were. Undo brings back the old file reference.
+
 ## Import and export patches
 
-- **Export patch…** saves the zones and settings as a JSON file. It stores sample file names, not the audio.
-- **Import patch or SFZ…** reads that JSON, or an SFZ file. Samples named in the file are looked up next to it (relative paths only) and added to the project.
+- **Export patch…** saves the zones and settings as a JSON file. It stores sample file names, not the audio, so the patch needs the sample files next to it to play.
+- **Import patch or SFZ…** reads that JSON, or an SFZ file. Samples named in the file are looked up next to it (relative paths only) and added to the project. If one cannot be found, nothing is imported and the missing names are listed.
 - SFZ settings that are not supported (filters, for example) are not applied. They are listed under the editor as "ignored", never dropped silently.
 - Other formats (EXS, NKI) are not supported yet.
+- Licences: a patch does not grant any right to the sample audio. Use only sounds you made or are licensed to use, and check the licence of any sample library before you share a patch with its samples.
 
 ## Privacy
 
