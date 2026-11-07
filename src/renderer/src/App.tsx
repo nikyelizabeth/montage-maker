@@ -93,6 +93,7 @@ import { UpdatesDialog } from './components/UpdatesDialog'
 import { UpdateNotice } from './components/UpdateNotice'
 import { InstallUpdateFlow, type ProjectInfo, type SaveOutcome } from './components/InstallUpdateFlow'
 import { PreferencesDialog } from './components/PreferencesDialog'
+import { backupPolicyFor } from '../../shared/backupPolicy'
 import { SetupIntro, SetupWizard } from './components/SetupWizard'
 import { TutorialPanel } from './help/TutorialPanel'
 import { AssistantPanel } from './components/AssistantPanel'
@@ -2176,6 +2177,8 @@ export default function App(): React.JSX.Element {
           background={normalizeBackground(settings.background, !!security?.encrypted)}
           onBackground={(background) => patchSettings({ background })}
           encrypted={!!security?.encrypted}
+          backupKeep={backupPolicyFor(settings.backupKeep).keepLast}
+          onBackupKeep={(backupKeep) => patchSettings({ backupKeep })}
           onCloudEnabled={(enabled) => patchSettings({ ai: { ...settingsRef.current?.ai, cloud: { enabled } } })}
           onRestoreWorkspace={() => setUi((ui) => ({ ...ui, quick: DEFAULT_MODE_LAYOUT, advanced: DEFAULT_MODE_LAYOUT }))}
           onClose={() => setShowPrefs(false)}
