@@ -14,6 +14,42 @@ export function kindTrackVar(kind: string): string {
   return slot ? `--track-${slot}` : '--video'
 }
 
+/** One coloured block in the overview strip (a clip), in seconds on a track row. */
+export interface OverviewBlock { start: number; end: number; row: number }
+/** Overview strip geometry: percentages of the strip width/height, ready for CSS `left/width/top/height`. */
+export interface OverviewRect { leftPct: number; widthPct: number; topPct: number; heightPct: number; row: number }
+
+/** Lay out clips as blocks on a full-length overview strip of `total` seconds and `rows` track rows. */
+export function overviewBlocks(blocks: readonly OverviewBlock[], total: number, rows: number): OverviewRect[] {
+  if (!(total > 0) || rows < 1) return []
+  const heightPct = 100 / rows
+  const out: OverviewRect[] = []
+  for (const b of blocks) {
+    const s = Math.max(0, Math.min(total, b.start))
+    const e = Math.max(s, Math.min(total, b.end))
+    out.push({ leftPct: (s / total) * 100, widthPct: ((e - s) / total) * 100, topPct: Math.min(rows - 1, Math.max(0, b.row)) * heightPct, heightPct, row: b.row })
+  }
+  return out
+}
+
+/** The visible-range box on the overview strip for a detail view starting at `scrollSec` and `viewSec` seconds wide. */
+export function overviewViewBox(scrollSec: number, viewSec: number, total: number): { leftPct: number; widthPct: number } {
+  if (!(total > 0)) return { leftPct: 0, widthPct: 100 }
+  const w = Math.min(total, Math.max(0, viewSec))
+  const l = Math.min(total - w, Math.max(0, scrollSec))
+  return { leftPct: (l / total) * 100, widthPct: (w / total) * 100 }
+}
+
+/** Time in seconds for a click at `fraction` (0..1) across the overview strip. */
+export function overviewTimeAt(fraction: number, total: number): number {
+  return Math.min(1, Math.max(0, fraction)) * Math.max(0, total)
+}
+
+/** Scroll position that centres a `viewSec` wide detail view on overview time `t`, clamped to the project. */
+export function overviewScrollFor(t: number, viewSec: number, total: number): number {
+  return Math.min(Math.max(0, total - viewSec), Math.max(0, t - viewSec / 2))
+}
+
 /** Height of the time ruler in pixels (Video canvas and Arrangement ruler row). */
 export const RULER_H = 18
 /** Minimum pixel distance between two labelled ruler ticks. */

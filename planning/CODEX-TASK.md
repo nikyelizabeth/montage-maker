@@ -2,7 +2,8 @@
 Last commit: see git log (1.6.8 UX-shared-timeline-visuals cp1a)
 Done: cp1a (src/shared/timelineVisuals.ts: RULER_H, TICK_STEPS, tickStepFor, tickLabel; Video canvas ruler uses it; test/timelineVisuals.test.ts 2/2, typecheck clean); cp1b-part1 (Arrangement imports shared RULER_H=18 instead of its own 26; typecheck clean; harness screenshot of the DAW ruler not yet taken)
 Also done: cp1b-part2 (timelineVisuals KIND_TRACK_SLOT/kindTrackVar; Video clips now use --track-N palette colours; timelineVisuals 3/3, typecheck clean; no harness screenshot yet, black clip text on sky-blue/orange/green is the thing to eyeball)
-Next action: cp2 onward: overview strip, track header shell, clip body (see Checkpoints); then harness screenshot of Video + DAW timelines. Note: Video timeline is canvas-drawn (TimelineView.tsx ~3900 lines), the DAW is DOM, so share pure values/draw helpers rather than components.
+Also done: cp2-part1 (pure overview-strip geometry in timelineVisuals.ts: overviewBlocks/overviewViewBox/overviewTimeAt/overviewScrollFor; timelineVisuals 4/4, typecheck clean; no UI component wired yet)
+Next action: cp2-part2: build the shared OverviewStrip DOM component from those helpers and mount it above the Video timeline and the DAW arrangement (hideable); then track header shell, clip body (see Checkpoints); then harness screenshot of Video + DAW timelines. Note: Video timeline is canvas-drawn (TimelineView.tsx ~3900 lines), the DAW is DOM, so share pure values/draw helpers rather than components.
 Failing: none
 Files in progress (uncommitted): none of mine (planning/ files dirty from the runner)
 
