@@ -35,6 +35,18 @@ Music Studio opens the audio arrangement, transport and basic mixer in the same 
 
 ![Mixer with a group, a return, an output choice, a send and polarity](images/mixer-routing.png)
 
+## Edit audio clips
+
+Select one audio clip in the arrangement; its **Clip** section in the Inspector holds these controls. Each change is one Undo step with the name shown in Edit (for example "Split clip"):
+
+- **Split at playhead** cuts the clip where the playhead is. It is available only when the playhead is strictly inside the clip; the two parts keep the same source, and the fade-in stays on the left part and the fade-out on the right part.
+- **Duplicate** copies the clip right after itself on the same track. The copy uses the same source and settings and can be moved afterwards.
+- **Source offset (seconds)** slips the clip inside its source file: the clip keeps its place and length, and plays a different part of the audio. The field will not accept a value that runs past the end of the source file.
+- **Clip gain (dB)** changes this clip only, between −96 and +24 dB. The track fader and master are not moved.
+- **Fade in** and **Fade out (seconds)** set the fade lengths. Together they cannot be longer than the clip.
+
+A locked strip refuses these changes and the message says why. A refused change changes nothing. Not yet available: take lanes and comping (choosing between recorded takes), and keyboard shortcuts for Split and Duplicate; use the Inspector buttons for now. Dragging the clip edges still trims as before.
+
 ## Shortcuts
 
 With Music Studio focused: **Space** play/stop, **Left/Right** move one beat, **L** toggle loop. **Delete** removes selected clips from the arrangement, leaving source files intact. Standard Undo/Redo follows the app's shortcut list; typing in a text field keeps its text-edit keys.
