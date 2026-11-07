@@ -35,6 +35,8 @@ export class LiveInstruments {
   private busy = false
   private generation = 0 // each start/stop bumps it; an old pump never feeds a newer host
   private lastError: string | null = null
+  private hostUp = false // a host may exist in the service (set before prepare, cleared on retire)
+  private chain: Promise<void> = Promise.resolve()
 
   private readonly service: LiveService
   private readonly onError: (message: string) => void
@@ -50,39 +52,60 @@ export class LiveInstruments {
   get sent(): number { return this.next }
 
   /** Builds the score from `startSample`, brings the host up and starts feeding. Replaces a running host (retired first). */
-  async start(section: Section, startSample: number, timer = true): Promise<{ ok: true; tracks: number } | { ok: false; error: string }> {
-    await this.stop()
+  start(section: Section, startSample: number, timer = true): Promise<{ ok: true; tracks: number } | { ok: false; error: string }> {
+    const run = this.chain.then(() => this.doStart(section, startSample, timer))
+    this.chain = run.then(() => undefined, () => undefined)
+    return run
+  }
+
+  private async doStart(section: Section, startSample: number, timer: boolean): Promise<{ ok: true; tracks: number } | { ok: false; error: string }> {
+    await this.stopNow()
     const my = ++this.generation
     this.lastError = null
-    const built = buildInstrumentScore(section, startSample, SONG_SECONDS * section.sampleRate)
-    if (!built.ok) return this.fail(my, `MIDI cannot be played: ${built.reason}.`)
-    if (built.value.tracks.length === 0) return { ok: true, tracks: 0 } // all instrument tracks muted: nothing to host
-    const prepared = await this.service.request({ type: 'instrumentPrepare', tracks: built.value.tracks })
-    if (!prepared.ok) return this.fail(my, prepared.error ?? 'The instrument could not be prepared.')
-    if (my !== this.generation) { await this.retire(); return { ok: false, error: 'superseded' } }
-    const activated = await this.service.request({ type: 'instrumentActivate' })
-    if (!activated.ok) { await this.retire(); return this.fail(my, activated.error ?? 'The instrument could not be activated.') }
-    const status = await this.service.request({ type: 'midiStatus' })
-    const clock = status.ok ? Number(status.result?.['clock']) : NaN
-    if (!Number.isSafeInteger(clock) || clock < 0) { await this.retire(); return this.fail(my, 'The MIDI clock is not available.') }
-    if (my !== this.generation) { await this.retire(); return { ok: false, error: 'superseded' } }
-    this.score = built.value
-    this.next = 0
-    this.sampleRate = section.sampleRate
-    this.base = clock + Math.round(LEAD_SECONDS * section.sampleRate)
-    await this.pump(my, clock)
-    if (this.score && timer && my === this.generation) this.timer = setInterval(() => void this.tick(my), LIVE_PUMP_MS)
-    return { ok: true, tracks: built.value.tracks.length }
+    try {
+      const built = buildInstrumentScore(section, startSample, SONG_SECONDS * section.sampleRate)
+      if (!built.ok) return this.fail(my, `MIDI cannot be played: ${built.reason}.`)
+      if (built.value.tracks.length === 0) return { ok: true, tracks: 0 } // all instrument tracks muted: nothing to host
+      this.hostUp = true // from here on every failure path must retire, even a rejected reply
+      const prepared = await this.service.request({ type: 'instrumentPrepare', tracks: built.value.tracks })
+      if (!prepared.ok) { await this.retire(); return this.fail(my, prepared.error ?? 'The instrument could not be prepared.') }
+      if (my !== this.generation) { await this.retire(); return { ok: false, error: 'superseded' } }
+      const activated = await this.service.request({ type: 'instrumentActivate' })
+      if (!activated.ok) { await this.retire(); return this.fail(my, activated.error ?? 'The instrument could not be activated.') }
+      const status = await this.service.request({ type: 'midiStatus' })
+      const clock = status.ok ? Number(status.result?.['clock']) : NaN
+      if (!Number.isSafeInteger(clock) || clock < 0) { await this.retire(); return this.fail(my, 'The MIDI clock is not available.') }
+      if (my !== this.generation) { await this.retire(); return { ok: false, error: 'superseded' } }
+      this.score = built.value
+      this.next = 0
+      this.sampleRate = section.sampleRate
+      this.base = clock + Math.round(LEAD_SECONDS * section.sampleRate)
+      await this.pump(my, clock)
+      if (!this.score || my !== this.generation) return { ok: false, error: this.lastError ?? 'superseded' }
+      if (timer) this.timer = setInterval(() => void this.tick(my), LIVE_PUMP_MS)
+      return { ok: true, tracks: built.value.tracks.length }
+    } catch (e) {
+      await this.stopNow()
+      const message = e instanceof Error ? e.message : 'The instrument failed.'
+      this.lastError = message
+      return { ok: false, error: message }
+    }
   }
 
   /** Stops feeding and retires the host (also on lock, quit, device change). Safe to call when nothing is running. */
   async stop(): Promise<void> {
+    this.generation++ // supersede an in-flight start immediately
+    const run = this.chain.then(() => this.stopNow())
+    this.chain = run.then(() => undefined, () => undefined)
+    await run
+  }
+
+  private async stopNow(): Promise<void> {
     this.generation++
     if (this.timer) clearInterval(this.timer)
     this.timer = null
-    const was = this.score !== null
     this.score = null
-    if (was) await this.retire()
+    await this.retire()
   }
 
   /** One feed step (the timer calls it; tests call it directly). */
@@ -115,7 +138,11 @@ export class LiveInstruments {
     }
   }
 
-  private async retire(): Promise<void> { await this.service.request({ type: 'instrumentRetire' }).catch(() => undefined) }
+  private async retire(): Promise<void> {
+    if (!this.hostUp) return
+    this.hostUp = false
+    await this.service.request({ type: 'instrumentRetire' }).catch(() => undefined)
+  }
 
   private fail(my: number, error: string): { ok: false; error: string } {
     if (my === this.generation) this.lastError = error
@@ -125,7 +152,7 @@ export class LiveInstruments {
   private async failRunning(my: number, error: string): Promise<void> {
     if (my !== this.generation) return
     this.lastError = error
-    await this.stop()
+    await this.stopNow()
     this.onError(error)
   }
 }

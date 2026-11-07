@@ -229,6 +229,7 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
       startSample: span.value.startSample,
       lengthSamples: span.value.lengthSamples,
       prepare: async () => {
+        await live?.stop() // the sync replaces the service graph and retires any host (QA 7b #6): stop the feeder first
         const s = await k.s.sync(section, refs)
         return { ok: s.ok, error: s.error, missing: s.missing, failed: s.failed }
       },

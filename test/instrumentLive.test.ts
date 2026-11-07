@@ -96,6 +96,45 @@ test('muted instrument tracks host nothing and send no request', async () => {
   assert.equal(live.active, false)
 })
 
+test('QA 7b: a refused first midiBatch makes start fail and retires the host', async () => {
+  const f = fake(1000, 'midiBatch')
+  const live = new LiveInstruments(f)
+  const r = await live.start(section([{ tick: 0, duration: 120 }]), 0, false)
+  assert.equal(r.ok, false)
+  assert.equal(live.active, false)
+  assert.equal(f.log.filter((q) => q['type'] === 'instrumentRetire').length, 1)
+})
+
+test('QA 7b: a rejecting request at any step retires exactly once', async () => {
+  for (const step of ['instrumentPrepare', 'instrumentActivate', 'midiStatus', 'midiBatch']) {
+    const log: Record<string, unknown>[] = []
+    const live = new LiveInstruments({
+      request: async (q) => {
+        log.push(q)
+        if (q['type'] === step) throw new Error('boom')
+        return q['type'] === 'midiStatus' ? { ok: true, result: { clock: 1000 } } : { ok: true, result: {} }
+      }
+    })
+    const r = await live.start(section([{ tick: 0, duration: 120 }]), 0, false)
+    assert.equal(r.ok, false, step)
+    assert.equal(live.active, false, step)
+    assert.equal(log.filter((q) => q['type'] === 'instrumentRetire').length, 1, step)
+  }
+})
+
+test('QA 7b: overlapping starts end with one active host and the older start is the one that stops', async () => {
+  const f = fake()
+  const live = new LiveInstruments(f)
+  const s = section([{ tick: 0, duration: 120 }])
+  const [a, b] = await Promise.all([live.start(s, 0, false), live.start(s, 0, false)])
+  assert.equal(a.ok && b.ok, true)
+  assert.equal(live.active, true)
+  const t = types(f)
+  const lastPrepare = t.lastIndexOf('instrumentPrepare')
+  assert.equal(t.slice(lastPrepare).includes('instrumentRetire'), false, 'no retire after the newest prepare')
+  await live.stop()
+})
+
 test('start from a later position begins at sample 0 of the window (locate)', async () => {
   const f = fake()
   const live = new LiveInstruments(f)
