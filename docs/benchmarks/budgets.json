@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "updated": "2026-11-06",
+  "tolerancePercent": 10,
+  "note": "Values come only from recorded measurements (sources named per metric). status 'unmeasured' = no number invented; 'reason' says why. direction: 'max' = result must be <= value*(1+tol); 'min' = result must be >= value*(1-tol); 'zero' = must equal 0.",
+  "profiles": {
+    "reference": {
+      "machine": "Intel(R) Core(TM) i9-10900K CPU @ 3.70GHz, 20 threads, 32 GB RAM, NVIDIA GeForce RTX 4080, Windows 11 10.0.26300",
+      "metrics": {
+        "audioSoak.xruns": { "status": "measured", "value": 0, "direction": "zero", "unit": "count", "source": "docs/benchmarks/daw-1.6.6-results.json real scenario, 610 s, 8 tracks" },
+        "audioSoak.callbackOverruns": { "status": "measured", "value": 0, "direction": "zero", "unit": "count", "source": "docs/benchmarks/daw-1.6.6-results.json" },
+        "audioSoak.nativeCpuOneCorePercent": { "status": "measured", "value": 2.37, "direction": "max", "unit": "% of one core", "source": "docs/benchmarks/daw-1.6.6-results.json summary" },
+        "audioSoak.callbackCpuMean": { "status": "measured", "value": 0.0155, "direction": "max", "unit": "fraction of buffer", "source": "docs/benchmarks/daw-1.6.6-results.json summary" },
+        "audioSoak.nativePrivatePeakMiB": { "status": "measured", "value": 12.85, "direction": "max", "unit": "MiB", "source": "docs/benchmarks/daw-1.6.6-results.json summary" },
+        "audioSoak.runnerRssPeakMiB": { "status": "measured", "value": 81.59, "direction": "max", "unit": "MiB", "source": "docs/benchmarks/daw-1.6.6-results.json summary (test runner, not the app)" },
+        "export.x264.montageFinalMs": { "status": "measured", "value": 8093, "direction": "max", "unit": "ms", "source": "docs/benchmarks/render-baseline.json (2-panel 720p30, 60 clips + 90 photos)" },
+        "export.x264.montageFrames": { "status": "measured", "value": 4050, "direction": "min", "unit": "frames", "source": "docs/benchmarks/render-baseline.json" },
+        "export.x264.montageSsim": { "status": "measured", "value": 0.992573, "direction": "min", "unit": "ssim", "source": "docs/benchmarks/render-baseline.json" },
+        "export.x264.conversionMs": { "status": "measured", "value": 6945, "direction": "max", "unit": "ms", "source": "docs/benchmarks/render-baseline.json (12 s 1080p30)" },
+        "export.nvenc.montageFinalMs": { "status": "measured", "value": 5832, "direction": "max", "unit": "ms", "source": "docs/benchmarks/render-baseline.json" },
+        "export.nvenc.conversionMs": { "status": "measured", "value": 1505, "direction": "max", "unit": "ms", "source": "docs/benchmarks/render-baseline.json" },
+        "startup.coldMs": { "status": "unmeasured", "reason": "needs a harness run of the built app on a cold file cache; not yet scripted" },
+        "startup.warmMs": { "status": "unmeasured", "reason": "needs a harness run of the built app; not yet scripted" },
+        "startup.simpleProjectProcesses": { "status": "unmeasured", "reason": "PL-2: a photo crop / video trim must not start audio service, plugin scan, AI runtime or Live engine; process-list test not yet written" },
+        "idle.ramMiB": { "status": "unmeasured", "reason": "total RAM across all app processes at idle; needs harness sampling" },
+        "idle.vramMiB": { "status": "unmeasured", "reason": "VRAM across processes; needs harness sampling" },
+        "idle.cpuPercent": { "status": "unmeasured", "reason": "needs harness sampling" },
+        "cache.totalMiB": { "status": "unmeasured", "reason": "PL-2 total cache budget; needs measurement after fixture export" },
+        "project.fixtureOpenMs": { "status": "unmeasured", "reason": "fixture project open time not yet instrumented" },
+        "preview.fps": { "status": "unmeasured", "reason": "preview frame rate listed as 'not measured yet' in docs/benchmarks/README.md" },
+        "installer.sizeBytes": { "status": "unmeasured", "reason": "no dist/ installer exists in this worktree; measured by the release build" },
+        "audioSoak.tenMinuteDedicatedRun": { "status": "unmeasured", "reason": "existing run (610 s) is the 10-minute soak; re-run needed per release" }
+      }
+    },
+    "lowEnd": {
+      "machine": "none yet",
+      "metrics": {},
+      "status": "unmeasured",
+      "reason": "No low-end machine or VM run exists; add measurements when one is available. Never copy reference numbers here."
+    }
+  }
+}
