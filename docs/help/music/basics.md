@@ -25,6 +25,8 @@ Music Studio opens the audio arrangement, transport and basic mixer in the same 
 
 With Music Studio focused: **Space** play/stop, **Left/Right** move one beat, **L** toggle loop. **Delete** removes selected clips from the arrangement, leaving source files intact. Standard Undo/Redo follows the app's shortcut list; typing in a text field keeps its text-edit keys.
 
+**Track heights:** choose Compact, Normal or Expanded for all tracks or one track, drag a track's bottom edge, or press **Alt+Up/Down** for vertical zoom. Waveforms follow the lane height, and heights are saved with the project view. **Mixer and arrangement split:** drag the separator between them (or focus it and use the arrow keys). **Lower panel:** **Alt+L** collapses or opens the tabbed panel (Piano roll, Clip editor, Song properties); double-clicking an audio clip opens the Clip editor tab. All music-workspace text is at least 11 px and its buttons at least 24 px.
+
 ## Limits and troubleshooting
 
 This is an audio workflow. MIDI port setup exists in development, MIDI tracks play and export through the built-in instrument ([details](instruments.md)), but durable MIDI recording is unfinished. Insert effects, comp selection, reverse/consolidate/bounce of audio clips (instrument tracks can be frozen or bounced, see [details](instruments.md#freeze-track-and-bounce-to-audio)), protected-take arrangement placement and complete Combined export remain unavailable. Saved unsupported settings are kept and can block export instead of being silently ignored.

@@ -353,12 +353,12 @@ h3:first-child {
 .music-lane[data-compact='true'] .arr-head { gap: 2px; padding: 0 4px; }
 .music-lane[data-compact='true'] .arr-head button { padding: 0 2px; }
 .arr-head { position: sticky; left: 0; z-index: 3; flex: none; box-sizing: border-box; display: flex; align-items: center; gap: 4px; padding: 0 6px; background: var(--panel, var(--bg)); border-right: 1px solid var(--border); font-size: 12px; }
-.arr-head button { min-width: 22px; padding: 0 4px; font-size: 11px; }
+.arr-head button { min-width: 24px; min-height: 24px; padding: 0 4px; font-size: 11px; }
 .arr-head button[aria-pressed='true'] { background: var(--accent); color: var(--accent-fg); }
 .arr-track-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .arr-head-corner { color: var(--muted); font-variant-numeric: tabular-nums; }
 .arr-ruler { position: relative; flex: none; cursor: pointer; background: var(--panel-2, transparent); }
-.arr-mark { position: absolute; top: 0; bottom: 0; border-left: 1px solid var(--border); font-size: 10px; color: var(--muted); padding-left: 3px; pointer-events: none; }
+.arr-mark { position: absolute; top: 0; bottom: 0; border-left: 1px solid var(--border); font-size: 11px; color: var(--muted); padding-left: 3px; pointer-events: none; }
 .arr-mark.major { border-left-color: var(--muted); }
 .arr-loop { position: absolute; top: 0; bottom: 0; background: var(--accent-2); opacity: 0.25; pointer-events: none; }
 .arr-loop[data-enabled='true'] { opacity: 0.45; }
@@ -6564,7 +6564,7 @@ html[data-chrome='integrated'] .view-head :is(button, input, select, a) {
 .mu-track-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .mu-track .mu-slider.h { grid-column: 2 / 4; }
 .mu-toggles { display: flex; gap: 3px; }
-.mu-toggle { min-width: 22px; height: 22px; padding: 0 4px; font-size: 11px; font-weight: 700; border: 1px solid var(--border); border-radius: 3px; background: var(--bg); color: var(--muted); cursor: pointer; }
+.mu-toggle { min-width: 24px; height: 24px; padding: 0 4px; font-size: 11px; font-weight: 700; border: 1px solid var(--border); border-radius: 3px; background: var(--bg); color: var(--muted); cursor: pointer; }
 .mu-toggle:hover { background: var(--hover); }
 .mu-toggle.on { color: var(--accent-fg); border-color: transparent; }
 .mu-toggle.t-mute.on { background: var(--warn); }
