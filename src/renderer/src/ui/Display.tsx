@@ -1,3 +1,5 @@
+import { friendlyError, type FixId } from '../../../shared/friendlyError'
+
 export type Tone = 'neutral' | 'accent' | 'ok' | 'warn' | 'error'
 
 /** Small status label. Colour is never the only signal: always carries text. */
@@ -28,12 +30,34 @@ export function ProgressBar({ label, value }: { label: string; value?: number })
 }
 
 /** Inline error: says what went wrong and what to do. `role=alert` so it is announced. */
-export function ErrorNotice({ title, children, action }: { title: string; children?: React.ReactNode; action?: React.ReactNode }): React.JSX.Element {
+export function ErrorNotice({
+  title,
+  children,
+  action,
+  error,
+  onFix
+}: {
+  title?: string
+  children?: React.ReactNode
+  action?: React.ReactNode
+  /** Raw error (Error, string, code): mapped to plain words plus a one-click fix button. */
+  error?: unknown
+  onFix?: (fixId: FixId) => void
+}): React.JSX.Element {
+  const friendly = error !== undefined ? friendlyError(error) : undefined
+  const fix = friendly?.fix
   return (
     <div className="ui-notice ui-tone-error" role="alert">
-      <strong>{title}</strong>
-      {children ? <div>{children}</div> : null}
+      <strong>{title ?? friendly?.title ?? 'Something went wrong'}</strong>
+      {children ?? friendly ? <div>{children ?? friendly?.why}</div> : null}
       {action ? <div className="ui-notice-action">{action}</div> : null}
+      {!action && fix && onFix ? (
+        <div className="ui-notice-action">
+          <button type="button" className="ui-btn ui-btn-secondary" onClick={() => onFix(fix.id)}>
+            {fix.label}
+          </button>
+        </div>
+      ) : null}
     </div>
   )
 }
