@@ -36,6 +36,17 @@ test('intentional tray lock and shutdown go through the bounded MIDI flush', () 
   assert.match(src, /const flushed = invalidateAfterMidiFlush\(\)/)
 })
 
+test('auto-lock and sign-out/quit paths flush before revocation and audio shutdown', () => {
+  const sec = readFileSync('src/main/security.ts', 'utf8')
+  assert.match(sec, /void lockAfterFlush\('auto-lock'\)/)
+  const idx = readFileSync('src/main/index.ts', 'utf8')
+  const at = idx.indexOf('function shutDown(')
+  const body = idx.slice(at, at + 1200)
+  assert.ok(body.indexOf('invalidateAfterMidiFlush()') > 0 && body.indexOf('invalidateAfterMidiFlush()') < body.indexOf('await stopAudioService()'))
+  assert.match(body, /shutdown \?\?= /, 'a second shutDown (sign-out then quit) reuses the single shutdown run')
+  assert.match(idx, /await shutDown\('logout'\)/)
+})
+
 test('a stalled flush fails closed at the deadline: revoked, then locked', async () => {
   await setup()
   let revoked = 0

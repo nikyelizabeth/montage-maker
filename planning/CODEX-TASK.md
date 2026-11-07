@@ -1,37 +1,29 @@
 ﻿## STATE (updated 2026-11-06 by Claude)
-Last commit: (cp5b, see git log) 1.6.7 MIDI: GATE-MIDI-lock cp5b. TASK DONE: full npm test 2384/0 fail, build ok, test:native 48/48, qa-engineer reviewed (tray lock fixed). Report: planning/reports/GATE-MIDI-lock-durability.md.
-Previous: cp4 lockAfterFlush + shutDown/sign-out flush ordering
-Done: cp1 owner decision; cp2 design review; cp3 midiLockFlush module + capture flushForLock; cp4 security.lockAfterFlush (single-flight; security:lock IPC, bg:hide lock, idle auto-lock), lock() calls revokeMidiNow() synchronously, index.ts shutDown/profile:signOut flush before documentLifetime.invalidate(), SECURITY.md line, test/midiLockAfterFlush.test.ts 3/3; recordingLock+securityVault+midiRecordingCapture 47/47 pass, typecheck clean
-Next action: none for this task; the task that first instantiates a production MidiRecordingCapture must call registerMidiFlusher(capture.lockFlusher()) (deferred follow-ups listed in the report).
-Failing: none known
-Files in progress (uncommitted): none of mine (other dirty planning/app/checks files predate this task)
+Last commit: see git log (cp3 tests + deferral row, subject "1.6.7 MIDI: DAW-D3 cp3 ...")
+Done: cp3 (auto-lock/sign-out/quit wiring test; per-phase, shared-deadline and shutDown-twice tests already existed in midiRecordingCapture.test.ts)
+Next action: cp1 needs a senior-engineer design for a main-owned MidiCaptureGrant host (armed routes, tempo, projectGeneration, pass authority, journal root/protection); no such host exists in src/main yet. Then cp2, cp4 (hw.ps1), cp5, cp6.
+Failing: none
+Files in progress (uncommitted): none (unrelated planning/app/checks edits pre-existed)
 
 # Task
 
-Status: done
-Id: GATE-MIDI-lock-durability
+Status: ready
+Id: DAW-D3-enable-midi-recording
 Release: 1.6.7
-Model: sonnet
 Lane: A
-Owns: src/main, native/audio-service, test/midiLock, docs/spec/2026-11-06-midi-lock-decision.md
-Must-not-touch: planning/, release/runner scripts, the AUDIO key exception, video-only service start rules
-Tests: npm run typecheck; npm test; npm run build; npm run build:native; npm run test:native; protected disk/TEMP plaintext scan; app checks for lock/logout/quit
-Depends: DAW-D3j, DAW-D8c
+Model: sonnet
+Size: large
+Owns: src/main (MIDI recording capture instantiation, lock flusher registration), src/renderer (record controls for MIDI/instrument tracks), test/, planning/app/checks, docs/help/music
+Must-not-touch: release/runner scripts; the Option A lock contract (planning/roadmap/DECISION-2026-11-06-midi-lock-option-A.md) must not be weakened
+Tests: npm run typecheck; npm test; npm run build; npm run build:native; npm run test:native; harness checks (lock with live take, quit, sign-out, stalled native process) via planning/hw.ps1; protected plaintext scans
+Depends: GATE-MIDI-lock-durability (done, 815f64d)
 
-NOTE: the owner decision text is in planning/roadmap/DECISION-2026-11-06-midi-lock-option-A.md. In your first checkpoint append it unchanged as a section "## Owner decision (2026-11-06 17:05 PT): Option A approved" at the end of docs/spec/2026-11-06-midi-lock-decision.md and commit it.
-
-OWNER DECISION RECORDED (2026-11-06 17:05 PT): Option A approved. Read planning/roadmap/DECISION-2026-11-06-midi-lock-option-A.md first; it is binding and overrides the earlier "needs owner / do not delay lock" wording only to the extent of a bounded (target <= 250 ms) flush on INTENTIONAL lock/logout/quit.
-
-Implement:
-- Bounded pre-revocation flush of pending MIDI events on intentional profile lock, logout and app shutdown: drain, encrypt with the existing protected path, commit durably (fsync before ACK) BEFORE the key is destroyed.
-- Fail closed when the deadline passes or encryption/commit fails: lock securely, destroy keys as required, mark the recording interrupted, never expose plaintext MIDI (disk/TEMP/cache/logs/IPC).
-- Native RT callback never blocks/waits/allocates/does IPC; flush works only on data already handed off to the control side.
-- Distinguish intentional locks from crash/power failure/unexpected sleep (existing interrupted + recovery semantics; document in help).
-- Tests: successful lock flush, interrupted (deadline) flush, encryption failure, timeout, recording recovery after each, plaintext scans.
-- Minimal and compatible with the existing audio architecture. No new native encryption subsystem (Option B) unless tests prove Option A inadequate; then stop with Result: blocked and a measured report for the owner.
-
-Do a design review first (Claude: senior-engineer + qa-engineer subagents; Codex: separate read-only review pass) and record it in planning/reports/GATE-MIDI-lock-durability.md, then implement in safe checkpoints. After validation, MIDI recording may be enabled in protected profiles, but exposure only passes through the normal REVIEW/QA/release gates (no gate relaxation, no release with critical/high open).
-
-Retain complete original production acceptance in planning/roadmap/tasks/DAW-D3-original.md, DAW-D3a-original.md and DAW-D3j-original.md (main-owned model/armed-route/tempo/native pass authority, frozen-owner shutdown, lock/suspend/logout/quit/process death/overflow, protected disk/TEMP scans, unchanged video-only zero audio/RT rules, operation-backed overdub/punch/loop/one undo, explicit scope-bound recovery, raw retention until durable placement proof, unknown/newer/controller/SysEx acceptance, protected save-close-reopen, current help/real app screenshots). Split into 1-3 h checkpoints if needed (follow-up files numbered before 3425).
-
-Read docs/MAP.md and touched module contracts; targeted/full/typecheck/build/native/app checks with actual output and map freshness. Commit every validated checkpoint on develop with `1.6.7 MIDI: GATE-MIDI-lock ... (<agent>)`, report and log it. Never edit release/watch/runner scripts, PAUSE, main checkout.
+Owner decision (2026-11-06 17:05): once the Option A gate is validated, enable MIDI recording in protected profiles through the normal release gates. The gate is done (815f64d) but MIDI recording is still hidden: no production MidiRecordingCapture is instantiated (see planning/reports/GATE-MIDI-lock-durability.md "Deferred risks / next").
+Checkpoints (commit each, update STATE):
+1. Instantiate the production MidiRecordingCapture where recording starts (main-owned armed route/tempo/native pass authority per DAW-D3 originals in planning/roadmap/tasks/DAW-D3*-original.md); call `registerMidiFlusher(capture.lockFlusher())` and unregister on dispose.
+2. Record controls for MIDI/instrument tracks (arm, record, overdub/punch/loop as already implemented in the model), one undo per take, recovery after crash via the existing journal.
+3. Missing gate tests from the report: auto-lock path calls lockAfterFlush; second call shares the deadline; shutDown twice / signOut then shutDown; per-phase real-capture tests via lockFlusher().
+4. Harness checks (planning/hw.ps1 check ...): record a live MIDI take then intentional lock (take saved encrypted, within 250 ms or marked interrupted), quit during a take, Windows sign-out simulation, stalled native process (fail closed). Plaintext scans of TEMP/profile after each. Video-only projects still start zero audio services.
+5. Help page (docs/help/music/recording.md: MIDI recording, protected profiles, intentional lock vs crash) with real harness screenshots (npm run help:shot).
+6. Full npm test, build, native build + tests, qa-engineer review. Commit `1.6.7 MIDI: enable MIDI recording ... (<agent>)`, report, Status: done.
+If something cannot be made safe within 1.6.7, do NOT expose it: keep it hidden, add a row to planning/roadmap/DEFERRED-FEATURES.md, and finish with Result: partial (never silently drop it).
