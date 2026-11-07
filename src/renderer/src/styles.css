@@ -308,7 +308,7 @@ h3:first-child {
 .music-clip { position: absolute; top: 2px; bottom: 2px; border: 1px solid var(--accent-2); border-radius: 3px; background: color-mix(in srgb, var(--accent-2) 18%, transparent); overflow: hidden; }
 .music-clip-wave, .music-clip-wave canvas { display: block; width: 100%; height: 100%; }
 .music-lanes-note { color: var(--muted); font-size: 12px; padding: 4px 12px; }
-.mixer { display: flex; gap: 8px; padding: 8px; border-top: 1px solid var(--border); overflow: auto; max-height: min(66vh, 560px); flex: none; position: sticky; bottom: 0; z-index: 3; background: var(--surface-mixer); }
+.mixer { display: flex; gap: 8px; padding: 8px; border-top: 1px solid var(--border); overflow: auto; max-height: min(38vh, 560px); flex: none; position: sticky; bottom: 0; z-index: 3; background: var(--surface-mixer); }
 .mx-strips { display: flex; gap: 8px; }
 .mx-view { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 6px; }
 .mixer.narrow .mx-strip { min-width: 56px; padding: 4px 2px; }
