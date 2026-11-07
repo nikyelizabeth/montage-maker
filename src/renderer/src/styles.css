@@ -951,6 +951,7 @@ h3:first-child {
   gap: 6px;
   align-items: center;
   margin: 6px 0;
+  min-height: 20px; /* UX-studio-organization-pass-b: checkbox labels were 17-19 px high (UI-AUDIT section 2) */
 }
 .checks {
   margin-top: 6px;
