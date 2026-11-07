@@ -3,7 +3,7 @@
  * renderer's single edit() (one undo step) and the journal stays on disk until a saved project contains the take.
  * Recovery list entries carry no device ids, paths or packets. A locked profile yields `locked: true` only.
  */
-import { readdir, writeFile } from 'node:fs/promises'
+import { access, readdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { recoverMidiJournal, type MidiJournalProtection, type MidiJournalRecovery, type MidiJournalRecord } from './midiRecordingStore'
 import { buildMidiTake, type RecordedMidiPacket } from '../shared/music/midiRecording'
@@ -69,6 +69,12 @@ const PLACED_MARKER = /^([0-9a-f]{32})\.placed$/
 export async function markMidiTakePlaced(root: string, id: string): Promise<void> {
   if (!/^[0-9a-f]{32}$/.test(id)) return
   try { await writeFile(path.join(root, id + '.placed'), '') } catch { /* offered again next time */ }
+}
+
+/** True when a placed marker exists for this journal. Unreadable directory counts as not placed (the scan hides marked takes anyway). */
+export async function isMidiTakePlaced(root: string, id: string): Promise<boolean> {
+  if (!/^[0-9a-f]{32}$/.test(id)) return false
+  try { await access(path.join(root, id + '.placed')); return true } catch { return false }
 }
 
 /** Recovery list for the open project: never places anything. Journals of other projects are not listed, and

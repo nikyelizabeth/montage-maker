@@ -221,6 +221,76 @@ test('lock flush: deadline timeout with a stalled native request revokes, retain
   assert.deepEqual(await scanTree(f.root, NEEDLES), [])
   const r = await read(f.root); assert.equal(r.complete, false); assert.equal(r.interrupted, true)
 }))
+// FIX-1.6.7-test-gaps item 1: lock during journal close/fsync, and the `stopping` phase
+test('lock flush: slow journal close past the deadline fails closed; the take is never reported finished', async () => fixture(async f => {
+  await f.capture.start(f.grant); f.port.queue.push(f.port.packet())
+  const j = f.journal(), close = j.close.bind(j)
+  j.close = async () => { await new Promise(resolve => setTimeout(resolve, 100)); return close() }
+  const off = registerMidiFlusher(f.capture.lockFlusher())
+  try { assert.equal(await flushMidiBeforeRevocation(20), 'timeout') } finally { off() }
+  f.revoke()
+  await new Promise(resolve => setTimeout(resolve, 250))
+  assert.equal(f.capture.state.phase, 'retained'); assert.equal(f.capture.state.interrupted, true)
+}))
+test('lock flush: journal close failure fails closed with an interrupted retained take', async () => fixture(async f => {
+  await f.capture.start(f.grant); f.port.queue.push(f.port.packet())
+  const j = f.journal(), close = j.close.bind(j)
+  j.close = async () => { await close(); throw new Error('injected fsync/close failure') }
+  const off = registerMidiFlusher(f.capture.lockFlusher())
+  try { assert.equal(await flushMidiBeforeRevocation(250), 'failed') } finally { off() }
+  assert.equal(f.capture.state.phase, 'retained'); assert.equal(f.capture.state.interrupted, true)
+}))
+test('flushForLock in the stopping phase resolves only if the take finished, and throws otherwise', async () => {
+  await fixture(async f => {
+    await f.capture.start(f.grant); f.port.queue.push(f.port.packet())
+    const j = f.journal(), close = j.close.bind(j)
+    j.close = async () => { await new Promise(resolve => setTimeout(resolve, 30)); return close() }
+    const stopping = f.capture.stop()
+    await new Promise(resolve => setTimeout(resolve, 5))
+    assert.equal(f.capture.state.phase, 'stopping')
+    await f.capture.flushForLock(); await stopping
+    assert.equal(f.capture.state.phase, 'finished')
+  })
+  await fixture(async f => {
+    await f.capture.start(f.grant); f.port.queue.push(f.port.packet())
+    const j = f.journal(), close = j.close.bind(j)
+    j.close = async () => { await new Promise(resolve => setTimeout(resolve, 30)); await close(); throw new Error('injected close failure') }
+    const stopping = f.capture.stop(); stopping.catch(() => {})
+    await new Promise(resolve => setTimeout(resolve, 5))
+    assert.equal(f.capture.state.phase, 'stopping')
+    await assert.rejects(f.capture.flushForLock(), /did not finish/)
+    await assert.rejects(stopping)
+    assert.equal(f.capture.state.phase, 'retained')
+  })
+})
+// FIX-1.6.7-test-gaps item 6
+test('lock flush: a large take either completes inside the deadline or fails closed at it, and the flight always settles', async () => fixture(async f => {
+  await f.capture.start(f.grant)
+  f.port.queue.push(...Array.from({ length: 5000 }, (_, n) => f.port.packet(101 + n)))
+  const off = registerMidiFlusher(f.capture.lockFlusher())
+  const t0 = Date.now()
+  let result
+  try { result = await flushMidiBeforeRevocation(250) } finally { off() }
+  assert.ok(Date.now() - t0 < 250 + 400, 'lock is never held beyond deadline plus slack')
+  assert.equal(midiFlushInProgress(), false)
+  f.revoke()
+  await new Promise(resolve => setTimeout(resolve, 300))
+  const r = await read(f.root)
+  if (result === 'flushed') { assert.equal(f.capture.state.phase, 'finished'); assert.equal(r.complete, true); assert.equal(r.packetCount, 5000) }
+  else { assert.equal(f.capture.state.phase, 'retained'); assert.equal(f.capture.state.interrupted, true); assert.equal(r.complete, false) }
+}))
+test('lock flush: a large take with a slow journal append hits the deadline, fails closed and recovers interrupted', async () => fixture(async f => {
+  await f.capture.start(f.grant)
+  f.port.queue.push(...Array.from({ length: 5000 }, (_, n) => f.port.packet(101 + n)))
+  const j = f.journal(), append = j.append.bind(j)
+  j.append = async rec => { await new Promise(resolve => setTimeout(resolve, 60)); return append(rec) }
+  const off = registerMidiFlusher(f.capture.lockFlusher())
+  try { assert.equal(await flushMidiBeforeRevocation(100), 'timeout') } finally { off() }
+  f.revoke()
+  await new Promise(resolve => setTimeout(resolve, 600))
+  assert.equal(f.capture.state.phase, 'retained'); assert.equal(f.capture.state.interrupted, true)
+  const r = await read(f.root); assert.equal(r.complete, false); assert.equal(r.interrupted, true)
+}))
 test('lock flush: journal append failure fails closed, recovers interrupted, native batch retained, no plaintext', async () => fixture(async f => {
   await f.capture.start(f.grant); f.port.queue.push(f.port.packet())
   f.journal().append = async () => { throw new Error('injected encrypt failure') }

@@ -160,17 +160,21 @@ export async function rollingBackupProject(file: string, now = Date.now(), polic
 export async function sealPlainRollingBackups(file: string, seal: (value: unknown) => unknown | null): Promise<number> {
   const dir = rollingBackupsDir()
   const key = projectKey(file)
-  let sealed = 0
+  let sealed = 0, failed = 0
   for (const n of await readdir(dir).catch(() => [] as string[])) {
     if (!n.includes(`_${key}.`) || !n.endsWith('.json')) continue
     const full = path.join(dir, n)
-    const buf = await readFile(full)
-    if (isEncryptedBuffer(buf)) continue
-    const next = seal(JSON.parse(buf.toString('utf8')))
-    if (next === null) continue
-    await writeAtomic(full, JSON.stringify(next, null, 2))
-    sealed++
+    // One unreadable/corrupt copy must not leave the remaining plain copies readable: keep it untouched, seal the rest, report at the end.
+    try {
+      const buf = await readFile(full)
+      if (isEncryptedBuffer(buf)) continue
+      const next = seal(JSON.parse(buf.toString('utf8')))
+      if (next === null) continue
+      await writeAtomic(full, JSON.stringify(next, null, 2))
+      sealed++
+    } catch { failed++ }
   }
+  if (failed > 0) throw new Error(`${failed} earlier backup cop${failed === 1 ? 'y' : 'ies'} could not be sealed and ${failed === 1 ? 'was' : 'were'} kept unchanged (corrupt or unreadable); ${sealed} sealed.`)
   return sealed
 }
 

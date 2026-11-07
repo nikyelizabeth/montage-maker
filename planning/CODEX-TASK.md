@@ -1,21 +1,34 @@
 ﻿## STATE (updated 2026-11-07 by Claude)
-Last commit: 2ac9c3e 1.6.7 MIDI: DAW-D3b cp4 stalled-native harness, recovery help page with real shot, handoff (Claude)
-Done: security spot review (s1); 99/99 focused tests D1/D2/D4/D5/D8/D9/CARRY-2 (s2); qa-engineer run once and its blocker (flushForLock stopping) fixed (s3), see planning/reports/REVIEW-1.6.7.md
-Next action: queue a test-gap follow-up from the report (6 items) before QA-1.6.7; optionally read D1/D2/D4/D5/D8/D9 diffs vs acceptance. Do not rerun qa-engineer.
+Last commit: see git log (FIX-1.6.7-test-gaps)
+Done: items 1-6 (tests + 2 fixes), report planning/reports/FIX-1.6.7-test-gaps.md
+Next action: none; QA-1.6.7 follows in the queue.
 Failing: none
-Files in progress (uncommitted): none after the session-3 commit
+Files in progress (uncommitted): none from this task
 
 # Task
 
-Status: ready
+Status: done
 Model: sonnet
-Id: REVIEW-1.6.7
+Id: FIX-1.6.7-test-gaps
+Lane: A
+Size: medium
+Depends: REVIEW-1.6.7
+Tests: npm run typecheck + the test files named per item; full npm test once before the last commit.
+Owns: test/midiRecordingCapture.test.ts, test/midiLockAfterFlush.test.ts, test/midiCaptureHost.test.ts, test/midiTakePlacement.test.ts, test/rollingBackup.test.ts, new test/*.test.ts for these items, and the minimal src/main fixes the tests expose (src/main/midiRecordingCapture.ts, midiRecordingStore, midiTakePlacement, rollingBackup, projects.ts).
+Must-not-touch: encryption/keyring policy, RT audio code, watcher/release scripts.
 
 ## Goal
-Review every 1.6.7 commit and task against its copied authoritative acceptance, security first. Review all haiku task outputs. Use senior-engineer and qa-engineer per repository review instructions for architectural/security review, without parallel work on shared files. Audit native RT isolation, MIDI queue overflow/recovery, plugin boundary readiness, protected capture/derived/diagnostics/backups, old/new formats, changed-file i18n, honest UI availability and all C-stage carryovers. Fix small issues; queue larger fixes before QA. Verify no silent dropped requirements.
+Close the six test gaps deferred by qa-engineer in planning/reports/REVIEW-1.6.7.md (session 3), before QA-1.6.7. Write each test first; if it exposes a defect, fix it minimally in the same commit. Never weaken or quarantine any existing test.
+
+1. Lock arriving during journal fsync/close: flushForLock must fail closed or complete, never report success with an unflushed tail. Also add the regression test for the `stopping` phase fix (flushForLock throws unless phase is `finished`).
+2. Placing a journal whose end reason is `overflow`: clip is placed, marked interrupted, held notes closed, no duplicate on replay.
+3. Multi-route / multi-track capture and out-of-punch replay: events land on the right track/route; events outside the punch range are not placed.
+4. Replay guard: a journal whose clip was deleted by the user (same journalId) is not re-placed, and the placed marker survives.
+5. sealPlainRollingBackups with a corrupt plain copy: the corrupt file is kept (not deleted), the others are sealed, no plaintext is left for the good ones, and the error is reported.
+6. The 250 ms lock deadline for a large take: flush of a large journal either finishes inside the deadline or fails closed at it; lock still completes.
+
+## Done when
+Each item has a passing test (quote real output), typecheck clean, report planning/reports/FIX-1.6.7-test-gaps.md with `Agent:` and `Result:`, HANDOFF updated if any src behaviour changed. Manual checks (real-device lock/kill mid-take, native soak) stay with QA-1.6.7.
 
 ## Rules
-Work only on develop in montage-maker-dev. Never edit watcher/release-auto/start-watcher or PAUSE. Preserve saved data and unknown fields; no mock or inert feature marked complete. Video-only never starts audio. Protected source/derived/analysis data never persists plaintext or enters shared caches. Audio callback never waits on IPC/disk/locks or allocates. Use existing service, ops, docking, Library/Player/jobs and timebase.ts. UI says Private Browsing / Private window. Keep unavailable controls hidden/labelled until production playback/render is verified. Isolated TEMP data only. Use PQ-3 text layer when available; logical CSS. Document tested versus unverified platforms/hardware. Any task exceeding a safe 1-3h checkpoint is split into a numbered follow-up before review/QA, preserving its complete acceptance. Commit validated work on develop with '<release> <area>: <Id> ... (Codex)' (or watcher equivalent), write report, update feature matrix honestly. Never leave finished work uncommitted. Full npm test/build at final task checkpoint; typecheck and focused tests while working; native tests for native/protocol/audio changes.
-
-
-Release split (owner 2026-11-06 02:21: smaller releases so features come out sooner): 1.6.7 = MIDI model (D0, done), MIDI protocol/devices/recording (D1-D3), piano roll + controller lanes/event list (D4-D5), built-in polyphonic synth + presets (D8-D9), 1.6.6 carry-overs CARRY-1 (protected take placement/input compensation) and CARRY-2 (routing/insert graph), PQ-1 local crash diagnostics, PQ-2 versioned documents/atomic migration/rolling backups. What's new to try: play and record MIDI with a built-in synth and edit it in the piano roll; safer projects with automatic backups. Gate/review ONLY the tasks of this release (D0 (done) and 3412-3423); earlier releases' features get regression tests only. Journey 1 is complete only in 1.6.9; earlier releases check the parts they contain. Release notes lead with "What's new to try".
+Same as REVIEW-1.6.7 (see planning/CURRENT-RULES.md). Commit subject: `1.6.7 MIDI: FIX-1.6.7-test-gaps ... (Claude)`.

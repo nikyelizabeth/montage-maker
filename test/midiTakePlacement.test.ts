@@ -72,6 +72,59 @@ test('punch window frozen in the journal trims the take; an empty window is refu
   assert.equal(p.ok, false) // the only note lies before the punch-in
 }))
 
+type PutClip = { command: { clip: { trackId: string; notes: { tick: number; closedBy?: string; inputId?: string }[]; recording?: Record<string, unknown> } } }
+const clipsOf = (p: { command: unknown }): PutClip[] => (p.command as { commands: PutClip[] }).commands
+
+// FIX-1.6.7-test-gaps item 2
+test('overflow-ended journal is placed once as an interrupted clip with the held note closed, and is not offered again', async () => isolated(async root => {
+  const j = await MidiRecordingJournal.create(root, id, plain, context())
+  await j.append({ type: 'packets', packets: [on] }) // note still held when the capture overflowed
+  await j.append({ type: 'end', outputSample: 1000 + 24000, reason: 'overflow' })
+  await j.close()
+  const rec = await recoverMidiJournal(root, id, plain)
+  const p = planMidiTakePlacement(rec, target())
+  assert.ok(p.ok); if (!p.ok) return
+  const clips = clipsOf(p); assert.equal(clips.length, 1)
+  assert.equal(clips[0].command.clip.notes.length, 1)
+  assert.equal(clips[0].command.clip.notes[0].closedBy, 'overflow')
+  assert.equal(clips[0].command.clip.recording?.endReason, 'overflow')
+  await markMidiTakePlaced(root, id)
+  assert.deepEqual(await scanUnplacedMidiJournals(root, plain, 'proj-1'), []) // no duplicate on replay
+}))
+
+// FIX-1.6.7-test-gaps item 3
+test('two routes land on their own tracks and events outside the punch window are not placed', async () => isolated(async root => {
+  const ctx = context({ routes: [{ inputId: 'dev-1', trackId: 'keys' }, { inputId: 'dev-2', trackId: 'drums' }], punchWindow: { startSample: 48000 + 20000, endSample: 48000 + 40000 } })
+  const j = await MidiRecordingJournal.create(root, id, plain, ctx)
+  const n = (sample: number, bytes: number[], inputId: string) => ({ sample: 1000 + sample, inputId, bytes })
+  await j.append({ type: 'packets', packets: [n(4800, [0x90, 60, 100], 'dev-1'), n(9600, [0x80, 60, 0], 'dev-1'), n(24000, [0x90, 62, 90], 'dev-1'), n(28000, [0x80, 62, 0], 'dev-1'), n(25000, [0x99, 36, 100], 'dev-2'), n(26000, [0x89, 36, 0], 'dev-2')] })
+  await j.append({ type: 'end', outputSample: 1000 + 50000, reason: 'stop' })
+  await j.close()
+  let k = 0
+  const p = planMidiTakePlacement(await recoverMidiJournal(root, id, plain), target({ midiTracks: new Set(['keys', 'drums']), newClipId: () => 'clip-' + ++k }))
+  assert.ok(p.ok); if (!p.ok) return
+  const clips = clipsOf(p), by = (t: string) => clips.find(c => c.command.clip.trackId === t)!.command.clip
+  assert.equal(clips.length, 2)
+  assert.equal(by('keys').notes.length, 1, 'the note before the punch-in is not placed')
+  assert.ok(by('keys').notes.every(x => x.inputId === undefined || x.inputId === 'dev-1'))
+  assert.equal(by('drums').notes.length, 1)
+  assert.ok(by('drums').notes.every(x => x.inputId === undefined || x.inputId === 'dev-2'))
+}))
+
+// FIX-1.6.7-test-gaps item 4 (marker survives; clip deletion cannot resurrect the take)
+test('after placement the marker survives and a deleted clip does not bring the take back', async () => isolated(async root => {
+  await write(root, id, plain)
+  const { access } = await import('node:fs/promises')
+  const rec = await recoverMidiJournal(root, id, plain)
+  assert.ok(planMidiTakePlacement(rec, target()).ok)
+  await markMidiTakePlaced(root, id)
+  // user deletes the placed clip: nothing in the journal root changes, so the scan still hides the take
+  assert.deepEqual(await scanUnplacedMidiJournals(root, plain, 'proj-1'), [])
+  assert.deepEqual(await scanUnplacedMidiJournals(root, plain, 'proj-1', new Set()), [])
+  await access(path.join(root, id + '.placed'))
+  await access(path.join(root, id + '.mmmidi'))
+}))
+
 test('scan lists only this project (and locked entries as locked only); wrong scope and junk files are skipped', async () => isolated(async root => {
   await write(root, id, sealed)
   await write(root, id2, sealed, context({}, 'proj-other'))

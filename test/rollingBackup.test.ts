@@ -105,4 +105,25 @@ test('sealPlainRollingBackups seals earlier plain copies in place, keeps them, s
   assert.equal(await sealPlainRollingBackups(proj, (v) => ((v as { envelope?: boolean }).envelope ? null : { envelope: true })), 0, 'already-sealed copies are skipped')
 })
 
+// FIX-1.6.7-test-gaps item 5
+test('sealPlainRollingBackups with a corrupt plain copy keeps it, still seals every good copy, leaves no plaintext and reports the error', async () => {
+  const { sealPlainRollingBackups, listRollingBackups } = await import('../src/main/storage')
+  const proj = path.join(dir, 'corrupt-case.mmproj')
+  const marker = 'PRIVATE-CORRUPT-CASE-MARKER'
+  writeFileSync(proj, JSON.stringify({ title: marker }))
+  for (let i = 0; i < 3; i++) await backup(proj, t0 + i * 10 * 60_000)
+  const files = (await listRollingBackups(proj)).map((b) => path.join(rollingBackupsDir(), b.name))
+  assert.equal(files.length, 3)
+  // corrupt the copy that sorts first in directory order so a fail-fast loop would skip the others
+  const sorted = [...files].sort((a, b) => path.basename(a).localeCompare(path.basename(b)))
+  const bad = sorted[0], good = sorted.slice(1)
+  const corrupt = '{"title": "' + marker + '", truncated'
+  writeFileSync(bad, corrupt)
+  const seal = (v: unknown): unknown => ({ envelope: true, blob: Buffer.from(JSON.stringify(v)).reverse().toString('hex') })
+  await assert.rejects(sealPlainRollingBackups(proj, seal), /corrupt|JSON|parse|seal/i, 'the failure is reported, not swallowed')
+  assert.equal(readFileSync(bad, 'utf8'), corrupt, 'the corrupt copy is kept untouched, not deleted')
+  for (const p of good) assert.ok(!readFileSync(p, 'utf8').includes(marker), 'good copies are sealed, no plaintext left')
+  assert.equal(names().filter((n) => files.some((f) => path.basename(f) === n)).length, 3, 'nothing deleted')
+})
+
 test.after(() => rmSync(dir, { recursive: true, force: true }))

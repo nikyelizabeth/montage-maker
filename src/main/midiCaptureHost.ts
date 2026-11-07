@@ -6,7 +6,7 @@
  */
 import { MidiRecordingCapture, type MidiCaptureGrant, type MidiCaptureState } from './midiRecordingCapture'
 import { MidiRecordingJournal, recoverMidiJournal, type MidiJournalContext, type MidiJournalProtection } from './midiRecordingStore'
-import { planMidiTakePlacement, scanUnplacedMidiJournals, type MidiPlacement, type UnplacedMidiTake, markMidiTakePlaced } from './midiTakePlacement'
+import { planMidiTakePlacement, scanUnplacedMidiJournals, type MidiPlacement, type UnplacedMidiTake, markMidiTakePlaced, isMidiTakePlaced } from './midiTakePlacement'
 import { registerMidiFlusher } from './midiLockFlush'
 
 type CaptureService = ConstructorParameters<typeof MidiRecordingCapture>[0]
@@ -154,7 +154,7 @@ export class MidiCaptureHost {
     const token = this.deps.projectToken()
     if (!/^[0-9a-f]{32}$/.test(id) || !token) return { ok: false, error: 'There is no such MIDI recording to place.' }
     if (this.capture) return { ok: false, error: 'Finish the current MIDI take first.' }
-    if (this.placed.has(id)) return { ok: false, error: 'This MIDI take was already placed.' }
+    if (this.placed.has(id) || await isMidiTakePlaced(this.deps.journalRoot, id)) return { ok: false, error: 'This MIDI take was already placed.' }
     let rec
     try { rec = await recoverMidiJournal(this.deps.journalRoot, id, { ...this.deps.scope() }) }
     catch { return { ok: false, error: 'The MIDI take could not be read; it was kept for recovery.' } }

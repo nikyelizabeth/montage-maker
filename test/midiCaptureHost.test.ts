@@ -152,3 +152,21 @@ test('placeLastTake refuses with no take or while capturing; an empty take is ke
   assert.equal((await f.host.placeLastTake(new Set(['keys']))).ok, false)
   await recoverMidiJournal(f.root, s.capture.journalId!, { protected: true, domain, key: () => Buffer.alloc(32, 9) }) // journal still on disk
 }))
+
+// FIX-1.6.7-test-gaps item 4: the placed marker (not only the in-memory set) guards replay.
+test('a take placed once is never re-placed by id after the in-memory set is cleared, even if the user deleted its clip', async () => fixture(async f => {
+  const { MidiRecordingJournal } = await import('../src/main/midiRecordingStore')
+  const jid = 'ab'.repeat(16), key = Buffer.alloc(32, 9)
+  const scope = { protected: true as const, domain, key: () => key }
+  const j = await MidiRecordingJournal.create(f.root, jid, scope, { formatVersion: 1, projectToken: f.env.token, sampleRate: 48000, tempo: { tempo: [{ tick: 0, bpm: 120 }], sig: [{ bar: 1, num: 4, den: 4 }] }, outputStartSample: 1000, projectStartSample: 48000, projectGeneration: 77, routes: [{ inputId, trackId: 'keys' }] })
+  await j.append({ type: 'packets', packets: [{ sample: 5800, inputId, bytes: [0x90, 60, 100] }, { sample: 10600, inputId, bytes: [0x80, 60, 0] }] })
+  await j.append({ type: 'end', outputSample: 25000, reason: 'stop' })
+  await j.close()
+  assert.equal((await f.host.placeRecovered(jid, new Set(['keys']))).ok, true)
+  await f.host.resetForProjectChange() // forgets the in-memory placed set; the user later deletes the clip
+  assert.equal((await f.host.placeRecovered(jid, new Set(['keys']))).ok, false, 'marker must refuse a second placement')
+  assert.deepEqual(await f.host.listUnplaced(), [])
+  const { readdir } = await import('node:fs/promises')
+  assert.ok((await readdir(f.root)).includes(jid + '.placed'), 'placed marker survives')
+  assert.equal((await recoverMidiJournal(f.root, jid, scope)).complete, true)
+}))
