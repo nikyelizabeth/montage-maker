@@ -498,7 +498,8 @@ class OfflineSourceFeed final : public mmrt::OfflineFeed
 {
 public:
     // `voice` (DAW-D9) overrides the feed-wide `p` for that track; unset = `p`.
-    struct Track { std::string graphId; uint32_t midiTrack; std::optional<Parameters> voice {}; };
+    // DAW-D10 cp4d-3d: a set `sampler` makes the track a multisampler (zones already resolved to ClipBuf); an unready page fails the render.
+    struct Track { std::string graphId; uint32_t midiTrack; std::optional<Parameters> voice {}; std::optional<std::vector<SamplerZoneSpec>> sampler {}; int samplerVoices = 8; };
     OfflineSourceFeed (std::vector<Track> t, std::vector<mmmidi::Event> s, Parameters p = {}) : tracks (std::move (t)), score (std::move (s)), parameters (p) {}
     std::string attach (mmrt::Engine& engine, mmrt::GraphSpec& graph) override
     {
@@ -514,7 +515,14 @@ public:
             auto spec = std::find_if (graph.tracks.begin(), graph.tracks.end(), [&] (const mmrt::TrackSpec& s) { return s.id == t.graphId; });
             if (spec == graph.tracks.end()) return "unknown graph track";
             if (spec->instrument) return "graph track already has an instrument";
-            spec->instrument = host->addSource (t.midiTrack, t.voice.value_or (parameters), error);
+            if (t.sampler)
+            {
+                auto s = host->addSampler (t.midiTrack, *t.sampler, t.samplerVoices, error);
+                if (! s) return error;
+                samplers.push_back (s);
+                spec->instrument = s;
+            }
+            else spec->instrument = host->addSource (t.midiTrack, t.voice.value_or (parameters), error);
             if (! spec->instrument) return error;
         }
         for (const auto& e : score) // every event must map to an instrument track: hardware routing does not exist offline
@@ -535,6 +543,12 @@ public:
         }
         return host->dispatch (frames);
     }
+    // A sample page that was not ready is an export error, never silence.
+    bool after() override
+    {
+        for (const auto& s : samplers) if (s->underrunCount() != 0) return false;
+        return true;
+    }
     const HostShared* stats() const noexcept { return host ? &host->stats() : nullptr; }
     uint64_t consumed() const noexcept { return handoff ? handoff->consumedEvents() : 0; }
 private:
@@ -543,6 +557,7 @@ private:
     Parameters parameters;
     std::shared_ptr<mmmidi::Handoff> handoff;
     std::shared_ptr<SourceHost> host;
+    std::vector<std::shared_ptr<LiveSamplerSource>> samplers;
     size_t next = 0;
 };
 }

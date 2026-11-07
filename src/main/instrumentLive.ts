@@ -38,6 +38,39 @@ export interface SampleLoader {
 }
 export interface SamplerSources { plan(trackId: string): SamplerPlan | null; loader: SampleLoader }
 
+/**
+ * Streams each distinct sample medium once (shared by live playback and the offline render) and returns the wire tracks with
+ * `sampler` zones holding clip handles. Every handle loaded is pushed on `loaded` (even on failure) so the caller can unload it.
+ */
+export async function attachSamplers(tracks: WireInstrumentTrack[], src: SamplerSources, loaded: number[]): Promise<{ ok: true; tracks: WireInstrumentTrack[] } | { ok: false; error: string }> {
+  const handles = new Map<string, number>()
+  const out: WireInstrumentTrack[] = []
+  for (const t of tracks) {
+    const plan = src.plan(t.id)
+    if (!plan) { out.push(t); continue }
+    const zones: WireSamplerZone[] = []
+    for (const z of plan.zones) {
+      let handle = handles.get(z.media)
+      if (handle === undefined) {
+        const r = await src.loader.load(z.media)
+        if (!r.ok) return { ok: false, error: `A sample could not be loaded: ${r.error}` }
+        handle = r.handle
+        handles.set(z.media, handle)
+        loaded.push(handle)
+      }
+      const { media: _media, ...rest } = z
+      void _media
+      zones.push({ ...rest, clip: handle })
+    }
+    const sampler = { ...(plan.voices !== undefined ? { voices: plan.voices } : {}), zones }
+    if (!validWireSampler(sampler)) return { ok: false, error: 'The sampler settings are not valid.' }
+    const { voice: _voice, ...base } = t
+    void _voice
+    out.push({ ...base, sampler })
+  }
+  return { ok: true, tracks: out }
+}
+
 export const hasInstrumentClips =(section: Pick<MusicSection, 'midi'>): boolean => !!section.midi?.clips.length
 
 export class LiveInstruments {
@@ -68,32 +101,8 @@ export class LiveInstruments {
   private async withSamplers(tracks: WireInstrumentTrack[]): Promise<{ ok: true; tracks: WireInstrumentTrack[] } | { ok: false; error: string }> {
     const src = this.samplers
     if (!src) return { ok: true, tracks }
-    const handles = new Map<string, number>()
-    const out: WireInstrumentTrack[] = []
-    for (const t of tracks) {
-      const plan = src.plan(t.id)
-      if (!plan) { out.push(t); continue }
-      const zones: WireSamplerZone[] = []
-      for (const z of plan.zones) {
-        let handle = handles.get(z.media)
-        if (handle === undefined) {
-          const r = await src.loader.load(z.media)
-          if (!r.ok) return { ok: false, error: `A sample could not be loaded: ${r.error}` }
-          handle = r.handle
-          handles.set(z.media, handle)
-          this.loaded.push(handle)
-        }
-        const { media: _media, ...rest } = z
-        void _media
-        zones.push({ ...rest, clip: handle })
-      }
-      const sampler = { ...(plan.voices !== undefined ? { voices: plan.voices } : {}), zones }
-      if (!validWireSampler(sampler)) return { ok: false, error: 'The sampler settings are not valid.' }
-      const { voice: _voice, ...base } = t
-      void _voice
-      out.push({ ...base, sampler })
-    }
-    return { ok: true, tracks: out }
+    const r = await attachSamplers(tracks, src, this.loaded)
+    return r.ok ? { ok: true, tracks: r.tracks } : r
   }
 
   private async unloadSamples(): Promise<void> {

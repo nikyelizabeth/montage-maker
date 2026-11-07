@@ -573,8 +573,10 @@ function validateOfflineSpec(m: Record<string, unknown>): { ok: false; error: st
     if (!Array.isArray(list) || list.length < 1 || list.length > MAX_INSTRUMENT_TRACKS || !validMidiBatch(ins['score'], MAX_OFFLINE_SCORE, 0)) return bad('invalid instruments')
     const ids = new Set<string>(), numbers = new Set<number>()
     for (const t of list) {
-      if (!isPlain(t) || Object.keys(t).some((k) => k !== 'id' && k !== 'track' && k !== 'voice') || !isValidId(t['id']) || !whole(t['track'], 1, 0xffffffff)) return bad('invalid instruments')
+      if (!isPlain(t) || Object.keys(t).some((k) => k !== 'id' && k !== 'track' && k !== 'voice' && k !== 'sampler') || !isValidId(t['id']) || !whole(t['track'], 1, 0xffffffff)) return bad('invalid instruments')
+      if ('voice' in t && 'sampler' in t) return bad('an instrument track is a synth or a sampler, not both')
       if ('voice' in t && !validWireVoice(t['voice'])) return bad('invalid instrument voice')
+      if ('sampler' in t && !validWireSampler(t['sampler'])) return bad('invalid instrument sampler')
       if (ids.has(t['id'] as string) || numbers.has(t['track'] as number)) return bad('duplicate instrument track')
       ids.add(t['id'] as string); numbers.add(t['track'] as number)
     }

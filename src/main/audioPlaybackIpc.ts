@@ -30,7 +30,7 @@ import { isProtectedPath } from '../shared/library'
 import { readMusic, type MusicSection } from '../shared/music/model'
 import { musicRenderRefusal } from '../shared/music/availability'
 import { audioOnlySection, buildInstrumentScore, type InstrumentScore } from '../shared/music/instrumentScore'
-import { LiveInstruments, hasInstrumentClips, type LiveReply, type SamplerSources } from './instrumentLive'
+import { LiveInstruments, attachSamplers, hasInstrumentClips, type LiveReply, type SamplerSources } from './instrumentLive'
 import { createSampleLoader } from './sampleLoader'
 import { samplerFromInstrument } from '../shared/music/instrumentSampler'
 import { AUDIO_EXTS, VIDEO_EXTS } from '../shared/types'
@@ -264,8 +264,18 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
       if (!built.ok) return { ok: false, error: `MIDI cannot be rendered: ${built.reason}.` }
       instruments = built.value
     }
+    // DAW-D10 cp4d-3d: sampler tracks of THIS render (plan from the section being rendered, refs from this request). Samples stream
+    // through the session pump into memory (protected media decrypts in RAM); a page that is not ready fails the render natively.
+    const renderLoaded: number[] = []
+    const renderSamplers: SamplerSources = {
+      plan: (trackId) => samplerFromInstrument(section.tracks.find((x) => x.id === trackId)?.instrument as { [k: string]: unknown } | undefined),
+      loader: createSampleLoader({ pump: k.s.pump, resolve: resolveMedia, sampleRate: () => section.sampleRate, ref: (media) => refs[media] })
+    }
     const r = renderJobs(k.s.service).add({
-      ...(instruments ? { instruments } : {}),
+      ...(instruments ? { instruments, samples: {
+        attach: (tracks) => attachSamplers(tracks, renderSamplers, renderLoaded),
+        release: async () => { const hs = renderLoaded.splice(0); for (const h of hs) await renderSamplers.loader.unload(h).catch(() => undefined) }
+      } } : {}),
       title: domain ? 'Encrypted mix as WAV' : 'Mix as WAV',
       file: target,
       request: rq.value,

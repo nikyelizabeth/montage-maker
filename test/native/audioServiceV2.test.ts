@@ -544,6 +544,33 @@ test('sampler instrument prepare (DAW-D10 cp4d): clip handles resolve, refusals 
   } finally { await s.close() }
 })
 
+test('offline sampler render (DAW-D10 cp4d-3d): zones resolve against loaded clips, an unknown clip is refused, an unready page fails the render', { skip }, async () => {
+  const graph = { master: 1, tracks: [{ id: 'smp', gain: 1, pan: 0, clips: [] }] }
+  const spec = { sampleRate: 48000, startSample: 0, lengthSamples: 9600, format: 'wav', bitDepth: 32, dither: 'none', seed: 1 }
+  const score = [{ sample: 0, track: 3, eventId: 1, kind: 'noteOn', channel: 0, number: 60, value: 100 }, { sample: 4800, track: 3, eventId: 2, kind: 'noteOff', channel: 0, number: 60, value: 0 }]
+  const ins = (clip: number) => ({ tracks: [{ id: 'smp', track: 3, sampler: { zones: [{ clip, lowNote: 0, highNote: 127, rootNote: 60 }] } }], score })
+  const s = await new Raw().start(['--test-hooks'])
+  try {
+    assert.ok((await s.hello(7)).ok)
+    assert.ok((await s.req({ type: 'setGraph', graph })).ok)
+    assert.ok(validateRequest({ type: 'renderOffline', id: 1, ...spec, instruments: ins(9) }).ok)
+    assert.equal(validateRequest({ type: 'renderOffline', id: 1, ...spec, instruments: { tracks: [{ id: 'smp', track: 3, sampler: { zones: [{ clip: 9 }] }, voice: {} }], score } }).ok, false, 'synth and sampler together are refused')
+    assert.match((await s.req({ type: 'renderOffline', ...spec, instruments: ins(9) })).error ?? '', /unknown clip/)
+    assert.ok((await s.req({ type: 'renderPull', frames: 16 })).error, 'a refused start leaves no render active')
+    // a clip that was loaded but never finished streaming (pages not ready): the render must FAIL, never produce silence
+    assert.ok((await s.req({ type: 'loadClip', handle: 9, sampleRate: 48000, frames: 4096 })).ok)
+    const started = await s.req({ type: 'renderOffline', ...spec, instruments: ins(9) })
+    let failed = !started.ok
+    for (let i = 0; started.ok && i < 10 && !failed; i++) {
+      const pull = await s.req({ type: 'renderPull', frames: 4096 })
+      if (!pull.ok) failed = true
+      else if (pull.result!['done']) break
+      if (failed) assert.match(pull.error ?? '', /sample was not ready/)
+    }
+    assert.ok(failed, 'an unready sample page fails the offline render')
+  } finally { await s.close() }
+})
+
 test('offline instrument render (DAW-D8c cp6b): test-hooks only, deterministic, private to the render, schema parity', { skip }, async () => {
   const graph = { master: 1, tracks: [{ id: 'syn', gain: 1, pan: 0, clips: [] }, { id: 'other', gain: 1, pan: 0, clips: [] }] }
   const spec = { sampleRate: 48000, startSample: 0, lengthSamples: 9600, format: 'wav', bitDepth: 32, dither: 'none', seed: 1 }

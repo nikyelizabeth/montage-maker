@@ -557,13 +557,17 @@ bool validateOfflineSpec (juce::DynamicObject* obj, Request& out, juce::String& 
         for (int n = 0; n < list.size(); ++n)
         {
             auto* e = list[n].getDynamicObject();
-            if (e == nullptr || ! onlyFields (e, "id,track,voice") || ! validId (e->getProperty ("id")) || ! intIn (e->getProperty ("track"), 1, 0xffffffffLL, i))
+            if (e == nullptr || ! onlyFields (e, "id,track,voice,sampler") || ! validId (e->getProperty ("id")) || ! intIn (e->getProperty ("track"), 1, 0xffffffffLL, i))
             { error = "invalid instruments"; return false; }
             mmsynth::Parameters voice;
+            if (e->hasProperty ("voice") && e->hasProperty ("sampler")) { error = "an instrument track is a synth or a sampler, not both"; return false; }
             if (e->hasProperty ("voice") && ! parseWireVoice (e->getProperty ("voice"), voice)) { error = "invalid instrument voice"; return false; }
+            std::optional<Request::WireSampler> sampler;
+            if (e->hasProperty ("sampler")) { Request::WireSampler ws; if (! parseWireSampler (e->getProperty ("sampler"), ws)) { error = "invalid instrument sampler"; return false; } sampler = std::move (ws); }
             if (! ids.insert (e->getProperty ("id").toString().toStdString()).second || ! numbers.insert ((uint32_t) i).second) { error = "duplicate instrument track"; return false; }
             out.instrumentTracks.emplace_back (e->getProperty ("id").toString().toStdString(), (uint32_t) i);
             out.instrumentVoices.push_back (voice);
+            out.instrumentSamplers.push_back (std::move (sampler));
         }
         if (! parseWireMidiEvents (score, out.midiEvents, "invalid instruments", error)) return false;
         out.offlineInstruments = true;
@@ -2676,13 +2680,34 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
             {
                 // Instrument renders use a feed on the render's own private Engine; the live Engine, Handoff and sources are untouched.
                 std::unique_ptr<mmrt::OfflineFeed> feed;
+                std::string refusal;
                 if (req.offlineInstruments)
                 {
                     std::vector<mmsynth::OfflineSourceFeed::Track> tracks;
-                    for (size_t n = 0; n < req.instrumentTracks.size(); ++n) tracks.push_back ({ req.instrumentTracks[n].first, req.instrumentTracks[n].second, std::optional<mmsynth::Parameters> (req.instrumentVoices[n]) });
-                    feed = std::make_unique<mmsynth::OfflineSourceFeed> (std::move (tracks), req.midiEvents);
+                    std::string zoneError;
+                    for (size_t n = 0; n < req.instrumentTracks.size() && zoneError.empty(); ++n)
+                    {
+                        mmsynth::OfflineSourceFeed::Track tr { req.instrumentTracks[n].first, req.instrumentTracks[n].second, std::optional<mmsynth::Parameters> (req.instrumentVoices[n]) };
+                        if (n < req.instrumentSamplers.size() && req.instrumentSamplers[n])
+                        {
+                            // Clip handles resolve against the ClipStore (shared_ptr pins the buffer for the render); no disk, no path.
+                            std::vector<mmsynth::SamplerZoneSpec> zones;
+                            for (const auto& wz : req.instrumentSamplers[n]->zones)
+                            {
+                                auto z = wz.second;
+                                z.buf = clipStore.find (wz.first);
+                                if (! z.buf) { zoneError = "sampler zone references an unknown clip"; break; }
+                                zones.push_back (std::move (z));
+                            }
+                            tr.sampler = std::move (zones);
+                            tr.samplerVoices = req.instrumentSamplers[n]->voices;
+                        }
+                        tracks.push_back (std::move (tr));
+                    }
+                    if (zoneError.empty()) feed = std::make_unique<mmsynth::OfflineSourceFeed> (std::move (tracks), req.midiEvents);
+                    else refusal = zoneError;
                 }
-                const auto e = offline.begin (lastSpec, &clipStore, req.offline, std::move (feed));
+                const auto e = refusal.empty() ? offline.begin (lastSpec, &clipStore, req.offline, std::move (feed)) : refusal;
                 if (! e.empty()) reply = replyError (req.id, juce::String (e));
                 else
                 {
@@ -2703,20 +2728,29 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
             {
                 std::vector<uint8_t> pcm;
                 const auto n = offline.pull (req.frames, pcm);
-                auto r = makeObject();
-                put (r, "frames", (juce::int64) n);
-                put (r, "rendered", (juce::int64) offline.renderedFrames());
-                put (r, "data", juce::Base64::toBase64 (pcm.data(), pcm.size()));
-                const bool finished = offline.done();
-                put (r, "done", finished);
-                if (finished)
+                if (offline.feedFailed())
                 {
-                    put (r, "floatHash", juce::String::toHexString ((juce::int64) offline.floatHash()));
-                    put (r, "peak", offline.peakLevel());
-                    put (r, "missingFrames", (juce::int64) offline.missingFrames());
+                    // DAW-D10: a sample page was not ready (or the instrument feed failed): the render fails loudly, never a hole.
                     offline.end();
+                    reply = replyError (req.id, "an instrument sample was not ready; the render failed");
                 }
-                reply = replyOk (req.id, r);
+                else
+                {
+                    auto r = makeObject();
+                    put (r, "frames", (juce::int64) n);
+                    put (r, "rendered", (juce::int64) offline.renderedFrames());
+                    put (r, "data", juce::Base64::toBase64 (pcm.data(), pcm.size()));
+                    const bool finished = offline.done();
+                    put (r, "done", finished);
+                    if (finished)
+                    {
+                        put (r, "floatHash", juce::String::toHexString ((juce::int64) offline.floatHash()));
+                        put (r, "peak", offline.peakLevel());
+                        put (r, "missingFrames", (juce::int64) offline.missingFrames());
+                        offline.end();
+                    }
+                    reply = replyOk (req.id, r);
+                }
             }
         }
         else if (req.type == "renderCancel")

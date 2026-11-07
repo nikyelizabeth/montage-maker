@@ -84,6 +84,11 @@ export interface RenderJobParams {
   lengthSamples: number
   /** Test-hooks only (DAW-D8c 6c): instrument tracks + MIDI score from `buildInstrumentScore`; sent as `renderOffline.instruments`. The service refuses it without its own test hooks, so this never plays in a product run. */
   instruments?: InstrumentScore
+  /** DAW-D10 cp4d-3d: sampler tracks. After `prepare`, `attach` streams the samples (clip handles) into the wire tracks; `release` unloads them when the attempt ends. */
+  samples?: {
+    attach: (tracks: InstrumentScore['tracks']) => Promise<{ ok: true; tracks: InstrumentScore['tracks'] } | { ok: false; error: string }>
+    release: () => Promise<void>
+  }
   /** Loads the clips and sets the graph in the service (the same code path as playback); runs at the start of each attempt. */
   prepare: () => Promise<MediaPrep>
   /** Opens the sink at the start of each attempt. */
@@ -174,6 +179,7 @@ export class AudioRenderJobs {
     this.changed()
     let sink: RenderSink | null = null
     let sessionOpen = false
+    let samplesUsed = false
     const signal = job.abort.signal
     try {
       if (!(await this.service.ensureStarted())) throw new Error('The audio engine is not available.')
@@ -187,6 +193,14 @@ export class AudioRenderJobs {
         const why = prep.failed[0]?.error
         throw new Error(`${n} audio ${n === 1 ? 'file' : 'files'} could not be loaded, so the mix would have gaps${why ? ` (${why})` : ''}. Fix or relink ${n === 1 ? 'it' : 'them'} and render again.`)
       }
+      let instruments = job.p.instruments
+      if (instruments && job.p.samples) {
+        samplesUsed = true
+        const wired = await job.p.samples.attach(instruments.tracks)
+        if (!wired.ok) throw new Error(wired.error)
+        if (signal.aborted) throw new Error('cancelled')
+        instruments = { ...instruments, tracks: wired.tracks }
+      }
       const start = await this.service.request({
         type: 'renderOffline',
         sampleRate: job.p.sampleRate,
@@ -196,7 +210,7 @@ export class AudioRenderJobs {
         bitDepth: job.p.request.bitDepth,
         dither: job.p.request.dither,
         seed: DITHER_SEED,
-        ...(job.p.instruments ? { instruments: job.p.instruments } : {})
+        ...(instruments ? { instruments } : {})
       })
       if (!start.ok) throw new Error(start.error === 'timeout' || start.error === 'engine stopped' ? ENGINE_STOPPED : start.error)
       sessionOpen = true
@@ -248,6 +262,7 @@ export class AudioRenderJobs {
       job.finishedAt = Date.now()
     } finally {
       if (sessionOpen && this.service.status === 'ready') await this.service.request({ type: 'renderCancel' }).catch(() => undefined)
+      if (samplesUsed) await job.p.samples?.release().catch(() => undefined)
       this.changed()
     }
   }
