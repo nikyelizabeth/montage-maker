@@ -10,6 +10,7 @@ import { useMusicSelection } from '../../store/musicSelection'
 import { uiCmd, useUi } from '../../store/viewUi'
 import { Button } from '../../ui/Button'
 import { InspectorShell } from '../InspectorShell'
+import { DerivedAudioActions } from './DerivedAudioActions'
 import type { SectionDef } from '../montageSections'
 import type { NoteEdit } from '../../../../shared/music/pianoRoll'
 import type { MidiClip } from '../../../../shared/music/midi'
@@ -123,7 +124,8 @@ function TrackBody({ track }: { track: MusicTrack }): React.JSX.Element {
   )
 }
 
-function ClipBody({ clip, sampleRate, source }: { clip: MusicClip; sampleRate: number; source?: MusicSource }): React.JSX.Element {
+function ClipBody({ clip, sampleRate, source, selected }: { clip: MusicClip; sampleRate: number; source?: MusicSource; selected: readonly string[] }): React.JSX.Element {
+  const [derivedProblem, setDerivedProblem] = useState('')
   const secs = (n: number): number => Math.round((n / sampleRate) * 1000) / 1000
   const playhead = useMusicPlayhead()
   // the latest source offset that still leaves the clip length inside the source file (unknown source: no upper limit)
@@ -143,6 +145,8 @@ function ClipBody({ clip, sampleRate, source }: { clip: MusicClip; sampleRate: n
           Duplicate
         </Button>
       </div>
+      <DerivedAudioActions clipIds={[...selected]} onError={setDerivedProblem} />
+      {derivedProblem && <p role="alert" className="muted" data-testid="derive-problem">{derivedProblem}</p>}
       <p className="muted">Length {secs(clip.length)} s · source offset {secs(clip.sourceStart)} s. Drag the clip edges in the arrangement to trim.</p>
     </div>
   )
@@ -180,7 +184,7 @@ export function MusicInspector({ section }: Props): React.JSX.Element {
   if (track) defs[MUSIC_SECTIONS.audioTrack] = { id: MUSIC_SECTIONS.audioTrack, title: track.name, summary: 'Name, gain, pan, mute, solo', open: OPEN, body: <TrackBody track={track} /> }
   if (clipFound) {
     const source = clipFound.media.kind === 'music' ? section.sources?.find((s) => s.id === clipFound.media.id) : undefined
-    defs[MUSIC_SECTIONS.audioClip] = { id: MUSIC_SECTIONS.audioClip, title: 'Clip', summary: 'Start, source, gain, fades, split and duplicate', open: OPEN, body: <ClipBody clip={clipFound} sampleRate={section.sampleRate} source={source} /> }
+    defs[MUSIC_SECTIONS.audioClip] = { id: MUSIC_SECTIONS.audioClip, title: 'Clip', summary: 'Start, source, gain, fades, split and duplicate', open: OPEN, body: <ClipBody clip={clipFound} sampleRate={section.sampleRate} source={source} selected={sel.clips} /> }
   }
   if (midi) defs[MUSIC_SECTIONS.midiNotes] = { id: MUSIC_SECTIONS.midiNotes, title: 'MIDI notes', summary: 'Tick, duration, pitch and velocity', open: OPEN, body: <MidiNotesBody key={`${getDocumentSerial()}/${midi.id}/${sel.midi?.noteIds.join(',')}`} clip={midi} ids={sel.midi?.noteIds ?? []} serial={getDocumentSerial()} /> }
   return (

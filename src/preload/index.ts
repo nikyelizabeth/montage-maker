@@ -683,7 +683,9 @@ const api = {
     },
     /** DAW-D9: freeze / bounce an instrument track into new audio. Reply `{ ok, made, bytes }` or `{ ok: false, error }`; the window applies `derivedCommands` (one undo). */
     derive: {
-      instrumentBounce: (section: unknown, trackId: string, freeze: boolean): Promise<unknown> => ipcRenderer.invoke('audio:derive:instrumentBounce', section, trackId, freeze)
+      instrumentBounce: (section: unknown, trackId: string, freeze: boolean): Promise<unknown> => ipcRenderer.invoke('audio:derive:instrumentBounce', section, trackId, freeze),
+      /** DAW-CARRY-4: reverse / consolidate / bounce audio clips into new audio. Reply `{ ok, made, bytes }` or `{ ok: false, error }`. */
+      clips: (section: unknown, op: 'reverse' | 'consolidate' | 'bounce', clipIds: string[], refs: Record<string, string>): Promise<unknown> => ipcRenderer.invoke('audio:derive:clips', section, op, clipIds, refs)
     }
   },
 

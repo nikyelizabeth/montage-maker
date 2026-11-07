@@ -17,6 +17,7 @@ import { randomUUID } from 'node:crypto'
 import { deriveAudio, encryptedDest, plainDest } from './derivedAudio'
 import { sweepDerivedAudio } from './derivedAudioSweep'
 import { planInstrumentBounce } from '../shared/music/instrumentBounce'
+import { planDerived, type DerivedPlan } from '../shared/music/derivedAudio'
 import path from 'node:path'
 import { MAX_REF_LENGTH, RateGate, lengthInSamples, placeSequential, validateImportRequest, validateTransportRequest } from '../shared/audioPlayback'
 import { DEFAULT_RENDER_NAME, RENDER_CHANNELS, RENDER_FILE_FILTER, outputFileProblem, renderSpan, validateRenderRequest, wavSizeProblem } from '../shared/audioRender'
@@ -314,10 +315,32 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
     if (typeof trackIdRaw !== 'string' || trackIdRaw.length < 1 || trackIdRaw.length > 200) return { ok: false, error: 'Select an instrument track.' }
     const planned = planInstrumentBounce(m.section, trackIdRaw, { freeze: freezeRaw === true })
     if (!planned.ok) return { ok: false, error: planned.reason }
+    return deriveFromPlan(planned.plan, {})
+  })
+
+  /**
+   * DAW-CARRY-4: reverse / consolidate / bounce chosen audio clips into NEW audio (reply `{ ok, made, plan }`; the window applies
+   * `derivedCommands` as one undo step). Originals are never written. Refs come from the window (Library media resolve there).
+   */
+  handle('audio:derive:clips', async (_e, raw: unknown, opRaw: unknown, idsRaw: unknown, refsRaw: unknown) => {
+    const m = readMusic(raw)
+    if (m.status !== 'ok') return { ok: false, error: 'This project has no editable music section.' }
+    if (opRaw !== 'reverse' && opRaw !== 'consolidate' && opRaw !== 'bounce') return { ok: false, error: 'Unknown operation.' }
+    if (!Array.isArray(idsRaw) || idsRaw.length < 1 || idsRaw.length > 500 || idsRaw.some((i) => typeof i !== 'string' || i.length < 1 || i.length > 200)) return { ok: false, error: 'Select a clip first.' }
+    const refs = cleanRefs(refsRaw)
+    if (!refs) return { ok: false, error: 'Bad media references.' }
+    const planned = planDerived(m.section, opRaw, idsRaw as string[])
+    if (!planned.ok) return { ok: false, error: planned.reason }
+    return deriveFromPlan(planned.plan, refs)
+  })
+
+  async function deriveFromPlan(plan: DerivedPlan, refs: Record<string, string>): Promise<unknown> {
     const k = playback()
     if ('error' in k) return { ok: false, error: k.error }
     const domain = activeAudioProtectionDomain()
-    const tooBig = wavSizeProblem(planned.plan.lengthSamples, RENDER_CHANNELS, 32)
+    // Protected sources need an encrypted destination (same rule as the mix render).
+    if (!domain && Object.values(refs).some((ref) => isProtectedPath(ref) || isProtectedAudioRef(ref))) return { ok: false, error: 'Protect this project before making new audio from protected audio; an encrypted destination is required.' }
+    const tooBig = wavSizeProblem(plan.lengthSamples, RENDER_CHANNELS, 32)
     if (tooBig) return { ok: false, error: tooBig }
     const dir = path.join(app.getPath('userData'), 'derived-audio')
     await mkdir(dir, { recursive: true })
@@ -331,13 +354,13 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
       ? encryptedDest(dir, Buffer.from(domain, 'hex'), () => protectedAudioKey(domain), (f) => registerProtectedAudioOutput(domain, f))
       : plainDest(dir)
     const r = await deriveAudio({
-      plan: planned.plan,
+      plan,
       jobs: renderJobs(k.s.service),
       dest,
       newId: () => randomUUID(),
       prepare: async () => {
         await live?.stop() // the sync replaces the service graph and retires any host: stop the feeder first
-        const s = await k.s.sync(planned.plan.renderSection, {})
+        const s = await k.s.sync(plan.renderSection, refs)
         return { ok: s.ok, error: s.error, missing: s.missing, failed: s.failed }
       },
       spaceProblem: async (bytes) => {
@@ -349,7 +372,7 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
     liveSection = null
     return r.ok ? { ok: true, made: r.made, bytes: r.bytes } : { ok: false, error: r.error }
     } finally { bouncesRunning-- }
-  })
+  }
 
   const wrap = (fn: (s: PlaybackSession, ...a: unknown[]) => Promise<unknown> | unknown) => async (_e: unknown, ...a: unknown[]): Promise<unknown> => {
     const k = playback()

@@ -8,6 +8,8 @@ import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 import { AudioRenderJobs, encryptedSink, plainSink, type MediaPrep, type RenderJobParams } from '../../src/main/audioRender'
+import { deriveAudio, encryptedDest, plainDest } from '../../src/main/derivedAudio'
+import { planDerived } from '../../src/shared/music/derivedAudio'
 import { AudioService, devServiceBinaryPath, nativeServiceOptions } from '../../src/main/audioService'
 import { decryptChunked } from '../../src/main/chunked'
 import type { GraphClip, GraphDescription } from '../../src/shared/audioGraph'
@@ -301,6 +303,70 @@ test('3436e: a comped section (sectionToGraph, two WAV-like takes) plays in real
     let inWindow = 0
     for (let i = 5520; i < 6480; i++) if (sampleAt(w, i, 0) !== sampleAt(wr, i, 0)) inWindow++
     assert.ok(inWindow > 400, 'the crossfade window differs from the plain takes')
+  }))
+
+test('CARRY-4: deriveAudio with the real engine: reverse is the exact time reverse, consolidate/bounce equal the plan render, encrypted output decrypts to the same WAV with no plaintext leftovers', { skip, timeout: 90000 }, () =>
+  withHarness(async (h) => {
+    await stream(h.svc, 1, fixture(9000))
+    await stream(h.svc, 2, fixture(7000, 3000))
+    const mk = (id: string, d: number): MusicSource => ({ id, ref: `C:\\${id}.wav`, name: `${id}.wav`, duration: d, channels: 2, sampleRate: SR })
+    let sec: unknown
+    const run = (cmd: MusicCommand): void => {
+      const r = applyMusicCommand(sec, cmd)
+      assert.ok(r.ok, r.ok ? '' : r.reason)
+      if (r.ok) sec = r.section
+    }
+    run({ op: 'addTrack', id: 't1', name: 'Audio 1' })
+    run({ op: 'addClip', trackId: 't1', source: mk('s1', 9000 / SR), clip: { id: 'c1', media: { kind: 'music', id: 's1' }, length: 9000, start: 0, gainDb: -6, fadeIn: 500 } })
+    run({ op: 'addClip', trackId: 't1', source: mk('s2', 7000 / SR), clip: { id: 'c2', media: { kind: 'music', id: 's2' }, length: 7000, start: 8000 } })
+    const read = readMusic(sec)
+    assert.equal(read.status, 'ok')
+    if (read.status !== 'ok') return
+    const handles: Record<string, number> = { 'music:s1': 1, 'music:s2': 2 }
+    const outDir = path.join(h.dir, 'out')
+    fs.mkdirSync(outDir)
+    let n = 0
+    const newId = (): string => `id${n++}`
+    const key = Buffer.alloc(32, 5)
+    const domain = Buffer.alloc(16, 8)
+    for (const [op, ids] of [['reverse', ['c1']], ['consolidate', ['c1', 'c2']], ['bounce', ['c1', 'c2']]] as const) {
+      const planned = planDerived(read.section, op, ids)
+      assert.ok(planned.ok, planned.ok ? '' : planned.reason)
+      if (!planned.ok) return
+      const { plan } = planned
+      const g = sectionToGraph(plan.renderSection, (k) => handles[k])
+      assert.ok(g.ok)
+      if (!g.ok) return
+      const prepare = async (): Promise<MediaPrep> => { await req(h.svc, { type: 'setGraph', graph: g.value }); return ok() }
+      // the reference: the same plan section rendered straight to a file at 32-bit float
+      const ref = parseWav((await render(h, `ref-${op}.wav`, { graph: g.value, start: plan.startSample, length: plan.lengthSamples, bits: 32 })).wav)
+      const made = await deriveAudio({ plan, jobs: h.jobs, dest: plainDest(outDir), newId, prepare })
+      assert.ok(made.ok, made.ok ? '' : made.error)
+      if (!made.ok) return
+      const out = parseWav(fs.readFileSync(made.made.source.ref))
+      assert.equal(out.frames, plan.lengthSamples, `${op}: length`)
+      assert.equal(made.made.source.contentHash, sha(fs.readFileSync(made.made.source.ref)), `${op}: hash names the bytes`)
+      let nonZero = 0
+      for (let i = 0; i < out.frames; i++) for (const ch of [0, 1]) {
+        const expect = sampleAt(ref, op === 'reverse' ? out.frames - 1 - i : i, ch)
+        assert.equal(sampleAt(out, i, ch), expect, `${op}: frame ${i} ch ${ch}`)
+        if (expect !== 0) nonZero++
+      }
+      assert.ok(nonZero > out.frames, `${op}: audible`)
+      // encrypted destination: MMENC2, decrypts to the same bytes, only that file exists
+      const encDir = path.join(h.dir, `enc-${op}`)
+      fs.mkdirSync(encDir)
+      const enc = await deriveAudio({ plan, jobs: h.jobs, dest: encryptedDest(encDir, domain, () => key), newId, prepare })
+      assert.ok(enc.ok, enc.ok ? '' : enc.error)
+      if (!enc.ok) return
+      const bytes = fs.readFileSync(enc.made.source.ref)
+      assert.equal(bytes.toString('latin1', 0, 6), 'MMENC2')
+      assert.equal(bytes.includes(Buffer.from('RIFF')), false)
+      assert.deepEqual(decryptChunked(key, bytes), fs.readFileSync(made.made.source.ref), `${op}: encrypted = plain bytes`)
+      assert.deepEqual(fs.readdirSync(encDir), [path.basename(enc.made.source.ref)], `${op}: no plaintext leftovers`)
+    }
+    // the originals were never touched: still two clips on the track, sources unchanged
+    assert.equal(read.section.tracks[0]!.clips!.length, 2)
   }))
 
 test('cancel stops promptly, deletes the partial file and leaves nothing under the final name', { skip, timeout: 60000 }, () =>
