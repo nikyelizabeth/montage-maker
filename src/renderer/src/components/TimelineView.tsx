@@ -36,6 +36,7 @@ import { getMusicSelection, placedMusic, removeSelectedMusic, selectMusic, split
 import * as store from '../store/project'
 import { toggleCollapsed, useCollapsed } from '../store/sceneCollapse'
 import { getTimelineView, patchTimelineView, useTimelineView } from '../store/timelineView'
+import { OverviewStrip } from './OverviewStrip'
 import { TIMELINE_EMPTY } from '../../../shared/emptyStates'
 import { EmptyState } from './EmptyState'
 import { clampLabelW, clampRowStep, LABEL_W_MAX, LABEL_W_MIN, stepForHeight } from '../../../shared/timelineView'
@@ -374,6 +375,14 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   const [view, setView] = useState({ w: 0, h: 0 })
   /** Horizontal scroll, for the keyframe lane below the canvas (K2). */
   const [scrollX, setScrollX] = useState(0)
+  /** Overview strip above the timeline: view preference only (local storage), hideable. */
+  const [overviewOn, setOverviewOn] = useState(() => {
+    try {
+      return localStorage.getItem('mm.timelineOverview') !== '0'
+    } catch {
+      return true
+    }
+  })
   const [confirmRebuild, setConfirmRebuild] = useState(false)
   const [panelNote, setPanelNote] = useState<string | null>(null)
   const [removeAsk, setRemoveAsk] = useState<number | null>(null)
@@ -3581,6 +3590,38 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
           }}
         />
       )}
+      <div className="tl-overview-row">
+        <button
+          type="button"
+          className="tl-overview-toggle"
+          aria-pressed={overviewOn}
+          title={overviewOn ? 'Hide the whole-edit overview' : 'Show the whole-edit overview'}
+          onClick={() => {
+            const next = !overviewOn
+            setOverviewOn(next)
+            try {
+              localStorage.setItem('mm.timelineOverview', next ? '1' : '0')
+            } catch {
+              /* memory only */
+            }
+          }}
+        >
+          Overview
+        </button>
+        {overviewOn && (
+          <OverviewStrip
+            blocks={model.rows.flatMap((r, i) => r.map((b) => ({ start: b.x0, end: b.x1, row: i })))}
+            rows={model.rows.length}
+            total={duration}
+            scrollSec={scrollX / pps}
+            viewSec={Math.max(0, view.w - LABEL_W) / pps}
+            playheadSec={playhead.current}
+            onScrollTo={(sec) => {
+              if (scroller.current) scroller.current.scrollLeft = Math.max(0, sec * pps)
+            }}
+          />
+        )}
+      </div>
       <div className="tl-body">
         {editable && project.media.length === 0 && (
           <div className="tl-empty-overlay">
