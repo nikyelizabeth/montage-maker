@@ -4,7 +4,8 @@ Done: cp1a (src/shared/timelineVisuals.ts: RULER_H, TICK_STEPS, tickStepFor, tic
 Also done: cp1b-part2 (timelineVisuals KIND_TRACK_SLOT/kindTrackVar; Video clips now use --track-N palette colours; timelineVisuals 3/3, typecheck clean; no harness screenshot yet, black clip text on sky-blue/orange/green is the thing to eyeball)
 Also done: cp2-part1 (pure overview-strip geometry in timelineVisuals.ts: overviewBlocks/overviewViewBox/overviewTimeAt/overviewScrollFor; timelineVisuals 4/4, typecheck clean; no UI component wired yet)
 Also done: cp2-part2a (components/OverviewStrip.tsx + .tl-overview CSS; mounted above the Video timeline in TimelineView with an Overview hide toggle kept in localStorage mm.timelineOverview; typecheck clean; playhead line only moves on re-render, no harness screenshot yet)
-Next action: cp2-part2b: mount the same OverviewStrip above the DAW arrangement (music/Arrangement.tsx; hideable), then track header shell, clip body (see Checkpoints); then harness screenshot of Video + DAW timelines. Note: Video timeline is canvas-drawn (TimelineView.tsx ~3900 lines), the DAW is DOM, so share pure values/draw helpers rather than components.
+Also done: cp2-part2b (OverviewStrip mounted above the DAW arrangement via ArrangementOverview in music/Arrangement.tsx, shares the mm.timelineOverview toggle; typecheck clean; no harness screenshot yet)
+Next action: cp3 track header shell + clip body shared values (see Checkpoints); then harness screenshot of Video + DAW timelines. Note: Video timeline is canvas-drawn (TimelineView.tsx ~3900 lines), the DAW is DOM, so share pure values/draw helpers rather than components.
 Failing: none
 Files in progress (uncommitted): none of mine (planning/ files dirty from the runner)
 

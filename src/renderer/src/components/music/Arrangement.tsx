@@ -16,6 +16,7 @@ import { ClipWave } from './ArrangementLanes'
 import * as projectStore from '../../store/project'
 import { getHeights, putHeights, useTrackHeights } from '../../store/trackHeights'
 import { RULER_H } from '../../../../shared/timelineVisuals'
+import { OverviewStrip } from '../OverviewStrip'
 import { OPEN_LOWER_EVENT } from '../../store/lowerPanel'
 import { heightOf, isCompact, laneAtHeights, nextPreset, PRESETS, pruneHeights, setAllPreset, setTrackHeight, setTrackPreset, zoomHeights, type HeightPreset, type TrackHeights } from '../../../../shared/music/trackHeights'
 
@@ -54,6 +55,27 @@ function Playhead({ sr, pps }: { sr: number; pps: number }): React.JSX.Element {
   return <div className="arr-playhead" data-testid="arr-playhead" data-sample={pos} style={{ left: HEADER_W + sampleToPx(pos, sr, pps) }} />
 }
 
+/** Whole-edit overview above the arrangement; its own component so only it re-renders with the 60 Hz playhead. */
+function ArrangementOverview({ section, sr, pps, scrollPx, viewW, endSample, onScrollTo }: { section: MusicSection; sr: number; pps: number; scrollPx: number; viewW: number; endSample: number; onScrollTo: (px: number) => void }): React.JSX.Element {
+  const pos = useMusicPlayhead()
+  const blocks = useMemo(
+    () => section.tracks.flatMap((t, row) => (t.clips ?? []).map((c) => ({ start: c.start / sr, end: (c.start + c.length) / sr, row }))),
+    [section.tracks, sr]
+  )
+  return (
+    <OverviewStrip
+      blocks={blocks}
+      rows={section.tracks.length}
+      total={endSample / sr}
+      scrollSec={scrollPx / pps}
+      viewSec={viewW / pps}
+      playheadSec={pos / sr}
+      onScrollTo={(sec) => onScrollTo(sec * pps)}
+      label="Whole arrangement overview"
+    />
+  )
+}
+
 export function Arrangement({ section }: { section: MusicSection }): React.JSX.Element {
   const sr = section.sampleRate
   const filePath = projectStore.useProjectState().filePath
@@ -77,6 +99,13 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
   const previewRef = useRef<Preview | null>(null)
   const [over, setOver] = useState(false)
   const [note, setNote] = useState('')
+  const [overviewOn, setOverviewOn] = useState(() => {
+    try {
+      return localStorage.getItem('mm.timelineOverview') !== '0'
+    } catch {
+      return true
+    }
+  })
   const loop = useMusicLoop()
   const scroller = useRef<HTMLDivElement>(null)
   const drag = useRef<Drag | null>(null)
@@ -291,6 +320,39 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
           </button>
         </div>
         <span className="arr-hint">Click the ruler to place the playhead · Shift-drag it for a loop · drag clip edges to trim</span>
+      </div>
+      <div className="tl-overview-row">
+        <button
+          type="button"
+          className="tl-overview-toggle"
+          data-testid="arr-overview-toggle"
+          aria-pressed={overviewOn}
+          title={overviewOn ? 'Hide the whole-edit overview' : 'Show the whole-edit overview'}
+          onClick={() => {
+            const next = !overviewOn
+            setOverviewOn(next)
+            try {
+              localStorage.setItem('mm.timelineOverview', next ? '1' : '0')
+            } catch {
+              /* memory only */
+            }
+          }}
+        >
+          Overview
+        </button>
+        {overviewOn && (
+          <ArrangementOverview
+            section={section}
+            sr={sr}
+            pps={pps}
+            scrollPx={scrollPx}
+            viewW={viewW}
+            endSample={endSample}
+            onScrollTo={(px) => {
+              if (scroller.current) scroller.current.scrollLeft = Math.max(0, px)
+            }}
+          />
+        )}
       </div>
       <div
         ref={scroller}
