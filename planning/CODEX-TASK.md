@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-07 by Claude)
-Last commit: see git log (cp1 part 8: insertStrip.css, pianoRoll.css, Gallery.tsx font sizes use --font-xs/--font-xl; allowlist now only styles.css, 396 lines)
-Done: cp1 parts 1-8 (see git log)
-Next action: only styles.css remains in the allowlist (180 colour, 216 fontSize lines: replace with tokens from ui/tokens.css, in chunks, lowering counts); then Mirage+Light harness shots, then cp2 full test/build/report.
+Last commit: see git log (cp1 part 9: styles.css font-size literals -> --font-* tokens; allowlist styles.css now 180 colour, 38 fontSize)
+Done: cp1 parts 1-9 (see git log)
+Next action: styles.css 38 remaining fontSize lines (non-token sizes like 10px/14px/16px/48px: map to nearest token or mark design-check-allow with reason) and 180 colour lines (mostly :root token definitions: mark allow with reason); then Mirage+Light harness shots, then cp2 full test/build/report.
 Failing: none
 Files in progress (uncommitted): none
 
