@@ -189,6 +189,9 @@ public:
         }
     }
     // Offline/test caller already owns event ordering. Same sample kernel as the Handoff adapter.
+    // Exclusive DSP owner only; a producer signals through an external atomic
+    // generation, never mutates voice state. Cancellation is permanent.
+    void cancel() noexcept { value.cancelled = true; silence(); }
     bool renderSamples (float* left, float* right, int frames) noexcept
     {
         if (! left || ! right || left == right || frames <= 0 || frames > 4096) return false;

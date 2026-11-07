@@ -4,6 +4,7 @@
 #error Normal API check must be built without test-only class members
 #endif
 #include "../src/PolySynth.h"
+#include "../src/PolySynthSource.h"
 #include <type_traits>
 template <typename T, typename = void> struct HasSerializedAdapter : std::false_type {};
 template <typename T> struct HasSerializedAdapter<T, std::void_t<decltype (&T::renderTestBlock)>> : std::true_type {};
