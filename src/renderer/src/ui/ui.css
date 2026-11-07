@@ -29,6 +29,27 @@
   background: var(--state-selected);
   border-color: var(--accent);
 }
+.ui-btn.is-selected.ui-tone-warn,
+.ui-btn.is-selected.ui-tone-ok,
+.ui-btn.is-selected.ui-tone-danger {
+  color: var(--accent-fg);
+  border-color: transparent;
+}
+.ui-btn.is-selected.ui-tone-warn {
+  background: var(--warn);
+}
+.ui-btn.is-selected.ui-tone-ok {
+  background: var(--ok);
+}
+.ui-btn.is-selected.ui-tone-danger {
+  background: var(--danger);
+}
+/* The tick is the non-colour cue for a selected toned button. */
+.ui-btn.is-selected[class*='ui-tone-']::after {
+  content: '\2713';
+  font-size: var(--font-xs);
+  margin-left: var(--space-1);
+}
 .ui-btn:disabled {
   opacity: var(--state-disabled-opacity);
   cursor: default;

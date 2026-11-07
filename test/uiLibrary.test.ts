@@ -48,6 +48,13 @@ test('Tabs: tablist/tab roles, selected tab is the only tab stop, segmented vari
   assert.match(html(h(SegmentedControl, { label: 'Mode', items, value: 'a', onChange: () => {} })), /ui-tabs-segmented/)
 })
 
+test('Button tone: only applies when selected, keeps aria-pressed', () => {
+  const on = html(h(Button, { selected: true, tone: 'warn' }, 'M'))
+  assert.match(on, /ui-tone-warn/)
+  assert.match(on, /aria-pressed="true"/)
+  assert.doesNotMatch(html(h(Button, { selected: false, tone: 'warn' }, 'M')), /ui-tone-/)
+})
+
 test('Tabs: testId, controls, trailing slot outside the tablist, null value keeps first tab reachable', () => {
   const items = [{ id: 'a', label: 'A', testId: 't-a', controls: 'panel-a' }, { id: 'b', label: 'B', testId: 't-b' }]
   const m = html(h(Tabs, { label: 'L', items, value: null, onChange: () => {}, trailing: h('button', { id: 'collapse' }, 'x'), className: 'mine' }))

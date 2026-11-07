@@ -3,6 +3,7 @@ import {
   dbLabel, dbToFader, faderToDb, meterFill, meterReading, meterZone, panLabel, sliderKey, toggleStrip,
   type MeterKind, type StripState, type StripToggle
 } from '../../../../shared/musicUi'
+import { Button } from '../../ui'
 import { dragBegin, dragMove, nudgeFrac, type DragState, type PointerKind, type PointerSample } from '../../../../shared/mixerFeel'
 
 /** Themed level meter (peak, RMS or LUFS). Values are dB; the reading is also text for assistive tech. */
@@ -129,14 +130,16 @@ const TOGGLE_TEXT:Record<StripToggle, { short: string; name: string }> = {
   arm: { short: 'R', name: 'Record arm' }
 }
 
+const TOGGLE_TONE: Record<StripToggle, 'warn' | 'ok' | 'danger'> = { mute: 'warn', solo: 'ok', arm: 'danger' }
+
 /** Mute / solo / arm buttons: real toggle buttons, state in aria-pressed (not colour alone). */
 export function StripButtons(p: { state: StripState; label: string; onChange: (s: StripState) => void; only?: StripToggle[] }): React.JSX.Element {
   return (
     <div className="mu-toggles" role="group" aria-label={`${p.label} controls`}>
       {(p.only ?? (['mute', 'solo', 'arm'] as StripToggle[])).map((k) => (
-        <button key={k} type="button" className={`mu-toggle t-${k}${p.state[k] ? ' on' : ''}`} aria-pressed={p.state[k]} title={`${TOGGLE_TEXT[k].name} ${p.label}`} aria-label={`${TOGGLE_TEXT[k].name} ${p.label}`} onClick={() => p.onChange(toggleStrip(p.state, k))}>
+        <Button key={k} className={`mu-toggle t-${k}`} selected={p.state[k]} tone={TOGGLE_TONE[k]} title={`${TOGGLE_TEXT[k].name} ${p.label}`} aria-label={`${TOGGLE_TEXT[k].name} ${p.label}`} onClick={() => p.onChange(toggleStrip(p.state, k))}>
           {TOGGLE_TEXT[k].short}
-        </button>
+        </Button>
       ))}
     </div>
   )

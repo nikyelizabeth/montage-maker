@@ -11,15 +11,17 @@ type Base = Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, 'children'> & {
   error?: boolean
   /** Toggled-on look for buttons that act as toggles; also sets aria-pressed. */
   selected?: boolean
+  /** Colour of the selected state: warn (mute), ok (solo), danger (arm). Default is the accent. */
+  tone?: 'warn' | 'ok' | 'danger'
   shortcut?: string
 }
 
 /** One button for the whole app: states hover, active, focus-visible, selected, disabled, loading and error come from ui.css. */
 export const Button = forwardRef<HTMLButtonElement, Base & { children?: React.ReactNode }>(function Button(
-  { kind = 'secondary', loading, error, selected, shortcut, className, disabled, title, children, type = 'button', ...rest },
+  { kind = 'secondary', loading, error, selected, tone, shortcut, className, disabled, title, children, type = 'button', ...rest },
   ref
 ) {
-  const cls = ['ui-btn', `ui-btn-${kind}`, selected ? 'is-selected' : '', loading ? 'is-loading' : '', error ? 'is-error' : '', className ?? '']
+  const cls = ['ui-btn', `ui-btn-${kind}`, selected ? 'is-selected' : '', selected && tone ? `ui-tone-${tone}` : '', loading ? 'is-loading' : '', error ? 'is-error' : '', className ?? '']
     .filter(Boolean)
     .join(' ')
   return (
