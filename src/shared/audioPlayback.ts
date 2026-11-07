@@ -79,6 +79,7 @@ export function sectionToGraph(section: MusicSection, handleOf: (key: string) =>
       id: t.id,
       gain: dbToGain(t.gainDb),
       pan: t.pan,
+      ...(t.inputTrimDb !== undefined && t.inputTrimDb !== 0 ? { trim: dbToGain(t.inputTrimDb) } : {}),
       mute: !audible,
       solo: false,
       ...(to !== MASTER_OUTPUT ? { outputTo: to } : {}),

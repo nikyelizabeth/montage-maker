@@ -7,7 +7,7 @@ import { isBackendId, validateChoice, type BackendId, type DeviceChoice } from '
 import { MAX_INSERTS, MAX_INSERT_PARAMS } from './audioInserts'
 import { validMidiBatch, type MidiWireEvent } from './audioMidi'
 import { validMidiDeviceId, validMidiInputIds } from './midiDevices'
-import { MAX_GAIN, MAX_SAMPLE, isValidId, validateGraphDescription, type GraphDescription } from './audioGraph'
+import { MAX_GAIN, MAX_TRIM, MAX_SAMPLE, isValidId, validateGraphDescription, type GraphDescription } from './audioGraph'
 
 const SAMPLE_RATES: readonly number[] = [44100, 48000, 88200, 96000]
 
@@ -68,7 +68,7 @@ export type AudioRequest =
   // Real-time engine (DAW-B3)
   | { type: 'setGraph'; id: number; graph: GraphDescription }
   | ({ type: 'transport'; id: number } & TransportAction)
-  | { type: 'setTrack'; id: number; track: string; gain?: number; pan?: number; mute?: boolean; solo?: boolean }
+  | { type: 'setTrack'; id: number; track: string; gain?: number; pan?: number; trim?: number; mute?: boolean; solo?: boolean }
   | { type: 'setMaster'; id: number; gain: number }
   /** DAW-C8: one insert position of a track chain (`track` = a graph track id, or "@master"). `kind` 0 empties the position. */
   | { type: 'setInsert'; id: number; track: string; pos: number; kind: number; bypass: boolean; mix: number; params: number[] }
@@ -362,7 +362,7 @@ const REQUEST_FIELDS: Record<string, readonly string[]> = {
   debugUnplug: ['plugged'],
   setGraph: ['graph'],
   transport: ['action', 'position', 'atSample', 'start', 'end', 'enabled'],
-  setTrack: ['track', 'gain', 'pan', 'mute', 'solo'],
+  setTrack: ['track', 'gain', 'pan', 'trim', 'mute', 'solo'],
   setMaster: ['gain'],
   setInsert: ['track', 'pos', 'kind', 'bypass', 'mix', 'params'],
   getEngineState: [],
@@ -474,9 +474,10 @@ function validateEngineRequest(m: Record<string, unknown>): { ok: false; error: 
       if (!isValidId(m['track'])) return bad('bad track id')
       if (m['gain'] !== undefined && !num(m['gain'], 0, MAX_GAIN)) return bad('gain out of range')
       if (m['pan'] !== undefined && !num(m['pan'], -1, 1)) return bad('pan out of range')
+      if (m['trim'] !== undefined && !num(m['trim'], 0, MAX_TRIM)) return bad('trim out of range')
       if (m['mute'] !== undefined && typeof m['mute'] !== 'boolean') return bad('bad mute flag')
       if (m['solo'] !== undefined && typeof m['solo'] !== 'boolean') return bad('bad solo flag')
-      return ['gain', 'pan', 'mute', 'solo'].some((k) => m[k] !== undefined) ? null : bad('nothing to change')
+      return ['gain', 'pan', 'trim', 'mute', 'solo'].some((k) => m[k] !== undefined) ? null : bad('nothing to change')
     }
     case 'transport': {
       const a = m['action']

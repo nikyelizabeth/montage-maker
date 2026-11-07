@@ -115,7 +115,15 @@ export const PanKnob = (p: { pan: number; label: string; onChange: (pan: number)
   <Slider value={p.pan} min={-1} max={1} step={0.02} reset={0} label={`${p.label} pan`} text={panLabel(p.pan)} onChange={(v) => p.onChange(v)} onEnd={p.onEnd} />
 )
 
-const TOGGLE_TEXT: Record<StripToggle, { short: string; name: string }> = {
+/** MX-1b2 input trim (before the inserts), -24..+24 dB. Same slider rules as the fader: double-click 0 dB, Ctrl/Cmd fine, wheel. */
+export const TrimKnob = (p: { db: number; label: string; onChange: (db: number) => void; onEnd?: () => void }): React.JSX.Element => (
+  <Slider
+    value={p.db} min={-24} max={24} step={0.5} reset={0} label={`${p.label} input trim`} text={`${p.db > 0 ? '+' : ''}${p.db.toFixed(1)} dB`}
+    onChange={(v) => p.onChange(Math.round(Math.max(-24, Math.min(24, v)) * 10) / 10)} onEnd={p.onEnd}
+  />
+)
+
+const TOGGLE_TEXT:Record<StripToggle, { short: string; name: string }> = {
   mute: { short: 'M', name: 'Mute' },
   solo: { short: 'S', name: 'Solo' },
   arm: { short: 'R', name: 'Record arm' }

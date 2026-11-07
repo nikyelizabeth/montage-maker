@@ -942,6 +942,55 @@ static void testTrackMeters()
     }
 }
 
+// ---- MX-1b2 cp1: input trim sits before the inserts ----
+static void testInputTrim()
+{
+    std::printf ("MX-1b2 cp1: input trim is applied before the insert chain (within 0.1 dB), 0 dB is bit-exact\n");
+    using mmdsp::FxType;
+    const float amp = 0.05f, trimGain = 3.98107f; // +12 dB
+    auto compressor = [] {
+        InsertSpec s; s.type = (uint8_t) FxType::Compressor; s.mix = 1.0f;
+        mmdsp::defaultParams (FxType::Compressor, s.p.data()); s.p[0] = -30.0f; s.p[1] = 4.0f; // threshold -30 dB, ratio 4: clearly non-linear here
+        return s;
+    };
+    auto render = [&] (float srcAmp, float trim, int block, bool liveTrim) {
+        GraphSpec g; g.master = 1.0f;
+        TrackSpec t = track ("a", 1.0f, -0.3f, { sine (0, 96000, 440.0f, srcAmp) });
+        if (! liveTrim) t.trim = trim;
+        g.tracks.push_back (t);
+        Engine e; e.setSampleRate (48000.0); Controller c (e);
+        CHECK (c.setGraph (g).empty(), "trim graph");
+        CHECK (c.setInsert ("a", 0, compressor()).empty(), "compressor insert");
+        if (liveTrim) { ParamUpdate u; u.trim = trim; CHECK (c.setTrack ("a", u).empty(), "live trim accepted"); }
+        e.slot (0).snap.store (true);
+        c.play (0);
+        return renderAll (e, 48000, block);
+    };
+    auto peak = [] (const Out& o) { double p = 0; for (size_t i = 24000; i < o.l.size(); ++i) p = std::max (p, (double) std::fabs (o.l[i])); return p; };
+    for (int block : { 64, 480, 1024 })
+    {
+        const Out trimmed = render (amp, trimGain, block, false);      // quiet source, +12 dB trim, then the compressor
+        const Out prescaled = render (amp * trimGain, 1.0f, block, false); // loud source, no trim, then the same compressor
+        const Out postOnly = render (amp, 1.0f, block, false);          // no trim at all
+        const double a = dbOf (peak (trimmed)), b = dbOf (peak (prescaled)), c0 = dbOf (peak (postOnly));
+        std::printf ("  block %4d: trim-then-insert %.2f dB, pre-scaled source %.2f dB, untrimmed %.2f dB\n", block, a, b, c0);
+        CHECK (std::fabs (a - b) < 0.1, "trim acts before the inserts: same as scaling the source");
+        CHECK (std::fabs ((a - c0) - 12.0) > 0.5, "the compressor really is non-linear here (a post-insert gain would add exactly 12 dB)");
+        const Out live = render (amp, trimGain, block, true);
+        CHECK (std::fabs (dbOf (peak (live)) - a) < 0.1, "a live trim update reaches the same level");
+    }
+    {
+        const Out base = render (amp, 1.0f, 480, false);
+        const Out live = render (amp, 1.0f, 480, true);
+        CHECK (same (base, live), "trim 0 dB is bit-exact with no trim");
+    }
+    {
+        GraphSpec g; TrackSpec t = track ("a", 1.0f, 0.0f, {}); t.trim = 16.5f; g.tracks.push_back (t);
+        Engine e; e.setSampleRate (48000.0); Controller c (e);
+        CHECK (c.setGraph (g).size() > 0, "trim above +24 dB refused");
+    }
+}
+
 int main (int argc, char** argv)
 {
     if (argc >= 3 && std::string (argv[1]) == "soak") { soak (std::atoi (argv[2])); return 0; }
@@ -968,6 +1017,7 @@ int main (int argc, char** argv)
     testBadOutputGuard();
     testNullTests();
     testTrackMeters();
+    testInputTrim();
     std::printf (gFailed == 0 ? "ALL PASSED\n" : "%d FAILED\n", gFailed);
     return gFailed == 0 ? 0 : 1;
 }

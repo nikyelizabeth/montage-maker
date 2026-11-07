@@ -47,6 +47,7 @@ constexpr int kCrossfadeSamples = 128; // graph swap rule: linear crossfade old 
 constexpr int kSlewSamples = 256;      // gain/pan changes glide at 1/256 per sample (no zipper noise, block independent)
 constexpr int64_t kMaxSample = (int64_t) 1 << 40;
 constexpr float kMaxGain = 4.0f;       // +12 dB
+constexpr float kMaxTrim = 15.9f;      // +24 dB (MX-1b2 input trim, linear)
 
 enum class Source : uint8_t { Sine, Click, Dc, Audio };
 
@@ -267,7 +268,7 @@ struct Graph
 
 struct ParamSlot
 {
-    std::atomic<float> gain { 1.0f }, pan { 0.0f };
+    std::atomic<float> gain { 1.0f }, pan { 0.0f }, trim { 1.0f }; // trim: linear input gain before the inserts (MX-1b2)
     std::atomic<bool> mute { false }, solo { false };
     std::atomic<bool> snap { true }; // new tenant: the smoothed state jumps to the target instead of gliding
     // MX-1 cp1 meters: one record per block (post-fader peak, sum of squares, frames) in a single-producer single-consumer ring.
@@ -541,11 +542,11 @@ public:
 private:
     struct SlotState
     {
-        float gain = 0.0f, pan = 0.0f, pl = 0.70710678f, pr = 0.70710678f;
+        float gain = 0.0f, pan = 0.0f, pl = 0.70710678f, pr = 0.70710678f, trim = 1.0f;
     };
     struct Targets
     {
-        float gain[kMaxTracks], pan[kMaxTracks];
+        float gain[kMaxTracks], pan[kMaxTracks], trim[kMaxTracks];
         bool audible[kMaxTracks];
     };
 
@@ -709,6 +710,7 @@ private:
             t.audible[i] = audible;
             t.gain[i] = audible ? std::clamp (s.gain.load (std::memory_order_relaxed), 0.0f, kMaxGain) : 0.0f;
             t.pan[i] = std::clamp (s.pan.load (std::memory_order_relaxed), -1.0f, 1.0f);
+            t.trim[i] = std::clamp (s.trim.load (std::memory_order_relaxed), 0.0f, kMaxTrim);
         }
     }
 
@@ -874,6 +876,23 @@ private:
             }
             auto& s = st[(size_t) tr.slot];
             const float tgG = tg.gain[tr.slot], tgP = tg.pan[tr.slot];
+            // MX-1b2 input trim: the track's own sources (instrument, MIDI, audio clips) are scaled before pan and the insert chain.
+            // A trim of exactly 1 (0 dB, the default) skips this block, so untrimmed graphs stay bit-exact. No allocation, no waiting.
+            if (s.trim != 1.0f || tg.trim[tr.slot] != 1.0f)
+            {
+                const float tgT = tg.trim[tr.slot];
+                for (int i = 0; i < n; ++i)
+                {
+                    if (s.trim != tgT)
+                    {
+                        const float d = tgT - s.trim;
+                        const float ts = step * 4.0f; // trim spans up to 16x: a proportionally larger slew step
+                        s.trim = d > ts ? s.trim + ts : (d < -ts ? s.trim - ts : tgT);
+                    }
+                    mono[i] *= s.trim;
+                    if (stereo) { sl[i] *= s.trim; sr[i] *= s.trim; }
+                }
+            }
             MeterScope meter { *this, tr.slot, n, useInserts, {} }; // MX-1 cp1: post-fader level, published when the track is done
             if (tr.routed)
             {
@@ -1019,6 +1038,7 @@ private:
             auto& st = state[(size_t) i];
             st.gain = tg.gain[i];
             st.pan = tg.pan[i];
+            st.trim = tg.trim[i];
             panGains (st.pan, st.pl, st.pr);
         }
     }
@@ -1037,6 +1057,7 @@ private:
             {
                 state[(size_t) i].gain = tg.gain[i];
                 state[(size_t) i].pan = tg.pan[i];
+                state[(size_t) i].trim = tg.trim[i];
                 panGains (state[(size_t) i].pan, state[(size_t) i].pl, state[(size_t) i].pr);
             }
         if (playing)
@@ -1148,7 +1169,7 @@ struct TrackSpec
     float folderGain = 1.0f; // product of the folder ancestors' gains
     std::vector<SendSpec> sends;
     std::string id;
-    float gain = 1.0f, pan = 0.0f;
+    float gain = 1.0f, pan = 0.0f, trim = 1.0f; // trim: linear, 0..kMaxTrim (MX-1b2)
     bool mute = false, solo = false;
     std::vector<Clip> clips;
     std::shared_ptr<MonoSource> instrument; // opt-in only; never shared across Engines/offline renders
@@ -1162,7 +1183,7 @@ struct GraphSpec
 
 struct ParamUpdate
 {
-    std::optional<float> gain, pan;
+    std::optional<float> gain, pan, trim;
     std::optional<bool> mute, solo;
 };
 
@@ -1201,6 +1222,7 @@ public:
             for (size_t j = 0; j < i; ++j)
                 if (spec.tracks[j].id == t.id) return "duplicate track id";
             if (! (t.gain >= 0.0f && t.gain <= kMaxGain)) return "gain out of range";
+            if (! (t.trim >= 0.0f && t.trim <= kMaxTrim)) return "trim out of range";
             if (! (t.pan >= -1.0f && t.pan <= 1.0f)) return "pan out of range";
             if (t.clips.size() > (size_t) kMaxClipsPerTrack) return "too many clips on a track";
             clips += t.clips.size();
@@ -1342,9 +1364,11 @@ public:
         if (s < 0) return "unknown track";
         if (u.gain && ! (*u.gain >= 0.0f && *u.gain <= kMaxGain)) return "gain out of range";
         if (u.pan && ! (*u.pan >= -1.0f && *u.pan <= 1.0f)) return "pan out of range";
+        if (u.trim && ! (*u.trim >= 0.0f && *u.trim <= kMaxTrim)) return "trim out of range";
         auto& p = engine.slot (s);
         if (u.gain) p.gain.store (*u.gain);
         if (u.pan) p.pan.store (*u.pan);
+        if (u.trim) p.trim.store (*u.trim);
         if (u.mute) p.mute.store (*u.mute);
         if (u.solo) p.solo.store (*u.solo);
         return {};
@@ -1456,6 +1480,7 @@ private:
         auto& p = engine.slot (slot);
         p.gain.store (t.gain);
         p.pan.store (t.pan);
+        p.trim.store (t.trim);
         p.mute.store (t.mute);
         p.solo.store (t.solo);
         if (fresh) p.snap.store (true);

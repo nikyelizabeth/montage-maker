@@ -296,6 +296,8 @@ h3:first-child {
 .mixer.narrow .mx-strip { min-width: 56px; padding: 4px 2px; }
 .mixer.narrow .mx-style, .mixer.narrow .mx-type { display: none; }
 .mixer.narrow .mx-name { font-size: 11px; max-width: 56px; overflow: hidden; text-overflow: ellipsis; }
+.mx-trim { display: flex; flex-direction: column; align-items: stretch; gap: 2px; width: 100%; }
+.mx-trim-label { font-size: 11px; text-align: center; color: var(--muted); }
 .mx-strip { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 84px; padding: 6px; }
 .mx-strip .mu-slider.v { height: var(--mx-fader-h, 140px); }
 .mx-height { display: inline-flex; align-items: center; gap: 4px; }

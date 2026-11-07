@@ -65,7 +65,7 @@ export class AudioEngineSession {
     return r
   }
 
-  async setTrack(track: string, change: { gain?: number; pan?: number; mute?: boolean; solo?: boolean }): Promise<AudioReply> {
+  async setTrack(track: string, change: { gain?: number; pan?: number; trim?: number; mute?: boolean; solo?: boolean }): Promise<AudioReply> {
     const r = this.ready() ? await this.service.request({ type: 'setTrack', track, ...change }) : fail('engine not ready')
     // The remembered graph follows the levels so a rebuild plays what the user last set, even if the service was down.
     const t = this.graph?.tracks.find((x: GraphTrack) => x.id === track)

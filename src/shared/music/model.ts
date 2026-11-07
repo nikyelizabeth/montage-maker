@@ -85,6 +85,8 @@ export interface MusicTrack {
   parent?: string | null
   /** DAW-C7: polarity (phase) inverted. */
   invert?: boolean
+  /** MX-1b2: input trim in dB before the inserts, -24..+24 (absent = 0). */
+  inputTrimDb?: number
   /** MX-1c: strip and header colour, `#rrggbb` (absent: the default). */
   color?: string
   /** MX-1c: strip and header icon id from `TRACK_ICONS` (absent: none). */
@@ -170,6 +172,9 @@ class Invalid extends Error {}
 const bad = (m: string): never => {
   throw new Invalid(m)
 }
+/** MX-1b2 input trim range in dB. */
+export const MAX_TRIM_DB = 24
+const isTrimDb = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= -MAX_TRIM_DB && v <= MAX_TRIM_DB
 const isDb = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= MIN_GAIN_DB && v <= MAX_GAIN_DB
 const isName = (v: unknown): v is string => typeof v === 'string' && v.length <= MUSIC_CAPS.nameLength
 
@@ -281,6 +286,7 @@ function validateSection(s: Record<string, unknown>): MusicSection {
     if (!isDb(tr.gainDb)) bad(`track ${String(tr.id)}: gain out of range`)
     if (typeof tr.pan !== 'number' || !(tr.pan >= -1 && tr.pan <= 1)) bad(`track ${String(tr.id)}: pan out of range`)
     if (typeof tr.mute !== 'boolean' || typeof tr.solo !== 'boolean') bad(`track ${String(tr.id)}: mute/solo must be true or false`)
+    if (tr.inputTrimDb !== undefined && !isTrimDb(tr.inputTrimDb)) bad(`track ${String(tr.id)}: input trim out of range`)
     if (tr.clips !== undefined) {
       if (!Array.isArray(tr.clips)) bad(`track ${String(tr.id)}: clips is not a list`)
       clipCount += (tr.clips as unknown[]).length
@@ -475,7 +481,7 @@ export type MusicCommand =
   | { op: 'removeTrack'; id: string }
   | { op: 'renameTrack'; id: string; name: string }
   | { op: 'reorderTrack'; id: string; to: number }
-  | { op: 'setTrack'; id: string; gainDb?: number; pan?: number; mute?: boolean; solo?: boolean; invert?: boolean; color?: string | null; icon?: string | null }
+  | { op: 'setTrack'; id: string; gainDb?: number; pan?: number; inputTrimDb?: number; mute?: boolean; solo?: boolean; invert?: boolean; color?: string | null; icon?: string | null }
   /** DAW-D9: sets the instrument preset of a midi/instrument/drum track; `null` removes it. Other track types are refused. */
   | { op: 'setInstrument'; id: string; instrument: MusicInstrument | null; sources?: MusicSource[] }
   /** DAW-C7: puts a track in a folder or group bus (`null`: top level). No loops. */
@@ -664,9 +670,13 @@ function run(s: MusicSection, cmd: MusicCommand): MusicSection | Refusal {
       // MX-1c: colour and icon are validated; null clears them.
       if (typeof cmd.color === 'string' && !/^#[0-9a-fA-F]{6}$/.test(cmd.color)) return no('colour must be #rrggbb')
       if (typeof cmd.icon === 'string' && !TRACK_ICON_IDS.includes(cmd.icon)) return no('unknown track icon')
-      const { color: _c, icon: _i, ...plain } = defined
+      if (cmd.inputTrimDb !== undefined && !isTrimDb(cmd.inputTrimDb)) return no('input trim out of range (-24 to +24 dB)')
+      const { color: _c, icon: _i, inputTrimDb: _t, ...plain } = defined
       return mapTrack(s, cmd.id, (x) => {
         const out: MusicTrack = { ...x, ...plain }
+        // 0 dB is the default and is not stored.
+        if (cmd.inputTrimDb === 0) delete out.inputTrimDb
+        else if (cmd.inputTrimDb !== undefined) out.inputTrimDb = cmd.inputTrimDb
         if (cmd.color === null) delete out.color
         else if (cmd.color !== undefined) out.color = cmd.color
         if (cmd.icon === null) delete out.icon

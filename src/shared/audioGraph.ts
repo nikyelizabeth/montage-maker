@@ -12,6 +12,8 @@ export const MAX_TRACKS = 64
 export const MAX_CLIPS_PER_TRACK = 256
 export const MAX_CLIPS_TOTAL = 2048
 export const MAX_GAIN = 4
+/** MX-1b2: input trim is linear, +24 dB at most (matches native kMaxTrim 15.9). */
+export const MAX_TRIM = 15.9
 /** Samples: keeps every position an exact integer in a double and inside the engine's int64. */
 export const MAX_SAMPLE = 2 ** 40
 export const MAX_ID_LENGTH = 128
@@ -44,6 +46,8 @@ export interface GraphTrack {
   id: string
   gain?: number
   pan?: number
+  /** MX-1b2: linear input gain before the inserts; absent = 1 (0 dB). */
+  trim?: number
   mute?: boolean
   solo?: boolean
   clips?: GraphClip[]
@@ -78,7 +82,7 @@ export function validateGraphDescription(v: unknown): Checked<GraphDescription> 
   const seen = new Set<string>()
   let total = 0
   for (const t of tracks) {
-    if (!isPlain(t) || !onlyKeys(t, ['id', 'gain', 'pan', 'mute', 'solo', 'clips', 'outputTo', 'noOutput', 'invert', 'folderGain', 'sends'])) return bad('bad track')
+    if (!isPlain(t) || !onlyKeys(t, ['id', 'gain', 'pan', 'trim', 'mute', 'solo', 'clips', 'outputTo', 'noOutput', 'invert', 'folderGain', 'sends'])) return bad('bad track')
     if (!isValidId(t['id'])) return bad('bad track id')
     if (seen.has(t['id'])) return bad('duplicate track id')
     seen.add(t['id'])
@@ -96,6 +100,7 @@ export function validateGraphDescription(v: unknown): Checked<GraphDescription> 
     }
     if (t['gain'] !== undefined && !inRange(t['gain'], 0, MAX_GAIN)) return bad('gain out of range')
     if (t['pan'] !== undefined && !inRange(t['pan'], -1, 1)) return bad('pan out of range')
+    if (t['trim'] !== undefined && !inRange(t['trim'], 0, MAX_TRIM)) return bad('trim out of range')
     if (t['mute'] !== undefined && typeof t['mute'] !== 'boolean') return bad('bad mute flag')
     if (t['solo'] !== undefined && typeof t['solo'] !== 'boolean') return bad('bad solo flag')
     const clips = t['clips']
@@ -130,7 +135,7 @@ export function validateGraphDescription(v: unknown): Checked<GraphDescription> 
 
 export interface MusicClipInput { id: string; startSample: number; lengthSamples: number; source: ClipSource }
 export interface MusicTrackInput {
-  id: string; gain?: number; pan?: number; mute?: boolean; solo?: boolean; clips: MusicClipInput[]
+  id: string; gain?: number; pan?: number; trim?: number; mute?: boolean; solo?: boolean; clips: MusicClipInput[]
   /** Routing (DAW-CARRY-2b), passed through unchanged; absent fields keep the graph byte-equal to an unrouted one. */
   outputTo?: string; noOutput?: boolean; invert?: boolean; folderGain?: number; sends?: GraphSend[]
 }
@@ -152,6 +157,7 @@ export function buildGraphDescription(section: MusicSectionInput): Checked<Graph
     mute: t.mute === true,
     solo: t.solo === true,
     ...(t.outputTo !== undefined ? { outputTo: t.outputTo } : {}),
+    ...(t.trim !== undefined && r6(t.trim) !== 1 ? { trim: r6(t.trim) } : {}),
     ...(t.noOutput ? { noOutput: true } : {}),
     ...(t.invert ? { invert: true } : {}),
     ...(t.folderGain !== undefined ? { folderGain: r6(t.folderGain) } : {}),
@@ -191,6 +197,7 @@ export function serializeGraph(g: GraphDescription): string {
   // Routing keys are written only when present, so a graph without routing serialises exactly as before.
   const track = (t: GraphTrack): Record<string, unknown> => ({
     id: t.id, gain: t.gain, pan: t.pan, mute: t.mute, solo: t.solo, clips: (t.clips ?? []).map(clip),
+    ...(t.trim !== undefined ? { trim: t.trim } : {}),
     ...(t.outputTo !== undefined ? { outputTo: t.outputTo } : {}),
     ...(t.noOutput !== undefined ? { noOutput: t.noOutput } : {}),
     ...(t.invert !== undefined ? { invert: t.invert } : {}),

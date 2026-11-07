@@ -238,7 +238,7 @@ bool parseGraph (const juce::var& v, mmrt::GraphSpec& out, juce::String& error)
     for (int i = 0; i < tracks.size(); ++i)
     {
         auto* t = tracks[i].getDynamicObject();
-        if (t == nullptr || ! onlyFields (t, "id,gain,pan,mute,solo,clips,outputTo,noOutput,invert,folderGain,sends")) { error = "bad track"; return false; }
+        if (t == nullptr || ! onlyFields (t, "id,gain,pan,trim,mute,solo,clips,outputTo,noOutput,invert,folderGain,sends")) { error = "bad track"; return false; }
         mmrt::TrackSpec ts;
         if (! validId (t->getProperty ("id"))) { error = "bad track id"; return false; }
         ts.id = t->getProperty ("id").toString().toStdString();
@@ -247,6 +247,7 @@ bool parseGraph (const juce::var& v, mmrt::GraphSpec& out, juce::String& error)
         double d = 0;
         if (t->hasProperty ("gain")) { if (! numIn (t->getProperty ("gain"), 0.0, mmrt::kMaxGain, d)) { error = "gain out of range"; return false; } ts.gain = (float) d; }
         if (t->hasProperty ("pan")) { if (! numIn (t->getProperty ("pan"), -1.0, 1.0, d)) { error = "pan out of range"; return false; } ts.pan = (float) d; }
+        if (t->hasProperty ("trim")) { if (! numIn (t->getProperty ("trim"), 0.0, mmrt::kMaxTrim, d)) { error = "trim out of range"; return false; } ts.trim = (float) d; }
         if (t->hasProperty ("mute")) { if (! t->getProperty ("mute").isBool()) { error = "bad mute flag"; return false; } ts.mute = (bool) t->getProperty ("mute"); }
         if (t->hasProperty ("solo")) { if (! t->getProperty ("solo").isBool()) { error = "bad solo flag"; return false; } ts.solo = (bool) t->getProperty ("solo"); }
         // DAW-CARRY-2b routing; the engine validates targets and mix order (setGraph).
@@ -404,7 +405,7 @@ const char* fieldsFor (const juce::String& t)
     if (t == "debugUnplug") return "plugged";
     if (t == "setGraph") return "graph";
     if (t == "transport") return "action,position,atSample,start,end,enabled";
-    if (t == "setTrack") return "track,gain,pan,mute,solo";
+    if (t == "setTrack") return "track,gain,pan,trim,mute,solo";
     if (t == "setMaster") return "gain";
     if (t == "setInsert") return "track,pos,kind,bypass,mix,params";
     if (t == "renderBlocks") return "sampleRate,frames,blockSize";
@@ -719,7 +720,8 @@ bool validateEngineRequest (juce::DynamicObject* obj, const juce::String& t, Req
         if (obj->hasProperty ("pan")) { if (! numIn (obj->getProperty ("pan"), -1.0, 1.0, d)) { error = "pan out of range"; return false; } out.update.pan = (float) d; }
         if (obj->hasProperty ("mute")) { if (! obj->getProperty ("mute").isBool()) { error = "bad mute flag"; return false; } out.update.mute = (bool) obj->getProperty ("mute"); }
         if (obj->hasProperty ("solo")) { if (! obj->getProperty ("solo").isBool()) { error = "bad solo flag"; return false; } out.update.solo = (bool) obj->getProperty ("solo"); }
-        if (! out.update.gain && ! out.update.pan && ! out.update.mute && ! out.update.solo) { error = "nothing to change"; return false; }
+        if (obj->hasProperty ("trim")) { if (! numIn (obj->getProperty ("trim"), 0.0, mmrt::kMaxTrim, d)) { error = "trim out of range"; return false; } out.update.trim = (float) d; }
+        if (! out.update.gain && ! out.update.pan && ! out.update.trim && ! out.update.mute && ! out.update.solo) { error = "nothing to change"; return false; }
         return true;
     }
     if (t == "transport")

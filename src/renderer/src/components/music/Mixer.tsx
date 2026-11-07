@@ -12,7 +12,7 @@ import { musicCommand } from '../../store/musicEdits'
 import { pickStrip, useMixerSelection } from '../../store/mixerSelection'
 import { resetStripClip, useStripLevel } from '../../store/trackMeters'
 import { RecordInputs } from './RecordInputs'
-import { Fader, LevelMeter, PanKnob } from './Strip'
+import { Fader, LevelMeter, PanKnob, TrimKnob } from './Strip'
 
 /**
  * Mixer of the Music Studio (DAW-B9c), docked inside the Music workspace: one strip per audio track (fader, pan, mute, solo) and
@@ -199,6 +199,7 @@ function TrackStrip({ section, track, ordinal, db, selected, folded, onFader, on
   const rec = useRecStrips()
   const arm = track.type === 'audio' ? stripArm(ordinal, rec.available ? { available: true, deviceInputs: rec.status?.deviceInputs ?? 0, tracks: rec.status?.tracks ?? [] } : null) : null
   const [pan, setPan, endPan] = useGesture(track.pan, (v) => musicCommand({ op: 'setTrack', id: track.id, pan: Math.max(-1, Math.min(1, v)) }))
+  const [trim, setTrim, endTrim] = useGesture(track.inputTrimDb ?? 0, (v) => musicCommand({ op: 'setTrack', id: track.id, inputTrimDb: v }))
   const [editing, setEditing] = useState(false)
   const nameDone = useRef(false)
   const commitName = (raw: string): void => {
@@ -210,6 +211,7 @@ function TrackStrip({ section, track, ordinal, db, selected, folded, onFader, on
   }
   const end = (): void => {
     endPan()
+    endTrim()
     onFaderEnd()
   }
   const outTo = track.output?.to ?? MASTER_OUTPUT
@@ -278,6 +280,12 @@ function TrackStrip({ section, track, ordinal, db, selected, folded, onFader, on
       </details>}
       {TYPE_LABEL[track.type] ? <span className="mx-type">{TYPE_LABEL[track.type]}</span> : null}
       <button type="button" className="btn mx-hide" data-testid="mixer-hide" aria-label={`Hide ${track.name} strip`} title="Hide this strip (the track keeps playing)" onClick={() => toggleStripHidden(track.id)}>Hide</button>
+      {track.type === 'audio' ? (
+        <div className="mx-trim" data-testid="mixer-trim">
+          <span className="mx-trim-label">Trim {trim > 0 ? '+' : ''}{trim.toFixed(1)} dB</span>
+          <TrimKnob db={trim} label={track.name} onChange={setTrim} onEnd={endTrim} />
+        </div>
+      ) : null}
       <PanKnob pan={pan} label={track.name} onChange={setPan} onEnd={endPan} />
       <div className="mu-fader-row">
         <Fader db={db} label={track.name} onChange={onFader} onEnd={onFaderEnd} />
