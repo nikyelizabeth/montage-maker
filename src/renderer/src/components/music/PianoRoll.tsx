@@ -9,6 +9,7 @@ import { getDocumentSerial, onDocumentBoundary } from '../../store/project'
 import './pianoRoll.css'
 import { MidiControllers } from './MidiControllers'
 import { InstrumentPicker } from './InstrumentPicker'
+import { SamplerEditor } from './SamplerEditor'
 import { InstrumentFreeze } from './InstrumentFreeze'
 import { NoteTransformPanel } from './NoteTransformPanel'
 import { ScalePadPanel, type ScaleLock } from './ScalePadPanel'
@@ -132,7 +133,7 @@ export function PianoRoll({ section }: { section: MusicSection }): React.JSX.Ele
     <div className="arr-toolbar">
       <h3>Piano roll</h3><button onClick={create} data-testid="midi-new-clip">New MIDI clip</button>
       {section.tracks.filter(t => t.type === 'midi' && !clips.some(c => c.trackId === t.id)).map(t => <button key={t.id} data-testid="midi-remove-empty-track" onClick={() => { const error = musicCommand({op:'removeEmptyMidiTrack',id:t.id}); if(error)setProblem(error) }}>Remove empty MIDI track: {t.name}</button>)}
-      {clip && (() => { const t = section.tracks.find(x => x.id === clip.trackId); return t ? <><InstrumentPicker key={t.id} track={t} onError={setProblem} /><InstrumentFreeze key={`f${t.id}`} track={t} onError={setProblem} /></> : null })()}
+      {clip && (() => { const t = section.tracks.find(x => x.id === clip.trackId); return t ? <><InstrumentPicker key={t.id} track={t} onError={setProblem} /><InstrumentFreeze key={`f${t.id}`} track={t} onError={setProblem} /><SamplerEditor key={`s${t.id}`} track={t} section={section} onError={setProblem} /></> : null })()}
       {clip && <><label>Clip<select value={clip.id} data-testid="midi-clip-select" onChange={e => { cancelDrag(); setClipId(e.target.value); setPage(0); setSelectedMidi(e.target.value, []) }}>{clips.map((c, i) => <option key={c.id} value={c.id}>{section.tracks.find(t => t.id === c.trackId)?.name ?? 'MIDI'} · clip {i + 1}</option>)}</select></label>
         <NoteTransformPanel clip={clip} ids={ids} serial={documentSerial} onPreview={setPreview} onError={setProblem} />
         <ScalePadPanel clip={clip} ids={ids} serial={documentSerial} lock={lock} onLock={setLock} onError={setProblem} />

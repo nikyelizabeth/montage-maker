@@ -1,0 +1,56 @@
+/**
+ * DAW-D10b cp3: pure edit helpers for the sampler editor (no I/O). Every function returns a NEW instrument object holding a
+ * valid sampler plan (or an error string); the editor commits the result as one undoable `setInstrument` command.
+ * Unknown keys of the instrument are kept. Validation is the same `validWireSampler` the audio path uses.
+ */
+import { MAX_SAMPLER_VOICES, MAX_SAMPLER_ZONES } from '../audioProtocol'
+import { samplerFromInstrument, type StoredSampler, type StoredSamplerZone } from './instrumentSampler'
+import type { MusicInstrument } from './model'
+
+export type ZonePatch = Partial<Omit<StoredSamplerZone, 'media'>>
+export type EditResult = { ok: true; instrument: MusicInstrument } | { ok: false; error: string }
+
+const withSampler = (inst: MusicInstrument, sampler: StoredSampler): EditResult => {
+  const next: MusicInstrument = { ...inst, sampler }
+  if (samplerFromInstrument(next) === null) return { ok: false, error: 'That sampler setting is not valid.' }
+  return { ok: true, instrument: next }
+}
+
+const planOf = (inst: MusicInstrument): StoredSampler => samplerFromInstrument(inst) ?? { zones: [] }
+
+/** A new zone for `media` covering the whole keyboard (root C4); the first zone of a plan starts the plan. */
+export function addZone(inst: MusicInstrument, media: string, patch: ZonePatch = {}): EditResult {
+  const p = planOf(inst)
+  if (p.zones.length >= MAX_SAMPLER_ZONES) return { ok: false, error: `A sampler holds at most ${MAX_SAMPLER_ZONES} zones.` }
+  return withSampler(inst, { ...p, zones: [...p.zones, { media, rootNote: 60, ...patch }] })
+}
+
+export function updateZone(inst: MusicInstrument, index: number, patch: ZonePatch): EditResult {
+  const p = planOf(inst)
+  if (!(index >= 0 && index < p.zones.length)) return { ok: false, error: 'No such zone.' }
+  const merged: StoredSamplerZone = { ...p.zones[index]!, ...patch }
+  for (const k of Object.keys(merged) as (keyof StoredSamplerZone)[]) if (merged[k] === undefined) delete merged[k]
+  return withSampler(inst, { ...p, zones: p.zones.map((z, i) => (i === index ? merged : z)) })
+}
+
+/** Removing the last zone removes the sampler key (the track plays its synth preset again). */
+export function removeZone(inst: MusicInstrument, index: number): EditResult {
+  const p = planOf(inst)
+  if (!(index >= 0 && index < p.zones.length)) return { ok: false, error: 'No such zone.' }
+  const zones = p.zones.filter((_, i) => i !== index)
+  if (zones.length === 0) {
+    const { sampler: _s, ...rest } = inst
+    return { ok: true, instrument: rest as MusicInstrument }
+  }
+  return withSampler(inst, { ...p, zones })
+}
+
+export function setVoices(inst: MusicInstrument, voices: number): EditResult {
+  const p = planOf(inst)
+  if (!Number.isInteger(voices) || voices < 1 || voices > MAX_SAMPLER_VOICES) return { ok: false, error: `Voices must be 1 to ${MAX_SAMPLER_VOICES}.` }
+  return withSampler(inst, { ...p, voices })
+}
+
+const NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']
+/** Note number to a name, middle C (60) = C4. */
+export const noteName = (n: number): string => `${NAMES[((n % 12) + 12) % 12]}${Math.floor(n / 12) - 1}`

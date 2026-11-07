@@ -473,7 +473,7 @@ export type MusicCommand =
   | { op: 'reorderTrack'; id: string; to: number }
   | { op: 'setTrack'; id: string; gainDb?: number; pan?: number; mute?: boolean; solo?: boolean; invert?: boolean }
   /** DAW-D9: sets the instrument preset of a midi/instrument/drum track; `null` removes it. Other track types are refused. */
-  | { op: 'setInstrument'; id: string; instrument: MusicInstrument | null }
+  | { op: 'setInstrument'; id: string; instrument: MusicInstrument | null; sources?: MusicSource[] }
   /** DAW-C7: puts a track in a folder or group bus (`null`: top level). No loops. */
   | { op: 'setParent'; id: string; parent: string | null }
   /** DAW-C7: adds or replaces a send (by `send.id`) on an audio or group track; `send.to` must be an aux return. */
@@ -661,7 +661,11 @@ function run(s: MusicSection, cmd: MusicCommand): MusicSection | Refusal {
       const t = findTrack(s, cmd.id)
       if (!t) return no('no such track')
       if (!INSTRUMENT_HOST_TRACK_TYPES.includes(t.type)) return no(`${t.type} tracks cannot have an instrument`)
-      return mapTrack(s, cmd.id, (x) => {
+      // DAW-D10b cp3: optional `sources` registers audio sources a sampler plan names (no clip is added to the timeline).
+      const known = s.sources ?? []
+      const fresh = (cmd.sources ?? []).filter((n, i, a) => !known.some((x) => x.id === n.id) && a.findIndex((y) => y.id === n.id) === i)
+      const base: MusicSection = fresh.length ? { ...s, sources: [...known, ...fresh] } : s
+      return mapTrack(base, cmd.id, (x) => {
         const { instrument: _old, ...rest } = x
         return cmd.instrument === null ? rest : { ...rest, instrument: { ...cmd.instrument } }
       })
