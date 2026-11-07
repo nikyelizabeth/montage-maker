@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { arrangementEnd, outputFileProblem, renderSpan, validateRenderRequest, wavHeader, wavSizeProblem } from '../src/shared/audioRender'
+import { sectionToGraph } from '../src/shared/audioPlayback'
 import { emptyMusicSection, type MusicSection } from '../src/shared/music/model'
 
 const section = (): MusicSection => {
@@ -42,6 +43,16 @@ test('render span: MIDI with an unusable tempo map reports the tempo, not "no au
   const r = renderSpan(s, { kind: 'all', tailSeconds: 0 })
   assert.equal(r.ok, false)
   if (!r.ok) assert.match(r.error, /tempo/i)
+})
+
+test('graph track cap counts instrument tracks (64 audio + 1 instrument is refused with a message)', () => {
+  const s = emptyMusicSection(48000)
+  const mk = (id: string, type: 'audio' | 'instrument') => ({ id, type, name: id, gainDb: 0, pan: 0, mute: false, solo: false, clips: [] as never[] })
+  s.tracks = [...Array.from({ length: 64 }, (_, i) => mk(`a${i}`, 'audio')), mk('i', 'instrument')]
+  const g = sectionToGraph(s, () => undefined)
+  assert.equal(g.ok, false)
+  s.tracks = s.tracks.slice(1)
+  assert.equal(sectionToGraph(s, () => undefined).ok, true)
 })
 
 test('render request validation: untrusted input', () => {
