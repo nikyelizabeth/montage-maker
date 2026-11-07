@@ -80,3 +80,17 @@ CP6 Re-measure with the same script. CP7 Music Studio toolbars use the same comp
 - Baseline numbers are labelled estimates until measured in the app; no before/after claim will use an unmeasured row.
 - The header tools toolbar is the pattern to extend, rather than a new toolbar system.
 - Rows/density/thumbnails/zoom are "View" settings; they stay available but move out of the editing group.
+
+## 7. Re-measure (checkpoint 6, 2026-11-07, Claude)
+
+Method: source-derived, same counting rules as section 4. No in-app click counter exists, so these are estimates, not measurements.
+
+| # | Job | Before | After | Note |
+|---|---|---|---|---|
+| 3 | Trim | 1 drag | 1 drag | unchanged; Alt+drag slip added (new, 1 drag) |
+| 4 | Split | 2 | 2 | unchanged (S key) |
+| 5 | Ripple delete | 2 | 2 | Shift+Delete and context menu "Ripple delete" already existed; now documented |
+| 1, 2 | Import, add to timeline | 3, 1-2 | unchanged | not touched |
+| 6-12 | Transition, title, keyframe, colour, music, level, export | unmeasured | unmeasured | no baseline, so no claim |
+
+Result: the "at least 25% fewer clicks on average" target is NOT demonstrated. The measurable rows did not get shorter; the gains of this task are discoverability (toolbar overflow, selection toolbar, presets Trim / Effects and colour / Review, slip gesture) rather than fewer clicks. Follow-up: add an in-app click counter to the harness and baseline rows 6-12.
