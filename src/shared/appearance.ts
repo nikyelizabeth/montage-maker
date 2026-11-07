@@ -17,7 +17,8 @@ export type ResolvedTheme = 'light' | 'dark'
 /** Either a concrete theme or its base (window colours accept both). */
 export type WindowTheme = ThemeSkin | ResolvedTheme
 
-export const ACCENTS = ['purple', 'blue', 'teal', 'green', 'pink', 'orange', 'graphite'] as const
+/** `mirage` is the Mirage pink (#FF4F9A) default for anyone who never chose an accent; every saved accent is kept. */
+export const ACCENTS = ['mirage', 'purple', 'blue', 'teal', 'green', 'pink', 'orange', 'graphite'] as const
 export type AccentName = (typeof ACCENTS)[number]
 
 export const THEME_LABEL: Readonly<Record<ThemeMode, string>> = {
@@ -30,6 +31,7 @@ export const THEME_LABEL: Readonly<Record<ThemeMode, string>> = {
   pink: 'Pink'
 }
 export const ACCENT_LABEL: Readonly<Record<AccentName, string>> = {
+  mirage: 'Mirage pink',
   purple: 'Purple',
   blue: 'Blue',
   teal: 'Teal',
@@ -86,7 +88,7 @@ export function cleanUiScale(v: unknown): number | undefined {
 }
 
 /** What the app uses before a profile is open and whenever settings are not readable (locked, decoy, picker): never a profile's own choice. */
-export const DEFAULT_APPEARANCE: Readonly<Appearance> = { theme: 'mirage', accent: 'purple' }
+export const DEFAULT_APPEARANCE: Readonly<Appearance> = { theme: 'mirage', accent: 'mirage' }
 
 /** Surface and text colours per theme (`dark` equals `THEME`). */
 export interface Surfaces {
@@ -139,6 +141,7 @@ export interface AccentColors {
 
 export const ACCENT_COLORS: Readonly<Record<ResolvedTheme, Record<AccentName, AccentColors>>> = {
   dark: {
+    mirage: { accent: '#ff4f9a', accent2: '#ff8fc0', fg: '#10131a' },
     purple: { accent: THEME.accent, accent2: THEME.accent2, fg: '#000000' },
     blue: { accent: '#3b82f6', accent2: '#7db0ff', fg: '#10131a' },
     teal: { accent: '#14b8a6', accent2: '#5eead4', fg: '#06201d' },
@@ -148,6 +151,7 @@ export const ACCENT_COLORS: Readonly<Record<ResolvedTheme, Record<AccentName, Ac
     graphite: { accent: '#8a93a6', accent2: '#b8bfcd', fg: '#10131a' }
   },
   light: {
+    mirage: { accent: '#db2777', accent2: '#be185d', fg: '#ffffff' },
     purple: { accent: '#6a4ae8', accent2: '#5638c9', fg: '#ffffff' },
     blue: { accent: '#2563eb', accent2: '#1d4ed8', fg: '#ffffff' },
     teal: { accent: '#0f766e', accent2: '#0f766e', fg: '#ffffff' },

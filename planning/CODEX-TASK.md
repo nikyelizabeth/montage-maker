@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-07 by Claude)
-Last commit: (this A3 commit) on top of a9eddbc4
-Done: A1, A2 code+test, A3 (highContrast + plainCounter prefs, --counter-glow token off under reduced motion, test 17/17, typecheck clean)
-Next action: A4 (Mirage pink default accent #FF4F9A for users with no saved accent, tokens for counter style/type scale/spacing/radius/elevation + extend token test); A2 screenshots still owed (hw.ps1 harness).
+Last commit: (this A4 commit) on top of 77c6df31
+Done: A1, A2 code+test, A3, A4 (accent 'mirage' #FF4F9A is default, saved accents kept; elevation/counter tokens + token test; appearance test 18/18, typecheck clean)
+Next action: B1 shell restyle (top bar, login/picker, lock, Home, Settings, dialogs, menus, toasts, Command search) + harness screenshots Mirage + one other theme at 1280x800 and 4K; A2 screenshots still owed (hw.ps1 harness).
 Failing: none
 Files in progress (uncommitted): none (other dirty planning/ files pre-existed)
 

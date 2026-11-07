@@ -72,6 +72,20 @@ test('A3: reduced motion and the plain counter switch off the counter glow', () 
   assert.match(src('renderer/src/ui/ui.css'), /text-shadow: var\(--counter-glow, none\)/)
 })
 
+test('A4: the shared tokens define counter style, type scale, spacing, radius and elevation for every theme', () => {
+  const tokens = src('renderer/src/ui/tokens.css')
+  const root = tokens.slice(0, tokens.indexOf('\n}'))
+  const need = [
+    '--counter-letter-spacing', '--counter-weight', '--font-family-counter',
+    '--font-xs', '--font-sm', '--font-md', '--font-lg', '--font-xl', '--font-xxl',
+    '--space-1', '--space-4', '--space-8', '--radius-sm', '--radius-md', '--radius-lg',
+    '--elevation-0', '--elevation-1', '--elevation-2', '--elevation-3'
+  ]
+  for (const t of need) assert.ok(new RegExp(`${t}:`).test(root), `${t} missing from :root`)
+  // Theme blocks only override colours, so no theme can leave one of these undefined.
+  for (const m of css.matchAll(/:root\[data-skin='[a-z]+'\]\s*\{([^}]*)\}/g)) assert.ok(!/--(font|space|radius|elevation|counter)-/.test(m[1]))
+})
+
 test('light palette and kind colours in styles.css equal the shared tables', () => {
   const b = block(":root[data-theme='light']")
   const s = SURFACES.light
@@ -146,7 +160,9 @@ test('theme switching: resolve follows Windows only for Follow system', () => {
   assert.equal(resolveTheme('pink', false), 'dark')
   assert.equal(resolveSkin('system', true), 'mirage')
   assert.equal(resolveSkin('system', false), 'light')
-  assert.deepEqual(DEFAULT_APPEARANCE, { theme: 'mirage', accent: 'purple' })
+  assert.deepEqual(DEFAULT_APPEARANCE, { theme: 'mirage', accent: 'mirage' })
+  assert.equal(ACCENT_COLORS.dark.mirage.accent, '#ff4f9a')
+  assert.equal(cleanAppearance({ theme: 'mirage', accent: 'purple' }).accent, 'purple', 'a saved accent is kept')
   const rend = src('renderer/src/appearance.ts')
   assert.ok(rend.includes("matchMedia('(prefers-color-scheme: dark)')") && rend.includes("addEventListener?.('change'"), 'live switch without restart')
   assert.ok(src('main/appearance.ts').includes("nativeTheme.on('updated'"), 'title bar follows Windows live')
@@ -240,7 +256,7 @@ test('Preferences > Appearance offers the theme, the seven accents and a checked
   assert.ok(prefs.includes('<AppearanceSettings'))
   const ui = src('renderer/src/components/AppearanceSettings.tsx')
   assert.ok(ui.includes('ACCENTS.map') && ui.includes('checkCustomAccent') && ui.includes('THEME_MODES.map'))
-  assert.equal(ACCENTS.length, 7)
+  assert.equal(ACCENTS.length, 8)
 })
 
 test('Settings > Appearance shows a live preview for every theme, built from SKIN_SURFACES', () => {
