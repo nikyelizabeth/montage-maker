@@ -1,6 +1,7 @@
 // DAW-D10 cp3b: native sampler vs golden vectors generated from the TS oracle (sampler_golden.h). Plain C++17, no JUCE.
 //   mm-sampler-test.exe   exit code 0 = all passed
 #include "../src/SamplerSource.h"
+#include "../src/SamplerOfflineFeed.h"
 #include "sampler_golden.h"
 
 #include <cstdio>
@@ -186,6 +187,35 @@ static void testOfflineMissingPage()
     CHECK (src->underrunCount() > 0, "unwritten pages are counted so offline export can fail");
 }
 
+static void testOfflineFeed()
+{   // Real OfflineRender: complete sample renders audio and succeeds; a missing page fails the render (no silent hole).
+    mmrt::GraphSpec graph;
+    mmrt::TrackSpec t; t.id = "inst"; graph.tracks.push_back (t);
+    mmrt::OfflineSpec o; o.sampleRate = 48000; o.length = goldens::kSrcLen; o.bitDepth = 32;
+    const auto run = [&] (uint32_t handle, bool dropPage, bool& failed, double& peak, std::string& err)
+    {
+        mmrt::ClipStore store;
+        auto buf = makeBuf (store, handle, true);
+        if (dropPage) store.drop (handle, 1024, 1024);
+        mmrt::OfflineRender r;
+        err = r.begin (graph, nullptr, o, std::make_unique<SamplerOfflineFeed> ("inst", buf, Params {}, std::vector<Note> { { 0, -1, 60, 1.0 } }, 4));
+        if (! err.empty()) return;
+        std::vector<uint8_t> pcm;
+        while (! r.done() && ! r.feedFailed()) if (r.pull (512, pcm) == 0) break;
+        failed = r.feedFailed();
+        peak = r.peakLevel();
+        r.end();
+    };
+    bool failed = true; double peak = 0; std::string err;
+    run (8, false, failed, peak, err);
+    CHECK (err.empty() && ! failed && peak > 0.0, "complete sample renders offline with audio");
+    failed = false; peak = 0;
+    run (9, true, failed, peak, err);
+    CHECK (err.empty() && failed, "missing page fails the offline render");
+    mmrt::OfflineRender bad; mmrt::OfflineSpec o2 = o;
+    CHECK (! bad.begin (graph, nullptr, o2, std::make_unique<SamplerOfflineFeed> ("nope", nullptr, Params {}, std::vector<Note> {}, 4)).empty(), "unknown track / no sample refused");
+}
+
 int main()
 {
     std::printf ("sampler golden\n"); testGolden();
@@ -195,6 +225,7 @@ int main()
     std::printf ("clipbuf wipe\n"); testWipe();
     std::printf ("sampler budget\n"); testBudget();
     std::printf ("sampler missing page\n"); testOfflineMissingPage();
+    std::printf ("sampler offline feed\n"); testOfflineFeed();
     std::printf (gFailed == 0 ? "ALL PASSED\n" : "%d FAILED\n", gFailed);
     return gFailed == 0 ? 0 : 1;
 }
