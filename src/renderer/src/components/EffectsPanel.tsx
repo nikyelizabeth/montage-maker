@@ -26,6 +26,7 @@ import { useSelection } from '../store/selection'
 import { filterRuleText, FilterRuleFields, freshFilter, freshTransition, overlayRuleText, ScopeCard, transitionRuleText, TransitionRuleFields } from './EffectRules'
 import { BACKGROUND_HELP, BackgroundCard } from './BackgroundFields'
 import { OverlayRuleFields } from './OverlayRuleFields'
+import { EffectPalette } from './EffectPalette'
 
 type Level = 'project' | 'scene' | 'panel'
 
@@ -221,6 +222,7 @@ export function EffectsPanel({ project: p, compact, saved, onSaved }: { project:
           ))}
         </div>
       )}
+      {!compact && <EffectPalette />}
       {level === 'project' || compact ? (
         <>
           {projectCats.map((cat) => categoryCard(p, cat, { level: 'project', own: own[cat] as Scoped<unknown>, onChange: onProject, saved, onSaved, compact }))}

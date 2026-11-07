@@ -26,7 +26,7 @@ import {
 import type { Arrangement, ClipInstance } from '../../../shared/montage/model'
 import type { DropPlan } from '../../../shared/montage/panelDrop'
 import { addToSceneOnly, laneOf } from '../../../shared/montage/panelScope'
-import type { MediaItem, Project } from '../../../shared/types'
+import type { FilterName, MediaItem, Project, TransitionKind } from '../../../shared/types'
 import { nudgeEdge, rippleRemove } from '../../../shared/montage/ripple'
 import * as store from './project'
 import { getSelection, selectedRefs, setSelection } from './selection'
@@ -378,6 +378,11 @@ export function slipDrag(drag: string, r: ClipRef, original: ClipInstance, delta
 /** Clip fields (filter, flip, crop) for a scope. `coalesce` merges a slider's movement into one step. */
 export function applyFields(scope: Scope, fields: ClipFields, label: string, coalesce?: string): number {
   return applyToRefs(scopeRefs(scope), fields, label, coalesce)
+}
+
+/** Fields an effect-palette drop sets on a clip. */
+export function effectFields(e: { type: 'filter'; filter: FilterName } | { type: 'transition'; kind: TransitionKind }): ClipFields {
+  return e.type === 'filter' ? { filter: e.filter } : { transition: e.kind === 'cut' ? { kind: 'cut', duration: 0 } : { kind: e.kind, duration: 0.5 } }
 }
 
 /** Clip fields for the given clips (one undo step). Without `sticky`, `coalesce` only merges changes made in quick succession. */

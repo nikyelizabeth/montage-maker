@@ -30,7 +30,7 @@ import { clipFillAlpha, kindTrackVar, readableInk, RULER_H, TRACK_BAND_W, tickLa
 import { CUT, FILTER_LABELS, type FilterName, type MediaItem, type Project, type RenderSettings, type TransitionKind } from '../../../shared/types'
 import { useActivePreview, usePreviewState } from '../preview/active'
 import { TransportBar } from './TransportBar'
-import { duplicateSelected, moveSelection, nudgeSelectedEdge, removeSelected, rippleDeleteSelected, selectFromPlayhead, setSelectedLength, slipDrag, splitAt, trimDrag } from '../store/clipEdits'
+import { applyToRefs, duplicateSelected, effectFields, moveSelection, nudgeSelectedEdge, removeSelected, rippleDeleteSelected, selectFromPlayhead, setSelectedLength, slipDrag, splitAt, trimDrag } from '../store/clipEdits'
 import { parseClipLength } from '../../../shared/montage/ripple'
 import { getMusicSelection, placedMusic, removeSelectedMusic, selectMusic, splitMusicAt, trimMusicDrag, useMusicSelection } from '../store/music'
 import * as store from '../store/project'
@@ -42,7 +42,7 @@ import { EmptyState } from './EmptyState'
 import { clampLabelW, clampRowStep, LABEL_W_MAX, LABEL_W_MIN, stepForHeight } from '../../../shared/timelineView'
 import { clipCount, collapsedHeader, collapsedSpans, liveIds, spanAt } from '../../../shared/sceneCollapse'
 import { registerCommands } from '../store/commands'
-import { clearSelection, getSelection, onRevealInTimeline, setSelection, useSelection } from '../store/selection'
+import { clearSelection, getSelection, selectedRefs, onRevealInTimeline, setSelection, useSelection } from '../store/selection'
 import { addLayerFiles, selectLayer, setLayer, useLayerSelection } from '../store/layers'
 import { layerRows, moveLayer, trimLayer, type LayerRow } from '../../../shared/montage/layerTrack'
 import type { Layer } from '../../../shared/montage/model'
@@ -58,7 +58,7 @@ import { addMarkerAt, gotoMarker, moveMarker, removeMarker, setMarker } from '..
 import { markerSnapPoints, markerTime, MARKER_COLORS, snapTime as snapToPoints, type Marker } from '../../../shared/montage/markers'
 import { MarkersPanel } from './MarkersPanel'
 import { applyDropScope, resolveDragItems } from '../store/panelDropScope'
-import { draggedNow, droppedItems, endDrag } from '../store/dragPayload'
+import { draggedNow, droppedEffect, droppedItems, endDrag, isEffectDrag } from '../store/dragPayload'
 import { useLibrary } from '../store/library'
 import { lastDropScope, rememberDropScope } from '../store/panelMenu'
 import { dropChoices, laneOf, SCOPE_LABEL, SCOPE_TIP } from '../../../shared/montage/panelScope'
@@ -2955,12 +2955,37 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   // "Replace this clip"; on the row's label it is "Add to the whole panel"; the last choice is remembered for the session.
   const lib = useLibrary()
   const onDragOver = (e: React.DragEvent<HTMLDivElement>): void => {
+    if (editable && isEffectDrag(e.dataTransfer)) {
+      e.preventDefault()
+      e.dataTransfer.dropEffect = 'copy'
+      return
+    }
     if (!editable || !draggedNow(e.dataTransfer)) return
     e.preventDefault()
     const rect = scroller.current!.getBoundingClientRect()
     e.dataTransfer.dropEffect = rowAt(e.clientY - rect.top) >= 0 ? 'copy' : 'none'
   }
   const onDrop = (e: React.DragEvent<HTMLDivElement>): void => {
+    const fx = editable ? droppedEffect(e.dataTransfer) : null
+    if (fx) {
+      e.preventDefault()
+      const rect = scroller.current!.getBoundingClientRect()
+      const x = e.clientX - rect.left
+      const row = rowAt(e.clientY - rect.top)
+      const a = project.arrangement
+      const at = x > LABEL_W ? sceneAt(a, timeAt(x)) : null
+      const lane = at && row >= 0 ? at.scene.panels.find((q) => q.index === row) : undefined
+      const owner = at && lane ? at.scene.panels.find((q) => q.id === (laneOf(a, at.scene.id, lane.id) ?? '')) : undefined
+      if (!at || !owner) return setPanelNote('Drop the effect on a clip')
+      const local = timeAt(x) - at.scene.start + owner.offset
+      const clip = owner.clips.find((c) => local >= c.start - 1e-9 && local < c.start + c.duration - 1e-9)
+      if (!clip) return setPanelNote('Drop the effect on a clip')
+      const target: ClipRef = { scene: at.scene.id, panel: owner.id, clip: clip.id }
+      const picked = selectedRefs()
+      const refs = picked.some((r) => refKey(r) === refKey(target)) ? picked : [target]
+      applyToRefs(refs, effectFields(fx), fx.type === 'filter' ? 'Apply filter' : 'Apply transition')
+      return
+    }
     const pl = droppedItems(e.dataTransfer)
     if (!editable || !pl) return
     e.preventDefault()

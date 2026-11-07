@@ -4,6 +4,9 @@
  * data's types while the drag is over it, and the preview needs the items to say what a drop will do.
  */
 
+import { TRANSITION_LABELS } from '../../../shared/montage/txmath'
+import { FILTER_LABELS, type FilterName, type TransitionKind } from '../../../shared/types'
+
 export const MEDIA_DRAG = 'application/x-mm-media'
 export const ASSET_DRAG = 'application/x-mm-assets'
 
@@ -24,6 +27,30 @@ export function startDrag(dt: DataTransfer, kind: DragPayload['kind'], ids: stri
 
 export function endDrag(): void {
   current = null
+}
+
+/** A filter or transition dragged from the effects palette onto a timeline clip. */
+export const EFFECT_DRAG = 'application/x-mm-effect'
+export type EffectDrop = { type: 'filter'; filter: FilterName } | { type: 'transition'; kind: TransitionKind }
+
+export function startEffectDrag(dt: DataTransfer, effect: EffectDrop): void {
+  dt.setData(EFFECT_DRAG, JSON.stringify(effect))
+  dt.effectAllowed = 'copy'
+}
+
+export const isEffectDrag = (dt: DataTransfer | null): boolean => !!dt && dt.types.includes(EFFECT_DRAG)
+
+/** The effect from a drop's data, or null. */
+export function droppedEffect(dt: DataTransfer | null): EffectDrop | null {
+  if (!dt) return null
+  try {
+    const v = JSON.parse(dt.getData(EFFECT_DRAG) || 'null') as { type?: unknown; filter?: unknown; kind?: unknown } | null
+    if (v?.type === 'filter' && typeof v.filter === 'string' && v.filter in FILTER_LABELS) return { type: 'filter', filter: v.filter as FilterName }
+    if (v?.type === 'transition' && typeof v.kind === 'string' && v.kind in TRANSITION_LABELS) return { type: 'transition', kind: v.kind as TransitionKind }
+  } catch {
+    // Not ours.
+  }
+  return null
 }
 
 /** The kind of a drag carrying media or Library items (from its data types), or null. */

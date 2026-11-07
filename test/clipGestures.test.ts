@@ -6,7 +6,7 @@ import { DEFAULT_RENDER_SETTINGS, type MediaItem } from '../src/shared/types'
 
 ;(globalThis as unknown as { window: unknown }).window = { api: { ops: {}, library: { op: async () => ({}) } } }
 const store = await import('../src/renderer/src/store/project')
-const { applyToRefs, slipDrag } = await import('../src/renderer/src/store/clipEdits')
+const { applyToRefs, effectFields, slipDrag } = await import('../src/renderer/src/store/clipEdits')
 
 const items: MediaItem[] = Array.from({ length: 6 }, (_, i) => ({
   id: `m${i}`,
@@ -45,6 +45,20 @@ test('a transition set on a clip undoes in one step', () => {
   const before = store.getState().project
   applyToRefs(refs, { transition: { kind: 'fade', duration: 0.5 } }, 'Apply transition')
   assert.notDeepEqual(store.getState().project.arrangement, before.arrangement)
+  store.undo()
+  assert.deepEqual(store.getState().project, before)
+})
+
+test('palette drops (effectFields) set the clip fields and undo in one step', () => {
+  fresh()
+  const refs = allRefs(store.getState().project.arrangement).slice(0, 2)
+  const before = store.getState().project
+  applyToRefs(refs, effectFields({ type: 'filter', filter: 'sepia' }), 'Apply filter')
+  assert.notDeepEqual(locate(store.getState().project.arrangement, refs[1])!.clip, locate(before.arrangement, refs[1])!.clip)
+  store.undo()
+  assert.deepEqual(store.getState().project, before)
+  applyToRefs(refs.slice(0, 1), effectFields({ type: 'transition', kind: 'dissolve' }), 'Apply transition')
+  assert.notDeepEqual(locate(store.getState().project.arrangement, refs[0])!.clip, locate(before.arrangement, refs[0])!.clip)
   store.undo()
   assert.deepEqual(store.getState().project, before)
 })

@@ -22,6 +22,8 @@ The Timeline header has a split picker with four presets: Large viewer, Balanced
 
 Workspace layouts (Window menu, Workspaces) now include Trim (big timeline, clips and lengths first), Effects and colour (inspector open on effects) and Review (preview and a slim timeline only), next to Editing and Audio mixing. A side panel you hide folds into a thin rail with an arrow and its name; click the rail to bring the panel back. Layouts only change which panels show, never your project.
 
+Apply a filter or transition by dragging: in the Effects section, drag a chip from the palette onto a clip in the timeline. If the clip is part of your selection, every selected clip gets it. One Undo step.
+
 Slip a clip: hold Alt and drag the middle of a video clip left or right. The clip keeps its place and length; the part of the source it plays moves. The whole drag is one Undo step. It does nothing for photos, frozen or reversed clips, or when the source has no more footage in that direction.
 
 At 1440x900 the viewer is about 211 px tall with Large viewer, and the timeline about 465 px tall with Large timeline.
