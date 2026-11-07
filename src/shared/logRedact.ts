@@ -13,6 +13,8 @@ const PATH_MARK = '[path]'
 const SECRET_KEY = /(pass(word|phrase)?|pwd|secret|token|api[-_]?key|apikey|stream[-_]?key|auth(orization)?|cookie|credential|session|bearer|private|pin|salt|signature|\bkey\b|mnemonic|recovery)/i
 /** Property names that hold free user text or media content: dropped entirely. */
 const CONTENT_KEY = /(^|[-_])(text|title|caption|lyrics|prompt|transcript|body|content|note|notes|name|label|description|subtitle|message_text)$/i
+/** Identifier-like properties (hidden-profile ids, account/user names): dropped entirely. */
+const IDENTITY_KEY = /^(profile|user|username|account|owner|vault)(-?id|-?name)?$/i
 
 const URL_RE = /\b[a-z][a-z0-9+.-]{1,15}:\/\/[^\s"'<>)\]]+/gi
 const WIN_PATH_RE = /(?:\b[A-Za-z]:[\\/]|\\\\[^\s\\/]+[\\/])[^\s"'<>|*?:]*(?:[^\s"'<>|*?:.,;)\]]|(?=[\s"'<>|]|$))/g
@@ -83,7 +85,7 @@ export function redactValue(v: unknown, o: RedactOptions = {}, depth = 0): LogVa
     for (const [k, val] of Object.entries(v as Record<string, unknown>).slice(0, 40)) {
       const key = k.slice(0, 40)
       if (SECRET_KEY.test(k)) out[key] = REDACTED
-      else if (CONTENT_KEY.test(k)) out[key] = '[omitted]'
+      else if (CONTENT_KEY.test(k) || IDENTITY_KEY.test(k)) out[key] = '[omitted]'
       else out[key] = redactValue(val, o, depth + 1)
     }
     return out
