@@ -48,6 +48,18 @@ test('Tabs: tablist/tab roles, selected tab is the only tab stop, segmented vari
   assert.match(html(h(SegmentedControl, { label: 'Mode', items, value: 'a', onChange: () => {} })), /ui-tabs-segmented/)
 })
 
+test('Tabs: testId, controls, trailing slot outside the tablist, null value keeps first tab reachable', () => {
+  const items = [{ id: 'a', label: 'A', testId: 't-a', controls: 'panel-a' }, { id: 'b', label: 'B', testId: 't-b' }]
+  const m = html(h(Tabs, { label: 'L', items, value: null, onChange: () => {}, trailing: h('button', { id: 'collapse' }, 'x'), className: 'mine' }))
+  assert.match(m, /data-testid="t-a"/)
+  assert.match(m, /aria-controls="panel-a"/)
+  assert.equal((m.match(/aria-selected="true"/g) ?? []).length, 0)
+  assert.equal((m.match(/tabindex="0"/g) ?? []).length, 1)
+  assert.match(m, /^<div class="ui-tabs-bar mine">/)
+  assert.ok(m.indexOf('</div><div class="ui-tabs-trailing"') > m.indexOf('id="ui-tab-b"'))
+  assert.equal((m.match(/role="tablist"[^>]*>(?:(?!<\/div>).)*id="collapse"/g) ?? []).length, 0)
+})
+
 test('rovingIndex: wraps, skips disabled, Home/End, vertical keys', () => {
   const d = [false, true, false, false]
   assert.equal(rovingIndex('ArrowRight', 0, d), 2)

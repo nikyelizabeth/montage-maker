@@ -3,6 +3,7 @@ import type { MusicSection } from '../../../../shared/music/model'
 import { LOWER_LABELS, LOWER_TABS, LOWER_MIN, LOWER_MAX, clampLowerHeight, openFor, setHeight, setTab, toggleOpen, type LowerTab } from '../../../../shared/music/lowerPanel'
 import { getLower, OPEN_LOWER_EVENT, putLower, useLower } from '../../store/lowerPanel'
 import * as projectStore from '../../store/project'
+import { Tabs } from '../../ui'
 import { MusicInspector } from './MusicInspector'
 import { PianoRoll } from './PianoRoll'
 
@@ -31,7 +32,7 @@ export function LowerPanel({ section }: { section: MusicSection }): React.JSX.El
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filePath])
-  const tabId = (t: LowerTab): string => `lower-tab-${t}`
+  const tabId = (t: LowerTab): string => `ui-tab-${t}`
   return (
     <section className="lower-panel" data-testid="lower-panel" data-open={st.open} data-tab={st.tab} style={{ ['--lower-h' as string]: `${st.height}px` }} aria-label="Lower panel">
       <div
@@ -62,16 +63,18 @@ export function LowerPanel({ section }: { section: MusicSection }): React.JSX.El
           e.preventDefault()
         }}
       />
-      <div className="lower-tabs" role="tablist" aria-label="Lower panel tabs">
-        {LOWER_TABS.map((t) => (
-          <button key={t} type="button" role="tab" id={tabId(t)} aria-selected={st.open && st.tab === t} aria-controls={`lower-body-${t}`} data-testid={`lower-tab-${t}`} onClick={() => edit(setTab(st, t))}>
-            {LOWER_LABELS[t]}
+      <Tabs
+        label="Lower panel tabs"
+        className="lower-tabs"
+        items={LOWER_TABS.map((t) => ({ id: t, label: LOWER_LABELS[t], testId: `lower-tab-${t}`, controls: `lower-body-${t}` }))}
+        value={st.open ? st.tab : null}
+        onChange={(t) => edit(setTab(st, t))}
+        trailing={
+          <button type="button" className="lower-collapse" data-testid="lower-collapse" aria-expanded={st.open} title="Collapse or expand the lower panel (Alt+L)" onClick={() => edit(toggleOpen(st))}>
+            {st.open ? 'Collapse ▾' : 'Expand ▴'}
           </button>
-        ))}
-        <button type="button" className="lower-collapse" data-testid="lower-collapse" aria-expanded={st.open} title="Collapse or expand the lower panel (Alt+L)" onClick={() => edit(toggleOpen(st))}>
-          {st.open ? 'Collapse ▾' : 'Expand ▴'}
-        </button>
-      </div>
+        }
+      />
       <div className="lower-body" hidden={!st.open}>
         <div id="lower-body-piano" role="tabpanel" aria-labelledby={tabId('piano')} hidden={st.tab !== 'piano'}>
           <PianoRoll section={section} />
