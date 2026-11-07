@@ -1,17 +1,17 @@
 # DAW 1.6.6 CPU and memory soak
 
-Measured 2026-11-06T08:19:57.043Z. Machine: Intel(R) Core(TM) i9-10900K CPU @ 3.70GHz; 20 logical processors; 31.9 GiB RAM; Windows 10.0.26300. Raw time series: [daw-1.6.6-results.json](daw-1.6.6-results.json).
+Measured 2026-11-07T09:07:03.448Z. Machine: Intel(R) Core(TM) i9-10900K CPU @ 3.70GHz; 20 logical processors; 31.9 GiB RAM; Windows 10.0.26300. Raw time series: [daw-1.6.6-results.json](daw-1.6.6-results.json).
 
 Both workloads use the real JUCE service, eight quiet synthetic sine tracks and all eight actual built-in processors (one each EQ, highpass, lowpass, compressor, limiter, gate, delay, reverb). This measures the native DSP path, not a mock and not the currently incomplete GUI insert hookup. The capture workload records four distinct deterministic mono inputs through RecordingSession, IPC, AES-GCM record encryption, disk writes and flushes in RecordingStore. It does not export a second WAV or read an entire take into memory at stop. All recording files are in a new isolated TEMP folder.
 
 | Workload | Seconds | Native CPU (one core) | Main writer/runner CPU (one core) | Native peak private MiB | Runner peak RSS MiB | Native / runner growth MiB after 60 s | Xruns / overruns |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| WASAPI output, eight tracks + effects | 610.4 | 2.37% | 0.58% | 12.85 | 81.59 | 0.23 / 7.55 | 0 / 0 |
-| Four-input encrypted capture + eight tracks/effects, wall-paced manual null clock | 610.4 | 12.99% | 3.53% | 45.55 | 133.74 | 1.15 / 48.21 | 0 / 0 |
+| WASAPI output, eight tracks + effects | 610.4 | 2.85% | 0.73% | 17.01 | 77.01 | 0.07 / 7.29 | 0 / 0 |
+| Four-input encrypted capture + eight tracks/effects, wall-paced manual null clock | 610.3 | 10.09% | 3.94% | 49.71 | 129.68 | 0.64 / 23.50 | 0 / 0 |
 
-The real output was Odyssey G95SC (NVIDIA High Definition Audio), 48000 Hz, 480 actual frames per callback. Native callback load mean 1.55%, peak 8.95% of the callback budget. Zero xruns and zero callback overruns were reported over the full run.
+The real output was Odyssey G95SC (NVIDIA High Definition Audio), 48000 Hz, 480 actual frames per callback. Native callback load mean 1.66%, peak 10.24% of the callback budget. Zero xruns and zero callback overruns were reported over the full run.
 
-The four-input run saved 29299712 / 29299712 / 29299712 / 29299712 frames, finished normally and reported zero sink-dropped frames and zero lost frames on every input. The observed growth from the first sample after 60 seconds to the last sample stayed below the predeclared 64 MiB bound for both service private memory and writer/runner RSS. Samples include the benchmark's own stats collection overhead; the runner is Node with the production recording classes, not the Electron renderer. One-core CPU is process CPU seconds divided by wall seconds; divide by 20 for a whole-machine percentage. Memory is sampled about every ten seconds, so peaks between samples are not captured. This is one run per workload on one desktop, not a long-duration or hardware-matrix guarantee.
+The four-input run saved 29295616 / 29295616 / 29295616 / 29295616 frames, finished normally and reported zero sink-dropped frames and zero lost frames on every input. The observed growth from the first sample after 60 seconds to the last sample stayed below the predeclared 64 MiB bound for both service private memory and writer/runner RSS. Samples include the benchmark's own stats collection overhead; the runner is Node with the production recording classes, not the Electron renderer. One-core CPU is process CPU seconds divided by wall seconds; divide by 20 for a whole-machine percentage. Memory is sampled about every ten seconds, so peaks between samples are not captured. This is one run per workload on one desktop, not a long-duration or hardware-matrix guarantee.
 
 ## Limits and corrections
 

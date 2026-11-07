@@ -22,7 +22,7 @@ const binary = nativeServiceOptions([devServiceBinaryPath(process.cwd())], fs.ex
 assert.ok(binary, 'build the real native service first')
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'mm-codex-daw-soak-'))
 const results = { date: new Date().toISOString(), secondsRequested: seconds, system: { platform: os.platform(), release: os.release(), cpu: os.cpus()[0]?.model, logicalProcessors: os.cpus().length, ramGiB: os.totalmem() / 2 ** 30 }, scenarios: [] }
-const selection = process.env.MM_SOAK_KIND
+const selection = process.argv[2] ?? process.env.MM_SOAK_KIND // argv form works under hw.ps1 (no env passing)
 const resultFile = `docs/benchmarks/daw-1.6.6-${selection ?? 'combined'}-soak.json`
 async function processNumbers(pid) {
   assert.ok(Number.isInteger(pid) && pid > 0)
