@@ -269,6 +269,7 @@ function TrackStrip({ section, track, ordinal, db, selected, folded, pinIndex, n
           {track.name}
         </h4>
       )}
+      <div className="mx-tools" role="group" aria-label={`${track.name} strip tools`}>
       <button type="button" className="btn mx-fold" data-testid="mixer-fold" aria-expanded={!folded} aria-label={`${folded ? 'Show' : 'Hide'} details of ${track.name}`} title={folded ? 'Show style, routing and record input' : 'Fold style, routing and record input away'} onClick={() => toggleStripFolded(track.id)}>
         {folded ? '▸ Details' : '▾ Details'}
       </button>
@@ -303,13 +304,14 @@ function TrackStrip({ section, track, ordinal, db, selected, folded, pinIndex, n
       )}
       {TYPE_LABEL[track.type] ? <span className="mx-type">{TYPE_LABEL[track.type]}</span> : null}
       <button type="button" className="btn mx-hide" data-testid="mixer-hide" aria-label={`Hide ${track.name} strip`} title="Hide this strip (the track keeps playing)" onClick={() => toggleStripHidden(track.id)}>Hide</button>
+      <button type="button" className={`btn mx-pin${pinIndex >= 0 ? ' on' : ''}`} data-testid="mixer-pin" aria-pressed={pinIndex >= 0} aria-label={`Pin ${track.name} strip`} title={pinIndex >= 0 ? 'Pinned: stays at the left edge while the strips scroll. Click to unpin.' : 'Pin this strip at the left edge while the strips scroll (not saved)'} onClick={() => toggleStripPinned(track.id)}>{pinIndex >= 0 ? 'Pinned' : 'Pin'}</button>
+      </div>
       {track.type === 'audio' ? (
         <div className="mx-trim" data-testid="mixer-trim">
           <span className="mx-trim-label">Trim {trim > 0 ? '+' : ''}{trim.toFixed(1)} dB</span>
           <TrimKnob db={trim} label={track.name} onChange={setTrim} onEnd={endTrim} />
         </div>
       ) : null}
-      <button type="button" className={`btn mx-pin${pinIndex >= 0 ? ' on' : ''}`} data-testid="mixer-pin" aria-pressed={pinIndex >= 0} aria-label={`Pin ${track.name} strip`} title={pinIndex >= 0 ? 'Pinned: stays at the left edge while the strips scroll. Click to unpin.' : 'Pin this strip at the left edge while the strips scroll (not saved)'} onClick={() => toggleStripPinned(track.id)}>{pinIndex >= 0 ? 'Pinned' : 'Pin'}</button>
       <PanKnob pan={pan} label={track.name} onChange={setPan} onEnd={endPan} />
       <div className="mu-fader-row">
         <Fader db={db} label={track.name} maxDb={faderTop} onChange={faderMove} onEnd={onFaderEnd} />

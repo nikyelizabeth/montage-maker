@@ -21,6 +21,8 @@ Music Studio opens the audio arrangement, transport and basic mixer in the same 
    - **Fader top** (above the strips) switches the fader range between +6 dB (default) and +12 dB. 0 dB stays at the same position and no stored level changes.
    Not yet available in 1.6.8: choosing a different input for a strip.
 
+![The mixer at 1280 x 800: Details, Style, Note, Hide and Pin share one row, and the track name has room beside M, S and the height button](images/daw-mixer-polish.png)
+
 ![Trim, Pin and Note on the strips (the lock keeps a nudge from changing the fader)](images/mx1b2-trim-lock-note.png)
 
 ![A pinned strip stays at the left edge after the strips scroll right](images/mx1b2-pin-scrolled.png)

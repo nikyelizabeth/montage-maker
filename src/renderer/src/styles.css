@@ -290,7 +290,7 @@ h3:first-child {
 .music-clip { position: absolute; top: 2px; bottom: 2px; border: 1px solid var(--accent-2); border-radius: 3px; background: color-mix(in srgb, var(--accent-2) 18%, transparent); overflow: hidden; }
 .music-clip-wave, .music-clip-wave canvas { display: block; width: 100%; height: 100%; }
 .music-lanes-note { color: var(--muted); font-size: 12px; padding: 4px 12px; }
-.mixer { display: flex; gap: 8px; padding: 8px; border-top: 1px solid var(--border); overflow: auto; max-height: min(60vh, 440px); flex: none; position: sticky; bottom: 0; z-index: 3; background: var(--surface-mixer); }
+.mixer { display: flex; gap: 8px; padding: 8px; border-top: 1px solid var(--border); overflow: auto; max-height: min(66vh, 560px); flex: none; position: sticky; bottom: 0; z-index: 3; background: var(--surface-mixer); }
 .mx-strips { display: flex; gap: 8px; }
 .mx-view { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 6px; }
 .mixer.narrow .mx-strip { min-width: 56px; padding: 4px 2px; }
@@ -322,7 +322,13 @@ h3:first-child {
 .mx-add { display: flex; flex-direction: column; gap: 4px; align-self: flex-start; }
 /* MX-1b: the master strip stays pinned at the right edge while the strips scroll sideways. */
 .mx-master { margin-left: auto; border-left: 1px solid var(--border); padding-left: 12px; position: sticky; right: 0; z-index: 1; background: var(--bg); }
-.mx-io { display: flex; flex-direction: column; margin: 0; font-size: 11px; max-width: 84px; position: sticky; bottom: 16px; background: var(--bg); }
+.mx-io { display: flex; flex-direction: column; margin: 0; font-size: 11px; max-width: 84px; position: sticky; bottom: 16px; background: var(--surface-mixer, var(--bg)); }
+/* DAW-UI-polish-b: Details / Style / Note / Hide / Pin share one wrapping row instead of five stacked rows. */
+.mx-tools { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 2px 4px; width: 100%; }
+.mx-tools .btn { font-size: 11px; padding: 1px 6px; min-height: 24px; }
+.mx-tools details { flex: 0 0 auto; }
+.mx-tools details[open] { flex: 1 1 100%; }
+.mixer.narrow .mx-tools { flex-direction: column; }
 .mx-io span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mx-band { position: sticky; bottom: 0; align-self: stretch; min-height: 16px; border-radius: 3px; background: var(--border); color: #fff; font-size: 11px; font-weight: 600; text-align: center; line-height: 16px; text-shadow: 0 0 2px rgba(0, 0, 0, .7); }
 .mx-name { margin: 0; font-size: 12px; max-width: 84px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -362,7 +368,7 @@ h3:first-child {
 .arr-head { position: sticky; left: 0; z-index: 3; flex: none; box-sizing: border-box; display: flex; align-items: center; gap: 4px; padding: 0 6px; background: var(--panel, var(--bg)); border-right: 1px solid var(--border); font-size: 12px; }
 .arr-head button { min-width: 24px; min-height: 24px; padding: 0 4px; font-size: 11px; }
 .arr-head button[aria-pressed='true'] { background: var(--accent); color: var(--accent-fg); }
-.arr-track-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.arr-track-name { flex: 1 1 64px; min-width: 48px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .arr-head-corner { color: var(--muted); font-variant-numeric: tabular-nums; }
 .arr-ruler { position: relative; flex: none; cursor: pointer; background: var(--panel-2, transparent); }
 .arr-mark { position: absolute; top: 0; bottom: 0; border-left: 1px solid var(--border); font-size: 11px; color: var(--muted); padding-left: 3px; pointer-events: none; }

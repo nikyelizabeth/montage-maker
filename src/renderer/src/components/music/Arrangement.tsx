@@ -25,7 +25,7 @@ import { heightOf, isCompact, laneAtHeights, nextPreset, PRESETS, pruneHeights, 
  * `setTrack` command in the single project history (scope `music`), so Undo and Redo work as everywhere else. Docked inside
  * the Music workspace only. Zoom and scroll are the arrangement's own, independent from the video timeline.
  */
-const HEADER_W = 132
+const HEADER_W = 176
 const RULER_H = 26
 
 interface Drag {
