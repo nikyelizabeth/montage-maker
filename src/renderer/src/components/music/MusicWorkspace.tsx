@@ -9,11 +9,10 @@ import { sectionRefs } from '../../../../shared/audioPlayback'
 import { OutputMeter } from './ArrangementLanes'
 import { Arrangement } from './Arrangement'
 import { Mixer } from './Mixer'
-import { MusicInspector } from './MusicInspector'
+import { LowerPanel } from './LowerPanel'
 import { TransportBar } from './TransportBar'
 import { musicRenderRefusal } from '../../../../shared/music/availability'
 import { audioOnlySection } from '../../../../shared/music/instrumentScore'
-import { PianoRoll } from './PianoRoll'
 
 /**
  * The Music Studio area of the one project (DAW-B6). It shows the audio engine status (starting / ready / unavailable with the
@@ -160,8 +159,7 @@ export function MusicWorkspace({ music, view }: { music: unknown; view: Workspac
         />
       )}
       {section && <Mixer section={section} />}
-      {section && <PianoRoll section={section} />}
-      {section && <MusicInspector section={section} />}
+      {section && <LowerPanel section={section} />}
       <div className="studio-notice" data-testid="music-empty" data-state={section ? (clips ? 'content' : 'empty') : read.status}>
         {section && clips === 0 && (
           <>

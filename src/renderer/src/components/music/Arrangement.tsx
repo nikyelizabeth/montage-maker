@@ -15,6 +15,7 @@ import { commitMusicLoop, locateMusic, musicLoop, setMusicLoop, useMusicLoop, us
 import { ClipWave } from './ArrangementLanes'
 import * as projectStore from '../../store/project'
 import { getHeights, putHeights, useTrackHeights } from '../../store/trackHeights'
+import { OPEN_LOWER_EVENT } from '../../store/lowerPanel'
 import { heightOf, isCompact, laneAtHeights, nextPreset, PRESETS, pruneHeights, setAllPreset, setTrackHeight, setTrackPreset, zoomHeights, type HeightPreset, type TrackHeights } from '../../../../shared/music/trackHeights'
 
 /**
@@ -374,6 +375,7 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
                         style={{ left: sampleToPx(g.start, sr, pps), width: Math.max(2, sampleToPx(g.length, sr, pps)) }}
                         title={src?.name ?? 'Missing audio'}
                         onPointerDown={(e) => onClipDown(e, c, ti)}
+                        onDoubleClick={() => window.dispatchEvent(new CustomEvent(OPEN_LOWER_EVENT, { detail: 'audio' }))}
                         onPointerMove={onClipMove}
                         onPointerUp={onClipUp}
                         onPointerCancel={() => {

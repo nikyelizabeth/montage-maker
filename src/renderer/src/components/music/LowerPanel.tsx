@@ -1,0 +1,85 @@
+import { useEffect } from 'react'
+import type { MusicSection } from '../../../../shared/music/model'
+import { LOWER_LABELS, LOWER_TABS, LOWER_MIN, LOWER_MAX, clampLowerHeight, openFor, setHeight, setTab, toggleOpen, type LowerTab } from '../../../../shared/music/lowerPanel'
+import { getLower, OPEN_LOWER_EVENT, putLower, useLower } from '../../store/lowerPanel'
+import * as projectStore from '../../store/project'
+import { MusicInspector } from './MusicInspector'
+import { PianoRoll } from './PianoRoll'
+
+/**
+ * DAW-UI-polish cp4: one resizable, collapsible lower panel with tabs over the existing editors (no new editor logic).
+ * Piano roll = PianoRoll; Clip editor and Song properties = MusicInspector (always mounted: it owns the shared inspector kind).
+ * Effects and Sampler tabs are not listed until those editors exist. State is view state per project, never in the project file.
+ */
+export function LowerPanel({ section }: { section: MusicSection }): React.JSX.Element {
+  const filePath = projectStore.useProjectState().filePath
+  const st = useLower(filePath)
+  const edit = (next: typeof st): void => putLower(filePath, next)
+  useEffect(() => {
+    const onOpen = (e: Event): void => edit(openFor(getLower(filePath), (e as CustomEvent<'midi' | 'audio'>).detail))
+    const onKey = (e: KeyboardEvent): void => {
+      if (!e.altKey || e.ctrlKey || e.metaKey || e.key.toLowerCase() !== 'l') return
+      if ((e.target as HTMLElement | null)?.closest('input, select, textarea')) return
+      e.preventDefault()
+      edit(toggleOpen(getLower(filePath)))
+    }
+    window.addEventListener(OPEN_LOWER_EVENT, onOpen)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener(OPEN_LOWER_EVENT, onOpen)
+      window.removeEventListener('keydown', onKey)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filePath])
+  const tabId = (t: LowerTab): string => `lower-tab-${t}`
+  return (
+    <section className="lower-panel" data-testid="lower-panel" data-open={st.open} data-tab={st.tab} style={{ ['--lower-h' as string]: `${st.height}px` }} aria-label="Lower panel">
+      <div
+        className="split-handle"
+        role="separator"
+        aria-orientation="horizontal"
+        aria-label="Resize lower panel"
+        aria-valuemin={LOWER_MIN}
+        aria-valuemax={LOWER_MAX}
+        aria-valuenow={st.height}
+        tabIndex={0}
+        data-testid="lower-split"
+        onPointerDown={(e) => {
+          const y0 = e.clientY
+          const h0 = st.height
+          const move = (ev: PointerEvent): void => edit(setHeight(getLower(filePath), clampLowerHeight(h0 - (ev.clientY - y0))))
+          const up = (): void => {
+            window.removeEventListener('pointermove', move)
+            window.removeEventListener('pointerup', up)
+          }
+          window.addEventListener('pointermove', move)
+          window.addEventListener('pointerup', up)
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowUp') edit(setHeight(st, st.height + 20))
+          else if (e.key === 'ArrowDown') edit(setHeight(st, st.height - 20))
+          else return
+          e.preventDefault()
+        }}
+      />
+      <div className="lower-tabs" role="tablist" aria-label="Lower panel tabs">
+        {LOWER_TABS.map((t) => (
+          <button key={t} type="button" role="tab" id={tabId(t)} aria-selected={st.open && st.tab === t} aria-controls={`lower-body-${t}`} data-testid={`lower-tab-${t}`} onClick={() => edit(setTab(st, t))}>
+            {LOWER_LABELS[t]}
+          </button>
+        ))}
+        <button type="button" className="lower-collapse" data-testid="lower-collapse" aria-expanded={st.open} title="Collapse or expand the lower panel (Alt+L)" onClick={() => edit(toggleOpen(st))}>
+          {st.open ? 'Collapse ▾' : 'Expand ▴'}
+        </button>
+      </div>
+      <div className="lower-body" hidden={!st.open}>
+        <div id="lower-body-piano" role="tabpanel" aria-labelledby={tabId('piano')} hidden={st.tab !== 'piano'}>
+          <PianoRoll section={section} />
+        </div>
+        <div id="lower-body-clip" role="tabpanel" aria-labelledby={tabId('clip')} hidden={st.tab === 'piano'} data-testid="lower-inspector-host">
+          <MusicInspector section={section} />
+        </div>
+      </div>
+    </section>
+  )
+}

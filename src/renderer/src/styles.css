@@ -338,6 +338,13 @@ h3:first-child {
 .arr-scroll { position: relative; background: var(--surface-arrange); overflow: auto; max-height: var(--arr-h, 40vh); min-height: 120px; }
 .split-handle { height: 6px; flex: none; cursor: row-resize; background: var(--border); touch-action: none; }
 .split-handle:hover, .split-handle:focus-visible { background: var(--accent); outline: none; }
+.music-workspace:has(.lower-panel[data-open='false']) .arr-scroll { max-height: calc(var(--arr-h, 40vh) + 280px); }
+.lower-panel { flex: none; background: var(--surface-lower); display: flex; flex-direction: column; }
+.lower-tabs { display: flex; gap: 4px; padding: 4px 8px; border-bottom: 1px solid var(--border); }
+.lower-tabs button { font-size: 12px; }
+.lower-tabs button[aria-selected='true'] { background: var(--accent); color: var(--accent-fg); }
+.lower-tabs .lower-collapse { margin-left: auto; }
+.lower-body { height: var(--lower-h, 280px); overflow: auto; }
 .arr-scroll.dropping { outline: 2px dashed var(--accent); outline-offset: -2px; }
 .arr-plane { position: relative; }
 .arr-row { display: flex; border-bottom: 1px solid var(--border); position: relative; }
