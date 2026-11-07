@@ -69,6 +69,17 @@ struct ClipBuf
     int64_t pages = 0;
     std::atomic<int64_t> length { 0 }; // frames playable: capacity until endClip gives the real decoded length
     bool pageReady (int64_t page) const { return ready[(size_t) page].load (std::memory_order_acquire) != 0; }
+    ClipBuf() = default;
+    ClipBuf (const ClipBuf&) = delete;
+    ClipBuf& operator= (const ClipBuf&) = delete;
+    // DAW-D10: decoded (possibly protected) audio must not outlive its last reference in freed heap memory.
+    // Volatile writes so the compiler cannot drop the zero-fill as a dead store.
+    void wipe() noexcept
+    {
+        volatile float* p = data.data();
+        for (size_t i = 0, n = data.size(); i < n; ++i) p[i] = 0.0f;
+    }
+    ~ClipBuf() { wipe(); }
 };
 
 struct Clip

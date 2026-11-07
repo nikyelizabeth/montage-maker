@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-07 by Claude)
-Last commit: see git log (DAW-D10 checkpoint 3a)
-Done: D10-cp1 pure reference sampler voice src/shared/music/samplerVoice.ts. D10-cp2 design docs/spec/2026-11-07-daw-d10-native-sampler-design.md, senior-engineer reviewed. D10-cp3a oracle gains optional fadeAt/fadeFrames steal fade + samplerFade (samplerVoice 8/8, typecheck clean).
-Next action: D10-cp3b native SamplerSource + ClipBuf destructor zero-fill + C++ test against golden vectors incl. fade (hw.ps1 test-native).
+Last commit: see git log (DAW-D10 checkpoint 3b)
+Done: D10-cp1 pure reference sampler voice src/shared/music/samplerVoice.ts. D10-cp2 design docs/spec/2026-11-07-daw-d10-native-sampler-design.md, senior-engineer reviewed. D10-cp3a oracle gains optional fadeAt/fadeFrames steal fade + samplerFade. D10-cp3b native SamplerSource.h (Voice + pool + ghost steal fade + atomic underruns) + ClipBuf::wipe in destructor + sampler_test.cpp vs golden header (test/samplerGolden.test.ts) + test/samplerNative.test.ts; mm-sampler-test built by build:native; typecheck clean; clip/playback/dsp native tests still pass.
+Next action: D10-cp4 wire SourceHost create/params for the sampler behind musicStudio (protocol additions only under owner gate), plus control-side pump lookahead and sampler memory cap (1/4 kMaxStoreFrames) and offline-export missing-page error test; then cp5 multisample/velocity/round-robin pure TS.
 Failing: none
 Files in progress (uncommitted): none of mine; tree was dirty on entry (planning/app/checks/*, planning/reports/*, docs/help/music/images/*.png, deleted queue 3431b/3431c) and is left uncommitted.
 
