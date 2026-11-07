@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ACCENTS, ACCENT_COLORS, ACCENT_LABEL, THEME_LABEL, THEME_MODES, checkCustomAccent, cleanAppearance, type AccentName, type ThemeMode } from '../../../shared/appearance'
+import { DAW_STYLES, DAW_STYLE_LABEL, ACCENTS, ACCENT_COLORS, ACCENT_LABEL, THEME_LABEL, THEME_MODES, checkCustomAccent, cleanAppearance, type AccentName, type ThemeMode } from '../../../shared/appearance'
 import type { UiPrefs } from '../../../shared/types'
 import { resolvedTheme } from '../appearance'
 
@@ -44,6 +44,23 @@ export function AppearanceSettings({ ui, onChange }: Props): React.JSX.Element {
           {THEME_MODES.map((m) => (
             <option key={m} value={m}>
               {THEME_LABEL[m]}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="field">
+        <span>Music surfaces</span>
+        <select
+          data-testid="daw-style-pref"
+          value={a.daw ?? 'mirage'}
+          title="How the music workspace layers its panels. Only colours change; nothing is hidden."
+          onChange={(e) => {
+            const { daw: _daw, ...rest } = a
+            onChange({ ...ui, appearance: e.target.value === 'mirage' ? rest : { ...rest, daw: e.target.value as 'studio' | 'hardware' } })
+          }}>
+          {DAW_STYLES.map((m) => (
+            <option key={m} value={m}>
+              {DAW_STYLE_LABEL[m]}
             </option>
           ))}
         </select>

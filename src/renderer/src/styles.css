@@ -38,6 +38,21 @@
   --surface-lower: var(--panel);
   --surface-inspector: var(--panel);
 }
+/* Music surface styles (Settings > Appearance). Palette tokens only; Mirage is the base block above. */
+:root[data-daw='studio'] {
+  --surface-transport: var(--panel);
+  --surface-arrange: var(--bg);
+  --surface-mixer: var(--panel-2);
+  --surface-lower: var(--panel-2);
+  --surface-inspector: var(--panel-2);
+}
+:root[data-daw='hardware'] {
+  --surface-transport: var(--panel-2);
+  --surface-arrange: var(--panel);
+  --surface-mixer: var(--bg);
+  --surface-lower: var(--bg);
+  --surface-inspector: var(--bg);
+}
 :root[data-theme='light'] {
   --bg: #f4f5f8;
   --panel: #ffffff;

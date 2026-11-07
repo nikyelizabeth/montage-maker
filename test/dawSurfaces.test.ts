@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readSource } from './helpers/source'
-import { contrast } from '../src/shared/appearance'
+import { contrast, DAW_STYLES, cleanAppearance, effectiveAppearance } from '../src/shared/appearance'
 
 const css = readSource(new URL('../src/renderer/src/styles.css', import.meta.url))
 
@@ -37,6 +37,42 @@ test('music section headers share one class on arrangement, mixer and piano roll
   }
   assert.match(css, /\.music-section-title\s*\{[^}]*color:\s*var\(--muted\)/)
 })
+
+test('daw style setting: only studio and hardware are stored; unknown values fall back to Mirage', () => {
+  assert.deepEqual(DAW_STYLES, ['mirage', 'studio', 'hardware'])
+  assert.equal(cleanAppearance({ daw: 'studio' }).daw, 'studio')
+  assert.equal(cleanAppearance({ daw: 'hardware' }).daw, 'hardware')
+  assert.equal('daw' in cleanAppearance({ daw: 'mirage' }), false)
+  assert.equal('daw' in cleanAppearance({ daw: 'neon' }), false)
+  assert.equal('daw' in effectiveAppearance({ daw: 'studio' }, false), false)
+})
+
+const variants: Record<string, Record<string, string>> = {
+  mirage: {},
+  studio: decls(":root[data-daw='studio']"),
+  hardware: decls(":root[data-daw='hardware']")
+}
+
+for (const [style, over] of Object.entries(variants)) {
+  for (const t of Object.keys(over)) {
+    test(`daw style ${style}: ${t} reuses a palette token`, () => {
+      assert.match(over[t], /^var\(--(bg|panel|panel-2)\)$/)
+      assert.ok(SURFACE_TOKENS.includes(t) || t === '--surface-inspector')
+    })
+  }
+  for (const [name, base] of [['dark', dark], ['light', light]] as const) {
+    const theme = { ...base, ...over }
+    test(`daw style ${style}: AA text and three distinct levels (${name})`, () => {
+      for (const t of SURFACE_TOKENS) {
+        const bg = resolve(theme, t)
+        assert.ok(contrast(resolve(theme, '--text'), bg) >= 4.5, `${style} ${name} text on ${t}`)
+        assert.ok(contrast(resolve(theme, '--muted'), bg) >= 4.5, `${style} ${name} muted on ${t}`)
+      }
+      const levels = new Set(['--surface-transport', '--surface-arrange', '--surface-mixer'].map((t) => resolve(theme, t)))
+      assert.equal(levels.size, 3)
+    })
+  }
+}
 
 for (const [name, theme] of [['dark', dark], ['light', light]] as const) {
   test(`music surfaces: text and muted text pass WCAG AA on every level (${name})`, () => {

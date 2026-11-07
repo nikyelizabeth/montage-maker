@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-07 by Claude)
 Last commit: see git log (1.6.8 DAW-UI-polish-b cp1-3)
-Done: cp1 (npm run harness:shot -- --size WxH --scale N, clip check, 1280x800 + 3840x2160 pass), cp2 (scale 1/1.5/2 shots, no text clipped), cp3 (docs/help/music/images/daw-mixer-polish.png in basics.md)
-Next action: cp4 design note docs/spec/2026-11-07-daw-visual-identity.md + theme setting Mirage / Studio Dark / Hardware with appearance + dawSurfaces tests; then cp5 full npm test + build. Known open: at 200% / 1280x800 the sticky In/Out row and number band overlay the M/S/L toggles until the mixer is scrolled.
+Done: cp1 (npm run harness:shot -- --size WxH --scale N, clip check, 1280x800 + 3840x2160 pass), cp2 (scale 1/1.5/2 shots, no text clipped), cp3 (docs/help/music/images/daw-mixer-polish.png in basics.md), cp4 (design note, Music surfaces setting Mirage/Studio Dark/Hardware; dawSurfaces + appearance 35/35, typecheck clean)
+Next action: cp5 full npm test + npm run build, then set DAW-UI-polish report Result: done, report, CODEX-LOG line, Status done. Known open: at 200% / 1280x800 the sticky In/Out row and number band overlay the M/S/L toggles until the mixer is scrolled.
 Failing: none
 Files in progress (uncommitted): none (planning/CODEX-TASK.md was already modified on entry)
 

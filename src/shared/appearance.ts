@@ -25,9 +25,17 @@ export const ACCENT_LABEL: Readonly<Record<AccentName, string>> = {
   graphite: 'Graphite'
 }
 
+/** Surface style of the music workspace (DAW-UI-polish-b cp4). Tokens only: each style re-maps the `--surface-*` levels to palette tokens. */
+export const DAW_STYLES = ['mirage', 'studio', 'hardware'] as const
+export type DawStyle = (typeof DAW_STYLES)[number]
+export const DAW_STYLE_LABEL: Readonly<Record<DawStyle, string>> = { mirage: 'Mirage', studio: 'Studio Dark', hardware: 'Hardware' }
+export const isDawStyle = (v: unknown): v is DawStyle => typeof v === 'string' && (DAW_STYLES as readonly string[]).includes(v)
+
 export interface Appearance {
   theme: ThemeMode
   accent: AccentName
+  /** Music workspace surface style; absent means Mirage (the default). */
+  daw?: Exclude<DawStyle, 'mirage'>
   /** A colour of the user's own (#rrggbb). Used instead of `accent` while set; only kept when it passes `checkCustomAccent`. */
   custom?: string
 }
@@ -168,7 +176,8 @@ export function cleanAppearance(v: unknown): Appearance {
   return {
     theme: isThemeMode(o['theme']) ? o['theme'] : DEFAULT_APPEARANCE.theme,
     accent: isAccent(o['accent']) ? o['accent'] : DEFAULT_APPEARANCE.accent,
-    ...(custom ? { custom } : {})
+    ...(custom ? { custom } : {}),
+    ...(isDawStyle(o['daw']) && o['daw'] !== 'mirage' ? { daw: o['daw'] } : {})
   }
 }
 

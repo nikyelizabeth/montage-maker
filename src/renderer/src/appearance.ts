@@ -19,6 +19,7 @@ export function applyAppearance(a: Appearance, root: HTMLElement = document.docu
   const theme = resolveTheme(a.theme, mq()?.matches ?? true)
   root.dataset['theme'] = theme
   root.dataset['accent'] = a.custom ? 'custom' : a.accent
+  root.dataset['daw'] = a.daw ?? 'mirage'
   for (const v of ['--accent', '--accent-2', '--accent-fg']) root.style.removeProperty(v)
   if (a.custom) {
     const c = accentColors(a, theme)
@@ -45,7 +46,7 @@ export function startAppearance(): void {
  */
 export function useAppearance(stored: unknown, readable: boolean): void {
   const a = effectiveAppearance(stored, readable)
-  const key = `${a.theme}|${a.accent}|${a.custom ?? ''}`
+  const key = `${a.theme}|${a.accent}|${a.custom ?? ''}|${a.daw ?? ''}`
   useEffect(() => {
     startAppearance()
     applyAppearance(a)
