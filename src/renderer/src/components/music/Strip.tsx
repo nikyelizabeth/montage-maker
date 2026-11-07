@@ -104,10 +104,10 @@ function Slider(p: { value: number; min: number; max: number; step: number; rese
 }
 
 /** `alt` is true when Alt was held (the mixer then applies the change to every selected strip). */
-export const Fader = (p: { db: number; label: string; horizontal?: boolean; onChange: (db: number, alt: boolean) => void; onEnd?: () => void }): React.JSX.Element => (
+export const Fader = (p: { db: number; label: string; horizontal?: boolean; maxDb?: number; onChange: (db: number, alt: boolean) => void; onEnd?: () => void }): React.JSX.Element => (
   <Slider
-    value={dbToFader(p.db)} min={0} max={1} step={0.01} reset={dbToFader(0)} vertical={!p.horizontal} label={`${p.label} volume`} text={`${dbLabel(p.db)} dB`}
-    onChange={(v, alt) => p.onChange(faderToDb(v), alt)} onEnd={p.onEnd}
+    value={dbToFader(p.db, p.maxDb)} min={0} max={1} step={0.01} reset={dbToFader(0, p.maxDb)} vertical={!p.horizontal} label={`${p.label} volume`} text={`${dbLabel(p.db)} dB`}
+    onChange={(v, alt) => p.onChange(faderToDb(v, p.maxDb), alt)} onEnd={p.onEnd}
   />
 )
 

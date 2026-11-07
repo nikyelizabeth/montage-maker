@@ -20,6 +20,17 @@ export const showAllStrips = (): void => set(showAll(view))
 export const setMixerFaderHeight = (px: number): void => set(setFaderHeight(view, px))
 export const toggleStripFolded = (id: string): void => set(toggleFolded(view, id))
 
+/** MX-1b2: fader top, +6 dB (default) or +12 dB. A view preference: the fader travel changes, never a stored level. */
+let faderTop: 6 | 12 = 6
+const topListeners = new Set<() => void>()
+export function useFaderTop(): 6 | 12 {
+  return useSyncExternalStore((cb) => { topListeners.add(cb); return () => topListeners.delete(cb) }, () => faderTop)
+}
+export const setFaderTop = (top: 6 | 12): void => {
+  faderTop = top
+  for (const l of topListeners) l()
+}
+
 /** MX-1b2: strips pinned to the left edge of the scrolling strips. UI state only: not saved with the project, gone at restart. */
 let pinned: readonly string[] = []
 const pinListeners = new Set<() => void>()

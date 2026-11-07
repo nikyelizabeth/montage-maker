@@ -19,17 +19,19 @@ export const ampToDb = (a: number): number => (a > 0 ? 20 * Math.log10(a) : -Inf
  * Fader position (0 bottom .. 1 top) to dB. Piecewise so unity (0 dB) sits at 0.75 of travel and the bottom is -infinity (shown
  * as the fader minimum).
  */
-export function faderToDb(pos: number): number {
+/** MX-1b2: the fader top is +6 dB by default; a view preference may raise it to +12 dB. Unity (0 dB) stays at the same travel position. */
+export const FADER_TOPS_DB = [6, 12] as const
+export function faderToDb(pos: number, maxDb: number = FADER_MAX_DB): number {
   const p = clamp(pos, 0, 1)
   if (p <= 0) return -Infinity
-  if (p >= 0.75) return ((p - 0.75) / 0.25) * FADER_MAX_DB
+  if (p >= 0.75) return ((p - 0.75) / 0.25) * maxDb
   return FADER_MIN_DB * (1 - p / 0.75) ** 1.6
 }
 
-export function dbToFader(db: number): number {
+export function dbToFader(db: number, maxDb: number = FADER_MAX_DB): number {
   if (!(db > -Infinity) || db <= FADER_MIN_DB) return 0
-  if (db >= FADER_MAX_DB) return 1
-  if (db >= 0) return 0.75 + (db / FADER_MAX_DB) * 0.25
+  if (db >= maxDb) return 1
+  if (db >= 0) return 0.75 + (db / maxDb) * 0.25
   return 0.75 * (1 - (db / FADER_MIN_DB) ** (1 / 1.6))
 }
 
