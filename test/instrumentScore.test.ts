@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import { audioOnlySection, buildInstrumentScore } from '../src/shared/music/instrumentScore'
 import { musicRenderRefusal } from '../src/shared/music/availability'
 import { validMidiBatch } from '../src/shared/audioMidi'
+import { readMusic, type MusicSection } from '../src/shared/music/model'
+import { starterMusicSection } from '../src/shared/music/starter'
 
 const SR = 48000
 // 120 bpm: one quarter = 24000 samples, 480 ticks.
@@ -73,6 +75,21 @@ test('audioOnlySection drops MIDI and instrument tracks, keeps audio, passes the
   assert.equal(a.midi, undefined)
   assert.equal(musicRenderRefusal(a as never), null)
   assert.equal(s.tracks.length, 3, 'input not mutated')
+})
+
+test('save and reopen: the reopened section builds the identical score', () => {
+  const start = starterMusicSection({})
+  const built = base() as unknown as { tracks: unknown[]; midi: unknown }
+  const section = { ...start, tracks: [...start.tracks, ...built.tracks.slice(0, 2)], midi: built.midi } as unknown as MusicSection
+  const read = readMusic(JSON.parse(JSON.stringify(section)))
+  assert.equal(read.status, 'ok', read.status === 'ok' ? '' : JSON.stringify(read))
+  if (read.status !== 'ok') return
+  const before = buildInstrumentScore(section, 0, SR * 4)
+  const after = buildInstrumentScore(read.section, 0, SR * 4)
+  assert.ok(before.ok && after.ok)
+  assert.deepEqual(after, before)
+  // A second save of the reopened section is byte-identical (nothing lost, nothing added).
+  assert.equal(JSON.stringify(readMusic(JSON.parse(JSON.stringify(read.section)))), JSON.stringify(read))
 })
 
 test('SysEx and too many tracks are refused, never dropped', () => {
