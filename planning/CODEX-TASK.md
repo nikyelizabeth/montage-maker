@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-07 by Claude)
-Last commit: see git log (cp2 part 4: UpdateNotice x2)
-Done: cp1, cp2 partial (Assign, Relink, Titles, Suggestions, Preferences, UpdateNotice, ThumbnailDialog, App.tsx x2 migrated to ui/Dialog)
-Next action: cp2 - continue migrating legacy `.modal-backdrop` dialogs one file at a time (remaining: ConvertView, ExportSetup, HomePage x2, InstallUpdateFlow, LayoutDesigner, LibraryView, PerformanceDialog, ProfileManagerDialog, SetupWizard x2, SecurityDialog; also check TourOverlay, BrowserView), keeping CommandSearch and Thumb.tsx as variants.
+Last commit: see git log (cp2 part 8: ExportSetup)
+Done: cp1, cp2 partial (Assign, Relink, Titles, Suggestions, Preferences, UpdateNotice, ThumbnailDialog, App.tsx x2, ConvertView, ExportSetup, HomePage x3 migrated to ui/Dialog; a11yKeyboard test 7/7 pass)
+Next action: cp2 - continue migrating legacy `.modal-backdrop` dialogs one file at a time (remaining: InstallUpdateFlow, LayoutDesigner, LibraryView, PerformanceDialog, ProfileManagerDialog, SetupWizard x2, SecurityDialog; also check TourOverlay, BrowserView), keeping CommandSearch and Thumb.tsx as variants.
 Failing: none (typecheck clean; no unit tests cover Relink/Titles)
 Files in progress (uncommitted): none of mine (planning/CODEX-LOG.md, CODEX-TASK.md are runner edits)
 

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ProfileManagerDialog } from './ProfileManagerDialog'
+import { Dialog } from '../ui/Dialog'
 import { BRAND_NAME } from '../../../shared/brand'
 import { avatarHue, DISPLAY_NAME_MAX, displayNameProblem, initials, type Profile } from '../../../shared/profile'
 
@@ -118,28 +119,29 @@ export function NamePrompt({ onSave }: { onSave: (name: string) => Promise<strin
     setBusy(false)
   }
   return (
-    <div className="modal-backdrop name-prompt">
+    <Dialog
+      title="What should we call you?"
+      size="S"
+      dismissible={false}
+      onClose={() => undefined}
+      actions={
+        <button type="submit" form="name-prompt-form" className="primary" disabled={busy} title="Saves the name and continues">
+          Continue
+        </button>
+      }
+    >
       <form
-        className="modal"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="name-title"
+        id="name-prompt-form"
         onSubmit={(e) => {
           e.preventDefault()
           void submit()
         }}
       >
-        <h2 id="name-title">What should we call you?</h2>
         <p className="muted">{BRAND_NAME} now opens on a home page with your name. It stays on this computer.</p>
         <DisplayNameInput value={value} onChange={setValue} autoFocus showProblem={tried} />
         {error && <div className="lock-error">{error}</div>}
-        <div className="modal-actions">
-          <button type="submit" className="primary" disabled={busy} title="Saves the name and continues">
-            Continue
-          </button>
-        </div>
       </form>
-    </div>
+    </Dialog>
   )
 }
 
@@ -177,29 +179,42 @@ export function ProfileDialog({
   if (isGuest) {
     // A guest cannot change profile settings or reach other profiles; it can only end the session.
     return (
-      <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
-        <div className="modal" role="dialog" aria-modal="true" aria-labelledby="profile-title">
-          <h2 id="profile-title">Guest</h2>
-          <p>You are using a guest session. Nothing in it is kept: signing out or closing {BRAND_NAME} deletes it.</p>
-          <div className="modal-actions">
+      <Dialog
+        title="Guest"
+        size="S"
+        onClose={onClose}
+        actions={
+          <>
             <button type="button" onClick={onClose}>
               Close
             </button>
             <button type="button" className="primary" onClick={onSignOut}>
               Sign out…
             </button>
-          </div>
-        </div>
-      </div>
+          </>
+        }
+      >
+        <p>You are using a guest session. Nothing in it is kept: signing out or closing {BRAND_NAME} deletes it.</p>
+      </Dialog>
     )
   }
   return (
-    <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
+    <Dialog
+      title="Profile"
+      onClose={onClose}
+      actions={
+        <>
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="submit" form="profile-form" className="primary" disabled={!!problem} title={problem ?? 'Saves your name and choice'}>
+            Save
+          </button>
+        </>
+      }
+    >
       <form
-        className="modal"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="profile-title"
+        id="profile-form"
         onSubmit={async (e) => {
           e.preventDefault()
           if (problem) return
@@ -208,7 +223,6 @@ export function ProfileDialog({
           else onClose()
         }}
       >
-        <h2 id="profile-title">Profile</h2>
         <DisplayNameInput value={name} onChange={setName} autoFocus showProblem />
         <label className="check" title={hasLock ? 'With an app lock the home page always asks for your PIN or password' : 'Opens the app straight away, without the home page'}>
           <input type="checkbox" checked={autoOpen && !hasLock} disabled={hasLock} onChange={(e) => setAutoOpen(e.target.checked)} />
@@ -242,15 +256,7 @@ export function ProfileDialog({
             </button>
           )}
         </div>
-        <div className="modal-actions">
-          <button type="button" onClick={onClose}>
-            Cancel
-          </button>
-          <button type="submit" className="primary" disabled={!!problem} title={problem ?? 'Saves your name and choice'}>
-            Save
-          </button>
-        </div>
       </form>
-    </div>
+    </Dialog>
   )
 }
