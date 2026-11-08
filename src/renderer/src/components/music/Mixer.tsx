@@ -14,6 +14,7 @@ import { musicCommand } from '../../store/musicEdits'
 import { pickStrip, useMixerSelection } from '../../store/mixerSelection'
 import { resetStripClip, useStripLevel } from '../../store/trackMeters'
 import { RecordInputs } from './RecordInputs'
+import { TunerPanel } from './TunerPanel'
 import { Fader, LevelMeter, PanKnob, TrimKnob } from './Strip'
 
 /**
@@ -507,6 +508,7 @@ export function Mixer({ section }: { section: MusicSection }): React.JSX.Element
       </div>
       <MasterStrip gainDb={section.master.gainDb} panLawDb={typeof section.master.panLawDb === 'number' ? section.master.panLawDb : DEFAULT_PAN_LAW_DB} />
       <RecordInputs />
+      <TunerPanel />
     </div>
   )
 }

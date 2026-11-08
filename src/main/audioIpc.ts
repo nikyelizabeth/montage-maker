@@ -11,6 +11,7 @@ import { testHooksOn } from '../shared/testHooks'
 import { sanitizeTrackMeters } from '../shared/trackMeters'
 import { DeviceController } from './audioDevices'
 import { RecordingSession } from './audioRecording'
+import { TunerTap } from './audioTuner'
 import { devServiceBinaryPath, getAudioService, nativeServiceOptions, serviceBinaryPath, type AudioService } from './audioService'
 import { broadcast } from './ipcGuard'
 import { readAppJson, writeAppJson } from './storage'
@@ -272,7 +273,38 @@ function registerRecordingIpc(handle: Handle): void {
   handle('audio:rec:status', wrap((r) => r.status()))
 }
 
+/** MU-7b tuner: analysis only, never monitored or stored. Editor window only; refused unless the musicStudio flag or test hooks are on. */
+let tunerFor: AudioService | null = null
+let tuner: TunerTap | null = null
+function registerTunerIpc(handle: Handle): void {
+  const tap = async (): Promise<TunerTap> => {
+    const k = musicAudioService()
+    if ('error' in k) throw new Error(k.error)
+    if (!(await k.svc.ensureStarted())) throw new Error('The audio engine is unavailable.')
+    if (k.svc !== tunerFor || !tuner) {
+      tunerFor = k.svc
+      tuner = new TunerTap(k.svc)
+    }
+    return tuner
+  }
+  const safe = (run: () => Promise<unknown>) => async (): Promise<unknown> => { try { return await run() } catch (e) { return { ok: false, error: (e as Error).message } } }
+  handle('audio:tuner:start', safe(async () => {
+    const started = await (await tap()).start()
+    return started ? { ok: true } : { ok: false, error: 'The audio input is not open. Choose an input in device setup.' }
+  }))
+  handle('audio:tuner:stop', safe(async () => {
+    await tuner?.stop()
+    return { ok: true }
+  }))
+  handle('audio:tuner:read', safe(async () => {
+    if (!tuner?.active) return { ok: false, error: 'The tuner is not running.' }
+    const r = await tuner.read()
+    return r ? { ok: true, reading: r } : { ok: false, error: 'No input reading.' }
+  }))
+}
+
 export function registerAudioIpc(handle: Handle): void {
+  registerTunerIpc(handle)
   const midiService = async () => {
     const k = musicAudioService()
     if ('error' in k) throw new Error(k.error)

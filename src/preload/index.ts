@@ -685,6 +685,12 @@ const api = {
       /** DAW-C9: a take was stopped by lock, logout or device disconnect. `{ reason, message }`; the audio is kept as a recoverable take. */
       onNotice: (cb: (n: unknown) => void): (() => void) => listen('audio:rec:notice', cb)
     },
+    /** MU-7b chromatic tuner: analysis of input channel 0, never monitored or stored. `read` replies `{ ok, reading: { pitch, level, sampleRate, frames } }`. */
+    tuner: {
+      start: (): Promise<unknown> => ipcRenderer.invoke('audio:tuner:start'),
+      stop: (): Promise<unknown> => ipcRenderer.invoke('audio:tuner:stop'),
+      read: (): Promise<unknown> => ipcRenderer.invoke('audio:tuner:read')
+    },
     /** Offline WAV render (DAW-B8): a job in the Jobs list. Main asks for the file (save dialog). Reply `{ ok, id, file }`, `{ ok: false, cancelled: true }` or `{ ok: false, error }`. */
     render: {
       start: (section: unknown, refs: Record<string, string>, request: unknown): Promise<unknown> => ipcRenderer.invoke('audio:render:start', section, refs, request)
