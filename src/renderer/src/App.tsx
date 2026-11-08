@@ -1869,6 +1869,7 @@ export default function App(): React.JSX.Element {
         exportTitle={media.length === 0 ? 'Add photos, GIFs or videos first' : 'Export the montage as a video'}
         lockTitle={security.mode === 'off' ? 'Set up a PIN or password' : 'Lock now (Ctrl+L)'}
         onLock={lockNow}
+        userName={profile?.displayName ?? null}
       />
 
       {view === 'home' && (

@@ -6762,6 +6762,27 @@ html[data-chrome='integrated'] .view-head :is(button, input, select, a) {
 .hub-sort button.on { border-color: var(--accent); background: var(--accent-soft); }
 .hub-recent-card { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; width: 100%; padding: 8px; text-align: left; background: var(--panel-2); color: var(--text); border: 1px solid var(--border); border-radius: 10px; cursor: pointer; }
 .hub-recent-card:hover { border-color: var(--accent); }
+
+/* Home shell (UX-home-fidelity-rebuild CP1, HomeV2 + HomeMenuV1): 28 px menu row, then the top bar. Tokens only. */
+.header-home { overflow: visible; }
+.home-menu-row { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 12px; border-bottom: 1px solid var(--border); font-size: var(--font-sm); }
+.home-menu-hint { color: var(--muted); font-size: var(--font-sm); }
+.home-top-row { display: flex; align-items: center; gap: 12px; height: 54px; padding: 0 16px; min-width: 0; }
+.home-top-row > * { flex-shrink: 0; }
+.home-tabs { display: flex; gap: 4px; margin-left: 8px; }
+.home-tabs button { padding: 6px 12px; border-radius: 6px; background: transparent; border-color: transparent; color: var(--muted); }
+.home-tabs button:hover:not(.is-selected) { background: var(--hover-strong); color: var(--text); }
+.home-tabs button.is-selected { background: var(--hover-strong); color: var(--text); font-weight: 600; }
+.home-search { flex: 1 1 280px; min-width: 120px; max-width: 520px; margin: 0 auto; display: flex; align-items: center; gap: 8px; padding: 7px 12px; text-align: left; color: var(--muted); background: var(--panel-2); border: 1px solid var(--accent); border-radius: 8px; cursor: text; }
+.home-search-text { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home-search kbd { font-size: var(--font-sm); color: var(--muted); }
+.home-top-row .home-search { flex-shrink: 1; }
+.home-avatar { display: inline-flex; align-items: center; gap: 8px; padding: 3px 12px 3px 4px; border: 1px solid var(--border); border-radius: 999px; background: var(--panel-2); }
+.home-avatar-dot { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%; font-weight: 700; color: var(--bg); background: linear-gradient(135deg, var(--accent), var(--accent-2)); }
+@media (max-width: 1100px) {
+  .home-menu-hint, .home-avatar-name, .home-search-text { display: none; }
+  .home-top-row { gap: 8px; padding: 0 10px; }
+}
 .hub-recent-thumb { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 6px; background: var(--bg); }
 .hub-recent-item { position: relative; }
 .hub-kind-badge { font-size: var(--font-xs); color: var(--muted); border: 1px solid var(--border); border-radius: 10px; padding: 1px 8px; }

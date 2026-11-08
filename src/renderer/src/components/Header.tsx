@@ -10,6 +10,7 @@ import { navFor, type NavFlags } from '../../../shared/navModel'
 import { availableModes, MODE_LABEL, STUDIO_ACCENT, type WorkspaceMode } from '../../../shared/workspaceMode'
 import { Menu, type MenuItem } from './Menu'
 import { MenuBar, type BarMenu } from './MenuBar'
+import { HomeTopBar } from './HomeTopBar'
 import { Icon } from './icons'
 import { Button } from '../ui/Button'
 import { useWindowChrome } from '../store/windowChrome'
@@ -81,6 +82,8 @@ interface Props {
   exportTitle: string
   lockTitle: string
   onLock: () => void
+  /** The profile's display name (Home's avatar). */
+  userName?: string | null
 }
 
 interface ResolvedTool {
@@ -368,6 +371,22 @@ export function Header(p: Props): React.JSX.Element {
   ) : p.view === 'split' ? (
     <SplitToolbarEstimate short={false} />
   ) : null
+
+  if (p.view === 'home') {
+    return (
+      <HomeTopBar
+        menus={menus}
+        onView={p.onView}
+        userName={p.userName}
+        dev={chrome?.channel === 'dev'}
+        assistantShown={p.assistantShown}
+        assistantOpen={p.assistantOpen}
+        onAssistant={p.onAssistant}
+        lockTitle={p.lockTitle}
+        onLock={p.onLock}
+      />
+    )
+  }
 
   return (
     <header

@@ -10,6 +10,7 @@ import { greetingFor } from '../../../shared/homeGreeting'
 import { favouritesFirst } from '../../../shared/hubFavourites'
 import { HOME_PRESETS, HOME_SECTION_LABEL, moveSection, repairHomeLayout, toggleSectionHidden, type HomeLayout, type HomePresetId, type HomeSectionId } from '../../../shared/homeLayout'
 import { setHomeLayout, useHomeLayout } from '../store/homeLayout'
+import { setHomeCustomizing, useHomeCustomizing } from '../store/homeCustomize'
 import { toggleHubFavourite, useHubFavourites } from '../store/hubFavourites'
 
 interface Props {
@@ -99,7 +100,7 @@ export function HubView({ onCommand, recent, covers, onOpenRecent, continueName,
   const sorted = sort === 'name' ? [...files].sort((a, b) => stem(a).localeCompare(stem(b))) : files
   const shown = favouritesFirst(sorted, favs)
   const layout = useHomeLayout(userName)
-  const [customizing, setCustomizing] = useState(false)
+  const customizing = useHomeCustomizing()
   const place = (id: HomeSectionId): React.CSSProperties => ({ order: layout.order.indexOf(id), display: layout.hidden.includes(id) ? 'none' : undefined })
   const greeting = greetingFor(now.getHours())
   const date = now.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }).toUpperCase()
@@ -112,9 +113,6 @@ export function HubView({ onCommand, recent, covers, onOpenRecent, continueName,
           <p className="muted hub-sub">Pick up where you left off, or start something new.</p>
         </div>
         <div className="hub-head-right">
-          <Button data-hub="customize" selected={customizing} title="Choose which Home sections show and in what order" onClick={() => setCustomizing((c) => !c)}>
-            Customize
-          </Button>
           <div className="hub-clock" aria-label="Date and time" data-hub="clock">
             <span className="hub-clock-date">{date}</span>
             <span className="hub-clock-time">{clock}</span>
@@ -131,7 +129,7 @@ export function HubView({ onCommand, recent, covers, onOpenRecent, continueName,
           </Button>
         </section>
       )}
-      {customizing && <CustomizePanel layout={layout} onChange={(l) => setHomeLayout(userName, l)} onDone={() => setCustomizing(false)} />}
+      {customizing && <CustomizePanel layout={layout} onChange={(l) => setHomeLayout(userName, l)} onDone={() => setHomeCustomizing(false)} />}
       {continueName !== null && (
         <section className="hub-continue-card" aria-label="Continue where you left off" style={place('continue')}>
           {continueCover ? <img className="hub-continue-cover" src={continueCover} alt="" /> : <span className="hub-continue-cover hub-continue-strip" aria-hidden />}
