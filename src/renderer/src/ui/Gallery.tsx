@@ -146,7 +146,7 @@ function Gallery(): React.JSX.Element {
       </Row>
 
       {dialog ? (
-        <Dialog title="Sample dialog" onClose={() => setDialog(false)} actions={<><Button onClick={() => setDialog(false)}>Cancel</Button><Button kind="primary" onClick={() => setDialog(false)}>OK</Button></>}>
+        <Dialog title="Sample dialog" icon="warn" details={<><a href="#details">Details</a> · <a href="#copy">Copy error</a> · <a href="#log">Open log</a></>} onClose={() => setDialog(false)} actions={<><Button onClick={() => setDialog(false)}>Cancel</Button><Button kind="primary" onClick={() => setDialog(false)}>OK</Button></>}>
           <p>Dialog body text.</p>
         </Dialog>
       ) : null}

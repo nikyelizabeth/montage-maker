@@ -221,5 +221,19 @@ test('shared Dialog: sizes S/M/L, Enter runs the primary action, danger names th
   press('Escape')
   assert.equal(deleted, 0, 'Enter never triggers the destructive action')
   assert.equal(closed, before, 'Esc does not dismiss a danger dialog')
+  assert.equal(dlg.querySelector('.ui-dialog-x'), null, 'danger dialogs have no header close button')
+  unmount()
+})
+
+test('shared Dialog: header close button, icon badge and details slot', () => {
+  let closed = 0
+  mount(h(Dialog, { title: 'Export failed', icon: 'error', details: h('a', { href: '#' }, 'Details'), onClose: () => closed++, children: h('input', { 'aria-label': 'Name' }) }))
+  const x = doc.querySelector('.ui-dialog-x') as HTMLButtonElement
+  assert.equal(x.getAttribute('aria-label'), 'Close')
+  assert.equal((active() as HTMLElement).tagName, 'INPUT', 'initial focus skips the close button')
+  assert.ok(doc.querySelector('.ui-dialog-icon-error'))
+  assert.ok(doc.querySelector('.ui-dialog-details a'))
+  act(() => x.click())
+  assert.equal(closed, 1, 'the close button closes')
   unmount()
 })

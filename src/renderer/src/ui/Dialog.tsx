@@ -14,6 +14,10 @@ type Props = {
   danger?: { object: string }
   /** Close on Escape and backdrop click (default true). Turn off for destructive confirmations that need a choice. */
   dismissible?: boolean
+  /** Round badge left of the title. */
+  icon?: 'info' | 'warn' | 'error'
+  /** Small link row under the message (e.g. Details, copy error, open log). */
+  details?: React.ReactNode
 }
 
 const FOCUSABLE = 'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])'
@@ -24,7 +28,7 @@ const FOCUSABLE = 'button:not(:disabled), [href], input:not(:disabled), select:n
  */
 const SIZES = { S: 400, M: 560, L: 760 } as const
 
-export function Dialog({ title, onClose, children, actions, width, size = 'M', danger, dismissible: dismissibleProp = true }: Props): React.JSX.Element {
+export function Dialog({ title, onClose, children, actions, width, size = 'M', danger, dismissible: dismissibleProp = true, icon, details }: Props): React.JSX.Element {
   const dismissible = dismissibleProp && !danger
   const maxWidth = width ?? SIZES[size]
   const id = useId()
@@ -81,12 +85,26 @@ export function Dialog({ title, onClose, children, actions, width, size = 'M', d
         style={{ maxWidth }}
         onKeyDown={onKey}
       >
-        <h2 id={id} className="ui-dialog-title">
-          {title}
-        </h2>
+        <div className="ui-dialog-head">
+          {icon ? (
+            <span className={`ui-dialog-icon ui-dialog-icon-${icon}`} aria-hidden="true">
+              {icon === 'info' ? 'i' : '!'}
+            </span>
+          ) : null}
+          <h2 id={id} className="ui-dialog-title">
+            {title}
+          </h2>
+        </div>
         {danger ? <p className="ui-dialog-object">{danger.object}</p> : null}
         <div className="ui-dialog-body">{children}</div>
+        {details ? <div className="ui-dialog-details">{details}</div> : null}
         {actions ? <div className="ui-dialog-actions">{actions}</div> : null}
+        {/* Last in DOM order so initial focus and the Tab walk are unchanged; CSS places it in the header corner. */}
+        {dismissible ? (
+          <button type="button" className="ui-dialog-x" aria-label="Close" onClick={onClose}>
+            {'×'}
+          </button>
+        ) : null}
       </div>
     </div>
   )
