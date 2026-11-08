@@ -2,7 +2,7 @@
 export const LOWER_TABS = ['piano', 'drums', 'clip', 'song'] as const
 export type LowerTab = (typeof LOWER_TABS)[number]
 /** DAW-D12b cp3: "drums" is the drum rack step editor (DrumEditor.tsx). */
-export const LOWER_LABELS: Record<LowerTab, string> = { piano: 'Piano roll', drums: 'Drum rack', clip: 'Clip editor', song: 'Song properties' }
+export const LOWER_LABELS: Record<LowerTab, string> = { piano: 'MIDI Editor', drums: 'Drum Rack', clip: 'Clip', song: 'Song' }
 export const LOWER_MIN = 140
 export const LOWER_MAX = 800
 export const LOWER_DEFAULT = 280

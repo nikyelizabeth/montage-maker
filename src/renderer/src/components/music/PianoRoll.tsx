@@ -14,13 +14,17 @@ import { SamplerEditor } from './SamplerEditor'
 import { InstrumentFreeze } from './InstrumentFreeze'
 import { NoteTransformPanel } from './NoteTransformPanel'
 import { ScalePadPanel, type ScaleLock } from './ScalePadPanel'
+import { trackSlotVar } from '../../../../shared/timelineVisuals'
 import { scaleLockPitch, scaleStepDelta, snapPitchDelta } from '../../../../shared/music/scales'
 
-const STEP = 120, ROW = 20, PAGE = 32, VEL_H = 64
+const KEY_W = 44, STEP = 120, ROW = 20, PAGE = 32, VEL_H = 64
+const NOTE_NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B']
+const isBlackKey = (p: number): boolean => [1, 3, 6, 8, 10].includes(p % 12)
+const keyLabel = (p: number): string => (p % 12 === 0 ? `C${Math.floor(p / 12) - 1}` : String(p))
 const uid = (): string => crypto.randomUUID()
 interface Drag { x: number; y: number; clip: MidiClip; ids: readonly string[]; serial: number; resize: boolean; ticks: number; pitches: number; pitch: number }
 /** Docked editor follows the existing arrangement/Inspector host; no independent windows or clocks. */
-export function PianoRoll({ section }: { section: MusicSection }): React.JSX.Element {
+export function PianoRoll({ section, onContext }: { section: MusicSection; onContext?: (text: string) => void }): React.JSX.Element {
   const documentSerial = getDocumentSerial()
   const sel = useMusicSelection(), clips = section.midi?.clips ?? []
   const [clipId, setClipId] = useState(''), [zoom, setZoom] = useState(4), [scroll, setScroll] = useState({ x: 0, y: 60 * ROW }), [size, setSize] = useState({ w: 800, h: 260 })
@@ -32,6 +36,11 @@ export function PianoRoll({ section }: { section: MusicSection }): React.JSX.Ele
   const cancelDrag = (): void => { drag.current = null; setPreview(null) }
   const clip = clips.find(c => c.id === clipId) ?? clips[0]
   useEffect(() => { cancelDrag(); anchor.current = null }, [clip?.id])
+  const clipTrackIndex = clip ? section.tracks.findIndex(t => t.id === clip.trackId) : -1
+  const clipTrack = clipTrackIndex >= 0 ? section.tracks[clipTrackIndex] : undefined
+  const noteTint = clipTrack?.color ?? `var(${trackSlotVar(Math.max(0, clipTrackIndex))})`
+  const contextText = clip ? `${clipTrack?.name ?? 'MIDI'} · clip ${clips.indexOf(clip) + 1} · scale lock ${lock ? `${NOTE_NAMES[lock.root % 12]} ${lock.scale}` : 'off'}` : ''
+  useEffect(() => { onContext?.(contextText) }, [contextText, onContext])
   const existing = new Set(clip?.notes.map(n => n.id)), selected = new Set(sel.midi?.clipId === clip?.id ? sel.midi?.noteIds : [])
   const ids = clip && sel.midi?.clipId === clip.id ? sel.midi.noteIds.filter(id => existing.has(id)) : []
   const view: PianoViewport = { tick: scroll.x * zoom, ticksPerPixel: zoom, topPitch: 127 - Math.floor(scroll.y / ROW), rowHeight: ROW, width: size.w, height: size.h + ROW }
@@ -148,14 +157,14 @@ export function PianoRoll({ section }: { section: MusicSection }): React.JSX.Ele
     <p className="muted small">Notes play through the built-in instrument (Play and Mix as WAV); there is no MIDI recording or output here. Double-click a row to add; drag a note to move or its right edge to resize. Grid: 120 ticks (¼ beat).</p>
     {problem && <p role="alert" data-testid="midi-edit-error">{problem}</p>}
     {clip && <>
-      <div className="piano-ruler" aria-hidden="true">{Array.from({length: beatCount}, (_, i) => firstBeat + i).filter(beat => beat * 480 < clip.lengthTicks).map(beat => <span key={beat} style={{insetInlineStart: (beat * 480 - view.tick) / zoom}}>Beat {beat + 1} · {beat * 480}</span>)}</div>
+      <div className="piano-ruler" aria-hidden="true">{Array.from({length: beatCount}, (_, i) => firstBeat + i).filter(beat => beat * 480 < clip.lengthTicks).map(beat => <span key={beat} style={{insetInlineStart: (beat * 480 - view.tick) / zoom + KEY_W}}>Beat {beat + 1} · {beat * 480}</span>)}</div>
       <div ref={scroller} className="piano-scroll" data-testid="piano-scroll" tabIndex={0} role="group" aria-label="Note grid. Insert adds; arrows move; Shift Left or Right resizes; Delete removes; Control A selects all. Note list below offers the same selection."
         onScroll={e => setScroll({ x: e.currentTarget.scrollLeft, y: e.currentTarget.scrollTop })}>
-        <div className="piano-plane" style={{ width: Math.max(size.w, clip.lengthTicks / zoom), height: 128 * ROW }}
-          onDoubleClick={e => { if (e.target !== e.currentTarget) return; const box = e.currentTarget.getBoundingClientRect(); const at = pianoPoint(e.clientX - box.left, e.clientY - box.top, { ...view, tick: 0, topPitch: 127 }, STEP); if (at.tick < clip.lengthTicks) add(at.tick, at.pitch) }}>
-          {Array.from({ length: Math.ceil(size.h / ROW) + 2 }, (_, i) => 127 - Math.floor(scroll.y / ROW) - i).filter(p => p >= 0 && p <= 127).map(p => <div className="piano-row" key={p} style={{ top: (127 - p) * ROW, height: ROW }}><span>{p}</span></div>)}
+        <div className="piano-plane" style={{ width: Math.max(size.w, clip.lengthTicks / zoom + KEY_W), height: 128 * ROW }}
+          onDoubleClick={e => { if (e.target !== e.currentTarget) return; const box = e.currentTarget.getBoundingClientRect(); const at = pianoPoint(e.clientX - box.left - KEY_W,e.clientY - box.top, { ...view, tick: 0, topPitch: 127 }, STEP); if (at.tick < clip.lengthTicks) add(at.tick, at.pitch) }}>
+          {Array.from({ length: Math.ceil(size.h / ROW) + 2 }, (_, i) => 127 - Math.floor(scroll.y / ROW) - i).filter(p => p >= 0 && p <= 127).map(p => <div className={`piano-row${isBlackKey(p) ? ' black' : ''}`} key={p} data-pitch={p} style={{ top: (127 - p) * ROW, height: ROW }}><span className={`piano-key${isBlackKey(p) ? ' black' : ''}`}>{keyLabel(p)}</span></div>)}
           {visible.map(n => <button key={n.id} className={`piano-note${selected.has(n.id) ? ' selected' : ''}`} data-testid="piano-note" data-note-id={n.id} aria-pressed={selected.has(n.id)} aria-label={`Pitch ${n.pitch}, tick ${n.tick}, duration ${n.duration}, velocity ${n.velocity}`} title={`Pitch ${n.pitch} · tick ${n.tick} · velocity ${n.velocity}`}
-            style={{ insetInlineStart: n.tick / zoom, top: (127 - n.pitch) * ROW, width: Math.max(7, n.duration / zoom), height: ROW - 2 }}
+            style={{ insetInlineStart: n.tick / zoom + KEY_W, top: (127 - n.pitch) * ROW, width: Math.max(7, n.duration / zoom), height: ROW - 2, ['--note-tint' as string]: noteTint }}
             onPointerDown={e => pointerDown(e, n.id)} onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={cancelDrag} onLostPointerCapture={cancelDrag}
             onClick={e => { if (e.detail === 0) selectNote(n.id, e) }}>{n.velocity}</button>)}
         </div>
@@ -163,7 +172,7 @@ export function PianoRoll({ section }: { section: MusicSection }): React.JSX.Ele
       <div className="piano-velocity" data-testid="piano-velocity" role="group" aria-label="Velocity lane. Drag a bar up or down to set that note's velocity; Arrow Up or Down on a focused bar changes it by 1 (Shift 10)." style={{ height: VEL_H }}>
         <span className="piano-velocity-label" aria-hidden="true">Velocity</span>
         {visible.map(n => { const v = velDrag?.id === n.id ? velDrag.v : n.velocity; return <button key={n.id} type="button" className={`piano-vel-bar${selected.has(n.id) ? ' selected' : ''}`} data-testid="piano-vel-bar" data-velocity={v} aria-label={`Velocity ${v}, pitch ${n.pitch}, tick ${n.tick}`} title={`Velocity ${v}`}
-          style={{ insetInlineStart: n.tick / zoom - scroll.x, width: Math.max(5, Math.min(12, n.duration / zoom)), height: Math.max(2, (v / 127) * (VEL_H - 4)) }}
+          style={{ insetInlineStart: n.tick / zoom - scroll.x + KEY_W, width: Math.max(5, Math.min(12, n.duration / zoom)), height: Math.max(2, (v / 127) * (VEL_H - 4)) }}
           onPointerDown={e => { if (e.button !== 0) return; e.currentTarget.focus(); try { e.currentTarget.setPointerCapture(e.pointerId) } catch { /* canceled pointer */ } if (!selected.has(n.id)) choose([n.id]); setVelDrag({ id: n.id, v: velAt(e) }) }}
           onPointerMove={e => { if (velDrag?.id === n.id) setVelDrag({ id: n.id, v: velAt(e) }) }}
           onPointerUp={() => { const d = velDrag; setVelDrag(null); if (d && d.v !== n.velocity) commit({ type: 'velocity', ids: ids.includes(n.id) ? ids : [n.id], velocity: d.v }) }}

@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import type { MusicSection } from '../../../../shared/music/model'
 import { LOWER_LABELS, LOWER_TABS, LOWER_MIN, LOWER_MAX, clampLowerHeight, openFor, setHeight, setTab, toggleOpen, type LowerTab } from '../../../../shared/music/lowerPanel'
 import { getLower, OPEN_LOWER_EVENT, putLower, useLower } from '../../store/lowerPanel'
@@ -16,6 +16,7 @@ import { DrumEditor } from './DrumEditor'
 export function LowerPanel({ section }: { section: MusicSection }): React.JSX.Element {
   const filePath = projectStore.useProjectState().filePath
   const st = useLower(filePath)
+  const [context, setContext] = useState('')
   const edit = (next: typeof st): void => putLower(filePath, next)
   useEffect(() => {
     const onOpen = (e: Event): void => edit(openFor(getLower(filePath), (e as CustomEvent<'midi' | 'audio'>).detail))
@@ -71,14 +72,17 @@ export function LowerPanel({ section }: { section: MusicSection }): React.JSX.El
         value={st.open ? st.tab : null}
         onChange={(t) => edit(setTab(st, t))}
         trailing={
+          <>
+          {st.tab === 'piano' && context && <span className="piano-context" data-testid="piano-context">{context}</span>}
           <button type="button" className="lower-collapse" data-testid="lower-collapse" aria-expanded={st.open} title="Collapse or expand the lower panel (Alt+L)" onClick={() => edit(toggleOpen(st))}>
             {st.open ? 'Collapse ▾' : 'Expand ▴'}
           </button>
+          </>
         }
       />
       <div className="lower-body" hidden={!st.open}>
         <div id="lower-body-piano" role="tabpanel" aria-labelledby={tabId('piano')} hidden={st.tab !== 'piano'}>
-          <PianoRoll section={section} />
+          <PianoRoll section={section} onContext={setContext} />
         </div>
         <div id="lower-body-drums" role="tabpanel" aria-labelledby={tabId('drums')} hidden={st.tab !== 'drums'}>
           <DrumEditor section={section} />
