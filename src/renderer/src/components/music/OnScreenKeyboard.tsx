@@ -4,7 +4,7 @@ import {
   CHORD_KEYS, PAD_KEYS, chordIndexForKey, diatonicChords, padIndexForKey, padNames, padPitch, parseModePrefs, strumOffsets, KEYBOARD_MODES,
   type ChordVoicing, type KeyboardMode, type KeyMode, type ModePrefs, type Strum, type TrackKind
 } from '../../../../shared/music/keyboardModes'
-import { Button } from '../../ui'
+import { Button, SegmentedControl, Select, Slider } from '../../ui'
 import { PITCH_CLASS_NAMES } from '../../../../shared/music/scales'
 import {
   SCALE_ASSISTS, SCALE_ASSIST_LABEL, assistPitch, bendFromPosition, chordName, inKey, keyScaleFor, modFromPosition,
@@ -228,29 +228,22 @@ export function OnScreenKeyboard({ octaves = 3, sink = null, litPitches = [], tr
         <Button title="Octave down (Z)" aria-label="Octave down" onClick={() => setPrefs({ ...prefs, octave: clampOctave(prefs.octave - 1) })}>−</Button>
         <span className="osk-val" data-testid="osk-octave">Oct {prefs.octave}</span>
         <Button title="Octave up (X)" aria-label="Octave up" onClick={() => setPrefs({ ...prefs, octave: clampOctave(prefs.octave + 1) })}>+</Button>
-        <label className="osk-val" title="Velocity (C / V)">Vel
-          <input type="range" /* qa-ui-allow: compact toolbar slider */ min={1} max={127} value={prefs.velocity} onChange={e => setPrefs({ ...prefs, velocity: clampVelocity(Number(e.target.value)) })} />
-        </label>
-        <select /* qa-ui-allow: compact toolbar select */ aria-label="Velocity mode" value={prefs.velocityMode} onChange={e => setPrefs({ ...prefs, velocityMode: e.target.value as VelocityMode })}>
-          <option value="fixed">Fixed</option>
-          <option value="position">Click position</option>
-          <option value="curve">Curve</option>
-        </select>
+        <Slider label="Vel" className="osk-vel" value={prefs.velocity} min={1} max={127} reset={100} onChange={v => setPrefs({ ...prefs, velocity: clampVelocity(v) })} />
+        <SegmentedControl<VelocityMode> label="Velocity mode" value={prefs.velocityMode} onChange={v => setPrefs({ ...prefs, velocityMode: v })}
+          items={[{ id: 'fixed', label: 'Fixed' }, { id: 'position', label: 'Click position' }, { id: 'curve', label: 'Curve' }]} />
+
         <Button selected={prefs.sustain} title="Hold notes (Tab)" onClick={() => { if (prefs.sustain) held.releaseAll(); setPrefs({ ...prefs, sustain: !prefs.sustain }) }}>Hold</Button>
         <Button selected={prefs.computerKeys} title="Play with the computer keys" onClick={() => setPrefs({ ...prefs, computerKeys: !prefs.computerKeys })}>Computer keys</Button>
         <Button selected={latch} title="Latch: click a key to keep it sounding, click again to release" data-testid="osk-latch"
           onClick={() => { if (latch) held.releasePrefix('latch:'); setLatch(!latch) }}>Latch</Button>
-        <select /* qa-ui-allow: compact toolbar select */ aria-label="Scale display" data-testid="osk-assist" value={assist} onChange={e => setAssist(parseScaleAssist(e.target.value))}>
-          {SCALE_ASSISTS.map(a => <option key={a} value={a}>{SCALE_ASSIST_LABEL[a]}</option>)}
-        </select>
+        <SegmentedControl<string> label="Scale display" className="osk-assist" value={assist} onChange={v => setAssist(parseScaleAssist(v))}
+          items={SCALE_ASSISTS.map(a => ({ id: a, label: SCALE_ASSIST_LABEL[a], testId: `osk-assist-${a}` }))} />
         {assist !== 'off' && mode !== 'chords' && (
           <>
-            <select /* qa-ui-allow: compact toolbar select */ aria-label="Key" value={mp.keyRoot} onChange={e => setMp({ ...mp, keyRoot: Number(e.target.value) })}>
-              {PITCH_CLASS_NAMES.map((n, i) => <option key={n} value={i}>{n}</option>)}
-            </select>
-            <select /* qa-ui-allow: compact toolbar select */ aria-label="Scale" value={mp.keyMode} onChange={e => setMp({ ...mp, keyMode: e.target.value as KeyMode })}>
-              <option value="major">Major</option><option value="minor">Minor</option>
-            </select>
+            <Select<string> label="Key" value={String(mp.keyRoot)} onChange={v => setMp({ ...mp, keyRoot: Number(v) })}
+              options={PITCH_CLASS_NAMES.map((n, i) => ({ value: String(i), label: n }))} />
+            <SegmentedControl<KeyMode> label="Scale" value={mp.keyMode} onChange={v => setMp({ ...mp, keyMode: v })}
+              items={[{ id: 'major', label: 'Major' }, { id: 'minor', label: 'Minor' }]} />
           </>
         )}
         <span className="osk-held" data-testid="osk-held">{down.map(noteName).join(' ')}</span>
@@ -265,18 +258,14 @@ export function OnScreenKeyboard({ octaves = 3, sink = null, litPitches = [], tr
       {mode === 'chords' && (
         <div className="osk-chords" data-testid="osk-chords">
           <div className="osk-bar">
-            <select /* qa-ui-allow: compact toolbar select */ aria-label="Key" value={mp.keyRoot} onChange={e => setMp({ ...mp, keyRoot: Number(e.target.value) })}>
-              {PITCH_CLASS_NAMES.map((n, i) => <option key={n} value={i}>{n}</option>)}
-            </select>
-            <select /* qa-ui-allow: compact toolbar select */ aria-label="Scale" value={mp.keyMode} onChange={e => setMp({ ...mp, keyMode: e.target.value as KeyMode })}>
-              <option value="major">Major</option><option value="minor">Minor</option>
-            </select>
-            <select /* qa-ui-allow: compact toolbar select */ aria-label="Voicing" value={mp.voicing} onChange={e => setMp({ ...mp, voicing: e.target.value as ChordVoicing })}>
-              <option value="triad">Triad</option><option value="seventh">7th</option><option value="ninth">9th</option>
-            </select>
-            <select /* qa-ui-allow: compact toolbar select */ aria-label="Strum" value={mp.strum} onChange={e => setMp({ ...mp, strum: e.target.value as Strum })}>
-              <option value="off">Strum off</option><option value="up">Strum up</option><option value="down">Strum down</option>
-            </select>
+            <Select<string> label="Key" value={String(mp.keyRoot)} onChange={v => setMp({ ...mp, keyRoot: Number(v) })}
+              options={PITCH_CLASS_NAMES.map((n, i) => ({ value: String(i), label: n }))} />
+            <SegmentedControl<KeyMode> label="Scale" value={mp.keyMode} onChange={v => setMp({ ...mp, keyMode: v })}
+              items={[{ id: 'major', label: 'Major' }, { id: 'minor', label: 'Minor' }]} />
+            <SegmentedControl<ChordVoicing> label="Voicing" value={mp.voicing} onChange={v => setMp({ ...mp, voicing: v })}
+              items={[{ id: 'triad', label: 'Triad' }, { id: 'seventh', label: '7th' }, { id: 'ninth', label: '9th' }]} />
+            <SegmentedControl<Strum> label="Strum" value={mp.strum} onChange={v => setMp({ ...mp, strum: v })}
+              items={[{ id: 'off', label: 'Strum off' }, { id: 'up', label: 'Strum up' }, { id: 'down', label: 'Strum down' }]} />
           </div>
           <div className="osk-chord-row">
             {chords.map((c, i) => (
@@ -306,6 +295,12 @@ export function OnScreenKeyboard({ octaves = 3, sink = null, litPitches = [], tr
         </div>
       )}
       {mode !== 'pads' && (
+        <div className="osk-range" data-testid="osk-range" role="slider" aria-label="Visible octave range" aria-valuemin={0} aria-valuemax={8} aria-valuenow={prefs.octave}
+          onPointerDown={e => { const r = e.currentTarget.getBoundingClientRect(); setPrefs({ ...prefs, octave: octaveFromRangeFraction(r.width ? (e.clientX - r.left) / r.width : 0.5) }) }}>
+          <div className="osk-range-win" style={{ left: `${rangeWindow(first, pitches.length).left * 100}%`, width: `${rangeWindow(first, pitches.length).width * 100}%` }} />
+        </div>
+      )}
+      {mode !== 'pads' && (
         <div className="osk-play">
           <Wheel kind="bend" label="Pitch" onValue={v => controlSink?.({ kind: 'bend', value: bendFromPosition(v) })} springBack disabled={!controlSink} />
           <Wheel kind="mod" label="Mod" onValue={v => controlSink?.({ kind: 'cc', controller: 1, value: modFromPosition(v) })} disabled={!controlSink} />
@@ -313,12 +308,6 @@ export function OnScreenKeyboard({ octaves = 3, sink = null, litPitches = [], tr
             {pitches.filter(p => !isBlackPitch(p)).map(key)}
             {pitches.filter(isBlackPitch).map(key)}
           </div>
-        </div>
-      )}
-      {mode !== 'pads' && (
-        <div className="osk-range" data-testid="osk-range" role="slider" aria-label="Visible octave range" aria-valuemin={0} aria-valuemax={8} aria-valuenow={prefs.octave}
-          onPointerDown={e => { const r = e.currentTarget.getBoundingClientRect(); setPrefs({ ...prefs, octave: octaveFromRangeFraction(r.width ? (e.clientX - r.left) / r.width : 0.5) }) }}>
-          <div className="osk-range-win" style={{ left: `${rangeWindow(first, pitches.length).left * 100}%`, width: `${rangeWindow(first, pitches.length).width * 100}%` }} />
         </div>
       )}
     </div>
