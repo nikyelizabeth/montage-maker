@@ -1,13 +1,13 @@
 ﻿## STATE (updated 2026-11-07 by Claude)
-Last commit: (checkpoint 1 commit, see git log) 1.6.8 UX: tokens script font + Playhead px -> tokens
-Done: cp1 (designTokens 22/22 incl. uiLibrary raw-value lint)
-Next action: cp2 Recent card kind badge + "kind · time ago" via an existing light project reader (else keep "Montage project" and log backing feature not built).
-Failing: none known
+Last commit: 5adda98e 1.6.8 UX: script font token + Playhead rules use tokens (CP1); CP3/CP4 commit follows
+Done: cp1, cp2 (not built: no light kind reader, logged), cp3, cp4 (typecheck, npm test 2835/2836, build, shots)
+Next action: none; task done
+Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
 Model: sonnet
 Id: UX-home-fidelity-leftovers
 Release: 1.6.8
