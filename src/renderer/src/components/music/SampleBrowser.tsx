@@ -1,4 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { mediaUrl } from '../../util'
+import { waveformColumns } from '../../../../shared/music/waveform'
 import { Button } from '../../ui/Button'
 import { PACK_REFUSAL_TEXT, type PackRefusal } from '../../../../shared/music/packText'
 import { DEFAULT_QUERY, assetTitle, groupAssets, isProtectedPath, queryAssets, type LibraryOp, type LibraryQuery } from '../../../../shared/library'
@@ -48,6 +50,69 @@ function PackIndexPanel(): React.JSX.Element {
           <strong>{info.name}</strong>: {info.fileCount} {info.fileCount === 1 ? 'file' : 'files'}, {humanBytes(info.totalBytes)}. {info.licence ? `Licence: ${info.licence}` : 'Licence not stated'}
         </div>
       )}
+    </div>
+  )
+}
+
+const AUDITION_RATE = 48000
+const AUDITION_WAVE_W = 480
+const AUDITION_WAVE_H = 48
+
+/**
+ * DAW-D13c4 cp1: audition of the picked sample. The waveform is the whole file from the existing peaks path (`audio:playback:peaks`,
+ * protected items decrypt in memory and keep their peaks in the encrypted cache); playback is a plain `<audio>` element on the
+ * existing media route, so there is no new engine and nothing on the real-time audio thread. Play stops on Stop, at the end, when
+ * another row is picked (this component unmounts) and when the Library locks (`unloadProtectedMedia`).
+ */
+function Audition({ id, src }: { id: string; src: string }): React.JSX.Element {
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const el = useRef<HTMLAudioElement>(null)
+  const [wave, setWave] = useState<'loading' | 'ready' | 'unavailable'>('loading')
+  const [playing, setPlaying] = useState(false)
+  const [pos, setPos] = useState(0)
+  useEffect(() => {
+    let alive = true
+    setWave('loading')
+    void (window.api.audio.playback.peaks(src, id, 2, AUDITION_RATE) as Promise<{ ok?: boolean; blockFrames?: number; totalFrames?: number; data?: unknown } | undefined>).then(
+      (r) => {
+        const c = canvas.current
+        if (!alive || !c) return
+        if (!r || r.ok === false || typeof r.blockFrames !== 'number' || typeof r.totalFrames !== 'number' || !r.data) { setWave('unavailable'); return }
+        const data = r.data instanceof Int16Array ? r.data : new Int16Array(r.data as ArrayLike<number>)
+        const ctx = c.getContext('2d')
+        if (!ctx) { setWave('unavailable'); return }
+        ctx.clearRect(0, 0, c.width, c.height)
+        ctx.fillStyle = '#9ad' // design-check-allow: waveform ink drawn on canvas
+        const mid = c.height / 2
+        waveformColumns(data, r.blockFrames, 0, r.totalFrames, c.width).forEach((col, x) => {
+          const top = mid - col.max * mid
+          ctx.fillRect(x, top, 1, Math.max(1, mid - col.min * mid - top))
+        })
+        setWave('ready')
+      },
+      () => { if (alive) setWave('unavailable') }
+    )
+    return () => { alive = false }
+  }, [id, src])
+  useEffect(() => () => { const a = el.current; if (a) { a.pause(); a.removeAttribute('src'); a.load() } }, [])
+  const toggle = (): void => {
+    const a = el.current
+    if (!a) return
+    if (playing) { a.pause(); a.currentTime = 0; setPlaying(false); setPos(0) }
+    else void a.play().then(() => setPlaying(true), () => setPlaying(false))
+  }
+  return (
+    <div className="sample-audition" data-testid={`sample-audition-${id}`}>
+      <div style={{ position: 'relative', height: AUDITION_WAVE_H }} data-testid={`sample-wave-${id}`} data-state={wave}>
+        <canvas ref={canvas} width={AUDITION_WAVE_W} height={AUDITION_WAVE_H} style={{ width: '100%', height: AUDITION_WAVE_H }} />
+        {playing && <div aria-hidden="true" style={{ position: 'absolute', top: 0, bottom: 0, left: `${pos * 100}%`, width: 1, background: 'currentColor' }} />}
+        {wave === 'loading' && <span className="muted small">Loading waveform…</span>}
+        {wave === 'unavailable' && <span className="muted small" data-testid={`sample-wave-unavailable-${id}`}>Waveform unavailable for this sample.</span>}
+      </div>
+      <Button data-testid={`sample-audition-play-${id}`} aria-pressed={playing} onClick={toggle}>{playing ? 'Stop' : 'Play'}</Button>
+      <audio ref={el} src={mediaUrl(src)} preload="none" hidden data-testid={`sample-audio-${id}`}
+        onTimeUpdate={(e) => { const a = e.currentTarget; if (a.duration > 0) setPos(a.currentTime / a.duration) }}
+        onEnded={() => { setPlaying(false); setPos(0) }} onPause={() => setPlaying(false)} />
     </div>
   )
 }
@@ -128,6 +193,7 @@ export function SampleBrowser({ onLoopFound }: { onLoopFound?: () => void } = {}
                 <span className="muted small" data-testid={`sample-key-${a.id}`}> {KEY_NOT_ANALYSED}</span>
                 <Button aria-pressed={a.favorite} data-testid={`sample-favorite-${a.id}`} aria-label={`${a.favorite ? 'Remove' : 'Add'} favourite ${assetTitle(a)}`}
                   onClick={() => void run({ op: 'setFavorite', ids: [a.id], favorite: !a.favorite })}>{a.favorite ? '★' : '☆'}</Button>
+                {picked === a.id && <Audition id={a.id} src={a.src} />}
                 {picked === a.id && (
                   <div className="arr-toolbar" data-testid={`sample-loop-${a.id}`}>
                     <Button disabled={loopBusy} data-testid={`sample-loop-find-${a.id}`} onClick={() => void findLoop(a.id)}>Find loop</Button>
