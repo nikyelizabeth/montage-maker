@@ -3313,12 +3313,12 @@ input.narrow {
   border-bottom: 1px solid var(--border);
   background: var(--panel);
 }
+/* VideoEditor.png: region titles are sentence case, bold, normal text colour (not small caps). */
 .region-head h2 {
   flex: 1;
-  font-size: var(--font-sm);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--muted);
+  font-size: var(--font-md);
+  font-weight: 600;
+  color: var(--text);
 }
 .region-head .icon-btn {
   padding: 0 6px;
