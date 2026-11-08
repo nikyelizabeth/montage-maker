@@ -6,7 +6,9 @@
  *  - Slice points are interior boundaries strictly inside (0, totalSamples); sorted, unique, capped at MAX_SLICES - 1.
  *  - Onset slicing uses only real analysis onsets (AnalysisData.onsets). No analysis => no onset slices (never invented).
  *  - Tempo is read only from a real analyser result (tempoBpm). Missing or out-of-range values are reported as null.
- *  - Malformed input never throws: it is dropped. Loop detection is not here (needs real analysis; later checkpoint).
+ *  - Malformed input never throws: it is dropped.
+ *  - Loop detection (DAW-D13c cp2) is `findLoop`: a pure, deterministic finder over a mono signal. It is an analyser of its own
+ *    (`LOOP_ANALYSER`). Its results are not stored in the analysis cache yet, so the UI shows no loop control.
  */
 import type { AnalysisData } from './analysis'
 
@@ -82,4 +84,66 @@ export function tempoFromAnalysis(data: AnalysisData | null | undefined): number
   const bpm = data?.tempoBpm
   if (typeof bpm !== 'number' || !Number.isFinite(bpm)) return null
   return bpm >= MIN_BPM && bpm <= MAX_BPM ? bpm : null
+}
+
+/** The loop analyser: its own id and version, so its results never mix with other analysers' in the cache. */
+export const LOOP_ANALYSER = { id: 'loop', version: 1 } as const
+/** A loop shorter than this is not reported (a click or a flutter is not a loop). */
+export const LOOP_MIN_SECONDS = 0.05
+/** Similarity needed (1 = identical). Below this there is no loop. */
+export const LOOP_MIN_SCORE = 0.98
+const LOOP_WINDOW = 4096
+const LOOP_MAX_CROSSINGS = 512
+
+export interface LoopRegion {
+  startSample: number
+  endSample: number
+  /** 1 minus the normalised squared error between the two ends (1 = identical). */
+  score: number
+}
+
+/**
+ * Finds a stretch of a mono signal that repeats itself: the loop starts at an upward zero crossing and ends at a later upward
+ * crossing whose following samples match the start. Silence, noise and short stretches give null. Deterministic: the same
+ * samples always give the same result. Non-finite samples count as silence.
+ */
+export function findLoop(x: ArrayLike<number>, sampleRate: number): LoopRegion | null {
+  const len = x.length
+  if (!(Number.isFinite(sampleRate) && sampleRate > 0) || !(len >= 2)) return null
+  const at = (i: number): number => {
+    const v = x[i]
+    return typeof v === 'number' && Number.isFinite(v) ? v : 0
+  }
+  let peak = 0
+  for (let i = 0; i < len; i++) peak = Math.max(peak, Math.abs(at(i)))
+  if (peak < 1e-4) return null
+  const crossings: number[] = []
+  for (let i = 1; i < len && crossings.length <= LOOP_MAX_CROSSINGS; i++) {
+    if (at(i - 1) < 0 && at(i) >= 0) crossings.push(i)
+  }
+  if (crossings.length < 2) return null
+  const s0 = crossings[0]!
+  const minLen = Math.max(1, Math.round(LOOP_MIN_SECONDS * sampleRate))
+  let best: LoopRegion | null = null
+  for (let k = 1; k < crossings.length; k++) {
+    const s1 = crossings[k]!
+    const span = s1 - s0
+    if (span < minLen) continue
+    const w = Math.min(span, LOOP_WINDOW)
+    if (s1 + w > len) break
+    let err = 0
+    let energy = 0
+    for (let i = 0; i < w; i++) {
+      const a = at(s0 + i)
+      const b = at(s1 + i)
+      err += (a - b) * (a - b)
+      energy += a * a + b * b
+    }
+    if (!(energy > 0)) continue
+    const score = 1 - err / energy
+    if (score < LOOP_MIN_SCORE) continue
+    const longer = best !== null && Math.abs(score - best.score) <= 1e-9 && span > best.endSample - best.startSample
+    if (best === null || score > best.score + 1e-9 || longer) best = { startSample: s0, endSample: s1, score }
+  }
+  return best
 }
