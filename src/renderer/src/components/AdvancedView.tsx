@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { DEFAULT_MODE_LAYOUT, type ModeLayout } from '../../../shared/types'
 import { PANEL_SECTIONS, VIEW_READY, windowKey, type PanelId, type WindowKey } from '../../../shared/workspace'
 import { CENTER_MIN, layoutTracks, trackStyle } from '../../../shared/advancedLayout'
+import { formatTime } from '../../../shared/timeline'
 import { runCommand } from '../store/commands'
 import { createScrollMemory } from '../scrollMemory'
 import { DetachedRail } from './DetachedRail'
@@ -38,6 +39,35 @@ const EDIT_TOOLS = [
   { id: 'timeline.rippleDelete', label: 'Ripple', key: 'Shift+Delete', hint: 'Remove the selected clips and close the gap (never deletes media)' },
   { id: 'view.focusMode', label: 'Focus', key: 'F', hint: 'Hide the side and lower panels; press again to restore' }
 ] as const
+
+/**
+ * Whole-project overview: one thin row per panel lane, clips drawn to scale over the video length.
+ * Read-only and derived from the real timeline (no playhead: the video playhead is local to the preview).
+ */
+function OverviewStrip({ timeline }: { timeline: MontageCtx['timeline'] }): React.JSX.Element | null {
+  const total = timeline.videoDuration
+  const lanes = timeline.lanes.filter((l) => l.mirrorOf === null && l.clips.length > 0)
+  if (!(total > 0) || lanes.length === 0) return null
+  return (
+    <div className="overview-strip" role="img" aria-label={`Overview of the whole video: ${lanes.length} panel${lanes.length === 1 ? '' : 's'}, ${formatTime(total)}`}>
+      {lanes.map((l) => (
+        <div key={l.panel} className="overview-lane">
+          {l.clips.map((c, i) => {
+            const from = Math.max(0, c.start - l.offset)
+            if (from >= total) return null
+            return (
+              <span
+                key={i}
+                className={`overview-clip${c.item ? '' : ' filler'}`}
+                style={{ left: `${(from / total) * 100}%`, width: `${(Math.min(c.duration, total - from) / total) * 100}%` }}
+              />
+            )
+          })}
+        </div>
+      ))}
+    </div>
+  )
+}
 
 type Region ='left' | 'right' | 'bottom'
 const LIMITS: Record<Region, [number, number]> = { left: [240, 900], right: [260, 700], bottom: [90, 600] }
@@ -190,6 +220,7 @@ export function AdvancedView({ detached, ctx, layout, onLayout, inspector, onIns
             ))}
           </div>
         </header>
+        <OverviewStrip timeline={ctx.timeline} />
         <div className="region-body" ref={scroll.ref('center')}>
           {defs.overview.body}
         </div>

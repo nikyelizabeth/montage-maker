@@ -3325,6 +3325,33 @@ input.narrow {
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
+.overview-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel-2);
+}
+.overview-lane {
+  position: relative;
+  height: 6px;
+  background: var(--panel);
+  border-radius: 2px;
+  overflow: hidden;
+}
+.overview-clip {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: var(--accent-soft);
+  border-right: 1px solid var(--accent);
+  box-sizing: border-box;
+}
+.overview-clip.filler {
+  background: transparent;
+  border-right-color: var(--border);
+}
 .region-head .region-tools {
   display: flex;
   gap: 4px;
