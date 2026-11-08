@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { DEFAULT_QUERY, assetTitle, groupAssets, isProtectedPath, queryAssets, type LibraryOp, type LibraryQuery } from '../../../../shared/library'
 import { useLibrary } from '../../store/library'
+import { KEY_NOT_ANALYSED, bpmLabel, tempoFromAnalysis } from '../../../../shared/music/sampleSlices'
 
 /**
  * DAW-D13c cp1: the sample browser for the music studio. It lists the audio items of the Library (the same data and query code as
@@ -62,6 +63,9 @@ export function SampleBrowser(): React.JSX.Element {
                 <button type="button" onClick={() => { setPicked(a.id); setDraftTags('') }} aria-pressed={picked === a.id}>{assetTitle(a)}</button>
                 {isProtectedPath(a.src) && <span className="muted small" data-testid={`sample-lock-${a.id}`}> Locked (protected)</span>}
                 <span className="muted small"> {a.duration != null ? `${a.duration.toFixed(1)} s` : 'Length not known'}</span>
+                {/* The library view carries no analysis yet, so no tempo reaches this row: BPM reads "not analysed" (never a guess). */}
+                <span className="muted small" data-testid={`sample-bpm-${a.id}`}> {bpmLabel(tempoFromAnalysis(undefined))}</span>
+                <span className="muted small" data-testid={`sample-key-${a.id}`}> {KEY_NOT_ANALYSED}</span>
                 <button type="button" aria-pressed={a.favorite} data-testid={`sample-favorite-${a.id}`} aria-label={`${a.favorite ? 'Remove' : 'Add'} favourite ${assetTitle(a)}`}
                   onClick={() => void run({ op: 'setFavorite', ids: [a.id], favorite: !a.favorite })}>{a.favorite ? '★' : '☆'}</button>
                 {picked === a.id && (

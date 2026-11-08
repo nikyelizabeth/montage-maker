@@ -86,6 +86,15 @@ export function tempoFromAnalysis(data: AnalysisData | null | undefined): number
   return bpm >= MIN_BPM && bpm <= MAX_BPM ? bpm : null
 }
 
+/** Shown in place of a key until a key analyser exists (DAW-D13c: keys are not computed yet, so none is ever guessed). */
+export const KEY_NOT_ANALYSED = 'Key: not analysed'
+
+/** The BPM label: only from a value `tempoFromAnalysis` returned. Anything else reads "BPM: not analysed". */
+export function bpmLabel(bpm: number | null): string {
+  if (typeof bpm !== 'number' || !Number.isFinite(bpm) || bpm < MIN_BPM || bpm > MAX_BPM) return 'BPM: not analysed'
+  return `${Math.round(bpm * 10) / 10} BPM`
+}
+
 /** The loop analyser: its own id and version, so its results never mix with other analysers' in the cache. */
 export const LOOP_ANALYSER = { id: 'loop', version: 1 } as const
 /** A loop shorter than this is not reported (a click or a flutter is not a loop). */
