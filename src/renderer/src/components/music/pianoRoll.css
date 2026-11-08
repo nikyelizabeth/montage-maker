@@ -1,4 +1,8 @@
 .piano-roll { min-inline-size: 0; padding: 8px; border-block-start: 1px solid var(--border); }
+.keyboard-popup { position: fixed; z-index: 40; max-inline-size: calc(100vw - 16px); max-block-size: calc(100vh - 16px); overflow: auto; background: var(--panel); border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 6px 24px rgba(0,0,0,.4); }
+.keyboard-popup-bar { display: flex; align-items: center; gap: 6px; padding: 4px 8px; cursor: move; border-block-end: 1px solid var(--border); touch-action: none; }
+.keyboard-popup-bar > span { flex: 1; font-size: var(--font-xs); }
+.keyboard-popup-bar button[aria-pressed="true"] { background: var(--accent); color: var(--bg); }
 .piano-roll .arr-toolbar { flex-wrap: wrap; }
 .piano-roll h3 { margin: 0; }
 .piano-more { position: relative; }

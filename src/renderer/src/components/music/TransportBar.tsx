@@ -217,6 +217,7 @@ export function TransportBar({ sampleRate, engineReady, midiTrackIds = [], tempo
           <IconButton label="Play" kind="primary" className="transport-play" data-testid="transport-play" disabled={!engineReady || playing} onClick={play}>▶</IconButton>
           <IconButton label={canRecord ? 'Record MIDI on the selected track' : 'Select one MIDI or instrument track to record'} className="transport-rec" data-testid="transport-record-midi"
             selected={recording} tone="danger" disabled={!canRecord} onClick={() => void record()}>●</IconButton>
+          <IconButton label="On-screen keyboard (pop-up)" data-testid="transport-keyboard" onClick={() => window.dispatchEvent(new Event('mm-toggle-keyboard-popup'))}>🎹</IconButton>
           <IconButton label={loop.enabled ? 'Loop on (click to turn off)' : 'Loop off (click to turn on)'} data-testid="loop-toggle" selected={loop.enabled} disabled={!engineReady} onClick={toggleLoop}>⟲</IconButton>
         </span>
         {/* Mirage counter (Main.png): BARS | BEATS and TIME; only shown with a tempo map, never invented. */}

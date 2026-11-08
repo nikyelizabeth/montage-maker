@@ -2,7 +2,9 @@
 Last commit: see git log (checkpoint 2b harness commit)
 Done: 1 (screenNote channel main+preload+native virtual input mm-screen-keyboard, validation tests, SECURITY note); 2a (LowerPanel passes a screenNote sink to OnScreenKeyboard only when the section has a track; noteEventToScreen + test); 2b (build:native ok, test:native 54/54 pass, planning/app/checks/ux-screen-keyboard-record.mjs 7/7: on-screen note recorded as a new clip, blur leaves no lit key)
 Also done: hardware MIDI lights on-screen keys (native PortInput held-note bitmap -> inputState streams[].heldNotes; LowerPanel polls 120 ms while Keys tab open and a track exists; src/shared/heldNotes.ts + test; build:native ok, test:native 54/54; not exercised with real hardware).
-Next action: checkpoint 3 (wheels, range bar, Latch, scale, readouts, badges).
+Checkpoint 3 done: pitch/mod wheels (bend springs back, CC1 stays; via controlSink -> screenNote bend/cc), 88-key range bar (click sets octave), Latch, scale Off/Dim/Snap (shared key with chords), chord-name readout, MIDI in and REC badges (REC from a mm-recording-state event dispatched by TransportBar); src/shared/music/keyboardExtras.ts + test (5 pass); typecheck clean; harness ux-screen-keyboard-record 7/7 still passes. Not yet checked visually (no screenshot).
+Checkpoint 4 done: transport keyboard button (transport-keyboard) toggles a draggable S/M/L pop-up in LowerPanel (clamped inside the window, Dock below -> Keys tab); typecheck clean; not visually checked, no harness run.
+Next action: checkpoint 5 (help page + screenshots, fidelity keyboard.png, git add -f concept boards, full npm test + test:native + build).
 Failing: none
 Files in progress (uncommitted): none
 

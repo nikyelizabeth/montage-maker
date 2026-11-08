@@ -73,6 +73,26 @@ export function LowerPanel({ section }: { section: MusicSection }): React.JSX.El
     const timer = window.setInterval(() => { void tick() }, 120)
     return () => { alive = false; window.clearInterval(timer) }
   }, [keysVisible, hasTrack])
+  // Pop-up keyboard (S/M/L, draggable, kept inside the window); "Dock below" moves it to the Keys tab.
+  const [pop, setPop] = useState<{ open: boolean; size: 'S' | 'M' | 'L'; x: number; y: number }>({ open: false, size: 'M', x: 80, y: 120 })
+  useEffect(() => {
+    const toggle = (): void => setPop((p) => ({ ...p, open: !p.open }))
+    window.addEventListener('mm-toggle-keyboard-popup', toggle)
+    return () => window.removeEventListener('mm-toggle-keyboard-popup', toggle)
+  }, [])
+  const popOctaves = pop.size === 'S' ? 2 : pop.size === 'M' ? 3 : 5
+  const dragPop = (e: React.PointerEvent): void => {
+    if ((e.target as HTMLElement).closest('button')) return
+    const sx = e.clientX, sy = e.clientY, ox = pop.x, oy = pop.y
+    const move = (ev: PointerEvent): void => {
+      const maxX = Math.max(0, document.documentElement.clientWidth - 120)
+      const maxY = Math.max(0, document.documentElement.clientHeight - 60)
+      setPop((p) => ({ ...p, x: Math.min(maxX, Math.max(0, ox + ev.clientX - sx)), y: Math.min(maxY, Math.max(0, oy + ev.clientY - sy)) }))
+    }
+    const up = (): void => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up) }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+  }
   const tabId = (t: LowerTab): string => `ui-tab-${t}`
   return (
     <section className="lower-panel" data-testid="lower-panel" data-open={st.open} data-tab={st.tab} style={{ ['--lower-h' as string]: `${st.height}px` }} aria-label="Lower panel">
@@ -133,6 +153,19 @@ export function LowerPanel({ section }: { section: MusicSection }): React.JSX.El
           <MusicInspector section={section} />
         </div>
       </div>
+      {pop.open && (
+        <div className="keyboard-popup" role="dialog" aria-label="On-screen keyboard" data-testid="keyboard-popup" data-size={pop.size} style={{ left: pop.x, top: pop.y }}>
+          <div className="keyboard-popup-bar" onPointerDown={dragPop}>
+            <span>Keyboard</span>
+            {(['S', 'M', 'L'] as const).map((s) => (
+              <button key={s} type="button" aria-pressed={pop.size === s} data-testid={`keyboard-popup-${s}`} onClick={() => setPop((p) => ({ ...p, size: s }))}>{s}</button>
+            ))}
+            <button type="button" data-testid="keyboard-popup-dock" onClick={() => { setPop((p) => ({ ...p, open: false })); edit(setTab(getLower(filePath), 'keys')) }}>Dock below</button>
+            <button type="button" aria-label="Close keyboard" data-testid="keyboard-popup-close" onClick={() => setPop((p) => ({ ...p, open: false }))}>✕</button>
+          </div>
+          <OnScreenKeyboard octaves={popOctaves} sink={sink} controlSink={controlSink} litPitches={hwHeld} midiIn={hwHeld.length > 0} recording={recording} />
+        </div>
+      )}
     </section>
   )
 }
