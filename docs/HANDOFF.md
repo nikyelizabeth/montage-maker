@@ -1,5 +1,9 @@
 # Session handoff
 
+## Current checkpoint: 1.6.8 DAW-D13b3 slice audition (2026-11-07)
+Shipped: an `Audition n` button per slice in `SampleSlices.tsx` (plain `<audio>` on the existing `media://` route, seek to slice start, a timer stops it at the slice end; `sliceAuditionWindow` in `sampleSlices.ts`). No new wire field, IPC or engine; the project and the transport are untouched (harness `codex-sample-slices-audition` 5/5). DAW-D13b (slice editor + audition) is done.
+Deferred: one-shot conversion of a slice (needs a wire end field, own senior-engineer review); protected-sample audition was not run in a harness for slices (same `media://` route and `unloadProtectedMedia` as the covered sample-browser audition); no audio device here, so sound is unverified; `codex-sample-slices-editor.mjs` has a stale Studio-switch snippet (fails 0/8 now; the audition check has the fixed one).
+
 ## Current checkpoint: 1.6.8 DAW-D13c4 sample browser audition and shared fields (2026-11-07)
 Shipped: `Audition` in `SampleBrowser.tsx` (whole-file waveform via `audio:playback:peaks`, Play/Stop on a plain `<audio>` over the existing `media://` route; no new engine, nothing on the RT thread; harness `codex-sample-browser-audition` 7/7). The 4 raw controls now use shared `SearchField`/`Select`/`Checkbox`/`TextField` (optional `testId` added to three); SampleBrowser allowlist entry removed (qaUi 6/6). Earlier D13c3: Find loop + Apply loop (`codex-sample-browser-loop` 7/7). Help: docs/help/music/sampler.md; matrix row updated.
 Deferred: key analysis (DEFERRED-FEATURES.md row); native loop playback (loop points saved with the zone, not played); audition of other Library rows is click-to-pick (no unpick). Design note: the audition peaks request uses 2 channels at 48 kHz (peaks are decoded to stereo anyway).

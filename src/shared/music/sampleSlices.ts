@@ -75,6 +75,13 @@ export function sliceRanges(points: readonly number[], totalSamples: number): Sl
   return out
 }
 
+/** DAW-D13b3: a slice range as seconds in the file (audition seeks to `startSec`, stops at `endSec`). Null for an unusable range or rate. */
+export function sliceAuditionWindow(range: SliceRange, fileRate: number): { startSec: number; endSec: number } | null {
+  if (!Number.isFinite(fileRate) || fileRate <= 0) return null
+  if (!Number.isFinite(range.startSample) || !Number.isFinite(range.endSample) || range.startSample < 0 || range.endSample <= range.startSample) return null
+  return { startSec: range.startSample / fileRate, endSec: range.endSample / fileRate }
+}
+
 /** A slice as a one-shot: plays once, never loops. */
 export function sliceAsOneShot(range: SliceRange): OneShotMeta {
   return { startSample: range.startSample, endSample: range.endSample, playMode: 'oneShot', loop: false }

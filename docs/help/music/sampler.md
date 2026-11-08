@@ -66,9 +66,12 @@ Open **Slices** under a zone's sample to cut that sample into pieces. The wavefo
 - **Slice equally** cuts the sample into the number of parts you type (2 to 64).
 - **Move a marker** by dragging it, or select it and press the left or right arrow key. Each move is one step in Undo (Ctrl+Z).
 - **Clear slices** removes every marker.
+- **Audition 1, 2, ...** plays just that slice, from its start to its end, and stops by itself. Press it again (it reads "Stop") to stop sooner. Audition does not change the project, does not touch the transport and does not add an undo step.
 - **Slice at onsets** places markers at the starts of sounds. It needs an analysis of the sample first, so it stays disabled, with the reason "No analysis yet for this sample.", until one exists.
 
-Slice markers are saved with the project and come back when you reopen it. Playback still uses the whole sample: slices are not played separately yet, and one-shot conversion is not available yet. If a waveform cannot be drawn, the editor says so; slicing by count still works.
+![Audition buttons, one per slice](images/sample-slices-audition.png)
+
+Slice markers are saved with the project and come back when you reopen it. When the sampler plays notes it still uses the whole sample, and one-shot conversion is not available yet. If a waveform cannot be drawn, the editor says so; slicing by count still works.
 
 ## Import and export patches
 

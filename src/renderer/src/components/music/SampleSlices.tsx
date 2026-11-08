@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import type { MusicInstrument, MusicSource } from '../../../../shared/music/model'
 import { setZoneSlices, sliceZoneEqual, sliceZoneOnset, type EditResult } from '../../../../shared/music/samplerEdit'
-import { MAX_SLICES } from '../../../../shared/music/sampleSlices'
+import { MAX_SLICES, sliceAuditionWindow, sliceRanges } from '../../../../shared/music/sampleSlices'
 import { waveformColumns } from '../../../../shared/music/waveform'
+import { mediaUrl } from '../../util'
+import { Button } from '../../ui/Button'
 
 /**
  * DAW-D13b2 cp1: slice markers of one sampler zone. The waveform is the whole sample; markers are sample positions at the file's own
@@ -52,6 +54,24 @@ export function SampleSlices({ inst, index, source, points, sampleRate, commit }
   const [count, setCount] = useState(4)
   const [drag, setDrag] = useState<number[] | null>(null)
   const dragRef = useRef<{ at: number; points: number[] } | null>(null)
+  // DAW-D13b3: slice audition on a plain <audio> element (the route the sample browser uses): no project edit, no transport, no new engine.
+  const audio = useRef<HTMLAudioElement>(null)
+  const stopAt = useRef(0)
+  const [auditioning, setAuditioning] = useState<number | null>(null)
+  const timer = useRef<number | undefined>(undefined)
+  useEffect(() => () => { window.clearTimeout(timer.current); const a = audio.current; if (a) { a.pause(); a.removeAttribute('src'); a.load() } }, [])
+  const stopAudition = (): void => { window.clearTimeout(timer.current); const a = audio.current; if (a) a.pause(); setAuditioning(null) }
+  const auditionSlice = (i: number, startSec: number, endSec: number): void => {
+    const a = audio.current
+    if (!a) return
+    if (auditioning === i) { stopAudition(); return }
+    stopAt.current = endSec
+    window.clearTimeout(timer.current)
+    // The timer ends the slice on time (timeupdate alone is about 4 Hz); timeupdate stays as the fallback.
+    const go = (): void => { a.currentTime = startSec; void a.play().then(() => { setAuditioning(i); timer.current = window.setTimeout(stopAudition, Math.max(0, (endSec - startSec) * 1000)) }, () => setAuditioning(null)) }
+    if (a.readyState >= 1) go()
+    else { a.addEventListener('loadedmetadata', go, { once: true }); a.load() }
+  }
 
   const total = source ? Math.floor(source.duration * source.sampleRate) : 0
   const shown = drag ?? points
@@ -155,6 +175,14 @@ export function SampleSlices({ inst, index, source, points, sampleRate, commit }
       <button disabled={!onsetResult || !onsetResult.ok} title={onsetResult && !onsetResult.ok ? onsetResult.error : undefined}
         onClick={() => commit(sliceZoneOnset(inst, index, undefined, total, source.sampleRate))} data-testid={`slice-onsets-${index}`}>Slice at onsets</button>
       {onsetResult && !onsetResult.ok && <span className="muted" data-testid={`slice-onsets-reason-${index}`}>{onsetResult.error}</span>}
+      {sliceRanges(points, total).map((r, i) => {
+        const w = sliceAuditionWindow(r, source.sampleRate)
+        return <Button key={i} disabled={!w} aria-pressed={auditioning === i} data-testid={`slice-audition-${index}-${i}`}
+          onClick={() => w && auditionSlice(i, w.startSec, w.endSec)}>{auditioning === i ? `Stop ${i + 1}` : `Audition ${i + 1}`}</Button>
+      })}
+      <audio ref={audio} src={mediaUrl(source.ref)} preload="none" hidden data-testid={`slice-audio-${index}`}
+        onTimeUpdate={(e) => { if (auditioning !== null && e.currentTarget.currentTime >= stopAt.current) stopAudition() }}
+        onEnded={() => setAuditioning(null)} onPause={() => setAuditioning(null)} />
       <button disabled={points.length === 0} onClick={() => commit(setZoneSlices(inst, index, [], total))} data-testid={`slice-clear-${index}`}>Clear slices</button>
     </div>
   </div>
