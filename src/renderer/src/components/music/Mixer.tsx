@@ -360,6 +360,7 @@ function TrackStrip({ section, track, ordinal, db, selected, folded, pinIndex, n
     <section className={`mx-strip${selected ? ' selected' : ''}${pinIndex >= 0 ? ' pinned' : ''}`} style={pinIndex >= 0 ? { left: pinIndex * (narrow ? 64 : 92) } : undefined} data-testid="mixer-strip" data-pinned={pinIndex >= 0} data-track-type={track.type} data-selected={selected} aria-label={`Channel ${track.name}`} onPointerUp={end} onKeyUp={end}>
       <StripName track={track} selected={selected} />
       <StripTools track={track} folded={folded} pinIndex={pinIndex} setWhy={setWhy} />
+      <StripSummaryRows track={track} inputLabel={arm?.inputLabel} outLabel={outLabel} panText={panLabel(pan)} />
       {track.type === 'audio' ? (
         <div className="mx-trim" data-testid="mixer-trim">
           <span className="mx-trim-label">Trim {trim > 0 ? '+' : ''}{trim.toFixed(1)} dB</span>
@@ -393,7 +394,6 @@ function TrackStrip({ section, track, ordinal, db, selected, folded, pinIndex, n
       {why ? <p className="mx-lock-why small" role="status" data-testid="mixer-lock-why">{why}</p> : null}
       {arm && !folded ? <StripRecord track={track} ordinal={ordinal} arm={arm} /> : null}
       {folded ? null : <RoutingControls section={section} track={track} />}
-      <StripSummaryRows track={track} inputLabel={arm?.inputLabel} outLabel={outLabel} panText={panLabel(pan)} />
       <div className="mx-band" data-testid="mixer-band" style={track.color ? { background: track.color } : undefined} aria-hidden="true">{ordinal}</div>
     </section>
   )
