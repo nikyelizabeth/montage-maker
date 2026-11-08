@@ -17,8 +17,16 @@ Modules touched: `shared/musicUi.ts`, `renderer/components/music/Strip.tsx`, `re
 - `npm run build`: `✓ built in 634ms` (renderer and main, preload), exit OK. Two existing `INEFFECTIVE_DYNAMIC_IMPORT` warnings in main are unchanged by this task.
 - `npm test` (full, at 9b150b10): `ℹ tests 2952 / ℹ pass 2951 / ℹ fail 0 / ℹ skipped 1`.
 
-## Not done (checkpoint 3 remainder)
-- **Screenshots not taken.** The harness runs through `planning/hw.ps1` via `powershell -File`, which this agent session may not run, and the hardware lock is not mine to bypass. So there are no new `planning/reports/fidelity/music-mix-{mirage,light,hc}-{1440x900,1366x768}.png`, no `music-mix.png` side-by-side, and the MixerV2 comparison was not re-done.
+## Checkpoint 3 (this session, Agent: Claude)
+- Build: `npm run build` ok (main, preload, renderer built; two existing INEFFECTIVE_DYNAMIC_IMPORT warnings).
+- `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-music-mix-shot.mjs` (after build): 5/5 PASS at 1440x900 (strips 8, chips 7, sendbars 2, master right 1417 of vw 1440).
+- `... check planning/app/checks/ux-music-mix-shot-1366.mjs`: 5/5 PASS at 1366x768 (master right 1343 of vw 1366).
+- Shots written: `planning/reports/fidelity/music-mix-{mirage,light,hc}-{1440x900,1366x768}.png` (six files).
+- `npm run fidelity:compose -- planning/designs/concept/MixerV2.png planning/reports/fidelity/music-mix-mirage-1440x900.png planning/reports/fidelity/music-mix.png`: `wrote planning/reports/fidelity/music-mix.png (2896x900)`.
+- Visual check of music-mix.png: master is a card after the last strip with the same gap; strip meters show a dark groove when empty; pan knobs are round rings.
+
+## Not done (checkpoint 2 remainder, follow-up 3554gb)
+- **Meter gradient not verified with a live level.** The check fixture has no signal, so the green-amber-red gradient is not in these shots. Needs a level in the check (not the app).
 - **Meter gradient not verified visually.** The code change is in place but no screenshot at a live level exists yet.
 - **Master M/S not built.** The model has no master mute/solo field; the mixer data model must not change for this task. Deferred, not faked.
 - **Master "Out" row not added** (no real data), same as the parent task.
