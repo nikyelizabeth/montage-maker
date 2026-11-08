@@ -5,7 +5,7 @@ Next action: cp2 scales/themes screenshots (reuse ux-music-views-shot.mjs), then
 Failing: none
 Files in progress (uncommitted): none
 
-Status: ready
+Status: done
 Model: sonnet
 Id: UX-fidelity-music-m
 Release: 1.6.8
