@@ -9,8 +9,8 @@ Result: partial
 
 ## Observed in the shot
 - Scrubber is full width; Position/Duration counter block and Mirage timecode sit under it; A-B, In/Out, speed pill, volume, Norm, Fit/zoom, Compare present.
-- Queue and Info panels are collapsed by default (buttons "Queue", "Info"), so thumbnails and the side panel are not visible in this shot; metrics show `.player-main` 558x188 and `.player-counter` present. Not verified by shot with Queue/Info open.
-- Docked player is a floating panel over Library (existing behaviour), not the full-studio layout of PlayerV5.
+- Queue and Info are collapsed by default. Second shot `planning/reports/fidelity/player-app-panels.png` (same script; output: PASS open-panels {"queue":true,"info":true,"thumbs":3,"sw":1440,"w":1440}, PASS shot) shows both open: queue rows have 56x32 thumbnails with the active row highlighted, Info is a side panel beside the stage, no horizontal overflow.
+- Visible differences vs PlayerV5 (side-by-side reviewed by eye, not signed off): the docked Player is a floating ~575 px panel over Library, not the full-studio layout with a large viewer, right-hand playlist and bottom transport bar; the Info side panel is cramped (two rows visible, scrolls) because the panel is small; the queue shows only name (no "Export · 4K" subtitle or duration); no comments / loudness cards (features not built); no chapter-coloured waveform. The full-studio Player layout is the main remaining gap and needs its own task.
 
 ## Not done
 - Documents (cp1): BLOCKED, no Documents studio exists in src/renderer.

@@ -26,6 +26,11 @@ try {
   const f = path.join(dir, 'player-app.png')
   await app.shot(f)
   log('shot player-app.png', existsSync(f))
+  // Second shot with the Queue and Info panels open (PlayerV5 shows both).
+  log('open-panels', true, await app.ev(`const sleep = (ms) => new Promise((r) => setTimeout(r, ms)); const click = (t) => { const b = [...document.querySelectorAll('.player button')].find((x) => x.textContent.trim().includes(t)); if (b && b.getAttribute('aria-pressed') !== 'true') b.click(); return !!b }; const q = click('Queue'); await sleep(500); const i = click('Info'); await sleep(900); return { q, i, queue: !!document.querySelector('.player-queue'), info: !!document.querySelector('dl.player-info'), thumbs: document.querySelectorAll('.player-queue img, .player-queue canvas').length, sw: document.documentElement.scrollWidth, w: innerWidth }`))
+  const f2 = path.join(dir, 'player-app-panels.png')
+  await app.shot(f2)
+  log('shot player-app-panels.png', existsSync(f2))
 } catch (e) { console.log('FAIL', String(e?.stack ?? e)) }
 await app.stop()
 process.exit(0)
