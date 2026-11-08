@@ -5,7 +5,8 @@ Done: cp1 part 2 - shared time axis via store/combinedAxis.ts (TimelineView link
 Note (2026-11-08 later session, no code changed): Music/Video/Combined switcher already exists (Header.tsx:347 .studio-switch). Remaining cp1 work is only the shared axis: Arrangement (Arrangement.tsx:123-210) owns pps/scrollPx state and TimelineView owns its own, so lift pps+scrollLeft into controlled props on both (optional, default = current local state) and drive them from a shared state in the App.tsx combined branch (~line 2027); then bar|beat counter fit and cp3 screenshots.
 Done: harness shot planning/app/checks/ux-combined-shot.mjs (build first!) -> reports/fidelity/combined-app.png; pane height request 440 px (CombinedMusicLanes onWantHeight). Report planning/reports/UX-fidelity-combined.md written.
 Done: toolbar slimmed in Combined (CSS hides only the "Tracks" title and "Height" label; all controls kept). typecheck ok; combinedAxis+uiReachability 5 pass.
-Next action: use a fixture with audio clips, then Light/HC/1366/2560/150% shots + side-by-side PNG in reports/fidelity/ (needs the harness; build first), then SIGNOFF request and Status: done.
+Done: Light/HC/1366/2560/150% shots via planning/app/checks/ux-combined-scales.mjs (5 PASS) in reports/fidelity/combined-*.png.
+Next action: fixture with audio clips + 3440x1440 shot + side-by-side PNG vs Combined.png, then SIGNOFF request and Status: done.
 Failing: none (typecheck ok; full npm test 2865 tests, 0 fail; build ok).
 Files in progress (uncommitted): none
 

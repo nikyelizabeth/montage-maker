@@ -18,7 +18,9 @@ Result: partial (layout, shared axis and harness shot done; board-only features 
 - Starter music has no clips, so no waveforms or section ruler content are visible; needs a fixture with audio clips.
 - Bar|beat counter only appears when the project has a music tempo map with clips (PreviewPlayer, existing behaviour); not visible in this fixture.
 - Quick mode keeps its read-only video footer (Combined lanes only in Advanced).
-- Not yet captured: Light/High-contrast, 1366x768, 2560x1440, 3440x1440, 150% shots; side-by-side PNG and SIGNOFF.
+- Captured this session with `planning/app/checks/ux-combined-scales.mjs` (all 5 PASS: no clipping, no horizontal scroll): reports/fidelity/combined-{scale150,light,contrast,1366x768,2560x1440}.png. Harness fix: at 150% on 1440x900 Quick/Advanced sits in the More menu, the script now uses it.
+- Seen in the Light shot: the music band is only ~164 px so about one and a half tracks show (cramped vs the board); the pane height is fixed by the layout, so more room needs a layout decision (task 3444 follow-up).
+- Not captured: 3440x1440; side-by-side PNG and SIGNOFF (manager).
 - Features not built (energy curve, cuts, multicam, pulse, karaoke, coverage) stay hidden.
 
 ## Follow-ups
