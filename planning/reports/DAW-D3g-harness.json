@@ -1,0 +1,540 @@
+{
+  "results": [
+    {
+      "name": "lock configured",
+      "pass": true
+    },
+    {
+      "name": "profile encryption enabled",
+      "pass": true
+    },
+    {
+      "name": "cycle0 native input ready",
+      "pass": true,
+      "detail": {
+        "device": {
+          "ok": true
+        },
+        "config": {
+          "ok": true,
+          "status": {
+            "recording": false,
+            "deviceInputs": 2,
+            "samplePosition": 0,
+            "startPosition": 0,
+            "recPosition": 0,
+            "recOrigin": 0,
+            "loopCycle": 0,
+            "sinkDroppedFrames": 0,
+            "tracks": [
+              {
+                "armed": false,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 0,
+                "lostFrames": 0
+              }
+            ]
+          }
+        },
+        "arm": {
+          "ok": true,
+          "status": {
+            "recording": false,
+            "deviceInputs": 2,
+            "samplePosition": 0,
+            "startPosition": 0,
+            "recPosition": 0,
+            "recOrigin": 0,
+            "loopCycle": 0,
+            "sinkDroppedFrames": 0,
+            "tracks": [
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 0,
+                "lostFrames": 0
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "cycle0 immediate lock cancels admitted start",
+      "pass": true,
+      "detail": {
+        "result": {
+          "ok": false,
+          "error": "Recording start was cancelled. Any captured audio is retained for recovery."
+        },
+        "security": {
+          "mode": "pin",
+          "lockOnMinimize": false,
+          "idleMinutes": 0,
+          "locked": true,
+          "needsNewSecret": false,
+          "hasMaster": false,
+          "hasRecoveryKey": false,
+          "questions": [],
+          "attemptsLeft": 5,
+          "lockedOut": false,
+          "encrypted": true,
+          "policy": {
+            "maxAttempts": 5,
+            "action": "master",
+            "wipeScope": "appData",
+            "requireMasterForSettings": false
+          },
+          "pinDisabled": false,
+          "passwordRequired": false,
+          "passwordAfter": 8,
+          "projectClose": {
+            "mode": "never",
+            "minutes": 60
+          },
+          "sections": {
+            "library": {
+              "on": false,
+              "open": false
+            },
+            "jobs": {
+              "on": false,
+              "open": false
+            }
+          },
+          "alert": null,
+          "closeProject": false,
+          "decoy": false,
+          "hasDecoy": {
+            "primary": false,
+            "password": false
+          },
+          "kdf": {
+            "primary": "argon2id"
+          }
+        }
+      }
+    },
+    {
+      "name": "cycle0 locked recovery denied",
+      "pass": true
+    },
+    {
+      "name": "cycle0 explicit unlock succeeds",
+      "pass": true
+    },
+    {
+      "name": "cycle0 capture never resumes after unlock",
+      "pass": true,
+      "detail": {
+        "ok": true,
+        "status": {
+          "recording": false,
+          "deviceInputs": 2,
+          "samplePosition": 0,
+          "startPosition": 0,
+          "recPosition": 0,
+          "recOrigin": 0,
+          "loopCycle": 0,
+          "sinkDroppedFrames": 0,
+          "tracks": []
+        }
+      }
+    },
+    {
+      "name": "cycle0 cancelled take bytes remain recoverable",
+      "pass": true,
+      "detail": {
+        "ok": true,
+        "takes": [
+          {
+            "id": "164fe97b5fb17fde460f066000b0fc9b",
+            "createdAt": 1793996561473,
+            "seconds": 0,
+            "tracks": [
+              {
+                "frames": 0,
+                "damaged": false
+              }
+            ],
+            "problems": [],
+            "locked": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "cycle1 native input ready",
+      "pass": true,
+      "detail": {
+        "device": {
+          "ok": true
+        },
+        "config": {
+          "ok": true,
+          "status": {
+            "recording": false,
+            "deviceInputs": 2,
+            "samplePosition": 0,
+            "startPosition": 0,
+            "recPosition": 0,
+            "recOrigin": 0,
+            "loopCycle": 0,
+            "sinkDroppedFrames": 0,
+            "tracks": [
+              {
+                "armed": false,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 0,
+                "lostFrames": 0
+              }
+            ]
+          }
+        },
+        "arm": {
+          "ok": true,
+          "status": {
+            "recording": false,
+            "deviceInputs": 2,
+            "samplePosition": 0,
+            "startPosition": 0,
+            "recPosition": 0,
+            "recOrigin": 0,
+            "loopCycle": 0,
+            "sinkDroppedFrames": 0,
+            "tracks": [
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 0,
+                "lostFrames": 0
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "cycle1 immediate lock cancels admitted start",
+      "pass": true,
+      "detail": {
+        "result": {
+          "ok": false,
+          "error": "Recording start was cancelled. Any captured audio is retained for recovery."
+        },
+        "security": {
+          "mode": "pin",
+          "lockOnMinimize": false,
+          "idleMinutes": 0,
+          "locked": true,
+          "needsNewSecret": false,
+          "hasMaster": false,
+          "hasRecoveryKey": false,
+          "questions": [],
+          "attemptsLeft": 5,
+          "lockedOut": false,
+          "encrypted": true,
+          "policy": {
+            "maxAttempts": 5,
+            "action": "master",
+            "wipeScope": "appData",
+            "requireMasterForSettings": false
+          },
+          "pinDisabled": false,
+          "passwordRequired": false,
+          "passwordAfter": 8,
+          "projectClose": {
+            "mode": "never",
+            "minutes": 60
+          },
+          "sections": {
+            "library": {
+              "on": false,
+              "open": false
+            },
+            "jobs": {
+              "on": false,
+              "open": false
+            }
+          },
+          "alert": null,
+          "closeProject": false,
+          "decoy": false,
+          "hasDecoy": {
+            "primary": false,
+            "password": false
+          },
+          "kdf": {
+            "primary": "argon2id"
+          }
+        }
+      }
+    },
+    {
+      "name": "cycle1 locked recovery denied",
+      "pass": true
+    },
+    {
+      "name": "cycle1 explicit unlock succeeds",
+      "pass": true
+    },
+    {
+      "name": "cycle1 capture never resumes after unlock",
+      "pass": true,
+      "detail": {
+        "ok": true,
+        "status": {
+          "recording": false,
+          "deviceInputs": 2,
+          "samplePosition": 0,
+          "startPosition": 0,
+          "recPosition": 0,
+          "recOrigin": 0,
+          "loopCycle": 0,
+          "sinkDroppedFrames": 0,
+          "tracks": []
+        }
+      }
+    },
+    {
+      "name": "cycle1 cancelled take bytes remain recoverable",
+      "pass": true,
+      "detail": {
+        "ok": true,
+        "takes": [
+          {
+            "id": "164fe97b5fb17fde460f066000b0fc9b",
+            "createdAt": 1793996561473,
+            "seconds": 0,
+            "tracks": [
+              {
+                "frames": 0,
+                "damaged": false
+              }
+            ],
+            "problems": [],
+            "locked": false
+          },
+          {
+            "id": "a4c0985d0859474dc90c117e853f18e7",
+            "createdAt": 1793996563296,
+            "seconds": 0,
+            "tracks": [
+              {
+                "frames": 0,
+                "damaged": false
+              }
+            ],
+            "problems": [],
+            "locked": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "cycle2 native input ready",
+      "pass": true,
+      "detail": {
+        "device": {
+          "ok": true
+        },
+        "config": {
+          "ok": true,
+          "status": {
+            "recording": false,
+            "deviceInputs": 2,
+            "samplePosition": 0,
+            "startPosition": 0,
+            "recPosition": 0,
+            "recOrigin": 0,
+            "loopCycle": 0,
+            "sinkDroppedFrames": 0,
+            "tracks": [
+              {
+                "armed": false,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 0,
+                "lostFrames": 0
+              }
+            ]
+          }
+        },
+        "arm": {
+          "ok": true,
+          "status": {
+            "recording": false,
+            "deviceInputs": 2,
+            "samplePosition": 0,
+            "startPosition": 0,
+            "recPosition": 0,
+            "recOrigin": 0,
+            "loopCycle": 0,
+            "sinkDroppedFrames": 0,
+            "tracks": [
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 0,
+                "lostFrames": 0
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "cycle2 immediate lock cancels admitted start",
+      "pass": true,
+      "detail": {
+        "result": {
+          "ok": false,
+          "error": "Recording start was cancelled. Any captured audio is retained for recovery."
+        },
+        "security": {
+          "mode": "pin",
+          "lockOnMinimize": false,
+          "idleMinutes": 0,
+          "locked": true,
+          "needsNewSecret": false,
+          "hasMaster": false,
+          "hasRecoveryKey": false,
+          "questions": [],
+          "attemptsLeft": 5,
+          "lockedOut": false,
+          "encrypted": true,
+          "policy": {
+            "maxAttempts": 5,
+            "action": "master",
+            "wipeScope": "appData",
+            "requireMasterForSettings": false
+          },
+          "pinDisabled": false,
+          "passwordRequired": false,
+          "passwordAfter": 8,
+          "projectClose": {
+            "mode": "never",
+            "minutes": 60
+          },
+          "sections": {
+            "library": {
+              "on": false,
+              "open": false
+            },
+            "jobs": {
+              "on": false,
+              "open": false
+            }
+          },
+          "alert": null,
+          "closeProject": false,
+          "decoy": false,
+          "hasDecoy": {
+            "primary": false,
+            "password": false
+          },
+          "kdf": {
+            "primary": "argon2id"
+          }
+        }
+      }
+    },
+    {
+      "name": "cycle2 locked recovery denied",
+      "pass": true
+    },
+    {
+      "name": "cycle2 explicit unlock succeeds",
+      "pass": true
+    },
+    {
+      "name": "cycle2 capture never resumes after unlock",
+      "pass": true,
+      "detail": {
+        "ok": true,
+        "status": {
+          "recording": false,
+          "deviceInputs": 2,
+          "samplePosition": 0,
+          "startPosition": 0,
+          "recPosition": 0,
+          "recOrigin": 0,
+          "loopCycle": 0,
+          "sinkDroppedFrames": 0,
+          "tracks": []
+        }
+      }
+    },
+    {
+      "name": "cycle2 cancelled take bytes remain recoverable",
+      "pass": true,
+      "detail": {
+        "ok": true,
+        "takes": [
+          {
+            "id": "164fe97b5fb17fde460f066000b0fc9b",
+            "createdAt": 1793996561473,
+            "seconds": 0,
+            "tracks": [
+              {
+                "frames": 0,
+                "damaged": false
+              }
+            ],
+            "problems": [],
+            "locked": false
+          },
+          {
+            "id": "a4c0985d0859474dc90c117e853f18e7",
+            "createdAt": 1793996563296,
+            "seconds": 0,
+            "tracks": [
+              {
+                "frames": 0,
+                "damaged": false
+              }
+            ],
+            "problems": [],
+            "locked": false
+          },
+          {
+            "id": "c5469faaf3c9422f80c8bec8db4f6b85",
+            "createdAt": 1793996565643,
+            "seconds": 0,
+            "tracks": [
+              {
+                "frames": 0,
+                "damaged": false
+              }
+            ],
+            "problems": [],
+            "locked": false
+          }
+        ]
+      }
+    }
+  ]
+}

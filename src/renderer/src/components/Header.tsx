@@ -335,9 +335,9 @@ export function Header(p: Props): React.JSX.Element {
   // With the `musicStudio` flag off only Video Studio is offered (docs/spec/2026-11-04-workspace-lifecycle.md).
   const modes = availableModes(p.flags)
   const studioSwitch = (forceTabs = false): React.JSX.Element =>
-    layout.studio === 'menu' && !forceTabs ? (
+    (layout.studio === 'menu' && !forceTabs) || p.studio === 'combined' ? (
       <Menu
-        label={<>{STUDIO_SHORT[p.studio]} ▾</>}
+        label={p.studio === 'combined' ? <>● Combined studio ▾</> : <>{STUDIO_SHORT[p.studio]} ▾</>}
         ariaLabel={`${STUDIO_SHORT[p.studio]} (switch Studio)`}
         title="Switch between Video, Music and Combined Studio"
         items={modes.map((m) => ({ label: MODE_LABEL[m], checked: p.studio === m, radio: true, title: STUDIO_TITLE[m], onSelect: () => void runCommand(`studio.${m}`) }))}
@@ -440,6 +440,12 @@ export function Header(p: Props): React.JSX.Element {
           Export
         </Button>
       </nav>
+      {/* Share: no sharing feature exists yet (MISSING, no task yet), so no button. */}
+      {p.studio === 'combined' && (
+        <Button kind="primary" className="studio-export-btn" disabled={p.exportDisabled} title={p.exportTitle} data-testid="export-video-btn" onClick={p.onExport}>
+          Export video
+        </Button>
+      )}
       {wide && (
         <div
           className="mode-switch"

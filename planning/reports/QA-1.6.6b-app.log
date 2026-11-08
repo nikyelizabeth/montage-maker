@@ -1,0 +1,72 @@
+=== c11-record ===
+PASS test clock opened 
+PASS two mono inputs configured and armed 
+PASS no clips before recording 
+PASS stopping adds one clip per recorded input, 2 s long, at the start {"after":[["0","96000"],["0","96000"]],"note":"Added 2 recorded clips."}
+PASS a new music project already has four audio tracks, so the two inputs used the first two and no track was added {"tracks":4,"perTrack":4}
+PASS Ctrl+Z removes the recorded clips in one step []
+6/6 passed
+exit=0
+=== c11-forcequit ===
+PASS test null clock with a 2-channel input opened {"ok":true}
+PASS project saved 
+second debugNull {"ok":true} {"ok":true,"status":{"recording":false,"deviceInputs":2,"samplePosition":0,"startPosition":0,"recPosition":0,"recOrigin":0,"loopCycle":0,"sinkDroppedFrames":0,"tracks":[]}}
+PASS one stereo recording track configured and armed 
+PASS record strip and button are shown and enabled {"strips":1,"start":true,"disabled":false}
+PASS recording is running with 3 s captured {"rec":true,"frames":144000}
+PASS after the force quit the interrupted recording is offered for recovery {"banner":{"text":"A recording was interrupted.3.0 s savedKeep recovered audioDiscard","takes":1},"openErr":"Error: The project did not open: C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-c11\\c11.montage.json: {\"how\":{\"menu\":true,\"open\":true,\"discards\":0},\"media\":[],\"buttons\":["}
+PASS keeping the recovered audio clears the banner 
+PASS one WAV per track was written ["Recovered take-track1.wav"]
+PASS the recovered audio holds the flushed frames bit-exact (3 s, no gap) {"frames":144000,"exact":true}
+9/9 passed
+exit=0
+=== codex-audio-copy-switch ===
+PASS protection returns the recovery key while migration runs in the background 
+PASS originals notice appears with both actions 
+PASS original remains byte-for-byte intact 
+PASS Show files lists the original path 
+PASS the editor source switches to an opaque encrypted reference "mmaudio:a3123ab0f495e01d53b94e45ccebb6b8:53666b1cabbcace8984c4d1cb61e5426b006fafbf7ec1f36798a449986a0ce13"
+PASS the switched source generates its real waveform 
+PASS saved project is a protected envelope 
+PASS Keep originals dismisses the notice without deleting audio 
+8/8 passed
+exit=0
+=== codex-audio-profile-unlock ===
+PASS the locked fixture is a valid independently protected project 
+PASS isolated profile lock enabled 
+PASS profile encryption enabled 
+PASS the locked project stays on the durable pending list 
+PASS profile protection leaves the locked project bytes intact 
+PASS the pending list is encrypted on disk 
+PASS opening the file asks for its own password 
+PASS the project unlocks through its project-kind key 
+PASS deferred migration resumes after project unlock 
+PASS the pending entry clears after successful migration 
+PASS the saved project now references its own encrypted source 
+PASS password removal keeps the only wrapped audio key 
+PASS removing the profile lock cannot destroy encrypted audio keys "The app lock still protects encrypted recordings or mixes. Keep the lock so their key is not lost. Removing audio protection needs a verified copy workflow that is not available yet."
+PASS protected offline mix starts 
+PASS protected offline mix finishes with no missing source 
+PASS mix output and partials never use a plaintext WAV 
+PASS encrypted mix decrypts to the exact real source samples 
+PASS a project lock refuses the protected source without falling back to the original "Unlock this audio protection domain first."
+PASS all unencrypted originals remain intact without confirmation 
+19/19 passed
+exit=0
+=== codex-music-visibility ===
+PASS finished audio mixer controls remain present 
+PASS unwired inserts and group/return/folder creation controls are absent 
+PASS plugins and unfinished panels cannot open; working transport can {
+  pluginBrowser: false,
+  pluginEditor: false,
+  arrangement: false,
+  musicMixer: false,
+  transport: true
+}
+PASS saved unsupported settings have a clear notice 
+PASS saved non-audio tracks have no dead mixer controls 
+PASS main refuses to export a mix that omits saved effects Non-audio tracks and group/return processing; Saved insert effects are not supported by this version's playback and mix export. Saved data is kept. Use a version that supports these features to render this project.
+PASS mix dialog explains its disabled render action 
+PASS saving preserves hidden effect and non-audio track data 
+8/8 passed
+exit=0

@@ -1,4 +1,5 @@
 # Codex work log (reviewed by Claude on return)
+2026-11-08 | UX-combined-v5-extras | Agent: Claude | see git log | done | Combined studio picker + pink Export video; other V5 extras MISSING (no backing features); typecheck ok, npm test 2867/0 fail, build ok.
 2026-11-08 | UX-combined-mixer-and-footer | Agent: Claude | see git log | done | Combined mixer drawer shows song mix + song tracks + video audio + master; Height/Zoom docked in the summary bar; snap/cuts/coverage hidden (no feature); typecheck ok, npm test 2868/0 fail, build ok.
 2026-11-08 | UX-combined-unified-timeline | Agent: Claude | see git log | partial | Removed Combined music band's second toolbar/overview (controls in ruler corner), fixed 0 px band; ruler/header unification left to 3444e4a; typecheck ok, npm test 2865 tests 0 fail, build ok.
 2026-11-08 | UX-combined-shell-transport | Agent: Claude | see git log | done | Combined studio bar carries transport buttons and TIMECODE/BAR counters via portal; record/loop/tempo-key hidden (no feature); typecheck, build, npm test 2865/0 fail.

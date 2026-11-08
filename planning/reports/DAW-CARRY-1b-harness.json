@@ -1,0 +1,106 @@
+{
+  "results": [
+    {
+      "name": "profile lock configured",
+      "pass": true
+    },
+    {
+      "name": "profile encryption enabled",
+      "pass": true
+    },
+    {
+      "name": "native stereo capture configured",
+      "pass": true,
+      "detail": {
+        "d": {
+          "ok": true
+        },
+        "c": {
+          "ok": true,
+          "status": {
+            "recording": false,
+            "deviceInputs": 2,
+            "samplePosition": 0,
+            "startPosition": 0,
+            "recPosition": 0,
+            "recOrigin": 0,
+            "loopCycle": 0,
+            "sinkDroppedFrames": 0,
+            "tracks": [
+              {
+                "armed": false,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 0,
+                "lostFrames": 0
+              }
+            ]
+          }
+        },
+        "a": {
+          "ok": true,
+          "status": {
+            "recording": false,
+            "deviceInputs": 2,
+            "samplePosition": 0,
+            "startPosition": 0,
+            "recPosition": 0,
+            "recOrigin": 0,
+            "loopCycle": 0,
+            "sinkDroppedFrames": 0,
+            "tracks": [
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 0,
+                "lostFrames": 0
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "Record starts native capture",
+      "pass": true
+    },
+    {
+      "name": "protected take is placed as an arrangement clip",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "clip waveform peaks decode from the encrypted ref",
+      "pass": true
+    },
+    {
+      "name": "restart requires unlock",
+      "pass": true
+    },
+    {
+      "name": "unlock succeeds",
+      "pass": true
+    },
+    {
+      "name": "clip present after reopen (project state)",
+      "pass": true,
+      "detail": {
+        "after": 1
+      }
+    },
+    {
+      "name": "no plaintext audio marker in profile files",
+      "pass": true,
+      "detail": {
+        "files": 88
+      }
+    }
+  ]
+}

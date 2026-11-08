@@ -1,0 +1,166 @@
+{
+  "results": [
+    {
+      "name": "piano editor mounts only in the enabled Music workspace",
+      "pass": true
+    },
+    {
+      "name": "real Add note creates note and shared Inspector",
+      "pass": true,
+      "detail": [
+        "Pitch 60, tick 0, duration 120, velocity 100"
+      ]
+    },
+    {
+      "name": "focused arrows move and resize instead of locating transport",
+      "pass": true,
+      "detail": [
+        "Pitch 61, tick 120, duration 240, velocity 100"
+      ]
+    },
+    {
+      "name": "shared Inspector commits note velocity",
+      "pass": true,
+      "detail": [
+        "Pitch 61, tick 120, duration 240, velocity 77"
+      ]
+    },
+    {
+      "name": "typing owns Delete/arrows/text undo and keeps notes intact",
+      "pass": true
+    },
+    {
+      "name": "one shared Undo reverses velocity only",
+      "pass": true,
+      "detail": [
+        "Pitch 61, tick 120, duration 240, velocity 100"
+      ]
+    },
+    {
+      "name": "shared Redo restores velocity",
+      "pass": true
+    },
+    {
+      "name": "pointer move commits one snapped note edit",
+      "pass": true,
+      "detail": [
+        "Pitch 61, tick 240, duration 240, velocity 77"
+      ]
+    },
+    {
+      "name": "pointer edge resize commits duration",
+      "pass": true,
+      "detail": [
+        "Pitch 61, tick 240, duration 360, velocity 77"
+      ]
+    },
+    {
+      "name": "Insert and scoped Select All share note selection",
+      "pass": true
+    },
+    {
+      "name": "delete selected notes is one action",
+      "pass": true
+    },
+    {
+      "name": "one Undo restores both notes",
+      "pass": true
+    },
+    {
+      "name": "lost pointer capture cancels instead of committing",
+      "pass": true
+    },
+    {
+      "name": "normal Save writes the real UI project",
+      "pass": true
+    },
+    {
+      "name": "save contains exact edited note data",
+      "pass": true,
+      "detail": [
+        {
+          "id": "be062a1e-5519-485a-9a61-ad275666a64c",
+          "tick": 240,
+          "duration": 360,
+          "pitch": 61,
+          "channel": 0,
+          "velocity": 77,
+          "futureNote": {
+            "keep": "piano-future-marker"
+          }
+        },
+        {
+          "id": "71c2abdf-c250-4789-8984-6104d742ca2b",
+          "tick": 0,
+          "duration": 120,
+          "pitch": 60,
+          "channel": 0,
+          "velocity": 100
+        }
+      ]
+    },
+    {
+      "name": "save-close-reopen restores the visible notes",
+      "pass": true
+    },
+    {
+      "name": "real edit/save preserves unknown note/clip/controller data",
+      "pass": true
+    },
+    {
+      "name": "no stale MIDI-playback refusal now that instruments play",
+      "pass": true
+    },
+    {
+      "name": "real renderer has requested viewport (4K emulated if native display constrained)",
+      "pass": true,
+      "detail": {
+        "width": 1280,
+        "height": 800,
+        "dpr": 1,
+        "screenWidth": 5120,
+        "screenHeight": 1440,
+        "emulated": false
+      }
+    },
+    {
+      "name": "editor toolbar stays inside its horizontal bounds",
+      "pass": true
+    },
+    {
+      "name": "native Space activates toolbar Add note without transport collision",
+      "pass": true
+    },
+    {
+      "name": "existing project protection completes",
+      "pass": true
+    },
+    {
+      "name": "protected note edits save without plaintext note metadata",
+      "pass": true
+    },
+    {
+      "name": "app closes gracefully with protected MIDI edits",
+      "pass": true
+    },
+    {
+      "name": "password unlock reopens every protected edited note",
+      "pass": true
+    },
+    {
+      "name": "explicit clip and empty-track removal restores supported audio state",
+      "pass": true
+    },
+    {
+      "name": "undoing removals restores all protected notes",
+      "pass": true
+    },
+    {
+      "name": "protected current profile payloads contain no private MIDI metadata marker",
+      "pass": true,
+      "detail": {
+        "regularFiles": 88
+      }
+    }
+  ]
+}

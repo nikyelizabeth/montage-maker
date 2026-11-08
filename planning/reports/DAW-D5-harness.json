@@ -1,0 +1,190 @@
+{
+  "results": [
+    {
+      "name": "working controller panel is in the actual enabled Music editor",
+      "pass": true
+    },
+    {
+      "name": "all eight controller families/presets retain their explicit ranges/channels",
+      "pass": true,
+      "detail": [
+        {
+          "id": "81c0a6c5-4160-43db-9859-ffa7e8159b69",
+          "tick": "120",
+          "channel": "1",
+          "type": "cc",
+          "number": "1",
+          "value": "80"
+        },
+        {
+          "id": "bf077d4e-5e33-4ec0-90fb-00903149b918",
+          "tick": "240",
+          "channel": "2",
+          "type": "cc",
+          "number": "64",
+          "value": "127"
+        },
+        {
+          "id": "c38c9ab9-3cf1-4187-907a-a08a2f90fead",
+          "tick": "360",
+          "channel": "1",
+          "type": "cc",
+          "number": "11",
+          "value": "99"
+        },
+        {
+          "id": "b94bdb9b-e319-4f52-be87-2a6ae203f2cd",
+          "tick": "480",
+          "channel": "16",
+          "type": "pitchBend",
+          "number": "—",
+          "value": "16383"
+        },
+        {
+          "id": "e7167449-ebc1-4563-a209-093e2be1c2d4",
+          "tick": "600",
+          "channel": "3",
+          "type": "channelPressure",
+          "number": "—",
+          "value": "127"
+        },
+        {
+          "id": "8e508276-9e4c-4cec-95f7-3440d1638592",
+          "tick": "720",
+          "channel": "3",
+          "type": "polyPressure",
+          "number": "61",
+          "value": "64"
+        },
+        {
+          "id": "4a429be1-7396-4d35-9c28-e4a87b80abbf",
+          "tick": "840",
+          "channel": "1",
+          "type": "program",
+          "number": "—",
+          "value": "127"
+        },
+        {
+          "id": "d0d5e8ce-a319-4150-b7da-9d24e0350bbd",
+          "tick": "960",
+          "channel": "1",
+          "type": "sysex",
+          "number": "—",
+          "value": "4 bytes"
+        }
+      ]
+    },
+    {
+      "name": "event form changes one CC value",
+      "pass": true
+    },
+    {
+      "name": "one shared Undo restores the controller value",
+      "pass": true
+    },
+    {
+      "name": "shared Redo restores the controller edit",
+      "pass": true
+    },
+    {
+      "name": "lane filters exact sustain CC and channel",
+      "pass": true
+    },
+    {
+      "name": "double-click empty lane creates an actual snapped controller value",
+      "pass": true
+    },
+    {
+      "name": "SysEx wire framing refuses without truncating or applying",
+      "pass": true
+    },
+    {
+      "name": "SysEx7 payload edit keeps exact byte count",
+      "pass": true
+    },
+    {
+      "name": "form frozen before another edit refuses stale full-clip overwrite",
+      "pass": true
+    },
+    {
+      "name": "explicit Delete event removes only the selected event",
+      "pass": true
+    },
+    {
+      "name": "Undo restores event after delete",
+      "pass": true
+    },
+    {
+      "name": "normal save writes controller data",
+      "pass": true
+    },
+    {
+      "name": "new non-numbered controller types do not inherit stray CC numbers",
+      "pass": true
+    },
+    {
+      "name": "event list virtualizes to32 real rows",
+      "pass": true
+    },
+    {
+      "name": "dense lane bounds drawing with an explicit notice",
+      "pass": true
+    },
+    {
+      "name": "paged event list reaches the next preserved events",
+      "pass": true
+    },
+    {
+      "name": "open-edit-save preserves every dense event and unknown note/controller field",
+      "pass": true
+    },
+    {
+      "name": "SysEx edited bytes survive actual save/reopen",
+      "pass": true
+    },
+    {
+      "name": "unsupported future message leaves editor unavailable without dropping data",
+      "pass": true
+    },
+    {
+      "name": "actual save preserves unsupported future-message music unchanged",
+      "pass": true
+    },
+    {
+      "name": "existing project protection seals controller metadata",
+      "pass": true
+    },
+    {
+      "name": "protected event edit saves encrypted without the private metadata marker",
+      "pass": true
+    },
+    {
+      "name": "protected controller project closes gracefully",
+      "pass": true
+    },
+    {
+      "name": "password reopen retains edited CC and every event",
+      "pass": true
+    },
+    {
+      "name": "project lock drops controller editor and protected track name",
+      "pass": true
+    },
+    {
+      "name": "explicit project unlock restores controller editing without data loss",
+      "pass": true
+    },
+    {
+      "name": "no renderer exception through controller editing",
+      "pass": true
+    },
+    {
+      "name": "protected profile payloads contain no controller metadata marker",
+      "pass": true,
+      "detail": {
+        "regularFiles": 88,
+        "excluded": "root singleton lock metadata; no symlinks followed"
+      }
+    }
+  ]
+}

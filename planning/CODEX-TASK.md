@@ -1,29 +1,21 @@
-﻿## STATE (updated 2026-11-08 by Claude)
-Last commit: see git log (UX-combined-one-axis)
-Done: cp1, cp2, cp5, cp6; cp3 and cp4 partial
-Next action: none; remainder queued as 3444e7a-UX-combined-lane-names-header.md
-Failing: none
-Files in progress (uncommitted): none
-
-# Task
+﻿# Task
 
 Status: done
 Model: sonnet
-Id: UX-combined-one-axis
+Id: UX-combined-v5-extras
 Release: 1.6.8
 Lane: A
 Size: medium
-Depends: none
-Owns: Combined timeline layout (shared axis, rulers, header column), AdvancedView/TimelineView draw for Combined only, Arrangement header styling when embedded in Combined, styles.css
-Must-not-touch: timeline data model, native/, export, project format
+Depends: 3444e6-UX-combined-mixer-and-footer
+Owns: Combined Studio bar, Combined timeline overlays, Combined status line + styles.css
+Must-not-touch: native/, export pipeline, project data format
 
 ## Why
-Manager review 02:37 PT of planning/reports/fidelity/combined-fixture-app.png vs CombinedV5.png: Combined still reads as two editors. The video part has its own seconds ruler at the top; the SECTIONS + bar ruler sits half-way down above the music tracks; music headers use the Music style (two lines, M S R, dB) while video uses the 150 px Video style; preview shrank to Fit 12%. Finish ALL in this session (no follow-up file); read big files with Grep + offset/limit.
+Owner 2026-11-08 02:20 PT: build Combined to CombinedV5.png instead of Combined v2. V5 = the v2 layout (done by 3444e2..e6) plus these extras. Finish all in this session; no follow-up file; read big files with Grep + offset/limit.
 
 ## Checkpoints
-1. One ruler stack at the TOP of the whole timeline: OVERVIEW strip -> SONG SECTIONS row -> bar ruler (bars from the song tempo; hover shows mm:ss). Remove the video seconds ruler and the mid-way Sections/bar ruler in Combined.
-2. Alignment proof: a unit/harness check that bar N's x position is identical for video lanes and music lanes at 3 zoom levels (record numbers in the report).
-3. One header column style for every lane (CombinedV5: 200 px, colour band, name, sub-line, M / S, height from Height S/M/L) â€” music lanes lose the second-line M S R / dB layout in Combined (dB lives in the mixer drawer).
-4. Video lane names per V5 where the model allows (Titles / B-roll / Main for the montage groups, Captions); the "Music (3) Voiceover/Music/Effects" montage group is hidden in Combined when the song lanes are shown (no duplicate audio rows).
-5. Preview keeps >= 30% of window height at 1440x900 (timeline scrolls instead of shrinking the preview).
-6. Shot, recompose planning/reports/fidelity/combined.png (app left, CombinedV5.png right), gate, typecheck, full npm test, build, git add -f planning files.
+1. Studio bar: "â— Combined studio â–¾" studio/mode picker at the left (reuse the Home studio picker component), Share button (only if sharing exists, else MISSING + task id), pink "Export video".
+2. Bottom status line as V5: "Saved Â· autosave on | Coverage NN% Â· N suggested cuts Â· audio and video in sync Â· BPM key | CPU Â· disk | Ctrl K commands Â· ? shortcuts" â€” only values the app really has.
+3. Timeline hint chips (V5): section look chip on the sections ruler ("Chorus look: Coastline"), marker chips ("drop: ..."), "reuse chorus shot" â€” only for features that exist (markers, looks, clip reuse); others MISSING + task id.
+4. "Preview suggested cut" popover (Preview / Accept (Tab)): only if suggested cuts exist; else MISSING with the task id that builds suggested cuts (look in planning/queue + roadmap; if none, write "no task yet").
+5. Shot 1440x900 with the real fixture (3444e2b), recompose planning/reports/fidelity/combined.png (app left, CombinedV5.png right), gate, typecheck, full npm test, build, git add -f planning files.

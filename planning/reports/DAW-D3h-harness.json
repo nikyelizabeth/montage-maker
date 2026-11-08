@@ -1,0 +1,176 @@
+{
+  "results": [
+    {
+      "name": "profile lock configured",
+      "pass": true
+    },
+    {
+      "name": "profile encryption enabled",
+      "pass": true
+    },
+    {
+      "name": "actual native stereo capture configured",
+      "pass": true,
+      "detail": {
+        "d": {
+          "ok": true
+        },
+        "c": {
+          "ok": true,
+          "status": {
+            "recording": false,
+            "deviceInputs": 2,
+            "samplePosition": 0,
+            "startPosition": 0,
+            "recPosition": 0,
+            "recOrigin": 0,
+            "loopCycle": 0,
+            "sinkDroppedFrames": 0,
+            "tracks": [
+              {
+                "armed": false,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 0,
+                "lostFrames": 0
+              }
+            ]
+          }
+        },
+        "a": {
+          "ok": true,
+          "status": {
+            "recording": false,
+            "deviceInputs": 2,
+            "samplePosition": 0,
+            "startPosition": 0,
+            "recPosition": 0,
+            "recOrigin": 0,
+            "loopCycle": 0,
+            "sinkDroppedFrames": 0,
+            "tracks": [
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 0,
+                "lostFrames": 0
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "visible Record starts actual native capture",
+      "pass": true
+    },
+    {
+      "name": "normal protected stop keeps complete raw take discoverable",
+      "pass": true,
+      "detail": {
+        "id": "d18bcaac0c83e6c4a43c081189347a56",
+        "createdAt": 1794027557834,
+        "seconds": 1,
+        "tracks": [
+          {
+            "frames": 48000,
+            "damaged": false
+          }
+        ],
+        "problems": [],
+        "locked": false,
+        "placementPending": true
+      }
+    },
+    {
+      "name": "protected stop places the take as an encrypted arrangement clip (DAW-CARRY-1b)",
+      "pass": true
+    },
+    {
+      "name": "completed take has truthful visible recovery label",
+      "pass": true
+    },
+    {
+      "name": "Play of the placed protected clip shows no transport error",
+      "pass": true,
+      "detail": null
+    },
+    {
+      "name": "placed clip resolves to an opaque mmaudio ref",
+      "pass": true,
+      "detail": [
+        "mmaudio:000000000000"
+      ]
+    },
+    {
+      "name": "render of the placed protected clip finishes",
+      "pass": true,
+      "detail": {
+        "status": "done"
+      }
+    },
+    {
+      "name": "normal window close exits gracefully",
+      "pass": true
+    },
+    {
+      "name": "normal restart requires explicit profile unlock",
+      "pass": true
+    },
+    {
+      "name": "restart unlock succeeds",
+      "pass": true
+    },
+    {
+      "name": "completed protected raw take survives close/reopen",
+      "pass": true,
+      "detail": {
+        "ok": true,
+        "takes": [
+          {
+            "id": "d18bcaac0c83e6c4a43c081189347a56",
+            "createdAt": 1794027557834,
+            "seconds": 1,
+            "tracks": [
+              {
+                "frames": 48000,
+                "damaged": false
+              }
+            ],
+            "problems": [],
+            "locked": false,
+            "placementPending": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "explicit Keep exports only encrypted recovered audio",
+      "pass": true,
+      "detail": {
+        "ok": true,
+        "files": [
+          "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-h1\\fresh-20261107045909\\recovered-takes\\Recovered take-track1.wav.mmenc"
+        ]
+      }
+    },
+    {
+      "name": "only explicit recovery resolution removes listing",
+      "pass": true
+    },
+    {
+      "name": "no plaintext native audio marker in profile files after process exit",
+      "pass": true,
+      "detail": {
+        "files": 89
+      }
+    }
+  ]
+}

@@ -1,0 +1,2282 @@
+[
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "CX-1",
+    "1.6.14",
+    "1.6.13"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "CX-2",
+    "1.6.26",
+    "1.8.13"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "CX-3",
+    "1.6.28",
+    "1.8.20"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "CX-4",
+    "1.6.17",
+    "1.6.15"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "CX-6",
+    "1.6.29",
+    "1.8.21"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "CX-7",
+    "1.6.29",
+    "1.8.21"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "CX-8",
+    "1.6.14",
+    "1.6.13"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "ST-1",
+    "1.6.18",
+    "1.6.16"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "ST-2",
+    "1.6.22",
+    "1.8.3"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "ST-3",
+    "1.6.20",
+    "1.8.0"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "ST-9",
+    "1.6.15",
+    "1.6.17"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "ST-10",
+    "1.6.15",
+    "1.6.17"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "ST-11",
+    "1.8.0",
+    "1.7.2"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "ST-12",
+    "1.6.14",
+    "1.6.13"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "DC-1",
+    "1.6.13",
+    "1.6.18"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "DC-2",
+    "1.6.13",
+    "1.6.18"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "DC-3",
+    "1.6.13",
+    "1.6.18"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "DC-4",
+    "1.6.13",
+    "1.6.18"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "DC-6",
+    "1.6.13",
+    "1.6.18"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "DC-8",
+    "1.6.13",
+    "1.6.18"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "DC-9",
+    "1.6.13",
+    "1.6.18"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "DC-10",
+    "1.6.13",
+    "1.6.18"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "DC-12",
+    "1.6.13",
+    "1.6.18"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "DC-13",
+    "1.6.13",
+    "1.6.18"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "DC-14",
+    "1.6.13",
+    "1.6.18"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "DC-5",
+    "1.6.14",
+    "1.6.13"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "DC-11",
+    "1.6.14",
+    "1.6.13"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "DC-7",
+    "1.6.22",
+    "1.8.3"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "IM-2",
+    "1.8.0",
+    "1.7.2"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "IM-3",
+    "1.8.0",
+    "1.7.2"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "IM-14",
+    "1.8.0",
+    "1.7.2"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "IM-15",
+    "1.8.0",
+    "1.7.2"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "IM-5",
+    "1.8.1",
+    "1.7.3"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "IM-6",
+    "1.8.1",
+    "1.7.3"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "IM-7",
+    "1.8.1",
+    "1.7.3"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "IM-10",
+    "1.8.1",
+    "1.7.3"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "IM-1",
+    "1.8.2",
+    "1.8.12"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "IM-11",
+    "1.8.2",
+    "1.8.12"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "IM-12",
+    "1.8.2",
+    "1.8.12"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "IM-13",
+    "1.8.2",
+    "1.8.12"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "IM-4",
+    "1.8.4",
+    "1.8.24"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "IM-8",
+    "1.8.4",
+    "1.8.24"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "IM-9",
+    "1.8.4",
+    "1.8.24"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "SF-4",
+    "1.6.14",
+    "1.6.13"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "SF-11",
+    "1.6.16",
+    "1.6.14"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "SF-12",
+    "1.6.16",
+    "1.6.14"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "SF-15",
+    "1.6.16",
+    "1.6.14"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "SF-2",
+    "1.6.17",
+    "1.6.15"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "SF-8",
+    "1.6.17",
+    "1.6.15"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "SF-18",
+    "1.6.17",
+    "1.6.15"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "SF-3",
+    "1.6.18",
+    "1.6.16"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "SF-1",
+    "1.6.20",
+    "1.8.0"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "SF-7",
+    "1.6.20",
+    "1.8.0"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "SF-5",
+    "1.6.22",
+    "1.8.3"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "SF-9",
+    "1.6.22",
+    "1.8.3"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "SF-26",
+    "1.6.23",
+    "1.8.5"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "SF-10",
+    "1.6.24",
+    "1.8.10"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "SF-17",
+    "1.6.24",
+    "1.8.10"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "SF-6",
+    "1.6.26",
+    "1.8.13"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "SF-13",
+    "1.6.26",
+    "1.8.13"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "SF-16",
+    "1.6.26",
+    "1.8.13"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "SF-30",
+    "1.6.26",
+    "1.8.13"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "SF-14",
+    "1.6.29",
+    "1.8.21"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "SF-25",
+    "1.6.29",
+    "1.8.21"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "SF-27",
+    "1.6.29",
+    "1.8.21"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "SF-31",
+    "1.6.29",
+    "1.8.21"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "SF-24",
+    "1.6.30",
+    "1.9.0"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "SF-29",
+    "1.6.30",
+    "1.9.0"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "SF-19",
+    "1.7.2",
+    "1.8.6"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "SF-21",
+    "1.7.2",
+    "1.8.6"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "MX-11",
+    "1.6.23",
+    "1.8.5"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "MX-12",
+    "1.6.23",
+    "1.8.5"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "MX-13",
+    "1.6.23",
+    "1.8.5"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "MX-14",
+    "1.6.23",
+    "1.8.5"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "MX-15",
+    "1.6.23",
+    "1.8.5"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "MU-1",
+    "1.6.13",
+    "1.6.18"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "MU-6",
+    "1.6.13",
+    "1.6.18"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "MU-8",
+    "1.6.14",
+    "1.6.13"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "MU-5",
+    "1.6.14",
+    "1.6.13"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "PQ-3",
+    "1.6.9 foundation; every release; 1.6.30 complete",
+    "1.6.9 foundation; every release; 1.9.0 complete"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "PQ-4",
+    "1.6.12 foundation; every studio; 1.6.30 audit",
+    "1.6.12 foundation; every studio; 1.9.0 audit"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "PQ-5",
+    "1.6.9 CI; 1.6.10 artifacts; 1.6.30 matrix; 1.9 decision",
+    "1.6.9 CI; 1.6.10 artifacts; 1.9.0 matrix; 1.9 decision"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "NF-1",
+    "1.6.23",
+    "1.8.5"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "NF-2",
+    "1.6.22",
+    "1.8.3"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "NF-3",
+    "1.6.14",
+    "1.6.13"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "NF-4",
+    "1.6.25",
+    "1.8.18"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "NF-5",
+    "1.6.25",
+    "1.8.18"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "NF-7",
+    "1.6.23",
+    "1.8.5"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "NF-8",
+    "1.6.22",
+    "1.8.3"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "NF-9",
+    "1.6.26",
+    "1.8.13"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "NF-10",
+    "1.6.29",
+    "1.8.21"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "NF-11",
+    "1.6.29",
+    "1.8.21"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "NF-12",
+    "1.6.29",
+    "1.8.21"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "K5",
+    "1.6.16 / CO-K5",
+    "1.6.14 / CO-K5"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "K6",
+    "1.6.16 / CO-K6",
+    "1.6.14 / CO-K6"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "K7",
+    "1.6.23 / AU-K7",
+    "1.8.5 / AU-K7"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "K8",
+    "1.6.23 / AU-K8",
+    "1.8.5 / AU-K8"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "K9",
+    "1.6.22 / CA-K9",
+    "1.8.3 / CA-K9"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "K11",
+    "1.6.22 / CA-K11",
+    "1.8.3 / CA-K11"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "M1",
+    "1.6.17 / MO-M1",
+    "1.6.15 / MO-M1"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "M2",
+    "1.6.17 / MO-M2",
+    "1.6.15 / MO-M2"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "C1",
+    "1.6.16 / CO-C1",
+    "1.6.14 / CO-C1"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "C2",
+    "1.6.16 / CO-C2",
+    "1.6.14 / CO-C2"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "C3",
+    "1.6.16 / CO-C3",
+    "1.6.14 / CO-C3"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "C4",
+    "1.6.16 / CO-C4 (built on ED-PA Paste Attributes)",
+    "1.6.14 / CO-C4 (built on ED-PA Paste Attributes)"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "E1",
+    "SPLIT: 1.6.3 ED-E1a essential ripple/frame trim + snapping; 1.6.20 TL-E1b roll/slip/slide + tool modes",
+    "SPLIT: 1.6.3 ED-E1a essential ripple/frame trim + snapping; 1.8.0 TL-E1b roll/slip/slide + tool modes"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "E2",
+    "1.6.20 / TL-E2",
+    "1.8.0 / TL-E2"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "E4",
+    "1.6.20 / TL-E4 (+ hide; named colour rows)",
+    "1.8.0 / TL-E4 (+ hide; named colour rows)"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "E5",
+    "1.6.20 / TL-E5",
+    "1.8.0 / TL-E5"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "E6",
+    "1.6.20 / TL-E6",
+    "1.8.0 / TL-E6"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "E7",
+    "1.6.20 / TL-E7",
+    "1.8.0 / TL-E7"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "A1",
+    "1.6.23 / AU-A1",
+    "1.8.5 / AU-A1"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "A2",
+    "1.6.23 / AU-A2",
+    "1.8.5 / AU-A2"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "A3",
+    "1.6.23 / AU-A3",
+    "1.8.5 / AU-A3"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "A4",
+    "1.6.23 / AU-A4",
+    "1.8.5 / AU-A4"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "T1",
+    "1.6.22 / CA-T1",
+    "1.8.3 / CA-T1"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "T2",
+    "1.6.22 / CA-T2",
+    "1.8.3 / CA-T2"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "T3",
+    "1.6.22 / CA-T3",
+    "1.8.3 / CA-T3"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "X1",
+    "1.6.18 / CP-X1",
+    "1.6.16 / CP-X1"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "X2",
+    "1.6.18 / CP-X2",
+    "1.6.16 / CP-X2"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "X3",
+    "1.6.18 / CP-X3",
+    "1.6.16 / CP-X3"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "X4",
+    "1.6.18 / CP-X4",
+    "1.6.16 / CP-X4"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "X5",
+    "1.6.18 / CP-X5",
+    "1.6.16 / CP-X5"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "W1",
+    "1.6.17 / MO-W1 (presets browser shared with Effects Library)",
+    "1.6.15 / MO-W1 (presets browser shared with Effects Library)"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "W2",
+    "1.6.26 / EX-W2",
+    "1.8.13 / EX-W2"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "W3",
+    "1.6.26 / EX-W3",
+    "1.8.13 / EX-W3"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "W4",
+    "1.6.26 / EX-W4",
+    "1.8.13 / EX-W4"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "O1",
+    "1.6.26 / EX-O1",
+    "1.8.13 / EX-O1"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "O2",
+    "1.6.26 / EX-O2",
+    "1.8.13 / EX-O2"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "O3",
+    "1.6.26 / EX-O3",
+    "1.8.13 / EX-O3"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "O4",
+    "1.6.26 / EX-O4",
+    "1.8.13 / EX-O4"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "P1",
+    "1.6.29 / PM-P1",
+    "1.8.21 / PM-P1"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "P2",
+    "1.6.29 / PM-P2",
+    "1.8.21 / PM-P2"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "P3",
+    "1.6.29 / PM-P3",
+    "1.8.21 / PM-P3"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "P4",
+    "1.6.29 / PM-P4 + new PM-PKG encrypted portable package",
+    "1.8.21 / PM-P4 + new PM-PKG encrypted portable package"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "Q1",
+    "1.6.30 / PF-Q1",
+    "1.9.0 / PF-Q1"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "Q3",
+    "1.6.30 / PF-Q3 (+ GPU/VRAM visibility)",
+    "1.9.0 / PF-Q3 (+ GPU/VRAM visibility)"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "Q4",
+    "SPLIT: 1.6.2 UI-11 baseline (contrast/focus/labels/reduced motion); 1.6.30 PF-Q4 full (keyboard audit script all actions)",
+    "SPLIT: 1.6.2 UI-11 baseline (contrast/focus/labels/reduced motion); 1.9.0 PF-Q4 full (keyboard audit script all actions)"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "GATES-OLD",
+    "REPLACED by gates for 1.6.2-1.6.30 (24 x 3 = 72); old release numbers 1.6.31-1.6.39 retired unpublished",
+    "REPLACED by gates for 1.6.2-1.9.0 (24 x 3 = 72); old release numbers 1.6.31-1.6.39 retired unpublished"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "DOC-1..7",
+    "1.6.13 (7 tasks: workspace+tree; TXT/MD lossless editor; tabs/autosave/recovery/find/replace/spellcheck; viewers DOCX/PDF/RTF/CSV/SRT/VTT/JSON read-only unless editable; Library/project attachments; encryption of contents/indexes/snippets/temp; AI send with permission)",
+    "1.6.18 (7 tasks: workspace+tree; TXT/MD lossless editor; tabs/autosave/recovery/find/replace/spellcheck; viewers DOCX/PDF/RTF/CSV/SRT/VTT/JSON read-only unless editable; Library/project attachments; encryption of contents/indexes/snippets/temp; AI send with permission)"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "LC-1..6",
+    "1.6.15 (6 tasks: capture modes; recorder+encoder NVENC/CPU; Jobs view+resilience+segmenting; chat crop/options; destinations incl encrypted; QA vs DRM/permissions)",
+    "1.6.17 (6 tasks: capture modes; recorder+encoder NVENC/CPU; Jobs view+resilience+segmenting; chat crop/options; destinations incl encrypted; QA vs DRM/permissions)"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "AE-1..6",
+    "1.6.14 (6: model manager reuse + licence inventory; still upscale; video upscale/denoise jobs+cache; Clip Inspector + Library/Convert batch; export integration both modes; estimates/memory safeguards)",
+    "1.6.13 (6: model manager reuse + licence inventory; still upscale; video upscale/denoise jobs+cache; Clip Inspector + Library/Convert batch; export integration both modes; estimates/memory safeguards)"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "AE-7..12",
+    "1.6.24 (6: interpolation; deflicker/restoration; smart reframe; background removal/masks; voice isolation/stems/dereverb; QA)",
+    "1.8.10 (6: interpolation; deflicker/restoration; smart reframe; background removal/masks; voice isolation/stems/dereverb; QA)"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "CN-1..6",
+    "1.6.27 (6: optional installer component+shell ext; authenticated profile/destination picker; queued handoff when editor closed; reuse import/dedupe/encryption services; copy vs reference explanation; resumable queue 1000s)",
+    "1.8.19 (6: optional installer component+shell ext; authenticated profile/destination picker; queued handoff when editor closed; reuse import/dedupe/encryption services; copy vs reference explanation; resumable queue 1000s)"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "CN-7..11",
+    "1.6.28 (5: native messaging host; extension send media/links; destination picker; validation/allowlists/size caps; opt-in watch folders)",
+    "1.8.20 (5: native messaging host; extension send media/links; destination picker; validation/allowlists/size caps; opt-in watch folders)"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "LA-1..3",
+    "1.6.14 (3: Ollama/LM Studio discovery+test; local vs cloud flags + VRAM warnings; SSRF-safe endpoint policy)",
+    "1.6.13 (3: Ollama/LM Studio discovery+test; local vs cloud flags + VRAM warnings; SSRF-safe endpoint policy)"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "TL-MT",
+    "1.6.21",
+    "1.8.1"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "MO-FX",
+    "1.6.17",
+    "1.6.15"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "AU-EL1..2",
+    "1.6.23 (2: TTS narration; speech-to-speech) ",
+    "1.8.5 (2: TTS narration; speech-to-speech) "
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "CA-DOC",
+    "1.6.22",
+    "1.8.3"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "CA-TITLE",
+    "1.6.22",
+    "1.8.3"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "CO-HDR",
+    "1.6.16",
+    "1.6.14"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "PM-PKG",
+    "1.6.29",
+    "1.8.21"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "PF-SCALE",
+    "1.6.30",
+    "1.9.0"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "PF-MD",
+    "1.6.30",
+    "1.9.0"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "MP-4",
+    "1.6.15 (livestream recordings) / 1.6.27 (Explorer: Open in Montage Maker player) / 1.6.14 (open enhancement controls)",
+    "1.6.17 (livestream recordings) / 1.8.19 (Explorer: Open in Montage Maker player) / 1.6.13 (open enhancement controls)"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "DAW-G",
+    "every DAW release gate + 1.6.30 final",
+    "every DAW release gate + 1.9.0 final"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "DAW-OVERLAP",
+    "1.6.23 (audio) uses the DAW engine/mixer where it exists; no duplicate audio stacks",
+    "1.8.5 (audio) uses the DAW engine/mixer where it exists; no duplicate audio stacks"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "ARCH-1",
+    "1.6.5 (task 3277 ARCH-1); 1.6.20 full adoption of integer frames at rational fps",
+    "1.6.5 (task 3277 ARCH-1); 1.8.0 full adoption of integer frames at rational fps"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "ARCH-3",
+    "1.6.5 (task 3278 ARCH-2 model); 1.6.12 music-driven visuals; 1.7.3 music-reactive visuals",
+    "1.6.5 (task 3278 ARCH-2 model); 1.6.12 music-driven visuals; 1.8.22 music-reactive visuals"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "ARCH-6",
+    "1.6.5 step 1 (music through service); 1.6.12 step 2 (Combined clock master); 1.6.23 step 3 (retire browser mixer and FFmpeg amix)",
+    "1.6.5 step 1 (music through service); 1.6.12 step 2 (Combined clock master); 1.8.5 step 3 (retire browser mixer and FFmpeg amix)"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "ARCH-7",
+    "1.6.5 (3296 ARCH-3); every effect 1.6.17/1.6.18 parity test; 1.6.30 benchmark rerun",
+    "1.6.5 (3296 ARCH-3); every effect 1.6.15/1.6.16 parity test; 1.9.0 benchmark rerun"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "ARCH-8",
+    "1.6.5 (3296 ARCH-3); GPU compositor decision after 1.6.12 (ENGINE-ARCH addendum); ENG-P prototype; 1.6.30 rerun",
+    "1.6.5 (3296 ARCH-3); GPU compositor decision after 1.6.12 (ENGINE-ARCH addendum); ENG-P prototype; 1.9.0 rerun"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "ENG-P",
+    "After 1.6.12; prototype/go-no-go before 1.6.18 compositing",
+    "After 1.6.12; prototype/go-no-go before 1.6.16 compositing"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "IS-1",
+    "1.8.0",
+    "1.7.2"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "IS-2",
+    "1.8.1",
+    "1.7.3"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "IS-3",
+    "1.8.2",
+    "1.8.12"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "IS-4",
+    "1.8.3",
+    "1.8.23"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "IS-5",
+    "1.8.4",
+    "1.8.24"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "LS-3",
+    "1.7.2",
+    "1.8.6"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "LS-4",
+    "1.7.3",
+    "1.8.22"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "SC-1",
+    "1.6.5 notes; 1.6.6-1.6.30 per release; 1.6.30 measured",
+    "1.6.5 notes; 1.6.6-1.9.0 per release; 1.9.0 measured"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "FMT-1",
+    "1.6.16 (HDR grading); 1.6.26 (4K/8K delivery); 1.6.30 measured",
+    "1.6.14 (HDR grading); 1.8.13 (4K/8K delivery); 1.9.0 measured"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "AUD-MC",
+    "1.6.6 (layout registry); 1.6.12 (surround master and export); 1.6.26 (multichannel export)",
+    "1.6.6 (layout registry); 1.6.12 (surround master and export); 1.8.13 (multichannel export)"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "AI-P",
+    "1.6.14 (provider foundation); 1.6.24 (routing)",
+    "1.6.13 (provider foundation); 1.8.10 (routing)"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "AI-A",
+    "1.6.24",
+    "1.8.10"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "RES-32K",
+    "Future decision after 1.6.30 hardware matrix",
+    "Future decision after 1.9.0 hardware matrix"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "AI-SR",
+    "1.6.14 / 1.6.24",
+    "1.6.13 / 1.8.10"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "AI-FI",
+    "1.6.24",
+    "1.8.10"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "HW-1",
+    "1.6.6-1.6.10 notes; 1.6.14 model downloads; 1.6.30 hardware matrix; 1.7.x 1.8.x tiers",
+    "1.6.6-1.6.10 notes; 1.6.13 model downloads; 1.9.0 hardware matrix; 1.7.x 1.8.x tiers"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "CC-1",
+    "1.6.15 (ADR first; Sonnet)",
+    "1.6.17 (ADR first; Sonnet)"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "CC-2",
+    "1.6.15 (Haiku UI; model tested)",
+    "1.6.17 (Haiku UI; model tested)"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "CC-3",
+    "1.6.15 (Sonnet if protected paths); upgraded Player capture frame",
+    "1.6.17 (Sonnet if protected paths); upgraded Player capture frame"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "CC-4",
+    "1.6.15",
+    "1.6.17"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "CC-5",
+    "1.6.15 (merged with LC-1..3; Sonnet)",
+    "1.6.17 (merged with LC-1..3; Sonnet)"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "CC-6",
+    "1.6.15 (Sonnet)",
+    "1.6.17 (Sonnet)"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "CC-7",
+    "1.6.28 (Browser/Connect)",
+    "1.8.20 (Browser/Connect)"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "CC-8",
+    "1.6.20 (Advanced timeline)",
+    "1.8.0 (Advanced timeline)"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "CC-9",
+    "1.6.26 (Export/delivery)",
+    "1.8.13 (Export/delivery)"
+  ],
+  [
+    "docs/roadmap/feature-inventory.csv",
+    "CC-10",
+    "1.6.30",
+    "1.9.0"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "CX-1",
+    "1.6.14",
+    "1.6.13"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "CX-2",
+    "1.6.26",
+    "1.8.13"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "CX-3",
+    "1.6.28",
+    "1.8.20"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "CX-4",
+    "1.6.17",
+    "1.6.15"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "CX-6",
+    "1.6.29",
+    "1.8.21"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "CX-7",
+    "1.6.29",
+    "1.8.21"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "CX-8",
+    "1.6.14",
+    "1.6.13"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "ST-1",
+    "1.6.18",
+    "1.6.16"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "ST-2",
+    "1.6.22",
+    "1.8.3"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "ST-3",
+    "1.6.20",
+    "1.8.0"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "ST-9",
+    "1.6.15",
+    "1.6.17"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "ST-10",
+    "1.6.15",
+    "1.6.17"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "ST-11",
+    "1.8.0",
+    "1.7.2"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "ST-12",
+    "1.6.14",
+    "1.6.13"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "DC-1",
+    "1.6.13",
+    "1.6.18"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "DC-2",
+    "1.6.13",
+    "1.6.18"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "DC-3",
+    "1.6.13",
+    "1.6.18"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "DC-4",
+    "1.6.13",
+    "1.6.18"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "DC-6",
+    "1.6.13",
+    "1.6.18"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "DC-8",
+    "1.6.13",
+    "1.6.18"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "DC-9",
+    "1.6.13",
+    "1.6.18"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "DC-10",
+    "1.6.13",
+    "1.6.18"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "DC-12",
+    "1.6.13",
+    "1.6.18"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "DC-13",
+    "1.6.13",
+    "1.6.18"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "DC-14",
+    "1.6.13",
+    "1.6.18"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "DC-5",
+    "1.6.14",
+    "1.6.13"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "DC-11",
+    "1.6.14",
+    "1.6.13"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "DC-7",
+    "1.6.22",
+    "1.8.3"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "IM-2",
+    "1.8.0",
+    "1.7.2"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "IM-3",
+    "1.8.0",
+    "1.7.2"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "IM-14",
+    "1.8.0",
+    "1.7.2"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "IM-15",
+    "1.8.0",
+    "1.7.2"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "IM-5",
+    "1.8.1",
+    "1.7.3"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "IM-6",
+    "1.8.1",
+    "1.7.3"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "IM-7",
+    "1.8.1",
+    "1.7.3"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "IM-10",
+    "1.8.1",
+    "1.7.3"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "IM-1",
+    "1.8.2",
+    "1.8.12"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "IM-11",
+    "1.8.2",
+    "1.8.12"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "IM-12",
+    "1.8.2",
+    "1.8.12"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "IM-13",
+    "1.8.2",
+    "1.8.12"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "IM-4",
+    "1.8.4",
+    "1.8.24"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "IM-8",
+    "1.8.4",
+    "1.8.24"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "IM-9",
+    "1.8.4",
+    "1.8.24"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "SF-4",
+    "1.6.14",
+    "1.6.13"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "SF-11",
+    "1.6.16",
+    "1.6.14"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "SF-12",
+    "1.6.16",
+    "1.6.14"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "SF-15",
+    "1.6.16",
+    "1.6.14"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "SF-2",
+    "1.6.17",
+    "1.6.15"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "SF-8",
+    "1.6.17",
+    "1.6.15"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "SF-18",
+    "1.6.17",
+    "1.6.15"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "SF-3",
+    "1.6.18",
+    "1.6.16"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "SF-1",
+    "1.6.20",
+    "1.8.0"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "SF-7",
+    "1.6.20",
+    "1.8.0"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "SF-5",
+    "1.6.22",
+    "1.8.3"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "SF-9",
+    "1.6.22",
+    "1.8.3"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "SF-26",
+    "1.6.23",
+    "1.8.5"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "SF-10",
+    "1.6.24",
+    "1.8.10"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "SF-17",
+    "1.6.24",
+    "1.8.10"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "SF-6",
+    "1.6.26",
+    "1.8.13"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "SF-13",
+    "1.6.26",
+    "1.8.13"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "SF-16",
+    "1.6.26",
+    "1.8.13"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "SF-30",
+    "1.6.26",
+    "1.8.13"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "SF-14",
+    "1.6.29",
+    "1.8.21"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "SF-25",
+    "1.6.29",
+    "1.8.21"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "SF-27",
+    "1.6.29",
+    "1.8.21"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "SF-31",
+    "1.6.29",
+    "1.8.21"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "SF-24",
+    "1.6.30",
+    "1.9.0"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "SF-29",
+    "1.6.30",
+    "1.9.0"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "SF-19",
+    "1.7.2",
+    "1.8.6"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "SF-21",
+    "1.7.2",
+    "1.8.6"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "MX-11",
+    "1.6.23",
+    "1.8.5"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "MX-12",
+    "1.6.23",
+    "1.8.5"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "MX-13",
+    "1.6.23",
+    "1.8.5"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "MX-14",
+    "1.6.23",
+    "1.8.5"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "MX-15",
+    "1.6.23",
+    "1.8.5"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "MU-1",
+    "1.6.13",
+    "1.6.18"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "MU-6",
+    "1.6.13",
+    "1.6.18"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "MU-8",
+    "1.6.14",
+    "1.6.13"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "MU-5",
+    "1.6.14",
+    "1.6.13"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "PQ-3",
+    "1.6.9 foundation; every release; 1.6.30 complete",
+    "1.6.9 foundation; every release; 1.9.0 complete"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "PQ-4",
+    "1.6.12 foundation; every studio; 1.6.30 audit",
+    "1.6.12 foundation; every studio; 1.9.0 audit"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "PQ-5",
+    "1.6.9 CI; 1.6.10 artifacts; 1.6.30 matrix; 1.9 decision",
+    "1.6.9 CI; 1.6.10 artifacts; 1.9.0 matrix; 1.9 decision"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "NF-1",
+    "1.6.23",
+    "1.8.5"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "NF-2",
+    "1.6.22",
+    "1.8.3"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "NF-3",
+    "1.6.14",
+    "1.6.13"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "NF-4",
+    "1.6.25",
+    "1.8.18"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "NF-5",
+    "1.6.25",
+    "1.8.18"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "NF-7",
+    "1.6.23",
+    "1.8.5"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "NF-8",
+    "1.6.22",
+    "1.8.3"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "NF-9",
+    "1.6.26",
+    "1.8.13"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "NF-10",
+    "1.6.29",
+    "1.8.21"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "NF-11",
+    "1.6.29",
+    "1.8.21"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "NF-12",
+    "1.6.29",
+    "1.8.21"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "K5",
+    "1.6.16 / CO-K5",
+    "1.6.14 / CO-K5"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "K6",
+    "1.6.16 / CO-K6",
+    "1.6.14 / CO-K6"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "K7",
+    "1.6.23 / AU-K7",
+    "1.8.5 / AU-K7"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "K8",
+    "1.6.23 / AU-K8",
+    "1.8.5 / AU-K8"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "K9",
+    "1.6.22 / CA-K9",
+    "1.8.3 / CA-K9"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "K11",
+    "1.6.22 / CA-K11",
+    "1.8.3 / CA-K11"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "M1",
+    "1.6.17 / MO-M1",
+    "1.6.15 / MO-M1"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "M2",
+    "1.6.17 / MO-M2",
+    "1.6.15 / MO-M2"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "C1",
+    "1.6.16 / CO-C1",
+    "1.6.14 / CO-C1"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "C2",
+    "1.6.16 / CO-C2",
+    "1.6.14 / CO-C2"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "C3",
+    "1.6.16 / CO-C3",
+    "1.6.14 / CO-C3"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "C4",
+    "1.6.16 / CO-C4 (built on ED-PA Paste Attributes)",
+    "1.6.14 / CO-C4 (built on ED-PA Paste Attributes)"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "E1",
+    "SPLIT: 1.6.3 ED-E1a essential ripple/frame trim + snapping; 1.6.20 TL-E1b roll/slip/slide + tool modes",
+    "SPLIT: 1.6.3 ED-E1a essential ripple/frame trim + snapping; 1.8.0 TL-E1b roll/slip/slide + tool modes"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "E2",
+    "1.6.20 / TL-E2",
+    "1.8.0 / TL-E2"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "E4",
+    "1.6.20 / TL-E4 (+ hide; named colour rows)",
+    "1.8.0 / TL-E4 (+ hide; named colour rows)"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "E5",
+    "1.6.20 / TL-E5",
+    "1.8.0 / TL-E5"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "E6",
+    "1.6.20 / TL-E6",
+    "1.8.0 / TL-E6"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "E7",
+    "1.6.20 / TL-E7",
+    "1.8.0 / TL-E7"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "A1",
+    "1.6.23 / AU-A1",
+    "1.8.5 / AU-A1"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "A2",
+    "1.6.23 / AU-A2",
+    "1.8.5 / AU-A2"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "A3",
+    "1.6.23 / AU-A3",
+    "1.8.5 / AU-A3"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "A4",
+    "1.6.23 / AU-A4",
+    "1.8.5 / AU-A4"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "T1",
+    "1.6.22 / CA-T1",
+    "1.8.3 / CA-T1"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "T2",
+    "1.6.22 / CA-T2",
+    "1.8.3 / CA-T2"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "T3",
+    "1.6.22 / CA-T3",
+    "1.8.3 / CA-T3"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "X1",
+    "1.6.18 / CP-X1",
+    "1.6.16 / CP-X1"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "X2",
+    "1.6.18 / CP-X2",
+    "1.6.16 / CP-X2"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "X3",
+    "1.6.18 / CP-X3",
+    "1.6.16 / CP-X3"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "X4",
+    "1.6.18 / CP-X4",
+    "1.6.16 / CP-X4"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "X5",
+    "1.6.18 / CP-X5",
+    "1.6.16 / CP-X5"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "W1",
+    "1.6.17 / MO-W1 (presets browser shared with Effects Library)",
+    "1.6.15 / MO-W1 (presets browser shared with Effects Library)"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "W2",
+    "1.6.26 / EX-W2",
+    "1.8.13 / EX-W2"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "W3",
+    "1.6.26 / EX-W3",
+    "1.8.13 / EX-W3"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "W4",
+    "1.6.26 / EX-W4",
+    "1.8.13 / EX-W4"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "O1",
+    "1.6.26 / EX-O1",
+    "1.8.13 / EX-O1"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "O2",
+    "1.6.26 / EX-O2",
+    "1.8.13 / EX-O2"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "O3",
+    "1.6.26 / EX-O3",
+    "1.8.13 / EX-O3"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "O4",
+    "1.6.26 / EX-O4",
+    "1.8.13 / EX-O4"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "P1",
+    "1.6.29 / PM-P1",
+    "1.8.21 / PM-P1"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "P2",
+    "1.6.29 / PM-P2",
+    "1.8.21 / PM-P2"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "P3",
+    "1.6.29 / PM-P3",
+    "1.8.21 / PM-P3"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "P4",
+    "1.6.29 / PM-P4 + new PM-PKG encrypted portable package",
+    "1.8.21 / PM-P4 + new PM-PKG encrypted portable package"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "Q1",
+    "1.6.30 / PF-Q1",
+    "1.9.0 / PF-Q1"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "Q3",
+    "1.6.30 / PF-Q3 (+ GPU/VRAM visibility)",
+    "1.9.0 / PF-Q3 (+ GPU/VRAM visibility)"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "Q4",
+    "SPLIT: 1.6.2 UI-11 baseline (contrast/focus/labels/reduced motion); 1.6.30 PF-Q4 full (keyboard audit script all actions)",
+    "SPLIT: 1.6.2 UI-11 baseline (contrast/focus/labels/reduced motion); 1.9.0 PF-Q4 full (keyboard audit script all actions)"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "GATES-OLD",
+    "REPLACED by gates for 1.6.2-1.6.30 (24 x 3 = 72); old release numbers 1.6.31-1.6.39 retired unpublished",
+    "REPLACED by gates for 1.6.2-1.9.0 (24 x 3 = 72); old release numbers 1.6.31-1.6.39 retired unpublished"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "DOC-1..7",
+    "1.6.13 (7 tasks: workspace+tree; TXT/MD lossless editor; tabs/autosave/recovery/find/replace/spellcheck; viewers DOCX/PDF/RTF/CSV/SRT/VTT/JSON read-only unless editable; Library/project attachments; encryption of contents/indexes/snippets/temp; AI send with permission)",
+    "1.6.18 (7 tasks: workspace+tree; TXT/MD lossless editor; tabs/autosave/recovery/find/replace/spellcheck; viewers DOCX/PDF/RTF/CSV/SRT/VTT/JSON read-only unless editable; Library/project attachments; encryption of contents/indexes/snippets/temp; AI send with permission)"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "LC-1..6",
+    "1.6.15 (6 tasks: capture modes; recorder+encoder NVENC/CPU; Jobs view+resilience+segmenting; chat crop/options; destinations incl encrypted; QA vs DRM/permissions)",
+    "1.6.17 (6 tasks: capture modes; recorder+encoder NVENC/CPU; Jobs view+resilience+segmenting; chat crop/options; destinations incl encrypted; QA vs DRM/permissions)"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "AE-1..6",
+    "1.6.14 (6: model manager reuse + licence inventory; still upscale; video upscale/denoise jobs+cache; Clip Inspector + Library/Convert batch; export integration both modes; estimates/memory safeguards)",
+    "1.6.13 (6: model manager reuse + licence inventory; still upscale; video upscale/denoise jobs+cache; Clip Inspector + Library/Convert batch; export integration both modes; estimates/memory safeguards)"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "AE-7..12",
+    "1.6.24 (6: interpolation; deflicker/restoration; smart reframe; background removal/masks; voice isolation/stems/dereverb; QA)",
+    "1.8.10 (6: interpolation; deflicker/restoration; smart reframe; background removal/masks; voice isolation/stems/dereverb; QA)"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "CN-1..6",
+    "1.6.27 (6: optional installer component+shell ext; authenticated profile/destination picker; queued handoff when editor closed; reuse import/dedupe/encryption services; copy vs reference explanation; resumable queue 1000s)",
+    "1.8.19 (6: optional installer component+shell ext; authenticated profile/destination picker; queued handoff when editor closed; reuse import/dedupe/encryption services; copy vs reference explanation; resumable queue 1000s)"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "CN-7..11",
+    "1.6.28 (5: native messaging host; extension send media/links; destination picker; validation/allowlists/size caps; opt-in watch folders)",
+    "1.8.20 (5: native messaging host; extension send media/links; destination picker; validation/allowlists/size caps; opt-in watch folders)"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "LA-1..3",
+    "1.6.14 (3: Ollama/LM Studio discovery+test; local vs cloud flags + VRAM warnings; SSRF-safe endpoint policy)",
+    "1.6.13 (3: Ollama/LM Studio discovery+test; local vs cloud flags + VRAM warnings; SSRF-safe endpoint policy)"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "TL-MT",
+    "1.6.21",
+    "1.8.1"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "MO-FX",
+    "1.6.17",
+    "1.6.15"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "AU-EL1..2",
+    "1.6.23 (2: TTS narration; speech-to-speech) ",
+    "1.8.5 (2: TTS narration; speech-to-speech) "
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "CA-DOC",
+    "1.6.22",
+    "1.8.3"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "CA-TITLE",
+    "1.6.22",
+    "1.8.3"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "CO-HDR",
+    "1.6.16",
+    "1.6.14"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "PM-PKG",
+    "1.6.29",
+    "1.8.21"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "PF-SCALE",
+    "1.6.30",
+    "1.9.0"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "PF-MD",
+    "1.6.30",
+    "1.9.0"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "MP-4",
+    "1.6.15 (livestream recordings) / 1.6.27 (Explorer: Open in Montage Maker player) / 1.6.14 (open enhancement controls)",
+    "1.6.17 (livestream recordings) / 1.8.19 (Explorer: Open in Montage Maker player) / 1.6.13 (open enhancement controls)"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "DAW-G",
+    "every DAW release gate + 1.6.30 final",
+    "every DAW release gate + 1.9.0 final"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "DAW-OVERLAP",
+    "1.6.23 (audio) uses the DAW engine/mixer where it exists; no duplicate audio stacks",
+    "1.8.5 (audio) uses the DAW engine/mixer where it exists; no duplicate audio stacks"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "ARCH-1",
+    "1.6.5 (task 3277 ARCH-1); 1.6.20 full adoption of integer frames at rational fps",
+    "1.6.5 (task 3277 ARCH-1); 1.8.0 full adoption of integer frames at rational fps"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "ARCH-3",
+    "1.6.5 (task 3278 ARCH-2 model); 1.6.12 music-driven visuals; 1.7.3 music-reactive visuals",
+    "1.6.5 (task 3278 ARCH-2 model); 1.6.12 music-driven visuals; 1.8.22 music-reactive visuals"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "ARCH-6",
+    "1.6.5 step 1 (music through service); 1.6.12 step 2 (Combined clock master); 1.6.23 step 3 (retire browser mixer and FFmpeg amix)",
+    "1.6.5 step 1 (music through service); 1.6.12 step 2 (Combined clock master); 1.8.5 step 3 (retire browser mixer and FFmpeg amix)"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "ARCH-7",
+    "1.6.5 (3296 ARCH-3); every effect 1.6.17/1.6.18 parity test; 1.6.30 benchmark rerun",
+    "1.6.5 (3296 ARCH-3); every effect 1.6.15/1.6.16 parity test; 1.9.0 benchmark rerun"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "ARCH-8",
+    "1.6.5 (3296 ARCH-3); GPU compositor decision after 1.6.12 (ENGINE-ARCH addendum); ENG-P prototype; 1.6.30 rerun",
+    "1.6.5 (3296 ARCH-3); GPU compositor decision after 1.6.12 (ENGINE-ARCH addendum); ENG-P prototype; 1.9.0 rerun"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "ENG-P",
+    "After 1.6.12; prototype/go-no-go before 1.6.18 compositing",
+    "After 1.6.12; prototype/go-no-go before 1.6.16 compositing"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "IS-1",
+    "1.8.0",
+    "1.7.2"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "IS-2",
+    "1.8.1",
+    "1.7.3"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "IS-3",
+    "1.8.2",
+    "1.8.12"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "IS-4",
+    "1.8.3",
+    "1.8.23"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "IS-5",
+    "1.8.4",
+    "1.8.24"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "LS-3",
+    "1.7.2",
+    "1.8.6"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "LS-4",
+    "1.7.3",
+    "1.8.22"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "SC-1",
+    "1.6.5 notes; 1.6.6-1.6.30 per release; 1.6.30 measured",
+    "1.6.5 notes; 1.6.6-1.9.0 per release; 1.9.0 measured"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "FMT-1",
+    "1.6.16 (HDR grading); 1.6.26 (4K/8K delivery); 1.6.30 measured",
+    "1.6.14 (HDR grading); 1.8.13 (4K/8K delivery); 1.9.0 measured"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "AUD-MC",
+    "1.6.6 (layout registry); 1.6.12 (surround master and export); 1.6.26 (multichannel export)",
+    "1.6.6 (layout registry); 1.6.12 (surround master and export); 1.8.13 (multichannel export)"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "AI-P",
+    "1.6.14 (provider foundation); 1.6.24 (routing)",
+    "1.6.13 (provider foundation); 1.8.10 (routing)"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "AI-A",
+    "1.6.24",
+    "1.8.10"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "RES-32K",
+    "Future decision after 1.6.30 hardware matrix",
+    "Future decision after 1.9.0 hardware matrix"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "AI-SR",
+    "1.6.14 / 1.6.24",
+    "1.6.13 / 1.8.10"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "AI-FI",
+    "1.6.24",
+    "1.8.10"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "HW-1",
+    "1.6.6-1.6.10 notes; 1.6.14 model downloads; 1.6.30 hardware matrix; 1.7.x 1.8.x tiers",
+    "1.6.6-1.6.10 notes; 1.6.13 model downloads; 1.9.0 hardware matrix; 1.7.x 1.8.x tiers"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "CC-1",
+    "1.6.15 (ADR first; Sonnet)",
+    "1.6.17 (ADR first; Sonnet)"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "CC-2",
+    "1.6.15 (Haiku UI; model tested)",
+    "1.6.17 (Haiku UI; model tested)"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "CC-3",
+    "1.6.15 (Sonnet if protected paths); upgraded Player capture frame",
+    "1.6.17 (Sonnet if protected paths); upgraded Player capture frame"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "CC-4",
+    "1.6.15",
+    "1.6.17"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "CC-5",
+    "1.6.15 (merged with LC-1..3; Sonnet)",
+    "1.6.17 (merged with LC-1..3; Sonnet)"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "CC-6",
+    "1.6.15 (Sonnet)",
+    "1.6.17 (Sonnet)"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "CC-7",
+    "1.6.28 (Browser/Connect)",
+    "1.8.20 (Browser/Connect)"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "CC-8",
+    "1.6.20 (Advanced timeline)",
+    "1.8.0 (Advanced timeline)"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "CC-9",
+    "1.6.26 (Export/delivery)",
+    "1.8.13 (Export/delivery)"
+  ],
+  [
+    "planning/roadmap/feature-inventory.csv",
+    "CC-10",
+    "1.6.30",
+    "1.9.0"
+  ]
+]
