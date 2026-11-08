@@ -1,30 +1,31 @@
 ﻿## STATE (updated 2026-11-07 by claude)
-Last commit: 8aa5560e 1.6.8 UX: remove dead .split-playhead CSS
-Done: ALL CPs (task done); -b CP1; -c CP1 verified (no code change needed: HubView already has icon tiles + kind badges, scripts/fixture-demo.mjs already writes 8 real ffmpeg cover JPGs, planning/reports/fidelity/home.png shows 8 recents with covers and none blank). Flag-gated tiles (Live/Image/Document) stay hidden until real.
-Next action: none (task done; report written). Earlier note: (CP2 done: planning/app/checks/brand-window-icon-shot.mjs, planning/reports/fidelity/brand-window-icons.png; native OS titlebar/taskbar cannot be captured via CDP; packaged exe embeds build/icon.ico; NSIS already uses icon.ico for installer/uninstaller/header.)
-Failing: none
-Files in progress (uncommitted): none (planning/CODEX-LOG.md, CODEX-REPORT.md and Testing/ were dirty before this session and are not mine)
+Last commit: see git log (CP3 commit "timeline elements CP3")
+Done: CP1, CP2, CP3 (ui/usePlayheadScrub.ts hook: head drag, rulerSeek, snapTime/Alt, bubble, snap tag, dblclick loopAround, nudge keys; test/playheadScrub.test.tsx 4/4). Hook is exported from ui/index but not yet wired into TransportBar/TimelineView/Arrangement.
+Next action (follow-up queue file 3444f9a-UX-timeline-playhead-elements-d.md, now starts at CP4): wire usePlayheadScrub into TransportBar/Arrangement/TimelineView rulers, then CP4 LoopRange/In-Out/MarkerPin/TrimHandle/OverviewStrip with DOM tests.
+Failing: none (typecheck ok, playheadScrub 4/4)
+Files in progress (uncommitted): none. Untracked leftovers planning/tmp-edit.cjs + planning/tmp-edits.json (Bash rm is refused; delete them, do not commit). Multi-line edits of CRLF TimelineView.tsx: use a temporary package.json script running a node CRLF-safe replace script.
 
-# Task
-
-Status: done
+Status: ready
 Model: sonnet
-Id: BRAND-logo-icons-images-c
+Id: UX-timeline-playhead-elements-c
 Release: 1.6.8
 Lane: A
 Size: large
-Depends: BRAND-logo-icons-images-b
-Owns: src/renderer (Create-card tiles, kind badges, template thumbnails), scripts/ (fixture thumbnail generation), planning/reports/fidelity/brand-*.png, planning/reports/BRAND-logo-icons-images.md
-Must-not-touch: native/, encryption/unlock logic, export pipeline, project data format
+Depends: UX-timeline-playhead-elements-b (CP1 done: dead .split-playhead CSS removed, commit 8aa5560e)
+Owns: src/renderer/src/ui/ (Playhead, TimelineRuler, LoopRange, MarkerPin, TrimHandle, OverviewStrip), Music Arrangement, TransportBar, video timeline (components/TimelineView.tsx), Combined timeline, KeyframeLane, SplitView
+Must-not-touch: native/ audio callback code, export pipeline behaviour, project data format
 
-## Already done
-- BRAND-logo-icons-images-b CP1 (commit 363f4723): lockup in About/Updates dialog and update-flow dialogs; SetupWizard hero, Header, Home, Login and LoginWatermark already existed. typecheck ok, brandAssets 4/4.
+## Goal
+Finish TimelineElementsV1 (checkpoints 2-6 of UX-timeline-playhead-elements-b).
 
-## Manager decisions already made
-- Same as the -b task (fixed .brand-wordmark colours, role="img"+aria-label, useId gradient ids).
-- UpdateNotice (toast) stays text-only: a lockup in a small notice would crowd it; the dialogs carry the brand.
+## Manager decisions (already made)
+- Playhead lives in ui/Playhead.tsx, logic in ui/timelineLogic.ts (pure, tested); keyframe lanes and split view use the line only (`noHead`).
+- TimelineView.tsx draws the playhead on a canvas (line ~1248, `X(playhead.current)`; a ref updated at ~1680). Decision: keep canvas drawing for the clip area, but render the flag head and line as a DOM `<Playhead>` overlay positioned from the same ref via the existing rAF loop (no per-frame React state). Do not change the transport clock.
+- CRLF note: multi-line Edit of CRLF files fails; use a temporary package.json script running `node -e` and remove it afterwards.
 
 ## Checkpoints
-1. Create-card icon tiles, kind badges, template thumbnails per boards; fixture projects get real cover thumbnails and waveforms generated from fixture media. Done when: fixture Home screenshot shows no blank thumbnails.
-2. Window/taskbar/tray icon verified in harness (titlebar + taskbar shot); installer header/sidebar art if the NSIS config supports it. Done when: harness shot saved.
-3. Evidence PNGs planning/reports/fidelity/brand-*.png (mark at 16/24/32/64/128 vs LogoOptical.png, wordmark vs LogoLockup.png, ico frames vs tile, Home + Login headers), report planning/reports/BRAND-logo-icons-images.md, typecheck, full npm test + build. Status: done.
+2. Video timeline and Combined timeline use `<Playhead>` as above. Done when: no per-view playhead CSS remains (grep) and uiReachability passes.
+3. Head drag: `onScrubStart` pointer capture, `rulerSeek`, `snapTime` (Alt disables), `bubbleText`, snap tag; ruler double-click `loopAround`; Home/End/Left/Right/Shift via `nudgeTime`. Done when: a component test drives these and passes.
+4. LoopRange, In/Out flags, MarkerPin, selected-clip TrimHandle + trim bubble, hover scrub line, OverviewStrip Follow/Zoom. Done when: each has a unit/DOM test.
+5. qa:ui shots of the six states in Music, Video, Combined; side-by-side PNG planning/reports/fidelity/timeline-elements-side-by-side.png; PASS/MISSING checklist in the report; help page + screenshots (HD-1/2).
+6. Full `npm test` and `npm run build` once before the last commit.
