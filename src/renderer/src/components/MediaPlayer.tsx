@@ -64,6 +64,7 @@ import {
 import { registerCommands } from '../store/commands'
 import { mediaUrl } from '../util'
 import { NormalizeGraph } from './playerNormalize'
+import { Thumb } from './Thumb'
 import { PlayerCompareSide } from './PlayerCompareSide'
 
 interface Props {
@@ -1343,6 +1344,7 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
                   }}
                 >
                   <span className="muted">{i + 1}</span>
+                  <span className="q-thumb" aria-hidden>{it.kind === 'audio' ? <span className="thumb-placeholder">🎵</span> : <Thumb file={it.path} kind={it.kind} />}</span>
                   <span className="q-title">{it.title}</span>
                   <span className="muted">{it.kind === 'video' ? '🎬' : it.kind === 'audio' ? '🎵' : '🖼'}</span>
                 </ListRow>

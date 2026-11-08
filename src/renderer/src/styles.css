@@ -7762,6 +7762,10 @@ html[data-chrome='integrated'] .view-head :is(button, input, select, a) {
 .player-queue li.current { background: var(--accent-soft); font-weight: 600; }
 .player-queue li.over { outline: 2px dashed var(--accent); }
 .player-queue li .q-jump { flex: 1; min-width: 0; display: flex; gap: 6px; text-align: left; padding: 3px 6px; background: transparent; border: 0; color: var(--text); cursor: pointer; }
+.player-queue li .q-jump { align-items: center; }
+.player-queue li .q-thumb { flex: none; width: 56px; height: 32px; border-radius: 4px; overflow: hidden; background: var(--surface-2, var(--border)); display: flex; align-items: center; justify-content: center; }
+.player-queue li .q-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.player-queue li .q-thumb .thumb-placeholder { font-size: var(--font-sm); }
 .player-queue li .q-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .player-queue li .q-x { padding: 1px 6px; background: transparent; border: 0; color: var(--muted); }
 .player-stage:fullscreen { background: #000; } /* design-check-allow: legacy literal with no token yet */
