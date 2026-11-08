@@ -340,7 +340,7 @@ export function Header(p: Props): React.JSX.Element {
     (layout.studio === 'menu' && !forceTabs) || p.studio === 'combined' ? (
       <Menu
         label={p.studio === 'combined' ? <>● Combined studio ▾</> : <>{STUDIO_SHORT[p.studio]} ▾</>}
-        ariaLabel={`${STUDIO_SHORT[p.studio]} (switch Studio)`}
+        ariaLabel={`${p.studio === 'combined' ? 'Combined studio' : STUDIO_SHORT[p.studio]} (switch Studio)`}
         title="Switch between Video, Music and Combined Studio"
         items={modes.map((m) => ({ label: MODE_LABEL[m], checked: p.studio === m, radio: true, title: STUDIO_TITLE[m], onSelect: () => void runCommand(`studio.${m}`) }))}
       />

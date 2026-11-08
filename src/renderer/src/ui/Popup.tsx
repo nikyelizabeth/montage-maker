@@ -47,7 +47,7 @@ export function Popover({ label, trigger, children }: { label: string; trigger: 
   }, [open, ref])
   return (
     <span ref={anchor} className="ui-tooltip-anchor">
-      <button ref={btn} type="button" className="ui-btn ui-btn-secondary" aria-haspopup="dialog" aria-expanded={open} aria-label={label} onClick={() => setOpen(!open)}>
+      <button ref={btn} type="button" className="ui-btn ui-btn-secondary" aria-haspopup="dialog" aria-expanded={open} aria-label={typeof trigger === 'string' && !label.toLowerCase().includes(trigger.replace(/[▾\s]+$/u, '').toLowerCase()) ? `${trigger.replace(/\s*▾$/u, '')} (${label})` : label} onClick={() => setOpen(!open)}>
         {trigger}
       </button>
       {open ? (
