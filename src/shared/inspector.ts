@@ -221,5 +221,40 @@ export const togglePin = (pins: readonly string[], id: string): string[] => (pin
 export const pickCategory = (saved: string | undefined, applicable: readonly InspectorCategory[], kind?: InspectorKind): InspectorCategory =>
   saved && applicable.includes(saved) ? saved : kind === 'clip' && applicable.includes('effects') ? 'effects' : (applicable[0] ?? 'general')
 
+export interface InspectorTabGroup {
+  id: string
+  label: string
+  /** Applicable categories this tab shows, in order. */
+  categories: InspectorCategory[]
+}
+
+/** UX-video-inspector-tabs: a clip's categories regrouped into the VideoEditor tabs. Regroup only; nothing is hidden. */
+const CLIP_TAB_DEFS: readonly { id: string; label: string; categories: readonly InspectorCategory[] }[] = [
+  { id: 'tab-video', label: 'Video', categories: ['effects', 'transform', 'layout'] },
+  { id: 'tab-audio', label: 'Audio', categories: ['audio'] },
+  { id: 'tab-color', label: 'Colour', categories: ['color'] },
+  { id: 'tab-speed', label: 'Speed', categories: ['timing'] }
+]
+const MORE_TAB = 'tab-more'
+
+/**
+ * Tabs for a selected clip (Video / Audio / Colour / Speed / More); null for every other kind (they keep one tab per category).
+ * Every applicable category lands in exactly one tab: those not named above (General, Text, Background, Export, registered ones) go to More.
+ * A tab with no applicable category is left out.
+ */
+export function clipTabGroups(kind: InspectorKind, applicable: readonly InspectorCategory[]): InspectorTabGroup[] | null {
+  if (kind !== 'clip') return null
+  const named = new Set(CLIP_TAB_DEFS.flatMap((g) => g.categories))
+  const groups = CLIP_TAB_DEFS.map((g) => ({ id: g.id, label: g.label, categories: g.categories.filter((c) => applicable.includes(c)) }))
+  groups.push({ id: MORE_TAB, label: 'More', categories: applicable.filter((c) => !named.has(c)) })
+  return groups.filter((g) => g.categories.length > 0)
+}
+
+/** The tab to show: a saved tab id, or the tab holding a saved category, else Video (the clip's own controls). */
+export function pickTab(saved: string | undefined, groups: readonly InspectorTabGroup[]): string {
+  const hit = groups.find((g) => g.id === saved) ?? groups.find((g) => saved !== undefined && g.categories.includes(saved))
+  return (hit ?? groups.find((g) => g.id === 'tab-video') ?? groups[0])?.id ?? MORE_TAB
+}
+
 /** "Reset view": forgets open sections, pins, search and scroll (never any project setting). */
 export const resetInspectorView = (): InspectorPrefs => ({ ...DEFAULT_INSPECTOR, open: {}, pins: [], scroll: {} })

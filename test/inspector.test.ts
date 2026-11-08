@@ -2,6 +2,8 @@ import { test } from 'node:test'
 import { existsSync, readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import {
+  clipTabGroups,
+  pickTab,
   BUILTIN_CATEGORIES,
   createInspectorRegistry,
   kindOfSelection,
@@ -31,6 +33,27 @@ test('categories per selection kind (all sections available)', () => {
   assert.deepEqual(cats('background'), ['general', 'background', 'effects', 'layout', 'timing', 'text', 'audio', 'export'])
   assert.deepEqual(cats('library'), ['general', 'timing', 'effects', 'audio', 'layout', 'background', 'text', 'export'])
   assert.deepEqual(cats('none'), ['general', 'layout', 'timing', 'text', 'background', 'effects', 'audio', 'export'])
+})
+
+test('clip tabs (UX-video-inspector-tabs): every section of a clip sits under exactly one tab; other kinds are not regrouped', () => {
+  const r = createInspectorRegistry()
+  const cats = r.applicable('clip', all)
+  const groups = clipTabGroups('clip', cats)!
+  assert.deepEqual(groups.map((g) => g.label), ['Video', 'Audio', 'Speed', 'More'])
+  const seen = groups.flatMap((g) => g.categories.flatMap((c) => r.sectionsOf(c).filter((s) => all.has(s))))
+  const expected = cats.flatMap((c) => r.sectionsOf(c).filter((s) => all.has(s)))
+  assert.deepEqual([...seen].sort(), [...expected].sort())
+  assert.equal(new Set(seen).size, seen.length)
+  assert.deepEqual(groups.find((g) => g.id === 'tab-more')!.categories, ['general', 'background', 'text', 'export'])
+  // A registered Colour section makes the Colour tab appear; unknown categories land in More.
+  r.registerSection('color', 'colorGrade')
+  r.registerSection('custom', 'x')
+  const g2 = clipTabGroups('clip', r.applicable('clip', new Set([...all, 'colorGrade', 'x'])))!
+  assert.ok(g2.some((g) => g.label === 'Colour'))
+  assert.equal(clipTabGroups('panel', r.applicable('panel', all)), null)
+  assert.equal(pickTab(undefined, groups), 'tab-video')
+  assert.equal(pickTab('audio', groups), 'tab-audio')
+  assert.equal(pickTab('tab-speed', groups), 'tab-speed')
 })
 
 test('an unknown kind shows the project; no section means only General', () => {

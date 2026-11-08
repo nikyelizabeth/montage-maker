@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
+  clipTabGroups,
   inspectorRegistry,
   normalizeInspector,
   pickCategory,
+  pickTab,
   resetInspectorView,
   searchEntries,
   SECTION_KEYWORDS,
@@ -123,21 +125,25 @@ export function InspectorShell({ defs, ids, prefs, onPrefs, away, actions, onPre
   const available = useMemo(() => new Set(ids.filter((i) => defs[i])), [ids, defs])
   const categories = reg.applicable(kind, available)
   const hasPins = local.pins.some((p) => available.has(p))
-  const tabs = hasPins ? [PINNED, ...categories] : categories
-  const category = local.category === PINNED && hasPins ? PINNED : pickCategory(local.category, categories, kind)
+  // A selected clip shows Video / Audio / Colour / Speed / More; other kinds keep one tab per category.
+  const groups = clipTabGroups(kind, categories)
+  const tabKeys = groups ? groups.map((g) => g.id) : categories
+  const tabs = hasPins ? [PINNED, ...tabKeys] : tabKeys
+  const category = local.category === PINNED && hasPins ? PINNED : groups ? pickTab(local.category, groups) : pickCategory(local.category, categories, kind)
 
   const sectionIds = (cat: string): string[] => {
     if (cat === PINNED) return local.pins.filter((p) => available.has(p))
-    return reg.sectionsOf(cat).filter((s) => available.has(s))
+    const cats = groups?.find((g) => g.id === cat)?.categories ?? [cat]
+    return cats.flatMap((c) => reg.sectionsOf(c)).filter((s) => available.has(s))
   }
   const searching = local.search.trim().length > 0
   const shown: SectionDef[] = useMemo(() => {
     if (!searching) return sectionIds(category).map((i) => defs[i]!)
-    const every = [...new Set(categories.flatMap((c) => sectionIds(c)))]
+    const every = [...new Set(tabKeys.flatMap((c) => sectionIds(c)))]
     const entries = every.map((i) => ({ id: i, title: defs[i]!.title, summary: defs[i]!.summary, keywords: SECTION_KEYWORDS[i] }))
     return searchEntries(local.search, entries).map((e) => defs[e.id]!)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searching, local.search, local.pins, category, categories.join('|'), defs, available])
+  }, [searching, local.search, local.pins, category, tabKeys.join('|'), defs, available])
 
   // Scroll: restored when the category changes (or the Inspector is opened), saved while scrolling.
   const body = useRef<HTMLDivElement>(null)
@@ -153,7 +159,7 @@ export function InspectorShell({ defs, ids, prefs, onPrefs, away, actions, onPre
     const on = (e: Event): void => {
       const d = (e as CustomEvent<InspectorShowDetail>).detail
       if (!d || !available.has(d.id)) return
-      const cat = [PINNED, ...categories].find((c) => c !== PINNED && sectionIds(c).includes(d.id)) ?? categories[0]
+      const cat = tabKeys.find((c) => sectionIds(c).includes(d.id)) ?? tabKeys[0]
       d.handled = true
       change((p) => ({ ...p, search: '', category: cat }), true)
     }
@@ -162,7 +168,7 @@ export function InspectorShell({ defs, ids, prefs, onPrefs, away, actions, onPre
   })
 
   const isOpen = (d: SectionDef): boolean => local.open[d.id] ?? d.open.advanced
-  const label = (c: string): string => (c === PINNED ? '★ Pinned' : reg.labelOf(c))
+  const label = (c: string): string => (c === PINNED ? '★ Pinned' : (groups?.find((g) => g.id === c)?.label ?? reg.labelOf(c)))
   const pinButton = (d: SectionDef): React.JSX.Element => {
     const on = local.pins.includes(d.id)
     return (
@@ -172,7 +178,7 @@ export function InspectorShell({ defs, ids, prefs, onPrefs, away, actions, onPre
     )
   }
 
-  const overview = category === 'general' && !searching
+  const overview = (groups ? category === 'tab-more' : category === 'general') && !searching
   const none = kind === 'none'
   return (
     <InInspector.Provider value={true}>
@@ -248,7 +254,7 @@ export function InspectorShell({ defs, ids, prefs, onPrefs, away, actions, onPre
                     <button
                       className="link"
                       onClick={() => {
-                        const cat = categories.find((c) => c !== 'general' && reg.sectionsOf(c).includes(i))
+                        const cat = groups ? tabKeys.find((c) => sectionIds(c).includes(i)) : categories.find((c) => c !== 'general' && reg.sectionsOf(c).includes(i))
                         want.current = i
                         if (cat) change((p) => ({ ...p, category: cat }), true)
                       }}
