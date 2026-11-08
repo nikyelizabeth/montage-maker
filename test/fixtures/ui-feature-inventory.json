@@ -1,11 +1,11 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 178,
+    "commands": 180,
     "menuEntries": 157,
     "withShortcut": 89,
     "localShortcuts": 81,
-    "commandSearchOnly": 31,
+    "commandSearchOnly": 33,
     "dynamicMenus": 2,
     "keyConflictsSameScope": 6
   },
@@ -1015,6 +1015,40 @@
       "commandSearch": true,
       "nativeMenu": false,
       "handler": "MusicInspector.focusClipField(insp-clip-fade-in)"
+    },
+    {
+      "id": "music.showKeyboard",
+      "label": "Show keyboard",
+      "category": "View",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "music-studio"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "LowerPanel.openKeysTab"
+    },
+    {
+      "id": "music.toggleComputerKeys",
+      "label": "Toggle computer keys",
+      "category": "View",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "music-studio"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "OnScreenKeyboard.toggleComputerKeys"
     },
     {
       "id": "piano.addNote",

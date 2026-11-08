@@ -20,6 +20,8 @@ DAW-D4 piano-focus local handlers: `piano.addNote` (Insert), `piano.deleteNotes`
 | Edit | Delete selected clips (DAW-B9d; scope `music`, local key of the arrangement) | `music.deleteClips` | `Arrangement.onKeyDown(Delete)`, one `removeClip` op per clip |
 | Edit | Split clip at playhead (DAW-CARRY-3b1; scope `music`, local key S of the arrangement, one selected audio clip, playhead strictly inside it) | `music.splitClip` | `Arrangement.onKeyDown(S)` and Command Search: `runClipEdit('split')` (store/musicEdits.ts), one `splitClip` op |
 | Edit | Duplicate clip (DAW-CARRY-3b1; scope `music`, local key Mod+D of the arrangement, one selected audio clip) | `music.duplicateClip` | `Arrangement.onKeyDown(Mod+D)` and Command Search: `runClipEdit('duplicate')`, one `duplicateClip` op |
+| View | Show keyboard (Command Search only; opens the Keyboard tab of the Music bottom editor) | `music.showKeyboard` | `LowerPanel.openKeysTab` |
+| View | Toggle computer keys (Command Search only; plays the on-screen keyboard from the computer keys) | `music.toggleComputerKeys` | `OnScreenKeyboard.toggleComputerKeys` |
 | Edit | Pan law… (MX-4b; Command Search only, focuses the Pan law choice on the Mixer master strip; the choice runs `setPanLaw`) | `music.panLaw` | `Mixer.focusPanLaw(mixer-pan-law)` |
 | Edit | Clip source offset… / Clip gain… / Clip fades… (DAW-CARRY-3b1; Command Search only, they need a value: they focus the Clip field in the Inspector and run nothing) | `music.clipSlip`, `music.clipGain`, `music.clipFades` | `MusicInspector.focusClipField(insp-clip-…)` |
 | Edit | Remove clip gain envelope (MX-3b; runs on the selected audio clip, Undo restores the points) | `music.clipEnvelopeClear` | `musicEdits.runClipEdit(clearEnvelope)` |

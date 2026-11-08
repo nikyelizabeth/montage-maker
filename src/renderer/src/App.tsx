@@ -1623,6 +1623,8 @@ export default function App(): React.JSX.Element {
     'music.clipEnvelopeClear': { run: () => noticeIfRefused(runClipEdit('clearEnvelope')) },
     'music.panLaw': { run: () => noticeIfRefused(focusPanLaw()) },
     'music.clipFades': { run: () => noticeIfRefused(focusClipField('insp-clip-fade-in')) },
+    'music.showKeyboard': { run: () => { window.dispatchEvent(new CustomEvent('mm-open-lower', { detail: 'keys' })) } },
+    'music.toggleComputerKeys': { run: () => { window.dispatchEvent(new CustomEvent('mm-toggle-computer-keys')) } },
     'file.open': { run: openProject },
     'browser.newPrivateWindow': { run: () => void window.api.browser.do('newPrivateWindow').then((r) => !r.ok && r.error && setNotice(r.error)) },
     'browser.privateToggle': { run: () => void window.api.browser.do('togglePrivate').then((r) => !r.ok && r.error && setNotice(r.error)) },

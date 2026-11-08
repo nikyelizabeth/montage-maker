@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-08 by claude)
 Last commit: (this commit) UX-onscreen-midi-keyboard partial
-Done: cp1 (component + Keyboard tab, 3 octaves), cp2 (mouse glissando, computer keys, Z/X C/V Tab, typing guard), cp4 pure-logic tests
-Next action: add a renderer-to-engine note path (needs senior-engineer design: new IPC surface; today only test-only audio:midi:debugInput exists), then wheels/range bar/latch/scale/chord readout, transport pop-up, command palette "Show keyboard"/"Toggle computer keys", help page + shot.
+Done: cp1 (component + Keyboard tab, 3 octaves), cp2 (mouse glissando, computer keys, Z/X C/V Tab, typing guard), cp4 pure-logic tests, palette commands music.showKeyboard / music.toggleComputerKeys (registry, inventory, command map)
+Next action: add a renderer-to-engine note path (needs senior-engineer design: new IPC surface; today only test-only audio:midi:debugInput exists, native audio code is must-not-touch), then wheels/range bar/latch/scale/chord readout, transport pop-up, help page + shot.
 Failing: none
 Files in progress (uncommitted): none
 

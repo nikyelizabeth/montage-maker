@@ -27,6 +27,12 @@ export function OnScreenKeyboard({ octaves = 3, sink = null, litPitches = [] }: 
   useEffect(() => { try { window.localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)) } catch { /* view prefs only */ } }, [prefs])
 
   useEffect(() => {
+    const onToggle = (): void => setPrefs(p => ({ ...p, computerKeys: !p.computerKeys }))
+    window.addEventListener('mm-toggle-computer-keys', onToggle)
+    return () => window.removeEventListener('mm-toggle-computer-keys', onToggle)
+  }, [])
+
+  useEffect(() => {
     const onDown = (e: KeyboardEvent): void => {
       const p = prefsRef.current
       if (!p.computerKeys || e.ctrlKey || e.metaKey || e.altKey || isTypingTarget(e.target as HTMLElement | null)) return
