@@ -5,6 +5,7 @@ import { ProfileAvatar } from './HomePage'
 import { BRAND_NAME } from '../../../shared/brand'
 import { Button } from '../ui'
 import { BrandLockup } from './BrandMark'
+import { LoginFooter, LoginWatermark } from './LoginParts'
 
 interface Props {
   state: SecurityState
@@ -17,7 +18,6 @@ interface ScreenProps extends Props {
   onHome: () => void
 }
 
-const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '⌫', '0', '✓']
 /** PINs are 4-8 digits and the length is never shown: the dots only count what has been typed. */
 const PIN_MAX = 8
 
@@ -64,13 +64,28 @@ function UnlockScreen({ state, name, onHome }: ScreenProps): React.JSX.Element {
   }, [key, method])
 
   return (
-    <div className="lock-screen">
-      <div className="lock-box" data-unlock-method={choosing ? 'choose' : (method ?? 'none')}>
-        <div className="brand home-wordmark small-brand" role="img" aria-label="Montage Mirage">
-          <BrandLockup size={40} variant="stacked" />
+    <div className="lock-screen login-screen">
+      <LoginWatermark />
+      <div className="login-top">
+        <div className="login-brand" role="img" aria-label="Montage Mirage">
+          <BrandLockup size={72} variant="stacked" />
         </div>
-        <ProfileAvatar name={name} size="large" />
-        <div className="lock-name">{name}</div>
+        <p className="login-choose">Choose a profile</p>
+        <div className="login-profiles" role="list">
+          <div className="login-profile selected" role="listitem" aria-current="true">
+            <ProfileAvatar name={name} size="large" />
+            <div className="login-profile-name">{name}</div>
+            <div className="login-profile-kind">{state.mode === 'off' ? 'Open' : 'Protected'}</div>
+          </div>
+        </div>
+      </div>
+      <div className="lock-box login-card" data-unlock-method={choosing ? 'choose' : (method ?? 'none')}>
+        <div className="login-card-head">
+          <span className="login-card-title">
+            <span aria-hidden="true" className="login-lock-icon">🔒</span> Unlock {name}
+          </span>
+          <span className="login-card-kind">{state.mode === 'off' ? 'Open profile' : 'Protected profile'}</span>
+        </div>
         {state.passwordRequired && !state.lockedOut && (
           <div className="lock-banner" data-notice="password-required">
             It has been a while since you last signed in with your password, so please enter it now. Your PIN works again afterwards.
@@ -125,6 +140,7 @@ function UnlockScreen({ state, name, onHome }: ScreenProps): React.JSX.Element {
           </button>
         </div>
       </div>
+      <LoginFooter />
     </div>
   )
 }
@@ -173,35 +189,6 @@ function PrimaryUnlock({ state }: Props): React.JSX.Element {
     [mode, retryIn, setRetryIn]
   )
 
-  const pressDigit = useCallback(
-    (key: string) => {
-      if (retryIn > 0) return
-      if (key === '⌫') {
-        setValue((v) => v.slice(0, -1))
-        return
-      }
-      if (key === '✓') {
-        if (value.length >= 4) void submit(value)
-        return
-      }
-      if (!/^\d$/.test(key)) return
-      setError(null)
-      setValue((v) => (v.length >= PIN_MAX ? v : v + key))
-    },
-    [retryIn, value, submit]
-  )
-
-  useEffect(() => {
-    if (mode !== 'pin') return
-    const onKey = (e: KeyboardEvent): void => {
-      if (/^\d$/.test(e.key)) pressDigit(e.key)
-      else if (e.key === 'Backspace') pressDigit('⌫')
-      else if (e.key === 'Enter') pressDigit('✓')
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [mode, pressDigit])
-
   const left = state.attemptsLeft
   const warning =
     left !== null && left <= 2 && left < (state.policy.maxAttempts || 99)
@@ -210,64 +197,45 @@ function PrimaryUnlock({ state }: Props): React.JSX.Element {
 
   return (
     <div className={`primary-unlock ${shake ? 'shake' : ''}`}>
-      <p className="muted">{mode === 'pin' ? 'Enter your PIN' : 'Enter your password'}</p>
-      {mode === 'pin' ? (
-        <>
-          <div className="pin-dots">
-            {Array.from({ length: Math.max(4, value.length) }, (_, i) => (
-              <span key={i} className={i < value.length ? 'filled' : ''} />
-            ))}
-          </div>
-          <div className="keypad">
-            {KEYS.map((k, i) =>
-              k ? (
-                <button
-                  key={i}
-                  disabled={retryIn > 0}
-                  aria-label={k === '⌫' ? 'Delete last digit' : k === '✓' ? 'Unlock' : undefined}
-                  title={retryIn > 0 ? `Wait ${retryIn}s before trying again` : k === '⌫' ? 'Delete the last digit (Backspace)' : k === '✓' ? 'Unlock with this PIN (Enter)' : undefined}
-                  onClick={() => pressDigit(k)}
-                >
-                  {k}
-                </button>
-              ) : (
-                <span key={i} />
-              )
-            )}
-          </div>
-        </>
-      ) : (
-        <form
-          className="password-row"
-          onSubmit={(e) => {
-            e.preventDefault()
-            void submit(value)
+      <form
+        className="login-form"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (!value) setError(`Type your ${mode === 'pin' ? 'PIN' : 'password'} first.`)
+          else if (mode === 'pin' && value.length < 4) setError('A PIN has 4 to 8 digits.')
+          else void submit(value)
+        }}
+      >
+        <label className="login-label" htmlFor="login-secret">
+          {mode === 'pin' ? 'PIN' : 'Password'}
+        </label>
+        <input
+          id="login-secret"
+          ref={inputRef}
+          type="password"
+          autoFocus
+          autoComplete="off"
+          inputMode={mode === 'pin' ? 'numeric' : undefined}
+          value={value}
+          disabled={retryIn > 0}
+          placeholder={mode === 'pin' ? 'Enter your PIN' : 'Enter your password'}
+          aria-label={mode === 'pin' ? 'PIN' : 'Password'}
+          title={retryIn > 0 ? `Wait ${retryIn}s before trying again` : mode === 'pin' ? 'Your PIN (4 to 8 digits). Press Enter to unlock' : 'Your app password. Press Enter to unlock'}
+          onChange={(e) => {
+            setValue(mode === 'pin' ? e.target.value.replace(/\D/g, '').slice(0, PIN_MAX) : e.target.value)
+            setError(null)
           }}
+        />
+        <Button
+          type="submit"
+          kind="primary"
+          className="login-unlock"
+          disabled={retryIn > 0}
+          title={retryIn > 0 ? `Wait ${retryIn}s before trying again` : undefined}
         >
-          <input
-            ref={inputRef}
-            type="password"
-            autoFocus
-            value={value}
-            disabled={retryIn > 0}
-            placeholder="Password"
-            aria-label="Password"
-            title={retryIn > 0 ? `Wait ${retryIn}s before trying again` : 'Your app password. Press Enter to unlock'}
-            onChange={(e) => {
-              setValue(e.target.value)
-              setError(null)
-            }}
-          />
-          <Button
-            type="submit"
-            kind="primary"
-            disabled={retryIn > 0 || !value}
-            title={retryIn > 0 ? `Wait ${retryIn}s before trying again` : !value ? 'Type your password first' : undefined}
-          >
-            Unlock
-          </Button>
-        </form>
-      )}
+          Unlock
+        </Button>
+      </form>
       <div className="lock-error" role="alert">{retryIn > 0 ? `${error ?? ''} Try again in ${retryIn}s.` : (error ?? '')}</div>
       {warning && <div className={`lock-warning ${state.policy.action === 'wipe' ? 'danger' : ''}`}>{warning}</div>}
     </div>

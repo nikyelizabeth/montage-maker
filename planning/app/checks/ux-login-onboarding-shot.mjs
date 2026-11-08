@@ -68,7 +68,7 @@ try {
   await shot('login.png')
   await ev(`document.querySelector('[data-tile="me"]')?.click(); await new Promise((r) => setTimeout(r, 1200)); return 1`)
   const lock = await ev(`return document.body.innerText.slice(0, 200)`)
-  log('lock screen visible', /enter your (pin|password)/i.test(lock), lock)
+  log('lock screen visible', /unlock/i.test(lock), lock)
   await shot('lockscreen.png')
 } catch (e) { console.log('FAIL', String(e?.stack ?? e)) }
 kill()

@@ -123,10 +123,12 @@ test('NamePrompt: name box focused, invalid state announced, axe clean', async (
   unmount()
 })
 
-test('Unlock (PIN keypad and password): keys reachable by Tab, labelled, errors announced, axe clean', async () => {
+test('Unlock (PIN field and password): controls reachable by Tab, labelled, errors announced, axe clean', async () => {
   mount(h(LockScreen, { state: lockState('pin'), name: 'Sam', onHome: () => {} }))
-  assert.ok(doc.querySelector('button[aria-label="Delete last digit"]') && doc.querySelector('button[aria-label="Unlock"]'))
-  assert.ok(tabbables().length >= 12)
+  const pin = doc.querySelector('input[aria-label="PIN"]') as HTMLElement | null
+  assert.ok(pin && doc.querySelector('button.login-unlock'), 'PIN box and Unlock button')
+  assert.equal(active(), pin, 'the PIN box has focus')
+  assert.ok(tabbables().length >= 2)
   assert.deepEqual(await serious(), [])
   unmount()
   mount(h(LockScreen, { state: lockState('password'), name: 'Sam', onHome: () => {} }))

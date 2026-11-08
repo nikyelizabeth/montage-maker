@@ -3,6 +3,7 @@ import { ProfileManagerDialog } from './ProfileManagerDialog'
 import { Dialog } from '../ui/Dialog'
 import { BRAND_NAME } from '../../../shared/brand'
 import { BrandLockup } from './BrandMark'
+import { LoginFooter, LoginWatermark } from './LoginParts'
 import { avatarHue, DISPLAY_NAME_MAX, displayNameProblem, initials, type Profile } from '../../../shared/profile'
 
 /** The user's initials on a colour taken from the name. */
@@ -30,18 +31,17 @@ interface HomeProps {
 /** Shown at start (and from the unlock screen's "Switch user / home"): the app's title and the user tile(s). */
 export function HomePage({ name, hasLock, autoOpen, onOpen, onAutoOpen, addMode, onAddAccount }: HomeProps): React.JSX.Element {
   return (
-    <div className="lock-screen home-page">
-      <div className="home-box">
-        <div className="home-title">
-          <div className="brand home-wordmark" role="img" aria-label="Montage Mirage">
-            <BrandLockup size={56} variant="stacked" />
-          </div>
-          <p className="muted">Choose who's using {BRAND_NAME}</p>
+    <div className="lock-screen home-page login-screen">
+      <LoginWatermark />
+      <div className="login-top">
+        <div className="login-brand" role="img" aria-label="Montage Mirage">
+          <BrandLockup size={72} variant="stacked" />
         </div>
-        <ul className="home-tiles" aria-label="Users">
+        <p className="login-choose">Choose a profile</p>
+        <ul className="login-profiles" aria-label="Users">
           <li>
             <button
-              className="home-tile selected"
+              className="login-profile selected"
               aria-current="true"
               autoFocus
               data-tile="me"
@@ -49,31 +49,26 @@ export function HomePage({ name, hasLock, autoOpen, onOpen, onAutoOpen, addMode,
               onClick={onOpen}
             >
               <ProfileAvatar name={name} size="large" />
-              <span className="home-name">{name}</span>
-              <span className="muted small">{hasLock ? 'Protected' : 'Open'}</span>
+              <span className="login-profile-name">{name}</span>
+              <span className="login-profile-kind">{hasLock ? 'Protected' : 'Open'}</span>
             </button>
           </li>
-          {addMode && addMode !== 'none' && onAddAccount && (
-            <li>
-              <button className="home-tile home-add" data-tile="add-account" title="Add another account on this computer" onClick={onAddAccount}>
-                <span className="profile-avatar large home-plus" aria-hidden="true">
-                  +
-                </span>
-                <span className="home-name">Add account</span>
-                <span className="muted small">{addMode === 'setup' ? 'Set up profiles' : addMode === 'refused' ? 'Needs an administrator' : 'New profile'}</span>
-              </button>
-            </li>
-          )}
         </ul>
         {hasLock ? (
-          <p className="muted small">Your PIN or password is asked next.</p>
+          <p className="login-choose">Your PIN or password is asked next.</p>
         ) : (
           <label className="check home-auto" title="Next time the app opens straight away, without this page. Change it in Settings → Profile….">
             <input type="checkbox" checked={autoOpen} onChange={(e) => onAutoOpen(e.target.checked)} />
             Open automatically next time
           </label>
         )}
+        {addMode && addMode !== 'none' && onAddAccount && (
+          <button className="login-add" data-tile="add-account" title={addMode === 'setup' ? 'Set up profiles' : addMode === 'refused' ? 'Needs an administrator' : 'Add another account on this computer'} onClick={onAddAccount}>
+            + Add profile
+          </button>
+        )}
       </div>
+      <LoginFooter />
     </div>
   )
 }
