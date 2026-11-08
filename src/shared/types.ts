@@ -553,11 +553,14 @@ export const DEFAULT_MODE_LAYOUT: ModeLayout = {
   hidden: { left: false, right: false, bottom: false }
 }
 
+/** Advanced layout per the VideoEditor board (1440x900): Library 300, Properties 340, timeline about 42 % of the height. */
+export const DEFAULT_ADVANCED_LAYOUT: ModeLayout = { ...DEFAULT_MODE_LAYOUT, left: 300, right: 340, bottom: 360 }
+
 export const DEFAULT_UI: UiPrefs = {
   mode: 'quick',
   startMode: 'last',
   quick: DEFAULT_MODE_LAYOUT,
-  advanced: DEFAULT_MODE_LAYOUT,
+  advanced: DEFAULT_ADVANCED_LAYOUT,
   recent: []
 }
 

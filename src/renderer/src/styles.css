@@ -3328,6 +3328,9 @@ input.narrow {
   min-width: 0;
   overflow: hidden;
   background: var(--bg);
+  /* VideoEditor.png: 10 px radius panels with a 1 px border. */
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
 }
 .region-head {
   display: flex;
@@ -3337,11 +3340,13 @@ input.narrow {
   border-bottom: 1px solid var(--border);
   background: var(--panel);
 }
-/* VideoEditor.png: region titles are sentence case, bold, normal text colour (not small caps). */
+/* VideoEditor.png (manager review 2026-11-07): region titles in caps, 10 px, +0.6 tracking. */
 .region-head h2 {
   flex: 1;
-  font-size: var(--font-md);
+  font-size: 10px; /* design-check-allow: board spec for region titles */
   font-weight: 600;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
   color: var(--text);
 }
 .region-head .region-chip {

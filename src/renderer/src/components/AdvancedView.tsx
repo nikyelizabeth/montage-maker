@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { DEFAULT_MODE_LAYOUT, type ModeLayout } from '../../../shared/types'
+import { DEFAULT_ADVANCED_LAYOUT, type ModeLayout } from '../../../shared/types'
 import { PANEL_SECTIONS, VIEW_READY, windowKey, type PanelId, type WindowKey } from '../../../shared/workspace'
 import { CENTER_MIN, layoutTracks, trackStyle } from '../../../shared/advancedLayout'
 import { formatTime } from '../../../shared/timeline'
@@ -131,7 +131,7 @@ export function AdvancedView({ detached, ctx, layout, onLayout, inspector, onIns
       after={r !== 'left'}
       onChange={(v) => setLive((l) => ({ ...l, [r]: v }))}
       onCommit={(v) => onLayout({ [r]: v })}
-      onReset={() => onLayout({ [r]: DEFAULT_MODE_LAYOUT[r] })}
+      onReset={() => onLayout({ [r]: DEFAULT_ADVANCED_LAYOUT[r]})}
     />
   )
 

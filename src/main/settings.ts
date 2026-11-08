@@ -25,6 +25,7 @@ import { normalizeLayout, normalizeStudios } from '../shared/layoutPrefs'
 import { normalizeInspector } from '../shared/inspector'
 import { DEFAULT_WORKSPACE_MODE, parseWorkspaceMode } from '../shared/workspaceMode'
 import {
+  DEFAULT_ADVANCED_LAYOUT,
   DEFAULT_LIBRARY_PREFS,
   DEFAULT_RENDER_SETTINGS,
   DEFAULT_UI,
@@ -55,7 +56,7 @@ export function normalizeUi(saved: Partial<UiPrefs> | undefined): UiPrefs {
     mode: startMode === 'last' ? last : startMode,
     startMode,
     quick: normalizeLayout(saved?.quick),
-    advanced: normalizeLayout(saved?.advanced),
+    advanced: normalizeLayout(saved?.advanced, DEFAULT_ADVANCED_LAYOUT),
     recent,
     ...(recentMeta ? { recentMeta } : {}),
     ...(saved?.monitor && Number.isFinite(saved.monitor.db)

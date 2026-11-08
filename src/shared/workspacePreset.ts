@@ -132,11 +132,11 @@ const full = (display: PresetDisplay): PresetWindow['rel'] => ({ display, x: 0, 
 
 export const BUILTIN_PRESETS: readonly WorkspacePreset[] = [
   // Video / Montage Studio: the app's default layout (the Editing layout under the studio's own name).
-  { id: 'builtin-video-studio', name: 'Video Studio', mode: 'advanced', studio: 'video', layout: { sizes: { left: 420, right: 340, bottom: 170 }, hidden: { left: false, right: false, bottom: false } }, windows: [] },
+  { id: 'builtin-video-studio', name: 'Video Studio', mode: 'advanced', studio: 'video', layout: { sizes: { left: 300, right: 340, bottom: 360 }, hidden: { left: false, right: false, bottom: false } }, windows: [] },
   // DAW presets (1.6.5 and later): registered now, offered only once the flag is on. Their panels arrive with the DAW.
   { id: 'builtin-music-studio', name: 'Music Studio', mode: 'advanced', studio: 'music', requires: 'musicStudio', layout: { sizes: { left: 300, right: 340, bottom: 320 }, hidden: { left: false, right: false, bottom: false } }, windows: [] },
   { id: 'builtin-combined-production', name: 'Combined Production', mode: 'advanced', studio: 'combined', requires: 'musicStudio', layout: { sizes: { left: 380, right: 340, bottom: 280 }, hidden: { left: false, right: false, bottom: false } }, windows: [] },
-  { id: 'builtin-editing', name: 'Editing', mode: 'advanced', layout: { sizes: { left: 420, right: 340, bottom: 170 }, hidden: { left: false, right: false, bottom: false } }, windows: [] },
+  { id: 'builtin-editing', name: 'Editing', mode: 'advanced', layout: { sizes: { left: 300, right: 340, bottom: 360 }, hidden: { left: false, right: false, bottom: false } }, windows: [] },
   {
     id: 'builtin-dual',
     name: 'Dual monitor',

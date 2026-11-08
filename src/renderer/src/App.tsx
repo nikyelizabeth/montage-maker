@@ -17,6 +17,7 @@ import { asStillImageItem, unsupportedImageNote } from '../../shared/stillGif'
 import {
   DEFAULT_LIBRARY_PREFS,
   DEFAULT_MODE_LAYOUT,
+  DEFAULT_ADVANCED_LAYOUT,
   type AppSettings,
   type AssignMode,
   type AudioTrack,
@@ -1688,7 +1689,7 @@ export default function App(): React.JSX.Element {
     'section.text': { run: () => setModeLayout({ sections: { ...modeLayout.sections, text: true } }) },
     'section.effects': { run: () => setModeLayout({ sections: { ...modeLayout.sections, effects: true } }) },
     'section.notes': { run: () => setModeLayout({ sections: { ...modeLayout.sections, notes: true } }) },
-    'view.restoreWorkspace': { run: () => setUi((ui) => ({ ...ui, [ui.mode]: DEFAULT_MODE_LAYOUT })) },
+    'view.restoreWorkspace': { run: () => setUi((ui) => ({ ...ui, [ui.mode]: ui.mode === 'advanced' ? DEFAULT_ADVANCED_LAYOUT : DEFAULT_MODE_LAYOUT })) },
     'view.mixer': { run: () => (detached.includes('mixer') ? void window.api.workspace.popOut('mixer') : setMixerOpen(!mixerOpen)), checked: () => mixerOpen || detached.includes('mixer') },
     'window.dockAll': { run: () => void window.api.workspace.dockAll() },
     'window.monitorsAtOnce': {
@@ -1703,7 +1704,7 @@ export default function App(): React.JSX.Element {
     'window.restoreDefault': {
       run: async () => {
         await window.api.workspace.reset()
-        setUi((ui) => ({ ...ui, mode: 'advanced', advanced: DEFAULT_MODE_LAYOUT }))
+        setUi((ui) => ({ ...ui, mode: 'advanced', advanced: DEFAULT_ADVANCED_LAYOUT }))
         setMixerOpen(false)
       }
     },
@@ -2230,7 +2231,7 @@ export default function App(): React.JSX.Element {
           backupKeep={backupPolicyFor(settings.backupKeep).keepLast}
           onBackupKeep={(backupKeep) => patchSettings({ backupKeep })}
           onCloudEnabled={(enabled) => patchSettings({ ai: { ...settingsRef.current?.ai, cloud: { enabled } } })}
-          onRestoreWorkspace={() => setUi((ui) => ({ ...ui, quick: DEFAULT_MODE_LAYOUT, advanced: DEFAULT_MODE_LAYOUT }))}
+          onRestoreWorkspace={() => setUi((ui) => ({ ...ui, quick: DEFAULT_MODE_LAYOUT, advanced: DEFAULT_ADVANCED_LAYOUT }))}
           onClose={() => setShowPrefs(false)}
         />
       )}
