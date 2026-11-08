@@ -1,39 +1,40 @@
 ﻿## STATE (updated 2026-11-07 by Claude)
-Last commit: (see git log) MX-3b cp2 gestures
-Done: cp1 code (draw, test/clipEnvelopeView.test.ts 4/4); cp2 (envelopeEdit.ts pure helpers, ClipWave gestures: Alt+click creates, click line adds, drag moves with grid snap + 0.1 dB, Delete on a focused point removes, double-click removes envelope; one setClipEnvelope per gesture; model refuses locked tracks; test/clipEnvelopeEdit.test.ts 6/6). cp1 screenshot still NOT taken: do it with a new check planning/app/checks/mx3b-envelope.mjs (Alt+click a clip, add a point, screenshot to planning/app/shots/).
-cp3 done (Inspector "Gain envelope" section hidden when none; command id is music.clipEnvelopeClear because ids allow one dot only; runClipEdit('clearEnvelope'); command map, ui fixture, inventory updated; studioNav/commands/uiReachability 34/34).
-cp1/cp2 harness check planning/app/checks/mx3b-envelope.mjs PASSED (pointsAfterAltClick "2", inspector "Gain envelope: 2 points", remove -> none, undo -> "2"); shot planning/app/shots/mx3b-envelope.png.
-cp4 unprotected journey DONE: planning/app/checks/mx3b-journey.mjs (draw, play, save, render sha A, reopen, points "2", render sha B == A, peak 0.1256 vs 0.5 unity, Remove->null, Undo->"2", Redo->null). Protected-profile reopen NOT yet proven (model on daw-carry-3e-protected-comp.mjs); "live" capture does not exist, parity shown as save->reopen->re-render equality.
-cp5 DONE (help section + image, MAP regenerated, full npm test 2719/0 fail, typecheck clean, build ok). Follow-up written: queue/3440ab-MX-3c-protected-envelope-reopen.md.
-Next action: none for MX-3b (Status done); MX-3c covers the protected reopen proof.
+Last commit: a961f547 (cp1 commit pending)
+Done: cp1 (design + senior-engineer review recorded in planning/reports/DAW-D13c2-design.md)
+Next action: cp2 pure reader src/main/library/samplePacks.ts (parsePackManifest) + test/samplePacks.test.ts following the design's review section.
 Failing: none
-Files in progress (uncommitted): none (pre-existing dirty, not mine: planning/CODEX-LOG.md, planning/app/checks/ux-click-count.mjs, planning/queue/3435h5b-UX-ui-qa-gate-b.md deleted, Testing/)
+Files in progress (uncommitted): none
 
 # Task
 
-Status: done
+Status: ready
 Model: sonnet
-Id: MX-3b
+Id: DAW-D13c2
 Release: 1.6.8 DAW MIDI and instruments
 Lane: A
-Size: medium
-Depends: MX-3 (cp1 committed 72a1a6af: model, ops, graph, native mixer)
-Owns: src/renderer/src/components/music/ (clip drawing, MusicInspector.tsx), src/renderer/src/store/musicEdits.ts, src/shared/commands.ts, docs/help/ (music page), docs/MAP.md, planning/app/checks/ (one new short check), test/clipEnvelope*.test.ts
-Must-not-touch: native/audio-service (done and bit-exact tested), src/shared/music/clipEnvelope.ts rule (change only with a native test change), release scripts, queue/PAUSE
+Size: large
+Depends: DAW-D13c cp1-cp5a done (commits 637dd477, a20ca62e, e06d9625, e3929100, a961f547; report planning/reports/DAW-D13c.md)
+Owns: src/main/library/samplePacks.ts (new, pack manifest index only), src/main/library/service.ts (IPC registration of the pack index only), src/preload/index.ts (pack index methods only), src/shared/music/sampleSlices.ts (loop helpers only), src/shared/music/analysis.ts (loop analyser id/rules only, reviewed), src/shared/music/model.ts (sampler zone loop fields only, reviewed), src/renderer/src/components/music/SampleBrowser.tsx, src/renderer/src/components/music/SamplerEditor.tsx (loop control and pack panel only), test/sampleSlicesLoop*.test.ts, test/samplePacks*.test.ts, planning/app/checks/codex-sample-browser-*.mjs (protected and pack checks), docs/help/music/sampler.md, docs/HANDOFF.md, docs/CHECKLIST.md, planning/reports/DAW-D13c2.md
+Must-not-touch: src/main/library/protect.ts, src/main/library/protectedAudioStore.ts, shared cache writers for protected media, src/main/audio* native code, the validation rules already in src/shared/music/analysis.ts (new rules may be added, none removed), planning/CODEX-TASK.md except Status line, runner files
 
 ## Goal
-Finish MX-3: show the clip gain envelope on the clip and let the user edit it, then prove it end to end. The engine side is DONE: `MusicClip.gainEnv` (`{at, db}` points, clip-relative samples, -96..+12 dB, 1..64 points), op `setClipEnvelope` (points or null; one undo step), split/trim/reverse handling, graph `source.env`, native mixer (bit-exact test in test/native/audioClipNative.test.ts). Rule: linear interpolation of linear gain, first/last value hold; absent = unity, files unchanged.
-
-## Checkpoints (each: commit, typecheck + the named test)
-1. Draw: the envelope line and its points on the audio clip in the arrangement (shared tokens, no raw colours); hidden when absent. Done when: a unit test on the pure pointâ†’pixel mapping passes and a harness screenshot of a clip with an envelope is saved (planning/app/shots/).
-2. Edit: add/drag/delete points on the clip (click on the line adds; drag moves with snapping to the grid in time and 0.1 dB steps; Delete removes; double-click resets). Each gesture = ONE `setClipEnvelope` command (undo name "Edit clip gain envelope"). Clamp to the clip and to neighbours (time order). Locked tracks refuse. Done when: pure gesture-to-command tests pass (reuse the existing clip-gesture helpers) and undo restores the exact prior points.
-3. Inspector + command: a "Gain envelope" section in MusicInspector (point count, "Remove envelope" button, hidden-not-disabled when none), register `music.clipEnvelope.clear` in the shared command registry so it shows in Ctrl K; add both to planning/reports/UI-FEATURE-INVENTORY.md. Done when: commands/uiReachability tests still pass.
-4. Journey proof with the real app harness (isolated MONTAGE_USER_DATA under %TEMP%): draw an envelope, play, save, reopen (also a protected profile), undo/redo, export; the saved WAV equals the live render checksum. Done when: the harness check passes and its output is quoted in the report.
-5. Help: update the music help page (clip gain section, what the envelope is vs fader/automation, how to remove it) with a real screenshot via `npm run help:shot`. Regenerate/check docs/MAP.md. Full `npm test` and `npm run build` before the last commit.
+Finish what DAW-D13c left open: the pack indexing job, the loop result stored and shown when real, and the protected checks for the sample browser. Done only when each item below is either shipped with a test or recorded as deferred in HANDOFF with the reason.
 
 ## Manager decisions (already made)
-- Envelope range is -96..+12 dB (the engine's per-clip ceiling is linear 4); points are clip-relative samples (not time-anchored to musical position).
-- A hand-edited unreadable envelope is ignored at playback and kept untouched in the file (trim does not drop it).
-- Reverse mirrors the envelope only for a lone clip that fills the reversed range; otherwise there is none. Consolidate/bounce bake it into the audio.
-- Live and offline use the same native clip mixer, so parity is by construction; the harness check in cp4 proves it with real output.
-- No new architecture, no new security policy: protected projects keep it inside the sealed project like every other clip field.
+- The sample browser lives inside the Sampler editor (no music sidebar exists). Keep it there.
+- BPM and key stay "not analysed" until the renderer receives analysis data. The library view does not carry `analysis` today (`AssetView` omits it). Do not add a renderer path for it in this task unless it is small; otherwise leave the label.
+- Loop: the pure finder `findLoop` and `LOOP_ANALYSER` {id: loop, version: 1} exist (DAW-D13c cp2). Store its result in the analysis cache only with new validation rules in analysis.ts (add, do not remove). Zone fields `loopStartSample`/`loopEndSample` are optional. The loop control stays hidden when there is no stored loop.
+- Pack indexing: a new IPC and a job are an architecture change. Before writing code, run the `senior-engineer` review once on the written design (IPC name, job, cancel, what is read from the pack). Then implement. The design must read only the pack's manifest; packs are never extracted or read in full unless the user asks.
+- Protected samples: audition, analysis and indexing use the private location only. Nothing protected enters the shared cache.
+- Never guess a licence: show the licence text from the pack manifest, or "Licence not stated".
+
+## Checkpoints (each: typecheck + focused tests, then commit `1.6.8 DAW: DAW-D13c2 cpN ... (Claude)`)
+1. Pack design: write planning/reports/DAW-D13c2-design.md (IPC names, job states, cancel, manifest fields, size and count limits). Run the `senior-engineer` agent once on it. Record accepted findings. Done when the review is recorded.
+2. Pack index pure reader: parse a pack manifest (name, file count, total size, licence) with caps and malformed-input refusal; tests with fixtures. Done when the unit test passes for valid, missing-licence, malformed and over-cap manifests.
+3. Pack index job: cancellable job in main over the reader, IPC, preload method, panel "Index pack" in SamplerEditor or SampleBrowser. Done when a test covers cancel and the result is shown with size and licence.
+4. Loop stored and shown: analyser result in the cache under `loop` v1, validation rules, zone fields, loop control hidden without a stored loop. Done when the unit test shows a fixture loop is stored and read back, a silent file stores none, and an old-version analysis is ignored.
+5. Protected checks: harness check with a protected Library item: the row shows "Locked (protected)", the drop adds a zone, no plaintext file is written, and no shared cache entry appears. Done when the harness check passes or is recorded as blocked with the reason (e.g. no protected Library fixture).
+6. Close: help page (pack indexing, loop), HANDOFF and CHECKLIST for DAW-D13 stage, full `npm test` and `npm run build` once before the last commit. Record device and platform limits in the report.
+
+## Acceptance carried from DAW-D13 (do not drop)
+Sample library browser with waveform audition, sample slicing, one-shots, loop detection, key/BPM analysis, tagging, favorites, categories, drag/drop, and optional sample-pack indexing. Missing metadata shown honestly. Not complete until all clauses are met or tracked in the feature matrix. Still open after DAW-D13c: waveform audition of a whole sample from the browser (not built), key analysis (not built), loop storage (cp4 here), pack indexing (cp2-cp3 here).
