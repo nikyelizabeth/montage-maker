@@ -1878,6 +1878,8 @@ export default function App(): React.JSX.Element {
           recent={settings.ui.recent}
           covers={recentCovers}
           onOpenRecent={openRecent}
+          onRevealRecent={(f) => void window.api.showItem(f)}
+          onRemoveRecent={(f) => settings.ui && patchSettings({ ui: { ...settings.ui, recent: settings.ui.recent.filter((r) => r !== f) } })}
           continueName={doc.filePath || doc.dirty || media.length > 0 || audio.length > 0 ? projectName || 'Open project' : null}
           continueCover={doc.filePath ? recentCovers[doc.filePath] ?? null : null}
           onContinue={() => setView('montage')}

@@ -3,6 +3,7 @@ import { commandById } from '../../../shared/commands'
 import { RECENT_EMPTY } from '../../../shared/emptyStates'
 import { EmptyState } from './EmptyState'
 import { Icon } from './icons'
+import { Menu } from './Menu'
 import { Button, IconButton, Checkbox } from '../ui'
 import { FLAGS, hubRecents, hubTiles, type HubTile } from '../../../shared/startup'
 import { STUDIO_ACCENT, type WorkspaceMode } from '../../../shared/workspaceMode'
@@ -21,6 +22,10 @@ interface Props {
   /** Cover pictures of unprotected recents. */
   covers: Readonly<Record<string, string>>
   onOpenRecent: (file: string) => void
+  /** Shows the project file in Explorer. */
+  onRevealRecent: (file: string) => void
+  /** Takes the file off the recent list only (the file stays on disk). */
+  onRemoveRecent: (file: string) => void
   /** A project is open in the workspace: offers Continue. */
   continueName: string | null
   /** Saved cover of the open project, when it has one. */
@@ -86,7 +91,7 @@ function CustomizePanel({ layout, onChange, onDone }: { layout: HomeLayout; onCh
 }
 
 /** Home / Project Hub: new and recent projects and the tools that need no project. Light: no media, no thumbnails but saved covers. */
-export function HubView({ onCommand, recent, covers, onOpenRecent, continueName, continueCover = null, onContinue, userName, jobs = [] }: Props): React.JSX.Element {
+export function HubView({ onCommand, recent, covers, onOpenRecent, onRevealRecent, onRemoveRecent, continueName, continueCover = null, onContinue, userName, jobs = [] }: Props): React.JSX.Element {
   const now = useNow()
   const running = jobs.filter((j) => j.status === 'running').length
   const waiting = jobs.filter((j) => j.status === 'queued' || j.status === 'paused').length
@@ -209,8 +214,22 @@ export function HubView({ onCommand, recent, covers, onOpenRecent, continueName,
                   {covers[f] ? <img className="hub-recent-thumb" src={covers[f]} alt="" /> : <span className="hub-recent-thumb hub-recent-blank" aria-hidden />}
                   <span className="hub-recent-name">{stem(f)}</span>
                   <span className="hub-kind-badge">{baseName(f).split('.').pop()?.toUpperCase() ?? ''} project</span>
-                  <span className="hub-recent-open" aria-hidden>Open</span>
                 </button>
+                <div className="hub-recent-actions" data-hub="recent-actions">
+                  <Button kind="primary" data-hub="recent-open" title={`Open ${stem(f)}`} onClick={() => onOpenRecent(f)}>Open</Button>
+                  {/* Rename and Duplicate are not offered here: renaming works on the open project only (File → Rename, F2) and Duplicate is not built yet. */}
+                  <Menu
+                    className="hub-recent-more"
+                    ariaLabel={`More actions for ${stem(f)}`}
+                    title="More actions"
+                    align="right"
+                    label="⋯"
+                    items={[
+                      { label: 'Reveal in folder', onSelect: () => onRevealRecent(f) },
+                      { label: 'Remove from recents', title: 'The project file is not deleted', onSelect: () => onRemoveRecent(f) }
+                    ]}
+                  />
+                </div>
                 <IconButton
                   className={`hub-fav${favs.includes(f) ? ' on' : ''}`}
                   data-hub="favourite"
