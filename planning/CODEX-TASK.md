@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-08 by claude)
-Last commit: (this commit) 1.6.8 UX: Music Studio Arrange/Mix/Edit view switch
-Done: cp1 code (musicViewMode.ts, MusicWorkspace SegmentedControl, test/music-view-mode.test.ts 2 pass, typecheck ok)
-Next action: cp1 screenshot of each mode (copy planning/app/checks/ux-music-menu-shot.mjs, npm run build first), then cp2, cp3, cp4.
+Last commit: (this commit) 1.6.8 UX: music view mode screenshots
+Done: cp1 complete (code, 2 tests, screenshots planning/reports/fidelity/music-view-{arrange,mix,edit}.png via planning/app/checks/ux-music-views-shot.mjs; harness PASS x3)
+Next action: cp2 scales/themes screenshots (reuse ux-music-views-shot.mjs), then cp3 help page, cp4 full checks + report.
 Failing: none
 Files in progress (uncommitted): none
 
