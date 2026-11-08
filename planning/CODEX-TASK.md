@@ -1,30 +1,30 @@
-﻿## STATE (updated 2026-11-08 by claude)
-Last commit: (this commit) 1.6.8 UX: music view mode screenshots
-Done: cp1 complete (code, 2 tests, screenshots planning/reports/fidelity/music-view-{arrange,mix,edit}.png via planning/app/checks/ux-music-views-shot.mjs; harness PASS x3)
-Next action: cp2 scales/themes screenshots (reuse ux-music-views-shot.mjs), then cp3 help page, cp4 full checks + report.
-Failing: none
+﻿## STATE (updated 2026-11-08 by Claude)
+Last commit: (this commit) cp1+cp2 health cycle + parseSfz/commandLabel split
+Done: cp1, cp2
+Next action: cp3 convert Arrangement.tsx / PianoRoll.tsx raw buttons to shared Button and lower allowlist to 13 / 11.
+Failing: none (health:check still lists other pre-existing complexity growth; record in report)
 Files in progress (uncommitted): none
 
-Status: done
+Status: ready
 Model: sonnet
-Id: UX-fidelity-music-m
+Id: UX-fidelity-music-o
 Release: 1.6.8
 Lane: A
-Size: large
-Depends: UX-fidelity-music-l (cp1 strip menu check done)
-Owns: src/renderer (Music Studio workspace), docs/help, planning/reports/fidelity, planning/app/checks
+Size: medium
+Depends: UX-fidelity-music-n
+Owns: src/renderer (Music Studio workspace, Header/HomeTopBar import structure), scripts/health baseline review, scripts/qa-ui/control-allowlist.json
 Must-not-touch: native/ audio callback code, export pipeline behaviour, project data format
 
-# Task: Music Studio gap to Main.png, remainder of music-l
+# Task: health:check regressions and Music Studio control cleanup
 
 ## Manager decisions (already made)
-- Never fake features: Clip Effects, Sampler, Linked video, Chords, Lyrics, LUFS stay hidden or MISSING with a task id. Lower panel tabs (Piano roll, Drum rack, Clip editor, Song properties) are real and stay.
-- Strip menu opens in-flow and does not clip (verified, music-strip-menu.png).
-- Seeded screenshots: copy `planning/app/checks/ux-music-menu-shot.mjs`. Run `npm run build` first.
-- Do not Read styles.css, Mixer.tsx or Arrangement.tsx whole: Grep, then offset/limit.
+- music-n cp1/cp2 done (shots in planning/reports/fidelity, help page docs/help/music/view-modes.md). Do not redo.
+- Never run `health:check --update` to hide regressions; reduce them or record each with a reason in the report.
+- Do not Read styles.css, Mixer.tsx, Arrangement.tsx or TimelineView.tsx whole.
 
 ## Checkpoints
-1. Arrange/Mix/Edit view switch that only rearranges existing panels (arrangement, mixer, lower panel); view state only, not in project. Done when: a small test + screenshot of each mode.
-2. Scales/themes screenshots (150%, Light, High contrast, 1366x768, 2560x1440); SIGNOFF.md entry requested.
-3. Docs/help page for velocity lane, automation lane and mixer rows (npm run help:shot).
-4. Full `npm test`, `npm run build`, `npm run health:check`; report planning/reports/UX-fidelity-music-m.md.
+1. Break the new dependency cycle Header.tsx <-> HomeTopBar.tsx (move the shared piece to a third file). Done when: `npm run health:check` no longer lists the cycle.
+2. Split the high-growth functions you can do cheaply and safely (parseSfz, commandLabel are new, over 40); list the rest in the report with reasons. Done when: those two are <= 40 and their tests pass.
+3. Convert the Arrangement.tsx / PianoRoll.tsx raw buttons counted by the allowlist to the shared Button and lower the allowlist back to 13 / 11. Done when: test/ui/qaUi.test.ts passes with the lower counts.
+4. Mixer side column (latency text, "No audio input") fits at 1366 wide and 150%: no letter-per-line wrapping. Done when: rerun `planning/app/checks/ux-music-views-scales.mjs` and the PNGs show it.
+5. Full `npm test`, `npm run build`, `npm run health:check`; report planning/reports/UX-fidelity-music-o.md.

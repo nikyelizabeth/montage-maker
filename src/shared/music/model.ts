@@ -593,47 +593,52 @@ export type MusicResult = { ok: true; section: MusicSection } | { ok: false; rea
 /** The label shown for the undo step. */
 export function commandLabel(c: MusicCommand): string {
   switch (c.op) {
-    case 'addMidiTrack': return 'Add MIDI track'
-    case 'removeEmptyMidiTrack': return 'Remove empty MIDI track'
-    case 'midi': return 'Edit MIDI clip'
-    case 'addTrack': return 'Add track'
-    case 'removeTrack': return 'Remove track'
-    case 'renameTrack': return 'Rename track'
-    case 'reorderTrack': return 'Move track'
-    case 'setTrack': return 'Change track'
     case 'setInstrument': return c.instrument ? 'Change instrument' : 'Remove instrument'
-    case 'setMaster': return 'Change master'
-    case 'setPanLaw': return 'Change pan law'
     case 'setInserts': return c.label ?? 'Change inserts'
-    case 'addClip': return 'Add clip'
-    case 'moveClip': return 'Move clip'
-    case 'trimClip': return 'Trim clip'
-    case 'removeClip': return 'Remove clip'
-    case 'setTempo': return 'Set tempo'
-    case 'setTimeSig': return 'Set time signature'
     case 'addMarker': return c.kind === 'memory' ? 'Add memory location' : 'Add marker'
-    case 'setParent': return 'Move to folder'
-    case 'setSend': return 'Change send'
-    case 'removeSend': return 'Remove send'
-    case 'setOutput': return 'Change output'
-    case 'setLoop': return 'Change loop range'
-    case 'setPunch': return 'Change punch range'
-    case 'addTakes': return 'Add takes'
-    case 'setComp': return 'Set comp'
-    case 'clearComp': return 'Clear comp'
-    case 'splitClip': return 'Split clip'
-    case 'slipClip': return 'Slip clip'
-    case 'duplicateClip': return 'Duplicate clip'
-    case 'setClipGain': return 'Change clip gain'
-    case 'setClipFades': return 'Change clip fades'
     case 'setClipEnvelope': return c.points === null ? 'Remove clip gain envelope' : 'Edit clip gain envelope'
-    case 'addDrumPattern': return 'Add drum pattern'
-    case 'addDrumRow': return 'Add drum row'
     case 'setDrumStep': return drumStepLabel(c.patch)
-    case 'addDrumTrack': return 'Add drum track'
-    case 'drumPatternToMidiClip': return 'Convert drum pattern to MIDI clip'
     case 'batch': return c.label
+    default: return COMMAND_LABELS[c.op]
   }
+}
+
+/** Fixed undo names; the commands whose name depends on their payload are in `commandLabel`. */
+const COMMAND_LABELS: Record<Exclude<MusicCommand['op'], 'setInstrument' | 'setInserts' | 'addMarker' | 'setClipEnvelope' | 'setDrumStep' | 'batch'>, string> = {
+  addMidiTrack: 'Add MIDI track',
+  removeEmptyMidiTrack: 'Remove empty MIDI track',
+  midi: 'Edit MIDI clip',
+  addTrack: 'Add track',
+  removeTrack: 'Remove track',
+  renameTrack: 'Rename track',
+  reorderTrack: 'Move track',
+  setTrack: 'Change track',
+  setMaster: 'Change master',
+  setPanLaw: 'Change pan law',
+  addClip: 'Add clip',
+  moveClip: 'Move clip',
+  trimClip: 'Trim clip',
+  removeClip: 'Remove clip',
+  setTempo: 'Set tempo',
+  setTimeSig: 'Set time signature',
+  setParent: 'Move to folder',
+  setSend: 'Change send',
+  removeSend: 'Remove send',
+  setOutput: 'Change output',
+  setLoop: 'Change loop range',
+  setPunch: 'Change punch range',
+  addTakes: 'Add takes',
+  setComp: 'Set comp',
+  clearComp: 'Clear comp',
+  splitClip: 'Split clip',
+  slipClip: 'Slip clip',
+  duplicateClip: 'Duplicate clip',
+  setClipGain: 'Change clip gain',
+  setClipFades: 'Change clip fades',
+  addDrumPattern: 'Add drum pattern',
+  addDrumRow: 'Add drum row',
+  addDrumTrack: 'Add drum track',
+  drumPatternToMidiClip: 'Convert drum pattern to MIDI clip',
 }
 
 /** DAW-D12b cp1: the undo name of a step edit (keyboard names: Space toggles, R ratchet, P probability, Shift+arrows velocity). */

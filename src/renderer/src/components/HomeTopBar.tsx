@@ -4,7 +4,7 @@ import { Icon } from './icons'
 import { Button } from '../ui/Button'
 import { runCommand } from '../store/commands'
 import { setHomeCustomizing, useHomeCustomizing } from '../store/homeCustomize'
-import type { View } from './Header'
+import type { View } from './viewTypes'
 
 interface Props {
   menus: BarMenu[]

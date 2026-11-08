@@ -101,6 +101,80 @@ function tokenize(text: string): ({ header: string } | { op: string; value: stri
   return out
 }
 
+/** Reads the opcodes of one SFZ region; `handled` collects every opcode that was understood. */
+type SfzReader = {
+  r: Ops
+  num: (k: string) => number | null
+  key: (k: string) => number | null
+  bad: (k: string) => void
+  take: (k: string) => void
+}
+
+function sfzKeysAndVelocity(d: SfzReader, z: PatchZone): void {
+  const { r, num, key, bad, take } = d
+  const root = key('pitch_keycenter')
+  const k1 = key('key')
+  const lo = key('lokey') ?? k1, hi = key('hikey') ?? k1
+  for (const k of ['key', 'lokey', 'hikey', 'pitch_keycenter']) { take(k); if (r.has(k) && key(k) === null) bad(k) }
+  if (lo !== null) z.lowNote = lo
+  if (hi !== null) z.highNote = hi
+  if (root !== null) z.rootNote = root
+  else if (k1 !== null) z.rootNote = k1
+  const vel = (k: string): void => {
+    take(k)
+    const n = num(k)
+    if (n === null) { if (r.has(k)) bad(k); return }
+    const c = Math.max(1, Math.min(127, Math.round(n)))
+    if (k === 'lovel') z.lowVel = c; else z.highVel = c
+  }
+  vel('lovel'); vel('hivel')
+  const seqLen = num('seq_length'), seqPos = num('seq_position')
+  take('seq_length'); take('seq_position')
+  if (seqPos !== null && seqLen !== null && seqLen > 1) z.rrIndex = Math.max(0, Math.round(seqPos) - 1)
+  else if (seqPos !== null && (seqLen === null || seqLen <= 1) && seqPos > 1) z.rrIndex = Math.round(seqPos) - 1
+}
+
+function sfzTuneGainEnvelope(d: SfzReader, z: PatchZone): void {
+  const { r, num, bad, take } = d
+  const tune = (num('tune') ?? 0) + (num('cents') ?? 0) + (num('transpose') ?? 0) * 100
+  for (const k of ['tune', 'cents', 'transpose']) { take(k); if (r.has(k) && num(k) === null) bad(k) }
+  if (tune !== 0) z.tuneCents = Math.max(-4800, Math.min(4800, Math.round(tune)))
+  take('offset')
+  const off = num('offset')
+  if (off !== null && off > 0) z.startOffset = Math.round(off)
+  take('volume')
+  const vol = num('volume')
+  if (vol !== null) z.gain = Math.min(4, Math.max(0, 10 ** (vol / 20)))
+  const env = (k: string, field: 'attack' | 'decay' | 'release'): void => {
+    take(k); const n = num(k)
+    if (n === null) { if (r.has(k)) bad(k); return }
+    z[field] = Math.min(10, Math.max(0, n))
+  }
+  env('ampeg_attack', 'attack'); env('ampeg_decay', 'decay'); env('ampeg_release', 'release')
+  take('ampeg_sustain')
+  const sus = num('ampeg_sustain')
+  if (sus !== null) z.sustain = Math.min(1, Math.max(0, sus / 100)); else if (r.has('ampeg_sustain')) bad('ampeg_sustain')
+}
+
+/** One SFZ region (already merged with its group/master/global opcodes) to a zone; null when it has no sample. */
+function sfzZone(r: Ops, controlPath: string, note: (k: string) => void): PatchZone | null {
+  const sampleRaw = r.get('sample')
+  if (!sampleRaw) { note('<region> without sample'); return null }
+  const z: PatchZone = { sample: (controlPath + sampleRaw).replace(/\\/g, '/') }
+  const handled = new Set<string>(IGNORED_OK)
+  const d: SfzReader = {
+    r,
+    num: (k) => { const v = r.get(k); if (v === undefined) return null; const n = Number(v); return Number.isFinite(n) ? n : null },
+    key: (k) => { const v = r.get(k); return v === undefined ? null : sfzKey(v) },
+    bad: (k) => note(`${k} (value not understood)`),
+    take: (k) => { handled.add(k) },
+  }
+  sfzKeysAndVelocity(d, z)
+  sfzTuneGainEnvelope(d, z)
+  for (const k of r.keys()) if (!handled.has(k)) note(k)
+  return z
+}
+
 /**
  * Parse SFZ text into a patch. Mapped: sample, default_path, lokey/hikey/key, lovel/hivel, pitch_keycenter, seq_length/seq_position
  * (rrIndex = position - 1), tune/transpose/cents, offset, volume (dB), ampeg_attack/decay/sustain(%)/release.
@@ -145,55 +219,8 @@ export function parseSfz(text: string): PatchParse | PatchFail {
 
   const zones: PatchZone[] = []
   for (const r of regions) {
-    const sampleRaw = r.get('sample')
-    if (!sampleRaw) { note('<region> without sample'); continue }
-    const sample = (controlPath + sampleRaw).replace(/\\/g, '/')
-    const z: PatchZone = { sample }
-    const num = (k: string): number | null => { const v = r.get(k); if (v === undefined) return null; const n = Number(v); return Number.isFinite(n) ? n : null }
-    const key = (k: string): number | null => { const v = r.get(k); return v === undefined ? null : sfzKey(v) }
-    const bad = (k: string): void => note(`${k} (value not understood)`)
-    const handled = new Set<string>(IGNORED_OK)
-    const take = (k: string): void => { handled.add(k) }
-    const root = key('pitch_keycenter')
-    const k1 = key('key')
-    const lo = key('lokey') ?? k1, hi = key('hikey') ?? k1
-    for (const k of ['key', 'lokey', 'hikey', 'pitch_keycenter']) { take(k); if (r.has(k) && key(k) === null) bad(k) }
-    if (lo !== null) z.lowNote = lo
-    if (hi !== null) z.highNote = hi
-    if (root !== null) z.rootNote = root
-    else if (k1 !== null) z.rootNote = k1
-    const vel = (k: string): void => {
-      take(k)
-      const n = num(k)
-      if (n === null) { if (r.has(k)) bad(k); return }
-      const c = Math.max(1, Math.min(127, Math.round(n)))
-      if (k === 'lovel') z.lowVel = c; else z.highVel = c
-    }
-    vel('lovel'); vel('hivel')
-    const seqLen = num('seq_length'), seqPos = num('seq_position')
-    take('seq_length'); take('seq_position')
-    if (seqPos !== null && seqLen !== null && seqLen > 1) z.rrIndex = Math.max(0, Math.round(seqPos) - 1)
-    else if (seqPos !== null && (seqLen === null || seqLen <= 1) && seqPos > 1) z.rrIndex = Math.round(seqPos) - 1
-    const tune = (num('tune') ?? 0) + (num('cents') ?? 0) + (num('transpose') ?? 0) * 100
-    for (const k of ['tune', 'cents', 'transpose']) { take(k); if (r.has(k) && num(k) === null) bad(k) }
-    if (tune !== 0) z.tuneCents = Math.max(-4800, Math.min(4800, Math.round(tune)))
-    take('offset')
-    const off = num('offset')
-    if (off !== null && off > 0) z.startOffset = Math.round(off)
-    take('volume')
-    const vol = num('volume')
-    if (vol !== null) z.gain = Math.min(4, Math.max(0, 10 ** (vol / 20)))
-    const env = (k: string, field: 'attack' | 'decay' | 'release'): void => {
-      take(k); const n = num(k)
-      if (n === null) { if (r.has(k)) bad(k); return }
-      z[field] = Math.min(10, Math.max(0, n))
-    }
-    env('ampeg_attack', 'attack'); env('ampeg_decay', 'decay'); env('ampeg_release', 'release')
-    take('ampeg_sustain')
-    const sus = num('ampeg_sustain')
-    if (sus !== null) z.sustain = Math.min(1, Math.max(0, sus / 100)); else if (r.has('ampeg_sustain')) bad('ampeg_sustain')
-    for (const k of r.keys()) if (!handled.has(k)) note(k)
-    zones.push(z)
+    const z = sfzZone(r, controlPath, note)
+    if (z) zones.push(z)
   }
   if (zones.length === 0) return fail('This SFZ file has no usable regions.')
   if (zones.length > MAX_SAMPLER_ZONES) return fail(`This SFZ file has ${zones.length} regions; a sampler holds at most ${MAX_SAMPLER_ZONES}.`)

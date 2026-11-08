@@ -17,7 +17,8 @@ import { useWindowChrome } from '../store/windowChrome'
 import { ToolbarEstimate } from './ToolbarEstimate'
 import { SplitToolbarEstimate } from './SplitToolbarEstimate'
 
-export type View = 'home' | 'montage' | 'library' | 'convert' | 'split' | 'jobs' | 'browser'
+import type { View } from './viewTypes'
+export type { View }
 
 const STUDIO_SHORT: Record<WorkspaceMode, string> = { video: 'Video', music: 'Music', combined: 'Combined' }
 const STUDIO_TITLE: Record<WorkspaceMode, string> = {
