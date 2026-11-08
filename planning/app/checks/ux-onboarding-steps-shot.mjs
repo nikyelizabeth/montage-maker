@@ -5,8 +5,16 @@ import { mkdirSync, writeFileSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
+// Without MM_SHOT_SIZE the check first re-runs itself at 2560x1440 and 3440x1440 (shots in planning/app/shots/onboarding-<size>/).
+if (!process.env.MM_SHOT_SIZE) {
+  for (const size of ['2560x1440', '3440x1440']) {
+    console.log('--- size', size)
+    const r = spawnSync(process.execPath, [process.argv[1]], { env: { ...process.env, MM_SHOT_SIZE: size }, stdio: 'inherit' })
+    console.log('size', size, 'exit', r.status)
+  }
+}
 const repo = process.cwd()
-const dir = path.join(repo, 'planning', 'app', 'shots')
+const dir = process.env.MM_SHOT_SIZE ? path.join(repo, 'planning', 'app', 'shots', 'onboarding-' + process.env.MM_SHOT_SIZE) : path.join(repo, 'planning', 'app', 'shots')
 mkdirSync(dir, { recursive: true })
 const wait = (ms) => new Promise((r) => setTimeout(r, ms))
 const log = (name, pass, detail) => console.log(pass ? 'PASS' : 'FAIL', name, detail === undefined ? '' : JSON.stringify(detail))

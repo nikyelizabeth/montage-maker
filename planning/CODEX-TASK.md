@@ -1,13 +1,13 @@
 ﻿## STATE (updated 2026-11-07 by claude)
-Last commit: 9ca1630a onboarding dots (CP3 commit follows)
-Done: CP1; CP2; CP3 (PIN profile via SecurityDialog from Profile step; chooser + lock screen list it; 28 PASS 0 FAIL)
-Next action: CP4 evidence: sizes 1366/2560/3440/150% via MM_SHOT_SIZE, planning/reports/fidelity/onboarding-<step>.png, keyboard a11y test, full npm test + build, report, Status done.
+Last commit: 90422aca (final CP4 commit follows)
+Done: CP1; CP2; CP3; CP4 except 150% shots and keyboard-only test (moved to queue/3444bbbbbb-UX-onboarding-6-steps-c.md); report written
+Next action: none for this task; follow-up queued.
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
 Model: sonnet
 Id: UX-onboarding-6-steps-b
 Release: 1.6.8
