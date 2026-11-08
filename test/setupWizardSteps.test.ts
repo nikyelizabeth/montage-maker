@@ -41,6 +41,8 @@ test('every option of the old seven steps is still in the wizard source, in a st
     'The Library'
   ]
   for (const l of labels) assert.ok(src.includes(l), `missing option: ${l}`)
-  for (const id of ['welcome', 'make', 'look', 'profile', 'quick', 'land']) assert.ok(src.includes(`id === '${id}'`), `step body missing: ${id}`)
+  // the welcome step is the hero (step === 0); the rest are bodies keyed by id
+  assert.ok(src.includes('onb-hero'), 'step body missing: welcome')
+  for (const id of ['make', 'look', 'profile', 'quick', 'land']) assert.ok(src.includes(`id === '${id}'`), `step body missing: ${id}`)
   for (const old of ['folders', 'protection', 'performance', 'outputs', 'interface', 'summary']) assert.ok(!src.includes(`id === '${old}'`), `old step still used: ${old}`)
 })

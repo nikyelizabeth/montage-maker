@@ -96,7 +96,7 @@ try {
     log(`step ${i + 1} no horizontal page scroll`, fit.sw <= fit.iw || hidden, { ...fit, hidden })
     log(`step ${i + 1} action row inside the viewport`, fit.btnsInside, fit)
     if (i < labels.length - 1) {
-      const ok = await click('/^Continue$/')
+      const ok = await click('/^(Continue|Get started)$/')
       log(`Continue on step ${i + 1}`, ok)
     }
   }

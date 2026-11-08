@@ -336,11 +336,6 @@ export function SetupWizard({ settings, security, onPatch, onClose, onNotice, on
       </Button>
     ) : (
       <>
-        {step === 0 && (
-          <Button kind="ghost" disabled={phase !== 'edit'} title="Closes setup and discards these choices; nothing is changed. Setup stays in Settings → Setup…." onClick={skip}>
-            Skip setup
-          </Button>
-        )}
         <span className="spacer" />
         {step > 0 && (
           <Button disabled={phase !== 'edit'} onClick={() => go(step - 1)}>
@@ -391,6 +386,14 @@ export function SetupWizard({ settings, security, onPatch, onClose, onNotice, on
               <BrandLockup size={72} variant="stacked" />
             </div>
             <p className="onb-tagline">Video, music, live, image and documents in one project.</p>
+            <div className="onb-hero-actions">
+              <Button kind="primary" disabled={phase !== 'edit'} autoFocus onClick={() => void go(1)}>
+                Get started
+              </Button>
+              <Button disabled={phase !== 'edit'} title="Closes setup and discards these choices; nothing is changed. Setup stays in Settings → Setup…." onClick={skip}>
+                Skip setup
+              </Button>
+            </div>
           </div>
         )}
         <div className="setup-body">
@@ -405,21 +408,19 @@ export function SetupWizard({ settings, security, onPatch, onClose, onNotice, on
             </>
           )}
 
-          {phase !== 'done' && id === 'welcome' && (
-            <>
-              <p>
+          {phase !== 'done' && id === 'quick' && (
+            <details className="onb-adv" data-testid="setup-adv-startmode">
+              <summary>Advanced: Quick and Advanced Mode, which to start in</summary>
+              <p className="small">
                 Montage Mirage has two ways to work. <strong>Quick Mode</strong> makes a montage in a few steps: add media, pick a layout and length, export. <strong>Advanced Mode</strong>{' '}
                 adds the timeline, scenes, effects, text and overlays. You can switch at any time with the buttons at the top.
               </p>
-              <details className="onb-adv" data-testid="setup-adv-startmode">
-                <summary>Advanced: which mode to start in</summary>
-                <StartMode value={draft.startMode} onChange={(v) => set({ startMode: v })} />
-              </details>
+              <StartMode value={draft.startMode} onChange={(v) => set({ startMode: v })} />
               <p className="muted small">
                 Setup only changes settings. It doesn't import, copy, encrypt or move any files unless a step says so, and nothing changes until you finish on the last step. Skip any
                 step; every choice can be changed later in Settings.
               </p>
-            </>
+            </details>
           )}
 
           {phase !== 'done' && id === 'make' && (
@@ -901,7 +902,7 @@ export function SetupWizard({ settings, security, onPatch, onClose, onNotice, on
             ))}
           </ol>
         )}
-        <div className="onb-actions">{wizardActions}</div>
+        {(step > 0 || phase === 'done') && <div className="onb-actions">{wizardActions}</div>}
         </div>
       </div>
       {security2 && (

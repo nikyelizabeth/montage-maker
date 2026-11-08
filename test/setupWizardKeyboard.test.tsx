@@ -101,8 +101,9 @@ test('the six onboarding steps can be walked with the keyboard alone, Esc = Fini
   // Tab to Continue and press Enter, step by step, to the last step.
   const seen = [currentStep()]
   for (let i = 1; i < SETUP_STEPS.length; i++) {
-    tabTo('Continue')
-    assert.equal(doc.activeElement, byText('Continue'), 'focus is on Continue')
+    const next = i === 1 ? 'Get started' : 'Continue'
+    tabTo(next)
+    assert.equal(doc.activeElement, byText(next), `focus is on ${next}`)
     key('Enter')
     await flush()
     seen.push(currentStep())
