@@ -14,6 +14,7 @@ import { mediaKey, sectionToGraph } from '../shared/audioPlayback'
 import type { GraphClick } from '../shared/audioGraph'
 import type { MusicSection } from '../shared/music/model'
 import { decodeToStereo, type DecodeInput } from './audioDecode'
+import type { SrcQuality } from '../shared/srcQuality'
 import type { AudioEngineSession } from './audioEngine'
 import type { AudioService } from './audioService'
 
@@ -33,6 +34,8 @@ export interface PumpOptions {
   maxInFlightBytes?: number
   chunkFrames?: number
   decode?: typeof decodeToStereo
+  /** Resampler quality for sources whose rate differs from the project's (ME-6). Default 'highest'. */
+  srcQuality?: SrcQuality
 }
 
 export type LoadResult = { ok: true; frames: number } | { ok: false; error: string }
@@ -116,7 +119,7 @@ export class ClipPump {
       const a = await this.service.request({ type: 'loadClip', handle: spec.handle, sampleRate: spec.sampleRate, frames: spec.frames + ANNOUNCE_MARGIN })
       if (!a.ok) return { ok: false, error: a.error }
       const input = await spec.input()
-      gen = this.decode({ bin: this.o.bin, input, sampleRate: spec.sampleRate, sourceChannels: spec.sourceChannels, chunkFrames: this.o.chunkFrames, signal: ac.signal })
+      gen = this.decode({ bin: this.o.bin, input, sampleRate: spec.sampleRate, sourceChannels: spec.sourceChannels, chunkFrames: this.o.chunkFrames, signal: ac.signal, quality: this.o.srcQuality })
       let total = 0
       for (;;) {
         const n = await gen.next()
