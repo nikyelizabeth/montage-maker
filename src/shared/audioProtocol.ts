@@ -263,12 +263,14 @@ export function validWireSampler(v: unknown): v is WireSampler {
   })
 }
 /** Same ranges as the native parseWireVoice (cutoff upper bound is the 96 kHz limit; the service re-checks it per sample rate). */
-export function validWireVoice(v: unknown): v is WireVoice {
+export const maxCutoffForRate = (sampleRate: number): number => Math.min(MAX_SUPPORTED_SAMPLE_RATE, sampleRate) * 0.45
+/** `sampleRate` (when known, e.g. an offline render) tightens the cutoff limit to 0.45 x that rate. */
+export function validWireVoice(v: unknown, sampleRate?: number): v is WireVoice {
   if (typeof v !== 'object' || v === null || Array.isArray(v)) return false
   const o = v as Record<string, unknown>
   const keys = ['attack', 'decay', 'sustain', 'release', 'filter', 'cutoff', 'q', 'lfoHz', 'lfoDepth', 'gain']
   if (Object.keys(o).length !== keys.length || keys.some((k) => !(k in o)) || typeof o['filter'] !== 'boolean') return false
-  return num(o['attack'], 0, 10) && num(o['decay'], 0, 10) && num(o['sustain'], 0, 1) && num(o['release'], 0, 10) && num(o['cutoff'], 20, MAX_SUPPORTED_SAMPLE_RATE * 0.45) &&
+  return num(o['attack'], 0, 10) && num(o['decay'], 0, 10) && num(o['sustain'], 0, 1) && num(o['release'], 0, 10) && num(o['cutoff'], 20, sampleRate ? maxCutoffForRate(sampleRate) : MAX_SUPPORTED_SAMPLE_RATE * 0.45) &&
     num(o['q'], 0.1, 1) && num(o['lfoHz'], 0, 20) && num(o['lfoDepth'], 0, 1) && num(o['gain'], 0, 0.25)
 }
 export const MAX_OFFLINE_SCORE = 4096
@@ -593,7 +595,7 @@ function validateOfflineSpec(m: Record<string, unknown>): { ok: false; error: st
     for (const t of list) {
       if (!isPlain(t) || Object.keys(t).some((k) => k !== 'id' && k !== 'track' && k !== 'voice' && k !== 'sampler') || !isValidId(t['id']) || !whole(t['track'], 1, 0xffffffff)) return bad('invalid instruments')
       if ('voice' in t && 'sampler' in t) return bad('an instrument track is a synth or a sampler, not both')
-      if ('voice' in t && !validWireVoice(t['voice'])) return bad('invalid instrument voice')
+      if ('voice' in t && !validWireVoice(t['voice'], m['sampleRate'] as number)) return bad('invalid instrument voice')
       if ('sampler' in t && !validWireSampler(t['sampler'])) return bad('invalid instrument sampler')
       if (ids.has(t['id'] as string) || numbers.has(t['track'] as number)) return bad('duplicate instrument track')
       ids.add(t['id'] as string); numbers.add(t['track'] as number)
