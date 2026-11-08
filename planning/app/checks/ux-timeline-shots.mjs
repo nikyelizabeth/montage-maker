@@ -1,5 +1,5 @@
 // UX-shared-timeline-visuals-b cp1: Video and Music timelines, dark + light. Run: node planning/app/checks/ux-timeline-shots.mjs
-import { writeFileSync, mkdirSync } from 'node:fs'
+import { writeFileSync, mkdirSync, readFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { shotsDir, startFresh } from './lib/fresh.mjs'
@@ -72,11 +72,6 @@ try {
   // CP1 (UX-timeline-elements-side-by-side): Combined studio and Music states at 1440x900 dark.
   await app.ev(`document.documentElement.setAttribute('data-theme', 'dark'); return 1`)
   const pick = (name, label) => `const sw = document.querySelector('[data-studio="${name}"]'); if (sw) sw.click(); else { document.querySelector('[aria-label$="(switch Studio)"]')?.click(); await new Promise((r) => setTimeout(r, 300)); const it = [...document.querySelectorAll('[role^="menuitem"]')].find((x) => x.textContent.includes(${JSON.stringify(label)})); it?.click() } await new Promise((r) => setTimeout(r, 1200)); return 1`
-  await app.ev(pick('combined', 'Combined'))
-  const comb = await app.ev(`return { header: document.querySelector('[data-testid="studio-bar"], header')?.textContent?.slice(0, 80), arrangement: !!document.querySelector('[data-testid="arrangement"]') }`)
-  rec('combined studio shown', /Combined/.test(String(comb.header)), comb)
-  await app.shot(path.join(shotsDir, 'ux-tl-combined-1440-dark.png'))
-  await app.ev(pick('music', 'Music'))
   // States (synthetic pointer events; each is best-effort and recorded)
   const state = async (name, js) => {
     const r = await app.ev(`${js}; await new Promise((r) => setTimeout(r, 500)); return 1`).catch((e) => String(e))
@@ -88,6 +83,28 @@ try {
   await state('loop-band', `{ const el = document.querySelector('[data-testid="arr-ruler"]'); const b = el.getBoundingClientRect(); for (const [t, x] of [['pointerdown', 150], ['pointermove', 330], ['pointerup', 330]]) el.dispatchEvent(new PointerEvent(t, { bubbles: true, shiftKey: true, clientX: b.left + x, clientY: b.top + 10, pointerId: 1, buttons: t === 'pointerup' ? 0 : 1 })) }`)
   await state('selected-clip', `document.querySelector('[data-testid="music-clip"]')?.click()`)
   await state('overview', `document.querySelector('[data-testid="arr-overview-toggle"]')?.click()`)
+  // UX-timeline-combined-shot CP1: a video project (4 panels) opened, Combined studio, then a music clip via Command Search.
+  // Opening a project over the open music session fails ("base project did not open"), so restart on a clean profile.
+  await app.stop()
+  app = await startFresh({ port: 9373, env: { MM_FLAG_MUSIC_STUDIO: '1', MM_TEST_PICK_AUDIO: wav, MM_TEST_WINDOW_SIZE: '1440x900' } })
+  await new Promise((r) => setTimeout(r, 1500))
+  // Seeded video project (f1) plus a starter music section, as ux-combined-shot.mjs does.
+  await import('../../../test/ts-hooks.mjs')
+  const { starterMusicSection } = await import('../../../src/shared/music/starter.ts')
+  const vfile = app.path('combined.montage.json')
+  const vproj = JSON.parse(readFileSync('planning/spikes/tm/f1.montage.json', 'utf8'))
+  vproj.music = starterMusicSection({})
+  writeFileSync(vfile, JSON.stringify(vproj))
+  await app.open(vfile, { music: true })
+  await new Promise((r) => setTimeout(r, 3000))
+  await app.ev(`document.documentElement.setAttribute('data-theme', 'dark'); return 1`)
+  await app.ev(pick('combined', 'Combined'))
+  await app.ev(`[...document.querySelectorAll('button')].find((x) => x.textContent.trim() === 'Advanced')?.click(); await new Promise((r) => setTimeout(r, 1200)); return 1`)
+  const addAudio = await app.ev(`const w = (ms) => new Promise((r) => setTimeout(r, ms)); document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'P', code: 'KeyP', ctrlKey: true, shiftKey: true, bubbles: true })); await w(600); const inp = document.querySelector('[role="dialog"] input, input[type="search"], input[role="combobox"]'); if (!inp) return 'no-palette'; const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(inp, 'Add audio'); inp.dispatchEvent(new Event('input', { bubbles: true })); await w(600); const it = [...document.querySelectorAll('[role="option"], [role="dialog"] button, [role="dialog"] li')].find((x) => /Add audio/i.test(x.textContent)); if (!it) return 'no-result'; it.click(); await w(3500); return 'ok'`)
+  console.log('combined add audio:', addAudio)
+  const comb = await app.ev(`return { header: document.querySelector('[data-testid="studio-bar"], header')?.textContent?.slice(0, 80), noVideo: /No video yet/.test(document.body.textContent), clips: document.querySelectorAll('[data-testid="music-clip"]').length, lanes: document.querySelectorAll('[data-testid="music-lane"]').length, combinedMusic: !!document.querySelector('[data-testid="combined-music"]') }`)
+  rec('combined studio shows video + music lanes', !comb.noVideo && comb.combinedMusic, { addAudio, ...comb })
+  await app.shot(path.join(shotsDir, 'ux-tl-combined-1440-dark.png'))
 } catch (e) {
   rec('script error', false, String(e?.stack ?? e))
 } finally {
