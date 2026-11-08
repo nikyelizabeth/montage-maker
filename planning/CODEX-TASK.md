@@ -1,34 +1,32 @@
 ﻿## STATE (updated 2026-11-08 by Claude)
-Last commit: see git log (DAW-D16 cp1 frozen link + Unfreeze)
-Done: cp1 setFrozen/unfreeze/badge in InstrumentFreeze, tested
-Next action: DAW-D16c (queue 3452a) covers Mixer badge, native fixture, atomicity tests, help.
+Last commit: (this commit) 1.6.9 DAW: DAW-D16c cp1 Frozen badge + Unfreeze on Mixer instrument strip
+Done: cp1 (harness planning/app/checks/daw-frozen-mixer.mjs 5/5; shot planning/app/shots/daw-frozen-mixer-1280x800.png)
+Next action: cp2 real-engine freeze fixture in test/native (via hw.ps1 test-native), then cp3 ENOSPC/crash tests in test/derivedAudio.test.ts, cp4 help + MAP.
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: done
+Status: ready
 Model: sonnet
-Id: DAW-D16
-Release: 1.6.9 DAW MIDI and instruments
+Id: DAW-D16c
+Release: 1.6.9
+Lane: A
+Size: medium
+Depends: DAW-D16
+Owns: src/renderer/src/components/music (Mixer frozen badge), test/native, test/, docs/help
+Must-not-touch: native/third_party, src/main/audioPlaybackIpc.ts live path
 
 ## Goal
-Freeze commit and bounce instruments. Wire real native offline instrument render to freeze/commit/bounce-in-place, preserving original editable MIDI and source/preset references, one undo; secure derived audio helper and domain key retention.
+Remainder of DAW-D16 after the frozen link + Unfreeze (commit of DAW-D16 cp1). Visual target: planning/designs/concept/INDEX.md (MixerV2 frozen badge).
 
-Dependencies: D8 D10 D14; C12 helpers. Audit current code/reports first; do not duplicate completed behavior. Planning reference: PLAN-1.6.9, 1.6.6 availability and QA-1.6.6b.
+## Checkpoints
+1. MixerV2 strip shows a "Frozen" badge for any track with `frozen` set, plus an Unfreeze action reusing `unfreezeCommands`; register in the shared registries/Ctrl K and the UI-FEATURE-INVENTORY. Done when: harness check under planning/app/checks shows the badge in the Mixer and Unfreeze restores the strip; screenshot saved.
+2. Real engine fixture: a test under test/native renders a MIDI track via the real native offline instrument path, applies Freeze, saves/reopens, then Unfreeze; asserts the bounced WAV is non-silent and the section is exactly the pre-freeze section. Done when: `npm run test:native` (via planning/hw.ps1) passes with the new test.
+3. Crash/ENOSPC atomicity for the instrument-bounce derive job: ENOSPC (spaceProblem) and an engine crash leave no file in derived-audio and no project change (cancel is already covered by test/derivedAudio.test.ts). Done when: tests in test/derivedAudio.test.ts pass.
+4. Help page for Freeze/Unfreeze and the feature inventory updated; MAP refreshed.
 
-## Authoritative acceptance (copied from approved addenda)
-- Preset management, default instruments/templates, freeze/commit/bounce-in-place for CPU-intensive instruments.
-
-This checkpoint owns the goal's slice of the copied acceptance; all remaining clauses stay tracked in the plan/feature matrix. Do not mark the whole copied paragraph complete based on this slice.
-
-## Checks and in-app evidence
-real engine fixture; cancel/ENOSPC/crash atomicity; protected derivation scan; unfreeze exact round-trip. Use deterministic fixtures and real native service where applicable; fake service tests alone do not prove audio. Run relevant typecheck/tests, real save/reopen/play/render when behavior is exposed, and short planning/app/checks harness with screenshots for changed UI. Record device/platform limits explicitly. Security/data-loss failures create fixes before QA and keep the release gate closed.
-
-## Rules
-Work only on develop in montage-maker-dev. Never edit watcher/release-auto/start-watcher or PAUSE. Preserve saved data and unknown fields; no mock or inert feature marked complete. Video-only never starts audio. Protected source/derived/analysis data never persists plaintext or enters shared caches. Audio callback never waits on IPC/disk/locks or allocates. Use existing service, ops, docking, Library/Player/jobs and timebase.ts. UI says Private Browsing / Private window. Keep unavailable controls hidden/labelled until production playback/render is verified. Isolated TEMP data only. Use PQ-3 text layer when available; logical CSS. Document tested versus unverified platforms/hardware. Any task exceeding a safe 1-3h checkpoint is split into a numbered follow-up before review/QA, preserving its complete acceptance. Commit validated work on develop with '<release> <area>: <Id> ... (Codex)' (or watcher equivalent), write report, update feature matrix honestly. Never leave finished work uncommitted. Full npm test/build at final task checkpoint; typecheck and focused tests while working; native tests for native/protocol/audio changes.
-
-
-RH-4 acceptance preservation: read applicable DAW-v2, AUDIO-MIXER, MUSIC-EXTRAS, PLATFORM-QUALITY, RELEASE-HYGIENE, MAINTAINABILITY, UX-SYSTEM, CREATOR-JOURNEYS and HELP-AND-CODECS addenda in planning/roadmap. These add acceptance, never replace original scope: real protected save/reopen, unchanged video-only engine behavior, native RT isolation, restore drills, truthful journey evidence, proportional checks and current help for exposed features. Scope stays the current release map; later features remain behind gates.
-
-Visual targets (manager 19:52 PT): planning/designs/concept/INDEX.md (ExportV2 Stems tab, MixerV2 frozen badge). Covers the gap-fill items from roadmap/ADDENDUM-GAPS-2026-11-07.md (3554k was a duplicate and is superseded).
+## Manager decisions (already made)
+- Frozen state is stored as `track.frozen = { audioTrackId, clipId }` on the instrument track, set by the `setFrozen` command inside the one Freeze batch.
+- Unfreeze removes the stand-in audio track (one undo step) and unmutes; the source entry stays in `sources` until the derived-audio sweep.
+- Export Stems tab (ExportV2) belongs to DAW-D17, not here.

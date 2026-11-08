@@ -630,6 +630,7 @@ h3:first-child {
 .mx-pin.on { background: var(--accent); color: var(--accent-fg); }
 .mx-note { width: 100%; font-size: var(--font-xs); }
 .mx-note textarea { width: 100%; box-sizing: border-box; font-size: var(--font-xs); resize: vertical; }
+.mx-frozen { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: var(--font-xs); }
 .mx-lock-why { margin: 0; max-width: 100%; text-align: center; color: var(--muted); font-size: var(--font-xs); }
 .mx-trim-label { font-size: var(--font-xs); text-align: center; color: var(--muted); }
 .mx-strip { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 84px; width: 92px; flex: 0 0 auto; box-sizing: border-box; padding: 6px; } /* board Main.png: slim strips side by side */

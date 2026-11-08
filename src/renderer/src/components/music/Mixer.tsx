@@ -11,6 +11,7 @@ import { stripHiddenReason, stripSummary } from '../../../../shared/mixerView'
 import { FADER_HEIGHT_MAX, FADER_HEIGHT_MIN, FADER_HEIGHT_STEP } from '../../../../shared/mixerView'
 import { pruneMixerView, setMixerFaderHeight, setMixerWide, showAllStrips, toggleFolderCollapsed, toggleStripFolded, toggleStripHidden, toggleStripPinned, setFaderTop, useFaderTop, useMixerView, usePinnedStrips } from '../../store/mixerView'
 import { musicCommand } from '../../store/musicEdits'
+import { unfreezeCommands } from '../../../../shared/music/derivedAudio'
 import { pickStrip, useMixerSelection } from '../../store/mixerSelection'
 import { resetStripClip, useStripLevel } from '../../store/trackMeters'
 import { RecordInputs } from './RecordInputs'
@@ -337,6 +338,19 @@ function StripTools({ track, folded, pinIndex, setWhy, children }: { track: MixT
   )
 }
 
+/** DAW-D16c: a frozen instrument strip says so and can be unfrozen (the same `unfreezeCommands` batch as the piano roll, one undo step). */
+function FrozenControl({ section, track, setWhy }: { section: MusicSection; track: MixTrack; setWhy: (w: string | null) => void }): React.JSX.Element {
+  return (
+    <div className="mx-frozen" data-testid="mixer-frozen">
+      <span className="badge" data-testid="mixer-frozen-badge" title="This track is frozen: its audio plays instead of the instrument">Frozen</span>
+      <button type="button" className="btn" data-testid="mixer-unfreeze" aria-label={`Unfreeze ${track.name}`} title="Remove the frozen audio and play the instrument again; undo restores it" onClick={() => {
+        const cmd = unfreezeCommands(section, track.id)
+        setWhy('reason' in cmd ? cmd.reason : musicCommand(cmd))
+      }}>Unfreeze</button>
+    </div>
+  )
+}
+
 function TrackStrip({ section, track, ordinal, db, selected, folded, pinIndex, narrow, onFader, onFaderEnd }: { section: MusicSection; track: MusicSection['tracks'][number]; ordinal: number; db: number; selected: boolean; folded: boolean; pinIndex: number; narrow: boolean; onFader: (db: number, alt: boolean) => void; onFaderEnd: () => void }): React.JSX.Element {
   const rec = useRecStrips()
   const faderTop = useFaderTop()
@@ -382,6 +396,7 @@ function TrackStrip({ section, track, ordinal, db, selected, folded, pinIndex, n
         </Button>
       </div>
       {why ? <p className="mx-lock-why small" role="status" data-testid="mixer-lock-why">{why}</p> : null}
+      {track.frozen ? <FrozenControl section={section} track={track} setWhy={setWhy} /> : null}
       <StripTools track={track} folded={folded} pinIndex={pinIndex} setWhy={setWhy}>
         {track.type === 'audio' ? (
           <div className="mx-trim" data-testid="mixer-trim">
@@ -535,6 +550,7 @@ export function Mixer({ section, docked = false }: { section: MusicSection; dock
         ) : (
           <section key={t.id} className="mx-strip" data-testid="mixer-pending-track" aria-label={`Saved track ${t.name}`}>
             <h4 className="mx-name">{t.name}</h4>
+            {t.frozen ? <FrozenControl section={section} track={t} setWhy={() => undefined} /> : null}
             {t.type === 'folder' ? (
               <button type="button" className="btn" data-testid="mixer-folder-toggle" aria-expanded={!view.collapsed.includes(t.id)} title="Show or hide the strips of the tracks in this folder (they keep playing)" onClick={() => toggleFolderCollapsed(t.id)}>
                 {view.collapsed.includes(t.id) ? 'Expand folder' : 'Collapse folder'}
