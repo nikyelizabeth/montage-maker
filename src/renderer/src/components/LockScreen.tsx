@@ -3,6 +3,7 @@ import type { LockMode, RetryPolicy, SecurityState, UnlockMethod, UnlockResult }
 import { SIGN_IN_LABELS, SIGN_IN_TIPS, signInMethods, type SignInMethod } from '../../../shared/profile'
 import { ProfileAvatar } from './HomePage'
 import { BRAND_NAME } from '../../../shared/brand'
+import { Button } from '../ui'
 
 interface Props {
   state: SecurityState
@@ -64,7 +65,7 @@ function UnlockScreen({ state, name, onHome }: ScreenProps): React.JSX.Element {
   return (
     <div className="lock-screen">
       <div className="lock-box" data-unlock-method={choosing ? 'choose' : (method ?? 'none')}>
-        <div className="brand small-brand">{BRAND_NAME}</div>
+        <div className="brand home-wordmark small-brand">{BRAND_NAME}</div>
         <ProfileAvatar name={name} size="large" />
         <div className="lock-name">{name}</div>
         {state.passwordRequired && !state.lockedOut && (
@@ -254,14 +255,14 @@ function PrimaryUnlock({ state }: Props): React.JSX.Element {
               setError(null)
             }}
           />
-          <button
+          <Button
             type="submit"
-            className="primary"
+            kind="primary"
             disabled={retryIn > 0 || !value}
             title={retryIn > 0 ? `Wait ${retryIn}s before trying again` : !value ? 'Type your password first' : undefined}
           >
             Unlock
-          </button>
+          </Button>
         </form>
       )}
       <div className="lock-error" role="alert">{retryIn > 0 ? `${error ?? ''} Try again in ${retryIn}s.` : (error ?? '')}</div>
@@ -326,14 +327,14 @@ function RecoveryForm(): React.JSX.Element {
         >
           Load key file…
         </button>
-        <button
+        <Button
           type="submit"
-          className="primary"
+          kind="primary"
           disabled={disabled || !key.trim()}
           title={disabled ? 'Checking, or waiting before the next try' : !key.trim() ? 'Paste or load the recovery key first' : undefined}
         >
           Unlock
-        </button>
+        </Button>
       </div>
       <div className="lock-error" role="alert">{message}</div>
     </form>
@@ -366,14 +367,14 @@ function MasterForm(): React.JSX.Element {
           clear()
         }}
       />
-      <button
+      <Button
         type="submit"
-        className="primary"
+        kind="primary"
         disabled={disabled || !value}
         title={disabled ? 'Checking, or waiting before the next try' : !value ? 'Type your master password first' : undefined}
       >
         Unlock
-      </button>
+      </Button>
       <div className="lock-error full" role="alert">{message}</div>
     </form>
     </div>
@@ -410,14 +411,14 @@ function QuestionsForm({ prompts }: { prompts: string[] }): React.JSX.Element {
         </label>
       ))}
       <p className="hint">Answers aren't case-sensitive. Wrong answers count against your retry limit.</p>
-      <button
+      <Button
         type="submit"
-        className="primary"
+        kind="primary"
         disabled={disabled || answers.some((a) => !a.trim())}
         title={disabled ? 'Checking, or waiting before the next try' : answers.some((a) => !a.trim()) ? 'Answer every question first' : undefined}
       >
         Unlock
-      </button>
+      </Button>
       <div className="lock-error" role="alert">{message}</div>
     </form>
   )
