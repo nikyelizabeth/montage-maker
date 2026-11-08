@@ -2,7 +2,7 @@
  * Canonical timing model for the DAW (DAW-B4). Pure functions, no clock, no UI.
  *
  * Three clocks, one contract:
- *  - audio/music: integer SAMPLE position at the project sample rate (44.1/48/88.2/96 kHz) and musical TICKS
+ *  - audio/music: integer SAMPLE position at the project sample rate (44.1/48/88.2/96/176.4/192 kHz) and musical TICKS
  *    (480 per quarter note; bpm always counts quarter notes; a bar holds `num * 4/den` quarter notes);
  *  - video: integer FRAMES at a rational fps (e.g. 30000/1001), shown as timecode (drop-frame for 29.97/59.94).
  * Tempo only links samples <-> ticks. Frames <-> samples depend on sample rate and fps alone, so tempo edits can never
@@ -21,7 +21,9 @@
  */
 
 export const TICKS_PER_QUARTER = 480
-export const SAMPLE_RATES = [44100, 48000, 88200, 96000] as const
+/** The one list of supported sample rates (up to 192 kHz); audioDevices, audioProtocol and the music model import it. */
+export const SAMPLE_RATES = [44100, 48000, 88200, 96000, 176400, 192000] as const
+export const MAX_SUPPORTED_SAMPLE_RATE = 192000
 
 // Size caps: a corrupt project must not allocate unboundedly.
 export const MAX_TEMPO_EVENTS = 4096

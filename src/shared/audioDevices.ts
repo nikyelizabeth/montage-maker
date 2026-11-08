@@ -5,7 +5,9 @@
  */
 import type { Checked } from './audioProtocol'
 
-export const SAMPLE_RATES: readonly number[] = [44100, 48000, 88200, 96000]
+import { SAMPLE_RATES as SHARED_SAMPLE_RATES } from './music/timebase'
+
+export const SAMPLE_RATES: readonly number[] = SHARED_SAMPLE_RATES
 export const BUFFER_SIZES: readonly number[] = [16, 32, 64, 128, 256, 512, 1024, 2048, 4096]
 /** Beyond the fixed list: only offered or accepted when the open device reports the size. */
 export const MIN_BUFFER_FRAMES = 16

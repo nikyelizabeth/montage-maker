@@ -9,7 +9,9 @@ import { validMidiBatch, type MidiWireEvent } from './audioMidi'
 import { validMidiDeviceId, validMidiInputIds } from './midiDevices'
 import { MAX_GAIN, MAX_TRIM, MAX_SAMPLE, MAX_COUNT_IN_SAMPLES, isValidId, validateGraphDescription, type GraphDescription } from './audioGraph'
 
-const SAMPLE_RATES: readonly number[] = [44100, 48000, 88200, 96000]
+import { SAMPLE_RATES as SHARED_SAMPLE_RATES, MAX_SUPPORTED_SAMPLE_RATE } from './music/timebase'
+
+const SAMPLE_RATES: readonly number[] = SHARED_SAMPLE_RATES
 
 /**
  * Version 2 (ARCH-1) adds transport reports, latency, clock master, the null device and the `renderOffline` shape. Version 1
@@ -266,7 +268,7 @@ export function validWireVoice(v: unknown): v is WireVoice {
   const o = v as Record<string, unknown>
   const keys = ['attack', 'decay', 'sustain', 'release', 'filter', 'cutoff', 'q', 'lfoHz', 'lfoDepth', 'gain']
   if (Object.keys(o).length !== keys.length || keys.some((k) => !(k in o)) || typeof o['filter'] !== 'boolean') return false
-  return num(o['attack'], 0, 10) && num(o['decay'], 0, 10) && num(o['sustain'], 0, 1) && num(o['release'], 0, 10) && num(o['cutoff'], 20, 96000 * 0.45) &&
+  return num(o['attack'], 0, 10) && num(o['decay'], 0, 10) && num(o['sustain'], 0, 1) && num(o['release'], 0, 10) && num(o['cutoff'], 20, MAX_SUPPORTED_SAMPLE_RATE * 0.45) &&
     num(o['q'], 0.1, 1) && num(o['lfoHz'], 0, 20) && num(o['lfoDepth'], 0, 1) && num(o['gain'], 0, 0.25)
 }
 export const MAX_OFFLINE_SCORE = 4096

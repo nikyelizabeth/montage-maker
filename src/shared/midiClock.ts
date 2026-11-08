@@ -1,12 +1,13 @@
 /** Native monotonic clocks only. Renderer time and transport position are never clock anchors. */
 import { MAX_SAMPLE } from './audioGraph'
+import { SAMPLE_RATES } from './music/timebase'
 export interface MidiClockAnchor { valid: boolean; sample: number; hostTimeNs: number; sampleRate: number; outputLatencySamples: number; nowHostNs: number }
 export interface MidiInputTimestamp { deviceTimeSeconds: number; receivedDeviceTimeSeconds: number; receivedHostNs: number }
 const whole = (n: number) => Number.isSafeInteger(n) && n >= 0
 export function parseMidiClockAnchor(raw: unknown): MidiClockAnchor | null {
   if (!raw || typeof raw !== 'object') return null
   const a = raw as MidiClockAnchor
-  if (typeof a.valid !== 'boolean' || !whole(a.sample) || a.sample > MAX_SAMPLE || !whole(a.hostTimeNs) || !whole(a.nowHostNs) || a.nowHostNs < a.hostTimeNs || !whole(a.outputLatencySamples) || ![44100, 48000, 88200, 96000].includes(a.sampleRate)) return null
+  if (typeof a.valid !== 'boolean' || !whole(a.sample) || a.sample > MAX_SAMPLE || !whole(a.hostTimeNs) || !whole(a.nowHostNs) || a.nowHostNs < a.hostTimeNs || !whole(a.outputLatencySamples) || !(SAMPLE_RATES as readonly number[]).includes(a.sampleRate)) return null
   return a
 }
 /** Refuse stale/incompatible timestamps instead of silently stamping receipt or renderer time.

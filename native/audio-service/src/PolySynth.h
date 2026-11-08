@@ -151,7 +151,7 @@ public:
     // never implicitly reconfigured or revived; the future host must replace it safely.
     bool prepare (uint32_t boundTrack, uint64_t boundGeneration, double sampleRate, const Parameters& p) noexcept
     {
-        const bool supportedRate = sampleRate == 44100 || sampleRate == 48000 || sampleRate == 88200 || sampleRate == 96000;
+        const bool supportedRate = sampleRate == 44100 || sampleRate == 48000 || sampleRate == 88200 || sampleRate == 96000 || sampleRate == 176400 || sampleRate == 192000;
         const auto unit = [] (float v) { return std::isfinite (v) && v >= 0 && v <= 1; };
         const auto time = [] (float v) { return std::isfinite (v) && v >= 0 && v <= 10; };
         if (prepared || boundTrack == 0 || boundGeneration == 0 || ! supportedRate || ! time (p.attack) || ! time (p.decay) || ! time (p.release) || ! unit (p.sustain) || ! unit (p.lfoDepth)

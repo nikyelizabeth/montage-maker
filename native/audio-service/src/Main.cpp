@@ -53,7 +53,7 @@ constexpr uint32_t kMaxBinaryBytes = 4 * 1024 * 1024;
 constexpr uint8_t kFrameJson = 0;
 constexpr uint8_t kFrameBinary = 1;
 
-const int kSampleRates[] = { 44100, 48000, 88200, 96000 };
+const int kSampleRates[] = { 44100, 48000, 88200, 96000, 176400, 192000 };
 const int kBufferSizes[] = { 16, 32, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384 };
 // Device-reported sizes outside the fixed list are accepted within this range (mirrors MIN/MAX_BUFFER_FRAMES in audioDevices.ts).
 bool bufferSizeInRange (int b) { return b >= 16 && b <= 16384; }
@@ -499,7 +499,7 @@ bool parseWireVoice (const juce::var& v, mmsynth::Parameters& out)
     const auto filter = o->getProperty ("filter");
     if (! filter.isBool()) return false;
     if (! numIn (o->getProperty ("attack"), 0, 10, a) || ! numIn (o->getProperty ("decay"), 0, 10, d) || ! numIn (o->getProperty ("sustain"), 0, 1, s)
-        || ! numIn (o->getProperty ("release"), 0, 10, r) || ! numIn (o->getProperty ("cutoff"), 20, 96000.0 * 0.45, cutoff) || ! numIn (o->getProperty ("q"), 0.1, 1, q)
+        || ! numIn (o->getProperty ("release"), 0, 10, r) || ! numIn (o->getProperty ("cutoff"), 20, 192000.0 * 0.45, cutoff) || ! numIn (o->getProperty ("q"), 0.1, 1, q)
         || ! numIn (o->getProperty ("lfoHz"), 0, 20, hz) || ! numIn (o->getProperty ("lfoDepth"), 0, 1, depth) || ! numIn (o->getProperty ("gain"), 0, 0.25, gain)) return false;
     out.attack = (float) a; out.decay = (float) d; out.sustain = (float) s; out.release = (float) r; out.filter = (bool) filter;
     out.cutoff = cutoff; out.q = q; out.lfoHz = hz; out.lfoDepth = (float) depth; out.gain = (float) gain;
