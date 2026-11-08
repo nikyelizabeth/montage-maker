@@ -166,6 +166,18 @@ if (want.includes('home')) {
   const names = ['Summer Trip', 'Album Demo', 'Product Teaser', 'Wedding Highlights', 'Podcast Intro', 'Birthday Montage', 'Garden Timelapse', 'Live Set Rough Mix']
   const recent = names.map((n, i) => save(`Home ${i + 1} ${n}`, i % 2 ? { ...emptyProject(DEFAULT_RENDER_SETTINGS), music: starterMusicSection({ bpm: 90 + i * 5 }) } : emptyProject(DEFAULT_RENDER_SETTINGS)))
   writeFileSync(path.join(profile, 'settings.json'), JSON.stringify({ ui: { recent } }))
+  // Real saved covers (same store as src/main/covers.ts: <profile>/thumbs/custom-project-<sha1(lowercased project path)>.jpg,
+  // plain because the fixture profile has no app encryption). One frame grabbed from generated fixture video per project.
+  if (!ffmpeg || !existsSync(ffmpeg)) throw new Error('ffmpeg-static is not installed: cannot generate demo covers')
+  const thumbs = path.join(profile, 'thumbs')
+  mkdirSync(thumbs, { recursive: true })
+  const { createHash } = await import('node:crypto')
+  recent.forEach((file, i) => {
+    const [a, b] = CLIP_COLOURS[i % CLIP_COLOURS.length]
+    const out = path.join(thumbs, `custom-project-${createHash('sha1').update(path.resolve(file).toLowerCase()).digest('hex')}.jpg`)
+    const r = spawnSync(ffmpeg, ['-y', '-v', 'error', '-f', 'lavfi', '-i', `gradients=s=640x360:c0=${a}:c1=${b}:d=1:r=30:speed=0.05:seed=${i + 11}`, '-frames:v', '1', '-q:v', '3', out], { encoding: 'utf8', windowsHide: true })
+    if (r.status !== 0) throw new Error(`ffmpeg failed for cover ${i + 1}: ${r.stderr}`)
+  })
 }
 if (!existsSync(path.join(profile, 'settings.json')) && written.length) writeFileSync(path.join(profile, 'settings.json'), JSON.stringify({ ui: { recent: written.slice(0, 10) } }))
 console.log(JSON.stringify({ root, profile, projects: written }, null, 2))
