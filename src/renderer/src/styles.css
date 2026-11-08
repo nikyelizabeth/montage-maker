@@ -1505,6 +1505,18 @@ button.primary {
   border-color: var(--accent);
   background: var(--panel-2);
 }
+.home-tile.selected {
+  border-color: var(--accent);
+  border-width: 2px;
+}
+.home-wordmark {
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  background: linear-gradient(90deg, var(--accent), var(--accent-2));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
 .home-name {
   font-size: var(--font-lg);
   font-weight: 600;

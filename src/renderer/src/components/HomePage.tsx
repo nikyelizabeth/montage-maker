@@ -32,13 +32,14 @@ export function HomePage({ name, hasLock, autoOpen, onOpen, onAutoOpen, addMode,
     <div className="lock-screen home-page">
       <div className="home-box">
         <div className="home-title">
-          <div className="brand">{BRAND_NAME}</div>
+          <div className="brand home-wordmark">{BRAND_NAME}</div>
           <p className="muted">Choose who's using {BRAND_NAME}</p>
         </div>
         <ul className="home-tiles" aria-label="Users">
           <li>
             <button
-              className="home-tile"
+              className="home-tile selected"
+              aria-current="true"
               autoFocus
               data-tile="me"
               title={hasLock ? `Unlock as ${name}` : `Open ${BRAND_NAME} as ${name}`}
@@ -46,7 +47,7 @@ export function HomePage({ name, hasLock, autoOpen, onOpen, onAutoOpen, addMode,
             >
               <ProfileAvatar name={name} size="large" />
               <span className="home-name">{name}</span>
-              <span className="muted small">{hasLock ? '🔒 Locked' : 'Open'}</span>
+              <span className="muted small">{hasLock ? 'Protected' : 'Open'}</span>
             </button>
           </li>
           {addMode && addMode !== 'none' && onAddAccount && (
