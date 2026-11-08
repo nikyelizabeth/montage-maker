@@ -1,31 +1,30 @@
-﻿## STATE (updated 2026-11-08 by claude)
-Last commit: see git log (UX-onboarding-look-and-icons)
-Done: CP1, CP2, CP3, CP4
-Next action: none, task done.
+﻿## STATE (updated 2026-11-08 by Claude)
+Last commit: pending UX-browser-shot-page-capture commit (see report planning/reports/UX-browser-shot-page-capture.md)
+Done: checkpoint 1 (page pixels captured), checkpoint 2 (browser.png recomposed, SIGNOFF line added), checkpoint 3 (typecheck, npm test 2873 pass 0 fail 1 skip, build ok)
+Next action: none; task complete
 Failing: none
-Files in progress (uncommitted): none
+Files in progress (uncommitted): planning/reports/fidelity/SIGNOFF.md (other sessions' uncommitted lines, not committed by this task)
 
 # Task
 
 Status: done
-Model: sonnet
-Id: UX-onboarding-look-and-icons
+Model: haiku
+Id: UX-browser-shot-page-capture
 Release: 1.6.8
 Lane: A
 Size: small
-Depends: none
-Owns: SetupWizard.tsx steps 2-4 + .onb-* CSS
-Must-not-touch: profile/encryption/App lock logic, settings keys, native/
+Depends: UX-browser-shot-and-panel
+Owns: planning/app/checks/ux-browser-fidelity-shot.mjs, planning/app/checks/assets/browser-fid-page.html, planning/reports/fidelity/browser.png, planning/reports/UX-browser-shot-page-capture.md
+Must-not-touch: browser security/session code, native/, src/main/browser.ts
 
 ## Why
-Manager review 04:25 PT of planning/reports/fidelity/onboarding-*.png vs Onboarding.png: Welcome matches. Remaining:
-- Step 2 tiles use letter placeholders (V / M / C) and are ~2x the board size. The studio icons ALREADY exist (Home Create cards use music note / video camera / combined icons from icons.tsx) â€” use them; this is not MISSING.
-- Step 3 "Pick your look" is still a settings form (Theme dropdown, "Theme previews" label, Music surfaces dropdown, scrolling) â€” the board is a 4x2 grid of theme preview tiles + an accent dot row, nothing else.
-- Step 4 is text-heavy and the shot caught a hover tooltip over the form.
-Finish all in this session; no follow-up file.
+Parent UX-browser-shot-and-panel (checkpoint 1, partial). The Media side panel now lists the test page's three images (harness reports items: 3), but planning/app/shots/browser-fidelity.png still shows a blank page area. The harness shot captures only the renderer; the test page is a native page view that the screenshot does not include, so the page pixels never reach browser.png. The board (BrowserV3.png) shows the page.
+
+## Manager decisions
+- Do not change main-process browser code to add a capture hook. Find the least invasive way to capture the native page view from the harness (for example the page's own remote-debugging target, or a second capture of the page at its bounds) and keep it inside planning/app/checks.
+- If no harness-only way exists, write "Not done" in the report with the reason and leave browser.png as is. Do not fake the page.
 
 ## Checkpoints
-1. Step 2: tiles ~200x100 like the board: studio icon tile (studio accent bg), name, one-line hint, check badge top-right, accent border when picked; footnote "You can add or hide studios anytime." only (drop the second sentence).
-2. Step 3: title "Pick your look", 4x2 theme tiles (Mirage, Studio Dark, Hardware, Light, Gray, Pink, System, High contrast â€” those that exist) with live mini previews, accent dots row under them. Remove the Theme dropdown, "Theme previews" label and Music surfaces dropdown from this step (they stay in Settings > Appearance). No scrolling at 1440x900.
-3. Step 4: title "Create your profile"; Name field; "Protect with a PIN or password" opens the existing App lock dialog (security unchanged); right column = two compact info cards (Encrypted on this device / Private Browsing) of 2 lines each; long explanations behind a "?" (help-text rule). Harness moves the mouse away before shooting (no tooltip in shots).
-4. Re-shoot all steps (Mirage theme for the side-by-side), recompose onboarding-*.png, gate checklist, typecheck, full npm test, build, git add -f planning files.
+1. Capture the test page area (native view) into planning/app/shots/browser-fidelity-page.png, or prove that the harness cannot. Done when the file shows the test page's cards and images, or the report records the blocker.
+2. If checkpoint 1 succeeded: recompose planning/reports/fidelity/browser.png with `npm run fidelity:compose -- planning/app/shots/browser-fidelity.png planning/designs/concept/BrowserV3.png planning/reports/fidelity/browser.png` (app left, board right) and update SIGNOFF.md. Done when the file is recomposed and the page is visible in the app half.
+3. Run `npm run typecheck`, then `npm test` once before the last commit. Commit with `1.6.8 UX: UX-browser-shot-page-capture ... (Claude)` and update CODEX-LOG.md.
