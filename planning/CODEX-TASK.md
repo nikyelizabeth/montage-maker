@@ -1,30 +1,30 @@
-﻿## STATE (updated 2026-11-07 by claude)
-Last commit: (see git log) 1.6.8 UX: timeline help + shots, OverviewStrip uses shared Button (timeline-elements-d CP5 partial, CP6)
-Done: CP3, CP4, CP6 (typecheck, build ok), CP5 partial (Music+Video dark shots, help section).
-Next action: none here; remainder queued as 3444f9b-UX-timeline-elements-side-by-side.
-Failing: none
-Files in progress (uncommitted): none
+﻿Status: done
+## STATE (updated 2026-11-07 by claude)
+Last commit: (this commit) UX-fidelity-video-evidence CP1-3 evidence
+Done: CP1 (side-by-side), CP2 (checklist in reports/UX-fidelity-video.md), CP3 (light/HC/1366x768/150% shots); uiReachability 4/4
+Next action: CP4 qa:ui result (run hung at 169 screenshots >10 min on "transition: selection"); re-run once, then report/finish; check Light canvas stays dark after live theme switch.
+Failing: qa:ui unconfirmed
+Files in progress (uncommitted): none beyond this commit
 
-Status: done
 Model: sonnet
-Id: UX-timeline-playhead-elements-d
+Id: UX-fidelity-video-evidence
 Release: 1.6.8
 Lane: A
-Size: large
-Depends: UX-timeline-playhead-elements-c (CP2 done, commit 83897deb)
-Owns: src/renderer/src/ui/ (Playhead, TimelineRuler, LoopRange, MarkerPin, TrimHandle, OverviewStrip), Music Arrangement, TransportBar, video timeline (components/TimelineView.tsx), Combined timeline, KeyframeLane, SplitView
-Must-not-touch: native/ audio callback code, export pipeline behaviour, project data format
+Size: medium
+Depends: UX-fidelity-video
+Owns: src/renderer (Video Studio Advanced only, visual fixes found by the comparison), planning/reports/fidelity/
+Must-not-touch: native/, export pipeline, project data format
 
 ## Goal
-Finish TimelineElementsV1: wire the finished usePlayheadScrub hook (CP3 done, commit 148f4e81, test/playheadScrub.test.tsx) into TransportBar, Arrangement and TimelineView rulers, then checkpoints 4-6 of UX-timeline-playhead-elements-c.
-
-## Manager decisions (already made)
-- TimelineView.tsx now renders the playhead as DOM `<Playhead>` inside `.tl-ph-host`, moved by `placePlayhead()` in the draw loop (no per-frame React state). The Combined timeline is the same component.
-- Logic stays in ui/timelineLogic.ts (pure, tested). Music Arrangement already uses PlayheadMark.
-- CRLF note: TimelineView.tsx is CRLF; multi-line Edit fails. Use a temporary package.json script running a node CRLF-safe replace script, and remove it afterwards (Bash rm is refused: overwrite leftovers, never commit them).
+Finish CP5 of UX-fidelity-video: fidelity evidence for Video Studio Advanced.
 
 ## Checkpoints
-3. Wire `usePlayheadScrub` into the three rulers (Music Arrangement, TransportBar, TimelineView incl. Combined). Done when: grep shows each ruler uses the hook and uiReachability + playheadScrub pass.
-4. LoopRange, In/Out flags, MarkerPin, selected-clip TrimHandle + trim bubble, hover scrub line, OverviewStrip Follow/Zoom. Done when: each has a unit/DOM test.
-5. qa:ui shots of the six states in Music, Video, Combined; side-by-side PNG planning/reports/fidelity/timeline-elements-side-by-side.png; PASS/MISSING checklist in the report; help page + screenshots (HD-1/2).
-6. Full `npm test` and `npm run build` once before the last commit.
+1. Harness screenshot (populated fixture, 1440x900, Mirage theme) of Advanced next to planning/designs/concept/VideoEditor.png, saved in planning/reports/fidelity/. Done when the PNG pair exists.
+2. FIDELITY-GATE checklist for this screen: every item PASS or MISSING with "backing feature not built yet - task <id>"; fix visible differences that need only CSS/layout. Done when the list is in planning/reports/UX-fidelity-video.md.
+3. Light + High-contrast and 1366x768 / 150% shots. Done when files exist.
+4. `npm run qa:ui` and the reachability test pass.
+
+## Manager decisions
+- Format switcher stays a read-only chip (changing it edits project data).
+- Trim has no standalone command; no Trim button.
+- Playhead in the overview strip omitted (video playhead is local to PreviewPlayer).

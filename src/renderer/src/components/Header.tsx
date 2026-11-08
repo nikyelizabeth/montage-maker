@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { JobSummary } from '../../../shared/jobs'
-import { BrandLockup } from './BrandMark'
+import { BrandLockup, BrandMark } from './BrandMark'
 import type { EditorMode, Project } from '../../../shared/types'
 import { headerLayout, toolButtonWidth, TOOL_ICON_WIDTH, type RightItem } from '../../../shared/headerLayout'
 import { commandById, commandState, type CommandContext } from '../../../shared/commands'
@@ -301,7 +301,7 @@ export function Header(p: Props): React.JSX.Element {
     )
   }
   // While the name is being edited it stays in the bar even when the window is narrow.
-  const showName = layout.showName || editing
+  const showName = layout.showName || editing || (montage && p.mode === 'advanced' && width >= 900)
   const has = (k: RightItem): boolean => layout.right.includes(k)
 
   const more: MenuItem[] = []
@@ -325,8 +325,8 @@ export function Header(p: Props): React.JSX.Element {
     ids.map((v) => ({ label: VIEW_LABELS[v].label, checked: p.view === v, radio: true, title: VIEW_LABELS[v].title, onSelect: () => p.onView(v) }))
   // With the `musicStudio` flag off only Video Studio is offered (docs/spec/2026-11-04-workspace-lifecycle.md).
   const modes = availableModes(p.flags)
-  const studioSwitch = (): React.JSX.Element =>
-    layout.studio === 'menu' ? (
+  const studioSwitch = (forceTabs = false): React.JSX.Element =>
+    layout.studio === 'menu' && !forceTabs ? (
       <Menu
         label={<>{STUDIO_SHORT[p.studio]} ▾</>}
         ariaLabel={`${STUDIO_SHORT[p.studio]} (switch Studio)`}
@@ -372,6 +372,99 @@ export function Header(p: Props): React.JSX.Element {
     <SplitToolbarEstimate short={false} />
   ) : null
 
+  // Advanced montage: row 2 is the studio bar of the VideoEditorV3 board (logo symbol, studio tabs, title, page tabs, Quick/Advanced).
+  // Everything the old second row offered stays reachable: workspaces, tools and Undo/Redo through the menus and Ctrl K, Export as a page tab,
+  // the estimate, Assistant and (narrow windows) Quick/Advanced through More.
+  const studioBarOn = montage && p.mode === 'advanced'
+  const nameBlock = showName && (
+    <div ref={nameBox} className={`save-status ${p.status}`} title={editing ? undefined : p.filePath ?? 'Not saved to a file yet'}>
+      {editing ? (
+        <NameEdit name={p.projectName} onRename={p.onRename} onDone={() => setEditing(false)} />
+      ) : (
+        <button
+          className="project-name"
+          title={`${p.filePath ?? 'Not saved to a file yet'}\n${p.renameTitle}`}
+          aria-keyshortcuts="F2"
+          disabled={!p.canRename}
+          onClick={() => setEditing(true)}
+        >
+          {p.projectName}
+        </button>
+      )}
+      <span className="status-text" title={statusTip} role="status">
+        {statusText}
+      </span>
+    </div>
+  )
+  const wide = width >= 1100
+  const barMore: MenuItem[] = [
+    ...(wide
+      ? []
+      : [
+          { label: 'Quick', checked: p.mode === 'quick', radio: true, onSelect: () => p.onMode('quick') } as MenuItem,
+          { label: 'Advanced', checked: p.mode === 'advanced', radio: true, onSelect: () => p.onMode('advanced') } as MenuItem
+        ]),
+    { label: 'Export estimate…', onSelect: p.onEstimate },
+    ...(p.assistantShown ? [{ label: 'Assistant', checked: !!p.assistantOpen, onSelect: p.onAssistant } as MenuItem] : [])
+  ]
+  const studioBar = (
+    <div className="studio-bar" data-testid="studio-bar">
+      <span className="studio-bar-mark" aria-hidden>
+        <BrandMark size={22} />
+      </span>
+      {studioSwitch(width >= 700)}
+      <div className="header-spacer" />
+      {nameBlock}
+      <div className="header-spacer" />
+      {active > 0 && (
+        <Button kind="ghost" className="tool-btn jobs-chip" title={`${active} unfinished job${active === 1 ? '' : 's'}, ${Math.round(jobsProgress(p.jobs) * 100)}% done. Open Jobs`} onClick={() => p.onView('jobs')}>
+          <Ring value={jobsProgress(p.jobs)} />
+          {active}
+        </Button>
+      )}
+      <nav className="page-tabs" aria-label="Page">
+        <Button kind="ghost" className="active" aria-current="page" title="Arrange, trim and style the montage" onClick={() => p.onView('montage')}>
+          Edit
+        </Button>
+        <Button kind="ghost" disabled={p.exportDisabled} title={p.exportTitle} data-testid="export-tab" onClick={p.onExport}>
+          Export
+        </Button>
+      </nav>
+      {wide && (
+        <div
+          className="mode-switch"
+          role="radiogroup"
+          aria-label="Editor mode"
+          onKeyDown={(e) => {
+            if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return
+            e.preventDefault()
+            const group = e.currentTarget
+            const next: EditorMode = p.mode === 'quick' ? 'advanced' : 'quick'
+            p.onMode(next)
+            requestAnimationFrame(() => group.querySelector<HTMLElement>(`[data-mode="${next}"]`)?.focus())
+          }}
+        >
+          {(['quick', 'advanced'] as EditorMode[]).map((m) => (
+            <Button
+              kind="ghost"
+              key={m}
+              role="radio"
+              data-mode={m}
+              tabIndex={p.mode === m ? 0 : -1}
+              aria-checked={p.mode === m}
+              className={p.mode === m ? 'active' : ''}
+              title={m === 'quick' ? 'Guided steps with the essentials' : 'Library, preview, properties and timeline side by side'}
+              onClick={() => p.onMode(m)}
+            >
+              {m === 'quick' ? 'Quick' : 'Advanced'}
+            </Button>
+          ))}
+        </div>
+      )}
+      <Menu label={<Icon name="more" />} ariaLabel="More" title="More" className="more-btn" items={barMore} align="right" />
+    </div>
+  )
+
   if (p.view === 'home') {
     return (
       <HomeTopBar
@@ -410,28 +503,9 @@ export function Header(p: Props): React.JSX.Element {
           )}
         </div>
         {layout.menu === 'full' ? <MenuBar menus={menus} /> : <Menu label={<Icon name="menu" />} ariaLabel="Menu" title="Menu" items={compactItems} />}
-        {layout.studio !== 'none' && studioSwitch()}
+        {!studioBarOn && layout.studio !== 'none' && studioSwitch()}
         <div className="header-spacer" />
-        {showName && (
-          <div ref={nameBox} className={`save-status ${p.status}`} title={editing ? undefined : p.filePath ?? 'Not saved to a file yet'}>
-            {editing ? (
-              <NameEdit name={p.projectName} onRename={p.onRename} onDone={() => setEditing(false)} />
-            ) : (
-              <button
-                className="project-name"
-                title={`${p.filePath ?? 'Not saved to a file yet'}\n${p.renameTitle}`}
-                aria-keyshortcuts="F2"
-                disabled={!p.canRename}
-                onClick={() => setEditing(true)}
-              >
-                {p.projectName}
-              </button>
-            )}
-            <span className="status-text" title={statusTip} role="status">
-              {statusText}
-            </span>
-          </div>
-        )}
+        {!studioBarOn && nameBlock}
         <div className="header-spacer" />
         <Button className="lock-btn command-search-btn" data-testid="topbar-search" aria-keyshortcuts="Control+K" title="Search every command and setting (Ctrl+K)" aria-label="Search commands, Ctrl K" onClick={() => void runCommand('search.open')}>
           <Icon name="search" /> <kbd>Ctrl K</kbd>
@@ -446,6 +520,9 @@ export function Header(p: Props): React.JSX.Element {
         )}
       </div>
 
+      {studioBarOn ? (
+        studioBar
+      ) : (
       <div className="header-row2">
         {layout.tabs === 'menu' ? (
           <Menu
@@ -542,6 +619,7 @@ export function Header(p: Props): React.JSX.Element {
         )}
         {more.length > 0 && <Menu label={<Icon name="more" />} ariaLabel="More" title="More" className="more-btn" items={more} align="right" />}
       </div>
+      )}
     </header>
   )
 }

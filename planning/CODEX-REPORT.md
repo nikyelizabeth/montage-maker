@@ -1,4 +1,14 @@
 # CODEX-REPORT
+Task: UX-fonts-scale-probe | Agent: claude (Sonnet 5.5) | Result: partial
+Full report: planning/reports/UX-fonts-scale-probe.md
+Summary: CP1-2 done in bec8714f (type scale CSS, wordmark Space Grotesk 700/5px + 400/7px, counter fonts); static test typographyScale 3/3, typecheck ok. CP3 live probe and CP4 side-by-side evidence not done; queued as planning/queue/3444f9a-UX-fonts-probe-evidence.md.
+
+---
+Task: FIX-token-coverage-test | Agent: claude (Haiku 5.5) | Result: done
+Full report: planning/reports/FIX-token-coverage-test.md
+Summary: token coverage test already passed on entry (appearance 18/18); no change, no commit. npm test 2843 tests, 2842 pass, 0 fail, 1 skipped; typecheck clean; build ok.
+
+---
 Task: UX-fixtures-side-by-side (UX-fidelity-fixtures CP3) | Agent: claude (Sonnet 5.5) | Result: done
 Full report: planning/reports/UX-fidelity-fixtures.md
 Summary: harness check planning/app/checks/ux-fixture-shots.mjs (PASS lines for 4 shots, no load dialog, Demo Video 8 clips + 3 audio rows) writes planning/app/shots/fixtures/{home,video,combined,music}.png; report pairs each with its V4 concept and lists every difference with owner (3444b/c/d/e). Biggest finding: Combined Studio renders the Video wizard (no song lanes); Music shows an "engine not ready" role=alert in a 39 px box. Fixture now writes real title + caption TextScripts (test fixtureDemo 2/2). Proxy badge deferred (needs the app's own proxy path from a large clip; no fake). fresh.mjs: "Not now" added to start-up dialog buttons. typecheck clean; npm test 2812 tests, 2811 pass, 0 fail, 1 skipped; build ok.
