@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-07 by claude)
 Last commit: see git log (1.6.8 UX: Header centres project name + save state)
-Done: CP1 (StatusStrip + system:stats IPC + shared/statusStrip.ts + test, mounted in App for every view; Header has Ctrl K search button; studio switch left with filled accent pill, project name + save state centred, Export primary on right; InspectorShell already shared in AdvancedView/MusicInspector)
-Next action: CP2: run the reachability check (planning/app/checks/ux-click-count.mjs via hw.ps1) to confirm no action lost after old per-studio bars were removed; then CP3 screenshots vs concept PNGs, full npm test + build.
+Done: CP2 (ux-click-count reachability run after old bars removed: jobs 4-12 all measured/reachable, none "not reachable"); CP1 (StatusStrip + system:stats IPC + shared/statusStrip.ts + test, mounted in App for every view; Header has Ctrl K search button; studio switch left with filled accent pill, project name + save state centred, Export primary on right; InspectorShell already shared in AdvancedView/MusicInspector)
+Next action: CP3: screenshots of each studio vs concept PNGs into planning/reports/UX-unified-shell.md, then full npm test + build, then Status: done.
 Failing: none
 Files in progress (uncommitted): none
 

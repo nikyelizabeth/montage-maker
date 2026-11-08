@@ -11,6 +11,7 @@ import { availableModes, MODE_LABEL, type WorkspaceMode } from '../../../shared/
 import { Menu, type MenuItem } from './Menu'
 import { MenuBar, type BarMenu } from './MenuBar'
 import { Icon } from './icons'
+import { Button } from '../ui/Button'
 import { useWindowChrome } from '../store/windowChrome'
 import { ToolbarEstimate } from './ToolbarEstimate'
 import { SplitToolbarEstimate } from './SplitToolbarEstimate'
@@ -407,9 +408,9 @@ export function Header(p: Props): React.JSX.Element {
           </div>
         )}
         <div className="header-spacer" />
-        <button className="lock-btn command-search-btn" data-testid="topbar-search" aria-keyshortcuts="Control+K" title="Search every command and setting (Ctrl+K)" aria-label="Search commands" onClick={() => void runCommand('search.open')}>
+        <Button className="lock-btn command-search-btn" data-testid="topbar-search" aria-keyshortcuts="Control+K" title="Search every command and setting (Ctrl+K)" aria-label="Search commands" onClick={() => void runCommand('search.open')}>
           <Icon name="search" /> <kbd>Ctrl K</kbd>
-        </button>
+        </Button>
         <button className="lock-btn" title={p.lockTitle} aria-label="Lock" onClick={p.onLock}>
           <Icon name="lock" /> Lock
         </button>
