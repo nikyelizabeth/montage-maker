@@ -30,3 +30,4 @@
 2026-11-08 | UX-combined-lane-names-shot | Agent: Claude | see git log | done | Combined group-header tooltip keeps real Text group name; harness: label width 200, M/S/R one row at S/M/L, shots + combined.png; typecheck ok, timelineView 11/11, build ok.
 2026-11-08 | UX-fidelity-docs-browser-player | Agent: Claude | ae513de3 | partial | Player Light/HC shots added, build ok, full npm test 2869 tests/0 fail; full-studio Player layout, Browser downloads/captures, Documents remain.
 2026-11-08 | UX-fidelity-docs-browser-player | Agent: Claude | ae513de3 | partial | Closed: follow-up 3444f9l-UX-player-full-studio-layout written; Browser downloads/captures and Documents blocked on unbuilt features.
+2026-11-08 | UX-home-jobs-progress | Agent: Claude | see git log | done | jobPercent helper (4 tests pass) + Home Jobs card name/%/bar; typecheck ok, build ok, harness row shows 15% with real convert job.

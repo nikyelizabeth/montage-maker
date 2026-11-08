@@ -36,7 +36,7 @@ import {
 } from '../../shared/types'
 import * as store from './store/project'
 import { classifyPath } from '../../shared/filter'
-import type { JobSummary } from '../../shared/jobs'
+import { jobPercent, type JobSummary } from '../../shared/jobs'
 import { ConvertView } from './components/ConvertView'
 import { SplitView } from './components/SplitView'
 import { openSplitFile } from './store/split'
@@ -1892,7 +1892,7 @@ export default function App(): React.JSX.Element {
           continueCover={doc.filePath ? recentCovers[doc.filePath] ?? null : null}
           onContinue={() => setView('montage')}
           userName={profile?.displayName ?? null}
-          jobs={jobs}
+          jobs={jobs.map((j) => ({ status: j.status, title: j.title, percent: jobPercent(j) }))}
         />
       )}
       {view === 'convert' && (

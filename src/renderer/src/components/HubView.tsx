@@ -37,7 +37,7 @@ interface Props {
   /** The profile's display name for the greeting (null: greeting without a name). */
   userName?: string | null
   /** The real job list (only the status is read): drives the "jobs running" strip. */
-  jobs?: readonly { status: string; title?: string }[]
+  jobs?: readonly { status: string; title?: string; percent?: number | null }[]
 }
 
 type RecentSort = 'recent' | 'name' | 'type'
@@ -273,9 +273,14 @@ export function HubView({ onCommand, recent, recentMeta, covers, onOpenRecent, o
           {running + waiting > 0 ? (
             <ul className="hub-job-rows" data-hub="side-job-rows">
               {jobs.filter((j) => j.status === 'running' || j.status === 'queued' || j.status === 'paused').slice(0, 3).map((j, i) => (
-                <li key={i}>
+                <li key={i} data-hub="side-job-row">
                   <span className="hub-job-name">{j.title ?? 'Job'}</span>
-                  <span className="muted small">{j.status}</span>
+                  <span className="muted small">{j.status === 'running' && j.percent != null ? `${j.percent}%` : j.status}</span>
+                  {j.status === 'running' && j.percent != null && (
+                    <div className="progress hub-job-bar" role="progressbar" aria-label={`${j.title ?? 'Job'} progress`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={j.percent}>
+                      <div style={{ width: `${j.percent}%` }} />
+                    </div>
+                  )}
                 </li>
               ))}
             </ul>

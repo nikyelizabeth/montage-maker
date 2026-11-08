@@ -267,6 +267,22 @@ export interface JobSummary {
   extract?: ExtractProgress
 }
 
+/**
+ * Whole percent (0-100) a job has completed, or null when it is not known. Render jobs use their
+ * measured fraction, extractions their byte counts, everything else finished units over total units.
+ * Never invents a number: no total means null.
+ */
+export function jobPercent(job: Pick<JobSummary, 'type' | 'total' | 'done' | 'skipped' | 'render' | 'extract'>): number | null {
+  const clamp = (f: number): number => Math.max(0, Math.min(100, Math.round(f * 100)))
+  if (job.type === 'render' && job.render && Number.isFinite(job.render.fraction)) return clamp(job.render.fraction)
+  if (job.type === 'extract') {
+    const e = job.extract
+    return e && e.totalBytes && e.totalBytes > 0 && Number.isFinite(e.bytes) ? clamp(e.bytes / e.totalBytes) : null
+  }
+  if (job.type === 'render') return null
+  return job.total > 0 ? clamp((job.done + job.skipped) / job.total) : null
+}
+
 /** What the window asks for when queueing; the main process works out the area and checks it. */
 export interface LibraryOutputChoice {
   folderId: string | null

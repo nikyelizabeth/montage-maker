@@ -7653,7 +7653,8 @@ html[data-chrome='integrated'] .view-head :is(button, input, select, a) {
 .hub-section h2::before, .hub-side-card h2::before { content: '\22EE\22EE'; letter-spacing: -2px; opacity: 0.6; }
 .hub-side-card { background: var(--panel-2); border-radius: 10px; }
 .hub-job-rows { list-style: none; margin: 0; padding: 0; width: 100%; display: flex; flex-direction: column; gap: 6px; }
-.hub-job-rows li { display: flex; justify-content: space-between; gap: 8px; }
+.hub-job-rows li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 8px; }
+.hub-job-bar { flex: 1 0 100%; height: 6px; }
 .hub-job-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 1100px) { .hub-view { grid-template-columns: minmax(0, 1fr); } }
 
