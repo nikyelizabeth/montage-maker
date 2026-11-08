@@ -40,6 +40,7 @@ import { getMusicSelection, placedMusic, removeSelectedMusic, selectMusic, split
 import * as store from '../store/project'
 import { toggleCollapsed, useCollapsed } from '../store/sceneCollapse'
 import { getTimelineView, patchTimelineView, useTimelineView } from '../store/timelineView'
+import { patchCombinedAxis, useCombinedAxis } from '../store/combinedAxis'
 import { OverviewStrip } from './OverviewStrip'
 import { Playhead } from '../ui/Playhead'
 import { usePlayheadScrub } from '../ui/usePlayheadScrub'
@@ -117,6 +118,8 @@ interface Props {
   onAddMusic?: () => void
   /** The Storyboard outline was opened: the host may grow the pane to at least this many pixels. */
   onWantHeight?: (px: number) => void
+  /** Combined Studio: publish zoom and scroll to the music rows below (`store/combinedAxis`) and follow their zoom/scroll. */
+  linkAxis?: boolean
   /** Why a media item can't be used (missing, locked); items dropped on a panel row are checked with it. */
   mediaProblem?: (m: MediaItem) => string | null
 }
@@ -334,7 +337,7 @@ let dragIds = 0
  * The montage timeline: one row per panel, scenes side by side. Drawn on one canvas, so only the
  * clips in view cost anything; a native scroll area handles zoom and scrolling.
  */
-export function TimelineView({ project, timeline, editable, scenes, selectedScenes = [], onSelectScenes, onRegenerateScenes, onAddMusic, onWantHeight, mediaProblem }: Props): React.JSX.Element {
+export function TimelineView({ project, timeline, editable, scenes, selectedScenes = [], onSelectScenes, onRegenerateScenes, onAddMusic, onWantHeight, mediaProblem, linkAxis = false }: Props): React.JSX.Element {
   // Effects resolved (memoized): blocks show each clip's own filter and transition.
   const a = effectiveArrangement(project)
   const fps = project.render.fps
@@ -359,8 +362,12 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   const engine = useActivePreview()
   const preview = usePreviewState()
   const [snap, setSnap] = useState(true)
-  const zoom = tv.zoom
-  const setZoom = (z: number | null): void => patchTimelineView({ zoom: z })
+  const axis = useCombinedAxis()
+  const zoom = linkAxis && axis.zoom !== null ? axis.zoom : tv.zoom
+  const setZoom = (z: number | null): void => {
+    patchTimelineView({ zoom: z })
+    if (linkAxis) patchCombinedAxis({ zoom: z })
+  }
   /** Visual mode (spec 30): taller rows with thumbnails and filmstrips; null is the compact timeline. */
   const [visual, setVisual] = useState<VisualSize | null>(editable ? 'small' : null) // Advanced opens with thumbnails/filmstrips (VideoEditor.png); the selector can still turn them off
   const [storyboard, setStoryboard] = useState(false)
@@ -535,6 +542,20 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   const maxPps = Math.max(fitPps, Math.min(fps * 24, 8e6 / duration))
   const pps = Math.min(maxPps, Math.max(fitPps, zoom ?? fitPps))
   const contentW = Math.floor(LABEL_W + duration * pps + 24)
+  // Combined Studio: the music rows read the effective zoom from here; the axis is released when this view goes away.
+  useEffect(() => {
+    if (!linkAxis) return
+    patchCombinedAxis({ active: true, pps })
+  }, [linkAxis, pps])
+  useEffect(() => {
+    if (!linkAxis) return
+    return () => patchCombinedAxis({ active: false, pps: null, zoom: null, scrollX: 0 })
+  }, [linkAxis])
+  // Follow a scroll made on the music rows.
+  useLayoutEffect(() => {
+    const el = scroller.current
+    if (linkAxis && el && Math.abs(el.scrollLeft - axis.scrollX) > 1) el.scrollLeft = axis.scrollX
+  }, [linkAxis, axis.scrollX])
   const contentH = headerH + (panelsOpen ? shownRows.length * rowH : GROUP_SUMMARY_H) + bottomH + 2
   const stale = a.edited && a.generatedFrom !== recipeHash(project)
 
@@ -594,6 +615,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   const onScrolled = (): void => {
     requestDraw()
     setScrollX(scroller.current?.scrollLeft ?? 0)
+    if (linkAxis) patchCombinedAxis({ scrollX: scroller.current?.scrollLeft ?? 0 })
     if (!scrollRestored.current) return
     if (scrollTimer.current) clearTimeout(scrollTimer.current)
     scrollTimer.current = setTimeout(() => {

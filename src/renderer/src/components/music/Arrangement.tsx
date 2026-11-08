@@ -1,4 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
+import { patchCombinedAxis, useCombinedAxis } from '../../store/combinedAxis'
+import { useTimelineView } from '../../store/timelineView'
+import { clampLabelW } from '../../../../shared/timelineView'
 import { Button } from '../../ui/Button'
 import { curvesForTrack, laneLine, propLabel } from '../../../../shared/music/automationLane'
 import type { MusicClip, MusicSection } from '../../../../shared/music/model'
@@ -32,7 +35,7 @@ import { heightOf, isCompact, laneAtHeights, nextPreset, PRESETS, pruneHeights, 
  * `setTrack` command in the single project history (scope `music`), so Undo and Redo work as everywhere else. Docked inside
  * the Music workspace only. Zoom and scroll are the arrangement's own, independent from the video timeline.
  */
-const HEADER_W = 176
+const HEADER_W_DEFAULT = 176
 /** Height of a read-only automation lane under its track (UX-fidelity-music-g cp1). */
 const AUTO_H = 40
 
@@ -57,13 +60,13 @@ function capture(e: React.PointerEvent<HTMLElement>): void {
   }
 }
 
-function Playhead({ sr, pps, scrub }: { sr: number; pps: number; scrub: PlayheadScrub }): React.JSX.Element {
+function Playhead({ sr, pps, scrub, headerW }: { sr: number; pps: number; scrub: PlayheadScrub; headerW: number }): React.JSX.Element {
   const pos = useMusicPlayhead()
   return (
     <PlayheadMark
       testId="arr-playhead"
       dataSample={pos}
-      left={HEADER_W + sampleToPx(pos, sr, pps)}
+      left={headerW + sampleToPx(pos, sr, pps)}
       dragging={scrub.dragging}
       bubble={scrub.bubble}
       snapTag={scrub.snapTag}
@@ -133,7 +136,14 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
     const pruned = pruneHeights(heights, ids)
     if (pruned !== heights) putHeights(filePath, pruned)
   }, [ids.join('|')]) // eslint-disable-line react-hooks/exhaustive-deps
-  const [pps, setPps] = useState(DEFAULT_PPS)
+  // Combined Studio: zoom, scroll and label width come from the video timeline above (shared time axis).
+  const axis = useCombinedAxis()
+  const linked = axis.active && axis.pps !== null
+  const tvLabelW = useTimelineView().labelW
+  const HEADER_W = linked ? clampLabelW(tvLabelW) : HEADER_W_DEFAULT
+  const [ppsLocal, setPpsLocal] = useState(DEFAULT_PPS)
+  const pps = linked ? (axis.pps as number) : ppsLocal
+  const setPps = (v: number): void => (linked ? patchCombinedAxis({ zoom: v }) : setPpsLocal(v))
   const [scrollPx, setScrollPx] = useState(0)
   const [viewW, setViewW] = useState(900)
   const [mode, setMode] = useState<'bars' | 'seconds'>('bars')
@@ -174,11 +184,17 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
     const ro = new ResizeObserver(measure)
     ro.observe(el)
     return () => ro.disconnect()
-  }, [])
+  }, [HEADER_W])
+
+  // Follow a scroll made on the video timeline.
+  useEffect(() => {
+    const el = scroller.current
+    if (linked && el && Math.abs(el.scrollLeft - axis.scrollX) > 1) el.scrollLeft = axis.scrollX
+  }, [linked, axis.scrollX])
 
   // Ctrl+wheel zooms around the pointer (non-passive so the page does not zoom).
-  const zoomRef = useRef({ pps, scrollPx })
-  zoomRef.current = { pps, scrollPx }
+  const zoomRef = useRef({ pps, scrollPx, setPps, HEADER_W })
+  zoomRef.current = { pps, scrollPx, setPps, HEADER_W }
   useEffect(() => {
     const el = scroller.current
     if (!el) return
@@ -186,8 +202,8 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
       if (!e.ctrlKey) return
       e.preventDefault()
       const box = el.getBoundingClientRect()
-      const z = zoomAround(zoomRef.current.pps, zoomRef.current.scrollPx, e.clientX - box.left - HEADER_W, e.deltaY < 0 ? 1.25 : 0.8)
-      setPps(z.pps)
+      const z = zoomAround(zoomRef.current.pps, zoomRef.current.scrollPx, e.clientX - box.left - zoomRef.current.HEADER_W, e.deltaY < 0 ? 1.25 : 0.8)
+      zoomRef.current.setPps(z.pps)
       requestAnimationFrame(() => {
         el.scrollLeft = z.scrollPx
       })
@@ -434,7 +450,10 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
         ref={scroller}
         className={`arr-scroll${over ? ' dropping' : ''}`}
         data-testid="music-lanes"
-        onScroll={(e) => setScrollPx(e.currentTarget.scrollLeft)}
+        onScroll={(e) => {
+          setScrollPx(e.currentTarget.scrollLeft)
+          if (linked) patchCombinedAxis({ scrollX: e.currentTarget.scrollLeft })
+        }}
         onDragOver={(e) => {
           if (e.dataTransfer.types.includes('Files') || e.dataTransfer.types.includes('application/x-mm-assets')) {
             e.preventDefault()
@@ -592,7 +611,7 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
           </div>
           {/* the playhead spans the ruler and every lane; its position is the only thing that changes at 60 Hz */}
           {hoverPx !== null && <div style={{ position: 'absolute', top: 0, bottom: 0, left: HEADER_W, right: 0, pointerEvents: 'none' }}><HoverLine testId="arr-hover" left={hoverPx} /></div>}
-          <Playhead sr={sr} pps={pps} scrub={scrub} />
+          <Playhead sr={sr} pps={pps} scrub={scrub} headerW={HEADER_W} />
         </div>
       </div>
       <TakeLanesPanel section={section} />

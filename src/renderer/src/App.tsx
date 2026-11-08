@@ -2012,6 +2012,7 @@ export default function App(): React.JSX.Element {
                   project={project}
                   timeline={timeline}
                   editable
+                  linkAxis={studio === 'combined' && FLAGS.musicStudio}
                   scenes={sceneStrip}
                   selectedScenes={selectedScenes.filter((id) => sceneStrip.some((s) => s.id === id))}
                   onSelectScenes={setSelectedScenes}
