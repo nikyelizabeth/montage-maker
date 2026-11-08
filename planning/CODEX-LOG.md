@@ -89,3 +89,4 @@
 2026-11-08 | FIX-lock-flushes-autosave | Agent: claude | see git log | done | Pending autosave of an unprotected project is flushed when the app locks (debouncedSave helper + App effect); typecheck clean, npm test 2910/2909 pass 0 fail, build ok.
 2026-11-08 | QA-1.6.8-fixes | Agent: claude | c71c7cb9 | done | health baseline refreshed (health:check OK), launch@150 passes isolated (FLAKY row, new --only option), profile/settings @150 baselines refreshed; npm test 2911 pass 0 fail.
 2026-11-08 | QA-1.6.8c-clean-baselines-gate | Agent: claude | see git log | partial | baselines restored clean; pr matrix on clean baselines 710 pass, 1 high + 14 medium visual fails (profile/settings/convert/player); follow-up 3446e.
+2026-11-08 | QA-1.6.8d-profile-visual-diffs | Agent: claude | 2505bcbe | partial | profile/settings baselines refreshed (stale after shared Dialog 514ae631, 3 commits); 0 high; 8 medium hover rows @1920x1080@150 remain (OS cursor), follow-up 3446eb.
