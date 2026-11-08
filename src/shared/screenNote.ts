@@ -42,6 +42,11 @@ export function screenNoteToMessages(events: unknown): number[][] | null {
   return out
 }
 
+/** Maps a keyboard UI note event to the validated channel payload. */
+export function noteEventToScreen(e: { kind: 'noteOn' | 'noteOff'; pitch: number; velocity: number }): ScreenNoteEvent {
+  return { kind: e.kind === 'noteOn' ? 'on' : 'off', note: e.pitch, velocity: e.kind === 'noteOn' ? Math.max(1, e.velocity) : 0 }
+}
+
 /** Token bucket: events (not calls) per second. Pure so it is testable with a fake clock. */
 export class ScreenNoteLimiter {
   private tokens: number

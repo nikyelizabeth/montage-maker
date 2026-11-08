@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-08 by Claude)
-Last commit: see git log (checkpoint 1 commit)
-Done: 1 (screenNote channel main+preload+native virtual input mm-screen-keyboard, validation tests, SECURITY note; native not rebuilt here)
-Next action: checkpoint 2, wire `sink` in OnScreenKeyboard to window.api...midi.screenNote and run test:native + a harness record check.
+Last commit: see git log (checkpoint 2 sink-wiring commit)
+Done: 1 (screenNote channel main+preload+native virtual input mm-screen-keyboard, validation tests, SECURITY note; native not rebuilt here); 2a (LowerPanel passes a screenNote sink to OnScreenKeyboard only when the section has a track; noteEventToScreen + test)
+Next action: checkpoint 2b: build:native + test:native via planning/hw.ps1, one harness check that a note on an armed track is recorded and blur leaves no stuck note; hardware-MIDI-lights-keys (litPitches) still unwired; then checkpoint 3.
 Failing: none
 Files in progress (uncommitted): none
 

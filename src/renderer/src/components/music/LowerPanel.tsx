@@ -1,4 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { noteEventToScreen } from '../../../../shared/screenNote'
+import type { NoteSink } from '../../../../shared/music/onScreenKeyboard'
 import type { MusicSection } from '../../../../shared/music/model'
 import { LOWER_LABELS, LOWER_TABS, LOWER_MIN, LOWER_MAX, clampLowerHeight, openFor, setHeight, setTab, toggleOpen, type LowerTab } from '../../../../shared/music/lowerPanel'
 import { getLower, OPEN_LOWER_EVENT, putLower, useLower } from '../../store/lowerPanel'
@@ -38,6 +40,12 @@ export function LowerPanel({ section }: { section: MusicSection }): React.JSX.El
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filePath])
+  // Video-only projects (no music track) never start the audio engine: the keys light up but send nothing.
+  const hasTrack = section.tracks.length > 0
+  const sink = useMemo<NoteSink | null>(() => {
+    if (!hasTrack) return null
+    return (e) => { void Promise.resolve(window.api.audio.midi.screenNote([noteEventToScreen(e)])).catch(() => undefined) }
+  }, [hasTrack])
   const tabId = (t: LowerTab): string => `ui-tab-${t}`
   return (
     <section className="lower-panel" data-testid="lower-panel" data-open={st.open} data-tab={st.tab} style={{ ['--lower-h' as string]: `${st.height}px` }} aria-label="Lower panel">
@@ -92,7 +100,7 @@ export function LowerPanel({ section }: { section: MusicSection }): React.JSX.El
           <DrumEditor section={section} />
         </div>
         <div id="lower-body-keys" role="tabpanel" aria-labelledby={tabId('keys')} hidden={st.tab !== 'keys'}>
-          {st.tab === 'keys' && <OnScreenKeyboard octaves={3} />}
+          {st.tab === 'keys' && <OnScreenKeyboard octaves={3} sink={sink} />}
         </div>
         <div id="lower-body-clip" role="tabpanel" aria-labelledby={tabId('clip')} hidden={st.tab === 'piano' || st.tab === 'drums' || st.tab === 'keys'} data-testid="lower-inspector-host">
           <MusicInspector section={section} />

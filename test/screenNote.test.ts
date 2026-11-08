@@ -1,6 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { SCREEN_KEYBOARD_DEVICE_ID, ScreenNoteLimiter, screenNoteToMessages } from '../src/shared/screenNote'
+import { SCREEN_KEYBOARD_DEVICE_ID, ScreenNoteLimiter, noteEventToScreen, screenNoteToMessages } from '../src/shared/screenNote'
+
+test('keyboard note events map to valid channel payloads', () => {
+  assert.deepEqual(screenNoteToMessages([noteEventToScreen({ kind: 'noteOn', pitch: 60, velocity: 90 })]), [[0x90, 60, 90]])
+  assert.deepEqual(screenNoteToMessages([noteEventToScreen({ kind: 'noteOff', pitch: 60, velocity: 0 })]), [[0x80, 60, 0]])
+})
 
 test('valid events become raw MIDI messages', () => {
   assert.deepEqual(screenNoteToMessages([{ kind: 'on', note: 60, velocity: 100 }]), [[0x90, 60, 100]])
