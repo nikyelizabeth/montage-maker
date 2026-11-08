@@ -147,6 +147,35 @@ export function setDrumStep(raw: DrumPattern, rowId: string, index: number, patc
   return validateDrumPattern(out)
 }
 
+/** DAW-D12b cp3: the keyboard cycle for a step's probability (P) and ratchet (R), and the Shift+arrow velocity step. */
+export const DRUM_PROBABILITY_CYCLE: readonly number[] = [0, 25, 50, 75, 100]
+export const DRUM_VELOCITY_KEY_STEP = 8
+/** The next probability after `p` in the cycle; 100 wraps to 0, and an off-cycle value moves to the next larger step. */
+export function nextDrumProbability(p: number): number {
+  return DRUM_PROBABILITY_CYCLE.find((v) => v > p) ?? 0
+}
+/** 1 -> 2 -> 3 -> 4 -> 1. */
+export function nextDrumRatchet(r: number): number {
+  return r >= DRUM_LIMITS.ratchet ? 1 : r + 1
+}
+/** Velocity moved by one keyboard step, kept inside 1..127. */
+export function stepDrumVelocity(v: number, dir: 1 | -1): number {
+  return Math.max(1, Math.min(DRUM_LIMITS.velocity, v + dir * DRUM_VELOCITY_KEY_STEP))
+}
+export interface DrumCursor { row: number; step: number }
+/** Arrow, Home and End move the step cursor inside the grid; any other key returns null (not handled). */
+export function moveDrumCursor(c: DrumCursor, key: string, rows: number, length: number): DrumCursor | null {
+  switch (key) {
+    case 'ArrowLeft': return { row: c.row, step: Math.max(0, c.step - 1) }
+    case 'ArrowRight': return { row: c.row, step: Math.min(length - 1, c.step + 1) }
+    case 'ArrowUp': return { row: Math.max(0, c.row - 1), step: c.step }
+    case 'ArrowDown': return { row: Math.min(Math.max(0, rows - 1), c.row + 1), step: c.step }
+    case 'Home': return { row: c.row, step: 0 }
+    case 'End': return { row: c.row, step: Math.max(0, length - 1) }
+    default: return null
+  }
+}
+
 /** DAW-D12b cp2: channel 10 (index 9), the General MIDI drum channel. */
 export const DRUM_MIDI_CHANNEL = 9
 

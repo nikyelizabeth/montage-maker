@@ -6,6 +6,7 @@ import * as projectStore from '../../store/project'
 import { Tabs } from '../../ui'
 import { MusicInspector } from './MusicInspector'
 import { PianoRoll } from './PianoRoll'
+import { DrumEditor } from './DrumEditor'
 
 /**
  * DAW-UI-polish cp4: one resizable, collapsible lower panel with tabs over the existing editors (no new editor logic).
@@ -79,7 +80,10 @@ export function LowerPanel({ section }: { section: MusicSection }): React.JSX.El
         <div id="lower-body-piano" role="tabpanel" aria-labelledby={tabId('piano')} hidden={st.tab !== 'piano'}>
           <PianoRoll section={section} />
         </div>
-        <div id="lower-body-clip" role="tabpanel" aria-labelledby={tabId('clip')} hidden={st.tab === 'piano'} data-testid="lower-inspector-host">
+        <div id="lower-body-drums" role="tabpanel" aria-labelledby={tabId('drums')} hidden={st.tab !== 'drums'}>
+          <DrumEditor section={section} />
+        </div>
+        <div id="lower-body-clip" role="tabpanel" aria-labelledby={tabId('clip')} hidden={st.tab === 'piano' || st.tab === 'drums'} data-testid="lower-inspector-host">
           <MusicInspector section={section} />
         </div>
       </div>
