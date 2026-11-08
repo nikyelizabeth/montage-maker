@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-07 by claude)
-Last commit: (see git log) 1.6.8 UX: usePlayheadScrub wired into Arrangement, TransportBar, TimelineView
-Done: CP3 (hook wired; typecheck ok; playheadScrub+uiReachability 8/8)
-Next action: CP4 (LoopRange, In/Out flags, MarkerPin, TrimHandle + bubble, hover scrub line, OverviewStrip Follow/Zoom) each with a unit/DOM test.
+Last commit: (CP4 commit, see git log) 1.6.8 UX: shared LoopRange/InOutFlag/MarkerPin/TrimHandle/HoverLine + OverviewStrip Follow/Zoom
+Done: CP3, CP4 components+tests (ui/TimelineElements.tsx, test/timelineElements.test.tsx 7/7; typecheck ok). Components exist and are exported from ui/index.ts but are NOT yet mounted in Arrangement/TransportBar/TimelineView.
+Next action: CP4b mount them (loop band, In/Out flags, markers, trim handle on selected clip, hover line, Follow/Zoom on OverviewStrip callers), then CP5 (qa:ui shots, side-by-side, help page), CP6 full test+build.
 Failing: none
 Files in progress (uncommitted): none
 

@@ -18,9 +18,14 @@ export interface OverviewStripProps {
   /** Called with the detail-view start (seconds) that centres the clicked time. */
   onScrollTo: (scrollSec: number) => void
   label?: string
+  /** Follow playhead: when set (with onFollowChange) a Follow toggle is shown; the host scrolls the detail view with the playhead. */
+  follow?: boolean
+  onFollowChange?: (follow: boolean) => void
+  /** When set, Zoom out / Zoom in buttons are shown. */
+  onZoom?: (dir: 'in' | 'out') => void
 }
 
-export function OverviewStrip({ blocks, rows, total, scrollSec, viewSec, playheadSec, onScrollTo, label = 'Whole edit overview' }: OverviewStripProps) {
+export function OverviewStrip({ blocks, rows, total, scrollSec, viewSec, playheadSec, onScrollTo, label = 'Whole edit overview', follow, onFollowChange, onZoom }: OverviewStripProps) {
   const el = useRef<HTMLDivElement>(null)
   const [drag, setDrag] = useState(false)
   const rects = overviewBlocks(blocks, total, rows)
@@ -34,6 +39,10 @@ export function OverviewStrip({ blocks, rows, total, scrollSec, viewSec, playhea
   }
 
   return (
+    <>
+    {onFollowChange && (
+      <button type="button" className="tl-overview-toggle" aria-pressed={!!follow} title="Follow the playhead" onClick={() => onFollowChange(!follow)}>Follow</button>
+    )}
     <div
       ref={el}
       className="tl-overview"
@@ -70,5 +79,12 @@ export function OverviewStrip({ blocks, rows, total, scrollSec, viewSec, playhea
       <span className="tl-overview-view" style={{ left: `${box.leftPct}%`, width: `${box.widthPct}%` }} />
       <span className="tl-overview-head" style={{ left: `${head}%` }} />
     </div>
+    {onZoom && (
+      <>
+        <button type="button" className="tl-overview-toggle" aria-label="Zoom out" title="Zoom out" onClick={() => onZoom('out')}>−</button>
+        <button type="button" className="tl-overview-toggle" aria-label="Zoom in" title="Zoom in" onClick={() => onZoom('in')}>+</button>
+      </>
+    )}
+    </>
   )
 }

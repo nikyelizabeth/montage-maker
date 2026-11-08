@@ -719,6 +719,28 @@ button.ui-list-row:disabled {
 @media (prefers-reduced-motion: reduce) { .ph-head { transition: none; } }
 @media (forced-colors: active) { .ph { background: CanvasText; box-shadow: none; outline: var(--border-thin) solid Canvas; } .ph-head { background: CanvasText; } }
 
+/* Shared timeline elements (TimelineElementsV1): loop band, In/Out flags, marker pin, trim handle + bubble, hover line */
+.tl-loop { position: absolute; top: 0; bottom: 0; background: color-mix(in srgb, var(--accent) 14%, transparent); border-inline: var(--border-thin) solid var(--accent); z-index: 5; pointer-events: none; }
+.tl-loop.off { background: transparent; border-style: dashed; opacity: 0.6; }
+.tl-loop-edge { position: absolute; top: 0; width: var(--space-3); height: var(--space-3); border-top: var(--border-thick) solid var(--accent); }
+.tl-loop-edge.start { left: 0; border-left: var(--border-thick) solid var(--accent); }
+.tl-loop-edge.end { right: 0; border-right: var(--border-thick) solid var(--accent); }
+.tl-loop-tag { position: absolute; top: var(--space-1); left: var(--space-3); font-size: var(--font-xs); color: var(--accent); }
+.tl-flag { position: absolute; top: 0; bottom: 0; width: var(--border-thin); background: var(--ok); z-index: 15; pointer-events: none; }
+.tl-flag-label { position: absolute; top: 0; padding: 0 var(--space-2); font-size: var(--font-xs); font-weight: 700; background: var(--ok); color: var(--bg); }
+.tl-flag.in .tl-flag-label { left: 0; border-radius: 0 var(--radius-sm) var(--radius-sm) 0; }
+.tl-flag.out .tl-flag-label { right: 0; border-radius: var(--radius-sm) 0 0 var(--radius-sm); }
+.tl-marker { position: absolute; top: 0; bottom: 0; width: var(--border-thin); background: color-mix(in srgb, var(--warn, var(--accent)) 60%, transparent); z-index: 12; cursor: pointer; outline-offset: var(--space-1); }
+.tl-marker-pin { position: absolute; top: 0; left: 50%; width: var(--space-5); height: var(--space-5); transform: translateX(-50%); background: var(--warn, var(--accent)); clip-path: polygon(0 0, 100% 0, 100% 60%, 50% 100%, 0 60%); }
+.tl-marker.selected .tl-marker-pin { filter: drop-shadow(0 0 var(--space-2) var(--warn, var(--accent))); }
+.tl-marker-label { position: absolute; top: 0; left: var(--space-5); white-space: nowrap; font-size: var(--font-xs); color: var(--text); }
+.tl-trim { position: absolute; top: 0; bottom: 0; width: var(--space-4); margin-left: calc(var(--space-2) * -1); cursor: ew-resize; z-index: 14; touch-action: none; }
+.tl-trim-grip { position: absolute; top: 20%; bottom: 20%; left: 50%; width: var(--border-thick); transform: translateX(-50%); background: var(--accent); border-radius: var(--radius-sm); }
+.tl-trim:hover .tl-trim-grip, .tl-trim.dragging .tl-trim-grip { box-shadow: 0 0 var(--space-3) var(--accent); }
+.tl-trim-bubble { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); margin-bottom: var(--space-2); white-space: nowrap; padding: var(--space-1) var(--space-4); border: var(--border-thin) solid var(--accent); border-radius: var(--radius-sm); background: var(--surface, var(--bg)); color: var(--text); font-family: var(--font-family-counter); font-size: var(--font-xs); pointer-events: none; }
+.tl-hover { position: absolute; top: 0; bottom: 0; width: var(--border-thin); background: color-mix(in srgb, var(--text) 40%, transparent); z-index: 10; pointer-events: none; }
+@media (forced-colors: active) { .tl-loop, .tl-flag, .tl-marker, .tl-hover { border-color: CanvasText; background: CanvasText; } .tl-flag-label, .tl-marker-pin, .tl-trim-grip { background: CanvasText; } }
+
 @media (forced-colors: active) {
   .ui-btn,
   .ui-tab,

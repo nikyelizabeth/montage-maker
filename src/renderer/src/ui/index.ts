@@ -15,6 +15,8 @@ export { Fader, Knob, Combobox, Menu, MenuList, ContextMenu, SplitButton, Toolba
 export type { ComboOption, MenuEntry, ToolbarItem } from './Controls'
 export { Playhead } from './Playhead'
 export type { PlayheadProps } from './Playhead'
+export { LoopRange, InOutFlag, MarkerPin, TrimHandle, HoverLine, trimBubbleText } from './TimelineElements'
+export type { LoopRangeProps, InOutFlagProps, MarkerPinProps, TrimHandleProps, HoverLineProps } from './TimelineElements'
 export { snapTime, rulerSeek, loopAround, nudgeTime, bubbleText } from './timelineLogic'
 export { usePlayheadScrub } from './usePlayheadScrub'
 export type { PlayheadScrub, PlayheadScrubOptions } from './usePlayheadScrub'
