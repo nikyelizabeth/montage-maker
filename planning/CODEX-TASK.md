@@ -1,7 +1,7 @@
-﻿## STATE (updated 2026-11-08 by Claude)
-Last commit: see git log (UX-music-transport-row finish)
-Done: cp1 transport row; harness shot + music.png recomposed; gate ticked; token-coverage fix; typecheck ok; npm test 2863 pass 0 fail; build ok
-Next action: none (task done; arrangement/mixer regions belong to other tasks)
+﻿## STATE (updated 2026-11-08 by claude)
+Last commit: see git log (UX-video-preview-size)
+Done: CP1 CP2 CP3 CP4
+Next action: none, task done; manager sign-off in FIDELITY-GATE pending
 Failing: none
 Files in progress (uncommitted): none
 
@@ -9,20 +9,19 @@ Files in progress (uncommitted): none
 
 Status: done
 Model: sonnet
-Id: UX-music-transport-row
+Id: UX-video-preview-size
 Release: 1.6.8
 Lane: A
-Size: medium
-Depends: 3444d2-UX-music-shell-bar
-Owns: Music Studio components (TransportBar, Arrangement, Mixer, MusicWorkspace, piano roll) + styles.css
-Must-not-touch: native/ audio callback code, export pipeline, project data format
+Size: small
+Depends: none
+Owns: AdvancedView.tsx layout, preview toolbar layout, mixer drawer CSS, keyframe lane default
+Must-not-touch: timeline data model, native/, export, project format
 
 ## Why
-Manager fidelity review 2026-11-07 23:53 PT. Music: planning/reports/fidelity/music.png (app left, Main.png right) â€” FAIL on every region (old two-row toolbar, small transport, empty-looking arrangement with tiny headers, old mixer). Supersedes the remaining checkpoints of UX-fidelity-music-c/d/e; this task owns ONE region.
-Rules: tokens + shared components only (reuse what Video already built: studio bar, panels, OverviewStrip, Playhead, Meter/Fader, Mirage counter); never remove a feature (uiReachability must pass); no fake data (control without a backing feature is hidden, MISSING + task id). Work through ALL checkpoints in this session â€” a large rework is expected and approved; stop early only for a real blocker. If a follow-up is unavoidable, name it <this prefix>a so it runs right after this task. `git add -f` planning files you change.
+Manager review 00:50 PT of planning/reports/fidelity/video-advanced.png: timeline height, one-row toolbar and filmstrip row now match VideoEditor.png. Last gaps are proportions. Finish all in this session; no follow-up file.
 
-## Goal
-Transport row as Main.png: transport buttons (to start, stop, play pink, record red, loop), the Mirage counter BARS|BEATS 043 | 3 | 346 + TIME 01:40.211 (Share Tech Mono ~30 px, studio accent), START/END/LENGTH mini block, 120.00 BPM Â· 4/4 Â· key, edit-mode chips (Grid/Slip/Shuffle) and Smart tool on the right; second line: master spectrum mini meter, LUFS short/integrated/TP readouts (only if loudness metering exists, else MISSING). Loop in/out/off and "fold to scale" move into the loop button menu / More. One row 56 px + a 22 px meter line.
-
-## Finish
-Harness shot at 1440x900, recompose planning/reports/fidelity/music.png (app left, board right), tick the region in planning/roadmap/FIDELITY-GATE.md, typecheck, full npm test, build.
+## Checkpoints
+1. Preview: at 1440x900 with the drawer open the preview frame must be about 46% of window width x 30% height ("Fit" ~30-35%, today 7%). Do it by: moving "T+ / + Add panel / Draw panel" into a small floating toolbar over the preview's top-left (or into the preview header row next to Split/Blade), putting transport + counter + Half/Proxy/zoom in ONE row under the preview, and removing the "Media / Music / Final video" footer labels (move to tooltip / More).
+2. Mixer drawer compact like the board: card height ~56 px (name + dB + M/S on one line, fader + meter on the second), drawer total <= 92 px incl. its bar.
+3. Keyframe lane ("Keyframes Â· clip") collapsed by default to a 16 px header; it expands when the clip has keyframes or the user opens it (remember choice).
+4. Shot + recompose video-advanced.png, gate checklist, typecheck, full npm test, build; git add -f planning files.

@@ -8,11 +8,20 @@ import type { MenuItem } from './Menu'
 import { AutoKeyToggle, Diamond, EASING_PRESETS, EasingPopover, easingName } from './KeyframeControls'
 
 const ROW = 20
-const HEAD = 24
+const HEAD = 16
 const SNAP_PX = 7
 const idOf = (prop: KfProp, t: number): string => `${prop}@${t.toFixed(3)}`
 
-let laneOpen = true
+const OPEN_KEY = 'montage.kfLaneOpen'
+/** The user's own choice ('1' open, '0' collapsed); null = never chosen, so the lane opens only when the item has keyframes. */
+let laneChoice: boolean | null = (() => {
+  try {
+    const v = localStorage.getItem(OPEN_KEY)
+    return v === '1' ? true : v === '0' ? false : null
+  } catch {
+    return null
+  }
+})()
 
 /**
  * The keyframe lane under the Timeline (K2): for the selected clip or piece of music, one row per animated property with a
@@ -23,10 +32,15 @@ export function KeyframeLane({ pps, scrollX, labelW }: { pps: number; scrollX: n
   const s = useKfSubject()
   const engine = useActivePreview()
   const preview = usePreviewState()
-  const [open, setOpenState] = useState(laneOpen)
+  const [choice, setChoice] = useState<boolean | null>(laneChoice)
   const setOpen = (v: boolean): void => {
-    laneOpen = v
-    setOpenState(v)
+    laneChoice = v
+    try {
+      localStorage.setItem(OPEN_KEY, v ? '1' : '0')
+    } catch {
+      /* the choice is then kept for this session only */
+    }
+    setChoice(v)
   }
   const [sel, setSel] = useState<Set<string>>(new Set())
   const [drag, setDrag] = useState<{ delta: number } | null>(null)
@@ -38,6 +52,8 @@ export function KeyframeLane({ pps, scrollX, labelW }: { pps: number; scrollX: n
   const subjectId = s ? `${s.kind}:${s.target.id}` : ''
   const keys = useMemo(() => (s ? allKeys(s) : []), [s])
   const rows = useMemo(() => [...new Set(keys.map((k) => k.prop))], [keys])
+  // Collapsed to a slim header by default; opens by itself when the item has keyframes, unless the user chose otherwise.
+  const open = choice ?? keys.length > 0
   // A different item (or keys that are gone) clears the selection.
   useEffect(() => setSel(new Set()), [subjectId])
   useEffect(() => {

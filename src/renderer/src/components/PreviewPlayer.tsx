@@ -51,6 +51,8 @@ export function counterTimecode(t: number, fps: number): string {
   return `${p(Math.floor(s / 3600))}:${p(Math.floor((s % 3600) / 60))}:${p(s % 60)}:${p(f)}`
 }
 
+/** In Advanced the tools float over the picture (position: absolute), so they take no row height. */
+const toolsInFlow = (w: HTMLElement): boolean => !w.closest('.advanced')
 const typing =(el: EventTarget | null): boolean => {
   const e = el as HTMLElement | null
   return !!e && (e.tagName === 'INPUT' || e.tagName === 'TEXTAREA' || e.tagName === 'SELECT' || e.isContentEditable)
@@ -122,10 +124,10 @@ export function PreviewPlayer({ project, projectKey, focus, onFocus, onPanelSett
     while (scroller && !/(auto|scroll)/.test(getComputedStyle(scroller).overflowY)) scroller = scroller.parentElement
     const measure = (): void => {
       const own = focus || document.fullscreenElement === w
-      const barH = (bar.current?.offsetHeight ?? 32) + (focus || document.fullscreenElement === w ? 0 : (tools.current?.offsetHeight ?? 0) + 6) + 6
+      const barH = (bar.current?.offsetHeight ?? 32) + (focus || document.fullscreenElement === w ? 0 : toolsInFlow(w) ? (tools.current?.offsetHeight ?? 0) + 6 : 0) + 6
       const area = own
         ? { w: v.offsetWidth, h: v.offsetHeight }
-        : { w: w.clientWidth, h: Math.max(80, (scroller ? scroller.clientHeight : window.innerHeight) - barH - 40) }
+        : { w: w.clientWidth, h: Math.max(80, (scroller ? scroller.clientHeight : window.innerHeight) - barH - (toolsInFlow(w) ? 40 : 14)) }
       setAvail((a) => (a && a.w === area.w && a.h === area.h ? a : area))
     }
     measure()
@@ -475,6 +477,7 @@ export function PreviewPlayer({ project, projectKey, focus, onFocus, onPanelSett
             Proxy
           </span>
         )}
+        <span className="preview-corner" role="group" aria-label="Zoom, capture and view">
         <span className="zoom-ctl" role="group" aria-label="Zoom">
           <button className="icon-btn" aria-label="Zoom out" title="Zoom the preview out (-). View only; the export is unaffected." onClick={() => zoomTo(stepZoomSnap(shown, -1, fit))}>
             −
@@ -529,6 +532,7 @@ export function PreviewPlayer({ project, projectKey, focus, onFocus, onPanelSett
         >
           ⛶
         </button>
+        </span>
       </div>
       {panels.card}
       {preparing && (

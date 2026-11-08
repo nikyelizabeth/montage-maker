@@ -7,6 +7,8 @@ interface Props {
   itemCount: number
   /** Off when a surrounding section already lists the notes. */
   showNotes?: boolean
+  /** Advanced: hide the Media / Music / Final video row (the values move to the Preview header tooltip). */
+  compact?: boolean
 }
 
 /** Things about the current montage worth pointing out (music cut off, black panels...). */
@@ -39,11 +41,12 @@ export function montageWarnings(timeline: Timeline, settings: RenderSettings, it
   return montageNotes(timeline, settings, itemCount).filter((n) => !n.startsWith('Every panel is stretched') && !n.endsWith('Music will loop.'))
 }
 
-export function Summary({ timeline, settings, itemCount, showNotes = true }: Props): React.JSX.Element {
+export function Summary({ timeline, settings, itemCount, showNotes = true, compact = false }: Props): React.JSX.Element {
   const { mediaDuration, audioDuration, videoDuration, lanes } = timeline
   return (
     <div className="summary">
-      <div className="stats">
+      {/* compact (Advanced): the three lengths live in the Preview header chip's tooltip, not in a footer row. */}
+      <div className="stats" hidden={compact}>
         <div>
           <label>Media</label>
           <strong>{formatTime(mediaDuration)}</strong>

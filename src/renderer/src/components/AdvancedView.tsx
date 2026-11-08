@@ -180,7 +180,7 @@ export function AdvancedView({ detached, ctx, layout, onLayout, inspector, onIns
   // An open mixer drawer takes its height from the timeline area (the timeline rows scroll), never from the preview.
   // The drawer's own height (bar + compact strips, ~14% of the window like the board) is added on top of the
   // saved timeline height, so opening it never shrinks the timeline rows. Never written back to the layout.
-  const extra = drawerOpen && size.h > 0 ? Math.round(Math.max(96, Math.min(150, size.h * 0.14))) : 0
+  const extra = drawerOpen && size.h > 0 ? 92 : 0
   const tracks = layoutTracks({ width: size.w, height: size.h, saved: { ...live, bottom: live.bottom + extra }, hidden, away })
   const shown = { left: tracks.cols[0], right: tracks.cols[4], bottom: tracks.rows[2] - extra }
   const style = measured
@@ -216,7 +216,10 @@ export function AdvancedView({ detached, ctx, layout, onLayout, inspector, onIns
       <div className="region center">
         <header className="region-head">
           <h2>Preview</h2>
-          <span className="region-chip" title="Output format of this project (change it in Properties → Export)">
+          <span
+            className="region-chip"
+            title={`Output format of this project (change it in Properties → Export). Media ${formatTime(ctx.timeline.mediaDuration)} · Music ${formatTime(ctx.timeline.audioDuration)} · Final video ${formatTime(ctx.timeline.videoDuration)}`}
+          >
             {ctx.project.render.resolution.replace('x', '×')} · {ctx.project.render.fps} fps
           </span>
           {/* Edit tools: run the same registered commands as the menu row and shortcuts (no second implementation). */}
