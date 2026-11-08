@@ -94,6 +94,30 @@ export function readableInk(fill: string): '#000000' | '#ffffff' {
 
 /** Height of the time ruler in pixels (Video canvas and Arrangement ruler row). */
 export const RULER_H = 18
+/** Height of the section strip above the time ruler (only present when the project has named range markers). */
+export const SECTION_H = 12
+
+export interface SectionBand { name: string; color: string; from: number; to: number }
+
+/**
+ * Sections for the strip above the ruler: the named range markers (a marker with an `end` after its start), sorted by
+ * start, clipped to the montage length and trimmed so they never overlap. Plain point markers are not sections.
+ */
+export function sectionBands(markers: readonly { t: number; end?: number; name: string; color: string }[] | undefined, duration: number): SectionBand[] {
+  const out: SectionBand[] = []
+  const len = Number.isFinite(duration) && duration > 0 ? duration : Infinity
+  const ranged = (markers ?? [])
+    .filter((m) => Number.isFinite(m.t) && m.end !== undefined && Number.isFinite(m.end) && m.end > m.t && m.name.trim() !== '')
+    .sort((x, y) => x.t - y.t)
+  for (const m of ranged) {
+    const prev = out[out.length - 1]
+    const from = Math.max(0, m.t, prev ? prev.to : 0)
+    const to = Math.min(len, m.end as number)
+    if (to > from) out.push({ name: m.name.trim(), color: m.color, from, to })
+  }
+  return out
+}
+
 /** Minimum pixel distance between two labelled ruler ticks. */
 export const MIN_TICK_PX = 70
 /** Candidate ruler steps in seconds, smallest to largest. */

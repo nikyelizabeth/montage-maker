@@ -1,7 +1,17 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { contrastRatio, readableInk, clipFillAlpha,kindTrackVar, overviewBlocks, overviewScrollFor, overviewTimeAt, overviewViewBox, MIN_TICK_PX, TICK_STEPS, tickLabel, tickStepFor, trackSlotVar } from '../src/shared/timelineVisuals'
+import { contrastRatio, readableInk, clipFillAlpha,kindTrackVar, overviewBlocks, overviewScrollFor, overviewTimeAt, overviewViewBox, sectionBands, MIN_TICK_PX, TICK_STEPS, tickLabel, tickStepFor, trackSlotVar } from '../src/shared/timelineVisuals'
+
+test('sectionBands: named range markers only, sorted, clipped to the length, never overlapping', () => {
+  const m = (t: number, name: string, end?: number) => ({ t, end, name, color: '#112233' })
+  assert.deepEqual(sectionBands(undefined, 30), [])
+  assert.deepEqual(sectionBands([m(5, 'Point')], 30), [])
+  assert.deepEqual(sectionBands([m(0, '  ', 5)], 30), [])
+  const s = sectionBands([m(10, 'Road', 20), m(0, 'Intro', 10), m(18, 'Coast', 40), m(50, 'Gone', 60)], 30)
+  assert.deepEqual(s.map((b) => [b.name, b.from, b.to]), [['Intro', 0, 10], ['Road', 10, 20], ['Coast', 20, 30]])
+  assert.deepEqual(sectionBands([{ t: NaN, end: 4, name: 'x', color: '#000' }], 30), [])
+})
 
 test('tickStepFor picks the smallest step with enough pixels between ticks', () => {
   assert.equal(tickStepFor(100), 1) // 1 s * 100 px >= 70

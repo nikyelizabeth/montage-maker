@@ -30,7 +30,7 @@ import { addTitle, duplicateTextById, editTextFields, focusTextItem, getTextItem
 import { overrideOccurrence } from '../../../shared/montage/text'
 import type { TextScript } from '../../../shared/montage/model'
 import { formatTime, type Timeline } from '../../../shared/timeline'
-import { clipFillAlpha, kindTrackVar, readableInk, RULER_H, TRACK_BAND_W, tickLabel, tickStepFor, trackSlotVar } from '../../../shared/timelineVisuals'
+import { clipFillAlpha, kindTrackVar, readableInk, RULER_H, SECTION_H, sectionBands, TRACK_BAND_W, tickLabel, tickStepFor, trackSlotVar } from '../../../shared/timelineVisuals'
 import { CUT, FILTER_LABELS, type FilterName, type MediaItem, type Project, type RenderSettings, type TransitionKind } from '../../../shared/types'
 import { useActivePreview, usePreviewState } from '../preview/active'
 import { TransportBar } from './TransportBar'
@@ -463,7 +463,11 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   /** Selected background layer (its label is highlighted; the Properties card shows it). */
   const bgLayerSel = useBgLayerSel()
   // Backgrounds group: header, then a row per layer (open) or one summary strip (folded).
-  const bgHdrY = RULER_H + (showScenes ? SCENE_H : 0)
+  // Section strip (named range markers) above the time ruler; the ruler grows by its height only when sections exist.
+  const sections = useMemo(() => sectionBands(a.markers, a.duration), [a.markers, a.duration])
+  const secH = sections.length ? SECTION_H : 0
+  const rulerH = RULER_H + secH
+  const bgHdrY = rulerH + (showScenes ? SCENE_H : 0)
   const bgY = bgHdrY + GROUP_HEADER_H
   const bgBodyH = bgOpen ? bgRowTops.total : GROUP_SUMMARY_H
   // Panels group header (arrow, name, count) sits under the backgrounds group; `headerH` is where the rows start.
@@ -1013,10 +1017,33 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       const x = Math.round(X(t)) + 0.5
       if (x < LABEL_W - 1) continue
       c.beginPath()
-      c.moveTo(x, RULER_H - 5)
-      c.lineTo(x, RULER_H)
+      c.moveTo(x, rulerH - 5)
+      c.lineTo(x, rulerH)
       c.stroke()
-      c.fillText(tickLabel(t, step), x + 3, RULER_H / 2 - 1)
+      c.fillText(tickLabel(t, step), x + 3, secH + RULER_H / 2 - 1)
+    }
+    // Section strip: one band per named range marker (Intro / Road / Coast), name inside when it fits.
+    if (secH) {
+      c.font = '9px system-ui, sans-serif'
+      for (const s of sections) {
+        if (s.to < t0 || s.from > t1) continue
+        const x0 = Math.max(LABEL_W, X(s.from))
+        const x1 = Math.min(g.w, X(s.to))
+        if (x1 <= x0) continue
+        c.globalAlpha = 0.55
+        c.fillStyle = s.color
+        c.fillRect(x0, 1, Math.max(1, x1 - x0 - 1), secH - 2)
+        c.globalAlpha = 1
+        c.fillStyle = readableInk(s.color)
+        c.save()
+        c.beginPath()
+        c.rect(x0, 0, x1 - x0, secH)
+        c.clip()
+        c.fillText(s.name, x0 + 4, secH / 2)
+        c.restore()
+      }
+      c.font = '10px system-ui, sans-serif'
+      c.fillStyle = col.muted
     }
     // Markers (K10): a flag on the ruler (a bar for a range) and a thin line down the picture rows; the dragged one follows the pointer.
     c.save()
@@ -1032,32 +1059,32 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       c.fillStyle = m.color
       if (me !== undefined) {
         c.globalAlpha = 0.45
-        c.fillRect(x, RULER_H - 4, Math.max(2, (me - mt) * pps), 4)
+        c.fillRect(x, rulerH - 4, Math.max(2, (me - mt) * pps), 4)
         c.globalAlpha = 1
       }
       c.beginPath()
-      c.moveTo(x - 4, RULER_H - 9)
-      c.lineTo(x + 4, RULER_H - 9)
-      c.lineTo(x, RULER_H)
+      c.moveTo(x - 4, rulerH - 9)
+      c.lineTo(x + 4, rulerH - 9)
+      c.lineTo(x, rulerH)
       c.closePath()
       c.fill()
       c.globalAlpha = dragged ? 0.9 : 0.35
-      c.fillRect(Math.round(x) - 0.5, RULER_H, 1, g.h - RULER_H)
+      c.fillRect(Math.round(x) - 0.5, rulerH, 1, g.h - rulerH)
       c.globalAlpha = 1
       if (m.name && pps * 1 > 40) {
         c.font = '9px system-ui, sans-serif'
         const w = Math.min(90, c.measureText(m.name).width + 4)
         c.fillStyle = col.panel
-        c.fillRect(x + 5, 1, w, 9)
+        c.fillRect(x + 5, secH + 1, w, 9)
         c.fillStyle = m.color
-        c.fillText(fitText(c, m.name, 86), x + 7, 6)
+        c.fillText(fitText(c, m.name, 86), x + 7, secH + 6)
         c.font = '10px system-ui, sans-serif'
       }
     }
     c.restore()
     // Scene row
     if (showScenes) {
-      const y = RULER_H
+      const y = rulerH
       for (let i = 0; i < a.scenes.length; i++) {
         const s = a.scenes[i]
         if (s.start + s.duration < t0 || s.start > t1) continue
@@ -1090,7 +1117,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     c.fillStyle = col.panel
     c.fillRect(0, 0, LABEL_W, headerH)
     c.fillStyle = col.muted
-    if (showScenes) c.fillText(roll ? 'Scenes ⇄' : 'Scenes', 6, RULER_H + SCENE_H / 2)
+    if (showScenes) c.fillText(roll ? 'Scenes ⇄' : 'Scenes', 6, rulerH + SCENE_H / 2)
     // Backgrounds group header (arrow, name, count, menu) and, open, a label per layer: eye, lock, name and opacity.
     c.fillStyle = col.panel2
     c.fillRect(0, bgHdrY, g.w, GROUP_HEADER_H - 1)
@@ -2630,7 +2657,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       }
       selectMusic(null)
     }
-    if (y < RULER_H && x > LABEL_W) {
+    if (y < rulerH && x > LABEL_W) {
       const mk = markerAt(x)
       if (mk) {
         el.setPointerCapture(e.pointerId)
@@ -2638,7 +2665,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
         return
       }
     }
-    if (y < RULER_H || (inMusic(y) && x > LABEL_W)) {
+    if (y < rulerH || (inMusic(y) && x > LABEL_W)) {
       drag.current = { kind: 'scrub' }
       el.setPointerCapture(e.pointerId)
       seek(timeAt(x))
@@ -2823,7 +2850,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   }
 
   const joinNear = (x: number, y: number, r: number): JoinMark | null => {
-    const row = r >= 0 ? r : showScenes && y >= RULER_H && y < bgHdrY ? -1 : null
+    const row = r >= 0 ? r : showScenes && y >= rulerH && y < bgHdrY ? -1 : null
     if (row === null) return null
     let best: JoinMark | null = null
     let dist = 6
@@ -2844,7 +2871,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     let tip = ''
     const r = rowAt(y)
     const join = x > LABEL_W ? joinNear(x, y, r) : null
-    if (y < RULER_H) {
+    if (y < rulerH) {
       const mk = x > LABEL_W ? markerAt(x) : null
       cursor = mk ? 'grab' : 'col-resize'
       tip = mk ? `Marker${mk.name ? ` “${mk.name}”` : ''} at ${markerTime(mk.t)}${mk.note ? ` · ${mk.note}` : ''}. Click to jump${editable ? ', drag to move, right-click to edit' : ''}.` : 'Click or drag to move the playhead'
@@ -3158,7 +3185,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     const at = { x: e.clientX, y: e.clientY }
     const ask = (heading: string, value: string, placeholder: string, hint: string, onApply: (text: string) => void): void =>
       setPrompt({ ...at, heading, value, placeholder, hint, onApply })
-    if (y < RULER_H && x > LABEL_W) return markerMenu(markerAt(x), timeAt(x), at, ask)
+    if (y < rulerH && x > LABEL_W) return markerMenu(markerAt(x), timeAt(x), at, ask)
     if (inTexts(y)) return textMenu(x, y, at, ask)
     if (inMusic(y) && x > LABEL_W) {
       const hit = musicAt(x)
@@ -3238,7 +3265,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     if (x < LABEL_W) return
     if (inBg(y)) return bgMenu(x, y, at)
     // The scene strip (Advanced): add a scene next to the one under the pointer, or remove an inserted one.
-    if (showScenes && y >= RULER_H && y < bgHdrY) {
+    if (showScenes && y >= rulerH && y < bgHdrY) {
       const t = timeAt(x)
       const found = a.scenes.findIndex((s) => t >= s.start && t < s.start + s.duration)
       const idx = found >= 0 ? found : a.scenes.length - 1
