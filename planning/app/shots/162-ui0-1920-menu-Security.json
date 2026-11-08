@@ -1,0 +1,26 @@
+[
+ {
+  "t": "Lock nowCtrl+L",
+  "dis": false
+ },
+ {
+  "t": "Security…",
+  "dis": false
+ },
+ {
+  "t": "Profile…",
+  "dis": false
+ },
+ {
+  "t": "Sign out…",
+  "dis": false
+ },
+ {
+  "t": "Protect with password…",
+  "dis": false
+ },
+ {
+  "t": "Collect external sources…",
+  "dis": false
+ }
+]

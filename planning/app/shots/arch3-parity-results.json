@@ -1,0 +1,167 @@
+[
+ {
+  "name": "fresh instance",
+  "pass": true,
+  "detail": "ok"
+ },
+ {
+  "name": "P1 photos + empty panel, whole frame",
+  "pass": true,
+  "detail": {
+   "t": 1.0166666666666666,
+   "mean": 1.39,
+   "max": 9,
+   "over8": 8
+  }
+ },
+ {
+  "name": "P2 overlap region",
+  "pass": true,
+  "detail": {
+   "t": 1.0166666666666666,
+   "mean": 0.997,
+   "max": 1,
+   "over8": 0
+  }
+ },
+ {
+  "name": "P3 sepia + opacity 0.6, whole frame",
+  "pass": true,
+  "detail": {
+   "t": 1.0166666666666666,
+   "mean": 0.748,
+   "max": 114,
+   "over8": 2866
+  }
+ },
+ {
+  "name": "P4 video clip frame at 1.0 s, whole frame (same frame number)",
+  "pass": true,
+  "detail": {
+   "t": 1.0166666666666666,
+   "mean": 1.988,
+   "max": 124,
+   "over8": 156241,
+   "mediaInfo": {
+    "width": 640,
+    "height": 360,
+    "naturalDuration": 3
+   }
+  }
+ },
+ {
+  "name": "P4b same export grabbed one frame late (information: the old harness grab)",
+  "pass": false,
+  "detail": {
+   "t": 1.0166666666666666,
+   "mean": 5.067,
+   "max": 255,
+   "over8": 215150
+  }
+ },
+ {
+  "name": "VOR look.colorBoost",
+  "pass": true,
+  "detail": {
+   "t": 1.0166666666666666,
+   "mean": 1.822,
+   "max": 8,
+   "over8": 0
+  }
+ },
+ {
+  "name": "VOR look.contrastSharpen",
+  "pass": false,
+  "detail": {
+   "t": 1.0166666666666666,
+   "mean": 3.906,
+   "max": 8,
+   "over8": 0
+  }
+ },
+ {
+  "name": "VOR look.invert",
+  "pass": true,
+  "detail": {
+   "t": 1.0166666666666666,
+   "mean": 1.835,
+   "max": 6,
+   "over8": 0
+  }
+ },
+ {
+  "name": "VOR look.vignette",
+  "pass": true,
+  "detail": {
+   "t": 1.0166666666666666,
+   "mean": 1.049,
+   "max": 9,
+   "over8": 28
+  }
+ },
+ {
+  "name": "VOR look.bwContrast",
+  "pass": true,
+  "detail": {
+   "t": 1.0166666666666666,
+   "mean": 1.894,
+   "max": 210,
+   "over8": 4320
+  }
+ },
+ {
+  "name": "VOR look.warm",
+  "pass": true,
+  "detail": {
+   "t": 1.0166666666666666,
+   "mean": 2.063,
+   "max": 203,
+   "over8": 7200
+  }
+ },
+ {
+  "name": "VOR look.cool",
+  "pass": true,
+  "detail": {
+   "t": 1.0166666666666666,
+   "mean": 1.819,
+   "max": 201,
+   "over8": 7232
+  }
+ },
+ {
+  "name": "VOR look.chromatic",
+  "pass": true,
+  "detail": {
+   "t": 1.0166666666666666,
+   "mean": 1.028,
+   "max": 200,
+   "over8": 7200
+  }
+ },
+ {
+  "name": "VOR fixtures still needing harness support (information)",
+  "pass": true,
+  "detail": {
+   "count": 16,
+   "ids": [
+    "blend.screen",
+    "blend.multiply",
+    "blend.add",
+    "blend.overlay",
+    "transform.affine",
+    "geometry.crop",
+    "transition.dissolve",
+    "transition.fade",
+    "transition.spiral",
+    "transition.pulseZoom",
+    "transition.radialWipe",
+    "transition.breathe",
+    "transition.tunnel",
+    "transition.lumaWipe",
+    "transition.lumaWipeInverse",
+    "text.render"
+   ]
+  }
+ }
+]

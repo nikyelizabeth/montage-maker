@@ -1,0 +1,106 @@
+{
+  "results": [
+    {
+      "name": "lock configured",
+      "pass": true
+    },
+    {
+      "name": "profile encryption enabled",
+      "pass": true
+    },
+    {
+      "name": "real native test-hook capture starts",
+      "pass": true,
+      "detail": {
+        "ok": true,
+        "status": {
+          "recording": true,
+          "deviceInputs": 2,
+          "samplePosition": 0,
+          "startPosition": 0,
+          "recPosition": 0,
+          "recOrigin": 0,
+          "loopCycle": 0,
+          "sinkDroppedFrames": 0,
+          "tracks": [
+            {
+              "armed": true,
+              "gain": 1,
+              "monitor": "off",
+              "peak": 0,
+              "clipped": false,
+              "clippedSamples": 0,
+              "recordedFrames": 0,
+              "lostFrames": 0
+            }
+          ],
+          "armed": 1
+        }
+      }
+    },
+    {
+      "name": "locked state reached",
+      "pass": true
+    },
+    {
+      "name": "recoverable takes are inaccessible while locked",
+      "pass": true
+    },
+    {
+      "name": "unlock succeeds",
+      "pass": true
+    },
+    {
+      "name": "entire one-second stereo backlog is recoverable after lock",
+      "pass": true,
+      "detail": {
+        "ok": true,
+        "takes": [
+          {
+            "id": "9ad96dcb7086c6b54f6e5a96283004e6",
+            "createdAt": 1793998592275,
+            "seconds": 1,
+            "tracks": [
+              {
+                "frames": 48000,
+                "damaged": false
+              }
+            ],
+            "problems": [],
+            "locked": false,
+            "placementPending": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "capture does not restart after unlock",
+      "pass": true,
+      "detail": {
+        "ok": true,
+        "status": {
+          "recording": false,
+          "deviceInputs": 2,
+          "samplePosition": 0,
+          "startPosition": 0,
+          "recPosition": 0,
+          "recOrigin": 0,
+          "loopCycle": 0,
+          "sinkDroppedFrames": 0,
+          "tracks": []
+        }
+      }
+    },
+    {
+      "name": "recovery action appears after unlock without restarting the app",
+      "pass": true
+    },
+    {
+      "name": "no native plaintext sample block in isolated profile files after process exit releases browser locks",
+      "pass": true,
+      "detail": {
+        "files": 77
+      }
+    }
+  ]
+}

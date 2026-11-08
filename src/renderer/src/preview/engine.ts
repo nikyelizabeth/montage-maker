@@ -827,7 +827,7 @@ export class PreviewEngine {
   private renderPicture(F: number, frac: number, playing: boolean): boolean {
     const p = this.project!
     const fps = p.render.fps
-    const background = p.render.background ?? '#000000'
+    const background = p.render.background ?? '#000000' // design-check-allow: default of saved project data
     const at = sceneAtFrame(p.arrangement, F, fps)
     this.bg.begin()
     try {

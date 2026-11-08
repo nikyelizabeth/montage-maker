@@ -1,0 +1,9 @@
+Task: F6c-inapp-browser-webp · Result: blocked (copy of planning/REPORT.md; see that file for the full text)
+
+Summary:
+- One real bug, not fixed: Preview shows the transparent area of animated transparent GIF (white) and animated alpha WebP (black) panels; the export shows the cell background. Cause: `MediaItem.alpha` is only set for overlay layers or at export time (`withSeeThrough`, src/main/render.ts:789); panel GIF/WebP gets the flattened H.264 proxy in the Preview (src/renderer/src/preview/engine.ts ~l.157, 272). Needs a design (senior-engineer): alpha flag at scan, alpha-proxy URL for panel clips, legacy projects. Evidence: planning/app/shots/h1-f6c-cpu-0.8-preview.png vs h1-f6c-cpu-0.8-export.png. Mean abs diff about 29 (WebP) and about 81 (GIF) vs 1-3 for every other panel type.
+- "auto" encoder picked NVIDIA NVENC (RTX 4080) for clips and final encode; forced CPU used x264.
+- Passed: every Browser right-click item (via the testMenu hook, main window and pop-out), Extract & Convert dialog (front, focused, asks the format, controls reachable, Esc restores the page), every format produced a playable file (main window; pop-out identical outputs were deduped in the Library), three Browser windows, workspace tab switch worst 47 ms, windows and their pages restore after a clean restart, still WebP / animated WebP / still GIF / animated GIF / still transparent GIF match Preview vs export on CPU and auto.
+- Not verified in-app: locked Browser window titles (no lock in a fresh instance; unit test covers it), real native right-click.
+- Full `npm test`: 1524 tests, 1523 pass, 0 fail, 1 skipped. No source change and nothing to commit (all changes under gitignored planning/).
+- New checks and helper: planning/app/checks/f6c-bx.mjs, f6c-win.mjs, f6c-wx.mjs; lib/fresh.mjs gained makeLibrary, evOn, shotOf, targets, restart({graceful}).

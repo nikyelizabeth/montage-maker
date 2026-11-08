@@ -9,6 +9,7 @@
 // The old clips' sources stay in the project (undo restores everything; the source list is pruned only by the user).
 import type { MusicClip, MusicCommand, MusicSection, MusicTrack } from './model'
 import type { MusicSource } from './sources'
+import { readEnvelope } from './clipEnvelope'
 import type { InstrumentScore } from './instrumentScore'
 
 export type DerivedOp = 'reverse' | 'consolidate' | 'bounce'
@@ -59,12 +60,17 @@ export function planDerived(section: MusicSection, op: DerivedOp, clipIds: reado
   const lengthSamples = endSample - startSample
   if (op === 'reverse' && lengthSamples > MAX_REVERSE_SECONDS * section.sampleRate) return fail(`Clips longer than ${MAX_REVERSE_SECONDS / 60} minutes cannot be reversed. Split the clip first.`)
   const neutral = op !== 'bounce'
-  const clips: MusicClip[] = picked.map((c) => (op === 'reverse' ? { ...c, gainDb: 0, fadeIn: 0, fadeOut: 0 } : { ...c }))
+  // A reversed clip is rendered without its gain, fades and gain envelope (they are applied again at playback, mirrored).
+  const clips: MusicClip[] = picked.map((c) => {
+    if (op !== 'reverse') return { ...c }
+    const { gainEnv: _env, ...plain } = c
+    return { ...plain, gainDb: 0, fadeIn: 0, fadeOut: 0 }
+  })
   const rt: MusicTrack = neutral
     ? { id: track.id, type: 'audio', name: track.name, gainDb: 0, pan: 0, mute: false, solo: false, clips }
     : { id: track.id, type: 'audio', name: track.name, gainDb: track.gainDb, pan: track.pan, mute: false, solo: false, invert: track.invert, ...(track.inserts ? { inserts: track.inserts } : {}), clips }
   const { loop: _l, punch: _p, takes: _t, takeLanes: _tl, comps: _c, ...rest } = section
-  const rs: MusicSection = { ...rest, tracks: [rt], master: { gainDb: 0 }, markers: [] }
+  const rs: MusicSection = { ...rest, tracks: [rt], master: { gainDb: 0, ...(!neutral && typeof section.master.panLawDb === 'number' ? { panLawDb: section.master.panLawDb } : {}) }, markers: [] }
   const label = op === 'reverse' ? 'Reversed' : op === 'consolidate' ? 'Consolidated' : 'Bounce'
   return { ok: true, plan: { op, renderSection: rs, startSample, lengthSamples, trackId: track.id, clipIds: ids, name: `${label} ${track.name}`.slice(0, 200) } }
 }
@@ -92,10 +98,14 @@ export function derivedCommands(section: MusicSection, plan: DerivedPlan, made: 
     return { op: 'batch', label: plan.muteTrackId ? 'Freeze track' : 'Bounce', commands }
   }
   for (const id of plan.clipIds) commands.push({ op: 'removeClip', id })
+  // MX-3: a lone clip that fills the reversed range keeps its gain envelope, mirrored in time; otherwise there is no envelope.
+  const env = old.length === 1 && first.length === length ? readEnvelope(first.gainEnv, first.length) : undefined
+  const mirrored = env ? [...env].reverse().map((p) => ({ at: length - p.at, db: p.db })) : undefined
   const clip = plan.op === 'reverse'
     ? { id: made.clipId, media, sourceStart: 0, length, start: plan.startSample, anchor: first!.anchor, gainDb: first!.gainDb, fadeIn: first!.fadeOut, fadeOut: first!.fadeIn }
     : { id: made.clipId, media, sourceStart: 0, length, start: plan.startSample, anchor: 'absolute' as const }
   commands.push({ op: 'addClip', trackId: plan.trackId, source: made.source, clip })
+  if (plan.op === 'reverse' && mirrored) commands.push({ op: 'setClipEnvelope', id: made.clipId, points: mirrored })
   return { op: 'batch', label: plan.op === 'reverse' ? 'Reverse clip' : 'Consolidate clips', commands }
 }
 

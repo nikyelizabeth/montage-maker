@@ -39,7 +39,7 @@ export function sceneDraft(p: Project, kind: SceneKind = 'card'): SceneDraft {
     kind,
     before: kind === 'intro' ? intro : kind === 'card' ? 0 : scenes.length,
     duration: tpl?.duration ?? 3,
-    color: kind === 'empty' ? (p.render.background ?? '#000000') : '#000000',
+    color: kind === 'empty' ? (p.render.background ?? '#000000') : '#000000', // design-check-allow: scene fill saved in project data
     text: tpl?.text ?? '',
     grid: -1
   }

@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { accentColors, DEFAULT_APPEARANCE, effectiveAppearance, resolveTheme, type Appearance, type ResolvedTheme } from '../../shared/appearance'
+import { accentColors, DEFAULT_APPEARANCE, effectiveAppearance, resolveSkin, resolveTheme, skinBase, type Appearance, type ResolvedTheme } from '../../shared/appearance'
 
 /**
  * Applies the appearance to this window's <html> element (UI-1). Every window (editor, pop-outs, monitors) calls
@@ -16,9 +16,22 @@ export const resolvedTheme = (): ResolvedTheme => resolveTheme(current.theme, mq
 /** Writes data-theme, data-accent and (for a custom accent) the accent variables. */
 export function applyAppearance(a: Appearance, root: HTMLElement = document.documentElement): ResolvedTheme {
   current = a
-  const theme = resolveTheme(a.theme, mq()?.matches ?? true)
+  const skin = resolveSkin(a.theme, mq()?.matches ?? true)
+  const theme = skinBase(skin)
   root.dataset['theme'] = theme
+  root.dataset['skin'] = skin
   root.dataset['accent'] = a.custom ? 'custom' : a.accent
+  root.dataset['daw'] = a.daw ?? 'mirage'
+  // Accessibility: absent reduceMotion follows Windows (the CSS media query); explicit true/false overrides it.
+  if (a.reduceMotion === undefined) delete root.dataset['reduceMotion']
+  else root.dataset['reduceMotion'] = String(a.reduceMotion)
+  if (a.colorBlindTracks) root.dataset['colorBlind'] = 'true'
+  else delete root.dataset['colorBlind']
+  if (a.highContrast) root.dataset['contrast'] = 'high'
+  else delete root.dataset['contrast']
+  if (a.plainCounter) root.dataset['counter'] = 'plain'
+  else delete root.dataset['counter']
+  root.style.zoom = a.uiScale ? String(a.uiScale / 100) : ''
   for (const v of ['--accent', '--accent-2', '--accent-fg']) root.style.removeProperty(v)
   if (a.custom) {
     const c = accentColors(a, theme)
@@ -45,7 +58,7 @@ export function startAppearance(): void {
  */
 export function useAppearance(stored: unknown, readable: boolean): void {
   const a = effectiveAppearance(stored, readable)
-  const key = `${a.theme}|${a.accent}|${a.custom ?? ''}`
+  const key = `${a.theme}|${a.accent}|${a.custom ?? ''}|${a.daw ?? ''}|${a.reduceMotion ?? ''}|${a.uiScale ?? ''}|${a.colorBlindTracks ?? ''}|${a.highContrast ?? ''}|${a.plainCounter ?? ''}`
   useEffect(() => {
     startAppearance()
     applyAppearance(a)

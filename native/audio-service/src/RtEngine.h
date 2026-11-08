@@ -46,7 +46,9 @@ constexpr int kMaxBlock = 4096;
 constexpr int kCrossfadeSamples = 128; // graph swap rule: linear crossfade old -> new over exactly this many samples
 constexpr int kSlewSamples = 256;      // gain/pan changes glide at 1/256 per sample (no zipper noise, block independent)
 constexpr int64_t kMaxSample = (int64_t) 1 << 40;
+constexpr int64_t kMaxCountIn = (int64_t) 1 << 27; // how far before timeline 0 the transport/clicks may reach (count-in)
 constexpr float kMaxGain = 4.0f;       // +12 dB
+constexpr float kMaxTrim = 15.9f;      // +24 dB (MX-1b2 input trim, linear)
 
 enum class Source : uint8_t { Sine, Click, Dc, Audio };
 
@@ -69,6 +71,17 @@ struct ClipBuf
     int64_t pages = 0;
     std::atomic<int64_t> length { 0 }; // frames playable: capacity until endClip gives the real decoded length
     bool pageReady (int64_t page) const { return ready[(size_t) page].load (std::memory_order_acquire) != 0; }
+    ClipBuf() = default;
+    ClipBuf (const ClipBuf&) = delete;
+    ClipBuf& operator= (const ClipBuf&) = delete;
+    // DAW-D10: decoded (possibly protected) audio must not outlive its last reference in freed heap memory.
+    // Volatile writes so the compiler cannot drop the zero-fill as a dead store.
+    void wipe() noexcept
+    {
+        volatile float* p = data.data();
+        for (size_t i = 0, n = data.size(); i < n; ++i) p[i] = 0.0f;
+    }
+    ~ClipBuf() { wipe(); }
 };
 
 struct Clip
@@ -86,7 +99,25 @@ struct Clip
     int64_t fadeIn = 0, fadeOut = 0; // frames
     bool fadeInEqualPower = false, fadeOutEqualPower = false;
     float clipGain = 1.0f;
+    // MX-3 clip gain envelope: envCount points (frame inside the clip, linear gain), ascending frames; 0 = none (unity).
+    static constexpr int kMaxEnv = 64;
+    int envCount = 0;
+    int64_t envAt[kMaxEnv] = {};
+    float envGain[kMaxEnv] = {};
 };
+
+// Envelope rule (shared with src/shared/music/clipEnvelope.ts): linear interpolation of the linear gain between points;
+// the first value holds before the first point, the last after the last. `seg` is a cursor that only moves forward while k
+// increases (the audio thread calls this per frame without searching from the start); pass 0 at the first frame.
+inline float envelopeGain (const Clip& c, int64_t k, int& seg)
+{
+    if (c.envCount <= 0) return 1.0f;
+    if (k <= c.envAt[0]) return c.envGain[0];
+    while (seg + 1 < c.envCount && k >= c.envAt[seg + 1]) ++seg;
+    if (seg + 1 >= c.envCount) return c.envGain[c.envCount - 1];
+    const double a = c.envGain[seg], b = c.envGain[seg + 1];
+    return (float) (a + (b - a) * (double) (k - c.envAt[seg]) / (double) (c.envAt[seg + 1] - c.envAt[seg]));
+}
 
 // Fade rule (DAW-B7b), k = frame index inside the clip (0 = first), len = clip length:
 //   fade in  (k < fadeIn):  w = k / fadeIn                  linear;  sin(w * pi/2)  equal power
@@ -247,18 +278,57 @@ struct Track
 };
 
 // Immutable once handed to the engine.
+// MU-7b metronome click: level 0 accent, 1 beat, 2 subdivision. `sample` is a timeline sample; the list is sorted.
+struct ClickEvt { int64_t sample = 0; uint8_t level = 1; };
+constexpr double kClickSeconds = 0.025;
+constexpr size_t kMaxClickEvents = 100000;
+
 struct Graph
 {
     uint32_t gen = 0;
+    std::vector<ClickEvt> clicks; // immutable with the graph
+    float clickGain = 0.5f;
+    uint8_t panLaw = 1; // MX-4: index into the pan law table (see panGains); immutable with the graph, so live and offline agree
     std::vector<Track> tracks;
     std::atomic<bool> applied { false }; // set by the audio thread after the graph became current
 };
 
 struct ParamSlot
 {
-    std::atomic<float> gain { 1.0f }, pan { 0.0f };
+    std::atomic<float> gain { 1.0f }, pan { 0.0f }, trim { 1.0f }; // trim: linear input gain before the inserts (MX-1b2)
     std::atomic<bool> mute { false }, solo { false };
     std::atomic<bool> snap { true }; // new tenant: the smoothed state jumps to the target instead of gliding
+    // MX-1 cp1 meters: one record per block (post-fader peak, sum of squares, frames) in a single-producer single-consumer ring.
+    // The audio thread only writes a record and advances `mHead`; the control thread drains the ring, so a reading is always the
+    // exact aggregate of whole blocks (no torn sums/frames, no lost peak). If the control thread stalls for the whole ring the
+    // newest record is dropped and counted in `meterDrops`.
+    static constexpr uint32_t kMeterRing = 256; // blocks per track (power of two)
+    struct MeterRec { float pl, pr; double sl, sr; uint32_t frames; };
+    std::unique_ptr<MeterRec[]> mRing { new MeterRec[kMeterRing]() }; // allocated at construction, never on the audio thread
+    std::atomic<uint32_t> mHead { 0 }, mTail { 0 };
+    std::atomic<uint64_t> meterDrops { 0 };
+};
+
+// What one block of one track contributed after its fader (accumulated locally, published once per block).
+struct MeterAcc
+{
+    float pl = 0.0f, pr = 0.0f;
+    double sl = 0.0, sr = 0.0;
+    void add (double l, double r)
+    {
+        const float al = (float) std::fabs (l), ar = (float) std::fabs (r);
+        if (al > pl) pl = al;
+        if (ar > pr) pr = ar;
+        sl += l * l;
+        sr += r * r;
+    }
+};
+
+struct MeterReading
+{
+    float peakL = 0.0f, peakR = 0.0f;
+    double rmsL = 0.0, rmsR = 0.0;
+    uint64_t frames = 0;
 };
 
 enum class CmdType : uint8_t { Play, Stop, Locate, Loop, Swap };
@@ -276,6 +346,7 @@ struct Stats
 {
     uint64_t blocks = 0, lateCommands = 0, overruns = 0, swaps = 0;
     uint64_t missingFrames = 0; // clip frames that played as silence because their audio was not (or no longer) there
+    uint64_t nodeFaults = 0, outputFaults = 0; // MX-0 cp5: nodes muted for bad output / blocks whose output had to be sanitised
     uint64_t sourceFailures = 0; // dormant source failure/rate/nonfinite segments, not a service protocol field
     double cpuAvg = 0.0;  // busy time / available time since the previous stats() call
     double cpuPeak = 0.0; // worst single callback since the previous stats() call
@@ -324,11 +395,21 @@ private:
     std::atomic<bool> play { false };
 };
 
-inline void panGains (float pan, float& l, float& r)
+// MX-4 project pan law (index: 0 = 0 dB, 1 = -3 dB, 2 = -4.5 dB, 3 = -6 dB; 1 is the default and the pre-MX-4 behaviour,
+// bit-exact). With u = (pan + 1) / 2: -3 dB constant power cos/sin (centre 0.7071); -6 dB linear (1-u, u; centre 0.5);
+// -4.5 dB the geometric mean of those two; 0 dB constant power scaled by sqrt(2) (centre 1, hard sides +3 dB).
+constexpr uint8_t kPanLawDefault = 1;
+constexpr uint8_t kPanLawCount = 4;
+inline void panGains (float pan, float& l, float& r, uint8_t law = kPanLawDefault)
 {
-    const double a = ((double) pan + 1.0) * 0.78539816339744830962; // pi/4: constant power, centre = 0.7071 each
-    l = (float) std::cos (a);
-    r = (float) std::sin (a);
+    const double u = ((double) pan + 1.0) * 0.5;
+    const double a = u * 1.5707963267948966; // pi/2: constant power, centre = 0.7071 each
+    double gl = std::cos (a), gr = std::sin (a);
+    if (law == 0) { gl *= 1.4142135623730951; gr *= 1.4142135623730951; }
+    else if (law == 2) { gl = std::sqrt (gl * (1.0 - u)); gr = std::sqrt (gr * u); }
+    else if (law == 3) { gl = 1.0 - u; gr = u; }
+    l = (float) gl;
+    r = (float) gr;
 }
 
 class Engine
@@ -342,13 +423,15 @@ public:
             sourceScratch.assign ((size_t) kMaxTracks * 2 * kMaxBlock, 0.0f);
         }
         scratchMono.assign (kMaxBlock, 0.0f);
-        scratchL.assign (kMaxBlock, 0.0f);
-        scratchR.assign (kMaxBlock, 0.0f);
+        scratchL.assign (kMaxBlock, 0.0);
+        scratchR.assign (kMaxBlock, 0.0);
+        accL.assign (kMaxBlock, 0.0);
+        accR.assign (kMaxBlock, 0.0);
         scratchSL.assign (kMaxBlock, 0.0f);
         scratchSR.assign (kMaxBlock, 0.0f);
         scratchTL.assign (kMaxBlock, 0.0f);
         scratchTR.assign (kMaxBlock, 0.0f);
-        busIn.assign ((size_t) kMaxTracks * 2 * kMaxBlock, 0.0f);
+        busIn.assign ((size_t) kMaxTracks * 2 * kMaxBlock, 0.0);
         chains.reset (new mmdsp::Chain[(size_t) kMaxTracks + 1]);
         for (auto& s : state) s = SlotState {};
     }
@@ -367,6 +450,33 @@ public:
         return heavyPool[(size_t) heavyUsed++].get();
     }
     std::atomic<float> masterGain { 1.0f };
+
+    // MX-1 cp1. Control thread: the post-fader peak and RMS of a track slot since the previous take, then reset. frames == 0 means
+    // the track produced no audio in the interval (transport stopped), which the UI shows as silence, not as a stale level.
+    MeterReading takeMeter (int s)
+    {
+        auto& p = slots[(size_t) s];
+        MeterReading r;
+        double sl = 0.0, sr = 0.0;
+        const uint32_t head = p.mHead.load (std::memory_order_acquire);
+        uint32_t tail = p.mTail.load (std::memory_order_relaxed);
+        for (; tail != head; ++tail)
+        {
+            const auto& m = p.mRing[tail & (ParamSlot::kMeterRing - 1)];
+            r.peakL = std::max (r.peakL, m.pl);
+            r.peakR = std::max (r.peakR, m.pr);
+            sl += m.sl;
+            sr += m.sr;
+            r.frames += m.frames;
+        }
+        p.mTail.store (tail, std::memory_order_release);
+        if (r.frames > 0)
+        {
+            r.rmsL = std::sqrt (sl / (double) r.frames);
+            r.rmsR = std::sqrt (sr / (double) r.frames);
+        }
+        return r;
+    }
 
     // Not while driven.
     void setSampleRate (double sr) { rate = sr; }
@@ -412,6 +522,8 @@ public:
         s.swaps = swapCount.load();
         s.missingFrames = missing.load();
         s.sourceFailures = sourceFailures.load (std::memory_order_relaxed);
+        s.nodeFaults = nodeFaults.load (std::memory_order_relaxed);
+        s.outputFaults = outputFaults.load (std::memory_order_relaxed);
         const uint64_t busy = busyNs.load(), budget = budgetNs.load();
         s.cpuAvg = budget > winBudget ? (double) (busy - winBusy) / (double) (budget - winBudget) : 0.0;
         winBusy = busy;
@@ -424,12 +536,29 @@ public:
         return s;
     }
 
+    // MX-0 cp5. A node (a track's insert chain, or the master chain) whose block holds NaN/Inf or a sample beyond +-kExtremeSample
+    // is muted (a track node renders silence, the master chain is skipped) and counted; the output stage replaces any
+    // non-finite or extreme sample with 0, so the device never receives one. Control thread: clearNodeFault() flushes the node.
+    static constexpr float kExtremeSample = 1.0e4f; // +80 dBFS
+    std::atomic<uint64_t> nodeFaults { 0 }, outputFaults { 0 };
+    bool nodeFaulted (int i) const { return faulted[(size_t) i].load (std::memory_order_acquire); } // i = slot, kMaxTracks = master
+    void clearNodeFault (int i)
+    {
+        chains[(size_t) i].flush.store (true, std::memory_order_release);
+        faulted[(size_t) i].store (false, std::memory_order_release);
+    }
+    // DC offset protection of the outputs (one-pole high-pass, about 2 Hz). Off by default so engines used as test instruments keep
+    // exact levels; the device engine switches it on.
+    std::atomic<bool> dcBlock { false };
+
+    std::atomic<bool> denormalGuard { true }; // FTZ/DAZ during render; tests switch it off to measure the unprotected cost
     std::atomic<double> budgetScale { 1.0 }; // tests: shrink the time budget to provoke overrun counting
 
     // ---------- audio thread ----------
     // Renders n frames of stereo. n of any size; processed in pieces of at most kMaxBlock.
     void render (float* outL, float* outR, int n)
     {
+        mmdsp::ScopedNoDenormals noDenormals (denormalGuard.load (std::memory_order_relaxed)); // MX-0 cp2
         const auto t0 = std::chrono::steady_clock::now();
         int off = 0;
         while (off < n)
@@ -450,11 +579,11 @@ public:
 private:
     struct SlotState
     {
-        float gain = 0.0f, pan = 0.0f, pl = 0.70710678f, pr = 0.70710678f;
+        float gain = 0.0f, pan = 0.0f, pl = 0.70710678f, pr = 0.70710678f, trim = 1.0f;
     };
     struct Targets
     {
-        float gain[kMaxTracks], pan[kMaxTracks];
+        float gain[kMaxTracks], pan[kMaxTracks], trim[kMaxTracks];
         bool audible[kMaxTracks];
     };
 
@@ -471,14 +600,18 @@ private:
     bool playing = false;
     bool loopOn = false;
     int64_t loopStart = 0, loopEnd = 0;
+    uint8_t lawApplied = kPanLawDefault; // MX-4: the pan law the slot states' pl/pr were computed with
     Graph* cur = nullptr;
     Graph* old = nullptr;
     int fadePos = 0;
     std::array<SlotState, kMaxTracks> state {};
     SlotState masterState { 1.0f, 0.0f, 1.0f, 1.0f };
     std::array<ParamSlot, kMaxTracks> slots {};
-    std::vector<float> scratchMono, scratchL, scratchR, scratchSL, scratchSR, scratchTL, scratchTR;
-    std::vector<float> busIn; // per graph-track stereo input accumulators (L then R), allocated at construction only
+    std::vector<float> scratchMono, scratchSL, scratchSR, scratchTL, scratchTR;
+    // MX-0 cp1: every summing point (master bus, outgoing-graph bus, group/aux bus inputs) accumulates in double so that
+    // many full-scale tracks neither clip nor lose low bits internally; the single rounding to float happens at the output.
+    std::vector<double> scratchL, scratchR, accL, accR;
+    std::vector<double> busIn; // per graph-track stereo input accumulators (L then R), allocated at construction only
     inline static std::atomic<uint64_t> nextSourceOwner { 1 };
     uint64_t sourceOwner = 0;
     std::vector<float> sourceScratch; // optional 128 x4096 samples, allocated at construction only
@@ -489,6 +622,31 @@ private:
     std::array<std::unique_ptr<float[]>, mmdsp::kHeavyBuffers> heavyPool;
     int heavyUsed = 0; // control thread only
     std::atomic<uint64_t> missing { 0 };
+    std::array<std::atomic<bool>, kMaxTracks + 1> faulted {};
+    double dcX[2] = { 0.0, 0.0 }, dcY[2] = { 0.0, 0.0 };
+
+    static bool badSamples (const float* a, const float* b, int n)
+    {
+        for (int i = 0; i < n; ++i)
+            if (! (std::fabs (a[i]) <= kExtremeSample) || ! (std::fabs (b[i]) <= kExtremeSample)) return true; // NaN fails both
+        return false;
+    }
+    // Runs a node's chain with the fault guard. Returns false when the node is (now) muted and the buffers hold silence.
+    bool guardedChain (int node, float* l, float* r, int n, bool master)
+    {
+        if (faulted[(size_t) node].load (std::memory_order_relaxed))
+        {
+            if (! master) { std::memset (l, 0, sizeof (float) * (size_t) n); std::memset (r, 0, sizeof (float) * (size_t) n); }
+            return ! master;
+        }
+        chains[(size_t) node].process (l, r, n, rate);
+        if (! badSamples (l, r, n)) return true;
+        faulted[(size_t) node].store (true, std::memory_order_release);
+        nodeFaults.fetch_add (1, std::memory_order_relaxed);
+        std::memset (l, 0, sizeof (float) * (size_t) n);
+        std::memset (r, 0, sizeof (float) * (size_t) n);
+        return false;
+    }
 
     // -- published for other threads --
     std::atomic<bool> drivenFlag { false };
@@ -590,6 +748,7 @@ private:
             t.audible[i] = audible;
             t.gain[i] = audible ? std::clamp (s.gain.load (std::memory_order_relaxed), 0.0f, kMaxGain) : 0.0f;
             t.pan[i] = std::clamp (s.pan.load (std::memory_order_relaxed), -1.0f, 1.0f);
+            t.trim[i] = std::clamp (s.trim.load (std::memory_order_relaxed), 0.0f, kMaxTrim);
         }
     }
 
@@ -626,7 +785,8 @@ private:
         const ClipBuf* buf = c.buf.get();
         if (buf == nullptr) { missing.fetch_add ((uint64_t) (b - a), std::memory_order_relaxed); return; }
         const int64_t srcLen = buf->length.load (std::memory_order_acquire);
-        const bool shaped = c.fadeIn > 0 || c.fadeOut > 0 || c.clipGain != 1.0f;
+        const bool shaped = c.fadeIn > 0 || c.fadeOut > 0 || c.clipGain != 1.0f || c.envCount > 0;
+        int envSeg = 0;
         int64_t k = a - c.start;
         int64_t rel = c.loopFrames > 0 ? k % c.loopFrames : k;
         int64_t cachedPage = -1;
@@ -644,7 +804,7 @@ private:
                     float l = buf->data[(size_t) src * 2], r = buf->data[(size_t) src * 2 + 1];
                     if (shaped)
                     {
-                        const float g = c.clipGain * fadeGain (k, c.length, c);
+                        const float g = c.clipGain * envelopeGain (c, k, envSeg) * fadeGain (k, c.length, c);
                         l *= g;
                         r *= g;
                     }
@@ -689,11 +849,29 @@ private:
         }
     }
 
-    float* busL (size_t ti) { return busIn.data() + ti * 2 * kMaxBlock; }
-    float* busR (size_t ti) { return busIn.data() + ti * 2 * kMaxBlock + kMaxBlock; }
+    // Audio thread: writes one record for a track's block. Wait-free, no allocation.
+    void publishMeter (int s, const MeterAcc& a, int n)
+    {
+        auto& p = slots[(size_t) s];
+        const uint32_t h = p.mHead.load (std::memory_order_relaxed);
+        if (h - p.mTail.load (std::memory_order_acquire) >= ParamSlot::kMeterRing) { p.meterDrops.fetch_add (1, std::memory_order_relaxed); return; }
+        p.mRing[h & (ParamSlot::kMeterRing - 1)] = ParamSlot::MeterRec { a.pl, a.pr, a.sl, a.sr, (uint32_t) n };
+        p.mHead.store (h + 1, std::memory_order_release);
+    }
+    struct MeterScope
+    {
+        Engine& e;
+        int slot, n;
+        bool on;
+        MeterAcc acc;
+        ~MeterScope() { if (on) e.publishMeter (slot, acc, n); }
+    };
 
-    // Adds the graph's mix of [pos0, pos0+n) into L/R. `st` is advanced (callers pass a copy when mixing a fading graph).
-    void mixGraph (const Graph* g, std::array<SlotState, kMaxTracks>& st, const Targets& tg, float* L, float* R, int n, int64_t pos0,
+    double* busL (size_t ti) { return busIn.data() + ti * 2 * kMaxBlock; }
+    double* busR (size_t ti) { return busIn.data() + ti * 2 * kMaxBlock + kMaxBlock; }
+
+    // Adds the graph's mix of [pos0, pos0+n) into L/R (double accumulators). `st` is advanced (callers pass a copy when mixing a fading graph).
+    void mixGraph (const Graph* g, std::array<SlotState, kMaxTracks>& st, const Targets& tg, double* L, double* R, int n, int64_t pos0,
                    bool useInserts = true)
     {
         float* mono = scratchMono.data();
@@ -701,8 +879,8 @@ private:
         for (size_t ti = 0; ti < g->tracks.size(); ++ti)
             if (g->tracks[ti].hasInput)
             {
-                std::memset (busL (ti), 0, sizeof (float) * (size_t) n);
-                std::memset (busR (ti), 0, sizeof (float) * (size_t) n);
+                std::memset (busL (ti), 0, sizeof (double) * (size_t) n);
+                std::memset (busR (ti), 0, sizeof (double) * (size_t) n);
             }
         for (size_t ti = 0; ti < g->tracks.size(); ++ti)
         {
@@ -737,14 +915,32 @@ private:
             }
             auto& s = st[(size_t) tr.slot];
             const float tgG = tg.gain[tr.slot], tgP = tg.pan[tr.slot];
+            // MX-1b2 input trim: the track's own sources (instrument, MIDI, audio clips) are scaled before pan and the insert chain.
+            // A trim of exactly 1 (0 dB, the default) skips this block, so untrimmed graphs stay bit-exact. No allocation, no waiting.
+            if (s.trim != 1.0f || tg.trim[tr.slot] != 1.0f)
+            {
+                const float tgT = tg.trim[tr.slot];
+                for (int i = 0; i < n; ++i)
+                {
+                    if (s.trim != tgT)
+                    {
+                        const float d = tgT - s.trim;
+                        const float ts = step * 4.0f; // trim spans up to 16x: a proportionally larger slew step
+                        s.trim = d > ts ? s.trim + ts : (d < -ts ? s.trim - ts : tgT);
+                    }
+                    mono[i] *= s.trim;
+                    if (stereo) { sl[i] *= s.trim; sr[i] *= s.trim; }
+                }
+            }
+            MeterScope meter { *this, tr.slot, n, useInserts, {} }; // MX-1 cp1: post-fader level, published when the track is done
             if (tr.routed)
             {
                 // Routed path (DAW-CARRY-2b): sources + bus input -> pan -> polarity -> inserts (pre-fader) -> pre sends ->
                 // fader * folder gain -> post sends -> output (master, a later track, or nowhere).
                 float* tl = scratchTL.data();
                 float* tr2 = scratchTR.data();
-                const float* bl = tr.hasInput ? busL (ti) : nullptr;
-                const float* br = tr.hasInput ? busR (ti) : nullptr;
+                const double* bl = tr.hasInput ? busL (ti) : nullptr;
+                const double* br = tr.hasInput ? busR (ti) : nullptr;
                 const float pol = tr.invert ? -1.0f : 1.0f;
                 for (int i = 0; i < n; ++i)
                 {
@@ -752,22 +948,22 @@ private:
                     {
                         const float d = tgP - s.pan;
                         s.pan = d > step ? s.pan + step : (d < -step ? s.pan - step : tgP);
-                        panGains (s.pan, s.pl, s.pr);
+                        panGains (s.pan, s.pl, s.pr, lawApplied);
                     }
                     const float bal_l = s.pan > 0.0f ? 1.0f - s.pan : 1.0f, bal_r = s.pan < 0.0f ? 1.0f + s.pan : 1.0f;
-                    float a = mono[i] * s.pl, b = mono[i] * s.pr;
+                    double a = mono[i] * s.pl, b = mono[i] * s.pr;
                     if (stereo) { a += sl[i] * bal_l; b += sr[i] * bal_r; }
                     if (bl != nullptr) { a += bl[i] * bal_l; b += br[i] * bal_r; }
-                    tl[i] = a * pol;
-                    tr2[i] = b * pol;
+                    tl[i] = (float) (a * pol);
+                    tr2[i] = (float) (b * pol);
                 }
-                if (useInserts && chains[(size_t) tr.slot].active()) chains[(size_t) tr.slot].process (tl, tr2, n, rate);
+                if (useInserts && chains[(size_t) tr.slot].active()) guardedChain (tr.slot, tl, tr2, n, false);
                 const float audibleMul = tg.audible[tr.slot] ? 1.0f : 0.0f;
                 for (auto& sd : tr.sends)
                     if (! sd.post && sd.to > (int) ti && sd.to < (int) g->tracks.size())
                     {
-                        float* dl = busL ((size_t) sd.to);
-                        float* dr = busR ((size_t) sd.to);
+                        double* dl = busL ((size_t) sd.to);
+                        double* dr = busR ((size_t) sd.to);
                         const float k = sd.level * audibleMul;
                         for (int i = 0; i < n; ++i) { dl[i] += tl[i] * k; dr[i] += tr2[i] * k; }
                     }
@@ -781,20 +977,21 @@ private:
                     const float k = s.gain * tr.folderGain;
                     tl[i] *= k;
                     tr2[i] *= k;
+                    meter.acc.add (tl[i], tr2[i]);
                 }
                 for (auto& sd : tr.sends)
                     if (sd.post && sd.to > (int) ti && sd.to < (int) g->tracks.size())
                     {
-                        float* dl = busL ((size_t) sd.to);
-                        float* dr = busR ((size_t) sd.to);
+                        double* dl = busL ((size_t) sd.to);
+                        double* dr = busR ((size_t) sd.to);
                         for (int i = 0; i < n; ++i) { dl[i] += tl[i] * sd.level; dr[i] += tr2[i] * sd.level; }
                     }
                 if (tr.outTo == -1)
                     for (int i = 0; i < n; ++i) { L[i] += tl[i]; R[i] += tr2[i]; }
                 else if (tr.outTo > (int) ti && tr.outTo < (int) g->tracks.size())
                 {
-                    float* dl = busL ((size_t) tr.outTo);
-                    float* dr = busR ((size_t) tr.outTo);
+                    double* dl = busL ((size_t) tr.outTo);
+                    double* dr = busR ((size_t) tr.outTo);
                     for (int i = 0; i < n; ++i) { dl[i] += tl[i]; dr[i] += tr2[i]; }
                 }
                 continue;
@@ -810,7 +1007,7 @@ private:
                     {
                         const float d = tgP - s.pan;
                         s.pan = d > step ? s.pan + step : (d < -step ? s.pan - step : tgP);
-                        panGains (s.pan, s.pl, s.pr);
+                        panGains (s.pan, s.pl, s.pr, lawApplied);
                     }
                     tl[i] = mono[i] * s.pl;
                     tr2[i] = mono[i] * s.pr;
@@ -820,7 +1017,7 @@ private:
                         tr2[i] += sr[i] * (s.pan < 0.0f ? 1.0f + s.pan : 1.0f);
                     }
                 }
-                chains[(size_t) tr.slot].process (tl, tr2, n, rate);
+                guardedChain (tr.slot, tl, tr2, n, false);
                 for (int i = 0; i < n; ++i)
                 {
                     if (s.gain != tgG)
@@ -828,8 +1025,10 @@ private:
                         const float d = tgG - s.gain;
                         s.gain = d > step ? s.gain + step : (d < -step ? s.gain - step : tgG);
                     }
-                    L[i] += tl[i] * s.gain;
-                    R[i] += tr2[i] * s.gain;
+                    const double ol = (double) tl[i] * s.gain, orr = (double) tr2[i] * s.gain;
+                    L[i] += ol;
+                    R[i] += orr;
+                    meter.acc.add (ol, orr);
                 }
                 continue;
             }
@@ -844,18 +1043,53 @@ private:
                 {
                     const float d = tgP - s.pan;
                     s.pan = d > step ? s.pan + step : (d < -step ? s.pan - step : tgP);
-                    panGains (s.pan, s.pl, s.pr);
+                    panGains (s.pan, s.pl, s.pr, lawApplied);
                 }
                 const float v = mono[i] * s.gain;
-                L[i] += v * s.pl;
-                R[i] += v * s.pr;
+                double ml = v * s.pl, mr = v * s.pr;
                 // Stereo audio keeps its image: the pan control is a balance (the louder side stays at unity), so centre,
                 // unity gain and unity clip gain give back the decoded samples bit for bit.
                 if (stereo)
                 {
-                    L[i] += sl[i] * s.gain * (s.pan > 0.0f ? 1.0f - s.pan : 1.0f);
-                    R[i] += sr[i] * s.gain * (s.pan < 0.0f ? 1.0f + s.pan : 1.0f);
+                    L[i] += v * s.pl; // same additions in the same order as before the meter: the mix stays bit-exact
+                    R[i] += v * s.pr;
+                    const double al = sl[i] * s.gain * (s.pan > 0.0f ? 1.0f - s.pan : 1.0f);
+                    const double ar = sr[i] * s.gain * (s.pan < 0.0f ? 1.0f + s.pan : 1.0f);
+                    L[i] += al;
+                    R[i] += ar;
+                    ml += al;
+                    mr += ar;
                 }
+                else
+                {
+                    L[i] += v * s.pl;
+                    R[i] += v * s.pr;
+                }
+                meter.acc.add (ml, mr);
+            }
+        }
+        addClicks (g, L, R, n, pos0);
+    }
+
+    // MU-7b: metronome clicks planned on the control side (integer timeline samples). Stateless and allocation-free: every burst is a pure
+    // function of (position - click sample), so a locate or a loop jump replays it correctly and the callback only reads the immutable list.
+    void addClicks (const Graph* g, double* L, double* R, int n, int64_t pos0) const
+    {
+        if (g->clicks.empty()) return;
+        const int64_t len = (int64_t) (kClickSeconds * rate);
+        const auto first = std::upper_bound (g->clicks.begin(), g->clicks.end(), pos0 - len,
+                                             [] (int64_t v, const ClickEvt& c) { return v < c.sample; });
+        for (auto it = first; it != g->clicks.end() && it->sample < pos0 + n; ++it)
+        {
+            const double amp = it->level == 0 ? 1.0 : (it->level == 1 ? 0.7 : 0.4);
+            const double hz = it->level == 0 ? 1600.0 : 1000.0;
+            const int64_t a = std::max<int64_t> (it->sample, pos0), b = std::min<int64_t> (it->sample + len, pos0 + n);
+            for (int64_t p = a; p < b; ++p)
+            {
+                const double t = (double) (p - it->sample);
+                const double v = amp * (double) g->clickGain * std::exp (-t * 6.0 / (double) len) * std::sin (6.283185307179586 * hz * t / rate);
+                L[p - pos0] += v;
+                R[p - pos0] += v;
             }
         }
     }
@@ -867,14 +1101,17 @@ private:
             auto& st = state[(size_t) i];
             st.gain = tg.gain[i];
             st.pan = tg.pan[i];
-            panGains (st.pan, st.pl, st.pr);
+            st.trim = tg.trim[i];
+            panGains (st.pan, st.pl, st.pr, lawApplied);
         }
     }
 
-    void renderSegment (float* L, float* R, int n, int64_t outputSample)
+    void renderSegment (float* outL, float* outR, int n, int64_t outputSample)
     {
-        std::memset (L, 0, sizeof (float) * (size_t) n);
-        std::memset (R, 0, sizeof (float) * (size_t) n);
+        double* L = accL.data();
+        double* R = accR.data();
+        std::memset (L, 0, sizeof (double) * (size_t) n);
+        std::memset (R, 0, sizeof (double) * (size_t) n);
         prepareMonoSources (n, outputSample);
         Targets tg;
         computeTargets (tg);
@@ -883,8 +1120,14 @@ private:
             {
                 state[(size_t) i].gain = tg.gain[i];
                 state[(size_t) i].pan = tg.pan[i];
-                panGains (state[(size_t) i].pan, state[(size_t) i].pl, state[(size_t) i].pr);
+                state[(size_t) i].trim = tg.trim[i];
+                panGains (state[(size_t) i].pan, state[(size_t) i].pl, state[(size_t) i].pr, lawApplied);
             }
+        if (cur != nullptr && cur->panLaw != lawApplied) // MX-4: the current graph carries another pan law: recompute every slot once
+        {
+            lawApplied = cur->panLaw;
+            for (auto& st : state) panGains (st.pan, st.pl, st.pr, lawApplied);
+        }
         if (playing)
         {
             if (cur != nullptr && old == nullptr) mixGraph (cur, state, tg, L, R, n, playhead);
@@ -892,18 +1135,18 @@ private:
             {
                 // Fading: render the old graph from a copy of the state so the shared smoothing advances once.
                 std::array<SlotState, kMaxTracks> copy = state;
-                float* xl = scratchL.data();
-                float* xr = scratchR.data();
-                std::memset (xl, 0, sizeof (float) * (size_t) n);
-                std::memset (xr, 0, sizeof (float) * (size_t) n);
+                double* xl = scratchL.data();
+                double* xr = scratchR.data();
+                std::memset (xl, 0, sizeof (double) * (size_t) n);
+                std::memset (xr, 0, sizeof (double) * (size_t) n);
                 mixGraph (old, copy, tg, xl, xr, n, playhead, false); // the outgoing graph is dry: insert state advances once
                 mixGraph (cur, state, tg, L, R, n, playhead);
                 for (int i = 0; i < n; ++i)
                 {
                     const int k = fadePos + i;
-                    const float w = k >= kCrossfadeSamples ? 1.0f : (float) (k + 1) / (float) kCrossfadeSamples;
-                    L[i] = L[i] * w + xl[i] * (1.0f - w);
-                    R[i] = R[i] * w + xr[i] * (1.0f - w);
+                    const double w = k >= kCrossfadeSamples ? 1.0 : (double) (k + 1) / (double) kCrossfadeSamples;
+                    L[i] = L[i] * w + xl[i] * (1.0 - w);
+                    R[i] = R[i] * w + xr[i] * (1.0 - w);
                 }
             }
             playhead += n;
@@ -926,10 +1169,31 @@ private:
                 const float d = mt - masterState.gain;
                 masterState.gain = d > step ? masterState.gain + step : (d < -step ? masterState.gain - step : mt);
             }
-            L[i] *= masterState.gain;
-            R[i] *= masterState.gain;
+            outL[i] = (float) (L[i] * (double) masterState.gain); // the one rounding to float on the master path
+            outR[i] = (float) (R[i] * (double) masterState.gain);
         }
-        if (playing && chains[(size_t) kMaxTracks].active()) chains[(size_t) kMaxTracks].process (L, R, n, rate);
+        if (playing && chains[(size_t) kMaxTracks].active()) guardedChain (kMaxTracks, outL, outR, n, true);
+        // Output stage (MX-0 cp5): nothing non-finite or extreme reaches the device; optional DC removal.
+        if (badSamples (outL, outR, n))
+        {
+            outputFaults.fetch_add (1, std::memory_order_relaxed);
+            for (int i = 0; i < n; ++i)
+            {
+                if (! (std::fabs (outL[i]) <= kExtremeSample)) outL[i] = 0.0f;
+                if (! (std::fabs (outR[i]) <= kExtremeSample)) outR[i] = 0.0f;
+            }
+        }
+        if (dcBlock.load (std::memory_order_relaxed))
+        {
+            const double R0 = 1.0 - 6.283185307179586 * 2.0 / rate;
+            for (int i = 0; i < n; ++i)
+            {
+                const double xl = outL[i], xr = outR[i];
+                const double yl = xl - dcX[0] + R0 * dcY[0], yr = xr - dcX[1] + R0 * dcY[1];
+                dcX[0] = xl; dcX[1] = xr; dcY[0] = yl; dcY[1] = yr;
+                outL[i] = (float) yl; outR[i] = (float) yr;
+            }
+        }
     }
 
     // One block of at most kMaxBlock frames, cut into segments at command times and at the loop end.
@@ -973,7 +1237,7 @@ struct TrackSpec
     float folderGain = 1.0f; // product of the folder ancestors' gains
     std::vector<SendSpec> sends;
     std::string id;
-    float gain = 1.0f, pan = 0.0f;
+    float gain = 1.0f, pan = 0.0f, trim = 1.0f; // trim: linear, 0..kMaxTrim (MX-1b2)
     bool mute = false, solo = false;
     std::vector<Clip> clips;
     std::shared_ptr<MonoSource> instrument; // opt-in only; never shared across Engines/offline renders
@@ -982,12 +1246,15 @@ struct TrackSpec
 struct GraphSpec
 {
     float master = 1.0f;
+    uint8_t panLaw = 1; // MX-4: 0 = 0 dB, 1 = -3 dB (default), 2 = -4.5 dB, 3 = -6 dB
+    std::vector<ClickEvt> clicks; // MU-7b metronome (sorted by sample, validated by setGraph); empty = none
+    float clickGain = 0.5f;
     std::vector<TrackSpec> tracks;
 };
 
 struct ParamUpdate
 {
-    std::optional<float> gain, pan;
+    std::optional<float> gain, pan, trim;
     std::optional<bool> mute, solo;
 };
 
@@ -1010,6 +1277,11 @@ public:
     {
         if (spec.tracks.size() > (size_t) kMaxTracks) return "too many tracks";
         if (! (spec.master >= 0.0f && spec.master <= kMaxGain)) return "master gain out of range";
+        if (spec.panLaw >= kPanLawCount) return "pan law out of range";
+        if (spec.clicks.size() > kMaxClickEvents) return "too many clicks";
+        if (! (spec.clickGain >= 0.0f && spec.clickGain <= 1.0f)) return "click gain out of range";
+        for (size_t i = 0; i < spec.clicks.size(); ++i)
+            if (spec.clicks[i].level > 2 || spec.clicks[i].sample < -kMaxCountIn || (i > 0 && spec.clicks[i].sample < spec.clicks[i - 1].sample)) return "clicks must be sorted, at or after the count-in limit, level 0 to 2";
         size_t clips = 0;
         for (size_t i = 0; i < spec.tracks.size(); ++i)
         {
@@ -1026,6 +1298,7 @@ public:
             for (size_t j = 0; j < i; ++j)
                 if (spec.tracks[j].id == t.id) return "duplicate track id";
             if (! (t.gain >= 0.0f && t.gain <= kMaxGain)) return "gain out of range";
+            if (! (t.trim >= 0.0f && t.trim <= kMaxTrim)) return "trim out of range";
             if (! (t.pan >= -1.0f && t.pan <= 1.0f)) return "pan out of range";
             if (t.clips.size() > (size_t) kMaxClipsPerTrack) return "too many clips on a track";
             clips += t.clips.size();
@@ -1042,6 +1315,9 @@ public:
                     if (c.loopFrames < 0 || c.loopFrames > kMaxSample) return "source loop length out of range";
                     if (c.fadeIn < 0 || c.fadeIn > c.length || c.fadeOut < 0 || c.fadeOut > c.length) return "fade longer than the clip";
                     if (! (c.clipGain >= 0.0f && c.clipGain <= kMaxGain)) return "clip gain out of range";
+                    if (c.envCount < 0 || c.envCount > Clip::kMaxEnv) return "bad clip envelope";
+                    for (int e = 0; e < c.envCount; ++e)
+                        if (c.envAt[e] < 0 || c.envAt[e] > c.length || (e > 0 && c.envAt[e] < c.envAt[e - 1]) || ! (c.envGain[e] >= 0.0f && c.envGain[e] <= kMaxGain)) return "bad clip envelope point";
                 }
             }
         }
@@ -1122,6 +1398,9 @@ public:
 
         auto g = std::make_unique<Graph>();
         g->gen = nextGen;
+        g->panLaw = spec.panLaw;
+        g->clicks = spec.clicks;
+        g->clickGain = spec.clickGain;
         for (size_t i = 0; i < spec.tracks.size(); ++i)
         {
             Track t;
@@ -1167,9 +1446,11 @@ public:
         if (s < 0) return "unknown track";
         if (u.gain && ! (*u.gain >= 0.0f && *u.gain <= kMaxGain)) return "gain out of range";
         if (u.pan && ! (*u.pan >= -1.0f && *u.pan <= 1.0f)) return "pan out of range";
+        if (u.trim && ! (*u.trim >= 0.0f && *u.trim <= kMaxTrim)) return "trim out of range";
         auto& p = engine.slot (s);
         if (u.gain) p.gain.store (*u.gain);
         if (u.pan) p.pan.store (*u.pan);
+        if (u.trim) p.trim.store (*u.trim);
         if (u.mute) p.mute.store (*u.mute);
         if (u.solo) p.solo.store (*u.solo);
         return {};
@@ -1201,6 +1482,7 @@ public:
         ip.mix.store (s.mix);
         ip.bypass.store (s.bypass);
         ip.type.store (s.type);
+        if (engine.nodeFaulted (ci)) engine.clearNodeFault (ci); // the user changed the chain: try it again from a clean state
         return {};
     }
 
@@ -1229,7 +1511,7 @@ public:
     std::string stop (int64_t at = -1) { return simple (CmdType::Stop, at, 0, 0, false); }
     std::string locate (int64_t pos, int64_t at = -1)
     {
-        if (pos < 0 || pos > kMaxSample) return "position out of range";
+        if (pos < -kMaxCountIn || pos > kMaxSample) return "position out of range"; // negative = count-in before the timeline start
         return simple (CmdType::Locate, at, pos, 0, false);
     }
     std::string setLoop (int64_t start, int64_t end, bool enabled, int64_t at = -1)
@@ -1248,6 +1530,15 @@ public:
         owned.erase (std::remove_if (owned.begin(), owned.end(),
                                      [&] (const std::unique_ptr<Graph>& g) { return g->applied.load() && g->gen != c && g->gen != o; }),
                      owned.end());
+    }
+
+    // MX-1 cp1: the post-fader level of every track since the previous call (control thread; reads what the audio thread published).
+    std::vector<std::pair<std::string, MeterReading>> takeMeters()
+    {
+        std::vector<std::pair<std::string, MeterReading>> out;
+        out.reserve (model.size());
+        for (auto& [id, slot] : model) out.emplace_back (id, engine.takeMeter (slot));
+        return out;
     }
 
     size_t ownedGraphs() const { return owned.size(); }
@@ -1271,6 +1562,7 @@ private:
         auto& p = engine.slot (slot);
         p.gain.store (t.gain);
         p.pan.store (t.pan);
+        p.trim.store (t.trim);
         p.mute.store (t.mute);
         p.solo.store (t.solo);
         if (fresh) p.snap.store (true);

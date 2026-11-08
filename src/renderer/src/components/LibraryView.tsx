@@ -25,9 +25,10 @@ import {
   type LibrarySort,
   type ProtectedArea
 } from '../../../shared/library'
-import { LIBRARY_BANNER, assetDetails, breadcrumbs, emptyState, sourceBadge } from '../../../shared/libraryUi'
+import { LIBRARY_BANNER, assetDetails, breadcrumbs, emptyState, sourceBadge, statusBadges } from '../../../shared/libraryUi'
 import { redactedPageAddress } from '../../../shared/redactUrl'
 import { formatTime } from '../../../shared/timeline'
+import { Badge, Dialog } from '../ui'
 import type { LibraryPrefs } from '../../../shared/types'
 import { useSelection } from '../selection'
 import { ASSET_DRAG, endDrag, startDrag } from '../store/dragPayload'
@@ -185,11 +186,11 @@ export function LibraryView({ prefs, onPrefs, onAddToProject, panelCount, onAddT
 /** The Library as a media picker (Montage, music, Split / Trim). */
 export function LibraryPickerDialog({ picker, ...rest }: Omit<Props, 'picker' | 'onAddToProject'> & { picker: LibraryPicker }): React.JSX.Element {
   return (
-    <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && picker.onCancel()}>
-      <div className="modal lib-picker-modal" role="dialog" aria-modal="true" aria-label={picker.title}>
+    <Dialog title={picker.title} width={1200} onClose={picker.onCancel}>
+      <div className="lib-picker-modal">
         <LibraryView {...rest} picker={picker} />
       </div>
-    </div>
+    </Dialog>
   )
 }
 
@@ -868,7 +869,7 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
           <VirtualGrid
             items={entries}
             minCardWidth={prefs.thumb}
-            cardHeight={Math.round(prefs.thumb * 0.62) + 52}
+            cardHeight={Math.round(prefs.thumb * 0.62) + 76}
             reveal={revealReq && { key: revealReq.id, n: revealReq.n }}
             getKey={(e) => e.id}
             fullRow={(e) => e.type === 'head'}
@@ -1626,6 +1627,15 @@ const Card = memo(function Card({ a, selected, dim, h }: { a: AssetView; selecte
         <div className="muted small lib-meta">
           {a.duration ? formatTime(a.duration) : ''} {a.width ? `${a.width}×${a.height}` : ''} {formatBytes(a.size)}
         </div>
+        <div className="lib-status" aria-label="Status">
+          {statusBadges(a)
+            .filter((b) => b.label !== 'Preparing' && b.label !== 'Prep failed') // the thumbnail already carries the preparation chip
+            .map((b) => (
+              <span key={b.label} title={b.tip}>
+                <Badge tone={b.tone}>{b.label}</Badge>
+              </span>
+            ))}
+        </div>
       </div>
     </div>
   )
@@ -1764,13 +1774,11 @@ function StorageLine({ lib, onNotice }: { lib: LibrarySnapshot; onNotice: (m: st
         </button>
       )}
       {confirmEmpty && (
-        <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && setConfirmEmpty(false)}>
-          <div className="modal" role="alertdialog" aria-modal="true" aria-labelledby="lib-empty-title">
-            <h2 id="lib-empty-title">
-              Permanently delete {lib.removedCount.toLocaleString()} removed Library {copies}?
-            </h2>
-            <p>These are the Library's own copies of items you removed. Originals outside the Library are not affected.</p>
-            <div className="modal-actions row">
+        <Dialog
+          title={`Permanently delete ${lib.removedCount.toLocaleString()} removed Library ${copies}?`}
+          onClose={() => setConfirmEmpty(false)}
+          actions={
+            <>
               <button
                 className="danger-btn"
                 title="Delete the removed copies from the Library folder. This can't be undone, and it is an ordinary delete, not secure erasure. Originals outside the Library are untouched."
@@ -1785,9 +1793,11 @@ function StorageLine({ lib, onNotice }: { lib: LibrarySnapshot; onNotice: (m: st
               <button onClick={() => setConfirmEmpty(false)} autoFocus>
                 Cancel
               </button>
-            </div>
-          </div>
-        </div>
+            </>
+          }
+        >
+          <p>These are the Library's own copies of items you removed. Originals outside the Library are not affected.</p>
+        </Dialog>
       )}
     </div>
   )
@@ -1810,11 +1820,17 @@ function ImportDialog({
 }): React.JSX.Element {
   const [dupes, setDupes] = useState<'skip' | 'keep'>('skip')
   return (
-    <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && onCancel()}>
-      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="lib-import-title">
-        <h2 id="lib-import-title">
-          Import {count.toLocaleString()} {count === 1 ? 'item' : 'items'} {folder ? `into “${folder}”` : 'into the Library'}
-        </h2>
+    <Dialog
+      title={`Import ${count.toLocaleString()} ${count === 1 ? 'item' : 'items'} ${folder ? `into “${folder}”` : 'into the Library'}`}
+      onClose={onCancel}
+      width={640}
+      actions={
+        <button onClick={onCancel} autoFocus>
+          Cancel
+        </button>
+      }
+    >
+      <>
         {protectedTarget ? (
           <>
             <p>This is a protected folder: the files are copied into the Library and the copies are encrypted.</p>
@@ -1874,13 +1890,8 @@ function ImportDialog({
           <span className="muted small">Only files the same size as something already there are read to compare.</span>
         </fieldset>
         {!protectedTarget && <p className="muted small">Originals are only read: never changed, moved or deleted. Unencrypted folders store files unencrypted.</p>}
-        <div className="modal-actions row">
-          <button onClick={onCancel} autoFocus>
-            Cancel
-          </button>
-        </div>
-      </div>
-    </div>
+      </>
+    </Dialog>
   )
 }
 
@@ -1889,11 +1900,26 @@ function RemoveDialog({ assets, lib, onConfirm, onCancel }: { assets: AssetView[
   const refs = assets.length - copies.length
   const uses = usesOf(lib, assets.map((a) => a.id))
   return (
-    <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && onCancel()}>
-      <div className="modal" role="alertdialog" aria-modal="true" aria-labelledby="lib-remove-title">
-        <h2 id="lib-remove-title">
-          Remove {assets.length.toLocaleString()} item{assets.length === 1 ? '' : 's'} from the Library?
-        </h2>
+    <Dialog
+      title={`Remove ${assets.length.toLocaleString()} item${assets.length === 1 ? '' : 's'} from the Library?`}
+      onClose={onCancel}
+      width={640}
+      actions={
+        <>
+          <button
+            className="danger-btn"
+            title="Take these items out of the Library and its collections. Copies inside it go to the “removed” folder; files outside it are not deleted."
+            onClick={onConfirm}
+          >
+            Remove from Library
+          </button>
+          <button onClick={onCancel} autoFocus>
+            Cancel
+          </button>
+        </>
+      }
+    >
+      <>
         <ul>
           {refs > 0 && <li>{refs.toLocaleString()} only listed here: the files themselves stay where they are.</li>}
           {copies.length > 0 && (
@@ -1925,20 +1951,8 @@ function RemoveDialog({ assets, lib, onConfirm, onCancel }: { assets: AssetView[
           Only projects saved or opened since the Library was set up are known here; others may still use these files. Encrypted projects are never listed against unencrypted items, so
           their names stay private.
         </p>
-        <div className="modal-actions row">
-          <button
-            className="danger-btn"
-            title="Take these items out of the Library and its collections. Copies inside it go to the “removed” folder; files outside it are not deleted."
-            onClick={onConfirm}
-          >
-            Remove from Library
-          </button>
-          <button onClick={onCancel} autoFocus>
-            Cancel
-          </button>
-        </div>
-      </div>
-    </div>
+      </>
+    </Dialog>
   )
 }
 
@@ -2062,9 +2076,17 @@ function DuplicatesDialog({
   }
 
   return (
-    <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
-      <div className="modal lib-dup-modal" role="dialog" aria-modal="true" aria-labelledby="lib-dup-title">
-        <h2 id="lib-dup-title">Find exact duplicates</h2>
+    <Dialog
+      title="Find exact duplicates"
+      onClose={onClose}
+      width={820}
+      actions={
+        <button onClick={onClose} autoFocus={!groups && !fileGroups}>
+          Close
+        </button>
+      }
+    >
+      <div className="lib-dup-modal">
         <p className="muted small">
           Files count as duplicates only when their content is byte-for-byte the same (same size, same SHA-256). Using one file several times in a timeline is not a
           duplicate. Locked areas are not searched. Nothing is removed unless you choose to.
@@ -2213,13 +2235,8 @@ function DuplicatesDialog({
             }}
           />
         )}
-        <div className="modal-actions row">
-          <button onClick={onClose} autoFocus={!groups && !fileGroups}>
-            Close
-          </button>
-        </div>
       </div>
-    </div>
+    </Dialog>
   )
 }
 
@@ -2262,30 +2279,30 @@ function ProjectDuplicates({ groups, onUse }: { groups: string[][]; onUse: (to: 
 function PromptDialog({ title, initial, onDone }: { title: string; initial: string; onDone: (v: string | null) => void }): React.JSX.Element {
   const [text, setText] = useState(initial)
   return (
-    <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && onDone(null)}>
+    <Dialog
+      title={title}
+      onClose={() => onDone(null)}
+      width={440}
+      actions={
+        <>
+          <button type="button" onClick={() => onDone(null)}>
+            Cancel
+          </button>
+          <button className="primary" type="submit" form="lib-prompt-form">
+            OK
+          </button>
+        </>
+      }
+    >
       <form
-        className="modal"
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
+        id="lib-prompt-form"
         onSubmit={(e) => {
           e.preventDefault()
           onDone(text)
         }}
       >
-        <label className="field">
-          <span>{title}</span>
-          <input autoFocus value={text} onChange={(e) => setText(e.target.value)} onFocus={(e) => e.target.select()} />
-        </label>
-        <div className="modal-actions row">
-          <button className="primary" type="submit">
-            OK
-          </button>
-          <button type="button" onClick={() => onDone(null)}>
-            Cancel
-          </button>
-        </div>
+        <input autoFocus aria-label={title} value={text} onChange={(e) => setText(e.target.value)} onFocus={(e) => e.target.select()} />
       </form>
-    </div>
+    </Dialog>
   )
 }

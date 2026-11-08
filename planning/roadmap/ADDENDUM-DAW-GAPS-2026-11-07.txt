@@ -1,0 +1,12 @@
+ADDENDUM: DAW feature gaps (owner approved 2026-11-07 00:58 PT: "yes")
+Supersedes the "Deferred, no work now" lines for CLAP/AU/LV2 and for VCA/macros in earlier addenda: they are now scheduled below.
+Licensing (per DECISION-2026-11-06-licensing-split): only own code or permissive SDKs (CLAP: MIT; LV2: ISC; ARA SDK: Apache-2.0; AU: Apple SDK). Verify each SDK licence text in the task before adding it; any non-permissive term -> stop and add a DEFERRED-FEATURES row instead. VST2 is NOT possible (Steinberg no longer licenses the VST2 SDK) - do not add.
+
+G-1 Control surfaces: Mackie Control (MCU) and HUI protocol support (faders, pans, mute/solo/arm, transport, banks, meters/scribble where the device supports them), on top of DAW-E8 MIDI learn. Release 1.6.11, task 3578.
+G-2 Multi-output instrument plugins: instrument plugins with multiple output buses (drum samplers, multitimbral samplers) can route each output to its own mixer channel; auto-create/remove channels; PDC correct per output. Release 1.6.11, task 3579 (after DAW-E3/E6).
+G-3 Plugin formats: AU (macOS), CLAP (all platforms), LV2 (Linux) through the same out-of-process host, scanner, quarantine, state, PDC and isolation modes (AE-1) as VST3. Placed as the FIRST slice of the 1.6.12 split (right after 1.6.11) so the macOS beta is not VST3-only for long. Each format: scan, host, state save/restore, editor windows, latency report, missing-plugin recovery, tested vs unverified per platform.
+G-4 VCA faders and macros: VCA groups (relative level/mute control without audio summing, automation on VCA), mixer/track macros (one control -> many parameters with ranges/curves). Release 1.6.12 with the channel strip.
+G-5 ARA2: host ARA2 extensions (e.g. Melodyne-style editors) on audio clips: clip-level analysis, editor attached to the timeline, undo, project save/restore, offline render parity. Release 1.8.7 Music expansion (needs stable plugin hosting + comping).
+G-6 Expression maps / articulation switching: per-instrument articulation sets (keyswitch, CC, program change, channel), articulation lane in the piano roll, chase on locate/loop. Release 1.8.7.
+G-7 Notation / score view: read/edit view of MIDI as standard notation (staves, clefs, key/time signatures, quantized display separate from performance data, basic engraving, print/PDF export). Release 1.8.7; split into its own release if > ~8 tasks.
+G-8 Groove extraction: extract a groove template from an audio or MIDI clip (transient positions/velocities) for the 1.6.8 quantize/groove engine. Release 1.8.7.

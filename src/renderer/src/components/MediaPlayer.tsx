@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Button, ListRow, Toolbar } from '../ui'
 import { matchesEvent, parseAccelerator, type Accelerator } from '../../../shared/accelerator'
 import { COMMANDS } from '../../../shared/commands'
 import { isProtectedPath } from '../../../shared/library'
@@ -36,6 +37,7 @@ import {
   trackMenuReason,
   stepSpeed,
   stepZoom,
+  displayTitle,
   NORMALIZE_TARGET_LUFS,
   gainText,
   normalizeGain,
@@ -63,6 +65,7 @@ import {
 import { registerCommands } from '../store/commands'
 import { mediaUrl } from '../util'
 import { NormalizeGraph } from './playerNormalize'
+import { Thumb } from './Thumb'
 import { PlayerCompareSide } from './PlayerCompareSide'
 
 interface Props {
@@ -122,6 +125,8 @@ type TrackList = { length: number; [i: number]: { enabled: boolean } }
 const engineAudioTracks = (el: HTMLMediaElement | null): TrackList | null => (el ? ((el as unknown as { audioTracks?: TrackList }).audioTracks ?? null) : null)
 
 /** Empties a media element so its decoder and file handle are freed now, not at garbage collection. */
+const kindName = (k: string): string => (k === 'image' ? 'Picture' : k === 'gif' ? 'GIF' : k === 'audio' ? 'Audio' : 'Video')
+
 function release(el: HTMLMediaElement | HTMLImageElement | null): void {
   if (!el) return
   if (el instanceof HTMLMediaElement) el.pause()
@@ -149,7 +154,7 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
   // Queue (MP-3): session-only, nothing is saved.
   const [repeatAll, setRepeatAll] = useState(false)
   const [shuffle, setShuffle] = useState(false)
-  const [showQueue, setShowQueue] = useState(false)
+  const [showQueue, setShowQueue] = useState(items.length > 1) // PlayerV3: the playlist is open when there is more than one item
   const [slide, setSlide] = useState<number | null>(null) // seconds a picture stays; off until chosen
   const [cycle, setCycle] = useState(0) // bumped when the same picture starts again
   const [overRow, setOverRow] = useState<number | null>(null)
@@ -871,7 +876,7 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
 
   if (!item) return <div className="player-empty">Nothing to play.</div>
 
-  const title = item.title
+  const title = displayTitle(item.title, item.kind)
   const dur = duration || info?.duration || 0
   const natural = size ?? (info && info.width ? { w: info.width, h: info.height } : null)
   const mediaStyle: React.CSSProperties = {
@@ -901,6 +906,24 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
 
   const compareNote = cmp ? sizeNote(natural, bSize) : null
   const sources = stopped ? undefined : src
+  const infoList = (
+    <dl className="player-info" aria-label="Media information">
+      <dt>Name</dt>
+      <dd>{title}</dd>
+      {!isProtectedPath(item.path) && baseName(item.path) !== item.title && (<><dt>File</dt><dd>{baseName(item.path)}</dd></>)}
+      {info?.folder && !isProtectedPath(item.path) && (<><dt>Folder</dt><dd title={info.folder}>{info.folder}</dd></>)}
+      {info?.size != null && (<><dt>File size</dt><dd>{formatBytes(info.size)}</dd></>)}
+      {info?.modified != null && (<><dt>Modified</dt><dd>{new Date(info.modified).toLocaleString()}</dd></>)}
+      <dt>Type</dt>
+      <dd>{kindName(kind)}{isProtectedPath(item.path) ? ' · protected' : ''}</dd>
+      {natural && natural.w > 0 && (<><dt>Resolution</dt><dd>{natural.w} × {natural.h}</dd></>)}
+      {dur > 0 && (<><dt>Duration</dt><dd>{formatClock(dur)}</dd></>)}
+      {info?.videoCodec && (<><dt>Video codec</dt><dd>{info.videoCodec}{info.alpha ? ' (with transparency)' : ''}</dd></>)}
+      {info?.audioCodec && (<><dt>Audio codec</dt><dd>{info.audioCodec}</dd></>)}
+      {info?.fps ? (<><dt>Frame rate</dt><dd>{info.fps} fps</dd></>) : null}
+      {isProtectedPath(item.path) && timed && <><dt>Codec</dt><dd className="muted">Not read for protected items</dd></>}
+    </dl>
+  )
   return (
     <div className={`player ${detached ? 'detached' : ''} ${full ? 'is-full' : ''}`} role="region" aria-label="Media player">
       <div className="player-head">
@@ -952,6 +975,7 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
         <button className="link small" title="Resolution, codec, frame rate and duration (I)" aria-pressed={showInfo} onClick={actions.info}>ⓘ Info</button>
         {!detached && <button className="link small" title="Close the player (Esc)" aria-label="Close player" onClick={onClose}>✕</button>}
       </div>
+      <div className="player-main">
       <div ref={stage} className={`player-stage${cmp ? ` cmp cmp-${cmp.layout}` : ''}`} onDoubleClick={actions.fullscreen}>
         <div className={cmp ? 'cmp-pane cmp-a' : 'cmp-none'} data-testid={cmp ? 'compare-a' : undefined}>
         {error ? (
@@ -1081,24 +1105,8 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
             ▶ Stopped. Play
           </button>
         )}
-        {showInfo && (
-          <dl className="player-info" aria-label="Media information">
-            <dt>Name</dt>
-            <dd>{item.title}</dd>
-            {!isProtectedPath(item.path) && baseName(item.path) !== item.title && (<><dt>File</dt><dd>{baseName(item.path)}</dd></>)}
-            {info?.folder && !isProtectedPath(item.path) && (<><dt>Folder</dt><dd title={info.folder}>{info.folder}</dd></>)}
-            {info?.size != null && (<><dt>File size</dt><dd>{formatBytes(info.size)}</dd></>)}
-            {info?.modified != null && (<><dt>Modified</dt><dd>{new Date(info.modified).toLocaleString()}</dd></>)}
-            <dt>Type</dt>
-            <dd>{kind === 'image' ? 'Picture' : kind === 'gif' ? 'GIF' : kind === 'audio' ? 'Audio' : 'Video'}{isProtectedPath(item.path) ? ' · protected' : ''}</dd>
-            {natural && natural.w > 0 && (<><dt>Resolution</dt><dd>{natural.w} × {natural.h}</dd></>)}
-            {dur > 0 && (<><dt>Duration</dt><dd>{formatClock(dur)}</dd></>)}
-            {info?.videoCodec && (<><dt>Video codec</dt><dd>{info.videoCodec}{info.alpha ? ' (with transparency)' : ''}</dd></>)}
-            {info?.audioCodec && (<><dt>Audio codec</dt><dd>{info.audioCodec}</dd></>)}
-            {info?.fps ? (<><dt>Frame rate</dt><dd>{info.fps} fps</dd></>) : null}
-            {isProtectedPath(item.path) && timed && <><dt>Codec</dt><dd className="muted">Not read for protected items</dd></>}
-          </dl>
-        )}
+      </div>
+        {showInfo && !showQueue && infoList}
       </div>
       {(cmp || pickOpen) && (
         <div className="player-compare" role="group" aria-label="Compare">
@@ -1140,17 +1148,6 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
         <div className="player-seek">
           {timed ? (
             <>
-              <span className="player-time">{formatClock(time)}</span>
-              {kind === 'video' && (
-                <button
-                  className="link small player-frame"
-                  title={frameNo ? 'Frame number. Click to show the timecode (hours:minutes:seconds:frames) instead.' : 'Timecode (hours:minutes:seconds:frames). Click to show the frame number instead.'}
-                  aria-label="Frame readout"
-                  onClick={() => setFrameNo((v) => !v)}
-                >
-                  {frameNo ? `Frame ${frameIndex(time, info?.fps)}` : frameTimecode(time, info?.fps)}
-                </button>
-              )}
               <div className="player-seekbox">
               {ab && dur > 0 && (
                 <span
@@ -1174,26 +1171,50 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
                 }}
               />
               </div>
-              <span className="player-time">{formatClock(dur)}</span>
             </>
           ) : (
             <span className="muted player-still-note">{kind === 'gif' ? 'GIF' : 'Picture'}{natural ? ` · ${natural.w} × ${natural.h}` : ''}</span>
           )}
         </div>
         <div className="player-controls">
-          <button title="Previous item (Page Up or P)" aria-label="Previous item" disabled={shuffle ? history.current.length === 0 : index <= 0 && !(repeatAll && items.length > 1)} onClick={actions.previous}>⏮</button>
-          <button title={step.tip} aria-label="Previous frame" disabled={!step.ok} onClick={actions.stepBack}>◀|</button>
-          <button title={step.tip} aria-label="Next frame" disabled={!step.ok} onClick={actions.stepForward}>|▶</button>
+          <Toolbar
+            label="Player transport"
+            items={[
+              { id: 'prev', label: 'Previous item', icon: '⏮', shortcut: 'Page Up', group: 'play', disabled: shuffle ? history.current.length === 0 : index <= 0 && !(repeatAll && items.length > 1), run: actions.previous },
+              ...(timed
+                ? [
+                    { id: 'play', label: playing ? 'Pause' : 'Play', icon: playing ? '⏸' : '▶', shortcut: 'Space', group: 'play', run: actions.playPause },
+                    { id: 'stop', label: 'Stop', icon: '⏹', shortcut: 'X', hint: 'back to the start and free the file', group: 'play', run: actions.stop }
+                  ]
+                : []),
+              { id: 'next', label: 'Next item', icon: '⏭', shortcut: 'Page Down', group: 'play', disabled: shuffle || repeatAll ? items.length < 2 : index >= items.length - 1, run: actions.next },
+              { id: 'frame-back', label: 'Previous frame', icon: '◀|', hint: step.tip, group: 'frame', disabled: !step.ok, run: actions.stepBack },
+              { id: 'frame-fwd', label: 'Next frame', icon: '|▶', hint: step.tip, group: 'frame', disabled: !step.ok, run: actions.stepForward },
+              { id: 'queue', label: 'Queue', icon: '☰ Queue', shortcut: 'Q', hint: 'show or hide the queue list', group: 'mode', pressed: showQueue, run: actions.queue }
+            ]}
+          />
           {timed && (
-            <>
-              <button className="primary" title="Play or pause (Space)" aria-label={playing ? 'Pause' : 'Play'} onClick={actions.playPause}>{playing ? '⏸' : '▶'}</button>
-              <button title="Stop: back to the start and free the file (X)" aria-label="Stop" onClick={actions.stop}>⏹</button>
-            </>
+            <div className="player-counter" role="group" aria-label="Position and length">
+              <span className="player-counter-cell">
+                <span className="player-counter-label">Timecode</span>
+                <span className="player-time">{formatClock(time)}</span>
+              </span>
+              <span className="player-counter-cell">
+                <span className="player-counter-label">Duration</span>
+                <span className="player-time">{formatClock(dur)}</span>
+              </span>
+              {kind === 'video' && (
+                <button
+                  className="link small player-frame"
+                  title={frameNo ? 'Frame number. Click to show the timecode (hours:minutes:seconds:frames) instead.' : 'Timecode (hours:minutes:seconds:frames). Click to show the frame number instead.'}
+                  aria-label="Frame readout"
+                  onClick={() => setFrameNo((v) => !v)}
+                >
+                  {frameNo ? `Frame ${frameIndex(time, info?.fps)}` : frameTimecode(time, info?.fps)}
+                </button>
+              )}
+            </div>
           )}
-          <button title="Next item (Page Down or N)" aria-label="Next item" disabled={shuffle || repeatAll ? items.length < 2 : index >= items.length - 1} onClick={actions.next}>⏭</button>
-          <button title="Repeat all: start the queue again after the last item (R)" aria-label="Repeat all" aria-pressed={repeatAll} className={repeatAll ? 'active' : ''} onClick={actions.repeatAll}>🔁 All</button>
-          <button title="Shuffle: play the items in random order, each once per round (Shift+S)" aria-label="Shuffle" aria-pressed={shuffle} className={shuffle ? 'active' : ''} onClick={actions.shuffle}>🔀</button>
-          <button title="Show or hide the queue list (Q)" aria-label="Queue" aria-pressed={showQueue} className={showQueue ? 'active' : ''} onClick={actions.queue}>☰ Queue</button>
           {!timed && (
             <select title="Move on to the next item by itself after this many seconds (pictures and GIFs)" aria-label="Slide time" value={slide ?? ''} onChange={(e) => setSlide(e.target.value ? Number(e.target.value) : null)}>
               {SLIDE_SECONDS.map((s) => (
@@ -1208,9 +1229,9 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
                   <option key={s} value={s}>{s}×</option>
                 ))}
               </select>
-              <button title="Mark In at this position (Shift+I). With an Out, Open in Split / Trim uses the range." aria-label="Mark In" className={marks.a !== null ? 'active' : ''} onClick={actions.markIn}>[ In</button>
-              <button title="Mark Out at this position (Shift+O)" aria-label="Mark Out" className={marks.b !== null ? 'active' : ''} onClick={actions.markOut}>Out ]</button>
-              {(marks.a !== null || marks.b !== null) && <button title="Clear the In and Out marks (Shift+X); this also switches A-B repeat off" aria-label="Clear marks" onClick={actions.clearMarks}>Clear</button>}
+              <button title="Mark In at this position (Shift+I). With an Out, Open in Split / Trim uses the range." aria-label="Mark In" className={`player-tool${marks.a !== null ? ' active' : ''}`} onClick={actions.markIn}>[ In</button>
+              <button title="Mark Out at this position (Shift+O)" aria-label="Mark Out" className={`player-tool${marks.b !== null ? ' active' : ''}`} onClick={actions.markOut}>Out ]</button>
+              {(marks.a !== null || marks.b !== null) && <button className="player-tool" title="Clear the In and Out marks (Shift+X); this also switches A-B repeat off" aria-label="Clear marks" onClick={actions.clearMarks}>Clear</button>}
               <button title="A-B repeat (A): play the marked part over and over, from In to Out (or to the end with only an In). It takes over from Loop while on. Mark an In first (Shift+I)." aria-label="A-B repeat" aria-pressed={abActive} className={abActive ? 'active' : ''} onClick={actions.abRepeat}>A-B</button>
               {kind === 'video' && tracks.audio.length > 1 && (
                 <select
@@ -1240,29 +1261,35 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
                   )}
                 </>
               )}
-              <button title="Mute (M)" aria-label="Mute" aria-pressed={muted} onClick={actions.mute}>{muted || volume === 0 ? '🔇' : '🔊'}</button>
-              <input type="range" className="player-volume" aria-label="Volume" title="Volume (Up/Down)" min={0} max={1} step={0.05} value={muted ? 0 : volume} onChange={(e) => setVol({ volume: Number(e.target.value), muted: false })} />
+              <button className="player-vol" title="Mute (M)" aria-label="Mute" aria-pressed={muted} onClick={actions.mute}>{muted || volume === 0 ? '🔇' : '🔊'}</button>
+              <input type="range" className="player-volume player-vol" aria-label="Volume" title="Volume (Up/Down)" min={0} max={1} step={0.05} value={muted ? 0 : volume} onChange={(e) => setVol({ volume: Number(e.target.value), muted: false })} />
               <button
                 title="Normalize volume (Shift+N): even out loud and quiet files toward −16 LUFS with a limiter so peaks never clip. Playback only: the file and exports are not changed. Off by default."
                 aria-label="Normalize volume"
                 aria-pressed={normalize}
-                className={normalize ? 'active' : ''}
+                className={`player-tool${normalize ? ' active' : ''}`}
                 onClick={actions.normalize}
               >
                 Norm
               </button>
               {normalize && norm.text && <span className="muted" data-testid="norm-readout" data-phase={norm.phase} title={norm.text}>{norm.text.length > 24 ? 'Unavailable' : norm.text}</span>}
-              <button title="Repeat this item (L)" aria-label="Loop" aria-pressed={loop} className={loop ? 'active' : ''} onClick={actions.loop}>🔁</button>
+              <button title="Repeat this item (L)" aria-label="Loop" aria-pressed={loop} className={`player-tool${loop ? ' active' : ''}`} onClick={actions.loop}>🔁</button>
             </>
           )}
           {kind !== 'audio' && (
             <>
-              <button title="Fit the whole picture, or fill the view (V)" aria-label="Fit or fill" aria-pressed={fit === 'fill'} onClick={actions.fit}>{fit === 'fill' ? 'Fill' : 'Fit'}</button>
-              <button title="Zoom out (-)" aria-label="Zoom out" disabled={zoom <= 1} onClick={actions.zoomOut}>−</button>
-              <span className="player-zoom muted">{Math.round(zoom * 100)}%</span>
-              <button title="Zoom in (+). Drag the picture to pan." aria-label="Zoom in" disabled={zoom >= 8} onClick={actions.zoomIn}>+</button>
-              <button title="Compare with another queued item, side by side or with a wipe divider (Shift+C). Nothing is added to a project." aria-label="Compare" aria-pressed={!!cmp} className={cmp ? 'active' : ''} onClick={actions.compare}>Compare</button>
-              <button title="Fullscreen (F or double-click the picture)" aria-label="Fullscreen" onClick={actions.fullscreen}>⛶</button>
+              <button className="player-tool" title="Fit the whole picture, or fill the view (V)" aria-label="Fit or fill" aria-pressed={fit === 'fill'} onClick={actions.fit}>{fit === 'fill' ? 'Fill' : 'Fit'}</button>
+              <button className="player-tool" title="Zoom out (-)" aria-label="Zoom out" disabled={zoom <= 1} onClick={actions.zoomOut}>−</button>
+              <span className="player-zoom player-tool muted">{Math.round(zoom * 100)}%</span>
+              <button className="player-tool" title="Zoom in (+). Drag the picture to pan." aria-label="Zoom in" disabled={zoom >= 8} onClick={actions.zoomIn}>+</button>
+              <button title="Compare with another queued item, side by side or with a wipe divider (Shift+C). Nothing is added to a project." aria-label="Compare" aria-pressed={!!cmp} className={`player-tool${cmp ? ' active' : ''}`} onClick={actions.compare}>Compare</button>
+              <button className="player-tool" title="Fullscreen (F or double-click the picture)" aria-label="Fullscreen" onClick={actions.fullscreen}>⛶</button>
+            </>
+          )}
+          {!showQueue && (
+            <>
+              <Button kind="ghost" className={`player-tool${shuffle ? ' active' : ''}`} aria-label="Shuffle" aria-pressed={shuffle} title="Play the items in random order, each once per round (Shift+S)" onClick={actions.shuffle}>🔀</Button>
+              <Button kind="ghost" className={`player-tool${repeatAll ? ' active' : ''}`} aria-label="Repeat all" aria-pressed={repeatAll} title="Start the queue again after the last item (R)" onClick={actions.repeatAll}>🔁 All</Button>
             </>
           )}
         </div>
@@ -1270,7 +1297,9 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
       {showQueue && (
         <div className="player-queue" role="region" aria-label="Queue">
           <div className="player-queue-head">
-            <strong>Queue · {items.length} {items.length === 1 ? 'item' : 'items'}</strong>
+            <strong>Playlist <span className="muted">{items.length} {items.length === 1 ? 'item' : 'items'}</span></strong>
+            <Button kind="ghost" className={`small${shuffle ? ' active' : ''}`} aria-label="Shuffle" aria-pressed={shuffle} title="Play the items in random order, each once per round (Shift+S)" onClick={actions.shuffle}>🔀 Shuffle</Button>
+            <Button kind="ghost" className={`small${repeatAll ? ' active' : ''}`} aria-label="Repeat all" aria-pressed={repeatAll} title="Start the queue again after the last item (R)" onClick={actions.repeatAll}>🔁 Repeat</Button>
             <button className="link small" title="Remove everything except the playing item" disabled={items.length < 2} onClick={queueOps.clear}>Clear</button>
             <button className="link small" title="Hide the queue (Q)" aria-label="Hide queue" onClick={actions.queue}>✕</button>
           </div>
@@ -1304,9 +1333,10 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
                   setOverRow(null)
                 }}
               >
-                <button
+                <ListRow
                   className="q-jump"
-                  aria-current={i === index ? 'true' : undefined}
+                  selected={i === index}
+                  current={i === index}
                   title={`${it.title}: play this item. Alt+Up / Alt+Down move it, Delete removes it.`}
                   onClick={() => jumpRef.current(i)}
                   onKeyDown={(e) => {
@@ -1326,13 +1356,21 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
                   }}
                 >
                   <span className="muted">{i + 1}</span>
-                  <span className="q-title">{it.title}</span>
-                  <span className="muted">{it.kind === 'video' ? '🎬' : it.kind === 'audio' ? '🎵' : '🖼'}</span>
-                </button>
+                  <span className="q-thumb" aria-hidden>{it.kind === 'audio' ? <span className="thumb-placeholder">🎵</span> : <Thumb file={it.path} kind={it.kind} />}</span>
+                  <span className="q-text">
+                    <span className="q-title">{displayTitle(it.title, it.kind)}</span>
+                    <span className="q-sub muted">{[kindName(it.kind), i === index && natural && natural.w > 0 ? `${natural.w}×${natural.h}` : isProtectedPath(it.path) ? null : /\.([a-z0-9]{1,5})$/i.exec(it.path)?.[1]?.toUpperCase()].filter(Boolean).join(' · ')}</span>
+                  </span>
+                  {i === index && dur > 0 && <span className="q-dur muted">{formatClock(dur)}</span>}
+                </ListRow>
                 <button className="q-x" aria-label={`Remove ${it.title} from the queue`} title="Remove from the queue" onClick={() => queueOps.remove(i)}>✕</button>
               </li>
             ))}
           </ol>
+          <div className="player-info-card">
+            <Button kind="ghost" className="small" aria-expanded={showInfo} title="Resolution, codec, frame rate and duration (I)" onClick={actions.info}>ⓘ Info {showInfo ? '▾' : '▸'}</Button>
+            {showInfo && infoList}
+          </div>
         </div>
       )}
       {(marks.a !== null || marks.b !== null || note || compareNote) && (

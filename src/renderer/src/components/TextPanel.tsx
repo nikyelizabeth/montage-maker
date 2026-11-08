@@ -138,7 +138,7 @@ export function TextPanel({ project: p, presets, onPresets, quick }: Props): Rea
   return (
     <div className="settings layers texts">
       <div className="row wrap">
-        <button onClick={addTitle} title="Add a text over the montage, starting at the preview's playhead">
+        <button data-testid="text-add-title" onClick={addTitle} title="Add a text over the montage, starting at the preview's playhead">
           Add title
         </button>
         {quick && (
@@ -642,7 +642,7 @@ function TextInspector({
         </>
       )}
       <label className="check">
-        <input type="checkbox" checked={!!t.style.outline} disabled={locked} title={tip('Draw a coloured edge around the letters, for reading over busy pictures')} onChange={(e) => style({ outline: e.target.checked ? { color: '#000000', width: 4 } : null }, e.target.checked ? 'Text outline on' : 'Text outline off')} /> Outline
+        <input type="checkbox" checked={!!t.style.outline} /* design-check-allow: default text colour (saved data) */ disabled={locked} title={tip('Draw a coloured edge around the letters, for reading over busy pictures')} onChange={(e) => style({ outline: e.target.checked ? { color: '#000000', width: 4 } : null }, e.target.checked ? 'Text outline on' : 'Text outline off')} /> Outline
       </label>
       {t.style.outline && (
         <div className="row">
@@ -656,7 +656,7 @@ function TextInspector({
           checked={!!t.style.shadow}
           disabled={locked}
           title={tip('Draw a soft shadow under the letters')}
-          onChange={(e) => style({ shadow: e.target.checked ? { color: '#000000', blur: 8, x: 0, y: 3 } : null }, e.target.checked ? 'Text shadow on' : 'Text shadow off')}
+          onChange={(e) => style({ shadow: e.target.checked ? { color: '#000000', blur: 8, x: 0, y: 3 } : null }, e.target.checked ? 'Text shadow on' : 'Text shadow off')} // design-check-allow: default text colour (saved data)
         />{' '}
         Shadow
       </label>
@@ -672,7 +672,7 @@ function TextInspector({
           checked={!!t.style.box}
           disabled={locked}
           title={tip('Put a coloured, rounded panel behind the text so it reads over any picture')}
-          onChange={(e) => style({ box: e.target.checked ? { color: '#000000', opacity: 0.6, padding: 14, radius: 8 } : null }, e.target.checked ? 'Text plate on' : 'Text plate off')}
+          onChange={(e) => style({ box: e.target.checked ? { color: '#000000', opacity: 0.6, padding: 14, radius: 8 } : null }, e.target.checked ? 'Text plate on' : 'Text plate off')} // design-check-allow: default text colour (saved data)
         />{' '}
         Plate behind the text
       </label>

@@ -1,10 +1,16 @@
 # User help
 
-Development MIDI composition: [Piano roll](music/piano-roll.md) and [first MIDI phrase](tutorials/first-midi-phrase.md). MIDI tracks play and export through the built-in instrument ([Hear and export MIDI](music/instruments.md)); MIDI recording remains unavailable.
+Music Studio views: [Arrange, Mix and Edit, velocity lane, automation lane and mixer rows](music/view-modes.md).
+
+Development MIDI composition: [Piano roll](music/piano-roll.md), [Drum rack](music/drum-rack.md) and [first MIDI phrase](tutorials/first-midi-phrase.md). MIDI tracks play and export through the built-in instrument ([Hear and export MIDI](music/instruments.md)) or through your own samples ([Sampler](music/sampler.md)); MIDI recording remains unavailable.
+
+Development on-screen keyboard: [On-screen keyboard](music/on-screen-keyboard.md) plays and records notes on an armed MIDI track.
 
 Development controller data: [Controller lane and event list](music/controllers.md), including bounded SysEx7 payload editing. No native output, recording, MIDI2 or MPE is claimed.
 
 Video projects: [Restore from backup](video/restore-from-backup.md) recovers an earlier automatic backup as a new copy.
+
+Settings: [Accessibility](settings/accessibility.md) covers reduce motion, UI scale, colour-blind-safe tracks and keyboard use. [Appearance](settings/appearance.md) covers themes, accent, accessibility options and Command Search. [First start, intro and installer](settings/first-run-and-installer.md) covers Setup, Replay intro and start routing.
 
 Diagnostics: [Report a problem](report-a-problem.md) builds a local, reviewable zip; nothing is uploaded.
 

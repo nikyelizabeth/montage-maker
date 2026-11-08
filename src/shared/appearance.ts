@@ -7,15 +7,31 @@
  */
 import { THEME } from './theme'
 
-export const THEME_MODES = ['system', 'light', 'dark'] as const
+/** Themes (3435h slice A). `system` follows Windows: Mirage when dark, Light when light. Mirage is the default. */
+export const THEME_MODES = ['system', 'mirage', 'studio', 'hardware', 'light', 'gray', 'pink'] as const
 export type ThemeMode = (typeof THEME_MODES)[number]
+/** A concrete theme (never `system`). */
+export type ThemeSkin = Exclude<ThemeMode, 'system'>
+/** The light/dark base of a theme: it picks the accent table, the native theme and `color-scheme`. */
 export type ResolvedTheme = 'light' | 'dark'
+/** Either a concrete theme or its base (window colours accept both). */
+export type WindowTheme = ThemeSkin | ResolvedTheme
 
-export const ACCENTS = ['purple', 'blue', 'teal', 'green', 'pink', 'orange', 'graphite'] as const
+/** `mirage` is the Mirage pink (#FF4F9A) default for anyone who never chose an accent; every saved accent is kept. */
+export const ACCENTS = ['mirage', 'purple', 'blue', 'teal', 'green', 'pink', 'orange', 'graphite'] as const
 export type AccentName = (typeof ACCENTS)[number]
 
-export const THEME_LABEL: Readonly<Record<ThemeMode, string>> = { system: 'Follow system', light: 'Light', dark: 'Dark' }
+export const THEME_LABEL: Readonly<Record<ThemeMode, string>> = {
+  system: 'Follow system',
+  mirage: 'Mirage',
+  studio: 'Studio Dark',
+  hardware: 'Hardware',
+  light: 'Light',
+  gray: 'Gray',
+  pink: 'Pink'
+}
 export const ACCENT_LABEL: Readonly<Record<AccentName, string>> = {
+  mirage: 'Mirage pink',
   purple: 'Purple',
   blue: 'Blue',
   teal: 'Teal',
@@ -25,15 +41,54 @@ export const ACCENT_LABEL: Readonly<Record<AccentName, string>> = {
   graphite: 'Graphite'
 }
 
+/** Surface style of the music workspace (DAW-UI-polish-b cp4). Tokens only: each style re-maps the `--surface-*` levels to palette tokens. */
+export const DAW_STYLES = ['mirage', 'studio', 'hardware'] as const
+export type DawStyle = (typeof DAW_STYLES)[number]
+export const DAW_STYLE_LABEL: Readonly<Record<DawStyle, string>> = { mirage: 'Mirage', studio: 'Studio Dark', hardware: 'Hardware' }
+export const isDawStyle = (v: unknown): v is DawStyle => typeof v === 'string' && (DAW_STYLES as readonly string[]).includes(v)
+
 export interface Appearance {
   theme: ThemeMode
   accent: AccentName
+  /** Music workspace surface style; absent means Mirage (the default). */
+  daw?: Exclude<DawStyle, 'mirage'>
   /** A colour of the user's own (#rrggbb). Used instead of `accent` while set; only kept when it passes `checkCustomAccent`. */
   custom?: string
+  /** Settings > Accessibility: true = no animations, false = animate even if Windows asks for less; absent = follow Windows. */
+  reduceMotion?: boolean
+  /** Settings > Accessibility: UI scale in percent (80-200); absent = 100. */
+  uiScale?: number
+  /** Settings > Accessibility: offer the colour-blind-safe track colours. Absent = standard palette. */
+  colorBlindTracks?: boolean
+  /** Settings > Accessibility: high-contrast Mirage surfaces and borders. Absent = normal contrast. */
+  highContrast?: boolean
+  /** Settings > Accessibility: the time counters use the plain UI font instead of the display (Share Tech Mono) font. */
+  plainCounter?: boolean
+}
+
+/** Surface overrides of the high-contrast variant (dark base). `styles.css` holds the same values; every pair is checked in the test. */
+export const HIGH_CONTRAST_SURFACES: Readonly<Pick<Surfaces, 'bg' | 'panel' | 'panel2' | 'border' | 'text' | 'muted'>> = {
+  bg: '#000000',
+  panel: '#0a0a0f',
+  panel2: '#14141c',
+  border: '#9aa0b4',
+  text: '#ffffff',
+  muted: '#d0d4e0'
+}
+
+export const UI_SCALE_MIN = 80
+export const UI_SCALE_MAX = 200
+export const UI_SCALE_STEPS = [80, 90, 100, 110, 125, 150, 175, 200] as const
+
+/** A usable UI scale: a whole percent clamped to 80-200, or undefined for 100. */
+export function cleanUiScale(v: unknown): number | undefined {
+  if (typeof v !== 'number' || !Number.isFinite(v)) return undefined
+  const n = Math.min(UI_SCALE_MAX, Math.max(UI_SCALE_MIN, Math.round(v)))
+  return n === 100 ? undefined : n
 }
 
 /** What the app uses before a profile is open and whenever settings are not readable (locked, decoy, picker): never a profile's own choice. */
-export const DEFAULT_APPEARANCE: Readonly<Appearance> = { theme: 'system', accent: 'purple' }
+export const DEFAULT_APPEARANCE: Readonly<Appearance> = { theme: 'mirage', accent: 'mirage' }
 
 /** Surface and text colours per theme (`dark` equals `THEME`). */
 export interface Surfaces {
@@ -53,6 +108,22 @@ export const SURFACES: Readonly<Record<ResolvedTheme, Surfaces>> = {
   light: { bg: '#f4f5f8', panel: '#ffffff', panel2: '#eceef3', border: '#cfd3dc', text: '#1b1e26', muted: '#586070', danger: '#c62839', warn: '#9a5b00', ok: '#16794a' }
 }
 
+/** Surfaces of every concrete theme. Mirage equals the dark base; Light equals the light base. `styles.css` holds the same values. */
+export const SKIN_SURFACES: Readonly<Record<ThemeSkin, Surfaces>> = {
+  mirage: SURFACES.dark,
+  light: SURFACES.light,
+  studio: { bg: '#101216', panel: '#16181d', panel2: '#1b1e24', border: '#2b2f38', text: '#e6e8ee', muted: '#9097a8', danger: THEME.danger, warn: '#e0a030', ok: '#2ed47a' },
+  hardware: { bg: '#0b0c0e', panel: '#14161a', panel2: '#1c1f24', border: '#343841', text: '#eceef2', muted: '#9aa1b0', danger: THEME.danger, warn: '#e0a030', ok: '#2ed47a' },
+  gray: { bg: '#2b2d31', panel: '#36393f', panel2: '#40444a', border: '#585d66', text: '#f0f1f3', muted: '#c0c4cc', danger: '#ffa3ac', warn: '#f0b94a', ok: '#52dc8f' },
+  pink: { bg: '#1d1018', panel: '#281723', panel2: '#341d2e', border: '#563249', text: '#fbeaf3', muted: '#cfa5bd', danger: '#ff7a8a', warn: '#f0b94a', ok: '#4ade90' }
+}
+
+/** Settings > Appearance preview of a theme: the concrete skins it shows (`system` shows Mirage and Light side by side). */
+export const themePreviewSkins = (mode: ThemeMode): readonly ThemeSkin[] => (mode === 'system' ? ['mirage', 'light'] : [mode])
+
+/** Light or dark base of a concrete theme. */
+export const skinBase = (skin: ThemeSkin): ResolvedTheme => (skin === 'light' ? 'light' : 'dark')
+
 /** Media-kind colours (Photo, GIF, Video, Audio) per theme. */
 export const KINDS: Readonly<Record<ResolvedTheme, Record<'photo' | 'gif' | 'video' | 'audio', string>>> = {
   dark: { photo: THEME.photo, gif: THEME.gif, video: THEME.video, audio: THEME.audio },
@@ -70,6 +141,7 @@ export interface AccentColors {
 
 export const ACCENT_COLORS: Readonly<Record<ResolvedTheme, Record<AccentName, AccentColors>>> = {
   dark: {
+    mirage: { accent: '#ff4f9a', accent2: '#ff8fc0', fg: '#10131a' },
     purple: { accent: THEME.accent, accent2: THEME.accent2, fg: '#000000' },
     blue: { accent: '#3b82f6', accent2: '#7db0ff', fg: '#10131a' },
     teal: { accent: '#14b8a6', accent2: '#5eead4', fg: '#06201d' },
@@ -79,6 +151,7 @@ export const ACCENT_COLORS: Readonly<Record<ResolvedTheme, Record<AccentName, Ac
     graphite: { accent: '#8a93a6', accent2: '#b8bfcd', fg: '#10131a' }
   },
   light: {
+    mirage: { accent: '#db2777', accent2: '#be185d', fg: '#ffffff' },
     purple: { accent: '#6a4ae8', accent2: '#5638c9', fg: '#ffffff' },
     blue: { accent: '#2563eb', accent2: '#1d4ed8', fg: '#ffffff' },
     teal: { accent: '#0f766e', accent2: '#0f766e', fg: '#ffffff' },
@@ -165,10 +238,18 @@ export function checkCustomAccent(hex: unknown): AccentCheck {
 export function cleanAppearance(v: unknown): Appearance {
   const o = v && typeof v === 'object' ? (v as Record<string, unknown>) : {}
   const custom = typeof o['custom'] === 'string' && checkCustomAccent(o['custom'].toLowerCase()).ok ? o['custom'].toLowerCase() : undefined
+  const uiScale = cleanUiScale(o['uiScale'])
   return {
-    theme: isThemeMode(o['theme']) ? o['theme'] : DEFAULT_APPEARANCE.theme,
+    // 'dark' is the pre-3435h name of what is now Mirage; unknown values fall back to Mirage.
+    theme: o['theme'] === 'dark' ? 'mirage' : isThemeMode(o['theme']) ? o['theme'] : DEFAULT_APPEARANCE.theme,
     accent: isAccent(o['accent']) ? o['accent'] : DEFAULT_APPEARANCE.accent,
-    ...(custom ? { custom } : {})
+    ...(custom ? { custom } : {}),
+    ...(isDawStyle(o['daw']) && o['daw'] !== 'mirage' ? { daw: o['daw'] } : {}),
+    ...(typeof o['reduceMotion'] === 'boolean' ? { reduceMotion: o['reduceMotion'] } : {}),
+    ...(uiScale ? { uiScale } : {}),
+    ...(o['colorBlindTracks'] === true ? { colorBlindTracks: true } : {}),
+    ...(o['highContrast'] === true ? { highContrast: true } : {}),
+    ...(o['plainCounter'] === true ? { plainCounter: true } : {})
   }
 }
 
@@ -180,13 +261,20 @@ export function effectiveAppearance(stored: unknown, readable: boolean): Appeara
   return readable ? cleanAppearance(stored) : { ...DEFAULT_APPEARANCE }
 }
 
-export const resolveTheme = (mode: ThemeMode, systemDark: boolean): ResolvedTheme => (mode === 'system' ? (systemDark ? 'dark' : 'light') : mode)
+/** The concrete theme: `system` is Mirage when Windows is dark, Light when it is light. */
+export const resolveSkin = (mode: ThemeMode, systemDark: boolean): ThemeSkin => (mode === 'system' ? (systemDark ? 'mirage' : 'light') : mode)
+
+/** Value for Electron's `nativeTheme.themeSource`: `system` follows Windows, every dark theme is `dark`. */
+export const nativeThemeSource = (mode: ThemeMode): 'system' | 'light' | 'dark' => (mode === 'system' ? 'system' : skinBase(mode))
+
+/** The light/dark base of the theme in force. */
+export const resolveTheme = (mode: ThemeMode, systemDark: boolean): ResolvedTheme => skinBase(resolveSkin(mode, systemDark))
 
 /** The accent colours in force for an appearance and resolved theme. */
 export const accentColors = (a: Appearance, theme: ResolvedTheme): AccentColors => (a.custom ? customColors(a.custom, theme) : ACCENT_COLORS[theme][a.accent])
 
 /** Window background (before first paint) and title-bar overlay colours of the main process. */
-export function windowColors(theme: ResolvedTheme): { background: string; overlay: string; symbol: string } {
-  const s = SURFACES[theme]
+export function windowColors(theme: WindowTheme): { background: string; overlay: string; symbol: string } {
+  const s = theme === 'dark' ? SURFACES.dark : SKIN_SURFACES[theme]
   return { background: s.bg, overlay: s.panel, symbol: s.text }
 }

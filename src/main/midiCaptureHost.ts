@@ -6,6 +6,7 @@
  */
 import { MidiRecordingCapture, type MidiCaptureGrant, type MidiCaptureState } from './midiRecordingCapture'
 import { MidiRecordingJournal, recoverMidiJournal, type MidiJournalContext, type MidiJournalProtection } from './midiRecordingStore'
+import type { ScaleFold } from '../shared/music/midiRecording'
 import { planMidiTakePlacement, scanUnplacedMidiJournals, type MidiPlacement, type UnplacedMidiTake, markMidiTakePlaced, isMidiTakePlaced } from './midiTakePlacement'
 import { registerMidiFlusher } from './midiLockFlush'
 
@@ -124,7 +125,7 @@ export class MidiCaptureHost {
 
   /** Plans the one undoable edit for the last settled take. Returns a command for the renderer's single edit(); the host
    * never writes project state and keeps the journal. A take is handed out once (a second call is refused, so one take = one undo). */
-  async placeLastTake(midiTracks: ReadonlySet<string>): Promise<MidiPlacement> {
+  async placeLastTake(midiTracks: ReadonlySet<string>, fold?: { scaleFold?: ScaleFold; drumTracks?: ReadonlySet<string> }): Promise<MidiPlacement> {
     if (this.disposed) return { ok: false, error: 'MIDI capture host is closed' }
     await this.settle()
     const id = this.last.journalId, token = this.deps.projectToken()
@@ -133,7 +134,7 @@ export class MidiCaptureHost {
     let rec
     try { rec = await recoverMidiJournal(this.deps.journalRoot, id, { ...this.deps.scope() }) }
     catch { return { ok: false, error: 'The MIDI take could not be read; it was kept for recovery.' } }
-    const plan = planMidiTakePlacement(rec, { generation: this.deps.projectGeneration(), token, midiTracks, newClipId: () => this.deps.newId() })
+    const plan = planMidiTakePlacement(rec, { generation: this.deps.projectGeneration(), token, midiTracks, newClipId: () => this.deps.newId(), ...fold })
     if (plan.ok) { this.placed.add(id); await markMidiTakePlaced(this.deps.journalRoot, id) }
     return plan
   }
@@ -149,7 +150,7 @@ export class MidiCaptureHost {
   }
 
   /** Plans placement of one listed journal (earlier session). Same one-edit command as a fresh take; the journal is kept. */
-  async placeRecovered(id: string, midiTracks: ReadonlySet<string>): Promise<MidiPlacement> {
+  async placeRecovered(id: string, midiTracks: ReadonlySet<string>, fold?: { scaleFold?: ScaleFold; drumTracks?: ReadonlySet<string> }): Promise<MidiPlacement> {
     if (this.disposed) return { ok: false, error: 'MIDI capture host is closed' }
     const token = this.deps.projectToken()
     if (!/^[0-9a-f]{32}$/.test(id) || !token) return { ok: false, error: 'There is no such MIDI recording to place.' }
@@ -158,7 +159,7 @@ export class MidiCaptureHost {
     let rec
     try { rec = await recoverMidiJournal(this.deps.journalRoot, id, { ...this.deps.scope() }) }
     catch { return { ok: false, error: 'The MIDI take could not be read; it was kept for recovery.' } }
-    const plan = planMidiTakePlacement(rec, { generation: this.deps.projectGeneration(), token, midiTracks, newClipId: () => this.deps.newId(), recovered: true })
+    const plan = planMidiTakePlacement(rec, { generation: this.deps.projectGeneration(), token, midiTracks, newClipId: () => this.deps.newId(), recovered: true, ...fold })
     if (plan.ok) { this.placed.add(id); await markMidiTakePlaced(this.deps.journalRoot, id) }
     return plan
   }

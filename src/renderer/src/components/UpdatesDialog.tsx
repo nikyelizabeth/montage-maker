@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import type { UpdatesView } from '../../../shared/updates'
 import { NOTICES } from '../../../shared/notices'
+import { Button, Dialog } from '../ui'
+import { BrandLockup } from './BrandMark'
 
 interface Props {
   onClose: () => void
@@ -72,9 +74,18 @@ export function UpdatesDialog({ onClose, onInstall }: Props): React.JSX.Element 
 
   const checking = v?.status.state === 'checking'
   return (
-    <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
-      <div className="modal updates-dialog" role="dialog" aria-modal="true" aria-labelledby="updates-title">
-        <h2 id="updates-title">About and updates</h2>
+    <Dialog
+      title="About and updates"
+      onClose={onClose}
+      width={720}
+      actions={
+        <Button onClick={onClose} autoFocus>
+          Close
+        </Button>
+      }
+    >
+      <div className="updates-dialog">
+        <div className="updates-brand"><BrandLockup size={32} /></div>
         {!v ? (
           <p className="muted">Loading…</p>
         ) : (
@@ -104,11 +115,6 @@ export function UpdatesDialog({ onClose, onInstall }: Props): React.JSX.Element 
                 </tr>
               </tbody>
             </table>
-            <p className="hint">
-              Builds are not code-signed yet, so Windows may warn before installing one. Signing comes before the commercial release. A
-              checksum published with a release only shows that a download wasn’t damaged; it doesn’t prove who made it.
-            </p>
-
             <h3>Updates</h3>
             <div data-testid="updates-status">
               <StatusLine v={v} />
@@ -175,6 +181,12 @@ export function UpdatesDialog({ onClose, onInstall }: Props): React.JSX.Element 
                 ))}
               </ul>
             </details>
+            <details data-testid="updates-how-checked">
+              <summary>How updates are checked</summary>
+            <p className="hint">
+              Builds are not code-signed yet, so Windows may warn before installing one. Signing comes before the commercial release. A
+              checksum published with a release only shows that a download wasn’t damaged; it doesn’t prove who made it.
+            </p>
             <p className="hint">
               Checks read the public release page on GitHub. Nothing about your projects, Library or keys is sent. Downloads come over HTTPS
               from that release page, and the app checks each file against the checksum (sha512) published with the release; a file that
@@ -182,14 +194,10 @@ export function UpdatesDialog({ onClose, onInstall }: Props): React.JSX.Element 
               download. Restarting to install waits while a job runs, the Library is busy, or a project has unsaved changes (you are asked to save first), and
               your projects, Library, keys and settings are kept.
             </p>
+            </details>
           </>
         )}
-        <div className="modal-actions">
-          <button onClick={onClose} autoFocus>
-            Close
-          </button>
-        </div>
       </div>
-    </div>
+    </Dialog>
   )
 }

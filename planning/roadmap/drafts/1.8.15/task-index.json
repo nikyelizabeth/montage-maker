@@ -1,0 +1,110 @@
+[
+  {
+    "id": "STAB2-PQ8-refresh",
+    "file": "540001-PQ8-refresh.md",
+    "depends": "external: preceding Extreme resolution release QA done",
+    "model": "sonnet"
+  },
+  {
+    "id": "STAB2-evidence-triage",
+    "file": "540002-evidence-triage.md",
+    "depends": "STAB2-PQ8-refresh",
+    "model": "haiku"
+  },
+  {
+    "id": "STAB2-restore-isolation",
+    "file": "540003-restore-isolation.md",
+    "depends": "STAB2-evidence-triage",
+    "model": "sonnet"
+  },
+  {
+    "id": "STAB2-timeline-text-variants",
+    "file": "540004-timeline-text-variants.md",
+    "depends": "STAB2-restore-isolation",
+    "model": "haiku"
+  },
+  {
+    "id": "STAB2-audio-live-safety",
+    "file": "540005-audio-live-safety.md",
+    "depends": "STAB2-restore-isolation",
+    "model": "sonnet"
+  },
+  {
+    "id": "STAB2-visual-colour-parity",
+    "file": "540006-visual-colour-parity.md",
+    "depends": "STAB2-restore-isolation",
+    "model": "sonnet"
+  },
+  {
+    "id": "STAB2-delivery-job-resilience",
+    "file": "540007-delivery-job-resilience.md",
+    "depends": "STAB2-timeline-text-variants, STAB2-audio-live-safety, STAB2-visual-colour-parity",
+    "model": "sonnet"
+  },
+  {
+    "id": "STAB2-scale-budgets",
+    "file": "540008-scale-budgets.md",
+    "depends": "STAB2-delivery-job-resilience",
+    "model": "haiku"
+  },
+  {
+    "id": "STAB2-test-debt-flags",
+    "file": "540009-test-debt-flags.md",
+    "depends": "STAB2-evidence-triage",
+    "model": "haiku"
+  },
+  {
+    "id": "STAB2-consistency-accessibility",
+    "file": "540010-consistency-accessibility.md",
+    "depends": "STAB2-delivery-job-resilience",
+    "model": "haiku"
+  },
+  {
+    "id": "STAB2-PQ3-i18n",
+    "file": "540011-PQ3-i18n.md",
+    "depends": "STAB2-test-debt-flags, STAB2-consistency-accessibility",
+    "model": "haiku"
+  },
+  {
+    "id": "STAB2-PQ4-help-onboarding",
+    "file": "540012-PQ4-help-onboarding.md",
+    "depends": "STAB2-PQ3-i18n",
+    "model": "haiku"
+  },
+  {
+    "id": "STAB2-PQ7-demo",
+    "file": "540013-PQ7-demo.md",
+    "depends": "STAB2-PQ4-help-onboarding",
+    "model": "haiku"
+  },
+  {
+    "id": "STAB2-health-review",
+    "file": "540014-health-review.md",
+    "depends": "STAB2-scale-budgets, STAB2-test-debt-flags, STAB2-PQ7-demo",
+    "model": "sonnet"
+  },
+  {
+    "id": "STAB2-REVIEW-1.8.15",
+    "file": "540033-REVIEW-1.8.15.md",
+    "depends": "STAB2-health-review",
+    "model": "sonnet"
+  },
+  {
+    "id": "STAB2-QA-1.8.15",
+    "file": "540035-QA-1.8.15.md",
+    "depends": "STAB2-REVIEW-1.8.15",
+    "model": "sonnet"
+  },
+  {
+    "id": "STAB2-prep-1.8.15",
+    "file": "540036-prep-1.8.15.md",
+    "depends": "STAB2-QA-1.8.15",
+    "model": "sonnet"
+  },
+  {
+    "id": "STAB2-R-release-1.8.15",
+    "file": "540037-R-release-1.8.15.md",
+    "depends": "STAB2-prep-1.8.15",
+    "model": "sonnet"
+  }
+]

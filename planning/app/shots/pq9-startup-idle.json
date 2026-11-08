@@ -1,0 +1,128 @@
+{
+ "measuredAt": "2026-11-07T06:25:24.198Z",
+ "runs": [
+  {
+   "run": 1,
+   "readyMs": 855,
+   "processCount": 6,
+   "totalWorkingSetMiB": 553.6,
+   "totalPrivateMiB": 401.4,
+   "idleCpuPercentOfOneCore": 2.98,
+   "idleCpuPercentOfAllCores": 0.149,
+   "processes": [
+    {
+     "name": "electron",
+     "type": "gpu-process",
+     "wsMiB": 106.3
+    },
+    {
+     "name": "electron",
+     "type": "utility",
+     "wsMiB": 87.2
+    },
+    {
+     "name": "electron",
+     "type": "crashpad-handler",
+     "wsMiB": 39.5
+    },
+    {
+     "name": "electron",
+     "type": "browser",
+     "wsMiB": 131.5
+    },
+    {
+     "name": "electron",
+     "type": "utility",
+     "wsMiB": 52
+    },
+    {
+     "name": "electron",
+     "type": "renderer",
+     "wsMiB": 137.1
+    }
+   ]
+  },
+  {
+   "run": 2,
+   "readyMs": 799,
+   "processCount": 6,
+   "totalWorkingSetMiB": 545.1,
+   "totalPrivateMiB": 396.6,
+   "idleCpuPercentOfOneCore": 6.25,
+   "idleCpuPercentOfAllCores": 0.312,
+   "processes": [
+    {
+     "name": "electron",
+     "type": "utility",
+     "wsMiB": 52.4
+    },
+    {
+     "name": "electron",
+     "type": "gpu-process",
+     "wsMiB": 102.5
+    },
+    {
+     "name": "electron",
+     "type": "crashpad-handler",
+     "wsMiB": 39.5
+    },
+    {
+     "name": "electron",
+     "type": "browser",
+     "wsMiB": 130
+    },
+    {
+     "name": "electron",
+     "type": "utility",
+     "wsMiB": 86.1
+    },
+    {
+     "name": "electron",
+     "type": "renderer",
+     "wsMiB": 134.6
+    }
+   ]
+  },
+  {
+   "run": 3,
+   "readyMs": 787,
+   "processCount": 6,
+   "totalWorkingSetMiB": 547.6,
+   "totalPrivateMiB": 403.2,
+   "idleCpuPercentOfOneCore": 19.06,
+   "idleCpuPercentOfAllCores": 0.953,
+   "processes": [
+    {
+     "name": "electron",
+     "type": "browser",
+     "wsMiB": 130.1
+    },
+    {
+     "name": "electron",
+     "type": "utility",
+     "wsMiB": 86
+    },
+    {
+     "name": "electron",
+     "type": "gpu-process",
+     "wsMiB": 102.2
+    },
+    {
+     "name": "electron",
+     "type": "renderer",
+     "wsMiB": 137.9
+    },
+    {
+     "name": "electron",
+     "type": "crashpad-handler",
+     "wsMiB": 39.5
+    },
+    {
+     "name": "electron",
+     "type": "utility",
+     "wsMiB": 51.9
+    }
+   ]
+  }
+ ]
+}

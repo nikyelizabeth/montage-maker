@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Image Studio</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+<style>body{margin:0;background:#0B0C10}</style>
+</helmet>
+<div style="width: 1440px; height: 900px; box-sizing: border-box; background: #0E0F14; color: #E8E9EE; font-family: Inter, system-ui, sans-serif; font-size: 12px; display: flex; flex-direction: column; overflow: hidden; position: relative">
+  <svg width="0" height="0" style="position: absolute" aria-hidden="true"><defs><linearGradient id="mg" gradientUnits="userSpaceOnUse" x1="4" y1="4" x2="60" y2="60"><stop offset="0" stop-color="#FF4F9A"/><stop offset="1" stop-color="#9B7BFF"/></linearGradient><symbol id="simple" viewBox="0 0 64 64"><path d="M5 40 L19 8 L32 30 L45 8 L59 40" fill="none" stroke="url(#mg)" stroke-width="8.5" stroke-linejoin="miter" stroke-miterlimit="12"/><rect x="6" y="50" width="52" height="3" fill="url(#mg)" opacity="0.5"/></symbol></defs></svg>
+
+  <div data-unified-bar style="height: 48px; flex: none; display: flex; align-items: center; gap: 12px; padding: 0 16px; background: #13151B; border-bottom: 1px solid #262A35"><svg width="24" height="24" viewBox="0 0 64 64" role="img" aria-label="Montage Mirage"><use href="#simple"/></svg><span style="display: flex; align-items: center; gap: 7px; padding: 5px 10px; border-radius: 8px; background: #2EC4B622; border: 1px solid #2EC4B666; font-weight: 600; white-space: nowrap"><span style="width: 8px; height: 8px; border-radius: 4px; background: #2EC4B6"></span>Image studio<span style="color: #A9AEBB">▾</span></span><div style="flex: 1"></div><span style="font: 600 13px 'Space Grotesk', Inter, sans-serif; white-space: nowrap">Coast — album cover</span><span style="color: #7DF9C6; font-size: 11px; white-space: nowrap">● Saved</span><div style="flex: 1"></div><span style="display: flex; align-items: center; gap: 8px; width: 190px; background: #1A1D25; border: 1px solid #2E3340; border-radius: 8px; padding: 6px 9px; color: #8C92A0">Search everything<span style="margin-left: auto; font-size: 10px; border: 1px solid #2E3340; border-radius: 4px; padding: 1px 5px">Ctrl K</span></span><span style="border: 1px solid #2E3340; background: #1A1D25; padding: 7px 12px; border-radius: 8px; white-space: nowrap">Guides: 1:1 · 16:9 · 9:16</span><span style="background: linear-gradient(90deg, #FF4F9A, #B266FF); color: #0B0C10; font-weight: 700; padding: 8px 14px; border-radius: 8px; white-space: nowrap">Export</span></div>
+
+  <div style="flex: 1; display: flex; min-height: 0">
+    <div style="width: 52px; flex: none; background: #13151B; border-right: 1px solid #262A35; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 0">
+      <sc-for list="{{tools}}" as="t" hint-placeholder-count="10"><span style="{{t.style}}" title="{{t.name}}">{{t.g}}</span></sc-for>
+    </div>
+    <div style="flex: 1; display: flex; flex-direction: column; min-width: 0">
+      <div style="height: 36px; flex: none; display: flex; align-items: center; gap: 12px; padding: 0 14px; background: #121419; border-bottom: 1px solid #262A35; color: #A9AEBB">
+        <span style="color: #FFFFFF; font-weight: 600">Brush</span><span>Size 64 px</span><span>Hardness 40%</span><span>Opacity 85%</span><span>Flow 60%</span><span style="display: flex; align-items: center; gap: 6px">Colour <span style="width: 16px; height: 16px; border-radius: 4px; background: #FF4F9A; border: 1px solid #FFFFFF"></span><span style="width: 16px; height: 16px; border-radius: 4px; background: #9B7BFF"></span></span>
+        <div style="flex: 1"></div><span>Zoom 66% ▾</span><span>Focus · F</span>
+      </div>
+      <div style="flex: 1; display: flex; align-items: center; justify-content: center; background: repeating-conic-gradient(#14161C 0% 25%, #101217 0% 50%) 0 0 / 24px 24px; position: relative">
+        <div style="width: 560px; height: 560px; position: relative; overflow: hidden; box-shadow: 0 16px 50px rgba(0,0,0,0.6); background: linear-gradient(180deg, #F6B68A 0%, #E9877E 32%, #7FA9C9 56%, #2E5875 57%, #1D3B52 80%, #0E1820 100%)">
+          <div style="position: absolute; left: 62%; top: 22%; width: 90px; height: 90px; border-radius: 45px; background: radial-gradient(circle, #FFE2B8, rgba(255,226,184,0) 70%)"></div>
+          <div style="position: absolute; left: 0; right: 0; top: 57%; height: 4px; background: rgba(255,255,255,0.35)"></div>
+          <div style="position: absolute; left: 40px; bottom: 60px; font: 700 96px 'Space Grotesk', Inter, sans-serif; letter-spacing: 18px; color: #FFFFFF; mix-blend-mode: overlay">COAST</div>
+          <div style="position: absolute; left: 44px; bottom: 40px; font: 500 16px Inter; letter-spacing: 6px; color: rgba(255,255,255,0.85)">NICK · SINGLE</div>
+          <div style="position: absolute; left: 140px; top: 90px; width: 280px; height: 180px; border: 1px dashed rgba(255,255,255,0.9); box-shadow: 0 0 0 1px rgba(0,0,0,0.3)"></div>
+          <div style="position: absolute; left: 136px; top: 86px; width: 8px; height: 8px; background: #FFFFFF; border: 1px solid #0B0C10"></div><div style="position: absolute; left: 416px; top: 266px; width: 8px; height: 8px; background: #FFFFFF; border: 1px solid #0B0C10"></div>
+        </div>
+      </div>
+      <div style="height: 76px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 14px; background: #13151B; border-top: 1px solid #262A35">
+        <sc-for list="{{strip}}" as="s" hint-placeholder-count="7"><span style="{{s}}"></span></sc-for>
+        <span style="color: #A9AEBB; border: 1px dashed #2E3340; border-radius: 6px; padding: 18px 14px">+ Import</span>
+      </div>
+    </div>
+    <div style="width: 300px; flex: none; background: #13151B; border-left: 1px solid #262A35; padding: 12px; display: flex; flex-direction: column; gap: 10px">
+      <span style="font-size: 10px; color: #A9AEBB; font-weight: 600; letter-spacing: 0.6px">HISTOGRAM</span>
+      <svg width="100%" height="70" viewBox="0 0 276 70" preserveAspectRatio="none" aria-hidden="true"><path d="{{hR}}" fill="rgba(255,90,95,0.45)"/><path d="{{hG}}" fill="rgba(125,249,198,0.4)"/><path d="{{hB}}" fill="rgba(76,154,255,0.45)"/></svg>
+      <span style="font-size: 10px; color: #A9AEBB; font-weight: 600; letter-spacing: 0.6px">ADJUSTMENTS</span>
+      <sc-for list="{{adj}}" as="a" hint-placeholder-count="5"><div style="display: flex; flex-direction: column; gap: 4px"><div style="display: flex"><span style="color: #C8CCD6">{{a.name}}</span><span style="margin-left: auto; font: 500 10px 'Share Tech Mono', monospace">{{a.val}}</span></div><div style="position: relative; height: 4px; border-radius: 2px; background: #232633"><span style="{{a.knob}}"></span></div></div></sc-for>
+      <div style="display: flex; align-items: center"><span style="font-size: 10px; color: #A9AEBB; font-weight: 600; letter-spacing: 0.6px">LAYERS</span><span style="margin-left: auto; color: #A9AEBB">Normal ▾ · 100%</span></div>
+      <sc-for list="{{layers}}" as="l" hint-placeholder-count="5"><div style="{{l.row}}"><span style="color: #A9AEBB">👁</span><span style="{{l.thumb}}"></span><span>{{l.name}}</span><span style="margin-left: auto; color: #7E8494; font-size: 10px">{{l.mode}}</span></div></sc-for>
+    </div>
+  </div>
+  <div style="position: absolute; left: 304px; top: 282px; width: 558px; height: 314px; border: 2px dashed #4FD8FF; z-index: 5; box-sizing: border-box"><span style="position: absolute; left: 6px; top: 6px; font: 700 10px Inter; color: #0B0C10; background: #4FD8FF; padding: 2px 6px; border-radius: 4px">16:9 · YouTube thumbnail</span></div>
+  <div style="position: absolute; left: 425px; top: 158px; width: 316px; height: 562px; border: 2px dashed #FFD34F; z-index: 5; box-sizing: border-box"><span style="position: absolute; right: 6px; bottom: 6px; font: 700 10px Inter; color: #0B0C10; background: #FFD34F; padding: 2px 6px; border-radius: 4px">9:16 · Spotify Canvas / Shorts</span></div>
+  <span style="position: absolute; left: 310px; top: 690px; z-index: 5; font: 700 10px Inter; color: #0B0C10; background: #FF4F9A; padding: 2px 6px; border-radius: 4px">1:1 · album cover (full)</span>
+  <div style="position: absolute; left: 620px; top: 786px; width: 500px; box-sizing: border-box; background: #13151B; border: 1px solid #262A35; border-radius: 10px; padding: 10px 12px; font-size: 12px; color: #E8E9EE; display: flex; flex-direction: column; gap: 6px; z-index: 5"><div style="display: flex; align-items: center; gap: 8px"><b>Make all sizes</b><span style="color: #A9AEBB">1:1 · 16:9 · 9:16 · Story</span><div style="flex: 1"></div><span style="background: linear-gradient(90deg, #FF4F9A, #B266FF); color: #0B0C10; padding: 5px 10px; border-radius: 7px; font-weight: 600; font-size: 11px; white-space: nowrap">Export 4</span></div></div>
+  <div style="position: absolute; left: 0; right: 0; top: 48px; height: 2px; z-index: 4; background: linear-gradient(90deg, #2EC4B6, #2EC4B655 40%, transparent)"></div><div style="position: absolute; left: 0; right: 0; top: 50px; height: 120px; z-index: 0; pointer-events: none; background: radial-gradient(ellipse 60% 100% at 15% 0%, #2EC4B614, transparent)"></div><span style="position: absolute; left: 880px; top: 470px; z-index: 6; font: 700 11px Inter, sans-serif; color: #0B0C10; background: #2EC4B6; padding: 4px 9px; border-radius: 6px; white-space: nowrap; box-shadow: 0 2px 8px rgba(0,0,0,0.4)">Mask: Sun glow (brush)</span><span style="position: absolute; left: 1150px; top: 380px; z-index: 6; font: 700 11px Inter, sans-serif; color: #E8E9EE; background: #262A35; padding: 4px 9px; border-radius: 6px; white-space: nowrap; box-shadow: 0 2px 8px rgba(0,0,0,0.4)">Filters: 3 non-destructive</span><span style="position: absolute; left: 640px; top: 740px; z-index: 6; font: 700 11px Inter, sans-serif; color: #E8E9EE; background: #262A35; padding: 4px 9px; border-radius: 6px; white-space: nowrap; box-shadow: 0 2px 8px rgba(0,0,0,0.4)">Batch: apply “Coastline” to 24 images</span>
+  <div style="position: absolute; left: 60px; top: 112px; width: 1050px; height: 14px; pointer-events: none; z-index: 6; background: repeating-linear-gradient(90deg, rgba(46,196,182,0.7) 0 1px, transparent 1px 25px), #13151B; border-bottom: 1px solid #2EC4B6"></div><div style="position: absolute; left: 46px; top: 126px; width: 14px; height: 700px; pointer-events: none; z-index: 6; background: repeating-linear-gradient(0deg, rgba(46,196,182,0.7) 0 1px, transparent 1px 25px), #13151B; border-right: 1px solid #2EC4B6"></div>
+  <div data-status-strip style="height: 26px; flex: none; display: flex; align-items: center; gap: 12px; padding: 0 14px; background: #101217; border-top: 1px solid #262A35; color: #8C92A0; font-size: 11px; white-space: nowrap"><span style="color: #7DF9C6">● Saved · autosave on</span><span style="color: #2E3340">|</span><span>3000 × 3000 px · sRGB · 6 layers</span><div style="flex: 1"></div><span>CPU 14% · 61 GB free</span><span style="color: #2E3340">|</span><span>Ctrl K commands · ? shortcuts</span></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const T = [['Move', '✥'], ['Select', '⬚'], ['Crop', '⌗'], ['Brush', '✎'], ['Eraser', '⌫'], ['Clone', '⎘'], ['Heal', '✚'], ['Text', 'T'], ['Shape', '◯'], ['Picker', '⦿']];
+    const tools = T.map((t, i) => ({ name: t[0], g: t[1], style: 'width:34px;height:34px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:15px;' + (i === 3 ? 'background:#2A1621;color:#FFB3D4;border:1px solid #FF4F9A' : 'color:#C8CCD6') }));
+    const gr = ['linear-gradient(180deg,#F6B68A,#2E5875)', 'linear-gradient(180deg,#2A1621,#FF4F9A)', 'linear-gradient(180deg,#123B3A,#2EC4B6)', 'linear-gradient(180deg,#3A2A10,#F2B134)', 'linear-gradient(180deg,#1B1230,#9B7BFF)', 'linear-gradient(180deg,#5A2E3B,#B35466)', 'linear-gradient(180deg,#9FC4C9,#7F8C6A)'];
+    const strip = gr.map((g, i) => 'width:56px;height:56px;border-radius:6px;flex:none;background:' + g + (i === 0 ? ';box-shadow:0 0 0 2px #FF4F9A' : ''));
+    let seed = 3; const rnd = () => { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; };
+    const hist = (c, w) => { const p = ['M0,70']; for (let x = 0; x <= 276; x += 6) { const v = Math.exp(-Math.pow((x - c) / w, 2)) * 60 * (0.7 + 0.3 * rnd()); p.push('L' + x + ',' + (70 - v).toFixed(1)); } p.push('L276,70 Z'); return p.join(' '); };
+    const adj = [['Exposure', '+0.35', 0.58], ['Contrast', '+12', 0.56], ['Highlights', '−20', 0.4], ['Saturation', '+8', 0.54], ['Warmth', '+15', 0.6]].map((a) => ({ name: a[0], val: a[1], knob: 'position:absolute;top:-5px;left:calc(' + (a[2] * 100) + '% - 7px);width:14px;height:14px;border-radius:7px;background:#F1F2F6' }));
+    const L = [['COAST title', 'Overlay', 'linear-gradient(135deg,#FFFFFF,#C8CCD6)', true], ['Sun glow', 'Screen', 'radial-gradient(circle,#FFE2B8,#3A2A10)', false], ['Grade', 'Adjust', 'linear-gradient(90deg,#FF4F9A,#9B7BFF)', false], ['Sea', 'Normal', 'linear-gradient(180deg,#7FA9C9,#1D3B52)', false], ['Sky', 'Normal', 'linear-gradient(180deg,#F6B68A,#E9877E)', false]];
+    const layers = L.map((l) => ({ name: l[0], mode: l[1], thumb: 'width:30px;height:30px;border-radius:4px;flex:none;background:' + l[2], row: 'display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:7px;' + (l[3] ? 'background:#262A35;box-shadow:inset 3px 0 0 #2EC4B6' : 'background:#1A1D25') }));
+    return { tools, strip, hR: hist(190, 50), hG: hist(140, 60), hB: hist(90, 55), adj, layers };
+  }
+}
+</script>
+</body>
+</html>

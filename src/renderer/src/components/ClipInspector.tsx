@@ -1,8 +1,8 @@
 import { useMemo, useRef, useState } from 'react'
+import { SELECTION_SCOPE_LABEL } from '../../../shared/scopeLabels'
 import { locate, type ClipRef, type Located } from '../../../shared/montage/edit'
 import { layersOverClip, type LayerOverClip } from '../../../shared/montage/layers'
 import type { ClipInstance, Rect } from '../../../shared/montage/model'
-import { SELECTION_SCOPE_LABEL } from '../../../shared/scopeLabels'
 import { common as commonValue, effectiveArrangement, effectiveAt, usesPicks, type Effective, type FilterRule, type OverlayRule, type ReshuffleScope, type Scoped, type TransitionRule } from '../../../shared/montage/effects'
 import type { Eq, FilterPreset, Flip, MediaItem } from '../../../shared/types'
 import { EqEditor } from './EqEditor'
@@ -17,6 +17,7 @@ import { filterRuleText, FilterRuleFields, freshFilter, freshTransition, overlay
 import { CATEGORY_HELP, CATEGORY_TITLES } from './EffectsPanel'
 import { OverlayRuleFields } from './OverlayRuleFields'
 import { InspectorGroup } from './InspectorGroup'
+import { InspectorRow } from '../ui/Layout'
 import { AutoKeyToggle, KeyframeDiamond } from './KeyframeControls'
 import { kenBurnsRun, setValueAtPlayhead, useKfSubject, valueAt } from '../store/keyframeEdits'
 import type { KbMode } from '../../../shared/montage/kenBurns'
@@ -48,7 +49,7 @@ function clipCard<T>(located: Located[], render: Parameters<typeof effectiveAt>[
   }
 }
 
-// In the Inspector the long clip section folds into groups: Filters start open for a clip, the rest start folded (UI-7d).
+// In the Inspector the long clip section folds into groups: Filters, Transition and Masking/sound/crop start open for a clip (UX-video-efficiency-reduce), the rest start folded (UI-7d). A group the user opens or closes stays that way (InspectorGroup remembers it).
 const FILTER_OPEN = ['clip']
 const NONE_OPEN: string[] = []
 
@@ -136,8 +137,8 @@ export function ClipInspector({ saved, onSaved }: { saved: FilterPreset[]; onSav
 
   return (
     <div className="clip-inspector">
-      <label className="field">
-        <span>Apply to</span>
+      <div className="clip-props">
+      <InspectorRow label="Apply to">
         <select
           value={scope}
           title="Which clips the settings below change: the selected clips, their panel in this scene, their scene, or every clip"
@@ -149,30 +150,15 @@ export function ClipInspector({ saved, onSaved }: { saved: FilterPreset[]; onSav
             </option>
           ))}
         </select>
-      </label>
-      <p className="muted small">
-        {clips.length.toLocaleString()} clip{clips.length === 1 ? '' : 's'}
-        {photos.length ? ` (${photos.length.toLocaleString()} photo${photos.length === 1 ? '' : 's'})` : ''}. Changes are one undo step each.
-      </p>
-      {scope === 'selected' && sources.length > 0 && (
-        <InspectorGroup title="Titles" hint="The title of this clip and of its file" openFor={NONE_OPEN}>
-          <TitleFields
-            file={sources.length === 1 ? sources[0].name : `${sources.length.toLocaleString()} different files`}
-            sourceTitle={sources.length === 1 ? sources[0].title : null}
-            useTitle={useTitle}
-            useLabel={clips.length === 1 ? 'clip' : `${clips.length.toLocaleString()} clips`}
-            sourceLabel="file"
-            onSource={(text) => renameMedia(new Map([[sources[0].id, text]]))}
-            onUse={(text) => renameClips(scopeRefs(scope), text)}
-          />
-        </InspectorGroup>
-      )}
-
-      <p className="muted small scope-line">
-        <span className="fx-badge scope-label">{SELECTION_SCOPE_LABEL.selected}</span> Photo length and Flip change the clips chosen in “Apply to”.
-      </p>
-      <label className="field">
-        <span>Photo length (s)</span>
+      </InspectorRow>
+      <InspectorRow label="Clips">
+        <span className="muted small" title="Changes are one undo step each. Photo length and Flip change the clips chosen in “Apply to”.">
+          <span className="fx-badge scope-label">{SELECTION_SCOPE_LABEL.selected}</span>{' '}
+          {clips.length.toLocaleString()} clip{clips.length === 1 ? '' : 's'}
+          {photos.length ? ` (${photos.length.toLocaleString()} photo${photos.length === 1 ? '' : 's'})` : ''}
+        </span>
+      </InspectorRow>
+      <InspectorRow label="Photo length (s)">
         <input
           type="number"
           min={0.1}
@@ -193,10 +179,8 @@ export function ClipInspector({ saved, onSaved }: { saved: FilterPreset[]; onSav
             if (e.target.value !== '' && v > 0 && v.toFixed(2) !== photoLen) setPhotoDurations(scope, v, key('photo'))
           }}
         />
-      </label>
-
-      <label className="field">
-        <span>Flip</span>
+      </InspectorRow>
+      <InspectorRow label="Flip">
         <select
           value={flip}
           title="Mirror these clips left to right and/or upside down, in the preview and export"
@@ -213,7 +197,21 @@ export function ClipInspector({ saved, onSaved }: { saved: FilterPreset[]; onSav
             </option>
           ))}
         </select>
-      </label>
+      </InspectorRow>
+      </div>
+      {scope === 'selected' && sources.length > 0 && (
+        <InspectorGroup title="Titles" hint="The title of this clip and of its file" openFor={NONE_OPEN}>
+          <TitleFields
+            file={sources.length === 1 ? sources[0].name : `${sources.length.toLocaleString()} different files`}
+            sourceTitle={sources.length === 1 ? sources[0].title : null}
+            useTitle={useTitle}
+            useLabel={clips.length === 1 ? 'clip' : `${clips.length.toLocaleString()} clips`}
+            sourceLabel="file"
+            onSource={(text) => renameMedia(new Map([[sources[0].id, text]]))}
+            onUse={(text) => renameClips(scopeRefs(scope), text)}
+          />
+        </InspectorGroup>
+      )}
 
       <InspectorGroup title="Filters" hint="Filters on these clips" openFor={FILTER_OPEN}>
       <ScopeCard<FilterRule>
@@ -230,7 +228,7 @@ export function ClipInspector({ saved, onSaved }: { saved: FilterPreset[]; onSav
       </ScopeCard>
       </InspectorGroup>
 
-      <InspectorGroup title="Transition" hint="The transition into these clips" openFor={NONE_OPEN}>
+      <InspectorGroup title="Transition" hint="The transition into these clips" openFor={FILTER_OPEN}>
       <ScopeCard<TransitionRule>
         title="Transition into the clip"
         help={CATEGORY_HELP.transition}
@@ -288,7 +286,7 @@ export function ClipInspector({ saved, onSaved }: { saved: FilterPreset[]; onSav
         )}
       </div>
 
-      <InspectorGroup title="Masking, sound and crop" hint="Whole-frame overlay masking, the clip's own volume and EQ, and cropping" openFor={NONE_OPEN}>
+      <InspectorGroup title="Masking, sound and crop" hint="Whole-frame overlay masking, the clip's own volume and EQ, and cropping" openFor={FILTER_OPEN}>
       <fieldset className="overlay-fields">
         <legend>Whole-frame overlays</legend>
         <label className="check" title="Whole-frame overlays are drawn once over every panel together; this cuts them away over this clip's panel while the clip shows.">
@@ -325,6 +323,7 @@ export function ClipInspector({ saved, onSaved }: { saved: FilterPreset[]; onSav
         <label className="field slider">
           <span>Volume</span>
           <input
+            data-testid="clip-volume"
             type="range"
             min={-40}
             max={12}

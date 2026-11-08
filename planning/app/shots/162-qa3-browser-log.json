@@ -1,0 +1,57 @@
+[
+ [
+  "open",
+  {
+   "ok": true
+  }
+ ],
+ [
+  "snapshot",
+  "{\"state\":{\"locked\":false,\"canProtect\":false,\"tabs\":[{\"id\":1,\"title\":\"Google\",\"url\":\"https://www.google.com/?zx=1793811301229\",\"loading\":false,\"canBack\":false,\"canForward\":false,\"error\":null,\"blocked\":[],\"denied\":[],\"logins\":[],\"media\":{\"count\":0,\"rev\":1,\"scanning\":false},\"savePrompt\":null},{\"id\":2,\""
+ ],
+ [
+  "private",
+  {
+   "ok": true
+  }
+ ],
+ [
+  "targets-after-private",
+  [
+   "Montage Mirage|ut/renderer/index.html?view=browser&bw=1",
+   "Montage Mirage|ontage-maker-dev/out/renderer/index.html"
+  ]
+ ],
+ [
+  "private-historyClear",
+  {
+   "ok": true
+  }
+ ],
+ [
+  "detach",
+  true
+ ],
+ [
+  "targets-with-player",
+  [
+   "Player · Montage Mirage|-dev/out/renderer/index.html?view=player",
+   "Montage Mirage|ut/renderer/index.html?view=browser&bw=1",
+   "Montage Mirage|ontage-maker-dev/out/renderer/index.html"
+  ]
+ ],
+ [
+  "targets-after-lock",
+  [
+   "Montage Mirage|ontage-maker-dev/out/renderer/index.html"
+  ]
+ ],
+ [
+  "titles-leak",
+  false
+ ],
+ [
+  "take-locked",
+  "ERR Error invoking remote method 'player:take': Error: Montage Maker is locked."
+ ]
+]

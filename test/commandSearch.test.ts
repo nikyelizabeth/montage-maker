@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { COMMANDS, type CommandContext } from '../src/shared/commands'
-import { fuzzy, searchCommands } from '../src/shared/commandSearch'
+import { fuzzy, groupOfCategory, groupResults, SEARCH_GROUP_ORDER, searchCommands } from '../src/shared/commandSearch'
 
 const ctx = (over: Partial<CommandContext> = {}): CommandContext => ({
   locked: false,
@@ -12,6 +12,18 @@ const ctx = (over: Partial<CommandContext> = {}): CommandContext => ({
   workspace: 'montage',
   capabilities: { assistant: true, aiModels: true },
   ...over
+})
+
+test('groupResults: fixed group order, rank kept, empty groups dropped', () => {
+  const r = searchCommands('', ctx(), 'win32', { limit: 500 })
+  const g = groupResults(r)
+  assert.ok(g.length >= 2)
+  const order = g.map((x) => x.group)
+  assert.deepEqual(order, SEARCH_GROUP_ORDER.filter((n) => order.includes(n)))
+  assert.equal(g.reduce((n, x) => n + x.items.length, 0), r.length)
+  assert.equal(groupOfCategory('File'), 'PROJECT')
+  assert.equal(groupOfCategory('Tools'), 'TOOL')
+  assert.equal(groupOfCategory('Edit'), 'COMMAND')
 })
 
 test('fuzzy: prefix beats word start beats scattered; non-subsequence is null', () => {

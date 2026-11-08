@@ -110,14 +110,14 @@ export function BgAreaHandles({ project: p, time }: { project: Project; time: nu
     <div ref={root} className="bg-area-edit" aria-hidden={false} style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
       <div
         className={`bg-area-box${locked ? ' locked' : ''}`}
-        style={{ position: 'absolute', left: pct(shown.x), top: pct(shown.y), width: pct(shown.w), height: pct(shown.h), border: '2px dashed #4fc3f7', boxSizing: 'border-box', pointerEvents: 'none' }}
+        style={{ position: 'absolute', left: pct(shown.x), top: pct(shown.y), width: pct(shown.w), height: pct(shown.h), border: '2px dashed #4fc3f7', boxSizing: 'border-box', pointerEvents: 'none' }} /* design-check-allow: fixed-contrast overlay drawn over arbitrary video */
       >
         <span
           className="bg-area-grip"
           role="button"
           aria-label={`${layerName(layer, sel)}: ${areaLabel(shown)}. Drag to move the area`}
           title={locked ? 'The layer is locked' : 'Drag to move this background area (Alt: no snapping, Esc: cancel)'}
-          style={{ position: 'absolute', left: 0, top: 0, padding: '1px 6px', background: '#4fc3f7', color: '#000', fontSize: 11, cursor: locked ? 'default' : 'move', pointerEvents: 'auto', whiteSpace: 'nowrap' }}
+          style={{ position: 'absolute', left: 0, top: 0, padding: '1px 6px', background: '#4fc3f7', color: '#000', fontSize: 11, cursor: locked ? 'default' : 'move', pointerEvents: 'auto', whiteSpace: 'nowrap' }} /* design-check-allow: fixed-contrast overlay drawn over arbitrary video */
           onPointerDown={begin('move')}
           onPointerMove={move}
           onPointerUp={end}
@@ -136,8 +136,8 @@ export function BgAreaHandles({ project: p, time }: { project: Project; time: nu
                 position: 'absolute',
                 width: 12,
                 height: 12,
-                background: '#4fc3f7',
-                border: '1px solid #000',
+                background: '#4fc3f7', // design-check-allow: fixed-contrast overlay drawn over arbitrary video
+                border: '1px solid #000', // design-check-allow: fixed-contrast overlay drawn over arbitrary video
                 pointerEvents: 'auto',
                 cursor: m === 'nw' || m === 'se' ? 'nwse-resize' : 'nesw-resize',
                 left: m.endsWith('w') ? -6 : undefined,
@@ -153,7 +153,7 @@ export function BgAreaHandles({ project: p, time }: { project: Project; time: nu
           ))}
       </div>
       {guides.map((g, i) => (
-        <div key={i} style={{ position: 'absolute', background: '#ff4081', pointerEvents: 'none', ...(g.axis === 'x' ? { left: pct(g.at), top: 0, bottom: 0, width: 1 } : { top: pct(g.at), left: 0, right: 0, height: 1 }) }} />
+        <div key={i} style={{ /* design-check-allow: snap-guide colour over arbitrary video */ position: 'absolute', background: '#ff4081', pointerEvents: 'none', ...(g.axis === 'x' ? { left: pct(g.at), top: 0, bottom: 0, width: 1 } : { top: pct(g.at), left: 0, right: 0, height: 1 }) }} />
       ))}
     </div>
   )

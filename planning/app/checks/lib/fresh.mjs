@@ -64,7 +64,8 @@ export async function startFresh(opts = {}) {
     for (const k of ['MM_ENABLE_LOCK', 'MM_PROFILES_TEST', 'MM_PROFILES_ROOT', 'MM_TEST_SAVEAS_PATH', 'MM_UPDATE_DEV_CHECK', 'MM_UPDATE_FEED_URL', 'MM_TEST_OPEN_PATH']) delete env[k]
     if (project) env.MM_TEST_OPEN_PATH = project
     Object.assign(env, opts.env ?? {}) // e.g. { MM_ENABLE_LOCK: '1' } to test the lock in an isolated run
-    const args = ['.', `--remote-debugging-port=${port}`, '--remote-debugging-address=127.0.0.1', ...(opts.args ?? [])] // opts.args e.g. Chromium no-throttle flags (harness only)
+    // opts.app: another build's app folder or app.asar run by this repo's Electron (the old-flow baseline of the click counter); default = this repo.
+    const args = [opts.app ?? '.', `--remote-debugging-port=${port}`, '--remote-debugging-address=127.0.0.1', ...(opts.args ?? [])] // opts.args e.g. Chromium no-throttle flags (harness only)
     child = spawn(electronExe(), args, { cwd: repo, env, stdio: ['ignore', 'pipe', 'pipe'] })
     const launched = child
     const capture = (bytes) => { if (child === launched) launchOutput = (launchOutput + String(bytes)).slice(-12000) }
@@ -137,6 +138,7 @@ export async function startFresh(opts = {}) {
       mkdirSync(path.dirname(file), { recursive: true })
       await send('Emulation.setFocusEmulationEnabled', { enabled: true })
       await send('Page.bringToFront')
+      await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: -1, y: -1, button: 'none', buttons: 0 })
       await wait(500)
       const s = await send('Page.captureScreenshot', { format: 'png', fromSurface: true })
       writeFileSync(file, Buffer.from(s.result.data, 'base64'))
@@ -154,6 +156,8 @@ export async function startFresh(opts = {}) {
       await send('Page.enable')
       await send('Emulation.setFocusEmulationEnabled', { enabled: true })
       await send('Page.bringToFront')
+      // The real OS cursor may rest over the window (hover): park a synthetic pointer outside the content first.
+      await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: -1, y: -1, button: 'none', buttons: 0 })
       await wait(500)
       const s = await send('Page.captureScreenshot', { format: 'png', fromSurface: true })
       writeFileSync(file, Buffer.from(s.result.data, 'base64'))
@@ -186,11 +190,11 @@ for (let i = 0; i < 20; i++) {
   const inp = dlg.querySelector('input[type="text"], input:not([type])');
   if (inp && !inp.value) { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(inp, 'Tester'); inp.dispatchEvent(new Event('input', { bubbles: true })); await wait(300); }
   const bs = [...dlg.querySelectorAll('button')].filter((b) => !b.disabled);
-  const pick = bs.find((b) => /^(Continue|Finish|Done|Start|Get started)/i.test(b.textContent.trim())) ?? bs.find((b) => /^(Next|Skip|No protection|Close|OK)/i.test(b.textContent.trim()));
+  const pick = bs.find((b) => /^(Continue|Finish|Done|Start|Get started)/i.test(b.textContent.trim())) ?? bs.find((b) => /^(Next|Skip|No protection|Close|OK|Not now)/i.test(b.textContent.trim()));
   if (!pick) break;
   log.push(pick.textContent.trim()); pick.click(); await wait(700);
 }
-return { left: !!document.querySelector('.modal, [role="dialog"]'), log };`, 60000)
+return { left: !!document.querySelector('.modal, [role="dialog"]'), log, dialog: (document.querySelector('.modal, [role="dialog"]')?.innerText ?? '').slice(0, 300) };`, 60000)
     if (log.left) throw new Error(`A start-up dialog could not be cleared: ${JSON.stringify(log)}`)
     return log.log
   }
@@ -220,8 +224,16 @@ return { left: !!document.querySelector('.modal, [role="dialog"]'), log };`, 600
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const starts = (t) => [...document.querySelectorAll('button, [role="menuitem"]')].find((b) => b.textContent.trim().startsWith(t));
 const exact = (t) => [...document.querySelectorAll('button, [role="menuitem"]')].find((x) => x.textContent.trim() === t);
-const b = exact('File') ?? starts('Project');
-for (const t of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) b?.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, button: 0 }));
+const press = (el) => { for (const t of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) el?.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, button: 0 })); };
+// Wide header: a "File" menu-bar button. Compact header (current): the hamburger button (aria-label "Menu"), then its "File" entry.
+let b = exact('File') ?? starts('Project');
+if (!b) {
+  b = document.querySelector('button[aria-label="Menu"]');
+  press(b);
+  await wait(500);
+  const file = starts('File');
+  press(file);
+} else press(b);
 await wait(600);
 const open = starts('Open…');
 open?.click();

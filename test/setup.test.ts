@@ -94,7 +94,7 @@ test('new installs get the setup, existing ones the introduction, and neither on
   assert.equal(startupPrompt({ ...initialSetup('existing'), status: 'started' }), null)
   assert.equal(startupPrompt({ ...initialSetup('new'), status: 'done' }), null)
   assert.equal(startupPrompt({ ...initialSetup('existing'), status: 'skipped' }), null)
-  assert.equal(normalizeSetup({ kind: 'new', status: 'started', step: 99 }, null).step, 6)
+  assert.equal(normalizeSetup({ kind: 'new', status: 'started', step: 99 }, null).step, 5)
 })
 
 const check = (patch: Partial<FolderCheck>): FolderCheck => ({ path: 'X:\\a', exists: true, writable: true, free: 100 * 2 ** 30, entries: 0, library: false, temporary: false, ...patch })

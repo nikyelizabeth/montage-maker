@@ -1,0 +1,93 @@
+[
+ {
+  "name": "window size 1280x800",
+  "pass": true,
+  "detail": {
+   "w": 1280,
+   "h": 800,
+   "dpr": 1
+  }
+ },
+ {
+  "name": "music studio shown with a clip (1280 dark)",
+  "pass": true,
+  "detail": {
+   "found": true,
+   "label": "VideoMusicCombinedUntitledUnsavedArrangeMixEdit",
+   "arrangement": true,
+   "clips": 1
+  }
+ },
+ {
+  "name": "music studio shown with a clip (1280 light)",
+  "pass": true,
+  "detail": {
+   "found": true,
+   "label": "VideoMusicCombinedUntitledUnsavedArrangeMixEdit",
+   "arrangement": true,
+   "clips": 1
+  }
+ },
+ {
+  "name": "window size 1440x900",
+  "pass": true,
+  "detail": {
+   "w": 1440,
+   "h": 900,
+   "dpr": 1
+  }
+ },
+ {
+  "name": "music studio shown with a clip (1440 dark)",
+  "pass": true,
+  "detail": {
+   "found": true,
+   "label": "VideoMusicCombinedUntitledUnsavedArrangeMixEdit",
+   "arrangement": true,
+   "clips": 1
+  }
+ },
+ {
+  "name": "music studio shown with a clip (1440 light)",
+  "pass": true,
+  "detail": {
+   "found": true,
+   "label": "VideoMusicCombinedUntitledUnsavedArrangeMixEdit",
+   "arrangement": true,
+   "clips": 1
+  }
+ },
+ {
+  "name": "combined studio shown",
+  "pass": false,
+  "detail": {
+   "header": "MONTAGEMIRAGEDEVFileEditTimelineClipViewMediaBrowserPlayerAIToolsSecurityWindowH",
+   "arrangement": false
+  }
+ },
+ {
+  "name": "state shot hover-line",
+  "pass": true,
+  "detail": 1
+ },
+ {
+  "name": "state shot playhead-scrub",
+  "pass": true,
+  "detail": 1
+ },
+ {
+  "name": "state shot loop-band",
+  "pass": true,
+  "detail": 1
+ },
+ {
+  "name": "state shot selected-clip",
+  "pass": true,
+  "detail": 1
+ },
+ {
+  "name": "state shot overview",
+  "pass": true,
+  "detail": 1
+ }
+]

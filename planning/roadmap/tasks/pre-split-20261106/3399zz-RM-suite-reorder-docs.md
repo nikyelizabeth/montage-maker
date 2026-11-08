@@ -1,0 +1,2 @@
+
+Also (owner 2026-11-06 02:19): copy planning/roadmap/ADDENDUM-SUITE-FEATURES-2026-11-06.txt and planning/roadmap/FUTURE-PLANS.md to docs/roadmap/, add inventory rows SF-1..SF-31 (excluding 22, 23, 32, 33; status "d: planned", release from the addendum) and FP-22, FP-23, FP-32, FP-33 (status "f: future, not scheduled") to both feature-inventory.csv files, and lines to docs/ROADMAP.md (future items under "Future plans"); same commit.

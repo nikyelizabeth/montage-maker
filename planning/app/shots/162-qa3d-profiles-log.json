@@ -1,0 +1,6 @@
+[
+ [
+  "FAIL",
+  "The app did not come up on port 9396 within 60 s (is a build in out/? run npm run build)"
+ ]
+]

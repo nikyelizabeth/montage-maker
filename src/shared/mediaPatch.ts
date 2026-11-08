@@ -18,7 +18,7 @@ export function commonValue<K extends 'filter' | 'durationOverride'>(items: read
 /** The card sizes of the Library views (UI-3). `width` is the card's minimum width in px. */
 export type MediaView = 'compact' | 'comfortable' | 'detailed' | 'list'
 export const MEDIA_VIEWS: readonly MediaView[] = ['comfortable', 'compact', 'detailed', 'list']
-export const VIEW_DEFAULT_SIZE: Readonly<Record<MediaView, number>> = { comfortable: 160, compact: 110, detailed: 200, list: 160 }
+export const VIEW_DEFAULT_SIZE: Readonly<Record<MediaView, number>> = { comfortable: 104, compact: 110, detailed: 200, list: 160 }
 export const SIZE_MIN = 100
 export const SIZE_MAX = 280
 

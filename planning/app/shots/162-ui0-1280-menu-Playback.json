@@ -1,0 +1,34 @@
+[
+ {
+  "t": "Play / pauseSpace",
+  "dis": false
+ },
+ {
+  "t": "Stop",
+  "dis": false
+ },
+ {
+  "t": "Play backwards",
+  "dis": false
+ },
+ {
+  "t": "Previous frame,",
+  "dis": false
+ },
+ {
+  "t": "Next frame.",
+  "dis": false
+ },
+ {
+  "t": "Slower",
+  "dis": false
+ },
+ {
+  "t": "Faster",
+  "dis": false
+ },
+ {
+  "t": "Normal speed",
+  "dis": false
+ }
+]

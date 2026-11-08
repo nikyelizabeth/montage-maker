@@ -37,6 +37,7 @@
 #include <cstring>
 #include <mutex>
 #include <memory>
+#include <optional>
 #include <string>
 #include <thread>
 #include <vector>
@@ -52,8 +53,10 @@ constexpr uint32_t kMaxBinaryBytes = 4 * 1024 * 1024;
 constexpr uint8_t kFrameJson = 0;
 constexpr uint8_t kFrameBinary = 1;
 
-const int kSampleRates[] = { 44100, 48000, 88200, 96000 };
-const int kBufferSizes[] = { 64, 128, 256, 512, 1024, 2048 };
+const int kSampleRates[] = { 44100, 48000, 88200, 96000, 176400, 192000 };
+const int kBufferSizes[] = { 16, 32, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384 };
+// Device-reported sizes outside the fixed list are accepted within this range (mirrors MIN/MAX_BUFFER_FRAMES in audioDevices.ts).
+bool bufferSizeInRange (int b) { return b >= 16 && b <= 16384; }
 
 struct BackendDef { const char* id; const char* label; bool available; const char* reason; };
 const BackendDef kBackends[] = {
@@ -87,7 +90,7 @@ int requiredVersion (const juce::String& t)
     if (t.startsWith ("midiOutput") || t == "midiClock") return 6;
     if (t == "midiBatch" || t == "midiStatus" || t == "midiTestRead" || t == "midiDevices" || t == "midiCancel") return 6;
     if (t == "midiInputSelect" || t == "midiInputState" || t == "midiInputPull" || t == "midiInputInject" || t == "midiInputCapture" || t == "midiInputDisconnect") return 6;
-    static const char* v5[] = { "recConfigure", "recTrack", "recStart", "recStop", "recStatus", "setNullInput", "recSinkRead", "recPull", "setInsert" };
+    static const char* v5[] = { "recConfigure", "recTrack", "recStart", "recStop", "recStatus", "setNullInput", "recSinkRead", "recPull", "setInsert", "tunerTap", "tunerRead" };
     for (auto* n : v5)
         if (t == n) return 5;
     static const char* v4[] = { "renderPull", "renderCancel", "captureStart", "captureRead" };
@@ -227,7 +230,34 @@ bool onlyFields (juce::DynamicObject* o, const char* list)
 bool parseGraph (const juce::var& v, mmrt::GraphSpec& out, juce::String& error)
 {
     auto* g = v.getDynamicObject();
-    if (g == nullptr || ! onlyFields (g, "master,tracks")) { error = "bad graph"; return false; }
+    if (g == nullptr || ! onlyFields (g, "master,panLaw,tracks,clicks,clickGain")) { error = "bad graph"; return false; }
+    if (g->hasProperty ("clickGain")) // MU-7b metronome: gain 0..1 and clicks as [[timelineSample, level 0|1|2], ...] sorted by sample
+    {
+        double cg = 0.0;
+        if (! numIn (g->getProperty ("clickGain"), 0.0, 1.0, cg)) { error = "click gain out of range"; return false; }
+        out.clickGain = (float) cg;
+    }
+    if (g->hasProperty ("clicks"))
+    {
+        const auto cl = g->getProperty ("clicks");
+        if (! cl.isArray() || (size_t) cl.size() > mmrt::kMaxClickEvents) { error = "bad or too many clicks"; return false; }
+        out.clicks.reserve ((size_t) cl.size());
+        for (int i = 0; i < cl.size(); ++i)
+        {
+            double s = 0.0, lv = 0.0;
+            if (! cl[i].isArray() || cl[i].size() != 2 || ! numIn (cl[i][0], -(double) mmrt::kMaxCountIn, 9.0e15, s) || ! numIn (cl[i][1], 0.0, 2.0, lv)
+                || s != std::floor (s) || lv != std::floor (lv)) { error = "bad click"; return false; }
+            mmrt::ClickEvt e; e.sample = (int64_t) s; e.level = (uint8_t) lv;
+            out.clicks.push_back (e);
+        }
+    }
+    if (g->hasProperty ("panLaw")) // MX-4: dB value, exactly one of 0 / -3 / -4.5 / -6 (absent = -3, the pre-MX-4 law)
+    {
+        double pl = 0.0;
+        if (! numIn (g->getProperty ("panLaw"), -6.0, 0.0, pl)) { error = "pan law out of range"; return false; }
+        if (pl == 0.0) out.panLaw = 0; else if (pl == -3.0) out.panLaw = 1; else if (pl == -4.5) out.panLaw = 2; else if (pl == -6.0) out.panLaw = 3;
+        else { error = "pan law out of range"; return false; }
+    }
     double m = 1.0;
     if (g->hasProperty ("master") && ! numIn (g->getProperty ("master"), 0.0, mmrt::kMaxGain, m)) { error = "master gain out of range"; return false; }
     out.master = (float) m;
@@ -237,7 +267,7 @@ bool parseGraph (const juce::var& v, mmrt::GraphSpec& out, juce::String& error)
     for (int i = 0; i < tracks.size(); ++i)
     {
         auto* t = tracks[i].getDynamicObject();
-        if (t == nullptr || ! onlyFields (t, "id,gain,pan,mute,solo,clips,outputTo,noOutput,invert,folderGain,sends")) { error = "bad track"; return false; }
+        if (t == nullptr || ! onlyFields (t, "id,gain,pan,trim,mute,solo,clips,outputTo,noOutput,invert,folderGain,sends")) { error = "bad track"; return false; }
         mmrt::TrackSpec ts;
         if (! validId (t->getProperty ("id"))) { error = "bad track id"; return false; }
         ts.id = t->getProperty ("id").toString().toStdString();
@@ -246,6 +276,7 @@ bool parseGraph (const juce::var& v, mmrt::GraphSpec& out, juce::String& error)
         double d = 0;
         if (t->hasProperty ("gain")) { if (! numIn (t->getProperty ("gain"), 0.0, mmrt::kMaxGain, d)) { error = "gain out of range"; return false; } ts.gain = (float) d; }
         if (t->hasProperty ("pan")) { if (! numIn (t->getProperty ("pan"), -1.0, 1.0, d)) { error = "pan out of range"; return false; } ts.pan = (float) d; }
+        if (t->hasProperty ("trim")) { if (! numIn (t->getProperty ("trim"), 0.0, mmrt::kMaxTrim, d)) { error = "trim out of range"; return false; } ts.trim = (float) d; }
         if (t->hasProperty ("mute")) { if (! t->getProperty ("mute").isBool()) { error = "bad mute flag"; return false; } ts.mute = (bool) t->getProperty ("mute"); }
         if (t->hasProperty ("solo")) { if (! t->getProperty ("solo").isBool()) { error = "bad solo flag"; return false; } ts.solo = (bool) t->getProperty ("solo"); }
         // DAW-CARRY-2b routing; the engine validates targets and mix order (setGraph).
@@ -282,7 +313,7 @@ bool parseGraph (const juce::var& v, mmrt::GraphSpec& out, juce::String& error)
             if (! intIn (c->getProperty ("start"), 0, mmrt::kMaxSample, cl.start)) { error = "clip start out of range"; return false; }
             if (! intIn (c->getProperty ("length"), 1, mmrt::kMaxSample, cl.length)) { error = "clip length out of range"; return false; }
             auto* s = c->getProperty ("source").getDynamicObject();
-            if (s == nullptr || ! onlyFields (s, "kind,freq,amp,handle,offset,loopFrames,gain,fadeIn,fadeOut,fadeInShape,fadeOutShape")) { error = "bad clip source"; return false; }
+            if (s == nullptr || ! onlyFields (s, "kind,freq,amp,handle,offset,loopFrames,gain,fadeIn,fadeOut,fadeInShape,fadeOutShape,env")) { error = "bad clip source"; return false; }
             const auto kind = s->getProperty ("kind").toString();
             if (kind == "sine") cl.source = mmrt::Source::Sine;
             else if (kind == "click") cl.source = mmrt::Source::Click;
@@ -300,6 +331,24 @@ bool parseGraph (const juce::var& v, mmrt::GraphSpec& out, juce::String& error)
                 if (s->hasProperty ("gain")) { if (! numIn (s->getProperty ("gain"), 0.0, mmrt::kMaxGain, d)) { error = "clip gain out of range"; return false; } cl.clipGain = (float) d; }
                 if (s->hasProperty ("fadeIn")) { if (! intIn (s->getProperty ("fadeIn"), 0, cl.length, cl.fadeIn)) { error = "fade longer than the clip"; return false; } }
                 if (s->hasProperty ("fadeOut")) { if (! intIn (s->getProperty ("fadeOut"), 0, cl.length, cl.fadeOut)) { error = "fade longer than the clip"; return false; } }
+                if (s->hasProperty ("env"))
+                {
+                    // MX-3 clip gain envelope: 1..kMaxEnv pairs [frame, linear gain], frames ascending inside the clip.
+                    const auto env = s->getProperty ("env");
+                    if (! env.isArray() || env.size() < 1 || env.size() > mmrt::Clip::kMaxEnv) { error = "bad clip envelope"; return false; }
+                    int64_t prev = 0;
+                    for (int e = 0; e < env.size(); ++e)
+                    {
+                        const auto pt = env[e];
+                        int64_t at = 0;
+                        double g = 0.0;
+                        if (! pt.isArray() || pt.size() != 2 || ! intIn (pt[0], 0, cl.length, at) || at < prev || ! numIn (pt[1], 0.0, mmrt::kMaxGain, g)) { error = "bad clip envelope point"; return false; }
+                        cl.envAt[e] = at;
+                        cl.envGain[e] = (float) g;
+                        prev = at;
+                    }
+                    cl.envCount = env.size();
+                }
                 for (int which = 0; which < 2; ++which)
                 {
                     const char* key = which == 0 ? "fadeInShape" : "fadeOutShape";
@@ -309,7 +358,7 @@ bool parseGraph (const juce::var& v, mmrt::GraphSpec& out, juce::String& error)
                     (which == 0 ? cl.fadeInEqualPower : cl.fadeOutEqualPower) = shape.toString() == "equalPower";
                 }
             }
-            else if (s->hasProperty ("handle") || s->hasProperty ("offset") || s->hasProperty ("loopFrames") || s->hasProperty ("gain") || s->hasProperty ("fadeIn") || s->hasProperty ("fadeOut") || s->hasProperty ("fadeInShape") || s->hasProperty ("fadeOutShape"))
+            else if (s->hasProperty ("handle") || s->hasProperty ("offset") || s->hasProperty ("loopFrames") || s->hasProperty ("gain") || s->hasProperty ("fadeIn") || s->hasProperty ("fadeOut") || s->hasProperty ("fadeInShape") || s->hasProperty ("fadeOutShape") || s->hasProperty ("env"))
             { error = "bad clip source"; return false; }
             if (s->hasProperty ("freq")) { if (! numIn (s->getProperty ("freq"), 1.0, 20000.0, d)) { error = "frequency out of range"; return false; } cl.freq = (float) d; }
             if (s->hasProperty ("amp")) { if (! numIn (s->getProperty ("amp"), 0.0, 1.0, d)) { error = "amplitude out of range"; return false; } cl.amp = (float) d; }
@@ -336,6 +385,10 @@ struct Request
     // DAW-D8c checkpoint 4 (test-hooks only): graph track id -> MIDI track number for instrumentPrepare.
     std::vector<std::pair<std::string, uint32_t>> instrumentTracks;
     std::vector<mmsynth::Parameters> instrumentVoices; // parallel to instrumentTracks (default voice when the wire entry has no `voice`)
+    // DAW-D10 cp4d: parallel to instrumentTracks; a set entry makes that track a live sampler (zones carry clip HANDLES, resolved
+    // against the ClipStore at prepare; never paths or bytes).
+    struct WireSampler { int voices = 8; std::vector<std::pair<uint32_t, mmsynth::SamplerZoneSpec>> zones; };
+    std::vector<std::optional<WireSampler>> instrumentSamplers;
     bool offlineInstruments = false; // renderOffline carried `instruments` (tracks in instrumentTracks, score in midiEvents)
     juce::String type;
     int64_t id = 0;
@@ -399,7 +452,7 @@ const char* fieldsFor (const juce::String& t)
     if (t == "debugUnplug") return "plugged";
     if (t == "setGraph") return "graph";
     if (t == "transport") return "action,position,atSample,start,end,enabled";
-    if (t == "setTrack") return "track,gain,pan,mute,solo";
+    if (t == "setTrack") return "track,gain,pan,trim,mute,solo";
     if (t == "setMaster") return "gain";
     if (t == "setInsert") return "track,pos,kind,bypass,mix,params";
     if (t == "renderBlocks") return "sampleRate,frames,blockSize";
@@ -419,6 +472,8 @@ const char* fieldsFor (const juce::String& t)
     if (t == "setNullInput") return "channels";
     if (t == "recSinkRead") return "track";
     if (t == "recPull") return "track,frames";
+    if (t == "tunerTap") return "on";
+    if (t == "tunerRead") return "frames";
     if (t == "recStart") return "origin,punchIn,punchOut,loopStart,loopEnd";
     if (t == "recStop" || t == "recStatus") return "";
     if (t == "getLatency" || t == "getTransportState" || t == "getSecurity") return "";
@@ -444,10 +499,53 @@ bool parseWireVoice (const juce::var& v, mmsynth::Parameters& out)
     const auto filter = o->getProperty ("filter");
     if (! filter.isBool()) return false;
     if (! numIn (o->getProperty ("attack"), 0, 10, a) || ! numIn (o->getProperty ("decay"), 0, 10, d) || ! numIn (o->getProperty ("sustain"), 0, 1, s)
-        || ! numIn (o->getProperty ("release"), 0, 10, r) || ! numIn (o->getProperty ("cutoff"), 20, 96000.0 * 0.45, cutoff) || ! numIn (o->getProperty ("q"), 0.1, 1, q)
+        || ! numIn (o->getProperty ("release"), 0, 10, r) || ! numIn (o->getProperty ("cutoff"), 20, 192000.0 * 0.45, cutoff) || ! numIn (o->getProperty ("q"), 0.1, 1, q)
         || ! numIn (o->getProperty ("lfoHz"), 0, 20, hz) || ! numIn (o->getProperty ("lfoDepth"), 0, 1, depth) || ! numIn (o->getProperty ("gain"), 0, 0.25, gain)) return false;
     out.attack = (float) a; out.decay = (float) d; out.sustain = (float) s; out.release = (float) r; out.filter = (bool) filter;
     out.cutoff = cutoff; out.q = q; out.lfoHz = hz; out.lfoDepth = (float) depth; out.gain = (float) gain;
+    return true;
+}
+
+// DAW-D10 cp4d: optional per-track sampler. { voices?, zones: [{ clip, lowNote?, highNote?, lowVel?, highVel?, rrIndex?, rootNote?,
+// tuneCents?, startOffset?, gain?, attack?, decay?, sustain?, release? }] }. Every field range-checked; unknown fields refused.
+bool parseWireSampler (const juce::var& v, Request::WireSampler& out)
+{
+    auto* o = v.getDynamicObject();
+    if (o == nullptr || ! onlyFields (o, "voices,zones")) return false;
+    int64_t i = 0;
+    if (o->hasProperty ("voices")) { if (! intIn (o->getProperty ("voices"), 1, mmsampler::kMaxVoices, i)) return false; out.voices = (int) i; }
+    const auto zones = o->getProperty ("zones");
+    if (! zones.isArray() || zones.size() < 1 || zones.size() > (int) mmsynth::kSamplerMaxZones) return false;
+    for (int n = 0; n < zones.size(); ++n)
+    {
+        auto* z = zones[n].getDynamicObject();
+        if (z == nullptr || ! onlyFields (z, "clip,lowNote,highNote,lowVel,highVel,rrIndex,rootNote,tuneCents,startOffset,gain,attack,decay,sustain,release")) return false;
+        mmsynth::SamplerZoneSpec s;
+        s.params.sampleRate = std::nan (""); // clips are decoded at the engine rate
+        int64_t clip = 0;
+        if (! intIn (z->getProperty ("clip"), 1, 0xffffffffLL, clip)) return false;
+        auto optInt = [&] (const char* name, int64_t lo, int64_t hi, int& dest) {
+            if (! z->hasProperty (name)) return true;
+            if (! intIn (z->getProperty (name), lo, hi, i)) return false;
+            dest = (int) i; return true;
+        };
+        auto optNum = [&] (const char* name, double lo, double hi, double& dest) {
+            if (! z->hasProperty (name)) return true;
+            double d = 0;
+            if (! numIn (z->getProperty (name), lo, hi, d)) return false;
+            dest = d; return true;
+        };
+        double start = 0;
+        if (! optInt ("lowNote", 0, 127, s.lowNote) || ! optInt ("highNote", 0, 127, s.highNote) || ! optInt ("lowVel", 1, 127, s.lowVel)
+            || ! optInt ("highVel", 1, 127, s.highVel) || ! optInt ("rrIndex", 0, 1023, s.rrIndex) || ! optInt ("rootNote", 0, 127, s.params.rootNote)
+            || s.lowNote > s.highNote || s.lowVel > s.highVel) return false;
+        if (! optNum ("tuneCents", -mmsampler::kMaxCents, mmsampler::kMaxCents, s.params.tuneCents) || ! optNum ("startOffset", 0, 2147483648.0, start)
+            || ! optNum ("gain", 0, 4, s.params.gain) || ! optNum ("attack", 0, mmsampler::kMaxSeconds, s.params.attack)
+            || ! optNum ("decay", 0, mmsampler::kMaxSeconds, s.params.decay) || ! optNum ("sustain", 0, 1, s.params.sustain)
+            || ! optNum ("release", 0, mmsampler::kMaxSeconds, s.params.release)) return false;
+        s.params.startOffset = (int64_t) std::floor (start);
+        out.zones.emplace_back ((uint32_t) clip, std::move (s));
+    }
     return true;
 }
 
@@ -509,13 +607,17 @@ bool validateOfflineSpec (juce::DynamicObject* obj, Request& out, juce::String& 
         for (int n = 0; n < list.size(); ++n)
         {
             auto* e = list[n].getDynamicObject();
-            if (e == nullptr || ! onlyFields (e, "id,track,voice") || ! validId (e->getProperty ("id")) || ! intIn (e->getProperty ("track"), 1, 0xffffffffLL, i))
+            if (e == nullptr || ! onlyFields (e, "id,track,voice,sampler") || ! validId (e->getProperty ("id")) || ! intIn (e->getProperty ("track"), 1, 0xffffffffLL, i))
             { error = "invalid instruments"; return false; }
             mmsynth::Parameters voice;
+            if (e->hasProperty ("voice") && e->hasProperty ("sampler")) { error = "an instrument track is a synth or a sampler, not both"; return false; }
             if (e->hasProperty ("voice") && ! parseWireVoice (e->getProperty ("voice"), voice)) { error = "invalid instrument voice"; return false; }
+            std::optional<Request::WireSampler> sampler;
+            if (e->hasProperty ("sampler")) { Request::WireSampler ws; if (! parseWireSampler (e->getProperty ("sampler"), ws)) { error = "invalid instrument sampler"; return false; } sampler = std::move (ws); }
             if (! ids.insert (e->getProperty ("id").toString().toStdString()).second || ! numbers.insert ((uint32_t) i).second) { error = "duplicate instrument track"; return false; }
             out.instrumentTracks.emplace_back (e->getProperty ("id").toString().toStdString(), (uint32_t) i);
             out.instrumentVoices.push_back (voice);
+            out.instrumentSamplers.push_back (std::move (sampler));
         }
         if (! parseWireMidiEvents (score, out.midiEvents, "invalid instruments", error)) return false;
         out.offlineInstruments = true;
@@ -614,13 +716,17 @@ bool validateEngineRequest (juce::DynamicObject* obj, const juce::String& t, Req
         for (int n = 0; n < list.size(); ++n)
         {
             auto* e = list[n].getDynamicObject();
-            if (e == nullptr || ! onlyFields (e, "id,track,voice") || ! validId (e->getProperty ("id")) || ! intIn (e->getProperty ("track"), 1, 0xffffffffLL, i))
+            if (e == nullptr || ! onlyFields (e, "id,track,voice,sampler") || ! validId (e->getProperty ("id")) || ! intIn (e->getProperty ("track"), 1, 0xffffffffLL, i))
             { error = "invalid instrument tracks"; return false; }
             mmsynth::Parameters voice;
+            if (e->hasProperty ("voice") && e->hasProperty ("sampler")) { error = "an instrument track is a synth or a sampler, not both"; return false; }
             if (e->hasProperty ("voice") && ! parseWireVoice (e->getProperty ("voice"), voice)) { error = "invalid instrument voice"; return false; }
+            std::optional<Request::WireSampler> sampler;
+            if (e->hasProperty ("sampler")) { Request::WireSampler ws; if (! parseWireSampler (e->getProperty ("sampler"), ws)) { error = "invalid instrument sampler"; return false; } sampler = std::move (ws); }
             if (! ids.insert (e->getProperty ("id").toString().toStdString()).second || ! numbers.insert ((uint32_t) i).second) { error = "duplicate instrument track"; return false; }
             out.instrumentTracks.emplace_back (e->getProperty ("id").toString().toStdString(), (uint32_t) i);
             out.instrumentVoices.push_back (voice);
+            out.instrumentSamplers.push_back (std::move (sampler));
         }
         return true;
     }
@@ -663,7 +769,8 @@ bool validateEngineRequest (juce::DynamicObject* obj, const juce::String& t, Req
         if (obj->hasProperty ("pan")) { if (! numIn (obj->getProperty ("pan"), -1.0, 1.0, d)) { error = "pan out of range"; return false; } out.update.pan = (float) d; }
         if (obj->hasProperty ("mute")) { if (! obj->getProperty ("mute").isBool()) { error = "bad mute flag"; return false; } out.update.mute = (bool) obj->getProperty ("mute"); }
         if (obj->hasProperty ("solo")) { if (! obj->getProperty ("solo").isBool()) { error = "bad solo flag"; return false; } out.update.solo = (bool) obj->getProperty ("solo"); }
-        if (! out.update.gain && ! out.update.pan && ! out.update.mute && ! out.update.solo) { error = "nothing to change"; return false; }
+        if (obj->hasProperty ("trim")) { if (! numIn (obj->getProperty ("trim"), 0.0, mmrt::kMaxTrim, d)) { error = "trim out of range"; return false; } out.update.trim = (float) d; }
+        if (! out.update.gain && ! out.update.pan && ! out.update.trim && ! out.update.mute && ! out.update.solo) { error = "nothing to change"; return false; }
         return true;
     }
     if (t == "transport")
@@ -675,7 +782,7 @@ bool validateEngineRequest (juce::DynamicObject* obj, const juce::String& t, Req
         if (! isLocate && ! isLoop && out.action != "play" && out.action != "stop") { error = "bad transport action"; return false; }
         if (obj->hasProperty ("atSample")) { if (! intIn (obj->getProperty ("atSample"), 0, mmrt::kMaxSample, i)) { error = "sample position out of range"; return false; } out.atSample = i; }
         if ((obj->hasProperty ("position")) != isLocate) { error = isLocate ? "locate needs a position" : "unexpected field"; return false; }
-        if (isLocate && ! intIn (obj->getProperty ("position"), 0, mmrt::kMaxSample, out.position)) { error = "position out of range"; return false; }
+        if (isLocate && ! intIn (obj->getProperty ("position"), -mmrt::kMaxCountIn, mmrt::kMaxSample, out.position)) { error = "position out of range"; return false; }
         const bool hasLoopFields = obj->hasProperty ("start") || obj->hasProperty ("end") || obj->hasProperty ("enabled");
         if (hasLoopFields != isLoop) { error = isLoop ? "loop needs start, end and enabled" : "unexpected field"; return false; }
         if (isLoop)
@@ -794,6 +901,17 @@ bool validateEngineRequest (juce::DynamicObject* obj, const juce::String& t, Req
         if (! intIn (obj->getProperty ("track"), 0, mmrec::kMaxRecTracks - 1, out.recTrack)) { error = "bad recording track"; return false; }
         return true;
     }
+    if (t == "tunerTap")
+    {
+        if (! obj->getProperty ("on").isBool()) { error = "bad tuner flag"; return false; }
+        out.armed = (bool) obj->getProperty ("on");
+        return true;
+    }
+    if (t == "tunerRead")
+    {
+        if (! intIn (obj->getProperty ("frames"), 1, 4096, out.frames)) { error = "frames out of range"; return false; }
+        return true;
+    }
     if (t == "recPull")
     {
         if (! intIn (obj->getProperty ("track"), 0, mmrec::kMaxRecTracks - 1, out.recTrack)) { error = "bad recording track"; return false; }
@@ -866,7 +984,7 @@ bool validateRequest (const juce::var& v, Request& out, juce::String& error)
         const auto bf = obj->getProperty ("bufferFrames");
         if (! isNumber (sr) || std::find (std::begin (kSampleRates), std::end (kSampleRates), (int) (double) sr) == std::end (kSampleRates) || (double) sr != (double) (int) (double) sr)
         { error = "unsupported sample rate"; return false; }
-        if (! isNumber (bf) || std::find (std::begin (kBufferSizes), std::end (kBufferSizes), (int) (double) bf) == std::end (kBufferSizes) || (double) bf != (double) (int) (double) bf)
+        if (! isNumber (bf) || ! bufferSizeInRange ((int) (double) bf) || (double) bf != (double) (int) (double) bf)
         { error = "unsupported buffer size"; return false; }
         out.choice.backend = b.toString();
         out.choice.outputId = obj->getProperty ("outputId").toString();
@@ -962,7 +1080,7 @@ juce::var describeBackendDevices (const juce::String& backend, juce::String& err
                     for (auto r : dev->getAvailableSampleRates())
                         if (std::find (std::begin (kSampleRates), std::end (kSampleRates), (int) r) != std::end (kSampleRates)) rates.add ((int) r);
                     for (auto b : dev->getAvailableBufferSizes())
-                        if (std::find (std::begin (kBufferSizes), std::end (kBufferSizes), b) != std::end (kBufferSizes)) buffers.add (b);
+                        if (bufferSizeInRange (b)) buffers.add (b);
                 }
             }
             put (o, "channels", channels);
@@ -1004,6 +1122,8 @@ juce::var engineStats (mmrt::Engine& rt, int deviceXruns)
     put (o, "lateCommands", (juce::int64) s.lateCommands);
     put (o, "swaps", (juce::int64) s.swaps);
     put (o, "missingFrames", (juce::int64) s.missingFrames);
+    put (o, "nodeFaults", (juce::int64) s.nodeFaults);
+    put (o, "outputFaults", (juce::int64) s.outputFaults);
     put (o, "cpuLoad", std::round (s.cpuAvg * 10000.0) / 10000.0);
     put (o, "cpuPeak", std::round (s.cpuPeak * 10000.0) / 10000.0);
     return o;
@@ -1028,6 +1148,7 @@ public:
             put (s, "interrupted", input.isInterrupted()); put (s, "pending", input.hasPending());
             put (s, "accepted", (juce::int64) input.acceptedCount()); put (s, "unsupported", (juce::int64) input.unsupportedCount()); put (s, "refused", (juce::int64) input.refusedCount());
             put (s, "timingMessages", (juce::int64) input.timingCount());
+            { juce::Array<juce::var> held; for (int p = 0; p < 128; ++p) if (input.isHeld (p)) held.add (p); put (s, "heldNotes", held); }
             streams.add (s);
         }
         put (o, "streams", streams); return o;
@@ -1040,18 +1161,18 @@ public:
         std::map<juce::String, std::unique_ptr<mmmidi::PortInput>> additions;
         std::set<juce::String> wanted (ids.begin(), ids.end());
         size_t stateBudget = 512;
-        for (const auto& pair : midiInputs) stateBudget += size_t (pair.first.getNumBytesAsUTF8() + pair.second->name.getNumBytesAsUTF8()) * 6 + 384;
+        for (const auto& pair : midiInputs) stateBudget += size_t (pair.first.getNumBytesAsUTF8() + pair.second->name.getNumBytesAsUTF8()) * 6 + 900;
         for (const auto& id : ids)
         {
             const auto existing = midiInputs.find (id);
             if (existing != midiInputs.end() && existing->second->isOpen() && ! existing->second->isInterrupted()) continue;
             if (existing != midiInputs.end() && existing->second->hasPending()) return "Drain the interrupted MIDI events before reconnecting";
-            const bool virtualTest = testHooks && id == "mm-test-midi-input";
+            const bool virtualTest = (testHooks && id == "mm-test-midi-input") || id == "mm-screen-keyboard";
             juce::String name;
             for (const auto& device : available) if (device.identifier == id) name = device.name;
-            if (virtualTest) name = "Test MIDI input (deterministic)";
+            if (virtualTest) name = id == "mm-screen-keyboard" ? "On-screen keyboard" : "Test MIDI input (deterministic)";
             if (name.isEmpty()) return "Selected MIDI input is missing; no substitute was opened";
-            stateBudget += size_t (id.getNumBytesAsUTF8() + name.getNumBytesAsUTF8()) * 6 + 384;
+            stateBudget += size_t (id.getNumBytesAsUTF8() + name.getNumBytesAsUTF8()) * 6 + 900;
             if (stateBudget > 60000) return "MIDI input state exceeds protocol frame budget; existing inputs kept";
             if ((midiInputs.size() + additions.size() + 1) * sizeof (mmmidi::PortInput) > 16 * 1024 * 1024) return "MIDI inputs exceed the 16 MiB callback-memory budget";
             auto input = std::make_unique<mmmidi::PortInput> (id, name, hostNowNs);
@@ -1076,7 +1197,7 @@ public:
         for (auto& pair : midiInputs)
         {
             auto& input = *pair.second;
-            bool present = testHooks && pair.first == "mm-test-midi-input";
+            bool present = (testHooks && pair.first == "mm-test-midi-input") || pair.first == "mm-screen-keyboard";
             for (const auto& d : devices) if (d.identifier == pair.first) present = true;
             if (input.isOpen() && (! present || input.isInterrupted())) { input.disconnect(); cancelMidi(); }
         }
@@ -1159,6 +1280,7 @@ public:
     bool retainTestRecording = true; // hash fixtures retain pulled samples; long soaks use the production queue
     bool unplugged = false; // simulated, test hook only
     mmrt::Engine* rt = nullptr; // graph, transport, mixing (RtEngine.h); outlives the device
+    mmrt::Controller* ctl = nullptr; // control-thread owner of the track model (MX-1 meters); set once at start
     bool fallbackToNull = true; // device lost -> keep the clock running on the null device instead of stopping
     juce::String master { "audio" };
 
@@ -1340,6 +1462,53 @@ public:
         put (o, "takes", juce::var (takes));
         put (o, "dropped", (juce::int64) sinkDropped.load());
         put (o, "recording", rec.isRecording());
+        return o;
+    }
+
+    // MU-7b tuner tap: the callback copies device input channel 0 into a fixed ring while the tap is on (atomic stores only, no allocation,
+    // lock or IPC); the control thread reads the newest frames. Analysis only: nothing is monitored (never mixed into the output) or stored.
+    static constexpr size_t kTapRing = 8192;
+    std::array<std::atomic<float>, kTapRing> tapRing {};
+    std::atomic<uint64_t> tapW { 0 };
+    std::atomic<bool> tapOn { false };
+    uint64_t tapBase = 0;
+
+    void tunerTap (bool on)
+    {
+        if (on == tapOn.load()) return;
+        tapBase = tapW.load (std::memory_order_acquire); // frames before this belong to an earlier session
+        tapOn.store (on, std::memory_order_release);
+    }
+
+    void tapWrite (const float* ch0, int n) noexcept
+    {
+        const uint64_t w = tapW.load (std::memory_order_relaxed);
+        for (int i = 0; i < n; ++i) tapRing[(size_t) ((w + (uint64_t) i) & (kTapRing - 1))].store (ch0 != nullptr ? ch0[i] : 0.0f, std::memory_order_relaxed);
+        tapW.store (w + (uint64_t) n, std::memory_order_release);
+    }
+
+    juce::var tunerRead (int maxFrames)
+    {
+        auto o = makeObject();
+        std::vector<float> v;
+        uint64_t w1 = 0;
+        const bool on = tapOn.load (std::memory_order_acquire);
+        for (int attempt = 0; on && attempt < 3; ++attempt)
+        {
+            w1 = tapW.load (std::memory_order_acquire);
+            const uint64_t sinceOn = w1 > tapBase ? w1 - tapBase : 0;
+            const size_t take = (size_t) std::min<uint64_t> ({ sinceOn, (uint64_t) maxFrames, (uint64_t) (kTapRing / 2) });
+            v.assign (take, 0.0f);
+            for (size_t i = 0; i < take; ++i) v[i] = tapRing[(size_t) ((w1 - take + i) & (kTapRing - 1))].load (std::memory_order_relaxed);
+            const uint64_t w2 = tapW.load (std::memory_order_acquire);
+            if (w2 - (w1 - take) <= kTapRing) break; // the writer did not lap the part we copied
+            v.clear();
+        }
+        put (o, "on", on);
+        put (o, "sampleRate", sr);
+        put (o, "frames", (juce::int64) v.size());
+        put (o, "position", (juce::int64) w1);
+        put (o, "data", juce::Base64::toBase64 (v.data(), v.size() * 4)); // little-endian float32 on every supported host
         return o;
     }
 
@@ -1685,6 +1854,22 @@ public:
                 auto m = makeObject();
                 put (m, "outputPeak", (double) outPeak.exchange (0.0f));
                 put (m, "inputPeak", (double) inPeak.exchange (0.0f));
+                if (ctl != nullptr) // MX-1 cp1: post-fader peak and RMS per track since the previous report (whole blocks, RT-safe)
+                {
+                    juce::Array<juce::var> list;
+                    for (auto& [tid, r] : ctl->takeMeters())
+                    {
+                        if (r.frames == 0) continue; // nothing played: the UI shows silence
+                        auto t = makeObject();
+                        put (t, "id", juce::String (tid));
+                        put (t, "peakL", (double) r.peakL);
+                        put (t, "peakR", (double) r.peakR);
+                        put (t, "rmsL", r.rmsL);
+                        put (t, "rmsR", r.rmsR);
+                        list.add (t);
+                    }
+                    m.getDynamicObject()->setProperty ("tracks", list);
+                }
                 sendJson (h, eventMsg ("meters", m));
             }
             if (device != nullptr && now - lastStats > 250)
@@ -1756,6 +1941,7 @@ public:
             if (in[c] != nullptr)
                 for (int i = 0; i < n; ++i) ip = std::max (ip, std::abs (in[c][i]));
         if (ip > inPeak.load()) inPeak = ip;
+        if (tapOn.load (std::memory_order_relaxed)) tapWrite (nIn > 0 ? in[0] : nullptr, n);
 
         // 1. the engine's mix (graph, transport), stereo; chunked so the fixed buffers always suffice
         // 2. the device test tone is added on top (it is a device test, not part of the graph)
@@ -2045,6 +2231,7 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
     // Instrument sources exist only when the service was started with --instruments or --test-hooks (DAW-D8c 7d-i).
     auto rtOwner = std::make_unique<mmrt::Engine> (testHooks || instruments); // declared before `engine`: outlives the device
     mmrt::Engine* rt = rtOwner.get();
+    rt->dcBlock.store (! testHooks); // MX-0 cp5: DC offset protection on the real output; test-hook sessions keep exact levels
     mmrt::Controller ctl (*rt);
     mmrt::ClipStore clipStore; // decoded clip audio streamed in by main (protocol v3); buffers outlive the graphs that use them
     ctl.store = &clipStore;
@@ -2058,14 +2245,25 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
     mmrt::OfflineRender offline; // at most one offline render at a time; its own Engine, so playback is never touched
     Engine engine;
     engine.rt = rt;
+    engine.ctl = &ctl;
     engine.testHooks = testHooks;
     engine.instrumentsEnabled = testHooks || instruments;
     engine.retainTestRecording = ! streamTestRecording;
     // Unpublish (mute, wait for the callback), drop the prepared host, then replace the live graph by the clean lastSpec
     // and reclaim the retired storage. Returns an error text when the host is still busy (retry) or the graph swap failed.
+    // DAW-D10 cp4d: sampler frames reserved by the prepared/live host (cap = SamplerBudget::kCapFrames), released when it retires.
+    mmsampler::SamplerBudget samplerBudget;
+    std::set<uint32_t> reservedClips;
+    std::vector<std::pair<uint32_t, int64_t>> samplerReserved;
+    auto releaseSamplerBudget = [&]() {
+        for (const auto& r : samplerReserved) samplerBudget.release (r.second);
+        samplerReserved.clear();
+        reservedClips.clear();
+    };
     auto retireInstruments = [&]() -> std::string {
         if (! engine.retireInstrumentHost (ctl)) return "instrument host is busy; retry";
         pendingHost.reset();
+        releaseSamplerBudget();
         pendingGeneration = 0;
         if (instrumentGraphLive)
         {
@@ -2358,7 +2556,22 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
                 }
                 else if (req.type == "midiInputInject" || req.type == "midiInputDisconnect")
                 {
-                    if (! engine.testHooks || req.midiDeviceId != "mm-test-midi-input") reply = replyError (req.id, "test hooks are off or not a virtual test input");
+                    const bool screenInput = req.midiDeviceId == "mm-screen-keyboard";
+                    bool screenValid = true;
+                    if (screenInput && req.type == "midiInputInject")
+                    {
+                        // Renderer-origin on-screen keyboard: only note on/off, pitch bend and CC1 (mod wheel), 3 bytes each.
+                        if (req.midiTestMessages.size() > 64) screenValid = false;
+                        for (const auto& b : req.midiTestMessages)
+                        {
+                            if (b.size() != 3 || b[1] > 127 || b[2] > 127) { screenValid = false; break; }
+                            const int kind = b[0] & 0xF0;
+                            if (! (kind == 0x80 || kind == 0x90 || kind == 0xE0 || (kind == 0xB0 && b[1] == 1))) { screenValid = false; break; }
+                        }
+                    }
+                    if (screenInput && req.type == "midiInputDisconnect") reply = replyError (req.id, "the on-screen keyboard input cannot be disconnected this way");
+                    else if (! screenInput && (! engine.testHooks || req.midiDeviceId != "mm-test-midi-input")) reply = replyError (req.id, "test hooks are off or not a virtual test input");
+                    else if (! screenValid) reply = replyError (req.id, "on-screen keyboard messages are limited to note, pitch bend and mod wheel");
                     else if (req.type == "midiInputInject" && ! input.isOpen()) reply = replyError (req.id, "test MIDI input is closed");
                     else
                     {
@@ -2450,13 +2663,35 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
                     auto spec = std::find_if (live.tracks.begin(), live.tracks.end(), [&] (const mmrt::TrackSpec& t) { return t.id == req.instrumentTracks[n].first; });
                     if (spec == live.tracks.end()) { error = "unknown graph track"; host.reset(); break; }
                     if (spec->instrument) { error = "graph track already has an instrument"; host.reset(); break; }
-                    spec->instrument = host->addSource (req.instrumentTracks[n].second, req.instrumentVoices[n], error);
+                    if (n < req.instrumentSamplers.size() && req.instrumentSamplers[n])
+                    {
+                        // Resolve clip handles against the ClipStore (shared_ptr pins the buffer); reserve each distinct clip once.
+                        auto zones = std::vector<mmsynth::SamplerZoneSpec>();
+                        for (const auto& wz : req.instrumentSamplers[n]->zones)
+                        {
+                            auto z = wz.second;
+                            z.buf = clipStore.find (wz.first);
+                            if (! z.buf) { error = "sampler zone references an unknown clip"; break; }
+                            if (reservedClips.insert (wz.first).second)
+                            {
+                                error = samplerBudget.reserve (z.buf->length.load());
+                                if (! error.empty()) { reservedClips.erase (wz.first); break; }
+                                samplerReserved.emplace_back (wz.first, z.buf->length.load());
+                            }
+                            zones.push_back (std::move (z));
+                        }
+                        if (! error.empty()) { host.reset(); break; }
+                        spec->instrument = host->addSampler (req.instrumentTracks[n].second, zones, req.instrumentSamplers[n]->voices, error);
+                    }
+                    else spec->instrument = host->addSource (req.instrumentTracks[n].second, req.instrumentVoices[n], error);
                     if (! spec->instrument) { host.reset(); break; }
                 }
+                if (! host) releaseSamplerBudget();
                 if (host)
                 {
                     error = ctl.setGraph (live); // publishes the graph with the sources (control thread; sources dormant until activate)
-                    if (error.empty())
+                    if (! error.empty()) releaseSamplerBudget();
+                    else
                     {
                         pendingHost = std::move (host); pendingGeneration = generation; instrumentGraphLive = true;
                         if (engine.midi.generation() != generation) { pendingGeneration = 0; error = "MIDI generation changed during prepare; retire and prepare again"; }
@@ -2592,13 +2827,34 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
             {
                 // Instrument renders use a feed on the render's own private Engine; the live Engine, Handoff and sources are untouched.
                 std::unique_ptr<mmrt::OfflineFeed> feed;
+                std::string refusal;
                 if (req.offlineInstruments)
                 {
                     std::vector<mmsynth::OfflineSourceFeed::Track> tracks;
-                    for (size_t n = 0; n < req.instrumentTracks.size(); ++n) tracks.push_back ({ req.instrumentTracks[n].first, req.instrumentTracks[n].second, std::optional<mmsynth::Parameters> (req.instrumentVoices[n]) });
-                    feed = std::make_unique<mmsynth::OfflineSourceFeed> (std::move (tracks), req.midiEvents);
+                    std::string zoneError;
+                    for (size_t n = 0; n < req.instrumentTracks.size() && zoneError.empty(); ++n)
+                    {
+                        mmsynth::OfflineSourceFeed::Track tr { req.instrumentTracks[n].first, req.instrumentTracks[n].second, std::optional<mmsynth::Parameters> (req.instrumentVoices[n]) };
+                        if (n < req.instrumentSamplers.size() && req.instrumentSamplers[n])
+                        {
+                            // Clip handles resolve against the ClipStore (shared_ptr pins the buffer for the render); no disk, no path.
+                            std::vector<mmsynth::SamplerZoneSpec> zones;
+                            for (const auto& wz : req.instrumentSamplers[n]->zones)
+                            {
+                                auto z = wz.second;
+                                z.buf = clipStore.find (wz.first);
+                                if (! z.buf) { zoneError = "sampler zone references an unknown clip"; break; }
+                                zones.push_back (std::move (z));
+                            }
+                            tr.sampler = std::move (zones);
+                            tr.samplerVoices = req.instrumentSamplers[n]->voices;
+                        }
+                        tracks.push_back (std::move (tr));
+                    }
+                    if (zoneError.empty()) feed = std::make_unique<mmsynth::OfflineSourceFeed> (std::move (tracks), req.midiEvents);
+                    else refusal = zoneError;
                 }
-                const auto e = offline.begin (lastSpec, &clipStore, req.offline, std::move (feed));
+                const auto e = refusal.empty() ? offline.begin (lastSpec, &clipStore, req.offline, std::move (feed)) : refusal;
                 if (! e.empty()) reply = replyError (req.id, juce::String (e));
                 else
                 {
@@ -2619,20 +2875,29 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
             {
                 std::vector<uint8_t> pcm;
                 const auto n = offline.pull (req.frames, pcm);
-                auto r = makeObject();
-                put (r, "frames", (juce::int64) n);
-                put (r, "rendered", (juce::int64) offline.renderedFrames());
-                put (r, "data", juce::Base64::toBase64 (pcm.data(), pcm.size()));
-                const bool finished = offline.done();
-                put (r, "done", finished);
-                if (finished)
+                if (offline.feedFailed())
                 {
-                    put (r, "floatHash", juce::String::toHexString ((juce::int64) offline.floatHash()));
-                    put (r, "peak", offline.peakLevel());
-                    put (r, "missingFrames", (juce::int64) offline.missingFrames());
+                    // DAW-D10: a sample page was not ready (or the instrument feed failed): the render fails loudly, never a hole.
                     offline.end();
+                    reply = replyError (req.id, "an instrument sample was not ready; the render failed");
                 }
-                reply = replyOk (req.id, r);
+                else
+                {
+                    auto r = makeObject();
+                    put (r, "frames", (juce::int64) n);
+                    put (r, "rendered", (juce::int64) offline.renderedFrames());
+                    put (r, "data", juce::Base64::toBase64 (pcm.data(), pcm.size()));
+                    const bool finished = offline.done();
+                    put (r, "done", finished);
+                    if (finished)
+                    {
+                        put (r, "floatHash", juce::String::toHexString ((juce::int64) offline.floatHash()));
+                        put (r, "peak", offline.peakLevel());
+                        put (r, "missingFrames", (juce::int64) offline.missingFrames());
+                        offline.end();
+                    }
+                    reply = replyOk (req.id, r);
+                }
             }
         }
         else if (req.type == "renderCancel")
@@ -2694,6 +2959,13 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
         }
         else if (req.type == "recPull")
             reply = replyOk (req.id, engine.recPull ((int) req.recTrack, req.frames));
+        else if (req.type == "tunerTap")
+        {
+            engine.tunerTap (req.armed);
+            reply = replyOk (req.id, makeObject());
+        }
+        else if (req.type == "tunerRead")
+            reply = replyOk (req.id, engine.tunerRead (req.frames));
         else if (req.type == "recSinkRead")
         {
             if (! engine.testHooks) reply = replyError (req.id, "test hooks are off");

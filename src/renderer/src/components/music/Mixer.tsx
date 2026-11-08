@@ -1,10 +1,23 @@
 import { useEffect, useRef, useState } from 'react'
 import type { MusicSection } from '../../../../shared/music/model'
 import { MASTER_OUTPUT, MAX_GAIN_DB, MIN_GAIN_DB, OUTPUT_TARGET_TYPES, SEND_TRACK_TYPES } from '../../../../shared/music/model'
-import { dbLabel } from '../../../../shared/musicUi'
+import { Button, Select } from '../../ui'
+import { DEFAULT_PAN_LAW_DB, PAN_LAWS_DB } from '../../../../shared/audioGraph'
+import { stripArm } from '../../../../shared/music/recording'
+import { useRecStrips } from '../../store/recStrips'
+import { dbLabel, panLabel, parseDbInput, parsePanInput, trackPalette, TRACK_ICONS, trackIconGlyph } from '../../../../shared/musicUi'
+import { groupGains } from '../../../../shared/mixerFeel'
+import { stripHiddenReason, stripSummary } from '../../../../shared/mixerView'
+import { FADER_HEIGHT_MAX, FADER_HEIGHT_MIN, FADER_HEIGHT_STEP } from '../../../../shared/mixerView'
+import { pruneMixerView, setMixerFaderHeight, setMixerWide, showAllStrips, toggleFolderCollapsed, toggleStripFolded, toggleStripHidden, toggleStripPinned, setFaderTop, useFaderTop, useMixerView, usePinnedStrips } from '../../store/mixerView'
 import { musicCommand } from '../../store/musicEdits'
+import { pickStrip, useMixerSelection } from '../../store/mixerSelection'
+import { resetStripClip, useStripLevel } from '../../store/trackMeters'
 import { RecordInputs } from './RecordInputs'
-import { Fader, LevelMeter, PanKnob } from './Strip'
+import { TunerPanel } from './TunerPanel'
+import { MetronomePanel } from './MetronomePanel'
+import { Fader, LevelMeter, PanKnob, TrimKnob } from './Strip'
+import { trackSlotVar } from '../../../../shared/timelineVisuals'
 
 /**
  * Mixer of the Music Studio (DAW-B9c), docked inside the Music workspace: one strip per audio track (fader, pan, mute, solo) and
@@ -33,6 +46,43 @@ function useGesture<T>(value: T, commit: (v: T) => void): [T, (v: T) => void, ()
       if (v !== null && v !== value) commit(v)
     }
   ]
+}
+
+/**
+ * Shows a value; click or Enter opens a text box to type an exact value. Enter applies (`onApply` returns false for text that is not
+ * a number, which keeps the box open and flags it), Escape or leaving the box cancels. Apply is one command, so one undo step.
+ */
+function ValueEntry({ text, label, hint, onApply, testId }: { text: string; label: string; hint: string; onApply: (raw: string) => boolean; testId: string }): React.JSX.Element {
+  const [open, setOpen] = useState(false)
+  const [bad, setBad] = useState(false)
+  if (!open) {
+    return (
+      <button type="button" className="mu-readout mx-value" data-testid={testId} title={`${label}: ${text}. Click or press Enter to type an exact value (${hint})`} aria-label={`${label}: ${text}. Type an exact value`} onClick={() => setOpen(true)}>
+        {text}
+      </button>
+    )
+  }
+  return (
+    <input
+      className={`mx-value-edit${bad ? ' bad' : ''}`}
+      data-testid={`${testId}-input`}
+      autoFocus
+      defaultValue={text.replace(/ dB$/, '')}
+      aria-label={`Type ${label}`}
+      aria-invalid={bad}
+      title={hint}
+      onFocus={(e) => e.currentTarget.select()}
+      onBlur={() => { setOpen(false); setBad(false) }}
+      onKeyDown={(e) => {
+        e.stopPropagation()
+        if (e.key === 'Escape') { e.preventDefault(); setOpen(false); setBad(false) }
+        else if (e.key === 'Enter') {
+          e.preventDefault()
+          if (onApply(e.currentTarget.value)) { setOpen(false); setBad(false) } else setBad(true)
+        }
+      }}
+    />
+  )
 }
 
 function MixerMeter({ label }: { label: string }): React.JSX.Element {
@@ -85,17 +135,17 @@ function RoutingControls({ section, track }: { section: MusicSection; track: Mus
           ))}
         </select>
       </label>
-      <button type="button" className={`mu-toggle${track.invert ? ' on' : ''}`} data-testid="mixer-invert" aria-pressed={track.invert === true} aria-label={`Invert polarity of ${track.name}`} title="Invert polarity" onClick={() => run({ op: 'setTrack', id: track.id, invert: !track.invert })}>
+      <Button className="mu-toggle" selected={track.invert === true} data-testid="mixer-invert" aria-label={`Invert polarity of ${track.name}`} title="Invert polarity" onClick={() => run({ op: 'setTrack', id: track.id, invert: !track.invert })}>
         Ø
-      </button>
+      </Button>
       {canSend
         ? sends.map((s) => (
             <div key={s.id} className="mx-send" data-testid="mixer-send">
               <span className="small">{section.tracks.find((x) => x.id === s.to)?.name ?? 'Return'}</span>
               <input type="range" min={MIN_GAIN_DB} max={MAX_GAIN_DB} step={0.5} value={s.level} aria-label={`Send level of ${track.name} to ${section.tracks.find((x) => x.id === s.to)?.name ?? 'return'}`} onChange={(e) => run({ op: 'setSend', trackId: track.id, send: { ...s, level: clampDb(Number(e.target.value)) } })} />
-              <button type="button" className={`mu-toggle${s.post ? ' on' : ''}`} aria-pressed={s.post} title={s.post ? 'Post-fader (follows the fader)' : 'Pre-fader'} onClick={() => run({ op: 'setSend', trackId: track.id, send: { ...s, post: !s.post } })}>
+              <Button className="mu-toggle" selected={s.post} title={s.post ? 'Post-fader (follows the fader)' : 'Pre-fader'} onClick={() => run({ op: 'setSend', trackId: track.id, send: { ...s, post: !s.post } })}>
                 {s.post ? 'Post' : 'Pre'}
-              </button>
+              </Button>
               <button type="button" className="mu-toggle" aria-label={`Remove send to ${section.tracks.find((x) => x.id === s.to)?.name ?? 'return'}`} onClick={() => run({ op: 'removeSend', trackId: track.id, sendId: s.id })}>
                 ×
               </button>
@@ -121,62 +171,376 @@ function RoutingControls({ section, track }: { section: MusicSection; track: Mus
   )
 }
 
-function TrackStrip({ section, track }: { section: MusicSection; track: MusicSection['tracks'][number] }): React.JSX.Element {
-  const [db, setDb, endDb] = useGesture(track.gainDb, (v) => musicCommand({ op: 'setTrack', id: track.id, gainDb: clampDb(v) }))
-  const [pan, setPan, endPan] = useGesture(track.pan, (v) => musicCommand({ op: 'setTrack', id: track.id, pan: Math.max(-1, Math.min(1, v)) }))
-  const end = (): void => {
-    endDb()
-    endPan()
+/**
+ * MX-1: post-fader level of one strip, from the audio thread's per-block reports. Left and right peak bars share one peak hold, the
+ * RMS bar is the louder channel, and the CLIP latch (a sample at or above 0 dBFS) stays lit until it is clicked.
+ */
+function StripMeters({ id, name }: { id: string; name: string }): React.JSX.Element {
+  const lv = useStripLevel(id)
+  return (
+    <div className="mx-meters" data-testid="mixer-strip-meters" data-peak-l={lv.peakDbL.toFixed(2)} data-peak-r={lv.peakDbR.toFixed(2)} data-rms={lv.rmsDb.toFixed(2)} data-clip={lv.clip}>
+      <LevelMeter kind="peak" db={lv.peakDbL} hold={lv.hold.db} label={`${name} left`} vertical />
+      <LevelMeter kind="peak" db={lv.peakDbR} hold={lv.hold.db} label={`${name} right`} vertical />
+      <LevelMeter kind="rms" db={lv.rmsDb} label={name} vertical />
+      <button type="button" className={`mx-clip${lv.clip ? ' on' : ''}`} data-testid="mixer-clip" aria-pressed={lv.clip} aria-label={`Clip indicator of ${name}: ${lv.clips} clip${lv.clips === 1 ? '' : 's'}${lv.clip ? ', click to reset' : ''}`} title={lv.clip ? 'Clipped. Click to reset the clip indicator, the clip count, the max peak and the peak hold' : 'No clipping. Click to reset the clip count, the max peak and the peak hold'} onClick={() => resetStripClip(id)}>
+        {lv.clip ? 'CLIP' : 'OK'}
+        {lv.clips > 0 ? ` ×${lv.clips}` : ''}
+      </button>
+      <output className="mu-readout" data-testid="mixer-max-readout" aria-label={`${name} max peak`} aria-live="off">
+        {`max ${lv.maxDb > -Infinity ? dbLabel(lv.maxDb) : '-inf'} dB`}
+      </output>
+      <output className="mu-readout" data-testid="mixer-peak-readout" aria-live="off">
+        {lv.hold.db > -Infinity ? `${dbLabel(lv.hold.db)} dB` : '-inf dB'}
+      </output>
+      {/* MX-1b: clip warnings are announced once per new clip, not on every report */}
+      <span className="sr-only" role="status" data-testid="mixer-clip-live">{lv.clips > 0 ? `${name} clipped, ${lv.clips} time${lv.clips === 1 ? '' : 's'}` : ''}</span>
+    </div>
+  )
+}
+
+interface FaderGesture { starts: Record<string, number>; latest: Record<string, number> }
+
+type MixTrack = MusicSection['tracks'][number]
+type MixArm = NonNullable<ReturnType<typeof stripArm>>
+
+function StripRecord({ track, ordinal, arm }: { track: MixTrack; ordinal: number; arm: MixArm }): React.JSX.Element {
+  return (
+    <div className="mx-rec" data-testid="mixer-rec" role="group" aria-label={`${track.name} recording`}>
+      <Button className="mu-toggle t-arm" selected={!!arm.armed} tone="danger" data-testid="mixer-arm" aria-label={`Record arm ${track.name}`} title={track.locked ? `${track.name} is locked. Unlock the strip to arm it.` : arm.enabled ? 'Record arm' : (arm.reason ?? 'Cannot arm')} disabled={!arm.enabled || track.locked === true} onClick={() => void window.api.audio.rec.track(ordinal, { armed: !arm.armed })}>
+        R
+      </Button>
+      <select data-testid="mixer-input" disabled aria-label={`Input of ${track.name}`} title={arm.reason ?? 'Inputs follow the audio track order'} value="cur">
+        <option value="cur">{arm.inputLabel ?? 'No input'}</option>
+      </select>
+      {arm.reason ? <p className="muted small" data-testid="mixer-arm-reason">{arm.reason}</p> : null}
+    </div>
+  )
+}
+
+function StripSummaryRows({ track, inputLabel, outLabel, panText }: { track: MixTrack; inputLabel: string | null | undefined; outLabel: string; panText: string }): React.JSX.Element {
+  const summary = stripSummary(track)
+  return (
+    <>
+      <dl className="mx-rows" data-testid="mixer-rows" aria-label={`${track.name} summary`}>
+        {([['Input', inputLabel ?? '–'], ['Effects', summary.effects], ['EQ', summary.eq], ['Dyn', summary.dyn], ['Sends', summary.sends], ['Pan', panText], ['Out', outLabel]] as const).map(([k, v]) => (
+          <div key={k} className="mx-row"><dt>{k}</dt><dd title={v}>{v}</dd></div>
+        ))}
+      </dl>
+      <p className="mx-io muted small" data-testid="mixer-io" title={`Input: ${inputLabel ?? (track.type === 'audio' ? 'none' : 'n/a')}. Output: ${outLabel}`}>
+        <span>In {inputLabel ?? '–'}</span> <span>Out {outLabel}</span>
+      </p>
+    </>
+  )
+}
+
+const additiveKey = (e: { ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }): boolean => e.ctrlKey || e.metaKey || e.shiftKey
+
+function StripName({ track, selected, slotIndex }: { track: MixTrack; selected: boolean; slotIndex: number }): React.JSX.Element {
+  const [editing, setEditing] = useState(false)
+  const nameDone = useRef(false)
+  const commitName = (raw: string): void => {
+    if (nameDone.current) return
+    nameDone.current = true
+    setEditing(false)
+    const name = raw.trim()
+    if (name && name !== track.name) musicCommand({ op: 'renameTrack', id: track.id, name })
+  }
+  const startEdit = (): void => { nameDone.current = false; setEditing(true) }
+  if (editing) {
+    return (
+      <input
+        className="mx-name-edit"
+        data-testid="mixer-name-input"
+        autoFocus
+        defaultValue={track.name}
+        aria-label={`Name of ${track.name}`}
+        maxLength={60}
+        onBlur={(e) => commitName(e.currentTarget.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') commitName(e.currentTarget.value)
+          else if (e.key === 'Escape') { nameDone.current = true; setEditing(false) }
+        }}
+      />
+    )
   }
   return (
-    <section className="mx-strip" data-testid="mixer-strip" data-track-type={track.type} aria-label={`Channel ${track.name}`} onPointerUp={end} onKeyUp={end}>
-      <h4 className="mx-name" title={track.name}>
-        {track.name}
-      </h4>
+    <h4
+      className="mx-name"
+      style={{ background: track.color ?? `var(${trackSlotVar(Math.max(0, slotIndex))})` }}
+      title={`${track.name}: click to select (Ctrl/Cmd or Shift to add); double-click or F2 to rename`}
+      role="button"
+      tabIndex={0}
+      aria-pressed={selected}
+      aria-label={`Select ${track.name}`}
+      data-testid="mixer-select"
+      onClick={(e) => pickStrip(track.id, additiveKey(e))}
+      onDoubleClick={startEdit}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault()
+          pickStrip(track.id, additiveKey(e))
+        } else if (e.key === 'F2') {
+          e.preventDefault()
+          startEdit()
+        }
+      }}
+    >
+      {trackIconGlyph(track.icon) ? <span aria-hidden="true">{trackIconGlyph(track.icon)} </span> : null}
+      {track.name}
+    </h4>
+  )
+}
+
+function StripTools({ track, folded, pinIndex, setWhy, children }: { track: MixTrack; folded: boolean; pinIndex: number; setWhy: (w: string | null) => void; children?: React.ReactNode }): React.JSX.Element {
+  return (
+    <details className="mx-menu" data-testid="mixer-menu">
+    <summary className="mx-menu-sum" aria-label={`Strip menu of ${track.name}`} title="Details, style, note, hide and pin of this strip">⋯</summary>
+    <div className="mx-tools" role="group" aria-label={`${track.name} strip tools`}>
+      <button type="button" className="btn mx-fold" data-testid="mixer-fold" aria-expanded={!folded} aria-label={`${folded ? 'Show' : 'Hide'} details of ${track.name}`} title={folded ? 'Show style, routing and record input' : 'Fold style, routing and record input away'} onClick={() => toggleStripFolded(track.id)}>
+        {folded ? '▸ Details' : '▾ Details'}
+      </button>
+      {folded ? null : <details className="mx-style" data-testid="mixer-style">
+        <summary aria-label={`Colour and icon of ${track.name}`} title="Colour and icon">Style</summary>
+        <div role="group" aria-label={`${track.name} colour`} className="mx-swatches">
+          {trackPalette(document.documentElement.dataset['colorBlind'] === 'true').map((c) => (
+            <button key={c.hex} type="button" data-testid="mixer-color" className="mx-swatch" style={{ background: c.hex }} aria-pressed={track.color === c.hex} aria-label={`${c.name} for ${track.name}`} title={c.name} onClick={() => musicCommand({ op: 'setTrack', id: track.id, color: c.hex })} />
+          ))}
+          <button type="button" data-testid="mixer-color-clear" className="mx-swatch-clear" aria-label={`Default colour for ${track.name}`} onClick={() => musicCommand({ op: 'setTrack', id: track.id, color: null })}>×</button>
+        </div>
+        <div role="group" aria-label={`${track.name} icon`} className="mx-swatches">
+          {TRACK_ICONS.map((i) => (
+            <button key={i.id} type="button" data-testid="mixer-icon" className="mx-swatch-icon" aria-pressed={track.icon === i.id} aria-label={`${i.name} icon for ${track.name}`} title={i.name} onClick={() => musicCommand({ op: 'setTrack', id: track.id, icon: i.id })}>{i.glyph}</button>
+          ))}
+          <button type="button" data-testid="mixer-icon-clear" className="mx-swatch-clear" aria-label={`No icon for ${track.name}`} onClick={() => musicCommand({ op: 'setTrack', id: track.id, icon: null })}>×</button>
+        </div>
+      </details>}
+      {folded || !(track.type === 'audio' || track.type === 'bus' || track.type === 'aux') ? null : (
+        <details className="mx-note" data-testid="mixer-note" open={Boolean(track.note)}>
+          <summary aria-label={`Note of ${track.name}`} title="A short note for this strip (saved with the project, encrypted in a protected project)">Note{track.note ? ' •' : ''}</summary>
+          <textarea
+            key={track.note ?? ''}
+            data-testid="mixer-note-text"
+            aria-label={`Note for ${track.name}`}
+            maxLength={500}
+            rows={3}
+            defaultValue={track.note ?? ''}
+            onBlur={(e) => { if (e.currentTarget.value !== (track.note ?? '')) setWhy(musicCommand({ op: 'setTrack', id: track.id, note: e.currentTarget.value })) }}
+          />
+        </details>
+      )}
       {TYPE_LABEL[track.type] ? <span className="mx-type">{TYPE_LABEL[track.type]}</span> : null}
-      <PanKnob pan={pan} label={track.name} onChange={setPan} />
-      <Fader db={db} label={track.name} onChange={(v) => setDb(clampDb(v))} />
-      <output className="mu-readout" aria-live="off">
-        {dbLabel(db)} dB
-      </output>
-      <div className="mu-toggles" role="group" aria-label={`${track.name} controls`}>
-        <button type="button" className={`mu-toggle t-mute${track.mute ? ' on' : ''}`} data-testid="mixer-mute" aria-pressed={track.mute} aria-label={`Mute ${track.name}`} title="Mute" onClick={() => musicCommand({ op: 'setTrack', id: track.id, mute: !track.mute })}>
-          M
-        </button>
-        <button type="button" className={`mu-toggle t-solo${track.solo ? ' on' : ''}`} data-testid="mixer-solo" aria-pressed={track.solo} aria-label={`Solo ${track.name}`} title="Solo" onClick={() => musicCommand({ op: 'setTrack', id: track.id, solo: !track.solo })}>
-          S
-        </button>
+      <button type="button" className="btn mx-hide" data-testid="mixer-hide" aria-label={`Hide ${track.name} strip`} title="Hide this strip (the track keeps playing)" onClick={() => toggleStripHidden(track.id)}>Hide</button>
+      <button type="button" className={`btn mx-pin${pinIndex >= 0 ? ' on' : ''}`} data-testid="mixer-pin" aria-pressed={pinIndex >= 0} aria-label={`Pin ${track.name} strip`} title={pinIndex >= 0 ? 'Pinned: stays at the left edge while the strips scroll. Click to unpin.' : 'Pin this strip at the left edge while the strips scroll (not saved)'} onClick={() => toggleStripPinned(track.id)}>{pinIndex >= 0 ? 'Pinned' : 'Pin'}</button>
+      {children}
+    </div>
+    </details>
+  )
+}
+
+function TrackStrip({ section, track, ordinal, db, selected, folded, pinIndex, narrow, onFader, onFaderEnd }: { section: MusicSection; track: MusicSection['tracks'][number]; ordinal: number; db: number; selected: boolean; folded: boolean; pinIndex: number; narrow: boolean; onFader: (db: number, alt: boolean) => void; onFaderEnd: () => void }): React.JSX.Element {
+  const rec = useRecStrips()
+  const faderTop = useFaderTop()
+  const arm = track.type === 'audio' ? stripArm(ordinal, rec.available ? { available: true, deviceInputs: rec.status?.deviceInputs ?? 0, tracks: rec.status?.tracks ?? [] } : null) : null
+  // MX-1b2: a refused edit (a locked strip) shows its reason on the strip; the model is the authority, this only displays it.
+  const [why, setWhy] = useState<string | null>(null)
+  const lockedNote = `${track.name} is locked. Unlock the strip to change it.`
+  const [pan, setPan, endPan] = useGesture(track.pan, (v) => setWhy(musicCommand({ op: 'setTrack', id: track.id, pan: Math.max(-1, Math.min(1, v)) })))
+  const [trim, setTrim, endTrim] = useGesture(track.inputTrimDb ?? 0, (v) => setWhy(musicCommand({ op: 'setTrack', id: track.id, inputTrimDb: v })))
+  const faderMove = (v: number, alt: boolean): void => {
+    if (track.locked) { setWhy(lockedNote); return }
+    setWhy(null)
+    onFader(v, alt)
+  }
+  const end = (): void => {
+    endPan()
+    endTrim()
+    onFaderEnd()
+  }
+  const outTo = track.output?.to ?? MASTER_OUTPUT
+  const outLabel = outTo === MASTER_OUTPUT ? 'Master' : (section.tracks.find((x) => x.id === outTo)?.name ?? outTo)
+  return (
+    <section className={`mx-strip${selected ? ' selected' : ''}${pinIndex >= 0 ? ' pinned' : ''}`} style={pinIndex >= 0 ? { left: pinIndex * (narrow ? 64 : 92) } : undefined} data-testid="mixer-strip" data-pinned={pinIndex >= 0} data-track-type={track.type} data-selected={selected} aria-label={`Channel ${track.name}`} onPointerUp={end} onKeyUp={end}>
+      <StripSummaryRows track={track} inputLabel={arm?.inputLabel} outLabel={outLabel} panText={panLabel(pan)} />
+      <PanKnob pan={pan} label={track.name} onChange={setPan} onEnd={endPan} />
+      <div className="mu-fader-row">
+        <Fader db={db} label={track.name} maxDb={faderTop} onChange={faderMove} onEnd={onFaderEnd} />
+        <StripMeters id={track.id} name={track.name} />
       </div>
-      <RoutingControls section={section} track={track} />
+      <ValueEntry
+        testId="mixer-db" label={`${track.name} volume`} text={`${dbLabel(db)} dB`} hint="dB such as -6 or +3, or -inf"
+        onApply={(raw) => { const v = parseDbInput(raw); if (v === null) return false; faderMove(clampDb(v), false); onFaderEnd(); return true }}
+      />
+      <div className="mu-toggles" role="group" aria-label={`${track.name} controls`}>
+        <Button className="mu-toggle t-mute" selected={!!track.mute} tone="warn" data-testid="mixer-mute" aria-label={`Mute ${track.name}`} title="Mute" onClick={() => setWhy(musicCommand({ op: 'setTrack', id: track.id, mute: !track.mute }))}>
+          M
+        </Button>
+        <Button className="mu-toggle t-solo" selected={!!track.solo} tone="ok" data-testid="mixer-solo" aria-label={`Solo ${track.name}`} title="Solo" onClick={() => setWhy(musicCommand({ op: 'setTrack', id: track.id, solo: !track.solo }))}>
+          S
+        </Button>
+        <Button className="mu-toggle t-lock" selected={track.locked === true} data-testid="mixer-lock" aria-label={`Lock ${track.name}`} title={track.locked ? 'Locked: fader, pan, mute, solo, trim, record arm, output and sends cannot change. Click to unlock.' : 'Lock this strip against accidental changes'} onClick={() => setWhy(musicCommand({ op: 'setTrack', id: track.id, locked: !track.locked }))}>
+          <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true" focusable="false"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="currentColor" />{track.locked ? <path d="M5 7V5a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" strokeWidth="1.6" /> : <path d="M5 7V5a3 3 0 0 1 5.6-1.5" fill="none" stroke="currentColor" strokeWidth="1.6" />}</svg>
+        </Button>
+      </div>
+      {why ? <p className="mx-lock-why small" role="status" data-testid="mixer-lock-why">{why}</p> : null}
+      <StripTools track={track} folded={folded} pinIndex={pinIndex} setWhy={setWhy}>
+        {track.type === 'audio' ? (
+          <div className="mx-trim" data-testid="mixer-trim">
+            <span className="mx-trim-label">Trim {trim > 0 ? '+' : ''}{trim.toFixed(1)} dB</span>
+            <TrimKnob db={trim} label={track.name} onChange={setTrim} onEnd={endTrim} />
+          </div>
+        ) : null}
+        <ValueEntry
+          testId="mixer-pan" label={`${track.name} pan`} text={panLabel(pan)} hint="C, L40, R12 or a percent from -100 to 100"
+          onApply={(raw) => { const v = parsePanInput(raw); if (v === null) return false; setPan(v); endPan(); return true }}
+        />
+        {arm && !folded ? <StripRecord track={track} ordinal={ordinal} arm={arm} /> : null}
+        {folded ? null : <RoutingControls section={section} track={track} />}
+      </StripTools>
+      <StripName track={track} selected={selected} slotIndex={section.tracks.findIndex((x) => x.id === track.id)} />
+      <div className="mx-band" data-testid="mixer-band" style={track.color ? { background: track.color } : undefined} aria-hidden="true">{ordinal}</div>
     </section>
   )
 }
 
-function MasterStrip({ gainDb }: { gainDb: number }): React.JSX.Element {
+/** Command Search path to the Pan law field (the value is chosen there, not run from search). */
+export function focusPanLaw(): string | null {
+  const el = document.querySelector<HTMLElement>('[data-testid="mixer-pan-law"]')
+  if (!el) return 'Open the Mixer to reach the Pan law choice on the Master strip.'
+  el.scrollIntoView({ block: 'nearest' })
+  el.focus()
+  return null
+}
+
+const PAN_LAW_LABELS: Record<string, string> = { '0': '0 dB', '-3': '-3 dB (as before)', '-4.5': '-4.5 dB', '-6': '-6 dB' }
+
+/** MX-4b: the project pan law (mono sources only; stereo audio keeps its balance). One `setPanLaw` command per change. */
+function PanLawControl({ panLawDb }: { panLawDb: number }): React.JSX.Element {
+  return (
+    <Select
+      className="mx-panlaw"
+      testId="mixer-pan-law"
+      label="Pan law"
+      value={String(panLawDb)}
+      options={PAN_LAWS_DB.map((v) => ({ value: String(v), label: PAN_LAW_LABELS[String(v)] ?? `${v} dB` }))}
+      onChange={(v) => { musicCommand({ op: 'setPanLaw', panLawDb: Number(v) }) }}
+    />
+  )
+}
+
+function MasterStrip({ gainDb, panLawDb }: { gainDb: number; panLawDb: number }): React.JSX.Element {
+  const faderTop = useFaderTop()
   const [db, setDb, end] = useGesture(gainDb, (v) => musicCommand({ op: 'setMaster', gainDb: clampDb(v) }))
   return (
     <section className="mx-strip mx-master" data-testid="mixer-master" aria-label="Channel Master" onPointerUp={end} onKeyUp={end}>
       <h4 className="mx-name">Master</h4>
       <div className="mu-fader-row">
-        <Fader db={db} label="Master" onChange={(v) => setDb(clampDb(v))} />
+        <Fader db={db} label="Master" maxDb={faderTop} onChange={(v) => setDb(clampDb(v))} onEnd={end} />
         <MixerMeter label="Master" />
       </div>
-      <output className="mu-readout" aria-live="off">
-        {dbLabel(db)} dB
-      </output>
+      <ValueEntry
+        testId="mixer-master-db" label="Master volume" text={`${dbLabel(db)} dB`} hint="dB such as -6 or +3, or -inf"
+        onApply={(raw) => { const v = parseDbInput(raw); if (v === null) return false; setDb(clampDb(v)); end(); return true }}
+      />
+      <PanLawControl panLawDb={panLawDb} />
     </section>
   )
 }
 
-export function Mixer({ section }: { section: MusicSection }): React.JSX.Element {
+/**
+ * MX-1b: fader moves. Dragging (or nudging) a fader moves the selected strips with it, keeping their offsets; Alt sets every
+ * selected strip to the same value. The shown values follow the gesture, and the whole gesture is ONE `batch` command (one undo
+ * step) when it ends. With no selection only the dragged strip moves. Nothing here creates a group or changes the mix ordering.
+ */
+export function Mixer({ section, docked = false }: { section: MusicSection; docked?: boolean }): React.JSX.Element {
+  const selection = useMixerSelection()
+  const view = useMixerView()
+  const pinned = usePinnedStrips()
+  const faderTop = useFaderTop()
+  const trackKey = section.tracks.map((t) => t.id).join(',')
+  useEffect(() => pruneMixerView(trackKey ? trackKey.split(',') : []), [trackKey])
+  const [live, setLive] = useState<Record<string, number> | null>(null)
+  const gesture = useRef<FaderGesture | null>(null)
+  const levelOf = (id: string, db: number): number => live?.[id] ?? db
+  const faderMove = (anchorId: string, db: number, alt: boolean): void => {
+    if (!gesture.current) {
+      const ids = new Set<string>(selection.has(anchorId) || alt ? [...selection, anchorId] : [anchorId])
+      const starts: Record<string, number> = {}
+      for (const t of section.tracks) if (ids.has(t.id) && !t.locked && (t.type === 'audio' || t.type === 'bus' || t.type === 'aux')) starts[t.id] = t.gainDb
+      if (starts[anchorId] === undefined) return
+      gesture.current = { starts, latest: starts }
+    }
+    const g = gesture.current
+    const out = groupGains(g.starts, anchorId, clampDb(db), alt, MIN_GAIN_DB, MAX_GAIN_DB)
+    g.latest = out
+    setLive(out)
+  }
+  const faderEnd = (): void => {
+    const g = gesture.current
+    gesture.current = null
+    setLive(null)
+    if (!g) return
+    const cmds = Object.keys(g.latest)
+      .filter((id) => g.latest[id] !== g.starts[id])
+      .map((id) => ({ op: 'setTrack' as const, id, gainDb: g.latest[id] }))
+    if (cmds.length === 0) return
+    musicCommand(cmds.length === 1 ? cmds[0] : { op: 'batch', label: `Move ${cmds.length} faders`, commands: cmds })
+  }
   return (
-    <div className="mixer" data-testid="mixer" role="group" aria-label="Mixer">
+    <div className={`mixer${view.wide ? '' : ' narrow'}${docked ? ' docked' : ''}`} data-docked={docked} data-testid="mixer" data-wide={view.wide} data-fader-height={view.faderHeight} style={{ '--mx-fader-h': `${view.faderHeight}px` } as React.CSSProperties} role="group" aria-label="Mixer">
+      <div className="mx-view" role="group" aria-label="Mixer view">
+        <h3 className="music-section-title">Mixer{docked ? <span className="muted small"> · docked right · drag to resize</span> : null}</h3>
+        <details className={docked ? 'mx-menu mx-view-menu' : 'mx-view-inline'} data-testid="mixer-view-menu" open={docked ? undefined : true}>
+          {docked ? <summary className="btn" aria-label="Mixer view options" title="Fader height, fader top and strip width">⋯</summary> : null}
+        <div className="mx-tools mx-view-tools">
+        <span className="mx-height" role="group" aria-label="Mixer height">
+          <button type="button" className="btn" data-testid="mixer-shorter" aria-label="Shorter faders and meters" title="Shorter faders and meters" disabled={view.faderHeight <= FADER_HEIGHT_MIN} onClick={() => setMixerFaderHeight(view.faderHeight - FADER_HEIGHT_STEP)}>−</button>
+          <input type="range" data-testid="mixer-height" className="mx-height-range" min={FADER_HEIGHT_MIN} max={FADER_HEIGHT_MAX} step={FADER_HEIGHT_STEP} value={view.faderHeight} aria-label="Fader and meter height" onChange={(e) => setMixerFaderHeight(Number(e.target.value))} />
+          <button type="button" className="btn" data-testid="mixer-taller" aria-label="Taller faders and meters" title="Taller faders and meters" disabled={view.faderHeight >= FADER_HEIGHT_MAX} onClick={() => setMixerFaderHeight(view.faderHeight + FADER_HEIGHT_STEP)}>+</button>
+        </span>
+        <button type="button" className="btn" data-testid="mixer-fader-top" aria-pressed={faderTop === 12} title="Fader top: +6 dB (default) or +12 dB. Changes the fader travel only; 0 dB stays at the same position and no level changes." onClick={() => setFaderTop(faderTop === 12 ? 6 : 12)}>
+          {faderTop === 12 ? 'Fader top +12 dB' : 'Fader top +6 dB'}
+        </button>
+        <button type="button" className="btn" data-testid="mixer-width" aria-pressed={!view.wide} title="Narrow strips fit more tracks; wide strips show every control" onClick={() => setMixerWide(!view.wide)}>
+          {view.wide ? 'Narrow strips' : 'Wide strips'}
+        </button>
+        </div>
+        </details>
+        {view.hidden.length > 0 ? (
+          <span data-testid="mixer-hidden-list">
+            <span className="muted small">{view.hidden.length} hidden (still playing): </span>
+            {view.hidden.map((id) => (
+              <button key={id} type="button" className="btn" data-testid="mixer-show" onClick={() => toggleStripHidden(id)}>
+                Show {section.tracks.find((x) => x.id === id)?.name ?? id}
+              </button>
+            ))}
+            <button type="button" className="btn" data-testid="mixer-show-all" onClick={showAllStrips}>Show all</button>
+          </span>
+        ) : null}
+      </div>
       <div className="mx-strips">
-        {section.tracks.map((t) => t.type === 'audio' || t.type === 'bus' || t.type === 'aux' ? (
-          <TrackStrip key={t.id} section={section} track={t} />
+        {section.tracks.map((t, idx) => stripHiddenReason(section.tracks, view, t.id) ? null : t.type === 'audio' || t.type === 'bus' || t.type === 'aux' ? (
+          <TrackStrip
+            key={t.id}
+            section={section}
+            track={t}
+            ordinal={section.tracks.slice(0, idx).filter((x) => x.type === 'audio').length}
+            db={levelOf(t.id, t.gainDb)}
+            selected={selection.has(t.id)}
+            folded={view.folded.includes(t.id)}
+            pinIndex={pinned.indexOf(t.id)}
+            narrow={!view.wide}
+            onFader={(db, alt) => faderMove(t.id, db, alt)}
+            onFaderEnd={faderEnd}
+          />
         ) : (
           <section key={t.id} className="mx-strip" data-testid="mixer-pending-track" aria-label={`Saved track ${t.name}`}>
             <h4 className="mx-name">{t.name}</h4>
+            {t.type === 'folder' ? (
+              <button type="button" className="btn" data-testid="mixer-folder-toggle" aria-expanded={!view.collapsed.includes(t.id)} title="Show or hide the strips of the tracks in this folder (they keep playing)" onClick={() => toggleFolderCollapsed(t.id)}>
+                {view.collapsed.includes(t.id) ? 'Expand folder' : 'Collapse folder'}
+              </button>
+            ) : null}
+            <button type="button" className="btn" data-testid="mixer-hide" aria-label={`Hide ${t.name} strip`} title="Hide this strip (the track keeps playing)" onClick={() => toggleStripHidden(t.id)}>Hide</button>
             <p className="muted small">{t.type === 'midi' ? 'Edit MIDI notes in the piano roll below. Plays through the built-in instrument.' : `Saved ${TYPE_LABEL[t.type] ?? t.type} track. It plays through the built-in instrument when it has MIDI clips; editing it is unavailable in this version.`}</p>
           </section>
         ))}
@@ -189,8 +553,15 @@ export function Mixer({ section }: { section: MusicSection }): React.JSX.Element
           Add return
         </button>
       </div>
-      <MasterStrip gainDb={section.master.gainDb} />
-      <RecordInputs />
+      <MasterStrip gainDb={section.master.gainDb} panLawDb={typeof section.master.panLawDb === 'number' ? section.master.panLawDb : DEFAULT_PAN_LAW_DB} />
+      <details className="mixer-tools" data-testid="mixer-tools" open={!docked}>
+        <summary className="mixer-tools-sum">Tools: recorder, metronome, tuner</summary>
+        <div className="mixer-tools-body">
+          <RecordInputs />
+          <MetronomePanel />
+          <TunerPanel />
+        </div>
+      </details>
     </div>
   )
 }

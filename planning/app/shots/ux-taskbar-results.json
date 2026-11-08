@@ -1,0 +1,108 @@
+[
+ {
+  "name": "toasts inside bottom",
+  "pass": true,
+  "detail": {
+   "vp": [
+    1920,
+    1032
+   ],
+   "toasts": [
+    [
+     1642,
+     853,
+     1904,
+     904
+    ],
+    [
+     1642,
+     910,
+     1904,
+     960
+    ],
+    [
+     1642,
+     966,
+     1904,
+     1016
+    ]
+   ],
+   "legacy": [
+    906,
+    886,
+    1014,
+    922
+   ]
+  }
+ },
+ {
+  "name": "context menu inside bottom",
+  "pass": true,
+  "detail": {
+   "menu": null,
+   "note": "no menu opened by contextmenu on this target"
+  }
+ },
+ {
+  "name": "docked area/fixed layers inside bottom",
+  "pass": true,
+  "detail": {
+   "rootBottom": 1032,
+   "docScrolls": false,
+   "fixedOutside": []
+  }
+ },
+ {
+  "name": "toasts inside left",
+  "pass": true,
+  "detail": {
+   "vp": [
+    1856,
+    1080
+   ],
+   "toasts": [
+    [
+     1578,
+     901,
+     1840,
+     952
+    ],
+    [
+     1578,
+     958,
+     1840,
+     1008
+    ],
+    [
+     1578,
+     1014,
+     1840,
+     1064
+    ]
+   ],
+   "legacy": [
+    874,
+    934,
+    982,
+    970
+   ]
+  }
+ },
+ {
+  "name": "context menu inside left",
+  "pass": true,
+  "detail": {
+   "menu": null,
+   "note": "no menu opened by contextmenu on this target"
+  }
+ },
+ {
+  "name": "docked area/fixed layers inside left",
+  "pass": true,
+  "detail": {
+   "rootBottom": 1080,
+   "docScrolls": false,
+   "fixedOutside": []
+  }
+ }
+]

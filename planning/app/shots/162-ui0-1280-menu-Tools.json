@@ -1,0 +1,26 @@
+[
+ {
+  "t": "Convert",
+  "dis": false
+ },
+ {
+  "t": "Split/Trim",
+  "dis": false
+ },
+ {
+  "t": "Browser",
+  "dis": false
+ },
+ {
+  "t": "Performance…",
+  "dis": false
+ },
+ {
+  "t": "Storage and cache…",
+  "dis": false
+ },
+ {
+  "t": "Background jobs",
+  "dis": false
+ }
+]

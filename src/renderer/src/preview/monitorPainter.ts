@@ -71,7 +71,7 @@ export class MonitorPainter {
       this.canvas.height = ch
     }
     const cell = { x: 0, y: 0, w: r.w, h: r.h }
-    const background = p.render.background ?? '#000000'
+    const background = p.render.background ?? '#000000' // design-check-allow: default of saved project data
     const local = Math.min(Math.max(0, t - scene.start), Math.max(0, scene.duration - 1 / fps))
     const outside = t < scene.start - 1e-6 || t >= scene.start + scene.duration - 1e-6
     let note = outside ? 'The playhead is outside this scene. Showing the nearest frame of it.' : null

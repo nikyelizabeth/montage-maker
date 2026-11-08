@@ -180,7 +180,7 @@ export function PanelsPanel({
           ))}
         </div>
       ) : (
-        <div className="panel-map" style={{ aspectRatio: `${W} / ${H}`, width: `${Math.round(boxW * 100)}%`, ['--bg' as string]: s.background ?? '#000' }}>
+        <div className="panel-map" /* design-check-allow: fallback is the project's own background colour */ style={{ aspectRatio: `${W} / ${H}`, width: `${Math.round(boxW * 100)}%`, ['--bg' as string]: s.background ?? '#000' }}>
           {rects.slice(0, s.layout).map((r, i) => (
             <button
               key={i}

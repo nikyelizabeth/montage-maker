@@ -1,13 +1,17 @@
 import { useEffect, useMemo, useState } from 'react'
 import { inspectorRegistry } from '../../../../shared/inspector'
-import { MAX_GAIN_DB, MIN_GAIN_DB, type MusicClip, type MusicSection, type MusicTrack } from '../../../../shared/music/model'
+import { MAX_GAIN_DB, MIN_GAIN_DB, type MusicClip, type MusicSection, type MusicSource, type MusicTrack } from '../../../../shared/music/model'
 import { MUSIC_SECTIONS, musicKindOf, registerMusicInspector } from '../../../../shared/music/inspectorKinds'
 import { dbLabel } from '../../../../shared/musicUi'
 import { getInspectorKind, setInspectorKind } from '../../store/inspectorKind'
-import { musicCommand, pianoCommand } from '../../store/musicEdits'
+import { readEnvelope } from '../../../../shared/music/clipEnvelope'
+import { clipEnvelopeCommand, clipFadesCommand, clipGainCommand, duplicateClipCommand, newClipId, pianoCommand, musicCommand, playheadInsideClip, slipClipCommand, splitClipCommand } from '../../store/musicEdits'
+import { useMusicPlayhead } from '../../store/musicTransport'
 import { useMusicSelection } from '../../store/musicSelection'
 import { uiCmd, useUi } from '../../store/viewUi'
+import { Button } from '../../ui/Button'
 import { InspectorShell } from '../InspectorShell'
+import { DerivedAudioActions } from './DerivedAudioActions'
 import type { SectionDef } from '../montageSections'
 import type { NoteEdit } from '../../../../shared/music/pianoRoll'
 import type { MidiClip } from '../../../../shared/music/midi'
@@ -121,14 +125,53 @@ function TrackBody({ track }: { track: MusicTrack }): React.JSX.Element {
   )
 }
 
-function ClipBody({ clip, sampleRate }: { clip: MusicClip; sampleRate: number }): React.JSX.Element {
+function ClipBody({ clip, sampleRate, source, selected }: { clip: MusicClip; sampleRate: number; source?: MusicSource; selected: readonly string[] }): React.JSX.Element {
+  const [derivedProblem, setDerivedProblem] = useState('')
   const secs = (n: number): number => Math.round((n / sampleRate) * 1000) / 1000
+  const playhead = useMusicPlayhead()
+  const envPoints = readEnvelope(clip.gainEnv, clip.length)?.length ?? clip.gainEnv?.length ?? 0
+  // the latest source offset that still leaves the clip length inside the source file (unknown source: no upper limit)
+  const slipMax = source ? Math.max(0, Math.round(source.duration * sampleRate) - clip.length) : undefined
   return (
     <div className="inspector-fields" data-testid="inspector-clip">
       <NumberField label="Start (seconds)" value={secs(clip.start)} min={0} step={0.001} testId="insp-clip-start" onCommit={(v) => note(musicCommand({ op: 'moveClip', id: clip.id, start: Math.round(v * sampleRate) }))} />
+      <NumberField label="Source offset (seconds)" value={secs(clip.sourceStart)} min={0} max={slipMax === undefined ? undefined : secs(slipMax)} step={0.001} testId="insp-clip-slip" onCommit={(v) => note(musicCommand(slipClipCommand(clip, Math.round(v * sampleRate))))} />
+      <NumberField label="Clip gain (dB)" value={clip.gainDb} min={MIN_GAIN_DB} max={MAX_GAIN_DB} step={0.1} testId="insp-clip-gain" onCommit={(v) => note(musicCommand(clipGainCommand(clip, v)))} />
+      <NumberField label="Fade in (seconds)" value={secs(clip.fadeIn)} min={0} step={0.001} testId="insp-clip-fade-in" onCommit={(v) => note(musicCommand(clipFadesCommand(clip, Math.round(v * sampleRate), clip.fadeOut)))} />
+      <NumberField label="Fade out (seconds)" value={secs(clip.fadeOut)} min={0} step={0.001} testId="insp-clip-fade-out" onCommit={(v) => note(musicCommand(clipFadesCommand(clip, clip.fadeIn, Math.round(v * sampleRate))))} />
+      <div className="inspector-actions">
+        <Button data-testid="insp-clip-split" disabled={!playheadInsideClip(clip, playhead)} title="Split this clip at the playhead" onClick={() => note(musicCommand(splitClipCommand(clip, playhead, newClipId())))}>
+          Split at playhead
+        </Button>
+        <Button data-testid="insp-clip-duplicate" title="Copy this clip right after it on the same track" onClick={() => note(musicCommand(duplicateClipCommand(clip, newClipId())))}>
+          Duplicate
+        </Button>
+      </div>
+      {clip.gainEnv && (
+        <div className="inspector-actions" data-testid="insp-clip-envelope">
+          <span className="muted">Gain envelope: {envPoints} point{envPoints === 1 ? '' : 's'}</span>
+          <Button data-testid="insp-clip-envelope-remove" title="Remove the gain envelope from this clip" onClick={() => note(musicCommand(clipEnvelopeCommand(clip, null)))}>
+            Remove envelope
+          </Button>
+        </div>
+      )}
+      <DerivedAudioActions clipIds={[...selected]} onError={setDerivedProblem} />
+      {derivedProblem && <p role="alert" className="muted" data-testid="derive-problem">{derivedProblem}</p>}
       <p className="muted">Length {secs(clip.length)} s · source offset {secs(clip.sourceStart)} s. Drag the clip edges in the arrangement to trim.</p>
     </div>
   )
+}
+
+/**
+ * Command Search entries for Slip, Clip gain and Fades: they need a value, so they put focus on that Clip field instead of
+ * running anything. Returns the reason when no audio clip is selected (the field is then not drawn).
+ */
+export function focusClipField(testId: 'insp-clip-slip' | 'insp-clip-gain' | 'insp-clip-fade-in' | 'insp-clip-fade-out'): string | null {
+  const el = document.querySelector<HTMLElement>(`[data-testid="${testId}"]`)
+  if (!el) return 'Select one audio clip first. Its Clip fields are in the Inspector.'
+  el.scrollIntoView({ block: 'nearest' })
+  el.focus()
+  return null
 }
 
 export function MusicInspector({ section }: Props): React.JSX.Element {
@@ -149,7 +192,10 @@ export function MusicInspector({ section }: Props): React.JSX.Element {
     [MUSIC_SECTIONS.musicProject]: { id: MUSIC_SECTIONS.musicProject, title: 'Song', summary: 'Tempo, time signature, sample rate', open: OPEN, body: <SongBody section={section} /> }
   }
   if (track) defs[MUSIC_SECTIONS.audioTrack] = { id: MUSIC_SECTIONS.audioTrack, title: track.name, summary: 'Name, gain, pan, mute, solo', open: OPEN, body: <TrackBody track={track} /> }
-  if (clipFound) defs[MUSIC_SECTIONS.audioClip] = { id: MUSIC_SECTIONS.audioClip, title: 'Clip', summary: 'Start and length', open: OPEN, body: <ClipBody clip={clipFound} sampleRate={section.sampleRate} /> }
+  if (clipFound) {
+    const source = clipFound.media.kind === 'music' ? section.sources?.find((s) => s.id === clipFound.media.id) : undefined
+    defs[MUSIC_SECTIONS.audioClip] = { id: MUSIC_SECTIONS.audioClip, title: 'Clip', summary: 'Start, source, gain, fades, split and duplicate', open: OPEN, body: <ClipBody clip={clipFound} sampleRate={section.sampleRate} source={source} selected={sel.clips} /> }
+  }
   if (midi) defs[MUSIC_SECTIONS.midiNotes] = { id: MUSIC_SECTIONS.midiNotes, title: 'MIDI notes', summary: 'Tick, duration, pitch and velocity', open: OPEN, body: <MidiNotesBody key={`${getDocumentSerial()}/${midi.id}/${sel.midi?.noteIds.join(',')}`} clip={midi} ids={sel.midi?.noteIds ?? []} serial={getDocumentSerial()} /> }
   return (
     <div className="music-inspector" data-testid="music-inspector" data-kind={kind}>

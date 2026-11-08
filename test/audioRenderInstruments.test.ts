@@ -55,3 +55,72 @@ test('render job forwards instruments only when given, and a protected destinati
     await rm(dir, { recursive: true, force: true })
   }
 })
+
+// DAW-D10 cp4d-3d: sampler tracks get their handles after prepare, and the samples are released after the render (also on failure).
+test('render job attaches sampler handles after prepare and releases them, even when attach fails', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'mm-rsamp-'))
+  try {
+    const seen: Record<string, unknown>[] = []
+    const order: string[] = []
+    const jobs = new AudioRenderJobs(svc(seen))
+    const f1 = path.join(dir, 's1.wav')
+    const withSamples = {
+      attach: async (t: typeof instruments.tracks) => { order.push('attach'); return { ok: true as const, tracks: t.map((x) => ({ ...x, sampler: { zones: [{ clip: 0x10000000 }] } })) as never } },
+      release: async () => { order.push('release') }
+    }
+    assert.ok(jobs.add({ ...base, prepare: async () => { order.push('prepare'); return { ok: true, missing: [], failed: [] } }, file: f1, instruments, samples: withSamples, openSink: () => plainSink(f1) }).ok)
+    await jobs.idle()
+    assert.deepEqual(order, ['prepare', 'attach', 'release'])
+    const sent = seen[0]!['instruments'] as { tracks: { sampler?: unknown }[] }
+    assert.ok(sent.tracks[0]!.sampler)
+    const f2 = path.join(dir, 's2.wav')
+    const failing = { attach: async () => ({ ok: false as const, error: 'A sample could not be loaded: x' }), release: async () => { order.push('release2') } }
+    assert.ok(jobs.add({ ...base, file: f2, instruments, samples: failing, openSink: () => plainSink(f2) }).ok)
+    await jobs.idle()
+    assert.equal(seen.length, 1, 'no render started')
+    assert.equal(order.at(-1), 'release2')
+    assert.equal(jobs.list().at(-1)?.status, 'failed')
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+// DAW-D10b cp1 (QA rec 3): cancel while samples load, then retry. Each attempt releases what it attached, in order, and the retry renders.
+test('cancel during attach releases that attempt before a retry attaches again', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'mm-rcan-'))
+  try {
+    const seen: Record<string, unknown>[] = []
+    const order: string[] = []
+    let n = 0
+    let gate!: () => void
+    const held = new Promise<void>((r) => { gate = r })
+    const samples = {
+      attach: async (t: typeof instruments.tracks) => {
+        const attempt = ++n
+        order.push(`attach${attempt}`)
+        if (attempt === 1) await held
+        return { ok: true as const, tracks: t.map((x) => ({ ...x, sampler: { zones: [{ clip: 0x10000000 + attempt }] } })) as never }
+      },
+      release: async () => { order.push(`release${n}`) }
+    }
+    const f = path.join(dir, 'c.wav')
+    const jobs = new AudioRenderJobs(svc(seen))
+    const added = jobs.add({ ...base, file: f, instruments, samples, openSink: () => plainSink(f) })
+    assert.ok(added.ok)
+    if (!added.ok) return
+    await new Promise((r) => setTimeout(r, 20))
+    assert.ok(jobs.cancel(added.id))
+    gate()
+    await jobs.idle()
+    assert.equal(jobs.list().at(-1)?.status, 'cancelled')
+    assert.equal(seen.length, 0, 'a cancelled attempt never starts rendering')
+    assert.deepEqual(order, ['attach1', 'release1'])
+    assert.ok(jobs.retry(added.id))
+    await jobs.idle()
+    assert.deepEqual(order, ['attach1', 'release1', 'attach2', 'release2'])
+    assert.equal(seen.length, 1)
+    assert.equal(jobs.list().at(-1)?.status, 'done')
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})

@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Browser</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+<style>body{margin:0;background:#0B0C10}</style>
+</helmet>
+<div style="width: 1440px; height: 900px; box-sizing: border-box; background: #0E0F14; color: #E8E9EE; font-family: Inter, system-ui, sans-serif; font-size: 12px; display: flex; flex-direction: column; overflow: hidden; position: relative">
+  <svg width="0" height="0" style="position: absolute" aria-hidden="true"><defs><linearGradient id="mg" gradientUnits="userSpaceOnUse" x1="4" y1="4" x2="60" y2="60"><stop offset="0" stop-color="#FF4F9A"/><stop offset="1" stop-color="#9B7BFF"/></linearGradient><symbol id="simple" viewBox="0 0 64 64"><path d="M5 40 L19 8 L32 30 L45 8 L59 40" fill="none" stroke="url(#mg)" stroke-width="8.5" stroke-linejoin="miter" stroke-miterlimit="12"/><rect x="6" y="50" width="52" height="3" fill="url(#mg)" opacity="0.5"/></symbol></defs></svg>
+
+  <!-- Tabs row -->
+  <div data-unified-bar style="height: 48px; flex: none; display: flex; align-items: center; gap: 12px; padding: 0 16px; background: #13151B; border-bottom: 1px solid #262A35"><svg width="24" height="24" viewBox="0 0 64 64" role="img" aria-label="Montage Mirage"><use href="#simple"/></svg><span style="display: flex; align-items: center; gap: 7px; padding: 5px 10px; border-radius: 8px; background: #7BD38922; border: 1px solid #7BD38966; font-weight: 600; white-space: nowrap"><span style="width: 8px; height: 8px; border-radius: 4px; background: #7BD389"></span>Browser studio<span style="color: #A9AEBB">▾</span></span><div style="flex: 1"></div><span style="font: 600 13px 'Space Grotesk', Inter, sans-serif; white-space: nowrap">Research · Coast</span><span style="color: #7DF9C6; font-size: 11px; white-space: nowrap">● Saved</span><div style="flex: 1"></div><span style="display: flex; align-items: center; gap: 8px; width: 190px; background: #1A1D25; border: 1px solid #2E3340; border-radius: 8px; padding: 6px 9px; color: #8C92A0">Search everything<span style="margin-left: auto; font-size: 10px; border: 1px solid #2E3340; border-radius: 4px; padding: 1px 5px">Ctrl K</span></span><span style="border: 1px solid #2E3340; background: #1A1D25; padding: 7px 12px; border-radius: 8px; white-space: nowrap">Send to project</span><span style="border: 1px solid #2E3340; background: #1A1D25; padding: 7px 12px; border-radius: 8px; white-space: nowrap">Downloads 3</span></div>
+  <div style="height: 40px; flex: none; display: flex; align-items: flex-end; gap: 4px; padding: 0 12px; background: #0B0C10">
+    <svg width="22" height="22" viewBox="0 0 64 64" role="img" aria-label="Montage Mirage" style="margin: 0 8px 9px 4px"><use href="#simple"/></svg>
+    <sc-for list="{{tabs}}" as="t" hint-placeholder-count="4"><div style="{{t.style}}"><span style="{{t.icon}}"></span><span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1">{{t.title}}</span><span style="color: #7E8494">×</span></div></sc-for>
+    <span style="margin: 0 0 8px 6px; color: #A9AEBB; font-size: 16px">+</span>
+    <div style="flex: 1"></div>
+    <span style="margin-bottom: 8px; color: #A9AEBB">Home · Library · Player · <span style="color: #FFFFFF; font-weight: 600">Browser</span> · Documents</span>
+  </div>
+
+  <!-- Toolbar -->
+  <div style="height: 48px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 14px; background: #13151B; border-bottom: 1px solid #262A35">
+    <span style="width: 30px; height: 30px; border-radius: 7px; background: #1A1D25; display: flex; align-items: center; justify-content: center; color: #C8CCD6">←</span>
+    <span style="width: 30px; height: 30px; border-radius: 7px; background: #1A1D25; display: flex; align-items: center; justify-content: center; color: #6E7484">→</span>
+    <span style="width: 30px; height: 30px; border-radius: 7px; background: #1A1D25; display: flex; align-items: center; justify-content: center; color: #C8CCD6">⟳</span>
+    <div style="flex: 1; display: flex; align-items: center; gap: 8px; background: #0E0F14; border: 1px solid #2E3340; border-radius: 18px; padding: 7px 14px">
+      <span style="color: #7DF9C6">🔒</span><span style="color: #8C92A0">https://</span><span>freesounds-library.example/packs/coastal-ambience</span>
+      <div style="flex: 1"></div>
+      <span style="font: 600 10px Inter; color: #E8DCFF; background: #2A1F45; border: 1px solid #5A3FA0; border-radius: 10px; padding: 2px 8px">Private Browsing</span>
+      <span style="color: #F2B134">☆</span>
+    </div>
+    <span style="border: 1px solid #3A2340; background: #2A1621; color: #FFB3D4; font-weight: 600; padding: 7px 12px; border-radius: 8px">Save to Library</span>
+    <span style="border: 1px solid #2E3340; background: #1A1D25; padding: 7px 10px; border-radius: 8px">⬇ 2</span>
+    <span style="border: 1px solid #2E3340; background: #1A1D25; padding: 7px 10px; border-radius: 8px">⋯</span>
+  </div>
+
+  <div style="flex: 1; display: flex; min-height: 0">
+    <!-- Web page (invented site) -->
+    <div style="flex: 1; background: #F4F1EC; color: #1E2430; display: flex; flex-direction: column; overflow: hidden">
+      <div style="height: 56px; flex: none; display: flex; align-items: center; gap: 22px; padding: 0 32px; background: #FFFFFF; border-bottom: 1px solid #E3DED6">
+        <span style="font: 700 18px Georgia, serif; color: #1F5C5A">freesounds·library</span><span style="color: #5A6070">Packs</span><span style="color: #5A6070">Loops</span><span style="color: #5A6070">Field recordings</span><span style="color: #5A6070">Licences</span>
+        <div style="flex: 1"></div><span style="background: #1F5C5A; color: #FFFFFF; padding: 7px 14px; border-radius: 6px">Sign in</span>
+      </div>
+      <div style="padding: 26px 32px; display: flex; flex-direction: column; gap: 14px">
+        <span style="font: 700 26px Georgia, serif">Coastal Ambience — 24 field recordings</span>
+        <span style="color: #5A6070">CC0 · 48 kHz / 24-bit · 1.2 GB · waves, gulls, wind, harbour</span>
+        <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px">
+          <sc-for list="{{sounds}}" as="s" hint-placeholder-count="6">
+            <div style="display: flex; flex-direction: column; gap: 8px; background: #FFFFFF; border: 1px solid #E3DED6; border-radius: 8px; padding: 12px">
+              <svg width="100%" height="40" viewBox="0 0 300 40" preserveAspectRatio="none" aria-hidden="true"><path d="{{s.wave}}" fill="#1F5C5A" opacity="0.75"/></svg>
+              <div style="display: flex; align-items: center; gap: 8px"><span style="font-weight: 600">{{s.name}}</span><span style="margin-left: auto; color: #5A6070; font-size: 11px">{{s.len}}</span></div>
+              <div style="display: flex; gap: 6px"><span style="background: #EAF2F1; color: #1F5C5A; border-radius: 4px; padding: 2px 6px; font-size: 10px">▶ Preview</span><span style="background: #EAF2F1; color: #1F5C5A; border-radius: 4px; padding: 2px 6px; font-size: 10px">Download WAV</span></div>
+            </div>
+          </sc-for>
+        </div>
+      </div>
+    </div>
+
+    <!-- Side panel -->
+    <div style="width: 300px; flex: none; background: #13151B; border-left: 1px solid #262A35; padding: 12px; display: flex; flex-direction: column; gap: 10px">
+      <div style="display: flex; background: #0E0F14; border: 1px solid #262A35; border-radius: 7px; padding: 2px"><span style="flex: 1; text-align: center; padding: 4px; border-radius: 5px; background: #262A35; color: #FFFFFF; font-weight: 600">Downloads</span><span style="flex: 1; text-align: center; padding: 4px; color: #A9AEBB">Captures</span><span style="flex: 1; text-align: center; padding: 4px; color: #A9AEBB">Bookmarks</span></div>
+      <sc-for list="{{downloads}}" as="d" hint-placeholder-count="3">
+        <div style="display: flex; flex-direction: column; gap: 6px; background: #1A1D25; border: 1px solid #2E3340; border-radius: 8px; padding: 9px 10px">
+          <div style="display: flex; align-items: center; gap: 7px"><span style="{{d.dot}}"></span><span style="font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{d.name}}</span><span style="margin-left: auto; font: 500 10px 'Share Tech Mono', monospace; color: #C8CCD6">{{d.pct}}</span></div>
+          <div style="height: 5px; border-radius: 3px; background: #232633; overflow: hidden"><div style="{{d.bar}}"></div></div>
+          <span style="color: #8C92A0; font-size: 11px">{{d.note}}</span>
+        </div>
+      </sc-for>
+      <div style="margin-top: auto; display: flex; flex-direction: column; gap: 6px; background: #1A1220; border: 1px solid #3A2340; border-radius: 8px; padding: 10px">
+        <span style="font-weight: 600; color: #FFB3D4">Private Browsing</span>
+        <span style="color: #C8CCD6; line-height: 1.45">This window keeps no history, cookies or cache after you close it. Downloads you save to the Library stay.</span>
+      </div>
+    </div>
+  </div>
+  <div style="height: 26px; flex: none; display: flex; align-items: center; gap: 16px; padding: 0 16px; background: #13151B; border-top: 1px solid #262A35; color: #8C92A0; font-size: 11px"><span>Isolated window · trackers blocked 12</span><div style="flex: 1"></div><span>Zoom 100%</span></div>
+  <div style="position: absolute; left: 560px; top: 330px; width: 280px; box-sizing: border-box; background: #1A1D25; border: 1px solid #3A3F4D; border-radius: 10px; padding: 10px 12px; box-shadow: 0 12px 30px rgba(0,0,0,0.55); font-size: 12px; color: #E8E9EE; display: flex; flex-direction: column; gap: 6px; z-index: 5;"><div style="display: flex; align-items: center; gap: 8px; padding: 5px 7px; border-radius: 6px; background: #262A35;"><span><b>Send to project</b></span><span style="margin-left: auto; color: #A9AEBB; font-size: 11px">▸</span></div><div style="display: flex; align-items: center; gap: 8px; padding: 5px 7px; border-radius: 6px;"><span>&nbsp;&nbsp;Coast — Music Video</span><span style="margin-left: auto; color: #A9AEBB; font-size: 11px">Library</span></div><div style="display: flex; align-items: center; gap: 8px; padding: 5px 7px; border-radius: 6px;"><span>&nbsp;&nbsp;Documents · Sources list</span><span style="margin-left: auto; color: #A9AEBB; font-size: 11px"></span></div><div style="height: 1px; background: #2E3340"></div><div style="display: flex; align-items: center; gap: 8px; padding: 5px 7px; border-radius: 6px;"><span>Preview</span><span style="margin-left: auto; color: #A9AEBB; font-size: 11px"></span></div><div style="display: flex; align-items: center; gap: 8px; padding: 5px 7px; border-radius: 6px;"><span>Download WAV</span><span style="margin-left: auto; color: #A9AEBB; font-size: 11px"></span></div><div style="display: flex; align-items: center; gap: 8px; padding: 5px 7px; border-radius: 6px;"><span>Copy link</span><span style="margin-left: auto; color: #A9AEBB; font-size: 11px"></span></div><div style="height: 1px; background: #2E3340"></div><span style="color: #7DF9C6; font-size: 11px">Keeps source page + licence (CC0) with the file</span></div>
+  <span style="position: absolute; left: 650px; top: 196px; z-index: 6; font: 700 11px Inter, sans-serif; color: #0B0C10; background: #7DF9C6; padding: 4px 9px; border-radius: 6px; white-space: nowrap; box-shadow: 0 2px 8px rgba(0,0,0,0.4)">● Licence: CC0 · free to use, no credit needed</span>
+  <div style="position: absolute; left: 0; right: 0; top: 48px; height: 2px; z-index: 4; background: linear-gradient(90deg, #7BD389, #7BD38955 40%, transparent)"></div><div style="position: absolute; left: 0; right: 0; top: 50px; height: 120px; z-index: 0; pointer-events: none; background: radial-gradient(ellipse 60% 100% at 15% 0%, #7BD38914, transparent)"></div><div style="position: absolute; left: 1146px; top: 520px; width: 286px; box-sizing: border-box; background: #13151B; border: 1px solid #262A35; border-radius: 10px; padding: 10px 12px; font-size: 12px; color: #E8E9EE; display: flex; flex-direction: column; gap: 6px; z-index: 5"><span style="font-size: 10px; font-weight: 600; letter-spacing: 0.6px; color: #7BD389">RESEARCH BOARD · COAST</span><div style="display: grid; grid-template-columns: repeat(3,1fr); gap: 4px"><div style="height: 34px; border-radius: 5px; background: #2E5875"></div><div style="height: 34px; border-radius: 5px; background: #5A7A8C"></div><div style="height: 34px; border-radius: 5px; background: #F6B68A"></div><div style="height: 34px; border-radius: 5px; background: #3E5670"></div><div style="height: 34px; border-radius: 5px; background: #2EC4B6"></div><div style="height: 34px; border-radius: 5px; background: #C9A9FF"></div></div><span style="color: #A9AEBB; font-size: 11px">6 pins · shared with Combined</span></div><span style="position: absolute; left: 470px; top: 106px; z-index: 6; font: 700 11px Inter, sans-serif; color: #E8E9EE; background: #262A35; padding: 4px 9px; border-radius: 6px; white-space: nowrap; box-shadow: 0 2px 8px rgba(0,0,0,0.4)">🔒 camera off · mic off · downloads ask</span>
+  <div data-status-strip style="height: 26px; flex: none; display: flex; align-items: center; gap: 12px; padding: 0 14px; background: #101217; border-top: 1px solid #262A35; color: #8C92A0; font-size: 11px; white-space: nowrap"><span style="color: #7DF9C6">● Saved · autosave on</span><span style="color: #2E3340">|</span><span>Private Browsing · nothing saved to history</span><div style="flex: 1"></div><span>CPU 14% · 61 GB free</span><span style="color: #2E3340">|</span><span>Ctrl K commands · ? shortcuts</span></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const T = [['Coastal Ambience — freesounds', true, '#1F5C5A', false], ['Drone footage licence', false, '#4C9AFF', false], ['Lyrics notes', false, '#F2B134', false], ['New Private tab', false, '#9B7BFF', true]];
+    const tabs = T.map((t) => ({ title: t[0], icon: 'width:10px;height:10px;border-radius:3px;flex:none;background:' + t[2], style: 'width:210px;height:32px;box-sizing:border-box;display:flex;align-items:center;gap:8px;padding:0 10px;border-radius:9px 9px 0 0;' + (t[1] ? 'background:#13151B;color:#FFFFFF;border:1px solid #262A35;border-bottom:0' : (t[3] ? 'background:#1C1530;color:#E8DCFF' : 'background:#15171E;color:#A9AEBB')) }));
+    let seed = 5; const rnd = () => { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; };
+    const wave = () => { const t = [], b = []; for (let x = 0; x <= 300; x += 4) { const a = 3 + 15 * rnd() * (0.6 + 0.4 * Math.sin(x / 30)); t.push(x + ',' + (20 - a).toFixed(1)); b.push(x + ',' + (20 + a).toFixed(1)); } return 'M' + t.join(' L') + ' L' + b.reverse().join(' L') + ' Z'; };
+    const sounds = [['Waves on pebbles', '2:41'], ['Gulls over harbour', '1:12'], ['Wind on dunes', '3:05'], ['Harbour bells', '0:48'], ['Rain on sea', '4:20'], ['Boat engine pass', '0:36']].map((s) => ({ name: s[0], len: s[1], wave: wave() }));
+    const downloads = [['Waves on pebbles.wav', '100%', 1, '#7DF9C6', 'Saved to Library · Sounds › Coast'], ['Wind on dunes.wav', '62%', 0.62, '#FF4F9A', '18.4 MB of 29.6 MB · 6 s left'], ['Drone licence.pdf', '100%', 1, '#7DF9C6', 'Saved to Documents']];
+    const dl = downloads.map((d) => ({ name: d[0], pct: d[1], note: d[4], dot: 'width:8px;height:8px;border-radius:4px;flex:none;background:' + d[3], bar: 'height:5px;width:' + (d[2] * 100) + '%;background:linear-gradient(90deg,#FF4F9A,#9B7BFF)' }));
+    return { tabs, sounds, downloads: dl };
+  }
+}
+</script>
+</body>
+</html>

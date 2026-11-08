@@ -1,0 +1,160 @@
+[
+ {
+  "name": "fresh instance + first-run steps",
+  "pass": true,
+  "detail": [
+   "Finish later",
+   "Continue"
+  ]
+ },
+ {
+  "name": "A0: no edges yet, Preview vs export",
+  "pass": true,
+  "detail": {
+   "t": 1.0166666666666666,
+   "mean": 1.149,
+   "max": 23,
+   "over8": 125,
+   "preview": "h1-g3-plain-preview.png",
+   "export": "h1-g3-plain-export.png"
+  }
+ },
+ {
+  "name": "A1: panel 1 gets border + radius + shadow through the op layer",
+  "pass": true,
+  "detail": {
+   "ok": true,
+   "error": null,
+   "border": {
+    "w": 6,
+    "color": "#ffcc00"
+   },
+   "radius": 40,
+   "shadow": {
+    "dx": 14,
+    "dy": 14,
+    "blur": 10,
+    "color": "#000000",
+    "a": 0.7
+   }
+  }
+ },
+ {
+  "name": "A2: panel 4 radius only, panel 3 border only",
+  "pass": true,
+  "detail": {
+   "e2": {
+    "ok": true,
+    "error": null,
+    "border": null,
+    "radius": 70,
+    "shadow": null
+   },
+   "e3": {
+    "ok": true,
+    "error": null,
+    "border": {
+     "w": 10,
+     "color": "#ff3366",
+     "a": 0.6
+    },
+    "radius": null,
+    "shadow": null
+   }
+  }
+ },
+ {
+  "name": "A3: whole frame Preview vs export (mean < 3)",
+  "pass": true,
+  "detail": {
+   "t": 1.0166666666666666,
+   "mean": 1.224,
+   "max": 188,
+   "over8": 3251,
+   "preview": "h1-g3-edges-preview.png",
+   "export": "h1-g3-edges-export.png"
+  }
+ },
+ {
+  "name": "A4: panel 1 with its shadow (region)",
+  "pass": true,
+  "detail": {
+   "t": 1.0166666666666666,
+   "mean": 1.144,
+   "max": 188,
+   "over8": 1446,
+   "preview": "h1-g3-edges-p1-preview.png",
+   "export": "h1-g3-edges-p1-export.png"
+  }
+ },
+ {
+  "name": "A5: panel 4 rounded (region)",
+  "pass": true,
+  "detail": {
+   "t": 1.0166666666666666,
+   "mean": 1.358,
+   "max": 57,
+   "over8": 400,
+   "preview": "h1-g3-edges-p4-preview.png",
+   "export": "h1-g3-edges-p4-export.png"
+  }
+ },
+ {
+  "name": "A6: shadow visible in the gap, both agree",
+  "pass": true,
+  "detail": {
+   "preview": [
+    27,
+    50,
+    70
+   ],
+   "export": [
+    25,
+    48,
+    71
+   ]
+  }
+ },
+ {
+  "name": "A7: rounded corner shows the background/shadow, not the picture, both agree",
+  "pass": true,
+  "detail": {
+   "preview": [
+    42,
+    79,
+    111
+   ],
+   "export": [
+    40,
+    78,
+    111
+   ]
+  }
+ },
+ {
+  "name": "B1: undo x3 removes all edits",
+  "pass": true,
+  "detail": [
+   {
+    "b": null,
+    "r": null,
+    "s": null
+   },
+   {
+    "b": null,
+    "r": null,
+    "s": null
+   },
+   {
+    "b": null,
+    "r": null,
+    "s": null
+   },
+   {
+    "b": null,
+    "r": null,
+    "s": null
+   }
+  ]
+ }
+]

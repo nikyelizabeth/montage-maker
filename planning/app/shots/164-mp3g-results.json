@@ -1,0 +1,66 @@
+[
+ {
+  "name": "no marks: explains how, nothing added",
+  "pass": true,
+  "detail": {
+   "none": {
+    "note": "Mark an In and an Out first (Shift+I and Shift+O), then send the range. The whole item is “Add to project”.",
+    "bad": true
+   },
+   "before": 1,
+   "after": 1
+  }
+ },
+ {
+  "name": "0.5-2.5 s sent: one new clip, in 0.5 s, length 2 s (within one frame)",
+  "pass": true,
+  "detail": {
+   "r": {
+    "note": "Sent 0:00 – 0:02 (2 s) to the timeline (selected there).",
+    "bad": false
+   },
+   "added": {
+    "panel": "h1p0",
+    "id": "h1p0.1~2",
+    "start": 0,
+    "duration": 2,
+    "in": 0.5
+   },
+   "before": 1,
+   "after": 2
+  }
+ },
+ {
+  "name": "undo removes the clip (one step)",
+  "pass": true,
+  "detail": {
+   "n": 1
+  }
+ },
+ {
+  "name": "redo brings it back with the same trim",
+  "pass": true,
+  "detail": {
+   "redone": {
+    "n": 2,
+    "clips": [
+     {
+      "panel": "h1p0",
+      "id": "h1p0.1~2",
+      "start": 0,
+      "duration": 2,
+      "in": 0.5
+     },
+     {
+      "panel": "h1p0",
+      "id": "h1p0.0",
+      "start": 2,
+      "duration": 2,
+      "in": 0
+     }
+    ],
+    "edited": true
+   }
+  }
+ }
+]

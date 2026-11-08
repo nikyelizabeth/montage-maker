@@ -1,0 +1,38 @@
+[
+ {
+  "t": "New projectCtrl+N",
+  "dis": false
+ },
+ {
+  "t": "Open…Ctrl+O",
+  "dis": false
+ },
+ {
+  "t": "Open recent▸",
+  "dis": false
+ },
+ {
+  "t": "New Browser window",
+  "dis": false
+ },
+ {
+  "t": "SaveCtrl+S",
+  "dis": false
+ },
+ {
+  "t": "Save as…Ctrl+Shift+S",
+  "dis": false
+ },
+ {
+  "t": "Rename…F2",
+  "dis": false
+ },
+ {
+  "t": "Project cover…",
+  "dis": false
+ },
+ {
+  "t": "Export…",
+  "dis": false
+ }
+]

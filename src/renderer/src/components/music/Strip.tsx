@@ -1,8 +1,10 @@
-import { useRef } from 'react'
+import { useEffect, useRef } from 'react'
 import {
   dbLabel, dbToFader, faderToDb, meterFill, meterReading, meterZone, panLabel, sliderKey, toggleStrip,
   type MeterKind, type StripState, type StripToggle
 } from '../../../../shared/musicUi'
+import { Button } from '../../ui'
+import { dragBegin, dragMove, nudgeFrac, type DragState, type PointerKind, type PointerSample } from '../../../../shared/mixerFeel'
 
 /** Themed level meter (peak, RMS or LUFS). Values are dB; the reading is also text for assistive tech. */
 export function LevelMeter(p: { kind: MeterKind; db: number; hold?: number; label: string; vertical?: boolean }): React.JSX.Element {
@@ -25,16 +27,30 @@ export function LevelMeter(p: { kind: MeterKind; db: number; hold?: number; labe
   )
 }
 
-/** Keyboard-accessible slider (fader/pan). Arrow keys step, Shift is 10x, Home/End jump, double-click resets. */
-function Slider(p: { value: number; min: number; max: number; step: number; reset: number; label: string; text: string; vertical?: boolean; onChange: (v: number) => void }): React.JSX.Element {
+const kindOf = (t: string): PointerKind => (t === 'touch' ? 'touch' : t === 'pen' ? 'pen' : 'mouse')
+
+/**
+ * Keyboard-accessible slider (fader/pan). Arrow keys step, Shift is 10x, Ctrl/Cmd a fine step, Home/End jump, double-click resets,
+ * the wheel nudges (Ctrl/Cmd fine). Pointer drags (mouse, pen, touch, several pointers at once) run through the pure rules in
+ * `shared/mixerFeel.ts`: a mouse click jumps to the pointer, touch and pen wait for a grab threshold, and Ctrl/Cmd drags fine.
+ * `touch-action: none` keeps a touch on a fader from scrolling the mixer. `onEnd` ends a gesture (the wheel has no pointer-up).
+ */
+function Slider(p: { value: number; min: number; max: number; step: number; reset: number; label: string; text: string; vertical?: boolean; onChange: (v: number, alt: boolean) => void; onEnd?: () => void }): React.JSX.Element {
   const track = useRef<HTMLDivElement | null>(null)
+  const drag = useRef<DragState | null>(null)
+  const wheelIdle = useRef<ReturnType<typeof setTimeout> | null>(null)
   const frac = (p.value - p.min) / (p.max - p.min)
-  const fromPointer = (e: React.PointerEvent): void => {
+  useEffect(() => () => { if (wheelIdle.current) clearTimeout(wheelIdle.current) }, [])
+  const sampleOf = (e: React.PointerEvent): PointerSample | null => {
     const r = track.current?.getBoundingClientRect()
-    if (!r) return
+    if (!r || !(p.vertical ? r.height : r.width)) return null
     const f = p.vertical ? 1 - (e.clientY - r.top) / r.height : (e.clientX - r.left) / r.width
-    p.onChange(p.min + Math.max(0, Math.min(1, f)) * (p.max - p.min))
+    return {
+      id: e.pointerId, kind: kindOf(e.pointerType), x: e.clientX, y: e.clientY, frac: Math.max(0, Math.min(1, f)),
+      fine: e.ctrlKey || e.metaKey, vertical: p.vertical === true, lenPx: p.vertical ? r.height : r.width
+    }
   }
+  const apply = (f: number, alt: boolean): void => p.onChange(p.min + f * (p.max - p.min), alt)
   return (
     <div
       ref={track}
@@ -47,14 +63,40 @@ function Slider(p: { value: number; min: number; max: number; step: number; rese
       aria-valuemax={p.max}
       aria-valuenow={p.value}
       aria-valuetext={p.text}
-      title={`${p.label}: ${p.text} (double-click to reset)`}
+      title={`${p.label}: ${p.text} (double-click to reset; Ctrl/Cmd-drag or Ctrl/Cmd-wheel for fine)`}
+      style={{ touchAction: 'none' }}
       onKeyDown={(e) => {
-        const v = sliderKey(e.key, e.shiftKey, p.value, p.min, p.max, p.step)
-        if (v !== null) { e.preventDefault(); p.onChange(v) }
+        const fine = e.ctrlKey || e.metaKey
+        const v = sliderKey(e.key, e.shiftKey, p.value, p.min, p.max, fine ? p.step / 10 : p.step)
+        if (v !== null) { e.preventDefault(); p.onChange(v, e.altKey) }
       }}
-      onDoubleClick={() => p.onChange(p.reset)}
-      onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); fromPointer(e) }}
-      onPointerMove={(e) => { if (e.currentTarget.hasPointerCapture(e.pointerId)) fromPointer(e) }}
+      onWheel={(e) => {
+        const steps = e.deltaY < 0 ? 1 : e.deltaY > 0 ? -1 : 0
+        if (steps === 0) return
+        apply(nudgeFrac(frac, steps, e.ctrlKey || e.metaKey), e.altKey)
+        if (wheelIdle.current) clearTimeout(wheelIdle.current)
+        wheelIdle.current = setTimeout(() => { wheelIdle.current = null; p.onEnd?.() }, 350)
+      }}
+      onDoubleClick={() => p.onChange(p.reset, false)}
+      onPointerDown={(e) => {
+        const s = sampleOf(e)
+        if (!s || drag.current) return
+        e.currentTarget.setPointerCapture(e.pointerId)
+        // a mouse click jumps to the pointer at once; touch and pen wait for the grab threshold (see dragMove)
+        const jump = s.kind === 'mouse' && !s.fine
+        drag.current = dragBegin(s, jump ? s.frac : frac)
+        if (jump) apply(s.frac, e.altKey)
+      }}
+      onPointerMove={(e) => {
+        const d = drag.current
+        const s = d ? sampleOf(e) : null
+        if (!d || !s) return
+        const r = dragMove(d, s)
+        drag.current = r.state
+        if (r.frac !== null) apply(r.frac, e.altKey)
+      }}
+      onPointerUp={(e) => { if (drag.current?.id === e.pointerId) drag.current = null }}
+      onPointerCancel={(e) => { if (drag.current?.id === e.pointerId) drag.current = null }}
     >
       <div className="mu-slider-rail" />
       <div className="mu-slider-thumb" style={p.vertical ? { bottom: `${frac * 100}%` } : { left: `${frac * 100}%` }} />
@@ -62,31 +104,42 @@ function Slider(p: { value: number; min: number; max: number; step: number; rese
   )
 }
 
-export const Fader = (p: { db: number; label: string; horizontal?: boolean; onChange: (db: number) => void }): React.JSX.Element => (
+/** `alt` is true when Alt was held (the mixer then applies the change to every selected strip). */
+export const Fader = (p: { db: number; label: string; horizontal?: boolean; maxDb?: number; onChange: (db: number, alt: boolean) => void; onEnd?: () => void }): React.JSX.Element => (
   <Slider
-    value={dbToFader(p.db)} min={0} max={1} step={0.01} reset={dbToFader(0)} vertical={!p.horizontal} label={`${p.label} volume`} text={`${dbLabel(p.db)} dB`}
-    onChange={(v) => p.onChange(faderToDb(v))}
+    value={dbToFader(p.db, p.maxDb)} min={0} max={1} step={0.01} reset={dbToFader(0, p.maxDb)} vertical={!p.horizontal} label={`${p.label} volume`} text={`${dbLabel(p.db)} dB`}
+    onChange={(v, alt) => p.onChange(faderToDb(v, p.maxDb), alt)} onEnd={p.onEnd}
   />
 )
 
-export const PanKnob = (p: { pan: number; label: string; onChange: (pan: number) => void }): React.JSX.Element => (
-  <Slider value={p.pan} min={-1} max={1} step={0.02} reset={0} label={`${p.label} pan`} text={panLabel(p.pan)} onChange={p.onChange} />
+export const PanKnob = (p: { pan: number; label: string; onChange: (pan: number) => void; onEnd?: () => void }): React.JSX.Element => (
+  <Slider value={p.pan} min={-1} max={1} step={0.02} reset={0} label={`${p.label} pan`} text={panLabel(p.pan)} onChange={(v) => p.onChange(v)} onEnd={p.onEnd} />
 )
 
-const TOGGLE_TEXT: Record<StripToggle, { short: string; name: string }> = {
+/** MX-1b2 input trim (before the inserts), -24..+24 dB. Same slider rules as the fader: double-click 0 dB, Ctrl/Cmd fine, wheel. */
+export const TrimKnob = (p: { db: number; label: string; onChange: (db: number) => void; onEnd?: () => void }): React.JSX.Element => (
+  <Slider
+    value={p.db} min={-24} max={24} step={0.5} reset={0} label={`${p.label} input trim`} text={`${p.db > 0 ? '+' : ''}${p.db.toFixed(1)} dB`}
+    onChange={(v) => p.onChange(Math.round(Math.max(-24, Math.min(24, v)) * 10) / 10)} onEnd={p.onEnd}
+  />
+)
+
+const TOGGLE_TEXT:Record<StripToggle, { short: string; name: string }> = {
   mute: { short: 'M', name: 'Mute' },
   solo: { short: 'S', name: 'Solo' },
   arm: { short: 'R', name: 'Record arm' }
 }
+
+const TOGGLE_TONE: Record<StripToggle, 'warn' | 'ok' | 'danger'> = { mute: 'warn', solo: 'ok', arm: 'danger' }
 
 /** Mute / solo / arm buttons: real toggle buttons, state in aria-pressed (not colour alone). */
 export function StripButtons(p: { state: StripState; label: string; onChange: (s: StripState) => void; only?: StripToggle[] }): React.JSX.Element {
   return (
     <div className="mu-toggles" role="group" aria-label={`${p.label} controls`}>
       {(p.only ?? (['mute', 'solo', 'arm'] as StripToggle[])).map((k) => (
-        <button key={k} type="button" className={`mu-toggle t-${k}${p.state[k] ? ' on' : ''}`} aria-pressed={p.state[k]} title={`${TOGGLE_TEXT[k].name} ${p.label}`} aria-label={`${TOGGLE_TEXT[k].name} ${p.label}`} onClick={() => p.onChange(toggleStrip(p.state, k))}>
+        <Button key={k} className={`mu-toggle t-${k}`} selected={p.state[k]} tone={TOGGLE_TONE[k]} title={`${TOGGLE_TEXT[k].name} ${p.label}`} aria-label={`${TOGGLE_TEXT[k].name} ${p.label}`} onClick={() => p.onChange(toggleStrip(p.state, k))}>
           {TOGGLE_TEXT[k].short}
-        </button>
+        </Button>
       ))}
     </div>
   )

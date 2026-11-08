@@ -1,0 +1,116 @@
+[
+ {
+  "name": "double-click a Project Media card opens the docked player",
+  "pass": true,
+  "detail": {
+   "cards": 2,
+   "player": true
+  }
+ },
+ {
+  "name": "video plays (not paused, time advancing, size known)",
+  "pass": true,
+  "detail": {
+   "title": "clip01.mp4",
+   "video": {
+    "paused": false,
+    "t": 2.765252,
+    "rate": 1,
+    "w": 640,
+    "d": 3
+   },
+   "img": null,
+   "err": null,
+   "count": "1 / 2"
+  }
+ },
+ {
+  "name": "Space pauses",
+  "pass": true,
+  "detail": {
+   "paused": true,
+   "t": 0.403929,
+   "rate": 1,
+   "w": 640,
+   "d": 3
+  }
+ },
+ {
+  "name": "] speeds up (1.25x)",
+  "pass": true,
+  "detail": {
+   "paused": true,
+   "t": 0.403929,
+   "rate": 1.25,
+   "w": 640,
+   "d": 3
+  }
+ },
+ {
+  "name": "Right arrow seeks +5 s (clamped to the clip)",
+  "pass": true,
+  "detail": {
+   "before": 0.403929,
+   "after": 3
+  }
+ },
+ {
+  "name": "montage Preview is untouched (not playing)",
+  "pass": true,
+  "detail": {
+   "playing": false
+  }
+ },
+ {
+  "name": "info shows resolution and codec",
+  "pass": true,
+  "detail": "TypeVideoResolution640 × 360Duration0:03Video codech264Audio codecaacFrame rate30 fps"
+ },
+ {
+  "name": "Page Down goes to the next item (a still)",
+  "pass": true,
+  "detail": {
+   "title": "photo01.png",
+   "video": null,
+   "img": {
+    "w": 384
+   },
+   "err": null,
+   "count": "2 / 2"
+  }
+ },
+ {
+  "name": "zoom in on the still",
+  "pass": true,
+  "detail": "125%"
+ },
+ {
+  "name": "detaching closes the docked player",
+  "pass": true,
+  "detail": false
+ },
+ {
+  "name": "a player window exists",
+  "pass": true,
+  "detail": [
+   "-dev/out/renderer/index.html?view=player",
+   "ontage-maker-dev/out/renderer/index.html"
+  ]
+ },
+ {
+  "name": "player window shows the queue at the same item",
+  "pass": "photo01.png",
+  "detail": {
+   "player": true,
+   "title": "photo01.png",
+   "api": 72
+  }
+ },
+ {
+  "name": "player window cannot read settings",
+  "pass": true,
+  "detail": {
+   "refused": "Error invoking remote method 'settings:get': Error: This window is not allowed t"
+  }
+ }
+]

@@ -1,0 +1,20 @@
+# Task
+
+Status: queued
+Model: sonnet
+Id: REVIEW-1.6.8
+
+## Goal
+Read-only review of the haiku-model tasks of release 1.6.8 before the QA gate. Current haiku tasks: DAW-E8 (3575), MX5-strip-inserts-sends-gr (3587). Re-check this list when the task runs: any task in 1.6.8 that was switched to haiku or came back partial on sonnet is added.
+
+## Scope
+- For each haiku task: check its acceptance criteria match the addendum text it copies, its tests are deterministic, and its security notes do not weaken the plugin or Library-key rules.
+- Check the mapping in `docs/roadmap/DAW-TRACEABILITY-2026-11-04.md` for 1.6.8 is complete.
+- Write findings to `planning/reports/REVIEW-1.6.8.md`; fix nothing in product code.
+
+## Acceptance
+Verdict per haiku task (pass / needs change), with the specific line. Blockers listed first.
+
+## Rules
+- Read-only; no product code changes. Never touch the stable 1.2.0 checkout or real user data.
+- Commit rule: this task writes a review file only; no commit unless a docs file changes, then "1.6.8 review: REVIEW-1.6.8 ...".

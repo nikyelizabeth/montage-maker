@@ -14,7 +14,7 @@ function Fav({ url }: { url: string }): React.JSX.Element {
   let h = 0
   for (const c of host) h = (h * 31 + c.charCodeAt(0)) % 360
   return (
-    <span className="bm-fav" style={{ background: `hsl(${h} 45% 40%)` }} aria-hidden="true">
+    <span className="bm-fav" /* design-check-allow: per-site generated hue */ style={{ background: `hsl(${h} 45% 40%)` }} aria-hidden="true">
       {host.charAt(0).toUpperCase()}
     </span>
   )

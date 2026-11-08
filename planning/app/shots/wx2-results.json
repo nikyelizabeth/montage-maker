@@ -1,0 +1,229 @@
+[
+ {
+  "name": "fresh instance",
+  "pass": true,
+  "detail": [
+   "Finish later",
+   "Continue"
+  ]
+ },
+ {
+  "name": "cpu encoder (cpu) t=0.5: lossy panel Preview vs export (mean abs diff)",
+  "pass": true,
+  "detail": {
+   "d": 1.65,
+   "size": [
+    1280,
+    720
+   ],
+   "preview": "h1-wx2-cpu-0.5-preview.png",
+   "export": "h1-wx2-cpu-0.5-export.png"
+  }
+ },
+ {
+  "name": "cpu encoder (cpu) t=0.5: lossless panel Preview vs export (mean abs diff)",
+  "pass": true,
+  "detail": {
+   "d": 1.4,
+   "size": [
+    1280,
+    720
+   ],
+   "preview": "h1-wx2-cpu-0.5-preview.png",
+   "export": "h1-wx2-cpu-0.5-export.png"
+  }
+ },
+ {
+  "name": "cpu encoder (cpu) t=0.5: alpha panel Preview vs export (mean abs diff)",
+  "pass": true,
+  "detail": {
+   "d": 1.18,
+   "size": [
+    1280,
+    720
+   ],
+   "preview": "h1-wx2-cpu-0.5-preview.png",
+   "export": "h1-wx2-cpu-0.5-export.png"
+  }
+ },
+ {
+  "name": "cpu encoder (cpu) t=0.5: animated panel Preview vs export (mean abs diff)",
+  "pass": true,
+  "detail": {
+   "d": 1.67,
+   "size": [
+    1280,
+    720
+   ],
+   "preview": "h1-wx2-cpu-0.5-preview.png",
+   "export": "h1-wx2-cpu-0.5-export.png"
+  }
+ },
+ {
+  "name": "animated panel is not black / not the background in the export",
+  "pass": true,
+  "detail": {
+   "px": [
+    49,
+    48,
+    220
+   ]
+  }
+ },
+ {
+  "name": "cpu encoder (cpu) t=0.9: lossy panel Preview vs export (mean abs diff)",
+  "pass": true,
+  "detail": {
+   "d": 1.63,
+   "size": [
+    1280,
+    720
+   ],
+   "preview": "h1-wx2-cpu-0.9-preview.png",
+   "export": "h1-wx2-cpu-0.9-export.png"
+  }
+ },
+ {
+  "name": "cpu encoder (cpu) t=0.9: lossless panel Preview vs export (mean abs diff)",
+  "pass": true,
+  "detail": {
+   "d": 1.38,
+   "size": [
+    1280,
+    720
+   ],
+   "preview": "h1-wx2-cpu-0.9-preview.png",
+   "export": "h1-wx2-cpu-0.9-export.png"
+  }
+ },
+ {
+  "name": "cpu encoder (cpu) t=0.9: alpha panel Preview vs export (mean abs diff)",
+  "pass": true,
+  "detail": {
+   "d": 1.19,
+   "size": [
+    1280,
+    720
+   ],
+   "preview": "h1-wx2-cpu-0.9-preview.png",
+   "export": "h1-wx2-cpu-0.9-export.png"
+  }
+ },
+ {
+  "name": "cpu encoder (cpu) t=0.9: animated panel Preview vs export (mean abs diff)",
+  "pass": true,
+  "detail": {
+   "d": 0.33,
+   "size": [
+    1280,
+    720
+   ],
+   "preview": "h1-wx2-cpu-0.9-preview.png",
+   "export": "h1-wx2-cpu-0.9-export.png"
+  }
+ },
+ {
+  "name": "auto encoder (auto) t=0.5: lossy panel Preview vs export (mean abs diff)",
+  "pass": true,
+  "detail": {
+   "d": 1.59,
+   "size": [
+    1280,
+    720
+   ],
+   "preview": "h1-wx2-auto-0.5-preview.png",
+   "export": "h1-wx2-auto-0.5-export.png"
+  }
+ },
+ {
+  "name": "auto encoder (auto) t=0.5: lossless panel Preview vs export (mean abs diff)",
+  "pass": true,
+  "detail": {
+   "d": 1.38,
+   "size": [
+    1280,
+    720
+   ],
+   "preview": "h1-wx2-auto-0.5-preview.png",
+   "export": "h1-wx2-auto-0.5-export.png"
+  }
+ },
+ {
+  "name": "auto encoder (auto) t=0.5: alpha panel Preview vs export (mean abs diff)",
+  "pass": true,
+  "detail": {
+   "d": 1.2,
+   "size": [
+    1280,
+    720
+   ],
+   "preview": "h1-wx2-auto-0.5-preview.png",
+   "export": "h1-wx2-auto-0.5-export.png"
+  }
+ },
+ {
+  "name": "auto encoder (auto) t=0.5: animated panel Preview vs export (mean abs diff)",
+  "pass": true,
+  "detail": {
+   "d": 1.66,
+   "size": [
+    1280,
+    720
+   ],
+   "preview": "h1-wx2-auto-0.5-preview.png",
+   "export": "h1-wx2-auto-0.5-export.png"
+  }
+ },
+ {
+  "name": "auto encoder (auto) t=0.9: lossy panel Preview vs export (mean abs diff)",
+  "pass": true,
+  "detail": {
+   "d": 1.59,
+   "size": [
+    1280,
+    720
+   ],
+   "preview": "h1-wx2-auto-0.9-preview.png",
+   "export": "h1-wx2-auto-0.9-export.png"
+  }
+ },
+ {
+  "name": "auto encoder (auto) t=0.9: lossless panel Preview vs export (mean abs diff)",
+  "pass": true,
+  "detail": {
+   "d": 1.38,
+   "size": [
+    1280,
+    720
+   ],
+   "preview": "h1-wx2-auto-0.9-preview.png",
+   "export": "h1-wx2-auto-0.9-export.png"
+  }
+ },
+ {
+  "name": "auto encoder (auto) t=0.9: alpha panel Preview vs export (mean abs diff)",
+  "pass": true,
+  "detail": {
+   "d": 1.2,
+   "size": [
+    1280,
+    720
+   ],
+   "preview": "h1-wx2-auto-0.9-preview.png",
+   "export": "h1-wx2-auto-0.9-export.png"
+  }
+ },
+ {
+  "name": "auto encoder (auto) t=0.9: animated panel Preview vs export (mean abs diff)",
+  "pass": true,
+  "detail": {
+   "d": 0.34,
+   "size": [
+    1280,
+    720
+   ],
+   "preview": "h1-wx2-auto-0.9-preview.png",
+   "export": "h1-wx2-auto-0.9-export.png"
+  }
+ }
+]

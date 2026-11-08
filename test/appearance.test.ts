@@ -12,7 +12,12 @@ import {
   cleanAppearance,
   contrast,
   effectiveAppearance,
+  HIGH_CONTRAST_SURFACES,
+  resolveSkin,
   resolveTheme,
+  SKIN_SURFACES,
+  THEME_MODES,
+  themePreviewSkins,
   windowColors,
   withAlpha,
   type ResolvedTheme
@@ -34,6 +39,52 @@ function block(selector: string, nth = 0): Record<string, string> {
   for (const d of m![1].matchAll(/(--[a-z0-9-]+):\s*([^;]+);/g)) out[d[1]] = d[2].trim()
   return out
 }
+
+test('cleanAppearance keeps valid reduceMotion and clamps uiScale', () => {
+  assert.equal(cleanAppearance({ reduceMotion: false, uiScale: 150 }).reduceMotion, false)
+  assert.equal(cleanAppearance({ reduceMotion: false, uiScale: 150 }).uiScale, 150)
+  assert.equal(cleanAppearance({ uiScale: 500 }).uiScale, 200)
+  assert.equal(cleanAppearance({ uiScale: 10 }).uiScale, 80)
+  assert.equal(cleanAppearance({ uiScale: 100 }).uiScale, undefined)
+  assert.equal(cleanAppearance({ uiScale: 'x', reduceMotion: 'y' }).reduceMotion, undefined)
+})
+
+test('A3: high contrast and plain counter prefs are kept, CSS matches HIGH_CONTRAST_SURFACES and passes AAA', () => {
+  assert.equal(cleanAppearance({ highContrast: true }).highContrast, true)
+  assert.equal(cleanAppearance({ highContrast: 'yes', plainCounter: 1 }).highContrast, undefined)
+  assert.equal(cleanAppearance({ plainCounter: true }).plainCounter, true)
+  const tokens = src('renderer/src/ui/tokens.css')
+  const m = tokens.match(/:root\[data-contrast='high'\]\[data-theme='dark'\]\s*\{([^}]*)\}/)
+  assert.ok(m, 'high-contrast block missing')
+  const decl: Record<string, string> = {}
+  for (const d of m![1].matchAll(/(--[a-z0-9-]+):\s*([^;]+);/g)) decl[d[1]] = d[2].trim()
+  const H = HIGH_CONTRAST_SURFACES
+  assert.deepEqual([decl['--bg'], decl['--panel'], decl['--panel-2'], decl['--border'], decl['--text'], decl['--muted']], [H.bg, H.panel, H.panel2, H.border, H.text, H.muted])
+  assert.ok(contrast(H.text, H.panel2) >= 7 && contrast(H.muted, H.panel2) >= 7 && contrast(H.border, H.bg) >= 3)
+  assert.equal(decl['--counter-glow'], 'none')
+})
+
+test('A3: reduced motion and the plain counter switch off the counter glow', () => {
+  const tokens = src('renderer/src/ui/tokens.css')
+  assert.match(tokens, /prefers-reduced-motion: reduce\) \{\s*:root \{\s*--counter-glow: none;/)
+  assert.match(tokens, /:root\[data-reduce-motion='true'\] \{\s*--counter-glow: none;/)
+  assert.match(tokens, /:root\[data-counter='plain'\] \{\s*--font-family-counter: var\(--font-family-ui\);\s*--counter-glow: none;/)
+  assert.match(src('renderer/src/ui/ui.css'), /text-shadow: var\(--counter-glow, none\)/)
+})
+
+test('A4: the shared tokens define counter style, type scale, spacing, radius and elevation for every theme', () => {
+  const tokens = src('renderer/src/ui/tokens.css')
+  const root = tokens.slice(0, tokens.indexOf('\n}'))
+  const need = [
+    '--counter-letter-spacing', '--counter-weight', '--font-family-counter',
+    '--font-xs', '--font-sm', '--font-md', '--font-lg', '--font-xl', '--font-xxl',
+    '--space-1', '--space-4', '--space-8', '--radius-sm', '--radius-md', '--radius-lg',
+    '--elevation-0', '--elevation-1', '--elevation-2', '--elevation-3'
+  ]
+  for (const t of need) assert.ok(new RegExp(`${t}:`).test(root), `${t} missing from :root`)
+  // Theme blocks only override colours, so no theme can leave one of these undefined.
+  for (const m of css.matchAll(/:root\[data-skin='[a-z]+'\]\s*\{([^}]*)\}/g)) assert.ok(!/--(font|space|radius|elevation|counter)-/.test(m[1]))
+})
 
 test('light palette and kind colours in styles.css equal the shared tables', () => {
   const b = block(":root[data-theme='light']")
@@ -105,8 +156,13 @@ test('theme switching: resolve follows Windows only for Follow system', () => {
   assert.equal(resolveTheme('system', true), 'dark')
   assert.equal(resolveTheme('system', false), 'light')
   assert.equal(resolveTheme('light', true), 'light')
-  assert.equal(resolveTheme('dark', false), 'dark')
-  assert.deepEqual(DEFAULT_APPEARANCE, { theme: 'system', accent: 'purple' })
+  assert.equal(resolveTheme('mirage', false), 'dark')
+  assert.equal(resolveTheme('pink', false), 'dark')
+  assert.equal(resolveSkin('system', true), 'mirage')
+  assert.equal(resolveSkin('system', false), 'light')
+  assert.deepEqual(DEFAULT_APPEARANCE, { theme: 'mirage', accent: 'mirage' })
+  assert.equal(ACCENT_COLORS.dark.mirage.accent, '#ff4f9a')
+  assert.equal(cleanAppearance({ theme: 'mirage', accent: 'purple' }).accent, 'purple', 'a saved accent is kept')
   const rend = src('renderer/src/appearance.ts')
   assert.ok(rend.includes("matchMedia('(prefers-color-scheme: dark)')") && rend.includes("addEventListener?.('change'"), 'live switch without restart')
   assert.ok(src('main/appearance.ts').includes("nativeTheme.on('updated'"), 'title bar follows Windows live')
@@ -116,7 +172,8 @@ test('stored values are cleaned; unknown ones fall back to the default', () => {
   assert.deepEqual(cleanAppearance(undefined), DEFAULT_APPEARANCE)
   assert.deepEqual(cleanAppearance({ theme: 'neon', accent: 'plaid', custom: 'red' }), DEFAULT_APPEARANCE)
   assert.deepEqual(cleanAppearance({ theme: 'light', accent: 'teal' }), { theme: 'light', accent: 'teal' })
-  assert.deepEqual(cleanAppearance({ theme: 'dark', accent: 'blue', custom: '#101010' }), { theme: 'dark', accent: 'blue' })
+  assert.deepEqual(cleanAppearance({ theme: 'dark', accent: 'blue', custom: '#101010' }), { theme: 'mirage', accent: 'blue' })
+  assert.deepEqual(cleanAppearance({ theme: 'gray', accent: 'teal' }), { theme: 'gray', accent: 'teal' })
 })
 
 test('custom accent: refused when too dark, too light or not a colour; accepted when visible in both themes', () => {
@@ -125,9 +182,9 @@ test('custom accent: refused when too dark, too light or not a colour; accepted 
   assert.equal(checkCustomAccent('blue').ok, false)
   assert.equal(checkCustomAccent(undefined).ok, false)
   assert.ok(checkCustomAccent('#3b6fd8').ok)
-  assert.deepEqual(cleanAppearance({ theme: 'dark', accent: 'blue', custom: '#3B6FD8' }), { theme: 'dark', accent: 'blue', custom: '#3b6fd8' })
+  assert.deepEqual(cleanAppearance({ theme: 'dark', accent: 'blue', custom: '#3B6FD8' }), { theme: 'mirage', accent: 'blue', custom: '#3b6fd8' })
   for (const theme of ['dark', 'light'] as ResolvedTheme[]) {
-    const c = accentColors({ theme, accent: 'blue', custom: '#3b6fd8' }, theme)
+    const c = accentColors({ theme: theme === 'dark' ? 'mirage' : 'light', accent: 'blue', custom: '#3b6fd8' }, theme)
     assert.equal(c.accent, '#3b6fd8')
     assert.ok(contrast(c.accent2, SURFACES[theme].panel2) >= 4.5, `${theme} custom accent as text`)
   }
@@ -169,6 +226,25 @@ test('detached windows, the title bar and the native theme follow the same choic
   assert.ok(chromeOptions('editor', 'win32', 'integrated').titleBarOverlay!.color === THEME.panel, 'dark by default')
 })
 
+test('every theme defines every surface token, matches styles.css and passes AA text contrast', () => {
+  const keys = ['bg', 'panel', 'panel2', 'border', 'text', 'muted', 'danger', 'warn', 'ok'] as const
+  const modes = THEME_MODES.filter((m) => m !== 'system')
+  assert.equal(modes.length, 6)
+  for (const m of modes) {
+    const s = SKIN_SURFACES[m]
+    for (const k of keys) assert.match(s[k], /^#[0-9a-f]{6}$/, `${m}.${k}`)
+    for (const surface of [s.bg, s.panel, s.panel2]) {
+      assert.ok(contrast(s.text, surface) >= 7, `${m} text on ${surface}`)
+      for (const k of ['muted', 'danger', 'warn', 'ok'] as const) assert.ok(contrast(s[k], surface) >= 4.5, `${m} ${k} on ${surface}`)
+    }
+    if (m === 'mirage' || m === 'light') continue
+    const b = block(`:root[data-skin='${m}']`)
+    for (const [k, v] of [['bg', '--bg'], ['panel', '--panel'], ['panel2', '--panel-2'], ['border', '--border'], ['muted', '--muted']] as const) assert.equal(b[v], s[k], `${m} ${v}`)
+    if (b['--text']) assert.equal(b['--text'], s.text, `${m} --text`)
+  }
+  assert.equal(SKIN_SURFACES.mirage.bg, THEME.bg)
+})
+
 test('high contrast and reduced motion are respected', () => {
   assert.ok(css.includes('@media (forced-colors: active)'))
   assert.ok(css.includes('@media (prefers-reduced-motion: reduce)'))
@@ -180,5 +256,17 @@ test('Preferences > Appearance offers the theme, the seven accents and a checked
   assert.ok(prefs.includes('<AppearanceSettings'))
   const ui = src('renderer/src/components/AppearanceSettings.tsx')
   assert.ok(ui.includes('ACCENTS.map') && ui.includes('checkCustomAccent') && ui.includes('THEME_MODES.map'))
-  assert.equal(ACCENTS.length, 7)
+  assert.equal(ACCENTS.length, 8)
+})
+
+test('Settings > Appearance shows a live preview for every theme, built from SKIN_SURFACES', () => {
+  const ui = src('renderer/src/components/AppearanceSettings.tsx')
+  assert.ok(ui.includes('THEME_MODES.map') && ui.includes('data-theme-preview={m}') && ui.includes('SKIN_SURFACES[s]'))
+  for (const m of THEME_MODES) {
+    const skins = themePreviewSkins(m)
+    assert.ok(skins.length >= 1)
+    for (const s of skins) assert.ok(SKIN_SURFACES[s], `${m} previews unknown skin ${s}`)
+  }
+  assert.deepEqual(themePreviewSkins('system'), ['mirage', 'light'])
+  assert.deepEqual(themePreviewSkins('pink'), ['pink'])
 })

@@ -51,6 +51,8 @@ export interface AnalysisData {
   beats?: number[]
   /** Tempo estimate in bpm, or null when none was made. */
   tempoBpm?: number | null
+  /** DAW-D13c2: the loop analyser's result (analyser `loop` v1). Absent = not analysed or none stored. */
+  loop?: { startSample: number; endSample: number; score: number }
 }
 
 function fail(m: string): never {
@@ -121,6 +123,11 @@ export function validateAnalysisData(raw: unknown): AnalysisData {
   events(d.onsets, 'onsets')
   events(d.beats, 'beats')
   if (d.tempoBpm !== undefined && d.tempoBpm !== null && !(typeof d.tempoBpm === 'number' && d.tempoBpm >= MIN_BPM && d.tempoBpm <= MAX_BPM)) fail('tempo estimate out of range')
+  if (d.loop !== undefined) {
+    const l = d.loop
+    if (!isObj(l) || !isSample(l.startSample) || !isSample(l.endSample) || (l.endSample as number) <= (l.startSample as number)) fail('loop region is invalid')
+    if (typeof l.score !== 'number' || !(l.score >= 0 && l.score <= 1)) fail('loop score out of range')
+  }
   return raw as unknown as AnalysisData
 }
 

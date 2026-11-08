@@ -1,0 +1,196 @@
+[
+ [
+  "startup-ms",
+  4336
+ ],
+ [
+  "many-files",
+  3000
+ ],
+ [
+  "j2-first-screen",
+  {
+   "tabs": [
+    "Montage",
+    "Library",
+    "Convert",
+    "Split / Trim",
+    "Jobs",
+    "Browser"
+   ],
+   "musicText": "Music Studio",
+   "musicButtons": [
+    "Music|Music Studio (Ctrl+Alt+2)|",
+    "New Music ProjectStart a project in Music Studio|Start a project in Music Studio|"
+   ],
+   "hub": true,
+   "head": "Montage Mirage DEV File Edit View Media AI Tools Security Window Help Video Music Combined Untitled Saved Lock Exit fullscreen Montage Library Convert Split / Trim Jobs Browser Assistant Home START New Video / Montage Project Start a project in Video Studio Op"
+  }
+ ],
+ [
+  "j2-import",
+  {
+   "n": 1,
+   "c": 3000,
+   "ms": 30473
+  }
+ ],
+ [
+  "j2-Library",
+  {
+   "ok": true,
+   "ms": 1884,
+   "tabs": [
+    "Montage",
+    "Library",
+    "Convert",
+    "Split / Trim",
+    "Jobs",
+    "Browser"
+   ],
+   "musicText": null,
+   "musicButtons": [
+    "Music|Music Studio (Ctrl+Alt+2)|"
+   ],
+   "hub": false,
+   "head": "Montage Mirage DEV File Edit View Media AI Tools Security Window Help Video Music Combined Untitled Saved Lock Exit fullscreen Montage Library Convert Split / Trim Jobs Browser Assistant All media 3,000 ★ Favourites 0 Recently used 0 Finished exports 0 Not in "
+  }
+ ],
+ [
+  "j2-Montage",
+  {
+   "ok": true,
+   "ms": 1861,
+   "tabs": [
+    "Montage",
+    "Library",
+    "Convert",
+    "Split / Trim",
+    "Jobs",
+    "Browser"
+   ],
+   "musicText": null,
+   "musicButtons": [
+    "Music|Music Studio (Ctrl+Alt+2)|",
+    "Audio|Audio: Show or hide the audio mixer|Audio"
+   ],
+   "hub": false,
+   "head": "Montage Mirage DEV File Edit Trim Timeline Clip View Playback Media AI Tools Security Window Help Video Music Combined Untitled Saved Lock Exit fullscreen Montage Library Convert Split / Trim Jobs Browser Save Import Text Effects Audio Quick Advanced Est. expo"
+  }
+ ],
+ [
+  "j5-views",
+  [
+   "Montage",
+   "Library",
+   "Convert",
+   "Split / Trim",
+   "Jobs",
+   "Browser"
+  ]
+ ],
+ [
+  "j5-Library",
+  {
+   "ok": true,
+   "tabs": [
+    "Montage",
+    "Library",
+    "Convert",
+    "Split / Trim",
+    "Jobs",
+    "Browser"
+   ],
+   "musicText": null,
+   "musicButtons": [
+    "Music|Music Studio (Ctrl+Alt+2)|"
+   ],
+   "hub": false,
+   "head": "Montage Mirage DEV File Edit View Media AI Tools Security Window Help Video Music Combined Untitled Saved Lock Exit fullscreen Montage Library Convert Split / Trim Jobs Browser Assistant All media 3,000 ★ Favourites 0 Recently used 0 Finished exports 0 Not in "
+  }
+ ],
+ [
+  "j5-Browser",
+  {
+   "ok": true,
+   "tabs": [
+    "Montage",
+    "Library",
+    "Convert",
+    "Split / Trim",
+    "Jobs",
+    "Browser"
+   ],
+   "musicText": null,
+   "musicButtons": [
+    "Music|Music Studio (Ctrl+Alt+2)|"
+   ],
+   "hub": false,
+   "head": "Montage Mirage DEV File Edit View Media AI Tools Security Window Help Video Music Combined Untitled Saved Lock Exit fullscreen Montage Library Convert Split / Trim Jobs Browser Assistant Google ✕ + + window ◀ ▶ ⟳ ⌂ ☆ Bookmarks Open externally Media History Pri"
+  }
+ ],
+ [
+  "j5-Jobs",
+  {
+   "ok": true,
+   "tabs": [
+    "Montage",
+    "Library",
+    "Convert",
+    "Split / Trim",
+    "Jobs",
+    "Browser"
+   ],
+   "musicText": null,
+   "musicButtons": [
+    "Music|Music Studio (Ctrl+Alt+2)|"
+   ],
+   "hub": false,
+   "head": "Montage Mirage DEV File Edit View Media AI Tools Security Window Help Video Music Combined Untitled Saved Lock Exit fullscreen Montage Library Convert Split / Trim Jobs Browser Assistant Jobs ⧉ Hide app When all jobs finish Do nothing Quit Montage Mirage Put t"
+  }
+ ],
+ [
+  "j5-Documents",
+  "no such tab"
+ ],
+ [
+  "j5-player-api",
+  [
+   "player"
+  ]
+ ],
+ [
+  "j5-create",
+  {
+   "clicked": false,
+   "hasProject": false,
+   "panels": null
+  }
+ ],
+ [
+  "j5-after",
+  {
+   "tabs": [
+    "Montage",
+    "Library",
+    "Convert",
+    "Split / Trim",
+    "Jobs",
+    "Browser"
+   ],
+   "musicText": null,
+   "musicButtons": [
+    "Music|Music Studio (Ctrl+Alt+2)|"
+   ],
+   "hub": false,
+   "head": "Montage Mirage DEV File Edit View Media AI Tools Security Window Help Video Music Combined Untitled Saved Lock Exit fullscreen Montage Library Convert Split / Trim Jobs Browser Assistant Jobs ⧉ Hide app When all jobs finish Do nothing Quit Montage Mirage Put t"
+  }
+ ],
+ [
+  "j5-library-after",
+  {
+   "assets": 3000,
+   "cards": 280
+  }
+ ]
+]

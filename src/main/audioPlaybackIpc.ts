@@ -17,8 +17,9 @@ import { randomUUID } from 'node:crypto'
 import { deriveAudio, encryptedDest, plainDest } from './derivedAudio'
 import { sweepDerivedAudio } from './derivedAudioSweep'
 import { planInstrumentBounce } from '../shared/music/instrumentBounce'
+import { planDerived, type DerivedPlan } from '../shared/music/derivedAudio'
 import path from 'node:path'
-import { MAX_REF_LENGTH, RateGate, lengthInSamples, placeSequential, validateImportRequest, validateTransportRequest } from '../shared/audioPlayback'
+import { MAX_REF_LENGTH, RateGate, lengthInSamples, placeSequential, validateImportRequest, validateMetronomeGraph, validateTransportRequest } from '../shared/audioPlayback'
 import { DEFAULT_RENDER_NAME, RENDER_CHANNELS, RENDER_FILE_FILTER, outputFileProblem, renderSpan, validateRenderRequest, wavSizeProblem } from '../shared/audioRender'
 import { testHooksOn } from '../shared/testHooks'
 import { FLAGS } from '../shared/startup'
@@ -30,9 +31,11 @@ import { isProtectedPath } from '../shared/library'
 import { readMusic, type MusicSection } from '../shared/music/model'
 import { musicRenderRefusal } from '../shared/music/availability'
 import { audioOnlySection, buildInstrumentScore, type InstrumentScore } from '../shared/music/instrumentScore'
-import { LiveInstruments, hasInstrumentClips, type LiveReply } from './instrumentLive'
+import { LiveInstruments, attachSamplers, hasInstrumentClips, type LiveReply, type SamplerSources } from './instrumentLive'
+import { createSampleLoader } from './sampleLoader'
+import { samplerFromInstrument } from '../shared/music/instrumentSampler'
 import { AUDIO_EXTS, VIDEO_EXTS } from '../shared/types'
-import { activeAudioProtectionDomain, musicAudioService } from './audioIpc'
+import { activeAudioProtectionDomain, getLiveSrcQuality, musicAudioService } from './audioIpc'
 import { audioOriginals, registerProtectedAudioOutput } from './audioProtectionMigration'
 import { AudioEngineSession } from './audioEngine'
 import type { DecodeInput } from './audioDecode'
@@ -79,7 +82,7 @@ async function decodeInputFor(ref: string): Promise<DecodeInput> {
   return { stream: readableFromEncrypted(reader) }
 }
 
-const resolveMedia: MediaResolver = async (ref, sampleRate) => {
+export const resolveMedia: MediaResolver = async (ref, sampleRate) => {
   const c = await checkMediaRef(ref)
   if (!c.ok) return c
   try {
@@ -124,14 +127,24 @@ function playback(): { s: PlaybackSession } | { error: string } {
       if (v.ok) { lastTransport = v.value; g.push(v.value) }
     })
     lastTransport = null
-    session = new PlaybackSession(svc, new AudioEngineSession(svc), new ClipPump(svc, { bin: FFMPEG }), resolveMedia)
+    session = new PlaybackSession(svc, new AudioEngineSession(svc), new ClipPump(svc, { bin: FFMPEG, srcQuality: getLiveSrcQuality }), resolveMedia)
     void live?.stop()
     const eng = session.engine
     // #8: a host that fails while playing is already retired; stop the transport too and tell the window (never silent playback).
+    // DAW-D10 cp4d-3c: sampler tracks. The plan comes from the section last synced (an optional `sampler` key inside the track's
+    // instrument; invalid = null = synth voice); samples stream through this session's pump and resolver (protected media in memory).
+    const pump = session.pump
+    const samplers: SamplerSources = {
+      plan: (trackId) => {
+        const t = liveSection?.tracks.find((x) => x.id === trackId)
+        return samplerFromInstrument(t?.instrument as { [k: string]: unknown } | undefined)
+      },
+      loader: createSampleLoader({ pump, resolve: resolveMedia, sampleRate: () => liveSection?.sampleRate ?? 48000, ref: (media) => liveRefs[media] })
+    }
     live = new LiveInstruments({ request: (r) => svc.request(r as never) as Promise<LiveReply> }, (message) => {
       void eng.transport({ action: 'stop' }).catch(() => undefined)
       broadcast('audio:instrument:notice', { message })
-    })
+    }, samplers)
     liveSection = null
   }
   return { s: session }
@@ -140,6 +153,7 @@ function playback(): { s: PlaybackSession } | { error: string } {
 /** DAW-D8c 7a (test hooks only): the live instrument route. `liveSection` is the section last synced to the graph. */
 let live: LiveInstruments | null = null
 let liveSection: MusicSection | null = null
+let liveRefs: Record<string, string> = {} // media id -> reference from the last sync (sampler zones name media by id)
 let bouncesRunning = 0
 /** DAW-D3: main's own view of the transport and of the section last synced by the editor; the MIDI capture host reads these
  * (the renderer never supplies routes, tempo or position). Cleared with the session on lock/logout/quit. */
@@ -159,6 +173,7 @@ export function resetPlayback(): void {
   void live?.stop()
   live = null
   liveSection = null
+  liveRefs = {}
   lastTransport = null
   lastSyncedSection = null
   void closeProtectedAudioReaders()
@@ -250,8 +265,18 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
       if (!built.ok) return { ok: false, error: `MIDI cannot be rendered: ${built.reason}.` }
       instruments = built.value
     }
+    // DAW-D10 cp4d-3d: sampler tracks of THIS render (plan from the section being rendered, refs from this request). Samples stream
+    // through the session pump into memory (protected media decrypts in RAM); a page that is not ready fails the render natively.
+    const renderLoaded: number[] = []
+    const renderSamplers: SamplerSources = {
+      plan: (trackId) => samplerFromInstrument(section.tracks.find((x) => x.id === trackId)?.instrument as { [k: string]: unknown } | undefined),
+      loader: createSampleLoader({ pump: k.s.pump, resolve: resolveMedia, sampleRate: () => section.sampleRate, ref: (media) => refs[media] })
+    }
     const r = renderJobs(k.s.service).add({
-      ...(instruments ? { instruments } : {}),
+      ...(instruments ? { instruments, samples: {
+        attach: (tracks) => attachSamplers(tracks, renderSamplers, renderLoaded),
+        release: async () => { const hs = renderLoaded.splice(0); for (const h of hs) await renderSamplers.loader.unload(h).catch(() => undefined) }
+      } } : {}),
       title: domain ? 'Encrypted mix as WAV' : 'Mix as WAV',
       file: target,
       request: rq.value,
@@ -290,10 +315,32 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
     if (typeof trackIdRaw !== 'string' || trackIdRaw.length < 1 || trackIdRaw.length > 200) return { ok: false, error: 'Select an instrument track.' }
     const planned = planInstrumentBounce(m.section, trackIdRaw, { freeze: freezeRaw === true })
     if (!planned.ok) return { ok: false, error: planned.reason }
+    return deriveFromPlan(planned.plan, {})
+  })
+
+  /**
+   * DAW-CARRY-4: reverse / consolidate / bounce chosen audio clips into NEW audio (reply `{ ok, made, plan }`; the window applies
+   * `derivedCommands` as one undo step). Originals are never written. Refs come from the window (Library media resolve there).
+   */
+  handle('audio:derive:clips', async (_e, raw: unknown, opRaw: unknown, idsRaw: unknown, refsRaw: unknown) => {
+    const m = readMusic(raw)
+    if (m.status !== 'ok') return { ok: false, error: 'This project has no editable music section.' }
+    if (opRaw !== 'reverse' && opRaw !== 'consolidate' && opRaw !== 'bounce') return { ok: false, error: 'Unknown operation.' }
+    if (!Array.isArray(idsRaw) || idsRaw.length < 1 || idsRaw.length > 500 || idsRaw.some((i) => typeof i !== 'string' || i.length < 1 || i.length > 200)) return { ok: false, error: 'Select a clip first.' }
+    const refs = cleanRefs(refsRaw)
+    if (!refs) return { ok: false, error: 'Bad media references.' }
+    const planned = planDerived(m.section, opRaw, idsRaw as string[])
+    if (!planned.ok) return { ok: false, error: planned.reason }
+    return deriveFromPlan(planned.plan, refs)
+  })
+
+  async function deriveFromPlan(plan: DerivedPlan, refs: Record<string, string>): Promise<unknown> {
     const k = playback()
     if ('error' in k) return { ok: false, error: k.error }
     const domain = activeAudioProtectionDomain()
-    const tooBig = wavSizeProblem(planned.plan.lengthSamples, RENDER_CHANNELS, 32)
+    // Protected sources need an encrypted destination (same rule as the mix render).
+    if (!domain && Object.values(refs).some((ref) => isProtectedPath(ref) || isProtectedAudioRef(ref))) return { ok: false, error: 'Protect this project before making new audio from protected audio; an encrypted destination is required.' }
+    const tooBig = wavSizeProblem(plan.lengthSamples, RENDER_CHANNELS, 32)
     if (tooBig) return { ok: false, error: tooBig }
     const dir = path.join(app.getPath('userData'), 'derived-audio')
     await mkdir(dir, { recursive: true })
@@ -307,13 +354,13 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
       ? encryptedDest(dir, Buffer.from(domain, 'hex'), () => protectedAudioKey(domain), (f) => registerProtectedAudioOutput(domain, f))
       : plainDest(dir)
     const r = await deriveAudio({
-      plan: planned.plan,
+      plan,
       jobs: renderJobs(k.s.service),
       dest,
       newId: () => randomUUID(),
       prepare: async () => {
         await live?.stop() // the sync replaces the service graph and retires any host: stop the feeder first
-        const s = await k.s.sync(planned.plan.renderSection, {})
+        const s = await k.s.sync(plan.renderSection, refs)
         return { ok: s.ok, error: s.error, missing: s.missing, failed: s.failed }
       },
       spaceProblem: async (bytes) => {
@@ -325,7 +372,7 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
     liveSection = null
     return r.ok ? { ok: true, made: r.made, bytes: r.bytes } : { ok: false, error: r.error }
     } finally { bouncesRunning-- }
-  })
+  }
 
   const wrap = (fn: (s: PlaybackSession, ...a: unknown[]) => Promise<unknown> | unknown) => async (_e: unknown, ...a: unknown[]): Promise<unknown> => {
     const k = playback()
@@ -333,7 +380,7 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
     return fn(k.s, ...a)
   }
 
-  handle('audio:playback:sync', wrap(async (s, raw, refsRaw) => {
+  handle('audio:playback:sync', wrap(async (s, raw, refsRaw, metronomeRaw) => {
     const m = readMusic(raw)
     if (m.status !== 'ok') return { ok: false, error: 'This project has no editable music section.' }
     if (typeof refsRaw !== 'object' || refsRaw === null || Array.isArray(refsRaw)) return { ok: false, error: 'Bad media references.' }
@@ -342,8 +389,12 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
     // A new graph retires the instrument host (the service does the same on setGraph); play starts a fresh one.
     await live?.stop()
     liveSection = instrumentsOn() && hasInstrumentClips(m.section) ? m.section : null
+    liveRefs = refs
     lastSyncedSection = m.section
-    return s.sync(m.section, refs)
+    // MU-7b: the metronome is a playback-only extra; renders and bounces sync without it, so clicks never reach an exported mix.
+    const metronome = metronomeRaw === undefined || metronomeRaw === null ? undefined : validateMetronomeGraph(metronomeRaw)
+    if (metronome === 'bad') return { ok: false, error: 'Bad metronome clicks.' }
+    return s.sync(m.section, refs, metronome)
   }))
 
   handle('audio:playback:import', async (_e, raw: unknown) => {

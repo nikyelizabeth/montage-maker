@@ -46,6 +46,9 @@ public:
     virtual std::string attach (Engine& engine, GraphSpec& graph) = 0;
     // Once per chunk of `frames` (<= kMaxBlock) before engine render. false = the feed failed; the render stops.
     virtual bool before (int frames) = 0;
+    // Once per chunk right after engine render (DAW-D10): false = the chunk is discarded and the render fails
+    // (e.g. a sampler page was not ready: an offline export must never silently contain a hole).
+    virtual bool after() { return true; }
 };
 
 class OfflineRender
@@ -101,6 +104,7 @@ public:
         if (n < 1 || failed) return 0;
         if (feed && ! feed->before (n)) { failed = true; return 0; }
         eng->render (bufL.data(), bufR.data(), n);
+        if (feed && ! feed->after()) { failed = true; return 0; }
         const size_t base = out.size();
         out.resize (base + (size_t) n * (size_t) bytesPerFrame());
         uint8_t* p = out.data() + base;

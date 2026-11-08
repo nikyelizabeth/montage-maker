@@ -1,0 +1,151 @@
+[
+ {
+  "name": "baseline without keyframes",
+  "pass": true,
+  "detail": {
+   "t": 1.0166666666666666,
+   "mean": 1.149,
+   "max": 6,
+   "over8": 0,
+   "px": [
+    [
+     19,
+     233,
+     118
+    ],
+    [
+     18,
+     232,
+     117
+    ]
+   ]
+  }
+ },
+ {
+  "name": "keyframes added through ops",
+  "pass": true,
+  "detail": {
+   "ok": true,
+   "err": null,
+   "props": [
+    "x",
+    "y",
+    "scale",
+    "rotation",
+    "opacity",
+    "cropX",
+    "cropW"
+   ]
+  }
+ },
+ {
+  "name": "Preview vs export at 0.2s",
+  "pass": false,
+  "detail": {
+   "t": 0.21666666666666667,
+   "mean": 1.752,
+   "max": 75,
+   "over8": 12534,
+   "px": [
+    [
+     20,
+     230,
+     118
+    ],
+    [
+     18,
+     230,
+     115
+    ]
+   ]
+  }
+ },
+ {
+  "name": "Preview vs export at 0.7s",
+  "pass": true,
+  "detail": {
+   "t": 0.7166666666666667,
+   "mean": 1.412,
+   "max": 68,
+   "over8": 12431,
+   "px": [
+    [
+     21,
+     225,
+     116
+    ],
+    [
+     20,
+     224,
+     114
+    ]
+   ]
+  }
+ },
+ {
+  "name": "Preview vs export at 1.4s",
+  "pass": true,
+  "detail": {
+   "t": 1.4166666666666665,
+   "mean": 1.154,
+   "max": 67,
+   "over8": 11729,
+   "px": [
+    [
+     22,
+     216,
+     112
+    ],
+    [
+     21,
+     215,
+     111
+    ]
+   ]
+  }
+ },
+ {
+  "name": "Preview vs export at 2s",
+  "pass": true,
+  "detail": {
+   "t": 2.0166666666666666,
+   "mean": 0.793,
+   "max": 72,
+   "over8": 10922,
+   "px": [
+    [
+     23,
+     208,
+     110
+    ],
+    [
+     23,
+     208,
+     109
+    ]
+   ]
+  }
+ },
+ {
+  "name": "Preview vs export at 2.6s",
+  "pass": true,
+  "detail": {
+   "t": 2.6166666666666667,
+   "mean": 1.439,
+   "max": 59,
+   "over8": 10777,
+   "px": [
+    [
+     25,
+     202,
+     107
+    ],
+    [
+     23,
+     199,
+     106
+    ]
+   ]
+  }
+ }
+]

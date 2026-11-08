@@ -4,6 +4,8 @@ import assert from 'node:assert/strict'
 import path from 'node:path'
 import test from 'node:test'
 import {
+  bufferLatencyMs,
+  bufferNote,
   buildDiagnostics,
   normalizeDevicePrefs,
   parseDeviceState,
@@ -81,6 +83,29 @@ test('fallback: unavailable backend, unsupported rate, no devices', () => {
   const none = resolveChoice(good, backends, { ...list, outputs: [] })
   assert.equal(none.choice, null)
   assert.equal(resolveChoice(good, [], null).choice, null)
+})
+
+test('high rates: 176.4/192 kHz are accepted, filtered to the device, fall back to the nearest with a notice; ms at 192000', () => {
+  assert.ok(validateChoice({ ...good, sampleRate: 176400 }).ok)
+  assert.ok(validateChoice({ ...good, sampleRate: 192000 }).ok)
+  assert.equal(validateChoice({ ...good, sampleRate: 384000 }).ok, false)
+  const hi = { ...list, outputs: [dev('Speakers', true, [44100, 48000, 96000]), dev('Studio', false, [48000, 176400, 192000])] }
+  // device without 192 kHz: nearest supported rate (96000) and a notice
+  const fb = resolveChoice({ ...good, sampleRate: 192000 }, backends, hi)
+  assert.equal(fb.choice?.sampleRate, 96000)
+  assert.equal(fb.usedFallback, true)
+  assert.ok(fb.notices.some((n) => /192000/.test(n) && /96000/.test(n)))
+  // device that has it: used as is, no notice
+  const ok = resolveChoice({ ...good, outputId: 'Studio', sampleRate: 192000 }, backends, hi)
+  assert.equal(ok.choice?.sampleRate, 192000)
+  assert.deepEqual(ok.notices, [])
+  // 176.4 saved on a 48k-only device: falls to 48000
+  const low = resolveChoice({ ...good, outputId: 'Headphones', sampleRate: 176400 }, backends, list)
+  assert.equal(low.choice?.sampleRate, 48000)
+  // ms text at 192 kHz: 4096 frames = 21.3 ms; 32 frames = 0.2 ms
+  assert.ok(Math.abs(bufferLatencyMs(4096, 192000) - 21.333) < 0.01)
+  assert.match(bufferNote(4096, 192000) ?? '', /about 21 ms at 192000 Hz/)
+  assert.match(bufferNote(32, 192000) ?? '', /0\.2 ms/)
 })
 
 test('preferences round trip through JSON; junk becomes "no saved choice"', () => {

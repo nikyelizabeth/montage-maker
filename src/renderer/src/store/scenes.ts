@@ -55,15 +55,15 @@ export function addScene(o: AddSceneOptions): string {
 }
 
 /** Quick mode: an intro after the intros at the start. */
-export const addIntro = (): string => addScene({ kind: 'intro', duration: SCENE_TEMPLATES.intro.duration, color: '#000000' })
+export const addIntro = (): string => addScene({ kind: 'intro', duration: SCENE_TEMPLATES.intro.duration, color: '#000000' }) // design-check-allow: default colour of a new saved scene
 
 /** Quick mode: an outro at the end. */
-export const addOutro = (): string => addScene({ kind: 'outro', duration: SCENE_TEMPLATES.outro.duration, color: '#000000' })
+export const addOutro = (): string => addScene({ kind: 'outro', duration: SCENE_TEMPLATES.outro.duration, color: '#000000' }) // design-check-allow: default colour of a new saved scene
 
 /** An empty scene before or after scene `index` (the timeline's scene menu); it shows the montage background. */
 export function addSceneNextTo(index: number, after: boolean): string {
   const p = store.getState().project
-  return addScene({ kind: 'empty', before: index + (after ? 1 : 0), duration: 3, color: p.render.background ?? '#000000' })
+  return addScene({ kind: 'empty', before: index + (after ? 1 : 0), duration: 3, color: p.render.background ?? '#000000' }) // design-check-allow: default of saved project data
 }
 
 /** Removes an inserted scene with its texts and overlays; what came after moves back. */

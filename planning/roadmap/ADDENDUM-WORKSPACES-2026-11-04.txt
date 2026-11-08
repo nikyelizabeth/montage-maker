@@ -1,0 +1,15 @@
+Owner addendum 2026-11-04 03:50 PT: ONE PROJECT, MULTIPLE CREATIVE WORKSPACES, NO LOSS OF WORK.
+1. Always-accessible Video / Music / Combined workspace switching via context-aware navigation, uncluttered.
+2. Switching is immediate and nondestructive: no creating, converting, duplicating, closing or reopening a project.
+3. A Video project can gain full DAW functionality later; a Music project can gain full video editing later; both can switch into Combined.
+4. Switching back to Video-only or Music-only views never deletes, discards or silently alters the other workspace's content.
+5. Preserve every track, MIDI sequence, instrument, plugin state, automation lane, video clip, panel, effect and project setting across switches.
+6. Independent saved layouts for Video, Music and Combined (detached windows, multi-monitor, panel sizes, Inspector states).
+7. One coherent project save system: autosave, recovery, version migrations, undo/redo rules, compatibility with existing Montage Maker projects.
+8. Independent video and music timelines; synchronized transport, tempo maps, sample/frame conversion and clear sync behaviour in Combined.
+9. Library, Media Player, Browser, Documents and utilities usable without a project open.
+10. Safe lifecycle rules when switching while recording or rendering: never interrupt or discard recordings, corrupt plugin state or disrupt exports.
+11. Missing side opens an appropriate empty state allowing content to be added without a new project.
+12. Video/Music/Combined are workspace presets or content descriptions, not permanent limitations; any project-type field is derived automatically and safely from content, never used to block workflows.
+13. Integrate into the current 1.6.2 Home, navigation, Properties, docking, workspace and project-model tasks; reuse completed work.
+Preserve every prior requirement, feature, security guarantee and roadmap task. Fully automated; no approval gates or check-ins.

@@ -1,0 +1,42 @@
+[
+ [
+  "home/montage",
+  {
+   "hub": true,
+   "active": null,
+   "head": "obs Browser Assistant Home START New Video / Montage Project Start a project in Video Studio Open Project… Open a saved project RECENT No recent projects yet. TOOLS These work with"
+  }
+ ],
+ [
+  "restore/montage",
+  {
+   "hub": false,
+   "active": "Montage",
+   "head": "brary Convert Split / Trim Jobs Browser Save Import Text Effects Audio Quick Advanced Est. export: — Export Assistant 1 Add media⚠ 2 Layout and timing 3 Music and style 4 Preview 5"
+  }
+ ],
+ [
+  "workspace/library",
+  {
+   "hub": false,
+   "active": "Library",
+   "head": "obs Browser Assistant All media 1 ★ Favourites 0 Recently used 0 Finished exports 0 Not in a folder 1 FOLDERS + New PROTECTED FOLDERS i Set up protected folders… + New protected fo"
+  }
+ ],
+ [
+  "workspace/jobs",
+  {
+   "hub": false,
+   "active": "Jobs",
+   "head": "obs Browser Assistant Jobs ⧉ Hide app When all jobs finish Do nothing Quit Montage Mirage Put the computer to sleep Performance Auto (recommended) Balanced Maximum performance Cust"
+  }
+ ],
+ [
+  "home/montage",
+  {
+   "hub": true,
+   "active": null,
+   "head": "obs Browser Assistant Home START New Video / Montage Project Start a project in Video Studio Open Project… Open a saved project RECENT No recent projects yet. TOOLS These work with"
+  }
+ ]
+]

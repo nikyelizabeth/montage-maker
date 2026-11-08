@@ -12,6 +12,7 @@
  */
 import { spawn } from 'node:child_process'
 import type { Readable } from 'node:stream'
+import { resampleFilter, type SrcQuality } from '../shared/srcQuality'
 import { DEFAULT_CHUNK_FRAMES, MAX_CHUNK_FRAMES, MAX_SOURCE_CHANNELS, downmixToStereo } from '../shared/audioStream'
 
 export type DecodeInput = { path: string } | { stream: Readable }
@@ -27,6 +28,8 @@ export interface DecodeOptions {
   /** Output frames per chunk (default 32768). */
   chunkFrames?: number
   signal?: AbortSignal
+  /** Resampler quality (ME-6). Default 'highest'. */
+  quality?: SrcQuality
 }
 
 export interface DecodedPcmChunk {
@@ -37,14 +40,14 @@ export interface DecodedPcmChunk {
 }
 
 /** ffmpeg arguments: decode, resample, raw little-endian float to stdout, source channel layout kept. */
-export function decodeArgs(o: Pick<DecodeOptions, 'input' | 'sampleRate' | 'sourceChannels'>): string[] {
+export function decodeArgs(o: Pick<DecodeOptions, 'input' | 'sampleRate' | 'sourceChannels' | 'quality'>): string[] {
   const input = 'path' in o.input ? o.input.path : 'pipe:0'
   return [
     '-v', 'error', '-nostdin', '-hide_banner',
     '-i', input,
     '-vn', '-sn', '-dn',
     '-map', '0:a:0',
-    '-af', `aresample=resampler=swr:filter_size=64:phase_shift=14:cutoff=0.97`,
+    '-af', resampleFilter(o.quality),
     '-ar', String(o.sampleRate),
     '-ac', String(o.sourceChannels),
     '-f', 'f32le', '-acodec', 'pcm_f32le',

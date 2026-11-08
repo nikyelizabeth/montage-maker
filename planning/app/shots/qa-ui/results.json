@@ -1,0 +1,4202 @@
+[
+  {
+    "stage": "visual",
+    "id": "home-mirage-1366x768@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "37.25% of pixels differ (limit 2%) (region x0-1365 y0-766)"
+  },
+  {
+    "stage": "a11y",
+    "id": "axe home-mirage-1366x768@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "label-content-name-mismatch(serious,1) .home-search"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport home-mirage-1366x768@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items home-mirage-1366x768@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring home-mirage-1366x768@100",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "video-mirage-1366x768@100",
+    "status": "untested",
+    "severity": "medium",
+    "detail": "surface \"video\" not reachable in this window/size"
+  },
+  {
+    "stage": "visual",
+    "id": "music-mirage-1366x768@100",
+    "status": "untested",
+    "severity": "medium",
+    "detail": "surface \"music\" not reachable in this window/size"
+  },
+  {
+    "stage": "visual",
+    "id": "combined-mirage-1366x768@100",
+    "status": "untested",
+    "severity": "medium",
+    "detail": "surface \"combined\" not reachable in this window/size"
+  },
+  {
+    "stage": "visual",
+    "id": "library-mirage-1366x768@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "4.15% of pixels differ (limit 2%) (region x10-1355 y0-766)"
+  },
+  {
+    "stage": "a11y",
+    "id": "axe library-mirage-1366x768@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "label-content-name-mismatch(serious,1) button[title=\"Switch workspace\"]"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport library-mirage-1366x768@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items library-mirage-1366x768@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring library-mirage-1366x768@100",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "convert-mirage-1366x768@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "6.86% of pixels differ (limit 2%) (region x9-1355 y0-766)"
+  },
+  {
+    "stage": "a11y",
+    "id": "axe convert-mirage-1366x768@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "label-content-name-mismatch(serious,1) button[aria-label=\"Workspace\"]"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport convert-mirage-1366x768@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items convert-mirage-1366x768@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring convert-mirage-1366x768@100",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "split-mirage-1366x768@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "4.54% of pixels differ (limit 2%) (region x9-1355 y0-766)"
+  },
+  {
+    "stage": "a11y",
+    "id": "axe split-mirage-1366x768@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "label-content-name-mismatch(serious,1) button[aria-label=\"Workspace\"]"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport split-mirage-1366x768@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items split-mirage-1366x768@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring split-mirage-1366x768@100",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "jobs-mirage-1366x768@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "4.65% of pixels differ (limit 2%) (region x9-1355 y0-766)"
+  },
+  {
+    "stage": "a11y",
+    "id": "axe jobs-mirage-1366x768@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "label-content-name-mismatch(serious,1) button[aria-label=\"Workspace\"]"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport jobs-mirage-1366x768@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items jobs-mirage-1366x768@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring jobs-mirage-1366x768@100",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "browser-mirage-1366x768@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "3.51% of pixels differ (limit 2%) (region x5-1355 y0-766)"
+  },
+  {
+    "stage": "a11y",
+    "id": "axe browser-mirage-1366x768@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "label-content-name-mismatch(serious,1) button[aria-label=\"Workspace\"]"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport browser-mirage-1366x768@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items browser-mirage-1366x768@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring browser-mirage-1366x768@100",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "dialog-command-search-mirage-1366x768@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "2.85% of pixels differ (limit 2%) (region x10-1355 y1-764)"
+  },
+  {
+    "stage": "a11y",
+    "id": "axe dialog-command-search-mirage-1366x768@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "label-content-name-mismatch(serious,1) button[aria-label=\"Workspace\"]"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport dialog-command-search-mirage-1366x768@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items dialog-command-search-mirage-1366x768@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring dialog-command-search-mirage-1366x768@100",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "settings-mirage-1366x768@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "5.99% of pixels differ (limit 2%) (region x10-1355 y1-764)"
+  },
+  {
+    "stage": "a11y",
+    "id": "axe settings-mirage-1366x768@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "label-content-name-mismatch(serious,1) button[aria-label=\"Workspace\"]"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport settings-mirage-1366x768@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items settings-mirage-1366x768@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring settings-mirage-1366x768@100",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "profile-mirage-1366x768@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "3.40% of pixels differ (limit 2%) (region x10-1355 y1-764)"
+  },
+  {
+    "stage": "a11y",
+    "id": "axe profile-mirage-1366x768@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "label-content-name-mismatch(serious,1) button[aria-label=\"Workspace\"]"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport profile-mirage-1366x768@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items profile-mirage-1366x768@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring profile-mirage-1366x768@100",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "player-mirage-1366x768@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "4.10% of pixels differ (limit 2%) (region x10-1355 y0-766)"
+  },
+  {
+    "stage": "a11y",
+    "id": "axe player-mirage-1366x768@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "label-content-name-mismatch(serious,1) button[aria-label=\"Workspace\"]"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport player-mirage-1366x768@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items player-mirage-1366x768@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring player-mirage-1366x768@100",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "home-light-1366x768@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "20.40% of pixels differ (limit 2%) (region x0-1365 y0-766)"
+  },
+  {
+    "stage": "a11y",
+    "id": "axe home-light-1366x768@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "label-content-name-mismatch(serious,1) .home-search"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport home-light-1366x768@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items home-light-1366x768@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring home-light-1366x768@100",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "video-light-1366x768@100",
+    "status": "untested",
+    "severity": "medium",
+    "detail": "surface \"video\" not reachable in this window/size"
+  },
+  {
+    "stage": "visual",
+    "id": "music-light-1366x768@100",
+    "status": "untested",
+    "severity": "medium",
+    "detail": "surface \"music\" not reachable in this window/size"
+  },
+  {
+    "stage": "visual",
+    "id": "combined-light-1366x768@100",
+    "status": "untested",
+    "severity": "medium",
+    "detail": "surface \"combined\" not reachable in this window/size"
+  },
+  {
+    "stage": "visual",
+    "id": "library-light-1366x768@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "4.67% of pixels differ (limit 2%) (region x10-1355 y0-766)"
+  },
+  {
+    "stage": "a11y",
+    "id": "axe library-light-1366x768@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "label-content-name-mismatch(serious,1) button[title=\"Switch workspace\"]"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport library-light-1366x768@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items library-light-1366x768@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring library-light-1366x768@100",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "convert-light-1366x768@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "6.80% of pixels differ (limit 2%) (region x9-1355 y0-766)"
+  },
+  {
+    "stage": "a11y",
+    "id": "axe convert-light-1366x768@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "label-content-name-mismatch(serious,1) button[aria-label=\"Workspace\"]"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport convert-light-1366x768@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items convert-light-1366x768@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring convert-light-1366x768@100",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "split-light-1366x768@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "4.97% of pixels differ (limit 2%) (region x9-1355 y0-766)"
+  },
+  {
+    "stage": "a11y",
+    "id": "axe split-light-1366x768@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "label-content-name-mismatch(serious,1) button[aria-label=\"Workspace\"]"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport split-light-1366x768@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items split-light-1366x768@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring split-light-1366x768@100",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "jobs-light-1366x768@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "5.08% of pixels differ (limit 2%) (region x9-1355 y0-766)"
+  },
+  {
+    "stage": "a11y",
+    "id": "axe jobs-light-1366x768@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "label-content-name-mismatch(serious,1) button[aria-label=\"Workspace\"]"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport jobs-light-1366x768@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items jobs-light-1366x768@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring jobs-light-1366x768@100",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "browser-light-1366x768@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "3.92% of pixels differ (limit 2%) (region x9-1355 y0-766)"
+  },
+  {
+    "stage": "a11y",
+    "id": "axe browser-light-1366x768@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "label-content-name-mismatch(serious,1) button[aria-label=\"Workspace\"]"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport browser-light-1366x768@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items browser-light-1366x768@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring browser-light-1366x768@100",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "dialog-command-search-light-1366x768@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "3.32% of pixels differ (limit 2%) (region x10-1355 y0-766)"
+  },
+  {
+    "stage": "a11y",
+    "id": "axe dialog-command-search-light-1366x768@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "label-content-name-mismatch(serious,1) button[aria-label=\"Workspace\"]"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport dialog-command-search-light-1366x768@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items dialog-command-search-light-1366x768@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring dialog-command-search-light-1366x768@100",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "settings-light-1366x768@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "6.21% of pixels differ (limit 2%) (region x10-1355 y0-766)"
+  },
+  {
+    "stage": "a11y",
+    "id": "axe settings-light-1366x768@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "label-content-name-mismatch(serious,1) button[aria-label=\"Workspace\"]"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport settings-light-1366x768@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items settings-light-1366x768@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring settings-light-1366x768@100",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "profile-light-1366x768@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "3.87% of pixels differ (limit 2%) (region x10-1355 y0-766)"
+  },
+  {
+    "stage": "a11y",
+    "id": "axe profile-light-1366x768@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "label-content-name-mismatch(serious,1) button[aria-label=\"Workspace\"]"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport profile-light-1366x768@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items profile-light-1366x768@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring profile-light-1366x768@100",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "player-light-1366x768@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "3.91% of pixels differ (limit 2%) (region x10-1355 y0-766)"
+  },
+  {
+    "stage": "a11y",
+    "id": "axe player-light-1366x768@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "label-content-name-mismatch(serious,1) button[aria-label=\"Workspace\"]"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport player-light-1366x768@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items player-light-1366x768@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring player-light-1366x768@100",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "home-hc-1366x768@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "58.10% of pixels differ (limit 2%) (region x0-1365 y0-767)"
+  },
+  {
+    "stage": "a11y",
+    "id": "axe home-hc-1366x768@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "color-contrast(serious,1) .hub-watermark; label-content-name-mismatch(serious,1) .home-search"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport home-hc-1366x768@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items home-hc-1366x768@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring home-hc-1366x768@100",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "video-hc-1366x768@100",
+    "status": "untested",
+    "severity": "medium",
+    "detail": "surface \"video\" not reachable in this window/size"
+  },
+  {
+    "stage": "visual",
+    "id": "music-hc-1366x768@100",
+    "status": "untested",
+    "severity": "medium",
+    "detail": "surface \"music\" not reachable in this window/size"
+  },
+  {
+    "stage": "visual",
+    "id": "combined-hc-1366x768@100",
+    "status": "untested",
+    "severity": "medium",
+    "detail": "surface \"combined\" not reachable in this window/size"
+  },
+  {
+    "stage": "visual",
+    "id": "library-hc-1366x768@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "8.25% of pixels differ (limit 2%) (region x0-1365 y0-767)"
+  },
+  {
+    "stage": "a11y",
+    "id": "axe library-hc-1366x768@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "label-content-name-mismatch(serious,1) button[title=\"Switch workspace\"]"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport library-hc-1366x768@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items library-hc-1366x768@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring library-hc-1366x768@100",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "convert-hc-1366x768@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "9.58% of pixels differ (limit 2%) (region x0-1365 y0-767)"
+  },
+  {
+    "stage": "a11y",
+    "id": "axe convert-hc-1366x768@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "label-content-name-mismatch(serious,1) button[aria-label=\"Workspace\"]"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport convert-hc-1366x768@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items convert-hc-1366x768@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring convert-hc-1366x768@100",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "split-hc-1366x768@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "7.24% of pixels differ (limit 2%) (region x0-1365 y0-767)"
+  },
+  {
+    "stage": "a11y",
+    "id": "axe split-hc-1366x768@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "label-content-name-mismatch(serious,1) button[aria-label=\"Workspace\"]"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport split-hc-1366x768@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items split-hc-1366x768@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring split-hc-1366x768@100",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "jobs-hc-1366x768@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "7.15% of pixels differ (limit 2%) (region x0-1365 y0-767)"
+  },
+  {
+    "stage": "a11y",
+    "id": "axe jobs-hc-1366x768@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "label-content-name-mismatch(serious,1) button[aria-label=\"Workspace\"]"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport jobs-hc-1366x768@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items jobs-hc-1366x768@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring jobs-hc-1366x768@100",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "browser-hc-1366x768@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "3.91% of pixels differ (limit 2%) (region x0-1365 y0-765)"
+  },
+  {
+    "stage": "a11y",
+    "id": "axe browser-hc-1366x768@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "label-content-name-mismatch(serious,1) button[aria-label=\"Workspace\"]"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport browser-hc-1366x768@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items browser-hc-1366x768@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring browser-hc-1366x768@100",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "dialog-command-search-hc-1366x768@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "6.13% of pixels differ (limit 2%) (region x0-1365 y0-765)"
+  },
+  {
+    "stage": "a11y",
+    "id": "axe dialog-command-search-hc-1366x768@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "label-content-name-mismatch(serious,1) button[aria-label=\"Workspace\"]"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport dialog-command-search-hc-1366x768@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items dialog-command-search-hc-1366x768@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring dialog-command-search-hc-1366x768@100",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "settings-hc-1366x768@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "6.50% of pixels differ (limit 2%) (region x0-1365 y0-765)"
+  },
+  {
+    "stage": "a11y",
+    "id": "axe settings-hc-1366x768@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "label-content-name-mismatch(serious,1) button[aria-label=\"Workspace\"]"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport settings-hc-1366x768@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items settings-hc-1366x768@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring settings-hc-1366x768@100",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "profile-hc-1366x768@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "4.06% of pixels differ (limit 2%) (region x0-1365 y0-765)"
+  },
+  {
+    "stage": "a11y",
+    "id": "axe profile-hc-1366x768@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "label-content-name-mismatch(serious,1) button[aria-label=\"Workspace\"]"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport profile-hc-1366x768@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items profile-hc-1366x768@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring profile-hc-1366x768@100",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "player-hc-1366x768@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "3.90% of pixels differ (limit 2%) (region x0-1365 y0-765)"
+  },
+  {
+    "stage": "a11y",
+    "id": "axe player-hc-1366x768@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "label-content-name-mismatch(serious,1) button[aria-label=\"Workspace\"]"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport player-hc-1366x768@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items player-hc-1366x768@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring player-hc-1366x768@100",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "gallery-mirage-1366x768@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "6.15% of pixels differ (limit 2%) (region x15-1362 y20-767)"
+  },
+  {
+    "stage": "visual",
+    "id": "gallery-light-1366x768@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "5.74% of pixels differ (limit 2%) (region x15-1362 y20-767)"
+  },
+  {
+    "stage": "visual",
+    "id": "gallery-hc-1366x768@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "6.20% of pixels differ (limit 2%) (region x15-1362 y20-767)"
+  },
+  {
+    "stage": "visual",
+    "id": "home-mirage-1366x768@150",
+    "status": "fail",
+    "severity": "high",
+    "detail": "60.63% of pixels differ (limit 2%) (region x0-2051 y1-1156)"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport home-mirage-1366x768@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items home-mirage-1366x768@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring home-mirage-1366x768@150",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "video-mirage-1366x768@150",
+    "status": "untested",
+    "severity": "medium",
+    "detail": "surface \"video\" not reachable in this window/size"
+  },
+  {
+    "stage": "visual",
+    "id": "music-mirage-1366x768@150",
+    "status": "untested",
+    "severity": "medium",
+    "detail": "surface \"music\" not reachable in this window/size"
+  },
+  {
+    "stage": "visual",
+    "id": "combined-mirage-1366x768@150",
+    "status": "untested",
+    "severity": "medium",
+    "detail": "surface \"combined\" not reachable in this window/size"
+  },
+  {
+    "stage": "visual",
+    "id": "library-mirage-1366x768@150",
+    "status": "fail",
+    "severity": "high",
+    "detail": "17.88% of pixels differ (limit 2%) (region x0-2051 y0-1156)"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport library-mirage-1366x768@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items library-mirage-1366x768@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring library-mirage-1366x768@150",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "convert-mirage-1366x768@150",
+    "status": "fail",
+    "severity": "high",
+    "detail": "10.58% of pixels differ (limit 2%) (region x0-2051 y0-1156)"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport convert-mirage-1366x768@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items convert-mirage-1366x768@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring convert-mirage-1366x768@150",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "split-mirage-1366x768@150",
+    "status": "fail",
+    "severity": "high",
+    "detail": "17.14% of pixels differ (limit 2%) (region x0-2051 y0-1156)"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport split-mirage-1366x768@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items split-mirage-1366x768@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring split-mirage-1366x768@150",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "jobs-mirage-1366x768@150",
+    "status": "fail",
+    "severity": "high",
+    "detail": "14.91% of pixels differ (limit 2%) (region x0-2051 y0-1156)"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport jobs-mirage-1366x768@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items jobs-mirage-1366x768@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring jobs-mirage-1366x768@150",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "browser-mirage-1366x768@150",
+    "status": "fail",
+    "severity": "high",
+    "detail": "3.29% of pixels differ (limit 2%) (region x0-2051 y0-1152)"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport browser-mirage-1366x768@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items browser-mirage-1366x768@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring browser-mirage-1366x768@150",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "dialog-command-search-mirage-1366x768@150",
+    "status": "fail",
+    "severity": "high",
+    "detail": "5.22% of pixels differ (limit 2%) (region x0-2036 y2-1151)"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport dialog-command-search-mirage-1366x768@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items dialog-command-search-mirage-1366x768@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring dialog-command-search-mirage-1366x768@150",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "settings-mirage-1366x768@150",
+    "status": "fail",
+    "severity": "high",
+    "detail": "7.14% of pixels differ (limit 2%) (region x0-2036 y2-1151)"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport settings-mirage-1366x768@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items settings-mirage-1366x768@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring settings-mirage-1366x768@150",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "profile-mirage-1366x768@150",
+    "status": "fail",
+    "severity": "high",
+    "detail": "4.69% of pixels differ (limit 2%) (region x0-2036 y2-1151)"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport profile-mirage-1366x768@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items profile-mirage-1366x768@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring profile-mirage-1366x768@150",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "player-mirage-1366x768@150",
+    "status": "fail",
+    "severity": "high",
+    "detail": "5.10% of pixels differ (limit 2%) (region x0-2051 y0-1152)"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport player-mirage-1366x768@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items player-mirage-1366x768@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring player-mirage-1366x768@150",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "home-light-1366x768@150",
+    "status": "fail",
+    "severity": "high",
+    "detail": "31.52% of pixels differ (limit 2%) (region x0-2051 y1-1156)"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport home-light-1366x768@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items home-light-1366x768@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring home-light-1366x768@150",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "video-light-1366x768@150",
+    "status": "untested",
+    "severity": "medium",
+    "detail": "surface \"video\" not reachable in this window/size"
+  },
+  {
+    "stage": "visual",
+    "id": "music-light-1366x768@150",
+    "status": "untested",
+    "severity": "medium",
+    "detail": "surface \"music\" not reachable in this window/size"
+  },
+  {
+    "stage": "visual",
+    "id": "combined-light-1366x768@150",
+    "status": "untested",
+    "severity": "medium",
+    "detail": "surface \"combined\" not reachable in this window/size"
+  },
+  {
+    "stage": "visual",
+    "id": "library-light-1366x768@150",
+    "status": "fail",
+    "severity": "high",
+    "detail": "17.14% of pixels differ (limit 2%) (region x0-2051 y0-1156)"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport library-light-1366x768@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items library-light-1366x768@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring library-light-1366x768@150",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "convert-light-1366x768@150",
+    "status": "fail",
+    "severity": "high",
+    "detail": "9.94% of pixels differ (limit 2%) (region x0-2051 y0-1156)"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport convert-light-1366x768@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items convert-light-1366x768@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring convert-light-1366x768@150",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "split-light-1366x768@150",
+    "status": "fail",
+    "severity": "high",
+    "detail": "16.44% of pixels differ (limit 2%) (region x0-2051 y0-1156)"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport split-light-1366x768@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items split-light-1366x768@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring split-light-1366x768@150",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "jobs-light-1366x768@150",
+    "status": "fail",
+    "severity": "high",
+    "detail": "14.32% of pixels differ (limit 2%) (region x0-2051 y0-1156)"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport jobs-light-1366x768@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items jobs-light-1366x768@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring jobs-light-1366x768@150",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "browser-light-1366x768@150",
+    "status": "fail",
+    "severity": "high",
+    "detail": "3.66% of pixels differ (limit 2%) (region x0-2051 y0-1152)"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport browser-light-1366x768@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items browser-light-1366x768@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring browser-light-1366x768@150",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "dialog-command-search-light-1366x768@150",
+    "status": "fail",
+    "severity": "high",
+    "detail": "5.58% of pixels differ (limit 2%) (region x0-2051 y0-1152)"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport dialog-command-search-light-1366x768@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items dialog-command-search-light-1366x768@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring dialog-command-search-light-1366x768@150",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "settings-light-1366x768@150",
+    "status": "fail",
+    "severity": "high",
+    "detail": "7.25% of pixels differ (limit 2%) (region x0-2051 y0-1152)"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport settings-light-1366x768@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items settings-light-1366x768@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring settings-light-1366x768@150",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "profile-light-1366x768@150",
+    "status": "fail",
+    "severity": "high",
+    "detail": "5.93% of pixels differ (limit 2%) (region x0-2051 y0-1152)"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport profile-light-1366x768@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items profile-light-1366x768@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring profile-light-1366x768@150",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "player-light-1366x768@150",
+    "status": "fail",
+    "severity": "high",
+    "detail": "3.63% of pixels differ (limit 2%) (region x0-2051 y0-1152)"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport player-light-1366x768@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items player-light-1366x768@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring player-light-1366x768@150",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "home-hc-1366x768@150",
+    "status": "fail",
+    "severity": "high",
+    "detail": "57.08% of pixels differ (limit 2%) (region x0-2051 y1-1156)"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport home-hc-1366x768@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items home-hc-1366x768@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring home-hc-1366x768@150",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "video-hc-1366x768@150",
+    "status": "untested",
+    "severity": "medium",
+    "detail": "surface \"video\" not reachable in this window/size"
+  },
+  {
+    "stage": "visual",
+    "id": "music-hc-1366x768@150",
+    "status": "untested",
+    "severity": "medium",
+    "detail": "surface \"music\" not reachable in this window/size"
+  },
+  {
+    "stage": "visual",
+    "id": "combined-hc-1366x768@150",
+    "status": "untested",
+    "severity": "medium",
+    "detail": "surface \"combined\" not reachable in this window/size"
+  },
+  {
+    "stage": "visual",
+    "id": "library-hc-1366x768@150",
+    "status": "fail",
+    "severity": "high",
+    "detail": "7.65% of pixels differ (limit 2%) (region x0-2051 y0-1156)"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport library-hc-1366x768@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items library-hc-1366x768@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring library-hc-1366x768@150",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "convert-hc-1366x768@150",
+    "status": "fail",
+    "severity": "high",
+    "detail": "9.13% of pixels differ (limit 2%) (region x0-2051 y0-1156)"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport convert-hc-1366x768@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items convert-hc-1366x768@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring convert-hc-1366x768@150",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "split-hc-1366x768@150",
+    "status": "fail",
+    "severity": "high",
+    "detail": "6.90% of pixels differ (limit 2%) (region x0-2051 y0-1156)"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport split-hc-1366x768@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items split-hc-1366x768@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring split-hc-1366x768@150",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "jobs-hc-1366x768@150",
+    "status": "fail",
+    "severity": "high",
+    "detail": "6.76% of pixels differ (limit 2%) (region x0-2051 y0-1156)"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport jobs-hc-1366x768@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items jobs-hc-1366x768@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring jobs-hc-1366x768@150",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "browser-hc-1366x768@150",
+    "status": "fail",
+    "severity": "high",
+    "detail": "3.60% of pixels differ (limit 2%) (region x0-2051 y0-1152)"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport browser-hc-1366x768@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items browser-hc-1366x768@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring browser-hc-1366x768@150",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "dialog-command-search-hc-1366x768@150",
+    "status": "fail",
+    "severity": "high",
+    "detail": "5.80% of pixels differ (limit 2%) (region x0-2051 y0-1152)"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport dialog-command-search-hc-1366x768@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items dialog-command-search-hc-1366x768@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring dialog-command-search-hc-1366x768@150",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "settings-hc-1366x768@150",
+    "status": "fail",
+    "severity": "high",
+    "detail": "7.55% of pixels differ (limit 2%) (region x0-2051 y0-1152)"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport settings-hc-1366x768@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items settings-hc-1366x768@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring settings-hc-1366x768@150",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "profile-hc-1366x768@150",
+    "status": "fail",
+    "severity": "high",
+    "detail": "5.21% of pixels differ (limit 2%) (region x0-2051 y0-1152)"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport profile-hc-1366x768@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items profile-hc-1366x768@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring profile-hc-1366x768@150",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "player-hc-1366x768@150",
+    "status": "fail",
+    "severity": "high",
+    "detail": "3.57% of pixels differ (limit 2%) (region x0-2051 y0-1152)"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport player-hc-1366x768@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items player-hc-1366x768@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring player-hc-1366x768@150",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "gallery-mirage-1366x768@150",
+    "status": "fail",
+    "severity": "high",
+    "detail": "6.17% of pixels differ (limit 2%) (region x24-2046 y29-1155)"
+  },
+  {
+    "stage": "visual",
+    "id": "gallery-light-1366x768@150",
+    "status": "fail",
+    "severity": "high",
+    "detail": "5.67% of pixels differ (limit 2%) (region x24-2046 y29-1155)"
+  },
+  {
+    "stage": "visual",
+    "id": "gallery-hc-1366x768@150",
+    "status": "fail",
+    "severity": "high",
+    "detail": "6.22% of pixels differ (limit 2%) (region x24-2046 y29-1155)"
+  },
+  {
+    "stage": "visual",
+    "id": "home-mirage-1920x1080@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "46.90% of pixels differ (limit 2%) (region x0-1919 y0-1079)"
+  },
+  {
+    "stage": "a11y",
+    "id": "axe home-mirage-1920x1080@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "label-content-name-mismatch(serious,1) .home-search"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport home-mirage-1920x1080@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items home-mirage-1920x1080@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring home-mirage-1920x1080@100",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "video-mirage-1920x1080@100",
+    "status": "untested",
+    "severity": "medium",
+    "detail": "surface \"video\" not reachable in this window/size"
+  },
+  {
+    "stage": "visual",
+    "id": "music-mirage-1920x1080@100",
+    "status": "untested",
+    "severity": "medium",
+    "detail": "surface \"music\" not reachable in this window/size"
+  },
+  {
+    "stage": "visual",
+    "id": "combined-mirage-1920x1080@100",
+    "status": "untested",
+    "severity": "medium",
+    "detail": "surface \"combined\" not reachable in this window/size"
+  },
+  {
+    "stage": "visual",
+    "id": "library-mirage-1920x1080@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "15.66% of pixels differ (limit 2%) (region x0-1919 y0-1079)"
+  },
+  {
+    "stage": "a11y",
+    "id": "axe library-mirage-1920x1080@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "label-content-name-mismatch(serious,1) button[title=\"Switch workspace\"]"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport library-mirage-1920x1080@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items library-mirage-1920x1080@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring library-mirage-1920x1080@100",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "convert-mirage-1920x1080@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "6.65% of pixels differ (limit 2%) (region x0-1919 y0-1079)"
+  },
+  {
+    "stage": "a11y",
+    "id": "axe convert-mirage-1920x1080@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "label-content-name-mismatch(serious,1) button[aria-label=\"Workspace\"]"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport convert-mirage-1920x1080@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items convert-mirage-1920x1080@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring convert-mirage-1920x1080@100",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "split-mirage-1920x1080@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "15.15% of pixels differ (limit 2%) (region x0-1919 y0-1079)"
+  },
+  {
+    "stage": "a11y",
+    "id": "axe split-mirage-1920x1080@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "label-content-name-mismatch(serious,1) button[aria-label=\"Workspace\"]"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport split-mirage-1920x1080@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items split-mirage-1920x1080@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring split-mirage-1920x1080@100",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "jobs-mirage-1920x1080@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "14.36% of pixels differ (limit 2%) (region x0-1919 y0-1079)"
+  },
+  {
+    "stage": "a11y",
+    "id": "axe jobs-mirage-1920x1080@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "label-content-name-mismatch(serious,1) button[aria-label=\"Workspace\"]"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport jobs-mirage-1920x1080@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items jobs-mirage-1920x1080@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring jobs-mirage-1920x1080@100",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "browser-mirage-1920x1080@100",
+    "status": "fail",
+    "severity": "medium",
+    "detail": "1.90% of pixels differ (limit 0.2%) (region x0-1919 y0-1077)"
+  },
+  {
+    "stage": "a11y",
+    "id": "axe browser-mirage-1920x1080@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "label-content-name-mismatch(serious,1) button[aria-label=\"Workspace\"]"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport browser-mirage-1920x1080@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items browser-mirage-1920x1080@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring browser-mirage-1920x1080@100",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "dialog-command-search-mirage-1920x1080@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "3.19% of pixels differ (limit 2%) (region x0-1909 y1-1076)"
+  },
+  {
+    "stage": "a11y",
+    "id": "axe dialog-command-search-mirage-1920x1080@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "label-content-name-mismatch(serious,1) button[aria-label=\"Workspace\"]"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport dialog-command-search-mirage-1920x1080@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items dialog-command-search-mirage-1920x1080@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring dialog-command-search-mirage-1920x1080@100",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "settings-mirage-1920x1080@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "6.02% of pixels differ (limit 2%) (region x0-1909 y1-1076)"
+  },
+  {
+    "stage": "a11y",
+    "id": "axe settings-mirage-1920x1080@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "label-content-name-mismatch(serious,1) button[aria-label=\"Workspace\"]"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport settings-mirage-1920x1080@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items settings-mirage-1920x1080@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring settings-mirage-1920x1080@100",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "profile-mirage-1920x1080@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "2.55% of pixels differ (limit 2%) (region x0-1909 y1-1076)"
+  },
+  {
+    "stage": "a11y",
+    "id": "axe profile-mirage-1920x1080@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "label-content-name-mismatch(serious,1) button[aria-label=\"Workspace\"]"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport profile-mirage-1920x1080@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items profile-mirage-1920x1080@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring profile-mirage-1920x1080@100",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "player-mirage-1920x1080@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "2.83% of pixels differ (limit 2%) (region x0-1919 y0-1077)"
+  },
+  {
+    "stage": "a11y",
+    "id": "axe player-mirage-1920x1080@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "label-content-name-mismatch(serious,1) button[aria-label=\"Workspace\"]"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport player-mirage-1920x1080@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items player-mirage-1920x1080@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring player-mirage-1920x1080@100",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "home-light-1920x1080@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "24.22% of pixels differ (limit 2%) (region x0-1919 y0-1079)"
+  },
+  {
+    "stage": "a11y",
+    "id": "axe home-light-1920x1080@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "label-content-name-mismatch(serious,1) .home-search"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport home-light-1920x1080@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items home-light-1920x1080@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring home-light-1920x1080@100",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "video-light-1920x1080@100",
+    "status": "untested",
+    "severity": "medium",
+    "detail": "surface \"video\" not reachable in this window/size"
+  },
+  {
+    "stage": "visual",
+    "id": "music-light-1920x1080@100",
+    "status": "untested",
+    "severity": "medium",
+    "detail": "surface \"music\" not reachable in this window/size"
+  },
+  {
+    "stage": "visual",
+    "id": "combined-light-1920x1080@100",
+    "status": "untested",
+    "severity": "medium",
+    "detail": "surface \"combined\" not reachable in this window/size"
+  },
+  {
+    "stage": "visual",
+    "id": "library-light-1920x1080@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "14.99% of pixels differ (limit 2%) (region x0-1919 y0-1079)"
+  },
+  {
+    "stage": "a11y",
+    "id": "axe library-light-1920x1080@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "label-content-name-mismatch(serious,1) button[title=\"Switch workspace\"]"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport library-light-1920x1080@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items library-light-1920x1080@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring library-light-1920x1080@100",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "convert-light-1920x1080@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "6.56% of pixels differ (limit 2%) (region x0-1919 y0-1079)"
+  },
+  {
+    "stage": "a11y",
+    "id": "axe convert-light-1920x1080@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "label-content-name-mismatch(serious,1) button[aria-label=\"Workspace\"]"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport convert-light-1920x1080@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items convert-light-1920x1080@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring convert-light-1920x1080@100",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "split-light-1920x1080@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "14.51% of pixels differ (limit 2%) (region x0-1919 y0-1079)"
+  },
+  {
+    "stage": "a11y",
+    "id": "axe split-light-1920x1080@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "label-content-name-mismatch(serious,1) button[aria-label=\"Workspace\"]"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport split-light-1920x1080@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items split-light-1920x1080@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring split-light-1920x1080@100",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "jobs-light-1920x1080@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "13.62% of pixels differ (limit 2%) (region x0-1919 y0-1079)"
+  },
+  {
+    "stage": "a11y",
+    "id": "axe jobs-light-1920x1080@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "label-content-name-mismatch(serious,1) button[aria-label=\"Workspace\"]"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport jobs-light-1920x1080@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items jobs-light-1920x1080@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring jobs-light-1920x1080@100",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "browser-light-1920x1080@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "2.08% of pixels differ (limit 2%) (region x0-1919 y0-1077)"
+  },
+  {
+    "stage": "a11y",
+    "id": "axe browser-light-1920x1080@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "label-content-name-mismatch(serious,1) button[aria-label=\"Workspace\"]"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport browser-light-1920x1080@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items browser-light-1920x1080@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring browser-light-1920x1080@100",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "dialog-command-search-light-1920x1080@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "3.44% of pixels differ (limit 2%) (region x0-1919 y0-1077)"
+  },
+  {
+    "stage": "a11y",
+    "id": "axe dialog-command-search-light-1920x1080@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "label-content-name-mismatch(serious,1) button[aria-label=\"Workspace\"]"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport dialog-command-search-light-1920x1080@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items dialog-command-search-light-1920x1080@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring dialog-command-search-light-1920x1080@100",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "settings-light-1920x1080@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "6.26% of pixels differ (limit 2%) (region x0-1919 y0-1077)"
+  },
+  {
+    "stage": "a11y",
+    "id": "axe settings-light-1920x1080@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "label-content-name-mismatch(serious,1) button[aria-label=\"Workspace\"]"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport settings-light-1920x1080@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items settings-light-1920x1080@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring settings-light-1920x1080@100",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "profile-light-1920x1080@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "3.25% of pixels differ (limit 2%) (region x0-1919 y0-1077)"
+  },
+  {
+    "stage": "a11y",
+    "id": "axe profile-light-1920x1080@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "label-content-name-mismatch(serious,1) button[aria-label=\"Workspace\"]"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport profile-light-1920x1080@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items profile-light-1920x1080@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring profile-light-1920x1080@100",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "player-light-1920x1080@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "2.08% of pixels differ (limit 2%) (region x0-1919 y0-1077)"
+  },
+  {
+    "stage": "a11y",
+    "id": "axe player-light-1920x1080@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "label-content-name-mismatch(serious,1) button[aria-label=\"Workspace\"]"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport player-light-1920x1080@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items player-light-1920x1080@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring player-light-1920x1080@100",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "home-hc-1920x1080@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "43.94% of pixels differ (limit 2%) (region x0-1919 y0-1079)"
+  },
+  {
+    "stage": "a11y",
+    "id": "axe home-hc-1920x1080@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "color-contrast(serious,1) .hub-watermark; label-content-name-mismatch(serious,1) .home-search"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport home-hc-1920x1080@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items home-hc-1920x1080@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring home-hc-1920x1080@100",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "video-hc-1920x1080@100",
+    "status": "untested",
+    "severity": "medium",
+    "detail": "surface \"video\" not reachable in this window/size"
+  },
+  {
+    "stage": "visual",
+    "id": "music-hc-1920x1080@100",
+    "status": "untested",
+    "severity": "medium",
+    "detail": "surface \"music\" not reachable in this window/size"
+  },
+  {
+    "stage": "visual",
+    "id": "combined-hc-1920x1080@100",
+    "status": "untested",
+    "severity": "medium",
+    "detail": "surface \"combined\" not reachable in this window/size"
+  },
+  {
+    "stage": "visual",
+    "id": "library-hc-1920x1080@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "4.71% of pixels differ (limit 2%) (region x0-1919 y0-1079)"
+  },
+  {
+    "stage": "a11y",
+    "id": "axe library-hc-1920x1080@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "label-content-name-mismatch(serious,1) button[title=\"Switch workspace\"]"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport library-hc-1920x1080@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items library-hc-1920x1080@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring library-hc-1920x1080@100",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "convert-hc-1920x1080@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "5.91% of pixels differ (limit 2%) (region x0-1919 y0-1079)"
+  },
+  {
+    "stage": "a11y",
+    "id": "axe convert-hc-1920x1080@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "label-content-name-mismatch(serious,1) button[aria-label=\"Workspace\"]"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport convert-hc-1920x1080@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items convert-hc-1920x1080@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring convert-hc-1920x1080@100",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "split-hc-1920x1080@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "4.20% of pixels differ (limit 2%) (region x0-1919 y0-1079)"
+  },
+  {
+    "stage": "a11y",
+    "id": "axe split-hc-1920x1080@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "label-content-name-mismatch(serious,1) button[aria-label=\"Workspace\"]"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport split-hc-1920x1080@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items split-hc-1920x1080@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring split-hc-1920x1080@100",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "jobs-hc-1920x1080@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "4.32% of pixels differ (limit 2%) (region x0-1919 y0-1079)"
+  },
+  {
+    "stage": "a11y",
+    "id": "axe jobs-hc-1920x1080@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "label-content-name-mismatch(serious,1) button[aria-label=\"Workspace\"]"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport jobs-hc-1920x1080@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items jobs-hc-1920x1080@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring jobs-hc-1920x1080@100",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "browser-hc-1920x1080@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "2.00% of pixels differ (limit 2%) (region x0-1919 y0-1077)"
+  },
+  {
+    "stage": "a11y",
+    "id": "axe browser-hc-1920x1080@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "label-content-name-mismatch(serious,1) button[aria-label=\"Workspace\"]"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport browser-hc-1920x1080@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items browser-hc-1920x1080@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring browser-hc-1920x1080@100",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "dialog-command-search-hc-1920x1080@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "3.54% of pixels differ (limit 2%) (region x0-1919 y0-1077)"
+  },
+  {
+    "stage": "a11y",
+    "id": "axe dialog-command-search-hc-1920x1080@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "label-content-name-mismatch(serious,1) button[aria-label=\"Workspace\"]"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport dialog-command-search-hc-1920x1080@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items dialog-command-search-hc-1920x1080@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring dialog-command-search-hc-1920x1080@100",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "settings-hc-1920x1080@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "6.47% of pixels differ (limit 2%) (region x0-1919 y0-1077)"
+  },
+  {
+    "stage": "a11y",
+    "id": "axe settings-hc-1920x1080@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "label-content-name-mismatch(serious,1) button[aria-label=\"Workspace\"]"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport settings-hc-1920x1080@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items settings-hc-1920x1080@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring settings-hc-1920x1080@100",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "profile-hc-1920x1080@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "2.86% of pixels differ (limit 2%) (region x0-1919 y0-1077)"
+  },
+  {
+    "stage": "a11y",
+    "id": "axe profile-hc-1920x1080@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "label-content-name-mismatch(serious,1) button[aria-label=\"Workspace\"]"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport profile-hc-1920x1080@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items profile-hc-1920x1080@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring profile-hc-1920x1080@100",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "player-hc-1920x1080@100",
+    "status": "fail",
+    "severity": "medium",
+    "detail": "2.00% of pixels differ (limit 0.2%) (region x0-1919 y0-1077)"
+  },
+  {
+    "stage": "a11y",
+    "id": "axe player-hc-1920x1080@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "label-content-name-mismatch(serious,1) button[aria-label=\"Workspace\"]"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport player-hc-1920x1080@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items player-hc-1920x1080@100",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring player-hc-1920x1080@100",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "gallery-mirage-1920x1080@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "5.89% of pixels differ (limit 2%) (region x15-1889 y20-1079)"
+  },
+  {
+    "stage": "visual",
+    "id": "gallery-light-1920x1080@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "5.36% of pixels differ (limit 2%) (region x15-1889 y20-1079)"
+  },
+  {
+    "stage": "visual",
+    "id": "gallery-hc-1920x1080@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "5.93% of pixels differ (limit 2%) (region x15-1902 y20-1079)"
+  },
+  {
+    "stage": "visual",
+    "id": "home-mirage-1920x1080@150",
+    "status": "fail",
+    "severity": "high",
+    "detail": "54.22% of pixels differ (limit 2%) (region x0-2885 y1-1391)"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport home-mirage-1920x1080@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items home-mirage-1920x1080@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring home-mirage-1920x1080@150",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "video-mirage-1920x1080@150",
+    "status": "untested",
+    "severity": "medium",
+    "detail": "surface \"video\" not reachable in this window/size"
+  },
+  {
+    "stage": "visual",
+    "id": "music-mirage-1920x1080@150",
+    "status": "untested",
+    "severity": "medium",
+    "detail": "surface \"music\" not reachable in this window/size"
+  },
+  {
+    "stage": "visual",
+    "id": "combined-mirage-1920x1080@150",
+    "status": "untested",
+    "severity": "medium",
+    "detail": "surface \"combined\" not reachable in this window/size"
+  },
+  {
+    "stage": "visual",
+    "id": "library-mirage-1920x1080@150",
+    "status": "fail",
+    "severity": "high",
+    "detail": "17.06% of pixels differ (limit 2%) (region x0-2885 y0-1391)"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport library-mirage-1920x1080@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items library-mirage-1920x1080@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring library-mirage-1920x1080@150",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "convert-mirage-1920x1080@150",
+    "status": "fail",
+    "severity": "high",
+    "detail": "7.43% of pixels differ (limit 2%) (region x0-2885 y0-1391)"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport convert-mirage-1920x1080@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items convert-mirage-1920x1080@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring convert-mirage-1920x1080@150",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "split-mirage-1920x1080@150",
+    "status": "fail",
+    "severity": "high",
+    "detail": "16.63% of pixels differ (limit 2%) (region x0-2885 y0-1391)"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport split-mirage-1920x1080@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items split-mirage-1920x1080@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring split-mirage-1920x1080@150",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "jobs-mirage-1920x1080@150",
+    "status": "fail",
+    "severity": "high",
+    "detail": "15.70% of pixels differ (limit 2%) (region x0-2885 y0-1391)"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport jobs-mirage-1920x1080@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items jobs-mirage-1920x1080@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring jobs-mirage-1920x1080@150",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "browser-mirage-1920x1080@150",
+    "status": "fail",
+    "severity": "medium",
+    "detail": "1.99% of pixels differ (limit 0.2%) (region x0-2885 y0-1387)"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport browser-mirage-1920x1080@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items browser-mirage-1920x1080@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring browser-mirage-1920x1080@150",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "dialog-command-search-mirage-1920x1080@150",
+    "status": "fail",
+    "severity": "high",
+    "detail": "3.37% of pixels differ (limit 2%) (region x0-2870 y2-1386)"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport dialog-command-search-mirage-1920x1080@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items dialog-command-search-mirage-1920x1080@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring dialog-command-search-mirage-1920x1080@150",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "settings-mirage-1920x1080@150",
+    "status": "fail",
+    "severity": "high",
+    "detail": "6.19% of pixels differ (limit 2%) (region x0-2870 y2-1386)"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport settings-mirage-1920x1080@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items settings-mirage-1920x1080@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring settings-mirage-1920x1080@150",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "profile-mirage-1920x1080@150",
+    "status": "fail",
+    "severity": "medium",
+    "detail": "1.57% of pixels differ (limit 0.2%) (region x0-2870 y2-1386)"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport profile-mirage-1920x1080@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items profile-mirage-1920x1080@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring profile-mirage-1920x1080@150",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "player-mirage-1920x1080@150",
+    "status": "fail",
+    "severity": "high",
+    "detail": "2.15% of pixels differ (limit 2%) (region x0-2885 y0-1387)"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport player-mirage-1920x1080@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items player-mirage-1920x1080@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring player-mirage-1920x1080@150",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "home-light-1920x1080@150",
+    "status": "fail",
+    "severity": "high",
+    "detail": "30.20% of pixels differ (limit 2%) (region x0-2885 y1-1391)"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport home-light-1920x1080@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items home-light-1920x1080@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring home-light-1920x1080@150",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "video-light-1920x1080@150",
+    "status": "untested",
+    "severity": "medium",
+    "detail": "surface \"video\" not reachable in this window/size"
+  },
+  {
+    "stage": "visual",
+    "id": "music-light-1920x1080@150",
+    "status": "untested",
+    "severity": "medium",
+    "detail": "surface \"music\" not reachable in this window/size"
+  },
+  {
+    "stage": "visual",
+    "id": "combined-light-1920x1080@150",
+    "status": "untested",
+    "severity": "medium",
+    "detail": "surface \"combined\" not reachable in this window/size"
+  },
+  {
+    "stage": "visual",
+    "id": "library-light-1920x1080@150",
+    "status": "fail",
+    "severity": "high",
+    "detail": "16.32% of pixels differ (limit 2%) (region x0-2885 y0-1391)"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport library-light-1920x1080@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items library-light-1920x1080@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring library-light-1920x1080@150",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "convert-light-1920x1080@150",
+    "status": "fail",
+    "severity": "high",
+    "detail": "7.32% of pixels differ (limit 2%) (region x0-2885 y0-1391)"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport convert-light-1920x1080@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items convert-light-1920x1080@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring convert-light-1920x1080@150",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "split-light-1920x1080@150",
+    "status": "fail",
+    "severity": "high",
+    "detail": "15.91% of pixels differ (limit 2%) (region x0-2885 y0-1391)"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport split-light-1920x1080@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items split-light-1920x1080@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring split-light-1920x1080@150",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "jobs-light-1920x1080@150",
+    "status": "fail",
+    "severity": "high",
+    "detail": "14.88% of pixels differ (limit 2%) (region x0-2885 y0-1391)"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport jobs-light-1920x1080@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items jobs-light-1920x1080@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring jobs-light-1920x1080@150",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "browser-light-1920x1080@150",
+    "status": "fail",
+    "severity": "high",
+    "detail": "2.20% of pixels differ (limit 2%) (region x0-2885 y0-1387)"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport browser-light-1920x1080@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items browser-light-1920x1080@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring browser-light-1920x1080@150",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "dialog-command-search-light-1920x1080@150",
+    "status": "fail",
+    "severity": "high",
+    "detail": "3.58% of pixels differ (limit 2%) (region x0-2885 y0-1387)"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport dialog-command-search-light-1920x1080@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items dialog-command-search-light-1920x1080@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring dialog-command-search-light-1920x1080@150",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "settings-light-1920x1080@150",
+    "status": "fail",
+    "severity": "high",
+    "detail": "6.37% of pixels differ (limit 2%) (region x0-2885 y0-1387)"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport settings-light-1920x1080@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items settings-light-1920x1080@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring settings-light-1920x1080@150",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "profile-light-1920x1080@150",
+    "status": "fail",
+    "severity": "medium",
+    "detail": "1.84% of pixels differ (limit 0.2%) (region x0-2885 y0-1387)"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport profile-light-1920x1080@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items profile-light-1920x1080@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring profile-light-1920x1080@150",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "player-light-1920x1080@150",
+    "status": "fail",
+    "severity": "high",
+    "detail": "2.19% of pixels differ (limit 2%) (region x0-2885 y0-1387)"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport player-light-1920x1080@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items player-light-1920x1080@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring player-light-1920x1080@150",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "home-hc-1920x1080@150",
+    "status": "fail",
+    "severity": "high",
+    "detail": "50.86% of pixels differ (limit 2%) (region x0-2885 y1-1391)"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport home-hc-1920x1080@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items home-hc-1920x1080@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring home-hc-1920x1080@150",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "video-hc-1920x1080@150",
+    "status": "untested",
+    "severity": "medium",
+    "detail": "surface \"video\" not reachable in this window/size"
+  },
+  {
+    "stage": "visual",
+    "id": "music-hc-1920x1080@150",
+    "status": "untested",
+    "severity": "medium",
+    "detail": "surface \"music\" not reachable in this window/size"
+  },
+  {
+    "stage": "visual",
+    "id": "combined-hc-1920x1080@150",
+    "status": "untested",
+    "severity": "medium",
+    "detail": "surface \"combined\" not reachable in this window/size"
+  },
+  {
+    "stage": "visual",
+    "id": "library-hc-1920x1080@150",
+    "status": "fail",
+    "severity": "high",
+    "detail": "5.15% of pixels differ (limit 2%) (region x0-2885 y0-1391)"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport library-hc-1920x1080@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items library-hc-1920x1080@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring library-hc-1920x1080@150",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "convert-hc-1920x1080@150",
+    "status": "fail",
+    "severity": "high",
+    "detail": "6.61% of pixels differ (limit 2%) (region x0-2885 y0-1391)"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport convert-hc-1920x1080@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items convert-hc-1920x1080@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring convert-hc-1920x1080@150",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "split-hc-1920x1080@150",
+    "status": "fail",
+    "severity": "high",
+    "detail": "4.71% of pixels differ (limit 2%) (region x0-2885 y0-1391)"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport split-hc-1920x1080@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items split-hc-1920x1080@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring split-hc-1920x1080@150",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "jobs-hc-1920x1080@150",
+    "status": "fail",
+    "severity": "high",
+    "detail": "4.81% of pixels differ (limit 2%) (region x0-2885 y0-1391)"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport jobs-hc-1920x1080@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items jobs-hc-1920x1080@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring jobs-hc-1920x1080@150",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "browser-hc-1920x1080@150",
+    "status": "fail",
+    "severity": "high",
+    "detail": "2.15% of pixels differ (limit 2%) (region x0-2885 y0-1387)"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport browser-hc-1920x1080@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items browser-hc-1920x1080@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring browser-hc-1920x1080@150",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "dialog-command-search-hc-1920x1080@150",
+    "status": "fail",
+    "severity": "high",
+    "detail": "3.71% of pixels differ (limit 2%) (region x0-2885 y0-1387)"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport dialog-command-search-hc-1920x1080@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items dialog-command-search-hc-1920x1080@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring dialog-command-search-hc-1920x1080@150",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "settings-hc-1920x1080@150",
+    "status": "fail",
+    "severity": "high",
+    "detail": "6.58% of pixels differ (limit 2%) (region x0-2885 y0-1387)"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport settings-hc-1920x1080@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items settings-hc-1920x1080@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring settings-hc-1920x1080@150",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "profile-hc-1920x1080@150",
+    "status": "fail",
+    "severity": "medium",
+    "detail": "1.92% of pixels differ (limit 0.2%) (region x0-2885 y0-1387)"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport profile-hc-1920x1080@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items profile-hc-1920x1080@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring profile-hc-1920x1080@150",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "player-hc-1920x1080@150",
+    "status": "fail",
+    "severity": "high",
+    "detail": "2.13% of pixels differ (limit 2%) (region x0-2885 y0-1387)"
+  },
+  {
+    "stage": "layout",
+    "id": "fixed elements inside viewport player-hc-1920x1080@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "layout",
+    "id": "no clipped toolbar items player-hc-1920x1080@150",
+    "status": "pass",
+    "severity": "high",
+    "detail": ""
+  },
+  {
+    "stage": "keyboard",
+    "id": "controls named + focus ring player-hc-1920x1080@150",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "0 unnamed; no ring: "
+  },
+  {
+    "stage": "visual",
+    "id": "gallery-mirage-1920x1080@150",
+    "status": "fail",
+    "severity": "high",
+    "detail": "6.70% of pixels differ (limit 2%) (region x24-2880 y29-1391)"
+  },
+  {
+    "stage": "visual",
+    "id": "gallery-light-1920x1080@150",
+    "status": "fail",
+    "severity": "high",
+    "detail": "5.73% of pixels differ (limit 2%) (region x24-2880 y29-1391)"
+  },
+  {
+    "stage": "visual",
+    "id": "gallery-hc-1920x1080@150",
+    "status": "fail",
+    "severity": "high",
+    "detail": "6.74% of pixels differ (limit 2%) (region x24-2880 y29-1391)"
+  },
+  {
+    "stage": "harness",
+    "id": "login (untested: not present in this build)",
+    "status": "untested",
+    "severity": "medium",
+    "detail": "no command, window or feature flag exists for it yet"
+  },
+  {
+    "stage": "harness",
+    "id": "live (untested: not present in this build)",
+    "status": "untested",
+    "severity": "medium",
+    "detail": "no command, window or feature flag exists for it yet"
+  },
+  {
+    "stage": "harness",
+    "id": "capture (untested: not present in this build)",
+    "status": "untested",
+    "severity": "medium",
+    "detail": "no command, window or feature flag exists for it yet"
+  },
+  {
+    "stage": "harness",
+    "id": "image (untested: not present in this build)",
+    "status": "untested",
+    "severity": "medium",
+    "detail": "no command, window or feature flag exists for it yet"
+  },
+  {
+    "stage": "harness",
+    "id": "documents (untested: not present in this build)",
+    "status": "untested",
+    "severity": "medium",
+    "detail": "no command, window or feature flag exists for it yet"
+  },
+  {
+    "stage": "driver",
+    "id": "popout-dock-restore",
+    "status": "pass",
+    "severity": "high",
+    "detail": "popOut=true window=true state=[\"properties\"]; project same; layout same"
+  },
+  {
+    "stage": "driver",
+    "id": "undo-redo add title",
+    "status": "pass",
+    "severity": "high",
+    "detail": "after undo equals before; after redo equals after"
+  },
+  {
+    "stage": "driver",
+    "id": "undo-redo add transition",
+    "status": "pass",
+    "severity": "high",
+    "detail": "after undo equals before; after redo equals after"
+  },
+  {
+    "stage": "driver",
+    "id": "undo-redo clip volume",
+    "status": "pass",
+    "severity": "high",
+    "detail": "after undo equals before; after redo equals after"
+  },
+  {
+    "stage": "taskbar",
+    "id": "taskbar work area: window inside the display work area",
+    "status": "pass",
+    "severity": "high",
+    "detail": "work area 5120x1392 at 0,0 (display 5120x1440); window {\"x\":3722,\"y\":616,\"w\":1296,\"h\":728,\"iw\":1280,\"ih\":720}"
+  },
+  {
+    "stage": "taskbar",
+    "id": "taskbar work area: menus, popovers and toasts inside the visible window",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "5 popups measured inside 1280x720; toast measured with a probe element"
+  },
+  {
+    "stage": "layout",
+    "id": "uiScale 150 at 1366x768: layout checks",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "9 surfaces checked at zoom 1.5"
+  }
+]

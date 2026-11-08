@@ -1,0 +1,42 @@
+ADDENDUM: DOCUMENTS AND IMAGE STUDIO IMPROVEMENTS (owner-approved 2026-11-06 02:29 PT: "add all")
+ADDENDUM only; versions per planning/roadmap/RELEASE-MAP.md (resolve by milestone name). Groups DC (Documents) and IM (Image Studio). Shared rules: local-first; protected profiles keep documents, versions, comments, thumbnails, smart-object sources and caches encrypted; AI features previewed, undoable, use the chosen provider/local model with explicit data permission per document/image, never send protected content to a cloud provider without per-use consent; generative/AI models only with licences that allow the user's use of outputs (otherwise hidden); bundled templates/mockups/fonts licence-clean; PQ rules apply. Normal split rule applies (the Documents release will likely split).
+
+DOCUMENTS
+Documents release (milestone "Documents workspace"):
+DC-1 Script/screenplay mode: scene headings, action, character, dialogue, parentheticals, transitions with auto-formatting; Fountain import/export; scene list.
+DC-2 Timecode links: link a line/selection to a time in a video timeline or song; click jumps the player/timeline; links survive edits (stable item ids) and show broken-link state.
+DC-3 Lyrics mode: line-by-line lyric timing synced to a song (tap-to-time and adjust), later syllable timing; feeds lyric videos/karaoke captions and the chord/arranger track.
+DC-4 Speaking-time estimate: words-per-minute setting (per voice/narrator), per section and total, shown live.
+DC-6 Outline sidebar: heading outline, drag to reorder sections, collapse.
+DC-8 Comments and suggestions: local comments and tracked suggestions with accept/reject (no server).
+DC-9 Per-document version history: browse/compare/restore versions (built on PQ-2 backups).
+DC-10 Templates: YouTube script, podcast show notes, song sheet, video brief, shot list.
+DC-12 Embedded media: images, clip thumbnails and audio snippets inside documents (referenced, not copied unless chosen; encrypted in protected profiles).
+DC-13 Focus/typewriter mode.
+DC-14 Styled export: polished PDF/DOCX export and print (styles, page numbers, headers).
+AI foundation release:
+DC-5 Creator AI helpers: generate titles, descriptions, chapters, hashtags from the project/transcript; summarise transcripts into notes; previewed, editable, permissioned.
+DC-11 Dictation: local speech-to-text into any document (model manager), punctuation commands.
+Captions/text-based editing release:
+DC-7 Storyboard board: cards with thumbnails from clips/images/notes, reorder, turn into a rough cut (with script-to-rough-cut).
+
+IMAGE STUDIO
+1.8.0 core:
+IM-2 Smart objects and smart filters (non-destructive scale/transform/effects, editable later; linked or embedded sources).
+IM-3 Artboards and multi-size export: one design to many sizes/aspects, export presets (web/social), size/quality preview.
+IM-14 Layer comps (saved visibility/position/style states).
+IM-15 Colour tools: harmonies, saved palettes linked to the brand kit, eyedropper across the app.
+1.8.1 selection + retouch:
+IM-5 Liquify and face-aware retouch + portrait touch-up presets (natural limits by default).
+IM-6 Perspective warp and puppet warp.
+IM-7 Advanced brush engine: custom brushes, pen pressure/tilt, smoothing, brush presets.
+IM-10 Photo merges: panorama stitching, HDR merge, focus stacking.
+1.8.2 graphic design:
+IM-1 Thumbnail maker: YouTube/social thumbnail templates, subject cut-out, bold text/outline presets, real-size previews (watch page, mobile, dark/light), A/B variants.
+IM-11 Animated images: animated stickers, GIF/WebP/APNG export, usable in Video and Live.
+IM-12 Mockups: place a design on t-shirt/phone/poster/album cover (licence-clean or user templates, perspective-correct).
+IM-13 Print tools: CMYK soft-proof (ICC profiles), print export with bleed/crop marks.
+1.8.4 AI + interop:
+IM-4 Generative fill/expand (licence-gated model or the user's provider; outputs labelled AI-generated).
+IM-8 Recorded actions and batch processing (record steps, replay on many images).
+IM-9 Full layered PSD import/export (layers, masks, text as far as a licence-clean library allows; unsupported features reported, never silently dropped).

@@ -1,0 +1,215 @@
+[
+ {
+  "name": "fresh instance + first-run steps",
+  "pass": true,
+  "detail": [
+   "Finish later",
+   "Continue"
+  ]
+ },
+ {
+  "name": "A: Split background (2 side by side) applied as one batch",
+  "pass": true,
+  "detail": {
+   "ok": true,
+   "err": null
+  }
+ },
+ {
+  "name": "A: video left, image right",
+  "pass": true,
+  "detail": [
+   {
+    "src": "g5v",
+    "area": {
+     "x": 0,
+     "y": 0,
+     "w": 0.5,
+     "h": 1
+    },
+    "op": 1,
+    "fit": "fill"
+   },
+   {
+    "src": "#202020",
+    "area": {
+     "x": 0.5,
+     "y": 0,
+     "w": 0.5,
+     "h": 1
+    },
+    "op": 1,
+    "fit": "fill"
+   },
+   {
+    "src": "g5i",
+    "area": {
+     "x": 0.5,
+     "y": 0,
+     "w": 0.5,
+     "h": 1
+    },
+    "op": 1,
+    "fit": "fill"
+   }
+  ]
+ },
+ {
+  "name": "A: Preview vs export, whole frame (video left / image right)",
+  "pass": true,
+  "detail": {
+   "t": 1.0166666666666666,
+   "mean": 3.062,
+   "max": 255,
+   "over8": 83246,
+   "preview": "h1-g5-a-preview.png",
+   "export": "h1-g5-a-export.png"
+  }
+ },
+ {
+  "name": "A: left (video) and right (image) regions",
+  "pass": true,
+  "detail": {
+   "left": {
+    "t": 1.0166666666666666,
+    "mean": 2.919,
+    "max": 255,
+    "over8": 18184,
+    "preview": "h1-g5-a-left-preview.png",
+    "export": "h1-g5-a-left-export.png"
+   },
+   "right": {
+    "t": 1.0166666666666666,
+    "mean": 2.861,
+    "max": 179,
+    "over8": 41178,
+    "preview": "h1-g5-a-right-preview.png",
+    "export": "h1-g5-a-right-export.png"
+   }
+  }
+ },
+ {
+  "name": "B: area handles show for the selected layer",
+  "pass": false,
+  "detail": {
+   "button": false,
+   "corner": null,
+   "grip": null
+  }
+ },
+ {
+  "name": "D: overlapping areas, image at 50 percent",
+  "pass": true,
+  "detail": {
+   "r": {
+    "ok": true,
+    "err": null
+   },
+   "layers": [
+    {
+     "src": "g5v",
+     "area": {
+      "x": 0,
+      "y": 0,
+      "w": 0.6,
+      "h": 1
+     },
+     "op": 1,
+     "fit": "fill"
+    },
+    {
+     "src": "#202020",
+     "area": {
+      "x": 0.5,
+      "y": 0,
+      "w": 0.5,
+      "h": 1
+     },
+     "op": 1,
+     "fit": "fill"
+    },
+    {
+     "src": "g5i",
+     "area": {
+      "x": 0.4,
+      "y": 0,
+      "w": 0.6,
+      "h": 1
+     },
+     "op": 0.5,
+     "fit": "fill"
+    }
+   ]
+  }
+ },
+ {
+  "name": "D: Preview vs export (whole frame, overlap strip)",
+  "pass": true,
+  "detail": {
+   "whole": {
+    "t": 1.0166666666666666,
+    "mean": 3.134,
+    "max": 255,
+    "over8": 65625,
+    "preview": "h1-g5-d-preview.png",
+    "export": "h1-g5-d-export.png"
+   },
+   "strip": {
+    "t": 1.0166666666666666,
+    "mean": 1.834,
+    "max": 3,
+    "over8": 0,
+    "preview": "h1-g5-d-overlap-preview.png",
+    "export": "h1-g5-d-overlap-export.png"
+   }
+  }
+ },
+ {
+  "name": "C: Match panel layout made one area per panel cell",
+  "pass": true,
+  "detail": {
+   "r": {
+    "ok": true,
+    "err": null
+   },
+   "areas": [
+    {
+     "x": 0.0406,
+     "y": 0.0389,
+     "w": 0.4188,
+     "h": 0.4222
+    },
+    {
+     "x": 0.5406,
+     "y": 0.0389,
+     "w": 0.4188,
+     "h": 0.4222
+    },
+    {
+     "x": 0.0406,
+     "y": 0.5389,
+     "w": 0.4188,
+     "h": 0.4222
+    },
+    {
+     "x": 0.5406,
+     "y": 0.5389,
+     "w": 0.4188,
+     "h": 0.4222
+    }
+   ]
+  }
+ },
+ {
+  "name": "C: Preview vs export (2x2 areas)",
+  "pass": true,
+  "detail": {
+   "t": 1.0166666666666666,
+   "mean": 1.341,
+   "max": 255,
+   "over8": 11399,
+   "preview": "h1-g5-c-preview.png",
+   "export": "h1-g5-c-export.png"
+  }
+ }
+]

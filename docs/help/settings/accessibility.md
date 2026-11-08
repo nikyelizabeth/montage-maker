@@ -1,0 +1,41 @@
+# Accessibility settings
+
+Open **Edit → Preferences** and scroll to **Accessibility**. Each profile keeps its own choices. The Preview and your exports are never changed by these settings.
+
+## Reduce motion
+
+**Follow Windows** (default) uses the Windows animation setting. **Always reduce** turns animations off; **Never reduce** keeps them on whatever Windows says.
+
+## UI scale
+
+Pick 80% to 200% to make the whole app smaller or larger. Dialogs and menus stay inside the visible window, so nothing slides under the Windows taskbar, and long dialogs scroll. Your video is not affected.
+
+| 80% | 150% | 200% |
+|---|---|---|
+| ![Accessibility at 80%](images/accessibility-80.png) | ![Accessibility at 150%](images/accessibility-150.png) | ![Accessibility at 200%](images/accessibility-200.png) |
+
+## Colour-blind-safe track colours
+
+Turn on **Colour-blind-safe track colours** to colour tracks from the Okabe-Ito palette plus white, chosen so neighbouring tracks stay distinguishable with the common kinds of red-green colour blindness. Track names stay visible, so colour is never the only cue.
+
+## High contrast and the counter font
+
+**High contrast (dark themes)** raises text and border contrast. **Plain counter font** replaces the stylised time counter font with a plain one.
+
+## Keyboard
+
+- **Tab** and **Shift+Tab** move through every control; the focused control has a visible outline.
+- In a dialog, Tab stays inside the dialog, **Esc** closes it (except confirmations that need a choice), and focus returns to the button that opened it.
+- Icon-only buttons have a name that screen readers read out, and errors on the unlock screen are announced.
+
+## Empty screens
+
+When there is nothing to show yet, the screen says so and offers the next step: **Recent** on Home (New project, Open), the **Library**, and **Jobs**.
+
+![Home with no recent projects](images/empty-home-recent.png)
+
+![Library with nothing in it](images/empty-library.png)
+
+![Jobs with nothing yet](images/empty-jobs.png)
+
+Screenshots are real captures from the app at 1280x800 (the three scale shots show the Preferences dialog at that window size).

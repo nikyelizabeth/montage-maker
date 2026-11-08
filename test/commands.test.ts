@@ -45,7 +45,8 @@ test('a command appears at most once within one menu', () => {
 test('local commands in menus only apply in the Montage workspace', () => {
   for (const id of menuCommandIds()) {
     const d = commandById(id)
-    if (d?.local) assert.ok(d.needs?.includes('workspace:montage'), id)
+    // player.* keys are bound only while the media player is open (the menu omits rows without a binding), in any workspace.
+    if (d?.local && !id.startsWith('player.')) assert.ok(d.needs?.includes('workspace:montage'), id)
   }
 })
 

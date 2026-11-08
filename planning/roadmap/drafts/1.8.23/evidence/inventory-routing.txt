@@ -1,0 +1,3 @@
+550:- L22 [COVERED] IG-9 Photo to motion: 2.5D parallax and Ken Burns from a single photo with a local depth model; sent to Video as an editable clip (live-linked to the image).
+1690:- IS-4 | COVERED acceptance | 1.8.23 | planning\queue\5720-PLAN-1.8.23.md
+1762:- IG-9 | COVERED acceptance | 1.8.23 | planning\queue\5720-PLAN-1.8.23.md

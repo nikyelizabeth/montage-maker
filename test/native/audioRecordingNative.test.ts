@@ -11,6 +11,7 @@ import path from 'node:path'
 import test from 'node:test'
 import { RecordingSession } from '../../src/main/audioRecording'
 import { RecordingStore } from '../../src/main/recordingStore'
+import { decodeTunerBlock } from '../../src/main/audioTuner'
 import { AudioService, devServiceBinaryPath, nativeServiceOptions } from '../../src/main/audioService'
 import { nullInputSample, validateRecStatus, type AudioEvent } from '../../src/shared/audioProtocol'
 import { APP_DOMAIN } from '../../src/main/keyring'
@@ -179,6 +180,33 @@ test('recording: arm and disarm decide which tracks record; a disarmed track sta
     await req(svc, { type: 'recStop' })
     assert.equal((await req(svc, { type: 'recSinkRead', track: 1 }))['frames'], 512)
     assert.equal((await req(svc, { type: 'recSinkRead', track: 0 }))['frames'], 512)
+  }))
+
+// ---- MU-7b cp3: tuner tap ----
+
+test('tuner tap: newest input frames of channel 0 only while on, bit exact', { skip, timeout: 60000 }, () =>
+  withNull(256, async (svc) => {
+    const decode = (r: Record<string, unknown>) => decodeTunerBlock(r['data'], r['frames'] as number)
+    assert.equal((await req(svc, { type: 'tunerRead', frames: 512 }))['frames'], 0, 'off: nothing is read')
+    await req(svc, { type: 'advanceNull', frames: 1024 }) // frames before the tap is switched on are never returned
+    await req(svc, { type: 'tunerTap', on: true })
+    await req(svc, { type: 'advanceNull', frames: 3072 })
+    const r = await req(svc, { type: 'tunerRead', frames: 2000 })
+    assert.equal(r['on'], true)
+    assert.equal(r['sampleRate'], 48000)
+    assert.equal(r['frames'], 2000)
+    const block = decode(r)
+    for (let i = 0; i < 2000; i++) assert.equal(block[i], Math.fround(nullInputSample(1024 + 3072 - 2000 + i, 0)), `frame ${i}`)
+    const small = await req(svc, { type: 'tunerRead', frames: 4096 })
+    assert.equal(small['frames'], 3072, 'only frames since the tap was switched on')
+    // Wrapping the ring (8192) keeps the newest frames exact.
+    await req(svc, { type: 'advanceNull', frames: 20480 })
+    const wrapped = decode(await req(svc, { type: 'tunerRead', frames: 4096 }))
+    assert.equal(wrapped.length, 4096)
+    for (let i = 0; i < 4096; i++) assert.equal(wrapped[i], Math.fround(nullInputSample(1024 + 3072 + 20480 - 4096 + i, 0)))
+    await req(svc, { type: 'tunerTap', on: false })
+    assert.equal((await req(svc, { type: 'tunerRead', frames: 512 }))['frames'], 0, 'off again: nothing is read')
+    assert.ok((await refused(svc, { type: 'tunerRead', frames: 5000 })).length > 0)
   }))
 
 // ---- DAW-C11: record window in recStart, take boundaries and timeline positions in recPull / status ----
@@ -402,7 +430,20 @@ test('recording: DAW-C11 end to end through RecordingSession: loop passes become
       assert.equal(only[0]!.frames, 2000)
       // Bad windows are refused before anything starts.
       assert.match((await s.start({ window: { punchIn: 10, punchOut: 10 } }) as { error: string }).error, /Punch-out/)
-      assert.match((await s.start({ window: { punchIn: -5 } }) as { error: string }).error, /Count-in/)
+      assert.match((await s.start({ window: { punchIn: -5 } }) as { error: string }).error, /out of range/)
+      assert.match((await s.start({ window: {}, playFrom: -4000 }) as { error: string }).error, /punch-in/)
+      // MU-7b count-in: the transport starts 4000 samples before timeline 0; the take starts exactly at the punch-in (0) and the
+      // count-in audio is not recorded.
+      await req(svc, { type: 'transport', action: 'locate', position: 0 })
+      const cs = await s.start({ window: { punchIn: 0 }, playFrom: -4000 })
+      assert.equal(cs.ok, true, JSON.stringify(cs))
+      await req(svc, { type: 'advanceNull', frames: 4000 + 6000 })
+      const ci = await s.stop()
+      assert.equal(ci.ok, true)
+      const cit = ci.take!.tracks[0]!.takes
+      assert.equal(cit.length, 1)
+      assert.equal(cit[0]!.timelinePos, 0, 'the take starts exactly at the punch-in, after the count-in')
+      assert.ok(cit[0]!.frames >= 5500 && cit[0]!.frames <= 6000, `count-in not recorded (frames ${cit[0]!.frames})`)
       assert.match((await s.start({ window: { loopStart: 5 } }) as { error: string }).error, /loop needs/i)
     })
   } finally {

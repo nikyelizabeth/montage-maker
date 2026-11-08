@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Switch } from '../ui'
 import { INTERVAL_CHOICES, type UpdateSettings, type UpdatesView } from '../../../shared/updates'
 
 const when = (ms: number | null): string => (ms ? new Date(ms).toLocaleString() : 'Never')
@@ -36,10 +37,7 @@ export function UpdateSettingsSection(): React.JSX.Element {
   const s = v.settings
   const set = (patch: Partial<UpdateSettings>): void => void window.api.updates.setSettings(patch).then(setV)
   const toggle = (key: 'auto' | 'autoDownload' | 'autoSave' | 'notify' | 'whatsNew', label: string, title: string): React.JSX.Element => (
-    <label className="field">
-      <span>{label}</span>
-      <input type="checkbox" checked={s[key]} title={title} onChange={(e) => set({ [key]: e.target.checked })} />
-    </label>
+    <Switch className="field" label={label} checked={s[key]} title={title} onChange={(on) => set({ [key]: on })} />
   )
   return (
     <div data-testid="update-settings">
@@ -86,15 +84,13 @@ export function UpdateSettingsSection(): React.JSX.Element {
       </div>
       {toggle('autoDownload', 'Automatically download updates', 'Downloads an available update in the background. Nothing is installed until you choose to restart.')}
       {toggle('autoSave', 'Automatically save before installation', 'Saves the open project before an update is installed')}
-      <label className="field">
-        <span>Install on safe application close</span>
-        <input
-          type="checkbox"
-          checked={s.installOnClose}
-          title="A downloaded update installs when you close Montage Mirage normally. Never while jobs run."
-          onChange={(e) => void window.api.updates.setInstallOnQuit(e.target.checked).then(setV)}
-        />
-      </label>
+      <Switch
+        className="field"
+        label="Install on safe application close"
+        checked={s.installOnClose}
+        title="A downloaded update installs when you close Montage Mirage normally. Never while jobs run."
+        onChange={(on) => void window.api.updates.setInstallOnQuit(on).then(setV)}
+      />
       {toggle('notify', 'Show update notifications', 'Shows the small notice when an update is available or downloading')}
       {toggle('whatsNew', 'Show What’s New after updating', 'Shows the release notes once after a new version is installed')}
       <div className="row">

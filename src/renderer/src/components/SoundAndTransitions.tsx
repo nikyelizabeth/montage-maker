@@ -18,7 +18,7 @@ import { setMixerOpen } from '../store/mixer'
 const DEFAULT_LENGTH = 0.5
 
 export const transitionText = (t: Transition): string =>
-  t.kind === 'cut' ? 'Cut' : `${TRANSITION_LABELS[t.kind]} ${Number(t.duration.toFixed(2))} s${t.kind === 'fade' && t.color && t.color !== '#000000' ? ` (${t.color})` : ''}`
+  t.kind === 'cut' ? 'Cut' : `${TRANSITION_LABELS[t.kind]} ${Number(t.duration.toFixed(2))} s${t.kind === 'fade' && t.color && t.color !== '#000000' ? ` (${t.color})` : ''}` // design-check-allow: saved-data default fade colour
 
 /**
  * A transition: kind, length and (for fades) colour. `allowDefault` adds "Default", which stores
@@ -43,13 +43,14 @@ export function TransitionPicker({
       <label className="field">
         <span>{label}</span>
         <select
+          data-testid="transition-select"
           value={kind}
           title={mixed ? 'The selected items have different transitions; choosing one sets all of them' : 'How one picture changes into the next; a cut switches instantly'}
           onChange={(e) => {
             const k = e.target.value
             if (k === 'default') onChange(null)
             else if (k === 'cut') onChange({ ...CUT })
-            else onChange({ kind: k as TransitionKind, duration: value && value.duration > 0 ? value.duration : DEFAULT_LENGTH, ...(k === 'fade' ? { color: value?.color ?? '#000000' } : {}) })
+            else onChange({ kind: k as TransitionKind, duration: value && value.duration > 0 ? value.duration : DEFAULT_LENGTH, ...(k === 'fade' ? { color: value?.color ?? '#000000' } : {}) }) // design-check-allow: saved-data default fade colour
           }}
         >
           {mixed && (
@@ -92,7 +93,7 @@ function TransitionSettings({ value, onChange }: { value: Transition; onChange: 
             type="color"
             aria-label="Fade colour"
             title="Colour the picture fades through between the two clips"
-            value={value.color ?? '#000000'}
+            value={value.color ?? '#000000'} // design-check-allow: saved-data default fade colour
             onChange={(e) => onChange({ ...value, color: e.target.value }, true)}
           />
         )}

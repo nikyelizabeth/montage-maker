@@ -2,6 +2,7 @@ import { memo, useCallback, useEffect, useState } from 'react'
 import { BackgroundControls } from './BackgroundControls'
 import { EmptyState } from './EmptyState'
 import { JOBS_ARCHIVE_EMPTY, JOBS_EMPTY } from '../../../shared/emptyStates'
+import { Button, ErrorNotice, ProgressBar } from '../ui'
 import { PerfStrip } from './PerfStrip'
 import { PopOutButton } from './PopOut'
 import { ConfirmDialog, DeleteOutputsDialog } from './JobsCleanup'
@@ -101,9 +102,7 @@ const JobRow = memo(function JobRow({
           Stopped when the app closed. Finished files are kept; resuming redoes only the unfinished ones.
         </p>
       )}
-      <div className="progress">
-        <div style={{ width: `${Math.min(1, fraction) * 100}%` }} />
-      </div>
+      <ProgressBar label={`${job.title} progress`} value={fraction} />
       <div className="job-stats">
         {job.type === 'extract' && job.extract ? (
           <span>
@@ -187,24 +186,29 @@ const JobRow = memo(function JobRow({
         </p>
       )}
       {job.library && <LibraryLine out={job.library} />}
-      {job.error && <p className="error small">{job.error}</p>}
+      {job.error && (
+        <>
+          <ErrorNotice error={job.error} />
+          <p className="muted small">Details: {job.error}</p>
+        </>
+      )}
       <div className="job-actions">
         {job.needsCpu && (
-          <button
-            className="primary"
+          <Button
+            kind="primary"
             title="Carry on with the CPU encoder instead. Finished work is kept; only what used the failed encoder is redone."
             onClick={() => window.api.jobs.continueOnCpu(job.id)}
           >
             Continue on CPU
-          </button>
+          </Button>
         )}
         {job.status === 'running' && (
-          <button
+          <Button
             title={job.type === 'convert' ? 'Stops after the files currently being converted. Resume carries on from there.' : 'Pauses the job; Resume carries on from there.'}
             onClick={() => window.api.jobs.pause(job.id)}
           >
             Pause
-          </button>
+          </Button>
         )}
         {job.spacePaused && job.status === 'paused' && (
           <button
@@ -223,9 +227,9 @@ const JobRow = memo(function JobRow({
           </button>
         )}
         {active && (
-          <button className="danger" title="Stops the job for good; it can't be resumed afterwards. Use Pause to continue later." onClick={() => window.api.jobs.cancel(job.id)}>
+          <Button kind="danger" title="Stops the job for good; it can't be resumed afterwards. Use Pause to continue later." onClick={() => window.api.jobs.cancel(job.id)}>
             Cancel
-          </button>
+          </Button>
         )}
         {!active && !gone && (job.failed > 0 || job.status === 'failed') && (
           <button
@@ -385,35 +389,41 @@ export function JobsPanel({ jobs, performance, onPerformance, onOpenPerformance,
   return (
     <div className="jobs-panel">
       <div className="jobs-toolbar">
-        <h2>Jobs</h2>
-        <PopOutButton id="jobs" label="Jobs" />
-        <BackgroundControls jobs={jobs} />
-        <label title="Same setting as in Performance…. Applies to jobs added from now on.">
-          Performance
-          <select
-            value={performance.mode}
-            onChange={(e) => {
-              const mode = e.target.value as PerfMode
-              if (mode === 'custom') onOpenPerformance()
-              else onPerformance({ ...performance, mode })
-            }}
-          >
-            {(Object.keys(MODE_LABELS) as PerfMode[]).map((m) => (
-              <option key={m} value={m}>
-                {MODE_LABELS[m].label}
-              </option>
-            ))}
-          </select>
-        </label>
-        {budget && (
-          <span className="small">
-            {budget.workers} file{budget.workers === 1 ? '' : 's'} / {budget.segmentWorkers} clips at a time · {encoderLabel(budget.encoder)}
-          </span>
-        )}
-        <button title="Open Performance settings: mode, video encoder, files at a time, processor threads and memory, with a benchmark of this computer." onClick={onOpenPerformance}>
-          Details…
-        </button>
-        <span className="muted small">Jobs run one after another and are remembered if the app closes.</span>
+        <div className="jobs-toolbar-group jobs-toolbar-primary" role="group" aria-label="Jobs">
+          <h2>Jobs</h2>
+          <PopOutButton id="jobs" label="Jobs" />
+          <button title="Open Performance settings: mode, video encoder, files at a time, processor threads and memory, with a benchmark of this computer." onClick={onOpenPerformance}>
+            Details…
+          </button>
+        </div>
+        <div className="jobs-toolbar-group jobs-toolbar-secondary" role="group" aria-label="Performance">
+          <label title="Same setting as in Performance…. Applies to jobs added from now on.">
+            Performance
+            <select
+              value={performance.mode}
+              onChange={(e) => {
+                const mode = e.target.value as PerfMode
+                if (mode === 'custom') onOpenPerformance()
+                else onPerformance({ ...performance, mode })
+              }}
+            >
+              {(Object.keys(MODE_LABELS) as PerfMode[]).map((m) => (
+                <option key={m} value={m}>
+                  {MODE_LABELS[m].label}
+                </option>
+              ))}
+            </select>
+          </label>
+          {budget && (
+            <span className="small">
+              {budget.workers} file{budget.workers === 1 ? '' : 's'} / {budget.segmentWorkers} clips at a time · {encoderLabel(budget.encoder)}
+            </span>
+          )}
+        </div>
+        <div className="jobs-toolbar-group jobs-toolbar-advanced" role="group" aria-label="Background work">
+          <BackgroundControls jobs={jobs} />
+          <span className="muted small">Jobs run one after another and are remembered if the app closes.</span>
+        </div>
       </div>
       <div className="jobs-views">
         <button className={view === 'list' ? 'active' : ''} title="Running, waiting and recent jobs" onClick={() => setView('list')}>

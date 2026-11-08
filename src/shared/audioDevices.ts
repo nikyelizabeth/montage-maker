@@ -5,10 +5,18 @@
  */
 import type { Checked } from './audioProtocol'
 
-export const SAMPLE_RATES: readonly number[] = [44100, 48000, 88200, 96000]
-export const BUFFER_SIZES: readonly number[] = [64, 128, 256, 512, 1024, 2048]
+import { SAMPLE_RATES as SHARED_SAMPLE_RATES } from './music/timebase'
+
+export const SAMPLE_RATES: readonly number[] = SHARED_SAMPLE_RATES
+export const BUFFER_SIZES: readonly number[] = [16, 32, 64, 128, 256, 512, 1024, 2048, 4096]
+/** Beyond the fixed list: only offered or accepted when the open device reports the size. */
+export const MIN_BUFFER_FRAMES = 16
+export const MAX_BUFFER_FRAMES = 16384
 export const DEFAULT_SAMPLE_RATE = 48000
 export const DEFAULT_BUFFER_FRAMES = 512
+/** Sizes the Recording preset may use: never above 2048 (4096 and larger are for heavy playback only). */
+export const RECORDING_PRESET_MAX_FRAMES = 2048
+export const DEFAULT_RECORDING_BUFFER_FRAMES = 128
 
 export const BACKEND_IDS = ['wasapi-shared', 'wasapi-exclusive', 'asio', 'coreaudio', 'alsa', 'jack', 'pipewire'] as const
 export type BackendId = (typeof BACKEND_IDS)[number]
@@ -89,8 +97,88 @@ export function validDeviceId(v: unknown): v is string {
 
 export const isBackendId = (v: unknown): v is BackendId => typeof v === 'string' && (BACKEND_IDS as readonly string[]).includes(v)
 
-/** Validates an open request. Unknown fields are rejected. */
-export function validateChoice(v: unknown): Checked<DeviceChoice> {
+const inRange = (n: number): boolean => Number.isInteger(n) && n >= MIN_BUFFER_FRAMES && n <= MAX_BUFFER_FRAMES
+
+/**
+ * Is `n` a usable buffer size? The fixed list is always fine; any other size within 16..16384 only when the open device
+ * reported it (`reported`). `'any'` (saved settings, device not known yet) accepts the whole range; resolveChoice then
+ * falls back to a size the device really supports.
+ */
+export function validBufferSize(n: unknown, reported?: readonly number[] | 'any'): n is number {
+  if (typeof n !== 'number' || !inRange(n)) return false
+  if (BUFFER_SIZES.includes(n)) return true
+  if (reported === 'any') return true
+  return !!reported && reported.includes(n)
+}
+
+/** Sizes to list for a device: reported sizes within range (sorted); the fixed list when the device reports none. */
+export function selectableBuffers(reported: readonly number[] | undefined): number[] {
+  const r = (reported ?? []).filter(inRange)
+  return r.length ? [...new Set(r)].sort((a, b) => a - b) : [...BUFFER_SIZES]
+}
+
+export const bufferLatencyMs = (frames: number, sampleRate: number): number => (sampleRate > 0 ? (frames / sampleRate) * 1000 : 0)
+
+/** The short UI note for a buffer size, or null when none is needed. */
+export function bufferNote(frames: number, sampleRate: number): string | null {
+  const ms = bufferLatencyMs(frames, sampleRate)
+  if (frames <= 32) return `Very low latency (${ms.toFixed(1)} ms per buffer). May cause dropouts on busy projects. Plugins hosted out of process add one buffer.`
+  if (frames >= 4096) return `Highest latency (about ${Math.round(ms)} ms at ${sampleRate} Hz). For very heavy mixing or playback only, not for recording or live playing.`
+  return null
+}
+
+/** The nearest size in `list` (ties go to the smaller, safer-for-latency size). */
+export const nearestBuffer = (list: readonly number[], want: number): number => list.reduce((a, b) => (Math.abs(b - want) < Math.abs(a - want) ? b : a), list[0] ?? want)
+
+/** Sizes the Recording preset may pick on this device (supported and not above 2048). */
+export const recordingPresetBuffers = (reported: readonly number[] | undefined): number[] => selectableBuffers(reported).filter((b) => b <= RECORDING_PRESET_MAX_FRAMES)
+
+export interface RecordingPreset {
+  enabled: boolean
+  frames: number
+}
+export const DEFAULT_RECORDING_PRESET: RecordingPreset = { enabled: false, frames: DEFAULT_RECORDING_BUFFER_FRAMES }
+
+export function normalizeRecordingPreset(v: unknown): RecordingPreset {
+  if (!isPlain(v)) return { ...DEFAULT_RECORDING_PRESET }
+  const frames = typeof v['frames'] === 'number' && inRange(v['frames']) && v['frames'] <= RECORDING_PRESET_MAX_FRAMES ? v['frames'] : DEFAULT_RECORDING_BUFFER_FRAMES
+  return { enabled: v['enabled'] === true, frames }
+}
+
+export interface BufferSwitch {
+  /** Buffer size to open now, or null to leave the device alone. */
+  frames: number | null
+  /** Shown to the user when the preset size is not supported and another one is used. */
+  notice?: string
+}
+
+/**
+ * Decides the buffer size when recording state changes. The take is never touched mid-take: while a take is running
+ * (`takeActive`) nothing switches, in either direction; the restore waits until the take has stopped.
+ * `normal` is the buffer size the user chose for normal use; `current` is what the device runs now.
+ */
+export function planRecordingBuffer(args: {
+  preset: RecordingPreset
+  armedOrMonitoring: boolean
+  takeActive: boolean
+  normal: number
+  current: number
+  reported?: readonly number[]
+}): BufferSwitch {
+  const { preset, armedOrMonitoring, takeActive, normal, current, reported } = args
+  if (takeActive) return { frames: null }
+  if (!preset.enabled || !armedOrMonitoring) return { frames: current === normal ? null : normal }
+  const allowed = recordingPresetBuffers(reported)
+  const want = allowed.includes(preset.frames) ? preset.frames : nearestBuffer(allowed, preset.frames)
+  const notice = want !== preset.frames ? `This device does not support a ${preset.frames}-frame buffer; recording uses ${want} frames.` : undefined
+  return { frames: want === current ? null : want, ...(notice ? { notice } : {}) }
+}
+
+/** Resets the dropout counter reported for a take: the xruns of a take are those counted since it started. */
+export const xrunsSince = (start: number, now: number): number => Math.max(0, now - start)
+
+/** Validates an open request. Unknown fields are rejected. `reported` = the sizes the chosen output device reported. */
+export function validateChoice(v: unknown, reported?: readonly number[] | 'any'): Checked<DeviceChoice> {
   if (!isPlain(v)) return bad('choice is not an object')
   const allowed = ['backend', 'outputId', 'inputId', 'sampleRate', 'bufferFrames']
   if (Object.keys(v).some((k) => !allowed.includes(k))) return bad('unexpected field')
@@ -98,7 +186,7 @@ export function validateChoice(v: unknown): Checked<DeviceChoice> {
   if (!validDeviceId(v['outputId'])) return bad('bad output device id')
   if (v['inputId'] !== undefined && !validDeviceId(v['inputId'])) return bad('bad input device id')
   if (typeof v['sampleRate'] !== 'number' || !SAMPLE_RATES.includes(v['sampleRate'])) return bad('unsupported sample rate')
-  if (typeof v['bufferFrames'] !== 'number' || !BUFFER_SIZES.includes(v['bufferFrames'])) return bad('unsupported buffer size')
+  if (!validBufferSize(v['bufferFrames'], reported)) return bad('unsupported buffer size')
   const out: DeviceChoice = { backend: v['backend'], outputId: v['outputId'], sampleRate: v['sampleRate'], bufferFrames: v['bufferFrames'] }
   if (typeof v['inputId'] === 'string') out.inputId = v['inputId']
   return { ok: true, value: out }
@@ -106,7 +194,7 @@ export function validateChoice(v: unknown): Checked<DeviceChoice> {
 
 /** Reads a saved choice from disk. Anything malformed becomes undefined (no saved choice), never an exception. */
 export function normalizeDevicePrefs(v: unknown): DeviceChoice | undefined {
-  const c = validateChoice(v)
+  const c = validateChoice(v, 'any')
   return c.ok ? c.value : undefined
 }
 
@@ -161,7 +249,13 @@ export function resolveChoice(saved: DeviceChoice | undefined, backends: Backend
     usedFallback = true
     notices.push(`${out.name} does not offer ${was} Hz; using ${sampleRate} Hz.`)
   }
-  const bufferFrames = saved?.bufferFrames ?? DEFAULT_BUFFER_FRAMES
+  let bufferFrames = saved?.bufferFrames ?? DEFAULT_BUFFER_FRAMES
+  if (out.bufferSizes.length && !out.bufferSizes.includes(bufferFrames)) {
+    const was = bufferFrames
+    bufferFrames = nearestBuffer(selectableBuffers(out.bufferSizes), was)
+    usedFallback = true
+    notices.push(`${out.name} does not offer a ${was}-frame buffer; using ${bufferFrames} frames. Your saved choice is kept.`)
+  }
   return { choice: { backend, outputId: out.id, ...(inputId ? { inputId } : {}), sampleRate, bufferFrames }, notices, usedFallback }
 }
 

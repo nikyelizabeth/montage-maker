@@ -1,0 +1,261 @@
+{
+  "results": [
+    {
+      "name": "actual Music Studio inputs mounted",
+      "pass": true
+    },
+    {
+      "name": "independent protected fixture unlocks in actual main keyring",
+      "pass": true
+    },
+    {
+      "name": "actual native recorder configured",
+      "pass": true,
+      "detail": {
+        "d": {
+          "ok": true
+        },
+        "c": {
+          "ok": true,
+          "status": {
+            "recording": false,
+            "deviceInputs": 2,
+            "samplePosition": 0,
+            "startPosition": 0,
+            "recPosition": 0,
+            "recOrigin": 0,
+            "loopCycle": 0,
+            "sinkDroppedFrames": 0,
+            "tracks": [
+              {
+                "armed": false,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 0,
+                "lostFrames": 0
+              }
+            ]
+          }
+        },
+        "a": {
+          "ok": true,
+          "status": {
+            "recording": false,
+            "deviceInputs": 2,
+            "samplePosition": 0,
+            "startPosition": 0,
+            "recPosition": 0,
+            "recOrigin": 0,
+            "loopCycle": 0,
+            "sinkDroppedFrames": 0,
+            "tracks": [
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 0,
+                "lostFrames": 0
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "protected backlog capture starts",
+      "pass": true
+    },
+    {
+      "name": "forget drains entire queued second before dropping its project key",
+      "pass": true,
+      "detail": {
+        "samples": 96000,
+        "problems": []
+      }
+    },
+    {
+      "name": "forget leaves capture stopped",
+      "pass": true,
+      "detail": {
+        "ok": true,
+        "status": {
+          "recording": false,
+          "deviceInputs": 2,
+          "samplePosition": 48000,
+          "startPosition": 0,
+          "recPosition": 48000,
+          "recOrigin": 0,
+          "loopCycle": 0,
+          "sinkDroppedFrames": 0,
+          "tracks": [
+            {
+              "armed": true,
+              "gain": 1,
+              "monitor": "off",
+              "peak": 0,
+              "clipped": false,
+              "clippedSamples": 0,
+              "recordedFrames": 48000,
+              "lostFrames": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "take is inaccessible in app after key removal",
+      "pass": true,
+      "detail": {
+        "ok": true,
+        "takes": [
+          {
+            "id": "4d7d456f6e5199356c3660179713b4cc",
+            "createdAt": 1793996627095,
+            "seconds": 0,
+            "tracks": [
+              {
+                "frames": 0,
+                "damaged": true
+              }
+            ],
+            "problems": [
+              "Track 1: This recording is in a locked profile."
+            ],
+            "locked": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "project close has a truthful visible recovery notice",
+      "pass": true
+    },
+    {
+      "name": "locked recovery hides unavailable duration and names project or profile protection",
+      "pass": true
+    },
+    {
+      "name": "same project can be explicitly unlocked again",
+      "pass": true
+    },
+    {
+      "name": "unlock exposes complete retained take without resuming recording",
+      "pass": true,
+      "detail": {
+        "ok": true,
+        "takes": [
+          {
+            "id": "4d7d456f6e5199356c3660179713b4cc",
+            "createdAt": 1793996627095,
+            "seconds": 1,
+            "tracks": [
+              {
+                "frames": 48000,
+                "damaged": false
+              }
+            ],
+            "problems": [],
+            "locked": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "second protected capture starts",
+      "pass": true
+    },
+    {
+      "name": "locking old writer domain after switch drains before key destruction",
+      "pass": true,
+      "detail": {
+        "samples": 48000,
+        "problems": []
+      }
+    },
+    {
+      "name": "pending start settles before forget completes and never remains recording",
+      "pass": true,
+      "detail": {
+        "values": [
+          {
+            "ok": true,
+            "status": {
+              "recording": true,
+              "deviceInputs": 2,
+              "samplePosition": 0,
+              "startPosition": 0,
+              "recPosition": 0,
+              "recOrigin": 0,
+              "loopCycle": 0,
+              "sinkDroppedFrames": 0,
+              "tracks": [
+                {
+                  "armed": true,
+                  "gain": 1,
+                  "monitor": "off",
+                  "peak": 0,
+                  "clipped": false,
+                  "clippedSamples": 0,
+                  "recordedFrames": 0,
+                  "lostFrames": 0
+                }
+              ],
+              "armed": 1
+            }
+          },
+          null,
+          {
+            "ok": false,
+            "error": "This audio workspace is locking."
+          }
+        ],
+        "status": {
+          "ok": true,
+          "status": {
+            "recording": false,
+            "deviceInputs": 2,
+            "samplePosition": 0,
+            "startPosition": 0,
+            "recPosition": 0,
+            "recOrigin": 0,
+            "loopCycle": 0,
+            "sinkDroppedFrames": 0,
+            "tracks": [
+              {
+                "armed": true,
+                "gain": 1,
+                "monitor": "off",
+                "peak": 0,
+                "clipped": false,
+                "clippedSamples": 0,
+                "recordedFrames": 0,
+                "lostFrames": 0
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "new start during project key-removal barrier is refused",
+      "pass": true,
+      "detail": {
+        "ok": false,
+        "error": "This audio workspace is locking."
+      }
+    },
+    {
+      "name": "protected native samples never persist plaintext in isolated data",
+      "pass": true,
+      "detail": {
+        "files": 102
+      }
+    }
+  ]
+}

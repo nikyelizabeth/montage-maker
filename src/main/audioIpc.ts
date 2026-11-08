@@ -6,13 +6,19 @@ import { app } from 'electron'
 import fs from 'node:fs'
 import { normalizeDevicePrefs } from '../shared/audioDevices'
 import { parseMidiInputState, parseMidiOutputState, resolveMidiSelection, validateMidiDevices, validMidiInputIds } from '../shared/midiDevices'
+import { SCREEN_KEYBOARD_DEVICE_ID, ScreenNoteLimiter, screenNoteToMessages } from '../shared/screenNote'
 import { FLAGS } from '../shared/startup'
 import { testHooksOn } from '../shared/testHooks'
+import { sanitizeTrackMeters } from '../shared/trackMeters'
 import { DeviceController } from './audioDevices'
+import { RecordingBufferSwitcher, TakeXruns } from './audioRecordingBuffer'
+import { loadRecordingPreset, saveRecordingPreset, type PresetStore } from './audioRecordingPreset'
 import { RecordingSession } from './audioRecording'
+import { TunerTap } from './audioTuner'
 import { devServiceBinaryPath, getAudioService, nativeServiceOptions, serviceBinaryPath, type AudioService } from './audioService'
 import { broadcast } from './ipcGuard'
 import { readAppJson, writeAppJson } from './storage'
+import { DEFAULT_SRC_QUALITY, isSrcQuality, type SrcQuality } from '../shared/srcQuality'
 import path from 'node:path'
 import { APP_DOMAIN, keyring } from './keyring'
 import { getDataKey, isEncrypted } from './security'
@@ -53,7 +59,7 @@ export function musicAudioService(): { svc: AudioService } | { error: string } {
         broadcast('audio:state', ctl?.state)
       } else if (e.name === 'meters') {
         const n = (x: unknown): number => (typeof x === 'number' && Number.isFinite(x) ? Math.min(1, Math.max(0, x)) : 0)
-        broadcast('audio:meters', { outputPeak: n(e.data['outputPeak']), inputPeak: n(e.data['inputPeak']) })
+        broadcast('audio:meters', { outputPeak: n(e.data['outputPeak']), inputPeak: n(e.data['inputPeak']), tracks: sanitizeTrackMeters(e.data['tracks']) })
       }
     }
   }))
@@ -69,6 +75,52 @@ function controller(): { c: DeviceController } | { error: string } {
     ctl = new DeviceController(svc, 'JUCE native service')
   }
   return { c: ctl }
+}
+
+// "Use low-latency buffer while recording": saved next to the device choice (encrypted in a protected profile).
+const presetStore: PresetStore = { read: () => readAppJson<unknown>('audiorecpreset'), write: (v) => writeAppJson('audiorecpreset', v) }
+// ME-6: sample-rate conversion quality for LIVE preview only. Export, bounce and freeze keep 'highest'. Default 'highest'.
+let liveSrcQuality: SrcQuality = DEFAULT_SRC_QUALITY
+let srcQualityLoaded = false
+async function loadSrcQuality(): Promise<SrcQuality> {
+  if (!srcQualityLoaded) {
+    const v = await readAppJson<{ quality?: unknown }>('audiosrcquality').catch(() => null)
+    if (v && isSrcQuality(v.quality)) liveSrcQuality = v.quality
+    srcQualityLoaded = true
+  }
+  return liveSrcQuality
+}
+/** Read by the live clip pump at each decode; the cached value is refreshed by 'audio:srcQuality:get/set'. */
+export const getLiveSrcQuality = (): SrcQuality => {
+  if (!srcQualityLoaded) void loadSrcQuality()
+  return liveSrcQuality
+}
+const takeXruns = new TakeXruns()
+let switcherFor: DeviceController | null = null
+let switcher: RecordingBufferSwitcher | null = null
+function bufferSwitcher(c: DeviceController): RecordingBufferSwitcher {
+  if (c !== switcherFor || !switcher) {
+    switcherFor = c
+    switcher = new RecordingBufferSwitcher(
+      { get state() { return c.state }, reportedSizes: () => c.reportedOutputSizes(), open: (choice) => c.open(choice) },
+      () => loadRecordingPreset(presetStore),
+      async () => normalizeDevicePrefs(await readAppJson<unknown>('audiodevices').catch(() => null))?.bufferFrames
+    )
+  }
+  return switcher
+}
+/** Re-evaluates the recording buffer after arm/monitor/configure/stop. Never throws: the track reply must not depend on it. */
+async function syncRecordingBuffer(): Promise<{ bufferNotice?: string }> {
+  try {
+    const k = controller()
+    const r = rec
+    if ('error' in k || !r) return {}
+    const rep = await bufferSwitcher(k.c).sync(() => ({ armedOrMonitoring: r.state.setup.some((s) => s.armed || s.monitor !== 'off'), takeActive: r.hasOpenTake }))
+    const text = rep.error ?? rep.notice
+    return text ? { bufferNotice: text } : {}
+  } catch {
+    return {}
+  }
 }
 
 /** Test hooks only: the rate of the manual null clock opened by `audio:debugNull` (null otherwise). */
@@ -251,27 +303,90 @@ function registerRecordingIpc(handle: Handle): void {
       return { ok: false, error: (err as Error).message }
     }
   })
-  handle('audio:rec:configure', wrap((r, tracks) => r.configure(tracks)))
-  handle('audio:rec:track', wrap((r, track, change) => {
-    const c = obj(change)
-    return r.setTrack(track, { armed: c['armed'] as boolean | undefined, gain: c['gain'] as number | undefined, monitor: c['monitor'] as 'off' | 'software' | undefined })
+  handle('audio:rec:configure', wrap(async (r, tracks) => {
+    const res = await r.configure(tracks)
+    return res.ok ? { ...res, ...(await syncRecordingBuffer()) } : res
   }))
-  handle('audio:rec:start', wrap((r, raw) => recordingOperation(() => {
-    // The window comes from the renderer: only known numeric fields are passed on (the session and the service check them again).
-    const o = obj(raw)
-    const w = obj(o['window'])
-    const num = (v: unknown): number | undefined => (typeof v === 'number' ? v : undefined)
-    return r.start({
-      window: { punchIn: num(w['punchIn']), punchOut: num(w['punchOut']), loopStart: num(w['loopStart']), loopEnd: num(w['loopEnd']) },
-      playFrom: num(o['playFrom']),
-      play: typeof o['play'] === 'boolean' ? o['play'] : undefined
+  handle('audio:rec:track', wrap(async (r, track, change) => {
+    const c = obj(change)
+    const res = await r.setTrack(track, { armed: c['armed'] as boolean | undefined, gain: c['gain'] as number | undefined, monitor: c['monitor'] as 'off' | 'software' | undefined })
+    return res.ok ? { ...res, ...(await syncRecordingBuffer()) } : res
+  }))
+  handle('audio:rec:start', wrap(async (r, raw) => {
+    // Set before any await: a queued buffer switch re-checks this right before it reopens the device, and one already reopening is waited for.
+    const sw = ctl ? bufferSwitcher(ctl) : null
+    sw?.beginStart()
+    try {
+    await sw?.whenIdle()
+    const dev = await ctl?.refreshState().catch(() => null)
+    if (dev) takeXruns.start(dev.xruns) // dropouts of this take = device count now minus the count at start
+    const res = await recordingOperation(() => {
+      // The window comes from the renderer: only known numeric fields are passed on (the session and the service check them again).
+      const o = obj(raw)
+      const w = obj(o['window'])
+      const num = (v: unknown): number | undefined => (typeof v === 'number' ? v : undefined)
+      return r.start({
+        window: { punchIn: num(w['punchIn']), punchOut: num(w['punchOut']), loopStart: num(w['loopStart']), loopEnd: num(w['loopEnd']) },
+        playFrom: num(o['playFrom']),
+        play: typeof o['play'] === 'boolean' ? o['play'] : undefined
+      })
     })
-  })))
-  handle('audio:rec:stop', wrap((r) => recordingOperation(() => r.stop())))
-  handle('audio:rec:status', wrap((r) => r.status()))
+    if ((res as { ok?: boolean }).ok === false) takeXruns.end(0)
+    return res
+    } finally {
+      sw?.endStart() // from here `hasOpenTake` guards the take
+    }
+  }))
+  handle('audio:rec:stop', wrap(async (r) => {
+    const res = await recordingOperation(() => r.stop())
+    const dev = await ctl?.refreshState().catch(() => null)
+    const xruns = takeXruns.end(dev?.xruns ?? 0)
+    // The take is over: return to the normal size when nothing is armed. Not awaited (the stop reply matters); retried briefly while the take is still finalizing.
+    void (async () => {
+      for (let i = 0; i < 25 && r.hasOpenTake; i++) await new Promise((x) => setTimeout(x, 200))
+      await syncRecordingBuffer()
+    })()
+    return xruns !== null && typeof res === 'object' && res !== null ? { ...res, xruns } : res
+  }))
+  handle('audio:rec:status', wrap(async (r) => {
+    const res = await r.status()
+    const n = takeXruns.read(ctl?.state.xruns ?? 0)
+    return n !== null && res.ok ? { ...res, xruns: n } : res
+  }))
+}
+
+/** MU-7b tuner: analysis only, never monitored or stored. Editor window only; refused unless the musicStudio flag or test hooks are on. */
+let tunerFor: AudioService | null = null
+let tuner: TunerTap | null = null
+function registerTunerIpc(handle: Handle): void {
+  const tap = async (): Promise<TunerTap> => {
+    const k = musicAudioService()
+    if ('error' in k) throw new Error(k.error)
+    if (!(await k.svc.ensureStarted())) throw new Error('The audio engine is unavailable.')
+    if (k.svc !== tunerFor || !tuner) {
+      tunerFor = k.svc
+      tuner = new TunerTap(k.svc)
+    }
+    return tuner
+  }
+  const safe = (run: () => Promise<unknown>) => async (): Promise<unknown> => { try { return await run() } catch (e) { return { ok: false, error: (e as Error).message } } }
+  handle('audio:tuner:start', safe(async () => {
+    const started = await (await tap()).start()
+    return started ? { ok: true } : { ok: false, error: 'The audio input is not open. Choose an input in device setup.' }
+  }))
+  handle('audio:tuner:stop', safe(async () => {
+    await tuner?.stop()
+    return { ok: true }
+  }))
+  handle('audio:tuner:read', safe(async () => {
+    if (!tuner?.active) return { ok: false, error: 'The tuner is not running.' }
+    const r = await tuner.read()
+    return r ? { ok: true, reading: r } : { ok: false, error: 'No input reading.' }
+  }))
 }
 
 export function registerAudioIpc(handle: Handle): void {
+  registerTunerIpc(handle)
   const midiService = async () => {
     const k = musicAudioService()
     if ('error' in k) throw new Error(k.error)
@@ -345,6 +460,23 @@ export function registerAudioIpc(handle: Handle): void {
     try { return await (await midiService()).request({ type: 'midiInputInject', deviceId: 'mm-test-midi-input', messages }) }
     catch (e) { return { ok: false, error: (e as Error).message } }
   })
+  // On-screen keyboard: validated, rate-limited, fixed virtual device, same input queue as hardware MIDI. No disk writes.
+  const screenLimiter = new ScreenNoteLimiter()
+  handle('audio:midi:screenNote', async (_e, events: unknown) => {
+    const messages = screenNoteToMessages(events)
+    if (!messages) return { ok: false, error: 'Invalid on-screen keyboard note.' }
+    if (!enabled()) return NOT_ENABLED
+    if (!screenLimiter.allow(messages.length, Date.now())) return { ok: false, error: 'Too many keyboard events.' }
+    try {
+      if (!selectedInputs.includes(SCREEN_KEYBOARD_DEVICE_ID)) {
+        // Join the screen input to the current selection without remembering it. Refused while a take is open (selection is frozen).
+        const joined = await selectMidi([...selectedInputs, SCREEN_KEYBOARD_DEVICE_ID], false)
+        if (!(joined as { ok?: boolean }).ok) return joined
+      }
+      const reply = await (await midiService()).request({ type: 'midiInputInject', deviceId: SCREEN_KEYBOARD_DEVICE_ID, messages })
+      return reply.ok ? { ok: true } : { ok: false, error: reply.error }
+    } catch (e) { return { ok: false, error: (e as Error).message } }
+  })
   handle('audio:midi:devices', async () => {
     const k = musicAudioService()
     if ('error' in k) return { ok: false, error: k.error }
@@ -362,8 +494,22 @@ export function registerAudioIpc(handle: Handle): void {
   }
   handle('audio:backends', wrap((c) => c.backends(true)))
   handle('audio:devices', wrap((c, backend, refresh) => c.devices(backend, refresh === true)))
-  handle('audio:open', wrap((c, choice) => c.open(choice)))
-  handle('audio:close', wrap((c) => c.close()))
+  // The person's own device change replaces any switch made for recording: nothing is restored over it.
+  // Both wait for a buffer switch in progress and are refused while a take is open (a reopen closes the device).
+  const takeOpen = { ok: false, error: 'Stop recording before changing the audio device.' }
+  handle('audio:open', wrap(async (c, choice) => {
+    if (rec?.hasOpenTake) return takeOpen
+    await switcher?.whenIdle()
+    switcher?.reset()
+    takeXruns.reopened()
+    return c.open(choice)
+  }))
+  handle('audio:close', wrap(async (c) => {
+    if (rec?.hasOpenTake) return takeOpen
+    await switcher?.whenIdle()
+    switcher?.reset()
+    return c.close()
+  }))
   handle('audio:tone', wrap((c, on) => c.tone(on)))
   // Test hooks only (unpackaged app with isolated data): a manual null clock that carries a deterministic input signal, and a way to
   // move it. Lets the in-app harness record and force-quit without audio hardware. Never reachable in a normal build.
@@ -397,7 +543,7 @@ export function registerAudioIpc(handle: Handle): void {
       const r = await c.resolveSaved(saved)
       if (!r.ok) return r
       const backends = await c.backends()
-      return { ok: true, saved: saved ?? null, resolved: r.value, backends: backends.ok ? backends.value : [], state: await c.refreshState() }
+      return { ok: true, saved: saved ?? null, resolved: r.value, backends: backends.ok ? backends.value : [], state: await c.refreshState(), bufferNotice: switcher?.lastNotice ?? null }
     })
   )
   // The saved choice alone, for a new music project's sample rate. Reads one file; the engine is not started and no device is listed.
@@ -411,6 +557,29 @@ export function registerAudioIpc(handle: Handle): void {
     if (!v) return { ok: false, error: 'That device choice is not valid.' }
     await writeAppJson('audiodevices', v)
     return { ok: true }
+  })
+  handle('audio:recPreset:get', async () => {
+    if (!enabled()) return NOT_ENABLED
+    return { ok: true, preset: await loadRecordingPreset(presetStore) }
+  })
+  handle('audio:recPreset:set', async (_e, preset: unknown) => {
+    if (!enabled()) return NOT_ENABLED
+    const r = await saveRecordingPreset(presetStore, preset)
+    if (!r.ok) return r
+    void syncRecordingBuffer() // turning it off while armed restores the normal size; turning it on while armed switches
+    return { ok: true, preset: r.value }
+  })
+  handle('audio:srcQuality:get', async () => {
+    if (!enabled()) return NOT_ENABLED
+    return { ok: true, quality: await loadSrcQuality() }
+  })
+  handle('audio:srcQuality:set', async (_e, quality: unknown) => {
+    if (!enabled()) return NOT_ENABLED
+    if (!isSrcQuality(quality)) return { ok: false, error: 'That conversion quality is not valid.' }
+    await writeAppJson('audiosrcquality', { formatVersion: 1, quality })
+    liveSrcQuality = quality
+    srcQualityLoaded = true
+    return { ok: true, quality }
   })
   handle(
     'audio:diagnostics',

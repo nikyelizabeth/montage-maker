@@ -1,35 +1,29 @@
-﻿## STATE (updated 2026-11-07 by Claude)
-Last commit: 7ea9f5f 1.6.7 QA: QA-1.6.7k CP4 benchmark numbers, CP5 test-native 48/48, report, STATE (Claude)
-Done: CP1-CP7 all done (CP6 stall race fixed, 3x 12/12; QA-1.6.7.md header Result: done); reports/QA-1.6.7k.md
-Next action: none (task done).
+﻿## STATE (updated 2026-11-08T21:40Z by claude)
+Last commit: see git log (QA-1.6.8f)
+Done: cp1-cp4 (pr matrix 730 checks, 0 fail, baselines clean)
+Next action: none, task done
 Failing: none
-Files in progress (uncommitted): pre-existing dirty files from entry (docs/help images, planning checks/reports, CODEX-LOG.md) not mine; not committed.
+Files in progress (uncommitted): none
 
 # Task
 
 Status: done
 Model: sonnet
-Id: QA-1.6.7b-continuation
-Release: 1.6.7
+Id: QA-1.6.8f-deterministic-shots
+Release: 1.6.8
 Lane: A
-Size: medium
-Depends: QA-1.6.7
-Owns: planning/reports/QA-1.6.7*.md, planning/app/checks (harness checks only), test/ (tests only), docs/FLAKY.md
-Must-not-touch: product code except a fix for a confirmed critical/high defect (then add a FIX task note in the report)
+Size: small
+Depends: QA-1.6.8e-cursor-hover
+Owns: planning/app/checks/qa-ui-harness.mjs (shot preparation only), planning/reports
+Must-not-touch: src/ (unless step 4 proves a real app difference), test/ui/baselines (no --update-baselines in this task until step 3), thresholds, runner scripts
 
-## Goal
-Finish 1.6.7 QA so the report can say `Result: done` (or list a real critical/high blocker). Continues reports/QA-1.6.7.md "NOT done / untested".
+# Goal
+Manager 12:42 PT. The full pr run at 12:20 (730 checks, 707 pass, 18 fail, 5 blocking) still fails the Profile dialog at 2-3% even right after its baselines were refreshed, and Player (Media Player panel "Open file(s)" button) / Browser mirage rows flip between runs. A diff that comes back after a refresh is NON-DETERMINISM, not a stale baseline. Stop refreshing; make shots deterministic.
 
-## Manager decisions (2026-11-07 01:12 PT, final; do not ask the owner)
-- OUT OF SCOPE for 1.6.7 (mark "n/a, later release" in the report, not untested): FLAC/MP3/stems export (UI says later update), MX-1/MX-3/MX-4/MU-3/MU-7 in-app (1.6.8), PQ-3 pseudo-locale, PQ-5 CI platform builds, PQ-6, PQ-7 demo (1.6.9), Journeys that need 1.6.8+ features. Physical MIDI keyboard, real device unplug and 4K display: hardware not available unattended -> label "hardware unverified" (not a blocker, same as earlier releases).
-- Already covered this session: privacy/decoy/Private window re-run (QA-1.6.7g), 1280x800 layout (QA-1.6.7h), real WASAPI soak 610 s 0 xruns (QA-1.6.7i), older/newer project open (QA-1.6.7j). A released-1.6.6 file: create one from the v3 fixture path used in claude-older-newer-project.mjs (it is the 1.6.6 format) - that satisfies criterion 7; note it.
-- Native tests: run them with `powershell -File planning/hw.ps1 test-native` (npm run test:native); ctest "No tests were found" is not a failure. Do not run native exes directly.
+## Checkpoints
+1. In the harness, before EVERY screenshot: (a) disable animations and transitions (inject `*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}` or set the app's reduce-motion setting on), (b) wait two animation frames + document.fonts.ready, (c) park focus on document.body (`document.activeElement?.blur()`), (d) keep the cursor parking from 3446eb. Only these; never hide or mask app UI.
+2. Run the pr matrix TWICE in a row with NO --update-baselines (background `npm run qa:ui` + `node planning/app/wait-qa-ui.mjs <ISO>`). Record both runs' failing rows in planning/reports/QA-1.6.8f.md.
+3. Rows that fail identically in both runs = stable differences: compare actual vs baseline; refresh only rows whose cause is the signed-off Profile/Dialog restyle (state it per row), commit those rows, then `node planning/app/restore-baselines.mjs`. Rows that differ between the two runs = still non-deterministic: find what moves and fix it in the harness preparation.
+4. Final: one more full pr run. Done when Checks ~730, 0 critical/high, restore-baselines clean. If a Profile row still fails after 1-3, it is a real app difference: describe it and fix in src (ProfileDialog) or queue 3446ed before prep.
 
-## Checkpoints (each: run, record result in reports/QA-1.6.7k.md, commit)
-1. Tempo-change MIDI record + play (harness or unit test at two tempos; take lands at correct sample/beat). Done when: passes.
-2. Logout/lock recovery of a MIDI take (lock during record -> take interrupted, no plaintext, recovered after unlock). Done when: passes (reuse claude-midi-record*.mjs where possible).
-3. PQ-1 crash diagnostics: per-process crash report written locally, redaction of paths/keys, zero network (existing tests or a harness check). Done when: passes.
-4. Real-workload benchmark for 1.6.7: one music project with synth tracks, CPU/memory/xruns via hw.ps1 soak-rt or bench script; numbers in report (no budget fail = pass).
-5. hw.ps1 test-native passes.
-6. Fix the claude-midi-record-stall.mjs input-list race (wait for the list), rerun 3x green, update docs/FLAKY.md.
-7. Update reports/QA-1.6.7.md header: `Result: done` if no critical/high defect is open and items 1-6 pass (list n/a and hardware-unverified items explicitly); otherwise `Result: blocked` with the defect and a FIX queue note in the report. Status: done.
+Reading rule: Grep plus offset/limit; never Read styles.css or TimelineView.tsx whole.

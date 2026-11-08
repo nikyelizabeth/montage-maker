@@ -1,0 +1,26 @@
+ADDENDUM: Mixer and fader UX (owner approved 2026-11-07 01:39 PT: "yes")
+
+1.6.8 (task 3438b MX-1b, after MX-1):
+- Fader feel: standard dB taper with unity (0 dB) marked, +6 dB default max (+12 dB option), -inf at bottom, dB readout while dragging/hovering, consistent modifiers (double-click reset, Ctrl/Cmd fine, Alt = apply to all selected), one undo step per gesture (coalesced), keyboard arrows nudge.
+- Multi-strip relative moves: select several strips (click/shift/ctrl) and move faders/pans together keeping offsets, without creating a permanent group; temporary group suspend for real groups.
+- Input trim knob per strip (pre-inserts, +/-24 dB).
+- Touch and pen: drag faders/knobs on touchscreens and pen tablets, multi-touch moves several faders at once; no accidental moves on scroll (grab threshold).
+1.6.11:
+- Solo modes: solo-in-place, AFL/PFL to the cue/monitor bus (MX-2), solo-safe (e.g. reverb returns), exclusive solo (Alt/Option-click), momentary vs latch for mute/solo. -> MX-2 (3586).
+- Pan modes per strip: balance, stereo/dual pan, width (with MX-5 inserts/sends work). Channel delay per strip in ms/samples (+/-), included in PDC. Strip automation mode button (read/write/touch/latch/trim/off) on every strip -> DAW-E7 (3570).
+- Monitor section (control room): main/alt speaker sets with level trim, dim, mono check, mute, mains/headphone source select, reference-level calibration mark, talkback (with MX-2).
+1.6.12:
+- Meter options: pre/post-fader metering, peak/RMS/VU/K-system/LUFS per strip, hold time and ballistics, meter-bridge view.
+- Spill and flip: click a VCA or folder to show only its members; flip sends onto faders.
+- Channel strip presets/templates: save/load a strip (inserts, sends, routing, colours) and track templates.
+- Custom mixer views: saved layouts (which strips/sections are visible, widths), recallable per project.
+
+Additional polish (owner approved 2026-11-07 01:41 PT: "yes"):
+1.6.8 (MX-1b checkpoint 6): numeric max-peak readout + clip counter per strip (click to reset); strip lock (no accidental changes, visible lock icon); strip notes field (saved with project, encrypted in protected profiles); pin master/chosen strips while scrolling; screen-reader support for faders/knobs/meters (accessible names, announced values, live region for clip warnings).
+1.6.11 (sends/inserts, routing): per-send pan and "follow main pan"; pre/post choice per send; send mute; warning (not silent refusal) when a send/sidechain/route would create a feedback loop; per-strip latency display (ms/samples, from PDC) in the mixer and the performance panel (DAW-E6c).
+1.6.12 (VCA/groups): group attributes (choose what a group links: volume, pan, mute, solo, arm, select, sends) and nested groups.
+
+Final mixer items (owner approved 2026-11-07 01:42 PT: "yes"):
+- 1.6.12: import mixer settings from another project (choose strips/routing/inserts/sends or a whole mix template; protected projects need unlock; no plaintext copies) - with strip presets.
+- 1.6.12: A/B compare per strip (two setting states per strip, instant switch, copy A->B) - with snapshots.
+- 1.6.11: MIDI-track faders for external MIDI instruments (volume CC7 / pan CC10, optional CC11, sent on change and on locate/chase) - with MIDI learn (DAW-E8 3575).

@@ -145,6 +145,44 @@ export function takesFromPasses(laneId: string, ranges: readonly TakeRange[], so
   return { takes, skipped }
 }
 
+/** One row of the take-lane view: a lane's takes and the comp regions of its track (read-only, nothing is changed). */
+export interface TakeLaneRow {
+  laneId: string
+  trackId: string
+  takes: MusicTake[]
+  /** Regions of the track's comp, in timeline order. */
+  regions: CompRegion[]
+}
+
+/** Lanes (with their takes) and the comp regions of one track, for the take-lane UI. Missing takes are skipped. */
+export function takeLaneRows(s: { takes?: readonly MusicTake[]; takeLanes?: readonly TakeLane[]; comps?: readonly Comp[] }, trackId: string): TakeLaneRow[] {
+  const byId = new Map((s.takes ?? []).map((t) => [t.id, t]))
+  const regions = (s.comps ?? []).find((c) => c.trackId === trackId)?.regions ?? []
+  return (s.takeLanes ?? [])
+    .filter((l) => l.trackId === trackId)
+    .map((l) => ({ laneId: l.id, trackId, takes: l.takeIds.map((id) => byId.get(id)).filter((t): t is MusicTake => !!t), regions: regions.map((r) => ({ ...r })) }))
+}
+
+/**
+ * Validates a pick and a fade before a `setComp` is written, returning the picks (existing regions first, the new pick
+ * last so it wins) or throwing a CompError with the reason. Regions of the old comp are kept as picks, so a take change
+ * never drops other regions. Negative-origin takes are fine: ranges are compared as given.
+ */
+export function picksWithNewPick(
+  takes: readonly MusicTake[],
+  old: Comp | undefined,
+  pick: CompPick,
+  fadeLength: number
+): CompPick[] {
+  const t = takes.find((x) => x.id === pick.takeId)
+  if (!t) fail(`no take ${pick.takeId}`)
+  if (!Number.isFinite(pick.start) || !Number.isFinite(pick.end) || !Number.isInteger(pick.start) || !Number.isInteger(pick.end)) fail('pick range must be whole samples')
+  if (pick.end <= pick.start) fail('pick length must be positive')
+  if (pick.end <= t.start || pick.start >= t.start + t.length) fail('pick lies outside the take')
+  if (!Number.isInteger(fadeLength) || fadeLength < 0 || fadeLength > COMP_CAPS.fadeMax) fail('fade length out of range')
+  return [...(old?.regions ?? []).map((r) => ({ takeId: r.takeId, start: r.start, end: r.end })), pick]
+}
+
 export interface NewTake { id: string; sourceId: string; sourceStart?: number; start: number; length: number }
 
 /** Materialises a `NewTake` (defaults applied). */

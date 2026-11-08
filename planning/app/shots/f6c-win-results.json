@@ -1,0 +1,194 @@
+[
+ {
+  "name": "fresh instance",
+  "pass": true,
+  "detail": [
+   "Finish later",
+   "Continue"
+  ]
+ },
+ {
+  "name": "Open link in new window x2 opens two Browser windows",
+  "pass": true,
+  "detail": [
+   {
+    "url": "view=browser&bw=1",
+    "title": "Montage Maker"
+   },
+   {
+    "url": "view=browser&bw=1",
+    "title": "Montage Maker"
+   }
+  ]
+ },
+ {
+  "name": "third window from the New window button",
+  "pass": true,
+  "detail": [
+   {
+    "url": "view=browser&bw=1",
+    "title": "Montage Maker"
+   },
+   {
+    "url": "view=browser&bw=1",
+    "title": "Montage Maker"
+   },
+   {
+    "url": "view=browser&bw=1",
+    "title": "Montage Maker"
+   }
+  ]
+ },
+ {
+  "name": "windows have distinct ids (the URL flag bw=1 is the same by design)",
+  "pass": true,
+  "detail": [
+   "view=browser&bw=1",
+   "view=browser&bw=1",
+   "view=browser&bw=1"
+  ]
+ },
+ {
+  "name": "workspace tab switch < 200 ms (click to second frame), 3 extra Browser windows open",
+  "pass": true,
+  "detail": {
+   "worst": 47,
+   "timing": {
+    "Library": [
+     {
+      "ms": 6,
+      "changed": true
+     },
+     {
+      "ms": 7,
+      "changed": true
+     }
+    ],
+    "Convert": [
+     {
+      "ms": 9,
+      "changed": true
+     },
+     {
+      "ms": 3,
+      "changed": true
+     }
+    ],
+    "Split / Trim": [
+     {
+      "ms": 7,
+      "changed": true
+     },
+     {
+      "ms": 2,
+      "changed": true
+     }
+    ],
+    "Jobs": [
+     {
+      "ms": 4,
+      "changed": true
+     },
+     {
+      "ms": 4,
+      "changed": true
+     }
+    ],
+    "Browser": [
+     {
+      "ms": 4,
+      "changed": true
+     },
+     {
+      "ms": 7,
+      "changed": true
+     }
+    ],
+    "Montage": [
+     {
+      "ms": 47,
+      "changed": true
+     },
+     {
+      "ms": 33,
+      "changed": true
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "before restart: tabs per window",
+  "pass": true,
+  "detail": [
+   {
+    "active": 4,
+    "tabs": [
+     ""
+    ]
+   },
+   {
+    "active": 3,
+    "tabs": [
+     "http://127.0.0.1:9356/page2"
+    ]
+   },
+   {
+    "active": 2,
+    "tabs": [
+     "http://127.0.0.1:9356/page1"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "app closed cleanly (taskkill without /F)",
+  "pass": true,
+  "detail": true
+ },
+ {
+  "name": "Browser windows restore after restart (count)",
+  "pass": true,
+  "detail": {
+   "before": 3,
+   "after": [
+    {
+     "url": "view=browser&bw=1",
+     "title": "Montage Maker"
+    },
+    {
+     "url": "view=browser&bw=1",
+     "title": "Montage Maker"
+    },
+    {
+     "url": "view=browser&bw=1",
+     "title": "Montage Maker"
+    }
+   ]
+  }
+ },
+ {
+  "name": "restored windows hold pages (startup = restore)",
+  "pass": true,
+  "detail": [
+   [
+    ""
+   ],
+   [
+    "http://127.0.0.1:9356/page2"
+   ],
+   [
+    "http://127.0.0.1:9356/page1"
+   ]
+  ]
+ },
+ {
+  "name": "locked titles: NOT exercised in-app (no lock configured; native title not readable); unit test browserTitle.test.ts covers it",
+  "pass": true,
+  "detail": {
+   "lock": false,
+   "locked": 3,
+   "leak": 0
+  }
+ }
+]

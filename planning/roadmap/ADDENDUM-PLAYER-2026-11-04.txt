@@ -1,0 +1,138 @@
+# Montage Maker — Comprehensive Integrated Media Player (Roadmap Addendum)
+
+Add a comprehensive, unified media player to the revised Montage Maker roadmap as a high-priority feature.
+
+This is an ADDENDUM, not a replacement. Preserve every existing feature, task, release requirement, and acceptance criterion. Do not interrupt the current 1.6.1 QA or release work.
+
+## 1. Audit existing playback functionality
+
+Inspect the current PreviewPlayer, TransportBar, thumbnail hover previews, FullPreview, Library, Project Media, Browser, Jobs, and media-processing systems.
+
+Reuse shared playback infrastructure wherever appropriate.
+
+Do not build a competing engine or duplicate existing features unnecessarily.
+
+## 2. Unified media playback
+
+Allow users to open and play or view any supported asset from:
+
+- Project Media
+- Media Library
+- Encrypted Library folders
+- Individual project clips
+- Browser downloads
+- Livestream recordings
+- Completed exports
+- Jobs output
+- File Explorer integration
+- Montage composition Preview
+
+Support video, GIF, animated WebP, still images, and audio, with appropriate controls.
+
+Keep source-file playback distinct from the rendered montage Preview so users can inspect originals without changing the project playhead.
+
+## 3. Full player controls
+
+Provide:
+
+- Play, pause, stop
+- Next and previous media
+- Frame-by-frame navigation where supported
+- Precise seeking and scrubbing
+- Playback speeds, including slower and faster playback
+- Volume, mute and optional audio normalization
+- Loop current item
+- A/B repeat
+- Playlist or playback queue
+- Fullscreen
+- Detached player window
+- Fit, fill and zoom
+- Image pan and navigation
+- Subtitle selection where available
+- Audio track selection where available
+- Display of resolution, codec, frame rate and duration
+- Keyboard shortcuts
+
+Allow playback of media individually without requiring an open montage project.
+
+## 4. Editing integration
+
+From the media player, provide contextual actions:
+
+- Add to current project
+- Assign to selected panel
+- Mark In and Out
+- Send selected range to Timeline
+- Open in Split / Trim
+- Capture frame
+- Set thumbnail
+- Add to Library
+- Show in Library or Project Media
+- Open enhancement controls when available
+- Open media properties
+
+Preserve the original media and use nondestructive project operations.
+
+Support undo/redo when project edits occur.
+
+## 5. Player UI and behavior
+
+Use a modern, uncluttered interface with responsive controls.
+
+Default double-click on accessible Library or Project Media items to open the internal player, provided this does not conflict with existing editing actions.
+
+Keep Reveal in File Explorer as a separate context-menu command.
+
+Support detached windows, multiple monitors, saved player size/position, and Light/Dark/System themes.
+
+Allow the player to remain open while the user works elsewhere in Montage Maker.
+
+## 6. Performance
+
+Reuse existing proxies and media caches where appropriate.
+
+Support large media files and efficient seeking.
+
+Avoid generating expensive preview copies unnecessarily.
+
+Release decoder resources correctly when playback stops or the window closes.
+
+Ensure playback never disrupts active exports or the montage Preview.
+
+Provide clear error messages for unsupported codecs or damaged media.
+
+## 7. Privacy and encryption
+
+The player must respect existing profile security.
+
+Protected media can only be played in an authorized, unlocked session.
+
+Do not reveal content, titles, recent history, thumbnails or decrypted temporary files after the protected session locks.
+
+Avoid plaintext temporary files where technically possible; if required for decoding, manage them through the established protected-media lifecycle with appropriate cleanup.
+
+Maintain strict separation between user profiles.
+
+A detached player must lock or close appropriately when its owning profile locks.
+
+## 8. Roadmap placement
+
+Prioritize the basic unified player, Library integration and Project Media integration alongside the upcoming Library/Media/Quick Mode UI cleanup.
+
+If the complete advanced player is too large for that release, create a dedicated subsequent release.
+
+The advanced player should include playlists, A/B loops, track selection, comparison viewing and extended editing actions.
+
+Preserve the existing revised roadmap and map this new feature into the permanent feature inventory.
+
+## 9. QA
+
+Test video, audio, GIF, animated WebP, still images, protected assets, missing files, long videos, detached windows, multi-profile isolation and playback during active export.
+
+Verify frame timing and playback consistency.
+
+Test keyboard navigation, fullscreen mode, A/B looping and media-to-project actions.
+
+
+
+reconcile the active task queue. 

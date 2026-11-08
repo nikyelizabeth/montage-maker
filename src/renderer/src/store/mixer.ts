@@ -32,6 +32,39 @@ export function useMixerOpen(): boolean {
   )
 }
 
+// ---------- Advanced bottom drawer (remembered between launches; separate from the full side panel) ----------
+
+const DRAWER_KEY = 'mm.mixerDrawerOpen'
+let drawer = ((): boolean => {
+  try {
+    return globalThis.localStorage?.getItem(DRAWER_KEY) === '1'
+  } catch {
+    return false
+  }
+})()
+const drawerListeners = new Set<() => void>()
+
+export function setMixerDrawerOpen(v: boolean): void {
+  if (v === drawer) return
+  drawer = v
+  try {
+    globalThis.localStorage?.setItem(DRAWER_KEY, v ? '1' : '0')
+  } catch {
+    /* storage unavailable: the state just isn't remembered */
+  }
+  for (const l of drawerListeners) l()
+}
+
+export function useMixerDrawerOpen(): boolean {
+  return useSyncExternalStore(
+    (cb) => {
+      drawerListeners.add(cb)
+      return () => drawerListeners.delete(cb)
+    },
+    () => drawer
+  )
+}
+
 // ---------- Edits (each one undo step; `coalesce` merges a slider drag) ----------
 
 const opts = (coalesce?: string): store.EditOptions => (coalesce ? { coalesce } : {})

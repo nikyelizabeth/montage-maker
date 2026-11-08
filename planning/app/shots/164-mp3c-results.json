@@ -1,0 +1,84 @@
+[
+ {
+  "name": "video: step buttons enabled, timecode shown at 0",
+  "pass": true,
+  "detail": {
+   "s0": {
+    "t": 0,
+    "paused": true,
+    "tc": "00:00:00:00",
+    "prev": {
+     "dis": false,
+     "tip": "Step one frame (, back and . forward). The frame rate is unknown, so 30 fps is assumed. Seeking is accurate to about one frame."
+    },
+    "next": {
+     "dis": false
+    }
+   },
+   "fps": "Nameclip01.mp4TypeVideoResolution640 × 360Duration0:03"
+  }
+ },
+ {
+  "name": "10 x \".\" steps 10 frames (timecode frame 10 at ~30 fps)",
+  "pass": true,
+  "detail": {
+   "t": 0.333333,
+   "paused": true,
+   "tc": "00:00:00:10",
+   "prev": {
+    "dis": false,
+    "tip": "Step one frame (, back and . forward). The frame rate is unknown, so 30 fps is assumed. Seeking is accurate to about one frame."
+   },
+   "next": {
+    "dis": false
+   }
+  }
+ },
+ {
+  "name": "10 x \",\" returns to the start",
+  "pass": true,
+  "detail": {
+   "t": 0,
+   "paused": true,
+   "tc": "00:00:00:00",
+   "prev": {
+    "dis": false,
+    "tip": "Step one frame (, back and . forward). The frame rate is unknown, so 30 fps is assumed. Seeking is accurate to about one frame."
+   },
+   "next": {
+    "dis": false
+   }
+  }
+ },
+ {
+  "name": "clicking the readout shows the frame index",
+  "pass": true,
+  "detail": {
+   "t": 0,
+   "paused": true,
+   "tc": "Frame 0",
+   "prev": {
+    "dis": false,
+    "tip": "Step one frame (, back and . forward). The frame rate is unknown, so 30 fps is assumed. Seeking is accurate to about one frame."
+   },
+   "next": {
+    "dis": false
+   }
+  }
+ },
+ {
+  "name": "still: step buttons disabled with a reason",
+  "pass": true,
+  "detail": {
+   "t": null,
+   "tc": null,
+   "prev": {
+    "dis": true,
+    "tip": "Frame stepping is for video: a picture has a single frame."
+   },
+   "next": {
+    "dis": true
+   }
+  }
+ }
+]

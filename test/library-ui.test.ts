@@ -1,9 +1,16 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { LIBRARY_BANNER, assetDetails, breadcrumbs, emptyState, sourceBadge } from '../src/shared/libraryUi'
+import { LIBRARY_BANNER, assetDetails, breadcrumbs, emptyState, sourceBadge, statusBadges } from '../src/shared/libraryUi'
 import type { AssetView, Folder } from '../src/shared/library'
 
 const f = (id: string, name: string, parent: string | null): Folder => ({ id, name, parent, protection: 'inherit', domain: null, createdAt: '2026-01-01' }) as Folder
+
+test('status badges: audio, offline and preparation, always with text', () => {
+  const labels = (a: Parameters<typeof statusBadges>[0]): string[] => statusBadges(a).map((b) => b.label)
+  assert.deepEqual(labels({ kind: 'video', hasAudio: true, missing: false, prep: 'ready' }), ['Audio'])
+  assert.deepEqual(labels({ kind: 'video', hasAudio: false, missing: true, prep: 'queued' }), ['Offline', 'No audio', 'Preparing'])
+  assert.deepEqual(labels({ kind: 'image', missing: false, prep: 'attention' }), ['Prep failed'])
+})
 
 test('source badge distinguishes linked, copied, encrypted', () => {
   const linked = sourceBadge({ storage: { type: 'reference', path: 'D:\\a.jpg' }, path: 'D:\\a.jpg', plainCopy: false })

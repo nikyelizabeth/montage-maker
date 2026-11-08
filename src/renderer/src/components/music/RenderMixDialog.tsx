@@ -5,6 +5,7 @@ import { readMusic } from '../../../../shared/music/model'
 import { musicRenderRefusal } from '../../../../shared/music/availability'
 import { audioOnlySection } from '../../../../shared/music/instrumentScore'
 import * as store from '../../store/project'
+import { Button, Dialog } from '../../ui'
 
 /**
  * File > Export > Mix as WAV… (DAW-B8, behind the `musicStudio` flag). The choices become a render request; main asks for the file
@@ -45,9 +46,22 @@ export function RenderMixDialog({ onClose, onNotice }: { onClose: () => void; on
   }
 
   return (
-    <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && !busy && onClose()}>
-      <div className="modal" role="dialog" aria-modal="true" aria-label="Mix as WAV" data-testid="render-mix-dialog">
-        <h2>Mix as WAV</h2>
+    <Dialog
+      title="Mix as WAV"
+      dismissible={!busy}
+      onClose={onClose}
+      actions={
+        <>
+          <Button autoFocus disabled={busy || !section || !!limitation} onClick={() => void start()} data-testid="render-start">
+            Choose file and render…
+          </Button>
+          <Button disabled={busy} onClick={onClose}>
+            Cancel
+          </Button>
+        </>
+      }
+    >
+      <div data-testid="render-mix-dialog">
         {limitation && <p className="warn" role="alert" data-testid="render-feature-notice">{limitation}</p>}
         <p className="muted">The mix is made by the audio engine, the same way it plays, and saved as a WAV file. It runs as a job; video exports are not affected.</p>
         <p className="muted small">For protected projects or encrypted profiles, the WAV is saved encrypted with a .mmenc extension. No unencrypted audio copy is written.</p>
@@ -85,15 +99,7 @@ export function RenderMixDialog({ onClose, onNotice }: { onClose: () => void; on
             {error}
           </div>
         )}
-        <div className="modal-actions row">
-          <button autoFocus disabled={busy || !section || !!limitation} onClick={() => void start()} data-testid="render-start">
-            Choose file and render…
-          </button>
-          <button disabled={busy} onClick={onClose}>
-            Cancel
-          </button>
-        </div>
       </div>
-    </div>
+    </Dialog>
   )
 }

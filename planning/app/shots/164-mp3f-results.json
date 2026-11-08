@@ -1,0 +1,234 @@
+[
+ {
+  "name": "single view has no compare pane",
+  "pass": true,
+  "detail": {
+   "stage": "player-stage",
+   "a": null,
+   "b": null,
+   "divider": null,
+   "labels": [],
+   "videos": 1
+  }
+ },
+ {
+  "name": "three items in the queue",
+  "pass": true,
+  "detail": "1 / 3"
+ },
+ {
+  "name": "picker lists the other queued items only",
+  "pass": true,
+  "detail": [
+   "🎬 clip02.mp4",
+   "🖼 photo01.png"
+  ]
+ },
+ {
+  "name": "wipe: A and B shown, labels A / B, divider at 50",
+  "pass": true,
+  "detail": {
+   "stage": "player-stage cmp cmp-wipe",
+   "a": {
+    "t": 3,
+    "paused": true,
+    "muted": false
+   },
+   "b": {
+    "tag": "VIDEO",
+    "t": 2.98879,
+    "paused": true,
+    "muted": true
+   },
+   "divider": "50",
+   "labels": [
+    "A · clip01.mp4",
+    "B · clip02.mp4"
+   ],
+   "videos": 2
+  }
+ },
+ {
+  "name": "Left on the divider nudges it and does not seek",
+  "pass": true,
+  "detail": {
+   "before": "50",
+   "after": "48",
+   "ta": [
+    3,
+    3
+   ]
+  }
+ },
+ {
+  "name": "pause pauses both",
+  "pass": true,
+  "detail": {
+   "stage": "player-stage cmp cmp-wipe",
+   "a": {
+    "t": 1.889259,
+    "paused": true,
+    "muted": false
+   },
+   "b": {
+    "tag": "VIDEO",
+    "t": 1.885699,
+    "paused": true,
+    "muted": true
+   },
+   "divider": "48",
+   "labels": [
+    "A · clip01.mp4",
+    "B · clip02.mp4"
+   ],
+   "videos": 2
+  }
+ },
+ {
+  "name": "seek moves B to within a frame of A",
+  "pass": true,
+  "detail": {
+   "stage": "player-stage cmp cmp-wipe",
+   "a": {
+    "t": 0.5,
+    "paused": true,
+    "muted": false
+   },
+   "b": {
+    "tag": "VIDEO",
+    "t": 0.5,
+    "paused": true,
+    "muted": true
+   },
+   "divider": "48",
+   "labels": [
+    "A · clip01.mp4",
+    "B · clip02.mp4"
+   ],
+   "videos": 2
+  }
+ },
+ {
+  "name": "play runs both, B stays within 0.15 s of A",
+  "pass": true,
+  "detail": {
+   "stage": "player-stage cmp cmp-wipe",
+   "a": {
+    "t": 1.875012,
+    "paused": false,
+    "muted": false
+   },
+   "b": {
+    "tag": "VIDEO",
+    "t": 1.877075,
+    "paused": false,
+    "muted": true
+   },
+   "divider": "48",
+   "labels": [
+    "A · clip01.mp4",
+    "B · clip02.mp4"
+   ],
+   "videos": 2
+  }
+ },
+ {
+  "name": "Shift+B moves the sound to B (A muted, B not)",
+  "pass": true,
+  "detail": {
+   "stage": "player-stage cmp cmp-wipe",
+   "a": {
+    "t": 2.427301,
+    "paused": false,
+    "muted": true
+   },
+   "b": {
+    "tag": "VIDEO",
+    "t": 2.406234,
+    "paused": false,
+    "muted": false
+   },
+   "divider": "48",
+   "labels": [
+    "A · clip01.mp4",
+    "B · clip02.mp4"
+   ],
+   "videos": 2
+  }
+ },
+ {
+  "name": "Shift+L switches to side by side (no divider)",
+  "pass": true,
+  "detail": {
+   "stage": "player-stage cmp cmp-side",
+   "a": {
+    "t": 2.961176,
+    "paused": false,
+    "muted": true
+   },
+   "b": {
+    "tag": "VIDEO",
+    "t": 2.957993,
+    "paused": false,
+    "muted": false
+   },
+   "divider": null,
+   "labels": [
+    "A · clip01.mp4",
+    "B · clip02.mp4"
+   ],
+   "videos": 2
+  }
+ },
+ {
+  "name": "zoom applies to both sides",
+  "pass": true,
+  "detail": [
+   "translate(0px, 0px) scale(1.25)",
+   "translate(0px, 0px) scale(1.25)"
+  ]
+ },
+ {
+  "name": "a picture can be B against a video A",
+  "pass": true,
+  "detail": {
+   "stage": "player-stage cmp cmp-side",
+   "a": {
+    "t": 3,
+    "paused": true,
+    "muted": false
+   },
+   "b": {
+    "tag": "IMG"
+   },
+   "divider": null,
+   "labels": [
+    "A · clip01.mp4",
+    "B · photo01.png"
+   ],
+   "videos": 1
+  }
+ },
+ {
+  "name": "differing sizes show the fit note",
+  "pass": true,
+  "detail": "A is 640 × 360 and B is 384 × 276: both are fitted into the same box, so the smaller one is scaled up and edges may look softer."
+ },
+ {
+  "name": "Esc leaves compare: single view of A, one video element",
+  "pass": true,
+  "detail": {
+   "stage": "player-stage",
+   "a": null,
+   "b": null,
+   "divider": null,
+   "labels": [],
+   "videos": 1
+  }
+ },
+ {
+  "name": "the player is still open after leaving compare",
+  "pass": true,
+  "detail": true
+ }
+]

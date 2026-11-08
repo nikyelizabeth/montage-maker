@@ -1,0 +1,153 @@
+[
+ {
+  "job": 4,
+  "name": "Split",
+  "status": "measured",
+  "clicks": 2,
+  "detail": {
+   "before": "{\"dur\":4,\"clips\":[[1,1]],\"texts\":0,\"trans\":[\"cut\"]}",
+   "after": "{\"dur\":4,\"clips\":[[2,2]],\"texts\":0,\"trans\":[\"cut\"]}",
+   "note": "1 key S + 1 click to place the playhead on the ruler"
+  }
+ },
+ {
+  "job": 5,
+  "name": "Ripple delete (click clip, Shift+Delete)",
+  "status": "measured",
+  "clicks": 2,
+  "detail": {
+   "sel5": true,
+   "before": "{\"dur\":4,\"clips\":[[2,2]],\"texts\":0,\"trans\":[\"cut\"]}",
+   "after": "{\"dur\":4,\"clips\":[[1,2]],\"texts\":0,\"trans\":[\"cut\"]}"
+  }
+ },
+ {
+  "job": 7,
+  "name": "Add title (Ctrl+Alt+T)",
+  "status": "measured",
+  "clicks": 1,
+  "detail": {
+   "found": true,
+   "before": "{\"dur\":4,\"clips\":[[1,2]],\"texts\":0,\"trans\":[\"cut\"]}",
+   "after": "{\"dur\":4,\"clips\":[[1,2]],\"texts\":1,\"trans\":[\"cut\"]}"
+  }
+ },
+ {
+  "job": 0,
+  "name": "inspector probe (not a job)",
+  "status": "info",
+  "clicks": 1,
+  "detail": {
+   "sel8": true,
+   "tab8": "not picked (keeps the default tab)",
+   "clipsOpen": [
+    "▾Media2 items · 1 photos",
+    "▸MusicNo music",
+    "▾ClipsTimeline edited by",
+    "▸EffectsFilters: Off · T",
+    "▾"
+   ],
+   "insp": []
+  }
+ },
+ {
+  "job": 8,
+  "name": "Keyframe (click clip, press K)",
+  "status": "measured",
+  "clicks": 2,
+  "detail": {
+   "sel8": true,
+   "sel8k": true,
+   "kf": true,
+   "changed": true
+  }
+ },
+ {
+  "job": 9,
+  "name": "Colour / filter (click clip, Effects tab, Override, choose a filter in the real picker)",
+  "status": "measured",
+  "clicks": 3,
+  "detail": {
+   "sel9": true,
+   "tab9": "already shown",
+   "grp9": "already open",
+   "ov9": true,
+   "picked": "contrastSharpen"
+  }
+ },
+ {
+  "job": 11,
+  "name": "Audio level (click clip, Effects tab, open Masking/sound group, set Volume slider = 1 drag)",
+  "status": "measured",
+  "clicks": 2,
+  "detail": {
+   "vol": {
+    "type": "range",
+    "value": "0"
+   },
+   "tab11": "already shown",
+   "grp11": "already open",
+   "note": "slider drag counted as 1 by definition"
+  }
+ },
+ {
+  "job": 6,
+  "name": "Add transition (click clip, Ctrl+Alt+R)",
+  "status": "measured",
+  "clicks": 2,
+  "detail": {
+   "sel6": true,
+   "key6": true,
+   "before": "{\"id\":\"h1p0.0~2\",\"sourceId\":\"h1m0\",\"start\":0,\"duration\":3.1,\"hold\":0,\"filter\":\"none\",\"effects\":{\"transition\":{\"mode\":\"off\"},\"filter\":{\"mode\":\"override\",\"value\":{\"pick\":\"single\",\"options\":[[{\"name\":\"co",
+   "after": "{\"id\":\"h1p0.0~2\",\"sourceId\":\"h1m0\",\"start\":0,\"duration\":3.1,\"hold\":0,\"filter\":\"none\",\"effects\":{\"transition\":{\"mode\":\"override\",\"value\":{\"pick\":\"single\",\"options\":[{\"kind\":\"dissolve\",\"duration\":0.5}]}},\"filter\":{\"mode\":\"override\",\"value\":{\"pick\":\"single\",\"options\":[[{\"name\":\"contrastSharpen\"}]]}}},\"in\":0.9,\"kf\":{\"volume\":[{\"t\":0.5,\"v\":0,\"e\":{\"k\":\"linear\"}}]},\"look\":[{\"name\":\"contrastSharpen\"}],\"tr"
+  }
+ },
+ {
+  "job": 10,
+  "name": "Fit to music (Ctrl+Alt+M)",
+  "status": "measured",
+  "clicks": 1,
+  "detail": {
+   "mode0": "media",
+   "mode1": "audio"
+  }
+ },
+ {
+  "job": 12,
+  "name": "Export (open dialog, confirm button reachable; confirm click counted +1, not pressed here)",
+  "status": "measured",
+  "clicks": 2,
+  "detail": {
+   "found": true,
+   "dialog": true,
+   "confirm": true
+  }
+ },
+ {
+  "job": 1,
+  "name": "Import media",
+  "status": "by definition",
+  "clicks": null,
+  "detail": {
+   "why": "native file dialog: 3 by definition (button, dialog pick, confirm)"
+  }
+ },
+ {
+  "job": 2,
+  "name": "Add to timeline",
+  "status": "by definition",
+  "clicks": null,
+  "detail": {
+   "why": "Library drag: 1 drag by definition"
+  }
+ },
+ {
+  "job": 3,
+  "name": "Trim",
+  "status": "by definition",
+  "clicks": null,
+  "detail": {
+   "why": "pointer drag: 1 by definition"
+  }
+ }
+]

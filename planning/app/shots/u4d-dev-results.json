@@ -1,0 +1,178 @@
+[
+ {
+  "name": "S1: app starts",
+  "pass": true
+ },
+ {
+  "name": "S1: first-run setup done",
+  "pass": true
+ },
+ {
+  "name": "S1: update offered",
+  "pass": true,
+  "detail": {
+   "state": "available",
+   "version": "1.6.0-preview.1",
+   "name": "Test feed 1.6.0-preview.1",
+   "date": "2026-11-03T12:00:00.000Z",
+   "notes": "Local test release for the save-before-update checks.\nNothing here is a real installer."
+  }
+ },
+ {
+  "name": "S1: about dialog opens",
+  "pass": true
+ },
+ {
+  "name": "S1: downloaded and verified",
+  "pass": true,
+  "detail": "Version 1.6.0-preview.1 is downloaded and verified. Restart to install it."
+ },
+ {
+  "name": "S1: About dialog says Montage Maker will close, install the update and reopen",
+  "pass": true,
+  "detail": "Montage Maker will close, install the update and reopen."
+ },
+ {
+  "name": "S1: in-app notice says it as well, next to Restart & Install Now",
+  "pass": true,
+  "detail": "Version 1.6.0-preview.1 is downloaded and verified. Montage Maker will close, install the update and reopen.\n\nRestart & Install Now\nInstall When I Close Montage Maker\nLater"
+ },
+ {
+  "name": "S1: unsaved change made (never-saved project)",
+  "pass": true
+ },
+ {
+  "name": "S1: save question shown",
+  "pass": true,
+  "detail": "Save your project before updating?\n\nMontage Maker needs to restart to install the update.\n\nSave Project & Update\nCancel\nSave As…\nUpdate Without Saving…"
+ },
+ {
+  "name": "S1: no file before the save",
+  "pass": true
+ },
+ {
+  "name": "S1: Save As used the test-hook path; file exists and reads back as a project",
+  "pass": true,
+  "detail": {
+   "exists": true
+  }
+ },
+ {
+  "name": "S1: install proceeded (Restarting… shown or the app closed)",
+  "pass": true,
+  "detail": {
+   "seen": [],
+   "goneAt": 0
+  }
+ },
+ {
+  "name": "S1: no failure message",
+  "pass": true
+ },
+ {
+  "name": "S2: app starts",
+  "pass": true
+ },
+ {
+  "name": "S2: first-run setup done",
+  "pass": true
+ },
+ {
+  "name": "S2: update offered",
+  "pass": true,
+  "detail": {
+   "state": "available",
+   "version": "1.6.0-preview.1",
+   "name": "Test feed 1.6.0-preview.1",
+   "date": "2026-11-03T12:00:00.000Z",
+   "notes": "Local test release for the save-before-update checks.\nNothing here is a real installer."
+  }
+ },
+ {
+  "name": "S2: about dialog opens",
+  "pass": true
+ },
+ {
+  "name": "S2: downloaded and verified",
+  "pass": true,
+  "detail": "Version 1.6.0-preview.1 is downloaded and verified. Restart to install it."
+ },
+ {
+  "name": "S2: unsaved change made",
+  "pass": true
+ },
+ {
+  "name": "S2: cancelled Save As -> \"The update was not started … cancelled. Nothing was changed.\"",
+  "pass": true,
+  "detail": "The update was not started\n\nThe save was cancelled. Nothing was changed.\n\nOK"
+ },
+ {
+  "name": "S2: no restart: app still running and update still waiting",
+  "pass": true,
+  "detail": {
+   "state": "downloaded"
+  }
+ },
+ {
+  "name": "S2: no project file written",
+  "pass": true
+ },
+ {
+  "name": "S3: app starts",
+  "pass": true
+ },
+ {
+  "name": "S3: first-run setup done",
+  "pass": true
+ },
+ {
+  "name": "S3: update offered",
+  "pass": true,
+  "detail": {
+   "state": "available",
+   "version": "1.6.0-preview.1",
+   "name": "Test feed 1.6.0-preview.1",
+   "date": "2026-11-03T12:00:00.000Z",
+   "notes": "Local test release for the save-before-update checks.\nNothing here is a real installer."
+  }
+ },
+ {
+  "name": "S3: about dialog opens",
+  "pass": true
+ },
+ {
+  "name": "S3: downloaded and verified",
+  "pass": true,
+  "detail": "Version 1.6.0-preview.1 is downloaded and verified. Restart to install it."
+ },
+ {
+  "name": "S3: other profile has unsaved work -> A blocked and says why",
+  "pass": true,
+  "detail": "Not restarting yet\n\nThe update is downloaded and will wait. You can install it later from About and updates, or when you close Montage Maker.\n\nAnother profile has a project with unsaved changes. Switch to that window and save it, then try again.\nInstall Later"
+ },
+ {
+  "name": "S3: other profile has a running job -> A blocked and says why",
+  "pass": true,
+  "detail": "Not restarting yet\n\nThe update is downloaded and will wait. You can install it later from About and updates, or when you close Montage Maker.\n\nA job is running (an export, conversion or enhancement). Wait for it to finish, or pause or cancel it, then try again.\nInstall Later"
+ },
+ {
+  "name": "S3: A still running",
+  "pass": true
+ },
+ {
+  "name": "S3: resolved -> A asks to confirm closing the other window",
+  "pass": true,
+  "detail": "Other Montage Maker windows will close\n\nOne other profile is open. None has unsaved changes or running jobs. Installing closes it too.\n\nRestart & Install Now\nCancel"
+ },
+ {
+  "name": "S3: install proceeded and the other process was asked to close",
+  "pass": true,
+  "detail": {
+   "seen": [
+    "Updating Montage Maker / Checking that it is safe to restart…"
+   ],
+   "gone3": 1,
+   "closedAsked": true
+  }
+ }
+]

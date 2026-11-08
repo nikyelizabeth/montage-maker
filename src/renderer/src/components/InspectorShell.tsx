@@ -1,19 +1,61 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
+  clipTabGroups,
   inspectorRegistry,
   normalizeInspector,
   pickCategory,
+  pickTab,
   resetInspectorView,
   searchEntries,
   SECTION_KEYWORDS,
   togglePin,
+  type InspectorKind,
   type InspectorPrefs
 } from '../../../shared/inspector'
+import { locate, parseRef } from '../../../shared/montage/edit'
+import { displayTitle } from '../../../shared/titles'
+import { useProjectState } from '../store/project'
+import { useSelection } from '../store/selection'
+import { usePreviewState } from '../preview/active'
 import { INSPECTOR_SHOW, type InspectorShowDetail } from '../inspectorBus'
 import { useInspectorKindValue } from '../store/inspectorKind'
 import type { SectionDef } from './montageSections'
+import { Tabs } from '../ui'
 import { Section } from './Section'
 import { InInspector } from './InspectorGroup'
+
+interface Head {
+  name: string
+  proxy: boolean
+  format: string
+  length: string
+  tracks: string
+}
+
+/** Header facts: the selected clip's name (+ proxy state), or the project's format, length and track count. */
+function useInspectorHead(kind: string): Head {
+  const { project } = useProjectState()
+  const sel = useSelection()
+  const prev = usePreviewState()
+  const a = project.arrangement
+  const first = [...sel.keys][0]
+  const hit = kind === 'clip' && first ? locate(a, parseRef(first)) : null
+  const item = hit?.clip.sourceId ? project.media.find((m) => m.id === hit.clip.sourceId) : undefined
+  const dur = prev?.duration ?? 0
+  const m = Math.floor(dur / 60)
+  const s = Math.round(dur - m * 60)
+  const clips = a.scenes.reduce((n, sc) => n + sc.panels.reduce((k, p) => k + (p.mirrorOf === null ? p.clips.length : 0), 0), 0)
+  const audio = project.audio.length
+  const many = sel.keys.size > 1
+  return {
+    name: many && kind === 'clip' ? `${sel.keys.size} clips` : item ? displayTitle(item, hit!.clip) : reg0.kindLabel(kind as InspectorKind),
+    proxy: kind === 'clip' && item?.kind === 'video' && !!prev && prev.preparing.ready > 0,
+    format: `${project.render.resolution.replace('x', ' × ')} · ${project.render.fps} fps`,
+    length: dur > 0 ? `${m}:${String(s).padStart(2, '0')}` : '—',
+    tracks: `${clips} clip${clips === 1 ? '' : 's'} · ${audio} audio`
+  }
+}
+const reg0 = inspectorRegistry
 
 const PINNED = '@pinned'
 const SAVE_DELAY = 300
@@ -32,6 +74,8 @@ interface Props {
   actions?: (d: SectionDef) => React.ReactNode
   /** Opens Preferences (the editor window only). */
   onPreferences?: () => void
+  /** Studio-specific summary card drawn above the search (Combined Studio). */
+  head?: React.ReactNode
 }
 
 /**
@@ -40,9 +84,10 @@ interface Props {
  * Search, pins, open sections, the category and the scroll position are kept per profile and shared by the docked and
  * the detached Inspector, so docking, undocking or changing the selection never loses them.
  */
-export function InspectorShell({ defs, ids, prefs, onPrefs, away, actions, onPreferences }: Props): React.JSX.Element {
+export function InspectorShell({ defs, ids, prefs, onPrefs, away, actions, onPreferences, head: headCard }: Props): React.JSX.Element {
   const kind = useInspectorKindValue()
   const reg = inspectorRegistry
+  const head = useInspectorHead(kind)
   const [local, setLocal] = useState<InspectorPrefs>(() => normalizeInspector(prefs))
   const cur = useRef(local)
   const pending = useRef<InspectorPrefs | null>(null)
@@ -82,21 +127,25 @@ export function InspectorShell({ defs, ids, prefs, onPrefs, away, actions, onPre
   const available = useMemo(() => new Set(ids.filter((i) => defs[i])), [ids, defs])
   const categories = reg.applicable(kind, available)
   const hasPins = local.pins.some((p) => available.has(p))
-  const tabs = hasPins ? [PINNED, ...categories] : categories
-  const category = local.category === PINNED && hasPins ? PINNED : pickCategory(local.category, categories)
+  // A selected clip shows Video / Audio / Colour / Speed / More; other kinds keep one tab per category.
+  const groups = clipTabGroups(kind, categories)
+  const tabKeys = groups ? groups.map((g) => g.id) : categories
+  const tabs = hasPins ? [PINNED, ...tabKeys] : tabKeys
+  const category = local.category === PINNED && hasPins ? PINNED : groups ? pickTab(local.category, groups) : pickCategory(local.category, categories, kind)
 
   const sectionIds = (cat: string): string[] => {
     if (cat === PINNED) return local.pins.filter((p) => available.has(p))
-    return reg.sectionsOf(cat).filter((s) => available.has(s))
+    const cats = groups?.find((g) => g.id === cat)?.categories ?? [cat]
+    return cats.flatMap((c) => reg.sectionsOf(c)).filter((s) => available.has(s))
   }
   const searching = local.search.trim().length > 0
   const shown: SectionDef[] = useMemo(() => {
     if (!searching) return sectionIds(category).map((i) => defs[i]!)
-    const every = [...new Set(categories.flatMap((c) => sectionIds(c)))]
+    const every = [...new Set(tabKeys.flatMap((c) => sectionIds(c)))]
     const entries = every.map((i) => ({ id: i, title: defs[i]!.title, summary: defs[i]!.summary, keywords: SECTION_KEYWORDS[i] }))
     return searchEntries(local.search, entries).map((e) => defs[e.id]!)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searching, local.search, local.pins, category, categories.join('|'), defs, available])
+  }, [searching, local.search, local.pins, category, tabKeys.join('|'), defs, available])
 
   // Scroll: restored when the category changes (or the Inspector is opened), saved while scrolling.
   const body = useRef<HTMLDivElement>(null)
@@ -112,7 +161,7 @@ export function InspectorShell({ defs, ids, prefs, onPrefs, away, actions, onPre
     const on = (e: Event): void => {
       const d = (e as CustomEvent<InspectorShowDetail>).detail
       if (!d || !available.has(d.id)) return
-      const cat = [PINNED, ...categories].find((c) => c !== PINNED && sectionIds(c).includes(d.id)) ?? categories[0]
+      const cat = tabKeys.find((c) => sectionIds(c).includes(d.id)) ?? tabKeys[0]
       d.handled = true
       change((p) => ({ ...p, search: '', category: cat }), true)
     }
@@ -121,16 +170,7 @@ export function InspectorShell({ defs, ids, prefs, onPrefs, away, actions, onPre
   })
 
   const isOpen = (d: SectionDef): boolean => local.open[d.id] ?? d.open.advanced
-  const tabRefs = useRef<(HTMLButtonElement | null)[]>([])
-  const onTabKey = (e: React.KeyboardEvent, i: number): void => {
-    const n = tabs.length
-    const to = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? (i + 1) % n : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? (i + n - 1) % n : e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : -1
-    if (to < 0) return
-    e.preventDefault()
-    tabRefs.current[to]?.focus()
-    change((p) => ({ ...p, category: tabs[to] }))
-  }
-  const label = (c: string): string => (c === PINNED ? '★ Pinned' : reg.labelOf(c))
+  const label = (c: string): string => (c === PINNED ? '★ Pinned' : (groups?.find((g) => g.id === c)?.label ?? reg.labelOf(c)))
   const pinButton = (d: SectionDef): React.JSX.Element => {
     const on = local.pins.includes(d.id)
     return (
@@ -140,10 +180,23 @@ export function InspectorShell({ defs, ids, prefs, onPrefs, away, actions, onPre
     )
   }
 
-  const overview = category === 'general' && !searching
+  const overview = (groups ? category === 'tab-more' : category === 'general') && !searching
+  const none = kind === 'none'
   return (
     <InInspector.Provider value={true}>
     <div className="inspector" data-kind={kind}>
+      {headCard ? (
+        headCard
+      ) : (
+        <div className="inspector-title">
+          <strong className="inspector-name" title={head.name}>{head.name}</strong>
+          {head.proxy && (
+            <span className="proxy-badge" title="This clip plays from a small proxy copy in the preview. The export always reads the original file.">
+              PROXY
+            </span>
+          )}
+        </div>
+      )}
       <div className="inspector-head">
         <input
           type="search"
@@ -165,25 +218,13 @@ export function InspectorShell({ defs, ids, prefs, onPrefs, away, actions, onPre
         </button>
       </div>
       {!searching && (
-        <div className="inspector-tabs" role="tablist" aria-label="Inspector categories">
-          {tabs.map((c, i) => (
-            <button
-              key={c}
-              ref={(el) => {
-                tabRefs.current[i] = el
-              }}
-              role="tab"
-              id={`inspector-tab-${c}`}
-              aria-selected={c === category}
-              tabIndex={c === category ? 0 : -1}
-              className={c === category ? 'active' : ''}
-              onKeyDown={(e) => onTabKey(e, i)}
-              onClick={() => change((p) => ({ ...p, category: c }))}
-            >
-              {label(c)}
-            </button>
-          ))}
-        </div>
+        <Tabs
+          className="inspector-tabs"
+          label="Inspector categories"
+          items={tabs.map((c) => ({ id: c, label: label(c) }))}
+          value={category}
+          onChange={(c) => change((p) => ({ ...p, category: c }))}
+        />
       )}
       <div
         className="inspector-body"
@@ -197,8 +238,20 @@ export function InspectorShell({ defs, ids, prefs, onPrefs, away, actions, onPre
       >
         {overview && (
           <div className="inspector-overview">
-            <strong>{kind === 'none' ? 'Project overview' : `${reg.kindLabel(kind)} overview`}</strong>
-            {kind === 'none' && <p className="muted">Nothing is selected, so this shows the whole project. Select a clip in the timeline to see its properties here.</p>}
+            {none && (
+              <dl className="inspector-summary" aria-label="Project summary">
+                <dt>Format</dt>
+                <dd>{head.format}</dd>
+                <dt>Length</dt>
+                <dd>{head.length}</dd>
+                <dt>Tracks</dt>
+                <dd>{head.tracks}</dd>
+              </dl>
+            )}
+            {none && <p className="muted">Nothing is selected. Select a clip in the timeline to see its properties here.</p>}
+            {!none && <strong>{`${reg.kindLabel(kind)} overview`}</strong>}
+            <details className="inspector-all" open={!none}>
+              <summary>{none ? 'Project' : 'All sections'}</summary>
             <ul>
               {ids
                 .filter((i) => defs[i])
@@ -207,7 +260,7 @@ export function InspectorShell({ defs, ids, prefs, onPrefs, away, actions, onPre
                     <button
                       className="link"
                       onClick={() => {
-                        const cat = categories.find((c) => c !== 'general' && reg.sectionsOf(c).includes(i))
+                        const cat = groups ? tabKeys.find((c) => sectionIds(c).includes(i)) : categories.find((c) => c !== 'general' && reg.sectionsOf(c).includes(i))
                         want.current = i
                         if (cat) change((p) => ({ ...p, category: cat }), true)
                       }}
@@ -218,6 +271,7 @@ export function InspectorShell({ defs, ids, prefs, onPrefs, away, actions, onPre
                   </li>
                 ))}
             </ul>
+            </details>
             {onPreferences && (
               <button onClick={onPreferences} title="Global settings that apply to every project, such as start-up mode and workspace">
                 Preferences…

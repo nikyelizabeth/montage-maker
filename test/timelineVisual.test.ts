@@ -55,6 +55,20 @@ test('40,000 clip instances: planning every row at every zoom stays fast and bou
   assert.ok(ms < 1500, `250 frames took ${ms.toFixed(0)} ms`)
 })
 
+test('30-track fixture: planning one frame stays under 16 ms at every zoom', () => {
+  const all = rows(400, 30)
+  for (const pps of [0.5, 5, 40, 200, 1500]) {
+    let worst = 0
+    for (let s = 0; s < 20; s++) {
+      const t = performance.now()
+      const budget = { left: MAX_TILES_PER_FRAME }
+      for (const r of all) planRow(r, s * 30, s * 30 + 1600 / pps, pps, 76, budget)
+      worst = Math.max(worst, performance.now() - t)
+    }
+    assert.ok(worst < 16, `pps ${pps}: worst frame ${worst.toFixed(2)} ms`)
+  }
+})
+
 test('the thumbnail queue asks for a few at a time and forgets what is out of view', () => {
   const q = new ThumbQueue(2, 5)
   q.beginFrame()

@@ -37,7 +37,7 @@ export function MarkersPanel({ markers, editable, onClose, onNote }: Props): Rea
     <div
       role="dialog"
       aria-label="Markers"
-      style={{ position: 'fixed', right: 16, bottom: 16, width: 380, maxHeight: '60vh', display: 'flex', flexDirection: 'column', background: 'var(--panel)', border: '1px solid var(--border)', borderRadius: 8, boxShadow: '0 8px 30px rgba(0,0,0,.5)', zIndex: 60, color: 'var(--text)' }}
+      style={{ position: 'fixed', right: 16, bottom: 16, width: 380, maxHeight: '60vh', display: 'flex', flexDirection: 'column', background: 'var(--panel)', border: '1px solid var(--border)', borderRadius: 'var(--radius-lg)', boxShadow: 'var(--shadow-3)', zIndex: 60, color: 'var(--text)' }}
     >
       <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '8px 10px', borderBottom: '1px solid var(--border)' }}>
         <strong style={{ flex: 1 }}>Markers ({list.length})</strong>
@@ -117,7 +117,7 @@ export function MarkersPanel({ markers, editable, onClose, onNote }: Props): Rea
         <button style={btn} disabled={!list.length} onClick={() => void save('txt')}>
           Export text…
         </button>
-        <span style={{ flex: 1, color: 'var(--muted)', fontSize: 11, alignSelf: 'center', textAlign: 'right' }}>Also written as chapters when you export</span>
+        <span style={{ flex: 1, color: 'var(--muted)', fontSize: 'var(--font-xs)', alignSelf: 'center', textAlign: 'right' }}>Also written as chapters when you export</span>
       </div>
     </div>
   )

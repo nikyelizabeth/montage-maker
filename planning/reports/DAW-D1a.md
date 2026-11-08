@@ -1,0 +1,7 @@
+Task: DAW-D1a
+Result: done
+Changes: negotiated protocol6 short-message batch/status/test observer; matching TS/native strict schema and caps; real callback/null clock dispatch through fixed SPSC handoff and bounded observer; no production consumer falsely exposed. Old clients remain negotiated/gated. Documented cancellation/all-notes-off prerequisite before production output.
+Commits: cb95b37 - 1.6.7 MIDI: DAW-D1a wire protocol6 to bounded callback handoff (Codex).
+Checks: typecheck/full native build/build pass; full npm test2182 passed/1 skipped; native40/40 plus recording14/14; focused protocol/queue11/11 and real callback test pass. Initial native rerun failed only stale protocol5 assertions; updated explicit highest-version expectations and reran all native tests green. No semantic assertions weakened. C++ allocation test covers handoff.
+Codex decision: normal builds refuse enqueue until a real instrument/output consumer exists. Test-hooks observer proves actual sample offsets and bounded publication without claiming audible playback. Stored SysEx/UMP are not sent on this short-event wire; unsupported types refused. D2/D8 must add cancel/generation and emergency all-notes-off before enabling production output; D3 must treat overflow as recoverable capture stop. No new renderer IPC or disk writes.
+In-app checks: none (no visible controls changed). Real native service tests cover callback0/255/256 boundaries, lower-version refusal, hostile messages and1024 retained identities under overflow. Hardware MIDI/macOS/Linux unverified.

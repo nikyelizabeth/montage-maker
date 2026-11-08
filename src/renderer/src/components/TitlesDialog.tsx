@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Dialog } from '../ui/Dialog'
 import type { AudioTrack, MediaItem } from '../../../shared/types'
 
 /** At most this many rows; more can be titled later from the library. */
@@ -28,9 +29,20 @@ export function TitlesDialog({ media, audio, onApply, onClose }: Props): React.J
     onClose()
   }
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal titles-dialog" onClick={(e) => e.stopPropagation()}>
-        <h2>Titles for the added files</h2>
+    <Dialog
+      title="Titles for the added files"
+      onClose={onClose}
+      actions={
+        <>
+          <button title="Close without adding titles; the file names keep showing" onClick={onClose}>
+            Skip
+          </button>
+          <button className="primary" title="Show the titles typed above instead of the file names (Enter in a row does the same)" onClick={apply}>
+            Save titles
+          </button>
+        </>
+      }
+    >
         <p className="muted">Give any of them a title to show instead of the file name. Leave the rest empty. The files keep their names; titles can be changed later in the library, the music list, or by right-clicking on the timeline.</p>
         <div className="titles-list">
           {shown.map((r) => (
@@ -42,21 +54,11 @@ export function TitlesDialog({ media, audio, onApply, onClose }: Props): React.J
                 placeholder={r.item.name}
                 title={`${r.item.path}\nLeave empty to keep showing the file name. The file itself is never renamed.`}
                 onChange={(e) => setText((t) => ({ ...t, [r.item.id]: e.target.value }))}
-                onKeyDown={(e) => e.key === 'Enter' && apply()}
               />
             </label>
           ))}
         </div>
         {rows.length > shown.length && <p className="muted small">And {(rows.length - shown.length).toLocaleString()} more; title them from the library later.</p>}
-        <div className="modal-actions">
-          <button title="Close without adding titles; the file names keep showing" onClick={onClose}>
-            Skip
-          </button>
-          <button className="primary" title="Show the titles typed above instead of the file names (Enter in a row does the same)" onClick={apply}>
-            Save titles
-          </button>
-        </div>
-      </div>
-    </div>
+    </Dialog>
   )
 }

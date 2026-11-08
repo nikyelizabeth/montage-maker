@@ -1,0 +1,2 @@
+
+DAW addendum (owner 03:40): the DAW ships in 1.6.5-1.6.9 before this release. Implement these old audio features (A1-A4, K7, K8, ElevenLabs) on the shared DAW audio services and mixer where they exist; no second audio stack. Keep every original acceptance line.

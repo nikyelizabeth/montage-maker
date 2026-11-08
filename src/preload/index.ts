@@ -7,11 +7,13 @@ import type { AssistantGuidedResult, AssistantStatus, AssistantSuggestResult, Mo
 import { contextBridge, ipcRenderer, webFrame, webUtils } from 'electron'
 import type { FolderCheck } from '../shared/setup'
 import type { WindowInfo, WindowState } from '../shared/chrome'
+import type { SystemStats } from '../shared/statusStrip'
 import type { Appearance } from '../shared/appearance'
 import type { PlayerProbe, PlayerTracks } from '../shared/player'
 import type { PlayerActionRequest, PlayerActionResult } from '../shared/playerActions'
 import type { Profile } from '../shared/profile'
 import type { ProfileOp, ProfileRow } from '../shared/profileAdmin'
+import type { ChooserTile } from '../shared/loginChooser'
 import type { ProfilePrivacyInfo } from '../shared/privacy'
 import type { AccountSettings, AddAccountMode } from '../shared/accounts'
 import type { Intent, IntentResult } from '../shared/intents'
@@ -119,6 +121,10 @@ const api = {
     /** Asks where to save the previewed report as a .zip; null if cancelled. */
     bundleSave: (): Promise<string | null> => ipcRenderer.invoke('diagnostics:bundleSave')
   },
+  /** CPU ticks and free disk bytes for the shared status strip (numbers only). */
+  system: {
+    stats: (): Promise<SystemStats> => ipcRenderer.invoke('system:stats')
+  },
   /** The editor window's chrome:static facts, fullscreen toggle (F11 / Exit fullscreen) and state changes. */
   window: {
     info: (): Promise<WindowInfo> => ipcRenderer.invoke('window:info'),
@@ -144,7 +150,7 @@ const api = {
   recoverSession: (recoveryKey: string, next: string): Promise<SessionData | LockedSession | { error: string } | null> =>
     ipcRenderer.invoke('session:recover', recoveryKey, next),
 
-  pickFiles: (kind: 'media' | 'audio'): Promise<string[]> => ipcRenderer.invoke('media:pickFiles', kind),
+  pickFiles: (kind: 'media' | 'audio' | 'sampleRelink'): Promise<string[]> => ipcRenderer.invoke('media:pickFiles', kind),
   pickFolder: (): Promise<string[]> => ipcRenderer.invoke('media:pickFolder'),
   startScan: (paths: string[], recursive: boolean): Promise<number> => ipcRenderer.invoke('scan:start', paths, recursive),
   cancelScan: (scanId: number): Promise<void> => ipcRenderer.invoke('scan:cancel', scanId),
@@ -225,6 +231,11 @@ const api = {
     /** Reads overlay files (size, length, transparency). */
     overlayFiles: (paths: string[]): Promise<{ items: MediaItem[]; failed: string[] }> => ipcRenderer.invoke('layers:probe', paths),
     onProxy: (cb: (r: ProxyResult) => void): (() => void) => listen('preview:proxy', cb)
+  },
+  sampler: {
+    openPatch: (): Promise<{ name: string; dir: string; sfz: boolean; text: string } | { error: string } | null> => ipcRenderer.invoke('sampler:openPatch'),
+    resolveSample: (dir: string, sample: string): Promise<string | null> => ipcRenderer.invoke('sampler:resolveSample', dir, sample),
+    savePatch: (suggested: string, text: string): Promise<{ ok: true; name: string } | null> => ipcRenderer.invoke('sampler:savePatch', suggested, text)
   },
   text: {
     /** Asks for font files; returns their paths. */
@@ -395,6 +406,8 @@ const api = {
   profiles: {
     list: (): Promise<{ available: boolean; rows: ProfileRow[]; hasLock: boolean; hidden?: boolean; accounts: AccountSettings | null }> => ipcRenderer.invoke('profiles:list'),
     accountInfo: (): Promise<{ mode: AddAccountMode }> => ipcRenderer.invoke('profiles:accountInfo'),
+    chooser: (): Promise<{ self: string | null; tiles: ChooserTile[] }> => ipcRenderer.invoke('profiles:chooser'),
+    switchFromLock: (): Promise<{ ok: true } | { ok: false; error: string }> => ipcRenderer.invoke('profiles:switchFromLock'),
     setAccountSettings: (patch: Partial<AccountSettings>, auth: string): Promise<ProfileOp<{ settings: AccountSettings }>> => ipcRenderer.invoke('profiles:setAccountSettings', patch, auth),
     selfSignup: (name: string): Promise<ProfileOp<{ id: string }>> => ipcRenderer.invoke('profiles:selfSignup', name),
     create: (input: { displayName: string; username?: string; parent?: string }, auth: string): Promise<ProfileOp<{ id: string; location: string }>> =>
@@ -468,6 +481,14 @@ const api = {
     /** Analyse protected items too (into their own encrypted index, while unlocked). */
     setIndexProtected: (on: boolean): Promise<void> => ipcRenderer.invoke('library:indexSetProtected', on),
     setSmart: (on: boolean): Promise<void> => ipcRenderer.invoke('library:indexSetSmart', on),
+    /** Sample pack indexing: main opens the folder dialog and reads only pack.json. */
+    packIndexStart: (): Promise<{ jobId: number } | { canceled: true } | { busy: true }> => ipcRenderer.invoke('library:packIndexStart'),
+    packIndexCancel: (jobId: number): Promise<boolean> => ipcRenderer.invoke('library:packIndexCancel', jobId),
+    onPackIndexDone: (cb: (d: { jobId: number; state: 'done' | 'cancelled' | 'failed'; index?: { name: string; fileCount: number; totalBytes: number; licence: string | null }; reason?: string }) => void): (() => void) =>
+      listen('library:packIndexDone', cb),
+    /** Loop analysis for one item (DAW-D13c3): the stored loop (no decode), or run the finder now. */
+    loopStored: (id: string): Promise<{ loop: { startSample: number; endSample: number; score: number }; sampleRate: number } | null> => ipcRenderer.invoke('library:loopStored', id),
+    loopFind: (id: string): Promise<{ ok: true; loop: { startSample: number; endSample: number; score: number } | null; sampleRate: number } | { ok: false; error: string }> => ipcRenderer.invoke('library:loopFind', id),
     indexStatus: (): Promise<{ enabled: boolean; indexProtected: boolean; done: number; waiting: number }> => ipcRenderer.invoke('library:indexStatus'),
     analyseNow: (ids: string[]): Promise<void> => ipcRenderer.invoke('library:indexAnalyseNow', ids),
     clearAnalysis: (): Promise<void> => ipcRenderer.invoke('library:indexClear'),
@@ -622,7 +643,8 @@ const api = {
       disconnectInputs: (): Promise<unknown> => ipcRenderer.invoke('audio:midi:disconnectInputs'),
       inputState: (): Promise<unknown> => ipcRenderer.invoke('audio:midi:inputState'),
       /** Isolated test hook only; never injects into a real hardware input. */
-      debugInput: (messages: number[][]): Promise<unknown> => ipcRenderer.invoke('audio:midi:debugInput', messages)
+      debugInput: (messages: number[][]): Promise<unknown> => ipcRenderer.invoke('audio:midi:debugInput', messages),
+      screenNote: (events: unknown[]): Promise<unknown> => ipcRenderer.invoke('audio:midi:screenNote', events)
     },
     backends: (): Promise<unknown> => ipcRenderer.invoke('audio:backends'),
     devices: (backend: string, refresh?: boolean): Promise<unknown> => ipcRenderer.invoke('audio:devices', backend, refresh === true),
@@ -636,6 +658,11 @@ const api = {
     /** Test hook (null reply unless the main process runs with the test hooks). */
     /** Saved device choice only (reads the file; never starts the engine). */
     savedPrefs: (): Promise<unknown> => ipcRenderer.invoke('audio:savedPrefs'),
+    /** "Use low-latency buffer while recording" setting ({ enabled, frames }); junk is refused, never stored. */
+    recPresetGet: (): Promise<unknown> => ipcRenderer.invoke('audio:recPreset:get'),
+    srcQualityGet: (): Promise<unknown> => ipcRenderer.invoke('audio:srcQuality:get'),
+    srcQualitySet: (quality: string): Promise<unknown> => ipcRenderer.invoke('audio:srcQuality:set', quality),
+    recPresetSet: (preset: { enabled: boolean; frames: number }): Promise<unknown> => ipcRenderer.invoke('audio:recPreset:set', preset),
     debugUnplug: (plugged: boolean): Promise<unknown> => ipcRenderer.invoke('audio:debugUnplug', plugged),
     /** Test hooks only: manual null clock with a test input of `channels` channels / advance it by `frames`. */
     debugNull: (channels: number): Promise<unknown> => ipcRenderer.invoke('audio:debugNull', channels),
@@ -644,7 +671,7 @@ const api = {
     onMeters: (cb: (m: unknown) => void): (() => void) => listen('audio:meters', cb),
     /** Playback (DAW-B7d2). References only; replies are `{ ok, ... }`. */
     playback: {
-      sync: (section: unknown, refs: Record<string, string>): Promise<unknown> => ipcRenderer.invoke('audio:playback:sync', section, refs),
+      sync: (section: unknown, refs: Record<string, string>, metronome?: { clicks: [number, number][]; clickGain?: number }): Promise<unknown> => ipcRenderer.invoke('audio:playback:sync', section, refs, metronome),
       importRefs: (req: { refs: string[]; playhead: number; sampleRate: number }): Promise<unknown> => ipcRenderer.invoke('audio:playback:import', req),
       peaks: (ref: string, mediaId: string, channels: number, sampleRate: number): Promise<unknown> => ipcRenderer.invoke('audio:playback:peaks', ref, mediaId, channels, sampleRate),
       transport: (action: unknown): Promise<unknown> => ipcRenderer.invoke('audio:transport', action),
@@ -672,13 +699,21 @@ const api = {
       /** DAW-C9: a take was stopped by lock, logout or device disconnect. `{ reason, message }`; the audio is kept as a recoverable take. */
       onNotice: (cb: (n: unknown) => void): (() => void) => listen('audio:rec:notice', cb)
     },
+    /** MU-7b chromatic tuner: analysis of input channel 0, never monitored or stored. `read` replies `{ ok, reading: { pitch, level, sampleRate, frames } }`. */
+    tuner: {
+      start: (): Promise<unknown> => ipcRenderer.invoke('audio:tuner:start'),
+      stop: (): Promise<unknown> => ipcRenderer.invoke('audio:tuner:stop'),
+      read: (): Promise<unknown> => ipcRenderer.invoke('audio:tuner:read')
+    },
     /** Offline WAV render (DAW-B8): a job in the Jobs list. Main asks for the file (save dialog). Reply `{ ok, id, file }`, `{ ok: false, cancelled: true }` or `{ ok: false, error }`. */
     render: {
       start: (section: unknown, refs: Record<string, string>, request: unknown): Promise<unknown> => ipcRenderer.invoke('audio:render:start', section, refs, request)
     },
     /** DAW-D9: freeze / bounce an instrument track into new audio. Reply `{ ok, made, bytes }` or `{ ok: false, error }`; the window applies `derivedCommands` (one undo). */
     derive: {
-      instrumentBounce: (section: unknown, trackId: string, freeze: boolean): Promise<unknown> => ipcRenderer.invoke('audio:derive:instrumentBounce', section, trackId, freeze)
+      instrumentBounce: (section: unknown, trackId: string, freeze: boolean): Promise<unknown> => ipcRenderer.invoke('audio:derive:instrumentBounce', section, trackId, freeze),
+      /** DAW-CARRY-4: reverse / consolidate / bounce audio clips into new audio. Reply `{ ok, made, bytes }` or `{ ok: false, error }`. */
+      clips: (section: unknown, op: 'reverse' | 'consolidate' | 'bounce', clipIds: string[], refs: Record<string, string>): Promise<unknown> => ipcRenderer.invoke('audio:derive:clips', section, op, clipIds, refs)
     }
   },
 

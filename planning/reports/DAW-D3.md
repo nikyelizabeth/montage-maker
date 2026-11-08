@@ -1,0 +1,8 @@
+Task: DAW-D3
+Result: partial
+Creator journeys: J1/J3 recording stage remains partial; no MIDI recording UI or sound feature enabled.
+Changes: pure immutable single-pass MIDI take conversion with canonical sample/tick mapping, FIFO per-device/channel/pitch pairs, velocity-zero offs, controller/sustain/chase, explicit interruption closure, bounded SysEx/core parsing and whole-result refusal; existing music command integration. Spec/feature matrix/map updated. Full original acceptance saved; durable journal/controller/UI remainder3413a beforeD4.
+Commits: 1.6.7 MIDI: DAW-D3 deterministic take conversion checkpoint (Codex), a355383.
+Checks: focused MIDI/timebase/clock/model44/44; new converter11/11; typecheck/build passed; full JS2203passed/1skip/0failed40678.9506ms; map current; boundary947files/2existing warnings/7components/0unresolved; no new boundary findings. Initial typecheck found an assertion-message overload in new test, corrected before commit. No native/protocol/RT path changed; no in-app recording claim.
+Codex decision: repeated same-pitch MIDI1 pairs FIFO; physical key lengths plus CC64 sustain; held pre-punch note rearticulates at boundary with recorded sample provenance. Minimum one tick for sub-tick notes within bounds. Loop/locate passes must be explicitly split; no silent sorting. Unsupported native SysEx remains unsupported despite offline model conversion. Interrupted raw captures must remain recoverable and cannot be labelled clean.
+Next: DAW-D3a crash-safe encrypted journal and capture controller, split further if needed; controls stay unavailable until production path and help/harness genuinely work.

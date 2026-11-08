@@ -1,0 +1,242 @@
+[
+  {
+    "file": "4105-PQ8-refresh.md",
+    "id": "PQ8-refresh",
+    "coverage": "PQ-8 MT-6",
+    "depends": "QA-1.6.16"
+  },
+  {
+    "file": "4106-CC1-readiness.md",
+    "id": "CC1-readiness",
+    "coverage": "CC-1 E05 I06",
+    "depends": "PQ8-refresh; PLAN-capture-prototype complete; G-CAPTURE owner record for adoption"
+  },
+  {
+    "file": "4107-CC1-source-contract.md",
+    "id": "CC1-source-contract",
+    "coverage": "CC-1 Live prerequisites",
+    "depends": "CC1-readiness; 1.6.13 D04/D05"
+  },
+  {
+    "file": "4108-F06-admission.md",
+    "id": "F06-admission",
+    "coverage": "F06 G9-CAP-4",
+    "depends": "CC1-source-contract; 1.6.13 F03/F06"
+  },
+  {
+    "file": "4109-UX7-navigation.md",
+    "id": "UX7-navigation",
+    "coverage": "UX-6 UX-7",
+    "depends": "CC1-source-contract; 1.6.12 UX2/UX3; 1.6.13 command search; 1.6.16 foundations"
+  },
+  {
+    "file": "4110-CC2-crop-model.md",
+    "id": "CC2-crop-model",
+    "coverage": "CC-2",
+    "depends": "CC1-source-contract; 1.6.16 SA1/SA4"
+  },
+  {
+    "file": "4111-CC2-crop-editor.md",
+    "id": "CC2-crop-editor",
+    "coverage": "CC-2",
+    "depends": "CC2-crop-model; UX7-navigation"
+  },
+  {
+    "file": "4112-CC3-exact-frame.md",
+    "id": "CC3-exact-frame",
+    "coverage": "CC-3 I04",
+    "depends": "CC2-crop-model; 1.6.14 I04 E03/E06"
+  },
+  {
+    "file": "4113-CC3-frame-sequence.md",
+    "id": "CC3-frame-sequence",
+    "coverage": "CC-3 MP-4",
+    "depends": "CC3-exact-frame; CC2-crop-editor"
+  },
+  {
+    "file": "4114-CC4-screen-grants.md",
+    "id": "CC4-screen-grants",
+    "coverage": "CC-4 CC-6",
+    "depends": "CC1-source-contract; F06-admission"
+  },
+  {
+    "file": "4115-CC4-region-ui.md",
+    "id": "CC4-region-ui",
+    "coverage": "CC-4",
+    "depends": "CC4-screen-grants; CC2-crop-editor"
+  },
+  {
+    "file": "4116-CC4-save-clipboard.md",
+    "id": "CC4-save-clipboard",
+    "coverage": "CC-4 CC-6",
+    "depends": "CC4-region-ui; CC3-exact-frame"
+  },
+  {
+    "file": "4117-LC-writer-integrate.md",
+    "id": "LC-writer-integrate",
+    "coverage": "LC-2 LC-3 EG-1 I06",
+    "depends": "CC1-readiness; F06-admission; E05 crash-safe writer evidence; scoped G-CAPTURE approval for I06"
+  },
+  {
+    "file": "4118-LC-encrypted-writer.md",
+    "id": "LC-encrypted-writer",
+    "coverage": "LC-5 CC-6 EG-1",
+    "depends": "LC-writer-integrate; CC4-screen-grants"
+  },
+  {
+    "file": "4119-LC-recovery.md",
+    "id": "LC-recovery",
+    "coverage": "LC-3 EG-1 RH-1",
+    "depends": "LC-encrypted-writer"
+  },
+  {
+    "file": "4120-LC-start-stop.md",
+    "id": "LC-start-stop",
+    "coverage": "LC-1 LC-2 CC-5",
+    "depends": "LC-recovery; UX7-navigation; CC4-screen-grants"
+  },
+  {
+    "file": "4121-LC-browser-stream.md",
+    "id": "LC-browser-stream",
+    "coverage": "LC-1 LC-4 CC-5 RH-2",
+    "depends": "LC-start-stop; CC4-screen-grants"
+  },
+  {
+    "file": "4122-CP2-audio-grants.md",
+    "id": "CP2-audio-grants",
+    "coverage": "CP-2 CC-5",
+    "depends": "LC-start-stop; F06-admission; 1.6.12 combined timing"
+  },
+  {
+    "file": "4123-CP2-sync-tracks.md",
+    "id": "CP2-sync-tracks",
+    "coverage": "CP-2 EG-1",
+    "depends": "CP2-audio-grants; LC-encrypted-writer"
+  },
+  {
+    "file": "4124-LC-destinations-player.md",
+    "id": "LC-destinations-player",
+    "coverage": "LC-5 MP-4 CP-2",
+    "depends": "CP2-sync-tracks; LC-browser-stream; 1.6.12 CX5/SA4"
+  },
+  {
+    "file": "4125-CP3-markers.md",
+    "id": "CP3-markers",
+    "coverage": "CP-3",
+    "depends": "LC-destinations-player; 1.6.16 SW10"
+  },
+  {
+    "file": "4126-CP3-buffer.md",
+    "id": "CP3-buffer",
+    "coverage": "CP-3",
+    "depends": "CP3-markers; LC-encrypted-writer; F06-admission"
+  },
+  {
+    "file": "4127-CP9-profiles.md",
+    "id": "CP9-profiles",
+    "coverage": "CP-9",
+    "depends": "CP3-buffer; 1.6.15 CX4; PQ2 foundation"
+  },
+  {
+    "file": "4128-G9-quick-trim.md",
+    "id": "G9-quick-trim",
+    "coverage": "G9-CAP-1",
+    "depends": "LC-destinations-player; CP3-markers"
+  },
+  {
+    "file": "4129-G9-macos.md",
+    "id": "G9-macos",
+    "coverage": "G9-CAP-3",
+    "depends": "LC-destinations-player; CC1-readiness; scoped G-CAPTURE approval if adopting native"
+  },
+  {
+    "file": "4130-G9-linux.md",
+    "id": "G9-linux",
+    "coverage": "G9-CAP-3",
+    "depends": "LC-destinations-player; CC1-readiness; scoped G-CAPTURE approval if adopting native"
+  },
+  {
+    "file": "4131-CC6-privacy-gate.md",
+    "id": "CC6-privacy-gate",
+    "coverage": "CC-6 LC-6 D-005",
+    "depends": "LC-destinations-player; CP3-buffer; CP9-profiles; G9-macos; G9-linux"
+  },
+  {
+    "file": "4132-SW7-hardware.md",
+    "id": "SW7-hardware",
+    "coverage": "SW-7",
+    "depends": "F06-admission; CP2-audio-grants; 1.6.13 F03; PQ1"
+  },
+  {
+    "file": "4133-T03-torture.md",
+    "id": "T03-torture",
+    "coverage": "T03 LC-6 RH-1 EG-1",
+    "depends": "CC6-privacy-gate; G9-quick-trim; SW7-hardware"
+  },
+  {
+    "file": "4134-G9-4K60-budget.md",
+    "id": "G9-4K60-budget",
+    "coverage": "G9-CAP-4 QB PQ-9 UX-9",
+    "depends": "T03-torture; F06-admission"
+  },
+  {
+    "file": "4135-MT-debt-flags.md",
+    "id": "MT-debt-flags",
+    "coverage": "MT-1 MT-3 MT-4 D-005",
+    "depends": "T03-torture"
+  },
+  {
+    "file": "4136-PQ4-onboarding.md",
+    "id": "PQ4-onboarding",
+    "coverage": "PQ-4 HD-1 HD-3 HD-4",
+    "depends": "G9-quick-trim; CP9-profiles; SW7-hardware"
+  },
+  {
+    "file": "4137-PQ3-i18n.md",
+    "id": "PQ3-i18n",
+    "coverage": "PQ-3 UX-10",
+    "depends": "PQ4-onboarding"
+  },
+  {
+    "file": "4138-PQ7-demo.md",
+    "id": "PQ7-demo",
+    "coverage": "PQ-7",
+    "depends": "PQ4-onboarding; CP2-sync-tracks; CP3-markers; G9-quick-trim"
+  },
+  {
+    "file": "4139-HD2-tutorials.md",
+    "id": "HD2-tutorials",
+    "coverage": "HD-2 WJ-1..5",
+    "depends": "PQ7-demo; PQ3-i18n; T03-torture"
+  },
+  {
+    "file": "4140-capture-closeout.md",
+    "id": "capture-closeout",
+    "coverage": "CC-1..6 LC-1..6 CP-2 CP-3 CP-9 G9-CAP-1/3/4 MP-4 SW-7",
+    "depends": "HD2-tutorials; G9-4K60-budget; MT-debt-flags"
+  },
+  {
+    "file": "4145-REVIEW-1.6.17.md",
+    "id": "REVIEW-1.6.17",
+    "coverage": "release gate",
+    "depends": "all 4105-4140 implementation reports/commits"
+  },
+  {
+    "file": "4147-QA-1.6.17.md",
+    "id": "QA-1.6.17",
+    "coverage": "release gate",
+    "depends": "REVIEW-1.6.17 done; all implementation reports done; scoped owner adoption gates recorded"
+  },
+  {
+    "file": "4148-prep-1.6.17.md",
+    "id": "prep-1.6.17",
+    "coverage": "release gate",
+    "depends": "QA-1.6.17 Result done; no critical/high; eligible platform artifacts verified"
+  },
+  {
+    "file": "4149-R-release-1.6.17.md",
+    "id": "R-release-1.6.17",
+    "coverage": "release gate",
+    "depends": "prep-1.6.17 done; QA-1.6.17 Result done"
+  }
+]

@@ -8,7 +8,20 @@ import { GROUP_ORDER, isRowDensity, type GroupId, type RowDensity } from './time
 
 export const LABEL_W_MIN = 46
 export const LABEL_W_MAX = 240
-export const LABEL_W_DEFAULT = 76
+export const LABEL_W_DEFAULT = 150
+/** Combined Studio default label column; a width the person set (anything but the plain default) wins. */
+export const LABEL_W_COMBINED_DEFAULT = 200
+export const combinedLabelW = (w: number): number => {
+  const c = clampLabelW(w)
+  return c === LABEL_W_DEFAULT ? LABEL_W_COMBINED_DEFAULT : c
+}
+/**
+ * Combined Studio video-lane wording (display only; the real group/panel names stay in tooltips).
+ * An unnamed panel is "Main" (row 0) or "B-roll" / "B-roll 2" ...; a panel the person named keeps its own label.
+ */
+export const combinedPanelName = (row: number, customName: string | undefined, fallback: string): string =>
+  customName && customName.trim() ? fallback : row <= 0 ? 'Main' : row === 1 ? 'B-roll' : `B-roll ${row}`
+export const combinedGroupName = (real: string): string => (real === 'Text' ? 'Titles / Captions' : real)
 /** Row-height step bounds (a 1.25 factor per step; fractions come from dragging). */
 export const ROW_STEP_MIN = -8
 export const ROW_STEP_MAX = 8

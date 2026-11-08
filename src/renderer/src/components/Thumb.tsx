@@ -88,7 +88,7 @@ const ThumbImage = memo(function ThumbImage({ file, kind, missing, hdr }: { file
   }, [file, ck, missing, locks])
   if (missing) return <div className="thumb-placeholder missing">missing</div>
   return src ? (
-    <img src={src} decoding="async" draggable={false} />
+    <img src={src} alt="" decoding="async" draggable={false} />
   ) : (
     // A protected item without a picture is almost always in a locked folder.
     <div className="thumb-placeholder" title={src === null && isProtectedPath(file) ? 'Protected item (locked or no picture yet)' : undefined}>
@@ -161,7 +161,7 @@ function HoverPreview({ file, kind, hdr, children }: { file: string; kind: Media
         (source.as === 'video' ? (
           <video ref={video} className="hover-media" src={source.url} muted loop autoPlay playsInline disablePictureInPicture onPlaying={() => setPhase('playing')} onError={failed} />
         ) : (
-          <img className="hover-media" src={source.url} draggable={false} onLoad={() => setPhase('playing')} onError={failed} />
+          <img className="hover-media" alt="" src={source.url} draggable={false} onLoad={() => setPhase('playing')} onError={failed} />
         ))}
       <div className="hover-controls" onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
         <button
@@ -206,7 +206,7 @@ function FullPreview({ source, onClose }: { source: NonNullable<HoverSource>; on
       onDoubleClick={(e) => e.stopPropagation()}
       onKeyDown={(e) => e.key === 'Escape' && onClose()}>
       <div className="modal full-preview" role="dialog" aria-modal="true" aria-label="Full preview">
-        {source.as === 'video' ? <video ref={v} src={source.url} controls autoPlay muted /> : <img src={source.url} />}
+        {source.as === 'video' ? <video ref={v} src={source.url} controls autoPlay muted /> : <img src={source.url} alt="" />}
         <div className="modal-actions">
           <button autoFocus onClick={onClose}>Close</button>
         </div>

@@ -492,6 +492,8 @@ export interface UiPrefs {
   advanced: ModeLayout
   /** Most recently opened or saved project files, newest first. */
   recent: string[]
+  /** Studio and time of the last save/open per recent file (Home cards). Missing = Video, unknown time. */
+  recentMeta?: Record<string, { kind: 'video' | 'music' | 'combined'; at: number }>
   /** Listening volume of the preview (dB). Never part of a project or an export. */
   monitor?: { db: number; mute: boolean }
   /** How the Library tab was last shown. */
@@ -517,7 +519,7 @@ export interface UiPrefs {
   /** Contextual toolbar: optional tools the user switched off (unset: the defaults of the mode). */
   toolbar?: { hidden: string[] }
   /** Window & Workspace: how the editor window opens (profile-owned, like the other preferences). */
-  window?: { startup: 'last' | 'fullscreen' | 'maximized' | 'windowed'; autoPlace?: boolean; restoreHidden?: boolean }
+  window?: { startup: 'last' | 'fullscreen' | 'maximized' | 'windowed'; autoPlace?: boolean; restoreHidden?: boolean; restoreFullscreen?: boolean }
   /** What the app shows at launch (SH-1; unset: restore the last session, as before). Profile-owned. */
   launch?: StartupPref
   /** The workspace view (Video / Music / Combined Studio) the profile's main window was last in (SH-1b). A view only; never part of a project. Unset: video. */
@@ -551,11 +553,14 @@ export const DEFAULT_MODE_LAYOUT: ModeLayout = {
   hidden: { left: false, right: false, bottom: false }
 }
 
+/** Advanced layout per the VideoEditor board (1440x900): Library 300, Properties 340, timeline about 42 % of the height. */
+export const DEFAULT_ADVANCED_LAYOUT: ModeLayout = { ...DEFAULT_MODE_LAYOUT, left: 300, right: 340, bottom: 360 }
+
 export const DEFAULT_UI: UiPrefs = {
   mode: 'quick',
   startMode: 'last',
   quick: DEFAULT_MODE_LAYOUT,
-  advanced: DEFAULT_MODE_LAYOUT,
+  advanced: DEFAULT_ADVANCED_LAYOUT,
   recent: []
 }
 

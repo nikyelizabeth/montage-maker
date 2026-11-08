@@ -1,0 +1,553 @@
+[
+ {
+  "name": "fresh instance + first-run steps",
+  "pass": true,
+  "detail": [
+   "Finish later",
+   "Continue"
+  ]
+ },
+ {
+  "name": "window is 1280x720 (content area about 1280 wide)",
+  "pass": true,
+  "detail": [
+   1280,
+   720
+  ]
+ },
+ {
+  "name": "Z0: before, Preview vs export",
+  "pass": true,
+  "detail": {
+   "z0": [
+    null,
+    null
+   ],
+   "t": 1.0166666666666666,
+   "mean": 0.867,
+   "max": 19,
+   "over8": 684
+  }
+ },
+ {
+  "name": "Z1: right-click panel 1 > Arrange > Bring forward changes the stacking",
+  "pass": true,
+  "detail": {
+   "r": null,
+   "z0": [
+    null,
+    null
+   ],
+   "z1": [
+    1,
+    0
+   ]
+  }
+ },
+ {
+  "name": "Z1: Preview vs export in the overlap (panel 1 now in front)",
+  "pass": true,
+  "detail": {
+   "t": 1.0166666666666666,
+   "mean": 0.996,
+   "max": 1,
+   "over8": 0
+  }
+ },
+ {
+  "name": "Z1: overlap centre shows panel 1 picture in export and Preview",
+  "pass": true,
+  "detail": {
+   "exportPx": [
+    18,
+    232,
+    117
+   ],
+   "previewPx": [
+    19,
+    233,
+    118
+   ]
+  }
+ },
+ {
+  "name": "Z2: undo puts the order back",
+  "pass": true,
+  "detail": {
+   "z2": [
+    null,
+    null
+   ]
+  }
+ },
+ {
+  "name": "Z3: redo restores Bring forward",
+  "pass": true,
+  "detail": {
+   "z3": [
+    1,
+    0
+   ]
+  }
+ },
+ {
+  "name": "Z3b: Send backward on panel 2 is refused (it is already at the back)",
+  "pass": true,
+  "detail": {
+   "r": "disabled: Send backward"
+  }
+ },
+ {
+  "name": "Z4: Send backward on panel 1 (menu click) swaps the order back",
+  "pass": true,
+  "detail": {
+   "r": null,
+   "z3": [
+    1,
+    0
+   ],
+   "z4": [
+    null,
+    null
+   ]
+  }
+ },
+ {
+  "name": "Z4: Preview vs export in the overlap after Send backward",
+  "pass": true,
+  "detail": {
+   "t": 1.0166666666666666,
+   "mean": 1.003,
+   "max": 3,
+   "over8": 0
+  }
+ },
+ {
+  "name": "Z5: undo + redo keep the order",
+  "pass": true,
+  "detail": {
+   "z4": [
+    null,
+    null
+   ],
+   "z5": [
+    null,
+    null
+   ]
+  }
+ },
+ {
+  "name": "Z6: save + reopen keeps the order",
+  "pass": true,
+  "detail": {
+   "z4": [
+    null,
+    null
+   ],
+   "z6": [
+    null,
+    null
+   ]
+  }
+ },
+ {
+  "name": "Z6: reopened, Preview vs export (whole frame)",
+  "pass": true,
+  "detail": {
+   "t": 1.0166666666666666,
+   "mean": 0.867,
+   "max": 19,
+   "over8": 684
+  }
+ },
+ {
+  "name": "I1: right-click Look > 50% sets opacity",
+  "pass": true,
+  "detail": {
+   "r": null,
+   "s": {
+    "opacity": 0.5,
+    "border": null,
+    "radius": null,
+    "shadow": null,
+    "bg": null
+   }
+  }
+ },
+ {
+  "name": "I2: right-click Border: Medium",
+  "pass": true,
+  "detail": {
+   "r": null,
+   "s": {
+    "opacity": 0.5,
+    "border": {
+     "w": 6,
+     "color": "#ffffff"
+    },
+    "radius": null,
+    "shadow": null,
+    "bg": null
+   }
+  }
+ },
+ {
+  "name": "I3: right-click Shadow: On",
+  "pass": true,
+  "detail": {
+   "r": null,
+   "s": {
+    "opacity": 0.5,
+    "border": {
+     "w": 6,
+     "color": "#ffffff"
+    },
+    "radius": null,
+    "shadow": {
+     "dx": 8,
+     "dy": 8,
+     "blur": 10,
+     "color": "#000000",
+     "a": 0.5
+    },
+    "bg": null
+   }
+  }
+ },
+ {
+  "name": "I4: right-click Background > Colour: Navy",
+  "pass": true,
+  "detail": {
+   "r": null,
+   "s": {
+    "opacity": 0.5,
+    "border": {
+     "w": 6,
+     "color": "#ffffff"
+    },
+    "radius": null,
+    "shadow": {
+     "dx": 8,
+     "dy": 8,
+     "blur": 10,
+     "color": "#000000",
+     "a": 0.5
+    },
+    "bg": {
+     "color": "#1a2a5a"
+    }
+   }
+  }
+ },
+ {
+  "name": "I5: \"Colours, opacity, shadow settings…\" opens the panel card with the fields",
+  "pass": true,
+  "detail": {
+   "r": null,
+   "card": {
+    "edges": true,
+    "bg": true
+   }
+  }
+ },
+ {
+  "name": "I6: card Border/Corner radius inputs and Background kind select change the project",
+  "pass": true,
+  "detail": {
+   "hasBorder": true,
+   "hasRadius": true,
+   "shadowChecked": true,
+   "panel": {
+    "border": {
+     "w": 14,
+     "color": "#ffffff"
+    },
+    "radius": 30,
+    "bg": null
+   }
+  }
+ },
+ {
+  "name": "I7: card background colour input and opacity slider change the project",
+  "pass": true,
+  "detail": {
+   "hasColor": true,
+   "hasRange": true,
+   "bg": {
+    "color": "#ff0000",
+    "a": 0.6
+   }
+  }
+ },
+ {
+  "name": "I8: card Clear button removes border, corners and shadow",
+  "pass": true,
+  "detail": {
+   "opacity": 0.5,
+   "border": null,
+   "radius": null,
+   "shadow": null,
+   "bg": {
+    "color": "#ff0000",
+    "a": 0.6
+   }
+  }
+ },
+ {
+  "name": "I9: after the menu/card edits, Preview vs export",
+  "pass": true,
+  "detail": {
+   "t": 1.0166666666666666,
+   "mean": 1.261,
+   "max": 24,
+   "over8": 324,
+   "s": {
+    "opacity": 0.5,
+    "border": {
+     "w": 6,
+     "color": "#ffffff"
+    },
+    "radius": null,
+    "shadow": null,
+    "bg": {
+     "color": "#ff0000",
+     "a": 0.6
+    }
+   }
+  }
+ },
+ {
+  "name": "M1: panel menu + Media submenu stay inside the 1280x720 window and scroll if tall",
+  "pass": true,
+  "detail": [
+   {
+    "at": [
+     0.1,
+     0.1
+    ],
+    "inside": true,
+    "scrolls": true,
+    "W": 1280,
+    "H": 720,
+    "menus": [
+     {
+      "l": 481,
+      "t": 193,
+      "r": 704,
+      "b": 532,
+      "scroll": false,
+      "oy": "auto"
+     },
+     {
+      "l": 699,
+      "t": 317,
+      "r": 933,
+      "b": 716,
+      "scroll": false,
+      "oy": "auto"
+     }
+    ]
+   },
+   {
+    "at": [
+     0.9,
+     0.9
+    ],
+    "inside": true,
+    "scrolls": true,
+    "W": 1280,
+    "H": 720,
+    "menus": [
+     {
+      "l": 863,
+      "t": 68,
+      "r": 1105,
+      "b": 407,
+      "scroll": false,
+      "oy": "auto"
+     },
+     {
+      "l": 585,
+      "t": 139,
+      "r": 868,
+      "b": 559,
+      "scroll": false,
+      "oy": "auto"
+     }
+    ]
+   },
+   {
+    "at": [
+     0.9,
+     0.1
+    ],
+    "inside": true,
+    "scrolls": true,
+    "W": 1280,
+    "H": 720,
+    "menus": [
+     {
+      "l": 863,
+      "t": 193,
+      "r": 1111,
+      "b": 354,
+      "scroll": false,
+      "oy": "auto"
+     }
+    ]
+   },
+   {
+    "at": [
+     0.1,
+     0.9
+    ],
+    "inside": true,
+    "scrolls": true,
+    "W": 1280,
+    "H": 720,
+    "menus": [
+     {
+      "l": 481,
+      "t": 407,
+      "r": 729,
+      "b": 568,
+      "scroll": false,
+      "oy": "auto"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "name": "S0: banner gone after one Rebuild (fixture was stale by construction)",
+  "pass": true,
+  "detail": {}
+ },
+ {
+  "name": "S1: Split thirds makes 3 areas",
+  "pass": true,
+  "detail": {
+   "r": {
+    "ok": true,
+    "err": null
+   },
+   "ls": [
+    {
+     "area": {
+      "x": 0,
+      "y": 0,
+      "w": 0.3333,
+      "h": 1
+     }
+    },
+    {
+     "area": {
+      "x": 0.3333,
+      "y": 0,
+      "w": 0.3333,
+      "h": 1
+     }
+    },
+    {
+     "area": {
+      "x": 0.6667,
+      "y": 0,
+      "w": 0.3333,
+      "h": 1
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "S1: thirds Preview vs export",
+  "pass": true,
+  "detail": {
+   "t": 1.0166666666666666,
+   "mean": 1.552,
+   "max": 255,
+   "over8": 16304
+  }
+ },
+ {
+  "name": "S1: no Rebuild banner after split + export",
+  "pass": true,
+  "detail": {}
+ },
+ {
+  "name": "S2: undo removes / redo restores the split",
+  "pass": true,
+  "detail": {
+   "afterUndo": 0,
+   "afterRedo": 3
+  }
+ },
+ {
+  "name": "S3: 2x2 split Preview vs export",
+  "pass": true,
+  "detail": {
+   "r": {
+    "ok": true,
+    "err": null
+   },
+   "n": 6,
+   "t": 1.0166666666666666,
+   "mean": 1.233,
+   "max": 255,
+   "over8": 14800
+  }
+ },
+ {
+  "name": "S4: selecting a Backgrounds row in the Timeline shows the area handles",
+  "pass": true,
+  "detail": {
+   "sel": {
+    "x": 908.703125,
+    "y": 432.484375
+   },
+   "tl": {
+    "y": 643.984375,
+    "h": 80,
+    "x": 0
+   }
+  }
+ },
+ {
+  "name": "S4: dragging an area corner changes that area",
+  "pass": true,
+  "detail": {
+   "changed": [
+    {
+     "i": 5,
+     "from": {
+      "x": 0.5,
+      "y": 0.5,
+      "w": 0.5,
+      "h": 0.5
+     },
+     "to": {
+      "x": 0.5,
+      "y": 0.5,
+      "w": 0.3741,
+      "h": 0.5
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "S4: after the drag, Preview vs export",
+  "pass": true,
+  "detail": {
+   "t": 1.0166666666666666,
+   "mean": 1.233,
+   "max": 255,
+   "over8": 14800
+  }
+ },
+ {
+  "name": "S6: still no Rebuild banner at the end",
+  "pass": true,
+  "detail": {}
+ }
+]

@@ -22,6 +22,24 @@ export function sourceBadge(a: Pick<AssetView, 'storage' | 'path' | 'plainCopy'>
   return { label: 'Copied', tip: 'Copied: kept inside the Library folder' }
 }
 
+export interface StatusBadge {
+  label: 'Audio' | 'No audio' | 'Offline' | 'Preparing' | 'Prep failed'
+  tone: 'neutral' | 'ok' | 'warn' | 'error'
+  tip: string
+}
+
+/** Small status badges for an item (audio present, offline, preparation); text is always present, never colour alone. */
+export function statusBadges(a: Pick<AssetView, 'kind' | 'hasAudio' | 'missing' | 'prep'>): StatusBadge[] {
+  const out: StatusBadge[] = []
+  if (a.missing) out.push({ label: 'Offline', tone: 'error', tip: 'The file cannot be found. Relink it or restore the drive it was on.' })
+  if (a.kind === 'video') {
+    out.push(a.hasAudio ? { label: 'Audio', tone: 'ok', tip: 'This video has a sound track' } : { label: 'No audio', tone: 'neutral', tip: 'This video has no sound track' })
+  }
+  if (a.prep === 'attention') out.push({ label: 'Prep failed', tone: 'error', tip: 'Preparing this item (thumbnail, waveform) needs attention' })
+  else if (a.prep !== 'ready') out.push({ label: 'Preparing', tone: 'warn', tip: 'Thumbnails and waveforms are still being prepared' })
+  return out
+}
+
 export interface EmptyState {
   title: string
   hint: string

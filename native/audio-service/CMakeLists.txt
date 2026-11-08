@@ -56,6 +56,14 @@ set_target_properties(mm_rec_test PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
     OUTPUT_NAME "mm-rec-test")
 
+# Sampler voice vs golden vectors from the TS oracle (DAW-D10). Plain C++17. Run: build/Release/mm-sampler-test.exe
+add_executable(mm_sampler_test test/sampler_test.cpp)
+target_include_directories(mm_sampler_test PRIVATE src)
+set_target_properties(mm_sampler_test PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release"
+    RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
+    OUTPUT_NAME "mm-sampler-test")
+
 # Output: native/audio-service/build/Release/mm-audio-service.exe (single-config layout for packaging).
 add_executable(mm_midi_test test/midi_test.cpp)
 find_package(Threads REQUIRED)

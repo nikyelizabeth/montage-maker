@@ -1,0 +1,303 @@
+[
+ {
+  "name": "two-audio mkv: audio menu with 2 tracks, subtitle menu lists the embedded track and the sibling file, size menu hidden while off",
+  "pass": true,
+  "detail": {
+   "s0": {
+    "audioSel": {
+     "value": "1",
+     "n": 2
+    },
+    "subSel": {
+     "value": "off",
+     "opts": [
+      "Off",
+      "Subtitles 1",
+      "File: two.srt"
+     ]
+    },
+    "size": false,
+    "vidMuted": false,
+    "hasAudioEl": false,
+    "auPlaying": null,
+    "auDrift": null,
+    "auSrc": null,
+    "track": null,
+    "note": null,
+    "busy": null
+   },
+   "titles": 3
+  }
+ },
+ {
+  "name": "switching to track 2: video muted, extracted audio plays in sync",
+  "pass": true,
+  "detail": {
+   "audioSel": {
+    "value": "2",
+    "n": 2
+   },
+   "subSel": {
+    "value": "off",
+    "opts": [
+     "Off",
+     "Subtitles 1",
+     "File: two.srt"
+    ]
+   },
+   "size": false,
+   "vidMuted": true,
+   "hasAudioEl": true,
+   "auPlaying": true,
+   "auDrift": 0.08368800000000043,
+   "auSrc": "media://local/C%3A%5CUsers%5Cnickh%5CAppData%5CLocal%5CTemp%5Cmm-h1%5Cfresh-20261104215351%5Cproxies%5C91d2bf1d6322649b98efc99e094838de0079212e.m4a",
+   "track": null,
+   "note": null,
+   "busy": null
+  }
+ },
+ {
+  "name": "seek keeps the audio in step",
+  "pass": true,
+  "detail": {
+   "audioSel": {
+    "value": "2",
+    "n": 2
+   },
+   "subSel": {
+    "value": "off",
+    "opts": [
+     "Off",
+     "Subtitles 1",
+     "File: two.srt"
+    ]
+   },
+   "size": false,
+   "vidMuted": true,
+   "hasAudioEl": true,
+   "auPlaying": true,
+   "auDrift": 0.015893000000000157,
+   "auSrc": "media://local/C%3A%5CUsers%5Cnickh%5CAppData%5CLocal%5CTemp%5Cmm-h1%5Cfresh-20261104215351%5Cproxies%5C91d2bf1d6322649b98efc99e094838de0079212e.m4a",
+   "track": null,
+   "note": null,
+   "busy": null
+  }
+ },
+ {
+  "name": "back to track 1: extracted audio gone, video unmuted",
+  "pass": true,
+  "detail": {
+   "audioSel": {
+    "value": "1",
+    "n": 2
+   },
+   "subSel": {
+    "value": "off",
+    "opts": [
+     "Off",
+     "Subtitles 1",
+     "File: two.srt"
+    ]
+   },
+   "size": false,
+   "vidMuted": false,
+   "hasAudioEl": false,
+   "auPlaying": null,
+   "auDrift": null,
+   "auSrc": null,
+   "track": null,
+   "note": null,
+   "busy": null
+  }
+ },
+ {
+  "name": "embedded text subtitle shows through a track",
+  "pass": true,
+  "detail": {
+   "audioSel": {
+    "value": "1",
+    "n": 2
+   },
+   "subSel": {
+    "value": "s:3",
+    "opts": [
+     "Off",
+     "Subtitles 1",
+     "File: two.srt"
+    ]
+   },
+   "size": true,
+   "vidMuted": false,
+   "hasAudioEl": false,
+   "auPlaying": null,
+   "auDrift": null,
+   "auSrc": null,
+   "track": {
+    "mode": "showing",
+    "cues": 1,
+    "text": "EMBEDDED SUBTITLE"
+   },
+   "note": null,
+   "busy": null
+  }
+ },
+ {
+  "name": "T cycles to the sibling file",
+  "pass": true,
+  "detail": {
+   "audioSel": {
+    "value": "1",
+    "n": 2
+   },
+   "subSel": {
+    "value": "f:two.srt",
+    "opts": [
+     "Off",
+     "Subtitles 1",
+     "File: two.srt"
+    ]
+   },
+   "size": true,
+   "vidMuted": false,
+   "hasAudioEl": false,
+   "auPlaying": null,
+   "auDrift": null,
+   "auSrc": null,
+   "track": {
+    "mode": "showing",
+    "cues": 1,
+    "text": "HELLO SUBTITLE"
+   },
+   "note": null,
+   "busy": null
+  }
+ },
+ {
+  "name": "T again: subtitles off",
+  "pass": true,
+  "detail": {
+   "audioSel": {
+    "value": "1",
+    "n": 2
+   },
+   "subSel": {
+    "value": "off",
+    "opts": [
+     "Off",
+     "Subtitles 1",
+     "File: two.srt"
+    ]
+   },
+   "size": false,
+   "vidMuted": false,
+   "hasAudioEl": false,
+   "auPlaying": null,
+   "auDrift": null,
+   "auSrc": null,
+   "track": null,
+   "note": null,
+   "busy": null
+  }
+ },
+ {
+  "name": "Shift+A switches the audio track",
+  "pass": true,
+  "detail": {
+   "audioSel": {
+    "value": "2",
+    "n": 2
+   },
+   "subSel": {
+    "value": "off",
+    "opts": [
+     "Off",
+     "Subtitles 1",
+     "File: two.srt"
+    ]
+   },
+   "size": false,
+   "vidMuted": true,
+   "hasAudioEl": true,
+   "auPlaying": true,
+   "auDrift": 0.07349400000000017,
+   "auSrc": "media://local/C%3A%5CUsers%5Cnickh%5CAppData%5CLocal%5CTemp%5Cmm-h1%5Cfresh-20261104215351%5Cproxies%5C91d2bf1d6322649b98efc99e094838de0079212e.m4a",
+   "track": null,
+   "note": null,
+   "busy": null
+  }
+ },
+ {
+  "name": "single-track mp4 with a sibling .srt: no audio menu, subtitle menu present",
+  "pass": true,
+  "detail": {
+   "audioSel": null,
+   "subSel": {
+    "value": "off",
+    "opts": [
+     "Off",
+     "File: one.srt"
+    ]
+   },
+   "size": false,
+   "vidMuted": false,
+   "hasAudioEl": false,
+   "auPlaying": null,
+   "auDrift": null,
+   "auSrc": null,
+   "track": null,
+   "note": null,
+   "busy": null
+  }
+ },
+ {
+  "name": "Shift+A with one track gives a reason, nothing changes",
+  "pass": true,
+  "detail": {
+   "audioSel": null,
+   "subSel": {
+    "value": "off",
+    "opts": [
+     "Off",
+     "File: one.srt"
+    ]
+   },
+   "size": false,
+   "vidMuted": false,
+   "hasAudioEl": false,
+   "auPlaying": null,
+   "auDrift": null,
+   "auSrc": null,
+   "track": null,
+   "note": "This file has only one audio track.",
+   "busy": null
+  }
+ },
+ {
+  "name": "damaged sibling subtitle file: clear message, subtitles stay off, video keeps playing",
+  "pass": true,
+  "detail": {
+   "audioSel": null,
+   "subSel": {
+    "value": "off",
+    "opts": [
+     "Off",
+     "File: bad.srt"
+    ]
+   },
+   "size": false,
+   "vidMuted": false,
+   "hasAudioEl": false,
+   "auPlaying": null,
+   "auDrift": null,
+   "auSrc": null,
+   "track": null,
+   "note": "That subtitle file has no readable subtitles (it may be damaged). The video keeps playing.",
+   "busy": null
+  }
+ },
+ {
+  "name": "no partial files left beside the fixtures",
+  "pass": true,
+  "detail": []
+ }
+]

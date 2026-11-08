@@ -25,6 +25,99 @@ function fake(clock = 1000, failOn?: string) {
 }
 const types = (f: { log: Record<string, unknown>[] }): unknown[] => f.log.map((r) => r['type'])
 
+test('sampler track: each distinct sample streams once, zones carry handles, clips unload after retire, load failure unloads and sends nothing', async () => {
+  const f = fake()
+  const calls: string[] = []
+  let h = 100
+  const loader = {
+    load: async (m: string) => { calls.push('load:' + m); return { ok: true as const, handle: ++h } },
+    unload: async (x: number) => { calls.push('unload:' + x) }
+  }
+  const plan = { voices: 4, zones: [{ media: 'a', rootNote: 60 }, { media: 'a', lowNote: 61, highNote: 72, rootNote: 66 }, { media: 'b' }] }
+  const live = new LiveInstruments(f, undefined, { plan: () => plan, loader })
+  const r = await live.start(section([{ tick: 0, duration: 120 }]), 0, false)
+  assert.deepEqual(r, { ok: true, tracks: 1 })
+  assert.deepEqual(calls, ['load:a', 'load:b'])
+  const prep = f.log.find((q) => q['type'] === 'instrumentPrepare') as { tracks: { voice?: unknown; sampler: { voices: number; zones: { clip: number }[] } }[] }
+  assert.deepEqual(prep.tracks[0]!.sampler.zones.map((z) => z.clip), [101, 101, 102])
+  assert.equal(prep.tracks[0]!.sampler.voices, 4)
+  assert.equal(prep.tracks[0]!.voice, undefined)
+  await live.stop()
+  assert.deepEqual(calls.slice(2), ['unload:101', 'unload:102'])
+  assert.equal(f.log.at(-1)!['type'], 'instrumentRetire')
+
+  const f2 = fake()
+  const calls2: string[] = []
+  const loader2 = { load: async (m: string) => { calls2.push('load:' + m); return m === 'bad' ? { ok: false as const, error: 'no audio' } : { ok: true as const, handle: 7 } }, unload: async (x: number) => { calls2.push('unload:' + x) } }
+  const live2 = new LiveInstruments(f2, undefined, { plan: () => ({ zones: [{ media: 'a' }, { media: 'bad' }] }), loader: loader2 })
+  const r2 = await live2.start(section([{ tick: 0, duration: 120 }]), 0, false)
+  assert.equal(r2.ok, false)
+  assert.deepEqual(calls2, ['load:a', 'load:bad', 'unload:7'])
+  assert.equal(f2.log.length, 0, 'nothing is sent to the service when a sample fails')
+})
+
+// DAW-D10b cp1 (QA rec 4): resync with stale refs, and a lock/stop while playing, must unload every handle after the host retires.
+test('sampler handles are unloaded after retire on stop (lock) and before a restart reloads fresh refs', async () => {
+  const log: string[] = []
+  const f = {
+    request: async (req: Record<string, unknown>): Promise<LiveReply> => {
+      log.push(String(req['type']))
+      return req['type'] === 'midiStatus' ? { ok: true, result: { clock: 1000 } } : { ok: true, result: {} }
+    }
+  }
+  let h = 200
+  let stale = true
+  const loader = {
+    load: async (m: string) => {
+      if (stale && m === 'old') { log.push('load:old(stale)'); return { ok: false as const, error: 'Sample media is not available: old' } }
+      log.push('load:' + m)
+      return { ok: true as const, handle: ++h }
+    },
+    unload: async (x: number) => { log.push('unload:' + x) }
+  }
+  let media = 'old'
+  const live = new LiveInstruments(f, undefined, { plan: () => ({ zones: [{ media }] }), loader })
+  const r1 = await live.start(section([{ tick: 0, duration: 120 }]), 0, false)
+  assert.equal(r1.ok, false, 'a stale reference fails the start explicitly')
+  assert.equal(log.includes('instrumentPrepare'), false)
+  assert.equal(live.active, false)
+  log.length = 0
+  media = 'new' // resync gave a fresh ref
+  stale = false
+  assert.equal((await live.start(section([{ tick: 0, duration: 120 }]), 0, false)).ok, true)
+  assert.deepEqual(log.slice(0, 2), ['load:new', 'instrumentPrepare'])
+  log.length = 0
+  await live.stop() // lock while playing
+  const retire = log.indexOf('instrumentRetire')
+  const unload = log.indexOf('unload:201')
+  assert.ok(retire >= 0 && unload > retire, `unload after retire: ${log.join(',')}`)
+  assert.equal(live.active, false)
+  log.length = 0
+  await live.stop()
+  assert.equal(log.includes('unload:201'), false, 'handles are never unloaded twice')
+})
+
+test('stop while samples are loading unloads them and never prepares a host', async () => {
+  const log: string[] = []
+  const f = { request: async (req: Record<string, unknown>): Promise<LiveReply> => { log.push(String(req['type'])); return { ok: true, result: { clock: 1000 } } } }
+  let release!: () => void
+  const gate = new Promise<void>((r) => { release = r })
+  const loader = {
+    load: async () => { await gate; return { ok: true as const, handle: 301 } },
+    unload: async (x: number) => { log.push('unload:' + x) }
+  }
+  const live = new LiveInstruments(f, undefined, { plan: () => ({ zones: [{ media: 'a' }] }), loader })
+  const starting = live.start(section([{ tick: 0, duration: 120 }]), 0, false)
+  await new Promise((r) => setTimeout(r, 10))
+  const stopping = live.stop()
+  release()
+  const r = await starting
+  await stopping
+  assert.equal(r.ok, false)
+  assert.equal(log.includes('instrumentPrepare'), false)
+  assert.ok(log.includes('unload:301'), `handle unloaded: ${log.join(',')}`)
+})
+
 test('hasInstrumentClips', () => {
   assert.equal(hasInstrumentClips({}), false)
   assert.equal(hasInstrumentClips(section([{ tick: 0, duration: 480 }])), true)

@@ -1,0 +1,110 @@
+[
+ {
+  "name": "fresh instance",
+  "pass": true,
+  "detail": [
+   "Finish later",
+   "Continue"
+  ]
+ },
+ {
+  "name": "integrated title bar: overlay visible, bar is drag region, buttons no-drag, 49 px, DEV badge",
+  "pass": true,
+  "detail": {
+   "chrome": "integrated",
+   "region": "drag",
+   "btnRegion": "no-drag",
+   "h": 49,
+   "padRight": "145px",
+   "wcoVisible": true,
+   "rect": {
+    "x": 0,
+    "y": 0,
+    "width": 1303,
+    "height": 49,
+    "top": 0,
+    "right": 1303,
+    "bottom": 49,
+    "left": 0
+   },
+   "inner": 1440,
+   "dev": "DEV",
+   "brand": "Montage MakerDEV"
+  }
+ },
+ {
+  "name": "zoom 150%: bar and overlay rect measured",
+  "pass": true,
+  "detail": {
+   "h": 49,
+   "rect": {
+    "x": 0,
+    "y": 0,
+    "width": 869,
+    "height": 50,
+    "top": 0,
+    "right": 869,
+    "bottom": 50,
+    "left": 0
+   },
+   "padRight": "99px",
+   "inner": 960
+  }
+ },
+ {
+  "name": "zoom 200%: bar and overlay rect measured",
+  "pass": true,
+  "detail": {
+   "h": 49,
+   "rect": {
+    "x": 0,
+    "y": 0,
+    "width": 652,
+    "height": 49,
+    "top": 0,
+    "right": 652,
+    "bottom": 49,
+    "left": 0
+   },
+   "padRight": "76px",
+   "inner": 720
+  }
+ },
+ {
+  "name": "fullscreen: Exit fullscreen button appears",
+  "pass": true,
+  "detail": {
+   "exitButton": true,
+   "info": {
+    "fullscreen": true,
+    "maximized": false,
+    "focused": true,
+    "channel": "dev",
+    "platform": "win32",
+    "integrated": true
+   }
+  }
+ },
+ {
+  "name": "Exit fullscreen button leaves fullscreen",
+  "pass": true,
+  "detail": {
+   "exitButton": false,
+   "info": {
+    "fullscreen": false,
+    "maximized": false,
+    "focused": true,
+    "channel": "dev",
+    "platform": "win32",
+    "integrated": true
+   }
+  }
+ },
+ {
+  "name": "pop-out opened (checked by screenshot of the main window only; the pop-out has its own renderer)",
+  "pass": true,
+  "detail": {
+   "ok": true
+  }
+ }
+]

@@ -1,0 +1,51 @@
+[
+ {
+  "name": "selected clip shows lane",
+  "pass": true,
+  "detail": {
+   "lane": true,
+   "diamond": true,
+   "insp": [
+    "Titles",
+    "Filters",
+    "Transition",
+    "Overlays",
+    "Masking, sound and crop",
+    "Pan and zoom",
+    "Speed"
+   ]
+  }
+ },
+ {
+  "name": "inspector diamond visible",
+  "pass": true,
+  "detail": {
+   "lane": true,
+   "diamond": true,
+   "insp": [
+    "Titles",
+    "Filters",
+    "Transition",
+    "Overlays",
+    "Masking, sound and crop",
+    "Pan and zoom",
+    "Speed"
+   ]
+  }
+ },
+ {
+  "name": "diamond click adds a volume keyframe",
+  "pass": true,
+  "detail": {
+   "volume": [
+    {
+     "t": 0,
+     "v": 0,
+     "e": {
+      "k": "linear"
+     }
+    }
+   ]
+  }
+ }
+]

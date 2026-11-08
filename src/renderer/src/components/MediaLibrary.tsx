@@ -35,6 +35,7 @@ import type { MenuItem } from './Menu'
 import * as projectStore from '../store/project'
 import { FilterBar } from './FilterBar'
 import { MediaDuplicatesDialog } from './MediaDuplicatesDialog'
+import { Button } from '../ui/Button'
 import { Thumb } from './Thumb'
 import { TitleEdit } from './TitleEdit'
 import { VirtualGrid } from './VirtualGrid'
@@ -121,6 +122,8 @@ export function MediaLibrary({ media, settings, scan, onCancelScan, onChange, on
   const [tab, setTab] = useState<Tab>('all')
   const [filter, setFilter] = useState<LibraryFilter>(EMPTY_FILTER)
   const [recursive, setRecursive] = useState(true)
+  // Advanced's narrow Library keeps the secondary tools (Manage, sort, group, view) behind "More"; other windows show them all (CSS).
+  const [moreOpen, setMoreOpen] = useState(false)
   const [dupOpen, setDupOpen] = useState(false)
   const [dupNote, setDupNote] = useState<string | null>(null)
   // The merge notice describes the list as the merge left it: any later change of the list (Undo/Redo, another project) clears it.
@@ -392,7 +395,7 @@ export function MediaLibrary({ media, settings, scan, onCancelScan, onChange, on
 
   return (
     <div
-      className={`panel library ${dropActive ? 'drop-active' : ''}`}
+      className={`panel library ${dropActive ? 'drop-active' : ''} ${moreOpen ? 'more-open' : ''}`}
       onDragOver={(e) => {
         if (e.dataTransfer.types.includes('Files')) {
           e.preventDefault()
@@ -418,26 +421,40 @@ export function MediaLibrary({ media, settings, scan, onCancelScan, onChange, on
         <div className="media-toolbar">
          <div className="tool-group" role="group" aria-label="Import">
           <span className="tool-label">Import</span>
-          <button title="Choose photos, GIFs and videos to add to the end of this project's media" onClick={addFiles}>
-            Add files
+          <button aria-label="Add files" title="Choose photos, GIFs and videos to add to the end of this project's media" onClick={addFiles}>
+            <span className="ico" aria-hidden="true">＋</span>
+            <span className="lbl">Add files</span>
           </button>
           <button
+            aria-label="Add folder"
             title={`Add every photo, GIF and video in a folder${recursive ? ', including its subfolders' : ' (not its subfolders)'}`}
             onClick={addFolder}
           >
-            Add folder
+            <span className="ico" aria-hidden="true">▤</span>
+            <span className="lbl">Add folder</span>
           </button>
           {onFromLibrary && (
-            <button title="Pick photos, GIFs and videos kept in the Library (their Library titles show unless you rename them here)" onClick={onFromLibrary}>
-              From Library…
+            <button aria-label="From Library" title="Pick photos, GIFs and videos kept in the Library (their Library titles show unless you rename them here)" onClick={onFromLibrary}>
+              <span className="ico" aria-hidden="true">◫</span>
+              <span className="lbl">From Library…</span>
             </button>
           )}
-          <label className="check small" title="When adding or dropping a folder, also add the files inside its subfolders">
+          <Button
+            kind="ghost"
+            className="more-toggle"
+            aria-expanded={moreOpen}
+            aria-label="More library tools"
+            title="More: subfolders, randomize, remove duplicates, sort, group and view"
+            onClick={() => setMoreOpen((o) => !o)}
+          >
+            More {moreOpen ? '▴' : '▾'}
+          </Button>
+          <label className="check small more-only" title="When adding or dropping a folder, also add the files inside its subfolders">
             <input type="checkbox" checked={recursive} onChange={(e) => setRecursive(e.target.checked)} />
             subfolders
           </label>
          </div>
-         <div className="tool-group" role="group" aria-label="Manage">
+         <div className="tool-group more-only" role="group" aria-label="Manage">
           <span className="tool-label">Manage</span>
           <button
             disabled={media.length < 2}
@@ -497,7 +514,7 @@ export function MediaLibrary({ media, settings, scan, onCancelScan, onChange, on
         <>
           <div role="group" aria-label="Find">
           <FilterBar media={media} filter={filter} onChange={setFilter} matching={visible.length} />
-          <div className="library-bar media-order">
+          <div className="library-bar media-order more-only">
             <div className="row small">
               <span className="tool-label">Find</span>
               <label title="Order of the items shown here. 'Date added' is the project's own order (the one drag-to-reorder changes).">
@@ -512,7 +529,7 @@ export function MediaLibrary({ media, settings, scan, onCancelScan, onChange, on
               </label>
               <button
                 className="link"
-                aria-label="Sort direction"
+                aria-label={`Sort direction: ${order.desc ? 'descending' : 'ascending'}`}
                 title={order.desc ? 'Descending: click for ascending' : 'Ascending: click for descending'}
                 onClick={() => setOrder({ ...order, desc: !order.desc })}
               >
@@ -620,12 +637,12 @@ export function MediaLibrary({ media, settings, scan, onCancelScan, onChange, on
               )}
             </div>
             <div className="row">
-              <span className="muted small">
+              <span className="muted small more-only">
                 {selection.count
                   ? `${selection.count.toLocaleString()} selected`
                   : 'Click, Ctrl+click or Shift+click to select'}
               </span>
-              <button className="link" title="Select every item shown by the current tab and filters" onClick={selection.selectAllMatching}>
+              <button className="link more-only" title="Select every item shown by the current tab and filters" onClick={selection.selectAllMatching}>
                 select all {visible.length === media.length ? '' : 'matching '}({visible.length.toLocaleString()})
               </button>
               {selection.count > 0 && (

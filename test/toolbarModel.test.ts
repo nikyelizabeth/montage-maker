@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { COMMANDS, commandById } from '../src/shared/commands'
 import { headerLayout, toolButtonWidth, TOOL_ICON_WIDTH } from '../src/shared/headerLayout'
-import { TOOLBARS, allToolIds, optionalTools, parseToolbarPrefs, setToolHidden, visibleTools } from '../src/shared/toolbarModel'
+import { TOOLBARS, allToolIds, optionalTools, overflowOrder, parseToolbarPrefs, registerToolbar, setToolHidden, toolPriority, visibleTools } from '../src/shared/toolbarModel'
 
 const ids = (xs: { id: string }[]): string[] => xs.map((t) => t.id)
 
@@ -48,6 +48,17 @@ test('setToolHidden toggles and Reset (no prefs) restores the defaults', () => {
   p = setToolHidden(p, 'section.effects', false)
   assert.equal(p, undefined)
   assert.equal(setToolHidden(undefined, 'file.save', true), undefined)
+})
+
+test('priority tiers order overflow; registerToolbar adds a studio and rejects duplicate ids', () => {
+  assert.deepEqual(overflowOrder(TOOLBARS.montage), ['file.save', 'media.importFiles', 'section.text', 'section.effects', 'view.mixer', 'media.importFolder', 'view.focusPreview'])
+  assert.equal(toolPriority({ ...TOOLBARS.montage[0], priority: 'advanced' }), 'advanced')
+  const t = TOOLBARS.montage[1]
+  assert.equal(registerToolbar('zz-test', [t, t]), false)
+  assert.equal(TOOLBARS['zz-test'], undefined)
+  assert.equal(registerToolbar('zz-test', [t]), true)
+  assert.deepEqual(ids(visibleTools('zz-test', 'quick')), [t.id])
+  delete TOOLBARS['zz-test']
 })
 
 test('headerLayout: tools fit beside the tabs at 1280, move to row 3 when narrow', () => {

@@ -7,6 +7,7 @@ import { isMusicId, isSample } from './check'
 import { MIDI_DATA_CAPS, MIDI_FORMAT_VERSION, validateMidiData, type MidiClip, type MidiControl, type MidiNote } from './midi'
 import { MAX_TICKS, TempoMap } from './timebase'
 import { validMidiDeviceId } from '../midiDevices'
+import { SCALES, scaleLockPitch, type LockMode, type ScaleName } from './scales'
 
 export const MIDI_TAKE_PACKET_CAP = 150_000
 export interface RecordedMidiPacket { sample: number; inputId: string; bytes: readonly number[] }
@@ -35,9 +36,50 @@ export function validateRecordedMidiPacket(packet: RecordedMidiPacket): void {
   for (let i = 1; i < b.length; i++) requireValue(integer(b[i], 127), 'Invalid MIDI data byte')
 }
 
+/** Optional post-capture fold (DAW-D7c). Stored in the clip `recording` block as an optional field; the journal is never changed. */
+export interface ScaleFold { key: number; scale: ScaleName; mode: LockMode }
+export function validateScaleFold(f: unknown): ScaleFold {
+  const o = f as Partial<ScaleFold> | null
+  requireValue(!!o && typeof o === 'object' && Number.isSafeInteger(o.key) && o.key! >= 0 && o.key! <= 11 && typeof o.scale === 'string' && Object.prototype.hasOwnProperty.call(SCALES, o.scale)
+    && (o.mode === 'nearest' || o.mode === 'up' || o.mode === 'down'), 'Invalid scale fold setting')
+  return { key: o!.key!, scale: o!.scale!, mode: o!.mode! }
+}
+
+/** Folds note pitches to the scale. Notes that land on the same input/channel/pitch and overlap in time (only when the fold moved one of
+ * them) merge into the longer note with the larger velocity. Poly-pressure follows the new pitch; other controllers are untouched. */
+function foldTake(notes: MidiNote[], events: MidiControl[], fold: ScaleFold): { notes: MidiNote[]; events: MidiControl[] } {
+  const moved = new Set<string>()
+  const folded: MidiNote[] = notes.map(n => {
+    const pitch = scaleLockPitch(n.pitch, fold.key, fold.scale, fold.mode)
+    if (pitch !== n.pitch) moved.add(n.id)
+    return { ...n, pitch }
+  })
+  const groups = new Map<string, MidiNote[]>()
+  for (const n of folded) { const k = JSON.stringify([n.inputId ?? '', n.channel, n.pitch]); const g = groups.get(k); if (g) g.push(n); else groups.set(k, [n]) }
+  const drop = new Set<string>()
+  for (const g of groups.values()) {
+    if (g.length < 2) continue
+    g.sort((a, b) => a.tick - b.tick || a.id.localeCompare(b.id))
+    let kept: MidiNote[] = []
+    for (const n of g) {
+      const hit = kept.find(k => n.tick < k.tick + k.duration && k.tick < n.tick + n.duration && (moved.has(n.id) || moved.has(k.id)))
+      if (!hit) { kept.push(n); continue }
+      const winner = n.duration > hit.duration ? n : hit, loser = winner === n ? hit : n
+      winner.velocity = Math.max(winner.velocity, loser.velocity)
+      drop.add(loser.id)
+      kept = kept.filter(k => k !== loser); if (!kept.includes(winner)) kept.push(winner)
+    }
+  }
+  return {
+    notes: folded.filter(n => !drop.has(n.id)),
+    events: events.map(e => (e.type === 'polyPressure' && typeof e.number === 'number' ? { ...e, number: scaleLockPitch(e.number, fold.key, fold.scale, fold.mode) } : e)),
+  }
+}
+
 /** Whole-result refusal on malformed/out-of-order/over-cap input. Caller retains the original journal. */
-export function buildMidiTake(packets: readonly RecordedMidiPacket[], window: MidiTakeWindow, tempo: TempoMap): MidiTakeBuild {
+export function buildMidiTake(packets: readonly RecordedMidiPacket[], window: MidiTakeWindow, tempo: TempoMap, scaleFold?: ScaleFold): MidiTakeBuild {
   try {
+    const fold = scaleFold === undefined ? undefined : validateScaleFold(scaleFold)
     requireValue(Array.isArray(packets) && packets.length <= MIDI_TAKE_PACKET_CAP, 'MIDI take exceeds packet cap or is not a list')
     requireValue(window && isMusicId(window.clipId) && isMusicId(window.trackId) && isSample(window.startSample) && isSample(window.endSample) && window.endSample > window.startSample, 'Invalid MIDI take window')
     requireValue(['stop', 'disconnect', 'overflow', 'recovery', 'pass'].includes(window.endReason), 'Invalid MIDI take completion reason')
@@ -118,9 +160,11 @@ export function buildMidiTake(packets: readonly RecordedMidiPacket[], window: Mi
     }
     // A retained pedal-down must not leave playback held beyond this completed take.
     for (const [index, pedal] of [...pedals.values()].entries()) if (pedal.value >= 64) addControl({ id: `pedal-end-${index}`, tick: lengthTicks, inputId: pedal.inputId, channel: pedal.channel, type: 'cc', number: 64, value: 0, generated: true, closedBy: window.endReason })
-    notes.sort((a, b) => a.tick - b.tick || Number(a.id.slice(2)) - Number(b.id.slice(2)))
-    const clip: MidiClip = { id: window.clipId, trackId: window.trackId, startTick, lengthTicks, notes, events,
-      recording: { formatVersion: 1, startSample: window.startSample, endSample: window.endSample, endReason: window.endReason, interrupted: ['disconnect', 'overflow', 'recovery'].includes(window.endReason), unmatchedOffs, closedAtEnd, outsideWindow } }
+    let outNotes = notes
+    if (fold) { const f = foldTake(notes, events, fold); outNotes = f.notes; events = f.events }
+    outNotes.sort((a, b) => a.tick - b.tick || Number(a.id.slice(2)) - Number(b.id.slice(2)))
+    const clip: MidiClip = { id: window.clipId, trackId: window.trackId, startTick, lengthTicks, notes: outNotes, events,
+      recording: { formatVersion: 1, startSample: window.startSample, endSample: window.endSample, endReason: window.endReason, interrupted: ['disconnect', 'overflow', 'recovery'].includes(window.endReason), unmatchedOffs, closedAtEnd, outsideWindow, ...(fold ? { scaleFold: fold } : {}) } }
     validateMidiData({ formatVersion: MIDI_FORMAT_VERSION, clips: [clip] })
     return { ok: true, clip, unmatchedOffs, closedAtEnd, outsideWindow }
   } catch (error) { return { ok: false, error: (error as Error).message } }

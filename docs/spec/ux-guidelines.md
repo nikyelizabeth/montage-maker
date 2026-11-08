@@ -92,6 +92,8 @@ Registry validation problems: 0 (none found in static scope validation; componen
 | music.loopToggle | L | music | registry/global dispatcher |
 | music.locateBack | Left | music | registry/global dispatcher |
 | music.locateForward | Right | music | registry/global dispatcher |
+| music.metronomeToggle | C | music | registry/global dispatcher |
+| music.tunerToggle | Mod+Alt+U | music | registry/global dispatcher |
 | music.deleteClips | Delete | music | component-local |
 | view.fullscreen | F11 | global | registry/global dispatcher |
 | help.tutorial | F1 | global | registry/global dispatcher |
@@ -104,6 +106,7 @@ Registry validation problems: 0 (none found in static scope validation; componen
 | timeline.bladeAll | Mod+Shift+K | global | component-local |
 | timeline.bladeTool | C | global | component-local |
 | timeline.delete | Delete | global | component-local |
+| timeline.rippleDelete | Shift+Delete | global | component-local |
 | timeline.duplicate | Mod+D | global | component-local |
 | timeline.copyAttributes | Mod+Alt+C | global | component-local |
 | timeline.pasteAttributes | Mod+Alt+V | global | component-local |

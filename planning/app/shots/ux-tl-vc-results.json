@@ -1,0 +1,52 @@
+[
+ {
+  "name": "music loop set in Music Studio",
+  "pass": true,
+  "detail": {
+   "toMusic": true,
+   "ruler": true
+  }
+ },
+ {
+  "name": "Video: marker pins, loop band, In/Out flags, trim grips on the selected clip",
+  "pass": true,
+  "detail": {
+   "pins": 3,
+   "trims": 2,
+   "loop": 1,
+   "flags": 2
+  }
+ },
+ {
+  "name": "Video: playhead drag shows the drag bubble",
+  "pass": true,
+  "detail": {
+   "vBub": "001 | 4 | 215 · 00:01.725"
+  }
+ },
+ {
+  "name": "switched to Combined",
+  "pass": true,
+  "detail": {
+   "sw": true
+  }
+ },
+ {
+  "name": "Combined: pins, loop band, In/Out flags, selected clip grips",
+  "pass": true,
+  "detail": {
+   "pins": 3,
+   "trims": 2,
+   "loop": 1,
+   "flags": 2,
+   "musicPins": 0
+  }
+ },
+ {
+  "name": "Combined: playhead drag shows the drag bubble",
+  "pass": true,
+  "detail": {
+   "cBub": "001 | 4 | 416 · 00:01.933"
+  }
+ }
+]

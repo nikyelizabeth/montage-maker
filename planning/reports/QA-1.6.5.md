@@ -1,0 +1,1 @@
+See planning/REPORT.md at commit da11d54: QA-1.6.5, Result: blocked. Packaged build could not be run unattended; no critical/high code issue found; JUCE notice in About still needed. Full text was in REPORT.md when written.

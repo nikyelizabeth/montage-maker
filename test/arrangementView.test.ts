@@ -4,6 +4,27 @@ import { TempoMap } from '../src/shared/music/timebase'
 import { snapSample, snapWithin } from '../src/shared/music/snap'
 import { clampPps, clipInRange, dragClip, dragModeAt, laneAt, pxToSample, rulerMarks, sampleToPx, selectClip, visibleRange, zoomAround } from '../src/shared/music/arrangementView'
 
+import { curvesForTrack, laneLine, valueToY } from '../src/shared/music/automationLane'
+import type { AutomationCurve } from '../src/shared/music/automation'
+
+test('automation lane: curves per track, y from range, line spans the lane and follows points', () => {
+  const lin = { k: 'linear' } as const
+  const c: AutomationCurve = { id: 'a1', prop: 'pan', target: 't1', anchor: 'absolute', points: [{ pos: 48000, v: -1, e: lin }, { pos: 96000, v: 1, e: lin }] }
+  assert.equal(curvesForTrack([c], 't1').length, 1)
+  assert.equal(curvesForTrack([c], 't2').length, 0)
+  assert.equal(curvesForTrack(undefined, 't1').length, 0)
+  assert.equal(valueToY('pan', 1, 40), 2)
+  assert.equal(valueToY('pan', -1, 40), 38)
+  const line = laneLine(c, 48000, 40, 400, 40)
+  assert.equal(line[0].x, 0)
+  assert.equal(line[0].y, 38) // holds the first value before the first point
+  assert.equal(line[line.length - 1].x, 400)
+  assert.equal(line[line.length - 1].y, 2)
+  assert.ok(line.some((q) => q.x === 40 && q.y === 38) && line.some((q) => q.x === 80 && q.y === 2))
+  const musical: AutomationCurve = { ...c, anchor: 'musical', points: [{ pos: 0, v: 0, e: lin }] }
+  assert.deepEqual(laneLine(musical, 48000, 40, 400, 40), []) // no tempo map: nothing drawn rather than wrong
+})
+
 // 120 bpm, 4/4, 48 kHz: beat = 24000 samples, bar = 96000.
 const map = new TempoMap({ tempo: [{ tick: 0, bpm: 120 }], sig: [{ bar: 1, num: 4, den: 4 }] }, 48000)
 const map68 = new TempoMap({ tempo: [{ tick: 0, bpm: 120 }], sig: [{ bar: 1, num: 6, den: 8 }] }, 48000)

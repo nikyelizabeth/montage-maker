@@ -1,0 +1,72 @@
+[
+ {
+  "name": "baseline Preview vs export (no player)",
+  "pass": true,
+  "detail": {
+   "t": 1.0166666666666666,
+   "mean": 0.646,
+   "max": 9,
+   "over8": 640
+  }
+ },
+ {
+  "name": "1.6.2 controls still present",
+  "pass": true,
+  "detail": [
+   "⧉ Detach",
+   "⋯ Actions",
+   "ⓘ Info",
+   "Close player",
+   "Previous item",
+   "Previous frame",
+   "Next frame",
+   "Next item",
+   "Repeat all",
+   "Shuffle",
+   "Queue",
+   "Fit or fill",
+   "Zoom out",
+   "Zoom in",
+   "Compare",
+   "Fullscreen"
+  ]
+ },
+ {
+  "name": "Preview vs export while the player is open and playing",
+  "pass": true,
+  "detail": {
+   "t": 1.0166666666666666,
+   "mean": 0.646,
+   "max": 9,
+   "over8": 640
+  }
+ },
+ {
+  "name": "project playhead unchanged by the player",
+  "pass": true,
+  "detail": {
+   "ph0": null,
+   "ph1": null
+  }
+ },
+ {
+  "name": "queue panel opens",
+  "pass": true,
+  "detail": 2
+ },
+ {
+  "name": "player closed, no player video element left",
+  "pass": true,
+  "detail": 0
+ },
+ {
+  "name": "Preview vs export after the player closes",
+  "pass": true,
+  "detail": {
+   "t": 1.0166666666666666,
+   "mean": 0.646,
+   "max": 9,
+   "over8": 640
+  }
+ }
+]

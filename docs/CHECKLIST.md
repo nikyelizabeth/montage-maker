@@ -1,5 +1,19 @@
 # Checklist
 
+## 1.6.8 release checkpoint (2026-11-08)
+
+- [x] QA-1.6.8f gate `Result: done` (planning/reports/QA-1.6.8f.md): qa:ui pr matrix 730 checks, 725 pass, 0 fail, 5 untested, 0 blocking; deterministic shots (no baseline refresh).
+- [x] PREP-1.6.8: package and lockfile 1.6.8, release notes [RELEASE-1.6.8.md](RELEASE-1.6.8.md), HANDOFF/checklist/matrix updated; full `npm test` (2912 tests, 2911 pass, 0 fail, 1 skipped), typecheck and build run for this commit.
+- [x] Sampler (DAW-D10b, D11b): zones, patch JSON and SFZ import, relink; in-app 17/17, 12/12, 9/9.
+- [x] Sample browser and slices (DAW-D13b3, D13b4, D13c2, D13c4): audition, pack index, protected audition.
+- [x] Drum pattern storage, step editor and MIDI conversion (DAW-D12b).
+- [x] Note transform panel (DAW-D6b) and scale fold for recorded takes (DAW-D7c).
+- [x] Mixer strip basics (MX-1c), clip gain envelope with protected reopen (MX-3c), pan law (MX-4b).
+- [x] Metronome, count-in and tuner (MU-7b); reverse, consolidate, bounce and comp clear (DAW-CARRY-4b).
+- [ ] Partial in 1.6.8: DAW-D7 live-input scale lock and pad/arpeggio audition; DAW-D10/D11 sampler under real audio hardware; DAW-D12 drum maps and other clauses; DAW-D13 key analysis, native loop playback, slice conversion; CARRY-3 sample-level editing; MX-1 remainder (3438b/3438c); MU-7 metronome output routing.
+- [ ] Hardware unverified: audible sampler, drum, metronome and tuner output, physical MIDI keyboards, 4K display at 150 %, real multichannel input. macOS and Linux unverified.
+- [ ] Not in 1.6.8: time stretch, EXS/NKI import, FLAC/MP3/stems export, plugin hosting.
+
 ## 1.6.7 release checkpoint (2026-11-07)
 
 - [x] QA-1.6.7 gate `Result: done` (planning/reports/QA-1.6.7.md, final status from QA-1.6.7k): tempo-change MIDI record/play, take lock/unlock recovery, PQ-1 crash diagnostics, 610 s real-workload benchmark with 0 xruns, `test:native` 48/48, stall-check race fixed (3x 12/12).

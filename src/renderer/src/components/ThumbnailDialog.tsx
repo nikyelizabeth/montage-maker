@@ -6,6 +6,7 @@ import { holdCapture, lastCapture } from '../preview/capture'
 import { useProjectState } from '../store/project'
 import { closeThumbnailDialog, useThumbnailRequest, type ThumbTarget } from '../store/thumbDialog'
 import { mediaUrl } from '../util'
+import { Dialog as UiDialog } from '../ui/Dialog'
 import { refreshThumb } from './Thumb'
 
 const extOf = (f: string): string => f.slice(f.lastIndexOf('.')).toLowerCase()
@@ -176,9 +177,21 @@ function Dialog({ initial, useCapture }: { initial: ThumbTarget; useCapture: boo
   const kind = target.kind
   const canApply = !!src && !refused && !busy && (kind !== 'export' || !!exportFile)
   return (
-    <div className="modal-backdrop" onClick={closeThumbnailDialog}>
-      <div className="modal thumb-dialog" role="dialog" aria-label="Choose a thumbnail or cover" onClick={(e) => e.stopPropagation()}>
-        <h2>Choose a picture</h2>
+    <UiDialog
+      title="Choose a picture"
+      size="L"
+      onClose={closeThumbnailDialog}
+      actions={
+        <>
+          {(kind === 'items' || kind === 'project') && <button onClick={() => void reset()}>{kind === 'items' ? 'Reset to automatic' : 'Remove cover'}</button>}
+          <button onClick={closeThumbnailDialog}>Close</button>
+          <button className="primary" disabled={!canApply} onClick={() => void apply()}>
+            Apply
+          </button>
+        </>
+      }
+    >
+      <div className="thumb-dialog">
         <div className="row">
           <label>
             Use it for{' '}
@@ -258,7 +271,7 @@ function Dialog({ initial, useCapture }: { initial: ThumbTarget; useCapture: boo
             {refused ? (
               <div className="warn-text small">A video in a protected folder can’t be sampled here. Pick a photo, or capture a frame from the preview.</div>
             ) : (
-              <canvas ref={canvas} style={{ maxWidth: '100%', maxHeight: 280, background: '#000' }} aria-label="Result" />
+              <canvas ref={canvas} style={{ maxWidth: '100%', maxHeight: 280, background: '#000' /* design-check-allow: black video-frame backdrop, not a theme colour */ }} aria-label="Result" />
             )}
           </div>
         )}
@@ -298,14 +311,7 @@ function Dialog({ initial, useCapture }: { initial: ThumbTarget; useCapture: boo
             {msg}
           </div>
         )}
-        <div className="modal-actions">
-          {(kind === 'items' || kind === 'project') && <button onClick={() => void reset()}>{kind === 'items' ? 'Reset to automatic' : 'Remove cover'}</button>}
-          <button onClick={closeThumbnailDialog}>Close</button>
-          <button className="primary" disabled={!canApply} onClick={() => void apply()}>
-            Apply
-          </button>
-        </div>
       </div>
-    </div>
+    </UiDialog>
   )
 }

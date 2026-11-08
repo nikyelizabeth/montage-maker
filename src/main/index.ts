@@ -35,6 +35,7 @@ import {
 import type { JobSummary } from '../shared/jobs'
 import { applyAppearance, initAppearance, overlayColors } from './appearance'
 import { getAppearance, windowBackground } from './appearanceState'
+import { splashHtml } from './splashHtml'
 import { DECOY_REPLIES } from './decoy'
 import { setClock, setDataDir, setSealer } from './platform'
 import { registerReplicaRelay } from './replicaRelay'
@@ -48,17 +49,18 @@ import { initExtract } from './extract'
 import { closeBrowserViews, flushBrowser, forgetBrowser, freezeBrowserWindows, initBrowser, rehostBrowser, shutBrowser, wakeBrowser } from './browser'
 import { arrangeWindows, resetPositions, editorStartup, trackEditor, detachedPanels, dock, focusWindow, panelWindow, dockAll, initWorkspaceWindows, popOut, projectLoaded, resetWorkspace, saveLayout, ensurePresets, listPresets, savePreset, renamePresetById, deletePresetById, applyPreset, type PresetSaveInput } from './workspaceWindows'
 import { chromeOptions, parseChromeMode, type WindowInfo, type WindowState } from '../shared/chrome'
-import { broadcast, closeOtherWindows, closeViews, createAppWindow, guardedHandle, integratedChrome, registry, setDecoyGate, onSessionEnd, onWindowGone } from './ipcGuard'
+import { broadcast, closeOtherWindows, closeViews, createAppWindow, createSplashWindow, guardedHandle, integratedChrome, registry, setDecoyGate, onSessionEnd, onWindowGone } from './ipcGuard'
 import { existsSync, readdirSync } from 'node:fs'
 import { buildBundleEntries, bundlePreview, zipEntries, type BundleEntry } from './diagnosticsBundle'
-import { readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { readFile, rm, stat, statfs, writeFile } from 'node:fs/promises'
+import type { SystemStats } from '../shared/statusStrip'
 import os from 'node:os'
 import path from 'node:path'
 import { BRAND_NAME } from '../shared/brand'
 import { APP_TITLE, DISPLAY_TITLE, CHANNEL, DATA_FOLDER, WORK_FOLDER } from './channel'
 import { initUpdates, startAutoChecks } from './updates'
 import { RELEASES_URL, testSaveAsPath } from '../shared/updates'
-import { devMusicStudioFlag, testCrashTarget, testDeviceScale, testHooksOn, testOpenPath, testPickAudio, testWindowSize } from '../shared/testHooks'
+import { devMusicStudioFlag, testCrashTarget, testDeviceScale, testHooksOn, testOpenPath, testPickAudio, testPickPatch, testPickSample, testWindowSize } from '../shared/testHooks'
 import { FLAGS } from '../shared/startup'
 import { galleryRequested } from '../shared/musicUi'
 import { flushMeta, forgetMeta, getMetaHash, setMetaHash } from './metaCache'
@@ -124,6 +126,7 @@ import { runPicker, startPickerProcess } from './pickerRole'
 import { signOutAction, type RunningWork } from '../shared/signOut'
 import { ProfileRegistry } from './profileRegistry'
 import { ProfileManager, folderDeletable } from './profileManager'
+import { chooserTiles } from '../shared/loginChooser'
 import { tryAcquire, isAlive } from './ipcLock'
 import { acquireHeavyToken, acquireUpdaterOwner, createRunRegistry, othersRunningJobs, othersUnsaved, runChannel } from './runRegistry'
 import { backupLibrary, copyLibraryTo, libraryFiles, restoreBackup, verifyBackup } from './library/backup'
@@ -146,6 +149,7 @@ import { currentRecordingProtection, selectedMidiInputs } from './audioIpc'
 import { registerAudioIpc, setRecordingIdleListener, setRecordingProjectDomain, stopRecordingSafely, withIdleRecording, withStoppedRecording } from './audioIpc'
 import { ProjectLifetime } from './projectLifetime'
 import { audioMigrationFailure, audioOriginals, domainOwnsAudio, pendingAudioProjects, queueMusicAudio, removeAudioOriginals, serializeAudioProtection, setAudioMigrationGate } from './audioProtectionMigration'
+import { createLiveLoopFinder } from './library/loopFindLive'
 import { cancelRenders, midiCaptureSources, registerAudioPlaybackIpc, resetPlayback } from './audioPlaybackIpc'
 import { closeTextWorker,FONT_EXTS, forgetTextWorker, readFontFile } from './textRender'
 import { benchProgress, cancelBenchmark, initBenchmark, lastBenchmark, loadBenchmarkHint, runBenchmark } from './benchmark'
@@ -272,6 +276,7 @@ import { Suggester } from './library/suggestions'
 import { modelKey } from './index/semantic'
 import { starterSet } from '../shared/smart'
 import { assetSrc } from './library/service'
+import { createPackIndexer } from './library/samplePacks'
 import { DEFAULT_AUTO_LOCK, PREP_POLICIES, isProtectedPath, type DomainRecord, type LibraryOp, type PrepPolicy, type TransferProgress } from '../shared/library'
 import {
   ackCloseProject,
@@ -711,13 +716,18 @@ function refreshAppMenu(): void {
 
 function createWindow(): void {
   // Startup plan (first run fullscreen, restore of the last state, Always options): bounds, maximize, fullscreen.
-  const plan = editorStartup(settings?.ui.window?.startup)
+  const plan = editorStartup(settings?.ui.window?.startup, settings ? settings.ui.window?.restoreFullscreen === true : undefined)
   const testSize = testWindowSize(process.env, app.isPackaged)
   if (testSize) {
     plan.fullscreen = false
     plan.maximize = false
   }
+  // Splash (UX first run): only for real starts, never under test hooks or the fixed test size. The editor stays hidden
+  // until its first paint (or 10 s), then the splash closes, so nothing waits on it.
+  const bg = windowBackground()
+  const splash = testSize || testHooksOn(process.env, app.isPackaged) ? null : createSplashWindow(splashHtml(BRAND_NAME, bg), bg)
   win = createAppWindow('editor', {
+    ...(splash ? { show: false } : {}),
     ...plan.bounds,
     ...(testSize ? { ...testSize, x: 0, y: 0, useContentSize: true } : {}),
     minWidth: 1100,
@@ -736,6 +746,20 @@ function createWindow(): void {
   })
 
   win.on('page-title-updated', (e) => e.preventDefault())
+  if (splash) {
+    const editor = win
+    let revealed = false
+    const reveal = (): void => {
+      if (revealed) return
+      revealed = true
+      clearTimeout(fallback)
+      if (!editor.isDestroyed()) editor.show()
+      if (!splash.isDestroyed()) splash.destroy()
+    }
+    const fallback = setTimeout(reveal, 10000)
+    editor.once('ready-to-show', reveal)
+    editor.once('closed', reveal)
+  }
   if (plan.maximize && !plan.fullscreen) win.maximize()
   trackEditor(win)
   // Fullscreen/maximize/focus changes reach the header (Exit fullscreen button, Restore look) without polling.
@@ -778,7 +802,7 @@ function createWindow(): void {
 
   // Internal Music Studio primitives gallery (SH-3): never in a packaged build or without the test hooks.
   // MM_TEST_GALLERY=audio opens Audio Device Setup (DAW-B2) the same way: the Music Studio has no entry point yet.
-  const galleryView = testHooksOn(process.env, app.isPackaged) ? (galleryRequested(process.env) ? 'music-gallery' : process.env['MM_TEST_GALLERY'] === 'audio' ? 'audio-setup' : '') : ''
+  const galleryView = testHooksOn(process.env, app.isPackaged) ? (galleryRequested(process.env) ? 'music-gallery' : process.env['MM_TEST_GALLERY'] === 'audio' ? 'audio-setup' : process.env['MM_TEST_GALLERY'] === 'ui' ? 'ui-gallery' : '') : ''
   if (process.env['ELECTRON_RENDERER_URL']) win.loadURL(process.env['ELECTRON_RENDERER_URL'] + (galleryView ? `?view=${galleryView}` : ''))
   else win.loadFile(path.join(__dirname, '../renderer/index.html'), galleryView ? { search: `view=${galleryView}` } : {})
 }
@@ -1077,6 +1101,24 @@ function registerIpc(): void {
   })
   handle('workspace:popOut',(_e, panel: unknown) => popOut(panel))
   handle('workspace:dock', (_e, panel: unknown) => dock(panel))
+  // Status strip (SU-2): summed CPU ticks and free bytes of the drive holding the app data. Numbers only; refused while locked.
+  handle('system:stats', async (): Promise<SystemStats> => {
+    let idle = 0
+    let total = 0
+    for (const c of os.cpus()) {
+      const t = c.times
+      idle += t.idle
+      total += t.user + t.nice + t.sys + t.idle + t.irq
+    }
+    let diskFreeBytes: number | null = null
+    try {
+      const s = await statfs(app.getPath('userData'))
+      diskFreeBytes = Number(s.bavail) * Number(s.bsize)
+    } catch {
+      diskFreeBytes = null
+    }
+    return { cpu: { idle, total }, diskFreeBytes }
+  })
   handle('window:info', (): WindowInfo => ({ ...windowState(), channel: CHANNEL, platform: process.platform, integrated: integratedChrome('editor') }), true)
   handle(
     'window:fullscreen',
@@ -1265,6 +1307,26 @@ function registerIpc(): void {
     const hidden = !!x && (await readPrivacy(app.getPath('userData'))).hidden
     const mode = hidden ? 'none' : addAccountMode({ role: r.kind === 'picker' ? 'picker' : r.kind, guest: isGuestRole(), isAdmin, selfSignup: settings.selfSignup })
     return { mode }
+  }, true)
+  // Login / lock screen tiles: read-only, no arguments, only {id, displayName, avatar, protected} of LISTED profiles.
+  // A hidden profile (and a guest) gets an empty list, so it learns nothing about the others; hidden entries are not in the visible list at all.
+  handle('profiles:chooser', async () => {
+    const x = manager()
+    if (!x || (await readPrivacy(app.getPath('userData'))).hidden) return { self: null, tiles: [] }
+    const tiles = chooserTiles(await new ProfileRegistry(profilesRoot).peekVisible(), x.me, getSecurityState().mode !== 'off', Date.now())
+    return { self: x.me, tiles }
+  }, true)
+  // Another tile chosen on the lock screen: ends this session the ordinary way and opens the picker. Refused while work is running
+  // (the signed-in "Sign out" asks what to do with it); nothing is unlocked or revealed by this.
+  handle('profiles:switchFromLock', async () => {
+    if (getRole().kind !== 'profile' || isGuestRole()) return { ok: false, error: 'Switching is available once profiles are set up.' }
+    if (runningWork() !== 'none') return { ok: false, error: 'Work is still running in this profile. Unlock it and use Sign out to choose what happens to it.' }
+    lifetimeEnding = true; await invalidateAfterMidiFlush()
+    opsApprovals.clear()
+    await shutDown('logout').catch(() => {})
+    startPickerProcess()
+    app.quit()
+    return { ok: true }
   }, true)
   handle('profiles:setAccountSettings', async (_e, patch: unknown, auth: unknown) => {
     const x = manager()
@@ -1536,11 +1598,44 @@ function registerIpc(): void {
     const text = utf16 ? buf.subarray(2).toString('utf16le') : buf.toString('utf8').replace(/^\uFEFF/, '')
     return { name: path.basename(file), text }
   })
-  handle('media:pickFiles', async (_e, kind: 'media' | 'audio') => {
-    const answered = kind === 'audio' ? testPickAudio(process.env, app.isPackaged) : null
+  // DAW-D10b cp4b: sampler patch files (JSON patch or SFZ). The renderer parses the text; the sample files are then resolved
+  // relative to the patch file's folder and imported through the normal media path (encrypted for protected profiles).
+  handle('sampler:openPatch', async () => {
+    const answered = testPickPatch(process.env, app.isPackaged)
+    const res = answered ? { canceled: false, filePaths: [answered] } : await dialog.showOpenDialog(win!, {
+      title: 'Import a sampler patch',
+      properties: ['openFile'],
+      filters: [{ name: 'Sampler patch (JSON or SFZ)', extensions: ['json', 'sfz'] }]
+    })
+    if (res.canceled || !res.filePaths[0]) return null
+    const file = res.filePaths[0]
+    const buf = await readFile(file).catch(() => null)
+    if (!buf) return { error: "The file couldn't be read." }
+    if (buf.length > 5 * 1024 * 1024) return { error: 'The file is larger than 5 MB.' }
+    return { name: path.basename(file), dir: path.dirname(file), sfz: path.extname(file).toLowerCase() === '.sfz', text: buf.toString('utf8').replace(/^﻿/, '') }
+  })
+  handle('sampler:resolveSample', async (_e, dir: string, sample: string) => {
+    const d = str(dir), s = str(sample)
+    if (!d || !s || path.isAbsolute(s) || /^[a-z]:/i.test(s)) return null
+    const file = path.resolve(d, s.replace(/\\/g, '/'))
+    if (!(AUDIO_EXTS as readonly string[]).includes(path.extname(file).toLowerCase())) return null
+    return (await stat(file).then((st) => st.isFile()).catch(() => false)) ? file : null
+  })
+  handle('sampler:savePatch', async (_e, suggested: string, text: string) => {
+    const res = await dialog.showSaveDialog(win!, {
+      title: 'Export sampler patch',
+      defaultPath: str(suggested) || 'sampler-patch.json',
+      filters: [{ name: 'Sampler patch', extensions: ['json'] }]
+    })
+    if (res.canceled || !res.filePath) return null
+    await writeFile(res.filePath, str(text), 'utf8')
+    return { ok: true as const, name: path.basename(res.filePath) }
+  })
+  handle('media:pickFiles', async (_e, kind: 'media' | 'audio' | 'sampleRelink') => {
+    const answered = kind === 'audio' ? testPickAudio(process.env, app.isPackaged) : kind === 'sampleRelink' ? testPickSample(process.env, app.isPackaged) : null
     if (answered) return answered
     const filters =
-      kind === 'audio'
+      kind === 'audio' || kind === 'sampleRelink'
         ? [{ name: 'Audio', extensions: strip(AUDIO_EXTS) }]
         : [
             { name: 'Photos, GIFs and videos', extensions: strip([...IMAGE_EXTS, ...GIF_EXTS, ...VIDEO_EXTS]) },
@@ -1707,6 +1802,7 @@ function registerIpc(): void {
     enabled: () => FLAGS.musicStudio === true,
     host: getMidiHost,
     midiTracks: () => new Set((midiCaptureSources.section()?.tracks ?? []).filter(t => INSTRUMENT_HOST_TRACK_TYPES.includes(t.type)).map(t => t.id)),
+    drumTracks: () => new Set((midiCaptureSources.section()?.tracks ?? []).filter(t => t.type === 'drum').map(t => t.id)),
     onProjectChanged: () => {
       bumpProjectGeneration()
       midiProjectToken = midiTokenFromOpen !== null && midiTokenFromOpen === midiProjectToken ? midiProjectToken : randomUUID()
@@ -1864,6 +1960,37 @@ function registerIpc(): void {
     }
     setIndexProtected(!!on)
   })
+  // Sample pack indexing (DAW-D13c2): the folder dialog is opened here, the renderer never sends a path; only pack.json is read.
+  const packIndexer = createPackIndexer({
+    pick: async (senderId) => {
+      const w = BrowserWindow.getAllWindows().find((x) => x.webContents.id === senderId)
+      if (!w) return null
+      const res = await dialog.showOpenDialog(w, { properties: ['openDirectory'] })
+      return res.canceled || !res.filePaths[0] ? null : res.filePaths[0]
+    },
+    excluded: () => [app.getPath('userData'), workRoot(), libraryDir()],
+    send: (senderId, done) => {
+      const w = BrowserWindow.getAllWindows().find((x) => x.webContents.id === senderId)
+      if (w && !w.webContents.isDestroyed()) w.webContents.send('library:packIndexDone', done)
+    }
+  })
+  const packSenders = new Set<number>()
+  keyring.onLock(() => packIndexer.abortAll())
+  app.on('before-quit', () => packIndexer.abortAll())
+  handle('library:packIndexStart', (e) => {
+    const id = e.sender.id
+    if (!packSenders.has(id)) {
+      packSenders.add(id)
+      e.sender.once('destroyed', () => { packSenders.delete(id); packIndexer.dropSender(id) })
+    }
+    return packIndexer.start(id)
+  })
+  handle('library:packIndexCancel', (e, jobId: number) => packIndexer.cancel(e.sender.id, Number(jobId)))
+  // Find loop (DAW-D13c3): on request for one item; `library:` prefix, so the section lock and the decoy default deny cover them.
+  const loopFinder = createLiveLoopFinder()
+  handle('library:loopStored', (_e, id: unknown) => (typeof id === 'string' && id.length <= 200 ? loopFinder.stored(id) : null))
+  handle('library:loopFind', (_e, id: unknown) =>
+    typeof id === 'string' && id.length <= 200 ? loopFinder.find(id) : { ok: false, error: 'Bad item id.' })
   handle('library:indexStatus', () => indexStatus(sectionLocked('library')))
   handle('library:indexAnalyseNow', (_e, ids: string[]) => resetAnalysis((Array.isArray(ids) ? ids : []).map(str)))
   handle('library:indexClear', () => resetAnalysis())

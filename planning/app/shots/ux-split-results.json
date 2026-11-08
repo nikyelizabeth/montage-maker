@@ -1,0 +1,28 @@
+[
+ {
+  "name": "preset viewer-large applied",
+  "pass": true,
+  "detail": {
+   "found": true,
+   "value": "viewer-large",
+   "bottomH": 211
+  }
+ },
+ {
+  "name": "preset timeline-large applied",
+  "pass": true,
+  "detail": {
+   "found": true,
+   "value": "timeline-large",
+   "bottomH": 465
+  }
+ },
+ {
+  "name": "timeline-large taller than viewer-large",
+  "pass": true,
+  "detail": {
+   "viewer": 211,
+   "timeline": 465
+  }
+ }
+]

@@ -1,0 +1,25 @@
+ADDENDUM: MUSIC EXTRAS, FEEDBACK AND DEMO PROJECTS (owner-approved 2026-11-06 02:12 PT: "add all")
+ADDENDUM only; release numbers per OWNER-REORDER-2026-11-06.txt. Groups: MU (music), PQ-6/PQ-7 (process). Shared rules as in ADDENDUM-AUDIO-MIXER (real-time safe, licence-clean content, encrypted in protected profiles, previewed/undoable AI, PQ rules).
+
+1.6.7 (MIDI and instruments)
+MU-3 Chord pads and scale lock: play chords from single keys/pads (chord sets per key, inversions, voicing), scale lock/fold for MIDI input and the piano roll; works with the 1.6.7 scale/chord tools.
+MU-7 Tuner and advanced metronome: chromatic tuner for inputs (guitar/vocal), metronome with count-in, accent patterns, subdivisions, own output routing, follows tempo changes.
+PQ-6 "Send feedback" (Help menu + shortcut): saves a local feedback bundle (note, what workspace/action, app/OS versions, optional screenshot only if the user ticks it, recent logs via PQ-1 redaction) for the user to pass on; nothing uploaded; protected-profile content never included; Private Browsing adds nothing identifying. Builds on PQ-1. The 1.6.16 stabilization planner reads these bundles if the owner puts them in planning/feedback/.
+
+1.6.8 (plugins)
+MU-2 MPE support: MIDI Polyphonic Expression input (per-note pitch bend, pressure, slide), MPE zones, recording/editing per-note expression lanes, passing MPE to built-in instruments and MPE-capable plugins. Queue file 3576.
+
+1.6.9 (mixing, mastering, music + video; with PQ-4 onboarding)
+MU-4 Loop and one-shot library: licence-clean starter packs (drums, bass, keys, textures, FX) as optional on-demand downloads with sizes shown, tempo/key tagged, auditioned in the 1.6.7 sample browser, drag to arrange (time-stretched to project tempo).
+MU-9 Stem/project exchange: export a song as labelled stems + MIDI + a small manifest (tempo map, key, markers, track names) that other DAWs can import as files; import the same package back. No proprietary formats claimed.
+
+1.6.10 (Documents; song-structure theme)
+MU-1 Chord track and arranger: section lane (intro/verse/chorus/bridge...) and chord lane; move/copy/delete whole sections across all tracks; chord lane drives chord pads/scale lock and can be linked to a lyrics document (Documents workspace).
+MU-6 Notation view: read/edit MIDI tracks as standard notation (clefs, key/time signatures, quantised display), print/PDF and MusicXML export.
+
+1.6.11 (AI foundation + shared analysis cache)
+MU-8 Audio-to-MIDI: monophonic first (hum/sing/play a melody -> notes), polyphonic only when a licence-clean model is verified; results reviewed before insertion.
+MU-5 Drum replacement/triggering: transient detection on the shared analysis cache -> MIDI or trigger track; replace or layer with samples; sensitivity and velocity mapping.
+
+EVERY release from 1.6.7 on
+PQ-7 Demo project per release: each release ships one small licence-clean demo project (or an update to an existing one) that shows its new features, reachable from Help > What's new; built from generated or bundled licence-clean assets only.

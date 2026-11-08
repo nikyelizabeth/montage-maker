@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Dialog } from '../ui/Dialog'
 import { notesSummary, type UpdatesView, type WhatsNew } from '../../../shared/updates'
 
 interface Props {
@@ -30,20 +31,23 @@ export function UpdateNotice({ onInstall, unlocked = true }: Props): React.JSX.E
 
   if (fresh) {
     return (
-      <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && setFresh(null)}>
-        <div className="modal updates-dialog" role="dialog" aria-modal="true" aria-labelledby="installed-title" data-testid="whats-new">
-          <h2 id="installed-title">Montage Mirage was updated to {fresh.version}</h2>
+      <Dialog
+        title={`Montage Mirage was updated to ${fresh.version}`}
+        size="M"
+        onClose={() => setFresh(null)}
+        actions={
+          <button className="primary" onClick={() => setFresh(null)} autoFocus data-testid="whats-new-close">
+            Continue
+          </button>
+        }
+      >
+        <div data-testid="whats-new">
           <p className="muted">Your projects, Library and settings were kept. Protected content stays locked until you unlock it.</p>
           <div className="updates-notes" aria-label="Release notes" tabIndex={0}>
             {fresh.notes || 'No release notes were published with this version.'}
           </div>
-          <div className="modal-actions">
-            <button className="primary" onClick={() => setFresh(null)} autoFocus data-testid="whats-new-close">
-              Continue
-            </button>
-          </div>
         </div>
-      </div>
+      </Dialog>
     )
   }
 
@@ -72,22 +76,25 @@ export function UpdateNotice({ onInstall, unlocked = true }: Props): React.JSX.E
           </div>
         </aside>
         {notes && (
-          <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && setNotes(false)}>
-            <div className="modal updates-dialog" role="dialog" aria-modal="true" aria-labelledby="whatsnew-title">
-              <h2 id="whatsnew-title">What’s new in {s.version}</h2>
-              <div className="updates-notes" aria-label="Release notes" tabIndex={0} data-testid="update-notes">
-                {s.notes || 'No release notes were published with this version.'}
-              </div>
-              <div className="modal-actions">
-                <button className="primary" onClick={() => { setNotes(false); void window.api.updates.download().then(setV) }}>
-                  Download Update
-                </button>
+          <Dialog
+            title={`What’s new in ${s.version}`}
+            size="M"
+            onClose={() => setNotes(false)}
+            actions={
+              <>
                 <button onClick={() => setNotes(false)} autoFocus>
                   Close
                 </button>
-              </div>
+                <button className="primary" onClick={() => { setNotes(false); void window.api.updates.download().then(setV) }}>
+                  Download Update
+                </button>
+              </>
+            }
+          >
+            <div className="updates-notes" aria-label="Release notes" tabIndex={0} data-testid="update-notes">
+              {s.notes || 'No release notes were published with this version.'}
             </div>
-          </div>
+          </Dialog>
         )}
       </>
     )

@@ -1,0 +1,219 @@
+[
+ [
+  "library",
+  {
+   "imported": 1,
+   "keys": [
+    "exists",
+    "root",
+    "mode",
+    "strict",
+    "folders",
+    "assets",
+    "collections",
+    "references",
+    "recent",
+    "locked",
+    "smartCollections",
+    "free"
+   ],
+   "total": 2
+  }
+ ],
+ [
+  "cards",
+  [
+   "sine10.mp3",
+   "animalpha.webp"
+  ]
+ ],
+ [
+  "open-audio",
+  true
+ ],
+ [
+  "audio-opened",
+  {
+   "title": "sine10.mp3",
+   "kind": "audio",
+   "t": 2.259141,
+   "paused": false,
+   "dur": 10,
+   "loop": false,
+   "imgOk": null,
+   "error": null,
+   "seekDisabled": false
+  }
+ ],
+ [
+  "seek-slider-vs-key",
+  {
+   "before": 3.796374,
+   "slider": 4.284134,
+   "afterKeyRight": 9.770558
+  }
+ ],
+ [
+  "audio-play-seek-loop",
+  {
+   "playing": {
+    "title": "sine10.mp3",
+    "kind": "audio",
+    "t": 3.796374,
+    "paused": false,
+    "dur": 10,
+    "loop": false,
+    "imgOk": null,
+    "error": null,
+    "seekDisabled": false
+   },
+   "afterSeek8": {
+    "title": "sine10.mp3",
+    "kind": "audio",
+    "t": 9.770558,
+    "paused": false,
+    "dur": 10,
+    "loop": false,
+    "imgOk": null,
+    "error": null,
+    "seekDisabled": false
+   },
+   "loopOn": true,
+   "afterEnd": {
+    "title": "sine10.mp3",
+    "kind": "audio",
+    "t": 1.913056,
+    "paused": false,
+    "dur": 10,
+    "loop": true,
+    "imgOk": null,
+    "error": null,
+    "seekDisabled": false
+   },
+   "playedPast": true,
+   "seekWorked": true,
+   "loopWrapped": true
+  }
+ ],
+ [
+  "open-webp",
+  true
+ ],
+ [
+  "webp-opened",
+  {
+   "title": "animalpha.webp",
+   "kind": "img",
+   "t": null,
+   "paused": null,
+   "dur": null,
+   "loop": null,
+   "imgOk": true,
+   "error": null,
+   "seekDisabled": null
+  }
+ ],
+ [
+  "webp-state",
+  {
+   "title": "animalpha.webp",
+   "kind": "img",
+   "t": null,
+   "paused": null,
+   "dur": null,
+   "loop": null,
+   "imgOk": true,
+   "error": null,
+   "seekDisabled": null,
+   "src": "media://local/C%3A%5CUsers%5Cnickh%5CApp",
+   "w": 320,
+   "h": 240,
+   "seek": false,
+   "playBtn": false
+  }
+ ],
+ [
+  "detached-audio-target",
+  "tage-maker-dev/out/renderer/index.html?view=player"
+ ],
+ [
+  "detached-audio-state",
+  {
+   "title": "sine10.mp3",
+   "kind": "audio",
+   "t": 6.654859,
+   "paused": false,
+   "dur": 10,
+   "loop": false,
+   "imgOk": null,
+   "error": null,
+   "seekDisabled": false
+  }
+ ],
+ [
+  "setPrimary",
+  {
+   "ok": true
+  }
+ ],
+ [
+  "lock-call",
+  "called"
+ ],
+ [
+  "detached-gone-after-lock",
+  true
+ ],
+ [
+  "unlock",
+  {
+   "ok": true
+  }
+ ],
+ [
+  "docked-before-lock",
+  {
+   "title": "sine10.mp3",
+   "kind": "audio",
+   "t": 2.295919,
+   "paused": false,
+   "dur": 10,
+   "loop": false,
+   "imgOk": null,
+   "error": null,
+   "seekDisabled": false
+  }
+ ],
+ [
+  "docked-after-lock",
+  {
+   "player": false,
+   "audio": 0,
+   "text": "Montage Mirage DEV File Edit View Media AI Tools Security Window Help Video f1-long Saved Lock Exit fullscreen Montage L"
+  }
+ ],
+ [
+  "unlock2",
+  {
+   "ok": true
+  }
+ ],
+ [
+  "detached-webp-target",
+  "tage-maker-dev/out/renderer/index.html?view=player"
+ ],
+ [
+  "detached-webp-state",
+  {
+   "title": "animalpha.webp",
+   "kind": "img",
+   "t": null,
+   "paused": null,
+   "dur": null,
+   "loop": null,
+   "imgOk": true,
+   "error": null,
+   "seekDisabled": null
+  }
+ ]
+]

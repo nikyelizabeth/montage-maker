@@ -38,7 +38,7 @@ export function rowHeight(count: number, availableH: number, density: RowDensity
  * Largest row height (px) when the stack is shorter than the window: rows grow into the free space instead of
  * leaving a blank area, up to this per-density limit (`rowHeight` keeps the tighter `DENSITY_LIMITS.max`).
  */
-export const FILL_MAX: Record<RowDensity, number> = { compact: 24, normal: 40, large: 64 }
+export const FILL_MAX: Record<RowDensity, number> = { compact: 24, normal: 34, large: 64 }
 
 /** Like `rowHeight` but rows may grow to `FILL_MAX` to use free vertical space; never below `rowHeight`. */
 export function fillRowHeight(count: number, availableH: number, density: RowDensity = 'normal'): number {
@@ -70,7 +70,10 @@ export type GroupId = 'panels' | 'music' | 'text' | 'backgrounds' | 'overlays'
 /** Stacking order, top to bottom. */
 export const GROUP_ORDER: readonly GroupId[] = ['panels', 'music', 'text', 'backgrounds', 'overlays']
 
-export const GROUP_HEADER_H = 16
+/** A group's label row: a thin divider in the header column (VideoEditor board). */
+export const GROUP_HEADER_H = 14
+/** The single "+ Add track" row under the stack when empty groups are hidden. */
+export const ADD_ROW_H = 16
 export const GROUP_SUMMARY_H = 10
 
 export interface GroupInput {
@@ -175,15 +178,21 @@ export interface BottomLayout {
   total: number
 }
 
-export function bottomLayout(h: number, b: BottomBodies): BottomLayout {
-  const H = Number.isFinite(h) ? h : 0
-  const text = H - Math.max(0, b.text)
-  const textHdr = text - GROUP_HEADER_H
-  const ov = textHdr - Math.max(0, b.overlays)
-  const ovHdr = ov - GROUP_HEADER_H
-  const music = ovHdr - Math.max(0, b.music)
-  const musicHdr = music - GROUP_HEADER_H
-  return { musicHdr, music, ovHdr, ov, textHdr, text, total: H - musicHdr }
+/**
+ * `hidden` lists empty groups taken out of the stack (no header, no body); `addRowH` reserves the single
+ * "+ Add track" row under the stack (0 when no group is hidden).
+ */
+export function bottomLayout(h: number, b: BottomBodies, hidden: Partial<Record<keyof BottomBodies, boolean>> = {}, addRowH = 0): BottomLayout {
+  const H = (Number.isFinite(h) ? h : 0) - Math.max(0, addRowH)
+  const hdr = (k: keyof BottomBodies): number => (hidden[k] ? 0 : GROUP_HEADER_H)
+  const body = (k: keyof BottomBodies): number => (hidden[k] ? 0 : Math.max(0, b[k]))
+  const text = H - body('text')
+  const textHdr = text - hdr('text')
+  const ov = textHdr - body('overlays')
+  const ovHdr = ov - hdr('overlays')
+  const music = ovHdr - body('music')
+  const musicHdr = music - hdr('music')
+  return { musicHdr, music, ovHdr, ov, textHdr, text, total: (Number.isFinite(h) ? h : 0) - musicHdr }
 }
 
 /** Vertical space the panel group may use: what is left under the header after the bottom bands' fixed minimum. */

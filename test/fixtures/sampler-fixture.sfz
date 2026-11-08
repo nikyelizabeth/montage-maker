@@ -1,0 +1,22 @@
+// Fixture for samplerPatch.test.ts
+<control>
+default_path=samples/
+
+<global>
+ampeg_release=0.3
+loop_mode=one_shot
+
+<group>
+lovel=1 hivel=63
+lokey=c3 hikey=b3 pitch_keycenter=c3
+
+<region> sample=piano soft c3.wav seq_length=2 seq_position=1
+<region> sample=piano soft c3 b.wav seq_length=2 seq_position=2 tune=-12 volume=-6
+
+<group>
+lovel=64 hivel=127
+key=c#4
+ampeg_attack=0.01 ampeg_decay=0.5 ampeg_sustain=50 pan=30
+
+<region> sample=piano loud.wav transpose=1 offset=100
+<filter> cutoff=500

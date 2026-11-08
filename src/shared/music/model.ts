@@ -12,10 +12,13 @@
  */
 import { MAX_SIG_EVENTS, MAX_TEMPO_EVENTS, SAMPLE_RATES, TempoMap, validateSync, type AnchorMode, type SigEvent, type SyncModel, type TempoEvent } from './timebase'
 import { isInt, isMusicId, isObj, isSample } from './check'
+import { checkEnvelope, readEnvelope, sliceEnvelope, type EnvPoint } from './clipEnvelope'
 import { chainProblem, type MusicInsert } from '../audioInserts'
+import { DEFAULT_PAN_LAW_DB, PAN_LAWS_DB } from '../audioGraph'
 import { ChannelLayoutError, defaultLayout, defaultRouting, parseRoutingMatrix, type RoutingMatrix } from './channelLayout'
 import { validateAnalysisRefs, type AnalysisRef } from './analysis'
 import { validateAutomation, type AutomationCurve } from './automation'
+import { addDrumRow, createDrumPattern, DRUM_LIMITS, drumPatternMidiNotes, setDrumStep, validateDrumPattern, validateDrumPatternList, type DrumPattern, type DrumStepPatch } from './drumPattern'
 import { validateMidiVisual, type MidiVisualSection } from './midiVisual'
 import { applyMidiCommand, validateMidiData, type MidiCommand, type MidiData } from './midi'
 import { sourcesOf, validateSources, type MusicSource } from './sources'
@@ -62,6 +65,8 @@ export interface MusicClip {
   gainDb: number
   fadeIn: number
   fadeOut: number
+  /** MX-3: gain envelope points (see clipEnvelope.ts); absent = none. Read it with `readEnvelope`, never trust it raw. */
+  gainEnv?: Array<{ at: number; db: number }>
   [unknown: string]: unknown
 }
 /** DAW-C7: a send from a track to an aux return. `post` taps after the fader (follows it); otherwise pre-fader (not moved by it). */
@@ -85,6 +90,16 @@ export interface MusicTrack {
   parent?: string | null
   /** DAW-C7: polarity (phase) inverted. */
   invert?: boolean
+  /** MX-1b2: input trim in dB before the inserts, -24..+24 (absent = 0). */
+  inputTrimDb?: number
+  /** MX-1b2: strip lock. A locked strip refuses fader, pan, mute, solo, polarity, trim, output and send edits (absent = unlocked). */
+  locked?: boolean
+  /** MX-1b2: strip note, plain text up to `NOTE_MAX` characters. Lives inside the sealed project like every other field; never put its text in errors, labels or logs. */
+  note?: string
+  /** MX-1c: strip and header colour, `#rrggbb` (absent: the default). */
+  color?: string
+  /** MX-1c: strip and header icon id from `TRACK_ICONS` (absent: none). */
+  icon?: string
   /** DAW-C7: sends to aux returns. */
   sends?: MusicSend[]
   /** DAW-C13: output routing (see `MusicOutput`). */
@@ -128,6 +143,10 @@ export interface MusicSection {
   midiVisual?: MidiVisualSection
   /** Validated MIDI data. D4 piano editor uses these clips; playback/instruments remain unavailable. */
   midi?: MidiData
+  /** DAW-D12b, optional: drum step patterns (see `drumPattern.ts`). Patterns are data; they become MIDI clips only through a command. */
+  drumPatterns?: DrumPattern[]
+  /** DAW-D12b cp2, optional: project-level seed for drum probability (text, up to 64 characters). Absent = "0". Saved with the project. */
+  drumSeed?: string
   /** DAW-B7d3d, optional: audio files the clips use (`media: { kind: 'music' }`). Kept in the music section, not in the video media. */
   sources?: MusicSource[]
   /** DAW-C4, optional: takes (each references a source by id and a time range), take lanes and comps. See `comping.ts`. */
@@ -166,6 +185,9 @@ class Invalid extends Error {}
 const bad = (m: string): never => {
   throw new Invalid(m)
 }
+/** MX-1b2 input trim range in dB. */
+export const MAX_TRIM_DB = 24
+const isTrimDb = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= -MAX_TRIM_DB && v <= MAX_TRIM_DB
 const isDb = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= MIN_GAIN_DB && v <= MAX_GAIN_DB
 const isName = (v: unknown): v is string => typeof v === 'string' && v.length <= MUSIC_CAPS.nameLength
 
@@ -277,6 +299,8 @@ function validateSection(s: Record<string, unknown>): MusicSection {
     if (!isDb(tr.gainDb)) bad(`track ${String(tr.id)}: gain out of range`)
     if (typeof tr.pan !== 'number' || !(tr.pan >= -1 && tr.pan <= 1)) bad(`track ${String(tr.id)}: pan out of range`)
     if (typeof tr.mute !== 'boolean' || typeof tr.solo !== 'boolean') bad(`track ${String(tr.id)}: mute/solo must be true or false`)
+    if (tr.locked !== undefined && typeof tr.locked !== 'boolean') bad(`track ${String(tr.id)}: locked must be true or false`)
+    if (tr.inputTrimDb !== undefined && !isTrimDb(tr.inputTrimDb)) bad(`track ${String(tr.id)}: input trim out of range`)
     if (tr.clips !== undefined) {
       if (!Array.isArray(tr.clips)) bad(`track ${String(tr.id)}: clips is not a list`)
       clipCount += (tr.clips as unknown[]).length
@@ -306,6 +330,8 @@ function validateSection(s: Record<string, unknown>): MusicSection {
     }
   }
   if (!isObj(s.master) || !isDb((s.master as Record<string, unknown>).gainDb)) bad('master gain is missing or out of range')
+  const panLawDb = (s.master as Record<string, unknown>).panLawDb // MX-4: absent = -3 (the law every older project was mixed with)
+  if (panLawDb !== undefined && !(PAN_LAWS_DB as readonly unknown[]).includes(panLawDb)) bad('pan law is not 0, -3, -4.5 or -6 dB')
   const masterInserts = (s.master as Record<string, unknown>).inserts
   if (masterInserts !== undefined) {
     const p = chainProblem(masterInserts)
@@ -334,7 +360,9 @@ function validateSection(s: Record<string, unknown>): MusicSection {
     ['automation', () => validateAutomation(s.automation)],
     ['midiVisual', () => validateMidiVisual(s.midiVisual)],
     ['midi', () => validateMidiData(s.midi, new Set((s.tracks as MusicTrack[]).filter((t) => ['midi', 'instrument', 'drum'].includes(t.type)).map((t) => t.id)))],
-    ['sources', () => validateSources(s.sources)]
+    ['sources', () => validateSources(s.sources)],
+    ['drumPatterns', () => validateDrumPatternList(s.drumPatterns)],
+    ['drumSeed', () => { if (s.drumSeed !== undefined && (typeof s.drumSeed !== 'string' || s.drumSeed.length > 64)) throw new Error('drum seed must be text up to 64 characters') }]
   ]
   for (const [key, check] of optional) {
     if (s[key] === undefined) continue
@@ -354,6 +382,35 @@ function validateSection(s: Record<string, unknown>): MusicSection {
 }
 
 /** What this build can do with `Project.music`. Never throws and never changes its input. */
+/** MX-1b2: longest strip note, in characters. */
+export const NOTE_MAX = 500
+// C0/C1 control characters and the Unicode line/paragraph separators, built from a string so the source holds only ASCII escapes.
+const NOTE_CONTROL = new RegExp('[\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]', 'g')
+
+/**
+ * Strip note text: control characters other than a line break become nothing, line breaks collapse to one space, the text is trimmed
+ * and capped at `NOTE_MAX` characters. Returns '' when nothing is left (the field is then removed).
+ */
+export function sanitiseNote(raw: unknown): string {
+  if (typeof raw !== 'string') return ''
+  // eslint-disable-next-line no-control-regex
+  return raw.replace(/[\r\n\t]+/g, ' ').replace(NOTE_CONTROL, '').trim().slice(0, NOTE_MAX).trim() /* superseded pattern:  */
+}
+
+/** A saved note that is not clean text (hand-edited file) is cleaned or dropped; the rest of the section still loads. Never reports the text. */
+function withCleanNotes(s: MusicSection): MusicSection {
+  if (!s.tracks.some((t) => t.note !== undefined && t.note !== sanitiseNote(t.note))) return s
+  return {
+    ...s,
+    tracks: s.tracks.map((t) => {
+      if (t.note === undefined || t.note === sanitiseNote(t.note)) return t
+      const { note: _n, ...rest } = t
+      const clean = sanitiseNote(t.note)
+      return clean ? { ...rest, note: clean } : rest
+    })
+  }
+}
+
 export function readMusic(raw: unknown): MusicRead {
   if (raw === undefined || raw === null) return { status: 'absent' }
   if (!isObj(raw)) return { status: 'corrupt', reason: 'the music section is not an object', notice: 'The music part of this project could not be read (it is not a valid section). It is kept unchanged.' }
@@ -366,7 +423,7 @@ export function readMusic(raw: unknown): MusicRead {
   }
   if (v < MUSIC_VERSION) return readMusic(migrateMusic(raw, v).section)
   try {
-    return { status: 'ok', section: validateSection(raw) }
+    return { status: 'ok', section: withCleanNotes(validateSection(raw)) }
   } catch (e) {
     if (!(e instanceof Invalid)) throw e
     return { status: 'corrupt', reason: e.message, notice: `The music part of this project failed a check (${e.message}). It is kept unchanged and music editing is off for this project.` }
@@ -471,9 +528,9 @@ export type MusicCommand =
   | { op: 'removeTrack'; id: string }
   | { op: 'renameTrack'; id: string; name: string }
   | { op: 'reorderTrack'; id: string; to: number }
-  | { op: 'setTrack'; id: string; gainDb?: number; pan?: number; mute?: boolean; solo?: boolean; invert?: boolean }
+  | { op: 'setTrack'; id: string; gainDb?: number; pan?: number; inputTrimDb?: number; locked?: boolean; note?: string | null; mute?: boolean; solo?: boolean; invert?: boolean; color?: string | null; icon?: string | null }
   /** DAW-D9: sets the instrument preset of a midi/instrument/drum track; `null` removes it. Other track types are refused. */
-  | { op: 'setInstrument'; id: string; instrument: MusicInstrument | null }
+  | { op: 'setInstrument'; id: string; instrument: MusicInstrument | null; sources?: MusicSource[] }
   /** DAW-C7: puts a track in a folder or group bus (`null`: top level). No loops. */
   | { op: 'setParent'; id: string; parent: string | null }
   /** DAW-C7: adds or replaces a send (by `send.id`) on an audio or group track; `send.to` must be an aux return. */
@@ -485,6 +542,8 @@ export type MusicCommand =
   | { op: 'setLoop'; range: { start: number; end: number; enabled: boolean } | null }
   | { op: 'setPunch'; range: { start: number; end: number; enabled: boolean } | null }
   | { op: 'setMaster'; gainDb: number }
+  /** MX-4: project pan law in dB (0, -3, -4.5 or -6). -3 removes the field (the default every older project uses). */
+  | { op: 'setPanLaw'; panLawDb: number }
   /**
    * DAW-C8: replaces the insert chain of a track (`target` = track id) or of the master (`target` = "@master"). Every chain
    * edit (add, remove, reorder, bypass, dry/wet, parameter, paste, preset) is built with the pure helpers in `audioInserts.ts`
@@ -503,6 +562,7 @@ export type MusicCommand =
   | { op: 'addTakes'; trackId: string; laneId: string; takes: NewTake[] }
   /** DAW-C4: sets a comp from picks (newest pick wins where picks overlap); replaces the comp with this id. */
   | { op: 'setComp'; trackId: string; id: string; picks: CompPick[]; fadeLength: number; fadeCurve: FadeCurve }
+  | { op: 'clearComp'; trackId: string }
   /** DAW-C6: cuts a clip at timeline sample `at` (strictly inside it). The left part keeps `id`; the right part gets `newId`. */
   | { op: 'splitClip'; id: string; at: number; newId: string }
   /** DAW-C6: slip edit: changes the source offset only; the clip's timeline start and length stay the same. */
@@ -513,6 +573,18 @@ export type MusicCommand =
   | { op: 'setClipGain'; id: string; gainDb: number }
   /** DAW-C6: fade lengths as data (nondestructive). Refused when the fades would be longer than the clip. */
   | { op: 'setClipFades'; id: string; fadeIn: number; fadeOut: number }
+  /** MX-3: sets the clip's gain envelope (points relative to the clip start), or removes it with `points: null`. */
+  | { op: 'setClipEnvelope'; id: string; points: Array<{ at: number; db: number }> | null }
+  /** DAW-D12b cp1: adds a drum pattern (its id must be new). Patterns are data until converted to a MIDI clip. */
+  | { op: 'addDrumPattern'; id: string; length: number; stepTicks: number }
+  /** DAW-D12b cp1: adds a row (kick, snare, ...) with every step off. */
+  | { op: 'addDrumRow'; patternId: string; row: { id: string; name: string; pitch: number } }
+  /** DAW-D12b cp1: changes one step's on flag, velocity, probability or ratchet. Bad values are refused. */
+  | { op: 'setDrumStep'; patternId: string; rowId: string; index: number; patch: DrumStepPatch }
+  /** DAW-D12b cp2: adds a data-only drum track (type "drum"); its MIDI clips hold the converted patterns. */
+  | { op: 'addDrumTrack'; id: string; name: string }
+  /** DAW-D12b cp2: one undo step: a MIDI clip on a drum track holding one cycle of the pattern (`drumPatternEvents`, same seed). */
+  | { op: 'drumPatternToMidiClip'; patternId: string; trackId: string; clipId: string; startTick: number; cycle?: number }
   /** DAW-C6: several commands as one user action (one undo step). Applied in order; any refusal refuses the whole batch. Batches do not nest. */
   | { op: 'batch'; label: string; commands: MusicCommand[] }
 
@@ -521,42 +593,66 @@ export type MusicResult = { ok: true; section: MusicSection } | { ok: false; rea
 /** The label shown for the undo step. */
 export function commandLabel(c: MusicCommand): string {
   switch (c.op) {
-    case 'addMidiTrack': return 'Add MIDI track'
-    case 'removeEmptyMidiTrack': return 'Remove empty MIDI track'
-    case 'midi': return 'Edit MIDI clip'
-    case 'addTrack': return 'Add track'
-    case 'removeTrack': return 'Remove track'
-    case 'renameTrack': return 'Rename track'
-    case 'reorderTrack': return 'Move track'
-    case 'setTrack': return 'Change track'
     case 'setInstrument': return c.instrument ? 'Change instrument' : 'Remove instrument'
-    case 'setMaster': return 'Change master'
     case 'setInserts': return c.label ?? 'Change inserts'
-    case 'addClip': return 'Add clip'
-    case 'moveClip': return 'Move clip'
-    case 'trimClip': return 'Trim clip'
-    case 'removeClip': return 'Remove clip'
-    case 'setTempo': return 'Set tempo'
-    case 'setTimeSig': return 'Set time signature'
     case 'addMarker': return c.kind === 'memory' ? 'Add memory location' : 'Add marker'
-    case 'setParent': return 'Move to folder'
-    case 'setSend': return 'Change send'
-    case 'removeSend': return 'Remove send'
-    case 'setOutput': return 'Change output'
-    case 'setLoop': return 'Change loop range'
-    case 'setPunch': return 'Change punch range'
-    case 'addTakes': return 'Add takes'
-    case 'setComp': return 'Set comp'
-    case 'splitClip': return 'Split clip'
-    case 'slipClip': return 'Slip clip'
-    case 'duplicateClip': return 'Duplicate clip'
-    case 'setClipGain': return 'Change clip gain'
-    case 'setClipFades': return 'Change clip fades'
+    case 'setClipEnvelope': return c.points === null ? 'Remove clip gain envelope' : 'Edit clip gain envelope'
+    case 'setDrumStep': return drumStepLabel(c.patch)
     case 'batch': return c.label
+    default: return COMMAND_LABELS[c.op]
   }
 }
 
+/** Fixed undo names; the commands whose name depends on their payload are in `commandLabel`. */
+const COMMAND_LABELS: Record<Exclude<MusicCommand['op'], 'setInstrument' | 'setInserts' | 'addMarker' | 'setClipEnvelope' | 'setDrumStep' | 'batch'>, string> = {
+  addMidiTrack: 'Add MIDI track',
+  removeEmptyMidiTrack: 'Remove empty MIDI track',
+  midi: 'Edit MIDI clip',
+  addTrack: 'Add track',
+  removeTrack: 'Remove track',
+  renameTrack: 'Rename track',
+  reorderTrack: 'Move track',
+  setTrack: 'Change track',
+  setMaster: 'Change master',
+  setPanLaw: 'Change pan law',
+  addClip: 'Add clip',
+  moveClip: 'Move clip',
+  trimClip: 'Trim clip',
+  removeClip: 'Remove clip',
+  setTempo: 'Set tempo',
+  setTimeSig: 'Set time signature',
+  setParent: 'Move to folder',
+  setSend: 'Change send',
+  removeSend: 'Remove send',
+  setOutput: 'Change output',
+  setLoop: 'Change loop range',
+  setPunch: 'Change punch range',
+  addTakes: 'Add takes',
+  setComp: 'Set comp',
+  clearComp: 'Clear comp',
+  splitClip: 'Split clip',
+  slipClip: 'Slip clip',
+  duplicateClip: 'Duplicate clip',
+  setClipGain: 'Change clip gain',
+  setClipFades: 'Change clip fades',
+  addDrumPattern: 'Add drum pattern',
+  addDrumRow: 'Add drum row',
+  addDrumTrack: 'Add drum track',
+  drumPatternToMidiClip: 'Convert drum pattern to MIDI clip',
+}
+
+/** DAW-D12b cp1: the undo name of a step edit (keyboard names: Space toggles, R ratchet, P probability, Shift+arrows velocity). */
+function drumStepLabel(patch: DrumStepPatch): string {
+  if (patch.on !== undefined) return 'Toggle drum step'
+  if (patch.ratchet !== undefined) return 'Set drum step ratchet'
+  if (patch.probability !== undefined) return 'Set drum step probability'
+  if (patch.velocity !== undefined) return 'Set drum step velocity'
+  return 'Change drum step'
+}
+
 type Refusal = { ok: false; reason: string }
+/** MX-1c: the icon ids a strip can carry (the labels and glyphs live in `musicUi.ts`). */
+const TRACK_ICON_IDS: readonly string[] = ['mic', 'guitar', 'keys', 'drums', 'bass', 'vocal', 'synth', 'fx', 'speaker', 'note']
 const no = (reason: string): Refusal => ({ ok: false, reason })
 
 /** Why music commands cannot run on this stored value (null: they can, including when it is absent: the first command creates the section). */
@@ -589,7 +685,62 @@ const findTrack = (s: MusicSection, id: string): MusicTrack | undefined => s.tra
 const unsupported = (t: { type: string }): string => `${t.type} tracks are not supported yet`
 const mapTrack = (s: MusicSection, id: string, f: (t: MusicTrack) => MusicTrack): MusicSection => ({ ...s, tracks: s.tracks.map((t) => (t.id === id ? f(t) : t)) })
 
+/** MX-1b2: the setTrack fields a locked strip refuses (colour, icon and the lock itself stay editable). */
+const LOCKED_REFUSES = ['gainDb', 'pan', 'mute', 'solo', 'invert', 'inputTrimDb'] as const
+
+/** The refusal for a command that would change the mix of a locked strip, or null when the command may proceed. */
+function lockRefusal(s: MusicSection, cmd: MusicCommand): Refusal | null {
+  let id: string | undefined
+  if (cmd.op === 'setTrack') id = LOCKED_REFUSES.some((k) => cmd[k] !== undefined) ? cmd.id : undefined
+  else if (cmd.op === 'setSend' || cmd.op === 'removeSend') id = cmd.trackId
+  else if (cmd.op === 'setOutput') id = cmd.id
+  else if (cmd.op === 'setClipEnvelope') id = locate(s, cmd.id)?.track.id // MX-3b: the envelope is a level edit
+  const t = id === undefined ? undefined : findTrack(s, id)
+  return t?.locked === true ? no(`${t.name} is locked. Unlock the strip to change it.`) : null
+}
+
+/** DAW-D12b cp1: drum pattern commands. Each one returns a new list; the caller's section is never changed. */
+type DrumCommand = Extract<MusicCommand, { op: 'addDrumPattern' | 'addDrumRow' | 'setDrumStep' | 'addDrumTrack' | 'drumPatternToMidiClip' }>
+function runDrum(s: MusicSection, cmd: DrumCommand): MusicSection | Refusal {
+  const list = s.drumPatterns ?? []
+  try {
+    if (cmd.op === 'addDrumPattern') {
+      if (list.some((p) => p.id === cmd.id)) return no('a drum pattern with this id exists')
+      if (list.length >= DRUM_LIMITS.patterns) return no(`a project holds at most ${DRUM_LIMITS.patterns} drum patterns`)
+      return { ...s, drumPatterns: [...list, validateDrumPattern(createDrumPattern(cmd.id, cmd.length, cmd.stepTicks))] }
+    }
+    if (cmd.op === 'addDrumTrack') {
+      if (findTrack(s, cmd.id)) return no('a track with this id exists')
+      if (s.tracks.length >= MUSIC_CAPS.tracks) return no(`a project holds at most ${MUSIC_CAPS.tracks} tracks`)
+      return { ...s, tracks: [...s.tracks, { id: cmd.id, type: 'drum', name: cmd.name, gainDb: 0, pan: 0, mute: false, solo: false }] }
+    }
+    const target = list.find((p) => p.id === cmd.patternId)
+    if (!target) return no('no such drum pattern')
+    if (cmd.op === 'drumPatternToMidiClip') {
+      const track = findTrack(s, cmd.trackId)
+      if (!track || track.type !== 'drum') return no('choose a drum track for the clip')
+      if (s.midi?.clips.some((c) => c.id === cmd.clipId)) return no('a MIDI clip with this id exists')
+      const cycle = cmd.cycle ?? 0
+      const body = drumPatternMidiNotes(target, { seed: drumPlaybackSeed(s, target.id), cycle })
+      if (body.notes.length === 0) return no('the pattern has no hits to convert')
+      const clip = { id: cmd.clipId, trackId: cmd.trackId, startTick: cmd.startTick, lengthTicks: body.lengthTicks, notes: body.notes, events: [] }
+      return { ...s, midi: applyMidiCommand(s.midi, { op: 'putClip', clip }) }
+    }
+    const next = cmd.op === 'addDrumRow' ? addDrumRow(target, cmd.row) : setDrumStep(target, cmd.rowId, cmd.index, cmd.patch)
+    return { ...s, drumPatterns: list.map((p) => (p.id === cmd.patternId ? next : p)) }
+  } catch (e) {
+    return no((e as Error).message)
+  }
+}
+
+/** DAW-D12b cp2: the seed a pattern plays with: project seed + pattern id (the same for conversion and playback). */
+export function drumPlaybackSeed(s: { drumSeed?: unknown }, patternId: string): string {
+  return `${typeof s.drumSeed === 'string' ? s.drumSeed : '0'}|${patternId}`
+}
+
 function run(s: MusicSection, cmd: MusicCommand): MusicSection | Refusal {
+  const locked = lockRefusal(s, cmd)
+  if (locked) return locked
   switch (cmd.op) {
     case 'addMidiTrack': {
       if (findTrack(s, cmd.id)) return no('a track with this id exists')
@@ -606,6 +757,11 @@ function run(s: MusicSection, cmd: MusicCommand): MusicSection | Refusal {
       try { return { ...s, midi: applyMidiCommand(s.midi, cmd.command) } }
       catch (e) { return no((e as Error).message) }
     }
+    case 'addDrumPattern':
+    case 'addDrumRow':
+    case 'setDrumStep':
+    case 'addDrumTrack':
+    case 'drumPatternToMidiClip': return runDrum(s, cmd)
     case 'addTrack': {
       const type = cmd.type ?? 'audio'
       if (!(TRACK_TYPES as readonly string[]).includes(type)) return no(`unknown track type ${type}`)
@@ -655,13 +811,41 @@ function run(s: MusicSection, cmd: MusicCommand): MusicSection | Refusal {
       // Instrument tracks (MIDI) may only be muted/soloed here (Freeze track mutes one); the rest of the mixer fields stay audio-side.
       const muteOnly = INSTRUMENT_HOST_TRACK_TYPES.includes(t.type) && Object.keys(defined).every((k) => k === 'mute' || k === 'solo')
       if (!MIX_TRACK_TYPES.includes(t.type) && !muteOnly) return no(unsupported(t))
-      return mapTrack(s, cmd.id, (x) => ({ ...x, ...defined }))
+      // MX-1c: colour and icon are validated; null clears them.
+      if (typeof cmd.color === 'string' && !/^#[0-9a-fA-F]{6}$/.test(cmd.color)) return no('colour must be #rrggbb')
+      if (typeof cmd.icon === 'string' && !TRACK_ICON_IDS.includes(cmd.icon)) return no('unknown track icon')
+      if (cmd.inputTrimDb !== undefined && !isTrimDb(cmd.inputTrimDb)) return no('input trim out of range (-24 to +24 dB)')
+      const { color: _c, icon: _i, inputTrimDb: _t, locked: _l, note: _nt, ...plain } = defined
+      return mapTrack(s, cmd.id, (x) => {
+        const out: MusicTrack = { ...x, ...plain }
+        // A note is cleaned and capped here; empty removes it. The refusal text never repeats the note.
+        if (cmd.note !== undefined) {
+          const clean = sanitiseNote(cmd.note)
+          if (clean) out.note = clean
+          else delete out.note
+        }
+        // `locked` is stored only while true.
+        if (cmd.locked === false) delete out.locked
+        else if (cmd.locked === true) out.locked = true
+        // 0 dB is the default and is not stored.
+        if (cmd.inputTrimDb === 0) delete out.inputTrimDb
+        else if (cmd.inputTrimDb !== undefined) out.inputTrimDb = cmd.inputTrimDb
+        if (cmd.color === null) delete out.color
+        else if (cmd.color !== undefined) out.color = cmd.color
+        if (cmd.icon === null) delete out.icon
+        else if (cmd.icon !== undefined) out.icon = cmd.icon
+        return out
+      })
     }
     case 'setInstrument': {
       const t = findTrack(s, cmd.id)
       if (!t) return no('no such track')
       if (!INSTRUMENT_HOST_TRACK_TYPES.includes(t.type)) return no(`${t.type} tracks cannot have an instrument`)
-      return mapTrack(s, cmd.id, (x) => {
+      // DAW-D10b cp3: optional `sources` registers audio sources a sampler plan names (no clip is added to the timeline).
+      const known = s.sources ?? []
+      const fresh = (cmd.sources ?? []).filter((n, i, a) => !known.some((x) => x.id === n.id) && a.findIndex((y) => y.id === n.id) === i)
+      const base: MusicSection = fresh.length ? { ...s, sources: [...known, ...fresh] } : s
+      return mapTrack(base, cmd.id, (x) => {
         const { instrument: _old, ...rest } = x
         return cmd.instrument === null ? rest : { ...rest, instrument: { ...cmd.instrument } }
       })
@@ -743,6 +927,11 @@ function run(s: MusicSection, cmd: MusicCommand): MusicSection | Refusal {
       if (!isDb(cmd.gainDb)) return no('master gain out of range')
       return { ...s, master: { ...s.master, gainDb: cmd.gainDb } }
     }
+    case 'setPanLaw': {
+      if (!(PAN_LAWS_DB as readonly unknown[]).includes(cmd.panLawDb)) return no('pan law must be 0, -3, -4.5 or -6 dB')
+      const { panLawDb: _old, ...master } = s.master
+      return { ...s, master: cmd.panLawDb === DEFAULT_PAN_LAW_DB ? master : { ...master, panLawDb: cmd.panLawDb } }
+    }
     case 'addClip': {
       const t = findTrack(s, cmd.trackId)
       if (!t) return no('no such track')
@@ -778,7 +967,19 @@ function run(s: MusicSection, cmd: MusicCommand): MusicSection | Refusal {
       if (!at) return no('no such clip')
       const fadeIn = Math.min(at.clip.fadeIn, cmd.length)
       const fadeOut = Math.min(at.clip.fadeOut, cmd.length - fadeIn)
-      return mapTrack(s, at.track.id, (t) => ({ ...t, clips: (t.clips ?? []).map((c) => (c.id === cmd.id ? { ...c, sourceStart: cmd.sourceStart, length: cmd.length, start: cmd.start, fadeIn, fadeOut } : c)) }))
+      // MX-3: the envelope follows the sound: re-based to the new start and cut to the new length.
+      const { gainEnv: _env, ...plain } = at.clip
+      const keep = sliceEnvelope(readEnvelope(at.clip.gainEnv, at.clip.length), cmd.start - at.clip.start, cmd.start - at.clip.start + cmd.length)
+      const hadEnv = at.clip.gainEnv !== undefined
+      return mapTrack(s, at.track.id, (t) => ({
+        ...t,
+        clips: (t.clips ?? []).map((c) => {
+          if (c.id !== cmd.id) return c
+          if (!hadEnv) return { ...c, sourceStart: cmd.sourceStart, length: cmd.length, start: cmd.start, fadeIn, fadeOut }
+          // A hand-edited (unreadable) envelope is kept untouched rather than silently dropped; a readable one is re-based.
+          return { ...plain, ...(keep ? { gainEnv: keep } : readEnvelope(at.clip.gainEnv, at.clip.length) ? {} : { gainEnv: at.clip.gainEnv }), sourceStart: cmd.sourceStart, length: cmd.length, start: cmd.start, fadeIn, fadeOut }
+        })
+      }))
     }
     case 'removeClip': {
       const at = locate(s, cmd.id)
@@ -827,6 +1028,13 @@ function run(s: MusicSection, cmd: MusicCommand): MusicSection | Refusal {
       const comp: Comp = { ...old, id: cmd.id, trackId: cmd.trackId, regions, fadeLength: cmd.fadeLength, fadeCurve: cmd.fadeCurve }
       return { ...s, comps: old ? comps.map((c) => (c.id === cmd.id ? comp : c)) : [...comps, comp] }
     }
+    case 'clearComp': {
+      if (!findTrack(s, cmd.trackId)) return no('no such track')
+      if (!s.comps?.some((c) => c.trackId === cmd.trackId)) return no('this track has no comp')
+      const comps = s.comps.filter((c) => c.trackId !== cmd.trackId)
+      const { comps: _old, ...rest } = s
+      return comps.length ? { ...rest, comps } : rest
+    }
     case 'splitClip': {
       const at = locate(s, cmd.id)
       if (!at) return no('no such clip')
@@ -836,8 +1044,11 @@ function run(s: MusicSection, cmd: MusicCommand): MusicSection | Refusal {
       const left = cmd.at - c.start
       if (left <= 0 || left >= c.length) return no('split point is not inside the clip')
       const right = c.length - left
-      const leftClip: MusicClip = { ...c, length: left, fadeIn: Math.min(c.fadeIn, left), fadeOut: 0 }
-      const rightClip: MusicClip = { ...c, id: cmd.newId, start: cmd.at, sourceStart: c.sourceStart + left, length: right, fadeIn: 0, fadeOut: Math.min(c.fadeOut, right) }
+      const env = readEnvelope(c.gainEnv, c.length)
+      const { gainEnv: _env, ...plain } = c
+      const withEnv = (e: EnvPoint[] | undefined): { gainEnv?: EnvPoint[] } => (e ? { gainEnv: e } : {})
+      const leftClip: MusicClip = { ...plain, ...withEnv(sliceEnvelope(env, 0, left)), length: left, fadeIn: Math.min(c.fadeIn, left), fadeOut: 0 }
+      const rightClip: MusicClip = { ...plain, ...withEnv(sliceEnvelope(env, left, c.length)), id: cmd.newId, start: cmd.at, sourceStart: c.sourceStart + left, length: right, fadeIn: 0, fadeOut: Math.min(c.fadeOut, right) }
       return mapTrack(s, at.track.id, (t) => ({ ...t, clips: (t.clips ?? []).flatMap((x) => (x.id === cmd.id ? [leftClip, rightClip] : [x])) }))
     }
     case 'slipClip': {
@@ -869,6 +1080,22 @@ function run(s: MusicSection, cmd: MusicCommand): MusicSection | Refusal {
       if (!isInt(cmd.fadeIn) || !isInt(cmd.fadeOut) || cmd.fadeIn < 0 || cmd.fadeOut < 0) return no('fade length out of range')
       if (cmd.fadeIn + cmd.fadeOut > at.clip.length) return no('fades are longer than the clip')
       return mapTrack(s, at.track.id, (t) => ({ ...t, clips: (t.clips ?? []).map((x) => (x.id === cmd.id ? { ...x, fadeIn: cmd.fadeIn, fadeOut: cmd.fadeOut } : x)) }))
+    }
+    case 'setClipEnvelope': {
+      const at = locate(s, cmd.id)
+      if (!at) return no('no such clip')
+      if (cmd.points !== null) {
+        const bad = checkEnvelope(cmd.points, at.clip.length)
+        if (bad) return no(bad)
+      }
+      return mapTrack(s, at.track.id, (t) => ({
+        ...t,
+        clips: (t.clips ?? []).map((x) => {
+          if (x.id !== cmd.id) return x
+          const { gainEnv: _old, ...rest } = x
+          return cmd.points === null ? rest : { ...rest, gainEnv: cmd.points.map((p) => ({ at: p.at, db: p.db })) }
+        })
+      }))
     }
     case 'batch': {
       let cur = s

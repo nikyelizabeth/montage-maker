@@ -1,0 +1,1 @@
+const sleep=(ms)=>new Promise(r=>setTimeout(r,ms)); for(let i=0;i<60;i++){const j=await window.api.jobs.list(); if(j.every(x=>!['running','queued'].includes(x.status))) break; await sleep(1000)}; return [await window.api.background.state(), (await window.api.jobs.list()).map(x=>x.status)]

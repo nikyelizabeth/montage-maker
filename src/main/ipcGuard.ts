@@ -82,6 +82,36 @@ export function createAppWindow(role: WindowRole, options: BrowserWindowConstruc
   return w
 }
 
+/**
+ * Start-up splash: a small frameless window with no preload, no script, no IPC and no registry entry (it holds no data).
+ * `html` is built by `splashHtml`. Centred in the primary display's work area, so a taskbar never covers it.
+ */
+export function createSplashWindow(html: string, background: string): BrowserWindow {
+  const w = new BrowserWindow({
+    width: 420,
+    height: 240,
+    frame: false,
+    resizable: false,
+    movable: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    skipTaskbar: true,
+    show: false,
+    center: true,
+    backgroundColor: background,
+    webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, javascript: false }
+  })
+  w.removeMenu()
+  w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  w.webContents.on('will-navigate', (e) => e.preventDefault())
+  w.once('ready-to-show', () => {
+    if (!w.isDestroyed()) w.show()
+  })
+  void w.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html))
+  return w
+}
+
 /** Closes every window but the editor (they must not keep keys or the process alive after it). */
 export function closeOtherWindows(): void {
   for (const w of registry.others()) if (!w.isDestroyed()) w.destroy()

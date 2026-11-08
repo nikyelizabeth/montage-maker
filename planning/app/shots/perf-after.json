@@ -1,0 +1,72 @@
+{
+ "label": "after",
+ "machine": "Intel(R) Core(TM) i9-10900K CPU @ 3.70GHz x20, 32 GB",
+ "targets": {
+  "scrubP95Ms": 100,
+  "dragFps": 30,
+  "undoRedoMs": 150,
+  "autoDroppedFrames": 0
+ },
+ "results": {
+  "mode": {
+   "adv": true,
+   "step": false,
+   "label": "Timeline, 12 panel rows, 3:20. S splits, Delete removes, Ctrl+D duplicates, Ctrl+A selects all"
+  },
+  "scrub": {
+   "n": 60,
+   "p50": 104,
+   "p95": 166,
+   "max": 201.9,
+   "unsettled": 0
+  },
+  "play_full": {
+   "frames": 2346,
+   "dropped": 0,
+   "gapP50": 4.2,
+   "gapP95": 5.3,
+   "gapMax": 25.8,
+   "endScale": 1,
+   "playedSeconds": 10
+  },
+  "play_auto": {
+   "frames": 2355,
+   "dropped": 0,
+   "gapP50": 4.2,
+   "gapP95": 5.3,
+   "gapMax": 22.3,
+   "endScale": 1,
+   "playedSeconds": 10.02
+  },
+  "nudgeEdit": {
+   "n": 8,
+   "p50": 71.9,
+   "p95": 85.1,
+   "max": 85.1,
+   "fps": 13.9
+  },
+  "undo": {
+   "n": 3,
+   "ms": [
+    114,
+    114,
+    103
+   ],
+   "p50": 114.1
+  },
+  "redo": {
+   "n": 3,
+   "ms": [
+    103,
+    101,
+    101
+   ],
+   "p50": 101.3
+  },
+  "keyframeDrag": "not measured by this script"
+ },
+ "warnings": [
+  "scrub p95 166 ms > 100",
+  "edit step 71.9 ms (13.9 /s) < 30 /s"
+ ]
+}

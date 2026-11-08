@@ -169,7 +169,7 @@ function StepRow({ step, onChange, onRemove }: { step: FilterStep; onChange: (s:
   const s = step.strength ?? 1
   return (
     <div className="row wrap step-row">
-      <select aria-label="Filter" title={FILTER_HELP[step.name]} value={step.name} onChange={(e) => onChange({ ...step, name: e.target.value as FilterName })}>
+      <select aria-label="Filter" data-testid="filter-step-select" title={FILTER_HELP[step.name]} value={step.name} onChange={(e) => onChange({ ...step, name: e.target.value as FilterName })}>
         {FILTERS.map((f) => (
           <option key={f} value={f} title={FILTER_HELP[f]}>
             {FILTER_LABELS[f]}
@@ -600,7 +600,7 @@ export function TransitionRuleFields({
           onChange={(e) => {
             const pick = e.target.value as TransitionPick
             const { weights: _w, ...rest } = rule
-            const options = pick === 'single' ? rule.options.slice(0, 1) : rule.options.length > 1 ? rule.options : [...rule.options, { kind: 'fade' as const, duration: 0.5, color: '#000000' }]
+            const options = pick === 'single' ? rule.options.slice(0, 1) : rule.options.length > 1 ? rule.options : [...rule.options, { kind: 'fade' as const, duration: 0.5, color: '#000000' /* design-check-allow: fade colour saved in project data */ }]
             onChange({ ...rest, pick, options })
           }}
         >

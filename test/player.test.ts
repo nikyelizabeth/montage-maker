@@ -19,7 +19,14 @@ import {
 import { WindowRegistry, mayInvoke, maySend } from '../src/main/windows'
 import { MAX_QUEUE, clearQueueExceptCurrent, enqueueItems, moveQueueItem, nextInQueue, parseQueueSync, playableItems, previousInQueue, removeQueueItem, type PlayerQueueState } from '../src/shared/player'
 
-import { abLoopTarget, abRange, snapToFrame } from '../src/shared/player'
+import { abLoopTarget, abRange, displayTitle, snapToFrame } from '../src/shared/player'
+
+test('displayTitle never shows a content-hash file name', () => {
+  assert.equal(displayTitle('Holiday cut.mp4', 'video'), 'Holiday cut.mp4')
+  assert.equal(displayTitle('3f9a1c07d2b84e55a6c0b1d9e8f7a2c3.mp4', 'video'), 'Untitled video')
+  assert.equal(displayTitle('0123456789abcdef.png', 'image'), 'Untitled picture')
+  assert.equal(displayTitle('deadbeef.mp4', 'video'), 'deadbeef.mp4')
+})
 
 test('MP-3 A-B repeat: ranges from the marks (A only, A+B, B before A, end clamp)', () => {
   assert.deepEqual(abRange(2, null, 10), { start: 2, end: 10 }) // A only: to the end

@@ -20,7 +20,7 @@ test('instrumentPrepare refuses partial, extra, mistyped and out-of-range voices
   const { gain: _g, ...partial } = voice
   void _g
   const bad: unknown[] = [null, [], 'x', {}, partial, { ...voice, extra: 1 }, { ...voice, filter: 1 }, { ...voice, attack: -1 }, { ...voice, attack: 11 }, { ...voice, sustain: 1.5 },
-    { ...voice, cutoff: 19 }, { ...voice, cutoff: 50000 }, { ...voice, q: 0.05 }, { ...voice, q: 2 }, { ...voice, lfoHz: 21 }, { ...voice, lfoDepth: 2 }, { ...voice, gain: 0.3 }, { ...voice, gain: NaN }]
+    { ...voice, cutoff: 19 }, { ...voice, cutoff: 90000 }, { ...voice, q: 0.05 }, { ...voice, q: 2 }, { ...voice, lfoHz: 21 }, { ...voice, lfoDepth: 2 }, { ...voice, gain: 0.3 }, { ...voice, gain: NaN }]
   for (const v of bad) assert.equal(prepare(v).ok, false, JSON.stringify(v))
 })
 

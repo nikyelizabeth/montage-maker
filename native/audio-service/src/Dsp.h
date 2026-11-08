@@ -23,8 +23,43 @@
 #include <cstdint>
 #include <cstring>
 
+#if defined(__SSE__) || defined(_M_X64) || defined(_M_IX86)
+#include <xmmintrin.h>
+#define MM_HAS_MXCSR 1
+#else
+#define MM_HAS_MXCSR 0
+#endif
+
 namespace mmdsp
 {
+// MX-0 cp2: flush-to-zero + denormals-are-zero for the scope of an audio callback (x86 SSE; restored on exit, so the
+// caller's own floating point state is untouched). Values below ~1e-38 become exact zeros: a decaying filter/reverb tail
+// can never fall into the slow denormal path. No allocation, no locks.
+struct ScopedNoDenormals
+{
+    explicit ScopedNoDenormals (bool on = true) noexcept
+    {
+#if MM_HAS_MXCSR
+        saved = _mm_getcsr();
+        active = on;
+        if (on) _mm_setcsr (saved | 0x8040u); // FTZ (bit 15) | DAZ (bit 6)
+#else
+        (void) on;
+#endif
+    }
+    ~ScopedNoDenormals()
+    {
+#if MM_HAS_MXCSR
+        if (active) _mm_setcsr (saved);
+#endif
+    }
+    ScopedNoDenormals (const ScopedNoDenormals&) = delete;
+    ScopedNoDenormals& operator= (const ScopedNoDenormals&) = delete;
+private:
+    unsigned int saved = 0;
+    bool active = false;
+};
+
 constexpr int kMaxInserts = 6;
 constexpr int kParams = 16;
 constexpr int kMaxLook = 256;                   // limiter look-ahead cap in frames
@@ -463,22 +498,47 @@ public:
     }
 
     // Audio thread: runs every insert in order on L/R in place.
+    // MX-0 cp5: control thread asks for a state flush after the node was muted for bad output; the audio thread clears the
+    // processors (so a NaN in a filter/delay state is gone) and every insert fades back in from dry.
+    std::atomic<bool> flush { false };
+
     void process (float* L, float* R, int n, double rate)
     {
+        if (flush.exchange (false, std::memory_order_acq_rel))
+            for (int k = 0; k < kMaxInserts; ++k)
+            {
+                auto& st = state[k];
+                if (st.type != FxType::None) st.fx.reset (st.type, rate, ins[k].heavy.load (std::memory_order_acquire));
+                st.type = FxType::None; st.wet = 0; st.idle = false; st.dryW = 0;
+                std::memset (st.dry, 0, sizeof (st.dry));
+            }
         for (int k = 0; k < kMaxInserts; ++k)
         {
             auto& ip = ins[k];
             auto& st = state[k];
-            const auto t = (FxType) std::min<int> (ip.type.load (std::memory_order_relaxed), kTypeCount - 1);
-            if (t == FxType::None) { st.wet = 0; st.idle = false; st.type = FxType::None; continue; }
+            auto t = (FxType) std::min<int> (ip.type.load (std::memory_order_relaxed), kTypeCount - 1);
+            // Click-free removal: an insert that was audible keeps running with its last parameters while its wet level
+            // glides to 0, and only then is it dropped.
+            const bool removing = t == FxType::None && st.type != FxType::None && st.wet > 0.0f;
+            if (t == FxType::None && ! removing) { st.wet = 0; st.idle = false; st.type = FxType::None; continue; }
             float p[kParams];
-            for (int j = 0; j < kParams; ++j) p[j] = ip.p[j].load (std::memory_order_relaxed);
             float* heavy = ip.heavy.load (std::memory_order_acquire);
+            if (removing)
+            {
+                t = st.type;
+                for (int j = 0; j < kParams; ++j) p[j] = st.lastP[j];
+            }
+            else
+            {
+                for (int j = 0; j < kParams; ++j) p[j] = ip.p[j].load (std::memory_order_relaxed);
+                for (int j = 0; j < kParams; ++j) st.lastP[j] = p[j];
+            }
             if (needsHeavy (t) && heavy == nullptr) continue; // no buffer attached: pass through
             const float mix = clampf (ip.mix.load (std::memory_order_relaxed), 0, 1);
-            const float target = ip.bypass.load (std::memory_order_relaxed) ? 0.0f : mix;
+            const float target = removing ? 0.0f : (ip.bypass.load (std::memory_order_relaxed) ? 0.0f : mix);
             const int lat = latencyFor (t, rate);
-            if (st.type != t) { st.type = t; st.wet = target; st.idle = false; st.dryW = 0; std::memset (st.dry, 0, sizeof (st.dry)); }
+            // A newly added insert fades in from dry (wet 0); a replaced one switches type at its target level.
+            if (st.type != t) { const bool added = st.type == FxType::None; st.type = t; st.wet = added ? 0.0f : target; st.idle = false; st.dryW = 0; std::memset (st.dry, 0, sizeof (st.dry)); }
             if (target == 0.0f && st.wet == 0.0f)
             {
                 if (! st.idle) { st.fx.reset (t, rate, heavy); st.idle = true; }
@@ -505,6 +565,7 @@ public:
                         const float d = target - st.wet;
                         st.wet = d > kSlew ? st.wet + kSlew : (d < -kSlew ? st.wet - kSlew : target);
                     }
+                    if (st.wet == 1.0f) continue; // exactly the wet signal, so output does not depend on where the block ended
                     L[i] = dryL[i] + (L[i] - dryL[i]) * st.wet;
                     R[i] = dryR[i] + (R[i] - dryR[i]) * st.wet;
                 }
@@ -520,6 +581,7 @@ private:
         float wet = 0;
         bool idle = false;
         float dry[2][kMaxLook + 1] = {};
+        float lastP[kParams] = {};
         int dryW = 0;
     };
     St state[kMaxInserts];

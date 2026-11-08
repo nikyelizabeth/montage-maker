@@ -1,0 +1,171 @@
+import { useEffect, useMemo, useState } from 'react'
+import { noteEventToScreen, type ScreenNoteEvent } from '../../../../shared/screenNote'
+import { heldPitchesFromInputState, samePitches } from '../../../../shared/heldNotes'
+import type { NoteSink } from '../../../../shared/music/onScreenKeyboard'
+import type { MusicSection } from '../../../../shared/music/model'
+import { LOWER_LABELS, LOWER_TABS, LOWER_MIN, LOWER_MAX, clampLowerHeight, openFor, setHeight, setTab, toggleOpen, type LowerTab } from '../../../../shared/music/lowerPanel'
+import { getLower, OPEN_LOWER_EVENT, putLower, useLower } from '../../store/lowerPanel'
+import * as projectStore from '../../store/project'
+import { Button, IconButton, Tabs } from '../../ui'
+import { MusicInspector } from './MusicInspector'
+import { PianoRoll } from './PianoRoll'
+import { DrumEditor } from './DrumEditor'
+import { OnScreenKeyboard } from './OnScreenKeyboard'
+
+/**
+ * DAW-UI-polish cp4: one resizable, collapsible lower panel with tabs over the existing editors (no new editor logic).
+ * Piano roll = PianoRoll; Clip editor and Song properties = MusicInspector (always mounted: it owns the shared inspector kind).
+ * Effects and Sampler tabs are not listed until those editors exist. State is view state per project, never in the project file.
+ */
+export function LowerPanel({ section }: { section: MusicSection }): React.JSX.Element {
+  const filePath = projectStore.useProjectState().filePath
+  const st = useLower(filePath)
+  const [context, setContext] = useState('')
+  const edit = (next: typeof st): void => putLower(filePath, next)
+  useEffect(() => {
+    const onOpen = (e: Event): void => {
+      const kind = (e as CustomEvent<'midi' | 'audio' | 'keys'>).detail
+      edit(kind === 'keys' ? setTab(getLower(filePath), 'keys') : openFor(getLower(filePath), kind))
+    }
+    const onKey = (e: KeyboardEvent): void => {
+      if (!e.altKey || e.ctrlKey || e.metaKey || e.key.toLowerCase() !== 'l') return
+      if ((e.target as HTMLElement | null)?.closest('input, select, textarea')) return
+      e.preventDefault()
+      edit(toggleOpen(getLower(filePath)))
+    }
+    window.addEventListener(OPEN_LOWER_EVENT, onOpen)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener(OPEN_LOWER_EVENT, onOpen)
+      window.removeEventListener('keydown', onKey)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filePath])
+  // Video-only projects (no music track) never start the audio engine: the keys light up but send nothing.
+  const hasTrack = section.tracks.length > 0
+  const sink = useMemo<NoteSink | null>(() => {
+    if (!hasTrack) return null
+    return (e) => { void Promise.resolve(window.api.audio.midi.screenNote([noteEventToScreen(e)])).catch(() => undefined) }
+  }, [hasTrack])
+  const controlSink = useMemo<((e: ScreenNoteEvent) => void) | null>(() => {
+    if (!hasTrack) return null
+    return (e) => { void Promise.resolve(window.api.audio.midi.screenNote([e])).catch(() => undefined) }
+  }, [hasTrack])
+  const [recording, setRecording] = useState(false)
+  useEffect(() => {
+    const on = (e: Event): void => setRecording((e as CustomEvent<boolean>).detail === true)
+    window.addEventListener('mm-recording-state', on)
+    return () => window.removeEventListener('mm-recording-state', on)
+  }, [])
+  // Hardware MIDI lights the same keys: poll held notes only while the Keys tab is visible and a music track exists.
+  const [hwHeld, setHwHeld] = useState<number[]>([])
+  const keysVisible = st.open && st.tab === 'keys'
+  useEffect(() => {
+    if (!keysVisible || !hasTrack) { setHwHeld((p) => (p.length ? [] : p)); return }
+    let alive = true
+    const tick = async (): Promise<void> => {
+      try {
+        const next = heldPitchesFromInputState(await window.api.audio.midi.inputState())
+        if (alive) setHwHeld((p) => (samePitches(p, next) ? p : next))
+      } catch { /* engine not running or no inputs selected: nothing lit */ }
+    }
+    void tick()
+    const timer = window.setInterval(() => { void tick() }, 120)
+    return () => { alive = false; window.clearInterval(timer) }
+  }, [keysVisible, hasTrack])
+  // Pop-up keyboard (S/M/L, draggable, kept inside the window); "Dock below" moves it to the Keys tab.
+  const [pop, setPop] = useState<{ open: boolean; size: 'S' | 'M' | 'L'; x: number; y: number }>({ open: false, size: 'M', x: 80, y: 120 })
+  useEffect(() => {
+    const toggle = (): void => setPop((p) => ({ ...p, open: !p.open }))
+    window.addEventListener('mm-toggle-keyboard-popup', toggle)
+    return () => window.removeEventListener('mm-toggle-keyboard-popup', toggle)
+  }, [])
+  const popOctaves = pop.size === 'S' ? 2 : pop.size === 'M' ? 3 : 5
+  const dragPop = (e: React.PointerEvent): void => {
+    if ((e.target as HTMLElement).closest('button')) return
+    const sx = e.clientX, sy = e.clientY, ox = pop.x, oy = pop.y
+    const move = (ev: PointerEvent): void => {
+      const maxX = Math.max(0, document.documentElement.clientWidth - 120)
+      const maxY = Math.max(0, document.documentElement.clientHeight - 60)
+      setPop((p) => ({ ...p, x: Math.min(maxX, Math.max(0, ox + ev.clientX - sx)), y: Math.min(maxY, Math.max(0, oy + ev.clientY - sy)) }))
+    }
+    const up = (): void => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up) }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+  }
+  const tabId = (t: LowerTab): string => `ui-tab-${t}`
+  return (
+    <section className="lower-panel" data-testid="lower-panel" data-open={st.open} data-tab={st.tab} style={{ ['--lower-h' as string]: `${st.height}px` }} aria-label="Lower panel">
+      <div
+        className="split-handle"
+        role="separator"
+        aria-orientation="horizontal"
+        aria-label="Resize lower panel"
+        aria-valuemin={LOWER_MIN}
+        aria-valuemax={LOWER_MAX}
+        aria-valuenow={st.height}
+        tabIndex={0}
+        data-testid="lower-split"
+        onPointerDown={(e) => {
+          const y0 = e.clientY
+          const h0 = st.height
+          const move = (ev: PointerEvent): void => edit(setHeight(getLower(filePath), clampLowerHeight(h0 - (ev.clientY - y0))))
+          const up = (): void => {
+            window.removeEventListener('pointermove', move)
+            window.removeEventListener('pointerup', up)
+          }
+          window.addEventListener('pointermove', move)
+          window.addEventListener('pointerup', up)
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowUp') edit(setHeight(st, st.height + 20))
+          else if (e.key === 'ArrowDown') edit(setHeight(st, st.height - 20))
+          else return
+          e.preventDefault()
+        }}
+      />
+      <Tabs
+        label="Lower panel tabs"
+        className="lower-tabs"
+        items={LOWER_TABS.map((t) => ({ id: t, label: LOWER_LABELS[t], testId: `lower-tab-${t}`, controls: `lower-body-${t}` }))}
+        value={st.open ? st.tab : null}
+        onChange={(t) => edit(setTab(st, t))}
+        trailing={
+          <>
+          {st.tab === 'piano' && context && <span className="piano-context" data-testid="piano-context">{context}</span>}
+          <button type="button" className="lower-collapse" data-testid="lower-collapse" aria-expanded={st.open} title="Collapse or expand the lower panel (Alt+L)" onClick={() => edit(toggleOpen(st))}>
+            {st.open ? 'Collapse ▾' : 'Expand ▴'}
+          </button>
+          </>
+        }
+      />
+      <div className="lower-body" hidden={!st.open}>
+        <div id="lower-body-piano" role="tabpanel" aria-labelledby={tabId('piano')} hidden={st.tab !== 'piano'}>
+          <PianoRoll section={section} onContext={setContext} />
+        </div>
+        <div id="lower-body-drums" role="tabpanel" aria-labelledby={tabId('drums')} hidden={st.tab !== 'drums'}>
+          <DrumEditor section={section} />
+        </div>
+        <div id="lower-body-keys" role="tabpanel" aria-labelledby={tabId('keys')} hidden={st.tab !== 'keys'}>
+          {st.tab === 'keys' && <OnScreenKeyboard octaves={3} sink={sink} controlSink={controlSink} litPitches={hwHeld} midiIn={hwHeld.length > 0} recording={recording} trackName={section.tracks[0]?.name ?? null} onPopOut={() => setPop((p) => ({ ...p, open: true }))} />}
+        </div>
+        <div id="lower-body-clip" role="tabpanel" aria-labelledby={tabId('clip')} hidden={st.tab === 'piano' || st.tab === 'drums' || st.tab === 'keys'} data-testid="lower-inspector-host">
+          <MusicInspector section={section} />
+        </div>
+      </div>
+      {pop.open && (
+        <div className="keyboard-popup" role="dialog" aria-label="On-screen keyboard" data-testid="keyboard-popup" data-size={pop.size} style={{ left: pop.x, top: pop.y }}>
+          <div className="keyboard-popup-bar" onPointerDown={dragPop}>
+            <span>Keyboard</span>
+            {(['S', 'M', 'L'] as const).map((s) => (
+              <Button key={s} selected={pop.size === s} data-testid={`keyboard-popup-${s}`} onClick={() => setPop((p) => ({ ...p, size: s }))}>{s}</Button>
+            ))}
+            <Button data-testid="keyboard-popup-dock" onClick={() => { setPop((p) => ({ ...p, open: false })); edit(setTab(getLower(filePath), 'keys')) }}>Dock below</Button>
+            <IconButton label="Close keyboard" data-testid="keyboard-popup-close" onClick={() => setPop((p) => ({ ...p, open: false }))}>✕</IconButton>
+          </div>
+          <OnScreenKeyboard octaves={popOctaves} sink={sink} controlSink={controlSink} litPitches={hwHeld} midiIn={hwHeld.length > 0} recording={recording} trackName={section.tracks[0]?.name ?? null} />
+        </div>
+      )}
+    </section>
+  )
+}

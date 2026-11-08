@@ -5,16 +5,78 @@ Music Studio opens the audio arrangement, transport and basic mixer in the same 
 ## Use it
 
 1. Choose **New Music Project** from Home or File and create the starter song.
-2. Choose **Add audio…** and select an audio file, or drop supported audio from the Library. Ordinary added files are referenced; keep the original in place.
+2. Choose **Add audio…** (in the Music Studio toolbar beside the engine status; **Open device setup…** is there too, and on a narrow window both fold into **More** and still work from the command search) and select an audio file, or drop supported audio from the Library. Ordinary added files are referenced; keep the original in place.
 3. Play with the transport. Select and drag an audio clip to move it; drag its edge to trim. Use Snap and the Bars/Seconds ruler to position it. Each completed edit can be undone.
 4. Use audio-track gain, pan, mute/solo and Master gain for the basic mix. Save the project before closing, then reopen it to check the same clips and sources.
-5. Route in the mixer (stereo): under a strip, **Output** sends it to Master, a group or a return. **Add group** and **Add return** create a group (several tracks share one fader) or an effects return. **Add send…** feeds a return at its own level, Pre- or Post-fader (× removes it). **Ø** inverts polarity. Each change is one Undo step, and a change that would make a loop is refused with a message. Playback and WAV export use the same routing.
+5. Route in the mixer (stereo): under a strip, **Output** sends it to Master, a group or a return. **Add group** and **Add return** create a group (a bus that several tracks can send to; it has its own fader) or an effects return. **Add send…** feeds a return at its own level, Pre- or Post-fader (× removes it). **Ø** inverts polarity. Each change is one Undo step, and a change that would make a loop is refused with a message. Playback and WAV export use the same routing.
+6. Fader feel: a fader's dB readout shows under it and in its tooltip; **double-click** resets to 0 dB, **Ctrl/Cmd-drag** or **Ctrl/Cmd-wheel** moves it finely, the wheel and **arrow keys** nudge it (Shift for bigger steps). A drag, nudge or wheel run is one Undo step. Touch and pen drag a fader after a short move, so a scroll or tap does not move it. **Select** a strip by clicking its name (Ctrl/Cmd or Shift adds more): moving one selected fader moves all of them and keeps their offsets; **Alt** while moving sets all selected strips to the same value. Selection is not saved with the project. Each strip shows its peak hold, the **max** peak since the last reset, and a **clip count** (× n); clicking the clip indicator resets all of them.
+7. Exact values: click the dB or pan readout under a strip (or focus it and press **Enter**), type a value such as `-6`, `+3` or `-inf` for volume, or `C`, `L40`, `R12` for pan, then press **Enter**. **Esc** cancels; text that is not a number keeps the box open and marked invalid. One typed value is one Undo step.
+8. Strip names, colours and icons: **double-click** or press **F2** on the name to rename; **Style** picks a colour and icon. The arrangement header shows the same name, colour and icon. The **R** button arms an audio track for recording and is disabled with its reason (for example "No audio input is open") when it cannot work.
+9. Strip view: **Narrow strips** makes the strips slimmer. **Hide** removes a strip from the mixer view only: the track keeps playing and exporting, and the "hidden" list above the strips brings it back (**Show**, **Show all**). A folder's **Collapse folder** hides the strips of the tracks inside it. None of this is saved with the project.
+10. Input trim, lock, note and pin (audio tracks and groups):
+   - **Trim** (the slider above the pan) turns the track's own sound up or down by up to 24 dB **before** its effects, so a quiet recording reaches a compressor at a useful level. It does not move the fader or the send level. Double-click puts it back to 0 dB; arrow keys step 0.5 dB, Ctrl/Cmd for finer steps.
+   - **Lock** (the padlock next to M and S) stops accidental changes: a locked strip refuses fader, pan, mute, solo, polarity, trim, record arm, output and send changes and says "is locked. Unlock the strip to change it." Name, colour, icon and note can still be edited. The lock is saved with the project, so the strip stays locked after you reopen it.
+   - **Note** (under Details) holds up to 500 characters of text for that strip, saved with the project. In a protected project the note is stored inside the encrypted project like every other field; it is never written as plain text.
+   - **Pin** keeps a strip at the left edge while the other strips scroll. It affects the view only and is not saved.
+   - **Fader top** (above the strips) switches the fader range between +6 dB (default) and +12 dB. 0 dB stays at the same position and no stored level changes.
+   Not yet available in 1.6.8: choosing a different input for a strip.
+
+![The mixer at 1280 x 800: Details, Style, Note, Hide and Pin share one row, and the track name has room beside M, S and the height button](images/daw-mixer-polish.png)
+
+![Trim, Pin and Note on the strips (the lock keeps a nudge from changing the fader)](images/mx1b2-trim-lock-note.png)
+
+![A pinned strip stays at the left edge after the strips scroll right](images/mx1b2-pin-scrolled.png)
+
+![Fader top set to +12 dB](images/mx1b2-fader-top-12.png)
+
+![Typing an exact volume and pan on a strip](images/mx1c-strip-entry.png)
+
+![Two selected strips, both moved +0.2 dB by one keyboard nudge](images/mixer-fader-feel.png)
 
 ![Mixer with a group, a return, an output choice, a send and polarity](images/mixer-routing.png)
 
+### Pan law
+
+A pan law decides how loud a mono sound stays when you pan it, so a sound moved from the centre to a side does not get louder or quieter than it should. Choose it on the **Master** strip (**Pan law**, or search "Pan law" with Ctrl K): **0 dB**, **-3 dB (as before)**, **-4.5 dB** or **-6 dB**. It is one setting for the whole project and one Undo step ("Change pan law").
+
+- It affects **mono sources**: instrument, MIDI and synth tracks. Stereo audio files keep their balance behaviour in every law, so changing the law does not change them.
+- **-3 dB** is the default and the law every earlier project was mixed with. A project that never changed it stores nothing extra and sounds and exports exactly as before. Choosing -3 dB again removes the setting.
+- -3 dB keeps the power constant (centre is 3 dB down, sides are full level). -6 dB is linear (centre 6 dB down). -4.5 dB sits between them. 0 dB keeps the centre at full level and raises the hard sides by 3 dB.
+- Playback, the instrument and track bounces and Mix as WAV use the same law. The setting is saved in the project (inside the sealed file for a protected project).
+
+![The Pan law choice on the Master strip, set to -6 dB](images/mx4b-pan-law.png)
+
+## Edit audio clips
+
+Select one audio clip in the arrangement; its **Clip** section in the Inspector holds these controls. Each change is one Undo step with the name shown in Edit (for example "Split clip"):
+
+- **Split at playhead** (key **S**) cuts the clip where the playhead is. It is available only when the playhead is strictly inside the clip; the two parts keep the same source, and the fade-in stays on the left part and the fade-out on the right part.
+- **Duplicate** (key **Ctrl+D**; **Cmd+D** on macOS) copies the clip right after itself on the same track. The copy uses the same source and settings and can be moved afterwards.
+- **Source offset (seconds)** slips the clip inside its source file: the clip keeps its place and length, and plays a different part of the audio. The field will not accept a value that runs past the end of the source file.
+- **Clip gain (dB)** changes this clip only, between −96 and +24 dB. The track fader and master are not moved.
+- **Fade in** and **Fade out (seconds)** set the fade lengths. Together they cannot be longer than the clip.
+
+- **Reverse**, **Consolidate** and **Bounce to new track** make NEW audio from the selected clip or clips (select clips of one track; Reverse takes one clip). The audio is rendered by the same offline engine as Mix as WAV, in the Jobs list where it can be cancelled. **Reverse** replaces the clip with a backwards copy (its fades swap sides). **Consolidate** merges the clips, with clip gain and fades baked in, into one clip. **Bounce** renders the clips through the track (gain, pan, inserts) onto a new track and keeps the originals. Your original audio files are never changed, each action is one Undo step, and in a protected profile the new audio is stored encrypted. If there is not enough free space, or the project changes while the audio is being made, nothing is changed. Reverse is limited to 5 minutes of audio; split longer clips first.
+
+![Clip section with the Reverse, Consolidate and Bounce to new track buttons](images/clip-derive-buttons.png)
+
+### Clip gain envelope
+
+A **gain envelope** changes the level of ONE clip over time, for example to duck a loud word or fade a breath. It is different from the track fader (which moves the whole track) and from the single **Clip gain (dB)** number (one value for the whole clip). The envelope is drawn on the clip as a line with points, between −96 and +12 dB; the level is a straight line between points and holds at the first and last point.
+
+- **Alt+click** on the clip's waveform creates an envelope. **Click** the line to add a point, **drag** a point to move it (it snaps to the grid in time and to 0.1 dB), **Delete** removes the focused point, and **double-click** removes the whole envelope. Each gesture is one Undo step, "Edit clip gain envelope".
+- The Inspector's **Clip** tab shows **Gain envelope** with the number of points and **Remove envelope** only while the clip has one; Command Search (Ctrl K) finds **Remove clip gain envelope**.
+- A locked strip refuses envelope edits. Splitting or trimming the clip keeps the shape for each part; Reverse mirrors it only for a lone clip that fills the reversed range; Consolidate and Bounce bake it into the new audio. The envelope is saved inside the project (encrypted in a protected project), and playback and Mix as WAV use the same engine, so a rendered file matches what you hear.
+
+![A clip with a gain envelope and the Inspector Gain envelope section](images/mx3b-envelope.png)
+
+A locked strip refuses these changes and the message says why. A refused change changes nothing. The keys S and Ctrl+D work while the arrangement has focus and one audio clip is selected; Command Search (Ctrl K) also finds Split at playhead and Duplicate, and its Source offset, Clip gain and Fades entries take you to those fields, since they need a value. Recorded takes are chosen in the take lanes panel (see [Take lanes and comping](take-lanes.md)); a track with a comp plays and mixes its comp. Dragging the clip edges still trims as before.
+
 ## Shortcuts
 
-With Music Studio focused: **Space** play/stop, **Left/Right** move one beat, **L** toggle loop. **Delete** removes selected clips from the arrangement, leaving source files intact. Standard Undo/Redo follows the app's shortcut list; typing in a text field keeps its text-edit keys.
+With Music Studio focused: **Space** play/stop, **Left/Right** move one beat, **L** toggle loop. **Delete** removes selected clips from the arrangement, leaving source files intact. **S** splits the selected audio clip at the playhead and **Ctrl+D** duplicates it (see Edit audio clips). Standard Undo/Redo follows the app's shortcut list; typing in a text field keeps its text-edit keys.
+
+**Track heights:** choose Compact, Normal or Expanded for all tracks or one track, drag a track's bottom edge, or press **Alt+Up/Down** for vertical zoom. Waveforms follow the lane height, and heights are saved with the project view. **Mixer and arrangement split:** drag the separator between them (or focus it and use the arrow keys). **Lower panel:** **Alt+L** collapses or opens the tabbed panel (Piano roll, Clip editor, Song properties); double-clicking an audio clip opens the Clip editor tab. All music-workspace text is at least 11 px and its buttons at least 24 px.
 
 ## Limits and troubleshooting
 

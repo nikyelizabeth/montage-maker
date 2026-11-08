@@ -1,0 +1,1 @@
+DRAFT VALIDATION: 64 tasks; 12 required headers each; 192 concrete numbered checkpoints; unique contiguous 508001-508064; 63 internal dependency links; 13 scope/architecture rows; 24 exact source snapshots; 0 failures.

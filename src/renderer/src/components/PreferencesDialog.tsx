@@ -1,4 +1,9 @@
+import { useState } from 'react'
+import { SearchField, Switch } from '../ui'
+import { Dialog } from '../ui/Dialog'
+import { matchSettingsSections, SETTINGS_SECTIONS } from '../../../shared/settingsSections'
 import { AppearanceSettings } from './AppearanceSettings'
+import { AccessibilitySettings } from './AccessibilitySettings'
 import { OnlineAssistantSettings } from './OnlineAssistantSettings'
 import { UpdateSettingsSection } from './UpdateSettingsSection'
 import type { UiPrefs } from '../../../shared/types'
@@ -34,12 +39,39 @@ interface Props {
   onClose: () => void
 }
 
-export function PreferencesDialog({ ui, onChange, onRestoreWorkspace, background: bg, onBackground, encrypted, onCloudEnabled, backupKeep, onBackupKeep, onClose }: Props): React.JSX.Element {
+/** One section of the window. `heading` is false when the child component draws its own heading. */
+function Group({ id, show, heading = true, children }: { id: string; show: string[]; heading?: boolean; children: React.ReactNode }): React.JSX.Element | null {
+  if (!show.includes(id)) return null
+  const title = SETTINGS_SECTIONS.find((s) => s.id === id)?.title ?? id
   return (
-    <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
-      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="prefs-title" style={{ maxHeight: "90vh", overflowY: "auto" }}>
-        <h2 id="prefs-title">Preferences</h2>
-        <AppearanceSettings ui={ui} onChange={onChange} />
+    <section className="prefs-group" data-settings-section={id}>
+      {heading && <h3>{title}</h3>}
+      {children}
+    </section>
+  )
+}
+
+export function PreferencesDialog({ ui, onChange, onRestoreWorkspace, background: bg, onBackground, encrypted, onCloudEnabled, backupKeep, onBackupKeep, onClose }: Props): React.JSX.Element {
+  const [query, setQuery] = useState('')
+  const show = matchSettingsSections(query)
+  return (
+    <Dialog
+      title="Preferences"
+      size="L"
+      onClose={onClose}
+      actions={
+        <button onClick={onClose}>Close</button>
+      }
+    >
+        <SearchField label="Search settings" placeholder="Search settings (theme, backups, tooltips…)" value={query} onChange={setQuery} />
+        {show.length === 0 && <p className="hint" role="status">No setting matches “{query}”. Try a shorter word.</p>}
+        <Group id="appearance" show={show} heading={false}>
+          <AppearanceSettings ui={ui} onChange={onChange} />
+        </Group>
+        <Group id="accessibility" show={show} heading={false}>
+          <AccessibilitySettings ui={ui} onChange={onChange} />
+        </Group>
+        <Group id="startup" show={show}>
         <label className="field">
           <span>When the app opens</span>
           <select
@@ -78,6 +110,30 @@ export function PreferencesDialog({ ui, onChange, onRestoreWorkspace, background
           </select>
         </label>
         <label className="field">
+          <span>When Montage Mirage starts</span>
+          <select
+            data-testid="startup-pref"
+            value={ui.window?.startup ?? 'last'}
+            title="How the main window opens. Takes effect the next time the app starts."
+            onChange={(e) => onChange({ ...ui, window: { ...ui.window, startup: e.target.value as StartupMode } })}>
+            <option value="last">Open as I left it (fullscreen, maximized or windowed)</option>
+            <option value="fullscreen">Always fullscreen</option>
+            <option value="maximized">Always maximized</option>
+            <option value="windowed">Always windowed</option>
+          </select>
+        </label>
+        <p className="hint">The app never starts fullscreen on its own, so the taskbar stays visible. Leave fullscreen with F11, the Exit button in the header or the View menu.</p>
+        <Switch
+          className="field inline"
+          testId="restore-fullscreen-pref"
+          label="Restore fullscreen on start"
+          title="With “Open as I left it”, reopen fullscreen if you closed the app in fullscreen. Off: it opens maximized instead."
+          checked={ui.window?.restoreFullscreen === true}
+          onChange={(on) => onChange({ ...ui, window: { ...ui.window, startup: ui.window?.startup ?? 'last', restoreFullscreen: on } })}
+        />
+        </Group>
+        <Group id="help" show={show}>
+        <label className="field">
           <span>Tooltips</span>
           <select
             value={ui.tips && !ui.tips.show ? 'off' : String(ui.tips?.delayMs ?? DEFAULT_TOOLTIPS.delayMs)}
@@ -108,6 +164,8 @@ export function PreferencesDialog({ ui, onChange, onRestoreWorkspace, background
             <option value="off">Only from the ▶ button</option>
           </select>
         </label>
+        </Group>
+        <Group id="workspace" show={show}>
         <div className="field">
           <span>Workspace layout</span>
           <button title="Puts the open sections and region sizes back to their defaults in both modes" onClick={onRestoreWorkspace}>Restore default layout</button>
@@ -115,44 +173,27 @@ export function PreferencesDialog({ ui, onChange, onRestoreWorkspace, background
         <p className="hint">
           Restores which sections are open and the sizes of the Advanced Mode regions, for both modes. Projects are not affected.
         </p>
-        <h3>Window and workspace</h3>
-        <label className="field">
-          <span>When Montage Mirage starts</span>
-          <select
-            data-testid="startup-pref"
-            value={ui.window?.startup ?? 'last'}
-            title="How the main window opens. Takes effect the next time the app starts."
-            onChange={(e) => onChange({ ...ui, window: { ...ui.window, startup: e.target.value as StartupMode } })}>
-            <option value="last">Open as I left it (fullscreen, maximized or windowed)</option>
-            <option value="fullscreen">Always fullscreen</option>
-            <option value="maximized">Always maximized</option>
-            <option value="windowed">Always windowed</option>
-          </select>
-        </label>
-        <p className="hint">The very first start on a new profile is fullscreen. Leave fullscreen with F11, the Exit button in the header or the View menu.</p>
-        <label className="field inline" title="When a panel opens in its own window, put it where it fits best (another monitor, or beside the main window) without covering it. A window you moved yourself stays where you put it.">
-          <input
-            type="checkbox"
-            data-testid="autoplace-pref"
-            checked={ui.window?.autoPlace !== false}
-            onChange={(e) => onChange({ ...ui, window: { ...ui.window, startup: ui.window?.startup ?? 'last', autoPlace: e.target.checked } })}
-          />{' '}
-          Place detached windows automatically
-        </label>
+        <Switch
+          className="field inline"
+          testId="autoplace-pref"
+          label="Place detached windows automatically"
+          title="When a panel opens in its own window, put it where it fits best (another monitor, or beside the main window) without covering it. A window you moved yourself stays where you put it."
+          checked={ui.window?.autoPlace !== false}
+          onChange={(on) => onChange({ ...ui, window: { ...ui.window, startup: ui.window?.startup ?? 'last', autoPlace: on } })}
+        />
         <p className="hint">Window menu → Arrange detached windows places all open ones again; Reset detached window positions brings them back on screen.</p>
         <div className="field">
           <span>Montage toolbar</span>
           <span data-testid="toolbar-prefs">
             {optionalTools('montage').map((t) => (
-              <label key={t.id} className="inline" title={t.defaultIn.length === 1 ? `${t.label} is shown in Advanced Mode only` : `Show ${t.label} in the toolbar`}>
-                <input
-                  type="checkbox"
-                  checked={!ui.toolbar?.hidden.includes(t.id)}
-                  onChange={(e) => onChange({ ...ui, toolbar: setToolHidden(ui.toolbar, t.id, !e.target.checked) })}
-                />{' '}
-                {t.label}
-                {t.defaultIn.length === 1 ? ' (Advanced)' : ''}{' '}
-              </label>
+              <Switch
+                key={t.id}
+                className="inline"
+                label={`${t.label}${t.defaultIn.length === 1 ? ' (Advanced)' : ''}`}
+                title={t.defaultIn.length === 1 ? `${t.label} is shown in Advanced Mode only` : `Show ${t.label} in the toolbar`}
+                checked={!ui.toolbar?.hidden.includes(t.id)}
+                onChange={(on) => onChange({ ...ui, toolbar: setToolHidden(ui.toolbar, t.id, !on) })}
+              />
             ))}
             <button disabled={!ui.toolbar} title="Show every tool again" onClick={() => onChange({ ...ui, toolbar: undefined })}>
               Reset toolbar
@@ -160,6 +201,8 @@ export function PreferencesDialog({ ui, onChange, onRestoreWorkspace, background
           </span>
         </div>
         <p className="hint">Save is always shown. Quick Mode shows the basic tools; Advanced Mode shows all of those you leave ticked.</p>
+        </Group>
+        <Group id="projects" show={show}>
         <div className="field">
           <span>Recent projects</span>
           <button
@@ -185,8 +228,11 @@ export function PreferencesDialog({ ui, onChange, onRestoreWorkspace, background
           />
         </label>
         <p className="hint">File → Restore from backup… lists them; restoring always makes a new copy and never overwrites your project.</p>
-        <UpdateSettingsSection />
-        <h3>Background work</h3>
+        </Group>
+        <Group id="updates" show={show} heading={false}>
+          <UpdateSettingsSection />
+        </Group>
+        <Group id="background" show={show}>
         <p className="hint">
           What happens while exports, conversions, splits and downloads run and you are not looking. Hiding the app does not lock it. Jobs that use protected files or projects always pause when the app locks; they continue after you unlock.
         </p>
@@ -205,20 +251,31 @@ export function PreferencesDialog({ ui, onChange, onRestoreWorkspace, background
           <span>May keep running while the app is hidden</span>
           <span>
             {JOB_KINDS.map((k) => (
-              <label key={k} className="inline" title={`If this is off, Hide app is refused while ${KIND_LABEL[k].toLowerCase()} are running (nothing is paused behind your back).`}>
-                <input type="checkbox" checked={bg.hiddenTypes[k]} onChange={(e) => onBackground({ ...bg, hiddenTypes: { ...bg.hiddenTypes, [k]: e.target.checked } })} /> {KIND_LABEL[k]}{' '}
-              </label>
+              <Switch
+                key={k}
+                className="inline"
+                label={KIND_LABEL[k]}
+                title={`If this is off, Hide app is refused while ${KIND_LABEL[k].toLowerCase()} are running (nothing is paused behind your back).`}
+                checked={bg.hiddenTypes[k]}
+                onChange={(on) => onBackground({ ...bg, hiddenTypes: { ...bg.hiddenTypes, [k]: on } })}
+              />
             ))}
           </span>
         </div>
-        <label className="field">
-          <span>Show the app again when the work ends</span>
-          <input type="checkbox" checked={bg.restoreWhenDone} onChange={(e) => onBackground({ ...bg, restoreWhenDone: e.target.checked })} title="A hidden app comes back when nothing is running or waiting any more, so it never sits invisible with nothing to do." />
-        </label>
-        <label className="field">
-          <span>Keep the computer awake while jobs run</span>
-          <input type="checkbox" checked={bg.keepAwake} onChange={(e) => onBackground({ ...bg, keepAwake: e.target.checked })} title="Stops Windows from going to sleep on its own while something is running. The screen may still turn off." />
-        </label>
+        <Switch
+          className="field"
+          label="Show the app again when the work ends"
+          checked={bg.restoreWhenDone}
+          onChange={(on) => onBackground({ ...bg, restoreWhenDone: on })}
+          title="A hidden app comes back when nothing is running or waiting any more, so it never sits invisible with nothing to do."
+        />
+        <Switch
+          className="field"
+          label="Keep the computer awake while jobs run"
+          checked={bg.keepAwake}
+          onChange={(on) => onBackground({ ...bg, keepAwake: on })}
+          title="Stops Windows from going to sleep on its own while something is running. The screen may still turn off."
+        />
         <label className="field">
           <span>Queue while the app is locked</span>
           <select
@@ -231,7 +288,8 @@ export function PreferencesDialog({ ui, onChange, onRestoreWorkspace, background
           </select>
         </label>
         {encrypted && <p className="hint">With app encryption on, progress cannot be saved while locked, so the queue always waits.</p>}
-        <h3>When a job finishes</h3>
+        </Group>
+        <Group id="finish" show={show}>
         <p className="hint">
           Notifications show no file names while the app is locked or the job is protected. Open folder and Open in Library never run for protected outputs or while locked. Quit and sleep always show a countdown with a Cancel button, and only run after every job has finished successfully.
         </p>
@@ -253,12 +311,12 @@ export function PreferencesDialog({ ui, onChange, onRestoreWorkspace, background
               return (
                 <tr key={k}>
                   <td>{KIND_LABEL[k]}</td>
-                  <td><input type="checkbox" checked={d.notify} onChange={(e) => set({ notify: e.target.checked })} title="A Windows notification, only when Montage Mirage is not in front" /></td>
-                  <td><input type="checkbox" checked={d.sound} onChange={(e) => set({ sound: e.target.checked })} title="A short beep" /></td>
-                  <td><input type="checkbox" checked={d.openFolder} onChange={(e) => set({ openFolder: e.target.checked })} title="Shows the first finished file in its folder" /></td>
-                  <td><input type="checkbox" checked={d.openLibrary} onChange={(e) => set({ openLibrary: e.target.checked })} title="Switches to the Library when the job added files to it" /></td>
+                  <td><Switch hideLabel label={`Notify for ${KIND_LABEL[k]}`} checked={d.notify} onChange={(v) => set({ notify: v })} title="A Windows notification, only when Montage Mirage is not in front" /></td>
+                  <td><Switch hideLabel label={`Sound for ${KIND_LABEL[k]}`} checked={d.sound} onChange={(v) => set({ sound: v })} title="A short beep" /></td>
+                  <td><Switch hideLabel label={`Open folder for ${KIND_LABEL[k]}`} checked={d.openFolder} onChange={(v) => set({ openFolder: v })} title="Shows the first finished file in its folder" /></td>
+                  <td><Switch hideLabel label={`Open Library for ${KIND_LABEL[k]}`} checked={d.openLibrary} onChange={(v) => set({ openLibrary: v })} title="Switches to the Library when the job added files to it" /></td>
                   <td>
-                    <select value={d.then} onChange={(e) => set({ then: e.target.value as FinishAction })} title="After everything has finished (nothing running, waiting or paused, no failures)">
+                    <select aria-label={`When everything has finished, for ${KIND_LABEL[k]}`} value={d.then} onChange={(e) => set({ then: e.target.value as FinishAction })} title="After everything has finished (nothing running, waiting or paused, no failures)">
                       <option value="nothing">Nothing</option>
                       <option value="quit">Quit the app</option>
                       <option value="sleep">Sleep the computer</option>
@@ -273,13 +331,10 @@ export function PreferencesDialog({ ui, onChange, onRestoreWorkspace, background
           <span>Countdown before quit or sleep (seconds)</span>
           <input type="number" min={COUNTDOWN_MIN} max={COUNTDOWN_MAX} value={bg.countdown} onChange={(e) => onBackground({ ...bg, countdown: Math.min(COUNTDOWN_MAX, Math.max(COUNTDOWN_MIN, Number(e.target.value) || 60)) })} />
         </label>
-        <OnlineAssistantSettings onEnabled={onCloudEnabled} />
-        <div className="modal-actions">
-          <button onClick={onClose} autoFocus>
-            Close
-          </button>
-        </div>
-      </div>
-    </div>
+        </Group>
+        <Group id="assistant" show={show} heading={false}>
+          <OnlineAssistantSettings onEnabled={onCloudEnabled} />
+        </Group>
+    </Dialog>
   )
 }

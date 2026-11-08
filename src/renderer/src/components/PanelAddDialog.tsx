@@ -3,6 +3,7 @@ import type { PanelAddMode } from '../../../shared/montage/panelAdd'
 import { displayTitle } from '../../../shared/titles'
 import type { AssetView } from '../../../shared/library'
 import type { MediaItem, PanelConfig } from '../../../shared/types'
+import { Button, Dialog } from '../ui'
 
 const LIST_MAX = 200
 
@@ -57,9 +58,27 @@ export function PanelAddDialog({ panel, cfg, media, ids = [], assets = [], media
   }
 
   return (
-    <div className="modal-backdrop" onClick={onClose} onKeyDown={(e) => e.key === 'Escape' && onClose()}>
-      <div className="modal panel-add" role="dialog" aria-modal="true" aria-label={`Add files to panel ${n}`} onClick={(e) => e.stopPropagation()}>
-        <h2>Add files to panel {n}</h2>
+    <Dialog
+      title={`Add files to panel ${n}`}
+      onClose={onClose}
+      width={720}
+      actions={
+        <>
+          <Button title="Close without adding anything" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button
+            kind="primary"
+            disabled={!total}
+            title={!total ? 'Choose something to add first' : `Give ${total.toLocaleString()} item${total === 1 ? '' : 's'} to panel ${n} (Undo takes it back)`}
+            onClick={() => onApply({ mode: askMode ? mode : 'prefer', rebuild, ids: [...chosen], assets: usable, paths })}
+          >
+            Add {total ? total.toLocaleString() : ''} to panel {n}
+          </Button>
+        </>
+      }
+    >
+      <div className="panel-add">
         <p className="muted">Panel {n} draws its clips from these files. Pick project media below, add files from disk, or right-click items in Media or the Library.</p>
 
         {assets.length > 0 && (
@@ -160,20 +179,7 @@ export function PanelAddDialog({ panel, cfg, media, ids = [], assets = [], media
           </label>
         </div>
 
-        <div className="modal-actions">
-          <button title="Close without adding anything" onClick={onClose}>
-            Cancel
-          </button>
-          <button
-            className="primary"
-            disabled={!total}
-            title={!total ? 'Choose something to add first' : `Give ${total.toLocaleString()} item${total === 1 ? '' : 's'} to panel ${n} (Undo takes it back)`}
-            onClick={() => onApply({ mode: askMode ? mode : 'prefer', rebuild, ids: [...chosen], assets: usable, paths })}
-          >
-            Add {total ? total.toLocaleString() : ''} to panel {n}
-          </button>
-        </div>
       </div>
-    </div>
+    </Dialog>
   )
 }

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { PREP_POLICIES, type LibrarySnapshot } from '../../../shared/library'
 import type { StorageInfo, StorageKind } from '../../../shared/types'
+import { Button, Dialog, Switch } from '../ui'
 import { useLibrary } from '../store/library'
 import { ModelDialog } from './ModelDialog'
 
@@ -99,14 +100,21 @@ function LibraryStorage({ lib, onSearchModel, onAssistantModel }: { lib: Library
         </button>
       </p>
       <p>
-        <label title="Items in protected folders are analysed only while their folder is unlocked, and the result stays in that folder’s own encrypted index. Turn off to skip them.">
-          <input type="checkbox" checked={lib.prep.indexProtected} disabled={!lib.prep.indexing} onChange={(e) => void window.api.library.setIndexProtected(e.target.checked)} /> Also analyse items in protected folders
-        </label>
+        <Switch
+          label="Also analyse items in protected folders"
+          title="Items in protected folders are analysed only while their folder is unlocked, and the result stays in that folder’s own encrypted index. Turn off to skip them."
+          checked={lib.prep.indexProtected}
+          disabled={!lib.prep.indexing}
+          onChange={(on) => void window.api.library.setIndexProtected(on)}
+        />
       </p>
       <p>
-        <label title="Needs the search model (Search model…). The model reads each item on this PC to find what it shows; used for search by meaning, suggestions and smart collections.">
-          <input type="checkbox" checked={lib.prep.smart} onChange={(e) => void window.api.library.setSmart(e.target.checked)} /> Search by meaning (smart analysis, uses the search model)
-        </label>
+        <Switch
+          label="Search by meaning (smart analysis, uses the search model)"
+          title="Needs the search model (Search model…). The model reads each item on this PC to find what it shows; used for search by meaning, suggestions and smart collections."
+          checked={lib.prep.smart}
+          onChange={(on) => void window.api.library.setSmart(on)}
+        />
       </p>
       <SortNew />
     </div>
@@ -124,9 +132,12 @@ function SortNew(): React.JSX.Element {
   }, [])
   return (
     <p>
-      <label title="When the search model has looked at a new item and one of your folders matches it very closely (same protection area only), the item is filed there. It is announced with an Undo. Items already in the Library are never moved by this.">
-        <input type="checkbox" checked={on} onChange={(e) => void window.api.library.sortNewSet(e.target.checked).then((v) => setOn(v))} /> Sort new items into matching folders automatically
-      </label>
+      <Switch
+        label="Sort new items into matching folders automatically"
+        title="When the search model has looked at a new item and one of your folders matches it very closely (same protection area only), the item is filed there. It is announced with an Undo. Items already in the Library are never moved by this."
+        checked={on}
+        onChange={(v) => void window.api.library.sortNewSet(v).then((r) => setOn(r))}
+      />
     </p>
   )
 }
@@ -154,9 +165,17 @@ export function StorageDialog({ onClose }: Props): React.JSX.Element {
   }
 
   return (
-    <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
-      <div className="modal storage-dialog" role="dialog" aria-modal="true" aria-labelledby="storage-title">
-        <h2 id="storage-title">Storage and cache</h2>
+    <Dialog
+      title="Storage and cache"
+      onClose={onClose}
+      width={760}
+      actions={
+        <Button onClick={onClose} autoFocus={!confirmBackups}>
+          Close
+        </Button>
+      }
+    >
+      <div className="storage-dialog">
         {!info ? (
           <p className="muted">Measuring…</p>
         ) : (
@@ -209,12 +228,7 @@ export function StorageDialog({ onClose }: Props): React.JSX.Element {
           </div>
         )}
         {message && <p className="error">{message}</p>}
-        <div className="modal-actions">
-          <button onClick={onClose} autoFocus={!confirmBackups}>
-            Close
-          </button>
-        </div>
       </div>
-    </div>
+    </Dialog>
   )
 }

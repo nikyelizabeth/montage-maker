@@ -6,8 +6,22 @@ Audio device setup chooses the input/output used by Music Studio. Development MI
 
 1. Open **Audio device setup…** from the Music view/menu. Choose the available backend/output/input, sample rate and buffer settings, then apply/open as offered.
 2. Read the actual device/latency status. Some drivers use a fixed actual buffer/rate; requested values do not guarantee lower latency.
+   - **Buffer size** lists the sizes the open device reports (16, 32, 64 … 4096, and 8192/16384 where the device offers them). If the device reports none, the standard list 16–4096 is shown.
+   - **16 and 32 frames**: very low latency, may cause dropouts on busy projects; plugins hosted out of process add one buffer.
+   - **4096 frames and above**: highest latency (about 85 ms at 48 kHz for 4096). For very heavy mixing or playback only, not for recording or live playing. Offline render and export do not use the device buffer.
+   - If a saved size is not supported by the device, the nearest supported size is used with a notice, and your saved choice is kept.
+   - **Use low-latency buffer while recording** (off by default; sizes up to 2048 only, default 128): while a track is armed or monitoring, the device is reopened at the chosen recording size, and it returns to your normal size once nothing is armed and no take is running. Reopening briefly interrupts audio, so it happens when you arm or stop, never during a take (a running take is never touched). If the device does not offer the size, the nearest supported size is used and a notice says so; if the device cannot be reopened at that size it goes back to the previous size. Your saved device choice is never rewritten. The recording size is saved with your profile (encrypted in a protected profile).
+
+     ![The recording buffer setting in Audio Device Setup](images/rec-preset-setting.png)
+   - A take reports the dropouts (xruns) counted since it started, not the device's lifetime total.
 3. For MIDI development controls, select named inputs/outputs and choose **Connect selected inputs/outputs** explicitly. **Refresh MIDI devices** updates discovery; **Disconnect** closes the chosen ports. Missing saved ports do not silently connect another device.
 4. Dedicate output ports to this app: MIDI cancellation/Stop/close attempts all-channel sustain/all-notes/all-sound reset. Do not share a port with another active performance that must keep sounding.
+
+## High sample rates and conversion quality
+
+- The sample-rate list goes up to 176400 Hz and 192000 Hz when your device offers them. A saved rate that the device lacks falls back to the nearest supported rate, and a notice says so.
+- 176400 and 192000 Hz need about 4 times the CPU, memory and disk space of 48000 Hz (a measured 4-second offline render took 3.8 times as long as at 48000 Hz). The setup panel shows a hint at these rates. Use them only when you need them.
+- **Preview conversion quality** applies to live playback of audio files whose sample rate differs from the project. **Highest** is the default. **Fast** is lighter on the CPU, with a small loss near the top of the band (about 0.7 dB down at 18 kHz in our measurement). Export, bounce and freeze always use Highest.
 
 ## Shortcuts
 

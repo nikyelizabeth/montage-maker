@@ -49,7 +49,9 @@ export function WaveformClip(p: { samples: ArrayLike<number>; sampleRate: number
       const x1 = ((p.start + span.to - p.viewStart) / (p.viewEnd - p.viewStart)) * w
       const cols = Math.max(1, Math.floor(x1 - x0))
       const { min, max } = waveformColumns(p.samples, p.sampleRate, span.from, span.to, cols)
-      g.fillStyle = token('--audio', '#e056fd')
+      // Lighter tint of the clip's own track colour (--clip-tint set on the clip element), else the audio token.
+      const tint = ref.current ? getComputedStyle(ref.current).getPropertyValue('--clip-tint').trim() : ''
+      g.fillStyle = tint ? `color-mix(in srgb, ${tint} 45%, white)` : token('--audio', '#e056fd') // design-check-allow: theme variable fallback
       const mid = h / 2
       for (let i = 0; i < cols; i++) {
         const top = mid - max[i]! * mid, bot = mid - min[i]! * mid
@@ -69,7 +71,7 @@ export function MidiClip(p: { notes: readonly MidiNote[]; start: number; length:
       if (!span) return
       const x0 = ((p.start + span.from - p.viewStart) / (p.viewEnd - p.viewStart)) * w
       const x1 = ((p.start + span.to - p.viewStart) / (p.viewEnd - p.viewStart)) * w
-      g.fillStyle = token('--accent', '#7c5cff')
+      g.fillStyle = token('--accent', '#7c5cff') // design-check-allow: theme variable fallback
       for (const r of noteRects(p.notes, span, x1 - x0, h)) {
         g.globalAlpha = 0.35 + 0.65 * r.velocity
         g.fillRect(x0 + r.x, r.y, r.w, r.h)
@@ -86,7 +88,7 @@ export function MusicalRuler(p: { viewStart: number; viewEnd: number; meter: Met
   const ref = useCanvas(
     (g, w, h) => {
       const pxPerSec = w / (p.viewEnd - p.viewStart)
-      const border = token('--border', '#2a2f3a'), muted = token('--muted', '#8a91a3'), text = token('--text', '#e6e8ee')
+      const border = token('--border', '#2a2f3a'), muted = token('--muted', '#8a91a3'), text = token('--text', '#e6e8ee') // design-check-allow: theme variable fallback
       g.font = '10px system-ui, sans-serif'
       g.textBaseline = 'top'
       for (const m of rulerMarks(p.viewStart, p.viewEnd, pxPerSec, p.meter)) {
@@ -99,7 +101,7 @@ export function MusicalRuler(p: { viewStart: number; viewEnd: number; meter: Met
         if (m.label) { g.fillStyle = text; g.fillText(m.label, x + 3, 1) }
       }
       if (p.playhead !== undefined && p.playhead >= p.viewStart && p.playhead <= p.viewEnd) {
-        g.strokeStyle = token('--accent', '#7c5cff')
+        g.strokeStyle = token('--accent', '#7c5cff') // design-check-allow: theme variable fallback
         const x = Math.round((p.playhead - p.viewStart) * pxPerSec) + 0.5
         g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke()
       }

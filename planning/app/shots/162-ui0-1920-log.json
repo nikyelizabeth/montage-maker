@@ -1,0 +1,278 @@
+[
+ [
+  "empty-quick-view",
+  "Montage Maker\nDEV\nFile\nEdit\nTrim\nTimeline\nClip\nView\nPlayback\nMedia\nAI\nTools\nSecurity\nWindow\nHelp\nUntitled\nSaved\nLock\nMontage\nLibrary\nConvert\nSplit / Trim\nJobs\nBrowser\nSave\nImport\nText\nEffects\nAudio\nQuick\nAdvanced\nEst. export: —\nExport\nAssistant\n1 Media\n2 Layout and timing\n3 Music\n4 Preview\n5 Export\n"
+ ],
+ [
+  "library",
+  {
+   "folders": [
+    "8c1675ee-5ad6-4428-b4e8-6e30e53e899e",
+    "31b31566-229d-4fdc-9827-621d6ad09cb9",
+    "59fe2a17-c44d-4c52-9d46-27b5c4cbe074",
+    "91d3e07c-05b2-4556-87e3-1b7a18c33cc0",
+    "efa12156-27a5-43e5-ad46-b5c83e3a1dd5"
+   ],
+   "assets": 15
+  }
+ ],
+ [
+  "quick-steps",
+  [
+   "1 Media",
+   "2 Layout and timing",
+   "3 Music",
+   "4 Preview",
+   "5 Export"
+  ]
+ ],
+ [
+  "adv-regions",
+  [
+   {
+    "c": "region left",
+    "w": 420,
+    "h": 847
+   },
+   {
+    "c": "region center",
+    "w": 1148,
+    "h": 847
+   },
+   {
+    "c": "region right",
+    "w": 340,
+    "h": 847
+   },
+   {
+    "c": "region bottom span-all",
+    "w": 1920,
+    "h": 170
+   }
+  ]
+ ],
+ [
+  "cards",
+  {
+   "selectsInLeft": 13,
+   "cards": 0,
+   "first": {
+    "cls": "card   ",
+    "w": 175,
+    "h": 176,
+    "text": "PHOTO\n1\n✕\nshared\nphoto01.png\n✎\ns\nFilter: global\nNone\nContrast + sharpen\nColor boost\nSepia\nInverted colors\nVignette\nB&W h"
+   },
+   "buttons": [
+    "Show Library in its own window",
+    "Hide Library",
+    "▾Media60 items · 50 photos · 0",
+    "About Media",
+    "Show Media in its own window",
+    "Add files",
+    "Add folder",
+    "From Library…",
+    "🔀 Randomize",
+    "Remove duplicates…",
+    "Clear",
+    "Photos",
+    "GIFs",
+    "Videos",
+    "More filters ▾",
+    "Sort direction",
+    "All 60",
+    "Shared 60",
+    "select all (60)",
+    "Assign shown to panels…",
+    "✕",
+    "Rename photo01.png",
+    "✕",
+    "Rename photo02.png",
+    "✕",
+    "Rename photo03.png",
+    "✕",
+    "Rename photo04.png",
+    "✕",
+    "Rename photo05.png",
+    "Play preview",
+    "✕",
+    "Rename clip06.mp4",
+    "natural 0:05",
+    "✕",
+    "Rename photo07.png",
+    "✕",
+    "Rename photo08.png",
+    "✕",
+    "Rename photo09.png"
+   ]
+  }
+ ],
+ [
+  "props-size",
+  {
+   "scrollHeight": 3587,
+   "clientHeight": 816,
+   "sections": [
+    {
+     "id": "clips",
+     "h": 140
+    },
+    {
+     "id": "layers",
+     "h": 40
+    },
+    {
+     "id": "text",
+     "h": 40
+    },
+    {
+     "id": "layout",
+     "h": 2388
+    },
+    {
+     "id": "effects",
+     "h": 40
+    },
+    {
+     "id": "sound",
+     "h": 40
+    },
+    {
+     "id": "lengths",
+     "h": 354
+    },
+    {
+     "id": "output",
+     "h": 285
+    },
+    {
+     "id": "batch",
+     "h": 180
+    }
+   ]
+  }
+ ],
+ [
+  "props-harvest-count",
+  150
+ ],
+ [
+  "menus",
+  [
+   "File",
+   "Edit",
+   "Trim",
+   "Timeline",
+   "Clip",
+   "View",
+   "Playback",
+   "Media",
+   "AI",
+   "Tools",
+   "Security",
+   "Window",
+   "Help"
+  ]
+ ],
+ [
+  "menu File",
+  "9 items"
+ ],
+ [
+  "menu Edit",
+  "6 items"
+ ],
+ [
+  "menu Trim",
+  "1 items"
+ ],
+ [
+  "menu Timeline",
+  "5 items"
+ ],
+ [
+  "menu Clip",
+  "3 items"
+ ],
+ [
+  "menu View",
+  "10 items"
+ ],
+ [
+  "menu Playback",
+  "8 items"
+ ],
+ [
+  "menu Media",
+  "3 items"
+ ],
+ [
+  "menu AI",
+  "1 items"
+ ],
+ [
+  "menu Tools",
+  "6 items"
+ ],
+ [
+  "menu Security",
+  "6 items"
+ ],
+ [
+  "menu Window",
+  "9 items"
+ ],
+ [
+  "menu Help",
+  "6 items"
+ ],
+ [
+  "titles",
+  [
+   "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-h1\\work-20261104111506\\ui0-sixty.montage.json\nRename ",
+   "Set up a PIN or password",
+   "Build a montage",
+   "Media kept for reuse in any project: folders, collections, favourites and finished exports",
+   "Convert files to MP4 and other formats",
+   "Cut a video or sound file into parts, or save From/To extracts",
+   "Queued, running and finished jobs",
+   "Browse the web in an isolated window that cannot reach your projects or media",
+   "Save: Save the project",
+   "Import: Choose photos, GIFs and videos to add to the end of this project's media",
+   "Folder: Choose a folder whose media to add to this project",
+   "Text: Open the Text section in Properties",
+   "Effects: Open the Effects section in Properties",
+   "Audio: Show or hide the audio mixer",
+   "Focus: Show the preview on its own",
+   "Nothing to undo",
+   "Nothing to redo",
+   "Guided steps with the essentials",
+   "Library, preview, properties and timeline side by side",
+   "Export the montage as a video"
+  ]
+ ],
+ [
+  "targets",
+  [
+   "ts/montage-maker-dev/out/renderer/index.html?view=properties",
+   "ers/nickh/Projects/montage-maker-dev/out/renderer/index.html"
+  ]
+ ],
+ [
+  "detached",
+  {
+   "sh": 700,
+   "ih": 700,
+   "sections": [
+    "clips",
+    "layers",
+    "text",
+    "layout",
+    "effects",
+    "sound",
+    "lengths",
+    "output",
+    "batch"
+   ]
+  }
+ ]
+]

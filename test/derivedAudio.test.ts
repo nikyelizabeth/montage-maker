@@ -166,6 +166,56 @@ test('deriveAudio: reverse writes a reversed new file, hash matches, no leftover
   }
 })
 
+// DAW-CARRY-4b cp2: cancel from the Jobs list (AudioRenderJobs.cancel is what the Jobs panel calls) and a refused free-space check.
+test('cancelling a derive job mid-render leaves no file in derived-audio and no project change; spaceProblem refuses with its message', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'mm-derived-c-'))
+  try {
+    const s = section()
+    s.tracks[0]!.clips![0] = clip('long', 0, 6000) // six 1000-frame pulls
+    const before = JSON.stringify(s)
+    const prep = async () => ({ ok: true, missing: [], failed: [] })
+    let n = 0
+    const newId = (): string => `x${++n}`
+    const key = randomBytes(32)
+    const dests = [
+      ['plain', () => plainDest(dir)],
+      ['encrypted', () => encryptedDest(dir, randomBytes(16), () => key)]
+    ] as const
+    for (const op of ['reverse', 'consolidate', 'bounce'] as const) {
+      for (const [dname, mk] of dests) {
+        const svc = fakeService()
+        const inner = svc.request.bind(svc)
+        let pulls = 0
+        let jobs: AudioRenderJobs
+        ;(svc as { request: unknown }).request = async (r: { type: string }) => {
+          if (r.type === 'renderPull' && ++pulls === 3) assert.equal(jobs.cancel(jobs.list()[0]!.id), true) // the Jobs panel's cancel
+          return (inner as (x: unknown) => Promise<unknown>)(r)
+        }
+        jobs = new AudioRenderJobs(svc)
+        const p = planDerived(s, op, ['long'])
+        assert.ok(p.ok, `${op}`)
+        const r = await deriveAudio({ plan: p.plan, jobs, dest: mk(), newId, prepare: prep })
+        assert.equal(r.ok, false, `${op}/${dname}`)
+        assert.equal(jobs.list()[0]!.status, 'cancelled', `${op}/${dname}`)
+        assert.ok(pulls >= 3 && pulls < 6, 'it stopped at the next pull, not at the end')
+        assert.deepEqual(await readdir(dir), [], `${op}/${dname}: nothing left in derived-audio (no .part, no .mmenc)`)
+        assert.equal(JSON.stringify(s), before, 'the section is untouched')
+      }
+    }
+    // Not enough space: refused before any render, message passed through, nothing written.
+    const jobs = new AudioRenderJobs(fakeService())
+    const p = planDerived(s, 'consolidate', ['long'])
+    assert.ok(p.ok)
+    let asked = 0
+    const r = await deriveAudio({ plan: p.plan, jobs, dest: plainDest(dir), newId, prepare: prep, spaceProblem: async (bytes) => { asked = bytes; return 'There is not enough free space for this audio on that drive.' } })
+    assert.deepEqual(r, { ok: false, error: 'There is not enough free space for this audio on that drive.' })
+    assert.equal(asked, 6000 * 2 * 4, 'asked for the real size of the new audio')
+    assert.deepEqual(await readdir(dir), [])
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
 test('protected destination: only an encrypted file reaches the disk (reverse included), and a locked profile makes nothing', async () => {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'mm-derived-p-'))
   try {

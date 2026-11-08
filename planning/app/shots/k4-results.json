@@ -1,0 +1,224 @@
+[
+ {
+  "name": "baseline project",
+  "pass": true,
+  "detail": {
+   "duration": 3,
+   "clips": [
+    {
+     "id": "h1p0.0",
+     "d": 3,
+     "in": 0,
+     "speed": 1,
+     "rev": false,
+     "frz": false
+    }
+   ],
+   "ref": {
+    "scene": "s1",
+    "panel": "h1p0",
+    "clip": "h1p0.0"
+   }
+  }
+ },
+ {
+  "name": "baseline Preview vs export (control)",
+  "pass": true,
+  "detail": {
+   "t": 1.0166666666666666,
+   "mean": 1.988,
+   "max": 124,
+   "over8": 156241,
+   "preview": "h1-k4-base-preview.png",
+   "export": "h1-k4-base-export.png"
+  }
+ },
+ {
+  "name": "2x ripple off: length unchanged, speed stored",
+  "pass": true,
+  "detail": {
+   "r": true,
+   "duration": 3,
+   "clips": [
+    {
+     "id": "h1p0.0",
+     "d": 3,
+     "in": 0,
+     "speed": 2,
+     "rev": false,
+     "frz": false
+    }
+   ],
+   "ref": {
+    "scene": "s1",
+    "panel": "h1p0",
+    "clip": "h1p0.0"
+   }
+  }
+ },
+ {
+  "name": "2x frame at 0.5s Preview vs export",
+  "pass": true,
+  "detail": {
+   "t": 0.5166666666666667,
+   "mean": 2.013,
+   "max": 123,
+   "over8": 158567,
+   "preview": "h1-k4-2x-0.5-preview.png",
+   "export": "h1-k4-2x-0.5-export.png"
+  }
+ },
+ {
+  "name": "2x frame at 1.5s Preview vs export",
+  "pass": true,
+  "detail": {
+   "t": 1.5166666666666666,
+   "mean": 1.871,
+   "max": 143,
+   "over8": 143786,
+   "preview": "h1-k4-2x-1.5-preview.png",
+   "export": "h1-k4-2x-1.5-export.png"
+  }
+ },
+ {
+  "name": "0.5x frame at 1s Preview vs export",
+  "pass": true,
+  "detail": {
+   "t": 1.0166666666666666,
+   "mean": 2.031,
+   "max": 112,
+   "over8": 163765,
+   "preview": "h1-k4-half-preview.png",
+   "export": "h1-k4-half-export.png"
+  }
+ },
+ {
+  "name": "2x ripple on: clip is half as long",
+  "pass": true,
+  "detail": {
+   "before": 1.5,
+   "after": 0.7666666666666667,
+   "total": 3
+  }
+ },
+ {
+  "name": "2x (shortened) last frames Preview vs export",
+  "pass": true,
+  "detail": {
+   "t": 2.8166666666666664,
+   "mean": 0,
+   "max": 0,
+   "over8": 0,
+   "preview": "h1-k4-2x-end-preview.png",
+   "export": "h1-k4-2x-end-export.png"
+  }
+ },
+ {
+  "name": "reverse stored",
+  "pass": true,
+  "detail": {
+   "duration": 3,
+   "clips": [
+    {
+     "id": "h1p0.0",
+     "d": 0.7666666666666667,
+     "in": 0,
+     "speed": 1,
+     "rev": true,
+     "frz": false
+    }
+   ],
+   "ref": {
+    "scene": "s1",
+    "panel": "h1p0",
+    "clip": "h1p0.0"
+   }
+  }
+ },
+ {
+  "name": "reverse frame at 0.3s Preview vs export",
+  "pass": true,
+  "detail": {
+   "t": 0.31666666666666665,
+   "mean": 1.979,
+   "max": 120,
+   "over8": 157691,
+   "preview": "h1-k4-rev-0.3-preview.png",
+   "export": "h1-k4-rev-0.3-export.png"
+  }
+ },
+ {
+  "name": "reverse frame at 1.5s Preview vs export",
+  "pass": true,
+  "detail": {
+   "t": 1.5166666666666666,
+   "mean": 0,
+   "max": 0,
+   "over8": 0,
+   "preview": "h1-k4-rev-1.5-preview.png",
+   "export": "h1-k4-rev-1.5-export.png"
+  }
+ },
+ {
+  "name": "freeze: a still clip was inserted between the two halves",
+  "pass": true,
+  "detail": {
+   "r": true,
+   "before": 3,
+   "total": 3,
+   "lane": [
+    "C1.00@0.00",
+    "F1.00@1.00",
+    "C2.00@1.00"
+   ]
+  }
+ },
+ {
+  "name": "freeze: frame at 0.5s Preview vs export",
+  "pass": true,
+  "detail": {
+   "t": 0.5166666666666667,
+   "mean": 2.032,
+   "max": 126,
+   "over8": 162614,
+   "preview": "h1-k4-frz-0.5-preview.png",
+   "export": "h1-k4-frz-0.5-export.png"
+  }
+ },
+ {
+  "name": "freeze: frame at 1.2s Preview vs export",
+  "pass": true,
+  "detail": {
+   "t": 1.2166666666666666,
+   "mean": 2.026,
+   "max": 116,
+   "over8": 160070,
+   "preview": "h1-k4-frz-1.2-preview.png",
+   "export": "h1-k4-frz-1.2-export.png"
+  }
+ },
+ {
+  "name": "freeze: frame at 1.8s Preview vs export",
+  "pass": true,
+  "detail": {
+   "t": 1.8166666666666667,
+   "mean": 2.026,
+   "max": 116,
+   "over8": 160289,
+   "preview": "h1-k4-frz-1.8-preview.png",
+   "export": "h1-k4-frz-1.8-export.png"
+  }
+ },
+ {
+  "name": "freeze: frame at 2.5s Preview vs export",
+  "pass": true,
+  "detail": {
+   "t": 2.5166666666666666,
+   "mean": 2.023,
+   "max": 150,
+   "over8": 162364,
+   "preview": "h1-k4-frz-2.5-preview.png",
+   "export": "h1-k4-frz-2.5-export.png"
+  }
+ }
+]

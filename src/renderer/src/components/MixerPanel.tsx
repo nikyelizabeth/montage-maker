@@ -48,7 +48,7 @@ function tick(now: number): void {
   }
 }
 
-function Meter({ id }: { id: string }): React.JSX.Element {
+export function Meter({ id }: { id: string }): React.JSX.Element {
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const el = ref.current

@@ -8,6 +8,7 @@ const PATHS = {
   redo: 'M10 4l3 3-3 3M13 7H7a4 4 0 0 0 0 8h2',
   lock: 'M4.5 7V5a3.5 3.5 0 0 1 7 0v2M3 7h10v7H3z',
   more: 'M3 8h.01M8 8h.01M13 8h.01',
+  search: 'M7 2.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9zM10.5 10.5L14 14',
   menu: 'M2 4h12M2 8h12M2 12h12',
   assistant: 'M3 3h10v7H8l-3 3v-3H3z',
   exitFullscreen: 'M6 2v4H2M10 2v4h4M6 14v-4H2M10 14v-4h4',
@@ -18,7 +19,10 @@ const PATHS = {
   importFolder: 'M2 4h4l1.5 2H14v7H2zM8 8v3M6.5 9.5 8 11l1.5-1.5',
   text: 'M3 4V3h10v1M8 3v10M6 13h4',
   effects: 'M8 2l1.4 3.6L13 7l-3.6 1.4L8 12 6.6 8.4 3 7l3.6-1.4zM12.5 11.5v3M11 13h3',
-  focus: 'M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4'
+  focus: 'M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4',
+  music: 'M6 12V3l7-1.5V10M6 12a2 2 0 1 1-4 0 2 2 0 0 1 4 0zM13 10a2 2 0 1 1-4 0 2 2 0 0 1 4 0z',
+  video: 'M2 4h8v8H2zM10 7l4-2v6l-4-2',
+  combined: 'M2 3h8v6H2zM5 12V8M5 12a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0zM14 6v5'
 } as const
 
 export type IconName = keyof typeof PATHS

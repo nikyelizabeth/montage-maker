@@ -1,0 +1,366 @@
+[
+ {
+  "name": "fresh instance",
+  "pass": true,
+  "detail": [
+   "Finish later",
+   "Continue"
+  ]
+ },
+ {
+  "name": "hardware snapshot (for the auto encoder)",
+  "pass": true,
+  "detail": "{\"hardware\":{\"cpuModel\":\"Intel(R) Core(TM) i9-10900K CPU @ 3.70GHz\",\"logicalCores\":20,\"totalRamBytes\":34233147392,\"freeRamBytes\":12368629760,\"gpus\":[{\"index\":0,\"name\":\"NVIDIA GeForce RTX 4080\",\"vendor\":\"nvidia\",\"vendorId\":\"10DE\",\"deviceId\":\"2704\",\"driverVersion\":\"32.0.16.1088\",\"memoryBytes\":17171480576,\"integrated\":false,\"status\":\"ok\"}],\"ffmpegVersion\":\"6.1.1-essentials_build-www.gyan.dev\",\"tests\":[{\"id\":\"nvenc:0\",\"role\":\"encode\",\"kind\":\"nvenc\",\"label\":\"NVIDIA NVENC\",\"gpu\":0,\"device\":0,\"ok\":true,\"ms\":345},{\"id\":\"dec-cuda:0\",\"role\":\"decode\",\"kind\":\"cuda\",\"label\":\"NVIDIA CUDA decoding\",\"gpu\":0,\"device\":0,\"ok\":true,\"ms\":275},{\"id\":\"qsv:-1\",\"role\":\"encode\",\"kind\":\"qsv\",\"label\":\"Intel Quick Sync\",\"gpu\":null,\"device\":-1,\"ok\":false,\"reason\":\"No Intel graphics found on this computer.\"},{\"id\":\"amf:0\",\"role\":\"encode\",\"kind\":\"amf\",\"label\":\"AMD AMF\",\"gpu\":null,\"device\":0,\"ok\":false,\"reason\":\"No AMD graphics found on this computer.\"},{\"id\":\"dec-d3d11va:0\",\"role\":\"decode\",\"kind\":\"d3d11va\",\"label\":\"Direct3D 11 decoding\",\"gpu\":0,\"device\":0,\"ok\":true,\"ms\":357},{\"id\":\"dec-dxva2:0\",\"role\":\"decode\",\"kind\":\"dxva2\",\"label\":\"DXVA2 decoding (default adapter)\",\"gpu\":null,\"device\":0,\"ok\":true,\"ms\":361}],\"state\":\"ready\",\"testedAt\":1793788219024,\"fromCache\":true,\"nvidiaSmi\":true,\"formatTests\":[{\"id\":\"mp4-h264@cpu\",\"format\":\"mp4-h264\",\"encoder\":\"x264\",\"testId\":null,\"device\":0,\"ok\":true,\"ms\":225},{\"id\":\"mp4-h264@nvenc:0\",\"format\":\"mp4-h264\",\"encoder\":\"nvenc\",\"testId\":\"nvenc:0\",\"device\":0,\"ok\":true,\"ms\":36"
+ },
+ {
+  "name": "proxy files after open",
+  "pass": true,
+  "detail": [
+   "2d14deb6.webm:5716",
+   "9598c271.webm:3088",
+   "animated:0",
+   "c0006381.webm:3165",
+   "c482935b.webm:5913"
+  ]
+ },
+ {
+  "name": "cpu t=0.3: still WebP: Preview vs export (mean abs diff)",
+  "pass": true,
+  "detail": {
+   "d": 1.65
+  }
+ },
+ {
+  "name": "cpu t=0.3: animated WebP: Preview vs export (mean abs diff)",
+  "pass": true,
+  "detail": {
+   "d": 1.38
+  }
+ },
+ {
+  "name": "cpu t=0.3: animated alpha WebP: Preview vs export (mean abs diff)",
+  "pass": true,
+  "detail": {
+   "d": 1.41
+  }
+ },
+ {
+  "name": "cpu t=0.3: transparent GIF: Preview vs export (mean abs diff)",
+  "pass": true,
+  "detail": {
+   "d": 1.45
+  }
+ },
+ {
+  "name": "cpu t=0.3: still GIF: Preview vs export (mean abs diff)",
+  "pass": true,
+  "detail": {
+   "d": 3.23
+  }
+ },
+ {
+  "name": "cpu t=0.3: animated GIF: Preview vs export (mean abs diff)",
+  "pass": true,
+  "detail": {
+   "d": 1.2
+  }
+ },
+ {
+  "name": "cpu t=0.3: animated transparent GIF: Preview vs export (mean abs diff)",
+  "pass": true,
+  "detail": {
+   "d": 1.39
+  }
+ },
+ {
+  "name": "cpu t=0.3: export job finished",
+  "pass": true,
+  "detail": {
+   "status": "done",
+   "stages": "\"Clips: CPU (x264) · Final encode: CPU (x264)\""
+  }
+ },
+ {
+  "name": "cpu t=0.8: still WebP: Preview vs export (mean abs diff)",
+  "pass": true,
+  "detail": {
+   "d": 1.65
+  }
+ },
+ {
+  "name": "cpu t=0.8: animated WebP: Preview vs export (mean abs diff)",
+  "pass": true,
+  "detail": {
+   "d": 1.38
+  }
+ },
+ {
+  "name": "cpu t=0.8: animated alpha WebP: Preview vs export (mean abs diff)",
+  "pass": true,
+  "detail": {
+   "d": 1.54
+  }
+ },
+ {
+  "name": "cpu t=0.8: transparent GIF: Preview vs export (mean abs diff)",
+  "pass": true,
+  "detail": {
+   "d": 1.45
+  }
+ },
+ {
+  "name": "cpu t=0.8: still GIF: Preview vs export (mean abs diff)",
+  "pass": true,
+  "detail": {
+   "d": 3.23
+  }
+ },
+ {
+  "name": "cpu t=0.8: animated GIF: Preview vs export (mean abs diff)",
+  "pass": true,
+  "detail": {
+   "d": 1.45
+  }
+ },
+ {
+  "name": "cpu t=0.8: animated transparent GIF: Preview vs export (mean abs diff)",
+  "pass": true,
+  "detail": {
+   "d": 1.4
+  }
+ },
+ {
+  "name": "cpu: animated alpha WebP: transparent area shows the background in Preview and export",
+  "pass": true,
+  "detail": {
+   "preview": [
+    34,
+    68,
+    102
+   ],
+   "export": [
+    33,
+    66,
+    101
+   ]
+  }
+ },
+ {
+  "name": "cpu: transparent GIF: transparent area shows the background in Preview and export",
+  "pass": true,
+  "detail": {
+   "preview": [
+    34,
+    68,
+    102
+   ],
+   "export": [
+    33,
+    66,
+    101
+   ]
+  }
+ },
+ {
+  "name": "cpu: animated transparent GIF: transparent area shows the background in Preview and export",
+  "pass": true,
+  "detail": {
+   "preview": [
+    34,
+    68,
+    102
+   ],
+   "export": [
+    33,
+    66,
+    101
+   ]
+  }
+ },
+ {
+  "name": "cpu t=0.8: export job finished",
+  "pass": true,
+  "detail": {
+   "status": "done",
+   "stages": "\"Clips: CPU (x264) · Final encode: CPU (x264)\""
+  }
+ },
+ {
+  "name": "cpu: encoder used by the export",
+  "pass": true,
+  "detail": {
+   "status": "done",
+   "stages": "\"Clips: CPU (x264) · Final encode: CPU (x264)\""
+  }
+ },
+ {
+  "name": "auto t=0.3: still WebP: Preview vs export (mean abs diff)",
+  "pass": true,
+  "detail": {
+   "d": 1.64
+  }
+ },
+ {
+  "name": "auto t=0.3: animated WebP: Preview vs export (mean abs diff)",
+  "pass": true,
+  "detail": {
+   "d": 1.34
+  }
+ },
+ {
+  "name": "auto t=0.3: animated alpha WebP: Preview vs export (mean abs diff)",
+  "pass": true,
+  "detail": {
+   "d": 1.31
+  }
+ },
+ {
+  "name": "auto t=0.3: transparent GIF: Preview vs export (mean abs diff)",
+  "pass": true,
+  "detail": {
+   "d": 1.34
+  }
+ },
+ {
+  "name": "auto t=0.3: still GIF: Preview vs export (mean abs diff)",
+  "pass": true,
+  "detail": {
+   "d": 3.27
+  }
+ },
+ {
+  "name": "auto t=0.3: animated GIF: Preview vs export (mean abs diff)",
+  "pass": true,
+  "detail": {
+   "d": 1.06
+  }
+ },
+ {
+  "name": "auto t=0.3: animated transparent GIF: Preview vs export (mean abs diff)",
+  "pass": true,
+  "detail": {
+   "d": 1.3
+  }
+ },
+ {
+  "name": "auto t=0.3: export job finished",
+  "pass": true,
+  "detail": {
+   "status": "done",
+   "stages": "\"Clips: NVIDIA NVENC on NVIDIA GeForce RTX 4080 · Final encode: NVIDIA NVENC on NVIDIA GeForce RTX 4080\""
+  }
+ },
+ {
+  "name": "auto t=0.8: still WebP: Preview vs export (mean abs diff)",
+  "pass": true,
+  "detail": {
+   "d": 1.64
+  }
+ },
+ {
+  "name": "auto t=0.8: animated WebP: Preview vs export (mean abs diff)",
+  "pass": true,
+  "detail": {
+   "d": 1.33
+  }
+ },
+ {
+  "name": "auto t=0.8: animated alpha WebP: Preview vs export (mean abs diff)",
+  "pass": true,
+  "detail": {
+   "d": 1.39
+  }
+ },
+ {
+  "name": "auto t=0.8: transparent GIF: Preview vs export (mean abs diff)",
+  "pass": true,
+  "detail": {
+   "d": 1.34
+  }
+ },
+ {
+  "name": "auto t=0.8: still GIF: Preview vs export (mean abs diff)",
+  "pass": true,
+  "detail": {
+   "d": 3.27
+  }
+ },
+ {
+  "name": "auto t=0.8: animated GIF: Preview vs export (mean abs diff)",
+  "pass": true,
+  "detail": {
+   "d": 1.34
+  }
+ },
+ {
+  "name": "auto t=0.8: animated transparent GIF: Preview vs export (mean abs diff)",
+  "pass": true,
+  "detail": {
+   "d": 1.36
+  }
+ },
+ {
+  "name": "auto: animated alpha WebP: transparent area shows the background in Preview and export",
+  "pass": true,
+  "detail": {
+   "preview": [
+    34,
+    68,
+    102
+   ],
+   "export": [
+    33,
+    66,
+    101
+   ]
+  }
+ },
+ {
+  "name": "auto: transparent GIF: transparent area shows the background in Preview and export",
+  "pass": true,
+  "detail": {
+   "preview": [
+    34,
+    68,
+    102
+   ],
+   "export": [
+    33,
+    66,
+    101
+   ]
+  }
+ },
+ {
+  "name": "auto: animated transparent GIF: transparent area shows the background in Preview and export",
+  "pass": true,
+  "detail": {
+   "preview": [
+    34,
+    68,
+    102
+   ],
+   "export": [
+    33,
+    66,
+    101
+   ]
+  }
+ },
+ {
+  "name": "auto t=0.8: export job finished",
+  "pass": true,
+  "detail": {
+   "status": "done",
+   "stages": "\"Clips: NVIDIA NVENC on NVIDIA GeForce RTX 4080 · Final encode: NVIDIA NVENC on NVIDIA GeForce RTX 4080\""
+  }
+ },
+ {
+  "name": "auto: encoder used by the export",
+  "pass": true,
+  "detail": {
+   "status": "done",
+   "stages": "\"Clips: NVIDIA NVENC on NVIDIA GeForce RTX 4080 · Final encode: NVIDIA NVENC on NVIDIA GeForce RTX 4080\""
+  }
+ }
+]

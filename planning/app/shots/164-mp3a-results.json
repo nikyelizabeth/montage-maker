@@ -1,0 +1,168 @@
+[
+ {
+  "name": "queue panel lists 4 items, the first is current",
+  "pass": true,
+  "detail": {
+   "rows": [
+    "clip01.mp4*",
+    "clip02.mp4",
+    "photo01.png",
+    "photo02.png"
+   ],
+   "count": "1 / 4",
+   "head": "Queue · 4 items"
+  }
+ },
+ {
+  "name": "click jumps to that item",
+  "pass": true,
+  "detail": {
+   "rows": [
+    "clip01.mp4",
+    "clip02.mp4",
+    "photo01.png*",
+    "photo02.png"
+   ],
+   "count": "3 / 4",
+   "head": "Queue · 4 items"
+  }
+ },
+ {
+  "name": "Alt+Down moves the playing item down and it stays current",
+  "pass": true,
+  "detail": {
+   "rows": [
+    "clip01.mp4",
+    "clip02.mp4",
+    "photo02.png",
+    "photo01.png*"
+   ],
+   "count": "4 / 4",
+   "head": "Queue · 4 items"
+  }
+ },
+ {
+  "name": "remove drops one item (3 left, same item still current)",
+  "pass": true,
+  "detail": {
+   "rows": [
+    "clip02.mp4",
+    "photo02.png",
+    "photo01.png*"
+   ],
+   "count": "3 / 3",
+   "head": "Queue · 3 items"
+  }
+ },
+ {
+  "name": "repeat all: Next at the end is off, then wraps to the first",
+  "pass": true,
+  "detail": {
+   "dis": true,
+   "en": false,
+   "w": {
+    "rows": [
+     "clip02.mp4*",
+     "photo02.png",
+     "photo01.png"
+    ],
+    "count": "1 / 3",
+    "head": "Queue · 3 items"
+   }
+  }
+ },
+ {
+  "name": "shuffle on; consecutive items differ",
+  "pass": true,
+  "detail": {
+   "sh": "true",
+   "seen": [
+    2,
+    1,
+    2,
+    1
+   ]
+  }
+ },
+ {
+  "name": "a picture moves on by itself after 3 s",
+  "pass": true,
+  "detail": {
+   "before": 1,
+   "after": 2
+  }
+ },
+ {
+  "name": "player window opens",
+  "pass": true,
+  "detail": true
+ },
+ {
+  "name": "detached window: same queue; Alt+Down reorders",
+  "pass": true,
+  "detail": {
+   "d1": {
+    "rows": [
+     "clip02.mp4",
+     "photo02.png",
+     "photo01.png*"
+    ],
+    "count": "3 / 3",
+    "head": "Queue · 3 items"
+   },
+   "d2": {
+    "rows": [
+     "photo02.png",
+     "clip02.mp4",
+     "photo01.png*"
+    ],
+    "count": "3 / 3",
+    "head": "Queue · 3 items"
+   }
+  }
+ },
+ {
+  "name": "Project Media menu offers Play next / Add to player queue",
+  "pass": true,
+  "detail": [
+   "File",
+   "Edit",
+   "Trim",
+   "Timeline",
+   "Clip",
+   "View",
+   "Playback",
+   "Media",
+   "AI",
+   "Tools",
+   "Security",
+   "Window",
+   "Help",
+   "Play in media player",
+   "Play next",
+   "Add to player queue",
+   "Add to panel 1…",
+   "Add to panel 2…",
+   "Add to panel 3…",
+   "Add to panel 4…",
+   "Filter…▸",
+   "Use natural length",
+   "Reset length",
+   "Remove from project"
+  ]
+ },
+ {
+  "name": "Add to player queue reaches the detached window",
+  "pass": true,
+  "detail": {
+   "rows": [
+    "photo02.png",
+    "clip02.mp4",
+    "photo01.png*",
+    "photo02.png"
+   ],
+   "count": "3 / 4",
+   "head": "Queue · 4 items"
+  }
+ }
+]

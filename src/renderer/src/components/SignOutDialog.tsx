@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { KEEP_PROTECTED_WARNING, signOutOffer, type RunningWork, type SignOutChoice } from '../../../shared/signOut'
+import { Button, Dialog } from '../ui'
 
 /** Sign out of this profile (plan 4.1): with work running, keep it going without a window, or pause it and lock. */
 export function SignOutDialog({ onClose }: { onClose: () => void }): React.JSX.Element {
@@ -20,12 +21,23 @@ export function SignOutDialog({ onClose }: { onClose: () => void }): React.JSX.E
   const offer = work ? signOutOffer(work) : null
   const needsWarning = !guest && !!offer?.warnKeep && choice === 'keep'
   return (
-    <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && !busy && onClose()}>
+    <Dialog
+      title="Sign out"
+      dismissible={!busy}
+      onClose={onClose}
+      actions={
+        <>
+          <Button onClick={onClose} disabled={busy}>
+            Cancel
+          </Button>
+          <Button type="submit" form="signout-form" kind="primary" disabled={!work || busy || (needsWarning && !warned)} autoFocus>
+            {guest ? 'Delete everything and sign out' : 'Sign out'}
+          </Button>
+        </>
+      }
+    >
       <form
-        className="modal"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="signout-title"
+        id="signout-form"
         onSubmit={async (e) => {
           e.preventDefault()
           if (!work || busy || (needsWarning && !warned)) return
@@ -37,7 +49,6 @@ export function SignOutDialog({ onClose }: { onClose: () => void }): React.JSX.E
           }
         }}
       >
-        <h2 id="signout-title">Sign out</h2>
         {!work ? (
           <p className="muted">Checking…</p>
         ) : guest ? (
@@ -72,15 +83,7 @@ export function SignOutDialog({ onClose }: { onClose: () => void }): React.JSX.E
           </>
         )}
         {error && <div className="lock-error">{error}</div>}
-        <div className="modal-actions">
-          <button type="button" onClick={onClose} disabled={busy}>
-            Cancel
-          </button>
-          <button type="submit" className="primary" disabled={!work || busy || (needsWarning && !warned)} autoFocus>
-            {guest ? 'Delete everything and sign out' : 'Sign out'}
-          </button>
-        </div>
       </form>
-    </div>
+    </Dialog>
   )
 }

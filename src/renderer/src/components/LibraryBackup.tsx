@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { BackupCheck, CopyProgress } from '../../../shared/library'
 import { refreshLibrary } from '../store/library'
+import { Dialog, ErrorNotice } from '../ui'
 import { errText } from './ProtectionDialogs'
 import { formatBytes } from './StorageDialog'
 
@@ -74,9 +75,8 @@ export function LibraryCopyDialog({ kind, onClose, onNotice }: { kind: CopyKind;
 
   const title = kind === 'backup' ? 'Back up the Library' : kind === 'restore' ? 'Restore a Library backup' : 'Move the Library'
   return (
-    <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && !busy && onClose()}>
-      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="lib-copy-title">
-        <h2 id="lib-copy-title">{title}</h2>
+    <Dialog title={title} dismissible={!busy} onClose={onClose} width={640}>
+      <div>
         {kind === 'backup' && !done && (
           <>
             <p className="small">Makes a checked copy of the whole Library in a new folder you choose.</p>
@@ -127,8 +127,8 @@ export function LibraryCopyDialog({ kind, onClose, onNotice }: { kind: CopyKind;
         )}
         {done && <p className="small">{done}</p>}
         {busy && <Progress p={progress} />}
-        {error && <p className="error small">{error}</p>}
-        <div className="modal-actions row">
+        {error && <ErrorNotice error={error} />}
+        <div className="ui-dialog-actions">
           {busy ? (
             <button title="Stop copying. The unfinished copy is removed; the current Library is not changed." onClick={() => void window.api.library.cancelCopy()}>
               Stop
@@ -202,6 +202,6 @@ export function LibraryCopyDialog({ kind, onClose, onNotice }: { kind: CopyKind;
           )}
         </div>
       </div>
-    </div>
+    </Dialog>
   )
 }

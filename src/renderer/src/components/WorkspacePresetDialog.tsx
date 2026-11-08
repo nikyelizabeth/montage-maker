@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { builtinPresets, MAX_CUSTOM_PRESETS, MAX_PRESET_NAME, type WorkspacePreset } from '../../../shared/workspacePreset'
+import { Button, Dialog } from '../ui'
 
 interface Props {
   kind: 'save' | 'manage'
@@ -23,12 +24,23 @@ export function WorkspacePresetDialog(p: Props): React.JSX.Element {
 
   if (p.kind === 'save') {
     return (
-      <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && !busy && p.onClose()}>
+      <Dialog
+        title="Save workspace layout"
+        dismissible={!busy}
+        onClose={p.onClose}
+        actions={
+          <>
+            <Button onClick={p.onClose} disabled={busy}>
+              Cancel
+            </Button>
+            <Button type="submit" form="preset-save-form" kind="primary" disabled={busy || !name.trim() || full}>
+              Save
+            </Button>
+          </>
+        }
+      >
         <form
-          className="modal"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="preset-title"
+          id="preset-save-form"
           onSubmit={async (e) => {
             e.preventDefault()
             if (busy || !name.trim()) return
@@ -39,7 +51,6 @@ export function WorkspacePresetDialog(p: Props): React.JSX.Element {
             else p.onClose()
           }}
         >
-          <h2 id="preset-title">Save workspace layout</h2>
           <p className="hint">Saves how the panels are arranged and where pop-out windows are. It does not include any project.</p>
           <label>
             Name
@@ -47,16 +58,8 @@ export function WorkspacePresetDialog(p: Props): React.JSX.Element {
           </label>
           {full && <div className="lock-error">You can keep up to {MAX_CUSTOM_PRESETS} layouts. Delete one first.</div>}
           {error && <div className="lock-error">{error}</div>}
-          <div className="modal-actions">
-            <button type="button" onClick={p.onClose} disabled={busy}>
-              Cancel
-            </button>
-            <button type="submit" className="primary" disabled={busy || !name.trim() || full}>
-              Save
-            </button>
-          </div>
         </form>
-      </div>
+      </Dialog>
     )
   }
 
@@ -102,20 +105,22 @@ export function WorkspacePresetDialog(p: Props): React.JSX.Element {
   )
 
   return (
-    <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && p.onClose()}>
-      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="preset-title">
-        <h2 id="preset-title">Workspace presets</h2>
+    <Dialog
+      title="Workspace presets"
+      onClose={p.onClose}
+      actions={
+        <Button kind="primary" onClick={p.onClose} autoFocus>
+          Close
+        </Button>
+      }
+    >
+      <div>
         <h3>Built in</h3>
         <ul className="preset-list">{builtinPresets(p.assistantAllowed).map((pr) => row(pr, true))}</ul>
         <h3>Yours</h3>
         {p.presets.length ? <ul className="preset-list">{p.presets.map((pr) => row(pr, false))}</ul> : <p className="muted">None saved yet. Use Window, then Save workspace layout.</p>}
         {error && <div className="lock-error">{error}</div>}
-        <div className="modal-actions">
-          <button type="button" className="primary" onClick={p.onClose} autoFocus>
-            Close
-          </button>
-        </div>
       </div>
-    </div>
+    </Dialog>
   )
 }

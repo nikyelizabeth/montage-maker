@@ -1,0 +1,16 @@
+ADDENDUM - CREATOR JOURNEYS AS THE PRIMARY PROGRESS MEASURE (owner 2026-11-06 04:53 PT). Group WJ. Versions per RELEASE-MAP.md.
+Principle: progress is measured by complete creator workflows finished smoothly - no crashes, no data loss, no awkward workarounds, no confusing UI - not by feature counts, line counts or number of studios. Feature lists remain for coverage/preservation, but journey status is reported first.
+
+WJ-1 Journeys (docs/journeys/*.md, each with stages, fixture media, pass criteria, and the release where each stage becomes possible):
+ J1 Musician: new song -> record instruments and vocals -> mix and master -> import camera footage -> sync and edit the music video -> cover artwork -> vertical promo clips -> export, archive, reopen.
+ J2 YouTuber/streamer: plan in Documents -> record screen+camera+mic -> edit with captions -> thumbnail -> stream live with scenes -> post-stream highlights -> vertical clips -> publish exports.
+ J3 Podcaster: script/outline -> multi-mic recording -> audio cleanup and levels -> chapters/transcript -> video podcast edit -> audiograms/clips -> loudness-compliant export.
+ J4 Filmmaker: ingest and organise footage -> sync dual-system audio -> multicam/timeline edit -> colour -> sound mix -> titles/captions -> deliverables with QC -> archive.
+ J5 Photographer/designer: import and cull -> RAW develop/retouch -> layered design -> brand-kit variants -> batch export with metadata privacy.
+ J6 Writer/screenwriter: script -> table read (AI voices) -> storyboard/animatic in Video -> versions -> PDF/print export.
+ J7 Educator: lesson document -> screen recording with annotations -> edit with captions -> quiz/handout export -> live class with recording.
+WJ-2 Automated journey runs: each journey is an end-to-end scripted run through the app-check harness with real save/close/reopen between stages and at the end, measuring per stage: pass/fail, time, crashes, data loss (hash checks), workarounds (logged with reason), UX checklist violations (UX-5), performance budgets. Stages not yet possible are recorded as "not yet available (release X)".
+WJ-3 Release gates: every QA gate runs all journey stages that are currently possible; a stage that passed before and now fails blocks the release (regression). A release that makes a new stage possible must make that stage pass.
+WJ-4 Reporting: progress updates and docs/HEALTH.md show journey status first (stages passing / possible / total per journey), then features. Studio "9/10" claims need both QB benchmarks and smooth journeys that use that studio.
+WJ-5 Planning: each PLAN prefers tasks that complete or smooth a journey stage (gaps from journey runs and QB benchmarks are first-class evidence); new features must state which journey stage they serve or why none.
+Musician journey (J1) timeline: stages 1-3 at 1.6.9 (basic) / 1.6.12 (mastering); 4 and 8 available now; 5 at 1.6.12 (music+video Combined); 6 at 1.7.2 (Image core); 7 at 1.8.4 (linked variations; basic vertical export earlier); full journey smooth target 1.8.5.

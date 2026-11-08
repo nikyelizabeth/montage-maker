@@ -1,0 +1,131 @@
+[
+ {
+  "name": "fresh instance",
+  "pass": true,
+  "detail": [
+   "Finish later",
+   "Continue"
+  ]
+ },
+ {
+  "name": "menu: three labelled scopes",
+  "pass": true,
+  "detail": [
+   "Panel 1 [off]",
+   "Add▸",
+   "Media▸",
+   "This clip (at the playhead) [off]",
+   "Replace with…",
+   "Remove clip",
+   "Trim / length…",
+   "This scene [off]",
+   "Add media to this panel in this scene only…",
+   "Whole panel (all scenes) [off]",
+   "Add to this panel’s media…",
+   "Panel uses: only its own media",
+   "✓ Panel uses: its own + shared media",
+   "Show this panel’s media in the Library",
+   "Rebuild this panel from its media",
+   "Remove from this panel’s media (0) [off]",
+   "Look · opacity 100%▸",
+   "Border & corners▸",
+   "Background▸",
+   "Effects on this panel (none)▸",
+   "Arrange▸",
+   "Rename…",
+   "Delete panel 1…"
+  ]
+ },
+ {
+  "name": "drop chooser: three scopes, Replace this clip first",
+  "pass": true,
+  "detail": [
+   "Replace this clip (default)",
+   "Add to this scene",
+   "Add to the whole panel"
+  ]
+ },
+ {
+  "name": "add to this scene: panel 1 gets a clip, panel 2 and the pool unchanged",
+  "pass": true,
+  "detail": {
+   "before": {
+    "clips": [
+     [
+      "h1m0"
+     ],
+     [
+      "h1m1"
+     ]
+    ],
+    "pool": [
+     "h1m0:",
+     "h1m1:"
+    ],
+    "media": 2
+   },
+   "afterScene": {
+    "clips": [
+     [
+      "h1m1",
+      "h1m0"
+     ],
+     [
+      "h1m1"
+     ]
+    ],
+    "pool": [
+     "h1m0:",
+     "h1m1:"
+    ],
+    "media": 2
+   }
+  }
+ },
+ {
+  "name": "chooser remembers the last choice (Add to this scene first)",
+  "pass": true,
+  "detail": [
+   "Add to this scene (default)",
+   "Replace this clip [off]",
+   "Add to the whole panel"
+  ]
+ },
+ {
+  "name": "add to the whole panel: pool changes, clips stay",
+  "pass": true,
+  "detail": {
+   "afterScene": [
+    "h1m0:",
+    "h1m1:"
+   ],
+   "afterPanel": [
+    "h1m0:",
+    "h1m1:0"
+   ]
+  }
+ },
+ {
+  "name": "rebuild panel: panel 2 untouched",
+  "pass": true,
+  "detail": {
+   "clips": [
+    [
+     "h1m0",
+     "h1m1"
+    ],
+    [
+     "h1m1"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "Replace with…: picker open on Replace this clip",
+  "pass": true,
+  "detail": [
+   "Replace this clip *",
+   "Add to this scene"
+  ]
+ }
+]

@@ -1,0 +1,35 @@
+OWNER DECISION: SUITE-FIRST RELEASE ORDER (owner 2026-11-06 02:05 PT: "think of it more as a full suite ... focusing on getting solid work done and building upon it" -> "yes i think that is a better plan")
+Supersedes the 1.6.10-1.6.25 order in DAW-TRACEABILITY / RECONCILIATION release maps. 1.6.6-1.6.9 unchanged. 1.7.x Live Studio, 1.8.x Image Studio, 1.9.x commercial readiness keep their order and follow 1.6.27. Nothing removed; published versions never change.
+
+PRINCIPLES
+1. Shared foundations used by two or more studios come first. 2. Each layer builds only on finished layers (no build-twice). 3. A stabilization release after the foundations (no new features). 4. Studios (Live, Image) start once everything they reuse is solid.
+
+NEW RELEASE MAP (queue PLAN file -> version: content <- source)
+Layer 2 shared foundations
+3700 1.6.10 Documents workspace (DOC-1..7) <- old 1.6.10 (unchanged)
+3800 1.6.11 AI foundation: AI providers registry (OpenAI/Anthropic/Gemini/DeepSeek formats, local runtimes, BYOK), model manager + on-demand downloads, AI Enhance foundation upscaling (AE-1..6), shared media-analysis cache, NF-3 scene/shot detection, local AI runtimes Ollama/LM Studio (LA-1..3) <- old 1.6.12 + old 1.6.16 LA
+3900 1.6.12 Capture engine: Live capture LC-1..6 + Capture & Crop (CC) + MP-4 parts <- old 1.6.11
+4000 1.6.13 Shared colour model: colour, LUTs, scopes, HDR/wide gamut (K5 K6 C1-C4 CO-HDR) <- old 1.6.18
+4100 1.6.14 Shared effects and motion library (M1 M2 W1 MO-FX) <- old 1.6.19
+4200 1.6.15 Shared layers, masks and compositing (X1-X5) <- old 1.6.22 (minus tracking/redaction). Requires the GPU compositor go/no-go (PLAN 3650 prototype) decided first; offline/cached paths allowed either way.
+4300 1.6.16 Stabilization: no new features - testers' feedback, bugs, performance, cleanup, docs, test gaps across 1.6.5-1.6.15 <- NEW
+Layer 3 depth
+4400 1.6.17 Advanced timeline part 1: ripple/roll/slip/slide, J/L edits, track controls, shortcuts, history (E1 roll/slip/slide half, E2 E4 E5 E6 E7 as applicable) <- old 1.6.17 part
+4450 1.6.18 Advanced timeline part 2: compound clips, multiple timelines (TL-MT), multicam editing <- old 1.6.17 rest + Scale addendum multicam
+4500 1.6.19 Captions, text-based editing, podcast mode (K9 K11 T1-T3 CA-DOC CA-TITLE, NF-2, NF-8) <- old 1.6.21
+4600 1.6.20 Audio + Auto Montage (K7 K8 A1-A4 AU-EL1..2 DAW-OVERLAP, NF-1, NF-7) <- old 1.6.20
+4700 1.6.21 Advanced AI: interpolation, restoration, voice isolation, smart reframe, AI project actions (AE-7..12), AI routing <- old 1.6.13 + old 1.6.16 AI routing
+4800 1.6.22 Motion tracking + privacy blur/redaction (NF-4, NF-5) <- old 1.6.22 NF part
+4900 1.6.23 Export, render queue, batch formats, 8K/10-bit (W2-W4 O1-O4, NF-9) <- old 1.6.23
+Layer 4 workflow
+5000 1.6.24 Connect: Explorer (CN-1..6) <- old 1.6.14
+5050 1.6.25 Connect: Chrome + watch folders (CN-7..11) <- old 1.6.15
+5100 1.6.26 Project management: review, archive, extensions API (P1-P4 PM-PKG, NF-10..12) <- old 1.6.24
+5200 1.6.27 Final polish: performance, accessibility, i18n completion, three-platform matrix, full coverage audit (Q1 Q3 Q4 GATES-OLD PF-SCALE PF-MD DAW-G, NF/PQ audits) <- old 1.6.25
+Layer 5: 1.7.x Live Studio, 1.8.x Image Studio, 1.9.x commercial readiness (unchanged order).
+
+OLD -> NEW VERSION MAP (use whenever an approved addendum, decision, inventory row or note names an old 1.6.10+ number)
+1.6.10->1.6.10 | 1.6.11->1.6.12 | 1.6.12->1.6.11 | 1.6.13->1.6.21 | 1.6.14->1.6.24 | 1.6.15->1.6.25 | 1.6.16 (local AI)->1.6.11, (AI routing)->1.6.21, (timeline part 1 option)->1.6.17 | 1.6.17->1.6.17 + 1.6.18 (compound, multiple timelines, multicam) | 1.6.18->1.6.13 | 1.6.19->1.6.14 | 1.6.20->1.6.20 | 1.6.21->1.6.19 | 1.6.22 compositing->1.6.15, tracking/redaction->1.6.22 | 1.6.23->1.6.23 | 1.6.24->1.6.26 | 1.6.25->1.6.27
+Examples: Live Studio prerequisites "fold into 1.6.11 CC-1" -> 1.6.12; Image Studio "1.6.18 colour / 1.6.19 Effects / 1.6.22 masks" -> 1.6.13 / 1.6.14 / 1.6.15; PQ "complete in 1.6.25" -> 1.6.27; Scale addendum "1.6.17 multicam" -> 1.6.18, "1.6.18 HDR" -> 1.6.13, "1.6.25 hardware matrix" -> 1.6.27.
+
+QA additions: 1.6.9 and 1.6.18 each add project-migration tests (old projects open, migrate atomically with backup, newer-version refusal) because both change the project model.

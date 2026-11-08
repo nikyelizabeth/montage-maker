@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { Dialog } from '../ui/Dialog'
 import { defaultAccountSettings, type AccountSettings } from '../../../shared/accounts'
 import { removalSummary, type ProfileRow } from '../../../shared/profileAdmin'
 import { PRIVACY_KEYS, PRIVACY_LABELS, shownOption, type PrivacyKey, type ProfilePrivacyInfo } from '../../../shared/privacy'
@@ -418,18 +419,31 @@ export function ProfileManagerDialog({ onClose, startAdd }: { onClose: () => voi
   const canSubmit =
     !busy && (credsMode ? username !== '' && password !== '' : mode.k === 'rename' || mode.k === 'username' || mode.k === 'delete-self' || !needAuth || auth !== '')
   return (
-    <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && !busy && onClose()}>
+    <Dialog
+      title="Profiles"
+      size="L"
+      dismissible={!busy}
+      onClose={onClose}
+      actions={
+        <>
+          <button type="button" disabled={busy} onClick={() => (mode.k === 'list' ? onClose() : go({ k: 'list' }))}>
+            {mode.k === 'list' ? 'Close' : 'Cancel'}
+          </button>
+          {mode.k !== 'list' && mode.k !== 'privacy' && (
+            <button type="submit" form="pm-form" className="primary" disabled={!canSubmit}>
+              {submitLabel}
+            </button>
+          )}
+        </>
+      }
+    >
       <form
-        className="modal"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="pm-title"
+        id="pm-form"
         onSubmit={(e) => {
           e.preventDefault()
           if (submit && canSubmit) void submit()
         }}
       >
-        <h2 id="pm-title">Profiles</h2>
         {mode.k === 'list' && rows && (
           <>
             <ul className="profile-list">
@@ -497,17 +511,7 @@ export function ProfileManagerDialog({ onClose, startAdd }: { onClose: () => voi
         {mode.k !== 'list' && body}
         {mode.k === 'list' && !rows && body}
         {error && <div className="lock-error">{error}</div>}
-        <div className="modal-actions">
-          <button type="button" disabled={busy} onClick={() => (mode.k === 'list' ? onClose() : go({ k: 'list' }))}>
-            {mode.k === 'list' ? 'Close' : 'Cancel'}
-          </button>
-          {mode.k !== 'list' && mode.k !== 'privacy' && (
-            <button type="submit" className="primary" disabled={!canSubmit}>
-              {submitLabel}
-            </button>
-          )}
-        </div>
       </form>
-    </div>
+    </Dialog>
   )
 }

@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Montage Mirage Home v2, customizable</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0B0C10}
+a{color:#FF7AB8}a:hover{color:#FFA3CD}
+</style>
+</helmet>
+<div style="width: 1440px; height: 1068px; box-sizing: border-box; background: #0E0F14; color: #E8E9EE; font-family: Inter, system-ui, sans-serif; font-size: 13px; display: flex; flex-direction: column; overflow: hidden; position: relative">
+
+  <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+    <defs>
+      <linearGradient id="mg" gradientUnits="userSpaceOnUse" x1="4" y1="4" x2="60" y2="60"><stop offset="0" stop-color="#FF4F9A"/><stop offset="1" stop-color="#9B7BFF"/></linearGradient>
+      <clipPath id="b1"><rect x="0" y="44" width="64" height="2.4"/></clipPath><clipPath id="b2"><rect x="0" y="48.2" width="64" height="2.4"/></clipPath><clipPath id="b3"><rect x="0" y="52.4" width="64" height="2.4"/></clipPath><clipPath id="b4"><rect x="0" y="56.6" width="64" height="2.4"/></clipPath>
+      <path id="mpath" d="M5 36 L19 6 L32 27 L45 6 L59 36"/>
+      <symbol id="full" viewBox="0 0 64 64">
+        <use href="#mpath" fill="none" stroke="url(#mg)" stroke-width="7.5" stroke-linejoin="miter" stroke-miterlimit="12"/>
+        <g clip-path="url(#b1)" opacity="0.66"><use href="#mpath" transform="matrix(1 0 0 -0.5 2.5 62)" fill="none" stroke="url(#mg)" stroke-width="7.5" stroke-linejoin="miter"/></g>
+        <g clip-path="url(#b2)" opacity="0.46"><use href="#mpath" transform="matrix(1 0 0 -0.5 2.5 62)" fill="none" stroke="url(#mg)" stroke-width="7.5" stroke-linejoin="miter"/></g>
+        <g clip-path="url(#b3)" opacity="0.30"><use href="#mpath" transform="matrix(1 0 0 -0.5 2.5 62)" fill="none" stroke="url(#mg)" stroke-width="7.5" stroke-linejoin="miter"/></g>
+        <g clip-path="url(#b4)" opacity="0.18"><use href="#mpath" transform="matrix(1 0 0 -0.5 2.5 62)" fill="none" stroke="url(#mg)" stroke-width="7.5" stroke-linejoin="miter"/></g>
+      </symbol>
+    </defs>
+  </svg>
+  <svg width="700" height="700" viewBox="0 0 64 64" aria-hidden="true" style="position: absolute; right: -110px; bottom: -120px; opacity: 0.05"><use href="#full"/></svg>
+
+  <!-- Menu row (owner 20:01 PT: stays across the app except login/onboarding) -->
+  <div data-menu-row style="height: 28px; flex: none; display: flex; align-items: center; gap: 2px; padding: 0 16px; background: #0E0F14; border-bottom: 1px solid #1C1F28; font-size: 12px; color: #C8CCD6; position: relative; z-index: 3"><span style="padding: 3px 9px; border-radius: 5px; background: #262A35; color: #FFFFFF">File</span><span style="padding: 3px 9px; border-radius: 5px; ">Edit</span><span style="padding: 3px 9px; border-radius: 5px; ">View</span><span style="padding: 3px 9px; border-radius: 5px; ">Media</span><span style="padding: 3px 9px; border-radius: 5px; ">Tools</span><span style="padding: 3px 9px; border-radius: 5px; ">Window</span><span style="padding: 3px 9px; border-radius: 5px; ">Help</span><div style="flex: 1"></div><span style="color: #7E8494; font-size: 11px">every command is also in Ctrl K</span></div>
+  <div style="position: absolute; left: 16px; top: 28px; z-index: 20; width: 260px; background: #1A1D25; border: 1px solid #2E3340; border-radius: 8px; padding: 6px; box-shadow: 0 12px 30px rgba(0,0,0,0.55); display: flex; flex-direction: column; gap: 1px; font-size: 12px"><div style="display: flex; padding: 6px 8px; border-radius: 5px; background: #262A35"><span>New project…</span><span style="margin-left: auto; color: #7E8494">Ctrl N</span></div><div style="display: flex; padding: 6px 8px; border-radius: 5px; "><span>Open…</span><span style="margin-left: auto; color: #7E8494">Ctrl O</span></div><div style="display: flex; padding: 6px 8px; border-radius: 5px; "><span>Open recent ▸</span><span style="margin-left: auto; color: #7E8494"></span></div><div style="height: 1px; background: #2E3340; margin: 4px 2px"></div><div style="display: flex; padding: 6px 8px; border-radius: 5px; "><span>Save</span><span style="margin-left: auto; color: #7E8494">Ctrl S</span></div><div style="display: flex; padding: 6px 8px; border-radius: 5px; "><span>Save as…</span><span style="margin-left: auto; color: #7E8494">Ctrl Shift S</span></div><div style="height: 1px; background: #2E3340; margin: 4px 2px"></div><div style="display: flex; padding: 6px 8px; border-radius: 5px; "><span>Import media…</span><span style="margin-left: auto; color: #7E8494">Ctrl I</span></div><div style="display: flex; padding: 6px 8px; border-radius: 5px; "><span>Export…</span><span style="margin-left: auto; color: #7E8494">Ctrl E</span></div><div style="height: 1px; background: #2E3340; margin: 4px 2px"></div><div style="display: flex; padding: 6px 8px; border-radius: 5px; "><span>Lock</span><span style="margin-left: auto; color: #7E8494">Ctrl L</span></div><div style="display: flex; padding: 6px 8px; border-radius: 5px; "><span>Exit</span><span style="margin-left: auto; color: #7E8494"></span></div></div>
+  <!-- Top bar -->
+  <div style="height: 54px; flex: none; display: flex; align-items: center; gap: 16px; padding: 0 24px; background: rgba(19,21,27,0.94); border-bottom: 1px solid #262A35; position: relative; z-index: 2">
+    <div style="display: flex; align-items: center; gap: 10px">
+      <svg width="28" height="28" viewBox="0 0 64 64" role="img" aria-label="Montage Mirage"><use href="#full"/></svg>
+      <span style="font: 700 14px 'Space Grotesk', Inter, sans-serif; letter-spacing: 4px">MONTAGE <span style="font-weight: 400; letter-spacing: 6px; background: linear-gradient(135deg, #FF4F9A, #9B7BFF); -webkit-background-clip: text; background-clip: text; color: transparent">MIRAGE</span></span>
+    </div>
+    <nav aria-label="Main" style="display: flex; gap: 4px; margin-left: 12px">
+      <a href="#" style="text-decoration: none; color: #FFFFFF; font-weight: 600; padding: 7px 12px; border-radius: 6px; background: #262A35">Home</a>
+      <a href="#" style="text-decoration: none; color: #A9AEBB; padding: 7px 12px; border-radius: 6px">Library</a>
+      <a href="#" style="text-decoration: none; color: #A9AEBB; padding: 7px 12px; border-radius: 6px">Player</a>
+      <a href="#" style="text-decoration: none; color: #A9AEBB; padding: 7px 12px; border-radius: 6px">Browser</a>
+      <a href="#" style="text-decoration: none; color: #A9AEBB; padding: 7px 12px; border-radius: 6px">Documents</a>
+    </nav>
+    <div style="flex: 1"></div>
+    <!-- Unified search with open results -->
+    <div style="position: relative; width: 420px">
+      <label style="display: flex; align-items: center; gap: 8px; background: #1A1D25; border: 1px solid #FF4F9A; box-shadow: 0 0 0 3px rgba(255,79,154,0.18); border-radius: 8px; padding: 7px 10px; color: #8C92A0">
+        <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="6" cy="6" r="4.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M9.5 9.5 L13 13" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+        <input aria-label="Search everything" value="coast" style="flex: 1; background: transparent; border: 0; color: #E8E9EE; font: 400 12px Inter; outline: none">
+        <span style="font-size: 10px; border: 1px solid #2E3340; border-radius: 4px; padding: 1px 5px">Ctrl K</span>
+      </label>
+      <div style="position: absolute; left: 0; right: 0; top: 40px; background: #16181F; border: 1px solid #2E3340; border-radius: 10px; box-shadow: 0 16px 40px rgba(0,0,0,0.5); padding: 8px; display: flex; flex-direction: column; gap: 2px; font-size: 12px">
+        <sc-for list="{{results}}" as="r" hint-placeholder-count="7">
+          <div style="{{r.row}}"><span style="{{r.tag}}">{{r.group}}</span><span style="color: #E8E9EE">{{r.text}}</span><span style="margin-left: auto; color: #7E8494; font-size: 11px">{{r.hint}}</span></div>
+        </sc-for>
+      </div>
+    </div>
+    <button style="display: flex; align-items: center; gap: 6px; height: 34px; border-radius: 8px; border: 1px solid #3A2340; background: #2A1621; color: #FFB3D4; font: 600 12px Inter; padding: 0 12px">Customize</button>
+    <button aria-label="Profile and lock" style="display: flex; align-items: center; gap: 8px; height: 34px; border-radius: 17px; border: 1px solid #2E3340; background: #1A1D25; color: #E8E9EE; padding: 0 12px 0 4px; font: 500 12px Inter"><span style="width: 26px; height: 26px; border-radius: 13px; background: linear-gradient(135deg, #FF4F9A, #9B7BFF); display: flex; align-items: center; justify-content: center; color: #0B0C10; font-weight: 700">N</span>Nick</button>
+  </div>
+
+  <!-- Customize bar -->
+  <div style="flex: none; display: flex; align-items: center; gap: 10px; padding: 9px 24px; background: #1A1220; border-bottom: 1px solid #3A2340; font-size: 12px">
+    <span style="color: #FFB3D4; font-weight: 600">Customizing Home</span>
+    <span style="color: #A9AEBB">Layout preset:</span>
+    <button style="border: 1px solid #2E3340; background: #1A1D25; color: #A9AEBB; font: 500 11px Inter; padding: 4px 10px; border-radius: 14px">Filmmaker</button>
+    <button style="border: 1px solid #FF4F9A; background: #2A1621; color: #FFFFFF; font: 600 11px Inter; padding: 4px 10px; border-radius: 14px">Music producer</button>
+    <button style="border: 1px solid #2E3340; background: #1A1D25; color: #A9AEBB; font: 500 11px Inter; padding: 4px 10px; border-radius: 14px">Everything</button>
+    <span style="color: #7E8494">· drag ⋮⋮ to reorder · eye to hide · saved to this profile</span>
+    <div style="flex: 1"></div>
+    <button style="border: 1px solid #2E3340; background: #1A1D25; color: #E8E9EE; font: 500 11px Inter; padding: 5px 12px; border-radius: 7px">Reset</button>
+    <button style="border: 0; background: linear-gradient(90deg, #FF4F9A, #B266FF); color: #0B0C10; font: 700 11px Inter; padding: 6px 14px; border-radius: 7px">Done</button>
+  </div>
+
+  <div style="flex: 1; display: flex; gap: 22px; padding: 18px 24px; min-height: 0; position: relative">
+    <div style="flex: 1; display: flex; flex-direction: column; gap: 16px; min-width: 0">
+      <!-- Greeting + status -->
+      <div style="display: flex; align-items: flex-end; gap: 16px">
+        <div style="display: flex; flex-direction: column; gap: 4px">
+          <h1 style="margin: 0; font: 600 28px 'Space Grotesk', Inter, sans-serif">{{greeting}}, Nick</h1>
+          <p style="margin: 0; color: #A9AEBB">Your Music producer home.</p>
+        </div>
+        <div style="flex: 1"></div>
+        <div style="display: flex; background: #08080C; border: 1px solid #2A1D28; border-radius: 12px; padding: 7px 4px">
+          <div style="display: flex; flex-direction: column; padding: 0 12px; border-right: 1px solid #241820"><span style="font-size: 9px; color: #B58AA4; letter-spacing: 1.2px">{{dateLabel}}</span><span style="font-family: 'Share Tech Mono', monospace; font-size: 22px; color: #FF6FB0; text-shadow: 0 0 9px rgba(255,92,163,0.5)">{{clock}}</span></div>
+          <div style="display: flex; flex-direction: column; padding: 0 12px; border-right: 1px solid #241820"><span style="font-size: 9px; color: #B58AA4; letter-spacing: 1.2px">EDITING THIS WEEK</span><span style="font-family: 'Share Tech Mono', monospace; font-size: 16px; color: #C9A9FF">06:42:10</span></div>
+          <div style="display: flex; flex-direction: column; padding: 0 12px"><span style="font-size: 9px; color: #B58AA4; letter-spacing: 1.2px">JOBS RUNNING</span><span style="font-family: 'Share Tech Mono', monospace; font-size: 16px; color: #7DF9C6">3 · 64%</span></div>
+        </div>
+      </div>
+
+      <!-- Continue (bigger preview) -->
+      <div style="position: relative; display: flex; gap: 18px; background: linear-gradient(90deg, rgba(255,79,154,0.13), rgba(155,123,255,0.09) 55%, rgba(19,21,27,0.92)); border: 1px solid #3A2340; border-radius: 14px; padding: 14px">
+        <span style="position: absolute; left: -2px; top: 50%; transform: translate(-100%, -50%); color: #7E8494; font-size: 14px">⋮⋮</span>
+        <div style="width: 330px; flex: none; display: flex; flex-direction: column; gap: 6px">
+          <div style="height: 120px; border-radius: 9px; background: linear-gradient(135deg, #2A1621, #5A2E50 50%, #1B1230); position: relative; overflow: hidden">
+            <div style="position: absolute; left: 10px; right: 10px; top: 18px; height: 54px; background: repeating-linear-gradient(90deg, #FF4F9A 0 2px, transparent 2px 5px); -webkit-mask: linear-gradient(180deg, transparent 0, #000 30%, #000 70%, transparent 100%); opacity: 0.9"></div>
+            <div style="position: absolute; left: 44%; top: 0; bottom: 0; width: 2px; background: #FFFFFF; box-shadow: 0 0 6px #FF4F9A"></div>
+            <span style="position: absolute; left: 8px; bottom: 7px; font: 600 10px Inter; color: #0B0C10; background: #FF4F9A; border-radius: 4px; padding: 1px 6px">Music</span>
+          </div>
+          <div style="display: flex; gap: 4px">
+            <span style="flex: 1; height: 14px; border-radius: 3px; background: rgba(46,196,182,0.5)"></span><span style="flex: 1.4; height: 14px; border-radius: 3px; background: rgba(123,211,137,0.5)"></span><span style="flex: 1.1; height: 14px; border-radius: 3px; background: rgba(255,79,154,0.55)"></span><span style="flex: 1; height: 14px; border-radius: 3px; background: rgba(242,177,52,0.5)"></span>
+          </div>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 0">
+          <span style="font-size: 11px; color: #FFB3D4; font-weight: 600; letter-spacing: 0.8px">CONTINUE WHERE YOU LEFT OFF</span>
+          <span style="font: 600 22px 'Space Grotesk', Inter, sans-serif; color: #FFFFFF">Sunset Session</span>
+          <span style="font-size: 12px; color: #C8CCD6">Mixing Verse 2 · bar 43 | 3 · Vox strip selected · 2 h ago</span>
+          <div style="display: flex; gap: 8px; margin-top: auto">
+            <a href="#" style="text-decoration: none; font: 700 13px Inter; color: #0B0C10; background: linear-gradient(90deg, #FF4F9A, #B266FF); padding: 10px 22px; border-radius: 10px">Resume</a>
+            <a href="#" style="text-decoration: none; font: 500 12px Inter; color: #E8E9EE; border: 1px solid #3A2340; padding: 10px 14px; border-radius: 10px">Also open: Summer Road Trip</a>
+          </div>
+        </div>
+      </div>
+
+      <!-- Create (consistent icon family, hover shown on Music) -->
+      <div style="display: flex; flex-direction: column; gap: 10px">
+        <div style="display: flex; align-items: center; gap: 8px"><span style="color: #7E8494">⋮⋮</span><h2 style="margin: 0; font-size: 12px; color: #A9AEBB; font-weight: 600; letter-spacing: 0.5px">CREATE</h2><span style="color: #7E8494; margin-left: auto" aria-label="Visible">👁</span></div>
+        <div style="display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px">
+          <sc-for list="{{create}}" as="c" hint-placeholder-count="6">
+            <a href="#" style="{{c.card}}">
+              <svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><rect x="0.5" y="0.5" width="29" height="29" rx="8" fill="{{c.tint}}"/><path d="{{c.icon}}" fill="none" stroke="{{c.color}}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <span style="font-weight: 600; font-size: 13px; color: #F1F2F6">{{c.title}}</span>
+              <span style="font-size: 11px; color: #A9AEBB">{{c.sub}}</span>
+            </a>
+          </sc-for>
+        </div>
+      </div>
+
+      <!-- Recent with sort, favourites, quick actions -->
+      <div style="flex: 1; display: flex; flex-direction: column; gap: 10px; min-height: 0">
+        <div style="display: flex; align-items: center; gap: 8px">
+          <span style="color: #7E8494">⋮⋮</span><h2 style="margin: 0; font-size: 12px; color: #A9AEBB; font-weight: 600; letter-spacing: 0.5px">RECENT PROJECTS</h2>
+          <div style="flex: 1"></div>
+          <span style="font-size: 11px; color: #8C92A0">Sort</span>
+          <button style="border: 1px solid #2E3340; background: #262A35; color: #FFFFFF; font: 600 11px Inter; padding: 4px 9px; border-radius: 6px">Recent</button>
+          <button style="border: 1px solid #2E3340; background: #1A1D25; color: #A9AEBB; font: 500 11px Inter; padding: 4px 9px; border-radius: 6px">Name</button>
+          <button style="border: 1px solid #2E3340; background: #1A1D25; color: #A9AEBB; font: 500 11px Inter; padding: 4px 9px; border-radius: 6px">Type</button>
+          <button style="border: 1px solid #2E3340; background: #1A1D25; color: #F2B134; font: 500 11px Inter; padding: 4px 9px; border-radius: 6px">★ Favourites</button>
+        </div>
+        <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px">
+          <sc-for list="{{recent}}" as="r" hint-placeholder-count="8">
+            <div style="{{r.card}}">
+              <div style="{{r.thumb}}">
+                <span style="{{r.badge}}">{{r.kind}}</span>
+                <span style="{{r.star}}">★</span>
+                <sc-if value="{{r.hover}}" hint-placeholder-val="{{ false }}">
+                  <div style="position: absolute; inset: 0; background: rgba(8,8,12,0.55); display: flex; align-items: center; justify-content: center; gap: 6px; border-radius: 7px">
+                    <button style="border: 0; background: linear-gradient(90deg, #FF4F9A, #B266FF); color: #0B0C10; font: 700 11px Inter; padding: 6px 12px; border-radius: 7px">Open</button>
+                    <button aria-label="Duplicate" style="border: 1px solid #4A5060; background: #1A1D25; color: #E8E9EE; font: 500 11px Inter; padding: 6px 8px; border-radius: 7px">Duplicate</button>
+                    <button aria-label="More actions" style="border: 1px solid #4A5060; background: #1A1D25; color: #E8E9EE; font: 700 11px Inter; padding: 6px 8px; border-radius: 7px">⋯</button>
+                  </div>
+                </sc-if>
+              </div>
+              <div style="display: flex; flex-direction: column; gap: 2px; padding: 0 2px 2px">
+                <span style="font-weight: 600; color: #F1F2F6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{r.name}}</span>
+                <span style="font-size: 11px; color: #8C92A0">{{r.meta}}</span>
+              </div>
+            </div>
+          </sc-for>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right sidebar: collapsible, resizable -->
+    <div style="width: 300px; flex: none; display: flex; flex-direction: column; gap: 10px; position: relative">
+      <div style="position: absolute; left: -12px; top: 0; bottom: 0; width: 4px; border-radius: 2px; background: #262A35" aria-hidden="true"></div>
+      <!-- Jobs expanded with detail -->
+      <div style="background: rgba(19,21,27,0.94); border: 1px solid #262A35; border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px">
+        <div style="display: flex; align-items: center; gap: 6px"><span style="color: #7E8494">⋮⋮</span><span style="font-weight: 600">Jobs</span><span style="margin-left: auto; color: #A9AEBB">▾</span></div>
+        <div style="display: flex; flex-direction: column; gap: 6px; background: #1A1D25; border: 1px solid #3A2340; border-radius: 9px; padding: 10px">
+          <div style="display: flex; font-size: 12px"><span>Export · Coast — Music Video</span><span style="margin-left: auto; font-family: 'Share Tech Mono', monospace; color: #FFB3D4">64%</span></div>
+          <div style="height: 6px; border-radius: 3px; background: #232633; overflow: hidden"><div style="width: 64%; height: 6px; background: linear-gradient(90deg, #FF4F9A, #9B7BFF)"></div></div>
+          <span style="font-size: 11px; color: #A9AEBB">H.264 · 4K · frame 9 214 / 14 400 · about 3 min left</span>
+          <div style="font-family: 'Share Tech Mono', monospace; font-size: 10px; color: #8C92A0; background: #0E0F14; border-radius: 6px; padding: 6px 8px; line-height: 1.5">encoding pass 1/1 · gpu encoder · 58 fps</div>
+          <div style="display: flex; gap: 6px">
+            <button style="border: 1px solid #2E3340; background: #13151B; color: #E8E9EE; font: 500 11px Inter; padding: 5px 10px; border-radius: 6px">Pause</button>
+            <button style="border: 1px solid #5A2A33; background: #13151B; color: #FF8A94; font: 500 11px Inter; padding: 5px 10px; border-radius: 6px">Cancel</button>
+            <button style="border: 1px solid #2E3340; background: #13151B; color: #E8E9EE; font: 500 11px Inter; padding: 5px 10px; border-radius: 6px">Show log</button>
+          </div>
+        </div>
+        <div style="display: flex; font-size: 12px; color: #C8CCD6"><span>Proxies · Night City</span><span style="margin-left: auto; font-family: 'Share Tech Mono', monospace">25%</span></div>
+        <div style="display: flex; font-size: 12px; color: #C8CCD6"><span>Analysis · Beat Tape</span><span style="margin-left: auto; font-family: 'Share Tech Mono', monospace">80%</span></div>
+      </div>
+      <!-- Templates with previews -->
+      <div style="background: rgba(19,21,27,0.94); border: 1px solid #262A35; border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px">
+        <div style="display: flex; align-items: center; gap: 6px"><span style="color: #7E8494">⋮⋮</span><span style="font-weight: 600">Templates</span><span style="margin-left: auto; color: #A9AEBB">▾</span></div>
+        <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px">
+          <sc-for list="{{templates}}" as="t" hint-placeholder-count="4">
+            <a href="#" style="text-decoration: none; display: flex; flex-direction: column; gap: 4px"><span style="{{t.thumb}}"></span><span style="font-size: 11px; color: #E8E9EE">{{t.name}}</span><span style="font-size: 10px; color: #8C92A0">{{t.sub}}</span></a>
+          </sc-for>
+        </div>
+      </div>
+      <!-- Collapsed sections -->
+      <div style="background: rgba(19,21,27,0.94); border: 1px solid #262A35; border-radius: 12px; padding: 10px 14px; display: flex; align-items: center; gap: 6px"><span style="color: #7E8494">⋮⋮</span><span style="font-weight: 600">What's new in 1.6.8</span><span style="margin-left: auto; color: #A9AEBB">▸</span></div>
+      <div style="background: rgba(19,21,27,0.94); border: 1px solid #262A35; border-radius: 12px; padding: 10px 14px; display: flex; align-items: center; gap: 6px"><span style="color: #7E8494">⋮⋮</span><span style="font-weight: 600">Library</span><span style="margin-left: 8px; font-size: 11px; color: #8C92A0">[YOUR STORAGE] used</span><span style="margin-left: auto; color: #A9AEBB">▸</span></div>
+      <div style="background: transparent; border: 1px dashed #3A2340; border-radius: 12px; padding: 10px 14px; display: flex; align-items: center; gap: 6px; color: #A9AEBB"><span>+ Add section: Instruments · Mix projects · Render queue · Media</span></div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1068}}'>
+class Component extends DCLogic {
+  componentDidMount() { this.t = setInterval(() => this.forceUpdate(), 1000); }
+  componentWillUnmount() { clearInterval(this.t); }
+  renderVals() {
+    const now = new Date();
+    const hr = now.getHours();
+    const greeting = hr < 12 ? 'Good morning' : (hr < 18 ? 'Good afternoon' : 'Good evening');
+    const p2 = (n) => String(n).padStart(2, '0');
+    const clock = p2(hr) + ':' + p2(now.getMinutes()) + ':' + p2(now.getSeconds());
+    const dateLabel = now.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }).toUpperCase();
+    const rgba = (hex, a) => { const n = parseInt(hex.slice(1), 16); return 'rgba(' + ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + a + ')'; };
+    const Rr = [['PROJECT', 'Coast — Music Video', 'Combined · yesterday'], ['MEDIA', 'B003_coast_drone.mov', 'Library · 0:21'], ['MEDIA', 'Coast chorus vox take 3', 'Music take'], ['TOOL', 'Coastline LUT', 'Colour preset'], ['SETTING', 'Coast export preset (4K H.264)', 'Export presets'], ['COMMAND', 'Open “Coast” in Combined', 'Enter'], ['COMMAND', 'Search the web for “coast”', 'Browser']];
+    const gc = { PROJECT: '#9B7BFF', MEDIA: '#4C9AFF', TOOL: '#2EC4B6', SETTING: '#F2B134', COMMAND: '#FF4F9A' };
+    const results = Rr.map((r, i) => ({ group: r[0], text: r[1], hint: r[2], row: 'display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:6px;background:' + (i === 0 ? '#262A35' : 'transparent'), tag: 'font:700 9px Inter,sans-serif;letter-spacing:0.8px;color:' + gc[r[0]] + ';width:58px' }));
+    const icons = {
+      Video: 'M10 9 L21 15 L10 21 Z',
+      Music: 'M12 20 V9 L21 7 V18 M12 20 a2.5 2.5 0 1 1 -2.5 -2.5 M21 18 a2.5 2.5 0 1 1 -2.5 -2.5',
+      Combined: 'M7 10 H15 V20 H7 Z M15 13 L23 9 V21 L15 17',
+      Live: 'M15 15 m-3 0 a3 3 0 1 0 6 0 a3 3 0 1 0 -6 0 M9 9 a8.5 8.5 0 0 0 0 12 M21 9 a8.5 8.5 0 0 1 0 12',
+      Image: 'M7 8 H23 V22 H7 Z M7 19 L12 14 L16 18 L19 15 L23 19 M18 11.5 a1.2 1.2 0 1 0 0.01 0',
+      Document: 'M10 7 H18 L22 11 V23 H10 Z M18 7 V11 H22 M13 15 H19 M13 18.5 H19'
+    };
+    const C = [['Music', 'Song, beat, mix', '#FF4F9A'], ['Combined', 'Music video', '#9B7BFF'], ['Video', 'Montage, edit', '#4C9AFF'], ['Live', 'Stream, record', '#F28C38'], ['Image', 'Cover art', '#2EC4B6'], ['Document', 'Lyrics, notes', '#F2B134']];
+    const create = C.map((c, i) => ({
+      title: c[0], sub: c[1], color: c[2], tint: rgba(c[2], 0.16), icon: icons[c[0]],
+      card: 'text-decoration:none;display:flex;flex-direction:column;gap:6px;background:' + (i === 0 ? '#1C1F28' : 'rgba(19,21,27,0.92)') + ';border:1px solid ' + (i === 0 ? rgba(c[2], 0.6) : '#262A35') + ';border-top:3px solid ' + c[2] + ';border-radius:12px;padding:12px 14px;transition:transform 150ms;' + (i === 0 ? 'transform:translateY(-2px);box-shadow:0 8px 22px rgba(0,0,0,0.35)' : '')
+    }));
+    const scenes = ['linear-gradient(135deg,#2A1621,#5A2E50 50%,#1B1230)', 'linear-gradient(180deg,#7FB6D9,#C9D9E2 45%,#B9965E 47%,#6E4A28)', 'linear-gradient(135deg,#3A2A10,#F2B134 70%,#3A2A10)', 'linear-gradient(135deg,#123B3A,#2EC4B6 60%,#0F2A2A)', 'linear-gradient(180deg,#1F2B38,#3E5670 55%,#121A23)', 'linear-gradient(180deg,#5A2E3B,#B35466 50%,#2A1219)', 'linear-gradient(180deg,#E7C9A0,#C2895A 50%,#6B3E22)', 'linear-gradient(180deg,#9FC4C9,#D8E3E0 50%,#7F8C6A)'];
+    const R = [['Sunset Session', 'Music', '#FF4F9A', '2 h ago', true], ['Coast — Music Video', 'Combined', '#9B7BFF', 'Yesterday', true], ['Beat Tape Vol. 2', 'Music', '#FF4F9A', 'Mon', false], ['Album Cover Drafts', 'Image', '#2EC4B6', 'Thu', false], ['Night City B-roll', 'Video', '#4C9AFF', 'Tue', false], ['Stream — Friday Show', 'Live', '#F28C38', 'Fri', false], ['Summer Road Trip', 'Video', '#4C9AFF', '2 h ago', false], ['Lyrics — Chorus ideas', 'Document', '#F2B134', 'Wed', false]];
+    const recent = R.map((r, i) => ({
+      name: r[0], kind: r[1], meta: r[1] + ' · ' + r[3], hover: i === 1,
+      card: 'display:flex;flex-direction:column;gap:7px;background:rgba(19,21,27,0.92);border:1px solid ' + (i === 1 ? '#4A3A5A' : '#262A35') + ';border-radius:10px;padding:7px',
+      thumb: 'position:relative;height:84px;border-radius:7px;background:' + scenes[i],
+      badge: 'position:absolute;left:6px;bottom:6px;font:600 10px Inter,sans-serif;color:#0B0C10;background:' + r[2] + ';border-radius:4px;padding:1px 6px',
+      star: 'position:absolute;right:7px;top:5px;font-size:14px;color:' + (r[4] ? '#F2B134' : 'rgba(255,255,255,0.45)')
+    }));
+    const T = [['Beat tape', '8 tracks · 90 BPM', 'linear-gradient(135deg,#2A1621,#FF4F9A)'], ['Vocal session', 'Vox + comp lanes', 'linear-gradient(135deg,#3A2A10,#F2B134)'], ['Music video', 'Song + 3 video tracks', 'linear-gradient(135deg,#1B1230,#9B7BFF)'], ['Podcast', '2 mics + music bed', 'linear-gradient(135deg,#123B3A,#2EC4B6)']];
+    const templates = T.map((t) => ({ name: t[0], sub: t[1], thumb: 'display:block;height:48px;border-radius:6px;background:' + t[2] }));
+    return { greeting, clock, dateLabel, results, create, recent, templates };
+  }
+}
+</script>
+</body>
+</html>

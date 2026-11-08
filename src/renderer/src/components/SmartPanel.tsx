@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { assetTitle, type LibrarySnapshot } from '../../../shared/library'
 import { QUALITY_LABEL, type SmartCollection } from '../../../shared/smart'
 import { Menu } from './Menu'
+import { Dialog } from '../ui/Dialog'
 
 type Suggestions = Awaited<ReturnType<typeof window.api.library.suggestList>>
 
@@ -50,9 +51,22 @@ export function SuggestionsDialog({ lib, onClose, onDone }: { lib: LibrarySnapsh
   }
 
   return (
-    <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
-      <div className="modal wide" role="dialog" aria-modal="true" aria-labelledby="sug-title">
-        <h2 id="sug-title">Suggestions</h2>
+    <Dialog
+      title="Suggestions"
+      size="L"
+      onClose={onClose}
+      actions={
+        <>
+          <button onClick={onClose}>Close</button>
+          <button disabled={busy || !!nothing || !data} onClick={() => void accept(true)} title="Apply every row shown, ticked or not">
+            Accept all
+          </button>
+          <button className="primary" disabled={busy || !data || (!moves.size && !titles.size)} onClick={() => void accept(false)} title="Apply the ticked rows only">
+            Accept ticked
+          </button>
+        </>
+      }
+    >
         <p className="muted small">
           Worked out from what the search model found, only for items in open folders, and never across a protection boundary. Nothing changes until you accept.
         </p>
@@ -88,17 +102,7 @@ export function SuggestionsDialog({ lib, onClose, onDone }: { lib: LibrarySnapsh
             {data.titles.length > 50 && <p className="muted small">{data.titles.length - 50} more titles are included in “Accept all”.</p>}
           </>
         )}
-        <div className="modal-actions row">
-          <button className="primary" disabled={busy || !data || (!moves.size && !titles.size)} onClick={() => void accept(false)} title="Apply the ticked rows only">
-            Accept ticked
-          </button>
-          <button disabled={busy || !!nothing || !data} onClick={() => void accept(true)} title="Apply every row shown, ticked or not">
-            Accept all
-          </button>
-          <button onClick={onClose}>Close</button>
-        </div>
-      </div>
-    </div>
+    </Dialog>
   )
 }
 

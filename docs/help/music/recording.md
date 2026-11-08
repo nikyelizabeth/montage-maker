@@ -19,7 +19,7 @@ Use the visible Record/Stop recording controls; no dedicated global Record short
 
 Protected recordings are stored encrypted. When you stop one, each take is re-encrypted into the profile's protected audio store and added to the arrangement as an opaque encrypted reference; no plaintext copy is written, and an unlock is needed first if the profile is locked. If the export is interrupted the raw recording stays available for recovery and a retry produces the same files. An isolated native test-hook capture in a locked, encrypted profile was placed as a clip with a decoded waveform, survived lock/restart/unlock, and left no plaintext audio in the profile files (play and render of the placed clip are not yet checked end to end; physical input is untested).
 
-![Actual protected take placed as an encrypted clip](images/protected-take-placement.png) Recorded takes are shifted to compensate for input latency. Count-in/pre-roll, comp/take-selection editing and physical multichannel/device-unplug coverage are incomplete. Software monitoring adds device latency.
+![Actual protected take placed as an encrypted clip](images/protected-take-placement.png) Recorded takes are shifted to compensate for input latency. A count-in is available (see [Metronome, count-in and tuner](metronome-tuner.md)); pre-roll, comp/take-selection editing and physical multichannel/device-unplug coverage are incomplete. Software monitoring adds device latency.
 
 If there is no input, open one in device setup. If capture reports lost frames/error, stop safely and retain the recovered data; do not treat a partial take as a clean recording. Lock, quit and sign-out coordinate a safe stop; after restart check recovery rather than assuming recording automatically resumed. Keep originals when protection conversion offers that option; deletion requires a separate explicit confirmation and safety checks.
 
@@ -47,6 +47,10 @@ If a password/protection change finishes after you opened another document, the 
 3. Play, then choose **Stop**. The take is placed on the selected track as one undo step (**Edit > Undo** removes the whole take).
 
 ![Actual Music Studio during a MIDI take](images/midi-record-live.png)
+
+### Fold recorded notes to scale (optional)
+
+Tick **Fold recorded notes to scale** next to the transport, then pick a key and scale. It is off by default. When the take is placed (a fresh take, or one offered by **Place it**), each out-of-key note moves to the nearest note in the scale. The raw recording on disk is not changed, so placing again without the option gives the original notes. The setting is remembered in the clip. Drum tracks are never folded. If two notes land on the same pitch and overlap, the longer one is kept with the louder velocity. Poly-pressure follows its note; other controllers are not changed. This does not change what you hear while you play (live monitoring through a fold is not available yet). Checked by unit tests only; no in-app screenshot yet.
 
 ### A finished take that was never placed
 

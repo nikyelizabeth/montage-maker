@@ -1,0 +1,32 @@
+{
+ "measuredAt": "2026-11-07T06:27:00.352Z",
+ "samples": [
+  {
+   "perPid": [
+    {
+     "pid": "66396",
+     "dedicatedMiB": 253.7
+    }
+   ],
+   "totalDedicatedMiB": 253.7
+  },
+  {
+   "perPid": [
+    {
+     "pid": "66396",
+     "dedicatedMiB": 253.7
+    }
+   ],
+   "totalDedicatedMiB": 253.7
+  },
+  {
+   "perPid": [
+    {
+     "pid": "66396",
+     "dedicatedMiB": 253.7
+    }
+   ],
+   "totalDedicatedMiB": 253.7
+  }
+ ]
+}

@@ -1,3 +1,4 @@
+import { Dialog } from '../ui'
 import { AfterExportPicker } from './AfterExportPicker'
 import { changeAfter, defaultAfter, projectKey, rememberExport, type AfterExport } from '../store/afterExport'
 import { BackgroundControls } from './BackgroundControls'
@@ -130,29 +131,17 @@ export function RenderDialog(props: Props): React.JSX.Element {
 
   if (phase.kind === 'checking') {
     return (
-      <div className="modal-backdrop">
-        <div className="modal">
-          <h2>Checking {project.media.length.toLocaleString()} files…</h2>
-          <p className="muted">Making sure every photo, GIF, video and song can be read before rendering.</p>
-          <div className="modal-actions">
-            <button onClick={onClose}>Cancel</button>
-          </div>
-        </div>
-      </div>
+      <Dialog title={`Checking ${project.media.length.toLocaleString()} files…`} onClose={onClose} dismissible={false} actions={<button onClick={onClose}>Cancel</button>}>
+        <p className="muted">Making sure every photo, GIF, video and song can be read before rendering.</p>
+      </Dialog>
     )
   }
 
   if (phase.kind === 'error') {
     return (
-      <div className="modal-backdrop">
-        <div className="modal">
-          <h2>Can't render yet</h2>
-          <pre className="error">{phase.message}</pre>
-          <div className="modal-actions">
-            <button onClick={onClose}>Close</button>
-          </div>
-        </div>
-      </div>
+      <Dialog title="Can't render yet" onClose={onClose} dismissible={false} actions={<button onClick={onClose}>Close</button>}>
+        <pre className="error">{phase.message}</pre>
+      </Dialog>
     )
   }
 
@@ -160,11 +149,31 @@ export function RenderDialog(props: Props): React.JSX.Element {
     const { missing, corrupt } = phase.check
     const all = [...missing, ...corrupt]
     return (
-      <div className="modal-backdrop">
-        <div className="modal">
-          <h2>
-            {all.length.toLocaleString()} file{all.length === 1 ? '' : 's'} can't be used
-          </h2>
+      <Dialog
+        title={`${all.length.toLocaleString()} file${all.length === 1 ? '' : 's'} can't be used`}
+        onClose={onClose}
+        dismissible={false}
+        actions={
+          <>
+            <button onClick={onClose}>Cancel</button>
+            {missing.length > 0 && (
+              <button
+                title="Closes this check and opens Relink, so you can point the project at where the missing files are now"
+                onClick={() => {
+                  onRelink(missing)
+                  onClose()
+                }}
+              >
+                Find missing files…
+              </button>
+            )}
+            <button className="primary" title="Renders without these files. Only this render is affected; the project and Library are not changed." onClick={() => void enqueue(all)}>
+              Skip {all.length.toLocaleString()} and render
+            </button>
+          </>
+        }
+      >
+        <>
           <p className="muted">
             The montage won't be changed unless you choose to skip these.{' '}
             {project.arrangement.edited
@@ -185,25 +194,8 @@ export function RenderDialog(props: Props): React.JSX.Element {
             ))}
             {all.length > 100 && <li className="muted">…and {(all.length - 100).toLocaleString()} more</li>}
           </ul>
-          <div className="modal-actions">
-            <button onClick={onClose}>Cancel</button>
-            {missing.length > 0 && (
-              <button
-                title="Closes this check and opens Relink, so you can point the project at where the missing files are now"
-                onClick={() => {
-                  onRelink(missing)
-                  onClose()
-                }}
-              >
-                Find missing files…
-              </button>
-            )}
-            <button className="primary" title="Renders without these files. Only this render is affected; the project and Library are not changed." onClick={() => void enqueue(all)}>
-              Skip {all.length.toLocaleString()} and render
-            </button>
-          </div>
-        </div>
-      </div>
+        </>
+      </Dialog>
     )
   }
 
@@ -227,10 +219,42 @@ export function RenderDialog(props: Props): React.JSX.Element {
               ? 'Waiting for other jobs…'
               : 'Rendering…'
 
+  const actions = finished ? (
+    job && (
+      <>
+        {job.status === 'failed' && <button title="Tries the failed part of this export again with the same settings" onClick={() => window.api.jobs.retry(job.id)}>Retry</button>}
+        <button onClick={onClose}>Close</button>
+      </>
+    )
+  ) : (
+    <>
+      {job?.needsCpu ? (
+        <button className="primary" title="Finishes this export with the processor (CPU) encoder instead of the graphics card. Usually slower." onClick={() => window.api.jobs.continueOnCpu(phase.id)}>
+          Continue on CPU
+        </button>
+      ) : job?.status === 'paused' ? (
+        <>
+          {job.spacePaused && <button title="Saves this export to a folder on a drive with more free space, then carries on" onClick={() => void window.api.jobs.changeOutputDir(phase.id)}>Choose another output folder…</button>}
+          <button title="Carries on from where this export paused" onClick={() => window.api.jobs.resume(phase.id)}>Resume</button>
+        </>
+      ) : (
+        <button title="Pauses after the clip being prepared" onClick={() => window.api.jobs.pause(phase.id)}>
+          Pause
+        </button>
+      )}
+      <button className="danger" title="Stops this export. A cancelled export can't be resumed; export again to start over." onClick={() => window.api.jobs.cancel(phase.id)}>
+        Cancel
+      </button>
+      <button title="Keep rendering; progress stays in the Jobs tab" onClick={onClose}>
+        Run in background
+      </button>
+      <BackgroundControls jobs={jobs} compact />
+    </>
+  )
+
   return (
-    <div className="modal-backdrop">
-      <div className="modal">
-        <h2>{title}</h2>
+    <Dialog title={title} onClose={onClose} dismissible={false} width={680} actions={actions}>
+      <>
         {skipped.length > 0 && (
           <p className="muted">
             Skipping {skipped.length.toLocaleString()} missing or unreadable file{skipped.length === 1 ? '' : 's'}, as you chose.
@@ -294,29 +318,6 @@ export function RenderDialog(props: Props): React.JSX.Element {
             <PerfStrip job={job ?? null} />
             {job?.needsCpu && <p className="warn-text small">Waiting for you: {job.needsCpu}</p>}
             {job?.status === 'paused' && job.error && <p className="warn-text small">{job.error}</p>}
-            <div className="modal-actions">
-              {job?.needsCpu ? (
-                <button className="primary" title="Finishes this export with the processor (CPU) encoder instead of the graphics card. Usually slower." onClick={() => window.api.jobs.continueOnCpu(phase.id)}>
-                  Continue on CPU
-                </button>
-              ) : job?.status === 'paused' ? (
-                <>
-                  {job.spacePaused && <button title="Saves this export to a folder on a drive with more free space, then carries on" onClick={() => void window.api.jobs.changeOutputDir(phase.id)}>Choose another output folder…</button>}
-                  <button title="Carries on from where this export paused" onClick={() => window.api.jobs.resume(phase.id)}>Resume</button>
-                </>
-              ) : (
-                <button title="Pauses after the clip being prepared" onClick={() => window.api.jobs.pause(phase.id)}>
-                  Pause
-                </button>
-              )}
-              <button className="danger" title="Stops this export. A cancelled export can't be resumed; export again to start over." onClick={() => window.api.jobs.cancel(phase.id)}>
-                Cancel
-              </button>
-              <button title="Keep rendering; progress stays in the Jobs tab" onClick={onClose}>
-                Run in background
-              </button>
-              <BackgroundControls jobs={jobs} compact />
-            </div>
           </>
         )}
 
@@ -369,13 +370,9 @@ export function RenderDialog(props: Props): React.JSX.Element {
               </p>
             ))}
             {job.error && <pre className="error">{job.error}</pre>}
-            <div className="modal-actions">
-              {job.status === 'failed' && <button title="Tries the failed part of this export again with the same settings" onClick={() => window.api.jobs.retry(job.id)}>Retry</button>}
-              <button onClick={onClose}>Close</button>
-            </div>
           </>
         )}
-      </div>
-    </div>
+      </>
+    </Dialog>
   )
 }

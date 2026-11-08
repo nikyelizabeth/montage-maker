@@ -1,7 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
-import type { MusicClip } from '../../../../shared/music/model'
+import type { MusicClip, MusicSection } from '../../../../shared/music/model'
+import { autoCrossfades, FADE_CURVES, takeLaneRows, type FadeCurve } from '../../../../shared/music/comping'
+import { musicCommand, pickTakeCommand } from '../../store/musicEdits'
 import { waveformColumns } from '../../../../shared/music/waveform'
+import { readEnvelope, type EnvPoint } from '../../../../shared/music/clipEnvelope'
+import { envelopeLine, pointToPixel, xToSample, yToDb } from './envelopeView'
+import { addPoint, createEnvelope, deletePoint, envelopeOk, movePoint } from './envelopeEdit'
 import { LevelMeter } from './Strip'
+import { Button } from '../../ui/Button'
+import { Select, TextField } from '../../ui/Fields'
 
 /**
  * Track lanes of the Music Studio with a waveform on every audio clip (DAW-B7d3d). The lanes show the same WINDOW_SECONDS from 0
@@ -25,11 +32,65 @@ function peaksOf(ref: string, mediaId: string, channels: number, sampleRate: num
   return p
 }
 
-export function ClipWave({ clip, source, sampleRate }: { clip: MusicClip; source: { ref: string; channels: number; id: string } | undefined; sampleRate: number }): React.JSX.Element {
+export function ClipWave({
+  clip,
+  source,
+  sampleRate,
+  onEnvelope,
+  snap
+}: {
+  clip: MusicClip
+  source: { ref: string; channels: number; id: string } | undefined
+  sampleRate: number
+  /** MX-3b: commits one envelope gesture (null = remove). Absent = the envelope is drawn but not editable. */
+  onEnvelope?: (points: EnvPoint[] | null) => void
+  /** Snaps a timeline sample to the arrangement grid. */
+  snap?: (timelineSample: number) => number
+}): React.JSX.Element {
   const box = useRef<HTMLDivElement>(null)
+  const [draft, setDraft] = useState<EnvPoint[] | null>(null)
+  const [sel, setSel] = useState<number | null>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const [peaks, setPeaks] = useState<Peaks | null>(null)
   const [width, setWidth] = useState(0)
+  const [height, setHeight] = useState(48)
+
+  const env = readEnvelope(clip.gainEnv, clip.length)
+  const shown = draft ?? env
+
+  /** Pointer position inside the clip as (clip-relative sample snapped to the grid, dB). */
+  const relPos = (e: { clientX: number; clientY: number }): { at: number; db: number } | null => {
+    const el = box.current
+    if (!el || width < 1) return null
+    const rect = el.getBoundingClientRect()
+    const raw = xToSample(e.clientX - rect.left, clip.length, width)
+    const at = snap ? snap(clip.start + raw) - clip.start : raw
+    return { at, db: yToDb(e.clientY - rect.top, height) }
+  }
+
+  /** Drag point `index` of `base`; the draft shows live, pointer-up commits ONE command. */
+  const startDrag = (e: React.PointerEvent, base: EnvPoint[], index: number): void => {
+    const target = e.currentTarget as Element
+    target.setPointerCapture?.(e.pointerId)
+    let latest = base
+    setDraft(base)
+    const move = (ev: PointerEvent): void => {
+      const r = relPos(ev)
+      if (!r) return
+      latest = movePoint(base, index, r.at, r.db, clip.length, 0)
+      setDraft(latest)
+    }
+    const up = (): void => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      window.removeEventListener('pointercancel', up)
+      setDraft(null)
+      if (onEnvelope && envelopeOk(latest, clip.length)) onEnvelope(latest)
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', up)
+  }
 
   useEffect(() => {
     let alive = true
@@ -43,7 +104,11 @@ export function ClipWave({ clip, source, sampleRate }: { clip: MusicClip; source
   useEffect(() => {
     const el = box.current
     if (!el) return
-    const measure = (): void => setWidth(Math.round(el.clientWidth))
+    // the waveform follows the lane height (DAW-UI-polish cp1): redraw at the clip's real pixel height
+    const measure = (): void => {
+      setWidth(Math.round(el.clientWidth))
+      if (el.clientHeight >= 8) setHeight(Math.round(el.clientHeight))
+    }
     measure()
     const ro = new ResizeObserver(measure)
     ro.observe(el)
@@ -57,7 +122,9 @@ export function ClipWave({ clip, source, sampleRate }: { clip: MusicClip; source
     const ctx = c.getContext('2d')
     if (!ctx) return
     ctx.clearRect(0, 0, c.width, h)
-    ctx.fillStyle = '#9ad'
+    // Lighter tint of the clip's own track colour (--clip-tint is set on the clip element).
+    const tint = getComputedStyle(c).getPropertyValue('--clip-tint').trim()
+    ctx.fillStyle = tint ? `color-mix(in srgb, ${tint} 45%, white)` : '#9ad' // design-check-allow: waveform ink drawn on canvas
     const cols = waveformColumns(peaks.data, peaks.blockFrames, clip.sourceStart, clip.length, width)
     const mid = h / 2
     cols.forEach((col, x) => {
@@ -65,12 +132,175 @@ export function ClipWave({ clip, source, sampleRate }: { clip: MusicClip; source
       const bottom = mid - col.min * mid
       ctx.fillRect(x, top, 1, Math.max(1, bottom - top))
     })
-  }, [peaks, width, clip.sourceStart, clip.length])
+  }, [peaks, width, height, clip.sourceStart, clip.length])
 
   return (
-    <div ref={box} className="music-clip-wave" data-testid="clip-wave" data-state={!source ? 'missing' : peaks ? 'ready' : 'loading'}>
-      <canvas ref={canvas} width={Math.max(1, width)} height={48} />
+    <div
+      ref={box}
+      className="music-clip-wave"
+      data-testid="clip-wave"
+      onPointerDownCapture={(e) => {
+        // Alt+click on a clip without an envelope makes the first two points, flat at the clicked level
+        if (!onEnvelope || !e.altKey || env || e.button !== 0) return
+        e.stopPropagation()
+        const r = relPos(e)
+        if (r) onEnvelope(createEnvelope(clip.length, r.db))
+      }}
+      data-state={!source ? 'missing' : peaks ? 'ready' : 'loading'}>
+      <canvas ref={canvas} width={Math.max(1, width)} height={height} data-height={height} />
+      {shown && width > 0 && (
+        <svg
+          className={`clip-env${onEnvelope ? ' editable' : ''}`}
+          data-testid="clip-envelope"
+          data-points={shown.length}
+          width={width}
+          height={height}
+          viewBox={`0 0 ${width} ${height}`}
+          aria-hidden={onEnvelope ? undefined : 'true'}
+        >
+          <polyline className="clip-env-line" points={envelopeLine(shown, clip.length, { width, height }).map((q) => `${q.x.toFixed(1)},${q.y.toFixed(1)}`).join(' ')} />
+          {onEnvelope && (
+            <polyline
+              className="clip-env-hit"
+              data-testid="clip-envelope-hit"
+              points={envelopeLine(shown, clip.length, { width, height }).map((q) => `${q.x.toFixed(1)},${q.y.toFixed(1)}`).join(' ')}
+              onPointerDown={(e) => {
+                e.stopPropagation()
+                const r = relPos(e)
+                const added = r && env ? addPoint(env, r.at, r.db, clip.length, 0) : null
+                if (added) {
+                  setSel(added.index)
+                  startDrag(e, added.points, added.index)
+                }
+              }}
+              onDoubleClick={(e) => {
+                e.stopPropagation()
+                onEnvelope(null)
+              }}
+            />
+          )}
+          {shown.map((p, i) => {
+            const q = pointToPixel(p, clip.length, { width, height })
+            return (
+              <circle
+                key={i}
+                className={`clip-env-point${sel === i ? ' selected' : ''}`}
+                data-testid="clip-envelope-point"
+                cx={q.x}
+                cy={q.y}
+                r={4}
+                tabIndex={onEnvelope ? 0 : undefined}
+                onPointerDown={(e) => {
+                  if (!onEnvelope || !env) return
+                  e.stopPropagation()
+                  setSel(i)
+                  startDrag(e, env, i)
+                }}
+                onDoubleClick={(e) => {
+                  e.stopPropagation()
+                  onEnvelope?.(null)
+                }}
+                onKeyDown={(e) => {
+                  if (onEnvelope && env && (e.key === 'Delete' || e.key === 'Backspace')) {
+                    e.preventDefault()
+                    e.stopPropagation()
+                    setSel(null)
+                    onEnvelope(deletePoint(env, i))
+                  }
+                }}
+              />
+            )
+          })}
+        </svg>
+      )}
     </div>
+  )
+}
+
+/**
+ * Take lanes and comp editing for recorded takes (DAW-CARRY-3c). Each track with take lanes lists its takes; "Use" picks
+ * a take for its whole range as one undoable "Set comp" step. A track with a comp plays it (3436e: compToClips in
+ * sectionToGraph, so Play and the mix export both use it); the panel says that the track's own clips are then not played.
+ */
+export function TakeLanesPanel({ section, selectedTrack }: { section: MusicSection; selectedTrack: string | null }): React.JSX.Element | null {
+  const [msg, setMsg] = useState('')
+  // Shown only for the selected track that has take lanes, so it never fills the page under the timeline.
+  const trackIds = [...new Set((section.takeLanes ?? []).map((l) => l.trackId))].filter((id) => id === selectedTrack)
+  if (trackIds.length === 0) return null
+  const sr = section.sampleRate
+  return (
+    <details className="take-lanes" data-testid="take-lanes" open>
+      <summary className="take-lanes-head">Takes</summary>
+      {trackIds.map((trackId) => {
+        const track = section.tracks.find((t) => t.id === trackId)
+        const comp = (section.comps ?? []).find((c) => c.trackId === trackId)
+        const rows = takeLaneRows(section, trackId)
+        const fades = comp ? autoCrossfades(comp.regions, comp.fadeLength, comp.fadeCurve) : []
+        const pick = (takeId: string, start: number, end: number): void => setMsg(pickTakeCommand(trackId, takeId, start, end) ?? '')
+        return (
+          <section key={trackId} className="take-track" data-testid={`take-track-${trackId}`}>
+            <h4>{track?.name ?? trackId} takes</h4>
+            {rows.map((row) => (
+              <ul key={row.laneId} className="take-lane" data-testid={`take-lane-${row.laneId}`}>
+                {row.takes.map((t, i) => {
+                  const used = row.regions.some((r) => r.takeId === t.id)
+                  return (
+                    <li key={t.id} data-testid={`take-${t.id}`} data-used={used ? '1' : '0'}>
+                      Take {i + 1} · {(t.start / sr).toFixed(2)} s, {(t.length / sr).toFixed(2)} s long{' '}
+                      <Button onClick={() => pick(t.id, t.start, t.start + t.length)} aria-label={`Use take ${i + 1} in the comp`}>
+                        Use
+                      </Button>
+                    </li>
+                  )
+                })}
+              </ul>
+            ))}
+            <Button
+              disabled={!comp}
+              data-testid={`comp-clear-${trackId}`}
+              onClick={() => setMsg(musicCommand({ op: 'clearComp', trackId }) ?? '')}
+              aria-label="Clear the comp so the track plays its own clips again"
+            >
+              Clear comp
+            </Button>
+            <TextField
+              label="Crossfade (samples)"
+              type="number"
+              min={0}
+              step={1}
+              value={String(comp?.fadeLength ?? 0)}
+              disabled={!comp}
+              data-testid={`comp-fade-${trackId}`}
+              onChange={(v) => {
+                const first = comp?.regions[0]
+                if (comp && first) setMsg(pickTakeCommand(trackId, first.takeId, first.start, first.end, { length: Number(v), curve: comp.fadeCurve }) ?? '')
+              }}
+            />
+            <Select<FadeCurve>
+              label="Curve"
+              value={comp?.fadeCurve ?? 'linear'}
+              disabled={!comp}
+              options={FADE_CURVES.map((c) => ({ value: c, label: c === 'equalPower' ? 'Equal power' : 'Linear' }))}
+              onChange={(c) => {
+                const first = comp?.regions[0]
+                if (comp && first) setMsg(pickTakeCommand(trackId, first.takeId, first.start, first.end, { length: comp.fadeLength, curve: c }) ?? '')
+              }}
+            />
+            {comp && (
+              <p className="muted small" data-testid={`comp-summary-${trackId}`}>
+                {comp.regions.length} comp region(s), {fades.length} crossfade(s)
+              </p>
+            )}
+            {comp && <p className="muted small" data-testid="comp-playback-note">This track plays its comp; the clips on the track are not played while a comp is set.</p>}
+          </section>
+        )
+      })}
+      {msg && (
+        <p className="warn" role="alert" data-testid="comp-error">
+          {msg}
+        </p>
+      )}
+    </details>
   )
 }
 

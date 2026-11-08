@@ -28,43 +28,43 @@ function picture(i: 0 | 1): HTMLCanvasElement {
   const g = c.getContext('2d')!
   if (i === 0) {
     const sky = g.createLinearGradient(0, 0, 0, H)
-    sky.addColorStop(0, '#3b6fd8')
-    sky.addColorStop(0.65, '#f2a65a')
+    sky.addColorStop(0, '#3b6fd8') // design-check-allow: generated sample picture
+    sky.addColorStop(0.65, '#f2a65a') // design-check-allow: generated sample picture
     g.fillStyle = sky
     g.fillRect(0, 0, W, H)
-    g.fillStyle = '#ffe9a8'
+    g.fillStyle = '#ffe9a8' // design-check-allow: generated sample picture
     g.beginPath()
     g.arc(W * 0.72, H * 0.42, 18, 0, Math.PI * 2)
     g.fill()
-    g.fillStyle = '#2f7a3a'
+    g.fillStyle = '#2f7a3a' // design-check-allow: generated sample picture
     g.fillRect(0, H * 0.68, W, H * 0.32)
-    g.fillStyle = '#d9a184'
+    g.fillStyle = '#d9a184' // design-check-allow: generated sample picture
     g.beginPath()
     g.arc(W * 0.25, H * 0.5, 22, 0, Math.PI * 2)
     g.fill()
-    ;['#e33', '#3c3', '#33e', '#fd3'].forEach((col, k) => {
+    ;['#e33', '#3c3', '#33e', '#fd3'].forEach((col, k) => { // design-check-allow: generated sample picture
       g.fillStyle = col
       g.fillRect(8 + k * 22, H - 26, 18, 18)
     })
     for (let k = 0; k < 8; k++) {
       const v = Math.round((k / 7) * 255)
-      g.fillStyle = `rgb(${v},${v},${v})`
+      g.fillStyle = `rgb(${v},${v},${v})` // design-check-allow: generated grey ramp
       g.fillRect(W - 8 - (8 - k) * 12, H - 26, 12, 18)
     }
   } else {
     const bg = g.createLinearGradient(0, 0, W, H)
-    bg.addColorStop(0, '#5b2a86')
-    bg.addColorStop(1, '#1fa39a')
+    bg.addColorStop(0, '#5b2a86') // design-check-allow: generated sample picture
+    bg.addColorStop(1, '#1fa39a') // design-check-allow: generated sample picture
     g.fillStyle = bg
     g.fillRect(0, 0, W, H)
-    g.strokeStyle = 'rgba(255,255,255,0.85)'
+    g.strokeStyle = 'rgba(255,255,255,0.85)' // design-check-allow: generated sample picture
     g.lineWidth = 3
     for (let r = 12; r < 90; r += 16) {
       g.beginPath()
       g.arc(W * 0.5, H * 0.5, r, 0, Math.PI * 2)
       g.stroke()
     }
-    g.fillStyle = '#fff'
+    g.fillStyle = '#fff' // design-check-allow: generated sample picture
     g.font = 'bold 40px sans-serif'
     g.textAlign = 'center'
     g.textBaseline = 'middle'
@@ -89,7 +89,7 @@ function drawFilter(g: CanvasRenderingContext2D, steps: FilterStep[]): void {
     g.drawImage(a, 0, 0)
     g.restore()
   }
-  g.fillStyle = 'rgba(255,255,255,0.9)'
+  g.fillStyle = 'rgba(255,255,255,0.9)' // design-check-allow: divider drawn on sample picture
   g.fillRect(W / 2 - 0.5, 0, 1, H)
   g.font = '10px sans-serif'
   g.fillText('Before', 4, 12)
@@ -108,7 +108,7 @@ function drawTransition(g: CanvasRenderingContext2D, t: Transition, p: number): 
   } else if (t.kind === 'fade') {
     g.drawImage(p < 0.5 ? a : b, 0, 0)
     g.globalAlpha = p < 0.5 ? p * 2 : (1 - p) * 2
-    g.fillStyle = t.color ?? '#000000'
+    g.fillStyle = t.color ?? '#000000' // design-check-allow: default fade colour of saved transition data
     g.fillRect(0, 0, W, H)
     g.globalAlpha = 1
   } else if (isShaped(t.kind)) {

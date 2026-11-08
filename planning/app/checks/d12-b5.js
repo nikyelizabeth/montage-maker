@@ -1,0 +1,1 @@
+const sleep=(ms)=>new Promise(r=>setTimeout(r,ms)); const s=await window.api.browser.get(); const id=s.state.tabs[0].id; await window.api.browser.do('go',{id,text:'http://127.0.0.1:8124/?x=2'}); await sleep(4000); return (await window.api.browser.get()).state.tabs[0]

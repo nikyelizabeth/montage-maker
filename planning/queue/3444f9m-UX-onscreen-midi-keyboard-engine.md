@@ -1,0 +1,24 @@
+Status: queued
+Model: sonnet
+Id: UX-onscreen-midi-keyboard-engine
+Release: 1.6.8
+Lane: A
+Size: medium
+Depends: UX-onscreen-midi-keyboard
+Owns: src/main/audioIpc.ts (one new validated channel), src/preload/index.ts, native/audio-service MIDI input path (owner-approved here for this one channel only), src/renderer/src/components/music/OnScreenKeyboard.tsx, LowerPanel.tsx, transport keyboard button, pianoRoll.css, docs/help music page, docs/SECURITY.md note
+Must-not-touch: audio callback RT code paths, MIDI recording format, project data format, export
+
+## Why
+UX-onscreen-midi-keyboard shipped the keyboard UI, input mapping, tests and palette commands, but nothing sounds or records: `audio:midi:debugInput` and native `midiInputInject` are test-hook gated (Main.cpp ~2558). Remaining checkpoints need a real renderer-to-engine note path.
+
+## Manager decisions (already made)
+- Design first: one senior-engineer review of a new channel `audio:midi:screenNote` (validate: note 0-127, velocity 1-127, on/off, pitch bend, CC1 only; rate-limited; renderer-origin only; uses a fixed virtual device id `mm-screen-keyboard`, never the test id). It enters the SAME queue as hardware MIDI so armed-track recording works unchanged. No disk writes, no RT-thread IPC/locks.
+- Video-only projects must not start the audio service just for this; the tab shows the keyboard but does not start the engine until a music track exists.
+- Settings (octave, velocity mode, hold, computer keys) move from localStorage to per-profile prefs.
+
+## Checkpoints
+1. Senior-engineer design note (docs/spec or HANDOFF) + `screenNote` channel with validation tests. Done when: tests reject out-of-range/malformed input and test-hook-off still rejects debugInput.
+2. Wire `sink` in OnScreenKeyboard; armed-track recording records on-screen notes like hardware MIDI; hardware MIDI lights the same keys. Done when: a harness check plays a note and the recording contains it; no stuck notes on blur.
+3. Pitch/mod wheels (spring back), 88-key range bar, Latch, scale Off/Dim/Snap, held-note + chord readout, MIDI-in and REC badges.
+4. Transport keyboard button + draggable S/M/L pop-up (taskbar-safe, inside workArea), "Dock below".
+5. Help page + screenshots, `planning/reports/fidelity/keyboard.png` beside KeyboardV2.png, `git add -f planning/designs/concept/KeyboardV1.* KeyboardV2.* canvas.json INDEX.md planning/roadmap/FIDELITY-GATE.md`; typecheck, full npm test + test:native, build.

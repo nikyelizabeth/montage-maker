@@ -14,6 +14,16 @@ export const DEFAULT_WORKSPACE_MODE: WorkspaceMode = 'video'
 
 export const MODE_LABEL: Record<WorkspaceMode, string> = { video: 'Video Studio', music: 'Music Studio', combined: 'Combined Studio' }
 
+/**
+ * Studio accent (UX-shell-accent-line): the gradient under the shared top bar and the faint wash behind the workspace. Only
+ * theme token references: the renderer writes them to <html> as --studio-from / --studio-to, so CSS keeps one rule for all studios.
+ */
+export const STUDIO_ACCENT: Record<WorkspaceMode, { from: string; to: string }> = {
+  video: { from: 'var(--accent)', to: 'var(--accent-2)' },
+  music: { from: 'var(--accent-2)', to: 'var(--audio)' },
+  combined: { from: 'var(--accent)', to: 'var(--audio)' }
+}
+
 /** Per profile, per window: the mode a window was last in. Anything unreadable is Video Studio (today's app). */
 export function parseWorkspaceMode(raw: unknown): WorkspaceMode {
   return WORKSPACE_MODES.find((m) => m === raw) ?? DEFAULT_WORKSPACE_MODE

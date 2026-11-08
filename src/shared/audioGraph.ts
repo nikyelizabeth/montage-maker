@@ -12,8 +12,12 @@ export const MAX_TRACKS = 64
 export const MAX_CLIPS_PER_TRACK = 256
 export const MAX_CLIPS_TOTAL = 2048
 export const MAX_GAIN = 4
+/** MX-1b2: input trim is linear, +24 dB at most (matches native kMaxTrim 15.9). */
+export const MAX_TRIM = 15.9
 /** Samples: keeps every position an exact integer in a double and inside the engine's int64. */
 export const MAX_SAMPLE = 2 ** 40
+/** How far before timeline 0 a locate or click may reach (count-in); equals the native kMaxCountIn. */
+export const MAX_COUNT_IN_SAMPLES = 2 ** 27
 export const MAX_ID_LENGTH = 128
 
 export type SourceKind = 'sine' | 'click' | 'dc' | 'audio'
@@ -35,8 +39,11 @@ export interface ClipSource {
   fadeOut?: number
   fadeInShape?: FadeShape
   fadeOutShape?: FadeShape
+  /** MX-3: clip gain envelope `[frame, linearGain]` pairs (frame inside the clip, ascending, 1..64, gain 0..MAX_GAIN); absent = none. */
+  env?: Array<[number, number]>
 }
-const AUDIO_SOURCE_KEYS = ['handle', 'offset', 'loopFrames', 'gain', 'fadeIn', 'fadeOut', 'fadeInShape', 'fadeOutShape'] as const
+const AUDIO_SOURCE_KEYS = ['handle', 'offset', 'loopFrames', 'gain', 'fadeIn', 'fadeOut', 'fadeInShape', 'fadeOutShape', 'env'] as const
+const MAX_ENV = 64
 export interface GraphClip { id?: string; start: number; length: number; source: ClipSource }
 /** DAW-CARRY-2b: a send tap; `to` is a later track of the graph, `level` linear. */
 export interface GraphSend { to: string; level: number; post?: boolean }
@@ -44,6 +51,8 @@ export interface GraphTrack {
   id: string
   gain?: number
   pan?: number
+  /** MX-1b2: linear input gain before the inserts; absent = 1 (0 dB). */
+  trim?: number
   mute?: boolean
   solo?: boolean
   clips?: GraphClip[]
@@ -55,7 +64,13 @@ export interface GraphTrack {
   sends?: GraphSend[]
 }
 const MAX_SENDS_PER_TRACK = 16
-export interface GraphDescription { master?: number; tracks: GraphTrack[] }
+/** MX-4: project pan law in dB for mono sources (default and pre-MX-4 behaviour: -3, constant power). */
+export const PAN_LAWS_DB = [0, -3, -4.5, -6] as const
+export const DEFAULT_PAN_LAW_DB = -3
+/** MU-7b metronome clicks: [timeline sample, level] with level 0 accent, 1 beat, 2 subdivision; sorted by sample (planClicks output). */
+export type GraphClick = [number, number]
+export const MAX_GRAPH_CLICKS = 100_000
+export interface GraphDescription { master?: number; panLaw?: number; clicks?: GraphClick[]; clickGain?: number; tracks: GraphTrack[] }
 
 export type Checked<T> = { ok: true; value: T } | { ok: false; error: string }
 const bad = (error: string): { ok: false; error: string } => ({ ok: false, error })
@@ -71,14 +86,25 @@ export function isValidId(v: unknown): v is string {
 
 /** Validates a graph description (untrusted input). Returns it unchanged on success. */
 export function validateGraphDescription(v: unknown): Checked<GraphDescription> {
-  if (!isPlain(v) || !onlyKeys(v, ['master', 'tracks'])) return bad('bad graph')
+  if (!isPlain(v) || !onlyKeys(v, ['master', 'panLaw', 'tracks', 'clicks', 'clickGain'])) return bad('bad graph')
+  if (v['clickGain'] !== undefined && !inRange(v['clickGain'], 0, 1)) return bad('click gain out of range')
+  if (v['clicks'] !== undefined) {
+    const cl = v['clicks']
+    if (!Array.isArray(cl) || cl.length > MAX_GRAPH_CLICKS) return bad('bad or too many clicks')
+    let prev = -MAX_COUNT_IN_SAMPLES
+    for (const c of cl) {
+      if (!Array.isArray(c) || c.length !== 2 || !isInt(c[0], -MAX_COUNT_IN_SAMPLES, Number.MAX_SAFE_INTEGER) || !isInt(c[1], 0, 2) || c[0] < prev) return bad('bad click')
+      prev = c[0]
+    }
+  }
+  if (v['panLaw'] !== undefined && !(PAN_LAWS_DB as readonly unknown[]).includes(v['panLaw'])) return bad('pan law out of range')
   if (v['master'] !== undefined && !inRange(v['master'], 0, MAX_GAIN)) return bad('master gain out of range')
   const tracks = v['tracks']
   if (!Array.isArray(tracks) || tracks.length > MAX_TRACKS) return bad('bad or too many tracks')
   const seen = new Set<string>()
   let total = 0
   for (const t of tracks) {
-    if (!isPlain(t) || !onlyKeys(t, ['id', 'gain', 'pan', 'mute', 'solo', 'clips', 'outputTo', 'noOutput', 'invert', 'folderGain', 'sends'])) return bad('bad track')
+    if (!isPlain(t) || !onlyKeys(t, ['id', 'gain', 'pan', 'trim', 'mute', 'solo', 'clips', 'outputTo', 'noOutput', 'invert', 'folderGain', 'sends'])) return bad('bad track')
     if (!isValidId(t['id'])) return bad('bad track id')
     if (seen.has(t['id'])) return bad('duplicate track id')
     seen.add(t['id'])
@@ -96,6 +122,7 @@ export function validateGraphDescription(v: unknown): Checked<GraphDescription> 
     }
     if (t['gain'] !== undefined && !inRange(t['gain'], 0, MAX_GAIN)) return bad('gain out of range')
     if (t['pan'] !== undefined && !inRange(t['pan'], -1, 1)) return bad('pan out of range')
+    if (t['trim'] !== undefined && !inRange(t['trim'], 0, MAX_TRIM)) return bad('trim out of range')
     if (t['mute'] !== undefined && typeof t['mute'] !== 'boolean') return bad('bad mute flag')
     if (t['solo'] !== undefined && typeof t['solo'] !== 'boolean') return bad('bad solo flag')
     const clips = t['clips']
@@ -120,6 +147,15 @@ export function validateGraphDescription(v: unknown): Checked<GraphDescription> 
         if (s['gain'] !== undefined && !inRange(s['gain'], 0, MAX_GAIN)) return bad('clip gain out of range')
         for (const k of ['fadeIn', 'fadeOut'] as const) if (s[k] !== undefined && !isInt(s[k], 0, len)) return bad('fade longer than the clip')
         for (const k of ['fadeInShape', 'fadeOutShape'] as const) if (s[k] !== undefined && s[k] !== 'linear' && s[k] !== 'equalPower') return bad('bad fade shape')
+        if (s['env'] !== undefined) {
+          const env = s['env']
+          if (!Array.isArray(env) || env.length < 1 || env.length > MAX_ENV) return bad('bad clip envelope')
+          let prev = 0
+          for (const p of env as unknown[]) {
+            if (!Array.isArray(p) || p.length !== 2 || !isInt(p[0], 0, len) || p[0] < prev || !inRange(p[1], 0, MAX_GAIN)) return bad('bad clip envelope point')
+            prev = p[0]
+          }
+        }
       } else if (AUDIO_SOURCE_KEYS.some((k) => s[k] !== undefined)) return bad('bad clip source')
     }
   }
@@ -130,12 +166,12 @@ export function validateGraphDescription(v: unknown): Checked<GraphDescription> 
 
 export interface MusicClipInput { id: string; startSample: number; lengthSamples: number; source: ClipSource }
 export interface MusicTrackInput {
-  id: string; gain?: number; pan?: number; mute?: boolean; solo?: boolean; clips: MusicClipInput[]
+  id: string; gain?: number; pan?: number; trim?: number; mute?: boolean; solo?: boolean; clips: MusicClipInput[]
   /** Routing (DAW-CARRY-2b), passed through unchanged; absent fields keep the graph byte-equal to an unrouted one. */
   outputTo?: string; noOutput?: boolean; invert?: boolean; folderGain?: number; sends?: GraphSend[]
 }
 /** What the music section of a project provides (DAW-B5 maps its model to this). Sample positions are at `sampleRate`. */
-export interface MusicSectionInput { sampleRate: number; masterGain?: number; tracks: MusicTrackInput[] }
+export interface MusicSectionInput { sampleRate: number; masterGain?: number; panLawDb?: number; clicks?: GraphClick[]; clickGain?: number; tracks: MusicTrackInput[] }
 
 const r6 = (n: number): number => Math.round(n * 1e6) / 1e6
 
@@ -152,6 +188,7 @@ export function buildGraphDescription(section: MusicSectionInput): Checked<Graph
     mute: t.mute === true,
     solo: t.solo === true,
     ...(t.outputTo !== undefined ? { outputTo: t.outputTo } : {}),
+    ...(t.trim !== undefined && r6(t.trim) !== 1 ? { trim: r6(t.trim) } : {}),
     ...(t.noOutput ? { noOutput: true } : {}),
     ...(t.invert ? { invert: true } : {}),
     ...(t.folderGain !== undefined ? { folderGain: r6(t.folderGain) } : {}),
@@ -173,29 +210,110 @@ export function buildGraphDescription(section: MusicSectionInput): Checked<Graph
                 fadeIn: Math.round(c.source.fadeIn ?? 0),
                 fadeOut: Math.round(c.source.fadeOut ?? 0),
                 fadeInShape: c.source.fadeInShape ?? 'linear',
-                fadeOutShape: c.source.fadeOutShape ?? 'linear'
+                fadeOutShape: c.source.fadeOutShape ?? 'linear',
+                ...(c.source.env && c.source.env.length > 0 ? { env: c.source.env.map((p): [number, number] => [Math.round(p[0]), r6(p[1])]) } : {})
               }
             : { kind: c.source.kind, freq: r6(c.source.freq ?? 440), amp: r6(c.source.amp ?? 0.5) }
       }))
   }))
-  return validateGraphDescription({ master: r6(section.masterGain ?? 1), tracks })
+  // The default law (-3 dB) is left out, so every graph of an untouched project stays byte-equal to before MX-4.
+  const law = section.panLawDb !== undefined && section.panLawDb !== DEFAULT_PAN_LAW_DB ? { panLaw: section.panLawDb } : {}
+  const click = section.clicks && section.clicks.length > 0 ? { clicks: section.clicks, ...(section.clickGain !== undefined ? { clickGain: r6(section.clickGain) } : {}) } : {}
+  return validateGraphDescription({ master: r6(section.masterGain ?? 1), ...law, ...click, tracks })
 }
 
 /** Deterministic JSON text of a description: fixed key order, no whitespace. */
 export function serializeGraph(g: GraphDescription): string {
   const src = (s: ClipSource): Record<string, unknown> =>
     s.kind === 'audio'
-      ? { kind: s.kind, handle: s.handle, offset: s.offset, loopFrames: s.loopFrames, gain: s.gain, fadeIn: s.fadeIn, fadeOut: s.fadeOut, fadeInShape: s.fadeInShape, fadeOutShape: s.fadeOutShape }
+      ? { kind: s.kind, handle: s.handle, offset: s.offset, loopFrames: s.loopFrames, gain: s.gain, fadeIn: s.fadeIn, fadeOut: s.fadeOut, fadeInShape: s.fadeInShape, fadeOutShape: s.fadeOutShape, ...(s.env !== undefined ? { env: s.env } : {}) }
       : { kind: s.kind, freq: s.freq, amp: s.amp }
   const clip = (c: GraphClip): Record<string, unknown> => ({ id: c.id, start: c.start, length: c.length, source: src(c.source) })
   // Routing keys are written only when present, so a graph without routing serialises exactly as before.
   const track = (t: GraphTrack): Record<string, unknown> => ({
     id: t.id, gain: t.gain, pan: t.pan, mute: t.mute, solo: t.solo, clips: (t.clips ?? []).map(clip),
+    ...(t.trim !== undefined ? { trim: t.trim } : {}),
     ...(t.outputTo !== undefined ? { outputTo: t.outputTo } : {}),
     ...(t.noOutput !== undefined ? { noOutput: t.noOutput } : {}),
     ...(t.invert !== undefined ? { invert: t.invert } : {}),
     ...(t.folderGain !== undefined ? { folderGain: t.folderGain } : {}),
     ...(t.sends !== undefined ? { sends: t.sends.map((x) => ({ to: x.to, level: x.level, post: x.post })) } : {})
   })
-  return JSON.stringify({ master: g.master, tracks: g.tracks.map(track) })
+  return JSON.stringify({
+    master: g.master, ...(g.panLaw !== undefined ? { panLaw: g.panLaw } : {}),
+    ...(g.clicks !== undefined && g.clicks.length > 0 ? { clicks: g.clicks, ...(g.clickGain !== undefined ? { clickGain: g.clickGain } : {}) } : {}),
+    tracks: g.tracks.map(track)
+  })
+}
+
+// ---- comps (DAW-CARRY-3d) ----
+
+/** Structural subset of a take / comp (src/shared/music/comping.ts) so this file stays free of project-model imports. */
+export interface CompTakeInput { id: string; sourceId: string; sourceStart: number; start: number; length: number }
+export interface CompInput {
+  id: string
+  regions: { takeId: string; start: number; end: number }[]
+  fadeLength: number
+  fadeCurve: FadeShape
+}
+
+/**
+ * Maps a comp onto ordinary audio clips of one track, so playback and offline render (the same mmrt::Engine) need no new
+ * native path: a region is one clip (`offset` = take.sourceStart + clipStart - take.start), and a take change is an overlap
+ * of the outgoing clip (fadeOut) and the incoming clip (fadeIn) over the crossfade window, using the engine's fade rule.
+ * The window is centred on the edge (it starts floor(fadeLength / 2) before it, as `autoCrossfades`) and is shortened per
+ * side to what the takes can supply (never past a take's audio) and to half of the adjacent region, down to a hard cut.
+ * Where regions do not touch (a gap) the incoming clip fades in before its start and the outgoing clip is not extended.
+ * Touching regions of one take need no fade. `handleOf` gives the loaded clip handle of a source id; a take without one
+ * yields no clip (media missing). Pure and deterministic; clips come back sorted by start.
+ */
+export function compToClips(takes: readonly CompTakeInput[], comp: CompInput, handleOf: (sourceId: string) => number | undefined): MusicClipInput[] {
+  const byId = new Map(takes.map((t) => [t.id, t]))
+  // DAW-CARRY-4b cp3: sort by start and clamp each region to its take's bounds, so a hand-edited section can never give a
+  // negative source offset or read past the take; regions that end up empty are dropped.
+  const regs = comp.regions
+    .map((r) => {
+      const t = byId.get(r.takeId)
+      return t ? { takeId: r.takeId, start: Math.max(r.start, t.start), end: Math.min(r.end, t.start + t.length) } : undefined
+    })
+    .filter((r): r is { takeId: string; start: number; end: number } => r !== undefined && r.end > r.start)
+    .sort((a, b) => a.start - b.start || a.end - b.end)
+  const F = Math.max(0, Math.floor(comp.fadeLength))
+  const before = Math.floor(F / 2)
+  const after = F - before
+  const lead = regs.map(() => 0) // samples a clip starts before its region (fade in)
+  const tail = regs.map(() => 0) // samples a clip runs past its region (fade out)
+  for (let i = 1; i < regs.length; i++) {
+    const a = regs[i - 1]
+    const b = regs[i]
+    if (F === 0 || (a.takeId === b.takeId && a.end === b.start)) continue
+    const ta = byId.get(a.takeId)!
+    const tb = byId.get(b.takeId)!
+    lead[i] = Math.max(0, Math.min(before, Math.floor((a.end - a.start) / 2), b.start - tb.start))
+    if (a.end === b.start) tail[i - 1] = Math.max(0, Math.min(after, Math.floor((b.end - b.start) / 2), ta.start + ta.length - b.start))
+  }
+  const out: MusicClipInput[] = []
+  regs.forEach((r, i) => {
+    const t = byId.get(r.takeId)!
+    const handle = handleOf(t.sourceId)
+    if (handle === undefined) return
+    const start = r.start - lead[i]
+    const len = r.end + tail[i] - start
+    out.push({
+      id: `${comp.id}:${i}`,
+      startSample: start,
+      lengthSamples: len,
+      source: {
+        kind: 'audio',
+        handle,
+        offset: t.sourceStart + (start - t.start),
+        gain: 1,
+        fadeIn: lead[i],
+        fadeOut: tail[i],
+        fadeInShape: comp.fadeCurve,
+        fadeOutShape: comp.fadeCurve
+      }
+    })
+  })
+  return out.sort((a, b) => a.startSample - b.startSample || (a.id < b.id ? -1 : 1))
 }

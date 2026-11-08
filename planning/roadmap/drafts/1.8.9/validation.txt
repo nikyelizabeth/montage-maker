@@ -1,0 +1,1 @@
+Draft validation: 24/24 headers/checkpoints/commit rules; dependency order 24/24; source hashes/full text 22/22; failures 0

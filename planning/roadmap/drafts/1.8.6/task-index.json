@@ -1,0 +1,418 @@
+[
+  {
+    "number": 504001,
+    "id": "PQ8-refresh",
+    "file": "504001-PQ8-refresh.md",
+    "features": [
+      "PQ-8",
+      "MT-6"
+    ],
+    "depends": [],
+    "model": "sonnet"
+  },
+  {
+    "number": 504002,
+    "id": "P-contract-audit",
+    "file": "504002-P-contract-audit.md",
+    "features": [
+      "LS-3",
+      "I04",
+      "T03"
+    ],
+    "depends": [
+      "PQ8-refresh"
+    ],
+    "model": "sonnet"
+  },
+  {
+    "number": 504003,
+    "id": "P-scene-model",
+    "file": "504003-P-scene-model.md",
+    "features": [
+      "LS-3"
+    ],
+    "depends": [
+      "P-contract-audit"
+    ],
+    "model": "sonnet"
+  },
+  {
+    "number": 504004,
+    "id": "P-studio-engine",
+    "file": "504004-P-studio-engine.md",
+    "features": [
+      "LS-3"
+    ],
+    "depends": [
+      "P-scene-model"
+    ],
+    "model": "sonnet"
+  },
+  {
+    "number": 504005,
+    "id": "P-studio-panel",
+    "file": "504005-P-studio-panel.md",
+    "features": [
+      "LS-3"
+    ],
+    "depends": [
+      "P-studio-engine"
+    ],
+    "model": "haiku"
+  },
+  {
+    "number": 504006,
+    "id": "P-iso-budget",
+    "file": "504006-P-iso-budget.md",
+    "features": [
+      "LS-3"
+    ],
+    "depends": [
+      "P-contract-audit"
+    ],
+    "model": "sonnet"
+  },
+  {
+    "number": 504007,
+    "id": "P-iso-record",
+    "file": "504007-P-iso-record.md",
+    "features": [
+      "LS-3"
+    ],
+    "depends": [
+      "P-iso-budget"
+    ],
+    "model": "sonnet"
+  },
+  {
+    "number": 504008,
+    "id": "P-iso-panel",
+    "file": "504008-P-iso-panel.md",
+    "features": [
+      "LS-3"
+    ],
+    "depends": [
+      "P-iso-record"
+    ],
+    "model": "haiku"
+  },
+  {
+    "number": 504009,
+    "id": "P-replay-ring",
+    "file": "504009-P-replay-ring.md",
+    "features": [
+      "SF-21",
+      "LS-3"
+    ],
+    "depends": [
+      "P-iso-record"
+    ],
+    "model": "sonnet"
+  },
+  {
+    "number": 504010,
+    "id": "P-replay-save",
+    "file": "504010-P-replay-save.md",
+    "features": [
+      "SF-21",
+      "LS-3"
+    ],
+    "depends": [
+      "P-replay-ring"
+    ],
+    "model": "sonnet"
+  },
+  {
+    "number": 504011,
+    "id": "P-noise-monitor",
+    "file": "504011-P-noise-monitor.md",
+    "features": [
+      "LS-3"
+    ],
+    "depends": [
+      "P-contract-audit"
+    ],
+    "model": "sonnet"
+  },
+  {
+    "number": 504012,
+    "id": "P-captions-local",
+    "file": "504012-P-captions-local.md",
+    "features": [
+      "LV-3"
+    ],
+    "depends": [
+      "P-contract-audit"
+    ],
+    "model": "sonnet"
+  },
+  {
+    "number": 504013,
+    "id": "P-captions-output",
+    "file": "504013-P-captions-output.md",
+    "features": [
+      "LV-3"
+    ],
+    "depends": [
+      "P-captions-local",
+      "P-studio-engine"
+    ],
+    "model": "sonnet"
+  },
+  {
+    "number": 504014,
+    "id": "P-switch-rules",
+    "file": "504014-P-switch-rules.md",
+    "features": [
+      "LV-8"
+    ],
+    "depends": [
+      "P-studio-engine"
+    ],
+    "model": "sonnet"
+  },
+  {
+    "number": 504015,
+    "id": "P-switch-panel",
+    "file": "504015-P-switch-panel.md",
+    "features": [
+      "LV-8"
+    ],
+    "depends": [
+      "P-switch-rules",
+      "P-studio-panel"
+    ],
+    "model": "haiku"
+  },
+  {
+    "number": 504016,
+    "id": "P-graphics",
+    "file": "504016-P-graphics.md",
+    "features": [
+      "LV-9",
+      "I04"
+    ],
+    "depends": [
+      "P-studio-engine"
+    ],
+    "model": "sonnet"
+  },
+  {
+    "number": 504017,
+    "id": "P-soundboard",
+    "file": "504017-P-soundboard.md",
+    "features": [
+      "LV-11"
+    ],
+    "depends": [
+      "P-noise-monitor"
+    ],
+    "model": "sonnet"
+  },
+  {
+    "number": 504018,
+    "id": "P-macro-pads",
+    "file": "504018-P-macro-pads.md",
+    "features": [
+      "LV-14"
+    ],
+    "depends": [
+      "P-replay-save",
+      "P-switch-panel",
+      "P-soundboard"
+    ],
+    "model": "sonnet"
+  },
+  {
+    "number": 504019,
+    "id": "P-guests-session",
+    "file": "504019-P-guests-session.md",
+    "features": [
+      "SF-19"
+    ],
+    "depends": [
+      "P-contract-audit"
+    ],
+    "model": "sonnet"
+  },
+  {
+    "number": 504020,
+    "id": "P-guests-media",
+    "file": "504020-P-guests-media.md",
+    "features": [
+      "SF-19"
+    ],
+    "depends": [
+      "P-guests-session",
+      "P-iso-budget"
+    ],
+    "model": "sonnet"
+  },
+  {
+    "number": 504021,
+    "id": "P-colour-parity",
+    "file": "504021-P-colour-parity.md",
+    "features": [
+      "I04"
+    ],
+    "depends": [
+      "P-captions-output",
+      "P-graphics",
+      "P-guests-media"
+    ],
+    "model": "sonnet"
+  },
+  {
+    "number": 504022,
+    "id": "P-debt-flags",
+    "file": "504022-P-debt-flags.md",
+    "features": [
+      "MT-1",
+      "MT-3",
+      "D-005"
+    ],
+    "depends": [
+      "P-replay-save",
+      "P-macro-pads",
+      "P-guests-media"
+    ],
+    "model": "sonnet"
+  },
+  {
+    "number": 504023,
+    "id": "P-bench-journeys",
+    "file": "504023-P-bench-journeys.md",
+    "features": [
+      "T03",
+      "QB",
+      "WJ"
+    ],
+    "depends": [
+      "P-studio-panel",
+      "P-iso-panel",
+      "P-replay-save",
+      "P-noise-monitor",
+      "P-captions-output",
+      "P-switch-panel",
+      "P-graphics",
+      "P-soundboard",
+      "P-macro-pads",
+      "P-guests-media",
+      "P-colour-parity",
+      "P-debt-flags"
+    ],
+    "model": "sonnet"
+  },
+  {
+    "number": 504024,
+    "id": "P-help-onboarding",
+    "file": "504024-P-help-onboarding.md",
+    "features": [
+      "PQ-4",
+      "HD-1",
+      "HD-2"
+    ],
+    "depends": [
+      "P-bench-journeys"
+    ],
+    "model": "haiku"
+  },
+  {
+    "number": 504025,
+    "id": "P-i18n",
+    "file": "504025-P-i18n.md",
+    "features": [
+      "PQ-3"
+    ],
+    "depends": [
+      "P-help-onboarding"
+    ],
+    "model": "haiku"
+  },
+  {
+    "number": 504026,
+    "id": "P-demo",
+    "file": "504026-P-demo.md",
+    "features": [
+      "PQ-7"
+    ],
+    "depends": [
+      "P-help-onboarding",
+      "P-i18n"
+    ],
+    "model": "haiku"
+  },
+  {
+    "number": 504073,
+    "id": "REVIEW-1.8.6",
+    "file": "504073-REVIEW-1.8.6.md",
+    "features": [
+      "gate"
+    ],
+    "depends": [
+      "PQ8-refresh",
+      "P-contract-audit",
+      "P-scene-model",
+      "P-studio-engine",
+      "P-studio-panel",
+      "P-iso-budget",
+      "P-iso-record",
+      "P-iso-panel",
+      "P-replay-ring",
+      "P-replay-save",
+      "P-noise-monitor",
+      "P-captions-local",
+      "P-captions-output",
+      "P-switch-rules",
+      "P-switch-panel",
+      "P-graphics",
+      "P-soundboard",
+      "P-macro-pads",
+      "P-guests-session",
+      "P-guests-media",
+      "P-colour-parity",
+      "P-debt-flags",
+      "P-bench-journeys",
+      "P-help-onboarding",
+      "P-i18n",
+      "P-demo"
+    ],
+    "model": "sonnet"
+  },
+  {
+    "number": 504075,
+    "id": "QA-1.8.6",
+    "file": "504075-QA-1.8.6.md",
+    "features": [
+      "gate"
+    ],
+    "depends": [
+      "REVIEW-1.8.6"
+    ],
+    "model": "sonnet"
+  },
+  {
+    "number": 504076,
+    "id": "prep-1.8.6",
+    "file": "504076-prep-1.8.6.md",
+    "features": [
+      "gate"
+    ],
+    "depends": [
+      "QA-1.8.6"
+    ],
+    "model": "sonnet"
+  },
+  {
+    "number": 504077,
+    "id": "R-release-1.8.6",
+    "file": "504077-R-release-1.8.6.md",
+    "features": [
+      "gate"
+    ],
+    "depends": [
+      "prep-1.8.6"
+    ],
+    "model": "sonnet"
+  }
+]

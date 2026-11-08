@@ -48,6 +48,23 @@ test('plain and encrypted journals durably serialize batches, passes and interru
   })
 })
 
+test('journal context accepts 176.4 and 192 kHz, round-trips them durably (plain and encrypted), and refuses unsupported rates', async () => {
+  for (const sampleRate of [176400, 192000]) {
+    for (const scope of [plain, sealed()]) await isolated(async root => {
+      const ctx = { ...context(), sampleRate, projectStartSample: sampleRate / 2 }
+      const j = await MidiRecordingJournal.create(root, id, scope, ctx)
+      await j.append({ type: 'packets', packets: [packet(sampleRate - 1)] })
+      await j.append({ type: 'end', outputSample: sampleRate, reason: 'stop' })
+      await j.close()
+      const r = await recoverMidiJournal(root, id, scope)
+      assert.equal(r.context?.sampleRate, sampleRate); assert.equal(r.packetCount, 1); assert.equal(r.complete, true)
+    })
+  }
+  for (const bad of [384000, 47999, 0, '192000']) await isolated(async root => {
+    await assert.rejects(MidiRecordingJournal.create(root, id, plain, { ...context(), sampleRate: bad as number }), /clock|Invalid/)
+  })
+})
+
 test('protected journal has no plaintext context/device marker and missing/wrong scope cannot read it', async () => {
   await isolated(async root => {
     const j = await MidiRecordingJournal.create(root, id, sealed(), context())

@@ -1,19 +1,20 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { TempoMap } from '../../../../shared/music/timebase'
 import { normalizeDevicePrefs, parseDeviceState, type DeviceChoice } from '../../../../shared/audioDevices'
 import { INSTRUMENT_HOST_TRACK_TYPES, readMusic } from '../../../../shared/music/model'
 import { cleanReason, fromDeviceState, STARTING, statusLabel, type EngineStatus } from '../../../../shared/music/engineStatus'
 import type { WorkspaceView } from '../../../../shared/workspaceMode'
-import { runCommand } from '../../store/commands'
 import { registerMusicShortcuts } from '../../store/musicShortcuts'
+import { metronomeExtra, useMetronome } from '../../store/musicMetronome'
 import { sectionRefs } from '../../../../shared/audioPlayback'
+import { panelsFor, useMusicViewMode } from './musicViewMode'
 import { OutputMeter } from './ArrangementLanes'
 import { Arrangement } from './Arrangement'
 import { Mixer } from './Mixer'
-import { MusicInspector } from './MusicInspector'
+import { LowerPanel } from './LowerPanel'
 import { TransportBar } from './TransportBar'
 import { musicRenderRefusal } from '../../../../shared/music/availability'
 import { audioOnlySection } from '../../../../shared/music/instrumentScore'
-import { PianoRoll } from './PianoRoll'
 
 /**
  * The Music Studio area of the one project (DAW-B6). It shows the audio engine status (starting / ready / unavailable with the
@@ -51,6 +52,36 @@ function useEngineStatus(): EngineStatus {
   return status
 }
 
+// Height of the arrangement area above the mixer: view state only (local storage), never part of the project.
+const ARR_KEY = 'mm.music.arrangementHeight'
+const ARR_MIN = 120
+const ARR_MAX = 900
+const ARR_DEFAULT = 300
+const clampArrH = (n: number): number => Math.max(ARR_MIN, Math.min(ARR_MAX, Math.round(n)))
+function loadArrH(): number {
+  try {
+    const n = Number(localStorage.getItem(ARR_KEY))
+    return Number.isFinite(n) && n > 0 ? clampArrH(n) : ARR_DEFAULT
+  } catch {
+    return ARR_DEFAULT
+  }
+}
+
+// Width of the mixer docked on the right: view state only (local storage), never part of the project.
+const DOCK_KEY = 'mm.music.mixerDockWidth'
+const DOCK_MIN = 260
+const DOCK_MAX = 900
+const DOCK_DEFAULT = 420
+const clampDock = (n: number): number => Math.max(DOCK_MIN, Math.min(DOCK_MAX, Math.round(n)))
+function loadDock(): number {
+  try {
+    const n = Number(localStorage.getItem(DOCK_KEY))
+    return Number.isFinite(n) && n > 0 ? clampDock(n) : DOCK_DEFAULT
+  } catch {
+    return DOCK_DEFAULT
+  }
+}
+
 export function MusicWorkspace({ music, view }: { music: unknown; view: WorkspaceView }): React.JSX.Element {
   const status = useEngineStatus()
   useEffect(() => registerMusicShortcuts(), [])
@@ -60,14 +91,36 @@ export function MusicWorkspace({ music, view }: { music: unknown; view: Workspac
   const tempo = section?.tempoMap[0]?.bpm
   const sig = section?.timeSigMap[0]
   const ready = status.kind === 'ready'
+  const tempoMap = useMemo(() => (section ? new TempoMap({ tempo: section.tempoMap, sig: section.timeSigMap }, section.sampleRate) : null), [section])
   const limitation = section ? musicRenderRefusal(audioOnlySection(section)) : null
   const [syncError, setSyncError] = useState('')
+  const [arrH, setArrH] = useState(loadArrH)
+  const [dockW, setDockW] = useState(loadDock)
+  useEffect(() => {
+    try {
+      localStorage.setItem(DOCK_KEY, String(dockW))
+    } catch {
+      /* view state only */
+    }
+  }, [dockW])
+  // The view mode (Arrange / Mix / Edit) is chosen with the page tabs of the studio bar (Header).
+  const mode = useMusicViewMode()
+  const panels = panelsFor(mode)
+  useEffect(() => {
+    try {
+      localStorage.setItem(ARR_KEY, String(arrH))
+    } catch {
+      /* view state only */
+    }
+  }, [arrH])
   // The engine follows the section: after an edit (debounced) the clips are loaded and the graph is set, so play streams audio.
+  const metronome = useMetronome()
   useEffect(() => {
     if (!ready || !section) return
     let alive = true
     const timer = setTimeout(() => {
-      void (window.api.audio.playback.sync(section, sectionRefs(section)) as Promise<Reply | undefined>).then((r) => {
+      // The metronome clicks (when on) ride along with the graph; changing a metronome setting re-syncs it.
+      void (window.api.audio.playback.sync(section, sectionRefs(section), metronomeExtra(section, { ...metronome, countInBeats: 0 })) as Promise<Reply | undefined>).then((r) => {
         if (alive) setSyncError(r && r.ok === false ? String(r.error ?? 'The audio engine did not accept the music.') : '')
       })
     }, 200)
@@ -75,37 +128,99 @@ export function MusicWorkspace({ music, view }: { music: unknown; view: Workspac
       alive = false
       clearTimeout(timer)
     }
-  }, [ready, section])
+  }, [ready, section, metronome])
   return (
     <div className="music-workspace" data-testid="music-workspace">
-      <div className="music-status" role="status" data-testid="audio-status" data-state={status.kind}>
-        <span className="music-status-text">{statusLabel(status)}</span>
-        {section && tempo !== undefined && sig && (
-          <span className="music-status-song" data-testid="song-info">
-            {tempo} bpm · {sig.num}/{sig.den} · {section.sampleRate / 1000} kHz
-          </span>
-        )}
-        <OutputMeter />
-        <button type="button" onClick={() => void runCommand('music.addAudio')} disabled={read.status !== 'ok' && read.status !== 'absent'} data-testid="music-add-audio">
-          Add audio…
-        </button>
-        <button type="button" onClick={() => void runCommand('music.deviceSetup')} data-testid="open-device-setup">
-          Open device setup…
-        </button>
-      </div>
       {syncError && (
         <div className="transport-error" role="alert" data-testid="sync-error">
           {syncError}
         </div>
       )}
-      <TransportBar midiTrackIds={section ? section.tracks.filter(t => INSTRUMENT_HOST_TRACK_TYPES.includes(t.type)).map(t => t.id) : []} engineReady={status.kind === 'ready'} sampleRate={status.kind === 'ready' ? status.sampleRate : (section?.sampleRate ?? 48000)} />
+      <TransportBar tempoMap={tempoMap} bpm={tempo} midiTrackIds={section ? section.tracks.filter(t => INSTRUMENT_HOST_TRACK_TYPES.includes(t.type)).map(t => t.id) : []} engineReady={status.kind === 'ready'} sampleRate={status.kind === 'ready' ? status.sampleRate : (section?.sampleRate ?? 48000)} />
       {limitation && <p className="warn" role="alert" data-testid="music-feature-notice">{limitation}</p>}
-      {!!section?.takeLanes?.length && <p className="muted small" data-testid="music-takes-notice">Earlier recording passes are saved. Take selection and comp editing are unavailable in this version; the latest recorded pass is on the timeline.</p>}
-      {section && <Arrangement section={section} />}
-      {section && <Mixer section={section} />}
-      {section && <PianoRoll section={section} />}
-      {section && <MusicInspector section={section} />}
-      <div className="studio-notice" data-testid="music-empty" data-state={section ? (clips ? 'content' : 'empty') : read.status}>
+      {!!section?.takeLanes?.length && <p className="muted small" data-testid="music-takes-notice">Earlier recording passes are saved as take lanes. Pick takes and fades in the take lanes panel under the arrangement; a track with a comp plays the comp.</p>}
+      {section && (
+        <div className="music-body" data-mode={mode} data-testid="music-body">
+          <div className="music-main">
+      {section && panels.arrangement && (
+        <div className="split-arr" style={{ ['--arr-h' as string]: `${arrH}px` }} data-testid="music-panel-arrangement">
+          <Arrangement section={section} />
+        </div>
+      )}
+      {section && panels.arrangement && (
+        <div
+          className="split-handle"
+          role="separator"
+          aria-orientation="horizontal"
+          aria-label="Resize arrangement and mixer"
+          aria-valuemin={ARR_MIN}
+          aria-valuemax={ARR_MAX}
+          aria-valuenow={arrH}
+          tabIndex={0}
+          data-testid="arr-mixer-split"
+          onPointerDown={(e) => {
+            const y0 = e.clientY
+            const h0 = arrH
+            const move = (ev: PointerEvent): void => setArrH(clampArrH(h0 + ev.clientY - y0))
+            const up = (): void => {
+              window.removeEventListener('pointermove', move)
+              window.removeEventListener('pointerup', up)
+            }
+            window.addEventListener('pointermove', move)
+            window.addEventListener('pointerup', up)
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowUp') setArrH((h) => clampArrH(h - 20))
+            else if (e.key === 'ArrowDown') setArrH((h) => clampArrH(h + 20))
+            else return
+            e.preventDefault()
+          }}
+        />
+      )}
+      {/* 3436b1b: the lower panel (Piano roll, Clip editor, Song properties) sits right under the arrangement so its fields are visible
+          at 1920x1080 without scrolling past the tall mixer; the mixer follows it and the workspace scrolls to it. */}
+      {panels.lower && <LowerPanel section={section} />}
+          </div>
+          {panels.mixer && panels.arrangement && (
+            <>
+              <div
+                className="split-handle-v"
+                role="separator"
+                aria-orientation="vertical"
+                aria-label="Resize mixer dock"
+                aria-valuemin={DOCK_MIN}
+                aria-valuemax={DOCK_MAX}
+                aria-valuenow={dockW}
+                tabIndex={0}
+                data-testid="mixer-dock-split"
+                onPointerDown={(e) => {
+                  const x0 = e.clientX
+                  const w0 = dockW
+                  const move = (ev: PointerEvent): void => setDockW(clampDock(w0 - (ev.clientX - x0)))
+                  const up = (): void => {
+                    window.removeEventListener('pointermove', move)
+                    window.removeEventListener('pointerup', up)
+                  }
+                  window.addEventListener('pointermove', move)
+                  window.addEventListener('pointerup', up)
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'ArrowLeft') setDockW((w) => clampDock(w + 20))
+                  else if (e.key === 'ArrowRight') setDockW((w) => clampDock(w - 20))
+                  else return
+                  e.preventDefault()
+                }}
+              />
+              <div className="music-dock" style={{ width: dockW }} data-testid="music-dock">
+                <div className="music-dock-label muted small">docked right · drag to resize</div>
+                <Mixer section={section} docked />
+              </div>
+            </>
+          )}
+          {panels.mixer && !panels.arrangement && <Mixer section={section} />}
+        </div>
+      )}
+      <div className={`studio-notice${section ? ' compact' : ''}`} data-testid="music-empty" data-state={section ? (clips ? 'content' : 'empty') : read.status}>
         {section && clips === 0 && (
           <>
             <h2>Start your song</h2>
@@ -113,14 +228,6 @@ export function MusicWorkspace({ music, view }: { music: unknown; view: Workspac
               This project has {section.tracks.filter(t => t.type === 'audio').length} empty audio tracks and a master. Choose your audio device above, then use “Add audio…” (or drop
               audio files on the tracks) to place sound at the playhead.
             </p>
-          </>
-        )}
-        {section && clips > 0 && (
-          <>
-            <h2>
-              {section.tracks.length} tracks, {clips} clips
-            </h2>
-            <p>Drag clips to move them, drag their edges to trim, and press Delete to remove the selected ones. Undo works as everywhere.</p>
           </>
         )}
         {!section && read.status === 'absent' && (
@@ -135,6 +242,15 @@ export function MusicWorkspace({ music, view }: { music: unknown; view: Workspac
             <p>{'notice' in read ? read.notice : ''}</p>
           </>
         )}
+      </div>
+      <div className="music-status" role="status" data-testid="audio-status" data-state={status.kind}>
+        <span className="music-status-text">{statusLabel(status)}</span>
+        {section && tempo !== undefined && sig && (
+          <span className="music-status-song" data-testid="song-info">
+            {tempo} bpm · {sig.num}/{sig.den} · {section.sampleRate / 1000} kHz
+          </span>
+        )}
+        <OutputMeter />
       </div>
     </div>
   )

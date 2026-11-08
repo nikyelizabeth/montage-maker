@@ -99,6 +99,7 @@ export function initWorkspaceWindows(h: Hooks): void {
     }
   }
   screen.on('display-removed', reclamp)
+  screen.on('display-added', reclamp)
   screen.on('display-metrics-changed', reclamp)
 }
 
@@ -340,11 +341,21 @@ function peekStartup(): StartupMode {
   }
 }
 
+/** "Restore fullscreen on start" from the plain `settings.json` (default off; encrypted settings: off). */
+function peekRestoreFullscreen(): boolean {
+  try {
+    const raw = JSON.parse(readFileSync(path.join(app.getPath('userData'), 'settings.json'), 'utf8').replace(/^﻿/, '')) as { ui?: { window?: { restoreFullscreen?: unknown } } }
+    return raw.ui?.window?.restoreFullscreen === true
+  } catch {
+    return false
+  }
+}
+
 /**
  * How the editor window opens (read synchronously: the window is created before anything else loads). Reading is allowed in
  * every session, decoy included, so a decoy does not open differently from the owner's profile; only writing is gated.
  */
-export function editorStartup(loaded?: StartupMode): StartupPlan {
+export function editorStartup(loaded?: StartupMode, restoreFullscreen?: boolean): StartupPlan {
   let hadState = false
   let text = ''
   try {
@@ -356,7 +367,7 @@ export function editorStartup(loaded?: StartupMode): StartupPlan {
   winState = parseWindowState(text)
   const dir = app.getPath('userData')
   const hasSettings = existsSync(path.join(dir, 'settings.json')) || existsSync(path.join(dir, 'settings.enc'))
-  const plan = startupPlan(winState, loaded ?? peekStartup(), displays(), !hadState && !hasSettings)
+  const plan = startupPlan(winState, loaded ?? peekStartup(), displays(), !hadState && !hasSettings, restoreFullscreen ?? peekRestoreFullscreen())
   normal = plan.bounds
   return plan
 }

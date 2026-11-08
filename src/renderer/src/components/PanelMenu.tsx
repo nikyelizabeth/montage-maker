@@ -291,7 +291,7 @@ function edgesMenu(st: PanelMenuState, editable: boolean): MenuItem {
   }
 }
 
-const BG_COLORS: [string, string][] = [['Black', '#000000'], ['White', '#ffffff'], ['Dark grey', '#333333'], ['Navy', '#1a2a5a']]
+const BG_COLORS: [string, string][] = [['Black', '#000000'], ['White', '#ffffff'], ['Dark grey', '#333333'], ['Navy', '#1a2a5a']] // design-check-allow: project background colour choices (saved data), not UI chrome
 
 /** The panel's own background in this scene (G4): presets here, colour, file and opacity in the panel card. */
 function backgroundMenu(st: PanelMenuState, editable: boolean): MenuItem {

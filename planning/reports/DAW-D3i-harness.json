@@ -1,0 +1,87 @@
+{
+  "results": [
+    {
+      "name": "actual editor adopts a process-local video document",
+      "pass": true,
+      "detail": {
+        "ok": true,
+        "lifetime": {
+          "id": "665cdfdc7a324a0b8bd583e00a5b1573",
+          "generation": 4
+        }
+      }
+    },
+    {
+      "name": "token returns only opaque id and generation",
+      "pass": true
+    },
+    {
+      "name": "same document can reuse its current token",
+      "pass": true
+    },
+    {
+      "name": "video-only adoption starts zero audio processes",
+      "pass": true
+    },
+    {
+      "name": "profile lock configured",
+      "pass": true
+    },
+    {
+      "name": "locked editor cannot adopt a document",
+      "pass": true
+    },
+    {
+      "name": "explicit profile unlock succeeds",
+      "pass": true
+    },
+    {
+      "name": "unlock requires a fresh grant rather than resurrecting old token",
+      "pass": true
+    },
+    {
+      "name": "encryption enabled",
+      "pass": true
+    },
+    {
+      "name": "profile encryption change invalidates old effective protection grant",
+      "pass": true
+    },
+    {
+      "name": "actual protected project mutation returns project-kind key record",
+      "pass": true
+    },
+    {
+      "name": "completed protection forbids re-adopting old plain descriptor",
+      "pass": true
+    },
+    {
+      "name": "entered project-kind key permits explicit new protected boundary",
+      "pass": true
+    },
+    {
+      "name": "project-key revocation denies old or fresh adoption",
+      "pass": true
+    },
+    {
+      "name": "original protected project explicitly unlocks",
+      "pass": true
+    },
+    {
+      "name": "explicit unlock and fresh adoption produce a new protected grant",
+      "pass": true
+    },
+    {
+      "name": "same-webContents renderer reload cannot reuse its old capability",
+      "pass": true
+    },
+    {
+      "name": "malformed raw path descriptor receives only generic refusal",
+      "pass": true
+    },
+    {
+      "name": "all lifecycle/key checks still start zero audio processes",
+      "pass": true
+    }
+  ]
+}

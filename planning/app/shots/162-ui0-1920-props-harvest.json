@@ -1,0 +1,1202 @@
+[
+ {
+  "section": "clips",
+  "tag": "button",
+  "type": "button",
+  "label": "About Clips",
+  "title": "",
+  "value": ""
+ },
+ {
+  "section": "clips",
+  "tag": "button",
+  "type": "submit",
+  "label": "Show Clips in its own window",
+  "title": "Show Clips in a window of its own (for a second monitor)",
+  "value": ""
+ },
+ {
+  "section": "layers",
+  "tag": "button",
+  "type": "button",
+  "label": "About Overlays",
+  "title": "",
+  "value": ""
+ },
+ {
+  "section": "layers",
+  "tag": "button",
+  "type": "submit",
+  "label": "Show Overlays in its own window",
+  "title": "Show Overlays in a window of its own (for a second monitor)",
+  "value": ""
+ },
+ {
+  "section": "text",
+  "tag": "button",
+  "type": "button",
+  "label": "About Titles & text",
+  "title": "",
+  "value": ""
+ },
+ {
+  "section": "text",
+  "tag": "button",
+  "type": "submit",
+  "label": "Show Titles & text in its own window",
+  "title": "Show Titles & text in a window of its own (for a second monitor)",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "button",
+  "label": "About Layout and panels",
+  "title": "",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "Show Layout and panels in its own window",
+  "title": "Show Layout and panels in a window of its own (for a second monitor)",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "One layout for the whole video",
+  "title": "One layout for the whole video",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "A sequence of scenes, each with a layout picked from the ones you allow",
+  "title": "A sequence of scenes, each with a layout picked from the ones you allow",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "1×1: 1 column(s) × 1 row(s)",
+  "title": "1×1: 1 column(s) × 1 row(s)",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "1×2: 1 column(s) × 2 row(s)",
+  "title": "1×2: 1 column(s) × 2 row(s)",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "2×1: 2 column(s) × 1 row(s)",
+  "title": "2×1: 2 column(s) × 1 row(s)",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "2×2: 2 column(s) × 2 row(s)",
+  "title": "2×2: 2 column(s) × 2 row(s)",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "3×2: 3 column(s) × 2 row(s)",
+  "title": "3×2: 3 column(s) × 2 row(s)",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "3×3: 3 column(s) × 3 row(s)",
+  "title": "3×3: 3 column(s) × 3 row(s)",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "4×3: 4 column(s) × 3 row(s)",
+  "title": "4×3: 4 column(s) × 3 row(s)",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "1 tall + 2",
+  "title": "1 tall + 2",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "2 + 1 tall",
+  "title": "2 + 1 tall",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "1 wide + 2",
+  "title": "1 wide + 2",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "1 large + 3",
+  "title": "1 large + 3",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "1 large + 5",
+  "title": "1 large + 5",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "2 over 3",
+  "title": "2 over 3",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "3 over 2",
+  "title": "3 over 2",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "2 + 2 stacked",
+  "title": "2 + 2 stacked",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "button",
+  "label": "About Original grids",
+  "title": "",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "Use the original 1-panel grid (turns sideways when the video is portrait)",
+  "title": "Use the original 1-panel grid (turns sideways when the video is portrait)",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "Use the original 2-panel grid (turns sideways when the video is portrait)",
+  "title": "Use the original 2-panel grid (turns sideways when the video is portrait)",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "Use the original 3-panel grid (turns sideways when the video is portrait)",
+  "title": "Use the original 3-panel grid (turns sideways when the video is portrait)",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "Use the original 4-panel grid (turns sideways when the video is portrait)",
+  "title": "Use the original 4-panel grid (turns sideways when the video is portrait)",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "Use the original 8-panel grid (turns sideways when the video is portrait)",
+  "title": "Use the original 8-panel grid (turns sideways when the video is portrait)",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "input",
+  "type": "number",
+  "label": "Columns",
+  "title": "Columns for a custom grid (1–16). Click Use to apply it.",
+  "value": "3"
+ },
+ {
+  "section": "layout",
+  "tag": "input",
+  "type": "number",
+  "label": "Rows",
+  "title": "Rows for a custom grid (1–16). Click Use to apply it.",
+  "value": "2"
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "Use a 3×2 grid (6 panels)",
+  "title": "Use a 3×2 grid (6 panels)",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "Draw your own layout: drag dividers, merge cells, reorder panels",
+  "title": "Draw your own layout: drag dividers, merge cells, reorder panels",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "Move and resize the panels of the scene at the playhead, in the preview. A built-in layout becomes a",
+  "title": "Move and resize the panels of the scene at the playhead, in the preview. A built-in layout becomes a custom one for that scene only (the cho",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "input",
+  "type": "range",
+  "label": "Gap between panels",
+  "title": "Space between neighbouring panels (not the outer edge), 0–5 %. Filled with the background colour.",
+  "value": "0"
+ },
+ {
+  "section": "layout",
+  "tag": "input",
+  "type": "color",
+  "label": "Background colour",
+  "title": "Colour shown in the gaps, behind Fit bars and in empty panels, in the preview and export",
+  "value": "#000000"
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "The whole picture is shown, with bars where its shape differs from the panel.",
+  "title": "The whole picture is shown, with bars where its shape differs from the panel.",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "The picture fills the panel; whatever overflows is cropped. Choose which part stays visible per pane",
+  "title": "The picture fills the panel; whatever overflows is cropped. Choose which part stays visible per panel.",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "Fill when at most 20% of the picture would be cropped, otherwise Fit.",
+  "title": "Fill when at most 20% of the picture would be cropped, otherwise Fit.",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "select",
+  "type": "select-one",
+  "label": "Bars",
+  "title": "What fills the space beside a picture shown with Fit: the background colour, or a blurred, enlarged copy of the picture",
+  "value": "color"
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "A layout can have at most 64 panels.",
+  "title": "A layout can have at most 64 panels.",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "Panel 1 · 160×90 pixels. Select it to change its own settings below.",
+  "title": "Panel 1 · 160×90 pixels. Select it to change its own settings below.",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "Panel 2 · 160×90 pixels. Select it to change its own settings below.",
+  "title": "Panel 2 · 160×90 pixels. Select it to change its own settings below.",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "Panel 3 · 160×90 pixels. Select it to change its own settings below.",
+  "title": "Panel 3 · 160×90 pixels. Select it to change its own settings below.",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "Panel 4 · 160×90 pixels. Select it to change its own settings below.",
+  "title": "Panel 4 · 160×90 pixels. Select it to change its own settings below.",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "Panel 5 · 160×90 pixels. Select it to change its own settings below.",
+  "title": "Panel 5 · 160×90 pixels. Select it to change its own settings below.",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "Panel 6 · 160×90 pixels. Select it to change its own settings below.",
+  "title": "Panel 6 · 160×90 pixels. Select it to change its own settings below.",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "Panel 7 · 160×90 pixels. Select it to change its own settings below.",
+  "title": "Panel 7 · 160×90 pixels. Select it to change its own settings below.",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "Panel 8 · 160×90 pixels. Select it to change its own settings below.",
+  "title": "Panel 8 · 160×90 pixels. Select it to change its own settings below.",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "Panel 9 · 160×90 pixels. Select it to change its own settings below.",
+  "title": "Panel 9 · 160×90 pixels. Select it to change its own settings below.",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "Panel 10 · 160×90 pixels. Select it to change its own settings below.",
+  "title": "Panel 10 · 160×90 pixels. Select it to change its own settings below.",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "Panel 11 · 160×90 pixels. Select it to change its own settings below.",
+  "title": "Panel 11 · 160×90 pixels. Select it to change its own settings below.",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "Panel 12 · 160×90 pixels. Select it to change its own settings below.",
+  "title": "Panel 12 · 160×90 pixels. Select it to change its own settings below.",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "Panel 13 · 160×90 pixels. Select it to change its own settings below.",
+  "title": "Panel 13 · 160×90 pixels. Select it to change its own settings below.",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "Panel 14 · 160×90 pixels. Select it to change its own settings below.",
+  "title": "Panel 14 · 160×90 pixels. Select it to change its own settings below.",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "Panel 15 · 160×90 pixels. Select it to change its own settings below.",
+  "title": "Panel 15 · 160×90 pixels. Select it to change its own settings below.",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "Panel 16 · 160×90 pixels. Select it to change its own settings below.",
+  "title": "Panel 16 · 160×90 pixels. Select it to change its own settings below.",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "Panel 17 · 160×90 pixels. Select it to change its own settings below.",
+  "title": "Panel 17 · 160×90 pixels. Select it to change its own settings below.",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "Panel 18 · 160×90 pixels. Select it to change its own settings below.",
+  "title": "Panel 18 · 160×90 pixels. Select it to change its own settings below.",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "Panel 19 · 160×90 pixels. Select it to change its own settings below.",
+  "title": "Panel 19 · 160×90 pixels. Select it to change its own settings below.",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "Panel 20 · 160×90 pixels. Select it to change its own settings below.",
+  "title": "Panel 20 · 160×90 pixels. Select it to change its own settings below.",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "Panel 21 · 160×90 pixels. Select it to change its own settings below.",
+  "title": "Panel 21 · 160×90 pixels. Select it to change its own settings below.",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "Panel 22 · 160×90 pixels. Select it to change its own settings below.",
+  "title": "Panel 22 · 160×90 pixels. Select it to change its own settings below.",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "Panel 23 · 160×90 pixels. Select it to change its own settings below.",
+  "title": "Panel 23 · 160×90 pixels. Select it to change its own settings below.",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "Panel 24 · 160×90 pixels. Select it to change its own settings below.",
+  "title": "Panel 24 · 160×90 pixels. Select it to change its own settings below.",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "Panel 25 · 160×90 pixels. Select it to change its own settings below.",
+  "title": "Panel 25 · 160×90 pixels. Select it to change its own settings below.",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "Panel 26 · 160×90 pixels. Select it to change its own settings below.",
+  "title": "Panel 26 · 160×90 pixels. Select it to change its own settings below.",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "Panel 27 · 160×90 pixels. Select it to change its own settings below.",
+  "title": "Panel 27 · 160×90 pixels. Select it to change its own settings below.",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "Panel 28 · 160×90 pixels. Select it to change its own settings below.",
+  "title": "Panel 28 · 160×90 pixels. Select it to change its own settings below.",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "Panel 29 · 160×90 pixels. Select it to change its own settings below.",
+  "title": "Panel 29 · 160×90 pixels. Select it to change its own settings below.",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "Panel 30 · 160×90 pixels. Select it to change its own settings below.",
+  "title": "Panel 30 · 160×90 pixels. Select it to change its own settings below.",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "Panel 31 · 160×90 pixels. Select it to change its own settings below.",
+  "title": "Panel 31 · 160×90 pixels. Select it to change its own settings below.",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "Panel 32 · 160×90 pixels. Select it to change its own settings below.",
+  "title": "Panel 32 · 160×90 pixels. Select it to change its own settings below.",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "Panel 33 · 160×90 pixels. Select it to change its own settings below.",
+  "title": "Panel 33 · 160×90 pixels. Select it to change its own settings below.",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "Panel 34 · 160×90 pixels. Select it to change its own settings below.",
+  "title": "Panel 34 · 160×90 pixels. Select it to change its own settings below.",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "Panel 35 · 160×90 pixels. Select it to change its own settings below.",
+  "title": "Panel 35 · 160×90 pixels. Select it to change its own settings below.",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "Panel 36 · 160×90 pixels. Select it to change its own settings below.",
+  "title": "Panel 36 · 160×90 pixels. Select it to change its own settings below.",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "Panel 37 · 160×90 pixels. Select it to change its own settings below.",
+  "title": "Panel 37 · 160×90 pixels. Select it to change its own settings below.",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "Panel 38 · 160×90 pixels. Select it to change its own settings below.",
+  "title": "Panel 38 · 160×90 pixels. Select it to change its own settings below.",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "Panel 39 · 160×90 pixels. Select it to change its own settings below.",
+  "title": "Panel 39 · 160×90 pixels. Select it to change its own settings below.",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "Panel 40 · 160×90 pixels. Select it to change its own settings below.",
+  "title": "Panel 40 · 160×90 pixels. Select it to change its own settings below.",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "Panel 41 · 160×90 pixels. Select it to change its own settings below.",
+  "title": "Panel 41 · 160×90 pixels. Select it to change its own settings below.",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "Panel 42 · 160×90 pixels. Select it to change its own settings below.",
+  "title": "Panel 42 · 160×90 pixels. Select it to change its own settings below.",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "Panel 43 · 160×90 pixels. Select it to change its own settings below.",
+  "title": "Panel 43 · 160×90 pixels. Select it to change its own settings below.",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "Panel 44 · 160×90 pixels. Select it to change its own settings below.",
+  "title": "Panel 44 · 160×90 pixels. Select it to change its own settings below.",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "Panel 45 · 160×90 pixels. Select it to change its own settings below.",
+  "title": "Panel 45 · 160×90 pixels. Select it to change its own settings below.",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "Panel 46 · 160×90 pixels. Select it to change its own settings below.",
+  "title": "Panel 46 · 160×90 pixels. Select it to change its own settings below.",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "Panel 47 · 160×90 pixels. Select it to change its own settings below.",
+  "title": "Panel 47 · 160×90 pixels. Select it to change its own settings below.",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "Panel 48 · 160×90 pixels. Select it to change its own settings below.",
+  "title": "Panel 48 · 160×90 pixels. Select it to change its own settings below.",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "Panel 49 · 160×90 pixels. Select it to change its own settings below.",
+  "title": "Panel 49 · 160×90 pixels. Select it to change its own settings below.",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "Panel 50 · 160×90 pixels. Select it to change its own settings below.",
+  "title": "Panel 50 · 160×90 pixels. Select it to change its own settings below.",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "Panel 51 · 160×90 pixels. Select it to change its own settings below.",
+  "title": "Panel 51 · 160×90 pixels. Select it to change its own settings below.",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "Panel 52 · 160×90 pixels. Select it to change its own settings below.",
+  "title": "Panel 52 · 160×90 pixels. Select it to change its own settings below.",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "Panel 53 · 160×90 pixels. Select it to change its own settings below.",
+  "title": "Panel 53 · 160×90 pixels. Select it to change its own settings below.",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "Panel 54 · 160×90 pixels. Select it to change its own settings below.",
+  "title": "Panel 54 · 160×90 pixels. Select it to change its own settings below.",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "Panel 55 · 160×90 pixels. Select it to change its own settings below.",
+  "title": "Panel 55 · 160×90 pixels. Select it to change its own settings below.",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "Panel 56 · 160×90 pixels. Select it to change its own settings below.",
+  "title": "Panel 56 · 160×90 pixels. Select it to change its own settings below.",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "Panel 57 · 160×90 pixels. Select it to change its own settings below.",
+  "title": "Panel 57 · 160×90 pixels. Select it to change its own settings below.",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "Panel 58 · 160×90 pixels. Select it to change its own settings below.",
+  "title": "Panel 58 · 160×90 pixels. Select it to change its own settings below.",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "Panel 59 · 160×90 pixels. Select it to change its own settings below.",
+  "title": "Panel 59 · 160×90 pixels. Select it to change its own settings below.",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "Panel 60 · 160×90 pixels. Select it to change its own settings below.",
+  "title": "Panel 60 · 160×90 pixels. Select it to change its own settings below.",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "Panel 61 · 160×90 pixels. Select it to change its own settings below.",
+  "title": "Panel 61 · 160×90 pixels. Select it to change its own settings below.",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "Panel 62 · 160×90 pixels. Select it to change its own settings below.",
+  "title": "Panel 62 · 160×90 pixels. Select it to change its own settings below.",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "Panel 63 · 160×90 pixels. Select it to change its own settings below.",
+  "title": "Panel 63 · 160×90 pixels. Select it to change its own settings below.",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "Panel 64 · 160×90 pixels. Select it to change its own settings below.",
+  "title": "Panel 64 · 160×90 pixels. Select it to change its own settings below.",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "select",
+  "type": "select-one",
+  "label": "When each panel moves on to its next item: on its own, all together, or together with a stagger",
+  "title": "When each panel moves on to its next item: on its own, all together, or together with a stagger",
+  "value": "independent"
+ },
+ {
+  "section": "layout",
+  "tag": "select",
+  "type": "select-one",
+  "label": "What a panel shows when it runs out of media before the video ends",
+  "title": "What a panel shows when it runs out of media before the video ends",
+  "value": "loop"
+ },
+ {
+  "section": "layout",
+  "tag": "select",
+  "type": "select-one",
+  "label": "Whether the video lasts until every panel has finished, or stops when the first panel runs out",
+  "title": "Whether the video lasts until every panel has finished, or stops when the first panel runs out",
+  "value": "longest"
+ },
+ {
+  "section": "layout",
+  "tag": "input",
+  "type": "text",
+  "label": "Name for panel 1",
+  "title": "",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "input",
+  "type": "range",
+  "label": "Opacity of panel 1 in this scene",
+  "title": "",
+  "value": "100"
+ },
+ {
+  "section": "layout",
+  "tag": "input",
+  "type": "number",
+  "label": "Opacity of panel 1 in percent",
+  "title": "",
+  "value": "100"
+ },
+ {
+  "section": "layout",
+  "tag": "input",
+  "type": "number",
+  "label": "Border of panel 1",
+  "title": "",
+  "value": "0"
+ },
+ {
+  "section": "layout",
+  "tag": "input",
+  "type": "number",
+  "label": "Corner radius of panel 1",
+  "title": "",
+  "value": "0"
+ },
+ {
+  "section": "layout",
+  "tag": "input",
+  "type": "checkbox",
+  "label": "Shadow",
+  "title": "",
+  "value": false
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "Give every other panel of this scene panel 1’s border, corners and shadow (one undo step)",
+  "title": "Give every other panel of this scene panel 1’s border, corners and shadow (one undo step)",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "select",
+  "type": "select-one",
+  "label": "Background kind of panel 1",
+  "title": "What shows behind the picture: in the bars of a Fit picture and in an empty panel",
+  "value": "none"
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "Hide panel 1 in this scene (opacity 0%): the background shows through, the timing stays. Its texts a",
+  "title": "Hide panel 1 in this scene (opacity 0%): the background shows through, the timing stays. Its texts and overlays still show. Its sound plays ",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "input",
+  "type": "checkbox",
+  "label": "also mute this panel’s sound",
+  "title": "",
+  "value": false
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "Delete panel 1 from this scene: its place becomes background; the other panels stay as they are. You",
+  "title": "Delete panel 1 from this scene: its place becomes background; the other panels stay as they are. You confirm first.",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "select",
+  "type": "select-one",
+  "label": "Panel 1 media",
+  "title": "What this panel plays: its assigned items plus shared ones, only its assigned items, or a copy of another panel",
+  "value": "auto"
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "Give panel 1 more files: project media, files from disk or (by right-click) Library items",
+  "title": "Give panel 1 more files: project media, files from disk or (by right-click) Library items",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "button",
+  "type": "submit",
+  "label": "Make panel 1's clips again from its files now. Its length stays and other panels keep their clips; h",
+  "title": "Make panel 1's clips again from its files now. Its length stays and other panels keep their clips; hand edits to its clips are replaced. One",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "input",
+  "type": "number",
+  "label": "Seconds each photo stays on screen in this panel (0.1 or more). Blank uses the Item length setting.",
+  "title": "Seconds each photo stays on screen in this panel (0.1 or more). Blank uses the Item length setting.",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "select",
+  "type": "select-one",
+  "label": "GIFs in this panel: play their own full length, a fixed number of seconds, or follow the Item length",
+  "title": "GIFs in this panel: play their own full length, a fixed number of seconds, or follow the Item length setting",
+  "value": "global"
+ },
+ {
+  "section": "layout",
+  "tag": "select",
+  "type": "select-one",
+  "label": "Videos in this panel: play their own full length, a fixed number of seconds, or follow the Item leng",
+  "title": "Videos in this panel: play their own full length, a fixed number of seconds, or follow the Item length setting",
+  "value": "global"
+ },
+ {
+  "section": "layout",
+  "tag": "input",
+  "type": "checkbox",
+  "label": "Randomize this panel's order",
+  "title": "",
+  "value": false
+ },
+ {
+  "section": "layout",
+  "tag": "select",
+  "type": "select-one",
+  "label": "Mirror everything this panel shows, left to right and/or upside down",
+  "title": "Mirror everything this panel shows, left to right and/or upside down",
+  "value": "none"
+ },
+ {
+  "section": "layout",
+  "tag": "select",
+  "type": "select-one",
+  "label": "How pictures fit this panel: whole with bars (Fit), cropped to fill (Fill), or Adaptive. Overrides t",
+  "title": "How pictures fit this panel: whole with bars (Fit), cropped to fill (Fill), or Adaptive. Overrides the montage setting.",
+  "value": ""
+ },
+ {
+  "section": "layout",
+  "tag": "input",
+  "type": "number",
+  "label": "Seconds this panel starts into its own sequence, so it runs ahead of the others (0 or more)",
+  "title": "Seconds this panel starts into its own sequence, so it runs ahead of the others (0 or more)",
+  "value": "0"
+ },
+ {
+  "section": "effects",
+  "tag": "button",
+  "type": "button",
+  "label": "About Effects",
+  "title": "",
+  "value": ""
+ },
+ {
+  "section": "effects",
+  "tag": "button",
+  "type": "submit",
+  "label": "Show Effects in its own window",
+  "title": "Show Effects in a window of its own (for a second monitor)",
+  "value": ""
+ },
+ {
+  "section": "sound",
+  "tag": "button",
+  "type": "button",
+  "label": "About Sound",
+  "title": "",
+  "value": ""
+ },
+ {
+  "section": "sound",
+  "tag": "button",
+  "type": "submit",
+  "label": "Show Sound in its own window",
+  "title": "Show Sound in a window of its own (for a second monitor)",
+  "value": ""
+ },
+ {
+  "section": "lengths",
+  "tag": "button",
+  "type": "button",
+  "label": "About Item length",
+  "title": "",
+  "value": ""
+ },
+ {
+  "section": "lengths",
+  "tag": "button",
+  "type": "submit",
+  "label": "Show Item length in its own window",
+  "title": "Show Item length in a window of its own (for a second monitor)",
+  "value": ""
+ },
+ {
+  "section": "lengths",
+  "tag": "input",
+  "type": "number",
+  "label": "Seconds each photo stays on screen (0.1 or more), for the whole montage unless a panel or item sets ",
+  "title": "Seconds each photo stays on screen (0.1 or more), for the whole montage unless a panel or item sets its own",
+  "value": "2"
+ },
+ {
+  "section": "lengths",
+  "tag": "select",
+  "type": "select-one",
+  "label": "Natural: each GIF plays its own full length. Fixed: every GIF lasts the number of seconds you set.",
+  "title": "Natural: each GIF plays its own full length. Fixed: every GIF lasts the number of seconds you set.",
+  "value": "natural"
+ },
+ {
+  "section": "lengths",
+  "tag": "input",
+  "type": "number",
+  "label": "Minimum GIF length",
+  "title": "Shortest time a GIF stays on screen, in seconds (0 or more), even when its own length is shorter",
+  "value": "2"
+ },
+ {
+  "section": "lengths",
+  "tag": "select",
+  "type": "select-one",
+  "label": "Natural: each video plays to its end. Fixed: only the first part of each video is shown, for the sec",
+  "title": "Natural: each video plays to its end. Fixed: only the first part of each video is shown, for the seconds you set.",
+  "value": "natural"
+ },
+ {
+  "section": "output",
+  "tag": "button",
+  "type": "button",
+  "label": "About Export settings",
+  "title": "",
+  "value": ""
+ },
+ {
+  "section": "output",
+  "tag": "button",
+  "type": "submit",
+  "label": "Show Export settings in its own window",
+  "title": "Show Export settings in a window of its own (for a second monitor)",
+  "value": ""
+ },
+ {
+  "section": "output",
+  "tag": "select",
+  "type": "select-one",
+  "label": "Size",
+  "title": "Picture size and shape of the exported video: 16:9, ultrawide (21:9, 32:9), vertical, square, or a size of your own. The preview and layouts",
+  "value": "1280x720"
+ },
+ {
+  "section": "output",
+  "tag": "select",
+  "type": "select-one",
+  "label": "Frames per second of the exported video. 24/25 look like film or TV, 30 is common, 50/60 are smoothe",
+  "title": "Frames per second of the exported video. 24/25 look like film or TV, 30 is common, 50/60 are smoother, 120 suits high-refresh screens; highe",
+  "value": "30"
+ },
+ {
+  "section": "output",
+  "tag": "select",
+  "type": "select-one",
+  "label": "Quality High (bigger files) Standard Small files",
+  "title": "",
+  "value": "standard"
+ },
+ {
+  "section": "batch",
+  "tag": "button",
+  "type": "button",
+  "label": "About Several videos",
+  "title": "",
+  "value": ""
+ },
+ {
+  "section": "batch",
+  "tag": "button",
+  "type": "submit",
+  "label": "Show Several videos in its own window",
+  "title": "Show Several videos in a window of its own (for a second monitor)",
+  "value": ""
+ },
+ {
+  "section": "batch",
+  "tag": "input",
+  "type": "number",
+  "label": "How many videos one export makes from this project (1 or more)",
+  "title": "How many videos one export makes from this project (1 or more)",
+  "value": "1"
+ },
+ {
+  "section": "batch",
+  "tag": "input",
+  "type": "checkbox",
+  "label": "Randomize order for videos after the first",
+  "title": "",
+  "value": false
+ }
+]

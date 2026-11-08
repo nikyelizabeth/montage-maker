@@ -1,13 +1,19 @@
 import { useEffect, useState } from 'react'
 import { ProfileManagerDialog } from './ProfileManagerDialog'
+import { Dialog } from '../ui/Dialog'
+import { Popover } from '../ui/Popup'
 import { BRAND_NAME } from '../../../shared/brand'
+import { BrandLockup } from './BrandMark'
+import { LoginFooter, LoginWatermark } from './LoginParts'
 import { avatarHue, DISPLAY_NAME_MAX, displayNameProblem, initials, type Profile } from '../../../shared/profile'
 
-/** The user's initials on a colour taken from the name. */
-export function ProfileAvatar({ name, size = 'normal' }: { name: string; size?: 'normal' | 'large' }): React.JSX.Element {
+/** The user's initials on a colour taken from the name. `gradient` builds a diagonal two-tone fill from the same colour (login tiles). */
+export function ProfileAvatar({ name, size = 'normal', gradient = false }: { name: string; size?: 'normal' | 'large'; gradient?: boolean }): React.JSX.Element {
   const hue = avatarHue(name)
+  const colour = `hsl(${hue} 55% 42%)` /* design-check-allow: per-profile generated hue */
+  const style = gradient ? { '--avatar-color': colour } as React.CSSProperties : { background: colour }
   return (
-    <span className={`profile-avatar ${size}`} aria-hidden="true" style={{ background: `hsl(${hue} 55% 42%)` }}>
+    <span className={`profile-avatar ${size}${gradient ? ' gradient' : ''}`} aria-hidden="true" style={style}>
       {initials(name)}
     </span>
   )
@@ -28,47 +34,42 @@ interface HomeProps {
 /** Shown at start (and from the unlock screen's "Switch user / home"): the app's title and the user tile(s). */
 export function HomePage({ name, hasLock, autoOpen, onOpen, onAutoOpen, addMode, onAddAccount }: HomeProps): React.JSX.Element {
   return (
-    <div className="lock-screen home-page">
-      <div className="home-box">
-        <div className="home-title">
-          <div className="brand">{BRAND_NAME}</div>
-          <p className="muted">Choose who's using {BRAND_NAME}</p>
+    <div className="lock-screen home-page login-screen">
+      <LoginWatermark />
+      <div className="login-top">
+        <div className="login-brand" role="img" aria-label="Montage Mirage">
+          <BrandLockup size={72} variant="stacked" />
         </div>
-        <ul className="home-tiles" aria-label="Users">
+        <p className="login-choose">Choose a profile</p>
+        <ul className="login-profiles" aria-label="Users">
           <li>
             <button
-              className="home-tile"
+              className="login-profile selected"
+              aria-current="true"
               autoFocus
               data-tile="me"
               title={hasLock ? `Unlock as ${name}` : `Open ${BRAND_NAME} as ${name}`}
               onClick={onOpen}
             >
-              <ProfileAvatar name={name} size="large" />
-              <span className="home-name">{name}</span>
-              <span className="muted small">{hasLock ? '🔒 Locked' : 'Open'}</span>
+              <ProfileAvatar name={name} size="large" gradient />
+              <span className="login-profile-name">{name}</span>
+              <span className="login-profile-kind">{hasLock ? 'Protected' : 'Open'}</span>
             </button>
           </li>
-          {addMode && addMode !== 'none' && onAddAccount && (
-            <li>
-              <button className="home-tile home-add" data-tile="add-account" title="Add another account on this computer" onClick={onAddAccount}>
-                <span className="profile-avatar large home-plus" aria-hidden="true">
-                  +
-                </span>
-                <span className="home-name">Add account</span>
-                <span className="muted small">{addMode === 'setup' ? 'Set up profiles' : addMode === 'refused' ? 'Needs an administrator' : 'New profile'}</span>
-              </button>
-            </li>
-          )}
         </ul>
-        {hasLock ? (
-          <p className="muted small">Your PIN or password is asked next.</p>
-        ) : (
+        {!hasLock && (
           <label className="check home-auto" title="Next time the app opens straight away, without this page. Change it in Settings → Profile….">
             <input type="checkbox" checked={autoOpen} onChange={(e) => onAutoOpen(e.target.checked)} />
             Open automatically next time
           </label>
         )}
+        {addMode && addMode !== 'none' && onAddAccount && (
+          <button className="login-add" data-tile="add-account" title={addMode === 'setup' ? 'Set up profiles' : addMode === 'refused' ? 'Needs an administrator' : 'Add another account on this computer'} onClick={onAddAccount}>
+            + Add profile
+          </button>
+        )}
       </div>
+      <LoginFooter />
     </div>
   )
 }
@@ -78,12 +79,15 @@ export function DisplayNameInput({
   value,
   onChange,
   autoFocus,
-  showProblem
+  showProblem,
+  quietHint
 }: {
   value: string
   onChange: (v: string) => void
   autoFocus?: boolean
   showProblem: boolean
+  /** No explanation line under the field (the caller puts it behind a "?" button); a problem still shows. */
+  quietHint?: boolean
 }): React.JSX.Element {
   const problem = displayNameProblem(value)
   return (
@@ -99,7 +103,11 @@ export function DisplayNameInput({
         title={`Shown on the home page and the unlock screen, 1 to ${DISPLAY_NAME_MAX} characters. It stays on this computer and is never put into exports.`}
         onChange={(e) => onChange(e.target.value)}
       />
-      <span className={`hint ${showProblem && problem ? 'error' : ''}`}>{showProblem && problem ? problem : `Up to ${DISPLAY_NAME_MAX} characters. You can change it later in Settings → Profile….`}</span>
+      {showProblem && problem ? (
+        <span className="hint error">{problem}</span>
+      ) : (
+        !quietHint && <span className="hint">{`Up to ${DISPLAY_NAME_MAX} characters. You can change it later in Settings → Profile….`}</span>
+      )}
     </label>
   )
 }
@@ -118,28 +126,29 @@ export function NamePrompt({ onSave }: { onSave: (name: string) => Promise<strin
     setBusy(false)
   }
   return (
-    <div className="modal-backdrop name-prompt">
+    <Dialog
+      title="What should we call you?"
+      size="S"
+      dismissible={false}
+      onClose={() => undefined}
+      actions={
+        <button type="submit" form="name-prompt-form" className="primary" disabled={busy} title="Saves the name and continues">
+          Continue
+        </button>
+      }
+    >
       <form
-        className="modal"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="name-title"
+        id="name-prompt-form"
         onSubmit={(e) => {
           e.preventDefault()
           void submit()
         }}
       >
-        <h2 id="name-title">What should we call you?</h2>
         <p className="muted">{BRAND_NAME} now opens on a home page with your name. It stays on this computer.</p>
         <DisplayNameInput value={value} onChange={setValue} autoFocus showProblem={tried} />
         {error && <div className="lock-error">{error}</div>}
-        <div className="modal-actions">
-          <button type="submit" className="primary" disabled={busy} title="Saves the name and continues">
-            Continue
-          </button>
-        </div>
       </form>
-    </div>
+    </Dialog>
   )
 }
 
@@ -177,29 +186,42 @@ export function ProfileDialog({
   if (isGuest) {
     // A guest cannot change profile settings or reach other profiles; it can only end the session.
     return (
-      <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
-        <div className="modal" role="dialog" aria-modal="true" aria-labelledby="profile-title">
-          <h2 id="profile-title">Guest</h2>
-          <p>You are using a guest session. Nothing in it is kept: signing out or closing {BRAND_NAME} deletes it.</p>
-          <div className="modal-actions">
+      <Dialog
+        title="Guest"
+        size="S"
+        onClose={onClose}
+        actions={
+          <>
             <button type="button" onClick={onClose}>
               Close
             </button>
             <button type="button" className="primary" onClick={onSignOut}>
               Sign out…
             </button>
-          </div>
-        </div>
-      </div>
+          </>
+        }
+      >
+        <p>You are using a guest session. Nothing in it is kept: signing out or closing {BRAND_NAME} deletes it.</p>
+      </Dialog>
     )
   }
   return (
-    <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
+    <Dialog
+      title="Profile"
+      onClose={onClose}
+      actions={
+        <>
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="submit" form="profile-form" className="primary" disabled={!!problem} title={problem ?? 'Saves your name and choice'}>
+            Save
+          </button>
+        </>
+      }
+    >
       <form
-        className="modal"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="profile-title"
+        id="profile-form"
         onSubmit={async (e) => {
           e.preventDefault()
           if (problem) return
@@ -208,15 +230,27 @@ export function ProfileDialog({
           else onClose()
         }}
       >
-        <h2 id="profile-title">Profile</h2>
-        <DisplayNameInput value={name} onChange={setName} autoFocus showProblem />
-        <label className="check" title={hasLock ? 'With an app lock the home page always asks for your PIN or password' : 'Opens the app straight away, without the home page'}>
-          <input type="checkbox" checked={autoOpen && !hasLock} disabled={hasLock} onChange={(e) => setAutoOpen(e.target.checked)} />
-          Open automatically (skip the home page)
-        </label>
-        {hasLock && <p className="hint">Not used while an app lock is set: the home page leads to the unlock screen.</p>}
+        <div className="profile-row">
+          <DisplayNameInput value={name} onChange={setName} autoFocus showProblem quietHint />
+          <Popover label="About your name" trigger="?">
+            <p className="small">{`Up to ${DISPLAY_NAME_MAX} characters. Shown on the home page and the unlock screen. It stays on this computer and is never put into exports.`}</p>
+          </Popover>
+        </div>
+        <div className="profile-row">
+          <label className="check" title={hasLock ? 'With an app lock the home page always asks for your PIN or password' : 'Opens the app straight away, without the home page'}>
+            <input type="checkbox" checked={autoOpen && !hasLock} disabled={hasLock} onChange={(e) => setAutoOpen(e.target.checked)} />
+            Open automatically (skip the home page)
+          </label>
+          <Popover label="About opening automatically" trigger="?">
+            <p className="small">
+              {hasLock
+                ? 'Not used while an app lock is set: the home page leads to the unlock screen, which always asks for your PIN or password.'
+                : 'Opens the app straight away, without the home page.'}
+            </p>
+          </Popover>
+        </div>
         {error && <div className="lock-error">{error}</div>}
-        <div className="hint">
+        <div className="profile-actions">
           <button
             type="button"
             disabled={setupBusy}
@@ -230,7 +264,6 @@ export function ProfileDialog({
           >
             Set up profiles…
           </button>
-          {setupNote && <p>{setupNote}</p>}
           {canSignOut && (
             <button type="button" title="Add, rename or remove profiles on this computer" onClick={() => setShowManager(true)}>
               Manage profiles…
@@ -242,15 +275,8 @@ export function ProfileDialog({
             </button>
           )}
         </div>
-        <div className="modal-actions">
-          <button type="button" onClick={onClose}>
-            Cancel
-          </button>
-          <button type="submit" className="primary" disabled={!!problem} title={problem ?? 'Saves your name and choice'}>
-            Save
-          </button>
-        </div>
+        {setupNote && <p className="hint">{setupNote}</p>}
       </form>
-    </div>
+    </Dialog>
   )
 }

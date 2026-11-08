@@ -8,6 +8,7 @@ import {
   type TransferPlan,
   type TransferProgress
 } from '../../../shared/library'
+import { Dialog } from '../ui'
 import { errText } from './ProtectionDialogs'
 import { formatBytes } from './StorageDialog'
 
@@ -84,11 +85,39 @@ export function TransferDialog({
     }
   }
   return (
-    <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && !busy && onClose()}>
-      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="transfer-title">
-        <h2 id="transfer-title">
-          {verb} {count(ids.length, 'item')} to {destName(lib, folderId)}?
-        </h2>
+    <Dialog
+      title={`${verb} ${count(ids.length, 'item')} to ${destName(lib, folderId)}?`}
+      onClose={onClose}
+      dismissible={!busy}
+      actions={
+        <>
+          <button
+            className="primary"
+            disabled={!plan || busy || plan.short || (needsOk && !ok)}
+            title={
+              !plan
+                ? 'Still checking what this needs.'
+                : busy
+                  ? 'Working; progress is shown above.'
+                  : plan.short
+                    ? 'Not enough free space on the Library’s drive for the new copies.'
+                    : needsOk && !ok
+                      ? 'Tick “I understand” first: some items get weaker protection.'
+                      : kind === 'move'
+                        ? 'Move the items; each new copy is checked before any old copy inside the Library is set aside.'
+                        : 'Make new Library items in the destination; the originals stay as they are.'
+            }
+            onClick={() => void run()}
+          >
+            {busy ? `${verb === 'Move' ? 'Moving' : 'Copying'}…` : `${verb} ${count(ids.length, 'item')}`}
+          </button>
+          <button onClick={onClose} disabled={busy}>
+            Cancel
+          </button>
+        </>
+      }
+    >
+      <>
         {!plan && !error && <p className="muted">Checking…</p>}
         {plan && (
           <>
@@ -147,33 +176,8 @@ export function TransferDialog({
         )}
         {busy && <Progress p={progress} />}
         {error && <p className="warn">{error}</p>}
-        <div className="modal-actions row">
-          <button
-            className="primary"
-            disabled={!plan || busy || plan.short || (needsOk && !ok)}
-            title={
-              !plan
-                ? 'Still checking what this needs.'
-                : busy
-                  ? 'Working; progress is shown above.'
-                  : plan.short
-                    ? 'Not enough free space on the Library’s drive for the new copies.'
-                    : needsOk && !ok
-                      ? 'Tick “I understand” first: some items get weaker protection.'
-                      : kind === 'move'
-                        ? 'Move the items; each new copy is checked before any old copy inside the Library is set aside.'
-                        : 'Make new Library items in the destination; the originals stay as they are.'
-            }
-            onClick={() => void run()}
-          >
-            {busy ? `${verb === 'Move' ? 'Moving' : 'Copying'}…` : `${verb} ${count(ids.length, 'item')}`}
-          </button>
-          <button onClick={onClose} disabled={busy}>
-            Cancel
-          </button>
-        </div>
-      </div>
-    </div>
+      </>
+    </Dialog>
   )
 }
 
@@ -203,9 +207,37 @@ export function EncryptLibraryDialog({ onClose, onNotice }: { onClose: () => voi
     }
   }
   return (
-    <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && !busy && onClose()}>
-      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="enc-lib-title">
-        <h2 id="enc-lib-title">Encrypt the whole Library?</h2>
+    <Dialog
+      title="Encrypt the whole Library?"
+      onClose={onClose}
+      dismissible={!busy}
+      actions={
+        <>
+          <button
+            className="primary"
+            disabled={!plan?.ready || busy || plan.short}
+            title={
+              !plan
+                ? 'Still checking what this needs.'
+                : !plan.ready
+                  ? 'Unlock protected folders with the shared password first.'
+                  : busy
+                    ? 'Encrypting; progress is shown above.'
+                    : plan.short
+                      ? 'Not enough free space on the Library’s drive for the encrypted copies.'
+                      : 'Encrypt everything in the Library with the shared password. Files outside the Library are not changed and stay unencrypted.'
+            }
+            onClick={() => void run()}
+          >
+            {busy ? 'Encrypting…' : 'Encrypt the Library'}
+          </button>
+          <button onClick={onClose} disabled={busy}>
+            Cancel
+          </button>
+        </>
+      }
+    >
+      <>
         <p>
           Everything in the Library becomes encrypted with the shared password: items, folders, titles, tags, collections and the list of projects using them. Folders with
           their own password keep it. While the Library is locked, nothing in it can be seen.
@@ -245,31 +277,8 @@ export function EncryptLibraryDialog({ onClose, onNotice }: { onClose: () => voi
         )}
         {busy && <Progress p={progress} />}
         {error && <p className="warn">{error}</p>}
-        <div className="modal-actions row">
-          <button
-            className="primary"
-            disabled={!plan?.ready || busy || plan.short}
-            title={
-              !plan
-                ? 'Still checking what this needs.'
-                : !plan.ready
-                  ? 'Unlock protected folders with the shared password first.'
-                  : busy
-                    ? 'Encrypting; progress is shown above.'
-                    : plan.short
-                      ? 'Not enough free space on the Library’s drive for the encrypted copies.'
-                      : 'Encrypt everything in the Library with the shared password. Files outside the Library are not changed and stay unencrypted.'
-            }
-            onClick={() => void run()}
-          >
-            {busy ? 'Encrypting…' : 'Encrypt the Library'}
-          </button>
-          <button onClick={onClose} disabled={busy}>
-            Cancel
-          </button>
-        </div>
-      </div>
-    </div>
+      </>
+    </Dialog>
   )
 }
 
@@ -278,16 +287,12 @@ export function LeaveEncryptedDialog({ onClose, onNotice }: { onClose: () => voi
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   return (
-    <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && !busy && onClose()}>
-      <div className="modal" role="alertdialog" aria-modal="true" aria-labelledby="leave-enc-title">
-        <h2 id="leave-enc-title">Stop encrypting the whole Library?</h2>
-        <p>
-          Nothing is decrypted. Items not in a folder move into a new encrypted folder, “Encrypted Library items”, and every folder stays encrypted. The top level becomes
-          unencrypted again: new folders made there are unencrypted, and the names of encrypted folders show there only as neutral labels.
-        </p>
-        <p className="muted small">Moving items into an unencrypted folder later asks each time and labels them “Unencrypted copy”.</p>
-        {error && <p className="warn">{error}</p>}
-        <div className="modal-actions row">
+    <Dialog
+      title="Stop encrypting the whole Library?"
+      onClose={onClose}
+      dismissible={!busy}
+      actions={
+        <>
           <button
             disabled={busy}
             title="Make the top level unencrypted again. Nothing is decrypted: items not in a folder go into an encrypted folder and every folder stays encrypted."
@@ -308,9 +313,18 @@ export function LeaveEncryptedDialog({ onClose, onNotice }: { onClose: () => voi
           <button className="primary" onClick={onClose} disabled={busy}>
             Keep it encrypted
           </button>
-        </div>
-      </div>
-    </div>
+        </>
+      }
+    >
+      <>
+        <p>
+          Nothing is decrypted. Items not in a folder move into a new encrypted folder, “Encrypted Library items”, and every folder stays encrypted. The top level becomes
+          unencrypted again: new folders made there are unencrypted, and the names of encrypted folders show there only as neutral labels.
+        </p>
+        <p className="muted small">Moving items into an unencrypted folder later asks each time and labels them “Unencrypted copy”.</p>
+        {error && <p className="warn">{error}</p>}
+      </>
+    </Dialog>
   )
 }
 
@@ -321,22 +335,12 @@ export function SaveCopiesDialog({ items, onClose, onNotice }: { items: AssetVie
   const progress = useTransferProgress(busy)
   const encrypted = items.filter((a) => a.storage.type === 'object' && a.storage.encrypted).length
   return (
-    <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && !busy && onClose()}>
-      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="save-copies-title">
-        <h2 id="save-copies-title">Save unencrypted copies of {count(items.length, 'item')}?</h2>
-        <p>
-          They are written to a folder you choose, outside the Library, under their original file names (no file there is replaced). They are not added to the Library.
-        </p>
-        {encrypted > 0 && (
-          <div className="danger-box">
-            <p>
-              {count(encrypted, 'item')} {encrypted === 1 ? 'is' : 'are'} encrypted in the Library. The copies are not: anyone who can open that folder can read them.
-            </p>
-          </div>
-        )}
-        {busy && <Progress p={progress} />}
-        {error && <p className="warn">{error}</p>}
-        <div className="modal-actions row">
+    <Dialog
+      title={`Save unencrypted copies of ${count(items.length, 'item')}?`}
+      onClose={onClose}
+      dismissible={!busy}
+      actions={
+        <>
           <button
             className="primary"
             disabled={busy}
@@ -370,23 +374,35 @@ export function SaveCopiesDialog({ items, onClose, onNotice }: { items: AssetVie
           <button onClick={onClose} disabled={busy}>
             Cancel
           </button>
-        </div>
-      </div>
-    </div>
+        </>
+      }
+    >
+      <>
+        <p>
+          They are written to a folder you choose, outside the Library, under their original file names (no file there is replaced). They are not added to the Library.
+        </p>
+        {encrypted > 0 && (
+          <div className="danger-box">
+            <p>
+              {count(encrypted, 'item')} {encrypted === 1 ? 'is' : 'are'} encrypted in the Library. The copies are not: anyone who can open that folder can read them.
+            </p>
+          </div>
+        )}
+        {busy && <Progress p={progress} />}
+        {error && <p className="warn">{error}</p>}
+      </>
+    </Dialog>
   )
 }
 
 /** Adding protected items to a collection stored in the unencrypted index records their ids there. */
 export function CollectionAddDialog({ name, onConfirm, onCancel }: { name: string; onConfirm: () => void; onCancel: () => void }): React.JSX.Element {
   return (
-    <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && onCancel()}>
-      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="col-add-title">
-        <h2 id="col-add-title">Add protected items to “{name}”?</h2>
-        <p>
-          This collection is stored unencrypted. It will list these protected items by an id only (no names, pictures or details); they stay encrypted and show in the
-          collection only while their folder is unlocked. Nothing is copied or moved.
-        </p>
-        <div className="modal-actions row">
+    <Dialog
+      title={`Add protected items to “${name}”?`}
+      onClose={onCancel}
+      actions={
+        <>
           <button
             className="primary"
             title="List these items in the collection by id only. They stay encrypted and appear in it only while their folder is unlocked."
@@ -395,8 +411,13 @@ export function CollectionAddDialog({ name, onConfirm, onCancel }: { name: strin
             Add
           </button>
           <button onClick={onCancel}>Cancel</button>
-        </div>
-      </div>
-    </div>
+        </>
+      }
+    >
+      <p>
+        This collection is stored unencrypted. It will list these protected items by an id only (no names, pictures or details); they stay encrypted and show in the
+        collection only while their folder is unlocked. Nothing is copied or moved.
+      </p>
+    </Dialog>
   )
 }

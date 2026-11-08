@@ -1,0 +1,102 @@
+[
+  {
+    "source": "planning/roadmap/ADDENDUM-CREATOR-JOURNEYS-2026-11-06.txt",
+    "sha256": "866e9f2d1178e0389f86b2e9f60c80ce4c656b24cb855df2b0f9420c01ad6ca9",
+    "lines": 16
+  },
+  {
+    "source": "planning/roadmap/ADDENDUM-HARDWARE-ADAPTIVE-2026-11-04.txt",
+    "sha256": "9c78926d4f55af251ceb281244f5a9c73c24783426373681ae473bb535fe9b58",
+    "lines": 12
+  },
+  {
+    "source": "planning/roadmap/ADDENDUM-HELP-AND-CODECS-2026-11-06.txt",
+    "sha256": "0292f9eddc4b279d650f0620f2843be3b0a0bfc7670cf448cad965b791c52489",
+    "lines": 16
+  },
+  {
+    "source": "planning/roadmap/ADDENDUM-MAINTAINABILITY-2026-11-06.txt",
+    "sha256": "53015d4a80ccaf97fc6bc724e9f9993ef46dee9ada871bf98975160403e09150",
+    "lines": 30
+  },
+  {
+    "source": "planning/roadmap/ADDENDUM-PLATFORM-QUALITY-2026-11-05.txt",
+    "sha256": "e61778fa89a4abfda2471c61db009f78671414bf53e46c1197b36c4546a5dc31",
+    "lines": 48
+  },
+  {
+    "source": "planning/roadmap/ADDENDUM-QUALITY-BENCHMARKS-2026-11-06.txt",
+    "sha256": "f59d87a12a8222da7f7fa87f571ee82f045c3b6b7fa9f1d7107da22d17dac3cb",
+    "lines": 10
+  },
+  {
+    "source": "planning/roadmap/ADDENDUM-RELEASE-HYGIENE-2026-11-06.txt",
+    "sha256": "70196706ec8572da8595cb8dd9966fe623b4eaedaa4a44e051f16b722c9602f5",
+    "lines": 9
+  },
+  {
+    "source": "planning/roadmap/ADDENDUM-REVIEW-HARDENING-2026-11-06.txt",
+    "sha256": "c16970a50d2e9138895dec4b653cfcc0bdc4f5bb47bfa168ecea0b3a7b52837a",
+    "lines": 29
+  },
+  {
+    "source": "planning/roadmap/ADDENDUM-SCALE-FORMATS-AI-2026-11-04.txt",
+    "sha256": "8b2dc57e87e2346f56daad8881626ca3c9322b8aa638f1783b101e4a0d6fe682",
+    "lines": 18
+  },
+  {
+    "source": "planning/roadmap/ADDENDUM-SUITE-PRINCIPLES-2026-11-06.txt",
+    "sha256": "18a944472c7e5193841ef9f844df468e03cb09469253051a371f5493d2c14f35",
+    "lines": 20
+  },
+  {
+    "source": "planning/roadmap/ADDENDUM-UX-SYSTEM-2026-11-06.txt",
+    "sha256": "074ded6720b81e972273ee8dfc452197fb40cc9ffaa57011ed9cbb308ed3a723",
+    "lines": 17
+  },
+  {
+    "source": "planning/roadmap/ADDENDUM-WORKSPACES-2026-11-04.txt",
+    "sha256": "e2c4f98b3dd390fb85fcad847ad43fdeb28ec4f1fbc40fa69bf6534659cdbe80",
+    "lines": 15
+  },
+  {
+    "source": "planning/roadmap/DECISIONS-2026-11-04.txt",
+    "sha256": "565aed8a09abda9542c5fb68ee8c08951b699e5d8d3fe365e17fbd5a82a18bf4",
+    "lines": 123
+  },
+  {
+    "source": "planning/roadmap/DIRECTIVE-2026-11-04.txt",
+    "sha256": "8a8bd728f6875a5864c6a60a081174e0b3beba8ac24b64d2f7dc937362324fa8",
+    "lines": 240
+  },
+  {
+    "source": "planning/roadmap/OWNER-BREADTH-FIRST-2026-11-06.txt",
+    "sha256": "c7a5da41371b0a4c3663ff40e4b2f659f180e6034054e21de86d675d2aab5ed6",
+    "lines": 9
+  },
+  {
+    "source": "planning/roadmap/OWNER-RELEASE-CADENCE-2026-11-05.txt",
+    "sha256": "53380799c5b8cb0b64213eece3f72fc979330d71919d38541194b0650b0123cd",
+    "lines": 13
+  },
+  {
+    "source": "planning/roadmap/OWNER-REORDER-2026-11-06.txt",
+    "sha256": "4886628202357f270a9958e1b375c6c0982348c9144dbe7dd0a6a9f3acb5fd64",
+    "lines": 35
+  },
+  {
+    "source": "planning/roadmap/ARCHITECTURE-READINESS.md",
+    "sha256": "c28d1d833a9e691f0f5a9b3db6d99683ab050c74595dc9c391e3c23e22f47b0f",
+    "lines": 212
+  },
+  {
+    "source": "planning/roadmap/ARCHITECTURE-PROGRAMME.md",
+    "sha256": "7de021ff769578da8ee23988586bb11fdb87d4e5bbae8cbf43881f906cc869a5",
+    "lines": 48
+  },
+  {
+    "source": "planning/roadmap/DECISION-2026-11-06-licensing-split.md",
+    "sha256": "bb0ae51b8b67970801b351eb3a08275ad2b55156416a6d5eeb28c7c53928766f",
+    "lines": 21
+  }
+]

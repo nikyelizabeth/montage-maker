@@ -3,11 +3,14 @@
  * renderer's transport / import requests (untrusted input), sequential placement of imported clips at the playhead, and the
  * rate gate that keeps `transportState` broadcasts to the renderer at or below 60 Hz.
  */
-import { buildGraphDescription, type Checked, type GraphDescription, type MusicClipInput } from './audioGraph'
+import { buildGraphDescription, compToClips, validateGraphDescription, type Checked, type CompInput, type CompTakeInput, type GraphClick, type GraphDescription, type MusicClipInput } from './audioGraph'
 import type { TransportAction } from './audioProtocol'
 import { dbToGain } from './montage/audio'
 import { MASTER_OUTPUT, OUTPUT_TRACK_TYPES, mixAncestors, type MusicSection, type MusicTrack } from './music/model'
+import type { Comp } from './music/comping'
+import { envelopeToGraph, readEnvelope } from './music/clipEnvelope'
 import { defaultLayout, defaultRouting } from './music/channelLayout'
+import { samplerFromInstrument } from './music/instrumentSampler'
 import { isAudibleInMix, isMutedInMix, mixOrder, trackOutput } from './music/mixer'
 
 export const MAX_IMPORT_ITEMS = 64
@@ -24,6 +27,12 @@ const MAX_POS = 2 ** 40
 /** Key that identifies a media reference of a clip (project and library ids live in different spaces). */
 export const mediaKey = (m: { kind: string; id: string }): string => `${m.kind}:${m.id}`
 
+/** The comp a track plays (the first comp saved for it), or undefined: the track then plays its own clips unchanged. */
+const trackComp = (section: MusicSection, trackId: string): Comp | undefined => {
+  const c = (section.comps ?? []).find((k) => k.trackId === trackId) // same comp the take lanes panel edits
+  return c && c.regions.length > 0 ? c : undefined // an empty comp never silences the track's own clips
+}
+
 /**
  * Media key -> file reference for every media the section's audio clips use, as `audio:playback:sync` wants it. `music` clips
  * resolve through `section.sources`; others through `other` (Library / project lookups of the caller). Unresolved keys are left
@@ -33,7 +42,21 @@ export function sectionRefs(section: MusicSection, other: (m: { kind: string; id
   const byId = new Map((section.sources ?? []).map((s) => [s.id, s.ref]))
   const out: Record<string, string> = {}
   for (const t of section.tracks) {
+    // DAW-D10b: sampler zones name a project source by its bare id (not a mediaKey); the sample loader looks them up that way.
+    for (const z of samplerFromInstrument(t.instrument as { [k: string]: unknown } | undefined)?.zones ?? []) {
+      const ref = byId.get(z.media)
+      if (ref !== undefined) out[z.media] = ref
+    }
     if (t.type !== 'audio') continue
+    const comp = trackComp(section, t.id)
+    if (comp) {
+      for (const r of comp.regions) {
+        const take = (section.takes ?? []).find((k) => k.id === r.takeId)
+        const ref = take ? byId.get(take.sourceId) : undefined
+        if (take && ref !== undefined) out[mediaKey({ kind: 'music', id: take.sourceId })] = ref
+      }
+      continue
+    }
     for (const c of t.clips ?? []) {
       const ref = c.media.kind === 'music' ? byId.get(c.media.id) : other(c.media)
       if (ref !== undefined) out[mediaKey(c.media)] = ref
@@ -42,11 +65,20 @@ export function sectionRefs(section: MusicSection, other: (m: { kind: string; id
   return out
 }
 
+/** Checks the metronome extra of `audio:playback:sync` (untrusted) with the graph's own click rules; 'bad' when refused. */
+export function validateMetronomeGraph(raw: unknown): { clicks: GraphClick[]; clickGain?: number } | 'bad' {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return 'bad'
+  const r = raw as { clicks?: unknown; clickGain?: unknown }
+  const g = validateGraphDescription({ tracks: [], clicks: r.clicks, ...(r.clickGain !== undefined ? { clickGain: r.clickGain } : {}) })
+  if (!g.ok || !g.value.clicks) return 'bad'
+  return { clicks: g.value.clicks, ...(g.value.clickGain !== undefined ? { clickGain: g.value.clickGain } : {}) }
+}
+
 /**
  * Graph for the section's audio tracks. `handleOf` gives the service handle of a media key; clips whose media has no handle
  * (not loaded, missing) are left out, so they play silence rather than failing the whole graph. Non-audio tracks carry no clips.
  */
-export function sectionToGraph(section: MusicSection, handleOf: (key: string) => number | undefined): Checked<GraphDescription> {
+export function sectionToGraph(section: MusicSection, handleOf: (key: string) => number | undefined, metronome?: { clicks: GraphClick[]; clickGain?: number }): Checked<GraphDescription> {
   // DAW-CARRY-2b: routing. Tracks go to the engine in mix order (sources before the buses and returns they feed).
   const order = mixOrder(section)
   const pos = new Map(order.map((id, i) => [id, i]))
@@ -62,6 +94,8 @@ export function sectionToGraph(section: MusicSection, handleOf: (key: string) =>
   return buildGraphDescription({
     sampleRate: section.sampleRate,
     masterGain: dbToGain(section.master.gainDb),
+    ...(typeof section.master.panLawDb === 'number' ? { panLawDb: section.master.panLawDb } : {}),
+    ...(metronome && metronome.clicks.length > 0 ? { clicks: metronome.clicks, ...(metronome.clickGain !== undefined ? { clickGain: metronome.clickGain } : {}) } : {}),
     tracks: ordered.map((t) => {
       const folders = mixAncestors(section, t.id).map((a) => byId.get(a)).filter((a): a is MusicTrack => a?.type === 'folder')
       const folderGain = folders.reduce((g, f) => g * dbToGain(f.gainDb), 1)
@@ -73,6 +107,7 @@ export function sectionToGraph(section: MusicSection, handleOf: (key: string) =>
       id: t.id,
       gain: dbToGain(t.gainDb),
       pan: t.pan,
+      ...(t.inputTrimDb !== undefined && t.inputTrimDb !== 0 ? { trim: dbToGain(t.inputTrimDb) } : {}),
       mute: !audible,
       solo: false,
       ...(to !== MASTER_OUTPUT ? { outputTo: to } : {}),
@@ -82,7 +117,10 @@ export function sectionToGraph(section: MusicSection, handleOf: (key: string) =>
       ...(t.sends && t.sends.length > 0 ? { sends: t.sends.map((s) => ({ to: s.to, level: dbToGain(s.level), post: s.post })) } : {}),
       clips: t.type !== 'audio'
         ? []
-        : (t.clips ?? []).flatMap((c): MusicClipInput[] => {
+        : trackComp(section, t.id) !== undefined
+          // DAW-CARRY-3e: a track with a comp plays the comp (ordinary overlapping clips); its take sources are `music` sources.
+          ? compToClips((section.takes ?? []) as CompTakeInput[], trackComp(section, t.id) as CompInput, (sourceId) => handleOf(mediaKey({ kind: 'music', id: sourceId })))
+          : (t.clips ?? []).flatMap((c): MusicClipInput[] => {
             const handle = handleOf(mediaKey(c.media))
             if (handle === undefined) return []
             return [{
@@ -95,13 +133,20 @@ export function sectionToGraph(section: MusicSection, handleOf: (key: string) =>
                 offset: c.sourceStart,
                 gain: dbToGain(c.gainDb),
                 fadeIn: Math.min(c.fadeIn, c.length),
-                fadeOut: Math.min(c.fadeOut, c.length)
+                fadeOut: Math.min(c.fadeOut, c.length),
+                // MX-3: only a readable envelope is played; a hand-edited bad one is ignored (and kept in the file).
+                ...envOf(c)
               }
             }]
           })
       }
     })
   })
+}
+
+const envOf = (c: { gainEnv?: unknown; length: number }): { env?: Array<[number, number]> } => {
+  const e = readEnvelope(c.gainEnv, c.length)
+  return e ? { env: envelopeToGraph(e) } : {}
 }
 
 // ---------------------------------------------------------------- request validation

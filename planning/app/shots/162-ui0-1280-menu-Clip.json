@@ -1,0 +1,14 @@
+[
+ {
+  "t": "Split at playheadS",
+  "dis": false
+ },
+ {
+  "t": "DuplicateCtrl+D",
+  "dis": true
+ },
+ {
+  "t": "Remove from timelineDel",
+  "dis": true
+ }
+]

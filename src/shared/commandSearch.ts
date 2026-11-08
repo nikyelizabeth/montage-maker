@@ -18,6 +18,38 @@ export interface SearchResult {
   marks: number[]
 }
 
+export type SearchGroup = 'PROJECT' | 'MEDIA' | 'TOOL' | 'SETTING' | 'COMMAND'
+export const SEARCH_GROUP_ORDER: readonly SearchGroup[] = ['PROJECT', 'MEDIA', 'TOOL', 'SETTING', 'COMMAND']
+
+/** Group shown in the Ctrl K dropdown, derived only from the command's registry category (nothing user-specific is indexed). */
+export function groupOfCategory(category: string): SearchGroup {
+  switch (category) {
+    case 'File':
+      return 'PROJECT'
+    case 'Media':
+      return 'MEDIA'
+    case 'Tools':
+    case 'AI':
+      return 'TOOL'
+    case 'Security':
+    case 'Window':
+    case 'Help':
+      return 'SETTING'
+    default:
+      return 'COMMAND'
+  }
+}
+
+/** Splits ranked results into non-empty groups (fixed group order, rank preserved inside each group). */
+export function groupResults(results: readonly SearchResult[]): { group: SearchGroup; items: SearchResult[] }[] {
+  const out: { group: SearchGroup; items: SearchResult[] }[] = []
+  for (const group of SEARCH_GROUP_ORDER) {
+    const items = results.filter((r) => groupOfCategory(r.category) === group)
+    if (items.length) out.push({ group, items })
+  }
+  return out
+}
+
 /** Subsequence match: score (higher is better) and matched indices, or null. Prefers word starts and runs. */
 export function fuzzy(query: string, text: string): { score: number; marks: number[] } | null {
   const q = query.toLowerCase()

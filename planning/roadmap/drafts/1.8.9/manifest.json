@@ -1,0 +1,146 @@
+[
+  {
+    "file": "516001-PQ8-refresh.md",
+    "id": "PQ8-refresh",
+    "depends": "QA-1.8.8",
+    "model": "sonnet"
+  },
+  {
+    "file": "516002-post-audit.md",
+    "id": "post-audit",
+    "depends": "PQ8-refresh",
+    "model": "haiku"
+  },
+  {
+    "file": "516003-cue-model.md",
+    "id": "cue-model",
+    "depends": "post-audit",
+    "model": "sonnet"
+  },
+  {
+    "file": "516004-cue-ui.md",
+    "id": "cue-ui",
+    "depends": "cue-model",
+    "model": "haiku"
+  },
+  {
+    "file": "516005-ADR-loop.md",
+    "id": "ADR-loop",
+    "depends": "cue-ui",
+    "model": "sonnet"
+  },
+  {
+    "file": "516006-ADR-recovery.md",
+    "id": "ADR-recovery",
+    "depends": "ADR-loop",
+    "model": "sonnet"
+  },
+  {
+    "file": "516007-ADR-sync.md",
+    "id": "ADR-sync",
+    "depends": "ADR-recovery",
+    "model": "sonnet"
+  },
+  {
+    "file": "516008-Foley-cues.md",
+    "id": "Foley-cues",
+    "depends": "cue-ui",
+    "model": "haiku"
+  },
+  {
+    "file": "516009-Foley-record.md",
+    "id": "Foley-record",
+    "depends": "Foley-cues, ADR-recovery",
+    "model": "sonnet"
+  },
+  {
+    "file": "516010-SFX-search.md",
+    "id": "SFX-search",
+    "depends": "post-audit",
+    "model": "haiku"
+  },
+  {
+    "file": "516011-SFX-place.md",
+    "id": "SFX-place",
+    "depends": "SFX-search, cue-model",
+    "model": "haiku"
+  },
+  {
+    "file": "516012-conform-plan.md",
+    "id": "conform-plan",
+    "depends": "post-audit, cue-model",
+    "model": "sonnet"
+  },
+  {
+    "file": "516013-conform-apply.md",
+    "id": "conform-apply",
+    "depends": "conform-plan, ADR-sync, SFX-place",
+    "model": "sonnet"
+  },
+  {
+    "file": "516014-cue-sheet-data.md",
+    "id": "cue-sheet-data",
+    "depends": "conform-apply",
+    "model": "haiku"
+  },
+  {
+    "file": "516015-cue-sheet-export.md",
+    "id": "cue-sheet-export",
+    "depends": "cue-sheet-data",
+    "model": "sonnet"
+  },
+  {
+    "file": "516016-DME-map.md",
+    "id": "DME-map",
+    "depends": "post-audit, Foley-record, conform-apply",
+    "model": "sonnet"
+  },
+  {
+    "file": "516017-DME-delivery.md",
+    "id": "DME-delivery",
+    "depends": "DME-map, cue-sheet-export",
+    "model": "sonnet"
+  },
+  {
+    "file": "516018-post-debt.md",
+    "id": "post-debt",
+    "depends": "DME-delivery",
+    "model": "haiku"
+  },
+  {
+    "file": "516019-post-help-i18n.md",
+    "id": "post-help-i18n",
+    "depends": "post-debt",
+    "model": "haiku"
+  },
+  {
+    "file": "516020-post-demo.md",
+    "id": "post-demo",
+    "depends": "post-help-i18n",
+    "model": "haiku"
+  },
+  {
+    "file": "516021-REVIEW-1.8.9.md",
+    "id": "REVIEW-1.8.9",
+    "depends": "post-demo",
+    "model": "sonnet"
+  },
+  {
+    "file": "516022-QA-1.8.9.md",
+    "id": "QA-1.8.9",
+    "depends": "REVIEW-1.8.9",
+    "model": "sonnet"
+  },
+  {
+    "file": "516023-prep-1.8.9.md",
+    "id": "prep-1.8.9",
+    "depends": "QA-1.8.9",
+    "model": "sonnet"
+  },
+  {
+    "file": "516024-R-release-1.8.9.md",
+    "id": "R-release-1.8.9",
+    "depends": "prep-1.8.9",
+    "model": "sonnet"
+  }
+]

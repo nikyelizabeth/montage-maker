@@ -1,0 +1,10 @@
+ADDENDUM: Image Studio gaps (owner approved 2026-11-07 01:25 PT: "yes")
+Licensing per DECISION-2026-11-06-licensing-split.
+
+IG2-1 Tethered shooting (1.8.24): live capture from a USB-connected camera into Image Studio (import on shot, live view where the camera/API allows, session folder, auto-apply a preset); camera control through a licence-clean library or OS APIs (libgphoto2 is LGPL -> dynamic + replaceable only; vendor SDKs only if their terms allow redistribution; otherwise defer that vendor). Protected profiles: files land encrypted.
+IG2-2 Modern export formats (1.8.24): AVIF, JPEG XL and HEIC export (plus AVIF/JXL import), quality/size controls, metadata privacy rules apply; codec libraries licence-checked (libavif BSD, libjxl BSD; HEIC/HEVC patent/licence situation reviewed - if not clean, HEIC export deferred with a DEFERRED-FEATURES row).
+IG2-3 Photoshop-compatible filter plugins (.8bf) (1.8.24): FIRST a licence review of the Adobe Photoshop plug-in SDK/hosting terms; build only if hosting is permitted for a third-party app; run plugins out of process with the same isolation/quarantine as audio plugins (AE-1); otherwise a DEFERRED-FEATURES row.
+IG2-4 Lens correction licensing (1.6.14 colour task): Lensfun is LGPL-3 -> only dynamically linked and replaceable (or own profile set); state this in the task; database licence (CC BY-SA) handled as data with attribution.
+IG2-5 Retouch extras (1.8.12): frequency-separation skin retouch (with natural limits by default) and a dust/spot finder (visualize spots + one-click heal).
+
+GC-1 Game capture (owner approved 2026-11-07 01:27 PT; release 1.6.17 Capture engine core, reused by Live Studio): capture full-screen/exclusive games via the Windows Graphics Capture API (no injection hook; OBS game-capture hook is GPL and must not be used), macOS ScreenCaptureKit, Linux PipeWire; anti-cheat friendly (no process injection), HDR-to-SDR tone mapping, cursor option, per-game audio capture where the OS allows, fallback to window/display capture with a clear notice.

@@ -1,4 +1,5 @@
 import { AfterExportPicker } from './AfterExportPicker'
+import { Dialog } from '../ui/Dialog'
 import type { AfterExport } from '../store/afterExport'
 import { useEffect, useMemo, useState } from 'react'
 import { AudioQualityPicker } from './AudioQualityPicker'
@@ -222,9 +223,26 @@ export function ExportSetup(props: Props): React.JSX.Element {
   )
 
   return (
-    <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && props.onClose()}>
-      <div className="modal export-dialog" role="dialog" aria-modal="true" aria-labelledby="export-title">
-        <h2 id="export-title">Export video</h2>
+    <Dialog
+      title="Export video"
+      size="L"
+      onClose={props.onClose}
+      actions={
+        <>
+          <button onClick={props.onClose}>Cancel</button>
+          <button
+            className="primary"
+            autoFocus
+            disabled={blocked || space === 'insufficient'}
+            title={exportWhy}
+            onClick={() => props.onExport(request)}
+          >
+            {fileCount > 1 ? `Export ${fileCount.toLocaleString()} files` : 'Export'}
+          </button>
+        </>
+      }
+    >
+      <div className="export-dialog">
 
         <ExportChecks
           project={project}
@@ -615,19 +633,7 @@ export function ExportSetup(props: Props): React.JSX.Element {
         />
 
         <AfterExportPicker value={props.after} onChange={props.onAfter} />
-        <div className="modal-actions row">
-          <button onClick={props.onClose}>Cancel</button>
-          <button
-            className="primary"
-            autoFocus
-            disabled={blocked || space === 'insufficient'}
-            title={exportWhy}
-            onClick={() => props.onExport(request)}
-          >
-            {fileCount > 1 ? `Export ${fileCount.toLocaleString()} files` : 'Export'}
-          </button>
-        </div>
       </div>
-    </div>
+    </Dialog>
   )
 }

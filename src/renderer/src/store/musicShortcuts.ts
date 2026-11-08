@@ -2,6 +2,7 @@ import { readMusic } from '../../../shared/music/model'
 import { stepBeat } from '../../../shared/music/snap'
 import { TempoMap } from '../../../shared/music/timebase'
 import { commitMusicLoop, locateMusic, musicLoop, musicPlayhead, musicPlaying, setMusicPlayhead, validLoop } from './musicTransport'
+import { getMetronome, setMetronome } from './musicMetronome'
 import { getState } from './project'
 import { registerCommands } from './commands'
 
@@ -11,6 +12,9 @@ import { registerCommands } from './commands'
  * here: Delete is the arrangement's selection key, Undo/Redo are the global history keys.
  */
 type Reply = { ok?: boolean; error?: string } | undefined
+
+/** The Tuner panel owns its on/off state; the command asks it to flip through this event. */
+export const TUNER_TOGGLE_EVENT = 'mm-tuner-toggle'
 
 export async function playStopMusic(): Promise<void> {
   await (window.api.audio.playback.transport({ action: musicPlaying() ? 'stop' : 'play' }) as Promise<Reply>)
@@ -41,6 +45,8 @@ export function registerMusicShortcuts(): () => void {
   return registerCommands({
     'music.playStop': { run: () => void playStopMusic() },
     'music.loopToggle': { run: () => void toggleMusicLoop() },
+    'music.metronomeToggle': { run: () => setMetronome({ enabled: !getMetronome().enabled }) },
+    'music.tunerToggle': { run: () => { window.dispatchEvent(new CustomEvent(TUNER_TOGGLE_EVENT)) } },
     'music.locateBack': { run: () => void stepMusicPlayhead(-1) },
     'music.locateForward': { run: () => void stepMusicPlayhead(1) }
   })

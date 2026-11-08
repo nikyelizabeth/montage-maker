@@ -1,0 +1,407 @@
+[
+  {
+    "number": 580001,
+    "slice": "A",
+    "id": "SH25-A-PQ8-refresh",
+    "file": "580001-SH25-A-PQ8-refresh.md",
+    "kind": "hygiene",
+    "model": "sonnet",
+    "accept": "Public-registry within-major refresh, npm audit --omit=dev, official support/security advisories for Electron/Node/JUCE/FFmpeg/libvips and changed licence texts recorded; lockfile committed; full tests/build pass; major upgrade need gets a separate task, no implicit migration. DG-4 model/import/export/encryption tests and approved G-DOCS evidence are located before dependent work."
+  },
+  {
+    "number": 580002,
+    "slice": "A",
+    "id": "SH25-A-workspace",
+    "file": "580002-SH25-A-workspace.md",
+    "kind": "feature",
+    "model": "haiku",
+    "accept": "Open an existing DG-4 Sheet; edit and undo via keyboard and pointer; switch studios without content changes or audio-service startup; commands remain reachable in Quick/Standard/Pro."
+  },
+  {
+    "number": 580003,
+    "slice": "A",
+    "id": "SH25-A-million-row-grid",
+    "file": "580003-SH25-A-million-row-grid.md",
+    "kind": "feature",
+    "model": "sonnet",
+    "accept": "A generated 1,048,576-row sparse fixture and a declared dense fixture have recorded RAM, open/save, scroll and input latency on named mid-range/low-end hardware; DOM size is viewport-bounded; no UI stall exceeds 100 ms; budget regressions fail."
+  },
+  {
+    "number": 580004,
+    "slice": "A",
+    "id": "SH25-A-statistical",
+    "file": "580004-SH25-A-statistical.md",
+    "kind": "feature",
+    "model": "haiku",
+    "accept": "MEDIAN, MODE.SNGL, STDEV.S, STDEV.P, VAR.S, VAR.P, COUNTIF and SUMIF fixtures cover blanks, errors, numeric precision and dependency invalidation against checked expected values."
+  },
+  {
+    "number": 580005,
+    "slice": "A",
+    "id": "SH25-A-financial",
+    "file": "580005-SH25-A-financial.md",
+    "kind": "feature",
+    "model": "haiku",
+    "accept": "PV, FV, PMT, NPV and IRR pass payment-timing, sign, zero-rate, convergence and non-convergence fixtures; unsupported signatures remain explicit errors, never guessed cached values."
+  },
+  {
+    "number": 580006,
+    "slice": "A",
+    "id": "SH25-A-date-text",
+    "file": "580006-SH25-A-date-text.md",
+    "kind": "feature",
+    "model": "haiku",
+    "accept": "DATE, TIME, YEAR, MONTH, DAY, EDATE, EOMONTH, NETWORKDAYS, LEFT, RIGHT, MID, LEN, TRIM, TEXT and CONCAT have typed/error fixtures; 1900/1904 date systems, timezone independence and Unicode survive save/reopen."
+  },
+  {
+    "number": 580007,
+    "slice": "A",
+    "id": "SH25-A-named-ranges",
+    "file": "580007-SH25-A-named-ranges.md",
+    "kind": "feature",
+    "model": "sonnet",
+    "accept": "Create, rename, delete and undo names; sheet insertion/rename and moved references recalculate correctly; duplicate/invalid/cyclic names fail explicitly; scoped names survive DG-4 load/save without losing unknown fields."
+  },
+  {
+    "number": 580008,
+    "slice": "A",
+    "id": "SH25-A-maintenance",
+    "file": "580008-SH25-A-maintenance.md",
+    "kind": "hygiene",
+    "model": "haiku",
+    "accept": "Re-read debt/flags and select one evidenced touched-area cleanup with preservation tests, or record why none is relevant; D-003 shared menu/UI and D-005 protected-path evidence are considered; no recovery fallback removal and no generic security exception."
+  },
+  {
+    "number": 580009,
+    "slice": "A",
+    "id": "SH25-A-PQ3-i18n",
+    "file": "580009-SH25-A-PQ3-i18n.md",
+    "kind": "quality",
+    "model": "haiku",
+    "accept": "Changed-file hard-coded string check passes; pseudo-locale real harness has no clipping at required scales; numbers/dates/currencies and formula parsing stay distinct; RTL logical layout and keyboard focus verified."
+  },
+  {
+    "number": 580010,
+    "slice": "A",
+    "id": "SH25-A-PQ4-help-demo",
+    "file": "580010-SH25-A-PQ4-help-demo.md",
+    "kind": "quality",
+    "model": "haiku",
+    "accept": "First-run/skippable guidance, F1 and Ctrl K links work offline; novice scripted journey reaches real saved/reopened result; generated budget/shot-list example opens as copy; original canary protected sample never copied to public docs; current real app screenshots inspected and help coverage updated."
+  },
+  {
+    "number": 580011,
+    "slice": "A",
+    "id": "SH25-A-REVIEW",
+    "file": "580011-SH25-A-REVIEW.md",
+    "kind": "review",
+    "model": "sonnet",
+    "accept": "Review all commits since prior slice/release against acceptance; record reviewer identity, findings and accepted/deferred risks; small fixes receive tests, larger fixes get tasks before QA; no inferred approval. Follow current review-agent policy at activation; no critical/high finding left open."
+  },
+  {
+    "number": 580012,
+    "slice": "A",
+    "id": "SH25-A-QA",
+    "file": "580012-SH25-A-QA.md",
+    "kind": "qa",
+    "model": "sonnet",
+    "accept": "All listed gates pass with actual output; run native through planning/hw.ps1 test-native and relevant checks through planning/hw.ps1 check; RH-1 backup/pre-migration restore and fixed-seed kill drills preserve workbook plus other workspace content; protected canaries pass; benchmark ratchet and same-fixture reference comparison record app versions without installations; qa:ui covers themes/scales/focus/screen readers/taskbar and all feature reachability. Record failures then rerun passes in FLAKY; no critical/high, no unsupported save loss. Windows/Linux/macOS artifact CI+launch evidence required; absent hardware is untested, not fabricated."
+  },
+  {
+    "number": 580013,
+    "slice": "A",
+    "id": "SH25-A-prep",
+    "file": "580013-SH25-A-prep.md",
+    "kind": "prep",
+    "model": "sonnet",
+    "accept": "Latest QA Result done and no critical/high; platform artifacts/labels, dependency notices, capability/fidelity matrix, current help/tutorial/screenshots, rollback/backup instructions and release notes verified; activated version matches authoritative map; no new code bypasses gates."
+  },
+  {
+    "number": 580014,
+    "slice": "A",
+    "id": "SH25-A-R-release",
+    "file": "580014-SH25-A-R-release.md",
+    "kind": "release",
+    "model": "sonnet",
+    "accept": "Runner executes release-auto.ps1 for activated version, gates remain enabled; copy release-result to task report and record exact artifact/version outcomes; never manually publish/push/tag; failed gate stops release."
+  },
+  {
+    "number": 580015,
+    "slice": "B",
+    "id": "SH25-B-PQ8-refresh",
+    "file": "580015-SH25-B-PQ8-refresh.md",
+    "kind": "hygiene",
+    "model": "sonnet",
+    "accept": "Public-registry within-major refresh, npm audit --omit=dev, official support/security advisories for Electron/Node/JUCE/FFmpeg/libvips and changed licence texts recorded; lockfile committed; full tests/build pass; major upgrade need gets a separate task, no implicit migration. DG-4 model/import/export/encryption tests and approved G-DOCS evidence are located before dependent work."
+  },
+  {
+    "number": 580016,
+    "slice": "B",
+    "id": "SH25-B-logical-lookup",
+    "file": "580016-SH25-B-logical-lookup.md",
+    "kind": "feature",
+    "model": "haiku",
+    "accept": "IFS, IFERROR, SWITCH, XOR, COUNTIFS, SUMIFS and extended XLOOKUP/INDEX/MATCH cases cover exact/approximate modes, missing values, short-circuit errors and cross-sheet invalidation in the manifest."
+  },
+  {
+    "number": 580017,
+    "slice": "B",
+    "id": "SH25-B-dynamic-arrays",
+    "file": "580017-SH25-B-dynamic-arrays.md",
+    "kind": "feature",
+    "model": "sonnet",
+    "accept": "FILTER, SORT, UNIQUE and SEQUENCE produce expected arrays; obstructed spill, cycles, resized inputs, undo, merged cells and out-of-bounds arrays fail predictably without overwriting cells; cancel large recalculation."
+  },
+  {
+    "number": 580018,
+    "slice": "B",
+    "id": "SH25-B-validation",
+    "file": "580018-SH25-B-validation.md",
+    "kind": "feature",
+    "model": "haiku",
+    "accept": "Lists, numeric/date bounds and custom-formula validation apply to typing, paste and fill; invalid input has documented reject/warn behavior; undo and save/reopen retain rules and values."
+  },
+  {
+    "number": 580019,
+    "slice": "B",
+    "id": "SH25-B-conditional-formatting",
+    "file": "580019-SH25-B-conditional-formatting.md",
+    "kind": "feature",
+    "model": "haiku",
+    "accept": "Value/formula rules, colour scales, data bars and icon sets react to edits, sort and filtering; relative references and overlapping priorities are deterministic; colour is never the only signal; rules round-trip in native Sheet."
+  },
+  {
+    "number": 580020,
+    "slice": "B",
+    "id": "SH25-B-pivot-core",
+    "file": "580020-SH25-B-pivot-core.md",
+    "kind": "feature",
+    "model": "sonnet",
+    "accept": "Row/column/filter fields, SUM/COUNT/AVERAGE/MIN/MAX, subtotals, grand totals, blanks and errors match fixed fixtures; source edits mark stale/refresh correctly; cancelled refresh leaves last valid view intact."
+  },
+  {
+    "number": 580021,
+    "slice": "B",
+    "id": "SH25-B-pivot-ui",
+    "file": "580021-SH25-B-pivot-ui.md",
+    "kind": "feature",
+    "model": "haiku",
+    "accept": "Keyboard and pointer create/rearrange a pivot, filter and refresh it; undo restores configuration; source and destination collisions are refused; configuration and current results survive reopen."
+  },
+  {
+    "number": 580022,
+    "slice": "B",
+    "id": "SH25-B-chart-set",
+    "file": "580022-SH25-B-chart-set.md",
+    "kind": "feature",
+    "model": "haiku",
+    "accept": "Line, area, column, bar, stacked/100%-stacked, pie/doughnut, scatter/bubble, histogram, waterfall, combo and radar fixtures have correct source ranges, axes, legend and refresh; accessible table alternatives and output previews match saved data. Unsupported imported chart types are reported before save."
+  },
+  {
+    "number": 580023,
+    "slice": "B",
+    "id": "SH25-B-maintenance",
+    "file": "580023-SH25-B-maintenance.md",
+    "kind": "hygiene",
+    "model": "haiku",
+    "accept": "Re-read debt/flags and select one evidenced touched-area cleanup with preservation tests, or record why none is relevant; D-003 shared menu/UI and D-005 protected-path evidence are considered; no recovery fallback removal and no generic security exception."
+  },
+  {
+    "number": 580024,
+    "slice": "B",
+    "id": "SH25-B-PQ3-i18n",
+    "file": "580024-SH25-B-PQ3-i18n.md",
+    "kind": "quality",
+    "model": "haiku",
+    "accept": "Changed-file hard-coded string check passes; pseudo-locale real harness has no clipping at required scales; numbers/dates/currencies and formula parsing stay distinct; RTL logical layout and keyboard focus verified."
+  },
+  {
+    "number": 580025,
+    "slice": "B",
+    "id": "SH25-B-PQ4-help-demo",
+    "file": "580025-SH25-B-PQ4-help-demo.md",
+    "kind": "quality",
+    "model": "haiku",
+    "accept": "First-run/skippable guidance, F1 and Ctrl K links work offline; novice scripted journey reaches real saved/reopened result; generated budget/shot-list example opens as copy; original canary protected sample never copied to public docs; current real app screenshots inspected and help coverage updated."
+  },
+  {
+    "number": 580026,
+    "slice": "B",
+    "id": "SH25-B-REVIEW",
+    "file": "580026-SH25-B-REVIEW.md",
+    "kind": "review",
+    "model": "sonnet",
+    "accept": "Review all commits since prior slice/release against acceptance; record reviewer identity, findings and accepted/deferred risks; small fixes receive tests, larger fixes get tasks before QA; no inferred approval. Follow current review-agent policy at activation; no critical/high finding left open."
+  },
+  {
+    "number": 580027,
+    "slice": "B",
+    "id": "SH25-B-QA",
+    "file": "580027-SH25-B-QA.md",
+    "kind": "qa",
+    "model": "sonnet",
+    "accept": "All listed gates pass with actual output; run native through planning/hw.ps1 test-native and relevant checks through planning/hw.ps1 check; RH-1 backup/pre-migration restore and fixed-seed kill drills preserve workbook plus other workspace content; protected canaries pass; benchmark ratchet and same-fixture reference comparison record app versions without installations; qa:ui covers themes/scales/focus/screen readers/taskbar and all feature reachability. Record failures then rerun passes in FLAKY; no critical/high, no unsupported save loss. Windows/Linux/macOS artifact CI+launch evidence required; absent hardware is untested, not fabricated."
+  },
+  {
+    "number": 580028,
+    "slice": "B",
+    "id": "SH25-B-prep",
+    "file": "580028-SH25-B-prep.md",
+    "kind": "prep",
+    "model": "sonnet",
+    "accept": "Latest QA Result done and no critical/high; platform artifacts/labels, dependency notices, capability/fidelity matrix, current help/tutorial/screenshots, rollback/backup instructions and release notes verified; activated version matches authoritative map; no new code bypasses gates."
+  },
+  {
+    "number": 580029,
+    "slice": "B",
+    "id": "SH25-B-R-release",
+    "file": "580029-SH25-B-R-release.md",
+    "kind": "release",
+    "model": "sonnet",
+    "accept": "Runner executes release-auto.ps1 for activated version, gates remain enabled; copy release-result to task report and record exact artifact/version outcomes; never manually publish/push/tag; failed gate stops release."
+  },
+  {
+    "number": 580030,
+    "slice": "C",
+    "id": "SH25-C-PQ8-refresh",
+    "file": "580030-SH25-C-PQ8-refresh.md",
+    "kind": "hygiene",
+    "model": "sonnet",
+    "accept": "Public-registry within-major refresh, npm audit --omit=dev, official support/security advisories for Electron/Node/JUCE/FFmpeg/libvips and changed licence texts recorded; lockfile committed; full tests/build pass; major upgrade need gets a separate task, no implicit migration. DG-4 model/import/export/encryption tests and approved G-DOCS evidence are located before dependent work."
+  },
+  {
+    "number": 580031,
+    "slice": "C",
+    "id": "SH25-C-workbooks-find",
+    "file": "580031-SH25-C-workbooks-find.md",
+    "kind": "feature",
+    "model": "sonnet",
+    "accept": "Rename/reorder/copy/delete sheets with reference updates and undo; two workbooks never alias state; find/replace distinguishes formulas/values, scopes sheets/workbooks and previews replacements atomically; unresolved cross-workbook references never trigger silent network access."
+  },
+  {
+    "number": 580032,
+    "slice": "C",
+    "id": "SH25-C-xlsx-fidelity",
+    "file": "580032-SH25-C-xlsx-fidelity.md",
+    "kind": "feature",
+    "model": "sonnet",
+    "accept": "Multi-sheet fixtures round-trip names, validation, formatting, pivots, charts, formulas and array metadata per matrix; unsupported parts have a before-save loss report with cancel/save-copy; formulas are not flattened silently. VBA never executes, external links never auto-fetch; malformed/oversized archives fail safely."
+  },
+  {
+    "number": 580033,
+    "slice": "C",
+    "id": "SH25-C-csv-fidelity",
+    "file": "580033-SH25-C-csv-fidelity.md",
+    "kind": "feature",
+    "model": "sonnet",
+    "accept": "UTF-8/BOM, quoted delimiters/newlines, locale separators, leading zero IDs and formula-like text pass fixtures; user chooses delimiter/encoding/types with preview; single-sheet/value-only losses warn before save and cancel leaves original unchanged; spreadsheet formula-injection export policy is explicit and tested."
+  },
+  {
+    "number": 580034,
+    "slice": "C",
+    "id": "SH25-C-ods-fidelity",
+    "file": "580034-SH25-C-ods-fidelity.md",
+    "kind": "feature",
+    "model": "sonnet",
+    "accept": "ODS multi-sheet values, formulas, date/number formats, merged cells, names and supported analysis features round-trip to the fidelity matrix; unsupported parts warn before save; safe archive/XML limits, no external entities or automatic links; partial capability is labelled truthfully."
+  },
+  {
+    "number": 580035,
+    "slice": "C",
+    "id": "SH25-C-protected-ranges",
+    "file": "580035-SH25-C-protected-ranges.md",
+    "kind": "feature",
+    "model": "sonnet",
+    "accept": "Typing, paste, fill, replace, formula spill and undo respect protected ranges; authorized unprotect is explicit; serialization retains protection; imported protection never represented as cryptographic confidentiality. No new key policy."
+  },
+  {
+    "number": 580036,
+    "slice": "C",
+    "id": "SH25-C-suite-links",
+    "file": "580036-SH25-C-suite-links.md",
+    "kind": "feature",
+    "model": "sonnet",
+    "accept": "Fixture links navigate in both directions, survive rename and reopen, show missing/relinked targets, preserve timebase and permissions, and undo safely; copy/frozen/live behavior is explicit; never duplicate persistence or auto-open external URLs."
+  },
+  {
+    "number": 580037,
+    "slice": "C",
+    "id": "SH25-C-ai-formula-help",
+    "file": "580037-SH25-C-ai-formula-help.md",
+    "kind": "feature",
+    "model": "sonnet",
+    "accept": "Offline/provider-disabled state is truthful; proposed formula is previewed and applied only by explicit undoable user action; workbook content is untrusted prompt data; no automatic scripts/macros or unconsented cell uploads; protected profile policy and per-job consent are enforced."
+  },
+  {
+    "number": 580038,
+    "slice": "C",
+    "id": "SH25-C-encrypted-lifecycle",
+    "file": "580038-SH25-C-encrypted-lifecycle.md",
+    "kind": "feature",
+    "model": "sonnet",
+    "accept": "Canary scan of import/export staging, pivot caches, AI context, autosave, backups, previews, logs and crash recovery finds no protected plaintext; lock/cancel clears access; cross-profile access denied; kill-during-save restores original or verified new file; unsupported protected adapters refuse before reading/exporting."
+  },
+  {
+    "number": 580039,
+    "slice": "C",
+    "id": "SH25-C-maintenance",
+    "file": "580039-SH25-C-maintenance.md",
+    "kind": "hygiene",
+    "model": "haiku",
+    "accept": "Re-read debt/flags and select one evidenced touched-area cleanup with preservation tests, or record why none is relevant; D-003 shared menu/UI and D-005 protected-path evidence are considered; no recovery fallback removal and no generic security exception."
+  },
+  {
+    "number": 580040,
+    "slice": "C",
+    "id": "SH25-C-PQ3-i18n",
+    "file": "580040-SH25-C-PQ3-i18n.md",
+    "kind": "quality",
+    "model": "haiku",
+    "accept": "Changed-file hard-coded string check passes; pseudo-locale real harness has no clipping at required scales; numbers/dates/currencies and formula parsing stay distinct; RTL logical layout and keyboard focus verified."
+  },
+  {
+    "number": 580041,
+    "slice": "C",
+    "id": "SH25-C-PQ4-help-demo",
+    "file": "580041-SH25-C-PQ4-help-demo.md",
+    "kind": "quality",
+    "model": "haiku",
+    "accept": "First-run/skippable guidance, F1 and Ctrl K links work offline; novice scripted journey reaches real saved/reopened result; generated budget/shot-list example opens as copy; original canary protected sample never copied to public docs; current real app screenshots inspected and help coverage updated."
+  },
+  {
+    "number": 580042,
+    "slice": "C",
+    "id": "SH25-C-REVIEW",
+    "file": "580042-SH25-C-REVIEW.md",
+    "kind": "review",
+    "model": "sonnet",
+    "accept": "Review all commits since prior slice/release against acceptance; record reviewer identity, findings and accepted/deferred risks; small fixes receive tests, larger fixes get tasks before QA; no inferred approval. Follow current review-agent policy at activation; no critical/high finding left open."
+  },
+  {
+    "number": 580043,
+    "slice": "C",
+    "id": "SH25-C-QA",
+    "file": "580043-SH25-C-QA.md",
+    "kind": "qa",
+    "model": "sonnet",
+    "accept": "All listed gates pass with actual output; run native through planning/hw.ps1 test-native and relevant checks through planning/hw.ps1 check; RH-1 backup/pre-migration restore and fixed-seed kill drills preserve workbook plus other workspace content; protected canaries pass; benchmark ratchet and same-fixture reference comparison record app versions without installations; qa:ui covers themes/scales/focus/screen readers/taskbar and all feature reachability. Record failures then rerun passes in FLAKY; no critical/high, no unsupported save loss. Windows/Linux/macOS artifact CI+launch evidence required; absent hardware is untested, not fabricated."
+  },
+  {
+    "number": 580044,
+    "slice": "C",
+    "id": "SH25-C-prep",
+    "file": "580044-SH25-C-prep.md",
+    "kind": "prep",
+    "model": "sonnet",
+    "accept": "Latest QA Result done and no critical/high; platform artifacts/labels, dependency notices, capability/fidelity matrix, current help/tutorial/screenshots, rollback/backup instructions and release notes verified; activated version matches authoritative map; no new code bypasses gates."
+  },
+  {
+    "number": 580045,
+    "slice": "C",
+    "id": "SH25-C-R-release",
+    "file": "580045-SH25-C-R-release.md",
+    "kind": "release",
+    "model": "sonnet",
+    "accept": "Runner executes release-auto.ps1 for activated version, gates remain enabled; copy release-result to task report and record exact artifact/version outcomes; never manually publish/push/tag; failed gate stops release."
+  }
+]

@@ -16,6 +16,7 @@ import {
   settleEdits,
   speedRefusal,
   splitClip,
+  slipClip,
   trimClipStart,
   type ClipFields,
   type ClipRef,
@@ -25,7 +26,7 @@ import {
 import type { Arrangement, ClipInstance } from '../../../shared/montage/model'
 import type { DropPlan } from '../../../shared/montage/panelDrop'
 import { addToSceneOnly, laneOf } from '../../../shared/montage/panelScope'
-import type { MediaItem, Project } from '../../../shared/types'
+import type { FilterName, MediaItem, Project, TransitionKind } from '../../../shared/types'
 import { nudgeEdge, rippleRemove } from '../../../shared/montage/ripple'
 import * as store from './project'
 import { getSelection, selectedRefs, setSelection } from './selection'
@@ -355,9 +356,41 @@ export function trimDrag(drag: string, r: ClipRef, original: ClipInstance, edge:
   )
 }
 
+/**
+ * Live slip during a drag (Alt+drag on a clip): the clip keeps its place and length, the source window moves.
+ * Like trimDrag, every call replaces the previous one, so the whole drag is one undo step.
+ */
+export function slipDrag(drag: string, r: ClipRef, original: ClipInstance, delta: number): void {
+  editClips(
+    'Slip clip',
+    (a, items, fps) => {
+      const l = locate(a as Arrangement, r)
+      if (!l) return
+      const c = l.clip
+      if (original.in !== undefined) c.in = original.in
+      else delete c.in
+      slipClip(c, delta, fps, c.sourceId ? items.get(c.sourceId) : undefined)
+    },
+    `slip:${drag}`
+  )
+}
+
 /** Clip fields (filter, flip, crop) for a scope. `coalesce` merges a slider's movement into one step. */
 export function applyFields(scope: Scope, fields: ClipFields, label: string, coalesce?: string): number {
   return applyToRefs(scopeRefs(scope), fields, label, coalesce)
+}
+
+/**
+ * "Add transition" command: gives the selected clips their own dissolve (0.5 s), the same start as the Transition card's Override
+ * button in the clip inspector, in one undo step. Returns false when nothing is selected.
+ */
+export function addTransitionToSelection(): boolean {
+  return applyFields('selected', { rules: { transition: { mode: 'override', value: { pick: 'single', options: [{ kind: 'dissolve', duration: 0.5 }] } } } }, 'Transition') > 0
+}
+
+/** Fields an effect-palette drop sets on a clip. */
+export function effectFields(e: { type: 'filter'; filter: FilterName } | { type: 'transition'; kind: TransitionKind }): ClipFields {
+  return e.type === 'filter' ? { filter: e.filter } : { transition: e.kind === 'cut' ? { kind: 'cut', duration: 0 } : { kind: e.kind, duration: 0.5 } }
 }
 
 /** Clip fields for the given clips (one undo step). Without `sticky`, `coalesce` only merges changes made in quick succession. */

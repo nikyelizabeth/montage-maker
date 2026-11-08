@@ -8,6 +8,8 @@
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <functional>
+#include <map>
 #include <new>
 #include <thread>
 
@@ -295,7 +297,7 @@ static void testGraphRejected()
     GraphSpec nan; nan.tracks.push_back (track ("t", std::nanf (""), 0.0f, {}));
     CHECK (! c.setGraph (nan).empty(), "NaN rejected");
     CHECK (! c.setTrack ("nope", {}).empty(), "unknown track rejected");
-    CHECK (! c.locate (-1).empty() && ! c.setLoop (10, 10, true).empty(), "bad transport values rejected");
+    CHECK (! c.locate (-kMaxCountIn - 1).empty() && c.locate (-1).empty() && ! c.setLoop (10, 10, true).empty(), "bad transport values rejected");
     Out o = renderAll (e, 512, 128);
     CHECK (std::abs (o.l[10] - 0.5f * 0.70710678f) < 1e-6f, "previous graph still plays");
 }
@@ -558,6 +560,90 @@ static void testRoutingOfflineParity()
     off.end();
 }
 
+// DAW-CARRY-3d cp2-3: a comp (two takes, one take change with an equal-power crossfade) as overlapping audio clips, exactly as
+// compToClips (src/shared/audioGraph.ts) builds them. The real-time engine, the offline render (twice: stable hash) and an
+// analytic reference agree; no allocation in the callback.
+static void testCompCrossfade()
+{
+    std::printf("comp: take regions and a crossfade, real time equals offline equals the analytic reference\n");
+    const int64_t total = kPageFrames * 40, edge = 20000, half = 480;
+    ClipStore store;
+    std::vector<float> a ((size_t) total * 2), b ((size_t) total * 2);
+    for (int64_t i = 0; i < total; ++i)
+    {
+        a[(size_t) i * 2] = 0.5f * (float) std::sin (0.05 * (double) i);       a[(size_t) i * 2 + 1] = 0.25f * (float) std::sin (0.03 * (double) i);
+        b[(size_t) i * 2] = 0.4f * (float) std::sin (0.11 * (double) i + 1.0); b[(size_t) i * 2 + 1] = 0.3f * (float) std::cos (0.07 * (double) i);
+    }
+    for (uint32_t h = 1; h <= 2; ++h)
+        CHECK (store.load (h, total).empty() && store.write (h, 0, total, (h == 1 ? a : b).data()).empty() && store.end (h, total).empty(), "take source streamed");
+    auto audio = [&] (uint32_t h, int64_t start, int64_t len, int64_t fin, int64_t fout)
+    {
+        Clip c; c.source = Source::Audio; c.handle = h; c.start = start; c.length = len; c.offset = start; // takes sit at timeline 0, source 0
+        c.fadeIn = fin; c.fadeOut = fout; c.fadeInEqualPower = c.fadeOutEqualPower = true; return c;
+    };
+    GraphSpec g;
+    g.tracks.push_back (track ("comp", 1.0f, 0.0f, { audio (1, 0, edge + half, 0, 2 * half), audio (2, edge - half, 30000 - (edge - half), 2 * half, 0) }));
+    const int frames = 30000;
+
+    Engine e; e.setSampleRate (48000.0); Controller ctl (e); ctl.store = &store;
+    CHECK (ctl.setGraph (g).empty(), "comp graph accepted");
+    ctl.play (0);
+    const long allocs = gAllocs.load();
+    const Out rt = renderAll (e, frames, 256);
+    CHECK (gAllocs.load() == allocs, "no allocation in the callback while rendering a comp");
+    CHECK (e.stats().missingFrames == 0, "no missing media");
+
+    // analytic reference: stereo audio at pan 0 is a balance, both sides at unity (clip test "pan is a balance"); fade rule of fadeGain with k and len
+    const double pan = 1.0;
+    float worst = 0.0f;
+    bool windowSeen = false;
+    for (int64_t p = 0; p < frames; ++p)
+    {
+        double l = 0.0, r = 0.0;
+        if (p < edge + half)
+        {
+            const int64_t j = (edge + half) - 1 - p;
+            const double gA = j < 2 * half ? std::sin ((double) j / (2.0 * half) * 1.5707963267948966) : 1.0;
+            l += a[(size_t) p * 2] * gA; r += a[(size_t) p * 2 + 1] * gA;
+        }
+        if (p >= edge - half)
+        {
+            const int64_t k = p - (edge - half);
+            const double gB = k < 2 * half ? std::sin ((double) k / (2.0 * half) * 1.5707963267948966) : 1.0;
+            l += b[(size_t) p * 2] * gB; r += b[(size_t) p * 2 + 1] * gB;
+            if (k < 2 * half) windowSeen = true;
+        }
+        worst = std::max ({ worst, std::fabs (rt.l[(size_t) p] - (float) (l * pan)), std::fabs (rt.r[(size_t) p] - (float) (r * pan)) });
+    }
+    CHECK (windowSeen && worst < 1.0e-5f, "comp output matches the analytic take/crossfade reference");
+    CHECK (std::fabs (rt.l[10000] - (float) (a[10000 * 2] * pan)) < 1.0e-6f, "before the window only take A plays");
+    CHECK (std::fabs (rt.l[25000] - (float) (b[25000 * 2] * pan)) < 1.0e-6f, "after the window only take B plays");
+
+    uint64_t hashes[2] = { 0, 0 };
+    for (int run = 0; run < 2; ++run)
+    {
+        OfflineSpec o; o.sampleRate = 48000; o.start = 0; o.length = frames; o.bitDepth = 32;
+        OfflineRender off;
+        CHECK (off.begin (g, &store, o).empty(), "offline comp render starts");
+        std::vector<uint8_t> bytes;
+        while (! off.done()) CHECK (off.pull (frames, bytes) > 0, "offline pull");
+        bool exact = bytes.size() == (size_t) frames * 8;
+        for (int i = 0; exact && i < frames; ++i)
+        {
+            float l, r;
+            std::memcpy (&l, bytes.data() + (size_t) i * 8, 4);
+            std::memcpy (&r, bytes.data() + (size_t) i * 8 + 4, 4);
+            if (l != rt.l[(size_t) i] || r != rt.r[(size_t) i]) exact = false;
+        }
+        CHECK (exact, "offline comp render equals the real-time engine, sample for sample");
+        CHECK (off.missingFrames() == 0, "offline: no missing media");
+        hashes[run] = off.floatHash();
+        off.end();
+    }
+    CHECK (hashes[0] != 0 && hashes[0] == hashes[1], "offline comp render hash is stable across two runs");
+    std::printf("  comp float hash %016llx\n", (unsigned long long) hashes[0]);
+}
+
 // DAW-CARRY-2b cp3: insert chains on a bus, an aux return and the master take live parameter changes without clicks or allocation.
 static float maxStep (const std::vector<float>& v, size_t from, size_t to)
 {
@@ -603,12 +689,507 @@ static void testRoutedInsertUpdates()
     CHECK (c.setInsert ("nope", 0, lowPass (200.0f, false, 1.0f)).size() > 0, "unknown target refused");
 }
 
+// ---- MX-0 cp1: 64-bit summing, no internal clipping ----
+static void testDoubleSumming()
+{
+    std::printf ("MX-0 cp1: double accumulators (64 full-scale tracks, cancellation below float resolution)\n");
+    float pl = 0, pr = 0;
+    panGains (-1.0f, pl, pr);
+    { // 64 full-scale hard-left tracks: the sum (about 64) must reach the output without an internal clip
+        GraphSpec g; g.master = 1.0f;
+        for (int i = 0; i < 64; ++i) g.tracks.push_back (track (("t" + std::to_string (i)).c_str(), 1.0f, -1.0f, { dc (0, 100000, 1.0f) }));
+        Engine e; e.setSampleRate (48000.0);
+        Controller c (e);
+        CHECK (c.setGraph (g).empty(), "64 track graph");
+        c.play (0);
+        Out o = renderAll (e, 1024, 256);
+        double ref = 0; for (int i = 0; i < 64; ++i) ref += (double) (1.0f * pl);
+        CHECK (std::isfinite (o.l[700]) && std::fabs ((double) o.l[700] - (double) (float) ref) < 1.0e-6, "64 x full scale matches the double reference, no internal clip");
+        CHECK (o.l[700] > 63.0f, "sum exceeds 1.0 (headroom kept until the output)");
+    }
+    { // a tiny signal first, then +1 x31 and -1 x31: a float accumulator loses it (1 + 1e-9 == 1), a double one keeps it
+        GraphSpec g; g.master = 1.0f;
+        g.tracks.push_back (track ("tiny", 1.0f, 0.0f, { dc (0, 100000, 1.0e-9f) }));
+        for (int i = 0; i < 31; ++i) g.tracks.push_back (track (("p" + std::to_string (i)).c_str(), 1.0f, 0.0f, { dc (0, 100000, 1.0f) }));
+        for (int i = 0; i < 31; ++i) { auto t = track (("n" + std::to_string (i)).c_str(), 1.0f, 0.0f, { dc (0, 100000, 1.0f) }); t.invert = true; g.tracks.push_back (t); }
+        Engine e; e.setSampleRate (48000.0);
+        Controller c (e);
+        CHECK (c.setGraph (g).empty(), "cancellation graph");
+        c.play (0);
+        Out o = renderAll (e, 1024, 256);
+        float cl = 0, cr = 0; panGains (0.0f, cl, cr);
+        const double ref = (double) (1.0e-9f * cl);
+        CHECK (ref > 0 && std::fabs ((double) o.l[700] - ref) < ref * 1.0e-3, "tiny signal survives 62 cancelling full-scale tracks");
+    }
+}
+
+// ---- MX-0 cp2: denormal protection ----
+static double medianUs (std::vector<double> v)
+{
+    if (v.empty()) return 0.0;
+    std::nth_element (v.begin(), v.begin() + (long) v.size() / 2, v.end());
+    return v[v.size() / 2];
+}
+
+static void testDenormals()
+{
+    std::printf ("MX-0 cp2: denormal protection (FTZ/DAZ scope, reverb + filter tail timing, identical output)\n");
+    { // the scope flushes denormals and restores the caller's state
+#if MM_HAS_MXCSR
+        volatile float tiny = 1.0e-38f;
+        volatile float before = tiny * 0.25f;
+        CHECK (before != 0.0f, "premise: without the scope 1e-38 * 0.25 is a denormal, not zero");
+        {
+            mmdsp::ScopedNoDenormals g;
+            volatile float inside = tiny * 0.25f;
+            CHECK (inside == 0.0f, "inside the scope the denormal is flushed to zero");
+        }
+        volatile float after = tiny * 0.25f;
+        CHECK (after != 0.0f, "the caller's floating point state is restored");
+#endif
+    }
+    using mmdsp::FxType;
+    auto fx = [] (FxType t, float a, float b, float c) {
+        InsertSpec s; s.type = (uint8_t) t; s.mix = 1.0f;
+        mmdsp::defaultParams (t, s.p.data()); s.p[0] = a; s.p[1] = b; s.p[2] = c;
+        return s;
+    };
+    auto run = [&] (bool guard, std::vector<double>& early, std::vector<double>& tail) {
+        GraphSpec g; g.master = 1.0f;
+        g.tracks.push_back (track ("a", 1.0f, 0.0f, { click (0, 0.9f) }));
+        Engine e; e.setSampleRate (48000.0); Controller c (e);
+        e.denormalGuard.store (guard);
+        CHECK (c.setGraph (g).empty(), "denormal graph");
+        CHECK (c.setInsert ("a", 0, fx (FxType::Reverb, 0.9f, 0.1f, 1.0f)).empty(), "reverb insert");
+        CHECK (c.setInsert ("a", 1, fx (FxType::LowPass, 400.0f, 48.0f, 0.0f)).empty(), "low pass insert");
+        c.play (0);
+        Out o; const int block = 256, blocks = 48000 * 60 / block; // 60 s: the tail decays through the denormal range
+        o.l.resize ((size_t) block * blocks); o.r.resize (o.l.size());
+        for (int b = 0; b < blocks; ++b)
+        {
+            const auto t0 = std::chrono::steady_clock::now();
+            e.render (o.l.data() + (size_t) b * block, o.r.data() + (size_t) b * block, block);
+            const double us = std::chrono::duration<double, std::micro> (std::chrono::steady_clock::now() - t0).count();
+            if (b < 100) early.push_back (us); else if (b > blocks - 400) tail.push_back (us);
+        }
+        return o;
+    };
+    std::vector<double> earlyOn, tailOn, earlyOff, tailOff;
+    Out on = run (true, earlyOn, tailOn);
+    Out off = run (false, earlyOff, tailOff);
+    double worst = 0.0;
+    for (size_t i = 0; i < on.l.size(); ++i) worst = std::max (worst, (double) std::fabs (on.l[i] - off.l[i]));
+    for (size_t i = 0; i < on.r.size(); ++i) worst = std::max (worst, (double) std::fabs (on.r[i] - off.r[i]));
+    bool finite = true; for (float v : on.l) if (! std::isfinite (v)) finite = false;
+    std::printf ("  median block us: guard on early %.1f tail %.1f | guard off early %.1f tail %.1f; max |on-off| %.3g\n",
+                 medianUs (earlyOn), medianUs (tailOn), medianUs (earlyOff), medianUs (tailOff), worst);
+    CHECK (finite, "protected output is finite");
+    CHECK (worst < 1.0e-20, "output is identical with and without the guard (differences only below audibility, < 1e-20)");
+    CHECK (medianUs (tailOn) < std::max (3.0 * medianUs (earlyOn), 50.0), "no CPU spike in the decaying tail with the guard on");
+}
+
+// ---- MX-0 cp3: parameter smoothing (gain, pan, master glide at 1/kSlewSamples per sample; sends change via the 128-sample swap crossfade) ----
+static void testSmoothing()
+{
+    std::printf ("MX-0 cp3: parameter smoothing (step change of gain, pan, master, send level: bounded ramp, no discontinuity)\n");
+    const int frames = 4096, block = 128, at = 2048;
+    const double slew = 1.0 / (double) kSlewSamples;
+    auto run = [&] (GraphSpec g, const std::function<void (Controller&)>& change, const std::function<void (Controller&)>& swapIn = {}) {
+        Engine e; e.setSampleRate (48000.0); Controller c (e);
+        CHECK (c.setGraph (g).empty(), "smoothing graph");
+        c.play (0);
+        return renderAll (e, frames, block, [&] (int f) { if (f == at) { if (change) change (c); if (swapIn) swapIn (c); } });
+    };
+    const double c0 = 0.5 * 0.70710678;
+    { // fader 1.0 -> 0.2: a linear ramp of 1/256 per sample (x source level), complete after 0.8 * 256 samples, then flat
+        GraphSpec g; g.tracks.push_back (track ("a", 1.0f, 0.0f, { dc (0, 100000, 0.5f) }));
+        Out o = run (g, [] (Controller& c) { ParamUpdate u; u.gain = 0.2f; c.setTrack ("a", u); });
+        CHECK (std::fabs (o.l[at - 1] - c0) < 1e-6, "level before the change");
+        CHECK (maxStep (o.l, 0, frames) <= c0 * slew * 1.001 + 1e-7, "gain step: no sample-to-sample jump above the slew rate");
+        CHECK (maxStep (o.l, 0, frames) > c0 * slew * 0.5, "gain step: actually ramps (not frozen)");
+        CHECK (std::fabs (o.l[at + 256] - c0 * 0.2) < 1e-6 && std::fabs (o.l[frames - 1] - c0 * 0.2) < 1e-6, "gain step: reaches the target within 256 samples");
+    }
+    { // pan hard left -> hard right: the left channel falls smoothly, bounded by the pan law slope
+        GraphSpec g; g.tracks.push_back (track ("a", 1.0f, -1.0f, { dc (0, 100000, 0.5f) }));
+        Out o = run (g, [] (Controller& c) { ParamUpdate u; u.pan = 1.0f; c.setTrack ("a", u); });
+        const double bound = 0.5 * (3.14159265 / 4.0) * 2.0 * slew + 1e-6; // d(cos(pi/4 (p+1)))/dp <= pi/4, p moves 2 per 512 samples
+        CHECK (maxStep (o.l, 0, frames) <= 0.5 * (3.14159265 / 4.0) * slew * 1.01 + 1e-7 && maxStep (o.r, 0, frames) <= bound, "pan step: bounded ramp, no jump");
+        CHECK (std::fabs (o.l[frames - 1]) < 1e-6 && std::fabs (o.r[frames - 1] - 0.5) < 1e-6, "pan step: ends hard right");
+    }
+    { // master 1.0 -> 0.0 through the same glide
+        GraphSpec g; g.tracks.push_back (track ("a", 1.0f, 0.0f, { dc (0, 100000, 0.5f) }));
+        Out o = run (g, [] (Controller&) {}, [&] (Controller& c) { c.setMaster (0.0f); });
+        CHECK (maxStep (o.l, 0, frames) <= c0 * slew * 1.001 + 1e-7 && std::fabs (o.l[frames - 1]) < 1e-9, "master step: bounded ramp to silence");
+    }
+    { // send level 1.0 -> 0.0 (a graph swap): the 128-sample crossfade bounds the jump
+        GraphSpec g; auto a = track ("a", 1.0f, 0.0f, { dc (0, 100000, 0.5f) }); a.sends.push_back ({ "aux", 1.0f, true }); g.tracks.push_back (a); g.tracks.push_back (track ("aux", 1.0f, 0.0f, {}));
+        GraphSpec g2 = g; g2.tracks[0].sends[0].level = 0.0f;
+        Out o = run (g, [&] (Controller& c) { CHECK (c.setGraph (g2).empty(), "send swap"); });
+        CHECK (std::fabs (o.l[at - 1] - 2.0 * c0) < 1e-6 && std::fabs (o.l[frames - 1] - c0) < 1e-6, "send levels before and after");
+        CHECK (maxStep (o.l, 0, frames) <= c0 / (double) kCrossfadeSamples * 1.01 + 1e-7, "send change: bounded by the crossfade, no click");
+    }
+}
+
+// ---- MX-0 cp4: click-free mute / solo / bypass / insert add-remove ----
+static void testSwitchesClickFree()
+{
+    std::printf ("MX-0 cp4: mute, solo, insert bypass, insert add and remove are click-free (discontinuity detector)\n");
+    using mmdsp::FxType;
+    auto lowPass = [] (float hz, bool bypass) {
+        InsertSpec s; s.type = (uint8_t) FxType::LowPass; s.mix = 1.0f; s.bypass = bypass;
+        mmdsp::defaultParams (FxType::LowPass, s.p.data()); s.p[0] = hz; s.p[1] = 48;
+        return s;
+    };
+    GraphSpec g; g.master = 1.0f;
+    g.tracks.push_back (track ("a", 1.0f, 0.0f, { sine (0, 400000, 3000.0f, 0.5f) }));
+    g.tracks.push_back (track ("b", 1.0f, 0.0f, { sine (0, 400000, 1700.0f, 0.3f) }));
+    Engine e; e.setSampleRate (48000.0); Controller c (e);
+    CHECK (c.setGraph (g).empty(), "switch graph");
+    c.play (0);
+    const int frames = 96000;
+    const Out o = renderAll (e, frames, 128, [&] (int f) {
+        if (f == 8000) { ParamUpdate u; u.mute = true; c.setTrack ("b", u); }
+        if (f == 16000) { ParamUpdate u; u.mute = false; c.setTrack ("b", u); }
+        if (f == 24000) { ParamUpdate u; u.solo = true; c.setTrack ("a", u); }
+        if (f == 32000) { ParamUpdate u; u.solo = false; c.setTrack ("a", u); }
+        if (f == 40000) c.setInsert ("a", 0, lowPass (300.0f, false)); // add
+        if (f == 48000) c.setInsert ("a", 0, lowPass (300.0f, true));  // bypass on
+        if (f == 56000) c.setInsert ("a", 0, lowPass (300.0f, false)); // bypass off
+        if (f == 64000) { InsertSpec none; none.type = 0; c.setInsert ("a", 0, none); } // remove
+    });
+    const float natural = maxStep (o.l, 2000, 7000);
+    CHECK (natural > 0.05f, "premise: the program is audible");
+    // A 1/256 per-sample level glide of a signal of peak P adds at most about P/256 to a step; the detector allows the program's own
+    // steepest step plus a 5 percent margin. A hard switch would jump by up to the whole level (about 0.8 x 0.5).
+    float worst = 0.0f; size_t at = 0;
+    for (size_t i = 1; i < (size_t) frames; ++i) { const float d = std::fabs (o.l[i] - o.l[i - 1]); if (d > worst) { worst = d; at = i; } }
+    std::printf ("  steepest step %.4f at %zu (program's own %.4f)\n", worst, at, natural);
+    CHECK (worst <= natural * 1.05f, "no click at any mute / solo / bypass / insert add / insert remove");
+    float tail = 0.0f; for (size_t i = 70000; i < 90000; ++i) tail = std::max (tail, std::fabs (o.l[i]));
+    CHECK (tail > 0.3f, "after removal the dry signal is fully back");
+}
+
+// ---- MX-0 cp5: bad-output guard per node, output sanitising, DC offset protection ----
+static void testBadOutputGuard()
+{
+    std::printf ("MX-0 cp5: NaN node is muted with a notice, output stays finite; DC offset is removed\n");
+    using mmdsp::FxType;
+    const int64_t frames = kPageFrames * 64, nanAt = kPageFrames + 100;
+    ClipStore store;
+    CHECK (store.load (1, frames).empty(), "nan clip loads");
+    std::vector<float> data ((size_t) frames * 2, 0.25f);
+    data[(size_t) nanAt * 2] = std::numeric_limits<float>::quiet_NaN();
+    data[(size_t) nanAt * 2 + 1] = std::numeric_limits<float>::infinity();
+    CHECK (store.write (1, 0, frames, data.data()).empty() && store.end (1, frames).empty(), "nan clip streamed");
+    auto nanClip = [&] { Clip c; c.source = Source::Audio; c.handle = 1; c.start = 0; c.length = frames; return c; };
+    auto allFinite = [] (const Out& o) { for (size_t i = 0; i < o.l.size(); ++i) if (! std::isfinite (o.l[i]) || ! std::isfinite (o.r[i])) return false; return true; };
+    InsertSpec lp; lp.type = (uint8_t) FxType::LowPass; lp.mix = 1.0f; mmdsp::defaultParams (FxType::LowPass, lp.p.data()); lp.p[0] = 2000.0f; lp.p[1] = 48;
+    { // node guard: track "a" (with an insert) is fed a NaN, track "b" must keep playing
+        GraphSpec g; g.tracks.push_back (track ("a", 1.0f, 0.0f, { nanClip() })); g.tracks.push_back (track ("b", 1.0f, 0.0f, { dc (0, 100000, 0.4f) }));
+        Engine e; e.setSampleRate (48000.0); Controller c (e); c.store = &store;
+        CHECK (c.setGraph (g).empty(), "guard graph");
+        CHECK (c.setInsert ("a", 0, lp).empty(), "insert on a");
+        c.play (0);
+        const Out o = renderAll (e, (int) frames, 128);
+        CHECK (allFinite (o), "output stays finite with a NaN/Inf node");
+        CHECK (e.stats().nodeFaults == 1 && e.nodeFaulted (0), "the faulty node was muted once and reported");
+        float peak = 0.0f; for (size_t i = 30000; i < 40000; ++i) peak = std::max (peak, std::fabs (o.l[i]));
+        CHECK (std::fabs (peak - 0.4f * 0.70710678f) < 1e-4f, "the other track plays on unharmed after the fault");
+        c.setInsert ("a", 0, lp); // control thread re-sets the chain: fault cleared, state flushed
+        CHECK (! e.nodeFaulted (0), "re-setting the insert clears the fault");
+    }
+    { // output stage alone: no insert, so the NaN reaches the output sanitiser
+        GraphSpec g; g.tracks.push_back (track ("a", 1.0f, 0.0f, { nanClip() }));
+        Engine e; e.setSampleRate (48000.0); Controller c (e); c.store = &store;
+        CHECK (c.setGraph (g).empty(), "plain guard graph");
+        c.play (0);
+        const Out o = renderAll (e, (int) frames, 128);
+        CHECK (allFinite (o) && e.stats().outputFaults >= 1, "output sanitiser removes NaN/Inf and counts it");
+    }
+    { // DC offset: a constant 0.5 decays to ~0 with the protection on, stays exact with it off
+        for (int on = 0; on < 2; ++on)
+        {
+            GraphSpec g; g.tracks.push_back (track ("a", 1.0f, 0.0f, { dc (0, 400000, 0.5f) }));
+            Engine e; e.setSampleRate (48000.0); e.dcBlock.store (on == 1); Controller c (e);
+            CHECK (c.setGraph (g).empty(), "dc graph");
+            c.play (0);
+            const Out o = renderAll (e, 96000, 128);
+            const float tail = std::fabs (o.l[95000]);
+            if (on) CHECK (tail < 1e-3f, "DC removed from the output");
+            else CHECK (std::fabs (tail - 0.5f * 0.70710678f) < 1e-5f, "without the protection levels are exact");
+        }
+    }
+}
+
+// ---- MX-0 cp6: null tests (offline == real-time is covered by testRoutingOfflineParity) ----
+static void testNullTests()
+{
+    std::printf ("MX-0 cp6: null tests (inverted copy cancels, gain and pan law exact)\n");
+    { // a track and its polarity-inverted copy cancel to exactly zero
+        GraphSpec g;
+        g.tracks.push_back (track ("a", 1.0f, 0.3f, { sine (0, 100000, 997.0f, 0.7f) }));
+        auto b = track ("b", 1.0f, 0.3f, { sine (0, 100000, 997.0f, 0.7f) }); b.invert = true;
+        g.tracks.push_back (b);
+        Engine e; e.setSampleRate (48000.0); Controller c (e);
+        CHECK (c.setGraph (g).empty(), "null graph");
+        c.play (0);
+        const Out o = renderAll (e, 48000, 256);
+        float worst = 0.0f; for (size_t i = 0; i < o.l.size(); ++i) worst = std::max ({ worst, std::fabs (o.l[i]), std::fabs (o.r[i]) });
+        CHECK (worst == 0.0f, "inverted copy cancels exactly");
+    }
+    { // gain x constant-power pan law on a DC source: L = amp * gain * cos(pi/4 (pan+1)), R = ... sin(...)
+        const float pans[] = { -1.0f, -0.5f, 0.0f, 0.5f, 1.0f };
+        for (float pan : pans)
+        {
+            GraphSpec g; g.tracks.push_back (track ("a", 0.5f, pan, { dc (0, 100000, 0.8f) }));
+            Engine e; e.setSampleRate (48000.0); Controller c (e);
+            CHECK (c.setGraph (g).empty(), "law graph");
+            c.play (0);
+            const Out o = renderAll (e, 2048, 128);
+            const double a = (pan + 1.0) * 0.78539816339744830962;
+            CHECK (std::fabs (o.l[2047] - 0.8 * 0.5 * std::cos (a)) < 1e-6 && std::fabs (o.r[2047] - 0.8 * 0.5 * std::sin (a)) < 1e-6, "gain and pan law exact");
+        }
+    }
+}
+
+// ---- MU-7b: metronome click source ----
+static void testMetronomeClicks()
+{
+    std::printf ("MU-7b: clicks at the planned samples across a tempo change, block-size independent, off without a list, bad list refused\n");
+    // 120 bpm (24000 samples per beat) then 240 bpm (12000): the planner hands native integer samples only.
+    const int64_t at[] = { 0, 24000, 48000, 60000, 72000, 84000 };
+    GraphSpec g;
+    for (int i = 0; i < 6; ++i) g.clicks.push_back ({ at[i], (uint8_t) (i == 0 ? 0 : (i % 2 ? 1 : 2)) });
+    g.tracks.push_back (track ("a", 1.0f, 0.0f, {}));
+    auto run = [&] (int block, const GraphSpec& spec)
+    {
+        Engine e; e.setSampleRate (48000.0); Controller c (e);
+        CHECK (c.setGraph (spec).empty(), "click graph");
+        c.play (0);
+        return renderAll (e, 96000, block);
+    };
+    const Out o64 = run (64, g), o480 = run (480, g), o1024 = run (1024, g);
+    CHECK (o64.l == o480.l && o64.l == o1024.l && o64.r == o1024.r, "clicks identical at blocks 64/480/1024");
+    for (int i = 0; i < 6; ++i)
+    {
+        const int64_t s = at[i];
+        int64_t firstNonZero = -1;
+        for (int64_t p = std::max<int64_t> (0, s - 2000); p < std::min<int64_t> (96000, s + 200); ++p)
+            if (std::fabs (o64.l[(size_t) p]) > 1e-9) { firstNonZero = p; break; }
+        // sin(0) = 0 at the onset sample itself, so the first audible sample is the next one
+        CHECK (firstNonZero == s + 1, "click starts at the planned sample");
+        CHECK (o64.l[(size_t) s] == 0.0 && o64.l[(size_t) s + 1] != 0.0 && o64.l[(size_t) s + 1] == o64.r[(size_t) s + 1], "click is centred");
+    }
+    { // silence between clicks (the last burst has ended 25 ms after its sample)
+        const int64_t gapStart = 24000 + 1300, gapEnd = 48000;
+        double peak = 0.0;
+        for (int64_t p = gapStart; p < gapEnd; ++p) peak = std::max (peak, (double) std::fabs (o64.l[(size_t) p]));
+        CHECK (peak == 0.0, "silent between clicks");
+    }
+    { // accent louder than a beat louder than a subdivision
+        auto peakAt = [&] (int64_t s) { double m = 0; for (int64_t p = s; p < s + 1200; ++p) m = std::max (m, (double) std::fabs (o64.l[(size_t) p])); return m; };
+        CHECK (peakAt (0) > peakAt (24000) && peakAt (24000) > peakAt (48000), "three levels");
+    }
+    { GraphSpec n; n.tracks = g.tracks; const Out o = run (128, n); double m = 0; for (double v : o.l) m = std::max (m, std::fabs (v)); CHECK (m == 0.0, "no clicks without a list"); }
+    { // locate into the middle of a burst plays its tail; clicks before the window do not leak
+        Engine e; e.setSampleRate (48000.0); Controller c (e);
+        CHECK (c.setGraph (g).empty(), "locate graph");
+        c.locate (24500);
+        c.play (0);
+        const Out o = renderAll (e, 200, 64);
+        double m = 0; for (double v : o.l) m = std::max (m, std::fabs (v));
+        CHECK (m > 0.0, "tail of the burst is heard after a locate");
+    }
+    { GraphSpec b = g; std::swap (b.clicks[1], b.clicks[2]); Engine e; e.setSampleRate (48000.0); Controller c (e); CHECK (! c.setGraph (b).empty(), "unsorted clicks refused"); }
+    { GraphSpec b = g; b.clicks[0].level = 3; Engine e; e.setSampleRate (48000.0); Controller c (e); CHECK (! c.setGraph (b).empty(), "bad click level refused"); }
+    { GraphSpec b = g; b.clickGain = 2.0f; Engine e; e.setSampleRate (48000.0); Controller c (e); CHECK (! c.setGraph (b).empty(), "bad click gain refused"); }
+}
+
+// ---- MX-4: project pan law ----
+static void testPanLaws()
+{
+    std::printf ("MX-4: pan law 0/-3/-4.5/-6 dB: endpoints, centre, interior, default bit-exact, live swap, bad law refused\n");
+    const double pi2 = 1.5707963267948966;
+    const float pans[] = { -1.0f, -0.5f, 0.0f, 0.25f, 1.0f };
+    auto reference = [&] (int law, double pan, double& l, double& r)
+    {
+        const double u = (pan + 1.0) * 0.5, cl = std::cos (u * pi2), cr = std::sin (u * pi2);
+        if (law == 0) { l = cl * std::sqrt (2.0); r = cr * std::sqrt (2.0); }
+        else if (law == 1) { l = cl; r = cr; }
+        else if (law == 2) { l = std::sqrt (cl * (1.0 - u)); r = std::sqrt (cr * u); }
+        else { l = 1.0 - u; r = u; }
+    };
+    for (int law = 0; law < 4; ++law)
+        for (float pan : pans)
+        {
+            GraphSpec g; g.panLaw = (uint8_t) law; g.tracks.push_back (track ("a", 1.0f, pan, { dc (0, 100000, 0.5f) }));
+            Engine e; e.setSampleRate (48000.0); Controller c (e);
+            CHECK (c.setGraph (g).empty(), "pan law graph");
+            c.play (0);
+            const Out o = renderAll (e, 2048, 128);
+            double rl = 0.0, rr = 0.0; reference (law, pan, rl, rr);
+            CHECK (std::fabs (o.l[2047] - 0.5 * rl) < 1e-6 && std::fabs (o.r[2047] - 0.5 * rr) < 1e-6, "pan law matches the reference");
+        }
+    { // centre levels in dB: 0, -3.01, -4.5, -6.02 (the -4.5 centre is exactly the geometric mean)
+        const double centreDb[] = { 0.0, -3.0103, -4.5154, -6.0206 };
+        for (int law = 0; law < 4; ++law)
+        {
+            float l = 0, r = 0; panGains (0.0f, l, r, (uint8_t) law);
+            CHECK (std::fabs (20.0 * std::log10 ((double) l) - centreDb[law]) < 0.01 && std::fabs (l - r) < 1e-6f, "centre level");
+        }
+    }
+    { // the default law is bit-exact with the pre-MX-4 formula
+        for (float pan : pans)
+        {
+            float l = 0, r = 0; panGains (pan, l, r);
+            const double a = ((double) pan + 1.0) * 0.78539816339744830962;
+            CHECK (l == (float) std::cos (a) && r == (float) std::sin (a), "default law unchanged");
+        }
+    }
+    { // a graph swap with another law while playing: the new law is in force afterwards (no stale gains)
+        GraphSpec g; g.tracks.push_back (track ("a", 1.0f, 0.0f, { dc (0, 400000, 0.5f) }));
+        Engine e; e.setSampleRate (48000.0); Controller c (e);
+        CHECK (c.setGraph (g).empty(), "law swap first graph");
+        c.play (0);
+        renderAll (e, 1024, 128);
+        g.panLaw = 3;
+        CHECK (c.setGraph (g).empty(), "law swap second graph");
+        const Out o = renderAll (e, 8192, 128);
+        CHECK (std::fabs (o.l[8191] - 0.25) < 1e-6 && std::fabs (o.r[8191] - 0.25) < 1e-6, "swapped law applies");
+    }
+    { GraphSpec g; g.panLaw = 4; Engine e; e.setSampleRate (48000.0); Controller c (e); CHECK (! c.setGraph (g).empty(), "unknown pan law refused"); }
+}
+
+// ---- MX-1 cp1: per-track post-fader peak and RMS match an offline reference ----
+static double dbOf (double v) { return v > 1.0e-9 ? 20.0 * std::log10 (v) : -180.0; }
+
+static void testTrackMeters()
+{
+    std::printf ("MX-1 cp1: per-track peak/RMS reports match the offline reference within 0.1 dB, any block size\n");
+    auto make = [] (bool withA, bool withB) {
+        GraphSpec g; g.master = 1.0f;
+        if (withB) { TrackSpec b = track ("b", 0.6f, 0.4f, { sine (0, 400000, 1700.0f, 0.3f) }); b.outTo = "g"; b.invert = true; g.tracks.push_back (b); }
+        if (withA) g.tracks.push_back (track ("a", 0.7f, -0.5f, { sine (0, 400000, 440.0f, 0.5f) }));
+        TrackSpec bus = track ("g", 1.0f, 0.0f, {}); g.tracks.push_back (bus);
+        return g;
+    };
+    const int frames = 48000;
+    // Reference: each track rendered alone, the level measured from the engine's output itself.
+    struct Ref { double pl, pr, rl, rr; };
+    auto reference = [&] (bool a, bool b) {
+        Engine e; e.setSampleRate (48000.0); Controller c (e);
+        CHECK (c.setGraph (make (a, b)).empty(), "reference graph");
+        c.play (0);
+        const Out o = renderAll (e, frames, 512);
+        Ref r { 0, 0, 0, 0 };
+        for (int i = 0; i < frames; ++i)
+        {
+            r.pl = std::max (r.pl, (double) std::fabs (o.l[(size_t) i])); r.pr = std::max (r.pr, (double) std::fabs (o.r[(size_t) i]));
+            r.rl += (double) o.l[(size_t) i] * o.l[(size_t) i]; r.rr += (double) o.r[(size_t) i] * o.r[(size_t) i];
+        }
+        r.rl = std::sqrt (r.rl / frames); r.rr = std::sqrt (r.rr / frames);
+        return r;
+    };
+    const Ref refA = reference (true, false), refB = reference (false, true);
+    for (int block : { 64, 480, 1024 })
+    {
+        Engine e; e.setSampleRate (48000.0); Controller c (e);
+        CHECK (c.setGraph (make (true, true)).empty(), "mixed graph");
+        CHECK (c.takeMeters().size() == 3, "one reading per track");
+        c.play (0);
+        std::map<std::string, MeterReading> got;
+        double sumL[3] = { 0, 0, 0 }; uint64_t fr[3] = { 0, 0, 0 };
+        const char* ids[3] = { "a", "b", "g" };
+        renderAll (e, frames, block, [&] (int f) {
+            if (f > 0 && (f / block) % 7 == 0) // drain at an irregular rate, as the 100 ms report does
+                for (auto& [id, r] : c.takeMeters())
+                {
+                    auto& m = got[id];
+                    m.peakL = std::max (m.peakL, r.peakL); m.peakR = std::max (m.peakR, r.peakR);
+                    for (int k = 0; k < 3; ++k) if (id == ids[k]) { sumL[k] += r.rmsL * r.rmsL * (double) r.frames; fr[k] += r.frames; }
+                }
+        });
+        for (auto& [id, r] : c.takeMeters())
+        {
+            auto& m = got[id];
+            m.peakL = std::max (m.peakL, r.peakL); m.peakR = std::max (m.peakR, r.peakR);
+            for (int k = 0; k < 3; ++k) if (id == ids[k]) { sumL[k] += r.rmsL * r.rmsL * (double) r.frames; fr[k] += r.frames; }
+        }
+        const double rmsA = std::sqrt (sumL[0] / (double) fr[0]), rmsB = std::sqrt (sumL[1] / (double) fr[1]), rmsG = std::sqrt (sumL[2] / (double) fr[2]);
+        std::printf ("  block %4d: a peakL %.2f dB (ref %.2f) rmsL %.2f dB (ref %.2f); b peakR %.2f dB (ref %.2f); bus rmsL %.2f dB (ref %.2f)\n",
+                     block, dbOf (got["a"].peakL), dbOf (refA.pl), dbOf (rmsA), dbOf (refA.rl), dbOf (got["b"].peakR), dbOf (refB.pr), dbOf (rmsG), dbOf (refB.rl));
+        CHECK (fr[0] == (uint64_t) frames && fr[1] == (uint64_t) frames, "every played frame is reported exactly once");
+        CHECK (std::fabs (dbOf (got["a"].peakL) - dbOf (refA.pl)) < 0.1 && std::fabs (dbOf (got["a"].peakR) - dbOf (refA.pr)) < 0.1, "plain track peak within 0.1 dB");
+        CHECK (std::fabs (dbOf (rmsA) - dbOf (refA.rl)) < 0.1, "plain track RMS within 0.1 dB");
+        CHECK (std::fabs (dbOf (got["b"].peakR) - dbOf (refB.pr)) < 0.1 && std::fabs (dbOf (got["b"].peakL) - dbOf (refB.pl)) < 0.1, "routed track peak within 0.1 dB");
+        CHECK (std::fabs (dbOf (rmsB) - dbOf (refB.rl)) < 0.1, "routed track RMS within 0.1 dB");
+        CHECK (std::fabs (dbOf (rmsG) - dbOf (refB.rl)) < 0.1 && std::fabs (dbOf (got["g"].peakL) - dbOf (refB.pl)) < 0.1, "group bus meters what it carries");
+        CHECK (e.slot (0).meterDrops.load() + e.slot (1).meterDrops.load() + e.slot (2).meterDrops.load() == 0, "no record dropped");
+    }
+    {
+        Engine e; e.setSampleRate (48000.0); Controller c (e);
+        CHECK (c.setGraph (make (true, false)).empty(), "idle graph");
+        renderAll (e, 4800, 256); // transport stopped
+        for (auto& [id, r] : c.takeMeters()) CHECK (r.frames == 0 && r.peakL == 0.0f, "stopped transport reports no audio");
+    }
+}
+
+// ---- MX-1b2 cp1: input trim sits before the inserts ----
+static void testInputTrim()
+{
+    std::printf ("MX-1b2 cp1: input trim is applied before the insert chain (within 0.1 dB), 0 dB is bit-exact\n");
+    using mmdsp::FxType;
+    const float amp = 0.05f, trimGain = 3.98107f; // +12 dB
+    auto compressor = [] {
+        InsertSpec s; s.type = (uint8_t) FxType::Compressor; s.mix = 1.0f;
+        mmdsp::defaultParams (FxType::Compressor, s.p.data()); s.p[0] = -30.0f; s.p[1] = 4.0f; // threshold -30 dB, ratio 4: clearly non-linear here
+        return s;
+    };
+    auto render = [&] (float srcAmp, float trim, int block, bool liveTrim) {
+        GraphSpec g; g.master = 1.0f;
+        TrackSpec t = track ("a", 1.0f, -0.3f, { sine (0, 96000, 440.0f, srcAmp) });
+        if (! liveTrim) t.trim = trim;
+        g.tracks.push_back (t);
+        Engine e; e.setSampleRate (48000.0); Controller c (e);
+        CHECK (c.setGraph (g).empty(), "trim graph");
+        CHECK (c.setInsert ("a", 0, compressor()).empty(), "compressor insert");
+        if (liveTrim) { ParamUpdate u; u.trim = trim; CHECK (c.setTrack ("a", u).empty(), "live trim accepted"); }
+        e.slot (0).snap.store (true);
+        c.play (0);
+        return renderAll (e, 48000, block);
+    };
+    auto peak = [] (const Out& o) { double p = 0; for (size_t i = 24000; i < o.l.size(); ++i) p = std::max (p, (double) std::fabs (o.l[i])); return p; };
+    for (int block : { 64, 480, 1024 })
+    {
+        const Out trimmed = render (amp, trimGain, block, false);      // quiet source, +12 dB trim, then the compressor
+        const Out prescaled = render (amp * trimGain, 1.0f, block, false); // loud source, no trim, then the same compressor
+        const Out postOnly = render (amp, 1.0f, block, false);          // no trim at all
+        const double a = dbOf (peak (trimmed)), b = dbOf (peak (prescaled)), c0 = dbOf (peak (postOnly));
+        std::printf ("  block %4d: trim-then-insert %.2f dB, pre-scaled source %.2f dB, untrimmed %.2f dB\n", block, a, b, c0);
+        CHECK (std::fabs (a - b) < 0.1, "trim acts before the inserts: same as scaling the source");
+        CHECK (std::fabs ((a - c0) - 12.0) > 0.5, "the compressor really is non-linear here (a post-insert gain would add exactly 12 dB)");
+        const Out live = render (amp, trimGain, block, true);
+        CHECK (std::fabs (dbOf (peak (live)) - a) < 0.1, "a live trim update reaches the same level");
+    }
+    {
+        const Out base = render (amp, 1.0f, 480, false);
+        const Out live = render (amp, 1.0f, 480, true);
+        CHECK (same (base, live), "trim 0 dB is bit-exact with no trim");
+    }
+    {
+        GraphSpec g; TrackSpec t = track ("a", 1.0f, 0.0f, {}); t.trim = 16.5f; g.tracks.push_back (t);
+        Engine e; e.setSampleRate (48000.0); Controller c (e);
+        CHECK (c.setGraph (g).size() > 0, "trim above +24 dB refused");
+    }
+}
+
 int main (int argc, char** argv)
 {
     if (argc >= 3 && std::string (argv[1]) == "soak") { soak (std::atoi (argv[2])); return 0; }
 #ifdef _WIN32
     timeBeginPeriod (1); // 1 ms sleeps for the paced threads in the stress tests
 #endif
+    std::setvbuf (stdout, nullptr, _IONBF, 0); // unbuffered: a crash still shows how far the run got
     testBlockIndependence();
     testSampleAccurate();
     testSwapContinuity();
@@ -620,7 +1201,18 @@ int main (int argc, char** argv)
     testClockSnap();
     testRouting();
     testRoutingOfflineParity();
+    testCompCrossfade();
     testRoutedInsertUpdates();
+    testDoubleSumming();
+    testDenormals();
+    testSmoothing();
+    testSwitchesClickFree();
+    testBadOutputGuard();
+    testNullTests();
+    testPanLaws();
+    testTrackMeters();
+    testInputTrim();
+    testMetronomeClicks();
     std::printf (gFailed == 0 ? "ALL PASSED\n" : "%d FAILED\n", gFailed);
     return gFailed == 0 ? 0 : 1;
 }

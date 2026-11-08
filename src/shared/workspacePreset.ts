@@ -132,11 +132,11 @@ const full = (display: PresetDisplay): PresetWindow['rel'] => ({ display, x: 0, 
 
 export const BUILTIN_PRESETS: readonly WorkspacePreset[] = [
   // Video / Montage Studio: the app's default layout (the Editing layout under the studio's own name).
-  { id: 'builtin-video-studio', name: 'Video Studio', mode: 'advanced', studio: 'video', layout: { sizes: { left: 420, right: 340, bottom: 170 }, hidden: { left: false, right: false, bottom: false } }, windows: [] },
+  { id: 'builtin-video-studio', name: 'Video Studio', mode: 'advanced', studio: 'video', layout: { sizes: { left: 300, right: 340, bottom: 360 }, hidden: { left: false, right: false, bottom: false } }, windows: [] },
   // DAW presets (1.6.5 and later): registered now, offered only once the flag is on. Their panels arrive with the DAW.
   { id: 'builtin-music-studio', name: 'Music Studio', mode: 'advanced', studio: 'music', requires: 'musicStudio', layout: { sizes: { left: 300, right: 340, bottom: 320 }, hidden: { left: false, right: false, bottom: false } }, windows: [] },
   { id: 'builtin-combined-production', name: 'Combined Production', mode: 'advanced', studio: 'combined', requires: 'musicStudio', layout: { sizes: { left: 380, right: 340, bottom: 280 }, hidden: { left: false, right: false, bottom: false } }, windows: [] },
-  { id: 'builtin-editing', name: 'Editing', mode: 'advanced', layout: { sizes: { left: 420, right: 340, bottom: 170 }, hidden: { left: false, right: false, bottom: false } }, windows: [] },
+  { id: 'builtin-editing', name: 'Editing', mode: 'advanced', layout: { sizes: { left: 300, right: 340, bottom: 360 }, hidden: { left: false, right: false, bottom: false } }, windows: [] },
   {
     id: 'builtin-dual',
     name: 'Dual monitor',
@@ -146,6 +146,10 @@ export const BUILTIN_PRESETS: readonly WorkspacePreset[] = [
   },
   { id: 'builtin-media', name: 'Media organisation', mode: 'advanced', layout: { sizes: { left: 640 }, hidden: { left: false, right: true, bottom: true } }, windows: [] },
   { id: 'builtin-ai', name: 'AI editing', mode: 'advanced', layout: { sizes: { right: 520, bottom: 170 }, hidden: { left: false, right: false, bottom: false } }, windows: [], assistant: true },
+  // Task layouts (UX-video-efficiency-b cp4): only panel sizes, visibility and which Properties sections are open (most used first).
+  { id: 'builtin-trim', name: 'Trim', mode: 'advanced', layout: { sizes: { left: 300, right: 300, bottom: 360 }, hidden: { left: false, right: true, bottom: false }, sections: { clips: true, lengths: true, effects: false, sound: false } }, windows: [] },
+  { id: 'builtin-effects-colour', name: 'Effects and colour', mode: 'advanced', layout: { sizes: { left: 300, right: 480, bottom: 170 }, hidden: { left: false, right: false, bottom: false }, sections: { effects: true, layers: true, text: false, clips: false } }, windows: [] },
+  { id: 'builtin-review', name: 'Review', mode: 'advanced', layout: { sizes: { bottom: 120 }, hidden: { left: true, right: true, bottom: false } }, windows: [] },
   { id: 'builtin-audio', name: 'Audio mixing', mode: 'advanced', layout: { sizes: { bottom: 300 }, hidden: { left: true, right: false, bottom: false } }, windows: [], mixer: true }
 ]
 

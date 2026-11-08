@@ -109,6 +109,7 @@ test('keyboard: the media grid and Inspector are reachable (tab stops, roles, ar
   assert.ok(/itemKey\(e, a, h\)/.test(lib) && /'Enter'/.test(lib) && /' '/.test(lib), 'Enter opens, Space selects')
   assert.ok(/ArrowRight/.test(lib) && /ArrowDown/.test(lib), 'Library grid handles arrow keys')
   const insp = src('components/InspectorShell.tsx')
-  assert.ok(/role=["']tab(list)?["']/.test(insp), 'Inspector tabs have tab roles')
-  assert.ok(/aria-selected/.test(insp), 'Inspector tabs expose selection')
+  // The category strip is the library Tabs (role=tablist/tab, aria-selected, roving arrow keys; asserted in uiLibrary.test.ts).
+  assert.ok(/<Tabs\b/.test(insp) && /from '\.\.\/ui'/.test(insp), 'Inspector tabs use the library Tabs')
+  assert.ok(/role=["']tab["']/.test(src('ui/Tabs.tsx')) && /aria-selected/.test(src('ui/Tabs.tsx')), 'Tabs expose tab roles and selection')
 })

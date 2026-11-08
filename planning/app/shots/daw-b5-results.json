@@ -1,0 +1,38 @@
+[
+ {
+  "name": "fresh instance",
+  "pass": true,
+  "detail": [
+   "Finish later",
+   "Continue"
+  ]
+ },
+ {
+  "name": "saved with a music section",
+  "pass": true,
+  "detail": "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-h1\\work-20261105002254\\daw-b5.montage.json"
+ },
+ {
+  "name": "file holds the section byte-for-byte, kinds derived",
+  "pass": true,
+  "detail": {
+   "kinds": [
+    "video",
+    "music"
+   ],
+   "same": true
+  }
+ },
+ {
+  "name": "reopened project carries the section unchanged (missing media does not crash)",
+  "pass": true,
+  "detail": {
+   "tracks": 1
+  }
+ },
+ {
+  "name": "second save leaves the section identical",
+  "pass": true,
+  "detail": {}
+ }
+]

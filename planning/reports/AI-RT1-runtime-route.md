@@ -1,0 +1,1 @@
+See planning/REPORT.md at the time of writing: Result done. Runtime ort-web-1.22.0 pinned and loaded in plain node; 1 WASM thread only (multi-thread fails: Node fetch cannot read file: URLs); ~167 ms/image, ~117 ms first text embedding; no screenshots (no app-window surface yet); runtime pin needs human review before release. Commit 4f53e39.

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { validateRecStatus, validateTransportState, type RecStatusReport } from '../../../../shared/audioProtocol'
 import { canArm, latencyIndicator, newMeter, updateMeter, type MeterState } from '../../../../shared/music/recording'
 import { startRecording, stopRecording } from '../../store/musicRecord'
+import { Button } from '../../ui'
 import { LevelMeter } from './Strip'
 
 /**
@@ -151,29 +152,29 @@ export function RecordInputs(): React.JSX.Element | null {
               <span data-testid="rec-meter" data-peak={t.peak.toFixed(4)} data-clipped={t.clipped}>
                 <LevelMeter kind="peak" db={m ? (t.peak > 0 ? 20 * Math.log10(t.peak) : -Infinity) : -Infinity} hold={m?.holdDb ?? -Infinity} label={`Input ${i + 1}`} vertical />
               </span>
-              <button
-                type="button"
-                className={`mu-toggle${t.armed ? ' on' : ''}`}
+              <Button
+                className="mu-toggle t-arm"
+                selected={t.armed}
+                tone="danger"
                 data-testid="rec-arm"
-                aria-pressed={t.armed}
                 aria-label={`Arm input ${i + 1}`}
                 title={check.ok ? 'Arm' : (check.reason ?? 'Cannot arm')}
                 disabled={!check.ok}
                 onClick={async () => take(await window.api.audio.rec.track(i, { armed: !t.armed }))}
               >
                 R
-              </button>
-              <button
-                type="button"
-                className={`mu-toggle${t.monitor === 'software' ? ' on' : ''}`}
+              </Button>
+              <Button
+                className="mu-toggle t-solo"
+                selected={t.monitor === 'software'}
+                tone="ok"
                 data-testid="rec-monitor"
-                aria-pressed={t.monitor === 'software'}
                 aria-label={`Monitor input ${i + 1}`}
                 title="Monitor this input through the output (software)"
                 onClick={async () => take(await window.api.audio.rec.track(i, { monitor: t.monitor === 'software' ? 'off' : 'software' }))}
               >
                 M
-              </button>
+              </Button>
               {t.clipped ? (
                 <output className="mu-toggle on" data-testid="rec-clip" title="Clipping detected in this take">
                   CLIP

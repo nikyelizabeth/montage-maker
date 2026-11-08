@@ -2,7 +2,11 @@ import { HdrSample } from './HdrSample'
 import { TransportBar } from './TransportBar'
 import { registerCommands } from '../store/commands'
 import { stepRate } from '../../../shared/transport'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { readMusic } from '../../../shared/music/model'
+import { TempoMap } from '../../../shared/music/timebase'
+import { counterBars } from '../../../shared/music/arrangementView'
 import type { Project } from '../../../shared/types'
 import { activePreview, setActivePreview } from '../preview/active'
 import { effectiveScale, fitScale, stageSize, stepZoomSnap, type Size } from '../preview/fit'
@@ -38,7 +42,19 @@ function timecode(t: number, fps: number): string {
   return `${hh ? `${hh}:${p(mm)}` : mm}:${p(ss)}.${p(f)}`
 }
 
-const typing = (el: EventTarget | null): boolean => {
+/** hh:mm:ss:ff for the Mirage counter (board: TIMECODE 01:02:58:07). */
+export function counterTimecode(t: number, fps: number): string {
+  const frames = Math.floor(Math.max(0, t) * fps + 1e-6)
+  const rate = Math.max(1, Math.round(fps))
+  const f = frames % rate
+  const s = Math.floor(frames / rate)
+  const p = (n: number): string => String(n).padStart(2, '0')
+  return `${p(Math.floor(s / 3600))}:${p(Math.floor((s % 3600) / 60))}:${p(s % 60)}:${p(f)}`
+}
+
+/** In Advanced the tools float over the picture (position: absolute), so they take no row height. */
+const toolsInFlow = (w: HTMLElement): boolean => !w.closest('.advanced')
+const typing =(el: EventTarget | null): boolean => {
   const e = el as HTMLElement | null
   return !!e && (e.tagName === 'INPUT' || e.tagName === 'TEXTAREA' || e.tagName === 'SELECT' || e.isContentEditable)
 }
@@ -48,6 +64,13 @@ export function PreviewPlayer({ project, projectKey, focus, onFocus, onPanelSett
   const wrap = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const engine = useRef<PreviewEngine | null>(null)
+  // Bar counter: the music section's tempo map, only when the project has music clips.
+  const tempoMap = useMemo(() => {
+    const r = readMusic(project.music)
+    const s = r.status === 'ok' ? r.section : null
+    if (!s || s.tracks.reduce((n, t) => n + (t.clips?.length ?? 0), 0) + (s.midi?.clips.length ?? 0) === 0) return null
+    return new TempoMap({ tempo: s.tempoMap, sig: s.timeSigMap }, s.sampleRate)
+  }, [project.music])
   const [choice, setChoice] = useState<QualityChoice>(() => loadChoice(QUALITY_KEY, 'half'))
   const [st, setSt] = useState<PreviewState | null>(null)
   const [scrub, setScrub] = useState<number | null>(null)
@@ -102,10 +125,10 @@ export function PreviewPlayer({ project, projectKey, focus, onFocus, onPanelSett
     while (scroller && !/(auto|scroll)/.test(getComputedStyle(scroller).overflowY)) scroller = scroller.parentElement
     const measure = (): void => {
       const own = focus || document.fullscreenElement === w
-      const barH = (bar.current?.offsetHeight ?? 32) + (focus || document.fullscreenElement === w ? 0 : (tools.current?.offsetHeight ?? 0) + 6) + 6
+      const barH = (bar.current?.offsetHeight ?? 32) + (focus || document.fullscreenElement === w ? 0 : toolsInFlow(w) ? (tools.current?.offsetHeight ?? 0) + 6 : 0) + 6
       const area = own
         ? { w: v.offsetWidth, h: v.offsetHeight }
-        : { w: w.clientWidth, h: Math.max(80, (scroller ? scroller.clientHeight : window.innerHeight) - barH - 40) }
+        : { w: w.clientWidth, h: Math.max(80, (scroller ? scroller.clientHeight : window.innerHeight) - barH - (toolsInFlow(w) ? 40 : 14)) }
       setAvail((a) => (a && a.w === area.w && a.h === area.h ? a : area))
     }
     measure()
@@ -251,6 +274,33 @@ export function PreviewPlayer({ project, projectKey, focus, onFocus, onPanelSett
   const fps = s?.fps ?? project.render.fps
   const time = scrub ?? s?.time ?? 0
   const duration = s?.duration ?? 0
+  // Combined Studio: the studio bar offers a slot (Header) that takes the transport buttons and counters; elsewhere they stay in this row.
+  const [slot, setSlot] = useState<HTMLElement | null>(null)
+  useLayoutEffect(() => {
+    const el = document.querySelector<HTMLElement>('[data-testid="studio-transport-slot"]')
+    if (el !== slot) setSlot(el)
+  })
+  const transportButtons = <TransportBar engine={engine.current} playing={!!s?.playing} rate={s?.rate ?? 1} dir={s?.dir} skipped={s?.skipped} disabled={!project.media.length} />
+  const counters = (
+    <>
+      <span className="timecode" aria-live="off" aria-label={`Timecode ${timecode(time, fps)} of ${timecode(duration, fps)}`}>
+        <span className="counter-label" aria-hidden="true">TIMECODE</span>
+        <span className="counter-value" aria-hidden="true">{counterTimecode(time, fps)}</span>
+        <span className="counter-total" aria-hidden="true">/ {timecode(duration, fps)}</span>
+      </span>
+      {/* BAR | BEAT | TICK from the project's tempo map, only when the project has music (never invented). */}
+      {tempoMap &&
+        (() => {
+          const b = counterBars(time * tempoMap.sr, tempoMap)
+          return (
+            <span className="timecode bar-counter" data-testid="bar-counter" aria-label={`Bar ${b.bar}, beat ${b.beat}, tick ${b.tick}`}>
+              <span className="counter-label" aria-hidden="true">BAR | BEAT | TICK</span>
+              <span className="counter-value" aria-hidden="true">{b.bar} | {b.beat} | {b.tick}</span>
+            </span>
+          )
+        })()}
+    </>
+  )
   const [note, setNote] = useState('')
   /** Capture the composition at the playhead; saving writes a PNG, otherwise it is held for use as a thumbnail. */
   const capture = async (save: boolean): Promise<void> => {
@@ -398,8 +448,9 @@ export function PreviewPlayer({ project, projectKey, focus, onFocus, onPanelSett
         )}
       </div>
       </div>
-      <div className="transport" role="group" aria-label="Playback" ref={bar}>
-        <TransportBar engine={engine.current} playing={!!s?.playing} rate={s?.rate ?? 1} dir={s?.dir} skipped={s?.skipped} disabled={!project.media.length} />
+      <div className={'transport' + (slot ? ' transport-docked' : '')} role="group" aria-label="Playback" ref={bar}>
+        {!slot && transportButtons}
+        {slot && createPortal(<>{transportButtons}{counters}</>, slot)}
         <input
           className="scrubber"
           type="range"
@@ -419,9 +470,7 @@ export function PreviewPlayer({ project, projectKey, focus, onFocus, onPanelSett
           onKeyUp={() => setScrub(null)}
           onBlur={() => setScrub(null)}
         />
-        <span className="timecode" aria-live="off">
-          {timecode(time, fps)} / {timecode(duration, fps)}
-        </span>
+        {!slot && counters}
         <select
           aria-label="Preview quality"
           title="Quality of the preview only. Auto lowers it while playback drops frames. The export always uses the original files at full quality."
@@ -443,6 +492,7 @@ export function PreviewPlayer({ project, projectKey, focus, onFocus, onPanelSett
             Proxy
           </span>
         )}
+        <span className="preview-corner" role="group" aria-label="Zoom, capture and view">
         <span className="zoom-ctl" role="group" aria-label="Zoom">
           <button className="icon-btn" aria-label="Zoom out" title="Zoom the preview out (-). View only; the export is unaffected." onClick={() => zoomTo(stepZoomSnap(shown, -1, fit))}>
             −
@@ -497,6 +547,7 @@ export function PreviewPlayer({ project, projectKey, focus, onFocus, onPanelSett
         >
           ⛶
         </button>
+        </span>
       </div>
       {panels.card}
       {preparing && (

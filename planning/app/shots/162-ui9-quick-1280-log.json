@@ -1,0 +1,130 @@
+[
+ [
+  "empty",
+  {
+   "states": [],
+   "visiblePanes": []
+  }
+ ],
+ [
+  "step1",
+  {
+   "current": "1 Add media",
+   "states": [
+    "done:1 Add media",
+    "todo:2 Layout and timing",
+    "todo:3 Music and style",
+    "todo:4 Preview",
+    "todo:5 Export"
+   ],
+   "visiblePanes": [
+    "1",
+    "2"
+   ]
+  }
+ ],
+ [
+  "mode-switch-project-identical",
+  {
+   "identical": true,
+   "bytes": 3749
+  }
+ ],
+ [
+  "step2",
+  {
+   "current": "2 Layout and timing",
+   "states": [
+    "done:✓ Add media",
+    "done:2 Layout and timing",
+    "todo:3 Music and style",
+    "todo:4 Preview",
+    "todo:5 Export"
+   ],
+   "visiblePanes": [
+    "1",
+    "2"
+   ]
+  }
+ ],
+ [
+  "look-click",
+  {
+   "before": 448,
+   "confirm": "Side by side would replace settings you chose:\n\nLayout: original grid → 2 × 1\nPhoto length: 2 s → 3 s\nKeep my settings\nApply this look"
+  }
+ ],
+ [
+  "kept",
+  {
+   "still": true,
+   "render": 448
+  }
+ ],
+ [
+  "applied",
+  {
+   "status": "Side by side applied. Undo",
+   "template": "{\"kind\":\"grid\",\"cols\":2,\"rows\":1}"
+  }
+ ],
+ [
+  "undone",
+  {}
+ ],
+ [
+  "step3",
+  {
+   "current": "3 Music and style",
+   "states": [
+    "done:✓ Add media",
+    "done:✓ Layout and timing",
+    "done:3 Music and style",
+    "todo:4 Preview",
+    "todo:5 Export"
+   ],
+   "visiblePanes": [
+    "3"
+   ]
+  }
+ ],
+ [
+  "step4",
+  {
+   "current": "4 Preview",
+   "states": [
+    "done:✓ Add media",
+    "done:✓ Layout and timing",
+    "done:✓ Music and style",
+    "done:4 Preview",
+    "todo:5 Export"
+   ],
+   "visiblePanes": [
+    "4"
+   ]
+  }
+ ],
+ [
+  "step5",
+  {
+   "current": "5 Export",
+   "states": [
+    "done:✓ Add media",
+    "done:✓ Layout and timing",
+    "done:✓ Music and style",
+    "done:✓ Preview",
+    "todo:5 Export"
+   ],
+   "visiblePanes": [
+    "5"
+   ]
+  }
+ ],
+ [
+  "export",
+  {
+   "started": true,
+   "status": "done"
+  }
+ ]
+]

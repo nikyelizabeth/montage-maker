@@ -1,0 +1,121 @@
+[
+ {
+  "name": "silent install of A (1.5.98-preview.1)",
+  "pass": true
+ },
+ {
+  "name": "A starts (installed build)",
+  "pass": true
+ },
+ {
+  "name": "first-run setup",
+  "pass": true
+ },
+ {
+  "name": "long project opened",
+  "pass": true,
+  "detail": {
+   "item": true,
+   "exportEnabled": true,
+   "media": 8
+  }
+ },
+ {
+  "name": "long export started",
+  "pass": true,
+  "detail": {
+   "started": true,
+   "status": "running"
+  }
+ },
+ {
+  "name": "export is running",
+  "pass": true,
+  "detail": {
+   "status": "running",
+   "progress": null,
+   "name": "Montage video"
+  }
+ },
+ {
+  "name": "update offered",
+  "pass": true,
+  "detail": {
+   "state": "available",
+   "version": "1.5.99-preview.1",
+   "date": "2026-11-03T12:00:00.000Z",
+   "notes": "Test release 1.5.99-preview.1 (installed-update check). Nothing here is real."
+  }
+ },
+ {
+  "name": "about dialog opens",
+  "pass": true
+ },
+ {
+  "name": "downloaded and verified while the export runs",
+  "pass": true,
+  "detail": "Version 1.5.99-preview.1 is downloaded and verified. Restart to install it."
+ },
+ {
+  "name": "About dialog tells what Restart & Install Now does",
+  "pass": true,
+  "detail": "Montage Maker will close, install the update and reopen."
+ },
+ {
+  "name": "export still running at the install click (the point of the long project)",
+  "pass": true,
+  "detail": {
+   "status": "running",
+   "progress": null,
+   "name": "Montage video"
+  }
+ },
+ {
+  "name": "Restart & Install Now refused: \"Not restarting yet\" + the running job listed",
+  "pass": true,
+  "detail": "Not restarting yet\n\nThe update is downloaded and will wait. You can install it later from About and updates, or when you close Montage Maker.\n\nA job is running (an export, conversion or enhancement). Wait for it to finish, or pause or cancel it, then try again.\nInstall Later"
+ },
+ {
+  "name": "still on A, app still open",
+  "pass": true
+ },
+ {
+  "name": "export kept running after the refusal",
+  "pass": true,
+  "detail": {
+   "status": "running",
+   "progress": null,
+   "name": "Montage video"
+  }
+ },
+ {
+  "name": "export finished",
+  "pass": true,
+  "detail": {
+   "status": "done",
+   "progress": null,
+   "name": "Montage video"
+  }
+ },
+ {
+  "name": "install allowed after the export: app closed to install",
+  "pass": true
+ },
+ {
+  "name": "installer relaunched the app by itself",
+  "pass": true
+ },
+ {
+  "name": "app is now 1.5.99-preview.1",
+  "pass": true,
+  "detail": "1.5.99-preview.1"
+ },
+ {
+  "name": "project file untouched/readable",
+  "pass": true
+ },
+ {
+  "name": "cleanup: uninstalled",
+  "pass": true
+ }
+]

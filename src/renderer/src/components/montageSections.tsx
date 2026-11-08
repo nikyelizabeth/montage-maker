@@ -180,7 +180,7 @@ export function montageSections(ctx: MontageCtx, advanced = false): Record<strin
       body: (
         <>
           {ctx.preview}
-          <Summary timeline={timeline} settings={s} itemCount={p.media.length} />
+          <Summary timeline={timeline} settings={s} itemCount={p.media.length} compact={advanced} />
         </>
       ),
       open: { quick: true, advanced: true }

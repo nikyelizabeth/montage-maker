@@ -1,10 +1,15 @@
 import { current, castDraft } from 'immer'
-import { applyMusicCommand, commandLabel, type MusicCommand } from '../../../shared/music/model'
+import { applyMusicCommand, commandLabel, type MusicClip, type MusicCommand } from '../../../shared/music/model'
 import type { Project } from '../../../shared/types'
 import * as store from './project'
+import { musicSelection } from './musicSelection'
+import { musicPlayhead } from './musicTransport'
 import { readMusic } from '../../../shared/music/model'
 import { editPianoNotes, type NoteEdit } from '../../../shared/music/pianoRoll'
 import type { MidiClip } from '../../../shared/music/midi'
+import { transformMidiCommand, type Transform } from '../../../shared/music/noteTransforms'
+import { arpeggioMidiCommand, insertChordMidiCommand, progressionMidiCommand, scaleLockMidiCommand, type ArpPattern, type ScaleName } from '../../../shared/music/scales'
+import { CompError, picksWithNewPick, type FadeCurve } from '../../../shared/music/comping'
 import { editMidiControls, type ControlEdit } from '../../../shared/music/midiControllers'
 
 /**
@@ -29,9 +34,98 @@ export function musicCommand(cmd: MusicCommand, opts: { coalesce?: string } = {}
   return refused
 }
 
+/**
+ * Picks a take for a timeline range of a track's comp as one `setComp` step (undo name "Set comp"). Returns null on
+ * success or the refusal text (unknown take, empty/outside range, bad fade); a refusal changes nothing.
+ */
+export function pickTakeCommand(trackId: string, takeId: string, start: number, end: number, fade?: { length: number; curve: FadeCurve }): string | null {
+  const r = readMusic(store.getState().project.music)
+  if (r.status !== 'ok') return 'the music section cannot be edited'
+  const old = (r.section.comps ?? []).find((c) => c.trackId === trackId)
+  const fadeLength = fade?.length ?? old?.fadeLength ?? 0
+  try {
+    const picks = picksWithNewPick(r.section.takes ?? [], old, { takeId, start, end }, fadeLength)
+    return musicCommand({ op: 'setComp', trackId, id: old?.id ?? `comp-${trackId}`, picks, fadeLength, fadeCurve: fade?.curve ?? old?.fadeCurve ?? 'linear' })
+  } catch (e) {
+    if (e instanceof CompError) return e.message
+    throw e
+  }
+}
+
+/** A fresh id for a clip made by Split or Duplicate (the model refuses an id that already exists). */
+export const newClipId = (): string => crypto.randomUUID()
+
+/*
+ * DAW-CARRY-3b: the clip edits of the Music Inspector, one MusicCommand each (one undo step, labelled by commandLabel). Pure: the
+ * caller decides what to run. Units: samples on the timeline and in the source, dB for gain. The model validates the values and
+ * refuses (returns a reason through musicCommand) a split point outside the clip, bad fades, or a locked/unsupported track.
+ */
+/** Split the clip at a timeline sample (the playhead). The right part gets `newId`. */
+export const splitClipCommand = (clip: MusicClip, at: number, newId: string): MusicCommand => ({ op: 'splitClip', id: clip.id, at, newId })
+/** Copy the clip right after itself on the same track (the copy shares the source). */
+export const duplicateClipCommand = (clip: MusicClip, newId: string): MusicCommand => ({ op: 'duplicateClip', id: clip.id, newId, start: clip.start + clip.length })
+/** Change where in the source the clip starts (slip edit; the length and timeline position stay). */
+export const slipClipCommand = (clip: MusicClip, sourceStart: number): MusicCommand => ({ op: 'slipClip', id: clip.id, sourceStart })
+export const clipGainCommand = (clip: MusicClip, gainDb: number): MusicCommand => ({ op: 'setClipGain', id: clip.id, gainDb })
+export const clipFadesCommand = (clip: MusicClip, fadeIn: number, fadeOut: number): MusicCommand => ({ op: 'setClipFades', id: clip.id, fadeIn, fadeOut })
+/** One envelope gesture = one command (undo name "Edit clip gain envelope"); null points remove the envelope. */
+export const clipEnvelopeCommand = (clip: MusicClip, points: Array<{ at: number; db: number }> | null): MusicCommand => ({ op: 'setClipEnvelope', id: clip.id, points })
+/** True when a timeline sample lies strictly inside the clip (the only place Split at playhead can cut it). */
+export const playheadInsideClip = (clip: MusicClip, at: number): boolean => at > clip.start && at < clip.start + clip.length
+
+export type ClipEditAction = 'split' | 'duplicate' | 'clearEnvelope'
+/**
+ * The arrangement's key for a clip edit (pure, no DOM): S splits at the playhead, Mod+D duplicates. Shift and Alt are not part of
+ * either key, so Shift+S and Alt+Mod+D fall through to whatever else owns them.
+ */
+export function clipEditKeyAction(e: { key: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean; shiftKey: boolean }): ClipEditAction | null {
+  if (e.altKey || e.shiftKey) return null
+  const k = e.key.toLowerCase()
+  if (k === 's' && !e.ctrlKey && !e.metaKey) return 'split'
+  if (k === 'd' && (e.ctrlKey || e.metaKey)) return 'duplicate'
+  return null
+}
+
+/**
+ * Runs a clip edit on the one selected audio clip, reading the live selection, playhead and document (the Arrangement key and the
+ * Command Search entry share it). Returns the reason when nothing ran, else null.
+ */
+export function runClipEdit(action: ClipEditAction): string | null {
+  const live = readMusic(store.getState().project.music)
+  if (live.status !== 'ok') return 'The music section is not available.'
+  const sel = musicSelection()
+  const clip = sel.clips.length === 1 ? live.section.tracks.flatMap((t) => t.clips ?? []).find((c) => c.id === sel.clips[0]) : undefined
+  if (!clip) return 'Select one audio clip first.'
+  if (action === 'duplicate') return musicCommand(duplicateClipCommand(clip, newClipId()))
+  if (action === 'clearEnvelope') return clip.gainEnv ? musicCommand(clipEnvelopeCommand(clip, null)) : 'This clip has no gain envelope.'
+  const at = musicPlayhead()
+  if (!playheadInsideClip(clip, at)) return 'Move the playhead inside the clip to split it.'
+  return musicCommand(splitClipCommand(clip, at, newClipId()))
+}
+
 /** Full-clip snapshots must never replace edits from a newer document/selection result. */
 export function pianoCommand(clip: MidiClip, edit: NoteEdit, expectedSerial: number): string | null {
   return currentMidiClipCommand(clip, expectedSerial, () => editPianoNotes(clip, edit))
+}
+/** DAW-D6b: apply a quantize/humanize/swing/groove transform as one undoable batch (same stale-clip guard as piano edits). */
+export function transformCommand(clip: MidiClip, t: Transform, ids: readonly string[] | undefined, expectedSerial: number): string | null {
+  return currentMidiClipCommand(clip, expectedSerial, () => transformMidiCommand(clip, t, ids))
+}
+/** DAW-D7: scale lock (fold selected or all notes to a key/scale) as one undoable batch. */
+export function scaleLockCommand(clip: MidiClip, root: number, scale: ScaleName, ids: readonly string[] | undefined, expectedSerial: number): string | null {
+  return currentMidiClipCommand(clip, expectedSerial, () => scaleLockMidiCommand(clip, root, scale, ids))
+}
+/** DAW-D7: insert a chord (pitches at one start/length) as one undoable batch. */
+export function insertChordCommand(clip: MidiClip, pitches: readonly number[], at: { tick: number; duration: number; idPrefix: string }, expectedSerial: number): string | null {
+  return currentMidiClipCommand(clip, expectedSerial, () => insertChordMidiCommand(clip, pitches, at))
+}
+/** DAW-D7b: insert an arpeggio of the given pitches as one undoable batch (same stale-clip guard). */
+export function arpeggioCommand(clip: MidiClip, pitches: readonly number[], at: { tick: number; idPrefix: string; pattern: ArpPattern; stepTicks: number; gatePercent: number; octaves: number; steps: number }, expectedSerial: number): string | null {
+  return currentMidiClipCommand(clip, expectedSerial, () => arpeggioMidiCommand(clip, pitches, at))
+}
+/** DAW-D7b: insert a diatonic chord progression (scale degrees) as one undoable batch. */
+export function progressionCommand(clip: MidiClip, root: number, scale: ScaleName, degrees: readonly number[], at: { tick: number; chordTicks: number; idPrefix: string; inversion: number; voicing: 'close' | 'open' | 'drop2' }, expectedSerial: number): string | null {
+  return currentMidiClipCommand(clip, expectedSerial, () => progressionMidiCommand(clip, root, scale, degrees, at))
 }
 export function midiControlCommand(clip: MidiClip, edit: ControlEdit, expectedSerial: number): string | null {
   return currentMidiClipCommand(clip, expectedSerial, () => editMidiControls(clip, edit))

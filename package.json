@@ -1,6 +1,6 @@
 {
   "name": "montage-maker",
-  "version": "1.6.7",
+  "version": "1.6.8",
   "description": "Desktop app for making compilation/montage videos from photos, gifs, videos and music",
   "main": "out/main/index.js",
   "scripts": {
@@ -9,14 +9,23 @@
     "start": "electron-vite preview",
     "typecheck": "tsc --noEmit",
     "check:tokens": "node scripts/check-no-tokens.mjs out package.json",
-    "test": "node --import ./test/ts-hooks.mjs --test --test-timeout=60000 --test-concurrency=8 test/*.test.ts",
+    "test": "node --import ./test/ts-hooks.mjs --test --test-timeout=60000 --test-concurrency=8 test/*.test.ts test/*.test.tsx test/ui/*.test.ts",
+    "design:check": "node scripts/design-check.mjs",
+    "qa:ui": "node scripts/qa-ui/run.mjs",
     "test:changed": "node scripts/test-changed.mjs",
     "drill:crash": "node --import ./test/ts-hooks.mjs scripts/drill/run.ts",
     "drill:restore": "node --import ./test/ts-hooks.mjs --test test/restoreDrill.test.ts",
-    "help:shot": "node scripts/copy-help-shot.mjs",
+    "harness:shot": "node planning/app/checks/daw-mixer-polish.mjs",
+    "ui:inventory": "node --import ./test/ts-hooks.mjs scripts/ui-audit/inventory.ts",
+    "ui:tokens": "node --import ./test/ts-hooks.mjs scripts/ui-tokens.ts",
+    "ui:audit": "node --import ./test/ts-hooks.mjs scripts/ui-audit/audit.ts",
+    "fixture:demo": "node --import ./test/ts-hooks.mjs scripts/fixture-demo.mjs",
+    "fidelity:compose": "node scripts/compose-fidelity.mjs",
+    "help:shot":"node scripts/copy-help-shot.mjs",
+    "icons:build": "node scripts/make-icons.mjs",
     "build:native": "node scripts/build-native.mjs",
     "test:repeat": "node scripts/repeat-test.mjs",
-    "test:native":"node --import ./test/ts-hooks.mjs --test --test-timeout=60000 test/native/audioServiceNative.test.ts test/native/audioEngineNative.test.ts test/native/audioServiceV2.test.ts test/native/audioClipNative.test.ts test/native/audioPlaybackNative.test.ts test/native/audioBusyProtectedNative.test.ts",
+    "test:native": "node --import ./test/ts-hooks.mjs --test --test-timeout=60000 test/native/audioServiceNative.test.ts test/native/audioEngineNative.test.ts test/native/audioServiceV2.test.ts test/native/audioClipNative.test.ts test/native/audioPlaybackNative.test.ts test/native/audioBusyProtectedNative.test.ts test/native/audioBufferSizesNative.test.ts",
     "test:rt": "native\\audio-service\\build\\Release\\mm-rt-test.exe",
     "soak:rt": "native\\audio-service\\build\\Release\\mm-rt-test.exe soak 60",
     "dist": "node scripts/dist.mjs dev",
@@ -26,12 +35,13 @@
     "docs:map:check": "node scripts/docs-map.mjs --check",
     "audit:release": "node scripts/audit-release.mjs",
     "sbom": "node scripts/sbom.mjs",
-    "bench:budgets":"node scripts/bench-budgets.mjs",
+    "bench:budgets": "node scripts/bench-budgets.mjs",
     "bench:distsize": "node scripts/bench/dist-size.mjs",
-    "bench:coldstart":"node scripts/bench/coldstart.mjs",
+    "bench:coldstart": "node scripts/bench/coldstart.mjs",
     "deps:outdated": "npm outdated --json || exit 0",
     "health:metrics": "node scripts/health/metrics.mjs",
     "health:check": "node scripts/health/check.mjs",
+    "health:update": "node scripts/health/check.mjs --update",
     "docs:copy-instrument-shots": "node -e \"const f=require('fs');const s='planning/app/shots/codex-instrument-';const d='docs/help/music/images/';f.copyFileSync(s+'picker-1280x800.png',d+'instrument-picker.png');f.copyFileSync(s+'bounce-1280x800.png',d+'instrument-bounce.png')\"",
     "verify:dev": "node scripts/verify-dev-env.mjs"
   },
@@ -46,6 +56,7 @@
       "package.json"
     ],
     "win": {
+      "icon": "build/icon.ico",
       "target": [
         "nsis",
         "zip"
@@ -57,7 +68,21 @@
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,
       "deleteAppDataOnUninstall": false,
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "installerHeaderIcon": "build/icon.ico",
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Montage Maker",
       "artifactName": "Montage-Maker-Setup-${version}.${ext}"
+    },
+    "mac": {
+      "icon": "build/icon.png",
+      "category": "public.app-category.video"
+    },
+    "linux": {
+      "icon": "build/icon.png",
+      "category": "AudioVideo"
     },
     "publish": [
       {
@@ -85,6 +110,10 @@
   "license": "ISC",
   "type": "commonjs",
   "dependencies": {
+    "@fontsource/courier-prime": "^5.3.0",
+    "@fontsource/inter": "^5.3.0",
+    "@fontsource/share-tech-mono": "^5.3.0",
+    "@fontsource/space-grotesk": "^5.3.0",
     "electron-updater": "^6.8.11",
     "ffmpeg-static": "^5.3.0",
     "ffprobe-static": "^3.1.0",
@@ -94,17 +123,20 @@
     "sharp": "^0.35.5"
   },
   "devDependencies": {
+    "@babel/parser": "7.29.12",
+    "@types/jsdom": "^30.0.0",
     "@types/node": "^26.6.6",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.2.1",
+    "axe-core": "^4.14.0",
     "electron": "^45.2.3",
     "electron-builder": "^26.18.0",
     "electron-vite": "^6.0.0",
+    "jsdom": "^31.0.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "typescript": "^7.0.2",
-    "vite": "^8.3.6",
-    "@babel/parser": "7.29.12"
+    "vite": "^8.3.6"
   }
 }

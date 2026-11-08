@@ -273,7 +273,7 @@ export function ActivityTab({ state, auth, run }: ExtraProps): React.JSX.Element
       <p className="muted">Security events from the last 90 days (up to 1,000). Stored encrypted; no PINs, passwords, file names or project names are ever written here.</p>
       {error && <div className="lock-error">{error}</div>}
       {entries && (
-        <ul className="security-log" style={{ maxHeight: 260, overflow: 'auto', margin: 0, padding: '0 0 0 1em', fontSize: 13 }}>
+        <ul className="security-log" style={{ maxHeight: 260, overflow: 'auto', margin: 0, padding: '0 0 0 1em', fontSize: 'var(--font-md)' }}>
           {entries.length === 0 && <li>Nothing recorded yet.</li>}
           {entries.map((e, i) => (
             <li key={i}>

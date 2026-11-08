@@ -1,0 +1,5 @@
+const wait = (ms) => new Promise((r) => setTimeout(r, ms))
+;[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Library')?.click()
+await wait(1500)
+const t = document.body.innerText.replace(/\s+/g, ' ')
+return t.slice(t.indexOf('select all (')).slice(0, 700)

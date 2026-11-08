@@ -10,6 +10,7 @@ import {
   fpsChoices,
   initialSetup,
   libraryPlan,
+  MAKE_CHOICES,
   SETUP_STEPS,
   STARTUP_LABELS,
   setupChanges,
@@ -17,6 +18,7 @@ import {
   ZOOMS,
   type FolderCheck,
   type LibrarySetup,
+  type MakeChoice,
   type MotionPref,
   type SetupDraft,
   type SetupLibraryState,
@@ -28,9 +30,19 @@ import { Benchmark } from './PerformanceDialog'
 import { TOOLTIP_DELAYS } from '../../../shared/help'
 import { errText, ProtectSetupDialog } from './ProtectionDialogs'
 import { SecurityDialog } from './SecurityDialog'
+import { Dialog } from '../ui/Dialog'
+import { BrandLockup } from './BrandMark'
+import { LoginWatermark } from './LoginParts'
+import { Button } from '../ui'
 import { ResolutionPicker } from './ResolutionPicker'
 import { formatBytes } from './StorageDialog'
 import { DisplayNameInput } from './HomePage'
+import { cleanAppearance, ACCENTS, ACCENT_COLORS, ACCENT_LABEL, THEME_LABEL, THEME_MODES, SKIN_SURFACES, themePreviewSkins, type AccentName } from '../../../shared/appearance'
+import { STUDIO_ACCENT } from '../../../shared/workspaceMode'
+import { resolvedTheme } from '../appearance'
+import { Icon } from './icons'
+import { Popover } from '../ui/Popup'
+import { FLAGS } from '../../../shared/startup'
 import { cleanDisplayName, displayNameProblem } from '../../../shared/profile'
 
 interface Props {
@@ -205,12 +217,14 @@ export function SetupWizard({ settings, security, onPatch, onClose, onNotice, on
     for (const k of ['output', 'convert', 'split', 'projects']) fns[k] = (b: boolean) => setBlocked((m) => (m[k] === b ? m : { ...m, [k]: b }))
     return fns
   }, [])
-  const stepBlocked = SETUP_STEPS[step].id === 'folders' && Object.values(blocked).some(Boolean)
+  const stepBlocked = SETUP_STEPS[step].id === 'quick' && Object.values(blocked).some(Boolean)
+  const [makes, setMakes] = useState<MakeChoice[]>(['video'])
+  const makeChoices = MAKE_CHOICES.filter((c) => c.id === 'video' || FLAGS.musicStudio)
 
   const save = (patch: Partial<SetupState>): void => onPatch({ setup: { ...saved, status: 'started', step, draft, ...patch } })
   /** The name is required on the first page; it is saved straight away (not with Apply), so it is kept if setup stops. */
   const nameOk = async (): Promise<boolean> => {
-    if (SETUP_STEPS[step].id !== 'welcome') return true
+    if (SETUP_STEPS[step].id !== 'profile') return true
     setNameTried(true)
     if (displayNameProblem(name)) return false
     if (cleanDisplayName(name) === profileName) return true
@@ -225,7 +239,7 @@ export function SetupWizard({ settings, security, onPatch, onClose, onNotice, on
   }
   const later = (): void => {
     // A usable name typed so far is kept; otherwise the app asks for it after setup closes.
-    if (SETUP_STEPS[step].id === 'welcome' && !displayNameProblem(name) && cleanDisplayName(name) !== profileName) void onSaveName(name)
+    if (SETUP_STEPS[step].id === 'profile' && !displayNameProblem(name) && cleanDisplayName(name) !== profileName) void onSaveName(name)
     save({})
     onClose()
   }
@@ -311,27 +325,80 @@ export function SetupWizard({ settings, security, onPatch, onClose, onNotice, on
   const id = SETUP_STEPS[step].id
   const last = step === SETUP_STEPS.length - 1
 
-  return (
-    <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && phase === 'edit' && !security2 && later()}>
-      <div className="modal setup-wizard" role="dialog" aria-modal="true" aria-labelledby="setup-title">
-        <h2 id="setup-title">{phase === 'done' ? 'Setup finished' : 'Set up Montage Mirage'}</h2>
-        {phase !== 'done' && (
-          <ol className="setup-steps" aria-label="Steps">
-            {SETUP_STEPS.map((s, i) => (
-              <li key={s.id} className={i === step ? 'active' : i < step ? 'past' : ''} aria-current={i === step ? 'step' : undefined}>
-                <button
-                  className="link small"
-                  disabled={phase !== 'edit' || stepBlocked}
-                  title={phase !== 'edit' ? 'Not available while setup is applying' : stepBlocked ? 'Choose usable folders first' : 'Goes to this step. Choices made so far are kept.'}
-                  onClick={() => go(i)}
-                >
-                  {s.label}
-                </button>
-              </li>
-            ))}
-          </ol>
+  const wizardActions =
+    phase === 'done' ? (
+      <Button
+        kind="primary"
+        onClick={() => {
+          onClose()
+          if (draft.openTutorial) onOpenTutorial?.()
+        }}
+        autoFocus
+      >
+        Close
+      </Button>
+    ) : (
+      <>
+        <span className="spacer" />
+        {step > 0 && (
+          <Button disabled={phase !== 'edit'} onClick={() => go(step - 1)}>
+            Back
+          </Button>
         )}
+        {last ? (
+          <Button
+            kind="primary"
+            disabled={phase !== 'edit'}
+            title={phase !== 'edit' ? 'Applying your choices…' : 'Saves the choices listed and does the Library steps shown. No files are imported, copied or moved.'}
+            onClick={() => void apply()}
+          >
+            {phase === 'applying' ? 'Applying…' : 'Finish → Hub'}
+          </Button>
+        ) : (
+          <Button kind="primary" disabled={phase !== 'edit' || stepBlocked} title={stepBlocked ? 'Choose usable folders first' : 'Next step. Nothing changes until you finish on the last step.'} onClick={() => void go(step + 1)}>
+            Continue
+          </Button>
+        )}
+      </>
+    )
 
+  return (
+    <>
+      <div
+        className="onb-screen"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="onb-title"
+        onKeyDown={(e) => {
+          if (e.key === 'Escape' && phase === 'edit' && !security2) later()
+        }}
+      >
+        <LoginWatermark />
+        <div className="onb-card">
+        <h1 id="onb-title" className="sr-only">
+          {phase === 'done' ? 'Setup finished' : 'Set up Montage Mirage'}
+        </h1>
+        {phase === 'edit' && step > 0 && (
+          <button className="link small onb-skip" title="Closes setup and discards these choices; nothing is changed. Setup stays in Settings → Setup…." onClick={skip}>
+            Skip
+          </button>
+        )}
+        {phase !== 'done' && step === 0 && (
+          <div className="onb-hero">
+            <div className="onb-hero-brand" role="img" aria-label="Montage Mirage">
+              <BrandLockup size={72} variant="stacked" />
+            </div>
+            <p className="onb-tagline">Video, music, live, image and documents in one project.</p>
+            <div className="onb-hero-actions">
+              <Button kind="primary" disabled={phase !== 'edit'} autoFocus onClick={() => void go(1)}>
+                Get started
+              </Button>
+              <Button disabled={phase !== 'edit'} title="Closes setup and discards these choices; nothing is changed. Setup stays in Settings → Setup…." onClick={skip}>
+                Skip setup
+              </Button>
+            </div>
+          </div>
+        )}
         <div className="setup-body">
           {phase === 'done' && (
             <>
@@ -344,23 +411,135 @@ export function SetupWizard({ settings, security, onPatch, onClose, onNotice, on
             </>
           )}
 
-          {phase !== 'done' && id === 'welcome' && (
-            <>
-              <DisplayNameInput value={name} onChange={setName} autoFocus showProblem={nameTried} />
-              <p>
+          {phase !== 'done' && id === 'quick' && <p className="onb-step-title">Quick setup</p>}
+          {phase !== 'done' && id === 'look' && <p className="onb-step-title">Pick your look</p>}
+          {phase !== 'done' && id === 'profile' && <p className="onb-step-title">Create your profile</p>}
+
+          {phase !== 'done' && id === 'quick' && (
+            <details className="onb-adv" data-testid="setup-adv-startmode">
+              <summary>Advanced: Quick and Advanced Mode, which to start in</summary>
+              <p className="small">
                 Montage Mirage has two ways to work. <strong>Quick Mode</strong> makes a montage in a few steps: add media, pick a layout and length, export. <strong>Advanced Mode</strong>{' '}
                 adds the timeline, scenes, effects, text and overlays. You can switch at any time with the buttons at the top.
               </p>
               <StartMode value={draft.startMode} onChange={(v) => set({ startMode: v })} />
               <p className="muted small">
-                Setup only changes settings. It doesn't import, copy, encrypt or move any files unless a step says so, and nothing changes until you click Apply on the last step. Skip
-                any step; every choice can be changed later in Settings.
+                Setup only changes settings. It doesn't import, copy, encrypt or move any files unless a step says so, and nothing changes until you finish on the last step. Skip any
+                step; every choice can be changed later in Settings.
               </p>
-            </>
+            </details>
           )}
 
-          {phase !== 'done' && id === 'folders' && (
-            <>
+          {phase !== 'done' && id === 'make' && (
+            <fieldset className="setup-choices onb-cards" data-testid="setup-make">
+              <legend>What do you want to make? Pick any.</legend>
+              {makeChoices.map((c) => (
+                <label key={c.id} className={`check onb-card-choice${makes.includes(c.id) ? ' on' : ''}`}>
+                  <input
+                    type="checkbox"
+                    checked={makes.includes(c.id)}
+                    onChange={(e) => setMakes((m) => (e.target.checked ? [...m, c.id] : m.length > 1 ? m.filter((x) => x !== c.id) : m))}
+                  />
+                  <span
+                    className="onb-tile-icon"
+                    aria-hidden="true"
+                    style={{ background: `linear-gradient(135deg, ${STUDIO_ACCENT[c.id].from}, ${STUDIO_ACCENT[c.id].to})` }}>
+                    <Icon name={c.id} size={20} />
+                  </span>
+                  <span className="onb-tile-text">
+                    <strong>{c.label}</strong>
+                    <span className="muted small">{c.help}</span>
+                  </span>
+                  <span className="onb-tile-check" aria-hidden="true">
+                    ✓
+                  </span>
+                </label>
+              ))}
+              <p className="muted small onb-cards-note">You can add or hide studios anytime.</p>
+            </fieldset>
+          )}
+
+          {phase !== 'done' && id === 'profile' && (
+            <div className="onb-profile" data-testid="setup-profile">
+              <div className="onb-profile-form">
+                <DisplayNameInput value={name} onChange={setName} autoFocus showProblem={nameTried} />
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={draft.protectNewProjects}
+                    title="When you create a project, you’re asked whether to give it its own password. Existing projects aren’t changed."
+                    onChange={(e) => set({ protectNewProjects: e.target.checked })}
+                  />
+                  Offer a password for each new project
+                </label>
+              </div>
+              <div className="onb-profile-info-col">
+                <div className="onb-info-card">
+                  <strong>Encrypted on this device</strong>
+                  <span className="muted small">
+                    App lock: {security.mode === 'off' ? 'no lock' : security.mode === 'pin' ? 'PIN' : 'password'}.{' '}
+                    <button className="link small" title="Opens the app lock settings. Changes made there take effect straight away, separately from Finish." onClick={() => setSecurity2(true)}>
+                      {security.mode === 'off' ? 'Protect with a PIN or password' : 'Change the app lock'}
+                    </button>
+                  </span>
+                </div>
+                <div className="onb-info-card">
+                  <strong>Private Browsing</strong>
+                  <span className="muted small">Separate from project passwords; stays as it is unless you set it up.</span>
+                </div>
+                <Popover label="More about profile and privacy" trigger="?">
+                  <p className="small">
+                    App lock hides the app behind a PIN or password. Private Browsing and project passwords are separate: they stay as they are unless you set them up yourself.
+                  </p>
+                </Popover>
+              </div>
+            </div>
+          )}
+
+          {phase !== 'done' && id === 'quick' && (
+            <ul className="setup-quick" data-testid="setup-quick">
+              {makes.includes('video') || makes.includes('combined') ? (
+                <li>
+                  <strong>Video</strong>
+                  <span className="muted small">
+                    {' '}
+                    {EXPORT_FORMATS.find((f) => f.id === draft.format)?.label}, {draft.fps} fps, {QUALITY_LABELS[draft.quality]}. Exports go to {draft.outputDir}.
+                  </span>{' '}
+                  <button
+                    className="link small"
+                    title="Opens the export folder and format settings below"
+                    onClick={() => {
+                      const d = document.querySelector<HTMLDetailsElement>('[data-testid="setup-adv-folders"]')
+                      if (d) {
+                        d.open = true
+                        d.scrollIntoView({ block: 'nearest' })
+                      }
+                    }}>
+                    Change
+                  </button>
+                </li>
+              ) : null}
+              {FLAGS.musicStudio && (makes.includes('music') || makes.includes('combined')) && (
+                <li>
+                  <strong>Music</strong>
+                  <span className="muted small"> The audio device is chosen in the Music studio (Audio device setup) the first time you open it.</span>
+                </li>
+              )}
+              <li>
+                <strong>Computer use</strong>
+                <span className="muted small"> {MODE_LABELS[draft.perfMode === 'custom' ? 'balanced' : draft.perfMode].label} (see Performance below).</span>
+              </li>
+              <li>
+                <button className="link small" onClick={() => void go(SETUP_STEPS.length - 1)} title="Uses everything as it is and goes to the last step">
+                  Skip all
+                </button>
+              </li>
+            </ul>
+          )}
+
+          {phase !== 'done' && id === 'quick' && (
+            <details className="onb-adv" data-testid="setup-adv-folders">
+              <summary>Folders: exports, conversions, projects, Library, favourites</summary>
               <FolderRow
                 label="Finished exports"
                 value={draft.outputDir}
@@ -455,11 +634,12 @@ export function SetupWizard({ settings, security, onPatch, onClose, onNotice, on
                   </div>
                 ))}
               </div>
-            </>
+            </details>
           )}
 
-          {phase !== 'done' && id === 'protection' && (
-            <>
+          {phase !== 'done' && id === 'profile' && (
+            <details className="onb-adv" data-testid="setup-adv-protection">
+              <summary>Advanced: Library protection, project passwords, auto-lock</summary>
               <div className="setup-explain small">
                 <p>
                   <strong>App lock</strong> hides the app behind a PIN or password. It can also encrypt the app's own files (settings, autosave, saved lists). It doesn't encrypt your media
@@ -534,11 +714,12 @@ export function SetupWizard({ settings, security, onPatch, onClose, onNotice, on
               <p className="muted small">
                 Setup never turns on erasing data after wrong passwords and doesn't change retry limits. Those stay in Settings → Security → Protection.
               </p>
-            </>
+            </details>
           )}
 
-          {phase !== 'done' && id === 'performance' && (
-            <>
+          {phase !== 'done' && id === 'quick' && (
+            <details className="onb-adv" data-testid="setup-adv-performance">
+              <summary>Performance and background preparation</summary>
               <HardwareAndBenchmark quality={draft.quality} />
               <fieldset className="setup-choices">
                 <legend>How much of the computer jobs may use</legend>
@@ -565,11 +746,12 @@ export function SetupWizard({ settings, security, onPatch, onClose, onNotice, on
                 ))}
               </fieldset>
               <p className="muted small">Prepared files are kept in the cache; Settings → Storage and cache shows how much space they use and can clear them.</p>
-            </>
+            </details>
           )}
 
-          {phase !== 'done' && id === 'outputs' && (
-            <>
+          {phase !== 'done' && id === 'quick' && (
+            <details className="onb-adv" data-testid="setup-adv-outputs">
+              <summary>Video defaults: format, size, frame rate, quality</summary>
               <label className="field">
                 <span>Video format</span>
                 <select value={draft.format} title="Starting video format for new projects and the Export dialog. Each export can still change it." onChange={(e) => set({ format: e.target.value as ExportFormatId })}>
@@ -622,12 +804,84 @@ export function SetupWizard({ settings, security, onPatch, onClose, onNotice, on
                 Exports go to {draft.outputDir} (Folders step). These are the starting settings for new projects and the Export dialog; every export can still change them. The open
                 project and existing projects keep their own settings.
               </p>
-            </>
+            </details>
           )}
 
-          {phase !== 'done' && id === 'interface' && (
-            <>
-              <StartMode value={draft.startMode} onChange={(v) => set({ startMode: v })} />
+          {phase !== 'done' && id === 'look' && (
+            <div data-testid="setup-look" className="onb-look">
+              {(() => {
+                const ap = cleanAppearance(settings.ui.appearance)
+                const setAp = (patch: Partial<typeof ap>): void => onPatch({ ui: { ...settings.ui, appearance: { ...ap, ...patch } } })
+                const base = resolvedTheme()
+                return (
+                  <>
+                    <span className="theme-previews" role="radiogroup" aria-label="Theme" data-testid="theme-previews">
+                      {THEME_MODES.map((m) => (
+                        <button
+                          key={m}
+                          type="button"
+                          role="radio"
+                          aria-checked={ap.theme === m}
+                          data-theme-preview={m}
+                          className={`theme-preview${ap.theme === m ? ' on' : ''}`}
+                          title={THEME_LABEL[m]}
+                          onClick={() => setAp({ theme: m })}>
+                          <span className="theme-preview-swatch">
+                            {themePreviewSkins(m).map((s) => (
+                              <span key={s} className="theme-preview-half" style={{ background: SKIN_SURFACES[s].bg, borderColor: SKIN_SURFACES[s].border }}>
+                                <span className="theme-preview-panel" style={{ background: SKIN_SURFACES[s].panel, borderColor: SKIN_SURFACES[s].border }}>
+                                  <span style={{ background: SKIN_SURFACES[s].text }} />
+                                  <span style={{ background: SKIN_SURFACES[s].muted }} />
+                                </span>
+                              </span>
+                            ))}
+                          </span>
+                          <span className="theme-preview-name">{THEME_LABEL[m]}</span>
+                        </button>
+                      ))}
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={!!ap.highContrast}
+                        data-testid="setup-high-contrast"
+                        className={`theme-preview${ap.highContrast ? ' on' : ''}`}
+                        title="High contrast: stronger surfaces and borders. Applies on top of the theme."
+                        onClick={() => setAp({ highContrast: ap.highContrast ? undefined : true })}>
+                        <span className="theme-preview-swatch onb-hc-swatch" aria-hidden="true" />
+                        <span className="theme-preview-name">High contrast</span>
+                      </button>
+                    </span>
+                    <span className="accent-swatches" role="radiogroup" aria-label="Accent colour" data-testid="accent-swatches">
+                      {ACCENTS.map((n: AccentName) => {
+                        const on = !ap.custom && ap.accent === n
+                        return (
+                          <button
+                            key={n}
+                            type="button"
+                            role="radio"
+                            aria-checked={on}
+                            aria-label={ACCENT_LABEL[n]}
+                            data-accent={n}
+                            className={`accent-swatch${on ? ' on' : ''}`}
+                            style={{ background: ACCENT_COLORS[base][n].accent }}
+                            title={ACCENT_LABEL[n]}
+                            onClick={() => {
+                              const { custom: _c, ...rest } = ap
+                              onPatch({ ui: { ...settings.ui, appearance: { ...rest, accent: n } } })
+                            }}
+                          />
+                        )
+                      })}
+                    </span>
+                  </>
+                )
+              })()}
+            </div>
+          )}
+
+          {phase !== 'done' && id === 'look' && (
+            <details className="onb-adv">
+              <summary>Advanced: window, scale, motion, tooltips, tutorial</summary>
               <label className="field">
                 <span>When Montage Mirage starts, the window opens</span>
                 <select
@@ -680,11 +934,15 @@ export function SetupWizard({ settings, security, onPatch, onClose, onNotice, on
                 Open the Tutorial when setup is done
                 <span className="muted small"> — topics for every part of the app and short tours of the page you're on. It's always on the Tutorial button at the top.</span>
               </label>
-            </>
+            </details>
           )}
 
-          {phase !== 'done' && id === 'summary' && (
+          {phase !== 'done' && id === 'land' && (
             <>
+              <p>
+                <strong>{cleanDisplayName(name) || profileName || 'You'}</strong>, after Finish you land in the Hub, ready to make{' '}
+                {makes.map((m) => MAKE_CHOICES.find((c) => c.id === m)?.label.toLowerCase()).join(', ')}.
+              </p>
               <h3>Changes</h3>
               {changes.length ? (
                 <ul className="setup-summary">
@@ -723,65 +981,23 @@ export function SetupWizard({ settings, security, onPatch, onClose, onNotice, on
           )}
           {error && <p className="warn">{error}</p>}
         </div>
-
-        <div className="modal-actions row">
-          {phase === 'done' ? (
-            <button
-              className="primary"
-              onClick={() => {
-                onClose()
-                if (draft.openTutorial) onOpenTutorial?.()
-              }}
-              autoFocus
-            >
-              Close
-            </button>
-          ) : (
-            <>
-              {step > 0 && (
-                <button disabled={phase !== 'edit'} onClick={() => go(step - 1)}>
-                  Back
-                </button>
-              )}
-              {last ? (
+        {phase !== 'done' && (
+          <ol className="setup-steps onb-dots" aria-label="Steps">
+            {SETUP_STEPS.map((s, i) => (
+              <li key={s.id} className={i === step ? 'active' : i < step ? 'past' : ''} aria-current={i === step ? 'step' : undefined}>
                 <button
-                  className="primary"
-                  disabled={phase !== 'edit'}
-                  title={phase !== 'edit' ? 'Applying your choices…' : 'Saves the choices listed and does the Library steps shown. No files are imported, copied or moved.'}
-                  onClick={() => void apply()}
+                  className="link small"
+                  disabled={phase !== 'edit' || stepBlocked}
+                  title={phase !== 'edit' ? 'Not available while setup is applying' : stepBlocked ? 'Choose usable folders first' : `${s.label}. Goes to this step; choices made so far are kept.`}
+                  onClick={() => go(i)}
                 >
-                  {phase === 'applying' ? 'Applying…' : 'Apply'}
+                  <span className="sr-only">{s.label}</span>
                 </button>
-              ) : (
-                <button className="primary" disabled={phase !== 'edit' || stepBlocked} title={stepBlocked ? 'Choose usable folders first' : 'Next step. Nothing changes until you click Apply on the last step.'} onClick={() => void go(step + 1)}>
-                  Next
-                </button>
-              )}
-              {step === 0 && !changes.length && (
-                <button
-                  disabled={phase !== 'edit'}
-                  title="Keep the defaults; setup is in Settings → Setup… whenever you want it"
-                  onClick={async () => {
-                    if (!(await nameOk())) return
-                    onPatch({ setup: { ...saved, status: 'done', step: 0, draft: undefined, finishedAt: new Date().toISOString() } })
-                    onNotice('Using the default settings. Setup is in Settings → Setup… whenever you want it.')
-                    onClose()
-                  }}
-                >
-                  Use the defaults
-                </button>
-              )}
-              <span className="spacer" />
-              <button className="link small" disabled={phase !== 'edit'} title="Close; setup continues here next time" onClick={later}>
-                Finish later
-              </button>
-              {step > 0 && (
-                <button className="link small" disabled={phase !== 'edit'} title="Closes setup and discards these choices; nothing is changed. Setup stays in Settings → Setup…." onClick={skip}>
-                  Skip setup
-                </button>
-              )}
-            </>
-          )}
+              </li>
+            ))}
+          </ol>
+        )}
+        {(step > 0 || phase === 'done') && <div className="onb-actions">{wizardActions}</div>}
         </div>
       </div>
       {security2 && (
@@ -792,16 +1008,26 @@ export function SetupWizard({ settings, security, onPatch, onClose, onNotice, on
           onClose={() => setSecurity2(false)}
         />
       )}
-    </div>
+    </>
   )
 }
 
 /** Shown once to people who used the app before setup existed. */
 export function SetupIntro({ onSetup, onDismiss }: { onSetup: () => void; onDismiss: () => void }): React.JSX.Element {
   return (
-    <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && onDismiss()}>
-      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="intro-title">
-        <h2 id="intro-title">What's new</h2>
+    <Dialog
+      title="What's new"
+      onClose={onDismiss}
+      actions={
+        <>
+          <button onClick={onDismiss}>Not now</button>
+          <button className="primary" onClick={onSetup} autoFocus>
+            Open setup
+          </button>
+        </>
+      }
+    >
+      <>
         <ul>
           <li>
             <strong>Library</strong>: keep media for reuse in any project, with folders, collections, favourites and background preparation.
@@ -819,14 +1045,8 @@ export function SetupIntro({ onSetup, onDismiss }: { onSetup: () => void; onDism
         <p className="muted small">
           Nothing has changed in your projects, folders or settings. A short setup can go through folders, protection, performance and defaults; nothing changes until you apply it.
         </p>
-        <div className="modal-actions row">
-          <button className="primary" onClick={onSetup} autoFocus>
-            Open setup
-          </button>
-          <button onClick={onDismiss}>Not now</button>
-        </div>
         <p className="muted small">Setup is always in Settings → Setup….</p>
-      </div>
-    </div>
+      </>
+    </Dialog>
   )
 }

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { AUTO_LOCK_MINUTES, isProtectedPath, PROTECTION_STATE_LABEL, type LibrarySnapshot, type ProtectedArea } from '../../../shared/library'
+import { Dialog } from '../ui'
 import { InfoTip } from './InfoTip'
 
 export const MIN = 8
@@ -9,9 +10,17 @@ export const errText = (err: unknown): string => ((err as Error)?.message ?? Str
 export function RecoveryKeyShown({ title, value, onDone }: { title: string; value: string; onDone: () => void }): React.JSX.Element {
   const [saved, setSaved] = useState<string | null>(null)
   return (
-    <div className="modal-backdrop">
-      <div className="modal" role="alertdialog" aria-modal="true" aria-labelledby="prot-key-title">
-        <h2 id="prot-key-title">{title}</h2>
+    <Dialog
+      title={title}
+      onClose={onDone}
+      dismissible={false}
+      actions={
+        <button className="primary" title="Closes this. The key can't be shown again; you can only replace it with a new one" onClick={onDone}>
+          I've saved it
+        </button>
+      }
+    >
+      <>
         <div className="recovery-key">
           <code>{value}</code>
           <p className="hint">This is the only time the key is shown. Save it somewhere safe that isn't this computer only (a password manager, a file elsewhere, or printed).</p>
@@ -34,13 +43,8 @@ export function RecoveryKeyShown({ title, value, onDone }: { title: string; valu
           </div>
           {saved && <p className="hint">{saved}</p>}
         </div>
-        <div className="modal-actions row">
-          <button className="primary" title="Closes this. The key can't be shown again; you can only replace it with a new one" onClick={onDone}>
-            I've saved it
-          </button>
-        </div>
-      </div>
-    </div>
+      </>
+    </Dialog>
   )
 }
 
@@ -61,9 +65,41 @@ export function ProtectSetupDialog({ onDone, onCancel }: { onDone: () => void; o
   if (key) return <RecoveryKeyShown title="Save the recovery key for protected folders" value={key} onDone={onDone} />
 
   return (
-    <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && !busy && onCancel()}>
-      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="prot-setup-title">
-        <h2 id="prot-setup-title">Set up protected folders</h2>
+    <Dialog
+      title="Set up protected folders"
+      onClose={onCancel}
+      dismissible={!busy}
+      actions={
+        <>
+          <button
+            className="primary"
+            disabled={!!problem || busy}
+            title={busy ? 'Setting up…' : problem ?? 'Sets the shared password. Nothing already in the Library is moved or encrypted'}
+            onClick={async () => {
+              setBusy(true)
+              setError(null)
+              try {
+                const r = await window.api.library.protectSetup(pw, recovery)
+                setPw('')
+                setAgain('')
+                if (r.recoveryKey) setKey(r.recoveryKey)
+                else onDone()
+              } catch (err) {
+                setError((err as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, ''))
+              } finally {
+                setBusy(false)
+              }
+            }}
+          >
+            {busy ? 'Setting up…' : 'Set password'}
+          </button>
+          <button onClick={onCancel} disabled={busy}>
+            Cancel
+          </button>
+        </>
+      }
+    >
+      <>
         <p>
           Protected folders keep encrypted copies of what you import into them. One password opens all of them. While they're locked, their names, files, thumbnails and details
           can't be read, and the Library shows them only as “Protected folder”.
@@ -112,35 +148,8 @@ export function ProtectSetupDialog({ onDone, onCancel }: { onDone: () => void; o
         )}
         {error && <p className="warn">{error}</p>}
         {(pw || again) && problem && <p className="muted small">{problem}</p>}
-        <div className="modal-actions row">
-          <button
-            className="primary"
-            disabled={!!problem || busy}
-            title={busy ? 'Setting up…' : problem ?? 'Sets the shared password. Nothing already in the Library is moved or encrypted'}
-            onClick={async () => {
-              setBusy(true)
-              setError(null)
-              try {
-                const r = await window.api.library.protectSetup(pw, recovery)
-                setPw('')
-                setAgain('')
-                if (r.recoveryKey) setKey(r.recoveryKey)
-                else onDone()
-              } catch (err) {
-                setError((err as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, ''))
-              } finally {
-                setBusy(false)
-              }
-            }}
-          >
-            {busy ? 'Setting up…' : 'Set password'}
-          </button>
-          <button onClick={onCancel} disabled={busy}>
-            Cancel
-          </button>
-        </div>
-      </div>
-    </div>
+      </>
+    </Dialog>
   )
 }
 
@@ -174,18 +183,52 @@ export function ProtectUnlockDialog({ area, onDone, onCancel }: { area: Protecte
   }
   const recoverProblem = !rk.trim() ? 'Enter the recovery key.' : next.length < MIN ? `Use at least ${MIN} characters for the new password.` : next !== again ? 'The two new passwords are different.' : null
   return (
-    <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && !busy && onCancel()}>
+    <Dialog
+      title={mode === 'password' ? `Unlock ${areaTitle(area)}` : 'Set a new password with the recovery key'}
+      onClose={onCancel}
+      dismissible={!busy}
+      actions={
+        <>
+          <button
+            type="submit"
+            form="prot-unlock-form"
+            className="primary"
+            disabled={busy || (mode === 'password' ? !pw : !!recoverProblem)}
+            title={
+              busy
+                ? 'Checking…'
+                : mode === 'password'
+                  ? !pw
+                    ? 'Type the password first'
+                    : 'Opens the contents until they are locked again'
+                  : recoverProblem ?? 'Sets the new password and unlocks; the recovery key keeps working'
+            }
+          >
+            {busy ? 'Checking…' : mode === 'password' ? 'Unlock' : 'Set password and unlock'}
+          </button>
+          {hasRecovery && (
+            <button
+              type="button"
+              className="link"
+              title={mode === 'password' ? 'Use the recovery key to set a new password' : 'Go back to unlocking with the password'}
+              onClick={() => setMode(mode === 'password' ? 'recover' : 'password')}
+            >
+              {mode === 'password' ? 'Forgot the password?' : 'Use the password'}
+            </button>
+          )}
+          <button type="button" onClick={onCancel} disabled={busy}>
+            Cancel
+          </button>
+        </>
+      }
+    >
       <form
-        className="modal"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="prot-unlock-title"
+        id="prot-unlock-form"
         onSubmit={(e) => {
           e.preventDefault()
           if (!busy && (mode === 'password' ? pw : !recoverProblem)) void submit()
         }}
       >
-        <h2 id="prot-unlock-title">{mode === 'password' ? `Unlock ${areaTitle(area)}` : 'Set a new password with the recovery key'}</h2>
         {area.kind === 'separate' && mode === 'password' && <p className="muted small">This folder has its own password; the shared password doesn't open it.</p>}
         {mode === 'password' ? (
           <label className="field">
@@ -230,39 +273,8 @@ export function ProtectUnlockDialog({ area, onDone, onCancel }: { area: Protecte
           </>
         )}
         {error && <p className="warn">{error}</p>}
-        <div className="modal-actions row">
-          <button
-            type="submit"
-            className="primary"
-            disabled={busy || (mode === 'password' ? !pw : !!recoverProblem)}
-            title={
-              busy
-                ? 'Checking…'
-                : mode === 'password'
-                  ? !pw
-                    ? 'Type the password first'
-                    : 'Opens the contents until they are locked again'
-                  : recoverProblem ?? 'Sets the new password and unlocks; the recovery key keeps working'
-            }
-          >
-            {busy ? 'Checking…' : mode === 'password' ? 'Unlock' : 'Set password and unlock'}
-          </button>
-          {hasRecovery && (
-            <button
-              type="button"
-              className="link"
-              title={mode === 'password' ? 'Use the recovery key to set a new password' : 'Go back to unlocking with the password'}
-              onClick={() => setMode(mode === 'password' ? 'recover' : 'password')}
-            >
-              {mode === 'password' ? 'Forgot the password?' : 'Use the password'}
-            </button>
-          )}
-          <button type="button" onClick={onCancel} disabled={busy}>
-            Cancel
-          </button>
-        </div>
       </form>
-    </div>
+    </Dialog>
   )
 }
 
@@ -275,12 +287,29 @@ export function ChangePasswordDialog({ area, name, onDone, onCancel }: { area: P
   const [error, setError] = useState<string | null>(null)
   const problem = !current ? 'Enter the current password.' : next.length < MIN ? `Use at least ${MIN} characters for the new password.` : next !== again ? 'The two new passwords are different.' : null
   return (
-    <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && !busy && onCancel()}>
+    <Dialog
+      title={`Change the password of ${areaTitle(area, name)}`}
+      onClose={onCancel}
+      dismissible={!busy}
+      actions={
+        <>
+          <button
+            type="submit"
+            form="prot-change-form"
+            className="primary"
+            disabled={busy || !!problem}
+            title={busy ? 'Changing…' : problem ?? 'The old password stops working. Files are not re-encrypted'}
+          >
+            {busy ? 'Changing…' : 'Change password'}
+          </button>
+          <button type="button" onClick={onCancel} disabled={busy}>
+            Cancel
+          </button>
+        </>
+      }
+    >
       <form
-        className="modal"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="prot-change-title"
+        id="prot-change-form"
         onSubmit={async (e) => {
           e.preventDefault()
           if (busy || problem) return
@@ -300,7 +329,6 @@ export function ChangePasswordDialog({ area, name, onDone, onCancel }: { area: P
           }
         }}
       >
-        <h2 id="prot-change-title">Change the password of {areaTitle(area, name)}</h2>
         <p className="muted small">The files stay as they are (the key that encrypts them is kept, under the new password). The recovery key, if there is one, keeps working.</p>
         <label className="field">
           <span>Current password</span>
@@ -323,21 +351,8 @@ export function ChangePasswordDialog({ area, name, onDone, onCancel }: { area: P
         </label>
         {error && <p className="warn">{error}</p>}
         {(next || again) && problem && <p className="muted small">{problem}</p>}
-        <div className="modal-actions row">
-          <button
-            type="submit"
-            className="primary"
-            disabled={busy || !!problem}
-            title={busy ? 'Changing…' : problem ?? 'The old password stops working. Files are not re-encrypted'}
-          >
-            {busy ? 'Changing…' : 'Change password'}
-          </button>
-          <button type="button" onClick={onCancel} disabled={busy}>
-            Cancel
-          </button>
-        </div>
       </form>
-    </div>
+    </Dialog>
   )
 }
 
@@ -348,16 +363,12 @@ export function NewRecoveryKeyDialog({ area, name, onDone, onCancel }: { area: P
   const [error, setError] = useState<string | null>(null)
   if (key) return <RecoveryKeyShown title={`Save the new recovery key for ${areaTitle(area, name)}`} value={key} onDone={onDone} />
   return (
-    <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && !busy && onCancel()}>
-      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="prot-rk-title">
-        <h2 id="prot-rk-title">{area.recovery ? 'Replace the recovery key' : 'Create a recovery key'}</h2>
-        <p>
-          {area.recovery
-            ? `A new recovery key for ${areaTitle(area, name)} is made and shown once. The old one stops working.`
-            : `A recovery key lets you set a new password for ${areaTitle(area, name)} if you forget it. It is shown once.`}
-        </p>
-        {error && <p className="warn">{error}</p>}
-        <div className="modal-actions row">
+    <Dialog
+      title={area.recovery ? 'Replace the recovery key' : 'Create a recovery key'}
+      onClose={onCancel}
+      dismissible={!busy}
+      actions={
+        <>
           <button
             className="primary"
             disabled={busy}
@@ -379,9 +390,18 @@ export function NewRecoveryKeyDialog({ area, name, onDone, onCancel }: { area: P
           <button onClick={onCancel} disabled={busy}>
             Cancel
           </button>
-        </div>
-      </div>
-    </div>
+        </>
+      }
+    >
+      <>
+        <p>
+          {area.recovery
+            ? `A new recovery key for ${areaTitle(area, name)} is made and shown once. The old one stops working.`
+            : `A recovery key lets you set a new password for ${areaTitle(area, name)} if you forget it. It is shown once.`}
+        </p>
+        {error && <p className="warn">{error}</p>}
+      </>
+    </Dialog>
   )
 }
 
@@ -426,12 +446,29 @@ export function NewProtectedFolderDialog({
             ? 'Confirm that you understand there is no way back without the password.'
             : null
   return (
-    <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && !busy && onCancel()}>
+    <Dialog
+      title={parent ? `New protected folder in “${parent.name}”` : 'New protected folder'}
+      onClose={onCancel}
+      dismissible={!busy}
+      actions={
+        <>
+          <button
+            type="submit"
+            form="prot-new-form"
+            className="primary"
+            disabled={busy || !!problem}
+            title={busy ? 'Creating…' : problem ?? 'Creates the empty folder. Files imported into it are encrypted copies'}
+          >
+            {busy ? 'Creating…' : 'Create folder'}
+          </button>
+          <button type="button" onClick={onCancel} disabled={busy}>
+            Cancel
+          </button>
+        </>
+      }
+    >
       <form
-        className="modal"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="prot-new-title"
+        id="prot-new-form"
         onSubmit={async (e) => {
           e.preventDefault()
           if (busy || problem) return
@@ -453,7 +490,6 @@ export function NewProtectedFolderDialog({
           }
         }}
       >
-        <h2 id="prot-new-title">{parent ? `New protected folder in “${parent.name}”` : 'New protected folder'}</h2>
         <label className="field">
           <span>Name</span>
           <input
@@ -525,21 +561,8 @@ export function NewProtectedFolderDialog({
         <p className="muted small">Outside the folder, only a neutral label like “Protected folder 2” is shown. Nothing already in the Library is moved or encrypted.</p>
         {error && <p className="warn">{error}</p>}
         {(name || pw || again) && problem && <p className="muted small">{problem}</p>}
-        <div className="modal-actions row">
-          <button
-            type="submit"
-            className="primary"
-            disabled={busy || !!problem}
-            title={busy ? 'Creating…' : problem ?? 'Creates the empty folder. Files imported into it are encrypted copies'}
-          >
-            {busy ? 'Creating…' : 'Create folder'}
-          </button>
-          <button type="button" onClick={onCancel} disabled={busy}>
-            Cancel
-          </button>
-        </div>
       </form>
-    </div>
+    </Dialog>
   )
 }
 

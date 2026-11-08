@@ -11,8 +11,10 @@ import type { AudioEvent } from '../shared/audioProtocol'
 import { MAX_BINARY_BYTES } from '../shared/audioProtocol'
 import { encodeClipChunk, CreditWindow } from '../shared/audioStream'
 import { mediaKey, sectionToGraph } from '../shared/audioPlayback'
+import type { GraphClick } from '../shared/audioGraph'
 import type { MusicSection } from '../shared/music/model'
 import { decodeToStereo, type DecodeInput } from './audioDecode'
+import type { SrcQuality } from '../shared/srcQuality'
 import type { AudioEngineSession } from './audioEngine'
 import type { AudioService } from './audioService'
 
@@ -32,6 +34,8 @@ export interface PumpOptions {
   maxInFlightBytes?: number
   chunkFrames?: number
   decode?: typeof decodeToStereo
+  /** Resampler quality for sources whose rate differs from the project's (ME-6). Default 'highest'. */
+  srcQuality?: SrcQuality | (() => SrcQuality | undefined)
 }
 
 export type LoadResult = { ok: true; frames: number } | { ok: false; error: string }
@@ -115,7 +119,7 @@ export class ClipPump {
       const a = await this.service.request({ type: 'loadClip', handle: spec.handle, sampleRate: spec.sampleRate, frames: spec.frames + ANNOUNCE_MARGIN })
       if (!a.ok) return { ok: false, error: a.error }
       const input = await spec.input()
-      gen = this.decode({ bin: this.o.bin, input, sampleRate: spec.sampleRate, sourceChannels: spec.sourceChannels, chunkFrames: this.o.chunkFrames, signal: ac.signal })
+      gen = this.decode({ bin: this.o.bin, input, sampleRate: spec.sampleRate, sourceChannels: spec.sourceChannels, chunkFrames: this.o.chunkFrames, signal: ac.signal, quality: typeof this.o.srcQuality === 'function' ? this.o.srcQuality() : this.o.srcQuality })
       let total = 0
       for (;;) {
         const n = await gen.next()
@@ -200,13 +204,13 @@ export class PlaybackSession {
   }
 
   /** Brings the service in line with the section. Calls run one after the other. */
-  sync(section: MusicSection, refs: Readonly<Record<string, string>>): Promise<SyncResult> {
-    const run = this.chain.then(() => this.doSync(section, refs))
+  sync(section: MusicSection, refs: Readonly<Record<string, string>>, metronome?: { clicks: GraphClick[]; clickGain?: number }): Promise<SyncResult> {
+    const run = this.chain.then(() => this.doSync(section, refs, metronome))
     this.chain = run.catch(() => undefined)
     return run
   }
 
-  private async doSync(section: MusicSection, refs: Readonly<Record<string, string>>): Promise<SyncResult> {
+  private async doSync(section: MusicSection, refs: Readonly<Record<string, string>>, metronome?: { clicks: GraphClick[]; clickGain?: number }): Promise<SyncResult> {
     const res: SyncResult = { ok: true, missing: [], failed: [], loaded: [] }
     if (!(await this.service.ensureStarted())) return { ...res, ok: false, error: 'The audio engine is not available.' }
     const used = new Set<string>()
@@ -220,7 +224,7 @@ export class PlaybackSession {
       }
     }
     const graphNow = async (): Promise<string | null> => {
-      const g = sectionToGraph(section, (k) => this.handles.get(k)?.handle)
+      const g = sectionToGraph(section, (k) => this.handles.get(k)?.handle, metronome)
       if (!g.ok) return g.error
       const r = await this.engine.setGraph(g.value)
       return r.ok ? null : r.error

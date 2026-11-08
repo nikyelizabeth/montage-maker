@@ -1,0 +1,176 @@
+[
+ {
+  "name": "window size 1280x800",
+  "pass": true,
+  "detail": {
+   "w": 1280,
+   "h": 800
+  }
+ },
+ {
+  "name": "timeline toolbars present, inside viewport (1280)",
+  "pass": true,
+  "detail": [
+   {
+    "label": "Tools",
+    "right": 789,
+    "buttons": 7
+   },
+   {
+    "label": "Timeline",
+    "right": 1265,
+    "buttons": 19
+   },
+   {
+    "label": "Edit tools",
+    "right": 471,
+    "buttons": 3
+   },
+   {
+    "label": "Timeline view",
+    "right": 1111,
+    "buttons": 4
+   }
+  ]
+ },
+ {
+  "name": "overflow More menu opens when toolbar is narrow (or nothing overflows)",
+  "pass": true,
+  "detail": {
+   "found": false
+  }
+ },
+ {
+  "name": "window size 1440x900",
+  "pass": true,
+  "detail": {
+   "w": 1440,
+   "h": 900
+  }
+ },
+ {
+  "name": "timeline toolbars present, inside viewport (1440)",
+  "pass": true,
+  "detail": [
+   {
+    "label": "Tools",
+    "right": 789,
+    "buttons": 7
+   },
+   {
+    "label": "Timeline",
+    "right": 1425,
+    "buttons": 19
+   },
+   {
+    "label": "Edit tools",
+    "right": 471,
+    "buttons": 3
+   },
+   {
+    "label": "Timeline view",
+    "right": 1155,
+    "buttons": 4
+   }
+  ]
+ },
+ {
+  "name": "no Selection tools toolbar without a selection",
+  "pass": true,
+  "detail": [
+   "Tools",
+   "Timeline",
+   "Edit tools",
+   "Timeline view"
+  ]
+ },
+ {
+  "name": "Selection tools toolbar appears after selecting a clip",
+  "pass": true,
+  "detail": {
+   "clicked": true,
+   "has": true
+  }
+ },
+ {
+  "name": "Tools popover lists edit tools",
+  "pass": true,
+  "detail": {
+   "found": true,
+   "open": true,
+   "rows": 6
+  }
+ },
+ {
+  "name": "preset Trim applies (1280x800)",
+  "pass": true,
+  "detail": {
+   "ok": true,
+   "w": 1280
+  }
+ },
+ {
+  "name": "preset Effects and colour applies (1280x800)",
+  "pass": true,
+  "detail": {
+   "ok": true,
+   "w": 1280
+  }
+ },
+ {
+  "name": "preset Review applies (1280x800)",
+  "pass": true,
+  "detail": {
+   "ok": true,
+   "w": 1280
+  }
+ },
+ {
+  "name": "preset Trim applies (1440x900)",
+  "pass": true,
+  "detail": {
+   "ok": true,
+   "w": 1440
+  }
+ },
+ {
+  "name": "preset Effects and colour applies (1440x900)",
+  "pass": true,
+  "detail": {
+   "ok": true,
+   "w": 1440
+  }
+ },
+ {
+  "name": "preset Review applies (1440x900)",
+  "pass": true,
+  "detail": {
+   "ok": true,
+   "w": 1440
+  }
+ },
+ {
+  "name": "preset Trim applies (3440x1440)",
+  "pass": true,
+  "detail": {
+   "ok": true,
+   "w": 3440
+  }
+ },
+ {
+  "name": "preset Effects and colour applies (3440x1440)",
+  "pass": true,
+  "detail": {
+   "ok": true,
+   "w": 3440
+  }
+ },
+ {
+  "name": "preset Review applies (3440x1440)",
+  "pass": true,
+  "detail": {
+   "ok": true,
+   "w": 3440
+  }
+ }
+]

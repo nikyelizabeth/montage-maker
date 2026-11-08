@@ -1,0 +1,29 @@
+ADDENDUM: REVIEW HARDENING (owner 2026-11-06 04:00 PT, from an external plan review; owner asked for all four points)
+Group RH. Applies to every release from 1.6.7. Nothing removed.
+
+RH-1 RECOVERABILITY (major updates must be recoverable)
+- Restore drills: every QA gate restores a project from a rolling backup and from a pre-migration backup, re-runs the migration, reopens it in every workspace it uses (video, music, documents, image, live scenes), and compares content hashes with the fixture. Fixture projects cover multi-workspace/Combined content and protected profiles.
+- Downgrade policy (documented in docs/DOWNGRADE.md, enforced by tests): a file written by a newer format is never modified by an older app (read-only open where safe, otherwise a clear refusal naming the needed version); every migration keeps the pre-migration copy for at least 30 days (encrypted in protected profiles); the app can "Save a copy for the previous version" when the newer format allows it; the installer/updater keeps the previous release available so a user can roll back; a last-known-good release can be pinned.
+- Crash-recovery exercises: a fault-injection harness kills the process (and simulates power loss by dropping unflushed writes) at random points during save, autosave, migration, recording, render, backup rotation and (later) sync; after each kill the app must reopen without data loss beyond the documented autosave window and without corrupt files. Runs a fixed seed set in every QA and a longer randomized run in stabilization releases.
+- Sync (web edition later): operation log with idempotent, versioned operations, conflict tests, and the same kill tests across client and server.
+
+RH-2 PLUGIN ISOLATION AS SECURITY ENGINEERING
+- Threat model document (docs/security/plugin-threat-model.md): plugins, OpenFX, extensions and browser sources are untrusted code; assets they could reach (files, network, keys, protected media, other profiles, the host process).
+- Plugin host containment per platform, as strong as plugin compatibility allows: Windows restricted token + low integrity or AppContainer where plugins tolerate it, Job Object limits (no child processes by default, memory caps), no inherited handles; macOS sandbox profile + hardened runtime; Linux namespaces/seccomp (bubblewrap-style) where available.
+- Brokered access: the host process gets only audio/MIDI/parameter buffers and the plugin's own state; file access only through a broker to the plugin's data/preset folders and folders the user explicitly grants (e.g. sample libraries); no access to Mirage profiles, keys or project folders.
+- Network off by default; per-plugin allow (e.g. for licence activation) with a clear prompt; remembered per plugin, revocable.
+- Trust levels per plugin: Sandboxed (default), Trusted (user-elevated after a warning, for plugins that break under the sandbox), Blocked; vendor/signature info shown where available; quarantine on crash or policy violation.
+- Protected projects: plugins only ever see the audio buffers they process (inherent to plugins); a project setting can restrict protected projects to Sandboxed or built-in processors only.
+- Compatibility matrix of popular free/commercial plugins under each trust level, recorded honestly. Same boundary for OpenFX hosts, extensions and browser sources.
+
+RH-3 CLOUD ENCRYPTION MODEL (resolved early, before any web work)
+Precise modes, named in the UI exactly like this (never call a mode "end-to-end" if a server can decrypt):
+- E2E storage (default for protected content): server stores ciphertext only; all processing happens on the user's devices (desktop app or desktop-as-companion; in-browser processing where feasible).
+- Authorized cloud processing (opt-in per job): the client grants a short-lived per-job key to an isolated render worker (attested confidential-computing enclave such as AWS Nitro Enclaves where feasible); the worker decrypts only that job's inputs in memory, re-encrypts outputs to the user's key, destroys the key and keeps an audit record; protected profiles require an explicit per-job confirmation and can disable this entirely.
+- Standard cloud (non-protected projects only, opt-in): provider-managed encryption at rest; labelled "not end-to-end".
+An ADR (queue 3412i, now) records the model, key hierarchy, threat model, what each mode can and cannot do (render, AI, search, collaboration), and cost implications; the 1.9 web ADR must build on it.
+
+RH-4 RECONCILIATION OF EARLIER COMMITMENTS
+- 16K/32K offline pipeline (owner-approved 32K/out-of-core addenda 2026-11-04): now SCHEDULED as milestone "Extreme resolution (16K/32K offline)" after "Export and publishing": tiled render-plan execution, out-of-core tile caches, streaming writers, image-sequence/intermediate delivery, preflight of RAM/VRAM/disk, proxies for editing; starts with a feasibility/go-no-go step on measured hardware results; never "real-time 32K". The owner's message of 2026-11-06 04:00 asking to preserve it is recorded as the approval to schedule it.
+- Immersive audio (owner-approved 2026-11-04 17:47): surround foundations stay in the music core (layout registry exists in src/shared/music/channelLayout.ts; VST3 bus negotiation in 1.6.10; surround panner/monitoring/downmix in 1.6.12); the dedicated release is now SCHEDULED as milestone "Immersive audio" right after "Music expansion": object authoring + 3D object panner, binaural headphone monitoring (licence-checked HRTF), ADM BWF import/export, speaker calibration tools; Dolby Atmos only with a licence.
+- A reconciliation audit (queue 3412j) checks every approved addendum and inventory row against RELEASE-MAP and the PLAN files and reports anything not scheduled.

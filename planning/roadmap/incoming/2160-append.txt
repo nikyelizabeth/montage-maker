@@ -1,0 +1,2 @@
+
+DAW addendum (owner 03:40): register future window kinds in the existing docking/detach registry (Arrangement, Piano Roll, Drum Editor, Audio Editor, Mixer, Plugin Browser, Plugin Editor, Instruments, Recording/Inputs, Automation, Meters, Music/Video Preview) as disabled entries so layouts can store them later; test that unknown/disabled kinds in a saved layout are ignored safely (no crash, no empty windows).

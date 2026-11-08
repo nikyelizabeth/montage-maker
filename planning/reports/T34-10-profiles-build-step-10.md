@@ -1,0 +1,1 @@
+See planning/REPORT.md at the time of writing: Result partial. windows.test.ts picker exception added; typecheck/build clean; full suite had that one failure (fixed, 12/12); real-app profile flows (migrate, second profile, sign in/out, keep-running export, admin approval, delete self) not verified because the harness cannot migrate in a test run or drive several processes.

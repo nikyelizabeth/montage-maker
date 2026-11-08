@@ -1,0 +1,13 @@
+ADDENDUM: Lighting (owner approved 2026-11-07 01:31 PT: "yes")
+Licensing per DECISION-2026-11-06-licensing-split: open protocols/data only (DMX512, Art-Net, sACN/E1.31, RDM, GDTF, MVR, Open Fixture Library data - verify each licence; vendor smart-light APIs only through their documented local APIs and terms). No purchases.
+Safety (all items): no hardware output until the user explicitly enables it per interface; global blackout/panic; moving lights never snap to position at full intensity (move-in-black, dimmer limits); rehearsal/preview mode with output off; crash-safe output state (hold or fade to safe look, configurable).
+
+LT-1 Smart creator lights (release 1.8.6 Live Studio pro): Philips Hue (local bridge API), Elgato Key Light, Nanoleaf, Govee LAN API (where available), via local network only (no cloud account needed where the device allows); react to music (DAW beats/levels), change with Live scenes, flash on stream alerts, per-scene presets; protected profiles store device tokens encrypted.
+LT-2 Lighting Studio (release 1.8.27, after Stage Studio): full lighting console:
+  - Fixture library (GDTF + Open Fixture Library data), patching, multiple DMX universes, Art-Net/sACN outputs, USB DMX interfaces (e.g. Enttec DMX USB Pro open protocol), RDM discovery where supported.
+  - Programmer: intensity, colour (RGB/CMY/colour wheels, colour mixing), pan/tilt, gobo/beam/zoom/focus; groups; colour/position/beam palettes; highlight/locate.
+  - Effects engine: chases, colour fades, shapes (circle, wave, ramp), fan/offset across fixtures, tempo-synced.
+  - Cue stacks with tracking, per-attribute timing, multiple playbacks/faders, submasters; integrates with the Stage Studio cue player (ST-3).
+  - Sync: DAW beat/tempo/song sections, MIDI timecode/LTC, video edit timecode, Live scenes.
+  - Visualizer: 2D plot and 3D stage preview (MVR import), program offline without lights connected.
+  - Control: MIDI/OSC controller mapping, external console triggers.

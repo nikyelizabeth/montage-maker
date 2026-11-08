@@ -19,17 +19,19 @@ export const ampToDb = (a: number): number => (a > 0 ? 20 * Math.log10(a) : -Inf
  * Fader position (0 bottom .. 1 top) to dB. Piecewise so unity (0 dB) sits at 0.75 of travel and the bottom is -infinity (shown
  * as the fader minimum).
  */
-export function faderToDb(pos: number): number {
+/** MX-1b2: the fader top is +6 dB by default; a view preference may raise it to +12 dB. Unity (0 dB) stays at the same travel position. */
+export const FADER_TOPS_DB = [6, 12] as const
+export function faderToDb(pos: number, maxDb: number = FADER_MAX_DB): number {
   const p = clamp(pos, 0, 1)
   if (p <= 0) return -Infinity
-  if (p >= 0.75) return ((p - 0.75) / 0.25) * FADER_MAX_DB
+  if (p >= 0.75) return ((p - 0.75) / 0.25) * maxDb
   return FADER_MIN_DB * (1 - p / 0.75) ** 1.6
 }
 
-export function dbToFader(db: number): number {
+export function dbToFader(db: number, maxDb: number = FADER_MAX_DB): number {
   if (!(db > -Infinity) || db <= FADER_MIN_DB) return 0
-  if (db >= FADER_MAX_DB) return 1
-  if (db >= 0) return 0.75 + (db / FADER_MAX_DB) * 0.25
+  if (db >= maxDb) return 1
+  if (db >= 0) return 0.75 + (db / maxDb) * 0.25
   return 0.75 * (1 - (db / FADER_MIN_DB) ** (1 / 1.6))
 }
 
@@ -45,7 +47,28 @@ export function panLabel(pan: number): string {
   return v === 0 ? 'C' : v < 0 ? `L${-v}` : `R${v}`
 }
 
-export type MeterZone = 'low' | 'mid' | 'hot' | 'clip'
+/**
+ * Typed fader value: "-6", "-6.5 dB", "+3", "-inf". Returns dB (-Infinity for "-inf"/"off"), or null when it is not a number.
+ * The caller clamps to the allowed gain range.
+ */
+export function parseDbInput(raw: string): number | null {
+  const t = raw.trim().toLowerCase().replace(/\s*db$/, '').replace(',', '.').replace('−', '-')
+  if (/^[-+]?(inf|infinity|∞)$/.test(t) || t === 'off') return -Infinity
+  if (!/^[-+]?(\d+\.?\d*|\.\d+)$/.test(t)) return null
+  const v = Number(t)
+  return Number.isFinite(v) ? v : null
+}
+
+/** Typed pan: "C", "L40", "R12" (percent, as shown by panLabel) or a signed percent such as "-40". Returns -1..1 or null. */
+export function parsePanInput(raw: string): number | null {
+  const t = raw.trim().toLowerCase().replace('−', '-').replace(',', '.')
+  if (t === 'c' || t === 'centre' || t === 'center') return 0
+  const m = /^([lr])\s*(\d+\.?\d*)$/.exec(t)
+  const v = m ? (m[1] === 'l' ? -1 : 1) * Number(m[2]) : /^[-+]?(\d+\.?\d*|\.\d+)$/.test(t) ? Number(t) : null
+  return v === null || !Number.isFinite(v) ? null : clamp(v / 100, -1, 1)
+}
+
+export type MeterZone ='low' | 'mid' | 'hot' | 'clip'
 
 /** Meter bar fill 0..1 for a dB level (linear in dB between the floor and 0). */
 export const meterFill = (db: number, floor = METER_FLOOR_DB): number => (db > -Infinity ? clamp((db - floor) / -floor, 0, 1) : 0)
@@ -224,6 +247,24 @@ export function sliderKey(key: string, shift: boolean, value: number, min: numbe
     default: return null
   }
 }
+
+/** MX-1c: the strip colours and icons (icon ids must match TRACK_ICON_IDS in music/model.ts). */
+export const TRACK_COLORS: readonly { hex: string; name: string }[] = [
+  { hex: '#e5484d', name: 'Red' }, { hex: '#f76b15', name: 'Orange' }, { hex: '#f5d90a', name: 'Yellow' }, { hex: '#30a46c', name: 'Green' },
+  { hex: '#12a594', name: 'Teal' }, { hex: '#0090ff', name: 'Blue' }, { hex: '#6e56cf', name: 'Violet' }, { hex: '#d6409f', name: 'Pink' }
+]
+/** Colour-blind-safe strip colours (Okabe-Ito set plus white; min pairwise distance under protan/deutan simulation is tested). Settings > Accessibility; same count as TRACK_COLORS. */
+export const TRACK_COLORS_CB: readonly { hex: string; name: string }[] = [
+  { hex: '#d55e00', name: 'Vermillion' }, { hex: '#e69f00', name: 'Orange' }, { hex: '#f0e442', name: 'Yellow' }, { hex: '#009e73', name: 'Bluish green' },
+  { hex: '#56b4e9', name: 'Sky blue' }, { hex: '#0072b2', name: 'Blue' }, { hex: '#cc79a7', name: 'Reddish purple' }, { hex: '#ffffff', name: 'White' }
+]
+export const trackPalette = (colorBlindSafe: boolean | undefined): readonly { hex: string; name: string }[] => (colorBlindSafe ? TRACK_COLORS_CB : TRACK_COLORS)
+export const TRACK_ICONS: readonly { id: string; glyph: string; name: string }[] = [
+  { id: 'mic', glyph: '🎤', name: 'Microphone' }, { id: 'guitar', glyph: '🎸', name: 'Guitar' }, { id: 'keys', glyph: '🎹', name: 'Keys' },
+  { id: 'drums', glyph: '🥁', name: 'Drums' }, { id: 'bass', glyph: '🎻', name: 'Bass' }, { id: 'vocal', glyph: '🗣', name: 'Voice' },
+  { id: 'synth', glyph: '🎛', name: 'Synth' }, { id: 'fx', glyph: '✨', name: 'Effects' }, { id: 'speaker', glyph: '🔊', name: 'Speaker' }, { id: 'note', glyph: '🎵', name: 'Note' }
+]
+export const trackIconGlyph = (id: string | undefined): string => TRACK_ICONS.find((i) => i.id === id)?.glyph ?? ''
 
 /** The dev gallery is opened by the main process only (unpackaged + MM_TEST_HOOKS=1 + isolated data + MM_TEST_GALLERY=music). */
 export const galleryRequested = (env: Record<string, string | undefined>): boolean => env['MM_TEST_GALLERY'] === 'music'

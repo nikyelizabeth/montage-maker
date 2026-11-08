@@ -36,8 +36,10 @@ const saved = (over: Partial<NonNullable<WindowState['main']>> = {}): WindowStat
   }
 })
 
-test('first run on a new profile opens fullscreen; an upgrading install does not', () => {
-  assert.equal(startupPlan(none, 'last', [D1], true).fullscreen, true)
+test('first run on a new profile opens maximized, never fullscreen; an upgrading install opens as before', () => {
+  const first = startupPlan(none, 'last', [D1], true)
+  assert.equal(first.fullscreen, false)
+  assert.equal(first.maximize, true)
   const up = startupPlan(none, 'last', [D1], false)
   assert.equal(up.fullscreen, false)
   assert.equal(up.maximize, false)
@@ -47,8 +49,37 @@ test('first run on a new profile opens fullscreen; an upgrading install does not
   assert.equal(startupPlan(saved(), 'last', [D1], true).fullscreen, false)
 })
 
-test('last: fullscreen, maximized and windowed are restored separately', () => {
-  assert.deepEqual(startupPlan(saved({ fullscreen: true }), 'last', [D1], false), { bounds: saved().main!.normalBounds, maximize: false, fullscreen: true })
+test('last: fullscreen is restored only with "Restore fullscreen on start"; otherwise it opens maximized', () => {
+  assert.deepEqual(startupPlan(saved({ fullscreen: true }), 'last', [D1], false, true), { bounds: saved().main!.normalBounds, maximize: false, fullscreen: true })
+  assert.deepEqual(startupPlan(saved({ fullscreen: true }), 'last', [D1], false), { bounds: saved().main!.normalBounds, maximize: true, fullscreen: false })
+})
+
+test('taskbar on any edge: windowed and maximized plans stay inside the work area', () => {
+  const edges: Array<[string, { x: number; y: number; width: number; height: number }]> = [
+    ['bottom 40', { x: 0, y: 0, width: 1920, height: 1040 }],
+    ['top 120', { x: 0, y: 120, width: 1920, height: 960 }],
+    ['left 80', { x: 80, y: 0, width: 1840, height: 1080 }],
+    ['right 60', { x: 0, y: 0, width: 1860, height: 1080 }]
+  ]
+  for (const [name, wa] of edges) {
+    const d: DisplayInfo = { id: 1, workArea: wa, size: { w: 1920, h: 1080 }, scale: 1, primary: true }
+    // a saved window that covered the whole screen (including the taskbar strip) is pulled into the work area
+    const s = saved({ normalBounds: { x: 0, y: 0, width: 1920, height: 1080 } })
+    const b = startupPlan(s, 'windowed', [d], false).bounds
+    assert.ok(b.x >= wa.x && b.y >= wa.y && b.x + b.width <= wa.x + wa.width && b.y + b.height <= wa.y + wa.height, name)
+  }
+})
+
+test('two monitors with different taskbars and a removed monitor: the plan uses the remaining work area', () => {
+  const a: DisplayInfo = { id: 1, workArea: { x: 0, y: 0, width: 1920, height: 1040 }, size: { w: 1920, h: 1080 }, scale: 1, primary: true }
+  const b: DisplayInfo = { id: 2, workArea: { x: 1920, y: 0, width: 2440, height: 1440 }, size: { w: 2560, h: 1440 }, scale: 1.25 }
+  const s = saved({ displayId: 2, display: { w: 2560, h: 1440, scale: 1.25 }, normalBounds: { x: 2000, y: 300, width: 1500, height: 900 } })
+  assert.deepEqual(startupPlan(s, 'windowed', [a, b], false).bounds, { x: 2000, y: 300, width: 1500, height: 900 })
+  const gone = startupPlan(s, 'windowed', [a], false).bounds
+  assert.ok(gone.x + gone.width <= 1920 && gone.y + gone.height <= 1040)
+})
+
+test('last: maximized and windowed are restored separately', () => {
   const m = startupPlan(saved({ maximized: true }), 'last', [D1], false)
   assert.equal(m.maximize, true)
   assert.equal(m.fullscreen, false)

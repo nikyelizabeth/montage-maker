@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Button, Dialog } from '../ui'
 
 interface Backup {
   name: string
@@ -49,9 +50,17 @@ export function RestoreBackupDialog({ file, onClose, onRestored }: Props): React
   }
 
   return (
-    <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && !busy && onClose()}>
-      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="restore-title">
-        <h2 id="restore-title">Restore from backup</h2>
+    <Dialog
+      title="Restore from backup"
+      dismissible={!busy}
+      onClose={onClose}
+      actions={
+        <Button kind="primary" onClick={onClose} disabled={busy} autoFocus>
+          Close
+        </Button>
+      }
+    >
+      <div>
         <p className="hint">Montage Maker keeps recent copies of this project automatically. Restoring saves the backup as a new project file beside the original. The original is not changed.</p>
         {items === null && !error && <p className="muted">Looking for backups…</p>}
         {items !== null && items.length === 0 && <p className="muted">No backups yet. They appear after the project has been saved a few times.</p>}
@@ -82,12 +91,7 @@ export function RestoreBackupDialog({ file, onClose, onRestored }: Props): React
           </ul>
         )}
         {error && <div className="lock-error">{error}</div>}
-        <div className="modal-actions">
-          <button type="button" className="primary" onClick={onClose} disabled={busy} autoFocus>
-            Close
-          </button>
-        </div>
       </div>
-    </div>
+    </Dialog>
   )
 }

@@ -1,0 +1,219 @@
+# MONTAGE MIRAGE — ADVANCED PROFESSIONAL DAW + CURRENT UI REDESIGN INTEGRATION
+## Consolidated addendum to the existing autonomous development roadmap
+
+This is an additive, high-priority product direction. Montage Mirage is to become a fully capable music-production AND video-production environment, centered on music videos, large-scale montage creation, and tightly synchronized audio/visual workflows. The music subsystem must be a serious, deep, general-purpose Digital Audio Workstation (DAW), not a basic audio panel, voice recorder, or collection of simplistic effects. Users must be able to create a song entirely from scratch, record musicians and vocals, edit MIDI and audio, use professional plugins, mix and master, and produce a synchronized music video in the same application. The DAW must also be useful independently of any video project. CRITICAL: startup and the adaptive application shell must equally accommodate Music-only, Video-only and Combined users; see section 0.
+
+IMPORTANT OPERATING DIRECTIVES:
+- The existing development automation stays autonomous. Do not insert approval checkpoints, check-in requests, permission questions, or routine pauses. Make reasonable engineering and release-planning decisions, document them, and keep progressing through the automated workflow.
+- Do not interrupt a currently running implementation, verification, or release task. Assess active tasks and integrate compatible changes into the current UI design work at safe task boundaries. If a change is risky mid-task, queue it immediately after that task instead of invalidating or discarding work. Continue automatically.
+- Treat this document as an ADDENDUM to the consolidated roadmap, not a replacement. Preserve all previously approved requirements, the full legacy-to-new feature inventory, completed behavior, tests, plans for Media Player, AI Enhance, Documents, Browser/Live Capture, Montage Mirage Connect, local AI, security, licensing, and everything formerly mapped from releases 1.6.2–1.6.39. Do not lose any requirements or silently delete existing tasks.
+- Reconcile changes directly into the existing backed-up/reorganized queue. Keep a traceability matrix mapping every new DAW requirement to work items, release milestones, tests, and evidence. Preserve the original queue backups and prior documentation.
+- Do not block routine engineering on questions. Resolve ambiguities from existing source/specifications and choose documented, reversible defaults. If a dependency is commercially incompatible, select a compliant alternative and record the reasoning. Never falsely claim something is implemented, supported, or tested.
+- Prioritize maintainability, performance, coherent UX, privacy, legal commercial redistribution, and correct audio/video behavior over artificial code-size goals.
+
+# 0. CRITICAL NEW REQUIREMENT: ADAPTIVE STARTUP, PROJECT TYPES, AND MUSIC-FIRST UX
+
+The current application naturally opens into a Montage Maker/video-editing experience. That assumption must change at the APP SHELL level. A user may buy or launch Montage Mirage ONLY to create music, ONLY to edit video/montages, OR to produce both together. All three are equally valid first-class use cases. The DAW is not a secondary tool hidden behind an open montage project; users must be able to enter, work, save, export, and return to Music Studio without ever creating a video project. At the same time, existing video-only users must experience no unnecessary DAW clutter, overhead or behavior regressions. Build the next UI redesign around this principle NOW, at safe in-flight-task boundaries, rather than retrofitting it after the interface is finalized.
+
+0A. Home/startup experience and navigation
+- Replace any hardwired "always open a montage" assumption with a lightweight, elegant HOME / START / PROJECT HUB that is available on launch when no session is being restored. It should offer clear primary choices: NEW MUSIC PROJECT, NEW VIDEO / MONTAGE PROJECT, NEW COMBINED MUSIC + VIDEO PROJECT, OPEN PROJECT, and RECENT / CONTINUE. Secondary entry points can include Library, Media Player, Documents and other non-project tools. Do not overwhelm this landing screen with every feature or insist users choose a workflow every launch.
+- Offer per-profile startup preferences such as "Open Home", "Restore last session", or "Open preferred workspace" where appropriate. Reopen exact workspaces/windows after restart when safe, including prior Music Studio or video-only sessions. Preserve the ability to resume existing Montage Maker projects normally, with no forced project conversion and no surprise new-project creation. Keep startup fast and show progress only when substantive loading occurs.
+- Support creating a Music-only session with a useful DAW starter arrangement (e.g., empty tracks / optional genre templates, audio device status, tempo/time signature, instrument/sample access), rather than an empty video canvas or mandatory media-import wizard. Video-only entry should retain the user's familiar montage-first tools and Quick/Advanced editing choices. Combined entry should foreground synchronized Arrangement + Video Preview / Timeline with a sensible hybrid workspace preset.
+- Home is not a separate security domain and must not enumerate hidden/decoy/locked profiles or reveal private recent project names without authorization. The correct profile is authenticated/unlocked using the existing security model. No protected project title, thumbnail, waveform or session content on OS recents, window/taskbar previews, tray menus, notifications or lock screens where existing privacy rules prohibit it.
+- Menus, toolbars, top-level workspace tabs, sidebars, breadcrumbs, command palette, contextual help, tutorials, and "New" flows should respond to current project/workspace type. Never make the Music user navigate through Montage controls to find recording/MIDI; never make a video-only user see a full mixing console by default. Keep universal places (Library, Player, Jobs, Browser, Convert, Documents, Settings) accessible regardless of project type.
+- Since the header and menus are undergoing redesign now, make top-level navigation RESPONSIVE: avoid squeezing in a dozen always-visible tabs. Consider a small stable set of primary entry points, context-aware workspaces, overflow menus, command search, configurable pinned destinations, and strong active-state indicators. Preserve the existing new menu and docking improvements rather than replacing them wholesale. No unreadably small controls or horizontal clipping at practical window sizes.
+- Treat Music, Video and Combined as WORKFLOW STARTING STATES, not rigid incompatible product silos or a license-tier distinction. A user must be able to move between them as their project evolves.
+
+0B. Standalone vs combined project lifecycle
+- Support at least three clear user flows, backed by deliberate project-model decisions: (1) music-only composition/recording/mixing/mastering, (2) video/montage-only editing, (3) combined music + video production. Define whether project kinds are capabilities attached to a shared container, modules referenced by a shared project, or linked companion sessions; choose the robust long-term option after reading the existing schemas. Avoid duplicating assets, encrypting the same media unnecessarily, or introducing incompatible save formats.
+- In a music-only project, users can record/edit/export a song, MIDI file or stems with absolutely no video project/track required. In a video-only project, preserve all existing project behavior and enable normal playback/export even if native DAW engine components are unavailable. A combined project can show both DAW arrangement and video editor, on separate monitors or within linked dockable views.
+- Provide seamless explicit actions like "Add video to this music project", "Create synchronized music video", "Attach or create Music Studio session for this video", "Use this song/mix in Montage", and "Open associated music arrangement". Do not force destructive conversions. Preserve all existing edits, project identity/references where feasible, metadata, timing, encryption, undo history appropriate to the affected subsystem, and autosave/recovery semantics. If a migration must occur, use versioned, reversible, tested transformations and backup safeguards.
+- Allow standalone audio projects to remain standalone after exporting a music video or sharing stems. Support linked workflows without forcing every music change to render a new video, and allow user-selectable explicit sync/publish of finished audio mixes when appropriate. Clearly show whether the montage uses a LIVE LINK to the DAW arrangement, a cached preview mix, or a frozen/bounced stem.
+- Design separate yet interoperable musical and video clocks: samples and bars/beats/ticks for DAW, frames/timecode for video. Store canonical timing relationships with reliable mapping across tempo changes and fps conversions. Test seeking, loops, scrub, latency compensation, recorded takes, audio render, video rendering, and plugin-state restoration in combined sessions. Do not incorrectly bind a DAW's audio thread to the React video preview clock.
+- Separate track types, timeline tooling and selection state without fragmenting the user experience. Keep independent zoom, scale, snap, shortcuts, undo scopes, inspector selection and transport ownership where needed; make the active transport source clear and support synchronized playback when explicitly linked. Prevent keyboard collisions between Piano Roll, video trims, text input, and global commands.
+
+0C. Mode-specific UI, workspace layouts and beginner-to-expert experience
+- Create first-class MUSIC STUDIO, VIDEO/MONTAGE STUDIO and COMBINED PRODUCTION workspace presets, plus user-saved/custom layouts using the EXISTING detachable panel/window system. Native MIDI editor, Mixer, Audio Editor and Plugin Browser should dock/undock/restore as expected and cooperate with multiple monitors, intelligent placement, display changes and cross-platform window management.
+- When a project is MUSIC ONLY, default to tracks, arrangement, transport, tempo/time signature, audio/MIDI inputs, mixer and instrument/sample browser. Make the video canvas absent or collapsible rather than occupying the center by default. When VIDEO ONLY, default to Project Media, composition Preview, Inspector and video Timeline, not a blank mixer. When COMBINED, provide resizable synchronized music and video timelines or selectable music/video focus layouts, with independent full-screen/detached previews and efficient switches.
+- Make both video and music approachable: existing Quick Video/Montage mode should stay easy; introduce Quick Music templates and a guided track/recording/instrument flow without limiting what Advanced Music Studio can do. Quick and Advanced views must operate on the SAME underlying project data; never erase complex edits because a simpler UI is selected. Promote controls contextually with nonintrusive discoverability.
+- Keep Library and comprehensive Media Player as SHARED project-independent services. Users can audition samples, loops and recordings without an active video project; drag an audio item into the DAW or montage as appropriate, and inspect any media item independently. Importing an MP3 or double-clicking a Library item must not unexpectedly create a video project.
+- Accommodate projects spanning music, video, notes/scripts, samples, AI tools and recording without creating 20 cluttered permanent tabs. Use an adaptive shell, searchable commands, sensible panel grouping, and persistent project-linked navigation. Maintain consistent fonts, theme/accent, tooltips, loading/error feedback and clear current-project type/context.
+- For the user-visible name, use Montage Mirage as the proposed outward-facing brand while preserving backward compatibility for existing Montage Maker installation IDs, updater semantics, project paths, profile directories and encrypted data. Do not rename underlying identifiers merely for aesthetics without a tested migration.
+
+0D. Specific real-user journeys to build and continuously test
+1. First launch -> choose New Music Project -> choose input/interface/instrument -> record MIDI and audio -> edit Piano Roll -> mix and export WAV/FLAC/MP3 and stems -> close app -> reopen directly into Music Studio with all edits, devices, panels and plugins restored appropriately. No video creation required.
+2. First launch -> choose New Video / Montage -> import thousands of media items -> edit existing panels/timeline -> Preview and export -> reopen normally. No mandatory DAW startup, plugin scanning delays or confusing music-specific UI.
+3. Music project -> add video footage -> create synchronized music video -> make tempo changes and edit scenes -> preview and export correctly -> return to Music Studio without losing musical edits.
+4. Existing montage project -> add/create a DAW session -> create beat, vocals, automation and stems -> synchronize video to the song -> render combined project and optionally standalone song.
+5. Open Library, Player, Browser or Documents without opening any project, then create a music/video/combined project without restarting. Hidden/private assets stay hidden when locked.
+6. Detach Mixer, Piano Roll, Timeline, Preview and Library to multiple monitors -> save workspace -> relaunch / disconnect monitor -> ensure window recovery, focus, shortcut dispatch and synchronized state all work.
+7. Open an older Montage Maker file from an earlier version -> edit/export without data loss -> optionally opt into a combined project path via a safe migration. Windows/macOS/Linux results must be labeled tested vs unverified.
+
+0E. Immediate instruction for CURRENT UI REDESIGN
+Audit active tasks and integrate the adaptive startup/home, project-type model extension points, navigation, workspace presets, contextual inspector, command scheme, menu labels, theme and multi-window behavior into CURRENT redesign work wherever it can be done safely. Distinguish what can be implemented now from features that depend on the native DAW engine. Queue the remainder immediately in compatible future stages. Do not pause or discard an in-flight UI task; merge at stable task boundaries. Do not build empty/mock DAW screens and mark them complete. Preserve the existing UI improvements and all previously planned features. Produce a traceability record and then continue automatically with implementation, tests and release preparation under the established autonomous process.
+
+# 1. MERGE DAW REQUIREMENTS INTO THE UI REDESIGN UNDERWAY RIGHT NOW
+
+Because the application is actively undergoing a comprehensive UI/UX overhaul, lay the foundations for Music Studio while redesigning the shared interface. Do not complete the new global design and then require an expensive second redesign for DAW integration.
+
+1. Add MUSIC STUDIO as a first-class workspace within the adaptive Home/project-type shell specified in section 0, with room in menus, command palette, shortcuts, workspace presets, tutorial, preferences, and help. Support music-first launch and no-project use. Preserve existing video workflows and navigation. Use responsive menus/overflow rather than crowding every workspace into a fixed tab row.
+2. Extend the shared docking/undocking framework for future DAW-specific windows: Arrangement, Piano Roll, Drum/Pattern Editor, Audio Editor, Mixer, Plugin Browser, Plugin Editor, Instruments, Recording/Inputs, Automation, Metering/Analyzer, and Music/Video Preview. Respect the app's existing intelligent window placement, multiple monitors, per-profile saved layouts, redocking, focus handling, and disconnected-monitor recovery. Do not create competing window frameworks.
+3. Reuse the new contextual Inspector/Properties design, with correct selection-sensitive panels for audio clips, MIDI notes, tracks, instruments, buses, plugin parameters, automation, routing, and project settings. Avoid a single extremely long scrolling form. Make advanced options searchable and collapsible.
+4. Reuse shared Media Library and Player infrastructure: users should browse, audition, drag, trim, tag, search, and organize samples, loops, stems, vocals, audio clips, recordings, sound effects, and project media. Support waveform previews and BPM/key/length metadata when actually available. Protected Libraries and separate profiles must remain protected. Include fast preview/listen behavior.
+5. Reuse controls and visuals when sensible, but DO NOT incorrectly force a video timeline's frame-based model onto a DAW's sample-accurate and musical timing model. Introduce well-defined shared abstractions and adapters for tracks, clips, regions, playheads, markers, time selection, drag/drop, undo, shortcuts, and transport state.
+6. Add a distinct music-focused Inspector, mixer channel-strip component system, track header system, efficient audio/MIDI clip virtualization, keyboard shortcut profiles, and themed meter/graph components now in the design system. Support Light, Dark, Follow System, accent themes, scaling, accessibility, and high-DPI monitors.
+7. The app should open to Home/Restore Session or the per-profile preferred workspace—not always Montage. Offer Video-only, Music-only, and Combined workflows; Library/Player and non-project tools remain accessible without a project. Music Studio should offer Arranger, Mixer, Piano Roll, Sampler/Drums, Audio Editor, Recording, and Mastering views. Ensure beginners get intuitive presets and progressively disclosed controls; never remove expert features.
+8. Plan interactions with standalone/detached windows, background play/recording, focus/shortcut conflicts, selection/transport synchronization, recording indicators, plugin editor popup windows, and persistent layouts. Ensure no large UI rework is needed when the native DAW engine arrives.
+9. Share the design system and workflow primitives only where that genuinely saves engineering effort; keep the music environment optimized for fast, precise DAW work, not a copy of the video UI.
+10. Merge these foundations into current UI stages wherever safe. The actual real-time engine, plugin hosting, and advanced music features can arrive through dedicated subsequent stages. Do not ship nonfunctional controls represented as completed features; hide or clearly label incomplete functionality until it works.
+
+# 2. PRODUCT EXPERIENCE: COMPLETE STANDALONE AND HYBRID DAW
+
+Implement these as real, usable workflows with meaningful depth:
+
+A. Projects and arrangement
+- Treat Music-only, Video-only and Combined as equally valid entry points and project life cycles. Use the Home/project-type/adaptive-app-shell requirements in section 0 as release-blocking acceptance criteria.
+- Create, open, save, duplicate, version, archive, back up, restore, and relink standalone music projects as well as combined music/video productions.
+- Multi-track arrangement with unlimited practical track count subject to hardware, audio tracks, MIDI/instrument tracks, drum tracks, folder tracks, group buses, aux/return tracks, master bus, reference tracks, and optional video tracks.
+- Musical ruler (bars/beats/ticks), seconds/samples/timecode ruler, adjustable grid, snapping, multiple selection modes, regions, markers, memory locations, loop ranges, punching ranges, arranger sections, templates, and track/clip color labels.
+- Tempo changes, time signatures, key signatures, tempo ramps/maps, tap tempo, count-in, click/metronome and pre-roll. Musical and absolute time anchoring modes with predictable behavior when tempo changes.
+- Clips with drag, trim, split, slip, stretch, fade/crossfade, duplicate, consolidate, bounce, reverse, gain and pitch adjustment, grouping, ripple editing, multi-clip edits, and robust undo/redo.
+- Nonlinear clip launcher/session view, scenes, loops and performance workflows as an advanced layer, with arrangement recording and deterministic offline rendering.
+
+B. Recording and audio engineering
+- Multichannel audio interfaces, mono/stereo/multichannel inputs, track input assignment, record-arm, software/hardware monitoring options, mute/solo, input metering, peak-hold, safe input gain, track monitoring, and clear latency indicators.
+- Multitrack simultaneous recording, overdubbing, punch-in/out, loop recording, takes, playlists, comping, automatic take lanes, auto-crossfades, sample-accurate punch boundaries, and recovery of incomplete recordings after crashes or power failures.
+- Record microphones, vocals, guitars, keyboards and external instruments, with flexible monitoring/overdub paths, low-latency options and track-to-track routing.
+- Device setup: input/output device selection, sample rates, buffer size, latency calibration, round-trip monitoring/compensation, channel mapping, clock-source awareness, device disconnect recovery, exclusive/shared-mode handling as applicable, and a clear diagnostics screen.
+- Device-specific backends: ASIO and WASAPI where relevant on Windows, CoreAudio on macOS, ALSA/JACK/PipeWire where appropriate on Linux; determine actual reliable coverage and licensing instead of making unsupported claims.
+- Audio recording should continue reliably even when renderer UI is busy, docked windows move, a media import runs, or video preview is intensive.
+
+C. Full MIDI production
+- MIDI device input/output selection, MIDI recording/overdub/punch, note editing, piano roll, step editor, drum grid, event list, velocity/probability/ratchets, CC lanes, pitch bend, aftertouch, sustain, modulation, expression, program changes, and appropriate SysEx workflows.
+- Scale/key/chord tools, arpeggiators, quantization, humanize, swing/groove templates, note transforms, MIDI effects, drum maps, chord progressions, pattern clips and clip consolidation.
+- MIDI controller mapping/learn, transport controllers, control surface support, and synchronization via supported MIDI Clock/MTC, with documented limitations.
+- MPE and per-note expression, plus MIDI 2.0 / UMP where technically feasible and supported by selected devices/host, without falsely advertising universal support.
+- Import/export standard MIDI files with tempo maps, track names and controller data preserved where the format allows.
+
+D. Virtual instruments, samples and sound design
+- Built-in instrument foundation: polyphonic synthesizer, sampler, drum machine, drum rack, and practical preset browser. Expand toward subtractive/wavetable/FM/granular instruments, modulation matrices, envelopes, LFOs, filters, arpeggiators, and modulation routing if the chosen platform supports robust implementations.
+- Sample library browser with waveform audition, sample slicing, one-shots, loop detection, key/BPM analysis, tagging, favorites, categories, drag/drop, and optional sample-pack indexing.
+- Multisample mapping, velocity layers, round-robin, envelopes, pitch/time modification, and sampler patch import/export where licensing permits.
+- Beat creation tools, drum patterns, step sequencing and reliable conversion between patterns, MIDI clips and arrangement regions.
+- Preset management, default instruments/templates, freeze/commit/bounce-in-place for CPU-intensive instruments.
+
+E. Professional mixer, routing, effects and automation
+- Mixer with channel strips, fader, pan/balance, stereo/mono, track groups, folders, gain staging, phase/polarity, meter bridges, channel labels/colors, sends, returns, subgroups, pre/post-fader sends, sidechain inputs, routing matrix, VCA-style group controls, macros, and master output.
+- Effect inserts, bypass, dry/wet, drag reorder, copy/paste chains, effect presets, undoable parameter changes, automation modes (read/write/touch/latch/trim where supported), breakpoint and curve editing, sample-accurate or appropriately timed automation.
+- Built-in production-grade tools including parametric EQ, high/low pass, compressors, limiters, gates/expanders, de-esser, reverb, delay, chorus/flanger/phaser, saturation/distortion, transient shaping, stereo imaging, modulation, noise reduction, pitch/time tools, and metering; prioritize sonic quality and stable processing over a huge number of mediocre effects.
+- Bus/sidechain compression, parallel processing, wet/dry routing, effect racks, plugin parameter automation, track freezing, bounce, render-in-place, and external hardware inserts when feasible.
+- Plugin delay compensation, predictable signal flow, CPU/buffer metrics, channel format awareness and safe clipping indication.
+- Advanced visual tools: EQ spectrum, FFT/spectrogram, phase/correlation, peak/RMS/LUFS, spectrum analyzer, and waveform displays with GPU-efficient drawing as appropriate.
+
+F. Third-party plugin hosting
+- Prioritize reliable VST3 instrument/effect hosting. Evaluate AU on macOS, CLAP across supported systems, and LV2 on Linux, with format support staged and thoroughly tested rather than assumed.
+- Plugin scan on background workers/processes, persistent cache, blacklisting/quarantine of crashing or invalid plugins, plugin management and searchable presets, missing-plugin recovery, version/device portability, plugin editors in detachable/native windows, and CPU/memory/latency reporting.
+- Isolate unsafe scanning and, where feasible, plugin runtime crashes without sacrificing unacceptable audio latency. Handle plugin state save/restore and project relinking.
+- Clarify licensing for any bundled effects, instruments, sample libraries, algorithms, encoders and SDKs. Do not redistribute proprietary plugin binaries or paid algorithms without rights.
+
+G. Precision audio editing and vocal production
+- Sample-level waveform editing, spectrogram, fades, crossfades, clip gain, take comping, de-click/de-pop, noise reduction, transient detection, beat warping, slicing, time stretch and pitch shift with adjustable quality/performance modes.
+- Vocal comping, pitch correction, formant-preserving pitch edits, harmonies where feasible, de-essing, dialogue cleanup, breaths/silence detection, optional advanced note-level vocal editing, and session templates for recording artists.
+- Destructive operations must be explicit and backed up; default to nondestructive processing with undo and source preservation.
+- Optional audio-to-MIDI, transcription, stem separation, source separation and intelligent alignment as integrated/AI stages, not prerequisites for the audio engine.
+
+H. Mixing, mastering and delivery
+- Loudness-accurate metering, true-peak/oversampling where supported, LUFS targets, limiting, dither, sample-rate conversion, bit-depth control, stereo/mono export, mixdown, stems, track exports, MIDI export, and batch variants.
+- Reference-track A/B, track and bus gain staging, mastering chain, peak/RMS/LUFS and phase meters, configurable monitoring levels and high-quality offline rendering.
+- Export WAV, FLAC, AIFF, MP3 and other properly licensed formats; set metadata and preserve project sample-rate/timebase semantics.
+- Multi-format song and video export with repeatable, deterministic render parity; external cloud or paid enhancement features remain opt-in.
+
+# 3. THE DEFINING FEATURE: MUSIC + VIDEO AS ONE PRODUCTION
+
+This integration must be a core design goal, not a loose export/import bridge.
+
+- A music project may exist independently; an audiovisual project can contain or link a Music Studio session while preserving independent revision history and source assets.
+- Create a clear common transport/timebase contract: sample-accurate audio scheduling, musical beats/ticks, video frames/timecode, tempo maps, start offsets, synchronization latency and drift correction. The video editor must not compromise real-time audio safety.
+- Let users play music and video in sync; scrub accurately; monitor video while recording or mixing; and quickly switch between Montage, Music Studio and the detached Media Player.
+- Allow MIDI tracks, instruments, vocals, stems, and mix buses to feed the active music-video session without repeatedly rendering/reimporting for every change. When real-time integration is unsuitable for performance, use safe cached proxy/mix renders with automatic invalidation and clear status.
+- Beat markers, onset/transient analysis, downbeat/bar detection, musical grid snapping, automatic panel/cut/transitions-to-beat, markers and waveform overlays in the video timeline. Manual corrections remain possible and authoritative.
+- Support visualizers, lyric-video text timing, music-driven animation/modulation (e.g. panel scale, opacity, position, color or effect intensity driven by audio envelopes or events), and multiple panels synced to tracks or musical parts.
+- When BPM/tempo or song arrangement changes, provide explicit clip anchoring/retiming rules; avoid silently shifting video edits or causing timing drift. Accurate preview/export parity is mandatory.
+- Offer a unified project asset inventory, versioning, safe relink, frozen stems/mix snapshots, undo/redo boundaries between workspaces, and robust portability between systems.
+- Support AI-assisted approved edits across the music/video boundary, such as creating beat markers, rearranging clips to musical sections, proposing mixing changes, or generating lyric timing, with operation validation, logs and undo.
+- Protect source material, library encryption, per-profile boundaries, and user data across Music Studio, detached windows, rendering, playback, background processing and plugin bridges.
+
+# 4. ARCHITECTURE: DESIGN A REAL DAW, NOT AN ELECTRON-ONLY AUDIO MOCKUP
+
+Research the actual codebase and make the best long-term architecture decision for a proprietary, commercially sold, cross-platform app:
+
+- Native low-latency real-time audio engine with reliable scheduling, audio and MIDI device management, block processing, plugin graphs and offline rendering; UI runs as a client and must not block the audio thread.
+- Evaluate JUCE, Tracktion Engine, and other credible engines/frameworks against requirements: feature coverage, performance, C++ integration with Electron, Windows/macOS/Linux support, sample-accurate MIDI, plugins, multitrack recording, latency compensation, testing infrastructure, commercial licensing costs and source obligations, maintenance and security risks.
+- Check current, exact licenses and transitive dependencies before committing. Tracktion Engine and JUCE can carry independent commercial licensing obligations; check current terms. Steinberg VST3 SDK has MIT-licensed releases; check SDK version, notices and trademark requirements. Do not accidentally impose incompatible copyleft obligations on a proprietary distribution.
+- Prefer proven core engines to writing a new DAW DSP engine from scratch unless the repository's constraints clearly justify it. Introduce strict service boundaries for audio graph/device control, project model, rendering, MIDI, plugin management and UI IPC.
+- Real-time processing must avoid blocking I/O, unbounded memory allocation, locks and unpredictable work on audio callbacks. Use robust command queues/snapshots, cancellation and recovery boundaries, buffer underrun reporting, and deadlock prevention.
+- Plugins and native code are untrusted failure surfaces: validate messages, isolate scanning, sanitize path handling, use safe loading and process boundaries where feasible; no direct plugin access to Library encryption keys or other profiles' files.
+- Treat sample-accurate/tempo/frame synchronization as a first-class model and test it with deterministic fixtures.
+- Prefer reusable rendering/media cache APIs where they fit, but do not incorrectly equate FFmpeg offline rendering with low-latency DAW processing.
+- Keep macOS and Linux architecture supported from the start, not postponed until the end; test on actual runners/hardware where available and mark unverified targets honestly.
+- Support crash-safe autosave and recovery without exposing protected content. Clarify how recording proceeds or safely stops during profile lock, logout and device disconnect. No leaked plaintext temp media or credentials.
+
+# 5. COMMERCIAL PRODUCT REQUIREMENTS
+
+- Music Studio must fit Free/Pro entitlement architecture without breaking existing users' project access. Design a sensible capability matrix without artificially sabotaging basic playback, opening/recovering projects, or exporting one's existing work.
+- Use commercially redistributable codecs, instruments, plugins, samples and DSP. Track third-party notices/SBOM and license obligations. No undisclosed recurring API charges.
+- Preserve secure account/device-bound Pro licensing, signed app packaging and updater compatibility, multi-profile encryption and backups, app accessibility, cross-platform builds, and existing release automation.
+- Plan downloadable optional instruments/sample packs, plugin discovery and project templates rather than bloating the core installer unnecessarily.
+- Keep the user experience polished: efficient defaults for songwriters/beatmakers/vocalists, expert routing and editing controls, contextual help, searchable commands, CPU/latency diagnostics, undo, shortcuts and native-feeling interactions.
+
+# 6. INTEGRATED IMPLEMENTATION PLAN — RECONCILE AND EXECUTE AUTOMATICALLY
+
+Immediately audit the current implementation and queued work. Identify which components, schemas and UI work already cover the new requirements; integrate requirements into the tasks already underway at safe boundaries.
+
+Workstream A — NOW, merged into ongoing UI/UX redesign:
+- Implement the adaptive Home/startup and Music-only/Video-only/Combined project-type entry points, per-profile startup preferences, recent/restore session, music-first default UI, project-independent Library/Player, context-aware top bar/navigation/menus, and mode-specific workspace presets according to section 0.
+- Music Studio navigation, responsive top bar, menu/command vocabulary, workspace presets, detachable-window compatibility, shared Library audition and Media Player actions, track/Inspector/mixer design primitives, theme/accessibility support, preferences, shortcuts, and DAW-ready project/model extension points.
+- Reuse currently implemented docking, smart positioning, multi-monitor, contextual Properties and workspace state. Do not rebuild them.
+- Make the UI structurally ready without prematurely shipping fake features or destabilizing ongoing work.
+
+Workstream B — DAW architecture and platform foundation:
+- Select a legally suitable audio engine, prototype native process + Electron IPC, reliable device detection and diagnostic panel, real-time graph, sample/musical timebases, headless tests and cross-platform builds.
+
+Workstream C — Recording, audio timeline and mixer:
+- Multitrack recording, device routing, monitoring, waveform cache, edits, takes/comping, undo, sends/returns, track/bus architecture and built-in processing.
+
+Workstream D — MIDI, instruments and sequencing:
+- Piano roll, device input/output, recording, MIDI editing/automation, drum rack, step sequencer, samplers/synths, groove/patterns and instrument presets.
+
+Workstream E — Third-party plugins and advanced production:
+- VST3 hosting, safe scanning/state, additional formats as supported, MIDI learn/control surfaces, advanced routing, delay compensation, plugin automation, time/pitch processing and audio comping.
+
+Workstream F — Professional mixing, mastering and music/video integration:
+- High-quality mixing/mastering/meters, rendering/stems, shared AV transport, tempo-aware montage cuts, music-driven visual controls, cached mix playback, sync regression tests, AI editing hooks, templates and polished onboarding.
+
+Workstream G — Hardening and commercialization:
+- Cross-platform hardware tests, plugin compatibility and failure recovery, long recording soak tests, input latency measurement, project transfer, encryption audits, installer/update checks, packaging and documentation.
+
+These workstreams may be divided into smaller releases and may overlap safely when parallelism is appropriate. Preserve all existing roadmap deliverables. Re-number or insert stages to avoid breaking previously published semantic versions and updater ordering. Keep active release work and ongoing tasks intact; integrate the new requirements in a way that minimizes churn, duplicated features and regressions.
+
+# 7. SPECIFIC ACCEPTANCE CRITERIA / AUTOMATED QUALITY GATES
+
+At minimum verify and report evidence for:
+- Every startup mode and end-to-end journey in section 0D. Music-only must function without montage creation; video-only must retain existing behavior and must not block on DAW plugins/devices; Combined must allow nondestructive promotion/linking in both directions. Test app restart, recent projects, per-profile state, OS file associations, protected states, cross-platform display arrangements and old project migration.
+- Run usability checks at common window sizes, maximized and across multiple monitors: Music-only users should see an authentic DAW, Video-only users should not see an empty mixer, and Combined should have synchronized but controllable interfaces. Verify accessible keyboard focus, shortcuts, overflow navigation and contextual toolbars.
+- Record multiple live inputs simultaneously while the Electron UI is busy; no avoidable dropouts, no missing samples in normal conditions, no data loss on process/device interruption.
+- Record MIDI keyboard performance to instrument tracks, edit notes/controllers in Piano Roll, automate effects, save/reopen and render correctly.
+- Host representative supported VST3 instruments and effects, restore their state, survive plugin scan failure, handle missing plugins without corrupting a project.
+- Run an actual multitrack song with sends, sidechain, EQ/compression, automation, tempo changes and mixed audio/MIDI clips; offline export should match expected musical timing and automation.
+- Produce a synchronized music video from the same session; test variable tempo, rewinds, seeking, punch recording with video monitoring, beat-synced cuts and correct final exported audio/video sync.
+- Recover interrupted recordings and autosaved sessions; no loss of source files or protected data.
+- Handle long sessions, many tracks/notes, large sample libraries and simultaneous video previews using profiling, memory/CPU tests, buffer underrun metrics and regression benchmarks.
+- Test detached windows across monitors, accessibility, hidden/private profiles, decoy/locked states, saved layouts and project portability.
+- Exercise platform-specific audio devices/backends and packaging on Windows, macOS and Linux to the extent test hardware is available; mark untested platforms/features honestly and keep portability fixes queued.
+- Treat failures involving recording loss, encryption leakage, plugin security or corrupt projects as release blockers. Maintain a real feature matrix showing implemented/tested/partial/planned and never label a mock or placeholder as a complete feature.
+
+# 8. REQUIRED AUTONOMOUS OUTPUT / FOLLOW-THROUGH
+
+Update the existing master roadmap, source-of-truth requirements, queue, release mapping, dependency/security/license notes, architecture decisions, user flows, test plans and acceptance criteria. Preserve a permanent mapping of new DAW requirements and older roadmap items. Work through the queued tasks automatically, using existing development practices, tests, CI, commit discipline and safe release gates. Do not request routine confirmation, approval, check-ins or other manual responses before progressing. If a question would otherwise arise, make the safest reversible documented engineering choice and continue. Do not skip security, licensing or QA to keep momentum; where prerequisites are unavailable, defer that isolated dependency while continuing other unblocked work and mark the limitation truthfully.
+
+The final experience should feel like one coherent premium application where users can START WITH MUSIC, START WITH VIDEO, OR START WITH BOTH: CREATE THE MUSIC, RECORD AND MIX IT, EDIT THE VISUALS, AND EXPORT THE FINISHED MUSIC VIDEO — all inside Montage Mirage. Starting with Music must never require an empty montage; starting with Video must never require a DAW. Both are genuinely first-class, share a secure, responsive creative environment, and can be combined nondestructively whenever the user chooses.

@@ -1,0 +1,43 @@
+[
+ {
+  "name": "M1: the panel menu lists Border & corners",
+  "pass": true,
+  "detail": [
+   "Panel 1",
+   "Add▸",
+   "Media▸",
+   "Look · opacity 100%▸",
+   "Border & corners▸",
+   "Background▸",
+   "Effects on this panel (none)▸",
+   "Arrange▸",
+   "Rename…",
+   "Delete panel 1…"
+  ]
+ },
+ {
+  "name": "M2: Border: Medium (6 px) preset sets a 6 px border on one panel",
+  "pass": true,
+  "detail": {
+   "found": true,
+   "borders": [
+    {
+     "w": 6,
+     "color": "#ffffff"
+    },
+    null,
+    null,
+    null
+   ]
+  }
+ },
+ {
+  "name": "C1: the panel card/inspector shows Border, corners, shadow (informational: may need the card open)",
+  "pass": true,
+  "detail": {
+   "present": true,
+   "text": "Border, corners, shadow\nBorder\npx\nBorder colour\nBorder opacity\n100%\nCorner radius\npx\nShadow\nApply to all panels\nClear\n\nSizes are pixels at the output size. A new border is 6 px white; a new shadow is 8, 8, blur 10. Panels in this scene only.",
+   "any": true
+  }
+ }
+]

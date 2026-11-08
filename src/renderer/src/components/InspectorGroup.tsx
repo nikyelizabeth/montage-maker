@@ -25,10 +25,35 @@ export function InspectorGroup({ title, hint, openFor, heading, children }: { ti
   )
 }
 
+const MEMORY_PREFIX = 'mm.inspectorGroup.'
+
+/** What the user chose last for a group (open/closed), or undefined when they never toggled it. Per user: the renderer's own storage. */
+function remembered(title: string): boolean | undefined {
+  try {
+    const v = localStorage.getItem(MEMORY_PREFIX + title)
+    return v === '1' ? true : v === '0' ? false : undefined
+  } catch {
+    return undefined
+  }
+}
+
 function GroupBody({ title, hint, initial, children }: { title: string; hint?: string; initial: boolean; children: React.ReactNode }): React.JSX.Element {
-  const [open, setOpen] = useState(initial)
+  const [open, setOpen] = useState(() => remembered(title) ?? initial)
   return (
-    <details className="inspector-group" open={open} onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}>
+    <details
+      className="inspector-group"
+      open={open}
+      onToggle={(e) => {
+        const now = (e.currentTarget as HTMLDetailsElement).open
+        if (now === open) return // the toggle event that follows a render is not a choice
+        setOpen(now)
+        try {
+          localStorage.setItem(MEMORY_PREFIX + title, now ? '1' : '0')
+        } catch {
+          /* storage unavailable: the choice lasts until the selection changes */
+        }
+      }}
+    >
       <summary title={hint}>{title}</summary>
       {children}
     </details>

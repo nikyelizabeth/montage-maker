@@ -36,6 +36,16 @@ export const TIMELINE_EMPTY: EmptyModel = {
   ]
 }
 
+/** Combined Studio, music lanes under the video tracks, when the project has no music section yet. */
+export const COMBINED_MUSIC_EMPTY: EmptyModel = {
+  id: 'combined-music',
+  icon: '♪',
+  title: 'Add a song under your video',
+  text: 'Music tracks and waveforms appear here, below the video tracks, once the project has audio.',
+  srText: 'No music in this project yet. Add audio to place a song under the video tracks.',
+  actions: [{ id: 'addAudio', label: 'Add audio…', title: 'Choose audio files to place at the playhead on a music track', primary: true, command: 'music.addAudio' }]
+}
+
 export const JOBS_EMPTY: EmptyModel = {
   id: 'jobs',
   icon: '⚙',
@@ -86,6 +96,19 @@ export const DOCUMENTS_EMPTY: EmptyModel = {
   text: 'Documents you keep with your projects will be listed here.',
   srText: 'No documents yet.',
   actions: []
+}
+
+/** Home's Recent list with no projects yet. Shown in the editor window only; the Hub runs the commands itself (not in EMPTY_STATE_COMMANDS). */
+export const RECENT_EMPTY: EmptyModel = {
+  id: 'recent',
+  icon: '🕘',
+  title: 'No recent projects yet',
+  text: 'Projects you open or save appear here so you can pick up where you left off.',
+  srText: 'No recent projects yet. Start a new project or open a saved one.',
+  actions: [
+    { id: 'new', label: 'New project', title: 'Start an empty project', primary: true, command: 'file.new' },
+    { id: 'open', label: 'Open…', title: 'Open a saved project', command: 'file.open' }
+  ]
 }
 
 /** Command ids the empty states may ask the editor to run from a pop-out window (anything else is refused). */

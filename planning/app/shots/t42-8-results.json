@@ -1,0 +1,93 @@
+[
+ {
+  "name": "fresh instance",
+  "pass": true,
+  "detail": [
+   "Finish later",
+   "Continue"
+  ]
+ },
+ {
+  "name": "Project menu opens as a body portal directly under its button, first row focused",
+  "pass": true,
+  "detail": {
+   "found": true,
+   "parentIsBody": true,
+   "btnBottom": 40.1875,
+   "top": 40.1875,
+   "left": 140.25,
+   "btnLeft": 140.25,
+   "rows": 10,
+   "focusedInMenu": true,
+   "expanded": "true",
+   "firstDisabledBold": "400"
+  }
+ },
+ {
+  "name": "ArrowDown / End / Home move focus",
+  "pass": true,
+  "detail": {
+   "a0": "New projectCtrl+N",
+   "a1": {
+    "active": "Open…Ctrl+O",
+    "open": true
+   },
+   "a2": {
+    "active": "Collect external sources…",
+    "open": true
+   },
+   "a3": {
+    "active": "New projectCtrl+N",
+    "open": true
+   },
+   "ends": {
+    "first": "New projectCtrl+N",
+    "last": "Collect external sources…"
+   }
+  }
+ },
+ {
+  "name": "Escape closes and refocuses the button",
+  "pass": true,
+  "detail": {
+   "open": false,
+   "onButton": true
+  }
+ },
+ {
+  "name": "Outside mousedown closes",
+  "pass": true,
+  "detail": {
+   "open": false
+  }
+ },
+ {
+  "name": "Flyout opens with ArrowRight, Left closes it and refocuses the parent row (if the menu has a submenu)",
+  "pass": true,
+  "detail": {
+   "opened": true,
+   "besideRow": true,
+   "enabledInFlyout": 0,
+   "focusInFlyout": true,
+   "expanded": "true",
+   "note": "flyout has only a disabled row (no recent projects): focus stays on the parent row",
+   "closedByLeft": true,
+   "menuStillOpen": true,
+   "escClosedAll": true
+  }
+ },
+ {
+  "name": "Settings menu: right aligned, inside window; flyout (if any) beside it",
+  "pass": true,
+  "detail": {
+   "skipped": true
+  }
+ },
+ {
+  "name": "Context menu through Popup (informational: only if an element offers one)",
+  "pass": true,
+  "detail": {
+   "found": false
+  }
+ }
+]

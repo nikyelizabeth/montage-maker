@@ -1,0 +1,78 @@
+[
+ {
+  "name": "M adds markers at the playhead",
+  "pass": true,
+  "detail": [
+   {
+    "id": "mk1",
+    "t": 1,
+    "name": "",
+    "color": "#f5a524"
+   },
+   {
+    "id": "mk2",
+    "t": 2.5,
+    "name": "",
+    "color": "#f5a524"
+   }
+  ]
+ },
+ {
+  "name": "M twice at the same place adds nothing",
+  "pass": true,
+  "detail": 2
+ },
+ {
+  "name": "Alt+Right jumps to the next marker",
+  "pass": true,
+  "detail": 1
+ },
+ {
+  "name": "Alt+Right again goes to the second",
+  "pass": true,
+  "detail": 2.5
+ },
+ {
+  "name": "Alt+Left goes back",
+  "pass": true,
+  "detail": 1
+ },
+ {
+  "name": "markers have name, colour and range",
+  "pass": true,
+  "detail": [
+   {
+    "id": "mk1",
+    "t": 1,
+    "name": "Intro",
+    "color": "#3b82f6"
+   },
+   {
+    "id": "mk2",
+    "t": 2.5,
+    "name": "Second, part",
+    "color": "#f5a524",
+    "end": 3.5
+   }
+  ]
+ },
+ {
+  "name": "export has the chapters",
+  "pass": true,
+  "detail": {
+   "chapters": [
+    [
+     0,
+     2.5,
+     "Intro"
+    ],
+    [
+     2.5,
+     3.5,
+     "Second, part"
+    ]
+   ],
+   "opened": null
+  }
+ }
+]

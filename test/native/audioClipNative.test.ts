@@ -146,6 +146,45 @@ test('clip: clip gain and fades follow the documented formulas (linear and equal
     }
   }))
 
+test('clip: gain envelope (MX-3) follows the documented rule bit-exactly, with clip gain and fades; bad envelopes are refused', { skip, timeout: 40000 }, () =>
+  withService(async (svc) => {
+    const pcm = fixture()
+    const LEN = 3000, GAIN = 0.5, FI = 100
+    const env: Array<[number, number]> = [[200, 1], [900, 0.25], [900, 2], [2000, 0], [2500, 0.75]]
+    const envAt = (k: number): number => {
+      if (k <= env[0]![0]) return Math.fround(env[0]![1])
+      let seg = 0
+      while (seg + 1 < env.length && k >= env[seg + 1]![0]) seg++
+      if (seg + 1 >= env.length) return Math.fround(env[env.length - 1]![1])
+      const a = Math.fround(env[seg]![1]), b = Math.fround(env[seg + 1]![1])
+      return Math.fround(a + ((b - a) * (k - env[seg]![0])) / (env[seg + 1]![0] - env[seg]![0]))
+    }
+    await stream(svc, 1, pcm)
+    const r = await play(svc, oneTrack([audio(1, 0, LEN, { gain: GAIN, fadeIn: FI, env })]), LEN + 100)
+    const at = (i: number): [number, number] | null => {
+      if (i >= LEN) return null
+      const fade = Math.fround(i < FI ? i / FI : 1)
+      const g = Math.fround(Math.fround(Math.fround(GAIN) * envAt(i)) * fade)
+      return [Math.fround(pcm[2 * i]! * g) + 0, Math.fround(pcm[2 * i + 1]! * g) + 0]
+    }
+    assert.equal(norm(r['checksum']), expected(LEN + 100, at))
+    // no envelope: unchanged from the plain clip-gain path (same checksum as before MX-3 would give)
+    const fresh = make()
+    try {
+      assert.equal(await fresh.ensureStarted(), true)
+      await stream(fresh, 1, pcm)
+      const plain = await play(fresh, oneTrack([audio(1, 0, LEN, { gain: GAIN })]), LEN + 100)
+      assert.equal(norm(plain['checksum']), expected(LEN + 100, (i) => (i < LEN ? [Math.fround(pcm[2 * i]! * 0.5), Math.fround(pcm[2 * i + 1]! * 0.5)] : null)))
+    } finally {
+      await fresh.stop()
+    }
+    const withSource = (source: object): GraphDescription => ({ tracks: [{ id: 't', clips: [{ start: 0, length: LEN, source }] }] }) as unknown as GraphDescription
+    for (const bad of [[], [[5, 1], [1, 1]], [[LEN + 1, 1]], [[0, 9]]]) {
+      const reply = await svc.request({ type: 'setGraph', graph: withSource({ kind: 'audio', handle: 1, env: bad }) })
+      assert.equal(reply.ok, false, JSON.stringify(bad))
+    }
+  }))
+
 test('clip: pan is a balance for stereo audio (the louder side stays at unity)', { skip, timeout: 30000 }, () =>
   withService(async (svc) => {
     const pcm = fixture()
@@ -153,6 +192,19 @@ test('clip: pan is a balance for stereo audio (the louder side stays at unity)',
     const r = await play(svc, oneTrack([audio(1, 0, 4000)], { pan: 0.5 }), 4000)
     // pan 0.5: left x0.5, right x1 (the engine's slew is already settled: a new track snaps to its target)
     assert.equal(norm(r['checksum']), expected(4000, (i) => [Math.fround(Math.fround(pcm[2 * i]! * 1) * 0.5), pcm[2 * i + 1]!]))
+  }))
+
+test('clip: project pan law (MX-4) reaches the real service and offline render: default = no field, each law differs, bad law refused', { skip, timeout: 40000 }, () =>
+  withService(async (svc) => {
+    const g = (law?: number): GraphDescription => ({ ...(law === undefined ? {} : { panLaw: law }), tracks: [{ id: 't', pan: 0.5, clips: [{ start: 0, length: 4000, source: { kind: 'dc', amp: 0.5 } }] }] })
+    const sums = new Map<string, string>()
+    // A fresh service per law: a second graph on a running service starts from the first one's smoothed state.
+    for (const law of [undefined, -3, 0, -4.5, -6]) await withService(async (s) => { sums.set(String(law), norm((await play(s, g(law), 4000))['checksum'])) })
+    assert.equal(sums.get('-3'), sums.get('undefined'), 'the default law is the old behaviour, byte for byte')
+    assert.equal(new Set([sums.get('-3'), sums.get('0'), sums.get('-4.5'), sums.get('-6')]).size, 4, 'each law renders differently')
+    const bad = await svc.request({ type: 'setGraph', graph: g(-2) })
+    assert.equal(bad.ok, false)
+    assert.equal((await svc.request({ type: 'setGraph', graph: g(-6) })).ok, true, 'the service keeps working after a refusal')
   }))
 
 test('clip: missing media (handle never loaded) is accepted and plays silence, counted', { skip, timeout: 40000 }, () =>

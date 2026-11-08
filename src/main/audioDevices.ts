@@ -78,6 +78,13 @@ export class DeviceController {
   get state(): DeviceState {
     return this.current
   }
+  /** Buffer sizes the open output device reported (from the cached device list), or undefined when not known. */
+  reportedOutputSizes(): number[] | undefined {
+    const s = this.current
+    if (s.state !== 'open' || !s.backend) return undefined
+    const sizes = this.lists.get(s.backend)?.outputs.find((d) => d.id === s.outputId)?.bufferSizes
+    return sizes && sizes.length ? sizes : undefined
+  }
   get lastNotices(): string[] {
     return this.notices
   }
@@ -117,7 +124,9 @@ export class DeviceController {
   }
 
   async open(raw: unknown): Promise<Result<DeviceState>> {
-    const c = validateChoice(raw)
+    const rawObj = typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>) : {}
+    const listed = this.lists.get(rawObj['backend'] as never)?.outputs.find((d) => d.id === rawObj['outputId'])?.bufferSizes
+    const c = validateChoice(raw, listed)
     if (!c.ok) return fail(c.error)
     const { backend, outputId, inputId, sampleRate, bufferFrames } = c.value
     const r = await this.call({ type: 'openDevice', backend, outputId, ...(inputId ? { inputId } : {}), sampleRate, bufferFrames })

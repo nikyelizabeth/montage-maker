@@ -1,0 +1,20 @@
+﻿# Deferred features (never silently removed)
+
+| Date | Feature | Release | Reason | What unblocks it | Owner decision needed |
+|---|---|---|---|---|---|
+| 2026-11-07 | DAW-D3 MIDI recording follow-ups | 1.6.7 | qa-engineer: dispose() on project change untested; unplaced takes have no recovery UI after restart; sign-out and stalled-native not harnessed; lock-epoch-before-first-packet test missing | Wire scanUnplacedMidiJournals on project open, add the tests and harness checks | No |
+| 2026-11-06 | MIDI recording in protected profiles (production MidiRecordingCapture, record controls) | 1.6.7 | Stays hidden. Main has no armed-route / tempo / project-generation / pass-authority host to build a MidiCaptureGrant from, no MIDI/instrument track record UI, and the hardware lock/quit/sign-out harness checks have not run. Needs its own design (senior-engineer) before code. | DAW-D3 follow-up tasks: (1) main-owned grant host + registerMidiFlusher wiring, (2) record controls + one undo per take + journal recovery, (3) hw.ps1 harness checks and plaintext scans, (4) help page and screenshots, (5) full gates + qa-engineer | No (inside the existing architecture) |
+| 2026-11-07 | CLAP, AU (macOS), LV2 (Linux) plugin formats | was deferred | SCHEDULED by owner 00:58 PT: first slice of 1.6.12 (ADDENDUM-DAW-GAPS G-3) | - | no |
+| 2026-11-07 | VCA faders, macros | was deferred (1.6.6) | SCHEDULED by owner 00:58 PT: 1.6.12 channel strip (G-4) | - | no |
+| 2026-11-07 | VST2 plugin format | not planned | Steinberg no longer licenses the VST2 SDK | a licence from Steinberg | only if it becomes licensable |
+
+| 2026-11-07 | Browser bookmark/password sync across devices | not scheduled | needs end-to-end encrypted sync | PROTO 5519y0 go | yes, after the prototype |
+
+| 2026-11-07 | ASIO driver support (Windows) | built but disabled (JUCE_ASIO=0) | Steinberg ASIO SDK is under its own licence agreement; not reviewed/accepted | licence review recorded + owner accepts agreement | yes |
+| 2026-11-07 | DJ streaming-service integration (Beatport, SoundCloud, TIDAL, ...) | 1.8.28 | needs business agreements with each service; may cost money | owner decision + agreements | yes |
+| 2026-11-07 | DJ USB export for club players (Rekordbox device format; Engine DJ to evaluate) | 1.8.28 | proprietary formats | an open spec or a licence | yes |
+| 2026-11-07 | Sample key analysis (DAW-D13c3 cp4) | 1.6.8 | no licence-clean key detector is in the repo; adding one needs a dependency with an MIT/BSD/Apache record in docs/DEPENDENCIES.md, and a hand-written detector would be unvalidated; the UI keeps "Key: not analysed" and never guesses | An MIT/BSD/Apache key detector recorded in docs/DEPENDENCIES.md, or an in-house chroma detector with a fixture-based accuracy test | No |
+| 2026-11-07 | Live MIDI input scale lock while monitoring (fold before the instrument) | 1.6.8 | needs a renderer/audio-path design and review; capture path must stay raw | design review of the monitoring path | no (manager deferral; post-capture fold ships instead) |
+| 2026-11-07 | Sampler patch import for EXS24/NKI/other proprietary formats | 1.6.8 | proprietary formats; JSON + SFZ ship instead | open spec or licence | no |
+| 2026-11-07 | Transport counter display font (DAW-UI-polish-c cp2) | 1.6.8 | No OFL-licensed counter font is already in the repo; picking and bundling one (font file + licence text + DEPENDENCIES.md entry + Settings > Appearance off switch) was not verified this session, and the task says to defer rather than bundle an unclear licence | Choose an OFL font (e.g. a 7-segment family), confirm its licence text, bundle it, record it in docs/DEPENDENCIES.md, add the appearance switch | no (owner only if a purchase or non-OFL licence is needed) |
+| 2026-11-07 | Native loop playback in the sampler (DAW-D13c4: loop points are found, stored and editable, but sustain looping is not yet rendered by the native engine) | 1.6.8 | needs a native sampler loop path with click-free crossfade and tests | native sampler loop task in a later DAW release | no |
