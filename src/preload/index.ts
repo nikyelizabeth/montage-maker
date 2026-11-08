@@ -13,6 +13,7 @@ import type { PlayerProbe, PlayerTracks } from '../shared/player'
 import type { PlayerActionRequest, PlayerActionResult } from '../shared/playerActions'
 import type { Profile } from '../shared/profile'
 import type { ProfileOp, ProfileRow } from '../shared/profileAdmin'
+import type { ChooserTile } from '../shared/loginChooser'
 import type { ProfilePrivacyInfo } from '../shared/privacy'
 import type { AccountSettings, AddAccountMode } from '../shared/accounts'
 import type { Intent, IntentResult } from '../shared/intents'
@@ -405,6 +406,8 @@ const api = {
   profiles: {
     list: (): Promise<{ available: boolean; rows: ProfileRow[]; hasLock: boolean; hidden?: boolean; accounts: AccountSettings | null }> => ipcRenderer.invoke('profiles:list'),
     accountInfo: (): Promise<{ mode: AddAccountMode }> => ipcRenderer.invoke('profiles:accountInfo'),
+    chooser: (): Promise<{ self: string | null; tiles: ChooserTile[] }> => ipcRenderer.invoke('profiles:chooser'),
+    switchFromLock: (): Promise<{ ok: true } | { ok: false; error: string }> => ipcRenderer.invoke('profiles:switchFromLock'),
     setAccountSettings: (patch: Partial<AccountSettings>, auth: string): Promise<ProfileOp<{ settings: AccountSettings }>> => ipcRenderer.invoke('profiles:setAccountSettings', patch, auth),
     selfSignup: (name: string): Promise<ProfileOp<{ id: string }>> => ipcRenderer.invoke('profiles:selfSignup', name),
     create: (input: { displayName: string; username?: string; parent?: string }, auth: string): Promise<ProfileOp<{ id: string; location: string }>> =>

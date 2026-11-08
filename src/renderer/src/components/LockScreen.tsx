@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { LockMode, RetryPolicy, SecurityState, UnlockMethod, UnlockResult } from '../../../shared/types'
 import { SIGN_IN_LABELS, SIGN_IN_TIPS, signInMethods, type SignInMethod } from '../../../shared/profile'
-import { ProfileAvatar } from './HomePage'
+import type { ChooserTile } from '../../../shared/loginChooser'
+import { LoginTiles } from './LoginTiles'
 import { BRAND_NAME } from '../../../shared/brand'
 import { Button } from '../ui'
 import { BrandLockup } from './BrandMark'
@@ -57,6 +58,26 @@ function UnlockScreen({ state, name, onHome }: ScreenProps): React.JSX.Element {
   const [method, setMethod] = useState<SignInMethod | null>(methods[0] ?? null)
   const [choosing, setChoosing] = useState(false)
   const key = methods.join(',')
+  const [tiles, setTiles] = useState<{ self: string | null; list: ChooserTile[] }>({ self: null, list: [] })
+  useEffect(() => {
+    let live = true
+    // The own tile alone is the fallback when the list cannot be read.
+    try {
+      void window.api.profiles
+        .chooser()
+        .then((r) => live && setTiles({ self: r.self, list: r.tiles }))
+        .catch(() => {})
+    } catch {
+      /* no list available */
+    }
+    return () => {
+      live = false
+    }
+  }, [])
+  const switchTo = async (): Promise<string | null> => {
+    const r = await window.api.profiles.switchFromLock()
+    return r.ok ? null : r.error
+  }
   // A lockout (or a method removed elsewhere) leaves only the methods that still work.
   useEffect(() => {
     if (!method || !methods.includes(method)) setMethod(methods[0] ?? null)
@@ -71,13 +92,12 @@ function UnlockScreen({ state, name, onHome }: ScreenProps): React.JSX.Element {
           <BrandLockup size={72} variant="stacked" />
         </div>
         <p className="login-choose">Choose a profile</p>
-        <div className="login-profiles" role="list">
-          <div className="login-profile selected" role="listitem" aria-current="true">
-            <ProfileAvatar name={name} size="large" />
-            <div className="login-profile-name">{name}</div>
-            <div className="login-profile-kind">{state.mode === 'off' ? 'Open' : 'Protected'}</div>
-          </div>
-        </div>
+        <LoginTiles
+          self={{ id: tiles.self ?? 'me', displayName: name, protected: state.mode !== 'off' }}
+          tiles={tiles.list}
+          onSwitch={switchTo}
+          onSelectSelf={() => document.getElementById('login-secret')?.focus()}
+        />
       </div>
       <div className="lock-box login-card" data-unlock-method={choosing ? 'choose' : (method ?? 'none')}>
         <div className="login-card-head">

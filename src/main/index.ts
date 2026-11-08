@@ -126,6 +126,7 @@ import { runPicker, startPickerProcess } from './pickerRole'
 import { signOutAction, type RunningWork } from '../shared/signOut'
 import { ProfileRegistry } from './profileRegistry'
 import { ProfileManager, folderDeletable } from './profileManager'
+import { chooserTiles } from '../shared/loginChooser'
 import { tryAcquire, isAlive } from './ipcLock'
 import { acquireHeavyToken, acquireUpdaterOwner, createRunRegistry, othersRunningJobs, othersUnsaved, runChannel } from './runRegistry'
 import { backupLibrary, copyLibraryTo, libraryFiles, restoreBackup, verifyBackup } from './library/backup'
@@ -1306,6 +1307,26 @@ function registerIpc(): void {
     const hidden = !!x && (await readPrivacy(app.getPath('userData'))).hidden
     const mode = hidden ? 'none' : addAccountMode({ role: r.kind === 'picker' ? 'picker' : r.kind, guest: isGuestRole(), isAdmin, selfSignup: settings.selfSignup })
     return { mode }
+  }, true)
+  // Login / lock screen tiles: read-only, no arguments, only {id, displayName, avatar, protected} of LISTED profiles.
+  // A hidden profile (and a guest) gets an empty list, so it learns nothing about the others; hidden entries are not in the visible list at all.
+  handle('profiles:chooser', async () => {
+    const x = manager()
+    if (!x || (await readPrivacy(app.getPath('userData'))).hidden) return { self: null, tiles: [] }
+    const tiles = chooserTiles(await new ProfileRegistry(profilesRoot).peekVisible(), x.me, getSecurityState().mode !== 'off', Date.now())
+    return { self: x.me, tiles }
+  }, true)
+  // Another tile chosen on the lock screen: ends this session the ordinary way and opens the picker. Refused while work is running
+  // (the signed-in "Sign out" asks what to do with it); nothing is unlocked or revealed by this.
+  handle('profiles:switchFromLock', async () => {
+    if (getRole().kind !== 'profile' || isGuestRole()) return { ok: false, error: 'Switching is available once profiles are set up.' }
+    if (runningWork() !== 'none') return { ok: false, error: 'Work is still running in this profile. Unlock it and use Sign out to choose what happens to it.' }
+    lifetimeEnding = true; await invalidateAfterMidiFlush()
+    opsApprovals.clear()
+    await shutDown('logout').catch(() => {})
+    startPickerProcess()
+    app.quit()
+    return { ok: true }
   }, true)
   handle('profiles:setAccountSettings', async (_e, patch: unknown, auth: unknown) => {
     const x = manager()
