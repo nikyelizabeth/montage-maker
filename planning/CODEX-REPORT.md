@@ -1,4 +1,9 @@
 # CODEX-REPORT
+Task: UX-shell-no-duplicates | Agent: claude (Haiku 5.5) | Result: done
+Full report: planning/reports/UX-shell-no-duplicates.md
+Summary: menu row (Header.tsx row 1) keeps logo, DEV, menus, Ctrl K, Lock; studio pills and project name no longer repeat on tool pages (name moved into the tool studio bar). typecheck ok, headerLayout 8/8, npm test 2873 run 2872 pass 0 fail 1 skip (CLIP vocab, env), build ok; shell-pages and unified-shell shots re-taken.
+
+---
 Task: UX-fonts-scale-probe | Agent: claude (Sonnet 5.5) | Result: partial
 Full report: planning/reports/UX-fonts-scale-probe.md
 Summary: CP1-2 done in bec8714f (type scale CSS, wordmark Space Grotesk 700/5px + 400/7px, counter fonts); static test typographyScale 3/3, typecheck ok. CP3 live probe and CP4 side-by-side evidence not done; queued as planning/queue/3444f9a-UX-fonts-probe-evidence.md.

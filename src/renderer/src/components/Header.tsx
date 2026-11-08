@@ -563,9 +563,7 @@ export function Header(p: Props): React.JSX.Element {
           )}
         </div>
         {layout.menu === 'full' ? <MenuBar menus={menus} /> : <Menu label={<Icon name="menu" />} ariaLabel="Menu" title="Menu" items={compactItems} />}
-        {!studioBarOn && !musicBarOn && layout.studio !== 'none' && studioSwitch()}
         <div className="header-spacer" />
-        {!studioBarOn && !musicBarOn && nameBlock}
         <div className="header-spacer" />
         <Button className="lock-btn command-search-btn" data-testid="topbar-search" aria-keyshortcuts="Control+K" title="Search every command and setting (Ctrl+K)" aria-label="Search commands, Ctrl K" onClick={() => void runCommand('search.open')}>
           <Icon name="search" /> <kbd>Ctrl K</kbd>
@@ -599,6 +597,8 @@ export function Header(p: Props): React.JSX.Element {
           className="studio-bar-title"
           items={[...viewItems(navViews), ...(otherViews.length ? [{ separator: true, label: '' } as MenuItem, ...viewItems(otherViews)] : [])]}
         />
+        {/* The project name lives in the studio bar only (not in the menu row above), so no page shows it twice. */}
+        {nameBlock}
         <div className="header-spacer" />
         {active > 0 && (
           <Button kind="ghost" className="tool-btn jobs-chip" title={`${active} unfinished job${active === 1 ? '' : 's'}, ${Math.round(jobsProgress(p.jobs) * 100)}% done. Open Jobs`} onClick={() => p.onView('jobs')}>
