@@ -512,7 +512,17 @@ export function Header(p: Props): React.JSX.Element {
       <span className="studio-bar-mark" aria-hidden>
         <BrandMark size={22} />
       </span>
-      {studioSwitch(width >= 700)}
+      <Menu
+        label={<>● Music studio ▾</>}
+        ariaLabel="Music studio (switch Studio, open Library)"
+        title="Switch between Video, Music and Combined Studio"
+        className="studio-pill"
+        items={[
+          ...modes.map((m) => ({ label: MODE_LABEL[m], checked: p.studio === m, radio: true, title: STUDIO_TITLE[m], onSelect: () => void runCommand(`studio.${m}`) }) as MenuItem),
+          { label: 'Library', onSelect: () => p.onView('library') } as MenuItem
+        ]}
+      />
+      {studioSwitch(true)}
       <div className="header-spacer" />
       {nameBlock}
       <div className="header-spacer" />
@@ -537,15 +547,11 @@ export function Header(p: Props): React.JSX.Element {
           </Button>
         ))}
       </nav>
+      <button type="button" className="studio-search" data-testid="studio-search" aria-keyshortcuts="Control+K" aria-label="Search commands, Ctrl K" title="Search every command and setting (Ctrl+K)" onClick={() => void runCommand('search.open')}>
+        <span>Search</span>
+        <kbd>Ctrl K</kbd>
+      </button>
       {aiButton}
-      <Menu
-        label={<Icon name="more" />}
-        ariaLabel="More"
-        title="More"
-        className="more-btn"
-        items={[{ label: 'Library', onSelect: () => p.onView('library') } as MenuItem]}
-        align="right"
-      />
     </div>
   )
 

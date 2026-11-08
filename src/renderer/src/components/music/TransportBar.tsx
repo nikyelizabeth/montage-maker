@@ -9,6 +9,7 @@ import { Button, IconButton, Playhead, Popover, usePlayheadScrub } from '../../u
 import { LevelMeter } from './Strip'
 import type { TempoMap } from '../../../../shared/music/timebase'
 import { counterBars } from '../../../../shared/music/arrangementView'
+import { formatPosition, lengthText, rangeText, tempoCaption } from '../../../../shared/music/transportFormat'
 import { WINDOW_SECONDS, type LoopRange } from '../../../../shared/audioPlayback'
 
 /**
@@ -27,12 +28,7 @@ export function useTransportState(): TransportState | null {
   return st
 }
 
-export function formatPosition(samples: number, sampleRate: number): string {
-  const sec = sampleRate > 0 ? samples / sampleRate : 0
-  const m = Math.floor(sec / 60)
-  const s = sec - m * 60
-  return `${m}:${s.toFixed(2).padStart(5, '0')}`
-}
+export { formatPosition }
 
 const validRange = validLoop
 
@@ -214,36 +210,38 @@ export function TransportBar({ sampleRate, engineReady, midiTrackIds = [], tempo
         <span className="transport-keys">
           <IconButton label="Back to the start" data-testid="transport-start" disabled={!engineReady} onClick={() => locate(0)}>⏮</IconButton>
           <IconButton label="Stop" data-testid="transport-stop" disabled={!engineReady || !(playing || recording)} onClick={stop}>■</IconButton>
-          <IconButton label="Play" kind="primary" className="transport-play" data-testid="transport-play" disabled={!engineReady || playing} onClick={play}>▶</IconButton>
+          <IconButton label="Play" className="transport-play" data-testid="transport-play" selected={playing} disabled={!engineReady || playing} onClick={play}>▶</IconButton>
           <IconButton label={canRecord ? 'Record MIDI on the selected track' : 'Select one MIDI or instrument track to record'} className="transport-rec" data-testid="transport-record-midi"
             selected={recording} tone="danger" disabled={!canRecord} onClick={() => void record()}>●</IconButton>
+          <IconButton label={loop.enabled ? 'Loop on (click to turn off)' : 'Loop off (click to turn on)'} className="transport-loop-btn" data-testid="loop-toggle" selected={loop.enabled} disabled={!engineReady} onClick={toggleLoop}>⟲</IconButton>
           <IconButton label="On-screen keyboard (pop-up)" data-testid="transport-keyboard" onClick={() => window.dispatchEvent(new Event('mm-toggle-keyboard-popup'))}>🎹</IconButton>
-          <IconButton label={loop.enabled ? 'Loop on (click to turn off)' : 'Loop off (click to turn on)'} data-testid="loop-toggle" selected={loop.enabled} disabled={!engineReady} onClick={toggleLoop}>⟲</IconButton>
         </span>
-        {/* Mirage counter (Main.png): BARS | BEATS and TIME; only shown with a tempo map, never invented. */}
-        {tempoMap && (() => {
-          const c = counterBars(position / rate * tempoMap.sr, tempoMap)
-          return (
-            <span className="transport-counter" data-testid="transport-counter" aria-hidden="true">
-              <span className="counter-label">BARS | BEATS</span>
-              <span className="counter-value">{c.bar} | {c.beat} | {c.tick}</span>
-            </span>
-          )
-        })()}
-        <span className="transport-time" data-testid="transport-time">
-          <span className="counter-label">TIME</span>
-          <span className="counter-value">{formatPosition(position, rate)}</span>
-        </span>
-        {bpm !== undefined && (
-          <span className="transport-tempo" data-testid="transport-tempo">
-            <span className="counter-value">{bpm.toFixed(2)}</span>
-            <span className="counter-label">BPM</span>
+        {/* One LCD panel (MainV3): BARS | BEATS, TIME, START/END/LENGTH and tempo. Bar positions only with a tempo map, never invented. */}
+        <span className="transport-lcd" data-testid="transport-lcd">
+          {tempoMap && (() => {
+            const c = counterBars(position / rate * tempoMap.sr, tempoMap)
+            return (
+              <span className="transport-counter" data-testid="transport-counter" aria-hidden="true">
+                <span className="counter-label">BARS · BEATS</span>
+                <span className="counter-value">{c.bar} | {c.beat} | {c.tick}</span>
+              </span>
+            )
+          })()}
+          <span className="transport-time" data-testid="transport-time">
+            <span className="counter-label">TIME</span>
+            <span className="counter-value">{formatPosition(position, rate)}</span>
           </span>
-        )}
-        <span className="transport-range" data-testid="transport-range">
-          <span><span className="counter-label">START</span> <span className="counter-value">{showLoop ? formatPosition(loop.start!, rate) : '—'}</span></span>
-          <span><span className="counter-label">END</span> <span className="counter-value">{showLoop ? formatPosition(loop.end!, rate) : '—'}</span></span>
-          <span><span className="counter-label">LENGTH</span> <span className="counter-value">{showLoop ? formatPosition(loop.end! - loop.start!, rate) : '—'}</span></span>
+          <span className="transport-range" data-testid="transport-range">
+            <span><span className="counter-label">START</span> <span className="counter-value">{showLoop ? rangeText(loop.start!, rate, tempoMap) : '—'}</span></span>
+            <span><span className="counter-label">END</span> <span className="counter-value">{showLoop ? rangeText(loop.end!, rate, tempoMap) : '—'}</span></span>
+            <span><span className="counter-label">LENGTH</span> <span className="counter-value">{showLoop ? (tempoMap ? lengthText(loop.start!, loop.end!, rate, tempoMap) : formatPosition(loop.end! - loop.start!, rate)) : '—'}</span></span>
+          </span>
+          {bpm !== undefined && (
+            <span className="transport-tempo" data-testid="transport-tempo">
+              <span className="counter-value">{bpm.toFixed(2)}</span>
+              <span className="counter-label">{tempoCaption(tempoMap, position / rate)}</span>
+            </span>
+          )}
         </span>
         <Popover label="Loop and fold options" trigger="More ▾">
           <div className="transport-more" data-testid="transport-more">

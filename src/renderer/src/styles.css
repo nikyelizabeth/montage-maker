@@ -469,6 +469,18 @@ h3:first-child {
 .studio-bar .page-tabs button.active { background: var(--hover-strong); box-shadow: inset 0 -2px 0 var(--accent-2); font-weight: 600; }
 .studio-bar .page-tabs button:focus-visible { outline: 2px solid var(--accent-2); outline-offset: -2px; }
 .studio-bar .jobs-chip { display: inline-flex; align-items: center; gap: 4px; }
+/* MainV3 studio bar: studio pill, Video | Music | Combined as bordered tabs with a filled dark chip + accent underline, green "● Saved", Search box */
+.studio-bar .studio-switch.mode-switch { gap: 2px; border-radius: 8px; background: var(--panel-2); }
+.studio-bar .studio-switch.mode-switch button { border-radius: 6px; color: var(--muted); }
+.studio-bar .studio-switch.mode-switch button.active { background: var(--bg); color: var(--text); box-shadow: inset 0 -2px 0 var(--accent-2); font-weight: 600; }
+.studio-bar .studio-pill { border: 1px solid var(--mirage-pink); border-radius: 999px; color: var(--text); background: var(--accent-soft); padding: 3px 12px; font-weight: 600; }
+.studio-bar .save-status .status-text { color: var(--ok); font-weight: 500; }
+.studio-bar .save-status .status-text::before { content: "● "; }
+.studio-bar .save-status.unsaved .status-text { color: var(--gif); }
+.studio-bar .studio-search { display: inline-flex; align-items: center; justify-content: space-between; gap: 24px; min-width: 150px; padding: 4px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel-2); color: var(--muted); }
+.studio-bar .studio-search:hover { background: var(--hover-strong); }
+.studio-bar .studio-search:focus-visible { outline: 2px solid var(--accent-2); outline-offset: -2px; }
+.studio-bar .studio-search kbd { font: inherit; font-size: var(--font-xs); padding: 0 6px; border: 1px solid var(--border); border-radius: 4px; }
 /* Combined Studio: the preview's transport buttons and Mirage counters dock in the studio bar (portal from PreviewPlayer). */
 .studio-bar-transport { display: flex; align-items: center; gap: 8px; margin-left: 12px; min-width: 0; }
 .studio-bar-transport .transport-bar { flex-wrap: nowrap; }
@@ -596,6 +608,26 @@ h3:first-child {
 .transport-more { display: flex; flex-direction: column; gap: 8px; min-width: 220px; }
 .transport-meterline { display: flex; align-items: center; height: 22px; }
 .transport-meterline .transport-meter { flex-direction: row; align-items: center; gap: 8px; min-width: 0; padding: 0 8px; height: 22px; }
+/* MainV3 transport: five equal outlined square keys, ONE dark rounded LCD panel, colourful output meter strip */
+.music-transport .transport-keys { gap: 8px; }
+.music-transport .transport-keys .ui-icon-btn { width: 40px; height: 40px; border-radius: var(--radius-lg); background: transparent; border: 1px solid var(--border-strong, var(--border)); color: var(--text); }
+.music-transport .transport-keys .transport-play { color: var(--mirage-pink); border-color: var(--mirage-pink); }
+.music-transport .transport-keys .transport-play[aria-pressed="true"] { background: var(--mirage-pink); color: var(--accent-fg); }
+.music-transport .transport-keys .transport-rec { color: var(--danger); }
+.music-transport .transport-keys .transport-loop-btn[aria-pressed="true"] { color: var(--mirage-pink); border-color: var(--mirage-pink); }
+.transport-lcd { display: inline-flex; align-items: stretch; gap: 0; padding: 4px 6px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg); }
+.transport-lcd > * { border: 0; border-radius: 0; background: transparent; margin: 0; padding: 2px 14px; border-left: 1px solid var(--border); }
+.transport-lcd > :first-child { border-left: 0; }
+.transport-lcd .transport-counter .counter-value { color: var(--mirage-pink); }
+.transport-lcd .transport-time .counter-value { color: var(--mirage-violet); font-size: 22px; } /* design-check-allow: intentional non-token size (counter readout) */
+.transport-lcd .transport-tempo { align-items: flex-start; }
+.transport-lcd .transport-tempo .counter-value { color: var(--mirage-pink); font-size: 30px; line-height: 32px; } /* design-check-allow: intentional non-token size (counter readout) */
+.transport-lcd .transport-range { justify-content: center; }
+.music-transport .transport-buttons { gap: 14px; }
+.transport-meterline .transport-meter { background: transparent; border: 0; }
+.transport-meterline .transport-meter .transport-meter-db { white-space: nowrap; }
+.transport-meterline .mu-meter.h { width: 160px; height: 14px; border: 0; background: var(--panel-2); }
+.transport-meterline .mu-meter .mu-meter-bar, .transport-meterline .mu-meter.z-mid .mu-meter-bar, .transport-meterline .mu-meter.z-hot .mu-meter-bar, .transport-meterline .mu-meter.z-clip .mu-meter-bar { background: linear-gradient(90deg, var(--ok), var(--warn), var(--audio)); background-size: 160px 100%; }
 .transport-ruler { position: relative; height: 22px; border: 1px solid var(--border); border-radius: 4px; cursor: pointer; overflow: hidden; }
 .transport-loop { position: absolute; top: 0; bottom: 0; background: var(--accent-2); opacity: 0.35; }
 .transport-error { color: var(--muted); font-size: var(--font-sm); }
