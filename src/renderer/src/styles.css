@@ -583,7 +583,7 @@ h3:first-child {
 }
 .brand-lockup { display: inline-flex; align-items: center; gap: 8px; }
 .brand-lockup-stacked { flex-direction: column; gap: 10px; }
-.brand-wordmark { display: inline-flex; gap: 0.35em; letter-spacing: 0.14em; line-height: 1; white-space: nowrap; }
+.updates-brand { display: flex; justify-content: center; margin: 0 0 12px; }.brand-wordmark { display: inline-flex; gap: 0.35em; letter-spacing: 0.14em; line-height: 1; white-space: nowrap; }
 .brand-wordmark-stacked { font-size: 20px; /* design-check-allow: intentional non-token size (icon/badge/hero text) */ }
 .brand-wordmark-montage { font-weight: 700; color: var(--text); }
 .brand-wordmark-mirage {

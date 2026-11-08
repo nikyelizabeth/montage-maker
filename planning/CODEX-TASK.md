@@ -1,31 +1,34 @@
 ﻿## STATE (updated 2026-11-07 by Claude)
-Last commit: (this commit) 1.6.8 UX: Login/lock rebuilt per Login.png (CP1)
-Done: CP1 (LockScreen + HomePage chooser share login-* layout: stacked lockup, profile card, unlock card w/ PIN/password field, footer w/ version/theme, watermark). MISSING: other profile cards (Studio/Guest) and "+ Add profile" only when addMode allows - multi-profile list not built; "Open a Private Browsing window" on lock screen omitted - Browser is locked by design while app locked (needs owner security decision, not faked); "Forgot PIN?" omitted (no reset flow; "Sign in a different way" covers backups).
-CP2 part 1 done: SetupWizard is a full-screen flow (no modal) with logo hero on step 1 and Skip always in the header; inner steps are still the old 7.
-Next action: queue/3444bbbbc-UX-fidelity-onboarding-6-steps.md carries the 6-step restructure and the evidence (rest of CP2, CP3). This task is closed as partial.
-Failing: none (typecheck ok; test/a11yKeyboard.test.tsx 7/7)
+Last commit: (this commit) 1.6.8 BRAND: lockup in About/Updates + update-flow dialogs
+Done: CP1 (SetupWizard hero, Header/Home/Login, watermark already existed; About + InstallUpdateFlow lockup added; typecheck ok, brandAssets 4/4)
+Next action: CP2 create-card tiles, kind badges, template thumbnails, fixture cover thumbnails.
+Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: done
+Status: ready
 Model: sonnet
-Id: UX-login-onboarding-fidelity-rebuild
+Id: BRAND-logo-icons-images-b
 Release: 1.6.8
 Lane: A
 Size: large
-Depends: none
-Owns: src/renderer (ProfileChooser, LockScreen UI, SetupWizard -> full-screen onboarding)
-Must-not-touch: native/, export pipeline behaviour, encryption/unlock logic (UI only), project data format
+Depends: BRAND-logo-icons-images
+Owns: src/renderer (BrandMark usage in SetupWizard, About/Updates dialogs, update notices, splash/intro, Home/Login watermark, Create-card tiles, kind badges, template thumbnails), scripts/ (fixture thumbnail generation), planning/reports/fidelity/brand-*.png, planning/reports/BRAND-logo-icons-images.md
+Must-not-touch: native/, encryption/unlock logic, export pipeline, project data format
 
-## Goal
-Manager FAIL at 19:58 PT (planning/reports/fidelity/SIGNOFF.md). Rebuild Login / profile chooser + lock and first-run Onboarding (boards Login.png, Onboarding.png) so it looks like the board. Follow planning/roadmap/FIDELITY-GATE.md exactly: every checklist item for these screens must be PASS, or MISSING only with "backing feature not built yet - task <id>". Start by taking a fresh screenshot, then work section by section, re-shooting after each. Keep every existing feature reachable (reachability test). Use shared components/tokens; replace old layout code where needed - do not keep the old layout. Up to 6 extra slices allowed (sort before 3445).
+## Already done (BRAND-logo-icons-images, commits dfdac961, 467f8bab)
+- src/renderer/src/components/BrandMark.tsx: BrandMark (micro<=16, simple<=48, full), Wordmark, BrandLockup; used in Header, HomePage, LockScreen.
+- build/icon.svg (A4 tile), build/icon-micro.svg (tileMicro for <=24 px), scripts/make-icons.mjs regenerated icon.png/icon-256.png/icon.ico (16..256); package.json still points at them.
+- test/brandAssets.test.ts 4/4; full test suite 0 fail; typecheck, build ok.
+
+## Manager decisions already made
+- Brand gradient colours live in a fixed `.brand-wordmark` rule (not theme tokens): test/theme.test.ts requires every :root colour var to have a theme constant.
+- Wordmark spans carry role="img" + aria-label (axe aria-prohibited-attr otherwise).
+- Use `useId`-scoped gradient ids so several BrandMarks on one page do not clash.
 
 ## Checkpoints
-1. Profile chooser + unlock card + Private Browsing button + footer + watermark per Login.png (unlock logic untouched).
-2. Onboarding as a full-screen 6-step flow per Onboarding.png; every existing setup option kept (in steps or Advanced expanders); Skip always visible.
-3. Side-by-side PNGs planning/reports/fidelity/login.png and onboarding.png (each step) + checklist; a11y keyboard test; typecheck, full npm test + build. Status: done (manager signs off separately).
-
-Menu row (owner 20:01 PT): Login/lock and Onboarding have NO menu row; everywhere else keeps it (HomeMenuV1.png).
-
-Gate additions (manager 20:20 PT, FIDELITY-GATE "Themes, sizes and dialogs"): evidence must include Light + High-contrast screenshots and 1366x768 / 2560x1440 / 3440x1440 / 150% shots; any dialog touched must match designs/concept/DialogsV1.png.
+1. Brand in SetupWizard header, About/Updates dialog, UpdateNotice/InstallUpdateFlow header, splash/intro; faint watermark (BrandMark full, low opacity) on Home and Login. Done when: grep shows no plain-text brand heading left outside sentences/tests; a11yKeyboard + brandAssets pass.
+2. Create-card icon tiles, kind badges, template thumbnails per boards; fixture projects get real cover thumbnails and waveforms generated from fixture media. Done when: fixture Home screenshot shows no blank thumbnails.
+3. Window/taskbar/tray icon verified in harness (shot of titlebar + taskbar); installer header/sidebar art if the NSIS config supports it. Done when: harness shot saved.
+4. Evidence PNGs in planning/reports/fidelity/brand-*.png (mark at 16/24/32/64/128 vs LogoOptical.png, wordmark vs LogoLockup.png, ico frames vs tile, Home + Login headers), report planning/reports/BRAND-logo-icons-images.md, typecheck, full npm test + build. Status: done (manager signs off separately).

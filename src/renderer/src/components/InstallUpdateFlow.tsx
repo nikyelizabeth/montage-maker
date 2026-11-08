@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Dialog } from '../ui/Dialog'
+import { BrandLockup } from './BrandMark'
 import { BLOCKER_TEXT, SAVE_DIALOG, discardDialogKey, saveDialogKey, saveMethod, savePlan, type InstallBlocker } from '../../../shared/updates'
 
 /** What the flow needs to know about the open project, read fresh each time (the user may edit while it runs). */
@@ -121,6 +122,7 @@ export function InstallUpdateFlow({ info, save, onClose }: Props): React.JSX.Ele
       }}
     >
       <Dialog title={title} size="S" dismissible={false} onClose={onClose} actions={actions}>
+        <div className="updates-brand"><BrandLockup size={28} /></div>
         <div id="install-body">{body}</div>
       </Dialog>
     </div>

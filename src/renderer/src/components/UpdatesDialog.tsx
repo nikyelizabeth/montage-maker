@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { UpdatesView } from '../../../shared/updates'
 import { NOTICES } from '../../../shared/notices'
 import { Button, Dialog } from '../ui'
+import { BrandLockup } from './BrandMark'
 
 interface Props {
   onClose: () => void
@@ -84,6 +85,7 @@ export function UpdatesDialog({ onClose, onInstall }: Props): React.JSX.Element 
       }
     >
       <div className="updates-dialog">
+        <div className="updates-brand"><BrandLockup size={32} /></div>
         {!v ? (
           <p className="muted">Loading…</p>
         ) : (
