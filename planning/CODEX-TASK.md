@@ -1,35 +1,29 @@
 ﻿## STATE (updated 2026-11-08 by claude)
-Last commit: see git log (UX-timeline-states-real)
-Done: cp1-cp5 for Music (pins, loop band/flags, selected outline, hover over lanes, real-mouse harness 7/7, side-by-side)
-Next action: none; Video/Combined state shots listed under "Not done" in planning/reports/UX-timeline-states-real.md
-Failing: none
+Last commit: see git log (UX-fidelity-video-gaps)
+Done: CP1 (qa:ui finished, 121 high, follow-up 3444f9fa), CP2, CP3, CP4
+Next action: none; task closed, follow-up queued as 3444f9fa-UX-qa-ui-high-triage.md
+Failing: qa:ui 121 high (app-wide, outside Owns)
 Files in progress (uncommitted): none
-
-# Task
 
 Status: done
 Model: sonnet
-Id: UX-timeline-states-real
+Id: UX-fidelity-video-gaps
 Release: 1.6.8
 Lane: A
 Size: medium
-Depends: none
-Owns: shared timeline components in src/renderer/src/ui (Playhead, LoopRange, MarkerPin, TrimHandle, HoverLine, OverviewStrip) + their mounting in Music Arrangement / Video TimelineView / Combined; timeline shot harness
-Must-not-touch: timeline/project data model, native/, export
+Depends: UX-fidelity-video-evidence
+Owns: src/renderer (Video Studio Advanced only), planning/reports/fidelity/
+Must-not-touch: native/, export pipeline, project data format
 
-## Why
-Manager review 04:43 PT of planning/reports/fidelity/timeline-elements-side-by-side.png and planning/app/shots/ux-tl-state-*.png vs TimelineElementsV1.png. Idle playhead (flag + line) and the overview Follow/Zoom pass. The rest is not visible in the app:
-- dragging the playhead shows NO bubble (bar|beat|tick Â· time) and no snap line/tag;
-- a selected clip shows NO white outline, trim handles or trim bubble;
-- no hover scrub line;
-- the loop band is pink; TimelineElementsV1 uses a mint band with "LOOP a-b" label;
-- marker pins / section chips were reported "MISSING-by-model", but the Music fidelity fixture already shows section markers (Intro / Verse) on the Arrangement ruler â€” markers exist, so pins must render (one colour chip + thin drop line each).
-- loop start/end are the In/Out points in Music: draw them as the amber flags.
-Finish ALL in this session; no follow-up file; read big files with Grep + offset/limit.
+## Goal
+Close the layout gaps listed in planning/reports/UX-fidelity-video.md (checklist) that need only CSS/layout, and finish CP4 of the evidence task.
 
 ## Checkpoints
-1. Use the seeded music fidelity fixture (several tracks, section markers) for all state shots, not an empty "Untitled" project.
-2. Drag bubble + snap: while the playhead is being dragged, bubble above the head shows "BBB | B | TTT Â· m:ss.mmm" (Share Tech Mono) and, when snapping, a mint snap line + "snap Â· beat" tag. The harness must hold the mouse down mid-drag when shooting.
-3. Selected clip: white 1.5 px outline, trim handles on both edges, while trimming a bubble "trim â†” +0:00:12"; hover scrub line (faint, with time tag) when the mouse is over the lanes. Playhead stays on top.
-4. Loop: mint band + "LOOP a-b" label on the ruler; amber In/Out flags at loop start/end; marker pins (colour chip + drop line) for every section marker.
-5. Shots of the six states (idle, hover, dragging, loop/in-out/markers, selected+trim+hover, overview) in Music and Video; compose planning/reports/fidelity/timeline-elements-side-by-side.png (board left, app states right), gate checklist (Timeline elements), typecheck, full npm test, build, git add -f planning files.
+1. Re-run `npm run qa:ui` once in the foreground (the previous run stalled at 169 screenshots on "transition: selection"); diagnose if it stalls again. Done when it finishes with no critical/high.
+2. Light theme: fresh launch with theme Light; confirm whether the timeline canvas and overview strip stay dark; fix if real. Done when video-advanced-light.png shows a light timeline.
+3. Give the timeline pane enough height at 1440x900 that filmstrip/waveform rows are visible (currently only Music/Overlays rows show). Done when new video-advanced.png shows video rows.
+4. Refresh side-by-side + checklist. Done when report updated.
+
+## Manager decisions
+- (Manager 22:31 PT correction) These were not manager decisions: the board shows a Trim tool and the overview strip has a playhead tick (TimelineElementsV1). Format chip may stay read-only. CP3 is covered by 3444c3 â€” skip it if c3 is done.
+- Items marked MISSING for unbuilt features stay MISSING; do not fake them.

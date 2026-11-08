@@ -23,7 +23,8 @@ Follow-up: planning/queue/3444f9e-UX-fidelity-video-evidence.md
 Fixture: `npm run fixture:demo -- --kind video` (8 generated gradient clips), Demo Video, Advanced mode. Scripts: planning/app/checks/ux-video-fidelity-shot.mjs, ux-video-sidebyside.mjs.
 - Side-by-side (app left, VideoEditor.png right): planning/reports/fidelity/video-advanced.png; app alone: video-advanced-app.png (1440x900 Mirage).
 - Light: video-advanced-light.png; High contrast: video-advanced-hc.png; 1366x768: video-advanced-1366x768.png; 150% (emulated with CSS zoom 1.5 on 1366x768): video-advanced-150.png. No horizontal overflow at either size (scrollWidth == innerWidth).
-- Observed in Light: the timeline canvas stays dark and the overview strip is half-white (theme was switched live via data-theme without a reload; may be a redraw artifact, not confirmed). Follow-up: check with a fresh launch in Light.
+- Light (resolved, UX-fidelity-video-gaps): the dark canvas was a harness artifact. The harness set data-theme directly; the app's appearance.ts also dispatches `mm-appearance`, which TimelineView listens to for repaint. The check now dispatches it; video-advanced-light.png shows a light timeline. No app change needed.
+- Timeline height (resolved): at 1440x900 the new shots show the Panel 1 filmstrip and Music waveform rows, not only Music/Overlays.
 
 ## FIDELITY-GATE checklist: Video studio (VideoEditor.png)
 - Edit toolbar Split/Blade/Remove/Ripple/Focus: PASS (Trim: no standalone command, manager decision; Select and height S/M/L: MISSING - backing feature not built yet - task needs a queue entry).
@@ -32,7 +33,7 @@ Fixture: `npm run fixture:demo -- --kind video` (8 generated gradient clips), De
 - Inspector tabs Video/Audio/Colour/Speed + Smart assists: MISSING - Advanced uses the existing Properties panel (General/Layout/Media & Timing/...); no smart assists are built.
 - Overview strip: PASS (Follow/Zoom present). Section ruler with coloured sections: MISSING - no section data in video projects.
 - Tracks CC/V2/V1/TX/A1-A3 with colour-banded headers (Lock/M/S/FX): MISSING - timeline uses grouped rows (Music/Overlays/Text); not built.
-- Filmstrips on video clips / waveforms on audio clips: PASS in code (visual defaults to small) but the timeline pane is too short at 900 px to show the video rows in the shot; layout fix needed.
+- Filmstrips on video clips / waveforms on audio clips: PASS (filmstrip rows now visible in video-advanced-light.png at 1440x900).
 - Playhead: PASS. Bottom mixer strip with per-track faders: MISSING - Mixer is a toggled drawer (CP3), not an always-on strip.
 - Menu row and shell top bar: PASS.
 Result: Video studio does NOT yet match the board; manager sign-off should not be expected.

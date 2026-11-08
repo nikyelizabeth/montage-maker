@@ -34,9 +34,10 @@ try {
   const tag = size === '1366x768' ? 'small' : 'mirage'
   await shot(tag === 'mirage' ? 'video-advanced-app.png' : 'video-advanced-1366x768.png')
   if (tag === 'mirage') {
-    await app.ev(`document.documentElement.dataset.theme = 'light'; return true`); await wait(600)
+    // appearance.ts dispatches mm-appearance after changing theme; the timeline canvas repaints on it, so the harness does the same.
+    await app.ev(`document.documentElement.dataset.theme = 'light'; window.dispatchEvent(new Event('mm-appearance')); return true`); await wait(800)
     await shot('video-advanced-light.png')
-    await app.ev(`document.documentElement.dataset.theme = 'dark'; document.documentElement.dataset.contrast = 'high'; return true`); await wait(600)
+    await app.ev(`document.documentElement.dataset.theme = 'dark'; document.documentElement.dataset.contrast = 'high'; window.dispatchEvent(new Event('mm-appearance')); return true`); await wait(800)
     await shot('video-advanced-hc.png')
   } else {
     await app.ev(`document.documentElement.style.zoom = '1.5'; return true`); await wait(800)
