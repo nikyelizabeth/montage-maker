@@ -422,8 +422,9 @@ export function Header(p: Props): React.JSX.Element {
         <BrandMark size={22} />
       </span>
       {studioSwitch(width >= 700)}
-      <div className="header-spacer" />
+      {p.studio !== 'combined' && <div className="header-spacer" />}
       {nameBlock}
+      {p.studio === 'combined' && <div className="studio-bar-transport" data-testid="studio-transport-slot" />}
       <div className="header-spacer" />
       {active > 0 && (
         <Button kind="ghost" className="tool-btn jobs-chip" title={`${active} unfinished job${active === 1 ? '' : 's'}, ${Math.round(jobsProgress(p.jobs) * 100)}% done. Open Jobs`} onClick={() => p.onView('jobs')}>
