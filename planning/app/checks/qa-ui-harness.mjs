@@ -102,10 +102,12 @@ async function compare(id, file) {
 }
 
 let port = 9380
+const onlyCombo = (args.find((a) => a.startsWith('--only=')) ?? '').slice(7) // e.g. --only=1920x1080@150: run just that size/scale combo
 const driversOnly = args.includes('--drivers-only') // quick loop while writing/fixing the drivers; results.json then holds only the driver rows
 for (const size of driversOnly ? [] : M.sizes) {
   for (const scale of M.scales) {
     const tag = `${size}@${Math.round(scale * 100)}`
+    if (onlyCombo && onlyCombo !== tag) continue
     let app
     try {
       app = await startFresh({ port: port++, env: { MM_FLAG_MUSIC_STUDIO: '1', MM_TEST_WINDOW_SIZE: size, MM_TEST_DPR: String(scale) } })
@@ -222,7 +224,7 @@ for (const [fx, fy] of [[0.25, 0.5], [0.12, 0.2], [0.12, 0.85], [0.35, 0.15]]) {
     for (const id of ['popout-dock-restore', 'undo-redo add title', 'undo-redo add transition', 'undo-redo clip volume']) if (!results.some((r) => r.id === id)) add('driver', id, 'fail', 'high', `driver app did not start: ${String(e.message).slice(0, 200)}`)
   } finally { await app?.stop().catch(() => {}) }
 }
-await drivers()
+if (!onlyCombo) await drivers()
 
 // ---- UX-ui-qa-gate-d cp2: taskbar rule (work area smaller than the display) and uiScale 150 at 1366x768. No app change: the window is resized over DevTools (Browser.setWindowBounds). ----
 async function browserCall(app, method, paramsOf) {
@@ -314,7 +316,7 @@ async function taskbarAndScale() {
     for (const r of rows) if (!results.some((x) => x.id === r)) add('taskbar', r, 'fail', 'high', `app did not start: ${String(e.message).slice(0, 200)}`)
   } finally { await app?.stop().catch(() => {}) }
 }
-await taskbarAndScale()
+if (!onlyCombo) await taskbarAndScale()
 void NOT_DRIVEN
 writeFileSync(path.join(outDir, 'results.json'), JSON.stringify(results, null, 2))
 console.log('harness timing (s): ' + Object.entries(timing).map(([k, v]) => `${k} ${(v / 1000).toFixed(0)}`).join(', ') + `, total ${((Date.now() - runStart) / 1000).toFixed(0)}`)

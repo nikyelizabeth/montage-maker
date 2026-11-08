@@ -100,6 +100,8 @@ async function harnessStage(argv) {
   rmSync(HARNESS_RESULTS, { force: true })
   const args = [HARNESS, `--matrix=${matrix}`]
   if (argv.includes('--update-baselines')) args.push('--update-baselines')
+  const only = argv.find((a) => a.startsWith('--only='))
+  if (only) args.push(only)
   const minutes = Number((argv.find((a) => a.startsWith('--harness-timeout=')) ?? '').slice(18)) || HARNESS_MINUTES[matrix] || 90
   const r = await runHarness(args, { timeoutMs: minutes * 60000 })
   if (r.timedOut) return [{ stage: 'harness', id: 'harness run', status: 'fail', severity: 'high', detail: `harness did not finish within ${minutes} min (stalled or too slow; ${r.shots} screenshots written in ${r.seconds} s); processes killed. Raise with --harness-timeout=<minutes> only if the run was progressing.` }]
