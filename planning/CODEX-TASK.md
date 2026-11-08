@@ -1,13 +1,13 @@
 ﻿## STATE (updated 2026-11-08 by Claude)
 Last commit: see git log (1.6.8 UX: Combined inspector card)
 Done: CombinedInspectorCard (clip name, V<n> sub-line, Speed/Transition in/Crop/Colour/Linked audio rows, project summary when nothing selected); typecheck ok, npm test 2868 (0 fail), build ok
-Next action: harness shot at 1440x900, recompose planning/reports/fidelity/combined.png, tick Combined inspector in FIDELITY-GATE.md; SNAP CUTS TO MUSIC and EFFECTS rows are MISSING (no snap-to-music setting on the video timeline; resolved look only)
+Next action: none, task done (shot, compose, gate ticked, report written); SNAP CUTS TO MUSIC and EFFECTS rows are MISSING (no backing feature)
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
 Model: sonnet
 Id: UX-combined-inspector
 Release: 1.6.8
