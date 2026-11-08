@@ -1,8 +1,8 @@
 ﻿## STATE (updated 2026-11-07 by Claude)
-Last commit: (this commit) 1.6.8 UX: Home top bar CP1
-Done: CP1 (HomeTopBar: 28 px menu row + brand lockup, tabs Home/Library/Player/Browser, centred search, Customize, Assistant, Lock, avatar; Customize state shared via store/homeCustomize). Documents tab omitted (no Documents studio yet).
-Next action: CP2 in HubView.tsx: Continue card with real preview + section strip + "Also open", Create cards (add Open project card styling), recent cards with real thumbnails (fixture covers are blank: generate covers from fixture media in the harness fixture), kind badges, hover Open/Duplicate/more, sort Recent/Name/Type + Favourites; then CP3 right sidebar, CP4 evidence (side-by-side PNG, Light/High contrast/sizes).
-Failing: none (typecheck clean; qaUi, uiReachability, brandAssets, studioNav, uiLibrary, accessibility pass; ux-home-customize-shot PASS 5/5 on rebuilt app)
+Last commit: (this commit) 1.6.8 UX: Home CP2b partial (continue section strip, gradient blank thumbs)
+Done: CP1 (top bar); CP2a (sort + Favourites filter); CP2b partial (section strip on Continue, gradient placeholder thumbs; kind badges + hover Open already present). typecheck + uiReachability 4/4.
+Next action: finish CP2b: real thumbnails from fixture media for recents without covers, hover "more" menu (Duplicate needs a command: none exists yet); then CP3 right sidebar (Jobs, Templates, What's new, Library + watermark), CP4 evidence (side-by-side PNG, Light/High contrast/sizes, report, full npm test + build).
+Failing: none (typecheck clean; uiReachability pass)
 Files in progress (uncommitted): none of mine (pre-existing dirty planning files untouched)
 
 # Task

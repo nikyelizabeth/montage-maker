@@ -141,6 +141,9 @@ export function HubView({ onCommand, recent, covers, onOpenRecent, continueName,
             <span className="hub-kicker">Continue where you left off</span>
             <strong className="hub-continue-name">{continueName}</strong>
             <span className="muted small">The project that is open in the workspace</span>
+            <div className="hub-continue-sections" aria-hidden>
+              {[0, 1, 2, 3, 4, 5].map((i) => <span key={i} />)}
+            </div>
             <div className="hub-continue-actions">
               <Button kind="primary" data-hub="continue" title="Go back to the project that is open" onClick={onContinue}>
                 Resume
