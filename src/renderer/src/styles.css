@@ -7520,3 +7520,85 @@ button.mx-value:hover, button.mx-value:focus-visible { border-color: var(--borde
 .transport-time, .timecode, .mu-readout, .mx-value-edit, .player-range, .arr-head-corner, .hub-clock-date { font-family: var(--font-family-counter); font-variant-numeric: tabular-nums; }
 .script-line { font-family: var(--font-family-script); }
 .section-label { font-family: var(--font-family-ui); font-size: 10px; /* design-check-allow: intentional non-token size (icon/badge/hero text) */ font-weight: 600; letter-spacing: 0.6px; text-transform: uppercase; }
+
+/* ---- Advanced Library pool (UX-video-library-pool; board VideoEditor.png): search, 2-column thumbnail grid, compact tools + More ---- */
+.media-toolbar .more-toggle,
+.media-toolbar .ico {
+  display: none;
+}
+.region.left .section[data-section='media'] > .section-head {
+  display: none;
+}
+.region.left .library {
+  border: none;
+  background: transparent;
+  padding: 0;
+}
+.region.left .library .panel-header {
+  margin-bottom: 6px;
+}
+.region.left .library .panel-header h2 {
+  display: none;
+}
+.region.left .library .media-toolbar,
+.region.left .library .tool-group {
+  gap: 4px;
+}
+.region.left .library .tool-label {
+  display: none;
+}
+.region.left .library .media-toolbar .ico {
+  display: inline;
+}
+.region.left .library .media-toolbar .more-toggle {
+  display: inline-flex;
+}
+.region.left .library .tool-group > button:not(.more-toggle) .lbl {
+  display: none;
+}
+.region.left .library .tool-group > button {
+  padding: 2px 8px;
+}
+.region.left .library:not(.more-open) .more-only,
+.region.left .library:not(.more-open) .filter-bar .chip:not(.danger),
+.region.left .library:not(.more-open) .filter-more {
+  display: none;
+}
+.region.left .library .filter-bar .search {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+.region.left .library .card {
+  background: transparent;
+  border: none;
+  border-radius: 0;
+}
+.region.left .library .card .thumb {
+  aspect-ratio: 16 / 9;
+  border-radius: 4px;
+  overflow: hidden;
+}
+.region.left .library .card .badge {
+  top: 4px;
+  left: 4px;
+  background: rgba(0, 0, 0, 0.65); /* design-check-allow: legacy literal with no token yet */
+  color: var(--text);
+  font-weight: 600;
+}
+.region.left .library .card .index {
+  display: none;
+}
+.region.left .library .card .dur-badge {
+  bottom: 4px;
+  right: 4px;
+}
+.region.left .library .card-body {
+  padding: 3px 0 0;
+}
+.region.left .library .card.selected {
+  box-shadow: none;
+}
+.region.left .library .card.selected .thumb {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
