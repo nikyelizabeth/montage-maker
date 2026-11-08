@@ -1,10 +1,18 @@
 # UX-music-transport-row
 Agent: claude
-Result: partial
+Result: done (transport region only; arrangement and mixer are separate tasks)
 
-Changed: src/renderer/src/components/music/TransportBar.tsx, src/renderer/src/styles.css.
-- Transport buttons now shared IconButton (start, stop, pink play, red record, loop toggle); loop in/out and fold-to-scale moved into a "More" Popover (testids kept).
-- Added START/END/LENGTH block from the real loop range; 22 px master meter line below the row.
-- MISSING (no backing feature, hidden): edit-mode chips Grid/Slip/Shuffle, Smart tool, key readout, spectrum mini meter, LUFS/TP readouts.
-Tests: `npm run typecheck` ok; test/uiReachability.test.ts 4 pass 0 fail. `npm run qa:ui` was started and stopped (exceeds session time).
-Not done: harness shot at 1440x900 and recomposed fidelity/music.png, FIDELITY-GATE tick, full npm test, build. Task stays Status: ready.
+## What
+Music transport row rebuilt with shared IconButtons: to-start, stop, pink round play, red record, loop toggle, Mirage counter (bars|beats, time), START/END/LENGTH, BPM, More popover (loop in/out, fold to scale). Commit 999fc5a3 plus the follow-up commit with the CSS token fix and gate/STATE.
+
+## Fix this session
+`npm test` first showed 1 failure: appearance "token coverage" (hard-coded `#e5484d` and `#fff` fallbacks in `.transport-keys` rules). Replaced with `var(--danger)` and `var(--accent-fg)` (`--on-accent` does not exist).
+
+## Evidence
+- Harness `ux-music-fidelity-shot.mjs` at 1440x900: PASS mixer open, PASS side-by-side. First run used a stale build (old row); after `npm run build` the new row shows. Shot: planning/reports/fidelity/music.png.
+- typecheck: clean.
+- Full `npm test` final: tests 2864, pass 2863, fail 0 (1 skipped).
+- `npm run build`: ok. qa:ui not run.
+
+## Missing vs board (recorded in FIDELITY-GATE)
+Key in BPM block, level-history bars, edit tools row (Grid/Slip/Shuffle/Smart tool), loudness readout, transport is below the status line rather than beside it, thin output meter. Manager sign-off pending.

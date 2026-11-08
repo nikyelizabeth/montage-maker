@@ -523,8 +523,8 @@ h3:first-child {
 .music-transport .transport-buttons { flex-wrap: nowrap; min-height: 56px; }
 .transport-keys { display: inline-flex; align-items: center; gap: 4px; }
 .transport-keys .ui-icon-btn { width: 36px; height: 36px; font-size: 16px; }
-.transport-keys .transport-play { width: 44px; height: 44px; border-radius: 50%; background: var(--accent); color: var(--on-accent, #fff); }
-.transport-keys .transport-rec { color: var(--danger, #e5484d); }
+.transport-keys .transport-play { width: 44px; height: 44px; border-radius: 50%; background: var(--accent); color: var(--accent-fg); }
+.transport-keys .transport-rec { color: var(--danger); }
 .transport-range { display: inline-flex; flex-direction: column; gap: 0; font-size: 11px; line-height: 14px; }
 .transport-range .counter-label { display: inline-block; min-width: 4.2em; font-size: 10px; letter-spacing: 0.6px; color: var(--muted); font-weight: 600; }
 .transport-range .counter-value { font-family: var(--font-family-counter); font-variant-numeric: tabular-nums; }

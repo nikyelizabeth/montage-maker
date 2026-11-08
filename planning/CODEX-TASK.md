@@ -1,13 +1,13 @@
 ﻿## STATE (updated 2026-11-08 by Claude)
-Last commit: see git log (UX-music-transport-row cp1)
-Done: transport row rebuilt (IconButtons, pink play, red record, loop toggle, counter, time, START/END/LENGTH, tempo, More popover with loop in/out + fold, 22px meter line); typecheck ok, uiReachability 4 pass
-Next action: harness shot 1440x900 + recompose planning/reports/fidelity/music.png, tick FIDELITY-GATE region, full npm test + build
-Failing: none known (qa:ui not run: 90 min limit, stopped)
-Files in progress (uncommitted): none after commit
+Last commit: see git log (UX-music-transport-row finish)
+Done: cp1 transport row; harness shot + music.png recomposed; gate ticked; token-coverage fix; typecheck ok; npm test 2863 pass 0 fail; build ok
+Next action: none (task done; arrangement/mixer regions belong to other tasks)
+Failing: none
+Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
 Model: sonnet
 Id: UX-music-transport-row
 Release: 1.6.8
