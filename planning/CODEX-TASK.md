@@ -1,7 +1,7 @@
-﻿## STATE (updated 2026-11-08 by Claude)
-Last commit: see git log (DAW-D14b cp3+final)
-Done: cp1, cp2, cp3, cp5; cp4 moved to queue 3451b DAW-D14c
-Next action: none (task done); runner promotes 3451b.
+﻿## STATE (updated 2026-11-08 by claude)
+Last commit: see git log (1.6.9 DAW: DAW-D15 cp1 ...)
+Done: cp1 pure SMF codec src/shared/music/smf.ts + test/smf.test.ts (7/7), MAP regenerated
+Next action: none here; wiring/UI/help continues in queue 3450b DAW-D15b
 Failing: none
 Files in progress (uncommitted): none
 
@@ -9,26 +9,26 @@ Files in progress (uncommitted): none
 
 Status: done
 Model: sonnet
-Id: DAW-D14b
+Id: DAW-D15
 Release: 1.6.9 DAW MIDI and instruments
-Lane: A
-Size: medium
-Depends: DAW-D14 (cp1 repeat semantics, committed)
-Owns: src/shared/music/drumPattern.ts, src/shared/music/model.ts, test/drumPatternStore.test.ts, test/drumPattern.test.ts, src/renderer/src/components/music/DrumEditor.tsx, planning/reports/DAW-D14b.md
-Must-not-touch: src/main (no IPC change), audio service/native code, video timeline, stable data paths, watcher/release scripts
 
-# Goal
-Follow-up of DAW-D14 (patterns and MIDI arrangement regions). Remaining acceptance for D14: a MIDI clip made from a pattern can come back to a pattern, repeated pattern clips consolidate, and the user can place and repeat pattern clips in the arrangement. Pattern to clip to arrangement and back, repeat/consolidation semantics, drag/drop, tempo/time signatures, no source mutation.
+## Goal
+Standard MIDI import and export. Bounded SMF parser/writer preserving tempo maps, names, controllers and format-supported event order. Explicit unsupported SMPTE/format messages; no silent dropping. File IO via existing jobs/dialogs and protected import policy.
 
-## Checkpoints
-1. Clip back to pattern (pure, `drumPattern.ts` + `model.ts`): a new command `midiClipToDrumPattern` reads a MIDI clip on a drum track whose notes sit on the step grid of an existing pattern (same length/stepTicks, same pitches as rows) and sets those steps on. Off-grid notes, unknown pitches or a length mismatch are refused with a plain reason and nothing changes. Done when: a pattern converted to a clip (repeat 1) and read back gives the same on/velocity steps; probability and ratchet are NOT recovered (documented in the report); test in `test/drumPatternStore.test.ts`.
-2. Consolidation (pure): `consolidateDrumClips` merges adjacent clips on the same drum track that were made from the same pattern and contiguous cycles into one clip (one undo step). Done when: 2 adjacent repeat-1 clips become one clip with the same notes in order; a gap or a different pattern stays two clips; undo label "Consolidate drum clips".
-3. UI (DrumEditor.tsx, shared controls only): a repeat count control (1 to 16) next to "Convert drum pattern to MIDI clip"; the same undo name. Done when: unit test on command labels passes and one harness check (planning/app/checks) shows the control at 100% and 150% scale, light and mirage theme. No raw colours/sizes; use docs/design-system tokens.
-4. Arrangement drag/drop of a pattern clip uses the existing `moveClip`/`duplicateClip` path. Done when: a drag moves the clip on the timeline grid and the clip keeps its pattern link (no source mutation). Record platform/hardware limits.
-5. Final: `npm run typecheck`, the drum tests, full `npm test` and `npm run build` once; help page for drum patterns updated if the repeat control is user-visible (docs/help); write planning/reports/DAW-D14b.md; CODEX-LOG line.
+Dependencies: D0 D5. Audit current code/reports first; do not duplicate completed behavior. Planning reference: PLAN-1.6.9, 1.6.6 availability and QA-1.6.6b.
 
-## Manager decisions (made by the D14 agent, 2026-11-08)
-- Repeat cap is 16 cycles per clip (`DRUM_CLIP_REPEAT_MAX`); 0, >16 and non-integers are refused.
-- Clip ticks are relative to the clip start and independent of tempo: a tempo change never moves a pattern clip (verified in D14 cp1).
-- Back-conversion is lossy by design (MIDI carries no probability or ratchet): say so in the UI and report; never invent values.
-- The pattern is the source: converting or reading back never changes the source pattern unless the user runs `setDrumStep` explicitly.
+## Authoritative acceptance (copied from approved addenda)
+- Import/export standard MIDI files with tempo maps, track names and controller data preserved where the format allows.
+
+This checkpoint owns the goal's slice of the copied acceptance; all remaining clauses stay tracked in the plan/feature matrix. Do not mark the whole copied paragraph complete based on this slice.
+
+## Checks and in-app evidence
+known SMF fixtures; malformed/truncated/hostile files; round-trip tempo/names/CC; encrypted scan. Use deterministic fixtures and real native service where applicable; fake service tests alone do not prove audio. Run relevant typecheck/tests, real save/reopen/play/render when behavior is exposed, and short planning/app/checks harness with screenshots for changed UI. Record device/platform limits explicitly. Security/data-loss failures create fixes before QA and keep the release gate closed.
+
+## Rules
+Work only on develop in montage-maker-dev. Never edit watcher/release-auto/start-watcher or PAUSE. Preserve saved data and unknown fields; no mock or inert feature marked complete. Video-only never starts audio. Protected source/derived/analysis data never persists plaintext or enters shared caches. Audio callback never waits on IPC/disk/locks or allocates. Use existing service, ops, docking, Library/Player/jobs and timebase.ts. UI says Private Browsing / Private window. Keep unavailable controls hidden/labelled until production playback/render is verified. Isolated TEMP data only. Use PQ-3 text layer when available; logical CSS. Document tested versus unverified platforms/hardware. Any task exceeding a safe 1-3h checkpoint is split into a numbered follow-up before review/QA, preserving its complete acceptance. Commit validated work on develop with '<release> <area>: <Id> ... (Codex)' (or watcher equivalent), write report, update feature matrix honestly. Never leave finished work uncommitted. Full npm test/build at final task checkpoint; typecheck and focused tests while working; native tests for native/protocol/audio changes.
+
+
+RH-4 acceptance preservation: read applicable DAW-v2, AUDIO-MIXER, MUSIC-EXTRAS, PLATFORM-QUALITY, RELEASE-HYGIENE, MAINTAINABILITY, UX-SYSTEM, CREATOR-JOURNEYS and HELP-AND-CODECS addenda in planning/roadmap. These add acceptance, never replace original scope: real protected save/reopen, unchanged video-only engine behavior, native RT isolation, restore drills, truthful journey evidence, proportional checks and current help for exposed features. Scope stays the current release map; later features remain behind gates.
+
+Visual targets (manager 19:52 PT): planning/designs/concept/INDEX.md (ExportV2 Stems tab, MixerV2 frozen badge). Covers the gap-fill items from roadmap/ADDENDUM-GAPS-2026-11-07.md (3554k was a duplicate and is superseded).
