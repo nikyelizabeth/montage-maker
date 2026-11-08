@@ -6,7 +6,7 @@
 //   npm run qa:ui -- --update-baselines  rewrite visual baselines (test/ui/baselines/*.png) in the same commit as a deliberate UI change
 //   npm run qa:ui -- --update-controls   rewrite scripts/qa-ui/control-allowlist.json (only when lowering counts or a justified exception)
 // Output: planning/reports/qa-ui-<version>.md. Exit 1 when any critical/high check fails or is untested.
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -57,15 +57,53 @@ function staticStages(argv) {
   return out
 }
 
-function harnessStage(argv) {
+/** Default harness budget in minutes per matrix (the harness only writes results at its very end, so a stall is otherwise silent). Override: --harness-timeout=<minutes>. */
+const HARNESS_MINUTES = { smoke: 15, pr: 90, nightly: 240 }
+
+/**
+ * Runs the harness as an async child with a hard time limit. On timeout the whole process tree (the harness AND the Electron apps it started) is
+ * killed and the stage fails with a message. A heartbeat line every 60 s shows elapsed time and the screenshots written so far, so a slow run is
+ * distinguishable from a stalled one.
+ */
+export function runHarness(args, { timeoutMs, heartbeatMs = 60000, shotsDir = 'planning/app/shots/qa-ui', node = process.execPath } = {}) {
+  return new Promise((resolve) => {
+    const child = spawn(node, args, { stdio: ['ignore', 'inherit', 'pipe'], windowsHide: true })
+    const started = Date.now()
+    let stderr = ''
+    let timedOut = false
+    let settled = false
+    child.stderr.on('data', (b) => { stderr = (stderr + b).slice(-2000) })
+    const shots = () => { try { return readdirSync(shotsDir).filter((f) => f.endsWith('.png')).length } catch { return 0 } }
+    const beat = setInterval(() => console.log(`qa:ui: harness running ${Math.round((Date.now() - started) / 1000)} s, ${shots()} screenshots so far (limit ${Math.round(timeoutMs / 60000)} min)`), heartbeatMs)
+    const done = (status) => {
+      if (settled) return
+      settled = true
+      clearTimeout(limit)
+      clearInterval(beat)
+      resolve({ status, timedOut, stderr, seconds: Math.round((Date.now() - started) / 1000), shots: shots() })
+    }
+    const limit = setTimeout(() => {
+      timedOut = true
+      if (child.pid) spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true })
+      child.kill()
+      setTimeout(() => done(null), 3000)
+    }, timeoutMs)
+    child.on('error', (e) => { stderr += String(e.message); done(null) })
+    child.on('exit', (code) => done(code))
+  })
+}
+
+async function harnessStage(argv) {
   const matrix = (argv.find((a) => a.startsWith('--matrix=')) ?? '--matrix=pr').slice(9)
   if (argv.includes('--static')) return [{ stage: 'harness', id: 'visual + axe + taskbar + clipping + pop-out + undo (harness not run: --static)', status: 'untested', severity: 'high', detail: 'run `npm run qa:ui` without --static' }]
   if (!existsSync('out/main/index.js')) return [{ stage: 'harness', id: 'built app', status: 'fail', severity: 'high', detail: 'out/ missing: run `npm run build` first' }]
   rmSync(HARNESS_RESULTS, { force: true })
   const args = [HARNESS, `--matrix=${matrix}`]
   if (argv.includes('--update-baselines')) args.push('--update-baselines')
-  const r = sh(args, 3 * 3600000)
-  if (!existsSync(HARNESS_RESULTS)) return [{ stage: 'harness', id: 'harness run', status: 'fail', severity: 'high', detail: `no results written (exit ${r.status}): ${`${r.stderr ?? ''}`.slice(-300)}` }]
+  const minutes = Number((argv.find((a) => a.startsWith('--harness-timeout=')) ?? '').slice(18)) || HARNESS_MINUTES[matrix] || 90
+  const r = await runHarness(args, { timeoutMs: minutes * 60000 })
+  if (r.timedOut) return [{ stage: 'harness', id: 'harness run', status: 'fail', severity: 'high', detail: `harness did not finish within ${minutes} min (stalled or too slow; ${r.shots} screenshots written in ${r.seconds} s); processes killed. Raise with --harness-timeout=<minutes> only if the run was progressing.` }]
+  if (!existsSync(HARNESS_RESULTS)) return [{ stage: 'harness', id: 'harness run', status: 'fail', severity: 'high', detail: `no results written (exit ${r.status}): ${r.stderr.slice(-300)}` }]
   return JSON.parse(readFileSync(HARNESS_RESULTS, 'utf8'))
 }
 
@@ -90,7 +128,7 @@ export function clickCountStage(dir = 'planning/app/shots', min = 0.25) {
 if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
   const argv = process.argv.slice(2)
   const pkg = JSON.parse(readFileSync('package.json', 'utf8'))
-  const results = [...staticStages(argv), clickCountStage(), ...harnessStage(argv)]
+  const results = [...staticStages(argv), clickCountStage(), ...(await harnessStage(argv))]
   const s = summarize(results)
   const file = `planning/reports/qa-ui-${pkg.version}.md`
   mkdirSync('planning/reports', { recursive: true })
