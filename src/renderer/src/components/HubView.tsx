@@ -19,6 +19,8 @@ interface Props {
   onOpenRecent: (file: string) => void
   /** A project is open in the workspace: offers Continue. */
   continueName: string | null
+  /** Saved cover of the open project, when it has one. */
+  continueCover?: string | null
   onContinue: () => void
   /** The profile's display name for the greeting (null: greeting without a name). */
   userName?: string | null
@@ -51,7 +53,7 @@ const CREATE_CARD: Record<string, { label: string; hint: string }> = {
 const CREATE_ORDER = ['new-music', 'new-combined', 'new-video']
 
 /** Home / Project Hub: new and recent projects and the tools that need no project. Light: no media, no thumbnails but saved covers. */
-export function HubView({ onCommand, recent, covers, onOpenRecent, continueName, onContinue, userName, jobs = [] }: Props): React.JSX.Element {
+export function HubView({ onCommand, recent, covers, onOpenRecent, continueName, continueCover = null, onContinue, userName, jobs = [] }: Props): React.JSX.Element {
   const now = useNow()
   const running = jobs.filter((j) => j.status === 'running').length
   const waiting = jobs.filter((j) => j.status === 'queued' || j.status === 'paused').length
@@ -93,6 +95,7 @@ export function HubView({ onCommand, recent, covers, onOpenRecent, continueName,
       )}
       {continueName !== null && (
         <section className="hub-continue-card" aria-label="Continue where you left off">
+          {continueCover ? <img className="hub-continue-cover" src={continueCover} alt="" /> : <span className="hub-continue-cover hub-continue-strip" aria-hidden />}
           <div className="hub-continue-body">
             <span className="hub-kicker">Continue where you left off</span>
             <strong className="hub-continue-name">{continueName}</strong>
@@ -158,6 +161,7 @@ export function HubView({ onCommand, recent, covers, onOpenRecent, continueName,
                   {covers[f] ? <img className="hub-recent-thumb" src={covers[f]} alt="" /> : <span className="hub-recent-thumb hub-recent-blank" aria-hidden />}
                   <span className="hub-recent-name">{stem(f)}</span>
                   <span className="hub-kind-badge">{baseName(f).split('.').pop()?.toUpperCase() ?? ''} project</span>
+                  <span className="hub-recent-open" aria-hidden>Open</span>
                 </button>
                 <button
                   type="button"

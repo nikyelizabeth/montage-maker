@@ -1878,6 +1878,7 @@ export default function App(): React.JSX.Element {
           covers={recentCovers}
           onOpenRecent={openRecent}
           continueName={doc.filePath || doc.dirty || media.length > 0 || audio.length > 0 ? projectName || 'Open project' : null}
+          continueCover={doc.filePath ? recentCovers[doc.filePath] ?? null : null}
           onContinue={() => setView('montage')}
           userName={profile?.displayName ?? null}
           jobs={jobs}

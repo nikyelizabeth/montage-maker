@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-07 by claude)
-Last commit: see git log (UX-fidelity-home-b CP1 part: favourites star + kind badge)
-Done: CP1 part (favourites star, kind badge, Create card icons, real jobs-running strip from the jobs list)
-Next action: CP1 remainder (Continue cover strip, hover Open/Duplicate, harness shot of populated fixture), then CP2-6
+Last commit: see git log (UX-fidelity-home-b CP1: Continue cover + hover Open)
+Done: CP1 code (favourites star, kind badge, Create icons, jobs strip, Continue cover from real saved cover, hover Open label). Hover Duplicate omitted: no real duplicate action for a closed project (would be fake). Editing-time counter omitted. Right sidebar not built.
+Next action: CP1 harness shot of populated fixture, then CP2-6
 Failing: none
 Files in progress (uncommitted): none (runner-dirty planning/ files and Testing/ left untouched)
 
