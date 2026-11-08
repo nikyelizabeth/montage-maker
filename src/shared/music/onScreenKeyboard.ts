@@ -83,6 +83,9 @@ export class HeldNotes {
     this.held.delete(source)
     this.sink?.({ kind: 'noteOff', pitch, velocity: 0 })
   }
+  releasePrefix(prefix: string): void {
+    for (const s of [...this.held.keys()]) if (s.startsWith(prefix)) this.release(s)
+  }
   releaseAll(): void {
     for (const s of [...this.held.keys()]) this.release(s)
   }

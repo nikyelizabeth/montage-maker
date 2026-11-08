@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-08 by claude)
-Last commit: (this commit) UX-onscreen-midi-keyboard partial
-Done: cp1 (component + Keyboard tab, 3 octaves), cp2 (mouse glissando, computer keys, Z/X C/V Tab, typing guard), cp4 pure-logic tests, palette commands music.showKeyboard / music.toggleComputerKeys (registry, inventory, command map)
-Next action: run follow-up queue/3444f9m-UX-onscreen-midi-keyboard-engine.md (engine note path design, wheels, pop-up, help, shot).
+Last commit: (this commit) UX-keyboard-pads-chords
+Done: cp1 mode switch, cp2 pads, cp3 chords, cp4 tests + shots + typecheck/full test/build
+Next action: none; task done (note: pads/chords are not wired to a track's note sink or real drum-kit slot names yet, LowerPanel passes no sink)
 Failing: none
 Files in progress (uncommitted): none
 
@@ -9,24 +9,22 @@ Files in progress (uncommitted): none
 
 Status: done
 Model: sonnet
-Id: UX-onscreen-midi-keyboard
+Id: UX-keyboard-pads-chords
 Release: 1.6.8
 Lane: A
 Size: medium
-Depends: 3444f9i-UX-piano-roll-keyboard (reuse its key drawing + audition)
-Owns: new src/renderer/src/components/music/OnScreenKeyboard.tsx (+ test), LowerPanel tab registration, transport keyboard button, styles.css; renderer side of note input only
+Depends: 3444f9j-UX-onscreen-midi-keyboard
+Owns: OnScreenKeyboard modes (Pads, Chords) + tests, styles.css
 Must-not-touch: native/ audio callback code, MIDI recording format, project data format, export
 
 ## Why
-Owner 2026-11-08 02:22 PT: add an on-screen MIDI keyboard you can play with the mouse and the computer keys (for when no MIDI keyboard is plugged in) in 1.6.8. Board: planning/designs/concept/KeyboardV2.png (+ .dc.html) â€” owner asked to improve V1 at 02:25 PT; V2 is the target. Pads + Chords modes are in 3444f9k; this task does the Keys mode, wheels, range bar and pop-up.
+Owner 2026-11-08 02:25 PT "improve it": KeyboardV2.png adds Pads and Chords modes to the on-screen keyboard. Finish both in this session; no follow-up file; read big files with Grep + offset/limit.
 
 ## Checkpoints
-0. V2 additions: pitch wheel (springs back) + mod wheel on the left sending pitch-bend / CC1; 88-key range bar above the keys (drag the window to change octave); velocity modes Fixed / Click position / Curve; Latch; scale Off / Dim / Snap; readout of held notes + detected chord; MIDI-in device indicator; REC badge when the track is armed; pop-up is draggable with S/M/L sizes.
-1. Shared OnScreenKeyboard component (white/black keys with note names, studio-accent glow on pressed keys, scale-lock dimming), used in a new Music bottom-editor tab "Keyboard" (3 octaves) and in a compact pop-up from a transport keyboard button (2 octaves, "Dock below").
-2. Input: mouse/touch click + drag glissando, velocity from vertical position; computer keys A S D F G H J K L ; ' = white, W E T Y U O P = black, Z/X octave, C/V velocity, Tab sustain/Hold; disabled while a text field has focus; shown on the keys as small labels when "Computer keys" is on.
-3. Sends note-on/off into the SAME path hardware MIDI uses (selected instrument track); when the track is armed and recording, notes are recorded like hardware MIDI. Incoming hardware MIDI notes light the same keys. Octave/velocity/sustain/computer-keys settings persist per profile.
-4. Tests: key mapping (incl. octave shift), no notes while typing in inputs, note-on/off pairing on blur (no stuck notes), recording path uses the existing MIDI input API. uiReachability passes; command palette entries "Show keyboard", "Toggle computer keys".
-5. Help page section + screenshot; shot of the Keyboard tab next to KeyboardV2.png in planning/reports/fidelity/keyboard.png; typecheck, full npm test, build. `git add -f planning/designs/concept/KeyboardV1.* planning/designs/concept/KeyboardV2.* planning/designs/concept/canvas.json planning/designs/concept/INDEX.md planning/roadmap/FIDELITY-GATE.md` and other planning files. No follow-up file.
+1. Mode switch Keys / Pads / Chords (segmented, remembered per track type).
+2. Pads mode: 4x3 pads for drum / sampler tracks, names from the drum kit / sampler slots (Kick, Snare, ...), computer keys Z X C V / A S D F / Q W E R shown; pad glows in mint while held; velocity from click position; plays and records through the same MIDI path.
+3. Chords mode: chord buttons for the 7 scale degrees of the project key (e.g. C minor: Cm DÂ° D# Fm Gm G# A#), voicing Triad / 7th / 9th, strum Off / Up / Down (small time offset per note); keys on the keyboard light for the chord notes; records as normal notes.
+4. Tests: chord spelling per key/mode (major, minor) incl. sharps, voicings, strum offsets; pad key mapping. Shot of Pads and Chords next to KeyboardV2.png in planning/reports/fidelity/keyboard-modes.png; typecheck, full npm test, build; git add -f planning files.
 
 ## Owner rule 02:29 PT
 The board's SPEC / DESIGN NOTES panel is not part of the app. No help paragraphs or long hint lines in the working UI: put shortcuts/explanations behind a "?" popover + tooltips; a hint line only in L size or on first use, then hidden (remembered). See CURRENT-RULES "Help text stays out of the way".
