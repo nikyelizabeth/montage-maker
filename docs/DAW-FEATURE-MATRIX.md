@@ -68,7 +68,7 @@ Rules: Status is one of `planned` / `partial` / `implemented` / `tested`. Nothin
 | C | MPE, per-note expression, MIDI 2.0 / UMP | planned | later | later | none | none / all unverified |
 | C | Standard MIDI file import/export with tempo maps | planned | later | later | none | none / all unverified |
 | D | Built-in synth, sampler, drum machine, drum rack, preset browser | planned | later | later | none | none / all unverified |
-| D | Sample library browser, slicing, loop detection, key/BPM analysis, tags, packs | partial: browser, tags, favourites, drag, slicing, pack manifest index, loop finder and store done; loop UI, key analysis, waveform audition open | 1.6.8 | later | tests + harness codex-sample-browser-drag, -protected | partly verified |
+| D | Sample library browser, slicing, loop detection, key/BPM analysis, tags, packs | partial: browser, tags, favourites, drag, slicing, pack manifest index, Find loop and Apply loop (zone points saved, not played natively), waveform audition with Play/Stop done; key analysis deferred, native loop playback open | 1.6.8 | later | tests + harness codex-sample-browser-drag, -protected, -loop, -audition | partly verified |
 | D | Multisample mapping, velocity layers, round-robin, sampler patch import/export | planned | later | later | none | none / all unverified |
 | D | Beat creation, step sequencing, pattern/MIDI/region conversion | planned | later | later | none | none / all unverified |
 | D | Presets, templates, freeze / commit / bounce-in-place | planned | later | later | none | none / all unverified |

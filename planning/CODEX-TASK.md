@@ -1,13 +1,13 @@
 ﻿## STATE (updated 2026-11-07 by claude)
 Last commit: 580309ef 1.6.8 DAW: DAW-D13c4 cp1 waveform audition (cp2 commit follows)
 Done: cp1 (audition, harness 7/7), cp2 (shared fields in SampleBrowser, allowlist entry removed, qaUi 6/6, loop 7/7, protected 6/7 checks pass)
-Next action: cp3 close: help page docs/help/music/sampler.md (Find loop, Apply loop, key analysis deferred, loop playback not native, audition; screenshot sample-loop-found.png via npm run help:shot), HANDOFF, CHECKLIST, matrix row, then full npm test + npm run build once, final commit, report planning/reports/DAW-D13c4.md, CODEX-LOG line, Status done
+Next action: none, DAW-D13c4 is done (cp3 close committed; full npm test 2756 pass 0 fail, build clean)
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
 Model: sonnet
 Id: DAW-D13c4
 Release: 1.6.8 DAW MIDI and instruments

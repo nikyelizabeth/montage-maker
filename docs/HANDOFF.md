@@ -1,5 +1,9 @@
 # Session handoff
 
+## Current checkpoint: 1.6.8 DAW-D13c4 sample browser audition and shared fields (2026-11-07)
+Shipped: `Audition` in `SampleBrowser.tsx` (whole-file waveform via `audio:playback:peaks`, Play/Stop on a plain `<audio>` over the existing `media://` route; no new engine, nothing on the RT thread; harness `codex-sample-browser-audition` 7/7). The 4 raw controls now use shared `SearchField`/`Select`/`Checkbox`/`TextField` (optional `testId` added to three); SampleBrowser allowlist entry removed (qaUi 6/6). Earlier D13c3: Find loop + Apply loop (`codex-sample-browser-loop` 7/7). Help: docs/help/music/sampler.md; matrix row updated.
+Deferred: key analysis (DEFERRED-FEATURES.md row); native loop playback (loop points saved with the zone, not played); audition of other Library rows is click-to-pick (no unpick). Design note: the audition peaks request uses 2 channels at 48 kHz (peaks are decoded to stereo anyway).
+
 ## Current checkpoint: 1.6.8 DAW-D13c2 sample browser pack index, loop storage, protected check (2026-11-07)
 Shipped: pack index (`src/main/library/samplePacks.ts`; `library:packIndexStart/Cancel/Done`; "Index pack..." in the sample browser; reads only `pack.json`, design reviewed by senior-engineer in planning/reports/DAW-D13c2-design.md). Loop result store/read (`analyseAndStoreLoop`/`storedLoop`, loop v1, `AnalysisData.loop` rule, optional zone `loopStartSample`/`loopEndSample`). Harness `codex-sample-browser-protected` 6/6. Help: docs/help/music/sampler.md.
 Deferred (follow-up planning/queue/3435cbb-DAW-D13c3-loop-wiring-audition-key.md; report planning/reports/DAW-D13c2.md): nothing runs loop analysis in the app and no cache I/O reaches the renderer, so there is no loop control; key analysis; whole-sample waveform audition; BPM/key still "not analysed" (renderer view has no analysis). The harness plaintext scan has no positive control. DAW-D13 is NOT complete.

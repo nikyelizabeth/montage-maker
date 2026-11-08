@@ -31,7 +31,7 @@ Above the zones, **Sample library** lists the audio items in your Library (the s
 - Select a row to see its tags. Type tags separated by commas and choose **Add tags**; click a tag to remove it. Tags and favourites are the same ones the Library uses.
 - **Drag a row onto the Sampler** to add it as a zone. It is one step in Undo (Ctrl+Z).
 
-Each row shows its length. Its tempo (BPM) and key say **not analysed** until analysis is available for it: the app does not guess them. Key analysis and whole-sample waveform audition are not in the app yet. Protected Library items show **Locked (protected)**; they are read only from their private place, and dropping one on the Sampler works the same way.
+Each row shows its length. Its tempo (BPM) and key say **not analysed** until analysis is available for it: the app does not guess them. Key analysis is not in the app yet, so **Key: not analysed** stays. Protected Library items show **Locked (protected)**; they are read only from their private place, and dropping one on the Sampler works the same way.
 
 ### Index a sample pack
 
@@ -43,7 +43,19 @@ A `pack.json` looks like `{ "name": "My drums", "licence": "CC0", "files": [ { "
 
 ### Loops
 
-Loop detection is not running in the app yet, so the Sampler shows no loop control. The groundwork is in place: a found loop will be kept with the sample's analysis (in the private place for protected samples) and the control will appear only for samples that have a stored loop. Loop points are never guessed.
+Select a row, then choose **Find loop**. The app reads that one sample in memory (up to 60 seconds of it) and reports either **Loop found: start–end s** or **No loop found in this sample.** Nothing is guessed. A found loop is kept with the sample's analysis (in the private place for protected samples, and cleared when the Library locks).
+
+![A loop found for a sample, with Apply found loop in the Sampler zone](images/sample-loop-found.png)
+
+Once a sample has a stored loop, its Sampler zone shows a loop control. **Apply found loop** sets the zone's loop points in one step (Undo with Ctrl+Z, Redo with Ctrl+Shift+Z); **Clear loop** removes them. The points are scaled to the file's own sample rate.
+
+Loop playback is not native yet: the loop points are saved with the zone, but the Sampler still plays the whole sample. Key analysis is deferred, so the key is still **not analysed**.
+
+### Listen to a sample (audition)
+
+Selecting a row also shows the sample's whole waveform with a **Play** button. **Stop** (or the end of the sample) ends playback. It plays through the same media route as the Library, so protected samples stay private, and playback stops when the Library locks. If a waveform cannot be made, the row says **Waveform unavailable for this sample.**
+
+![The waveform and Play button for a selected sample](images/sample-audition.png)
 
 ## Slice a sample
 
