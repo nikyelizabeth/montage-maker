@@ -117,7 +117,7 @@ export function AudioDeviceSetup(p: { testHooks?: boolean }): React.JSX.Element 
       const resolved = r['resolved'] as { choice: DeviceChoice | null; notices: string[] } | undefined
       const saved = normalizeDevicePrefs(r['saved'])
       const live = parseDeviceState(r['state'])
-      setNotices(resolved?.notices ?? [])
+      setNotices([...(resolved?.notices ?? []), ...(typeof r['bufferNotice'] === 'string' ? [r['bufferNotice']] : [])])
       const c = resolved?.choice ?? saved ?? null
       const b = live.state === 'open' && live.backend ? live.backend : (c?.backend ?? bs.find((x) => x.available)?.id ?? 'wasapi-shared')
       setBackend(b)

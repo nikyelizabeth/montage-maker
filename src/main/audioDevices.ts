@@ -78,6 +78,13 @@ export class DeviceController {
   get state(): DeviceState {
     return this.current
   }
+  /** Buffer sizes the open output device reported (from the cached device list), or undefined when not known. */
+  reportedOutputSizes(): number[] | undefined {
+    const s = this.current
+    if (s.state !== 'open' || !s.backend) return undefined
+    const sizes = this.lists.get(s.backend)?.outputs.find((d) => d.id === s.outputId)?.bufferSizes
+    return sizes && sizes.length ? sizes : undefined
+  }
   get lastNotices(): string[] {
     return this.notices
   }

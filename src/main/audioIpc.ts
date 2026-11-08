@@ -10,6 +10,7 @@ import { FLAGS } from '../shared/startup'
 import { testHooksOn } from '../shared/testHooks'
 import { sanitizeTrackMeters } from '../shared/trackMeters'
 import { DeviceController } from './audioDevices'
+import { RecordingBufferSwitcher } from './audioRecordingBuffer'
 import { loadRecordingPreset, saveRecordingPreset, type PresetStore } from './audioRecordingPreset'
 import { RecordingSession } from './audioRecording'
 import { TunerTap } from './audioTuner'
@@ -72,6 +73,35 @@ function controller(): { c: DeviceController } | { error: string } {
     ctl = new DeviceController(svc, 'JUCE native service')
   }
   return { c: ctl }
+}
+
+// "Use low-latency buffer while recording": saved next to the device choice (encrypted in a protected profile).
+const presetStore: PresetStore = { read: () => readAppJson<unknown>('audiorecpreset'), write: (v) => writeAppJson('audiorecpreset', v) }
+let switcherFor: DeviceController | null = null
+let switcher: RecordingBufferSwitcher | null = null
+function bufferSwitcher(c: DeviceController): RecordingBufferSwitcher {
+  if (c !== switcherFor || !switcher) {
+    switcherFor = c
+    switcher = new RecordingBufferSwitcher(
+      { get state() { return c.state }, reportedSizes: () => c.reportedOutputSizes(), open: (choice) => c.open(choice) },
+      () => loadRecordingPreset(presetStore),
+      async () => normalizeDevicePrefs(await readAppJson<unknown>('audiodevices').catch(() => null))?.bufferFrames
+    )
+  }
+  return switcher
+}
+/** Re-evaluates the recording buffer after arm/monitor/configure/stop. Never throws: the track reply must not depend on it. */
+async function syncRecordingBuffer(): Promise<{ bufferNotice?: string }> {
+  try {
+    const k = controller()
+    const r = rec
+    if ('error' in k || !r) return {}
+    const rep = await bufferSwitcher(k.c).sync(() => ({ armedOrMonitoring: r.state.setup.some((s) => s.armed || s.monitor !== 'off'), takeActive: r.hasOpenTake }))
+    const text = rep.error ?? rep.notice
+    return text ? { bufferNotice: text } : {}
+  } catch {
+    return {}
+  }
 }
 
 /** Test hooks only: the rate of the manual null clock opened by `audio:debugNull` (null otherwise). */
@@ -254,12 +284,18 @@ function registerRecordingIpc(handle: Handle): void {
       return { ok: false, error: (err as Error).message }
     }
   })
-  handle('audio:rec:configure', wrap((r, tracks) => r.configure(tracks)))
-  handle('audio:rec:track', wrap((r, track, change) => {
-    const c = obj(change)
-    return r.setTrack(track, { armed: c['armed'] as boolean | undefined, gain: c['gain'] as number | undefined, monitor: c['monitor'] as 'off' | 'software' | undefined })
+  handle('audio:rec:configure', wrap(async (r, tracks) => {
+    const res = await r.configure(tracks)
+    return res.ok ? { ...res, ...(await syncRecordingBuffer()) } : res
   }))
-  handle('audio:rec:start', wrap((r, raw) => recordingOperation(() => {
+  handle('audio:rec:track', wrap(async (r, track, change) => {
+    const c = obj(change)
+    const res = await r.setTrack(track, { armed: c['armed'] as boolean | undefined, gain: c['gain'] as number | undefined, monitor: c['monitor'] as 'off' | 'software' | undefined })
+    return res.ok ? { ...res, ...(await syncRecordingBuffer()) } : res
+  }))
+  handle('audio:rec:start', wrap(async (r, raw) => {
+    await switcher?.whenIdle() // a take never starts in the middle of a buffer reopen
+    return recordingOperation(() => {
     // The window comes from the renderer: only known numeric fields are passed on (the session and the service check them again).
     const o = obj(raw)
     const w = obj(o['window'])
@@ -269,8 +305,13 @@ function registerRecordingIpc(handle: Handle): void {
       playFrom: num(o['playFrom']),
       play: typeof o['play'] === 'boolean' ? o['play'] : undefined
     })
-  })))
-  handle('audio:rec:stop', wrap((r) => recordingOperation(() => r.stop())))
+    })
+  }))
+  handle('audio:rec:stop', wrap(async (r) => {
+    const res = await recordingOperation(() => r.stop())
+    void syncRecordingBuffer() // the take is over: return to the normal size when nothing is armed (never awaited: the stop reply is what matters)
+    return res
+  }))
   handle('audio:rec:status', wrap((r) => r.status()))
 }
 
@@ -396,8 +437,9 @@ export function registerAudioIpc(handle: Handle): void {
   }
   handle('audio:backends', wrap((c) => c.backends(true)))
   handle('audio:devices', wrap((c, backend, refresh) => c.devices(backend, refresh === true)))
-  handle('audio:open', wrap((c, choice) => c.open(choice)))
-  handle('audio:close', wrap((c) => c.close()))
+  // The person's own device change replaces any switch made for recording: nothing is restored over it.
+  handle('audio:open', wrap((c, choice) => { switcher?.reset(); return c.open(choice) }))
+  handle('audio:close', wrap((c) => { switcher?.reset(); return c.close() }))
   handle('audio:tone', wrap((c, on) => c.tone(on)))
   // Test hooks only (unpackaged app with isolated data): a manual null clock that carries a deterministic input signal, and a way to
   // move it. Lets the in-app harness record and force-quit without audio hardware. Never reachable in a normal build.
@@ -431,7 +473,7 @@ export function registerAudioIpc(handle: Handle): void {
       const r = await c.resolveSaved(saved)
       if (!r.ok) return r
       const backends = await c.backends()
-      return { ok: true, saved: saved ?? null, resolved: r.value, backends: backends.ok ? backends.value : [], state: await c.refreshState() }
+      return { ok: true, saved: saved ?? null, resolved: r.value, backends: backends.ok ? backends.value : [], state: await c.refreshState(), bufferNotice: switcher?.lastNotice ?? null }
     })
   )
   // The saved choice alone, for a new music project's sample rate. Reads one file; the engine is not started and no device is listed.
@@ -446,8 +488,6 @@ export function registerAudioIpc(handle: Handle): void {
     await writeAppJson('audiodevices', v)
     return { ok: true }
   })
-  // "Use low-latency buffer while recording": saved next to the device choice (encrypted in a protected profile).
-  const presetStore: PresetStore = { read: () => readAppJson<unknown>('audiorecpreset'), write: (v) => writeAppJson('audiorecpreset', v) }
   handle('audio:recPreset:get', async () => {
     if (!enabled()) return NOT_ENABLED
     return { ok: true, preset: await loadRecordingPreset(presetStore) }
@@ -455,7 +495,9 @@ export function registerAudioIpc(handle: Handle): void {
   handle('audio:recPreset:set', async (_e, preset: unknown) => {
     if (!enabled()) return NOT_ENABLED
     const r = await saveRecordingPreset(presetStore, preset)
-    return r.ok ? { ok: true, preset: r.value } : r
+    if (!r.ok) return r
+    void syncRecordingBuffer() // turning it off while armed restores the normal size; turning it on while armed switches
+    return { ok: true, preset: r.value }
   })
   handle(
     'audio:diagnostics',
