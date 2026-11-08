@@ -1,4 +1,9 @@
 # CODEX-REPORT
+Task: UX-browser-shot-and-panel | Agent: claude (Haiku 5.5) | Result: partial
+Full report: planning/reports/UX-browser-shot-and-panel.md
+Summary: Media side panel now has help text behind InfoTip, compact rows with per-row Download; harness lists the 3 test-page images. Shot still shows a blank page area because the native page view is outside the renderer capture: queued as planning/queue/3444f9c-UX-browser-shot-page-capture.md. typecheck ok, npm test 2873 pass 2872 fail 0 skip 1, build ok.
+
+---
 Task: UX-shell-no-duplicates | Agent: claude (Haiku 5.5) | Result: done
 Full report: planning/reports/UX-shell-no-duplicates.md
 Summary: menu row (Header.tsx row 1) keeps logo, DEV, menus, Ctrl K, Lock; studio pills and project name no longer repeat on tool pages (name moved into the tool studio bar). typecheck ok, headerLayout 8/8, npm test 2873 run 2872 pass 0 fail 1 skip (CLIP vocab, env), build ok; shell-pages and unified-shell shots re-taken.

@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { TabView } from '../../../shared/browser'
 import type { MediaDialogRequest } from '../../../shared/browserMenu'
 import { OutputDestination, NO_LIBRARY, targetProblem, type OutputTarget } from './OutputDestination'
 import { useLibrary } from '../store/library'
 import { parseClock, rangeProblem } from '../../../shared/extract'
 import { describeMedia, filterMedia, groupMedia, type MediaFilter, type MediaItem } from '../../../shared/pageMedia'
+import { InfoTip } from './InfoTip'
+import { Button } from '../ui/Button'
 
 type Act = (a: string, p?: Record<string, unknown>) => Promise<{ ok: boolean; error?: string; [k: string]: unknown }>
 
@@ -14,16 +16,6 @@ const FILTERS: { id: MediaFilter; label: string }[] = [
   { id: 'audio', label: 'Audio' },
   { id: 'image', label: 'Images' }
 ]
-
-const shortUrl = (u: string): string => {
-  try {
-    const x = new URL(u)
-    const s = `${x.host}${x.pathname}`
-    return s.length > 70 ? `${s.slice(0, 70)}…` : s
-  } catch {
-    return u.slice(0, 70)
-  }
-}
 
 const iconOf = (m: MediaItem): string => (m.kind === 'audio' ? '♪' : m.kind === 'image' || m.kind === 'gif' ? '▣' : '▶')
 
@@ -39,6 +31,8 @@ export function PageMedia({ tab, act, onDialog }: { tab: TabView | undefined; ac
   const [toText, setToText] = useState('')
   const [precise, setPrecise] = useState(true)
   const [notice, setNotice] = useState<string | null>(null)
+  /** Ids waiting for the "Before you download" notice; a row's Download button may send one item only. */
+  const pending = useRef<string[]>([])
   const lib = useLibrary()
   const id = tab?.id
   const rev = tab?.media.rev ?? 0
@@ -79,7 +73,7 @@ export function PageMedia({ tab, act, onDialog }: { tab: TabView | undefined; ac
       duration: sel.length === 1 ? sel[0]!.duration : null
     })
   }
-  const send = (): void => {
+  const send = (ids: string[] = live): void => {
     const problem = targetProblem(target, lib, false)
     if (problem) return setMsg(problem)
     const from = parseClock(fromText)
@@ -88,20 +82,28 @@ export function PageMedia({ tab, act, onDialog }: { tab: TabView | undefined; ac
     const rp = rangeProblem({ from, to })
     if (rp) return setMsg(rp)
     const options = { from, to, precise, keepFile: target.keepFile, library: target.library ? { folderId: target.folderId } : null }
-    void act('mediaPick', { id, ids: live, mode: 'download', options }).then((r) => {
+    pending.current = ids
+    void act('mediaPick', { id, ids, mode: 'download', options }).then((r) => {
       if (r['notice'] === true) return setNotice(r.error ?? '')
       setMsg(r.ok ? 'Started. Progress is in the Jobs tab.' : (r.error ?? ''))
-      if (r.ok) setChosen([])
+      if (r.ok) setChosen((c) => c.filter((x) => !ids.includes(x)))
     })
   }
   const accept = (): void => {
     setNotice(null)
-    void act('prefs', { prefs: { extractNotice: true } }).then(() => send())
+    void act('prefs', { prefs: { extractNotice: true } }).then(() => send(pending.current))
   }
 
   return (
     <aside className="browser-side browser-media" aria-label="Media on this page">
-      <h3>Media on this page</h3>
+      <h3 className="browser-media-head">
+        Media on this page
+        <InfoTip topic="Media on this page">
+          <p className="small">Only download media you have the right to save. DRM-protected media is refused.</p>
+          <p className="small">Items are found by reading the page and noting media it loads. Nothing is downloaded to make this list, and appearing here does not mean an item can be downloaded.</p>
+          <p className="small">Play a video or scroll the page, then press Scan again for media that loads later.</p>
+        </InfoTip>
+      </h3>
       {!tab?.url ? (
         <p className="muted small">Open a page to look for media on it.</p>
       ) : (
@@ -174,7 +176,7 @@ export function PageMedia({ tab, act, onDialog }: { tab: TabView | undefined; ac
               {msg}
             </p>
           )}
-          {groups.length === 0 && <p className="muted small">{tab.media.scanning ? 'Looking…' : items.length ? 'Nothing matches this filter.' : 'No media found yet. Play a video or scroll the page, then scan again.'}</p>}
+          {groups.length === 0 && <p className="muted small">{tab.media.scanning ? 'Looking…' : items.length ? 'Nothing matches this filter.' : 'No media found yet.'}</p>}
           {hidden > 0 && <p className="muted small">{hidden} hidden by the filter.</p>}
           <ul className="media-list">
             {groups.map((g) => (
@@ -191,11 +193,8 @@ export function PageMedia({ tab, act, onDialog }: { tab: TabView | undefined; ac
                       </span>
                     )}
                     <span className="media-text">
-                      <strong title={m.title}>{m.title.length > 60 ? `${m.title.slice(0, 60)}…` : m.title}</strong>
+                      <strong title={`${m.title}\n${m.url}`}>{m.title.length > 60 ? `${m.title.slice(0, 60)}…` : m.title}</strong>
                       <span className="muted small">{describeMedia(m)}</span>
-                      <span className="muted small" title={m.url}>
-                        {shortUrl(m.url)}
-                      </span>
                       {m.certainty !== 'likely' && (
                         <span className="muted small">
                           {m.certainty === 'unsupported' ? 'Cannot be fetched: ' : 'Uncertain: '}
@@ -205,24 +204,35 @@ export function PageMedia({ tab, act, onDialog }: { tab: TabView | undefined; ac
                       {m.certainty === 'likely' && m.note && <span className="muted small">{m.note}</span>}
                     </span>
                     {m.certainty !== 'unsupported' && (
-                      <button
-                        className="link small"
-                        type="button"
-                        title="Open this address in the tab to play or look at it"
-                        onClick={(e) => {
-                          e.preventDefault()
-                          void act('go', { id, text: m.url })
-                        }}
-                      >
-                        Open
-                      </button>
+                      <span className="media-row-actions">
+                        <Button
+                          kind="secondary"
+                          title="Download this item only"
+                          onClick={(e) => {
+                            e.preventDefault()
+                            send([m.id])
+                          }}
+                        >
+                          Download
+                        </Button>
+                        <button
+                          className="link small"
+                          type="button"
+                          title="Open this address in the tab to play or look at it"
+                          onClick={(e) => {
+                            e.preventDefault()
+                            void act('go', { id, text: m.url })
+                          }}
+                        >
+                          Open
+                        </button>
+                      </span>
                     )}
                   </label>
                 ))}
               </li>
             ))}
           </ul>
-          <p className="muted small">Only download media you have the right to save. DRM-protected media is refused. Items are found by reading the page and noting media it loads; nothing is downloaded to make this list, and appearing here does not mean an item can be downloaded.</p>
         </>
       )}
     </aside>

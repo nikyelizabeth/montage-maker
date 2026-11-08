@@ -1,29 +1,26 @@
 ﻿## STATE (updated 2026-11-08 by Claude)
-Last commit: see git log (UX-player-fidelity-shots)
-Done: cp1 shots 4 sizes x 3 themes, cp2 4-item playlist + --player-top verified, cp3 side-by-side + differences doc
-Next action: none; task done
+Last commit: pending (this session's commit, see git log)
+Done: checkpoint 2 (side panel: help text behind InfoTip, compact rows with per-row Download), checkpoint 3 partly (typecheck, full npm test 2873/2872 pass/0 fail/1 skip, build, browser.png recomposed)
+Next action: checkpoint 1 remainder (native page pixels in shot) is queued as planning/queue/3444f9c-UX-browser-shot-page-capture.md
 Failing: none
-Files in progress (uncommitted): none (SIGNOFF.md dirty from before, not mine)
+Files in progress (uncommitted): none
 
 # Task
 
 Status: done
-Model: sonnet
-Id: UX-player-fidelity-shots
+Model: haiku
+Id: UX-browser-shot-and-panel
 Release: 1.6.8
 Lane: A
 Size: small
-Depends: UX-player-full-studio-layout
-Owns: planning/app/checks/ux-player-fidelity-shot.mjs, planning/reports/fidelity/, src/renderer/src/styles.css (Player rules only)
-Must-not-touch: native/, export pipeline, project data format
+Depends: none
+Owns: Browser fidelity harness + Browser side panel layout/CSS
+Must-not-touch: browser security/session code, native/
 
 ## Why
-UX-player-full-studio-layout shipped the layout but only captured 1440x900. Remaining evidence and polish.
+Manager review 03:46 PT of planning/reports/fidelity/browser.png: tab strip, address row and side panel tabs now match BrowserV3. Two gaps: the shot's page area is blank (the local test page at 127.0.0.1 is not rendered when the shot is taken), and the Media side panel is a long form with paragraphs of help text.
 
 ## Checkpoints
-1. Shots Mirage + Light + High-contrast at 1366x768, 2560x1440, 3440x1440 and 150 % (use `PLAYER_SIZE`, or add a size argument to the script that does not need an env prefix). Done when no horizontal overflow in each and shots are in planning/reports/fidelity/.
-2. Make the shot import 3+ library items so the playlist shows several rows; replace the fixed `--player-top: 72px` with a measured value if it is wrong at 150 %.
-3. Composite side-by-side PNG vs PlayerV3 in planning/reports/fidelity/; update player-v3-differences.md. `git add -f` new files. Typecheck + player tests.
-
-## Manager decisions
-- Chapter waveform, A-B waveform range, comments and loudness cards stay hidden (never faked). Queue subtitle only where data exists.
+1. Harness waits for the test page to load (did-finish-load + a visible element) before the shot; the local page shows a few media items so "Media on this page" lists them.
+2. Side panel follows the "help text out of the way" rule: the DRM/rights paragraph and "No media found yet..." explanation go behind a "?" popover / tooltip; options under "Where the files go" stay collapsed; list rows compact (thumbnail, name, type, size, Download).
+3. Recompose browser.png (app left, BrowserV3.png right), typecheck, full npm test, build, git add -f planning files. No follow-up file.

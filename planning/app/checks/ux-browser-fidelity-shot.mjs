@@ -20,7 +20,13 @@ try {
     await new Promise((r) => setTimeout(r, 1500))
     return { found: !!it, lock: !!document.querySelector('.browser-address-lock'), tabs: document.querySelectorAll('.browser-tab').length }`)
   const html = fs.readFileSync(path.resolve('planning/app/checks/assets/browser-fid-page.html'))
-  const srv = http.createServer((_q, r) => { r.setHeader('content-type', 'text/html'); r.end(html) })
+  // Images the page embeds: small inline SVGs served from /media/ so "Media on this page" has real items to list.
+  const svg = (c) => `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300"><rect width="400" height="300" fill="${c}"/></svg>`
+  const pics = { '/media/waves.svg': svg('#7fb3c8'), '/media/gulls.svg': svg('#a9c4d6'), '/media/dunes.svg': svg('#d8c39a') }
+  const srv = http.createServer((q, r) => {
+    if (pics[q.url]) { r.setHeader('content-type', 'image/svg+xml'); return r.end(pics[q.url]) }
+    r.setHeader('content-type', 'text/html'); r.end(html)
+  })
   await new Promise((r) => srv.listen(0, '127.0.0.1', r))
   const url = `http://127.0.0.1:${srv.address().port}/packs/coastal-ambience`
   out.load = await app.ev(`
@@ -31,10 +37,18 @@ try {
     inp.dispatchEvent(new Event('input', { bubbles: true }))
     await new Promise((r) => setTimeout(r, 200))
     inp.form.requestSubmit()
-    await new Promise((r) => setTimeout(r, 2500))
+    await new Promise((r) => setTimeout(r, 300))
+    return { value: inp.value }`)
+  // The test page's images show in the Media side panel once the page has loaded and been scanned.
+  await wait(3000)
+  out.load.media = await app.ev(`
+    const t = [...document.querySelectorAll('[role="tab"]')].find((b) => /^Media/.test(b.textContent.trim()) && !b.disabled)
+    if (t && t.getAttribute('aria-selected') !== 'true') t.click()
+    await new Promise((r) => setTimeout(r, 600))
     ;[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Save to Library')?.click()
     await new Promise((r) => setTimeout(r, 800))
-    return { value: inp.value, side: !!document.querySelector('.browser-sidewrap'), more: !!document.querySelector('[aria-label="More Browser actions"]'), tabs: document.querySelectorAll('.browser-tab').length, tabH: document.querySelector('.browser-tab')?.getBoundingClientRect().height }`)
+    const sw = document.querySelector('.browser-sidewrap')
+    return { items: document.querySelectorAll('.media-list .media-item').length, sideText: sw?.innerText.slice(0, 300), tabs: document.querySelectorAll('.browser-tab').length, tabH: document.querySelector('.browser-tab')?.getBoundingClientRect().height }`)
   const p = path.resolve('planning/app/shots/browser-fidelity.png')
   await app.shot(p)
   out.shots.push(p)

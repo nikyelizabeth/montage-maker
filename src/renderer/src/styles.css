@@ -7596,6 +7596,17 @@ html[data-chrome='integrated'] .view-head :is(button, input, select, a) {
   flex-direction: column;
   overflow-wrap: anywhere;
 }
+.media-row-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: none;
+}
+.browser-media-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
 
 .modal.thumb-dialog { width: 560px; max-width: 94vw; display: flex; flex-direction: column; gap: 8px; }
 .thumb-dialog .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
