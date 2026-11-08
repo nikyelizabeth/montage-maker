@@ -277,9 +277,16 @@ struct Track
 };
 
 // Immutable once handed to the engine.
+// MU-7b metronome click: level 0 accent, 1 beat, 2 subdivision. `sample` is a timeline sample; the list is sorted.
+struct ClickEvt { int64_t sample = 0; uint8_t level = 1; };
+constexpr double kClickSeconds = 0.025;
+constexpr size_t kMaxClickEvents = 100000;
+
 struct Graph
 {
     uint32_t gen = 0;
+    std::vector<ClickEvt> clicks; // immutable with the graph
+    float clickGain = 0.5f;
     uint8_t panLaw = 1; // MX-4: index into the pan law table (see panGains); immutable with the graph, so live and offline agree
     std::vector<Track> tracks;
     std::atomic<bool> applied { false }; // set by the audio thread after the graph became current
@@ -1060,6 +1067,30 @@ private:
                 meter.acc.add (ml, mr);
             }
         }
+        addClicks (g, L, R, n, pos0);
+    }
+
+    // MU-7b: metronome clicks planned on the control side (integer timeline samples). Stateless and allocation-free: every burst is a pure
+    // function of (position - click sample), so a locate or a loop jump replays it correctly and the callback only reads the immutable list.
+    void addClicks (const Graph* g, double* L, double* R, int n, int64_t pos0) const
+    {
+        if (g->clicks.empty()) return;
+        const int64_t len = (int64_t) (kClickSeconds * rate);
+        const auto first = std::upper_bound (g->clicks.begin(), g->clicks.end(), pos0 - len,
+                                             [] (int64_t v, const ClickEvt& c) { return v < c.sample; });
+        for (auto it = first; it != g->clicks.end() && it->sample < pos0 + n; ++it)
+        {
+            const double amp = it->level == 0 ? 1.0 : (it->level == 1 ? 0.7 : 0.4);
+            const double hz = it->level == 0 ? 1600.0 : 1000.0;
+            const int64_t a = std::max<int64_t> (it->sample, pos0), b = std::min<int64_t> (it->sample + len, pos0 + n);
+            for (int64_t p = a; p < b; ++p)
+            {
+                const double t = (double) (p - it->sample);
+                const double v = amp * (double) g->clickGain * std::exp (-t * 6.0 / (double) len) * std::sin (6.283185307179586 * hz * t / rate);
+                L[p - pos0] += v;
+                R[p - pos0] += v;
+            }
+        }
     }
 
     void snapStates (const Targets& tg)
@@ -1215,6 +1246,8 @@ struct GraphSpec
 {
     float master = 1.0f;
     uint8_t panLaw = 1; // MX-4: 0 = 0 dB, 1 = -3 dB (default), 2 = -4.5 dB, 3 = -6 dB
+    std::vector<ClickEvt> clicks; // MU-7b metronome (sorted by sample, validated by setGraph); empty = none
+    float clickGain = 0.5f;
     std::vector<TrackSpec> tracks;
 };
 
@@ -1244,6 +1277,10 @@ public:
         if (spec.tracks.size() > (size_t) kMaxTracks) return "too many tracks";
         if (! (spec.master >= 0.0f && spec.master <= kMaxGain)) return "master gain out of range";
         if (spec.panLaw >= kPanLawCount) return "pan law out of range";
+        if (spec.clicks.size() > kMaxClickEvents) return "too many clicks";
+        if (! (spec.clickGain >= 0.0f && spec.clickGain <= 1.0f)) return "click gain out of range";
+        for (size_t i = 0; i < spec.clicks.size(); ++i)
+            if (spec.clicks[i].level > 2 || spec.clicks[i].sample < 0 || (i > 0 && spec.clicks[i].sample < spec.clicks[i - 1].sample)) return "clicks must be sorted, non-negative, level 0 to 2";
         size_t clips = 0;
         for (size_t i = 0; i < spec.tracks.size(); ++i)
         {
@@ -1361,6 +1398,8 @@ public:
         auto g = std::make_unique<Graph>();
         g->gen = nextGen;
         g->panLaw = spec.panLaw;
+        g->clicks = spec.clicks;
+        g->clickGain = spec.clickGain;
         for (size_t i = 0; i < spec.tracks.size(); ++i)
         {
             Track t;

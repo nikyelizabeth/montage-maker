@@ -228,7 +228,27 @@ bool onlyFields (juce::DynamicObject* o, const char* list)
 bool parseGraph (const juce::var& v, mmrt::GraphSpec& out, juce::String& error)
 {
     auto* g = v.getDynamicObject();
-    if (g == nullptr || ! onlyFields (g, "master,panLaw,tracks")) { error = "bad graph"; return false; }
+    if (g == nullptr || ! onlyFields (g, "master,panLaw,tracks,clicks,clickGain")) { error = "bad graph"; return false; }
+    if (g->hasProperty ("clickGain")) // MU-7b metronome: gain 0..1 and clicks as [[timelineSample, level 0|1|2], ...] sorted by sample
+    {
+        double cg = 0.0;
+        if (! numIn (g->getProperty ("clickGain"), 0.0, 1.0, cg)) { error = "click gain out of range"; return false; }
+        out.clickGain = (float) cg;
+    }
+    if (g->hasProperty ("clicks"))
+    {
+        const auto cl = g->getProperty ("clicks");
+        if (! cl.isArray() || (size_t) cl.size() > mmrt::kMaxClickEvents) { error = "bad or too many clicks"; return false; }
+        out.clicks.reserve ((size_t) cl.size());
+        for (int i = 0; i < cl.size(); ++i)
+        {
+            double s = 0.0, lv = 0.0;
+            if (! cl[i].isArray() || cl[i].size() != 2 || ! numIn (cl[i][0], 0.0, 9.0e15, s) || ! numIn (cl[i][1], 0.0, 2.0, lv)
+                || s != std::floor (s) || lv != std::floor (lv)) { error = "bad click"; return false; }
+            mmrt::ClickEvt e; e.sample = (int64_t) s; e.level = (uint8_t) lv;
+            out.clicks.push_back (e);
+        }
+    }
     if (g->hasProperty ("panLaw")) // MX-4: dB value, exactly one of 0 / -3 / -4.5 / -6 (absent = -3, the pre-MX-4 law)
     {
         double pl = 0.0;

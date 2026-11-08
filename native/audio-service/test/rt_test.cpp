@@ -952,6 +952,59 @@ static void testNullTests()
     }
 }
 
+// ---- MU-7b: metronome click source ----
+static void testMetronomeClicks()
+{
+    std::printf ("MU-7b: clicks at the planned samples across a tempo change, block-size independent, off without a list, bad list refused\n");
+    // 120 bpm (24000 samples per beat) then 240 bpm (12000): the planner hands native integer samples only.
+    const int64_t at[] = { 0, 24000, 48000, 60000, 72000, 84000 };
+    GraphSpec g;
+    for (int i = 0; i < 6; ++i) g.clicks.push_back ({ at[i], (uint8_t) (i == 0 ? 0 : (i % 2 ? 1 : 2)) });
+    g.tracks.push_back (track ("a", 1.0f, 0.0f, {}));
+    auto run = [&] (int block, const GraphSpec& spec)
+    {
+        Engine e; e.setSampleRate (48000.0); Controller c (e);
+        CHECK (c.setGraph (spec).empty(), "click graph");
+        c.play (0);
+        return renderAll (e, 96000, block);
+    };
+    const Out o64 = run (64, g), o480 = run (480, g), o1024 = run (1024, g);
+    CHECK (o64.l == o480.l && o64.l == o1024.l && o64.r == o1024.r, "clicks identical at blocks 64/480/1024");
+    for (int i = 0; i < 6; ++i)
+    {
+        const int64_t s = at[i];
+        int64_t firstNonZero = -1;
+        for (int64_t p = std::max<int64_t> (0, s - 2000); p < std::min<int64_t> (96000, s + 200); ++p)
+            if (std::fabs (o64.l[(size_t) p]) > 1e-9) { firstNonZero = p; break; }
+        // sin(0) = 0 at the onset sample itself, so the first audible sample is the next one
+        CHECK (firstNonZero == s + 1, "click starts at the planned sample");
+        CHECK (o64.l[(size_t) s] == 0.0 && o64.l[(size_t) s + 1] != 0.0 && o64.l[(size_t) s + 1] == o64.r[(size_t) s + 1], "click is centred");
+    }
+    { // silence between clicks (the last burst has ended 25 ms after its sample)
+        const int64_t gapStart = 24000 + 1300, gapEnd = 48000;
+        double peak = 0.0;
+        for (int64_t p = gapStart; p < gapEnd; ++p) peak = std::max (peak, (double) std::fabs (o64.l[(size_t) p]));
+        CHECK (peak == 0.0, "silent between clicks");
+    }
+    { // accent louder than a beat louder than a subdivision
+        auto peakAt = [&] (int64_t s) { double m = 0; for (int64_t p = s; p < s + 1200; ++p) m = std::max (m, (double) std::fabs (o64.l[(size_t) p])); return m; };
+        CHECK (peakAt (0) > peakAt (24000) && peakAt (24000) > peakAt (48000), "three levels");
+    }
+    { GraphSpec n; n.tracks = g.tracks; const Out o = run (128, n); double m = 0; for (double v : o.l) m = std::max (m, std::fabs (v)); CHECK (m == 0.0, "no clicks without a list"); }
+    { // locate into the middle of a burst plays its tail; clicks before the window do not leak
+        Engine e; e.setSampleRate (48000.0); Controller c (e);
+        CHECK (c.setGraph (g).empty(), "locate graph");
+        c.locate (24500);
+        c.play (0);
+        const Out o = renderAll (e, 200, 64);
+        double m = 0; for (double v : o.l) m = std::max (m, std::fabs (v));
+        CHECK (m > 0.0, "tail of the burst is heard after a locate");
+    }
+    { GraphSpec b = g; std::swap (b.clicks[1], b.clicks[2]); Engine e; e.setSampleRate (48000.0); Controller c (e); CHECK (! c.setGraph (b).empty(), "unsorted clicks refused"); }
+    { GraphSpec b = g; b.clicks[0].level = 3; Engine e; e.setSampleRate (48000.0); Controller c (e); CHECK (! c.setGraph (b).empty(), "bad click level refused"); }
+    { GraphSpec b = g; b.clickGain = 2.0f; Engine e; e.setSampleRate (48000.0); Controller c (e); CHECK (! c.setGraph (b).empty(), "bad click gain refused"); }
+}
+
 // ---- MX-4: project pan law ----
 static void testPanLaws()
 {
@@ -1159,6 +1212,7 @@ int main (int argc, char** argv)
     testPanLaws();
     testTrackMeters();
     testInputTrim();
+    testMetronomeClicks();
     std::printf (gFailed == 0 ? "ALL PASSED\n" : "%d FAILED\n", gFailed);
     return gFailed == 0 ? 0 : 1;
 }

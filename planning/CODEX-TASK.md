@@ -1,32 +1,35 @@
 ﻿## STATE (updated 2026-11-07 by claude)
-Last commit: (cp1 commit below) MX-4b cp1 Pan law choice on Mixer master strip
-Done: cp1 (Select on master strip, command music.panLaw, inventory/command map, harness mx4b-pan-law-ui 5/5)
-Next action: cp2 journey proof harness (set -6, play, save, reopen incl. protected, undo/redo, export WAV == live render, pre-MX-4 project byte-identical); then cp3 help page + docs:map + full npm test + build
+Last commit: (this commit) MU-7b cp1 native click source
+Done: MU-7b cp1 native part (GraphSpec/Graph clicks + clickGain in RtEngine.h, `clicks`/`clickGain` fields in Main.cpp parseGraph as [[sample, level 0|1|2],...], testMetronomeClicks in rt_test.cpp; mm-rt-test ALL PASSED). Not yet done for cp1: TS side (src/shared/audioGraph.ts + src/main/audio*.ts must accept/send clicks from planClicks; own output device/bus routing is deferred to cp4 UI wiring, clicks currently mix to the master).
+Next action: cp1 TS wiring (audioGraph.ts accept clicks, main audio sends them, test), then cp2 count-in in src/main/audioRecording.ts.
 Failing: none
-Files in progress (uncommitted): none (pre-existing dirty: planning/CODEX-LOG.md, planning/app/checks/ux-click-count.mjs, deleted queue files, Testing/ are not mine)
+Files in progress (uncommitted): none of mine (pre-existing dirty planning files and Testing/ left untouched)
 
 # Task
 
 Status: ready
 Model: sonnet
-Id: MX-4b
+Id: MU-7b
 Release: 1.6.8 DAW MIDI and instruments
 Lane: A
-Size: medium
-Depends: MX-4 (cp1: model field, op, graph key, native mixer, tests)
-Owns: src/renderer/src/components/music/ (Mixer.tsx master strip or project settings), src/renderer/src/store/musicEdits.ts, src/shared/commands.ts, docs/help/ (music page), docs/MAP.md, planning/app/checks/ (one new short check), test/panLaw*.test.ts
-Must-not-touch: native/audio-service (done, tested), the law formulas (change only with the native test in rt_test.cpp testPanLaws), release scripts, queue/PAUSE
+Size: large
+Depends: MU-7
+Owns: native/audio-service/src (click source/tuner tap), src/main/audio*.ts, src/shared/audioProtocol.ts, src/shared/music/metronome.ts, src/shared/music/tuner.ts, src/renderer/src (Tuner/Metronome panels), test/, docs/help
+Must-not-touch: stable 1.2.0 paths, release scripts, queue/PAUSE
 
 ## Goal
-Finish MX-4: let the user choose the project pan law and prove it end to end. DONE (commit of MX-4 cp1): `section.master.panLawDb` (0 / -3 / -4.5 / -6; absent = -3 = every older project's law, file unchanged), op `setPanLaw` (-3 removes the field; undo name "Change pan law"), graph key `panLaw` (omitted at the default, so default graphs are byte-identical), native mixer (`panGains`, tested in mm-rt-test testPanLaws and test/native/audioClipNative.test.ts), instrument and track bounce carry the law. The law applies to mono sources (instrument, MIDI, synth); stereo audio keeps its balance behaviour in every law (documented decision).
+Expose the MU-7 pure logic (src/shared/music/metronome.ts planClicks/countInClicks, tuner.ts detectPitch; 7 tests in test/metronomeTuner.test.ts) as a working tuner and metronome. Remaining MU-7 acceptance: real input chromatic tuner, metronome with count-in, accent, subdivision, own output routing, follows tempo changes, recording timing via D3/CARRY-1, feedback-safe monitoring off by default.
 
-## Checkpoints (each: commit, typecheck + the named test)
-1. UI: a "Pan law" choice (0 / -3 / -4.5 / -6 dB, default "-3 dB (as before)") in the Mixer master area or project music settings, shared components/tokens only, one `setPanLaw` command per change, registered in the shared command registry (Ctrl K), added to planning/reports/UI-FEATURE-INVENTORY.md. Done when: commands/uiReachability tests pass and one harness screenshot is saved.
-2. Journey proof with the real app harness (isolated MONTAGE_USER_DATA under %TEMP%): set -6 dB, play, save, reopen (also a protected profile), undo/redo, export; the exported WAV equals the live render checksum, and a project saved before MX-4 still exports byte-identically at the default. Done when: the harness check passes and its output is quoted in the report.
-3. Help: music help page (what a pan law is, which sources it affects, the default and why old projects are unchanged) with a real screenshot via `npm run help:shot`. `npm run docs:map`. Full `npm test` and `npm run build` before the last commit.
+## Checkpoints
+1. Native click source: audio service renders the click list (integer timeline samples from planClicks, three levels) on the RT path with no allocation/IPC/lock in the callback; chosen output device/bus. Done when a native test (test:native) shows click samples at the planned positions across a tempo change and the callback stays within budget.
+2. Count-in in recording: lift the "Count-in is not available yet" refusal in src/main/audioRecording.ts using planRecording origin (negative allowed per RecEngine). Done when a native recording test proves take starts exactly at playFrom and count-in is not recorded.
+3. Tuner tap: input level/pitch block delivered from the service to main (analysis side, not persisted), detectPitch on it; monitoring OFF by default (no feedback). Done when a native/harness test with a generated tone input shows the cents reading within tolerance and no output monitoring.
+4. UI: Tuner and Metronome panels via shared components/registries (Ctrl K entries, shortcuts), `musicStudio` gate, busy/unavailable states, taskbar-safe. Done when a harness check (1-2) with screenshots shows both working; help page + screenshots; feature inventory row.
+5. Close: full npm test + build, HANDOFF/CHECKLIST, report.
 
 ## Manager decisions (already made)
-- Default stays -3 dB constant power so no existing mix changes; the field is absent at default.
-- 0 dB = constant power scaled by sqrt(2) (centre unity, hard sides +3 dB); -6 dB linear; -4.5 dB geometric mean of the two (centre actually -4.515 dB).
-- Stereo audio keeps balance behaviour in all laws; only mono sources follow the law. Live, bounce and export share the native mixer, so parity is by construction.
-- No new architecture or security policy; protected projects keep it inside the sealed project.
+- Pure planning stays in src/shared/music (timebase-only positions); native only receives integer samples.
+- Subdivision 1-8, per-beat accent strong/normal/off cyclic over the bar; count-in first click is the accent.
+- Tuner is YIN, 50-1600 Hz default, 440 Hz reference (configurable); null for silence/noise.
+- Monitoring is off by default; the tuner never writes input to disk.
+- Private Browsing wording; video-only projects never start the audio service.
