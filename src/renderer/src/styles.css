@@ -650,7 +650,9 @@ h3:first-child {
 .arr-toolbar { display: flex; align-items: center; gap: 12px; padding: 4px 12px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
 .music-section-title { margin: 0; font-size: var(--font-sm); font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
 .arr-toolbar button[aria-pressed='true'] { background: var(--accent); color: var(--accent-fg); }
-.arr-hint { color: var(--muted); font-size: var(--font-xs); margin-left: auto; }
+.arr-hint { color: var(--muted); font-size: var(--font-xs); }
+.arr-height-label { color: var(--muted); font-size: var(--font-xs); }
+.arr-more { display: flex; flex-direction: column; gap: 8px; max-width: 280px; }
 .arr-scroll { position: relative; background: var(--surface-arrange); overflow: auto; max-height: var(--arr-h, 40vh); min-height: 120px; }
 .split-handle { height: 6px; flex: none; cursor: row-resize; background: var(--border); touch-action: none; }
 .split-handle:hover, .split-handle:focus-visible { background: var(--accent); outline: none; }

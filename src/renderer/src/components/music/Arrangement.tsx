@@ -21,7 +21,7 @@ import * as projectStore from '../../store/project'
 import { getHeights, putHeights, useTrackHeights } from '../../store/trackHeights'
 import { RULER_H, TRACK_BAND_W, trackSlotVar } from '../../../../shared/timelineVisuals'
 import { OverviewStrip } from '../OverviewStrip'
-import { Playhead as PlayheadMark, usePlayheadScrub, LoopRange, HoverLine, TrimHandle, trimBubbleText, type PlayheadScrub } from '../../ui'
+import { Popover, Playhead as PlayheadMark, usePlayheadScrub, LoopRange, HoverLine, TrimHandle, trimBubbleText, type PlayheadScrub } from '../../ui'
 import { OPEN_LOWER_EVENT } from '../../store/lowerPanel'
 import { heightOf, isCompact, laneAtHeights, nextPreset, PRESETS, pruneHeights, setAllPreset, setTrackHeight, setTrackPreset, zoomHeights, type HeightPreset, type TrackHeights } from '../../../../shared/music/trackHeights'
 
@@ -348,7 +348,17 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
   return (
     <div className="arrangement" data-testid="arrangement" tabIndex={0} aria-label="Arrangement" onKeyDown={onKeyDown}>
       <div className="arr-toolbar">
-        <h3 className="music-section-title">Arrangement</h3>
+        <h3 className="music-section-title">Tracks</h3>
+        <span className="arr-height-label">Height</span>
+        <div role="group" aria-label="Track height, all tracks">
+          {PRESETS.map((p) => (
+            <button key={p} type="button" data-testid={`arr-height-${p}`} aria-pressed={heights.all === p && !Object.keys(heights.per).length} title={`${p[0].toUpperCase()}${p.slice(1)} track height (all tracks)`} onClick={() => editHeights(setAllPreset(heights, p))}>
+              {p === 'compact' ? 'S' : p === 'normal' ? 'M' : 'L'}
+            </button>
+          ))}
+        </div>
+        <Popover label="Arrangement options" trigger="More ▾">
+        <div className="arr-more">
         <div role="group" aria-label="Ruler">
           <button type="button" data-testid="arr-ruler-bars" aria-pressed={mode === 'bars'} onClick={() => setMode('bars')}>
             Bars
@@ -367,12 +377,7 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
             ))}
           </select>
         </label>
-        <div role="group" aria-label="Track height, all tracks">
-          {PRESETS.map((p) => (
-            <button key={p} type="button" data-testid={`arr-height-${p}`} aria-pressed={heights.all === p && !Object.keys(heights.per).length} title={`${p[0].toUpperCase()}${p.slice(1)} track height (all tracks)`} onClick={() => editHeights(setAllPreset(heights, p))}>
-              {p[0].toUpperCase()}{p.slice(1)}
-            </button>
-          ))}
+        <div role="group" aria-label="Vertical zoom">
           <button type="button" data-testid="arr-vzoom-out" aria-label="Shorter tracks" title="Shorter tracks (Alt+Down)" onClick={() => editHeights(zoomHeights(heights, ids, 0.8))}>
             ↧
           </button>
@@ -389,6 +394,8 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
           </button>
         </div>
         <span className="arr-hint">Click the ruler to place the playhead · Shift-drag it for a loop · drag clip edges to trim</span>
+        </div>
+        </Popover>
       </div>
       <div className="tl-overview-row">
         <Button
