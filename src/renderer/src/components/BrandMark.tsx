@@ -67,7 +67,7 @@ export function BrandMark({ size = 24, title }: { size?: number; title?: string 
 /** MONTAGE (bold) + MIRAGE (light, gradient). Styles live in the `.brand-wordmark` rules. */
 export function Wordmark({ variant = 'inline' }: { variant?: 'inline' | 'stacked' }): React.JSX.Element {
   return (
-    <span className={`brand-wordmark brand-wordmark-${variant}`} aria-label="Montage Mirage">
+    <span className={`brand-wordmark brand-wordmark-${variant}`} role="img" aria-label="Montage Mirage">
       <span className="brand-wordmark-montage" aria-hidden>MONTAGE</span>
       <span className="brand-wordmark-mirage" aria-hidden>MIRAGE</span>
     </span>
