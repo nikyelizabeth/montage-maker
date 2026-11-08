@@ -6,4 +6,10 @@ Every studio bar that has **Export** shows an estimate chip just before it (expe
 ## AI button
 The **AI** button (brand gradient) sits at the right end of the bar, where the "···" button used to be. It opens and closes the Assistant panel. The button appears only when the Assistant is available for your profile; when it is hidden, nothing else moves. While the panel is open the button shows as pressed.
 
-Screenshots for this page: not yet captured in the harness (see planning/reports/UX-export-estimate-visible-and-ai-button.md).
+The **AI** button (brand gradient) sits at the right end of the Music Studio bar, in each theme:
+
+![AI button, Mirage](images/estimate-ai-music-mirage.png)
+![AI button, Light](images/estimate-ai-music-light.png)
+![AI button, High contrast](images/estimate-ai-music-hc.png)
+
+Screenshots of the export estimate chip in Video advanced and Combined are not yet captured (the Music fixture project has nothing to export, so no chip shows).

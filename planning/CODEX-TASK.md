@@ -1,13 +1,13 @@
 ﻿## STATE (updated 2026-11-08 by Claude)
 Last commit: see git log (UX export estimate chip + AI button)
-Done: checkpoints 1, 2, help page text, typecheck/npm test (2943/2944 pass)/build green
-Next action: take mirage/light/hc 1440x900 shots of Video advanced, Combined, Music, Home via hw.ps1 and add them to docs/help/video/export-estimate-and-assistant.md.
+Done: checkpoints 1, 2, help page with Music AI-button shots, typecheck/npm test (2943/2944 pass)/build green
+Next action: none; remaining Video/Combined chip shots are queued as 3495b-UX-estimate-chip-video-shots.md.
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
 Model: sonnet
 Id: UX-export-estimate-visible-and-ai-button
 Release: 1.6.9
