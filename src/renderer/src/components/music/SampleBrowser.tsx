@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { DEFAULT_QUERY, assetTitle, groupAssets, isProtectedPath, queryAssets, type LibraryOp, type LibraryQuery } from '../../../../shared/library'
 import { useLibrary } from '../../store/library'
+import { endDrag, startDrag } from '../../store/dragPayload'
 import { KEY_NOT_ANALYSED, bpmLabel, tempoFromAnalysis } from '../../../../shared/music/sampleSlices'
 
 /**
@@ -59,7 +60,9 @@ export function SampleBrowser(): React.JSX.Element {
           <h4 className="small">{g.label} <span className="muted">({g.items.length})</span></h4>
           <ul>
             {g.items.map((a) => (
-              <li key={a.id} data-testid={`sample-row-${a.id}`} aria-current={picked === a.id ? 'true' : undefined}>
+              <li key={a.id} data-testid={`sample-row-${a.id}`} aria-current={picked === a.id ? 'true' : undefined} draggable
+                title="Drag onto a sampler to add this sample"
+                onDragStart={(e) => startDrag(e.dataTransfer, 'assets', [a.id])} onDragEnd={endDrag}>
                 <button type="button" onClick={() => { setPicked(a.id); setDraftTags('') }} aria-pressed={picked === a.id}>{assetTitle(a)}</button>
                 {isProtectedPath(a.src) && <span className="muted small" data-testid={`sample-lock-${a.id}`}> Locked (protected)</span>}
                 <span className="muted small"> {a.duration != null ? `${a.duration.toFixed(1)} s` : 'Length not known'}</span>

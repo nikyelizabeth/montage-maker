@@ -8,6 +8,9 @@ import { musicCommand } from '../../store/musicEdits'
 import { musicPlayhead } from '../../store/musicTransport'
 import { SampleSlices } from './SampleSlices'
 import { SampleBrowser } from './SampleBrowser'
+import { sampleRefsFromIds } from './sampleDrop'
+import { ASSET_DRAG, dragKind, endDrag } from '../../store/dragPayload'
+import { useLibrary } from '../../store/library'
 
 type ImportReply = { ok?: boolean; error?: string; items?: { ref: string; name: string; duration: number; channels: number; sourceRate: number | null }[]; skipped?: { error: string }[] }
 
@@ -19,6 +22,7 @@ type ImportReply = { ok?: boolean; error?: string; items?: { ref: string; name: 
  */
 export function SamplerEditor({ track, section, onError }: { track: MusicTrack; section: MusicSection; onError: (message: string) => void }): React.JSX.Element {
   const [busy, setBusy] = useState(false)
+  const lib = useLibrary()
   const inst = track.instrument ?? { preset: 'builtin.init' }
   const plan = samplerFromInstrument(inst)
   const sources = new Map((section.sources ?? []).map((s) => [s.id, s]))
@@ -26,11 +30,11 @@ export function SamplerEditor({ track, section, onError }: { track: MusicTrack; 
     if (!r.ok) return onError(r.error)
     onError(musicCommand({ op: 'setInstrument', id: track.id, instrument: r.instrument, ...(add?.length ? { sources: add } : {}) }) ?? '')
   }
-  const addSamples = async (): Promise<void> => {
+  /** Adds one zone per file (one undoable edit). Shared by the Add button and drops from the sample browser (DAW-D13c cp4). */
+  const addFromRefs = async (files: string[]): Promise<void> => {
+    if (!files.length) return
     setBusy(true)
     try {
-      const files = await window.api.pickFiles('audio')
-      if (!files.length) return
       const reply = (await window.api.audio.playback.importRefs({ refs: files, playhead: musicPlayhead(), sampleRate: section.sampleRate })) as ImportReply | undefined
       if (!reply || reply.ok === false) return onError(reply?.error ?? 'The audio engine did not answer.')
       let next: EditResult = { ok: true, instrument: inst }
@@ -44,6 +48,23 @@ export function SamplerEditor({ track, section, onError }: { track: MusicTrack; 
       if (!add.length && !(reply.items ?? []).length) return onError(reply.skipped?.[0]?.error ?? 'Nothing was added.')
       commit(next, add)
     } finally { setBusy(false) }
+  }
+  const addSamples = async (): Promise<void> => {
+    setBusy(true)
+    let files: string[] = []
+    try { files = await window.api.pickFiles('audio') } finally { setBusy(false) }
+    await addFromRefs(files)
+  }
+  /** A drop of sample-browser items adds them as zones; other drags are not ours. */
+  const onDrop = (e: React.DragEvent): void => {
+    if (dragKind(e.dataTransfer) !== 'assets') return
+    e.preventDefault()
+    endDrag()
+    let ids: unknown = []
+    try { ids = JSON.parse(e.dataTransfer.getData(ASSET_DRAG) || '[]') } catch { ids = [] }
+    const refs = sampleRefsFromIds(ids, lib?.assets ?? [])
+    if (!refs.length) return onError('Only audio items from the Library can be dropped on the sampler.')
+    void addFromRefs(refs)
   }
   /** D11: pick a replacement file for an absent zone; it is registered as a project source and linked in one undoable edit. */
   const relinkSample = async (i: number): Promise<void> => {
@@ -106,7 +127,9 @@ export function SamplerEditor({ track, section, onError }: { track: MusicTrack; 
     return <label>{label} <input type="number" min={o.min} max={o.max} step={o.step ?? 1} value={v} data-testid={`sampler-${key}-${i}`}
       onChange={(e) => { const n = Number(e.target.value); if (Number.isFinite(n)) commit(updateZone(inst, i, { [key]: o.step !== undefined || o.int === false ? n : Math.round(n) } as ZonePatch)) }} /></label>
   }
-  return <details className="sampler-editor" data-testid="sampler-editor" open={!!plan}>
+  return <details className="sampler-editor" data-testid="sampler-editor" open={!!plan}
+    onDragOver={(e) => { if (dragKind(e.dataTransfer) === 'assets') { e.preventDefault(); e.dataTransfer.dropEffect = 'copy' } }}
+    onDrop={onDrop}>
     <summary>Sampler{plan ? ` (${plan.zones.length} ${plan.zones.length === 1 ? 'zone' : 'zones'})` : ''}</summary>
     <SampleBrowser />
     <div className="arr-toolbar">

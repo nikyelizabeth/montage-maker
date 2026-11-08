@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { DEFAULT_QUERY, applyOp, emptyIndex, groupAssets, queryAssets, type Asset, type DomainIndex, type LibraryQuery } from '../src/shared/library'
+import { sampleRefsFromIds } from '../src/renderer/src/components/music/sampleDrop'
 
 /** DAW-D13c cp1: the sample browser lists audio Library items through the same query and group code as the Library. */
 
@@ -62,4 +63,15 @@ test('sample browser: categories are the tag groups; untagged samples are kept',
     { label: 'Untagged', ids: ['c'] }
   ], 'each sample is in one category, the first tag alphabetically; untagged last')
   assert.equal(groups.flatMap((g) => g.ids).length, list.length, 'every sample appears exactly once')
+})
+
+test('drop from the browser: only audio items add sources, each once; a protected item keeps its protected reference', () => {
+  const view = [
+    { id: 'a', kind: 'audio' as const, src: 'C:\\s\\a.wav' },
+    { id: 'p', kind: 'audio' as const, src: 'mmlib:p0123.wav' },
+    { id: 'v', kind: 'video' as const, src: 'C:\\s\\v.mp4' }
+  ]
+  assert.deepEqual(sampleRefsFromIds(['a', 'p', 'v', 'missing', 7, 'a'], view), ['C:\\s\\a.wav', 'mmlib:p0123.wav'])
+  assert.deepEqual(sampleRefsFromIds('a', view), [], 'drag data that is not a list gives nothing')
+  assert.deepEqual(sampleRefsFromIds(null, view), [])
 })
