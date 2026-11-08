@@ -31,7 +31,7 @@ import { TOOLTIP_DELAYS } from '../../../shared/help'
 import { errText, ProtectSetupDialog } from './ProtectionDialogs'
 import { SecurityDialog } from './SecurityDialog'
 import { Dialog } from '../ui/Dialog'
-import { BrandLockup, BrandMark } from './BrandMark'
+import { BrandLockup } from './BrandMark'
 import { LoginWatermark } from './LoginParts'
 import { Button } from '../ui'
 import { ResolutionPicker } from './ResolutionPicker'
@@ -336,29 +336,12 @@ export function SetupWizard({ settings, security, onPatch, onClose, onNotice, on
       </Button>
     ) : (
       <>
-        <Button kind="ghost" disabled={phase !== 'edit'} title="Close; setup continues here next time" onClick={later}>
-          Finish later
-        </Button>
-        {step > 0 && (
+        {step === 0 && (
           <Button kind="ghost" disabled={phase !== 'edit'} title="Closes setup and discards these choices; nothing is changed. Setup stays in Settings → Setup…." onClick={skip}>
             Skip setup
           </Button>
         )}
         <span className="spacer" />
-        {step === 0 && !changes.length && (
-          <Button
-            disabled={phase !== 'edit'}
-            title="Keep the defaults; setup is in Settings → Setup… whenever you want it"
-            onClick={async () => {
-              if (!(await nameOk())) return
-              onPatch({ setup: { ...saved, status: 'done', step: 0, draft: undefined, finishedAt: new Date().toISOString() } })
-              onNotice('Using the default settings. Setup is in Settings → Setup… whenever you want it.')
-              onClose()
-            }}
-          >
-            Use the defaults
-          </Button>
-        )}
         {step > 0 && (
           <Button disabled={phase !== 'edit'} onClick={() => go(step - 1)}>
             Back
@@ -393,21 +376,15 @@ export function SetupWizard({ settings, security, onPatch, onClose, onNotice, on
         }}
       >
         <LoginWatermark />
-        <header className="onb-head">
-          <span className="onb-brand" aria-hidden="true">
-            <BrandMark size={28} />
-          </span>
-          <h1 id="onb-title" className="onb-title">
-            {phase === 'done' ? 'Setup finished' : 'Set up Montage Mirage'}
-          </h1>
-          <span className="spacer" />
-          {phase !== 'done' && (
-            <button className="link onb-skip" disabled={phase !== 'edit'} title="Closes setup and discards these choices; nothing is changed. Setup stays in Settings → Setup…." onClick={skip}>
-              Skip
-            </button>
-          )}
-        </header>
         <div className="onb-card">
+        <h1 id="onb-title" className="sr-only">
+          {phase === 'done' ? 'Setup finished' : 'Set up Montage Mirage'}
+        </h1>
+        {phase === 'edit' && step > 0 && (
+          <button className="link small onb-skip" title="Closes setup and discards these choices; nothing is changed. Setup stays in Settings → Setup…." onClick={skip}>
+            Skip
+          </button>
+        )}
         {phase !== 'done' && step === 0 && (
           <div className="onb-hero">
             <div className="onb-hero-brand" role="img" aria-label="Montage Mirage">
@@ -416,23 +393,6 @@ export function SetupWizard({ settings, security, onPatch, onClose, onNotice, on
             <p className="onb-tagline">Video, music, live, image and documents in one project.</p>
           </div>
         )}
-        {phase !== 'done' && (
-          <ol className="setup-steps onb-dots" aria-label="Steps">
-            {SETUP_STEPS.map((s, i) => (
-              <li key={s.id} className={i === step ? 'active' : i < step ? 'past' : ''} aria-current={i === step ? 'step' : undefined}>
-                <button
-                  className="link small"
-                  disabled={phase !== 'edit' || stepBlocked}
-                  title={phase !== 'edit' ? 'Not available while setup is applying' : stepBlocked ? 'Choose usable folders first' : 'Goes to this step. Choices made so far are kept.'}
-                  onClick={() => go(i)}
-                >
-                  {s.label}
-                </button>
-              </li>
-            ))}
-          </ol>
-        )}
-
         <div className="setup-body">
           {phase === 'done' && (
             <>
@@ -925,6 +885,22 @@ export function SetupWizard({ settings, security, onPatch, onClose, onNotice, on
           )}
           {error && <p className="warn">{error}</p>}
         </div>
+        {phase !== 'done' && (
+          <ol className="setup-steps onb-dots" aria-label="Steps">
+            {SETUP_STEPS.map((s, i) => (
+              <li key={s.id} className={i === step ? 'active' : i < step ? 'past' : ''} aria-current={i === step ? 'step' : undefined}>
+                <button
+                  className="link small"
+                  disabled={phase !== 'edit' || stepBlocked}
+                  title={phase !== 'edit' ? 'Not available while setup is applying' : stepBlocked ? 'Choose usable folders first' : `${s.label}. Goes to this step; choices made so far are kept.`}
+                  onClick={() => go(i)}
+                >
+                  <span className="sr-only">{s.label}</span>
+                </button>
+              </li>
+            ))}
+          </ol>
+        )}
         <div className="onb-actions">{wizardActions}</div>
         </div>
       </div>
