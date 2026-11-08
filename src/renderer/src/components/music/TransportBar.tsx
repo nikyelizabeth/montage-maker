@@ -66,6 +66,7 @@ export function TransportBar({ sampleRate, engineReady, midiTrackIds = [], tempo
   const st = useTransportState()
   const selected = useMusicSelection().track
   const [recording, setRecording] = useState(false)
+  useEffect(() => { window.dispatchEvent(new CustomEvent('mm-recording-state', { detail: recording })) }, [recording])
   // Opt-in "Fold recorded notes to scale" (off by default). Applied when a take is placed; the recording itself is never changed.
   const [fold, setFold] = useState<{ on: boolean; key: number; scale: ScaleName }>({ on: false, key: 0, scale: 'major' })
   const foldArg = (): { scaleFold?: { key: number; scale: ScaleName; mode: 'nearest' } } => (fold.on ? { scaleFold: { key: fold.key, scale: fold.scale, mode: 'nearest' } } : {})

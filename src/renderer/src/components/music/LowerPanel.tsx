@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { noteEventToScreen } from '../../../../shared/screenNote'
+import { noteEventToScreen, type ScreenNoteEvent } from '../../../../shared/screenNote'
 import { heldPitchesFromInputState, samePitches } from '../../../../shared/heldNotes'
 import type { NoteSink } from '../../../../shared/music/onScreenKeyboard'
 import type { MusicSection } from '../../../../shared/music/model'
@@ -47,6 +47,16 @@ export function LowerPanel({ section }: { section: MusicSection }): React.JSX.El
     if (!hasTrack) return null
     return (e) => { void Promise.resolve(window.api.audio.midi.screenNote([noteEventToScreen(e)])).catch(() => undefined) }
   }, [hasTrack])
+  const controlSink = useMemo<((e: ScreenNoteEvent) => void) | null>(() => {
+    if (!hasTrack) return null
+    return (e) => { void Promise.resolve(window.api.audio.midi.screenNote([e])).catch(() => undefined) }
+  }, [hasTrack])
+  const [recording, setRecording] = useState(false)
+  useEffect(() => {
+    const on = (e: Event): void => setRecording((e as CustomEvent<boolean>).detail === true)
+    window.addEventListener('mm-recording-state', on)
+    return () => window.removeEventListener('mm-recording-state', on)
+  }, [])
   // Hardware MIDI lights the same keys: poll held notes only while the Keys tab is visible and a music track exists.
   const [hwHeld, setHwHeld] = useState<number[]>([])
   const keysVisible = st.open && st.tab === 'keys'
@@ -117,7 +127,7 @@ export function LowerPanel({ section }: { section: MusicSection }): React.JSX.El
           <DrumEditor section={section} />
         </div>
         <div id="lower-body-keys" role="tabpanel" aria-labelledby={tabId('keys')} hidden={st.tab !== 'keys'}>
-          {st.tab === 'keys' && <OnScreenKeyboard octaves={3} sink={sink} litPitches={hwHeld} />}
+          {st.tab === 'keys' && <OnScreenKeyboard octaves={3} sink={sink} controlSink={controlSink} litPitches={hwHeld} midiIn={hwHeld.length > 0} recording={recording} />}
         </div>
         <div id="lower-body-clip" role="tabpanel" aria-labelledby={tabId('clip')} hidden={st.tab === 'piano' || st.tab === 'drums' || st.tab === 'keys'} data-testid="lower-inspector-host">
           <MusicInspector section={section} />

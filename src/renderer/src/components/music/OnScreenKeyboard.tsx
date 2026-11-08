@@ -7,6 +7,11 @@ import {
 import { Button } from '../../ui'
 import { PITCH_CLASS_NAMES } from '../../../../shared/music/scales'
 import {
+  SCALE_ASSISTS, SCALE_ASSIST_LABEL, assistPitch, bendFromPosition, chordName, inKey, keyScaleFor, modFromPosition,
+  octaveFromRangeFraction, parseScaleAssist, rangeWindow, type ScaleAssist
+} from '../../../../shared/music/keyboardExtras'
+import type { ScreenNoteEvent } from '../../../../shared/screenNote'
+import {
   HeldNotes, adjustPrefs, isTypingTarget, parsePrefs, pitchForKey, velocityAt, clampOctave, clampVelocity,
   type KeyboardPrefs, type NoteSink, type VelocityMode
 } from '../../../../shared/music/onScreenKeyboard'
@@ -20,6 +25,7 @@ const loadPrefs = (): KeyboardPrefs => {
  * On-screen keyboard (mouse glissando + computer keys). `sink` is the note path; with no sink the keys only light up.
  * Note events are always paired (blur / unmount release everything).
  */
+const ASSIST_KEY = 'mm.onScreenKeyboard.scaleAssist'
 const MODE_KEY = 'mm.onScreenKeyboard.modes'
 const loadModes = (): ModePrefs => {
   try { return parseModePrefs(JSON.parse(window.localStorage.getItem(MODE_KEY) ?? 'null')) } catch { return parseModePrefs(null) }
@@ -27,7 +33,46 @@ const loadModes = (): ModePrefs => {
 const padKeyLabel = (i: number): string => PAD_KEYS[i]!.toUpperCase()
 const MODE_LABEL: Record<KeyboardMode, string> = { keys: 'Keys', pads: 'Pads', chords: 'Chords' }
 
-export function OnScreenKeyboard({ octaves = 3, sink = null, litPitches = [], trackKind = 'instrument', padSlotNames = [] }: { octaves?: number; sink?: NoteSink | null; litPitches?: readonly number[]; trackKind?: TrackKind; padSlotNames?: readonly (string | undefined)[] }): React.JSX.Element {
+/** Vertical wheel. bend: -1..1 around the middle and springs back on release; mod: 0..1 and stays where it was left. */
+function Wheel({ kind, label, onValue, springBack = false, disabled = false }: { kind: 'bend' | 'mod'; label: string; onValue: (v: number) => void; springBack?: boolean; disabled?: boolean }): React.JSX.Element {
+  const [pos, setPos] = useState(0)
+  const last = useRef(pos)
+  const onValueRef = useRef(onValue)
+  onValueRef.current = onValue
+  const set = (v: number): void => {
+    const q = Math.round(v * 64) / 64 // coarse steps keep the event rate under the limiter
+    if (q === last.current) return
+    last.current = q
+    setPos(q)
+    onValueRef.current(q)
+  }
+  const fromY = (e: React.PointerEvent): number => {
+    const r = e.currentTarget.getBoundingClientRect()
+    const f = r.height ? 1 - (e.clientY - r.top) / r.height : 0.5
+    const c = Math.max(0, Math.min(1, f))
+    return kind === 'bend' ? c * 2 - 1 : c
+  }
+  const end = (): void => { if (springBack) set(0) }
+  useEffect(() => () => { if (springBack && last.current !== 0) onValueRef.current(0) }, [springBack])
+  useEffect(() => {
+    if (!springBack) return
+    const onBlur = (): void => set(0)
+    window.addEventListener('blur', onBlur)
+    return () => window.removeEventListener('blur', onBlur)
+  }, [springBack])
+  const frac = kind === 'bend' ? (pos + 1) / 2 : pos
+  return (
+    <div className="osk-wheel" data-testid={`osk-wheel-${kind}`} role="slider" aria-label={label} aria-disabled={disabled}
+      aria-valuemin={kind === 'bend' ? -1 : 0} aria-valuemax={1} aria-valuenow={pos} title={`${label} wheel${springBack ? ' (springs back)' : ''}`}      onPointerDown={e => { if (disabled) return; e.currentTarget.setPointerCapture(e.pointerId); set(fromY(e)) }}
+      onPointerMove={e => { if (!disabled && e.currentTarget.hasPointerCapture(e.pointerId)) set(fromY(e)) }}
+      onPointerUp={end} onPointerCancel={end}>
+      <div className="osk-wheel-knob" style={{ bottom: `calc(${frac * 100}% - ${frac * 12}px)` }} />
+      <small>{label}</small>
+    </div>
+  )
+}
+
+export function OnScreenKeyboard({ octaves = 3, sink = null, litPitches = [], trackKind = 'instrument', padSlotNames = [], controlSink = null, midiIn = false, recording = false }: { controlSink?: ((e: ScreenNoteEvent) => void) | null; midiIn?: boolean; recording?: boolean; octaves?: number; sink?: NoteSink | null; litPitches?: readonly number[]; trackKind?: TrackKind; padSlotNames?: readonly (string | undefined)[] }): React.JSX.Element {
   const [prefs, setPrefs] = useState<KeyboardPrefs>(loadPrefs)
   const [mp, setMp] = useState<ModePrefs>(loadModes)
   const mpRef = useRef(mp)
@@ -43,6 +88,15 @@ export function OnScreenKeyboard({ octaves = 3, sink = null, litPitches = [], tr
   const names = useMemo(() => padNames(padSlotNames), [padSlotNames])
   const [down, setDown] = useState<number[]>([])
   const [help, setHelp] = useState(false)
+  const [latch, setLatch] = useState(false)
+  const [assist, setAssist] = useState<ScaleAssist>(() => { try { return parseScaleAssist(window.localStorage.getItem(ASSIST_KEY)) } catch { return 'off' } })
+  useEffect(() => { try { window.localStorage.setItem(ASSIST_KEY, assist) } catch { /* view prefs only */ } }, [assist])
+  const keyScale = useMemo(() => keyScaleFor(mp.keyRoot, mp.keyMode), [mp.keyRoot, mp.keyMode])
+  const snapRef = useRef({ assist, keyScale })
+  snapRef.current = { assist, keyScale }
+  const latchRef = useRef(latch)
+  latchRef.current = latch
+  const keyPitch = (p: number): number => assistPitch(p, snapRef.current.assist, snapRef.current.keyScale)
   const prefsRef = useRef(prefs)
   prefsRef.current = prefs
   const held = useMemo(() => {
@@ -100,7 +154,7 @@ export function OnScreenKeyboard({ octaves = 3, sink = null, litPitches = [], tr
       const pitch = pitchForKey(e.key, p.octave)
       if (pitch === null || e.repeat) return
       e.preventDefault()
-      held.press(`kb:${e.key.toLowerCase()}`, pitch, p.velocity)
+      held.press(`kb:${e.key.toLowerCase()}`, keyPitch(pitch), p.velocity)
     }
     const onUp = (e: KeyboardEvent): void => {
       if (prefsRef.current.sustain) return
@@ -125,10 +179,18 @@ export function OnScreenKeyboard({ octaves = 3, sink = null, litPitches = [], tr
   for (let p = first; p < first + octaves * 12 + 1 && p <= 127; p++) pitches.push(p)
   const whites = pitches.filter(p => !isBlackPitch(p))
   const lit = new Set([...down, ...litPitches])
-  const hit = (e: React.PointerEvent, p: number): void => {
+  const hit = (e: React.PointerEvent, raw: number): void => {
     const r = e.currentTarget.getBoundingClientRect()
+    const vel = velocityAt(prefsRef.current.velocityMode, prefsRef.current.velocity, r.height ? (e.clientY - r.top) / r.height : 0.5)
+    const p = keyPitch(raw)
+    if (latchRef.current) {
+      if (e.type === 'pointerenter') return
+      if (held.pitches().includes(p)) held.release(`latch:${p}`)
+      else held.press(`latch:${p}`, p, vel)
+      return
+    }
     held.release('ptr')
-    held.press('ptr', p, velocityAt(prefsRef.current.velocityMode, prefsRef.current.velocity, r.height ? (e.clientY - r.top) / r.height : 0.5))
+    held.press('ptr', p, vel)
   }
   const key = (p: number): React.JSX.Element => {
     const black = isBlackPitch(p)
@@ -138,7 +200,7 @@ export function OnScreenKeyboard({ octaves = 3, sink = null, litPitches = [], tr
         key={p}
         type="button"
         tabIndex={-1}
-        className={`osk-key ${black ? 'black' : 'white'}${lit.has(p) ? ' lit' : ''}`}
+        className={`osk-key ${black ? 'black' : 'white'}${lit.has(p) ? ' lit' : ''}${assist === 'dim' && !inKey(p, keyScale) ? ' dim' : ''}`}
         data-pitch={p}
         data-testid={`osk-key-${p}`}
         title={noteName(p)}
@@ -176,7 +238,25 @@ export function OnScreenKeyboard({ octaves = 3, sink = null, litPitches = [], tr
         </select>
         <Button selected={prefs.sustain} title="Hold notes (Tab)" onClick={() => { if (prefs.sustain) held.releaseAll(); setPrefs({ ...prefs, sustain: !prefs.sustain }) }}>Hold</Button>
         <Button selected={prefs.computerKeys} title="Play with the computer keys" onClick={() => setPrefs({ ...prefs, computerKeys: !prefs.computerKeys })}>Computer keys</Button>
+        <Button selected={latch} title="Latch: click a key to keep it sounding, click again to release" data-testid="osk-latch"
+          onClick={() => { if (latch) held.releasePrefix('latch:'); setLatch(!latch) }}>Latch</Button>
+        <select /* qa-ui-allow: compact toolbar select */ aria-label="Scale display" data-testid="osk-assist" value={assist} onChange={e => setAssist(parseScaleAssist(e.target.value))}>
+          {SCALE_ASSISTS.map(a => <option key={a} value={a}>{SCALE_ASSIST_LABEL[a]}</option>)}
+        </select>
+        {assist !== 'off' && mode !== 'chords' && (
+          <>
+            <select /* qa-ui-allow: compact toolbar select */ aria-label="Key" value={mp.keyRoot} onChange={e => setMp({ ...mp, keyRoot: Number(e.target.value) })}>
+              {PITCH_CLASS_NAMES.map((n, i) => <option key={n} value={i}>{n}</option>)}
+            </select>
+            <select /* qa-ui-allow: compact toolbar select */ aria-label="Scale" value={mp.keyMode} onChange={e => setMp({ ...mp, keyMode: e.target.value as KeyMode })}>
+              <option value="major">Major</option><option value="minor">Minor</option>
+            </select>
+          </>
+        )}
         <span className="osk-held" data-testid="osk-held">{down.map(noteName).join(' ')}</span>
+        <span className="osk-chordname" data-testid="osk-chordname">{chordName(down) ?? ''}</span>
+        {midiIn && <span className="osk-badge" data-testid="osk-badge-midi">MIDI in</span>}
+        {recording && <span className="osk-badge rec" data-testid="osk-badge-rec">REC</span>}
         <span className="osk-help-wrap">
           <Button aria-label="Keyboard help" aria-expanded={help} onClick={() => setHelp(v => !v)}>?</Button>
           {help && <div className="osk-help" role="dialog" aria-label="Keyboard shortcuts">{mode === 'pads' ? 'Q W E R / A S D F / Z X C V play the pads · click lower on a pad for a harder hit' : mode === 'chords' ? '1–7 play the chord buttons · Strum staggers the notes' : "A S D F G H J K L ; ' white keys · W E T Y U O P black keys · Z/X octave · C/V velocity · Tab hold"}</div>}
@@ -225,10 +305,22 @@ export function OnScreenKeyboard({ octaves = 3, sink = null, litPitches = [], tr
           })}
         </div>
       )}
-      {mode !== 'pads' && <div className="osk-keys" data-testid="osk-keys">
-        {pitches.filter(p => !isBlackPitch(p)).map(key)}
-        {pitches.filter(isBlackPitch).map(key)}
-      </div>}
+      {mode !== 'pads' && (
+        <div className="osk-play">
+          <Wheel kind="bend" label="Pitch" onValue={v => controlSink?.({ kind: 'bend', value: bendFromPosition(v) })} springBack disabled={!controlSink} />
+          <Wheel kind="mod" label="Mod" onValue={v => controlSink?.({ kind: 'cc', controller: 1, value: modFromPosition(v) })} disabled={!controlSink} />
+          <div className="osk-keys" data-testid="osk-keys">
+            {pitches.filter(p => !isBlackPitch(p)).map(key)}
+            {pitches.filter(isBlackPitch).map(key)}
+          </div>
+        </div>
+      )}
+      {mode !== 'pads' && (
+        <div className="osk-range" data-testid="osk-range" role="slider" aria-label="Visible octave range" aria-valuemin={0} aria-valuemax={8} aria-valuenow={prefs.octave}
+          onPointerDown={e => { const r = e.currentTarget.getBoundingClientRect(); setPrefs({ ...prefs, octave: octaveFromRangeFraction(r.width ? (e.clientX - r.left) / r.width : 0.5) }) }}>
+          <div className="osk-range-win" style={{ left: `${rangeWindow(first, pitches.length).left * 100}%`, width: `${rangeWindow(first, pitches.length).width * 100}%` }} />
+        </div>
+      )}
     </div>
   )
 }
