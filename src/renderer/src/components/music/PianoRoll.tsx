@@ -15,7 +15,7 @@ import { NoteTransformPanel } from './NoteTransformPanel'
 import { ScalePadPanel, type ScaleLock } from './ScalePadPanel'
 import { scaleLockPitch, scaleStepDelta, snapPitchDelta } from '../../../../shared/music/scales'
 
-const STEP = 120, ROW = 20, PAGE = 32
+const STEP = 120, ROW = 20, PAGE = 32, VEL_H = 64
 const uid = (): string => crypto.randomUUID()
 interface Drag { x: number; y: number; clip: MidiClip; ids: readonly string[]; serial: number; resize: boolean; ticks: number; pitches: number; pitch: number }
 /** Docked editor follows the existing arrangement/Inspector host; no independent windows or clocks. */
@@ -25,6 +25,7 @@ export function PianoRoll({ section }: { section: MusicSection }): React.JSX.Ele
   const [clipId, setClipId] = useState(''), [zoom, setZoom] = useState(4), [scroll, setScroll] = useState({ x: 0, y: 60 * ROW }), [size, setSize] = useState({ w: 800, h: 260 })
   const [page, setPage] = useState(0), [problem, setProblem] = useState(''), [preview, setPreview] = useState<MidiClip | null>(null)
   const [lock, setLock] = useState<ScaleLock | null>(null)
+  const [velDrag, setVelDrag] = useState<{ id: string; v: number } | null>(null)
   const scroller = useRef<HTMLDivElement>(null), drag = useRef<Drag | null>(null)
   const anchor = useRef<string | null>(null)
   const cancelDrag = (): void => { drag.current = null; setPreview(null) }
@@ -125,6 +126,7 @@ export function PianoRoll({ section }: { section: MusicSection }): React.JSX.Ele
     else handled = false
     if (handled) { e.preventDefault(); e.stopPropagation() }
   }
+  const velAt = (e: React.PointerEvent<HTMLElement>): number => { const box = e.currentTarget.parentElement!.getBoundingClientRect(); return Math.max(1, Math.min(127, Math.round(((box.bottom - e.clientY) / (VEL_H - 4)) * 127))) }
   const shown = preview?.id === clip?.id ? preview : clip
   const pageCount = Math.max(1, Math.ceil((clip?.notes.length ?? 0) / PAGE)), currentPage = Math.min(page, pageCount - 1)
   const allVisible = shown ? visiblePianoNotes(shown, view) : [], visible = allVisible.slice(-1024)
@@ -156,6 +158,16 @@ export function PianoRoll({ section }: { section: MusicSection }): React.JSX.Ele
             onPointerDown={e => pointerDown(e, n.id)} onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={cancelDrag} onLostPointerCapture={cancelDrag}
             onClick={e => { if (e.detail === 0) selectNote(n.id, e) }}>{n.velocity}</button>)}
         </div>
+      </div>
+      <div className="piano-velocity" data-testid="piano-velocity" role="group" aria-label="Velocity lane. Drag a bar up or down to set that note's velocity; Arrow Up or Down on a focused bar changes it by 1 (Shift 10)." style={{ height: VEL_H }}>
+        <span className="piano-velocity-label" aria-hidden="true">Velocity</span>
+        {visible.map(n => { const v = velDrag?.id === n.id ? velDrag.v : n.velocity; return <button key={n.id} type="button" className={`piano-vel-bar${selected.has(n.id) ? ' selected' : ''}`} data-testid="piano-vel-bar" data-velocity={v} aria-label={`Velocity ${v}, pitch ${n.pitch}, tick ${n.tick}`} title={`Velocity ${v}`}
+          style={{ insetInlineStart: n.tick / zoom - scroll.x, width: Math.max(5, Math.min(12, n.duration / zoom)), height: Math.max(2, (v / 127) * (VEL_H - 4)) }}
+          onPointerDown={e => { if (e.button !== 0) return; e.currentTarget.focus(); try { e.currentTarget.setPointerCapture(e.pointerId) } catch { /* canceled pointer */ } if (!selected.has(n.id)) choose([n.id]); setVelDrag({ id: n.id, v: velAt(e) }) }}
+          onPointerMove={e => { if (velDrag?.id === n.id) setVelDrag({ id: n.id, v: velAt(e) }) }}
+          onPointerUp={() => { const d = velDrag; setVelDrag(null); if (d && d.v !== n.velocity) commit({ type: 'velocity', ids: ids.includes(n.id) ? ids : [n.id], velocity: d.v }) }}
+          onPointerCancel={() => setVelDrag(null)}
+          onKeyDown={e => { if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return; e.preventDefault(); e.stopPropagation(); const next = Math.max(1, Math.min(127, n.velocity + (e.key === 'ArrowUp' ? 1 : -1) * (e.shiftKey ? 10 : 1))); if (next !== n.velocity) commit({ type: 'velocity', ids: [n.id], velocity: next }) }} /> })}
       </div>
       {allVisible.length > visible.length && <p className="warn">Dense view: showing the last {visible.length} of {allVisible.length} visible notes. Zoom in or use the note list to inspect every note. All notes are kept.</p>}
       <p role="status" data-testid="midi-selection-count">{ids.length} notes selected · {clip.notes.length} notes total. Arrows move; Shift Left/Right resizes; Insert adds; Delete removes. Inspect selected notes below.</p>

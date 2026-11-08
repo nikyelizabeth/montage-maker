@@ -9,6 +9,11 @@
 .piano-row span { position: sticky; inset-inline-start: 0; color: var(--muted); font-size: var(--font-xs); pointer-events: none; }
 .piano-note { position: absolute; padding: 0; overflow: hidden; border: 1px solid var(--accent); background: var(--panel); color: var(--text); cursor: move; touch-action: none; font-size: var(--font-xs); }
 .piano-note.selected { outline: 2px solid var(--accent); outline-offset: -2px; background: var(--bg); }
+.piano-velocity { position: relative; overflow: hidden; border: 1px solid var(--border); border-block-start: 0; background: var(--panel); }
+.piano-velocity-label { position: absolute; inset-block-start: 2px; inset-inline-end: 6px; color: var(--muted); font-size: var(--font-xs); pointer-events: none; }
+.piano-vel-bar { position: absolute; inset-block-end: 0; padding: 0; border: 1px solid var(--accent); border-block-end: 0; background: var(--accent); opacity: .6; cursor: ns-resize; touch-action: none; }
+.piano-vel-bar.selected { opacity: 1; }
+.piano-vel-bar:focus-visible { outline: 2px solid var(--text); outline-offset: 1px; }
 .piano-roll table { inline-size: 100%; text-align: start; }
 .midi-controllers { border-block-start: 1px solid var(--border); margin-block-start: 8px; }
 .midi-controllers .arr-toolbar input { inline-size: 64px; }
