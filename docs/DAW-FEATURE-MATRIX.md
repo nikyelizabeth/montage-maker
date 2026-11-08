@@ -1,5 +1,13 @@
 # DAW feature matrix (living)
 
+## 1.6.8 release availability (2026-11-08, PREP-1.6.8)
+
+Available in 1.6.8 (Windows, behind `musicStudio`, checked in-app or by unit/native tests as listed in [RELEASE-1.6.8.md](RELEASE-1.6.8.md)): sampler zones, patch JSON and SFZ import, relink of missing samples; sample browser tags, favourites, drag, pack index, audition, loop find/apply (points saved, not played); slice editor with audition; drum pattern step editor and MIDI conversion; note transform (quantize, humanize, swing, groove); post-capture scale fold for recorded takes; mixer strip basics, meters and pan law; clip gain envelope (protected reopen proven); metronome, count-in and tuner; reverse, consolidate, bounce and comp clear on audio clips.
+
+Not available in 1.6.8, or partial: live-input scale lock; chord-pad and arpeggio audition; sample key analysis and native loop playback; slice conversion; time stretch; sample-level editing (CARRY-3); EXS/NKI import; drum maps and MIDI effects; FLAC/MP3/stems export; plugin hosting. Audible output of the sampler, drum machine, metronome and tuner was not verified on a real audio device. Details: [RELEASE-1.6.8.md](RELEASE-1.6.8.md).
+
+Older entries below are the development history and keep their original wording.
+
 ## 1.6.7 release availability (2026-11-07, PREP-1.6.7)
 
 Available in 1.6.7 (Windows, behind `musicStudio`, verified in-app by QA-1.6.7 / QA-1.6.7k): MIDI take recording with one clip and one undo step, lock/quit/recovery of takes, tempo-change record and play; piano roll note editing and controller/SysEx data lanes (data-only editing); built-in polyphonic synth with preset picker for instrument tracks, played and rendered to WAV mix; protected project reopen of MIDI and instrument data; CARRY-1 input latency compensation and protected take placement; CARRY-2 mixer routing UI; PQ-1 local crash diagnostics (no upload); PQ-2 rolling backups and restore-as-copy. Bounce to audio and Freeze track are in help but were not separately exercised in QA-1.6.7.

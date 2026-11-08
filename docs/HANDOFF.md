@@ -1,6 +1,10 @@
 # Session handoff
 
-## Current checkpoint: 1.6.8 UX-login-profile-chooser (2026-11-08)
+## Current checkpoint: 1.6.8 release preparation (2026-11-08)
+
+PREP-1.6.8 (Agent: Claude): package and lockfile are 1.6.8 (the task text said 1.6.7; the release is 1.6.8, so the version follows the release id). Release notes: [RELEASE-1.6.8.md](RELEASE-1.6.8.md), leading with "What's new to try". Gate basis: [QA-1.6.8f](../planning/reports/QA-1.6.8f.md) (`Result: done`, qa:ui pr 730 checks / 725 pass / 0 fail / 0 blocking). Full `npm test` (2912 tests, 2911 pass, 0 fail, 1 skipped), typecheck and `npm run build` ran for this prep commit. Partial items are listed as limits in the release notes, not as complete: CARRY-3, DAW-D7 (live-input scale lock and pad/arpeggio audition), DAW-D10/D11 (sampler under real audio hardware unverified), DAW-D13 (key analysis, native loop playback, slice conversion), MX-1 remainder (3438b/3438c), MU-7 remainder (metronome output routing). Hardware and macOS/Linux are unverified. Exact next step: the runner's `R-1.6.8` task (`release-auto.ps1 -Version 1.6.8`); do not publish or run `dist:stable` by hand.
+
+## Previous checkpoint: 1.6.8 UX-login-profile-chooser (2026-11-08)
 Lock screen shows the LISTED profiles as tiles (`LoginTiles.tsx`, `shared/loginChooser.ts`; IPC `profiles:chooser`, read-only, `{self, tiles:[{id,displayName,avatar?,protected}]}`, allowed while locked). Unlisted/expired profiles (`listedNow`) and hidden profiles never appear; a hidden or guest process gets an empty list. Other tiles carry `protected: null` (shown "Profile"): their lock state lives inside their own folder, which is deliberately not read. Choosing another tile calls `profiles:switchFromLock` (allowed while locked): refused while jobs run, else the ordinary logout shutdown then the picker. "+ Add profile" is NOT on the lock screen: the add-account flow needs an unlocked app. Unresolved: no IPC-channel allowlist test exists in the repo to extend; the 4-field shape is covered by `test/loginChooser.test.ts`. Harness `ux-login-profile-chooser.mjs` (real profile process, 4 visible incl. 1 unlisted + 1 hidden).
 
 ## Current checkpoint: 1.6.8 MX-4b project pan law UI and proof (2026-11-07)
