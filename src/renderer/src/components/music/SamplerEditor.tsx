@@ -7,6 +7,7 @@ import { addZone, relinkZone, missingZoneIndexes, removeZone, setSampler, setVoi
 import { musicCommand } from '../../store/musicEdits'
 import { musicPlayhead } from '../../store/musicTransport'
 import { SampleSlices } from './SampleSlices'
+import { SampleBrowser } from './SampleBrowser'
 
 type ImportReply = { ok?: boolean; error?: string; items?: { ref: string; name: string; duration: number; channels: number; sourceRate: number | null }[]; skipped?: { error: string }[] }
 
@@ -107,6 +108,7 @@ export function SamplerEditor({ track, section, onError }: { track: MusicTrack; 
   }
   return <details className="sampler-editor" data-testid="sampler-editor" open={!!plan}>
     <summary>Sampler{plan ? ` (${plan.zones.length} ${plan.zones.length === 1 ? 'zone' : 'zones'})` : ''}</summary>
+    <SampleBrowser />
     <div className="arr-toolbar">
       <button disabled={busy} onClick={() => void addSamples()} data-testid="sampler-add">Add samples…</button>
       <button disabled={busy} onClick={() => void importPatch()} data-testid="sampler-import-patch">Import patch or SFZ…</button>
