@@ -1,13 +1,14 @@
 ﻿## STATE (updated 2026-11-07 by claude)
-Last commit: (this commit) 1.6.8 UX: Mixer strip labelled rows Input/Effects/EQ/Dyn/Sends/Pan/Out (UX-fidelity-music-b cp3 partial)
+Last commit: (this commit) 1.6.8 UX: Piano roll velocity lane (UX-fidelity-music-b cp4); previous 9fff2e79 mixer rows cp3
 Done: cp1 meter bridge; cp2 partial (clips tinted by track colour, per-track dB in header; real waveforms already existed); cp3 partial (labelled summary rows from real insert/send data, stripSummary in shared/mixerView.ts; faders/meters already tall and resizable)
-Next action: cp4 piano roll look + velocity lane (LowerPanel.tsx, PianoRoll.tsx), then cp5 fidelity gate. cp2 remainder (record-arm, per-track meter, automation lane) and overview strip/LUFS still MISSING.
+cp4 done: velocity lane under the grid (drag/keys, one velocity command per gesture, real note data).
+Next action: none here; task closed as partial. Remainder is in planning/queue/3444c9d-UX-fidelity-music-c.md (TrackStrip split, screenshots/fidelity gate, full npm test read). cp2 remainder (record-arm, per-track meter, automation lane) and overview strip/LUFS still MISSING.
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
 Model: sonnet
 Id: UX-fidelity-music-b
 Release: 1.6.8
