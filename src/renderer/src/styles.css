@@ -7956,3 +7956,7 @@ button.mx-value:hover, button.mx-value:focus-visible { border-color: var(--borde
 .combined-music-arr { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 .combined-music-arr > .arrangement { flex: 1 1 auto; min-height: 0; }
 .combined-music-arr .arr-scroll { flex: 1 1 auto; min-height: 0; }
+/* Slim toolbar in Combined (Combined.png): the band is labelled by the track headers; every control stays. */
+.combined-music-arr .arr-toolbar { gap: 4px; padding-block: 2px; }
+.combined-music-arr .arr-toolbar .music-section-title,
+.combined-music-arr .arr-toolbar .arr-height-label { display: none; }
