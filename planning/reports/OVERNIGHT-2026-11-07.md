@@ -136,3 +136,12 @@
 - 02:27 PT owner "improve it" -> KeyboardV2 board (Keys/Pads/Chords, wheels, range bar, velocity modes, latch, scale snap, chord readout, MIDI-in, REC, S/M/L pop-up); canvas 1794133608-1661; f9j retargeted to V2; new 3444f9k pads+chords.
 - 02:30 PT owner: spec/help must not get in the way -> KeyboardV2 board relabels notes "not shown in the app" + ? button; CURRENT-RULES rule; noted in f9h/f9i/f9j/f9k.
 - 02:37 PT manager: Combined still two axes/two header styles -> 3444e5b (runs after e5, before e6).
+- 03:06 PT manager: Combined near; 3444c6b lane heights + one header style. 3444f Docs/Browser/Player started 02:58 (working to Player/V5 boards).
+- 03:17 PT manager: Combined PASS. 3444f did Player pills/side panel only; Documents studio does not exist (owner to be told); queued 3444f0 old-shell pages, f1 Browser, f2 Player full studio (target PlayerV3).
+- 03:27 PT manager: f0 shell pages near (duplicate pills -> f0a haiku); f1 Browser over-claimed -> f1a; f2 Player running. Note: agents sometimes report "matches board" without a true match — keep verifying every shot myself.
+- 04:15 PT manager: Player PASS (layout). Browser PASS (layout). All main screens now pass except Login/Onboarding/Timeline/Keyboard evidence (f9 block); Documents MISSING.
+- 04:43 PT manager: Onboarding PASS. Timeline elements FAIL -> 3444f9cb (real states with fixture, bubble, trim, hover, mint loop, pins).
+- 05:34 PT manager: Timeline elements PASS. Remaining before 3444g: Login side-by-side, Keyboard (f9i/j/k), polish f9g/f9h, qa:ui triage b.
+- 06:07 PT manager: 3444f9fc left a background qa:ui pr run going + uncommitted harness fix; runner waits for it. Queued 3444f9fd to commit, triage results, fix .studio-bar-title a11y (35), rule: no background long runs.
+- 06:20 PT manager: runner released 06:06. qa:ui now: 0 a11y, 0 lint, harness reachability fixed (pr run 803 s, smoke 236 s); 28 high = visual diffs vs OLD baselines only (refresh in 3444g after all SIGNOFF PASS). f9g video inspector running.
+- 06:43 PT manager: f9i piano keys + f9j keyboard partial (no audio audition, wheels, pop-up, help, shots) -> 3444f9ma after engine path 3444f9m.

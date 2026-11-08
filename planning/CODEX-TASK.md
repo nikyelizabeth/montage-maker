@@ -1,30 +1,31 @@
-﻿## STATE (updated 2026-11-08 by claude)
-Last commit: (this commit) UX-keyboard-pads-chords
-Done: cp1 mode switch, cp2 pads, cp3 chords, cp4 tests + shots + typecheck/full test/build
-Next action: none; task done (note: pads/chords are not wired to a track's note sink or real drum-kit slot names yet, LowerPanel passes no sink)
+﻿## STATE (updated 2026-11-08 by Claude)
+Last commit: see git log (checkpoint 1 commit)
+Done: 1 (screenNote channel main+preload+native virtual input mm-screen-keyboard, validation tests, SECURITY note; native not rebuilt here)
+Next action: checkpoint 2, wire `sink` in OnScreenKeyboard to window.api...midi.screenNote and run test:native + a harness record check.
 Failing: none
 Files in progress (uncommitted): none
 
-# Task
-
-Status: done
+Status: ready
 Model: sonnet
-Id: UX-keyboard-pads-chords
+Id: UX-onscreen-midi-keyboard-engine
 Release: 1.6.8
 Lane: A
 Size: medium
-Depends: 3444f9j-UX-onscreen-midi-keyboard
-Owns: OnScreenKeyboard modes (Pads, Chords) + tests, styles.css
-Must-not-touch: native/ audio callback code, MIDI recording format, project data format, export
+Depends: UX-onscreen-midi-keyboard
+Owns: src/main/audioIpc.ts (one new validated channel), src/preload/index.ts, native/audio-service MIDI input path (owner-approved here for this one channel only), src/renderer/src/components/music/OnScreenKeyboard.tsx, LowerPanel.tsx, transport keyboard button, pianoRoll.css, docs/help music page, docs/SECURITY.md note
+Must-not-touch: audio callback RT code paths, MIDI recording format, project data format, export
 
 ## Why
-Owner 2026-11-08 02:25 PT "improve it": KeyboardV2.png adds Pads and Chords modes to the on-screen keyboard. Finish both in this session; no follow-up file; read big files with Grep + offset/limit.
+UX-onscreen-midi-keyboard shipped the keyboard UI, input mapping, tests and palette commands, but nothing sounds or records: `audio:midi:debugInput` and native `midiInputInject` are test-hook gated (Main.cpp ~2558). Remaining checkpoints need a real renderer-to-engine note path.
+
+## Manager decisions (already made)
+- Design first: one senior-engineer review of a new channel `audio:midi:screenNote` (validate: note 0-127, velocity 1-127, on/off, pitch bend, CC1 only; rate-limited; renderer-origin only; uses a fixed virtual device id `mm-screen-keyboard`, never the test id). It enters the SAME queue as hardware MIDI so armed-track recording works unchanged. No disk writes, no RT-thread IPC/locks.
+- Video-only projects must not start the audio service just for this; the tab shows the keyboard but does not start the engine until a music track exists.
+- Settings (octave, velocity mode, hold, computer keys) move from localStorage to per-profile prefs.
 
 ## Checkpoints
-1. Mode switch Keys / Pads / Chords (segmented, remembered per track type).
-2. Pads mode: 4x3 pads for drum / sampler tracks, names from the drum kit / sampler slots (Kick, Snare, ...), computer keys Z X C V / A S D F / Q W E R shown; pad glows in mint while held; velocity from click position; plays and records through the same MIDI path.
-3. Chords mode: chord buttons for the 7 scale degrees of the project key (e.g. C minor: Cm DÂ° D# Fm Gm G# A#), voicing Triad / 7th / 9th, strum Off / Up / Down (small time offset per note); keys on the keyboard light for the chord notes; records as normal notes.
-4. Tests: chord spelling per key/mode (major, minor) incl. sharps, voicings, strum offsets; pad key mapping. Shot of Pads and Chords next to KeyboardV2.png in planning/reports/fidelity/keyboard-modes.png; typecheck, full npm test, build; git add -f planning files.
-
-## Owner rule 02:29 PT
-The board's SPEC / DESIGN NOTES panel is not part of the app. No help paragraphs or long hint lines in the working UI: put shortcuts/explanations behind a "?" popover + tooltips; a hint line only in L size or on first use, then hidden (remembered). See CURRENT-RULES "Help text stays out of the way".
+1. Senior-engineer design note (docs/spec or HANDOFF) + `screenNote` channel with validation tests. Done when: tests reject out-of-range/malformed input and test-hook-off still rejects debugInput.
+2. Wire `sink` in OnScreenKeyboard; armed-track recording records on-screen notes like hardware MIDI; hardware MIDI lights the same keys. Done when: a harness check plays a note and the recording contains it; no stuck notes on blur.
+3. Pitch/mod wheels (spring back), 88-key range bar, Latch, scale Off/Dim/Snap, held-note + chord readout, MIDI-in and REC badges.
+4. Transport keyboard button + draggable S/M/L pop-up (taskbar-safe, inside workArea), "Dock below".
+5. Help page + screenshots, `planning/reports/fidelity/keyboard.png` beside KeyboardV2.png, `git add -f planning/designs/concept/KeyboardV1.* KeyboardV2.* canvas.json INDEX.md planning/roadmap/FIDELITY-GATE.md`; typecheck, full npm test + test:native, build.

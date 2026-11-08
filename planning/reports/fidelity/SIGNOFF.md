@@ -58,3 +58,4 @@ Format: <date time PT> | <screen> | <board> | PASS / FAIL | notes
 2026-11-08 05:03 | Timeline elements | TimelineElementsV1.png | near (Music) | marker pins, amber In/Out, mint loop band, trim bubble, hover line PASS; drag bubble still absent, selected outline pink not white + no handles, LOOP label clipped, Video/Combined states not shot -> 3444f9cc
 2026-11-08 05:03 | Home — Combined chip | HomeV2 | PASS (item) | violet token
 2026-11-08 05:34 | Timeline elements | TimelineElementsV1.png | PASS | flag playhead + glow, drag bubble bar|beat|tick · time (Music + Video + Combined, real mouse held), mint LOOP band + label, amber In/Out flags, marker pins, white selected outline + trim grips + trim bubble, hover line + hint, overview Follow/Zoom. Polish later: bubble as accent pill like the board
+2026-11-08 06:32 | Video — inspector polish | VideoEditor.png | PASS (item) | compact label/value rows under Video/Audio/Speed/More; long forms collapsed (Titles, Filters)

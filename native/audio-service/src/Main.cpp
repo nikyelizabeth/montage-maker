@@ -1166,10 +1166,10 @@ public:
             const auto existing = midiInputs.find (id);
             if (existing != midiInputs.end() && existing->second->isOpen() && ! existing->second->isInterrupted()) continue;
             if (existing != midiInputs.end() && existing->second->hasPending()) return "Drain the interrupted MIDI events before reconnecting";
-            const bool virtualTest = testHooks && id == "mm-test-midi-input";
+            const bool virtualTest = (testHooks && id == "mm-test-midi-input") || id == "mm-screen-keyboard";
             juce::String name;
             for (const auto& device : available) if (device.identifier == id) name = device.name;
-            if (virtualTest) name = "Test MIDI input (deterministic)";
+            if (virtualTest) name = id == "mm-screen-keyboard" ? "On-screen keyboard" : "Test MIDI input (deterministic)";
             if (name.isEmpty()) return "Selected MIDI input is missing; no substitute was opened";
             stateBudget += size_t (id.getNumBytesAsUTF8() + name.getNumBytesAsUTF8()) * 6 + 384;
             if (stateBudget > 60000) return "MIDI input state exceeds protocol frame budget; existing inputs kept";
@@ -1196,7 +1196,7 @@ public:
         for (auto& pair : midiInputs)
         {
             auto& input = *pair.second;
-            bool present = testHooks && pair.first == "mm-test-midi-input";
+            bool present = (testHooks && pair.first == "mm-test-midi-input") || pair.first == "mm-screen-keyboard";
             for (const auto& d : devices) if (d.identifier == pair.first) present = true;
             if (input.isOpen() && (! present || input.isInterrupted())) { input.disconnect(); cancelMidi(); }
         }
@@ -2555,7 +2555,22 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
                 }
                 else if (req.type == "midiInputInject" || req.type == "midiInputDisconnect")
                 {
-                    if (! engine.testHooks || req.midiDeviceId != "mm-test-midi-input") reply = replyError (req.id, "test hooks are off or not a virtual test input");
+                    const bool screenInput = req.midiDeviceId == "mm-screen-keyboard";
+                    bool screenValid = true;
+                    if (screenInput && req.type == "midiInputInject")
+                    {
+                        // Renderer-origin on-screen keyboard: only note on/off, pitch bend and CC1 (mod wheel), 3 bytes each.
+                        if (req.midiTestMessages.size() > 64) screenValid = false;
+                        for (const auto& b : req.midiTestMessages)
+                        {
+                            if (b.size() != 3 || b[1] > 127 || b[2] > 127) { screenValid = false; break; }
+                            const int kind = b[0] & 0xF0;
+                            if (! (kind == 0x80 || kind == 0x90 || kind == 0xE0 || (kind == 0xB0 && b[1] == 1))) { screenValid = false; break; }
+                        }
+                    }
+                    if (screenInput && req.type == "midiInputDisconnect") reply = replyError (req.id, "the on-screen keyboard input cannot be disconnected this way");
+                    else if (! screenInput && (! engine.testHooks || req.midiDeviceId != "mm-test-midi-input")) reply = replyError (req.id, "test hooks are off or not a virtual test input");
+                    else if (! screenValid) reply = replyError (req.id, "on-screen keyboard messages are limited to note, pitch bend and mod wheel");
                     else if (req.type == "midiInputInject" && ! input.isOpen()) reply = replyError (req.id, "test MIDI input is closed");
                     else
                     {

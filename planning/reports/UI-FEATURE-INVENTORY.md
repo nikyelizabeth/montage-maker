@@ -6,11 +6,11 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Counts
 
-- commands: 178
+- commands: 180
 - menuEntries: 157
 - withShortcut: 89
 - localShortcuts: 81
-- commandSearchOnly: 31
+- commandSearchOnly: 33
 - dynamicMenus: 2
 - keyConflictsSameScope: 6
 
@@ -110,6 +110,8 @@ New features must be added to the registry (so they appear here, in menus and in
 | Music Studio | studio.music | View > Music Studio | `Ctrl+Alt+2` | global | unlocked, music-studio |
 | Combined Studio | studio.combined | View > Combined Studio | `Ctrl+Alt+3` | global | unlocked, music-studio |
 | Audio device setup… | music.deviceSetup | Ctrl K only |  | global | unlocked, music-studio |
+| Show keyboard | music.showKeyboard | Ctrl K only |  | global | unlocked, music-studio |
+| Toggle computer keys | music.toggleComputerKeys | Ctrl K only |  | global | unlocked, music-studio |
 | Focus preview | view.focusPreview | View > Focus preview |  | global | unlocked, workspace:montage |
 | Focus mode | view.focusMode | Ctrl K only | `F` | video | unlocked, workspace:montage |
 | Fullscreen | view.fullscreen | View > Fullscreen | `F11` | global | unlocked |
@@ -256,7 +258,7 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Reach summary
 
-- Every command is reachable by Ctrl K (Command Search). 31 of 178 have no menu entry:
+- Every command is reachable by Ctrl K (Command Search). 33 of 180 have no menu entry:
   - music.deviceSetup (Audio device setup…)
   - music.addAudio (Add audio…)
   - music.playStop (Play / stop music)
@@ -273,6 +275,8 @@ New features must be added to the registry (so they appear here, in menus and in
   - music.clipEnvelopeClear (Remove clip gain envelope)
   - music.panLaw (Pan law…)
   - music.clipFades (Clip fades…)
+  - music.showKeyboard (Show keyboard)
+  - music.toggleComputerKeys (Toggle computer keys)
   - piano.addNote (Add MIDI note)
   - piano.deleteNotes (Delete selected MIDI notes)
   - piano.moveLeft (Move MIDI notes earlier)

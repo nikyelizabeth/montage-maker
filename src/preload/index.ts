@@ -640,7 +640,8 @@ const api = {
       disconnectInputs: (): Promise<unknown> => ipcRenderer.invoke('audio:midi:disconnectInputs'),
       inputState: (): Promise<unknown> => ipcRenderer.invoke('audio:midi:inputState'),
       /** Isolated test hook only; never injects into a real hardware input. */
-      debugInput: (messages: number[][]): Promise<unknown> => ipcRenderer.invoke('audio:midi:debugInput', messages)
+      debugInput: (messages: number[][]): Promise<unknown> => ipcRenderer.invoke('audio:midi:debugInput', messages),
+      screenNote: (events: unknown[]): Promise<unknown> => ipcRenderer.invoke('audio:midi:screenNote', events)
     },
     backends: (): Promise<unknown> => ipcRenderer.invoke('audio:backends'),
     devices: (backend: string, refresh?: boolean): Promise<unknown> => ipcRenderer.invoke('audio:devices', backend, refresh === true),

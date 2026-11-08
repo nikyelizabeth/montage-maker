@@ -6,6 +6,7 @@ import { app } from 'electron'
 import fs from 'node:fs'
 import { normalizeDevicePrefs } from '../shared/audioDevices'
 import { parseMidiInputState, parseMidiOutputState, resolveMidiSelection, validateMidiDevices, validMidiInputIds } from '../shared/midiDevices'
+import { SCREEN_KEYBOARD_DEVICE_ID, ScreenNoteLimiter, screenNoteToMessages } from '../shared/screenNote'
 import { FLAGS } from '../shared/startup'
 import { testHooksOn } from '../shared/testHooks'
 import { sanitizeTrackMeters } from '../shared/trackMeters'
@@ -458,6 +459,23 @@ export function registerAudioIpc(handle: Handle): void {
     if (!testHooks()) return { ok: false, error: 'Not available.' }
     try { return await (await midiService()).request({ type: 'midiInputInject', deviceId: 'mm-test-midi-input', messages }) }
     catch (e) { return { ok: false, error: (e as Error).message } }
+  })
+  // On-screen keyboard: validated, rate-limited, fixed virtual device, same input queue as hardware MIDI. No disk writes.
+  const screenLimiter = new ScreenNoteLimiter()
+  handle('audio:midi:screenNote', async (_e, events: unknown) => {
+    const messages = screenNoteToMessages(events)
+    if (!messages) return { ok: false, error: 'Invalid on-screen keyboard note.' }
+    if (!enabled()) return NOT_ENABLED
+    if (!screenLimiter.allow(messages.length, Date.now())) return { ok: false, error: 'Too many keyboard events.' }
+    try {
+      if (!selectedInputs.includes(SCREEN_KEYBOARD_DEVICE_ID)) {
+        // Join the screen input to the current selection without remembering it. Refused while a take is open (selection is frozen).
+        const joined = await selectMidi([...selectedInputs, SCREEN_KEYBOARD_DEVICE_ID], false)
+        if (!(joined as { ok?: boolean }).ok) return joined
+      }
+      const reply = await (await midiService()).request({ type: 'midiInputInject', deviceId: SCREEN_KEYBOARD_DEVICE_ID, messages })
+      return reply.ok ? { ok: true } : { ok: false, error: reply.error }
+    } catch (e) { return { ok: false, error: (e as Error).message } }
   })
   handle('audio:midi:devices', async () => {
     const k = musicAudioService()
