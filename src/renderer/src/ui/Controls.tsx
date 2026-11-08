@@ -532,7 +532,7 @@ export function Toolbar({ label, items, orientation = 'horizontal' }: { label: s
         )}
         </Fragment>
       ))}
-      {hidden.length ? <Menu label={`More ${label}`} trigger="⋯" entries={overflowEntries(hidden, setPopId)} /> : null}
+      {hidden.length ? <Menu label={`More ${label}`} trigger={<span aria-hidden="true">⋯</span>} entries={overflowEntries(hidden, setPopId)} /> : null}
       {hiddenPop ? <ToolbarPopoverButton item={hiddenPop} tb={false} open setOpen={(o) => setPopId(o ? hiddenPop.id : null)} /> : null}
     </div>
   )

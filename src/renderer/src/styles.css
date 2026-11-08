@@ -426,7 +426,7 @@ h3:first-child {
 .header .studio-switch { padding: 1px; border-radius: 14px; flex: none; }
 .header .studio-switch button { border: 1px solid var(--border); border-radius: 14px; padding: 1px 10px; }
 .header .studio-switch button:not(.active):hover:not(:disabled) { background: var(--hover-strong); color: inherit; }
-.header .studio-switch button.active { border-color: var(--accent); background: linear-gradient(90deg, var(--accent), var(--accent-2)); color: #fff; font-weight: 600; }
+.header .studio-switch button.active { border-color: var(--accent); background: linear-gradient(90deg, var(--accent), var(--accent-2)); color: var(--accent-fg); font-weight: 600; }
 .header .studio-switch button:focus-visible { outline: 2px solid var(--accent-2); outline-offset: -2px; }
 .studio-notice { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 24px; text-align: center; }
 .studio-notice h2 { margin: 0; }
@@ -6722,7 +6722,7 @@ html[data-chrome='integrated'] .view-head :is(button, input, select, a) {
 .hub-continue-card { display: flex; gap: 16px; align-items: stretch; }
 .hub-continue-cover { width: 160px; min-height: 90px; object-fit: cover; border-radius: 8px; flex: none; }
 .hub-continue-strip { background: linear-gradient(135deg, var(--accent), var(--accent-2)); opacity: 0.6; }
-.hub-recent-open { display: none; position: absolute; right: 12px; bottom: 12px; padding: 2px 8px; border-radius: 6px; background: var(--accent); color: var(--bg); font-size: 12px; }
+.hub-recent-open { display: none; position: absolute; right: 12px; bottom: 12px; padding: 2px 8px; border-radius: 6px; background: var(--accent); color: var(--bg); font-size: var(--font-sm); }
 .hub-recent-item:hover .hub-recent-open, .hub-recent-card:focus-visible .hub-recent-open { display: inline-block; }
 .hub-continue-body { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
 .hub-continue-name { font-size: 22px; } /* design-check-allow: intentional non-token size (icon/badge/hero text) */

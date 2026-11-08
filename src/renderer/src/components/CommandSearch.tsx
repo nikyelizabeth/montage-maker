@@ -77,7 +77,7 @@ export function CommandSearch({ ctx, onClose }: { ctx: CommandContext; onClose: 
           {results.map((r, i) => (
             <Fragment key={r.id}>
             {(i === 0 || groupOfCategory(results[i - 1].category) !== groupOfCategory(r.category)) && (
-              <li role="presentation" data-testid="command-search-group" style={{ padding: '6px 8px 2px', fontSize: 11, letterSpacing: 0.8, opacity: 0.6 }}>
+              <li role="presentation" data-testid="command-search-group" style={{ padding: '6px 8px 2px', fontSize: 'var(--font-xs)', letterSpacing: 0.8, opacity: 0.6 }}>
                 {groupOfCategory(r.category)}
               </li>
             )}

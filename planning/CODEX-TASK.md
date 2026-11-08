@@ -1,11 +1,11 @@
 ﻿## STATE (updated 2026-11-07 by Claude)
-Last commit: CP1 lock screen restyle (see git log)
-Done: CP1, CP2 (footer buttons), CP3 typecheck/full test 2821 pass/build; qa:ui hung (no output 10 min, stopped), shots not taken
-Next action: re-run qa:ui and ux-login-onboarding-shot.mjs via hw.ps1; then set Status done.
-Failing: none
+Last commit: c6aabec2 setup wizard footer uses shared Button
+Done: CP1, CP2, CP3 (typecheck, npm test 2821 pass, build); shots PASS (onboarding, login, lockscreen)
+Next action: none here; qa:ui hang is in queue 3444bbbc-UX-qa-ui-hang-diagnosis.
+Failing: npm run qa:ui hangs with no output (stopped after 480 s, twice)
 Files in progress (uncommitted): none
 
-Status: ready
+Status: done
 Model: sonnet
 Id: UX-fidelity-login-onboarding-b
 Release: 1.6.8
