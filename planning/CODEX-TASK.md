@@ -2,8 +2,8 @@
 Last commit: see git log (UX-fidelity-home-b CP2 complete: harness check ux-home-customize-shot.mjs PASS 5/5, shots planning/app/shots/fixtures/home-customize.png and home-customize-focused.png)
 Done: CP1 complete: code (favourites star, kind badge, Create icons, jobs strip, Continue cover, hover Open) and harness shot planning/app/shots/fixtures/home.png (ux-fixture-shots PASS after npm run build; hubFavourites 3/3). Hover Duplicate omitted: no real duplicate action for a closed project (would be fake). Editing-time counter omitted. Right sidebar not built (no real Templates/What's new source; Jobs strip exists). Fixture has no Continue card (no saved cover/last-open in fixture).
 CP2 done in code: src/shared/homeLayout.ts, store/homeLayout.ts, Customize button + panel in HubView (presets Default/Recent first/Focused, move up/down, show/hide, per profile); test/homeLayout.test.ts 5/5, typecheck clean.
-CP3 code done: groupOfCategory/groupResults in src/shared/commandSearch.ts, group headers in CommandSearch.tsx (PROJECT/MEDIA/TOOL/SETTING/COMMAND from registry categories; no projects/media indexed by design); commandSearch.test.ts 8/8, typecheck clean. CP3 shot still pending.
-Next action: CP3 harness shot of Ctrl K, then CP4 (HomeCompact 1366x768), CP5, CP6
+CP3 code done: groupOfCategory/groupResults in src/shared/commandSearch.ts, group headers in CommandSearch.tsx (PROJECT/MEDIA/TOOL/SETTING/COMMAND from registry categories; no projects/media indexed by design); commandSearch.test.ts 8/8, typecheck clean. CP3 DONE: harness ux-ctrlk-groups-shot.mjs PASS 3/3 (groups PROJECT/TOOL/SETTING/COMMAND), shot planning/app/shots/fixtures/ctrlk-groups.png (opened via topbar-search button; app shortcut is Ctrl+Shift+P/Ctrl+K button).
+Next action: CP4 (HomeCompact 1366x768 sidebar rail, Create 3x2 shot), then CP5, CP6
 Failing: none
 Files in progress (uncommitted): none (runner-dirty planning/ files and Testing/ left untouched)
 
