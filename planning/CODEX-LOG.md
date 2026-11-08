@@ -12,3 +12,4 @@
 2026-11-08 | UX-music-bottom-editor | Agent: Claude | 9ee8163f | partial | Bottom editor tabs renamed, piano keys, track-colour notes, context line; typecheck, npm test 2863 pass, build ok; shot/gate in 3444d7a.
 2026-11-08 | UX-fidelity-combined | Agent: Claude | ad178085 | partial | Combined timeline now shows music tracks (real Arrangement) under video; typecheck, uiReachability, emptyStates ok; shared time axis, shots, gate pending (task stays ready).
 2026-11-08 | UX-fidelity-combined | Agent: Claude | see git log | partial | Harness shot combined-app.png, pane asks 440 px for both bands; typecheck ok, npm test 2865/0 fail, build ok; toolbar slimming + extra theme/size shots remain (task stays ready).
+2026-11-08 | UX-fidelity-combined | Agent: Claude | 3e9cacd0 | partial | Combined theme/size shots (Light, HC, 150%, 1366x768, 2560x1440; 5 PASS, no clipping); clip fixture, 3440x1440, side-by-side + SIGNOFF remain (task stays ready).
