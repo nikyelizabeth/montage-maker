@@ -229,7 +229,8 @@ export function TakeLanesPanel({ section, selectedTrack }: { section: MusicSecti
   if (trackIds.length === 0) return null
   const sr = section.sampleRate
   return (
-    <div className="take-lanes" data-testid="take-lanes">
+    <details className="take-lanes" data-testid="take-lanes" open>
+      <summary className="take-lanes-head">Takes</summary>
       {trackIds.map((trackId) => {
         const track = section.tracks.find((t) => t.id === trackId)
         const comp = (section.comps ?? []).find((c) => c.trackId === trackId)
@@ -299,7 +300,7 @@ export function TakeLanesPanel({ section, selectedTrack }: { section: MusicSecti
           {msg}
         </p>
       )}
-    </div>
+    </details>
   )
 }
 

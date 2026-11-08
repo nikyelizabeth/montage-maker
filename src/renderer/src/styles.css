@@ -7976,6 +7976,12 @@ button.mx-value:hover, button.mx-value:focus-visible { border-color: var(--borde
 .combined-music-arr .arr-toolbar .arr-height-label { display: none; }
 /* One timeline: the music band has no toolbar/overview of its own; its controls sit in the ruler's header corner. */
 .combined-timeline { gap: 0; }
+/* Combined: the song lanes get the room (all tracks visible at 1440x900); Takes is a collapsible fold, not a block below the scroll. */
+.combined-video { flex-basis: 42%; }
+.combined-music { flex-basis: 58%; }
+.take-lanes-head { cursor: pointer; font-weight: 600; font-size: var(--fs-sm, 12px); }
+.combined-music-arr .take-lanes { margin: 2px 8px; padding: 4px 8px; max-height: 140px; flex: 0 0 auto; }
+.combined-music-arr .take-lanes:not([open]) { max-height: none; overflow: hidden; }
 .arr-corner-tools { display: flex; align-items: center; gap: 4px; min-width: 0; overflow: hidden; }
 .arr-corner-tools .arr-height-label { display: none; }
 .arr-corner-tools button { min-width: 20px; min-height: 20px; padding: 0 3px; }

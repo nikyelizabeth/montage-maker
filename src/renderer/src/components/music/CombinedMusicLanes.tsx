@@ -4,7 +4,7 @@ import { COMBINED_MUSIC_EMPTY } from '../../../../shared/emptyStates'
 import { EmptyState } from '../EmptyState'
 import { Arrangement } from './Arrangement'
 
-const COMBINED_WANT_HEIGHT = 440
+const COMBINED_WANT_HEIGHT = 560
 
 /**
  * Combined Studio: the project's music tracks (waveforms, clips, section ruler) in a band under the video timeline.

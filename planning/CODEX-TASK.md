@@ -1,31 +1,32 @@
-﻿## STATE (updated 2026-11-08 by Claude)
-Last commit: see git log (checkpoint 1 commit)
-Done: checkpoint 1 (video canvas ruler hidden in Combined via linkAxis; harness 'one ruler in Combined' PASS)
-Next action: none here; checkpoints 2-4 moved to planning/queue/3444e4b-UX-combined-unified-timeline-c.md
+﻿# Task
+
+## STATE (updated 2026-11-08 by Claude)
+Last commit: see git log (UX-combined-unified-timeline-c cp3)
+Done: cp3 (height 560 want, music band 58%, Takes collapsible `<details>`); typecheck ok, build ok
+Next action: follow-up 3444e4c (playhead unification + label style + fidelity recompose)
 Failing: none
 Files in progress (uncommitted): none
 
-# Task
-
-Status: done
+Status: ready
 Model: sonnet
-Id: UX-combined-unified-timeline-b
+Id: UX-combined-unified-timeline-c
 Release: 1.6.8
 Lane: A
 Size: medium
-Depends: UX-combined-unified-timeline
+Depends: UX-combined-unified-timeline-b
 Owns: Combined Studio timeline (TimelineView combined mode, Arrangement linked mode, CombinedMusicLanes, App.tsx combined-timeline block) + styles.css
 Must-not-touch: native/ audio callback code, export pipeline, project data format
 
 ## Why
-UX-combined-unified-timeline removed the music band's second toolbar and second overview (controls now sit in the ruler header corner; the video OverviewStrip is the only overview) and fixed the band collapsing to 0 px when take lanes exist. Still FAIL vs CombinedV5.png / CombinedV3.png:
+Checkpoint 1 of -b is done (commit 1904d4b5: video canvas ruler hidden when `linkAxis`, `rulerH = 0`; harness "one ruler in Combined" PASS, screenshot confirms). Remaining from -b:
 
 ## Checkpoints (each: commit, harness shot 1440x900 of combined-fixture-app.png)
-1. One ruler: in Combined hide the video timeline's time ruler; the bar ruler (arr-ruler) + SONG SECTIONS row sit directly under the shared overview. Done when the harness DOM check finds exactly one `[data-testid="arr-ruler"]` and no video ruler inside `.combined-video`.
-2. One lane stack: video/overlay/text lanes (V3 Titles, V2 B-roll, V1 Main) use the same 200 px header style as music lanes; Playhead is one element spanning both groups. Done when header widths match in the DOM check.
-3. Height: Combined lets the timeline pane grow (the song lanes are 164 px tall at 1440x900); take lanes panel moves under a collapsible "Takes" header instead of below the scroll.
+2. One lane stack: the video/overlay/text lanes (canvas, TimelineView LABEL_W labels) use the same 200 px header style as the music lane headers (TRACK_BAND_W colour band, name, M/S), and the Playhead is one element spanning both groups. Done when a harness DOM/geometry check finds the video label width equal to the `.arr-track-header` width and one playhead element.
+3. Height: Combined lets the timeline pane grow (song lanes 164 px at 1440x900; currently Kick/Snare cut off); the take-lanes panel moves under a collapsible "Takes" header instead of below the scroll.
 4. Recompose reports/fidelity/combined.png, tick the region in FIDELITY-GATE.md, typecheck, full npm test, build.
 
 ## Manager decisions already made
 - Controls from the second toolbar stay reachable (ruler corner), never removed.
 - Lyrics / Multicam / Pulse lanes stay hidden (MISSING; no backing feature).
+- Markers/sections on the video canvas are not drawn in Combined (the arr ruler's SONG SECTIONS row replaces them); vertical marker lines still draw.
+- Read big files by Grep + offset/limit (TimelineView.tsx, styles.css).
