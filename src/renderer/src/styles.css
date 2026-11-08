@@ -1902,9 +1902,9 @@ button.login-profile {
   color: var(--muted);
   font-size: var(--font-sm);
 }
-/* The avatar keeps its per-profile colour (inline); this overlay turns it into a diagonal two-tone gradient toward the accent. */
-.login-profile .profile-avatar {
-  background-image: linear-gradient(135deg, transparent 20%, color-mix(in srgb, var(--accent-2) 70%, transparent));
+/* Login tiles: the per-profile colour (--avatar-color) runs diagonally into the accent for a visible two-tone fill. */
+.profile-avatar.gradient {
+  background: linear-gradient(135deg, var(--avatar-color), color-mix(in srgb, var(--avatar-color), var(--accent-2) 45%));
 }
 .lock-box.login-card {
   position: relative;

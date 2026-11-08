@@ -76,7 +76,7 @@ export function LoginTiles({ self, tiles, onSwitch, onSelectSelf }: Props): Reac
               onFocus={() => setFocus(i)}
               onClick={() => void choose(i)}
             >
-              <ProfileAvatar name={t.displayName} size="large" />
+              <ProfileAvatar name={t.displayName} size="large" gradient />
               <span className="login-profile-name">{t.displayName}</span>
               <span className="login-profile-kind">{tileKind(t)}</span>
             </button>

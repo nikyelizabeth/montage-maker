@@ -7,11 +7,13 @@ import { BrandLockup } from './BrandMark'
 import { LoginFooter, LoginWatermark } from './LoginParts'
 import { avatarHue, DISPLAY_NAME_MAX, displayNameProblem, initials, type Profile } from '../../../shared/profile'
 
-/** The user's initials on a colour taken from the name. */
-export function ProfileAvatar({ name, size = 'normal' }: { name: string; size?: 'normal' | 'large' }): React.JSX.Element {
+/** The user's initials on a colour taken from the name. `gradient` builds a diagonal two-tone fill from the same colour (login tiles). */
+export function ProfileAvatar({ name, size = 'normal', gradient = false }: { name: string; size?: 'normal' | 'large'; gradient?: boolean }): React.JSX.Element {
   const hue = avatarHue(name)
+  const colour = `hsl(${hue} 55% 42%)` /* design-check-allow: per-profile generated hue */
+  const style = gradient ? { '--avatar-color': colour } as React.CSSProperties : { background: colour }
   return (
-    <span className={`profile-avatar ${size}`} aria-hidden="true" /* design-check-allow: per-profile generated hue */ style={{ background: `hsl(${hue} 55% 42%)` }}>
+    <span className={`profile-avatar ${size}${gradient ? ' gradient' : ''}`} aria-hidden="true" style={style}>
       {initials(name)}
     </span>
   )
@@ -49,7 +51,7 @@ export function HomePage({ name, hasLock, autoOpen, onOpen, onAutoOpen, addMode,
               title={hasLock ? `Unlock as ${name}` : `Open ${BRAND_NAME} as ${name}`}
               onClick={onOpen}
             >
-              <ProfileAvatar name={name} size="large" />
+              <ProfileAvatar name={name} size="large" gradient />
               <span className="login-profile-name">{name}</span>
               <span className="login-profile-kind">{hasLock ? 'Protected' : 'Open'}</span>
             </button>
