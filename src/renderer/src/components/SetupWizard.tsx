@@ -37,8 +37,11 @@ import { Button } from '../ui'
 import { ResolutionPicker } from './ResolutionPicker'
 import { formatBytes } from './StorageDialog'
 import { DisplayNameInput } from './HomePage'
-import { AppearanceSettings } from './AppearanceSettings'
-import { cleanAppearance } from '../../../shared/appearance'
+import { cleanAppearance, ACCENTS, ACCENT_COLORS, ACCENT_LABEL, THEME_LABEL, THEME_MODES, SKIN_SURFACES, themePreviewSkins, type AccentName } from '../../../shared/appearance'
+import { STUDIO_ACCENT } from '../../../shared/workspaceMode'
+import { resolvedTheme } from '../appearance'
+import { Icon } from './icons'
+import { Popover } from '../ui/Popup'
 import { FLAGS } from '../../../shared/startup'
 import { cleanDisplayName, displayNameProblem } from '../../../shared/profile'
 
@@ -409,6 +412,8 @@ export function SetupWizard({ settings, security, onPatch, onClose, onNotice, on
           )}
 
           {phase !== 'done' && id === 'quick' && <p className="onb-step-title">Quick setup</p>}
+          {phase !== 'done' && id === 'look' && <p className="onb-step-title">Pick your look</p>}
+          {phase !== 'done' && id === 'profile' && <p className="onb-step-title">Create your profile</p>}
 
           {phase !== 'done' && id === 'quick' && (
             <details className="onb-adv" data-testid="setup-adv-startmode">
@@ -435,8 +440,11 @@ export function SetupWizard({ settings, security, onPatch, onClose, onNotice, on
                     checked={makes.includes(c.id)}
                     onChange={(e) => setMakes((m) => (e.target.checked ? [...m, c.id] : m.length > 1 ? m.filter((x) => x !== c.id) : m))}
                   />
-                  <span className="onb-tile-icon" aria-hidden="true">
-                    {c.label.charAt(0)}
+                  <span
+                    className="onb-tile-icon"
+                    aria-hidden="true"
+                    style={{ background: `linear-gradient(135deg, ${STUDIO_ACCENT[c.id].from}, ${STUDIO_ACCENT[c.id].to})` }}>
+                    <Icon name={c.id} size={20} />
                   </span>
                   <span className="onb-tile-text">
                     <strong>{c.label}</strong>
@@ -447,7 +455,7 @@ export function SetupWizard({ settings, security, onPatch, onClose, onNotice, on
                   </span>
                 </label>
               ))}
-              <p className="muted small onb-cards-note">You can add or hide studios anytime. This only decides which rows Quick setup shows; it is not saved.</p>
+              <p className="muted small onb-cards-note">You can add or hide studios anytime.</p>
             </fieldset>
           )}
 
@@ -465,16 +473,25 @@ export function SetupWizard({ settings, security, onPatch, onClose, onNotice, on
                   Offer a password for each new project
                 </label>
               </div>
-              <div className="setup-explain small onb-profile-info">
-                <p>
-                  <strong>App lock</strong> hides the app behind a PIN or password. Currently: <strong>{security.mode === 'off' ? 'no lock' : security.mode === 'pin' ? 'PIN' : 'password'}</strong>.{' '}
-                  <button className="link small" title="Opens the app lock settings. Changes made there take effect straight away, separately from Finish." onClick={() => setSecurity2(true)}>
-                    {security.mode === 'off' ? 'Protect with a PIN or password…' : 'Change the app lock…'}
-                  </button>
-                </p>
-                <p>
-                  <strong>Private Browsing</strong> and project passwords are separate: they stay as they are unless you set them up yourself.
-                </p>
+              <div className="onb-profile-info-col">
+                <div className="onb-info-card">
+                  <strong>Encrypted on this device</strong>
+                  <span className="muted small">
+                    App lock: {security.mode === 'off' ? 'no lock' : security.mode === 'pin' ? 'PIN' : 'password'}.{' '}
+                    <button className="link small" title="Opens the app lock settings. Changes made there take effect straight away, separately from Finish." onClick={() => setSecurity2(true)}>
+                      {security.mode === 'off' ? 'Protect with a PIN or password' : 'Change the app lock'}
+                    </button>
+                  </span>
+                </div>
+                <div className="onb-info-card">
+                  <strong>Private Browsing</strong>
+                  <span className="muted small">Separate from project passwords; stays as it is unless you set it up.</span>
+                </div>
+                <Popover label="More about profile and privacy" trigger="?">
+                  <p className="small">
+                    App lock hides the app behind a PIN or password. Private Browsing and project passwords are separate: they stay as they are unless you set them up yourself.
+                  </p>
+                </Popover>
               </div>
             </div>
           )}
@@ -792,17 +809,73 @@ export function SetupWizard({ settings, security, onPatch, onClose, onNotice, on
 
           {phase !== 'done' && id === 'look' && (
             <div data-testid="setup-look" className="onb-look">
-              <AppearanceSettings ui={settings.ui} onChange={(ui) => onPatch({ ui })} />
-              <label className="check">
-                <input
-                  type="checkbox"
-                  data-testid="setup-high-contrast"
-                  checked={!!cleanAppearance(settings.ui.appearance).highContrast}
-                  onChange={(e) => onPatch({ ui: { ...settings.ui, appearance: { ...cleanAppearance(settings.ui.appearance), highContrast: e.target.checked || undefined } } })}
-                />
-                High contrast
-                <span className="muted small"> — stronger surfaces and borders. Choices on this step are saved at once so you can see them.</span>
-              </label>
+              {(() => {
+                const ap = cleanAppearance(settings.ui.appearance)
+                const setAp = (patch: Partial<typeof ap>): void => onPatch({ ui: { ...settings.ui, appearance: { ...ap, ...patch } } })
+                const base = resolvedTheme()
+                return (
+                  <>
+                    <span className="theme-previews" role="radiogroup" aria-label="Theme" data-testid="theme-previews">
+                      {THEME_MODES.map((m) => (
+                        <button
+                          key={m}
+                          type="button"
+                          role="radio"
+                          aria-checked={ap.theme === m}
+                          data-theme-preview={m}
+                          className={`theme-preview${ap.theme === m ? ' on' : ''}`}
+                          title={THEME_LABEL[m]}
+                          onClick={() => setAp({ theme: m })}>
+                          <span className="theme-preview-swatch">
+                            {themePreviewSkins(m).map((s) => (
+                              <span key={s} className="theme-preview-half" style={{ background: SKIN_SURFACES[s].bg, borderColor: SKIN_SURFACES[s].border }}>
+                                <span className="theme-preview-panel" style={{ background: SKIN_SURFACES[s].panel, borderColor: SKIN_SURFACES[s].border }}>
+                                  <span style={{ background: SKIN_SURFACES[s].text }} />
+                                  <span style={{ background: SKIN_SURFACES[s].muted }} />
+                                </span>
+                              </span>
+                            ))}
+                          </span>
+                          <span className="theme-preview-name">{THEME_LABEL[m]}</span>
+                        </button>
+                      ))}
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={!!ap.highContrast}
+                        data-testid="setup-high-contrast"
+                        className={`theme-preview${ap.highContrast ? ' on' : ''}`}
+                        title="High contrast: stronger surfaces and borders. Applies on top of the theme."
+                        onClick={() => setAp({ highContrast: ap.highContrast ? undefined : true })}>
+                        <span className="theme-preview-swatch onb-hc-swatch" aria-hidden="true" />
+                        <span className="theme-preview-name">High contrast</span>
+                      </button>
+                    </span>
+                    <span className="accent-swatches" role="radiogroup" aria-label="Accent colour" data-testid="accent-swatches">
+                      {ACCENTS.map((n: AccentName) => {
+                        const on = !ap.custom && ap.accent === n
+                        return (
+                          <button
+                            key={n}
+                            type="button"
+                            role="radio"
+                            aria-checked={on}
+                            aria-label={ACCENT_LABEL[n]}
+                            data-accent={n}
+                            className={`accent-swatch${on ? ' on' : ''}`}
+                            style={{ background: ACCENT_COLORS[base][n].accent }}
+                            title={ACCENT_LABEL[n]}
+                            onClick={() => {
+                              const { custom: _c, ...rest } = ap
+                              onPatch({ ui: { ...settings.ui, appearance: { ...rest, accent: n } } })
+                            }}
+                          />
+                        )
+                      })}
+                    </span>
+                  </>
+                )
+              })()}
             </div>
           )}
 

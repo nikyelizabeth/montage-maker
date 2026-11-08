@@ -53,7 +53,7 @@ const ev = (body) => cdp(async (send) => {
 const shot = async (name) => {
   const f = path.join(dir, name)
   await cdp(async (send) => {
-    await send('Page.enable'); await send('Emulation.setFocusEmulationEnabled', { enabled: true }); await send('Page.bringToFront'); await wait(500)
+    await send('Page.enable'); await send('Emulation.setFocusEmulationEnabled', { enabled: true }); await send('Page.bringToFront'); await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 2 }); await send('Runtime.evaluate', { expression: 'document.activeElement && document.activeElement.blur && document.activeElement.blur()' }); await wait(500)
     const s = await send('Page.captureScreenshot', { format: 'png', fromSurface: true })
     writeFileSync(f, Buffer.from(s.result.data, 'base64'))
   })
@@ -82,6 +82,7 @@ try {
       await ev(`const el = document.querySelector('.setup-body input:not([type=checkbox]):not([type=radio])'); if (el && el.value !== 'Tester') { const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(el, 'Tester'); el.dispatchEvent(new Event('input', { bubbles: true })) } return 1`)
     }
     if (/look/i.test(labels[i])) {
+      await shot(`onboarding-step${i + 1}-${slug}.png`) // default Mirage theme, used for the side-by-side
       await ev(`document.querySelector('[data-theme-preview="light"]')?.click(); await new Promise((r) => setTimeout(r, 800)); return 1`)
       const s1 = await ev(`return (await window.api.getSettings()).ui?.appearance ?? null`)
       log('Light saved at once', s1?.theme === 'light', s1)
@@ -89,8 +90,8 @@ try {
       await ev(`document.querySelector('[data-testid="setup-high-contrast"]')?.click(); await new Promise((r) => setTimeout(r, 800)); return 1`)
       const s2 = await ev(`return (await window.api.getSettings()).ui?.appearance ?? null`)
       log('High contrast saved at once', s2?.highContrast === true && s2?.theme === 'light', s2)
-    }
-    await shot(`onboarding-step${i + 1}-${slug}.png`)
+      await shot(`onboarding-step${i + 1}-${slug}-hc.png`)
+    } else await shot(`onboarding-step${i + 1}-${slug}.png`)
     const fit = await ev(`const r = document.querySelector('.onb-actions, .onb-hero-actions')?.getBoundingClientRect(); const bs = [...document.querySelectorAll('.onb-actions button, .onb-hero-actions button')].map((b) => b.getBoundingClientRect()); const sb = document.querySelector('.setup-body'); return { sw: document.documentElement.scrollWidth, iw: window.innerWidth, ih: window.innerHeight, actionsBottom: r ? Math.round(r.bottom) : null, btnsInside: bs.length > 0 && bs.every((b) => b.top >= 0 && b.bottom <= window.innerHeight && b.right <= window.innerWidth), pageScrolls: document.documentElement.scrollHeight > window.innerHeight + 1, bodyScrolls: sb ? sb.scrollHeight > sb.clientHeight + 1 : null, wide: [...document.querySelectorAll('body *')].filter((e) => e.getBoundingClientRect().right > window.innerWidth + 1).slice(0, 4).map((e) => e.tagName + '.' + String(e.className).slice(0, 40) + ':' + Math.round(e.getBoundingClientRect().right)), box: ['.onb-screen', '.onb-card', '.setup-body'].map((q) => { const e = document.querySelector(q); return e ? q + ' h' + Math.round(e.getBoundingClientRect().height) + ' sh' + e.scrollHeight : q }) }`)
     const hidden = await ev(`return getComputedStyle(document.documentElement).overflowX === 'hidden'`)
     log(`step ${i + 1} no horizontal page scroll`, fit.sw <= fit.iw || hidden, { ...fit, hidden })

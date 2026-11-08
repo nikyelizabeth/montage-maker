@@ -226,8 +226,29 @@
   border-radius: 8px;
   background: var(--panel);
 }
+.onb-profile-info-col {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: flex-start;
+}
+.onb-info-card {
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+}
+.onb-hc-swatch {
+  background: linear-gradient(90deg, #000 50%, #fff 50%); /* design-check-allow: fixed black/white preview of the High contrast option */
+  border: 1px solid var(--border);
+}
 .onb-look .accent-swatches {
   gap: 10px;
+  margin-top: 14px;
 }
 .onb-look .accent-swatch {
   width: 28px;
@@ -6455,7 +6476,8 @@ html:has(.onb-screen) body {
   gap: 10px;
 }
 .onb-cards {
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 200px));
+  justify-content: center;
 }
 .onb-cards > legend,
 .onb-cards-note {
@@ -6494,6 +6516,9 @@ html:has(.onb-screen) body {
   font-weight: 700;
   background: var(--accent);
   color: var(--accent-fg);
+}
+.onb-tile-icon svg {
+  stroke: currentColor;
 }
 .onb-tile-text {
   display: flex;

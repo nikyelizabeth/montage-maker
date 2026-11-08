@@ -117,7 +117,7 @@
   "src/renderer/src/components/SecurityDialog.tsx": 35,
   "src/renderer/src/components/SecurityExtras.tsx": 14,
   "src/renderer/src/components/SettingsPanel.tsx": 8,
-  "src/renderer/src/components/SetupWizard.tsx": 32,
+  "src/renderer/src/components/SetupWizard.tsx": 34,
   "src/renderer/src/components/SignOutDialog.tsx": 3,
   "src/renderer/src/components/SmartPanel.tsx": 5,
   "src/renderer/src/components/SoundAndTransitions.tsx": 21,
