@@ -27,16 +27,15 @@ const M = matrix === 'nightly' ? NIGHTLY : matrix === 'smoke' ? SMOKE : PR
 // Surfaces: a navigation step run in the page; returns true when the surface is showing. Anything else = "not reachable".
 // At narrow widths the Workspace tabs and the Studio switch collapse into menus (Header layout.tabs / layout.studio === 'menu'): open the menu, click the item.
 const sleep = `const sleep = (ms) => new Promise((r) => setTimeout(r, ms));`
-const menuPick = (triggerRe, itemRe) => `${sleep} const t = [...document.querySelectorAll('header button[aria-label]')].find((x) => /${triggerRe}/i.test(x.getAttribute('aria-label'))); if (!t) return false; t.click(); await sleep(400); const it = [...document.querySelectorAll('[role^="menuitem"]')].find((x) => /${itemRe}/i.test(x.textContent.trim())); if (!it) { document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return false } it.click(); await sleep(1000); return true`
+const menuPick = (triggerRe, itemRe) => `${sleep} const t = [...document.querySelectorAll('header button[aria-label]')].find((x) => /${triggerRe}/i.test(x.getAttribute('aria-label'))); if (!t) return false; t.click(); await sleep(400); const it = [...document.querySelectorAll('[role^="menuitem"]')].reverse().find((x) => /${itemRe}/i.test(x.textContent.trim().replace(/^[●•\\s]+/, ''))); if (!it) { document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return false } it.click(); await sleep(1000); return true`
 // Command Search (Ctrl+Shift+P, the real shortcut): type a query, click the first enabled result matching the label. Commands only, nothing is typed into a project.
 const palette = (q, labelRe) => `${sleep} document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'P', code: 'KeyP', ctrlKey: true, shiftKey: true, bubbles: true })); await sleep(600); const i = document.querySelector('input[aria-label="Search commands"]'); if (!i) return false; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, ${JSON.stringify(q)}); i.dispatchEvent(new Event('input', { bubbles: true })); await sleep(500); const o = [...document.querySelectorAll('[role="option"]')].find((x) => /${labelRe}/i.test(x.textContent.trim()) && x.getAttribute('aria-disabled') !== 'true'); if (!o) { i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return false } o.click(); await sleep(1200); return true`
-const nav = (re) => `${sleep} const b = [...document.querySelectorAll('nav[aria-label="Workspace"] button')].find((x) => /${re}/i.test(x.textContent.trim())); if (!b) { ${menuPick('^Workspace', re).replace('const sleep = (ms) => new Promise((r) => setTimeout(r, ms));', '')} } b.click(); await sleep(900); return true`
+const nav = (re) => `${sleep} const b = [...document.querySelectorAll('nav[aria-label="Workspace"] button')].find((x) => /${re}/i.test(x.textContent.trim())); if (!b) { ${menuPick('^(Workspace|Page:)', re).replace('const sleep = (ms) => new Promise((r) => setTimeout(r, ms));', '')} } b.click(); await sleep(900); return true`
 const studio = (m, label) => `const b = document.querySelector('[data-studio="${m}"]'); if (b) { if (b.disabled) return false; b.click(); await new Promise((r) => setTimeout(r, 2500)); return true } ${menuPick('switch Studio', label).replace('await sleep(1000)', 'await sleep(2500)')}`
 // Close an open dialog: its Close/Done/Cancel button when it has one, else Escape on the dialog itself.
 const closeDialog = `const d = document.querySelector('[role="dialog"], [role="alertdialog"]'); if (d) { const b = [...d.querySelectorAll('button')].find((x) => /^(close|done|cancel|×|✕)$/i.test(x.textContent.trim()) || /^close$/i.test(x.getAttribute('aria-label') ?? '')); if (b) b.click(); else d.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) } await new Promise((r) => setTimeout(r, 600)); return !document.querySelector('[role="dialog"], [role="alertdialog"]')`
 const pressEsc = `document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true })); document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await new Promise((r) => setTimeout(r, 500)); return true`
 const SURFACES = [
-  { id: 'home', go: palette('Home', '^Home') }, // command file.home (Home is not a workspace tab)
   { id: 'video', go: `const r = await (async () => { ${nav('^Montage')} })(); ${studio('video', 'Video')}` },
   { id: 'music', go: studio('music', 'Music') },
   { id: 'combined', go: studio('combined', 'Combined') },
@@ -45,13 +44,16 @@ const SURFACES = [
   { id: 'split', go: nav('^Split') },
   { id: 'jobs', go: nav('^Jobs') },
   { id: 'browser', go: nav('^Browser') },
+  // Home runs after the project surfaces: from Home the project tabs (Montage/Convert/Split/Jobs) and the Studio switch are gone. command file.home
+  { id: 'home', go: palette('Home', '^Home') },
   // Command Search is Ctrl+Shift+P (Ctrl K is the timeline blade key); the key goes to document.body like a real press with nothing focused.
   { id: 'dialog-command-search', go: `document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'P', code: 'KeyP', ctrlKey: true, shiftKey: true, bubbles: true })); await new Promise((r) => setTimeout(r, 700)); return !!document.querySelector('[role="dialog"][aria-label="Command Search"]')` },
   { id: 'dialog-close', go: pressEsc, silent: true },
   { id: 'settings', go: palette('Preferences', '^Preferences'), close: closeDialog },
   { id: 'profile', go: palette('Profile', '^Profile'), close: closeDialog },
   { id: 'player', go: palette('Media Player', '^Open Media Player'), close: palette('Player: close', '^Player: close') },
-  { id: 'back-to-montage', go: nav('^Montage'), silent: true }
+  // From Home the Montage tab is not in the nav: use the command (workspace.montage). Leaves the next theme on the project surfaces.
+  { id: 'back-to-montage', go: palette('Go to the Montage workspace', 'Montage'), silent: true }
 ]
 // Not present in this build: no command, window or feature flag exists for them (grep of src/shared/commands.ts and src/shared/testHooks.ts, 2026-11-07).
 // They are reported "untested: not present" (medium) so the gap stays visible and a later release that adds them must drive them here.
@@ -59,6 +61,9 @@ const NOT_PRESENT = ['login', 'live', 'capture', 'image', 'documents']
 const NOT_DRIVEN = [] // drivers now live in drivers() below (UX-ui-qa-gate-d cp1)
 
 const results = []
+const timing = {} // ms per stage, printed at the end ("harness timing") so a slow run can be cut where it matters
+const tick = (k, t0) => { timing[k] = (timing[k] ?? 0) + Date.now() - t0 }
+const runStart = Date.now()
 const add = (stage, id, status, severity, detail = '') => results.push({ stage, id, status, severity, detail })
 
 const AXE = readFileSync(path.join(process.cwd(), 'node_modules', 'axe-core', 'axe.min.js'), 'utf8')
@@ -112,19 +117,28 @@ for (const size of driversOnly ? [] : M.sizes) {
         for (const s of SURFACES) {
           const id = `${s.id}-${t.id}-${tag}`
           let ok = false
+          let t0 = Date.now()
           try { ok = await app.ev(s.go, 15000) } catch (e) { ok = false }
+          tick('nav', t0)
           if (s.silent) continue
           if (!ok) { add('visual', id, 'untested', 'medium', `surface "${s.id}" not reachable in this window/size`); continue }
           const file = path.join(outDir, `${id}.png`)
+          t0 = Date.now()
           await app.ev(STABILIZE).catch(() => {})
           await app.shot(file)
+          tick('shot', t0); t0 = Date.now()
           await compare(id, file)
+          tick('compare', t0)
           if (scale === 1) {
+            t0 = Date.now()
             const ax = await app.ev(AXE_RUN, 60000).catch((e) => [{ id: 'axe-error', impact: 'serious', n: 1, sample: String(e.message).slice(0, 80) }])
+            tick('axe', t0)
             const crit = ax.filter((v) => v.impact === 'critical').length
             add('a11y', `axe ${id}`, ax.length ? 'fail' : 'pass', crit ? 'critical' : 'high', ax.map((v) => `${v.id}(${v.impact},${v.n}) ${v.sample}`).join('; '))
           }
+          t0 = Date.now()
           const g = await app.ev(GEOMETRY, 20000)
+          tick('geometry', t0)
           if (s.close) await app.ev(s.close, 15000).catch(() => {})
           add('layout', `fixed elements inside viewport ${id}`, g.fixedOutside.length ? 'fail' : 'pass', 'high', g.fixedOutside.join('; '))
           add('layout', `no clipped toolbar items ${id}`, g.clippedBars.length ? 'fail' : 'pass', 'high', g.clippedBars.join('; '))
@@ -303,4 +317,5 @@ async function taskbarAndScale() {
 await taskbarAndScale()
 void NOT_DRIVEN
 writeFileSync(path.join(outDir, 'results.json'), JSON.stringify(results, null, 2))
+console.log('harness timing (s): ' + Object.entries(timing).map(([k, v]) => `${k} ${(v / 1000).toFixed(0)}`).join(', ') + `, total ${((Date.now() - runStart) / 1000).toFixed(0)}`)
 console.log(`harness: ${results.length} results, ${results.filter((r) => r.status === 'fail').length} fail, ${results.filter((r) => r.status === 'untested').length} untested`)
