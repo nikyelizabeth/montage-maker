@@ -1,35 +1,41 @@
 ﻿## STATE (updated 2026-11-07 by claude)
-Last commit: bea39f29 UX: Music arrangement header record-arm button
-Done: cp0, cp1 (TrackStrip split), cp2 (arm button; automation lane MISSING, no renderer). Task closed partial.
-Next action: follow-up planning/queue/3444c9da-UX-fidelity-music-d.md carries cp3-5 and the layout gap.
-Failing: none known
+Last commit: pending cp1 transport single-row
+Done: cp1 (loop in/out/toggle and fold moved into the transport row; typecheck ok, uiReachability 4/4; no screenshot yet)
+Next action: cp2 arrangement track headers (name/type, M/S/FX/R, dB, colour band) plus read-only automation lane.
+Failing: none
 Files in progress (uncommitted): none
 
-Status: done
+Status: ready
 Model: sonnet
-Id: UX-fidelity-music-c
+Id: UX-fidelity-music-d
 Release: 1.6.8
 Lane: A
-Size: medium
-Depends: UX-fidelity-music-b (cp1 meter bridge, cp2 tint+dB, cp3 mixer rows, cp4 velocity lane committed)
-Owns: src/renderer (Music Studio arrangement, transport, mixer, piano roll visuals), planning/reports/fidelity
+Size: large
+Depends: UX-fidelity-music-c (cp0 screenshot, cp1 TrackStrip split, cp2 arm button committed)
+Owns: src/renderer (Music Studio layout, transport, arrangement, mixer, piano roll visuals), docs/help, planning/reports/fidelity
 Must-not-touch: native/ audio callback code, export pipeline behaviour, project data format
 
-# Task: finish Music Studio fidelity (target planning/designs/concept/Main.png)
+# Task: close the Music Studio layout gap to Main.png
+
+Evidence: planning/reports/fidelity/music.png (app left, Main.png right, 1440x900, mixer open).
 
 ## Manager decisions (already made)
-- Features that do not exist stay hidden or marked MISSING with a backing task id; never faked (Linked video, Chords, Lyrics, Sampler tab, LUFS, overview strip, per-track meters need engine/model work).
-- Mixer summary rows (Input/Effects/EQ/Dyn/Sends/Pan/Out) use real insert/send data (`stripSummary` in shared/mixerView.ts). Velocity lane is real note data, one `velocity` command per gesture.
-- Health check (`npm run health:check`) failed at the end of UX-fidelity-music-b: `Mixer.tsx::TrackStrip` is a NEW high-complexity function (51, threshold 40). Split TrackStrip into sub-components (header, tools, summary rows, record) without changing behaviour; the other FAILs listed are older growth from other tasks.
+- Never fake features: Linked video, Chords, Lyrics, Sampler tab, LUFS readouts stay hidden or MISSING with a task id.
+- Shared OverviewStrip and Meter exist; use them in Music.
+- Automation lane: model.automation curves exist (src/shared/music/automation.ts) but no per-track lane renderer; build a read-only lane first (curve line under the track, from real curves), editing later.
+- Record-arm R button in the arrangement header is done (cp2 of music-c).
 
-## Manager corrections (23:43 PT)
-- The shared OverviewStrip (3444c0) and the shared Meter (used in the Video mixer drawer, 3444c7) already exist: overview strip and per-track meters are NOT "engine work" â€” use them in Music.
-- Do the screenshot FIRST (CP0) so the manager can see the gap and split the remaining work by region.
+## Visible gaps in music.png (fix each, or list as MISSING with a task id)
+1. Transport: single compact row (rewind/stop/play/record/loop), BARS|BEATS and TIME counters, tempo block, instead of today's stacked toolbar plus "Loop in/out/off" row.
+2. Track headers: arrangement tracks are empty "Au..." rows in the app; Main.png shows name + type, M/S/FX/R, dB, colour band.
+3. Mixer: horizontal strips with big faders and meters, rows INPUT/EFFECTS/EQ/DYN/SENDS/PAN/OUT left, not the tall Details/Style/Note stack; Master strip right.
+4. Bottom tabs: MIDI Editor / Clip Effects / Sampler / Song with the piano roll and velocity lane (Sampler and Song only if real).
+5. Top: Arrange/Mix/Edit mode switch, Grid/Slip/Shuffle edit modes if the model supports them.
 
 ## Checkpoints
-0. FIRST: harness screenshot of Music Studio at 1440x900 (mixer open, a track selected), compose planning/reports/fidelity/music.png (app left, Main.png right), `git add -f` it, commit. Then continue with the checkpoints below.
-1. Split `TrackStrip` (Mixer.tsx) so health:check no longer reports it as new high-complexity. Done when: `npm run health:check` has no TrackStrip line, musicMixer + mixerIdentity + uiReachability pass.
-2. Arrangement remainder: record-arm button and automation lane under the track in the header/lane (only where the model has the data; else MISSING with task id). Done when: arrangement tests + uiReachability pass.
-3. Harness screenshots of Music Studio (default, 150%, Light, High contrast; 1366x768 and 2560x1440) via planning/hw.ps1 check; side-by-side with Main.png in planning/reports/fidelity/; entry in SIGNOFF.md requested. Done when: PNGs exist and every difference is listed as fixed or MISSING.
-4. Docs/help page for the velocity lane and mixer rows (docs/help, screenshot via `npm run help:shot`).
-5. Run the full `npm test` and read the whole result (summary line); fix or report each failure verbatim. Then `npm run build`. Report planning/reports/UX-fidelity-music.md updated.
+1. Transport row as in Main.png. Done when: screenshot region matches; musicTransport + uiReachability tests pass.
+2. Arrangement track headers and automation lane (read-only). Done when: arrangement tests pass and a screenshot shows headers filled.
+3. Mixer strip layout (horizontal rows, large faders, Master right). Done when: musicMixer, mixerIdentity, uiReachability pass; screenshot.
+4. Harness screenshots (default, 150%, Light, High contrast; 1366x768 and 2560x1440) with side-by-side PNGs in planning/reports/fidelity/ and SIGNOFF.md entry requested. Done when: PNGs exist and every difference is fixed or MISSING.
+5. Docs/help page for velocity lane and mixer rows (npm run help:shot).
+6. Full `npm test` (read the summary), `npm run build`, `npm run health:check` (no new regression from this task). Report planning/reports/UX-fidelity-music.md updated.

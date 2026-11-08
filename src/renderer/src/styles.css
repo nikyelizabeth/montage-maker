@@ -500,6 +500,8 @@ h3:first-child {
 .music-status .music-status-song { color: var(--muted); margin-left: auto; }
 .music-transport { display: flex; flex-direction: column; gap: 6px; padding: 6px 12px; border-bottom: 1px solid var(--border); background: var(--surface-transport); }
 .transport-buttons, .transport-loop-controls { display: flex; align-items: center; gap: 8px; }
+.transport-buttons { flex-wrap: wrap; }
+.transport-fold { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; }
 .transport-time { font-variant-numeric: tabular-nums; min-width: 6.5em; }
 /* Mirage counter (Main.png): accent BARS | BEATS, TIME and BPM readouts in bordered panels */
 .transport-counter, .transport-time, .transport-tempo { display: inline-flex; flex-direction: column; line-height: 1.1; padding: 4px 12px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--accent-soft); }

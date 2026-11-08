@@ -244,36 +244,36 @@ export function TransportBar({ sampleRate, engineReady, midiTrackIds = [], tempo
           </span>
         )}
         {engineReady && <TransportMeter />}
+        <span className="transport-loop-controls">
+          <button type="button" data-testid="loop-in" disabled={!engineReady} onClick={setLoopIn} title="Set the loop start at the playhead">
+            Loop in
+          </button>
+          <button type="button" data-testid="loop-out" disabled={!engineReady} onClick={setLoopOut} title="Set the loop end at the playhead">
+            Loop out
+          </button>
+          <button type="button" data-testid="loop-toggle" aria-pressed={loop.enabled} disabled={!engineReady} onClick={toggleLoop}>
+            Loop {loop.enabled ? 'on' : 'off'}
+          </button>
+        </span>
+        <span className="transport-fold" data-testid="midi-fold">
+          <label title="When a recorded take is placed, move out-of-key notes to the nearest note in the chosen scale. The recording itself is kept unchanged. Drum tracks are never folded.">
+            <input type="checkbox" data-testid="midi-fold-on" checked={fold.on} onChange={(e) => setFold({ ...fold, on: e.target.checked })} /> Fold recorded notes to scale
+          </label>
+          {fold.on && (
+            <>
+              <select aria-label="Fold key" data-testid="midi-fold-key" value={fold.key} onChange={(e) => setFold({ ...fold, key: Number(e.target.value) })}>
+                {PITCH_CLASS_NAMES.map((n, i) => <option key={n} value={i}>{n}</option>)}
+              </select>
+              <select aria-label="Fold scale" data-testid="midi-fold-scale" value={fold.scale} onChange={(e) => setFold({ ...fold, scale: e.target.value as ScaleName })}>
+                {(Object.keys(SCALES) as ScaleName[]).map((s) => <option key={s} value={s}>{s}</option>)}
+              </select>
+            </>
+          )}
+        </span>
       </div>
       <div className="transport-ruler" data-testid="transport-ruler" role="slider" aria-label="Playhead position" aria-valuenow={Math.round(position)} ref={rulerRef} tabIndex={0} onPointerDown={scrub.onRulerPointerDown} onKeyDown={scrub.onKeyDown}>
         {showLoop && <div className="transport-loop" data-testid="transport-loop" style={{ left: `${loopLeft * 100}%`, width: `${(loopRight - loopLeft) * 100}%` }} />}
         <Playhead testId="transport-playhead" left={`${ratio * 100}%`} dragging={scrub.dragging} bubble={scrub.bubble} snapTag={scrub.snapTag} onScrubStart={scrub.onScrubStart} />
-      </div>
-      <div className="transport-loop-controls">
-        <button type="button" data-testid="loop-in" disabled={!engineReady} onClick={setLoopIn} title="Set the loop start at the playhead">
-          Loop in
-        </button>
-        <button type="button" data-testid="loop-out" disabled={!engineReady} onClick={setLoopOut} title="Set the loop end at the playhead">
-          Loop out
-        </button>
-        <button type="button" data-testid="loop-toggle" aria-pressed={loop.enabled} disabled={!engineReady} onClick={toggleLoop}>
-          Loop {loop.enabled ? 'on' : 'off'}
-        </button>
-      </div>
-      <div className="transport-fold" data-testid="midi-fold">
-        <label title="When a recorded take is placed, move out-of-key notes to the nearest note in the chosen scale. The recording itself is kept unchanged. Drum tracks are never folded.">
-          <input type="checkbox" data-testid="midi-fold-on" checked={fold.on} onChange={(e) => setFold({ ...fold, on: e.target.checked })} /> Fold recorded notes to scale
-        </label>
-        {fold.on && (
-          <>
-            <select aria-label="Fold key" data-testid="midi-fold-key" value={fold.key} onChange={(e) => setFold({ ...fold, key: Number(e.target.value) })}>
-              {PITCH_CLASS_NAMES.map((n, i) => <option key={n} value={i}>{n}</option>)}
-            </select>
-            <select aria-label="Fold scale" data-testid="midi-fold-scale" value={fold.scale} onChange={(e) => setFold({ ...fold, scale: e.target.value as ScaleName })}>
-              {(Object.keys(SCALES) as ScaleName[]).map((s) => <option key={s} value={s}>{s}</option>)}
-            </select>
-          </>
-        )}
       </div>
       {recoverable.length > 0 && (
         <div className="transport-notice" role="status" data-testid="midi-recovery">
