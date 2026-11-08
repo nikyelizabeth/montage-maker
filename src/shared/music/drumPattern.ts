@@ -147,6 +147,28 @@ export function setDrumStep(raw: DrumPattern, rowId: string, index: number, patc
   return validateDrumPattern(out)
 }
 
+/** DAW-D12b cp2: channel 10 (index 9), the General MIDI drum channel. */
+export const DRUM_MIDI_CHANNEL = 9
+
+/**
+ * The notes of one cycle as a MIDI clip body: ticks are relative to the clip start, so the first event of cycle `c` is at
+ * tick 0. Built from `drumPatternEvents` only, so the clip and playback always agree for the same seed and cycle.
+ */
+export function drumPatternMidiNotes(raw: DrumPattern, opts: { seed: string; cycle?: number }): { lengthTicks: number; notes: Array<{ id: string; tick: number; duration: number; channel: number; pitch: number; velocity: number }> } {
+  const p = validateDrumPattern(raw)
+  const cycle = opts.cycle ?? 0
+  const base = cycle * p.length * p.stepTicks
+  const notes = drumPatternEvents(p, { seed: opts.seed, cycle }).map((e, i) => ({
+    id: `n${i}`,
+    tick: e.tick - base,
+    duration: e.duration,
+    channel: DRUM_MIDI_CHANNEL,
+    pitch: e.pitch,
+    velocity: e.velocity,
+  }))
+  return { lengthTicks: p.length * p.stepTicks, notes }
+}
+
 /** Validates a stored `drumPatterns` list: capped, unique ids, every pattern valid. Never mutates. */
 export function validateDrumPatternList(raw: unknown): DrumPattern[] {
   requireDrum(Array.isArray(raw) && raw.length <= DRUM_LIMITS.patterns, 'Drum patterns missing or over cap')

@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { applyMusicCommand, commandLabel, readMusic, type MusicCommand } from '../src/shared/music/model'
+import { drumPatternEvents, validateDrumPattern } from '../src/shared/music/drumPattern'
 
 function run(raw: unknown, cmd: MusicCommand): Record<string, unknown> {
   const r = applyMusicCommand(raw, cmd)
@@ -69,6 +70,50 @@ test('duplicate pattern and row ids, a missing pattern and an unknown row are re
   assert.equal(noRow.ok, false)
   const badIndex = applyMusicCommand(withRow, { op: 'setDrumStep', patternId: 'beat-1', rowId: 'kick', index: 4, patch: { on: true } })
   assert.equal(badIndex.ok, false)
+})
+
+test('conversion: a MIDI clip on a drum track has the same notes and ticks as drumPatternEvents for the seed', () => {
+  let s = run(undefined, { op: 'addDrumPattern', id: 'beat-1', length: 8, stepTicks: 120 })
+  s = run(s, { op: 'addDrumRow', patternId: 'beat-1', row: { id: 'kick', name: 'Kick', pitch: 36 } })
+  s = run(s, { op: 'addDrumRow', patternId: 'beat-1', row: { id: 'snare', name: 'Snare', pitch: 38 } })
+  s = run(s, { op: 'setDrumStep', patternId: 'beat-1', rowId: 'kick', index: 0, patch: { on: true, ratchet: 2 } })
+  s = run(s, { op: 'setDrumStep', patternId: 'beat-1', rowId: 'kick', index: 2, patch: { on: true, probability: 50 } })
+  s = run(s, { op: 'setDrumStep', patternId: 'beat-1', rowId: 'kick', index: 4, patch: { on: true } })
+  s = run(s, { op: 'setDrumStep', patternId: 'beat-1', rowId: 'snare', index: 4, patch: { on: true, velocity: 90 } })
+  s = run(s, { op: 'addDrumTrack', id: 'drums', name: 'Drums' })
+  s.drumSeed = 'fixed'
+  const pattern = validateDrumPattern(s.drumPatterns && (s.drumPatterns as unknown[])[0])
+  const expected = drumPatternEvents(pattern, { seed: 'fixed|beat-1', cycle: 0 })
+  const converted = run(s, { op: 'drumPatternToMidiClip', patternId: 'beat-1', trackId: 'drums', clipId: 'clip-1', startTick: 960 })
+  const clip = (converted.midi as { clips: Array<{ id: string; startTick: number; lengthTicks: number; notes: Array<{ tick: number; pitch: number; velocity: number }> }> }).clips[0]!
+  assert.equal(clip.startTick, 960)
+  assert.equal(clip.lengthTicks, 8 * 120)
+  assert.equal(clip.notes.length, expected.length)
+  assert.deepEqual(clip.notes.map((n) => [clip.startTick + n.tick, n.pitch, n.velocity]), expected.map((e) => [960 + e.tick, e.pitch, e.velocity]))
+  // Same seed, same cycle: converting again (another clip id) gives the same notes.
+  const again = run(s, { op: 'drumPatternToMidiClip', patternId: 'beat-1', trackId: 'drums', clipId: 'clip-2', startTick: 0 })
+  const second = (again.midi as { clips: Array<{ notes: unknown[] }> }).clips[0]!
+  assert.deepEqual(second.notes, clip.notes)
+})
+
+test('conversion refuses a non-drum track, an existing clip id, an empty pattern and a missing pattern', () => {
+  let s = run(undefined, { op: 'addDrumPattern', id: 'beat-1', length: 4, stepTicks: 120 })
+  s = run(s, { op: 'addDrumRow', patternId: 'beat-1', row: { id: 'kick', name: 'Kick', pitch: 36 } })
+  s = run(s, { op: 'addDrumTrack', id: 'drums', name: 'Drums' })
+  s = run(s, { op: 'addMidiTrack', id: 'keys', name: 'Keys' })
+  const empty = applyMusicCommand(s, { op: 'drumPatternToMidiClip', patternId: 'beat-1', trackId: 'drums', clipId: 'c', startTick: 0 })
+  assert.equal(empty.ok, false)
+  if (!empty.ok) assert.match(empty.reason, /no hits/)
+  s = run(s, { op: 'setDrumStep', patternId: 'beat-1', rowId: 'kick', index: 0, patch: { on: true } })
+  const wrongTrack = applyMusicCommand(s, { op: 'drumPatternToMidiClip', patternId: 'beat-1', trackId: 'keys', clipId: 'c', startTick: 0 })
+  assert.equal(wrongTrack.ok, false)
+  if (!wrongTrack.ok) assert.match(wrongTrack.reason, /drum track/)
+  assert.equal(applyMusicCommand(s, { op: 'drumPatternToMidiClip', patternId: 'nope', trackId: 'drums', clipId: 'c', startTick: 0 }).ok, false)
+  const first = run(s, { op: 'drumPatternToMidiClip', patternId: 'beat-1', trackId: 'drums', clipId: 'c', startTick: 0 })
+  const dup = applyMusicCommand(first, { op: 'drumPatternToMidiClip', patternId: 'beat-1', trackId: 'drums', clipId: 'c', startTick: 480 })
+  assert.equal(dup.ok, false)
+  if (!dup.ok) assert.match(dup.reason, /exists/)
+  assert.equal(commandLabel({ op: 'drumPatternToMidiClip', patternId: 'beat-1', trackId: 'drums', clipId: 'c', startTick: 0 }), 'Convert drum pattern to MIDI clip')
 })
 
 test('a stored drum pattern that breaks the rules makes the section fail validation (kept, not repaired)', () => {

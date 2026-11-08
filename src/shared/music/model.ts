@@ -18,7 +18,7 @@ import { DEFAULT_PAN_LAW_DB, PAN_LAWS_DB } from '../audioGraph'
 import { ChannelLayoutError, defaultLayout, defaultRouting, parseRoutingMatrix, type RoutingMatrix } from './channelLayout'
 import { validateAnalysisRefs, type AnalysisRef } from './analysis'
 import { validateAutomation, type AutomationCurve } from './automation'
-import { addDrumRow, createDrumPattern, DRUM_LIMITS, setDrumStep, validateDrumPattern, validateDrumPatternList, type DrumPattern, type DrumStepPatch } from './drumPattern'
+import { addDrumRow, createDrumPattern, DRUM_LIMITS, drumPatternMidiNotes, setDrumStep, validateDrumPattern, validateDrumPatternList, type DrumPattern, type DrumStepPatch } from './drumPattern'
 import { validateMidiVisual, type MidiVisualSection } from './midiVisual'
 import { applyMidiCommand, validateMidiData, type MidiCommand, type MidiData } from './midi'
 import { sourcesOf, validateSources, type MusicSource } from './sources'
@@ -145,6 +145,8 @@ export interface MusicSection {
   midi?: MidiData
   /** DAW-D12b, optional: drum step patterns (see `drumPattern.ts`). Patterns are data; they become MIDI clips only through a command. */
   drumPatterns?: DrumPattern[]
+  /** DAW-D12b cp2, optional: project-level seed for drum probability (text, up to 64 characters). Absent = "0". Saved with the project. */
+  drumSeed?: string
   /** DAW-B7d3d, optional: audio files the clips use (`media: { kind: 'music' }`). Kept in the music section, not in the video media. */
   sources?: MusicSource[]
   /** DAW-C4, optional: takes (each references a source by id and a time range), take lanes and comps. See `comping.ts`. */
@@ -359,7 +361,8 @@ function validateSection(s: Record<string, unknown>): MusicSection {
     ['midiVisual', () => validateMidiVisual(s.midiVisual)],
     ['midi', () => validateMidiData(s.midi, new Set((s.tracks as MusicTrack[]).filter((t) => ['midi', 'instrument', 'drum'].includes(t.type)).map((t) => t.id)))],
     ['sources', () => validateSources(s.sources)],
-    ['drumPatterns', () => validateDrumPatternList(s.drumPatterns)]
+    ['drumPatterns', () => validateDrumPatternList(s.drumPatterns)],
+    ['drumSeed', () => { if (s.drumSeed !== undefined && (typeof s.drumSeed !== 'string' || s.drumSeed.length > 64)) throw new Error('drum seed must be text up to 64 characters') }]
   ]
   for (const [key, check] of optional) {
     if (s[key] === undefined) continue
@@ -578,6 +581,10 @@ export type MusicCommand =
   | { op: 'addDrumRow'; patternId: string; row: { id: string; name: string; pitch: number } }
   /** DAW-D12b cp1: changes one step's on flag, velocity, probability or ratchet. Bad values are refused. */
   | { op: 'setDrumStep'; patternId: string; rowId: string; index: number; patch: DrumStepPatch }
+  /** DAW-D12b cp2: adds a data-only drum track (type "drum"); its MIDI clips hold the converted patterns. */
+  | { op: 'addDrumTrack'; id: string; name: string }
+  /** DAW-D12b cp2: one undo step: a MIDI clip on a drum track holding one cycle of the pattern (`drumPatternEvents`, same seed). */
+  | { op: 'drumPatternToMidiClip'; patternId: string; trackId: string; clipId: string; startTick: number; cycle?: number }
   /** DAW-C6: several commands as one user action (one undo step). Applied in order; any refusal refuses the whole batch. Batches do not nest. */
   | { op: 'batch'; label: string; commands: MusicCommand[] }
 
@@ -623,6 +630,8 @@ export function commandLabel(c: MusicCommand): string {
     case 'addDrumPattern': return 'Add drum pattern'
     case 'addDrumRow': return 'Add drum row'
     case 'setDrumStep': return drumStepLabel(c.patch)
+    case 'addDrumTrack': return 'Add drum track'
+    case 'drumPatternToMidiClip': return 'Convert drum pattern to MIDI clip'
     case 'batch': return c.label
   }
 }
@@ -686,7 +695,8 @@ function lockRefusal(s: MusicSection, cmd: MusicCommand): Refusal | null {
 }
 
 /** DAW-D12b cp1: drum pattern commands. Each one returns a new list; the caller's section is never changed. */
-function runDrum(s: MusicSection, cmd: Extract<MusicCommand, { op: 'addDrumPattern' | 'addDrumRow' | 'setDrumStep' }>): MusicSection | Refusal {
+type DrumCommand = Extract<MusicCommand, { op: 'addDrumPattern' | 'addDrumRow' | 'setDrumStep' | 'addDrumTrack' | 'drumPatternToMidiClip' }>
+function runDrum(s: MusicSection, cmd: DrumCommand): MusicSection | Refusal {
   const list = s.drumPatterns ?? []
   try {
     if (cmd.op === 'addDrumPattern') {
@@ -694,13 +704,33 @@ function runDrum(s: MusicSection, cmd: Extract<MusicCommand, { op: 'addDrumPatte
       if (list.length >= DRUM_LIMITS.patterns) return no(`a project holds at most ${DRUM_LIMITS.patterns} drum patterns`)
       return { ...s, drumPatterns: [...list, validateDrumPattern(createDrumPattern(cmd.id, cmd.length, cmd.stepTicks))] }
     }
+    if (cmd.op === 'addDrumTrack') {
+      if (findTrack(s, cmd.id)) return no('a track with this id exists')
+      if (s.tracks.length >= MUSIC_CAPS.tracks) return no(`a project holds at most ${MUSIC_CAPS.tracks} tracks`)
+      return { ...s, tracks: [...s.tracks, { id: cmd.id, type: 'drum', name: cmd.name, gainDb: 0, pan: 0, mute: false, solo: false }] }
+    }
     const target = list.find((p) => p.id === cmd.patternId)
     if (!target) return no('no such drum pattern')
+    if (cmd.op === 'drumPatternToMidiClip') {
+      const track = findTrack(s, cmd.trackId)
+      if (!track || track.type !== 'drum') return no('choose a drum track for the clip')
+      if (s.midi?.clips.some((c) => c.id === cmd.clipId)) return no('a MIDI clip with this id exists')
+      const cycle = cmd.cycle ?? 0
+      const body = drumPatternMidiNotes(target, { seed: drumPlaybackSeed(s, target.id), cycle })
+      if (body.notes.length === 0) return no('the pattern has no hits to convert')
+      const clip = { id: cmd.clipId, trackId: cmd.trackId, startTick: cmd.startTick, lengthTicks: body.lengthTicks, notes: body.notes, events: [] }
+      return { ...s, midi: applyMidiCommand(s.midi, { op: 'putClip', clip }) }
+    }
     const next = cmd.op === 'addDrumRow' ? addDrumRow(target, cmd.row) : setDrumStep(target, cmd.rowId, cmd.index, cmd.patch)
     return { ...s, drumPatterns: list.map((p) => (p.id === cmd.patternId ? next : p)) }
   } catch (e) {
     return no((e as Error).message)
   }
+}
+
+/** DAW-D12b cp2: the seed a pattern plays with: project seed + pattern id (the same for conversion and playback). */
+export function drumPlaybackSeed(s: { drumSeed?: unknown }, patternId: string): string {
+  return `${typeof s.drumSeed === 'string' ? s.drumSeed : '0'}|${patternId}`
 }
 
 function run(s: MusicSection, cmd: MusicCommand): MusicSection | Refusal {
@@ -724,7 +754,9 @@ function run(s: MusicSection, cmd: MusicCommand): MusicSection | Refusal {
     }
     case 'addDrumPattern':
     case 'addDrumRow':
-    case 'setDrumStep': return runDrum(s, cmd)
+    case 'setDrumStep':
+    case 'addDrumTrack':
+    case 'drumPatternToMidiClip': return runDrum(s, cmd)
     case 'addTrack': {
       const type = cmd.type ?? 'audio'
       if (!(TRACK_TYPES as readonly string[]).includes(type)) return no(`unknown track type ${type}`)
