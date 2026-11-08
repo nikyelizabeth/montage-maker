@@ -580,6 +580,11 @@ h3:first-child {
 .mx-tools details { flex: 0 0 auto; }
 .mx-tools details[open] { flex: 1 1 100%; }
 .mixer.narrow .mx-tools { flex-direction: column; }
+/* UX-fidelity-music-h cp2: strip tools live behind one "⋯" menu so strips do not clip at the right edge. */
+.mx-menu { width: 100%; text-align: center; }
+.mx-menu-sum { cursor: pointer; font-size: var(--font-sm); line-height: 1; list-style: none; color: var(--muted, inherit); padding: 2px 0; }
+.mx-menu-sum::-webkit-details-marker { display: none; }
+.mx-menu[open] > .mx-menu-sum { color: var(--accent); }
 .mx-rows { margin: 0; width: 100%; font-size: var(--font-xs); }
 .mx-row { display: flex; justify-content: space-between; gap: 4px; padding: 1px 0; border-top: 1px solid var(--border); }
 .mx-row dt { color: var(--muted); }

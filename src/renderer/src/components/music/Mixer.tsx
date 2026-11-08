@@ -292,6 +292,8 @@ function StripName({ track, selected }: { track: MixTrack; selected: boolean }):
 
 function StripTools({ track, folded, pinIndex, setWhy }: { track: MixTrack; folded: boolean; pinIndex: number; setWhy: (w: string | null) => void }): React.JSX.Element {
   return (
+    <details className="mx-menu" data-testid="mixer-menu">
+    <summary className="mx-menu-sum" aria-label={`Strip menu of ${track.name}`} title="Details, style, note, hide and pin of this strip">⋯</summary>
     <div className="mx-tools" role="group" aria-label={`${track.name} strip tools`}>
       <button type="button" className="btn mx-fold" data-testid="mixer-fold" aria-expanded={!folded} aria-label={`${folded ? 'Show' : 'Hide'} details of ${track.name}`} title={folded ? 'Show style, routing and record input' : 'Fold style, routing and record input away'} onClick={() => toggleStripFolded(track.id)}>
         {folded ? '▸ Details' : '▾ Details'}
@@ -329,6 +331,7 @@ function StripTools({ track, folded, pinIndex, setWhy }: { track: MixTrack; fold
       <button type="button" className="btn mx-hide" data-testid="mixer-hide" aria-label={`Hide ${track.name} strip`} title="Hide this strip (the track keeps playing)" onClick={() => toggleStripHidden(track.id)}>Hide</button>
       <button type="button" className={`btn mx-pin${pinIndex >= 0 ? ' on' : ''}`} data-testid="mixer-pin" aria-pressed={pinIndex >= 0} aria-label={`Pin ${track.name} strip`} title={pinIndex >= 0 ? 'Pinned: stays at the left edge while the strips scroll. Click to unpin.' : 'Pin this strip at the left edge while the strips scroll (not saved)'} onClick={() => toggleStripPinned(track.id)}>{pinIndex >= 0 ? 'Pinned' : 'Pin'}</button>
     </div>
+    </details>
   )
 }
 

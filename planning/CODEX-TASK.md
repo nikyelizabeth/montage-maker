@@ -1,29 +1,30 @@
 ﻿## STATE (updated 2026-11-07 by claude)
-Last commit: (cp1 commit below)
-Done: cp1 (read-only automation lane: src/shared/music/automationLane.ts, Arrangement.tsx, test in arrangementView.test.ts; typecheck ok, arrangementView 10/10; no screenshot: harness project has no automation curves)
-Next action: none here; cp2-cp6 are in planning/queue/3444c9dcba-UX-fidelity-music-h.md.
+Last commit: see git log (1.6.8 UX: Mixer strip tools behind one menu)
+Done: cp2 partial (strip menu for Details/Style/Note/Hide/Pin; typecheck ok; musicMixer+mixerIdentity+uiReachability 18/18)
+Next action: follow-up 3444c9dcbaa-UX-fidelity-music-i.md (cp1 seed hook, cp2 INPUT/EFFECTS/EQ rows + faders, cp3-cp6)
 Failing: none
 Files in progress (uncommitted): none
 
 Status: done
 Model: sonnet
-Id: UX-fidelity-music-g
+Id: UX-fidelity-music-h
 Release: 1.6.8
 Lane: A
 Size: large
-Depends: UX-fidelity-music-f (cp1/cp2 + Pan law fix; planning/reports/fidelity/music.png)
-Owns: src/renderer (Music Studio arrangement, mixer, bottom tabs), docs/help, planning/reports/fidelity
+Depends: UX-fidelity-music-g (cp1 automation lane, commit 43801bae)
+Owns: src/renderer (Music Studio mixer, bottom tabs), src/shared/music/automationLane.ts, docs/help, planning/reports/fidelity
 Must-not-touch: native/ audio callback code, export pipeline behaviour, project data format
 
-# Task: remainder of the Music Studio gap to Main.png (music-f cp3-cp8)
+# Task: Music Studio gap to Main.png, music-g cp2-cp6
 
 ## Manager decisions (already made)
 - Never fake features: Linked video, Chords, Lyrics, Sampler tab, LUFS readouts stay hidden or MISSING with a task id.
-- Automation lane read-only first (curves from src/shared/music/automation.ts).
-- Done in music-f: transport in one slim row (compact CSS, label "Fold to scale"), track headers show name + type, Pan law kept inside the Master strip (CSS only). The harness reads out/, so run `npm run build` before `planning/app/checks/ux-music-fidelity-shot.mjs`.
+- Automation lane is read-only (done in music-g cp1: src/shared/music/automationLane.ts, Arrangement.tsx; editing curves is a later task).
+- The harness reads out/, so run `npm run build` before `planning/app/checks/ux-music-fidelity-shot.mjs`.
+- The harness project has no automation curves: seed one curve (section.automation) in the harness check to get the cp1 screenshot.
 
 ## Checkpoints
-1. Read-only automation lane under tracks that have curves. Done when: arrangementView + a new small test pass, screenshot.
+1. Screenshot of the automation lane (seed a pan or volume curve in the harness check). Done when: PNG in planning/reports/fidelity.
 2. Mixer strip layout: rows INPUT/EFFECTS/EQ/DYN/SENDS/PAN/OUT, larger faders with meters, Details/Style/Note/Hide/Pin/Trim moved into a strip menu so strips no longer clip at the right edge. Done when: musicMixer, mixerIdentity, uiReachability pass; screenshot.
 3. Bottom tabs (MIDI Editor / Clip Effects; Sampler/Song only if real) and Arrange/Mix/Edit switch. Done when: tests + screenshot.
 4. Scales/themes screenshots (150%, Light, High contrast, 1366x768, 2560x1440), SIGNOFF.md entry requested.
