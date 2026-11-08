@@ -54,9 +54,7 @@ export function HomePage({ name, hasLock, autoOpen, onOpen, onAutoOpen, addMode,
             </button>
           </li>
         </ul>
-        {hasLock ? (
-          <p className="login-choose">Your PIN or password is asked next.</p>
-        ) : (
+        {!hasLock && (
           <label className="check home-auto" title="Next time the app opens straight away, without this page. Change it in Settings → Profile….">
             <input type="checkbox" checked={autoOpen} onChange={(e) => onAutoOpen(e.target.checked)} />
             Open automatically next time

@@ -1839,6 +1839,9 @@ button.primary {
   overflow: auto;
   padding: 48px 16px 16px;
 }
+.lock-screen.login-screen.home-page {
+  grid-template-rows: auto 1fr;
+}
 .login-watermark {
   position: absolute;
   inset: 0;
