@@ -1,34 +1,23 @@
-﻿## STATE (updated 2026-11-08 by claude)
-Last commit: (this commit) FIX dialog order and About text
-Done: checkpoints 1-3
-Next action: none, task done
-Failing: none
-Files in progress (uncommitted): none
-
-# Task
+﻿# Task
 
 Status: done
 Model: sonnet
-Id: FIX-dialog-order-and-about-text
+Id: REVIEW-1.6.8c
 Release: 1.6.8
 Lane: A
-Size: small
-Depends: FIX-shared-dialog-fidelity-evidence2
-Owns: src/renderer/src/components/UnsavedDialog.tsx (or wherever "Save changes to <name>?" lives), the About and updates dialog component, src/renderer/src/ui/Dialog.tsx footer ordering only, tests for these
-Must-not-touch: focus-trap/Escape/Tab logic in Dialog.tsx, danger-dialog non-dismissible rule, update/download/checksum logic, src/main
+Size: medium
+Depends: REVIEW-1.6.8b (CP1, CP2, CP3, CP5 done), FIX-shared-dialog-fidelity
+Owns: planning/reports, docs/FLAKY.md, src (small fixes only)
+Must-not-touch: planning/SIGNOFF files, runner scripts
 
 # Goal
-Manager compared planning/reports/fidelity/dialogs-discard-mirage.png and dialogs-about-mirage.png with DialogsV1.png (09:31 PT). The shared pattern (accent top line, icon badge + title, Ã—, footer strip) now matches. Remaining gaps:
-
-1. Button order: DialogsV1 puts the PRIMARY action right-most (Cancel Â· Keep editing Â· Discard; Cancel Â· Create; Cancel Â· Install). The "Save changes to â€¦?" dialog shows Save Â· Don't save Â· Cancel (primary left-most). Make it Cancel Â· Don't save Â· Save with Save right-most. Check every Dialog footer caller (Grep `<Dialog` / footer props) and make the primary right-most everywhere; if the order is set by the shared footer, fix it there once.
-2. Initial focus: the board text says "focus starts on the safest button". Ensure the unsaved-changes dialog opens with focus on Cancel (not Save), and danger dialogs on Cancel. Keep the existing a11y tests passing; add one for this.
-3. About and updates: two long explanation paragraphs (code-signing note and the "Checks read the public release pageâ€¦" paragraph) sit inline. Owner rule: help text stays out of the way. Move both behind the dialog's details slot or a "?" popover ("How updates are checked"), keeping the text unchanged and reachable by keyboard and screen reader. Version/Build/Channel/Last check rows, the buttons, the auto-check checkbox and the Licences disclosure stay visible.
-
-Reading rule: Grep plus offset/limit; never Read styles.css or TimelineView.tsx whole.
+Finish REVIEW-1.6.8: the parts REVIEW-1.6.8b did not reach (see planning/reports/REVIEW-1.6.8b.md).
 
 ## Checkpoints
-1. Changes 1-3 with tests. `npm run typecheck`, targeted tests.
-2. Re-run `node planning/app/checks/ux-dialog-fidelity-shots.mjs` (foreground) and re-compose the 9 side-by-sides with `npm run fidelity:compose` (same names). `git add -f` them.
-3. `npm test`, `npm run build`; commit; report planning/reports/FIX-dialog-order-and-about-text.md.
+1. `npm run qa:ui` (full, default mode) hung in 1.6.8b: it wrote 169 screenshots in the first minute, then printed "harness running N s, 169 screenshots so far" for 10+ minutes with no results.json (it deletes planning/app/shots/qa-ui/results.json at start). First find where it stalls (scripts/qa-ui/run.mjs, harness log), fix or run the narrower `npm run qa:ui -- pr` form that finished in UX-qa-ui-pr-baselines (725 pass, 0 fail). Done when two foreground runs show 0 visual fail, or the flake is recorded in docs/FLAKY.md. Run in the foreground with a timeout; never leave it in the background. After each run restore tracked qa-ui PNGs you did not mean to change (they are overwritten in place).
+2. senior-engineer once for the MIDI input / lock-screen IPC surface (brief: MidiPortInput.h, src/main/index.ts:1313,1321; earlier reads found nothing). Then qa-engineer once at the end. Never in parallel.
+3. Full `npm test` and `npm run build`; then set REVIEW-1.6.8 done in the report.
 
-Done when the three gaps are closed with new side-by-sides committed.
+## Manager decisions already made
+- Dialog fidelity highs D1-D4 are queued as 3445e; they do not block the review's other checkpoints.
+- Protected-writer audit and native RT audit are finished (no findings); do not redo them.
