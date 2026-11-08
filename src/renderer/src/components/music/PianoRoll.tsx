@@ -15,12 +15,14 @@ import { InstrumentFreeze } from './InstrumentFreeze'
 import { NoteTransformPanel } from './NoteTransformPanel'
 import { ScalePadPanel, type ScaleLock } from './ScalePadPanel'
 import { trackSlotVar } from '../../../../shared/timelineVisuals'
-import { scaleLockPitch, scaleStepDelta, snapPitchDelta } from '../../../../shared/music/scales'
+import { SCALES, scaleLockPitch, scaleStepDelta, snapPitchDelta } from '../../../../shared/music/scales'
+import { auditionKey, isBlackPitch, keyLabel, noteName, outOfScale, type AuditionSink } from '../../../../shared/music/pianoKeys'
 
 const KEY_W = 44, STEP = 120, ROW = 20, PAGE = 32, VEL_H = 64
 const NOTE_NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B']
-const isBlackKey = (p: number): boolean => [1, 3, 6, 8, 10].includes(p % 12)
-const keyLabel = (p: number): string => (p % 12 === 0 ? `C${Math.floor(p / 12) - 1}` : String(p))
+const isBlackKey = isBlackPitch
+/** No live single-note path exists in the audio service yet, so key audition only lights the key. */
+const auditionSink: AuditionSink | null = null
 const uid = (): string => crypto.randomUUID()
 interface Drag { x: number; y: number; clip: MidiClip; ids: readonly string[]; serial: number; resize: boolean; ticks: number; pitches: number; pitch: number }
 /** Docked editor follows the existing arrangement/Inspector host; no independent windows or clocks. */
@@ -29,7 +31,8 @@ export function PianoRoll({ section, onContext }: { section: MusicSection; onCon
   const sel = useMusicSelection(), clips = section.midi?.clips ?? []
   const [clipId, setClipId] = useState(''), [zoom, setZoom] = useState(4), [scroll, setScroll] = useState({ x: 0, y: 60 * ROW }), [size, setSize] = useState({ w: 800, h: 260 })
   const [page, setPage] = useState(0), [problem, setProblem] = useState(''), [preview, setPreview] = useState<MidiClip | null>(null)
-  const [lock, setLock] = useState<ScaleLock | null>(null)
+  const [lock, setLock] = useState<ScaleLock | null>(null), [held, setHeld] = useState<number | null>(null)
+  const release = (): void => setHeld(h => { if (h !== null) auditionKey(auditionSink, h, false); return null })
   const [velDrag, setVelDrag] = useState<{ id: string; v: number } | null>(null)
   const scroller = useRef<HTMLDivElement>(null), drag = useRef<Drag | null>(null)
   const anchor = useRef<string | null>(null)
@@ -42,6 +45,7 @@ export function PianoRoll({ section, onContext }: { section: MusicSection; onCon
   const contextText = clip ? `${clipTrack?.name ?? 'MIDI'} · clip ${clips.indexOf(clip) + 1} · scale lock ${lock ? `${NOTE_NAMES[lock.root % 12]} ${lock.scale}` : 'off'}` : ''
   useEffect(() => { onContext?.(contextText) }, [contextText, onContext])
   const existing = new Set(clip?.notes.map(n => n.id)), selected = new Set(sel.midi?.clipId === clip?.id ? sel.midi?.noteIds : [])
+  const litPitches = new Set(clip?.notes.filter(n => selected.has(n.id)).map(n => n.pitch))
   const ids = clip && sel.midi?.clipId === clip.id ? sel.midi.noteIds.filter(id => existing.has(id)) : []
   const view: PianoViewport = { tick: scroll.x * zoom, ticksPerPixel: zoom, topPitch: 127 - Math.floor(scroll.y / ROW), rowHeight: ROW, width: size.w, height: size.h + ROW }
   useEffect(() => onDocumentBoundary(() => { drag.current = null; anchor.current = null; setPreview(null); setClipId(''); setPage(0); setProblem(''); setSelectedTrack(null) }), [])
@@ -167,7 +171,8 @@ export function PianoRoll({ section, onContext }: { section: MusicSection; onCon
         onScroll={e => setScroll({ x: e.currentTarget.scrollLeft, y: e.currentTarget.scrollTop })}>
         <div className="piano-plane" style={{ width: Math.max(size.w, clip.lengthTicks / zoom + KEY_W), height: 128 * ROW }}
           onDoubleClick={e => { if (e.target !== e.currentTarget) return; const box = e.currentTarget.getBoundingClientRect(); const at = pianoPoint(e.clientX - box.left - KEY_W,e.clientY - box.top, { ...view, tick: 0, topPitch: 127 }, STEP); if (at.tick < clip.lengthTicks) add(at.tick, at.pitch) }}>
-          {Array.from({ length: Math.ceil(size.h / ROW) + 2 }, (_, i) => 127 - Math.floor(scroll.y / ROW) - i).filter(p => p >= 0 && p <= 127).map(p => <div className={`piano-row${isBlackKey(p) ? ' black' : ''}`} key={p} data-pitch={p} style={{ top: (127 - p) * ROW, height: ROW }}><span className={`piano-key${isBlackKey(p) ? ' black' : ''}`}>{keyLabel(p)}</span></div>)}
+          {Array.from({ length: Math.ceil(size.h / ROW) + 2 }, (_, i) => 127 - Math.floor(scroll.y / ROW) - i).filter(p => p >= 0 && p <= 127).map(p => <div className={`piano-row${isBlackKey(p) ? ' black' : ''}`} key={p} data-pitch={p} style={{ top: (127 - p) * ROW, height: ROW }}><span className={`piano-key${isBlackKey(p) ? ' black' : ''}${p % 12 === 0 ? ' c' : ''}${held === p ? ' held' : ''}${litPitches.has(p) ? ' lit' : ''}${lock && outOfScale(p, lock.root, SCALES[lock.scale]) ? ' dim' : ''}`} data-testid="piano-key" data-pitch={p} title={noteName(p)} role="button" aria-label={`Play ${noteName(p)}`}
+            onPointerDown={e => { e.preventDefault(); e.currentTarget.setPointerCapture?.(e.pointerId); auditionKey(auditionSink, p, true); setHeld(p) }} onPointerUp={release} onPointerCancel={release}>{keyLabel(p)}</span></div>)}
           {visible.map(n => <button key={n.id} className={`piano-note${selected.has(n.id) ? ' selected' : ''}`} data-testid="piano-note" data-note-id={n.id} aria-pressed={selected.has(n.id)} aria-label={`Pitch ${n.pitch}, tick ${n.tick}, duration ${n.duration}, velocity ${n.velocity}`} title={`Pitch ${n.pitch} · tick ${n.tick} · velocity ${n.velocity}`}
             style={{ insetInlineStart: n.tick / zoom + KEY_W, top: (127 - n.pitch) * ROW, width: Math.max(7, n.duration / zoom), height: ROW - 2, ['--note-tint' as string]: noteTint }}
             onPointerDown={e => pointerDown(e, n.id)} onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={cancelDrag} onLostPointerCapture={cancelDrag}

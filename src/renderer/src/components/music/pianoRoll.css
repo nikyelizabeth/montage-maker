@@ -14,6 +14,11 @@
 .piano-row.black { background: color-mix(in srgb, var(--bg) 55%, transparent); }
 .piano-key { position: sticky; z-index: 2; display: block; box-sizing: border-box; inline-size: 44px; block-size: 100%; padding-inline-end: 4px; inset-inline-start: 0; text-align: end; line-height: 19px; border-inline-end: 1px solid var(--border); background: var(--text); color: var(--bg); font-size: var(--font-xs); pointer-events: none; }
 .piano-key.black { inline-size: 28px; background: var(--bg); color: var(--muted); border-inline-end: 0; box-shadow: 16px 0 0 0 var(--text); }
+.piano-key { pointer-events: auto; cursor: pointer; touch-action: none; user-select: none; }
+.piano-key.c { font-weight: 700; }
+.piano-key.lit, .piano-key.held { background: var(--accent); color: var(--bg); }
+.piano-key.black.lit, .piano-key.black.held { background: var(--accent); box-shadow: 16px 0 0 0 var(--text); }
+.piano-key.dim { opacity: 0.45; }
 .piano-note { position: absolute; padding: 0; overflow: hidden; border: 1px solid var(--note-tint, var(--accent)); background: color-mix(in srgb, var(--note-tint, var(--accent)) 70%, var(--panel)); color: var(--text); cursor: move; touch-action: none; font-size: var(--font-xs); }
 .piano-note.selected { outline: 2px solid var(--text); outline-offset: -2px; background: var(--note-tint, var(--accent)); }
 .piano-context { color: var(--muted); font-size: var(--font-sm); white-space: nowrap; }
