@@ -1,4 +1,5 @@
 # Codex work log (reviewed by Claude on return)
+2026-11-08 | UX-music-bottom-editor-fit | Agent: Claude | see git log | done | Lower panel fills remaining height, velocity lane visible at 1440x900; 14 targeted tests pass, build ok.
 2026-11-08 | UX-music-bottom-editor-shot | Agent: Claude | see git log | partial | Piano toolbar collapsed into More, shot with notes/keys; 14 targeted tests pass, build ok; velocity lane clipped -> 3444d7c.
 2026-11-08 | UX-music-mixer-dock | Agent: Claude | see git log | partial | 44 px docked strips, menu for tools, name chip; targeted tests + build ok, one token-coverage failure fixed; Master strip not visible -> 3444d5a.
 2026-11-08 | UX-music-arrangement-tracks-finish | Agent: Claude | see git log | done | Fidelity fixture seeds clips + MIDI, music.png recomposed, gate ticked; npm test 2863 pass 0 fail, build ok; meter/FX hidden (no backing state).

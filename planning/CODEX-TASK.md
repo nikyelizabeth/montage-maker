@@ -1,7 +1,7 @@
-﻿## STATE (updated 2026-11-08 by Claude)
-Last commit: see git log (UX-music-bottom-editor-shot)
-Done: cp1 shot, cp2 toolbar collapsed into More (uiReachability pass), cp3 gate line (partial)
-Next action: follow-up 3444d7c-UX-music-bottom-editor-fit (velocity lane clipped, recompose music.png)
+﻿## STATE (updated 2026-11-08T01:50 by Claude)
+Last commit: see git log (UX-music-bottom-editor-fit)
+Done: cp1 layout fit, cp2 music.png + gate
+Next action: none, task done
 Failing: none
 Files in progress (uncommitted): none
 
@@ -9,22 +9,21 @@ Files in progress (uncommitted): none
 
 Status: done
 Model: sonnet
-Id: UX-music-bottom-editor-shot
+Id: UX-music-bottom-editor-fit
 Release: 1.6.8
 Lane: A
 Size: small
-Depends: 3444d7-UX-music-bottom-editor
-Owns: Music Studio components (PianoRoll, LowerPanel, pianoRoll.css) + planning/reports/fidelity/music.png + planning/roadmap/FIDELITY-GATE.md
+Depends: UX-music-bottom-editor-shot
+Owns: Music Studio layout (LowerPanel, styles.css .lower-body / music edit view region), planning/reports/fidelity/music.png, planning/roadmap/FIDELITY-GATE.md
 Must-not-touch: native/ audio callback code, export pipeline, project data format
 
 ## Why
-UX-music-bottom-editor code landed in commit 9ee8163f (tab labels MIDI Editor / Drum Rack / Clip / Song, piano keys column, track-colour notes, context line "<track> Â· clip n Â· scale lock <key>"). Typecheck ok, full npm test 2863 pass 0 fail, build ok. Not yet done: the visual evidence and any fix it shows.
+UX-music-bottom-editor-shot: at 1440x900 in Music > Edit the lower panel body (`--lower-h`, default 280 px, `.lower-body` overflow auto) is taller than the visible area and the arrangement keeps its height, so the piano grid shows ~5 rows and the velocity lane is clipped under the status bar (reports/fidelity/music-bottom-editor.png). The piano toolbar is already one row (More menu, commit in this task).
 
 ## Checkpoints
-1. Harness shot of Music > Edit at 1440x900 via `planning/hw.ps1 check ...` (isolated MM_DATA). Done when the PNG shows the new tab bar, piano keys, coloured notes and velocity lane, and the context text on the right of the tab bar.
-2. Fix any visible gap versus Main.png (the long piano toolbar row should collapse into the shared More menu if it dominates). Done when uiReachability still passes (`node --import ./test/ts-hooks.mjs --test test/uiReachability.test.ts`).
-3. Recompose planning/reports/fidelity/music.png (app left, board right), tick the region in planning/roadmap/FIDELITY-GATE.md, `git add -f` planning files.
+1. Make the Edit view give the lower panel the remaining height (arrangement shrinks, lower body fills the rest, never taller than the work area). Done when `ux-music-bottom-editor-shot.mjs` shows the velocity lane and several notes without scrolling at 1440x900 and 1366x768.
+2. Recompose planning/reports/fidelity/music.png (app left, board right), tick the region in FIDELITY-GATE.md, `git add -f`. Done when uiReachability + lowerPanel tests pass.
 
 ## Manager decisions
-- "Clip Effects" and "Sampler" are not tabs (no backing feature as a tab; Sampler is a control in the piano toolbar): not faked, listed MISSING.
-- Notes use the track colour (track.color or the --track-N slot of the track index).
+- Notes use the track colour; Clip Effects/Sampler are not tabs (MISSING, not faked).
+- Piano tools live under the in-panel More disclosure (`piano-more`), nothing removed.
