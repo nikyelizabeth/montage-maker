@@ -1,13 +1,14 @@
 ﻿## STATE (updated 2026-11-07 by Claude)
 Last commit: (this commit) 1.6.8 UX: Login/lock rebuilt per Login.png (CP1)
 Done: CP1 (LockScreen + HomePage chooser share login-* layout: stacked lockup, profile card, unlock card w/ PIN/password field, footer w/ version/theme, watermark). MISSING: other profile cards (Studio/Guest) and "+ Add profile" only when addMode allows - multi-profile list not built; "Open a Private Browsing window" on lock screen omitted - Browser is locked by design while app locked (needs owner security decision, not faked); "Forgot PIN?" omitted (no reset flow; "Sign in a different way" covers backups).
-Next action: CP2 - rebuild SetupWizard (src/renderer/src/components/SetupWizard.tsx, mounted at App.tsx ~2303) as full-screen 6-step flow per planning/designs/concept/Onboarding.png; keep every existing option (folders, performance, outputs, interface, summary) in steps or Advanced expanders; Skip always visible. Then CP3 evidence (side-by-sides, Light/High-contrast, sizes), full npm test + build.
+CP2 part 1 done: SetupWizard is a full-screen flow (no modal) with logo hero on step 1 and Skip always in the header; inner steps are still the old 7.
+Next action: queue/3444bbbbc-UX-fidelity-onboarding-6-steps.md carries the 6-step restructure and the evidence (rest of CP2, CP3). This task is closed as partial.
 Failing: none (typecheck ok; test/a11yKeyboard.test.tsx 7/7)
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
 Model: sonnet
 Id: UX-login-onboarding-fidelity-rebuild
 Release: 1.6.8

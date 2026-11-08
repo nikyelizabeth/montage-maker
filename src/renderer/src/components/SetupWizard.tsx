@@ -29,6 +29,8 @@ import { TOOLTIP_DELAYS } from '../../../shared/help'
 import { errText, ProtectSetupDialog } from './ProtectionDialogs'
 import { SecurityDialog } from './SecurityDialog'
 import { Dialog } from '../ui/Dialog'
+import { BrandLockup, BrandMark } from './BrandMark'
+import { LoginWatermark } from './LoginParts'
 import { Button } from '../ui'
 import { ResolutionPicker } from './ResolutionPicker'
 import { formatBytes } from './StorageDialog'
@@ -374,16 +376,41 @@ export function SetupWizard({ settings, security, onPatch, onClose, onNotice, on
 
   return (
     <>
-      <Dialog
-        title={phase === 'done' ? 'Setup finished' : 'Set up Montage Mirage'}
-        size="L"
-        onClose={() => {
-          if (phase === 'edit' && !security2) later()
+      <div
+        className="onb-screen"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="onb-title"
+        onKeyDown={(e) => {
+          if (e.key === 'Escape' && phase === 'edit' && !security2) later()
         }}
-        actions={wizardActions}
       >
+        <LoginWatermark />
+        <header className="onb-head">
+          <span className="onb-brand" aria-hidden="true">
+            <BrandMark size={28} />
+          </span>
+          <h1 id="onb-title" className="onb-title">
+            {phase === 'done' ? 'Setup finished' : 'Set up Montage Mirage'}
+          </h1>
+          <span className="spacer" />
+          {phase !== 'done' && (
+            <button className="link onb-skip" disabled={phase !== 'edit'} title="Closes setup and discards these choices; nothing is changed. Setup stays in Settings → Setup…." onClick={skip}>
+              Skip
+            </button>
+          )}
+        </header>
+        <div className="onb-card">
+        {phase !== 'done' && step === 0 && (
+          <div className="onb-hero">
+            <div className="onb-hero-brand" role="img" aria-label="Montage Mirage">
+              <BrandLockup size={72} variant="stacked" />
+            </div>
+            <p className="onb-tagline">Video, music, live, image and documents in one project.</p>
+          </div>
+        )}
         {phase !== 'done' && (
-          <ol className="setup-steps" aria-label="Steps">
+          <ol className="setup-steps onb-dots" aria-label="Steps">
             {SETUP_STEPS.map((s, i) => (
               <li key={s.id} className={i === step ? 'active' : i < step ? 'past' : ''} aria-current={i === step ? 'step' : undefined}>
                 <button
@@ -790,8 +817,9 @@ export function SetupWizard({ settings, security, onPatch, onClose, onNotice, on
           )}
           {error && <p className="warn">{error}</p>}
         </div>
-
-      </Dialog>
+        <div className="onb-actions">{wizardActions}</div>
+        </div>
+      </div>
       {security2 && (
         <SecurityDialog
           state={security}

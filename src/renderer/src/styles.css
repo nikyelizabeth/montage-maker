@@ -5872,6 +5872,75 @@ button.lib-place.locked:not(:disabled) {
   display: flex;
   flex-direction: column;
 }
+/* First-run onboarding: full-screen flow (Onboarding.png), not a modal over Home */
+.onb-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  padding: 24px 16px;
+  overflow: auto;
+  background: radial-gradient(circle at 50% 30%, color-mix(in srgb, var(--accent) 14%, var(--bg)), var(--bg) 70%);
+}
+.onb-head {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: min(860px, 100%);
+}
+.onb-skip {
+  margin: 0 0 0 auto;
+}
+.onb-title {
+  margin: 0;
+  font-size: var(--font-xl);
+}
+.onb-card {
+  position: relative;
+  width: min(860px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 20px 24px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+}
+.onb-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+}
+.onb-hero .brand-lockup-stacked { gap: 14px; }
+.onb-hero .brand-wordmark-stacked {
+  flex-direction: column;
+  align-items: center;
+  gap: 0.2em;
+  font-size: 32px; /* design-check-allow: intentional non-token size (icon/badge/hero text) */
+  letter-spacing: 0.3em;
+  margin-right: -0.3em;
+}
+.onb-tagline {
+  margin: 0;
+  color: var(--muted);
+}
+.onb-dots {
+  justify-content: center;
+}
+.onb-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.onb-actions .spacer {
+  flex: 1;
+}
 .setup-body {
   overflow-y: auto;
   min-height: 240px;
