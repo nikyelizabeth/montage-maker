@@ -614,6 +614,9 @@ h3:first-child {
 .arr-loop { position: absolute; top: 0; bottom: 0; background: var(--accent-2); opacity: 0.25; pointer-events: none; }
 .arr-loop[data-enabled='true'] { opacity: 0.45; }
 .arr-lane { position: relative; flex: none; }
+.arr-track-db { flex: none; color: var(--muted); font-size: var(--font-xs); font-variant-numeric: tabular-nums; }
+.music-lane[data-compact='true'] .arr-track-db { display: none; }
+.arr-clip { border-color: var(--clip-tint, var(--accent-2)); background: color-mix(in srgb, var(--clip-tint, var(--accent-2)) 28%, transparent); }
 .arr-clip { top: 3px; bottom: 3px; cursor: grab; touch-action: none; user-select: none; }
 .arr-clip::before, .arr-clip::after { content: ''; position: absolute; top: 0; bottom: 0; width: 6px; cursor: ew-resize; z-index: 1; }
 .arr-clip::before { left: 0; }

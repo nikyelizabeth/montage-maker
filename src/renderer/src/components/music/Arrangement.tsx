@@ -441,6 +441,7 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
                   <button type="button" data-testid="arr-solo" aria-pressed={t.solo} aria-label={`Solo ${t.name}`} title="Solo" onClick={() => musicCommand({ op: 'setTrack', id: t.id, solo: !t.solo })}>
                     S
                   </button></>}
+                  <span className="arr-track-db" data-testid="arr-track-db" title={`${t.name} fader`}>{t.gainDb > 0 ? '+' : ''}{t.gainDb.toFixed(1)} dB</span>
                   <button type="button" data-testid="arr-track-height" aria-label={`Height of ${t.name}: ${laneHs[ti]} pixels. Click for the next size`} title="Track height (compact / normal / expanded)" onClick={() => editHeights(setTrackPreset(heights, t.id, nextPreset(laneHs[ti])))}>
                     ↕
                   </button>
@@ -480,7 +481,7 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
                         data-selected={selected.includes(c.id)}
                         data-start={g.start}
                         data-length={g.length}
-                        style={{ left: sampleToPx(g.start, sr, pps), width: Math.max(2, sampleToPx(g.length, sr, pps)) }}
+                        style={{ left: sampleToPx(g.start, sr, pps), width: Math.max(2, sampleToPx(g.length, sr, pps)), ['--clip-tint' as string]: t.color ?? `var(${trackSlotVar(ti)})` }}
                         title={src?.name ?? 'Missing audio'}
                         onPointerDown={(e) => onClipDown(e, c, ti)}
                         onDoubleClick={() => window.dispatchEvent(new CustomEvent(OPEN_LOWER_EVENT, { detail: 'audio' }))}

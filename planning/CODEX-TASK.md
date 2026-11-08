@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-07 by claude)
-Last commit: (this commit) 1.6.8 UX: Music transport master meter bridge (UX-fidelity-music-b cp1 partial)
-Done: cp1 meter bridge (real outputPeak from onMeters, hold, dB readout)
-Next action: cp1 remainder (overview strip; loudness readout stays MISSING: engine sends no LUFS), then cp2 arrangement visuals in Arrangement.tsx/ArrangementLanes.tsx.
+Last commit: (this commit) 1.6.8 UX: Music arrangement clip tint + track dB readout (UX-fidelity-music-b cp2 partial)
+Done: cp1 meter bridge; cp2 partial (clips tinted by track colour, per-track dB in header; real waveforms already existed)
+Next action: cp2 remainder (record-arm and per-track meter MISSING: no model field / per-track peaks; automation lane under track), then cp3-5. Overview strip and LUFS still MISSING.
 Failing: none
 Files in progress (uncommitted): none
 
