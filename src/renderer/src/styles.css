@@ -632,6 +632,10 @@ h3:first-child {
 .arr-head button.arr-arm[aria-pressed='true'] { background: var(--danger, #e5484d); color: #fff; }
 .arr-track-name { flex: 1 1 64px; min-width: 48px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .arr-head-corner { color: var(--muted); font-variant-numeric: tabular-nums; }
+.arr-auto-row { background: var(--panel-2, transparent); }
+.arr-auto-label { color: var(--muted); font-size: var(--font-xs); padding-left: 10px; }
+.arr-auto-svg { flex: none; display: block; }
+.arr-auto-line { fill: none; stroke: var(--accent); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
 .arr-ruler { position: relative; flex: none; cursor: pointer; background: var(--panel-2, transparent); }
 .arr-mark { position: absolute; top: 0; bottom: 0; border-left: 1px solid var(--border); font-size: var(--font-xs); color: var(--muted); padding-left: 3px; pointer-events: none; }
 .arr-mark.major { border-left-color: var(--muted); }

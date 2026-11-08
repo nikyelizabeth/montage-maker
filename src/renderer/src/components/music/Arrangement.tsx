@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
+import { curvesForTrack, laneLine, propLabel } from '../../../../shared/music/automationLane'
 import type { MusicClip, MusicSection } from '../../../../shared/music/model'
 import { trackIconGlyph } from '../../../../shared/musicUi'
 import { TempoMap } from '../../../../shared/music/timebase'
@@ -31,6 +32,8 @@ import { heightOf, isCompact, laneAtHeights, nextPreset, PRESETS, pruneHeights, 
  * the Music workspace only. Zoom and scroll are the arrangement's own, independent from the video timeline.
  */
 const HEADER_W = 176
+/** Height of a read-only automation lane under its track (UX-fidelity-music-g cp1). */
+const AUTO_H = 40
 
 interface Drag {
   id: string
@@ -277,7 +280,7 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
     if (!d.moved && Math.abs(dx) < 3 && d.mode !== 'move') return
     d.moved = true
     const lanes = e.currentTarget.closest('.arr-lanes')?.getBoundingClientRect()
-    const lane = d.mode === 'move' && lanes ? laneAtHeights(e.clientY - lanes.top, laneHs) : d.trackIndex
+    const lane = d.mode === 'move' && lanes ? laneAtHeights(e.clientY - lanes.top, laneHs.map((h, i) => h + curvesForTrack(section.automation, section.tracks[i]?.id ?? '').length * AUTO_H)) : d.trackIndex
     const g = m ? dragClip(d.mode, d.origin, (dx / pps) * sr, { grid, map: m, sourceSamples: d.sourceSamples, edges: d.edges, radius: pxToSample(EDGE_PX, sr, pps) }) : d.origin
     const next = { id: d.id, trackIndex: lane, ...g }
     previewRef.current = next // read on release, which can arrive before the next render
@@ -450,7 +453,8 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
           </div>
           <div className="arr-lanes" data-testid="arrangement-lanes">
             {section.tracks.map((t, ti) => (
-              <div key={t.id} className="arr-row music-lane" data-testid="music-lane" style={{ height: laneHs[ti] }} data-height={laneHs[ti]} data-compact={isCompact(laneHs[ti])}>
+              <Fragment key={t.id}>
+              <div className="arr-row music-lane" data-testid="music-lane" style={{ height: laneHs[ti] }} data-height={laneHs[ti]} data-compact={isCompact(laneHs[ti])}>
                 <div className="arr-head" style={{ width: HEADER_W }} data-testid="arr-header">
                   <button type="button" className={`arr-track-name${selectedTrack === t.id ? ' selected' : ''}`} data-testid="arr-track-select" aria-pressed={selectedTrack === t.id} style={{ borderLeft: `${TRACK_BAND_W}px solid ${t.color ?? `var(${trackSlotVar(ti)})`}` }} title={`${t.name} (select to inspect)`} onClick={() => setSelectedTrack(selectedTrack === t.id ? null : t.id)}>
                     {trackIconGlyph(t.icon) ? `${trackIconGlyph(t.icon)} ` : ''}{t.name}<span className="arr-track-type" data-testid="arr-track-type">{t.type}</span>
@@ -532,6 +536,17 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
                   })}
                 </div>
               </div>
+              {curvesForTrack(section.automation, t.id).map((c) => (
+                <div key={c.id} className="arr-row arr-auto-row" data-testid="arr-automation-lane" data-prop={c.prop} style={{ height: AUTO_H }}>
+                  <div className="arr-head" style={{ width: HEADER_W }}>
+                    <span className="arr-auto-label" title={`${t.name}: ${propLabel(c.prop)} automation (read-only)`}>{propLabel(c.prop)}</span>
+                  </div>
+                  <svg className="arr-auto-svg" width={width} height={AUTO_H} aria-label={`${propLabel(c.prop)} automation of ${t.name}, read only`} role="img">
+                    <polyline className="arr-auto-line" data-testid="arr-automation-line" points={laneLine(c, sr, pps, width, AUTO_H, map ?? undefined).map((q) => `${q.x.toFixed(1)},${q.y.toFixed(1)}`).join(' ')} />
+                  </svg>
+                </div>
+              ))}
+              </Fragment>
             ))}
           </div>
           {/* the playhead spans the ruler and every lane; its position is the only thing that changes at 60 Hz */}
