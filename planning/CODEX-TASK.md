@@ -1,7 +1,8 @@
 ﻿## STATE (updated 2026-11-07 by claude)
 Last commit: 14d2162b 1.6.8 AUDIO: per-rate synth cutoff clamp (0.45 x rate) for offline renders (CP2 native commit follows)
-Done: CP1 (4a2649be); CP2 TS part (14d2162b); CP2 native part (test/native/audioHighRateNative.test.ts: exact-length WAV render at 176.4/192k, header rate, 440 Hz tone parity vs 48k, RT capture = offline hash, recording exact frames + bit-exact; test:native 56/56, typecheck clean)
-Next action: CP3 (midiRecordingStore validation + take placement tests at 192000), then CP4-CP6.
+Done: CP4 engine part (src/shared/srcQuality.ts, decodeArgs/DecodeOptions.quality, PumpOptions.srcQuality default 'highest' = unchanged behaviour; srcQuality 2/2 measured: highest ripple <0.0001 dB at 18k, fast -0.68 dB at 18k; alias 30k->18k -102.6 dB highest vs -98.8 fast; audioProtected/audioPump green; commit follows). CP4 REMAINING: user-facing setting (settings store + UI select, fast for live preview / highest for export-bounce-freeze, wired to AudioPump srcQuality) -- do with CP5. CP3 (midiRecording 13/13 + midiRecordingStore 12/12 incl. new 192k/176.4k tests, typecheck clean; commit follows); CP1 (4a2649be); CP2 TS part (14d2162b); CP2 native part (test/native/audioHighRateNative.test.ts: exact-length WAV render at 176.4/192k, header rate, 440 Hz tone parity vs 48k, RT capture = offline hash, recording exact frames + bit-exact; test:native 56/56, typecheck clean)
+Update 2026-11-07: CP4 user setting DONE (audio:srcQuality:get/set IPC, 'audiosrcquality' app file, getLiveSrcQuality feeds ClipPump, Select in AudioDeviceSetup) and CP5 UI hint DONE (176.4/192 kHz note). typecheck clean; audioPump+srcQuality 16/16.
+Next action: CP5 remainder: one 192 kHz bench (~4x 48 kHz cost) for the report; then CP6 (help page, report planning/reports/AUDIO-high-sample-rates.md, full npm test + build).
 Failing: none
 Files in progress (uncommitted): none of mine (planning/CODEX-LOG.md, CODEX-TASK.md, queue deletions, Testing/ were dirty on entry)
 

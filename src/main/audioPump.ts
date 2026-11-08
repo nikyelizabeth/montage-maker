@@ -35,7 +35,7 @@ export interface PumpOptions {
   chunkFrames?: number
   decode?: typeof decodeToStereo
   /** Resampler quality for sources whose rate differs from the project's (ME-6). Default 'highest'. */
-  srcQuality?: SrcQuality
+  srcQuality?: SrcQuality | (() => SrcQuality | undefined)
 }
 
 export type LoadResult = { ok: true; frames: number } | { ok: false; error: string }
@@ -119,7 +119,7 @@ export class ClipPump {
       const a = await this.service.request({ type: 'loadClip', handle: spec.handle, sampleRate: spec.sampleRate, frames: spec.frames + ANNOUNCE_MARGIN })
       if (!a.ok) return { ok: false, error: a.error }
       const input = await spec.input()
-      gen = this.decode({ bin: this.o.bin, input, sampleRate: spec.sampleRate, sourceChannels: spec.sourceChannels, chunkFrames: this.o.chunkFrames, signal: ac.signal, quality: this.o.srcQuality })
+      gen = this.decode({ bin: this.o.bin, input, sampleRate: spec.sampleRate, sourceChannels: spec.sourceChannels, chunkFrames: this.o.chunkFrames, signal: ac.signal, quality: typeof this.o.srcQuality === 'function' ? this.o.srcQuality() : this.o.srcQuality })
       let total = 0
       for (;;) {
         const n = await gen.next()

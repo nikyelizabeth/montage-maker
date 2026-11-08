@@ -26,6 +26,7 @@ import {
   type DeviceList,
   type DeviceState
 } from '../../../../shared/audioDevices'
+import { DEFAULT_SRC_QUALITY, isSrcQuality, type SrcQuality } from '../../../../shared/srcQuality'
 import { LevelMeter } from './Strip'
 import { MidiInputsSetup } from './MidiInputsSetup'
 import { MidiOutputsSetup } from './MidiOutputsSetup'
@@ -76,7 +77,26 @@ export function AudioDeviceSetup(p: { testHooks?: boolean }): React.JSX.Element 
       alive = false
     }
   }, [])
-  const saveRecPreset = (next: RecordingPreset): void => {
+  const [srcQuality, setSrcQuality] = useState<SrcQuality>(DEFAULT_SRC_QUALITY)
+  useEffect(() => {
+    let alive = true
+    void window.api.audio.srcQualityGet().then((v) => {
+      const r = asReply(v)
+      if (alive && r.ok !== false && isSrcQuality(r['quality'])) setSrcQuality(r['quality'])
+    })
+    return () => {
+      alive = false
+    }
+  }, [])
+  const saveSrcQuality = (v: string): void => {
+    if (!isSrcQuality(v)) return
+    setSrcQuality(v)
+    void window.api.audio.srcQualitySet(v).then((x) => {
+      const r = asReply(x)
+      if (r.ok === false) setError(String(r.error ?? 'Could not save the conversion quality.'))
+    })
+  }
+  const saveRecPreset =(next: RecordingPreset): void => {
     setRecPreset(next)
     void window.api.audio.recPresetSet(next).then((v) => {
       const r = asReply(v)
@@ -310,6 +330,18 @@ export function AudioDeviceSetup(p: { testHooks?: boolean }): React.JSX.Element 
         </label>
       </div>
       {bufferWarn && <p className="mu-audio-warn" role="note" data-testid="audio-buffer-note">{bufferWarn}</p>}
+      {sampleRate >= 176400 && <p className="mu-note" role="note" data-testid="audio-highrate-note">{sampleRate} Hz uses about 4 times the CPU, memory and disk space of 48000 Hz. Use it only when you need it.</p>}
+
+      <div className="mu-audio-grid">
+        <Select
+          label="Preview conversion quality"
+          value={srcQuality}
+          options={[{ value: 'highest', label: 'Highest (default)' }, { value: 'fast', label: 'Fast (lighter on the CPU)' }]}
+          onChange={saveSrcQuality}
+          testId="audio-src-quality"
+        />
+      </div>
+      <p className="mu-note">Applies to live playback of files whose sample rate differs from the project. Export, bounce and freeze always use Highest.</p>
 
       <div className="mu-audio-grid" data-testid="audio-rec-preset">
         <Checkbox label="Use low-latency buffer while recording" checked={recPreset.enabled} onChange={(enabled) => saveRecPreset({ ...recPreset, enabled })} testId="audio-rec-preset-on" />

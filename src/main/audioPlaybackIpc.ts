@@ -35,7 +35,7 @@ import { LiveInstruments, attachSamplers, hasInstrumentClips, type LiveReply, ty
 import { createSampleLoader } from './sampleLoader'
 import { samplerFromInstrument } from '../shared/music/instrumentSampler'
 import { AUDIO_EXTS, VIDEO_EXTS } from '../shared/types'
-import { activeAudioProtectionDomain, musicAudioService } from './audioIpc'
+import { activeAudioProtectionDomain, getLiveSrcQuality, musicAudioService } from './audioIpc'
 import { audioOriginals, registerProtectedAudioOutput } from './audioProtectionMigration'
 import { AudioEngineSession } from './audioEngine'
 import type { DecodeInput } from './audioDecode'
@@ -127,7 +127,7 @@ function playback(): { s: PlaybackSession } | { error: string } {
       if (v.ok) { lastTransport = v.value; g.push(v.value) }
     })
     lastTransport = null
-    session = new PlaybackSession(svc, new AudioEngineSession(svc), new ClipPump(svc, { bin: FFMPEG }), resolveMedia)
+    session = new PlaybackSession(svc, new AudioEngineSession(svc), new ClipPump(svc, { bin: FFMPEG, srcQuality: getLiveSrcQuality }), resolveMedia)
     void live?.stop()
     const eng = session.engine
     // #8: a host that fails while playing is already retired; stop the transport too and tell the window (never silent playback).

@@ -17,6 +17,7 @@ import { TunerTap } from './audioTuner'
 import { devServiceBinaryPath, getAudioService, nativeServiceOptions, serviceBinaryPath, type AudioService } from './audioService'
 import { broadcast } from './ipcGuard'
 import { readAppJson, writeAppJson } from './storage'
+import { DEFAULT_SRC_QUALITY, isSrcQuality, type SrcQuality } from '../shared/srcQuality'
 import path from 'node:path'
 import { APP_DOMAIN, keyring } from './keyring'
 import { getDataKey, isEncrypted } from './security'
@@ -77,6 +78,22 @@ function controller(): { c: DeviceController } | { error: string } {
 
 // "Use low-latency buffer while recording": saved next to the device choice (encrypted in a protected profile).
 const presetStore: PresetStore = { read: () => readAppJson<unknown>('audiorecpreset'), write: (v) => writeAppJson('audiorecpreset', v) }
+// ME-6: sample-rate conversion quality for LIVE preview only. Export, bounce and freeze keep 'highest'. Default 'highest'.
+let liveSrcQuality: SrcQuality = DEFAULT_SRC_QUALITY
+let srcQualityLoaded = false
+async function loadSrcQuality(): Promise<SrcQuality> {
+  if (!srcQualityLoaded) {
+    const v = await readAppJson<{ quality?: unknown }>('audiosrcquality').catch(() => null)
+    if (v && isSrcQuality(v.quality)) liveSrcQuality = v.quality
+    srcQualityLoaded = true
+  }
+  return liveSrcQuality
+}
+/** Read by the live clip pump at each decode; the cached value is refreshed by 'audio:srcQuality:get/set'. */
+export const getLiveSrcQuality = (): SrcQuality => {
+  if (!srcQualityLoaded) void loadSrcQuality()
+  return liveSrcQuality
+}
 const takeXruns = new TakeXruns()
 let switcherFor: DeviceController | null = null
 let switcher: RecordingBufferSwitcher | null = null
@@ -533,6 +550,18 @@ export function registerAudioIpc(handle: Handle): void {
     if (!r.ok) return r
     void syncRecordingBuffer() // turning it off while armed restores the normal size; turning it on while armed switches
     return { ok: true, preset: r.value }
+  })
+  handle('audio:srcQuality:get', async () => {
+    if (!enabled()) return NOT_ENABLED
+    return { ok: true, quality: await loadSrcQuality() }
+  })
+  handle('audio:srcQuality:set', async (_e, quality: unknown) => {
+    if (!enabled()) return NOT_ENABLED
+    if (!isSrcQuality(quality)) return { ok: false, error: 'That conversion quality is not valid.' }
+    await writeAppJson('audiosrcquality', { formatVersion: 1, quality })
+    liveSrcQuality = quality
+    srcQualityLoaded = true
+    return { ok: true, quality }
   })
   handle(
     'audio:diagnostics',
