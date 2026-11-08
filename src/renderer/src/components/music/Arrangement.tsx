@@ -11,13 +11,13 @@ import { importAudioRefs, libraryAudioRefs } from '../../store/musicImport'
 import { droppedItems, endDrag } from '../../store/dragPayload'
 import { clipEditKeyAction, clipEnvelopeCommand, musicCommand, runClipEdit } from '../../store/musicEdits'
 import { setSelectedClips, setSelectedTrack, useMusicSelection } from '../../store/musicSelection'
-import { commitMusicLoop, locateMusic, musicLoop, setMusicLoop, useMusicLoop, useMusicPlayhead } from '../../store/musicTransport'
+import { commitMusicLoop, locateMusic, musicLoop, musicPlayhead, setMusicLoop, useMusicLoop, useMusicPlayhead } from '../../store/musicTransport'
 import { ClipWave, TakeLanesPanel } from './ArrangementLanes'
 import * as projectStore from '../../store/project'
 import { getHeights, putHeights, useTrackHeights } from '../../store/trackHeights'
 import { RULER_H, TRACK_BAND_W, trackSlotVar } from '../../../../shared/timelineVisuals'
 import { OverviewStrip } from '../OverviewStrip'
-import { Playhead as PlayheadMark } from '../../ui'
+import { Playhead as PlayheadMark, usePlayheadScrub, type PlayheadScrub } from '../../ui'
 import { OPEN_LOWER_EVENT } from '../../store/lowerPanel'
 import { heightOf, isCompact, laneAtHeights, nextPreset, PRESETS, pruneHeights, setAllPreset, setTrackHeight, setTrackPreset, zoomHeights, type HeightPreset, type TrackHeights } from '../../../../shared/music/trackHeights'
 
@@ -51,9 +51,19 @@ function capture(e: React.PointerEvent<HTMLElement>): void {
   }
 }
 
-function Playhead({ sr, pps }: { sr: number; pps: number }): React.JSX.Element {
+function Playhead({ sr, pps, scrub }: { sr: number; pps: number; scrub: PlayheadScrub }): React.JSX.Element {
   const pos = useMusicPlayhead()
-  return <PlayheadMark testId="arr-playhead" dataSample={pos} left={HEADER_W + sampleToPx(pos, sr, pps)} />
+  return (
+    <PlayheadMark
+      testId="arr-playhead"
+      dataSample={pos}
+      left={HEADER_W + sampleToPx(pos, sr, pps)}
+      dragging={scrub.dragging}
+      bubble={scrub.bubble}
+      snapTag={scrub.snapTag}
+      onScrubStart={scrub.onScrubStart}
+    />
+  )
 }
 
 /** Whole-edit overview above the arrangement; its own component so only it re-renders with the 60 Hz playhead. */
@@ -171,13 +181,27 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
     return pxToSample(clientX - box.left - HEADER_W + el.scrollLeft, sr, pps)
   }
 
+  const rulerRef = useRef<HTMLDivElement>(null)
+  const bpm = section.tempoMap?.[0]?.bpm ?? 120
+  const scrub = usePlayheadScrub({
+    trackRef: rulerRef,
+    pps,
+    duration: Math.max(1, endSample / sr),
+    bpm,
+    stepSeconds: 60 / bpm,
+    onSeek: (t) => void locateMusic(snap(Math.round(t * sr))),
+    getTime: () => musicPlayhead() / sr
+  })
+
   // ---- ruler: click-to-locate, Shift-drag sets the loop range
   const onRulerDown = (e: React.PointerEvent<HTMLDivElement>): void => {
     if (e.button !== 0) return
+    if (!e.shiftKey) {
+      scrub.onRulerPointerDown(e) // click jumps, drag scrubs (snaps to beats; Alt = free)
+      return
+    }
     capture(e)
-    const at = snap(xToSample(e.clientX))
-    if (e.shiftKey) loopDrag.current = { anchor: at }
-    else void locateMusic(at)
+    loopDrag.current = { anchor: snap(xToSample(e.clientX)) }
   }
   const onRulerMove = (e: React.PointerEvent<HTMLDivElement>): void => {
     const d = loopDrag.current
@@ -382,7 +406,7 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
             <div className="arr-head arr-head-corner" style={{ width: HEADER_W }}>
               {m ? barBeatLabel(range.start, m) : ''}
             </div>
-            <div className="arr-ruler" data-testid="arr-ruler" role="slider" aria-label="Playhead position" aria-valuenow={0} onPointerDown={onRulerDown} onPointerMove={onRulerMove} onPointerUp={onRulerUp} style={{ width }}>
+            <div className="arr-ruler" ref={rulerRef} data-testid="arr-ruler" role="slider" tabIndex={0} aria-label="Playhead position" aria-valuenow={0} onKeyDown={scrub.onKeyDown} onPointerDown={onRulerDown} onPointerMove={onRulerMove} onPointerUp={onRulerUp} style={{ width }}>
               {marks.map((k) => (
                 <div key={k.sample} className={`arr-mark${k.major ? ' major' : ''}`} style={{ left: sampleToPx(k.sample, sr, pps) }}>
                   {k.label && <span>{k.label}</span>}
@@ -464,7 +488,7 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
             ))}
           </div>
           {/* the playhead spans the ruler and every lane; its position is the only thing that changes at 60 Hz */}
-          <Playhead sr={sr} pps={pps} />
+          <Playhead sr={sr} pps={pps} scrub={scrub} />
         </div>
       </div>
       <TakeLanesPanel section={section} />

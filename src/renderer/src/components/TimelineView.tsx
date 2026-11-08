@@ -38,6 +38,7 @@ import { toggleCollapsed, useCollapsed } from '../store/sceneCollapse'
 import { getTimelineView, patchTimelineView, useTimelineView } from '../store/timelineView'
 import { OverviewStrip } from './OverviewStrip'
 import { Playhead } from '../ui/Playhead'
+import { usePlayheadScrub } from '../ui/usePlayheadScrub'
 import { TIMELINE_EMPTY } from '../../../shared/emptyStates'
 import { EmptyState } from './EmptyState'
 import { clampLabelW, clampRowStep, LABEL_W_MAX, LABEL_W_MIN, ROW_STEP_MAX, ROW_STEP_MIN, stepForHeight } from '../../../shared/timelineView'
@@ -1824,6 +1825,17 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     engine?.seek(at)
     requestDraw()
   }
+  // The shared playhead flag drags like the ruler (bubble + snap tag); the scroller is the measuring frame (labels take LABEL_W).
+  const scrub = usePlayheadScrub({
+    trackRef: scroller,
+    pps,
+    duration: timeline.videoDuration,
+    bpm: 120,
+    scrollLeft: (scroller.current?.scrollLeft ?? 0) - LABEL_W,
+    stepSeconds: 1 / fps,
+    onSeek: seek,
+    getTime: () => playhead.current
+  })
   /** Montage times to snap to near `t`, within a few pixels. */
   const snapTime = (t: number, alt: boolean, skip?: Block): { t: number; at: number | null } => {
     if (!snap || alt) return { t, at: null }
@@ -3714,7 +3726,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
         )}
         <canvas ref={canvas} className="tl-canvas" aria-hidden />
         <div ref={phHost} className="tl-ph-host" aria-hidden>
-          <Playhead left={0} testId="timeline-playhead" />
+          <Playhead left={0} testId="timeline-playhead" dragging={scrub.dragging} bubble={scrub.bubble} snapTag={scrub.snapTag} onScrubStart={scrub.onScrubStart} />
         </div>
         <div
           ref={scroller}

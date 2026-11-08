@@ -1,12 +1,12 @@
-import { useEffect, useRef, useState, type MouseEvent } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { MusicCommand } from '../../../../shared/music/model'
 import { musicCommand } from '../../store/musicEdits'
 import { useMusicSelection } from '../../store/musicSelection'
 import { validateTransportState, type TransportState } from '../../../../shared/audioProtocol'
 import { commitMusicLoop, locateMusic, setMusicPlayhead, setMusicPlaying, useMusicLoop, useMusicPlayhead, validLoop } from '../../store/musicTransport'
 import { PITCH_CLASS_NAMES, SCALES, type ScaleName } from '../../../../shared/music/scales'
-import { Playhead } from '../../ui'
-import { rulerSample, WINDOW_SECONDS, type LoopRange } from '../../../../shared/audioPlayback'
+import { Playhead, usePlayheadScrub } from '../../ui'
+import { WINDOW_SECONDS, type LoopRange } from '../../../../shared/audioPlayback'
 
 /**
  * Transport bar of the Music Studio (DAW-B7d3): play, stop, back to the start, a click-to-locate ruler with a playhead, and a
@@ -165,10 +165,17 @@ export function TransportBar({ sampleRate, engineReady, midiTrackIds = [] }: { s
     if (!loop.enabled && !validRange(loop)) return setError('Set a loop start and end first.')
     commitLoop({ ...loop, enabled: !loop.enabled })
   }
-  const onRuler = (e: MouseEvent<HTMLDivElement>): void => {
-    const box = e.currentTarget.getBoundingClientRect()
-    locate(rulerSample(e.clientX - box.left, box.width, rate))
-  }
+  // The bar's ruler always shows the first WINDOW_SECONDS; click jumps, dragging the head (or the ruler) scrubs, arrows nudge.
+  const rulerRef = useRef<HTMLDivElement>(null)
+  const scrub = usePlayheadScrub({
+    trackRef: rulerRef,
+    pps: (rulerRef.current?.clientWidth || 600) / WINDOW_SECONDS,
+    duration: WINDOW_SECONDS,
+    bpm: 120,
+    stepSeconds: 0.5,
+    onSeek: (t) => locate(Math.round(t * rate)),
+    getTime: () => position / rate
+  })
 
   const windowSamples = WINDOW_SECONDS * rate
   const ratio = Math.min(1, position / windowSamples)
@@ -196,9 +203,9 @@ export function TransportBar({ sampleRate, engineReady, midiTrackIds = [] }: { s
           {formatPosition(position, rate)}
         </span>
       </div>
-      <div className="transport-ruler" data-testid="transport-ruler" role="slider" aria-label="Playhead position" aria-valuenow={Math.round(position)} onMouseDown={onRuler}>
+      <div className="transport-ruler" data-testid="transport-ruler" role="slider" aria-label="Playhead position" aria-valuenow={Math.round(position)} ref={rulerRef} tabIndex={0} onPointerDown={scrub.onRulerPointerDown} onKeyDown={scrub.onKeyDown}>
         {showLoop && <div className="transport-loop" data-testid="transport-loop" style={{ left: `${loopLeft * 100}%`, width: `${(loopRight - loopLeft) * 100}%` }} />}
-        <Playhead testId="transport-playhead" left={`${ratio * 100}%`} />
+        <Playhead testId="transport-playhead" left={`${ratio * 100}%`} dragging={scrub.dragging} bubble={scrub.bubble} snapTag={scrub.snapTag} onScrubStart={scrub.onScrubStart} />
       </div>
       <div className="transport-loop-controls">
         <button type="button" data-testid="loop-in" disabled={!engineReady} onClick={setLoopIn} title="Set the loop start at the playhead">
