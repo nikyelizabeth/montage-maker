@@ -2439,15 +2439,6 @@ button.link:hover {
   margin-left: -1px;
   background: var(--warn);
 }
-.split-playhead {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  width: 2px;
-  margin-left: -1px;
-  background: #fff; /* design-check-allow: legacy literal with no token yet */
-  pointer-events: none;
-}
 .split-wave {
   height: 48px;
   flex: 0 0 auto;
