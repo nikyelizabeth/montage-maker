@@ -1,0 +1,78 @@
+[
+ [
+  "start",
+  {
+   "hub": false,
+   "media": 0,
+   "scenes": 1,
+   "active": [
+    "Montage"
+   ]
+  }
+ ],
+ [
+  "library",
+  {
+   "hub": false,
+   "media": null,
+   "scenes": null,
+   "active": [
+    "Library"
+   ]
+  }
+ ],
+ [
+  "browser",
+  {
+   "hub": false,
+   "media": null,
+   "scenes": null,
+   "active": [
+    "Browser"
+   ]
+  }
+ ],
+ [
+  "file-new",
+  {
+   "file": true,
+   "newItem": true
+  }
+ ],
+ [
+  "after-new",
+  {
+   "hub": false,
+   "media": null,
+   "scenes": null,
+   "active": [
+    "Browser"
+   ]
+  }
+ ],
+ [
+  "project",
+  {
+   "hasProject": false,
+   "scenes": null
+  }
+ ],
+ [
+  "library-after",
+  {
+   "assets": 3,
+   "cards": 3
+  }
+ ],
+ [
+  "montage-after",
+  {
+   "hub": false,
+   "media": 0,
+   "scenes": 1,
+   "active": [
+    "Montage"
+   ]
+  }
+ ]
+]

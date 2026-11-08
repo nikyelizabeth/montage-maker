@@ -1,0 +1,146 @@
+[
+ [
+  "empty-quick-view",
+  "Montage Mirage\nDEV\nFile\nEdit\nView\nMedia\nAI\nTools\nSecurity\nWindow\nHelp\nVideo\nUntitled\nSaved\nLock\nMontage\nLibrary\nConvert\nSplit / Trim\nJobs\nBrowser\nAssistant\nHome\nSTART\nNew Video / Montage Project\nStart a project in Video Studio\nOpen Project…\nOpen a saved project\nRECENT\n\nNo recent projects yet.\n\nTOOLS\n\nThese work without a project.\n\nLibrary\nMedia kept for reuse\nBrowser\nBrowse the web in an isolated "
+ ],
+ [
+  "library",
+  {
+   "folders": [
+    "cbfdeb93-f3a8-49dd-ab15-4bba7f36d420",
+    "121b816f-8886-449d-84df-ed0435766634",
+    "c3ca49d9-b84e-415d-bbd7-11edec9c1fd1",
+    "d6c30c4c-4235-446d-95d9-b7ecd746672f",
+    "edf0e78d-8ba0-4ed5-81a3-80203b1d5069"
+   ],
+   "assets": 15
+  }
+ ],
+ [
+  "quick-steps",
+  [
+   "1 Add media",
+   "2 Layout and timing",
+   "3 Music and style",
+   "4 Preview",
+   "5 Export"
+  ]
+ ],
+ [
+  "adv-regions",
+  [
+   {
+    "c": "region left",
+    "w": 420,
+    "h": 849
+   },
+   {
+    "c": "region center",
+    "w": 1148,
+    "h": 849
+   },
+   {
+    "c": "region right",
+    "w": 340,
+    "h": 849
+   },
+   {
+    "c": "region bottom span-all",
+    "w": 1920,
+    "h": 170
+   }
+  ]
+ ],
+ [
+  "roundtrip-size-before-after",
+  [
+   4,
+   4
+  ]
+ ],
+ [
+  "props-size",
+  {
+   "scrollHeight": 818,
+   "clientHeight": 818,
+   "sections": []
+  }
+ ],
+ [
+  "menus",
+  [
+   "File",
+   "Edit",
+   "Trim",
+   "Timeline",
+   "Clip",
+   "View",
+   "Playback",
+   "Media",
+   "AI",
+   "Tools",
+   "Security",
+   "Window",
+   "Help"
+  ]
+ ],
+ [
+  "menu File",
+  "11 items"
+ ],
+ [
+  "menu Edit",
+  "6 items"
+ ],
+ [
+  "menu Trim",
+  "1 items"
+ ],
+ [
+  "menu Timeline",
+  "5 items"
+ ],
+ [
+  "menu Clip",
+  "3 items"
+ ],
+ [
+  "menu View",
+  "11 items"
+ ],
+ [
+  "menu Playback",
+  "8 items"
+ ],
+ [
+  "menu Media",
+  "4 items"
+ ],
+ [
+  "menu AI",
+  "1 items"
+ ],
+ [
+  "menu Tools",
+  "6 items"
+ ],
+ [
+  "menu Security",
+  "6 items"
+ ],
+ [
+  "menu Window",
+  "9 items"
+ ],
+ [
+  "menu Help",
+  "6 items"
+ ],
+ [
+  "targets",
+  [
+   "jects/montage-maker-dev/out/renderer/index.html?view=library",
+   "ers/nickh/Projects/montage-maker-dev/out/renderer/index.html"
+  ]
+ ]
+]

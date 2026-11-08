@@ -1,0 +1,325 @@
+[
+ [
+  "legacy window",
+  "ontage-maker-dev/out/renderer/index.html"
+ ],
+ [
+  "setup log",
+  [
+   "Finish later",
+   "Continue"
+  ]
+ ],
+ [
+  "profile.setup",
+  {
+   "ok": true,
+   "id": "f7f4d14f25844b24",
+   "backupDir": "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-h1\\fam-1793814484159-profiles\\migration-backup-2026-11-04T17-48-06-718Z"
+  }
+ ],
+ [
+  "after restart",
+  "picker"
+ ],
+ [
+  "picker cards",
+  {
+   "cards": [
+    {
+     "name": "Alex",
+     "sub": "Last used"
+    },
+    {
+     "name": "Add account",
+     "sub": "Asks an administrator"
+    }
+   ],
+   "text": "Montage Mirage Who is using Montage Mirage? A Alex Last used + Add account Asks an administrator Open this profile automatically next time Sign in with a username"
+  }
+ ],
+ [
+  "setup log (profile 1)",
+  [
+   "Home: open as me"
+  ]
+ ],
+ [
+  "setPrimary",
+  {
+   "ok": true
+  }
+ ],
+ [
+  "create Bea",
+  {
+   "ok": true,
+   "id": "180b9b2b26ee023b",
+   "location": "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-h1\\fam-1793814484159-profiles\\profiles\\180b9b2b26ee023b"
+  }
+ ],
+ [
+  "create hidden",
+  {
+   "ok": true,
+   "id": "c6d72d15aa48f145"
+  }
+ ],
+ [
+  "mark Alex",
+  {
+   "preset": "{\"ok\":true,\"presets\":[{\"id\":\"po8d31s0\",\"name\":\"Layout alex\",\"mode\":\"quick\",\"layout\":{\"hidden\":{\"left\":false,\"right\":fals",
+   "lib": 1,
+   "open": {
+    "ok": true
+   }
+  }
+ ],
+ [
+  "Alex snapshot",
+  {
+   "name": "Alex",
+   "zoom": 1.25,
+   "studios": [
+    "video"
+   ],
+   "recent": [
+    "C:\\Users\\x\\alex-recent.montage.json"
+   ],
+   "presets": [
+    "Layout alex"
+   ],
+   "historyUrls": [
+    "https://www.google.com/",
+    "http://127.0.0.1:21705/alex"
+   ],
+   "libraryExists": true,
+   "libraryAssets": [
+    "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-h1\\fam-1793814484159\\library\\objects\\98\\985839bb627721d778f79372bf0314e6.png"
+   ],
+   "libraryRecent": 0,
+   "managerRows": [
+    "Alex",
+    "Bea"
+   ],
+   "managerHidden": false,
+   "home": "Montage Mirage DEV File Edit Trim Timeline Clip View Playback Media AI Tools Security Window Help Video Untitled Saved Lock Exit fullscreen Montage Library Convert Split / Trim Jobs Browser Save Import Text Effects Audio Quick Advanced Est. export: — Export Assistant 1 Add media⚠ 2 Layout and timing"
+  }
+ ],
+ [
+  "Alex sees hidden anywhere",
+  false
+ ],
+ [
+  "signOut",
+  {
+   "ok": true,
+   "lingering": false
+  }
+ ],
+ [
+  "picker cards",
+  {
+   "cards": [
+    {
+     "name": "Bea",
+     "sub": "Last used"
+    },
+    {
+     "name": "Alex",
+     "sub": ""
+    },
+    {
+     "name": "Add account",
+     "sub": "Asks an administrator"
+    }
+   ],
+   "text": "Montage Mirage Who is using Montage Mirage? B Bea Last used A Alex + Add account Asks an administrator Sign in with a username"
+  }
+ ],
+ [
+  "picker lists Ghost",
+  false
+ ],
+ [
+  "setup log (Bea)",
+  [
+   "Home: open as me",
+   "Finish later"
+  ]
+ ],
+ [
+  "Bea before marks (must not show Alex data)",
+  {
+   "name": "Bea",
+   "zoom": null,
+   "studios": [],
+   "recent": [],
+   "presets": [],
+   "historyUrls": [],
+   "libraryExists": false,
+   "libraryAssets": [],
+   "libraryRecent": 0,
+   "managerRows": [
+    "Alex",
+    "Bea"
+   ],
+   "managerHidden": false,
+   "home": "Montage Mirage DEV File Edit View Media AI Tools Security Window Help Video Untitled Saved Lock Exit fullscreen Montage Library Convert Split / Trim Jobs Browser Home START New Video / Montage Project Start a project in Video Studio Open Project… Open a saved project RECENT No recent projects yet. T"
+  }
+ ],
+ [
+  "Bea has Alex data",
+  false
+ ],
+ [
+  "mark Bea",
+  {
+   "preset": "{\"ok\":true,\"presets\":[{\"id\":\"p1e7gfal0\",\"name\":\"Layout bea\",\"mode\":\"quick\",\"layout\":{\"hidden\":{\"left\":false,\"right\":fals",
+   "lib": null,
+   "open": {
+    "ok": true
+   }
+  }
+ ],
+ [
+  "Bea snapshot",
+  {
+   "name": "Bea",
+   "zoom": 0.9,
+   "studios": [
+    "video"
+   ],
+   "recent": [
+    "C:\\Users\\x\\bea-recent.montage.json"
+   ],
+   "presets": [
+    "Layout bea"
+   ],
+   "historyUrls": [
+    "https://www.google.com/",
+    "http://127.0.0.1:21705/bea"
+   ],
+   "libraryExists": false,
+   "libraryAssets": [],
+   "libraryRecent": 0,
+   "managerRows": [
+    "Alex",
+    "Bea"
+   ],
+   "managerHidden": false,
+   "home": "Montage Mirage DEV File Edit View Media AI Tools Security Window Help Video Untitled Saved Lock Exit fullscreen Montage Library Convert Split / Trim Jobs Browser Home START New Video / Montage Project Start a project in Video Studio Open Project… Open a saved project RECENT No recent projects yet. T"
+  }
+ ],
+ [
+  "signOut",
+  {
+   "ok": true,
+   "lingering": false
+  }
+ ],
+ [
+  "unlock Alex",
+  {
+   "ok": true
+  }
+ ],
+ [
+  "Alex again",
+  {
+   "name": "Alex",
+   "zoom": 1.25,
+   "studios": [
+    "video"
+   ],
+   "recent": [
+    "C:\\Users\\x\\alex-recent.montage.json"
+   ],
+   "presets": [
+    "Layout alex"
+   ],
+   "historyUrls": [
+    "https://www.google.com/",
+    "http://127.0.0.1:21705/alex"
+   ],
+   "libraryExists": true,
+   "libraryAssets": [
+    "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-h1\\fam-1793814484159\\library\\objects\\98\\985839bb627721d778f79372bf0314e6.png"
+   ],
+   "libraryRecent": 0,
+   "managerRows": [
+    "Alex",
+    "Bea"
+   ],
+   "managerHidden": false,
+   "home": "Montage Mirage DEV File Edit Trim Timeline Clip View Playback Media AI Tools Security Window Help Video Untitled Saved Lock Exit fullscreen Montage Library Convert Split / Trim Jobs Browser Save Import Text Effects Audio Quick Advanced Est. export: — Export Assistant 1 Add media⚠ 2 Layout and timing"
+  }
+ ],
+ [
+  "Alex data intact and separate from Bea",
+  true
+ ],
+ [
+  "signOut",
+  {
+   "ok": true,
+   "lingering": false
+  }
+ ],
+ [
+  "form page",
+  "Montage Mirage Sign in with a username Continue Back"
+ ],
+ [
+  "Ghost snapshot",
+  {
+   "name": "Ghost",
+   "zoom": null,
+   "studios": [],
+   "recent": [],
+   "presets": [],
+   "historyUrls": [],
+   "libraryExists": false,
+   "libraryAssets": [],
+   "libraryRecent": 0,
+   "managerRows": [],
+   "managerHidden": true,
+   "home": "Montage Mirage DEV File Edit View Media AI Tools Security Window Help Video Untitled Saved Lock Exit fullscreen Montage Library Convert Split / Trim Jobs Browser Home START New Video / Montage Project Start a project in Video Studio Open Project… Open a saved project RECENT No recent projects yet. T"
+  }
+ ],
+ [
+  "Ghost sees no other profile and none of their data",
+  true
+ ],
+ [
+  "signOut",
+  {
+   "ok": true,
+   "lingering": false
+  }
+ ],
+ [
+  "picker after Ghost signed out",
+  {
+   "cards": [
+    {
+     "name": "Bea",
+     "sub": "Last used"
+    },
+    {
+     "name": "Alex",
+     "sub": ""
+    },
+    {
+     "name": "Add account",
+     "sub": "Asks an administrator"
+    }
+   ],
+   "text": "Montage Mirage Who is using Montage Mirage? B Bea Last used A Alex + Add account Asks an administrator Sign in with a username"
+  }
+ ],
+ [
+  "picker lists Ghost after reveal+sign-out",
+  false
+ ]
+]

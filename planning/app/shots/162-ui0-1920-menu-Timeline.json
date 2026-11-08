@@ -1,0 +1,22 @@
+[
+ {
+  "t": "Zoom in",
+  "dis": false
+ },
+ {
+  "t": "Zoom out",
+  "dis": false
+ },
+ {
+  "t": "Fit to window",
+  "dis": false
+ },
+ {
+  "t": "Expand all sections",
+  "dis": false
+ },
+ {
+  "t": "Collapse all sections",
+  "dis": false
+ }
+]

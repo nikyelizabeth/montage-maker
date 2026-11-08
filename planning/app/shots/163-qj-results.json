@@ -1,0 +1,318 @@
+[
+ {
+  "name": "frame trim: Left shortens end by exactly 1 frame",
+  "pass": true,
+  "detail": {
+   "d1": 0.03299999999999992,
+   "frame": 0.03333333333333333
+  }
+ },
+ {
+  "name": "Shift+Left trims ten more frames",
+  "pass": true,
+  "detail": {
+   "d2": 0.367,
+   "expect": 0.36666666666666664
+  }
+ },
+ {
+  "name": "undo restores trim",
+  "pass": true,
+  "detail": [
+   {
+    "d": 4,
+    "p": [
+     [
+      [
+       0,
+       4
+      ]
+     ],
+     [
+      [
+       0,
+       4
+      ]
+     ],
+     [
+      [
+       0,
+       4
+      ]
+     ],
+     [
+      [
+       0,
+       4
+      ]
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "name": "blade across all panels splits every panel at 2s",
+  "pass": true,
+  "detail": [
+   [
+    [
+     0,
+     2
+    ],
+    [
+     2,
+     2
+    ]
+   ],
+   [
+    [
+     0,
+     2
+    ],
+    [
+     2,
+     2
+    ]
+   ],
+   [
+    [
+     0,
+     2
+    ],
+    [
+     2,
+     2
+    ]
+   ],
+   [
+    [
+     0,
+     2
+    ],
+    [
+     2,
+     2
+    ]
+   ]
+  ]
+ },
+ {
+  "name": "select to the right selects the 4 second halves",
+  "pass": true,
+  "detail": {
+   "menuFound": true,
+   "n": 4
+  }
+ },
+ {
+  "name": "ripple delete removes clip and shortens the scene",
+  "pass": true,
+  "detail": {
+   "before": {
+    "d": 4,
+    "p": [
+     [
+      [
+       0,
+       2
+      ],
+      [
+       2,
+       2
+      ]
+     ],
+     [
+      [
+       0,
+       2
+      ],
+      [
+       2,
+       2
+      ]
+     ],
+     [
+      [
+       0,
+       2
+      ],
+      [
+       2,
+       2
+      ]
+     ],
+     [
+      [
+       0,
+       2
+      ],
+      [
+       2,
+       2
+      ]
+     ]
+    ]
+   },
+   "after": {
+    "d": 4,
+    "p": [
+     [
+      [
+       0,
+       2
+      ]
+     ],
+     [
+      [
+       0,
+       2
+      ],
+      [
+       2,
+       2
+      ]
+     ],
+     [
+      [
+       0,
+       2
+      ],
+      [
+       2,
+       2
+      ]
+     ],
+     [
+      [
+       0,
+       2
+      ],
+      [
+       2,
+       2
+      ]
+     ]
+    ]
+   }
+  }
+ },
+ {
+  "name": "undo restores ripple delete",
+  "pass": true,
+  "detail": [
+   {
+    "d": 4,
+    "p": [
+     [
+      [
+       0,
+       2
+      ],
+      [
+       2,
+       2
+      ]
+     ],
+     [
+      [
+       0,
+       2
+      ],
+      [
+       2,
+       2
+      ]
+     ],
+     [
+      [
+       0,
+       2
+      ],
+      [
+       2,
+       2
+      ]
+     ],
+     [
+      [
+       0,
+       2
+      ],
+      [
+       2,
+       2
+      ]
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "name": "timeline clips present for drag",
+  "pass": false,
+  "detail": {
+   "bars": 0,
+   "cls": []
+  }
+ },
+ {
+  "name": "keyframes added",
+  "pass": true,
+  "detail": {
+   "ok": true,
+   "kf": "{\"opacity\":[{\"t\":0.2,\"v\":0.3,\"e\":{\"k\":\"linear\"}},{\"t\":1.5,\"v\":1,\"e\":{\"k\":\"linear\"}}]}",
+   "keys": [
+    "plan",
+    "approve",
+    "apply",
+    "undoLibrary",
+    "audit"
+   ]
+  }
+ },
+ {
+  "name": "keyframe lane shows keyframes for selected clip",
+  "pass": true,
+  "detail": {
+   "lane": true,
+   "items": [
+    "DIV.kf-head",
+    "DIV.kf-head-label",
+    "DIV.kf-head-info small muted",
+    "DIV.kf-rows",
+    "DIV.kf-labels",
+    "DIV.kf-rowlabel small",
+    "DIV.kf-track",
+    "DIV.kf-row"
+   ]
+  }
+ },
+ {
+  "name": "easing change + keyframe move applied",
+  "pass": true,
+  "detail": {
+   "before": "[{\"t\":0.2,\"v\":0.3,\"e\":{\"k\":\"linear\"}},{\"t\":1.5,\"v\":1,\"e\":{\"k\":\"linear\"}}]",
+   "after": "[{\"t\":0.2,\"v\":0.3,\"e\":{\"k\":\"inOut\"}},{\"t\":1,\"v\":0.8,\"e\":{\"k\":\"linear\"}}]",
+   "ok": [
+    true,
+    true
+   ]
+  }
+ },
+ {
+  "name": "undo reverts ease and move",
+  "pass": true,
+  "detail": "[{\"t\":0.2,\"v\":0.3,\"e\":{\"k\":\"linear\"}},{\"t\":1.5,\"v\":1,\"e\":{\"k\":\"linear\"}}]"
+ },
+ {
+  "name": "Attributes copied note appears",
+  "pass": false,
+  "detail": {
+   "status": [
+    "Unsaved",
+    "Attributes copied. Select other clips and choose Edit > Paste Attributes."
+   ],
+   "inBody": false
+  }
+ }
+]

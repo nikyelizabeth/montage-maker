@@ -1,0 +1,1288 @@
+[
+ {
+  "name": "fresh instance",
+  "pass": true,
+  "detail": [
+   "Finish later",
+   "Continue"
+  ]
+ },
+ {
+  "name": "test Library created with fixtures",
+  "pass": true,
+  "detail": {
+   "imported": 1,
+   "keys": [
+    "exists",
+    "root",
+    "mode",
+    "strict",
+    "folders",
+    "assets",
+    "collections",
+    "references",
+    "recent",
+    "locked",
+    "smartCollections",
+    "free"
+   ],
+   "total": 4
+  }
+ },
+ {
+  "name": "Browser tab opened in main window",
+  "pass": true,
+  "detail": {
+   "clicked": true,
+   "text": "Montage Maker\nDEV\nFile\nEdit\nView\nMedia\nAI\nTools\nSecurity\nWindow\nHelp\nUntitled\nSaved\nLock\nExit fullscreen\nMontage\nLibrary"
+  }
+ },
+ {
+  "name": "main: convert dialog (video) opens, in front, focused, asks for the format",
+  "pass": true,
+  "detail": {
+   "dialog": true,
+   "inFront": true,
+   "focused": "Format",
+   "formats": [
+    "keep",
+    "mp4",
+    "webm",
+    "mov",
+    "gif",
+    "audio:mp3",
+    "audio:m4a",
+    "audio:wav",
+    "audio:flac"
+   ],
+   "hiddenMsg": true,
+   "notice": true,
+   "note": "page hidden by design while the sheet is open"
+  }
+ },
+ {
+  "name": "main: app controls reachable while the dialog is open",
+  "pass": true,
+  "detail": true
+ },
+ {
+  "name": "main: Esc closes the dialog and the page is shown again",
+  "pass": true,
+  "detail": {
+   "closed": true,
+   "back": true
+  }
+ },
+ {
+  "name": "main: convert video -> keep",
+  "pass": false,
+  "detail": {
+   "started": {
+    "dialogGone": true,
+    "err": null,
+    "library": true
+   },
+   "job": {
+    "status": "done",
+    "error": null,
+    "title": "Extract & Convert · 1 item from 127.0.0.1",
+    "usableWhileRunning": null,
+    "hiddenMsg": false
+   },
+   "play": null,
+   "newFiles": []
+  }
+ },
+ {
+  "name": "main: convert video -> mp4",
+  "pass": true,
+  "detail": {
+   "started": {
+    "dialogGone": true,
+    "err": null,
+    "library": true
+   },
+   "job": {
+    "status": "done",
+    "error": null,
+    "title": "Resize videos · 1 files",
+    "usableWhileRunning": null,
+    "hiddenMsg": false
+   },
+   "play": {
+    "file": "1a2234c10d93a6e4b2be9a8ef8508263.mp4",
+    "bytes": 388870,
+    "decodeStatus": 0,
+    "err": ""
+   },
+   "newFiles": [
+    "1a2234c10d93a6e4b2be9a8ef8508263.mp4"
+   ]
+  }
+ },
+ {
+  "name": "main: convert video -> webm",
+  "pass": true,
+  "detail": {
+   "started": {
+    "dialogGone": true,
+    "err": null,
+    "library": true
+   },
+   "job": {
+    "status": "done",
+    "error": null,
+    "title": "Video → WebM (VP9) · 1 files",
+    "usableWhileRunning": null,
+    "hiddenMsg": false
+   },
+   "play": {
+    "file": "f271dd152ece89fdc7eaa66aa02a27e1.webm",
+    "bytes": 378415,
+    "decodeStatus": 0,
+    "err": ""
+   },
+   "newFiles": [
+    "f271dd152ece89fdc7eaa66aa02a27e1.webm"
+   ]
+  }
+ },
+ {
+  "name": "main: convert video -> mov",
+  "pass": true,
+  "detail": {
+   "started": {
+    "dialogGone": true,
+    "err": null,
+    "library": true
+   },
+   "job": {
+    "status": "done",
+    "error": null,
+    "title": "Video → MOV (H.264) · 1 files",
+    "usableWhileRunning": null,
+    "hiddenMsg": false
+   },
+   "play": {
+    "file": "78135d567d9acfbc97c5b2932ade8e3f.mov",
+    "bytes": 388921,
+    "decodeStatus": 0,
+    "err": ""
+   },
+   "newFiles": [
+    "78135d567d9acfbc97c5b2932ade8e3f.mov"
+   ]
+  }
+ },
+ {
+  "name": "main: convert video -> gif",
+  "pass": true,
+  "detail": {
+   "started": {
+    "dialogGone": true,
+    "err": null,
+    "library": true
+   },
+   "job": {
+    "status": "done",
+    "error": null,
+    "title": "MP4/video → GIF · 1 files",
+    "usableWhileRunning": null,
+    "hiddenMsg": false
+   },
+   "play": {
+    "file": "f5078bb2cb660d7858ed05a4b92b707f.gif",
+    "bytes": 570438,
+    "decodeStatus": 0,
+    "err": ""
+   },
+   "newFiles": [
+    "f5078bb2cb660d7858ed05a4b92b707f.gif"
+   ]
+  }
+ },
+ {
+  "name": "main: convert video -> audio:mp3",
+  "pass": true,
+  "detail": {
+   "started": {
+    "dialogGone": true,
+    "err": null,
+    "library": true
+   },
+   "job": {
+    "status": "done",
+    "error": null,
+    "title": "Audio: extract or convert · 1 files",
+    "usableWhileRunning": null,
+    "hiddenMsg": false
+   },
+   "play": {
+    "file": "974b043e693630e705d696c58053cf4a.mp3",
+    "bytes": 74125,
+    "decodeStatus": 0,
+    "err": ""
+   },
+   "newFiles": [
+    "974b043e693630e705d696c58053cf4a.mp3"
+   ]
+  }
+ },
+ {
+  "name": "main: convert video -> audio:m4a",
+  "pass": true,
+  "detail": {
+   "started": {
+    "dialogGone": true,
+    "err": null,
+    "library": true
+   },
+   "job": {
+    "status": "done",
+    "error": null,
+    "title": "Audio: extract or convert · 1 files",
+    "usableWhileRunning": null,
+    "hiddenMsg": false
+   },
+   "play": {
+    "file": "4a2d237bea8dfa259449557f40c0c4ef.m4a",
+    "bytes": 27671,
+    "decodeStatus": 0,
+    "err": ""
+   },
+   "newFiles": [
+    "4a2d237bea8dfa259449557f40c0c4ef.m4a"
+   ]
+  }
+ },
+ {
+  "name": "main: convert video -> audio:wav",
+  "pass": true,
+  "detail": {
+   "started": {
+    "dialogGone": true,
+    "err": null,
+    "library": true
+   },
+   "job": {
+    "status": "done",
+    "error": null,
+    "title": "Audio: extract or convert · 1 files",
+    "usableWhileRunning": null,
+    "hiddenMsg": false
+   },
+   "play": {
+    "file": "d127ad1297d6bf01e2a7dbec96f0941f.wav",
+    "bytes": 266318,
+    "decodeStatus": 0,
+    "err": ""
+   },
+   "newFiles": [
+    "d127ad1297d6bf01e2a7dbec96f0941f.wav"
+   ]
+  }
+ },
+ {
+  "name": "main: convert video -> audio:flac",
+  "pass": true,
+  "detail": {
+   "started": {
+    "dialogGone": true,
+    "err": null,
+    "library": true
+   },
+   "job": {
+    "status": "done",
+    "error": null,
+    "title": "Audio: extract or convert · 1 files",
+    "usableWhileRunning": null,
+    "hiddenMsg": false
+   },
+   "play": {
+    "file": "d7c6a1b64d4c7c4fa49622f15dc46d61.flac",
+    "bytes": 46494,
+    "decodeStatus": 0,
+    "err": ""
+   },
+   "newFiles": [
+    "d7c6a1b64d4c7c4fa49622f15dc46d61.flac"
+   ]
+  }
+ },
+ {
+  "name": "main: convert dialog (image) opens, in front, focused, asks for the format",
+  "pass": true,
+  "detail": {
+   "dialog": true,
+   "inFront": true,
+   "focused": "Format",
+   "formats": [
+    "keep",
+    "png",
+    "jpeg",
+    "webp"
+   ],
+   "hiddenMsg": true,
+   "notice": false,
+   "note": "page hidden by design while the sheet is open"
+  }
+ },
+ {
+  "name": "main: app controls reachable while the dialog is open",
+  "pass": true,
+  "detail": true
+ },
+ {
+  "name": "main: Esc closes the dialog and the page is shown again",
+  "pass": true,
+  "detail": {
+   "closed": true,
+   "back": true
+  }
+ },
+ {
+  "name": "main: convert image -> keep",
+  "pass": false,
+  "detail": {
+   "started": {
+    "dialogGone": true,
+    "err": null,
+    "library": true
+   },
+   "job": {
+    "status": "done",
+    "error": null,
+    "title": "Extract & Convert · 1 item from 127.0.0.1",
+    "usableWhileRunning": null,
+    "hiddenMsg": false
+   },
+   "play": null,
+   "newFiles": []
+  }
+ },
+ {
+  "name": "main: convert image -> png",
+  "pass": true,
+  "detail": {
+   "started": {
+    "dialogGone": true,
+    "err": null,
+    "library": true
+   },
+   "job": {
+    "status": "done",
+    "error": null,
+    "title": "Photos → PNG, JPEG or WebP · 1 files",
+    "usableWhileRunning": null,
+    "hiddenMsg": false
+   },
+   "play": {
+    "file": "7185626627c5920fb2db9a1ade9de559.png",
+    "bytes": 2350,
+    "decodeStatus": 0,
+    "err": ""
+   },
+   "newFiles": [
+    "7185626627c5920fb2db9a1ade9de559.png"
+   ]
+  }
+ },
+ {
+  "name": "main: convert image -> jpeg",
+  "pass": true,
+  "detail": {
+   "started": {
+    "dialogGone": true,
+    "err": null,
+    "library": true
+   },
+   "job": {
+    "status": "done",
+    "error": null,
+    "title": "Photos → PNG, JPEG or WebP · 1 files",
+    "usableWhileRunning": null,
+    "hiddenMsg": false
+   },
+   "play": {
+    "file": "97b7fba164edf42ba213855ca02e1012.jpg",
+    "bytes": 651,
+    "decodeStatus": 0,
+    "err": ""
+   },
+   "newFiles": [
+    "97b7fba164edf42ba213855ca02e1012.jpg"
+   ]
+  }
+ },
+ {
+  "name": "main: convert image -> webp",
+  "pass": true,
+  "detail": {
+   "started": {
+    "dialogGone": true,
+    "err": null,
+    "library": true
+   },
+   "job": {
+    "status": "done",
+    "error": null,
+    "title": "Photos → PNG, JPEG or WebP · 1 files",
+    "usableWhileRunning": null,
+    "hiddenMsg": false
+   },
+   "play": {
+    "file": "5658d209e0507aff8508e35da78977d4.webp",
+    "bytes": 282,
+    "decodeStatus": 0,
+    "err": ""
+   },
+   "newFiles": [
+    "5658d209e0507aff8508e35da78977d4.webp"
+   ]
+  }
+ },
+ {
+  "name": "main: Copy (copy)",
+  "pass": true,
+  "detail": {
+   "msgs": [],
+   "tabs": "1->1",
+   "bm": "0->0"
+  }
+ },
+ {
+  "name": "main: Paste (paste)",
+  "pass": true,
+  "detail": {
+   "msgs": [],
+   "tabs": "1->1",
+   "bm": "0->0"
+  }
+ },
+ {
+  "name": "main: Select all (selectAll)",
+  "pass": true,
+  "detail": {
+   "msgs": [],
+   "tabs": "1->1",
+   "bm": "0->0"
+  }
+ },
+ {
+  "name": "main: Reload (reload)",
+  "pass": true,
+  "detail": {
+   "msgs": [],
+   "tabs": "1->1",
+   "bm": "0->0"
+  }
+ },
+ {
+  "name": "main: Back (back)",
+  "pass": true,
+  "detail": {
+   "msgs": [],
+   "tabs": "1->1",
+   "bm": "0->0"
+  }
+ },
+ {
+  "name": "main: Forward (forward)",
+  "pass": true,
+  "detail": {
+   "msgs": [],
+   "tabs": "1->1",
+   "bm": "0->0"
+  }
+ },
+ {
+  "name": "main: Set this page as home page (page:home)",
+  "pass": true,
+  "detail": {
+   "msgs": [
+    "Home page set."
+   ],
+   "tabs": "1->1",
+   "bm": "0->0"
+  }
+ },
+ {
+  "name": "main: Bookmark page: bar (page:bm-bar)",
+  "pass": true,
+  "detail": {
+   "msgs": [
+    "Bookmarked on the bookmarks bar."
+   ],
+   "tabs": "1->1",
+   "bm": "0->0"
+  }
+ },
+ {
+  "name": "main: Bookmark page: list (page:bm-list)",
+  "pass": true,
+  "detail": {
+   "msgs": [
+    "Bookmarked in the bookmarks list."
+   ],
+   "tabs": "1->1",
+   "bm": "0->0"
+  }
+ },
+ {
+  "name": "main: Copy media address (image) (media:copy)",
+  "pass": true,
+  "detail": {
+   "msgs": [],
+   "tabs": "1->1",
+   "bm": "0->0"
+  }
+ },
+ {
+  "name": "main: Copy media address (video) (media:copy)",
+  "pass": true,
+  "detail": {
+   "msgs": [],
+   "tabs": "1->1",
+   "bm": "0->0"
+  }
+ },
+ {
+  "name": "main: Copy media address (audio) (media:copy)",
+  "pass": true,
+  "detail": {
+   "msgs": [],
+   "tabs": "1->1",
+   "bm": "0->0"
+  }
+ },
+ {
+  "name": "main: Open media in new tab (media:newtab)",
+  "pass": true,
+  "detail": {
+   "msgs": [],
+   "tabs": "1->2",
+   "bm": "0->0"
+  }
+ },
+ {
+  "name": "main: Download media (image) (media:download)",
+  "pass": true,
+  "detail": {
+   "msgs": [
+    "Download started. Progress is in the Jobs tab."
+   ],
+   "tabs": "2->2",
+   "bm": "0->0"
+  }
+ },
+ {
+  "name": "main: Download media (video) (media:download)",
+  "pass": true,
+  "detail": {
+   "msgs": [
+    "Download started. Progress is in the Jobs tab."
+   ],
+   "tabs": "2->2",
+   "bm": "0->0"
+  }
+ },
+ {
+  "name": "main: Download media (audio) (media:download)",
+  "pass": true,
+  "detail": {
+   "msgs": [
+    "Download started. Progress is in the Jobs tab."
+   ],
+   "tabs": "2->2",
+   "bm": "0->0"
+  }
+ },
+ {
+  "name": "main: Download to Library (image) (media:library)",
+  "pass": true,
+  "detail": {
+   "msgs": [
+    "dialog:library"
+   ],
+   "tabs": "2->2",
+   "bm": "0->0"
+  }
+ },
+ {
+  "name": "main: Download to Library (video) (media:library)",
+  "pass": true,
+  "detail": {
+   "msgs": [
+    "dialog:library"
+   ],
+   "tabs": "2->2",
+   "bm": "0->0"
+  }
+ },
+ {
+  "name": "main: Download to Library (audio) (media:library)",
+  "pass": true,
+  "detail": {
+   "msgs": [
+    "dialog:library"
+   ],
+   "tabs": "2->2",
+   "bm": "0->0"
+  }
+ },
+ {
+  "name": "main: Extract & Convert (image) (media:convert)",
+  "pass": true,
+  "detail": {
+   "msgs": [
+    "dialog:convert"
+   ],
+   "tabs": "2->2",
+   "bm": "0->0"
+  }
+ },
+ {
+  "name": "main: Extract & Convert (video) (media:convert)",
+  "pass": true,
+  "detail": {
+   "msgs": [
+    "dialog:convert"
+   ],
+   "tabs": "2->2",
+   "bm": "0->0"
+  }
+ },
+ {
+  "name": "main: Extract & Convert (audio) (media:convert)",
+  "pass": true,
+  "detail": {
+   "msgs": [
+    "dialog:convert"
+   ],
+   "tabs": "2->2",
+   "bm": "0->0"
+  }
+ },
+ {
+  "name": "main: Copy link address (link:copy)",
+  "pass": true,
+  "detail": {
+   "msgs": [],
+   "tabs": "2->2",
+   "bm": "0->0"
+  }
+ },
+ {
+  "name": "main: Set link as home page (link:home)",
+  "pass": true,
+  "detail": {
+   "msgs": [
+    "Home page set."
+   ],
+   "tabs": "2->2",
+   "bm": "0->0"
+  }
+ },
+ {
+  "name": "main: Bookmark link: bar (link:bm-bar)",
+  "pass": true,
+  "detail": {
+   "msgs": [
+    "Bookmarked on the bookmarks bar."
+   ],
+   "tabs": "2->2",
+   "bm": "0->0"
+  }
+ },
+ {
+  "name": "main: Bookmark link: list (link:bm-list)",
+  "pass": true,
+  "detail": {
+   "msgs": [
+    "Bookmarked in the bookmarks list."
+   ],
+   "tabs": "2->2",
+   "bm": "0->0"
+  }
+ },
+ {
+  "name": "main: Open link in new tab (link:newtab)",
+  "pass": true,
+  "detail": {
+   "msgs": [],
+   "tabs": "2->3",
+   "bm": "0->0"
+  }
+ },
+ {
+  "name": "main: Download linked file (link:download)",
+  "pass": true,
+  "detail": {
+   "msgs": [
+    "Download started. Progress is in the Jobs tab."
+   ],
+   "tabs": "3->3",
+   "bm": "0->0"
+  }
+ },
+ {
+  "name": "main: Open link in new window (link:newwindow)",
+  "pass": true,
+  "detail": {
+   "msgs": [],
+   "tabs": "3->3",
+   "bm": "0->0"
+  }
+ },
+ {
+  "name": "main: Move this tab to new window (page:tabwindow)",
+  "pass": true,
+  "detail": {
+   "msgs": [],
+   "tabs": "3->2",
+   "bm": "0->0"
+  }
+ },
+ {
+  "name": "windows after main items",
+  "pass": true,
+  "detail": [
+   "ers/nickh/Projects/montage-maker-dev/out/renderer/index.html",
+   "/montage-maker-dev/out/renderer/index.html?view=browser&bw=1",
+   "/montage-maker-dev/out/renderer/index.html?view=browser&bw=1"
+  ]
+ },
+ {
+  "name": "pop-out Browser window exists",
+  "pass": true,
+  "detail": [
+   "age-maker-dev/out/renderer/index.html?view=browser",
+   "Projects/montage-maker-dev/out/renderer/index.html"
+  ]
+ },
+ {
+  "name": "pop: convert dialog (video) opens, in front, focused, asks for the format",
+  "pass": true,
+  "detail": {
+   "dialog": true,
+   "inFront": true,
+   "focused": "Format",
+   "formats": [
+    "keep",
+    "mp4",
+    "webm",
+    "mov",
+    "gif",
+    "audio:mp3",
+    "audio:m4a",
+    "audio:wav",
+    "audio:flac"
+   ],
+   "hiddenMsg": true,
+   "notice": false,
+   "note": "page hidden by design while the sheet is open"
+  }
+ },
+ {
+  "name": "pop: app controls reachable while the dialog is open",
+  "pass": false,
+  "detail": false
+ },
+ {
+  "name": "pop: Esc closes the dialog and the page is shown again",
+  "pass": true,
+  "detail": {
+   "closed": true,
+   "back": true
+  }
+ },
+ {
+  "name": "pop: convert video -> keep",
+  "pass": false,
+  "detail": {
+   "started": {
+    "dialogGone": true,
+    "err": null,
+    "library": true
+   },
+   "job": {
+    "status": "done",
+    "error": null,
+    "title": "Extract & Convert · 1 item from 127.0.0.1",
+    "usableWhileRunning": null,
+    "hiddenMsg": false
+   },
+   "play": null,
+   "newFiles": []
+  }
+ },
+ {
+  "name": "pop: convert video -> mp4",
+  "pass": false,
+  "detail": {
+   "started": {
+    "dialogGone": true,
+    "err": null,
+    "library": true
+   },
+   "job": {
+    "status": "done",
+    "error": null,
+    "title": "Resize videos · 1 files",
+    "usableWhileRunning": null,
+    "hiddenMsg": false
+   },
+   "play": null,
+   "newFiles": []
+  }
+ },
+ {
+  "name": "pop: convert video -> webm",
+  "pass": true,
+  "detail": {
+   "started": {
+    "dialogGone": true,
+    "err": null,
+    "library": true
+   },
+   "job": {
+    "status": "done",
+    "error": null,
+    "title": "Video → WebM (VP9) · 1 files",
+    "usableWhileRunning": null,
+    "hiddenMsg": false
+   },
+   "play": {
+    "file": "a08fb10157e3c62e3d2d91cb976ce6c5.webm",
+    "bytes": 378415,
+    "decodeStatus": 0,
+    "err": ""
+   },
+   "newFiles": [
+    "a08fb10157e3c62e3d2d91cb976ce6c5.webm"
+   ]
+  }
+ },
+ {
+  "name": "pop: convert video -> mov",
+  "pass": false,
+  "detail": {
+   "started": {
+    "dialogGone": true,
+    "err": null,
+    "library": true
+   },
+   "job": {
+    "status": "done",
+    "error": null,
+    "title": "Video → MOV (H.264) · 1 files",
+    "usableWhileRunning": null,
+    "hiddenMsg": false
+   },
+   "play": null,
+   "newFiles": []
+  }
+ },
+ {
+  "name": "pop: convert video -> gif",
+  "pass": false,
+  "detail": {
+   "started": {
+    "dialogGone": true,
+    "err": null,
+    "library": true
+   },
+   "job": {
+    "status": "done",
+    "error": null,
+    "title": "MP4/video → GIF · 1 files",
+    "usableWhileRunning": null,
+    "hiddenMsg": false
+   },
+   "play": null,
+   "newFiles": []
+  }
+ },
+ {
+  "name": "pop: convert video -> audio:mp3",
+  "pass": false,
+  "detail": {
+   "started": {
+    "dialogGone": true,
+    "err": null,
+    "library": true
+   },
+   "job": {
+    "status": "done",
+    "error": null,
+    "title": "Audio: extract or convert · 1 files",
+    "usableWhileRunning": null,
+    "hiddenMsg": false
+   },
+   "play": null,
+   "newFiles": []
+  }
+ },
+ {
+  "name": "pop: convert video -> audio:m4a",
+  "pass": false,
+  "detail": {
+   "started": {
+    "dialogGone": true,
+    "err": null,
+    "library": true
+   },
+   "job": {
+    "status": "done",
+    "error": null,
+    "title": "Audio: extract or convert · 1 files",
+    "usableWhileRunning": null,
+    "hiddenMsg": false
+   },
+   "play": null,
+   "newFiles": []
+  }
+ },
+ {
+  "name": "pop: convert video -> audio:wav",
+  "pass": false,
+  "detail": {
+   "started": {
+    "dialogGone": true,
+    "err": null,
+    "library": true
+   },
+   "job": {
+    "status": "done",
+    "error": null,
+    "title": "Audio: extract or convert · 1 files",
+    "usableWhileRunning": null,
+    "hiddenMsg": false
+   },
+   "play": null,
+   "newFiles": []
+  }
+ },
+ {
+  "name": "pop: convert video -> audio:flac",
+  "pass": false,
+  "detail": {
+   "started": {
+    "dialogGone": true,
+    "err": null,
+    "library": true
+   },
+   "job": {
+    "status": "done",
+    "error": null,
+    "title": "Audio: extract or convert · 1 files",
+    "usableWhileRunning": null,
+    "hiddenMsg": false
+   },
+   "play": null,
+   "newFiles": []
+  }
+ },
+ {
+  "name": "pop: Copy (copy)",
+  "pass": true,
+  "detail": {
+   "msgs": [],
+   "tabs": "4->4",
+   "bm": "0->0"
+  }
+ },
+ {
+  "name": "pop: Paste (paste)",
+  "pass": true,
+  "detail": {
+   "msgs": [],
+   "tabs": "4->4",
+   "bm": "0->0"
+  }
+ },
+ {
+  "name": "pop: Select all (selectAll)",
+  "pass": true,
+  "detail": {
+   "msgs": [],
+   "tabs": "4->4",
+   "bm": "0->0"
+  }
+ },
+ {
+  "name": "pop: Reload (reload)",
+  "pass": true,
+  "detail": {
+   "msgs": [],
+   "tabs": "4->4",
+   "bm": "0->0"
+  }
+ },
+ {
+  "name": "pop: Back (back)",
+  "pass": true,
+  "detail": {
+   "msgs": [],
+   "tabs": "4->4",
+   "bm": "0->0"
+  }
+ },
+ {
+  "name": "pop: Forward (forward)",
+  "pass": true,
+  "detail": {
+   "msgs": [],
+   "tabs": "4->4",
+   "bm": "0->0"
+  }
+ },
+ {
+  "name": "pop: Set this page as home page (page:home)",
+  "pass": true,
+  "detail": {
+   "msgs": [
+    "Home page set."
+   ],
+   "tabs": "4->4",
+   "bm": "0->0"
+  }
+ },
+ {
+  "name": "pop: Bookmark page: bar (page:bm-bar)",
+  "pass": true,
+  "detail": {
+   "msgs": [
+    "Bookmarked on the bookmarks bar."
+   ],
+   "tabs": "4->4",
+   "bm": "0->0"
+  }
+ },
+ {
+  "name": "pop: Bookmark page: list (page:bm-list)",
+  "pass": true,
+  "detail": {
+   "msgs": [
+    "Bookmarked in the bookmarks list."
+   ],
+   "tabs": "4->4",
+   "bm": "0->0"
+  }
+ },
+ {
+  "name": "pop: Copy media address (image) (media:copy)",
+  "pass": true,
+  "detail": {
+   "msgs": [],
+   "tabs": "4->4",
+   "bm": "0->0"
+  }
+ },
+ {
+  "name": "pop: Copy media address (video) (media:copy)",
+  "pass": true,
+  "detail": {
+   "msgs": [],
+   "tabs": "4->4",
+   "bm": "0->0"
+  }
+ },
+ {
+  "name": "pop: Copy media address (audio) (media:copy)",
+  "pass": true,
+  "detail": {
+   "msgs": [],
+   "tabs": "4->4",
+   "bm": "0->0"
+  }
+ },
+ {
+  "name": "pop: Open media in new tab (media:newtab)",
+  "pass": true,
+  "detail": {
+   "msgs": [],
+   "tabs": "4->5",
+   "bm": "0->0"
+  }
+ },
+ {
+  "name": "pop: Download media (image) (media:download)",
+  "pass": true,
+  "detail": {
+   "msgs": [
+    "Download started. Progress is in the Jobs tab."
+   ],
+   "tabs": "5->5",
+   "bm": "0->0"
+  }
+ },
+ {
+  "name": "pop: Download media (video) (media:download)",
+  "pass": true,
+  "detail": {
+   "msgs": [
+    "Download started. Progress is in the Jobs tab."
+   ],
+   "tabs": "5->5",
+   "bm": "0->0"
+  }
+ },
+ {
+  "name": "pop: Download media (audio) (media:download)",
+  "pass": true,
+  "detail": {
+   "msgs": [
+    "Download started. Progress is in the Jobs tab."
+   ],
+   "tabs": "5->5",
+   "bm": "0->0"
+  }
+ },
+ {
+  "name": "pop: Download to Library (image) (media:library)",
+  "pass": true,
+  "detail": {
+   "msgs": [
+    "dialog:library"
+   ],
+   "tabs": "5->5",
+   "bm": "0->0"
+  }
+ },
+ {
+  "name": "pop: Download to Library (video) (media:library)",
+  "pass": true,
+  "detail": {
+   "msgs": [
+    "dialog:library"
+   ],
+   "tabs": "5->5",
+   "bm": "0->0"
+  }
+ },
+ {
+  "name": "pop: Download to Library (audio) (media:library)",
+  "pass": true,
+  "detail": {
+   "msgs": [
+    "dialog:library"
+   ],
+   "tabs": "5->5",
+   "bm": "0->0"
+  }
+ },
+ {
+  "name": "pop: Extract & Convert (image) (media:convert)",
+  "pass": true,
+  "detail": {
+   "msgs": [
+    "dialog:convert"
+   ],
+   "tabs": "5->5",
+   "bm": "0->0"
+  }
+ },
+ {
+  "name": "pop: Extract & Convert (video) (media:convert)",
+  "pass": true,
+  "detail": {
+   "msgs": [
+    "dialog:convert"
+   ],
+   "tabs": "5->5",
+   "bm": "0->0"
+  }
+ },
+ {
+  "name": "pop: Extract & Convert (audio) (media:convert)",
+  "pass": true,
+  "detail": {
+   "msgs": [
+    "dialog:convert"
+   ],
+   "tabs": "5->5",
+   "bm": "0->0"
+  }
+ },
+ {
+  "name": "pop: Copy link address (link:copy)",
+  "pass": true,
+  "detail": {
+   "msgs": [],
+   "tabs": "5->5",
+   "bm": "0->0"
+  }
+ },
+ {
+  "name": "pop: Set link as home page (link:home)",
+  "pass": true,
+  "detail": {
+   "msgs": [
+    "Home page set."
+   ],
+   "tabs": "5->5",
+   "bm": "0->0"
+  }
+ },
+ {
+  "name": "pop: Bookmark link: bar (link:bm-bar)",
+  "pass": true,
+  "detail": {
+   "msgs": [
+    "Bookmarked on the bookmarks bar."
+   ],
+   "tabs": "5->5",
+   "bm": "0->0"
+  }
+ },
+ {
+  "name": "pop: Bookmark link: list (link:bm-list)",
+  "pass": true,
+  "detail": {
+   "msgs": [
+    "Bookmarked in the bookmarks list."
+   ],
+   "tabs": "5->5",
+   "bm": "0->0"
+  }
+ },
+ {
+  "name": "pop: Open link in new tab (link:newtab)",
+  "pass": true,
+  "detail": {
+   "msgs": [],
+   "tabs": "5->6",
+   "bm": "0->0"
+  }
+ },
+ {
+  "name": "pop: Download linked file (link:download)",
+  "pass": true,
+  "detail": {
+   "msgs": [
+    "Download started. Progress is in the Jobs tab."
+   ],
+   "tabs": "6->6",
+   "bm": "0->0"
+  }
+ },
+ {
+  "name": "pop: Open link in new window (link:newwindow)",
+  "pass": true,
+  "detail": {
+   "msgs": [],
+   "tabs": "6->6",
+   "bm": "0->0"
+  }
+ },
+ {
+  "name": "pop: Move this tab to new window (page:tabwindow)",
+  "pass": true,
+  "detail": {
+   "msgs": [],
+   "tabs": "6->5",
+   "bm": "0->0"
+  }
+ }
+]

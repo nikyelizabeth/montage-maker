@@ -1,0 +1,113 @@
+[
+ [
+  "docked-regions",
+  [
+   {
+    "c": "region left",
+    "w": 420,
+    "h": 849
+   },
+   {
+    "c": "region center",
+    "w": 1148,
+    "h": 849
+   },
+   {
+    "c": "region right",
+    "w": 340,
+    "h": 849
+   },
+   {
+    "c": "region bottom span-all",
+    "w": 1920,
+    "h": 170
+   }
+  ]
+ ],
+ [
+  "clicked properties",
+  true
+ ],
+ [
+  "targets",
+  [
+   "ckh/Projects/montage-maker-dev/out/renderer/index.html?view=properties",
+   "e:///C:/Users/nickh/Projects/montage-maker-dev/out/renderer/index.html"
+  ]
+ ],
+ [
+  "detached-properties",
+  {
+   "title": "Montage Maker",
+   "head": "PROPERTIES\nui13.montage\nDock back",
+   "theme": "light",
+   "accent": "purple",
+   "bg": "rgb(244, 245, 248)"
+  }
+ ],
+ [
+  "clicked timeline",
+  true
+ ],
+ [
+  "targets",
+  [
+   "nickh/Projects/montage-maker-dev/out/renderer/index.html?view=timeline",
+   "ckh/Projects/montage-maker-dev/out/renderer/index.html?view=properties",
+   "e:///C:/Users/nickh/Projects/montage-maker-dev/out/renderer/index.html"
+  ]
+ ],
+ [
+  "detached-timeline",
+  {
+   "title": "Montage Maker",
+   "head": "TIMELINE\nui13.montage\nUndo\nRedo\nDock back",
+   "theme": "light",
+   "accent": "purple",
+   "bg": "rgb(244, 245, 248)"
+  }
+ ],
+ [
+  "clicked library",
+  true
+ ],
+ [
+  "targets",
+  [
+   "s/montage-maker-dev/out/renderer/index.html?view=library&section=media",
+   "nickh/Projects/montage-maker-dev/out/renderer/index.html?view=timeline",
+   "e:///C:/Users/nickh/Projects/montage-maker-dev/out/renderer/index.html",
+   "ckh/Projects/montage-maker-dev/out/renderer/index.html?view=properties"
+  ]
+ ],
+ [
+  "detached-library",
+  {
+   "title": "Montage Maker",
+   "head": "MEDIA\nui13.montage\nDock back",
+   "theme": "light",
+   "accent": "purple",
+   "bg": "rgb(244, 245, 248)"
+  }
+ ],
+ [
+  "rails",
+  [
+   {
+    "label": "Media ⧉ ⤒",
+    "w": 404,
+    "h": 24
+   },
+   {
+    "label": "Properties (window) ⧉ ⤒",
+    "w": 24,
+    "h": 1001
+   },
+   {
+    "label": "Timeline (window) ⧉ ⤒",
+    "w": 1920,
+    "h": 24
+   }
+  ]
+ ]
+]

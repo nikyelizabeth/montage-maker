@@ -1,0 +1,79 @@
+[
+ {
+  "name": "no marks: A-B stays off and explains (button is not inert)",
+  "pass": true,
+  "detail": {
+   "pressed": "false",
+   "note": "Mark an In (Shift+I) and, if you like, an Out (Shift+O) first. A-B repeat then plays that part over and over. With only an In it repeats from there to the end.",
+   "range": false,
+   "rangeOn": false,
+   "clear": false
+  }
+ },
+ {
+  "name": "A=1 B=3 marked; A-B on; range drawn on the seek bar",
+  "pass": true,
+  "detail": {
+   "a": 1,
+   "b": 3,
+   "on": {
+    "pressed": "true",
+    "note": "Mark an In (Shift+I) and, if you like, an Out (Shift+O) first. A-B repeat then plays that part over and over. With only an In it repeats from there to the end.",
+    "range": true,
+    "rangeOn": true,
+    "clear": true
+   }
+  }
+ },
+ {
+  "name": "plays 1..3 s over several loops (>=2 wraps, never past B+0.15)",
+  "pass": true,
+  "detail": {
+   "wraps": 3,
+   "max": 2.985,
+   "min": 1,
+   "afterWrap": [
+    1,
+    1.007,
+    1
+   ]
+  }
+ },
+ {
+  "name": "seek after B snaps back into the range",
+  "pass": true,
+  "detail": 1.343909
+ },
+ {
+  "name": "Loop on + A-B on: A-B wins (stays within 1..3)",
+  "pass": true,
+  "detail": {
+   "max": 2.996
+  }
+ },
+ {
+  "name": "clearing marks turns repeat off and removes the range",
+  "pass": true,
+  "detail": {
+   "pressed": "false",
+   "note": null,
+   "range": false,
+   "rangeOn": false,
+   "clear": false
+  }
+ },
+ {
+  "name": "A only (1.5 s): repeats 1.5 s to the end",
+  "pass": true,
+  "detail": {
+   "ao": {
+    "pressed": "true",
+    "note": null,
+    "range": true,
+    "rangeOn": true,
+    "clear": true
+   },
+   "w3": 3
+  }
+ }
+]

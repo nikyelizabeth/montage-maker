@@ -1,0 +1,92 @@
+[
+ {
+  "name": "Alex has notes + marker (UI textarea + ops)",
+  "pass": true,
+  "detail": {
+   "ok": true,
+   "notes": "ALEXNOTE-heron-7731",
+   "markers": 1,
+   "clip": false
+  }
+ },
+ {
+  "name": "picker shows no notes/markers and no hidden profile",
+  "pass": true,
+  "detail": {
+   "cards": [
+    {
+     "name": "Bea",
+     "sub": "Last used"
+    },
+    {
+     "name": "Alex",
+     "sub": ""
+    },
+    {
+     "name": "Add account",
+     "sub": "Asks an administrator"
+    }
+   ],
+   "text": "Montage Mirage Who is using Montage Mirage? B Bea Last used A Alex + Add account Asks an administrator Sign in with a username"
+  }
+ },
+ {
+  "name": "Bea sees none of Alex notes/markers/keyframes",
+  "pass": true,
+  "detail": {
+   "text": false,
+   "settings": false,
+   "notes": null,
+   "markers": 0,
+   "kf": "null"
+  }
+ },
+ {
+  "name": "hidden profile sees none of Alex notes/markers/keyframes",
+  "pass": true,
+  "detail": {
+   "text": false,
+   "settings": false,
+   "notes": null,
+   "markers": 0,
+   "kf": "null"
+  }
+ },
+ {
+  "name": "picker after hidden sign-out: no notes/markers/Ghost",
+  "pass": true,
+  "detail": {
+   "cards": [
+    {
+     "name": "Bea",
+     "sub": "Last used"
+    },
+    {
+     "name": "Alex",
+     "sub": ""
+    },
+    {
+     "name": "Add account",
+     "sub": "Asks an administrator"
+    }
+   ],
+   "text": "Montage Mirage Who is using Montage Mirage? B Bea Last used A Alex + Add account Asks an administrator Sign in with a username"
+  }
+ },
+ {
+  "name": "Alex again: own notes/marker back (session restore) or at least not corrupted",
+  "pass": true,
+  "detail": {
+   "notes": "ALEXNOTE-heron-7731",
+   "markers": 1,
+   "kf": "null"
+  }
+ },
+ {
+  "name": "plain copies on disk (info: where Alex content is stored)",
+  "pass": true,
+  "detail": [
+   "<data>\\session.json"
+  ]
+ }
+]

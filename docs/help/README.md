@@ -1,5 +1,7 @@
 # User help
 
+Music Studio views: [Arrange, Mix and Edit, velocity lane, automation lane and mixer rows](music/view-modes.md).
+
 Development MIDI composition: [Piano roll](music/piano-roll.md), [Drum rack](music/drum-rack.md) and [first MIDI phrase](tutorials/first-midi-phrase.md). MIDI tracks play and export through the built-in instrument ([Hear and export MIDI](music/instruments.md)) or through your own samples ([Sampler](music/sampler.md)); MIDI recording remains unavailable.
 
 Development controller data: [Controller lane and event list](music/controllers.md), including bounded SysEx7 payload editing. No native output, recording, MIDI2 or MPE is claimed.

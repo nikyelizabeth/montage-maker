@@ -1,0 +1,119 @@
+[
+ [
+  "library",
+  {
+   "imported": 1,
+   "keys": [
+    "exists",
+    "root",
+    "mode",
+    "strict",
+    "folders",
+    "assets",
+    "collections",
+    "references",
+    "recent",
+    "locked",
+    "smartCollections",
+    "free"
+   ],
+   "total": 7
+  }
+ ],
+ [
+  "dpi100-Library",
+  {
+   "dpr": 1,
+   "iw": 1280,
+   "hOver": false,
+   "toolbarH": 31,
+   "cards": 7
+  }
+ ],
+ [
+  "dpi100-Montage",
+  {
+   "dpr": 1,
+   "iw": 1280,
+   "hOver": false,
+   "toolbarH": -1,
+   "cards": 0
+  }
+ ],
+ [
+  "dpi150-Library",
+  {
+   "dpr": 1.5,
+   "iw": 1280,
+   "hOver": false,
+   "toolbarH": 31,
+   "cards": 7
+  }
+ ],
+ [
+  "dpi150-Montage",
+  {
+   "dpr": 1.5,
+   "iw": 1280,
+   "hOver": false,
+   "toolbarH": -1,
+   "cards": 0
+  }
+ ],
+ [
+  "dpi200-Library",
+  {
+   "dpr": 2,
+   "iw": 1280,
+   "hOver": false,
+   "toolbarH": 31,
+   "cards": 7
+  }
+ ],
+ [
+  "dpi200-Montage",
+  {
+   "dpr": 2,
+   "iw": 1280,
+   "hOver": false,
+   "toolbarH": -1,
+   "cards": 0
+  }
+ ],
+ [
+  "profiles-api",
+  [
+   "unlockSession",
+   "profile",
+   "profiles",
+   "player"
+  ]
+ ],
+ [
+  "old-fixture-compare",
+  {
+   "mean": 0.992,
+   "max": 15,
+   "over8": 747
+  }
+ ],
+ [
+  "old-fixture-render-unchanged",
+  true
+ ],
+ [
+  "switch-export",
+  {
+   "seen": [
+    "Library:true",
+    "Montage:true",
+    "Library:true",
+    "Jobs:true",
+    "Montage:true"
+   ],
+   "status": "done",
+   "error": null,
+   "projectIdentical": true
+  }
+ ]
+]

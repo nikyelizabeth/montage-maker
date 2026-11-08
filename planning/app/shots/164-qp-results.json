@@ -1,0 +1,37 @@
+[
+ {
+  "name": "player open with a video",
+  "pass": true,
+  "detail": 1
+ },
+ {
+  "name": "queue rows",
+  "pass": true,
+  "detail": 2
+ },
+ {
+  "name": "compare on shows two videos",
+  "pass": true,
+  "detail": 2
+ },
+ {
+  "name": "Stop: no video keeps a source (A and B released)",
+  "pass": true,
+  "detail": [
+   false
+  ]
+ },
+ {
+  "name": "Stop: no audio element left",
+  "pass": true,
+  "detail": 0
+ },
+ {
+  "name": "Play after Stop reattaches A and B",
+  "pass": true,
+  "detail": [
+   true,
+   true
+  ]
+ }
+]

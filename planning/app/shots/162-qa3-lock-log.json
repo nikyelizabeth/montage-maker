@@ -1,0 +1,155 @@
+[
+ [
+  "library",
+  {
+   "imported": 1,
+   "keys": [
+    "exists",
+    "root",
+    "mode",
+    "strict",
+    "folders",
+    "assets",
+    "collections",
+    "references",
+    "recent",
+    "locked",
+    "smartCollections",
+    "free"
+   ],
+   "total": 3
+  }
+ ],
+ [
+  "unlocked-Library",
+  "Montage Mirage DEV File Edit View Media AI Tools Security Window Help Video Music Combined Untitled Saved Lock Exit fullscreen Montage Library Convert Split / Trim Jobs Browser Assistant All media 3 ★"
+ ],
+ [
+  "unlocked-Montage",
+  "Montage Mirage DEV File Edit Timeline View Media AI Tools Security Window Help Video Music Combined Untitled Saved Lock Exit fullscreen Montage Library Convert Split / Trim Jobs Browser Save Import Te"
+ ],
+ [
+  "tabs",
+  [
+   "Montage",
+   "Library",
+   "Convert",
+   "Split / Trim",
+   "Jobs",
+   "Browser"
+  ]
+ ],
+ [
+  "setPrimary",
+  {
+   "ok": true
+  }
+ ],
+ [
+  "setDecoy",
+  {
+   "ok": true
+  }
+ ],
+ [
+  "state",
+  {
+   "mode": "pin",
+   "locked": false,
+   "hasDecoy": {
+    "primary": true,
+    "password": false
+   }
+  }
+ ],
+ [
+  "locked-text",
+  "Montage Mirage DEV File Edit Trim Timeline Clip View Playback Media AI Tools Security Window Help Video Music Combined Untitled Saved Lock Exit fullscreen Montage Library Convert Split / Trim Jobs Browser Save Import Text Effects Audio Quick Advanced Est. export: — Export 1 Add media⚠ 2 Layout and timing 3 Music and style 4 Preview 5 Export⚠ 1 · Add media Add the photos, GIFs and videos you want. Drag to put them in order. Recommended: add everything now; you can reorder later. ▾ Media No media yet i IMPORT Add files Add folder From Library… subfolders MANAGE 🔀 Randomize Remove duplicates… Cl"
+ ],
+ [
+  "locked-leak",
+  false
+ ],
+ [
+  "unlock-decoy",
+  {
+   "ok": true
+  }
+ ],
+ [
+  "decoy-state",
+  {
+   "locked": false,
+   "decoy": true
+  }
+ ],
+ [
+  "decoy-Montage",
+  {
+   "tab": true,
+   "leak": false,
+   "text": "y Convert Split / Trim Jobs Browser Save Import Text Effects Audio Quick Advanced Est. export: — Export 1 Add media⚠ 2 Layout and timing 3 Music and style 4 Preview 5 Export⚠ 1 · Add media Add the photos, GIFs and videos you want. Drag to put them in order. Recommended:"
+  }
+ ],
+ [
+  "decoy-Library",
+  {
+   "tab": true,
+   "leak": false,
+   "text": " Split / Trim Jobs Browser Nothing in the Library yet."
+  }
+ ],
+ [
+  "decoy-Jobs",
+  {
+   "tab": true,
+   "leak": false,
+   "text": " Split / Trim Jobs Browser Jobs ⧉ Performance Auto (recommended) Balanced Maximum performance Custom Details… Jobs run one after another and are remembered if the app closes. Jobs Archive (0) Archive all finished ⚙ NO JOBS YET Exports and conversions appear here while t"
+  }
+ ],
+ [
+  "decoy-Browser",
+  {
+   "tab": true,
+   "leak": false,
+   "text": " Split / Trim Jobs Browser New tab ✕ + + window ◀ ▶ ⟳ ⌂ ☆ Bookmarks Open externally Media History Private Settings Windows Pop out New tab Type an address or a search above, or open a bookmark. Open the homepage Some sites (for example ones that use passkeys or refuse e"
+  }
+ ],
+ [
+  "decoy-Convert",
+  {
+   "tab": true,
+   "leak": false,
+   "text": " Split / Trim Jobs Browser Files to convert from your library of 0 Add files Add folder subfolders Photos GIFs Videos More filters ▾ only show HEIC/HEIF photos Click, Ctrl+click or Shift+click to select select all matching (0) Add files or folders to the library to conv"
+  }
+ ],
+ [
+  "decoy-Split",
+  {
+   "tab": true,
+   "leak": false,
+   "text": " Split / Trim Jobs Browser Est. split: — Split / Trim Cut a video or sound file into parts, or save From/To extracts. The original file is never changed. Open a file… From Library… Or drop a file here. Finished exports can be opened from the export window too."
+  }
+ ],
+ [
+  "decoy-lib-api",
+  null
+ ],
+ [
+  "decoy-player-take",
+  "ERR Error invoking remote method 'player:take': Error: Montage Maker is locked."
+ ],
+ [
+  "unlock-real",
+  {
+   "ok": true
+  }
+ ],
+ [
+  "real-library",
+  {
+   "hasMedia": true,
+   "text": " Split / Trim Jobs Browser Assistant All media 3 ★ Favourites 0 Recently used 0 Finished exports 0 Not in a folder 3 FOLDERS + New PROTECTED FOLDERS i Set up protected folders… + New protected folder COLLECTIONS i + New SMART COLLECTIONS + Add All me"
+  }
+ ]
+]

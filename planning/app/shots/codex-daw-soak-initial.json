@@ -1,0 +1,1914 @@
+{
+  "date": "2026-11-06T07:48:45.438Z",
+  "secondsRequested": 610,
+  "system": {
+    "platform": "win32",
+    "release": "10.0.26300",
+    "cpu": "Intel(R) Core(TM) i9-10900K CPU @ 3.70GHz",
+    "logicalProcessors": 20,
+    "ramGiB": 31.882102966308594
+  },
+  "scenarios": [
+    {
+      "kind": "null",
+      "samples": [],
+      "result": "failed",
+      "error": "AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:\n\n  assert.ok((await svc.request({ type: 'setNullInput', channels: 4 })).ok)\n"
+    },
+    {
+      "kind": "real",
+      "samples": [
+        {
+          "seconds": 10.9213138,
+          "native": {
+            "cpuSeconds": 0.734375,
+            "workingSet": 23797760,
+            "privateBytes": 13205504
+          },
+          "runner": {
+            "rss": 76292096,
+            "heapUsed": 12156784,
+            "cpu": {
+              "user": 125000,
+              "system": 47000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 519360,
+            "clock": 525120,
+            "graphGen": 1,
+            "blocks": 1094,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0157,
+            "cpuPeak": 0.017
+          }
+        },
+        {
+          "seconds": 21.357755400000002,
+          "native": {
+            "cpuSeconds": 0.875,
+            "workingSet": 23805952,
+            "privateBytes": 13213696
+          },
+          "runner": {
+            "rss": 77217792,
+            "heapUsed": 12616440,
+            "cpu": {
+              "user": 156000,
+              "system": 63000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 1020480,
+            "clock": 1026240,
+            "graphGen": 1,
+            "blocks": 2138,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0157,
+            "cpuPeak": 0.0261
+          }
+        },
+        {
+          "seconds": 31.7903586,
+          "native": {
+            "cpuSeconds": 1.078125,
+            "workingSet": 23801856,
+            "privateBytes": 13234176
+          },
+          "runner": {
+            "rss": 77414400,
+            "heapUsed": 12422944,
+            "cpu": {
+              "user": 203000,
+              "system": 125000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 1523520,
+            "clock": 1529280,
+            "graphGen": 1,
+            "blocks": 3186,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.016,
+            "cpuPeak": 0.0301
+          }
+        },
+        {
+          "seconds": 42.2199496,
+          "native": {
+            "cpuSeconds": 1.421875,
+            "workingSet": 23810048,
+            "privateBytes": 13234176
+          },
+          "runner": {
+            "rss": 77520896,
+            "heapUsed": 12924912,
+            "cpu": {
+              "user": 234000,
+              "system": 172000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 2014080,
+            "clock": 2019840,
+            "graphGen": 1,
+            "blocks": 4208,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0152,
+            "cpuPeak": 0.0169
+          }
+        },
+        {
+          "seconds": 52.6464256,
+          "native": {
+            "cpuSeconds": 1.546875,
+            "workingSet": 23814144,
+            "privateBytes": 13234176
+          },
+          "runner": {
+            "rss": 77750272,
+            "heapUsed": 13378688,
+            "cpu": {
+              "user": 281000,
+              "system": 204000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 2516160,
+            "clock": 2521920,
+            "graphGen": 1,
+            "blocks": 5254,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0156,
+            "cpuPeak": 0.0271
+          }
+        },
+        {
+          "seconds": 63.087285900000005,
+          "native": {
+            "cpuSeconds": 1.875,
+            "workingSet": 23818240,
+            "privateBytes": 13221888
+          },
+          "runner": {
+            "rss": 77631488,
+            "heapUsed": 13087448,
+            "cpu": {
+              "user": 297000,
+              "system": 219000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 3019200,
+            "clock": 3024960,
+            "graphGen": 1,
+            "blocks": 6302,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0161,
+            "cpuPeak": 0.0293
+          }
+        },
+        {
+          "seconds": 73.5219738,
+          "native": {
+            "cpuSeconds": 1.984375,
+            "workingSet": 23834624,
+            "privateBytes": 13230080
+          },
+          "runner": {
+            "rss": 78131200,
+            "heapUsed": 13562608,
+            "cpu": {
+              "user": 343000,
+              "system": 250000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 3521760,
+            "clock": 3527520,
+            "graphGen": 1,
+            "blocks": 7349,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0159,
+            "cpuPeak": 0.0248
+          }
+        },
+        {
+          "seconds": 83.96027639999998,
+          "native": {
+            "cpuSeconds": 2.34375,
+            "workingSet": 23851008,
+            "privateBytes": 13246464
+          },
+          "runner": {
+            "rss": 78147584,
+            "heapUsed": 13277344,
+            "cpu": {
+              "user": 390000,
+              "system": 344000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 4024320,
+            "clock": 4030080,
+            "graphGen": 1,
+            "blocks": 8396,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0169,
+            "cpuPeak": 0.0242
+          }
+        },
+        {
+          "seconds": 94.39455889999999,
+          "native": {
+            "cpuSeconds": 2.484375,
+            "workingSet": 23859200,
+            "privateBytes": 13254656
+          },
+          "runner": {
+            "rss": 78196736,
+            "heapUsed": 13750992,
+            "cpu": {
+              "user": 406000,
+              "system": 391000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 4526400,
+            "clock": 4532160,
+            "graphGen": 1,
+            "blocks": 9442,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0152,
+            "cpuPeak": 0.0175
+          }
+        },
+        {
+          "seconds": 104.8214125,
+          "native": {
+            "cpuSeconds": 2.921875,
+            "workingSet": 23867392,
+            "privateBytes": 13262848
+          },
+          "runner": {
+            "rss": 78233600,
+            "heapUsed": 14217344,
+            "cpu": {
+              "user": 422000,
+              "system": 438000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 5029440,
+            "clock": 5035200,
+            "graphGen": 1,
+            "blocks": 10490,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0153,
+            "cpuPeak": 0.0183
+          }
+        },
+        {
+          "seconds": 115.26431379999998,
+          "native": {
+            "cpuSeconds": 3.15625,
+            "workingSet": 23928832,
+            "privateBytes": 13332480
+          },
+          "runner": {
+            "rss": 78372864,
+            "heapUsed": 13927808,
+            "cpu": {
+              "user": 468000,
+              "system": 469000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 5520480,
+            "clock": 5526240,
+            "graphGen": 1,
+            "blocks": 11513,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0162,
+            "cpuPeak": 0.0242
+          }
+        },
+        {
+          "seconds": 125.6970997,
+          "native": {
+            "cpuSeconds": 3.515625,
+            "workingSet": 23928832,
+            "privateBytes": 13332480
+          },
+          "runner": {
+            "rss": 78540800,
+            "heapUsed": 14391200,
+            "cpu": {
+              "user": 500000,
+              "system": 469000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 6022080,
+            "clock": 6027840,
+            "graphGen": 1,
+            "blocks": 12558,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0159,
+            "cpuPeak": 0.0232
+          }
+        },
+        {
+          "seconds": 136.1177712,
+          "native": {
+            "cpuSeconds": 3.828125,
+            "workingSet": 23871488,
+            "privateBytes": 13205504
+          },
+          "runner": {
+            "rss": 79069184,
+            "heapUsed": 13979456,
+            "cpu": {
+              "user": 562000,
+              "system": 500000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 6523680,
+            "clock": 6529440,
+            "graphGen": 1,
+            "blocks": 13603,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0161,
+            "cpuPeak": 0.0293
+          }
+        },
+        {
+          "seconds": 146.5533829,
+          "native": {
+            "cpuSeconds": 4,
+            "workingSet": 23871488,
+            "privateBytes": 13205504
+          },
+          "runner": {
+            "rss": 79081472,
+            "heapUsed": 14419728,
+            "cpu": {
+              "user": 578000,
+              "system": 547000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 7027200,
+            "clock": 7032960,
+            "graphGen": 1,
+            "blocks": 14652,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0155,
+            "cpuPeak": 0.0193
+          }
+        },
+        {
+          "seconds": 156.9796002,
+          "native": {
+            "cpuSeconds": 4.265625,
+            "workingSet": 23871488,
+            "privateBytes": 13205504
+          },
+          "runner": {
+            "rss": 79511552,
+            "heapUsed": 14882504,
+            "cpu": {
+              "user": 593000,
+              "system": 625000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 7529280,
+            "clock": 7535040,
+            "graphGen": 1,
+            "blocks": 15698,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0162,
+            "cpuPeak": 0.0234
+          }
+        },
+        {
+          "seconds": 167.40208189999998,
+          "native": {
+            "cpuSeconds": 4.484375,
+            "workingSet": 23871488,
+            "privateBytes": 13205504
+          },
+          "runner": {
+            "rss": 79388672,
+            "heapUsed": 14537528,
+            "cpu": {
+              "user": 593000,
+              "system": 641000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 8030880,
+            "clock": 8036640,
+            "graphGen": 1,
+            "blocks": 16743,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0154,
+            "cpuPeak": 0.018
+          }
+        },
+        {
+          "seconds": 177.8164837,
+          "native": {
+            "cpuSeconds": 5.015625,
+            "workingSet": 23871488,
+            "privateBytes": 13205504
+          },
+          "runner": {
+            "rss": 79405056,
+            "heapUsed": 14963416,
+            "cpu": {
+              "user": 609000,
+              "system": 688000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 8532960,
+            "clock": 8538720,
+            "graphGen": 1,
+            "blocks": 17789,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.017,
+            "cpuPeak": 0.0529
+          }
+        },
+        {
+          "seconds": 188.24312899999998,
+          "native": {
+            "cpuSeconds": 5.125,
+            "workingSet": 23875584,
+            "privateBytes": 13205504
+          },
+          "runner": {
+            "rss": 79802368,
+            "heapUsed": 14620384,
+            "cpu": {
+              "user": 625000,
+              "system": 750000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 9023520,
+            "clock": 9029280,
+            "graphGen": 1,
+            "blocks": 18811,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0158,
+            "cpuPeak": 0.0245
+          }
+        },
+        {
+          "seconds": 198.6760924,
+          "native": {
+            "cpuSeconds": 5.46875,
+            "workingSet": 24002560,
+            "privateBytes": 13344768
+          },
+          "runner": {
+            "rss": 80031744,
+            "heapUsed": 15001648,
+            "cpu": {
+              "user": 640000,
+              "system": 766000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 9526080,
+            "clock": 9531840,
+            "graphGen": 1,
+            "blocks": 19858,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0165,
+            "cpuPeak": 0.0245
+          }
+        },
+        {
+          "seconds": 209.1017774,
+          "native": {
+            "cpuSeconds": 5.5625,
+            "workingSet": 24002560,
+            "privateBytes": 13344768
+          },
+          "runner": {
+            "rss": 80084992,
+            "heapUsed": 15347608,
+            "cpu": {
+              "user": 640000,
+              "system": 829000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 10028160,
+            "clock": 10033920,
+            "graphGen": 1,
+            "blocks": 20904,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0155,
+            "cpuPeak": 0.0227
+          }
+        },
+        {
+          "seconds": 219.5285352,
+          "native": {
+            "cpuSeconds": 5.90625,
+            "workingSet": 24002560,
+            "privateBytes": 13344768
+          },
+          "runner": {
+            "rss": 80048128,
+            "heapUsed": 15669400,
+            "cpu": {
+              "user": 656000,
+              "system": 844000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 10530240,
+            "clock": 10536000,
+            "graphGen": 1,
+            "blocks": 21950,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0157,
+            "cpuPeak": 0.0239
+          }
+        },
+        {
+          "seconds": 229.9596955,
+          "native": {
+            "cpuSeconds": 6,
+            "workingSet": 24002560,
+            "privateBytes": 13344768
+          },
+          "runner": {
+            "rss": 80408576,
+            "heapUsed": 15257552,
+            "cpu": {
+              "user": 672000,
+              "system": 875000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 11032800,
+            "clock": 11038560,
+            "graphGen": 1,
+            "blocks": 22997,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0161,
+            "cpuPeak": 0.0241
+          }
+        },
+        {
+          "seconds": 240.3993572,
+          "native": {
+            "cpuSeconds": 6.3125,
+            "workingSet": 24002560,
+            "privateBytes": 13344768
+          },
+          "runner": {
+            "rss": 80715776,
+            "heapUsed": 15497144,
+            "cpu": {
+              "user": 687000,
+              "system": 891000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 11536320,
+            "clock": 11542080,
+            "graphGen": 1,
+            "blocks": 24046,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0159,
+            "cpuPeak": 0.0254
+          }
+        },
+        {
+          "seconds": 250.86173499999998,
+          "native": {
+            "cpuSeconds": 6.484375,
+            "workingSet": 24002560,
+            "privateBytes": 13344768
+          },
+          "runner": {
+            "rss": 80789504,
+            "heapUsed": 15711816,
+            "cpu": {
+              "user": 703000,
+              "system": 922000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 12038400,
+            "clock": 12044160,
+            "graphGen": 1,
+            "blocks": 25092,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0153,
+            "cpuPeak": 0.017
+          }
+        },
+        {
+          "seconds": 261.29623239999995,
+          "native": {
+            "cpuSeconds": 6.703125,
+            "workingSet": 24002560,
+            "privateBytes": 13344768
+          },
+          "runner": {
+            "rss": 80887808,
+            "heapUsed": 15953104,
+            "cpu": {
+              "user": 718000,
+              "system": 938000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 12540960,
+            "clock": 12546720,
+            "graphGen": 1,
+            "blocks": 26139,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0159,
+            "cpuPeak": 0.0183
+          }
+        },
+        {
+          "seconds": 271.7532058,
+          "native": {
+            "cpuSeconds": 7.09375,
+            "workingSet": 24002560,
+            "privateBytes": 13344768
+          },
+          "runner": {
+            "rss": 81137664,
+            "heapUsed": 16184024,
+            "cpu": {
+              "user": 734000,
+              "system": 954000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 13031040,
+            "clock": 13036800,
+            "graphGen": 1,
+            "blocks": 27160,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0155,
+            "cpuPeak": 0.0172
+          }
+        },
+        {
+          "seconds": 282.2092475,
+          "native": {
+            "cpuSeconds": 7.25,
+            "workingSet": 24002560,
+            "privateBytes": 13344768
+          },
+          "runner": {
+            "rss": 81080320,
+            "heapUsed": 16426320,
+            "cpu": {
+              "user": 750000,
+              "system": 985000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 13545120,
+            "clock": 13550880,
+            "graphGen": 1,
+            "blocks": 28231,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0164,
+            "cpuPeak": 0.0247
+          }
+        },
+        {
+          "seconds": 292.6782093,
+          "native": {
+            "cpuSeconds": 7.421875,
+            "workingSet": 24002560,
+            "privateBytes": 13344768
+          },
+          "runner": {
+            "rss": 81047552,
+            "heapUsed": 16577752,
+            "cpu": {
+              "user": 812000,
+              "system": 1016000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 14045760,
+            "clock": 14051520,
+            "graphGen": 1,
+            "blocks": 29274,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0176,
+            "cpuPeak": 0.0309
+          }
+        },
+        {
+          "seconds": 303.1564095,
+          "native": {
+            "cpuSeconds": 7.625,
+            "workingSet": 24248320,
+            "privateBytes": 13475840
+          },
+          "runner": {
+            "rss": 81416192,
+            "heapUsed": 16688776,
+            "cpu": {
+              "user": 875000,
+              "system": 1094000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 14544960,
+            "clock": 14550720,
+            "graphGen": 1,
+            "blocks": 30314,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0164,
+            "cpuPeak": 0.0245
+          }
+        },
+        {
+          "seconds": 313.590283,
+          "native": {
+            "cpuSeconds": 7.875,
+            "workingSet": 24248320,
+            "privateBytes": 13475840
+          },
+          "runner": {
+            "rss": 81772544,
+            "heapUsed": 16823456,
+            "cpu": {
+              "user": 875000,
+              "system": 1125000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 15047520,
+            "clock": 15053280,
+            "graphGen": 1,
+            "blocks": 31361,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0155,
+            "cpuPeak": 0.0189
+          }
+        },
+        {
+          "seconds": 324.00573149999997,
+          "native": {
+            "cpuSeconds": 8.109375,
+            "workingSet": 24248320,
+            "privateBytes": 13475840
+          },
+          "runner": {
+            "rss": 81883136,
+            "heapUsed": 16947352,
+            "cpu": {
+              "user": 953000,
+              "system": 1157000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 15551040,
+            "clock": 15556800,
+            "graphGen": 1,
+            "blocks": 32410,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0151,
+            "cpuPeak": 0.0173
+          }
+        },
+        {
+          "seconds": 334.43298330000005,
+          "native": {
+            "cpuSeconds": 8.40625,
+            "workingSet": 24248320,
+            "privateBytes": 13475840
+          },
+          "runner": {
+            "rss": 82284544,
+            "heapUsed": 17128152,
+            "cpu": {
+              "user": 984000,
+              "system": 1172000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 16040640,
+            "clock": 16046400,
+            "graphGen": 1,
+            "blocks": 33430,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0159,
+            "cpuPeak": 0.0243
+          }
+        },
+        {
+          "seconds": 344.8549962,
+          "native": {
+            "cpuSeconds": 8.5,
+            "workingSet": 24248320,
+            "privateBytes": 13475840
+          },
+          "runner": {
+            "rss": 82272256,
+            "heapUsed": 17264392,
+            "cpu": {
+              "user": 1015000,
+              "system": 1219000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 16543200,
+            "clock": 16548960,
+            "graphGen": 1,
+            "blocks": 34477,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0156,
+            "cpuPeak": 0.0242
+          }
+        },
+        {
+          "seconds": 355.2788761,
+          "native": {
+            "cpuSeconds": 8.765625,
+            "workingSet": 24248320,
+            "privateBytes": 13475840
+          },
+          "runner": {
+            "rss": 82341888,
+            "heapUsed": 17386504,
+            "cpu": {
+              "user": 1031000,
+              "system": 1219000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 17046240,
+            "clock": 17052000,
+            "graphGen": 1,
+            "blocks": 35525,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0157,
+            "cpuPeak": 0.0247
+          }
+        },
+        {
+          "seconds": 365.71429839999996,
+          "native": {
+            "cpuSeconds": 9,
+            "workingSet": 24248320,
+            "privateBytes": 13475840
+          },
+          "runner": {
+            "rss": 82128896,
+            "heapUsed": 17487224,
+            "cpu": {
+              "user": 1062000,
+              "system": 1266000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 17547840,
+            "clock": 17553600,
+            "graphGen": 1,
+            "blocks": 36570,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0152,
+            "cpuPeak": 0.0176
+          }
+        },
+        {
+          "seconds": 376.1328572,
+          "native": {
+            "cpuSeconds": 9.25,
+            "workingSet": 24248320,
+            "privateBytes": 13475840
+          },
+          "runner": {
+            "rss": 82448384,
+            "heapUsed": 17610728,
+            "cpu": {
+              "user": 1093000,
+              "system": 1282000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 18050880,
+            "clock": 18056640,
+            "graphGen": 1,
+            "blocks": 37618,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0158,
+            "cpuPeak": 0.0301
+          }
+        },
+        {
+          "seconds": 386.56996749999996,
+          "native": {
+            "cpuSeconds": 9.515625,
+            "workingSet": 24248320,
+            "privateBytes": 13475840
+          },
+          "runner": {
+            "rss": 82632704,
+            "heapUsed": 17700368,
+            "cpu": {
+              "user": 1109000,
+              "system": 1282000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 18554400,
+            "clock": 18560160,
+            "graphGen": 1,
+            "blocks": 38667,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0156,
+            "cpuPeak": 0.0245
+          }
+        },
+        {
+          "seconds": 396.99014850000003,
+          "native": {
+            "cpuSeconds": 9.71875,
+            "workingSet": 24248320,
+            "privateBytes": 13475840
+          },
+          "runner": {
+            "rss": 82743296,
+            "heapUsed": 17814720,
+            "cpu": {
+              "user": 1125000,
+              "system": 1313000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 19044000,
+            "clock": 19049760,
+            "graphGen": 1,
+            "blocks": 39687,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0157,
+            "cpuPeak": 0.0271
+          }
+        },
+        {
+          "seconds": 407.42938760000004,
+          "native": {
+            "cpuSeconds": 10.015625,
+            "workingSet": 24207360,
+            "privateBytes": 13402112
+          },
+          "runner": {
+            "rss": 82886656,
+            "heapUsed": 17927736,
+            "cpu": {
+              "user": 1172000,
+              "system": 1344000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 19546560,
+            "clock": 19552320,
+            "graphGen": 1,
+            "blocks": 40734,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.016,
+            "cpuPeak": 0.0266
+          }
+        },
+        {
+          "seconds": 417.8667526,
+          "native": {
+            "cpuSeconds": 10.15625,
+            "workingSet": 24207360,
+            "privateBytes": 13402112
+          },
+          "runner": {
+            "rss": 83021824,
+            "heapUsed": 18033984,
+            "cpu": {
+              "user": 1172000,
+              "system": 1422000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 20050080,
+            "clock": 20055840,
+            "graphGen": 1,
+            "blocks": 41783,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0157,
+            "cpuPeak": 0.0241
+          }
+        },
+        {
+          "seconds": 428.2839593,
+          "native": {
+            "cpuSeconds": 10.53125,
+            "workingSet": 24207360,
+            "privateBytes": 13402112
+          },
+          "runner": {
+            "rss": 83062784,
+            "heapUsed": 18167000,
+            "cpu": {
+              "user": 1187000,
+              "system": 1438000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 20552160,
+            "clock": 20557920,
+            "graphGen": 1,
+            "blocks": 42829,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0163,
+            "cpuPeak": 0.0288
+          }
+        },
+        {
+          "seconds": 438.7058499,
+          "native": {
+            "cpuSeconds": 10.6875,
+            "workingSet": 24207360,
+            "privateBytes": 13402112
+          },
+          "runner": {
+            "rss": 83345408,
+            "heapUsed": 18272552,
+            "cpu": {
+              "user": 1218000,
+              "system": 1438000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 21055200,
+            "clock": 21060960,
+            "graphGen": 1,
+            "blocks": 43877,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0156,
+            "cpuPeak": 0.0273
+          }
+        },
+        {
+          "seconds": 449.1200157,
+          "native": {
+            "cpuSeconds": 10.859375,
+            "workingSet": 24207360,
+            "privateBytes": 13402112
+          },
+          "runner": {
+            "rss": 83345408,
+            "heapUsed": 18395720,
+            "cpu": {
+              "user": 1234000,
+              "system": 1438000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 21546720,
+            "clock": 21552480,
+            "graphGen": 1,
+            "blocks": 44901,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0162,
+            "cpuPeak": 0.0242
+          }
+        },
+        {
+          "seconds": 459.55505089999997,
+          "native": {
+            "cpuSeconds": 11.078125,
+            "workingSet": 24207360,
+            "privateBytes": 13402112
+          },
+          "runner": {
+            "rss": 83410944,
+            "heapUsed": 18504440,
+            "cpu": {
+              "user": 1234000,
+              "system": 1454000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 22049760,
+            "clock": 22055520,
+            "graphGen": 1,
+            "blocks": 45949,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0161,
+            "cpuPeak": 0.0257
+          }
+        },
+        {
+          "seconds": 469.98106709999996,
+          "native": {
+            "cpuSeconds": 11.359375,
+            "workingSet": 24207360,
+            "privateBytes": 13402112
+          },
+          "runner": {
+            "rss": 83542016,
+            "heapUsed": 18605336,
+            "cpu": {
+              "user": 1281000,
+              "system": 1454000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 22552320,
+            "clock": 22558080,
+            "graphGen": 1,
+            "blocks": 46996,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0164,
+            "cpuPeak": 0.0251
+          }
+        },
+        {
+          "seconds": 480.4013297,
+          "native": {
+            "cpuSeconds": 11.625,
+            "workingSet": 24207360,
+            "privateBytes": 13402112
+          },
+          "runner": {
+            "rss": 83681280,
+            "heapUsed": 18714664,
+            "cpu": {
+              "user": 1312000,
+              "system": 1454000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 23054880,
+            "clock": 23060640,
+            "graphGen": 1,
+            "blocks": 48043,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0161,
+            "cpuPeak": 0.0243
+          }
+        },
+        {
+          "seconds": 490.8251115,
+          "native": {
+            "cpuSeconds": 11.828125,
+            "workingSet": 24211456,
+            "privateBytes": 13402112
+          },
+          "runner": {
+            "rss": 83894272,
+            "heapUsed": 18833784,
+            "cpu": {
+              "user": 1343000,
+              "system": 1500000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 23556480,
+            "clock": 23562240,
+            "graphGen": 1,
+            "blocks": 49088,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0158,
+            "cpuPeak": 0.0252
+          }
+        },
+        {
+          "seconds": 501.2505158,
+          "native": {
+            "cpuSeconds": 11.96875,
+            "workingSet": 24211456,
+            "privateBytes": 13402112
+          },
+          "runner": {
+            "rss": 84140032,
+            "heapUsed": 19021984,
+            "cpu": {
+              "user": 1406000,
+              "system": 1532000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 24047520,
+            "clock": 24053280,
+            "graphGen": 1,
+            "blocks": 50111,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0159,
+            "cpuPeak": 0.0216
+          }
+        },
+        {
+          "seconds": 511.6823822,
+          "native": {
+            "cpuSeconds": 12.1875,
+            "workingSet": 24211456,
+            "privateBytes": 13402112
+          },
+          "runner": {
+            "rss": 84348928,
+            "heapUsed": 19145224,
+            "cpu": {
+              "user": 1406000,
+              "system": 1579000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 24549120,
+            "clock": 24554880,
+            "graphGen": 1,
+            "blocks": 51156,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0157,
+            "cpuPeak": 0.0242
+          }
+        },
+        {
+          "seconds": 522.1113111000001,
+          "native": {
+            "cpuSeconds": 12.671875,
+            "workingSet": 24211456,
+            "privateBytes": 13402112
+          },
+          "runner": {
+            "rss": 84434944,
+            "heapUsed": 19266528,
+            "cpu": {
+              "user": 1437000,
+              "system": 1625000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 25051680,
+            "clock": 25057440,
+            "graphGen": 1,
+            "blocks": 52203,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0153,
+            "cpuPeak": 0.024
+          }
+        },
+        {
+          "seconds": 532.5524663,
+          "native": {
+            "cpuSeconds": 12.859375,
+            "workingSet": 24211456,
+            "privateBytes": 13402112
+          },
+          "runner": {
+            "rss": 84463616,
+            "heapUsed": 19419192,
+            "cpu": {
+              "user": 1484000,
+              "system": 1625000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 25554240,
+            "clock": 25560000,
+            "graphGen": 1,
+            "blocks": 53250,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0157,
+            "cpuPeak": 0.024
+          }
+        },
+        {
+          "seconds": 542.9816659,
+          "native": {
+            "cpuSeconds": 13.171875,
+            "workingSet": 24211456,
+            "privateBytes": 13402112
+          },
+          "runner": {
+            "rss": 84803584,
+            "heapUsed": 19490536,
+            "cpu": {
+              "user": 1500000,
+              "system": 1657000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 26056800,
+            "clock": 26062560,
+            "graphGen": 1,
+            "blocks": 54297,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0161,
+            "cpuPeak": 0.0297
+          }
+        },
+        {
+          "seconds": 553.4044943,
+          "native": {
+            "cpuSeconds": 13.390625,
+            "workingSet": 24211456,
+            "privateBytes": 13402112
+          },
+          "runner": {
+            "rss": 84934656,
+            "heapUsed": 19627696,
+            "cpu": {
+              "user": 1500000,
+              "system": 1672000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 26559360,
+            "clock": 26565120,
+            "graphGen": 1,
+            "blocks": 55344,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0155,
+            "cpuPeak": 0.0207
+          }
+        },
+        {
+          "seconds": 563.8206629,
+          "native": {
+            "cpuSeconds": 13.59375,
+            "workingSet": 24211456,
+            "privateBytes": 13402112
+          },
+          "runner": {
+            "rss": 85073920,
+            "heapUsed": 19736912,
+            "cpu": {
+              "user": 1562000,
+              "system": 1672000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 27061920,
+            "clock": 27067680,
+            "graphGen": 1,
+            "blocks": 56391,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0154,
+            "cpuPeak": 0.0231
+          }
+        },
+        {
+          "seconds": 574.2708771,
+          "native": {
+            "cpuSeconds": 13.765625,
+            "workingSet": 24211456,
+            "privateBytes": 13402112
+          },
+          "runner": {
+            "rss": 85213184,
+            "heapUsed": 19868536,
+            "cpu": {
+              "user": 1625000,
+              "system": 1704000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 27552000,
+            "clock": 27557760,
+            "graphGen": 1,
+            "blocks": 57412,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0171,
+            "cpuPeak": 0.0351
+          }
+        },
+        {
+          "seconds": 584.7074236,
+          "native": {
+            "cpuSeconds": 14,
+            "workingSet": 24211456,
+            "privateBytes": 13402112
+          },
+          "runner": {
+            "rss": 85327872,
+            "heapUsed": 19991000,
+            "cpu": {
+              "user": 1640000,
+              "system": 1719000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 28054560,
+            "clock": 28060320,
+            "graphGen": 1,
+            "blocks": 58459,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0158,
+            "cpuPeak": 0.0251
+          }
+        },
+        {
+          "seconds": 595.1339707,
+          "native": {
+            "cpuSeconds": 14.203125,
+            "workingSet": 24211456,
+            "privateBytes": 13402112
+          },
+          "runner": {
+            "rss": 85438464,
+            "heapUsed": 13479664,
+            "cpu": {
+              "user": 1672000,
+              "system": 1766000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 28557120,
+            "clock": 28562880,
+            "graphGen": 1,
+            "blocks": 59506,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0166,
+            "cpuPeak": 0.024
+          }
+        },
+        {
+          "seconds": 605.5642112,
+          "native": {
+            "cpuSeconds": 14.53125,
+            "workingSet": 24244224,
+            "privateBytes": 13459456
+          },
+          "runner": {
+            "rss": 85454848,
+            "heapUsed": 13549912,
+            "cpu": {
+              "user": 1703000,
+              "system": 1813000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 29058720,
+            "clock": 29064480,
+            "graphGen": 1,
+            "blocks": 60551,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0162,
+            "cpuPeak": 0.0303
+          }
+        },
+        {
+          "seconds": 610.4214439,
+          "native": {
+            "cpuSeconds": 14.6875,
+            "workingSet": 24244224,
+            "privateBytes": 13459456
+          },
+          "runner": {
+            "rss": 85553152,
+            "heapUsed": 12961128,
+            "cpu": {
+              "user": 1703000,
+              "system": 1829000
+            }
+          },
+          "engine": {
+            "playing": true,
+            "position": 29291520,
+            "clock": 29297280,
+            "graphGen": 1,
+            "blocks": 61036,
+            "xruns": 0,
+            "callbackOverruns": 0,
+            "lateCommands": 0,
+            "swaps": 1,
+            "missingFrames": 0,
+            "cpuLoad": 0.0156,
+            "cpuPeak": 0.0231
+          }
+        }
+      ],
+      "hardware": {
+        "backend": "wasapi-shared",
+        "outputs": [
+          {
+            "id": "Odyssey G95SC (NVIDIA High Definition Audio)",
+            "name": "Odyssey G95SC (NVIDIA High Definition Audio)",
+            "isDefault": true,
+            "channels": 2,
+            "sampleRates": [
+              48000
+            ],
+            "bufferSizes": []
+          },
+          {
+            "id": "Speakers (Steam Streaming Speakers)",
+            "name": "Speakers (Steam Streaming Speakers)",
+            "isDefault": false,
+            "channels": 2,
+            "sampleRates": [
+              48000
+            ],
+            "bufferSizes": []
+          },
+          {
+            "id": "Speakers (Sonic Studio Virtual Mixer)",
+            "name": "Speakers (Sonic Studio Virtual Mixer)",
+            "isDefault": false,
+            "channels": 2,
+            "sampleRates": [
+              48000
+            ],
+            "bufferSizes": []
+          },
+          {
+            "id": "Speakers (Razer Barracuda X 2.4)",
+            "name": "Speakers (Razer Barracuda X 2.4)",
+            "isDefault": false,
+            "channels": 2,
+            "sampleRates": [
+              48000
+            ],
+            "bufferSizes": []
+          },
+          {
+            "id": "Realtek Digital Output (Realtek(R) Audio)",
+            "name": "Realtek Digital Output (Realtek(R) Audio)",
+            "isDefault": false,
+            "channels": 64,
+            "sampleRates": [
+              48000
+            ],
+            "bufferSizes": []
+          },
+          {
+            "id": "Krisp Speaker (Krisp Audio)",
+            "name": "Krisp Speaker (Krisp Audio)",
+            "isDefault": false,
+            "channels": 2,
+            "sampleRates": [
+              48000
+            ],
+            "bufferSizes": []
+          }
+        ],
+        "inputs": [
+          {
+            "id": "Microphone (Razer Barracuda X 2.4)",
+            "name": "Microphone (Razer Barracuda X 2.4)",
+            "isDefault": true,
+            "channels": 2,
+            "sampleRates": [],
+            "bufferSizes": []
+          },
+          {
+            "id": "Krisp Microphone (Krisp Audio)",
+            "name": "Krisp Microphone (Krisp Audio)",
+            "isDefault": false,
+            "channels": 1,
+            "sampleRates": [],
+            "bufferSizes": []
+          },
+          {
+            "id": "Microphone (Sonic Studio Virtual Mixer)",
+            "name": "Microphone (Sonic Studio Virtual Mixer)",
+            "isDefault": false,
+            "channels": 2,
+            "sampleRates": [],
+            "bufferSizes": []
+          }
+        ]
+      },
+      "device": {
+        "state": "open",
+        "sampleRate": 48000,
+        "bufferFrames": 480,
+        "xruns": 0,
+        "outputLatencyMs": 10,
+        "inputLatencyMs": null,
+        "tone": false,
+        "backend": "wasapi-shared",
+        "outputId": "Odyssey G95SC (NVIDIA High Definition Audio)"
+      },
+      "recordingUntested": "No input device reporting at least four channels; real-output playback still measured",
+      "sampleRate": 48000,
+      "workload": "8 synthetic sine tracks through actual native graph; one each EQ/highpass/lowpass/compressor/limiter/gate/delay/reverb; quiet master",
+      "summary": {
+        "elapsedSeconds": 610.4214439,
+        "nativeCpuOneCorePercent": 2.3651692030604954,
+        "runnerCpuOneCorePercent": 0.5786166320491547,
+        "callbackCpuMean": 0.015512500000000002,
+        "callbackCpuPeak": 0.0895,
+        "xruns": 0,
+        "callbackOverruns": 0,
+        "nativePrivatePeakMiB": 12.8515625,
+        "runnerRssPeakMiB": 81.58984375,
+        "nativePrivateGrowthAfterWarmupMiB": 0.2265625,
+        "runnerRssGrowthAfterWarmupMiB": 7.5546875,
+        "memoryGrowthBoundMiB": 64
+      },
+      "result": "done"
+    }
+  ]
+}

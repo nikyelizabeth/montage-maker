@@ -1,0 +1,154 @@
+[
+ [
+  "unlock-decoy",
+  {
+   "ok": true
+  }
+ ],
+ [
+  "decoy-Library",
+  {
+   "loading": false,
+   "text": " Split / Trim Jobs Browser Nothing in the Library yet. Montage Mirage Choose who's using Montage Mirage T Tester 🔒 Locked Your PIN or password is asked next."
+  }
+ ],
+ [
+  "decoy-Browser",
+  {
+   "loading": false,
+   "text": " Split / Trim Jobs Browser New tab ✕ + + window ◀ ▶ ⟳ ⌂ ☆ Bookmarks Open externally Media History Private Settings Windows Pop out New tab Type an address or a search above, or open a bookmark. Open the homepage Some sites (for example ones that use passkeys or refuse e"
+  }
+ ],
+ [
+  "unlock-real",
+  {
+   "ok": true
+  }
+ ],
+ [
+  "real-library",
+  {
+   "has": true
+  }
+ ],
+ [
+  "prefs",
+  {
+   "ok": true
+  }
+ ],
+ [
+  "private",
+  {
+   "ok": true
+  }
+ ],
+ [
+  "targets",
+  [
+   "dev/out/renderer/index.html?view=browser&bw=1",
+   "cts/montage-maker-dev/out/renderer/index.html"
+  ]
+ ],
+ [
+  "raw-targets",
+  [
+   "page|Google|https://www.google.c..https://www.google.com/?zx=1794040931903",
+   "page|Montage Mirage|file:///C:/Users/nic..ut/renderer/index.html?view=browser&bw=1",
+   "page|Google|https://www.google.c..https://www.google.com/?zx=1794040931955",
+   "page|Montage Mirage|file:///C:/Users/nic..ontage-maker-dev/out/renderer/index.html"
+  ]
+ ],
+ [
+  "private-found",
+  true
+ ],
+ [
+  "private-snapshot",
+  {
+   "private": true,
+   "tabs": 1,
+   "windowId": 2
+  }
+ ],
+ [
+  "open-in-private",
+  {
+   "ok": true
+  }
+ ],
+ [
+  "private-tab",
+  {
+   "id": 3,
+   "url": "http://127.0.0.1:57855/",
+   "media": {
+    "count": 1,
+    "rev": 2,
+    "scanning": false
+   }
+  }
+ ],
+ [
+  "media-list",
+  {
+   "ok": true,
+   "n": 1,
+   "first": {
+    "id": "111603c2",
+    "kind": "video"
+   }
+  }
+ ],
+ [
+  "pick",
+  {
+   "ok": true
+  }
+ ],
+ [
+  "jobs-while-open",
+  [
+   {
+    "title": "Private download",
+    "status": "done"
+   }
+  ]
+ ],
+ [
+  "title-neutral",
+  true
+ ],
+ [
+  "private-historyClear",
+  {
+   "ok": false,
+   "error": "Not available in a private window."
+  }
+ ],
+ [
+  "private-historyDelete",
+  {
+   "ok": false,
+   "error": "Not available in a private window."
+  }
+ ],
+ [
+  "main-historyClear-still-allowed",
+  true
+ ],
+ [
+  "targets-after-close",
+  [
+   "cts/montage-maker-dev/out/renderer/index.html"
+  ]
+ ],
+ [
+  "jobs.json",
+  []
+ ],
+ [
+  "musicStudio-flag",
+  true
+ ]
+]

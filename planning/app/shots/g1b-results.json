@@ -1,0 +1,225 @@
+[
+ {
+  "name": "fresh instance + first-run steps",
+  "pass": true,
+  "detail": [
+   "Finish later",
+   "Continue"
+  ]
+ },
+ {
+  "name": "project has the text and the overlay on panel 4",
+  "pass": true,
+  "detail": {
+   "panels": [
+    0,
+    1,
+    2,
+    3
+   ],
+   "texts": [
+    [
+     "T1",
+     3,
+     "panel"
+    ]
+   ],
+   "layers": [
+    [
+     "L1",
+     3,
+     "panel"
+    ]
+   ],
+   "layout": 4
+  }
+ },
+ {
+  "name": "before: Preview vs export",
+  "pass": true,
+  "detail": {
+   "mean": 1.314,
+   "max": 130
+  }
+ },
+ {
+  "name": "duplicate: panel 5, text and overlay copied to panel index 4",
+  "pass": true,
+  "detail": {
+   "d": {
+    "ok": true
+   },
+   "s1": {
+    "panels": [
+     0,
+     1,
+     2,
+     3,
+     4
+    ],
+    "texts": [
+     [
+      "T1",
+      3,
+      "panel"
+     ],
+     [
+      "T2",
+      4,
+      "panel"
+     ]
+    ],
+    "layers": [
+     [
+      "L1",
+      3,
+      "panel"
+     ],
+     [
+      "L2",
+      4,
+      "panel"
+     ]
+    ],
+    "layout": 5
+   }
+  }
+ },
+ {
+  "name": "after duplicate: Preview vs export (pixel difference)",
+  "pass": true,
+  "detail": {
+   "mean": 1.442,
+   "max": 157,
+   "over8": 2279
+  }
+ },
+ {
+  "name": "UI shows the copy (name / P5 chip)",
+  "pass": true,
+  "detail": {
+   "body": true,
+   "chips": 0
+  }
+ },
+ {
+  "name": "one undo removes the copy, its text and overlay",
+  "pass": true,
+  "detail": {
+   "u": {
+    "viaButton": true
+   },
+   "s2": {
+    "panels": [
+     0,
+     1,
+     2,
+     3
+    ],
+    "texts": [
+     [
+      "T1",
+      3,
+      "panel"
+     ]
+    ],
+    "layers": [
+     [
+      "L1",
+      3,
+      "panel"
+     ]
+    ],
+    "layout": 4
+   }
+  }
+ },
+ {
+  "name": "save + reopen keeps panel 5, text and overlay",
+  "pass": true,
+  "detail": {
+   "saved": true,
+   "s3": {
+    "panels": [
+     0,
+     1,
+     2,
+     3,
+     4
+    ],
+    "texts": [
+     [
+      "T1",
+      3,
+      "panel"
+     ],
+     [
+      "T2",
+      4,
+      "panel"
+     ]
+    ],
+    "layers": [
+     [
+      "L1",
+      3,
+      "panel"
+     ],
+     [
+      "L2",
+      4,
+      "panel"
+     ]
+    ],
+    "layout": 5
+   }
+  }
+ },
+ {
+  "name": "reopened: layout count equals panel count (5)",
+  "pass": true,
+  "detail": {
+   "panels": [
+    0,
+    1,
+    2,
+    3,
+    4
+   ],
+   "texts": [
+    [
+     "T1",
+     3,
+     "panel"
+    ],
+    [
+     "T2",
+     4,
+     "panel"
+    ]
+   ],
+   "layers": [
+    [
+     "L1",
+     3,
+     "panel"
+    ],
+    [
+     "L2",
+     4,
+     "panel"
+    ]
+   ],
+   "layout": 5
+  }
+ },
+ {
+  "name": "reopened UI: copy name / P5 chip",
+  "pass": true,
+  "detail": {
+   "name": true,
+   "p5": 0,
+   "tab": []
+  }
+ }
+]

@@ -1,0 +1,120 @@
+[
+ {
+  "name": "Notes textarea reachable in Advanced mode",
+  "pass": true,
+  "detail": null
+ },
+ {
+  "name": "typed notes reach the project",
+  "pass": true,
+  "detail": "SECRETNOTE-zebra-4471 call the client"
+ },
+ {
+  "name": "marker and keyframes added",
+  "pass": true,
+  "detail": {
+   "ok": true,
+   "markers": [
+    {
+     "id": "mk1",
+     "t": 1.5,
+     "name": "SECRETMARK-quartz-9902",
+     "color": "#f5a524",
+     "note": "marker note QK"
+    }
+   ],
+   "kf": {
+    "opacity": [
+     {
+      "t": 0.5,
+      "v": 0.3,
+      "e": {
+       "k": "linear"
+      }
+     },
+     {
+      "t": 2,
+      "v": 1,
+      "e": {
+       "k": "linear"
+      }
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "unprotected save",
+  "pass": true,
+  "detail": "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-h1\\work-20261104211450\\qk.montage.json"
+ },
+ {
+  "name": "unprotected file holds notes (control)",
+  "pass": true,
+  "detail": null
+ },
+ {
+  "name": "reopen restores notes, markers, keyframes",
+  "pass": true,
+  "detail": {
+   "notes": "SECRETNOTE-zebra-4471 call the client",
+   "markers": [
+    "SECRETMARK-quartz-9902"
+   ],
+   "kf": true
+  }
+ },
+ {
+  "name": "protected save",
+  "pass": true,
+  "detail": {
+   "out": "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-h1\\work-20261104211450\\qk.montage.json",
+   "keys": [
+    "record",
+    "recoveryKey"
+   ]
+  }
+ },
+ {
+  "name": "protected file has no plain text of notes/markers/keyframes/media names",
+  "pass": true,
+  "detail": {
+   "leaks": [],
+   "bytes": 4076,
+   "head": "{\n  \"format\": \"montage-maker-protected-project\",\n  \"version\": 1,\n  \"record\": {\n    \"id\": \"20fa93f6445cd8d50513fa8aa3cf3a"
+  }
+ },
+ {
+  "name": "locked state shows no notes/markers",
+  "pass": true,
+  "detail": {
+   "hasNote": false,
+   "hasMark": false,
+   "text": "Montage Mirage DEV File Edit Trim Timeline Clip View Playback Media AI Tools Security Window Help Video qk Saved Lock Exit fullscreen Montage Library Convert Split / Trim Jobs Browser Save Import Folder Text Effects Audio Focus Quick Advanced Est. export: up to 3 s Export Assistant LIBRARY ⧉ ⇤ ▾ Med",
+   "pw": true
+  }
+ },
+ {
+  "name": "locked: Preview holds no notes/markers",
+  "pass": false,
+  "detail": {
+   "notes": "SECRETNOTE-zebra-4471 call the client",
+   "markers": 1
+  }
+ },
+ {
+  "name": "unlock dialog opens the project with notes",
+  "pass": true,
+  "detail": {
+   "dialog": true,
+   "clicked": true,
+   "notes": "SECRETNOTE-zebra-4471 call the client",
+   "stillDialog": false
+  }
+ },
+ {
+  "name": "plain copies of notes/markers on disk (info)",
+  "pass": true,
+  "detail": []
+ }
+]

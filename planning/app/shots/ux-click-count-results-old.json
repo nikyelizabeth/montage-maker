@@ -1,0 +1,161 @@
+[
+ {
+  "job": 4,
+  "name": "Split",
+  "status": "measured",
+  "clicks": 2,
+  "detail": {
+   "before": "{\"dur\":4,\"clips\":[[1,1]],\"texts\":0,\"trans\":[\"cut\"]}",
+   "after": "{\"dur\":4,\"clips\":[[2,2]],\"texts\":0,\"trans\":[\"cut\"]}",
+   "note": "1 key S + 1 click to place the playhead on the ruler"
+  }
+ },
+ {
+  "job": 5,
+  "name": "Ripple delete (click clip, Shift+Delete)",
+  "status": "measured",
+  "clicks": 2,
+  "detail": {
+   "sel5": true,
+   "before": "{\"dur\":4,\"clips\":[[2,2]],\"texts\":0,\"trans\":[\"cut\"]}",
+   "after": "{\"dur\":4,\"clips\":[[1,2]],\"texts\":0,\"trans\":[\"cut\"]}"
+  }
+ },
+ {
+  "job": 7,
+  "name": "Add title (open Titles & text section, Add title)",
+  "status": "measured",
+  "clicks": 3,
+  "detail": {
+   "tab7": true,
+   "open7": true,
+   "found": true,
+   "before": "{\"dur\":4,\"clips\":[[1,2]],\"texts\":0,\"trans\":[\"cut\"]}",
+   "after": "{\"dur\":4,\"clips\":[[1,2]],\"texts\":1,\"trans\":[\"cut\"]}",
+   "lbl7": null
+  }
+ },
+ {
+  "job": 0,
+  "name": "inspector probe (not a job)",
+  "status": "info",
+  "clicks": 2,
+  "detail": {
+   "sel8": true,
+   "tab8": true,
+   "clipsOpen": [
+    "▾Media2 items · 1 photos",
+    "▸MusicNo music",
+    "▾Media itemFilter and le",
+    "▾Item lengthPhotos 4 s ·",
+    "▾"
+   ],
+   "insp": [
+    "Photossec",
+    "GIFsNatural lengthFixedminsec",
+    "Natural lengthFixed",
+    "VideosNatural lengthFixed",
+    "Natural lengthFixed"
+   ]
+  }
+ },
+ {
+  "job": 8,
+  "name": "Keyframe (click clip, keyframe diamond)",
+  "status": "measured",
+  "clicks": 3,
+  "detail": {
+   "sel8": true,
+   "kf": "Expand the keyframe lane"
+  }
+ },
+ {
+  "job": 9,
+  "name": "Colour / filter (click clip, Effects tab, open Filters group, choose a filter)",
+  "status": "measured",
+  "clicks": 3,
+  "detail": {
+   "sel9": true,
+   "tab9": true,
+   "grp9": "already open",
+   "options": "BUTTON:About Filters on clips"
+  }
+ },
+ {
+  "job": 11,
+  "name": "Audio level (click clip, Effects tab, open Masking/sound group, set Volume slider = 1 drag)",
+  "status": "measured",
+  "clicks": 4,
+  "detail": {
+   "vol": {
+    "type": "range",
+    "value": "0"
+   },
+   "tab11": true,
+   "grp11": true,
+   "note": "slider drag counted as 1 by definition"
+  }
+ },
+ {
+  "job": 6,
+  "name": "Add transition (click clip, Transition group, Override, pick kind)",
+  "status": "measured",
+  "clicks": 5,
+  "detail": {
+   "grp6": true,
+   "ov6": true,
+   "pick6": "random",
+   "before": "{\"dur\":4,\"clips\":[[1,2]],\"texts\":1,\"trans\":[\"cut\"]}",
+   "after": "{\"dur\":4,\"clips\":[[1,2]],\"texts\":1,\"trans\":[\"cut\"]}",
+   "note": "+2 for clip select and Effects tab (done in job 11 before the reset); the select change is counted as 1 click"
+  }
+ },
+ {
+  "job": 10,
+  "name": "Fit to music (open Music section, Fit to music)",
+  "status": "measured",
+  "clicks": 2,
+  "detail": {
+   "open10": true,
+   "fit10": "true"
+  }
+ },
+ {
+  "job": 12,
+  "name": "Export (open dialog, confirm button reachable; confirm click counted +1, not pressed here)",
+  "status": "measured",
+  "clicks": 2,
+  "detail": {
+   "found": true,
+   "dialog": true,
+   "confirm": true
+  }
+ },
+ {
+  "job": 1,
+  "name": "Import media",
+  "status": "by definition",
+  "clicks": null,
+  "detail": {
+   "why": "native file dialog: 3 by definition (button, dialog pick, confirm)"
+  }
+ },
+ {
+  "job": 2,
+  "name": "Add to timeline",
+  "status": "by definition",
+  "clicks": null,
+  "detail": {
+   "why": "Library drag: 1 drag by definition"
+  }
+ },
+ {
+  "job": 3,
+  "name": "Trim",
+  "status": "by definition",
+  "clicks": null,
+  "detail": {
+   "why": "pointer drag: 1 by definition"
+  }
+ }
+]

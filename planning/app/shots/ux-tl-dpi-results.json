@@ -1,0 +1,316 @@
+[
+ {
+  "name": "video studio 100% (viewport 2560x1440, dpr 1)",
+  "pass": true,
+  "detail": {
+   "minFont": 12,
+   "minFontSel": "tlToolbar",
+   "heights": {
+    "tlCanvas": {
+     "count": 1,
+     "minHeight": 120,
+     "minFont": null
+    },
+    "tlToolbar": {
+     "count": 16,
+     "minHeight": 20.4,
+     "minFont": 12
+    },
+    "tlOverview": {
+     "count": 2,
+     "minHeight": 28,
+     "minFont": null
+    }
+   },
+   "canvas": [
+    {
+     "backing": "2545x120",
+     "css": "2545x120",
+     "ratio": 1
+    }
+   ]
+  }
+ },
+ {
+  "name": "music studio 100% (viewport 2560x1440, dpr 1)",
+  "pass": true,
+  "detail": {
+   "minFont": 11,
+   "minFontSel": "arrTrackName",
+   "heights": {
+    "musicClip": {
+     "count": 1,
+     "minHeight": 49,
+     "minFont": null
+    },
+    "arrLane": {
+     "count": 1,
+     "minHeight": 55,
+     "minFont": null
+    },
+    "arrHead": {
+     "count": 2,
+     "minHeight": 17,
+     "minFont": 12
+    },
+    "arrTrackName": {
+     "count": 1,
+     "minHeight": 24,
+     "minFont": 11
+    },
+    "arrMark": {
+     "count": 30,
+     "minHeight": 17,
+     "minFont": null
+    }
+   }
+  }
+ },
+ {
+  "name": "video studio 125% (viewport 2048x1152, dpr 1.25)",
+  "pass": true,
+  "detail": {
+   "minFont": 12,
+   "minFontSel": "tlToolbar",
+   "heights": {
+    "tlCanvas": {
+     "count": 1,
+     "minHeight": 120,
+     "minFont": null
+    },
+    "tlToolbar": {
+     "count": 16,
+     "minHeight": 20.4,
+     "minFont": 12
+    },
+    "tlOverview": {
+     "count": 2,
+     "minHeight": 28,
+     "minFont": null
+    }
+   },
+   "canvas": [
+    {
+     "backing": "2541x150",
+     "css": "2033x120",
+     "ratio": 1.25
+    }
+   ]
+  }
+ },
+ {
+  "name": "music studio 125% (viewport 2048x1152, dpr 1.25)",
+  "pass": true,
+  "detail": {
+   "minFont": 11,
+   "minFontSel": "arrTrackName",
+   "heights": {
+    "musicClip": {
+     "count": 1,
+     "minHeight": 49,
+     "minFont": null
+    },
+    "arrLane": {
+     "count": 1,
+     "minHeight": 55,
+     "minFont": null
+    },
+    "arrHead": {
+     "count": 2,
+     "minHeight": 17,
+     "minFont": 12
+    },
+    "arrTrackName": {
+     "count": 1,
+     "minHeight": 24,
+     "minFont": 11
+    },
+    "arrMark": {
+     "count": 24,
+     "minHeight": 17,
+     "minFont": null
+    }
+   }
+  }
+ },
+ {
+  "name": "video studio 150% (viewport 1707x960, dpr 1.5)",
+  "pass": true,
+  "detail": {
+   "minFont": 12,
+   "minFontSel": "tlToolbar",
+   "heights": {
+    "tlCanvas": {
+     "count": 1,
+     "minHeight": 120,
+     "minFont": null
+    },
+    "tlToolbar": {
+     "count": 16,
+     "minHeight": 20.4,
+     "minFont": 12
+    },
+    "tlOverview": {
+     "count": 2,
+     "minHeight": 28,
+     "minFont": null
+    }
+   },
+   "canvas": [
+    {
+     "backing": "2538x180",
+     "css": "1692x120",
+     "ratio": 1.5
+    }
+   ]
+  }
+ },
+ {
+  "name": "music studio 150% (viewport 1707x960, dpr 1.5)",
+  "pass": true,
+  "detail": {
+   "minFont": 11,
+   "minFontSel": "arrTrackName",
+   "heights": {
+    "musicClip": {
+     "count": 1,
+     "minHeight": 49,
+     "minFont": null
+    },
+    "arrLane": {
+     "count": 1,
+     "minHeight": 55,
+     "minFont": null
+    },
+    "arrHead": {
+     "count": 2,
+     "minHeight": 17,
+     "minFont": 12
+    },
+    "arrTrackName": {
+     "count": 1,
+     "minHeight": 24,
+     "minFont": 11
+    },
+    "arrMark": {
+     "count": 19,
+     "minHeight": 17,
+     "minFont": null
+    }
+   }
+  }
+ },
+ {
+  "name": "video studio 200% (viewport 1280x720, dpr 2)",
+  "pass": true,
+  "detail": {
+   "minFont": 12,
+   "minFontSel": "tlToolbar",
+   "heights": {
+    "tlCanvas": {
+     "count": 1,
+     "minHeight": 120,
+     "minFont": null
+    },
+    "tlToolbar": {
+     "count": 16,
+     "minHeight": 20.4,
+     "minFont": 12
+    },
+    "tlOverview": {
+     "count": 2,
+     "minHeight": 28,
+     "minFont": null
+    }
+   },
+   "canvas": [
+    {
+     "backing": "2530x240",
+     "css": "1265x120",
+     "ratio": 2
+    }
+   ]
+  }
+ },
+ {
+  "name": "music studio 200% (viewport 1280x720, dpr 2)",
+  "pass": true,
+  "detail": {
+   "minFont": 11,
+   "minFontSel": "arrTrackName",
+   "heights": {
+    "musicClip": {
+     "count": 1,
+     "minHeight": 49,
+     "minFont": null
+    },
+    "arrLane": {
+     "count": 1,
+     "minHeight": 55,
+     "minFont": null
+    },
+    "arrHead": {
+     "count": 2,
+     "minHeight": 17,
+     "minFont": 12
+    },
+    "arrTrackName": {
+     "count": 1,
+     "minHeight": 24,
+     "minFont": 11
+    },
+    "arrMark": {
+     "count": 14,
+     "minHeight": 17,
+     "minFont": null
+    }
+   }
+  }
+ },
+ {
+  "name": "no timeline text under 9 px",
+  "pass": true,
+  "detail": [
+   {
+    "n": "video studio 100%",
+    "f": 12,
+    "sel": "tlToolbar"
+   },
+   {
+    "n": "music studio 100%",
+    "f": 11,
+    "sel": "arrTrackName"
+   },
+   {
+    "n": "video studio 125%",
+    "f": 12,
+    "sel": "tlToolbar"
+   },
+   {
+    "n": "music studio 125%",
+    "f": 11,
+    "sel": "arrTrackName"
+   },
+   {
+    "n": "video studio 150%",
+    "f": 12,
+    "sel": "tlToolbar"
+   },
+   {
+    "n": "music studio 150%",
+    "f": 11,
+    "sel": "arrTrackName"
+   },
+   {
+    "n": "video studio 200%",
+    "f": 12,
+    "sel": "tlToolbar"
+   },
+   {
+    "n": "music studio 200%",
+    "f": 11,
+    "sel": "arrTrackName"
+   }
+  ]
+ }
+]

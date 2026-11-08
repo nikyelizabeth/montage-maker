@@ -1,0 +1,370 @@
+[
+ [
+  "library",
+  {
+   "imported": 1,
+   "keys": [
+    "exists",
+    "root",
+    "mode",
+    "strict",
+    "folders",
+    "assets",
+    "collections",
+    "references",
+    "recent",
+    "locked",
+    "smartCollections",
+    "free"
+   ],
+   "total": 9
+  }
+ ],
+ [
+  "card-names-dpr100",
+  {
+   "cards": 10,
+   "overflowing": []
+  }
+ ],
+ [
+  "qf2-toolbar-library-1280",
+  {
+   "h": 31,
+   "hOverflow": false
+  }
+ ],
+ [
+  "card-names-dpr200",
+  {
+   "cards": 10,
+   "overflowing": []
+  }
+ ],
+ [
+  "open-clip01",
+  true
+ ],
+ [
+  "docked-video",
+  {
+   "before": {
+    "title": "clip01.mp4",
+    "count": "6 / 10",
+    "kind": "video",
+    "t": 2.125542,
+    "paused": false,
+    "dur": 3,
+    "ready": 4,
+    "imgOk": null,
+    "error": null,
+    "range": null
+   },
+   "after": {
+    "title": "photo04.png",
+    "count": "7 / 10",
+    "kind": "img",
+    "t": null,
+    "paused": null,
+    "dur": null,
+    "ready": null,
+    "imgOk": true,
+    "error": null,
+    "range": null
+   }
+  }
+ ],
+ [
+  "open-animated",
+  true
+ ],
+ [
+  "docked-gif",
+  {
+   "before": {
+    "title": "animated.gif",
+    "count": "3 / 10",
+    "kind": "img",
+    "t": null,
+    "paused": null,
+    "dur": null,
+    "ready": null,
+    "imgOk": true,
+    "error": null,
+    "range": null
+   },
+   "after": {
+    "title": "animated.gif",
+    "count": "3 / 10",
+    "kind": "img",
+    "t": null,
+    "paused": null,
+    "dur": null,
+    "ready": null,
+    "imgOk": true,
+    "error": null,
+    "range": null
+   }
+  }
+ ],
+ [
+  "open-photo01",
+  true
+ ],
+ [
+  "docked-image",
+  {
+   "before": {
+    "title": "photo01.png",
+    "count": "10 / 10",
+    "kind": "img",
+    "t": null,
+    "paused": null,
+    "dur": null,
+    "ready": null,
+    "imgOk": true,
+    "error": null,
+    "range": null
+   },
+   "after": {
+    "title": "photo01.png",
+    "count": "10 / 10",
+    "kind": "img",
+    "t": null,
+    "paused": null,
+    "dur": null,
+    "ready": null,
+    "imgOk": true,
+    "error": null,
+    "range": null
+   }
+  }
+ ],
+ [
+  "audio-and-animated-webp",
+  "NOT CHECKED: no audio-only file or animated alpha WebP exists in planning/spikes/tm (agents may not create media). Needs fixtures from the planner."
+ ],
+ [
+  "open-missing",
+  true
+ ],
+ [
+  "missing-state",
+  {
+   "title": "qa3b-gone-1793812197497.png",
+   "count": "1 / 10",
+   "kind": "none",
+   "t": null,
+   "paused": null,
+   "dur": null,
+   "ready": null,
+   "imgOk": null,
+   "error": "Can’t play this itemThis picture can’t be shown: the file is missing, damaged or in a format this player does not support.Use Next or Previous to continue.",
+   "range": null
+  }
+ ],
+ [
+  "marks",
+  "Range 0:01 – 0:02 (1 s)✕"
+ ],
+ [
+  "player-still-open-in-montage",
+  "clip02.mp4"
+ ],
+ [
+  "action-addToProject",
+  {
+   "id": "addToProject",
+   "note": "Added to the project.",
+   "projectChanged": true,
+   "undoRestores": true,
+   "undoBtn": "no-undo-button"
+  }
+ ],
+ [
+  "action-assignToPanel",
+  {
+   "id": "assignToPanel",
+   "note": "Select a clip in the timeline first: its panel is where this goes.",
+   "projectChanged": false,
+   "undoRestores": null,
+   "undoBtn": "no-undo-button"
+  }
+ ],
+ [
+  "action-captureFrame",
+  {
+   "id": "captureFrame",
+   "note": "Frame captured. Use it from the Library: Thumbnail, “Use captured preview frame”.",
+   "projectChanged": false,
+   "undoRestores": null,
+   "undoBtn": "no-undo-button"
+  }
+ ],
+ [
+  "action-setThumbnail",
+  {
+   "id": "setThumbnail",
+   "note": "Thumbnail set. The file itself is not changed.",
+   "projectChanged": false,
+   "undoRestores": null,
+   "undoBtn": "no-undo-button"
+  }
+ ],
+ [
+  "action-addToLibrary",
+  {
+   "id": "addToLibrary",
+   "note": "It is already in the Library.",
+   "projectChanged": false,
+   "undoRestores": null,
+   "undoBtn": "no-undo-button"
+  }
+ ],
+ [
+  "action-showInProjectMedia",
+  {
+   "id": "showInProjectMedia",
+   "note": "This file is not in the open project. Use “Add to project” first.",
+   "projectChanged": false,
+   "undoRestores": null,
+   "undoBtn": "no-undo-button"
+  }
+ ],
+ [
+  "action-properties",
+  {
+   "id": "properties",
+   "note": "This file is not in the open project. Use “Add to project” first.",
+   "projectChanged": false,
+   "undoRestores": null,
+   "undoBtn": "no-undo-button"
+  }
+ ],
+ [
+  "action-openInSplit",
+  {
+   "id": "openInSplit",
+   "note": "Opened in Split / Trim with the marked range as one piece.",
+   "projectChanged": true,
+   "undoRestores": false,
+   "undoBtn": "no-undo-button"
+  }
+ ],
+ [
+  "action-showInLibrary",
+  {
+   "id": "showInLibrary",
+   "note": "Shown in the Library.",
+   "projectChanged": true,
+   "undoRestores": false,
+   "undoBtn": "no-undo-button"
+  }
+ ],
+ [
+  "detached-target",
+  "ojects/montage-maker-dev/out/renderer/index.html?view=player"
+ ],
+ [
+  "detached-state",
+  {
+   "title": "clip01.mp4",
+   "count": "6 / 10",
+   "kind": "video",
+   "t": 0.895433,
+   "paused": false,
+   "dur": 3,
+   "ready": 4,
+   "imgOk": null,
+   "error": null,
+   "range": null
+  }
+ ],
+ [
+  "detached-action-addToProject",
+  {
+   "id": "addToProject",
+   "note": "Added to the project.",
+   "mediaBefore": 8,
+   "mediaAfter": 9,
+   "undoRestores": true
+  }
+ ],
+ [
+  "detached-action-captureFrame",
+  {
+   "id": "captureFrame",
+   "note": "Frame captured. Use it from the Library: Thumbnail, “Use captured preview frame”.",
+   "mediaBefore": 8,
+   "mediaAfter": 8,
+   "undoRestores": null
+  }
+ ],
+ [
+  "detached-action-setThumbnail",
+  {
+   "id": "setThumbnail",
+   "note": "Thumbnail set. The file itself is not changed.",
+   "mediaBefore": 8,
+   "mediaAfter": 8,
+   "undoRestores": null
+  }
+ ],
+ [
+  "detached-action-properties",
+  {
+   "id": "properties",
+   "note": "Thumbnail set. The file itself is not changed.",
+   "mediaBefore": 8,
+   "mediaAfter": 8,
+   "undoRestores": null
+  }
+ ],
+ [
+  "detached-action-showInLibrary",
+  {
+   "id": "showInLibrary",
+   "note": "Shown in the Library.",
+   "mediaBefore": 8,
+   "mediaAfter": null,
+   "undoRestores": false
+  }
+ ],
+ [
+  "player-during-export",
+  {
+   "playerOpened": true,
+   "playbackAdvancedSec": 1.509941,
+   "status": "done",
+   "error": null,
+   "projectIdentical": true
+  }
+ ],
+ [
+  "big-project",
+  {
+   "items": 5002,
+   "distinctFiles": 3000
+  }
+ ],
+ [
+  "open-to-loaded-ms",
+  8956
+ ],
+ [
+  "scale5000",
+  {
+   "firstPaintMs": 0,
+   "mountedAtStart": 243,
+   "mountedAfterScroll": 223,
+   "frameMedianMs": 23,
+   "frameP95Ms": 39,
+   "frameMaxMs": 54,
+   "selectAllMs": 34,
+   "selectedText": "5,002 selected",
+   "heapMB": 28,
+   "heapAfterMB": 28,
+   "total": 26774
+  }
+ ]
+]

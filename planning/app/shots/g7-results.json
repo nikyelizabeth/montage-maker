@@ -1,0 +1,252 @@
+[
+ {
+  "name": "fresh instance",
+  "pass": true,
+  "detail": [
+   "Finish later",
+   "Continue"
+  ]
+ },
+ {
+  "name": "main window has tabs a, b, c",
+  "pass": true,
+  "detail": [
+   "https://duckduckgo.com/",
+   "http://127.0.0.1:9391/a",
+   "http://127.0.0.1:9391/b",
+   "http://127.0.0.1:9391/c"
+  ]
+ },
+ {
+  "name": "1: two extra Browser windows open",
+  "pass": true,
+  "detail": {
+   "r1": {
+    "ok": true
+   },
+   "r2": {
+    "ok": true
+   },
+   "extras": 2
+  }
+ },
+ {
+  "name": "1: each window has its own tabs and the window list",
+  "pass": true,
+  "detail": {
+   "w2": [
+    "http://127.0.0.1:9391/w3"
+   ],
+   "w3": [
+    "http://127.0.0.1:9391/w2"
+   ],
+   "list": [
+    "Window 1 (main): Page c",
+    "Window 2: Page w2",
+    "Window 3: Page w3"
+   ]
+  }
+ },
+ {
+  "name": "2: tab B moved to window 2, same id, history kept (can go back)",
+  "pass": true,
+  "detail": {
+   "mv": {
+    "ok": true
+   },
+   "moved": {
+    "id": 3,
+    "url": "http://127.0.0.1:9391/b2",
+    "title": "Page b2",
+    "back": true
+   },
+   "mainTabs": 3
+  }
+ },
+ {
+  "name": "2: moved back to the main window; window 2 keeps its own first tab",
+  "pass": true,
+  "detail": {
+   "back": {
+    "ok": true
+   },
+   "main": 4,
+   "w2": 1
+  }
+ },
+ {
+  "name": "3: dragging a tab out of the strip tears it into a new window",
+  "pass": true,
+  "detail": {
+   "extras": 3,
+   "tear": {
+    "types": [
+     "application/x-mm-browser-tab",
+     "text/plain"
+    ]
+   }
+  }
+ },
+ {
+  "name": "3: dropping a tab on another window’s strip merges it; the emptied window closes",
+  "pass": true,
+  "detail": {
+   "w2tabs": 2,
+   "extras": 2,
+   "holder": 4,
+   "dropped": 1
+  }
+ },
+ {
+  "name": "4: \"Open link in new window\"",
+  "pass": true,
+  "detail": {
+   "linkTab": {
+    "ok": true
+   },
+   "ol": {
+    "ok": true
+   },
+   "extras": 3
+  }
+ },
+ {
+  "name": "4: \"Move this tab to new window\"",
+  "pass": true,
+  "detail": {
+   "tw": {
+    "ok": true
+   },
+   "extras": 4
+  }
+ },
+ {
+  "name": "6: window cap with a clear message",
+  "pass": true,
+  "detail": {
+   "cap": {
+    "ok": false,
+    "error": "Up to 8 Browser windows can be open. Close one to open another."
+   },
+   "extras": 7
+  }
+ },
+ {
+  "name": "5: merge all windows into this one",
+  "pass": true,
+  "detail": {
+   "mg": {
+    "ok": true
+   },
+   "tabs": 11,
+   "windows": 1
+  }
+ },
+ {
+  "name": "7: the app quit cleanly and wrote the windows (addresses and places only)",
+  "pass": true,
+  "detail": {
+   "placed": [
+    [
+     "http://127.0.0.1:9391/r2"
+    ],
+    [
+     "http://127.0.0.1:9391/r1"
+    ]
+   ],
+   "windows": [
+    {
+     "urls": [
+      "http://127.0.0.1:9391/r1"
+     ],
+     "active": 0,
+     "bounds": {
+      "x": 90,
+      "y": 70,
+      "width": 1100,
+      "height": 760
+     },
+     "maximized": false
+    },
+    {
+     "urls": [
+      "http://127.0.0.1:9391/r2"
+     ],
+     "active": 0,
+     "bounds": {
+      "x": 118,
+      "y": 98,
+      "width": 1100,
+      "height": 760
+     },
+     "maximized": false
+    }
+   ],
+   "session": [
+    "https://duckduckgo.com/",
+    "http://127.0.0.1:9391/a",
+    "http://127.0.0.1:9391/b2",
+    "http://127.0.0.1:9391/w2",
+    "http://127.0.0.1:9391/w3",
+    "http://127.0.0.1:9391/c",
+    "http://127.0.0.1:9391/b",
+    "http://127.0.0.1:9391/link",
+    "http://127.0.0.1:9391/cap0",
+    "http://127.0.0.1:9391/cap1",
+    "http://127.0.0.1:9391/cap2"
+   ]
+  }
+ },
+ {
+  "name": "7: restart restores the two extra windows with their tabs",
+  "pass": true,
+  "detail": {
+   "restored": 2,
+   "urls": [
+    [
+     "http://127.0.0.1:9391/r2"
+    ],
+    [
+     "http://127.0.0.1:9391/r1"
+    ]
+   ],
+   "placed": [
+    [
+     "http://127.0.0.1:9391/r2"
+    ],
+    [
+     "http://127.0.0.1:9391/r1"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "8: PIN set for the lock check",
+  "pass": true,
+  "detail": {
+   "ok": true
+  }
+ },
+ {
+  "name": "8: Browser lock closes every extra window and locks the main one",
+  "pass": true,
+  "detail": {
+   "lk": true,
+   "extras": 0,
+   "ls": {
+    "locked": true,
+    "tabs": 0
+   }
+  }
+ },
+ {
+  "name": "8: unlocking brings the windows back",
+  "pass": true,
+  "detail": {
+   "un": {
+    "ok": true
+   },
+   "extras": 2
+  }
+ }
+]

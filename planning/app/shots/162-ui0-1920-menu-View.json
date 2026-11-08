@@ -1,0 +1,42 @@
+[
+ {
+  "t": "Quick mode",
+  "dis": false
+ },
+ {
+  "t": "●Advanced mode",
+  "dis": false
+ },
+ {
+  "t": "Montage",
+  "dis": false
+ },
+ {
+  "t": "Library",
+  "dis": false
+ },
+ {
+  "t": "Focus preview",
+  "dis": false
+ },
+ {
+  "t": "Mixer",
+  "dis": false
+ },
+ {
+  "t": "Expand all sections",
+  "dis": false
+ },
+ {
+  "t": "Collapse all sections",
+  "dis": false
+ },
+ {
+  "t": "Restore workspace",
+  "dis": false
+ },
+ {
+  "t": "Workspace presets▸",
+  "dis": false
+ }
+]

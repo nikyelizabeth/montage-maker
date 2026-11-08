@@ -519,6 +519,18 @@ h3:first-child {
 .transport-meter .counter-label { font-size: 10px; letter-spacing: 0.6px; color: var(--muted); font-weight: 600; }
 .transport-meter .transport-meter-db { font-size: 11px; text-align: right; }
 .transport-tempo .counter-value { font-family: var(--font-family-counter); font-size: 22px; color: var(--accent-2); }
+.music-transport { gap: 2px; padding: 4px 12px; }
+.music-transport .transport-buttons { flex-wrap: nowrap; min-height: 56px; }
+.transport-keys { display: inline-flex; align-items: center; gap: 4px; }
+.transport-keys .ui-icon-btn { width: 36px; height: 36px; font-size: 16px; }
+.transport-keys .transport-play { width: 44px; height: 44px; border-radius: 50%; background: var(--accent); color: var(--on-accent, #fff); }
+.transport-keys .transport-rec { color: var(--danger, #e5484d); }
+.transport-range { display: inline-flex; flex-direction: column; gap: 0; font-size: 11px; line-height: 14px; }
+.transport-range .counter-label { display: inline-block; min-width: 4.2em; font-size: 10px; letter-spacing: 0.6px; color: var(--muted); font-weight: 600; }
+.transport-range .counter-value { font-family: var(--font-family-counter); font-variant-numeric: tabular-nums; }
+.transport-more { display: flex; flex-direction: column; gap: 8px; min-width: 220px; }
+.transport-meterline { display: flex; align-items: center; height: 22px; }
+.transport-meterline .transport-meter { flex-direction: row; align-items: center; gap: 8px; min-width: 0; padding: 0 8px; height: 22px; }
 .transport-ruler { position: relative; height: 22px; border: 1px solid var(--border); border-radius: 4px; cursor: pointer; overflow: hidden; }
 .transport-loop { position: absolute; top: 0; bottom: 0; background: var(--accent-2); opacity: 0.35; }
 .transport-error { color: var(--muted); font-size: var(--font-sm); }

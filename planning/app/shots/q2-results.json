@@ -1,0 +1,106 @@
+[
+ {
+  "name": "control present with four choices",
+  "pass": true,
+  "detail": {
+   "value": "half",
+   "options": [
+    "Full",
+    "Half",
+    "Quarter",
+    "Auto"
+   ],
+   "canvas": [
+    640,
+    360
+   ],
+   "badge": true,
+   "stored": null,
+   "prep": {
+    "ready": 1,
+    "total": 1,
+    "failed": 0
+   }
+  }
+ },
+ {
+  "name": "badge shows on a proxied clip",
+  "pass": true,
+  "detail": {
+   "value": "half",
+   "options": [
+    "Full",
+    "Half",
+    "Quarter",
+    "Auto"
+   ],
+   "canvas": [
+    640,
+    360
+   ],
+   "badge": true,
+   "stored": null,
+   "prep": {
+    "ready": 1,
+    "total": 1,
+    "failed": 0
+   }
+  }
+ },
+ {
+  "name": "canvas width full > half > quarter",
+  "pass": true,
+  "detail": {
+   "full": [
+    1280,
+    720
+   ],
+   "half": [
+    640,
+    360
+   ],
+   "quarter": [
+    320,
+    180
+   ]
+  }
+ },
+ {
+  "name": "auto starts at full size and is remembered",
+  "pass": true,
+  "detail": {
+   "value": "auto",
+   "options": [
+    "Full",
+    "Half",
+    "Quarter",
+    "Auto"
+   ],
+   "canvas": [
+    1280,
+    720
+   ],
+   "badge": true,
+   "stored": "auto"
+  }
+ },
+ {
+  "name": "choice remembered after restart",
+  "pass": true,
+  "detail": {
+   "value": "quarter",
+   "options": [
+    "Full",
+    "Half",
+    "Quarter",
+    "Auto"
+   ],
+   "canvas": [
+    320,
+    180
+   ],
+   "badge": true,
+   "stored": "quarter"
+  }
+ }
+]

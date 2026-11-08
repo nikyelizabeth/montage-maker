@@ -1,0 +1,60 @@
+[
+ {
+  "name": "source clip styled",
+  "pass": true,
+  "detail": {
+   "ok": true
+  }
+ },
+ {
+  "name": "copy confirmed in the timeline note",
+  "pass": false,
+  "detail": {
+   "note": false
+  }
+ },
+ {
+  "name": "dialog lists only what the source has",
+  "pass": true,
+  "detail": [
+   " Transform · Position, scale, rotation a",
+   " Opacity · How much of the picture shows",
+   " All keyframes · Every animated property"
+  ]
+ },
+ {
+  "name": "pasted onto the other three clips",
+  "pass": true,
+  "detail": [
+   [
+    "opacity",
+    "scale"
+   ],
+   [
+    "scale",
+    "opacity"
+   ],
+   [
+    "scale",
+    "opacity"
+   ],
+   [
+    "scale",
+    "opacity"
+   ]
+  ]
+ },
+ {
+  "name": "one Undo reverts all three",
+  "pass": true,
+  "detail": [
+   [
+    "opacity",
+    "scale"
+   ],
+   [],
+   [],
+   []
+  ]
+ }
+]

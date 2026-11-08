@@ -1,0 +1,553 @@
+[
+ {
+  "name": "test media made (tone.mp3, animated WebP)",
+  "pass": true,
+  "detail": {
+   "mp3": 0,
+   "webp": 0,
+   "err": ""
+  }
+ },
+ {
+  "name": "Library has the 7 test items",
+  "pass": true,
+  "detail": [
+   "🎵soundCopied★tone.mp3✎0:06 47.4 KB",
+   "▶GIFCopied★anim.webp✎0:02 160×90 25.9 KB",
+   "▶GIFCopied★animated.gif✎0:02 320×240 116",
+   "photoCopied★photo02.png✎ 448×312 1.1 KB",
+   "▶videoCopied★clip02.mp4✎0:04 640×360 403",
+   "photoLinked★gone.png✎ 640×420 1.7 KB",
+   "photoLinked★photo03.png✎ 512×348 1.3 KB"
+  ]
+ },
+ {
+  "name": "Library double-click plays video (docked)",
+  "pass": true,
+  "detail": {
+   "title": "clip02.mp4",
+   "media": {
+    "paused": false,
+    "t": 2.543867,
+    "d": 4,
+    "w": 640
+   },
+   "img": null,
+   "err": null,
+   "note": null
+  }
+ },
+ {
+  "name": "video: Space pauses",
+  "pass": true,
+  "detail": {
+   "paused": true,
+   "t": 3.202628,
+   "d": 4,
+   "w": 640
+  }
+ },
+ {
+  "name": "Library double-click plays audio (docked)",
+  "pass": true,
+  "detail": {
+   "title": "tone.mp3",
+   "media": {
+    "paused": false,
+    "t": 2.69766,
+    "d": 6,
+    "w": 0
+   },
+   "img": null,
+   "err": null,
+   "note": null
+  }
+ },
+ {
+  "name": "audio: Space pauses",
+  "pass": true,
+  "detail": {
+   "paused": true,
+   "t": 3.350047,
+   "d": 6,
+   "w": 0
+  }
+ },
+ {
+  "name": "Library double-click plays gif (docked)",
+  "pass": true,
+  "detail": {
+   "title": "animated.gif",
+   "media": null,
+   "img": {
+    "w": 320,
+    "h": 240
+   },
+   "err": null,
+   "note": null
+  }
+ },
+ {
+  "name": "Library double-click plays webp (docked)",
+  "pass": true,
+  "detail": {
+   "title": "anim.webp",
+   "media": null,
+   "img": {
+    "w": 160,
+    "h": 90
+   },
+   "err": null,
+   "note": null
+  }
+ },
+ {
+  "name": "Library double-click plays still (docked)",
+  "pass": true,
+  "detail": {
+   "title": "photo02.png",
+   "media": null,
+   "img": {
+    "w": 448,
+    "h": 312
+   },
+   "err": null,
+   "note": null
+  }
+ },
+ {
+  "name": "missing file shows a clear error, nothing hangs",
+  "pass": true,
+  "detail": {
+   "title": "gone.png",
+   "media": null,
+   "img": null,
+   "err": "Can’t play this itemThis picture can’t be shown: the file is missing, damaged or in a format this player does not support.Use Next or Previous to continue.",
+   "note": null
+  }
+ },
+ {
+  "name": "player readable in dark theme (menu open)",
+  "pass": true,
+  "detail": {
+   "menu": true,
+   "bg": "rgb(30, 34, 43)",
+   "theme": "dark"
+  }
+ },
+ {
+  "name": "player readable in light theme (menu open)",
+  "pass": true,
+  "detail": {
+   "menu": true,
+   "bg": "rgb(236, 238, 243)",
+   "theme": "light"
+  }
+ },
+ {
+  "name": "player fits the window at 1280x720 DPR 1",
+  "pass": true,
+  "detail": {
+   "l": 704,
+   "t": 324,
+   "r": 1264,
+   "b": 704,
+   "vw": 1280,
+   "vh": 720,
+   "dpr": 1
+  }
+ },
+ {
+  "name": "player fits the window at 1920x1080 DPR 1",
+  "pass": true,
+  "detail": {
+   "l": 1344,
+   "t": 684,
+   "r": 1904,
+   "b": 1064,
+   "vw": 1920,
+   "vh": 1080,
+   "dpr": 1
+  }
+ },
+ {
+  "name": "player fits the window at 1280x720 DPR 1.5",
+  "pass": true,
+  "detail": {
+   "l": 704,
+   "t": 324,
+   "r": 1264,
+   "b": 704,
+   "vw": 1280,
+   "vh": 720,
+   "dpr": 1.5
+  }
+ },
+ {
+  "name": "Add to project adds the Library item",
+  "pass": true,
+  "detail": {
+   "before": 2,
+   "after": 3,
+   "a": {
+    "note": "Added to the project.",
+    "bad": false
+   }
+  }
+ },
+ {
+  "name": "Add to project again: already there, no duplicate",
+  "pass": true,
+  "detail": {
+   "again": {
+    "note": "It is already in the project.",
+    "bad": false
+   },
+   "media": 3
+  }
+ },
+ {
+  "name": "one undo removes it",
+  "pass": true,
+  "detail": {
+   "media": 2
+  }
+ },
+ {
+  "name": "redo adds it back",
+  "pass": true,
+  "detail": {
+   "media": 3
+  }
+ },
+ {
+  "name": "Assign with no clip selected says what to do",
+  "pass": true,
+  "detail": {
+   "note": "Select a clip in the timeline first: its panel is where this goes.",
+   "bad": true
+  }
+ },
+ {
+  "name": "Assign with a clip selected opens the three-scope chooser",
+  "pass": true,
+  "detail": {
+   "a": {
+    "note": "Choose where it goes (in the editor window).",
+    "bad": false
+   },
+   "menu": [
+    "Replace this clip (default)",
+    "Add to this scene",
+    "Add to the whole panel"
+   ]
+  }
+ },
+ {
+  "name": "\"Add to the whole panel\" gives the panel the item (one new project item, assigned to panel 2)",
+  "pass": true,
+  "detail": {
+   "before": [
+    [],
+    []
+   ],
+   "after": [
+    [],
+    [],
+    [
+     1
+    ]
+   ],
+   "names": [
+    "photo03.png",
+    "photo01.png",
+    "d5650673171d3306beee3b6c21f540f9.png"
+   ]
+  }
+ },
+ {
+  "name": "one undo reverts the assignment",
+  "pass": true,
+  "detail": {
+   "undone": [
+    [],
+    []
+   ],
+   "before": [
+    [],
+    []
+   ]
+  }
+ },
+ {
+  "name": "Mark In / Out (Shift+I, Shift+O) show the range",
+  "pass": true,
+  "detail": "Range 0:01 – 0:03 (2 s)✕"
+ },
+ {
+  "name": "Open in Split / Trim opens the Split workspace with the marked range",
+  "pass": true,
+  "detail": {
+   "a": {
+    "note": "Opened in Split / Trim with the marked range as one piece.",
+    "bad": false
+   },
+   "tab": "Split / Trim"
+  }
+ },
+ {
+  "name": "the range fields hold 0:01 and 0:03",
+  "pass": true,
+  "detail": [
+   "0:01.000",
+   "0:03.000"
+  ]
+ },
+ {
+  "name": "Capture frame keeps the frame",
+  "pass": true,
+  "detail": {
+   "note": "Frame captured. Use it from the Library: Thumbnail, “Use captured preview frame”.",
+   "bad": false
+  }
+ },
+ {
+  "name": "Set as thumbnail works for a Library item",
+  "pass": true,
+  "detail": {
+   "note": "Thumbnail set. The file itself is not changed.",
+   "bad": false
+  }
+ },
+ {
+  "name": "Media properties lists name, size, resolution, codec",
+  "pass": true,
+  "detail": "Name clip02.mp4 File 1f572f750da53e442da1e7cd4167ece0.mp4 Folder C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-h1\\fresh-20261104151315\\library\\objects\\1f File size 403 KB Modified 11/4/2026, 7:13:39 AM Type Video Resolution 640 × 360 Duration 0:04 Video codec h264 Audio codec aac Frame rate 30 fps"
+ },
+ {
+  "name": "Add to Library: an item already in the Library says so",
+  "pass": true,
+  "detail": {
+   "note": "It is already in the Library.",
+   "bad": false
+  }
+ },
+ {
+  "name": "Show in Library selects it in the Library",
+  "pass": true,
+  "detail": {
+   "note": "Shown in the Library.",
+   "bad": false
+  }
+ },
+ {
+  "name": "  …the card is selected",
+  "pass": true,
+  "detail": [
+   "▶videoCopied★clip02.mp4✎0:04 640×360 403"
+  ]
+ },
+ {
+  "name": "Show in Project Media for an item not in the project says so",
+  "pass": true,
+  "detail": {
+   "note": "This file is not in the open project. Use “Add to project” first.",
+   "bad": true
+  }
+ },
+ {
+  "name": "Show in Project Media goes to the Montage workspace",
+  "pass": true,
+  "detail": {
+   "note": "Shown in Project Media.",
+   "bad": false
+  }
+ },
+ {
+  "name": "detached player window opens",
+  "pass": true
+ },
+ {
+  "name": "detached: Add to project reaches the editor (one new item)",
+  "pass": true,
+  "detail": {
+   "a1": {
+    "note": "Added to the project.",
+    "bad": false
+   },
+   "before": 2,
+   "after": 3
+  }
+ },
+ {
+  "name": "detached: Capture frame",
+  "pass": true,
+  "detail": {
+   "note": "Frame captured. Use it from the Library: Thumbnail, “Use captured preview frame”.",
+   "bad": false
+  }
+ },
+ {
+  "name": "detached: Set as thumbnail",
+  "pass": true,
+  "detail": {
+   "note": "Thumbnail set. The file itself is not changed.",
+   "bad": false
+  }
+ },
+ {
+  "name": "detached: Open in Split / Trim with the range",
+  "pass": true,
+  "detail": {
+   "note": "Opened in Split / Trim with the marked range as one piece.",
+   "bad": false
+  }
+ },
+ {
+  "name": "  …the editor shows 0:02 – 0:04",
+  "pass": true,
+  "detail": [
+   "0:02.000",
+   "0:04.000"
+  ]
+ },
+ {
+  "name": "detached: Show in Library",
+  "pass": true,
+  "detail": {
+   "note": "Shown in the Library.",
+   "bad": false
+  }
+ },
+ {
+  "name": "detached: Show in Project Media (item is in the project now)",
+  "pass": true,
+  "detail": {
+   "note": "Shown in Project Media.",
+   "bad": false
+  }
+ },
+ {
+  "name": "detached: Assign answers (asks for a selected clip or opens the chooser)",
+  "pass": true,
+  "detail": {
+   "note": "Choose where it goes (in the editor window).",
+   "bad": false
+  }
+ },
+ {
+  "name": "detached: Add to Library (already there)",
+  "pass": true,
+  "detail": {
+   "note": "It is already in the Library.",
+   "bad": false
+  }
+ },
+ {
+  "name": "detached: Media properties",
+  "pass": true,
+  "detail": "Name clip02.mp4 File 1f572f750da53e442da1e7cd4167ece0.mp4 Folder C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-h1\\fresh-20261104151315\\library\\objects\\1f File size 403 KB Modified 11/4/2026, 7:13:39 AM Type Video Resolution 640 × 360 Duration 0:04 Video codec h264 Audio codec aac Frame rate 30 fps"
+ },
+ {
+  "name": "detached window cannot answer actions (editor-only channel)",
+  "pass": true,
+  "detail": {
+   "refused": "Error invoking remote method 'player:actDone': Error: This window is not allowed"
+  }
+ },
+ {
+  "name": "a forged action is refused by main",
+  "pass": true,
+  "detail": {
+   "ok": false,
+   "message": "That request was not understood."
+  }
+ },
+ {
+  "name": "detached player at 900x600 DPR 1.5 fills its window",
+  "pass": true,
+  "detail": {
+   "l": 0,
+   "t": 0,
+   "r": 900,
+   "b": 600,
+   "vw": 900,
+   "vh": 600,
+   "dpr": 1.5
+  }
+ },
+ {
+  "name": "the player keeps playing while the export runs",
+  "pass": true,
+  "detail": {
+   "t0": 3.203422,
+   "t1": 1.6576
+  }
+ },
+ {
+  "name": "the export finishes normally",
+  "pass": true,
+  "detail": {
+   "status": "done",
+   "out": "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-h1\\work-20261104151315\\export\\mp2-export.mp4",
+   "error": null
+  }
+ },
+ {
+  "name": "protected folder with a video made",
+  "pass": true,
+  "detail": {
+   "id": "b7a99ce2-a15d-4a52-bca6-5e30c4fdd148",
+   "n": 3
+  }
+ },
+ {
+  "name": "a protected item plays while unlocked (docked)",
+  "pass": true,
+  "detail": {
+   "title": "clip03.mp4",
+   "media": {
+    "paused": false,
+    "t": 2.98862,
+    "d": 5,
+    "w": 640
+   },
+   "img": null,
+   "err": null,
+   "note": null
+  }
+ },
+ {
+  "name": "protected properties show no folder, file name or path",
+  "pass": true,
+  "detail": "Name clip03.mp4 Type Video · protected Resolution 640 × 360 Duration 0:05 Codec Not read for protected items"
+ },
+ {
+  "name": "lock closes the docked player and leaves nothing",
+  "pass": true,
+  "detail": {
+   "player": false,
+   "video": 0
+  }
+ },
+ {
+  "name": "a protected item plays in the detached window",
+  "pass": true,
+  "detail": {
+   "title": "clip03.mp4",
+   "media": {
+    "paused": false,
+    "t": 2.767007,
+    "d": 5,
+    "w": 640
+   },
+   "img": null,
+   "err": null,
+   "note": null
+  }
+ },
+ {
+  "name": "lock destroys the detached player window",
+  "pass": true
+ }
+]

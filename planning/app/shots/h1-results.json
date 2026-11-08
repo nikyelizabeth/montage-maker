@@ -1,0 +1,12 @@
+[
+ {
+  "name": "fresh instance + first-run steps",
+  "pass": true,
+  "detail": []
+ },
+ {
+  "name": "script error",
+  "pass": false,
+  "detail": "Error: The base project did not open: {\"how\":{\"menu\":false,\"open\":false,\"discards\":0},\"media\":[],\"buttons\":[],\"text\":\"\"}\n    at Object.makeProject (file:///C:/Users/nickh/Projects/montage-maker-dev/planning/app/checks/lib/fresh.mjs:317:51)\n    at async file:///C:/Users/nickh/Projects/montage-maker-dev/planning/app/checks/h1-run.mjs:18:14"
+ }
+]

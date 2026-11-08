@@ -1,0 +1,142 @@
+[
+ {
+  "name": "fresh instance + first-run steps",
+  "pass": true,
+  "detail": [
+   "Finish later",
+   "Continue"
+  ]
+ },
+ {
+  "name": "project loaded with the four backgrounds (saved + loaded)",
+  "pass": true,
+  "detail": {
+   "fit": [
+    null,
+    null,
+    null,
+    null
+   ],
+   "letterbox": null,
+   "bgs": [
+    {
+     "color": "#cc3366"
+    },
+    {
+     "media": "gimg"
+    },
+    {
+     "media": "gvid"
+    },
+    {
+     "color": "#33cc66",
+     "a": 0.5
+    }
+   ]
+  }
+ },
+ {
+  "name": "whole frame at 0.5 s, Preview vs export",
+  "pass": true,
+  "detail": {
+   "t": 0.5166666666666667,
+   "mean": 1.405,
+   "max": 255,
+   "over8": 6799,
+   "preview": "h1-g4-t05-preview.png",
+   "export": "h1-g4-t05-export.png"
+  }
+ },
+ {
+  "name": "P0 colour (bars): region Preview vs export",
+  "pass": true,
+  "detail": {
+   "t": 0.5166666666666667,
+   "mean": 1.08,
+   "max": 8,
+   "over8": 0,
+   "preview": "h1-g4-p0-preview.png",
+   "export": "h1-g4-p0-export.png"
+  }
+ },
+ {
+  "name": "P1 picture: region Preview vs export",
+  "pass": true,
+  "detail": {
+   "t": 0.5166666666666667,
+   "mean": 1.077,
+   "max": 9,
+   "over8": 29,
+   "preview": "h1-g4-p1-preview.png",
+   "export": "h1-g4-p1-export.png"
+  }
+ },
+ {
+  "name": "P2 video: region Preview vs export",
+  "pass": true,
+  "detail": {
+   "t": 0.5166666666666667,
+   "mean": 1.493,
+   "max": 181,
+   "over8": 3733,
+   "preview": "h1-g4-p2-preview.png",
+   "export": "h1-g4-p2-export.png"
+  }
+ },
+ {
+  "name": "P3 empty 50% colour: region Preview vs export",
+  "pass": true,
+  "detail": {
+   "t": 0.5166666666666667,
+   "mean": 1.967,
+   "max": 255,
+   "over8": 3037,
+   "preview": "h1-g4-p3-preview.png",
+   "export": "h1-g4-p3-export.png"
+  }
+ },
+ {
+  "name": "P3 centre pixel ~ half of #33cc66 over #203040 in both",
+  "pass": true,
+  "detail": {
+   "preview": [
+    42,
+    126,
+    83
+   ],
+   "export": [
+    40,
+    124,
+    82
+   ]
+  }
+ },
+ {
+  "name": "P0 left bar pixel is #cc3366 in both (or the photo fills the cell)",
+  "pass": true,
+  "detail": {
+   "preview": [
+    204,
+    51,
+    102
+   ],
+   "export": [
+    204,
+    49,
+    102
+   ]
+  }
+ },
+ {
+  "name": "P2 video at 1.5 s, Preview vs export",
+  "pass": true,
+  "detail": {
+   "t": 1.5166666666666666,
+   "mean": 1.608,
+   "max": 255,
+   "over8": 3967,
+   "preview": "h1-g4-t15-preview.png",
+   "export": "h1-g4-t15-export.png"
+  }
+ }
+]

@@ -1,0 +1,26 @@
+[
+ {
+  "t": "UndoCtrl+Z",
+  "dis": false
+ },
+ {
+  "t": "RedoCtrl+Y",
+  "dis": false
+ },
+ {
+  "t": "DuplicateCtrl+D",
+  "dis": true
+ },
+ {
+  "t": "Remove from timelineDel",
+  "dis": true
+ },
+ {
+  "t": "Select allCtrl+A",
+  "dis": false
+ },
+ {
+  "t": "Preferences…",
+  "dis": false
+ }
+]

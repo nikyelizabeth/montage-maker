@@ -1,0 +1,73 @@
+[
+ {
+  "name": "off by default: no readout, no AudioContext",
+  "pass": true,
+  "detail": {
+   "pressed": "false",
+   "readout": null,
+   "phase": null,
+   "muted": false,
+   "paused": false,
+   "ctx": [],
+   "stored": "0"
+  }
+ },
+ {
+  "name": "quiet file: toggled on, gain boosted (positive dB readout), context running",
+  "pass": true,
+  "detail": {
+   "pressed": "true",
+   "readout": "+12.0 dB",
+   "phase": "ready",
+   "muted": false,
+   "paused": false,
+   "ctx": [
+    "running"
+   ],
+   "stored": "1"
+  }
+ },
+ {
+  "name": "loud file: gain cut (negative dB readout); previous context closed",
+  "pass": true,
+  "detail": {
+   "pressed": "true",
+   "readout": "−11.1 dB",
+   "phase": "ready",
+   "muted": false,
+   "paused": false,
+   "ctx": [
+    "closed",
+    "running"
+   ],
+   "stored": "1"
+  }
+ },
+ {
+  "name": "off again: readout gone, remembered as off",
+  "pass": true,
+  "detail": {
+   "pressed": "false",
+   "readout": null,
+   "phase": null,
+   "muted": false,
+   "paused": false,
+   "ctx": [
+    "closed",
+    "running"
+   ],
+   "stored": "0"
+  }
+ },
+ {
+  "name": "closing the player closes every AudioContext",
+  "pass": true,
+  "detail": {
+   "player": false,
+   "ctx": [
+    "closed",
+    "closed"
+   ]
+  }
+ }
+]

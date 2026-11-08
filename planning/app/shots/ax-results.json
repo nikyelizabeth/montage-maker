@@ -1,0 +1,76 @@
+[
+ {
+  "name": "fresh instance",
+  "pass": true,
+  "detail": [
+   "Finish later",
+   "Continue"
+  ]
+ },
+ {
+  "name": "cpu encoder (cpu): PNG over project colour",
+  "pass": true,
+  "detail": {
+   "mean": 1.223,
+   "max": 6,
+   "over8": 0,
+   "preview": "h1-ax-cpu-png-2-preview.png",
+   "export": "h1-ax-cpu-png-2-export.png"
+  }
+ },
+ {
+  "name": "cpu encoder (cpu): WebP over panel colour",
+  "pass": true,
+  "detail": {
+   "mean": 1.041,
+   "max": 12,
+   "over8": 42,
+   "preview": "h1-ax-cpu-webp-52-preview.png",
+   "export": "h1-ax-cpu-webp-52-export.png"
+  }
+ },
+ {
+  "name": "cpu encoder (cpu): PNG over overlapped panel",
+  "pass": true,
+  "detail": {
+   "mean": 1.251,
+   "max": 8,
+   "over8": 0,
+   "preview": "h1-ax-cpu-png-27-preview.png",
+   "export": "h1-ax-cpu-png-27-export.png"
+  }
+ },
+ {
+  "name": "auto encoder (auto): PNG over project colour",
+  "pass": true,
+  "detail": {
+   "mean": 1.239,
+   "max": 6,
+   "over8": 0,
+   "preview": "h1-ax-auto-png-2-preview.png",
+   "export": "h1-ax-auto-png-2-export.png"
+  }
+ },
+ {
+  "name": "auto encoder (auto): WebP over panel colour",
+  "pass": true,
+  "detail": {
+   "mean": 1.047,
+   "max": 11,
+   "over8": 47,
+   "preview": "h1-ax-auto-webp-52-preview.png",
+   "export": "h1-ax-auto-webp-52-export.png"
+  }
+ },
+ {
+  "name": "auto encoder (auto): PNG over overlapped panel",
+  "pass": true,
+  "detail": {
+   "mean": 1.255,
+   "max": 7,
+   "over8": 0,
+   "preview": "h1-ax-auto-png-27-preview.png",
+   "export": "h1-ax-auto-png-27-export.png"
+  }
+ }
+]

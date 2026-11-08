@@ -1,0 +1,186 @@
+[
+ {
+  "name": "silent install of A",
+  "pass": true
+ },
+ {
+  "name": "A starts (installed build, isolated data)",
+  "pass": true
+ },
+ {
+  "name": "A is a packaged build",
+  "pass": true
+ },
+ {
+  "name": "first-run setup",
+  "pass": true
+ },
+ {
+  "name": "project opened",
+  "pass": true,
+  "detail": {
+   "item": true,
+   "exportEnabled": true,
+   "media": 8,
+   "head": "Montage Maker\nProject ▾\nMontage\nLibrary\nConvert\nSplit / Trim\nJobs\nBrowser\nQuick\nAdvanced\nu4b\nSaved\nMixer\n~1–5 s\nExport\n? Tutorial\nAssistant\n⋯\n1 Media\n2 Layout a"
+  }
+ },
+ {
+  "name": "unsaved change made",
+  "pass": true
+ },
+ {
+  "name": "export started",
+  "pass": true,
+  "detail": {
+   "started": true,
+   "status": "running"
+  }
+ },
+ {
+  "name": "update offered (1.5.99-preview.1)",
+  "pass": true,
+  "detail": {
+   "state": "available",
+   "version": "1.5.99-preview.1",
+   "date": "2026-11-03T12:00:00.000Z",
+   "notes": "Test release 1.5.99-preview.1 (installed-update check). Nothing here is real."
+  }
+ },
+ {
+  "name": "about dialog opens",
+  "pass": true
+ },
+ {
+  "name": "Download works while the export runs; verified",
+  "pass": true,
+  "detail": "Version 1.5.99-preview.1 is downloaded and verified. Restart to install it."
+ },
+ {
+  "name": "Save-before-update question shown (unsaved changes)",
+  "pass": true,
+  "detail": "Save your project before updating?\n\nMontage Maker needs to restart to install the update.\n\nSave Project & Update\nCancel\nSave As…\nUpdate Without Saving…"
+ },
+ {
+  "name": "export finished",
+  "pass": true,
+  "detail": "done"
+ },
+ {
+  "name": "still on A, still running after the refusal",
+  "pass": true
+ },
+ {
+  "name": "second unsaved change made",
+  "pass": true
+ },
+ {
+  "name": "app closed to install",
+  "pass": true
+ },
+ {
+  "name": "installer relaunched the app by itself",
+  "pass": true
+ },
+ {
+  "name": "app restarted as 1.5.99-preview.1",
+  "pass": true,
+  "detail": "1.5.99-preview.1"
+ },
+ {
+  "name": "project file saved before the update and still readable",
+  "pass": true
+ },
+ {
+  "name": "settings intact (recent list kept)",
+  "pass": true,
+  "detail": [
+   "C:/Users/nickh/AppData/Local/Temp/mm-u4b/proj/u4b.montage.json"
+  ]
+ },
+ {
+  "name": "What's New recorded for the new version (shown once; the next restart must not show it again)",
+  "pass": true,
+  "detail": {
+   "seen": "1.5.99-preview.1",
+   "shownOnThisStart": true
+  }
+ },
+ {
+  "name": "B closed",
+  "pass": true
+ },
+ {
+  "name": "B restarted",
+  "pass": true
+ },
+ {
+  "name": "What's New not shown a second time",
+  "pass": true
+ },
+ {
+  "name": "1.5.99-beta.1 not offered to an installed 1.5.99-preview.1",
+  "pass": true,
+  "detail": {
+   "state": "unable",
+   "reason": "noReleases",
+   "message": "No releases published yet for this channel."
+  }
+ },
+ {
+  "name": "B uninstalled",
+  "pass": true
+ },
+ {
+  "name": "A installed again",
+  "pass": true
+ },
+ {
+  "name": "A starts again",
+  "pass": true
+ },
+ {
+  "name": "downloaded for the close test",
+  "pass": true,
+  "detail": "Version 1.5.99-preview.1 is downloaded and verified. Restart to install it."
+ },
+ {
+  "name": "Install When I Close armed",
+  "pass": true
+ },
+ {
+  "name": "project has unsaved changes at close",
+  "pass": true
+ },
+ {
+  "name": "app closed",
+  "pass": true
+ },
+ {
+  "name": "no install happened while the export was running (still 1.5.98-preview.1)",
+  "pass": true,
+  "detail": "1.5.98-preview.1"
+ },
+ {
+  "name": "closeSkipped saved for the downloaded version (unsaved work stopped the install at close)",
+  "pass": true,
+  "detail": "1.5.99-preview.1"
+ },
+ {
+  "name": "closeSkipped note recorded",
+  "pass": true,
+  "detail": {
+   "closeSkipped": true,
+   "state": "downloaded"
+  }
+ },
+ {
+  "name": "note visible in the app",
+  "pass": true,
+  "detail": "Licences and third-party software"
+ },
+ {
+  "name": "cleanup: uninstalled and install folder removed",
+  "pass": true
+ }
+]

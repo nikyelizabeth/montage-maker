@@ -1,0 +1,38 @@
+[
+ {
+  "t": "Dock all windows",
+  "dis": true
+ },
+ {
+  "t": "Monitor windows at once: 4",
+  "dis": false
+ },
+ {
+  "t": "Remember pop-outs: on",
+  "dis": false
+ },
+ {
+  "t": "Arrange detached windows",
+  "dis": true
+ },
+ {
+  "t": "Reset detached window positions",
+  "dis": true
+ },
+ {
+  "t": "Reset workspace",
+  "dis": false
+ },
+ {
+  "t": "Save workspace layout…",
+  "dis": false
+ },
+ {
+  "t": "Manage presets…",
+  "dis": false
+ },
+ {
+  "t": "Restore default workspace",
+  "dis": false
+ }
+]
