@@ -1999,6 +1999,7 @@ export default function App(): React.JSX.Element {
           <AdvancedView
             detached={detached}
             ctx={ctx}
+            projectName={projectName}
             layout={modeLayout}
             onLayout={setModeLayout}
             inspector={inspectorPrefs}

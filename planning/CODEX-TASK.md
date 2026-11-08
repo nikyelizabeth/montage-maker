@@ -1,31 +1,43 @@
 ﻿## STATE (updated 2026-11-07 by claude)
-Last commit: see git log (CP3 commit "timeline elements CP3")
-Done: CP1, CP2, CP3 (ui/usePlayheadScrub.ts hook: head drag, rulerSeek, snapTime/Alt, bubble, snap tag, dblclick loopAround, nudge keys; test/playheadScrub.test.tsx 4/4). Hook is exported from ui/index but not yet wired into TransportBar/TimelineView/Arrangement.
-Next action (follow-up queue file 3444f9a-UX-timeline-playhead-elements-d.md, now starts at CP4): wire usePlayheadScrub into TransportBar/Arrangement/TimelineView rulers, then CP4 LoopRange/In-Out/MarkerPin/TrimHandle/OverviewStrip with DOM tests.
-Failing: none (typecheck ok, playheadScrub 4/4)
-Files in progress (uncommitted): none. Untracked leftovers planning/tmp-edit.cjs + planning/tmp-edits.json (Bash rm is refused; delete them, do not commit). Multi-line edits of CRLF TimelineView.tsx: use a temporary package.json script running a node CRLF-safe replace script.
+Last commit: (see git log) 1.6.8 UX-fidelity-video CP1 part: region titles restyled
+Done: CP1 partial (region-head title style; Library header "Library · <project name>"; AdvancedView already has library/centre/inspector/timeline regions)
+Next action: CP1 rest: library search, viewer format switcher + Mirage counter, edit toolbar row (Select/Trim/Blade/Ripple, Focus), overview strip; then CP2 filmstrips/waveforms, CP3 mixer drawer (no mixer region exists in AdvancedView yet).
+Failing: none (typecheck ok)
+Files in progress (uncommitted): none from this task (planning/CODEX-LOG.md, CODEX-REPORT.md, SIGNOFF.md and Testing/ were dirty before)
+
+# Task
 
 Status: ready
 Model: sonnet
-Id: UX-timeline-playhead-elements-c
+Id: UX-fidelity-video
 Release: 1.6.8
 Lane: A
 Size: large
-Depends: UX-timeline-playhead-elements-b (CP1 done: dead .split-playhead CSS removed, commit 8aa5560e)
-Owns: src/renderer/src/ui/ (Playhead, TimelineRuler, LoopRange, MarkerPin, TrimHandle, OverviewStrip), Music Arrangement, TransportBar, video timeline (components/TimelineView.tsx), Combined timeline, KeyframeLane, SplitView
-Must-not-touch: native/ audio callback code, export pipeline behaviour, project data format
+Depends: none
+Owns: src/renderer (Video Studio Advanced layout, timeline visuals, inspector, mixer drawer)
+Must-not-touch: native/ audio callback code, export pipeline behaviour, project data format (visual work; UI prefs only)
 
 ## Goal
-Finish TimelineElementsV1 (checkpoints 2-6 of UX-timeline-playhead-elements-b).
+Make Video Studio Advanced mode match VideoEditor.png: Library pool left with thumbnail grid and badges, viewer centre with format switcher and the Mirage counter (timecode + bar), inspector right (Video/Audio/Colour/Speed tabs, properties), edit toolbar with Focus, overview strip, section ruler, track headers with colour band + Lock/M/S/FX, clips with per-frame filmstrip thumbnails and real waveforms, playhead, bottom mixer drawer with per-track faders and meters. Quick (wizard) mode stays available and unchanged in function.
 
-## Manager decisions (already made)
-- Playhead lives in ui/Playhead.tsx, logic in ui/timelineLogic.ts (pure, tested); keyframe lanes and split view use the line only (`noHead`).
-- TimelineView.tsx draws the playhead on a canvas (line ~1248, `X(playhead.current)`; a ref updated at ~1680). Decision: keep canvas drawing for the clip area, but render the flag head and line as a DOM `<Playhead>` overlay positioned from the same ref via the existing rAF loop (no per-frame React state). Do not change the transport clock.
-- CRLF note: multi-line Edit of CRLF files fails; use a temporary package.json script running `node -e` and remove it afterwards.
+Visual target: planning/designs/concept/ (see README there; PNG + .dc.html source). Owner 2026-11-07 17:59 PT: the UI must look like the approved mockups. The manager compared the qa:ui screenshots to the mockups at 18:05 PT and the gap is large (plain Home list, empty-looking Music/Combined, old Video wizard layout). Rule: match the look exactly with the shared component library, tokens and registries; never fake data - a lane or control whose feature is not built yet is simply not shown; never remove a feature (reachability test must pass).
 
 ## Checkpoints
-2. Video timeline and Combined timeline use `<Playhead>` as above. Done when: no per-view playhead CSS remains (grep) and uiReachability passes.
-3. Head drag: `onScrubStart` pointer capture, `rulerSeek`, `snapTime` (Alt disables), `bubbleText`, snap tag; ruler double-click `loopAround`; Home/End/Left/Right/Shift via `nudgeTime`. Done when: a component test drives these and passes.
-4. LoopRange, In/Out flags, MarkerPin, selected-clip TrimHandle + trim bubble, hover scrub line, OverviewStrip Follow/Zoom. Done when: each has a unit/DOM test.
-5. qa:ui shots of the six states in Music, Video, Combined; side-by-side PNG planning/reports/fidelity/timeline-elements-side-by-side.png; PASS/MISSING checklist in the report; help page + screenshots (HD-1/2).
-6. Full `npm test` and `npm run build` once before the last commit.
+1. Advanced layout regions as in the mockup.
+2. Filmstrip thumbnails and real waveforms on clips (from existing caches).
+3. Inspector and mixer drawer using shared components.
+4. Only real features shown: smart-assist rows only for assists that exist; others hidden.
+5. Side-by-side: harness screenshot of the real app (populated fixture, 1440x900 or the board size, Mirage theme) next to the concept PNG in the report, with a list of every visible difference and its fix or reason. Typecheck, targeted tests, reachability test, then full npm test + build before the final commit. Report planning/reports/UX-fidelity-video.md, Status: done.
+
+Version (owner 18:17 PT): Music/Video/Combined targets are VERSION 2 (Main.png, VideoEditor.png, Combined.png). The *V3.png boards add only the shared top bar + status strip (3444a2); see designs/concept/README.md.
+
+Board index: planning/designs/concept/INDEX.md (which board is the target for each screen).
+
+Fidelity gate (manager 19:58 PT): follow planning/roadmap/FIDELITY-GATE.md - checklist for this screen, side-by-side PNG in planning/reports/fidelity/, every item PASS or MISSING only with "backing feature not built yet - task <id>"; manager signs off in reports/fidelity/SIGNOFF.md; up to 6 extra slices.
+
+Menu row (owner 20:01 PT): keep the File/Edit/View/Media/Tools/Window/Help row on this screen as a slim 28 px row above the top bar per designs/concept/HomeMenuV1.png.
+
+Gate additions (manager 20:20 PT, FIDELITY-GATE "Themes, sizes and dialogs"): evidence must include Light + High-contrast screenshots and 1366x768 / 2560x1440 / 3440x1440 / 150% shots; any dialog touched must match designs/concept/DialogsV1.png.
+
+## Gate note (manager 20:30 PT)
+Also must pass the Typography and Timeline elements sections of planning/roadmap/FIDELITY-GATE.md: use the bundled fonts from 3444b53 and the shared Playhead/ruler/marker components from 3444b54 (TimelineElementsV1.png). Do not draw a separate playhead.

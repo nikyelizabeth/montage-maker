@@ -26,6 +26,8 @@ interface Props {
   onInspector: (next: InspectorPrefs) => void
   /** The bottom region (timeline). */
   timeline: React.ReactNode
+  /** Shown in the Library header as "Library · name". */
+  projectName?: string
 }
 
 type Region = 'left' | 'right' | 'bottom'
@@ -34,7 +36,7 @@ const TITLES: Record<Region, string> = { left: 'Library', right: 'Properties', b
 const REGION_PANEL: Partial<Record<Region, PanelId>> = { left: 'library', right: 'properties', bottom: 'timeline' }
 
 /** Four regions: library, overview/preview, properties and timeline, each resizable and foldable. */
-export function AdvancedView({ detached, ctx, layout, onLayout, inspector, onInspector, timeline }: Props): React.JSX.Element {
+export function AdvancedView({ detached, ctx, layout, onLayout, inspector, onInspector, timeline, projectName }: Props): React.JSX.Element {
   const defs = montageSections(ctx, true)
   // Live sizes while dragging; saved to preferences when the drag ends.
   const [live, setLive] = useState({ left: layout.left, right: layout.right, bottom: layout.bottom })
@@ -100,7 +102,7 @@ export function AdvancedView({ detached, ctx, layout, onLayout, inspector, onIns
   const whole = (r: Region): boolean => !!REGION_PANEL[r] && detached.includes(REGION_PANEL[r]!)
   const regionHead = (r: Region, extra?: React.ReactNode): React.JSX.Element => (
     <header className="region-head">
-      <h2>{TITLES[r]}</h2>
+      <h2>{r === 'left' && projectName ? `${TITLES[r]} · ${projectName}` : TITLES[r]}</h2>
       {extra}
       {panelOf(r) && (
         <PopOutButton id={panelOf(r)!} label={TITLES[r]} />
