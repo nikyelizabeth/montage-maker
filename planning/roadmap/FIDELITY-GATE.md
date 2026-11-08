@@ -93,12 +93,18 @@ Why: manager compared real screenshots with the boards at 19:58 PT. Home (18:59 
 - Overview strip; section ruler; Linked video lane with thumbnails; Chords + Lyrics lanes when data exists.
 - Track headers colour-banded (record, M, S, FX, level), clips tinted per track with waveforms / MIDI notes, take lanes with comp, automation lane.
 - Docked mixer on the right (inserts, sends, pan, faders, meters, colour footers); bottom MIDI editor/Clip effects/Sampler tabs with piano roll + velocity.
-### Combined studio (Combined.png v2 + shell CombinedV3.png)
+### Combined studio (CombinedV5.png — owner switched target 2026-11-08 02:20 PT)
 - Top bar with Music/Video/Combined switcher, counter (bar|beat, timecode, tempo·key), transport, Share, Export.
 - Left media/song/effects/titles tabs with thumbnails; centre viewer with lyrics/captions overlay, aspect toggle; right inspector with Snap cuts to music (Off/Beat/Bar/Section) and effects.
 - Overview, song sections ruler, lanes in order: Lyrics, Titles, B-roll, Main video (filmstrips + cut markers), (Multicam, Pulse, Beat markers only when built), Song, Vox, Drums, Bass (waveforms); stem mixer drawer at the bottom.
 - [x] Fixture (UX-combined-fixture, 2026-11-08): `npm run fixture:demo -- --kind combined` + `planning/app/checks/ux-combined-fidelity-shot.mjs` open a seeded project (8 video clips with generated thumbnails, title + captions, voiceover/music/effects, song stems Kick/Snare/Bass/Guitar/Vox + drum bus + MIDI pad, markers Intro/Verse 1/Chorus/Verse 2/Outro). Side-by-side: reports/fidelity/combined.png (app left, board right). Layout regions themselves still FAIL; owned by the other Combined tasks.
 - [x] Studio bar transport (UX-combined-shell-transport, 2026-11-08): in Combined the preview's transport buttons (play/pause pink, stop, frame step, speed) and the TIMECODE and BAR | BEAT | TICK counters (Share Tech Mono) dock in the studio bar beside the project title (portal from PreviewPlayer into `studio-transport-slot`). MISSING (no backing feature, hidden): record, loop, TEMPO · KEY counter, Share preview. Export stays a page tab; Focus stays in the preview toolbar. The preview row keeps scrubber, quality, zoom and capture. Shot: reports/fidelity/combined.png.
 - [ ] Unified timeline (UX-combined-unified-timeline, 2026-11-08, PARTIAL): second "TRACKS / Height / More" toolbar and second Overview/Follow row removed in Combined (Arrangement linked mode; Height S/M/L + More now in the bar-ruler header corner); band no longer collapses to 0 px under take lanes; SONG SECTIONS chips + bar ruler visible. Still FAIL: two rulers (video time ruler + bar ruler), two header styles, no filmstrip lanes. Follow-up 3444e4a. Shot: reports/fidelity/combined-fixture-app.png.
+- [x] One playhead (UX-combined-unified-timeline-d, 2026-11-08): a single shared Playhead (`CombinedPlayhead`) spans video and song lanes; the two inner ones are not rendered in Combined; a scrub from either side moves both clocks (`store/combinedPlayheadLink.ts`, test/combinedPlayheadLink.test.ts). Label widths match (`clampLabelW(tv.labelW)`, music `.arr-head` 150 px); video label cells already use the colour band, name and M/S. Harness ux-combined-playhead.mjs 3 PASS. Known: the flag sits at the top of the video group, not on the bar ruler; during music-only playback the line follows the video clock. Shot: reports/fidelity/combined.png.
 ### Documents / Browser / Player (DocumentsV3 / BrowserV3 / PlayerV3)
 - As listed in task 3444f; same evidence + checklist rules.
+
+### On-screen MIDI keyboard (KeyboardV2.png; owner 02:22/02:25 PT) -> 3444f9j + 3444f9k
+- [ ] Keyboard tab + transport pop-up match the board; computer keys + mouse play; records like hardware MIDI; no stuck notes.
+### Piano roll keys (Main.png) -> 3444f9i
+- [ ] White/black key column with note names, audition on click, scale dimming.

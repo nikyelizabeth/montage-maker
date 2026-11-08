@@ -1,13 +1,13 @@
 ﻿## STATE (updated 2026-11-08 by Claude)
-Last commit: 32fca310 1.6.8 UX: Combined links the video and music playheads (cp1)
+Last commit: 11776b83 (cp2); cp3 already satisfied; cp4 committed after it. TASK DONE.
 Done: cp1 (store/combinedPlayheadLink.ts; test 3 pass); cp2 (components/CombinedPlayhead.tsx one .ph, inner two removed when linked; harness ux-combined-playhead.mjs 3 PASS; shot reports/fidelity/combined-playhead.png)
-Next action: cp3 video label cells in music header style (TRACK_BAND_W band, name, M/S), then cp4 recompose combined.png, tick FIDELITY-GATE, full npm test, build.
+Next action: none (task done; see reports/UX-combined-unified-timeline-d.md).
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
 Model: sonnet
 Id: UX-combined-unified-timeline-d
 Release: 1.6.8
