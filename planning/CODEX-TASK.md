@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-07 by claude)
-Last commit: (this commit) 1.6.8 UX: Music arrangement clip tint + track dB readout (UX-fidelity-music-b cp2 partial)
-Done: cp1 meter bridge; cp2 partial (clips tinted by track colour, per-track dB in header; real waveforms already existed)
-Next action: cp2 remainder (record-arm and per-track meter MISSING: no model field / per-track peaks; automation lane under track), then cp3-5. Overview strip and LUFS still MISSING.
+Last commit: (this commit) 1.6.8 UX: Mixer strip labelled rows Input/Effects/EQ/Dyn/Sends/Pan/Out (UX-fidelity-music-b cp3 partial)
+Done: cp1 meter bridge; cp2 partial (clips tinted by track colour, per-track dB in header; real waveforms already existed); cp3 partial (labelled summary rows from real insert/send data, stripSummary in shared/mixerView.ts; faders/meters already tall and resizable)
+Next action: cp4 piano roll look + velocity lane (LowerPanel.tsx, PianoRoll.tsx), then cp5 fidelity gate. cp2 remainder (record-arm, per-track meter, automation lane) and overview strip/LUFS still MISSING.
 Failing: none
 Files in progress (uncommitted): none
 

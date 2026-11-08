@@ -59,3 +59,15 @@ export const pruneView = (v: MixerView, existing: readonly string[]): MixerView 
   const keep = new Set(existing)
   return { ...v, hidden: v.hidden.filter((x) => keep.has(x)), collapsed: v.collapsed.filter((x) => keep.has(x)), folded: v.folded.filter((x) => keep.has(x)) }
 }
+
+/** Labelled summary rows of one strip (Mixer board): real insert/send data only, "–" when the strip has none. */
+export interface StripSummaryTrack { inserts?: readonly { type: string; bypass: boolean }[]; sends?: readonly unknown[] }
+export function stripSummary(t: StripSummaryTrack): { effects: string; eq: string; dyn: string; sends: string } {
+  const ins = t.inserts ?? []
+  const state = (list: readonly { bypass: boolean }[]): string => (list.length === 0 ? '–' : list.every((i) => i.bypass) ? 'Off' : list.length === 1 ? 'On' : `${list.length} on`)
+  const eq = ins.filter((i) => i.type === 'eq' || i.type === 'highpass' || i.type === 'lowpass')
+  const dyn = ins.filter((i) => i.type === 'compressor' || i.type === 'limiter' || i.type === 'gate')
+  const fx = ins.filter((i) => i.type === 'delay' || i.type === 'reverb')
+  const n = t.sends?.length ?? 0
+  return { effects: state(fx), eq: state(eq), dyn: state(dyn), sends: n === 0 ? '–' : String(n) }
+}

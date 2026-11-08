@@ -7,7 +7,7 @@ import { stripArm } from '../../../../shared/music/recording'
 import { useRecStrips } from '../../store/recStrips'
 import { dbLabel, panLabel, parseDbInput, parsePanInput, trackPalette, TRACK_ICONS, trackIconGlyph } from '../../../../shared/musicUi'
 import { groupGains } from '../../../../shared/mixerFeel'
-import { stripHiddenReason } from '../../../../shared/mixerView'
+import { stripHiddenReason, stripSummary } from '../../../../shared/mixerView'
 import { FADER_HEIGHT_MAX, FADER_HEIGHT_MIN, FADER_HEIGHT_STEP } from '../../../../shared/mixerView'
 import { pruneMixerView, setMixerFaderHeight, setMixerWide, showAllStrips, toggleFolderCollapsed, toggleStripFolded, toggleStripHidden, toggleStripPinned, setFaderTop, useFaderTop, useMixerView, usePinnedStrips } from '../../store/mixerView'
 import { musicCommand } from '../../store/musicEdits'
@@ -229,6 +229,7 @@ function TrackStrip({ section, track, ordinal, db, selected, folded, pinIndex, n
   }
   const outTo = track.output?.to ?? MASTER_OUTPUT
   const outLabel = outTo === MASTER_OUTPUT ? 'Master' : (section.tracks.find((x) => x.id === outTo)?.name ?? outTo)
+  const summary = stripSummary(track)
   const additive = (e: { ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }): boolean => e.ctrlKey || e.metaKey || e.shiftKey
   return (
     <section className={`mx-strip${selected ? ' selected' : ''}${pinIndex >= 0 ? ' pinned' : ''}`} style={pinIndex >= 0 ? { left: pinIndex * (narrow ? 64 : 92) } : undefined} data-testid="mixer-strip" data-pinned={pinIndex >= 0} data-track-type={track.type} data-selected={selected} aria-label={`Channel ${track.name}`} onPointerUp={end} onKeyUp={end}>
@@ -353,6 +354,11 @@ function TrackStrip({ section, track, ordinal, db, selected, folded, pinIndex, n
         </div>
       ) : null}
       {folded ? null : <RoutingControls section={section} track={track} />}
+      <dl className="mx-rows" data-testid="mixer-rows" aria-label={`${track.name} summary`}>
+        {([['Input', arm?.inputLabel ?? '–'], ['Effects', summary.effects], ['EQ', summary.eq], ['Dyn', summary.dyn], ['Sends', summary.sends], ['Pan', panLabel(pan)], ['Out', outLabel]] as const).map(([k, v]) => (
+          <div key={k} className="mx-row"><dt>{k}</dt><dd title={v}>{v}</dd></div>
+        ))}
+      </dl>
       <p className="mx-io muted small" data-testid="mixer-io" title={`Input: ${arm?.inputLabel ?? (track.type === 'audio' ? 'none' : 'n/a')}. Output: ${outLabel}`}>
         <span>In {arm?.inputLabel ?? '–'}</span> <span>Out {outLabel}</span>
       </p>

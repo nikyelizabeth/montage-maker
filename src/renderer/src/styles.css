@@ -569,6 +569,11 @@ h3:first-child {
 .mx-tools details { flex: 0 0 auto; }
 .mx-tools details[open] { flex: 1 1 100%; }
 .mixer.narrow .mx-tools { flex-direction: column; }
+.mx-rows { margin: 0; width: 100%; font-size: var(--font-xs); }
+.mx-row { display: flex; justify-content: space-between; gap: 4px; padding: 1px 0; border-top: 1px solid var(--border); }
+.mx-row dt { color: var(--muted); }
+.mx-row dd { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 52px; }
+.mixer.narrow .mx-rows { display: none; }
 .mx-io span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mx-band { align-self: stretch; min-height: 16px; border-radius: 3px; background: var(--border); color: #fff; font-size: var(--font-xs); font-weight: 600; text-align: center; line-height: 16px; text-shadow: 0 0 2px rgba(0, 0, 0, .7); } /* design-check-allow: legacy literal with no token yet */
 .mx-name { margin: 0; font-size: var(--font-sm); max-width: 84px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
