@@ -3,6 +3,7 @@ import { commandById } from '../../../shared/commands'
 import { RECENT_EMPTY } from '../../../shared/emptyStates'
 import { EmptyState } from './EmptyState'
 import { Icon } from './icons'
+import { Button, IconButton, Checkbox } from '../ui'
 import { FLAGS, hubRecents, hubTiles, type HubTile } from '../../../shared/startup'
 import { STUDIO_ACCENT, type WorkspaceMode } from '../../../shared/workspaceMode'
 import { greetingFor } from '../../../shared/homeGreeting'
@@ -60,22 +61,20 @@ function CustomizePanel({ layout, onChange, onDone }: { layout: HomeLayout; onCh
     <section className="hub-customize" aria-label="Customize Home" data-hub="customize-panel" style={{ order: -1 }}>
       <div className="hub-section-head">
         <h2>Customize Home</h2>
-        <button type="button" data-hub="customize-done" onClick={onDone}>Done</button>
+        <Button data-hub="customize-done" onClick={onDone}>Done</Button>
       </div>
       <div className="hub-sort" role="group" aria-label="Presets">
         <span className="muted small">Preset</span>
         {(Object.keys(HOME_PRESETS) as HomePresetId[]).map((p) => (
-          <button key={p} type="button" data-hub-preset={p} onClick={() => onChange(repairHomeLayout(HOME_PRESETS[p].layout))}>{HOME_PRESETS[p].label}</button>
+          <Button key={p} data-hub-preset={p} onClick={() => onChange(repairHomeLayout(HOME_PRESETS[p].layout))}>{HOME_PRESETS[p].label}</Button>
         ))}
       </div>
       <ul className="hub-customize-list">
         {layout.order.map((id, i) => (
           <li key={id}>
-            <label>
-              <input type="checkbox" data-hub-show={id} checked={!layout.hidden.includes(id)} onChange={() => onChange(toggleSectionHidden(layout, id))} /> {HOME_SECTION_LABEL[id]}
-            </label>
-            <button type="button" aria-label={`Move ${HOME_SECTION_LABEL[id]} up`} disabled={i === 0} onClick={() => onChange(moveSection(layout, id, -1))}>↑</button>
-            <button type="button" aria-label={`Move ${HOME_SECTION_LABEL[id]} down`} disabled={i === layout.order.length - 1} onClick={() => onChange(moveSection(layout, id, 1))}>↓</button>
+            <Checkbox label={HOME_SECTION_LABEL[id]} testId={`hub-show-${id}`} checked={!layout.hidden.includes(id)} onChange={() => onChange(toggleSectionHidden(layout, id))} />
+            <IconButton label={`Move ${HOME_SECTION_LABEL[id]} up`} disabled={i === 0} onClick={() => onChange(moveSection(layout, id, -1))}>↑</IconButton>
+            <IconButton label={`Move ${HOME_SECTION_LABEL[id]} down`} disabled={i === layout.order.length - 1} onClick={() => onChange(moveSection(layout, id, 1))}>↓</IconButton>
           </li>
         ))}
       </ul>
@@ -113,9 +112,9 @@ export function HubView({ onCommand, recent, covers, onOpenRecent, continueName,
           <p className="muted hub-sub">Pick up where you left off, or start something new.</p>
         </div>
         <div className="hub-head-right">
-          <button type="button" data-hub="customize" aria-pressed={customizing} title="Choose which Home sections show and in what order" onClick={() => setCustomizing((c) => !c)}>
+          <Button data-hub="customize" selected={customizing} title="Choose which Home sections show and in what order" onClick={() => setCustomizing((c) => !c)}>
             Customize
-          </button>
+          </Button>
           <div className="hub-clock" aria-label="Date and time" data-hub="clock">
             <span className="hub-clock-date">{date}</span>
             <span className="hub-clock-time">{clock}</span>
@@ -127,9 +126,9 @@ export function HubView({ onCommand, recent, covers, onOpenRecent, continueName,
           <span>
             <strong>{running}</strong> running{waiting > 0 ? `, ${waiting} waiting` : ''}
           </span>
-          <button type="button" data-hub="jobs-open" title="Go to the Jobs workspace" onClick={() => onCommand('workspace.jobs')}>
+          <Button data-hub="jobs-open" title="Go to the Jobs workspace" onClick={() => onCommand('workspace.jobs')}>
             Show jobs
-          </button>
+          </Button>
         </section>
       )}
       {customizing && <CustomizePanel layout={layout} onChange={(l) => setHomeLayout(userName, l)} onDone={() => setCustomizing(false)} />}
@@ -141,9 +140,9 @@ export function HubView({ onCommand, recent, covers, onOpenRecent, continueName,
             <strong className="hub-continue-name">{continueName}</strong>
             <span className="muted small">The project that is open in the workspace</span>
             <div className="hub-continue-actions">
-              <button className="primary" data-hub="continue" title="Go back to the project that is open" onClick={onContinue}>
+              <Button kind="primary" data-hub="continue" title="Go back to the project that is open" onClick={onContinue}>
                 Resume
-              </button>
+              </Button>
             </div>
           </div>
         </section>
@@ -155,7 +154,7 @@ export function HubView({ onCommand, recent, covers, onOpenRecent, continueName,
             const mode = CREATE_ACCENT[t.id] ?? 'video'
             const info = CREATE_CARD[t.id] ?? { label: t.label, hint: t.hint }
             return (
-              <button
+              <button /* qa-ui-allow: studio card tile (icon + accent border), a layout surface not a plain button */
                 key={t.id}
                 className="hub-create-card"
                 data-hub={t.id}
@@ -184,9 +183,9 @@ export function HubView({ onCommand, recent, covers, onOpenRecent, continueName,
             <div className="hub-sort" role="group" aria-label="Sort recent projects">
               <span className="muted small">Sort</span>
               {(['recent', 'name'] as const).map((s) => (
-                <button key={s} type="button" className={sort === s ? 'on' : ''} aria-pressed={sort === s} data-hub-sort={s} onClick={() => setSort(s)}>
+                <Button key={s} selected={sort === s} data-hub-sort={s} onClick={() => setSort(s)}>
                   {s === 'recent' ? 'Recent' : 'Name'}
-                </button>
+                </Button>
               ))}
             </div>
           )}
@@ -203,17 +202,15 @@ export function HubView({ onCommand, recent, covers, onOpenRecent, continueName,
                   <span className="hub-kind-badge">{baseName(f).split('.').pop()?.toUpperCase() ?? ''} project</span>
                   <span className="hub-recent-open" aria-hidden>Open</span>
                 </button>
-                <button
-                  type="button"
+                <IconButton
                   className={`hub-fav${favs.includes(f) ? ' on' : ''}`}
                   data-hub="favourite"
-                  aria-pressed={favs.includes(f)}
-                  aria-label={favs.includes(f) ? `Remove ${stem(f)} from favourites` : `Add ${stem(f)} to favourites`}
-                  title={favs.includes(f) ? 'Remove from favourites' : 'Add to favourites'}
+                  selected={favs.includes(f)}
+                  label={favs.includes(f) ? `Remove ${stem(f)} from favourites` : `Add ${stem(f)} to favourites`}
                   onClick={() => toggleHubFavourite(userName, f)}
                 >
                   {favs.includes(f) ? '★' : '☆'}
-                </button>
+                </IconButton>
               </li>
             ))}
           </ul>

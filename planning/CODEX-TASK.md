@@ -4,13 +4,14 @@ Done: CP1 complete: code (favourites star, kind badge, Create icons, jobs strip,
 CP2 done in code: src/shared/homeLayout.ts, store/homeLayout.ts, Customize button + panel in HubView (presets Default/Recent first/Focused, move up/down, show/hide, per profile); test/homeLayout.test.ts 5/5, typecheck clean.
 CP3 code done: groupOfCategory/groupResults in src/shared/commandSearch.ts, group headers in CommandSearch.tsx (PROJECT/MEDIA/TOOL/SETTING/COMMAND from registry categories; no projects/media indexed by design); commandSearch.test.ts 8/8, typecheck clean. CP3 DONE: harness ux-ctrlk-groups-shot.mjs PASS 3/3 (groups PROJECT/TOOL/SETTING/COMMAND), shot planning/app/shots/fixtures/ctrlk-groups.png (opened via topbar-search button; app shortcut is Ctrl+Shift+P/Ctrl+K button).
 CP4 DONE (honest partial): ux-home-compact-shot.mjs PASS 3/3 (no overflow at 1366x768), shot planning/app/shots/fixtures/home-compact.png. Create shows 3 cards in one row (only Music/Video/Open exist; 3x2 would need Live/Image/Document studios = fake). No sidebar rail: right sidebar not built (no real data source), logged as difference for CP6 report.
-Next action: CP5 (Login.png / Onboarding.png shots: HomePage.tsx chooser, LockScreen, SetupWizard), then CP6 report + full npm test + build
+CP5 DONE: ux-login-onboarding-shot.mjs PASS 5/5 (login.png, lockscreen.png, onboarding.png in planning/app/shots/fixtures/). CP6 DONE: full npm test found qaUi control-scan failure (HubView raw controls); fixed with shared Button/IconButton/Checkbox; qaUi/homeLayout/hubFavourites 14/14, typecheck clean, build OK, ux-home-customize-shot PASS 5/5; report planning/reports/UX-fidelity-home.md.
+Next action: none for this task; follow-up planning/queue/3444bbb-UX-fidelity-login-onboarding.md (visual redo of Login/Onboarding)
 Failing: none
 Files in progress (uncommitted): none (runner-dirty planning/ files and Testing/ left untouched)
 
 # Task
 
-Status: ready
+Status: done
 Model: sonnet
 Id: UX-fidelity-home-b
 Release: 1.6.8
