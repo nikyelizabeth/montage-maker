@@ -12,7 +12,7 @@ import {
 } from '../../../../shared/music/keyboardExtras'
 import type { ScreenNoteEvent } from '../../../../shared/screenNote'
 import {
-  HeldNotes, adjustPrefs, isTypingTarget, parsePrefs, pitchForKey, velocityAt, clampOctave, clampVelocity,
+  HeldNotes, KEY_OFFSETS, adjustPrefs, isTypingTarget, parsePrefs, pitchForKey, velocityAt, clampOctave, clampVelocity,
   type KeyboardPrefs, type NoteSink, type VelocityMode
 } from '../../../../shared/music/onScreenKeyboard'
 
@@ -72,7 +72,10 @@ function Wheel({ kind, label, onValue, springBack = false, disabled = false }: {
   )
 }
 
-export function OnScreenKeyboard({ octaves = 3, sink = null, litPitches = [], trackKind = 'instrument', padSlotNames = [], controlSink = null, midiIn = false, recording = false }: { controlSink?: ((e: ScreenNoteEvent) => void) | null; midiIn?: boolean; recording?: boolean; octaves?: number; sink?: NoteSink | null; litPitches?: readonly number[]; trackKind?: TrackKind; padSlotNames?: readonly (string | undefined)[] }): React.JSX.Element {
+/** Computer-key letter for each semitone offset above the keyboard's C (inverse of KEY_OFFSETS). */
+const KEY_CHIP: Readonly<Record<number, string>> = Object.fromEntries(Object.entries(KEY_OFFSETS).map(([k, v]) => [v, k.toUpperCase()]))
+
+export function OnScreenKeyboard({ octaves = 3, sink = null, litPitches = [], trackKind = 'instrument', padSlotNames = [], controlSink = null, midiIn = false, recording = false, trackName = null, midiDevice = null, onPopOut = undefined }: { onPopOut?: () => void; trackName?: string | null; midiDevice?: string | null; controlSink?: ((e: ScreenNoteEvent) => void) | null; midiIn?: boolean; recording?: boolean; octaves?: number; sink?: NoteSink | null; litPitches?: readonly number[]; trackKind?: TrackKind; padSlotNames?: readonly (string | undefined)[] }): React.JSX.Element {
   const [prefs, setPrefs] = useState<KeyboardPrefs>(loadPrefs)
   const [mp, setMp] = useState<ModePrefs>(loadModes)
   const mpRef = useRef(mp)
@@ -177,6 +180,7 @@ export function OnScreenKeyboard({ octaves = 3, sink = null, litPitches = [], tr
   const first = (clampOctave(prefs.octave) - (octaves > 2 ? 1 : 0) + 1) * 12
   const pitches: number[] = []
   for (let p = first; p < first + octaves * 12 + 1 && p <= 127; p++) pitches.push(p)
+  const first0 = (clampOctave(prefs.octave) + 1) * 12 // pitch of the computer key "A"
   const whites = pitches.filter(p => !isBlackPitch(p))
   const lit = new Set([...down, ...litPitches])
   const hit = (e: React.PointerEvent, raw: number): void => {
@@ -205,19 +209,33 @@ export function OnScreenKeyboard({ octaves = 3, sink = null, litPitches = [], tr
         data-testid={`osk-key-${p}`}
         title={noteName(p)}
         aria-label={noteName(p)}
-        style={{ left: `calc(${x} * var(--osk-w) + ${black ? 'var(--osk-w) * 0.62' : '0px'})` }}
+        style={{ left: `calc(${x} * var(--osk-w) + ${black ? 'var(--osk-w) * 0.62' : '0px'})`, ['--vel' as string]: prefs.velocity / 127 }}
         onPointerDown={e => { e.preventDefault(); hit(e, p) }}
         onPointerEnter={e => { if (e.buttons) hit(e, p) }}
         onPointerUp={() => held.release('ptr')}
         onPointerCancel={() => held.release('ptr')}
         onPointerLeave={e => { if (!e.buttons) held.release('ptr') }}
       >
-        {!black && p % 12 === 0 ? noteName(p) : ''}
+        {!black && <span className="osk-keyname">{noteName(p)}</span>}
+        {prefs.computerKeys && KEY_CHIP[p - first0] && p - first0 < 18 && p >= first0 && (
+          <span className="osk-chip" aria-hidden="true">{KEY_CHIP[p - first0]}</span>
+        )}
+        {!black && p % 12 === keyScale.root && <span className="osk-root" aria-hidden="true" />}
       </button>
     )
   }
   return (
     <div className="osk" data-testid="on-screen-keyboard" style={{ ['--osk-n' as string]: whites.length }}>
+      <div className="osk-head" data-testid="osk-head">
+        <span className="osk-track" data-testid="osk-track"><i className={`osk-dot${recording ? ' rec' : ''}`} />{`Keys${trackName ? ` · ${trackName}` : ''}${recording ? ' · armed' : ''}`}</span>
+        {recording && <span className="osk-badge rec" data-testid="osk-badge-rec">REC</span>}
+        {midiIn && <span className="osk-badge" data-testid="osk-badge-midi"><i className="osk-dot ok" />{midiDevice ? `MIDI in · ${midiDevice}` : 'MIDI in'}</span>}
+        <span className="osk-help-wrap">
+          {onPopOut && <Button data-testid="osk-popout" title="Open the keyboard in a floating window" onClick={onPopOut}>Pop out</Button>}
+          <Button aria-label="Keyboard help" aria-expanded={help} onClick={() => setHelp(v => !v)}>?</Button>
+          {help && <div className="osk-help" role="dialog" aria-label="Keyboard shortcuts">{mode === 'pads' ? 'Q W E R / A S D F / Z X C V play the pads · click lower on a pad for a harder hit' : mode === 'chords' ? '1–7 play the chord buttons · Strum staggers the notes' : "A S D F G H J K L ; ' white keys · W E T Y U O P black keys · Z/X octave · C/V velocity · Tab hold"}</div>}
+        </span>
+      </div>
       <div className="osk-bar">
         <div className="osk-seg" role="group" aria-label="Keyboard mode" data-testid="osk-modes">
           {KEYBOARD_MODES.map(m => (
@@ -246,14 +264,6 @@ export function OnScreenKeyboard({ octaves = 3, sink = null, litPitches = [], tr
               items={[{ id: 'major', label: 'Major' }, { id: 'minor', label: 'Minor' }]} />
           </>
         )}
-        <span className="osk-held" data-testid="osk-held">{down.map(noteName).join(' ')}</span>
-        <span className="osk-chordname" data-testid="osk-chordname">{chordName(down) ?? ''}</span>
-        {midiIn && <span className="osk-badge" data-testid="osk-badge-midi">MIDI in</span>}
-        {recording && <span className="osk-badge rec" data-testid="osk-badge-rec">REC</span>}
-        <span className="osk-help-wrap">
-          <Button aria-label="Keyboard help" aria-expanded={help} onClick={() => setHelp(v => !v)}>?</Button>
-          {help && <div className="osk-help" role="dialog" aria-label="Keyboard shortcuts">{mode === 'pads' ? 'Q W E R / A S D F / Z X C V play the pads · click lower on a pad for a harder hit' : mode === 'chords' ? '1–7 play the chord buttons · Strum staggers the notes' : "A S D F G H J K L ; ' white keys · W E T Y U O P black keys · Z/X octave · C/V velocity · Tab hold"}</div>}
-        </span>
       </div>
       {mode === 'chords' && (
         <div className="osk-chords" data-testid="osk-chords">
@@ -295,9 +305,15 @@ export function OnScreenKeyboard({ octaves = 3, sink = null, litPitches = [], tr
         </div>
       )}
       {mode !== 'pads' && (
-        <div className="osk-range" data-testid="osk-range" role="slider" aria-label="Visible octave range" aria-valuemin={0} aria-valuemax={8} aria-valuenow={prefs.octave}
-          onPointerDown={e => { const r = e.currentTarget.getBoundingClientRect(); setPrefs({ ...prefs, octave: octaveFromRangeFraction(r.width ? (e.clientX - r.left) / r.width : 0.5) }) }}>
-          <div className="osk-range-win" style={{ left: `${rangeWindow(first, pitches.length).left * 100}%`, width: `${rangeWindow(first, pitches.length).width * 100}%` }} />
+        <div className="osk-rangerow">
+          <div className="osk-range" data-testid="osk-range" role="slider" aria-label="Visible octave range" aria-valuemin={0} aria-valuemax={8} aria-valuenow={prefs.octave}
+            onPointerDown={e => { const r = e.currentTarget.getBoundingClientRect(); setPrefs({ ...prefs, octave: octaveFromRangeFraction(r.width ? (e.clientX - r.left) / r.width : 0.5) }) }}>
+            <div className="osk-range-win" style={{ left: `${rangeWindow(first, pitches.length).left * 100}%`, width: `${rangeWindow(first, pitches.length).width * 100}%` }} />
+          </div>
+          <span className="osk-readout" data-testid="osk-readout">
+            <span className="osk-held" data-testid="osk-held">{down.map(noteName).join(' · ')}</span>
+            <span className="osk-chordname" data-testid="osk-chordname">{chordName(down) ? `— ${chordName(down)}` : ''}</span>
+          </span>
         </div>
       )}
       {mode !== 'pads' && (

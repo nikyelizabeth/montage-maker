@@ -1,7 +1,7 @@
-﻿## STATE (updated 2026-11-08 by claude)
-Last commit: this commit (UX-keyboard-fidelity-controls cp1-4)
-Done: cp1, cp2, cp3, cp4
-Next action: none (task done)
+﻿## STATE (updated 2026-11-08 by Claude)
+Last commit: see git log (UX-keyboard-and-music-visual-gaps)
+Done: cp1-cp5
+Next action: none, task complete; manager fidelity sign-off pending
 Failing: none
 Files in progress (uncommitted): none
 
@@ -9,22 +9,20 @@ Files in progress (uncommitted): none
 
 Status: done
 Model: sonnet
-Id: UX-keyboard-fidelity-controls
+Id: UX-keyboard-and-music-visual-gaps
 Release: 1.6.8
 Lane: A
-Size: medium
-Depends: UX-keyboard-finish-and-shots
-Owns: OnScreenKeyboard + its CSS/tests; keyboard fidelity harness
-Must-not-touch: native/ audio callback code, MIDI recording format, project data format
+Size: small
+Depends: 3444f9ma-UX-keyboard-fidelity-controls
+Owns: OnScreenKeyboard visuals, docked Mixer strip summary rows CSS, music fidelity harness
+Must-not-touch: native/, MIDI path, project format
 
 ## Why
-planning/reports/fidelity/keyboard.png shows the Keys tab does not yet match KeyboardV2.png.
+Manager review 07:06 PT of planning/reports/fidelity/keyboard.png + music.png. Items NOT in 3444f9ma's checkpoints â€” finish all here, no follow-up file:
 
 ## Checkpoints
-1. Replace native select/range controls (velocity mode, velocity, scale) with the shared segmented pill controls as on KeyboardV2. Done when keyboard.png shows pills and typecheck + keyboardExtras tests pass.
-2. Range bar visible above the keys; wheels and key height sized per the board. Done when the recomposed keyboard.png matches the board layout.
-3. Per-profile keyboard prefs. Done when a test shows prefs persist per profile.
-4. Recompose keyboard.png and music.png (app left, board right); full npm test + build before the last commit.
-
-## Manager decisions
-Pointer input holds one key at a time (by design); two-key shots use computer keys.
+1. Keys look like KeyboardV2: shaded white keys with a note name on EVERY white key (C3, D3 â€¦), small computer-key letter chips (A S D â€¦ / W E T â€¦) when "Computer keys" is on, root-note pink dot, black keys with depth; pressed keys glow with velocity intensity.
+2. Header row: track chip ("â— Keys Â· <instrument> Â· armed" + REC badge when armed), MIDI-in indicator (green dot + device name, only when a device is connected), "?" and "Pop out" on the right.
+3. Readout line: held notes + detected chord ("C4 Â· E4 Â· D#4 â€” Cm (add9)") right of the range bar.
+4. Docked mixer summary rows (Input / Effects / EQ / Dyn / Sends / Pan / Out) are squashed into one text block â€” render them as aligned 10 px rows (label left, value right) per strip, or hide them when the strip is narrower than 44 px.
+5. music.png must be shot in ARRANGE view with the mixer dock visible and the MIDI Editor tab open (piano key column visible), not Edit view with the keyboard. Recompose music.png + keyboard.png (app left, board right), typecheck, full npm test, build, git add -f planning files.

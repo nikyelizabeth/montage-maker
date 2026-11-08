@@ -147,7 +147,7 @@ export function LowerPanel({ section }: { section: MusicSection }): React.JSX.El
           <DrumEditor section={section} />
         </div>
         <div id="lower-body-keys" role="tabpanel" aria-labelledby={tabId('keys')} hidden={st.tab !== 'keys'}>
-          {st.tab === 'keys' && <OnScreenKeyboard octaves={3} sink={sink} controlSink={controlSink} litPitches={hwHeld} midiIn={hwHeld.length > 0} recording={recording} />}
+          {st.tab === 'keys' && <OnScreenKeyboard octaves={3} sink={sink} controlSink={controlSink} litPitches={hwHeld} midiIn={hwHeld.length > 0} recording={recording} trackName={section.tracks[0]?.name ?? null} onPopOut={() => setPop((p) => ({ ...p, open: true }))} />}
         </div>
         <div id="lower-body-clip" role="tabpanel" aria-labelledby={tabId('clip')} hidden={st.tab === 'piano' || st.tab === 'drums' || st.tab === 'keys'} data-testid="lower-inspector-host">
           <MusicInspector section={section} />
@@ -163,7 +163,7 @@ export function LowerPanel({ section }: { section: MusicSection }): React.JSX.El
             <Button data-testid="keyboard-popup-dock" onClick={() => { setPop((p) => ({ ...p, open: false })); edit(setTab(getLower(filePath), 'keys')) }}>Dock below</Button>
             <IconButton label="Close keyboard" data-testid="keyboard-popup-close" onClick={() => setPop((p) => ({ ...p, open: false }))}>✕</IconButton>
           </div>
-          <OnScreenKeyboard octaves={popOctaves} sink={sink} controlSink={controlSink} litPitches={hwHeld} midiIn={hwHeld.length > 0} recording={recording} />
+          <OnScreenKeyboard octaves={popOctaves} sink={sink} controlSink={controlSink} litPitches={hwHeld} midiIn={hwHeld.length > 0} recording={recording} trackName={section.tracks[0]?.name ?? null} />
         </div>
       )}
     </section>

@@ -696,8 +696,11 @@ h3:first-child {
 .mixer.docked .mx-strips { gap: 2px; align-items: stretch; }
 .mixer.docked .mx-strip, .mixer.docked.narrow .mx-strip { width: 44px; min-width: 44px; padding: 4px 2px; gap: 4px; }
 .mixer.docked .mx-master { max-width: 52px; width: 52px; padding-left: 2px; }
+/* UX-keyboard-and-music-visual-gaps: aligned 10px rows (label left, value right); hidden when the strip content is narrower than 44px (the default 44px strip) so nothing is squashed */
+.mixer.docked .mx-strip { container-type: inline-size; }
 .mixer.docked .mx-rows { display: block; }
-.mixer.docked .mx-row { display: flex; justify-content: space-between; gap: 2px; height: 11px; line-height: 11px; padding: 0; font-size: var(--font-xs); border-top: 0; }
+.mixer.docked .mx-row { display: flex; justify-content: space-between; align-items: baseline; gap: 2px; height: 12px; line-height: 12px; padding: 0; font-size: var(--font-xs); border-top: 0; }
+@container (max-width: 43px) { .mixer.docked .mx-rows { display: none; } }
 .mixer.docked .mx-io, .mixer.docked .mx-band { display: none; }
 .mixer.docked .mx-row dd { max-width: 22px; margin: 0; color: var(--muted); }
 .mixer.docked .mx-meters .mu-meter.v { min-width: 4px; background: var(--panel); border: 1px solid var(--border); }

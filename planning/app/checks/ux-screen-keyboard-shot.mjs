@@ -2,7 +2,7 @@
 // Run via planning/hw.ps1 check planning/app/checks/ux-screen-keyboard-shot.mjs (needs `npm run build`).
 import path from 'node:path'
 import { startFresh, wait, shotsDir } from './lib/fresh.mjs'
-const app = await startFresh({ port: 9398, env: { MM_FLAG_MUSIC_STUDIO: '1', MM_TEST_WINDOW_SIZE: '1440x900' } })
+const app = await startFresh({ port: 9398, env: { MM_FLAG_MUSIC_STUDIO: '1', MM_TEST_WINDOW_SIZE: '1440x1100' } })
 const results = []
 function check(name, pass, detail) { results.push({ name, pass: !!pass }); console.log(pass ? 'PASS' : 'FAIL', name, JSON.stringify(detail ?? '')) }
 async function poll(body, timeout = 15000) { for (const end = Date.now() + timeout; Date.now() < end;) { const r = await app.ev(body); if (r) return r; await wait(200) } return null }
@@ -26,9 +26,13 @@ try {
   await app.shot(path.join(shotsDir, 'ux-screen-keyboard-keys-tab.png'))
   await app.ev(`window.dispatchEvent(new Event('blur')); return true`)
   await wait(300)
-  await app.ev(`document.querySelector('[data-testid="music-view-edit"]')?.click(); return true`)
+  // music.png: ARRANGE view, mixer dock visible, MIDI Editor tab open (piano key column visible)
+  await app.ev(`document.querySelector('[data-testid="music-view-arrange"]')?.click(); return true`)
   await wait(800)
-  await app.shot(path.join(shotsDir, 'ux-screen-music-edit-keys.png'))
+  await app.ev(`document.querySelector('[data-testid="lower-tab-piano"]')?.click(); return true`)
+  await wait(800)
+  check('arrange view with mixer rows and piano roll', await app.ev(`return !!document.querySelector('.mixer.docked .mx-rows') && !!document.querySelector('[data-testid="lower-body-piano"], #lower-body-piano')`))
+  await app.shot(path.join(shotsDir, 'ux-screen-music-arrange-editor.png'))
   await app.ev(`document.querySelector('[data-testid="lower-tab-keys"]')?.blur(); return true`)
   const toggled = await app.ev(`const b = document.querySelector('[data-testid="transport-keyboard"]'); b?.click(); return !!b`)
   check('transport keyboard button exists', toggled)

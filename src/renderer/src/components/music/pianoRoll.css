@@ -70,4 +70,22 @@
 .osk-badge { padding: 0 6px; border-radius: 4px; border: 1px solid var(--border); font-size: var(--font-xs); color: var(--ok); }
 .osk-badge.rec { color: var(--accent-fg); background: var(--danger, var(--accent)); }
 .osk-key.dim { opacity: 0.45; }
-.osk-key.lit { background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+.osk-key.lit { background: var(--accent); box-shadow: 0 0 calc(4px + 12px * var(--vel, 0.7)) var(--accent); }
+.osk-key.white { background: linear-gradient(180deg, #fff 0%, #ececec 70%, #d9d9d9 100%); border-radius: 0 0 4px 4px; position: absolute; } /* design-check-allow: piano key shading */
+.osk-key.black { background: linear-gradient(180deg, #2c2c33 0%, #111114 85%, #3a3a42 100%); border-radius: 0 0 3px 3px; box-shadow: 0 2px 3px rgba(0,0,0,.5); } /* design-check-allow: piano key depth */
+.osk-key.white.lit { background: linear-gradient(180deg, var(--accent) 0%, var(--accent) 100%); }
+.osk-key.black.lit { background: var(--accent); }
+.osk-keyname { position: absolute; bottom: 3px; inset-inline: 0; text-align: center; font-size: var(--font-xs); color: #444; pointer-events: none; } /* design-check-allow: piano key label */
+.osk-key.lit .osk-keyname { color: var(--accent-fg); }
+.osk-chip { position: absolute; top: 4px; inset-inline-start: 50%; transform: translateX(-50%); min-inline-size: 12px; padding: 0 3px; border-radius: 3px; font-size: var(--font-xs); line-height: 12px; background: rgba(0,0,0,.14); color: #333; pointer-events: none; } /* design-check-allow: piano key chip */
+.osk-key.black .osk-chip { background: rgba(255,255,255,.18); color: #ddd; } /* design-check-allow: piano key chip */
+.osk-root { position: absolute; bottom: 16px; inset-inline-start: 50%; transform: translateX(-50%); inline-size: 6px; block-size: 6px; border-radius: 50%; background: #ff4f9a; pointer-events: none; } /* design-check-allow: root-note marker */
+.osk-head { display: flex; align-items: center; gap: 8px; }
+.osk-track { display: inline-flex; align-items: center; gap: 6px; color: var(--text); font-size: var(--font-xs); }
+.osk-dot { display: inline-block; inline-size: 8px; block-size: 8px; border-radius: 50%; background: var(--muted); }
+.osk-dot.rec { background: var(--danger, var(--accent)); }
+.osk-dot.ok { background: var(--ok); margin-inline-end: 4px; }
+.osk-head .osk-help-wrap { display: inline-flex; gap: 6px; }
+.osk-rangerow { display: flex; align-items: center; gap: 12px; }
+.osk-rangerow .osk-range { flex: 1 1 auto; }
+.osk-readout { display: inline-flex; gap: 6px; color: var(--text); font-size: var(--font-xs); white-space: nowrap; }
