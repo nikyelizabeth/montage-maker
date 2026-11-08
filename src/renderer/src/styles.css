@@ -7327,6 +7327,87 @@ html[data-chrome='integrated'] .view-head :is(button, input, select, a) {
   background: var(--panel-2);
   border-radius: var(--radius-md);
 }
+/* UX-browser-fidelity-b (BrowserV3): one 32 px tab row with favicon dots, star inside the address pill, 300 px side panel with tabs */
+.browser-tabs {
+  min-height: 32px;
+  box-sizing: content-box;
+  padding-bottom: var(--space-1, 4px);
+}
+.browser-tab {
+  height: 28px;
+  border-bottom: 1px solid var(--border);
+  gap: 4px;
+  padding-left: 8px;
+}
+.browser-tab-title {
+  padding: 2px 4px;
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+}
+.browser-tab-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent-2);
+  flex: none;
+}
+.browser-view.private .browser-tab {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+.browser-address-star {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--accent-2);
+}
+.browser-address:has(.browser-address-badge) .browser-address-badge {
+  right: 36px;
+}
+.browser-address input {
+  padding-right: 36px;
+}
+.browser-sidewrap {
+  width: 300px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  gap: var(--space-2, 8px);
+  padding: var(--space-2, 8px);
+  border-left: 1px solid var(--border);
+  background: var(--panel);
+}
+.browser-sidewrap > * {
+  min-width: 0;
+}
+.browser-sidewrap .ui-tabs button {
+  padding-inline: var(--space-2, 8px);
+  font-size: var(--font-sm);
+}
+.browser-sidewrap .ui-tabs-segmented {
+  flex: 1;
+  min-width: 0;
+}
+.browser-sidewrap .browser-side {
+  width: auto;
+  flex: 1;
+  min-height: 0;
+  padding: 0;
+  border-left: none;
+}
+.browser-private-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: var(--space-3, 10px);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-md);
+  background: var(--accent-soft);
+  font-size: var(--font-sm);
+}
 /* Private Browsing: a badge on the toolbar and a tinted tab strip so the window is never mistaken for a normal one */
 .browser-private-badge {
   padding: 2px 8px;

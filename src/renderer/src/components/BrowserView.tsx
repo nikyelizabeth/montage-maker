@@ -5,7 +5,7 @@ import { COMPAT_CHANGES, HARD_GUARDS } from '../../../shared/extractCompat'
 import { BookmarksBar } from './BookmarksBar'
 import { ContextMenu } from './ContextMenu'
 import { Menu, type MenuItem } from './Menu'
-import { Badge, Toolbar } from '../ui'
+import { Badge, Button, IconButton, Tabs, Toolbar } from '../ui'
 import { BrowserMediaDialog } from './BrowserMediaDialog'
 import type { MediaDialogRequest } from '../../../shared/browserMenu'
 import { barVisible, blankBrowserSnapshot, DEFAULT_HOMEPAGE, groupHistoryByDay, HISTORY_RANGES, HISTORY_RETENTION, SEARCH_ENGINES, SEARCH_ENGINE_LABELS, searchBookmarks, siteOf, type Bookmark, type BrowserSnapshot, type HistoryEntry, type HistoryRange, type TabView } from '../../../shared/browser'
@@ -694,6 +694,19 @@ export function BrowserView(): React.JSX.Element {
     { label: 'History', shortcut: 'Ctrl+H', onSelect: () => setPanel('history') },
     { label: 'Merge all windows into this one', disabled: !others.length, onSelect: () => void act('mergeAll', {}) }
   ]
+  const moreItems: MenuItem[] = [
+    { label: 'Home', title: 'Go to the homepage', disabled: !tab, onSelect: () => void act('home', { id: tab?.id }) },
+    { label: 'Open externally', title: 'Open this page in your usual browser, for sign-ins that do not work here', disabled: !tab?.url, onSelect: () => void act('external', { id: tab?.id }) },
+    { separator: true, label: '' },
+    { label: 'Bookmarks', onSelect: () => setPanel('bookmarks') },
+    { label: `Media${tab && tab.media.count > 0 ? ` (${tab.media.count})` : ''}`, disabled: !tab?.url, onSelect: () => setPanel('media') },
+    { label: 'Settings', onSelect: () => setPanel('settings') },
+    { separator: true, label: '' },
+    { label: 'New tab', onSelect: () => void act('open', {}) },
+    ...windowItems,
+    ...(!window.location.search.includes('view=') ? [{ label: 'Pop out', title: 'Show the Browser in a window of its own, for a second monitor', onSelect: () => void window.api.workspace.popOut('browser') }] : []),
+    ...(state.canProtect ? [{ label: 'Lock Browser', title: 'Close every page and hide the Browser until you unlock it', onSelect: () => void act('lock') }] : [])
+  ]
   const MIME = 'application/x-mm-browser-tab'
   return (
     <div
@@ -755,9 +768,10 @@ export function BrowserView(): React.JSX.Element {
               if (e.dataTransfer.dropEffect === 'none' && (e.screenX !== 0 || e.screenY !== 0)) void act('moveTab', { id: t.id, to: 'new', x: e.screenX, y: e.screenY })
             }}
           >
+            <span className="browser-tab-dot" aria-hidden="true" />
             <button className="browser-tab-title" aria-pressed={t.id === state.active} title={t.title || t.url || 'New tab'} onClick={() => void act('activate', { id: t.id })}>
               {t.loading ? '… ' : ''}
-              {t.title || (t.url ? siteOf(t.url) : '') || 'New tab'}
+              {t.title || (t.url ? siteOf(t.url) : '') || (isPrivate ? 'New Private tab' : 'New tab')}
             </button>
             <button className="icon-btn" aria-label="Close tab" title="Close this tab" onClick={() => void act('close', { id: t.id })}>
               ✕
@@ -768,9 +782,6 @@ export function BrowserView(): React.JSX.Element {
         <button className="icon-btn" aria-label="New tab" title="Open a new blank tab" onClick={() => void act('open', {})}>
           +
         </button>
-        <button className="icon-btn" aria-label="New window" title="Open a new Browser window (Ctrl+N)" onClick={() => void act('newWindow', {})}>
-          + window
-        </button>
       </div>
       {tabMenu && <ContextMenu {...tabMenu} onClose={() => setTabMenu(null)} />}
       <div className="browser-bar">
@@ -779,8 +790,7 @@ export function BrowserView(): React.JSX.Element {
           items={[
             { id: 'back', label: 'Back', icon: '◀', group: 'nav', disabled: !tab?.canBack, run: () => void act('back', { id: tab?.id }) },
             { id: 'forward', label: 'Forward', icon: '▶', group: 'nav', disabled: !tab?.canForward, run: () => void act('forward', { id: tab?.id }) },
-            { id: 'reload', label: tab?.loading ? 'Stop loading' : 'Reload', icon: tab?.loading ? '✕' : '⟳', group: 'nav', disabled: !tab, run: () => void act(tab?.loading ? 'stop' : 'reload', { id: tab?.id }) },
-            { id: 'home', label: 'Home', icon: '⌂', hint: 'go to the homepage', group: 'nav', disabled: !tab, run: () => void act('home', { id: tab?.id }) }
+            { id: 'reload', label: tab?.loading ? 'Stop loading' : 'Reload', icon: tab?.loading ? '✕' : '⟳', group: 'nav', disabled: !tab, run: () => void act(tab?.loading ? 'stop' : 'reload', { id: tab?.id }) }
           ]}
         />
         <form
@@ -817,16 +827,22 @@ export function BrowserView(): React.JSX.Element {
               <Badge tone="accent">Private Browsing</Badge>
             </span>
           )}
+          <IconButton
+            className="browser-address-star"
+            label={bookmarked ? 'Remove bookmark' : 'Bookmark this page'}
+            selected={bookmarked}
+            disabled={!tab?.url}
+            onClick={() => void act('bookmark', { id: tab?.id })}
+          >
+            {bookmarked ? '★' : '☆'}
+          </IconButton>
         </form>
+        <Button kind="primary" disabled={!tab?.url} title="List the video, audio and images on this page and save them to the Library" onClick={() => setPanel('media')}>
+          Save to Library
+        </Button>
         <Toolbar
           label="Browser tools"
           items={[
-            { id: 'bookmark', label: bookmarked ? 'Remove bookmark' : 'Bookmark this page', icon: bookmarked ? '★' : '☆', group: 'page', disabled: !tab?.url, pressed: bookmarked, run: () => void act('bookmark', { id: tab?.id }) },
-            { id: 'external', label: 'Open externally', hint: 'open this page in your usual browser, for sign-ins that do not work here', group: 'page', disabled: !tab?.url, run: () => void act('external', { id: tab?.id }) },
-            { id: 'bookmarks', label: 'Bookmarks', hint: 'show your bookmarks', group: 'panels', pressed: panel === 'bookmarks', run: () => setPanel(panel === 'bookmarks' ? null : 'bookmarks') },
-            { id: 'media', label: `Media${tab && tab.media.count > 0 ? ` (${tab.media.count})` : ''}`, hint: 'list the video, audio and images found on this page', group: 'panels', disabled: !tab?.url, pressed: panel === 'media', run: () => setPanel(panel === 'media' ? null : 'media') },
-            { id: 'history', label: 'History', shortcut: 'Ctrl+H', hint: 'browsing history', group: 'panels', pressed: panel === 'history', run: () => setPanel(panel === 'history' ? null : 'history') },
-            { id: 'settings', label: 'Settings', hint: 'homepage, popups, history and sign-in settings', group: 'panels', pressed: panel === 'settings', run: () => setPanel(panel === 'settings' ? null : 'settings') },
             {
               id: 'private',
               testId: 'browser-private-toggle',
@@ -835,14 +851,10 @@ export function BrowserView(): React.JSX.Element {
               group: 'safety',
               pressed: isPrivate,
               run: () => void act('togglePrivate', {})
-            },
-            ...(!window.location.search.includes('view=')
-              ? [{ id: 'pop-out', label: 'Pop out', hint: 'show the Browser in a window of its own, for a second monitor', group: 'window', run: () => void window.api.workspace.popOut('browser') }]
-              : []),
-            ...(state.canProtect ? [{ id: 'lock', label: 'Lock Browser', hint: 'close every page and hide the Browser until you unlock it', group: 'window', run: () => void act('lock') }] : [])
+            }
           ]}
         />
-        <Menu label="Windows" title="New Browser window, merge windows" items={windowItems} />
+        <Menu label="⋯" ariaLabel="More Browser actions" title="Home, open externally, panels, windows" align="right" items={moreItems} />
       </div>
       {barVisible(data.prefs.showBar, data.bookmarks) && (
         <BookmarksBar
@@ -932,10 +944,37 @@ export function BrowserView(): React.JSX.Element {
           {!tab && <div className="browser-start">No tab is open. Use + to open one.</div>}
           {tab && covered && !blank && !tab.error && <div className="browser-start muted">The page is hidden while a menu or dialog is open.</div>}
         </div>
-        {panel === 'bookmarks' && <Bookmarks snap={snap} act={act} startEdit={editBm} onOpen={(url) => void (tab ? act('go', { id: tab.id, text: url }) : act('open', { text: url }))} />}
-        {panel === 'media' && <PageMedia tab={tab} act={act} onDialog={setMediaEv} />}
-        {panel === 'history' && <History act={act} isPrivate={isPrivate} onOpen={(url) => void act('historyOpen', { url })} />}
-        {panel === 'settings' && <Settings snap={snap} tab={tab} act={act} />}
+        {panel && (
+          <div className="browser-sidewrap">
+            <Tabs
+              label="Browser side panel"
+              variant="segmented"
+              value={panel}
+              onChange={(id) => setPanel(id)}
+              items={[
+                { id: 'bookmarks', label: 'Bookmarks' },
+                { id: 'media', label: 'Media', badge: tab && tab.media.count > 0 ? tab.media.count : undefined, disabled: !tab?.url },
+                { id: 'history', label: 'History' },
+                { id: 'settings', label: 'Settings' }
+              ]}
+              trailing={
+                <IconButton label="Collapse side panel" onClick={() => setPanel(null)}>
+                  ✕
+                </IconButton>
+              }
+            />
+            {panel === 'bookmarks' && <Bookmarks snap={snap} act={act} startEdit={editBm} onOpen={(url) => void (tab ? act('go', { id: tab.id, text: url }) : act('open', { text: url }))} />}
+            {panel === 'media' && <PageMedia tab={tab} act={act} onDialog={setMediaEv} />}
+            {panel === 'history' && <History act={act} isPrivate={isPrivate} onOpen={(url) => void act('historyOpen', { url })} />}
+            {panel === 'settings' && <Settings snap={snap} tab={tab} act={act} />}
+            {isPrivate && (
+              <div className="browser-private-card" data-testid="browser-private-card">
+                <strong>Private Browsing</strong>
+                <span>This window keeps no history, cookies or cache after you close it.</span>
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </div>
   )
