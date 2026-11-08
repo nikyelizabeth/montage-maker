@@ -954,6 +954,7 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
         <button className="link small" title="Resolution, codec, frame rate and duration (I)" aria-pressed={showInfo} onClick={actions.info}>ⓘ Info</button>
         {!detached && <button className="link small" title="Close the player (Esc)" aria-label="Close player" onClick={onClose}>✕</button>}
       </div>
+      <div className="player-main">
       <div ref={stage} className={`player-stage${cmp ? ` cmp cmp-${cmp.layout}` : ''}`} onDoubleClick={actions.fullscreen}>
         <div className={cmp ? 'cmp-pane cmp-a' : 'cmp-none'} data-testid={cmp ? 'compare-a' : undefined}>
         {error ? (
@@ -1083,6 +1084,7 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
             ▶ Stopped. Play
           </button>
         )}
+      </div>
         {showInfo && (
           <dl className="player-info" aria-label="Media information">
             <dt>Name</dt>
