@@ -7888,6 +7888,23 @@ html[data-chrome='integrated'] .view-head :is(button, input, select, a) {
 .player-time { font-family: var(--font-family-counter); font-variant-numeric: tabular-nums; font-size: var(--font-md, 13px); letter-spacing: var(--counter-letter-spacing); font-weight: var(--counter-weight); text-shadow: var(--counter-glow, none); min-width: 46px; }
 .player-counter { display: inline-flex; align-items: center; gap: 12px; padding: 3px 10px; margin-right: 6px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2, transparent); }
 .player-counter-cell { display: inline-flex; flex-direction: column; line-height: 1.1; }
+/* UX-player-studio-polish: Mirage counter (PlayerV3) and the secondary controls grouped on the right */
+.player-counter .player-time { font-family: var(--font-family-counter, 'Share Tech Mono', monospace); font-size: 22px; line-height: 1.1; color: var(--accent); } /* design-check-allow: intentional non-token size (counter readout) */
+.player-counter-cell + .player-counter-cell .player-time { color: var(--accent-2); }
+.player-counter-label { font-size: 10px; } /* design-check-allow: intentional non-token size (counter caption) */
+.player-controls .player-tool { order: 5; }
+.player-controls .player-vol { order: 4; }
+.player-controls .player-vol:not(.player-volume) { margin-left: auto; }
+.player-controls .player-tool:first-of-type { margin-left: 8px; }
+.player-controls .player-tool:not(.active):not([aria-pressed=true]) { background: transparent; border-color: transparent; color: var(--muted); }
+.player-controls .player-tool:hover { color: var(--text); background: var(--accent-soft); }
+.player-controls button[aria-label="Play"], .player-controls button[aria-label="Pause"] { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); border-radius: 999px; padding: 4px 14px; }
+.player-queue-head { flex-wrap: wrap; }
+.player-queue li .q-text { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+.player-queue li .q-sub { font-size: var(--font-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.player-queue li .q-dur { flex: none; font-variant-numeric: tabular-nums; }
+.player-info-card { flex: none; border-top: 1px solid var(--border); padding: 4px 6px; max-height: 45%; overflow: auto; }
+.player-info-card .player-info { width: auto; border-left: 0; padding: 6px 4px; }
 .player-counter-label { font-size: 9px; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.7; }
 .player-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .player-controls button, .player-controls select { padding: 3px 8px; }

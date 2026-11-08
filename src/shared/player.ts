@@ -29,6 +29,13 @@ export interface PlayerItem {
   kind: PlayerKind
 }
 
+/** A name for the header: a content-hash file name (32+ hex characters, as in the media cache) is never shown; the kind is named instead. */
+export function displayTitle(title: string, kind: PlayerKind): string {
+  const stem = title.replace(/\.[a-z0-9]{1,5}$/i, '')
+  if (!/^[0-9a-f]{16,}$/i.test(stem) && !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(stem)) return title
+  return kind === 'video' ? 'Untitled video' : kind === 'audio' ? 'Untitled audio' : kind === 'gif' ? 'Untitled GIF' : 'Untitled picture'
+}
+
 /** What the info / properties panel shows about a plain file (never read for protected items). */
 export interface PlayerProbe {
   width: number

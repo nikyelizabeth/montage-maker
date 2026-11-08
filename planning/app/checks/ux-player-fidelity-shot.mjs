@@ -48,7 +48,7 @@ for (const cfg of configs) {
       await app.shot(f)
       log(tag + ' shot ' + name, existsSync(f), f)
       // Side-by-side vs PlayerV3 for the first (Mirage) shot of the 1366x768 run.
-      if (name === 'mirage' && cfg.size === '1366x768' && !cfg.dpr) {
+      if (name === 'mirage' && (cfg.size === '1366x768' || cfg.size === '1440x900') && !cfg.dpr) {
         const b64 = (p) => 'data:image/png;base64,' + readFileSync(p).toString('base64')
         const board = b64(path.join(process.cwd(), 'planning', 'designs', 'concept', 'PlayerV3.png'))
         const live = b64(f)
@@ -60,7 +60,7 @@ for (const cfg of configs) {
           await Promise.all(imgs.map((i) => i.decode().catch(() => null)));
           return true`)
         await wait(300)
-        const sbs = path.join(dir, 'player-vs-playerv3-side-by-side.png')
+        const sbs = path.join(dir, cfg.size === '1440x900' ? 'player.png' : 'player-vs-playerv3-side-by-side.png')
         await app.shot(sbs)
         log(tag + ' side-by-side', existsSync(sbs), sbs)
         await app.ev(`document.getElementById('sbs')?.remove(); return true`)

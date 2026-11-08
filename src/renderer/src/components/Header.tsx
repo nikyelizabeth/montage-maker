@@ -15,6 +15,8 @@ import { Icon } from './icons'
 import { setMusicViewMode, useMusicViewMode, type MusicViewMode } from './music/musicViewMode'
 import { Button } from '../ui/Button'
 import { useWindowChrome } from '../store/windowChrome'
+import { usePlayerQueue } from '../store/player'
+import { displayTitle } from '../../../shared/player'
 import { ToolbarEstimate } from './ToolbarEstimate'
 import { SplitToolbarEstimate } from './SplitToolbarEstimate'
 
@@ -484,6 +486,7 @@ export function Header(p: Props): React.JSX.Element {
   // Music Studio: the same studio bar with Arrange / Mix / Edit as page tabs (the view modes of the workspace).
   // Library, Convert, Jobs, Browser, Save, Import and Assistant stay reachable through the menus, Ctrl K and More.
   const musicMode = useMusicViewMode()
+  const playerQ = usePlayerQueue()
   const musicBar = (
     <div className="studio-bar" data-testid="studio-bar" data-studio="music">
       <span className="studio-bar-mark" aria-hidden>
@@ -522,6 +525,34 @@ export function Header(p: Props): React.JSX.Element {
         items={p.assistantShown ? [{ label: 'Assistant', checked: !!p.assistantOpen, onSelect: p.onAssistant } as MenuItem] : [{ label: 'Library', onSelect: () => p.onView('library') } as MenuItem]}
         align="right"
       />
+    </div>
+  )
+
+  // The docked Player is its own page (PlayerV3): its studio bar names the playing item and offers Compare, never the Video edit actions.
+  const playing = playerQ ? playerQ.items[playerQ.index] : null
+  const playerBar = playing && (
+    <div className="studio-bar" data-testid="studio-bar" data-page="player">
+      <span className="studio-bar-mark" aria-hidden>
+        <BrandMark size={22} />
+      </span>
+      <Menu
+        label={<>● Player studio ▾</>}
+        ariaLabel="Player studio (switch Studio)"
+        title="Switch between Video, Music and Combined Studio"
+        items={modes.map((m) => ({ label: MODE_LABEL[m], checked: p.studio === m, radio: true, title: STUDIO_TITLE[m], onSelect: () => void runCommand(`studio.${m}`) }))}
+      />
+      <div className="header-spacer" />
+      <div className="save-status saved player-bar-title" title={playing.path.startsWith('mmlib:') ? undefined : playing.path}>
+        <span className="project-name">{displayTitle(playing.title, playing.kind)}</span>
+        <span className="status-text" role="status">Saved</span>
+      </div>
+      <div className="header-spacer" />
+      {playing.kind !== 'audio' && (
+        <Button kind="ghost" title="Compare with another queued item, side by side or with a wipe divider (Shift+C). Nothing is added to a project." onClick={() => void runCommand('player.compare')}>
+          Compare A/B
+        </Button>
+      )}
+      {/* Share review link: no such feature exists (MISSING, no task yet), so no button. */}
     </div>
   )
 
@@ -578,7 +609,9 @@ export function Header(p: Props): React.JSX.Element {
         )}
       </div>
 
-      {musicBarOn ? (
+      {playerBar ? (
+        playerBar
+      ) : musicBarOn ? (
         musicBar
       ) : studioBarOn ? (
         studioBar
