@@ -1,5 +1,8 @@
 # Session handoff
 
+## Current checkpoint: 1.6.8 MX-4b project pan law UI and proof (2026-11-07)
+**Pan law** choice (0 / -3 (as before) / -4.5 / -6 dB) on the Mixer master strip (`PanLawControl` in `Mixer.tsx`), one `setPanLaw` command per change, Ctrl K entry `music.panLaw`, help in `docs/help/music/basics.md`. Harness `mx4b-pan-law-ui.mjs` 5/5 and `mx4b-pan-law-journey.mjs` 9/9 (instrument project: -6 differs from default, Undo export byte-identical to default, reopen and protected reopen keep the law, protected export encrypted only). Audio-file clips (even mono WAV) are NOT affected by the law (export hashes equal): only instrument/MIDI sources, as documented. Live-vs-export checksum equality is covered by the native service test (audioClipNative panLaw), not the harness.
+
 ## Current checkpoint: 1.6.8 DAW-D13b4 protected slice audition check (2026-11-08)
 Closed the two D13b3 gaps (checks only, no app code): `codex-sample-slices-audition-protected.mjs` 6/6 (protected sample slice audition plays and stops at the slice end; plaintext scan of the isolated data folder finds nothing; positive control detected) and `codex-sample-slices-editor.mjs` repaired, 11/11. Remaining deferral: one-shot slice conversion (wire end field + senior-engineer review); no audio device here so sound is unverified.
 

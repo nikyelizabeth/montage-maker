@@ -1,11 +1,11 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 174,
+    "commands": 175,
     "menuEntries": 157,
     "withShortcut": 86,
     "localShortcuts": 80,
-    "commandSearchOnly": 27,
+    "commandSearchOnly": 28,
     "dynamicMenus": 2,
     "keyConflictsSameScope": 6
   },
@@ -946,6 +946,24 @@
       "commandSearch": true,
       "nativeMenu": false,
       "handler": "musicEdits.runClipEdit(clearEnvelope)"
+    },
+    {
+      "id": "music.panLaw",
+      "label": "Pan law…",
+      "category": "Edit",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "music-studio",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "Mixer.focusPanLaw(mixer-pan-law)"
     },
     {
       "id": "music.clipFades",

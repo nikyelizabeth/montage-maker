@@ -35,6 +35,17 @@ Music Studio opens the audio arrangement, transport and basic mixer in the same 
 
 ![Mixer with a group, a return, an output choice, a send and polarity](images/mixer-routing.png)
 
+### Pan law
+
+A pan law decides how loud a mono sound stays when you pan it, so a sound moved from the centre to a side does not get louder or quieter than it should. Choose it on the **Master** strip (**Pan law**, or search "Pan law" with Ctrl K): **0 dB**, **-3 dB (as before)**, **-4.5 dB** or **-6 dB**. It is one setting for the whole project and one Undo step ("Change pan law").
+
+- It affects **mono sources**: instrument, MIDI and synth tracks. Stereo audio files keep their balance behaviour in every law, so changing the law does not change them.
+- **-3 dB** is the default and the law every earlier project was mixed with. A project that never changed it stores nothing extra and sounds and exports exactly as before. Choosing -3 dB again removes the setting.
+- -3 dB keeps the power constant (centre is 3 dB down, sides are full level). -6 dB is linear (centre 6 dB down). -4.5 dB sits between them. 0 dB keeps the centre at full level and raises the hard sides by 3 dB.
+- Playback, the instrument and track bounces and Mix as WAV use the same law. The setting is saved in the project (inside the sealed file for a protected project).
+
+![The Pan law choice on the Master strip, set to -6 dB](images/mx4b-pan-law.png)
+
 ## Edit audio clips
 
 Select one audio clip in the arrangement; its **Clip** section in the Inspector holds these controls. Each change is one Undo step with the name shown in Edit (for example "Split clip"):
