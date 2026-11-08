@@ -1,11 +1,11 @@
 ﻿## STATE (updated 2026-11-07 by claude)
 Last commit: (cp1 commit below)
 Done: cp1 (read-only automation lane: src/shared/music/automationLane.ts, Arrangement.tsx, test in arrangementView.test.ts; typecheck ok, arrangementView 10/10; no screenshot: harness project has no automation curves)
-Next action: cp2 mixer strip layout (rows INPUT/EFFECTS/EQ/DYN/SENDS/PAN/OUT, strip menu).
+Next action: none here; cp2-cp6 are in planning/queue/3444c9dcba-UX-fidelity-music-h.md.
 Failing: none
 Files in progress (uncommitted): none
 
-Status: ready
+Status: done
 Model: sonnet
 Id: UX-fidelity-music-g
 Release: 1.6.8
