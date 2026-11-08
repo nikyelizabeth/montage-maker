@@ -22,4 +22,5 @@ Result: partial
 - Light and High-contrast Player shots (panels open): `planning/reports/fidelity/player-app-light.png`, `player-app-hc.png`, from `planning/app/checks/ux-player-fidelity-shot.mjs` (sets data-theme/data-skin/data-contrast directly; `window.api.appearance.apply` does not change the DOM). Output: PASS metrics-light {"theme":"light","bg":"rgb(244, 245, 248)","sw":1440,"w":1440}; PASS metrics-hc {"theme":"dark","contrast":"high","bg":"rgb(0, 0, 0)","sw":1440,"w":1440}. Light shot reviewed: readable, queue row highlight and thumbnails fine, no overflow.
 - `npm run build` ok. Full `npm test`: tests 2869, pass 2868, fail 0, skipped 1.
 - Result stays partial: the full-studio Player layout, Browser downloads/captures, Documents and the manager side-by-side sign-off remain.
-- No queue follow-up files written (see CODEX-TASK STATE: task text may contain a Manager stop; remainder is listed here).
+- Follow-up written: planning/queue/3444f9l-UX-player-full-studio-layout.md (full-studio Player, side-by-side, scale shots). Browser downloads/captures and Documents need feature tasks first (listed under Not done).
+- Session close: no code change, no commands run beyond file edits. Agent: Claude

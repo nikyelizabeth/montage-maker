@@ -1,5 +1,6 @@
 ﻿## STATE (updated 2026-11-08 by Claude)
 Last commit: see git log (1.6.8 UX: Player Light/HC shots, full test and build evidence)
+CLOSED partial: remainder moved to queue/3444f9l-UX-player-full-studio-layout.md; Browser downloads/captures and Documents blocked on missing features (see report).
 Latest (final): Light + HC Player shots done (planning/reports/fidelity/player-app-light.png, player-app-hc.png); build ok; full npm test 2868 pass / 0 fail / 1 skipped. Remaining: full-studio Player layout, scale/size shots, Browser downloads/captures (feature not built), Documents (no studio), manager sign-off.
 Latest: cp4 Player shot done (planning/reports/fidelity/player-app.png via planning/app/checks/ux-player-fidelity-shot.mjs; queue/info collapsed in shot). Report planning/reports/UX-fidelity-docs-browser-player.md rewritten. Still open: shot with Queue+Info open, side-by-side vs PlayerV5, Light/HC, full npm test.
 Done: cp2 slice 1 (Browser badge); cp3 slice 1 (Player: full-width scrubber, labelled Position/Duration counter block in the transport row; MediaPlayer.tsx, styles.css .player-counter); cp3 slice 2 (queue rows with shared Thumb, 56x32; audio keeps a note icon)
@@ -9,7 +10,7 @@ Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
 Model: sonnet
 Id: UX-fidelity-docs-browser-player
 Release: 1.6.8
