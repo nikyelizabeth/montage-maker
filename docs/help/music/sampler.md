@@ -19,6 +19,20 @@ If a sample file was moved or deleted, its zone is marked **Missing sample**. Cl
 
 ![A zone marked Missing sample with its Relink button](images/sampler-relink.png)
 
+## Find samples in the Sample library
+
+Above the zones, **Sample library** lists the audio items in your Library (the same Library as the Library view).
+
+![The Sample library above the Sampler's buttons](images/sample-library.png)
+
+- **Search** finds samples by name, tag or source.
+- **Tag** shows only the samples with one tag. The list is grouped by tag (each sample sits under its first tag, alphabetically; samples without a tag are under **Untagged**).
+- **Favourites only** shows the starred samples. Click the star on a row to add or remove a favourite.
+- Select a row to see its tags. Type tags separated by commas and choose **Add tags**; click a tag to remove it. Tags and favourites are the same ones the Library uses.
+- **Drag a row onto the Sampler** to add it as a zone. It is one step in Undo (Ctrl+Z).
+
+Each row shows its length. Its tempo (BPM) and key say **not analysed** until analysis is available for it: the app does not guess them. Loop detection, key analysis and sample-pack indexing are not in the app yet. Protected Library items show **Locked (protected)**; they are read only from their private place.
+
 ## Slice a sample
 
 Open **Slices** under a zone's sample to cut that sample into pieces. The waveform shows the whole sample, with a marker at each slice boundary.

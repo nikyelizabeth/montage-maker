@@ -63,7 +63,9 @@ try {
   const afterDrop = await zones()
   check('dropping the row adds one zone', afterDrop.length === 1, afterDrop.length)
   check('the zone plays a registered source (the dropped sample)', afterDrop.length === 1 && (await zoneSourceIsRegistered()), afterDrop)
-  await app.shot(path.join(shotsDir, 'sample-browser-drag.png'))
+  await app.ev(`document.querySelector('[data-testid="sampler-editor"]')?.scrollIntoView({ block: 'center' }); return true`)
+  await wait(600)
+  await app.shot(path.join(shotsDir, 'sample-browser-sampler.png'))
 
   await key('z'); await wait(800)
   check('Ctrl+Z removes the zone (the drop was one undoable edit)', (await zones()).length === 0)
