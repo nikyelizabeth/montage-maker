@@ -384,8 +384,8 @@ export function Header(p: Props): React.JSX.Element {
           )}
         </div>
         {layout.menu === 'full' ? <MenuBar menus={menus} /> : <Menu label={<Icon name="menu" />} ariaLabel="Menu" title="Menu" items={compactItems} />}
-        <div className="header-spacer" />
         {layout.studio !== 'none' && studioSwitch()}
+        <div className="header-spacer" />
         {showName && (
           <div ref={nameBox} className={`save-status ${p.status}`} title={editing ? undefined : p.filePath ?? 'Not saved to a file yet'}>
             {editing ? (
@@ -406,6 +406,7 @@ export function Header(p: Props): React.JSX.Element {
             </span>
           </div>
         )}
+        <div className="header-spacer" />
         <button className="lock-btn command-search-btn" data-testid="topbar-search" aria-keyshortcuts="Control+K" title="Search every command and setting (Ctrl+K)" aria-label="Search commands" onClick={() => void runCommand('search.open')}>
           <Icon name="search" /> <kbd>Ctrl K</kbd>
         </button>

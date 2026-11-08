@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-07 by claude)
-Last commit: see git log (1.6.8 UX: shared StatusStrip)
-Done: CP1 partial (StatusStrip + system:stats IPC + shared/statusStrip.ts + test, mounted in App for every view; Header now has a Ctrl K command-search button (search.open) with search icon)
-Next action: Header.tsx is the shared bar (already in every view); remaining for CP1: centre project name+save, studio picker pill, one primary action, and InspectorShell tests; then CP2 reachability, CP3 screenshots.
+Last commit: see git log (1.6.8 UX: Header centres project name + save state)
+Done: CP1 partial (StatusStrip + system:stats IPC + shared/statusStrip.ts + test, mounted in App for every view; Header has Ctrl K search button; studio switch left, project name + save state centred between spacers)
+Next action: remaining for CP1: studio picker accent pill styling, one primary action right, and InspectorShell + tests; then CP2 reachability, CP3 screenshots.
 Failing: none
 Files in progress (uncommitted): none
 
