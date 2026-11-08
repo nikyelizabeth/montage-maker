@@ -30,6 +30,20 @@ try {
   const shot = async (name) => { await wait(350); const s = await send('Page.captureScreenshot', { format: 'png', fromSurface: true }); mkdirSync(shotsDir, { recursive: true }); writeFileSync(path.join(shotsDir, `ux-tl-vc-${name}.png`), Buffer.from(s.result.data, 'base64')) }
   const rect = (sel) => app.ev(`const e = document.querySelector('${sel}'); if (!e) return null; const b = e.getBoundingClientRect(); return { x: b.left, y: b.top, w: b.width, h: b.height }`)
   const count = (sel) => app.ev(`return document.querySelectorAll('${sel}').length`)
+  // hold the mouse on the visible playhead head and drag it; shoot while still down so the drag bubble (.ph-bubble) is on screen
+  const dragHead = async (name) => {
+    const h = await app.ev(`const e = [...document.querySelectorAll('.ph-head')].find((x) => x.getBoundingClientRect().width > 0); if (!e) return null; const b = e.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }`)
+    if (!h) return null
+    await mouse('mouseMoved', h.x, h.y)
+    await mouse('mousePressed', h.x, h.y)
+    for (const dx of [20, 40, 60]) await mouse('mouseMoved', h.x + dx, h.y, { buttons: 1 })
+    await wait(200)
+    const bub = await app.ev(`return document.querySelector('.ph-bubble')?.textContent ?? null`)
+    await shot(name)
+    await mouse('mouseReleased', h.x + 60, h.y)
+    await wait(200)
+    return bub
+  }
 
   // pick a clip on the timeline canvas: click inside the first row, to the right of the label column
   const selectClip = async () => {
@@ -81,6 +95,8 @@ try {
   const v = await app.ev(`return { pins: document.querySelectorAll('[data-testid="timeline-marker-pin"]').length, trims: document.querySelectorAll('[data-testid^="timeline-trim-"]').length, loop: document.querySelectorAll('[data-testid="timeline-loop"]').length, flags: document.querySelectorAll('[data-testid^="timeline-flag-"]').length }`)
   await shot('video')
   rec('Video: marker pins, loop band, In/Out flags, trim grips on the selected clip', okSel && v.pins === 3 && v.trims >= 2 && v.loop === 1 && v.flags === 2, v)
+  const vBub = await dragHead('video-dragging')
+  rec('Video: playhead drag shows the drag bubble', !!vBub, { vBub })
 
   // Combined
   const sw = await app.ev(`let b = document.querySelector('[data-studio="combined"]'); if (!b) { const t = [...document.querySelectorAll('button')].find((x) => /^(Video|Music|Combined)\\s*▾?$/.test(x.textContent.trim()) && /switch Studio/i.test(x.getAttribute('aria-label') || '')); if (t) { t.click(); await new Promise((r) => setTimeout(r, 300)); b = [...document.querySelectorAll('[role^="menuitem"]')].find((x) => /^Combined/.test(x.textContent.trim())) } } if (!b) return false; b.click(); await new Promise((r) => setTimeout(r, 1200)); [...document.querySelectorAll('button')].find((x) => x.textContent.trim() === 'Advanced')?.click(); await new Promise((r) => setTimeout(r, 1500)); return true`)
@@ -90,6 +106,8 @@ try {
   const c = await app.ev(`return { pins: document.querySelectorAll('[data-testid="timeline-marker-pin"]').length, trims: document.querySelectorAll('[data-testid^="timeline-trim-"]').length, loop: document.querySelectorAll('[data-testid="timeline-loop"]').length, flags: document.querySelectorAll('[data-testid^="timeline-flag-"]').length, musicPins: document.querySelectorAll('[data-testid="arr-marker-pin"]').length }`)
   await shot('combined')
   rec('Combined: pins, loop band, In/Out flags, selected clip grips', okSel2 && c.pins === 3 && c.loop === 1 && c.flags === 2 && c.trims >= 2, c)
+  const cBub = await dragHead('combined-dragging')
+  rec('Combined: playhead drag shows the drag bubble', !!cBub, { cBub })
   ws.close()
 } catch (e) {
   rec('script error', false, String(e?.stack ?? e))
@@ -97,4 +115,24 @@ try {
 await app.stop()
 writeFileSync(path.join(shotsDir, 'ux-tl-vc-results.json'), JSON.stringify(results, null, 1))
 console.log(`\n${results.filter((r) => r.pass).length}/${results.length} passed`)
+
+// CP2 (UX-timeline-states-composite): side-by-side for the Timeline elements gate. Board TimelineElementsV1 left; Music, Video, Combined shots right.
+{
+  const b64 = (f) => 'data:image/png;base64,' + readFileSync(f).toString('base64')
+  const board = b64(path.join(process.cwd(), 'planning', 'designs', 'concept', 'TimelineElementsV1.png'))
+  const sh = (n) => b64(path.join(shotsDir, n))
+  const music = sh('ux-tl-music-1440-dark.png')
+  const video = sh('ux-tl-vc-video.png')
+  const combined = sh('ux-tl-vc-combined.png')
+  const comp = await startFresh({ port: 9377, env: { MM_TEST_WINDOW_SIZE: '1500x1100' } })
+  try {
+    await wait(1200)
+    await comp.ev(`document.body.innerHTML = '<div style="position:fixed;inset:0;display:flex;gap:16px;padding:16px;background:#000;box-sizing:border-box"><img style="width:900px;height:auto;align-self:flex-start" src="${board}"><div style="display:flex;flex-direction:column;gap:12px"><img style="width:560px;height:auto" src="${music}"><img style="width:560px;height:auto" src="${video}"><img style="width:560px;height:auto" src="${combined}"></div></div>'; await new Promise((r) => setTimeout(r, 800)); return 1`)
+    await comp.shot(path.join(process.cwd(), 'planning', 'reports', 'fidelity', 'timeline-elements-side-by-side.png'))
+    rec('side-by-side written', true, 'planning/reports/fidelity/timeline-elements-side-by-side.png')
+  } catch (e) {
+    rec('side-by-side script error', false, String(e?.stack ?? e))
+  }
+  await comp.stop()
+}
 process.exit(0)

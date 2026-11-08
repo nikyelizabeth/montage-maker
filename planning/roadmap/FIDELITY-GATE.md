@@ -44,6 +44,7 @@ Why: manager compared real screenshots with the boards at 19:58 PT. Home (18:59 
 - [ ] Loop band, In/Out flags, marker pins, trim handles + bubble, hover scrub line.
 - [ ] Overview strip with visible box + playhead tick; Follow, Zoom -/+.
 - [ ] High contrast + reduced motion variants.
+- Evidence (UX-timeline-states-composite, Claude, 2026-11-08): drag bubble shows `bar | beat | tick · time` in Video (`001 | 4 | 215 · 00:01.725`) and Combined (`001 | 4 | 416 · 00:01.933`); marker pins, loop band, In/Out flags and trim grips on both (ux-timeline-states-video-combined.mjs 6/6 PASS). Side-by-side: reports/fidelity/timeline-elements-side-by-side.png. Not covered by this evidence: snap line/tag and Alt, scrub moves audio + video, trim bubble, overview strip, high contrast/reduced motion, double-click loop. Boxes stay open until those are shot; manager sign-off pending.
 
 ## Checklists (1.6.8 scope)
 ### Home (HomeV2.png + shell from HomeV3.png)

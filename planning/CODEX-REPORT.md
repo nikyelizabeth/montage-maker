@@ -1,4 +1,9 @@
 # CODEX-REPORT
+Task: UX-timeline-states-composite | Agent: claude (Haiku 5.5) | Result: done
+Full report: planning/reports/UX-timeline-states-composite.md
+Summary: Video and Combined drag-bubble shots with the mouse held on the playhead head (harness 6/6, bubble text in both); side-by-side planning/reports/fidelity/timeline-elements-side-by-side.png (board left, Music/Video/Combined right). Gate boxes NOT ticked: evidence covers bubble, pins, loop band, In/Out, trim grips only; evidence line added to FIDELITY-GATE. typecheck clean, npm test tests 2874 pass 2873 fail 0 skipped 1, build ok.
+
+---
 Task: UX-browser-shot-and-panel | Agent: claude (Haiku 5.5) | Result: partial
 Full report: planning/reports/UX-browser-shot-and-panel.md
 Summary: Media side panel now has help text behind InfoTip, compact rows with per-row Download; harness lists the 3 test-page images. Shot still shows a blank page area because the native page view is outside the renderer capture: queued as planning/queue/3444f9c-UX-browser-shot-page-capture.md. typecheck ok, npm test 2873 pass 2872 fail 0 skip 1, build ok.
