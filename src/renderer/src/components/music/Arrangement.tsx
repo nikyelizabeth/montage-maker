@@ -2,7 +2,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '../../ui/Button'
 import { curvesForTrack, laneLine, propLabel } from '../../../../shared/music/automationLane'
 import type { MusicClip, MusicSection } from '../../../../shared/music/model'
-import { trackIconGlyph } from '../../../../shared/musicUi'
+import { noteRects, trackIconGlyph } from '../../../../shared/musicUi'
 import { TempoMap } from '../../../../shared/music/timebase'
 import { isSnapGrid, snapSample, SNAP_GRIDS, type SnapGrid } from '../../../../shared/music/snap'
 import {
@@ -544,6 +544,22 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
                       >
                         <span className="arr-clip-title">{src?.name ?? 'Missing audio'}</span>
                         <ClipWave clip={{ ...c, ...g }} source={src ? { ref: src.ref, channels: src.channels, id: src.id } : undefined} sampleRate={sr} snap={snap} onEnvelope={p ? undefined : (pts) => setNote(musicCommand(clipEnvelopeCommand(c, pts)) ?? '')} />
+                      </div>
+                    )
+                  })}
+                  {map && (section.midi?.clips ?? []).filter((mc) => mc.trackId === t.id).map((mc) => {
+                    const x0 = sampleToPx(map.ticksToSamples(mc.startTick), sr, pps)
+                    const w = Math.max(2, sampleToPx(map.ticksToSamples(mc.startTick + mc.lengthTicks), sr, pps) - x0)
+                    const h = Math.max(8, laneHs[ti] - 6)
+                    const notes = mc.notes.map((n) => ({ start: n.tick, length: n.duration, pitch: n.pitch, velocity: n.velocity }))
+                    return (
+                      <div key={mc.id} className="music-clip arr-clip arr-midi-clip" data-testid="arr-midi-clip" style={{ left: x0, width: w, ['--clip-tint' as string]: t.color ?? `var(${trackSlotVar(ti)})` }} title={`${t.name}: MIDI clip, ${mc.notes.length} notes`}>
+                        <span className="arr-clip-title">{t.name}</span>
+                        <svg className="arr-midi-notes" width={w} height={h} aria-hidden="true">
+                          {noteRects(notes, { from: 0, to: mc.lengthTicks }, w, h).map((r, i) => (
+                            <rect key={i} x={r.x} y={r.y} width={r.w} height={r.h} opacity={0.4 + 0.6 * r.velocity} />
+                          ))}
+                        </svg>
                       </div>
                     )
                   })}

@@ -703,6 +703,8 @@ h3:first-child {
 .arr-clip::after { right: 0; }
 .arr-clip.selected { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 24%, transparent); }
 .arr-clip.dragging { opacity: 0.8; cursor: grabbing; z-index: 2; }
+.arr-midi-clip { cursor: default; pointer-events: none; overflow: hidden; }
+.arr-midi-notes { position: absolute; left: 0; top: 14px; fill: var(--clip-tint, var(--accent-2)); filter: brightness(1.6); }
 .header .view-tabs button:not(.active):hover { background: var(--hover-strong); }
 .header .mode-switch { padding: 1px; border-radius: 14px; }
 .header .mode-switch button { border: 1px solid var(--border); border-radius: 14px; padding: 1px 10px; }
