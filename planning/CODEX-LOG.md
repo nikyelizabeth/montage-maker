@@ -1,4 +1,5 @@
 # Codex work log (reviewed by Claude on return)
+2026-11-08 | UX-music-mixer-dock | Agent: Claude | see git log | partial | 44 px docked strips, menu for tools, name chip; targeted tests + build ok, one token-coverage failure fixed; Master strip not visible -> 3444d5a.
 2026-11-08 | UX-music-arrangement-tracks-finish | Agent: Claude | see git log | done | Fidelity fixture seeds clips + MIDI, music.png recomposed, gate ticked; npm test 2863 pass 0 fail, build ok; meter/FX hidden (no backing state).
 2026-11-08 | UX-music-layout-proportions | Agent: claude | see git log | partial | Mixer docked right (resizable), status to bottom bar, tools in disclosure; typecheck ok, npm test 2863 pass 0 fail, build ok; counter size/tab names/arrangement height not done.
 2026-11-08 | UX-music-shell-bar | Agent: claude | see git log | done | Music uses the Video studio bar (Arrange/Mix/Edit page tabs, old row 2 gone); typecheck ok, npm test 2863 pass 0 fail, build ok; music.png recomposed.

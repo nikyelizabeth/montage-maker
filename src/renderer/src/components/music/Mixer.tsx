@@ -265,7 +265,7 @@ function StripName({ track, selected }: { track: MixTrack; selected: boolean }):
   return (
     <h4
       className="mx-name"
-      style={track.color ? { borderTop: `4px solid ${track.color}` } : undefined}
+      style={track.color ? { background: track.color } : undefined}
       title={`${track.name}: click to select (Ctrl/Cmd or Shift to add); double-click or F2 to rename`}
       role="button"
       tabIndex={0}
@@ -290,7 +290,7 @@ function StripName({ track, selected }: { track: MixTrack; selected: boolean }):
   )
 }
 
-function StripTools({ track, folded, pinIndex, setWhy }: { track: MixTrack; folded: boolean; pinIndex: number; setWhy: (w: string | null) => void }): React.JSX.Element {
+function StripTools({ track, folded, pinIndex, setWhy, children }: { track: MixTrack; folded: boolean; pinIndex: number; setWhy: (w: string | null) => void; children?: React.ReactNode }): React.JSX.Element {
   return (
     <details className="mx-menu" data-testid="mixer-menu">
     <summary className="mx-menu-sum" aria-label={`Strip menu of ${track.name}`} title="Details, style, note, hide and pin of this strip">⋯</summary>
@@ -330,6 +330,7 @@ function StripTools({ track, folded, pinIndex, setWhy }: { track: MixTrack; fold
       {TYPE_LABEL[track.type] ? <span className="mx-type">{TYPE_LABEL[track.type]}</span> : null}
       <button type="button" className="btn mx-hide" data-testid="mixer-hide" aria-label={`Hide ${track.name} strip`} title="Hide this strip (the track keeps playing)" onClick={() => toggleStripHidden(track.id)}>Hide</button>
       <button type="button" className={`btn mx-pin${pinIndex >= 0 ? ' on' : ''}`} data-testid="mixer-pin" aria-pressed={pinIndex >= 0} aria-label={`Pin ${track.name} strip`} title={pinIndex >= 0 ? 'Pinned: stays at the left edge while the strips scroll. Click to unpin.' : 'Pin this strip at the left edge while the strips scroll (not saved)'} onClick={() => toggleStripPinned(track.id)}>{pinIndex >= 0 ? 'Pinned' : 'Pin'}</button>
+      {children}
     </div>
     </details>
   )
@@ -358,15 +359,7 @@ function TrackStrip({ section, track, ordinal, db, selected, folded, pinIndex, n
   const outLabel = outTo === MASTER_OUTPUT ? 'Master' : (section.tracks.find((x) => x.id === outTo)?.name ?? outTo)
   return (
     <section className={`mx-strip${selected ? ' selected' : ''}${pinIndex >= 0 ? ' pinned' : ''}`} style={pinIndex >= 0 ? { left: pinIndex * (narrow ? 64 : 92) } : undefined} data-testid="mixer-strip" data-pinned={pinIndex >= 0} data-track-type={track.type} data-selected={selected} aria-label={`Channel ${track.name}`} onPointerUp={end} onKeyUp={end}>
-      <StripName track={track} selected={selected} />
-      <StripTools track={track} folded={folded} pinIndex={pinIndex} setWhy={setWhy} />
       <StripSummaryRows track={track} inputLabel={arm?.inputLabel} outLabel={outLabel} panText={panLabel(pan)} />
-      {track.type === 'audio' ? (
-        <div className="mx-trim" data-testid="mixer-trim">
-          <span className="mx-trim-label">Trim {trim > 0 ? '+' : ''}{trim.toFixed(1)} dB</span>
-          <TrimKnob db={trim} label={track.name} onChange={setTrim} onEnd={endTrim} />
-        </div>
-      ) : null}
       <PanKnob pan={pan} label={track.name} onChange={setPan} onEnd={endPan} />
       <div className="mu-fader-row">
         <Fader db={db} label={track.name} maxDb={faderTop} onChange={faderMove} onEnd={onFaderEnd} />
@@ -375,10 +368,6 @@ function TrackStrip({ section, track, ordinal, db, selected, folded, pinIndex, n
       <ValueEntry
         testId="mixer-db" label={`${track.name} volume`} text={`${dbLabel(db)} dB`} hint="dB such as -6 or +3, or -inf"
         onApply={(raw) => { const v = parseDbInput(raw); if (v === null) return false; faderMove(clampDb(v), false); onFaderEnd(); return true }}
-      />
-      <ValueEntry
-        testId="mixer-pan" label={`${track.name} pan`} text={panLabel(pan)} hint="C, L40, R12 or a percent from -100 to 100"
-        onApply={(raw) => { const v = parsePanInput(raw); if (v === null) return false; setPan(v); endPan(); return true }}
       />
       <div className="mu-toggles" role="group" aria-label={`${track.name} controls`}>
         <Button className="mu-toggle t-mute" selected={!!track.mute} tone="warn" data-testid="mixer-mute" aria-label={`Mute ${track.name}`} title="Mute" onClick={() => setWhy(musicCommand({ op: 'setTrack', id: track.id, mute: !track.mute }))}>
@@ -392,8 +381,21 @@ function TrackStrip({ section, track, ordinal, db, selected, folded, pinIndex, n
         </Button>
       </div>
       {why ? <p className="mx-lock-why small" role="status" data-testid="mixer-lock-why">{why}</p> : null}
-      {arm && !folded ? <StripRecord track={track} ordinal={ordinal} arm={arm} /> : null}
-      {folded ? null : <RoutingControls section={section} track={track} />}
+      <StripTools track={track} folded={folded} pinIndex={pinIndex} setWhy={setWhy}>
+        {track.type === 'audio' ? (
+          <div className="mx-trim" data-testid="mixer-trim">
+            <span className="mx-trim-label">Trim {trim > 0 ? '+' : ''}{trim.toFixed(1)} dB</span>
+            <TrimKnob db={trim} label={track.name} onChange={setTrim} onEnd={endTrim} />
+          </div>
+        ) : null}
+        <ValueEntry
+          testId="mixer-pan" label={`${track.name} pan`} text={panLabel(pan)} hint="C, L40, R12 or a percent from -100 to 100"
+          onApply={(raw) => { const v = parsePanInput(raw); if (v === null) return false; setPan(v); endPan(); return true }}
+        />
+        {arm && !folded ? <StripRecord track={track} ordinal={ordinal} arm={arm} /> : null}
+        {folded ? null : <RoutingControls section={section} track={track} />}
+      </StripTools>
+      <StripName track={track} selected={selected} />
       <div className="mx-band" data-testid="mixer-band" style={track.color ? { background: track.color } : undefined} aria-hidden="true">{ordinal}</div>
     </section>
   )
