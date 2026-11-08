@@ -72,11 +72,16 @@ export function MarkerPin({ left, label, selected, color, testId, onSelect }: Ma
   )
 }
 
-/** Text for the trim bubble: the new clip length and the signed change, e.g. `2.50 s (−0.50)`. */
+/** Text for the trim bubble: the signed change as h:mm:ss.cc, e.g. `trim ↔ −0:00:00.50` (board: `trim ↔ +0:00:12`). */
 export function trimBubbleText(newLen: number, oldLen: number): string {
   const d = newLen - oldLen
   const sign = d < 0 ? '−' : '+'
-  return `${newLen.toFixed(2)} s (${sign}${Math.abs(d).toFixed(2)})`
+  const cs = Math.round(Math.abs(d) * 100)
+  const p2 = (n: number): string => String(n).padStart(2, '0')
+  const h = Math.floor(cs / 360000)
+  const m = Math.floor((cs % 360000) / 6000)
+  const s = Math.floor((cs % 6000) / 100)
+  return `trim ↔ ${sign}${h}:${p2(m)}:${p2(s)}.${p2(cs % 100)}`
 }
 
 export interface TrimHandleProps {

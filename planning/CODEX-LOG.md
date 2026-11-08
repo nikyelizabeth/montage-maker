@@ -1,4 +1,5 @@
 # Codex work log (reviewed by Claude on return)
+2026-11-08 | UX-timeline-states-finish | Agent: claude | see git log | partial | Music drag bubble visible, trim bubble "trim ↔ ±h:mm:ss.cc", wider grips, LOOP label readable; Video/Combined + composite -> 3444f9b; harness 7/7, timelineElements 7/7, typecheck+build ok.
 2026-11-08 | UX-timeline-elements-side-by-side | Agent: claude | see git log | partial | Music + 5 state shots, side-by-side and help images done; Combined shows "No video yet", follow-up 3444f9ca; shot script 11/12 recorded PASS.
 2026-11-08 | UX-combined-lane-heights-headers | Agent: Claude | see git log | done | Combined Main lane 34 px with filmstrip, 14 px group rows, single-row song headers with M/S/R inline; typecheck ok, npm test 2868/0 fail, build ok.
 2026-11-08 | UX-combined-v5-extras | Agent: Claude | see git log | done | Combined studio picker + pink Export video; other V5 extras MISSING (no backing features); typecheck ok, npm test 2867/0 fail, build ok.
@@ -47,3 +48,4 @@
 2026-11-08 | UX-timeline-combined-shot | Agent: Claude | see git log | done | Combined shot now shows video tracks + Audio lanes with tone.wav (seeded music section; harness 12/12); hover/scrub PASS, selected-clip unclear (script), music In/Out MISSING-by-model.
 2026-11-08 | UX-timeline-states-real | Agent: claude | see git log | partial | Music: marker pins, mint loop band + LOOP label, amber In/Out, white selected outline, hover line over lanes, real-mouse harness 7/7; Video/Combined state shots not redone; npm test 2873 pass 0 fail 1 skip, build ok.
 2026-11-08 | UX-home-combined-chip-colour | Agent: claude | see git log | done | Home Combined kind chip now --mirage-violet (was pink --accent); HubView KIND_COLOR one line (outside CSS-only Owns, noted); typecheck ok, token tests 25/25, npm test 2874 run 2873 pass 0 fail 1 skip, harness home-fidelity-shot PASS, home.png recomposed.
+2026-11-08 | UX-fidelity-video-gaps | Agent: claude | 2338272d | partial | Light timeline was a harness artifact (fixed in check), filmstrip rows visible at 1440x900; qa:ui completed with 121 high app-wide, follow-up 3444f9fa-UX-qa-ui-high-triage.

@@ -513,7 +513,7 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
       {(section.markers ?? []).map((mk, i) => (
         <MarkerPin key={mk.id} testId="arr-marker-pin" left={sampleToPx(mk.sample, sr, pps)} color={`var(${trackSlotVar(i)})`} />
       ))}
-      {showLoop && <LoopRange testId="arr-loop" enabled={loop.enabled} left={sampleToPx(loop.start!, sr, pps)} width={sampleToPx(loop.end! - loop.start!, sr, pps)} label={m ? `Loop ${barBeatLabel(loop.start!, m)}-${barBeatLabel(loop.end!, m)}` : 'Loop'} />}
+      {showLoop && <LoopRange testId="arr-loop" enabled={loop.enabled} left={sampleToPx(loop.start!, sr, pps)} width={sampleToPx(loop.end! - loop.start!, sr, pps)} label={m ? `Loop ${barBeatLabel(loop.start!, m)}–${barBeatLabel(loop.end!, m)}` : 'Loop'} />}
       {showLoop && <InOutFlag kind="in" testId="arr-flag-in" left={sampleToPx(loop.start!, sr, pps)} />}
       {showLoop && <InOutFlag kind="out" testId="arr-flag-out" left={sampleToPx(loop.end!, sr, pps)} />}
       {inSlot && hoverPx !== null && <span className="arr-hover-time" data-testid="arr-hover-time" style={{ left: hoverPx + 6 }}>{mmss(pxToSample(hoverPx, sr, pps) / sr)}</span>}

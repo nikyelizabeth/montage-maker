@@ -56,8 +56,8 @@ test('MarkerPin selects on click and on Enter/Space, and reflects selected', () 
 })
 
 test('trimBubbleText shows the new length and the signed change', () => {
-  assert.equal(trimBubbleText(2.5, 3), '2.50 s (−0.50)')
-  assert.equal(trimBubbleText(4, 3), '4.00 s (+1.00)')
+  assert.equal(trimBubbleText(2.5, 3), 'trim ↔ −0:00:00.50')
+  assert.equal(trimBubbleText(15, 3), 'trim ↔ +0:00:12.00')
 })
 
 test('TrimHandle shows its bubble only while dragging and reports pointer down', () => {
@@ -69,7 +69,7 @@ test('TrimHandle shows its bubble only while dragging and reports pointer down',
   act(() => { el.dispatchEvent(new dom.window.Event('pointerdown', { bubbles: true })) })
   assert.equal(down, 1)
   render(h(TrimHandle, { side: 'end', left: 300, dragging: true, bubble: trimBubbleText(2.5, 3), testId: 'trim' }))
-  assert.match(doc.querySelector('.tl-trim-bubble')?.textContent ?? '', /2\.50 s/)
+  assert.match(doc.querySelector('.tl-trim-bubble')?.textContent ?? '', /trim ↔ −0:00:00\.50/)
 })
 
 test('HoverLine renders nothing when left is null', () => {

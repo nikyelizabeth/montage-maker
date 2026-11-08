@@ -27,7 +27,7 @@
   "name": "loop band, In/Out flags and marker pins",
   "pass": true,
   "detail": {
-   "loop": "Loop 5.2-7.3",
+   "loop": "Loop 5.2–7.3",
    "flags": 2,
    "pins": 3
   }
@@ -44,7 +44,7 @@
   "name": "trim bubble while trimming",
   "pass": true,
   "detail": {
-   "tb": "11.00 s (−1.00)"
+   "tb": "trim ↔ −0:00:01.00"
   }
  },
  {

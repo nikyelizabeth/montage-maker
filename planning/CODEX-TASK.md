@@ -1,29 +1,28 @@
 ﻿## STATE (updated 2026-11-08 by claude)
-Last commit: see git log (UX-fidelity-video-gaps)
-Done: CP1 (qa:ui finished, 121 high, follow-up 3444f9fa), CP2, CP3, CP4
-Next action: none; task closed, follow-up queued as 3444f9fa-UX-qa-ui-high-triage.md
-Failing: qa:ui 121 high (app-wide, outside Owns)
-Files in progress (uncommitted): none
+Last commit: see git log (UX-timeline-states-finish partial)
+Done: CP1 drag bubble, CP2 white outline/grips/trim bubble, CP3 loop label (Music)
+Next action: Video/Combined states + side-by-side composite are in queue/3444f9b-UX-timeline-states-video-combined.md.
+Failing: none
+Files in progress (uncommitted): none of this task (other planning files were dirty on entry)
+
+# Task
 
 Status: done
 Model: sonnet
-Id: UX-fidelity-video-gaps
+Id: UX-timeline-states-finish
 Release: 1.6.8
 Lane: A
-Size: medium
-Depends: UX-fidelity-video-evidence
-Owns: src/renderer (Video Studio Advanced only), planning/reports/fidelity/
-Must-not-touch: native/, export pipeline, project data format
+Size: small
+Depends: none
+Owns: shared timeline components in src/renderer/src/ui + mounting in Video TimelineView / Combined; timeline real-mouse harness
+Must-not-touch: timeline/project data model, native/, export
 
-## Goal
-Close the layout gaps listed in planning/reports/UX-fidelity-video.md (checklist) that need only CSS/layout, and finish CP4 of the evidence task.
+## Why
+Manager review 05:03 PT of planning/app/shots/ux-tl-real-*.png vs TimelineElementsV1.png: Music now has marker pins, amber In/Out flags, mint loop band and a trim bubble. Still missing â€” finish in this session, no follow-up file:
 
 ## Checkpoints
-1. Re-run `npm run qa:ui` once in the foreground (the previous run stalled at 169 screenshots on "transition: selection"); diagnose if it stalls again. Done when it finishes with no critical/high.
-2. Light theme: fresh launch with theme Light; confirm whether the timeline canvas and overview strip stay dark; fix if real. Done when video-advanced-light.png shows a light timeline.
-3. Give the timeline pane enough height at 1440x900 that filmstrip/waveform rows are visible (currently only Music/Overlays rows show). Done when new video-advanced.png shows video rows.
-4. Refresh side-by-side + checklist. Done when report updated.
-
-## Manager decisions
-- (Manager 22:31 PT correction) These were not manager decisions: the board shows a Trim tool and the overview strip has a playhead tick (TimelineElementsV1). Format chip may stay read-only. CP3 is covered by 3444c3 â€” skip it if c3 is done.
-- Items marked MISSING for unbuilt features stay MISSING; do not fake them.
+1. Drag bubble: ux-tl-real-dragging.png shows NO bubble. While the playhead head is held, show the bubble above it "BBB | B | TTT Â· m:ss.mmm" (Share Tech Mono, accent pill) and, when snapping, a mint snap line + "snap Â· beat" tag. The harness must shoot with the mouse still down.
+2. Selected clip: WHITE 1.5 px outline (today pink) and visible trim handles (small white grips) on both edges; trim bubble format "trim â†” +0:00:12" (today "11.00 s (-1.00)").
+3. Loop label: "LOOP 5.2â€“7.3" fully readable â€” place it inside the band after the In flag, never clipped/overlapped.
+4. Same states in Video (TimelineView) and Combined; the shared components must render there too (pins from markers, loop/in-out, selected outline/handles, hover line, drag bubble).
+5. Compose planning/reports/fidelity/timeline-elements-side-by-side.png (board left, app states Music/Video/Combined right), tick the Timeline elements gate section, typecheck, full npm test, build, git add -f planning files.
