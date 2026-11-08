@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-08 by Claude)
-Last commit: see git log (UX-combined-shell-transport)
-Done: studio bar transport + counters docked in Combined, shot, gate ticked, typecheck/test/build
-Next action: none, task done
+Last commit: see git log (UX-combined-unified-timeline partial)
+Done: second toolbar + second overview removed in Combined; band height fix
+Next action: follow-up 3444e4a (single ruler, one header style, taller pane)
 Failing: none
 Files in progress (uncommitted): none
 
@@ -9,11 +9,11 @@ Files in progress (uncommitted): none
 
 Status: done
 Model: sonnet
-Id: UX-combined-shell-transport
+Id: UX-combined-unified-timeline
 Release: 1.6.8
 Lane: A
 Size: medium
-Depends: 3444e2-UX-combined-fixture
+Depends: 3444e3-UX-combined-shell-transport
 Owns: Combined Studio components (CombinedWorkspace / combined axis, shared AdvancedView + Arrangement used by Combined) + styles.css
 Must-not-touch: native/ audio callback code, export pipeline, project data format
 
@@ -22,7 +22,7 @@ Manager fidelity review 2026-11-08 01:58 PT of planning/reports/fidelity/combine
 Rules: reuse what Video and Music already built (studio bar, panels, Playhead, OverviewStrip, Meter/Fader, Mirage counter, track headers); tokens only; never remove a feature (uiReachability must pass); no fake data (no backing feature -> hidden, MISSING + task id). Work through all checkpoints in this session; read big files with Grep + offset/limit only. If a follow-up is unavoidable name it <this prefix>a. git add -f planning files.
 
 ## Goal
-Studio bar per Combined.png: logo, Music/Video/Combined tabs (Combined active), project title + saved, then the transport cluster in the bar: to-start, play (pink), record, loop + Mirage counter blocks BAR | BEAT, TIMECODE, TEMPO Â· KEY (Share Tech Mono); right side Focus F, Share preview (only if built), Export video (pink). The preview's own transport row shrinks to aspect chips (16:9 / 9:16 / 1:1) + captions/scopes toggles that exist.
+ONE timeline region instead of video timeline + separate music arrangement: one toolbar, one OVERVIEW filmstrip strip (shared OverviewStrip), a SONG SECTIONS ruler (coloured section chips from markers), one bar ruler (bars from the song tempo), then lanes with the same 200 px header style: video/overlay/title lanes (V3 Titles, V2 B-roll, V1 Main), then music lanes (Song mix, stems/tracks) with waveforms in track colour. Remove the second "TRACKS Â· Height Â· More / Overview / Follow" toolbar and second ruler. Shared Playhead through all lanes. Lyrics / Multicam / Pulse lanes only if those features exist (else MISSING + task id).
 
 ## Finish
 Harness shot 1440x900, recompose planning/reports/fidelity/combined.png (app left, Combined.png right), tick the region in FIDELITY-GATE.md (Combined), typecheck, full npm test, build.

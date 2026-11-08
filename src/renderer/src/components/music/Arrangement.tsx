@@ -361,10 +361,10 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
   }
 
   const showLoop = loop.start !== null && loop.end !== null && loop.end > loop.start
-  return (
-    <div className="arrangement" data-testid="arrangement" tabIndex={0} aria-label="Arrangement" onKeyDown={onKeyDown}>
-      <div className="arr-toolbar">
-        <h3 className="music-section-title">Tracks</h3>
+  // The toolbar controls: a row of their own in the Music Studio; in Combined they sit in the ruler's header corner so the
+  // timeline has one toolbar (the video one) and one overview (the video OverviewStrip).
+  const toolbarControls = (
+    <>
         <span className="arr-height-label">Height</span>
         <div role="group" aria-label="Track height, all tracks">
           {PRESETS.map((p) => (
@@ -412,7 +412,9 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
         <span className="arr-hint">Click the ruler to place the playhead · Shift-drag it for a loop · drag clip edges to trim</span>
         </div>
         </Popover>
-      </div>
+    </>
+  )
+  const overviewRow = (
       <div className="tl-overview-row">
         <Button
           className="tl-overview-toggle"
@@ -446,6 +448,16 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
           />
         )}
       </div>
+  )
+  return (
+    <div className="arrangement" data-testid="arrangement" tabIndex={0} aria-label="Arrangement" onKeyDown={onKeyDown}>
+      {linked ? null : (
+        <div className="arr-toolbar">
+          <h3 className="music-section-title">Tracks</h3>
+          {toolbarControls}
+        </div>
+      )}
+      {linked ? null : overviewRow}
       <div
         ref={scroller}
         className={`arr-scroll${over ? ' dropping' : ''}`}
@@ -483,7 +495,7 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
           )}
           <div className="arr-row arr-ruler-row" style={{ height: RULER_H }}>
             <div className="arr-head arr-head-corner" style={{ width: HEADER_W }}>
-              {m ? barBeatLabel(range.start, m) : ''}
+              {linked ? <div className="arr-corner-tools">{toolbarControls}</div> : m ? barBeatLabel(range.start, m) : ''}
             </div>
             <div className="arr-ruler" ref={rulerRef} data-testid="arr-ruler" role="slider" tabIndex={0} aria-label="Playhead position" aria-valuenow={0} onKeyDown={scrub.onKeyDown} onPointerDown={onRulerDown} onPointerMove={onRulerMove} onPointerLeave={() => setHoverPx(null)} onPointerUp={onRulerUp} style={{ width }}>
               {marks.map((k) => (

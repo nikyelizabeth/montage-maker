@@ -1,4 +1,5 @@
 # Codex work log (reviewed by Claude on return)
+2026-11-08 | UX-combined-unified-timeline | Agent: Claude | see git log | partial | Removed Combined music band's second toolbar/overview (controls in ruler corner), fixed 0 px band; ruler/header unification left to 3444e4a; typecheck ok, npm test 2865 tests 0 fail, build ok.
 2026-11-08 | UX-combined-shell-transport | Agent: Claude | see git log | done | Combined studio bar carries transport buttons and TIMECODE/BAR counters via portal; record/loop/tempo-key hidden (no feature); typecheck, build, npm test 2865/0 fail.
 2026-11-08 | UX-music-colour-and-mixer-polish | Agent: Claude | see git log | done | Per-track waveform tint, mixer chips and one-row header menu, 30 px counters, bottom editor open on Keys; typecheck, build, full npm test 2863/2864 pass 0 fail.
 2026-11-08 | UX-music-bottom-editor-fit | Agent: Claude | see git log | done | Lower panel fills remaining height, velocity lane visible at 1440x900; 14 targeted tests pass, build ok.
