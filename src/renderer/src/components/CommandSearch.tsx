@@ -1,6 +1,6 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { CommandContext } from '../../../shared/commands'
-import { searchCommands } from '../../../shared/commandSearch'
+import { groupOfCategory, groupResults, searchCommands } from '../../../shared/commandSearch'
 import { getBinding, runCommand } from '../store/commands'
 import { platformOf } from '../store/menuItems'
 
@@ -21,15 +21,15 @@ export function CommandSearch({ ctx, onClose }: { ctx: CommandContext; onClose: 
   const listId = useId()
   const listRef = useRef<HTMLUListElement>(null)
   const results = useMemo(
-    () => searchCommands(query, ctx, platformOf(), { labelOf: (id) => getBinding(id)?.label?.() }),
+    () => groupResults(searchCommands(query, ctx, platformOf(), { labelOf: (id) => getBinding(id)?.label?.() })).flatMap((g) => g.items),
     // The context is a fresh object each render; its facts are cheap to recompute only when the query changes or the palette opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [query]
   )
   useEffect(() => setActive(0), [query])
   useEffect(() => {
-    listRef.current?.children[active]?.scrollIntoView?.({ block: 'nearest' })
-  }, [active])
+    listRef.current?.querySelector(`[id="${listId}-${active}"]`)?.scrollIntoView?.({ block: 'nearest' })
+  }, [active, listId])
 
   const run = (i: number): void => {
     const r = results[i]
@@ -75,8 +75,13 @@ export function CommandSearch({ ctx, onClose }: { ctx: CommandContext; onClose: 
         />
         <ul id={listId} ref={listRef} role="listbox" aria-label="Commands" data-testid="command-search-list" style={{ listStyle: 'none', margin: '8px 0 0', padding: 0, maxHeight: '50vh', overflow: 'auto' }}>
           {results.map((r, i) => (
+            <Fragment key={r.id}>
+            {(i === 0 || groupOfCategory(results[i - 1].category) !== groupOfCategory(r.category)) && (
+              <li role="presentation" data-testid="command-search-group" style={{ padding: '6px 8px 2px', fontSize: 11, letterSpacing: 0.8, opacity: 0.6 }}>
+                {groupOfCategory(r.category)}
+              </li>
+            )}
             <li
-              key={r.id}
               id={`${listId}-${i}`}
               role="option"
               aria-selected={i === active}
@@ -104,6 +109,7 @@ export function CommandSearch({ ctx, onClose }: { ctx: CommandContext; onClose: 
                 <kbd key={k}>{k}</kbd>
               ))}
             </li>
+            </Fragment>
           ))}
           {!results.length && <li role="option" aria-selected="false" aria-disabled="true" style={{ padding: '4px 8px', opacity: 0.6 }}>No matching command</li>}
         </ul>
