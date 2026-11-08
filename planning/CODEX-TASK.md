@@ -2,7 +2,9 @@
 Last commit: (see git log) MX-3b cp2 gestures
 Done: cp1 code (draw, test/clipEnvelopeView.test.ts 4/4); cp2 (envelopeEdit.ts pure helpers, ClipWave gestures: Alt+click creates, click line adds, drag moves with grid snap + 0.1 dB, Delete on a focused point removes, double-click removes envelope; one setClipEnvelope per gesture; model refuses locked tracks; test/clipEnvelopeEdit.test.ts 6/6). cp1 screenshot still NOT taken: do it with a new check planning/app/checks/mx3b-envelope.mjs (Alt+click a clip, add a point, screenshot to planning/app/shots/).
 cp3 done (Inspector "Gain envelope" section hidden when none; command id is music.clipEnvelopeClear because ids allow one dot only; runClipEdit('clearEnvelope'); command map, ui fixture, inventory updated; studioNav/commands/uiReachability 34/34).
-Next action: cp1/cp2 harness check planning/app/checks/mx3b-envelope.mjs + screenshot, then cp4 journey proof, cp5 help page.
+cp1/cp2 harness check planning/app/checks/mx3b-envelope.mjs PASSED (pointsAfterAltClick "2", inspector "Gain envelope: 2 points", remove -> none, undo -> "2"); shot planning/app/shots/mx3b-envelope.png.
+cp4 unprotected journey DONE: planning/app/checks/mx3b-journey.mjs (draw, play, save, render sha A, reopen, points "2", render sha B == A, peak 0.1256 vs 0.5 unity, Remove->null, Undo->"2", Redo->null). Protected-profile reopen NOT yet proven (model on daw-carry-3e-protected-comp.mjs); "live" capture does not exist, parity shown as save->reopen->re-render equality.
+Next action: protected reopen variant of the journey (small check), then cp5 help page via npm run help:shot, full npm test + build before last commit.
 Failing: none
 Files in progress (uncommitted): none (pre-existing dirty, not mine: planning/CODEX-LOG.md, planning/app/checks/ux-click-count.mjs, planning/queue/3435h5b-UX-ui-qa-gate-b.md deleted, Testing/)
 
