@@ -5,3 +5,4 @@
 2026-11-08 | UX-music-shell-bar | Agent: claude | see git log | done | Music uses the Video studio bar (Arrange/Mix/Edit page tabs, old row 2 gone); typecheck ok, npm test 2863 pass 0 fail, build ok; music.png recomposed.
 2026-11-08 | UX-fidelity-music-l | Agent: claude | 47bf8a21 | partial | cp1: strip menu opens in-flow and stays inside the window (check ux-music-menu-shot.mjs PASS, music-strip-menu.png); lower tabs already real, Clip Effects/Arrange-Mix-Edit not built; rest in 3444c9dcbaaaaabb-UX-fidelity-music-m.
 2026-11-08 | UX-music-arrangement-tracks | Agent: Claude | 0b7c6def | partial | cp1-3: Tracks header options, section ruler, filled clips, MIDI note bars; shot/fixture/gate in 3444d5a-UX-music-arrangement-tracks-finish.
+2026-11-08 | UX-music-mixer-dock-a | Agent: Claude | see git log | done | Docked mixer Master strip pinned right of strips (CSS order); music-app.png shows it; typecheck, build, 29 tests ok.

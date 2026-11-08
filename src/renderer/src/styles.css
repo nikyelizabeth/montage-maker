@@ -512,7 +512,11 @@ h3:first-child {
 .music-dock > .mixer { flex: 1 1 0; min-height: 0; max-height: none; position: static; border-top: 0; flex-wrap: wrap; align-content: flex-start; overflow: auto; }
 .mixer.docked .mx-view { flex: 1 1 100%; }
 .mixer.docked .mx-strips { flex: 1 1 0; min-width: 0; overflow-x: auto; }
-.mixer.docked .mx-master { margin-left: 0; position: static; }
+.mixer.docked .mx-master { margin-left: 0; position: static; flex: none; order: 2; align-self: stretch; }
+.mixer.docked .mx-view { order: 0; }
+.mixer.docked .mx-strips { order: 1; }
+.mixer.docked .mx-add { order: 3; }
+.mixer.docked .mixer-tools { order: 4; }
 .mixer.docked .mx-add { flex-direction: row; flex: 1 1 100%; }
 .mixer-tools { flex: 1 1 100%; min-width: 0; border-top: 1px solid var(--border); padding-top: 4px; }
 .mixer-tools-sum { cursor: pointer; font-size: var(--font-sm); color: var(--muted); }
