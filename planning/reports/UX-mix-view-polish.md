@@ -1,0 +1,41 @@
+# UX-mix-view-polish (1.6.9)
+
+Agent: Claude
+Result: partial
+Lane: A (develop, montage-maker-dev)
+
+## Done (committed on develop)
+1. **Pan knob** (commit `d751f13d`): `PanKnob` in `src/renderer/src/components/music/Strip.tsx` is now a round knob (ring + arc from 12 o'clock to the value, in the strip colour). It is `role="slider"`: arrows step 0.02 (Shift 10x, Ctrl/Cmd 0.002), Home/End jump to the sides, drag up or right (150 px for full range, Ctrl/Cmd 10x finer), wheel nudges, double-click centres. Pure helpers `panKnobAngle` and `panFromDrag` live in `src/shared/musicUi.ts`. Tests: `test/mixerPanKnob.test.ts`.
+2. **Master strip + meter groove** (commit `9b150b10`): the master strip sits right after the last strip with the same gap (the `margin-left:auto` gap is gone); it is `position: sticky; right: 0`, so it pins to the right only when the strips overflow. It shows an insert chip row from `section.master.inserts` (same `stripChips` as the tracks). An empty meter track is now a subtle dark gradient (`--bg` to `--panel`); the level gradient only shows when there is a level.
+
+Modules touched: `shared/musicUi.ts`, `renderer/components/music/Strip.tsx`, `renderer/components/music/Mixer.tsx`, `renderer/styles.css`, `test/mixerPanKnob.test.ts`. No native, mixer data model or project format changes.
+
+## Checks run (real output)
+- `npm run typecheck`: clean (tsc --noEmit, no errors) after both checkpoints.
+- `node --import ./test/ts-hooks.mjs --test test/mixerPanKnob.test.ts test/musicUi.test.ts`: `ℹ tests 12 / ℹ pass 12 / ℹ fail 0`.
+- `node --import ./test/ts-hooks.mjs --test test/mixerIdentity.test.ts test/mixerFeel.test.ts test/musicFaderTop.test.ts`: `ℹ tests 19 / ℹ pass 19 / ℹ fail 0`.
+- `npm run build`: `✓ built in 634ms` (renderer and main, preload), exit OK. Two existing `INEFFECTIVE_DYNAMIC_IMPORT` warnings in main are unchanged by this task.
+- `npm test` (full, at 9b150b10): `ℹ tests 2952 / ℹ pass 2951 / ℹ fail 0 / ℹ skipped 1`.
+
+## Not done (checkpoint 3 remainder)
+- **Screenshots not taken.** The harness runs through `planning/hw.ps1` via `powershell -File`, which this agent session may not run, and the hardware lock is not mine to bypass. So there are no new `planning/reports/fidelity/music-mix-{mirage,light,hc}-{1440x900,1366x768}.png`, no `music-mix.png` side-by-side, and the MixerV2 comparison was not re-done.
+- **Meter gradient not verified visually.** The code change is in place but no screenshot at a live level exists yet.
+- **Master M/S not built.** The model has no master mute/solo field; the mixer data model must not change for this task. Deferred, not faked.
+- **Master "Out" row not added** (no real data), same as the parent task.
+- Pan knob, master strip and meter groove were not exercised in the running app. The knob's keyboard path is covered by pure-function tests only (the component wiring is typechecked but not driven).
+
+Follow-up: `planning/queue/3554gb-UX-mix-view-polish-shots.md` (the number prefix is my choice; the planner should confirm it sorts where intended). It holds the screenshot remainder, the meter-gradient check and the decision not to build master M/S.
+
+## STATE handover
+`planning/CODEX-TASK.md` has no `## STATE` block and carries uncommitted manager edits (diff +14/-34 vs HEAD), so I did not stage or commit it. Its `Status:` line is still `ready`. The planner or runner should set it to `done` (with this report as `partial`) and decide whether to keep the follow-up.
+
+Last commits: `d751f13d` pan knob, `9b150b10` master strip + meter groove.
+Failing: none. Harness screenshots not run (see above).
+Files in progress (uncommitted): `planning/CODEX-TASK.md` (manager file, not mine), unrelated planning/app and planning/queue deletions from the manager session.
+
+## Deviations
+- CODEX-TASK.md had no `## STATE` block (the prompt asks to read it). Recorded here instead.
+- Harness shots and the fidelity compose need `planning/hw.ps1`; not runnable in this session.
+
+Agent: Claude
+Result: partial
