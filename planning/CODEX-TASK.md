@@ -7,7 +7,7 @@ Next action: follow-up 3444e4c (playhead unification + label style + fidelity re
 Failing: none
 Files in progress (uncommitted): none
 
-Status: ready
+Status: done
 Model: sonnet
 Id: UX-combined-unified-timeline-c
 Release: 1.6.8
