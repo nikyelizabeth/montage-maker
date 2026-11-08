@@ -3440,6 +3440,9 @@ input.narrow {
   padding: 8px 12px 10px;
   background: var(--panel);
   overflow-x: auto;
+  /* Keep room for the timeline's header, a panel row and Music while the drawer is open. */
+  max-height: clamp(96px, 16vh, 150px);
+  overflow-y: auto;
 }
 .mixer-drawer-strip {
   flex: 1 1 160px;

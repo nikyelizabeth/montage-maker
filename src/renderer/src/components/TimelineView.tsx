@@ -124,7 +124,7 @@ const NO_ROWS: number[] = []
 const SCENE_H = 18
 const MUSIC_H = 28
 /** Text band (spec §19): row height, rows shown before it scrolls, bar colour. */
-const TEXT_H = 16
+const TEXT_H = 22
 const TEXT_ROWS = 5
 const TEXT_COLOR = '#e0a030' // design-check-allow: timeline text-bar canvas colour
 /** Overlays band (plan §5.2, B10): rows shown before it scrolls, bar colour (rows are `TEXT_H` high). */
@@ -1012,15 +1012,31 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     const step = tickStepFor(pps)
     c.fillStyle = col.muted
     c.strokeStyle = col.border
-    c.font = '10px system-ui, sans-serif'
+    c.font = '10px ui-monospace, Consolas, system-ui, sans-serif'
+    // Ruler baseline, minor ticks (quarter steps, when they are at least 6 px apart) and tall major ticks with the label beside them.
+    c.beginPath()
+    c.moveTo(LABEL_W, rulerH - 0.5)
+    c.lineTo(g.w, rulerH - 0.5)
+    c.stroke()
+    const minor = step / 4
+    if (minor * pps >= 6) {
+      c.beginPath()
+      for (let t = Math.floor(t0 / minor) * minor; t <= t1 + minor; t += minor) {
+        const x = Math.round(X(t)) + 0.5
+        if (x < LABEL_W - 1) continue
+        c.moveTo(x, rulerH - 3)
+        c.lineTo(x, rulerH)
+      }
+      c.stroke()
+    }
     for (let t = Math.floor(t0 / step) * step; t <= t1 + step; t += step) {
       const x = Math.round(X(t)) + 0.5
       if (x < LABEL_W - 1) continue
       c.beginPath()
-      c.moveTo(x, rulerH - 5)
+      c.moveTo(x, secH + 3)
       c.lineTo(x, rulerH)
       c.stroke()
-      c.fillText(tickLabel(t, step), x + 3, secH + RULER_H / 2 - 1)
+      c.fillText(tickLabel(t, step), x + 4, secH + RULER_H / 2)
     }
     // Section strip: one band per named range marker (Intro / Road / Coast), name inside when it fits.
     if (secH) {
