@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-07 by claude)
-Last commit: (this commit) 1.6.8 DAW: DAW-D13c4 cp1 waveform audition
-Done: cp1 (Audition component in SampleBrowser.tsx, harness codex-sample-browser-audition 7/7, typecheck clean)
-Next action: cp2 convert the 4 raw SampleBrowser controls to shared fields (TextField/SearchField/Select/Checkbox; add optional testId to Select and Checkbox in ui/Fields.tsx and ui/Toggle.tsx) and lower the allowlist entry in test/ui to 0
+Last commit: 580309ef 1.6.8 DAW: DAW-D13c4 cp1 waveform audition (cp2 commit follows)
+Done: cp1 (audition, harness 7/7), cp2 (shared fields in SampleBrowser, allowlist entry removed, qaUi 6/6, loop 7/7, protected 6/7 checks pass)
+Next action: cp3 close: help page docs/help/music/sampler.md (Find loop, Apply loop, key analysis deferred, loop playback not native, audition; screenshot sample-loop-found.png via npm run help:shot), HANDOFF, CHECKLIST, matrix row, then full npm test + npm run build once, final commit, report planning/reports/DAW-D13c4.md, CODEX-LOG line, Status done
 Failing: none
 Files in progress (uncommitted): none
 

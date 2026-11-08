@@ -39,9 +39,10 @@ export function TextField({
 }
 
 /** Search box: type=search, Escape clears. */
-export function SearchField({ label, value, onChange, placeholder }: { label: string; value: string; onChange: (v: string) => void; placeholder?: string }): React.JSX.Element {
+export function SearchField({ label, value, onChange, placeholder, testId }: { label: string; value: string; onChange: (v: string) => void; placeholder?: string; testId?: string }): React.JSX.Element {
   return (
     <input
+      data-testid={testId}
       type="search"
       className="ui-input ui-search"
       aria-label={label}
@@ -68,7 +69,8 @@ export function Select<T extends string>({
   error,
   hint,
   className,
-}: FieldCommon & { value: T; options: { value: T; label: string; disabled?: boolean }[]; onChange: (v: T) => void; disabled?: boolean }): React.JSX.Element {
+  testId,
+}: FieldCommon & { value: T; options: { value: T; label: string; disabled?: boolean }[]; onChange: (v: T) => void; disabled?: boolean; testId?: string }): React.JSX.Element {
   const id = useId()
   const note = error ?? hint
   return (
@@ -78,6 +80,7 @@ export function Select<T extends string>({
       </label>
       <select
         id={id}
+        data-testid={testId}
         className={`ui-input${error ? ' is-error' : ''}`}
         value={value}
         disabled={disabled}

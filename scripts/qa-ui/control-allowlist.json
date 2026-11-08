@@ -78,7 +78,6 @@
   "src/renderer/src/components/music/PianoRoll.tsx": 11,
   "src/renderer/src/components/music/RecordInputs.tsx": 6,
   "src/renderer/src/components/music/RenderMixDialog.tsx": 4,
-  "src/renderer/src/components/music/SampleBrowser.tsx": 4,
   "src/renderer/src/components/music/SamplerEditor.tsx": 7,
   "src/renderer/src/components/music/SampleSlices.tsx": 4,
   "src/renderer/src/components/music/ScalePadPanel.tsx": 19,

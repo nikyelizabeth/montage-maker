@@ -47,12 +47,13 @@ export function Switch({ label, checked, onChange, disabled, error, hint, classN
 }
 
 /** Tick box for choosing items (several can be on). */
-export function Checkbox({ label, checked, onChange, disabled, error, hint, className }: Common): React.JSX.Element {
+export function Checkbox({ label, checked, onChange, disabled, error, hint, className, testId }: Common): React.JSX.Element {
   const id = useId()
   return (
     <span className={`ui-field ${className ?? ''}`.trim()}>
       <input
         id={id}
+        data-testid={testId}
         type="checkbox"
         className={`ui-check${error ? ' is-error' : ''}`}
         checked={checked}

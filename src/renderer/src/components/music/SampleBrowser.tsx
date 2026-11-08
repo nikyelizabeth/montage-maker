@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { mediaUrl } from '../../util'
 import { waveformColumns } from '../../../../shared/music/waveform'
 import { Button } from '../../ui/Button'
+import { SearchField, Select, TextField } from '../../ui/Fields'
+import { Checkbox } from '../../ui/Toggle'
 import { PACK_REFUSAL_TEXT, type PackRefusal } from '../../../../shared/music/packText'
 import { DEFAULT_QUERY, assetTitle, groupAssets, isProtectedPath, queryAssets, type LibraryOp, type LibraryQuery } from '../../../../shared/library'
 import { useLibrary } from '../../store/library'
@@ -164,14 +166,10 @@ export function SampleBrowser({ onLoopFound }: { onLoopFound?: () => void } = {}
     <details className="sample-browser" data-testid="sample-browser" open>
       <summary>Sample library ({samples.length} {samples.length === 1 ? 'sample' : 'samples'})</summary>
       <div className="arr-toolbar">
-        <label>Search <input type="search" value={words} data-testid="sample-search" onChange={(e) => setWords(e.target.value)} /></label>
-        <label>Tag{' '}
-          <select value={tag ?? ''} data-testid="sample-tag-filter" onChange={(e) => setTag(e.target.value || null)}>
-            <option value="">All tags</option>
-            {allTags.map((t) => <option key={t} value={t}>{t}</option>)}
-          </select>
-        </label>
-        <label><input type="checkbox" checked={favorites} data-testid="sample-favorites-filter" onChange={(e) => setFavorites(e.target.checked)} /> Favourites only</label>
+        <SearchField label="Search samples" placeholder="Search" value={words} testId="sample-search" onChange={setWords} />
+        <Select label="Tag" value={tag ?? ''} testId="sample-tag-filter" onChange={(v) => setTag(v || null)}
+          options={[{ value: '', label: 'All tags' }, ...allTags.map((t) => ({ value: t, label: t }))]} />
+        <Checkbox label="Favourites only" checked={favorites} testId="sample-favorites-filter" onChange={setFavorites} />
       </div>
       <PackIndexPanel />
       {notice && <div role="status" className="muted" data-testid="sample-notice">{notice}</div>}
@@ -206,7 +204,7 @@ export function SampleBrowser({ onLoopFound }: { onLoopFound?: () => void } = {}
                     {a.tags.map((t) => (
                       <Button key={t} aria-label={`Remove tag ${t} from ${assetTitle(a)}`} onClick={() => void run({ op: 'removeTags', ids: [a.id], tags: [t] })}>{t} ×</Button>
                     ))}
-                    <input value={draftTags} placeholder="Add tags, comma separated" aria-label="Tags to add" data-testid="sample-tag-input" onChange={(e) => setDraftTags(e.target.value)} />
+                    <TextField label="Tags to add" value={draftTags} placeholder="Add tags, comma separated" data-testid="sample-tag-input" onChange={setDraftTags} />
                     <Button disabled={!draftTags.trim()} onClick={() => { void run({ op: 'addTags', ids: [a.id], tags: draftTags.split(',') }); setDraftTags('') }}>Add tags</Button>
                   </div>
                 )}
