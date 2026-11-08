@@ -7759,6 +7759,14 @@ html[data-chrome='integrated'] .view-head :is(button, input, select, a) {
   .home-menu-hint, .home-avatar-name, .home-search-text { display: none; }
   .home-top-row { gap: 8px; padding: 0 10px; }
 }
+/* 150% scale on a 1366 px window leaves ~911 CSS px: tighter tabs, a shorter search field without the key hint (still opens Ctrl K) */
+@media (max-width: 960px) {
+  .home-tabs { margin-left: 0; gap: 2px; }
+  .home-tabs button { padding: 6px 8px; }
+  .home-search { min-width: 56px; }
+  .home-search kbd { display: none; }
+  .home-top-row { gap: 6px; padding: 0 8px; }
+}
 .hub-recent-thumb { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 6px; background: var(--bg); }
 .hub-recent-item { position: relative; }
 .hub-kind-badge { font-size: var(--font-xs); color: var(--muted); border: 1px solid var(--border); border-radius: 10px; padding: 1px 8px; }
