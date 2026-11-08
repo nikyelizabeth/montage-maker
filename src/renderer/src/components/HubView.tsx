@@ -42,7 +42,7 @@ const SORT_LABEL: Record<RecentSort, string> = { recent: 'Recent', name: 'Name',
 
 const baseName = (f: string): string => f.split(/[\\/]/).pop() ?? f
 const extOf = (f: string): string => baseName(f).split('.').pop()?.toLowerCase() ?? ''
-const stem = (f: string): string => baseName(f).replace(/\.[^.]+$/, '')
+const stem = (f: string): string => baseName(f).replace(/\.montage\.json$/i, '').replace(/\.[^.]+$/, '')
 
 /** Live clock for the status strip (the minute is enough; no timer faster than that). */
 function useNow(): Date {
@@ -213,7 +213,7 @@ export function HubView({ onCommand, recent, covers, onOpenRecent, onRevealRecen
                 <button className="hub-recent-card" data-hub="recent" title={f} onClick={() => onOpenRecent(f)}>
                   {covers[f] ? <img className="hub-recent-thumb" src={covers[f]} alt="" /> : <span className="hub-recent-thumb hub-recent-blank" aria-hidden />}
                   <span className="hub-recent-name">{stem(f)}</span>
-                  <span className="hub-kind-badge">{baseName(f).split('.').pop()?.toUpperCase() ?? ''} project</span>
+                  <span className="hub-kind-badge">{/\.montage\.json$/i.test(f) ? 'Montage' : baseName(f).split('.').pop()?.toUpperCase() ?? ''} project</span>
                 </button>
                 <div className="hub-recent-actions" data-hub="recent-actions">
                   <Button kind="primary" data-hub="recent-open" title={`Open ${stem(f)}`} onClick={() => onOpenRecent(f)}>Open</Button>

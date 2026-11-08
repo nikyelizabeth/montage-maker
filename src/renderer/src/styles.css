@@ -6956,7 +6956,10 @@ html[data-chrome='integrated'] .view-head :is(button, input, select, a) {
 .hub-continue-cover { width: 160px; min-height: 90px; object-fit: cover; border-radius: 8px; flex: none; }
 .hub-continue-strip { background: linear-gradient(135deg, var(--accent), var(--accent-2)); opacity: 0.6; }
 .hub-recent-open { display: none; position: absolute; right: 12px; bottom: 12px; padding: 2px 8px; border-radius: 6px; background: var(--accent); color: var(--bg); font-size: var(--font-sm); }
-.hub-recent-actions { display: none; position: absolute; right: 12px; bottom: 12px; gap: 6px; align-items: center; }
+/* The item is only the positioning frame; the card draws the border (HomeV2: one frame). Actions sit centred on the thumbnail. */
+.hub-recent-item { padding: 0; border: 0; background: none; container-type: inline-size; }
+.hub-recent-actions { display: none; position: absolute; left: 0; right: 0; top: calc(8px + (100cqw - 16px) * 9 / 32 - 14px); justify-content: center; gap: 6px; align-items: center; pointer-events: none; }
+.hub-recent-actions > * { pointer-events: auto; }
 .hub-recent-item:hover .hub-recent-actions, .hub-recent-item:focus-within .hub-recent-actions { display: flex; }
 .hub-recent-more { padding: 2px 8px; border-radius: 6px; background: var(--panel-2); color: var(--text); border: 1px solid var(--border); cursor: pointer; }
 .hub-continue-body { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
