@@ -37,6 +37,7 @@ import * as store from '../store/project'
 import { toggleCollapsed, useCollapsed } from '../store/sceneCollapse'
 import { getTimelineView, patchTimelineView, useTimelineView } from '../store/timelineView'
 import { OverviewStrip } from './OverviewStrip'
+import { Playhead } from '../ui/Playhead'
 import { TIMELINE_EMPTY } from '../../../shared/emptyStates'
 import { EmptyState } from './EmptyState'
 import { clampLabelW, clampRowStep, LABEL_W_MAX, LABEL_W_MIN, ROW_STEP_MAX, ROW_STEP_MIN, stepForHeight } from '../../../shared/timelineView'
@@ -422,6 +423,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   const drag = useRef<Drag | null>(null)
   const pendingScroll = useRef<number | null>(null)
   const playhead = useRef(0)
+  const phHost = useRef<HTMLDivElement>(null)
   const frame = useRef(0)
 
   const showScenes = a.scenes.length > 1
@@ -1245,17 +1247,17 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     if (ovH && ovOpen) drawOverlays(c, g, X, t0, t1, col)
     if (bandH && textOpen) drawTexts(c, g, X, t0, t1, col, hatchTile(col.danger))
 
-    // Playhead
-    const px = X(playhead.current)
-    if (px >= LABEL_W - 1 && px <= g.w + 1) {
-      c.fillStyle = col.danger
-      c.fillRect(Math.round(px) - 1, 0, 2, g.h)
-      c.beginPath()
-      c.moveTo(px - 5, 0)
-      c.lineTo(px + 5, 0)
-      c.lineTo(px, 7)
-      c.fill()
-    }
+    // Playhead: a DOM <Playhead> overlay (ui/Playhead.tsx), positioned here from the same ref.
+    placePlayhead(X(playhead.current), g.w)
+  }
+
+  /** Moves the DOM playhead overlay (no React state per frame); hidden while it is outside the clip area. */
+  const placePlayhead = (px: number, w: number): void => {
+    const host = phHost.current
+    if (!host) return
+    const visible = px >= LABEL_W - 1 && px <= w + 1
+    host.style.display = visible ? '' : 'none'
+    if (visible) host.style.transform = `translateX(${Math.round(px)}px)`
   }
 
   /**
@@ -3710,6 +3712,9 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
           </div>
         )}
         <canvas ref={canvas} className="tl-canvas" aria-hidden />
+        <div ref={phHost} className="tl-ph-host" aria-hidden>
+          <Playhead left={0} testId="timeline-playhead" />
+        </div>
         <div
           ref={scroller}
           className="tl-scroll"
