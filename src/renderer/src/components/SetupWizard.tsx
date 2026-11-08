@@ -485,7 +485,19 @@ export function SetupWizard({ settings, security, onPatch, onClose, onNotice, on
                   <span className="muted small">
                     {' '}
                     {EXPORT_FORMATS.find((f) => f.id === draft.format)?.label}, {draft.fps} fps, {QUALITY_LABELS[draft.quality]}. Exports go to {draft.outputDir}.
-                  </span>
+                  </span>{' '}
+                  <button
+                    className="link small"
+                    title="Opens the export folder and format settings below"
+                    onClick={() => {
+                      const d = document.querySelector<HTMLDetailsElement>('[data-testid="setup-adv-folders"]')
+                      if (d) {
+                        d.open = true
+                        d.scrollIntoView({ block: 'nearest' })
+                      }
+                    }}>
+                    Change
+                  </button>
                 </li>
               ) : null}
               {FLAGS.musicStudio && (makes.includes('music') || makes.includes('combined')) && (

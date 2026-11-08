@@ -6092,6 +6092,14 @@ html:has(.onb-screen) body {
   flex-direction: column;
   gap: 8px;
 }
+/* Onboarding step 5: one row per picked studio, left accent bar. */
+.setup-quick > li {
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: 6px;
+  background: var(--panel);
+}
 .onb-actions {
   flex: none;
   display: flex;
