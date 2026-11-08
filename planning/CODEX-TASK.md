@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-08 by Claude)
 Last commit: see git log (1.6.8 UX: Player queue rows show thumbnails)
 Done: cp2 slice 1 (Browser badge); cp3 slice 1 (Player: full-width scrubber, labelled Position/Duration counter block in the transport row; MediaPlayer.tsx, styles.css .player-counter); cp3 slice 2 (queue rows with shared Thumb, 56x32; audio keeps a note icon)
-Next action: Player remaining per PlayerV5: info panel, speed/A-B/subtitles as pill buttons, then cp4 side-by-side shots (not done: harness shots, Light/HC/scales). Checked 2026-11-08: Browser Downloads and Captures side-panel tabs and the Save to Library button are MISSING, backing feature not built (src/main/browser.ts has no downloads list or captures store; existing side panels are Bookmarks, Media, History, Settings); Documents (cp1) is BLOCKED: no Documents studio exists in src/renderer.
+Next action: Player remaining per PlayerV5: info panel (still an overlay dl.player-info, not a side panel); pill styling for speed/audio/subtitle selects and A-B/Loop done in CSS (slice 3, typecheck ok, no harness shot); then cp4 side-by-side shots (not done: harness shots, Light/HC/scales). Checked 2026-11-08: Browser Downloads and Captures side-panel tabs and the Save to Library button are MISSING, backing feature not built (src/main/browser.ts has no downloads list or captures store; existing side panels are Bookmarks, Media, History, Settings); Documents (cp1) is BLOCKED: no Documents studio exists in src/renderer.
 Failing: none (typecheck ok, browserPrivate 18/18)
 Files in progress (uncommitted): none
 

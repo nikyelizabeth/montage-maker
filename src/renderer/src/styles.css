@@ -7742,6 +7742,8 @@ html[data-chrome='integrated'] .view-head :is(button, input, select, a) {
 .player-counter-label { font-size: 9px; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.7; }
 .player-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .player-controls button, .player-controls select { padding: 3px 8px; }
+.player-controls select { border-radius: 999px; padding: 3px 10px; } /* speed / audio / subtitle pills per PlayerV5 */
+.player-controls button[aria-label="A-B repeat"], .player-controls button[aria-label="Loop"] { border-radius: 999px; }
 .player-controls button.active, .player-controls button[aria-pressed=true] { background: var(--accent-soft); border-color: var(--accent); }
 .player-volume { width: 80px; }
 .player-zoom { min-width: 40px; text-align: center; font-size: var(--font-sm); }
