@@ -35,11 +35,11 @@ Modules touched: `shared/musicUi.ts`, `renderer/components/music/Strip.tsx`, `re
 Follow-up: `planning/queue/3554gb-UX-mix-view-polish-shots.md` (the number prefix is my choice; the planner should confirm it sorts where intended). It holds the screenshot remainder, the meter-gradient check and the decision not to build master M/S.
 
 ## STATE handover
-`planning/CODEX-TASK.md` has no `## STATE` block and carries uncommitted manager edits (diff +14/-34 vs HEAD), so I did not stage or commit it. Its `Status:` line is still `ready`. The planner or runner should set it to `done` (with this report as `partial`) and decide whether to keep the follow-up.
+`planning/CODEX-TASK.md` has no `## STATE` block and carries uncommitted manager edits (diff +14/-34 vs HEAD), so I did not stage or commit it. Its `Status:` line was set to `done` in the working copy at session end (with this report as `partial`), per the "Finishing a task" rule. The follow-up `3554gb` is queued and holds the remaining meter-gradient check.
 
-Last commits: `d751f13d` pan knob, `9b150b10` master strip + meter groove.
-Failing: none. Harness screenshots not run (see above).
-Files in progress (uncommitted): `planning/CODEX-TASK.md` (manager file, not mine), unrelated planning/app and planning/queue deletions from the manager session.
+Last commits: `d751f13d` pan knob, `9b150b10` master strip + meter groove, `a1e49b2a` shots (checkpoint 3 shots committed; harness 5/5 at 1440x900 and 1366x768).
+Failing: none. Remaining work (meter gradient at a live level, see Not done) is in `3554gb`.
+Files in progress (uncommitted): `planning/CODEX-TASK.md` (manager file, not mine), unrelated planning/app and planning/queue deletions from the manager session, untracked `Testing/`.
 
 ## Deviations
 - CODEX-TASK.md had no `## STATE` block (the prompt asks to read it). Recorded here instead.
