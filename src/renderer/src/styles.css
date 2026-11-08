@@ -7435,3 +7435,12 @@ button.mx-value:hover, button.mx-value:focus-visible { border-color: var(--borde
 .kf-key { position: absolute; top: 3px; width: 14px; height: 14px; padding: 0; border: 0; background: none; color: var(--accent); cursor: ew-resize; line-height: 0; }
 .kf-key.selected { color: var(--text); filter: drop-shadow(0 0 3px var(--accent)); }
 .kf-box { position: absolute; border: 1px solid var(--accent); background: var(--accent-soft); pointer-events: none; }
+
+/* UX-fonts-scale-probe: type scale from TypographyV1 (Space Grotesk titles, Inter UI, Share Tech Mono counters) */
+.brand-wordmark { font-family: var(--font-family-display); letter-spacing: var(--wordmark-montage-spacing); gap: 0.4em; }
+.brand-wordmark-montage { font-weight: 700; letter-spacing: var(--wordmark-montage-spacing); }
+.brand-wordmark-mirage { font-weight: 400; letter-spacing: var(--wordmark-mirage-spacing); }
+.login-brand .brand-wordmark-mirage { font-weight: 400; }
+.transport-time, .timecode, .mu-readout, .mx-value-edit, .player-range, .arr-head-corner, .hub-clock-date { font-family: var(--font-family-counter); font-variant-numeric: tabular-nums; }
+.script-line { font-family: var(--font-family-script); }
+.section-label { font-family: var(--font-family-ui); font-size: 10px; /* design-check-allow: intentional non-token size (icon/badge/hero text) */ font-weight: 600; letter-spacing: 0.6px; text-transform: uppercase; }
