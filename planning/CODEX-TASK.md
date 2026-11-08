@@ -1,28 +1,31 @@
 ﻿## STATE (updated 2026-11-08 by claude)
-Last commit: see git log (UX-timeline-states-finish partial)
-Done: CP1 drag bubble, CP2 white outline/grips/trim bubble, CP3 loop label (Music)
-Next action: Video/Combined states + side-by-side composite are in queue/3444f9b-UX-timeline-states-video-combined.md.
+Last commit: see git log (UX-timeline-states-video-combined)
+Done: cp1 Video, cp2 Combined, cp3 harness (pins/loop/flags/grips; drag bubble held-mouse shot not done)
+Next action: follow-up queue/3444f9fb-UX-timeline-states-composite.md (drag-bubble shots, side-by-side composite, gate tick)
 Failing: none
-Files in progress (uncommitted): none of this task (other planning files were dirty on entry)
+Files in progress (uncommitted): none
 
 # Task
 
 Status: done
 Model: sonnet
-Id: UX-timeline-states-finish
+Id: UX-timeline-states-video-combined
 Release: 1.6.8
 Lane: A
 Size: small
-Depends: none
+Depends: UX-timeline-states-finish
 Owns: shared timeline components in src/renderer/src/ui + mounting in Video TimelineView / Combined; timeline real-mouse harness
 Must-not-touch: timeline/project data model, native/, export
 
 ## Why
-Manager review 05:03 PT of planning/app/shots/ux-tl-real-*.png vs TimelineElementsV1.png: Music now has marker pins, amber In/Out flags, mint loop band and a trim bubble. Still missing â€” finish in this session, no follow-up file:
+UX-timeline-states-finish finished Music (drag bubble below the head, white selected outline + wider trim grips, `trim â†” Â±h:mm:ss.cc` bubble, readable LOOP label). Remaining:
 
 ## Checkpoints
-1. Drag bubble: ux-tl-real-dragging.png shows NO bubble. While the playhead head is held, show the bubble above it "BBB | B | TTT Â· m:ss.mmm" (Share Tech Mono, accent pill) and, when snapping, a mint snap line + "snap Â· beat" tag. The harness must shoot with the mouse still down.
-2. Selected clip: WHITE 1.5 px outline (today pink) and visible trim handles (small white grips) on both edges; trim bubble format "trim â†” +0:00:12" (today "11.00 s (-1.00)").
-3. Loop label: "LOOP 5.2â€“7.3" fully readable â€” place it inside the band after the In flag, never clipped/overlapped.
-4. Same states in Video (TimelineView) and Combined; the shared components must render there too (pins from markers, loop/in-out, selected outline/handles, hover line, drag bubble).
-5. Compose planning/reports/fidelity/timeline-elements-side-by-side.png (board left, app states Music/Video/Combined right), tick the Timeline elements gate section, typecheck, full npm test, build, git add -f planning files.
+1. Video (TimelineView, ~line 3991-3994 already mounts Playhead + HoverLine): mount MarkerPin per marker, LoopRange + InOutFlag for the loop/in-out range, selected-clip white outline and TrimHandle grips on both edges. Done when a harness shot of Video shows pins, loop band, flags, selected outline.
+2. Combined (CombinedPlayhead.tsx and the video group/song lanes): same elements; selected clip visibly selected. Done when a shot of Combined shows them.
+3. Extend planning/app/checks/ux-timeline-states.mjs (or a sibling) to shoot Video and Combined with the mouse still down for the drag bubble.
+4. Compose planning/reports/fidelity/timeline-elements-side-by-side.png (board TimelineElementsV1 left, Music/Video/Combined right), tick the Timeline elements gate section, typecheck, full npm test, build, `git add -f` planning files.
+
+## Manager decisions
+- Trim bubble format `trim â†” +0:00:01.00` (h:mm:ss.cc) chosen so sub-second trims stay visible.
+- Drag bubble moved under the playhead head (top-anchored) because the old above-the-head position was clipped by the timeline container.

@@ -3836,6 +3836,9 @@ input.narrow {
   z-index: 3;
   pointer-events: none;
 }
+.tl-states-layer { position: absolute; right: 0; bottom: 0; overflow: hidden; pointer-events: none; z-index: 2; }
+.tl-states-layer.mk-dragging .tl-marker { opacity: 0.25; }
+.tl-states-row { position: absolute; left: 0; right: 0; }
 .tl-scroll {
   position: absolute;
   inset: 0;

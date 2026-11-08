@@ -45,7 +45,8 @@ import { registerCombinedLink, setCombinedPlayheadSeconds, videoSeekedLinked } f
 import { OverviewStrip } from './OverviewStrip'
 import { Playhead } from '../ui/Playhead'
 import { usePlayheadScrub } from '../ui/usePlayheadScrub'
-import { HoverLine } from '../ui/TimelineElements'
+import { HoverLine, InOutFlag, LoopRange, MarkerPin, TrimHandle } from '../ui/TimelineElements'
+import { useMusicLoop, validLoop } from '../store/musicTransport'
 import { Button } from '../ui/Button'
 import { TIMELINE_EMPTY } from '../../../shared/emptyStates'
 import { EmptyState } from './EmptyState'
@@ -398,6 +399,9 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   const [view, setView] = useState({ w: 0, h: 0 })
   /** Horizontal scroll, for the keyframe lane below the canvas (K2). */
   const [scrollX, setScrollX] = useState(0)
+  const [scrollY, setScrollY] = useState(0)
+  const musicLoop = useMusicLoop()
+  const mkLayer = useRef<HTMLDivElement>(null)
   /** Overview strip above the timeline: view preference only (local storage), hideable. */
   const [overviewOn, setOverviewOn] = useState(() => {
     try {
@@ -623,6 +627,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   const onScrolled = (): void => {
     requestDraw()
     setScrollX(scroller.current?.scrollLeft ?? 0)
+    setScrollY(scroller.current?.scrollTop ?? 0)
     if (linkAxis) patchCombinedAxis({ scrollX: scroller.current?.scrollLeft ?? 0 })
     if (!scrollRestored.current) return
     if (scrollTimer.current) clearTimeout(scrollTimer.current)
@@ -1123,6 +1128,8 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     c.beginPath()
     c.rect(LABEL_W, 0, g.w - LABEL_W, headerH)
     c.clip()
+    // The shared <MarkerPin> overlay draws resting markers; the canvas draws range bars and the marker being dragged.
+    mkLayer.current?.classList.toggle('mk-dragging', d?.kind === 'marker' && d.moved === true)
     for (const m of a.markers ?? []) {
       const dragged = d?.kind === 'marker' && d.id === m.id && d.moved
       const mt = dragged ? d.to : m.t
@@ -1135,6 +1142,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
         c.fillRect(x, rulerH - 4, Math.max(2, (me - mt) * pps), 4)
         c.globalAlpha = 1
       }
+      if (!dragged) continue
       c.beginPath()
       c.moveTo(x - 4, rulerH - 9)
       c.lineTo(x + 4, rulerH - 9)
@@ -3989,6 +3997,39 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
         )}
         <canvas ref={canvas} className="tl-canvas" aria-hidden />
         <div ref={hoverHost} className="tl-ph-host" style={{ display: 'none' }} aria-hidden><HoverLine left={0} testId="timeline-hover" /></div>
+        {(() => {
+          // Shared timeline elements (board TimelineElementsV1) over the canvas: marker pins, the music loop band + In/Out flags, trim grips on the selected clip. Never intercepts the pointer.
+          const px = (t: number): number => t * pps - scrollX
+          const sr = (project.music as { sampleRate?: number } | undefined)?.sampleRate ?? 48000
+          const loopOn = validLoop(musicLoop)
+          const sel = selection.keys
+          const selected: Array<{ key: string; x0: number; x1: number; y: number }> = []
+          if (editable && sel.size > 0) {
+            rowList.forEach((r, p) => {
+              for (const b of model.rows[r]) if (b.ref !== null && sel.has(b.key)) selected.push({ key: b.key, x0: b.x0, x1: b.x1, y: headerH + p * rowH - scrollY })
+            })
+          }
+          return (
+            <div ref={mkLayer} className="tl-states-layer" style={{ left: LABEL_W, top: secH }} data-testid="timeline-states-layer" aria-hidden={false}>
+              {(a.markers ?? []).map((m) => (
+                <MarkerPin key={m.id} testId="timeline-marker-pin" left={px(m.t)} color={m.color} label={pps > 40 ? m.name : undefined} />
+              ))}
+              {loopOn && (
+                <>
+                  <LoopRange testId="timeline-loop" enabled={musicLoop.enabled} left={px(musicLoop.start! / sr)} width={(musicLoop.end! - musicLoop.start!) / sr * pps} />
+                  <InOutFlag kind="in" testId="timeline-flag-in" left={px(musicLoop.start! / sr)} />
+                  <InOutFlag kind="out" testId="timeline-flag-out" left={px(musicLoop.end! / sr)} />
+                </>
+              )}
+              {selected.slice(0, 40).map((s) => (
+                <div key={s.key} className="tl-states-row" style={{ top: s.y + 2 - secH, height: rowH - 4 }}>
+                  <TrimHandle testId="timeline-trim-start" side="start" left={px(s.x0)} />
+                  <TrimHandle testId="timeline-trim-end" side="end" left={px(s.x1)} />
+                </div>
+              ))}
+            </div>
+          )
+        })()}
         {!linkAxis && (
           <div ref={phHost} className="tl-ph-host" aria-hidden>
             <Playhead left={0} testId="timeline-playhead" dragging={scrub.dragging} bubble={scrub.bubble} snapTag={scrub.snapTag} onScrubStart={scrub.onScrubStart} />
