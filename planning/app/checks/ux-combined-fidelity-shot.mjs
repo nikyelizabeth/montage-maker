@@ -42,6 +42,8 @@ try {
   log('combined layout', !!res.switched && !!res.music, res)
   const takes = await app.ev(`return { takePanel: !!document.querySelector('[data-testid="take-lanes"]'), markers: document.querySelectorAll('[data-testid^="marker"], .marker, .arr-marker').length, tracks: [...document.querySelectorAll('[data-testid="arr-track-select"]')].map((x) => x.textContent.trim()) }`)
   log('take panel hidden without selection, music tracks present', takes.takePanel === false && takes.tracks.length >= 4, takes)
+  const rul = await app.ev(`return { arrRulers: document.querySelectorAll('[data-testid="arr-ruler"]').length, videoRulerDom: document.querySelectorAll('.combined-video [data-testid="tl-ruler"], .combined-video .tl-ruler').length }`)
+  log('one ruler in Combined', rul.arrRulers === 1 && rul.videoRulerDom === 0, rul)
   const f = path.join(dir, 'combined-fixture-app.png')
   await app.shot(f)
   log('shot combined-fixture-app.png', existsSync(f))

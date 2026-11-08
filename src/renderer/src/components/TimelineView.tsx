@@ -473,8 +473,9 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   // Backgrounds group: header, then a row per layer (open) or one summary strip (folded).
   // Section strip (named range markers) above the time ruler; the ruler grows by its height only when sections exist.
   const sections = useMemo(() => sectionBands(a.markers, a.duration), [a.markers, a.duration])
-  const secH = sections.length ? SECTION_H : 0
-  const rulerH = RULER_H + secH
+  // Combined Studio (linkAxis): the bar ruler and SONG SECTIONS row of the music band below are the only ruler, so none is drawn here.
+  const secH = sections.length && !linkAxis ? SECTION_H : 0
+  const rulerH = linkAxis ? 0 : RULER_H + secH
   const bgHdrY = rulerH + (showScenes ? SCENE_H : 0)
   // An empty Backgrounds group is not drawn either; "+ Add track" offers a layer instead.
   const emptyBg = bgList.length === 0 && a.scenes.every((s) => layerList(s.effects?.background).length === 0)
@@ -1060,12 +1061,14 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     c.strokeStyle = col.border
     c.font = '10px ui-monospace, Consolas, system-ui, sans-serif'
     // Ruler baseline, minor ticks (quarter steps, when they are at least 6 px apart) and tall major ticks with the label beside them.
-    c.beginPath()
-    c.moveTo(LABEL_W, rulerH - 0.5)
-    c.lineTo(g.w, rulerH - 0.5)
-    c.stroke()
+    if (rulerH > 0) {
+      c.beginPath()
+      c.moveTo(LABEL_W, rulerH - 0.5)
+      c.lineTo(g.w, rulerH - 0.5)
+      c.stroke()
+    }
     const minor = step / 4
-    if (minor * pps >= 6) {
+    if (rulerH > 0 && minor * pps >= 6) {
       c.beginPath()
       for (let t = Math.floor(t0 / minor) * minor; t <= t1 + minor; t += minor) {
         const x = Math.round(X(t)) + 0.5
@@ -1075,7 +1078,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       }
       c.stroke()
     }
-    for (let t = Math.floor(t0 / step) * step; t <= t1 + step; t += step) {
+    for (let t = Math.floor(t0 / step) * step; rulerH > 0 && t <= t1 + step; t += step) {
       const x = Math.round(X(t)) + 0.5
       if (x < LABEL_W - 1) continue
       c.beginPath()

@@ -1,22 +1,31 @@
-﻿# Task
+﻿## STATE (updated 2026-11-08 by Claude)
+Last commit: see git log (checkpoint 1 commit)
+Done: checkpoint 1 (video canvas ruler hidden in Combined via linkAxis; harness 'one ruler in Combined' PASS)
+Next action: checkpoint 2 (video lane headers to the 200 px music header style, one playhead), then 3 (height, Takes header), then 4 (recompose, FIDELITY-GATE, full npm test + build)
+Failing: none
+Files in progress (uncommitted): none
 
-Status: done
+# Task
+
+Status: ready
 Model: sonnet
-Id: UX-combined-fixture-real
+Id: UX-combined-unified-timeline-b
 Release: 1.6.8
 Lane: A
-Size: small
-Depends: none
-Owns: planning/app/checks/ux-combined-fidelity-shot.mjs + its fixture builder, the Combined comp-takes panel CSS/placement
-Must-not-touch: project data format, native/, export
+Size: medium
+Depends: UX-combined-unified-timeline
+Owns: Combined Studio timeline (TimelineView combined mode, Arrangement linked mode, CombinedMusicLanes, App.tsx combined-timeline block) + styles.css
+Must-not-touch: native/ audio callback code, export pipeline, project data format
 
 ## Why
-Manager review 02:17 PT of planning/reports/fidelity/combined-fixture-app.png: 3444e2 reused the Video demo ("no source change"): no song, no stems, no section markers, so the unified timeline can't be compared to Combined.png. Also an unstyled "Guitar takes Â· Take 1 ... Use / Clear comp" list with raw bullets renders across the screen under the timeline.
+UX-combined-unified-timeline removed the music band's second toolbar and second overview (controls now sit in the ruler header corner; the video OverviewStrip is the only overview) and fixed the band collapsing to 0 px when take lanes exist. Still FAIL vs CombinedV5.png / CombinedV3.png:
 
-## Checkpoints
-1. Fixture per 3444e2's spec: 6-8 video clips with generated thumbnails, a song audio file + 3-4 music tracks/stems (Vox, Drums, Bass), section markers Intro / Verse 1 / Chorus 1 / Verse 2 / Chorus 2 at bar positions, a title clip, captions if supported, tempo 96 BPM A minor. Build it with the existing project/fixture helpers (no format change).
-2. The comp-takes list ("<track> takes / Take N / Use / Clear comp") must use the shared panel + Button styling and live inside the Music lower panel / inspector, never as raw page content under the timeline. Hide it in Combined unless a take lane is selected.
-3. Re-shoot, recompose planning/reports/fidelity/combined.png, typecheck, full npm test, build, git add -f planning files.
+## Checkpoints (each: commit, harness shot 1440x900 of combined-fixture-app.png)
+1. One ruler: in Combined hide the video timeline's time ruler; the bar ruler (arr-ruler) + SONG SECTIONS row sit directly under the shared overview. Done when the harness DOM check finds exactly one `[data-testid="arr-ruler"]` and no video ruler inside `.combined-video`.
+2. One lane stack: video/overlay/text lanes (V3 Titles, V2 B-roll, V1 Main) use the same 200 px header style as music lanes; Playhead is one element spanning both groups. Done when header widths match in the DOM check.
+3. Height: Combined lets the timeline pane grow (the song lanes are 164 px tall at 1440x900); take lanes panel moves under a collapsible "Takes" header instead of below the scroll.
+4. Recompose reports/fidelity/combined.png, tick the region in FIDELITY-GATE.md, typecheck, full npm test, build.
 
-## Target change (owner 2026-11-08 02:20 PT)
-Combined is now built to planning/designs/concept/CombinedV5.png (not Combined v2). Same layout plus: studio picker, Share, bottom status line, timeline hint chips, suggested-cut popover (only where features exist). Compare against CombinedV5.png.
+## Manager decisions already made
+- Controls from the second toolbar stay reachable (ruler corner), never removed.
+- Lyrics / Multicam / Pulse lanes stay hidden (MISSING; no backing feature).
