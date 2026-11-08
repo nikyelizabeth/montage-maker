@@ -1,4 +1,5 @@
 # Codex work log (reviewed by Claude on return)
+2026-11-07 | UX-fidelity-music-b | Agent: claude | f72b6d92 | partial | Transport master meter bridge (real outputPeak, hold, dB); loudness readout MISSING (no engine LUFS), overview strip + cp2-5 remain; typecheck ok, typographyScale+uiReachability 7/7. Task stays ready.
 2026-11-07 | UX-video-timeline-tracks-d | Agent: claude | ec120263 | Result: done | Mixer drawer room from preview + capped, Text/Overlay rows 22 px, ruler restyle; typecheck ok, npm test 2858/2859 pass 0 fail, build ok. Report planning/reports/UX-video-timeline-tracks-d.md.
 2026-11-07 | UX-fidelity-music | Agent: claude | c25e250a | Result: partial | CP1 Mirage counter (BARS|BEATS, TIME, BPM) in Music transport; rest queued as 3444f9a. typecheck ok, typographyScale+uiReachability 7/7. No screenshot/full test/build. Report planning/reports/UX-fidelity-music.md.
 2026-11-07 | UX-video-timeline-tracks | Agent: claude | b41bc27b | Result: partial | CP1 track headers (150 px, sub-label, M/S); CP2-5 queued as 3444f9c. typecheck ok, timelineView+uiReachability 14/14. No screenshot/full test/build. Report planning/reports/UX-video-timeline-tracks.md.
