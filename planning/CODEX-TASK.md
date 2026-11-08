@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-07 by Claude)
-Last commit: (this commit) 1.6.8 UX: Home CP2b partial (continue section strip, gradient blank thumbs)
-Done: CP1 (top bar); CP2a (sort + Favourites filter); CP2b partial (section strip on Continue, gradient placeholder thumbs; kind badges + hover Open already present). typecheck + uiReachability 4/4.
-Next action: finish CP2b: real thumbnails from fixture media for recents without covers, hover "more" menu (Duplicate needs a command: none exists yet); then CP3 right sidebar (Jobs, Templates, What's new, Library + watermark), CP4 evidence (side-by-side PNG, Light/High contrast/sizes, report, full npm test + build).
+Last commit: (this commit) 1.6.8 UX: Home CP3 right sidebar (Jobs, Templates note, What's new, Library, watermark)
+Done: CP1 (top bar); CP2a (sort + Favourites filter); CP2b partial (section strip on Continue, gradient placeholder thumbs; kind badges + hover Open already present); CP3 (sidebar; Templates shows "not built yet" note, no backing feature). typecheck + uiReachability 4/4.
+Next action: finish CP2b: real thumbnails from fixture media for recents without covers, hover "more" menu (Duplicate needs a command: none exists yet); then CP4 evidence (side-by-side PNG to reports/fidelity/home.png, Light/High contrast/sizes, report, full npm test + build).
 Failing: none (typecheck clean; uiReachability pass)
 Files in progress (uncommitted): none of mine (pre-existing dirty planning files untouched)
 

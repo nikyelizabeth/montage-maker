@@ -111,6 +111,7 @@ export function HubView({ onCommand, recent, covers, onOpenRecent, continueName,
   const clock = now.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hour12: false })
   return (
     <main className="hub-view" aria-label="Home">
+      <div className="hub-main">
       <header className="hub-head">
         <div>
           <h1 className="hub-title">{userName ? `${greeting}, ${userName}` : greeting}</h1>
@@ -236,6 +237,35 @@ export function HubView({ onCommand, recent, covers, onOpenRecent, continueName,
           ))}
         </div>
       </section>
+      </div>
+      <aside className="hub-side" aria-label="Home sidebar" data-hub="sidebar">
+        <section className="hub-side-card" aria-label="Jobs">
+          <h2>Jobs</h2>
+          <p className="muted small">{running + waiting > 0 ? `${running} running${waiting > 0 ? `, ${waiting} waiting` : ''}` : 'No background jobs'}</p>
+          <Button data-hub="side-jobs" title="Go to the Jobs workspace" onClick={() => onCommand('workspace.jobs')}>
+            Open Jobs
+          </Button>
+        </section>
+        <section className="hub-side-card" aria-label="Templates">
+          <h2>Templates</h2>
+          <p className="muted small">Project templates are not built yet (planned). Start from a studio under Create.</p>
+        </section>
+        <section className="hub-side-card" aria-label="What's new">
+          <h2>What's new</h2>
+          <p className="muted small">See this version and check for updates.</p>
+          <Button data-hub="side-whatsnew" title="About this version" onClick={() => onCommand('help.about')}>
+            About this version
+          </Button>
+        </section>
+        <section className="hub-side-card" aria-label="Library">
+          <h2>Library</h2>
+          <p className="muted small">Your imported media and assets.</p>
+          <Button data-hub="side-library" title="Open the Library workspace" onClick={() => onCommand('workspace.library')}>
+            Open Library
+          </Button>
+        </section>
+        <span className="hub-watermark" aria-hidden>MONTAGE MIRAGE</span>
+      </aside>
     </main>
   )
 }
