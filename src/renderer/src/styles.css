@@ -115,7 +115,7 @@
 }
 /* Accent colours, dark theme (the default theme). Purple is the base :root value. */
 /* Fixed brand gradient (LogoOptical): same in every theme, so not a theme token. */
-.brand-wordmark { --brand-a: #ff4f9a; --brand-b: #9b7bff; } /* design-check-allow: brand gradient */
+.brand-wordmark, .login-screen { --brand-a: #ff4f9a; --brand-b: #9b7bff; } /* design-check-allow: brand gradient */
 :root[data-accent='mirage'] { --accent: #ff4f9a; --accent-2: #ff8fc0; --accent-fg: #10131a; } /* design-check-allow: theme palette definition */
 :root[data-accent='blue'] { --accent: #3b82f6; --accent-2: #7db0ff; --accent-fg: #10131a; } /* design-check-allow: theme palette definition */
 :root[data-accent='teal'] { --accent: #14b8a6; --accent-2: #5eead4; --accent-fg: #06201d; } /* design-check-allow: theme palette definition */
@@ -1902,6 +1902,10 @@ button.login-profile {
   color: var(--muted);
   font-size: var(--font-sm);
 }
+/* The avatar keeps its per-profile colour (inline); this overlay turns it into a diagonal two-tone gradient toward the accent. */
+.login-profile .profile-avatar {
+  background-image: linear-gradient(135deg, transparent 20%, color-mix(in srgb, var(--accent-2) 70%, transparent));
+}
 .lock-box.login-card {
   position: relative;
   width: 420px;
@@ -1942,7 +1946,7 @@ button.login-profile {
   width: 100%;
   padding: 12px;
   font-weight: 700;
-  background: linear-gradient(90deg, var(--brand-a, var(--accent)), var(--brand-b, var(--accent-2)));
+  background: linear-gradient(90deg, var(--brand-a), var(--brand-b));
   border-color: transparent;
   color: var(--accent-fg);
 }

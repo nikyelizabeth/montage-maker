@@ -59,6 +59,9 @@ function UnlockScreen({ state, name, onHome }: ScreenProps): React.JSX.Element {
   const [choosing, setChoosing] = useState(false)
   const key = methods.join(',')
   const [tiles, setTiles] = useState<{ self: string | null; list: ChooserTile[] }>({ self: null, list: [] })
+  // The card title uses the same name as the selected tile (the registry name), not the settings name.
+  const selfId = tiles.self ?? 'me'
+  const title = tiles.list.find((t) => t.id === selfId)?.displayName ?? name
   useEffect(() => {
     let live = true
     // The own tile alone is the fallback when the list cannot be read.
@@ -102,7 +105,7 @@ function UnlockScreen({ state, name, onHome }: ScreenProps): React.JSX.Element {
       <div className="lock-box login-card" data-unlock-method={choosing ? 'choose' : (method ?? 'none')}>
         <div className="login-card-head">
           <span className="login-card-title">
-            <span aria-hidden="true" className="login-lock-icon">🔒</span> Unlock {name}
+            <span aria-hidden="true" className="login-lock-icon">🔒</span> Unlock {title}
           </span>
           <span className="login-card-kind">{state.mode === 'off' ? 'Open profile' : 'Protected profile'}</span>
         </div>
