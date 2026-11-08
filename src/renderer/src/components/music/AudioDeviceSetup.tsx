@@ -4,15 +4,20 @@ import {
   BACKEND_LABEL,
   CLOSED_STATE,
   DEFAULT_BUFFER_FRAMES,
+  DEFAULT_RECORDING_PRESET,
   DEFAULT_SAMPLE_RATE,
   PLANNED_FEATURES,
   PLATFORM_TABLE,
   SAMPLE_RATES,
   bufferNote,
   selectableBuffers,
+  recordingPresetBuffers,
+  nearestBuffer,
+  normalizeRecordingPreset,
   isBackendId,
   latencyLabel,
   normalizeDevicePrefs,
+  type RecordingPreset,
   parseDeviceState,
   type BackendId,
   type BackendInfo,
@@ -59,6 +64,26 @@ export function AudioDeviceSetup(p: { testHooks?: boolean }): React.JSX.Element 
   const [diag, setDiag] = useState('')
   const [copied, setCopied] = useState(false)
   const seq = useRef(0)
+  const [recPreset, setRecPreset] = useState<RecordingPreset>({ ...DEFAULT_RECORDING_PRESET })
+
+  useEffect(() => {
+    let alive = true
+    void window.api.audio.recPresetGet().then((v) => {
+      const r = asReply(v)
+      if (alive && r.ok !== false) setRecPreset(normalizeRecordingPreset(r['preset']))
+    })
+    return () => {
+      alive = false
+    }
+  }, [])
+  const saveRecPreset = (next: RecordingPreset): void => {
+    setRecPreset(next)
+    void window.api.audio.recPresetSet(next).then((v) => {
+      const r = asReply(v)
+      if (r.ok === false) setError(String(r.error ?? 'Could not save the recording buffer setting.'))
+      else setRecPreset(normalizeRecordingPreset(r['preset']))
+    })
+  }
 
   const fetchList = useCallback(async (b: BackendId, refresh: boolean): Promise<DeviceList | null> => {
     const r = asReply(await window.api.audio.devices(b, refresh))
@@ -226,6 +251,10 @@ export function AudioDeviceSetup(p: { testHooks?: boolean }): React.JSX.Element 
   const rates = out && out.sampleRates.length ? SAMPLE_RATES.filter((r) => out.sampleRates.includes(r)) : SAMPLE_RATES
   const buffers = selectableBuffers(out?.bufferSizes)
   const bufferWarn = bufferNote(bufferFrames, sampleRate)
+  const presetBuffers = recordingPresetBuffers(out?.bufferSizes)
+  // A saved size this device lacks is shown as the nearest supported one (main applies the same fallback when it switches).
+  const presetFrames = presetBuffers.includes(recPreset.frames) ? recPreset.frames : nearestBuffer(presetBuffers, recPreset.frames)
+  const presetWarn = bufferNote(presetFrames, sampleRate)
   const open = state.state === 'open'
   const statusText =
     state.state === 'open'
@@ -281,6 +310,20 @@ export function AudioDeviceSetup(p: { testHooks?: boolean }): React.JSX.Element 
         </label>
       </div>
       {bufferWarn && <p className="mu-audio-warn" role="note" data-testid="audio-buffer-note">{bufferWarn}</p>}
+
+      <div className="mu-audio-grid" data-testid="audio-rec-preset">
+        <label>
+          <input type="checkbox" checked={recPreset.enabled} onChange={(e) => saveRecPreset({ ...recPreset, enabled: e.target.checked })} />
+          {' '}Use low-latency buffer while recording
+        </label>
+        <label>Recording buffer
+          <select value={presetFrames} onChange={(e) => saveRecPreset({ ...recPreset, frames: Number(e.target.value) })} disabled={!recPreset.enabled}>
+            {presetBuffers.map((b) => <option key={b} value={b}>{b} frames</option>)}
+          </select>
+        </label>
+      </div>
+      <p className="mu-note">While a track is armed or monitoring (never during a take) the device switches to this size, then returns to the normal size after recording.</p>
+      {presetWarn && <p className="mu-audio-warn" role="note" data-testid="audio-rec-preset-note">{presetWarn}</p>}
 
       <dl className="mu-audio-facts">
         <dt>Actual buffer</dt>
