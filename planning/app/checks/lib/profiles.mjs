@@ -104,6 +104,7 @@ export async function startFamily(opts = {}) {
       mkdirSync(path.dirname(file), { recursive: true })
       await c.send('Emulation.setFocusEmulationEnabled', { enabled: true })
       await c.send('Page.bringToFront')
+      await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: -1, y: -1, button: 'none', buttons: 0 })
       await wait(500)
       const s = await c.send('Page.captureScreenshot', { format: 'png', fromSurface: true })
       writeFileSync(file, Buffer.from(s.result.data, 'base64'))

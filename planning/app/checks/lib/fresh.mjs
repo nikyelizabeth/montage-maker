@@ -138,6 +138,7 @@ export async function startFresh(opts = {}) {
       mkdirSync(path.dirname(file), { recursive: true })
       await send('Emulation.setFocusEmulationEnabled', { enabled: true })
       await send('Page.bringToFront')
+      await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: -1, y: -1, button: 'none', buttons: 0 })
       await wait(500)
       const s = await send('Page.captureScreenshot', { format: 'png', fromSurface: true })
       writeFileSync(file, Buffer.from(s.result.data, 'base64'))
@@ -155,6 +156,8 @@ export async function startFresh(opts = {}) {
       await send('Page.enable')
       await send('Emulation.setFocusEmulationEnabled', { enabled: true })
       await send('Page.bringToFront')
+      // The real OS cursor may rest over the window (hover): park a synthetic pointer outside the content first.
+      await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: -1, y: -1, button: 'none', buttons: 0 })
       await wait(500)
       const s = await send('Page.captureScreenshot', { format: 'png', fromSurface: true })
       writeFileSync(file, Buffer.from(s.result.data, 'base64'))
