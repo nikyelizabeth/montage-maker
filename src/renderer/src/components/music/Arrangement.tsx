@@ -67,8 +67,15 @@ function Playhead({ sr, pps, scrub }: { sr: number; pps: number; scrub: Playhead
 }
 
 /** Whole-edit overview above the arrangement; its own component so only it re-renders with the 60 Hz playhead. */
-function ArrangementOverview({ section, sr, pps, scrollPx, viewW, endSample, onScrollTo }: { section: MusicSection; sr: number; pps: number; scrollPx: number; viewW: number; endSample: number; onScrollTo: (px: number) => void }): React.JSX.Element {
+function ArrangementOverview({ section, sr, pps, scrollPx, viewW, endSample, onScrollTo, onZoom }: { section: MusicSection; sr: number; pps: number; scrollPx: number; viewW: number; endSample: number; onScrollTo: (px: number) => void; onZoom: (dir: 'in' | 'out') => void }): React.JSX.Element {
   const pos = useMusicPlayhead()
+  const [follow, setFollow] = useState(false)
+  // Follow: when the playhead leaves the visible range, bring it back to a quarter of the way in.
+  useEffect(() => {
+    if (!follow) return
+    const x = (pos / sr) * pps
+    if (x < scrollPx || x > scrollPx + viewW) onScrollTo(Math.max(0, x - viewW / 4))
+  }, [follow, pos, sr, pps, scrollPx, viewW]) // eslint-disable-line react-hooks/exhaustive-deps
   const blocks = useMemo(
     () => section.tracks.flatMap((t, row) => (t.clips ?? []).map((c) => ({ start: c.start / sr, end: (c.start + c.length) / sr, row }))),
     [section.tracks, sr]
@@ -83,6 +90,9 @@ function ArrangementOverview({ section, sr, pps, scrollPx, viewW, endSample, onS
       playheadSec={pos / sr}
       onScrollTo={(sec) => onScrollTo(sec * pps)}
       label="Whole arrangement overview"
+      follow={follow}
+      onFollowChange={setFollow}
+      onZoom={onZoom}
     />
   )
 }
@@ -386,6 +396,7 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
             onScrollTo={(px) => {
               if (scroller.current) scroller.current.scrollLeft = Math.max(0, px)
             }}
+            onZoom={(dir) => zoomBy(dir === 'in' ? 1.25 : 0.8)}
           />
         )}
       </div>

@@ -3722,6 +3722,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
             scrollSec={scrollX / pps}
             viewSec={Math.max(0, view.w - LABEL_W) / pps}
             playheadSec={playhead.current}
+            onZoom={(dir) => zoomTo(pps * (dir === 'in' ? 1.25 : 0.8), (view.w + LABEL_W) / 2)}
             onScrollTo={(sec) => {
               if (scroller.current) scroller.current.scrollLeft = Math.max(0, sec * pps)
             }}
