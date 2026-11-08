@@ -7996,3 +7996,15 @@ button.mx-value:hover, button.mx-value:focus-visible { border-color: var(--borde
 .arr-bar-tools { overflow: visible; gap: 8px; }
 .arr-bar-tools .arr-height-label { display: inline; color: var(--muted); font-size: 11px; margin-right: 4px; }
 .arr-bar-tools [role="group"] { display: flex; align-items: center; gap: 2px; }
+/* Combined one-axis (UX-combined-one-axis): ONE ruler stack (overview -> SECTIONS -> bar ruler) above all lanes; the music rows draw into the video pane's slot. */
+.combined-ruler-slot { flex: none; }
+.combined-ruler { display: block; }
+.combined-ruler .arr-row { background: var(--panel, var(--bg)); }
+.combined-ruler-clip { flex: 1 1 0; min-width: 0; overflow: hidden; position: relative; }
+.arr-hover-time { position: absolute; top: 1px; z-index: 5; padding: 0 4px; border-radius: 3px; background: var(--panel-2, var(--panel)); color: var(--fg); font-size: var(--font-xs); font-variant-numeric: tabular-nums; pointer-events: none; }
+/* One header style for every Combined lane: colour band, name, sub-line, M / S (dB lives in the mixer drawer, height in the Height S/M/L control). */
+.arrangement[data-linked='true'] .arr-head .arr-track-name { flex: 1 0 100%; display: flex; flex-direction: column; align-items: flex-start; line-height: 1.15; }
+.arrangement[data-linked='true'] .arr-head .arr-track-type { margin-left: 0; font-size: var(--font-xs); }
+.arrangement[data-linked='true'] .arr-head .arr-track-db,
+.arrangement[data-linked='true'] .arr-head [data-testid='arr-track-height'] { display: none; }
+.arrangement[data-linked='true'] .music-lane[data-compact='true'] .arr-track-type { display: none; }

@@ -14,7 +14,8 @@ const COMBINED_WANT_HEIGHT = 560
  */
 export function CombinedMusicLanes({ music, onWantHeight }: { music: unknown; onWantHeight?: (px: number) => void }): React.JSX.Element {
   // The two bands need room: ask the timeline pane for it once when Combined opens (never shrinks a taller pane).
-  useEffect(() => onWantHeight?.(COMBINED_WANT_HEIGHT), []) // eslint-disable-line react-hooks/exhaustive-deps
+  // Capped at half the window so the preview keeps >= 30% of it; the lanes scroll instead.
+  useEffect(() => onWantHeight?.(Math.min(COMBINED_WANT_HEIGHT, Math.round(window.innerHeight * 0.5))), []) // eslint-disable-line react-hooks/exhaustive-deps
   const read = readMusic(music)
   const section = read.status === 'ok' ? read.section : null
   return (

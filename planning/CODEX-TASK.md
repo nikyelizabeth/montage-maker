@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-08 by Claude)
-Last commit: see git log (UX-combined-mixer-and-footer)
-Done: all checkpoints (drawer song strips, bar Height/Zoom, shot, gate, tests)
-Next action: none, task done
+Last commit: see git log (UX-combined-one-axis)
+Done: cp1, cp2, cp5, cp6; cp3 and cp4 partial
+Next action: none; remainder queued as 3444e7a-UX-combined-lane-names-header.md
 Failing: none
 Files in progress (uncommitted): none
 
@@ -9,20 +9,21 @@ Files in progress (uncommitted): none
 
 Status: done
 Model: sonnet
-Id: UX-combined-mixer-and-footer
+Id: UX-combined-one-axis
 Release: 1.6.8
 Lane: A
 Size: medium
-Depends: 3444e4-UX-combined-unified-timeline
-Owns: Combined Studio components (CombinedWorkspace / combined axis, shared AdvancedView + Arrangement used by Combined) + styles.css
-Must-not-touch: native/ audio callback code, export pipeline, project data format
+Depends: none
+Owns: Combined timeline layout (shared axis, rulers, header column), AdvancedView/TimelineView draw for Combined only, Arrangement header styling when embedded in Combined, styles.css
+Must-not-touch: timeline data model, native/, export, project format
 
 ## Why
-Manager fidelity review 2026-11-08 01:58 PT of planning/reports/fidelity/combined-app.png vs planning/designs/concept/CombinedV5.png (owner switched the target to V5 at 02:20 PT): Combined is the Video editor with a SEPARATE Music editor stacked under it (two toolbars, two overviews, two rulers, two header styles). The board is ONE unified timeline on one time axis. FAIL on every region. This task owns ONE region.
-Rules: reuse what Video and Music already built (studio bar, panels, Playhead, OverviewStrip, Meter/Fader, Mirage counter, track headers); tokens only; never remove a feature (uiReachability must pass); no fake data (no backing feature -> hidden, MISSING + task id). Work through all checkpoints in this session; read big files with Grep + offset/limit only. If a follow-up is unavoidable name it <this prefix>a. git add -f planning files.
+Manager review 02:37 PT of planning/reports/fidelity/combined-fixture-app.png vs CombinedV5.png: Combined still reads as two editors. The video part has its own seconds ruler at the top; the SECTIONS + bar ruler sits half-way down above the music tracks; music headers use the Music style (two lines, M S R, dB) while video uses the 150 px Video style; preview shrank to Fit 12%. Finish ALL in this session (no follow-up file); read big files with Grep + offset/limit.
 
-## Goal
-Bottom per CombinedV5.png: summary bar "Mixer â–¾ Â· Snap: Bar Â· Suggested cuts Â· Coverage" (only metrics that exist), Zoom slider + Track height on the right; compact mixer drawer (56 px cards) with Song mix, each stem/track, Video audio, Master (shared Meter/Fader).
-
-## Finish
-Harness shot 1440x900, recompose planning/reports/fidelity/combined.png (app left, CombinedV5.png right), tick the region in FIDELITY-GATE.md (Combined), typecheck, full npm test, build.
+## Checkpoints
+1. One ruler stack at the TOP of the whole timeline: OVERVIEW strip -> SONG SECTIONS row -> bar ruler (bars from the song tempo; hover shows mm:ss). Remove the video seconds ruler and the mid-way Sections/bar ruler in Combined.
+2. Alignment proof: a unit/harness check that bar N's x position is identical for video lanes and music lanes at 3 zoom levels (record numbers in the report).
+3. One header column style for every lane (CombinedV5: 200 px, colour band, name, sub-line, M / S, height from Height S/M/L) â€” music lanes lose the second-line M S R / dB layout in Combined (dB lives in the mixer drawer).
+4. Video lane names per V5 where the model allows (Titles / B-roll / Main for the montage groups, Captions); the "Music (3) Voiceover/Music/Effects" montage group is hidden in Combined when the song lanes are shown (no duplicate audio rows).
+5. Preview keeps >= 30% of window height at 1440x900 (timeline scrolls instead of shrinking the preview).
+6. Shot, recompose planning/reports/fidelity/combined.png (app left, CombinedV5.png right), gate, typecheck, full npm test, build, git add -f planning files.

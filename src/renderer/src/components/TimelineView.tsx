@@ -121,6 +121,8 @@ interface Props {
   onWantHeight?: (px: number) => void
   /** Combined Studio: publish zoom and scroll to the music rows below (`store/combinedAxis`) and follow their zoom/scroll. */
   linkAxis?: boolean
+  /** Combined Studio with song tracks drawn below: the montage Music group is hidden (same audio, no duplicate rows). */
+  songLanes?: boolean
   /** Why a media item can't be used (missing, locked); items dropped on a panel row are checked with it. */
   mediaProblem?: (m: MediaItem) => string | null
 }
@@ -338,7 +340,7 @@ let dragIds = 0
  * The montage timeline: one row per panel, scenes side by side. Drawn on one canvas, so only the
  * clips in view cost anything; a native scroll area handles zoom and scrolling.
  */
-export function TimelineView({ project, timeline, editable, scenes, selectedScenes = [], onSelectScenes, onRegenerateScenes, onAddMusic, onWantHeight, mediaProblem, linkAxis = false }: Props): React.JSX.Element {
+export function TimelineView({ project, timeline, editable, scenes, selectedScenes = [], onSelectScenes, onRegenerateScenes, onAddMusic, onWantHeight, mediaProblem, linkAxis = false, songLanes = false }: Props): React.JSX.Element {
   // Effects resolved (memoized): blocks show each clip's own filter and transition.
   const a = effectiveArrangement(project)
   const fps = project.render.fps
@@ -520,7 +522,8 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   const ovOpen = !tv.collapsedGroups.includes('overlays')
   const textOpen = !tv.collapsedGroups.includes('text')
   // Empty Music/Overlays/Text groups are not drawn; one "+ Add track" row at the bottom adds to any of them.
-  const emptyGroup = { music: music.length === 0, overlays: ovRows.length === 0, text: (a.texts ?? []).length === 0 }
+  // Combined with song lanes below: the montage Music group is the same audio as those lanes, so it is not drawn twice (view only).
+  const emptyGroup = { music: music.length === 0 || songLanes, overlays: ovRows.length === 0, text: (a.texts ?? []).length === 0 }
   const anyEmptyGroup = emptyBg || emptyGroup.music || emptyGroup.overlays || emptyGroup.text
   const addRowH = anyEmptyGroup && editable ? ADD_ROW_H : 0
   const groupHdrs = [emptyGroup.music, emptyGroup.overlays, emptyGroup.text].filter((e) => !e).length
@@ -3968,6 +3971,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
           />
         )}
       </div>
+      {linkAxis && <div className="combined-ruler-slot" data-testid="combined-ruler-slot" />}
       <div className="tl-body">
         {editable && project.media.length === 0 && (
           <div className="tl-empty-overlay">

@@ -73,6 +73,7 @@ import { normalizeDevicePrefs } from '../../shared/audioDevices'
 import { starterMusicSection, type StarterOptions } from '../../shared/music/starter'
 import { MusicWorkspace } from './components/music/MusicWorkspace'
 import { CombinedMusicLanes } from './components/music/CombinedMusicLanes'
+import { readMusic } from '../../shared/music/model'
 import { CombinedPlayhead } from './components/CombinedPlayhead'
 import { pickAndImportAudio } from './store/musicImport'
 import { runClipEdit } from './store/musicEdits'
@@ -2015,6 +2016,7 @@ export default function App(): React.JSX.Element {
                   timeline={timeline}
                   editable
                   linkAxis={studio === 'combined' && FLAGS.musicStudio}
+                  songLanes={studio === 'combined' && FLAGS.musicStudio && (() => { const r = readMusic(project.music); return r.status === 'ok' && r.section.tracks.length > 0 })()}
                   scenes={sceneStrip}
                   selectedScenes={selectedScenes.filter((id) => sceneStrip.some((s) => s.id === id))}
                   onSelectScenes={setSelectedScenes}

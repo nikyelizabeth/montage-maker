@@ -38,6 +38,7 @@ import { heightOf, isCompact, laneAtHeights, nextPreset, PRESETS, pruneHeights, 
  * the Music workspace only. Zoom and scroll are the arrangement's own, independent from the video timeline.
  */
 const HEADER_W_DEFAULT = 176
+const mmss = (s: number): string => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 /** Height of a read-only automation lane under its track (UX-fidelity-music-g cp1). */
 const AUTO_H = 40
 
@@ -423,10 +424,13 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
   )
   // Combined: Height and Zoom dock in the mixer summary bar (CombinedV5); the ruler corner keeps them only until that bar exists.
   const [barSlot, setBarSlot] = useState<HTMLElement | null>(null)
+  const [rulerSlot, setRulerSlot] = useState<HTMLElement | null>(null)
   useEffect(() => {
     if (!linked) return
     const el = document.querySelector<HTMLElement>('[data-testid="combined-bar-slot"]')
     if (el !== barSlot) setBarSlot(el)
+    const rs = document.querySelector<HTMLElement>('[data-testid="combined-ruler-slot"]')
+    if (rs !== rulerSlot) setRulerSlot(rs)
   })
   const barControls = (
     <div className="arr-corner-tools arr-bar-tools">
@@ -477,9 +481,58 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
         )}
       </div>
   )
+  // Combined: the SECTIONS row and bar ruler are the top of the ONE timeline (the video pane's ruler slot), scrolled with the lanes.
+  const inSlot = linked && rulerSlot !== null
+  const clipRow = (inner: React.ReactNode, innerW: number): React.JSX.Element => (
+    <div className="combined-ruler-clip">
+      <div style={{ width: innerW, transform: `translateX(${-scrollPx}px)`, height: '100%', position: 'relative' }}>{inner}</div>
+    </div>
+  )
+  const sectionsInner =
+    (section.markers?.length ?? 0) > 0 ? (
+      <div className="arr-sections" style={{ width }}>
+        {[...section.markers].sort((a, b) => a.sample - b.sample).map((mk, i, all) => {
+          const next = all[i + 1]
+          const left = sampleToPx(mk.sample, sr, pps)
+          const w = next ? sampleToPx(next.sample - mk.sample, sr, pps) : Math.max(24, width - left)
+          return (
+            <div key={mk.id} className="arr-section" data-testid="arr-section" style={{ left, width: Math.max(2, w - 1), ['--sec' as string]: `var(${trackSlotVar(i)})` }} title={mk.name}>
+              <span>{mk.name}</span>
+            </div>
+          )
+        })}
+      </div>
+    ) : null
+  const rulerInner = (
+    <div className="arr-ruler" ref={rulerRef} data-testid="arr-ruler" role="slider" tabIndex={0} aria-label="Playhead position" aria-valuenow={0} onKeyDown={scrub.onKeyDown} onPointerDown={onRulerDown} onPointerMove={onRulerMove} onPointerLeave={() => setHoverPx(null)} onPointerUp={onRulerUp} style={{ width }}>
+      {marks.map((k) => (
+        <div key={k.sample} className={`arr-mark${k.major ? ' major' : ''}`} style={{ left: sampleToPx(k.sample, sr, pps) }}>
+          {k.label && <span>{k.label}</span>}
+        </div>
+      ))}
+      {showLoop && <LoopRange testId="arr-loop" enabled={loop.enabled} left={sampleToPx(loop.start!, sr, pps)} width={sampleToPx(loop.end! - loop.start!, sr, pps)} />}
+      {inSlot && hoverPx !== null && <span className="arr-hover-time" data-testid="arr-hover-time" style={{ left: hoverPx + 6 }}>{mmss(pxToSample(hoverPx, sr, pps) / sr)}</span>}
+    </div>
+  )
+  const cornerLabel = linked ? (barSlot ? (m ? barBeatLabel(range.start, m) : '') : <div className="arr-corner-tools">{toolbarControls}</div>) : m ? barBeatLabel(range.start, m) : ''
+  const rulerRows = (
+    <>
+      {sectionsInner && (
+        <div className="arr-row arr-section-row" data-testid="arr-sections" style={{ height: 18 }}>
+          <div className="arr-head arr-head-corner" style={{ width: HEADER_W }}>Sections</div>
+          {inSlot ? clipRow(sectionsInner, width) : sectionsInner}
+        </div>
+      )}
+      <div className="arr-row arr-ruler-row" style={{ height: RULER_H }}>
+        <div className="arr-head arr-head-corner" style={{ width: HEADER_W }}>{cornerLabel}</div>
+        {inSlot ? clipRow(rulerInner, width) : rulerInner}
+      </div>
+    </>
+  )
   return (
-    <div className="arrangement" data-testid="arrangement" tabIndex={0} aria-label="Arrangement" onKeyDown={onKeyDown}>
+    <div className="arrangement" data-testid="arrangement" data-linked={linked ? 'true' : undefined} tabIndex={0} aria-label="Arrangement" onKeyDown={onKeyDown}>
       {linked && barSlot ? createPortal(barControls, barSlot) : null}
+      {inSlot && rulerSlot ? createPortal(<div className="combined-ruler" data-testid="combined-ruler">{rulerRows}</div>, rulerSlot) : null}
       {linked ? null : (
         <div className="arr-toolbar">
           <h3 className="music-section-title">Tracks</h3>
@@ -505,36 +558,7 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
         onDrop={onDrop}
       >
         <div className="arr-plane" style={{ width: HEADER_W + width }}>
-          {(section.markers?.length ?? 0) > 0 && (
-            <div className="arr-row arr-section-row" data-testid="arr-sections" style={{ height: 18 }}>
-              <div className="arr-head arr-head-corner" style={{ width: HEADER_W }}>Sections</div>
-              <div className="arr-sections" style={{ width }}>
-                {[...section.markers].sort((a, b) => a.sample - b.sample).map((mk, i, all) => {
-                  const next = all[i + 1]
-                  const left = sampleToPx(mk.sample, sr, pps)
-                  const w = next ? sampleToPx(next.sample - mk.sample, sr, pps) : Math.max(24, width - left)
-                  return (
-                    <div key={mk.id} className="arr-section" data-testid="arr-section" style={{ left, width: Math.max(2, w - 1), ['--sec' as string]: `var(${trackSlotVar(i)})` }} title={mk.name}>
-                      <span>{mk.name}</span>
-                    </div>
-                  )
-                })}
-              </div>
-            </div>
-          )}
-          <div className="arr-row arr-ruler-row" style={{ height: RULER_H }}>
-            <div className="arr-head arr-head-corner" style={{ width: HEADER_W }}>
-              {linked ? barSlot ? m ? barBeatLabel(range.start, m) : '' : <div className="arr-corner-tools">{toolbarControls}</div> : m ? barBeatLabel(range.start, m) : ''}
-            </div>
-            <div className="arr-ruler" ref={rulerRef} data-testid="arr-ruler" role="slider" tabIndex={0} aria-label="Playhead position" aria-valuenow={0} onKeyDown={scrub.onKeyDown} onPointerDown={onRulerDown} onPointerMove={onRulerMove} onPointerLeave={() => setHoverPx(null)} onPointerUp={onRulerUp} style={{ width }}>
-              {marks.map((k) => (
-                <div key={k.sample} className={`arr-mark${k.major ? ' major' : ''}`} style={{ left: sampleToPx(k.sample, sr, pps) }}>
-                  {k.label && <span>{k.label}</span>}
-                </div>
-              ))}
-              {showLoop && <LoopRange testId="arr-loop" enabled={loop.enabled} left={sampleToPx(loop.start!, sr, pps)} width={sampleToPx(loop.end! - loop.start!, sr, pps)} />}
-            </div>
-          </div>
+          {inSlot ? null : rulerRows}
           <div className="arr-lanes" data-testid="arrangement-lanes">
             {section.tracks.map((t, ti) => (
               <Fragment key={t.id}>
