@@ -26,6 +26,10 @@ Probability is decided per row, step and cycle from a fixed seed, so the same pa
 
 A pattern has up to 64 steps and 32 rows; a project has up to 32 patterns. Ratchet is 1 to 4, velocity 1 to 127, probability 0 to 100 percent. Each row keeps the pitch of its kit (kick 36, snare 38, closed hat 42), and the converted notes use MIDI channel 10. Converting a pattern with no hits is refused. The **Repeat** choice (1x to 16x) next to **Convert to MIDI clip** puts that many consecutive cycles in one clip. **Consolidate clips** merges touching clips made from the same pattern into one (one Undo step). Reading a MIDI clip back onto a pattern exists as an engine command only (steps on and velocity; probability and ratchet are not recovered, off-grid notes are refused) and has no button yet; edit the clip in the [piano roll](piano-roll.md).
 
+## Moving a clip in the arrangement
+
+A converted drum clip (and any MIDI clip) can be dragged left or right on its track in the arrangement. It snaps to the grid, keeps its notes and its link to the pattern, and one drag is one Undo step named **Move MIDI clip**. The position is stored in ticks, so changing the tempo does not shift it against the bars. The clip stays on its own track; dragging to another track and Alt-drag duplicate are not available yet. A move that would end past the project length is refused with a message.
+
 ## Not available yet
 
 - Hearing a pattern directly without converting it, and a loop or live playback of the pattern.

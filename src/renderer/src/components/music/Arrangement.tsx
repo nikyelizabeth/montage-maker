@@ -330,6 +330,37 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
     }
   }
 
+  // DAW-D14c: MIDI clips move on the tick grid (tempo independent: the clip start is stored in ticks); one undo step per drag.
+  const [midiPreview, setMidiPreview] = useState<{ id: string; startTick: number } | null>(null)
+  const midiPreviewRef = useRef<{ id: string; startTick: number } | null>(null)
+  const midiDrag = useRef<{ id: string; startX: number; startTick: number; moved: boolean } | null>(null)
+  const onMidiDown = (e: React.PointerEvent<HTMLDivElement>, mc: { id: string; startTick: number }): void => {
+    if (e.button !== 0 || !m) return
+    try { e.currentTarget.setPointerCapture(e.pointerId) } catch { /* no active pointer to capture */ }
+    midiDrag.current = { id: mc.id, startX: e.clientX, startTick: mc.startTick, moved: false }
+  }
+  const onMidiMove = (e: React.PointerEvent<HTMLDivElement>): void => {
+    const d = midiDrag.current
+    if (!d || !m) return
+    const dx = e.clientX - d.startX
+    if (!d.moved && Math.abs(dx) < 3) return
+    d.moved = true
+    const sample = snap(m.ticksToSamples(d.startTick) + (dx / pps) * sr)
+    const next = { id: d.id, startTick: Math.max(0, Math.round(m.samplesToTicks(sample))) }
+    midiPreviewRef.current = next
+    setMidiPreview(next)
+  }
+  const onMidiUp = (): void => {
+    const d = midiDrag.current
+    midiDrag.current = null
+    const p = midiPreviewRef.current
+    midiPreviewRef.current = null
+    setMidiPreview(null)
+    if (!d || !p || !d.moved || p.id !== d.id || p.startTick === d.startTick) return
+    const err = musicCommand({ op: 'moveMidiClip', id: d.id, startTick: p.startTick })
+    if (err) setNote(err)
+  }
+
   const onKeyDown = (e: React.KeyboardEvent): void => {
     if ((e.target as HTMLElement).closest('input, select, textarea')) return
     // S / Mod+D act on the one selected audio clip only; with no clip selected the key is left alone
@@ -645,12 +676,15 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
                     )
                   })}
                   {map && (section.midi?.clips ?? []).filter((mc) => mc.trackId === t.id).map((mc) => {
-                    const x0 = sampleToPx(map.ticksToSamples(mc.startTick), sr, pps)
+                    const startTick = midiPreview && midiPreview.id === mc.id ? midiPreview.startTick : mc.startTick
+                    const x0 = sampleToPx(map.ticksToSamples(startTick), sr, pps)
                     const w = Math.max(2, sampleToPx(map.ticksToSamples(mc.startTick + mc.lengthTicks), sr, pps) - x0)
                     const h = Math.max(8, laneHs[ti] - 6)
                     const notes = mc.notes.map((n) => ({ start: n.tick, length: n.duration, pitch: n.pitch, velocity: n.velocity }))
                     return (
-                      <div key={mc.id} className="music-clip arr-clip arr-midi-clip" data-testid="arr-midi-clip" style={{ left: x0, width: w, ['--clip-tint' as string]: t.color ?? `var(${trackSlotVar(ti)})` }} title={`${t.name}: MIDI clip, ${mc.notes.length} notes`}>
+                      <div key={mc.id} className="music-clip arr-clip arr-midi-clip" data-testid="arr-midi-clip" data-start-tick={startTick} style={{ left: x0, width: w, ['--clip-tint' as string]: t.color ?? `var(${trackSlotVar(ti)})` }} title={`${t.name}: MIDI clip, ${mc.notes.length} notes`}
+                        onPointerDown={(e) => onMidiDown(e, mc)} onPointerMove={onMidiMove} onPointerUp={onMidiUp}
+                        onPointerCancel={() => { midiDrag.current = null; midiPreviewRef.current = null; setMidiPreview(null) }}>
                         <span className="arr-clip-title">{t.name}</span>
                         <svg className="arr-midi-notes" width={w} height={h} aria-hidden="true">
                           {noteRects(notes, { from: 0, to: mc.lengthTicks }, w, h).map((r, i) => (

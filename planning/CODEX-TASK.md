@@ -1,13 +1,13 @@
 ﻿## STATE (updated 2026-11-08 by Claude)
-Last commit: (this commit) 1.6.9 DAW: DAW-D14c cp1 moveMidiClip
-Done: cp1 (moveMidiClip in model.ts, test in drumPatternStore.test.ts, 12/12 pass, typecheck clean)
-Next action: cp2 draw and drag MIDI clips in Arrangement.tsx (Grep first, read 80-150 lines only), then cp3 final checks, help drum-rack.md, report, log.
+Last commit: cp2/3 commit after f1deaead 1.6.9 DAW: DAW-D14c cp1 moveMidiClip
+Done: cp1, cp2, cp3 (horizontal move; full npm test 2930 pass, build ok, harness 0->3840)
+Next action: none; follow-up queue/3451z-DAW-D14d (cross-track drag, Alt-drag duplicate).
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
 Model: sonnet
 Id: DAW-D14c
 Release: 1.6.9 DAW MIDI and instruments
