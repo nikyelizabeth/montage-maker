@@ -355,7 +355,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   const zoom = tv.zoom
   const setZoom = (z: number | null): void => patchTimelineView({ zoom: z })
   /** Visual mode (spec 30): taller rows with thumbnails and filmstrips; null is the compact timeline. */
-  const [visual, setVisual] = useState<VisualSize | null>(null)
+  const [visual, setVisual] = useState<VisualSize | null>(editable ? 'small' : null) // Advanced opens with thumbnails/filmstrips (VideoEditor.png); the selector can still turn them off
   const [storyboard, setStoryboard] = useState(false)
   /** Panel rows the person collapsed (hidden) and the row-height step (spec 30); both are per view, not saved. */
   const hiddenRows = useMemo<ReadonlySet<number>>(() => new Set(tv.hiddenRows), [tv.hiddenRows])
