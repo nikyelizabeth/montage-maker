@@ -10,6 +10,8 @@ export const DECOY_REPLIES: Record<string, (args: unknown[]) => unknown> = {
   'settings:set': (args) => args[0],
   'session:get': () => null,  'session:set': () => undefined,
   'library:snapshot': () => null,
+  'library:packIndexStart': () => ({ canceled: true }),
+  'library:packIndexCancel': () => false,
   'jobs:list': () => [],
   'perf:status': () => null,
   'updates:get': () => null,

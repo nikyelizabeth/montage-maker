@@ -273,6 +273,7 @@ import { Suggester } from './library/suggestions'
 import { modelKey } from './index/semantic'
 import { starterSet } from '../shared/smart'
 import { assetSrc } from './library/service'
+import { createPackIndexer } from './library/samplePacks'
 import { DEFAULT_AUTO_LOCK, PREP_POLICIES, isProtectedPath, type DomainRecord, type LibraryOp, type PrepPolicy, type TransferProgress } from '../shared/library'
 import {
   ackCloseProject,
@@ -1918,6 +1919,32 @@ function registerIpc(): void {
     }
     setIndexProtected(!!on)
   })
+  // Sample pack indexing (DAW-D13c2): the folder dialog is opened here, the renderer never sends a path; only pack.json is read.
+  const packIndexer = createPackIndexer({
+    pick: async (senderId) => {
+      const w = BrowserWindow.getAllWindows().find((x) => x.webContents.id === senderId)
+      if (!w) return null
+      const res = await dialog.showOpenDialog(w, { properties: ['openDirectory'] })
+      return res.canceled || !res.filePaths[0] ? null : res.filePaths[0]
+    },
+    excluded: () => [app.getPath('userData'), workRoot(), libraryDir()],
+    send: (senderId, done) => {
+      const w = BrowserWindow.getAllWindows().find((x) => x.webContents.id === senderId)
+      if (w && !w.webContents.isDestroyed()) w.webContents.send('library:packIndexDone', done)
+    }
+  })
+  const packSenders = new Set<number>()
+  keyring.onLock(() => packIndexer.abortAll())
+  app.on('before-quit', () => packIndexer.abortAll())
+  handle('library:packIndexStart', (e) => {
+    const id = e.sender.id
+    if (!packSenders.has(id)) {
+      packSenders.add(id)
+      e.sender.once('destroyed', () => { packSenders.delete(id); packIndexer.dropSender(id) })
+    }
+    return packIndexer.start(id)
+  })
+  handle('library:packIndexCancel', (e, jobId: number) => packIndexer.cancel(e.sender.id, Number(jobId)))
   handle('library:indexStatus', () => indexStatus(sectionLocked('library')))
   handle('library:indexAnalyseNow', (_e, ids: string[]) => resetAnalysis((Array.isArray(ids) ? ids : []).map(str)))
   handle('library:indexClear', () => resetAnalysis())

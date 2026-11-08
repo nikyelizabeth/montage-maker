@@ -473,6 +473,11 @@ const api = {
     /** Analyse protected items too (into their own encrypted index, while unlocked). */
     setIndexProtected: (on: boolean): Promise<void> => ipcRenderer.invoke('library:indexSetProtected', on),
     setSmart: (on: boolean): Promise<void> => ipcRenderer.invoke('library:indexSetSmart', on),
+    /** Sample pack indexing: main opens the folder dialog and reads only pack.json. */
+    packIndexStart: (): Promise<{ jobId: number } | { canceled: true } | { busy: true }> => ipcRenderer.invoke('library:packIndexStart'),
+    packIndexCancel: (jobId: number): Promise<boolean> => ipcRenderer.invoke('library:packIndexCancel', jobId),
+    onPackIndexDone: (cb: (d: { jobId: number; state: 'done' | 'cancelled' | 'failed'; index?: { name: string; fileCount: number; totalBytes: number; licence: string | null }; reason?: string }) => void): (() => void) =>
+      listen('library:packIndexDone', cb),
     indexStatus: (): Promise<{ enabled: boolean; indexProtected: boolean; done: number; waiting: number }> => ipcRenderer.invoke('library:indexStatus'),
     analyseNow: (ids: string[]): Promise<void> => ipcRenderer.invoke('library:indexAnalyseNow', ids),
     clearAnalysis: (): Promise<void> => ipcRenderer.invoke('library:indexClear'),

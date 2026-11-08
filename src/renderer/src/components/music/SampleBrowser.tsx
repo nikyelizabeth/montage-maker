@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { PACK_REFUSAL_TEXT, type PackRefusal } from '../../../../shared/music/packText'
 import { DEFAULT_QUERY, assetTitle, groupAssets, isProtectedPath, queryAssets, type LibraryOp, type LibraryQuery } from '../../../../shared/library'
 import { useLibrary } from '../../store/library'
 import { endDrag, startDrag } from '../../store/dragPayload'
@@ -10,6 +11,46 @@ import { KEY_NOT_ANALYSED, bpmLabel, tempoFromAnalysis } from '../../../../share
  * Library's own fields, changed through the same `library.op` calls; nothing new is stored. Protected items show a lock label.
  * BPM and key come in later checkpoints; nothing is guessed here.
  */
+const humanBytes = (n: number): string => (n < 1024 ? `${n} B` : n < 1024 ** 2 ? `${(n / 1024).toFixed(1)} KB` : n < 1024 ** 3 ? `${(n / 1024 ** 2).toFixed(1)} MB` : `${(n / 1024 ** 3).toFixed(2)} GB`)
+
+/** DAW-D13c2 cp3: index a sample pack folder by reading only its pack.json. The result lives in this component only. */
+function PackIndexPanel(): React.JSX.Element {
+  const [job, setJob] = useState<number | null>(null)
+  const [msg, setMsg] = useState('')
+  const [info, setInfo] = useState<{ name: string; fileCount: number; totalBytes: number; licence: string | null } | null>(null)
+  useEffect(
+    () =>
+      window.api.library.onPackIndexDone((d) => {
+        setJob(null)
+        if (d.state === 'done' && d.index) { setInfo(d.index); setMsg('') }
+        else { setInfo(null); setMsg(d.state === 'cancelled' ? 'Pack indexing cancelled.' : PACK_REFUSAL_TEXT[(d.reason ?? 'unreadable') as PackRefusal] ?? PACK_REFUSAL_TEXT.unreadable) }
+      }),
+    []
+  )
+  const start = async (): Promise<void> => {
+    setMsg('')
+    const r = await window.api.library.packIndexStart()
+    if ('jobId' in r) { setInfo(null); setJob(r.jobId) }
+    else if ('busy' in r) setMsg('A pack is already being indexed.')
+  }
+  return (
+    <div className="pack-index" data-testid="pack-index">
+      <div className="arr-toolbar">
+        {job === null
+          ? <button type="button" data-testid="pack-index-start" onClick={() => void start()}>Index pack...</button>
+          : <button type="button" data-testid="pack-index-cancel" onClick={() => void window.api.library.packIndexCancel(job)}>Cancel indexing</button>}
+        {job !== null && <span role="status" className="muted">Indexing...</span>}
+      </div>
+      {msg && <div role="status" className="muted" data-testid="pack-index-msg">{msg}</div>}
+      {info && (
+        <div role="status" data-testid="pack-index-result">
+          <strong>{info.name}</strong>: {info.fileCount} {info.fileCount === 1 ? 'file' : 'files'}, {humanBytes(info.totalBytes)}. {info.licence ? `Licence: ${info.licence}` : 'Licence not stated'}
+        </div>
+      )}
+    </div>
+  )
+}
+
 export function SampleBrowser(): React.JSX.Element {
   const lib = useLibrary()
   const [words, setWords] = useState('')
@@ -52,6 +93,7 @@ export function SampleBrowser(): React.JSX.Element {
         </label>
         <label><input type="checkbox" checked={favorites} data-testid="sample-favorites-filter" onChange={(e) => setFavorites(e.target.checked)} /> Favourites only</label>
       </div>
+      <PackIndexPanel />
       {notice && <div role="status" className="muted" data-testid="sample-notice">{notice}</div>}
       {samples.length === 0 && <p className="muted">No audio samples in the Library yet. Import audio into the Library to use it here.</p>}
       {samples.length > 0 && list.length === 0 && <p className="muted">No samples match these filters.</p>}
