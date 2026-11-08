@@ -8,9 +8,10 @@
  *  - Tempo is read only from a real analyser result (tempoBpm). Missing or out-of-range values are reported as null.
  *  - Malformed input never throws: it is dropped.
  *  - Loop detection (DAW-D13c cp2) is `findLoop`: a pure, deterministic finder over a mono signal. It is an analyser of its own
- *    (`LOOP_ANALYSER`). Its results are not stored in the analysis cache yet, so the UI shows no loop control.
+ *    (`LOOP_ANALYSER`). `analyseAndStoreLoop` stores a found loop under `loop` v1 (private location for protected media);
+ *    `storedLoop` reads it back. No cache I/O is wired to the renderer yet, so the UI shows no loop control.
  */
-import type { AnalysisData } from './analysis'
+import { analysisCacheKey, analysisStorage, validateAnalysisData, type AnalysisData, type AnalysisRef } from './analysis'
 
 export const MAX_SLICES = 64
 export const MIN_BPM = 20
@@ -155,4 +156,38 @@ export function findLoop(x: ArrayLike<number>, sampleRate: number): LoopRegion |
     if (best === null || score > best.score + 1e-9 || longer) best = { startSample: s0, endSample: s1, score }
   }
   return best
+}
+
+/** Where analyses live (see `analysisStorage`): protected media only in `private`, never in the shared cache. */
+export interface AnalysisCaches {
+  shared: Map<string, AnalysisData>
+  private: Map<string, AnalysisData>
+}
+export type LoopKeyRef = Pick<AnalysisRef, 'contentHash' | 'protected' | 'sampleRate'>
+/** Always the current loop analyser: an entry written by another analyser version has another key and is never read. */
+const loopKey = (r: LoopKeyRef): string => analysisCacheKey({ contentHash: r.contentHash, analyser: LOOP_ANALYSER, hopSize: 1 })
+
+/**
+ * Runs `findLoop` and stores the result under `loop` v1 (key from `analysisCacheKey`, location from `analysisStorage`).
+ * A silent or loop-free file stores nothing. Returns the stored region or null.
+ */
+export function analyseAndStoreLoop(caches: AnalysisCaches, ref: LoopKeyRef, samples: ArrayLike<number>): LoopRegion | null {
+  const found = findLoop(samples, ref.sampleRate)
+  if (!found) return null
+  const data: AnalysisData = { sampleRate: ref.sampleRate, hopSize: 1, loop: { startSample: found.startSample, endSample: found.endSample, score: found.score } }
+  validateAnalysisData(data)
+  caches[analysisStorage(ref)].set(loopKey(ref), data)
+  return found
+}
+
+/** The stored loop for this content, or null: nothing stored, an entry from another analyser version, or invalid data. The UI shows a loop control only for a non-null result. */
+export function storedLoop(caches: AnalysisCaches, ref: LoopKeyRef): LoopRegion | null {
+  const raw = caches[analysisStorage(ref)].get(loopKey(ref))
+  if (!raw) return null
+  try {
+    const d = validateAnalysisData(raw)
+    return d.loop ? { ...d.loop } : null
+  } catch {
+    return null
+  }
 }
