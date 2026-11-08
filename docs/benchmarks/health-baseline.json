@@ -2,27 +2,27 @@
   "schema": 1,
   "complexityThreshold": 40,
   "totals": {
-    "files": 1062,
-    "jsFiles": 1028,
-    "functions": 18837,
-    "highComplexityFunctions": 59,
+    "files": 1293,
+    "jsFiles": 1254,
+    "functions": 20942,
+    "highComplexityFunctions": 60,
     "parseErrors": 0
   },
   "modules": {
     "core": {
       "root": "src/shared",
-      "files": 235,
-      "lines": 45014,
-      "functions": 4587,
+      "files": 274,
+      "lines": 49275,
+      "functions": 5102,
       "highComplexity": 16,
-      "maxComplexity": 166,
+      "maxComplexity": 192,
       "duplicatedLines": 34
     },
     "services": {
       "root": "src/main",
-      "files": 168,
-      "lines": 41834,
-      "functions": 5350,
+      "files": 181,
+      "lines": 43544,
+      "functions": 5557,
       "highComplexity": 11,
       "maxComplexity": 191,
       "duplicatedLines": 68
@@ -30,43 +30,43 @@
     "bridge": {
       "root": "src/preload",
       "files": 2,
-      "lines": 757,
-      "functions": 404,
+      "lines": 794,
+      "functions": 425,
       "highComplexity": 0,
       "maxComplexity": 5,
       "duplicatedLines": 0
     },
     "ui": {
       "root": "src/renderer",
-      "files": 256,
-      "lines": 59681,
-      "functions": 8268,
-      "highComplexity": 32,
-      "maxComplexity": 183,
-      "duplicatedLines": 176
+      "files": 315,
+      "lines": 68418,
+      "functions": 9499,
+      "highComplexity": 33,
+      "maxComplexity": 192,
+      "duplicatedLines": 229
     },
     "audio": {
       "root": "native/audio-service",
-      "files": 27,
-      "lines": 9033,
+      "files": 32,
+      "lines": 11417,
       "functions": 0,
       "highComplexity": 0,
       "maxComplexity": 0,
-      "duplicatedLines": 28
+      "duplicatedLines": 64
     },
     "tools": {
       "root": "scripts",
-      "files": 28,
-      "lines": 2089,
-      "functions": 228,
+      "files": 39,
+      "lines": 2942,
+      "functions": 359,
       "highComplexity": 0,
-      "maxComplexity": 24,
+      "maxComplexity": 28,
       "duplicatedLines": 0
     },
     "tests": {
       "root": "test",
-      "files": 346,
-      "lines": 46086,
+      "files": 450,
+      "lines": 53717,
       "functions": 0,
       "highComplexity": 0,
       "maxComplexity": 0,
@@ -76,28 +76,28 @@
   "complexity": {
     "high": [
       {
+        "id": "src/renderer/src/components/TimelineView.tsx::current#1",
+        "complexity": 192
+      },
+      {
+        "id": "src/shared/music/model.ts::run#1",
+        "complexity": 192
+      },
+      {
         "id": "src/main/browser.ts::act#1",
         "complexity": 191
       },
       {
         "id": "src/renderer/src/App.tsx::App#1",
-        "complexity": 183
-      },
-      {
-        "id": "src/renderer/src/components/TimelineView.tsx::current#1",
-        "complexity": 166
-      },
-      {
-        "id": "src/shared/music/model.ts::run#1",
-        "complexity": 166
+        "complexity": 188
       },
       {
         "id": "src/shared/audioProtocol.ts::validateEngineRequest#1",
-        "complexity": 151
+        "complexity": 161
       },
       {
         "id": "src/renderer/src/components/MediaPlayer.tsx::MediaPlayer#1",
-        "complexity": 146
+        "complexity": 149
       },
       {
         "id": "src/renderer/src/components/SplitView.tsx::SplitView#1",
@@ -108,6 +108,22 @@
         "complexity": 107
       },
       {
+        "id": "src/shared/audioGraph.ts::validateGraphDescription#1",
+        "complexity": 102
+      },
+      {
+        "id": "src/renderer/src/components/TimelineView.tsx::hover#1",
+        "complexity": 101
+      },
+      {
+        "id": "src/renderer/src/components/TimelineView.tsx::onPointerDown#1",
+        "complexity": 99
+      },
+      {
+        "id": "src/renderer/src/components/SetupWizard.tsx::SetupWizard#1",
+        "complexity": 95
+      },
+      {
         "id": "src/renderer/src/components/LibraryView.tsx::Browser#1",
         "complexity": 94
       },
@@ -116,35 +132,27 @@
         "complexity": 91
       },
       {
+        "id": "src/renderer/src/components/TimelineView.tsx::TimelineView#1",
+        "complexity": 87
+      },
+      {
         "id": "src/renderer/src/components/ExportSetup.tsx::ExportSetup#1",
         "complexity": 82
       },
       {
-        "id": "src/renderer/src/components/TimelineView.tsx::hover#1",
+        "id": "src/renderer/src/components/Header.tsx::Header#1",
         "complexity": 78
       },
       {
-        "id": "src/shared/audioGraph.ts::validateGraphDescription#1",
+        "id": "src/shared/music/model.ts::validateSection#1",
         "complexity": 77
       },
       {
         "id": "src/renderer/src/components/RenderDialog.tsx::RenderDialog#1",
-        "complexity": 74
-      },
-      {
-        "id": "src/renderer/src/components/TimelineView.tsx::onPointerDown#1",
-        "complexity": 74
-      },
-      {
-        "id": "src/renderer/src/components/TimelineView.tsx::TimelineView#1",
-        "complexity": 73
+        "complexity": 76
       },
       {
         "id": "src/renderer/src/components/TimelineView.tsx::onContextMenu#1",
-        "complexity": 71
-      },
-      {
-        "id": "src/shared/music/model.ts::validateSection#1",
         "complexity": 71
       },
       {
@@ -152,12 +160,8 @@
         "complexity": 68
       },
       {
-        "id": "src/renderer/src/components/SetupWizard.tsx::SetupWizard#1",
-        "complexity": 67
-      },
-      {
         "id": "src/renderer/src/components/BrowserView.tsx::BrowserView#1",
-        "complexity": 65
+        "complexity": 62
       },
       {
         "id": "src/renderer/src/components/TextPanel.tsx::TextInspector#1",
@@ -176,6 +180,10 @@
         "complexity": 60
       },
       {
+        "id": "src/shared/audioProtocol.ts::validateOfflineSpec#1",
+        "complexity": 60
+      },
+      {
         "id": "src/main/split.ts::pieceArgs#1",
         "complexity": 59
       },
@@ -188,7 +196,7 @@
         "complexity": 57
       },
       {
-        "id": "src/shared/audioProtocol.ts::validateOfflineSpec#1",
+        "id": "src/renderer/src/components/TimelineView.tsx::onPointerMove#1",
         "complexity": 56
       },
       {
@@ -196,15 +204,11 @@
         "complexity": 55
       },
       {
-        "id": "src/renderer/src/components/Header.tsx::Header#1",
-        "complexity": 53
-      },
-      {
-        "id": "src/renderer/src/components/TimelineView.tsx::onPointerMove#1",
-        "complexity": 52
-      },
-      {
         "id": "src/renderer/src/components/ProfileManagerDialog.tsx::ProfileManagerDialog#1",
+        "complexity": 51
+      },
+      {
+        "id": "src/shared/music/midiRecording.ts::buildMidiTake#1",
         "complexity": 51
       },
       {
@@ -212,15 +216,15 @@
         "complexity": 49
       },
       {
+        "id": "src/main/audioRender.ts::run#1",
+        "complexity": 48
+      },
+      {
         "id": "src/main/midiRecordingReplay.ts::planMidiJournalReplay#1",
         "complexity": 48
       },
       {
         "id": "src/renderer/src/components/TimelineView.tsx::editKey#1",
-        "complexity": 48
-      },
-      {
-        "id": "src/shared/music/midiRecording.ts::buildMidiTake#1",
         "complexity": 48
       },
       {
@@ -248,6 +252,10 @@
         "complexity": 44
       },
       {
+        "id": "src/renderer/src/components/MediaLibrary.tsx::MediaLibrary#1",
+        "complexity": 44
+      },
+      {
         "id": "src/shared/music/model.ts::validateMixRefs#1",
         "complexity": 44
       },
@@ -258,10 +266,6 @@
       {
         "id": "src/shared/timelineView.ts::parseTimelineView#1",
         "complexity": 44
-      },
-      {
-        "id": "src/main/audioRender.ts::run#1",
-        "complexity": 43
       },
       {
         "id": "src/shared/montage/background.ts::normalizeBackgroundRule#1",
@@ -292,7 +296,7 @@
         "complexity": 41
       },
       {
-        "id": "src/renderer/src/components/MediaLibrary.tsx::MediaLibrary#1",
+        "id": "src/renderer/src/components/music/Arrangement.tsx::Arrangement#1",
         "complexity": 41
       },
       {
@@ -314,28 +318,28 @@
     ],
     "top": [
       {
+        "id": "src/renderer/src/components/TimelineView.tsx::current#1",
+        "complexity": 192
+      },
+      {
+        "id": "src/shared/music/model.ts::run#1",
+        "complexity": 192
+      },
+      {
         "id": "src/main/browser.ts::act#1",
         "complexity": 191
       },
       {
         "id": "src/renderer/src/App.tsx::App#1",
-        "complexity": 183
-      },
-      {
-        "id": "src/renderer/src/components/TimelineView.tsx::current#1",
-        "complexity": 166
-      },
-      {
-        "id": "src/shared/music/model.ts::run#1",
-        "complexity": 166
+        "complexity": 188
       },
       {
         "id": "src/shared/audioProtocol.ts::validateEngineRequest#1",
-        "complexity": 151
+        "complexity": 161
       },
       {
         "id": "src/renderer/src/components/MediaPlayer.tsx::MediaPlayer#1",
-        "complexity": 146
+        "complexity": 149
       },
       {
         "id": "src/renderer/src/components/SplitView.tsx::SplitView#1",
@@ -346,6 +350,22 @@
         "complexity": 107
       },
       {
+        "id": "src/shared/audioGraph.ts::validateGraphDescription#1",
+        "complexity": 102
+      },
+      {
+        "id": "src/renderer/src/components/TimelineView.tsx::hover#1",
+        "complexity": 101
+      },
+      {
+        "id": "src/renderer/src/components/TimelineView.tsx::onPointerDown#1",
+        "complexity": 99
+      },
+      {
+        "id": "src/renderer/src/components/SetupWizard.tsx::SetupWizard#1",
+        "complexity": 95
+      },
+      {
         "id": "src/renderer/src/components/LibraryView.tsx::Browser#1",
         "complexity": 94
       },
@@ -354,43 +374,27 @@
         "complexity": 91
       },
       {
-        "id": "src/renderer/src/components/ExportSetup.tsx::ExportSetup#1",
-        "complexity": 82
-      },
-      {
-        "id": "src/renderer/src/components/TimelineView.tsx::hover#1",
-        "complexity": 78
-      },
-      {
-        "id": "src/shared/audioGraph.ts::validateGraphDescription#1",
-        "complexity": 77
-      },
-      {
-        "id": "src/renderer/src/components/RenderDialog.tsx::RenderDialog#1",
-        "complexity": 74
-      },
-      {
-        "id": "src/renderer/src/components/TimelineView.tsx::onPointerDown#1",
-        "complexity": 74
+        "id": "src/renderer/src/components/TimelineView.tsx::TimelineView#1",
+        "complexity": 87
       }
     ]
   },
   "largestFiles": [
     {
       "file": "src/renderer/src/components/TimelineView.tsx",
-      "lines": 3910
+      "lines": 4353
     },
     {
       "file": "src/main/index.ts",
-      "lines": 2910
+      "lines": 3088
     },
     {
       "file": "src/renderer/src/App.tsx",
-      "lines": 2397
+      "lines": 2489
     },
     {
       "file": "src/renderer/src/components/LibraryView.tsx",
-      "lines": 2292
+      "lines": 2309
     },
     {
       "file": "src/main/render.ts",
@@ -418,39 +422,35 @@
     },
     {
       "file": "src/renderer/src/components/MediaPlayer.tsx",
-      "lines": 1359
+      "lines": 1397
     },
     {
       "file": "src/main/extract.ts",
       "lines": 1291
     },
     {
+      "file": "src/shared/music/model.ts",
+      "lines": 1181
+    },
+    {
       "file": "src/main/security.ts",
-      "lines": 1128
+      "lines": 1132
     },
     {
       "file": "test/native/audioServiceV2.test.ts",
-      "lines": 1000
-    },
-    {
-      "file": "src/renderer/src/components/BrowserView.tsx",
-      "lines": 965
+      "lines": 1066
     }
   ],
   "duplication": {
     "window": 8,
-    "productLines": 93470,
-    "duplicatedLines": 306,
-    "percent": 0.33,
-    "duplicatedBlocks": 37,
+    "productLines": 104056,
+    "duplicatedLines": 395,
+    "percent": 0.38,
+    "duplicatedBlocks": 42,
     "worstFiles": [
       {
-        "file": "src/renderer/src/components/ProjectProtection.tsx",
-        "duplicatedLines": 43
-      },
-      {
-        "file": "src/renderer/src/components/ProtectionDialogs.tsx",
-        "duplicatedLines": 43
+        "file": "src/renderer/src/components/TimelineView.tsx",
+        "duplicatedLines": 40
       }
     ]
   },
