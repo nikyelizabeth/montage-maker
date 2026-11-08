@@ -1,11 +1,11 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 177,
+    "commands": 178,
     "menuEntries": 157,
-    "withShortcut": 88,
-    "localShortcuts": 80,
-    "commandSearchOnly": 30,
+    "withShortcut": 89,
+    "localShortcuts": 81,
+    "commandSearchOnly": 31,
     "dynamicMenus": 2,
     "keyConflictsSameScope": 6
   },
@@ -2204,6 +2204,24 @@
       "commandSearch": true,
       "nativeMenu": true,
       "handler": "TimelineView.editKey(delete)"
+    },
+    {
+      "id": "timeline.rippleDelete",
+      "label": "Ripple delete",
+      "category": "Timeline",
+      "menus": [],
+      "shortcut": "Shift+Delete",
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "workspace:montage",
+        "selection:clip"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "TimelineView.editKey(Shift+Delete)"
     },
     {
       "id": "timeline.duplicate",

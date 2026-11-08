@@ -1,4 +1,8 @@
-﻿## STATE (updated 2026-11-07 by claude, overview session)
+﻿## STATE (updated 2026-11-07 by claude, final session)
+Last commit: see git log. Done: CP1-CP4. CP5 evidence (screenshots, gate checklist) moved to queue/3444f9e-UX-fidelity-video-evidence.md; report planning/reports/UX-fidelity-video.md. Next action: none, task closed partial. Failing: none. Files in progress: none.
+(older notes below are history)
+CP3 DONE (minimal): a bottom mixer drawer (MixerPanel, per-track faders/meters, command view.mixer) already exists in App.tsx:2026; added a "Mixer" toggle button in the Advanced timeline header (AdvancedView.tsx) that runs view.mixer. typecheck ok. Next: CP4 (hide non-built smart-assist rows; audit), CP5 side-by-side harness shots + full npm test + build + report planning/reports/UX-fidelity-video.md.
+CP2 DONE (minimal): TimelineView already draws real filmstrips (strip images) and waveforms (peaks) from existing caches; the gap was that Advanced opened in compact mode. Now `visual` defaults to 'small' when `editable` (TimelineView.tsx:358); selector can still turn it off. typecheck ok; no harness shot yet (owed CP5). Next: CP3 mixer drawer (no mixer region exists in AdvancedView), then CP4, CP5.
 CP1 DONE: read-only overview strip (OverviewStrip in AdvancedView.tsx, lanes/clips to scale from ctx.timeline, no playhead since the video playhead is local to PreviewPlayer); typecheck ok, no harness shot yet (owed in CP5). Next: CP2 filmstrips/waveforms, CP3 mixer drawer (no mixer region exists yet).
 Ripple button added to the Advanced edit tools row via new registered command timeline.rippleDelete (Shift+Delete; commands.ts, TimelineView handler, command map + ux-guidelines docs); typecheck ok, test/commands.test.ts 17/17. Trim button skipped: no standalone trim command exists (trim is drag/nudge only). Remaining CP1: overview strip only.
 Edit tools row added to the Advanced centre header (AdvancedView.tsx EDIT_TOOLS: Split, Blade, Remove, Focus) via runCommand on the existing registered commands; typecheck ok, no harness shot yet. Blade shows no pressed state (binding has no checked()). Remaining CP1: overview strip, Ripple/Trim buttons (no registered command ids yet). Then CP2, CP3.
@@ -15,7 +19,7 @@ Files in progress (uncommitted): none from this task (planning/CODEX-LOG.md, COD
 
 # Task
 
-Status: ready
+Status: done
 Model: sonnet
 Id: UX-fidelity-video
 Release: 1.6.8

@@ -11,6 +11,7 @@ import { montageSections, type MontageCtx, type SectionDef } from './montageSect
 import { InspectorShell } from './InspectorShell'
 import { Section } from './Section'
 import { Splitter } from './Splitter'
+import { Button } from '../ui/Button'
 import { SPLIT_PRESETS, matchPreset, presetBottomHeight, type SplitPresetId } from '../../../shared/splitPresets'
 import type { InspectorPrefs } from '../../../shared/inspector'
 
@@ -214,9 +215,9 @@ export function AdvancedView({ detached, ctx, layout, onLayout, inspector, onIns
           {/* Edit tools: run the same registered commands as the menu row and shortcuts (no second implementation). */}
           <div className="region-tools" role="toolbar" aria-label="Edit tools">
             {EDIT_TOOLS.map((t) => (
-              <button key={t.id} className="icon-btn" title={`${t.hint} (${t.key})`} onClick={() => void runCommand(t.id)}>
+              <Button key={t.id} kind="ghost" title={`${t.hint} (${t.key})`} onClick={() => void runCommand(t.id)}>
                 {t.label}
-              </button>
+              </Button>
             ))}
           </div>
         </header>
@@ -263,9 +264,9 @@ export function AdvancedView({ detached, ctx, layout, onLayout, inspector, onIns
               'bottom',
               <>
               {/* The existing bottom mixer drawer (per-track faders and meters) via its registered command. */}
-              <button className="icon-btn" title="Show or hide the mixer drawer (per-track faders and meters)" onClick={() => void runCommand('view.mixer')}>
+              <Button kind="ghost" title="Show or hide the mixer drawer (per-track faders and meters)" onClick={() => void runCommand('view.mixer')}>
                 Mixer
-              </button>
+              </Button>
               <select
                 className="split-preset"
                 aria-label="Preview and timeline split"
