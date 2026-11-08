@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-07 by claude)
-Last commit: see git log (CP3 studio tiles; CP2 was 0ee0b334)
-Done: CP1 (640x420 card, dots, Skip top-right, Back+Continue), CP2 (welcome hero), CP3 (step 2 tile grid: icon tile, check badge, accent border, footnote; only Video/Music/Combined exist as studios, Live/Image/Documents tiles omitted = MISSING until those studios exist; icon is a letter placeholder, no per-studio icon asset yet)
-Next action: CP4 step 3 theme preview tiles (4x2) + accent dots, then CP5-8 in order.
+Last commit: see git log (CP4 theme tiles; CP3 was 9916d0db)
+Done: CP4 (step 3: 4x2 theme preview tile grid via .onb-look CSS, bigger accent dots; existing tiles/accents reused, 7 themes + High contrast checkbox, Advanced expander kept), CP1 (640x420 card, dots, Skip top-right, Back+Continue), CP2 (welcome hero), CP3 (step 2 tile grid: icon tile, check badge, accent border, footnote; only Video/Music/Combined exist as studios, Live/Image/Documents tiles omitted = MISSING until those studios exist; icon is a letter placeholder, no per-studio icon asset yet)
+Next action: CP5 step 4 Profile two-column layout (form left, info cards right), then CP6-8 in order.
 Failing: none (typecheck ok, setupWizardSteps 2/2)
 Files in progress (uncommitted): none of mine; CODEX-TASK.md/CODEX-LOG.md/queue deletions were dirty on entry
 

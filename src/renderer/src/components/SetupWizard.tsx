@@ -775,7 +775,7 @@ export function SetupWizard({ settings, security, onPatch, onClose, onNotice, on
           )}
 
           {phase !== 'done' && id === 'look' && (
-            <div data-testid="setup-look">
+            <div data-testid="setup-look" className="onb-look">
               <AppearanceSettings ui={settings.ui} onChange={(ui) => onPatch({ ui })} />
               <label className="check">
                 <input

@@ -200,6 +200,26 @@
 .accent-problem {
   color: var(--danger);
 }
+/* Onboarding step 3 (Pick your look): 4x2 theme preview tiles and a row of accent dots, as in the Onboarding board. */
+.onb-look .theme-previews {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  width: 100%;
+}
+.onb-look .theme-preview {
+  width: auto;
+}
+.onb-look .theme-preview-swatch {
+  height: 52px;
+}
+.onb-look .accent-swatches {
+  gap: 10px;
+}
+.onb-look .accent-swatch {
+  width: 28px;
+  height: 28px;
+}
 
 /* Keyboard focus is always visible and uses the accent. */
 :focus-visible {
