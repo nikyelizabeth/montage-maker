@@ -10,7 +10,10 @@ Audio device setup chooses the input/output used by Music Studio. Development MI
    - **16 and 32 frames**: very low latency, may cause dropouts on busy projects; plugins hosted out of process add one buffer.
    - **4096 frames and above**: highest latency (about 85 ms at 48 kHz for 4096). For very heavy mixing or playback only, not for recording or live playing. Offline render and export do not use the device buffer.
    - If a saved size is not supported by the device, the nearest supported size is used with a notice, and your saved choice is kept.
-   - The "Use low-latency buffer while recording" preset (sizes up to 2048 only, never 4096 or larger) is implemented as tested rules but not yet wired to the Record button in this build.
+   - **Use low-latency buffer while recording** (off by default; sizes up to 2048 only, default 128): while a track is armed or monitoring, the device is reopened at the chosen recording size, and it returns to your normal size once nothing is armed and no take is running. Reopening briefly interrupts audio, so it happens when you arm or stop, never during a take (a running take is never touched). If the device does not offer the size, the nearest supported size is used and a notice says so; if the device cannot be reopened at that size it goes back to the previous size. Your saved device choice is never rewritten. The recording size is saved with your profile (encrypted in a protected profile).
+
+     ![The recording buffer setting in Audio Device Setup](images/rec-preset-setting.png)
+   - A take reports the dropouts (xruns) counted since it started, not the device's lifetime total.
 3. For MIDI development controls, select named inputs/outputs and choose **Connect selected inputs/outputs** explicitly. **Refresh MIDI devices** updates discovery; **Disconnect** closes the chosen ports. Missing saved ports do not silently connect another device.
 4. Dedicate output ports to this app: MIDI cancellation/Stop/close attempts all-channel sustain/all-notes/all-sound reset. Do not share a port with another active performance that must keep sounding.
 

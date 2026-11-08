@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ErrorNotice } from '../../ui'
+import { Checkbox, ErrorNotice, Select } from '../../ui'
 import {
   BACKEND_LABEL,
   CLOSED_STATE,
@@ -312,15 +312,15 @@ export function AudioDeviceSetup(p: { testHooks?: boolean }): React.JSX.Element 
       {bufferWarn && <p className="mu-audio-warn" role="note" data-testid="audio-buffer-note">{bufferWarn}</p>}
 
       <div className="mu-audio-grid" data-testid="audio-rec-preset">
-        <label>
-          <input type="checkbox" checked={recPreset.enabled} onChange={(e) => saveRecPreset({ ...recPreset, enabled: e.target.checked })} />
-          {' '}Use low-latency buffer while recording
-        </label>
-        <label>Recording buffer
-          <select value={presetFrames} onChange={(e) => saveRecPreset({ ...recPreset, frames: Number(e.target.value) })} disabled={!recPreset.enabled}>
-            {presetBuffers.map((b) => <option key={b} value={b}>{b} frames</option>)}
-          </select>
-        </label>
+        <Checkbox label="Use low-latency buffer while recording" checked={recPreset.enabled} onChange={(enabled) => saveRecPreset({ ...recPreset, enabled })} testId="audio-rec-preset-on" />
+        <Select
+          label="Recording buffer"
+          value={String(presetFrames)}
+          options={presetBuffers.map((b) => ({ value: String(b), label: `${b} frames` }))}
+          onChange={(v) => saveRecPreset({ ...recPreset, frames: Number(v) })}
+          disabled={!recPreset.enabled}
+          testId="audio-rec-preset-size"
+        />
       </div>
       <p className="mu-note">While a track is armed or monitoring (never during a take) the device switches to this size, then returns to the normal size after recording.</p>
       {presetWarn && <p className="mu-audio-warn" role="note" data-testid="audio-rec-preset-note">{presetWarn}</p>}

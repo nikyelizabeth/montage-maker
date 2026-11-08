@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { RecordingBufferSwitcher, type BufferDevices } from '../src/main/audioRecordingBuffer'
+import { RecordingBufferSwitcher, TakeXruns, type BufferDevices } from '../src/main/audioRecordingBuffer'
 import { CLOSED_STATE, type DeviceChoice, type DeviceState, type RecordingPreset } from '../src/shared/audioDevices'
 
 function fake(opts: { frames?: number; reported?: number[]; failAt?: number; driverPicks?: number } = {}) {
@@ -57,6 +57,20 @@ test('the takeActive flag is read when the job runs, not when it was queued', as
   assert.deepEqual(d.opens, [])
 })
 
+test('a take that starts while the preset is being read wins: no reopen (re-checked right before open)', async () => {
+  const d = fake()
+  let take = false
+  const s = new RecordingBufferSwitcher(d, async () => { take = true; return on(64) }, async () => 512)
+  assert.equal((await s.sync(() => ({ armedOrMonitoring: true, takeActive: take }))).switchedTo, null)
+  assert.deepEqual(d.opens, [])
+  const d2 = fake()
+  const s2 = new RecordingBufferSwitcher(d2, async () => on(64), async () => 512)
+  s2.beginStart()
+  assert.equal((await s2.sync(ctx(true))).switchedTo, null)
+  s2.endStart()
+  assert.equal((await s2.sync(ctx(true))).switchedTo, 64)
+})
+
 test('preset off or device closed: nothing happens', async () => {
   const d = fake()
   assert.equal((await make(d, { enabled: false, frames: 64 }).sync(ctx(true))).switchedTo, null)
@@ -100,6 +114,21 @@ test('a size the person chose is not touched when this class did not switch', as
   const s = make(d, on(64), 512) // saved normal 512, but the device runs 256 and nothing was switched here
   assert.equal((await s.sync(ctx(false))).switchedTo, null)
   assert.deepEqual(d.opens, [])
+})
+
+test('take xruns: counted since the take started; a reopened device restarts the count; idle reports null', () => {
+  const x = new TakeXruns()
+  assert.equal(x.read(7), null)
+  x.start(5)
+  assert.equal(x.read(9), 4)
+  x.reopened() // device counter restarted at 0
+  assert.equal(x.read(2), 2)
+  assert.equal(x.end(3), 3)
+  assert.equal(x.read(3), null)
+  x.reopened()
+  assert.equal(x.read(3), null, 'reopening with no take does nothing')
+  x.start(9)
+  assert.equal(x.read(3), 0, 'a smaller counter never gives a negative count')
 })
 
 test('whenIdle waits for a reopen in progress', async () => {

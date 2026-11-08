@@ -10,7 +10,7 @@ import { FLAGS } from '../shared/startup'
 import { testHooksOn } from '../shared/testHooks'
 import { sanitizeTrackMeters } from '../shared/trackMeters'
 import { DeviceController } from './audioDevices'
-import { RecordingBufferSwitcher } from './audioRecordingBuffer'
+import { RecordingBufferSwitcher, TakeXruns } from './audioRecordingBuffer'
 import { loadRecordingPreset, saveRecordingPreset, type PresetStore } from './audioRecordingPreset'
 import { RecordingSession } from './audioRecording'
 import { TunerTap } from './audioTuner'
@@ -77,6 +77,7 @@ function controller(): { c: DeviceController } | { error: string } {
 
 // "Use low-latency buffer while recording": saved next to the device choice (encrypted in a protected profile).
 const presetStore: PresetStore = { read: () => readAppJson<unknown>('audiorecpreset'), write: (v) => writeAppJson('audiorecpreset', v) }
+const takeXruns = new TakeXruns()
 let switcherFor: DeviceController | null = null
 let switcher: RecordingBufferSwitcher | null = null
 function bufferSwitcher(c: DeviceController): RecordingBufferSwitcher {
@@ -294,25 +295,46 @@ function registerRecordingIpc(handle: Handle): void {
     return res.ok ? { ...res, ...(await syncRecordingBuffer()) } : res
   }))
   handle('audio:rec:start', wrap(async (r, raw) => {
-    await switcher?.whenIdle() // a take never starts in the middle of a buffer reopen
-    return recordingOperation(() => {
-    // The window comes from the renderer: only known numeric fields are passed on (the session and the service check them again).
-    const o = obj(raw)
-    const w = obj(o['window'])
-    const num = (v: unknown): number | undefined => (typeof v === 'number' ? v : undefined)
-    return r.start({
-      window: { punchIn: num(w['punchIn']), punchOut: num(w['punchOut']), loopStart: num(w['loopStart']), loopEnd: num(w['loopEnd']) },
-      playFrom: num(o['playFrom']),
-      play: typeof o['play'] === 'boolean' ? o['play'] : undefined
+    // Set before any await: a queued buffer switch re-checks this right before it reopens the device, and one already reopening is waited for.
+    const sw = ctl ? bufferSwitcher(ctl) : null
+    sw?.beginStart()
+    try {
+    await sw?.whenIdle()
+    const dev = await ctl?.refreshState().catch(() => null)
+    if (dev) takeXruns.start(dev.xruns) // dropouts of this take = device count now minus the count at start
+    const res = await recordingOperation(() => {
+      // The window comes from the renderer: only known numeric fields are passed on (the session and the service check them again).
+      const o = obj(raw)
+      const w = obj(o['window'])
+      const num = (v: unknown): number | undefined => (typeof v === 'number' ? v : undefined)
+      return r.start({
+        window: { punchIn: num(w['punchIn']), punchOut: num(w['punchOut']), loopStart: num(w['loopStart']), loopEnd: num(w['loopEnd']) },
+        playFrom: num(o['playFrom']),
+        play: typeof o['play'] === 'boolean' ? o['play'] : undefined
+      })
     })
-    })
+    if ((res as { ok?: boolean }).ok === false) takeXruns.end(0)
+    return res
+    } finally {
+      sw?.endStart() // from here `hasOpenTake` guards the take
+    }
   }))
   handle('audio:rec:stop', wrap(async (r) => {
     const res = await recordingOperation(() => r.stop())
-    void syncRecordingBuffer() // the take is over: return to the normal size when nothing is armed (never awaited: the stop reply is what matters)
-    return res
+    const dev = await ctl?.refreshState().catch(() => null)
+    const xruns = takeXruns.end(dev?.xruns ?? 0)
+    // The take is over: return to the normal size when nothing is armed. Not awaited (the stop reply matters); retried briefly while the take is still finalizing.
+    void (async () => {
+      for (let i = 0; i < 25 && r.hasOpenTake; i++) await new Promise((x) => setTimeout(x, 200))
+      await syncRecordingBuffer()
+    })()
+    return xruns !== null && typeof res === 'object' && res !== null ? { ...res, xruns } : res
   }))
-  handle('audio:rec:status', wrap((r) => r.status()))
+  handle('audio:rec:status', wrap(async (r) => {
+    const res = await r.status()
+    const n = takeXruns.read(ctl?.state.xruns ?? 0)
+    return n !== null && res.ok ? { ...res, xruns: n } : res
+  }))
 }
 
 /** MU-7b tuner: analysis only, never monitored or stored. Editor window only; refused unless the musicStudio flag or test hooks are on. */
@@ -438,8 +460,21 @@ export function registerAudioIpc(handle: Handle): void {
   handle('audio:backends', wrap((c) => c.backends(true)))
   handle('audio:devices', wrap((c, backend, refresh) => c.devices(backend, refresh === true)))
   // The person's own device change replaces any switch made for recording: nothing is restored over it.
-  handle('audio:open', wrap((c, choice) => { switcher?.reset(); return c.open(choice) }))
-  handle('audio:close', wrap((c) => { switcher?.reset(); return c.close() }))
+  // Both wait for a buffer switch in progress and are refused while a take is open (a reopen closes the device).
+  const takeOpen = { ok: false, error: 'Stop recording before changing the audio device.' }
+  handle('audio:open', wrap(async (c, choice) => {
+    if (rec?.hasOpenTake) return takeOpen
+    await switcher?.whenIdle()
+    switcher?.reset()
+    takeXruns.reopened()
+    return c.open(choice)
+  }))
+  handle('audio:close', wrap(async (c) => {
+    if (rec?.hasOpenTake) return takeOpen
+    await switcher?.whenIdle()
+    switcher?.reset()
+    return c.close()
+  }))
   handle('audio:tone', wrap((c, on) => c.tone(on)))
   // Test hooks only (unpackaged app with isolated data): a manual null clock that carries a deterministic input signal, and a way to
   // move it. Lets the in-app harness record and force-quit without audio hardware. Never reachable in a normal build.

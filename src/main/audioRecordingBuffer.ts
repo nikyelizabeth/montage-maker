@@ -8,7 +8,7 @@
  * Only a switch this class made is undone; a buffer size the person picked in Audio Device Setup is never overwritten, and the
  * saved device choice is never rewritten here.
  */
-import { planRecordingBuffer, type DeviceChoice, type DeviceState, type RecordingPreset } from '../shared/audioDevices'
+import { planRecordingBuffer, xrunsSince, type DeviceChoice, type DeviceState, type RecordingPreset } from '../shared/audioDevices'
 
 export interface BufferDevices {
   readonly state: DeviceState
@@ -29,6 +29,30 @@ export interface SwitchReport {
   error?: string
 }
 
+/**
+ * Dropouts (xruns) of the current take: the device counter at take start is remembered and the take reports the difference.
+ * A reopened device restarts its counter at 0, so `reopened()` moves the remembered start to 0 (never a negative count).
+ */
+export class TakeXruns {
+  private base: number | null = null
+  start(deviceXruns: number): void {
+    this.base = deviceXruns
+  }
+  reopened(): void {
+    if (this.base !== null) this.base = 0
+  }
+  /** Xruns since the take started, or null when no take is being counted. */
+  read(deviceXruns: number): number | null {
+    return this.base === null ? null : xrunsSince(this.base, deviceXruns)
+  }
+  /** Final count for the take; counting stops. */
+  end(deviceXruns: number): number | null {
+    const n = this.read(deviceXruns)
+    this.base = null
+    return n
+  }
+}
+
 export class RecordingBufferSwitcher {
   private chain: Promise<unknown> = Promise.resolve()
   /** The normal size to return to; set only while this class holds the device at the preset size. */
@@ -47,6 +71,17 @@ export class RecordingBufferSwitcher {
     this.loadNormal = loadNormal
   }
 
+  private starting = false
+  private ctxNow: () => SwitchContext = () => ({ armedOrMonitoring: false, takeActive: false })
+
+  /** Set synchronously when a take starts to start (before any await) so a queued switch cannot reopen under it. Release with `endStart()`. */
+  beginStart(): void {
+    this.starting = true
+  }
+  endStart(): void {
+    this.starting = false
+  }
+
   /** Resolves when every queued switch has finished. */
   whenIdle(): Promise<void> {
     return this.chain.then(() => undefined, () => undefined)
@@ -59,15 +94,17 @@ export class RecordingBufferSwitcher {
   }
 
   sync(ctx: () => SwitchContext): Promise<SwitchReport> {
-    const job = this.chain.then(() => this.run(ctx()), () => this.run(ctx()))
+    const job = this.chain.then(() => this.run(ctx), () => this.run(ctx))
     this.chain = job.catch(() => undefined)
     return job
   }
 
-  private async run(ctx: SwitchContext): Promise<SwitchReport> {
+  private async run(getCtx: () => SwitchContext): Promise<SwitchReport> {
     const none: SwitchReport = { switchedTo: null }
+    this.ctxNow = getCtx
+    const ctx = getCtx()
     const st = this.devices.state
-    if (ctx.takeActive || st.state !== 'open' || !st.backend || !st.outputId) return none
+    if (this.starting || ctx.takeActive || st.state !== 'open' || !st.backend || !st.outputId) return none
     const preset = await this.loadPreset()
     const holding = this.restoreTo !== null
     if (!holding && !(preset.enabled && ctx.armedOrMonitoring)) return none // only a switch made here is ever undone
@@ -92,6 +129,8 @@ export class RecordingBufferSwitcher {
       bufferFrames: frames
     }
     const before = st.bufferFrames
+    // Last look right before the reopen (the preset reads above awaited): a take that started meanwhile wins.
+    if (this.starting || this.ctxNow().takeActive) return none
     const r = await this.devices.open(choice)
     if (!r.ok) {
       // The failed open closed the device: put it back at the size it had, so a bad preset never leaves the person without audio.
