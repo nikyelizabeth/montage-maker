@@ -1,30 +1,35 @@
 ﻿## STATE (updated 2026-11-07 by claude)
-Last commit: see git log (1.6.8 UX: Advanced timeline finish, UX-video-timeline-finish)
-Done: CP1, CP2, CP3, CP4, CP5
-Next action: none; task complete (Select/Lock/FX have no task yet, see planning/reports/UX-video-timeline-finish.md)
-Failing: test/ui/qaUi.test.ts controls scan: PianoRoll.tsx 12 raw controls, allowed 11 (from b08bb5a6, not this task)
-Files in progress (uncommitted): none of mine
+Last commit: (cp0 commit pending) UX: Music Studio fidelity screenshot
+Done: cp0 (planning/reports/fidelity/music.png)
+Next action: cp1 split TrackStrip in Mixer.tsx, then cp2-5.
+Failing: none known
+Files in progress (uncommitted): none
 
-# Task
-
-Status: done
+Status: ready
 Model: sonnet
-Id: UX-video-timeline-finish
+Id: UX-fidelity-music-c
 Release: 1.6.8
 Lane: A
 Size: medium
-Depends: none
-Owns: src/renderer/src/components/AdvancedView.tsx, TimelineView.tsx (draw only), styles.css
-Must-not-touch: timeline data model, native/, export, project format
+Depends: UX-fidelity-music-b (cp1 meter bridge, cp2 tint+dB, cp3 mixer rows, cp4 velocity lane committed)
+Owns: src/renderer (Music Studio arrangement, transport, mixer, piano roll visuals), planning/reports/fidelity
+Must-not-touch: native/ audio callback code, export pipeline behaviour, project data format
 
-## Why
-Manager review 23:33 PT of planning/reports/fidelity/video-advanced-app.png vs VideoEditor.png. Mixer drawer, 150 px headers, ruler and playhead flag are in. Remaining gaps â€” finish ALL of them in this session (no follow-up file; the work is small and scoped):
+# Task: finish Music Studio fidelity (target planning/designs/concept/Main.png)
+
+## Manager decisions (already made)
+- Features that do not exist stay hidden or marked MISSING with a backing task id; never faked (Linked video, Chords, Lyrics, Sampler tab, LUFS, overview strip, per-track meters need engine/model work).
+- Mixer summary rows (Input/Effects/EQ/Dyn/Sends/Pan/Out) use real insert/send data (`stripSummary` in shared/mixerView.ts). Velocity lane is real note data, one `velocity` command per gesture.
+- Health check (`npm run health:check`) failed at the end of UX-fidelity-music-b: `Mixer.tsx::TrackStrip` is a NEW high-complexity function (51, threshold 40). Split TrackStrip into sub-components (header, tools, summary rows, record) without changing behaviour; the other FAILs listed are older growth from other tasks.
+
+## Manager corrections (23:43 PT)
+- The shared OverviewStrip (3444c0) and the shared Meter (used in the Video mixer drawer, 3444c7) already exist: overview strip and per-track meters are NOT "engine work" â€” use them in Music.
+- Do the screenshot FIRST (CP0) so the manager can see the gap and split the remaining work by region.
 
 ## Checkpoints
-1. Preview size: opening the mixer drawer must NOT shrink the preview (today it drops to "Fit 7%"). As in the board, the drawer takes its height from the TIMELINE area (timeline rows scroll), preview keeps >= 45% of the window height. Revert cp1 of 3444c9b (`DRAWER_EXTRA` from preview) accordingly.
-2. Group rows: hide empty groups (e.g. "Backgrounds (0)", "Overlays (0)") behind a single small "+ Add track" row at the bottom; non-empty group label rows become a thin 14 px divider inside the header column (no â–¾ tree look in the clip area).
-3. Section ruler: a 16 px row above the time ruler showing sections/markers (coloured chips like the board: Intro / Road / Coast â€” Chorus / Night) when the project has markers; nothing when it has none.
-4. Counter: BAR | BEAT | TICK block next to TIMECODE when the project has music (the Music workspace already computes bars from the tempo map â€” reuse it), Share Tech Mono, studio accent.
-5. Shot with drawer open + a clip selected (inspector shows Video/Audio/Speed tabs), recompose planning/reports/fidelity/video-advanced.png (app left, VideoEditor.png right), update the Video checklist in FIDELITY-GATE.md, typecheck, full npm test, build. `git add -f` planning files you change.
-
-Lock / FX / Select / Trim: show only if the feature exists; otherwise MISSING + the task id that builds it (look in planning/queue and roadmap; if none exists, write "no task yet" and the manager will add one).
+0. FIRST: harness screenshot of Music Studio at 1440x900 (mixer open, a track selected), compose planning/reports/fidelity/music.png (app left, Main.png right), `git add -f` it, commit. Then continue with the checkpoints below.
+1. Split `TrackStrip` (Mixer.tsx) so health:check no longer reports it as new high-complexity. Done when: `npm run health:check` has no TrackStrip line, musicMixer + mixerIdentity + uiReachability pass.
+2. Arrangement remainder: record-arm button and automation lane under the track in the header/lane (only where the model has the data; else MISSING with task id). Done when: arrangement tests + uiReachability pass.
+3. Harness screenshots of Music Studio (default, 150%, Light, High contrast; 1366x768 and 2560x1440) via planning/hw.ps1 check; side-by-side with Main.png in planning/reports/fidelity/; entry in SIGNOFF.md requested. Done when: PNGs exist and every difference is listed as fixed or MISSING.
+4. Docs/help page for the velocity lane and mixer rows (docs/help, screenshot via `npm run help:shot`).
+5. Run the full `npm test` and read the whole result (summary line); fix or report each failure verbatim. Then `npm run build`. Report planning/reports/UX-fidelity-music.md updated.
