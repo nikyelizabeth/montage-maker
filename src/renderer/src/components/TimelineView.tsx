@@ -49,7 +49,7 @@ import { HoverLine } from '../ui/TimelineElements'
 import { Button } from '../ui/Button'
 import { TIMELINE_EMPTY } from '../../../shared/emptyStates'
 import { EmptyState } from './EmptyState'
-import { clampLabelW, clampRowStep, LABEL_W_MAX, LABEL_W_MIN, ROW_STEP_MAX, ROW_STEP_MIN, stepForHeight } from '../../../shared/timelineView'
+import { clampLabelW, combinedGroupName, combinedLabelW, combinedPanelName, clampRowStep, LABEL_W_MAX, LABEL_W_MIN, ROW_STEP_MAX, ROW_STEP_MIN, stepForHeight } from '../../../shared/timelineView'
 import { clipCount, collapsedHeader, collapsedSpans, liveIds, spanAt } from '../../../shared/sceneCollapse'
 import { registerCommands } from '../store/commands'
 import { clearSelection, getSelection, selectedRefs, onRevealInTimeline, setSelection, useSelection } from '../store/selection'
@@ -353,7 +353,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   const tv = useTimelineView()
   const expanded = useMemo<ReadonlySet<string>>(() => new Set(tv.expanded), [tv.expanded])
   const setExpanded = (f: (s: ReadonlySet<string>) => ReadonlySet<string>): void => patchTimelineView({ expanded: [...f(new Set(getTimelineView().expanded))] })
-  const LABEL_W = clampLabelW(tv.labelW)
+  const LABEL_W = linkAxis ? combinedLabelW(tv.labelW) : clampLabelW(tv.labelW)
   // Worked out from the texts' rules, never stored (only the visible part is drawn).
   const textRows = useMemo(() => trackRows(a, fps, expanded), [a, fps, expanded])
   const textById = useMemo(() => new Map((a.texts ?? []).map((t) => [t.id, t])), [a.texts])
@@ -1023,7 +1023,8 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       const r = rowList[p]
       const y = rowsTop + p * rowH - g.sy
       const mark = model.mirrors.has(r) ? ' =' : ''
-      const full = `${panelLabel(r, project.panels[r])}${mark}`
+      const real = panelLabel(r, project.panels[r])
+      const full = `${linkAxis ? combinedPanelName(r, project.panels[r]?.name, real) : real}${mark}`
       // "Panel 3 - Name" whenever the column has room; the short "P3 - Name" only when it does not.
       const text = c.measureText(full).width <= LABEL_W - 10 ? full : `${full.replace('Panel ', 'P')}`
       const hdr = headerCtl(r)
@@ -1277,7 +1278,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       c.fillStyle = col.text
       c.font = '10px system-ui, sans-serif'
       c.textBaseline = 'middle'
-      c.fillText(`${open ? '▾' : '▸'} ${label} (${count})`, 4, y + GROUP_HEADER_H / 2)
+      c.fillText(`${open ? '▾' : '▸'} ${linkAxis ? combinedGroupName(label) : label} (${count})`, 4, y + GROUP_HEADER_H / 2)
       if (editable) {
         c.textAlign = 'right'
         c.fillText('+', LABEL_W - 8, y + GROUP_HEADER_H / 2)

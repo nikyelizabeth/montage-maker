@@ -1,21 +1,32 @@
-﻿# Task
+﻿## STATE (updated 2026-11-08 by Claude)
+Last commit: see git log (UX-combined-lane-names-header code commit)
+Done: 1 (default 200 px via combinedLabelW, persisted non-150 wins), 2 (Main/B-roll/Titles / Captions + unit test), 3 (header already wraps name row then M/S/R; no code change needed, unverified by shot)
+Next action: run the harness shot at S/M/L heights, recompose planning/reports/fidelity/combined.png, add gate line (checkpoint 4 remainder).
+Failing: none (typecheck ok, npm test 2869 tests / 2868 pass / 0 fail, build ok)
+Files in progress (uncommitted): none
 
-Status: done
+# Task
+
+Status: ready
 Model: sonnet
-Id: UX-combined-v5-extras
+Id: UX-combined-lane-names-header
 Release: 1.6.8
 Lane: A
-Size: medium
-Depends: 3444e6-UX-combined-mixer-and-footer
-Owns: Combined Studio bar, Combined timeline overlays, Combined status line + styles.css
-Must-not-touch: native/, export pipeline, project data format
+Size: small
+Depends: UX-combined-one-axis
+Owns: Combined timeline lane labels and header column (TimelineView label drawing for Combined only, Arrangement header in Combined, styles.css)
+Must-not-touch: timeline data model, native/, export, project format
 
 ## Why
-Owner 2026-11-08 02:20 PT: build Combined to CombinedV5.png instead of Combined v2. V5 = the v2 layout (done by 3444e2..e6) plus these extras. Finish all in this session; no follow-up file; read big files with Grep + offset/limit.
+Remainder of UX-combined-one-axis (report planning/reports/UX-combined-one-axis.md). The ruler stack, shared origin, preview height and the hidden duplicate Music group are done.
+
+## Manager decisions already made
+- Video lane names are display labels only (no model change): map the existing groups to the V5 wording where the data allows (Text -> Titles / Captions; Panels -> Main / B-roll by row), keep the real group names in tooltips.
+- The label column stays user-resizable; only its default width becomes 200 px in Combined.
+- The arm (R) button stays (recording safety) but moves into the sub-line row; do not remove it.
 
 ## Checkpoints
-1. Studio bar: "â— Combined studio â–¾" studio/mode picker at the left (reuse the Home studio picker component), Share button (only if sharing exists, else MISSING + task id), pink "Export video".
-2. Bottom status line as V5: "Saved Â· autosave on | Coverage NN% Â· N suggested cuts Â· audio and video in sync Â· BPM key | CPU Â· disk | Ctrl K commands Â· ? shortcuts" â€” only values the app really has.
-3. Timeline hint chips (V5): section look chip on the sections ruler ("Chorus look: Coastline"), marker chips ("drop: ..."), "reuse chorus shot" â€” only for features that exist (markers, looks, clip reuse); others MISSING + task id.
-4. "Preview suggested cut" popover (Preview / Accept (Tab)): only if suggested cuts exist; else MISSING with the task id that builds suggested cuts (look in planning/queue + roadmap; if none, write "no task yet").
-5. Shot 1440x900 with the real fixture (3444e2b), recompose planning/reports/fidelity/combined.png (app left, CombinedV5.png right), gate, typecheck, full npm test, build, git add -f planning files.
+1. Default Combined label width 200 px (persisted value wins). Done when: harness reads label width 200 on a fresh profile.
+2. V5 lane names on the video lanes in Combined. Done when: shot shows the names and a unit test covers the name mapping.
+3. Arm button layout in the music header. Done when: shot shows header M / S / R on one row at S, M and L heights.
+4. Shot, recompose planning/reports/fidelity/combined.png, gate line, typecheck, full npm test, build, git add -f planning files.

@@ -3,7 +3,7 @@ import { Playhead, usePlayheadScrub } from '../ui'
 import { useCombinedAxis } from '../store/combinedAxis'
 import { combinedLinkDuration, combinedLinkFps, scrubCombined, useCombinedPlayheadSeconds } from '../store/combinedPlayheadLink'
 import { useTimelineView } from '../store/timelineView'
-import { clampLabelW } from '../../../shared/timelineView'
+import { combinedLabelW } from '../../../shared/timelineView'
 
 /**
  * The one playhead of the Combined Studio: a single shared <Playhead> spanning the video group and the song lanes.
@@ -13,7 +13,7 @@ import { clampLabelW } from '../../../shared/timelineView'
 export function CombinedPlayhead(): React.JSX.Element | null {
   const axis = useCombinedAxis()
   const t = useCombinedPlayheadSeconds()
-  const labelW = clampLabelW(useTimelineView().labelW)
+  const labelW = combinedLabelW(useTimelineView().labelW)
   const frame = useRef<HTMLDivElement>(null)
   const pps = axis.pps ?? 0
   const scrub = usePlayheadScrub({

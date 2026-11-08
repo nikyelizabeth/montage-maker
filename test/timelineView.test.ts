@@ -139,3 +139,15 @@ test('remembered projects are bounded: the oldest are dropped, a repeat moves to
   assert.deepEqual(again.order, ['b', 'a', 'c'])
   assert.deepEqual(again.drop, [])
 })
+
+test('Combined lane names: V5 wording for unnamed panels and the Text group; named panels keep their label', async () => {
+  const { combinedPanelName, combinedGroupName, combinedLabelW, LABEL_W_COMBINED_DEFAULT } = await import('../src/shared/timelineView')
+  assert.equal(combinedPanelName(0, undefined, 'Panel 1'), 'Main')
+  assert.equal(combinedPanelName(1, '', 'Panel 2'), 'B-roll')
+  assert.equal(combinedPanelName(2, undefined, 'Panel 3'), 'B-roll 2')
+  assert.equal(combinedPanelName(1, 'Drone', 'Panel 2 - Drone'), 'Panel 2 - Drone')
+  assert.equal(combinedGroupName('Text'), 'Titles / Captions')
+  assert.equal(combinedGroupName('Overlays'), 'Overlays')
+  assert.equal(combinedLabelW(LABEL_W_DEFAULT), LABEL_W_COMBINED_DEFAULT)
+  assert.equal(combinedLabelW(120), 120)
+})

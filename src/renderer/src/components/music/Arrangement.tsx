@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { patchCombinedAxis, useCombinedAxis } from '../../store/combinedAxis'
 import { musicSeekedLinked, setLinkSampleRate } from '../../store/combinedPlayheadLink'
 import { useTimelineView } from '../../store/timelineView'
-import { clampLabelW } from '../../../../shared/timelineView'
+import { combinedLabelW } from '../../../../shared/timelineView'
 import { Button } from '../../ui/Button'
 import { curvesForTrack, laneLine, propLabel } from '../../../../shared/music/automationLane'
 import type { MusicClip, MusicSection } from '../../../../shared/music/model'
@@ -144,7 +144,7 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
   const linked = axis.active && axis.pps !== null
   useEffect(() => setLinkSampleRate(sr), [sr])
   const tvLabelW = useTimelineView().labelW
-  const HEADER_W = linked ? clampLabelW(tvLabelW) : HEADER_W_DEFAULT
+  const HEADER_W = linked ? combinedLabelW(tvLabelW) : HEADER_W_DEFAULT
   const [ppsLocal, setPpsLocal] = useState(DEFAULT_PPS)
   const pps = linked ? (axis.pps as number) : ppsLocal
   const setPps = (v: number): void => (linked ? patchCombinedAxis({ zoom: v }) : setPpsLocal(v))
