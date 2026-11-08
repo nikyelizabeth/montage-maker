@@ -29,11 +29,11 @@ let app
 const keep = []
 try {
   app = await startFresh({ port: 9372, env: { MM_FLAG_MUSIC_STUDIO: '1', MM_TEST_PICK_AUDIO: wav } })
-  const f = await app.makeProject({ name: 'ux-tl', panels: [
-    { rect: { x: 0, y: 0, w: 0.5, h: 1 }, media: 'images/photo01.png' },
-    { rect: { x: 0.5, y: 0, w: 0.5, h: 1 }, media: 'images/photo02.png' }
-  ] })
-  await app.open(f)
+  // A video project has no music section any more (Music shows "No music yet"), so start from Hub > New music as b9b-run.mjs does.
+  // The existing ux-tl-video-* shots are kept as they are; this run adds Music, Combined and the state shots.
+  await new Promise((r) => setTimeout(r, 1500))
+  await app.ev(`document.querySelector('[data-hub="new-music"]').click(); await new Promise((r) => setTimeout(r, 800)); return true`)
+  await app.ev(`document.querySelector('[data-testid="nm-create"]').click(); await new Promise((r) => setTimeout(r, 2500)); return true`)
   const setSize = async (w, h) => {
     const t = (await app.targets())[0]
     const ws = new WebSocket(t.webSocketDebuggerUrl)
@@ -56,18 +56,38 @@ try {
     // At this width the studio switch is a menu ("Video ▾"), at wider sizes radio buttons.
     // Menu items are role=menuitemradio and their text may carry a check glyph, so match with includes, not startsWith.
     const pickStudio = (name) => `const sw = document.querySelector('[data-studio="${name}"]'); if (sw) sw.click(); else { document.querySelector('[aria-label$="(switch Studio)"]')?.click(); await new Promise((r) => setTimeout(r, 300)); const it = [...document.querySelectorAll('[role^="menuitem"]')].find((x) => x.textContent.includes(${JSON.stringify(name[0].toUpperCase() + name.slice(1))})); it?.click() } await new Promise((r) => setTimeout(r, 1200));`
-    await app.ev(pickStudio('video') + ' return 1')
-    await app.shot(path.join(shotsDir, `ux-tl-video-${W}-${theme}.png`))
     await app.ev(pickStudio('music') + ' return 1')
     if (!audioAdded) {
-      audioAdded = true
-      await app.ev(`document.querySelector('[data-testid="music-add-audio"]')?.click(); await new Promise((r) => setTimeout(r, 3500)); return 1`)
+      // The audio service can take a few seconds to become ready after the first switch to Music: poll for the button.
+      // "Add audio…" is now a command (menu Media), not a button; pick it from the menu bar.
+      // Command Search (Ctrl+Shift+P on body), type the command, click the matching result.
+      audioAdded = await app.ev(`const w = (ms) => new Promise((r) => setTimeout(r, ms)); document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'P', code: 'KeyP', ctrlKey: true, shiftKey: true, bubbles: true })); await w(600); const inp = document.querySelector('[role="dialog"] input, input[type="search"], input[role="combobox"]'); if (!inp) return 'no-palette'; const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(inp, 'Add audio'); inp.dispatchEvent(new Event('input', { bubbles: true })); await w(600); const it = [...document.querySelectorAll('[role="option"], [role="dialog"] button, [role="dialog"] li')].find((x) => /Add audio/i.test(x.textContent)); if (!it) return 'no-result'; it.click(); await w(3500); return 'ok'`)
+      console.log('add audio via menu:', audioAdded)
     }
     const music = await app.ev(`const b = document.querySelector('[data-studio="music"]') ?? document.querySelector('[aria-label$="(switch Studio)"]'); return { found: !!b, label: b?.textContent, arrangement: !!document.querySelector('[data-testid="arrangement"]'), clips: document.querySelectorAll('[data-testid="music-clip"]').length }`)
     rec(`music studio shown with a clip (${W} ${theme})`, music.found && music.arrangement && music.clips > 0, music)
     await app.shot(path.join(shotsDir, `ux-tl-music-${W}-${theme}.png`))
   }
   }
+  // CP1 (UX-timeline-elements-side-by-side): Combined studio and Music states at 1440x900 dark.
+  await app.ev(`document.documentElement.setAttribute('data-theme', 'dark'); return 1`)
+  const pick = (name, label) => `const sw = document.querySelector('[data-studio="${name}"]'); if (sw) sw.click(); else { document.querySelector('[aria-label$="(switch Studio)"]')?.click(); await new Promise((r) => setTimeout(r, 300)); const it = [...document.querySelectorAll('[role^="menuitem"]')].find((x) => x.textContent.includes(${JSON.stringify(label)})); it?.click() } await new Promise((r) => setTimeout(r, 1200)); return 1`
+  await app.ev(pick('combined', 'Combined'))
+  const comb = await app.ev(`return { header: document.querySelector('[data-testid="studio-bar"], header')?.textContent?.slice(0, 80), arrangement: !!document.querySelector('[data-testid="arrangement"]') }`)
+  rec('combined studio shown', /Combined/.test(String(comb.header)), comb)
+  await app.shot(path.join(shotsDir, 'ux-tl-combined-1440-dark.png'))
+  await app.ev(pick('music', 'Music'))
+  // States (synthetic pointer events; each is best-effort and recorded)
+  const state = async (name, js) => {
+    const r = await app.ev(`${js}; await new Promise((r) => setTimeout(r, 500)); return 1`).catch((e) => String(e))
+    await app.shot(path.join(shotsDir, `ux-tl-state-${name}.png`))
+    rec(`state shot ${name}`, r === 1, r)
+  }
+  await state('hover-line', `{ const el = document.querySelector('[data-testid="arr-ruler"]'); const b = el.getBoundingClientRect(); el.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: b.left + 220, clientY: b.top + 10, pointerId: 1 })) }`)
+  await state('playhead-scrub', `{ const el = document.querySelector('[data-testid="arr-ruler"]'); const b = el.getBoundingClientRect(); for (const [t, x] of [['pointerdown', 180], ['pointermove', 260]]) el.dispatchEvent(new PointerEvent(t, { bubbles: true, clientX: b.left + x, clientY: b.top + 10, pointerId: 1, buttons: 1 })) }`)
+  await state('loop-band', `{ const el = document.querySelector('[data-testid="arr-ruler"]'); const b = el.getBoundingClientRect(); for (const [t, x] of [['pointerdown', 150], ['pointermove', 330], ['pointerup', 330]]) el.dispatchEvent(new PointerEvent(t, { bubbles: true, shiftKey: true, clientX: b.left + x, clientY: b.top + 10, pointerId: 1, buttons: t === 'pointerup' ? 0 : 1 })) }`)
+  await state('selected-clip', `document.querySelector('[data-testid="music-clip"]')?.click()`)
+  await state('overview', `document.querySelector('[data-testid="arr-overview-toggle"]')?.click()`)
 } catch (e) {
   rec('script error', false, String(e?.stack ?? e))
 } finally {

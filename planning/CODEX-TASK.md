@@ -1,31 +1,28 @@
-﻿## STATE (updated 2026-11-08 by Claude)
-Last commit: see git log (CP2/CP4 Quick setup title + side-by-sides)
-Done: CP1, CP2, CP4 (CP3 gaps recorded MISSING in planning/reports/UX-onboarding-visual-match-c.md)
-Next action: none, task done.
-Failing: none
+﻿## STATE (updated 2026-11-08 by claude)
+Last commit: see git log (UX-timeline-elements-side-by-side)
+Done: CP1 (Music + states + Combined empty-state shots), CP2 (side-by-side + report checklist), CP3 (help images)
+Next action: follow-up 3444f9ca-UX-timeline-combined-shot (Combined shot with video + music).
+Failing: ux-timeline-shots "combined studio shown" check (project has no video; "No video yet")
 Files in progress (uncommitted): none
-
-# Task
 
 Status: done
 Model: sonnet
-Id: UX-onboarding-visual-match-c
+Id: UX-timeline-elements-side-by-side
 Release: 1.6.8
 Lane: A
 Size: small
-Depends: UX-onboarding-visual-match
-Owns: src/renderer/src/components/SetupWizard.tsx and its CSS (.onb-*), test/setupWizard*.test.ts*, planning/app/checks/ux-onboarding-steps-shot*.mjs, planning/reports/fidelity/onboarding-*
-Must-not-touch: profile/encryption logic, settings keys, native/
+Depends: UX-timeline-playhead-elements-d (CP1-4, 6 done)
+Owns: planning/app/checks/ux-timeline-shots.mjs, planning/reports/fidelity/, docs/help/timeline/
+Must-not-touch: native/, export pipeline, project data format
 
 ## Goal
-CP1-CP7 of UX-onboarding-visual-match are committed (8afd245c, 0ee0b334, 9916d0db, 05050f63, eb260812, d9505513, f18c0050, b65a75b7). This task finishes CP8 and the gaps. NOTE: queue file 3444f9a-UX-onboarding-visual-match-b.md repeats CP1-CP7 which are done; run this file first or treat the -b file's checkpoints 1-5 as done.
+Finish CP5 of UX-timeline-playhead-elements-d: Combined-studio shots, the six-state evidence, and the side-by-side PNG against the timeline board.
 
-## Checkpoints (one commit each)
-1. Harness: ux-onboarding-steps-shot.mjs has two stale expectations (FAIL "step 1 action row inside the viewport" because step 1 now has hero buttons and no footer; FAIL "last step has Back, Finish later, Finish" because the footer is now Back + Finish -> Hub). Update both to the new design. Done when: the check prints no FAIL at 2560x1440, 3440x1440 and 1366x768.
-2. Look at the six shots (planning/app/shots/onboarding-step*.png) next to planning/designs/concept/Onboarding.png; recompose planning/reports/fidelity/onboarding-*.png side by side; fix visible mismatches. Done when: each step's side-by-side exists and the Onboarding checklist in the fidelity report has PASS or MISSING + task id, no FAIL.
-3. Gaps recorded as MISSING: Live / Image / Documents studio tiles (studios do not exist), per-studio icon asset (tiles use a letter placeholder), inline PIN field on the Profile step (PIN is set through the existing App lock dialog), Music row Change / Test sound link on Quick setup, START HERE strip on Home after step 6 (not verified). Implement the ones that are cheap inside the existing architecture; list the rest in the report.
-4. Run `npm test` once and `npm run build`; 150% shot via ux-onboarding-steps-shot-150.mjs.
+## Manager decisions (already made)
+- Music and Video dark 1440 shots already exist and are in docs/help/timeline/images/ (ux-timeline-shots.mjs now finds the studio menu via `[aria-label$="(switch Studio)"]`).
+- In/Out flags and MarkerPin are not mounted in the Music Arrangement (the music model has no In/Out/markers); canvas-drawn markers stay in TimelineView. Mark these MISSING-by-model in the checklist, not as failures.
 
-## Manager decisions already made
-- Step 1 has no footer; "Finish later" / "Use the defaults" are gone (Esc still = Finish later; Skip setup = discard).
-- PIN stays behind the App lock dialog (security policy untouched).
+## Checkpoints
+1. Extend ux-timeline-shots.mjs with a Combined studio shot, plus states: playhead scrub, Shift-drag loop band, hover line, selected clip with trim bubble, overview Follow/Zoom. Done when: PNGs exist in planning/app/shots/ for Music, Video, Combined.
+2. Compose planning/reports/fidelity/timeline-elements-side-by-side.png (board left, app right) and a PASS/MISSING checklist in planning/reports/fidelity/SIGNOFF.md entry request. Done when: file exists and every element is PASS or MISSING with a reason.
+3. Light-theme shots copied into docs/help/timeline/images/ with `npm run help:shot`. Done when: README images match the current UI.

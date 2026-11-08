@@ -13,7 +13,7 @@
   "pass": true,
   "detail": {
    "found": true,
-   "label": "Music ▾",
+   "label": "VideoMusicCombinedUntitledUnsavedArrangeMixEdit",
    "arrangement": true,
    "clips": 1
   }
@@ -23,7 +23,7 @@
   "pass": true,
   "detail": {
    "found": true,
-   "label": "Music ▾",
+   "label": "VideoMusicCombinedUntitledUnsavedArrangeMixEdit",
    "arrangement": true,
    "clips": 1
   }
@@ -42,7 +42,7 @@
   "pass": true,
   "detail": {
    "found": true,
-   "label": "Music",
+   "label": "VideoMusicCombinedUntitledUnsavedArrangeMixEdit",
    "arrangement": true,
    "clips": 1
   }
@@ -52,9 +52,42 @@
   "pass": true,
   "detail": {
    "found": true,
-   "label": "Music",
+   "label": "VideoMusicCombinedUntitledUnsavedArrangeMixEdit",
    "arrangement": true,
    "clips": 1
   }
+ },
+ {
+  "name": "combined studio shown",
+  "pass": false,
+  "detail": {
+   "header": "MONTAGEMIRAGEDEVFileEditTimelineClipViewMediaBrowserPlayerAIToolsSecurityWindowH",
+   "arrangement": false
+  }
+ },
+ {
+  "name": "state shot hover-line",
+  "pass": true,
+  "detail": 1
+ },
+ {
+  "name": "state shot playhead-scrub",
+  "pass": true,
+  "detail": 1
+ },
+ {
+  "name": "state shot loop-band",
+  "pass": true,
+  "detail": 1
+ },
+ {
+  "name": "state shot selected-clip",
+  "pass": true,
+  "detail": 1
+ },
+ {
+  "name": "state shot overview",
+  "pass": true,
+  "detail": 1
  }
 ]
