@@ -29,6 +29,8 @@ import { trackSlotVar } from '../../../../shared/timelineVisuals'
 const clampDb = (db: number): number => Math.max(MIN_GAIN_DB, Math.min(MAX_GAIN_DB, db))
 const toDb = (peak: number): number => (peak > 0.00001 ? 20 * Math.log10(peak) : -Infinity)
 const HOLD_MS = 1500
+/** The full Mix view has the room: faders are this much taller than the user's height setting (the docked mixer keeps the setting as is). */
+const MIX_FADER_EXTRA_PX = 70
 
 /** A value shown while it is being dragged and committed once at the end of the gesture. */
 function useGesture<T>(value: T, commit: (v: T) => void): [T, (v: T) => void, () => void] {
@@ -204,12 +206,19 @@ interface FaderGesture { starts: Record<string, number>; latest: Record<string, 
 type MixTrack = MusicSection['tracks'][number]
 type MixArm = NonNullable<ReturnType<typeof stripArm>>
 
-function StripRecord({ track, ordinal, arm }: { track: MixTrack; ordinal: number; arm: MixArm }): React.JSX.Element {
+/** The record-arm button: on the M / S / R row of the full Mix view, inside the strip menu of the docked mixer. */
+function ArmButton({ track, ordinal, arm }: { track: MixTrack; ordinal: number; arm: MixArm }): React.JSX.Element {
+  return (
+    <Button className="mu-toggle t-arm" selected={!!arm.armed} tone="danger" data-testid="mixer-arm" aria-label={`Record arm ${track.name}`} title={track.locked ? `${track.name} is locked. Unlock the strip to arm it.` : arm.enabled ? 'Record arm' : (arm.reason ?? 'Cannot arm')} disabled={!arm.enabled || track.locked === true} onClick={() => void window.api.audio.rec.track(ordinal, { armed: !arm.armed })}>
+      R
+    </Button>
+  )
+}
+
+function StripRecord({ track, ordinal, arm, docked }: { track: MixTrack; ordinal: number; arm: MixArm; docked: boolean }): React.JSX.Element {
   return (
     <div className="mx-rec" data-testid="mixer-rec" role="group" aria-label={`${track.name} recording`}>
-      <Button className="mu-toggle t-arm" selected={!!arm.armed} tone="danger" data-testid="mixer-arm" aria-label={`Record arm ${track.name}`} title={track.locked ? `${track.name} is locked. Unlock the strip to arm it.` : arm.enabled ? 'Record arm' : (arm.reason ?? 'Cannot arm')} disabled={!arm.enabled || track.locked === true} onClick={() => void window.api.audio.rec.track(ordinal, { armed: !arm.armed })}>
-        R
-      </Button>
+      {docked ? <ArmButton track={track} ordinal={ordinal} arm={arm} /> : null}
       <select data-testid="mixer-input" disabled aria-label={`Input of ${track.name}`} title={arm.reason ?? 'Inputs follow the audio track order'} value="cur">
         <option value="cur">{arm.inputLabel ?? 'No input'}</option>
       </select>
@@ -350,7 +359,7 @@ function FrozenControl({ section, track, setWhy }: { section: MusicSection; trac
   )
 }
 
-function TrackStrip({ section, track, ordinal, db, selected, folded, pinIndex, narrow, onFader, onFaderEnd }: { section: MusicSection; track: MusicSection['tracks'][number]; ordinal: number; db: number; selected: boolean; folded: boolean; pinIndex: number; narrow: boolean; onFader: (db: number, alt: boolean) => void; onFaderEnd: () => void }): React.JSX.Element {
+function TrackStrip({ section, track, ordinal, db, selected, folded, pinIndex, narrow, docked, onFader, onFaderEnd }: { section: MusicSection; track: MusicSection['tracks'][number]; ordinal: number; db: number; selected: boolean; folded: boolean; pinIndex: number; narrow: boolean; docked: boolean; onFader: (db: number, alt: boolean) => void; onFaderEnd: () => void }): React.JSX.Element {
   const rec = useRecStrips()
   const faderTop = useFaderTop()
   const arm = track.type === 'audio' ? stripArm(ordinal, rec.available ? { available: true, deviceInputs: rec.status?.deviceInputs ?? 0, tracks: rec.status?.tracks ?? [] } : null) : null
@@ -384,7 +393,7 @@ function TrackStrip({ section, track, ordinal, db, selected, folded, pinIndex, n
         {stripChips(track).map((c, i) => c ? (
           <li key={i} className={`mx-chip${c.bypass ? ' off' : ''}`} data-testid="mixer-chip" title={c.more ? `${c.more} more inserts` : `${c.label}${c.bypass ? ' (bypassed)' : ''}`}>{c.label}</li>
         ) : (
-          <li key={i} className="mx-chip empty" aria-hidden="true">–</li>
+          <li key={i} className="mx-chip mx-chip-none" aria-hidden="true">–</li>
         ))}
       </ul>
       <StripSummaryRows track={track} inputLabel={arm?.inputLabel} outLabel={outLabel} panText={panLabel(pan)} />
@@ -406,12 +415,13 @@ function TrackStrip({ section, track, ordinal, db, selected, folded, pinIndex, n
         onApply={(raw) => { const v = parseDbInput(raw); if (v === null) return false; faderMove(clampDb(v), false); onFaderEnd(); return true }}
       />
       <div className="mu-toggles" role="group" aria-label={`${track.name} controls`}>
-        <Button className="mu-toggle t-mute" selected={!!track.mute} tone="warn" data-testid="mixer-mute" aria-label={`Mute ${track.name}`} title="Mute" onClick={() => setWhy(musicCommand({ op: 'setTrack', id: track.id, mute: !track.mute }))}>
+        <Button className="mu-toggle t-mute" selected={!!track.mute} data-testid="mixer-mute" aria-label={`Mute ${track.name}`} title="Mute" onClick={() => setWhy(musicCommand({ op: 'setTrack', id: track.id, mute: !track.mute }))}>
           M
         </Button>
-        <Button className="mu-toggle t-solo" selected={!!track.solo} tone="ok" data-testid="mixer-solo" aria-label={`Solo ${track.name}`} title="Solo" onClick={() => setWhy(musicCommand({ op: 'setTrack', id: track.id, solo: !track.solo }))}>
+        <Button className="mu-toggle t-solo" selected={!!track.solo} tone="warn" data-testid="mixer-solo" aria-label={`Solo ${track.name}`} title="Solo" onClick={() => setWhy(musicCommand({ op: 'setTrack', id: track.id, solo: !track.solo }))}>
           S
         </Button>
+        {arm && !docked ? <ArmButton track={track} ordinal={ordinal} arm={arm} /> : null}
         <Button className="mu-toggle t-lock" selected={track.locked === true} data-testid="mixer-lock" aria-label={`Lock ${track.name}`} title={track.locked ? 'Locked: fader, pan, mute, solo, trim, record arm, output and sends cannot change. Click to unlock.' : 'Lock this strip against accidental changes'} onClick={() => setWhy(musicCommand({ op: 'setTrack', id: track.id, locked: !track.locked }))}>
           <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true" focusable="false"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="currentColor" />{track.locked ? <path d="M5 7V5a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" strokeWidth="1.6" /> : <path d="M5 7V5a3 3 0 0 1 5.6-1.5" fill="none" stroke="currentColor" strokeWidth="1.6" />}</svg>
         </Button>
@@ -429,7 +439,7 @@ function TrackStrip({ section, track, ordinal, db, selected, folded, pinIndex, n
           testId="mixer-pan" label={`${track.name} pan`} text={panLabel(pan)} hint="C, L40, R12 or a percent from -100 to 100"
           onApply={(raw) => { const v = parsePanInput(raw); if (v === null) return false; setPan(v); endPan(); return true }}
         />
-        {arm && !folded ? <StripRecord track={track} ordinal={ordinal} arm={arm} /> : null}
+        {arm && !folded ? <StripRecord track={track} ordinal={ordinal} arm={arm} docked={docked} /> : null}
         {folded ? null : <RoutingControls section={section} track={track} />}
       </StripTools>
       <p className="mx-out" data-testid="mixer-out-label" title={`Output: ${outLabel}`}>{outTo === MASTER_OUTPUT ? outLabel : `→ ${outLabel}`}</p>
@@ -532,9 +542,9 @@ export function Mixer({ section, docked = false }: { section: MusicSection; dock
     musicCommand(cmds.length === 1 ? cmds[0] : { op: 'batch', label: `Move ${cmds.length} faders`, commands: cmds })
   }
   return (
-    <div className={`mixer${view.wide ? '' : ' narrow'}${docked ? ' docked' : ''}`} data-docked={docked} data-testid="mixer" data-wide={view.wide} data-fader-height={view.faderHeight} style={{ '--mx-fader-h': `${view.faderHeight}px` } as React.CSSProperties} role="group" aria-label="Mixer">
+    <div className={`mixer${view.wide ? '' : ' narrow'}${docked ? ' docked' : ''}`} data-docked={docked} data-testid="mixer" data-wide={view.wide} data-fader-height={view.faderHeight} style={{ '--mx-fader-h': `${docked ? view.faderHeight : view.faderHeight + MIX_FADER_EXTRA_PX}px` } as React.CSSProperties} role="group" aria-label="Mixer">
       <div className="mx-view" role="group" aria-label="Mixer view">
-        <h3 className={docked ? 'music-section-title' : 'sr-only'}>Mixer{docked ? <span className="muted small"> · docked right · drag to resize</span> : null}</h3>
+        <h3 className="music-section-title">Mixer{docked ? <span className="muted small"> · docked right · drag to resize</span> : null}</h3>
         {!docked ? (
           <div className="mx-filter" role="group" aria-label="Show strips" data-testid="mixer-filter">
             <Button selected={filter === 'all'} data-testid="mixer-filter-all" onClick={() => setFilter('all')}>All</Button>
@@ -543,9 +553,9 @@ export function Mixer({ section, docked = false }: { section: MusicSection; dock
           </div>
         ) : null}
         {!docked ? (
-          <button type="button" className="btn mx-width" data-testid="mixer-width" aria-pressed={!view.wide} title="Narrow strips fit more tracks; wide strips show every control" onClick={() => setMixerWide(!view.wide)}>
+          <Button className="mx-width" data-testid="mixer-width" selected={!view.wide} title="Narrow strips fit more tracks; wide strips show every control" onClick={() => setMixerWide(!view.wide)}>
             Narrow / wide
-          </button>
+          </Button>
         ) : null}
         <details className="mx-menu mx-view-menu" data-testid="mixer-view-menu">
           <summary className="btn" aria-label="Mixer view options" title={docked ? 'Fader height, fader top and strip width' : 'Fader height and fader top'}>⋯</summary>
@@ -590,6 +600,7 @@ export function Mixer({ section, docked = false }: { section: MusicSection; dock
             folded={view.folded.includes(t.id)}
             pinIndex={pinned.indexOf(t.id)}
             narrow={!view.wide}
+            docked={docked}
             onFader={(db, alt) => faderMove(t.id, db, alt)}
             onFaderEnd={faderEnd}
           />
@@ -617,7 +628,7 @@ export function Mixer({ section, docked = false }: { section: MusicSection; dock
           Add return
         </button>
       </div>
-      <details className="mixer-tools" data-testid="mixer-tools" open={!docked}>
+      <details className="mixer-tools" data-testid="mixer-tools">
         <summary className="mixer-tools-sum">Tools: recorder, metronome, tuner</summary>
         <div className="mixer-tools-body">
           <RecordInputs />

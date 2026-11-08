@@ -101,3 +101,4 @@
 2026-11-08 | QA-1.6.8d-profile-visual-diffs | Agent: claude | 2505bcbe | partial | profile/settings baselines refreshed (stale after shared Dialog 514ae631, 3 commits); 0 high; 8 medium hover rows @1920x1080@150 remain (OS cursor), follow-up 3446eb.
 2026-11-08 | DAW-D16 | Agent: Claude | see git log | partial | frozen link + setFrozen + Unfreeze (exact round trip tested) + badge in InstrumentFreeze; Mixer badge, native fixture, atomicity, help in follow-up DAW-D16c.
 2026-11-08 | DAW-D16c | Agent: Claude | see git log | done | Mixer Frozen badge + Unfreeze (harness 5/5), real-engine freeze/reopen/unfreeze fixture (test:native 68/68), ENOSPC/crash atomicity tests, help + MAP.
+2026-11-08 | UX-music-mix-view-to-mixerv2 | Agent: Claude | see git log | done | Mix view as rounded strip cards (colour bar, insert chips, send bars, coloured pan, gradient meter, M/S/R, output label), Master at right, filter chips, no empty left area; qa:ui 1366@100 PASS, 5/5 harness.

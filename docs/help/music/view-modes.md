@@ -5,7 +5,7 @@ The **Arrange / Mix / Edit** switch sits above the arrangement. It only changes 
 | View | Shows |
 | --- | --- |
 | **Arrange** | The arrangement, the lower panel and the mixer (the full workspace). |
-| **Mix** | The mixer only, with the strips, Master, metronome and tuner. |
+| **Mix** | The mixer only, with the strips, Master, metronome and tuner (see [The Mix view](#the-mix-view)). |
 | **Edit** | The arrangement with the piano roll, drum rack and clip editor under it. |
 
 ![The Arrange view at 1366 x 768](images/view-arrange.png)
@@ -20,9 +20,25 @@ In the piano roll, the **velocity lane** sits under the notes. Each note has a b
 
 A track that has automation shows a lane under it, labelled with the property (for example volume or pan). In this version the lane is **read-only**: it displays the curve that playback and export follow, and you cannot draw or edit points in it yet.
 
-## Mixer rows
+## The Mix view
 
-Each strip lists **Input, Effects, EQ, Dyn, Sends, Pan** and **Out** as rows, with trim and the fader below. **Narrow strips** slims the strips and **Fader top** switches the fader range. Details are in [Start an audio song](basics.md). If the window is narrow, the mixer scrolls sideways instead of cutting controls off.
+![The Mix view at 1440 x 900](images/mix-view-strips.png)
+
+In the **Mix** view the strips start at the left edge, one rounded card per track, and the **Master** card stays at the right end. If there are more strips than fit, the strips scroll sideways and Master stays in view.
+
+Each card, top to bottom:
+
+- a **colour bar** and the track name in the track's colour (click the name to select the strip; double-click or F2 to rename; the selected strip has an accent outline);
+- three **insert slots**: a chip for each real insert (EQ, Comp, Gate and so on; a struck-through chip is bypassed; "+n" means more inserts), a dash for an empty slot;
+- **Sends**: a thin bar per send, shown only when the track has sends;
+- **Pan**: a knob-style handle in the track colour (hover or focus shows the value);
+- the **fader** with its level meter beside it and the **dB** value under it;
+- **M** (mute), **S** (solo, amber when on), **R** (record arm, red when on; audio tracks only) and the lock;
+- the **output** at the bottom ("Master" or the group or return it feeds).
+
+The top row has the **All / Tracks / Buses** filter (Buses appears only when the project has groups or returns), **Narrow / wide**, and a **⋯** menu with the fader height and **Fader top** (+6 or +12 dB). The pan law is in the **⋯** menu of the Master card. The recorder, metronome and tuner are under **Tools** below the strips. A strip's own **⋯** menu keeps its style, notes, routing and hide/pin.
+
+Not in this version: VCAs, gain-reduction / width / phase meters, snapshots A/B, a reference track and a loudness readout. Details are in [Start an audio song](basics.md).
 
 ## Window sizes and themes
 

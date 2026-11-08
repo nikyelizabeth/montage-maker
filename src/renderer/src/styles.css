@@ -729,7 +729,10 @@ h3:first-child {
 .mixer:not(.docked) .mx-view-menu { position: relative; }
 .mixer:not(.docked) .mx-view-menu[open] .mx-tools { position: absolute; right: 0; top: 100%; z-index: 5; width: 200px; padding: 6px; flex-direction: column; align-items: stretch; background: var(--surface-mixer); border: 1px solid var(--border); border-radius: 6px; }
 .mx-filter { display: inline-flex; gap: 4px; }
-.mx-board { display: flex; flex: 1 1 auto; gap: 8px; min-height: 0; min-width: 0; align-items: stretch; }
+.mx-board { display: flex; flex: 0 0 auto; gap: 8px; min-width: 0; align-items: stretch; }
+.mixer:not(.docked) .mx-view-menu > summary { list-style: none; }
+.mixer:not(.docked) .mx-view-menu > summary::-webkit-details-marker { display: none; }
+.mixer:not(.docked) .mx-strip > * { flex-shrink: 0; }
 .mixer:not(.docked) .mx-strips { flex: 1 1 0; min-width: 0; overflow-x: auto; gap: 6px; align-items: stretch; padding-bottom: 4px; }
 .mixer:not(.docked) .mx-strip { position: relative; gap: 6px; padding: 0 6px 8px; background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
 .mixer:not(.docked) .mx-strip.pinned { position: sticky; }
@@ -739,13 +742,20 @@ h3:first-child {
 .mixer:not(.docked) .mx-add { flex-direction: row; flex: none; }
 .mixer:not(.docked).narrow .mx-master { width: 92px; }
 .mx-top { align-self: stretch; height: 4px; margin: 0 -6px; background: var(--strip-color, var(--border)); flex: none; }
-.mixer:not(.docked) .mx-name { align-self: stretch; text-align: center; max-width: 100%; box-sizing: border-box; font-size: var(--font-sm); font-weight: 600; color: var(--strip-color, var(--text)); background: none; }
+.mixer:not(.docked) .mx-name { align-self: stretch; text-align: center; max-width: 100%; box-sizing: border-box; font-size: var(--font-sm); font-weight: 600; color: color-mix(in srgb, var(--strip-color, var(--text)) 70%, var(--text)); background: none; }
 .mixer:not(.docked) .mx-name-edit { width: 100%; box-sizing: border-box; }
 .mixer:not(.docked) .mx-rows, .mixer:not(.docked) .mx-io { display: none; }
 .mx-chips { list-style: none; margin: 0; padding: 0; width: 100%; display: flex; flex-direction: column; gap: 3px; }
 .mx-chip { box-sizing: border-box; height: 16px; line-height: 16px; padding: 0 5px; border-radius: 3px; font-size: var(--font-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); background: color-mix(in srgb, var(--strip-color, var(--border)) 22%, var(--panel)); }
 .mx-chip.off { color: var(--muted); text-decoration: line-through; }
-.mx-chip.empty { background: none; color: var(--muted); }
+.mx-chip-none { background: none; color: var(--muted); }
+/* Meter column: the clip latch is a thin bar, the numeric peak/max readouts stay for assistive tech and the meter title but not as clutter */
+.mixer:not(.docked) .mx-meters .mx-clip { height: 5px; padding: 0; font-size: 0; border-radius: 2px; background: var(--border); border-color: transparent; width: 100%; }
+.mixer:not(.docked) .mx-meters .mx-clip.on { background: var(--danger); }
+.mixer:not(.docked) .mx-meters .mu-readout { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.mixer:not(.docked) .mx-width { white-space: nowrap; }
+.mixer:not(.docked) .mx-view > .music-section-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.mixer:not(.docked) .mx-view-menu { width: auto; }
 .mx-sendbars { width: 100%; display: flex; flex-direction: column; gap: 3px; }
 .mx-cap { font-size: var(--font-xs); color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
 .mx-sendbar { display: block; height: 4px; border-radius: 2px; background: var(--border); overflow: hidden; }
@@ -757,9 +767,12 @@ h3:first-child {
 .mixer:not(.docked) .mx-meters .mu-meter.v { background: var(--bg); border-color: transparent; border-radius: 3px; }
 .mixer:not(.docked) .mx-meters .mu-meter-bar { background: linear-gradient(to top, var(--ok) 0%, var(--ok) 55%, var(--warn) 80%, var(--danger) 100%); background-size: 100% var(--mx-fader-h, 140px); background-position: bottom; }
 .mixer:not(.docked) .mx-strip .mu-readout[data-testid="mixer-db"], .mixer:not(.docked) .mx-strip .mx-value { font-family: var(--font-family-counter); color: var(--text); }
-.mixer:not(.docked) .mx-strip .mu-toggles { justify-content: center; }
+.mixer:not(.docked) .mx-strip .mu-toggles { justify-content: center; gap: 2px; }
+.mixer:not(.docked) .mx-strip .mu-toggle { min-width: 18px; padding: 0 3px; }
 .mixer:not(.docked) .mx-strip .mu-toggle.t-solo.on { background: var(--warn); }
-.mixer:not(.docked) .mx-out { margin: 0; font-size: var(--font-xs); color: var(--muted); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: auto; }
+.mixer:not(.docked) .mx-strip .mu-toggle.t-mute.on { background: var(--muted); color: var(--accent-fg); }
+.mixer:not(.docked) .mx-strip > .mu-slider.h { margin-top: auto; }
+.mixer:not(.docked) .mx-out { margin: 0; font-size: var(--font-xs); color: var(--muted); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mixer:not(.docked) .mx-master-menu { width: 100%; }
 .mixer:not(.docked) .mx-master-menu[open] { position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; background: var(--panel-2); padding: 4px; }
 .arrangement { display: flex; flex-direction: column; min-height: 0; }
