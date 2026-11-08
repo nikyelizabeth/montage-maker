@@ -406,6 +406,9 @@ export function Header(p: Props): React.JSX.Element {
             </span>
           </div>
         )}
+        <button className="lock-btn command-search-btn" data-testid="topbar-search" aria-keyshortcuts="Control+K" title="Search every command and setting (Ctrl+K)" aria-label="Search commands" onClick={() => void runCommand('search.open')}>
+          <Icon name="search" /> <kbd>Ctrl K</kbd>
+        </button>
         <button className="lock-btn" title={p.lockTitle} aria-label="Lock" onClick={p.onLock}>
           <Icon name="lock" /> Lock
         </button>

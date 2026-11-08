@@ -8,6 +8,7 @@ const PATHS = {
   redo: 'M10 4l3 3-3 3M13 7H7a4 4 0 0 0 0 8h2',
   lock: 'M4.5 7V5a3.5 3.5 0 0 1 7 0v2M3 7h10v7H3z',
   more: 'M3 8h.01M8 8h.01M13 8h.01',
+  search: 'M7 2.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9zM10.5 10.5L14 14',
   menu: 'M2 4h12M2 8h12M2 12h12',
   assistant: 'M3 3h10v7H8l-3 3v-3H3z',
   exitFullscreen: 'M6 2v4H2M10 2v4h4M6 14v-4H2M10 14v-4h4',

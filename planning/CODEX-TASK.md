@@ -1,34 +1,28 @@
 ﻿## STATE (updated 2026-11-07 by claude)
-Last commit: 14d2162b 1.6.8 AUDIO: per-rate synth cutoff clamp (0.45 x rate) for offline renders (CP2 native commit follows)
-Done: CP4 engine part (src/shared/srcQuality.ts, decodeArgs/DecodeOptions.quality, PumpOptions.srcQuality default 'highest' = unchanged behaviour; srcQuality 2/2 measured: highest ripple <0.0001 dB at 18k, fast -0.68 dB at 18k; alias 30k->18k -102.6 dB highest vs -98.8 fast; audioProtected/audioPump green; commit follows). CP4 REMAINING: user-facing setting (settings store + UI select, fast for live preview / highest for export-bounce-freeze, wired to AudioPump srcQuality) -- do with CP5. CP3 (midiRecording 13/13 + midiRecordingStore 12/12 incl. new 192k/176.4k tests, typecheck clean; commit follows); CP1 (4a2649be); CP2 TS part (14d2162b); CP2 native part (test/native/audioHighRateNative.test.ts: exact-length WAV render at 176.4/192k, header rate, 440 Hz tone parity vs 48k, RT capture = offline hash, recording exact frames + bit-exact; test:native 56/56, typecheck clean)
-Update 2026-11-07: CP4 user setting DONE (audio:srcQuality:get/set IPC, 'audiosrcquality' app file, getLiveSrcQuality feeds ClipPump, Select in AudioDeviceSetup) and CP5 UI hint DONE (176.4/192 kHz note). typecheck clean; audioPump+srcQuality 16/16.
-Next action: CP5 remainder: one 192 kHz bench (~4x 48 kHz cost) for the report; then CP6 (help page, report planning/reports/AUDIO-high-sample-rates.md, full npm test + build).
+Last commit: see git log (1.6.8 UX: shared StatusStrip)
+Done: CP1 partial (StatusStrip + system:stats IPC + shared/statusStrip.ts + test, mounted in App for every view; Header now has a Ctrl K command-search button (search.open) with search icon)
+Next action: Header.tsx is the shared bar (already in every view); remaining for CP1: centre project name+save, studio picker pill, one primary action, and InspectorShell tests; then CP2 reachability, CP3 screenshots.
 Failing: none
-Files in progress (uncommitted): none of mine (planning/CODEX-LOG.md, CODEX-TASK.md, queue deletions, Testing/ were dirty on entry)
+Files in progress (uncommitted): none
 
 # Task
 
 Status: ready
 Model: sonnet
-Id: AUDIO-high-sample-rates-rest
+Id: UX-unified-shell
 Release: 1.6.8
 Lane: A
-Size: medium
-Depends: AUDIO-high-sample-rates-176k-192k
-Owns: src/shared, src/main (audio/music), src/renderer (AudioDeviceSetup, NewMusicDialog), native/audio-service (only if needed), test/, docs/help
-Must-not-touch: native/third_party
+Size: large
+Depends: none
+Owns: src/renderer (shared shell components: top bar, status strip, inspector shell), studio windows that mount them
+Must-not-touch: native/ audio callback code, export pipeline behaviour, project data format
 
 ## Goal
-Finish the 176.4/192 kHz task. Done already (commits 3191ade4, f9cce520): one SAMPLE_RATES list in src/shared/music/timebase.ts (audioDevices, audioProtocol, midiClock import it); cutoff clamp from 192 kHz; native Main.cpp/PolySynth.h accept 176400/192000 (rebuilt); tests highSampleRates 3/3 and native null-device open+advance at both rates.
+SU-1..SU-3 from planning/roadmap/ADDENDUM-STUDIO-CONSISTENCY-2026-11-07.md (owner 18:13 PT "add it"). Every existing studio (Home, Video, Music, Combined, Documents, Browser, Player) uses ONE shared top bar (logo, studio picker pill in the studio accent, family switcher where related, project + save state centred, Search everything Ctrl K, studio actions with one primary action right), ONE shared status strip (save/autosave, studio line, CPU + disk, Ctrl K / ? hints) and the shared Inspector shell. Look: planning/designs/concept/*.png (data-unified-bar / data-status-strip in the .dc.html sources). Runs before the per-studio fidelity tasks 3444b-f so they build on this shell. Home/Video/Music/Combined keep the bar layout shown on their own boards (already this pattern) and gain the status strip. Registries from 3435f3 decide each studio's actions; no per-studio copies.
 
 ## Checkpoints
-1. Device fallback: saved high rate on a device without it falls back to the nearest supported rate with a notice; ms text at 192 kHz. Done when: audioDevices test covers filtering, fallback and ms at 192000.
-2. Per-rate Nyquist for synth/sampler clamps (cutoff <= 0.45*rate in the TS validator, not only the global max); native null-device render and record at 176400/192000 with exact length; WAV export at 192 kHz; render parity vs 48 kHz within tolerance. Done when: native test asserts frame counts.
-3. MIDI journal (midiRecordingStore) validation and take placement tests at 192000.
-4. ME-6 sample-rate conversion quality: fast (real-time) vs highest (export/bounce/freeze) user setting; tests measure passband ripple and aliasing against a reference.
-5. UI hint on high rates ("higher CPU and disk use"); one bench at 192 kHz (~4x 48 kHz cost) in the report.
-6. Help page, planning/reports/AUDIO-high-sample-rates.md, full npm test + build before the last commit.
+1. Shared TopBar + StatusStrip + InspectorShell components with tests (keyboard reachable, focus order, accessible names).
+2. Mount in all existing studios; remove the old per-studio bars without losing any action (reachability test must pass).
+3. Side-by-side screenshots of each studio vs its concept PNG in planning/reports/UX-unified-shell.md; typecheck, targeted tests, reachability, full npm test + build. Status: done.
 
-## Manager decisions
-- Single list lives in timebase.ts (no imports), re-exported by audioDevices.
-- Native rate list extended directly; no new architecture.
+Version (owner 18:17 PT): Music/Video/Combined targets are VERSION 2 (Main.png, VideoEditor.png, Combined.png). The *V3.png boards add only the shared top bar + status strip (3444a2); see designs/concept/README.md.
