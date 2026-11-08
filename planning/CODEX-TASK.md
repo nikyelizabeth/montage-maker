@@ -1,13 +1,13 @@
 ﻿## STATE (updated 2026-11-08 by claude)
-Last commit: see git log (CP1+CP2 evidence commit)
-Done: CP1 (check + 9 shots), CP2 (9 side-by-sides in planning/reports/fidelity/dialogs-*)
-Next action: CP3 compare dialogs-*.png and tune dialog block of ui.css (board footer button order/labels differ by design: app Save/Don't save/Cancel), then CP4 qa:ui dialog pages + full npm test + build.
+Last commit: see git log (CP3+CP4 commit)
+Done: CP1, CP2, CP3 (no css change needed), CP4 (qa:ui smoke PASS after profile baselines; npm test 2910/2911 pass; build ok)
+Next action: none, task done.
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
 Model: sonnet
 Id: FIX-shared-dialog-fidelity-evidence2
 Release: 1.6.8
