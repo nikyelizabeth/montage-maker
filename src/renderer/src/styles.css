@@ -5931,6 +5931,36 @@ button.lib-place.locked:not(:disabled) {
 .onb-dots {
   justify-content: center;
 }
+.onb-adv {
+  margin: 8px 0;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.onb-adv > summary {
+  cursor: pointer;
+  color: var(--muted);
+}
+.onb-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 10px;
+}
+.onb-card-choice {
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.onb-card-choice.on {
+  border-color: var(--accent);
+}
+.setup-quick {
+  list-style: none;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
 .onb-actions {
   display: flex;
   gap: 8px;

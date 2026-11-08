@@ -21,13 +21,20 @@ export const SETUP_VERSION = 1
 
 export const SETUP_STEPS = [
   { id: 'welcome', label: 'Welcome' },
-  { id: 'folders', label: 'Folders' },
-  { id: 'protection', label: 'Protection' },
-  { id: 'performance', label: 'Performance' },
-  { id: 'outputs', label: 'Outputs' },
-  { id: 'interface', label: 'Interface' },
-  { id: 'summary', label: 'Summary' }
+  { id: 'make', label: 'What to make' },
+  { id: 'look', label: 'Your look' },
+  { id: 'profile', label: 'Profile and privacy' },
+  { id: 'quick', label: 'Quick setup' },
+  { id: 'land', label: 'Land in Hub' }
 ] as const
+
+/** What the person wants to make (step 2). Only decides which Quick-setup rows show; not saved. */
+export const MAKE_CHOICES = [
+  { id: 'video', label: 'Video', help: 'Montages and edited videos.' },
+  { id: 'music', label: 'Music', help: 'Songs and audio projects.' },
+  { id: 'combined', label: 'Combined', help: 'Video and music in one project.' }
+] as const
+export type MakeChoice = (typeof MAKE_CHOICES)[number]['id']
 export type SetupStepId = (typeof SETUP_STEPS)[number]['id']
 
 /** What the Library should be: left as it is, or created/set up as unencrypted, mixed or fully encrypted. */

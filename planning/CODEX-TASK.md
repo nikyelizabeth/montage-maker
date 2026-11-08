@@ -1,7 +1,7 @@
-﻿## STATE (updated 2026-11-07 by Claude)
-Last commit: 5adda98e 1.6.8 UX: script font token + Playhead rules use tokens (CP1); CP3/CP4 commit follows
-Done: cp1, cp2 (not built: no light kind reader, logged), cp3, cp4 (typecheck, npm test 2835/2836, build, shots)
-Next action: none; task done
+﻿## STATE (updated 2026-11-07 by claude)
+Last commit: see git log (1.6.8 UX: onboarding 6 steps)
+Done: CP1-CP4 code (6-step model, make/look/profile/quick/land, old options in onb-adv expanders, setup tests); typecheck ok, setup+setupWizardSteps tests 10/10, build ok, ux-login-onboarding-shot PASS shows new steps
+Next action: queue 3444bbbbb (UX-onboarding-6-steps-b): per-step harness shots, dots styling, protected-profile check, fidelity evidence, full npm test
 Failing: none
 Files in progress (uncommitted): none
 
@@ -9,24 +9,26 @@ Files in progress (uncommitted): none
 
 Status: done
 Model: sonnet
-Id: UX-home-fidelity-leftovers
+Id: UX-onboarding-6-steps
 Release: 1.6.8
 Lane: A
-Size: small
-Depends: UX-home-thumbnails-and-evidence
-Owns: src/renderer (HubView, Home cards, Home styles), src/shared/designTokens.ts + src/renderer/src/ui/tokens.css (regenerate only), src/renderer/src/ui/ui.css (Playhead px -> tokens)
-Must-not-touch: native/, export pipeline, encryption/unlock logic, project data format, protected media paths
+Size: large
+Depends: UX-login-onboarding-fidelity-rebuild (CP1 login + full-screen onboarding shell are done)
+Owns: src/renderer/src/components/SetupWizard.tsx, src/renderer/src/components/LoginParts.tsx, src/renderer/src/styles.css (onb-* / setup-* rules), shared/setup.ts step list only if tests are updated with it
+Must-not-touch: native/, export pipeline behaviour, encryption/unlock logic (UI only), project data format
 
 ## Goal
-Close the Home items still MISSING in planning/reports/UX-home-fidelity-rebuild.md and fix the two red unit tests left by earlier 1.6.8 UX commits.
-
-## Checkpoints
-1. Red tests (not caused by Home): `test/designTokens.test.ts` "committed tokens.css equals the generated tokens" (tokens.css has `--font-family-script` but `src/shared/designTokens.ts` does not: add `script: "'Courier Prime', 'Courier New', monospace"` and run `npm run ui:tokens`); `test/uiLibrary.test.ts` "raw-value lint: ui.css uses tokens only" (Playhead rules in ui.css lines ~711-720 use raw px: move to tokens or add the allowed token names). Done when both test files pass.
-2. Recent cards: kind badge (Music / Combined / Video) and "kind Â· time ago" line. Derive from the project file only through an existing light reader (no new project-format code); if none exists cheaply, keep "Montage project" and log "backing feature not built yet". Done when the shot shows the real badge.
-3. Continue card shows a real preview (saved cover of the open project) in the fixture shot: extend the shot script to open a fixture project first. Done when `home-fidelity-continue.png` exists and the card is not a strip.
-4. Re-run ux-home-fidelity-shot + ux-home-fidelity-sizes, refresh planning/reports/fidelity/home.png (`npm run fidelity:compose -- <HomeV2.png> <shot> <out>`), typecheck, full npm test, build.
+Finish FIDELITY-GATE "Onboarding (Onboarding.png)". The full-screen shell (no modal, logo hero, Skip in the header) exists; the inside is still the old 7 steps (Welcome, Folders, Protection, Performance, Outputs, Interface, Summary). Rebuild the inside as the board's 6 steps with dots, Back/Continue on every step. Every existing option stays reachable (steps or "Advanced" expanders). Reuse SetupWizard's draft/apply/resume logic; do not change what Apply writes.
 
 ## Manager decisions (already made)
-- Rename on a non-open recent and Duplicate are NOT built here (no backing command); the hover row stays Open + more (Reveal, Remove from recents).
-- Collapsible sidebar sections, "+ Add section", Documents tab and Templates content wait for their features (Templates is "not built yet" on the card).
-- CSS-zoom 150% emulation is accepted as evidence; a true 150% DPI run is covered by `ux-timeline-dpi.mjs`-style CDP emulation if the manager asks.
+- Keep draft, resume, apply(), ProtectSetupDialog and SecurityDialog flows unchanged; only re-home the step bodies (lines of the old `id === 'folders'|'protection'|'performance'|'outputs'|'interface'|'summary'` blocks) into the new steps.
+- Step mapping: 1 Welcome (hero, Get started / Skip setup; name input moves to step 4; startMode stays on step 1 under Advanced). 2 What do you want to make (cards Video, Music, Combined; Live/Image/Documents shown only if built; multi-select; the choice only decides which Quick-setup rows show - it is not persisted unless a settings field already exists; say so in the report). 3 Pick your look (live theme previews for Mirage, Studio Dark, Hardware, Light, Gray, Pink, System, High contrast + accent swatches; reuse the Interface step's real appearance settings). 4 Profile and privacy (name, protect toggle, PIN via the existing security flow, the Library "Protection" body inside an Advanced expander, the two info cards). 5 Quick setup (rows per chosen studio showing real values: audio device, video defaults from Outputs, combined clock; Folders, Performance and Outputs bodies in Advanced expanders per row; Skip all). 6 Land in Hub (summary of changes, Apply = "Finish -> Hub", Welcome / Start here / Create cards preview).
+- "Use the defaults" and "Finish later" stay (Finish later in the footer of every step).
+- Unbuilt studios (Live, Image, Documents) stay hidden, never mocked.
+
+## Checkpoints
+1. Step model + dots + Back/Continue; steps 1 and 2. Done when: shot of each step, typecheck.
+2. Step 3 look previews + accents bound to real appearance settings. Done when: picking a theme changes the live preview and the saved setting; Light + High contrast shots.
+3. Step 4 profile/privacy (PIN through existing flow, Advanced Library protection). Done when: a protected profile can be created in the harness and the lock screen then shows it.
+4. Steps 5 and 6 with every old option reachable. Done when: a test (or harness check) lists each old option label inside the new steps; Apply result unchanged.
+5. Evidence: side-by-side PNGs planning/reports/fidelity/onboarding-<step>.png, checklist PASS/MISSING, shots at 1366x768, 2560x1440, 3440x1440, 150%, Light and High contrast; a11y keyboard test for the flow; full `npm test` and `npm run build`. Status: done (manager signs off separately).
