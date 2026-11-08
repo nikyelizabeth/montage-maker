@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-08 by Claude)
-Last commit: see git log (1.6.8 UX: Combined inspector card)
-Done: CombinedInspectorCard (clip name, V<n> sub-line, Speed/Transition in/Crop/Colour/Linked audio rows, project summary when nothing selected); typecheck ok, npm test 2868 (0 fail), build ok
-Next action: none, task done (shot, compose, gate ticked, report written); SNAP CUTS TO MUSIC and EFFECTS rows are MISSING (no backing feature)
+Last commit: see git log (UX-combined-mixer-and-footer)
+Done: all checkpoints (drawer song strips, bar Height/Zoom, shot, gate, tests)
+Next action: none, task done
 Failing: none
 Files in progress (uncommitted): none
 
@@ -9,11 +9,11 @@ Files in progress (uncommitted): none
 
 Status: done
 Model: sonnet
-Id: UX-combined-inspector
+Id: UX-combined-mixer-and-footer
 Release: 1.6.8
 Lane: A
 Size: medium
-Depends: 3444e3-UX-combined-shell-transport
+Depends: 3444e4-UX-combined-unified-timeline
 Owns: Combined Studio components (CombinedWorkspace / combined axis, shared AdvancedView + Arrangement used by Combined) + styles.css
 Must-not-touch: native/ audio callback code, export pipeline, project data format
 
@@ -22,7 +22,7 @@ Manager fidelity review 2026-11-08 01:58 PT of planning/reports/fidelity/combine
 Rules: reuse what Video and Music already built (studio bar, panels, Playhead, OverviewStrip, Meter/Fader, Mirage counter, track headers); tokens only; never remove a feature (uiReachability must pass); no fake data (no backing feature -> hidden, MISSING + task id). Work through all checkpoints in this session; read big files with Grep + offset/limit only. If a follow-up is unavoidable name it <this prefix>a. git add -f planning files.
 
 ## Goal
-Inspector per CombinedV5.png: selected clip name + "V1 Â· bars 13-15 Â· 2 bars Â· 00:05:00" sub-line; "SNAP CUTS TO MUSIC" segmented control Off / Beat / Bar / Section (wired to the existing snap setting if present, else MISSING); compact label/value rows (Speed, Transition in, Crop, Colour, Linked audio); EFFECTS list rows. Nothing selected -> short project summary card.
+Bottom per CombinedV5.png: summary bar "Mixer â–¾ Â· Snap: Bar Â· Suggested cuts Â· Coverage" (only metrics that exist), Zoom slider + Track height on the right; compact mixer drawer (56 px cards) with Song mix, each stem/track, Video audio, Master (shared Meter/Fader).
 
 ## Finish
 Harness shot 1440x900, recompose planning/reports/fidelity/combined.png (app left, CombinedV5.png right), tick the region in FIDELITY-GATE.md (Combined), typecheck, full npm test, build.

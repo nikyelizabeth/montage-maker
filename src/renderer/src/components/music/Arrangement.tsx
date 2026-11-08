@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { patchCombinedAxis, useCombinedAxis } from '../../store/combinedAxis'
 import { musicSeekedLinked, setLinkSampleRate } from '../../store/combinedPlayheadLink'
 import { useTimelineView } from '../../store/timelineView'
@@ -420,6 +421,27 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
         </Popover>
     </>
   )
+  // Combined: Height and Zoom dock in the mixer summary bar (CombinedV5); the ruler corner keeps them only until that bar exists.
+  const [barSlot, setBarSlot] = useState<HTMLElement | null>(null)
+  useEffect(() => {
+    if (!linked) return
+    const el = document.querySelector<HTMLElement>('[data-testid="combined-bar-slot"]')
+    if (el !== barSlot) setBarSlot(el)
+  })
+  const barControls = (
+    <div className="arr-corner-tools arr-bar-tools">
+      {toolbarControls}
+      <div role="group" aria-label="Zoom">
+        <span className="arr-height-label">Zoom</span>
+        <Button kind="ghost" data-testid="arr-bar-zoom-out" aria-label="Zoom out" onClick={() => zoomBy(0.8)} disabled={pps <= clampPps(0)}>
+          −
+        </Button>
+        <Button kind="ghost" data-testid="arr-bar-zoom-in" aria-label="Zoom in" onClick={() => zoomBy(1.25)}>
+          +
+        </Button>
+      </div>
+    </div>
+  )
   const overviewRow = (
       <div className="tl-overview-row">
         <Button
@@ -457,6 +479,7 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
   )
   return (
     <div className="arrangement" data-testid="arrangement" tabIndex={0} aria-label="Arrangement" onKeyDown={onKeyDown}>
+      {linked && barSlot ? createPortal(barControls, barSlot) : null}
       {linked ? null : (
         <div className="arr-toolbar">
           <h3 className="music-section-title">Tracks</h3>
@@ -501,7 +524,7 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
           )}
           <div className="arr-row arr-ruler-row" style={{ height: RULER_H }}>
             <div className="arr-head arr-head-corner" style={{ width: HEADER_W }}>
-              {linked ? <div className="arr-corner-tools">{toolbarControls}</div> : m ? barBeatLabel(range.start, m) : ''}
+              {linked ? barSlot ? m ? barBeatLabel(range.start, m) : '' : <div className="arr-corner-tools">{toolbarControls}</div> : m ? barBeatLabel(range.start, m) : ''}
             </div>
             <div className="arr-ruler" ref={rulerRef} data-testid="arr-ruler" role="slider" tabIndex={0} aria-label="Playhead position" aria-valuenow={0} onKeyDown={scrub.onKeyDown} onPointerDown={onRulerDown} onPointerMove={onRulerMove} onPointerLeave={() => setHoverPx(null)} onPointerUp={onRulerUp} style={{ width }}>
               {marks.map((k) => (

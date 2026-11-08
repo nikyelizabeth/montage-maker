@@ -296,8 +296,8 @@ export function AdvancedView({ detached, ctx, layout, onLayout, inspector, onIns
               </>
             )}
             <div className="region-body">{timeline}</div>
-            <MixerDrawerBar />
-            <MixerDrawer />
+            <MixerDrawerBar combined={combined} />
+            <MixerDrawer combined={combined} />
           </>
         )}
       </div>

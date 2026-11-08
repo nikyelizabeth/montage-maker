@@ -7991,3 +7991,8 @@ button.mx-value:hover, button.mx-value:focus-visible { border-color: var(--borde
 .arr-corner-tools { display: flex; align-items: center; gap: 4px; min-width: 0; overflow: hidden; }
 .arr-corner-tools .arr-height-label { display: none; }
 .arr-corner-tools button { min-width: 20px; min-height: 20px; padding: 0 3px; }
+/* Combined: Height + Zoom docked on the right of the mixer summary bar (CombinedV5). */
+.mixer-drawer-bar-right { margin-left: auto; display: flex; align-items: center; min-width: 0; }
+.arr-bar-tools { overflow: visible; gap: 8px; }
+.arr-bar-tools .arr-height-label { display: inline; color: var(--muted); font-size: 11px; margin-right: 4px; }
+.arr-bar-tools [role="group"] { display: flex; align-items: center; gap: 2px; }

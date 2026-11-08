@@ -1,5 +1,7 @@
 import { audioMix } from '../../../shared/montage/audio'
 import { displayTitle } from '../../../shared/titles'
+import { readMusic } from '../../../shared/music/model'
+import { musicCommand } from '../store/musicEdits'
 import { editMix, editTrack, setMixerDrawerOpen, setMixerOpen, useMixerDrawerOpen } from '../store/mixer'
 import { useProjectState } from '../store/project'
 import { Button } from '../ui/Button'
@@ -41,7 +43,7 @@ function Strip({ s }: { s: DrawerStrip }): React.JSX.Element {
 }
 
 /** Bar under the timeline: the toggle plus a summary of the master settings (real values only). */
-export function MixerDrawerBar(): React.JSX.Element {
+export function MixerDrawerBar({ combined = false }: { combined?: boolean }): React.JSX.Element {
   const { project } = useProjectState()
   const open = useMixerDrawerOpen()
   const mix = audioMix(project.render)
@@ -53,20 +55,48 @@ export function MixerDrawerBar(): React.JSX.Element {
       <span className="muted small">
         Master {dbText(mix.master)} · Limiter {mix.limiter ? 'on' : 'off'} · {mix.normalize ? `Loudness target ${mix.normalize.target} LUFS` : 'Loudness not normalized'}
       </span>
+      {/* Combined: the song lanes' Height and Zoom controls dock here (portal from Arrangement); Snap, Suggested cuts and Coverage have no backing feature and are not shown. */}
+      {combined && <div className="mixer-drawer-bar-right" data-testid="combined-bar-slot" />}
     </div>
   )
 }
 
 /** The Advanced bottom drawer: one strip per audio track plus the video sound, backgrounds and Master. */
-export function MixerDrawer(): React.JSX.Element | null {
+export function MixerDrawer({ combined = false }: { combined?: boolean }): React.JSX.Element | null {
   const { project: p } = useProjectState()
   const open = useMixerDrawerOpen()
   if (!open) return null
   const mix = audioMix(p.render)
+  // Combined: the song's own mix first (Song mix = the music master, then each audio track or bus), same commands as the Music mixer.
+  const read = combined ? readMusic(p.music) : null
+  const song: DrawerStrip[] = []
+  if (read && read.status === 'ok') {
+    const sec = read.section
+    song.push({
+      key: 'song-mix',
+      name: 'Song mix',
+      tone: 'music',
+      db: sec.master.gainDb,
+      onDb: (gainDb, c) => void musicCommand({ op: 'setMaster', gainDb }, c ? { coalesce: 'song:master' } : {})
+    })
+    for (const t of sec.tracks) {
+      if (t.type !== 'audio' && t.type !== 'bus') continue
+      song.push({
+        key: `song-${t.id}`,
+        name: t.name,
+        tone: 'music',
+        db: t.gainDb,
+        disabled: !!t.locked,
+        onDb: (gainDb, c) => void musicCommand({ op: 'setTrack', id: t.id, gainDb }, c ? { coalesce: `song:${t.id}:gain` } : {}),
+        mute: { on: t.mute, onClick: () => void musicCommand({ op: 'setTrack', id: t.id, mute: !t.mute }) }
+      })
+    }
+  }
   const strips: DrawerStrip[] = [
+    ...song,
     {
       key: 'panels',
-      name: 'Video sound',
+      name: combined ? 'Video audio' : 'Video sound',
       tone: 'video',
       db: mix.panelsGain,
       meter: 'panels',
