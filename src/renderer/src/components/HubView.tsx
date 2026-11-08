@@ -1,7 +1,10 @@
+import { useEffect, useState } from 'react'
 import { commandById } from '../../../shared/commands'
 import { RECENT_EMPTY } from '../../../shared/emptyStates'
 import { EmptyState } from './EmptyState'
 import { FLAGS, hubRecents, hubTiles, type HubTile } from '../../../shared/startup'
+import { STUDIO_ACCENT, type WorkspaceMode } from '../../../shared/workspaceMode'
+import { greetingFor } from '../../../shared/homeGreeting'
 
 interface Props {
   /** Runs a command from the registry (the same handler the menu uses). */
@@ -14,61 +17,144 @@ interface Props {
   /** A project is open in the workspace: offers Continue. */
   continueName: string | null
   onContinue: () => void
+  /** The profile's display name for the greeting (null: greeting without a name). */
+  userName?: string | null
 }
 
+type RecentSort = 'recent' | 'name'
+
 const baseName = (f: string): string => f.split(/[\\/]/).pop() ?? f
+const stem = (f: string): string => baseName(f).replace(/\.[^.]+$/, '')
+
+/** Live clock for the status strip (the minute is enough; no timer faster than that). */
+function useNow(): Date {
+  const [now, setNow] = useState(() => new Date())
+  useEffect(() => {
+    const t = window.setInterval(() => setNow(new Date()), 30_000)
+    return () => window.clearInterval(t)
+  }, [])
+  return now
+}
+
+/** Create cards: the studio each "New" tile opens, with its accent (top border) taken from the studio tokens. */
+const CREATE_ACCENT: Record<string, WorkspaceMode> = { 'new-music': 'music', 'new-combined': 'combined', 'new-video': 'video' }
+const CREATE_CARD: Record<string, { label: string; hint: string }> = {
+  'new-music': { label: 'Music', hint: 'Song, beat, mix' },
+  'new-combined': { label: 'Combined', hint: 'Music video' },
+  'new-video': { label: 'Video', hint: 'Montage, edit' }
+}
+const CREATE_ORDER = ['new-music', 'new-combined', 'new-video']
 
 /** Home / Project Hub: new and recent projects and the tools that need no project. Light: no media, no thumbnails but saved covers. */
-export function HubView({ onCommand, recent, covers, onOpenRecent, continueName, onContinue }: Props): React.JSX.Element {
+export function HubView({ onCommand, recent, covers, onOpenRecent, continueName, onContinue, userName }: Props): React.JSX.Element {
+  const now = useNow()
+  const [sort, setSort] = useState<RecentSort>('recent')
   // A tile whose command is not in the registry yet is not shown (no inert buttons).
   const tiles = hubTiles(FLAGS).filter((t) => commandById(t.command))
-  const group = (g: HubTile['group']): React.JSX.Element[] =>
-    tiles
-      .filter((t) => t.group === g)
-      .map((t) => (
-        <button key={t.id} className="hub-tile" data-hub={t.id} title={t.hint} onClick={() => onCommand(t.command)}>
-          <span className="hub-tile-label">{t.label}</span>
-          <span className="muted small">{t.hint}</span>
-        </button>
-      ))
-  const files = hubRecents(recent)
+  const byId = (id: string): HubTile | undefined => tiles.find((t) => t.id === id)
+  const create = CREATE_ORDER.map(byId).filter((t): t is HubTile => !!t)
+  const open = byId('open')
+  const tools = tiles.filter((t) => t.group === 'tools')
+  const files = hubRecents(recent, 8)
+  const shown = sort === 'name' ? [...files].sort((a, b) => stem(a).localeCompare(stem(b))) : files
+  const greeting = greetingFor(now.getHours())
+  const date = now.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }).toUpperCase()
+  const clock = now.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hour12: false })
   return (
     <main className="hub-view" aria-label="Home">
-      <h1 className="hub-title">Home</h1>
+      <header className="hub-head">
+        <div>
+          <h1 className="hub-title">{userName ? `${greeting}, ${userName}` : greeting}</h1>
+          <p className="muted hub-sub">Pick up where you left off, or start something new.</p>
+        </div>
+        <div className="hub-clock" aria-label="Date and time" data-hub="clock">
+          <span className="hub-clock-date">{date}</span>
+          <span className="hub-clock-time">{clock}</span>
+        </div>
+      </header>
       {continueName !== null && (
-        <section className="hub-section">
-          <h2>Continue</h2>
-          <button className="hub-tile hub-continue" data-hub="continue" title="Go back to the project that is open" onClick={onContinue}>
-            <span className="hub-tile-label">{continueName}</span>
-            <span className="muted small">Continue the open project</span>
-          </button>
+        <section className="hub-continue-card" aria-label="Continue where you left off">
+          <div className="hub-continue-body">
+            <span className="hub-kicker">Continue where you left off</span>
+            <strong className="hub-continue-name">{continueName}</strong>
+            <span className="muted small">The project that is open in the workspace</span>
+            <div className="hub-continue-actions">
+              <button className="primary" data-hub="continue" title="Go back to the project that is open" onClick={onContinue}>
+                Resume
+              </button>
+            </div>
+          </div>
         </section>
       )}
-      <section className="hub-section">
-        <h2>Start</h2>
-        <div className="hub-tiles">{group('start')}</div>
+      <section className="hub-section" aria-label="Create">
+        <h2>Create</h2>
+        <div className="hub-create">
+          {create.map((t) => {
+            const mode = CREATE_ACCENT[t.id] ?? 'video'
+            const info = CREATE_CARD[t.id] ?? { label: t.label, hint: t.hint }
+            return (
+              <button
+                key={t.id}
+                className="hub-create-card"
+                data-hub={t.id}
+                title={t.hint}
+                style={{ '--hub-from': STUDIO_ACCENT[mode].from, '--hub-to': STUDIO_ACCENT[mode].to } as React.CSSProperties}
+                onClick={() => onCommand(t.command)}
+              >
+                <span className="hub-tile-label">{info.label}</span>
+                <span className="muted small">{info.hint}</span>
+              </button>
+            )
+          })}
+          {open && (
+            <button className="hub-create-card hub-create-open" data-hub={open.id} title={open.hint} onClick={() => onCommand(open.command)}>
+              <span className="hub-tile-label">Open project…</span>
+              <span className="muted small">A saved project</span>
+            </button>
+          )}
+        </div>
       </section>
-      <section className="hub-section">
-        <h2>Recent</h2>
+      <section className="hub-section" aria-label="Recent projects">
+        <div className="hub-section-head">
+          <h2>Recent projects</h2>
+          {files.length > 1 && (
+            <div className="hub-sort" role="group" aria-label="Sort recent projects">
+              <span className="muted small">Sort</span>
+              {(['recent', 'name'] as const).map((s) => (
+                <button key={s} type="button" className={sort === s ? 'on' : ''} aria-pressed={sort === s} data-hub-sort={s} onClick={() => setSort(s)}>
+                  {s === 'recent' ? 'Recent' : 'Name'}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
         {files.length === 0 ? (
           <EmptyState model={RECENT_EMPTY} compact handlers={{ new: () => onCommand('file.new'), open: () => onCommand('file.open') }} />
         ) : (
           <ul className="hub-recent">
-            {files.map((f) => (
+            {shown.map((f) => (
               <li key={f}>
-                <button className="hub-recent-item" data-hub="recent" title={f} onClick={() => onOpenRecent(f)}>
-                  {covers[f] ? <img src={covers[f]} alt="" width={64} height={36} /> : <span className="hub-recent-blank" aria-hidden />}
-                  <span>{baseName(f)}</span>
+                <button className="hub-recent-card" data-hub="recent" title={f} onClick={() => onOpenRecent(f)}>
+                  {covers[f] ? <img className="hub-recent-thumb" src={covers[f]} alt="" /> : <span className="hub-recent-thumb hub-recent-blank" aria-hidden />}
+                  <span className="hub-recent-name">{stem(f)}</span>
+                  <span className="muted small">{baseName(f).split('.').pop()?.toUpperCase() ?? ''} project</span>
                 </button>
               </li>
             ))}
           </ul>
         )}
       </section>
-      <section className="hub-section">
+      <section className="hub-section" aria-label="Tools">
         <h2>Tools</h2>
         <p className="muted small">These work without a project.</p>
-        <div className="hub-tiles">{group('tools')}</div>
+        <div className="hub-tiles">
+          {tools.map((t) => (
+            <button key={t.id} className="hub-tile" data-hub={t.id} title={t.hint} onClick={() => onCommand(t.command)}>
+              <span className="hub-tile-label">{t.label}</span>
+              <span className="muted small">{t.hint}</span>
+            </button>
+          ))}
+        </div>
       </section>
     </main>
   )

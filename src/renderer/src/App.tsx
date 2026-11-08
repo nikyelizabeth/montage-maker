@@ -1879,6 +1879,7 @@ export default function App(): React.JSX.Element {
           onOpenRecent={openRecent}
           continueName={doc.filePath || doc.dirty || media.length > 0 || audio.length > 0 ? projectName || 'Open project' : null}
           onContinue={() => setView('montage')}
+          userName={profile?.displayName ?? null}
         />
       )}
       {view === 'convert' && (

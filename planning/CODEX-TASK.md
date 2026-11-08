@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-07 by claude)
-Last commit: (this commit) UX-fixtures-side-by-side
-Done: CP1 shots, CP2 report, CP3 fixture titles (proxy badge deferred, reason in report), CP4 checks
-Next action: none, task done
+Last commit: see git log (UX-fidelity-home checkpoint 1 part)
+Done: CP1 part (HubView greeting/clock/Continue/Create/recent sort)
+Next action: run queue file 3444bb-UX-fidelity-home-b.md
 Failing: none
 Files in progress (uncommitted): none
 
@@ -9,24 +9,23 @@ Files in progress (uncommitted): none
 
 Status: done
 Model: sonnet
-Id: UX-fixtures-side-by-side
+Id: UX-fidelity-home
 Release: 1.6.8
 Lane: A
-Size: medium
-Depends: UX-fidelity-fixtures (checkpoints 1-2 done, commit b1af439e)
-Owns: planning/app/checks, planning/reports, scripts/fixture-demo.mjs, test/fixtureDemo.test.ts
-Must-not-touch: src/renderer (the UI fixes belong to 3444b-f), native/, export pipeline, project data format
+Size: large
+Depends: none
+Owns: src/renderer (Home, Login, Onboarding, top bar, Ctrl K dropdown)
+Must-not-touch: native/ audio callback code, export pipeline behaviour, project data format (visual work; UI prefs only)
 
 ## Goal
-Finish checkpoint 3 of UX-fidelity-fixtures: real-app screenshots of the four `npm run fixture:demo` states next to the concept PNGs in planning/designs/concept/, with a list of every visible difference.
+Rebuild Home to match HomeV2.png exactly (and HomeCompact.png at 1366x768): top bar with logo + MONTAGE MIRAGE wordmark, main nav, Ctrl K search with grouped results dropdown, Customize button and customize bar (presets, reorder, hide), avatar; greeting by time of day; status strip (live clock, editing time this week, jobs running); Continue card with preview, colour strip, Resume and Also open; Create cards row (Music, Combined, Video, Live, Image, Document) with icons and colour top borders; Recent projects grid with thumbnails, kind badges, favourites star, sort buttons, hover Open/Duplicate/more; right sidebar with Jobs (detail, Pause/Cancel/Show log), Templates with previews, What's new, Library, Add section; faint logo watermark. Login.png and Onboarding.png likewise.
+
+Visual target: planning/designs/concept/ (see README there; PNG + .dc.html source). Owner 2026-11-07 17:59 PT: the UI must look like the approved mockups. The manager compared the qa:ui screenshots to the mockups at 18:05 PT and the gap is large (plain Home list, empty-looking Music/Combined, old Video wizard layout). Rule: match the look exactly with the shared component library, tokens and registries; never fake data - a lane or control whose feature is not built yet is simply not shown; never remove a feature (reachability test must pass).
 
 ## Checkpoints
-1. Harness check `planning/app/checks/ux-fixture-shots.mjs`: run `npm run fixture:demo -- --kind all`, start the built app (via planning/hw.ps1) with `MONTAGE_USER_DATA=<profile>` and MM_FLAG_MUSIC_STUDIO=1 at 1440x900 Mirage theme, open Demo Song, Demo Video, Demo Combined and the Home screen, save PNGs to planning/app/shots/fixtures/. Done when: 4 PNGs exist and each project opens without a load error (check prints PASS lines).
-2. Report planning/reports/UX-fidelity-fixtures.md: each screenshot beside its concept PNG, and a table of every visible difference with the owning task (3444b home, 3444c video, 3444d music, 3444e combined) or a reason. Done when: the report lists all four pairs.
-3. Fixture gaps found while doing 1: verify the demo Video project shows 8 library clips and three audio rows; if the app needs a real proxy (badge) or title texts, extend the fixture by generating the real thing (ffmpeg proxy via the app's own proxy path, TextScript titles), never a fake badge. Done when: fixtureDemo test extended and passing.
-4. Typecheck, `node --import ./test/ts-hooks.mjs --test test/fixtureDemo.test.ts test/uiReachability.test.ts`, then full npm test + build before the final commit.
-
-## Manager decisions
-- Fixtures are plain `.montage.json` projects written by scripts/fixture-demo.mjs (no new format); settings.json carries only `ui.recent`.
-- Home favourites, running jobs and templates are shown only if the Home screen has those features; the fixture does not invent data for absent features.
-- The "Prophet" track uses the built-in `builtin.pad` preset (the only real instrument); its name is a label only.
+1. Home layout and sections per HomeV2 (only real data; Live/Image/Document cards open their existing studio or show 'Coming soon' disabled if the studio does not exist yet).
+2. Customize mode with presets, reorder and hide, saved per profile.
+3. Ctrl K grouped results dropdown styled as in the mockup.
+4. HomeCompact 1366x768 behaviour (sidebar rail, Create 3x2).
+5. Login and Onboarding to their PNGs.
+6. Side-by-side: harness screenshot of the real app (populated fixture, 1440x900 or the board size, Mirage theme) next to the concept PNG in the report, with a list of every visible difference and its fix or reason. Typecheck, targeted tests, reachability test, then full npm test + build before the final commit. Report planning/reports/UX-fidelity-home.md, Status: done.
