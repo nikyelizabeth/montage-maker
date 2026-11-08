@@ -1,33 +1,34 @@
 ﻿## STATE (updated 2026-11-07 by claude)
-Last commit: see git log (1.6.8 UX: Home visual density)
-Done: CP1-CP6 (grid 4 cols, create row incl. Combined, greeting+clock chip, sidebar panels, section labels, shot + compose)
-Next action: none for this task; Jobs % bar needs per-job progress in HubView props (follow-up 3444f9a-UX-home-jobs-progress.md)
-Failing: none
-Files in progress (uncommitted): none
+Last commit: see git log (CP3 studio tiles; CP2 was 0ee0b334)
+Done: CP1 (640x420 card, dots, Skip top-right, Back+Continue), CP2 (welcome hero), CP3 (step 2 tile grid: icon tile, check badge, accent border, footnote; only Video/Music/Combined exist as studios, Live/Image/Documents tiles omitted = MISSING until those studios exist; icon is a letter placeholder, no per-studio icon asset yet)
+Next action: CP4 step 3 theme preview tiles (4x2) + accent dots, then CP5-8 in order.
+Failing: none (typecheck ok, setupWizardSteps 2/2)
+Files in progress (uncommitted): none of mine; CODEX-TASK.md/CODEX-LOG.md/queue deletions were dirty on entry
 
 # Task
 
-Status: done
+Status: ready
 Model: sonnet
-Id: UX-home-visual-density
+Id: UX-onboarding-visual-match
 Release: 1.6.8
 Lane: A
 Size: medium
 Depends: none
-Owns: src/renderer/src/components/HubView.tsx, HomeTopBar.tsx, Home CSS in styles.css
-Must-not-touch: native/, project format, export pipeline
+Owns: src/renderer/src/components/SetupWizard.tsx and its CSS (.onb-*)
+Must-not-touch: profile/encryption logic, settings keys, native/
 
 ## Goal
-Manager fidelity review 2026-11-07 20:52 PT of planning/reports/fidelity/home.png (HomeV2 left, app right): layout regions are right, but the look is still far from the mockup. Fix these visual gaps only (no new features). Target: planning/designs/concept/HomeV2.png.
+Manager fidelity review 2026-11-07 21:02 PT of planning/reports/fidelity/onboarding-*.png (Onboarding.png left, app right): the 6-step flow exists and works, but it does not look like the mockup. Make each step look like its panel in planning/designs/concept/Onboarding.png. Keep all existing options (they stay inside Advanced expanders); no feature changes.
 
 ## Checkpoints (one commit each)
-1. Recent grid: 4 columns at 1440 (auto-fill minmax(200px,1fr)), thumbnail 16:9 about 110 px tall (today ~3 columns and ~180 px â€” cards are twice the mockup size). Kind badge chip bottom-left on the thumbnail (Music pink / Combined purple / Video blue / Image teal / Live orange / Document amber) and star top-right, as HomeV2.
-2. Create row: show every studio that exists (Music, Combined, Video â€” `new-combined` is in CREATE_ACCENT but not rendered; find why and show it), each card with icon tile, name, hint and the studio-accent top border at the mockup size (6 across, ~110 px tall). "Open projectâ€¦" stays as the last card. Studios that are not built (Live, Image, Document) are not shown â€” list them as MISSING with their task ids in the report.
-3. Greeting + clock: greeting Space Grotesk 600 28 px; clock is the compact chip from HomeV2 (date small caps + time in Share Tech Mono, studio accent pink, ~30 px), not the large white boxed clock.
-4. Right sidebar cards: same panel style as HomeV2 (10 px radius, #13151B, drag-handle section labels in caps 10 px +0.6); Jobs shows the progress-row layout (name, %, bar) when a job exists and the compact empty line otherwise; sidebar width 300 px like the mockup.
-5. Section labels CREATE / RECENT PROJECTS with the drag handle glyph and caps style; spacing per HomeV2 (24 px page padding, 16 px gaps).
-6. Re-run ux-home-fidelity-shot, recompose planning/reports/fidelity/home.png, update the Home checklist (PASS/MISSING + task id only), typecheck, npm test, build.
+1. Frame: a centred card about 640x420 (not the full-width 800+ px panel with a big empty area). Progress = 6 small dots under the content (filled = done/current), not the row of six text labels. Skip as a small link top-right of the card. Footer: Back (ghost) + Continue (pink) right-aligned; "Finish later" / "Use the defaults" become one small "Skip setup" ghost button on step 1 only, as in the mockup.
+2. Step 1 Welcome: logo symbol, stacked MONTAGE / MIRAGE wordmark (lockup spec), one line tagline, "Get started" + "Skip setup", soft logo watermark behind. Move the Quick/Advanced explanation and "Advanced: which mode to start in" to step 5 (Quick setup) as an Advanced expander.
+3. Step 2 What to make: 3x2 grid of studio tiles (icon tile in the studio accent, name, one-line hint, check badge top-right, accent border when picked). Show built studios (Video, Music, Combined) as pickable; Live / Image / Documents tiles only if those studios exist, else omit and list MISSING + task id. Footnote "You can add or hide studios anytime."
+4. Step 3 Pick your look: 4x2 theme preview tiles (Mirage, Studio Dark, Hardware, Light, Gray, Pink, System, High contrast â€” only themes that exist) + accent dots row.
+5. Step 4 Profile: two columns â€” form left (Name, PIN checkbox, PIN field), info cards right (Encrypted on this device; Private Browsing).
+6. Step 5 Quick setup: one row per picked studio with a left accent bar, setting summary and a Change / Test sound link; "Skip all" link. Step 6 lands on Home with the START HERE strip.
+7. Fonts: Space Grotesk titles, Inter body (bundled fonts from 3444b53).
+8. Re-shoot all six steps, recompose planning/reports/fidelity/onboarding-*.png, update the Onboarding checklist (PASS or MISSING + task id only), typecheck, npm test, build.
 
 ## Done when
-- Side-by-side shows the same density and proportions as HomeV2 (4 cards per row, small create cards, compact clock).
-- Checklist has no FAIL, only PASS or MISSING with a task id.
+Each step's side-by-side matches its mockup panel in layout, size and components; checklist has no FAIL.

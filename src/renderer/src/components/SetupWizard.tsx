@@ -433,13 +433,19 @@ export function SetupWizard({ settings, security, onPatch, onClose, onNotice, on
                     checked={makes.includes(c.id)}
                     onChange={(e) => setMakes((m) => (e.target.checked ? [...m, c.id] : m.length > 1 ? m.filter((x) => x !== c.id) : m))}
                   />
-                  <span>
+                  <span className="onb-tile-icon" aria-hidden="true">
+                    {c.label.charAt(0)}
+                  </span>
+                  <span className="onb-tile-text">
                     <strong>{c.label}</strong>
-                    <span className="muted small"> — {c.help}</span>
+                    <span className="muted small">{c.help}</span>
+                  </span>
+                  <span className="onb-tile-check" aria-hidden="true">
+                    ✓
                   </span>
                 </label>
               ))}
-              <p className="muted small">This only decides which rows Quick setup shows. Everything stays available afterwards, and it is not saved.</p>
+              <p className="muted small onb-cards-note">You can add or hide studios anytime. This only decides which rows Quick setup shows; it is not saved.</p>
             </fieldset>
           )}
 

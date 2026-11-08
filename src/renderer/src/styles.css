@@ -5990,13 +5990,67 @@ html:has(.onb-screen) body {
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
   gap: 10px;
 }
+.onb-cards {
+  grid-template-columns: repeat(3, 1fr);
+}
+.onb-cards > legend,
+.onb-cards-note {
+  grid-column: 1 / -1;
+}
 .onb-card-choice {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
   padding: 12px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
+  cursor: pointer;
+}
+.onb-card-choice input {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+  margin: 0;
+  cursor: pointer;
+}
+.onb-card-choice:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 .onb-card-choice.on {
   border-color: var(--accent);
+}
+.onb-tile-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+  background: var(--accent);
+  color: var(--accent-contrast, #fff);
+}
+.onb-tile-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.onb-tile-check {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  display: none;
+  place-items: center;
+  font-size: 11px;
+  background: var(--accent);
+  color: var(--accent-contrast, #fff);
+}
+.onb-card-choice.on .onb-tile-check {
+  display: grid;
 }
 .setup-quick {
   list-style: none;
