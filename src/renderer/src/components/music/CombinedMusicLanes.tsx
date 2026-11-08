@@ -1,7 +1,10 @@
+import { useEffect } from 'react'
 import { readMusic } from '../../../../shared/music/model'
 import { COMBINED_MUSIC_EMPTY } from '../../../../shared/emptyStates'
 import { EmptyState } from '../EmptyState'
 import { Arrangement } from './Arrangement'
+
+const COMBINED_WANT_HEIGHT = 440
 
 /**
  * Combined Studio: the project's music tracks (waveforms, clips, section ruler) in a band under the video timeline.
@@ -9,7 +12,9 @@ import { Arrangement } from './Arrangement'
  * engine work happens here (playback sync belongs to the Music Studio workspace), and a project without music gets the
  * shared empty state with the real "Add audio" command. Features not built yet (energy curve, cuts, pulse) are not drawn.
  */
-export function CombinedMusicLanes({ music }: { music: unknown }): React.JSX.Element {
+export function CombinedMusicLanes({ music, onWantHeight }: { music: unknown; onWantHeight?: (px: number) => void }): React.JSX.Element {
+  // The two bands need room: ask the timeline pane for it once when Combined opens (never shrinks a taller pane).
+  useEffect(() => onWantHeight?.(COMBINED_WANT_HEIGHT), []) // eslint-disable-line react-hooks/exhaustive-deps
   const read = readMusic(music)
   const section = read.status === 'ok' ? read.section : null
   return (

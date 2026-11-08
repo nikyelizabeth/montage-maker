@@ -3,8 +3,9 @@ Last commit: see git log (1.6.8 UX: Combined Studio shared time axis)
 Done: cp1 part 1 - Combined timeline slot = video TimelineView on top + CombinedMusicLanes (real Arrangement of project.music, shared EmptyState COMBINED_MUSIC_EMPTY when no music) below; CSS .combined-*.
 Done: cp1 part 2 - shared time axis via store/combinedAxis.ts (TimelineView linkAxis publishes effective pps + scrollX, follows music zoom/scroll; Arrangement uses axis pps/scroll/label width when active). Playhead drawn by Arrangement uses same headerW. Not yet verified visually in the harness. Playhead of the video timeline vs music playhead are separate engines (video preview vs music transport): not merged.
 Note (2026-11-08 later session, no code changed): Music/Video/Combined switcher already exists (Header.tsx:347 .studio-switch). Remaining cp1 work is only the shared axis: Arrangement (Arrangement.tsx:123-210) owns pps/scrollPx state and TimelineView owns its own, so lift pps+scrollLeft into controlled props on both (optional, default = current local state) and drive them from a shared state in the App.tsx combined branch (~line 2027); then bar|beat counter fit and cp3 screenshots.
-Next action: bar|beat counter fit per Combined.png, then harness screenshot (populated fixture, Mirage 1440x900) via planning/hw.ps1 + side-by-side in planning/reports/fidelity/ (cp3), then full npm test + build and report.
-Failing: none (typecheck ok; combinedAxis/uiReachability/emptyStates 9 pass). No harness screenshot taken yet.
+Done: harness shot planning/app/checks/ux-combined-shot.mjs (build first!) -> reports/fidelity/combined-app.png; pane height request 440 px (CombinedMusicLanes onWantHeight). Report planning/reports/UX-fidelity-combined.md written.
+Next action: slim the music lane's own TRACKS/Overview toolbar to match Combined.png, use a fixture with audio clips, then Light/HC/1366/2560/150% shots + side-by-side PNG in reports/fidelity/.
+Failing: none (typecheck ok; full npm test 2865 tests, 0 fail; build ok).
 Files in progress (uncommitted): none
 
 # Task

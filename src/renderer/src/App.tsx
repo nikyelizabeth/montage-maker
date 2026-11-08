@@ -2028,7 +2028,12 @@ export default function App(): React.JSX.Element {
               return studio === 'combined' && FLAGS.musicStudio ? (
                 <div className="combined-timeline" data-testid="combined-timeline">
                   <div className="combined-video">{videoTimeline}</div>
-                  <CombinedMusicLanes music={project.music} />
+                  <CombinedMusicLanes
+                    music={project.music}
+                    onWantHeight={(px) => {
+                      if (modeLayout.bottom < px) setModeLayout({ bottom: px })
+                    }}
+                  />
                 </div>
               ) : (
                 videoTimeline
