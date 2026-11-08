@@ -158,6 +158,17 @@ export function findLoop(x: ArrayLike<number>, sampleRate: number): LoopRegion |
   return best
 }
 
+/**
+ * Loop points are analysed at the engine rate but a zone keeps them at the file's own rate: scale, keep start < end, null when
+ * the result would be empty or a rate is invalid.
+ */
+export function loopAtFileRate(loop: Pick<LoopRegion, 'startSample' | 'endSample'>, analysedRate: number, fileRate: number): { loopStartSample: number; loopEndSample: number } | null {
+  if (!(analysedRate > 0 && fileRate > 0 && Number.isFinite(analysedRate) && Number.isFinite(fileRate))) return null
+  const loopStartSample = Math.round((loop.startSample * fileRate) / analysedRate)
+  const loopEndSample = Math.round((loop.endSample * fileRate) / analysedRate)
+  return loopStartSample >= 0 && loopEndSample > loopStartSample ? { loopStartSample, loopEndSample } : null
+}
+
 /** Where analyses live (see `analysisStorage`): protected media only in `private`, never in the shared cache. */
 export interface AnalysisCaches {
   shared: Map<string, AnalysisData>

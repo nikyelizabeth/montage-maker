@@ -8,6 +8,7 @@ import { musicCommand } from '../../store/musicEdits'
 import { musicPlayhead } from '../../store/musicTransport'
 import { SampleSlices } from './SampleSlices'
 import { SampleBrowser } from './SampleBrowser'
+import { ZoneLoop } from './ZoneLoop'
 import { sampleRefsFromIds } from './sampleDrop'
 import { ASSET_DRAG, dragKind, endDrag } from '../../store/dragPayload'
 import { useLibrary } from '../../store/library'
@@ -22,6 +23,7 @@ type ImportReply = { ok?: boolean; error?: string; items?: { ref: string; name: 
  */
 export function SamplerEditor({ track, section, onError }: { track: MusicTrack; section: MusicSection; onError: (message: string) => void }): React.JSX.Element {
   const [busy, setBusy] = useState(false)
+  const [loopTick, setLoopTick] = useState(0)
   const lib = useLibrary()
   const inst = track.instrument ?? { preset: 'builtin.init' }
   const plan = samplerFromInstrument(inst)
@@ -131,7 +133,7 @@ export function SamplerEditor({ track, section, onError }: { track: MusicTrack; 
     onDragOver={(e) => { if (dragKind(e.dataTransfer) === 'assets') { e.preventDefault(); e.dataTransfer.dropEffect = 'copy' } }}
     onDrop={onDrop}>
     <summary>Sampler{plan ? ` (${plan.zones.length} ${plan.zones.length === 1 ? 'zone' : 'zones'})` : ''}</summary>
-    <SampleBrowser />
+    <SampleBrowser onLoopFound={() => setLoopTick((n) => n + 1)} />
     <div className="arr-toolbar">
       <button disabled={busy} onClick={() => void addSamples()} data-testid="sampler-add">Add samples…</button>
       <button disabled={busy} onClick={() => void importPatch()} data-testid="sampler-import-patch">Import patch or SFZ…</button>
@@ -143,7 +145,10 @@ export function SamplerEditor({ track, section, onError }: { track: MusicTrack; 
     {plan && <table className="sampler-zones"><caption className="muted">Zones: each plays its sample for the keys and velocities it covers.</caption>
       <tbody>{plan.zones.map((z, i) => <tr key={i} data-testid={`sampler-zone-${i}`}>
         <th scope="row">{sources.get(z.media)?.name ?? 'Missing sample'} <span className="muted">{noteName(z.lowNote ?? 0)}–{noteName(z.highNote ?? 127)}</span>
-          {missing.has(i) && <> <button disabled={busy} onClick={() => void relinkSample(i)} data-testid={`sampler-relink-${i}`} aria-label={`Relink missing sample for zone ${i + 1}`}>Relink…</button></>}</th>
+          {missing.has(i) && <> <button disabled={busy} onClick={() => void relinkSample(i)} data-testid={`sampler-relink-${i}`} aria-label={`Relink missing sample for zone ${i + 1}`}>Relink…</button></>}
+          <ZoneLoop index={i} assetId={lib?.assets.find((a) => a.kind === 'audio' && a.src === sources.get(z.media)?.ref)?.id}
+            fileRate={sources.get(z.media)?.sampleRate ?? section.sampleRate} start={z.loopStartSample} end={z.loopEndSample}
+            apply={(patch) => commit(updateZone(inst, i, patch))} refreshKey={loopTick} /></th>
         <td>{num('Low key', i, 'lowNote', { min: 0, max: 127 })}</td>
         <td>{num('High key', i, 'highNote', { min: 0, max: 127 })}</td>
         <td>{num('Root key', i, 'rootNote', { min: 0, max: 127 })}</td>

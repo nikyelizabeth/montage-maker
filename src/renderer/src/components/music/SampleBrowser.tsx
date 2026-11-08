@@ -52,8 +52,10 @@ function PackIndexPanel(): React.JSX.Element {
   )
 }
 
-export function SampleBrowser(): React.JSX.Element {
+export function SampleBrowser({ onLoopFound }: { onLoopFound?: () => void } = {}): React.JSX.Element {
   const lib = useLibrary()
+  const [loopBusy, setLoopBusy] = useState(false)
+  const [loopMsg, setLoopMsg] = useState<Record<string, string>>({})
   const [words, setWords] = useState('')
   const [tag, setTag] = useState<string | null>(null)
   const [favorites, setFavorites] = useState(false)
@@ -76,6 +78,18 @@ export function SampleBrowser(): React.JSX.Element {
   const list = queryAssets({ assets: samples, folders: lib.folders, collections: lib.collections, recent: lib.recent }, query)
   const groups = groupAssets(list, 'tag', lib.folders)
 
+  /** Runs only on this button, one item at a time; the result is kept by the main process and shown as text. */
+  const findLoop = async (id: string): Promise<void> => {
+    setLoopBusy(true)
+    try {
+      const r = await window.api.library.loopFind(id)
+      const text = !r.ok ? r.error : r.loop ? `Loop found: ${(r.loop.startSample / r.sampleRate).toFixed(2)}–${(r.loop.endSample / r.sampleRate).toFixed(2)} s` : 'No loop found in this sample.'
+      setLoopMsg((m) => ({ ...m, [id]: text }))
+      if (r.ok && r.loop) onLoopFound?.()
+    } catch {
+      setLoopMsg((m) => ({ ...m, [id]: 'The loop could not be analysed.' }))
+    } finally { setLoopBusy(false) }
+  }
   const run = async (op: LibraryOp): Promise<void> => {
     const r = await window.api.library.op(op)
     setNotice(r.error ?? '')
@@ -114,6 +128,13 @@ export function SampleBrowser(): React.JSX.Element {
                 <span className="muted small" data-testid={`sample-key-${a.id}`}> {KEY_NOT_ANALYSED}</span>
                 <Button aria-pressed={a.favorite} data-testid={`sample-favorite-${a.id}`} aria-label={`${a.favorite ? 'Remove' : 'Add'} favourite ${assetTitle(a)}`}
                   onClick={() => void run({ op: 'setFavorite', ids: [a.id], favorite: !a.favorite })}>{a.favorite ? '★' : '☆'}</Button>
+                {picked === a.id && (
+                  <div className="arr-toolbar" data-testid={`sample-loop-${a.id}`}>
+                    <Button disabled={loopBusy} data-testid={`sample-loop-find-${a.id}`} onClick={() => void findLoop(a.id)}>Find loop</Button>
+                    {loopBusy && <span role="status" className="muted">Analysing...</span>}
+                    {loopMsg[a.id] && <span role="status" className="muted" data-testid={`sample-loop-msg-${a.id}`}>{loopMsg[a.id]}</span>}
+                  </div>
+                )}
                 {picked === a.id && (
                   <div className="arr-toolbar" data-testid={`sample-tags-${a.id}`}>
                     {a.tags.map((t) => (

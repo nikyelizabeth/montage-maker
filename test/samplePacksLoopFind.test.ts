@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createLoopFinder, type LoopSource } from '../src/main/library/loopFind'
 import { analysisCacheKey } from '../src/shared/music/analysis'
-import type { AnalysisCaches } from '../src/shared/music/sampleSlices'
+import { loopAtFileRate, type AnalysisCaches } from '../src/shared/music/sampleSlices'
 
 /** DAW-D13c3 cp1: the loop finder stores, reads back, ignores an old version, and keeps protected results private. */
 const SR = 48000
@@ -46,6 +46,12 @@ test('a protected item writes only to the private store, and lock clears it', as
   assert.equal(caches.private.size, 1)
   f.clearPrivate()
   assert.equal(caches.private.size, 0)
+})
+
+test('loop points are scaled to the file rate and bad input gives null', () => {
+  assert.deepEqual(loopAtFileRate({ startSample: 100, endSample: 48000 }, 48000, 44100), { loopStartSample: 92, loopEndSample: 44100 })
+  assert.equal(loopAtFileRate({ startSample: 10, endSample: 10 }, 48000, 48000), null)
+  assert.equal(loopAtFileRate({ startSample: 0, endSample: 5 }, 0, 48000), null)
 })
 
 test('an unavailable item, a bad key and a decode failure give an error and store nothing', async () => {
