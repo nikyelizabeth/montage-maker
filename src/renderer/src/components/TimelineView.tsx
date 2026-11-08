@@ -13,6 +13,10 @@ import { isScheduled } from '../../../shared/montage/text'
 import { insertedLabel } from '../../../shared/montage/scenes'
 import { PANEL_NAME_MAX, panelLabel, panelShort } from '../../../shared/montage/panelName'
 import { renamePanel } from '../store/panelNames'
+import { editPanelSound } from '../store/mixer'
+
+const HDR_BTN_W = 18
+const HDR_BTN_H = 14
 import { addPanelNow, duplicatePanelNow, duplicateWhy, movePanelNow, removePanelNow } from '../store/panelStructure'
 import { addButtonState, describeRemove, moveButtonState, planRemove, removeButtonState } from '../../../shared/montage/panelStructure'
 import { ConfirmDialog } from './JobsCleanup'
@@ -632,6 +636,19 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     const p = Math.floor((y - headerH + g.sy) / rowH)
     return p >= 0 && p < rowList.length ? rowList[p] : -1
   }
+  /** Track header content for panel row `r`: a sub-label when the row is tall enough, M/S when the column is wide enough. */
+  const headerCtl = (r: number): { sub: string; btns: boolean } => {
+    const cfg = project.panels[r]
+    const sub = rowH >= 28 && cfg ? (cfg.source === 'mirror' ? `Mirror of panel ${cfg.mirrorOf + 1}` : cfg.source === 'assigned' ? 'Assigned media' : 'Auto media') : ''
+    return { sub, btns: editable && LABEL_W >= 120 && rowH >= 18 }
+  }
+  /** Which header button (0 = Mute, 1 = Solo) is at x, or -1. */
+  const headerBtnAt = (x: number): number => {
+    const s = LABEL_W - 4 - HDR_BTN_W
+    if (x >= s && x < s + HDR_BTN_W) return 1
+    if (x >= s - HDR_BTN_W - 2 && x < s - 2) return 0
+    return -1
+  }
   const inPanelsHdr = (y: number): boolean => y >= panelsHdrY && y < headerH
   const addPanelState = addButtonState(project)
   const addPanelFromTimeline = (): void => {
@@ -954,7 +971,30 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       const full = `${panelLabel(r, project.panels[r])}${mark}`
       // "Panel 3 - Name" whenever the column has room; the short "P3 - Name" only when it does not.
       const text = c.measureText(full).width <= LABEL_W - 10 ? full : `${full.replace('Panel ', 'P')}`
-      c.fillText(fitText(c, text, LABEL_W - 10), 6 + TRACK_BAND_W, y + rowH / 2)
+      const hdr = headerCtl(r)
+      const nameW = LABEL_W - 10 - (hdr.btns ? 2 * HDR_BTN_W + 6 : 0)
+      const cfgR = project.panels[r]
+      c.fillText(fitText(c, text, nameW), 6 + TRACK_BAND_W, y + rowH / (hdr.sub ? 3 : 2))
+      if (hdr.sub) {
+        c.font = '9px system-ui, sans-serif'
+        c.fillText(fitText(c, hdr.sub, nameW), 6 + TRACK_BAND_W, y + (rowH * 2) / 3)
+        c.font = '11px system-ui, sans-serif'
+      }
+      if (hdr.btns) {
+        // M / S use the panel's existing sound state (same as the Mixer); drawn only when the column is wide enough.
+        const by = y + rowH / 2 - HDR_BTN_H / 2
+        const on = [!!cfgR?.mute, !!cfgR?.solo]
+        ;['M', 'S'].forEach((ch, k) => {
+          const bx = LABEL_W - 4 - (2 - k) * HDR_BTN_W - (1 - k) * 2
+          c.fillStyle = on[k] ? col.accent : col.panel2
+          c.fillRect(bx, by, HDR_BTN_W, HDR_BTN_H)
+          c.fillStyle = on[k] ? col.bg : col.muted
+          c.textAlign = 'center'
+          c.fillText(ch, bx + HDR_BTN_W / 2, by + HDR_BTN_H / 2)
+          c.textAlign = 'left'
+        })
+        c.fillStyle = col.muted
+      }
       // Track colour band, same width and palette as the Music arrangement headers.
       c.fillStyle = v(trackSlotVar(p), '#888') // design-check-allow: theme variable fallback
       c.fillRect(0, y + 1, TRACK_BAND_W, rowH - 2)
@@ -2612,7 +2652,16 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       click()
       return
     }
-    if (x < LABEL_W) return
+    if (x < LABEL_W) {
+      const lr = rowAt(y)
+      const k = lr >= 0 && headerCtl(lr).btns ? headerBtnAt(x) : -1
+      if (k >= 0) {
+        const cfg = project.panels[lr]
+        if (k === 0) editPanelSound(lr, { mute: !cfg?.mute || undefined }, `${cfg?.mute ? 'Unmute' : 'Mute'} panel ${lr + 1}`)
+        else editPanelSound(lr, { solo: !cfg?.solo || undefined }, `${cfg?.solo ? 'Unsolo' : 'Solo'} panel ${lr + 1}`)
+      }
+      return
+    }
     const r = rowAt(y)
     if (r < 0) return
     selectMusic(null)

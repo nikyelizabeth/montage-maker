@@ -8,7 +8,7 @@ import { GROUP_ORDER, isRowDensity, type GroupId, type RowDensity } from './time
 
 export const LABEL_W_MIN = 46
 export const LABEL_W_MAX = 240
-export const LABEL_W_DEFAULT = 76
+export const LABEL_W_DEFAULT = 150
 /** Row-height step bounds (a 1.25 factor per step; fractions come from dragging). */
 export const ROW_STEP_MIN = -8
 export const ROW_STEP_MAX = 8

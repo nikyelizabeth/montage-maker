@@ -1,30 +1,32 @@
 ﻿## STATE (updated 2026-11-07 by Claude)
-Last commit: 199b39ec 1.6.8 UX: Advanced Inspector tabs (cp2/cp3 commit follows)
-Done: cp1, cp2, cp3 (npm test 2857/2858 pass 0 fail, build ok, screenshot reports/fidelity/video-advanced.png)
-Next action: none; task done.
+Last commit: see git log (CP1 track headers)
+Done: CP1 (label column default 150 px, sub-label, M/S from existing panel mute/solo; Lock and FX MISSING: panels have no lock/FX flag; harness screenshot not yet taken)
+Next action: CP2 filmstrip/waveform heights (video ~34 px, audio ~28 px), then CP3 section ruler.
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: done
+Status: ready
 Model: sonnet
-Id: UX-video-inspector-tabs
+Id: UX-video-timeline-tracks
 Release: 1.6.8
 Lane: A
-Size: medium
-Depends: UX-video-inspector
-Owns: src/renderer/src/components/InspectorShell.tsx, src/shared/inspector.ts, Inspector CSS in styles.css
-Must-not-touch: native/, export pipeline, project format, Quick mode
+Size: large
+Depends: UX-video-timeline-and-counter
+Owns: Video Studio Advanced timeline presentation (src/renderer/src/components/TimelineView.tsx, OverviewStrip.tsx, AdvancedView.tsx, ui/ timeline pieces, their CSS)
+Must-not-touch: native/, export pipeline, project format, Quick (wizard) mode behaviour
 
 ## Why
-UX-video-inspector landed the header, PROXY badge and project summary card. Still missing vs VideoEditor.png v2: tabs Video / Audio / Colour / Speed, and label-left value-right rows.
+Remainder of UX-video-timeline-and-counter (see FIDELITY-GATE Video checklist, "Timeline + counter region"). Target: planning/designs/concept/VideoEditor.png + VideoEditorV3.png.
 
-## Checkpoints
-1. Clip-kind Inspector shows tabs Video (transform, effects, layout), Audio, Colour, Speed (timing); every other registry category (text, background, export) stays reachable through a "More" tab or the search. Done when: a unit test lists every section id of the clip kind under exactly one tab, and uiReachability passes.
-2. Property rows in those sections align label left / value right using shared components only. Done when: harness screenshot recomposed in reports/fidelity/video-advanced.png with a clip selected.
-3. Tick the Inspector line in FIDELITY-GATE.md; typecheck, npm test, build.
+## Checkpoints (each: commit, typecheck, relevant tests)
+1. Track headers 150 px: colour band, name, sub-label, Lock/M/S/FX using existing per-row state only. Done when: harness screenshot shows headers; uiReachability passes.
+2. Video clips with filmstrip thumbnails and audio clips with real waveforms at default zoom; heights video ~34 px, audio ~28 px. Done when: screenshot shows them.
+3. Section ruler (Intro/Road/Coast from markers/sections when present) above the time ruler. Done when: unit test for section derivation + screenshot.
+4. Shared Playhead flag/glow in the canvas; Select/Trim tool modes only if the mode exists (else MISSING). Done when: screenshot.
+5. Re-run video fidelity harness, recompose reports/fidelity/video-advanced.png, tick the Video checklist, full npm test + build.
 
 ## Manager decisions
-- No Smart assists list until an assist exists (MISSING, not faked).
-- Never hide a section for looks; regroup only.
+- BAR|BEAT|TICK stays hidden: video projects have no tempo (no fake data). Counter and Height S/M/L already shipped (commit 4bbc90ec).
+- Tracks CC/V2/V1/TX/A1-A3 labels are shown only where the data model has such lanes; otherwise keep panel rows and name them honestly.
