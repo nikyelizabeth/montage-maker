@@ -257,7 +257,7 @@ export function TransportBar({ sampleRate, engineReady, midiTrackIds = [], tempo
         </span>
         <span className="transport-fold" data-testid="midi-fold">
           <label title="When a recorded take is placed, move out-of-key notes to the nearest note in the chosen scale. The recording itself is kept unchanged. Drum tracks are never folded.">
-            <input type="checkbox" data-testid="midi-fold-on" checked={fold.on} onChange={(e) => setFold({ ...fold, on: e.target.checked })} /> Fold recorded notes to scale
+            <input type="checkbox" data-testid="midi-fold-on" checked={fold.on} onChange={(e) => setFold({ ...fold, on: e.target.checked })} /> Fold to scale
           </label>
           {fold.on && (
             <>

@@ -501,7 +501,13 @@ h3:first-child {
 .music-transport { display: flex; flex-direction: column; gap: 6px; padding: 6px 12px; border-bottom: 1px solid var(--border); background: var(--surface-transport); }
 .transport-buttons, .transport-loop-controls { display: flex; align-items: center; gap: 8px; }
 .transport-buttons { flex-wrap: wrap; }
-.transport-fold { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; }
+.transport-fold { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; white-space: nowrap; }
+/* One slim row (Main.png): compact loop/fold controls so they sit beside the readouts instead of wrapping under them */
+.music-transport .transport-buttons { gap: 6px; }
+.music-transport .transport-loop-controls { gap: 4px; }
+.music-transport .transport-loop-controls button, .music-transport .transport-buttons > button { padding: 4px 8px; min-height: 0; white-space: nowrap; }
+.music-transport .transport-counter .counter-value { font-size: 24px; line-height: 26px; }
+.music-transport .transport-counter, .music-transport .transport-time, .music-transport .transport-tempo { padding: 2px 10px; }
 .transport-time { font-variant-numeric: tabular-nums; min-width: 6.5em; }
 /* Mirage counter (Main.png): accent BARS | BEATS, TIME and BPM readouts in bordered panels */
 .transport-counter, .transport-time, .transport-tempo { display: inline-flex; flex-direction: column; line-height: 1.1; padding: 4px 12px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--accent-soft); }
@@ -564,6 +570,9 @@ h3:first-child {
 .mx-add { display: flex; flex-direction: column; gap: 4px; align-self: flex-start; }
 /* MX-1b: the master strip stays pinned at the right edge while the strips scroll sideways. */
 .mx-master { margin-left: auto; border-left: 1px solid var(--border); padding-left: 12px; position: sticky; right: 0; z-index: 1; background: var(--bg); }
+/* Pan law lives inside the Master strip and must not spill over it (Main.png: Master docked right) */
+.mx-master { overflow: hidden; max-width: 160px; box-sizing: border-box; }
+.mx-master .mx-panlaw, .mx-master .mx-panlaw * { max-width: 100%; box-sizing: border-box; font-size: 11px; }
 .mx-io { display: flex; flex-direction: column; margin: 0; font-size: var(--font-xs); max-width: 84px; }
 /* DAW-UI-polish-b: Details / Style / Note / Hide / Pin share one wrapping row instead of five stacked rows. */
 .mx-tools { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 2px 4px; width: 100%; }
