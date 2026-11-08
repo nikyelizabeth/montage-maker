@@ -405,9 +405,10 @@ const api = {
 
   profiles: {
     list: (): Promise<{ available: boolean; rows: ProfileRow[]; hasLock: boolean; hidden?: boolean; accounts: AccountSettings | null }> => ipcRenderer.invoke('profiles:list'),
-    accountInfo: (): Promise<{ mode: AddAccountMode }> => ipcRenderer.invoke('profiles:accountInfo'),
+    accountInfo: (): Promise<{ mode: AddAccountMode; isAdmin: boolean; guestEnabled: boolean }> => ipcRenderer.invoke('profiles:accountInfo'),
     chooser: (): Promise<{ self: string | null; tiles: ChooserTile[] }> => ipcRenderer.invoke('profiles:chooser'),
-    switchFromLock: (): Promise<{ ok: true } | { ok: false; error: string }> => ipcRenderer.invoke('profiles:switchFromLock'),
+    guestFromLock: (): Promise<{ ok: true } | { ok: false; error: string }> => ipcRenderer.invoke('profiles:guestFromLock'),
+    switchFromLock:(): Promise<{ ok: true } | { ok: false; error: string }> => ipcRenderer.invoke('profiles:switchFromLock'),
     setAccountSettings: (patch: Partial<AccountSettings>, auth: string): Promise<ProfileOp<{ settings: AccountSettings }>> => ipcRenderer.invoke('profiles:setAccountSettings', patch, auth),
     selfSignup: (name: string): Promise<ProfileOp<{ id: string }>> => ipcRenderer.invoke('profiles:selfSignup', name),
     create: (input: { displayName: string; username?: string; parent?: string }, auth: string): Promise<ProfileOp<{ id: string; location: string }>> =>

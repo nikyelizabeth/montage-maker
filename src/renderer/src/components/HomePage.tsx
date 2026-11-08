@@ -3,6 +3,8 @@ import { ProfileManagerDialog } from './ProfileManagerDialog'
 import { Dialog } from '../ui/Dialog'
 import { Popover } from '../ui/Popup'
 import { BRAND_NAME } from '../../../shared/brand'
+import { showsAddProfile } from '../../../shared/accounts'
+import { GuestTile } from './LoginTiles'
 import { BrandLockup } from './BrandMark'
 import { LoginFooter, LoginWatermark } from './LoginParts'
 import { avatarHue, DISPLAY_NAME_MAX, displayNameProblem, initials, type Profile } from '../../../shared/profile'
@@ -29,10 +31,14 @@ interface HomeProps {
   addMode?: string | null
   /** Continues to the app (after the unlock, when there is a lock) and then opens the Add account dialog. */
   onAddAccount?: () => void
+  /** Guests enabled: draws the Guest tile; resolves to an error message, or null when the session is ending. */
+  onGuest?: () => Promise<string | null>
 }
 
 /** Shown at start (and from the unlock screen's "Switch user / home"): the app's title and the user tile(s). */
-export function HomePage({ name, hasLock, autoOpen, onOpen, onAutoOpen, addMode, onAddAccount }: HomeProps): React.JSX.Element {
+export function HomePage({ name, hasLock, autoOpen, onOpen, onAutoOpen, addMode, onAddAccount, onGuest }: HomeProps): React.JSX.Element {
+  const [guestNote, setGuestNote] = useState<string | null>(null)
+  const [guestBusy, setGuestBusy] = useState(false)
   return (
     <div className="lock-screen home-page login-screen">
       <LoginWatermark />
@@ -56,15 +62,34 @@ export function HomePage({ name, hasLock, autoOpen, onOpen, onAutoOpen, addMode,
               <span className="login-profile-kind">{hasLock ? 'Protected' : 'Open'}</span>
             </button>
           </li>
+          {onGuest && (
+            <li>
+              <GuestTile
+                busy={guestBusy}
+                onClick={() => {
+                  setGuestBusy(true)
+                  void onGuest().then((err) => {
+                    setGuestBusy(false)
+                    setGuestNote(err)
+                  })
+                }}
+              />
+            </li>
+          )}
         </ul>
+        {guestNote && (
+          <div className="lock-error" role="alert" data-login-note>
+            {guestNote}
+          </div>
+        )}
         {!hasLock && (
           <label className="check home-auto" title="Next time the app opens straight away, without this page. Change it in Settings → Profile….">
             <input type="checkbox" checked={autoOpen} onChange={(e) => onAutoOpen(e.target.checked)} />
             Open automatically next time
           </label>
         )}
-        {addMode && addMode !== 'none' && onAddAccount && (
-          <button className="login-add" data-tile="add-account" title={addMode === 'setup' ? 'Set up profiles' : addMode === 'refused' ? 'Needs an administrator' : 'Add another account on this computer'} onClick={onAddAccount}>
+        {showsAddProfile(addMode) && onAddAccount && (
+          <button className="login-add" data-tile="add-account" title={addMode === 'setup' ? 'Set up profiles' : 'Add another account on this computer'} onClick={onAddAccount}>
             + Add profile
           </button>
         )}

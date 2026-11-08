@@ -14,10 +14,15 @@ export function AddAccountDialog({ onClose }: { onClose: () => void }): React.JS
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [isAdmin, setIsAdmin] = useState(false)
+  const [asAdmin, setAsAdmin] = useState(false)
   useEffect(() => {
-    void window.api.profiles.accountInfo().then((i) => setMode(i.mode))
+    void window.api.profiles.accountInfo().then((i) => {
+      setMode(i.mode)
+      setIsAdmin(i.isAdmin)
+    })
   }, [])
-  if (mode === 'manager') return <ProfileManagerDialog startAdd onClose={onClose} />
+  if (mode === 'manager' || (mode === 'signup' && asAdmin)) return <ProfileManagerDialog startAdd onClose={onClose} />
   const close = (
     <Button onClick={onClose} disabled={busy}>
       Close
@@ -77,6 +82,13 @@ export function AddAccountDialog({ onClose }: { onClose: () => void }): React.JS
             <button type="submit" className="primary" disabled={busy || !name.trim()}>
               Create account
             </button>
+            {isAdmin && (
+              <p>
+                <Button kind="ghost" disabled={busy} onClick={() => setAsAdmin(true)}>
+                  Add as administrator…
+                </Button>
+              </p>
+            )}
           </form>
         )}
       </>

@@ -122,7 +122,7 @@ import { addAccountMode } from '../shared/accounts'
 import { readAccountSettings } from './accountSettings'
 import { getRole, guardPipeName, isGuestRole, lockEnabled, modelsDefaultRoot, pickerUserData, profilesRootFor, profilesTestAllowed, resolveRole, setRole, sweepDeadProfileWork, userDataFor } from './profileContext'
 import { decodeOpenLine, findProjectArg, parseHandoffName, pickerAumid, profileAumid, readPickerPrefs, receiveHandoff, writePickerPrefs } from './launcher'
-import { runPicker, startPickerProcess } from './pickerRole'
+import { runPicker, startGuestSession, startPickerProcess } from './pickerRole'
 import { signOutAction, type RunningWork } from '../shared/signOut'
 import { ProfileRegistry } from './profileRegistry'
 import { ProfileManager, folderDeletable } from './profileManager'
@@ -1307,7 +1307,7 @@ function registerIpc(): void {
     const isAdmin = !!x && new ProfileRegistry(profilesRoot).peekVisibleSync().some((v) => v.id === x.me && v.isAdmin)
     const hidden = !!x && (await readPrivacy(app.getPath('userData'))).hidden
     const mode = hidden ? 'none' : addAccountMode({ role: r.kind === 'picker' ? 'picker' : r.kind, guest: isGuestRole(), isAdmin, selfSignup: settings.selfSignup })
-    return { mode }
+    return { mode, isAdmin: mode !== 'none' && isAdmin, guestEnabled: settings.guest && !hidden && !isGuestRole() && r.kind === 'profile' }
   }, true)
   // Login / lock screen tiles: read-only, no arguments, only {id, displayName, avatar, protected} of LISTED profiles.
   // A hidden profile (and a guest) gets an empty list, so it learns nothing about the others; hidden entries are not in the visible list at all.
@@ -1326,6 +1326,20 @@ function registerIpc(): void {
     opsApprovals.clear()
     await shutDown('logout').catch(() => {})
     startPickerProcess()
+    app.quit()
+    return { ok: true }
+  }, true)
+  // The Guest tile on the lock screen / Home: same shape as switchFromLock (no arguments, refused while work runs, nothing revealed),
+  // but the next process is a fresh guest session started by the existing picker launch path. Hidden profiles and guests are refused.
+  handle('profiles:guestFromLock', async () => {
+    if (getRole().kind !== 'profile' || isGuestRole()) return { ok: false, error: 'Guest sessions are available once profiles are set up.' }
+    if ((await readPrivacy(app.getPath('userData'))).hidden || !(await readAccountSettings(profilesRoot)).guest) return { ok: false, error: 'Guest sessions are not available.' }
+    if (runningWork() !== 'none') return { ok: false, error: 'Work is still running in this profile. Unlock it and use Sign out to choose what happens to it.' }
+    lifetimeEnding = true; await invalidateAfterMidiFlush()
+    opsApprovals.clear()
+    await shutDown('logout').catch(() => {})
+    const started = await startGuestSession({ root: profilesRoot, prefsDir: app.getPath('userData'), guard: guardName, liveProfiles: () => runRegistry.liveProfiles(), projectPath: null }).catch(() => false)
+    if (!started) startPickerProcess()
     app.quit()
     return { ok: true }
   }, true)

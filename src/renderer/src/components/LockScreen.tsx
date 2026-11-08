@@ -77,6 +77,25 @@ function UnlockScreen({ state, name, onHome }: ScreenProps): React.JSX.Element {
       live = false
     }
   }, [])
+  const [guestOn, setGuestOn] = useState(false)
+  useEffect(() => {
+    let live = true
+    try {
+      void window.api.profiles
+        .accountInfo()
+        .then((i) => live && setGuestOn(i.guestEnabled))
+        .catch(() => {})
+    } catch {
+      /* no account info available: no Guest tile */
+    }
+    return () => {
+      live = false
+    }
+  }, [])
+  const guestStart = async (): Promise<string | null> => {
+    const r = await window.api.profiles.guestFromLock()
+    return r.ok ? null : r.error
+  }
   const switchTo = async (): Promise<string | null> => {
     const r = await window.api.profiles.switchFromLock()
     return r.ok ? null : r.error
@@ -99,6 +118,7 @@ function UnlockScreen({ state, name, onHome }: ScreenProps): React.JSX.Element {
           self={{ id: tiles.self ?? 'me', displayName: name, protected: state.mode !== 'off' }}
           tiles={tiles.list}
           onSwitch={switchTo}
+          onGuest={guestOn ? guestStart : undefined}
           onSelectSelf={() => document.getElementById('login-secret')?.focus()}
         />
       </div>

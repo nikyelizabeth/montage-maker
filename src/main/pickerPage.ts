@@ -4,6 +4,7 @@
 import type { VisibleEntry } from '../shared/profiles'
 import { THEME } from '../shared/theme'
 import { ACCENT_COLORS, SURFACES } from '../shared/appearance'
+import { avatarHue } from '../shared/profile'
 
 export const PICK_SCHEME = 'mm-pick://'
 export const AUTO_URL = 'mm-auto://on'
@@ -85,24 +86,59 @@ const CARD_CSS = `.grid{display:flex;flex-wrap:wrap;gap:16px;justify-content:cen
 .nm{font-weight:600;text-align:center;overflow-wrap:anywhere}.sub{font-size:12px;color:var(--muted)}
 .auto{font-size:13px;margin:0;max-width:520px;text-align:center}.auto a{color:var(--acc2)}`
 
-export function pickerHtml(shown: readonly VisibleEntry[], opts: { offerAuto: boolean; add?: 'create' | 'admin'; guest?: boolean }): string {
+// The chooser looks like the app's lock screen / Login.png (renderer styles.css .login-*): same tokens, copied as plain values because
+// this page has no scripts. The page stays a `data:` document with the strict CSP; only HTML/CSS strings are used.
+const LOGIN_CSS = `body{display:grid;grid-template-rows:1fr auto;gap:0;justify-content:stretch;align-items:stretch;position:relative;overflow:hidden;--brand-a:#ff4f9a;--brand-b:#9b7bff;--radius-lg:12px}
+.wm{position:absolute;inset:0;display:grid;place-content:center;opacity:.06;pointer-events:none;overflow:hidden}
+main{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px}
+.brand{display:flex;flex-direction:column;align-items:center;gap:14px}
+.wordmark{display:flex;flex-direction:column;align-items:center;gap:.2em;font-size:32px;letter-spacing:.3em;margin-right:-.3em;font-weight:700}
+.wordmark .m2{font-weight:400;background:linear-gradient(90deg,var(--brand-a),var(--brand-b));-webkit-background-clip:text;background-clip:text;color:transparent}
+.choose{margin:0;color:var(--muted);font-size:14px}
+.tiles{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;max-width:760px;margin:0;padding:0}
+a.tile{box-sizing:border-box;width:132px;padding:16px 8px 14px;border:1px solid var(--line);border-radius:var(--radius-lg);background:var(--panel);display:flex;flex-direction:column;align-items:center;gap:4px;text-decoration:none;color:var(--fg)}
+a.tile:hover{background:var(--panel2)}
+a.tile.selected{border:2px solid var(--acc);padding:15px 7px 13px}
+a.tile:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.av{width:72px;height:72px;border-radius:50%;object-fit:cover;display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:600;color:#fff;background:linear-gradient(135deg,var(--c),color-mix(in srgb,var(--c),var(--acc2) 45%))}
+.av.guest{--c:var(--muted)}
+.nm{font-weight:600;text-align:center;overflow-wrap:anywhere}.sub{font-size:12px;color:var(--muted)}
+.add{padding:8px 16px;border:1px solid var(--line);border-radius:6px;background:var(--panel2);color:var(--fg);text-decoration:none}
+.add:hover,.add:focus-visible{border-color:var(--acc);outline:none}
+.links{display:flex;flex-direction:column;align-items:center;gap:6px}
+.auto{font-size:13px;margin:0;max-width:520px;text-align:center}.auto a{color:var(--acc2)}
+footer{position:relative;display:flex;gap:14px;flex-wrap:wrap;justify-content:center;color:var(--muted);font-size:11px;padding:0 16px 16px}
+.th-l{display:none}@media (prefers-color-scheme:light){.th-l{display:inline}.th-d{display:none}}`
+
+/** The A1 Sharp Peaks mark (full optical size) as inline SVG, so the page needs no image and no script. */
+function brandSvg(size: number, decorative = true): string {
+  const peaks = 'M5 36 L19 6 L32 27 L45 6 L59 36'
+  const st = 'fill="none" stroke="url(#bg)" stroke-width="7.5" stroke-linejoin="miter" stroke-miterlimit="12"'
+  const bands = [[44, 2.4, 0.66], [48.2, 2.4, 0.46], [52.4, 2.4, 0.3], [56.6, 2.4, 0.18]]
+  const clips = bands.map(([y, h], i) => `<clipPath id="bc${i}"><rect x="0" y="${y}" width="64" height="${h}"/></clipPath>`).join('')
+  const refl = bands.map(([, , o], i) => `<g clip-path="url(#bc${i})" opacity="${o}"><path d="${peaks}" transform="matrix(1 0 0 -0.5 2.5 62)" ${st}/></g>`).join('')
+  return `<svg width="${size}" height="${size}" viewBox="0 0 64 64"${decorative ? ' aria-hidden="true"' : ''} focusable="false"><defs><linearGradient id="bg" gradientUnits="userSpaceOnUse" x1="4" y1="4" x2="60" y2="60"><stop offset="0" stop-color="#FF4F9A"/><stop offset="1" stop-color="#9B7BFF"/></linearGradient>${clips}</defs><path d="${peaks}" ${st}/>${refl}</svg>`
+}
+
+export function pickerHtml(shown: readonly VisibleEntry[], opts: { offerAuto: boolean; add?: 'create' | 'admin'; guest?: boolean; version?: string }): string {
   const profiles = shown
     .map((e, i) => {
       const src = avatarSrc(e.avatar)
-      const face = src ? `<img src="${src}" alt="">` : `<span class="ini">${initial(e.displayName)}</span>`
-      return `<a class="card" href="${PICK_SCHEME}${i}"${i === 0 ? ' autofocus' : ''}>${face}<span class="nm">${esc(e.displayName)}</span>${i === 0 ? '<span class="sub">Last used</span>' : ''}</a>`
+      const face = src ? `<img class="av" src="${src}" alt="">` : `<span class="av" style="--c:hsl(${avatarHue(e.displayName)} 55% 42%)" aria-hidden="true">${initial(e.displayName)}</span>`
+      // Only the last-used real profile is selected/focused by default; Guest never is.
+      return `<a class="tile${i === 0 ? ' selected' : ''}" href="${PICK_SCHEME}${i}"${i === 0 ? ' autofocus' : ''}>${face}<span class="nm">${esc(e.displayName)}</span><span class="sub">${i === 0 ? 'Last used' : 'Profile'}</span></a>`
     })
     .join('')
-  const addCard = opts.add
-    ? `<a class="card plus" id="add-account" href="${ADD_START_URL}"><span class="ini">+</span><span class="nm">${opts.add === 'create' ? 'Create account' : 'Add account'}</span><span class="sub">${opts.add === 'create' ? 'No PIN needed' : 'Asks an administrator'}</span></a>`
-    : ''
-  const guestCard = opts.guest ? `<a class="card" id="guest-account" href="${GUEST_URL}"><span class="ini">G</span><span class="nm">Guest</span><span class="sub">Nothing is kept</span></a>` : ''
-  const cards = profiles + guestCard + addCard
-  const auto = (opts.offerAuto ? `<p class="auto"><a href="${AUTO_URL}">Open this profile automatically next time</a></p>` : '') + `<p class="auto"><a href="${USER_FORM_URL}">Sign in with a username</a></p>`
+  const guestTile = opts.guest ? `<a class="tile" id="guest-account" href="${GUEST_URL}"><span class="av guest" aria-hidden="true">G</span><span class="nm">Guest</span><span class="sub">Nothing is kept</span></a>` : ''
+  // "+ Add profile" only where it can lead somewhere: open sign-up, or an administrator is on the list to approve.
+  const canAdd = opts.add === 'create' || (opts.add === 'admin' && shown.some((e) => e.isAdmin))
+  const addBtn = canAdd ? `<a class="add" id="add-account" href="${ADD_START_URL}" title="${opts.add === 'create' ? 'Create an account: no PIN needed' : 'Asks an administrator'}">+ Add profile</a>` : ''
+  const links = (opts.offerAuto ? `<p class="auto"><a href="${AUTO_URL}">Open this profile automatically next time</a></p>` : '') + `<p class="auto"><a href="${USER_FORM_URL}">Sign in with a username</a></p>`
+  const ver = opts.version ? `Version ${esc(opts.version)}` : 'Montage Mirage'
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><title>Montage Mirage</title><style>
 ${BASE_CSS}
-${CARD_CSS}
-</style></head><body><h1>Who is using Montage Mirage?</h1><div class="grid">${cards}</div>${auto}</body></html>`
+${LOGIN_CSS}
+</style></head><body><div class="wm" aria-hidden="true">${brandSvg(640)}</div><main><div class="brand" role="img" aria-label="Montage Mirage">${brandSvg(72)}<span class="wordmark" aria-hidden="true"><span>MONTAGE</span><span class="m2">MIRAGE</span></span></div><h1 class="choose" style="font-weight:400">Choose a profile</h1><div class="tiles">${profiles}${guestTile}</div>${addBtn}<div class="links">${links}</div></main><footer><span>${ver}</span><span aria-hidden="true">·</span><span>Profiles are encrypted on this device</span><span aria-hidden="true">·</span><span>Theme: <span class="th-d">Mirage</span><span class="th-l">Light</span></span></footer></body></html>`
 }
 
 export type PickerAction =

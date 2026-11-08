@@ -100,7 +100,7 @@ test('focus ring: a global :focus-visible outline exists and is not removed on b
 })
 
 test('Home: first tile has focus, Tab / Shift+Tab walk every control and wrap', async () => {
-  mount(h(HomePage, { name: 'Sam', hasLock: false, autoOpen: false, onOpen: () => {}, onAutoOpen: () => {}, addMode: 'new', onAddAccount: () => {} }))
+  mount(h(HomePage, { name: 'Sam', hasLock: false, autoOpen: false, onOpen: () => {}, onAutoOpen: () => {}, addMode: 'signup', onAddAccount: () => {} }))
   const list = tabbables()
   assert.equal(list.length, 3, 'user tile, add account, auto-open checkbox')
   assert.equal(active(), list[0], 'the user tile has focus on open')

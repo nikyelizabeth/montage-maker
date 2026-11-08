@@ -126,6 +126,7 @@ import { SignOutDialog } from './components/SignOutDialog'
 import { ShortcutsDialog } from './components/ShortcutsDialog'
 import { CommandSearch } from './components/CommandSearch'
 import { AddAccountDialog } from './components/AddAccountDialog'
+import { ACCOUNT_SETTINGS_CHANGED } from '../../shared/accounts'
 import { PreviewPlayer } from './components/PreviewPlayer'
 import { MixerPanel } from './components/MixerPanel'
 import { LibraryPickerDialog, LibraryView, type LibraryPicker } from './components/LibraryView'
@@ -300,9 +301,18 @@ export default function App(): React.JSX.Element {
   const [guest, setGuest] = useState<boolean | null>(null)
   const [showAddAccount, setShowAddAccount] = useState(false)
   const wantAdd = useRef(false)
+  const [guestOn, setGuestOn] = useState(false)
   useEffect(() => {
-    void window.api.profiles.accountInfo().then((i) => setAddMode(i.mode))
+    const refresh = (): void => void window.api.profiles.accountInfo().then((i) => { setAddMode(i.mode); setGuestOn(i.guestEnabled) }).catch(() => {})
+    refresh()
     void window.api.profile.signOutInfo().then((i) => setGuest(i.guest))
+    // Account settings can change while the app is open (Manage profiles…): re-read them then, and when the window regains focus.
+    window.addEventListener(ACCOUNT_SETTINGS_CHANGED, refresh)
+    window.addEventListener('focus', refresh)
+    return () => {
+      window.removeEventListener(ACCOUNT_SETTINGS_CHANGED, refresh)
+      window.removeEventListener('focus', refresh)
+    }
   }, [])
   const [focusPreview, setFocusPreview] = useState(false)
   const [picker, setPicker] = useState<LibraryPicker | null>(null)
@@ -1545,6 +1555,7 @@ export default function App(): React.JSX.Element {
       <HomePage name={displayName} hasLock={hasLock} autoOpen={!!profile?.autoOpen} onOpen={() => setAtHome(false)}
         onAutoOpen={(on) => void saveProfile({ autoOpen: on })}
         addMode={addMode}
+        onGuest={guestOn ? async () => { const r = await window.api.profiles.guestFromLock(); return r.ok ? null : r.error } : undefined}
         onAddAccount={() => {
           wantAdd.current = true
           setAtHome(false)

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { chooserMove, type ChooserTile } from '../../../shared/loginChooser'
 import { ProfileAvatar } from './HomePage'
+import { Button } from '../ui'
 
 /** The kind line under a tile: the signed-in profile knows its lock; for the others only the name and avatar are shown. */
 export function tileKind(t: ChooserTile): string {
@@ -16,23 +17,47 @@ interface Props {
   onSwitch: (id: string) => Promise<string | null>
   /** Enter on the own tile: go on to the unlock card. */
   onSelectSelf: () => void
+  /** Present only when guests are enabled: starts a guest session (resolves to an error message, or null when the session is ending). */
+  onGuest?: () => Promise<string | null>
+}
+
+/** The grey "G" Guest tile (sub-label "Nothing is kept"). */
+export function GuestTile({ onClick, busy, tabIndex, buttonRef, onFocus }: { onClick: () => void; busy?: boolean; tabIndex?: number; buttonRef?: (el: HTMLButtonElement | null) => void; onFocus?: () => void }): React.JSX.Element {
+  return (
+    <Button ref={buttonRef} kind="ghost" className="login-profile login-guest" data-tile="guest" tabIndex={tabIndex} disabled={busy} title="Start a temporary guest session. Nothing is kept." onFocus={onFocus} onClick={onClick}>
+      <span className="profile-avatar large gradient guest" aria-hidden="true" style={{ '--avatar-color': 'var(--text-muted, #6b7280)' } as React.CSSProperties}>
+        G
+      </span>
+      <span className="login-profile-name">Guest</span>
+      <span className="login-profile-kind">Nothing is kept</span>
+    </Button>
+  )
 }
 
 /**
  * The row of profile tiles on the lock screen (Login.png). Arrows move between tiles, Enter chooses, Esc goes back to the own tile.
  * Only the own profile unlocks here; another tile ends this session and opens the profile picker.
  */
-export function LoginTiles({ self, tiles, onSwitch, onSelectSelf }: Props): React.JSX.Element {
+export function LoginTiles({ self, tiles, onSwitch, onSelectSelf, onGuest }: Props): React.JSX.Element {
   const list = tiles.length ? tiles : [self]
+  const total = list.length + (onGuest ? 1 : 0)
   const [focus, setFocus] = useState(0)
   const [note, setNote] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const refs = useRef<(HTMLButtonElement | null)[]>([])
   useEffect(() => {
-    if (focus >= list.length) setFocus(0)
-  }, [list.length, focus])
+    if (focus >= total) setFocus(0)
+  }, [total, focus])
 
   const choose = async (i: number): Promise<void> => {
+    if (i === list.length && onGuest) {
+      if (busy) return
+      setBusy(true)
+      const err = await onGuest()
+      setBusy(false)
+      setNote(err)
+      return
+    }
     const t = list[i]
     if (!t) return
     if (t.id === self.id) return onSelectSelf()
@@ -55,7 +80,7 @@ export function LoginTiles({ self, tiles, onSwitch, onSelectSelf }: Props): Reac
             refs.current[0]?.focus()
             return
           }
-          const n = chooserMove(e.key, focus, list.length)
+          const n = chooserMove(e.key, focus, total)
           if (n === null) return
           e.preventDefault()
           setFocus(n)
@@ -82,6 +107,19 @@ export function LoginTiles({ self, tiles, onSwitch, onSelectSelf }: Props): Reac
             </button>
           </li>
         ))}
+        {onGuest && (
+          <li key="guest">
+            <GuestTile
+              buttonRef={(el) => {
+                refs.current[list.length] = el
+              }}
+              tabIndex={list.length === focus ? 0 : -1}
+              busy={busy}
+              onFocus={() => setFocus(list.length)}
+              onClick={() => void choose(list.length)}
+            />
+          </li>
+        )}
       </ul>
       {note && (
         <div className="lock-error" role="alert" data-login-note>

@@ -60,6 +60,17 @@ async function open(env: PickerEnv, e: { id: string; location?: string; guest?: 
   if (msg) await dialog.showMessageBox({ type: 'warning', message: msg, buttons: ['OK'] })
 }
 
+/**
+ * Starts a fresh guest session from a profile process (lock-screen / Home "Guest" tile) through the same path the picker's Guest card uses.
+ * Refuses (false) when guests are off; the caller falls back to the picker so nobody is stranded.
+ */
+export async function startGuestSession(env: PickerEnv): Promise<boolean> {
+  if (!(await readAccountSettings(env.root)).guest) return false
+  const g = await createGuestFolder(env.root)
+  const r = await launchProfile(deps(env), { id: g.id, guest: true }, null)
+  return r === 'started' || r === 'reached'
+}
+
 /** The picker window: resolves with the user's choice, or null when it is closed. It holds no script; the username form is a plain GET form read in will-navigate. */
 function chooseInWindow(
   shown: readonly VisibleEntry[],
@@ -81,7 +92,7 @@ function chooseInWindow(
     w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
     const show = (html: string): void => void w.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html))
     let busy = false
-    const home = (): void => show(pickerHtml(shown, { offerAuto, add: extras.add, guest: extras.guest }))
+    const home = (): void => show(pickerHtml(shown, { offerAuto, add: extras.add, guest: extras.guest, version: app.getVersion() }))
     w.webContents.on('will-navigate', (e, url) => {
       e.preventDefault()
       const a = parsePickerUrl(url, shown.length)
