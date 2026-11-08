@@ -1,8 +1,8 @@
 ﻿## STATE (updated 2026-11-08 by Claude)
 Last commit: see git log (UX export estimate chip + AI button)
-Done: checkpoints 1, 2 (chip in bar, AI button, tests, qa:ui 1366x768@100 baselines)
-Next action: take mirage/light/hc 1440x900 shots of Video advanced, Combined, Music, Home and add the AI button to the help page.
-Failing: none known (LoginTiles lint fixed after last qa:ui run, not re-run)
+Done: checkpoints 1, 2, help page text, typecheck/npm test (2943/2944 pass)/build green
+Next action: take mirage/light/hc 1440x900 shots of Video advanced, Combined, Music, Home via hw.ps1 and add them to docs/help/video/export-estimate-and-assistant.md.
+Failing: none
 Files in progress (uncommitted): none
 
 # Task
