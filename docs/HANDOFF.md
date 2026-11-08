@@ -1,6 +1,9 @@
 # Session handoff
 
-## Current checkpoint: 1.6.8 DAW-D13b3 slice audition (2026-11-07)
+## Current checkpoint: 1.6.8 DAW-D13b4 protected slice audition check (2026-11-08)
+Closed the two D13b3 gaps (checks only, no app code): `codex-sample-slices-audition-protected.mjs` 6/6 (protected sample slice audition plays and stops at the slice end; plaintext scan of the isolated data folder finds nothing; positive control detected) and `codex-sample-slices-editor.mjs` repaired, 11/11. Remaining deferral: one-shot slice conversion (wire end field + senior-engineer review); no audio device here so sound is unverified.
+
+## Earlier checkpoint: 1.6.8 DAW-D13b3 slice audition (2026-11-07)
 Shipped: an `Audition n` button per slice in `SampleSlices.tsx` (plain `<audio>` on the existing `media://` route, seek to slice start, a timer stops it at the slice end; `sliceAuditionWindow` in `sampleSlices.ts`). No new wire field, IPC or engine; the project and the transport are untouched (harness `codex-sample-slices-audition` 5/5). DAW-D13b (slice editor + audition) is done.
 Deferred: one-shot conversion of a slice (needs a wire end field, own senior-engineer review); protected-sample audition was not run in a harness for slices (same `media://` route and `unloadProtectedMedia` as the covered sample-browser audition); no audio device here, so sound is unverified; `codex-sample-slices-editor.mjs` has a stale Studio-switch snippet (fails 0/8 now; the audition check has the fixed one).
 
