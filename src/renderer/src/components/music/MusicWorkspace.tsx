@@ -9,6 +9,8 @@ import { registerMusicShortcuts } from '../../store/musicShortcuts'
 import { metronomeExtra, useMetronome } from '../../store/musicMetronome'
 import { sectionRefs } from '../../../../shared/audioPlayback'
 import { Toolbar } from '../../ui/Controls'
+import { SegmentedControl } from '../../ui'
+import { MUSIC_VIEW_KEY, panelsFor, parseViewMode, type MusicViewMode } from './musicViewMode'
 import { OutputMeter } from './ArrangementLanes'
 import { Arrangement } from './Arrangement'
 import { Mixer } from './Mixer'
@@ -81,6 +83,21 @@ export function MusicWorkspace({ music, view }: { music: unknown; view: Workspac
   const limitation = section ? musicRenderRefusal(audioOnlySection(section)) : null
   const [syncError, setSyncError] = useState('')
   const [arrH, setArrH] = useState(loadArrH)
+  const [mode, setMode] = useState<MusicViewMode>(() => {
+    try {
+      return parseViewMode(localStorage.getItem(MUSIC_VIEW_KEY))
+    } catch {
+      return 'arrange'
+    }
+  })
+  const panels = panelsFor(mode)
+  useEffect(() => {
+    try {
+      localStorage.setItem(MUSIC_VIEW_KEY, mode)
+    } catch {
+      /* view state only */
+    }
+  }, [mode])
   useEffect(() => {
     try {
       localStorage.setItem(ARR_KEY, String(arrH))
@@ -131,11 +148,24 @@ export function MusicWorkspace({ music, view }: { music: unknown; view: Workspac
       {limitation && <p className="warn" role="alert" data-testid="music-feature-notice">{limitation}</p>}
       {!!section?.takeLanes?.length && <p className="muted small" data-testid="music-takes-notice">Earlier recording passes are saved as take lanes. Pick takes and fades in the take lanes panel under the arrangement; a track with a comp plays the comp.</p>}
       {section && (
-        <div className="split-arr" style={{ ['--arr-h' as string]: `${arrH}px` }}>
+        <SegmentedControl
+          className="music-view-modes"
+          label="Music Studio view"
+          items={[
+            { id: 'arrange', label: 'Arrange', testId: 'music-view-arrange', title: 'Arrangement, lower panel and mixer' },
+            { id: 'mix', label: 'Mix', testId: 'music-view-mix', title: 'Mixer only' },
+            { id: 'edit', label: 'Edit', testId: 'music-view-edit', title: 'Arrangement with the piano roll and clip editor' }
+          ]}
+          value={mode}
+          onChange={setMode}
+        />
+      )}
+      {section && panels.arrangement && (
+        <div className="split-arr" style={{ ['--arr-h' as string]: `${arrH}px` }} data-testid="music-panel-arrangement">
           <Arrangement section={section} />
         </div>
       )}
-      {section && (
+      {section && panels.arrangement && (
         <div
           className="split-handle"
           role="separator"
@@ -167,8 +197,8 @@ export function MusicWorkspace({ music, view }: { music: unknown; view: Workspac
       )}
       {/* 3436b1b: the lower panel (Piano roll, Clip editor, Song properties) sits right under the arrangement so its fields are visible
           at 1920x1080 without scrolling past the tall mixer; the mixer follows it and the workspace scrolls to it. */}
-      {section && <LowerPanel section={section} />}
-      {section && <Mixer section={section} />}
+      {section && panels.lower && <LowerPanel section={section} />}
+      {section && panels.mixer && <Mixer section={section} />}
       <div className="studio-notice" data-testid="music-empty" data-state={section ? (clips ? 'content' : 'empty') : read.status}>
         {section && clips === 0 && (
           <>
