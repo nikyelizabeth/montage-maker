@@ -3274,6 +3274,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     'timeline.selectRightRow': () => void selectFromPlayhead(playhead.current, 1, true),
     'timeline.selectLeftRow': () => void selectFromPlayhead(playhead.current, -1, true),
     'timeline.delete': () => void editKey('delete', false),
+    'timeline.rippleDelete': () => { if (editable && getSelection().keys.size) rippleDeleteSelected() },
     'timeline.duplicate': () => void editKey('d', true),
     'timeline.selectAll': () => void editKey('a', true),
     'timeline.copyAttributes': () => copyAttrs(),

@@ -106,6 +106,7 @@ Registry validation problems: 0 (none found in static scope validation; componen
 | timeline.bladeAll | Mod+Shift+K | global | component-local |
 | timeline.bladeTool | C | global | component-local |
 | timeline.delete | Delete | global | component-local |
+| timeline.rippleDelete | Shift+Delete | global | component-local |
 | timeline.duplicate | Mod+D | global | component-local |
 | timeline.copyAttributes | Mod+Alt+C | global | component-local |
 | timeline.pasteAttributes | Mod+Alt+V | global | component-local |

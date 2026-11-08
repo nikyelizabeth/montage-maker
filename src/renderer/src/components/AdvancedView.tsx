@@ -35,6 +35,7 @@ const EDIT_TOOLS = [
   { id: 'timeline.split', label: 'Split', key: 'S', hint: 'Split the selected item at the playhead' },
   { id: 'timeline.bladeTool', label: 'Blade', key: 'C', hint: 'Click a clip on the timeline to split it there' },
   { id: 'timeline.delete', label: 'Remove', key: 'Delete', hint: 'Remove the selected item from the timeline (never deletes media)' },
+  { id: 'timeline.rippleDelete', label: 'Ripple', key: 'Shift+Delete', hint: 'Remove the selected clips and close the gap (never deletes media)' },
   { id: 'view.focusMode', label: 'Focus', key: 'F', hint: 'Hide the side and lower panels; press again to restore' }
 ] as const
 
