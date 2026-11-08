@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import type { MusicTrack } from '../../../../shared/music/model'
 import { readMusic } from '../../../../shared/music/model'
-import { derivedCommands, type MadeAudio } from '../../../../shared/music/derivedAudio'
+import { derivedCommands, unfreezeCommands, type MadeAudio } from '../../../../shared/music/derivedAudio'
 import { planInstrumentBounce } from '../../../../shared/music/instrumentBounce'
 import { musicCommand } from '../../store/musicEdits'
 import { getDocumentSerial, getState } from '../../store/project'
@@ -46,6 +46,19 @@ export function InstrumentFreeze({ track, onError }: { track: MusicTrack; onErro
       running.current = false
       setBusy(false)
     }
+  }
+  const unfreeze = (): void => {
+    const now = readMusic(getState().project.music)
+    if (now.status !== 'ok') { onError('This project has no editable music section.'); return }
+    const cmd = unfreezeCommands(now.section, track.id)
+    if ('reason' in cmd) { onError(cmd.reason); return }
+    onError(musicCommand(cmd) ?? '')
+  }
+  if (track.frozen) {
+    return <span className="instrument-freeze" data-testid="instrument-freeze">
+      <span className="badge" data-testid="instrument-frozen-badge" title="This track is frozen: its audio plays instead of the instrument">Frozen</span>
+      <button data-testid="instrument-unfreeze-btn" title="Remove the frozen audio and play the instrument again; undo restores it" onClick={unfreeze}>Unfreeze</button>
+    </span>
   }
   return <span className="instrument-freeze" data-testid="instrument-freeze">
     <button disabled={busy} data-testid="instrument-freeze-btn" title="Render this track to audio and mute the instrument; undo restores it" onClick={() => void run(true)}>Freeze track</button>

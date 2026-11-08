@@ -1,7 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { planInstrumentBounce } from '../src/shared/music/instrumentBounce'
-import { derivedCommands } from '../src/shared/music/derivedAudio'
+import { derivedCommands, unfreezeCommands } from '../src/shared/music/derivedAudio'
+import { applyMusicCommand, emptyMusicSection, type MusicCommand } from '../src/shared/music/model'
 
 const SR = 48000
 // 120 bpm: one quarter = 24000 samples, 480 ticks.
@@ -48,13 +49,56 @@ test('freeze mutes the track in the same batch; bounce does not', () => {
   const cmd = derivedCommands(s, fr.plan, made)
   assert.equal('op' in cmd && cmd.op, 'batch')
   if (!('commands' in cmd)) return
-  assert.deepEqual(cmd.commands.map((c) => c.op), ['addTrack', 'addClip', 'setTrack'])
+  assert.deepEqual(cmd.commands.map((c) => c.op), ['addTrack', 'addClip', 'setTrack', 'setFrozen'])
   assert.deepEqual(cmd.commands[2], { op: 'setTrack', id: 'i1', mute: true })
+  assert.deepEqual(cmd.commands[3], { op: 'setFrozen', id: 'i1', frozen: { audioTrackId: 't1', clipId: 'k1' } })
   const bo = planInstrumentBounce(s, 'i1')
   assert.ok(bo.ok)
   if (!bo.ok) return
   const c2 = derivedCommands(s, bo.plan, made)
   if ('commands' in c2) assert.deepEqual(c2.commands.map((c) => c.op), ['addTrack', 'addClip'])
+})
+
+const applyAll = (s: unknown, cmd: MusicCommand): Record<string, unknown> => {
+  const list = cmd.op === 'batch' ? cmd.commands : [cmd]
+  let cur = s
+  for (const c of list) {
+    const r = applyMusicCommand(cur, c)
+    assert.ok(r.ok, r.ok ? '' : r.reason)
+    cur = r.section
+  }
+  return cur as Record<string, unknown>
+}
+
+test('freeze marks the track frozen; unfreeze restores the section exactly', () => {
+  const s = { ...(sec() as object), version: emptyMusicSection().version } as never
+  const fr = planInstrumentBounce(s, 'i1', { freeze: true })
+  assert.ok(fr.ok)
+  if (!fr.ok) return
+  const made = { source: { id: 's1', ref: 'x', name: 'n', duration: 1, channels: 2, sampleRate: SR, contentHash: 'a'.repeat(64) }, clipId: 'k1', newTrackId: 't1' }
+  const cmd = derivedCommands(s, fr.plan, made)
+  assert.ok('op' in cmd)
+  if (!('op' in cmd)) return
+  const frozen = applyAll(s, cmd) as { tracks: { id: string; mute: boolean; frozen?: unknown }[] }
+  const t = frozen.tracks.find((x) => x.id === 'i1')!
+  assert.equal(t.mute, true)
+  assert.deepEqual(t.frozen, { audioTrackId: 't1', clipId: 'k1' })
+  assert.equal(frozen.tracks.some((x) => x.id === 't1'), true)
+  // A frozen track cannot be frozen or bounced again.
+  assert.equal(planInstrumentBounce(frozen as never, 'i1').ok, false)
+  const un = unfreezeCommands(frozen as never, 'i1')
+  assert.ok('op' in un)
+  if (!('op' in un)) return
+  const back = applyAll(frozen, un) as { tracks: unknown[] }
+  const orig = s as unknown as { tracks: unknown[] }
+  assert.deepEqual(back.tracks, orig.tracks)
+  assert.deepEqual((back as { midi?: unknown }).midi, (orig as { midi?: unknown }).midi)
+  assert.ok('reason' in unfreezeCommands(back as never, 'i1'))
+})
+
+test('setFrozen refuses audio tracks', () => {
+  const r = applyMusicCommand(sec(), { op: 'setFrozen', id: 'a1', frozen: { audioTrackId: 'x', clipId: 'y' } })
+  assert.equal(r.ok, false)
 })
 
 test('refuses audio tracks, muted tracks, tracks without notes', () => {

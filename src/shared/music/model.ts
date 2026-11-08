@@ -108,6 +108,8 @@ export interface MusicTrack {
   inserts?: MusicInsert[]
   /** DAW-D9: the instrument preset of an instrument-playing track (see `MusicInstrument`). */
   instrument?: MusicInstrument
+  /** DAW-D16: set while the track is frozen: the audio track and clip that stand in for it. The MIDI, preset and track stay. */
+  frozen?: { audioTrackId: string; clipId: string }
   [unknown: string]: unknown
 }
 /**
@@ -531,6 +533,8 @@ export type MusicCommand =
   | { op: 'setTrack'; id: string; gainDb?: number; pan?: number; inputTrimDb?: number; locked?: boolean; note?: string | null; mute?: boolean; solo?: boolean; invert?: boolean; color?: string | null; icon?: string | null }
   /** DAW-D9: sets the instrument preset of a midi/instrument/drum track; `null` removes it. Other track types are refused. */
   | { op: 'setInstrument'; id: string; instrument: MusicInstrument | null; sources?: MusicSource[] }
+  /** DAW-D16: marks an instrument-playing track frozen (its stand-in audio track and clip) or clears the mark with `null`. */
+  | { op: 'setFrozen'; id: string; frozen: { audioTrackId: string; clipId: string } | null }
   /** DAW-C7: puts a track in a folder or group bus (`null`: top level). No loops. */
   | { op: 'setParent'; id: string; parent: string | null }
   /** DAW-C7: adds or replaces a send (by `send.id`) on an audio or group track; `send.to` must be an aux return. */
@@ -622,6 +626,7 @@ const COMMAND_LABELS: Record<Exclude<MusicCommand['op'], 'setInstrument' | 'setI
   renameTrack: 'Rename track',
   reorderTrack: 'Move track',
   setTrack: 'Change track',
+  setFrozen: 'Freeze track',
   setMaster: 'Change master',
   setPanLaw: 'Change pan law',
   addClip: 'Add clip',
@@ -855,6 +860,18 @@ function run(s: MusicSection, cmd: MusicCommand): MusicSection | Refusal {
       const [t] = tracks.splice(from, 1)
       tracks.splice(cmd.to, 0, t)
       return { ...s, tracks }
+    }
+    case 'setFrozen': {
+      const t = findTrack(s, cmd.id)
+      if (!t) return no('no such track')
+      if (!INSTRUMENT_HOST_TRACK_TYPES.includes(t.type)) return no('only instrument tracks can be frozen')
+      if (cmd.frozen === null) {
+        const { frozen: _f, ...rest } = t
+        return mapTrack(s, cmd.id, () => rest as MusicTrack)
+      }
+      const f = cmd.frozen
+      if (typeof f?.audioTrackId !== 'string' || typeof f.clipId !== 'string') return no('frozen needs an audio track and clip id')
+      return mapTrack(s, cmd.id, (x) => ({ ...x, frozen: { audioTrackId: f.audioTrackId, clipId: f.clipId } }))
     }
     case 'setTrack': {
       const t = findTrack(s, cmd.id)

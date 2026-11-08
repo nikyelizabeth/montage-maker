@@ -94,7 +94,10 @@ export function derivedCommands(section: MusicSection, plan: DerivedPlan, made: 
     if (!made.newTrackId) return { reason: 'A bounce needs a new track.' }
     commands.push({ op: 'addTrack', id: made.newTrackId, name: plan.name })
     commands.push({ op: 'addClip', trackId: made.newTrackId, source: made.source, clip: { id: made.clipId, media, sourceStart: 0, length, start: plan.startSample, anchor: 'absolute' } })
-    if (plan.muteTrackId) commands.push({ op: 'setTrack', id: plan.muteTrackId, mute: true })
+    if (plan.muteTrackId) {
+      commands.push({ op: 'setTrack', id: plan.muteTrackId, mute: true })
+      commands.push({ op: 'setFrozen', id: plan.muteTrackId, frozen: { audioTrackId: made.newTrackId, clipId: made.clipId } })
+    }
     return { op: 'batch', label: plan.muteTrackId ? 'Freeze track' : 'Bounce', commands }
   }
   for (const id of plan.clipIds) commands.push({ op: 'removeClip', id })
@@ -107,6 +110,19 @@ export function derivedCommands(section: MusicSection, plan: DerivedPlan, made: 
   commands.push({ op: 'addClip', trackId: plan.trackId, source: made.source, clip })
   if (plan.op === 'reverse' && mirrored) commands.push({ op: 'setClipEnvelope', id: made.clipId, points: mirrored })
   return { op: 'batch', label: plan.op === 'reverse' ? 'Reverse clip' : 'Consolidate clips', commands }
+}
+
+/**
+ * DAW-D16: Unfreeze. ONE batch (one undo step): the stand-in audio track goes, the frozen mark is cleared and the instrument
+ * track sounds again. The MIDI, preset and track were never touched, so the section equals the one before Freeze.
+ */
+export function unfreezeCommands(section: MusicSection, trackId: string): MusicCommand | { reason: string } {
+  const track = section.tracks.find((t) => t.id === trackId)
+  if (!track?.frozen) return { reason: 'The track is not frozen.' }
+  const commands: MusicCommand[] = []
+  if (section.tracks.some((t) => t.id === track.frozen!.audioTrackId && t.type === 'audio')) commands.push({ op: 'removeTrack', id: track.frozen.audioTrackId })
+  commands.push({ op: 'setFrozen', id: trackId, frozen: null }, { op: 'setTrack', id: trackId, mute: false })
+  return { op: 'batch', label: 'Unfreeze track', commands }
 }
 
 /**

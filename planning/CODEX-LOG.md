@@ -99,3 +99,4 @@
 2026-11-08 | QA-1.6.8-fixes | Agent: claude | c71c7cb9 | done | health baseline refreshed (health:check OK), launch@150 passes isolated (FLAKY row, new --only option), profile/settings @150 baselines refreshed; npm test 2911 pass 0 fail.
 2026-11-08 | QA-1.6.8c-clean-baselines-gate | Agent: claude | see git log | partial | baselines restored clean; pr matrix on clean baselines 710 pass, 1 high + 14 medium visual fails (profile/settings/convert/player); follow-up 3446e.
 2026-11-08 | QA-1.6.8d-profile-visual-diffs | Agent: claude | 2505bcbe | partial | profile/settings baselines refreshed (stale after shared Dialog 514ae631, 3 commits); 0 high; 8 medium hover rows @1920x1080@150 remain (OS cursor), follow-up 3446eb.
+2026-11-08 | DAW-D16 | Agent: Claude | see git log | partial | frozen link + setFrozen + Unfreeze (exact round trip tested) + badge in InstrumentFreeze; Mixer badge, native fixture, atomicity, help in follow-up DAW-D16c.
