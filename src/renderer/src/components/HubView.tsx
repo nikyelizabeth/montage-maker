@@ -32,9 +32,11 @@ interface Props {
   jobs?: readonly { status: string }[]
 }
 
-type RecentSort = 'recent' | 'name'
+type RecentSort = 'recent' | 'name' | 'type'
+const SORT_LABEL: Record<RecentSort, string> = { recent: 'Recent', name: 'Name', type: 'Type' }
 
 const baseName = (f: string): string => f.split(/[\\/]/).pop() ?? f
+const extOf = (f: string): string => baseName(f).split('.').pop()?.toLowerCase() ?? ''
 const stem = (f: string): string => baseName(f).replace(/\.[^.]+$/, '')
 
 /** Live clock for the status strip (the minute is enough; no timer faster than that). */
@@ -97,8 +99,10 @@ export function HubView({ onCommand, recent, covers, onOpenRecent, continueName,
   const tools = tiles.filter((t) => t.group === 'tools')
   const files = hubRecents(recent, 8)
   const favs = useHubFavourites(userName)
-  const sorted = sort === 'name' ? [...files].sort((a, b) => stem(a).localeCompare(stem(b))) : files
-  const shown = favouritesFirst(sorted, favs)
+  const [onlyFavs, setOnlyFavs] = useState(false)
+  const sorted = sort === 'name' ? [...files].sort((a, b) => stem(a).localeCompare(stem(b))) : sort === 'type' ? [...files].sort((a, b) => extOf(a).localeCompare(extOf(b)) || stem(a).localeCompare(stem(b))) : files
+  const ordered = favouritesFirst(sorted, favs)
+  const shown = onlyFavs ? ordered.filter((f) => favs.includes(f)) : ordered
   const layout = useHomeLayout(userName)
   const customizing = useHomeCustomizing()
   const place = (id: HomeSectionId): React.CSSProperties => ({ order: layout.order.indexOf(id), display: layout.hidden.includes(id) ? 'none' : undefined })
@@ -180,11 +184,14 @@ export function HubView({ onCommand, recent, covers, onOpenRecent, continueName,
           {files.length > 1 && (
             <div className="hub-sort" role="group" aria-label="Sort recent projects">
               <span className="muted small">Sort</span>
-              {(['recent', 'name'] as const).map((s) => (
+              {(['recent', 'name', 'type'] as const).map((s) => (
                 <Button key={s} selected={sort === s} data-hub-sort={s} onClick={() => setSort(s)}>
-                  {s === 'recent' ? 'Recent' : 'Name'}
+                  {SORT_LABEL[s]}
                 </Button>
               ))}
+              <Button selected={onlyFavs} data-hub="favourites-filter" title="Show only favourites" onClick={() => setOnlyFavs((v) => !v)}>
+                ★ Favourites
+              </Button>
             </div>
           )}
         </div>
