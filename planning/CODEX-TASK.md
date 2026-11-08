@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-07 by claude)
-Last commit: 1ec9e132 MU-7b cp1 native click source (+ following commit: TS graph format)
-Done: MU-7b cp1: native (clicks + clickGain in RtEngine.h Graph/GraphSpec, parseGraph in Main.cpp, testMetronomeClicks; mm-rt-test ALL PASSED) and TS graph format (audioGraph.ts GraphDescription.clicks [[sample, 0|1|2]], clickGain, MusicSectionInput.clicks; 8 tests pass in test/metronomeTuner.test.ts, typecheck clean). Own output device/bus routing and main-side feeding of planClicks into the playback graph come with cp4 (clicks currently mix before master).
-Next action: cp2 count-in in src/main/audioRecording.ts (lift the "Count-in is not available yet" refusal, planRecording origin).
+Last commit: see git log (MU-7b cp2 count-in; before it 329f0743 cp1 TS graph format)
+Done: MU-7b cp1 (native click source + TS graph format). cp2: count-in in recording. Native transport locate and click samples may reach -2^27 (kMaxCountIn, RtEngine.h; Main.cpp parse), TS MAX_COUNT_IN_SAMPLES (audioGraph.ts) used by audioProtocol.ts (locate, samplePosition/startPosition in transport and rec status) and audioRecording.ts windowProblem (negative playFrom allowed only with a punch-in). Proof: audioRecordingNative 15/15 (new count-in case: playFrom -4000, take timelinePos 0, count-in not recorded), mm-rt-test ALL PASSED, typecheck clean, metronomeTuner/recordingStartStop/punch/audioGraph pass. Not yet wired: renderer calls planRecording with countInBeats and feeds countInClicks into the graph (comes with cp4 UI).
+Next action: cp3 tuner tap: native input level/pitch block from the service to main (monitoring off), detectPitch on it.
 Failing: none
 Files in progress (uncommitted): none of mine (pre-existing dirty planning files and Testing/ left untouched)
 

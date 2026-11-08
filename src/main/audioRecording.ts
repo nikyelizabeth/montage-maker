@@ -10,6 +10,7 @@
  *    service keeps the take in a bounded memory buffer so the path can be tested.
  *  - The renderer never sees device handles or pipe details; it sends plain numbers and gets a validated status.
  */
+import { MAX_COUNT_IN_SAMPLES } from '../shared/audioGraph'
 import { validateRecStatus, validateRequest, type AudioReply, type AudioRequest, type RecMonitor, type RecStatusReport } from '../shared/audioProtocol'
 import type { AudioService } from './audioService'
 import type { ExportedTake, RecordingStore, TakeMark, TakeWriter } from './recordingStore'
@@ -82,13 +83,17 @@ export interface TakeResult {
 
 const sample = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 && v <= 2 ** 53 - 1
 
-/** Rejects a window the app should never send (the service checks it again). Negative positions (count-in) are refused for now. */
+/**
+ * Rejects a window the app should never send (the service checks it again). Window positions are timeline positions (>= 0);
+ * only `playFrom` may be negative: that is the count-in start from `planRecording` (origin), where the clicks play and nothing is kept.
+ */
 export function windowProblem(w: RecWindowInput, playFrom?: number): string | null {
   for (const [k, v] of Object.entries(w)) {
     if (!['punchIn', 'punchOut', 'loopStart', 'loopEnd'].includes(k)) return `Unknown record setting: ${k}.`
-    if (v !== undefined && !sample(v)) return 'A record position is out of range. Count-in is not available yet.'
+    if (v !== undefined && !sample(v)) return 'A record position is out of range.'
   }
-  if (playFrom !== undefined && !sample(playFrom)) return 'The start position is out of range.'
+  if (playFrom !== undefined && !(Number.isSafeInteger(playFrom) && playFrom >= -MAX_COUNT_IN_SAMPLES && playFrom <= 2 ** 53 - 1)) return 'The start position is out of range.'
+  if (playFrom !== undefined && playFrom < 0 && w.punchIn === undefined) return 'A count-in needs a punch-in so the clicks are not recorded.'
   if ((w.loopStart === undefined) !== (w.loopEnd === undefined)) return 'A loop needs a start and an end.'
   if (w.punchIn !== undefined && w.punchOut !== undefined && w.punchOut <= w.punchIn) return 'Punch-out must be after punch-in.'
   return null
@@ -299,7 +304,7 @@ export class RecordingSession {
    * Starts the take. `window` (timeline samples; the renderer computes it with `planRecording`) keeps only [punchIn, punchOut) and
    * makes every loop pass a take; without it the take records from the transport position. `play` (default true) starts the
    * transport at `playFrom` (pre-roll) first, so the recorder and the transport run together, and stops it again with the take.
-   * A negative origin (count-in) is not supported yet and is refused.
+   * A negative `playFrom` is a count-in: the transport starts before timeline 0 and the take keeps only [punchIn, ...).
    */
   async start(o: StartOptions = {}): Promise<RecResult> {
     if (!this.opts.available()) return fail(NOT_AVAILABLE)

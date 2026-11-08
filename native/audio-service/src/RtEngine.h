@@ -46,6 +46,7 @@ constexpr int kMaxBlock = 4096;
 constexpr int kCrossfadeSamples = 128; // graph swap rule: linear crossfade old -> new over exactly this many samples
 constexpr int kSlewSamples = 256;      // gain/pan changes glide at 1/256 per sample (no zipper noise, block independent)
 constexpr int64_t kMaxSample = (int64_t) 1 << 40;
+constexpr int64_t kMaxCountIn = (int64_t) 1 << 27; // how far before timeline 0 the transport/clicks may reach (count-in)
 constexpr float kMaxGain = 4.0f;       // +12 dB
 constexpr float kMaxTrim = 15.9f;      // +24 dB (MX-1b2 input trim, linear)
 
@@ -1280,7 +1281,7 @@ public:
         if (spec.clicks.size() > kMaxClickEvents) return "too many clicks";
         if (! (spec.clickGain >= 0.0f && spec.clickGain <= 1.0f)) return "click gain out of range";
         for (size_t i = 0; i < spec.clicks.size(); ++i)
-            if (spec.clicks[i].level > 2 || spec.clicks[i].sample < 0 || (i > 0 && spec.clicks[i].sample < spec.clicks[i - 1].sample)) return "clicks must be sorted, non-negative, level 0 to 2";
+            if (spec.clicks[i].level > 2 || spec.clicks[i].sample < -kMaxCountIn || (i > 0 && spec.clicks[i].sample < spec.clicks[i - 1].sample)) return "clicks must be sorted, at or after the count-in limit, level 0 to 2";
         size_t clips = 0;
         for (size_t i = 0; i < spec.tracks.size(); ++i)
         {
@@ -1510,7 +1511,7 @@ public:
     std::string stop (int64_t at = -1) { return simple (CmdType::Stop, at, 0, 0, false); }
     std::string locate (int64_t pos, int64_t at = -1)
     {
-        if (pos < 0 || pos > kMaxSample) return "position out of range";
+        if (pos < -kMaxCountIn || pos > kMaxSample) return "position out of range"; // negative = count-in before the timeline start
         return simple (CmdType::Locate, at, pos, 0, false);
     }
     std::string setLoop (int64_t start, int64_t end, bool enabled, int64_t at = -1)

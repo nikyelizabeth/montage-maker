@@ -297,7 +297,7 @@ static void testGraphRejected()
     GraphSpec nan; nan.tracks.push_back (track ("t", std::nanf (""), 0.0f, {}));
     CHECK (! c.setGraph (nan).empty(), "NaN rejected");
     CHECK (! c.setTrack ("nope", {}).empty(), "unknown track rejected");
-    CHECK (! c.locate (-1).empty() && ! c.setLoop (10, 10, true).empty(), "bad transport values rejected");
+    CHECK (! c.locate (-kMaxCountIn - 1).empty() && c.locate (-1).empty() && ! c.setLoop (10, 10, true).empty(), "bad transport values rejected");
     Out o = renderAll (e, 512, 128);
     CHECK (std::abs (o.l[10] - 0.5f * 0.70710678f) < 1e-6f, "previous graph still plays");
 }

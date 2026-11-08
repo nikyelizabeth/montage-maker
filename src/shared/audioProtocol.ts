@@ -7,7 +7,7 @@ import { isBackendId, validateChoice, type BackendId, type DeviceChoice } from '
 import { MAX_INSERTS, MAX_INSERT_PARAMS } from './audioInserts'
 import { validMidiBatch, type MidiWireEvent } from './audioMidi'
 import { validMidiDeviceId, validMidiInputIds } from './midiDevices'
-import { MAX_GAIN, MAX_TRIM, MAX_SAMPLE, isValidId, validateGraphDescription, type GraphDescription } from './audioGraph'
+import { MAX_GAIN, MAX_TRIM, MAX_SAMPLE, MAX_COUNT_IN_SAMPLES, isValidId, validateGraphDescription, type GraphDescription } from './audioGraph'
 
 const SAMPLE_RATES: readonly number[] = [44100, 48000, 88200, 96000]
 
@@ -162,7 +162,7 @@ export interface RecStatusReport {
 
 export function validateRecStatus(v: unknown): Checked<RecStatusReport> {
   if (!isPlain(v) || typeof v['recording'] !== 'boolean' || !Array.isArray(v['tracks']) || v['tracks'].length > MAX_REC_TRACKS) return bad('bad recording status')
-  if (!whole(v['deviceInputs'], 0, MAX_REC_DEVICE_INPUTS) || !whole(v['samplePosition'], 0, MAX_SAMPLE * 4) || !whole(v['startPosition'], 0, MAX_SAMPLE * 4)) return bad('bad recording status')
+  if (!whole(v['deviceInputs'], 0, MAX_REC_DEVICE_INPUTS) || !whole(v['samplePosition'], -MAX_COUNT_IN_SAMPLES, MAX_SAMPLE * 4) || !whole(v['startPosition'], -MAX_COUNT_IN_SAMPLES, MAX_SAMPLE * 4)) return bad('bad recording status')
   if (!whole(v['sinkDroppedFrames'], 0, Number.MAX_SAFE_INTEGER)) return bad('bad recording status')
   for (const k of ['recPosition', 'recOrigin']) if (v[k] !== undefined && !whole(v[k], -(2 ** 60), 2 ** 60)) return bad('bad recording status')
   if (v['loopCycle'] !== undefined && !whole(v['loopCycle'], 0, Number.MAX_SAFE_INTEGER)) return bad('bad recording status')
@@ -323,7 +323,8 @@ export interface TransportState {
 export function validateTransportState(v: unknown): Checked<TransportState> {
   if (!isPlain(v)) return bad('bad transport state')
   const w = (k: string, hi: number) => whole(v[k], 0, hi)
-  if (!w('samplePosition', MAX_SAMPLE * 4) || !w('hostTimeNs', Number.MAX_SAFE_INTEGER) || !w('seq', Number.MAX_SAFE_INTEGER)) return bad('bad position or time')
+  // samplePosition is negative during a count-in (the transport runs before timeline 0).
+  if (!whole(v['samplePosition'], -MAX_COUNT_IN_SAMPLES, MAX_SAMPLE * 4) || !w('hostTimeNs', Number.MAX_SAFE_INTEGER) || !w('seq', Number.MAX_SAFE_INTEGER)) return bad('bad position or time')
   if (!w('outputLatencySamples', 2 ** 32) || !w('inputLatencySamples', 2 ** 32) || !w('xruns', 2 ** 32)) return bad('bad latency or xruns')
   if (v['reportTimeNs'] !== undefined && !w('reportTimeNs', Number.MAX_SAFE_INTEGER)) return bad('bad report time')
   if (!SAMPLE_RATES.includes(v['sampleRate'] as never)) return bad('unsupported sample rate')
@@ -484,7 +485,7 @@ function validateEngineRequest(m: Record<string, unknown>): { ok: false; error: 
       if (a !== 'play' && a !== 'stop' && a !== 'locate' && a !== 'loop') return bad('bad transport action')
       if (m['atSample'] !== undefined && !whole(m['atSample'], 0, MAX_SAMPLE)) return bad('sample position out of range')
       if ((m['position'] !== undefined) !== (a === 'locate')) return bad(a === 'locate' ? 'locate needs a position' : 'unexpected field')
-      if (a === 'locate' && !whole(m['position'], 0, MAX_SAMPLE)) return bad('position out of range')
+      if (a === 'locate' && !whole(m['position'], -MAX_COUNT_IN_SAMPLES, MAX_SAMPLE)) return bad('position out of range')
       const loopFields = ['start', 'end', 'enabled'].some((k) => m[k] !== undefined)
       if (loopFields !== (a === 'loop')) return bad(a === 'loop' ? 'loop needs start, end and enabled' : 'unexpected field')
       if (a === 'loop') {

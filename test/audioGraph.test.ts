@@ -160,7 +160,7 @@ test('protocol: engine requests are range-checked before they are sent', () => {
   const bad: unknown[] = [
     { type: 'transport', id: 1, action: 'rewind' },
     { type: 'transport', id: 1, action: 'locate' },
-    { type: 'transport', id: 1, action: 'locate', position: -1 },
+    { type: 'transport', id: 1, action: 'locate', position: -(2 ** 27) - 1 }, // below the count-in limit (a count-in locate down to -2**27 is valid)
     { type: 'transport', id: 1, action: 'play', position: 5 },
     { type: 'transport', id: 1, action: 'play', atSample: 1.5 },
     { type: 'transport', id: 1, action: 'loop', start: 10, end: 10, enabled: true },

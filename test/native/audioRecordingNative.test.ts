@@ -402,7 +402,20 @@ test('recording: DAW-C11 end to end through RecordingSession: loop passes become
       assert.equal(only[0]!.frames, 2000)
       // Bad windows are refused before anything starts.
       assert.match((await s.start({ window: { punchIn: 10, punchOut: 10 } }) as { error: string }).error, /Punch-out/)
-      assert.match((await s.start({ window: { punchIn: -5 } }) as { error: string }).error, /Count-in/)
+      assert.match((await s.start({ window: { punchIn: -5 } }) as { error: string }).error, /out of range/)
+      assert.match((await s.start({ window: {}, playFrom: -4000 }) as { error: string }).error, /punch-in/)
+      // MU-7b count-in: the transport starts 4000 samples before timeline 0; the take starts exactly at the punch-in (0) and the
+      // count-in audio is not recorded.
+      await req(svc, { type: 'transport', action: 'locate', position: 0 })
+      const cs = await s.start({ window: { punchIn: 0 }, playFrom: -4000 })
+      assert.equal(cs.ok, true, JSON.stringify(cs))
+      await req(svc, { type: 'advanceNull', frames: 4000 + 6000 })
+      const ci = await s.stop()
+      assert.equal(ci.ok, true)
+      const cit = ci.take!.tracks[0]!.takes
+      assert.equal(cit.length, 1)
+      assert.equal(cit[0]!.timelinePos, 0, 'the take starts exactly at the punch-in, after the count-in')
+      assert.ok(cit[0]!.frames >= 5500 && cit[0]!.frames <= 6000, `count-in not recorded (frames ${cit[0]!.frames})`)
       assert.match((await s.start({ window: { loopStart: 5 } }) as { error: string }).error, /loop needs/i)
     })
   } finally {

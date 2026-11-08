@@ -16,6 +16,8 @@ export const MAX_GAIN = 4
 export const MAX_TRIM = 15.9
 /** Samples: keeps every position an exact integer in a double and inside the engine's int64. */
 export const MAX_SAMPLE = 2 ** 40
+/** How far before timeline 0 a locate or click may reach (count-in); equals the native kMaxCountIn. */
+export const MAX_COUNT_IN_SAMPLES = 2 ** 27
 export const MAX_ID_LENGTH = 128
 
 export type SourceKind = 'sine' | 'click' | 'dc' | 'audio'
@@ -89,9 +91,9 @@ export function validateGraphDescription(v: unknown): Checked<GraphDescription> 
   if (v['clicks'] !== undefined) {
     const cl = v['clicks']
     if (!Array.isArray(cl) || cl.length > MAX_GRAPH_CLICKS) return bad('bad or too many clicks')
-    let prev = -1
+    let prev = -MAX_COUNT_IN_SAMPLES
     for (const c of cl) {
-      if (!Array.isArray(c) || c.length !== 2 || !isInt(c[0], 0, Number.MAX_SAFE_INTEGER) || !isInt(c[1], 0, 2) || c[0] < prev) return bad('bad click')
+      if (!Array.isArray(c) || c.length !== 2 || !isInt(c[0], -MAX_COUNT_IN_SAMPLES, Number.MAX_SAFE_INTEGER) || !isInt(c[1], 0, 2) || c[0] < prev) return bad('bad click')
       prev = c[0]
     }
   }

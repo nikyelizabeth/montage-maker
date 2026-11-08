@@ -243,7 +243,7 @@ bool parseGraph (const juce::var& v, mmrt::GraphSpec& out, juce::String& error)
         for (int i = 0; i < cl.size(); ++i)
         {
             double s = 0.0, lv = 0.0;
-            if (! cl[i].isArray() || cl[i].size() != 2 || ! numIn (cl[i][0], 0.0, 9.0e15, s) || ! numIn (cl[i][1], 0.0, 2.0, lv)
+            if (! cl[i].isArray() || cl[i].size() != 2 || ! numIn (cl[i][0], -(double) mmrt::kMaxCountIn, 9.0e15, s) || ! numIn (cl[i][1], 0.0, 2.0, lv)
                 || s != std::floor (s) || lv != std::floor (lv)) { error = "bad click"; return false; }
             mmrt::ClickEvt e; e.sample = (int64_t) s; e.level = (uint8_t) lv;
             out.clicks.push_back (e);
@@ -778,7 +778,7 @@ bool validateEngineRequest (juce::DynamicObject* obj, const juce::String& t, Req
         if (! isLocate && ! isLoop && out.action != "play" && out.action != "stop") { error = "bad transport action"; return false; }
         if (obj->hasProperty ("atSample")) { if (! intIn (obj->getProperty ("atSample"), 0, mmrt::kMaxSample, i)) { error = "sample position out of range"; return false; } out.atSample = i; }
         if ((obj->hasProperty ("position")) != isLocate) { error = isLocate ? "locate needs a position" : "unexpected field"; return false; }
-        if (isLocate && ! intIn (obj->getProperty ("position"), 0, mmrt::kMaxSample, out.position)) { error = "position out of range"; return false; }
+        if (isLocate && ! intIn (obj->getProperty ("position"), -mmrt::kMaxCountIn, mmrt::kMaxSample, out.position)) { error = "position out of range"; return false; }
         const bool hasLoopFields = obj->hasProperty ("start") || obj->hasProperty ("end") || obj->hasProperty ("enabled");
         if (hasLoopFields != isLoop) { error = isLoop ? "loop needs start, end and enabled" : "unexpected field"; return false; }
         if (isLoop)
