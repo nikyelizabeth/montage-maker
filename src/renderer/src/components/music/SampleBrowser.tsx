@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Button } from '../../ui/Button'
 import { PACK_REFUSAL_TEXT, type PackRefusal } from '../../../../shared/music/packText'
 import { DEFAULT_QUERY, assetTitle, groupAssets, isProtectedPath, queryAssets, type LibraryOp, type LibraryQuery } from '../../../../shared/library'
 import { useLibrary } from '../../store/library'
@@ -37,8 +38,8 @@ function PackIndexPanel(): React.JSX.Element {
     <div className="pack-index" data-testid="pack-index">
       <div className="arr-toolbar">
         {job === null
-          ? <button type="button" data-testid="pack-index-start" onClick={() => void start()}>Index pack...</button>
-          : <button type="button" data-testid="pack-index-cancel" onClick={() => void window.api.library.packIndexCancel(job)}>Cancel indexing</button>}
+          ? <Button data-testid="pack-index-start" onClick={() => void start()}>Index pack...</Button>
+          : <Button data-testid="pack-index-cancel" onClick={() => void window.api.library.packIndexCancel(job)}>Cancel indexing</Button>}
         {job !== null && <span role="status" className="muted">Indexing...</span>}
       </div>
       {msg && <div role="status" className="muted" data-testid="pack-index-msg">{msg}</div>}
@@ -105,21 +106,21 @@ export function SampleBrowser(): React.JSX.Element {
               <li key={a.id} data-testid={`sample-row-${a.id}`} aria-current={picked === a.id ? 'true' : undefined} draggable
                 title="Drag onto a sampler to add this sample"
                 onDragStart={(e) => startDrag(e.dataTransfer, 'assets', [a.id])} onDragEnd={endDrag}>
-                <button type="button" onClick={() => { setPicked(a.id); setDraftTags('') }} aria-pressed={picked === a.id}>{assetTitle(a)}</button>
+                <Button onClick={() => { setPicked(a.id); setDraftTags('') }} aria-pressed={picked === a.id}>{assetTitle(a)}</Button>
                 {isProtectedPath(a.src) && <span className="muted small" data-testid={`sample-lock-${a.id}`}> Locked (protected)</span>}
                 <span className="muted small"> {a.duration != null ? `${a.duration.toFixed(1)} s` : 'Length not known'}</span>
                 {/* The library view carries no analysis yet, so no tempo reaches this row: BPM reads "not analysed" (never a guess). */}
                 <span className="muted small" data-testid={`sample-bpm-${a.id}`}> {bpmLabel(tempoFromAnalysis(undefined))}</span>
                 <span className="muted small" data-testid={`sample-key-${a.id}`}> {KEY_NOT_ANALYSED}</span>
-                <button type="button" aria-pressed={a.favorite} data-testid={`sample-favorite-${a.id}`} aria-label={`${a.favorite ? 'Remove' : 'Add'} favourite ${assetTitle(a)}`}
-                  onClick={() => void run({ op: 'setFavorite', ids: [a.id], favorite: !a.favorite })}>{a.favorite ? '★' : '☆'}</button>
+                <Button aria-pressed={a.favorite} data-testid={`sample-favorite-${a.id}`} aria-label={`${a.favorite ? 'Remove' : 'Add'} favourite ${assetTitle(a)}`}
+                  onClick={() => void run({ op: 'setFavorite', ids: [a.id], favorite: !a.favorite })}>{a.favorite ? '★' : '☆'}</Button>
                 {picked === a.id && (
                   <div className="arr-toolbar" data-testid={`sample-tags-${a.id}`}>
                     {a.tags.map((t) => (
-                      <button key={t} type="button" aria-label={`Remove tag ${t} from ${assetTitle(a)}`} onClick={() => void run({ op: 'removeTags', ids: [a.id], tags: [t] })}>{t} ×</button>
+                      <Button key={t} aria-label={`Remove tag ${t} from ${assetTitle(a)}`} onClick={() => void run({ op: 'removeTags', ids: [a.id], tags: [t] })}>{t} ×</Button>
                     ))}
                     <input value={draftTags} placeholder="Add tags, comma separated" aria-label="Tags to add" data-testid="sample-tag-input" onChange={(e) => setDraftTags(e.target.value)} />
-                    <button type="button" disabled={!draftTags.trim()} onClick={() => { void run({ op: 'addTags', ids: [a.id], tags: draftTags.split(',') }); setDraftTags('') }}>Add tags</button>
+                    <Button disabled={!draftTags.trim()} onClick={() => { void run({ op: 'addTags', ids: [a.id], tags: draftTags.split(',') }); setDraftTags('') }}>Add tags</Button>
                   </div>
                 )}
               </li>

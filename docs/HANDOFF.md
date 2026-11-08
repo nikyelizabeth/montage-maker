@@ -1,5 +1,9 @@
 # Session handoff
 
+## Current checkpoint: 1.6.8 DAW-D13c2 sample browser pack index, loop storage, protected check (2026-11-07)
+Shipped: pack index (`src/main/library/samplePacks.ts`; `library:packIndexStart/Cancel/Done`; "Index pack..." in the sample browser; reads only `pack.json`, design reviewed by senior-engineer in planning/reports/DAW-D13c2-design.md). Loop result store/read (`analyseAndStoreLoop`/`storedLoop`, loop v1, `AnalysisData.loop` rule, optional zone `loopStartSample`/`loopEndSample`). Harness `codex-sample-browser-protected` 6/6. Help: docs/help/music/sampler.md.
+Deferred (follow-up planning/queue/3435cbb-DAW-D13c3-loop-wiring-audition-key.md; report planning/reports/DAW-D13c2.md): nothing runs loop analysis in the app and no cache I/O reaches the renderer, so there is no loop control; key analysis; whole-sample waveform audition; BPM/key still "not analysed" (renderer view has no analysis). The harness plaintext scan has no positive control. DAW-D13 is NOT complete.
+
 ## Current checkpoint: 1.6.8 shared timeline visuals (2026-11-07)
 Help page docs/help/timeline/README.md written (screenshots, overview strip, split presets). Not done: mockup fidelity comparison (the mockup artboard is not in the repo) and the 100-200 % DPI check; both in planning/queue/3435g1c-UX-shared-timeline-visuals-d.md.
 

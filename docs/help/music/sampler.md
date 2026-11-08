@@ -31,7 +31,19 @@ Above the zones, **Sample library** lists the audio items in your Library (the s
 - Select a row to see its tags. Type tags separated by commas and choose **Add tags**; click a tag to remove it. Tags and favourites are the same ones the Library uses.
 - **Drag a row onto the Sampler** to add it as a zone. It is one step in Undo (Ctrl+Z).
 
-Each row shows its length. Its tempo (BPM) and key say **not analysed** until analysis is available for it: the app does not guess them. Loop detection, key analysis and sample-pack indexing are not in the app yet. Protected Library items show **Locked (protected)**; they are read only from their private place.
+Each row shows its length. Its tempo (BPM) and key say **not analysed** until analysis is available for it: the app does not guess them. Key analysis and whole-sample waveform audition are not in the app yet. Protected Library items show **Locked (protected)**; they are read only from their private place, and dropping one on the Sampler works the same way.
+
+### Index a sample pack
+
+![Index pack button and a protected row in the Sample library](images/sample-pack-index.png)
+
+Choose **Index pack...** and pick a folder. The app reads only the folder's `pack.json` file, nothing else: it does not open, copy or import the sounds. It then shows the pack name, how many files it lists, their total size and the licence text the pack states. If the pack states no licence it says **Licence not stated**; the app never guesses one. Choose **Cancel indexing** to stop. A folder without a readable `pack.json`, a manifest that is too large (over 256 KB or 20,000 files) or one with unsafe file paths is refused with a short reason. Folders inside the app's own data are refused. The result is shown only on screen; it is not saved.
+
+A `pack.json` looks like `{ "name": "My drums", "licence": "CC0", "files": [ { "path": "kick.wav", "size": 52044 } ] }`.
+
+### Loops
+
+Loop detection is not running in the app yet, so the Sampler shows no loop control. The groundwork is in place: a found loop will be kept with the sample's analysis (in the private place for protected samples) and the control will appear only for samples that have a stored loop. Loop points are never guessed.
 
 ## Slice a sample
 
