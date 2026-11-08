@@ -5740,6 +5740,7 @@ button.lib-place.locked:not(:disabled) {
   color: var(--text);
   font-weight: 600;
   text-decoration: none;
+  border-bottom: 2px solid var(--accent);
 }
 .setup-folder {
   display: flex;

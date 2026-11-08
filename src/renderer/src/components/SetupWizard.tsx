@@ -29,6 +29,7 @@ import { TOOLTIP_DELAYS } from '../../../shared/help'
 import { errText, ProtectSetupDialog } from './ProtectionDialogs'
 import { SecurityDialog } from './SecurityDialog'
 import { Dialog } from '../ui/Dialog'
+import { Button } from '../ui'
 import { ResolutionPicker } from './ResolutionPicker'
 import { formatBytes } from './StorageDialog'
 import { DisplayNameInput } from './HomePage'
@@ -314,8 +315,8 @@ export function SetupWizard({ settings, security, onPatch, onClose, onNotice, on
 
   const wizardActions =
     phase === 'done' ? (
-      <button
-        className="primary"
+      <Button
+        kind="primary"
         onClick={() => {
           onClose()
           if (draft.openTutorial) onOpenTutorial?.()
@@ -323,20 +324,20 @@ export function SetupWizard({ settings, security, onPatch, onClose, onNotice, on
         autoFocus
       >
         Close
-      </button>
+      </Button>
     ) : (
       <>
-        <button className="link small" disabled={phase !== 'edit'} title="Close; setup continues here next time" onClick={later}>
+        <Button kind="ghost" disabled={phase !== 'edit'} title="Close; setup continues here next time" onClick={later}>
           Finish later
-        </button>
+        </Button>
         {step > 0 && (
-          <button className="link small" disabled={phase !== 'edit'} title="Closes setup and discards these choices; nothing is changed. Setup stays in Settings → Setup…." onClick={skip}>
+          <Button kind="ghost" disabled={phase !== 'edit'} title="Closes setup and discards these choices; nothing is changed. Setup stays in Settings → Setup…." onClick={skip}>
             Skip setup
-          </button>
+          </Button>
         )}
         <span className="spacer" />
         {step === 0 && !changes.length && (
-          <button
+          <Button
             disabled={phase !== 'edit'}
             title="Keep the defaults; setup is in Settings → Setup… whenever you want it"
             onClick={async () => {
@@ -347,26 +348,26 @@ export function SetupWizard({ settings, security, onPatch, onClose, onNotice, on
             }}
           >
             Use the defaults
-          </button>
+          </Button>
         )}
         {step > 0 && (
-          <button disabled={phase !== 'edit'} onClick={() => go(step - 1)}>
+          <Button disabled={phase !== 'edit'} onClick={() => go(step - 1)}>
             Back
-          </button>
+          </Button>
         )}
         {last ? (
-          <button
-            className="primary"
+          <Button
+            kind="primary"
             disabled={phase !== 'edit'}
             title={phase !== 'edit' ? 'Applying your choices…' : 'Saves the choices listed and does the Library steps shown. No files are imported, copied or moved.'}
             onClick={() => void apply()}
           >
             {phase === 'applying' ? 'Applying…' : 'Apply'}
-          </button>
+          </Button>
         ) : (
-          <button className="primary" disabled={phase !== 'edit' || stepBlocked} title={stepBlocked ? 'Choose usable folders first' : 'Next step. Nothing changes until you click Apply on the last step.'} onClick={() => void go(step + 1)}>
+          <Button kind="primary" disabled={phase !== 'edit' || stepBlocked} title={stepBlocked ? 'Choose usable folders first' : 'Next step. Nothing changes until you click Apply on the last step.'} onClick={() => void go(step + 1)}>
             Next
-          </button>
+          </Button>
         )}
       </>
     )
