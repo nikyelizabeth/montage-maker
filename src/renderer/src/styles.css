@@ -7745,6 +7745,7 @@ html[data-chrome='integrated'] .view-head :is(button, input, select, a) {
 .hub-side-card h2 { margin: 0; font-size: var(--font-md); text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted, var(--text)); }
 .hub-side-card p { margin: 0; }
 .hub-watermark { align-self: center; margin-top: 8px; font-size: var(--font-sm); letter-spacing: 0.3em; color: var(--muted); opacity: 0.35; }
+:root[data-contrast='high'] .hub-watermark { opacity: 1; color: var(--text); }
 @media (max-width: 1100px) { .hub-view { grid-template-columns: minmax(0, 1fr); } .hub-side { position: static; } }
 .hub-title { margin: 0; font-size: 22px; } /* design-check-allow: intentional non-token size (icon/badge/hero text) */
 .hub-section h2 { margin: 0 0 8px; font-size: var(--font-md); text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted, var(--text)); }
