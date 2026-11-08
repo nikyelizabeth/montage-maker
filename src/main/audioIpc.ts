@@ -10,6 +10,7 @@ import { FLAGS } from '../shared/startup'
 import { testHooksOn } from '../shared/testHooks'
 import { sanitizeTrackMeters } from '../shared/trackMeters'
 import { DeviceController } from './audioDevices'
+import { loadRecordingPreset, saveRecordingPreset, type PresetStore } from './audioRecordingPreset'
 import { RecordingSession } from './audioRecording'
 import { TunerTap } from './audioTuner'
 import { devServiceBinaryPath, getAudioService, nativeServiceOptions, serviceBinaryPath, type AudioService } from './audioService'
@@ -444,6 +445,17 @@ export function registerAudioIpc(handle: Handle): void {
     if (!v) return { ok: false, error: 'That device choice is not valid.' }
     await writeAppJson('audiodevices', v)
     return { ok: true }
+  })
+  // "Use low-latency buffer while recording": saved next to the device choice (encrypted in a protected profile).
+  const presetStore: PresetStore = { read: () => readAppJson<unknown>('audiorecpreset'), write: (v) => writeAppJson('audiorecpreset', v) }
+  handle('audio:recPreset:get', async () => {
+    if (!enabled()) return NOT_ENABLED
+    return { ok: true, preset: await loadRecordingPreset(presetStore) }
+  })
+  handle('audio:recPreset:set', async (_e, preset: unknown) => {
+    if (!enabled()) return NOT_ENABLED
+    const r = await saveRecordingPreset(presetStore, preset)
+    return r.ok ? { ok: true, preset: r.value } : r
   })
   handle(
     'audio:diagnostics',

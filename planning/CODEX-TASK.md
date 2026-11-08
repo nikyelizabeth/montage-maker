@@ -1,33 +1,36 @@
 ﻿## STATE (updated 2026-11-07 by claude)
-Last commit: see git log (1.6.8 AUDIO cp1-3)
-Done: cp1 (one SAMPLE_RATES in music/timebase.ts incl. 176400/192000, audioDevices/audioProtocol/midiClock import it), cp2 TS side (device filter by out.sampleRates unchanged), cp3 timebase/midi clock tests at 192k (test/highSampleRates.test.ts 3/3); native Main.cpp kSampleRates + cutoff clamp and PolySynth rate list extended (NOT yet built/tested)
-Next action: build native and run `planning/hw.ps1 test-native`, add null-device 176400/192000 render/record test (cp4), then cp4b SRC quality, cp5 UI hint + bench, cp6 help page + report
-Failing: none known (native not yet rebuilt)
-Files in progress (uncommitted): none after this commit
+Last commit: (cp1 commit below) 1.6.8 AUDIO: cp1 recording preset persistence + IPC
+Done: cp1 (src/main/audioRecordingPreset.ts, audio:recPreset:get/set, preload recPresetGet/recPresetSet, 'audiorecpreset' app file; test/audioRecordingPreset.test.ts 3/3, windows 16/16, typecheck clean)
+Next action: cp2 settings UI in AudioDeviceSetup.tsx (checkbox + size select via recordingPresetBuffers + bufferNote), then cp3 switching in audioRecording/audioIpc.
+Failing: none
+Files in progress (uncommitted): none
 
 # Task
 
 Status: ready
 Model: sonnet
-Id: AUDIO-high-sample-rates-176k-192k
+Id: AUDIO-recording-preset-wiring
 Release: 1.6.8
 Lane: A
 Size: medium
 Depends: AUDIO-low-latency-buffers-and-recording-preset
-Owns: src/shared/audioDevices.ts, src/shared/audioProtocol.ts, src/shared/music/timebase.ts, src/main (audio/music), src/renderer (AudioDeviceSetup, NewMusicDialog), native/audio-service (only if needed), test/, docs/help
+Owns: src/main/audioDevices.ts, src/main/audioRecording.ts (call site only), src/preload (audio.devices IPC), src/renderer/src/components/music/AudioDeviceSetup.tsx, test/, docs/help/music/devices.md
 Must-not-touch: native/third_party
+Agent: claude
+Output:
 
 ## Goal
-Owner request 2026-11-07 00:49 PT: support sample rates up to 192 kHz (add 176.4 kHz and 192 kHz) for audio devices and music projects, where the hardware supports them.
+Wire the already-tested pure rules `planRecordingBuffer`, `normalizeRecordingPreset`, `recordingPresetBuffers`, `xrunsSince` (src/shared/audioDevices.ts) into the app: the "Use low-latency buffer while recording" setting.
 
 ## Checkpoints
-1. One source of truth: today there are three SAMPLE_RATES lists (src/shared/audioDevices.ts, src/shared/audioProtocol.ts, src/shared/music/timebase.ts). Make one shared constant [44100, 48000, 88200, 96000, 176400, 192000] and import it everywhere (keep lint:boundaries clean). Done when: grep finds one definition; existing tests pass.
-2. Device setup: 176.4/192 kHz appear only when the device reports them (AudioDeviceSetup already filters by out.sampleRates); saved high rate falls back to the nearest supported rate with a notice on a device without it. Buffer-size latency notes compute ms from the actual rate. Done when: tests cover filtering, fallback, ms text at 192 kHz.
-3. Projects: New Music dialog offers 176.4/192 kHz; project save/load, MIDI journal (midiRecordingStore), tempo map/timebase sample math, take placement and recovery are correct at 176.4/192 kHz (no overflow, sample-accurate). Done when: unit tests at 192000 for timebase conversions, MIDI journal validation and placement.
-4. Engine and DSP: built-in synth/sampler parameter clamps derived from the actual Nyquist (audioProtocol cutoff clamp currently uses 96000), resampling of imported/recorded audio when project rate differs from file or device rate, offline render and export at 176.4/192 kHz (WAV), recording at 192 kHz. Done when: null-device native test renders/records at 176400 and 192000 without errors and with sample-accurate length; render-parity test vs 48 kHz within tolerance.
-4b. Sample-rate conversion quality (owner 01:46 PT, ADDENDUM-MIX-ENGINE ME-6): fast mode for real-time playback, highest-quality mode for export/bounce/freeze, user setting; tests measure passband ripple and aliasing against a reference.
-5. Budgets: note CPU/memory cost (192 kHz ~= 4x 48 kHz); UI hint on high rates ("higher CPU and disk use"). Measure one bench at 192 kHz and add to report.
-6. Help page updated; report planning/reports/AUDIO-high-sample-rates.md, Status: done.
+1. Persist the preset (`RecordingPreset`: enabled, frames) next to the saved device choice in main (`DeviceController`), validated with `normalizeRecordingPreset`; IPC get/set; protected profiles keep it in encrypted prefs like the device choice. Done when: a main test shows save/load round trip and junk becomes the default (off, 128).
+2. Settings UI in AudioDeviceSetup: checkbox plus a size select listing `recordingPresetBuffers(device bufferSizes)` (never above 2048), default 128, with the 16/32 note from `bufferNote`. Done when: harness check (1 screenshot) shows it; screenshot copied to docs/help/music/images via `npm run help:shot`.
+3. Switching: when a track is armed or input monitoring starts (and no take is running), call `planRecordingBuffer` and reopen the device at the returned size; after the take stops and nothing is armed, restore the normal size. Never reopen while `takeActive`. Show `notice` when a fallback size is used. Done when: tests (fake device controller) cover switch on arm, restore on stop, no switch mid-take, notice on unsupported size; typecheck clean.
+4. Xruns: record the device xrun count at take start and report `xrunsSince` in the take summary/status; reset when the device is reopened. Done when: test for the reopen case.
+5. Help page devices.md updated (remove the "not yet wired" sentence); report planning/reports/AUDIO-recording-preset-wiring.md.
 
-## Tests
-Focused tests for touched files, npm run typecheck, npm run lint:boundaries, hw.ps1 test-native; full npm test once before the last commit.
+## Manager decisions (already made)
+- Preset never uses sizes above 2048; default 128; off by default.
+- Switching is a device reopen done only while no take is active; the take itself is never interrupted.
+- A saved preset size the device lacks falls back to the nearest supported size with a notice.
+- Review: qa-engineer (sonnet) once at the end because it touches recording safety.

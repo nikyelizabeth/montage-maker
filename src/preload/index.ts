@@ -649,6 +649,9 @@ const api = {
     /** Test hook (null reply unless the main process runs with the test hooks). */
     /** Saved device choice only (reads the file; never starts the engine). */
     savedPrefs: (): Promise<unknown> => ipcRenderer.invoke('audio:savedPrefs'),
+    /** "Use low-latency buffer while recording" setting ({ enabled, frames }); junk is refused, never stored. */
+    recPresetGet: (): Promise<unknown> => ipcRenderer.invoke('audio:recPreset:get'),
+    recPresetSet: (preset: { enabled: boolean; frames: number }): Promise<unknown> => ipcRenderer.invoke('audio:recPreset:set', preset),
     debugUnplug: (plugged: boolean): Promise<unknown> => ipcRenderer.invoke('audio:debugUnplug', plugged),
     /** Test hooks only: manual null clock with a test input of `channels` channels / advance it by `frames`. */
     debugNull: (channels: number): Promise<unknown> => ipcRenderer.invoke('audio:debugNull', channels),
