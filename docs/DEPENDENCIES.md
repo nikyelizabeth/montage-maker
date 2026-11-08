@@ -12,6 +12,7 @@ Rules: pin/refresh within current majors only; never auto-accept breaking or sec
 | sharp | 0.35.5 | npm dependency |
 | libvips | 8.18.7 (`sharp.versions.vips`) | bundled in `@img/sharp-win32-x64` |
 | JUCE | 9.0.5 | vendored in `native/third_party/JUCE` (VENDORED.txt, JUCE.spdx.json) |
+| Fonts: Inter, Space Grotesk, Share Tech Mono, Courier Prime | npm `@fontsource/*` | SIL OFL 1.1 (LICENSE checked in each package); woff2 bundled offline via `src/renderer/src/fonts/fonts.css` |
 
 ## Production npm dependencies
 electron-updater ^6.8.11, ffmpeg-static ^5.3.0, ffprobe-static ^3.1.0, hash-wasm 4.12.0 (pinned), heic-decode ^2.1.0, immer ^11.2.9, sharp ^0.35.5.

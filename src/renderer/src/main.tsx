@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import App from './App'
 import { followAppearance, startAppearance } from './appearance'
 import { FLAGS } from '../../shared/startup'
+import './fonts/fonts.css'
 import './styles.css'
 
 const view = new URLSearchParams(location.search).get('view')

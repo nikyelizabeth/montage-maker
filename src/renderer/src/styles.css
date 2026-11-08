@@ -233,7 +233,7 @@ body,
   height: 100%;
   background: var(--bg);
   color: var(--text);
-  font: 13px/1.4 'Segoe UI', system-ui, sans-serif;
+  font: 13px/1.4 var(--font-family-ui);
 }
 
 button {
@@ -1748,7 +1748,7 @@ button.link:hover {
   color: var(--text);
 }
 .mono {
-  font-family: Consolas, monospace;
+  font-family: var(--font-family-counter);
   letter-spacing: 0.5px;
 }
 @keyframes shake {
@@ -7126,12 +7126,12 @@ html[data-chrome='integrated'] .view-head :is(button, input, select, a) {
 .mu-audio-planned { margin: 0; padding-left: 18px; color: var(--muted); }
 .mu-audio-table { border-collapse: collapse; width: 100%; }
 .mu-audio-table th, .mu-audio-table td { text-align: left; padding: 3px 8px; border-bottom: 1px solid var(--border); }
-.mu-audio-diag { width: 100%; font-family: ui-monospace, Consolas, monospace; font-size: var(--font-sm); background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 4px; }
+.mu-audio-diag { width: 100%; font-family: var(--font-family-counter); font-size: var(--font-sm); background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 4px; }
 .mu-note { color: var(--muted); margin: 0; }
 .mu-block { margin-top: 16px; padding: 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); }
 .mu-block h2 { font-size: 1em; margin: 0 0 8px; }
 .mu-pos, .mu-meters { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; margin-bottom: 8px; }
-.mu-pos output { font-variant-numeric: tabular-nums; font-family: ui-monospace, Consolas, monospace; padding: 2px 8px; border: 1px solid var(--border); border-radius: 4px; }
+.mu-pos output { font-variant-numeric: tabular-nums; font-family: var(--font-family-counter); padding: 2px 8px; border: 1px solid var(--border); border-radius: 4px; }
 .mu-meters label { display: grid; grid-template-columns: 3.5em 160px; align-items: center; gap: 6px; color: var(--muted); }
 .mu-canvas { display: block; width: 100%; height: 100%; }
 .mu-arrange { display: grid; grid-template-columns: 220px 1fr; border: 1px solid var(--border); border-radius: 4px; overflow: hidden; }
