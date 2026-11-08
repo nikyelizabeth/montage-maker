@@ -38,7 +38,17 @@ function timecode(t: number, fps: number): string {
   return `${hh ? `${hh}:${p(mm)}` : mm}:${p(ss)}.${p(f)}`
 }
 
-const typing = (el: EventTarget | null): boolean => {
+/** hh:mm:ss:ff for the Mirage counter (board: TIMECODE 01:02:58:07). */
+export function counterTimecode(t: number, fps: number): string {
+  const frames = Math.floor(Math.max(0, t) * fps + 1e-6)
+  const rate = Math.max(1, Math.round(fps))
+  const f = frames % rate
+  const s = Math.floor(frames / rate)
+  const p = (n: number): string => String(n).padStart(2, '0')
+  return `${p(Math.floor(s / 3600))}:${p(Math.floor((s % 3600) / 60))}:${p(s % 60)}:${p(f)}`
+}
+
+const typing =(el: EventTarget | null): boolean => {
   const e = el as HTMLElement | null
   return !!e && (e.tagName === 'INPUT' || e.tagName === 'TEXTAREA' || e.tagName === 'SELECT' || e.isContentEditable)
 }
@@ -419,8 +429,10 @@ export function PreviewPlayer({ project, projectKey, focus, onFocus, onPanelSett
           onKeyUp={() => setScrub(null)}
           onBlur={() => setScrub(null)}
         />
-        <span className="timecode" aria-live="off">
-          {timecode(time, fps)} / {timecode(duration, fps)}
+        <span className="timecode" aria-live="off" aria-label={`Timecode ${timecode(time, fps)} of ${timecode(duration, fps)}`}>
+          <span className="counter-label" aria-hidden="true">TIMECODE</span>
+          <span className="counter-value" aria-hidden="true">{counterTimecode(time, fps)}</span>
+          <span className="counter-total" aria-hidden="true">/ {timecode(duration, fps)}</span>
         </span>
         <select
           aria-label="Preview quality"

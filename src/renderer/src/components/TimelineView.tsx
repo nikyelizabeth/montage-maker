@@ -3479,6 +3479,14 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
           label="Timeline view"
           items={
             [
+              ...(['compact', 'normal', 'large'] as const).map((d, i) => ({
+                id: `height-${d}`,
+                label: ['S', 'M', 'L'][i],
+                group: 'height',
+                pressed: density === d && rowStep === 0,
+                hint: `${['Small', 'Medium', 'Large'][i]} track height (same as Rows → Density ${d})`,
+                run: () => (setDensity(d), setRowStep(0))
+              })),
               ...(editable
                 ? [{ id: 'snap', label: 'Snap', group: 'snapping', pressed: snap, hint: 'snap trims to the playhead, clip edges and scene edges (hold Alt to bypass)', run: () => setSnap((v) => !v) }]
                 : []),
