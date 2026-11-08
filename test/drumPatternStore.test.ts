@@ -226,6 +226,26 @@ test('DAW-D14c moveMidiClip: start moves, notes and drum link kept, pattern unto
   assert.equal(applyMusicCommand(s, { op: 'moveMidiClip', id: 'nope', startTick: 0 }).ok, false)
 })
 
+test('DAW-D14d duplicateMidiClip: copy equals source except id/start/track, source and pattern untouched, refusals, label', () => {
+  let s = drumSetup()
+  s = run(s, { op: 'drumPatternToMidiClip', patternId: 'beat-1', trackId: 'drums', clipId: 'a', startTick: 0, cycle: 1, repeat: 2 })
+  s = run(s, { op: 'addDrumTrack', id: 'drums2', name: 'Drums 2' })
+  const clips = (r: unknown) => (r as { midi: { clips: Array<Record<string, unknown>> } }).midi.clips
+  const d = run(s, { op: 'duplicateMidiClip', id: 'a', newId: 'b', startTick: 1920, trackId: 'drums2' })
+  assert.equal(clips(d).length, 2)
+  assert.deepEqual(clips(d).find((c) => c.id === 'a'), clips(s)[0])
+  const copy = clips(d).find((c) => c.id === 'b')!
+  assert.deepEqual({ ...copy, id: 'a', startTick: 0, trackId: 'drums' }, clips(s)[0])
+  assert.equal(copy.startTick, 1920)
+  assert.equal(copy.trackId, 'drums2')
+  assert.equal(JSON.stringify((d as { drumPatterns: unknown }).drumPatterns), JSON.stringify(s.drumPatterns))
+  assert.equal(commandLabel({ op: 'duplicateMidiClip', id: 'a', newId: 'b', startTick: 1 }), 'Duplicate MIDI clip')
+  assert.equal(applyMusicCommand(s, { op: 'duplicateMidiClip', id: 'a', newId: 'a', startTick: 0 }).ok, false)
+  const t = run(s, { op: 'addMidiTrack', id: 'keys', name: 'Keys' })
+  assert.equal(applyMusicCommand(t, { op: 'duplicateMidiClip', id: 'a', newId: 'b', startTick: 0, trackId: 'keys' }).ok, false)
+  assert.equal(applyMusicCommand(s, { op: 'duplicateMidiClip', id: 'a', newId: 'b', startTick: 2 ** 40 }).ok, false)
+})
+
 test('a stored drum pattern that breaks the rules makes the section fail validation (kept, not repaired)', () => {
   const s = JSON.parse(JSON.stringify(run(undefined, { op: 'addDrumPattern', id: 'beat-1', length: 4, stepTicks: 120 }))) as Record<string, any>
   s.drumPatterns.push({ ...s.drumPatterns[0], id: 'beat-1' })

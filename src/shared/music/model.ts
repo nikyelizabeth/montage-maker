@@ -592,6 +592,8 @@ export type MusicCommand =
   | { op: 'consolidateDrumClips'; trackId: string }
   /** DAW-D14c: moves a MIDI clip on the tick grid (optionally to another track of a compatible kind). Notes and drum link fields are kept; the source pattern is not touched. */
   | { op: 'moveMidiClip'; id: string; startTick: number; trackId?: string }
+  /** DAW-D14d: copies a MIDI clip (notes and drum link fields) under a new id at a tick, optionally on another compatible track. */
+  | { op: 'duplicateMidiClip'; id: string; newId: string; startTick: number; trackId?: string }
   /** DAW-C6: several commands as one user action (one undo step). Applied in order; any refusal refuses the whole batch. Batches do not nest. */
   | { op: 'batch'; label: string; commands: MusicCommand[] }
 
@@ -649,6 +651,7 @@ const COMMAND_LABELS: Record<Exclude<MusicCommand['op'], 'setInstrument' | 'setI
   midiClipToDrumPattern: 'Read MIDI clip into drum pattern',
   consolidateDrumClips: 'Consolidate drum clips',
   moveMidiClip: 'Move MIDI clip',
+  duplicateMidiClip: 'Duplicate MIDI clip',
 }
 
 /** DAW-D12b cp1: the undo name of a step edit (keyboard names: Space toggles, R ratchet, P probability, Shift+arrows velocity). */
@@ -791,6 +794,18 @@ function run(s: MusicSection, cmd: MusicCommand): MusicSection | Refusal {
       if (clip.drumPatternId === undefined && target.type !== 'midi') return no('a MIDI clip can only sit on a MIDI track')
       if (!Number.isSafeInteger(cmd.startTick) || cmd.startTick < 0 || cmd.startTick + clip.lengthTicks > MAX_TICKS) return no('the clip would end past the project limit')
       try { return { ...s, midi: applyMidiCommand(s.midi, { op: 'putClip', clip: { ...clip, trackId: target.id, startTick: cmd.startTick } }) } }
+      catch (e) { return no((e as Error).message) }
+    }
+    case 'duplicateMidiClip': {
+      const clip = s.midi?.clips.find((c) => c.id === cmd.id)
+      if (!clip) return no('no such MIDI clip')
+      if (s.midi?.clips.some((c) => c.id === cmd.newId)) return no('a MIDI clip with this id exists')
+      const target = findTrack(s, cmd.trackId ?? clip.trackId)
+      if (!target) return no('no such track')
+      if (clip.drumPatternId !== undefined && target.type !== 'drum') return no('a drum clip can only sit on a drum track')
+      if (clip.drumPatternId === undefined && target.type !== 'midi') return no('a MIDI clip can only sit on a MIDI track')
+      if (!Number.isSafeInteger(cmd.startTick) || cmd.startTick < 0 || cmd.startTick + clip.lengthTicks > MAX_TICKS) return no('the clip would end past the project limit')
+      try { return { ...s, midi: applyMidiCommand(s.midi, { op: 'putClip', clip: { ...clip, id: cmd.newId, trackId: target.id, startTick: cmd.startTick } }) } }
       catch (e) { return no((e as Error).message) }
     }
     case 'addDrumPattern':

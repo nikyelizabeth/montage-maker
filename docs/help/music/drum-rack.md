@@ -28,7 +28,7 @@ A pattern has up to 64 steps and 32 rows; a project has up to 32 patterns. Ratch
 
 ## Moving a clip in the arrangement
 
-A converted drum clip (and any MIDI clip) can be dragged left or right on its track in the arrangement. It snaps to the grid, keeps its notes and its link to the pattern, and one drag is one Undo step named **Move MIDI clip**. The position is stored in ticks, so changing the tempo does not shift it against the bars. The clip stays on its own track; dragging to another track and Alt-drag duplicate are not available yet. A move that would end past the project length is refused with a message.
+A converted drum clip (and any MIDI clip) can be dragged left or right on its track in the arrangement. It snaps to the grid, keeps its notes and its link to the pattern, and one drag is one Undo step named **Move MIDI clip**. The position is stored in ticks, so changing the tempo does not shift it against the bars. Drag up or down to put the clip on another track of the same kind: a drum clip only lands on a drum track, a plain MIDI clip only on a MIDI track, and any other lane refuses the move with a message and the clip stays. Hold **Alt** while dragging to leave the original and drop a copy (notes and pattern link included; the pattern itself is not changed); that is one Undo step named **Duplicate MIDI clip**. A move that would end past the project length is refused with a message.
 
 ## Not available yet
 

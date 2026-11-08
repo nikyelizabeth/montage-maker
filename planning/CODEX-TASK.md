@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-08 by Claude)
-Last commit: cp2/3 commit after f1deaead 1.6.9 DAW: DAW-D14c cp1 moveMidiClip
-Done: cp1, cp2, cp3 (horizontal move; full npm test 2930 pass, build ok, harness 0->3840)
-Next action: none; follow-up queue/3451z-DAW-D14d (cross-track drag, Alt-drag duplicate).
+Last commit: see git log (DAW-D14d)
+Done: cp1, cp2, cp3
+Next action: none, task done
 Failing: none
 Files in progress (uncommitted): none
 
@@ -9,22 +9,22 @@ Files in progress (uncommitted): none
 
 Status: done
 Model: sonnet
-Id: DAW-D14c
+Id: DAW-D14d
 Release: 1.6.9 DAW MIDI and instruments
 Lane: A
-Size: medium
-Depends: DAW-D14b (committed)
-Owns: src/renderer/src/components/music/Arrangement.tsx, src/shared/music/model.ts, src/shared/music/midi.ts, test/drumPatternStore.test.ts, planning/reports/DAW-D14c.md
+Size: small
+Depends: DAW-D14c (committed)
+Owns: src/renderer/src/components/music/Arrangement.tsx, src/shared/music/model.ts, test/drumPatternStore.test.ts, docs/help/music/drum-rack.md, planning/reports/DAW-D14d.md
 Must-not-touch: src/main, audio service/native code, video timeline, stable data paths, watcher/release scripts
 
 # Goal
-D14b cp4 was not done: `moveClip`/`duplicateClip` act on audio clips (samples); drum pattern MIDI clips (`midi.clips`, ticks) are not draggable in the arrangement. Read docs/MAP.md and the music README first; Arrangement.tsx is large, Grep then read 80-150 lines only.
+D14c moved MIDI clips horizontally only. Add vertical move to another compatible track and Alt-drag duplicate. Grep Arrangement.tsx (onMidiDown/onMidiMove/onMidiUp), read 80-150 lines only.
 
 ## Checkpoints
-1. Pure command `moveMidiClip` (id, startTick, optional trackId on a drum/midi track) in model.ts using `applyMidiCommand` putClip; keeps notes and the `drumPatternId/drumCycle/drumRepeat` link; refuses overlap past MAX_TICKS or a non-drum target for a drum clip. Done when a test shows the link and notes are unchanged, the source pattern is unchanged, label "Move MIDI clip".
-2. Arrangement: draw MIDI clips on their track and drag them on the tick grid (snap to step/beat), one undo step per drag, through the shared registries/tokens. Done when one harness check drags a clip and the new start is reported; record platform limits.
-3. Final: typecheck, drum tests, full npm test and build once; help page drum-rack.md; report; log line.
+1. Pure command `duplicateMidiClip` (id, newId, startTick, optional trackId): copies notes and drum link fields (drumPatternId/drumCycle/drumRepeat) with the new id; refuses an existing id, wrong track kind, range past MAX_TICKS; label "Duplicate MIDI clip". Done when a test shows the copy equals the source except id/start/track and the source pattern is unchanged.
+2. Arrangement: vertical drag uses `laneAtHeights` to pick the target track (moveMidiClip with trackId); Alt-drag runs duplicateMidiClip. One undo step per drag. Done when one harness check (copy planning/app/checks/codex-drum-clip-drag.mjs) shows a changed track and a duplicate.
+3. Final: typecheck, drum tests, full npm test and build once; update drum-rack.md ("Moving a clip" section); report; log line.
 
 ## Manager decisions
-- Drag is tick-based and tempo independent (as in D14). Duplicate (Alt-drag) copies the link fields with a new clip id.
+- Drag stays tick-based and tempo independent. A drum clip may only land on a drum track, a plain MIDI clip only on a MIDI track (already enforced by moveMidiClip).
 - No source pattern mutation on move or duplicate.
