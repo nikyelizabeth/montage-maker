@@ -774,11 +774,6 @@ export function BrowserView(): React.JSX.Element {
       </div>
       {tabMenu && <ContextMenu {...tabMenu} onClose={() => setTabMenu(null)} />}
       <div className="browser-bar">
-        {isPrivate && (
-          <span data-testid="browser-private-badge" title="Private Browsing: nothing from this window is kept. Closing it wipes its cookies and site data.">
-            <Badge tone="accent">Private</Badge>
-          </span>
-        )}
         <Toolbar
           label="Page navigation"
           items={[
@@ -810,6 +805,15 @@ export function BrowserView(): React.JSX.Element {
             aria-label="Address"
             spellCheck={false}
           />
+          {isPrivate && (
+            <span
+              className="browser-address-badge"
+              data-testid="browser-private-badge"
+              title="Private Browsing: nothing from this window is kept. Closing it wipes its cookies and site data."
+            >
+              <Badge tone="accent">Private Browsing</Badge>
+            </span>
+          )}
         </form>
         <Toolbar
           label="Browser tools"

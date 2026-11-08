@@ -7264,8 +7264,22 @@ html[data-chrome='integrated'] .view-head :is(button, input, select, a) {
   min-width: 160px;
   display: flex;
 }
+.browser-address {
+  position: relative;
+}
 .browser-address input {
   flex: 1;
+}
+/* Concept board BrowserV3: the Private Browsing badge sits inside the address bar, right side */
+.browser-address-badge {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+.browser-address:has(.browser-address-badge) input {
+  padding-right: 150px;
 }
 .browser-bar button.active {
   border-color: var(--accent);
