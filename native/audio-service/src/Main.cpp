@@ -88,7 +88,7 @@ int requiredVersion (const juce::String& t)
     if (t.startsWith ("midiOutput") || t == "midiClock") return 6;
     if (t == "midiBatch" || t == "midiStatus" || t == "midiTestRead" || t == "midiDevices" || t == "midiCancel") return 6;
     if (t == "midiInputSelect" || t == "midiInputState" || t == "midiInputPull" || t == "midiInputInject" || t == "midiInputCapture" || t == "midiInputDisconnect") return 6;
-    static const char* v5[] = { "recConfigure", "recTrack", "recStart", "recStop", "recStatus", "setNullInput", "recSinkRead", "recPull", "setInsert" };
+    static const char* v5[] = { "recConfigure", "recTrack", "recStart", "recStop", "recStatus", "setNullInput", "recSinkRead", "recPull", "setInsert", "tunerTap", "tunerRead" };
     for (auto* n : v5)
         if (t == n) return 5;
     static const char* v4[] = { "renderPull", "renderCancel", "captureStart", "captureRead" };
@@ -470,6 +470,8 @@ const char* fieldsFor (const juce::String& t)
     if (t == "setNullInput") return "channels";
     if (t == "recSinkRead") return "track";
     if (t == "recPull") return "track,frames";
+    if (t == "tunerTap") return "on";
+    if (t == "tunerRead") return "frames";
     if (t == "recStart") return "origin,punchIn,punchOut,loopStart,loopEnd";
     if (t == "recStop" || t == "recStatus") return "";
     if (t == "getLatency" || t == "getTransportState" || t == "getSecurity") return "";
@@ -895,6 +897,17 @@ bool validateEngineRequest (juce::DynamicObject* obj, const juce::String& t, Req
     if (t == "recSinkRead")
     {
         if (! intIn (obj->getProperty ("track"), 0, mmrec::kMaxRecTracks - 1, out.recTrack)) { error = "bad recording track"; return false; }
+        return true;
+    }
+    if (t == "tunerTap")
+    {
+        if (! obj->getProperty ("on").isBool()) { error = "bad tuner flag"; return false; }
+        out.armed = (bool) obj->getProperty ("on");
+        return true;
+    }
+    if (t == "tunerRead")
+    {
+        if (! intIn (obj->getProperty ("frames"), 1, 4096, out.frames)) { error = "frames out of range"; return false; }
         return true;
     }
     if (t == "recPull")
@@ -1449,6 +1462,53 @@ public:
         return o;
     }
 
+    // MU-7b tuner tap: the callback copies device input channel 0 into a fixed ring while the tap is on (atomic stores only, no allocation,
+    // lock or IPC); the control thread reads the newest frames. Analysis only: nothing is monitored (never mixed into the output) or stored.
+    static constexpr size_t kTapRing = 8192;
+    std::array<std::atomic<float>, kTapRing> tapRing {};
+    std::atomic<uint64_t> tapW { 0 };
+    std::atomic<bool> tapOn { false };
+    uint64_t tapBase = 0;
+
+    void tunerTap (bool on)
+    {
+        if (on == tapOn.load()) return;
+        tapBase = tapW.load (std::memory_order_acquire); // frames before this belong to an earlier session
+        tapOn.store (on, std::memory_order_release);
+    }
+
+    void tapWrite (const float* ch0, int n) noexcept
+    {
+        const uint64_t w = tapW.load (std::memory_order_relaxed);
+        for (int i = 0; i < n; ++i) tapRing[(size_t) ((w + (uint64_t) i) & (kTapRing - 1))].store (ch0 != nullptr ? ch0[i] : 0.0f, std::memory_order_relaxed);
+        tapW.store (w + (uint64_t) n, std::memory_order_release);
+    }
+
+    juce::var tunerRead (int maxFrames)
+    {
+        auto o = makeObject();
+        std::vector<float> v;
+        uint64_t w1 = 0;
+        const bool on = tapOn.load (std::memory_order_acquire);
+        for (int attempt = 0; on && attempt < 3; ++attempt)
+        {
+            w1 = tapW.load (std::memory_order_acquire);
+            const uint64_t sinceOn = w1 > tapBase ? w1 - tapBase : 0;
+            const size_t take = (size_t) std::min<uint64_t> ({ sinceOn, (uint64_t) maxFrames, (uint64_t) (kTapRing / 2) });
+            v.assign (take, 0.0f);
+            for (size_t i = 0; i < take; ++i) v[i] = tapRing[(size_t) ((w1 - take + i) & (kTapRing - 1))].load (std::memory_order_relaxed);
+            const uint64_t w2 = tapW.load (std::memory_order_acquire);
+            if (w2 - (w1 - take) <= kTapRing) break; // the writer did not lap the part we copied
+            v.clear();
+        }
+        put (o, "on", on);
+        put (o, "sampleRate", sr);
+        put (o, "frames", (juce::int64) v.size());
+        put (o, "position", (juce::int64) w1);
+        put (o, "data", juce::Base64::toBase64 (v.data(), v.size() * 4)); // little-endian float32 on every supported host
+        return o;
+    }
+
     // Test hook: what the memory sink holds for one track (frames, FNV-1a over the float bits, peak).
     juce::var recSinkRead (int ti)
     {
@@ -1878,6 +1938,7 @@ public:
             if (in[c] != nullptr)
                 for (int i = 0; i < n; ++i) ip = std::max (ip, std::abs (in[c][i]));
         if (ip > inPeak.load()) inPeak = ip;
+        if (tapOn.load (std::memory_order_relaxed)) tapWrite (nIn > 0 ? in[0] : nullptr, n);
 
         // 1. the engine's mix (graph, transport), stereo; chunked so the fixed buffers always suffice
         // 2. the device test tone is added on top (it is a device test, not part of the graph)
@@ -2880,6 +2941,13 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
         }
         else if (req.type == "recPull")
             reply = replyOk (req.id, engine.recPull ((int) req.recTrack, req.frames));
+        else if (req.type == "tunerTap")
+        {
+            engine.tunerTap (req.armed);
+            reply = replyOk (req.id, makeObject());
+        }
+        else if (req.type == "tunerRead")
+            reply = replyOk (req.id, engine.tunerRead (req.frames));
         else if (req.type == "recSinkRead")
         {
             if (! engine.testHooks) reply = replyError (req.id, "test hooks are off");

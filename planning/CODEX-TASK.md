@@ -1,7 +1,8 @@
 ﻿## STATE (updated 2026-11-07 by claude)
 Last commit: see git log (MU-7b cp2 count-in; before it 329f0743 cp1 TS graph format)
 Done: MU-7b cp1 (native click source + TS graph format). cp2: count-in in recording. Native transport locate and click samples may reach -2^27 (kMaxCountIn, RtEngine.h; Main.cpp parse), TS MAX_COUNT_IN_SAMPLES (audioGraph.ts) used by audioProtocol.ts (locate, samplePosition/startPosition in transport and rec status) and audioRecording.ts windowProblem (negative playFrom allowed only with a punch-in). Proof: audioRecordingNative 15/15 (new count-in case: playFrom -4000, take timelinePos 0, count-in not recorded), mm-rt-test ALL PASSED, typecheck clean, metronomeTuner/recordingStartStop/punch/audioGraph pass. Not yet wired: renderer calls planRecording with countInBeats and feeds countInClicks into the graph (comes with cp4 UI).
-Next action: cp3 tuner tap: native input level/pitch block from the service to main (monitoring off), detectPitch on it.
+cp3 (done, commit follows this STATE): native tuner tap (tunerTap on/off, tunerRead frames; lock-free 8192-frame ring of input channel 0 written by the callback only while on, never mixed into the output or stored; protocol v5 requests, MAX_TUNER_READ_FRAMES 4096) and src/main/audioTuner.ts (TunerTap start/stop/read: decode + detectPitch). Proof: test:native 68/68 incl. new tap test (bit exact, only frames since switch-on, ring wrap), audioTuner.test.ts 3/3 (A4 within 3 cents, E2 +20 cents, silence null), typecheck clean. Not yet wired: IPC/renderer polling of TunerTap (cp4 UI).
+Next action: cp4 UI: Tuner and Metronome panels (musicStudio gate, registries/Ctrl K, shortcuts, IPC for TunerTap, planRecording count-in wiring), harness check with screenshots, help page, inventory row.
 Failing: none
 Files in progress (uncommitted): none of mine (pre-existing dirty planning files and Testing/ left untouched)
 

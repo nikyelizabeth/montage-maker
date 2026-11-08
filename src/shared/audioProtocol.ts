@@ -23,6 +23,8 @@ export const PROTOCOL_VERSION = 7
 export const MAX_RENDER_PULL_FRAMES = 4096
 /** Largest `recPull` request; the service also limits a reply to about 45 KB of samples so the JSON frame stays under 64 KiB. */
 export const MAX_REC_PULL_FRAMES = 4096
+/** Largest `tunerRead` (the service ring holds 8192 frames and returns at most half of it). */
+export const MAX_TUNER_READ_FRAMES = 4096
 export const MIN_PROTOCOL_VERSION = 1
 export const MAX_JSON_BYTES = 64 * 1024
 export const MAX_BINARY_BYTES = 4 * 1024 * 1024
@@ -133,6 +135,12 @@ export type AudioRequest =
    * frame index of the first returned frame, so main can check the stream is gapless. The service never writes the audio anywhere.
    */
   | { type: 'recPull'; id: number; track: number; frames: number }
+  /**
+   * MU-7b tuner tap. `on` copies device input channel 0 into a bounded ring in the service (analysis only: never monitored,
+   * never stored). `tunerRead` replies `{on, sampleRate, frames, position, data (base64 float32 LE mono)}` with the newest frames.
+   */
+  | { type: 'tunerTap'; id: number; on: boolean }
+  | { type: 'tunerRead'; id: number; frames: number }
 
 export type RecMonitor = 'off' | 'software'
 export const REC_MONITORS: readonly RecMonitor[] = ['off', 'software']
@@ -264,7 +272,7 @@ export function validWireVoice(v: unknown): v is WireVoice {
 export const MAX_OFFLINE_SCORE = 4096
 const V6_TYPES = new Set(['midiBatch', 'midiStatus', 'midiTestRead', 'midiDevices', 'midiCancel', 'midiInputSelect', 'midiInputState', 'midiInputPull', 'midiInputInject', 'midiInputCapture', 'midiInputDisconnect'])
 for (const type of ['midiOutputSelect', 'midiOutputState', 'midiOutputTestRead', 'midiOutputTestHold', 'midiOutputDisconnect', 'midiClock']) V6_TYPES.add(type)
-const V5_TYPES = new Set(['recConfigure', 'recTrack', 'recStart', 'recStop', 'recStatus', 'setNullInput', 'recSinkRead', 'recPull', 'setInsert'])
+const V5_TYPES = new Set(['recConfigure', 'recTrack', 'recStart', 'recStop', 'recStatus', 'setNullInput', 'recSinkRead', 'recPull', 'setInsert', 'tunerTap', 'tunerRead'])
 const V4_TYPES = new Set(['renderPull', 'renderCancel', 'captureStart', 'captureRead'])
 const V3_TYPES = new Set(['loadClip', 'endClip', 'unloadClip', 'dropClipRange'])
 /** Handles are u32 >= 1; a clip holds at most 2^32-1 frames (the chunk offset is a u32). */
@@ -414,7 +422,9 @@ const REQUEST_FIELDS: Record<string, readonly string[]> = {
   instrumentStatus: [],
   setNullInput: ['channels'],
   recSinkRead: ['track'],
-  recPull: ['track', 'frames']
+  recPull: ['track', 'frames'],
+  tunerTap: ['on'],
+  tunerRead: ['frames']
 }
 const EVENT_NAMES = new Set(['state', 'meters', 'deviceState', 'engineStats', 'transportState', 'deviceLost', 'deviceRestored', 'clipAck', 'recStatus'])
 export const MAX_OFFLINE_EVENTS = 256
@@ -541,6 +551,10 @@ function validateEngineRequest(m: Record<string, unknown>): { ok: false; error: 
     case 'recPull':
       if (!whole(m['track'], 0, MAX_REC_TRACKS - 1)) return bad('bad recording track')
       return whole(m['frames'], 1, MAX_REC_PULL_FRAMES) ? null : bad('frames out of range')
+    case 'tunerTap':
+      return typeof m['on'] === 'boolean' ? null : bad('bad tuner flag')
+    case 'tunerRead':
+      return whole(m['frames'], 1, MAX_TUNER_READ_FRAMES) ? null : bad('frames out of range')
     case 'loadClip':
       if (!whole(m['handle'], 1, MAX_CLIP_HANDLE)) return bad('bad clip handle')
       if (!SAMPLE_RATES.includes(m['sampleRate'] as never)) return bad('unsupported sample rate')
