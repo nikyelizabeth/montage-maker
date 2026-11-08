@@ -17,7 +17,7 @@ import * as projectStore from '../../store/project'
 import { getHeights, putHeights, useTrackHeights } from '../../store/trackHeights'
 import { RULER_H, TRACK_BAND_W, trackSlotVar } from '../../../../shared/timelineVisuals'
 import { OverviewStrip } from '../OverviewStrip'
-import { Playhead as PlayheadMark, usePlayheadScrub, type PlayheadScrub } from '../../ui'
+import { Playhead as PlayheadMark, usePlayheadScrub, LoopRange, HoverLine, TrimHandle, trimBubbleText, type PlayheadScrub } from '../../ui'
 import { OPEN_LOWER_EVENT } from '../../store/lowerPanel'
 import { heightOf, isCompact, laneAtHeights, nextPreset, PRESETS, pruneHeights, setAllPreset, setTrackHeight, setTrackPreset, zoomHeights, type HeightPreset, type TrackHeights } from '../../../../shared/music/trackHeights'
 
@@ -182,6 +182,7 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
   }
 
   const rulerRef = useRef<HTMLDivElement>(null)
+  const [hoverPx, setHoverPx] = useState<number | null>(null)
   const bpm = section.tempoMap?.[0]?.bpm ?? 120
   const scrub = usePlayheadScrub({
     trackRef: rulerRef,
@@ -204,6 +205,7 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
     loopDrag.current = { anchor: snap(xToSample(e.clientX)) }
   }
   const onRulerMove = (e: React.PointerEvent<HTMLDivElement>): void => {
+    setHoverPx(Math.max(0, e.clientX - e.currentTarget.getBoundingClientRect().left))
     const d = loopDrag.current
     if (!d) return
     const at = snap(xToSample(e.clientX))
@@ -406,13 +408,13 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
             <div className="arr-head arr-head-corner" style={{ width: HEADER_W }}>
               {m ? barBeatLabel(range.start, m) : ''}
             </div>
-            <div className="arr-ruler" ref={rulerRef} data-testid="arr-ruler" role="slider" tabIndex={0} aria-label="Playhead position" aria-valuenow={0} onKeyDown={scrub.onKeyDown} onPointerDown={onRulerDown} onPointerMove={onRulerMove} onPointerUp={onRulerUp} style={{ width }}>
+            <div className="arr-ruler" ref={rulerRef} data-testid="arr-ruler" role="slider" tabIndex={0} aria-label="Playhead position" aria-valuenow={0} onKeyDown={scrub.onKeyDown} onPointerDown={onRulerDown} onPointerMove={onRulerMove} onPointerLeave={() => setHoverPx(null)} onPointerUp={onRulerUp} style={{ width }}>
               {marks.map((k) => (
                 <div key={k.sample} className={`arr-mark${k.major ? ' major' : ''}`} style={{ left: sampleToPx(k.sample, sr, pps) }}>
                   {k.label && <span>{k.label}</span>}
                 </div>
               ))}
-              {showLoop && <div className="arr-loop" data-testid="arr-loop" data-enabled={loop.enabled} style={{ left: sampleToPx(loop.start!, sr, pps), width: sampleToPx(loop.end! - loop.start!, sr, pps) }} />}
+              {showLoop && <LoopRange testId="arr-loop" enabled={loop.enabled} left={sampleToPx(loop.start!, sr, pps)} width={sampleToPx(loop.end! - loop.start!, sr, pps)} />}
             </div>
           </div>
           <div className="arr-lanes" data-testid="arrangement-lanes">
@@ -483,11 +485,24 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
                       </div>
                     )
                   })}
+                  {selected.length === 1 && (t.clips ?? []).filter((c) => c.id === selected[0]).map((c) => {
+                    const p = preview && preview.id === c.id ? preview : null
+                    if (p && p.trackIndex !== ti) return null
+                    const g = p ?? c
+                    const bubble = p && drag.current?.mode !== 'move' ? trimBubbleText(g.length / sr, c.length / sr) : undefined
+                    return (
+                      <div key={`trim-${c.id}`} style={{ pointerEvents: 'none' }}>
+                        <TrimHandle testId="arr-trim-start" side="start" left={sampleToPx(g.start, sr, pps)} dragging={!!bubble && drag.current?.mode === 'trimStart'} bubble={bubble} />
+                        <TrimHandle testId="arr-trim-end" side="end" left={sampleToPx(g.start + g.length, sr, pps)} dragging={!!bubble && drag.current?.mode === 'trimEnd'} bubble={bubble} />
+                      </div>
+                    )
+                  })}
                 </div>
               </div>
             ))}
           </div>
           {/* the playhead spans the ruler and every lane; its position is the only thing that changes at 60 Hz */}
+          {hoverPx !== null && <div style={{ position: 'absolute', top: 0, bottom: 0, left: HEADER_W, right: 0, pointerEvents: 'none' }}><HoverLine testId="arr-hover" left={hoverPx} /></div>}
           <Playhead sr={sr} pps={pps} scrub={scrub} />
         </div>
       </div>

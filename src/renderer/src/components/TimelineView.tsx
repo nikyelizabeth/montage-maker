@@ -39,6 +39,7 @@ import { getTimelineView, patchTimelineView, useTimelineView } from '../store/ti
 import { OverviewStrip } from './OverviewStrip'
 import { Playhead } from '../ui/Playhead'
 import { usePlayheadScrub } from '../ui/usePlayheadScrub'
+import { HoverLine } from '../ui/TimelineElements'
 import { TIMELINE_EMPTY } from '../../../shared/emptyStates'
 import { EmptyState } from './EmptyState'
 import { clampLabelW, clampRowStep, LABEL_W_MAX, LABEL_W_MIN, ROW_STEP_MAX, ROW_STEP_MIN, stepForHeight } from '../../../shared/timelineView'
@@ -425,6 +426,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   const pendingScroll = useRef<number | null>(null)
   const playhead = useRef(0)
   const phHost = useRef<HTMLDivElement>(null)
+  const hoverHost = useRef<HTMLDivElement>(null)
   const frame = useRef(0)
 
   const showScenes = a.scenes.length > 1
@@ -1253,6 +1255,13 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   }
 
   /** Moves the DOM playhead overlay (no React state per frame); hidden while it is outside the clip area. */
+  const placeHover = (x: number | null): void => {
+    const host = hoverHost.current
+    if (!host) return
+    const show = x !== null && x >= LABEL_W
+    host.style.display = show ? '' : 'none'
+    if (show) host.style.transform = `translateX(${Math.round(x)}px)`
+  }
   const placePlayhead = (px: number, w: number): void => {
     const host = phHost.current
     if (!host) return
@@ -2838,6 +2847,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   const onPointerMove = (e: React.PointerEvent<HTMLDivElement>): void => {
     const { x, y } = local(e)
     const d = drag.current
+    placeHover(d ? null : x)
     if (!d) return hover(x, y)
     const el = scroller.current!
     if (d.kind !== 'scrub' && (x < LABEL_W + 20 || x > el.clientWidth - 20)) el.scrollLeft += x < LABEL_W + 20 ? -12 : 12
@@ -3725,6 +3735,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
           </div>
         )}
         <canvas ref={canvas} className="tl-canvas" aria-hidden />
+        <div ref={hoverHost} className="tl-ph-host" style={{ display: 'none' }} aria-hidden><HoverLine left={0} testId="timeline-hover" /></div>
         <div ref={phHost} className="tl-ph-host" aria-hidden>
           <Playhead left={0} testId="timeline-playhead" dragging={scrub.dragging} bubble={scrub.bubble} snapTag={scrub.snapTag} onScrubStart={scrub.onScrubStart} />
         </div>
@@ -3742,7 +3753,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
           onPointerUp={onPointerUp}
           onPointerCancel={onPointerUp}
           onDoubleClick={onDoubleClick}
-          onPointerLeave={() => !drag.current && scroller.current && (scroller.current.style.cursor = 'default')}
+          onPointerLeave={() => { placeHover(null); if (!drag.current && scroller.current) scroller.current.style.cursor = 'default' }}
           onKeyDown={onKeyDown}
           onContextMenu={onContextMenu}
           onDragOver={onDragOver}
