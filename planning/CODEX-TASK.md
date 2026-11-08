@@ -1,13 +1,13 @@
 ﻿## STATE (updated 2026-11-08 by Claude)
 Last commit: see git log (UX-music-arrangement-tracks cp3)
 Done: cp1 option row folded into Tracks header; cp2 section ruler from markers (arr-sections), filled clips with title; cp3 read-only MIDI note bars (arr-midi-clip, section.midi clips via TempoMap); typecheck ok, uiReachability 4 pass
-Next action: header mini meter + FX button (only if backed), demo fixture with audio+MIDI tracks, then 1440x900 shot, recompose music.png, tick FIDELITY-GATE, full npm test + build
+Next action: follow-up queued as 3444d5a; remaining: header mini meter + FX button (only if backed), demo fixture with audio+MIDI tracks, then 1440x900 shot, recompose music.png, tick FIDELITY-GATE, full npm test + build
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
 Model: sonnet
 Id: UX-music-arrangement-tracks
 Release: 1.6.8
