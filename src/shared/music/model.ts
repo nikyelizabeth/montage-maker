@@ -584,7 +584,8 @@ export type MusicCommand =
   /** DAW-D12b cp2: adds a data-only drum track (type "drum"); its MIDI clips hold the converted patterns. */
   | { op: 'addDrumTrack'; id: string; name: string }
   /** DAW-D12b cp2: one undo step: a MIDI clip on a drum track holding one cycle of the pattern (`drumPatternEvents`, same seed). */
-  | { op: 'drumPatternToMidiClip'; patternId: string; trackId: string; clipId: string; startTick: number; cycle?: number }
+  /** DAW-D14: `repeat` (1 to DRUM_CLIP_REPEAT_MAX, default 1) holds that many consecutive cycles in the one clip. */
+  | { op: 'drumPatternToMidiClip'; patternId: string; trackId: string; clipId: string; startTick: number; cycle?: number; repeat?: number }
   /** DAW-C6: several commands as one user action (one undo step). Applied in order; any refusal refuses the whole batch. Batches do not nest. */
   | { op: 'batch'; label: string; commands: MusicCommand[] }
 
@@ -721,7 +722,7 @@ function runDrum(s: MusicSection, cmd: DrumCommand): MusicSection | Refusal {
       if (!track || track.type !== 'drum') return no('choose a drum track for the clip')
       if (s.midi?.clips.some((c) => c.id === cmd.clipId)) return no('a MIDI clip with this id exists')
       const cycle = cmd.cycle ?? 0
-      const body = drumPatternMidiNotes(target, { seed: drumPlaybackSeed(s, target.id), cycle })
+      const body = drumPatternMidiNotes(target, { seed: drumPlaybackSeed(s, target.id), cycle, repeat: cmd.repeat ?? 1 })
       if (body.notes.length === 0) return no('the pattern has no hits to convert')
       const clip = { id: cmd.clipId, trackId: cmd.trackId, startTick: cmd.startTick, lengthTicks: body.lengthTicks, notes: body.notes, events: [] }
       return { ...s, midi: applyMidiCommand(s.midi, { op: 'putClip', clip }) }

@@ -116,6 +116,31 @@ test('conversion refuses a non-drum track, an existing clip id, an empty pattern
   assert.equal(commandLabel({ op: 'drumPatternToMidiClip', patternId: 'beat-1', trackId: 'drums', clipId: 'c', startTick: 0 }), 'Convert drum pattern to MIDI clip')
 })
 
+test('DAW-D14 repeat: one clip holds N consecutive cycles, equal to the cycles in order; the pattern is not changed; tempo does not move ticks', () => {
+  let s = run(undefined, { op: 'addDrumPattern', id: 'beat-1', length: 4, stepTicks: 120 })
+  s = run(s, { op: 'addDrumRow', patternId: 'beat-1', row: { id: 'kick', name: 'Kick', pitch: 36 } })
+  s = run(s, { op: 'setDrumStep', patternId: 'beat-1', rowId: 'kick', index: 0, patch: { on: true, probability: 50 } })
+  s = run(s, { op: 'setDrumStep', patternId: 'beat-1', rowId: 'kick', index: 3, patch: { on: true } })
+  s = run(s, { op: 'addDrumTrack', id: 'drums', name: 'Drums' })
+  s.drumSeed = 'fixed'
+  const before = JSON.stringify(s.drumPatterns)
+  const pattern = validateDrumPattern((s.drumPatterns as unknown[])[0])
+  const expected: Array<[number, number, number]> = []
+  // Cycle c of the pattern starts at c * 480 ticks; the clip starts at cycle 0, so the event ticks are already clip-relative.
+  for (let c = 0; c < 3; c++) for (const e of drumPatternEvents(pattern, { seed: 'fixed|beat-1', cycle: c })) expected.push([e.tick, e.pitch, e.velocity])
+  const converted = run(s, { op: 'drumPatternToMidiClip', patternId: 'beat-1', trackId: 'drums', clipId: 'c3', startTick: 0, repeat: 3 })
+  const clip = (converted.midi as { clips: Array<{ lengthTicks: number; notes: Array<{ tick: number; pitch: number; velocity: number }> }> }).clips[0]!
+  assert.equal(clip.lengthTicks, 3 * 480)
+  assert.deepEqual(clip.notes.map((n) => [n.tick, n.pitch, n.velocity]), expected)
+  assert.equal(JSON.stringify(converted.drumPatterns), before, 'the source pattern is never changed by converting it')
+  const tempo = run(converted, { op: 'setTempo', tick: 0, bpm: 140 })
+  assert.deepEqual((tempo.midi as { clips: unknown[] }).clips, (converted.midi as { clips: unknown[] }).clips, 'a tempo change leaves the clip in ticks untouched')
+  for (const bad of [0, 17, 1.5]) {
+    const r = applyMusicCommand(s, { op: 'drumPatternToMidiClip', patternId: 'beat-1', trackId: 'drums', clipId: 'c', startTick: 0, repeat: bad })
+    assert.equal(r.ok, false, `repeat ${bad} is refused`)
+  }
+})
+
 test('a stored drum pattern that breaks the rules makes the section fail validation (kept, not repaired)', () => {
   const s = JSON.parse(JSON.stringify(run(undefined, { op: 'addDrumPattern', id: 'beat-1', length: 4, stepTicks: 120 }))) as Record<string, any>
   s.drumPatterns.push({ ...s.drumPatterns[0], id: 'beat-1' })

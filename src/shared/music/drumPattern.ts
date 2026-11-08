@@ -179,23 +179,28 @@ export function moveDrumCursor(c: DrumCursor, key: string, rows: number, length:
 /** DAW-D12b cp2: channel 10 (index 9), the General MIDI drum channel. */
 export const DRUM_MIDI_CHANNEL = 9
 
+/** DAW-D14: the most consecutive cycles one converted clip may hold (a clip is one undo step, so it stays small). */
+export const DRUM_CLIP_REPEAT_MAX = 16
+
 /**
- * The notes of one cycle as a MIDI clip body: ticks are relative to the clip start, so the first event of cycle `c` is at
- * tick 0. Built from `drumPatternEvents` only, so the clip and playback always agree for the same seed and cycle.
+ * The notes of `repeat` consecutive cycles (starting at `cycle`) as a MIDI clip body: ticks are relative to the clip start,
+ * so the first event of cycle `cycle` is at tick 0. Built from `drumPatternEvents` only, so the clip and playback always
+ * agree for the same seed and cycle. `repeat` 1 is one cycle (the D12b behaviour). Never mutates `raw`.
  */
-export function drumPatternMidiNotes(raw: DrumPattern, opts: { seed: string; cycle?: number }): { lengthTicks: number; notes: Array<{ id: string; tick: number; duration: number; channel: number; pitch: number; velocity: number }> } {
+export function drumPatternMidiNotes(raw: DrumPattern, opts: { seed: string; cycle?: number; repeat?: number }): { lengthTicks: number; notes: Array<{ id: string; tick: number; duration: number; channel: number; pitch: number; velocity: number }> } {
   const p = validateDrumPattern(raw)
   const cycle = opts.cycle ?? 0
-  const base = cycle * p.length * p.stepTicks
-  const notes = drumPatternEvents(p, { seed: opts.seed, cycle }).map((e, i) => ({
-    id: `n${i}`,
-    tick: e.tick - base,
-    duration: e.duration,
-    channel: DRUM_MIDI_CHANNEL,
-    pitch: e.pitch,
-    velocity: e.velocity,
-  }))
-  return { lengthTicks: p.length * p.stepTicks, notes }
+  const repeat = opts.repeat ?? 1
+  if (!Number.isInteger(repeat) || repeat < 1 || repeat > DRUM_CLIP_REPEAT_MAX) throw new Error(`repeat must be a whole number from 1 to ${DRUM_CLIP_REPEAT_MAX}`)
+  const cycleTicks = p.length * p.stepTicks
+  const notes: Array<{ id: string; tick: number; duration: number; channel: number; pitch: number; velocity: number }> = []
+  for (let k = 0; k < repeat; k++) {
+    const base = (cycle + k) * cycleTicks
+    for (const e of drumPatternEvents(p, { seed: opts.seed, cycle: cycle + k })) {
+      notes.push({ id: `n${notes.length}`, tick: e.tick - base + k * cycleTicks, duration: e.duration, channel: DRUM_MIDI_CHANNEL, pitch: e.pitch, velocity: e.velocity })
+    }
+  }
+  return { lengthTicks: repeat * cycleTicks, notes }
 }
 
 /** Validates a stored `drumPatterns` list: capped, unique ids, every pattern valid. Never mutates. */
