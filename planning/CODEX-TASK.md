@@ -1,43 +1,38 @@
-﻿## STATE (updated 2026-11-07 by claude)
-Last commit: (this commit) 1.6.8 UX: Music transport Mirage counter
-Done: cp1 partial (BARS|BEATS + TIME + BPM counters in TransportBar; meter bridge/loudness readout/overview strip NOT done)
-Next action: cp1 remainder (loudness readout + overview strip from real data only), then cp2 arrangement visuals in Arrangement.tsx/ArrangementLanes.tsx
-Failing: none (typecheck ok; typographyScale+uiReachability 7/7)
+﻿## STATE (updated 2026-11-07T23:50 by claude)
+Last commit: (this commit) 1.6.8 UX: timeline header M/S hover tips + shot (UX-video-timeline-tracks-b cp1)
+Done: CP1 (screenshot planning/app/shots/ux-video-timeline-headers.png, hover tips in TimelineView hover())
+Next action: CP2 clip row heights (video ~34 px, audio ~28 px); note the screenshot shows Music/Overlays/Text still as old group rows with small labels, which the manager additions want as one 150 px header row per track.
+Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
 Status: ready
 Model: sonnet
-Id: UX-fidelity-music
+Id: UX-video-timeline-tracks-b
 Release: 1.6.8
 Lane: A
 Size: large
-Depends: none
-Owns: src/renderer (Music Studio arrangement, transport, mixer visuals)
-Must-not-touch: native/ audio callback code, export pipeline behaviour, project data format (visual work; UI prefs only)
+Depends: UX-video-timeline-tracks
+Owns: Video Studio Advanced timeline presentation (src/renderer/src/components/TimelineView.tsx, OverviewStrip.tsx, AdvancedView.tsx, ui/ timeline pieces, their CSS)
+Must-not-touch: native/, export pipeline, project format, Quick (wizard) mode behaviour
 
-## Goal
-Make Music Studio match Main.png with the populated fixture: transport row with Mirage counter (bars|beats, time, start/end/length, BPM/key), meter bridge and loudness readout, overview strip, section ruler, colour-banded track headers (record, M, S, FX, dB, meter), clips tinted by track colour with real waveforms, take lanes and automation lane under Vox, docked mixer with labelled rows (Input, Effects, EQ, Dyn, Sends, Pan, Out) and tall meters/faders, lower panel tabs with the piano roll and velocity lane. Chord/lyrics/linked-video lanes only if those features exist (otherwise hidden).
+## Why
+Remainder of UX-video-timeline-tracks (CP1 done in b41bc27b: 150 px label column, sub-label, M/S).
 
-Visual target: planning/designs/concept/ (see README there; PNG + .dc.html source). Owner 2026-11-07 17:59 PT: the UI must look like the approved mockups. The manager compared the qa:ui screenshots to the mockups at 18:05 PT and the gap is large (plain Home list, empty-looking Music/Combined, old Video wizard layout). Rule: match the look exactly with the shared component library, tokens and registries; never fake data - a lane or control whose feature is not built yet is simply not shown; never remove a feature (reachability test must pass).
+## Checkpoints (each: commit, typecheck, relevant tests)
+1. Harness screenshot of CP1 headers (150 px, M/S toggles) saved under planning/app/shots; add M/S hover tips in the panel-row label hover. Done when: screenshot exists and uiReachability passes.
+2. Clip row heights: video ~34 px, audio ~28 px at default zoom (filmstrips and waveforms already drawn, commit 9cf24563). Done when: screenshot shows them.
+3. Section ruler (Intro/Road/Coast from markers/sections when present) above the time ruler. Done when: unit test for section derivation + screenshot.
+4. Shared Playhead flag/glow in the canvas; Select/Trim tool modes only if the mode exists (else MISSING). Done when: screenshot.
+5. Re-run video fidelity harness, recompose reports/fidelity/video-advanced.png, tick the Video checklist, full npm test + build.
 
-## Checkpoints
-1. Transport + counter + meter bridge.
-2. Arrangement visuals (headers, clips, waveforms, takes, automation).
-3. Docked mixer labelled rows.
-4. Lower panel piano roll look.
-5. Side-by-side: harness screenshot of the real app (populated fixture, 1440x900 or the board size, Mirage theme) next to the concept PNG in the report, with a list of every visible difference and its fix or reason. Typecheck, targeted tests, reachability test, then full npm test + build before the final commit. Report planning/reports/UX-fidelity-music.md, Status: done.
+## Manager decisions
+- Lock and FX buttons are MISSING in track headers: PanelConfig has no lock or FX flag (only gain/mute/solo/eq). Do not fake them.
+- LABEL_W_DEFAULT is now 150 (src/shared/timelineView.ts); M/S show only when label width >= 120 and row height >= 18; sub-label only when row height >= 28.
+- BAR|BEAT|TICK stays hidden (no tempo in video projects).
 
-Version (owner 18:17 PT): Music/Video/Combined targets are VERSION 2 (Main.png, VideoEditor.png, Combined.png). The *V3.png boards add only the shared top bar + status strip (3444a2); see designs/concept/README.md.
-
-Board index: planning/designs/concept/INDEX.md (which board is the target for each screen).
-
-Fidelity gate (manager 19:58 PT): follow planning/roadmap/FIDELITY-GATE.md - checklist for this screen, side-by-side PNG in planning/reports/fidelity/, every item PASS or MISSING only with "backing feature not built yet - task <id>"; manager signs off in reports/fidelity/SIGNOFF.md; up to 6 extra slices.
-
-Menu row (owner 20:01 PT): keep the File/Edit/View/Media/Tools/Window/Help row on this screen as a slim 28 px row above the top bar per designs/concept/HomeMenuV1.png.
-
-Gate additions (manager 20:20 PT, FIDELITY-GATE "Themes, sizes and dialogs"): evidence must include Light + High-contrast screenshots and 1366x768 / 2560x1440 / 3440x1440 / 150% shots; any dialog touched must match designs/concept/DialogsV1.png.
-
-## Gate note (manager 20:30 PT)
-Also must pass the Typography and Timeline elements sections of planning/roadmap/FIDELITY-GATE.md: use the bundled fonts from 3444b53 and the shared Playhead/ruler/marker components from 3444b54 (TimelineElementsV1.png). Do not draw a separate playhead.
+## Manager additions 23:12 PT (from video-advanced.png 07:07Z)
+- Timeline still shows the old tree rows (Backgrounds / Panels / Music / Overlays / Text) with ~75 px labels: the board has one row per track with 150 px headers (colour band, name, sub-label, Lock/M/S/FX), section ruler + time ruler, filmstrips and waveforms. This is the main gap left in Video â€” finish it in this task.
+- Counter: add the BAR | BEAT | TICK block next to TIMECODE when the project has music (board: "BAR (MUSIC) 031 | 2 | 120"); hide it when there is none.
+- Take the fidelity shot with the mixer drawer OPEN (it was collapsed) and recompose video-advanced.png as app-left/board-right.

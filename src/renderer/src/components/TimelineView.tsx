@@ -2853,6 +2853,13 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       tip = stretchLocked(s)
         ? 'This scene belongs to the app and keeps its length.'
         : `Drag to make this scene longer or shorter (${roll ? 'roll: the next scene gives up or takes the time' : 'ripple: later scenes, texts and overlays move; music stays'}; Alt: ${roll ? 'ripple' : 'roll'}). When it gets longer, clips cut off at its end show again, then: ${STRETCH_FILLS.find((f) => f.value === stretchFillOf(a))!.label.toLowerCase()} (right-click to change).`
+    } else if (r >= 0 && x <= LABEL_W) {
+      const cfg = project.panels[r]
+      const k = headerCtl(r).btns ? headerBtnAt(x) : -1
+      cursor = editable ? 'pointer' : 'default'
+      if (k === 0) tip = cfg?.mute ? 'Muted: click to unmute this panel’s sound (same as the Mixer).' : 'Mute this panel’s sound (same as the Mixer).'
+      else if (k === 1) tip = cfg?.solo ? 'Soloed: click to unsolo this panel.' : 'Solo this panel: only soloed panels are heard (same as the Mixer).'
+      else tip = `${panelLabel(r, cfg)}${editable ? '. Double-click to rename · right-click for the panel menu.' : ''}`
     } else if (join) {
       tip = [
         join.label,
