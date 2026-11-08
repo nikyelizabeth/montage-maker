@@ -5,6 +5,7 @@ import { CENTER_MIN, layoutTracks, trackStyle } from '../../../shared/advancedLa
 import { formatTime } from '../../../shared/timeline'
 import { runCommand } from '../store/commands'
 import { createScrollMemory } from '../scrollMemory'
+import { MixerDrawer, MixerDrawerBar } from './MixerDrawer'
 import { DetachedRail } from './DetachedRail'
 import { PopOutButton } from './PopOut'
 import { montageSections, type MontageCtx, type SectionDef } from './montageSections'
@@ -263,10 +264,6 @@ export function AdvancedView({ detached, ctx, layout, onLayout, inspector, onIns
             {regionHead(
               'bottom',
               <>
-              {/* The existing bottom mixer drawer (per-track faders and meters) via its registered command. */}
-              <Button kind="ghost" title="Show or hide the mixer drawer (per-track faders and meters)" onClick={() => void runCommand('view.mixer')}>
-                Mixer
-              </Button>
               <select
                 className="split-preset"
                 aria-label="Preview and timeline split"
@@ -286,6 +283,8 @@ export function AdvancedView({ detached, ctx, layout, onLayout, inspector, onIns
               </>
             )}
             <div className="region-body">{timeline}</div>
+            <MixerDrawerBar />
+            <MixerDrawer />
           </>
         )}
       </div>

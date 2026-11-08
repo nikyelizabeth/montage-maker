@@ -3412,6 +3412,102 @@ input.narrow {
   max-height: none;
 }
 
+/* Advanced mixer drawer (UX-video-mixer-drawer): bar under the timeline + one strip per audio track and Master. */
+.mixer-drawer-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: none;
+  padding: 4px 12px;
+  border-top: 1px solid var(--border);
+  background: var(--panel);
+}
+.mixer-drawer-toggle {
+  font-weight: 600;
+}
+.mixer-drawer {
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+  flex: none;
+  padding: 8px 12px 10px;
+  background: var(--panel);
+  overflow-x: auto;
+}
+.mixer-drawer-strip {
+  flex: 1 1 160px;
+  min-width: 160px;
+  max-width: 280px;
+  padding: 6px 10px 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel-2);
+  --tone: var(--muted);
+}
+.mixer-drawer-strip.tone-video {
+  --tone: var(--video);
+}
+.mixer-drawer-strip.tone-music {
+  --tone: var(--audio);
+}
+.mixer-drawer-strip.tone-voice {
+  --tone: var(--gif);
+}
+.mixer-drawer-strip.tone-master {
+  --tone: var(--accent-2);
+}
+.mixer-drawer-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.mixer-drawer-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--tone);
+}
+.mixer-drawer-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.mixer-drawer-db {
+  flex: none;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+}
+.mixer-drawer-fader {
+  margin: 6px 0 2px;
+  accent-color: var(--tone);
+}
+/* The strip header already names the track and shows its dB, so the slider's own label and readout are visually hidden. */
+.mixer-drawer-fader .ui-label,
+.mixer-drawer-fader .ui-slider-readout {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.mixer-drawer-fader .ui-range {
+  flex: 1;
+  width: 100%;
+}
+.mixer-drawer-nometer {
+  height: 9px;
+}
+.mixer-drawer-more {
+  align-self: center;
+  flex: none;
+}
+
 /* ---- Timeline editor ---- */
 .tl-editor {
   display: flex;
