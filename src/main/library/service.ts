@@ -199,7 +199,7 @@ export async function snapshot(): Promise<LibrarySnapshot> {
   const root = libraryDir()
   const free = await freeBytes(root).catch(() => null)
   if (!s) {
-    return { exists: false, root, mode: 'plain', strict: false, folders: [], assets: [], collections: [], smartCollections: [], references: [], recent: [], locked: [], free, stored: 0, removedCount: 0, prep: prepStatus(), protection: protectionOf(null) }
+    return { exists: false, root, rootMissing: !existsSync(root), mode: 'plain', strict: false, folders: [], assets: [], collections: [], smartCollections: [], references: [], recent: [], locked: [], free, stored: 0, removedCount: 0, prep: prepStatus(), protection: protectionOf(null) }
   }
   const view = s.view((d) => keyring.isUnlocked(d, 'area'))
   const domainOf = new Map<string, string | null>()

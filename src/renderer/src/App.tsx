@@ -1581,6 +1581,8 @@ export default function App(): React.JSX.Element {
   studioRef.current = studio
   const switchStudio = (want: WorkspaceMode): void => {
     setStudioAsk(want)
+    // A studio tab leaves whatever page is open (Library, Browser, Player, Split, Convert, Jobs, Home) for the studio's editor.
+    setView('montage')
     // Only a studio that exists is remembered and gets a layout of its own; Music/Combined without the DAW are a notice for this session.
     if (availableModes(FLAGS).includes(want)) {
       const from = parseWorkspaceMode(settings.ui.workspaceMode)

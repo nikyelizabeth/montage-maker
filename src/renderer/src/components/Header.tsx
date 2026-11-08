@@ -655,7 +655,12 @@ export function Header(p: Props): React.JSX.Element {
           ariaLabel={`Page: ${VIEW_LABELS[p.view].label}${active > 0 ? ` (${active})` : ''} ▾`}
           title="Switch page"
           className="studio-bar-title"
-          items={[...viewItems(navViews), ...(otherViews.length ? [{ separator: true, label: '' } as MenuItem, ...viewItems(otherViews)] : [])]}
+          items={[
+            { label: 'Home', checked: false, radio: true, title: VIEW_LABELS.home.title, onSelect: () => p.onView('home') } as MenuItem,
+            ...viewItems(navViews),
+            { label: 'Player', checked: false, radio: true, title: 'Play videos, sounds and pictures, no project needed', onSelect: () => void runCommand('player.open') } as MenuItem,
+            ...(otherViews.length ? [{ separator: true, label: '' } as MenuItem, ...viewItems(otherViews)] : [])
+          ]}
         />
         {/* The project name lives in the studio bar only (not in the menu row above), so no page shows it twice. */}
         {nameBlock}

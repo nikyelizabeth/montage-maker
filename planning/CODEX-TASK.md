@@ -1,27 +1,36 @@
 ﻿## STATE (updated 2026-11-08 by Claude)
-Last commit: 61f3e656 1.6.9 UX: login fits short windows without scrolling, PIN tooltip moved to label, harness fit checks
-Done: 1, 2
-Next action: none, task done (report planning/reports/UX-login-fit-and-estimate-shots.md)
+Last commit: see git log (FIX-library-page-selector-and-remember-folder)
+Done: checkpoints 1-3 in code (studio tabs set view, page selector Home/Player, library calls await settings, folder-not-found notice); npm test 2955 pass 0 fail; build ok
+Next action: none; in-app check and screenshots are in queue/3495z-FIX-library-nav-inapp-check.md
 Failing: none
-Files in progress (uncommitted): none (estimate shots commit pending)
+Files in progress (uncommitted): none
 
 # Task
 
 Status: done
-Model: haiku
-Id: UX-login-fit-and-estimate-shots
+Model: sonnet
+Id: FIX-library-page-selector-and-remember-folder
 Release: 1.6.9
 Lane: A
 Size: small
-Depends: UX-login-centering-and-pin-keypad, UX-export-estimate-visible-and-ai-button
-Owns: login/lock CSS block (styles.css .lock-screen/.login-*/.keypad), planning/app/checks/ux-estimate-ai-shots.mjs, planning/reports
-Must-not-touch: unlock logic, keypad behaviour, PIN verification, src/main
+Depends: none
+Owns: src/renderer/src/components/LibraryView.tsx, Header.tsx (library/page bars only), App.tsx (page switching wiring), src/main/index.ts (library:* settings persistence only), src/main/settings*, tests
+Must-not-touch: library catalog format, protected-area encryption, import pipeline, src/main security (dataPathsOk rule may only be fixed, never loosened for paths outside the profile without the existing consent)
 
 # Goal
-Manager review 15:35 PT:
-1. Login with PIN keypad: at 1440x2000 it is centred (PASS). At 1440x900 the column (logo + wordmark + tiles + card + keypad + "Switch user") is taller than the window: a scrollbar appears, the card touches the bottom edge and the footer is off-screen. Make it fit without scrolling at 1440x900 and 1366x768 (100 %) by compacting on short windows with height media queries: smaller logo (e.g. 56 px) and wordmark (24-26 px) and gaps when height â‰¤ 950 px, keypad keys 40 px tall (still â‰¥ 40x40 hit area) when height â‰¤ 800 px, tiles 120 px. Footer visible. Scroll only below ~700 px high. Also the PIN field's tooltip ("Your PIN (4 to 8 digits)â€¦") covers the Unlock button while focused â€” move it to `title` only on hover of the "PIN" label or drop it (the keypad explains itself).
-2. Export estimate chip: the shots only covered Music, which has no exportable project, so the chip never appeared. Extend planning/app/checks/ux-estimate-ai-shots.mjs with a Video project fixture that has media (reuse an existing fixture from planning/app/checks/lib) and shoot Video advanced and Combined at 1440x900 mirage/light/hc showing the chip before Export and the AI button. If the chip does not show with an exportable project, that is a bug: fix it in Header.tsx.
+Owner 2026-11-08 15:35 PT:
+1. "The page selector doesn't work in Library." Find the page/workspace selector shown on the Library page (studio/page tabs or dropdown in its bar) and make every entry switch pages. Root cause with file:line in the report.
+2. "The page selector should have Home, Browser, Split/Convert, Jobs etc." Make ONE page selector that is the same on every page (Home, Library, Player, Browser, Split, Convert, Jobs, Video/Music/Combined studios): it lists every top-level page the app has (Grep the page/view union in App.tsx â€” e.g. home, library, player, browser, split, convert, jobs, studios), highlights the current one, works by mouse and keyboard, and respects feature flags (Music only behind musicStudio). Use the shared Menu/segmented component; keep the File/Edit menu row.
+3. "Every time the program closes the Library detaches from its folder, so you have to reopen it every time." The library folder must be remembered across restarts per profile. Reproduce: choose a library folder (library:chooseDir saves settings.libraryDir, index.ts ~1771-1786), quit, start again â†’ it should open the same folder. Check: is libraryDir saved but dropped on load (e.g. settings merge at index.ts ~1052 `libraryDir: settings?.libraryDir` when settings is null at startup, or the dataPathsOk check at ~1449 rejecting a folder outside the profile folder and silently resetting)? Fix the root cause; if a folder is unavailable at start (unplugged drive), keep the setting and show "Library folder not found: <path> â€” Locateâ€¦ / Choose another" instead of forgetting it. Root cause with file:line in the report.
+
+Reading rule: Grep plus offset/limit; never Read styles.css or TimelineView.tsx whole.
 
 ## Checkpoints
-1. Login compact rules + shots 1366x768, 1440x900, 1440x2000 (mirage/light/hc) via planning/app/checks/ux-login-profile-chooser.mjs â€” assert no vertical scrollbar at 1440x900 and 1366x768 (document.scrollingElement.scrollHeight <= innerHeight).
-2. Estimate shots (and fix if needed). 3. `npm test`, `npm run build`, commit (`git add -f` shots), report planning/reports/UX-login-fit-and-estimate-shots.md.
+1. Bug 1 + 2 with tests (each entry navigates; same selector on every page).
+2. Bug 3 with a test that saves settings with a custom libraryDir, reloads them through the real load path and gets the same folder; in-app check: choose folder â†’ restart app (planning/hw.ps1) â†’ library shows the same folder.
+3. `npm test`, `npm run build`, shots of the selector open on Library and Home (mirage), commit, report planning/reports/FIX-library-page-selector-and-remember-folder.md.
+
+## 4. Studio tabs do nothing while Library is open (owner 15:39 PT)
+"When you select Video, Music or Combined while the Library is open, it stays in the Library." Choosing a studio tab (Video / Music / Combined) from the Library page â€” and from Player, Browser, Split, Convert, Jobs and Home â€” must leave that page and open the chosen studio (with the current project; Music only behind musicStudio). Likely the studio tabs only change the studio of the editor without switching the page/view away from 'library'. Fix in one place (the shared navigation), root cause with file:line in the report, and add a test per page: page X â†’ click Video/Music/Combined â†’ the studio is shown and the page is no longer X. Include it in the in-app check.
+
+Owner 15:40 PT: "same for Browser" â€” confirmed: on the Browser page the Video/Music/Combined tabs also stay on Browser. The Browser page has its own bar (BrowserView / its studio bar variant) â€” make sure it uses the same shared navigation; test Browser explicitly in the in-app check (open Browser â†’ click Video â†’ Video studio shown).

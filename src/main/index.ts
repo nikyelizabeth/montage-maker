@@ -971,6 +971,9 @@ function handle(channel: string, fn: Handler, allowWhenLocked = false): void {
       throw new Error('The Library is locked. Enter your PIN or password to open it.')
     }
     if (JOBS_HIDDEN.has(channel) && sectionLocked('jobs')) throw new Error('Jobs are locked. Enter your PIN or password to open them.')
+    // The Library folder lives in the settings: they must be loaded before the first library call, or it resolves to the default folder
+    // (the window can ask for the snapshot before settings:get has loaded them, so the chosen folder looked forgotten at every start).
+    if (channel.startsWith('library:')) return ensureSettings().then(() => fn(e, ...args))
     return fn(e, ...args)
   })
 }

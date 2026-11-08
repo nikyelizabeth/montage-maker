@@ -219,8 +219,13 @@ function NoLibrary({ lib }: { lib: LibrarySnapshot }): React.JSX.Element {
           }}
         >
           <div className="field">
-            <span>Library folder</span>
+            <span>{lib.rootMissing ? 'Library folder not found' : 'Library folder'}</span>
             <code className="path">{lib.root}</code>
+            {lib.rootMissing && (
+              <span className="muted small" role="status">
+                Library folder not found: {lib.root}. It is still remembered; reconnect the drive, or use Choose folder to locate it or pick another.
+              </span>
+            )}
             {lib.free != null && <span className="muted small">{formatBytes(lib.free)} free on this drive</span>}
           </div>
           <p className="muted small">Files can stay where they are (the Library just remembers them) or be copied in. Everything stays on this computer.</p>

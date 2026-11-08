@@ -23,7 +23,10 @@ const TABS: { id: string; label: string; title: string; view?: View; command?: s
   { id: 'home', label: 'Home', title: 'New and recent projects' },
   { id: 'library', label: 'Library', title: 'Media kept for reuse in any project', view: 'library' },
   { id: 'player', label: 'Player', title: 'Play videos, sounds and pictures, no project needed', command: 'player.open' },
-  { id: 'browser', label: 'Browser', title: 'Browse the web in an isolated window', view: 'browser' }
+  { id: 'browser', label: 'Browser', title: 'Browse the web in an isolated window', view: 'browser' },
+  { id: 'split', label: 'Split', title: 'Cut a video into parts', view: 'split' },
+  { id: 'convert', label: 'Convert', title: 'Convert files to another format', view: 'convert' },
+  { id: 'jobs', label: 'Jobs', title: 'Exports and other background work', view: 'jobs' }
 ]
 
 /**
