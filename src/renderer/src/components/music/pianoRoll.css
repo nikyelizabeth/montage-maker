@@ -34,3 +34,14 @@
 .midi-controller-lane line, .midi-controller-lane circle { stroke: var(--accent); fill: var(--accent); }
 .midi-controller-lane text { fill: var(--muted); font-size: var(--font-xs); pointer-events: none; }
 .midi-event-table { overflow-x: auto; }
+.osk { --osk-w: calc(100% / var(--osk-n)); display: flex; flex-direction: column; gap: 8px; padding: 8px; }
+.osk-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--text); }
+.osk-btn[aria-pressed="true"] { background: var(--accent); color: var(--on-accent, #fff); }
+.osk-held { color: var(--muted); font-size: var(--font-xs); min-inline-size: 6ch; }
+.osk-help-wrap { position: relative; margin-inline-start: auto; }
+.osk-help { position: absolute; inset-inline-end: 0; top: 100%; z-index: 5; inline-size: 260px; padding: 8px; background: var(--panel); border: 1px solid var(--border); font-size: var(--font-xs); }
+.osk-keys { position: relative; block-size: 120px; user-select: none; touch-action: none; }
+.osk-key { position: absolute; top: 0; padding: 0; border: 1px solid var(--border); font-size: var(--font-xs); cursor: pointer; }
+.osk-key.white { inline-size: var(--osk-w); block-size: 100%; background: #f4f4f4; color: #222; display: flex; align-items: flex-end; justify-content: center; }
+.osk-key.black { inline-size: calc(var(--osk-w) * 0.76); block-size: 62%; background: #1b1b1f; z-index: 2; }
+.osk-key.lit { background: var(--accent); box-shadow: 0 0 8px var(--accent); }
