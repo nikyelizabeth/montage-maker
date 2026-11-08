@@ -58,7 +58,7 @@ function useNow(): Date {
 }
 
 /** Create cards: the studio each "New" tile opens, with its accent (top border) taken from the studio tokens. */
-const KIND_COLOR: Record<WorkspaceMode, string> = { music: 'var(--accent-2)', combined: 'var(--accent)', video: 'var(--track-5)' }
+const KIND_COLOR: Record<WorkspaceMode, string> = { music: 'var(--accent-2)', combined: 'var(--mirage-violet)', video: 'var(--track-5)' }
 const CREATE_ACCENT: Record<string, WorkspaceMode> = { 'new-music': 'music', 'new-combined': 'combined', 'new-video': 'video' }
 const CREATE_CARD: Record<string, { label: string; hint: string }> = {
   'new-music': { label: 'Music', hint: 'Song, beat, mix' },
