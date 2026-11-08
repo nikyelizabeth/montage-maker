@@ -33,4 +33,21 @@ Result: partial (in progress; see checkpoint sections)
 - Verdict: no RT violations, no code change.
 - `powershell -File planning/hw.ps1 test-native` (npm run test:native): `tests 54, pass 54, fail 0, cancelled 0, skipped 0`, duration 39.6 s (includes real WASAPI device open, MIDI port input, sampler prepare/offline render, protected-media-through-service).
 
-Findings: critical/high none. Low note: library/store.ts:101 copies the unencrypted manifest as-is (names of protected areas, no keys). That matches the documented design (manifest carries key wraps only).
+## CP3 Dialog walk vs designs/concept/DialogsV1.png
+Method: board read as image; shared `Dialog` (src/renderer/src/ui/Dialog.tsx, ui.css:262-305) read; newest dialog shot planning/app/shots/b3-dialog-mirage-1280x800.png (About and updates) compared. Dialog.tsx/ui.css have no commits since those shots were taken that touch dialog look, so the shot is representative. All 41 files with dialogs use the one `Dialog` (68 uses); only 3 files use legacy `.modal` (BrowserMediaDialog, CommandSearch, Thumb). So one component change fixes every dialog.
+
+| # | Board (DialogsV1) | App now | Sev |
+|---|---|---|---|
+| D1 | Accent gradient line across the top edge of every prompt | `.ui-dialog` has a plain 1px border, no top accent line (ui.css:272-285) | high (fidelity gate) |
+| D2 | Header row: round icon badge (warn/error/info) + title + `×` close button | Title only (Dialog.tsx:84-86); no icon slot, no `×` | high |
+| D3 | Body and footer separated by a divider; footer is its own tinted strip | `.ui-dialog-actions` has no divider or background; one padded column (ui.css:301-305) | high |
+| D4 | Plain short message, "Details · copy error · open log" link row | No details-link slot; long paragraphs inline (About dialog shows ~6 lines of explanation) | high (owner rule: help text behind "?") |
+| D5 | Primary action right, danger = red filled; focus starts on safest button | Behaviour matches (Dialog.tsx:36-40, 49-57, danger never default). Danger styling is a red border plus red object line, not a red primary button | low |
+| D6 | Esc closes, Tab trapped | Matches (Dialog.tsx:43-71). Danger dialogs are not Esc-dismissible, which differs from the board's "Esc closes"; kept (safer) | note |
+| D7 | Progress dialog ("Importing 24 files", Run in background) | Not walked; no shared progress-dialog component found in this pass | not checked |
+| D8 | Splash and installer panels | Not walked (splash/NSIS installer outside the renderer Dialog) | not checked |
+| D9 | Toast "Saved ... Undo" | Not walked here (toasts are not Dialog) | not checked |
+
+Decision: D1-D4 are one shared-component change plus baseline/fidelity refresh across the app (qa:ui baselines, side-by-sides, SIGNOFF), too large to do safely inside this review. Queued as planning/queue/3445e-FIX-shared-dialog-fidelity.md (runs before QA/prep 3446/3447).
+
+Findings so far: no critical; high = D1-D4 (visual fidelity only, queued 3445e). Low note (CP1): library/store.ts:101 copies the unencrypted manifest as-is (names of protected areas, no keys). That matches the documented design (manifest carries key wraps only).

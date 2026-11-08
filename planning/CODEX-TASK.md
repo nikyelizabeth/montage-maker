@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-08 by claude)
 Last commit: see git log (REVIEW-1.6.8b CP1+CP2)
-Done: CP1 (protected writers audit), CP2 (native RT audit, test:native 54/54)
-Next action: CP3 dialog walk against designs/concept/DialogsV1.png, then CP4 qa:ui x2.
+Done: CP1 (protected writers audit), CP2 (native RT audit, test:native 54/54), CP3 (dialog walk, queued 3445e)
+Next action: CP4 qa:ui twice in the foreground, then CP5 i18n/honest-UI check.
 Failing: none
 Files in progress (uncommitted): none
 
