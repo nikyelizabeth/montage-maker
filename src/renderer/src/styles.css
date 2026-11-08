@@ -115,7 +115,7 @@
 }
 /* Accent colours, dark theme (the default theme). Purple is the base :root value. */
 /* Fixed brand gradient (LogoOptical): same in every theme, so not a theme token. */
-.brand-wordmark, .login-screen { --brand-a: #ff4f9a; --brand-b: #9b7bff; } /* design-check-allow: brand gradient */
+.brand-wordmark, .login-screen, .ai-btn { --brand-a: #ff4f9a; --brand-b: #9b7bff; } /* design-check-allow: brand gradient */
 :root[data-accent='mirage'] { --accent: #ff4f9a; --accent-2: #ff8fc0; --accent-fg: #10131a; } /* design-check-allow: theme palette definition */
 :root[data-accent='blue'] { --accent: #3b82f6; --accent-2: #7db0ff; --accent-fg: #10131a; } /* design-check-allow: theme palette definition */
 :root[data-accent='teal'] { --accent: #14b8a6; --accent-2: #5eead4; --accent-fg: #06201d; } /* design-check-allow: theme palette definition */
@@ -3118,6 +3118,33 @@ input.narrow {
 }
 .more-btn {
   padding: 4px 10px;
+}
+.studio-estimate .estimate-btn {
+  border-color: var(--border);
+  border-radius: var(--radius-md);
+}
+.ai-btn {
+  position: relative;
+  padding: 4px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background:
+    linear-gradient(var(--panel), var(--panel)) padding-box,
+    linear-gradient(90deg, var(--brand-a), var(--brand-b)) border-box;
+}
+.ai-btn-text {
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  background: linear-gradient(90deg, var(--brand-a), var(--brand-b));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.ai-btn.active,
+.ai-btn:hover {
+  background:
+    linear-gradient(var(--panel-2, var(--panel)), var(--panel-2, var(--panel))) padding-box,
+    linear-gradient(90deg, var(--brand-a), var(--brand-b)) border-box;
 }
 .toolbar-estimate {
   position: relative;

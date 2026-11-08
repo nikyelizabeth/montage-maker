@@ -415,9 +415,27 @@ export function Header(p: Props): React.JSX.Element {
           { label: 'Quick', checked: p.mode === 'quick', radio: true, onSelect: () => p.onMode('quick') } as MenuItem,
           { label: 'Advanced', checked: p.mode === 'advanced', radio: true, onSelect: () => p.onMode('advanced') } as MenuItem
         ]),
-    { label: 'Export estimate…', onSelect: p.onEstimate },
-    ...(p.assistantShown ? [{ label: 'Assistant', checked: !!p.assistantOpen, onSelect: p.onAssistant } as MenuItem] : [])
+    { label: 'Export estimate…', onSelect: p.onEstimate }
   ]
+  // The Assistant is its own "AI" button (brand gradient) wherever it is available; nothing is shown when it is not.
+  const aiButton = p.assistantShown ? (
+    <Button
+      kind="ghost"
+      className={`ai-btn${p.assistantOpen ? ' active' : ''}`}
+      data-testid="assistant-btn"
+      aria-label="AI Assistant"
+      aria-pressed={!!p.assistantOpen}
+      title="Assistant (AI)"
+      onClick={p.onAssistant}
+    >
+      <span className="ai-btn-text" aria-hidden>AI</span>
+    </Button>
+  ) : null
+  const estimateChip = (
+    <span className="studio-estimate" data-testid="studio-estimate">
+      <ToolbarEstimate project={p.project} verb="export" short={!wide} onOpen={p.onEstimate} />
+    </span>
+  )
   const studioBar = (
     <div className="studio-bar" data-testid="studio-bar">
       <span className="studio-bar-mark" aria-hidden>
@@ -434,6 +452,7 @@ export function Header(p: Props): React.JSX.Element {
           {active}
         </Button>
       )}
+      {estimateChip}
       <nav className="page-tabs" aria-label="Page">
         <Button kind="ghost" className="active" aria-current="page" title="Arrange, trim and style the montage" onClick={() => p.onView('montage')}>
           Edit
@@ -479,6 +498,7 @@ export function Header(p: Props): React.JSX.Element {
           ))}
         </div>
       )}
+      {aiButton}
       <Menu label={<Icon name="more" />} ariaLabel="More" title="More" className="more-btn" items={barMore} align="right" />
     </div>
   )
@@ -517,12 +537,13 @@ export function Header(p: Props): React.JSX.Element {
           </Button>
         ))}
       </nav>
+      {aiButton}
       <Menu
         label={<Icon name="more" />}
         ariaLabel="More"
         title="More"
         className="more-btn"
-        items={p.assistantShown ? [{ label: 'Assistant', checked: !!p.assistantOpen, onSelect: p.onAssistant } as MenuItem] : [{ label: 'Library', onSelect: () => p.onView('library') } as MenuItem]}
+        items={[{ label: 'Library', onSelect: () => p.onView('library') } as MenuItem]}
         align="right"
       />
     </div>
@@ -698,11 +719,7 @@ export function Header(p: Props): React.JSX.Element {
             Export
           </button>
         )}
-        {p.assistantShown && has('assistant') && (
-          <button className={`tutorial-btn${p.assistantOpen ? ' active' : ''}`} data-testid="assistant-btn" aria-pressed={!!p.assistantOpen} title="Ask the assistant about your project or the app" onClick={p.onAssistant}>
-            <Icon name="assistant" /> Assistant
-          </button>
-        )}
+        {has('assistant') && aiButton}
         {more.length > 0 && <Menu label={<Icon name="more" />} ariaLabel="More" title="More" className="more-btn" items={more} align="right" />}
       </div>
       )}

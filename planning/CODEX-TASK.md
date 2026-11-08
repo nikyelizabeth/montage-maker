@@ -1,46 +1,30 @@
 ﻿## STATE (updated 2026-11-08 by Claude)
-Last commit: see git log (FIX-home-add-profile-signup-guest)
-Done: checkpoints 1-4 (bug 1, bug 2, bug 3, section 4 picker restyle, in-app checks, shots, follow-up 3451va queued)
-Next action: none; task done (follow-up 3451va-REVIEW-guest-from-lock-ipc runs next)
-Failing: none in this task (assistant.test.ts/assistantChats.test.ts flaky under full-suite load, pass alone)
-Files in progress (uncommitted): none of mine
+Last commit: see git log (UX export estimate chip + AI button)
+Done: checkpoints 1, 2 (chip in bar, AI button, tests, qa:ui 1366x768@100 baselines)
+Next action: take mirage/light/hc 1440x900 shots of Video advanced, Combined, Music, Home and add the AI button to the help page.
+Failing: none known (LoginTiles lint fixed after last qa:ui run, not re-run)
+Files in progress (uncommitted): none
 
 # Task
 
-Status: done
+Status: ready
 Model: sonnet
-Id: FIX-home-add-profile-signup-guest
+Id: UX-export-estimate-visible-and-ai-button
 Release: 1.6.9
 Lane: A
-Size: medium
+Size: small
 Depends: none
-Owns: src/shared/accounts.ts, src/renderer/src/components/HomePage.tsx, LoginTiles.tsx, LockScreen.tsx, AddAccountDialog.tsx, App.tsx (addMode wiring only), src/main/index.ts (profiles:* handlers for accounts/guest only), src/preload/index.ts (matching entries), tests
-Must-not-touch: registry file format, crypto, hidden-profile handling, PIN/password verification, auto-lock, guest folder sweeping rules in src/main/guest.ts (reuse, don't change)
+Owns: src/renderer/src/components/Header.tsx (studio bars), ToolbarEstimate, BrandMark/brand tokens use, the studio-bar CSS block, tests
+Must-not-touch: export estimate calculation (main estimateExport), Assistant logic/permissions (assistantShown rule stays), src/main
 
 # Goal
-Owner 2026-11-08 14:48 PT reported three account bugs on the Home/login page:
+Owner 2026-11-08 14:53 PT:
+1. "I want the export estimate to still show up on the UI, same styling as everything else." In the advanced studio bar (Header.tsx ~386-420) the estimate (`ToolbarEstimate`) was moved into the "Â·Â·Â·" More menu as "Export estimateâ€¦". Put the live estimate back IN the bar on every studio bar that has Export (Video advanced, Combined, Music if it exports; quick mode already shows it â€” check): a compact chip right before the Export button, e.g. "â‰ˆ 1 min 20 s Â· 184 MB" (whatever ToolbarEstimate already computes, short form), styled like the other bar controls (same height/radius/border/tokens as the Quick|Advanced segmented and Search box; numbers in the mono font like the transport), status colour only for the warning states it already has (e.g. low disk = amber/red). Click opens the estimate details (p.onEstimate) as today. Keep "Export estimateâ€¦" in the menu as well. On narrow windows (<1100 px) it may collapse to the icon + time only; never disappear entirely.
+2. "Create a button/logo for Assistant instead of the 3 dots that says 'AI', same colour as the MIRAGE part of the brand name â€” same colour gradient." Replace the "Â·Â·Â·" More button at the right end of the studio bars (Header.tsx ~520-530 and the barMore menu button) with an "AI" button when the assistant is available (assistantShown): text "AI" in bold, filled/outlined with the same gradient as the MIRAGE wordmark (the brand tokens --brand-a â†’ --brand-b used by .brand-wordmark-mirage; no new hex), rounded like the other bar buttons, aria-label "Assistant", aria-pressed when the panel is open, tooltip "Assistant (AI)". Clicking toggles the Assistant panel (p.onAssistant). The remaining More items (Quick/Advanced on narrow windows, Export estimateâ€¦, Library fallback) move to a small "More" menu kept right next to it ONLY if items remain; when the assistant is not available, no AI button is shown (honest UI). Use the same AI button in the Home top bar where "Assistant" is a text button today, so it is one consistent control.
 
-1. "+ Add profile shows up when only an administrator should be able to add profiles." HomePage.tsx shows the button for every addMode except 'none' â€” including 'refused' (a non-admin profile with "Only administrators can add accounts"). Fix: show "+ Add profile" ONLY when addMode is 'manager' (administrator), 'signup' (self-signup allowed) or 'setup' (single-user legacy mode, which is the owner). Hidden for 'refused' and 'none'. Same rule wherever the button appears (Home, lock-screen chooser).
-
-2. "When I allowed other users to make profiles from the home screen it still asked for the admin password." With "Anyone can create an account from the picker" ON (AccountSettings.selfSignup), adding an ordinary account from Home must NOT ask for an administrator password â€” it goes through `profiles:selfSignup` (creates an ordinary, non-admin account). Find why it still asked:
-   - addAccountMode returns 'manager' for an administrator before checking selfSignup, and the manager path confirms with the admin password; and/or
-   - addMode is computed once at start and not refreshed after the setting changes (App.tsx ~299/687); and/or
-   - the setting is not persisted/read back.
-   Fix: when selfSignup is on, Home's "+ Add profile" opens the signup form (name â†’ Create account, no password) for everyone, with a secondary "Add as administratorâ€¦" link for administrators that keeps the password-confirmed Profile Manager path (admin rights still need the password). Refresh addMode whenever account settings change. Add tests for addAccountMode (all role/admin/selfSignup/guest combinations) and for the refresh.
-
-3. "When I enabled guest they didn't show up." AccountSettings.guest is only honoured by the old picker window (pickerPage.ts guest card). The lock-screen chooser (LoginTiles) and the Home page never show a Guest tile. Fix: when guest is enabled, show a "Guest" tile (grey G avatar, sub-label "Nothing is kept") after the profile tiles on the lock-screen chooser and on Home. Choosing it ends the current session the ordinary way and starts a guest session through the EXISTING guest launch path (pickerRole guest route / createGuestFolder) â€” modelled on profiles:switchFromLock: a new no-argument IPC (e.g. `profiles:guestFromLock`), allowed while locked, refused while work is running (same message style), nothing unlocked or revealed, picker/guest folders handled by the existing code. Add it to the IPC allowlist/locked-allowed list deliberately and add tests (refused while work runs; hidden profile / guest process gets no Guest tile; guest tile absent when the setting is off).
-
-Reading rule: Grep plus offset/limit; never Read styles.css or TimelineView.tsx whole.
+Reading rule: Grep plus offset/limit; never Read styles.css or TimelineView.tsx whole. Tokens only (design-check), no raw hex. qa:ui controls allowlist must not grow (use the shared Button/Menu).
 
 ## Checkpoints
-1. Bug 1 + tests. Bug 2 root cause written in the report with file:line, fix + tests.
-2. Bug 3 + tests; in-app check (extend planning/app/checks/ux-login-profile-chooser.mjs): guest on â†’ Guest tile visible on lock screen and Home; guest off â†’ absent; non-admin with signup off â†’ no "+ Add profile"; signup on â†’ Create account form without a password prompt.
-3. `npm run typecheck`, `npm test`, `npm run build`; shots mirage at 1440x900; commit; report planning/reports/FIX-home-add-profile-signup-guest.md.
-4. Queue `3451va-REVIEW-guest-from-lock-ipc` (senior-engineer security review of the new IPC: no args, refuses while work runs, no profile data revealed, hidden profiles untouched) so it runs right after this task.
-
-## 4. Old-style picker window at app start (owner 14:49 PT)
-"When I closed and opened the app it opened the OLD UI login with the guest profile active; when I clicked the admin profile it reopened the new UI."
-With several profiles, the app starts in the picker role, which draws `pickerHtml` (src/main/pickerPage.ts: "Who is using Montage Mirage?", old 130 px cards) â€” never restyled to Login.png. Restyle it to the same look as the new lock-screen chooser: logo + stacked MONTAGE/MIRAGE wordmark, "Choose a profile", the same tile cards (gradient initials avatar, name, sub-label), Guest tile (if enabled) and "+ Add profile" (only by the bug-1 rule), the login footer (version Â· "Profiles are encrypted on this device" Â· theme), centred vertically and horizontally at any window height, theme colours from the same tokens (copy the computed values into the page CSS; the page has no scripts).
-KEEP its security design exactly: data: page, strict CSP (no scripts, `default-src 'none'`), links handled by `parsePickerUrl`, no preload. Only HTML/CSS strings change; add tests on the generated HTML (CSP unchanged, no <script>, guest card only when enabled, focus/autofocus on the LAST-USED profile â€” never on Guest, so Guest never looks active by default).
-Also check why the owner saw Guest "active": if a guest session was left open/selected, or autofocus/hover styling made Guest look selected, fix it so the last-used real profile is the default.
-Shots: picker window mirage/light at 1440x900 and 1440x2000 next to Login.png (`npm run fidelity:compose`), `git add -f`.
+1. Estimate chip in the bar + tests (renders with a fixture estimate; click calls onEstimate; narrow layout).
+2. AI button + tests (shown only when assistantShown; toggles; aria-pressed; gradient class uses brand tokens).
+3. Shots mirage/light/hc at 1440x900 of Video advanced, Combined, Music, Home; `npm run qa:ui -- --matrix=pr --only=1366x768@100` (refresh only rows changed by this, stated cause, then `node planning/app/restore-baselines.mjs`); `npm test`, `npm run build`; commit; report planning/reports/UX-export-estimate-visible-and-ai-button.md with the shots listed.

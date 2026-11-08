@@ -25,7 +25,7 @@ interface Props {
 export function GuestTile({ onClick, busy, tabIndex, buttonRef, onFocus }: { onClick: () => void; busy?: boolean; tabIndex?: number; buttonRef?: (el: HTMLButtonElement | null) => void; onFocus?: () => void }): React.JSX.Element {
   return (
     <Button ref={buttonRef} kind="ghost" className="login-profile login-guest" data-tile="guest" tabIndex={tabIndex} disabled={busy} title="Start a temporary guest session. Nothing is kept." onFocus={onFocus} onClick={onClick}>
-      <span className="profile-avatar large gradient guest" aria-hidden="true" style={{ '--avatar-color': 'var(--text-muted, #6b7280)' } as React.CSSProperties}>
+      <span className="profile-avatar large gradient guest" aria-hidden="true" style={{ '--avatar-color': 'var(--muted)' } as React.CSSProperties}>
         G
       </span>
       <span className="login-profile-name">Guest</span>
