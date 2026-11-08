@@ -6714,6 +6714,10 @@ html[data-chrome='integrated'] .view-head :is(button, input, select, a) {
 .hub-recent-card { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; width: 100%; padding: 8px; text-align: left; background: var(--panel-2); color: var(--text); border: 1px solid var(--border); border-radius: 10px; cursor: pointer; }
 .hub-recent-card:hover { border-color: var(--accent); }
 .hub-recent-thumb { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 6px; background: var(--bg); }
+.hub-recent-item { position: relative; }
+.hub-kind-badge { font-size: var(--font-xs); color: var(--muted); border: 1px solid var(--border); border-radius: 10px; padding: 1px 8px; }
+.hub-fav { position: absolute; top: 12px; right: 12px; padding: 0 6px; line-height: 1.4; border-radius: 6px; background: var(--panel-2); color: var(--muted); border: 1px solid var(--border); cursor: pointer; }
+.hub-fav.on { color: var(--accent-2); border-color: var(--accent-2); }
 .hub-recent-name { font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* UI-7a: selection-aware Inspector (docked in the Properties region and detached). */

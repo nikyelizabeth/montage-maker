@@ -5,6 +5,8 @@ import { EmptyState } from './EmptyState'
 import { FLAGS, hubRecents, hubTiles, type HubTile } from '../../../shared/startup'
 import { STUDIO_ACCENT, type WorkspaceMode } from '../../../shared/workspaceMode'
 import { greetingFor } from '../../../shared/homeGreeting'
+import { favouritesFirst } from '../../../shared/hubFavourites'
+import { toggleHubFavourite, useHubFavourites } from '../store/hubFavourites'
 
 interface Props {
   /** Runs a command from the registry (the same handler the menu uses). */
@@ -56,7 +58,9 @@ export function HubView({ onCommand, recent, covers, onOpenRecent, continueName,
   const open = byId('open')
   const tools = tiles.filter((t) => t.group === 'tools')
   const files = hubRecents(recent, 8)
-  const shown = sort === 'name' ? [...files].sort((a, b) => stem(a).localeCompare(stem(b))) : files
+  const favs = useHubFavourites(userName)
+  const sorted = sort === 'name' ? [...files].sort((a, b) => stem(a).localeCompare(stem(b))) : files
+  const shown = favouritesFirst(sorted, favs)
   const greeting = greetingFor(now.getHours())
   const date = now.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }).toUpperCase()
   const clock = now.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hour12: false })
@@ -133,11 +137,22 @@ export function HubView({ onCommand, recent, covers, onOpenRecent, continueName,
         ) : (
           <ul className="hub-recent">
             {shown.map((f) => (
-              <li key={f}>
+              <li key={f} className="hub-recent-item">
                 <button className="hub-recent-card" data-hub="recent" title={f} onClick={() => onOpenRecent(f)}>
                   {covers[f] ? <img className="hub-recent-thumb" src={covers[f]} alt="" /> : <span className="hub-recent-thumb hub-recent-blank" aria-hidden />}
                   <span className="hub-recent-name">{stem(f)}</span>
-                  <span className="muted small">{baseName(f).split('.').pop()?.toUpperCase() ?? ''} project</span>
+                  <span className="hub-kind-badge">{baseName(f).split('.').pop()?.toUpperCase() ?? ''} project</span>
+                </button>
+                <button
+                  type="button"
+                  className={`hub-fav${favs.includes(f) ? ' on' : ''}`}
+                  data-hub="favourite"
+                  aria-pressed={favs.includes(f)}
+                  aria-label={favs.includes(f) ? `Remove ${stem(f)} from favourites` : `Add ${stem(f)} to favourites`}
+                  title={favs.includes(f) ? 'Remove from favourites' : 'Add to favourites'}
+                  onClick={() => toggleHubFavourite(userName, f)}
+                >
+                  {favs.includes(f) ? '★' : '☆'}
                 </button>
               </li>
             ))}
