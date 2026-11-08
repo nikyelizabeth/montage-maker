@@ -1,6 +1,6 @@
 # Player vs PlayerV3 (UX-player-full-studio-layout)
 
-Board: planning/designs/concept/PlayerV3.png. App shots (1440x900): `player-app.png`, `player-app-panels.png`, `player-app-light.png`, `player-app-hc.png` in this folder. No composite PNG was generated (no image tool available in this unattended session): compare the board and the shot by file.
+Board: planning/designs/concept/PlayerV3.png. App shots (1440x900): `player-app.png`, `player-app-panels.png`, `player-app-light.png`, `player-app-hc.png` in this folder. Composite: `player-vs-playerv3-side-by-side.png`.
 
 | Area | PlayerV3 | App now | Fix / reason |
 |---|---|---|---|
@@ -13,4 +13,8 @@ Board: planning/designs/concept/PlayerV3.png. App shots (1440x900): `player-app.
 | Counter block, pills | Shown | Already done earlier | - |
 | Detached window | n/a | Same grid layout; unchanged behaviour | - |
 
-Not captured: Light/High-contrast at 1366x768, 2560x1440, 3440x1440 and 150 %. The shot script reads `PLAYER_SIZE`, but this session could not set an environment variable (Bash refused the `VAR=value cmd` form). Only 1440x900 Mirage, Light and High-contrast were captured. The shot's Library import produced a single item, so the playlist in the shots shows one row.
+## UX-player-fidelity-shots evidence
+- Shots (Mirage, Light, High-contrast) at 1366x768, 2560x1440, 3440x1440 and 1920x1080@150 %: `player-<theme>-<size>.png` in this folder. Script: `planning/app/checks/ux-player-fidelity-shot.mjs` (sizes as arguments, `WxH[@dpr]`; no env prefix needed). No horizontal overflow in any of the 12 (scrollWidth == innerWidth).
+- The shot now ctrl-selects 4 library items; the queue reads "Queue · 4 items" in every shot.
+- `--player-top: 72px` is correct: the studio bar bottom measures 73 px at 100 % and at 150 %, dock top is 72 px (1 px border overlap), so no measured value was needed.
+- Side-by-side vs the board: `player-vs-playerv3-side-by-side.png` (1366x768 Mirage). Remaining differences are the ones in the table above (waveform, comments, loudness cards hidden by manager decision; playlist subtitles absent).

@@ -1,7 +1,8 @@
-// UX-fidelity-docs-browser-player cp4: Player shot (Mirage 1440x900) with a populated queue from the demo video fixture.
-// Run: powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-player-fidelity-shot.mjs   (after npm run build)
+// UX-player-fidelity-shots: Player shots (Mirage + Light + High-contrast) at several sizes/scales with a 4-item playlist.
+// Run: powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-player-fidelity-shot.mjs [WxH[@dpr] ...]   (after npm run build)
+// No arguments = 1366x768, 2560x1440, 3440x1440 and 1920x1080@1.5 (150 %). PLAYER_SIZE env is still accepted as one size.
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { startFresh, wait } from './lib/fresh.mjs'
@@ -13,37 +14,59 @@ if (gen.status !== 0) { console.log('FAIL fixture:demo', gen.stderr); process.ex
 const dir = path.join(process.cwd(), 'planning', 'reports', 'fidelity')
 mkdirSync(dir, { recursive: true })
 const clips = [1, 2, 3, 4, 5, 6].map((i) => path.join(root, 'media', `clip${i}.mp4`)).filter(existsSync)
-const app = await startFresh({ port: 9397, data: path.join(root, 'profile'), env: { MM_TEST_WINDOW_SIZE: process.env.PLAYER_SIZE || '1440x900' } })
-const sfx = process.env.PLAYER_SIZE ? `-${process.env.PLAYER_SIZE}` : ''
-try {
-  await wait(1500)
-  log('library', true, await app.makeLibrary(clips))
-  await app.open(path.join(root, 'projects', 'Demo Video.montage.json'))
-  await wait(1500)
-  // Player menu > open the launcher > Open from Library… > pick the three clips > Open in the player.
-  const clk = `const sleep = (ms) => new Promise((r) => setTimeout(r, ms)); const clk = (e) => { for (const t of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) e.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true })) };`
-  log('menu', true, await app.ev(`${clk} const m = [...document.querySelectorAll('button, [role="menuitem"]')].find((x) => x.textContent.trim() === 'Player'); if (m) clk(m); await sleep(500); return { menu: !!m, items: [...document.querySelectorAll('[role="menuitem"]')].map((x) => x.textContent.trim()).slice(0, 12) }`))
-  log('launcher', true, await app.ev(`${clk} const m = [...document.querySelectorAll('[role="menuitem"]')].find((x) => /^Open (the )?(Media )?Player/i.test(x.textContent.trim()) || /Media Player/i.test(x.textContent)); if (m) clk(m); await sleep(1000); return { clicked: !!m, text: m?.textContent.trim() ?? null }`))
-  await app.ev(`${clk} const b = document.querySelector('[data-player="open-library"]'); if (b) clk(b); await sleep(1200); return !!b`)
-  const opened = await app.ev(`${clk} const cards = [...document.querySelectorAll('.lib-picker-modal .lib-card .thumb')].slice(0, 3); cards.forEach((c) => clk(c)); await sleep(500); const go = [...document.querySelectorAll('.lib-picker-modal button.primary')].find((x) => x.textContent.trim().startsWith('Open in the player')); if (go && !go.disabled) clk(go); await sleep(2000); return !!document.querySelector('.player')`)
-  log('open-player', opened)
-  log('metrics', true, await app.ev(`const q = (s) => document.querySelector(s)?.getBoundingClientRect(); const r = (b) => b && [Math.round(b.left), Math.round(b.top), Math.round(b.width), Math.round(b.height)]; return { player: !!document.querySelector('.player'), dock: r(q('.player-dock')), queue: r(q('.player-queue')), bar: r(q('.player-bar')), main: r(q('.player-main')), info: r(q('dl.player-info')), counter: r(q('.player-counter')), seek: r(q('.player [aria-label="Seek"]')), thumbs: document.querySelectorAll('.player-queue img, .player-queue canvas').length, sw: document.documentElement.scrollWidth, w: innerWidth }`))
-  const f = path.join(dir, `player-app${sfx}.png`)
-  await app.shot(f)
-  log('shot player-app.png', existsSync(f))
-  // Second shot with the Queue and Info panels open (PlayerV5 shows both).
-  log('open-panels', true, await app.ev(`const sleep = (ms) => new Promise((r) => setTimeout(r, ms)); const click = (t) => { const b = [...document.querySelectorAll('.player button')].find((x) => x.textContent.trim().includes(t)); if (b && b.getAttribute('aria-pressed') !== 'true') b.click(); return !!b }; const q = click('Queue'); await sleep(500); const i = click('Info'); await sleep(900); return { q, i, queue: !!document.querySelector('.player-queue'), info: !!document.querySelector('dl.player-info'), thumbs: document.querySelectorAll('.player-queue img, .player-queue canvas').length, sw: document.documentElement.scrollWidth, w: innerWidth }`))
-  const f2 = path.join(dir, `player-app-panels${sfx}.png`)
-  await app.shot(f2)
-  log('shot player-app-panels.png', existsSync(f2))
-  // Light and High-contrast variants (panels open), overflow check each.
-  for (const [name, theme, hc] of [['light', 'light', false], ['hc', 'dark', true]]) {
-    await app.ev(`const d = document.documentElement.dataset; d.theme = ${JSON.stringify(theme)}; d.skin = ${JSON.stringify(theme)}; if (${hc}) d.contrast = 'high'; else delete d.contrast; await new Promise((r) => setTimeout(r, 900)); return true`)
-    log('metrics-' + name, true, await app.ev(`return { theme: document.documentElement.dataset.theme, contrast: document.documentElement.dataset.contrast ?? null, player: !!document.querySelector('.player'), bg: getComputedStyle(document.body).backgroundColor, sw: document.documentElement.scrollWidth, w: innerWidth }`))
-    const fx = path.join(dir, `player-app-${name}${sfx}.png`)
-    await app.shot(fx)
-    log('shot ' + name, existsSync(fx))
-  }
-} catch (e) { console.log('FAIL', String(e?.stack ?? e)) }
-await app.stop()
+const args = process.argv.slice(2)
+const configs = (args.length ? args : process.env.PLAYER_SIZE ? [process.env.PLAYER_SIZE] : ['1366x768', '2560x1440', '3440x1440', '1920x1080@1.5']).map((a) => {
+  const [size, dpr] = a.split('@')
+  return { size, dpr: dpr || '', sfx: '-' + size + (dpr ? `@${dpr}` : '') }
+})
+const clk = `const sleep = (ms) => new Promise((r) => setTimeout(r, ms)); const clk = (e) => { for (const t of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) e.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true })) };`
+let port = 9397
+for (const cfg of configs) {
+  const tag = cfg.sfx
+  const env = { MM_TEST_WINDOW_SIZE: cfg.size }
+  if (cfg.dpr) env.MM_TEST_DPR = cfg.dpr
+  const app = await startFresh({ port: port++, data: path.join(root, 'profile' + tag.replace(/[^\w]/g, '_')), env })
+  try {
+    await wait(1500)
+    log(tag + ' library', true, await app.makeLibrary(clips))
+    await app.open(path.join(root, 'projects', 'Demo Video.montage.json'))
+    await wait(1500)
+    await app.ev(`${clk} const m = [...document.querySelectorAll('button, [role="menuitem"]')].find((x) => x.textContent.trim() === 'Player'); if (m) clk(m); await sleep(500); return !!m`)
+    await app.ev(`${clk} const m = [...document.querySelectorAll('[role="menuitem"]')].find((x) => /^Open (the )?(Media )?Player/i.test(x.textContent.trim()) || /Media Player/i.test(x.textContent)); if (m) clk(m); await sleep(1000); return !!m`)
+    await app.ev(`${clk} const b = document.querySelector('[data-player="open-library"]'); if (b) clk(b); await sleep(1200); return !!b`)
+    const opened = await app.ev(`${clk} const cards = [...document.querySelectorAll('.lib-picker-modal .lib-card .thumb')].slice(0, 4); cards.forEach((c) => { for (const t of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) c.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, ctrlKey: true })) }); await sleep(500); const go = [...document.querySelectorAll('.lib-picker-modal button.primary')].find((x) => x.textContent.trim().startsWith('Open in the player')); if (go && !go.disabled) clk(go); await sleep(2000); return { player: !!document.querySelector('.player'), picked: cards.length }`)
+    log(tag + ' open-player', !!opened?.player, opened)
+    // Queue + Info panels open (PlayerV5 shows both).
+    await app.ev(`const sleep = (ms) => new Promise((r) => setTimeout(r, ms)); const click = (t) => { const b = [...document.querySelectorAll('.player button')].find((x) => x.textContent.trim().includes(t)); if (b && b.getAttribute('aria-pressed') !== 'true') b.click(); return !!b }; click('Queue'); await sleep(500); click('Info'); await sleep(900); return true`)
+    // Measured header height vs the fixed --player-top (72px) so a wrong value at 150 % shows up.
+    const metrics = `const q = (s) => document.querySelector(s)?.getBoundingClientRect(); const r = (b) => b && [Math.round(b.left), Math.round(b.top), Math.round(b.width), Math.round(b.height)]; const hdr = [...document.querySelectorAll('header, .topbar, .menu-row, [role="menubar"]')].map((e) => Math.round(e.getBoundingClientRect().bottom)); return { theme: document.documentElement.dataset.theme, contrast: document.documentElement.dataset.contrast ?? null, dock: r(q('.player-dock')), queue: r(q('.player-queue')), queueHead: (document.querySelector('.player-queue')?.textContent ?? '').slice(0, 24), rows: document.querySelectorAll('.player-queue li, .player-queue [role="listitem"], .player-queue button').length, hdrBottoms: hdr, sw: document.documentElement.scrollWidth, w: innerWidth, overflowX: document.documentElement.scrollWidth > innerWidth }`
+    for (const [name, theme, hc] of [['mirage', null, false], ['light', 'light', false], ['hc', 'dark', true]]) {
+      if (theme) await app.ev(`const d = document.documentElement.dataset; d.theme = ${JSON.stringify(theme)}; d.skin = ${JSON.stringify(theme)}; if (${hc}) d.contrast = 'high'; else delete d.contrast; await new Promise((r) => setTimeout(r, 900)); return true`)
+      const m = await app.ev(metrics)
+      log(tag + ' metrics-' + name, !m.overflowX, m)
+      const f = path.join(dir, `player-${name}${tag}.png`)
+      await app.shot(f)
+      log(tag + ' shot ' + name, existsSync(f), f)
+      // Side-by-side vs PlayerV3 for the first (Mirage) shot of the 1366x768 run.
+      if (name === 'mirage' && cfg.size === '1366x768' && !cfg.dpr) {
+        const b64 = (p) => 'data:image/png;base64,' + readFileSync(p).toString('base64')
+        const board = b64(path.join(process.cwd(), 'planning', 'designs', 'concept', 'PlayerV3.png'))
+        const live = b64(f)
+        await app.ev(`const o = document.createElement('div'); o.id = 'sbs';
+          o.style.cssText = 'position:fixed;inset:0;z-index:999999;background:#000;display:flex;gap:8px;padding:8px;align-items:flex-start';
+          const mk = (src, label) => { const w = document.createElement('div'); w.style.cssText = 'flex:1;min-width:0;color:#ddd;font:12px sans-serif'; const i = new Image(); i.src = src; i.style.cssText = 'width:100%;height:auto'; w.append(label, document.createElement('br'), i); o.append(w); return i };
+          const imgs = [mk(${JSON.stringify(board)}, 'Board: PlayerV3.png'), mk(${JSON.stringify(live)}, 'Live app 1366x768 Mirage')];
+          document.body.append(o);
+          await Promise.all(imgs.map((i) => i.decode().catch(() => null)));
+          return true`)
+        await wait(300)
+        const sbs = path.join(dir, 'player-vs-playerv3-side-by-side.png')
+        await app.shot(sbs)
+        log(tag + ' side-by-side', existsSync(sbs), sbs)
+        await app.ev(`document.getElementById('sbs')?.remove(); return true`)
+      }
+    }
+  } catch (e) { console.log('FAIL', tag, String(e?.stack ?? e)) }
+  await app.stop()
+}
 process.exit(0)
