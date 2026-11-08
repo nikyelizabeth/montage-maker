@@ -108,6 +108,26 @@ test('offline render at 176.4 / 192 kHz: exact frame count, rate in the WAV head
   }
 })
 
+test('bench: offline render of 4 seconds at 48 kHz vs 192 kHz (cost is reported, not asserted tightly)', { skip, timeout: 120000 }, async () => {
+  const svc = make()
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mm-hibench-'))
+  try {
+    assert.equal(await svc.ensureStarted(), true)
+    const jobs = new AudioRenderJobs(svc)
+    const ms: Record<number, number> = {}
+    for (const rate of [48000, 192000, 48000, 192000]) {
+      const t0 = performance.now()
+      await renderWav(svc, jobs, dir, rate, rate * 4)
+      ms[rate] = Math.min(ms[rate] ?? Infinity, performance.now() - t0)
+    }
+    console.log(`BENCH 4 s render best-of-2: 48 kHz ${ms[48000]!.toFixed(0)} ms, 192 kHz ${ms[192000]!.toFixed(0)} ms, ratio ${(ms[192000]! / ms[48000]!).toFixed(2)}`)
+    assert.ok(ms[192000]! < ms[48000]! * 12 + 2000, 'a 192 kHz render must stay within a small multiple of the 48 kHz cost')
+  } finally {
+    await svc.stop()
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
 function expectedHash(first: number, frames: number, inputs: number[]): string {
   const mask = (1n << 64n) - 1n
   const f = new Float32Array(1)

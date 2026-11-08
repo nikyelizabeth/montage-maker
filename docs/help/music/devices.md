@@ -17,6 +17,12 @@ Audio device setup chooses the input/output used by Music Studio. Development MI
 3. For MIDI development controls, select named inputs/outputs and choose **Connect selected inputs/outputs** explicitly. **Refresh MIDI devices** updates discovery; **Disconnect** closes the chosen ports. Missing saved ports do not silently connect another device.
 4. Dedicate output ports to this app: MIDI cancellation/Stop/close attempts all-channel sustain/all-notes/all-sound reset. Do not share a port with another active performance that must keep sounding.
 
+## High sample rates and conversion quality
+
+- The sample-rate list goes up to 176400 Hz and 192000 Hz when your device offers them. A saved rate that the device lacks falls back to the nearest supported rate, and a notice says so.
+- 176400 and 192000 Hz need about 4 times the CPU, memory and disk space of 48000 Hz (a measured 4-second offline render took 3.8 times as long as at 48000 Hz). The setup panel shows a hint at these rates. Use them only when you need them.
+- **Preview conversion quality** applies to live playback of audio files whose sample rate differs from the project. **Highest** is the default. **Fast** is lighter on the CPU, with a small loss near the top of the band (about 0.7 dB down at 18 kHz in our measurement). Export, bounce and freeze always use Highest.
+
 ## Shortcuts
 
 No dedicated device-setup shortcut is registered. Use the working menu/control; MIDI connection requires explicit user action.
