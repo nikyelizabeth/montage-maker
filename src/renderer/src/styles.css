@@ -6062,7 +6062,7 @@ html:has(.onb-screen) body {
   place-items: center;
   font-weight: 700;
   background: var(--accent);
-  color: var(--accent-contrast, #fff);
+  color: var(--accent-fg);
 }
 .onb-tile-text {
   display: flex;
@@ -6080,7 +6080,7 @@ html:has(.onb-screen) body {
   place-items: center;
   font-size: 11px;
   background: var(--accent);
-  color: var(--accent-contrast, #fff);
+  color: var(--accent-fg);
 }
 .onb-card-choice.on .onb-tile-check {
   display: grid;

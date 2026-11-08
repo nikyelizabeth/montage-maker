@@ -81,7 +81,7 @@ try {
   // The settings column is made of collapsed accordions whose button text starts with the arrow + title: opening one is 1 click.
   const openSection = (name) => app.ev(`const b = [...document.querySelectorAll('button')].find((x) => x.textContent.trim().startsWith('▸' + ${JSON.stringify(name)})); if (!b) return [...document.querySelectorAll('button')].map((x) => x.textContent.trim().slice(0, 24)).filter((t) => /^[▸▾]/.test(t)); b.click(); await new Promise((r) => setTimeout(r, 600)); return true`)
   // Settings tabs (General, Layout, Media & Timing, Text, Background, Effects, Audio, Export): the last button with that exact text (the header has its own Text/Effects/Audio shortcuts first).
-  const settingsTab = (name) => app.ev(`const b = [...document.querySelectorAll('button')].filter((x) => x.textContent.trim() === ${JSON.stringify(name)}).pop(); if (!b) return false; b.click(); await new Promise((r) => setTimeout(r, 600)); return true`)
+  const settingsTab = (name) => app.ev(`const b = [...document.querySelectorAll('button')].filter((x) => x.textContent.trim() === ${JSON.stringify(name)}).pop(); if (!b) return false; if (b.getAttribute('aria-selected') === 'true') return 'already shown'; b.click(); await new Promise((r) => setTimeout(r, 600)); return true`)
   // After UX-video-efficiency-reduce: the "Add title" command has its own key (Ctrl+Alt+T), a real keydown on the page (counted 1). The 1.6.6 baseline (no such key) is stored in the -old results.
   const globalKey = (key, code) => app.ev(`document.body.focus(); window.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(key)}, code: ${JSON.stringify(code)}, ctrlKey: true, altKey: true, bubbles: true, cancelable: true })); await new Promise((r) => setTimeout(r, 700)); return true`)
   const t = { found: await globalKey('t', 'KeyT') }
@@ -91,7 +91,7 @@ try {
   // Jobs 8, 9, 11: inspector. Path: click a clip, find the control.
   await reset()
   const sel8 = await selectClip()
-  const tab8 = await settingsTab('Media & Timing')
+  const tab8 = 'not picked (keeps the default tab)'
   const clipsOpen = await openSection('Clips')
   const insp = await labels('.settings button, .settings label, .settings select')
   rec(0, 'inspector probe (not a job)', 'info', await read(), { sel8, tab8, clipsOpen, insp })
@@ -107,6 +107,8 @@ try {
   // Inspector groups are <details>: opening one is 1 click on its summary.
   const openGroup = (name) => app.ev(`const s = [...document.querySelectorAll('summary')].find((x) => x.textContent.trim() === ${JSON.stringify(name)}); if (!s) return false; if (s.parentElement.open) return 'already open'; s.click(); await new Promise((r) => setTimeout(r, 600)); return true`)
   // Job 9: Colour / filter. Path: click clip, Effects tab, open the Filters group, choose a filter in its select (counted 1).
+  // No tab has been picked yet in this fresh profile (the probe above no longer picks one), so a selected clip shows Effects by default
+  // (UX-video-efficiency-reduce-b); 1.6.6 has no such default and keeps the Effects click.
   await reset()
   const sel9 = await selectClip()
   const tab9 = await settingsTab('Effects')
@@ -114,7 +116,7 @@ try {
   // The filter picker (data-testid filter-step-select) only exists once the clip has its own filter rule: Override (1), then choose a filter (1).
   const fgroup = `[...document.querySelectorAll('summary')].find((x) => x.textContent.trim() === 'Filters')?.parentElement`
   const ov9 = await app.ev(`const d = ${fgroup}; const b = d && [...d.querySelectorAll('button')].find((x) => /^Override$/.test(x.textContent.trim())); if (!b) return false; b.click(); await new Promise((r) => setTimeout(r, 600)); return true`)
-  const lut = await app.ev(`const s = document.querySelector('[data-testid="filter-step-select"]'); if (!s) return false; const o = [...s.options].find((x) => x.value !== s.value && !x.disabled); if (!o) return false; const set = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set; set.call(s, o.value); s.dispatchEvent(new Event('change', { bubbles: true })); window.__mmCount.click++; await new Promise((r) => setTimeout(r, 600)); return o.value`)
+  const lut = await app.ev(`const s = document.querySelector('[data-testid="filter-step-select"]') ?? (${fgroup})?.querySelector('select'); if (!s) return false; const o = [...s.options].find((x) => x.value !== s.value && !x.disabled); if (!o) return false; const set = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set; set.call(s, o.value); s.dispatchEvent(new Event('change', { bubbles: true })); window.__mmCount.click++; await new Promise((r) => setTimeout(r, 600)); return o.value`)
   rec(9, 'Colour / filter (click clip, Effects tab, Override, choose a filter in the real picker)', lut && ov9 && sel9 ? 'measured' : 'not reachable', await read(), { sel9, tab9, grp9, ov9, picked: lut })
   // Jobs 11 and 6: the Clips section (clip inspector) is in the Properties "Effects" tab, open by default, with collapsed groups.
   await reset()
@@ -158,6 +160,6 @@ try {
   rec(0, 'script error', 'error', null, String(e?.stack ?? e))
 } finally {
   await app?.stop()
-  writeFileSync(path.join(shotsDir, baseline ? 'ux-click-count-results-old.json' : 'ux-click-count-results.json'), JSON.stringify(results, null, 1))
+  writeFileSync(path.join(shotsDir, process.env.UX_RESULTS_FILE ?? (baseline ? 'ux-click-count-results-old.json' : 'ux-click-count-results.json')), JSON.stringify(results, null, 1))
   process.exit(0)
 }
