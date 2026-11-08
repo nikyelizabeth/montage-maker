@@ -5,7 +5,7 @@ Next action: CP2 unlock card under selected tile (LockScreen.tsx is a separate P
 Failing: none
 Files in progress (uncommitted): none
 
-Status: ready
+Status: done
 Model: sonnet
 Id: UX-fidelity-login-onboarding
 Release: 1.6.8
