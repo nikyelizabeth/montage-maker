@@ -6,7 +6,7 @@ import type { MusicSection } from '../../../../shared/music/model'
 import { LOWER_LABELS, LOWER_TABS, LOWER_MIN, LOWER_MAX, clampLowerHeight, openFor, setHeight, setTab, toggleOpen, type LowerTab } from '../../../../shared/music/lowerPanel'
 import { getLower, OPEN_LOWER_EVENT, putLower, useLower } from '../../store/lowerPanel'
 import * as projectStore from '../../store/project'
-import { Tabs } from '../../ui'
+import { Button, IconButton, Tabs } from '../../ui'
 import { MusicInspector } from './MusicInspector'
 import { PianoRoll } from './PianoRoll'
 import { DrumEditor } from './DrumEditor'
@@ -158,10 +158,10 @@ export function LowerPanel({ section }: { section: MusicSection }): React.JSX.El
           <div className="keyboard-popup-bar" onPointerDown={dragPop}>
             <span>Keyboard</span>
             {(['S', 'M', 'L'] as const).map((s) => (
-              <button key={s} type="button" aria-pressed={pop.size === s} data-testid={`keyboard-popup-${s}`} onClick={() => setPop((p) => ({ ...p, size: s }))}>{s}</button>
+              <Button key={s} selected={pop.size === s} data-testid={`keyboard-popup-${s}`} onClick={() => setPop((p) => ({ ...p, size: s }))}>{s}</Button>
             ))}
-            <button type="button" data-testid="keyboard-popup-dock" onClick={() => { setPop((p) => ({ ...p, open: false })); edit(setTab(getLower(filePath), 'keys')) }}>Dock below</button>
-            <button type="button" aria-label="Close keyboard" data-testid="keyboard-popup-close" onClick={() => setPop((p) => ({ ...p, open: false }))}>✕</button>
+            <Button data-testid="keyboard-popup-dock" onClick={() => { setPop((p) => ({ ...p, open: false })); edit(setTab(getLower(filePath), 'keys')) }}>Dock below</Button>
+            <IconButton label="Close keyboard" data-testid="keyboard-popup-close" onClick={() => setPop((p) => ({ ...p, open: false }))}>✕</IconButton>
           </div>
           <OnScreenKeyboard octaves={popOctaves} sink={sink} controlSink={controlSink} litPitches={hwHeld} midiIn={hwHeld.length > 0} recording={recording} />
         </div>

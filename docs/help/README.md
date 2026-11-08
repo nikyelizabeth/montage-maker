@@ -4,6 +4,8 @@ Music Studio views: [Arrange, Mix and Edit, velocity lane, automation lane and m
 
 Development MIDI composition: [Piano roll](music/piano-roll.md), [Drum rack](music/drum-rack.md) and [first MIDI phrase](tutorials/first-midi-phrase.md). MIDI tracks play and export through the built-in instrument ([Hear and export MIDI](music/instruments.md)) or through your own samples ([Sampler](music/sampler.md)); MIDI recording remains unavailable.
 
+Development on-screen keyboard: [On-screen keyboard](music/on-screen-keyboard.md) plays and records notes on an armed MIDI track.
+
 Development controller data: [Controller lane and event list](music/controllers.md), including bounded SysEx7 payload editing. No native output, recording, MIDI2 or MPE is claimed.
 
 Video projects: [Restore from backup](video/restore-from-backup.md) recovers an earlier automatic backup as a new copy.
