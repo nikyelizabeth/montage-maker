@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-08 by Claude)
 Last commit: see git log (UX-music-arrangement-tracks cp1)
-Done: cp1 arrangement option row folded into "Tracks · Height S M L · More" (Popover); typecheck ok
-Next action: track headers (~180 px, colour band, type, R/M/S/FX, dB, mini meter), section ruler from markers, filled clips with waveforms/MIDI bars, demo fixture with audio+MIDI tracks, then 1440x900 shot, recompose music.png, tick FIDELITY-GATE, full npm test + build
+Done: cp1 option row folded into Tracks header; cp2 section ruler from markers (arr-sections), filled clips with title; typecheck ok, uiReachability 4 pass
+Next action: header mini meter + FX button (only if backed), MIDI note bars in clips, demo fixture with audio+MIDI tracks, then 1440x900 shot, recompose music.png, tick FIDELITY-GATE, full npm test + build
 Failing: none
 Files in progress (uncommitted): none
 

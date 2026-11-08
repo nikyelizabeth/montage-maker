@@ -445,6 +445,23 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
         onDrop={onDrop}
       >
         <div className="arr-plane" style={{ width: HEADER_W + width }}>
+          {(section.markers?.length ?? 0) > 0 && (
+            <div className="arr-row arr-section-row" data-testid="arr-sections" style={{ height: 18 }}>
+              <div className="arr-head arr-head-corner" style={{ width: HEADER_W }}>Sections</div>
+              <div className="arr-sections" style={{ width }}>
+                {[...section.markers].sort((a, b) => a.sample - b.sample).map((mk, i, all) => {
+                  const next = all[i + 1]
+                  const left = sampleToPx(mk.sample, sr, pps)
+                  const w = next ? sampleToPx(next.sample - mk.sample, sr, pps) : Math.max(24, width - left)
+                  return (
+                    <div key={mk.id} className="arr-section" data-testid="arr-section" style={{ left, width: Math.max(2, w - 1), ['--sec' as string]: `var(${trackSlotVar(i)})` }} title={mk.name}>
+                      <span>{mk.name}</span>
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
+          )}
           <div className="arr-row arr-ruler-row" style={{ height: RULER_H }}>
             <div className="arr-head arr-head-corner" style={{ width: HEADER_W }}>
               {m ? barBeatLabel(range.start, m) : ''}
@@ -525,6 +542,7 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
                           setPreview(null)
                         }}
                       >
+                        <span className="arr-clip-title">{src?.name ?? 'Missing audio'}</span>
                         <ClipWave clip={{ ...c, ...g }} source={src ? { ref: src.ref, channels: src.channels, id: src.id } : undefined} sampleRate={sr} snap={snap} onEnvelope={p ? undefined : (pts) => setNote(musicCommand(clipEnvelopeCommand(c, pts)) ?? '')} />
                       </div>
                     )
