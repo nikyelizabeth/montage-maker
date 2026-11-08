@@ -1,6 +1,6 @@
 # REVIEW-1.6.8b (continues REVIEW-1.6.8)
 Agent: claude
-Result: partial (in progress; see checkpoint sections)
+Result: partial (CP1, CP2, CP3, CP5 done; CP4, CP6, CP7 moved to queue/3445f-REVIEW-1.6.8c-qa-ui-and-close.md)
 
 ## CP1 Protected data writers (read audit, no code change)
 | Writer (file:line) | Writes | Verdict |
@@ -49,5 +49,16 @@ Method: board read as image; shared `Dialog` (src/renderer/src/ui/Dialog.tsx, ui
 | D9 | Toast "Saved ... Undo" | Not walked here (toasts are not Dialog) | not checked |
 
 Decision: D1-D4 are one shared-component change plus baseline/fidelity refresh across the app (qa:ui baselines, side-by-sides, SIGNOFF), too large to do safely inside this review. Queued as planning/queue/3445e-FIX-shared-dialog-fidelity.md (runs before QA/prep 3446/3447).
+
+## CP5 i18n and honest UI availability (178 renderer files changed since v1.6.7, checked by search)
+- i18n: there is no i18n layer in `src` yet (0 hits for `i18n`/`useT`); all 1.6.8 UI strings are hard-coded English, same as before. This is the known state; the foundation is task 3455 (PQ-3). Not a 1.6.8 regression. Low, deferred.
+- Honest availability: no "coming soon", "not implemented", mock or fake text in `components/` (search hits are only input placeholders and one code comment). Music studio screens are behind `FLAGS.musicStudio` (App.tsx:1570, 2013-2034; also Header, TransportBar, Tuner, Metronome, RecordInputs, RenderMixDialog, InstrumentFreeze). The only unavailable control is the insert/send slot in `music/Strip.tsx:154`, which is a visibly disabled button labelled "Empty" with a title saying it arrives with the audio engine: honest, not a faked plugin, and gated. Low, no change.
+- No hidden unfinished control found.
+
+## CP4 qa:ui — NOT completed
+`npm run qa:ui` ran in the foreground 590 s, then in the background about 10 more minutes. Output stayed at "harness running ... 169 screenshots so far" from 60 s on; no results.json was produced (the run deleted the old one), so there is no pass/fail to quote. I stopped the task (TaskStop). The run overwrote tracked planning/app/shots/qa-ui/*.png in place; my `git checkout` to restore them was refused (don't-ask mode), so those files are modified and NOT committed by me; the next session should restore them (`git checkout -- planning/app/shots/qa-ui`) or the runner should. Nothing is claimed about qa:ui. Moved to 3445f.
+
+## CP6/CP7 not done
+senior-engineer and qa-engineer reviews, full `npm test` and `npm run build` were not run. Moved to 3445f. REVIEW-1.6.8 stays partial.
 
 Findings so far: no critical; high = D1-D4 (visual fidelity only, queued 3445e). Low note (CP1): library/store.ts:101 copies the unencrypted manifest as-is (names of protected areas, no keys). That matches the documented design (manifest carries key wraps only).

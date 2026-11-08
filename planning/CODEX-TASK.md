@@ -1,13 +1,13 @@
 ﻿## STATE (updated 2026-11-08 by claude)
 Last commit: see git log (REVIEW-1.6.8b CP1+CP2)
 Done: CP1 (protected writers audit), CP2 (native RT audit, test:native 54/54), CP3 (dialog walk, queued 3445e)
-Next action: CP4 qa:ui twice in the foreground, then CP5 i18n/honest-UI check.
-Failing: none
-Files in progress (uncommitted): none
+Next action: 3445f runs CP4 (qa:ui hung), reviews, full test+build; 3445e fixes dialog fidelity.
+Failing: qa:ui stalled at 169 screenshots, no results.json
+Files in progress (uncommitted): planning/app/shots/qa-ui/*.png (overwritten by the qa:ui run, restore with git checkout)
 
 # Task
 
-Status: ready
+Status: done
 Model: sonnet
 Id: REVIEW-1.6.8b
 Release: 1.6.8
