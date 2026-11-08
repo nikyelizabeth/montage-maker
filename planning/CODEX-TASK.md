@@ -6,13 +6,14 @@ Note (2026-11-08 later session, no code changed): Music/Video/Combined switcher 
 Done: harness shot planning/app/checks/ux-combined-shot.mjs (build first!) -> reports/fidelity/combined-app.png; pane height request 440 px (CombinedMusicLanes onWantHeight). Report planning/reports/UX-fidelity-combined.md written.
 Done: toolbar slimmed in Combined (CSS hides only the "Tracks" title and "Height" label; all controls kept). typecheck ok; combinedAxis+uiReachability 5 pass.
 Done: Light/HC/1366/2560/150% shots via planning/app/checks/ux-combined-scales.mjs (5 PASS) in reports/fidelity/combined-*.png.
-Next action: fixture with audio clips + 3440x1440 shot + side-by-side PNG vs Combined.png, then SIGNOFF request and Status: done.
+Done: 3440x1440 shot (6 PASS); report finalized, Result: done. Audio-clip fixture and board-only content are queued tasks 3444e2-e6.
+Next action: none (task done; manager signs off in reports/fidelity/SIGNOFF.md).
 Failing: none (typecheck ok; full npm test 2865 tests, 0 fail; build ok).
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
 Model: sonnet
 Id: UX-fidelity-combined
 Release: 1.6.8

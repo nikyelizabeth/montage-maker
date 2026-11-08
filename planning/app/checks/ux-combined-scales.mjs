@@ -12,7 +12,8 @@ const VARIANTS = [
   ['light', '1440x900', "document.documentElement.dataset.theme='light'; document.documentElement.dataset.skin='light'"],
   ['contrast', '1440x900', "document.documentElement.dataset.contrast='high'"],
   ['1366x768', '1366x768', ''],
-  ['2560x1440', '2560x1440', '']
+  ['2560x1440', '2560x1440', ''],
+  ['3440x1440', '3440x1440', '']
 ]
 for (const [variant, size, setup] of VARIANTS) {
   const app = await startFresh({ port: 9399, env: { MM_FLAG_MUSIC_STUDIO: '1', MM_TEST_WINDOW_SIZE: size } })
