@@ -626,7 +626,7 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
           <Playhead sr={sr} pps={pps} scrub={scrub} headerW={HEADER_W} />
         </div>
       </div>
-      <TakeLanesPanel section={section} />
+      <TakeLanesPanel section={section} selectedTrack={selectedTrack} />
       {note && (
         <div className="music-lanes-note" role="status" data-testid="music-lanes-note">
           {note}

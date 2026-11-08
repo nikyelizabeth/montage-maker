@@ -40,6 +40,8 @@ try {
     const rect = (s) => { const r = q(s)?.getBoundingClientRect(); return r ? { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) } : null }
     return { switched: true, timeline: rect('[data-testid="combined-timeline"]'), music: rect('[data-testid="combined-music"]'), video: rect('.combined-video'), musicTrackHeaders: document.querySelectorAll('[data-testid="combined-music"] [role="row"], [data-testid="combined-music"] .track-header').length }`)
   log('combined layout', !!res.switched && !!res.music, res)
+  const takes = await app.ev(`return { takePanel: !!document.querySelector('[data-testid="take-lanes"]'), markers: document.querySelectorAll('[data-testid^="marker"], .marker, .arr-marker').length, tracks: [...document.querySelectorAll('[data-testid="arr-track-select"]')].map((x) => x.textContent.trim()) }`)
+  log('take panel hidden without selection, music tracks present', takes.takePanel === false && takes.tracks.length >= 4, takes)
   const f = path.join(dir, 'combined-fixture-app.png')
   await app.shot(f)
   log('shot combined-fixture-app.png', existsSync(f))

@@ -222,9 +222,10 @@ export function ClipWave({
  * a take for its whole range as one undoable "Set comp" step. A track with a comp plays it (3436e: compToClips in
  * sectionToGraph, so Play and the mix export both use it); the panel says that the track's own clips are then not played.
  */
-export function TakeLanesPanel({ section }: { section: MusicSection }): React.JSX.Element | null {
+export function TakeLanesPanel({ section, selectedTrack }: { section: MusicSection; selectedTrack: string | null }): React.JSX.Element | null {
   const [msg, setMsg] = useState('')
-  const trackIds = [...new Set((section.takeLanes ?? []).map((l) => l.trackId))]
+  // Shown only for the selected track that has take lanes, so it never fills the page under the timeline.
+  const trackIds = [...new Set((section.takeLanes ?? []).map((l) => l.trackId))].filter((id) => id === selectedTrack)
   if (trackIds.length === 0) return null
   const sr = section.sampleRate
   return (
