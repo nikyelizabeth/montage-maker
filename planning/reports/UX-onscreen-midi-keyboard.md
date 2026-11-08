@@ -12,4 +12,5 @@ Result: partial
 - Live sound and recording: there is no renderer-to-engine note-input API (only test-only `audio:midi:debugInput`); the component takes a `sink` prop but none is wired. Needs a senior-engineer design for a new IPC surface (native/ is must-not-touch). Incoming hardware MIDI lighting keys depends on the same.
 - Pitch/mod wheels, 88-key range bar, Latch, scale Dim/Snap, chord readout, MIDI-in/REC indicators, draggable S/M/L pop-up, transport button.
 - Command palette "Show keyboard"/"Toggle computer keys", help page, screenshot and fidelity shot, per-profile persistence.
-- No follow-up queue file created (task text: "No follow-up file"); CODEX-TASK stays `ready`.
+- Palette commands were done in commit 2c596d1f (see log); remaining list above still open.
+- Follow-up written (CURRENT-RULES Finishing overrides the task's "no follow-up"): planning/queue/3444f9m-UX-onscreen-midi-keyboard-engine.md. Codex decision: the engine path is a real blocker (native test-hook gate), so no fake sound/wheels were added.
