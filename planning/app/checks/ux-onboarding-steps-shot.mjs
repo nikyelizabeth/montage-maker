@@ -13,7 +13,7 @@ const log = (name, pass, detail) => console.log(pass ? 'PASS' : 'FAIL', name, de
 const data = path.join(tmpdir(), 'mm-h1', `onb-${Date.now()}`)
 mkdirSync(data, { recursive: true })
 const port = 9396
-const env = { ...process.env, MONTAGE_USER_DATA: data, MM_TEST_HOOKS: '1', MM_TEST_WINDOW_SIZE: process.env.MM_SHOT_SIZE ?? '1366x768' }
+const env = { ...process.env, MONTAGE_USER_DATA: data, MM_TEST_HOOKS: '1', MM_ENABLE_LOCK: '1', MM_TEST_WINDOW_SIZE: process.env.MM_SHOT_SIZE ?? '1366x768' }
 for (const k of ['MM_PROFILES_TEST', 'MM_PROFILES_ROOT', 'MM_TEST_OPEN_PATH']) delete env[k]
 let child = null
 const kill = () => { if (child) spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' }) }
@@ -82,6 +82,32 @@ try {
   }
   const btns = await ev(`return [...document.querySelectorAll('.onb-screen .onb-actions button')].map((b) => b.textContent.trim())`)
   log('last step has Back, Finish later, Finish', ['Back', 'Finish later'].every((t) => btns.includes(t)) && btns.some((t) => /^Finish/.test(t) && t !== 'Finish later'), btns)
+  // CP3: back to the Profile step, set a PIN through the existing Security dialog, finish, relaunch: the chooser lists the profile and it asks for the PIN.
+  await click('/^Back$/'); await click('/^Back$/')
+  log('back on Profile step', /profile/i.test(await active()), await active())
+  await ev(`const b = [...document.querySelectorAll('.onb-screen button')].find((x) => /Protect with a PIN|Change the app lock/i.test(x.textContent)); b?.click(); await new Promise((r) => setTimeout(r, 1000)); return !!b`)
+  const dlg = await ev(`return !!document.querySelector('.security-form')`)
+  log('Security dialog opened from Profile step', dlg)
+  await ev(`const seg = [...document.querySelectorAll('.segmented button')].find((x) => /^PIN$/i.test(x.textContent.trim())); seg?.click(); await new Promise((r) => setTimeout(r, 300)); return !!seg`)
+  await ev(`const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set
+    for (const el of document.querySelectorAll('.security-form input[type=password]')) { set.call(el, '7391'); el.dispatchEvent(new Event('input', { bubbles: true })) }
+    await new Promise((r) => setTimeout(r, 300))
+    document.querySelector('.security-form button[type=submit]')?.click(); await new Promise((r) => setTimeout(r, 2500)); return 1`)
+  const sec = await ev(`return (await window.api.security.get())?.mode ?? null`)
+  log('PIN lock set via dialog', sec === 'pin', sec)
+  await ev(`for (let i = 0; i < 4; i++) { const b = [...document.querySelectorAll('.dialog button, [role="dialog"] button')].find((x) => /^Done$/.test(x.textContent.trim())); if (!b) break; b.click(); await new Promise((r) => setTimeout(r, 500)) } return 1`)
+  await click('/^Continue$/'); await click('/^Continue$/')
+  await click('/^Finish/')
+  await wait(2000)
+  kill(); await wait(2500)
+  child = spawn(path.join(repo, 'node_modules', 'electron', 'dist', 'electron.exe'), ['.', `--remote-debugging-port=${port}`, '--remote-debugging-address=127.0.0.1'], { cwd: repo, env, stdio: 'ignore' })
+  for (let i = 0; i < 60; i++) { try { if ((await ev('return typeof window.api?.getSettings')) === 'function') break } catch { /* not up */ } await wait(1000) }
+  await wait(1500)
+  const chooser = await ev(`return { tile: !!document.querySelector('[data-tile]'), text: document.body.innerText.slice(0, 160) }`)
+  log('chooser lists the profile', chooser.tile, chooser)
+  await ev(`document.querySelector('[data-tile]')?.click(); await new Promise((r) => setTimeout(r, 1200)); return 1`)
+  const lock = await ev(`return document.body.innerText.slice(0, 200)`)
+  log('lock screen asks for the PIN', /unlock|pin/i.test(lock), lock)
 } catch (e) { console.log('FAIL', String(e?.stack ?? e)) }
 kill()
 process.exit(0)
