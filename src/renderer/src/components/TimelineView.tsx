@@ -44,6 +44,7 @@ import { OverviewStrip } from './OverviewStrip'
 import { Playhead } from '../ui/Playhead'
 import { usePlayheadScrub } from '../ui/usePlayheadScrub'
 import { HoverLine } from '../ui/TimelineElements'
+import { Button } from '../ui/Button'
 import { TIMELINE_EMPTY } from '../../../shared/emptyStates'
 import { EmptyState } from './EmptyState'
 import { clampLabelW, clampRowStep, LABEL_W_MAX, LABEL_W_MIN, ROW_STEP_MAX, ROW_STEP_MIN, stepForHeight } from '../../../shared/timelineView'
@@ -3718,23 +3719,60 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
                   ]
                 : []),
               {
-                id: 'storyboard',
-                label: 'Storyboard',
-                group: 'view',
-                pressed: storyboard,
-                hint: 'scene tiles to jump around and reorder',
-                run: () => {
-                  if (!storyboard) onWantHeight?.(440)
-                  setStoryboard((v) => !v)
-                }
-              },
-              {
                 id: 'rows',
-                label: `Rows${hiddenRows.size ? ` (${model.rowCount - hiddenRows.size}/${model.rowCount})` : ''}${spans.length ? ` · ${spans.length} collapsed` : ''}`,
+                label: `More${hiddenRows.size ? ` (${model.rowCount - hiddenRows.size}/${model.rowCount} rows)` : ''}${spans.length ? ` · ${spans.length} collapsed` : ''}`,
                 group: 'view',
-                hint: 'show or collapse each panel row and change the row height; only changes this view',
+                hint: 'Storyboard, Jump, Thumbnails and the panel rows (show or collapse each row, row height); only changes this view',
                 popover: () => (
-                  <div className="tl-rows-body" role="group" aria-label="Panel rows">
+                  <div className="tl-rows-body" role="group" aria-label="More timeline options">
+                    <div className="tl-rows-head" role="group" aria-label="Storyboard">
+                      <Button
+                        kind="ghost"
+                        selected={storyboard}
+                        title="Scene tiles to jump around and reorder"
+                        onClick={() => {
+                          if (!storyboard) onWantHeight?.(440)
+                          setStoryboard((v) => !v)
+                        }}
+                      >
+                        Storyboard
+                      </Button>
+                      <select
+                        className="tl-visual"
+                        aria-label="Timeline thumbnails"
+                        title="Thumbnails on the timeline clips (only the clips in view are drawn)"
+                        value={visual ?? 'off'}
+                        onChange={(e) => setVisual(e.target.value === 'off' ? null : (e.target.value as VisualSize))}
+                      >
+                        <option value="off">Compact</option>
+                        <option value="small">Thumbnails S</option>
+                        <option value="medium">Thumbnails M</option>
+                        <option value="large">Thumbnails L</option>
+                      </select>
+                    </div>
+                    <div className="tl-rows-head" role="group" aria-label="Jump">
+                      <input
+                        type="search"
+                        className="tl-jump"
+                        value={jumpQ}
+                        placeholder="Jump: scene 12, 1:23, name"
+                        aria-label="Jump to a scene, a time, or search scene and file names"
+                        title="Type a scene number (12 or scene 12), a time (1:23, 90s, 2m) or part of a scene or file name, then Enter. Enter again goes to the next match; Shift+Enter to the previous. Nothing is hidden or changed."
+                        onChange={(e) => {
+                          setJumpQ(e.target.value)
+                          setJumpFound(null)
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') runJump(e.shiftKey ? -1 : 1)
+                          e.stopPropagation()
+                        }}
+                      />
+                      {jumpFound && (
+                        <span className="muted small" role="status">
+                          {jumpFound.matches.length ? `${jumpFound.matches.length >= 500 ? '500+' : jumpFound.matches.length} match${jumpFound.matches.length === 1 ? '' : 'es'}` : 'No match'}
+                        </span>
+                      )}
+                    </div>
                     <div className="tl-rows-head">
                       <button aria-label="Shorter rows" title="Shorter rows" disabled={rowH <= ROW_H_MIN} onClick={() => setRowStep((n) => n - 1)}>
                         −
@@ -3799,39 +3837,6 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
             ] as ToolbarItem[]
           }
         />
-        <input
-          type="search"
-          className="tl-jump"
-          value={jumpQ}
-          placeholder="Jump: scene 12, 1:23, name"
-          aria-label="Jump to a scene, a time, or search scene and file names"
-          title="Type a scene number (12 or scene 12), a time (1:23, 90s, 2m) or part of a scene or file name, then Enter. Enter again goes to the next match; Shift+Enter to the previous. Nothing is hidden or changed."
-          onChange={(e) => {
-            setJumpQ(e.target.value)
-            setJumpFound(null)
-          }}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') runJump(e.shiftKey ? -1 : 1)
-            e.stopPropagation()
-          }}
-        />
-        {jumpFound && (
-          <span className="muted small" role="status">
-            {jumpFound.matches.length ? `${jumpFound.matches.length >= 500 ? '500+' : jumpFound.matches.length} match${jumpFound.matches.length === 1 ? '' : 'es'}` : 'No match'}
-          </span>
-        )}
-        <select
-          className="tl-visual"
-          aria-label="Timeline thumbnails"
-          title="Thumbnails on the timeline clips (only the clips in view are drawn)"
-          value={visual ?? 'off'}
-          onChange={(e) => setVisual(e.target.value === 'off' ? null : (e.target.value as VisualSize))}
-        >
-          <option value="off">Compact</option>
-          <option value="small">Thumbnails S</option>
-          <option value="medium">Thumbnails M</option>
-          <option value="large">Thumbnails L</option>
-        </select>
         <span className="tl-zoom">
           <button className="icon-btn" aria-label="Zoom out" title="Zoom out (-)" onClick={() => zoomTo(pps / 1.5, view.w / 2)}>
             −

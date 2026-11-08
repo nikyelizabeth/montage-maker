@@ -3484,18 +3484,20 @@ input.narrow {
   align-items: stretch;
   gap: 10px;
   flex: none;
-  padding: 6px 12px 8px;
+  padding: 4px 12px 6px;
   background: var(--panel);
   overflow-x: auto;
-  /* Keep room for the timeline's header, a panel row and Music while the drawer is open. */
-  max-height: clamp(88px, 11vh, 108px);
-  overflow-y: auto;
+  /* AdvancedView adds the drawer height on top of the timeline, so the strips are compact (~64 px, like the board). */
+  overflow-y: hidden;
 }
 .mixer-drawer-strip {
   flex: 1 1 160px;
   min-width: 160px;
   max-width: 280px;
-  padding: 6px 10px 8px;
+  height: 64px;
+  box-sizing: border-box;
+  overflow: hidden;
+  padding: 4px 10px 6px;
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--panel-2);
@@ -3541,7 +3543,7 @@ input.narrow {
   font-size: 11px;
 }
 .mixer-drawer-fader {
-  margin: 6px 0 2px;
+  margin: 2px 0 0;
   accent-color: var(--tone);
 }
 /* The strip header already names the track and shows its dB, so the slider's own label and readout are visually hidden. */
@@ -3584,8 +3586,19 @@ input.narrow {
   gap: 6px;
   padding: 4px 8px;
   border-bottom: 1px solid var(--border);
-  flex-wrap: wrap;
+  /* One row (Select/Trim/Blade/Ripple, Height, Focus, Snap, More); the hint shrinks instead of wrapping. */
+  flex-wrap: nowrap;
   font-size: var(--font-sm);
+}
+.tl-toolbar > * {
+  flex-shrink: 0;
+}
+.tl-toolbar > .tl-hint {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .tl-toolbar button {
   padding: 2px 8px;

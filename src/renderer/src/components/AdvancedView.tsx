@@ -6,6 +6,7 @@ import { formatTime } from '../../../shared/timeline'
 import { runCommand } from '../store/commands'
 import { createScrollMemory } from '../scrollMemory'
 import { MixerDrawer, MixerDrawerBar } from './MixerDrawer'
+import { useMixerDrawerOpen } from '../store/mixer'
 import { DetachedRail } from './DetachedRail'
 import { PopOutButton } from './PopOut'
 import { montageSections, type MontageCtx, type SectionDef } from './montageSections'
@@ -82,6 +83,7 @@ export function AdvancedView({ detached, ctx, layout, onLayout, inspector, onIns
   // Live sizes while dragging; saved to preferences when the drag ends.
   const [live, setLive] = useState({ left: layout.left, right: layout.right, bottom: layout.bottom })
   useEffect(() => setLive({ left: layout.left, right: layout.right, bottom: layout.bottom }), [layout.left, layout.right, layout.bottom])
+  const drawerOpen = useMixerDrawerOpen()
   const root = useRef<HTMLDivElement>(null)
   // Scroll positions of the region bodies, kept while a region is hidden or in a window (req 42).
   const scroll = useRef(createScrollMemory()).current
@@ -176,8 +178,11 @@ export function AdvancedView({ detached, ctx, layout, onLayout, inspector, onIns
   }
   const measured = size.w > 0 && size.h > 0
   // An open mixer drawer takes its height from the timeline area (the timeline rows scroll), never from the preview.
-  const tracks = layoutTracks({ width: size.w, height: size.h, saved: live, hidden, away })
-  const shown = { left: tracks.cols[0], right: tracks.cols[4], bottom: tracks.rows[2] }
+  // The drawer's own height (bar + compact strips, ~14% of the window like the board) is added on top of the
+  // saved timeline height, so opening it never shrinks the timeline rows. Never written back to the layout.
+  const extra = drawerOpen && size.h > 0 ? Math.round(Math.max(96, Math.min(150, size.h * 0.14))) : 0
+  const tracks = layoutTracks({ width: size.w, height: size.h, saved: { ...live, bottom: live.bottom + extra }, hidden, away })
+  const shown = { left: tracks.cols[0], right: tracks.cols[4], bottom: tracks.rows[2] - extra }
   const style = measured
     ? trackStyle(tracks, true)
     : {
