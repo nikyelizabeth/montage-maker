@@ -7,6 +7,8 @@ import { FLAGS, hubRecents, hubTiles, type HubTile } from '../../../shared/start
 import { STUDIO_ACCENT, type WorkspaceMode } from '../../../shared/workspaceMode'
 import { greetingFor } from '../../../shared/homeGreeting'
 import { favouritesFirst } from '../../../shared/hubFavourites'
+import { HOME_PRESETS, HOME_SECTION_LABEL, moveSection, repairHomeLayout, toggleSectionHidden, type HomeLayout, type HomePresetId, type HomeSectionId } from '../../../shared/homeLayout'
+import { setHomeLayout, useHomeLayout } from '../store/homeLayout'
 import { toggleHubFavourite, useHubFavourites } from '../store/hubFavourites'
 
 interface Props {
@@ -52,6 +54,35 @@ const CREATE_CARD: Record<string, { label: string; hint: string }> = {
 }
 const CREATE_ORDER = ['new-music', 'new-combined', 'new-video']
 
+/** Customize mode: presets, move up/down and show/hide per section. Hidden sections stay reachable through menus and Ctrl K. */
+function CustomizePanel({ layout, onChange, onDone }: { layout: HomeLayout; onChange: (l: HomeLayout) => void; onDone: () => void }): React.JSX.Element {
+  return (
+    <section className="hub-customize" aria-label="Customize Home" data-hub="customize-panel" style={{ order: -1 }}>
+      <div className="hub-section-head">
+        <h2>Customize Home</h2>
+        <button type="button" data-hub="customize-done" onClick={onDone}>Done</button>
+      </div>
+      <div className="hub-sort" role="group" aria-label="Presets">
+        <span className="muted small">Preset</span>
+        {(Object.keys(HOME_PRESETS) as HomePresetId[]).map((p) => (
+          <button key={p} type="button" data-hub-preset={p} onClick={() => onChange(repairHomeLayout(HOME_PRESETS[p].layout))}>{HOME_PRESETS[p].label}</button>
+        ))}
+      </div>
+      <ul className="hub-customize-list">
+        {layout.order.map((id, i) => (
+          <li key={id}>
+            <label>
+              <input type="checkbox" data-hub-show={id} checked={!layout.hidden.includes(id)} onChange={() => onChange(toggleSectionHidden(layout, id))} /> {HOME_SECTION_LABEL[id]}
+            </label>
+            <button type="button" aria-label={`Move ${HOME_SECTION_LABEL[id]} up`} disabled={i === 0} onClick={() => onChange(moveSection(layout, id, -1))}>↑</button>
+            <button type="button" aria-label={`Move ${HOME_SECTION_LABEL[id]} down`} disabled={i === layout.order.length - 1} onClick={() => onChange(moveSection(layout, id, 1))}>↓</button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
 /** Home / Project Hub: new and recent projects and the tools that need no project. Light: no media, no thumbnails but saved covers. */
 export function HubView({ onCommand, recent, covers, onOpenRecent, continueName, continueCover = null, onContinue, userName, jobs = [] }: Props): React.JSX.Element {
   const now = useNow()
@@ -68,6 +99,9 @@ export function HubView({ onCommand, recent, covers, onOpenRecent, continueName,
   const favs = useHubFavourites(userName)
   const sorted = sort === 'name' ? [...files].sort((a, b) => stem(a).localeCompare(stem(b))) : files
   const shown = favouritesFirst(sorted, favs)
+  const layout = useHomeLayout(userName)
+  const [customizing, setCustomizing] = useState(false)
+  const place = (id: HomeSectionId): React.CSSProperties => ({ order: layout.order.indexOf(id), display: layout.hidden.includes(id) ? 'none' : undefined })
   const greeting = greetingFor(now.getHours())
   const date = now.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }).toUpperCase()
   const clock = now.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hour12: false })
@@ -78,9 +112,14 @@ export function HubView({ onCommand, recent, covers, onOpenRecent, continueName,
           <h1 className="hub-title">{userName ? `${greeting}, ${userName}` : greeting}</h1>
           <p className="muted hub-sub">Pick up where you left off, or start something new.</p>
         </div>
-        <div className="hub-clock" aria-label="Date and time" data-hub="clock">
-          <span className="hub-clock-date">{date}</span>
-          <span className="hub-clock-time">{clock}</span>
+        <div className="hub-head-right">
+          <button type="button" data-hub="customize" aria-pressed={customizing} title="Choose which Home sections show and in what order" onClick={() => setCustomizing((c) => !c)}>
+            Customize
+          </button>
+          <div className="hub-clock" aria-label="Date and time" data-hub="clock">
+            <span className="hub-clock-date">{date}</span>
+            <span className="hub-clock-time">{clock}</span>
+          </div>
         </div>
       </header>
       {running + waiting > 0 && (
@@ -93,8 +132,9 @@ export function HubView({ onCommand, recent, covers, onOpenRecent, continueName,
           </button>
         </section>
       )}
+      {customizing && <CustomizePanel layout={layout} onChange={(l) => setHomeLayout(userName, l)} onDone={() => setCustomizing(false)} />}
       {continueName !== null && (
-        <section className="hub-continue-card" aria-label="Continue where you left off">
+        <section className="hub-continue-card" aria-label="Continue where you left off" style={place('continue')}>
           {continueCover ? <img className="hub-continue-cover" src={continueCover} alt="" /> : <span className="hub-continue-cover hub-continue-strip" aria-hidden />}
           <div className="hub-continue-body">
             <span className="hub-kicker">Continue where you left off</span>
@@ -108,7 +148,7 @@ export function HubView({ onCommand, recent, covers, onOpenRecent, continueName,
           </div>
         </section>
       )}
-      <section className="hub-section" aria-label="Create">
+      <section className="hub-section" aria-label="Create" style={place('create')}>
         <h2>Create</h2>
         <div className="hub-create">
           {create.map((t) => {
@@ -137,7 +177,7 @@ export function HubView({ onCommand, recent, covers, onOpenRecent, continueName,
           )}
         </div>
       </section>
-      <section className="hub-section" aria-label="Recent projects">
+      <section className="hub-section" aria-label="Recent projects" style={place('recent')}>
         <div className="hub-section-head">
           <h2>Recent projects</h2>
           {files.length > 1 && (
@@ -179,7 +219,7 @@ export function HubView({ onCommand, recent, covers, onOpenRecent, continueName,
           </ul>
         )}
       </section>
-      <section className="hub-section" aria-label="Tools">
+      <section className="hub-section" aria-label="Tools" style={place('tools')}>
         <h2>Tools</h2>
         <p className="muted small">These work without a project.</p>
         <div className="hub-tiles">

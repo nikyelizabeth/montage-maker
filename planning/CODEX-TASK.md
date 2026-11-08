@@ -1,7 +1,8 @@
 ﻿## STATE (updated 2026-11-07 by claude)
-Last commit: see git log (UX-fidelity-home-b CP1: Continue cover + hover Open)
-Done: CP1 code (favourites star, kind badge, Create icons, jobs strip, Continue cover from real saved cover, hover Open label). Hover Duplicate omitted: no real duplicate action for a closed project (would be fake). Editing-time counter omitted. Right sidebar not built.
-Next action: CP1 harness shot of populated fixture, then CP2-6
+Last commit: see git log (UX-fidelity-home-b CP2: Customize mode; code + unit test done, harness shot of the Customize panel still pending)
+Done: CP1 complete: code (favourites star, kind badge, Create icons, jobs strip, Continue cover, hover Open) and harness shot planning/app/shots/fixtures/home.png (ux-fixture-shots PASS after npm run build; hubFavourites 3/3). Hover Duplicate omitted: no real duplicate action for a closed project (would be fake). Editing-time counter omitted. Right sidebar not built (no real Templates/What's new source; Jobs strip exists). Fixture has no Continue card (no saved cover/last-open in fixture).
+CP2 done in code: src/shared/homeLayout.ts, store/homeLayout.ts, Customize button + panel in HubView (presets Default/Recent first/Focused, move up/down, show/hide, per profile); test/homeLayout.test.ts 5/5, typecheck clean.
+Next action: CP2 harness shot (Customize panel open), then CP3 Ctrl K grouped results, CP4-6
 Failing: none
 Files in progress (uncommitted): none (runner-dirty planning/ files and Testing/ left untouched)
 
