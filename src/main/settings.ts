@@ -16,6 +16,7 @@ import { normalizeBackground } from '../shared/background'
 import { indexingForDisk, normalizeAi, normalizeIndexing } from '../shared/ai'
 import { cleanTooltips } from '../shared/help'
 import { cleanAppearance } from '../shared/appearance'
+import { normalizeRecentMeta } from '../shared/recentMeta'
 import { normalizeMediaOrder } from '../shared/mediaOrder'
 import { parseToolbarPrefs } from '../shared/toolbarModel'
 import { parseStartup } from '../shared/windowState'
@@ -48,12 +49,15 @@ export function defaultSettings(): AppSettings {
 export function normalizeUi(saved: Partial<UiPrefs> | undefined): UiPrefs {
   const startMode = saved?.startMode === 'quick' || saved?.startMode === 'advanced' ? saved.startMode : 'last'
   const last = saved?.mode === 'advanced' ? 'advanced' : 'quick'
+  const recent = Array.isArray(saved?.recent) ? saved.recent.filter((p): p is string => typeof p === 'string').slice(0, 10) : [...DEFAULT_UI.recent]
+  const recentMeta = normalizeRecentMeta(saved?.recentMeta, recent)
   return {
     mode: startMode === 'last' ? last : startMode,
     startMode,
     quick: normalizeLayout(saved?.quick),
     advanced: normalizeLayout(saved?.advanced),
-    recent: Array.isArray(saved?.recent) ? saved.recent.filter((p): p is string => typeof p === 'string').slice(0, 10) : [...DEFAULT_UI.recent],
+    recent,
+    ...(recentMeta ? { recentMeta } : {}),
     ...(saved?.monitor && Number.isFinite(saved.monitor.db)
       ? { monitor: { db: Math.min(0, Math.max(MONITOR_MIN_DB, saved.monitor.db)), mute: !!saved.monitor.mute } }
       : {}),

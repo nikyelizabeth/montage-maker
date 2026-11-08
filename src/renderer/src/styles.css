@@ -7193,6 +7193,7 @@ html[data-chrome='integrated'] .view-head :is(button, input, select, a) {
 .hub-fav { position: absolute; top: 12px; right: 12px; padding: 0 6px; line-height: 1.4; border-radius: 6px; background: var(--panel-2); color: var(--muted); border: 1px solid var(--border); cursor: pointer; }
 .hub-fav.on { color: var(--accent-2); border-color: var(--accent-2); }
 .hub-recent-name { font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hub-recent-meta { font-family: Inter, var(--font-ui, inherit); font-weight: 400; font-size: 11px; color: var(--muted); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Home visual density (UX-home-visual-density, HomeV2): 4 cards per row at 1440, small create cards, compact clock, 300 px sidebar. */
 .hub-view { padding: 24px; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; }

@@ -492,6 +492,8 @@ export interface UiPrefs {
   advanced: ModeLayout
   /** Most recently opened or saved project files, newest first. */
   recent: string[]
+  /** Studio and time of the last save/open per recent file (Home cards). Missing = Video, unknown time. */
+  recentMeta?: Record<string, { kind: 'video' | 'music' | 'combined'; at: number }>
   /** Listening volume of the preview (dB). Never part of a project or an export. */
   monitor?: { db: number; mute: boolean }
   /** How the Library tab was last shown. */

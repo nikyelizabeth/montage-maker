@@ -67,6 +67,7 @@ import { StatusStrip } from './components/StatusStrip'
 import type { StripSave } from '../../shared/statusStrip'
 import { HubView } from './components/HubView'
 import { FLAGS, resolveLaunch } from '../../shared/startup'
+import { touchRecentMeta } from '../../shared/recentMeta'
 import { normalizeDevicePrefs } from '../../shared/audioDevices'
 import { starterMusicSection, type StarterOptions } from '../../shared/music/starter'
 import { MusicWorkspace } from './components/music/MusicWorkspace'
@@ -1068,7 +1069,9 @@ export default function App(): React.JSX.Element {
   const addRecent = useCallback(
     (file: string) => {
       const ui = settingsRef.current?.ui
-      if (ui) patchSettings({ ui: { ...ui, recent: [file, ...ui.recent.filter((f) => f !== file)].slice(0, 10) } })
+      if (!ui) return
+      const recent = [file, ...ui.recent.filter((f) => f !== file)].slice(0, 10)
+      patchSettings({ ui: { ...ui, recent, recentMeta: touchRecentMeta(ui.recentMeta, recent, file, parseWorkspaceMode(ui.workspaceMode), Date.now()) } })
     },
     [patchSettings]
   )
@@ -1876,6 +1879,7 @@ export default function App(): React.JSX.Element {
         <HubView
           onCommand={(id) => void runCommand(id)}
           recent={settings.ui.recent}
+          recentMeta={settings.ui.recentMeta}
           covers={recentCovers}
           onOpenRecent={openRecent}
           onRevealRecent={(f) => void window.api.showItem(f)}

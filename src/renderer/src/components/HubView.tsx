@@ -5,6 +5,7 @@ import { EmptyState } from './EmptyState'
 import { Icon } from './icons'
 import { Menu } from './Menu'
 import { Button, IconButton, Checkbox } from '../ui'
+import { RECENT_KIND_LABEL, recentKind, recentMetaLine, type RecentMeta } from '../../../shared/recentMeta'
 import { FLAGS, hubRecents, hubTiles, type HubTile } from '../../../shared/startup'
 import { STUDIO_ACCENT, type WorkspaceMode } from '../../../shared/workspaceMode'
 import { greetingFor } from '../../../shared/homeGreeting'
@@ -19,6 +20,8 @@ interface Props {
   onCommand: (id: string) => void
   /** Profile's recent project files (after unlock only; the same list as File → Open recent). */
   recent: readonly string[]
+  /** Studio and last-opened time per recent file; missing = Video. */
+  recentMeta?: RecentMeta
   /** Cover pictures of unprotected recents. */
   covers: Readonly<Record<string, string>>
   onOpenRecent: (file: string) => void
@@ -55,6 +58,7 @@ function useNow(): Date {
 }
 
 /** Create cards: the studio each "New" tile opens, with its accent (top border) taken from the studio tokens. */
+const KIND_COLOR: Record<WorkspaceMode, string> = { music: 'var(--accent-2)', combined: 'var(--accent)', video: 'var(--track-5)' }
 const CREATE_ACCENT: Record<string, WorkspaceMode> = { 'new-music': 'music', 'new-combined': 'combined', 'new-video': 'video' }
 const CREATE_CARD: Record<string, { label: string; hint: string }> = {
   'new-music': { label: 'Music', hint: 'Song, beat, mix' },
@@ -91,7 +95,7 @@ function CustomizePanel({ layout, onChange, onDone }: { layout: HomeLayout; onCh
 }
 
 /** Home / Project Hub: new and recent projects and the tools that need no project. Light: no media, no thumbnails but saved covers. */
-export function HubView({ onCommand, recent, covers, onOpenRecent, onRevealRecent, onRemoveRecent, continueName, continueCover = null, onContinue, userName, jobs = [] }: Props): React.JSX.Element {
+export function HubView({ onCommand, recent, recentMeta, covers, onOpenRecent, onRevealRecent, onRemoveRecent, continueName, continueCover = null, onContinue, userName, jobs = [] }: Props): React.JSX.Element {
   const now = useNow()
   const running = jobs.filter((j) => j.status === 'running').length
   const waiting = jobs.filter((j) => j.status === 'queued' || j.status === 'paused').length
@@ -213,12 +217,13 @@ export function HubView({ onCommand, recent, covers, onOpenRecent, onRevealRecen
                 <button className="hub-recent-card" data-hub="recent" title={f} onClick={() => onOpenRecent(f)}>
                   <span className="hub-recent-frame">
                     {covers[f] ? <img className="hub-recent-thumb" src={covers[f]} alt="" /> : <span className="hub-recent-thumb hub-recent-blank" aria-hidden />}
-                    {/* Every saved project today is a Video (montage) project; the kind chip is Video blue (HomeV2). */}
-                    <span className="hub-kind-badge" style={{ '--hub-kind': 'var(--track-5)' } as React.CSSProperties}>
-                      {/\.montage\.json$/i.test(f) ? 'Video' : baseName(f).split('.').pop()?.toUpperCase() ?? ''}
+                    {/* Kind chip: the studio the project was last saved/opened in (Music pink, Combined purple, Video blue); old entries are Video. */}
+                    <span className="hub-kind-badge" style={{ '--hub-kind': KIND_COLOR[recentKind(recentMeta, f)] } as React.CSSProperties}>
+                      {/\.montage\.json$/i.test(f) ? RECENT_KIND_LABEL[recentKind(recentMeta, f)] : baseName(f).split('.').pop()?.toUpperCase() ?? ''}
                     </span>
                   </span>
                   <span className="hub-recent-name">{stem(f)}</span>
+                  <span className="hub-recent-meta">{recentMetaLine(recentMeta, f, Date.now())}</span>
                 </button>
                 <div className="hub-recent-actions" data-hub="recent-actions">
                   <Button kind="primary" data-hub="recent-open" title={`Open ${stem(f)}`} onClick={() => onOpenRecent(f)}>Open</Button>
