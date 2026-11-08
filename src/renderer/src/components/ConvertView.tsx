@@ -624,10 +624,10 @@ export function ConvertView({ media, audio, settings, scan, onSettings, onImport
           onClose={() => setConfirm(null)}
           actions={
             <>
+              <button onClick={() => setConfirm(null)}>Back</button>
               <button className="primary" onClick={() => void start(confirm.sample)}>
                 Start
               </button>
-              <button onClick={() => setConfirm(null)}>Back</button>
             </>
           }
         >

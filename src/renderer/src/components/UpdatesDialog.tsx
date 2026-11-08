@@ -115,11 +115,6 @@ export function UpdatesDialog({ onClose, onInstall }: Props): React.JSX.Element 
                 </tr>
               </tbody>
             </table>
-            <p className="hint">
-              Builds are not code-signed yet, so Windows may warn before installing one. Signing comes before the commercial release. A
-              checksum published with a release only shows that a download wasn’t damaged; it doesn’t prove who made it.
-            </p>
-
             <h3>Updates</h3>
             <div data-testid="updates-status">
               <StatusLine v={v} />
@@ -186,6 +181,12 @@ export function UpdatesDialog({ onClose, onInstall }: Props): React.JSX.Element 
                 ))}
               </ul>
             </details>
+            <details data-testid="updates-how-checked">
+              <summary>How updates are checked</summary>
+            <p className="hint">
+              Builds are not code-signed yet, so Windows may warn before installing one. Signing comes before the commercial release. A
+              checksum published with a release only shows that a download wasn’t damaged; it doesn’t prove who made it.
+            </p>
             <p className="hint">
               Checks read the public release page on GitHub. Nothing about your projects, Library or keys is sent. Downloads come over HTTPS
               from that release page, and the app checks each file against the checksum (sha512) published with the release; a file that
@@ -193,6 +194,7 @@ export function UpdatesDialog({ onClose, onInstall }: Props): React.JSX.Element 
               download. Restarting to install waits while a job runs, the Library is busy, or a project has unsaved changes (you are asked to save first), and
               your projects, Library, keys and settings are kept.
             </p>
+            </details>
           </>
         )}
       </div>

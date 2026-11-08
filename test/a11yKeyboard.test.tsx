@@ -26,6 +26,7 @@ const { HomePage, NamePrompt, ProfileDialog } = await import('../src/renderer/sr
 const { LockScreen } = await import('../src/renderer/src/components/LockScreen')
 const { Dialog } = await import('../src/renderer/src/ui/Dialog')
 const { Button } = await import('../src/renderer/src/ui/Button')
+const { UnsavedDialog } = await import('../src/renderer/src/components/UnsavedDialog')
 
 const doc = dom.window.document
 const TABBABLE = 'a[href], button:not(:disabled), input:not(:disabled):not([type=hidden]), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])'
@@ -222,6 +223,15 @@ test('shared Dialog: sizes S/M/L, Enter runs the primary action, danger names th
   assert.equal(deleted, 0, 'Enter never triggers the destructive action')
   assert.equal(closed, before, 'Esc does not dismiss a danger dialog')
   assert.equal(dlg.querySelector('.ui-dialog-x'), null, 'danger dialogs have no header close button')
+  unmount()
+})
+
+test('UnsavedDialog: Cancel · Don\'t save · Save (primary right-most), focus starts on Cancel', () => {
+  mount(h(UnsavedDialog, { name: 'Trip', action: 'opening another project', onSave: () => {}, onDiscard: () => {}, onCancel: () => {} }))
+  const labels = [...doc.querySelectorAll('.ui-dialog-actions button')].map((b) => b.textContent?.trim())
+  assert.deepEqual(labels, ['Cancel', "Don't save", 'Save'])
+  assert.ok(doc.querySelector('.ui-dialog-actions button:last-child')?.classList.contains('ui-btn-primary'), 'Save is the primary, right-most')
+  assert.equal((active() as HTMLElement).textContent?.trim(), 'Cancel')
   unmount()
 })
 

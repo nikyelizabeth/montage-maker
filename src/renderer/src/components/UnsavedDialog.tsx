@@ -18,14 +18,14 @@ export function UnsavedDialog({ name, action, onSave, onDiscard, onCancel }: Pro
       width={460}
       actions={
         <>
-          <Button kind="primary" title={`Save ${name}, then continue ${action}.`} onClick={onSave}>
-            Save
+          <Button autoFocus title={`Stay here without saving; nothing is lost and ${action} does not happen.`} onClick={onCancel}>
+            Cancel
           </Button>
           <Button title={`Continue ${action} and discard every change made since ${name} was last saved. This cannot be undone.`} onClick={onDiscard}>
             Don&apos;t save
           </Button>
-          <Button title={`Stay here without saving; nothing is lost and ${action} does not happen.`} onClick={onCancel}>
-            Cancel
+          <Button kind="primary" title={`Save ${name}, then continue ${action}.`} onClick={onSave}>
+            Save
           </Button>
         </>
       }

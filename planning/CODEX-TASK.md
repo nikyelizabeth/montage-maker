@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-08 by claude)
-Last commit: see git log (CP3+CP4 commit)
-Done: CP1, CP2, CP3 (no css change needed), CP4 (qa:ui smoke PASS after profile baselines; npm test 2910/2911 pass; build ok)
-Next action: none, task done.
+Last commit: (this commit) FIX dialog order and About text
+Done: checkpoints 1-3
+Next action: none, task done
 Failing: none
 Files in progress (uncommitted): none
 
@@ -9,24 +9,26 @@ Files in progress (uncommitted): none
 
 Status: done
 Model: sonnet
-Id: FIX-shared-dialog-fidelity-evidence2
+Id: FIX-dialog-order-and-about-text
 Release: 1.6.8
 Lane: A
 Size: small
-Depends: FIX-shared-dialog-fidelity-evidence (CP3 committed a1f39f17)
-Owns: planning/reports, planning/designs (fidelity side-by-sides), planning/app/shots, planning/app/checks (new dialog check), qa-ui baselines, docs/design-system
-Must-not-touch: focus/Escape/Enter/Tab behaviour in Dialog.tsx, danger-dialog non-dismissible rule, src/main, runner scripts, planning/SIGNOFF files
+Depends: FIX-shared-dialog-fidelity-evidence2
+Owns: src/renderer/src/components/UnsavedDialog.tsx (or wherever "Save changes to <name>?" lives), the About and updates dialog component, src/renderer/src/ui/Dialog.tsx footer ordering only, tests for these
+Must-not-touch: focus-trap/Escape/Tab logic in Dialog.tsx, danger-dialog non-dismissible rule, update/download/checksum logic, src/main
 
 # Goal
-Finish the visual evidence for the shared Dialog (icon badge, close x, accent line, footer strip). UnsavedDialog (Discard) now passes `icon="warn"`.
+Manager compared planning/reports/fidelity/dialogs-discard-mirage.png and dialogs-about-mirage.png with DialogsV1.png (09:31 PT). The shared pattern (accent top line, icon badge + title, Ã—, footer strip) now matches. Remaining gaps:
+
+1. Button order: DialogsV1 puts the PRIMARY action right-most (Cancel Â· Keep editing Â· Discard; Cancel Â· Create; Cancel Â· Install). The "Save changes to â€¦?" dialog shows Save Â· Don't save Â· Cancel (primary left-most). Make it Cancel Â· Don't save Â· Save with Save right-most. Check every Dialog footer caller (Grep `<Dialog` / footer props) and make the primary right-most everywhere; if the order is set by the shared footer, fix it there once.
+2. Initial focus: the board text says "focus starts on the safest button". Ensure the unsaved-changes dialog opens with focus on Cancel (not Save), and danger dialogs on Cancel. Keep the existing a11y tests passing; add one for this.
+3. About and updates: two long explanation paragraphs (code-signing note and the "Checks read the public release pageâ€¦" paragraph) sit inline. Owner rule: help text stays out of the way. Move both behind the dialog's details slot or a "?" popover ("How updates are checked"), keeping the text unchanged and reachable by keyboard and screen reader. Version/Build/Channel/Last check rows, the buttons, the auto-check checkbox and the Licences disclosure stay visible.
+
+Reading rule: Grep plus offset/limit; never Read styles.css or TimelineView.tsx whole.
 
 ## Checkpoints
-1. New check `planning/app/checks/ux-dialog-fidelity-shots.mjs` (model on ux-dialogs-shots.mjs + lib/fresh.mjs). Reach the dialogs: Discard = UnsavedDialog (make the project dirty, e.g. makeProject + open, then change something through the UI, then Project > New project or Ctrl+N); New project with protection = ProjectProtection 'protect' dialog (settings.protectNewProjects); Export failed = find where a failed export is shown as a Dialog (JobsPanel shows an inline ErrorNotice, not a Dialog; if no Dialog exists, record that and compare the nearest real one, e.g. ConfirmDialog/About). Themes: mirage, light, and high contrast (Accessibility settings checkbox, or `document.documentElement.dataset.contrast='high'` for a quick shot). Done when 3 dialogs x 3 themes PNGs exist in planning/app/shots.
-2. Compose with `npm run fidelity:compose -- planning/designs/concept/DialogsV1.png <shot> planning/reports/fidelity/dialogs-<name>-<theme>.png`; `git add -f`. Done when committed.
-3. Tune only the dialog block of ui.css for mismatches D1-D4 (REVIEW-1.6.8b CP3), record any left. Done when closed or recorded.
-4. `npm run qa:ui` dialog pages (foreground, with timeout), refresh intended baselines; then full `npm test` and `npm run build` once. Done when 0 visual fails.
+1. Changes 1-3 with tests. `npm run typecheck`, targeted tests.
+2. Re-run `node planning/app/checks/ux-dialog-fidelity-shots.mjs` (foreground) and re-compose the 9 side-by-sides with `npm run fidelity:compose` (same names). `git add -f` them.
+3. `npm test`, `npm run build`; commit; report planning/reports/FIX-dialog-order-and-about-text.md.
 
-## Manager decisions already made
-- Danger dialogs stay non-dismissible with no close x.
-- Close x last in DOM order on purpose.
-- Export-failed icon/details wiring is only done if a real Dialog shows export errors; no new dialog is invented.
+Done when the three gaps are closed with new side-by-sides committed.

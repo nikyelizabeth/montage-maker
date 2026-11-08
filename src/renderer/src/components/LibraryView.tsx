@@ -2285,11 +2285,11 @@ function PromptDialog({ title, initial, onDone }: { title: string; initial: stri
       width={440}
       actions={
         <>
-          <button className="primary" type="submit" form="lib-prompt-form">
-            OK
-          </button>
           <button type="button" onClick={() => onDone(null)}>
             Cancel
+          </button>
+          <button className="primary" type="submit" form="lib-prompt-form">
+            OK
           </button>
         </>
       }

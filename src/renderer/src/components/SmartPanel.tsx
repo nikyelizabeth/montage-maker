@@ -57,13 +57,13 @@ export function SuggestionsDialog({ lib, onClose, onDone }: { lib: LibrarySnapsh
       onClose={onClose}
       actions={
         <>
-          <button className="primary" disabled={busy || !data || (!moves.size && !titles.size)} onClick={() => void accept(false)} title="Apply the ticked rows only">
-            Accept ticked
-          </button>
+          <button onClick={onClose}>Close</button>
           <button disabled={busy || !!nothing || !data} onClick={() => void accept(true)} title="Apply every row shown, ticked or not">
             Accept all
           </button>
-          <button onClick={onClose}>Close</button>
+          <button className="primary" disabled={busy || !data || (!moves.size && !titles.size)} onClick={() => void accept(false)} title="Apply the ticked rows only">
+            Accept ticked
+          </button>
         </>
       }
     >
