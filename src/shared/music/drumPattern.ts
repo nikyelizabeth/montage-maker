@@ -5,7 +5,7 @@ import { isInt, isMusicId, isObj } from './check'
 import { TICKS_PER_QUARTER } from './timebase'
 
 export const DRUM_PATTERN_FORMAT_VERSION = 1
-export const DRUM_LIMITS = { steps: 64, rows: 32, ratchet: 4, velocity: 127, name: 64, stepTicksMax: TICKS_PER_QUARTER * 4 } as const
+export const DRUM_LIMITS = { steps: 64, rows: 32, patterns: 32, ratchet: 4, velocity: 127, name: 64, stepTicksMax: TICKS_PER_QUARTER * 4 } as const
 /** Default step grid: sixteenth notes. */
 export const DEFAULT_DRUM_STEP_TICKS = TICKS_PER_QUARTER / 4
 
@@ -130,4 +130,31 @@ export function drumPatternEvents(raw: DrumPattern, opts: { seed: string; cycle?
     })
   }
   return out.sort((a, b) => a.tick - b.tick || a.pitch - b.pitch || (a.rowId < b.rowId ? -1 : a.rowId > b.rowId ? 1 : 0))
+}
+
+/** DAW-D12b cp1: the step fields a command may change. Anything else on the step is kept as it is. */
+export interface DrumStepPatch { on?: boolean; velocity?: number; probability?: number; ratchet?: number }
+
+/** Returns a new pattern with one step changed. Throws when the result is not valid; never mutates the input. */
+export function setDrumStep(raw: DrumPattern, rowId: string, index: number, patch: DrumStepPatch): DrumPattern {
+  const p = validateDrumPattern(raw)
+  requireDrum(isInt(index) && index >= 0 && index < p.length, 'Drum step index out of range')
+  requireDrum(p.rows.some((r) => r.id === rowId), 'No such drum row')
+  const out: DrumPattern = {
+    ...p,
+    rows: p.rows.map((r) => (r.id !== rowId ? r : { ...r, steps: r.steps.map((s, j) => (j === index ? { ...s, ...patch } : s)) })),
+  }
+  return validateDrumPattern(out)
+}
+
+/** Validates a stored `drumPatterns` list: capped, unique ids, every pattern valid. Never mutates. */
+export function validateDrumPatternList(raw: unknown): DrumPattern[] {
+  requireDrum(Array.isArray(raw) && raw.length <= DRUM_LIMITS.patterns, 'Drum patterns missing or over cap')
+  const ids = new Set<string>()
+  for (const p of raw) {
+    const v = validateDrumPattern(p)
+    requireDrum(!ids.has(v.id), 'Duplicate drum pattern id')
+    ids.add(v.id)
+  }
+  return raw as DrumPattern[]
 }
