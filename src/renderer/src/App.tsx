@@ -63,6 +63,8 @@ import { BrowserView, requestBrowserPanel } from './components/BrowserView'
 import { normalizeBackground } from '../../shared/background'
 import { entryOf, forgetAfter, pendingAfter, projectKey } from './store/afterExport'
 import { Header, type View } from './components/Header'
+import { StatusStrip } from './components/StatusStrip'
+import type { StripSave } from '../../shared/statusStrip'
 import { HubView } from './components/HubView'
 import { FLAGS, resolveLaunch } from '../../shared/startup'
 import { normalizeDevicePrefs } from '../../shared/audioDevices'
@@ -75,7 +77,7 @@ import { focusPanLaw } from './components/music/Mixer'
 import { RenderMixDialog } from './components/music/RenderMixDialog'
 import { NewMusicDialog } from './components/music/NewMusicDialog'
 import { AudioDeviceSetup } from './components/music/AudioDeviceSetup'
-import { availableModes, parseWorkspaceMode, studioWindowPlan, switchStudioLayouts, workspaceView, type WorkspaceMode } from '../../shared/workspaceMode'
+import { availableModes, MODE_LABEL, parseWorkspaceMode, studioWindowPlan, switchStudioLayouts, workspaceView, type WorkspaceMode } from '../../shared/workspaceMode'
 import { StudioNotice } from './components/StudioNotice'
 import { AudioOriginalsNotice } from './components/AudioOriginalsNotice'
 import { CrashNotice } from './components/CrashNotice'
@@ -1832,6 +1834,7 @@ export default function App(): React.JSX.Element {
   }))
   const autoScenes = !!r.autoLayout?.enabled && project.arrangement.scenes.length > 1
 
+  const saveStatus: StripSave = saving ? 'saving' : doc.dirty || (!doc.filePath && (media.length > 0 || audio.length > 0)) ? 'unsaved' : 'saved'
   const content = (
     <div className="app" inert={gate !== null} aria-hidden={gate !== null}>
       <Header
@@ -1849,7 +1852,7 @@ export default function App(): React.JSX.Element {
         canRename={!projectLock}
         renameAsk={renameAsk}
         onRename={renameProject}
-        status={saving ? 'saving' : doc.dirty || (!doc.filePath && (media.length > 0 || audio.length > 0)) ? 'unsaved' : 'saved'}
+        status={saveStatus}
         undoLabel={doc.undoLabel}
         redoLabel={doc.redoLabel}
         onUndo={store.undo}
@@ -2421,6 +2424,7 @@ export default function App(): React.JSX.Element {
         />
       )}
       {projectDialog === 'collect' && <CollectSourcesDialog project={project} lib={lib} onCollected={collected} onClose={() => setProjectDialog(null)} />}
+      <StatusStrip status={saveStatus} studioLine={`${MODE_LABEL[studio]} · ${projectName}`} />
     </div>
   )
 

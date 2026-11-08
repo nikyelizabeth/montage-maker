@@ -7,6 +7,7 @@ import type { AssistantGuidedResult, AssistantStatus, AssistantSuggestResult, Mo
 import { contextBridge, ipcRenderer, webFrame, webUtils } from 'electron'
 import type { FolderCheck } from '../shared/setup'
 import type { WindowInfo, WindowState } from '../shared/chrome'
+import type { SystemStats } from '../shared/statusStrip'
 import type { Appearance } from '../shared/appearance'
 import type { PlayerProbe, PlayerTracks } from '../shared/player'
 import type { PlayerActionRequest, PlayerActionResult } from '../shared/playerActions'
@@ -118,6 +119,10 @@ const api = {
     bundlePreview: (): Promise<{ name: string; bytes: number; text?: string; binary: boolean }[]> => ipcRenderer.invoke('diagnostics:bundlePreview'),
     /** Asks where to save the previewed report as a .zip; null if cancelled. */
     bundleSave: (): Promise<string | null> => ipcRenderer.invoke('diagnostics:bundleSave')
+  },
+  /** CPU ticks and free disk bytes for the shared status strip (numbers only). */
+  system: {
+    stats: (): Promise<SystemStats> => ipcRenderer.invoke('system:stats')
   },
   /** The editor window's chrome:static facts, fullscreen toggle (F11 / Exit fullscreen) and state changes. */
   window: {

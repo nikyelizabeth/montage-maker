@@ -52,7 +52,8 @@ import { chromeOptions, parseChromeMode, type WindowInfo, type WindowState } fro
 import { broadcast, closeOtherWindows, closeViews, createAppWindow, createSplashWindow, guardedHandle, integratedChrome, registry, setDecoyGate, onSessionEnd, onWindowGone } from './ipcGuard'
 import { existsSync, readdirSync } from 'node:fs'
 import { buildBundleEntries, bundlePreview, zipEntries, type BundleEntry } from './diagnosticsBundle'
-import { readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { readFile, rm, stat, statfs, writeFile } from 'node:fs/promises'
+import type { SystemStats } from '../shared/statusStrip'
 import os from 'node:os'
 import path from 'node:path'
 import { BRAND_NAME } from '../shared/brand'
@@ -1099,6 +1100,24 @@ function registerIpc(): void {
   })
   handle('workspace:popOut',(_e, panel: unknown) => popOut(panel))
   handle('workspace:dock', (_e, panel: unknown) => dock(panel))
+  // Status strip (SU-2): summed CPU ticks and free bytes of the drive holding the app data. Numbers only; refused while locked.
+  handle('system:stats', async (): Promise<SystemStats> => {
+    let idle = 0
+    let total = 0
+    for (const c of os.cpus()) {
+      const t = c.times
+      idle += t.idle
+      total += t.user + t.nice + t.sys + t.idle + t.irq
+    }
+    let diskFreeBytes: number | null = null
+    try {
+      const s = await statfs(app.getPath('userData'))
+      diskFreeBytes = Number(s.bavail) * Number(s.bsize)
+    } catch {
+      diskFreeBytes = null
+    }
+    return { cpu: { idle, total }, diskFreeBytes }
+  })
   handle('window:info', (): WindowInfo => ({ ...windowState(), channel: CHANNEL, platform: process.platform, integrated: integratedChrome('editor') }), true)
   handle(
     'window:fullscreen',
