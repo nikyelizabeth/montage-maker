@@ -25,6 +25,20 @@ test('recorded notes convert sample positions to deterministic ticks without mut
   assert.deepEqual(made(packets), result)
 })
 
+test('take placement at 176.4 and 192 kHz lands on the same ticks as at 48 kHz (half a second = one beat at 120 bpm)', () => {
+  for (const rate of [176400, 192000]) {
+    const map = new TempoMap({ tempo: [{ tick: 0, bpm: 120 }], sig: [{ bar: 1, num: 4, den: 4 }] }, rate)
+    const half = rate / 2, whole = rate
+    const result = made([packet(0, [0x90, 60, 100]), packet(half, [0x80, 60, 40]), packet(half + rate / 4, [0x90, 62, 90]), packet(whole - 1, [0x80, 62, 0])], { ...window(), endSample: whole }, map)
+    const ref = made([packet(0, [0x90, 60, 100]), packet(24000, [0x80, 60, 40]), packet(36000, [0x90, 62, 90]), packet(47999, [0x80, 62, 0])], { ...window(), endSample: 48000 })
+    assert.equal(result.clip.notes[0]!.tick, 0)
+    assert.equal(result.clip.notes[0]!.duration, 480, `${rate}: half a second is one beat`)
+    assert.equal(result.clip.notes[1]!.tick, 720, `${rate}: second note starts 0.75 s in`)
+    assert.deepEqual(result.clip.notes.map((n) => [n.tick, n.duration]), ref.clip.notes.map((n) => [n.tick, n.duration]), `${rate}: same ticks as 48 kHz`)
+    assert.equal(result.clip.lengthTicks, ref.clip.lengthTicks, `${rate}: length`)
+  }
+})
+
 test('pairing is FIFO per input/channel/pitch; zero-velocity on is off and stray offs are counted', () => {
   const result = made([packet(0, [0x90, 60, 90]), packet(1000, [0x90, 60, 80]), packet(2000, [0x90, 60, 70], 'other'), packet(3000, [0x91, 60, 60]), packet(10000, [0x90, 60, 0]), packet(11000, [0x80, 60, 0]), packet(12000, [0x80, 60, 0]), packet(13000, [0x80, 60, 0], 'other'), packet(14000, [0x81, 60, 0])])
   assert.equal(result.clip.notes.length, 4)
