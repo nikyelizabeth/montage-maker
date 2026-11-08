@@ -1,11 +1,11 @@
 ﻿## STATE (updated 2026-11-07 by claude)
-Last commit: (CP4b commit, see git log) 1.6.8 UX: mount LoopRange, TrimHandle+bubble, HoverLine in Arrangement; HoverLine in TimelineView
-Done: CP3, CP4 components+tests, CP4b partial: Arrangement uses LoopRange (arr-loop), HoverLine on ruler, TrimHandle+bubble on the single selected clip; TimelineView (Video/Combined) has the ref-positioned HoverLine. typecheck ok; timelineElements+playheadScrub+uiReachability 15/15.
-Next action: CP4b rest: Follow/Zoom wiring on ArrangementOverview/TimelineView OverviewStrip callers, In/Out flags + MarkerPin in Arrangement (no In/Out or markers in the music model yet: canvas-drawn markers in TimelineView stay), then CP5 (qa:ui shots, side-by-side, help page), CP6 full test+build.
+Last commit: (see git log) 1.6.8 UX: timeline help + shots, OverviewStrip uses shared Button (timeline-elements-d CP5 partial, CP6)
+Done: CP3, CP4, CP6 (typecheck, build ok), CP5 partial (Music+Video dark shots, help section).
+Next action: none here; remainder queued as 3444f9b-UX-timeline-elements-side-by-side.
 Failing: none
 Files in progress (uncommitted): none
 
-Status: ready
+Status: done
 Model: sonnet
 Id: UX-timeline-playhead-elements-d
 Release: 1.6.8

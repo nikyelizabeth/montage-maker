@@ -16,6 +16,14 @@ The Video and Music studios use the same timeline visuals: the same ruler, track
 
 The thin strip above the tracks shows the whole edit as coloured clip blocks, a box marking the part you are looking at, and a line for the playhead. Click or drag in the strip to move the view, or focus it and use the Left and Right arrow keys; the small toggle at its left end shows or hides it.
 
+## Playhead, loop range and trimming
+
+- **Move the playhead:** click or drag in the ruler (Music arrangement, Video and Combined timelines, and the transport bar). The line follows the pointer and the time updates as you drag.
+- **Loop range:** Shift-drag in the Music ruler to mark a loop; it shows as a tinted band. Loop in, Loop out and Loop off in the transport bar set or clear the same range.
+- **Hover line:** moving over the timeline shows a thin line with the time under the pointer, without moving the playhead.
+- **Trim:** select a clip and drag an edge; a small bubble shows the new length while you drag.
+- **Overview strip:** Zoom fits the view to the strip's box; Follow keeps the view on the playhead during playback (Music arrangement).
+
 ## Preview / timeline split presets
 
 The Timeline header has a split picker with four presets: Large viewer, Balanced, Large timeline and Tall timeline. Each gives the timeline a share of the studio height (25 %, 40 %, 55 % and 70 %). You can still drag the divider freely; the picker then shows "Custom". The choice is a layout preference for the studio you are in, not part of the project, so it never changes your project file.

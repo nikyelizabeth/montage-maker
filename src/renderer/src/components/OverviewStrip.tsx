@@ -1,4 +1,5 @@
 import { useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { Button, IconButton } from '../ui/Button'
 import { overviewBlocks, overviewScrollFor, overviewTimeAt, overviewViewBox, type OverviewBlock } from '../../../shared/timelineVisuals'
 
 /**
@@ -41,7 +42,7 @@ export function OverviewStrip({ blocks, rows, total, scrollSec, viewSec, playhea
   return (
     <>
     {onFollowChange && (
-      <button type="button" className="tl-overview-toggle" aria-pressed={!!follow} title="Follow the playhead" onClick={() => onFollowChange(!follow)}>Follow</button>
+      <Button kind="ghost" className="tl-overview-toggle" selected={!!follow} title="Follow the playhead" onClick={() => onFollowChange(!follow)}>Follow</Button>
     )}
     <div
       ref={el}
@@ -81,8 +82,8 @@ export function OverviewStrip({ blocks, rows, total, scrollSec, viewSec, playhea
     </div>
     {onZoom && (
       <>
-        <button type="button" className="tl-overview-toggle" aria-label="Zoom out" title="Zoom out" onClick={() => onZoom('out')}>−</button>
-        <button type="button" className="tl-overview-toggle" aria-label="Zoom in" title="Zoom in" onClick={() => onZoom('in')}>+</button>
+        <IconButton label="Zoom out" className="tl-overview-toggle" onClick={() => onZoom('out')}>−</IconButton>
+        <IconButton label="Zoom in" className="tl-overview-toggle" onClick={() => onZoom('in')}>+</IconButton>
       </>
     )}
     </>

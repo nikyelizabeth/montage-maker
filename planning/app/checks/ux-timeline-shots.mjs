@@ -55,7 +55,7 @@ try {
     await app.ev(`document.documentElement.setAttribute('data-theme', ${JSON.stringify(theme)}); await new Promise((r) => setTimeout(r, 400)); return 1`)
     // At this width the studio switch is a menu ("Video ▾"), at wider sizes radio buttons.
     // Menu items are role=menuitemradio and their text may carry a check glyph, so match with includes, not startsWith.
-    const pickStudio = (name) => `const sw = document.querySelector('[data-studio="${name}"]'); if (sw) sw.click(); else { document.querySelector('[aria-label="Studio"]')?.click(); await new Promise((r) => setTimeout(r, 300)); const it = [...document.querySelectorAll('[role^="menuitem"]')].find((x) => x.textContent.includes(${JSON.stringify(name[0].toUpperCase() + name.slice(1))})); it?.click() } await new Promise((r) => setTimeout(r, 1200));`
+    const pickStudio = (name) => `const sw = document.querySelector('[data-studio="${name}"]'); if (sw) sw.click(); else { document.querySelector('[aria-label$="(switch Studio)"]')?.click(); await new Promise((r) => setTimeout(r, 300)); const it = [...document.querySelectorAll('[role^="menuitem"]')].find((x) => x.textContent.includes(${JSON.stringify(name[0].toUpperCase() + name.slice(1))})); it?.click() } await new Promise((r) => setTimeout(r, 1200));`
     await app.ev(pickStudio('video') + ' return 1')
     await app.shot(path.join(shotsDir, `ux-tl-video-${W}-${theme}.png`))
     await app.ev(pickStudio('music') + ' return 1')
@@ -63,7 +63,7 @@ try {
       audioAdded = true
       await app.ev(`document.querySelector('[data-testid="music-add-audio"]')?.click(); await new Promise((r) => setTimeout(r, 3500)); return 1`)
     }
-    const music = await app.ev(`const b = document.querySelector('[data-studio="music"]') ?? document.querySelector('[aria-label="Studio"]'); return { found: !!b, label: b?.textContent, arrangement: !!document.querySelector('[data-testid="arrangement"]'), clips: document.querySelectorAll('[data-testid="music-clip"]').length }`)
+    const music = await app.ev(`const b = document.querySelector('[data-studio="music"]') ?? document.querySelector('[aria-label$="(switch Studio)"]'); return { found: !!b, label: b?.textContent, arrangement: !!document.querySelector('[data-testid="arrangement"]'), clips: document.querySelectorAll('[data-testid="music-clip"]').length }`)
     rec(`music studio shown with a clip (${W} ${theme})`, music.found && music.arrangement && music.clips > 0, music)
     await app.shot(path.join(shotsDir, `ux-tl-music-${W}-${theme}.png`))
   }
