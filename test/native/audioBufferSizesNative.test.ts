@@ -24,3 +24,20 @@ test('null device opens and renders at 16, 32, 4096, 8192 and 16384 frames; odd 
     await svc.stop()
   }
 })
+
+test('null device opens and advances at 176.4 and 192 kHz; 384 kHz is refused', { skip, timeout: 60000 }, async () => {
+  const svc = new AudioService({ ...opts!, args: [...(opts!.args ?? []), '--test-hooks'], startTimeoutMs: 15000, backoffBaseMs: 100, eventCoalesceMs: 5 })
+  try {
+    assert.equal(await svc.ensureStarted(), true)
+    for (const sampleRate of [176400, 192000]) {
+      const open = await svc.request({ type: 'openNullDevice', sampleRate, bufferFrames: 512, manual: true })
+      assert.equal(open.ok, true, `open ${sampleRate}: ${JSON.stringify(open)}`)
+      const adv = await svc.request({ type: 'advanceNull', frames: sampleRate })
+      assert.equal(adv.ok, true, `advance at ${sampleRate}: ${JSON.stringify(adv)}`)
+    }
+    const bad = await svc.request({ type: 'openNullDevice', sampleRate: 384000, bufferFrames: 512, manual: true })
+    assert.equal(bad.ok, false)
+  } finally {
+    await svc.stop()
+  }
+})
