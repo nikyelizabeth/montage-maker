@@ -6,6 +6,7 @@ import { emptyMusicSection } from '../src/shared/music/model'
 import { withDerivedKinds } from '../src/shared/projectKind'
 import { hubTiles } from '../src/shared/startup'
 import {
+  MODE_LABEL,
   availableModes,
   parseWorkspaceMode,
   switchEffects,
@@ -50,6 +51,15 @@ test('switch round trips Video -> Music -> Combined -> Video leave the project J
       assert.doesNotThrow(() => workspaceView('combined', structuredClone(Object.freeze(p)), flags, isCommand))
     }
   }
+})
+
+test('Music Video rename: the combined id is kept, its label is Music Video Studio, and the command keeps the old word searchable', () => {
+  assert.equal(parseWorkspaceMode('combined'), 'combined')
+  assert.equal(MODE_LABEL.combined, 'Music Video Studio')
+  const cmd = commandById('studio.combined')
+  assert.equal(cmd?.id, 'studio.combined')
+  assert.equal(cmd?.label, 'Music Video Studio')
+  assert.match(cmd?.description ?? '', /formerly Combined Studio/)
 })
 
 test('modes: Video always; Music and Combined only with the flag; unknown values are video', () => {

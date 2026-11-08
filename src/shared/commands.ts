@@ -102,7 +102,7 @@ export const COMMANDS: readonly CommandDef[] = [
   // Studios (SH-2): the Video / Music / Combined workspace of the one project. A view change only.
   def('studio.video', 'Video Studio', 'View', 'App.switchStudio(video)', 'Switch this window to Video Studio; the project is unchanged', { shortcut: 'Mod+Alt+1', needs: ['unlocked'] }),
   def('studio.music', 'Music Studio', 'View', 'App.switchStudio(music)', 'Switch this window to Music Studio; the project is unchanged', { shortcut: 'Mod+Alt+2', needs: ['unlocked', 'music-studio'] }),
-  def('studio.combined', 'Combined Studio', 'View', 'App.switchStudio(combined)', 'Switch this window to Combined Studio; the project is unchanged', { shortcut: 'Mod+Alt+3', needs: ['unlocked', 'music-studio'] }),
+  def('studio.combined', 'Music Video Studio', 'View', 'App.switchStudio(combined)', 'Switch this window to Music Video Studio (formerly Combined Studio); the project is unchanged', { shortcut: 'Mod+Alt+3', needs: ['unlocked', 'music-studio'] }),
   def('music.deviceSetup', 'Audio device setup…', 'View', 'App.setShowAudioSetup', 'Choose the audio output and input device, sample rate and buffer size', { needs: ['unlocked', 'music-studio'] }),
   def('music.exportWav', 'Mix as WAV…', 'File', 'App.setShowRenderMix', 'Render the music arrangement to a WAV file (16/24-bit or 32-bit float) as a job; the video export is unaffected', { needs: ['unlocked', 'music-studio'] }),
   def('music.addAudio', 'Add audio…', 'Edit', 'App.addMusicAudio', 'Choose audio files and place them at the playhead on an audio track of the music; the files are referenced, not copied', { needs: ['unlocked', 'music-studio', 'project-writable'] }),

@@ -25,5 +25,5 @@ test('relative time labels', () => {
   assert.equal(agoLabel(now - 26 * 3600_000, now), 'Yesterday')
   assert.equal(agoLabel(now - 3 * 86400_000, now), '3 days ago')
   assert.equal(agoLabel(0, now), '')
-  assert.equal(recentMetaLine({ a: { kind: 'combined', at: now - 26 * 3600_000 } }, 'a', now), 'Combined · Yesterday')
+  assert.equal(recentMetaLine({ a: { kind: 'combined', at: now - 26 * 3600_000 } }, 'a', now), 'Music Video · Yesterday')
 })

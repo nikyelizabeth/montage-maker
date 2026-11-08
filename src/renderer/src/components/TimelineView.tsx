@@ -2996,7 +2996,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       // Combined shows "Titles / Captions" for the Text group; the tooltip keeps the real group name.
       const g = bottomGroupAt(y)
       cursor = 'pointer'
-      tip = g === 'text' ? 'Text group (shown as Titles / Captions in Combined). Click to fold or unfold it.' : g === 'overlays' ? 'Overlays group. Click to fold or unfold it.' : 'Music group. Click to fold or unfold it.'
+      tip = g === 'text' ? 'Text group (shown as Titles / Captions in Music Video). Click to fold or unfold it.' : g === 'overlays' ? 'Overlays group. Click to fold or unfold it.' : 'Music group. Click to fold or unfold it.'
     } else if (inTexts(y)) {
       ;({ cursor, tip } = textHover(x, y))
     } else if (inOverlays(y)) {

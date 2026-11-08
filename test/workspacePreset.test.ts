@@ -107,7 +107,7 @@ test('built-ins: AI editing only when the assistant is allowed, found by id befo
   assert.ok(findPreset('builtin-ai', [], true))
 })
 
-test('SH-2: Video Studio preset is offered; Music Studio and Combined Production are registered but hidden until the flag is on', () => {
+test('SH-2: Video Studio preset is offered; Music Studio and Music Video Production are registered but hidden until the flag is on', () => {
   const off = builtinPresets(true).map((p) => p.id)
   assert.ok(off.includes('builtin-video-studio'))
   assert.ok(!off.includes('builtin-music-studio') && !off.includes('builtin-combined-production'))

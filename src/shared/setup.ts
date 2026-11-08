@@ -32,7 +32,7 @@ export const SETUP_STEPS = [
 export const MAKE_CHOICES = [
   { id: 'video', label: 'Video', help: 'Montages and edited videos.' },
   { id: 'music', label: 'Music', help: 'Songs and audio projects.' },
-  { id: 'combined', label: 'Combined', help: 'Video and music in one project.' }
+  { id: 'combined', label: 'Music Video', help: 'Video and music in one project.' }
 ] as const
 export type MakeChoice = (typeof MAKE_CHOICES)[number]['id']
 export type SetupStepId = (typeof SETUP_STEPS)[number]['id']

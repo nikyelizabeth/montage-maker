@@ -12,7 +12,7 @@ export type WorkspaceMode = 'video' | 'music' | 'combined'
 export const WORKSPACE_MODES: readonly WorkspaceMode[] = ['video', 'music', 'combined']
 export const DEFAULT_WORKSPACE_MODE: WorkspaceMode = 'video'
 
-export const MODE_LABEL: Record<WorkspaceMode, string> = { video: 'Video Studio', music: 'Music Studio', combined: 'Combined Studio' }
+export const MODE_LABEL: Record<WorkspaceMode, string> = { video: 'Video Studio', music: 'Music Studio', combined: 'Music Video Studio' }
 
 /**
  * Studio accent (UX-shell-accent-line): the gradient under the shared top bar and the faint wash behind the workspace. Only
@@ -117,7 +117,7 @@ export function workspaceView(mode: WorkspaceMode, project: KindSource, flags: {
     state: 'empty',
     missing,
     title: `No ${missing} yet`,
-    message: `Combined Studio shows video and music together. This project has no ${missing} content; add some here.`,
+    message: `Music Video Studio shows video and music together. This project has no ${missing} content; add some here.`,
     actions: actions(missing)
   }
 }

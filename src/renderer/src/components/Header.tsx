@@ -23,11 +23,11 @@ import { SplitToolbarEstimate } from './SplitToolbarEstimate'
 import type { View } from './viewTypes'
 export type { View }
 
-const STUDIO_SHORT: Record<WorkspaceMode, string> = { video: 'Video', music: 'Music', combined: 'Combined' }
+const STUDIO_SHORT: Record<WorkspaceMode, string> = { video: 'Video', music: 'Music', combined: 'Music Video' }
 const STUDIO_TITLE: Record<WorkspaceMode, string> = {
   video: 'Video Studio: build montages (Ctrl+Alt+1)',
   music: 'Music Studio (Ctrl+Alt+2)',
-  combined: 'Combined Studio: video and music together (Ctrl+Alt+3)'
+  combined: 'Music Video Studio: video and music together (Ctrl+Alt+3)'
 }
 /** The destinations of the nav registry that are real views of this app. */
 const VIEW_IDS: readonly string[] = ['montage', 'library', 'convert', 'split', 'jobs', 'browser']
@@ -339,9 +339,9 @@ export function Header(p: Props): React.JSX.Element {
   const studioSwitch = (forceTabs = false): React.JSX.Element =>
     (layout.studio === 'menu' && !forceTabs) || p.studio === 'combined' ? (
       <Menu
-        label={p.studio === 'combined' ? <>● Combined studio ▾</> : <>{STUDIO_SHORT[p.studio]} ▾</>}
-        ariaLabel={`${p.studio === 'combined' ? 'Combined studio' : STUDIO_SHORT[p.studio]} (switch Studio)`}
-        title="Switch between Video, Music and Combined Studio"
+        label={p.studio === 'combined' ? <>● Music Video studio ▾</> : <>{STUDIO_SHORT[p.studio]} ▾</>}
+        ariaLabel={`${p.studio === 'combined' ? 'Music Video studio' : STUDIO_SHORT[p.studio]} (switch Studio)`}
+        title="Switch between Video, Music and Music Video Studio"
         items={modes.map((m) => ({ label: MODE_LABEL[m], checked: p.studio === m, radio: true, title: STUDIO_TITLE[m], onSelect: () => void runCommand(`studio.${m}`) }))}
       />
     ) : (
@@ -515,7 +515,7 @@ export function Header(p: Props): React.JSX.Element {
       <Menu
         label={<>● Music studio ▾</>}
         ariaLabel="Music studio (switch Studio, open Library)"
-        title="Switch between Video, Music and Combined Studio"
+        title="Switch between Video, Music and Music Video Studio"
         className="studio-pill"
         items={[
           ...modes.map((m) => ({ label: MODE_LABEL[m], checked: p.studio === m, radio: true, title: STUDIO_TITLE[m], onSelect: () => void runCommand(`studio.${m}`) }) as MenuItem),
@@ -565,7 +565,7 @@ export function Header(p: Props): React.JSX.Element {
       <Menu
         label={<>● Player studio ▾</>}
         ariaLabel="Player studio (switch Studio)"
-        title="Switch between Video, Music and Combined Studio"
+        title="Switch between Video, Music and Music Video Studio"
         items={modes.map((m) => ({ label: MODE_LABEL[m], checked: p.studio === m, radio: true, title: STUDIO_TITLE[m], onSelect: () => void runCommand(`studio.${m}`) }))}
       />
       <div className="header-spacer" />

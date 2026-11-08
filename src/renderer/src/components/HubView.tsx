@@ -62,7 +62,7 @@ const KIND_COLOR: Record<WorkspaceMode, string> = { music: 'var(--accent-2)', co
 const CREATE_ACCENT: Record<string, WorkspaceMode> = { 'new-music': 'music', 'new-combined': 'combined', 'new-video': 'video' }
 const CREATE_CARD: Record<string, { label: string; hint: string }> = {
   'new-music': { label: 'Music', hint: 'Song, beat, mix' },
-  'new-combined': { label: 'Combined', hint: 'Music video' },
+  'new-combined': { label: 'Music Video', hint: 'Song + video' },
   'new-video': { label: 'Video', hint: 'Montage, edit' }
 }
 const CREATE_ORDER = ['new-music', 'new-combined', 'new-video']

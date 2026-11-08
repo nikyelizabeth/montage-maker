@@ -88,7 +88,7 @@ export function hubTiles(flags: HubFlags): HubTile[] {
   if (flags.musicStudio) {
     tiles.push(
       { id: 'new-music', label: 'New Music Project', hint: 'Start a project in Music Studio', group: 'start', command: 'file.newMusic', startIn: 'music' },
-      { id: 'new-combined', label: 'New Combined Project', hint: 'Start a project in Combined Studio', group: 'start', command: 'studio.combined', startIn: 'combined' }
+      { id: 'new-combined', label: 'New Music Video Project', hint: 'Start a project in Music Video Studio', group: 'start', command: 'studio.combined', startIn: 'combined' }
     )
   }
   tiles.push(

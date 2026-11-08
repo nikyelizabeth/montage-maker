@@ -18,7 +18,7 @@ The thin strip above the tracks shows the whole edit as coloured clip blocks, a 
 
 ## Playhead, loop range and trimming
 
-- **Move the playhead:** click or drag in the ruler (Music arrangement, Video and Combined timelines, and the transport bar). The line follows the pointer and the time updates as you drag.
+- **Move the playhead:** click or drag in the ruler (Music arrangement, Video and Music Video timelines, and the transport bar). The line follows the pointer and the time updates as you drag.
 - **Loop range:** Shift-drag in the Music ruler to mark a loop; it shows as a tinted band. Loop in, Loop out and Loop off in the transport bar set or clear the same range.
 - **Hover line:** moving over the timeline shows a thin line with the time under the pointer, without moving the playhead.
 - **Trim:** select a clip and drag an edge; a small bubble shows the new length while you drag.

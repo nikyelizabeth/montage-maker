@@ -11,7 +11,7 @@ export interface RecentMetaEntry {
 }
 export type RecentMeta = Record<string, RecentMetaEntry>
 
-export const RECENT_KIND_LABEL: Record<WorkspaceMode, string> = { video: 'Video', music: 'Music', combined: 'Combined' }
+export const RECENT_KIND_LABEL: Record<WorkspaceMode, string> = { video: 'Video', music: 'Music', combined: 'Music Video' }
 
 /** Reads saved meta; anything unreadable is dropped. Only files still in `recent` are kept. */
 export function normalizeRecentMeta(raw: unknown, recent: readonly string[]): RecentMeta | undefined {

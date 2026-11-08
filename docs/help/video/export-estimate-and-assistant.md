@@ -12,4 +12,4 @@ The **AI** button (brand gradient) sits at the right end of the Music Studio bar
 ![AI button, Light](images/estimate-ai-music-light.png)
 ![AI button, High contrast](images/estimate-ai-music-hc.png)
 
-Screenshots of the export estimate chip in Video advanced and Combined are not yet captured (the Music fixture project has nothing to export, so no chip shows).
+Screenshots of the export estimate chip in Video advanced and Music Video are not yet captured (the Music fixture project has nothing to export, so no chip shows).

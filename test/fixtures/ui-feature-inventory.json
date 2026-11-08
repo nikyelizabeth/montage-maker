@@ -703,10 +703,10 @@
     },
     {
       "id": "studio.combined",
-      "label": "Combined Studio",
+      "label": "Music Video Studio",
       "category": "View",
       "menus": [
-        "View > Combined Studio"
+        "View > Music Video Studio"
       ],
       "shortcut": "Mod+Alt+3",
       "also": [],
