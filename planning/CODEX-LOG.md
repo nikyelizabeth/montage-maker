@@ -18,3 +18,4 @@
 2026-11-08 | UX-fidelity-combined | Agent: Claude | see git log | done | 3440x1440 shot added (6 PASS, no clipping); report finalized; remaining board content (audio-clip fixture, transport, inspector, mixer) is queued 3444e2-e6.
 2026-11-08 | UX-combined-fixture | Agent: Claude | see git log | done | Seeded Demo Combined fixture (fixture:demo --kind combined) opened by new ux-combined-fidelity-shot.mjs (3 PASS), combined.png recomposed; typecheck ok, npm test 2865/0 fail, build ok.
 2026-11-08 | UX-combined-fixture-real | Agent: Claude | see git log | done | Take-lanes panel shown only for a selected take track and styled with tokens; harness 4 PASS, combined.png recomposed; typecheck ok, npm test 2865/0 fail, build ok.
+2026-11-08 | UX-combined-unified-timeline-b | Agent: Claude | 1904d4b5 | partial | Video canvas ruler hidden in Combined (one ruler; harness 5 PASS, typecheck+build ok); lane stack/height/recompose moved to queue 3444e4b.
