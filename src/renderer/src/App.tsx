@@ -2007,6 +2007,7 @@ export default function App(): React.JSX.Element {
             onLayout={setModeLayout}
             inspector={inspectorPrefs}
             onInspector={(inspector) => setUi((u) => ({ ...u, inspector }))}
+            combined={studio === 'combined' && FLAGS.musicStudio}
             timeline={(() => {
               const videoTimeline = (
                 <TimelineView

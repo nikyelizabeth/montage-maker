@@ -11,6 +11,7 @@ import { DetachedRail } from './DetachedRail'
 import { PopOutButton } from './PopOut'
 import { montageSections, type MontageCtx, type SectionDef } from './montageSections'
 import { InspectorShell } from './InspectorShell'
+import { CombinedInspectorCard } from './CombinedInspectorCard'
 import { Section } from './Section'
 import { Splitter } from './Splitter'
 import { Button } from '../ui/Button'
@@ -29,6 +30,8 @@ interface Props {
   /** Inspector view state (open sections, pins, search, scroll), per profile. */
   inspector: InspectorPrefs
   onInspector: (next: InspectorPrefs) => void
+  /** Combined Studio: the Inspector starts with the Combined clip card. */
+  combined?: boolean
   /** The bottom region (timeline). */
   timeline: React.ReactNode
   /** Shown in the Library header as "Library · name". */
@@ -78,7 +81,7 @@ const TITLES: Record<Region, string> = { left: 'Library', right: 'Properties', b
 const REGION_PANEL: Partial<Record<Region, PanelId>> = { left: 'library', right: 'properties', bottom: 'timeline' }
 
 /** Four regions: library, overview/preview, properties and timeline, each resizable and foldable. */
-export function AdvancedView({ detached, ctx, layout, onLayout, inspector, onInspector, timeline, projectName }: Props): React.JSX.Element {
+export function AdvancedView({ detached, ctx, layout, onLayout, inspector, onInspector, timeline, projectName, combined }: Props): React.JSX.Element {
   const defs = montageSections(ctx, true)
   // Live sizes while dragging; saved to preferences when the drag ends.
   const [live, setLive] = useState({ left: layout.left, right: layout.right, bottom: layout.bottom })
@@ -252,6 +255,7 @@ export function AdvancedView({ detached, ctx, layout, onLayout, inspector, onIns
                 prefs={inspector}
                 onPrefs={onInspector}
                 onPreferences={ctx.onPreferences}
+                head={combined ? <CombinedInspectorCard /> : undefined}
                 away={(d) => {
                   const key = windowKey('properties', d.id)
                   return detached.includes(key) ? <DetachedRail id={key} title={typeof d.title === 'string' ? d.title : d.id} direction="horizontal" row /> : null

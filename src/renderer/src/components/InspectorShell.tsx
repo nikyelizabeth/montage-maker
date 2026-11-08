@@ -74,6 +74,8 @@ interface Props {
   actions?: (d: SectionDef) => React.ReactNode
   /** Opens Preferences (the editor window only). */
   onPreferences?: () => void
+  /** Studio-specific summary card drawn above the search (Combined Studio). */
+  head?: React.ReactNode
 }
 
 /**
@@ -82,7 +84,7 @@ interface Props {
  * Search, pins, open sections, the category and the scroll position are kept per profile and shared by the docked and
  * the detached Inspector, so docking, undocking or changing the selection never loses them.
  */
-export function InspectorShell({ defs, ids, prefs, onPrefs, away, actions, onPreferences }: Props): React.JSX.Element {
+export function InspectorShell({ defs, ids, prefs, onPrefs, away, actions, onPreferences, head: headCard }: Props): React.JSX.Element {
   const kind = useInspectorKindValue()
   const reg = inspectorRegistry
   const head = useInspectorHead(kind)
@@ -183,14 +185,18 @@ export function InspectorShell({ defs, ids, prefs, onPrefs, away, actions, onPre
   return (
     <InInspector.Provider value={true}>
     <div className="inspector" data-kind={kind}>
-      <div className="inspector-title">
-        <strong className="inspector-name" title={head.name}>{head.name}</strong>
-        {head.proxy && (
-          <span className="proxy-badge" title="This clip plays from a small proxy copy in the preview. The export always reads the original file.">
-            PROXY
-          </span>
-        )}
-      </div>
+      {headCard ? (
+        headCard
+      ) : (
+        <div className="inspector-title">
+          <strong className="inspector-name" title={head.name}>{head.name}</strong>
+          {head.proxy && (
+            <span className="proxy-badge" title="This clip plays from a small proxy copy in the preview. The export always reads the original file.">
+              PROXY
+            </span>
+          )}
+        </div>
+      )}
       <div className="inspector-head">
         <input
           type="search"
