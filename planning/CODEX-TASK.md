@@ -1,13 +1,13 @@
 ﻿## STATE (updated 2026-11-08 by Claude)
 Last commit: (this commit) 1.6.8 UX: bottom editor tabs, piano keys, track-colour notes, context line
 Done: cp1 tab labels (MIDI Editor / Drum Rack / Clip / Song; Clip Effects + Sampler tabs do not exist as tabs, not faked), cp2 context line beside tabs, cp3 piano keys column + black-key rows, cp4 track-colour notes
-Next action: harness shot at 1440x900, recompose planning/reports/fidelity/music.png, tick region in FIDELITY-GATE.md, full npm test, build; toolbar-to-menu tidy of the piano toolbar if shot still fails
-Failing: none (typecheck ok; pianoRoll, lowerPanel, uiReachability 14 pass)
+Next action: follow-up queue/3444d7a-UX-music-bottom-editor-shot.md (harness shot, recompose music.png, tick gate, optional toolbar tidy)
+Failing: none (typecheck ok; pianoRoll, lowerPanel, uiReachability 14 pass; full npm test 2863 pass 0 fail; build ok)
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
 Model: sonnet
 Id: UX-music-bottom-editor
 Release: 1.6.8
