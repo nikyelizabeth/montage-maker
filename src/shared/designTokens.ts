@@ -31,6 +31,7 @@ export const FONT_FAMILY = {
   ui: "Inter, 'Segoe UI', system-ui, sans-serif",
   display: "'Space Grotesk', Inter, 'Segoe UI', system-ui, sans-serif",
   counter: "'Share Tech Mono', Consolas, 'Courier New', monospace",
+  script: "'Courier Prime', 'Courier New', monospace",
 } as const
 export const SHADOW = {
   1: '0 1px 2px rgba(0, 0, 0, 0.3)',

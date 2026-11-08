@@ -1,31 +1,32 @@
 ﻿## STATE (updated 2026-11-07 by Claude)
-Last commit: see git log (CP1 fixture covers)
-Done: CP1 (fixture:demo --kind home writes real covers; ux-home-fidelity-shot reports blank: 0)
-Next action: CP2 hover row (Open + more menu: Rename/Reveal/Remove from recents) in HubView.tsx with a reachability test, then CP3 evidence shots.
-Failing: none
+Last commit: (checkpoint 1 commit, see git log) 1.6.8 UX: tokens script font + Playhead px -> tokens
+Done: cp1 (designTokens 22/22 incl. uiLibrary raw-value lint)
+Next action: cp2 Recent card kind badge + "kind · time ago" via an existing light project reader (else keep "Montage project" and log backing feature not built).
+Failing: none known
 Files in progress (uncommitted): none
 
 # Task
 
 Status: ready
 Model: sonnet
-Id: UX-home-thumbnails-and-evidence
+Id: UX-home-fidelity-leftovers
 Release: 1.6.8
 Lane: A
-Size: medium
-Depends: UX-home-fidelity-rebuild
-Owns: src/renderer (HubView, Home cards), src/main/covers.ts (cover generation only), fixture generation (scripts/fixture demo)
-Must-not-touch: native/, export pipeline behaviour, encryption/unlock logic, project data format, protected media paths
+Size: small
+Depends: UX-home-thumbnails-and-evidence
+Owns: src/renderer (HubView, Home cards, Home styles), src/shared/designTokens.ts + src/renderer/src/ui/tokens.css (regenerate only), src/renderer/src/ui/ui.css (Playhead px -> tokens)
+Must-not-touch: native/, export pipeline, encryption/unlock logic, project data format, protected media paths
 
 ## Goal
-Finish Home fidelity (FIDELITY-GATE Home checklist): recent project cards must show real thumbnails (a blank card is a FAIL) and the evidence set must exist.
+Close the Home items still MISSING in planning/reports/UX-home-fidelity-rebuild.md and fix the two red unit tests left by earlier 1.6.8 UX commits.
 
 ## Checkpoints
-1. Fixture projects (`npm run fixture:demo -- --kind all`) get real saved covers generated from fixture media (frame grab via the existing covers pipeline). Done when `ux-home-fidelity-shot.mjs` reports `blank: 0`.
-2. Recent cards: hover row with Open + "more" menu (Rename/Reveal/Remove from recents via existing commands; Duplicate only if a command exists, else omit and note "backing feature not built yet"). Done when a reachability test covers the hover actions.
-3. Evidence: run `planning/app/checks/ux-home-fidelity-shot.mjs` (Mirage 1440x900, Light, High contrast already scripted), add 1366x768, 2560x1440, 3440x1440 and 150% shots, compose side-by-side with designs/concept/HomeV2.png into planning/reports/fidelity/home.png, per-item checklist PASS/MISSING in planning/reports/UX-home-fidelity-rebuild.md. Then typecheck, full npm test, build.
+1. Red tests (not caused by Home): `test/designTokens.test.ts` "committed tokens.css equals the generated tokens" (tokens.css has `--font-family-script` but `src/shared/designTokens.ts` does not: add `script: "'Courier Prime', 'Courier New', monospace"` and run `npm run ui:tokens`); `test/uiLibrary.test.ts` "raw-value lint: ui.css uses tokens only" (Playhead rules in ui.css lines ~711-720 use raw px: move to tokens or add the allowed token names). Done when both test files pass.
+2. Recent cards: kind badge (Music / Combined / Video) and "kind Â· time ago" line. Derive from the project file only through an existing light reader (no new project-format code); if none exists cheaply, keep "Montage project" and log "backing feature not built yet". Done when the shot shows the real badge.
+3. Continue card shows a real preview (saved cover of the open project) in the fixture shot: extend the shot script to open a fixture project first. Done when `home-fidelity-continue.png` exists and the card is not a strip.
+4. Re-run ux-home-fidelity-shot + ux-home-fidelity-sizes, refresh planning/reports/fidelity/home.png (`npm run fidelity:compose -- <HomeV2.png> <shot> <out>`), typecheck, full npm test, build.
 
 ## Manager decisions (already made)
-- Placeholder gradient thumbs stay only as fallback for projects with no media.
-- Protected-profile projects never get covers generated outside the encrypted path; skip them (keep gradient).
-- Duplicate is not added as new behaviour in this task.
+- Rename on a non-open recent and Duplicate are NOT built here (no backing command); the hover row stays Open + more (Reveal, Remove from recents).
+- Collapsible sidebar sections, "+ Add section", Documents tab and Templates content wait for their features (Templates is "not built yet" on the card).
+- CSS-zoom 150% emulation is accepted as evidence; a true 150% DPI run is covered by `ux-timeline-dpi.mjs`-style CDP emulation if the manager asks.
