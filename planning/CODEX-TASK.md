@@ -1,25 +1,32 @@
-﻿## STATE (updated 2026-11-07 by Claude)
-Last commit: c4022785 1.6.8 UX: shared top bar gets a studio accent line and faint wash (CP1)
-Done: CP1, CP2 (harness shots Home/Video/Music/Combined all PASS; npm test 2810/2811 pass, 0 fail, 1 skipped; build ok)
-Next action: none, task DONE; report planning/reports/UX-shell-accent-line.md
+﻿## STATE (updated 2026-11-07 by claude)
+Last commit: (this commit) UX-fixtures-side-by-side
+Done: CP1 shots, CP2 report, CP3 fixture titles (proxy badge deferred, reason in report), CP4 checks
+Next action: none, task done
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
 Status: done
-Model: haiku
-Id: UX-shell-accent-line
+Model: sonnet
+Id: UX-fixtures-side-by-side
 Release: 1.6.8
 Lane: A
-Size: small
-Depends: UX-unified-shell
-Owns: src/renderer (shared TopBar / shell styles, tokens)
-Must-not-touch: native/, export pipeline, project data format
+Size: medium
+Depends: UX-fidelity-fixtures (checkpoints 1-2 done, commit b1af439e)
+Owns: planning/app/checks, planning/reports, scripts/fixture-demo.mjs, test/fixtureDemo.test.ts
+Must-not-touch: src/renderer (the UI fixes belong to 3444b-f), native/, export pipeline, project data format
 
 ## Goal
-Owner 2026-11-07 18:33 PT (V4 boards, planning/designs/concept/*V4.png): under the shared top bar add a 2 px gradient line in the active studio's accent colour fading to transparent, plus a very faint radial accent wash behind the top-left of the workspace. Token-driven (studio accent registry), no per-studio CSS copies; turned off with reduced transparency / high contrast.
+Finish checkpoint 3 of UX-fidelity-fixtures: real-app screenshots of the four `npm run fixture:demo` states next to the concept PNGs in planning/designs/concept/, with a list of every visible difference.
 
 ## Checkpoints
-1. Shell style + token wiring, unit/visual test for each studio accent.
-2. Harness screenshots of Home, Music, Video, Combined vs their V4 PNGs in planning/reports/UX-shell-accent-line.md; typecheck, targeted tests, full npm test + build. Status: done.
+1. Harness check `planning/app/checks/ux-fixture-shots.mjs`: run `npm run fixture:demo -- --kind all`, start the built app (via planning/hw.ps1) with `MONTAGE_USER_DATA=<profile>` and MM_FLAG_MUSIC_STUDIO=1 at 1440x900 Mirage theme, open Demo Song, Demo Video, Demo Combined and the Home screen, save PNGs to planning/app/shots/fixtures/. Done when: 4 PNGs exist and each project opens without a load error (check prints PASS lines).
+2. Report planning/reports/UX-fidelity-fixtures.md: each screenshot beside its concept PNG, and a table of every visible difference with the owning task (3444b home, 3444c video, 3444d music, 3444e combined) or a reason. Done when: the report lists all four pairs.
+3. Fixture gaps found while doing 1: verify the demo Video project shows 8 library clips and three audio rows; if the app needs a real proxy (badge) or title texts, extend the fixture by generating the real thing (ffmpeg proxy via the app's own proxy path, TextScript titles), never a fake badge. Done when: fixtureDemo test extended and passing.
+4. Typecheck, `node --import ./test/ts-hooks.mjs --test test/fixtureDemo.test.ts test/uiReachability.test.ts`, then full npm test + build before the final commit.
+
+## Manager decisions
+- Fixtures are plain `.montage.json` projects written by scripts/fixture-demo.mjs (no new format); settings.json carries only `ui.recent`.
+- Home favourites, running jobs and templates are shown only if the Home screen has those features; the fixture does not invent data for absent features.
+- The "Prophet" track uses the built-in `builtin.pad` preset (the only real instrument); its name is a label only.

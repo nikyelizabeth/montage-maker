@@ -187,11 +187,11 @@ for (let i = 0; i < 20; i++) {
   const inp = dlg.querySelector('input[type="text"], input:not([type])');
   if (inp && !inp.value) { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(inp, 'Tester'); inp.dispatchEvent(new Event('input', { bubbles: true })); await wait(300); }
   const bs = [...dlg.querySelectorAll('button')].filter((b) => !b.disabled);
-  const pick = bs.find((b) => /^(Continue|Finish|Done|Start|Get started)/i.test(b.textContent.trim())) ?? bs.find((b) => /^(Next|Skip|No protection|Close|OK)/i.test(b.textContent.trim()));
+  const pick = bs.find((b) => /^(Continue|Finish|Done|Start|Get started)/i.test(b.textContent.trim())) ?? bs.find((b) => /^(Next|Skip|No protection|Close|OK|Not now)/i.test(b.textContent.trim()));
   if (!pick) break;
   log.push(pick.textContent.trim()); pick.click(); await wait(700);
 }
-return { left: !!document.querySelector('.modal, [role="dialog"]'), log };`, 60000)
+return { left: !!document.querySelector('.modal, [role="dialog"]'), log, dialog: (document.querySelector('.modal, [role="dialog"]')?.innerText ?? '').slice(0, 300) };`, 60000)
     if (log.left) throw new Error(`A start-up dialog could not be cleared: ${JSON.stringify(log)}`)
     return log.log
   }

@@ -1,4 +1,10 @@
 # CODEX-REPORT
+Task: UX-fixtures-side-by-side (UX-fidelity-fixtures CP3) | Agent: claude (Sonnet 5.5) | Result: done
+Full report: planning/reports/UX-fidelity-fixtures.md
+Summary: harness check planning/app/checks/ux-fixture-shots.mjs (PASS lines for 4 shots, no load dialog, Demo Video 8 clips + 3 audio rows) writes planning/app/shots/fixtures/{home,video,combined,music}.png; report pairs each with its V4 concept and lists every difference with owner (3444b/c/d/e). Biggest finding: Combined Studio renders the Video wizard (no song lanes); Music shows an "engine not ready" role=alert in a 39 px box. Fixture now writes real title + caption TextScripts (test fixtureDemo 2/2). Proxy badge deferred (needs the app's own proxy path from a large clip; no fake). fresh.mjs: "Not now" added to start-up dialog buttons. typecheck clean; npm test 2812 tests, 2811 pass, 0 fail, 1 skipped; build ok.
+
+---
+
 Task: UX-shell-accent-line (3444a3) studio accent line and wash | Agent: claude (Haiku 5.5) | Result: done
 Full report: planning/reports/UX-shell-accent-line.md
 Summary: commits c4022785 (CP1: STUDIO_ACCENT token registry, 2 px line under the shared top bar, faint top-left wash, off with reduced transparency / forced colours / high contrast) and CP2 (harness shots of Home, Video, Music, Combined: all PASS). npm test 2811 tests, 2810 pass, 0 fail, 1 skipped; typecheck clean; build ok. Leftover debug script planning/app/checks/ux-shell-accent-line-probe.mjs to delete by hand (delete was refused).

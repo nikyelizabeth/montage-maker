@@ -139,6 +139,14 @@ async function videoProject(withMusic) {
   ]
   const recipe = { media: mediaItems, audio, render: base.render, panels: base.panels, seed: 1234567 }
   const project = { version: 4, ...recipe, arrangement: generateArrangement(recipe) }
+  // Real TextScripts (title + lower-third captions), the same shape the app's Text tool writes; no fake overlay.
+  const { TITLE_STYLE, SUBTITLE_STYLE, TEXT_PLACEMENTS } = await import('../src/shared/montage/text.ts')
+  const box = (id) => TEXT_PLACEMENTS.find((p) => p.id === id).box
+  const text = (id, name, kind, place, style, start, span, words) => ({ id, name, kind, target: 'frame', start, span, ...box(place), blocks: words.map((w, i) => ({ id: `b${i + 1}`, text: w })), perBlock: span / words.length, gap: 0, fadeIn: 0.3, fadeOut: 0.3, style })
+  project.arrangement.texts = [
+    text('T1', 'Title', 'title', 'centre', TITLE_STYLE, 0, 3, ['Summer Road Trip']),
+    text('T2', 'Captions', 'script', 'subtitle', SUBTITLE_STYLE, 3, 9, ['Day one.', 'Just the road and no plan.', 'Then the coast opened up.'])
+  ]
   if (withMusic) project.music = musicSection()
   return project
 }
