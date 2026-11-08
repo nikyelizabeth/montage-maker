@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-07 by claude)
-Last commit: (this commit) UX onboarding steps harness check
-Done: CP1 (ux-onboarding-steps-shot.mjs, all PASS, shots planning/app/shots/onboarding-step*.png)
-Next action: CP2 dots styling vs designs/concept/Onboarding.png, then CP3 PIN profile check, CP4 evidence + full npm test/build.
+Last commit: 79319ea6 onboarding 6-step harness check (CP2 commit follows)
+Done: CP1 (ux-onboarding-steps-shot.mjs, all PASS); CP2 (filled/active/past dots, labels beside, Back/Continue/Finish later on every step; build ok, shot PASS)
+Next action: CP3 PIN-protected profile check via SecurityDialog + lock screen lists it, then CP4 evidence (fidelity side-by-sides, sizes, keyboard a11y, full npm test + build).
 Failing: none
 Files in progress (uncommitted): none
 

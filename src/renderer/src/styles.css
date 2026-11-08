@@ -5931,6 +5931,33 @@ button.lib-place.locked:not(:disabled) {
 .onb-dots {
   justify-content: center;
 }
+.setup-steps.onb-dots li button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  text-decoration: none;
+  color: var(--muted);
+}
+.setup-steps.onb-dots li button::before {
+  content: '';
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 2px solid var(--muted);
+  box-sizing: border-box;
+}
+.setup-steps.onb-dots li.past button::before {
+  border-color: var(--accent);
+  background: var(--accent);
+  opacity: 0.55;
+}
+.setup-steps.onb-dots li.active button {
+  border-bottom: 0;
+}
+.setup-steps.onb-dots li.active button::before {
+  border-color: var(--accent);
+  background: var(--accent);
+}
 .onb-adv {
   margin: 8px 0;
   padding: 6px 10px;
