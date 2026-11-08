@@ -140,6 +140,29 @@ test('Unlock (PIN field and password): controls reachable by Tab, labelled, erro
   unmount()
 })
 
+test('Unlock keypad: PIN profiles only; digits fill the PIN field, delete removes one, enter unlocks through the same call', async () => {
+  const calls: unknown[][] = []
+  const api = (dom.window as unknown as { api: Record<string, unknown> }).api
+  api.security = { unlock: async (...a: unknown[]) => (calls.push(a), { ok: false, error: 'Wrong PIN.' }) }
+  mount(h(LockScreen, { state: lockState('pin'), name: 'Sam', onHome: () => {} }))
+  const key = (k: string): HTMLButtonElement => doc.querySelector(`.keypad button[data-key="${k}"]`) as HTMLButtonElement
+  const field = doc.querySelector('input[aria-label="PIN"]') as HTMLInputElement
+  assert.equal(doc.querySelectorAll('.keypad button').length, 12, '1-9, delete, 0, enter')
+  assert.equal(key('1').getAttribute('aria-label'), 'digit 1')
+  assert.equal(key('delete').getAttribute('aria-label'), 'delete last digit')
+  for (const d of ['1', '2', '3', '4', '5']) act(() => key(d).click())
+  assert.equal(field.value, '12345')
+  act(() => key('delete').click())
+  assert.equal(field.value, '1234')
+  await act(async () => key('enter').click())
+  assert.deepEqual(calls, [['primary', '1234']], 'enter goes through security.unlock("primary", pin)')
+  assert.deepEqual(await serious(), [])
+  unmount()
+  mount(h(LockScreen, { state: lockState('password'), name: 'Sam', onHome: () => {} }))
+  assert.equal(doc.querySelector('.keypad'), null, 'no keypad for password profiles')
+  unmount()
+})
+
 test('ProfileDialog: Escape closes', async () => {
   let closed = 0
   mount(h(ProfileDialog, { profile: { displayName: 'Sam', autoOpen: false } as never, hasLock: false, onSave: async () => null, onClose: () => closed++, onSignOut: () => {} }))

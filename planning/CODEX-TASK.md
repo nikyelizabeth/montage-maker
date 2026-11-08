@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-08 by Claude)
-Last commit: see git log (UX export estimate chip + AI button)
-Done: checkpoints 1, 2, help page with Music AI-button shots, typecheck/npm test (2943/2944 pass)/build green
-Next action: none; remaining Video/Combined chip shots are queued as 3495b-UX-estimate-chip-video-shots.md.
+Last commit: see git log (1.6.9 UX: login centring + PIN keypad)
+Done: CP1 centring, CP2 keypad, CP3 shots + report + npm test/build
+Next action: none (task done)
 Failing: none
 Files in progress (uncommitted): none
 
@@ -9,22 +9,22 @@ Files in progress (uncommitted): none
 
 Status: done
 Model: sonnet
-Id: UX-export-estimate-visible-and-ai-button
+Id: UX-login-centering-and-pin-keypad
 Release: 1.6.9
 Lane: A
 Size: small
 Depends: none
-Owns: src/renderer/src/components/Header.tsx (studio bars), ToolbarEstimate, BrandMark/brand tokens use, the studio-bar CSS block, tests
-Must-not-touch: export estimate calculation (main estimateExport), Assistant logic/permissions (assistantShown rule stays), src/main
+Owns: src/renderer/src/components/LockScreen.tsx, LoginTiles.tsx, LoginParts.tsx, HomePage.tsx (login layout only), the login/lock CSS block (styles.css ~1677-2110: .lock-screen, .lock-box, .login-*, .keypad), tests for them
+Must-not-touch: PIN/password verification, crypto, registry format, hidden-profile handling, auto-lock, src/main, profiles IPC
 
 # Goal
-Owner 2026-11-08 14:53 PT:
-1. "I want the export estimate to still show up on the UI, same styling as everything else." In the advanced studio bar (Header.tsx ~386-420) the estimate (`ToolbarEstimate`) was moved into the "Â·Â·Â·" More menu as "Export estimateâ€¦". Put the live estimate back IN the bar on every studio bar that has Export (Video advanced, Combined, Music if it exports; quick mode already shows it â€” check): a compact chip right before the Export button, e.g. "â‰ˆ 1 min 20 s Â· 184 MB" (whatever ToolbarEstimate already computes, short form), styled like the other bar controls (same height/radius/border/tokens as the Quick|Advanced segmented and Search box; numbers in the mono font like the transport), status colour only for the warning states it already has (e.g. low disk = amber/red). Click opens the estimate details (p.onEstimate) as today. Keep "Export estimateâ€¦" in the menu as well. On narrow windows (<1100 px) it may collapse to the icon + time only; never disappear entirely.
-2. "Create a button/logo for Assistant instead of the 3 dots that says 'AI', same colour as the MIRAGE part of the brand name â€” same colour gradient." Replace the "Â·Â·Â·" More button at the right end of the studio bars (Header.tsx ~520-530 and the barMore menu button) with an "AI" button when the assistant is available (assistantShown): text "AI" in bold, filled/outlined with the same gradient as the MIRAGE wordmark (the brand tokens --brand-a â†’ --brand-b used by .brand-wordmark-mirage; no new hex), rounded like the other bar buttons, aria-label "Assistant", aria-pressed when the panel is open, tooltip "Assistant (AI)". Clicking toggles the Assistant panel (p.onAssistant). The remaining More items (Quick/Advanced on narrow windows, Export estimateâ€¦, Library fallback) move to a small "More" menu kept right next to it ONLY if items remain; when the assistant is not available, no AI button is shown (honest UI). Use the same AI button in the Home top bar where "Assistant" is a text button today, so it is one consistent control.
+Owner 2026-11-08 14:44 PT:
+1. "On a long (tall) screen the profile buttons and the login card don't centre themselves when the window is stretched vertically." Make the lock/login screen content (logo + wordmark + "Choose a profile" + tiles + unlock card + footer actions) one column that is centred BOTH horizontally and vertically in the window at any height (e.g. full-height flex column with `justify-content: center`, footer pinned to the bottom, `min-height: 100dvh`, scroll only when the window is shorter than the content). Check 1366x768, 1440x900, 1920x1080, 1080x1920 (portrait), 1440x2000 (very tall), and 150 % scale.
+2. "The keypad should stay for PINs." The on-screen PIN keypad was replaced by a plain field in UX-login-onboarding-fidelity-rebuild (cf9c6545; old `.keypad` CSS still at styles.css ~2092). Bring it back under the PIN field when the profile's lock method is a PIN: a 3x4 grid 1-9, then backspace (âŒ«), 0, and Unlock/Enter (âœ“), styled like the login card (rounded keys, tokens only, accent on âœ“), keys â‰¥ 44 px, each a real button with an aria-label ("digit 1" â€¦ "delete last digit"), works with mouse/touch, and typing on the physical keyboard still works in the field. Digits go into the same field the existing unlock code reads â€” do NOT add a second verification path. For password profiles show no keypad (the "Use password instead" path stays a field). Look at git history (`git show cf9c6545^:src/renderer/src/components/LockScreen.tsx`) for the old keypad behaviour to reuse.
 
-Reading rule: Grep plus offset/limit; never Read styles.css or TimelineView.tsx whole. Tokens only (design-check), no raw hex. qa:ui controls allowlist must not grow (use the shared Button/Menu).
+Reading rule: Grep plus offset/limit; never Read styles.css or TimelineView.tsx whole.
 
 ## Checkpoints
-1. Estimate chip in the bar + tests (renders with a fixture estimate; click calls onEstimate; narrow layout).
-2. AI button + tests (shown only when assistantShown; toggles; aria-pressed; gradient class uses brand tokens).
-3. Shots mirage/light/hc at 1440x900 of Video advanced, Combined, Music, Home; `npm run qa:ui -- --matrix=pr --only=1366x768@100` (refresh only rows changed by this, stated cause, then `node planning/app/restore-baselines.mjs`); `npm test`, `npm run build`; commit; report planning/reports/UX-export-estimate-visible-and-ai-button.md with the shots listed.
+1. Vertical centring + tests (layout container renders; a check script measures that the tile row + card are centred within Â±8 px of the window's vertical centre at 1440x2000 and 1920x1080).
+2. PIN keypad + tests (digit presses fill the field, âŒ« deletes, âœ“ submits through the existing handler, keypad absent for password profiles, a11y keyboard test passes).
+3. Shots mirage/light/hc at 1440x900 and 1440x2000 via planning/app/checks/ux-login-profile-chooser.mjs (extend it); `npm run fidelity:compose -- planning/designs/concept/Login.png <shot> planning/reports/fidelity/login.png`; `git add -f`. `npm test`, `npm run build`. Report planning/reports/UX-login-centering-and-pin-keypad.md.

@@ -21,6 +21,9 @@ interface ScreenProps extends Props {
 
 /** PINs are 4-8 digits and the length is never shown: the dots only count what has been typed. */
 const PIN_MAX = 8
+const KEY_DELETE = '⌫'
+const KEY_ENTER = '✓'
+const PIN_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', KEY_DELETE, '0', KEY_ENTER]
 
 type BackupMethod = Exclude<UnlockMethod, 'primary'>
 
@@ -238,15 +241,30 @@ function PrimaryUnlock({ state }: Props): React.JSX.Element {
       ? `${left} ${left === 1 ? 'try' : 'tries'} left, then ${consequence(state.policy)}.`
       : null
 
+  const trySubmit = (): void => {
+    if (!value) setError(`Type your ${mode === 'pin' ? 'PIN' : 'password'} first.`)
+    else if (mode === 'pin' && value.length < 4) setError('A PIN has 4 to 8 digits.')
+    else void submit(value)
+  }
+  // The keypad edits the same field the form submits: there is no second verification path.
+  const pressKey = (k: string): void => {
+    if (retryIn > 0) return
+    if (k === KEY_DELETE) setValue((v) => v.slice(0, -1))
+    else if (k === KEY_ENTER) {
+      trySubmit()
+      return
+    } else setValue((v) => (v.length >= PIN_MAX ? v : v + k))
+    setError(null)
+    inputRef.current?.focus()
+  }
+
   return (
     <div className={`primary-unlock ${shake ? 'shake' : ''}`}>
       <form
         className="login-form"
         onSubmit={(e) => {
           e.preventDefault()
-          if (!value) setError(`Type your ${mode === 'pin' ? 'PIN' : 'password'} first.`)
-          else if (mode === 'pin' && value.length < 4) setError('A PIN has 4 to 8 digits.')
-          else void submit(value)
+          trySubmit()
         }}
       >
         <label className="login-label" htmlFor="login-secret">
@@ -279,6 +297,24 @@ function PrimaryUnlock({ state }: Props): React.JSX.Element {
           Unlock
         </Button>
       </form>
+      {mode === 'pin' && (
+        <div className="keypad" role="group" aria-label="PIN keypad">
+          {PIN_KEYS.map((k) => (
+            <button
+              key={k}
+              type="button"
+              data-key={k === KEY_DELETE ? 'delete' : k === KEY_ENTER ? 'enter' : k}
+              className={k === KEY_ENTER ? 'keypad-enter' : undefined}
+              disabled={retryIn > 0}
+              aria-label={k === KEY_DELETE ? 'delete last digit' : k === KEY_ENTER ? 'unlock' : `digit ${k}`}
+              title={retryIn > 0 ? `Wait ${retryIn}s before trying again` : k === KEY_DELETE ? 'Delete the last digit' : k === KEY_ENTER ? 'Unlock with this PIN' : undefined}
+              onClick={() => pressKey(k)}
+            >
+              {k}
+            </button>
+          ))}
+        </div>
+      )}
       <div className="lock-error" role="alert">{retryIn > 0 ? `${error ?? ''} Try again in ${retryIn}s.` : (error ?? '')}</div>
       {warning && <div className={`lock-warning ${state.policy.action === 'wipe' ? 'danger' : ''}`}>{warning}</div>}
     </div>

@@ -1890,14 +1890,27 @@ button.primary {
 /* Login / unlock (Login.png): brand, profile card, unlock card, footer, faint logo watermark */
 .lock-screen.login-screen {
   place-content: unset;
-  grid-template-rows: auto auto 1fr;
+  /* Equal flexible rows above and below: tiles + card are centred vertically at any window height; footer sits in the bottom row. */
+  grid-template-rows: minmax(0, 1fr) auto auto minmax(max-content, 1fr);
   justify-items: center;
-  gap: 24px;
+  row-gap: 24px;
   overflow: auto;
-  padding: 48px 16px 16px;
+  padding: 16px;
+}
+.lock-screen.login-screen > .login-top {
+  grid-row: 2;
+}
+.lock-screen.login-screen > .login-card {
+  grid-row: 3;
+}
+.lock-screen.login-screen > .login-footer {
+  grid-row: 4;
 }
 .lock-screen.login-screen.home-page {
-  grid-template-rows: auto 1fr;
+  grid-template-rows: minmax(0, 1fr) auto minmax(max-content, 1fr);
+}
+.lock-screen.login-screen.home-page > .login-footer {
+  grid-row: 3;
 }
 .login-watermark {
   position: absolute;
@@ -2093,15 +2106,22 @@ button.link:hover {
 }
 .keypad {
   display: grid;
-  grid-template-columns: repeat(3, 64px);
-  gap: 10px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+  max-width: 260px;
+  align-self: center;
 }
 .keypad button {
-  height: 56px;
-  font-size: 20px; /* design-check-allow: intentional non-token size (icon/badge/hero text) */
-  border-radius: 50%;
-  width: 56px;
-  justify-self: center;
+  min-height: 48px;
+  font-size: var(--font-lg); /* design-check-allow: intentional non-token size (icon/badge/hero text) */
+  border-radius: var(--radius-lg);
+}
+.keypad button.keypad-enter {
+  background: linear-gradient(90deg, var(--brand-a), var(--brand-b));
+  border-color: transparent;
+  color: var(--accent-fg);
+  font-weight: 700;
 }
 .password-row {
   display: flex;
