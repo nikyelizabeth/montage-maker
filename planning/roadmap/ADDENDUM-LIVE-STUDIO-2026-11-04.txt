@@ -1,0 +1,15 @@
+OWNER-APPROVED LIVE STUDIO ADDENDUM - approved 2026-11-04 17:11 PT (was the planner draft of 17:20 PT; owner request 17:06 PT). Active: 1.6.11 prerequisite + releases 1.7.0-1.7.3 after 1.6.25.
+Planning tasks 5300-5600 in planning/queue carry this out.
+
+Recommendation: hybrid (D) = native Mirage Live Studio core + optional OBS control via obs-websocket later. Reject embedding libobs (GPLv2-only, no linking exception -> would force Mirage under GPL).
+Live engine = its own process (dedicated hidden Chromium renderer): sources via getUserMedia (UVC webcams, capture cards, phone virtual cams), desktopCapturer (display/window/browser), FFmpeg (RTSP/SRT network sources), NDI receive later; WebGL compositor reusing the preview's shader code and shared layout maths (not the offline FFmpeg montage renderer); WebCodecs hardware encode with FFmpeg fallback; FFmpeg child for mux, RTMPS, local recording, segments, replay buffer. Live audio graph separate from the DAW real-time graph: DAW output reaches Live Studio only through a non-blocking tap (lock-free ring, drop-on-full); live encode/network never waits on the DAW thread.
+
+Prerequisites to fold into 1.6.11 CC-1 capture ADR (only if owner approves): capture-source model, recorder/segment/crash-recovery pipeline, recording indicator, protected-content guard designed to be reused by Live Studio.
+
+Releases (new numbers after 1.6.25, so no renumbering of approved work):
+- 1.7.0 Live Studio Stage 1 (MVP): device discovery + preview, up to 2 cameras + display/window + image/text sources, simple layouts (single, side-by-side, PiP, grid) from shared layout definitions, mic + system audio with meters/mute/gain/sync offset, local recording (program) into Library incl. encrypted storage, crash recovery, open in Video Studio, protected-content guard, recording indicator.
+- 1.7.1 Stage 2 Broadcasting: RTMP/RTMPS, Twitch/YouTube/custom profiles, stream key in OS keyring (keyring.ts) never in logs/projects (redactUrl.ts), H.264 HW/SW with fallback, bitrate/keyframe/preset controls, connection test, health stats, reconnect/backoff, record while streaming.
+- 1.7.2 Stage 3 Pro: Preview/Program + Studio Mode, transitions, hotkeys, scene collections, ISO recording per camera (encoder-session budget), separate audio tracks, replay buffer (save last 30/60/120 s), noise suppression, monitoring.
+- 1.7.3 Stage 4 Integration: Music Studio routing, music-reactive visuals (ARCH-2 analysis), multi-angle auto-sync into Video Studio, live-to-edit, optional obs-websocket control, SRT, multistream (local, no paid relay), portrait + landscape outputs, NDI (SDK royalty-free; attribution/trademark rules; Android excluded).
+Each stage: Sonnet for engine, encoders, network, keys, protected content, QA; Haiku for UI panels/docs.
+QA: automated (synthetic sources, local RTMP test server, network-loss injection, soak, key-leak scans, DAW-thread isolation) separate from physical-hardware checklist (2+ cameras, capture card, mic sync, multi-monitor/DPI, real Twitch/YouTube test streams) reported as untested until run.

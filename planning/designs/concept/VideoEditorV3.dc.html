@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Montage Mirage Video Studio concept</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0B0C10}
+a{color:#FF7AB8}a:hover{color:#FFA3CD}
+</style>
+</helmet>
+<div style="width: 1440px; height: 1000px; box-sizing: border-box; background: #0E0F14; color: #E8E9EE; font-family: Inter, system-ui, sans-serif; font-size: 12px; display: flex; flex-direction: column; overflow: hidden; position: relative">
+  <svg width="0" height="0" style="position: absolute" aria-hidden="true"><defs><linearGradient id="mg" gradientUnits="userSpaceOnUse" x1="4" y1="4" x2="60" y2="60"><stop offset="0" stop-color="#FF4F9A"/><stop offset="1" stop-color="#9B7BFF"/></linearGradient><symbol id="simple" viewBox="0 0 64 64"><path d="M5 40 L19 8 L32 30 L45 8 L59 40" fill="none" stroke="url(#mg)" stroke-width="8.5" stroke-linejoin="miter" stroke-miterlimit="12"/><rect x="6" y="50" width="52" height="3" fill="url(#mg)" opacity="0.5"/></symbol></defs></svg>
+
+  <!-- Top bar (identical to Music) -->
+  <div style="height: 44px; flex: none; display: flex; align-items: center; gap: 16px; padding: 0 16px; background: #13151B; border-bottom: 1px solid #262A35">
+    <svg style="flex: none" width="24" height="24" viewBox="0 0 64 64" role="img" aria-label="Montage Mirage"><use href="#simple"/></svg><span style="display: flex; align-items: center; gap: 7px; padding: 5px 10px; border-radius: 8px; background: #4C9AFF22; border: 1px solid #4C9AFF66; font-weight: 600; white-space: nowrap"><span style="width: 8px; height: 8px; border-radius: 4px; background: #4C9AFF"></span>Video studio<span style="color: #A9AEBB">▾</span></span>
+    <div style="display: flex; gap: 2px; background: #0E0F14; border: 1px solid #262A35; border-radius: 8px; padding: 2px" aria-label="Workspace">
+      <button style="border: 0; background: #262A35; color: #FFFFFF; font: 600 12px Inter; padding: 6px 14px; border-radius: 6px; box-shadow: inset 0 -2px 0 {{accent}}">Video</button>
+      <button style="border: 0; background: transparent; color: #A9AEBB; font: 500 12px Inter; padding: 6px 14px; border-radius: 6px">Music</button>
+      <button style="border: 0; background: transparent; color: #A9AEBB; font: 500 12px Inter; padding: 6px 14px; border-radius: 6px">Combined</button>
+    </div>
+    <div style="flex: 1; text-align: center; font-weight: 600; font-size: 13px">Summer Road Trip <span style="color: #8C92A0; font-weight: 400">· Montage 1</span></div>
+    <div style="display: flex; gap: 2px; background: #0E0F14; border: 1px solid #262A35; border-radius: 8px; padding: 2px" aria-label="View">
+      <button style="border: 0; background: #262A35; color: #FFFFFF; font: 600 12px Inter; padding: 6px 12px; border-radius: 6px">Edit</button>
+      <button style="border: 0; background: transparent; color: #A9AEBB; font: 500 12px Inter; padding: 6px 12px; border-radius: 6px">Color</button>
+      <button style="border: 0; background: transparent; color: #A9AEBB; font: 500 12px Inter; padding: 6px 12px; border-radius: 6px">Export</button>
+    </div>
+    <span style="display: flex; align-items: center; gap: 8px; width: 170px; background: #1A1D25; border: 1px solid #2E3340; border-radius: 8px; padding: 6px 9px; color: #8C92A0; white-space: nowrap">Search<span style="margin-left: auto; font-size: 10px; border: 1px solid #2E3340; border-radius: 4px; padding: 1px 5px">Ctrl K</span></span>
+  </div>
+
+  <!-- Upper area: media pool + viewer -->
+  <div style="height: 400px; flex: none; display: flex; border-bottom: 2px solid #262A35">
+    <!-- Media pool -->
+    <div style="width: 300px; flex: none; display: flex; flex-direction: column; background: #121419; border-right: 1px solid #262A35">
+      <div style="height: 34px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 10px; border-bottom: 1px solid #262A35">
+        <span style="font-weight: 600">Library</span>
+        <span style="color: #8C92A0">· Trip footage</span>
+        <div style="flex: 1"></div>
+        <label style="display: flex; align-items: center; gap: 6px; background: #1A1D25; border: 1px solid #2A2E3A; border-radius: 6px; padding: 4px 8px; color: #8C92A0; font-size: 11px">Search<input aria-label="Search library" value="beach" style="width: 70px; background: transparent; border: 0; color: #E8E9EE; font: 400 11px Inter; outline: none"></label>
+      </div>
+      <div style="flex: 1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 10px; align-content: start; overflow: hidden">
+        <sc-for list="{{media}}" as="m" hint-placeholder-count="9">
+          <div style="display: flex; flex-direction: column; gap: 4px">
+            <div style="{{m.thumb}}">
+              <span style="position: absolute; left: 4px; top: 4px; font-size: 9px; background: rgba(8,8,12,0.75); color: #E8E9EE; border-radius: 3px; padding: 1px 4px">{{m.badge}}</span>
+              <span style="position: absolute; right: 4px; bottom: 4px; font-family: 'Share Tech Mono', monospace; font-size: 10px; background: rgba(8,8,12,0.75); color: #FFB3D4; border-radius: 3px; padding: 0 4px">{{m.dur}}</span>
+            </div>
+            <div style="font-size: 10px; color: #C8CCD6; white-space: nowrap; overflow: hidden">{{m.name}}</div>
+          </div>
+        </sc-for>
+      </div>
+    </div>
+    <!-- Viewer -->
+    <div style="flex: 1; display: flex; flex-direction: column; min-width: 0; background: #0B0C10">
+      <div style="flex: 1; display: flex; align-items: center; justify-content: center; gap: 14px; padding: 14px; min-height: 0">
+        <div style="display: flex; flex-direction: column; gap: 6px; align-items: center">
+        <div style="width: 544px; height: 306px; border-radius: 6px; background: linear-gradient(180deg, #7FB6D9 0%, #C9D9E2 38%, #B9965E 40%, #8A6436 78%, #5A3F22 100%); position: relative; overflow: hidden; box-shadow: 0 0 0 1px #262A35">
+          <div style="position: absolute; left: 34%; top: 30%; width: 42%; height: 12%; background: linear-gradient(180deg, #6C7F8C, #9AA9B2); clip-path: polygon(0 100%, 8% 30%, 22% 45%, 40% 0, 58% 40%, 78% 10%, 100% 100%); opacity: 0.85"></div>
+          <div style="position: absolute; left: 47%; top: 55%; width: 9%; height: 16%; border-radius: 6px 6px 3px 3px; background: linear-gradient(180deg, #B3232F, #6E1219)"></div>
+          <div style="position: absolute; left: 186px; top: 0; bottom: 0; width: 172px; border-left: 2px dashed rgba(255,179,212,0.9); border-right: 2px dashed rgba(255,179,212,0.9); box-shadow: 0 0 0 999px rgba(8,8,12,0.35)"></div>
+          <span style="position: absolute; left: 191px; top: 8px; font: 600 9px Inter; color: #0B0C10; background: #FFB3D4; border-radius: 3px; padding: 1px 5px">9:16 · follows the red car</span>
+          <div style="position: absolute; left: 12px; top: 10px; font-size: 10px; color: #FFFFFF; background: rgba(8,8,12,0.6); padding: 2px 6px; border-radius: 4px">Program · 1920×1080 · 24 fps</div>
+          <div style="position: absolute; left: 0; right: 0; bottom: 18px; text-align: center; font: 600 17px Inter; color: #FFFFFF; text-shadow: 0 2px 8px rgba(0,0,0,0.7)">Day one. Just the road and <span style="color: #FFB3D4">no plan</span>.</div>
+          <div style="position: absolute; right: 8px; top: 8px; width: 96px; height: 54px; border-radius: 4px; background: rgba(8,8,12,0.78); border: 1px solid #2E3340; overflow: hidden"><svg width="96" height="54" viewBox="0 0 96 54" aria-hidden="true"><path d="M0 40 C10 30 18 34 26 22 S44 14 52 26 S70 36 80 18 L96 14" fill="none" stroke="#7DF9C6" stroke-width="1" opacity="0.8"/><path d="M0 46 C12 40 20 42 30 34 S50 30 60 36 S80 40 96 30" fill="none" stroke="#FF6FB0" stroke-width="1" opacity="0.7"/></svg><span style="position: absolute; left: 4px; bottom: 2px; font: 600 8px Inter; color: #A9AEBB">Scope</span></div>
+        </div>
+        <div style="display: flex; gap: 10px; align-items: center; color: #A9AEBB; font-size: 11px"><div style="display: flex; background: #13151B; border: 1px solid #262A35; border-radius: 7px; padding: 2px"><span style="padding: 3px 9px; border-radius: 5px; background: #262A35; color: #FFFFFF; font-weight: 600">16:9</span><span style="padding: 3px 9px; color: #FFB3D4">9:16</span><span style="padding: 3px 9px">1:1</span></div><span>· Auto captions</span><span>· Scopes</span><span>· Safe areas</span></div>
+        </div>
+        <div style="display: flex; gap: 3px; height: 306px; align-items: flex-end" aria-label="Audio level">
+          <div style="width: 8px; height: 72%; border-radius: 3px; background: linear-gradient(0deg, #2EC4B6 65%, #F2B134 85%, #FF5A5F 100%)"></div>
+          <div style="width: 8px; height: 66%; border-radius: 3px; background: linear-gradient(0deg, #2EC4B6 65%, #F2B134 85%, #FF5A5F 100%)"></div>
+        </div>
+      </div>
+      <!-- Transport + Mirage counter (same component as Music) -->
+      <div style="height: 58px; flex: none; display: flex; align-items: center; justify-content: center; gap: 14px; padding: 0 16px; border-top: 1px solid #262A35; background: #13151B">
+        <button aria-label="Previous edit" style="width: 34px; height: 34px; border-radius: 8px; border: 1px solid #2E3340; background: #1A1D25; color: #E8E9EE; display: flex; align-items: center; justify-content: center"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 2v10M12 2 5 7l7 5z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg></button>
+        <button aria-label="Play" style="width: 44px; height: 34px; border-radius: 8px; border: 1px solid {{accent}}; background: #2A1621; color: {{accent}}; display: flex; align-items: center; justify-content: center"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 2l9 5-9 5z" fill="currentColor"/></svg></button>
+        <button aria-label="Next edit" style="width: 34px; height: 34px; border-radius: 8px; border: 1px solid #2E3340; background: #1A1D25; color: #E8E9EE; display: flex; align-items: center; justify-content: center"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M11 2v10M2 2l7 5-7 5z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg></button>
+        <button aria-label="Loop" style="width: 34px; height: 34px; border-radius: 8px; border: 1px solid #2E3340; background: #1A1D25; color: #A9AEBB; display: flex; align-items: center; justify-content: center"><svg width="16" height="14" viewBox="0 0 16 14" aria-hidden="true"><path d="M3 6V5a2 2 0 0 1 2-2h8l-2-2M13 8v1a2 2 0 0 1-2 2H3l2 2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <div style="flex: 1"></div>
+        <div style="display: flex; align-items: center; gap: 14px; background: #08080C; border: 1px solid #2A1D28; border-radius: 10px; padding: 5px 14px; box-shadow: inset 0 0 24px rgba(255,79,154,0.08)">
+          <div style="display: flex; flex-direction: column">
+            <div style="font-size: 9px; color: #B58AA4; letter-spacing: 1.2px">TIMECODE</div>
+            <div style="font-family: 'Share Tech Mono', monospace; font-size: 24px; line-height: 26px; color: {{counter}}; text-shadow: 0 0 10px rgba(255,92,163,0.55)">01:02:58:07</div>
+          </div>
+          <div style="width: 1px; align-self: stretch; background: #241820"></div>
+          <div style="display: flex; flex-direction: column">
+            <div style="font-size: 9px; color: #B58AA4; letter-spacing: 1.2px">BAR (MUSIC)</div>
+            <div style="font-family: 'Share Tech Mono', monospace; font-size: 16px; color: #C9A9FF; text-shadow: 0 0 8px rgba(155,123,255,0.5)">031 | 2 | 120</div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div style="width: 290px; flex: none; background: #13151B; border-left: 1px solid #262A35; padding: 12px; display: flex; flex-direction: column; gap: 9px">
+      <div style="display: flex; align-items: center; gap: 8px"><span style="width: 10px; height: 10px; border-radius: 3px; background: #4C9AFF"></span><span style="font-weight: 600">A004_coast.mov</span><span style="margin-left: auto; font-size: 10px; color: #7DF9C6">PROXY</span></div>
+      <div style="display: flex; background: #0E0F14; border: 1px solid #262A35; border-radius: 7px; padding: 2px"><span style="flex: 1; text-align: center; padding: 4px; border-radius: 5px; background: #262A35; color: #FFFFFF; font-weight: 600">Video</span><span style="flex: 1; text-align: center; padding: 4px; color: #A9AEBB">Audio</span><span style="flex: 1; text-align: center; padding: 4px; color: #A9AEBB">Colour</span><span style="flex: 1; text-align: center; padding: 4px; color: #A9AEBB">Speed</span></div>
+      <sc-for list="{{props}}" as="r" hint-placeholder-count="5"><div style="display: flex; justify-content: space-between; padding: 4px 0; border-bottom: 1px solid #1F2230"><span style="color: #A9AEBB">{{r.k}}</span><span style="color: #E8E9EE">{{r.v}}</span></div></sc-for>
+      <span style="font-size: 10px; color: #A9AEBB; letter-spacing: 0.6px; font-weight: 600; margin-top: 2px">SMART ASSISTS</span>
+      <sc-for list="{{assists}}" as="a" hint-placeholder-count="4"><div style="display: flex; align-items: center; gap: 7px; background: #1A1D25; border: 1px solid #2E3340; border-radius: 7px; padding: 6px 8px"><span style="{{a.dot}}"></span><span>{{a.t}}</span><span style="margin-left: auto; color: #7E8494; font-size: 10px">{{a.v}}</span></div></sc-for>
+      <span style="margin-top: auto; text-align: center; background: linear-gradient(90deg, rgba(255,79,154,0.2), rgba(155,123,255,0.2)); border: 1px solid #3A2340; color: #FFFFFF; font-weight: 600; padding: 8px; border-radius: 9px">Trim silences in voiceover</span>
+    </div>
+  </div>
+
+  <!-- Timeline toolbar -->
+  <div style="height: 34px; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 12px; background: #13151B; border-bottom: 1px solid #262A35">
+    <span style="font-size: 10px; color: #8C92A0; margin-right: 4px">EDIT</span>
+    <button style="border: 1px solid #2E3340; background: #262A35; color: #FFFFFF; font: 600 11px Inter; padding: 4px 10px; border-radius: 6px">Select</button>
+    <button style="border: 1px solid #2E3340; background: #1A1D25; color: #A9AEBB; font: 500 11px Inter; padding: 4px 10px; border-radius: 6px">Trim</button>
+    <button style="border: 1px solid #2E3340; background: #1A1D25; color: #A9AEBB; font: 500 11px Inter; padding: 4px 10px; border-radius: 6px">Blade</button>
+    <button style="border: 1px solid #2E3340; background: #1A1D25; color: #A9AEBB; font: 500 11px Inter; padding: 4px 10px; border-radius: 6px">Ripple</button>
+    <div style="width: 1px; height: 20px; background: #2E3340; margin: 0 6px"></div>
+    <span style="font-size: 10px; color: #8C92A0">Height</span>
+    <button style="border: 1px solid #2E3340; background: #1A1D25; color: #A9AEBB; font: 500 10px Inter; padding: 2px 6px; border-radius: 4px">S</button>
+    <button style="border: 1px solid #2E3340; background: #262A35; color: #FFFFFF; font: 600 10px Inter; padding: 2px 6px; border-radius: 4px">M</button>
+    <button style="border: 1px solid #2E3340; background: #1A1D25; color: #A9AEBB; font: 500 10px Inter; padding: 2px 6px; border-radius: 4px">L</button>
+    <div style="flex: 1"></div>
+    <button style="border: 1px solid #2E3340; background: #1A1D25; color: #A9AEBB; font: 500 11px Inter; padding: 4px 10px; border-radius: 6px">Focus · F</button><span style="font-size: 11px; color: #7E8494; margin: 0 6px">|</span><span style="font-size: 11px; color: #A9AEBB">Suggested cuts <span style="color: #FFB3D4">3</span> · Tab to accept</span><span style="font-size: 11px; color: #7E8494; margin: 0 6px">|</span><span style="font-size: 11px; color: #A9AEBB">Snap · Beat grid from Music</span>
+  </div>
+
+  <!-- Overview strip (shared primitive) -->
+  <div style="height: 22px; flex: none; display: flex; background: #0B0C10; border-bottom: 1px solid #262A35">
+    <div style="width: 232px; flex: none; font-size: 9px; color: #7E8494; padding: 5px 10px; box-sizing: border-box">OVERVIEW</div>
+    <div style="flex: 1; position: relative">
+      <sc-for list="{{overview}}" as="o" hint-placeholder-count="12"><div style="{{o.style}}"></div></sc-for>
+      <div style="position: absolute; left: 52%; width: 22%; top: 1px; bottom: 1px; border: 1px solid {{accent}}; border-radius: 3px; box-sizing: border-box"></div>
+    </div>
+  </div>
+
+  <!-- Ruler + section markers (shared primitive) -->
+  <div style="height: 44px; flex: none; display: flex; background: #13151B; border-bottom: 1px solid #262A35">
+    <div style="width: 232px; flex: none; border-right: 1px solid #262A35; font-size: 11px; color: #A9AEBB; padding: 14px 10px; box-sizing: border-box">Tracks</div>
+    <div style="flex: 1; position: relative">
+      <div style="position: absolute; left: 0; right: 0; top: 0; height: 20px; display: flex">
+        <sc-for list="{{sections}}" as="s" hint-placeholder-count="4"><div style="{{s.style}}">{{s.name}}</div></sc-for>
+      </div>
+      <span title="Jamie: swap this sunset shot?" style="position: absolute; top: 1px; left: calc(30% - 8px); z-index: 4; width: 17px; height: 17px; border-radius: 9px 9px 9px 2px; background: #FF7AB8; color: #0B0C10; font: 700 8px Inter; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 0 2px #0E0F14">JM</span>
+      <span title="Alex: caption typo" style="position: absolute; top: 1px; left: calc(71% - 8px); z-index: 4; width: 17px; height: 17px; border-radius: 9px 9px 9px 2px; background: #7DF9C6; color: #0B0C10; font: 700 8px Inter; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 0 2px #0E0F14">AK</span>
+      <div style="position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: linear-gradient(90deg, #3DDC84 0 40%, #F2B134 40% 66%, #3DDC84 66%)" title="Plays smoothly · amber needs render"></div>
+      <div style="position: absolute; left: 0; right: 0; top: 22px; height: 22px; display: flex; font-family: 'Share Tech Mono', monospace; font-size: 10px; color: #7E8494">
+        <sc-for list="{{ticks}}" as="b" hint-placeholder-count="6"><div style="flex: 1; border-left: 1px solid #2A2E3A; padding: 4px 4px 0">{{b}}</div></sc-for>
+      </div>
+    </div>
+  </div>
+
+  <!-- Tracks (same header + clip system as Music) -->
+  <div style="flex: 1; display: flex; flex-direction: column; min-height: 0; position: relative">
+    <sc-for list="{{tracks}}" as="t" hint-placeholder-count="7">
+      <div style="{{t.row}}">
+        <div style="width: 232px; flex: none; display: flex; align-items: center; gap: 8px; box-sizing: border-box; padding: 0 10px 0 0; background: #15171E; border-right: 1px solid #262A35">
+          <div style="{{t.band}}"></div>
+          <span style="font-family: 'Share Tech Mono', monospace; font-size: 11px; color: #A9AEBB; width: 22px">{{t.id}}</span>
+          <div style="display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 0">
+            <span style="font-weight: 600; font-size: 12px; color: #F1F2F6; white-space: nowrap">{{t.name}}</span>
+            <sc-if value="{{t.full}}" hint-placeholder-val="{{ true }}">
+            <div style="display: flex; gap: 4px">
+              <button style="height: 16px; border-radius: 4px; border: 1px solid #2E3340; background: #1A1D25; color: #C8CCD6; font: 600 9px Inter; padding: 0 5px">Lock</button>
+              <button style="width: 20px; height: 16px; border-radius: 4px; border: 1px solid #2E3340; background: #1A1D25; color: #C8CCD6; font: 700 9px Inter">M</button>
+              <button style="width: 20px; height: 16px; border-radius: 4px; border: 1px solid #2E3340; background: #1A1D25; color: #C8CCD6; font: 700 9px Inter">S</button>
+              <button style="height: 16px; border-radius: 4px; border: 1px solid #2E3340; background: #1A1D25; color: #C8CCD6; font: 600 9px Inter; padding: 0 5px">FX</button>
+            </div>
+            </sc-if>
+            <sc-if value="{{t.subOn}}" hint-placeholder-val="{{ false }}"><span style="font-size: 10px; color: #7E8494">{{t.sub}}</span></sc-if>
+          </div>
+        </div>
+        <div style="{{t.lane}}">
+          <sc-for list="{{t.clips}}" as="c" hint-placeholder-count="3">
+            <div style="{{c.style}}">
+              <sc-if value="{{c.isVideo}}" hint-placeholder-val="{{ true }}">
+                <div style="position: absolute; left: 0; right: 0; top: 13px; bottom: 0; display: flex; gap: 1px">
+                  <sc-for list="{{c.frames}}" as="f" hint-placeholder-count="4"><span style="{{f}}"></span></sc-for>
+                </div>
+              </sc-if>
+              <sc-if value="{{c.isWave}}" hint-placeholder-val="{{ false }}">
+                <svg style="position: absolute; left: 0; right: 0; bottom: 1px" width="100%" height="{{c.wh}}" viewBox="{{c.vb}}" preserveAspectRatio="none" aria-hidden="true"><path d="{{c.wave}}" fill="{{c.waveFill}}"/></svg>
+              </sc-if>
+              <sc-if value="{{c.isAuto}}" hint-placeholder-val="{{ false }}">
+                <svg style="position: absolute; left: 0; right: 0; top: 13px; bottom: 0" width="100%" height="{{c.ah}}" viewBox="{{c.avb}}" preserveAspectRatio="none" aria-hidden="true"><path d="{{c.auto}}" fill="none" stroke="#F2B134" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>
+              </sc-if>
+              <span style="{{c.labelStyle}}">{{c.label}}</span>
+            </div>
+          </sc-for>
+        </div>
+      </div>
+    </sc-for>
+    <div style="position: absolute; top: 0; bottom: 0; z-index: 3; left: calc(232px + (100% - 232px) * 0.6); width: 2px; background: {{accent}}; box-shadow: 0 0 8px rgba(255,79,154,0.6)"></div>
+  </div>
+  <!-- Mixer drawer -->
+  <div style="height: 92px; flex: none; display: flex; flex-direction: column; background: #13151B; border-top: 1px solid #262A35">
+    <div style="height: 24px; display: flex; align-items: center; gap: 14px; padding: 0 12px; color: #8C92A0; font-size: 11px; border-bottom: 1px solid #1F2230">
+      <span style="color: #E8E9EE; font-weight: 600">Mixer ▾</span><span>Ducking: music <span style="color: #F2B134">-12 dB</span> under voice</span><span>Loudness <span style="color: #7DF9C6">-14.1 LUFS</span> · YouTube target</span>
+      <div style="flex: 1"></div><span>Zoom ─────●──</span>
+    </div>
+    <div style="flex: 1; display: flex; gap: 8px; padding: 8px 12px">
+      <sc-for list="{{stems}}" as="s" hint-placeholder-count="5">
+        <div style="{{s.box}}">
+          <div style="display: flex; align-items: center; gap: 6px"><span style="{{s.dot}}"></span><span style="font-weight: 600; color: #F1F2F6">{{s.name}}</span><span style="margin-left: auto; font: 500 10px 'Share Tech Mono', monospace; color: #C8CCD6">{{s.db}}</span><span style="font: 600 9px Inter; color: #7E8494; border: 1px solid #2E3340; border-radius: 3px; padding: 0 3px">M</span><span style="font: 600 9px Inter; color: #7E8494; border: 1px solid #2E3340; border-radius: 3px; padding: 0 3px">S</span></div>
+          <div style="position: relative; height: 6px; border-radius: 3px; background: #232633"><div style="{{s.fill}}"></div><span style="{{s.knob}}"></span></div>
+          <div style="height: 4px; border-radius: 2px; background: #1A1D25; overflow: hidden"><div style="{{s.meter}}"></div></div>
+        </div>
+      </sc-for>
+    </div>
+  </div>
+  <div data-r2 style="display: contents"><span style="position: absolute; left: 560px; top: 380px; z-index: 6; font: 700 11px Inter, sans-serif; color: #0B0C10; background: #F2B134; padding: 4px 9px; border-radius: 6px; white-space: nowrap; box-shadow: 0 2px 8px rgba(0,0,0,0.4)">⚠ 9:16: caption cut at edge</span><span style="position: absolute; left: 640px; top: 452px; z-index: 6; font: 700 11px Inter, sans-serif; color: #0B0C10; background: #4C9AFF; padding: 4px 9px; border-radius: 6px; white-space: nowrap; box-shadow: 0 2px 8px rgba(0,0,0,0.4)">▦ Story view</span></div>
+  <div data-status-strip style="height: 26px; flex: none; display: flex; align-items: center; gap: 12px; padding: 0 14px; background: #101217; border-top: 1px solid #262A35; color: #8C92A0; font-size: 11px; white-space: nowrap"><span style="color: #7DF9C6">● Saved · autosave on</span><span style="color: #2E3340">|</span><span>1920×1080 · 24 fps · proxies on · render cache 82% · GPU encoder ready</span><div style="flex: 1"></div><span>CPU 14% · 61 GB free</span><span style="color: #2E3340">|</span><span>Ctrl K commands · ? shortcuts</span></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#FF4F9A","options":["#FF4F9A","#9B7BFF","#2EC4B6","#F2B134"]},"counter":{"editor":"color","default":"#FF6FB0","options":["#FF6FB0","#C9A9FF","#7DF9C6"]},"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const accent = this.props.accent ?? '#FF4F9A';
+    const counter = this.props.counter ?? '#FF6FB0';
+    const rgba = (hex, a) => {
+      const n = parseInt(hex.slice(1), 16);
+      return 'rgba(' + ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + a + ')';
+    };
+    const scenes = [
+      'linear-gradient(180deg,#7FB6D9,#C9D9E2 45%,#B9965E 47%,#6E4A28)',
+      'linear-gradient(180deg,#3B4E68,#6F8BA6 50%,#24303F)',
+      'linear-gradient(180deg,#E7C9A0,#C2895A 50%,#6B3E22)',
+      'linear-gradient(180deg,#1F2B38,#3E5670 55%,#121A23)',
+      'linear-gradient(180deg,#9FC4C9,#D8E3E0 50%,#7F8C6A)',
+      'linear-gradient(180deg,#5A2E3B,#B35466 50%,#2A1219)'
+    ];
+    const M = [['A001_road_01.mov', 'VIDEO', '0:12', 0], ['A001_road_02.mov', 'VIDEO', '0:08', 1], ['B003_sunset.mov', 'VIDEO', '0:21', 2], ['C002_night.mov', 'VIDEO', '0:15', 3], ['A004_coast.mov', 'PROXY', '0:30', 4], ['D001_city.mov', 'VIDEO', '0:09', 5], ['Song — Summer.mmmusic', 'MUSIC', '3:12', 2], ['Voiceover_take2.wav', 'AUDIO', '0:44', 1], ['Title — Day 1', 'TITLE', '0:04', 5]];
+    const media = M.map((m, i) => ({ name: m[0], badge: m[1], dur: m[2], thumb: 'position:relative;height:74px;border-radius:5px;background:' + (i === 4 ? 'linear-gradient(90deg, transparent 58%, #FFFFFF 58% 59.5%, transparent 59.5%),' : '') + scenes[m[3]] + ';box-shadow:0 0 0 ' + (i === 4 ? '2px #FF4F9A' : '1px #262A35') }));
+    let seed = 13; const rnd = () => { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; };
+    const waveP = (h, kind) => { const top = [], bot = [], mid = h / 2; for (let x = 0; x <= 1000; x += 6) { let a = 0.3 + 0.6 * rnd(); if (kind === 'vo') a = ((x / 1000 * 9) % 1) < 0.78 ? 0.25 + 0.65 * rnd() : 0.03; if (kind === 'music') a = 0.55 + 0.3 * rnd(); if (kind === 'fx') a = Math.max(0.03, 1 - x / 700) * (0.5 + 0.5 * rnd()); const y = Math.max(0.5, a * (mid - 0.5)); top.push(x + ',' + (mid - y).toFixed(1)); bot.push(x + ',' + (mid + y).toFixed(1)); } return 'M' + top.join(' L') + ' L' + bot.reverse().join(' L') + ' Z'; };
+    const base = (l, w) => 'position:absolute;top:3px;bottom:3px;left:' + l + '%;width:' + w + '%;border-radius:5px;overflow:hidden';
+    const head = (color) => 'position:absolute;left:0;right:0;top:0;height:13px;background:' + rgba(color, 0.6) + ';color:#0B0C10;font:600 9px Inter,sans-serif;padding:0 5px;line-height:13px;white-space:nowrap;overflow:hidden;z-index:1';
+    const none = { isVideo: false, isWave: false, isAuto: false };
+    const vclip = (color) => (c) => { const n = Math.max(1, Math.round(c[1] / 2.2)); const frames = []; for (let i = 0; i < n; i++) frames.push('flex:1;min-width:0;background:' + scenes[c[3]] + ';background-size:' + (n * 100) + '% 100%;background-position:' + (n > 1 ? i / (n - 1) * 100 : 50) + '% 50%'); return Object.assign({}, none, { isVideo: true, frames, label: c[2], style: base(c[0], c[1]) + ';background:' + rgba(color, 0.3) + ';border:1px solid ' + rgba(color, c[4] ? 1 : 0.75) + (c[4] ? ';box-shadow:0 0 0 2px #FFFFFF, 5px -3px 0 1px rgba(76,154,255,0.55), 9px -5px 0 1px rgba(76,154,255,0.3)' : ''), labelStyle: head(color) }); };
+    const aclip = (color, h, kind, duck) => (c) => Object.assign({}, none, { isWave: true, wh: h - 20, vb: '0 0 1000 ' + (h - 20), wave: waveP(h - 20, kind), waveFill: rgba(color, duck ? 0.55 : 0.85), isAuto: !!duck, ah: h - 19, avb: '0 0 1000 ' + (h - 19), auto: duck || '', label: c[2], style: base(c[0], c[1]) + ';background:' + rgba(color, 0.16) + ';border:1px solid ' + rgba(color, 0.6), labelStyle: head(color) });
+    const tclip = (color) => (c) => Object.assign({}, none, { label: c[2], style: base(c[0], c[1]) + ';background:' + (c[3] === 'cut' ? 'transparent' : rgba(color, 0.2)) + ';border:1px ' + (c[3] === 'cut' ? 'dashed' : 'solid') + ' ' + rgba(color, 0.6), labelStyle: 'position:absolute;left:5px;right:4px;top:50%;transform:translateY(-50%);font:500 10px Inter,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:' + (c[3] === 'cut' ? '#7E8494;text-decoration:line-through' : '#F1F2F6') });
+    const ghost = (pct) => Object.assign({}, none, { label: 'Tab', style: 'position:absolute;top:0;bottom:0;left:' + pct + '%;width:2px;background:repeating-linear-gradient(180deg, #FF4F9A 0 4px, transparent 4px 7px);z-index:2', labelStyle: 'position:absolute;left:4px;top:15px;font:700 8px Inter,sans-serif;color:#0B0C10;background:#FF7AB8;border-radius:3px;padding:0 3px' });
+    // duck curve: low under VO (6-36%, 58-82%)
+    const duck = 'M0,6 L55,6 L65,22 L355,22 L365,6 L575,6 L585,22 L815,22 L825,6 L1000,6';
+    const T = [
+      { id: 'CC', name: 'Captions', sub: 'auto from voiceover', color: '#F2B134', h: 24, clips: [[6, 10, 'Day one.'], [16, 20, 'Just the road and no plan.'], [58, 12, 'Then the coast'], [70, 12, 'opened up.']].map(tclip('#F2B134')) },
+      { id: 'V2', name: 'Titles', full: true, color: '#9B7BFF', h: 34, clips: [[10, 14, 'Day 1'], [62, 12, 'Coast']].map(tclip('#9B7BFF')) },
+      { id: 'V1', name: 'Footage', full: true, color: '#4C9AFF', h: 62, clips: [[0, 22, 'A001_road_01', 0], [22, 18, 'B003_sunset', 2], [40, 26, 'A004_coast · 3 alts', 4, true], [66, 16, 'C002_night', 3], [82, 18, 'D001_city', 5]].map(vclip('#4C9AFF')).concat([ghost(31), ghost(52), ghost(90), Object.assign({}, none, { label: '2f out of sync', style: 'position:absolute;top:16px;left:67%;z-index:2', labelStyle: 'font:700 8px Inter,sans-serif;color:#FFFFFF;background:#E5484D;border-radius:3px;padding:1px 4px;white-space:nowrap' })]) },
+      { id: 'TX', name: 'Transcript', sub: 'edit video by editing text', color: '#C9A9FF', h: 26, clips: [[6, 7, 'Day one.'], [13, 3, 'um,', 'cut'], [16, 20, 'just the road and no plan.'], [58, 12, 'Then the coast'], [70, 12, 'opened up.']].map(tclip('#9B7BFF')) },
+      { id: 'A1', name: 'Voiceover', full: true, color: '#F2B134', h: 44, clips: [[6, 30, 'Voiceover_take2'], [58, 24, 'VO pickup']].map(aclip('#F2B134', 44, 'vo')) },
+      { id: 'A2', name: 'Music', full: true, color: accent, h: 48, clips: [[0, 100, 'Song — Summer (linked to Music Studio) · ducked under voice']].map(aclip(accent, 48, 'music', duck)) },
+      { id: 'A3', name: 'Effects', full: true, color: '#2EC4B6', h: 34, clips: [[20, 6, 'Whoosh'], [64, 6, 'Whoosh']].map(aclip('#2EC4B6', 34, 'fx')) }
+    ];
+    const tracks = T.map((t, i) => ({
+      id: t.id, name: t.name, full: !!t.full, subOn: !t.full, sub: t.sub || '', clips: t.clips,
+      row: 'position:relative;height:' + t.h + 'px;flex:none;display:flex;border-bottom:1px solid #1F222B',
+      band: 'width:6px;align-self:stretch;background:' + t.color,
+      lane: 'flex:1;position:relative;background:' + (i % 2 ? '#0F1016' : '#0E0F14')
+    }));
+    const props = [['Position', 'Fit'], ['Speed', '100%'], ['Stabilize', 'On · smooth'], ['Look', 'Warm road'], ['Reframe', 'Track subject']].map((r) => ({ k: r[0], v: r[1] }));
+    const assists = [['Scene-change cuts', '3 suggested', '#FF4F9A'], ['Duck music under voice', '-12 dB', '#F2B134'], ['Auto captions', 'English', '#F2B134'], ['Remove filler words', '1 found', '#9B7BFF']].map((a) => ({ t: a[0], v: a[1], dot: 'width:7px;height:7px;border-radius:4px;background:' + a[2] }));
+    const ST = [['Voiceover', '#F2B134', '+1.0 dB', 0.82, 0.7], ['Music', accent, '-6.0 dB', 0.6, 0.45], ['Effects', '#2EC4B6', '-4.0 dB', 0.68, 0.3], ['Camera audio', '#4C9AFF', '-18 dB', 0.3, 0.2], ['Master', '#E8E9EE', '-1.0 dB', 0.8, 0.72]];
+    const stems = ST.map((s) => ({ name: s[0], db: s[2], dot: 'width:8px;height:8px;border-radius:2px;background:' + s[1], box: 'flex:1;display:flex;flex-direction:column;justify-content:center;gap:6px;background:#1A1D25;border:1px solid ' + (s[0] === 'Master' ? '#3A2340' : '#262A35') + ';border-radius:8px;padding:6px 10px', fill: 'position:absolute;left:0;top:0;bottom:0;border-radius:3px;width:' + (s[3] * 100) + '%;background:' + rgba(s[1], 0.6), knob: 'position:absolute;top:-4px;width:14px;height:14px;border-radius:7px;background:#F1F2F6;box-shadow:0 1px 4px rgba(0,0,0,0.5);left:calc(' + (s[3] * 100) + '% - 7px)', meter: 'height:4px;width:' + (s[4] * 100) + '%;background:linear-gradient(90deg, #7DF9C6 0 70%, #F2B134 70% 90%, #FF5C6C 90%)' }));
+    const overview = [];
+    T.forEach((t, i) => t.clips.forEach((c) => { const m = /left:([0-9.]+)%;width:([0-9.]+)%/.exec(c.style); if (m) overview.push({ style: 'position:absolute;top:' + (1 + i * 3) + 'px;height:2px;left:' + m[1] + '%;width:' + m[2] + '%;background:' + t.color + ';opacity:0.85' }); }));
+    const sec = [['Intro', 22, '#2EC4B6'], ['Road', 40, '#4C9AFF'], ['Coast — Chorus', 24, accent], ['Night', 14, '#9B7BFF']];
+    const sections = sec.map((s) => ({ name: s[0], style: 'width:' + s[1] + '%;box-sizing:border-box;margin:3px 1px 0;border-radius:4px;background:' + rgba(s[2], 0.25) + ';border-left:3px solid ' + s[2] + ';color:#F1F2F6;font:600 10px Inter,sans-serif;padding:2px 6px;white-space:nowrap;overflow:hidden' }));
+    const ticks = ['01:02:50:00', '01:02:52:00', '01:02:54:00', '01:02:56:00', '01:02:58:00', '01:03:00:00'];
+    return { accent, counter, media, tracks, overview, sections, ticks, props, assists, stems };
+  }
+}
+</script>
+</body>
+</html>

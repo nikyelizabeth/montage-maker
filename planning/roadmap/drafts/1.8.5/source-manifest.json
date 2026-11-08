@@ -1,0 +1,146 @@
+[
+  {
+    "path": "planning/roadmap/ADDENDUM-ARCH-2026-11-04.txt",
+    "sha256": "e61a8f29f460d85724b1a61a619a672a61ee8ee907c67ba50dd4d07c26164b02"
+  },
+  {
+    "path": "planning/roadmap/ADDENDUM-AUDIO-MIXER-2026-11-06.txt",
+    "sha256": "57913340f7489667adde115c694411455c3fbaedb70765486c9846cedd38064e"
+  },
+  {
+    "path": "planning/roadmap/ADDENDUM-CREATOR-JOURNEYS-2026-11-06.txt",
+    "sha256": "866e9f2d1178e0389f86b2e9f60c80ce4c656b24cb855df2b0f9420c01ad6ca9"
+  },
+  {
+    "path": "planning/roadmap/ADDENDUM-FEATURES-2026-11-05.txt",
+    "sha256": "954df3e4a63df679335ba3acb90e1fa72fb70964fd431692f02b9614eb0811e4"
+  },
+  {
+    "path": "planning/roadmap/ADDENDUM-HARDWARE-ADAPTIVE-2026-11-04.txt",
+    "sha256": "9c78926d4f55af251ceb281244f5a9c73c24783426373681ae473bb535fe9b58"
+  },
+  {
+    "path": "planning/roadmap/ADDENDUM-HELP-AND-CODECS-2026-11-06.txt",
+    "sha256": "0292f9eddc4b279d650f0620f2843be3b0a0bfc7670cf448cad965b791c52489"
+  },
+  {
+    "path": "planning/roadmap/ADDENDUM-MAINTAINABILITY-2026-11-06.txt",
+    "sha256": "53015d4a80ccaf97fc6bc724e9f9993ef46dee9ada871bf98975160403e09150"
+  },
+  {
+    "path": "planning/roadmap/ADDENDUM-MUSIC-EXTRAS-2026-11-06.txt",
+    "sha256": "4e59362e084e6f8b98ca21f69e1d1a7a85cace2cf6fe68499a1f784f74e7b372"
+  },
+  {
+    "path": "planning/roadmap/ADDENDUM-PLATFORM-QUALITY-2026-11-05.txt",
+    "sha256": "e61778fa89a4abfda2471c61db009f78671414bf53e46c1197b36c4546a5dc31"
+  },
+  {
+    "path": "planning/roadmap/ADDENDUM-QUALITY-BENCHMARKS-2026-11-06.txt",
+    "sha256": "f59d87a12a8222da7f7fa87f571ee82f045c3b6b7fa9f1d7107da22d17dac3cb"
+  },
+  {
+    "path": "planning/roadmap/ADDENDUM-RELEASE-HYGIENE-2026-11-06.txt",
+    "sha256": "70196706ec8572da8595cb8dd9966fe623b4eaedaa4a44e051f16b722c9602f5"
+  },
+  {
+    "path": "planning/roadmap/ADDENDUM-REVIEW-HARDENING-2026-11-06.txt",
+    "sha256": "c16970a50d2e9138895dec4b653cfcc0bdc4f5bb47bfa168ecea0b3a7b52837a"
+  },
+  {
+    "path": "planning/roadmap/ADDENDUM-SUITE-FEATURES-2026-11-06.txt",
+    "sha256": "b6450b2fa11d8c557888a08f015333142174f4f1ef30004af488e583230b499b"
+  },
+  {
+    "path": "planning/roadmap/ADDENDUM-SUITE-PRINCIPLES-2026-11-06.txt",
+    "sha256": "18a944472c7e5193841ef9f844df468e03cb09469253051a371f5493d2c14f35"
+  },
+  {
+    "path": "planning/roadmap/ADDENDUM-UX-SYSTEM-2026-11-06.txt",
+    "sha256": "074ded6720b81e972273ee8dfc452197fb40cc9ffaa57011ed9cbb308ed3a723"
+  },
+  {
+    "path": "planning/roadmap/ADDENDUM-WORKSPACES-2026-11-04.txt",
+    "sha256": "e2c4f98b3dd390fb85fcad847ad43fdeb28ec4f1fbc40fa69bf6534659cdbe80"
+  },
+  {
+    "path": "planning/roadmap/ARCHITECTURE-PROGRAMME.md",
+    "sha256": "7de021ff769578da8ee23988586bb11fdb87d4e5bbae8cbf43881f906cc869a5"
+  },
+  {
+    "path": "planning/roadmap/ARCHITECTURE-READINESS.md",
+    "sha256": "c28d1d833a9e691f0f5a9b3db6d99683ab050c74595dc9c391e3c23e22f47b0f"
+  },
+  {
+    "path": "planning/roadmap/DECISION-2026-11-06-licensing-split.md",
+    "sha256": "bb0ae51b8b67970801b351eb3a08275ad2b55156416a6d5eeb28c7c53928766f"
+  },
+  {
+    "path": "planning/roadmap/DECISIONS-2026-11-04.txt",
+    "sha256": "565aed8a09abda9542c5fb68ee8c08951b699e5d8d3fe365e17fbd5a82a18bf4"
+  },
+  {
+    "path": "planning/roadmap/DIRECTIVE-2026-11-04.txt",
+    "sha256": "8a8bd728f6875a5864c6a60a081174e0b3beba8ac24b64d2f7dc937362324fa8"
+  },
+  {
+    "path": "planning/roadmap/OWNER-BREADTH-FIRST-2026-11-06.txt",
+    "sha256": "c7a5da41371b0a4c3663ff40e4b2f659f180e6034054e21de86d675d2aab5ed6"
+  },
+  {
+    "path": "planning/roadmap/OWNER-RELEASE-CADENCE-2026-11-05.txt",
+    "sha256": "53380799c5b8cb0b64213eece3f72fc979330d71919d38541194b0650b0123cd"
+  },
+  {
+    "path": "planning/roadmap/OWNER-REORDER-2026-11-06.txt",
+    "sha256": "4886628202357f270a9958e1b375c6c0982348c9144dbe7dd0a6a9f3acb5fd64"
+  },
+  {
+    "path": "planning/roadmap/RELEASE-MAP.md",
+    "sha256": "740a6ac31ec5cd17906a12ff6ef788e9435ee5d82480283987cd32adf5df97b1"
+  },
+  {
+    "path": "planning/queue/5000-PLAN-1.8.5.md",
+    "sha256": "e73af50a316fe146eeeb6c96182ee4d3f71b2fbad19e5ae09a9814575fc7cbcb"
+  },
+  {
+    "path": "docs/ROADMAP.md",
+    "sha256": "e564f1dac6ee9be221db815c04910259b4036e7d4dad78a1a9156e292258a24d"
+  },
+  {
+    "path": "docs/roadmap/feature-inventory.csv",
+    "sha256": "eaa9dfaea3d5f5bb3f22623c1985732c29bc9ad8a8fde1328635bfd0fbe77a29"
+  },
+  {
+    "path": "docs/roadmap/DIRECTIVE-2026-11-04.txt",
+    "sha256": "dcc0d47cf49af8290950b694abb980ab8683df18f141427420c129fa64f14170"
+  },
+  {
+    "path": "docs/roadmap/DECISIONS-2026-11-04.txt",
+    "sha256": "565aed8a09abda9542c5fb68ee8c08951b699e5d8d3fe365e17fbd5a82a18bf4"
+  },
+  {
+    "path": "planning/queue-hold/0510-9a07-K7-beat-sync.md",
+    "sha256": "2605524adddd5a566b0e6712c65d4914dbf4db0225fd559842014e739150ee1b"
+  },
+  {
+    "path": "planning/queue-hold/0520-9a08-K8-auto-ducking.md",
+    "sha256": "26bf3dbad0e4c856691f1f6ec16627db3d0d63c593e57be0cb4abba0661f8820"
+  },
+  {
+    "path": "planning/queue-hold/0810-9e01-A1-volume-envelope.md",
+    "sha256": "f46a66dc651357afccda596bdfe529a7dbcc1be37f3944bc4bcb12ca728d768e"
+  },
+  {
+    "path": "planning/queue-hold/0820-9e02-A2-noise-reduction.md",
+    "sha256": "dc9ffdfca5eb64ba594419fbe4e792c01cb56df9a595bd686b3c607db673f6dd"
+  },
+  {
+    "path": "planning/queue-hold/0830-9e03-A3-voice-over.md",
+    "sha256": "f5d49077c0918770cc12ca3de560b489e79bc78739aefd47c71217e77eb741d6"
+  },
+  {
+    "path": "planning/queue-hold/0840-9e04-A4-crossfades-sfx.md",
+    "sha256": "df69eaf213d7c7f70b694c0266f713d2fe1e2198ff58d8538dd7c6f9c16c0e27"
+  }
+]

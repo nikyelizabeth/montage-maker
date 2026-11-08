@@ -1,0 +1,187 @@
+[
+  {
+    "path": "planning/roadmap/ADDENDUM-CREATOR-JOURNEYS-2026-11-06.txt",
+    "sha256": "866e9f2d1178e0389f86b2e9f60c80ce4c656b24cb855df2b0f9420c01ad6ca9",
+    "lines": 16
+  },
+  {
+    "path": "planning/roadmap/ADDENDUM-HARDWARE-ADAPTIVE-2026-11-04.txt",
+    "sha256": "9c78926d4f55af251ceb281244f5a9c73c24783426373681ae473bb535fe9b58",
+    "lines": 12
+  },
+  {
+    "path": "planning/roadmap/ADDENDUM-HELP-AND-CODECS-2026-11-06.txt",
+    "sha256": "0292f9eddc4b279d650f0620f2843be3b0a0bfc7670cf448cad965b791c52489",
+    "lines": 16
+  },
+  {
+    "path": "planning/roadmap/ADDENDUM-LIVE-PLUS-2026-11-06.txt",
+    "sha256": "1679f9275829793a979c7ee52e126ca9f4f67a0fba40d1d04d5cc48723693feb",
+    "lines": 26
+  },
+  {
+    "path": "planning/roadmap/ADDENDUM-LIVE-STUDIO-2026-11-04.txt",
+    "sha256": "b5f7787973558bb7fa3658bbdceb105c124cd28842e8dba8d60c09f4862a1841",
+    "lines": 15
+  },
+  {
+    "path": "planning/roadmap/ADDENDUM-MAINTAINABILITY-2026-11-06.txt",
+    "sha256": "53015d4a80ccaf97fc6bc724e9f9993ef46dee9ada871bf98975160403e09150",
+    "lines": 30
+  },
+  {
+    "path": "planning/roadmap/ADDENDUM-PLATFORM-QUALITY-2026-11-05.txt",
+    "sha256": "e61778fa89a4abfda2471c61db009f78671414bf53e46c1197b36c4546a5dc31",
+    "lines": 48
+  },
+  {
+    "path": "planning/roadmap/ADDENDUM-PRODUCTION-FEATURES-2026-11-06.txt",
+    "sha256": "f2150f5b7adabfd6a0bdf6ffeb4cc4adb89b15136f6d9294178e090a8645b07c",
+    "lines": 12
+  },
+  {
+    "path": "planning/roadmap/ADDENDUM-QUALITY-BENCHMARKS-2026-11-06.txt",
+    "sha256": "f59d87a12a8222da7f7fa87f571ee82f045c3b6b7fa9f1d7107da22d17dac3cb",
+    "lines": 10
+  },
+  {
+    "path": "planning/roadmap/ADDENDUM-RELEASE-HYGIENE-2026-11-06.txt",
+    "sha256": "70196706ec8572da8595cb8dd9966fe623b4eaedaa4a44e051f16b722c9602f5",
+    "lines": 9
+  },
+  {
+    "path": "planning/roadmap/ADDENDUM-REVIEW-HARDENING-2026-11-06.txt",
+    "sha256": "c16970a50d2e9138895dec4b653cfcc0bdc4f5bb47bfa168ecea0b3a7b52837a",
+    "lines": 29
+  },
+  {
+    "path": "planning/roadmap/ADDENDUM-SUITE-FEATURES-2026-11-06.txt",
+    "sha256": "b6450b2fa11d8c557888a08f015333142174f4f1ef30004af488e583230b499b",
+    "lines": 53
+  },
+  {
+    "path": "planning/roadmap/ADDENDUM-SUITE-PRINCIPLES-2026-11-06.txt",
+    "sha256": "18a944472c7e5193841ef9f844df468e03cb09469253051a371f5493d2c14f35",
+    "lines": 20
+  },
+  {
+    "path": "planning/roadmap/ADDENDUM-UX-SYSTEM-2026-11-06.txt",
+    "sha256": "074ded6720b81e972273ee8dfc452197fb40cc9ffaa57011ed9cbb308ed3a723",
+    "lines": 17
+  },
+  {
+    "path": "planning/roadmap/ADDENDUM-WORKSPACES-2026-11-04.txt",
+    "sha256": "e2c4f98b3dd390fb85fcad847ad43fdeb28ec4f1fbc40fa69bf6534659cdbe80",
+    "lines": 15
+  },
+  {
+    "path": "planning/roadmap/DECISIONS-2026-11-04.txt",
+    "sha256": "565aed8a09abda9542c5fb68ee8c08951b699e5d8d3fe365e17fbd5a82a18bf4",
+    "lines": 123
+  },
+  {
+    "path": "planning/roadmap/DIRECTIVE-2026-11-04.txt",
+    "sha256": "8a8bd728f6875a5864c6a60a081174e0b3beba8ac24b64d2f7dc937362324fa8",
+    "lines": 240
+  },
+  {
+    "path": "planning/roadmap/OWNER-BREADTH-FIRST-2026-11-06.txt",
+    "sha256": "c7a5da41371b0a4c3663ff40e4b2f659f180e6034054e21de86d675d2aab5ed6",
+    "lines": 9
+  },
+  {
+    "path": "planning/roadmap/OWNER-RELEASE-CADENCE-2026-11-05.txt",
+    "sha256": "53380799c5b8cb0b64213eece3f72fc979330d71919d38541194b0650b0123cd",
+    "lines": 13
+  },
+  {
+    "path": "planning/roadmap/OWNER-REORDER-2026-11-06.txt",
+    "sha256": "4886628202357f270a9958e1b375c6c0982348c9144dbe7dd0a6a9f3acb5fd64",
+    "lines": 35
+  },
+  {
+    "path": "planning/roadmap/ADDENDUM-CAPTURE-2026-11-04.txt",
+    "sha256": "64f525cd8fae7a888635d65ef3a1c22947dca3be5d5805dc3de9bb269185b22d",
+    "lines": 27
+  },
+  {
+    "path": "planning/roadmap/ADDENDUM-ARCH-2026-11-04.txt",
+    "sha256": "e61a8f29f460d85724b1a61a619a672a61ee8ee907c67ba50dd4d07c26164b02",
+    "lines": 24
+  },
+  {
+    "path": "planning/roadmap/ADDENDUM-ENGINE-ARCHITECTURE-2026-11-04.txt",
+    "sha256": "697a3ebe97b01705791a721b809113ba63dcd7dfdcea4b8a03cf56be3754417b",
+    "lines": 5
+  },
+  {
+    "path": "planning/roadmap/ADDENDUM-CONNECTED-SUITE-2026-11-06.txt",
+    "sha256": "096bf7f8e837394e9f2426ffe61024cf2373f7da548e4aff2e2b9bae1079ac72",
+    "lines": 26
+  },
+  {
+    "path": "planning/roadmap/ADDENDUM-MUSIC-EXTRAS-2026-11-06.txt",
+    "sha256": "4e59362e084e6f8b98ca21f69e1d1a7a85cace2cf6fe68499a1f784f74e7b372",
+    "lines": 25
+  },
+  {
+    "path": "planning/roadmap/ARCHITECTURE-READINESS.md",
+    "sha256": "c28d1d833a9e691f0f5a9b3db6d99683ab050c74595dc9c391e3c23e22f47b0f",
+    "lines": 212
+  },
+  {
+    "path": "planning/roadmap/ARCHITECTURE-PROGRAMME.md",
+    "sha256": "7de021ff769578da8ee23988586bb11fdb87d4e5bbae8cbf43881f906cc869a5",
+    "lines": 48
+  },
+  {
+    "path": "planning/roadmap/DECISION-2026-11-06-licensing-split.md",
+    "sha256": "bb0ae51b8b67970801b351eb3a08275ad2b55156416a6d5eeb28c7c53928766f",
+    "lines": 21
+  },
+  {
+    "path": "planning/roadmap/RELEASE-MAP.md",
+    "sha256": "740a6ac31ec5cd17906a12ff6ef788e9435ee5d82480283987cd32adf5df97b1",
+    "lines": 59
+  },
+  {
+    "path": "planning/queue/4400-PLAN-1.7.1.md",
+    "sha256": "ff8f0e1a92629ab88984adede2e9f894f544e238eb14e2eb8c9883ca5cf11b57",
+    "lines": 105
+  },
+  {
+    "path": "docs/ROADMAP.md",
+    "sha256": "e564f1dac6ee9be221db815c04910259b4036e7d4dad78a1a9156e292258a24d",
+    "lines": 460
+  },
+  {
+    "path": "docs/MAP.md",
+    "sha256": "acb6e92ca1360701654741ff6a61ab668d9ce4c3577c4d97a95b455f4f502cb5",
+    "lines": 70
+  },
+  {
+    "path": "docs/spec/ux-guidelines.md",
+    "sha256": "41da67fdce172cd95b93a5955de41daf6e69ccf24dee76f0e9b886f2fa803b94",
+    "lines": 148
+  },
+  {
+    "path": "docs/DEBT.md",
+    "sha256": "b3ae29a006c53491afcc995a2ce045d95b834a18ed65f5851004dd4e3e00040c",
+    "lines": 14
+  },
+  {
+    "path": "docs/FLAGS.md",
+    "sha256": "cdcdbb810cac1b543a4e78fbafc921b861341014a68d907fa9833d54d05b2919",
+    "lines": 20
+  },
+  {
+    "path": "docs/journeys/J2-youtuber-streamer.md",
+    "sha256": "301773b8ab835ed1f6982769b4a8ad5a90867f5404f7ef5db47147ce1736835e",
+    "lines": 18
+  },
+  {
+    "path": "docs/benchmarks/REAL-WORLD.md",
+    "sha256": "453219a84ac9694913e82aa33f62ddd2f2966703119710d2efac77b347e1cf08",
+    "lines": 56
+  }
+]

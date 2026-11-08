@@ -1,0 +1,452 @@
+﻿[
+    {
+        "Number":  564001,
+        "Id":  "PQ8-refresh",
+        "Model":  "sonnet",
+        "Depends":  "none",
+        "Owns":  "package.json, package-lock.json, docs/DEPENDENCIES.md, docs/SUPPORT-POLICY.md",
+        "Goal":  "FIRST refresh dependencies within current majors. Audit Electron/Chromium, Node, JUCE, FFmpeg/libvips, native/model supply chain; exact licences/SBOM and supported-version evidence; separate major-upgrade task before end of support if needed.",
+        "Acceptance":  "Clean install/full JS/native suites/build pass; npm audit --omit=dev and audit:release no unresolved reachable shipped critical/high; codec notices current.",
+        "Journey":  "all journeys"
+    },
+    {
+        "Number":  564002,
+        "Id":  "PM-audit",
+        "Model":  "haiku",
+        "Depends":  "PQ8-refresh",
+        "Owns":  "docs/spec/project-management-1.8.21.md, docs/roadmap/feature-inventory.csv",
+        "Goal":  "Refresh draft against current implementation and source acceptance; bind 18 IDs to exact existing symbols/tests, missing slices, bounded ownership and real prerequisite IDs.",
+        "Acceptance":  "Complete acceptance-to-task matrix, no dropped criterion/duplicate implementation, current architecture gate records and journey/benchmark gaps recorded.",
+        "Journey":  "all affected journeys"
+    },
+    {
+        "Number":  564003,
+        "Id":  "PM-snapshot-core",
+        "Model":  "sonnet",
+        "Depends":  "PM-audit",
+        "Owns":  "src/main/projects.ts, src/main/storage.ts, src/shared/backupPolicy.ts, test/pmSnapshots.test.ts",
+        "Goal":  "P1 named versions plus snapshots every configured interval while changed, on export and before big operations through existing save/encryption; retention never removes sole recoverable copy.",
+        "Acceptance":  "Fixture clock/triggers/retention/lock/failed-write/recovery pass; encrypted metadata/thumbnails, copy restores every workspace, distinct from mix snapshots.",
+        "Journey":  "J1 stage 8; J6 versions"
+    },
+    {
+        "Number":  564004,
+        "Id":  "PM-snapshot-ui",
+        "Model":  "sonnet",
+        "Depends":  "PM-snapshot-core",
+        "Owns":  "src/renderer/src/components/, src/renderer/src/store/, docs/help/projects/, test/pmSnapshotUi.test.ts",
+        "Goal":  "P1 Versions panel with time/name/preview thumbnail, retention settings, copy restore or confirmed replacement via normal commands.",
+        "Acceptance":  "Harness creates named/automatic versions, copy restores, cancel replacement writes nothing, confirm/reopen hashes match; lock hides all metadata. Preserve full P1 original below.",
+        "Journey":  "J1 stage 8; J6 versions"
+    },
+    {
+        "Number":  564005,
+        "Id":  "PM-relink-search",
+        "Model":  "haiku",
+        "Depends":  "PM-audit",
+        "Owns":  "src/main/scan.ts, src/shared/types.ts, test/pmRelink.test.ts",
+        "Goal":  "P2 extend chosen-drive/folder search by name/size/duration/hash when ambiguous; confidence/cancel; never select first ambiguous match silently.",
+        "Acceptance":  "Duplicate name/size/duration fixture disambiguates by hash; uncertainty remains unconfirmed; cancellation stops, symlinks/path escapes cannot widen selected scope.",
+        "Journey":  "J4 stage 1; J1 stage 8"
+    },
+    {
+        "Number":  564006,
+        "Id":  "PM-relink-apply",
+        "Model":  "sonnet",
+        "Depends":  "PM-relink-search",
+        "Owns":  "src/renderer/src/components/RelinkDialog.tsx, src/renderer/src/store/, src/main/library/service.ts, docs/help/projects/, test/pmRelinkApply.test.ts",
+        "Goal":  "P2 extend existing dialog to preview confidence and apply all confirmed matches in one undo operation preserving stable IDs/all workspace references.",
+        "Acceptance":  "Moved folder relinks once; undo restores old references, redo/save/reopen correct; locked/cross-profile candidates denied. Preserve full P2 original below.",
+        "Journey":  "J4 stage 1; J1 stage 8"
+    },
+    {
+        "Number":  564007,
+        "Id":  "PM-usage",
+        "Model":  "haiku",
+        "Depends":  "PM-audit",
+        "Owns":  "src/shared/mediaOrder.ts, src/renderer/src/components/, src/renderer/src/store/, docs/help/projects/, test/pmUsage.test.ts",
+        "Goal":  "P3 extend buildUsage: every asset, scenes/panels/times, all workspace references, unused/missing/total size; remove unused references only from project in one undo; CSV.",
+        "Acceptance":  "Shared-asset/music/document/derived fixture counts/bytes match; cleanup/undo disk hashes unchanged; CSV formula escaping tested, protected report marked sensitive. Preserve full P3 original below.",
+        "Journey":  "J1 stage 8; J4 stage 8"
+    },
+    {
+        "Number":  564008,
+        "Id":  "PM-collect-graph",
+        "Model":  "sonnet",
+        "Depends":  "PM-usage, PM-relink-apply",
+        "Owns":  "src/shared/project.ts, src/shared/music/model.ts, src/shared/documents/model.ts, test/pmDependencies.test.ts",
+        "Goal":  "P4/NF-12 enumerate media/audio, licensed fonts/LUTs, plugin list/opaque presets/state, documents, actual outputs AND recipes; estimate/report missing/offline/licence exclusions.",
+        "Acceptance":  "All reachable dependencies once, timecode/reel/colour/provenance retained; no unrelated Library/profile data/keys; missing and redistribution exclusions truthful.",
+        "Journey":  "J1 stage 8; J4 stage 8"
+    },
+    {
+        "Number":  564009,
+        "Id":  "PM-collect-write",
+        "Model":  "sonnet",
+        "Depends":  "PM-collect-graph",
+        "Owns":  "src/main/projects.ts, src/main/storage.ts, src/main/jobs.ts, docs/help/projects/, test/pmCollect.test.ts",
+        "Goal":  "P4/NF-12 folder/zip collect with copied/relinked paths, full sources or used portions with handles, optional proxies, estimate/progress/cancel/missing report on current jobs/render path.",
+        "Acceptance":  "Archive reopens without original folder, handles/proxy mapping verified, kill/cancel/disk-full no damaged original or falsely completed archive. Preserve full P4 original below.",
+        "Journey":  "J1 stage 8; J4 stage 8"
+    },
+    {
+        "Number":  564010,
+        "Id":  "PM-package-write",
+        "Model":  "sonnet",
+        "Depends":  "PM-collect-write",
+        "Owns":  "src/main/projectFile.ts, src/main/projects.ts, src/main/storage.ts, docs/spec/portable-project.md, test/pmPortable.test.ts",
+        "Goal":  "PM-PKG encrypted portable bundle via existing crypto/key wraps, documented versioned manifest/checksums; keys never package plaintext, no sync claim.",
+        "Acceptance":  "Wrong-key/tamper/truncation/lock/disk-full fail closed; scan temp/output/cache/journal/logs for protected plaintext/names/other-profile data; unsupported encrypted path refuses, no new crypto policy inferred.",
+        "Journey":  "J1 stage 8; J4 stage 8"
+    },
+    {
+        "Number":  564011,
+        "Id":  "PM-package-restore",
+        "Model":  "sonnet",
+        "Depends":  "PM-package-write",
+        "Owns":  "src/main/projects.ts, src/main/projectFile.ts, src/renderer/src/components/, docs/help/projects/, test/pmPortableRestore.test.ts",
+        "Goal":  "PM-PKG/NF-12 validate quotas/manifest/paths/hashes/version/licences before copy-only selected-destination restore on another authorized profile/machine.",
+        "Acceptance":  "Zip-slip/absolute paths/symlinks/bombs/newer-format/malformed input no unsafe writes; fresh isolated path/profile opens all permitted dependencies, hashes equal; interrupted restore safe, missing report actionable.",
+        "Journey":  "J1 stage 8; J4 stage 8"
+    },
+    {
+        "Number":  564012,
+        "Id":  "PM-review-render",
+        "Model":  "sonnet",
+        "Depends":  "PM-audit",
+        "Owns":  "src/main/render.ts, src/shared/timebase.ts, src/renderer/src/components/, docs/help/projects/, test/pmReviewRender.test.ts",
+        "Goal":  "NF-10 local review copy with watermark and optional burned-in timecode plus small local review page/package; shared render jobs/colour/TextSpec/timebase; no server.",
+        "Acceptance":  "Actual Preview/export known frames agree within stated tolerance incl rational fps/VFR; cancel/lock obey protected lifecycle, no plaintext staging, local page offline/no upload.",
+        "Journey":  "J4 stages 3/7 review subflow"
+    },
+    {
+        "Number":  564013,
+        "Id":  "PM-review-comments",
+        "Model":  "haiku",
+        "Depends":  "PM-review-render",
+        "Owns":  "src/shared/, src/renderer/src/components/, src/renderer/src/store/, docs/help/projects/, test/pmReviewComments.test.ts",
+        "Goal":  "NF-10 package/SRT/CSV/EDL-marker/pasted-text timestamped comments into open/resolved markers with stable review-version/source IDs; untrusted input validation.",
+        "Acceptance":  "Known frames round-trip exactly incl fps/offsets, stale versions reported, repeated imports idempotent, malformed timestamps rejected; undo/redo/reopen correct.",
+        "Journey":  "J4 stages 3/7 review subflow"
+    },
+    {
+        "Number":  564014,
+        "Id":  "PM-review-approval",
+        "Model":  "sonnet",
+        "Depends":  "PM-review-comments",
+        "Owns":  "src/shared/, src/renderer/src/components/, docs/help/projects/, test/pmReviewApproval.test.ts",
+        "Goal":  "PW-6 frame-accurate video/image/audio comments/drawings, approval draft/in review/changes/approved, review versions with diffs through operations.",
+        "Acceptance":  "Coordinates/frame/sample position stable through resize/diff/save/reopen; valid undoable transitions, changed content visibly invalidates stale approval.",
+        "Journey":  "J4 stage 7; J5 review subflow"
+    },
+    {
+        "Number":  564015,
+        "Id":  "PM-review-envelope",
+        "Model":  "sonnet",
+        "Depends":  "PM-review-approval, PM-package-write",
+        "Owns":  "src/main/projectFile.ts, src/main/projects.ts, docs/spec/review-package.md, test/pmReviewEnvelope.test.ts",
+        "Goal":  "PW-6 password/key-protected encrypted expiring package using current policy; document offline-expiry threat limits honestly, recipient plaintext cannot be remotely revoked; new policy requires owner gate.",
+        "Acceptance":  "Wrong-key/tamper/expiry/profile/clock-change tests, protected preview/annotations never plaintext disk, actual output retained; limits no DRM/legal guarantee.",
+        "Journey":  "J4 stage 7 review subflow"
+    },
+    {
+        "Number":  564016,
+        "Id":  "PM-review-mode",
+        "Model":  "sonnet",
+        "Depends":  "PM-review-envelope",
+        "Owns":  "src/renderer/src/components/, src/renderer/src/store/, src/shared/commands.ts, docs/help/projects/, test/pmReviewMode.test.ts",
+        "Goal":  "PW-6 free review-only mode opens package/comments/draws/approves offline, returns markers; capability-restrict mutation, no paid entitlement requirement.",
+        "Acceptance":  "Fresh isolated setup round-trips annotations to correct version/frame; project-edit operations denied, newer package refused, no hosted endpoint/upload.",
+        "Journey":  "J4 stage 7 review subflow"
+    },
+    {
+        "Number":  564017,
+        "Id":  "PM-script-breakdown",
+        "Model":  "haiku",
+        "Depends":  "PM-audit",
+        "Owns":  "src/shared/documents/, src/renderer/src/components/, docs/help/documents/, test/pmScriptBreakdown.test.ts",
+        "Goal":  "DO-2 screenplay characters/locations/props/wardrobe/scenes rules-first, optional licensed AI refine via existing provider/per-document consent/preview/undo; originals/source URLs/dates retained.",
+        "Acceptance":  "Labelled fixture expected entities/source positions match, ambiguities editable, deterministic local run offline, denied consent sends nothing; actual AI output/provenance retained if available.",
+        "Journey":  "J6 script/storyboard; J2 planning"
+    },
+    {
+        "Number":  564018,
+        "Id":  "PM-shot-list",
+        "Model":  "haiku",
+        "Depends":  "PM-script-breakdown",
+        "Owns":  "src/shared/documents/, src/renderer/src/components/, docs/help/documents/, test/pmShotList.test.ts",
+        "Goal":  "SF-27 Documents shot lists/call sheets from breakdown, arriving clips linked to shots and coverage ticks, reuse document operations/links/TextSpec/approved PDF export.",
+        "Acceptance":  "Script-to-shot-to-clip links survive rename/relink/reopen, coverage undo, call sheet matches data; protected documents/links encrypted/profile-local.",
+        "Journey":  "J6 storyboard; J4 stage 1"
+    },
+    {
+        "Number":  564019,
+        "Id":  "PM-rights-model",
+        "Model":  "sonnet",
+        "Depends":  "PM-audit",
+        "Owns":  "src/shared/, src/main/storage.ts, src/renderer/src/components/, docs/help/projects/, test/pmRights.test.ts",
+        "Goal":  "PW-10 extend SW-3 music clearances/stock territory-media-term/encrypted model-location-property releases/AI provenance/attribution/expiry reminders; user declarations no legal assurance.",
+        "Acceptance":  "Fixtures retain licences/attachments via reopen/archive, distinguish unknown/expired/cleared and timezone boundaries; no protected notification/log name/path leaks.",
+        "Journey":  "J4 stage 7; J5 export; J1 stage 8"
+    },
+    {
+        "Number":  564020,
+        "Id":  "PM-rights-preflight",
+        "Model":  "sonnet",
+        "Depends":  "PM-rights-model",
+        "Owns":  "src/main/render.ts, src/shared/, src/renderer/src/components/, docs/help/projects/, test/pmRightsPreflight.test.ts",
+        "Goal":  "PW-10 documented-policy warning/block for expired/insufficient rights before export/publish/QC; show evidence/attribution/report/action.",
+        "Acceptance":  "Clear/warn/block/unknown/exact-expiry cases pass, cancel sends nothing, no batch/workflow/extension bypass; originals unchanged, no legal conclusion.",
+        "Journey":  "J4 stage 7; J2 publish; J5 export"
+    },
+    {
+        "Number":  564021,
+        "Id":  "PM-settings-bundle",
+        "Model":  "sonnet",
+        "Depends":  "PM-package-write",
+        "Owns":  "src/shared/, src/main/storage.ts, src/renderer/src/components/, docs/help/projects/, test/pmSettingsBundle.test.ts",
+        "Goal":  "CX-6 one versioned settings/shortcuts/presets/brand-kit/layout file, encrypted if protected, conflict preview keep/replace/choose then atomic apply; no credentials/identity.",
+        "Acceptance":  "Authorized second-profile round-trip without keys/tokens/hidden metadata, cancel no writes, invalid/newer refusal, backup rollback/undo and pseudo-locale layout tested.",
+        "Journey":  "all journeys: portability"
+    },
+    {
+        "Number":  564022,
+        "Id":  "PM-template-packs",
+        "Model":  "sonnet",
+        "Depends":  "PM-settings-bundle",
+        "Owns":  "src/shared/, src/main/storage.ts, src/renderer/src/components/, docs/help/projects/, test/pmTemplatePacks.test.ts",
+        "Goal":  "SF-14 title/effect/mixer/vocal/brand-kit/project-template bundles, signed manifest/licence fields/no executable code; reuse preset browser/registry/trust policy.",
+        "Acceptance":  "Each type round-trips, invalid signature/executable/path escape/bomb refused before import; preview/apply one undo, protected assets encrypted, licence exclusions reported.",
+        "Journey":  "J1 setup; J2 branding; J5 variants"
+    },
+    {
+        "Number":  564023,
+        "Id":  "PM-calendar",
+        "Model":  "sonnet",
+        "Depends":  "PM-audit",
+        "Owns":  "src/shared/documents/, src/shared/, src/renderer/src/components/, docs/help/projects/, test/pmCalendar.test.ts",
+        "Goal":  "CX-7 date-planned uploads/streams linked to projects, DO-4 tasks, CX-2 scheduled publishing/SF-28 streams; reuse scheduler; entry create/move never authorizes upload/broadcast.",
+        "Acceptance":  "DST/timezone/offline/restart/duplicate-due fixture correct; revoked grants block dispatch, destination/action preview+explicit consent, tokens keyring, protected calendar encrypted/profile-local.",
+        "Journey":  "J2 plan/publish"
+    },
+    {
+        "Number":  564024,
+        "Id":  "PM-api-stability",
+        "Model":  "sonnet",
+        "Depends":  "PM-audit",
+        "Owns":  "docs/spec/extension-api.md, docs/spec/api-stability.md, src/shared/, test/pmApiCompatibility.test.ts",
+        "Goal":  "EN-4/NF-11 versioned permission-tagged operations/manifests/restricted panel/effect API; semantic versions/deprecation windows/compatibility; same AI/desktop/headless executor, pure shared types.",
+        "Acceptance":  "Old supported client fixtures pass, unsupported refuse, breaking-change owner/policy documented, no arbitrary code/fs/IPC escape; disabling flag retains read/export.",
+        "Journey":  "automation across journeys"
+    },
+    {
+        "Number":  564025,
+        "Id":  "PM-extension-design",
+        "Model":  "sonnet",
+        "Depends":  "PM-api-stability",
+        "Owns":  "docs/security/plugin-threat-model.md, docs/spec/extension-containment.md",
+        "Goal":  "NF-11/RH-2 written threat/containment design reusing existing host/broker; senior-engineer design review recorded; new process/security policy requires scoped owner approval before runtime.",
+        "Acceptance":  "All OS threat matrix files/network/write/keys/profiles/protected/Private/UI/signed locked manifest/revoke/crash covered; required gate records scope/evidence/owner; absent gate keeps runtime hidden while independent work continues.",
+        "Journey":  "safe automation"
+    },
+    {
+        "Number":  564026,
+        "Id":  "PM-extension-broker",
+        "Model":  "sonnet",
+        "Depends":  "PM-extension-design",
+        "Owns":  "src/shared/, src/main/, src/preload/index.ts, test/pmExtensionBroker.test.ts",
+        "Goal":  "NF-11 broker only validated operations, capability prompts files/network/project-write, revocable grants, no Node/full fs; protected/Private disabled unless existing policy allows.",
+        "Acceptance":  "Spoof/replay/stale-grant/lock/profile-switch/path escape/network-denied tests fail closed, quotas/cancel/no secrets/arbitrary IPC; required design gate recorded before implementation.",
+        "Journey":  "safe automation"
+    },
+    {
+        "Number":  564027,
+        "Id":  "PM-extension-ui",
+        "Model":  "sonnet",
+        "Depends":  "PM-extension-broker",
+        "Owns":  "src/main/, src/renderer/src/components/, src/shared/, docs/help/projects/, test/pmExtensionUi.test.ts",
+        "Goal":  "NF-11 isolated JS/TS scripts, restricted panels, registry custom effects, signed/locked manifest, lazy process/crash quarantine/redacted diagnostics.",
+        "Acceptance":  "Benign fixture runs actual undoable operation/panel/effect; XSS/host escapes denied, crash main/project safe, custom-effect actual Preview/export parity measured.",
+        "Journey":  "safe automation"
+    },
+    {
+        "Number":  564028,
+        "Id":  "PM-extension-adversarial",
+        "Model":  "sonnet",
+        "Depends":  "PM-extension-ui",
+        "Owns":  "test/pmExtensionSecurity.test.ts, planning/app/checks/, docs/security/plugin-threat-model.md",
+        "Goal":  "NF-11/RH-2 malicious extension tests on real OS isolation: fs escape, denied network, protected/other profiles, child processes/inherited handles/exhaustion/lock-revoke races.",
+        "Acceptance":  "Each OS evidence matrix, safe kill/restart/quarantine/redaction, no critical/high escape; unsupported containment unavailable, never silently Trusted.",
+        "Journey":  "safe automation"
+    },
+    {
+        "Number":  564029,
+        "Id":  "PM-workflow-schema",
+        "Model":  "haiku",
+        "Depends":  "PM-api-stability",
+        "Owns":  "src/shared/, docs/spec/workflow-recipes.md, test/pmWorkflowSchema.test.ts",
+        "Goal":  "PW-5 versioned reusable/shareable recipes of validated operations, same AI/extension layer, capability/licence/consent declaration, stable step IDs/approvals/previews/outputs/logs.",
+        "Acceptance":  "Graph types/order/cycles/quotas/unsupported ops checked, safe unknown-field round-trip, import never executes, no credentials/raw absolute paths in shared recipe.",
+        "Journey":  "J1 export; J2 production; J4 deliver"
+    },
+    {
+        "Number":  564030,
+        "Id":  "PM-workflow-runner",
+        "Model":  "sonnet",
+        "Depends":  "PM-workflow-schema",
+        "Owns":  "src/main/jobs.ts, src/main/, src/shared/, test/pmWorkflowRecovery.test.ts",
+        "Goal":  "PW-5 existing job queue approvals/previews/redacted per-step logs/resumable failure, permission recheck run/resume, durable checkpoints/outputs/idempotent side effects.",
+        "Acceptance":  "Kill each step/resume intended result no duplicate upload/export, revoked grants pause, cancel preserves originals/no sensitive logs; no second executor.",
+        "Journey":  "J1 export; J2 production; J4 deliver"
+    },
+    {
+        "Number":  564031,
+        "Id":  "PM-workflow-builder",
+        "Model":  "haiku",
+        "Depends":  "PM-workflow-runner",
+        "Owns":  "src/renderer/src/components/, src/renderer/src/store/, docs/help/projects/, test/pmWorkflowBuilder.test.ts",
+        "Goal":  "PW-5 visual operation picker/connections, reusable/shareable recipes, approvals/previews/per-step logs/failure/resume UI using shared components; unsupported ops disabled with reason.",
+        "Acceptance":  "Harness real import/sync/silence/captions/landscape-vertical/thumbnail/QC/export where dependencies available, reopen recipe/stop unapproved side effect/resume failure; no fake successful nodes.",
+        "Journey":  "J2 production; J4 deliver"
+    },
+    {
+        "Number":  564032,
+        "Id":  "PM-ofx-design",
+        "Model":  "sonnet",
+        "Depends":  "PM-audit",
+        "Owns":  "docs/spec/openfx-host.md, docs/security/plugin-threat-model.md, docs/DEPENDENCIES.md",
+        "Goal":  "SF-25/RH-2 OFX API/SDK/plugin licence audit, reuse DAW-E1 scan/quarantine/crash boundary; senior-engineer written design review before new process; desktop-only/fallback/I04 mapping.",
+        "Acceptance":  "Required scoped new-process/policy owner gate recorded; official-source licence fit checked during implementation; unclear/GPL/AGPL deferred with interface+DEFERRED-FEATURES row/no purchase.",
+        "Journey":  "J4 effects; J5 design"
+    },
+    {
+        "Number":  564033,
+        "Id":  "PM-ofx-scan",
+        "Model":  "sonnet",
+        "Depends":  "PM-ofx-design",
+        "Owns":  "src/main/, src/shared/, test/pmOfxScan.test.ts",
+        "Goal":  "SF-25 lazy out-of-process discovery/scan via approved host, manifest/version/vendor/signature, timeout/crash/quarantine, revocable folder/network grants and Sandboxed/Trusted/Blocked.",
+        "Acceptance":  "Malformed/crashing/child-spawning fixture no main crash/profile-key access; abort/quarantine/retry, no automatic Trusted elevation; each process PQ-1 redaction registration, RH-2 per OS.",
+        "Journey":  "J4 effects; J5 design"
+    },
+    {
+        "Number":  564034,
+        "Id":  "PM-ofx-render",
+        "Model":  "sonnet",
+        "Depends":  "PM-ofx-scan",
+        "Owns":  "src/main/, src/shared/vor/, src/renderer/src/preview/, docs/help/projects/, test/pmOfxRender.test.ts",
+        "Goal":  "SF-25 isolated parameters/opaque state via operations/current render-plan boundary, unsupported/missing effects reported, licences retained; I04 shared colour not new pipeline.",
+        "Acceptance":  "Licence-clean fixture Preview/export goldens meet colour/alpha/precision/time tolerance; crash/device-loss/timeout honest fallback, no protected plaintext/shared cache; missing plugin preserves state.",
+        "Journey":  "J4 effects; J5 design"
+    },
+    {
+        "Number":  564035,
+        "Id":  "PM-cloud-backup",
+        "Model":  "sonnet",
+        "Depends":  "PM-package-restore",
+        "Owns":  "src/main/, src/shared/, src/renderer/src/components/, docs/help/projects/, test/pmCloudBackup.test.ts",
+        "Goal":  "SF-31 backup user-owned cloud folder/provider OFF by default, encrypt on PC before upload, keys never leave PC, explicit per-use consent/no Mirage server; existing RH-3 E2E storage/jobs.",
+        "Acceptance":  "Observer sees ciphertext only/no temp/index/name leaks, keyring tokens, Private Browsing no automatic backup; cancel/lock/restart/offline/backoff bounded/safe.",
+        "Journey":  "J1 stage 8; J4 stage 8"
+    },
+    {
+        "Number":  564036,
+        "Id":  "PM-cloud-restore",
+        "Model":  "sonnet",
+        "Depends":  "PM-cloud-backup",
+        "Owns":  "src/main/, src/renderer/src/components/, docs/help/projects/, test/pmCloudRestore.test.ts",
+        "Goal":  "SF-31 actual copy-only restore/integrity-version/missing-corrupt report, no sync/cloud-processing claim, local archive works if provider unavailable.",
+        "Acceptance":  "Fresh authorized isolated profile restores dependencies+hashes, wrong-key/tamper/partial-upload/revoked account/disk-full safe refusal/current work intact, keys never provider-visible.",
+        "Journey":  "J1 stage 8; J4 stage 8"
+    },
+    {
+        "Number":  564037,
+        "Id":  "PM-maintenance",
+        "Model":  "haiku",
+        "Depends":  "PM-audit",
+        "Owns":  "docs/DEBT.md, docs/FLAGS.md, docs/spec/project-management-1.8.21.md",
+        "Goal":  "MT-1/3 current debt/flag audit and evidence-backed touched-module cleanup; about one cleanup per 5-7 features where relevant, D-005 audited in affected tasks, never weakened.",
+        "Acceptance":  "Exact DEBT IDs/cleanup tasks or no-relevant-item reason; each flag owner/purpose/retirement/read-export criteria, no fallback removed without recovery proof; bounded splits at activation.",
+        "Journey":  "all affected journeys"
+    },
+    {
+        "Number":  564038,
+        "Id":  "PM-onboarding-help",
+        "Model":  "haiku",
+        "Depends":  "PM-audit",
+        "Owns":  "docs/help/projects/, docs/help/documents/, docs/help/tutorials/, docs/help/COVERAGE.md, src/shared/helpTopics.ts",
+        "Goal":  "PQ-4/HD-1..4 local F1/context help/skippable onboarding, every feature already ships own current page; tutorials for newly possible archive/review/planning/automation stages.",
+        "Acceptance":  "Coverage each visible feature, offline protected help works, truthful Quick/Standard/Pro/limits; actual harness screenshots inspected, no unverified hosted-review/sync claims.",
+        "Journey":  "all affected journeys"
+    },
+    {
+        "Number":  564039,
+        "Id":  "PM-i18n",
+        "Model":  "haiku",
+        "Depends":  "PM-audit",
+        "Owns":  "src/renderer/src/, src/main/, src/shared/, docs/help/, test/pmI18n.test.ts",
+        "Goal":  "PQ-3 extract release-area renderer/main messages to existing English catalogue; ICU plurals/placeholders, locale date-duration-size/logical CSS, no sentence concatenation/paid translation.",
+        "Acceptance":  "New-string ratchet, pseudo-locale narrow/wide 100/150/200 percent DPI no clipping/focus loss; dates/timecode correct, windows/popovers within visible workArea/taskbar.",
+        "Journey":  "all affected journeys"
+    },
+    {
+        "Number":  564040,
+        "Id":  "PM-demo",
+        "Model":  "haiku",
+        "Depends":  "PM-onboarding-help",
+        "Owns":  "docs/help/projects/, docs/help/tutorials/, src/renderer/src/, test/pmDemo.test.ts",
+        "Goal":  "PQ-7 small generated/licence-clean demo through Help What\u0027s new opens as copy; licences/hashes and honest unavailable dependencies.",
+        "Acceptance":  "Harness copied demo completes actual delivered stage/save/reopen hashes, no unlicensed fonts/plugins/assets/credentials or protected user data.",
+        "Journey":  "J1/J4 archive demo"
+    },
+    {
+        "Number":  564041,
+        "Id":  "PM-integration",
+        "Model":  "sonnet",
+        "Depends":  "PM-snapshot-ui, PM-relink-apply, PM-usage, PM-package-restore, PM-review-mode, PM-shot-list, PM-rights-preflight, PM-template-packs, PM-calendar, PM-extension-adversarial, PM-workflow-builder, PM-ofx-render, PM-cloud-restore, PM-maintenance, PM-onboarding-help, PM-i18n, PM-demo",
+        "Owns":  "test/, planning/app/checks/, docs/journeys/, docs/benchmarks/, docs/HEALTH.md, docs/FLAKY.md",
+        "Goal":  "T03 portability/review/automation/update-format rollback all workspaces/plain/protected/hidden/decoy; S1 keyed isolation/no equality oracle, S2 actual output+recipe, S3 realistic recovery.",
+        "Acceptance":  "Save-close-reopen/archive/second-profile restore hashes; seeded kill save/autosave/migrate/backup/import/render/workflow; newer refusal no writes; newly possible stages pass/no prior-stage regression/previous-studio benchmark ratchet.",
+        "Journey":  "J1 stage 8; J4 stage 8; cross-studio subflows"
+    },
+    {
+        "Number":  564042,
+        "Id":  "REVIEW-1.8.21",
+        "Model":  "sonnet",
+        "Depends":  "PM-integration",
+        "Owns":  "docs/HANDOFF.md, docs/CHECKLIST.md, docs/security/plugin-threat-model.md, docs/FLAKY.md",
+        "Goal":  "Review all commits since prior release security first against tasks/source ledger; independent stage-end qa-engineer review actual outputs; fix small/create bounded fixes before QA.",
+        "Acceptance":  "All acceptance traced to code/test/harness; extension/OFX containment/package-cloud-review keys reviewed, critical/high fixed with proof; ranked findings/accepted advice/deferred risks recorded.",
+        "Journey":  "all affected journeys"
+    },
+    {
+        "Number":  564043,
+        "Id":  "QA-1.8.21",
+        "Model":  "sonnet",
+        "Depends":  "REVIEW-1.8.21",
+        "Owns":  "test/, planning/app/checks/, docs/HEALTH.md, docs/FLAKY.md, docs/journeys/, docs/help/COVERAGE.md",
+        "Goal":  "Full release QA T03/RH-1/2/3 crypto/untrusted/parity/recovery and qa-engineer stage-end review; no weakening/quarantine.",
+        "Acceptance":  "typecheck/full tests/build/build:native/test:native/audit:release/bench:budgets/health:check/journeys pass; confirm/add journey runner before gate; all OS CI/artifact smoke, two profiles/old/hidden-decoy/DPI/workArea/help/screenshots/screen reader; no critical/high/new possible failing journey.",
+        "Journey":  "all affected journeys"
+    },
+    {
+        "Number":  564044,
+        "Id":  "prep-1.8.21",
+        "Model":  "sonnet",
+        "Depends":  "QA-1.8.21",
+        "Owns":  "package.json, package-lock.json, docs/RELEASE-1.8.21.md, docs/HANDOFF.md, docs/CHECKLIST.md, docs/DEPENDENCIES.md",
+        "Goal":  "Latest QA done/no critical-high; version unused/artifact/signing labels/update metadata, What\u0027s new to try/limits/notices/licences/rollback; no manual publish or Stable install.",
+        "Acceptance":  "Passing gate/artifact hashes/isolated install-upgrade smoke, platform/expiry/feature limits and deferrals, previous app available/newer refusal; never claim sync/hosted review.",
+        "Journey":  "all affected journeys"
+    },
+    {
+        "Number":  564045,
+        "Id":  "R-release-1.8.21",
+        "Model":  "sonnet",
+        "Depends":  "prep-1.8.21",
+        "Owns":  "planning/reports/R-release-1.8.21.md",
+        "Goal":  "Runner only release-auto.ps1 -Version 1.8.21 after latest QA/prep; no hand publish/push/tag or automation edits.",
+        "Acceptance":  "Runner release-result.md copied to report, actual platform artifacts/release URLs, no critical/high; failed check blocked with verbatim output/no bypass.",
+        "Journey":  "all affected journeys"
+    }
+]

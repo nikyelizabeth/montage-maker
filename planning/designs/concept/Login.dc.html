@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Montage Mirage profile picker and unlock</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0B0C10}
+a{color:#FF7AB8}a:hover{color:#FFA3CD}
+</style>
+</helmet>
+<div style="width: 1440px; height: 900px; box-sizing: border-box; background: radial-gradient(1200px 700px at 50% 30%, #1A1222 0%, #0E0F14 60%, #0B0C10 100%); color: #E8E9EE; font-family: Inter, system-ui, sans-serif; display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative; overflow: hidden">
+
+  <!-- Watermark -->
+  <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+    <defs>
+      <linearGradient id="mg" gradientUnits="userSpaceOnUse" x1="4" y1="4" x2="60" y2="60"><stop offset="0" stop-color="{{accent}}"/><stop offset="1" stop-color="#9B7BFF"/></linearGradient>
+      <clipPath id="bands"><rect x="0" y="44" width="64" height="3.4"/><rect x="0" y="49.4" width="64" height="2.8"/><rect x="0" y="54.2" width="64" height="2.2"/><rect x="0" y="58.4" width="64" height="1.6"/></clipPath>
+      <symbol id="sharp" viewBox="0 0 64 64">
+        <path d="M5 36 L19 6 L32 27 L45 6 L59 36" fill="none" stroke="url(#mg)" stroke-width="7.5" stroke-linejoin="miter" stroke-miterlimit="12"/>
+        <g clip-path="url(#bands)" opacity="0.6"><path d="M5 36 L19 6 L32 27 L45 6 L59 36" transform="matrix(1 0 0 -0.5 2.5 62)" fill="none" stroke="url(#mg)" stroke-width="7.5" stroke-linejoin="miter" stroke-miterlimit="12"/></g>
+      </symbol>
+    </defs>
+  </svg>
+  <svg width="1100" height="1100" viewBox="0 0 64 64" aria-hidden="true" style="position: absolute; left: 170px; top: -60px; opacity: {{wm}}"><use href="#sharp"/></svg>
+
+  <div style="display: flex; flex-direction: column; align-items: center; gap: 34px; position: relative">
+    <!-- Logo -->
+    <div style="display: flex; flex-direction: column; align-items: center; gap: 12px">
+      <svg width="92" height="92" viewBox="0 0 64 64" role="img" aria-label="Montage Mirage"><use href="#sharp"/></svg>
+      <div style="display: flex; flex-direction: column; align-items: center; gap: 0">
+        <span style="font: 600 30px/1.1 'Space Grotesk', Inter, sans-serif; letter-spacing: 7px; padding-left: 7px">MONTAGE</span>
+        <span style="font: 600 30px/1.1 'Space Grotesk', Inter, sans-serif; letter-spacing: 7px; padding-left: 7px; background: linear-gradient(90deg, {{accent}}, #9B7BFF); -webkit-background-clip: text; background-clip: text; color: transparent">MIRAGE</span>
+      </div>
+      <div style="color: #A9AEBB; font-size: 14px">Choose a profile</div>
+    </div>
+
+    <!-- Profiles -->
+    <div style="display: flex; gap: 22px">
+      <sc-for list="{{profiles}}" as="p" hint-placeholder-count="4">
+        <button style="{{p.card}}" aria-label="{{p.label}}">
+          <span style="{{p.avatar}}">{{p.initial}}</span>
+          <span style="font-weight: 600; font-size: 14px; color: #F1F2F6">{{p.name}}</span>
+          <span style="font-size: 11px; color: #A9AEBB">{{p.note}}</span>
+        </button>
+      </sc-for>
+    </div>
+
+    <!-- Unlock card for selected profile -->
+    <div style="width: 380px; display: flex; flex-direction: column; gap: 14px; background: rgba(19,21,27,0.92); border: 1px solid #2E2A38; border-radius: 16px; padding: 22px; box-shadow: 0 20px 60px rgba(0,0,0,0.45)">
+      <div style="display: flex; align-items: center; gap: 10px">
+        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="none" stroke="{{accent}}" stroke-width="1.5"/><path d="M5 7V5a3 3 0 0 1 6 0v2" fill="none" stroke="{{accent}}" stroke-width="1.5"/></svg>
+        <span style="font-weight: 600">Unlock Nick</span>
+        <span style="font-size: 11px; color: #A9AEBB; margin-left: auto">Protected profile</span>
+      </div>
+      <label for="pin" style="font-size: 12px; color: #C8CCD6">PIN or password</label>
+      <input id="pin" type="password" value="••••••" style="height: 42px; box-sizing: border-box; background: #0E0F14; border: 1px solid {{accent}}; border-radius: 10px; color: #E8E9EE; font: 500 18px Inter; letter-spacing: 6px; padding: 0 14px; outline: none; box-shadow: 0 0 0 3px rgba(255,79,154,0.18)">
+      <button style="height: 42px; border: 0; border-radius: 10px; background: linear-gradient(90deg, {{accent}}, #B266FF); color: #0B0C10; font: 700 14px Inter">Unlock</button>
+      <div style="display: flex; justify-content: space-between; font-size: 12px">
+        <a href="#">Forgot PIN?</a>
+        <a href="#" style="color: #A9AEBB">Use password instead</a>
+      </div>
+    </div>
+
+    <div style="display: flex; gap: 12px">
+      <a href="#" style="text-decoration: none; display: flex; align-items: center; gap: 8px; color: #E8E9EE; border: 1px solid #2E3340; background: rgba(26,29,37,0.85); padding: 9px 14px; border-radius: 10px; font-size: 13px">
+        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 9c1.5-3 4-4 6-4s4.5 1 6 4" fill="none" stroke="#C9A9FF" stroke-width="1.5" stroke-linecap="round"/><circle cx="5" cy="10.5" r="2" fill="none" stroke="#C9A9FF" stroke-width="1.5"/><circle cx="11" cy="10.5" r="2" fill="none" stroke="#C9A9FF" stroke-width="1.5"/></svg>
+        Open a Private Browsing window
+      </a>
+      <a href="#" style="text-decoration: none; display: flex; align-items: center; gap: 8px; color: #E8E9EE; border: 1px solid #2E3340; background: rgba(26,29,37,0.85); padding: 9px 14px; border-radius: 10px; font-size: 13px">+ Add profile</a>
+    </div>
+  </div>
+
+  <div style="position: absolute; bottom: 20px; left: 0; right: 0; display: flex; justify-content: center; gap: 18px; font-size: 11px; color: #7E8494">
+    <span>Version 1.6.7</span><span>·</span><span>Profiles are encrypted on this device</span><span>·</span><span>Theme: Mirage</span>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#FF4F9A","options":["#FF4F9A","#9B7BFF","#2EC4B6","#F2B134"]},"wm":{"editor":"range","default":0.06,"min":0,"max":0.2,"step":0.01},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const accent = this.props.accent ?? '#FF4F9A';
+    const wm = this.props.wm ?? 0.06;
+    const P = [['Nick', 'Protected', 'linear-gradient(135deg,' + accent + ',#9B7BFF)', true], ['Studio', 'Shared', 'linear-gradient(135deg,#2EC4B6,#4C9AFF)', false], ['Client work', 'Protected', 'linear-gradient(135deg,#F2B134,#F28C38)', false], ['Guest', 'No saved data', 'linear-gradient(135deg,#5B6070,#3A3E4A)', false]];
+    const profiles = P.map((p) => ({
+      name: p[0], note: p[1], initial: p[0][0], label: 'Choose profile ' + p[0],
+      card: 'width:132px;display:flex;flex-direction:column;align-items:center;gap:8px;padding:16px 10px;border-radius:14px;cursor:pointer;font-family:Inter,sans-serif;background:' + (p[3] ? 'rgba(42,22,33,0.85)' : 'rgba(19,21,27,0.85)') + ';border:' + (p[3] ? '2px solid ' + accent : '1px solid #262A35'),
+      avatar: 'width:64px;height:64px;border-radius:32px;display:flex;align-items:center;justify-content:center;font:700 24px Inter,sans-serif;color:#0B0C10;background:' + p[2]
+    }));
+    return { accent, wm, profiles };
+  }
+}
+</script>
+</body>
+</html>

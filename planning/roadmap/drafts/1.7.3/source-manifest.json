@@ -1,0 +1,132 @@
+[
+  {
+    "path": "planning/roadmap/ADDENDUM-CREATOR-JOURNEYS-2026-11-06.txt",
+    "sha256": "866e9f2d1178e0389f86b2e9f60c80ce4c656b24cb855df2b0f9420c01ad6ca9",
+    "bytes": 3043
+  },
+  {
+    "path": "planning/roadmap/ADDENDUM-DOCS-IMAGE-2026-11-06.txt",
+    "sha256": "86b2a5574ec4d8df87fdefb29145cae639788d12a09efa947531e05ada010aff",
+    "bytes": 4169
+  },
+  {
+    "path": "planning/roadmap/ADDENDUM-ENGINE-ARCHITECTURE-2026-11-04.txt",
+    "sha256": "697a3ebe97b01705791a721b809113ba63dcd7dfdcea4b8a03cf56be3754417b",
+    "bytes": 1613
+  },
+  {
+    "path": "planning/roadmap/ADDENDUM-HARDWARE-ADAPTIVE-2026-11-04.txt",
+    "sha256": "9c78926d4f55af251ceb281244f5a9c73c24783426373681ae473bb535fe9b58",
+    "bytes": 2628
+  },
+  {
+    "path": "planning/roadmap/ADDENDUM-HELP-AND-CODECS-2026-11-06.txt",
+    "sha256": "0292f9eddc4b279d650f0620f2843be3b0a0bfc7670cf448cad965b791c52489",
+    "bytes": 3657
+  },
+  {
+    "path": "planning/roadmap/ADDENDUM-IMAGE-PLUS-2026-11-06.txt",
+    "sha256": "de7a0aae1fcd814ba69e85b3eab0e622ad01f7096fb6567451ae311fe3865b8a",
+    "bytes": 2649
+  },
+  {
+    "path": "planning/roadmap/ADDENDUM-IMAGE-STUDIO-2026-11-04.txt",
+    "sha256": "307c8933d0b21758ecf20c468ba6a15755c9646080b35f1873d6207d02f080d3",
+    "bytes": 5397
+  },
+  {
+    "path": "planning/roadmap/ADDENDUM-MAINTAINABILITY-2026-11-06.txt",
+    "sha256": "53015d4a80ccaf97fc6bc724e9f9993ef46dee9ada871bf98975160403e09150",
+    "bytes": 5924
+  },
+  {
+    "path": "planning/roadmap/ADDENDUM-MUSIC-EXTRAS-2026-11-06.txt",
+    "sha256": "4e59362e084e6f8b98ca21f69e1d1a7a85cace2cf6fe68499a1f784f74e7b372",
+    "bytes": 3072
+  },
+  {
+    "path": "planning/roadmap/ADDENDUM-PLATFORM-QUALITY-2026-11-05.txt",
+    "sha256": "e61778fa89a4abfda2471c61db009f78671414bf53e46c1197b36c4546a5dc31",
+    "bytes": 8096
+  },
+  {
+    "path": "planning/roadmap/ADDENDUM-QUALITY-BENCHMARKS-2026-11-06.txt",
+    "sha256": "f59d87a12a8222da7f7fa87f571ee82f045c3b6b7fa9f1d7107da22d17dac3cb",
+    "bytes": 2979
+  },
+  {
+    "path": "planning/roadmap/ADDENDUM-RELEASE-HYGIENE-2026-11-06.txt",
+    "sha256": "70196706ec8572da8595cb8dd9966fe623b4eaedaa4a44e051f16b722c9602f5",
+    "bytes": 2245
+  },
+  {
+    "path": "planning/roadmap/ADDENDUM-REVIEW-HARDENING-2026-11-06.txt",
+    "sha256": "c16970a50d2e9138895dec4b653cfcc0bdc4f5bb47bfa168ecea0b3a7b52837a",
+    "bytes": 5717
+  },
+  {
+    "path": "planning/roadmap/ADDENDUM-SUITE-PRINCIPLES-2026-11-06.txt",
+    "sha256": "18a944472c7e5193841ef9f844df468e03cb09469253051a371f5493d2c14f35",
+    "bytes": 3008
+  },
+  {
+    "path": "planning/roadmap/ADDENDUM-SUITE-WIDE-2026-11-06.txt",
+    "sha256": "e7be53b5d1096bacff6084fc7e48a31449b85a83293f59b8ea7280f9f9ae1c2d",
+    "bytes": 3469
+  },
+  {
+    "path": "planning/roadmap/ADDENDUM-UX-SYSTEM-2026-11-06.txt",
+    "sha256": "074ded6720b81e972273ee8dfc452197fb40cc9ffaa57011ed9cbb308ed3a723",
+    "bytes": 4903
+  },
+  {
+    "path": "planning/roadmap/ADDENDUM-WORKSPACES-2026-11-04.txt",
+    "sha256": "e2c4f98b3dd390fb85fcad847ad43fdeb28ec4f1fbc40fa69bf6534659cdbe80",
+    "bytes": 1951
+  },
+  {
+    "path": "planning/roadmap/ARCHITECTURE-PROGRAMME.md",
+    "sha256": "7de021ff769578da8ee23988586bb11fdb87d4e5bbae8cbf43881f906cc869a5",
+    "bytes": 8157
+  },
+  {
+    "path": "planning/roadmap/ARCHITECTURE-READINESS.md",
+    "sha256": "c28d1d833a9e691f0f5a9b3db6d99683ab050c74595dc9c391e3c23e22f47b0f",
+    "bytes": 27898
+  },
+  {
+    "path": "planning/roadmap/DECISION-2026-11-06-licensing-split.md",
+    "sha256": "bb0ae51b8b67970801b351eb3a08275ad2b55156416a6d5eeb28c7c53928766f",
+    "bytes": 3351
+  },
+  {
+    "path": "planning/roadmap/DECISIONS-2026-11-04.txt",
+    "sha256": "565aed8a09abda9542c5fb68ee8c08951b699e5d8d3fe365e17fbd5a82a18bf4",
+    "bytes": 6219
+  },
+  {
+    "path": "planning/roadmap/DIRECTIVE-2026-11-04.txt",
+    "sha256": "8a8bd728f6875a5864c6a60a081174e0b3beba8ac24b64d2f7dc937362324fa8",
+    "bytes": 33938
+  },
+  {
+    "path": "planning/roadmap/OWNER-BREADTH-FIRST-2026-11-06.txt",
+    "sha256": "c7a5da41371b0a4c3663ff40e4b2f659f180e6034054e21de86d675d2aab5ed6",
+    "bytes": 1986
+  },
+  {
+    "path": "planning/roadmap/OWNER-RELEASE-CADENCE-2026-11-05.txt",
+    "sha256": "53380799c5b8cb0b64213eece3f72fc979330d71919d38541194b0650b0123cd",
+    "bytes": 2117
+  },
+  {
+    "path": "planning/roadmap/OWNER-REORDER-2026-11-06.txt",
+    "sha256": "4886628202357f270a9958e1b375c6c0982348c9144dbe7dd0a6a9f3acb5fd64",
+    "bytes": 4299
+  },
+  {
+    "path": "planning/roadmap/RELEASE-MAP.md",
+    "sha256": "740a6ac31ec5cd17906a12ff6ef788e9435ee5d82480283987cd32adf5df97b1",
+    "bytes": 6964
+  }
+]

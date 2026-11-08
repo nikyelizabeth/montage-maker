@@ -1,0 +1,26 @@
+ADDENDUM: DJ Studio (owner approved 2026-11-07 01:49 PT: "yes"; placement 1.8.28 after Lighting Studio - owner did not pick a slot, manager chose the default; can move to right after 1.8.7 on request)
+Reuses: key/tempo detection (1.6.12), time-stretch/key lock (1.6.11, Signalsmith MIT), cue mixes + two devices (1.6.11), clip launcher (1.8.7), AI stem separation (AI foundation/1.8.5), Live Studio streaming/recording, Stream Deck, Lighting Studio beat sync, Ableton Link/MIDI clock.
+Licensing per DECISION-2026-11-06-licensing-split. Streaming services (Beatport/SoundCloud/TIDAL etc.) need business agreements -> DEFERRED (owner decision, may cost money). Users' own local files only. Copyright notice for streamed sets (user responsibility; app cannot license music).
+
+DJ-1 Decks: 2-4 decks, beat grids (editable, variable-BPM grids), BPM sync, tempo/pitch with key lock, slip mode, quantize.
+DJ-2 DJ mixer: crossfader with curves, 3-band EQ/kill + filter per deck, gain/auto-gain, headphone cue (split cue or separate output), master/booth outputs.
+DJ-3 Performance: hot cues, loops/loop rolls, beat jump, sampler, tempo-synced FX (echo, reverb, filter, flanger).
+DJ-4 Real-time stems (vocals/drums/bass/melody) via a fast local model; labelled by hardware capability.
+DJ-5 Library: crates, playlists, smart crates, track prep/analysis, harmonic suggestions (Camelot), history; import Rekordbox XML, Traktor NML, Serato crates/cues where formats are open/documented.
+DJ-6 Controllers: MIDI mapping + presets for popular controllers; HID controllers per model where protocol work is feasible and licence-clean.
+DJ-7 Recording and streaming: record mix (audio, or video+audio via Live Studio), VJ mode (visuals/music videos synced to decks), lights follow beat via Lighting Studio.
+
+Additional DJ features (owner approved 2026-11-07 01:56 PT: "yes"):
+DJ-8 Waveforms: frequency-coloured waveforms (bass/mid/high), stacked/parallel waveforms for visual beatmatching, overview with cue/loop markers.
+DJ-9 Phrase detection + automatic cue points (intro/verse/chorus/breakdown/outro), editable; mix-on-phrase hints.
+DJ-10 Auto-DJ / automix: unattended sets with smooth beat/phrase-aware transitions, energy/key-aware ordering, skip/hold controls.
+DJ-11 Sampler loop recorder: record a loop live from master or a deck, layer/overdub, quantized.
+DJ-12 Vinyl-style controls: spinback, brake, scratch behaviour for jog wheels (vinyl mode), fader start.
+DJ-13 DVS (timecode vinyl/CD control): own timecode decoder (no GPL code; Serato/Traktor timecodes are proprietary - support only open/own timecode signals unless a licence allows), relative/absolute modes, needle drop.
+DJ-14 Set safety: tracks preloaded into RAM, audio engine continues if the UI crashes (existing service isolation), emergency auto-play/backup track if a deck stops, crash-safe state.
+DJ-15 External mixer mode: each deck to its own output (multi-channel interfaces), internal/external mixing switch.
+DJ-16 Library health: duplicate finder, relink missing files, tag editing, automatic loudness levelling (ReplayGain-style analysis).
+DJ-17 Tracklist export: stream descriptions, cue sheets, timestamped history.
+DJ-18 Sync with others: Ableton Link (planned 1.6.11; licence rule: no GPL code in proprietary builds) and MIDI clock out to drum machines.
+DJ-19 Karaoke and lyrics: lyrics on a second screen (from Documents lyrics mode / embedded lyrics), karaoke file support where the format is open.
+DEFERRED: USB export for club players (Pioneer Rekordbox device format is proprietary; Engine DJ library format to be evaluated - include only if open/licensable).

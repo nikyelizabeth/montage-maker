@@ -1,0 +1,1 @@
+await window.api.workspace.dockAll(); await new Promise(r=>setTimeout(r,1500)); const h=await window.api.background.hide(false); await new Promise(r=>setTimeout(r,1500)); return [h, await window.api.background.state(), await window.api.workspace.state()]

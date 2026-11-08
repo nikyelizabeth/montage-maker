@@ -1,0 +1,106 @@
+[
+  {
+    "file": "5899zzz01-dependency-refresh.md",
+    "coverage": "PQ-8"
+  },
+  {
+    "file": "5899zzz02-reuse-contracts.md",
+    "coverage": "AUDIT"
+  },
+  {
+    "file": "5899zzz03-decks-grids.md",
+    "coverage": "DJ-1"
+  },
+  {
+    "file": "5899zzz04-mixer-routing.md",
+    "coverage": "DJ-2 DJ-15"
+  },
+  {
+    "file": "5899zzz05-performance-controls.md",
+    "coverage": "DJ-3"
+  },
+  {
+    "file": "5899zzz06-waveforms.md",
+    "coverage": "DJ-8"
+  },
+  {
+    "file": "5899zzz07-library-preparation.md",
+    "coverage": "DJ-5 DJ-16"
+  },
+  {
+    "file": "5899zzz08-library-interchange.md",
+    "coverage": "DJ-5"
+  },
+  {
+    "file": "5899zzz09-phrase-analysis.md",
+    "coverage": "DJ-9"
+  },
+  {
+    "file": "5899zzz10-set-safety.md",
+    "coverage": "DJ-14"
+  },
+  {
+    "file": "5899zzz11-automix.md",
+    "coverage": "DJ-10"
+  },
+  {
+    "file": "5899zzz12-realtime-stems.md",
+    "coverage": "DJ-4"
+  },
+  {
+    "file": "5899zzz13-midi-hid-controllers.md",
+    "coverage": "DJ-6"
+  },
+  {
+    "file": "5899zzz14-vinyl-controls.md",
+    "coverage": "DJ-12"
+  },
+  {
+    "file": "5899zzz15-dvs-decoder.md",
+    "coverage": "DJ-13"
+  },
+  {
+    "file": "5899zzz16-loop-recorder.md",
+    "coverage": "DJ-11"
+  },
+  {
+    "file": "5899zzz17-sync-adapters.md",
+    "coverage": "DJ-18"
+  },
+  {
+    "file": "5899zzz18-record-stream-vj.md",
+    "coverage": "DJ-7"
+  },
+  {
+    "file": "5899zzz19-tracklist-export.md",
+    "coverage": "DJ-17"
+  },
+  {
+    "file": "5899zzz20-karaoke-lyrics.md",
+    "coverage": "DJ-19"
+  },
+  {
+    "file": "5899zzz21-internationalization-ux.md",
+    "coverage": "PQ-3"
+  },
+  {
+    "file": "5899zzz22-help-tutorials.md",
+    "coverage": "PQ-4"
+  },
+  {
+    "file": "5899zzz23-REVIEW-1.8.28.md",
+    "coverage": "REVIEW-1.8.28"
+  },
+  {
+    "file": "5899zzz24-QA-1.8.28.md",
+    "coverage": "QA-1.8.28"
+  },
+  {
+    "file": "5899zzz25-prep-1.8.28.md",
+    "coverage": "prep-1.8.28"
+  },
+  {
+    "file": "5899zzz26-R-release-1.8.28.md",
+    "coverage": "R-release-1.8.28"
+  }
+]

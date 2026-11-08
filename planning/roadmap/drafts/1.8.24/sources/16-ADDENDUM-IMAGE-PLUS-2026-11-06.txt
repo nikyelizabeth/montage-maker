@@ -1,0 +1,27 @@
+ADDENDUM: IMAGE STUDIO IMPROVEMENTS (owner-approved 2026-11-06 03:22 PT: "add them")
+ADDENDUM only; extends ADDENDUM-IMAGE-STUDIO-2026-11-04 and ADDENDUM-DOCS-IMAGE-2026-11-06. Group IG. Rules: non-destructive by default (originals never overwritten); shared colour/effects/compositing/AI foundations reused, never duplicated; AI models local first, licence-checked, outputs labelled; protected profiles keep catalogs, ratings, previews, masks and caches encrypted; PQ rules apply.
+
+1.8.0 core
+IG-2 Photo culling and ratings: grid and 2-up/4-up compare, stars, flags, reject, colour labels, fast keyboard culling, filters; stored in the Library (shared with Video/Library views).
+IG-4 Copy/paste and sync edits: apply one photo's settings to many with a per-setting checklist; batch through the job queue.
+IG-5 Before/after compare: split slider, side-by-side, toggle; works for photo and video stills.
+IG-6 Metadata privacy on export (suite-wide rule; Video side lands in the Export release): strip GPS and camera/device data by default when exporting/sharing; options to keep or edit EXIF/IPTC/XMP; shown in the export dialog.
+IG-11 History snapshots: named snapshots, compare, revert; history brush painting from an earlier state.
+IG-14 Modern formats: AVIF, JPEG XL and HDR still export where a licence-clean encoder exists (otherwise hidden).
+
+1.8.1 selection + retouch
+IG-1 Local adjustment masks: brush, linear-gradient and radial masks for photo adjustments; AI masks (sky, subject, background, people, objects) via the AI foundation; mask refine, add/subtract/intersect.
+
+1.8.2 graphic design
+IG-7 Social post templates and carousel splitter (Instagram post/story/carousel and other formats; split a wide image into slides with safe margins).
+IG-8 Collage and grid maker (layouts, spacing, borders, auto-fill from a selection).
+IG-12 Vector shape tools: boolean operations, shape builder, corner rounding, align/distribute; SVG round-trip.
+IG-15 Pixel art mode: pixel grid, nearest-neighbour scaling, limited palettes, sprite-sheet export.
+
+1.8.3 live links
+IG-9 Photo to motion: 2.5D parallax and Ken Burns from a single photo with a local depth model; sent to Video as an editable clip (live-linked to the image).
+
+1.8.4 AI + interop
+IG-3 AI culling: best-shot suggestions (sharpness, eyes open, exposure, composition) and duplicate grouping; reuses the Auto Montage scoring; suggestions only.
+IG-10 Sky replacement: AI sky mask + licence-clean or user skies, light/colour matching, editable layers.
+IG-13 Content credentials (C2PA) for AI-edited images, optional and off by default for non-AI edits; records which AI steps were applied.

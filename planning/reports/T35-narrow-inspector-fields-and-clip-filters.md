@@ -1,0 +1,1 @@
+See planning/REPORT.md at the time of writing: Task T35, Result: partial. Root cause `.muted { overflow-wrap: anywhere }` shrinking unit labels to one letter; fixed with a shared nowrap unit rule plus wrapping filter controls (commit aa7a403). typecheck, 516 tests and build pass; 900px harness check passes; clip-inspector filters and the wider audit were not verified visually.

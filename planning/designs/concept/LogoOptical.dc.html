@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Montage Mirage logo optical sizes and wordmark tuning</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0B0C10}
+</style>
+</helmet>
+<div style="width: 1440px; height: 1060px; box-sizing: border-box; background: #0E0F14; color: #E8E9EE; font-family: Inter, system-ui, sans-serif; padding: 44px 56px; display: flex; flex-direction: column; gap: 26px">
+
+  <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+    <defs>
+      <linearGradient id="mg" gradientUnits="userSpaceOnUse" x1="4" y1="4" x2="60" y2="60"><stop offset="0" stop-color="#FF4F9A"/><stop offset="1" stop-color="#9B7BFF"/></linearGradient>
+      <clipPath id="b1"><rect x="0" y="44" width="64" height="2.4"/></clipPath>
+      <clipPath id="b2"><rect x="0" y="48.2" width="64" height="2.4"/></clipPath>
+      <clipPath id="b3"><rect x="0" y="52.4" width="64" height="2.4"/></clipPath>
+      <clipPath id="b4"><rect x="0" y="56.6" width="64" height="2.4"/></clipPath>
+      <clipPath id="s1"><rect x="0" y="44" width="64" height="3.2"/></clipPath>
+      <clipPath id="s2"><rect x="0" y="49.6" width="64" height="3.2"/></clipPath>
+      <path id="mpath" d="M5 36 L19 6 L32 27 L45 6 L59 36"/>
+      <!-- Full: >= 48 px -->
+      <symbol id="full" viewBox="0 0 64 64">
+        <use href="#mpath" fill="none" stroke="url(#mg)" stroke-width="7.5" stroke-linejoin="miter" stroke-miterlimit="12"/>
+        <g clip-path="url(#b1)" opacity="0.66"><use href="#mpath" transform="matrix(1 0 0 -0.5 2.5 62)" fill="none" stroke="url(#mg)" stroke-width="7.5" stroke-linejoin="miter" stroke-miterlimit="12"/></g>
+        <g clip-path="url(#b2)" opacity="0.46"><use href="#mpath" transform="matrix(1 0 0 -0.5 2.5 62)" fill="none" stroke="url(#mg)" stroke-width="7.5" stroke-linejoin="miter" stroke-miterlimit="12"/></g>
+        <g clip-path="url(#b3)" opacity="0.30"><use href="#mpath" transform="matrix(1 0 0 -0.5 2.5 62)" fill="none" stroke="url(#mg)" stroke-width="7.5" stroke-linejoin="miter" stroke-miterlimit="12"/></g>
+        <g clip-path="url(#b4)" opacity="0.18"><use href="#mpath" transform="matrix(1 0 0 -0.5 2.5 62)" fill="none" stroke="url(#mg)" stroke-width="7.5" stroke-linejoin="miter" stroke-miterlimit="12"/></g>
+      </symbol>
+      <!-- Simplified: 24-32 px -->
+      <symbol id="simple" viewBox="0 0 64 64">
+        <use href="#mpath" fill="none" stroke="url(#mg)" stroke-width="8.5" stroke-linejoin="miter" stroke-miterlimit="12"/>
+        <g clip-path="url(#s1)" opacity="0.6"><use href="#mpath" transform="matrix(1 0 0 -0.5 2.5 62)" fill="none" stroke="url(#mg)" stroke-width="8.5" stroke-linejoin="miter" stroke-miterlimit="12"/></g>
+        <g clip-path="url(#s2)" opacity="0.32"><use href="#mpath" transform="matrix(1 0 0 -0.5 2.5 62)" fill="none" stroke="url(#mg)" stroke-width="8.5" stroke-linejoin="miter" stroke-miterlimit="12"/></g>
+      </symbol>
+      <!-- Micro: 16 px (no reflection, heavier, centred) -->
+      <symbol id="micro" viewBox="0 0 64 64">
+        <path d="M4 50 L19 14 L32 37 L45 14 L60 50" fill="none" stroke="url(#mg)" stroke-width="11" stroke-linejoin="miter" stroke-miterlimit="12"/>
+      </symbol>
+      <!-- App tile -->
+      <symbol id="tile" viewBox="0 0 64 64">
+        <rect x="1" y="1" width="62" height="62" rx="15" fill="url(#mg)"/>
+        <path d="M11 37 L22 13 L32 30 L42 13 L53 37" fill="none" stroke="#0E0F14" stroke-width="6.5" stroke-linejoin="miter" stroke-miterlimit="12"/>
+        <path d="M13 45 H51" stroke="#0E0F14" stroke-width="2.6" opacity="0.66"/>
+        <path d="M13 49.6 H51" stroke="#0E0F14" stroke-width="2.6" opacity="0.42"/>
+        <path d="M13 54.2 H51" stroke="#0E0F14" stroke-width="2.6" opacity="0.24"/>
+      </symbol>
+      <symbol id="tileMicro" viewBox="0 0 64 64">
+        <rect x="1" y="1" width="62" height="62" rx="14" fill="url(#mg)"/>
+        <path d="M9 47 L21 17 L32 36 L43 17 L55 47" fill="none" stroke="#0E0F14" stroke-width="9.5" stroke-linejoin="miter" stroke-miterlimit="12"/>
+      </symbol>
+    </defs>
+  </svg>
+
+  <div style="display: flex; align-items: baseline; gap: 16px">
+    <h1 style="margin: 0; font: 700 28px 'Space Grotesk', Inter, sans-serif">Logo refinements: engineered reflection, optical sizes, wordmark tuning</h1>
+  </div>
+
+  <!-- Reflection rhythm -->
+  <div style="display: flex; gap: 28px; align-items: stretch">
+    <div style="background: #13151B; border: 1px solid #262A35; border-radius: 16px; padding: 24px; display: flex; gap: 26px; align-items: center">
+      <div style="position: relative; width: 256px; height: 256px; background: #0B0C10; border-radius: 12px">
+        <svg width="256" height="256" viewBox="0 0 64 64" role="img" aria-label="Full mark"><use href="#full"/></svg>
+        <div style="position: absolute; left: 0; right: 0; top: 176px; height: 9.6px; border-top: 1px dashed rgba(201,169,255,0.35); border-bottom: 1px dashed rgba(201,169,255,0.35)"></div>
+        <div style="position: absolute; left: 0; right: 0; top: 192.8px; height: 9.6px; border-top: 1px dashed rgba(201,169,255,0.35); border-bottom: 1px dashed rgba(201,169,255,0.35)"></div>
+        <div style="position: absolute; left: 0; right: 0; top: 209.6px; height: 9.6px; border-top: 1px dashed rgba(201,169,255,0.35); border-bottom: 1px dashed rgba(201,169,255,0.35)"></div>
+        <div style="position: absolute; left: 0; right: 0; top: 226.4px; height: 9.6px; border-top: 1px dashed rgba(201,169,255,0.35); border-bottom: 1px dashed rgba(201,169,255,0.35)"></div>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 10px; width: 300px">
+        <span style="font-size: 12px; font-weight: 700; letter-spacing: 1.4px; color: #FF4F9A">ENGINEERED REFLECTION</span>
+        <p style="margin: 0; color: #C8CCD6; font-size: 13px; line-height: 1.6">Four bands of equal height (2.4 units) with equal gaps (1.8 units) on a 64-unit grid. Opacity steps down evenly: 66 → 46 → 30 → 18%. The reflection is the same M mirrored at half height and shifted 2.5 units right: the shimmer is deliberate, not a glitch.</p>
+        <div style="display: flex; gap: 10px; align-items: center">
+          <span style="width: 40px; height: 40px; border-radius: 8px; background: #FF4F9A"></span><span style="font-family: monospace; font-size: 12px; color: #C8CCD6">Mirage Pink<br>#FF4F9A</span>
+          <span style="width: 40px; height: 40px; border-radius: 8px; background: #9B7BFF; margin-left: 10px"></span><span style="font-family: monospace; font-size: 12px; color: #C8CCD6">Mirage Violet<br>#9B7BFF</span>
+        </div>
+        <span style="font-size: 12px; color: #A9AEBB">One gradient, 135°, these two stops only, in logo, UI accents and marketing.</span>
+      </div>
+    </div>
+
+    <!-- Optical sizes -->
+    <div style="flex: 1; background: #13151B; border: 1px solid #262A35; border-radius: 16px; padding: 24px; display: flex; flex-direction: column; gap: 14px">
+      <span style="font-size: 12px; font-weight: 700; letter-spacing: 1.4px; color: #C9A9FF">OPTICAL SIZES</span>
+      <div style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; align-items: end">
+        <sc-for list="{{sizes}}" as="z" hint-placeholder-count="5">
+          <div style="display: flex; flex-direction: column; align-items: center; gap: 8px">
+            <div style="height: 76px; width: 100%; display: flex; align-items: center; justify-content: center; background: #0B0C10; border-radius: 10px">
+              <svg width="{{z.px}}" height="{{z.px}}" viewBox="0 0 64 64" aria-hidden="true"><use href="{{z.ref}}"/></svg>
+            </div>
+            <div style="height: 76px; width: 100%; display: flex; align-items: center; justify-content: center; background: #F4F4F7; border-radius: 10px">
+              <svg width="{{z.px}}" height="{{z.px}}" viewBox="0 0 64 64" aria-hidden="true"><use href="{{z.ref}}"/></svg>
+            </div>
+            <div style="height: 76px; width: 100%; display: flex; align-items: center; justify-content: center; background: #1C1D22; border-radius: 10px">
+              <svg width="{{z.px}}" height="{{z.px}}" viewBox="0 0 64 64" aria-hidden="true"><use href="{{z.tile}}"/></svg>
+            </div>
+            <span style="font-size: 12px; font-weight: 600">{{z.label}}</span>
+            <span style="font-size: 11px; color: #A9AEBB; text-align: center">{{z.note}}</span>
+          </div>
+        </sc-for>
+      </div>
+      <span style="font-size: 12px; color: #A9AEBB">Rows: mark on dark · mark on light · app tile on taskbar grey. 16/24/32 px are pixel-snapped by hand in the final export.</span>
+    </div>
+  </div>
+
+  <!-- Wordmark tuning -->
+  <div style="flex: 1; background: #13151B; border: 1px solid #262A35; border-radius: 16px; padding: 24px; display: flex; flex-direction: column; gap: 18px">
+    <span style="font-size: 12px; font-weight: 700; letter-spacing: 1.4px; color: #7DE3D6">WORDMARK TUNING</span>
+    <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px">
+      <div style="display: flex; flex-direction: column; gap: 10px">
+        <span style="font-size: 12px; color: #A9AEBB">Before · stock settings (same weight, same tracking)</span>
+        <div style="height: 150px; display: flex; align-items: center; gap: 20px; background: #0B0C10; border-radius: 12px; padding: 0 26px">
+          <svg width="88" height="88" viewBox="0 0 64 64" aria-hidden="true"><use href="#full"/></svg>
+          <div style="display: flex; flex-direction: column">
+            <span style="font: 600 30px/1.08 'Space Grotesk', Inter, sans-serif; letter-spacing: 4px">MONTAGE</span>
+            <span style="font: 600 30px/1.08 'Space Grotesk', Inter, sans-serif; letter-spacing: 4px; background: linear-gradient(135deg, #FF4F9A, #9B7BFF); -webkit-background-clip: text; background-clip: text; color: transparent">MIRAGE</span>
+          </div>
+        </div>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 10px">
+        <span style="font-size: 12px; color: #FF7AB8; font-weight: 600">After · tuned (proposed final)</span>
+        <div style="height: 150px; display: flex; align-items: center; gap: 22px; background: #0B0C10; border-radius: 12px; padding: 0 26px; box-shadow: inset 0 0 0 2px #FF4F9A">
+          <svg width="88" height="88" viewBox="0 0 64 64" aria-hidden="true"><use href="#full"/></svg>
+          <div style="display: flex; flex-direction: column; gap: 3px">
+            <span style="font: 700 31px/1 'Space Grotesk', Inter, sans-serif; letter-spacing: 9px">MONTAGE</span>
+            <span style="font: 400 31px/1 'Space Grotesk', Inter, sans-serif; letter-spacing: 13.4px; background: linear-gradient(135deg, #FF4F9A, #9B7BFF); -webkit-background-clip: text; background-clip: text; color: transparent">MIRAGE</span>
+          </div>
+        </div>
+      </div>
+    </div>
+    <p style="margin: 0; color: #C8CCD6; font-size: 13px; line-height: 1.6">Tuning: MONTAGE Bold with 0.29 em tracking, MIRAGE Regular with wider 0.43 em tracking so both words share one width; the weight contrast (solid MONTAGE, light shimmering MIRAGE) mirrors the M and its reflection. Final export converts the letters to outlines and hand-adjusts kerning (the font's SIL OFL licence allows modified outlines in a logo).</p>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1060}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const sizes = [
+      { px: 64, ref: '#full', tile: '#tile', label: '64 px', note: 'full reflection' },
+      { px: 48, ref: '#full', tile: '#tile', label: '48 px', note: 'full reflection' },
+      { px: 32, ref: '#simple', tile: '#tile', label: '32 px', note: '2 bands, heavier stroke' },
+      { px: 24, ref: '#simple', tile: '#tileMicro', label: '24 px', note: '2 bands; tile: M only' },
+      { px: 16, ref: '#micro', tile: '#tileMicro', label: '16 px', note: 'M only, centred, heavy' }
+    ];
+    return { sizes };
+  }
+}
+</script>
+</body>
+</html>

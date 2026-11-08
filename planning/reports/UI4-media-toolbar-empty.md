@@ -1,0 +1,1 @@
+See planning/REPORT.md (UI4-media-toolbar-empty): Result done. Typecheck clean, full npm test 1616 pass / 0 fail, build OK, in-app checks pass (planning/app/shots/162-ui4-*.png). Manual: native pickers, real Explorer drop, 1280x720 look.

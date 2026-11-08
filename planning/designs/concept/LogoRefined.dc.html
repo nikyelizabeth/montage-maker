@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Montage Mirage logo, refined concept A</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0B0C10}
+</style>
+</helmet>
+<div style="width: 1440px; height: 1240px; box-sizing: border-box; background: #0E0F14; color: #E8E9EE; font-family: Inter, system-ui, sans-serif; padding: 44px 56px; display: flex; flex-direction: column; gap: 26px; position: relative">
+
+  <!-- Shared symbols and gradients -->
+  <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+    <defs>
+      <linearGradient id="mg" gradientUnits="userSpaceOnUse" x1="4" y1="4" x2="60" y2="60"><stop offset="0" stop-color="{{accent}}"/><stop offset="1" stop-color="#9B7BFF"/></linearGradient>
+      <linearGradient id="mgL" gradientUnits="userSpaceOnUse" x1="4" y1="4" x2="32" y2="40"><stop offset="0" stop-color="{{accent}}"/><stop offset="1" stop-color="#E65AD0"/></linearGradient>
+      <linearGradient id="mgR" gradientUnits="userSpaceOnUse" x1="32" y1="4" x2="60" y2="40"><stop offset="0" stop-color="#C36BF0"/><stop offset="1" stop-color="#9B7BFF"/></linearGradient>
+      <clipPath id="bands"><rect x="0" y="44" width="64" height="3.4"/><rect x="0" y="49.4" width="64" height="2.8"/><rect x="0" y="54.2" width="64" height="2.2"/><rect x="0" y="58.4" width="64" height="1.6"/></clipPath>
+      <symbol id="sharp" viewBox="0 0 64 64">
+        <path d="M5 36 L19 6 L32 27 L45 6 L59 36" fill="none" stroke="url(#mg)" stroke-width="7.5" stroke-linejoin="miter" stroke-miterlimit="12"/>
+        <g clip-path="url(#bands)" opacity="0.6"><path d="M5 36 L19 6 L32 27 L45 6 L59 36" transform="matrix(1 0 0 -0.5 2.5 62)" fill="none" stroke="url(#mg)" stroke-width="7.5" stroke-linejoin="miter" stroke-miterlimit="12"/></g>
+      </symbol>
+      <symbol id="split" viewBox="0 0 64 64">
+        <path d="M5 37 L19 7 L32 28" fill="none" stroke="url(#mgL)" stroke-width="7.5" stroke-linejoin="miter" stroke-miterlimit="12"/>
+        <path d="M32 28 L45 7 L59 37" transform="translate(2.5 4)" fill="none" stroke="url(#mgR)" stroke-width="7.5" stroke-linejoin="miter" stroke-miterlimit="12" opacity="0.9"/>
+        <path d="M9 50 H34 M40 50 H57" stroke="url(#mg)" stroke-width="3" opacity="0.55"/>
+        <path d="M15 56 H30 M36 56 H49" stroke="url(#mg)" stroke-width="2.2" opacity="0.3"/>
+      </symbol>
+      <symbol id="prism" viewBox="0 0 64 64">
+        <path d="M3 40 L18 5 L32 25 L46 5 L61 40 L51.5 40 L46 24 L32 44 L18 24 L12.5 40 Z" fill="url(#mg)"/>
+        <path d="M18 5 L18 24 M46 5 L46 24" stroke="#0E0F14" stroke-width="1.4" opacity="0.35"/>
+        <path d="M10 50 L32 56 L54 50" fill="none" stroke="url(#mg)" stroke-width="2.6" stroke-linejoin="miter" opacity="0.5"/>
+        <path d="M18 58.5 L32 62 L46 58.5" fill="none" stroke="url(#mg)" stroke-width="1.8" stroke-linejoin="miter" opacity="0.28"/>
+      </symbol>
+      <symbol id="tile" viewBox="0 0 64 64">
+        <rect x="1" y="1" width="62" height="62" rx="15" fill="url(#mg)"/>
+        <path d="M11 37 L22 13 L32 30 L42 13 L53 37" fill="none" stroke="#0E0F14" stroke-width="6.5" stroke-linejoin="miter" stroke-miterlimit="12"/>
+        <path d="M13 46 H51" stroke="#0E0F14" stroke-width="3.2" opacity="0.7"/>
+        <path d="M19 52.5 H45" stroke="#0E0F14" stroke-width="2.4" opacity="0.4"/>
+      </symbol>
+    </defs>
+  </svg>
+
+  <div style="display: flex; align-items: baseline; gap: 16px">
+    <h1 style="margin: 0; font: 700 28px 'Space Grotesk', Inter, sans-serif">Concept A, refined</h1>
+    <span style="color: #A9AEBB; font-size: 14px">Sharper peaks, mitred corners, one geometry (peaks at 64°, centre V at 2/3 height), and a mirrored or offset element for the mirage. Same pink→violet gradient.</span>
+  </div>
+
+  <!-- Variants -->
+  <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px">
+    <sc-for list="{{variants}}" as="v" hint-placeholder-count="4">
+      <div style="{{v.card}}">
+        <div style="{{v.tag}}">{{v.tag_text}}</div>
+        <div style="height: 150px; display: flex; align-items: center; justify-content: center; background: #0B0C10; border-radius: 12px">
+          <svg width="128" height="128" viewBox="0 0 64 64" role="img" aria-label="{{v.name}}"><use href="{{v.ref}}"/></svg>
+        </div>
+        <div style="font-weight: 700; font-size: 15px">{{v.name}}</div>
+        <p style="margin: 0; color: #A9AEBB; font-size: 12px; line-height: 1.5">{{v.desc}}</p>
+        <div style="display: flex; align-items: flex-end; gap: 10px; padding: 10px; background: #0B0C10; border-radius: 10px">
+          <svg width="16" height="16" viewBox="0 0 64 64" aria-hidden="true"><use href="{{v.ref}}"/></svg>
+          <svg width="24" height="24" viewBox="0 0 64 64" aria-hidden="true"><use href="{{v.ref}}"/></svg>
+          <svg width="32" height="32" viewBox="0 0 64 64" aria-hidden="true"><use href="{{v.ref}}"/></svg>
+          <svg width="48" height="48" viewBox="0 0 64 64" aria-hidden="true"><use href="{{v.ref}}"/></svg>
+          <span style="font-size: 10px; color: #7E8494; margin-left: auto">16 · 24 · 32 · 48 px</span>
+        </div>
+        <div style="display: flex; align-items: flex-end; gap: 10px; padding: 10px; background: #F4F4F7; border-radius: 10px">
+          <svg width="16" height="16" viewBox="0 0 64 64" aria-hidden="true"><use href="{{v.ref}}"/></svg>
+          <svg width="24" height="24" viewBox="0 0 64 64" aria-hidden="true"><use href="{{v.ref}}"/></svg>
+          <svg width="32" height="32" viewBox="0 0 64 64" aria-hidden="true"><use href="{{v.ref}}"/></svg>
+          <svg width="48" height="48" viewBox="0 0 64 64" aria-hidden="true"><use href="{{v.ref}}"/></svg>
+          <span style="font-size: 10px; color: #4A4F5C; margin-left: auto">on light</span>
+        </div>
+      </div>
+    </sc-for>
+  </div>
+
+  <!-- In use (recommended pair: Sharp Peaks mark + Tile app icon) -->
+  <div style="display: flex; align-items: baseline; gap: 12px; margin-top: 4px">
+    <h2 style="margin: 0; font: 600 18px 'Space Grotesk', Inter, sans-serif">In use · A1 Sharp Peaks + A4 tile as the app icon</h2>
+  </div>
+  <div style="display: grid; grid-template-columns: 1fr 1fr 1.2fr 1.6fr; gap: 20px; flex: 1">
+    <!-- Taskbar -->
+    <div style="display: flex; flex-direction: column; gap: 10px">
+      <span style="font-size: 12px; color: #A9AEBB">Windows taskbar (32 px)</span>
+      <div style="height: 56px; border-radius: 10px; background: #1C1D22; display: flex; align-items: center; justify-content: center; gap: 14px">
+        <span style="width: 30px; height: 30px; border-radius: 7px; background: #3A6FD8"></span>
+        <span style="width: 30px; height: 30px; border-radius: 7px; background: #E8A33A"></span>
+        <span style="position: relative; display: flex; flex-direction: column; align-items: center"><svg width="32" height="32" viewBox="0 0 64 64" aria-hidden="true"><use href="#tile"/></svg><span style="position: absolute; bottom: -8px; width: 14px; height: 3px; border-radius: 2px; background: {{accent}}"></span></span>
+        <span style="width: 30px; height: 30px; border-radius: 7px; background: #4A4F5C"></span>
+        <span style="width: 30px; height: 30px; border-radius: 7px; background: #2EA44F"></span>
+      </div>
+      <span style="font-size: 12px; color: #A9AEBB; margin-top: 8px">Title bar (16 px)</span>
+      <div style="height: 34px; border-radius: 8px; background: #13151B; border: 1px solid #262A35; display: flex; align-items: center; gap: 8px; padding: 0 10px; font-size: 12px">
+        <svg width="16" height="16" viewBox="0 0 64 64" aria-hidden="true"><use href="#sharp"/></svg>Montage Mirage — Summer Road Trip
+      </div>
+    </div>
+    <!-- Website header -->
+    <div style="display: flex; flex-direction: column; gap: 10px">
+      <span style="font-size: 12px; color: #A9AEBB">Website header</span>
+      <div style="height: 56px; border-radius: 10px; background: #FFFFFF; display: flex; align-items: center; gap: 10px; padding: 0 16px; color: #141418">
+        <svg width="28" height="28" viewBox="0 0 64 64" aria-hidden="true"><use href="#sharp"/></svg>
+        <span style="font: 700 17px 'Space Grotesk', Inter, sans-serif">Montage <span style="font-weight: 500; color: #7A4FE0">Mirage</span></span>
+        <span style="margin-left: auto; font-size: 11px; color: #4A4F5C">Features · Download</span>
+      </div>
+      <span style="font-size: 12px; color: #A9AEBB; margin-top: 8px">App icon sizes</span>
+      <div style="display: flex; align-items: flex-end; gap: 12px">
+        <svg width="16" height="16" viewBox="0 0 64 64" aria-hidden="true"><use href="#tile"/></svg>
+        <svg width="32" height="32" viewBox="0 0 64 64" aria-hidden="true"><use href="#tile"/></svg>
+        <svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true"><use href="#tile"/></svg>
+        <svg width="96" height="96" viewBox="0 0 64 64" aria-hidden="true"><use href="#tile"/></svg>
+      </div>
+    </div>
+    <!-- Splash -->
+    <div style="display: flex; flex-direction: column; gap: 10px">
+      <span style="font-size: 12px; color: #A9AEBB">Splash screen</span>
+      <div style="flex: 1; border-radius: 12px; background: radial-gradient(420px 260px at 50% 40%, #241428 0%, #0E0F14 70%); border: 1px solid #262A35; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px">
+        <svg width="120" height="120" viewBox="0 0 64 64" role="img" aria-label="Montage Mirage"><use href="#sharp"/></svg>
+        <span style="font: 700 24px 'Space Grotesk', Inter, sans-serif">Montage <span style="font-weight: 500; color: #C9A9FF">Mirage</span></span>
+        <div style="width: 160px; height: 3px; border-radius: 2px; background: #232633; overflow: hidden"><div style="width: 62%; height: 3px; background: linear-gradient(90deg, {{accent}}, #9B7BFF)"></div></div>
+        <span style="font-size: 11px; color: #7E8494">Loading audio engine…</span>
+      </div>
+    </div>
+    <!-- Large sign -->
+    <div style="display: flex; flex-direction: column; gap: 10px">
+      <span style="font-size: 12px; color: #A9AEBB">Large sign / banner</span>
+      <div style="flex: 1; border-radius: 12px; background: linear-gradient(120deg, #120C18 0%, #1C1030 55%, #0E0F14 100%); border: 1px solid #262A35; display: flex; align-items: center; gap: 26px; padding: 0 34px; overflow: hidden; position: relative">
+        <svg width="190" height="190" viewBox="0 0 64 64" role="img" aria-label="Montage Mirage mark"><use href="#sharp"/></svg>
+        <div style="display: flex; flex-direction: column; gap: 6px">
+          <span style="font: 700 52px/1 'Space Grotesk', Inter, sans-serif; letter-spacing: -1px">Montage</span>
+          <span style="font: 500 52px/1 'Space Grotesk', Inter, sans-serif; letter-spacing: -1px; background: linear-gradient(90deg, {{accent}}, #9B7BFF); -webkit-background-clip: text; background-clip: text; color: transparent">Mirage</span>
+          <span style="font-size: 13px; color: #A9AEBB; letter-spacing: 3px; margin-top: 6px">VIDEO · MUSIC · LIVE · IMAGE</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#FF4F9A","options":["#FF4F9A","#FF3D8B","#E8457F","#FF6FB0"]},"$preview":{"width":1440,"height":1240}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const accent = this.props.accent ?? '#FF4F9A';
+    const V = [
+      ['#sharp', 'A1 · Sharp Peaks (recommended)', 'Mitred, knife-sharp peaks and a deep centre V. Below it, the same M mirrored, squashed and sliced into fading bands, offset slightly right: the shimmering reflection of a mirage. Still one simple shape at 16 px.', accent],
+      ['#split', 'A2 · Shifted Mirage', 'The right half of the M is displaced down and right, as if the air bends it. More aggressive and memorable; the offset can feel like a glitch at tiny sizes.', '#C9A9FF'],
+      ['#prism', 'A3 · Faceted Prism', 'A solid, faceted M with a chevron reflection beneath. The boldest weight; strongest on signs and splash screens, heavier in toolbars.', '#7DE3D6'],
+      ['#tile', 'A4 · App tile', 'A1 knocked out of the gradient tile for the OS app icon, taskbar and installer: highest contrast at 16–32 px.', '#F2B134']
+    ];
+    const variants = V.map((v, i) => ({
+      ref: v[0], name: v[1], desc: v[2], tag_text: i === 0 ? 'RECOMMENDED MARK' : (i === 3 ? 'APP ICON' : 'ALTERNATIVE'),
+      card: 'background:#13151B;border:' + (i === 0 ? '2px solid ' + accent : '1px solid #262A35') + ';border-radius:16px;padding:18px;display:flex;flex-direction:column;gap:12px',
+      tag: 'font-size:11px;font-weight:700;letter-spacing:1.4px;color:' + v[3]
+    }));
+    return { accent, variants };
+  }
+}
+</script>
+</body>
+</html>

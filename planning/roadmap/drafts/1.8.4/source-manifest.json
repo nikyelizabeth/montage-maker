@@ -1,0 +1,112 @@
+﻿[
+    {
+        "path":  "planning\\roadmap\\ADDENDUM-CREATOR-JOURNEYS-2026-11-06.txt",
+        "sha256":  "866E9F2D1178E0389F86B2E9F60C80CE4C656B24CB855DF2B0F9420C01AD6CA9",
+        "characters":  3043
+    },
+    {
+        "path":  "planning\\roadmap\\ADDENDUM-HARDWARE-ADAPTIVE-2026-11-04.txt",
+        "sha256":  "9C78926D4F55AF251CEB281244F5A9C73C24783426373681AE473BB535FE9B58",
+        "characters":  2628
+    },
+    {
+        "path":  "planning\\roadmap\\ADDENDUM-HELP-AND-CODECS-2026-11-06.txt",
+        "sha256":  "0292F9EDDC4B279D650F0620F2843BE3B0A0BFC7670CF448CAD965B791C52489",
+        "characters":  3657
+    },
+    {
+        "path":  "planning\\roadmap\\ADDENDUM-MAINTAINABILITY-2026-11-06.txt",
+        "sha256":  "53015D4A80CCAF97FC6BC724E9F9993EF46DEE9ADA871BF98975160403E09150",
+        "characters":  5924
+    },
+    {
+        "path":  "planning\\roadmap\\ADDENDUM-PLATFORM-QUALITY-2026-11-05.txt",
+        "sha256":  "E61778FA89A4ABFDA2471C61DB009F78671414BF53E46C1197B36C4546A5DC31",
+        "characters":  8096
+    },
+    {
+        "path":  "planning\\roadmap\\ADDENDUM-PRODUCTION-FEATURES-2026-11-06.txt",
+        "sha256":  "F2150F5B7ADABFD6A0BDF6FFEB4CC4ADB89B15136F6D9294178E090A8645B07C",
+        "characters":  3565
+    },
+    {
+        "path":  "planning\\roadmap\\ADDENDUM-QUALITY-BENCHMARKS-2026-11-06.txt",
+        "sha256":  "F59D87A12A8222DA7F7FA87F571EE82F045C3B6B7FA9F1D7107DA22D17DAC3CB",
+        "characters":  2979
+    },
+    {
+        "path":  "planning\\roadmap\\ADDENDUM-RELEASE-HYGIENE-2026-11-06.txt",
+        "sha256":  "70196706EC8572DA8595CB8DD9966FE623B4EAEDAA4A44E051F16B722C9602F5",
+        "characters":  2245
+    },
+    {
+        "path":  "planning\\roadmap\\ADDENDUM-REVIEW-HARDENING-2026-11-06.txt",
+        "sha256":  "C16970A50D2E9138895DEC4B653CFCC0BDC4F5BB47BFA168ECEA0B3A7B52837A",
+        "characters":  5717
+    },
+    {
+        "path":  "planning\\roadmap\\ADDENDUM-SUITE-PRINCIPLES-2026-11-06.txt",
+        "sha256":  "18A944472C7E5193841EF9F844DF468E03CB09469253051A371F5493D2C14F35",
+        "characters":  3008
+    },
+    {
+        "path":  "planning\\roadmap\\ADDENDUM-UX-SYSTEM-2026-11-06.txt",
+        "sha256":  "074DED6720B81E972273EE8DFC452197FB40CC9FFAA57011ED9CBB308ED3A723",
+        "characters":  4903
+    },
+    {
+        "path":  "planning\\roadmap\\ADDENDUM-WORKSPACES-2026-11-04.txt",
+        "sha256":  "E2C4F98B3DD390FB85FCAD847AD43FDEB28EC4F1FBC40FA69BF6534659CDBE80",
+        "characters":  1951
+    },
+    {
+        "path":  "planning\\roadmap\\DECISIONS-2026-11-04.txt",
+        "sha256":  "565AED8A09ABDA9542C5FB68EE8C08951B699E5D8D3FE365E17FBD5A82A18BF4",
+        "characters":  6209
+    },
+    {
+        "path":  "planning\\roadmap\\DIRECTIVE-2026-11-04.txt",
+        "sha256":  "8A8BD728F6875A5864C6A60A081174E0B3BEBA8AC24B64D2F7DC937362324FA8",
+        "characters":  33910
+    },
+    {
+        "path":  "planning\\roadmap\\OWNER-BREADTH-FIRST-2026-11-06.txt",
+        "sha256":  "C7A5DA41371B0A4C3663FF40E4B2F659F180E6034054E21DE86D675D2AAB5ED6",
+        "characters":  1986
+    },
+    {
+        "path":  "planning\\roadmap\\OWNER-RELEASE-CADENCE-2026-11-05.txt",
+        "sha256":  "53380799C5B8CB0B64213EECE3F72FC979330D71919D38541194B0650B0123CD",
+        "characters":  2117
+    },
+    {
+        "path":  "planning\\roadmap\\OWNER-REORDER-2026-11-06.txt",
+        "sha256":  "4886628202357F270A9958E1B375C6C0982348C9144DBE7DD0A6A9F3ACB5FD64",
+        "characters":  4299
+    },
+    {
+        "path":  "planning\\roadmap\\ARCHITECTURE-READINESS.md",
+        "sha256":  "C28D1D833A9E691F0F5A9B3DB6D99683AB050C74595DC9C391E3C23E22F47B0F",
+        "characters":  27898
+    },
+    {
+        "path":  "planning\\roadmap\\ARCHITECTURE-PROGRAMME.md",
+        "sha256":  "7DE021FF769578DA8EE23988586BB11FDB87D4E5BBAE8CBF43881F906CC869A5",
+        "characters":  8057
+    },
+    {
+        "path":  "planning\\roadmap\\RELEASE-MAP.md",
+        "sha256":  "740A6AC31EC5CD17906A12FF6EF788E9435EE5D82480283987CD32ADF5DF97B1",
+        "characters":  6964
+    },
+    {
+        "path":  "planning\\roadmap\\DECISION-2026-11-06-licensing-split.md",
+        "sha256":  "BB0AE51B8B67970801B351EB3A08275AD2B55156416A6D5EEB28C7C53928766F",
+        "characters":  3351
+    },
+    {
+        "path":  "planning/queue/4960-PLAN-1.8.4.md",
+        "sha256":  "1E0D20B13752D2CD126A2CFBA62FAC8B461C5B18AA1B37287415D4E49F726BDE",
+        "characters":  11180
+    }
+]

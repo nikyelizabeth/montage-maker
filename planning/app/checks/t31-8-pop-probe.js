@@ -1,0 +1,2 @@
+const t = (s) => [...document.querySelectorAll('button[title]')].find((b) => b.title.startsWith(s))
+return { url: location.href, win: [innerWidth, innerHeight], hasCanvas: !!document.querySelector('.tl-canvas'), buttons: [...document.querySelectorAll('button')].map((b) => (b.title || b.textContent).trim().slice(0, 40)).slice(0, 40), rateText: document.querySelector('.transport-rate')?.textContent ?? null }

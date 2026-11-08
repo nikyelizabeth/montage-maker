@@ -1,0 +1,419 @@
+{
+  "tasks": [
+    {
+      "number": 4405,
+      "id": "PQ8-refresh",
+      "file": "4405-PQ8-refresh.md",
+      "model": "sonnet",
+      "depends": []
+    },
+    {
+      "number": 4406,
+      "id": "B-contract-audit",
+      "file": "4406-B-contract-audit.md",
+      "model": "sonnet",
+      "depends": [
+        "PQ8-refresh"
+      ]
+    },
+    {
+      "number": 4407,
+      "id": "B-profile-model",
+      "file": "4407-B-profile-model.md",
+      "model": "sonnet",
+      "depends": [
+        "B-contract-audit"
+      ]
+    },
+    {
+      "number": 4408,
+      "id": "B-credentials",
+      "file": "4408-B-credentials.md",
+      "model": "sonnet",
+      "depends": [
+        "B-profile-model"
+      ]
+    },
+    {
+      "number": 4409,
+      "id": "B-encoder-controls",
+      "file": "4409-B-encoder-controls.md",
+      "model": "sonnet",
+      "depends": [
+        "B-profile-model"
+      ]
+    },
+    {
+      "number": 4410,
+      "id": "B-network-sink",
+      "file": "4410-B-network-sink.md",
+      "model": "sonnet",
+      "depends": [
+        "B-credentials",
+        "B-encoder-controls"
+      ]
+    },
+    {
+      "number": 4411,
+      "id": "B-reconnect",
+      "file": "4411-B-reconnect.md",
+      "model": "sonnet",
+      "depends": [
+        "B-network-sink"
+      ]
+    },
+    {
+      "number": 4412,
+      "id": "B-backup-ingest",
+      "file": "4412-B-backup-ingest.md",
+      "model": "sonnet",
+      "depends": [
+        "B-reconnect"
+      ]
+    },
+    {
+      "number": 4413,
+      "id": "B-record-continuity",
+      "file": "4413-B-record-continuity.md",
+      "model": "sonnet",
+      "depends": [
+        "B-reconnect"
+      ]
+    },
+    {
+      "number": 4414,
+      "id": "B-health-model",
+      "file": "4414-B-health-model.md",
+      "model": "sonnet",
+      "depends": [
+        "B-network-sink",
+        "B-reconnect"
+      ]
+    },
+    {
+      "number": 4415,
+      "id": "B-broadcast-panel",
+      "file": "4415-B-broadcast-panel.md",
+      "model": "haiku",
+      "depends": [
+        "B-network-sink",
+        "B-profile-model",
+        "B-record-continuity"
+      ]
+    },
+    {
+      "number": 4416,
+      "id": "B-health-panel",
+      "file": "4416-B-health-panel.md",
+      "model": "haiku",
+      "depends": [
+        "B-health-model",
+        "B-broadcast-panel"
+      ]
+    },
+    {
+      "number": 4417,
+      "id": "B-connection-test",
+      "file": "4417-B-connection-test.md",
+      "model": "sonnet",
+      "depends": [
+        "B-network-sink",
+        "B-health-model"
+      ]
+    },
+    {
+      "number": 4418,
+      "id": "B-setup-wizard",
+      "file": "4418-B-setup-wizard.md",
+      "model": "haiku",
+      "depends": [
+        "B-connection-test",
+        "B-broadcast-panel"
+      ]
+    },
+    {
+      "number": 4419,
+      "id": "B-adaptive-bitrate",
+      "file": "4419-B-adaptive-bitrate.md",
+      "model": "sonnet",
+      "depends": [
+        "B-health-model",
+        "B-connection-test",
+        "B-encoder-controls"
+      ]
+    },
+    {
+      "number": 4420,
+      "id": "B-platform-session",
+      "file": "4420-B-platform-session.md",
+      "model": "sonnet",
+      "depends": [
+        "B-credentials",
+        "B-network-sink"
+      ]
+    },
+    {
+      "number": 4421,
+      "id": "B-private-test",
+      "file": "4421-B-private-test.md",
+      "model": "sonnet",
+      "depends": [
+        "B-platform-session",
+        "B-setup-wizard"
+      ]
+    },
+    {
+      "number": 4422,
+      "id": "B-markers",
+      "file": "4422-B-markers.md",
+      "model": "sonnet",
+      "depends": [
+        "B-platform-session",
+        "B-record-continuity"
+      ]
+    },
+    {
+      "number": 4423,
+      "id": "B-chat-adapter",
+      "file": "4423-B-chat-adapter.md",
+      "model": "sonnet",
+      "depends": [
+        "B-platform-session"
+      ]
+    },
+    {
+      "number": 4424,
+      "id": "B-chat-overlay",
+      "file": "4424-B-chat-overlay.md",
+      "model": "haiku",
+      "depends": [
+        "B-chat-adapter",
+        "B-broadcast-panel"
+      ]
+    },
+    {
+      "number": 4425,
+      "id": "B-schedule-model",
+      "file": "4425-B-schedule-model.md",
+      "model": "sonnet",
+      "depends": [
+        "B-profile-model",
+        "B-credentials"
+      ]
+    },
+    {
+      "number": 4426,
+      "id": "B-schedule-panel",
+      "file": "4426-B-schedule-panel.md",
+      "model": "haiku",
+      "depends": [
+        "B-schedule-model",
+        "B-broadcast-panel"
+      ]
+    },
+    {
+      "number": 4427,
+      "id": "B-obs-parse",
+      "file": "4427-B-obs-parse.md",
+      "model": "sonnet",
+      "depends": [
+        "B-contract-audit"
+      ]
+    },
+    {
+      "number": 4428,
+      "id": "B-obs-map",
+      "file": "4428-B-obs-map.md",
+      "model": "sonnet",
+      "depends": [
+        "B-obs-parse",
+        "B-profile-model"
+      ]
+    },
+    {
+      "number": 4429,
+      "id": "B-colour-parity",
+      "file": "4429-B-colour-parity.md",
+      "model": "sonnet",
+      "depends": [
+        "B-encoder-controls",
+        "B-obs-map"
+      ]
+    },
+    {
+      "number": 4430,
+      "id": "B-debt-flags",
+      "file": "4430-B-debt-flags.md",
+      "model": "sonnet",
+      "depends": [
+        "B-obs-map",
+        "B-adaptive-bitrate",
+        "B-schedule-model"
+      ]
+    },
+    {
+      "number": 4431,
+      "id": "B-bench-journeys",
+      "file": "4431-B-bench-journeys.md",
+      "model": "sonnet",
+      "depends": [
+        "B-record-continuity",
+        "B-adaptive-bitrate",
+        "B-backup-ingest",
+        "B-colour-parity",
+        "B-chat-overlay",
+        "B-schedule-panel",
+        "B-markers",
+        "B-private-test"
+      ]
+    },
+    {
+      "number": 4432,
+      "id": "B-help-onboarding",
+      "file": "4432-B-help-onboarding.md",
+      "model": "haiku",
+      "depends": [
+        "B-setup-wizard",
+        "B-private-test",
+        "B-markers",
+        "B-chat-overlay",
+        "B-schedule-panel",
+        "B-obs-map"
+      ]
+    },
+    {
+      "number": 4433,
+      "id": "B-i18n",
+      "file": "4433-B-i18n.md",
+      "model": "haiku",
+      "depends": [
+        "B-help-onboarding",
+        "B-health-panel",
+        "B-schedule-panel"
+      ]
+    },
+    {
+      "number": 4434,
+      "id": "B-demo",
+      "file": "4434-B-demo.md",
+      "model": "haiku",
+      "depends": [
+        "B-help-onboarding",
+        "B-i18n"
+      ]
+    },
+    {
+      "number": 4445,
+      "id": "REVIEW-1.7.1",
+      "file": "4445-REVIEW-1.7.1.md",
+      "model": "sonnet",
+      "depends": [
+        "PQ8-refresh",
+        "B-contract-audit",
+        "B-profile-model",
+        "B-credentials",
+        "B-encoder-controls",
+        "B-network-sink",
+        "B-reconnect",
+        "B-backup-ingest",
+        "B-record-continuity",
+        "B-health-model",
+        "B-broadcast-panel",
+        "B-health-panel",
+        "B-connection-test",
+        "B-setup-wizard",
+        "B-adaptive-bitrate",
+        "B-platform-session",
+        "B-private-test",
+        "B-markers",
+        "B-chat-adapter",
+        "B-chat-overlay",
+        "B-schedule-model",
+        "B-schedule-panel",
+        "B-obs-parse",
+        "B-obs-map",
+        "B-colour-parity",
+        "B-debt-flags",
+        "B-bench-journeys",
+        "B-help-onboarding",
+        "B-i18n",
+        "B-demo"
+      ]
+    },
+    {
+      "number": 4447,
+      "id": "QA-1.7.1",
+      "file": "4447-QA-1.7.1.md",
+      "model": "sonnet",
+      "depends": [
+        "REVIEW-1.7.1"
+      ]
+    },
+    {
+      "number": 4448,
+      "id": "prep-1.7.1",
+      "file": "4448-prep-1.7.1.md",
+      "model": "sonnet",
+      "depends": [
+        "QA-1.7.1"
+      ]
+    },
+    {
+      "number": 4449,
+      "id": "R-release-1.7.1",
+      "file": "4449-R-release-1.7.1.md",
+      "model": "sonnet",
+      "depends": [
+        "prep-1.7.1"
+      ]
+    }
+  ],
+  "routes": {
+    "LS-2": [
+      "B-profile-model",
+      "B-credentials",
+      "B-encoder-controls",
+      "B-network-sink",
+      "B-reconnect",
+      "B-record-continuity",
+      "B-broadcast-panel"
+    ],
+    "LV-1": [
+      "B-connection-test",
+      "B-setup-wizard"
+    ],
+    "LV-2": [
+      "B-adaptive-bitrate"
+    ],
+    "LV-12": [
+      "B-markers"
+    ],
+    "LV-13b": [
+      "B-private-test"
+    ],
+    "ST-8": [
+      "B-health-model",
+      "B-health-panel"
+    ],
+    "SF-20": [
+      "B-platform-session",
+      "B-chat-adapter",
+      "B-chat-overlay"
+    ],
+    "SF-28": [
+      "B-schedule-model",
+      "B-schedule-panel"
+    ],
+    "G9-LIVE-1": [
+      "B-obs-parse",
+      "B-obs-map",
+      "B-colour-parity"
+    ],
+    "PF2-6": [
+      "B-reconnect",
+      "B-backup-ingest",
+      "B-record-continuity",
+      "B-bench-journeys"
+    ]
+  }
+}

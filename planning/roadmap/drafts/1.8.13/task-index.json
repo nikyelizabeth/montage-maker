@@ -1,0 +1,296 @@
+[
+  {
+    "file": "532001-PQ8-refresh.md",
+    "id": "EX13-PQ8-refresh",
+    "slice": "A",
+    "coverage": "PQ-8 MT-6",
+    "depends": "preceding activated release QA"
+  },
+  {
+    "file": "532002-delivery-audit.md",
+    "id": "EX13-delivery-audit",
+    "slice": "A",
+    "coverage": "all delivery rows I04 T03",
+    "depends": "PQ8-refresh"
+  },
+  {
+    "file": "532003-W2-aspect-switch.md",
+    "id": "EX13-W2-aspect-switch",
+    "slice": "A",
+    "coverage": "W2 SF-6",
+    "depends": "delivery-audit"
+  },
+  {
+    "file": "532004-queue-persistence.md",
+    "id": "EX13-queue-persistence",
+    "slice": "A",
+    "coverage": "W4 NF-9",
+    "depends": "delivery-audit"
+  },
+  {
+    "file": "532005-queue-controls.md",
+    "id": "EX13-queue-controls",
+    "slice": "A",
+    "coverage": "W4 NF-9",
+    "depends": "queue-persistence"
+  },
+  {
+    "file": "532006-W3-social-batch.md",
+    "id": "EX13-W3-social-batch",
+    "slice": "A",
+    "coverage": "W3 NF-9 SF-6",
+    "depends": "W2-aspect-switch, queue-controls"
+  },
+  {
+    "file": "532007-short-form-templates.md",
+    "id": "EX13-short-form-templates",
+    "slice": "A",
+    "coverage": "SF-6",
+    "depends": "W3-social-batch"
+  },
+  {
+    "file": "532008-O1-gif-seq-still.md",
+    "id": "EX13-O1-gif-seq-still",
+    "slice": "A",
+    "coverage": "O1",
+    "depends": "delivery-audit"
+  },
+  {
+    "file": "532009-O2-chapters.md",
+    "id": "EX13-O2-chapters",
+    "slice": "A",
+    "coverage": "O2 SF-6",
+    "depends": "delivery-audit"
+  },
+  {
+    "file": "532010-auto-chapters.md",
+    "id": "EX13-auto-chapters",
+    "slice": "A",
+    "coverage": "CP-12 SF-6",
+    "depends": "O2-chapters; prior capture metadata/transcript foundations verified"
+  },
+  {
+    "file": "532011-O3-smart-render.md",
+    "id": "EX13-O3-smart-render",
+    "slice": "A",
+    "coverage": "O3",
+    "depends": "queue-controls"
+  },
+  {
+    "file": "532012-O4-loudness-presets.md",
+    "id": "EX13-O4-loudness-presets",
+    "slice": "A",
+    "coverage": "O4",
+    "depends": "delivery-audit; mastering foundation verified"
+  },
+  {
+    "file": "532013-format-capabilities.md",
+    "id": "EX13-format-capabilities",
+    "slice": "A",
+    "coverage": "FMT-1 I04",
+    "depends": "delivery-audit"
+  },
+  {
+    "file": "532014-precision-colour.md",
+    "id": "EX13-precision-colour",
+    "slice": "A",
+    "coverage": "FMT-1 I04",
+    "depends": "format-capabilities; I04 E03/E06 verified"
+  },
+  {
+    "file": "532015-multichannel.md",
+    "id": "EX13-multichannel",
+    "slice": "A",
+    "coverage": "AUD-MC",
+    "depends": "format-capabilities; earlier layouts/immersive output verified"
+  },
+  {
+    "file": "532016-CC9-formats.md",
+    "id": "EX13-CC9-formats",
+    "slice": "A",
+    "coverage": "CC-9",
+    "depends": "O1-gif-seq-still, format-capabilities; CC-3 verified"
+  },
+  {
+    "file": "532017-CC9-crops.md",
+    "id": "EX13-CC9-crops",
+    "slice": "A",
+    "coverage": "CC-9",
+    "depends": "CC9-formats; shared crop editor verified"
+  },
+  {
+    "file": "532018-metadata-privacy.md",
+    "id": "EX13-metadata-privacy",
+    "slice": "A",
+    "coverage": "IG-6 SP-1",
+    "depends": "precision-colour, O2-chapters"
+  },
+  {
+    "file": "532019-QC-dependencies.md",
+    "id": "EX13-QC-dependencies",
+    "slice": "A",
+    "coverage": "PW-3",
+    "depends": "W3-social-batch, format-capabilities; SW-2 health verified"
+  },
+  {
+    "file": "532020-QC-analysis.md",
+    "id": "EX13-QC-analysis",
+    "slice": "A",
+    "coverage": "PW-3",
+    "depends": "QC-dependencies, O4-loudness-presets"
+  },
+  {
+    "file": "532021-QC-report-fixes.md",
+    "id": "EX13-QC-report-fixes",
+    "slice": "A",
+    "coverage": "PW-3",
+    "depends": "QC-analysis, metadata-privacy"
+  },
+  {
+    "file": "532022-background-render.md",
+    "id": "EX13-background-render",
+    "slice": "A",
+    "coverage": "SF-13",
+    "depends": "O3-smart-render"
+  },
+  {
+    "file": "532023-batch-processing.md",
+    "id": "EX13-batch-processing",
+    "slice": "A",
+    "coverage": "SF-16",
+    "depends": "queue-controls, W3-social-batch, metadata-privacy"
+  },
+  {
+    "file": "532024-debt-encoders.md",
+    "id": "EX13-debt-encoders",
+    "slice": "A",
+    "coverage": "MT-1 D-002",
+    "depends": "format-capabilities"
+  },
+  {
+    "file": "532025-debt-protected-paths.md",
+    "id": "EX13-debt-protected-paths",
+    "slice": "A",
+    "coverage": "MT-1 D-005",
+    "depends": "queue-persistence, metadata-privacy, background-render"
+  },
+  {
+    "file": "532026-publishing-contracts.md",
+    "id": "EX13-publishing-contracts",
+    "slice": "B",
+    "coverage": "CX-2",
+    "depends": "slice A QA; DC-5 metadata verified"
+  },
+  {
+    "file": "532027-publish-upload.md",
+    "id": "EX13-publish-upload",
+    "slice": "B",
+    "coverage": "CX-2",
+    "depends": "publishing-contracts AND applicable security approval"
+  },
+  {
+    "file": "532028-publish-schedule.md",
+    "id": "EX13-publish-schedule",
+    "slice": "B",
+    "coverage": "CX-2",
+    "depends": "publish-upload"
+  },
+  {
+    "file": "532029-network-gate.md",
+    "id": "EX13-network-gate",
+    "slice": "B",
+    "coverage": "SF-30",
+    "depends": "slice A QA"
+  },
+  {
+    "file": "532030-network-adapter.md",
+    "id": "EX13-network-adapter",
+    "slice": "B",
+    "coverage": "SF-30",
+    "depends": "network-gate AND scoped recorded owner approval, otherwise DEFERRED"
+  },
+  {
+    "file": "532031-player-controls.md",
+    "id": "EX13-player-controls",
+    "slice": "C",
+    "coverage": "LB-4",
+    "depends": "slice A QA; Player foundation verified"
+  },
+  {
+    "file": "532032-player-subtitles.md",
+    "id": "EX13-player-subtitles",
+    "slice": "C",
+    "coverage": "LB-4",
+    "depends": "player-controls"
+  },
+  {
+    "file": "532033-player-lyrics-visualizer.md",
+    "id": "EX13-player-lyrics-visualizer",
+    "slice": "C",
+    "coverage": "LB-4",
+    "depends": "player-controls; Documents lyrics foundation verified"
+  },
+  {
+    "file": "532034-player-casting.md",
+    "id": "EX13-player-casting",
+    "slice": "C",
+    "coverage": "LB-4",
+    "depends": "player-controls; licences and any new process/security approval recorded"
+  },
+  {
+    "file": "532035-onboarding-help.md",
+    "id": "EX13-onboarding-help",
+    "slice": "ALL",
+    "coverage": "PQ-4 HD-1 HD-2",
+    "depends": "all exposed selected-slice feature tasks"
+  },
+  {
+    "file": "532036-demo.md",
+    "id": "EX13-demo",
+    "slice": "ALL",
+    "coverage": "PQ-7",
+    "depends": "onboarding-help"
+  },
+  {
+    "file": "532037-i18n.md",
+    "id": "EX13-i18n",
+    "slice": "ALL",
+    "coverage": "PQ-3 UX",
+    "depends": "selected slice feature tasks"
+  },
+  {
+    "file": "532038-bench-journeys.md",
+    "id": "EX13-bench-journeys",
+    "slice": "ALL",
+    "coverage": "QB WJ T03",
+    "depends": "selected slice features and help"
+  },
+  {
+    "file": "532039-REVIEW.md",
+    "id": "EX13-REVIEW",
+    "slice": "ALL",
+    "coverage": "MT-5 review",
+    "depends": "all selected slice implementation/help tasks"
+  },
+  {
+    "file": "532040-QA.md",
+    "id": "EX13-QA",
+    "slice": "ALL",
+    "coverage": "RH-1 T03 PQ-5 QA",
+    "depends": "REVIEW"
+  },
+  {
+    "file": "532041-prep.md",
+    "id": "EX13-prep",
+    "slice": "ALL",
+    "coverage": "release preparation",
+    "depends": "QA Result done with no critical/high"
+  },
+  {
+    "file": "532042-R-release.md",
+    "id": "EX13-R-release",
+    "slice": "ALL",
+    "coverage": "runner release",
+    "depends": "prep done and latest QA done"
+  }
+]

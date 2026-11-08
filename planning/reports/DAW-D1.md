@@ -1,0 +1,8 @@
+Task: DAW-D1
+Result: partial
+Changes: standalone bounded native MIDI SPSC queue, exact block offsets, late/refused/consumed counters, whole-batch atomic validation/publication; native timing/overflow/no-allocation/concurrent-order test target and npm-test wrapper; MSVC/Ninja fallback carries new binary. No service callback/protocol/device/synth integration or user-visible MIDI claim.
+Commits: cfb81cc - 1.6.7 MIDI: DAW-D1 checkpoint bounded native event handoff (Codex).
+Checks: full native build and typecheck/build pass; npm test2181 passed/1 skipped (includes new native queue and MIDI6/6). Native regression38/39: device list assertion l.ok transiently false under combined load; isolated audioServiceNative rerun5/5 including real44.1/48kHz output/latency/unplug checks. Remaining38 native checks passed. Queue executable passes200000-event SPSC and allocation guard.
+Codex decision: checkpoint the reusable handoff without exposing an enqueue endpoint that silently consumes notes without a real consumer. Protocol/callback integration remains3411a-DAW-D1a before device task; copy original saved to roadmap/tasks/DAW-D1-original.md. Overflow refuses complete batches without losing queued events; D3 must wire refusal to recoverable recording stop.
+In-app checks: none; no UI changed. Platform: Windows built/tested; macOS/Linux unverified.
+Owner steering: planner concurrently split1.6.7 into1.6.7-1.6.9 and added a release-map task plus suite-feature docs append. Preserve those changes and process in queue order. This supersedes the PLAN report decision to retain one oversized release.

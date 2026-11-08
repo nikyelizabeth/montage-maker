@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Stage Studio</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&family=Share+Tech+Mono&family=Courier+Prime&display=swap" rel="stylesheet">
+<style>body{margin:0;background:#0B0C10}</style>
+</helmet>
+<div style="width: 1440px; height: 900px; box-sizing: border-box; background: #0E0F14; color: #E8E9EE; font-family: Inter, system-ui, sans-serif; font-size: 12px; display: flex; flex-direction: column; overflow: hidden; position: relative">
+  <svg width="0" height="0" style="position: absolute" aria-hidden="true"><defs><linearGradient id="mg" gradientUnits="userSpaceOnUse" x1="4" y1="4" x2="60" y2="60"><stop offset="0" stop-color="#FF4F9A"/><stop offset="1" stop-color="#9B7BFF"/></linearGradient><symbol id="simple" viewBox="0 0 64 64"><path d="M5 40 L19 8 L32 30 L45 8 L59 40" fill="none" stroke="url(#mg)" stroke-width="8.5" stroke-linejoin="miter" stroke-miterlimit="12"/><rect x="6" y="50" width="52" height="3" fill="url(#mg)" opacity="0.5"/></symbol></defs></svg>
+  <div data-unified-bar style="height: 48px; flex: none; display: flex; align-items: center; gap: 12px; padding: 0 16px; background: #13151B; border-bottom: 1px solid #262A35"><svg width="24" height="24" viewBox="0 0 64 64" role="img" aria-label="Montage Mirage"><use href="#simple"/></svg><span style="display: flex; align-items: center; gap: 7px; padding: 5px 10px; border-radius: 8px; background: #9B7BFF22; border: 1px solid #9B7BFF66; font-weight: 600; white-space: nowrap"><span style="width: 8px; height: 8px; border-radius: 4px; background: #9B7BFF"></span>Stage studio<span style="color: #A9AEBB">▾</span></span><div style="display: flex; background: #0E0F14; border: 1px solid #262A35; border-radius: 8px; padding: 2px"><span style="padding: 5px 11px; border-radius: 6px; color: #FFFFFF; font-weight: 600; background: #262A35; box-shadow: inset 0 -2px 0 #9B7BFF">Stage</span><span style="padding: 5px 11px; border-radius: 6px; color: #A9AEBB">Lighting</span><span style="padding: 5px 11px; border-radius: 6px; color: #A9AEBB">Music</span></div><div style="flex: 1"></div><span style="font: 600 13px 'Space Grotesk', Inter, sans-serif; white-space: nowrap">Harbour Lights — the musical</span><span style="color: #7DF9C6; font-size: 11px; white-space: nowrap">● Saved</span><div style="flex: 1"></div><span style="display: flex; align-items: center; gap: 8px; width: 190px; background: #1A1D25; border: 1px solid #2E3340; border-radius: 8px; padding: 6px 9px; color: #8C92A0">Search everything<span style="margin-left: auto; font-size: 10px; border: 1px solid #2E3340; border-radius: 4px; padding: 1px 5px">Ctrl K</span></span><span style="border: 1px solid #2E3340; background: #1A1D25; padding: 7px 12px; border-radius: 8px; white-space: nowrap">Rehearsal: hide MAYA</span><span style="font: 700 11px Inter; color: #0B0C10; background: #7DF9C6; border-radius: 4px; padding: 3px 8px; white-space: nowrap">SHOW MODE</span></div>
+  <div style="flex: 1; display: flex; min-height: 0">
+    <div style="flex: 1; background: #0B0C10; display: flex; justify-content: center; padding: 18px 0; min-width: 0">
+      <div style="width: 640px; background: #15171E; border: 1px solid #262A35; border-radius: 6px; padding: 28px 44px; display: flex; flex-direction: column; gap: 10px; font-family: 'Courier Prime', 'Courier New', monospace; font-size: 13px; line-height: 1.55; color: #DADCE3; position: relative">
+        <span style="font: 700 11px Inter; letter-spacing: 1px; color: #A9AEBB">ACT 1 · SCENE 3 — THE HARBOUR AT DUSK</span>
+        <span style="color: #8C92A0">(MAYA stands at the edge of the pier. Gulls. The lights of the town come up one by one.)</span>
+        <sc-for list="{{lines}}" as="l" hint-placeholder-count="6"><div style="{{l.row}}"><span style="{{l.cue}}">{{l.cueText}}</span><span style="text-align: center; font-weight: 700">{{l.who}}</span><span style="{{l.textStyle}}">{{l.text}}</span></div></sc-for>
+      </div>
+    </div>
+    <div style="width: 420px; flex: none; background: #13151B; border-left: 1px solid #262A35; display: flex; flex-direction: column">
+      <div style="padding: 14px; display: flex; flex-direction: column; gap: 8px; border-bottom: 1px solid #262A35; background: linear-gradient(180deg, rgba(255,79,154,0.12), transparent)">
+        <span style="font-size: 10px; color: #A9AEBB; font-weight: 600; letter-spacing: 0.6px">NEXT CUE · STANDBY</span>
+        <div style="display: flex; align-items: center; gap: 10px"><span style="font: 700 26px 'Share Tech Mono', monospace; color: #FF6FB0; text-shadow: 0 0 8px rgba(255,92,163,0.5)">LX 24</span><span style="font: 700 26px 'Share Tech Mono', monospace; color: #C9A9FF">SQ 12</span></div>
+        <span style="color: #C8CCD6">On “…the lights come home.” — town lights snap, harbour bell sound</span>
+        <span style="text-align: center; background: linear-gradient(90deg, #FF4F9A, #B266FF); color: #0B0C10; font: 700 18px Inter; padding: 16px; border-radius: 12px">GO  (Space)</span>
+      </div>
+      <div style="padding: 10px 14px; display: flex; flex-direction: column; gap: 4px; flex: 1">
+        <span style="font-size: 10px; color: #A9AEBB; font-weight: 600; letter-spacing: 0.6px">CUE LIST</span>
+        <sc-for list="{{cues}}" as="c" hint-placeholder-count="8"><div style="{{c.row}}"><span style="{{c.badge}}">{{c.id}}</span><span style="flex: 1">{{c.desc}}</span><span style="font: 500 10px 'Share Tech Mono', monospace; color: #A9AEBB">{{c.time}}</span></div></sc-for>
+      </div>
+      <div style="padding: 10px 14px; border-top: 1px solid #262A35; display: flex; gap: 8px"><span style="flex: 1; text-align: center; border: 1px solid #2E3340; background: #1A1D25; padding: 8px; border-radius: 8px">Back</span><span style="flex: 1; text-align: center; border: 1px solid #5A2A33; background: #2A1418; color: #FF8A94; padding: 8px; border-radius: 8px">Panic / stop all</span></div>
+    </div>
+  </div>
+  <div style="position: absolute; z-index: 5; border-radius: 6px; background: rgba(21,23,30,0.55); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); border: 1px dashed #9B7BFF; display: flex; align-items: center; justify-content: center; font: 600 11px Inter; color: #C9A9FF; left: 280px; top: 190px; width: 480px; height: 60px">MAYA — hidden for line practice · tap to reveal</div>
+  <div style="position: absolute; z-index: 5; border-radius: 6px; background: rgba(21,23,30,0.55); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); border: 1px dashed #9B7BFF; display: flex; align-items: center; justify-content: center; font: 600 11px Inter; color: #C9A9FF; left: 280px; top: 349px; width: 480px; height: 26px">MAYA — tap to reveal</div>
+  <div style="position: absolute; z-index: 5; border-radius: 6px; background: rgba(21,23,30,0.55); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); border: 1px dashed #9B7BFF; display: flex; align-items: center; justify-content: center; font: 600 11px Inter; color: #C9A9FF; left: 280px; top: 446px; width: 480px; height: 26px">MAYA (sung) — tap to reveal</div>
+  <div style="position: absolute; left: 1032px; top: 486px; width: 396px; box-sizing: border-box; background: #13151B; border: 1px solid #262A35; border-radius: 10px; padding: 10px 12px; font-size: 12px; color: #E8E9EE; display: flex; flex-direction: column; gap: 6px; z-index: 5"><span style="font-size: 10px; font-weight: 600; letter-spacing: 0.6px; color: #C9A9FF">CAST &amp; PROPS</span><div style="display: flex; align-items: center; gap: 8px; padding: 5px 7px; border-radius: 6px; background: #262A35;"><span>Maya · Ana R.</span><span style="margin-left: auto; color: #A9AEBB; font-size: 11px">on stage</span></div><div style="display: flex; align-items: center; gap: 8px; padding: 5px 7px; border-radius: 6px;"><span>Finn · Leo K.</span><span style="margin-left: auto; color: #A9AEBB; font-size: 11px">entering</span></div><div style="display: flex; align-items: center; gap: 8px; padding: 5px 7px; border-radius: 6px;"><span>Props: lantern, rope, bell</span><span style="margin-left: auto; color: #A9AEBB; font-size: 11px">3 / 3 set</span></div></div>
+  <div style="position: absolute; left: 1032px; top: 640px; width: 396px; box-sizing: border-box; background: #13151B; border: 1px solid #262A35; border-radius: 10px; padding: 10px 12px; font-size: 12px; color: #E8E9EE; display: flex; flex-direction: column; gap: 6px; z-index: 5"><div style="display: flex; align-items: center"><span style="font-size: 10px; font-weight: 600; letter-spacing: 0.6px; color: #A9AEBB">PROMPTER VIEW</span><span style="margin-left: auto"><span style="border: 1px solid #2E3340; background: #13151B; padding: 5px 10px; border-radius: 7px; font-weight: 600; font-size: 11px; white-space: nowrap">Full screen ⤢</span></span></div><span style="font: 700 18px 'Courier Prime', monospace">“…the lights come home.”</span><span style="color: #FFB3D4">Next: LX 24 + SQ 12 in 0:06</span></div>
+  <div data-status-strip style="height: 26px; flex: none; display: flex; align-items: center; gap: 12px; padding: 0 14px; background: #101217; border-top: 1px solid #262A35; color: #8C92A0; font-size: 11px; white-space: nowrap"><span style="color: #7DF9C6">● Saved · autosave on</span><span style="color: #2E3340">|</span><span>Act 1 · Scene 3 · cue 24 of 112 · cast 12 · props 38</span><div style="flex: 1"></div><span>CPU 14% · 61 GB free</span><span style="color: #2E3340">|</span><span>Ctrl K commands · ? shortcuts</span></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const L = [['', 'MAYA', 'Every night I count them, one by one,', false], ['', '', 'the windows on the hill.', false], ['LX 23 ✓', 'FINN', '(entering) You’ll miss the last boat again.', false], ['', 'MAYA', 'Then I’ll stay and watch the lights come home.', true], ['SQ 12 →', '', '(Music: “Harbour Lights” intro, 4 bars)', false], ['', 'MAYA (sung)', 'And the harbour keeps calling…', false]];
+    const lines = L.map((l) => ({ cueText: l[0], who: l[1], text: l[2], row: 'display:grid;grid-template-columns:70px 1fr;grid-template-rows:auto auto;column-gap:10px;padding:4px 6px;border-radius:5px;' + (l[3] ? 'background:rgba(255,79,154,0.14);box-shadow:inset 3px 0 0 #FF4F9A' : ''), cue: 'grid-row:span 2;font:700 10px Inter,sans-serif;color:' + (l[0].indexOf('✓') >= 0 ? '#7DF9C6' : '#FFB3D4'), textStyle: 'grid-column:2' }));
+    const C = [['LX 22', 'Dusk wash, sea blue', '0:00', 'done'], ['SQ 11', 'Gulls ambience loop', '0:00', 'done'], ['LX 23', 'Finn special', '2.5 s', 'done'], ['LX 24', 'Town lights snap', '0 s', 'next'], ['SQ 12', 'Harbour Lights intro', 'track 3', 'next'], ['VID 3', 'Projection: lighthouse beam', '8 s', ''], ['LX 25', 'Song state, warm', '3 s', ''], ['FLY 2', 'Lighthouse flown in', 'manual', '']];
+    const col = { LX: '#F2B134', SQ: '#9B7BFF', VID: '#4C9AFF', FLY: '#2EC4B6' };
+    const cues = C.map((c) => ({ id: c[0], desc: c[1], time: c[2], badge: 'font:700 10px "Share Tech Mono",monospace;color:#0B0C10;background:' + col[c[0].split(' ')[0]] + ';border-radius:4px;padding:2px 6px;width:46px;text-align:center', row: 'display:flex;align-items:center;gap:10px;padding:6px 8px;border-radius:7px;' + (c[3] === 'next' ? 'background:#2A1621;border:1px solid #FF4F9A' : (c[3] === 'done' ? 'opacity:0.5' : 'background:#1A1D25')) }));
+    return { lines, cues };
+  }
+}
+</script>
+</body>
+</html>

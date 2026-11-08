@@ -1,0 +1,48 @@
+ADDENDUM: PLATFORM QUALITY (owner-approved 2026-11-05 22:12 PT)
+Items approved by the owner: crash reporting/diagnostics, project file versioning + backups, localization readiness, onboarding/help, macOS/Linux shipped sooner (from 1.6.8).
+This is an ADDENDUM: it adds work to existing releases and never removes or renumbers approved work, published versions or held tasks.
+Group id: PQ. Task files for PQ work in a release use numbers ...80-...89 of that release's range and do NOT count toward the planner's "> ~10 tasks, split the release" limit.
+
+PQ-1 CRASH REPORTING AND DIAGNOSTICS (release 1.6.7)
+- Capture crashes locally for the main process, renderers and mm-audio-service (Electron crashReporter with uploadToServer false; native minidump/crash handler for the audio service; uncaught JS errors and unhandled rejections logged).
+- Rotating local logs with size caps; log levels; no media content, file contents, project text, stream keys, API keys or tokens in logs (redaction tests).
+- Protected (encrypted) profiles: logs/crash data for that profile are encrypted or contain no identifying paths/names; Private Browsing writes nothing that identifies visited pages or media.
+- "Report a problem" (Help menu): builds a diagnostics bundle (app/OS/GPU/audio-device versions, recent logs, crash dumps, hardware.ts capability register) into a .zip the user saves and reviews; shows exactly what is inside before saving. Nothing is uploaded automatically. No server, no telemetry, no analytics; a send endpoint is a later owner decision (listed in 1.9, never bought).
+- After a crash, next launch shows a calm notice: what happened, recovery status of projects/recordings, "Save diagnostics report".
+- Acceptance: forced crash in each process produces a local report; redaction tests pass; protected-profile test proves no plaintext names/paths; no network traffic from this feature (test).
+
+PQ-2 PROJECT FILE VERSIONING AND BACKUPS (release 1.6.7; must be complete before 1.6.9 Combined projects)
+- Every persisted document (project, profile settings, library index, music/DAW data, journals) carries a formatVersion and the app version that wrote it.
+- Opening a file written by a NEWER format: never modify it; offer read-only open where safe, otherwise a clear message naming the needed version. Never silently drop unknown fields (preserve them on save where the format allows, tested).
+- Before every migration: automatic backup of the original, migration is atomic (write temp, verify, swap), failure leaves the original untouched.
+- Rolling automatic project backups: on save/autosave interval, keep the last N (default 10, setting) plus daily snapshots for 7 days, size-capped, inside the profile; protected profiles keep backups encrypted with the profile key; Private Browsing keeps none.
+- "Restore from backup..." UI listing backups with time and size; restoring creates a new copy and never overwrites without confirmation.
+- Downgrade path: document what an older app version does with a newer file; test that 1.6.6 files open in 1.6.7 and that a 1.6.7 file opened by a simulated older reader is refused safely.
+- Acceptance: migration crash-boundary tests, newer-version refusal test, backup rotation/encryption tests, restore test, no plaintext backup of protected content (scan).
+
+PQ-3 LOCALIZATION READINESS (foundation 1.6.7, progressive every release, complete 1.6.25)
+- Add one i18n layer for the renderer and main-process user messages (pick a small, licence-compatible library or a minimal in-house one; record the choice in an ADR). English catalogue is the source.
+- ICU-style plurals/placeholders, locale-aware number/date/duration/file-size formatting, no string concatenation for sentences.
+- Lint/check that fails on NEW hard-coded user-facing strings in changed files; existing strings are extracted progressively: each release's PLAN adds a task to extract the strings of the areas that release touches.
+- Pseudo-locale (longer text + accented characters) build for layout testing; UI must not clip or overlap in pseudo-locale (in-app check).
+- Layout ready for right-to-left later (logical CSS properties in new code); no translations are produced or bought now. 1.6.25 completes extraction of all remaining strings. Translation services are listed for the owner in 1.9, never bought.
+
+PQ-4 ONBOARDING AND IN-APP HELP (foundation 1.6.9, each studio adds its part, audit in 1.6.25)
+- First-run welcome: choose what you want to make (Video, Music, Combined, Documents, Capture...), maps to the workspace presets; skippable; never shown again unless asked (Help > Welcome).
+- Sample projects created from licence-clean, generated or owner-supplied assets only (no third-party media without a recorded licence), one per main workflow, opened as copies.
+- Contextual help: F1/"?" opens a local help panel for the focused workspace/panel; help pages are local Markdown in the app (work offline), searchable, through the PQ-3 i18n layer.
+- "What's new" after an update (from release notes), dismissible.
+- Every later release PLAN (1.6.10 onward, 1.7.x, 1.8.x) adds a task for its own onboarding steps, sample project if relevant, and help pages.
+- 1.6.25: novice-user audit (scripted first-hour journeys per workspace) and help coverage check for every visible feature.
+
+PQ-5 macOS AND LINUX: SHIP SOONER (owner 2026-11-05 22:15 PT: "ship linux mac sooner"; supersedes the earlier Windows-only-until-1.9 wording)
+- 1.6.7: GitHub Actions CI (new .github/workflows) builds the app + native audio service and runs unit/native tests on windows-latest, ubuntu-latest and macos-latest; portability fixes. Only free minutes: if the repo is private and macOS minutes would exceed the free allowance, keep Linux on and log macOS CI as "needs owner" (never buy minutes).
+- 1.6.8: Linux published with every release from 1.6.8: AppImage (auto-update via electron-updater latest-linux.yml) + .deb, x64 (arm64 if CI allows). Labelled "Linux (beta)" until a real Linux machine/VM in-app run passes the QA journeys; then "Linux". Audio via JUCE ALSA/JACK (PipeWire through its ALSA/JACK layers).
+- 1.6.8: macOS published as an UNSIGNED download (universal or arm64 + x64 .dmg/.zip) labelled "macOS (unsigned beta)", with clear instructions for opening an unsigned app; no auto-update on macOS (Squirrel.Mac requires signing) - instead an in-app "new version available" notice with a download link. Hardened-runtime/entitlement config prepared so signing is a config change later.
+- Owner purchase (listed now, never bought by Claude/Codex): Apple Developer Program (about US$99/year) for signing + notarization; once the owner provides the certificate as CI secrets, macOS becomes signed, notarized and auto-updating.
+- Publishing: release-auto.ps1 keeps publishing Windows; a CI workflow triggered by the published GitHub release builds Linux/macOS and uploads their artifacts + update yml to that same release. If CI is unavailable, Linux may be built via WSL on the owner PC by a script (no edits to watcher/release-auto scripts).
+- SECURITY (blocker): on Linux, Electron safeStorage may fall back to the insecure "basic_text" backend when no keyring (libsecret/kwallet) exists. If safeStorage.getSelectedStorageBackend() is basic_text or encryption is unavailable, protected profiles, saved passwords and API keys must be refused with a clear explanation, never stored weakly. macOS uses Keychain. Tests required.
+- QA per platform: Windows remains fully gated. Linux/macOS: CI tests + launch smoke (xvfb on Linux) are required for their artifacts; a critical/high data-loss or security bug on a platform blocks that platform's upload (and Windows too if the bug is shared code). Results labelled tested vs unverified.
+- 1.6.25: hardware/platform matrix covers all three platforms. 1.9: decision on dropping the "beta" labels; signing status reviewed.
+
+Rules unchanged: no telemetry/analytics without a separate owner decision; protected media never touches disk unencrypted; Private Browsing wording; QA gates; never publish with critical/high data-loss or security bugs.

@@ -1,0 +1,13 @@
+REVERSED by the owner 2026-11-05 22:23 PT ("then just reverse"): keep the previous release sizes (~10 tasks). Kept for history only; do not apply.
+
+OWNER DECISION: SMALLER, MORE FREQUENT RELEASES (owner 2026-11-05 22:21 PT)
+Owner: "feel free to make releases smaller ... I only publicly release them so I can share with friends and also check them myself and they are automatically updated so the more often I can check new features the better."
+
+Rules (apply to every unpublished PLAN and to planners/Codex):
+1. Target 3-6 implementation tasks per release (plus its review/QA/prep/release). A release ships as soon as one user-visible, useful, safe slice is done. Prefer splitting by user-visible feature, so each release has something new to try.
+2. Splitting a planned release: the first part keeps the version; later parts take the next numbers; every later UNPUBLISHED version shifts consistently (planning/queue PLAN files, their task files, docs/roadmap release maps, DAW-TRACEABILITY, feature-inventory). Published versions never change. Milestone names stay (e.g. "DAW MIDI and instruments" may become 1.6.7 + 1.6.8).
+3. Before any release, check that no git tag / GitHub release / draft with that version already exists (the old retired 1.6.31-1.6.39 numbers were never published, but a stale tag or draft must not be reused); if one exists, use the next free number and record it.
+4. Unfinished parts stay hidden behind flags or clearly labelled; no fake controls. Every release still passes its full QA gate (no critical/high data-loss, security, rendering, recording-loss or plugin-security bugs). Smaller releases never relax safety.
+5. Non-blocking gaps (performance numbers, polish, docs) carry over to the next release with a queue file instead of holding a release; data-loss, security, encryption, recording safety and "no fake controls" remain blockers.
+6. Release notes lead with "What's new to try" (short list for the owner and friends).
+7. 1.7.x / 1.8.x / 1.9.x keep their order; their sub-releases may split the same way (1.7.0 -> 1.7.0, 1.7.1 ...), shifting later unpublished 1.7.x numbers.

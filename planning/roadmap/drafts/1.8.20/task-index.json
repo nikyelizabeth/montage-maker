@@ -1,0 +1,231 @@
+[
+  {
+    "file": "560001-PQ8-refresh.md",
+    "id": "PQ8-refresh",
+    "scope": "PQ-8 / MT-6",
+    "depends": [
+      "QA-1.8.19"
+    ]
+  },
+  {
+    "file": "560002-CN-boundary.md",
+    "id": "CN-boundary",
+    "scope": "CN-7..11 / RH-2",
+    "depends": [
+      "PQ8-refresh"
+    ]
+  },
+  {
+    "file": "560003-CN-native-host.md",
+    "id": "CN-native-host",
+    "scope": "CN-7",
+    "depends": [
+      "CN-boundary"
+    ]
+  },
+  {
+    "file": "560004-CN-extension.md",
+    "id": "CN-extension",
+    "scope": "CN-8",
+    "depends": [
+      "CN-native-host"
+    ]
+  },
+  {
+    "file": "560005-CN-destination.md",
+    "id": "CN-destination",
+    "scope": "CN-9 / CN-10",
+    "depends": [
+      "CN-extension"
+    ]
+  },
+  {
+    "file": "560006-CN-watch-policy.md",
+    "id": "CN-watch-policy",
+    "scope": "CN-11 / PQ-2",
+    "depends": [
+      "CN-destination"
+    ]
+  },
+  {
+    "file": "560007-CN-watch-resume.md",
+    "id": "CN-watch-resume",
+    "scope": "CN-11 / T03",
+    "depends": [
+      "CN-watch-policy"
+    ]
+  },
+  {
+    "file": "560008-CC-viewport-selection.md",
+    "id": "CC-viewport-selection",
+    "scope": "CC-7 / I04",
+    "depends": [
+      "CN-boundary"
+    ]
+  },
+  {
+    "file": "560009-CC-full-page.md",
+    "id": "CC-full-page",
+    "scope": "CC-7",
+    "depends": [
+      "CC-viewport-selection"
+    ]
+  },
+  {
+    "file": "560010-CC-element.md",
+    "id": "CC-element",
+    "scope": "CC-7",
+    "depends": [
+      "CC-viewport-selection"
+    ]
+  },
+  {
+    "file": "560011-DO-chrome-clipper.md",
+    "id": "DO-chrome-clipper",
+    "scope": "DO-5b",
+    "depends": [
+      "CN-destination"
+    ]
+  },
+  {
+    "file": "560012-CX-stock-search.md",
+    "id": "CX-stock-search",
+    "scope": "CX-3",
+    "depends": [
+      "CN-boundary"
+    ]
+  },
+  {
+    "file": "560013-CX-stock-import.md",
+    "id": "CX-stock-import",
+    "scope": "CX-3 / SP-1 / SP-3",
+    "depends": [
+      "CX-stock-search"
+    ]
+  },
+  {
+    "file": "560014-LB-blocking.md",
+    "id": "LB-blocking",
+    "scope": "LB-3",
+    "depends": [
+      "CN-boundary"
+    ]
+  },
+  {
+    "file": "560015-LB-find.md",
+    "id": "LB-find",
+    "scope": "LB-3",
+    "depends": [
+      "CN-boundary"
+    ]
+  },
+  {
+    "file": "560016-LB-reader.md",
+    "id": "LB-reader",
+    "scope": "LB-3",
+    "depends": [
+      "CN-boundary"
+    ]
+  },
+  {
+    "file": "560017-LB-pip.md",
+    "id": "LB-pip",
+    "scope": "LB-3",
+    "depends": [
+      "CN-boundary"
+    ]
+  },
+  {
+    "file": "560018-LB-translation.md",
+    "id": "LB-translation",
+    "scope": "LB-3",
+    "depends": [
+      "CN-boundary"
+    ]
+  },
+  {
+    "file": "560019-CN-debt.md",
+    "id": "CN-debt",
+    "scope": "MT-1 / D-005",
+    "depends": [
+      "CN-watch-resume",
+      "CC-full-page",
+      "CC-element",
+      "CX-stock-import"
+    ]
+  },
+  {
+    "file": "560020-CN-i18n.md",
+    "id": "CN-i18n",
+    "scope": "PQ-3",
+    "depends": [
+      "CN-watch-resume",
+      "DO-chrome-clipper",
+      "CX-stock-import",
+      "LB-blocking",
+      "LB-find",
+      "LB-reader",
+      "LB-pip",
+      "LB-translation",
+      "CC-full-page",
+      "CC-element"
+    ]
+  },
+  {
+    "file": "560021-CN-onboarding.md",
+    "id": "CN-onboarding",
+    "scope": "PQ-4 / HD-1..4",
+    "depends": [
+      "CN-i18n"
+    ]
+  },
+  {
+    "file": "560022-CN-demo.md",
+    "id": "CN-demo",
+    "scope": "PQ-7",
+    "depends": [
+      "CN-onboarding"
+    ]
+  },
+  {
+    "file": "560023-CN-journeys.md",
+    "id": "CN-journeys",
+    "scope": "WJ-2..5 / QB / T03",
+    "depends": [
+      "CN-demo",
+      "CN-debt"
+    ]
+  },
+  {
+    "file": "560024-REVIEW-1.8.20.md",
+    "id": "REVIEW-1.8.20",
+    "scope": "REVIEW / RH-2",
+    "depends": [
+      "CN-journeys"
+    ]
+  },
+  {
+    "file": "560025-QA-1.8.20.md",
+    "id": "QA-1.8.20",
+    "scope": "QA / T03 / RH-1..3",
+    "depends": [
+      "REVIEW-1.8.20"
+    ]
+  },
+  {
+    "file": "560026-prep-1.8.20.md",
+    "id": "prep-1.8.20",
+    "scope": "release preparation",
+    "depends": [
+      "QA-1.8.20"
+    ]
+  },
+  {
+    "file": "560027-R-release-1.8.20.md",
+    "id": "R-release-1.8.20",
+    "scope": "runner release",
+    "depends": [
+      "prep-1.8.20"
+    ]
+  }
+]

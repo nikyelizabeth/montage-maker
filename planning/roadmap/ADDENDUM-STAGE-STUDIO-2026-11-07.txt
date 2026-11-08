@@ -1,0 +1,11 @@
+ADDENDUM: Stage Studio - theatre and musicals (owner approved 2026-11-07 01:28 PT: "yes")
+Release 1.8.26, after Sheets Studio (1.8.25), before 1.9.0 final polish. Builds on Documents (script modes), DAW, Live Studio show control (PW-8: cue lists, OSC/MIDI cues, DMX Art-Net/sACN, blackout/panic, rehearsal mode), Sheets, Player and shared layers/masks. Licensing per DECISION-2026-11-06-licensing-split (own code/permissive; open protocols only).
+
+ST-1 Stage play and musical script formats: stage-play layout (acts/scenes, character names, stage directions), musical libretto (song numbers, lyrics linked to DAW songs/score and chord track), character/scene/song breakdowns; import/export (Fountain where it fits, DOCX/PDF, industry-standard print layout).
+ST-2 Prompt book / calling script: stage manager's book with LX/SQ/FS/VID cues anchored to exact words/lines, standby and GO notes, cue numbering/renumbering, page-accurate print, sync with the cue player (ST-3).
+ST-3 Cue player (QLab-style, own implementation): GO button, audio/video/image/lighting (DMX)/MIDI/OSC/timecode/group cues; fades, pre-/post-wait, auto-follow/auto-continue, multiple audio and video outputs, cue carts, show mode (locked, no accidental edits), panic/fade-all, rehearsal mode, crash-safe show state; driven by the DAW engine and Live outputs.
+ST-4 Musical rehearsal tools: rehearsal tracks with click, part mute/solo, tempo change without pitch change, line learning (cue line read aloud by local TTS, actor speaks own line, hide/show lines), cue-to-cue mode, rehearsal recordings.
+ST-5 Production paperwork (on Sheets): cast/crew/contact lists, character-scene chart (French scene), rehearsal schedule and conflicts, prop/costume/set lists linked to scenes, running order, show reports.
+ST-6 Surtitles and accessibility: live captions/translated lyrics on a second screen advanced by cues or manually, caption file export, audio description track hooks.
+ST-7 Projection: video cues mapped onto set pieces (corner-pin/mesh warp, masks, edge blend for multiple projectors) using shared layers/masks; preview of the stage view.
+Privacy: scripts/contacts in protected profiles stay encrypted; contact lists never leave the device unless exported by the user.

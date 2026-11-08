@@ -1,0 +1,1 @@
+return { tiles: [...document.querySelectorAll('[data-tile]')].map((e) => e.dataset.tile), modals: [...document.querySelectorAll('.modal')].map((m) => m.innerText.slice(0, 300)), body: document.body.innerText.slice(0, 500) }

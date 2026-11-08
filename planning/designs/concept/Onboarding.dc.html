@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Montage Mirage first-run onboarding</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0B0C10}
+a{color:#FF7AB8}a:hover{color:#FFA3CD}
+</style>
+</helmet>
+<div style="width: 1440px; height: 1420px; box-sizing: border-box; background: #0B0C10; color: #E8E9EE; font-family: Inter, system-ui, sans-serif; padding: 40px 48px; display: flex; flex-direction: column; gap: 22px">
+
+  <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+    <defs>
+      <linearGradient id="mg" gradientUnits="userSpaceOnUse" x1="4" y1="4" x2="60" y2="60"><stop offset="0" stop-color="{{accent}}"/><stop offset="1" stop-color="#9B7BFF"/></linearGradient>
+      <clipPath id="bands"><rect x="0" y="44" width="64" height="3.4"/><rect x="0" y="49.4" width="64" height="2.8"/><rect x="0" y="54.2" width="64" height="2.2"/><rect x="0" y="58.4" width="64" height="1.6"/></clipPath>
+      <symbol id="sharp" viewBox="0 0 64 64">
+        <path d="M5 36 L19 6 L32 27 L45 6 L59 36" fill="none" stroke="url(#mg)" stroke-width="7.5" stroke-linejoin="miter" stroke-miterlimit="12"/>
+        <g clip-path="url(#bands)" opacity="0.6"><path d="M5 36 L19 6 L32 27 L45 6 L59 36" transform="matrix(1 0 0 -0.5 2.5 62)" fill="none" stroke="url(#mg)" stroke-width="7.5" stroke-linejoin="miter" stroke-miterlimit="12"/></g>
+      </symbol>
+    </defs>
+  </svg>
+
+  <div style="display: flex; align-items: baseline; gap: 16px">
+    <h1 style="margin: 0; font: 700 28px 'Space Grotesk', Inter, sans-serif">First-run onboarding → Hub</h1>
+    <span style="color: #A9AEBB; font-size: 14px">Six short steps, Skip always visible, everything changeable later in Settings. Ends on the Home hub.</span>
+  </div>
+
+  <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; flex: 1">
+
+    <!-- 1 Welcome -->
+    <div style="display: flex; flex-direction: column; gap: 8px">
+      <span style="font-size: 12px; color: #A9AEBB">1 · Welcome</span>
+      <div style="flex: 1; border-radius: 14px; border: 1px solid #262A35; background: radial-gradient(420px 260px at 50% 38%, #241428 0%, #0E0F14 72%); position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; overflow: hidden">
+        <svg width="420" height="420" viewBox="0 0 64 64" aria-hidden="true" style="position: absolute; right: -90px; bottom: -120px; opacity: 0.06"><use href="#sharp"/></svg>
+        <svg width="84" height="84" viewBox="0 0 64 64" role="img" aria-label="Montage Mirage"><use href="#sharp"/></svg>
+        <div style="display: flex; flex-direction: column; align-items: center">
+          <span style="font: 600 26px/1.1 'Space Grotesk', Inter, sans-serif; letter-spacing: 6px; padding-left: 6px">MONTAGE</span>
+          <span style="font: 600 26px/1.1 'Space Grotesk', Inter, sans-serif; letter-spacing: 6px; padding-left: 6px; background: linear-gradient(90deg, {{accent}}, #9B7BFF); -webkit-background-clip: text; background-clip: text; color: transparent">MIRAGE</span>
+        </div>
+        <p style="margin: 0; color: #C8CCD6; font-size: 14px">Video, music, live, image and documents in one project.</p>
+        <div style="display: flex; gap: 10px; margin-top: 6px">
+          <a href="#" style="text-decoration: none; font: 700 14px Inter; color: #0B0C10; background: linear-gradient(90deg, {{accent}}, #B266FF); padding: 11px 26px; border-radius: 10px">Get started</a>
+          <a href="#" style="text-decoration: none; font: 500 14px Inter; color: #E8E9EE; border: 1px solid #2E3340; padding: 11px 18px; border-radius: 10px">Skip setup</a>
+        </div>
+        <div style="position: absolute; bottom: 14px; display: flex; gap: 6px">{{dots1}}</div>
+      </div>
+    </div>
+
+    <!-- 2 What do you want to make -->
+    <div style="display: flex; flex-direction: column; gap: 8px">
+      <span style="font-size: 12px; color: #A9AEBB">2 · What do you want to make? (pick any)</span>
+      <div style="flex: 1; border-radius: 14px; border: 1px solid #262A35; background: #0E0F14; padding: 22px 24px; display: flex; flex-direction: column; gap: 14px">
+        <div style="display: flex; align-items: center"><span style="font: 600 20px 'Space Grotesk', Inter, sans-serif">What do you want to make?</span><a href="#" style="margin-left: auto; font-size: 12px; color: #A9AEBB">Skip</a></div>
+        <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; flex: 1">
+          <sc-for list="{{studios}}" as="s" hint-placeholder-count="6">
+            <button style="{{s.card}}" aria-pressed="{{s.on}}">
+              <span style="{{s.icon}}">{{s.glyph}}</span>
+              <span style="font-weight: 600; font-size: 14px; color: #F1F2F6">{{s.name}}</span>
+              <span style="font-size: 11px; color: #A9AEBB; text-align: left">{{s.sub}}</span>
+              <span style="{{s.check}}">✓</span>
+            </button>
+          </sc-for>
+        </div>
+        <div style="display: flex; align-items: center; gap: 10px">
+          <span style="font-size: 12px; color: #A9AEBB">You can add or hide studios anytime.</span>
+          <div style="flex: 1"></div>
+          <a href="#" style="text-decoration: none; font: 500 13px Inter; color: #E8E9EE; border: 1px solid #2E3340; padding: 9px 16px; border-radius: 9px">Back</a>
+          <a href="#" style="text-decoration: none; font: 700 13px Inter; color: #0B0C10; background: linear-gradient(90deg, {{accent}}, #B266FF); padding: 9px 20px; border-radius: 9px">Continue</a>
+        </div>
+      </div>
+    </div>
+
+    <!-- 3 Look -->
+    <div style="display: flex; flex-direction: column; gap: 8px">
+      <span style="font-size: 12px; color: #A9AEBB">3 · Pick your look (live previews)</span>
+      <div style="flex: 1; border-radius: 14px; border: 1px solid #262A35; background: #0E0F14; padding: 22px 24px; display: flex; flex-direction: column; gap: 14px">
+        <div style="display: flex; align-items: center"><span style="font: 600 20px 'Space Grotesk', Inter, sans-serif">Pick your look</span><a href="#" style="margin-left: auto; font-size: 12px; color: #A9AEBB">Skip</a></div>
+        <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; flex: 1">
+          <sc-for list="{{themes}}" as="t" hint-placeholder-count="8">
+            <button style="{{t.card}}" aria-pressed="{{t.on}}">
+              <span style="{{t.preview}}"><span style="{{t.bar}}"></span><span style="{{t.clip}}"></span><span style="{{t.clip2}}"></span></span>
+              <span style="font-size: 12px; font-weight: 600; color: #F1F2F6">{{t.name}}</span>
+            </button>
+          </sc-for>
+        </div>
+        <div style="display: flex; align-items: center; gap: 10px">
+          <span style="font-size: 12px; color: #A9AEBB">Accent</span>
+          <sc-for list="{{accents}}" as="a" hint-placeholder-count="5"><span style="{{a.dot}}"></span></sc-for>
+          <div style="flex: 1"></div>
+          <a href="#" style="text-decoration: none; font: 500 13px Inter; color: #E8E9EE; border: 1px solid #2E3340; padding: 9px 16px; border-radius: 9px">Back</a>
+          <a href="#" style="text-decoration: none; font: 700 13px Inter; color: #0B0C10; background: linear-gradient(90deg, {{accent}}, #B266FF); padding: 9px 20px; border-radius: 9px">Continue</a>
+        </div>
+      </div>
+    </div>
+
+    <!-- 4 Profile & privacy -->
+    <div style="display: flex; flex-direction: column; gap: 8px">
+      <span style="font-size: 12px; color: #A9AEBB">4 · Profile and privacy (existing secure flows)</span>
+      <div style="flex: 1; border-radius: 14px; border: 1px solid #262A35; background: #0E0F14; padding: 22px 24px; display: flex; gap: 22px">
+        <div style="flex: 1; display: flex; flex-direction: column; gap: 12px">
+          <span style="font: 600 20px 'Space Grotesk', Inter, sans-serif">Create your profile</span>
+          <label style="display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: #C8CCD6">Name<input value="Nick" style="height: 38px; box-sizing: border-box; background: #13151B; border: 1px solid #2E3340; border-radius: 9px; color: #E8E9EE; font: 500 14px Inter; padding: 0 12px"></label>
+          <label style="display: flex; align-items: center; gap: 10px; font-size: 13px; color: #E8E9EE; background: #13151B; border: 1px solid #3A2340; border-radius: 10px; padding: 10px 12px"><input type="checkbox" checked style="accent-color: #FF4F9A">Protect with a PIN or password and encrypt my projects</label>
+          <label style="display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: #C8CCD6">PIN<input type="password" value="••••" style="height: 38px; box-sizing: border-box; background: #13151B; border: 1px solid {{accent}}; border-radius: 9px; color: #E8E9EE; font: 500 16px Inter; letter-spacing: 5px; padding: 0 12px"></label>
+          <div style="flex: 1"></div>
+          <div style="display: flex; gap: 10px; justify-content: flex-end">
+            <a href="#" style="text-decoration: none; font: 500 13px Inter; color: #E8E9EE; border: 1px solid #2E3340; padding: 9px 16px; border-radius: 9px">Back</a>
+            <a href="#" style="text-decoration: none; font: 700 13px Inter; color: #0B0C10; background: linear-gradient(90deg, {{accent}}, #B266FF); padding: 9px 20px; border-radius: 9px">Continue</a>
+          </div>
+        </div>
+        <div style="width: 230px; display: flex; flex-direction: column; gap: 10px">
+          <div style="background: #13151B; border: 1px solid #262A35; border-radius: 12px; padding: 14px; font-size: 12px; color: #C8CCD6; line-height: 1.5"><b style="color: #FFFFFF">Encrypted on this device.</b> Projects, recordings and backups stay unreadable without your PIN or password.</div>
+          <div style="background: #13151B; border: 1px solid #262A35; border-radius: 12px; padding: 14px; font-size: 12px; color: #C8CCD6; line-height: 1.5"><b style="color: #C9A9FF">Private Browsing</b> opens a window that keeps no history, cookies or downloads list.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 5 Quick setup -->
+    <div style="display: flex; flex-direction: column; gap: 8px">
+      <span style="font-size: 12px; color: #A9AEBB">5 · Quick setup, only for what you picked (all optional)</span>
+      <div style="flex: 1; border-radius: 14px; border: 1px solid #262A35; background: #0E0F14; padding: 22px 24px; display: flex; flex-direction: column; gap: 12px">
+        <div style="display: flex; align-items: center"><span style="font: 600 20px 'Space Grotesk', Inter, sans-serif">Quick setup</span><a href="#" style="margin-left: auto; font-size: 12px; color: #A9AEBB">Skip all</a></div>
+        <div style="display: flex; flex-direction: column; gap: 10px; flex: 1">
+          <div style="display: flex; align-items: center; gap: 12px; background: #13151B; border: 1px solid #262A35; border-left: 3px solid {{accent}}; border-radius: 10px; padding: 12px 14px">
+            <span style="font-weight: 600; width: 70px">Music</span>
+            <span style="font-size: 12px; color: #C8CCD6; flex: 1">Audio device: USB audio interface · 48 kHz · buffer 256 (5.3 ms)</span>
+            <a href="#" style="font-size: 12px">Test sound</a>
+          </div>
+          <div style="display: flex; align-items: center; gap: 12px; background: #13151B; border: 1px solid #262A35; border-left: 3px solid #4C9AFF; border-radius: 10px; padding: 12px 14px">
+            <span style="font-weight: 600; width: 70px">Video</span>
+            <span style="font-size: 12px; color: #C8CCD6; flex: 1">New projects: 1920×1080 · 30 fps · proxies on for 4K</span>
+            <a href="#" style="font-size: 12px">Change</a>
+          </div>
+          <div style="display: flex; align-items: center; gap: 12px; background: #13151B; border: 1px solid #262A35; border-left: 3px solid #9B7BFF; border-radius: 10px; padding: 12px 14px">
+            <span style="font-weight: 600; width: 70px">Combined</span>
+            <span style="font-size: 12px; color: #C8CCD6; flex: 1">Music clock follows the video frame rate</span>
+            <a href="#" style="font-size: 12px">Change</a>
+          </div>
+        </div>
+        <div style="display: flex; gap: 10px; justify-content: flex-end">
+          <a href="#" style="text-decoration: none; font: 500 13px Inter; color: #E8E9EE; border: 1px solid #2E3340; padding: 9px 16px; border-radius: 9px">Back</a>
+          <a href="#" style="text-decoration: none; font: 700 13px Inter; color: #0B0C10; background: linear-gradient(90deg, {{accent}}, #B266FF); padding: 9px 20px; border-radius: 9px">Finish → Hub</a>
+        </div>
+      </div>
+    </div>
+
+    <!-- 6 Hub -->
+    <div style="display: flex; flex-direction: column; gap: 8px">
+      <span style="font-size: 12px; color: #A9AEBB">6 · Land in the Hub (Create cards in your order + Start here)</span>
+      <div style="flex: 1; border-radius: 14px; border: 1px solid #262A35; background: #0E0F14; padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; position: relative; overflow: hidden">
+        <svg width="380" height="380" viewBox="0 0 64 64" aria-hidden="true" style="position: absolute; right: -80px; bottom: -110px; opacity: 0.06"><use href="#sharp"/></svg>
+        <div style="display: flex; align-items: center; gap: 8px">
+          <svg width="22" height="22" viewBox="0 0 64 64" aria-hidden="true"><use href="#sharp"/></svg>
+          <span style="font: 600 12px 'Space Grotesk', Inter, sans-serif; letter-spacing: 2.5px">MONTAGE <span style="background: linear-gradient(90deg, {{accent}}, #9B7BFF); -webkit-background-clip: text; background-clip: text; color: transparent">MIRAGE</span></span>
+        </div>
+        <span style="font: 600 20px 'Space Grotesk', Inter, sans-serif">Welcome, Nick</span>
+        <div style="display: flex; gap: 14px; align-items: center; background: linear-gradient(90deg, rgba(255,79,154,0.14), rgba(155,123,255,0.10) 60%, rgba(19,21,27,0.9)); border: 1px solid #3A2340; border-radius: 12px; padding: 12px 14px">
+          <div style="display: flex; flex-direction: column; gap: 4px; flex: 1">
+            <span style="font-size: 11px; color: #FFB3D4; font-weight: 600; letter-spacing: 0.8px">START HERE</span>
+            <span style="font-size: 12px; color: #E8E9EE">1. Record a first idea in Music · 2. Drop clips into a Video montage · 3. Link them in Combined</span>
+          </div>
+          <a href="#" style="text-decoration: none; font: 600 12px Inter; color: #E8E9EE; border: 1px solid #3A2340; padding: 7px 12px; border-radius: 8px">Open demo project</a>
+        </div>
+        <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px">
+          <sc-for list="{{hubCards}}" as="c" hint-placeholder-count="3">
+            <div style="{{c.card}}"><span style="font-weight: 600; color: #F1F2F6">{{c.name}}</span><span style="font-size: 11px; color: #A9AEBB">{{c.sub}}</span></div>
+          </sc-for>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#FF4F9A","options":["#FF4F9A","#9B7BFF","#2EC4B6","#F2B134"]},"$preview":{"width":1440,"height":1420}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const accent = this.props.accent ?? '#FF4F9A';
+    const rgba = (hex, a) => { const n = parseInt(hex.slice(1), 16); return 'rgba(' + ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + a + ')'; };
+    const S = [['Video', 'Edit montages and films', '#4C9AFF', '▶', true], ['Music', 'Record, compose, mix', accent, '♪', true], ['Combined', 'Music videos', '#9B7BFF', '◆', true], ['Live', 'Stream and record shows', '#F28C38', '●', false], ['Image', 'Photos and design', '#2EC4B6', '▣', false], ['Documents', 'Scripts and lyrics', '#F2B134', '¶', false]];
+    const studios = S.map((s) => ({
+      name: s[0], sub: s[1], glyph: s[3], on: s[4] ? 'true' : 'false',
+      card: 'position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:14px;border-radius:12px;cursor:pointer;font-family:Inter,sans-serif;background:' + (s[4] ? rgba(s[2], 0.12) : '#13151B') + ';border:' + (s[4] ? '2px solid ' + s[2] : '1px solid #262A35'),
+      icon: 'width:30px;height:30px;border-radius:8px;display:flex;align-items:center;justify-content:center;background:' + rgba(s[2], 0.2) + ';color:' + s[2] + ';font-size:15px',
+      check: s[4] ? 'position:absolute;right:10px;top:10px;width:20px;height:20px;border-radius:10px;background:' + s[2] + ';color:#0B0C10;font:700 12px Inter;display:flex;align-items:center;justify-content:center' : 'display:none'
+    }));
+    const T = [['Mirage', '#0E0F14', '#16181F', accent, true], ['Studio Dark', '#151515', '#1E1E1E', '#7C8CFF', false], ['Hardware', '#08080C', '#141016', '#FF6FB0', false], ['Light', '#F4F4F7', '#FFFFFF', accent, false], ['Gray', '#3A3D44', '#474A52', '#9AA0AE', false], ['Pink', '#2A1424', '#3A1A33', '#FF4F9A', false], ['System', '#0E0F14', '#F4F4F7', accent, false], ['High contrast', '#000000', '#000000', '#FFFF00', false]];
+    const themes = T.map((t) => ({
+      name: t[0], on: t[4] ? 'true' : 'false',
+      card: 'display:flex;flex-direction:column;gap:6px;padding:8px;border-radius:10px;cursor:pointer;font-family:Inter,sans-serif;background:#13151B;border:' + (t[4] ? '2px solid ' + accent : '1px solid #262A35'),
+      preview: 'position:relative;display:block;height:62px;border-radius:7px;background:' + (t[0] === 'System' ? 'linear-gradient(90deg,#0E0F14 50%,#F4F4F7 50%)' : t[1]) + ';border:1px solid ' + (t[0] === 'High contrast' ? '#FFFFFF' : '#2A2E3A'),
+      bar: 'position:absolute;left:6px;right:6px;top:6px;height:8px;border-radius:3px;background:' + t[2],
+      clip: 'position:absolute;left:6px;width:46%;top:22px;height:12px;border-radius:3px;background:' + t[3],
+      clip2: 'position:absolute;left:30%;width:50%;top:40px;height:12px;border-radius:3px;background:' + (t[0] === 'High contrast' ? '#00FFFF' : '#2EC4B6') + ';opacity:0.8'
+    }));
+    const accents = ['#FF4F9A', '#9B7BFF', '#2EC4B6', '#F2B134', '#4C9AFF'].map((c, i) => ({ dot: 'width:22px;height:22px;border-radius:11px;background:' + c + ';box-shadow:' + (i === 0 ? '0 0 0 2px #0E0F14,0 0 0 4px ' + c : 'none') }));
+    const hubCards = [['Video', 'Your first montage', '#4C9AFF'], ['Music', 'Your first song', accent], ['Combined', 'Your first music video', '#9B7BFF']].map((c) => ({ name: c[0], sub: c[1], card: 'display:flex;flex-direction:column;gap:4px;background:rgba(19,21,27,0.9);border:1px solid #262A35;border-top:3px solid ' + c[2] + ';border-radius:10px;padding:12px' }));
+    return { accent, studios, themes, accents, hubCards, dots1: '● ○ ○ ○ ○ ○' };
+  }
+}
+</script>
+</body>
+</html>

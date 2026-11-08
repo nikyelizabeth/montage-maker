@@ -1,0 +1,2 @@
+
+DAW addendum (owner 03:40): make the selection-kind -> categories resolver a registry so later releases can add audio clip, MIDI note, track, instrument, bus, plugin parameter, automation and routing kinds without changing the framework; add one unit test registering a dummy kind. No music UI shown.

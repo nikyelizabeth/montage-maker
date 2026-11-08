@@ -1,0 +1,4 @@
+PASS: 82 unique draft tasks: full headers, numbered done-when checkpoints, commit rules, Lane A/draft status, range3701..3799.
+PASS: 23/23 scoped inventory rows mapped to existing task IDs.
+PASS: 33/33 source SHA-256 hashes and verbatim ledger texts match.
+PASS: git status --porcelain empty; no tracked files changed.

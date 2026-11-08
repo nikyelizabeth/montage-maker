@@ -1,0 +1,3 @@
+Task: PA-paste-attributes · Result: partial. Commit 17fd8f1 "Editing: Paste Attributes". Full report: see planning/REPORT.md at that time.
+
+Summary: pure module + registry (`src/shared/montage/pasteAttributes.ts`), op `attributes.paste` (one undo step), Edit menu / context menu / Command Search / Ctrl+Alt+C and Ctrl+Alt+V, dialog with remembered choices and skipped list. typecheck clean; npm test 1745/1746 pass (0 fail); build ok. Open: Copy command only for one selected clip (panels/texts via op); no hover preview; in-app check not completed (scripted timeline selection failed); colour group awaits K5 (registry ready).

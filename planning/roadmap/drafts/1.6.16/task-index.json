@@ -1,0 +1,70 @@
+[
+  {
+    "file": "4005-CP-PQ8-refresh.md",
+    "id": "CP-PQ8-refresh"
+  },
+  {
+    "file": "4001-CP-contract-audit.md",
+    "id": "CP-contract-audit"
+  },
+  {
+    "file": "4010-CP-X1-chroma-key.md",
+    "id": "CP-X1-chroma-key"
+  },
+  {
+    "file": "4015-CP-X2-masks.md",
+    "id": "CP-X2-masks"
+  },
+  {
+    "file": "4020-CP-X3-ST1-templates.md",
+    "id": "CP-X3-ST1-templates"
+  },
+  {
+    "file": "4025-CP-X4-overlays-watermark.md",
+    "id": "CP-X4-overlays-watermark"
+  },
+  {
+    "file": "4030-CP-X5-stabilisation.md",
+    "id": "CP-X5-stabilisation"
+  },
+  {
+    "file": "4035-CP-SF3-adjustment-layers.md",
+    "id": "CP-SF3-adjustment-layers"
+  },
+  {
+    "file": "4040-CP-SW10-markers.md",
+    "id": "CP-SW10-markers"
+  },
+  {
+    "file": "4041-CP-PQ4-help-onboarding.md",
+    "id": "CP-PQ4-help-onboarding"
+  },
+  {
+    "file": "4042-CP-PQ3-i18n.md",
+    "id": "CP-PQ3-i18n"
+  },
+  {
+    "file": "4043-CP-PQ7-demo.md",
+    "id": "CP-PQ7-demo"
+  },
+  {
+    "file": "4044-CP-health-review.md",
+    "id": "CP-health-review"
+  },
+  {
+    "file": "4045-REVIEW-1.6.16.md",
+    "id": "REVIEW-1.6.16"
+  },
+  {
+    "file": "4047-QA-1.6.16.md",
+    "id": "QA-1.6.16"
+  },
+  {
+    "file": "4048-prep-1.6.16.md",
+    "id": "prep-1.6.16"
+  },
+  {
+    "file": "4049-R-release-1.6.16.md",
+    "id": "R-release-1.6.16"
+  }
+]

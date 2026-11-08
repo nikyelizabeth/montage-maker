@@ -1,0 +1,1 @@
+return { vis: document.visibilityState, focus: document.hasFocus(), w: innerWidth, h: innerHeight, title: document.title, overlays: [...document.querySelectorAll('[class*=lock],[class*=picker]')].map((e) => e.className.toString().slice(0, 60) + ':' + getComputedStyle(e).display).slice(0, 8) }

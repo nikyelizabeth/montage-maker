@@ -1,0 +1,2 @@
+
+DAW addendum (owner 03:40): also verify SH1/SH2/SH3/BR1: journeys 2 and 5 of addendum section 0D (video-only first launch with thousands of items: no DAW delay or music UI; Library/Player/Browser with no project, then create a project without restart); startup preference matrix per profile; hidden/decoy/locked never on Home; old project fixtures load/save unchanged (kind absent = video); brand change keeps all identifiers (1.6.1 profile opens, update URL unchanged); `musicStudio` flag off hides every music entry.

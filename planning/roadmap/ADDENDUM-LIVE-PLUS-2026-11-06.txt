@@ -1,0 +1,26 @@
+ADDENDUM: LIVE STUDIO IMPROVEMENTS (owner-approved 2026-11-06 03:21 PT: "add them")
+ADDENDUM only; extends ADDENDUM-LIVE-STUDIO-2026-11-04 (its engine/process/audio-isolation rules apply). Group LV. Rules: live encode/network never waits on the DAW thread; AI/vision features run locally first with CPU/GPU budgets and automatic fallback when the stream would drop frames; tokens/keys only in the OS keyring; platform APIs used with the user's own account and their terms recorded; nothing is posted to a platform (markers, polls, clips) without the user enabling it; protected content guard applies; PQ rules apply.
+
+1.7.0 (Stage 1)
+LV-4 Webcam background blur/removal (local segmentation model via the AI foundation; quality modes; edge refinement; never blocks the stream: falls back to off with a notice).
+LV-6 Scene templates: Starting Soon, Be Right Back, Ending, Intermission, Countdown; styled from the brand kit; editable.
+LV-7 Privacy curtain: hotkey that instantly switches to a safe scene/hides capture; desktop notifications auto-hidden while live or recording (Windows Focus/notification APIs where available; otherwise warn).
+LV-10 Webcam auto-framing: keeps the face/subject centred with smooth motion and limits.
+LV-13a Rehearsal mode (local): full pipeline preview and local recording without going live.
+
+1.7.1 (Stage 2 broadcasting)
+LV-1 Setup wizard + auto-optimize: measures upload bandwidth (connection test to the chosen ingest), CPU/GPU/encoder capacity (hardware.ts), recommends resolution/fps/bitrate/encoder per platform; re-checks on change.
+LV-2 Adaptive bitrate: smooth bitrate/resolution step-down and recovery on congestion, within platform rules; logged in stream health.
+LV-12 Stream markers: hotkey marks highlights in the local recording and (if enabled) on Twitch/YouTube via their APIs.
+LV-13b Private test stream: one-click unlisted/private test where the platform supports it.
+
+1.7.2 (Stage 3 pro)
+LV-3 Live captions: real-time local speech-to-text with optional live translation; caption styles; burned-in or platform caption track where supported.
+LV-8 Auto scene switching: by active speaker (audio level/VAD), focused app/window, timers, idle detection; rules editor with priorities; manual always wins.
+LV-9 Live graphics panel: lower thirds, names, scoreboards, timers, ticker, "now playing" from Music Studio; templates from the effects library and brand kit; operator control panel.
+LV-11 Soundboard + music bed: pads for jingles/SFX (licence-clean or user files), background music bed with auto-ducking under voice (MX processors).
+LV-14 Stream Deck / macro pads: scenes, mute, markers, replay, soundboard via MIDI/HID or the vendor SDK only if its licence allows; fallback to generic hotkeys.
+
+1.7.3 (Stage 4 integration)
+LV-5 Post-stream package: after Stop, build a review package: trimmed VOD, chapters (markers/scene changes), highlight clips (markers, audio peaks, chat activity if chat data is available), vertical Shorts auto-cut via Auto Montage + smart reframe; everything previewed in Video Studio, nothing published without confirmation (CX-2).
+LV-15 Chat commands and polls: approved viewer commands (sound, scene, poll) through platform APIs with rate limits, moderation and allow-lists; off by default.

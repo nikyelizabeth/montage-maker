@@ -1,0 +1,356 @@
+[
+  {
+    "number": 568001,
+    "id": "LIVE22-PQ8",
+    "file": "568001-LIVE22-PQ8.md",
+    "depends": [],
+    "sources": "PQ-8 MT-6"
+  },
+  {
+    "number": 568002,
+    "id": "LIVE22-AUDIT",
+    "file": "568002-LIVE22-AUDIT.md",
+    "depends": [
+      "LIVE22-PQ8"
+    ],
+    "sources": "LS-4 I04 T03"
+  },
+  {
+    "number": 568003,
+    "id": "LIVE22-ROUTE",
+    "file": "568003-LIVE22-ROUTE.md",
+    "depends": [
+      "LIVE22-AUDIT"
+    ],
+    "sources": "LS-4 MX-16"
+  },
+  {
+    "number": 568004,
+    "id": "LIVE22-REACT",
+    "file": "568004-LIVE22-REACT.md",
+    "depends": [
+      "LIVE22-ROUTE"
+    ],
+    "sources": "ARCH-3 LS-4"
+  },
+  {
+    "number": 568005,
+    "id": "LIVE22-EDIT",
+    "file": "568005-LIVE22-EDIT.md",
+    "depends": [
+      "LIVE22-AUDIT"
+    ],
+    "sources": "LS-4 SP-3"
+  },
+  {
+    "number": 568006,
+    "id": "LIVE22-SYNC",
+    "file": "568006-LIVE22-SYNC.md",
+    "depends": [
+      "LIVE22-EDIT"
+    ],
+    "sources": "LS-4 PW-4"
+  },
+  {
+    "number": 568007,
+    "id": "LIVE22-OBS",
+    "file": "568007-LIVE22-OBS.md",
+    "depends": [
+      "LIVE22-AUDIT"
+    ],
+    "sources": "LS-4 RH-2"
+  },
+  {
+    "number": 568008,
+    "id": "LIVE22-SRT",
+    "file": "568008-LIVE22-SRT.md",
+    "depends": [
+      "LIVE22-AUDIT"
+    ],
+    "sources": "LS-4 CL-5"
+  },
+  {
+    "number": 568009,
+    "id": "LIVE22-MULTI",
+    "file": "568009-LIVE22-MULTI.md",
+    "depends": [
+      "LIVE22-SRT"
+    ],
+    "sources": "LS-4 PQ-9"
+  },
+  {
+    "number": 568010,
+    "id": "LIVE22-DUAL",
+    "file": "568010-LIVE22-DUAL.md",
+    "depends": [
+      "LIVE22-MULTI"
+    ],
+    "sources": "LS-4 I04"
+  },
+  {
+    "number": 568011,
+    "id": "LIVE22-NDI",
+    "file": "568011-LIVE22-NDI.md",
+    "depends": [
+      "LIVE22-AUDIT"
+    ],
+    "sources": "LS-4"
+  },
+  {
+    "number": 568012,
+    "id": "LIVE22-CUES",
+    "file": "568012-LIVE22-CUES.md",
+    "depends": [
+      "LIVE22-AUDIT"
+    ],
+    "sources": "PW-8 universal timeline ARCH-3"
+  },
+  {
+    "number": 568013,
+    "id": "LIVE22-OSC",
+    "file": "568013-LIVE22-OSC.md",
+    "depends": [
+      "LIVE22-CUES"
+    ],
+    "sources": "PW-8"
+  },
+  {
+    "number": 568014,
+    "id": "LIVE22-MIDI",
+    "file": "568014-LIVE22-MIDI.md",
+    "depends": [
+      "LIVE22-CUES"
+    ],
+    "sources": "PW-8"
+  },
+  {
+    "number": 568015,
+    "id": "LIVE22-TRIGGERS",
+    "file": "568015-LIVE22-TRIGGERS.md",
+    "depends": [
+      "LIVE22-REACT",
+      "LIVE22-CUES",
+      "LIVE22-MIDI"
+    ],
+    "sources": "PW-8"
+  },
+  {
+    "number": 568016,
+    "id": "LIVE22-LIGHT",
+    "file": "568016-LIVE22-LIGHT.md",
+    "depends": [
+      "LIVE22-OSC",
+      "LIVE22-TRIGGERS"
+    ],
+    "sources": "PW-8"
+  },
+  {
+    "number": 568017,
+    "id": "LIVE22-PLAY",
+    "file": "568017-LIVE22-PLAY.md",
+    "depends": [
+      "LIVE22-CUES"
+    ],
+    "sources": "PF2-9"
+  },
+  {
+    "number": 568018,
+    "id": "LIVE22-DISPLAY",
+    "file": "568018-LIVE22-DISPLAY.md",
+    "depends": [
+      "LIVE22-PLAY"
+    ],
+    "sources": "PF2-9"
+  },
+  {
+    "number": 568019,
+    "id": "LIVE22-FAILOVER",
+    "file": "568019-LIVE22-FAILOVER.md",
+    "depends": [
+      "LIVE22-PLAY",
+      "LIVE22-DISPLAY"
+    ],
+    "sources": "PF2-9 PF2-6"
+  },
+  {
+    "number": 568020,
+    "id": "LIVE22-KIOSK",
+    "file": "568020-LIVE22-KIOSK.md",
+    "depends": [
+      "LIVE22-LIGHT",
+      "LIVE22-FAILOVER"
+    ],
+    "sources": "PF2-9 PW-8"
+  },
+  {
+    "number": 568021,
+    "id": "LIVE22-PACKAGE",
+    "file": "568021-LIVE22-PACKAGE.md",
+    "depends": [
+      "LIVE22-EDIT"
+    ],
+    "sources": "LV-5 SP-3"
+  },
+  {
+    "number": 568022,
+    "id": "LIVE22-HIGHLIGHTS",
+    "file": "568022-LIVE22-HIGHLIGHTS.md",
+    "depends": [
+      "LIVE22-PACKAGE"
+    ],
+    "sources": "LV-5"
+  },
+  {
+    "number": 568023,
+    "id": "LIVE22-SHORTS",
+    "file": "568023-LIVE22-SHORTS.md",
+    "depends": [
+      "LIVE22-HIGHLIGHTS",
+      "LIVE22-DUAL"
+    ],
+    "sources": "LV-5"
+  },
+  {
+    "number": 568024,
+    "id": "LIVE22-CHAT",
+    "file": "568024-LIVE22-CHAT.md",
+    "depends": [
+      "LIVE22-CUES"
+    ],
+    "sources": "LV-15 RH-2"
+  },
+  {
+    "number": 568025,
+    "id": "LIVE22-POLLS",
+    "file": "568025-LIVE22-POLLS.md",
+    "depends": [
+      "LIVE22-CHAT"
+    ],
+    "sources": "LV-15"
+  },
+  {
+    "number": 568026,
+    "id": "LIVE22-COLOUR",
+    "file": "568026-LIVE22-COLOUR.md",
+    "depends": [
+      "LIVE22-REACT",
+      "LIVE22-DUAL",
+      "LIVE22-DISPLAY"
+    ],
+    "sources": "I04 LS-4"
+  },
+  {
+    "number": 568027,
+    "id": "LIVE22-DEBT",
+    "file": "568027-LIVE22-DEBT.md",
+    "depends": [
+      "LIVE22-AUDIT"
+    ],
+    "sources": "MT-1 MT-3"
+  },
+  {
+    "number": 568028,
+    "id": "LIVE22-T03",
+    "file": "568028-LIVE22-T03.md",
+    "depends": [
+      "LIVE22-SYNC",
+      "LIVE22-OBS",
+      "LIVE22-NDI",
+      "LIVE22-KIOSK",
+      "LIVE22-SHORTS",
+      "LIVE22-POLLS",
+      "LIVE22-COLOUR",
+      "LIVE22-DEBT"
+    ],
+    "sources": "T03 WJ QB RH-1"
+  },
+  {
+    "number": 568029,
+    "id": "LIVE22-HELP",
+    "file": "568029-LIVE22-HELP.md",
+    "depends": [
+      "LIVE22-T03"
+    ],
+    "sources": "PQ-4 HD-1 HD-2"
+  },
+  {
+    "number": 568030,
+    "id": "LIVE22-I18N",
+    "file": "568030-LIVE22-I18N.md",
+    "depends": [
+      "LIVE22-HELP"
+    ],
+    "sources": "PQ-3"
+  },
+  {
+    "number": 568031,
+    "id": "LIVE22-DEMO",
+    "file": "568031-LIVE22-DEMO.md",
+    "depends": [
+      "LIVE22-I18N"
+    ],
+    "sources": "PQ-7"
+  },
+  {
+    "number": 568032,
+    "id": "REVIEW-1.8.22",
+    "file": "568032-REVIEW-1.8.22.md",
+    "depends": [
+      "LIVE22-PQ8",
+      "LIVE22-AUDIT",
+      "LIVE22-ROUTE",
+      "LIVE22-REACT",
+      "LIVE22-EDIT",
+      "LIVE22-SYNC",
+      "LIVE22-OBS",
+      "LIVE22-SRT",
+      "LIVE22-MULTI",
+      "LIVE22-DUAL",
+      "LIVE22-NDI",
+      "LIVE22-CUES",
+      "LIVE22-OSC",
+      "LIVE22-MIDI",
+      "LIVE22-TRIGGERS",
+      "LIVE22-LIGHT",
+      "LIVE22-PLAY",
+      "LIVE22-DISPLAY",
+      "LIVE22-FAILOVER",
+      "LIVE22-KIOSK",
+      "LIVE22-PACKAGE",
+      "LIVE22-HIGHLIGHTS",
+      "LIVE22-SHORTS",
+      "LIVE22-CHAT",
+      "LIVE22-POLLS",
+      "LIVE22-COLOUR",
+      "LIVE22-DEBT",
+      "LIVE22-T03",
+      "LIVE22-HELP",
+      "LIVE22-I18N",
+      "LIVE22-DEMO"
+    ]
+  },
+  {
+    "number": 568033,
+    "id": "QA-1.8.22",
+    "file": "568033-QA-1.8.22.md",
+    "depends": [
+      "REVIEW-1.8.22"
+    ]
+  },
+  {
+    "number": 568034,
+    "id": "prep-1.8.22",
+    "file": "568034-prep-1.8.22.md",
+    "depends": [
+      "QA-1.8.22"
+    ]
+  },
+  {
+    "number": 568035,
+    "id": "R-release-1.8.22",
+    "file": "568035-R-release-1.8.22.md",
+    "depends": [
+      "prep-1.8.22"
+    ]
+  }
+]

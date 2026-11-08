@@ -1,0 +1,42 @@
+ADDENDUM: NEW FEATURES (owner-approved "approve all", 2026-11-05 22:19 PT)
+ADDENDUM only: adds work to existing releases; never removes approved work, held tasks or published versions. Group id: NF. Normal release-size split rules apply (only unpublished later numbers may shift).
+Shared rules: everything local-first; protected media and analysis data (transcripts, faces, scene lists, tracking data) stay encrypted inside protected profiles and never reach shared caches; AI models are optional on-demand downloads with licences checked; every automated edit is a normal undoable operation through the operation registry, previewed before applying; i18n (PQ-3), help/onboarding (PQ-4), versioned formats (PQ-2) and all three platforms (PQ-5) apply.
+
+NF-3 SCENE AND SHOT DETECTION (1.6.12)
+Detect hard cuts and gradual transitions on import or on demand (FFmpeg scene score / histogram first; optional AI model later); split into subclips or markers without re-encoding; per-clip analysis cache keyed by content hash; Library search/filter by shot. Acceptance: fixture videos with known cut frames, +/-1 frame tolerance for hard cuts; works offline; background job with progress/cancel.
+
+NF-6 KEY, CHORD AND TEMPO DETECTION (1.6.9)
+Tempo/beat grid, musical key and chord timeline for audio clips, samples and imported songs; shown in sample browser, Library and Music Studio; feeds tempo-aware cuts and Auto Montage. Confidence shown; never presented as certain; user can correct. Acceptance: labelled fixture set with tolerance targets recorded in the report.
+
+NF-1 AUTO MONTAGE (1.6.20, on the beat sync work there; uses NF-3, NF-6)
+Drop in footage (+ optional song): score shots (sharpness, exposure, motion, shake, faces/subjects, audio events, duplicates), pick best moments, cut to beats/sections of the song, respect target length/aspect/style presets, avoid repeats; result is an ordinary editable timeline (not a black box), with "regenerate", "keep this clip", "exclude", "more/less of X". Optional AI assistant (1.6.13 project actions) may refine. Acceptance: deterministic output for a fixed seed; edit decision list explains why each clip was chosen; full undo.
+
+NF-7 SPECTRAL AUDIO REPAIR (1.6.20)
+Spectrogram view in the audio editor; select time-frequency regions; attenuate/heal/remove (clicks, coughs, ringing phones, hum harmonics); preview A/B; non-destructive with render-in-place. Acceptance: synthetic fixtures (tone + click) measured removal; no artefacts above recorded threshold.
+
+NF-2 TEXT-BASED EDITING (1.6.21, on speech-to-text captions)
+Transcript panel synced to the timeline; select/delete/reorder text to cut/move the media; remove filler words and long silences (adjustable, reviewable list); speaker labels; search; works for video and DAW audio. Transcripts encrypted with the project. Acceptance: word-time alignment tolerance recorded; edits equal to manual cuts; undo.
+
+NF-8 PODCAST / INTERVIEW MODE (1.6.21)
+Workspace preset/template: multi-speaker recording (DAW), per-speaker levelling/loudness target, auto-cut camera angle to the active speaker (multicam 1.6.17), filler/silence removal (NF-2), chapter markers, audio-only and video exports. Acceptance: two-speaker fixture project end to end.
+
+NF-4 MOTION TRACKING (1.6.22)
+Point and planar tracking; attach titles, stickers, masks, effects and blur to tracked data; manual keyframe correction; tracking data cached per clip. Acceptance: synthetic moving-target fixtures with error tolerance; export matches preview.
+
+NF-5 PRIVACY BLUR AND REDACTION (1.6.22, uses NF-4)
+Detect and blur/pixelate faces, licence plates and on-screen text (local models; optional), user review list before export, track through motion; "redaction report" of what was blurred. Detection never sent to the cloud. Acceptance: fixture recall/precision recorded; nothing exported without the user's review when auto-redaction is on.
+
+NF-9 RENDER QUEUE AND BATCH EXPORT (1.6.23)
+Queue many exports; one timeline to several presets (16:9, 9:16, 1:1, different codecs) with per-aspect reframing (smart reframe 1.6.13); pause/resume/reorder; survives restart; respects encoder session limits and hardware scheduler; notifications when done. Acceptance: crash/restart resume test; encoder-session limit test.
+
+NF-10 REVIEW AND FEEDBACK (1.6.24)
+Export a review copy (watermarked, optional burned-in timecode) plus a small local review page/package; import timestamped comments (from that package, SRT/CSV/EDL markers, or pasted text) as markers with status (open/resolved). No server required; any hosted review is a later owner decision. Acceptance: round-trip of comments to correct frames.
+
+NF-12 COLLECT PROJECT / ARCHIVE (1.6.24)
+Gather every referenced file (media, audio, fonts where licence allows, LUTs, plugins list/presets, documents) into a folder or .zip with relinked paths; option to include only used portions (trimmed) or proxies; protected projects produce an encrypted archive; report of missing/offline items. Acceptance: archive opens on another machine/profile with nothing offline.
+
+NF-11 EXTENSION AND SCRIPTING API (1.6.24; design ADR earlier if the planner prefers)
+Sandboxed extensions (no Node/full fs access): JS/TS scripts calling the validated operation registry (same layer as AI project actions), custom panels via a restricted UI API, custom effects through the registry; permission prompts per capability (files, network, project write); signed/locked manifest; disabled in Private Browsing and for protected profiles unless allowed; crash isolation. Sonnet + security review required. Acceptance: malicious-extension tests (fs escape, network without permission, protected data access) all blocked.
+
+NF-13 SCREEN RECORDING WITH WEBCAM + TELEPROMPTER (1.7.0)
+Simple "Record my screen" mode in Live Studio (display/window/region + webcam overlay + mic, local recording, cursor highlight, click visualisation); teleprompter window (scroll speed, mirror, hotkeys, script from Documents workspace) for Live and recording. Protected-content guard and recording indicator from capture work apply.

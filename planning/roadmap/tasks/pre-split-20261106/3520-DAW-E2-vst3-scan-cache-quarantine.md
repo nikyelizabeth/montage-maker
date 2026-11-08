@@ -1,0 +1,42 @@
+# Task
+
+Status: queued
+Model: sonnet
+Id: DAW-E2
+
+## Goal
+Out-of-process VST3 scanning with a persistent cache, and quarantine/blacklisting of crashing or invalid plugins, following `docs/spec/2026-11-05-plugin-host-design.md` (DAW-E1). Scanning never runs at startup, never runs for video-only sessions, and never runs on the audio thread.
+
+## Scope
+- A short-lived scanner child process (native, built with the audio service CMake, shipped through extraResources, signed with the app). It takes a plugin path list from main, returns validated results (name, vendor, version, format, I/O bus layouts, instrument or effect flag, unique id), and exits.
+- Scan trigger: only from the Plugin Browser "Scan" action or a background worker started from a music workspace. Never at app start, never at video-only startup.
+- Timeout per plugin; a scan that crashes, hangs or returns invalid output quarantines that plugin path with a reason. A user can clear quarantine explicitly.
+- Persistent cache in per-profile private storage. Protected profiles: cache encrypted with the profile's existing encryption, no plaintext on disk. Corrupt cache is rejected and rebuilt, never crashes the app.
+- Plugin Browser list: searchable, shows quarantined and invalid entries with reasons.
+- Main validates scanner output (length caps, types) before storing it.
+
+## Acceptance criteria (from the addendum, copied)
+- "Plugin scan on background workers/processes, persistent cache, blacklisting/quarantine of crashing or invalid plugins, plugin management and searchable presets, missing-plugin recovery, version/device portability, plugin editors in detachable/native windows, and CPU/memory/latency reporting." (this task: scan, cache, quarantine, management; presets and missing-plugin recovery are DAW-E4)
+- "Isolate unsafe scanning and, where feasible, plugin runtime crashes without sacrificing unacceptable audio latency."
+- Section 7: "Host representative supported VST3 instruments and effects, restore their state, survive plugin scan failure, handle missing plugins without corrupting a project."
+
+## Tests
+- Test-only fixture: a stub "plugin" that crashes on scan, one that hangs past the timeout, one that returns malformed output. Each becomes quarantined with its reason; the app and the scanner pool survive.
+- Cache round trip; corrupt cache file rejected and rebuilt, no crash.
+- Protected profile: cache is encrypted, no plaintext file written (inspect the temp and profile folders in the test).
+- Scanner is started with no key material in its environment or arguments (test asserts this).
+- Run: `node --import ./test/ts-hooks.mjs --test test/<file>.test.ts` for the files touched, `npm run typecheck`. Full `npm test` and build once before the last commit of the task only if it is the last task of the stage (it is not; QA task runs them).
+
+## In-app checks
+One check, on the isolated test instance: open Plugin Browser, run scan on the test plugin folder, confirm a quarantined stub shows its reason and the app stays responsive. Screenshot. Skip if the UI is behind `musicStudio` and the flag cannot be enabled in the test instance; say so in the report.
+
+## Security notes
+Path sanitation by main; no user-supplied command line; the scanner runs with user rights; quarantine and cache contain no protected titles when the profile is locked.
+
+## Depends on
+DAW-E1 (3510), DAW-B1 (3220) service build.
+
+## Rules
+- Read CLAUDE.md first; docs win on conflicts. Never touch the stable 1.2.0 checkout or real user data; use `MONTAGE_USER_DATA` / `MM_DATA` under `%TEMP%`.
+- Track B: add a short "Readiness check" to the report.
+- Commit rule: when the task is done, commit your work on develop with a message in the style of git log ("1.6.8 plugins: DAW-E2 ..."), after the relevant tests pass. Never leave finished work uncommitted.

@@ -1,0 +1,34 @@
+# Task (DRAFT - Lane A refresh required)
+
+Status: draft
+Id: R-release-1.6.17
+Release: 1.6.17
+Lane: A
+Agent: runner assigns at activation
+Model: sonnet
+Size: medium
+Owns: planning/reports/R-release-1.6.17.md only; runner owns release mutation
+Must-not-touch: stable checkout/data, runner scripts, unrelated work, live queue outside activated task
+Tests: runner release-auto checks and actual release-result evidence
+Depends: prep-1.6.17 done; QA-1.6.17 Result done
+Output: actual validated commit SHA(s) or runner release-result and report
+Kind: release
+Version: 1.6.17
+
+## Goal
+Runner alone invokes release-auto.ps1 -Version 1.6.17 after gates. No agent hand push/tag/publish. Afterwards copy planning/release-result.md to this task report.
+
+## Numbered checkpoints
+1. Confirm dependency reports and exact diff/fixture hashes. Done when prerequisites are proved, absent gate evidence blocks dependent adoption and no draft counts as implemented.
+2. Execute this gate. Done when: Actual runner result records SHA/version/artifacts/publication and checks; absent result means waiting/blocked truthfully. Never use stable data for test/install.
+3. Record Agent/Result, actual outputs/findings/accepted and deferred risks/platforms/screenshots, update STATE, commit validated tracked changes with '1.6.17 Capture: R-release-1.6.17 ... (<Agent>)'. Done when no fabricated pass or unreviewed blocker remains; release done requires actual runner release-result.
+
+## Binding acceptance and execution rules
+Read docs/MAP.md and each touched module README/contract, security, timing, lifecycle and media-access contracts before code. Narrow Owns to exact symbols at activation. Audit current code/latest benchmark and journey evidence; add missing behavior only. Pure shared logic has no Node/Electron imports. Reuse Library/jobs, unified Player, operations/undo, VOR, SA4 links, shared markers/presets/colour and UX components/tokens; no competing clock/player/recorder.
+Every applicable verbatim line in source-acceptance.txt is acceptance. The 4100 core-only override and current RELEASE-MAP milestone names supersede stale numbers. Deferred ST-9/ST-10 and Capture-depth features stay out. Earlier unreleased dependencies need verified reports/contracts; this draft proves no implementation or gate approval.
+Explicit action and OS permission, unmistakable indicator and immediate Stop. No DRM bypass. Protected inputs/derivatives/rolling buffers/frames/presets/metadata/logs/backups never plaintext on disk or shared cache. Central security/project-state/media access only; unsupported safe paths refuse. S1 keyed per-profile stores, no cross-profile dedupe/equality oracle or hidden/decoy exposure; lock revokes pixels/sources; protected Library source requires per-session confirmation. Private Browsing stores no identifying history/URLs. S2 retain actual outputs plus recipe/provenance; S3 realistic large/old/incomplete/protected kill/restore fixtures. Originals and only recoverable copies preserved.
+Persisted data: formatVersion/writer app version, unknown fields retained, safe newer refusal, atomic verified writes/backup/migration/rollback. No engine/data replacement or new security policy without applicable recorded owner gate: I06/G-CAPTURE, G-DATA/G-MIGRATE/G-MEDIA/G-GPU. B with Chromium fallback never implies I06 approval. Writer/separate continuously finalized audio/recovery required regardless of backend. No libobs without owner licensing review. No new process/engine without approved gate; approved processes use PQ1 local redacted supervision. Browser sources untrusted/sandboxed/no Node/file with scoped grants; no cloud work/uploads/accounts/purchases/software installs.
+F06 protects RT audio and recording; no RT IPC/disk/locks/renderer waits. Services lazy, video-only never starts DAW; switching never interrupts work or changes project content. New UI follows ux-guidelines/shared components/tokens/gestures/undo; variant needs written reason. Quick/Standard/Pro preserves content and modified values; commands searchable, keyboard/canvas alternatives, reduced motion/pseudo-locale/logical CSS.
+User-visible feature ships current docs/help/<studio>/<feature>.md, COVERAGE entry, inspected real app-harness screenshots; newly possible journey stage ships tutorial. Serves J2/J3/J7 recording stages, universal tools preserve all journeys. Codec/encoder/build changes update CODEC-LICENSING and notices; no defaults change or legal conclusion. Windows/macOS/Linux build/test/launch and on-target evidence labelled tested/unverified; retain beta/signing labels. Linux basic_text/unavailable keyring refuses protected secrets. Critical/high platform defect blocks its artifact; shared defect blocks all.
+Tests: npm run typecheck and actual targeted files selected at checkpoint 1, including encryption/integrity/recovery/recording/parity regressions. Final implementation checkpoint runs full npm test and npm run build once; native build/tests if affected. Hardware via powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 test-native/test-rt/check ...; isolated MONTAGE_USER_DATA/MM_DATA under TEMP only. Source/contract changes regenerate npm run docs:map and check npm run docs:map:check. Never quarantine safety tests; flaky fail-then-pass goes in docs/FLAKY.md. Quote actual output, not assumed success.
+Commit rule: validated checkpoints commit on develop after relevant checks, subject '1.6.17 Capture: <Id> ... (<Agent>)'; update STATE before every commit and stop. Report Agent, journey status first, actual SHAs/output/screenshots/findings/deferred risks. No master/tags/main checkout/stable data/runner edits, no hand push/tag/publish. Runner alone releases after gates.

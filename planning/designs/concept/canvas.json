@@ -1,0 +1,872 @@
+{
+ "v": 3,
+ "attachments": {},
+ "boards": {
+  "Main.dc.html": {
+   "h": 1000,
+   "title": "Music Studio (DAW) \u2014 Mirage theme (v2)",
+   "w": 1440,
+   "x": 0,
+   "y": 0
+  },
+  "VideoEditor.dc.html": {
+   "h": 1000,
+   "title": "Video Studio \u2014 same timeline system (v2)",
+   "w": 1440,
+   "x": 1520,
+   "y": 0
+  },
+  "Home.dc.html": {
+   "h": 1000,
+   "title": "Home page",
+   "w": 1440,
+   "x": 3040,
+   "y": 0
+  },
+  "Login.dc.html": {
+   "h": 900,
+   "title": "Login / profile picker",
+   "w": 1440,
+   "x": 4560,
+   "y": 0
+  },
+  "Logo.dc.html": {
+   "h": 760,
+   "title": "Logo concepts",
+   "w": 1440,
+   "x": 6080,
+   "y": 0
+  },
+  "LogoRefined.dc.html": {
+   "h": 1240,
+   "title": "Logo concept A, refined",
+   "w": 1440,
+   "x": 6080,
+   "y": 880
+  },
+  "LogoLockup.dc.html": {
+   "h": 1100,
+   "title": "Logo: A1 + capitals wordmark",
+   "w": 1440,
+   "x": 7600,
+   "y": 0
+  },
+  "Onboarding.dc.html": {
+   "h": 1420,
+   "title": "First-run onboarding \u2192 Hub",
+   "w": 1440,
+   "x": 3040,
+   "y": 1120
+  },
+  "LogoOptical.dc.html": {
+   "h": 1060,
+   "title": "Logo: optical sizes, reflection, wordmark tuning",
+   "w": 1440,
+   "x": 7600,
+   "y": 1220
+  },
+  "HomeV2.dc.html": {
+   "h": 1040,
+   "title": "Home v2: customizable (Music producer preset)",
+   "w": 1440,
+   "x": 4560,
+   "y": 1120
+  },
+  "HomeCompact.dc.html": {
+   "h": 808,
+   "title": "Home at 1366\u00d7768, taskbar-safe",
+   "w": 1366,
+   "x": 4560,
+   "y": 2280
+  },
+  "Combined.dc.html": {
+   "h": 1000,
+   "title": "Combined Studio \u2014 music video (v2)",
+   "w": 1440,
+   "x": 0,
+   "y": 1120
+  },
+  "Documents.dc.html": {
+   "h": 900,
+   "w": 1440,
+   "title": "Documents studio",
+   "x": 0,
+   "y": 3240
+  },
+  "Browser.dc.html": {
+   "h": 900,
+   "w": 1440,
+   "title": "Browser studio (Private Browsing)",
+   "x": 1520,
+   "y": 3240
+  },
+  "Player.dc.html": {
+   "h": 900,
+   "w": 1440,
+   "title": "Player studio",
+   "x": 3040,
+   "y": 3240
+  },
+  "Live.dc.html": {
+   "h": 900,
+   "w": 1440,
+   "title": "Live studio (switcher + mixer)",
+   "x": 4560,
+   "y": 3240
+  },
+  "Image.dc.html": {
+   "h": 900,
+   "w": 1440,
+   "title": "Image studio",
+   "x": 6080,
+   "y": 3240
+  },
+  "Sheets.dc.html": {
+   "h": 900,
+   "w": 1440,
+   "title": "Sheets studio",
+   "x": 0,
+   "y": 4240
+  },
+  "Stage.dc.html": {
+   "h": 900,
+   "w": 1440,
+   "title": "Stage studio (show mode)",
+   "x": 1520,
+   "y": 4240
+  },
+  "Lighting.dc.html": {
+   "h": 900,
+   "w": 1440,
+   "title": "Lighting studio",
+   "x": 3040,
+   "y": 4240
+  },
+  "DJ.dc.html": {
+   "h": 900,
+   "w": 1440,
+   "title": "DJ studio",
+   "x": 4560,
+   "y": 4240
+  },
+  "MainV3.dc.html": {
+   "h": 1000,
+   "w": 1440,
+   "title": "Music Studio v3: shared shell + round-2 features",
+   "x": 0,
+   "y": 5240
+  },
+  "VideoEditorV3.dc.html": {
+   "h": 1000,
+   "w": 1440,
+   "title": "Video Studio v3: shared shell + round-2 features",
+   "x": 1520,
+   "y": 5240
+  },
+  "CombinedV3.dc.html": {
+   "h": 1000,
+   "w": 1440,
+   "title": "Combined Studio v3: shared shell + round-2 features",
+   "x": 3040,
+   "y": 5240
+  },
+  "HomeV3.dc.html": {
+   "h": 1040,
+   "w": 1440,
+   "title": "Home v3: shared shell + round-2 features",
+   "x": 4560,
+   "y": 5240
+  },
+  "DocumentsV2.dc.html": {
+   "h": 900,
+   "w": 1440,
+   "title": "Documents studio v2: improvements drawn in",
+   "x": 0,
+   "y": 6340
+  },
+  "BrowserV2.dc.html": {
+   "h": 900,
+   "w": 1440,
+   "title": "Browser studio v2: improvements drawn in",
+   "x": 1520,
+   "y": 6340
+  },
+  "PlayerV2.dc.html": {
+   "h": 900,
+   "w": 1440,
+   "title": "Player studio v2: improvements drawn in",
+   "x": 3040,
+   "y": 6340
+  },
+  "LiveV2.dc.html": {
+   "h": 900,
+   "w": 1440,
+   "title": "Live studio v2: improvements drawn in",
+   "x": 4560,
+   "y": 6340
+  },
+  "ImageV2.dc.html": {
+   "h": 900,
+   "w": 1440,
+   "title": "Image studio v2: improvements drawn in",
+   "x": 6080,
+   "y": 6340
+  },
+  "SheetsV2.dc.html": {
+   "h": 900,
+   "w": 1440,
+   "title": "Sheets studio v2: improvements drawn in",
+   "x": 0,
+   "y": 7340
+  },
+  "StageV2.dc.html": {
+   "h": 900,
+   "w": 1440,
+   "title": "Stage studio v2: improvements drawn in",
+   "x": 1520,
+   "y": 7340
+  },
+  "LightingV2.dc.html": {
+   "h": 900,
+   "w": 1440,
+   "title": "Lighting studio v2: improvements drawn in",
+   "x": 3040,
+   "y": 7340
+  },
+  "DJV2.dc.html": {
+   "h": 900,
+   "w": 1440,
+   "title": "DJ studio v2: improvements drawn in",
+   "x": 4560,
+   "y": 7340
+  },
+  "DocumentsV3.dc.html": {
+   "h": 900,
+   "w": 1440,
+   "title": "Documents studio v3: docked panels + round-2 features",
+   "x": 0,
+   "y": 8340
+  },
+  "BrowserV3.dc.html": {
+   "h": 900,
+   "w": 1440,
+   "title": "Browser studio v3: docked panels + round-2 features",
+   "x": 1520,
+   "y": 8340
+  },
+  "PlayerV3.dc.html": {
+   "h": 900,
+   "w": 1440,
+   "title": "Player studio v3: docked panels + round-2 features",
+   "x": 3040,
+   "y": 8340
+  },
+  "LiveV3.dc.html": {
+   "h": 900,
+   "w": 1440,
+   "title": "Live studio v3: docked panels + round-2 features",
+   "x": 4560,
+   "y": 8340
+  },
+  "ImageV3.dc.html": {
+   "h": 900,
+   "w": 1440,
+   "title": "Image studio v3: docked panels + round-2 features",
+   "x": 6080,
+   "y": 8340
+  },
+  "SheetsV3.dc.html": {
+   "h": 900,
+   "w": 1440,
+   "title": "Sheets studio v3: docked panels + round-2 features",
+   "x": 0,
+   "y": 9340
+  },
+  "StageV3.dc.html": {
+   "h": 900,
+   "w": 1440,
+   "title": "Stage studio v3: docked panels + round-2 features",
+   "x": 1520,
+   "y": 9340
+  },
+  "LightingV3.dc.html": {
+   "h": 900,
+   "w": 1440,
+   "title": "Lighting studio v3: docked panels + round-2 features",
+   "x": 3040,
+   "y": 9340
+  },
+  "DJV3.dc.html": {
+   "h": 900,
+   "w": 1440,
+   "title": "DJ studio v3: docked panels + round-2 features",
+   "x": 4560,
+   "y": 9340
+  },
+  "MainV4.dc.html": {
+   "h": 1000,
+   "w": 1440,
+   "title": "Main v4: round-4 features + studio accent glow",
+   "x": 0,
+   "y": 10340
+  },
+  "VideoEditorV4.dc.html": {
+   "h": 1000,
+   "w": 1440,
+   "title": "VideoEditor v4: round-4 features + studio accent glow",
+   "x": 1520,
+   "y": 10340
+  },
+  "CombinedV4.dc.html": {
+   "h": 1000,
+   "w": 1440,
+   "title": "Combined v4: round-4 features + studio accent glow",
+   "x": 3040,
+   "y": 10340
+  },
+  "HomeV4.dc.html": {
+   "h": 1040,
+   "w": 1440,
+   "title": "Home v4: round-4 features + studio accent glow",
+   "x": 4560,
+   "y": 10340
+  },
+  "DocumentsV4.dc.html": {
+   "h": 900,
+   "w": 1440,
+   "title": "Documents v4: round-4 features + studio accent glow",
+   "x": 6080,
+   "y": 10340
+  },
+  "BrowserV4.dc.html": {
+   "h": 900,
+   "w": 1440,
+   "title": "Browser v4: round-4 features + studio accent glow",
+   "x": 0,
+   "y": 11460
+  },
+  "PlayerV4.dc.html": {
+   "h": 900,
+   "w": 1440,
+   "title": "Player v4: round-4 features + studio accent glow",
+   "x": 1520,
+   "y": 11460
+  },
+  "LiveV4.dc.html": {
+   "h": 900,
+   "w": 1440,
+   "title": "Live v4: round-4 features + studio accent glow",
+   "x": 3040,
+   "y": 11460
+  },
+  "ImageV4.dc.html": {
+   "h": 900,
+   "w": 1440,
+   "title": "Image v4: round-4 features + studio accent glow",
+   "x": 4560,
+   "y": 11460
+  },
+  "SheetsV4.dc.html": {
+   "h": 900,
+   "w": 1440,
+   "title": "Sheets v4: round-4 features + studio accent glow",
+   "x": 6080,
+   "y": 11460
+  },
+  "StageV4.dc.html": {
+   "h": 900,
+   "w": 1440,
+   "title": "Stage v4: round-4 features + studio accent glow",
+   "x": 0,
+   "y": 12580
+  },
+  "LightingV4.dc.html": {
+   "h": 900,
+   "w": 1440,
+   "title": "Lighting v4: round-4 features + studio accent glow",
+   "x": 1520,
+   "y": 12580
+  },
+  "DJV4.dc.html": {
+   "h": 900,
+   "w": 1440,
+   "title": "DJ v4: round-4 features + studio accent glow",
+   "x": 3040,
+   "y": 12580
+  },
+  "MainV5.dc.html": {
+   "h": 1000,
+   "w": 1440,
+   "title": "Main v5: visual pass",
+   "x": 0,
+   "y": 13860
+  },
+  "VideoEditorV5.dc.html": {
+   "h": 1000,
+   "w": 1440,
+   "title": "VideoEditor v5: visual pass",
+   "x": 1520,
+   "y": 13860
+  },
+  "CombinedV5.dc.html": {
+   "h": 1000,
+   "w": 1440,
+   "title": "Combined v5: visual pass",
+   "x": 3040,
+   "y": 13860
+  },
+  "HomeV5.dc.html": {
+   "h": 1040,
+   "w": 1440,
+   "title": "Home v5: visual pass",
+   "x": 4560,
+   "y": 13860
+  },
+  "DocumentsV5.dc.html": {
+   "h": 900,
+   "w": 1440,
+   "title": "Documents v5: visual pass",
+   "x": 6080,
+   "y": 13860
+  },
+  "BrowserV5.dc.html": {
+   "h": 900,
+   "w": 1440,
+   "title": "Browser v5: visual pass",
+   "x": 0,
+   "y": 14980
+  },
+  "PlayerV5.dc.html": {
+   "h": 900,
+   "w": 1440,
+   "title": "Player v5: visual pass",
+   "x": 1520,
+   "y": 14980
+  },
+  "LiveV5.dc.html": {
+   "h": 900,
+   "w": 1440,
+   "title": "Live v5: visual pass",
+   "x": 3040,
+   "y": 14980
+  },
+  "ImageV5.dc.html": {
+   "h": 900,
+   "w": 1440,
+   "title": "Image v5: visual pass",
+   "x": 4560,
+   "y": 14980
+  },
+  "SheetsV5.dc.html": {
+   "h": 900,
+   "w": 1440,
+   "title": "Sheets v5: visual pass",
+   "x": 6080,
+   "y": 14980
+  },
+  "StageV5.dc.html": {
+   "h": 900,
+   "w": 1440,
+   "title": "Stage v5: visual pass",
+   "x": 0,
+   "y": 16100
+  },
+  "LightingV5.dc.html": {
+   "h": 900,
+   "w": 1440,
+   "title": "Lighting v5: visual pass",
+   "x": 1520,
+   "y": 16100
+  },
+  "DJV5.dc.html": {
+   "h": 900,
+   "w": 1440,
+   "title": "DJ v5: visual pass",
+   "x": 3040,
+   "y": 16100
+  },
+  "LightingV6.dc.html": {
+   "h": 900,
+   "w": 1440,
+   "title": "Lighting v6: design view (stage plot, library, programmer, automation)",
+   "x": 0,
+   "y": 17400
+  },
+  "LightingLiveV6.dc.html": {
+   "h": 1000,
+   "w": 1440,
+   "title": "Lighting v6: live view (show timeline, scene pads, masters, channels)",
+   "x": 1520,
+   "y": 17400
+  },
+  "DJV6.dc.html": {
+   "h": 1100,
+   "w": 1440,
+   "title": "DJ v6: decks, stems, pads, mixer, library",
+   "x": 3040,
+   "y": 17400
+  },
+  "MainV6.dc.html": {
+   "h": 1000,
+   "w": 1440,
+   "title": "Music v6: + Master assistant",
+   "x": 4560,
+   "y": 17400
+  },
+  "LiveV6.dc.html": {
+   "h": 1000,
+   "w": 1440,
+   "title": "Live v6: switcher with preview/program, transitions, 12 inputs, audio mixer",
+   "x": 6080,
+   "y": 17400
+  },
+  "ImageV6.dc.html": {
+   "h": 1000,
+   "w": 1440,
+   "title": "Image v6: menu, context toolbar, tool rail, rulers, doc tabs, panel dock (colour, layers, transform)",
+   "x": 0,
+   "y": 18620
+  },
+  "LiveVisualsV7.dc.html": {
+   "h": 1100,
+   "w": 1440,
+   "title": "Live v7: Visuals (VJ) tab \u2014 clip grid, decks, BPM sync, effects",
+   "x": 1520,
+   "y": 18620
+  },
+  "LightingConsoleV7.dc.html": {
+   "h": 1040,
+   "w": 1440,
+   "title": "Lighting v7: Console tab \u2014 fixture sheet, playbacks, groups/presets, command line, encoders",
+   "x": 3040,
+   "y": 18620
+  },
+  "StageShowV7.dc.html": {
+   "h": 1060,
+   "w": 1440,
+   "title": "Stage v7: Show control \u2014 GO, cue list, cue types, inspector, audio levels",
+   "x": 4560,
+   "y": 18620
+  },
+  "MusicChannelV7.dc.html": {
+   "h": 900,
+   "w": 1440,
+   "title": "Music v7: Channel view \u2014 input, plug-ins, dynamics, EQ, sends, output",
+   "x": 6080,
+   "y": 18620
+  },
+  "MediaToolsV1.dc.html": {
+   "h": 900,
+   "w": 1440,
+   "title": "Media tools v1: Convert + Trim/Split in one window",
+   "x": 0,
+   "y": 19840
+  },
+  "ModesV1.dc.html": {
+   "h": 1060,
+   "w": 1440,
+   "title": "Modes v1: full list opened from Home \u2192 All modes (Home layout unchanged)",
+   "x": 1520,
+   "y": 19840
+  },
+  "HomeV6.dc.html": {
+   "h": 1040,
+   "w": 1440,
+   "title": "Home v6: same Home as before + \"Start in a mode\" row (Documents kept)",
+   "x": 3040,
+   "y": 19840
+  },
+  "LibraryV1.dc.html": {
+   "h": 900,
+   "w": 1440,
+   "title": "Library v1",
+   "x": 0,
+   "y": 21000
+  },
+  "SettingsV1.dc.html": {
+   "h": 900,
+   "w": 1440,
+   "title": "Settings + hardware setup wizard v1",
+   "x": 1520,
+   "y": 21000
+  },
+  "ExportV1.dc.html": {
+   "h": 900,
+   "w": 1440,
+   "title": "Export + render queue v1",
+   "x": 3040,
+   "y": 21000
+  },
+  "MixerV1.dc.html": {
+   "h": 900,
+   "w": 1440,
+   "title": "Music Mix view v1",
+   "x": 4560,
+   "y": 21000
+  },
+  "PluginsV1.dc.html": {
+   "h": 900,
+   "w": 1440,
+   "title": "Plug-in manager v1",
+   "x": 6080,
+   "y": 21000
+  },
+  "NotifyHelpV1.dc.html": {
+   "h": 900,
+   "w": 1440,
+   "title": "Notification centre + Help v1",
+   "x": 0,
+   "y": 22020
+  },
+  "CompanionV1.dc.html": {
+   "h": 760,
+   "w": 1440,
+   "title": "Phone companion (plan, 1.7.x)",
+   "x": 1520,
+   "y": 22020
+  },
+  "MediaToolsV2.dc.html": {
+   "h": 900,
+   "w": 1440,
+   "title": "Media tools v2: smart split suggestions, captions/chapters files, per-part size",
+   "x": 0,
+   "y": 23100
+  },
+  "ModesV2.dc.html": {
+   "h": 1060,
+   "w": 1440,
+   "title": "Modes v2: make your own mode, mode switcher + Perform lock",
+   "x": 1520,
+   "y": 23100
+  },
+  "HomeV7.dc.html": {
+   "h": 1040,
+   "w": 1440,
+   "title": "Home v7: mode badges on projects, storage clean-up",
+   "x": 3040,
+   "y": 23100
+  },
+  "LibraryV2.dc.html": {
+   "h": 900,
+   "w": 1440,
+   "title": "Library v2: content search, duplicates, hover-scrub, map",
+   "x": 4560,
+   "y": 23100
+  },
+  "SettingsV2.dc.html": {
+   "h": 900,
+   "w": 1440,
+   "title": "Settings v2: latency test, buffer advice, device profiles",
+   "x": 6080,
+   "y": 23100
+  },
+  "ExportV2.dc.html": {
+   "h": 900,
+   "w": 1440,
+   "title": "Export v2: several formats at once + smart reframe, publish after export",
+   "x": 0,
+   "y": 24260
+  },
+  "MixerV2.dc.html": {
+   "h": 900,
+   "w": 1440,
+   "title": "Mix view v2: gain reduction, stereo width, phase per channel",
+   "x": 1520,
+   "y": 24260
+  },
+  "PluginsV2.dc.html": {
+   "h": 900,
+   "w": 1440,
+   "title": "Plug-in manager v2: chains/presets, where used, CPU",
+   "x": 3040,
+   "y": 24260
+  },
+  "NotifyHelpV2.dc.html": {
+   "h": 900,
+   "w": 1440,
+   "title": "Help v2: Show-me guided highlight",
+   "x": 4560,
+   "y": 24260
+  },
+  "CompanionV2.dc.html": {
+   "h": 760,
+   "w": 1440,
+   "title": "Companion v2: + DJ cues phone",
+   "x": 6080,
+   "y": 24260
+  },
+  "HomeMenuV1.dc.html": {
+   "h": 1068,
+   "w": 1440,
+   "title": "Menu row (File/Edit/View/\u2026) stays on every screen except login/onboarding \u2014 shown on Home",
+   "x": 0,
+   "y": 25500
+  },
+  "DialogsV1.dc.html": {
+   "h": 1000,
+   "w": 1440,
+   "title": "Dialogs, prompts, toast, splash and installer \u2014 one pattern",
+   "x": 1520,
+   "y": 25500
+  },
+  "TimelineElementsV1.dc.html": {
+   "h": 820,
+   "w": 1900,
+   "title": "Timeline elements \u2014 playhead, drag bubble, snap, loop, in/out, markers, trim, overview",
+   "x": 0,
+   "y": 26700
+  },
+  "TypographyV1.dc.html": {
+   "h": 900,
+   "w": 1440,
+   "title": "Typography \u2014 bundled fonts, sizes and wordmark",
+   "x": 2020,
+   "y": 26700
+  }
+ },
+ "createdOnFiles": {
+  "at": "2026-11-07T11:35:00Z",
+  "v": 1
+ },
+ "designSystems": [],
+ "launch": {
+  "view": "canvas"
+ },
+ "noteOrder": [
+  "t1",
+  "s1",
+  "t2"
+ ],
+ "notes": {
+  "s1": {
+   "fill": "pink",
+   "text": "Shared across every screen: workspace switcher, Mirage counter display, overview strip, colour-banded track headers, tinted clips with waveforms, section-marker ruler, playhead, Mirage logo + watermark. Concept only \u2014 DAW polish, shared timeline and app-wide design all land in 1.6.8.",
+   "w": 2000,
+   "x": 0,
+   "y": 1030
+  },
+  "t1": {
+   "kind": "title1",
+   "maxW": 2960,
+   "text": "Montage Mirage \u2014 one design language for Music and Video",
+   "w": 240,
+   "x": 0,
+   "y": -260
+  },
+  "t2": {
+   "kind": "title1",
+   "maxW": 4480,
+   "text": "Home, login and logo",
+   "w": 240,
+   "x": 3040,
+   "y": -260
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "VideoEditor.dc.html",
+  "Combined.dc.html",
+  "Home.dc.html",
+  "Login.dc.html",
+  "Logo.dc.html",
+  "LogoRefined.dc.html",
+  "LogoLockup.dc.html",
+  "Onboarding.dc.html",
+  "LogoOptical.dc.html",
+  "HomeV2.dc.html",
+  "HomeCompact.dc.html",
+  "Documents.dc.html",
+  "Browser.dc.html",
+  "Player.dc.html",
+  "Live.dc.html",
+  "Image.dc.html",
+  "Sheets.dc.html",
+  "Stage.dc.html",
+  "Lighting.dc.html",
+  "DJ.dc.html",
+  "MainV3.dc.html",
+  "VideoEditorV3.dc.html",
+  "CombinedV3.dc.html",
+  "HomeV3.dc.html",
+  "DocumentsV2.dc.html",
+  "BrowserV2.dc.html",
+  "PlayerV2.dc.html",
+  "LiveV2.dc.html",
+  "ImageV2.dc.html",
+  "SheetsV2.dc.html",
+  "StageV2.dc.html",
+  "LightingV2.dc.html",
+  "DJV2.dc.html",
+  "DocumentsV3.dc.html",
+  "BrowserV3.dc.html",
+  "PlayerV3.dc.html",
+  "LiveV3.dc.html",
+  "ImageV3.dc.html",
+  "SheetsV3.dc.html",
+  "StageV3.dc.html",
+  "LightingV3.dc.html",
+  "DJV3.dc.html",
+  "MainV4.dc.html",
+  "VideoEditorV4.dc.html",
+  "CombinedV4.dc.html",
+  "HomeV4.dc.html",
+  "DocumentsV4.dc.html",
+  "BrowserV4.dc.html",
+  "PlayerV4.dc.html",
+  "LiveV4.dc.html",
+  "ImageV4.dc.html",
+  "SheetsV4.dc.html",
+  "StageV4.dc.html",
+  "LightingV4.dc.html",
+  "DJV4.dc.html",
+  "MainV5.dc.html",
+  "VideoEditorV5.dc.html",
+  "CombinedV5.dc.html",
+  "HomeV5.dc.html",
+  "DocumentsV5.dc.html",
+  "BrowserV5.dc.html",
+  "PlayerV5.dc.html",
+  "LiveV5.dc.html",
+  "ImageV5.dc.html",
+  "SheetsV5.dc.html",
+  "StageV5.dc.html",
+  "LightingV5.dc.html",
+  "DJV5.dc.html",
+  "LightingV6.dc.html",
+  "LightingLiveV6.dc.html",
+  "DJV6.dc.html",
+  "MainV6.dc.html",
+  "LiveV6.dc.html",
+  "ImageV6.dc.html",
+  "LiveVisualsV7.dc.html",
+  "LightingConsoleV7.dc.html",
+  "StageShowV7.dc.html",
+  "MusicChannelV7.dc.html",
+  "MediaToolsV1.dc.html",
+  "ModesV1.dc.html",
+  "HomeV6.dc.html",
+  "LibraryV1.dc.html",
+  "SettingsV1.dc.html",
+  "ExportV1.dc.html",
+  "MixerV1.dc.html",
+  "PluginsV1.dc.html",
+  "NotifyHelpV1.dc.html",
+  "CompanionV1.dc.html",
+  "MediaToolsV2.dc.html",
+  "ModesV2.dc.html",
+  "HomeV7.dc.html",
+  "LibraryV2.dc.html",
+  "SettingsV2.dc.html",
+  "ExportV2.dc.html",
+  "MixerV2.dc.html",
+  "PluginsV2.dc.html",
+  "NotifyHelpV2.dc.html",
+  "CompanionV2.dc.html",
+  "HomeMenuV1.dc.html",
+  "DialogsV1.dc.html",
+  "TimelineElementsV1.dc.html",
+  "TypographyV1.dc.html"
+ ],
+ "pages": [],
+ "title": "Montage Mirage \u2014 DAW and Video Editor concept"
+}

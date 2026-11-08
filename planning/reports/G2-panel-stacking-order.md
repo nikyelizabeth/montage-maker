@@ -1,0 +1,1 @@
+See planning/REPORT.md at commit a7b738f: Result partial. Code, tests (1324, 0 failures, run twice) and commit done. The Preview-vs-export pixel comparison with photo panels is not done (see Deviations in that report).

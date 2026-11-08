@@ -1,0 +1,205 @@
+[
+  {
+    "number": 4605,
+    "id": "IMG-PQ8-refresh",
+    "source": "PQ-8 / MT-6",
+    "depends": "QA-Image-core (latest done report/publication; resolve current version at activation)",
+    "model": "sonnet"
+  },
+  {
+    "number": 4606,
+    "id": "IMG-image-readiness",
+    "source": "I04 / T03 / SA1-SA4",
+    "depends": "IMG-PQ8-refresh",
+    "model": "sonnet"
+  },
+  {
+    "number": 4607,
+    "id": "IMG-selection-geometry",
+    "source": "IS-2",
+    "depends": "IMG-image-readiness",
+    "model": "haiku"
+  },
+  {
+    "number": 4608,
+    "id": "IMG-selection-content",
+    "source": "IS-2",
+    "depends": "IMG-selection-geometry",
+    "model": "sonnet"
+  },
+  {
+    "number": 4609,
+    "id": "IMG-brush-core",
+    "source": "IS-2 / IM-7",
+    "depends": "IMG-selection-geometry",
+    "model": "sonnet"
+  },
+  {
+    "number": 4610,
+    "id": "IMG-brush-custom",
+    "source": "IM-7",
+    "depends": "IMG-brush-core",
+    "model": "sonnet"
+  },
+  {
+    "number": 4611,
+    "id": "IMG-clone-heal",
+    "source": "IS-2",
+    "depends": "IMG-brush-core",
+    "model": "sonnet"
+  },
+  {
+    "number": 4612,
+    "id": "IMG-local-retouch",
+    "source": "IS-2",
+    "depends": "IMG-brush-core",
+    "model": "sonnet"
+  },
+  {
+    "number": 4613,
+    "id": "IMG-video-retouch-offline",
+    "source": "IS-2 offline RGBA path",
+    "depends": "IMG-clone-heal, IMG-local-retouch",
+    "model": "sonnet"
+  },
+  {
+    "number": 4614,
+    "id": "IMG-liquify",
+    "source": "IM-5",
+    "depends": "IMG-brush-core",
+    "model": "sonnet"
+  },
+  {
+    "number": 4615,
+    "id": "IMG-portrait-retouch",
+    "source": "IM-5",
+    "depends": "IMG-liquify, IMG-selection-content",
+    "model": "sonnet"
+  },
+  {
+    "number": 4616,
+    "id": "IMG-perspective-warp",
+    "source": "IM-6",
+    "depends": "IMG-image-readiness",
+    "model": "sonnet"
+  },
+  {
+    "number": 4617,
+    "id": "IMG-puppet-warp",
+    "source": "IM-6",
+    "depends": "IMG-perspective-warp",
+    "model": "sonnet"
+  },
+  {
+    "number": 4618,
+    "id": "IMG-merge-panorama",
+    "source": "IM-10",
+    "depends": "IMG-image-readiness",
+    "model": "sonnet"
+  },
+  {
+    "number": 4619,
+    "id": "IMG-merge-hdr",
+    "source": "IM-10",
+    "depends": "IMG-image-readiness",
+    "model": "sonnet"
+  },
+  {
+    "number": 4620,
+    "id": "IMG-merge-focus",
+    "source": "IM-10",
+    "depends": "IMG-image-readiness",
+    "model": "sonnet"
+  },
+  {
+    "number": 4621,
+    "id": "IMG-adjustment-masks",
+    "source": "IG-1",
+    "depends": "IMG-selection-geometry, IMG-brush-core",
+    "model": "sonnet"
+  },
+  {
+    "number": 4622,
+    "id": "IMG-ai-masks",
+    "source": "IG-1",
+    "depends": "IMG-adjustment-masks, IMG-selection-content",
+    "model": "sonnet"
+  },
+  {
+    "number": 4623,
+    "id": "IMG-filters-neighbourhood",
+    "source": "G9-IMG-1",
+    "depends": "IMG-image-readiness",
+    "model": "sonnet"
+  },
+  {
+    "number": 4624,
+    "id": "IMG-filters-creative",
+    "source": "G9-IMG-1",
+    "depends": "IMG-filters-neighbourhood",
+    "model": "sonnet"
+  },
+  {
+    "number": 4625,
+    "id": "IMG-creator-typography",
+    "source": "thumbnail typography subset",
+    "depends": "IMG-image-readiness",
+    "model": "sonnet"
+  },
+  {
+    "number": 4626,
+    "id": "IMG-thumbnail-maker",
+    "source": "IM-1",
+    "depends": "IMG-creator-typography, IMG-ai-masks",
+    "model": "haiku"
+  },
+  {
+    "number": 4627,
+    "id": "IMG-social-carousel",
+    "source": "IG-7",
+    "depends": "IMG-creator-typography",
+    "model": "haiku"
+  },
+  {
+    "number": 4628,
+    "id": "IMG-project-gallery",
+    "source": "SW-8",
+    "depends": "IMG-thumbnail-maker, IMG-social-carousel",
+    "model": "haiku"
+  },
+  {
+    "number": 4629,
+    "id": "IMG-image-debt-flags",
+    "source": "MT-1 / MT-3 / D-005",
+    "depends": "IMG-video-retouch-offline, IMG-project-gallery",
+    "model": "sonnet"
+  },
+  {
+    "number": 4630,
+    "id": "IMG-image-parity-journeys",
+    "source": "I04 / T03 / QB / WJ",
+    "depends": "IMG-selection-content, IMG-brush-custom, IMG-video-retouch-offline, IMG-portrait-retouch, IMG-puppet-warp, IMG-merge-panorama, IMG-merge-hdr, IMG-merge-focus, IMG-ai-masks, IMG-filters-creative, IMG-project-gallery, IMG-image-debt-flags",
+    "model": "sonnet"
+  },
+  {
+    "number": 4638,
+    "id": "IMG-image-onboarding-help",
+    "source": "PQ-4 / HD-1..4",
+    "depends": "IMG-image-parity-journeys",
+    "model": "haiku"
+  },
+  {
+    "number": 4639,
+    "id": "IMG-image-i18n",
+    "source": "PQ-3",
+    "depends": "IMG-image-onboarding-help",
+    "model": "haiku"
+  },
+  {
+    "number": 4640,
+    "id": "IMG-image-demo",
+    "source": "PQ-7",
+    "depends": "IMG-image-onboarding-help, IMG-image-i18n",
+    "model": "haiku"
+  }
+]

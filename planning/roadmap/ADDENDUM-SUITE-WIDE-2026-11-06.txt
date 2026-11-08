@@ -1,0 +1,28 @@
+ADDENDUM: SUITE-WIDE FEATURES (owner-approved 2026-11-06 03:38 PT: "add all of them")
+ADDENDUM only; versions per RELEASE-MAP.md (resolve by milestone). Group SW. Rules: protected profiles keep histories, scans, licence records, dashboards and caches encrypted; destructive actions (cleanup, restore) always preview and confirm, never touch originals unless the user explicitly chooses; AI quick actions only through validated operations with preview + one undo; PQ rules apply.
+
+Documents core release (1.6.18) - built on PQ-2 backups and versioned formats:
+SW-1 Project time machine: visual per-project history with named checkpoints (manual + automatic at milestones such as export/publish), compare two versions side by side (timeline diff, mix diff, document diff), restore, or branch a copy; covers every studio's documents in the project.
+SW-2 Project health check: scan for missing/offline media, missing plugins/fonts/LUTs/models, unsupported formats, broken links, files outside the project folder, plaintext copies inside a protected profile, oversized caches; each issue with a one-click fix or explanation.
+
+AI foundation release (1.6.13), then every studio adds its asset types:
+SW-3 Licence and credits tracker: every asset (stock, loops, samples, fonts, LUTs, presets, AI outputs, plugins) records source, licence, attribution and allowed uses; one-click end-credits card/description text; warning before export when a licence does not allow the intended use (e.g. non-commercial asset in a monetised export).
+
+Capture engine core release (1.6.17):
+SW-7 Hardware dashboard: GPU, encoders/sessions, audio devices, MIDI gear, cameras, capture cards: detected vs tested vs recommended (hardware.ts capability register), links to the right settings, exportable for support (PQ-1 redaction).
+
+Shared compositing release (1.6.16):
+SW-10 Cross-studio markers: one marker model shared by video, music, documents, captures and streams (stable ids, colours, names, ranges); a marker made while streaming/capturing appears in the edit, the song and the linked script; marker list/search across the project.
+
+Image for creators release (1.7.3):
+SW-8 Project templates gallery across studios: "YouTube video + thumbnail + script", "Music video", "Podcast episode", "Live stream + VOD", "Beat + cover art", etc., each setting up every studio involved with licence-clean starter assets.
+
+Stabilization release (1.7.4):
+SW-4 Storage dashboard and cleanup: disk use per project and per type (proxies, render caches, backups, recordings, AI models, analysis cache), safe cleanup that never touches originals, secure deletion for encrypted caches, scheduled cleanup option.
+SW-6 Themes and accessibility looks: light/dark, custom accent colours, UI scale, high-contrast and colour-blind-safe themes (meters, waveforms, clip colours, markers included), checked in all studios.
+
+Music expansion release (1.8.5):
+SW-5 Import from other DAWs: partial import of Ableton Live .als (gzip XML: tracks, MIDI, audio clip placement, tempo, markers) and other open/documented formats; FL Studio/Logic via stems + MIDI; import report of everything not mapped; never claims full fidelity.
+
+Advanced AI release (1.8.6):
+SW-9 Natural-language quick actions: typed requests ("make a vertical version with captions", "export stems for this song", "thumbnail from frame 01:23") turned into a previewed plan of validated cross-studio operations, one undo per plan, permissions per workspace.

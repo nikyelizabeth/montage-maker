@@ -1,0 +1,5 @@
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+const b = [...document.querySelectorAll('button')].find((x) => x.innerText.trim().startsWith('Project'))
+b.click()
+await sleep(500)
+return [...document.querySelectorAll('[role=menu] *, .menu *')].filter((e) => e.children.length === 0).map((e) => e.innerText?.trim()).filter(Boolean)

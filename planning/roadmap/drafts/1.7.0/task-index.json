@@ -1,0 +1,282 @@
+[
+  {
+    "number": 4305,
+    "id": "LIVE70-PQ8-refresh",
+    "file": "4305-LIVE70-PQ8-refresh.md",
+    "scope": "PQ-8 MT-6 CL-5",
+    "depends": "QA-1.6.18"
+  },
+  {
+    "number": 4306,
+    "id": "LIVE70-contract-readiness",
+    "file": "4306-LIVE70-contract-readiness.md",
+    "scope": "LS-1 I04 I06 T03",
+    "depends": "LIVE70-PQ8-refresh"
+  },
+  {
+    "number": 4307,
+    "id": "LIVE70-scene-model",
+    "file": "4307-LIVE70-scene-model.md",
+    "scope": "LS-1 SP-2 PQ-2",
+    "depends": "LIVE70-contract-readiness; PQ-2; shared data/operation contracts 1.6.13"
+  },
+  {
+    "number": 4308,
+    "id": "LIVE70-process-lifecycle",
+    "file": "4308-LIVE70-process-lifecycle.md",
+    "scope": "LS-1 PQ-1",
+    "depends": "LIVE70-scene-model; owner-approved Live process scope; PQ-1"
+  },
+  {
+    "number": 4309,
+    "id": "LIVE70-source-discovery",
+    "file": "4309-LIVE70-source-discovery.md",
+    "scope": "LS-1",
+    "depends": "LIVE70-process-lifecycle; Capture core 1.6.17; G-CAPTURE approval"
+  },
+  {
+    "number": 4310,
+    "id": "LIVE70-capture-privacy",
+    "file": "4310-LIVE70-capture-privacy.md",
+    "scope": "LS-1 CC-6 D-005",
+    "depends": "LIVE70-source-discovery"
+  },
+  {
+    "number": 4311,
+    "id": "LIVE70-compositor-layouts",
+    "file": "4311-LIVE70-compositor-layouts.md",
+    "scope": "LS-1 I04 G9-LIVE-3",
+    "depends": "LIVE70-capture-privacy; shared compositing 1.6.16; shared colour 1.6.14"
+  },
+  {
+    "number": 4312,
+    "id": "LIVE70-image-text-sources",
+    "file": "4312-LIVE70-image-text-sources.md",
+    "scope": "LS-1 SP-2",
+    "depends": "LIVE70-compositor-layouts; E06 TextSpec evaluation; shared effects 1.6.15"
+  },
+  {
+    "number": 4313,
+    "id": "LIVE70-audio-inputs",
+    "file": "4313-LIVE70-audio-inputs.md",
+    "scope": "LS-1 MX-16",
+    "depends": "LIVE70-process-lifecycle; shared mixer/cue 1.6.11/1.6.12; Capture audio 1.6.17"
+  },
+  {
+    "number": 4314,
+    "id": "LIVE70-audio-tap",
+    "file": "4314-LIVE70-audio-tap.md",
+    "scope": "MX-16 LS-1",
+    "depends": "LIVE70-audio-inputs; approved tap protocol design"
+  },
+  {
+    "number": 4315,
+    "id": "LIVE70-program-writer",
+    "file": "4315-LIVE70-program-writer.md",
+    "scope": "LS-1 I06 CL",
+    "depends": "LIVE70-compositor-layouts; LIVE70-audio-inputs; I06 Capture writer 1.6.17; G-CAPTURE approval"
+  },
+  {
+    "number": 4316,
+    "id": "LIVE70-encrypted-library",
+    "file": "4316-LIVE70-encrypted-library.md",
+    "scope": "LS-1 S1 S2",
+    "depends": "LIVE70-program-writer; LIVE70-capture-privacy"
+  },
+  {
+    "number": 4317,
+    "id": "LIVE70-recording-recovery",
+    "file": "4317-LIVE70-recording-recovery.md",
+    "scope": "LS-1 RH-1 S3",
+    "depends": "LIVE70-encrypted-library; LIVE70-audio-tap"
+  },
+  {
+    "number": 4318,
+    "id": "LIVE70-workspace-shell",
+    "file": "4318-LIVE70-workspace-shell.md",
+    "scope": "LS-1 UX-6",
+    "depends": "LIVE70-scene-model; LIVE70-image-text-sources; LIVE70-recording-recovery; UX-2/3/7/8 foundations"
+  },
+  {
+    "number": 4319,
+    "id": "LIVE70-screen-webcam",
+    "file": "4319-LIVE70-screen-webcam.md",
+    "scope": "NF-13",
+    "depends": "LIVE70-workspace-shell; LIVE70-recording-recovery"
+  },
+  {
+    "number": 4320,
+    "id": "LIVE70-teleprompter",
+    "file": "4320-LIVE70-teleprompter.md",
+    "scope": "NF-13 CX-5",
+    "depends": "LIVE70-screen-webcam; Documents 1.6.18; G-DOCS adoption scope"
+  },
+  {
+    "number": 4321,
+    "id": "LIVE70-rehearsal",
+    "file": "4321-LIVE70-rehearsal.md",
+    "scope": "LV-13a",
+    "depends": "LIVE70-workspace-shell; LIVE70-recording-recovery"
+  },
+  {
+    "number": 4322,
+    "id": "LIVE70-source-watchdogs",
+    "file": "4322-LIVE70-source-watchdogs.md",
+    "scope": "PF2-6 core",
+    "depends": "LIVE70-recording-recovery"
+  },
+  {
+    "number": 4323,
+    "id": "LIVE70-privacy-curtain",
+    "file": "4323-LIVE70-privacy-curtain.md",
+    "scope": "LV-7",
+    "depends": "LIVE70-source-watchdogs; LIVE70-capture-privacy"
+  },
+  {
+    "number": 4324,
+    "id": "LIVE70-browser-policy",
+    "file": "4324-LIVE70-browser-policy.md",
+    "scope": "G9-LIVE-2 RH-2 RH-3",
+    "depends": "LIVE70-process-lifecycle; LIVE70-capture-privacy; RH-2 isolation foundation"
+  },
+  {
+    "number": 4325,
+    "id": "LIVE70-browser-source",
+    "file": "4325-LIVE70-browser-source.md",
+    "scope": "G9-LIVE-2",
+    "depends": "LIVE70-browser-policy; LIVE70-compositor-layouts"
+  },
+  {
+    "number": 4326,
+    "id": "LIVE70-source-filters",
+    "file": "4326-LIVE70-source-filters.md",
+    "scope": "G9-LIVE-3 I04",
+    "depends": "LIVE70-compositor-layouts; shared colour 1.6.14; effects 1.6.15; compositing 1.6.16"
+  },
+  {
+    "number": 4327,
+    "id": "LIVE70-background-model",
+    "file": "4327-LIVE70-background-model.md",
+    "scope": "LV-4",
+    "depends": "LIVE70-source-filters; AI foundation 1.6.13"
+  },
+  {
+    "number": 4328,
+    "id": "LIVE70-background-controls",
+    "file": "4328-LIVE70-background-controls.md",
+    "scope": "LV-4",
+    "depends": "LIVE70-background-model"
+  },
+  {
+    "number": 4329,
+    "id": "LIVE70-auto-framing",
+    "file": "4329-LIVE70-auto-framing.md",
+    "scope": "LV-10",
+    "depends": "LIVE70-background-model; LIVE70-source-filters"
+  },
+  {
+    "number": 4330,
+    "id": "LIVE70-scene-templates",
+    "file": "4330-LIVE70-scene-templates.md",
+    "scope": "LV-6 CX-4",
+    "depends": "LIVE70-image-text-sources; LIVE70-workspace-shell; shared brand kit/presets 1.6.15"
+  },
+  {
+    "number": 4331,
+    "id": "LIVE70-virtual-camera-adapter",
+    "file": "4331-LIVE70-virtual-camera-adapter.md",
+    "scope": "ST-7",
+    "depends": "LIVE70-privacy-curtain; LIVE70-compositor-layouts"
+  },
+  {
+    "number": 4332,
+    "id": "LIVE70-virtual-camera-safety",
+    "file": "4332-LIVE70-virtual-camera-safety.md",
+    "scope": "ST-7 LV-7",
+    "depends": "LIVE70-virtual-camera-adapter; LIVE70-capture-privacy"
+  },
+  {
+    "number": 4333,
+    "id": "LIVE70-send-to-live-video",
+    "file": "4333-LIVE70-send-to-live-video.md",
+    "scope": "CX-5 LS-1 SP-3",
+    "depends": "LIVE70-teleprompter; LIVE70-encrypted-library; Send-to 1.6.12; Documents 1.6.18"
+  },
+  {
+    "number": 4334,
+    "id": "LIVE70-resource-platform-matrix",
+    "file": "4334-LIVE70-resource-platform-matrix.md",
+    "scope": "HW-1 PQ-5 PQ-9 UX-9",
+    "depends": "LIVE70-auto-framing; LIVE70-browser-source; LIVE70-virtual-camera-safety; LIVE70-audio-tap"
+  },
+  {
+    "number": 4335,
+    "id": "LIVE70-onboarding-help",
+    "file": "4335-LIVE70-onboarding-help.md",
+    "scope": "PQ-4 HD-1 HD-3 HD-4 UX-6",
+    "depends": "LIVE70-send-to-live-video; LIVE70-scene-templates; LIVE70-rehearsal"
+  },
+  {
+    "number": 4336,
+    "id": "LIVE70-i18n-accessibility",
+    "file": "4336-LIVE70-i18n-accessibility.md",
+    "scope": "PQ-3 UX-10 UX-5",
+    "depends": "LIVE70-onboarding-help; PQ-3 and UX-2 foundations"
+  },
+  {
+    "number": 4337,
+    "id": "LIVE70-demo-tutorials",
+    "file": "4337-LIVE70-demo-tutorials.md",
+    "scope": "PQ-7 HD-2 WJ J2 J7",
+    "depends": "LIVE70-i18n-accessibility; LIVE70-screen-webcam; LIVE70-send-to-live-video"
+  },
+  {
+    "number": 4338,
+    "id": "LIVE70-benchmark",
+    "file": "4338-LIVE70-benchmark.md",
+    "scope": "QB PQ-9 UX-9",
+    "depends": "LIVE70-resource-platform-matrix; LIVE70-demo-tutorials"
+  },
+  {
+    "number": 4339,
+    "id": "LIVE70-debt-flags",
+    "file": "4339-LIVE70-debt-flags.md",
+    "scope": "MT-1 MT-2 MT-3 MT-4 D-005",
+    "depends": "LIVE70-benchmark"
+  },
+  {
+    "number": 4340,
+    "id": "LIVE70-journey-integration",
+    "file": "4340-LIVE70-journey-integration.md",
+    "scope": "T03 RH-1 S1 S2 S3",
+    "depends": "LIVE70-debt-flags; LIVE70-demo-tutorials; LIVE70-virtual-camera-safety"
+  },
+  {
+    "number": 4345,
+    "id": "REVIEW-1.7.0",
+    "file": "4345-REVIEW-1.7.0.md",
+    "scope": "release gate",
+    "depends": "LIVE70-PQ8-refresh; LIVE70-contract-readiness; LIVE70-scene-model; LIVE70-process-lifecycle; LIVE70-source-discovery; LIVE70-capture-privacy; LIVE70-compositor-layouts; LIVE70-image-text-sources; LIVE70-audio-inputs; LIVE70-audio-tap; LIVE70-program-writer; LIVE70-encrypted-library; LIVE70-recording-recovery; LIVE70-workspace-shell; LIVE70-screen-webcam; LIVE70-teleprompter; LIVE70-rehearsal; LIVE70-source-watchdogs; LIVE70-privacy-curtain; LIVE70-browser-policy; LIVE70-browser-source; LIVE70-source-filters; LIVE70-background-model; LIVE70-background-controls; LIVE70-auto-framing; LIVE70-scene-templates; LIVE70-virtual-camera-adapter; LIVE70-virtual-camera-safety; LIVE70-send-to-live-video; LIVE70-resource-platform-matrix; LIVE70-onboarding-help; LIVE70-i18n-accessibility; LIVE70-demo-tutorials; LIVE70-benchmark; LIVE70-debt-flags; LIVE70-journey-integration"
+  },
+  {
+    "number": 4347,
+    "id": "QA-1.7.0",
+    "file": "4347-QA-1.7.0.md",
+    "scope": "release gate",
+    "depends": "REVIEW-1.7.0; LIVE70-journey-integration; LIVE70-benchmark"
+  },
+  {
+    "number": 4348,
+    "id": "prep-1.7.0",
+    "file": "4348-prep-1.7.0.md",
+    "scope": "release gate",
+    "depends": "QA-1.7.0 Result: done; no unresolved critical/high"
+  },
+  {
+    "number": 4349,
+    "id": "R-release-1.7.0",
+    "file": "4349-R-release-1.7.0.md",
+    "scope": "release gate",
+    "depends": "prep-1.7.0; latest QA-1.7.0 Result: done; no unresolved critical/high"
+  }
+]

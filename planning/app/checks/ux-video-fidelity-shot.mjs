@@ -1,0 +1,43 @@
+// UX-fidelity-video-evidence: Video Studio Advanced shots (Mirage 1440x900, Light, High contrast, 1366x768, 150%) from the demo fixture.
+// Run: powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-video-fidelity-shot.mjs   (after npm run build)
+import { spawnSync } from 'node:child_process'
+import { existsSync, mkdirSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { startFresh, shotsDir, wait } from './lib/fresh.mjs'
+
+const log = (name, pass, detail) => console.log(pass ? 'PASS' : 'FAIL', name, detail === undefined ? '' : JSON.stringify(detail))
+const root = path.join(tmpdir(), `mm-video-fid-${Date.now()}`)
+const gen = spawnSync('npm run fixture:demo -- --kind video --out "' + root + '"', { shell: true, cwd: process.cwd(), encoding: 'utf8', maxBuffer: 1 << 24 })
+if (gen.status !== 0) { console.log('FAIL fixture:demo', gen.stderr); process.exit(1) }
+const dir = path.join(process.cwd(), 'planning', 'reports', 'fidelity')
+mkdirSync(dir, { recursive: true })
+const size = process.argv.includes('--small') ? '1366x768' : '1440x900'
+const app = await startFresh({ port: 9396, data: path.join(root, 'profile'), env: { MM_TEST_WINDOW_SIZE: size } })
+try {
+  await wait(1500)
+  const proj = path.join(root, 'projects', 'Demo Video.montage.json')
+  await app.open(proj)
+  await wait(2500)
+  await app.ev(`[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Advanced')?.click(); await new Promise((r) => setTimeout(r, 2500)); return 1`)
+  // Mixer drawer (UX-video-mixer-drawer): open it like the board, report its strips from the real DOM.
+  await app.ev(`const t = document.querySelector('.mixer-drawer-toggle'); if (t && t.getAttribute('aria-expanded') !== 'true') t.click(); await new Promise((r) => setTimeout(r, 800)); return 1`)
+  log('mixer-drawer', true, await app.ev(`return { strips: [...document.querySelectorAll('.mixer-drawer-strip .mixer-drawer-name')].map((n) => n.textContent), meters: document.querySelectorAll('.mixer-drawer .mixer-meter').length, bar: document.querySelector('.mixer-drawer-bar')?.textContent }`))
+  log('metrics', true, await app.ev(`return { w: innerWidth, h: innerHeight, sw: document.documentElement.scrollWidth, tl: !!document.querySelector('.tl-toolbar'), canv: document.querySelectorAll('canvas').length }`))
+  // Library pool: grid columns (distinct cell lefts) and widths, from the real DOM.
+  log('library-grid', true, await app.ev(`const g = document.querySelector('.region.left .vgrid'); const cells = [...document.querySelectorAll('.region.left .vcell')].map((c) => { const r = c.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.width)] }); return { gridW: g?.clientWidth, cells: cells.slice(0, 4) }`))
+  const shot = async (name) => { const f = path.join(dir, name); await app.shot(f); log('shot ' + name, existsSync(f)) }
+  const tag = size === '1366x768' ? 'small' : 'mirage'
+  await shot(tag === 'mirage' ? 'video-advanced-app.png' : 'video-advanced-1366x768.png')
+  if (tag === 'mirage') {
+    await app.ev(`document.documentElement.dataset.theme = 'light'; return true`); await wait(600)
+    await shot('video-advanced-light.png')
+    await app.ev(`document.documentElement.dataset.theme = 'dark'; document.documentElement.dataset.contrast = 'high'; return true`); await wait(600)
+    await shot('video-advanced-hc.png')
+  } else {
+    await app.ev(`document.documentElement.style.zoom = '1.5'; return true`); await wait(800)
+    await shot('video-advanced-150.png')
+  }
+} catch (e) { console.log('FAIL', String(e?.stack ?? e)) }
+await app.stop()
+process.exit(0)

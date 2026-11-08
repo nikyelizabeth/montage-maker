@@ -1,0 +1,1315 @@
+﻿SOURCE ACCEPTANCE SNAPSHOT - 2026-11-07 - Agent: codex
+Full source text retained below. Apply current Capture depth milestone override; historical assignments do not expand scope. All applicable cross-cutting acceptance binds all tasks. Refresh at activation. Future/deferred items remain unscheduled. Overview contains routing.
+SOURCE: planning/roadmap/ADDENDUM-CAPTURE-2026-11-04.txt
+SHA256: 64F525CD8FAE7A888635D65EF3A1C22947DCA3BE5D5805DC3DE9BB269185B22D
+OWNER ADDENDUM - UNIVERSAL CAPTURE & CROP SYSTEM (received 2026-11-04 16:57 PT)
+The owner's full text is authoritative; planner summary + mapping below (planner 17:05 PT). Feature group CC-1..CC-10.
+Core principle: capture what you see, crop/extract precisely, save securely, use it in the project, all in Mirage. One shared capability (Browser, Player, Live Capture, Video Studio, Library), not separate tools. No fake controls, no unsupported capture claims, untested hardware/platforms never reported as verified. Do not interrupt DAW work; no routine approval gates; Haiku by default, Sonnet for security-sensitive, native capture, architecture and release-gating QA.
+
+AUDIT (what exists, 2026-11-04):
+- Non-destructive video clip crop in Video Studio with crop keyframes, Preview/Export matched (src/shared/montage/kfVisual.ts, panelCrop.ts, Framing.tsx, ClipInspector.tsx, graphs.ts). REUSE for "Apply crop to clip".
+- Thumbnail crop maths + dialog (src/shared/thumbCrop.ts, ThumbnailDialog.tsx); composition still capture for thumbnails (src/renderer/src/preview/capture.ts, protected-aware).
+- Media Player: frame number / timecode readout (frameTimecode, frameIndex), frame-by-frame where supported (MP-3, 1.6.4), "Capture frame" (C) that keeps the shown frame for a Library thumbnail (MP-2) - not a file export, not decoder-accurate, not source resolution.
+- FFmpeg frame tools: src/main/frameStrip.ts, src/main/index/clipImage.ts (thumbnail strips / clip images).
+- Browser: extract media mode (src/main/extract.ts), getDisplayMedia from web pages refused (browser.ts setDisplayMediaRequestHandler). No viewport/region/full-page screenshot yet.
+- Live capture LC-1..6 planned in 1.6.11 (capture modes, recorder + NVENC/CPU encoder, Jobs/resilience/segmenting, chat crop, destinations incl. encrypted, QA vs DRM/permissions).
+- Job queue, scheduler, protected/private render dirs, encrypted Library, decoy/hidden profiles exist and must be reused.
+MISSING: shared crop editor (presets, pixel coords, zoom/pan, guides, undo, save as new asset, preserve original); decoder-accurate Save Frame / frame range export at source resolution (PNG/JPEG/WebP), VFR rules; screenshots (display, window, region, Browser viewport/selection/full page/element); region recording of monitor/window/browser/livestream with audio source selection; smart helpers; capture metadata; privacy indicators/stop; DPI/multi-monitor handling; capture QA suite.
+
+RELEASE MAPPING (1.6.4 is shipped: not reopened; 1.6.5-1.6.9 are DAW: untouched):
+- 1.6.11 Live capture (expanded, may split per roadmap rules if too large; later unpublished numbers may shift, published numbers never change):
+  CC-1 capture architecture ADR (Sonnet): Electron desktopCapturer vs FFmpeg ddagrab/gdigrab vs native; per-source behaviour (monitor region fixed in physical pixels; window source tracks the window, resize/minimize/close -> pause + notice, never silently record the wrong area); DPI 100/125/150/200%, multi-monitor coordinate model; system audio (Windows WASAPI loopback), mic, browser audio; DRM/protected-content limits stated honestly; IPC/permission review; macOS/Linux marked untested.
+  CC-2 shared Crop editor component + crop model (Haiku UI, pure model tested): freeform, handles, presets 16:9 9:16 1:1 4:3 21:9, custom W/H/ratio, pixel coords, zoom/pan/fit, grid/guides, magnifier, undo/redo, reset; Save as new asset / Crop & export / Apply to clip (reuses Video Studio crop) / Preserve original; never overwrites sources.
+  CC-3 decoder-accurate frame extraction (Sonnet if it touches protected media paths, else Haiku): Save Current Frame / Crop Current Frame / range or sequence from Player and recordings, at source resolution via FFmpeg accurate seek (no full decode), timestamp-based VFR rule documented, PNG/JPEG/WebP, orientation/aspect kept, to Library folder or project; Player "Capture frame" upgraded, thumbnail use kept.
+  CC-4 screenshots: display, window, manual region (overlay with move/resize/cancel, pixel size, magnifier), repeat-last-region, clipboard copy, PNG/JPEG/WebP, to Library/project.
+  CC-5 region recording (merged with LC-1..3, Sonnet): monitor/window/region/browser/livestream (e.g. Twitch player with or without chat), adjust region before recording, start/pause/resume/stop where supported, resolution/fps/quality/encoder/format, hardware encode when reliable, audio sources (system, browser, mic, supported combinations), cursor on/off where supported, duration/size readout, unmistakable recording indicator + immediate Stop, crash/interrupt recovery, display disconnect/permission revocation/source closure handling; isolated from the DAW real-time thread.
+  CC-6 privacy/security (Sonnet): explicit user action + OS permission only; nothing silent; protected profile content never exposed via captures, thumbnails, OS previews (content protection on windows showing protected media), temp files, logs, crash reports; protected captures only to private storage; no cross-profile/hidden/decoy leakage; metadata (source dims, capture time, frame timestamps, crop) without unnecessary URLs/history (no URL stored from Private Browsing windows).
+- 1.6.15 (Browser/Connect): CC-7 Browser capture: visible viewport, drawn selection (scroll, zoom, devicePixelRatio, page scale, detached windows, multi-monitor), full scrollable page when feasible (CDP captureBeyondViewport; document limits: fixed headers, lazy content), element/image capture via DOM bounds, suggested boundaries for video players/images with manual fallback, send to Library/Video Studio, clipboard. Private Browsing windows: allowed only by explicit action; nothing written to history.
+- 1.6.17 (Advanced timeline): CC-8 timeline-based frame extraction and crop workflows (extract frame at playhead, crop from timeline, captured frame as project thumbnail, captures into media bins/collections).
+- 1.6.23 (Export/delivery): CC-9 extended formats (e.g. TIFF/AVIF/HEIC if licensable, 10-bit PNG), batch frame export, crop presets library, remembered regions per app/workspace, letterbox detection.
+- 1.6.25: CC-10 capture QA suite: the owner's 10 acceptance tests (website selection -> PNG -> encrypted Library -> reopen; browser video region record -> play -> exact frame -> crop -> save; frame at known timecode vs decoded reference; video crop Preview vs Export compare (ARCH-3 parity suite); system audio + mic where supported; multi-monitor + DPI; permissions/indicator/Stop; protected leakage across locked/hidden/decoy; cancel/failure/interrupt/restart recovery; regression of Browser/Player/Studio/DAW/rendering) + performance measurements (long recordings, 4K, memory bounded). Hardware/platform results only as actually tested.
+Smart features (section 6) are optional and come after dependable manual tools; each must be reliable or stays out.
+
+SOURCE: planning/roadmap/ADDENDUM-CAPTURE-PLUS-2026-11-06.txt
+SHA256: 1DE10A82402E455777661586C14842F3161E98E1C9F99C64C543C2C1A088D700
+ADDENDUM: CAPTURE IMPROVEMENTS (owner-approved 2026-11-06 03:19 PT: "add them")
+ADDENDUM only; versions per planning/roadmap/RELEASE-MAP.md (resolve by milestone name). Group CP. All Capture & Crop rules (CC-6 privacy/security, explicit user action + OS permission, recording indicator + immediate Stop, no DRM/protected-content bypass, protected captures only to private encrypted storage, no fake controls, untested platforms labelled) apply to every item. PQ rules apply.
+
+Capture engine release (likely split under the normal rule):
+CP-2 Separate audio tracks: system, mic and browser/app audio recorded as separate synchronized tracks (plus an optional mixed track); opens in Video and Music Studio with tracks intact.
+CP-3 Mark moments + save last N seconds: marker hotkey during any capture (named/coloured markers saved with the recording); "save last 30 s" (configurable) clip from a rolling encrypted-at-rest buffer without stopping the capture; RAM/disk budget shown.
+CP-4 Scrolling capture of any window: auto-scroll + stitch for windows that support programmatic scrolling, manual-scroll assisted stitching otherwise; seam checks; limits documented.
+CP-5 Quick GIF / short clip: draw a region, record up to N seconds, export GIF/WebP/MP4 with size/fps presets; copy to clipboard or send to Library.
+CP-6 Capture history: searchable list of all captures (metadata, OCR text via ST-10, markers), quick re-crop/re-export/Send to; per profile, encrypted in protected profiles; retention setting.
+CP-8 Live mic cleanup: noise suppression and auto-level on the mic while recording using the shared channel-strip processors (MX-6); original dry track kept when chosen.
+CP-9 Capture profiles: saved setups (Tutorial, Gameplay, Stream archive, Meeting, custom) for sources, quality/encoder, audio tracks, cursor, hotkeys, destination.
+CP-10 Delayed, interval and time-lapse capture: screenshot after 3/5/10 s, every N seconds/minutes, and time-lapse recording with chosen speed.
+CP-11 Gameplay mode: high-fps low-overhead capture of full-screen/borderless games through the OS desktop-duplication/graphics-capture APIs only (no process injection/hooking, so anti-cheat safe); encoder session budget respected; overlay-free.
+CP-13 Designer tools: on-screen colour picker (copies hex/RGB/HSL, saves to palettes/brand kit) and on-screen ruler/measure tool.
+
+Shared effects and motion library release:
+CP-1 Auto-zoom tutorial recording: records click/keystroke/cursor metadata with the capture; generates editable zoom/pan keyframes toward activity with smooth cursor motion and easing (graph editor), adjustable intensity, per-segment off switch; Preview/Export parity.
+
+Motion tracking + privacy redaction release:
+CP-7 Auto-redact sensitive info in captures: detect emails, password fields, card-like numbers, faces, notifications/toasts; propose blurs for review before saving (never silent); uses NF-5 detection; detections stay local.
+
+Export release:
+CP-12 Auto-chapters from recordings: chapters from window/app switches, markers and long pauses (feeds SF-6 auto-chapters and CX-2 publishing).
+
+SOURCE: planning/roadmap/ADDENDUM-CONNECTED-SUITE-2026-11-06.txt
+SHA256: 096BF7F8E837394E9F2426FFE61024CF2373F7DA548E4AFF2E2B9BAE1079AC72
+ADDENDUM: CONNECTED SUITE (owner-approved 2026-11-06 02:36 PT: "add all")
+ADDENDUM only; versions per planning/roadmap/RELEASE-MAP.md (resolve by milestone name). Groups CX (combined suite) and ST (per studio). Shared rules: local-first; protected profiles: indexes, presets, calendars and settings exports encrypted, nothing indexed outside the profile store; logins/tokens only in the OS keyring, never in logs or projects; third-party APIs used with the user's own account and their terms recorded; stock media keeps its licence/attribution with each item; PQ rules apply.
+
+COMBINED SUITE
+CX-1 Search everything (AI foundation release): one search over clips, songs, documents, lyrics, markers, images, comments and presets across all studios (built on the shared analysis cache + document index); results grouped by studio, open in place.
+CX-2 Direct publishing (Export release): upload to YouTube, TikTok, Instagram and podcast hosts where official APIs allow, using DC-5 titles/descriptions/chapters; preview of what is sent; scheduled publish; nothing uploaded without explicit confirmation; protected projects require an extra confirmation.
+CX-3 Stock media library (Connect: Chrome + watch folders release): search free-licence stock video/photos/music through providers' official APIs (user API keys where required), download into the Library with licence and attribution saved per item.
+CX-4 Unified preset browser (Shared effects release): one browser for presets of every studio (effects, mixer/vocal chains, brushes, titles, colour/LUTs, templates) with tags, favourites, search and preview; later studios register their preset types.
+CX-5 "Send to" between studios (Mastering + music+video release, then each new studio adds its targets): right-click send a song to Video, a clip's audio to Music, an image to Live, a script to the teleprompter, etc., through the document/link model (live link vs copy shown).
+CX-6 Settings export/import (Project management release): one file with settings, shortcuts, presets, brand kit and workspace layouts; encrypted when it contains protected data; import previews conflicts.
+CX-7 Content calendar (Project management release): plan uploads and streams by date, linked to projects, scheduled publishing (CX-2) and scheduled streams (SF-28).
+CX-8 Performance modes (AI foundation release, with hardware-adaptive work): "Laptop/battery" and "Low-end PC" modes that lower preview quality, background analysis and AI work automatically; manual override; shown in the status bar.
+
+PER STUDIO
+ST-1 Video: split-screen and picture-in-picture templates (Shared compositing release).
+ST-2 Video: burned-in styled subtitles for social exports (Captions release).
+ST-3 Video: one-click freeze frame, reverse and boomerang (Advanced timeline part 1 release, with speed ramps).
+ST-4 Music: Ableton Link tempo/phase sync (open-source Link SDK; licence checked; release "Plugins pro", queue 3587).
+ST-5 Music: transpose and key change for whole songs or sections (MIDI transposition + optional pitch-shift for audio) (Mastering + music+video release).
+ST-6 Music: MIDI clock and MTC send/receive sync with external gear (release "Plugins pro", queue 3587b).
+ST-7 Live: virtual camera output so a Live Studio scene can be used as a webcam in other apps (1.7.0; platform virtual-camera mechanisms, signed driver questions listed for the owner if a driver is needed).
+ST-8 Live: stream health panel (bitrate, dropped/skipped frames, encoder/CPU/GPU load, network warnings) (1.7.1).
+ST-9 Capture: screenshot annotation (arrows, boxes, text, blur, step numbers) (Capture engine release).
+ST-10 Capture: local OCR text recognition from screenshots and video frames (Capture engine release, model via the AI foundation).
+ST-11 Image: quick-edit mode (crop, adjust, filter, export) for users who do not need layers (1.8.0).
+ST-12 Documents: read-aloud with local text-to-speech for timing scripts (AI foundation release, with dictation).
+
+SOURCE: planning/roadmap/ADDENDUM-CREATOR-JOURNEYS-2026-11-06.txt
+SHA256: 866E9F2D1178E0389F86B2E9F60C80CE4C656B24CB855DF2B0F9420C01AD6CA9
+ADDENDUM - CREATOR JOURNEYS AS THE PRIMARY PROGRESS MEASURE (owner 2026-11-06 04:53 PT). Group WJ. Versions per RELEASE-MAP.md.
+Principle: progress is measured by complete creator workflows finished smoothly - no crashes, no data loss, no awkward workarounds, no confusing UI - not by feature counts, line counts or number of studios. Feature lists remain for coverage/preservation, but journey status is reported first.
+
+WJ-1 Journeys (docs/journeys/*.md, each with stages, fixture media, pass criteria, and the release where each stage becomes possible):
+ J1 Musician: new song -> record instruments and vocals -> mix and master -> import camera footage -> sync and edit the music video -> cover artwork -> vertical promo clips -> export, archive, reopen.
+ J2 YouTuber/streamer: plan in Documents -> record screen+camera+mic -> edit with captions -> thumbnail -> stream live with scenes -> post-stream highlights -> vertical clips -> publish exports.
+ J3 Podcaster: script/outline -> multi-mic recording -> audio cleanup and levels -> chapters/transcript -> video podcast edit -> audiograms/clips -> loudness-compliant export.
+ J4 Filmmaker: ingest and organise footage -> sync dual-system audio -> multicam/timeline edit -> colour -> sound mix -> titles/captions -> deliverables with QC -> archive.
+ J5 Photographer/designer: import and cull -> RAW develop/retouch -> layered design -> brand-kit variants -> batch export with metadata privacy.
+ J6 Writer/screenwriter: script -> table read (AI voices) -> storyboard/animatic in Video -> versions -> PDF/print export.
+ J7 Educator: lesson document -> screen recording with annotations -> edit with captions -> quiz/handout export -> live class with recording.
+WJ-2 Automated journey runs: each journey is an end-to-end scripted run through the app-check harness with real save/close/reopen between stages and at the end, measuring per stage: pass/fail, time, crashes, data loss (hash checks), workarounds (logged with reason), UX checklist violations (UX-5), performance budgets. Stages not yet possible are recorded as "not yet available (release X)".
+WJ-3 Release gates: every QA gate runs all journey stages that are currently possible; a stage that passed before and now fails blocks the release (regression). A release that makes a new stage possible must make that stage pass.
+WJ-4 Reporting: progress updates and docs/HEALTH.md show journey status first (stages passing / possible / total per journey), then features. Studio "9/10" claims need both QB benchmarks and smooth journeys that use that studio.
+WJ-5 Planning: each PLAN prefers tasks that complete or smooth a journey stage (gaps from journey runs and QB benchmarks are first-class evidence); new features must state which journey stage they serve or why none.
+Musician journey (J1) timeline: stages 1-3 at 1.6.9 (basic) / 1.6.12 (mastering); 4 and 8 available now; 5 at 1.6.12 (music+video Combined); 6 at 1.7.2 (Image core); 7 at 1.8.4 (linked variations; basic vertical export earlier); full journey smooth target 1.8.5.
+
+SOURCE: planning/roadmap/ADDENDUM-HARDWARE-ADAPTIVE-2026-11-04.txt
+SHA256: 9C78926D4F55AF251CEB281244F5A9C73C24783426373681AE473BB535FE9B58
+OWNER-APPROVED 2026-11-04 17:47 PT ("all approved").
+OWNER ADDENDUM - HARDWARE ACCESSIBILITY & ADAPTIVE PERFORMANCE (2026-11-04 17:33 PT). Principle: design once for broad compatibility, then scale upward. Advanced hardware is an advantage, never an entry requirement for core features; correctness, security and reliable recording are never traded for benchmark numbers.
+EXISTS (reuse): src/main/hardware.ts (GPU, HW encoders/decoders, format tests), src/shared/perf.ts PerfMode auto/balanced/max/custom + PerformanceSettings, preview quality Full/Half/Quarter/Auto (drops a step on dropped frames), panel/extract proxies, scheduler.ts budgets (threads, memory, encoder sessions), benchmark.ts/performance.ts, lazy audio service (never started for video-only), local AI runtime (ortRuntime).
+INCORPORATED INTO (no new tasks, notes appended):
+- SA3 resource tiers: hardware classes (basic / midrange / high-end, defined by measurement, not promises), workflow-aware priorities (1 RT audio, 2 live output/recording, 3 interaction, 4 interactive preview, 5 background export/convert, 6 optional AI), engine lifecycle (lazy start, idle shutdown, no idle GPU contexts), shared decode/cache rules where security allows (never across profiles), memory/VRAM budgets scaled to the machine, thermal/battery awareness.
+- SA1 registry: every op declares cost class, a reduced-quality/resolution preview variant where valid, and a CPU path or explicit fallback; playback may skip ops marked expensive (user setting), export always full quality.
+- GPU prototype: criteria include an integrated-GPU machine and a no-GPU machine; GPU path must never be required.
+- 1.6.6-1.6.8 DAW: buffer-size presets, CPU meter, track freeze/bounce for weak CPUs, instrument/sample libraries optional downloads.
+- 1.6.12 AI: on-demand model downloads with size shown, CPU fallback or clear "needs GPU" notice + alternative; nothing downloaded at install.
+- 1.6.25 performance: hardware-matrix benchmarks (startup time, idle RAM/CPU, interaction latency, preview fps, export throughput, VRAM, image-edit latency, audio xruns, dropped live frames, thermal throttling, disk/cache, large Libraries) on low/mid/high machines; tested vs estimated clearly separated; regression thresholds in CI where measurable.
+- 1.9.x commercial: installer size budget, optional components (Connect, AI models, instrument libraries), delta updates, published minimum/recommended specs from measurements.
+- 1.7.x Live / 1.8.x Image: tiered features (camera count, resolutions, tile sizes) with automatic limits and clear messages; offline fallbacks where real-time is impossible.
+
+SOURCE: planning/roadmap/ADDENDUM-HELP-AND-CODECS-2026-11-06.txt
+SHA256: 0292F9EDDC4B279D650F0620F2843BE3B0A0BFC7670CF448CAD965B791C52489
+ADDENDUM - USER HELP AND CODEC LICENSING (owner 2026-11-06 05:08 PT: "add 2 and 3"). Groups HD and CL. Versions per RELEASE-MAP.md.
+
+HD USER HELP AND DOCUMENTATION
+HD-1 Help is part of done: every user-visible feature task ships its help page (what it does, how to use it, shortcuts, limits, troubleshooting) in docs/help/<studio>/<feature>.md, written from the real behaviour after tests pass; changed features update their page. Screenshots from the app-check harness, never mock-ups.
+HD-2 Journey tutorials: each creator journey stage (docs/journeys) that becomes possible gets a step-by-step tutorial in docs/help/tutorials/, using the journey fixtures; updated when the stage changes.
+HD-3 In-app help: an offline help viewer opened from the Help menu, F1 and the contextual "?" buttons/tooltips (UX-1 tooltip rule links to the page); searchable through command search (UX-4); works in protected profiles without network. Foundation in 1.6.12 with onboarding.
+HD-4 Quality: plain language, Quick/Standard/Pro notes where controls differ (UX-3), translatable (PQ-3 strings rules), checked in QA: every new/changed feature has a current page, links work, screenshots match the release; a docs coverage report lists features without help.
+HD-5 Style guide docs/help/STYLE.md; help never documents competitors' products or copies their manuals.
+
+CL CODEC LICENSING
+Finding (2026-11-06 audit): the bundled FFmpeg (ffmpeg-static 6.1.1, gyan.dev build) is a GPL-3.0 build (--enable-gpl --enable-version3) including libx264 and libx265; the app uses libx264 (12 references), libx265 (5), the native AAC encoder (31), plus hardware encoders (NVENC/QSV/AMF), VP9, AV1, Opus, FLAC, ProRes. src/shared/notices.ts already lists FFmpeg as GPL-3.0-or-later run as a separate program with a source link. Two separate questions: copyright licence (GPL obligations for distributing the FFmpeg binary) and patents (H.264, HEVC, AAC patent pools apply to encoders/decoders regardless of the software licence).
+CL-1 Licensing review (docs, now): docs/CODEC-LICENSING.md - inventory of every codec/container the app encodes or decodes and through which path (FFmpeg software, GPU hardware, OS encoders such as Media Foundation/VideoToolbox), copyright licence per component, patent-pool exposure per codec, current GPL compliance (licence text shipped, corresponding source offer for the exact build, separate-process use), interaction with the JUCE EULA source-disclosure clause, and options with trade-offs. Mark "needs legal review" items; agents give no legal conclusions.
+CL-2 Options to evaluate (no switch without owner decision): (a) own reproducible LGPL FFmpeg build in CI without x264/x265 (EN-10), H.264/HEVC through GPU or OS encoders, which normally carry the platform's licence; (b) keep a GPL build as a separate program with full GPL compliance; (c) royalty-free defaults where quality and compatibility allow (AV1, VP9, Opus, FLAC; MP3 patents expired) while keeping H.264/AAC MP4 available for compatibility. Measure quality/speed/compatibility of each option with the QB benchmarks before recommending.
+CL-3 Defaults: no change to export defaults now; recommendation recorded with evidence; owner decides before any paid release (free vs paid distribution changes the exposure).
+CL-4 Gate: the first commercial PLAN (1.9.1) includes a codec licence gate: decision recorded and legal review done before paid distribution. Capture/Live (1.6.17, 1.7.0) prefer GPU/OS encoders with software fallback, consistent with CL-2.
+CL-5 Keep current: any new codec, encoder library or FFmpeg build change updates docs/CODEC-LICENSING.md and notices in the same task.
+
+SOURCE: planning/roadmap/ADDENDUM-MAINTAINABILITY-2026-11-06.txt
+SHA256: 53015D4A80CCAF97FC6BC724E9F9993EF46DEE9ADA871BF98975160403E09150
+ADDENDUM - LONG-TERM MAINTAINABILITY (owner approved 2026-11-06 04:45 PT, with ChatGPT refinements)
+Standing engineering rules (MT-1..10), plus DR/IR/ME reliability requirements and five health indicators (HI).
+These are ongoing PROCESS requirements, not new feature releases. Fold them into existing architecture, boundary, dependency-hygiene, QA, stabilization and release tasks. Automate where practical. Keep checks proportional to risk (targeted checks for trivial changes; full checks at release gates). Do not interrupt Music Studio or other active work. Never weaken security, encryption, protected-profile isolation, recording reliability or migration safeguards. Do not add speculative frameworks to satisfy these rules. After this, the governance system stops expanding unless a specific failure reveals a gap.
+
+MT-1 Technical-debt budget: ~15-20% of normal capacity for refactoring, cleanup, dependency maintenance, test reliability and debt reduction. A flexible planning target, not a quota. docs/DEBT.md register: module, severity, impact, intended resolution, target release.
+MT-2 Code-health metrics: complexity, duplication, coupling, dependency cycles, coverage, module size, boundary violations. Record baselines; CI blocks NEW serious regressions (ratchet) rather than failing on historical debt or arbitrary size limits. Trends recorded per release.
+MT-3 Feature-flag lifecycle: every temporary flag / legacy implementation has an owner, purpose and retirement criteria (docs/FLAGS.md). Remove the old path once the replacement passed its gates and compatibility requirements. Never remove a fallback still needed for safe project recovery.
+MT-4 Flaky tests: investigate immediately, track in docs/FLAKY.md, repair promptly (target: within one release). NEVER quarantine security, data-integrity, encryption, project-recovery or recording-safety tests to make QA pass.
+MT-5 AI-agent coding rules: bounded focused changes; explicit acceptance criteria; relevant tests; module-contract compliance; a clear why/what explanation; no unrelated refactoring; independent review for significant risk; agents must quote real test output, never claim success without it.
+MT-6 Dependency maintenance: extends PQ-8/EN-10. Supported-version policy for Electron, Node, JUCE, FFmpeg, inference runtimes, native libraries; planned major upgrades before end of support; critical security updates expedited (may ride any release) with compatibility testing.
+MT-7 Recurring stabilization: roughly every 8-10 releases, adjusted to real regression rates. Existing: 1.7.4, 1.8.15, 1.9.0. Between them, light health-review tasks ride inside 1.6.16 and 1.8.4 (no extra release unless the review finds it necessary).
+MT-8 Architecture-health reviews: at each stabilization/health review: boundaries, complexity trends, performance budgets, major debt, migration progress. Recommend changes only with evidence and measurable benefit (ARCHITECTURE GOVERNANCE rule).
+MT-9 Human-maintainable environment: complete setup, build, debug, test, release and recovery guides; reproducible dev environment where practical (pinned toolchain, one-command setup/verify scripts); module docs sufficient for an experienced developer unfamiliar with Mirage to work without Claude or Codex.
+MT-10 Support and compatibility policy: docs/SUPPORT-POLICY.md with supported OS versions, CPU architectures, GPU capability tiers, plugin formats, project-format versions, migration paths, compatibility windows; deprecations announced before removal.
+
+DR Disaster recovery (extends RH-1): drills restore databases, encrypted projects/Libraries, media assets, portable packages, plugin state and previous app versions in isolation; include interrupted migrations, corruption detection, missing assets and post-crash restore. A backup-creation test never substitutes for a successful restore.
+IR Release incident response: docs/INCIDENT-RUNBOOK.md: stop distribution (pull/flag the update channel), identify affected versions, preserve diagnostics, test a compatible rollback build, recover user work, notify testers, record root cause and the prevention. Never downgrade project data unsafely (RH-1 downgrade policy).
+ME Maintainability effectiveness: where feasible track time to diagnose failures, regressions caused by unrelated changes, upgrade difficulty, time for bounded changes, test reliability and CI duration, migration success rate, build reproducibility/onboarding success.
+
+HI Five health indicators, reviewed at every stabilization/health review, trends kept in docs/HEALTH.md across versions:
+ 1 Reliability - crashes, recording failures, regressions, recovery success
+ 2 Performance - startup, memory, render speed, audio dropouts (PQ-9 budgets)
+ 3 Maintainability - boundary violations, open debt, change difficulty
+ 4 Test health - critical-workflow coverage, flaky tests, real-device validation
+ 5 Operational independence - can a human build, debug, recover and release Mirage?
+
+Status (2026-11-06):
+- Already in place / planned: MT-6 partly (PQ-8 patch refresh + audit, EN-10); DR partly (RH-1 restore + crash drills, 3423); MT-7 partly (1.7.4, 1.8.15, 1.9.0 stabilizations); MT-8 (governance rule); MT-5 partly (handoff rules, review gates, BEFORE CHANGING CODE); MT-2 partly (EN boundary checks planned); MT-10 partly (PQ-5 Linux/Mac, PL-3 project format).
+- Small immediate additions: 3412o governance docs (DEBT, FLAGS, FLAKY, SUPPORT-POLICY, INCIDENT-RUNBOOK, HEALTH, AI rules in CLAUDE.md/AGENTS.md); 3412p human developer guide; 3424 (1.6.7) code-health baseline + ratchet and flaky-test tracking.
+- Later milestones: debt tasks in every PLAN (from 1.6.8 planning onward); flag registry enforced from 1.6.13 when architecture flags appear; health reviews 1.6.16, 1.7.4, 1.8.4, 1.8.15, 1.9.0; reproducible dev container/VM by 1.7.4; DR extension to encrypted Libraries/plugin state with those features; ME metrics from 1.7.4.
+
+SOURCE: planning/roadmap/ADDENDUM-PLATFORM-QUALITY-2026-11-05.txt
+SHA256: E61778FA89A4ABFDA2471C61DB009F78671414BF53E46C1197B36C4546A5DC31
+ADDENDUM: PLATFORM QUALITY (owner-approved 2026-11-05 22:12 PT)
+Items approved by the owner: crash reporting/diagnostics, project file versioning + backups, localization readiness, onboarding/help, macOS/Linux shipped sooner (from 1.6.8).
+This is an ADDENDUM: it adds work to existing releases and never removes or renumbers approved work, published versions or held tasks.
+Group id: PQ. Task files for PQ work in a release use numbers ...80-...89 of that release's range and do NOT count toward the planner's "> ~10 tasks, split the release" limit.
+
+PQ-1 CRASH REPORTING AND DIAGNOSTICS (release 1.6.7)
+- Capture crashes locally for the main process, renderers and mm-audio-service (Electron crashReporter with uploadToServer false; native minidump/crash handler for the audio service; uncaught JS errors and unhandled rejections logged).
+- Rotating local logs with size caps; log levels; no media content, file contents, project text, stream keys, API keys or tokens in logs (redaction tests).
+- Protected (encrypted) profiles: logs/crash data for that profile are encrypted or contain no identifying paths/names; Private Browsing writes nothing that identifies visited pages or media.
+- "Report a problem" (Help menu): builds a diagnostics bundle (app/OS/GPU/audio-device versions, recent logs, crash dumps, hardware.ts capability register) into a .zip the user saves and reviews; shows exactly what is inside before saving. Nothing is uploaded automatically. No server, no telemetry, no analytics; a send endpoint is a later owner decision (listed in 1.9, never bought).
+- After a crash, next launch shows a calm notice: what happened, recovery status of projects/recordings, "Save diagnostics report".
+- Acceptance: forced crash in each process produces a local report; redaction tests pass; protected-profile test proves no plaintext names/paths; no network traffic from this feature (test).
+
+PQ-2 PROJECT FILE VERSIONING AND BACKUPS (release 1.6.7; must be complete before 1.6.9 Combined projects)
+- Every persisted document (project, profile settings, library index, music/DAW data, journals) carries a formatVersion and the app version that wrote it.
+- Opening a file written by a NEWER format: never modify it; offer read-only open where safe, otherwise a clear message naming the needed version. Never silently drop unknown fields (preserve them on save where the format allows, tested).
+- Before every migration: automatic backup of the original, migration is atomic (write temp, verify, swap), failure leaves the original untouched.
+- Rolling automatic project backups: on save/autosave interval, keep the last N (default 10, setting) plus daily snapshots for 7 days, size-capped, inside the profile; protected profiles keep backups encrypted with the profile key; Private Browsing keeps none.
+- "Restore from backup..." UI listing backups with time and size; restoring creates a new copy and never overwrites without confirmation.
+- Downgrade path: document what an older app version does with a newer file; test that 1.6.6 files open in 1.6.7 and that a 1.6.7 file opened by a simulated older reader is refused safely.
+- Acceptance: migration crash-boundary tests, newer-version refusal test, backup rotation/encryption tests, restore test, no plaintext backup of protected content (scan).
+
+PQ-3 LOCALIZATION READINESS (foundation 1.6.7, progressive every release, complete 1.6.25)
+- Add one i18n layer for the renderer and main-process user messages (pick a small, licence-compatible library or a minimal in-house one; record the choice in an ADR). English catalogue is the source.
+- ICU-style plurals/placeholders, locale-aware number/date/duration/file-size formatting, no string concatenation for sentences.
+- Lint/check that fails on NEW hard-coded user-facing strings in changed files; existing strings are extracted progressively: each release's PLAN adds a task to extract the strings of the areas that release touches.
+- Pseudo-locale (longer text + accented characters) build for layout testing; UI must not clip or overlap in pseudo-locale (in-app check).
+- Layout ready for right-to-left later (logical CSS properties in new code); no translations are produced or bought now. 1.6.25 completes extraction of all remaining strings. Translation services are listed for the owner in 1.9, never bought.
+
+PQ-4 ONBOARDING AND IN-APP HELP (foundation 1.6.9, each studio adds its part, audit in 1.6.25)
+- First-run welcome: choose what you want to make (Video, Music, Combined, Documents, Capture...), maps to the workspace presets; skippable; never shown again unless asked (Help > Welcome).
+- Sample projects created from licence-clean, generated or owner-supplied assets only (no third-party media without a recorded licence), one per main workflow, opened as copies.
+- Contextual help: F1/"?" opens a local help panel for the focused workspace/panel; help pages are local Markdown in the app (work offline), searchable, through the PQ-3 i18n layer.
+- "What's new" after an update (from release notes), dismissible.
+- Every later release PLAN (1.6.10 onward, 1.7.x, 1.8.x) adds a task for its own onboarding steps, sample project if relevant, and help pages.
+- 1.6.25: novice-user audit (scripted first-hour journeys per workspace) and help coverage check for every visible feature.
+
+PQ-5 macOS AND LINUX: SHIP SOONER (owner 2026-11-05 22:15 PT: "ship linux mac sooner"; supersedes the earlier Windows-only-until-1.9 wording)
+- 1.6.7: GitHub Actions CI (new .github/workflows) builds the app + native audio service and runs unit/native tests on windows-latest, ubuntu-latest and macos-latest; portability fixes. Only free minutes: if the repo is private and macOS minutes would exceed the free allowance, keep Linux on and log macOS CI as "needs owner" (never buy minutes).
+- 1.6.8: Linux published with every release from 1.6.8: AppImage (auto-update via electron-updater latest-linux.yml) + .deb, x64 (arm64 if CI allows). Labelled "Linux (beta)" until a real Linux machine/VM in-app run passes the QA journeys; then "Linux". Audio via JUCE ALSA/JACK (PipeWire through its ALSA/JACK layers).
+- 1.6.8: macOS published as an UNSIGNED download (universal or arm64 + x64 .dmg/.zip) labelled "macOS (unsigned beta)", with clear instructions for opening an unsigned app; no auto-update on macOS (Squirrel.Mac requires signing) - instead an in-app "new version available" notice with a download link. Hardened-runtime/entitlement config prepared so signing is a config change later.
+- Owner purchase (listed now, never bought by Claude/Codex): Apple Developer Program (about US$99/year) for signing + notarization; once the owner provides the certificate as CI secrets, macOS becomes signed, notarized and auto-updating.
+- Publishing: release-auto.ps1 keeps publishing Windows; a CI workflow triggered by the published GitHub release builds Linux/macOS and uploads their artifacts + update yml to that same release. If CI is unavailable, Linux may be built via WSL on the owner PC by a script (no edits to watcher/release-auto scripts).
+- SECURITY (blocker): on Linux, Electron safeStorage may fall back to the insecure "basic_text" backend when no keyring (libsecret/kwallet) exists. If safeStorage.getSelectedStorageBackend() is basic_text or encryption is unavailable, protected profiles, saved passwords and API keys must be refused with a clear explanation, never stored weakly. macOS uses Keychain. Tests required.
+- QA per platform: Windows remains fully gated. Linux/macOS: CI tests + launch smoke (xvfb on Linux) are required for their artifacts; a critical/high data-loss or security bug on a platform blocks that platform's upload (and Windows too if the bug is shared code). Results labelled tested vs unverified.
+- 1.6.25: hardware/platform matrix covers all three platforms. 1.9: decision on dropping the "beta" labels; signing status reviewed.
+
+Rules unchanged: no telemetry/analytics without a separate owner decision; protected media never touches disk unencrypted; Private Browsing wording; QA gates; never publish with critical/high data-loss or security bugs.
+
+SOURCE: planning/roadmap/ADDENDUM-QUALITY-BENCHMARKS-2026-11-06.txt
+SHA256: F59D87A12A8222DA7F7FA87F571EE82F045C3B6B7FA9F1D7107DA22D17DAC3CB
+ADDENDUM - REAL-WORLD QUALITY BENCHMARKS (owner 2026-11-06 04:51 PT). Group QB. Versions per RELEASE-MAP.md. Purpose: replace declared scores with evidence. A studio is only called 9/10 when its benchmark results support it.
+
+QB-1 Benchmark spec (docs/benchmarks/REAL-WORLD.md, docs task now): per studio, 4-8 standard real-world tasks with fixed licence-free fixture media (generated or CC0, stored in the repo or fetched by script with hashes), the reference application(s), the steps, and objective metrics.
+  Music vs Reaper (free evaluation) and Ableton Live (trial, only when the run is scheduled): record multitrack, MIDI edit + instruments, mix with plugins, master + export. Video vs DaVinci Resolve (free): 3-5 min edit, colour, titles, export. Capture and Live vs OBS: 1 h 1080p60/1440p recording, 2 h stream simulation, scene switching. Image vs Affinity (free) and Krita/GIMP: retouch, layered composite, batch export. Documents vs LibreOffice Writer: script with timecode links, long document, PDF export.
+QB-2 Metrics (measured, not judged): task completed yes/no; steps and time for a scripted run; output quality (VMAF/SSIM/PSNR vs source, LUFS/true-peak accuracy, audio null/diff tests, colour Delta E, text/layout fidelity); responsiveness (input-to-feedback latency, scrub/playback fps, open/save times); stability (crashes, dropped frames, audio xruns, recording loss in soak); resources (CPU/GPU/RAM); workaround count (any step needing a non-obvious detour, an external tool or a manual fix is logged with a reason).
+QB-3 Running the references: drive reference apps by their documented automation where it exists (Reaper ReaScript, obs-websocket, ffmpeg-based measurements, command-line exports); where only a GUI exists, use documented reference behaviour/outputs and mark the comparison "partial". Same fixture, same PC, same settings as far as possible; record versions.
+QB-4 Results: docs/benchmarks/real-world/<studio>-<version>.md + json; trends in docs/HEALTH.md. Each gap (lost task, worse metric, workaround) becomes a candidate task in the next PLAN of that studio's area with the evidence attached. A QA gate fails only on a REGRESSION vs the previous benchmark of the same studio (ratchet); gaps vs references are tracked, not blocking.
+QB-5 Score honesty: per-studio scores in reports cite the latest benchmark; agent-run results are labelled as such. From 1.9.x add sessions with real testers (task completion and workarounds) before any public quality claim.
+QB-6 Legal: results stay internal; check each reference app's licence/EULA before publishing any comparison; never copy reference UI, assets, presets or documentation; trial software only within its terms; no accounts or purchases by agents (owner list).
+Schedule: Music first run 1.6.9 (first complete song workflow), full 1.6.12; Capture 1.6.17; Documents 1.6.18; Live 1.7.0 and 1.8.6; Image 1.7.2 and 1.8.12; Video 1.8.1 and 1.8.13; whole suite in each health review and 1.9.0.
+
+SOURCE: planning/roadmap/ADDENDUM-RELEASE-HYGIENE-2026-11-06.txt
+SHA256: 70196706EC8572DA8595CB8DD9966FE623B4EAEDAA4A44E051F16B722C9602F5
+ADDENDUM: RELEASE HYGIENE (owner-approved 2026-11-06 02:38 PT: "yes")
+Standing rules for EVERY release from 1.6.7 (PQ-8, PQ-9) plus 1.9 items (PQ-10..12). Versions per RELEASE-MAP.md.
+
+PQ-8 Dependency hygiene (every release): the FIRST implementation task of each release refreshes dependencies within their current major versions (Electron security patch line, Chromium via Electron, ffmpeg-static/FFmpeg, sharp/libvips, JUCE patch, npm deps), records what changed, runs the full suites; major upgrades get their own planned task. QA runs a vulnerability scan (npm audit --omit=dev + a check of Electron/FFmpeg/libvips/JUCE versions against their published security advisories) and blocks the release on any unaddressed critical/high issue reachable in the shipped app (dev-only or unreachable findings are recorded with the reason). Never auto-upgrade across majors inside QA.
+PQ-9 Performance budgets (every release): a committed budget file (docs/benchmarks/budgets.json) defines limits on a reference mid-range PC profile and a low-end profile: cold start, warm start, idle RAM, idle CPU, project open time for fixture projects, preview fps for the fixture timelines, audio xruns in the 10-minute soak, export throughput, installer size. QA measures and compares; a regression beyond the tolerance (default 10%) is a release blocker unless the release notes and report justify it and a follow-up task is queued. First budgets set from measurements in 1.6.7 (task 3422), never invented.
+1.9 (commercial readiness):
+PQ-10 Security review before 1.0: dedicated review + adversarial testing of the extension API, plugin host (VST3/OpenFX), encrypted profiles and key handling, logins/tokens (publishing, stock, streaming), network features (guests, Link, network rendering, cloud backup), update channel and installer; findings fixed or accepted by the owner before 1.0.
+PQ-11 User manual and simple website: online guide generated from the in-app help pages, download page with platform builds, release notes, privacy policy; hosting choice and any cost listed for the owner (never bought).
+PQ-12 Repository backup: periodic second copy of the repo (git bundle) to a location the owner chooses, with a restore test; documented in the runbook.
+
+SOURCE: planning/roadmap/ADDENDUM-REVIEW-HARDENING-2026-11-06.txt
+SHA256: C16970A50D2E9138895DEC4B653CFCC0BDC4F5BB47BFA168ECEA0B3A7B52837A
+ADDENDUM: REVIEW HARDENING (owner 2026-11-06 04:00 PT, from an external plan review; owner asked for all four points)
+Group RH. Applies to every release from 1.6.7. Nothing removed.
+
+RH-1 RECOVERABILITY (major updates must be recoverable)
+- Restore drills: every QA gate restores a project from a rolling backup and from a pre-migration backup, re-runs the migration, reopens it in every workspace it uses (video, music, documents, image, live scenes), and compares content hashes with the fixture. Fixture projects cover multi-workspace/Combined content and protected profiles.
+- Downgrade policy (documented in docs/DOWNGRADE.md, enforced by tests): a file written by a newer format is never modified by an older app (read-only open where safe, otherwise a clear refusal naming the needed version); every migration keeps the pre-migration copy for at least 30 days (encrypted in protected profiles); the app can "Save a copy for the previous version" when the newer format allows it; the installer/updater keeps the previous release available so a user can roll back; a last-known-good release can be pinned.
+- Crash-recovery exercises: a fault-injection harness kills the process (and simulates power loss by dropping unflushed writes) at random points during save, autosave, migration, recording, render, backup rotation and (later) sync; after each kill the app must reopen without data loss beyond the documented autosave window and without corrupt files. Runs a fixed seed set in every QA and a longer randomized run in stabilization releases.
+- Sync (web edition later): operation log with idempotent, versioned operations, conflict tests, and the same kill tests across client and server.
+
+RH-2 PLUGIN ISOLATION AS SECURITY ENGINEERING
+- Threat model document (docs/security/plugin-threat-model.md): plugins, OpenFX, extensions and browser sources are untrusted code; assets they could reach (files, network, keys, protected media, other profiles, the host process).
+- Plugin host containment per platform, as strong as plugin compatibility allows: Windows restricted token + low integrity or AppContainer where plugins tolerate it, Job Object limits (no child processes by default, memory caps), no inherited handles; macOS sandbox profile + hardened runtime; Linux namespaces/seccomp (bubblewrap-style) where available.
+- Brokered access: the host process gets only audio/MIDI/parameter buffers and the plugin's own state; file access only through a broker to the plugin's data/preset folders and folders the user explicitly grants (e.g. sample libraries); no access to Mirage profiles, keys or project folders.
+- Network off by default; per-plugin allow (e.g. for licence activation) with a clear prompt; remembered per plugin, revocable.
+- Trust levels per plugin: Sandboxed (default), Trusted (user-elevated after a warning, for plugins that break under the sandbox), Blocked; vendor/signature info shown where available; quarantine on crash or policy violation.
+- Protected projects: plugins only ever see the audio buffers they process (inherent to plugins); a project setting can restrict protected projects to Sandboxed or built-in processors only.
+- Compatibility matrix of popular free/commercial plugins under each trust level, recorded honestly. Same boundary for OpenFX hosts, extensions and browser sources.
+
+RH-3 CLOUD ENCRYPTION MODEL (resolved early, before any web work)
+Precise modes, named in the UI exactly like this (never call a mode "end-to-end" if a server can decrypt):
+- E2E storage (default for protected content): server stores ciphertext only; all processing happens on the user's devices (desktop app or desktop-as-companion; in-browser processing where feasible).
+- Authorized cloud processing (opt-in per job): the client grants a short-lived per-job key to an isolated render worker (attested confidential-computing enclave such as AWS Nitro Enclaves where feasible); the worker decrypts only that job's inputs in memory, re-encrypts outputs to the user's key, destroys the key and keeps an audit record; protected profiles require an explicit per-job confirmation and can disable this entirely.
+- Standard cloud (non-protected projects only, opt-in): provider-managed encryption at rest; labelled "not end-to-end".
+An ADR (queue 3412i, now) records the model, key hierarchy, threat model, what each mode can and cannot do (render, AI, search, collaboration), and cost implications; the 1.9 web ADR must build on it.
+
+RH-4 RECONCILIATION OF EARLIER COMMITMENTS
+- 16K/32K offline pipeline (owner-approved 32K/out-of-core addenda 2026-11-04): now SCHEDULED as milestone "Extreme resolution (16K/32K offline)" after "Export and publishing": tiled render-plan execution, out-of-core tile caches, streaming writers, image-sequence/intermediate delivery, preflight of RAM/VRAM/disk, proxies for editing; starts with a feasibility/go-no-go step on measured hardware results; never "real-time 32K". The owner's message of 2026-11-06 04:00 asking to preserve it is recorded as the approval to schedule it.
+- Immersive audio (owner-approved 2026-11-04 17:47): surround foundations stay in the music core (layout registry exists in src/shared/music/channelLayout.ts; VST3 bus negotiation in 1.6.10; surround panner/monitoring/downmix in 1.6.12); the dedicated release is now SCHEDULED as milestone "Immersive audio" right after "Music expansion": object authoring + 3D object panner, binaural headphone monitoring (licence-checked HRTF), ADM BWF import/export, speaker calibration tools; Dolby Atmos only with a licence.
+- A reconciliation audit (queue 3412j) checks every approved addendum and inventory row against RELEASE-MAP and the PLAN files and reports anything not scheduled.
+
+SOURCE: planning/roadmap/ADDENDUM-SUITE-PRINCIPLES-2026-11-06.txt
+SHA256: 18A944472C7E5193841EF9F844DF468E03CB09469253051A371F5493D2C14F35
+ADDENDUM: SUITE PRINCIPLES FROM REVIEW (owner 2026-11-06 04:03 PT)
+Group SP. Three suite-wide principles with concrete deliverables. Versions per RELEASE-MAP.md (resolve by milestone). Nothing removed.
+
+SP-1 LARGE-SCALE ASSET INTELLIGENCE
+- Exact duplicates (content hash) and near-duplicates (perceptual hashes for images/video keyframes, audio fingerprints for audio), with keep/merge/link actions that never delete without confirmation. [AI foundation]
+- Grouping: shoots/sessions by capture time, device, location (only if present and allowed), folder and project; burst/sequence grouping; scene groups from shot detection. [AI foundation]
+- Alternate takes: recognise takes of the same line/shot/musical part (audio fingerprint + transcript/script alignment + framing similarity), shown as take stacks usable in Video and Music. [Captions/text-based editing]
+- Metadata retention: camera/EXIF/XMP/IPTC, timecode, reel/clip names, colour metadata, lens data and audio BWF/iXML preserved through import, copy, proxy and project export (privacy stripping only on share/export where chosen, IG-6). [AI foundation, then each studio]
+- Scale targets measured in the hardware matrix: Library and search stay responsive with 100,000+ assets (incremental background indexing, virtualised views, query budget e.g. <200 ms for common searches on the reference PC); recorded in budgets.json (PQ-9). [AI foundation; regression in every stabilization release]
+
+SP-2 CONSISTENT ADVANCED EDITING ACROSS WORKSPACES
+- A cross-workspace concept model spec (docs/spec/concept-model.md, before the shared foundations are planned): one definition and one UI component family each for layers/tracks, keyframes and automation (shared ARCH-2 automation model), effect stacks, presets (CX-4), masks, blend modes, history/undo (operation registry), snapshots/versions (SW-1), markers (SW-10), selection and the Inspector; shared terminology glossary and consistent shortcuts.
+- Rule: Video, Image, Live and Music features reuse these components; a studio-specific variant needs a written reason in its task.
+- QA consistency checklist in every release touching these concepts (same names, same gestures, same panels, same undo behaviour).
+
+SP-3 NONDESTRUCTIVE BY DEFAULT
+- Sources are never modified. Edits are operations, adjustments, masks or parameters; renders are derived assets.
+- Derived-asset recipes: every AI enhancement, retouch, render-in-place, freeze/bounce and cross-studio result stores its recipe (source ids + hashes, operation/model name and version, parameters, seed, licence) so it can be compared with the source, reverted, relinked, refrozen or recreated later.
+- Universal actions where meaningful in every studio: Compare (A/B with source), Revert to source, Relink, Freeze/Unfreeze, Recreate from recipe; stale-result detection when a source or model version changes.
+- Storage visibility: derived assets and caches shown in the storage dashboard (SW-4); cleanup never removes the only copy of a source.
+
+SOURCE: planning/roadmap/ADDENDUM-UX-SYSTEM-2026-11-06.txt
+SHA256: 074DED6720B81E972273EE8DFC452197FB40CC9FFAA57011ED9CBB308ED3A723
+ADDENDUM - UNIFIED UX DESIGN SYSTEM (owner 2026-11-06 04:49 PT). Group UX. Versions per RELEASE-MAP.md (resolve by milestone). Builds on SP-2 (concept model), the design-token/tooltip/inspector directives and SF-7; nothing removed, no second implementation.
+Goal: learn Mirage's interface once, then recognise the same patterns in every studio. Must be in place BEFORE the remaining studio cores (Capture, Documents, Live, Image) and the timeline rebuild are planned.
+
+UX-1 Interaction guidelines (docs/spec/ux-guidelines.md, now, docs only): one rule set for selection (click, Shift range, Ctrl/Cmd toggle, marquee, select-all, selection feedback), drag-and-drop (previews, drop targets, copy vs move modifiers, cancel with Esc, cross-studio drops), undo/redo and History naming, timelines (shared zoom/scroll/snap/playhead/marker/trim gestures for Video, Music, Live, Capture), properties/Inspector (categories, search, pin, reset, mixed values), keyboard shortcuts (one command registry, suite-wide keys mean the same everywhere, studio keys only where needed, no conflicts), tooltips (name + shortcut + one-line purpose), panels and docking, workspaces/layouts, dialogs, notifications, empty/loading/error states, context menus, terminology glossary, accessibility (focus, screen-reader labels, contrast, reduced motion). Each rule: the pattern, an example, and how QA checks it.
+UX-2 Component and token library: shared React components and design tokens for every pattern above (buttons, fields, sliders/knobs, lists, trees, timeline primitives, inspector rows, panels, menus, dialogs, toasts); a living catalogue page in a dev build; a check that flags NEW hard-coded colours/sizes and NEW one-off duplicates of shared components in changed files (ratchet, like PQ-3 strings). [1.6.12]
+UX-3 Progressive complexity: three levels per studio and per panel - Quick (guided, essential controls, templates), Standard (default), Pro (every control, custom layouts, scripting/macros where present). Switchable per studio and per profile, never hides data (a Pro setting made elsewhere stays visible as "modified" in Quick), never changes project content, and features are reachable by search in every level. Ties into onboarding. [foundation 1.6.12; each studio core defines its split]
+UX-4 Command search everywhere: every command reachable from one searchable palette with its shortcut shown (reuses search-everything/command registry). [1.6.13 with search everything]
+UX-5 Enforcement: every release touching UI runs the UX consistency checklist (from UX-1) in QA; studio-specific variants need a written reason in the task (SP-2 rule). Full suite consistency audit in 1.9.0 and in each health review (MT-7).
+UX-6 Studio cores (1.6.17 Capture, 1.6.18 Documents, 1.7.0 Live, 1.7.2 Image, 1.8.0 timeline) and Music releases from 1.6.12 use UX-1/UX-2 components; Music UI built before 1.6.12 is migrated to them in 1.6.12 (bounded tasks, preserve behaviour).
+
+UX additions (owner 2026-11-06 05:11 PT: "yes")
+UX-7 Suite navigation: extend the Video/Music/Combined workspace model (ADDENDUM-WORKSPACES) to all seven studios: one studio switcher, a project navigator showing what each studio holds in the project, cross-studio links ("open this song's video", "open the script for this scene") and suite-wide search; switching stays immediate and nondestructive. Designed in docs/spec/ux-guidelines.md now; built before Capture core (1.6.17).
+UX-8 Activity centre: one panel for all background work (renders/exports, AI jobs, indexing, recordings, uploads/streams, plugin scans, migrations, backups) on the existing job queue: progress, pause/resume/cancel, priority, history with results and errors, notifications that respect privacy rules. [1.6.12]
+UX-9 Responsiveness at scale: interaction budgets added to PQ-9 budgets.json (input-to-feedback latency, scroll/zoom fps) for large fixtures: 2,000-clip timeline, 200-track mixer, 100,000-asset Library, 200-layer 100 MP image, 500-page document; virtualisation/progressive rendering rules in the guidelines; QA fails on regression. [rules now; budgets 1.6.12; each studio core adds its fixture]
+UX-10 Accessibility beyond labels: real screen-reader testing (NVDA/Narrator on Windows, VoiceOver on macOS, Orca on Linux where feasible) in each studio core's QA; canvas views (timeline, piano roll, waveforms, mixer meters, image canvas) get full keyboard editing plus accessible list/table alternatives. [each studio core; Music in 1.6.12]
+UX-11 Right-to-left interface: full UI mirroring for Arabic/Hebrew (panels, icons with direction, timelines keep time direction per guidelines). [1.8.11 localization; guidelines rule now]
+UX-12 Visual identity: icon set, type scale, spacing, motion/animation rules (respecting reduced motion) and studio accent colours so seven studios read as one product; documented with the component catalogue. [1.6.12 with UX-2]
+
+SOURCE: planning/roadmap/ADDENDUM-WORKSPACES-2026-11-04.txt
+SHA256: E2C4F98B3DD390FB85FCAD847AD43FDEB28EC4F1FBC40FA69BF6534659CDBE80
+Owner addendum 2026-11-04 03:50 PT: ONE PROJECT, MULTIPLE CREATIVE WORKSPACES, NO LOSS OF WORK.
+1. Always-accessible Video / Music / Combined workspace switching via context-aware navigation, uncluttered.
+2. Switching is immediate and nondestructive: no creating, converting, duplicating, closing or reopening a project.
+3. A Video project can gain full DAW functionality later; a Music project can gain full video editing later; both can switch into Combined.
+4. Switching back to Video-only or Music-only views never deletes, discards or silently alters the other workspace's content.
+5. Preserve every track, MIDI sequence, instrument, plugin state, automation lane, video clip, panel, effect and project setting across switches.
+6. Independent saved layouts for Video, Music and Combined (detached windows, multi-monitor, panel sizes, Inspector states).
+7. One coherent project save system: autosave, recovery, version migrations, undo/redo rules, compatibility with existing Montage Maker projects.
+8. Independent video and music timelines; synchronized transport, tempo maps, sample/frame conversion and clear sync behaviour in Combined.
+9. Library, Media Player, Browser, Documents and utilities usable without a project open.
+10. Safe lifecycle rules when switching while recording or rendering: never interrupt or discard recordings, corrupt plugin state or disrupt exports.
+11. Missing side opens an appropriate empty state allowing content to be added without a new project.
+12. Video/Music/Combined are workspace presets or content descriptions, not permanent limitations; any project-type field is derived automatically and safely from content, never used to block workflows.
+13. Integrate into the current 1.6.2 Home, navigation, Properties, docking, workspace and project-model tasks; reuse completed work.
+Preserve every prior requirement, feature, security guarantee and roadmap task. Fully automated; no approval gates or check-ins.
+
+SOURCE: planning/roadmap/DECISIONS-2026-11-04.txt
+SHA256: 565AED8A09ABDA9542C5FB68EE8C08951B699E5D8D3FE365E17FBD5A82A18BF4
+I approve the revised Montage Maker roadmap, with the following decisions and conditions:
+
+**1. Revised release order — APPROVED.**
+
+Approve the proposed order, including Q2 moving to 1.6.3, W1 moving to 1.6.13, and the E1/Q4 release splits, provided the feature-preservation inventory confirms that no functionality, acceptance criteria, or previously approved work has been lost.
+
+Prioritize UI/UX improvements, core editing functionality, Documents, livestream capture, AI Enhance, Connect, and the other planned systems according to the revised roadmap.
+
+**2. Release automation**
+
+Continue implementing tasks, running tests, performing QA, and preparing releases automatically.
+
+However, ask for my approval before publishing or installing each new stable release. You do not need my approval between ordinary implementation tasks.
+
+Do not publish releases with unresolved critical or high-severity data-loss, security, or rendering bugs.
+
+**3. Version numbering — APPROVED.**
+
+Retire the unpublished 1.6.31–1.6.39 numbering and replace it with the clearer revised sequential release schedule.
+
+Do not change previously published version numbers or break updater compatibility.
+
+**4. Release splitting — APPROVED.**
+
+Split major releases when necessary rather than forcing too many features into one release.
+
+I prefer smaller, thoroughly tested releases over large releases containing incomplete functionality.
+
+You may introduce additional releases if a feature requires substantial development or QA. Preserve all planned functionality.
+
+**5. Montage Maker Connect**
+
+Make Connect an optional component available through the main Montage Maker installer, rather than requiring a completely separate installer initially.
+
+Users should be able to enable or disable Explorer integration.
+
+The Chrome extension should be a separate optional installation.
+
+Connect must support secure authentication to encrypted profiles and destinations including individual Libraries, nested folders, and projects.
+
+**6. Local AI integration**
+
+Yes, move Ollama and LM Studio support into 1.6.6 if the dependencies and workload permit.
+
+If it introduces significant risk or delays more important functionality, retain it as a separate release.
+
+Do not sacrifice security, reliability, or AI editing permissions to combine tasks.
+
+**7. Chrome extension distribution**
+
+Start with unpacked/developer installation for private testing.
+
+Plan Chrome Web Store distribution for the eventual public release.
+
+Design the extension and native messaging integration so it can transition to the official distribution method without major rework.
+
+Keep permissions minimal and never expose profile credentials or encryption keys.
+
+**8. ElevenLabs**
+
+Confirmed: ElevenLabs must be entirely optional and use each user's own API key.
+
+Do not bundle a shared API key or create ongoing API costs for Montage Maker without an explicitly approved billing system.
+
+Clearly explain to users that ElevenLabs may charge for API usage.
+
+**9. Code signing and licensing**
+
+Plan the code-signing requirements and commercial licensing/payment architecture now, but do not purchase certificates or subscribe to paid services yet.
+
+Code signing should be completed before a commercial public release.
+
+Preserve the planned Free/Pro licensing, account-based entitlements, device approval, and account recovery systems.
+
+**10. UI screenshots**
+
+I want the 1.6.2 UI cleanup to specifically address the screenshots I've shared showing the current Library, Project Media, Quick Mode, detached Properties, and new menu system.
+
+The new header and menu system should be refined, not rebuilt unnecessarily.
+
+Prioritize:
+
+- Reducing excessive scrolling and clutter in Properties.
+- A contextual Inspector based on what is selected.
+- Cleaner Media cards with less repetitive controls.
+- Better Library folder navigation, search, organization, and batch actions.
+- A genuinely simple, guided Quick Mode.
+- Better empty states, including drag-and-drop instructions.
+- More readable menu text, tooltips, and control labels.
+- Consistent sizing, spacing, and responsive toolbars.
+- Clearer active workspace and selected-item states.
+- Preservation of all existing functionality, including Advanced settings when switching to Quick Mode.
+
+Also retain the Light, Dark, Follow System, and customizable accent-color features.
+
+**Important roadmap preservation requirements**
+
+Keep the original plan backup and held task queue until the revised roadmap has been reconciled and verified.
+
+I want every original feature through 1.6.39 and every feature from our consolidated requirements accounted for in the new roadmap.
+
+Do not silently remove, merge away, downgrade, or forget features.
+
+Keep the feature inventory and old-to-new release mapping as permanent planning references.
+
+Preserve all existing data protection, encrypted profiles, project compatibility, AI functionality, and other completed features.
+
+**Next steps**
+
+1. Finish the current 1.6.1 QA and resolve any release blockers.
+2. Prepare 1.6.1 for my approval before publication.
+3. Finalize the revised roadmap and feature-preservation mapping.
+4. Safely replace the held queue with the reconciled new task queue.
+5. Begin 1.6.2 after 1.6.1 is approved and released.
+6. Continue automatically through implementation and QA stages, stopping for my approval before each stable publication.
+
+Keep the development process efficient, maintain good testing coverage, and prioritize real application usability and reliability.
+
+My overall goal is a powerful, polished, secure multimedia production application—not simply the largest possible feature list.
+
+Please confirm these decisions, identify any conflicts, and preserve the current work before proceeding.
+
+ADDENDUM 2026-11-04 02:53 PT (owner): "do not wait for my approval on future releases continue to release them yourself". This replaces decision 2 (approval before publication): releases publish automatically after their QA gate. Still: never publish with unresolved critical/high data-loss, security or rendering bugs.
+
+SOURCE: planning/roadmap/DIRECTIVE-2026-11-04.txt
+SHA256: 8A8BD728F6875A5864C6A60A081174E0B3BEBA8AC24B64D2F7DC937362324FA8
+MONTAGE MAKER — MASTER ROADMAP REORGANIZATION & FEATURE-PRESERVATION DIRECTIVE
+Consolidated requirements: existing release plans + all newly discussed features + UI cleanup + latest 1.6.1 screenshots
+
+ROLE AND OBJECTIVE
+Act as the senior product architect, release planner, UI/UX lead, and integration reviewer for Montage Maker. I want a unified, dependency-aware release roadmap that preserves everything we have already built or queued, brings the highest-value work forward, and integrates all the requirements below. This document supersedes my earlier *roadmap-planning prompts* as a consolidated statement of requirements; it does NOT supersede existing implementation specifications, security rules, acceptance tests, or release history. Where those documents contain greater detail, preserve that detail.
+
+IMPORTANT: THIS IS A PLANNING AND RECONCILIATION TASK FIRST, NOT PERMISSION TO REBUILD THE APP OR START THE NEXT FEATURE RELEASE. Do not interrupt the active 1.6.1 QA/release process. Do not silently remove, rename, rewrite, or skip queued tasks, test obligations, specifications, or features. Do not publish or install anything to my live Stable environment without following the established approval and safety procedures.
+
+A. FIRST: AUDIT AND PROTECT THE CURRENT WORK
+
+1. Inspect the actual LOCAL working tree, not an old summary, to establish ground truth. Read the latest relevant versions of docs/HANDOFF.md, docs/CHECKLIST.md, planning/TASK.md, the live scheduler/queue and report files, existing release specifications, UI plan, security and profile designs, AI/AI Enhance specs, Browser/Extract/Convert docs, Library docs, and all pending QA notes. Inspect implementation and tests where status is ambiguous. The local active plan takes precedence over outdated messages.
+2. Inventory each feature as: (a) complete and tested in-app, (b) implemented but final QA pending, (c) partially implemented, (d) planned and not started, (e) proposed new, or (f) blocked with explicit reason. Distinguish 'tested by unit tests' from 'observed working in a packaged app.'
+3. Freeze a recoverable copy of the existing release plan/task queue and record its identifiers, release numbers, completion states and active task. Do not overwrite an actively written file. Merge with/rebase on concurrent task changes safely; don't assume the screen/photo matches the latest local state.
+4. Finish current 1.6.1 QA and release independently: particularly animated transparent GIF/WebP timing between Preview and actual exports, other Preview/export parity, menus and shortcuts, Browser/Extract & Convert, docking and detached-window position, multi-monitor/high-DPI, per-profile workspace persistence and isolation, encrypted data, upgrades from older projects, and real installation testing. Critical bugs remain release blockers. Do NOT slip new UI features into 1.6.1 merely because they are described here.
+5. Preserve Stable/Development identities and data separation, all published tags and release history, the updater's semver assumptions, backups, encryption compatibility, and every current user-facing capability. No feature regression is acceptable simply because a UI is becoming cleaner.
+
+B. TOP PRIORITY AFTER 1.6.1: CLEAN UP THE EXISTING UI (PROPOSED 1.6.2)
+
+The current 1.6.1 editor already has a redesigned compact header, a top menu bar (File, Edit, Trim, Timeline, Clip, View, Playback, Media, AI, Tools, Security, Window, Help), workspace tabs (Montage, Library, Convert, Split/Trim, Jobs, Browser), a contextual toolbar (e.g., Save, Import, Text, Effects, Audio), and a five-step Quick workflow (Media, Layout and Timing, Music, Preview, Export). KEEP AND REFINE THESE. Do not rebuild the header or replace its navigation architecture needlessly. Purple is the default Montage Maker brand accent.
+
+B1. PROJECT MEDIA — SIMPLIFY WITHOUT LOSING FUNCTIONS
+- Large, responsive thumbnails; optional compact/comfortable/detailed/list views and adjustable sizes; properly truncated filenames with full-name hover/details; unobtrusive media-type, duration, selection, lock, error, used/unused and missing-media badges.
+- Existing media cards currently repeat a filter dropdown on every card. Remove persistent visual clutter by moving infrequent per-item controls to hover/context menu and a selection-aware Inspector. The actual per-item filter feature MUST survive, along with batch filter operations.
+- Contextual controls for multi-select, drag/drop, replacement, add-to-scene or panel, ordering, remove/relink and Inspector. Never unexpectedly add assets to the Timeline.
+- Toolbar groupings: Import (Add Files / Folder / From Library), Find (search, media filters, sort, group, used/unused), Manage (duplicates, selected actions, clear, more). Overflow gracefully at narrow widths.
+- Keep subfolder import, randomization, duplicate detection, all current filter/scope rules, hover play, media durations, mouse/keyboard selection, selection matching, source attribution, all Project Media and Library pathways.
+- Huge-media performance: thumbnail virtualization, incremental loading, cancellation, responsiveness for thousands of items. Don't remount every media card on unrelated project changes.
+
+B2. LIBRARY — CLEAR PERSISTENT-ASSET ORGANIZATION
+- Make the distinction unmistakable: the profile's persistent Library vs Project Media references/assignments, and copied/encrypted source vs external referenced path.
+- Better folder tree, breadcrumbs, protected folders, collections, smart collections, favorites, recents, sorting, grouping, search, tags, batch move/tag/delete, item details, duplicate management and informative empty states.
+- Shared visual component language with Project Media but not identical views where needs differ. Double-click/drag/drop behavior and right-click menus should be coherent.
+- Never expose hidden profiles, locked Library metadata, protected filenames, thumbnails, paths, search results, previews, recent files or caches across security boundaries.
+
+B3. PROPERTIES / INSPECTOR — THE BIGGEST ORGANIZATION FIX
+- Current Properties is a very long vertically scrolling stack (clips, overlays, titles, layout, effects, sound, item length, export settings, panels). Replace the presentation with a selection-aware, contextual hierarchy without removing any settings.
+- Clip selected -> show clip/timing/transform/effects/color/audio as relevant. Panel -> layout/media/background/borders/scope/animation. Scene -> layout/timing/background. Text -> text/font/timing. Audio -> audio. Background layer -> layer. Library item -> asset details. No selection -> clear project overview and access to global project settings.
+- Categories such as General, Transform, Media & Timing, Layout, Effects, Color, Audio, Text, Background, Export (only applicable categories shown); sub-tabs and collapsible sections; searchable properties; pin/favorite frequently used controls; reset-to-default; meaningful tooltips; accurate inherited/global/local labels; keyboard focus.
+- Make scope explicit: this clip / this scene / whole panel / project, where supported. Preserve all individual overrides and inheritance. A control move must not alter the meaning or persistence of existing projects.
+- Per-item and multi-select editing; Paste Attributes when implemented; editing state preserved across dock/undock, scrolling and switching selection; no duplicated business logic.
+- Export settings should remain directly discoverable in the Export workspace rather than occupying the whole Inspector all the time. Keep access to existing advanced controls.
+
+B4. QUICK MODE — CLEAR, FAST AND NON-DESTRUCTIVE
+- Guide a new creator through 1) Add Media, 2) Layout/Timing, 3) Music/Style, 4) Preview, 5) Export. Existing five-step structure is a good foundation: refine it, don't replace it.
+- Clear recommended defaults, simple presets and preview thumbnails for layout, timing and transitions, music import and volume, shuffle/ordering, intuitive panel count, easy export choices, and context-sensitive explanations without jargon.
+- Make current step prominent; show completion indicators and actionable warnings; no excessive floating controls or overcrowded card layouts. Improve transitions between steps and Preview space.
+- Crucial: Quick and Advanced use exactly the same underlying project. Switching cannot delete or reset keyframes, media, effects, panel layouts, security, or other advanced settings. Hidden advanced settings continue to work. Warn before a Quick action that would overwrite an advanced configuration, and provide a reversible choice.
+- In Quick Mode, offer easy access to more advanced options but keep them collapsed until requested. Test with a novice user creating a montage with no tutorial.
+
+B5. EXISTING HEADER, MENUS, TOOLBARS, ACCESSIBILITY, EMPTY STATES
+- Keep the compact 1.6.1 header and current named menus. Improve contrast and text legibility (especially at smaller sizes/high DPI), menu active/hover/disabled states, consistent icon size, click targets, keyboard shortcuts, and logical separator groupings.
+- Make the active workspace tab clearly distinguished from inactive tabs, especially between Montage and Library, and Quick vs Advanced.
+- Keep contextual toolbars relevant to the currently active workspace. Save, Import, Text, Effects, Audio and essential actions remain discoverable. Hide noncritical actions under a functioning overflow menu on small windows. Preserve the existing centralized command behavior and command search (Ctrl+Shift+P); commands in menus, context menus, AI operations and hotkeys should agree.
+- Make helpful, polished empty states: when Project Media is empty, show a centered icon + 'Start with your media' + instructions to drag files/folders here and a prominent working 'Import Media' action plus optional 'From Library.' This must invoke REAL existing handlers and drop targets; no decorative/inert buttons or redundant imports. Library, Timeline, Jobs and Documents should have equally useful empty states.
+- Consistent buttons, small dialogs, searchable tooltips, predictable dropdown positions, scroll behavior, focus, selection feedback, responsive sizing, loading/error indicators, drag affordances, screen-reader labels, reduced motion and contrast.
+- Apply the same changes to detached windows. Leave small Dock indicators where a panel has been undocked and reclaim available Preview workspace; preserve scroll, layout and focus state.
+
+B6. APPEARANCE, THEMES AND ACCENTS (HIGH PRIORITY)
+- Settings > Appearance: Follow System (default), Light, Dark. Update live when Windows system appearance changes; no restart for switching. Theme every part of the application and detachable windows, native where feasible; preserve dark style as the brand default when OS is dark.
+- Curated accent choices: purple (default), blue, teal, green, pink, orange, graphite/neutral; optionally a safe custom accent picker. Apply to selected/active controls, tabs, focus, small progress indicators, not to the video Preview or final render.
+- Use design tokens/CSS variables and coherent theme contrast rather than ad hoc hardcoded colors. Store per-profile settings where appropriate, but avoid leaking an encrypted profile's appearance/name before unlock. Respect high contrast and reduced motion.
+
+B7. SMALL HIGH-VALUE QUALITY-OF-LIFE FIXES
+- Selection feedback, batch edits, drag-and-drop previews, panel targeting, duplicate feedback, missing media/relink warnings, recent operations, contextual help, tooltip clarity, clear project save state, export readiness summary, and consistent user-supplied naming.
+- Only take truly small, low-risk features within the UI cleanup; schedule anything large separately. No scope creep or repeated redesigns.
+
+C. REVISED RELEASE ROADMAP — PROPOSED SEQUENCE
+This is a proposal, not a mandate to rename published builds. Verify dependencies, allow additional releases/patches, and do not pretend everything can be built safely in one stage.
+
+1.6.1  CURRENT: finish QA and release; NO unrelated additions.
+1.6.2  UI/UX refinement: Project Media, Library, contextual Properties, easy Quick Mode, current menu/toolbar polish, real empty states, Light/Dark/System + accents, accessibility baseline.
+1.6.3  Essential professional editing: keyframes, ease/interpolation, Ken Burns, speed/reverse/freeze, essential ripple/blade/frame trimming, markers, Paste Attributes across compatible clips/panels/scenes, proxy quality controls, Project Notes, editing performance. Split if too large.
+1.6.4  Documents workspace and text editor; project scripts and Library document support.
+1.6.5  Browser livestream capture and safe recording workflow.
+1.6.6  AI Enhance foundation: still/video upscaling and export integration.
+1.6.7  Advanced AI Enhance: interpolation, restoration, audio separation and additional effects.
+1.6.8  Montage Maker Connect: Windows Explorer external imports, authenticated profile + encrypted destination browser.
+1.6.9  Connect: Chrome extension, authorized media sending, persistent import queue, watch folders.
+1.6.10 Alternative local AI runtimes: Ollama, LM Studio, compatible models, existing agent operation layer.
+1.6.11 Advanced timeline: ripple/roll/slip/slide, J/L edits, compound clips, multiple timelines, track controls, shortcuts and history.
+1.6.12 Professional color grading: basic color, LUTs, wheels, curves, scopes, matching, HDR care.
+1.6.13 Motion and visual effects: text/panel animation, presets and searchable drag/drop Effects Library.
+1.6.14 Advanced audio + ElevenLabs: envelopes, noise reduction, voice-over, crossfades, sound effects, voice AI.
+1.6.15 Captions, documents-to-script workflows, subtitles, fonts, templates.
+1.6.16 Compositing: chroma key, masks, picture-in-picture, watermark, stabilization.
+1.6.17 Export/delivery: style/aspect presets, batch export/render queue, GIF/still/chapter/smart rendering, loudness.
+1.6.18 Project version history, bulk relink, usage reports, archive and encrypted portable projects.
+1.6.19 Final large-project performance, Preview fullscreen/guides/quality monitoring, accessibility, multi-display polish and integration regression work.
+1.7.x  Commercial Free/Pro account licensing, approved linked devices, purchase/activation, code signing, beta hardening, public 1.0 transition planning. Do not prematurely reset semantic versions.
+Future separate phases if appropriate: cloud sync, hardware-assisted security and complex enterprise-like integrations.
+
+If technical dependencies or existing active work make some order unwise, propose a modified order with clear rationale and a complete feature map. Do not silently omit features.
+
+D. DETAILED FEATURE REQUIREMENTS FOR THE OTHER RELEASES
+
+D1. 1.6.3 ESSENTIAL EDITING
+- Keyframe position, scale, rotation, crop, opacity, audio volume, effect strength; a reliable Timeline keyframe UI, selection and easing. Preview/export use identical motion interpolation.
+- Ken Burns animation for photographs; 0.25x to 4x playback speed where supported, reverse and freeze frame; frame-accurate changes. Support preserving audio sync or communicate pitch/audio limitations.
+- Essential trims/ripple/blade, snapping and markers without waiting until the entire advanced editing suite. Respect the existing scene/panel-oriented model.
+- Paste Attributes: choose exact attributes (transforms, grading, filters, opacity, audio, speed, keyframes, etc.) from source and apply to multiple compatible targets, preview if needed and one reliable undo step.
+- Project Notes stored alongside the project with appropriate encryption; non-video planning and production notes.
+- Proxies: inspect/reuse current proxies first; Full/Half/Quarter/Auto Preview, clear badge of proxy usage, responsive heavy project editing; original quality for exports, correct cache invalidation.
+
+D2. 1.6.4 DOCUMENTS & TEXT EDITING
+- Independent Documents workspace usable with NO video project open. Create, import, open, search, organize, edit and save documents. Support library documents, nested folders, project attachments, templates and external references.
+- Prioritize lossless/native editing for TXT and Markdown; practical rich-text editing where supported. Support viewing/ingesting DOCX, PDF, RTF, CSV, SRT/VTT, JSON, and other useful text forms. Do not promise full-featured PDF/DOCX round-trip editing if unavailable. Make read-only/preview vs editable status explicit.
+- Multiple document tabs, autosave/recovery, Save/Save As, undo/redo, find/replace, count, spellcheck where available, text sizing, formatting where applicable, Markdown preview, export/convert carefully.
+- Profile isolation and encryption must cover contents, autosaves, recent names, thumbnails, full-text indices, snippets, extracted PDF text and temporary files. Explicitly prevent plaintext leaks into global caches.
+- Scripts/briefs/notes can be attached to projects, selectively sent to AI with explicit data permissions, and later transformed into titles, captions, timed text, narrated voiceover or still rendered pages with explicit user actions.
+
+D3. 1.6.5 LIVE STREAM CAPTURE
+- Browser-integrated 'Record' for supported livestreams/pages with a clearly labeled Live Capture/recording Jobs view; not a mandatory always-on separate recorder. Recording should continue where technically possible while editing other Montage Maker workspaces.
+- Distinguish authorized direct media-stream recording, tab capture and explicit window/display capture. Never claim that arbitrary DRM-protected streams or authenticated content can be captured; respect platform rights and permissions.
+- Start/Stop and Pause where supported, timer, quality/encoder/resolution/FPS/audio choices, disk/bandwidth estimates, dropped frames, audio levels and clear state. CPU fallback plus appropriate NVIDIA NVENC/other hardware encoders; avoid silently capturing unrelated system audio.
+- Video-only, video+visible chat, manual crop, and optional separate chat capture only where technically and legally supported. Optional mic/system/tab audio streams and separately routed tracks where supported and explicitly granted.
+- Handle interrupted/long recordings, partial file repair, safe media container choices, segmenting, low disk warnings, resume where feasible, Jobs status/cancel/retry and user-readable error messages.
+- Save to ordinary paths, profile Library, nested encrypted folders or selected projects; do NOT insert onto the active Timeline by surprise. No plaintext intermediate leaks for protected destinations.
+- Later optional: scheduled captures, replay clipping, multiple sources, advanced A/V routing and browser extension capture.
+
+D4. 1.6.6–1.6.7 AI ENHANCE
+- Follow the already saved AI Enhance specification, preserve any more precise detail there. Non-destructive image/video upscale (2x/4x), denoise, deblur, compression recovery, low-light/color improvement, before/after previews, batch in Library and Convert, per-source enhancement in Clip Inspector, intelligent cache.
+- Export choices: 'Enhance sources used in this export' (only referenced sources, reuse cached results) and 'Enhance final output' (post-render upscale/interpolate/master); coherent multi-part exports, sample previews, learned per-device time/VRAM/disk estimates, memory safeguards.
+- Advanced phase: frame interpolation (e.g. 30->60 where supported), deflicker/temporal consistency, smart reframe, subject-aware treatments, masks/background removal, audio voice isolation, denoise, stem separation and dereverb.
+- Hardware-aware model selection: viable NVIDIA/AMD/Intel/Apple paths with CPU fallback. Distinguish NVENC and playback-only RTX enhancement from actual exportable AI inference; verify SDK/weights commercial licenses. Model manager downloads on demand with pinned SHA-256 integrity checks and separate license inventory. Never ship models not properly licensed.
+- Jobs pause/cancel/retry/checkpoint, cache keys and no protected content leakage; AI assistant requests changes only through the existing validated, user-approved operation mechanism.
+
+D5. 1.6.8–1.6.9 MONTAGE MAKER CONNECT
+- Optional lightweight external integration installed separately or as an optional installer component. Explorer context menu: right-click files/folders/multiple selections -> Send to Montage Maker.
+- Authenticated native profile chooser and destination browser. Explicitly support ANY authorized Library, nested folder, existing project, newly created project, or Library+project in that chosen profile. Locked/encrypted profiles require secure login/unlock. Hidden profiles are not enumerated, and decoy access reveals only the decoy environment. Connect cannot obtain profile keys without proper authorization.
+- Use existing Media Library import, index, dedupe, encryption, project and job services rather than creating a parallel engine. Choose copy-to-protected storage vs external reference with an accurate explanation (a referenced external source is not encrypted by linking it).
+- Work even if editor is closed via safe launch/queued handoff. Atomic/resumable queue; handle thousands of sources and interruptions; no unapproved destructive moves or original-source deletions.
+- Chrome extension via authenticated native messaging: supported images, videos, media links, downloaded files; destination picker; no extension access to profile credentials/keys. Enforce URL/path validation, allowlists, request-size caps, loopback security, host permissions, and respect DRM/site restrictions. Watch folders are opt-in per authorized profile/destination. Imported media must never cross profiles silently.
+
+D6. 1.6.10 LOCAL AI PROVIDERS
+- Integrate optional user-installed Ollama and LM Studio, model discovery and connection testing, explicit local vs cloud flags, hardware and VRAM warnings, supported Qwen/DeepSeek/other locally installed models, optional compatible local endpoints.
+- Reuse the existing AI assistant and operation/approval/undo layer for Ask/help, Suggest, Edit and media queries. Avoid a second chatbot or unrestricted model tool calls. Prevent SSRF/unsafe localhost endpoint permissions and protect profile data.
+- Keep built-in models and optional cloud API paths usable; no forced costs or uploads. License audits for any redistributions, including weights.
+
+D7. 1.6.11 ADVANCED TIMELINE
+- Full ripple, roll, slip and slide; J/L cuts; blade across tracks, select-right, linked selection, named color-coded tracks, lock/mute/solo/hide, snapping and markers; nested/compound clips and multiple independent timelines/sequences with tabs and safe nesting. Must coexist with scene/panel model.
+- Shortcut customization with conflicts, import/export of hotkey presets, History panel with meaningful action names, undo/redo and a clear protected-session boundary.
+
+D8. 1.6.12 COLOR
+- Exposure, contrast, highlights/shadows, temp/saturation, LUT import, curves, wheels, waveform/parade/vectorscope, matching reference color, Copy/Paste Look, SDR/HDR integrity, parity Preview/FFmpeg export.
+
+D9. 1.6.13 MOTION AND EFFECTS
+- Text fade/slide/pop/bounce/typewriter presets; panel slide/zoom/fade/stagger; reusable style/effect chains; categorized visual effects browser with searchable previews, favorites and drag/drop to supported clip/scene/panel/background scopes; reuse existing effects rather than duplicate pipelines.
+
+D10. 1.6.14 AUDIO AND ELEVENLABS
+- Audio envelopes on waveforms, noise reduction/clarity, voiceover recording, crossfades, SFX library, beat-sync, auto-ducking, loudness controls, consistent output.
+- Optional ElevenLabs text-to-speech narration and speech-to-speech transformation using user-authorized keys and consent before uploading protected audio. Preview, place in timeline, edit or revert; no unauthorized imitation/voice cloning.
+
+D11. 1.6.15 CAPTIONS AND TEMPLATES
+- Speech-to-text auto captions, SRT/VTT in and out, karaoke word highlighting, caption animations/styles, font manager, title presets, project templates. Reuse current long-script/timed-text systems; documents-to-captions/voiceovers should share one source document without silent unwanted changes.
+
+D12. 1.6.16 COMPOSITING
+- Chroma key, masks, picture-in-picture, logo/watermark, stabilization, panel compositing, consistent transparency and animated GIF/WebP frame timing in Preview and export.
+
+D13. 1.6.17 EXPORT AND DELIVERY
+- Aspect switching 16:9/9:16/1:1/4:5 etc where supported, social and style presets, batch export/render queue, still/GIF outputs, chapters, smart render where practical, loudness presets, split equal parts, estimate improvements, interrupted-job resilience. Integrate Enhance when available and protected outputs, and don't regress the existing multi-part/split-trim/convert pipeline.
+
+D14. 1.6.18 PROJECT MANAGEMENT AND PORTABILITY
+- Versioning, snapshots/history, bulk relink, asset usage report, project archive, used-media collection, restore, encrypted portable project packages. Protect project paths/keys and avoid leaking other profile/library data. Cloud sync is separate and later: do not claim secure sync is complete because portable packaging exists.
+
+D15. 1.6.19 PERFORMANCE AND ACCESSIBILITY
+- Fullscreen, safe-area and alignment guides, preview quality, performance display, GPU/VRAM visibility, keyboard navigation, contrast, readable inspector, screen-reader-friendly affordances, multi-monitor/DPI, thousands of clips, 100–200+ storyboard scenes, up to supported 64 panel arrangements, very long exports, real preview/export comparisons.
+
+D16. COMMERCIAL AND SECURITY FUTURE
+- Free and Pro product matrix, annual activation codes via website, account-bound entitlement, secure device limits, authorization from trusted device for new device plus a recovery route, supported offline grace period, renewals/revocations, privacy and encryption independent from licenses, no lockout from user's own data.
+- Sign installers, publish trusted updates, staged releases, migration/rollback testing; plan eventual public '1.0' branding/version transition without semver downgrade problems. Optional 2FA/hardware/USB locking and encrypted backups; separate cloud sync roadmap and licensing audits.
+
+E. EXPLICITLY PRESERVE THE ORIGINAL 1.6.2–1.6.39 FEATURES
+
+The original list must be crosschecked against the actual queue; the mapping below is only a STARTING HYPOTHESIS, not the audit itself:
+- Old 1.6.2: keyframes/Ken Burns/clip speed -> new 1.6.3; color & LUTs -> 1.6.12; beat sync/auto-duck -> 1.6.14; auto captions/templates -> 1.6.15; markers -> 1.6.3/1.6.11.
+- Old 1.6.3: text/panel animation -> new 1.6.13.
+- Old 1.6.31: curves/wheels/scopes/match/paste look -> new 1.6.12.
+- Old 1.6.32: ripple/roll/slip/slide/J/L/blade/locks/compound/shortcuts/history -> new 1.6.3 essentials and 1.6.11 complete.
+- Old 1.6.33: volume envelopes/noise reduction/voiceover/crossfades/SFX -> new 1.6.14.
+- Old 1.6.34: caption styles/SRT/font manager -> new 1.6.15.
+- Old 1.6.35: chroma/masks/PiP/logo/stabilization -> new 1.6.16.
+- Old 1.6.36: style presets -> 1.6.13/1.6.17; aspect ratio/batch export/render queue -> 1.6.17.
+- Old 1.6.37: GIF/still export/chapters/smart render/loudness -> new 1.6.17.
+- Old 1.6.38: versions/bulk relink/usage report/archive -> new 1.6.18.
+- Old 1.6.39: fullscreen/guides/preview quality/performance display/accessibility -> new 1.6.2 baseline + 1.6.19 complete.
+
+Include original nuances, dependencies, acceptance criteria and all existing planned tasks, not only these summaries. If older release names or features differ from this list, prefer the current repository/queue and explain the difference.
+
+F. CRITICAL PRESERVATION CHECKS — NO SILENT FEATURE LOSS
+
+Create a machine-readable and human-readable master feature inventory with columns:
+Feature ID | Original source document/task/release | Current implementation status | Existing tests/evidence | New release/task | Acceptance criteria | Dependencies | Security/privacy implications.
+
+Require 100% coverage: EVERY old queued feature is either verified implemented, preserved in a new task, deliberately merged with explicit proof of coverage, or blocked awaiting my decision. No 'omitted because out of scope' shortcuts, no duplicate feature tickets, no deleting an acceptance criterion because of refactoring. Compare old task count and new task count, explain additions/merges.
+
+Make a backup of the entire current task queue and planning state BEFORE edits. Don't alter the currently running task. Reconcile changes with concurrent output safely, update HANDOFF and CHECKLIST only when the active work is at a safe handoff. Keep a persistent master roadmap plus release-specific plans; ensure a fresh Claude session can resume from those files without chat context.
+
+For features that are already partially implemented (AI assistant, indexing, browser downloading, security, proxies, updates, panel geometry, media scope, caption timing), audit existing code first. Add only missing improvements. Preserve docs and tests rather than throwing systems away.
+
+G. SECURITY, RELIABILITY AND COMMERCIAL ENGINEERING RULES
+
+- Never risk user projects, metadata, passwords, tokens, encryption keys, protected Libraries, hidden profiles, decoy environments or AI chats during migration, import, update or recording. No plaintext protected derivatives in shared caches.
+- Separate different profiles' UI state, import jobs, cached thumbnails, media indexes and running service permissions. Locked content must remain invisible, not just visually hidden.
+- App-wide external inputs (downloads, URLs, external program IPC, model output, files and documents) are untrusted; validate and constrain access. Browser capture and external extension cannot bypass DRM or access restrictions.
+- Real project save/reload, autosave, crash recovery and actual export must be tested, not only rendered UI screenshots.
+- Avoid introducing a second implementation for existing operations. Reuse editor commands, media import services, jobs, AI approval layer, encryption, shell integration, theme tokens and file metadata.
+- Preserve stable/dev separation and updater rules. Don't install test builds over live stable data or use real protected user files in automated tests.
+- Accessibility: contrast, keyboard, text sizing, focus, reduced motion, responsible icon labeling.
+- Performance: do not let the UI cleanup or new features make 5,000-media projects, large Libraries, Storyboard or multi-panel exports unusable. Profile memory, CPU/GPU and startup impact. Model downloads optional.
+- 1.6.1 is NOT a scope expansion. All new work waits until 1.6.1 QA and release gate unless user explicitly changes the decision.
+
+H. IMPLEMENTATION/QA PROCESS FOR EVERY RELEASE
+
+1. Small, reviewable, dependency-ordered implementation stages with explicit end-state and rollback plan.
+2. Tests for each new feature, preservation/regression tests for moved existing controls, targeted security checks for data/IPC/AI/file handling.
+3. Build/typecheck at appropriate boundaries; independent review and serious in-app QA at release gates; real exported frame and audio comparisons where applicable.
+4. Test different window sizes, 100%/150%/200% DPI, maximized vs windowed, detached workspace behavior, two profiles, encrypted/hidden profile limits, old project formats.
+5. Simulate failed saves, interrupted recording/imports, unexpected app quit, export cancellation, auto-update while jobs are active. Preserve recovery data.
+6. Explicit release approval, versioned notes, install upgrade tests and stable-channel packaging. Do not label unverified work 'done.'
+7. Be cost-efficient with Claude usage: narrow file reads and tests during development, no redundant helper-agent reviews, but never skip essential integration/security or release QA.
+
+I. DELIVERABLES — WHAT I NEED NOW, BEFORE ANY NEW FEATURE IMPLEMENTATION
+
+Return a succinct but complete planning report with:
+1. Current local state and 1.6.1 QA/release status, with evidence.
+2. Revised release order and why certain features moved.
+3. A prioritized 1.6.2 UI cleanup work breakdown, specifically referencing current 1.6.1 header/navigation and my screenshots.
+4. The entire old-to-new feature mapping, zero missing features, and explanation of any merges or conflicts.
+5. Newly added features: Documents, text editor, livestream recording, themes/accents, Montage Maker Connect, AI Enhance, local AI providers, ElevenLabs, portability/licensing, pro editor workflows, project notes, effects browser, etc.
+6. Dependency map, release-blocker criteria, security/licensing concerns, external installer/browser extension design, test gates.
+7. Estimated task count or realistic stages per release, with places where scope should be split.
+8. Confirm backups and queue reconciliation, and clearly say which tasks are NOT being started yet.
+9. A list of genuine unresolved decisions requiring my approval, rather than silently deciding to delete existing requirements.
+
+ONLY AFTER a safe handoff and reconciliation should the roadmap files be updated. Don't start running the revised queue merely because the planning documents have been written. Keep everything recoverable and provide exact updated document paths.
+
+FINAL PRODUCT VISION
+Montage Maker should let a user securely collect media from Explorer, Chrome and recordings; organize it alongside documents and scripts; work in protected profile Libraries; use simple Quick Mode or deep Advanced Mode; use AI (including optional local models) to search, advise and edit; apply powerful traditional video/audio editing, effects and AI enhancement; and reliably export videos while preserving every existing project and setting.
+
+The aim is NOT the largest codebase or the longest feature list. It is a coherent, fast, accessible, secure, professional application whose original strength—making beautiful, complex montages from thousands of media files—remains easy to use.
+
+SOURCE: planning/roadmap/OWNER-BREADTH-FIRST-2026-11-06.txt
+SHA256: C7A5DA41371B0A4C3663FF40E4B2F659F180E6034054E21DE86D675D2AAB5ED6
+OWNER DECISION: BREADTH-FIRST ORDER + "EVERY STUDIO >= 9" GAP-CLOSERS (owner 2026-11-06 03:35 PT: "yes")
+Goal: the whole suite improves as fast as possible while staying architecturally sound: shared foundations first, then a solid core of EVERY studio, then depth in rounds across studios (highest value first), then polish and commercial readiness. Nothing removed. Supersedes earlier orders; RELEASE-MAP.md is authoritative. Version series now mean: 1.6.x = music core + shared foundations + capture/documents cores; 1.7.x = every studio has a solid core (Live, Image) + stabilization; 1.8.x = depth rounds; 1.9.x = final polish, security review, commercial readiness, 1.0 (still last).
+
+GAP-CLOSERS (group G9) so every studio reaches at least 9 at 1.0:
+Live:      G9-LIVE-1 OBS scene-collection import (1.7.1) - G9-LIVE-2 sandboxed browser sources for web overlays/alert widgets (1.7.0) - G9-LIVE-3 per-source filters: chroma key, LUT, crop, colour (1.7.0).
+Image:     G9-IMG-1 full filter set: blur, sharpen, noise, distort, render (1.7.3) - G9-IMG-2 16/32-bit and HDR editing (1.8.7) - G9-IMG-3 large-image performance budget (1.7.2) - G9-IMG-4 Photoshop and Affinity keymap presets (1.7.2).
+Documents: G9-DOC-1 PDF annotate, form fill and sign (1.6.18) - G9-DOC-2 better DOCX round-trip fidelity (1.8.10) - G9-DOC-3 OCR for scanned PDFs (1.8.10) - G9-DOC-4 large-document performance budget (1.6.18).
+Capture:   G9-CAP-1 quick trim right after capture (1.6.17) - G9-CAP-2 HDR-aware capture (1.8.11) - G9-CAP-3 macOS (ScreenCaptureKit) and Linux (PipeWire portal) parity (1.6.17) - G9-CAP-4 4K60 capture performance budget (1.6.17).
+Rules: browser sources run sandboxed (no Node/file access, per-source permission, never in protected profiles unless allowed); OBS import never executes OBS plugins and reports anything it cannot map; signatures in PDFs are visual/standard PDF signatures only where a licence-clean library allows (no legal claims); performance budgets join PQ-9.
+
+SOURCE: planning/roadmap/OWNER-RELEASE-CADENCE-2026-11-05.txt
+SHA256: 53380799C5B8CB0B64213EECE3F72FC979330D71919D38541194B0650B0123CD
+REVERSED by the owner 2026-11-05 22:23 PT ("then just reverse"): keep the previous release sizes (~10 tasks). Kept for history only; do not apply.
+
+OWNER DECISION: SMALLER, MORE FREQUENT RELEASES (owner 2026-11-05 22:21 PT)
+Owner: "feel free to make releases smaller ... I only publicly release them so I can share with friends and also check them myself and they are automatically updated so the more often I can check new features the better."
+
+Rules (apply to every unpublished PLAN and to planners/Codex):
+1. Target 3-6 implementation tasks per release (plus its review/QA/prep/release). A release ships as soon as one user-visible, useful, safe slice is done. Prefer splitting by user-visible feature, so each release has something new to try.
+2. Splitting a planned release: the first part keeps the version; later parts take the next numbers; every later UNPUBLISHED version shifts consistently (planning/queue PLAN files, their task files, docs/roadmap release maps, DAW-TRACEABILITY, feature-inventory). Published versions never change. Milestone names stay (e.g. "DAW MIDI and instruments" may become 1.6.7 + 1.6.8).
+3. Before any release, check that no git tag / GitHub release / draft with that version already exists (the old retired 1.6.31-1.6.39 numbers were never published, but a stale tag or draft must not be reused); if one exists, use the next free number and record it.
+4. Unfinished parts stay hidden behind flags or clearly labelled; no fake controls. Every release still passes its full QA gate (no critical/high data-loss, security, rendering, recording-loss or plugin-security bugs). Smaller releases never relax safety.
+5. Non-blocking gaps (performance numbers, polish, docs) carry over to the next release with a queue file instead of holding a release; data-loss, security, encryption, recording safety and "no fake controls" remain blockers.
+6. Release notes lead with "What's new to try" (short list for the owner and friends).
+7. 1.7.x / 1.8.x / 1.9.x keep their order; their sub-releases may split the same way (1.7.0 -> 1.7.0, 1.7.1 ...), shifting later unpublished 1.7.x numbers.
+
+SOURCE: planning/roadmap/OWNER-REORDER-2026-11-06.txt
+SHA256: 4886628202357F270A9958E1B375C6C0982348C9144DBE7DD0A6A9F3ACB5FD64
+OWNER DECISION: SUITE-FIRST RELEASE ORDER (owner 2026-11-06 02:05 PT: "think of it more as a full suite ... focusing on getting solid work done and building upon it" -> "yes i think that is a better plan")
+Supersedes the 1.6.10-1.6.25 order in DAW-TRACEABILITY / RECONCILIATION release maps. 1.6.6-1.6.9 unchanged. 1.7.x Live Studio, 1.8.x Image Studio, 1.9.x commercial readiness keep their order and follow 1.6.27. Nothing removed; published versions never change.
+
+PRINCIPLES
+1. Shared foundations used by two or more studios come first. 2. Each layer builds only on finished layers (no build-twice). 3. A stabilization release after the foundations (no new features). 4. Studios (Live, Image) start once everything they reuse is solid.
+
+NEW RELEASE MAP (queue PLAN file -> version: content <- source)
+Layer 2 shared foundations
+3700 1.6.10 Documents workspace (DOC-1..7) <- old 1.6.10 (unchanged)
+3800 1.6.11 AI foundation: AI providers registry (OpenAI/Anthropic/Gemini/DeepSeek formats, local runtimes, BYOK), model manager + on-demand downloads, AI Enhance foundation upscaling (AE-1..6), shared media-analysis cache, NF-3 scene/shot detection, local AI runtimes Ollama/LM Studio (LA-1..3) <- old 1.6.12 + old 1.6.16 LA
+3900 1.6.12 Capture engine: Live capture LC-1..6 + Capture & Crop (CC) + MP-4 parts <- old 1.6.11
+4000 1.6.13 Shared colour model: colour, LUTs, scopes, HDR/wide gamut (K5 K6 C1-C4 CO-HDR) <- old 1.6.18
+4100 1.6.14 Shared effects and motion library (M1 M2 W1 MO-FX) <- old 1.6.19
+4200 1.6.15 Shared layers, masks and compositing (X1-X5) <- old 1.6.22 (minus tracking/redaction). Requires the GPU compositor go/no-go (PLAN 3650 prototype) decided first; offline/cached paths allowed either way.
+4300 1.6.16 Stabilization: no new features - testers' feedback, bugs, performance, cleanup, docs, test gaps across 1.6.5-1.6.15 <- NEW
+Layer 3 depth
+4400 1.6.17 Advanced timeline part 1: ripple/roll/slip/slide, J/L edits, track controls, shortcuts, history (E1 roll/slip/slide half, E2 E4 E5 E6 E7 as applicable) <- old 1.6.17 part
+4450 1.6.18 Advanced timeline part 2: compound clips, multiple timelines (TL-MT), multicam editing <- old 1.6.17 rest + Scale addendum multicam
+4500 1.6.19 Captions, text-based editing, podcast mode (K9 K11 T1-T3 CA-DOC CA-TITLE, NF-2, NF-8) <- old 1.6.21
+4600 1.6.20 Audio + Auto Montage (K7 K8 A1-A4 AU-EL1..2 DAW-OVERLAP, NF-1, NF-7) <- old 1.6.20
+4700 1.6.21 Advanced AI: interpolation, restoration, voice isolation, smart reframe, AI project actions (AE-7..12), AI routing <- old 1.6.13 + old 1.6.16 AI routing
+4800 1.6.22 Motion tracking + privacy blur/redaction (NF-4, NF-5) <- old 1.6.22 NF part
+4900 1.6.23 Export, render queue, batch formats, 8K/10-bit (W2-W4 O1-O4, NF-9) <- old 1.6.23
+Layer 4 workflow
+5000 1.6.24 Connect: Explorer (CN-1..6) <- old 1.6.14
+5050 1.6.25 Connect: Chrome + watch folders (CN-7..11) <- old 1.6.15
+5100 1.6.26 Project management: review, archive, extensions API (P1-P4 PM-PKG, NF-10..12) <- old 1.6.24
+5200 1.6.27 Final polish: performance, accessibility, i18n completion, three-platform matrix, full coverage audit (Q1 Q3 Q4 GATES-OLD PF-SCALE PF-MD DAW-G, NF/PQ audits) <- old 1.6.25
+Layer 5: 1.7.x Live Studio, 1.8.x Image Studio, 1.9.x commercial readiness (unchanged order).
+
+OLD -> NEW VERSION MAP (use whenever an approved addendum, decision, inventory row or note names an old 1.6.10+ number)
+1.6.10->1.6.10 | 1.6.11->1.6.12 | 1.6.12->1.6.11 | 1.6.13->1.6.21 | 1.6.14->1.6.24 | 1.6.15->1.6.25 | 1.6.16 (local AI)->1.6.11, (AI routing)->1.6.21, (timeline part 1 option)->1.6.17 | 1.6.17->1.6.17 + 1.6.18 (compound, multiple timelines, multicam) | 1.6.18->1.6.13 | 1.6.19->1.6.14 | 1.6.20->1.6.20 | 1.6.21->1.6.19 | 1.6.22 compositing->1.6.15, tracking/redaction->1.6.22 | 1.6.23->1.6.23 | 1.6.24->1.6.26 | 1.6.25->1.6.27
+Examples: Live Studio prerequisites "fold into 1.6.11 CC-1" -> 1.6.12; Image Studio "1.6.18 colour / 1.6.19 Effects / 1.6.22 masks" -> 1.6.13 / 1.6.14 / 1.6.15; PQ "complete in 1.6.25" -> 1.6.27; Scale addendum "1.6.17 multicam" -> 1.6.18, "1.6.18 HDR" -> 1.6.13, "1.6.25 hardware matrix" -> 1.6.27.
+
+QA additions: 1.6.9 and 1.6.18 each add project-migration tests (old projects open, migrate atomically with backup, newer-version refusal) because both change the project model.
+
+SOURCE: planning/roadmap/ADDENDUM-LIVE-STUDIO-2026-11-04.txt
+SHA256: B5F7787973558BB7FA3658BBDCEB105C124CD28842E8DBA8D60C09F4862A1841
+OWNER-APPROVED LIVE STUDIO ADDENDUM - approved 2026-11-04 17:11 PT (was the planner draft of 17:20 PT; owner request 17:06 PT). Active: 1.6.11 prerequisite + releases 1.7.0-1.7.3 after 1.6.25.
+Planning tasks 5300-5600 in planning/queue carry this out.
+
+Recommendation: hybrid (D) = native Mirage Live Studio core + optional OBS control via obs-websocket later. Reject embedding libobs (GPLv2-only, no linking exception -> would force Mirage under GPL).
+Live engine = its own process (dedicated hidden Chromium renderer): sources via getUserMedia (UVC webcams, capture cards, phone virtual cams), desktopCapturer (display/window/browser), FFmpeg (RTSP/SRT network sources), NDI receive later; WebGL compositor reusing the preview's shader code and shared layout maths (not the offline FFmpeg montage renderer); WebCodecs hardware encode with FFmpeg fallback; FFmpeg child for mux, RTMPS, local recording, segments, replay buffer. Live audio graph separate from the DAW real-time graph: DAW output reaches Live Studio only through a non-blocking tap (lock-free ring, drop-on-full); live encode/network never waits on the DAW thread.
+
+Prerequisites to fold into 1.6.11 CC-1 capture ADR (only if owner approves): capture-source model, recorder/segment/crash-recovery pipeline, recording indicator, protected-content guard designed to be reused by Live Studio.
+
+Releases (new numbers after 1.6.25, so no renumbering of approved work):
+- 1.7.0 Live Studio Stage 1 (MVP): device discovery + preview, up to 2 cameras + display/window + image/text sources, simple layouts (single, side-by-side, PiP, grid) from shared layout definitions, mic + system audio with meters/mute/gain/sync offset, local recording (program) into Library incl. encrypted storage, crash recovery, open in Video Studio, protected-content guard, recording indicator.
+- 1.7.1 Stage 2 Broadcasting: RTMP/RTMPS, Twitch/YouTube/custom profiles, stream key in OS keyring (keyring.ts) never in logs/projects (redactUrl.ts), H.264 HW/SW with fallback, bitrate/keyframe/preset controls, connection test, health stats, reconnect/backoff, record while streaming.
+- 1.7.2 Stage 3 Pro: Preview/Program + Studio Mode, transitions, hotkeys, scene collections, ISO recording per camera (encoder-session budget), separate audio tracks, replay buffer (save last 30/60/120 s), noise suppression, monitoring.
+- 1.7.3 Stage 4 Integration: Music Studio routing, music-reactive visuals (ARCH-2 analysis), multi-angle auto-sync into Video Studio, live-to-edit, optional obs-websocket control, SRT, multistream (local, no paid relay), portrait + landscape outputs, NDI (SDK royalty-free; attribution/trademark rules; Android excluded).
+Each stage: Sonnet for engine, encoders, network, keys, protected content, QA; Haiku for UI panels/docs.
+QA: automated (synthetic sources, local RTMP test server, network-loss injection, soak, key-leak scans, DAW-thread isolation) separate from physical-hardware checklist (2+ cameras, capture card, mic sync, multi-monitor/DPI, real Twitch/YouTube test streams) reported as untested until run.
+
+SOURCE: planning/roadmap/ADDENDUM-ENGINE-ARCHITECTURE-2026-11-04.txt
+SHA256: 697A3EBE97B01705791A721B809113BA63DCD7DFDCEA4B8A03CF56BE3754417B
+OWNER-APPROVED (2026-11-04 17:31 PT) - UNIVERSAL CREATIVE ENGINE ARCHITECTURE. All four decisions approved: architecture, Stage A foundations, bounded GPU compositor prototype after 1.6.9 (NO automatic migration; production adoption needs measured results + a separate owner go/no-go), version fix (commercial keeps 1.7.x, Live Studio 1.8.x, Image Studio 1.9.x). Refinement: advanced video painting/retouching must not depend entirely on GPU adoption: provide offline/cached paths (paint and retouch rendered offline into cached RGBA layers per frame range, overlaid by both preview and FFmpeg export).
+Full assessment: https://claude.ai/artifact/CXRjkRRU8v85PXSsQSuvQB
+Summary: specialised engines (audio, video, image, live, AI) around a thin Mirage core (document/link model, timing, visual-operation registry with capability levels, render plan, shared media services, main process as sole security owner). Stage A foundations between 1.6.5 and 1.6.9; bounded GPU compositor prototype right after 1.6.9 with go/no-go criteria; per-segment adoption only if criteria met; FFmpeg kept as fallback/HDR.
+VERSION CONFLICT FOUND: docs/ROADMAP.md reserves 1.7.x for licensing/signing/1.0 transition; queued PLAN-1.7.0..1.7.3 (Live Studio) collide. Proposed: commercial keeps 1.7.x, Live Studio -> 1.8.x, Image Studio -> 1.9.x (supersedes 1.8.x numbering in PROPOSED-IMAGE-STUDIO). Not changed until owner approves.
+RENUMBERED (owner 2026-11-04 17:35): commercial readiness (licensing, code signing, beta hardening, 1.0 transition) moves after everything else: Live Studio 1.7.x, Image Studio 1.8.x, commercial 1.9.x.
+
+SOURCE: planning/roadmap/ADDENDUM-MUSIC-EXTRAS-2026-11-06.txt
+SHA256: 4E59362E084E6F8B98CA21F69E1D1A7A85CACE2CF6FE68499A1F784F74E7B372
+ADDENDUM: MUSIC EXTRAS, FEEDBACK AND DEMO PROJECTS (owner-approved 2026-11-06 02:12 PT: "add all")
+ADDENDUM only; release numbers per OWNER-REORDER-2026-11-06.txt. Groups: MU (music), PQ-6/PQ-7 (process). Shared rules as in ADDENDUM-AUDIO-MIXER (real-time safe, licence-clean content, encrypted in protected profiles, previewed/undoable AI, PQ rules).
+
+1.6.7 (MIDI and instruments)
+MU-3 Chord pads and scale lock: play chords from single keys/pads (chord sets per key, inversions, voicing), scale lock/fold for MIDI input and the piano roll; works with the 1.6.7 scale/chord tools.
+MU-7 Tuner and advanced metronome: chromatic tuner for inputs (guitar/vocal), metronome with count-in, accent patterns, subdivisions, own output routing, follows tempo changes.
+PQ-6 "Send feedback" (Help menu + shortcut): saves a local feedback bundle (note, what workspace/action, app/OS versions, optional screenshot only if the user ticks it, recent logs via PQ-1 redaction) for the user to pass on; nothing uploaded; protected-profile content never included; Private Browsing adds nothing identifying. Builds on PQ-1. The 1.6.16 stabilization planner reads these bundles if the owner puts them in planning/feedback/.
+
+1.6.8 (plugins)
+MU-2 MPE support: MIDI Polyphonic Expression input (per-note pitch bend, pressure, slide), MPE zones, recording/editing per-note expression lanes, passing MPE to built-in instruments and MPE-capable plugins. Queue file 3576.
+
+1.6.9 (mixing, mastering, music + video; with PQ-4 onboarding)
+MU-4 Loop and one-shot library: licence-clean starter packs (drums, bass, keys, textures, FX) as optional on-demand downloads with sizes shown, tempo/key tagged, auditioned in the 1.6.7 sample browser, drag to arrange (time-stretched to project tempo).
+MU-9 Stem/project exchange: export a song as labelled stems + MIDI + a small manifest (tempo map, key, markers, track names) that other DAWs can import as files; import the same package back. No proprietary formats claimed.
+
+1.6.10 (Documents; song-structure theme)
+MU-1 Chord track and arranger: section lane (intro/verse/chorus/bridge...) and chord lane; move/copy/delete whole sections across all tracks; chord lane drives chord pads/scale lock and can be linked to a lyrics document (Documents workspace).
+MU-6 Notation view: read/edit MIDI tracks as standard notation (clefs, key/time signatures, quantised display), print/PDF and MusicXML export.
+
+1.6.11 (AI foundation + shared analysis cache)
+MU-8 Audio-to-MIDI: monophonic first (hum/sing/play a melody -> notes), polyphonic only when a licence-clean model is verified; results reviewed before insertion.
+MU-5 Drum replacement/triggering: transient detection on the shared analysis cache -> MIDI or trigger track; replace or layer with samples; sensitivity and velocity mapping.
+
+EVERY release from 1.6.7 on
+PQ-7 Demo project per release: each release ships one small licence-clean demo project (or an update to an existing one) that shows its new features, reachable from Help > What's new; built from generated or bundled licence-clean assets only.
+
+SOURCE: planning/roadmap/ARCHITECTURE-PROGRAMME.md
+SHA256: 7DE021FF769578DA8EE23988586BB11FDB87D4E5BBAE8CBF43881F906CC869A5
+# Architecture programme — dependency estimate 2026-11-06
+
+Status: planning estimate, not a delivery commitment or an adoption approval. One task is1–3h; ranges cover uncertainty and split into bounded checkpoints. These estimates are additive effort, not wall-clock scheduling; no agent delegation or staffing assumption. Existing owner estimate4–7 months foundational effort and possible1.0 movement2–4 months remain estimates. Music Studio1.6.7..1.6.12 is undisturbed. Later feature releases may be split or delayed while working implementations remain usable.
+
+Read the target ADR set, current RELEASE-MAP and module contracts. Assemble proven components; own thin integration/safety. Do not infer a production gate pass from design approval, a feature flag or successful isolated prototype.
+
+| Item | Category | Bounded deliverable | Dependencies | Tasks (1–3h each) | Milestone | Status category | Gate |
+|---|---|---|---|---|---|---|---|
+| D01 | 1 design/contracts | Module/engine/authority boundary contracts | none | 3–5 | now;1.6.13 | TARGET | none |
+| D02 | 1 design/contracts | Transaction/snapshot/variation and open-format contracts | D01 | 4–7 | 1.6.13;1.8.4 | TARGET | G-DATA/G-MIGRATE later |
+| D03 | 1 design/contracts | Blob/key/index/temp/backup protection threat model | D01 | 4–6 | 1.6.13 | TARGET | G-DATA/G-MIGRATE later |
+| D04 | 1 design/contracts | Versioned IPC/capability/headless contracts | D01 | 3–5 | 1.6.13 | TARGET | service adoption gate later |
+| D05 | 1 design/contracts | Benchmark/fixture/golden/restore protocol | D01,D02,D03 | 3–5 | 1.6.13;GPU prototype | TARGET | all adoption gates |
+| F01 | 2 compatible foundations | Boundary/map enforcement per clean area | D01 | 4–7 | now;1.6.13 | APPROVED IMPLEMENTATION | none; ratchet |
+| F02 | 2 compatible foundations | Offline flags, read/export-safe kill switches | D01 | 3–5 | 1.6.13 | APPROVED IMPLEMENTATION | not a migration gate substitute |
+| F03 | 2 compatible foundations | Redacted tracing/resource reporting outside RT callback | D04 | 4–6 | 1.6.13 | APPROVED IMPLEMENTATION | none |
+| F04 | 2 compatible foundations | Shadow transactions/snapshots on disposable fixtures | D02,D03,F02 | 6–10 | 1.6.13 | APPROVED IMPLEMENTATION | G-DATA before real new-data adoption |
+| F05 | 2 compatible foundations | Scoped blob/index adapter using existing encryption contracts | D03,F02 | 6–10 | 1.6.13 | APPROVED IMPLEMENTATION | G-DATA before real adoption |
+| F06 | 2 compatible foundations | Compute admission and priority extension by service | F03 | 4–7 | 1.6.13;1.6.17 | APPROVED IMPLEMENTATION | record/stream safety |
+| E01 | 3 experiments | SQLCipher/operation replay/variation feasibility | D02,D03,D05 | 8–12 | 1.6.13;1.8.4 | EXPERIMENT | G-DATA |
+| E02 | 3 experiments | Libav service decode/scrub/cache/copy measurements | D04,D05 | 12–18 | 1.6.13;1.8.2 integration | EXPERIMENT | G-MEDIA |
+| E03 | 3 experiments | OCIO/ICC/HDR CPU/GPU transform evaluation | D05 | 7–11 | 1.6.14 | EXPERIMENT | shared-colour acceptance; G-GPU if switched |
+| E04 | 3 experiments | WebGPU per-op parity, device-loss and hardware fallback | D04,D05,E03 | 15–25 | GPU prototype before1.6.16 | EXPERIMENT | G-GPU |
+| E05 | 3 experiments | Capture A/B/C backend and crash-safe writer torture lab | D04,D05,F06 | 15–25 | capture prototype before1.6.17 | EXPERIMENT | G-CAPTURE |
+| E06 | 3 experiments | TextSpec multilingual layout/export golden evaluation | D05 | 4–8 | text evaluation before1.6.15 | EXPERIMENT | G-TEXT if new engine needed |
+| E07 | 3 experiments | Document editor transaction and pagination/PDF evaluation | D02,D05,E06 | 4–6 | document evaluation before1.6.18 | EXPERIMENT | G-DOCS |
+| M01 | 4 data/project migration | New-data adoption decision brief and owner review | E01,F04,F05,T01 | 1–2 | 1.6.13 | PRODUCTION MIGRATION | G-DATA; needs owner |
+| M02 | 4 data/project migration | Copy-only converter, manifest/verifier and interrupted-write recovery | D02,D03,E01,F04,F05 | 8–13 | 1.6.13;1.6.18 | APPROVED IMPLEMENTATION | fixture-only until G-MIGRATE |
+| M03 | 4 data/project migration | Realistic protected/hidden/decoy migration restore and rollback drills | M02,T01 | 7–11 | 1.6.13;1.6.18 | EXPERIMENT | G-MIGRATE |
+| M04 | 4 data/project migration | Existing-data conversion decision brief and owner review | M01,M03 | 1–2 | 1.6.13 earliest;may defer | PRODUCTION MIGRATION | G-MIGRATE; needs owner |
+| I01 | 5 major engine implementation | Data adoption vertical slices and variation conflict view | M01 approved; M04 approved for existing data | 12–20 | 1.6.13;1.8.4;1.8.11 | PRODUCTION MIGRATION | G-DATA and G-MIGRATE as applicable |
+| I02 | 5 major engine implementation | AI worker adapters/model/backend integration | D03,D04,F03,F06 | 10–16 | 1.6.13 | APPROVED IMPLEMENTATION | model/licence checks; no cloud fallback |
+| I03 | 5 major engine implementation | Media service production integration per capability | E02,T02,G-MEDIA approved | 15–25 | 1.8.2;earlier only if approved | PRODUCTION MIGRATION | G-MEDIA |
+| I04 | 5 major engine implementation | Shared colour pipeline and studio transforms | E03,E06 | 12–20 | 1.6.14;each studio core | APPROVED IMPLEMENTATION | affected engine gates if replaced |
+| I05 | 5 major engine implementation | GPU operation migration by bounded reversible slices | E04,T02,G-GPU approved | 18–30 | 1.6.16;later visual releases | PRODUCTION MIGRATION | G-GPU |
+| I06 | 5 major engine implementation | Capture writer/backend and recording recovery integration | E05,G-CAPTURE approved | 15–25 | 1.6.17;Live releases | PRODUCTION MIGRATION | G-CAPTURE |
+| I07 | 5 major engine implementation | Document editor/operation bridge and pagination | E07,G-DOCS approved | 8–14 | 1.6.18 | PRODUCTION MIGRATION | G-DOCS; G-MIGRATE if existing data |
+| T01 | 6 integration/security/regression | S1/S2/S3 realistic fixtures and encrypted restore lab | D03,D05 | 6–10 | 1.6.13;every affected gate | APPROVED IMPLEMENTATION | G-DATA/G-MIGRATE evidence |
+| T02 | 6 integration/security/regression | Cross-backend golden, copy/latency/leak and crash lab | D05,F03 | 6–10 | 1.6.14;GPU/media experiments | APPROVED IMPLEMENTATION | G-GPU/G-MEDIA evidence |
+| T03 | 6 integration/security/regression | Cross-studio journeys, update/format rollback and soaks | each corresponding slice | 10–16 | each release;stabilizations | APPROVED IMPLEMENTATION | every QA; never quarantine safety tests |
+
+Base estimate: 238–392 bounded tasks, 238–1176 effort hours (wide envelope, not a schedule). T01..03 are explicit integration work; add a separate20–30% uncertainty reserve only to implementation/experiment work where task-level estimates did not already include it, avoiding double-counting tests. Re-estimate after each prototype/gate using actual measured task durations. Third-party tooling/licence/hardware acquisition is excluded and never purchased by agents.
+
+Critical dependency paths: D01→D02/D03→F04/F05/E01→T01→G-DATA; separately M02→M03→G-MIGRATE. G-DATA does not authorize converting old files. D04/D05→E02/T02→G-MEDIA. D05/E03→E04/T02→G-GPU. Capture/text/documents use the already queued prototype/evaluation gates; do not introduce competing engine programmes.
+
+Gate policy: each explicit gate task writes a reproducible decision brief, records measurements/fixture hashes/current comparison/security/recovery evidence, marks needs owner, and ends only that dependent line. Independent compatible tasks continue. Gate refusal or no decision leaves the existing engine/store active indefinitely; do not schedule automatic self-approval. Approval records must identify gate, scope, evidence and owner decision; generic target approval is insufficient.
+
+Acceptance includes S1 per-profile keyed stores/no equality oracle, S2 actual nondeterministic output retention, S3 realistic protected/hidden/decoy/large/incomplete-recording kill/restore/rollback fixtures. No fallback used for recovery is removed. Broader architecture changes require a demonstrated limitation, measured benefit and explicit owner approval.
+
+SOURCE: planning/roadmap/ARCHITECTURE-READINESS.md
+SHA256: C28D1D833A9E691F0F5A9B3DB6D99683AB050C74595DC9C391E3C23E22F47B0F
+# Montage Mirage - architecture readiness (living document)
+
+Started 2026-11-04 18:30 PT from the owner's "future engine / 32K / hardware AI" requirement. Update it whenever a constraint is found, removed or measured. Three columns always kept apart: THEORETICAL (architecture allows it), PLANNED (on the roadmap), TESTED (measured on named hardware).
+
+## Targets
+- Canvas/project up to the 32K class (~30,720-32,768 px wide, height from the project); 4K/8K/16K on the way. High bit depth (10/12/16-bit, float), HDR (PQ/HLG), wide gamut, VFR, huge multi-panel and image-sequence projects.
+- Local GPU AI: super-resolution (photo, video, frames, animation, layers, restoration), frame interpolation; no mandatory paid service, SDK licence or cloud account.
+- Works on CPU-only and integrated-GPU machines (slower, proxies, lower preview), scales on workstations.
+
+## The seven stages (each has its own limit; never assume they match)
+1 project/canvas dimensions - 2 source import - 3 timeline editing - 4 interactive preview - 5 full-resolution image processing - 6 offline rendering - 7 encoding/delivery.
+
+## Constraints found (2026-11-04)
+| Constraint | Where | Stage | Status / action |
+|---|---|---|---|
+| RES_MAX = 8192 for export resolution | src/shared/outputLimits.ts | 7 (applied as a general cap) | Make it a per-encoder/per-format limit; project canvas has no 8K ceiling (SA2/SA3) |
+| Hardware H.264 capped at 4096 | outputLimits.ts (correct: NVENC H.264 4096x4096) | 7 | Keep per codec; HEVC/AV1 hardware up to 8192x8192 on supported GPUs |
+| Stills pixel limit 0x3fff^2 (~268 MP) | src/main/images.ts (sharp limitInputPixels) | 2,5 | Raise per job with streaming/tiled libvips processing and memory checks (32K x 18K = ~604 MP) |
+| Extract max size 16384 | src/shared/extract.ts | 2 | Review for capture/stills |
+| FFmpeg per-frame size check (~268 MP, av_image_check_size; verify in our build) | FFmpeg | 5,6,7 | 32K frames must be tiled/segmented through FFmpeg; 16K (15360x8640, 133 MP) fits |
+| GPU texture size (commonly 16384 on D3D11/WebGL2; verify per GPU) and Chromium canvas area limits | renderer preview, future GPU backend | 4,5,6 | Tiles above the texture limit; preview always proxy-sized |
+| NVENC concurrent sessions hard-coded 3 | src/main/scheduler.ts | 6,7, live | NVIDIA SDK 12.2 note: 8 sessions per system on GeForce; read limits per driver/vendor, record in limits register |
+| ONNX Runtime uses WASM (CPU) only | src/main/index/ortRuntime.ts | AI | Add GPU execution providers in 1.6.12 with CPU fallback |
+| Frame memory at 32K (32768x18432): RGBA8 ~2.4 GB, RGBA16F ~4.8 GB, RGBA32F ~9.7 GB per frame | arithmetic | 5,6 | Never assume a whole frame fits in VRAM; out-of-core tiles + streaming I/O |
+| Byte/size arithmetic | everywhere | all | Use safe 64-bit-range checks for w*h*bpp (exceeds 2^31 above ~22K x 22K RGBA8) |
+
+## Delivery reality (verify per format before claiming)
+- Hardware encode: H.264 4096; HEVC/AV1 8192 on supported NVIDIA (AV1 encode on Ada+), AMD/Intel similar 8K class; nothing hardware-encodes 16K/32K today.
+- Software codecs: codec levels cap practical sizes (HEVC ~8K class; AV1 levels reach the 16K class); 32K delivery = image sequences (EXR/TIFF/PNG, tiled where useful) or professional intermediates, plus downscaled deliverables.
+- So 32K is an OFFLINE workflow (proxies for editing, tiled rendering, image-sequence output), never "real-time 32K".
+
+## AI acceleration plan (hardware-first, licence-clean)
+- Runtime: ONNX Runtime (MIT) as the common interface. Windows: Windows ML / vendor execution providers where available (DirectML is in maintenance; Windows ML is its successor and can supply vendor EPs such as NVIDIA TensorRT-RTX and AMD MIGraphX on Windows 11 24H2+), DirectML as the broad fallback, CPU always. Optional ncnn + Vulkan backend for cross-vendor GPU (incl. older cards, Linux). CUDA/TensorRT bundled only if redistribution terms allow; otherwise use what the OS/driver provides.
+- Models: manifest per model (licence + redistribution verified, inputs, scale, tile size, overlap/receptive field, precision fp32/fp16/int8, VRAM per tile, temporal or not). Candidates to verify: Real-ESRGAN family (BSD-3-Clause code; weight terms to check), RIFE-like and FILM-like interpolation (licences to verify), classic optical-flow interpolation as a no-model CPU fallback.
+- Jobs: tiled with overlap and seam blending, chunked video, resumable from checkpoints, VRAM-aware tile size, thermal/power aware, background priority (never above real-time audio or live output), outputs as new derived assets/layers (non-destructive), labelled "AI-enhanced / AI-generated" (never "recovered detail").
+- Frame interpolation: derived clip with generated frames flagged; originals preserved; timestamps from timebase.ts (VFR handled by timestamps); scene-cut detection; occlusion/artifact controls; preview of generated frames; audio kept in sync (retimed only for speed changes); separate from game frame generation (DLSS FG is not used or assumed licensed).
+
+## Licence categories (keep separate)
+GPU hardware capability / OS or driver API (DirectX, Vulkan, Windows ML) / open runtime (ONNX Runtime, ncnn) / independently licensed model / proprietary vendor SDK (redistribution terms) / paid cloud service / codec or professional-format licence. Owning a GPU grants none of the SDK, model or codec rights. Optional licensed integrations plug in as adapters; core features never depend on them.
+
+## Engine evolution criteria
+- GPU compositor: separate evidence-based decision after 1.6.9 (no automatic migration).
+- 16K/32K offline pipeline (tiled render plan execution, out-of-core caches, image-sequence delivery): future work, needs an approved decision after the 1.6.25 hardware matrix.
+- Shared GPU resource layer: start with per-engine budgets coordinated by resource tiers (SA3); revisit cross-process GPU sharing only with measured need; protected frames never shared across profiles.
+
+## Track B process (owner-approved principle 2026-11-04 18:27)
+Track A = the approved roadmap and queue (unchanged). Track B = this document plus bounded prototypes; it informs Track A, never interrupts it. Substantial changes still need owner approval.
+- Every release PLAN task reads this document first and adds a short "Readiness check" to its report: does the release's design fit the targets below; any small design choice now that prevents a costly rewrite later (then build it in); any larger future need (then record an extension point here and defer).
+- New constraints found by any task are added to "Constraints found"; measurements replace estimates in the TESTED column.
+- Decision log below prevents repeating research: reopen a decision only when new evidence is recorded.
+
+## Status vocabulary
+IMPLEMENTED (in code, tested) / APPROVED (owner-approved, on the roadmap) / PROPOSED (written up, awaiting approval) / EXPERIMENTAL (behind a flag or prototype) / SPECULATIVE (idea only).
+
+## Expensive-to-change decisions (make early)
+| Decision | Status | Where |
+|---|---|---|
+| Frame/sample/tick timebase (integer, rational fps) | IMPLEMENTED | timebase.ts (B4, ARCH-1) |
+| Audio IPC: separate process, versioned named-pipe protocol, current-user ACL | IMPLEMENTED | ARCH-1, B7a |
+| Audio channel-layout model (no maximum, speaker roles) | APPROVED | 1.6.6 |
+| Plugin process boundary (in audio service vs separate plugin host) | DECIDED 2026-11-05 (PLAN-1.6.8): separate plugin-host process; scanner is a third short-lived process | Design written 2026-11-05 (DAW-E1): docs/spec/2026-11-05-plugin-host-design.md; supersedes the ADR line that editors run in the service process |
+| Visual-operation parameter model + capability levels | APPROVED | SA1 |
+| Render-plan interface (tiles, precision, colour per stage) | APPROVED | SA2 |
+| Colour/alpha conventions (linear compositing, premultiplied alpha) | APPROVED | SA3 |
+| Asset ids, links, dependency graph, derived AI assets | APPROVED | SA4 |
+| Project serialization: versioned format, migrations, optional sections | IMPLEMENTED for video/music sections; extended by SA4 | model.ts, migrate.ts |
+| Cache ownership: per profile, protected caches in private storage | IMPLEMENTED (render/peaks); generalised in SA3/SA4 | privateRender.ts, peaks cache |
+| AI tool interface + permission boundaries | APPROVED | 1.6.12-1.6.13 (built on the assistant operation schema) |
+| Resource tiers and engine lifecycle | APPROVED | SA3 |
+Deferred with extension points (no work now): 16K/32K offline pipeline, shared cross-process GPU resources, WebGPU/native renderer, object audio authoring, licensed Dolby/vendor SDK adapters, real-time AI in Live.
+
+## Engine decision gate (template, reused for every engine change)
+1 Real limitation shown by measurement (not "more advanced"). 2 Acceptance criteria written first (correctness, speed, memory, compatibility, security, maintenance). 3 At least two alternatives compared, including "keep current". 4 Smallest representative prototype behind a flag. 5 Results against the criteria on the hardware matrix (incl. integrated GPU / no GPU). 6 Fallback and rollback path that keeps the old engine working. 7 Recommendation to the owner; adoption only on approval. The GPU compositor prototype follows this gate and its own separate go/no-go.
+
+## Decision log
+- 2026-11-04: specialised engines + Mirage core, not one engine (approved). JUCE 9 in-process service chosen; Tracktion rejected (licence). libobs rejected (GPL-2.0-only). Live = native engine + optional OBS control. Image Studio shares the operation registry. Commercial readiness last (1.9.x). 32K = offline tiled workflow. Local AI via ONNX Runtime / Windows ML / ncnn-Vulkan / CPU.
+
+## Update 2026-11-04 (PLAN-1.6.6) - readiness check
+- Design fits targets: 1.6.6 recording and mixer are per-track channel layouts (DAW-C1), audio-service recording (C2/C3/C5), and built-in processors with offline render (C8); none depends on the video renderer.
+- Extension point recorded: recording capture writes bounded chunks to private storage with a take journal (C5), so a later 32K/out-of-core export can reuse it.
+- Missing inputs found: docs/spec/2026-11-04-timing-model.md and docs/spec/2026-11-04-workspace-lifecycle.md are not in the repo yet; tasks 3320/3330/3380 stop if they are absent.
+- Deferred, no work now: sidechain, VCA, macros (not in 1.6.6).
+
+## Update 2026-11-05 (PLAN-1.6.8) - readiness check and plugin boundary decision
+- Decision: plugins run in a separate plugin-host process (crash isolation), never in the audio service; plugin scanning in a third short-lived process; audio blocks exchanged through a bounded, non-blocking shared-memory handoff (a late host block is bypassed and counted as an underrun). Reason: plugins are untrusted and crash-prone; isolation is cheaper than recovering the audio service after a plugin crash. Cost to measure: per-block handoff latency (3530, 3560). Reopen only with measured evidence.
+- Design fits targets: plugin latency and CPU use the ARCH-1 protocol fields (3560); automation uses the ARCH-2 model (3570); multichannel plugin I/O uses the layout registry from 1.6.6 (3530). None depends on the video renderer, so the 32K/out-of-core path is unaffected.
+- Extension points recorded: plugin state is an opaque versioned blob (3540), so future formats can store new plugin state without a project migration; host-side audio blocks use the same shared-memory pattern as capture (3530).
+- Constraint found: the handoff adds at least one block of latency per hosted plugin unless the host runs ahead; PDC (3560) must include it.
+- Deferred, no work now: CLAP, AU (macOS), LV2 (Linux) staged only, labelled planned/untested (3510); MIDI Clock/MTC sync, object audio, GPU plugin rendering.
+
+- 2026-11-05 (DAW-E1): plugin process boundary confirmed: separate plugin-host child of the audio service, scanner a third short-lived process, shared-memory handoff with bypass-on-late/crash. Reason: crash isolation of untrusted plugins; no evidence against it yet (handoff cost to be measured in E3/E6). Design: docs/spec/2026-11-05-plugin-host-design.md. Format licences were not fetched.
+
+## Open research questions
+HDR/high-bit-depth preview in Chromium; FFmpeg per-frame limit in our build; GPU texture limits across the test matrix; plugin-host process cost and latency; RIFE/FILM/Real-ESRGAN weight licences; WebGPU stability on the matrix; Windows ML provider availability on Windows 10.
+
+## Update 2026-11-04 18:40 - end-to-end out-of-core plan (owner request 18:28)
+Evidence key: [repo] verified in code; [doc] external documentation; [hyp] engineering hypothesis to verify.
+
+### Bundled dependencies [repo]
+ffmpeg-static ^5.3.0 (FFmpeg major version to confirm with `ffmpeg -version` in a task), sharp 0.35.5 requiring libvips >= 8.18.7, Electron ^45.1.0 (Chromium GPU limits per that version), ONNX Runtime used via src/main/index/ortRuntime.ts with the WASM provider only.
+
+### Per-stage memory behaviour
+| Stage | Whole frame in memory today? | Out-of-core path |
+|---|---|---|
+| Source decode (video codecs) | Yes: codecs decode whole frames [hyp, inherent to H.264/HEVC/AV1/ProRes] | 32K video sources are unrealistic; 32K sources are tiled stills/image sequences (tiled TIFF/BigTIFF read by region via libvips [doc-known libvips feature, verify]); video sources up to codec limits, scaled into the canvas |
+| Still import | sharp loads within limitInputPixels 0x3fff^2 [repo] | libvips region/streaming reads, per-job pixel limit from preflight |
+| Tile generation | n/a | Pull model: output tile -> required input regions (RoI) per operation |
+| Effects/masks/compositing | Export path builds whole frames in FFmpeg graphs [repo] | Per-op RoI + halo; FFmpeg kept for frames under its size limit |
+| Colour conversion | Per pixel | Tile-independent |
+| AI inference | n/a (WASM only) | Tiles with overlap (receptive field), adaptive tile size from free VRAM |
+| Frame interpolation | n/a | Flow estimated on a reduced-resolution pass, applied per tile with halo >= max motion; temporal window of neighbour frames cached as tiles |
+| Intermediate storage | Segment cache stores encoded clips [repo] | Tile cache keyed by content hash + op versions; on-disk, per profile; protected in private storage |
+| Preview | Proxy-sized frames [repo: preview quality, proxies] | Always proxy/tile pyramid; never full-res 32K |
+| Final export: video | Encoders need whole frames [doc/hyp] | Video deliverables only up to encoder/codec limits (hardware 4096/8192 class; software codec levels) |
+| Final export: stills/sequences | n/a | Tile-streaming writers (libvips tiled TIFF/BigTIFF, sequential PNG); EXR writing needs a separate library if required (libvips EXR save not assumed) [hyp] |
+Rule: the output stage must stream tiles or rows to disk; no stage may assemble a full >16K frame in RAM unless preflight proves memory is available.
+
+### Operation classes (declared in the SA1 registry)
+1 per-pixel (colour, LUT, opacity, blend) - tile-independent. 2 neighbourhood (blur, sharpen, feather, resize, AI SR) - tile + halo sized from the op's footprint/receptive field. 3 geometric (transform, rotate, perspective, crop) - RoI mapping to source regions. 4 global-statistics (auto-levels, histogram, tone-mapping analysis) - reduced-resolution analysis pass, then per-tile apply. 5 temporal (interpolation, temporal denoise, stabilisation) - frame window + reduced-res motion pass + tiled apply. 6 whole-frame-only (most video encoders, some FFmpeg filters) - only below their limit; flagged in capabilities.
+
+### Early protection (cheap, now)
+- Render plan carries RoI/halo per stage and op class (SA1/SA2).
+- Sizes and strides as checked 64-bit-range integers; preflight computes RAM, VRAM and disk per job before starting.
+- Resumable renders: manifest of completed tiles/frames keyed by content hash; restart continues.
+- Capability register (vendor specification / detected / tested) in hardware.ts data, not hard-coded constants.
+- Encoder sessions allocated on demand with failure handling: a published per-system limit (NVIDIA SDK 12.2 note: 8 per system on GeForce [doc]) is a ceiling, not a guarantee; other apps may hold sessions; on allocation failure fall back (another hardware encoder, then software) with a notice.
+
+### Disk and cache reality [arithmetic]
+32768 x 18432 RGB 16-bit uncompressed = ~3.6 GB per frame; 300 frames = ~1.1 TB. Preflight must check free space and offer compressed intermediates (lossless TIFF/PNG compression) or reduced deliverables.
+
+### AI backends by job type [hyp unless marked]
+Interactive small jobs: GPU via Windows ML/vendor EP or DirectML; batch upscale/interpolation: best detected backend with tile scheduling; cross-vendor/older GPUs/Linux: ncnn + Vulkan; always CPU fallback. Automatic choice from a short calibration run (speed, memory) per backend/model, cached; advanced users can override. Licence review status: Real-ESRGAN code BSD-3-Clause [doc], weights: no separate licence statement found - REVIEW REQUIRED; RIFE-like, FILM-like: NOT REVIEWED; ncnn, ONNX Runtime: verify licences before bundling.
+
+### Quality and parity criteria (per op, not bit-identical across drivers)
+Deterministic ops: tiled vs untiled reference max channel diff <= 1/255 (8-bit) or documented float tolerance; seams: no visible discontinuity (boundary gradient check); colour: mean deltaE2000 <= 1, max <= 3 on reference charts; HDR: PQ/HLG code values within tolerance, metadata preserved; alpha: premultiplied round-trip tests; bit depth: no quantisation below the working depth; Preview vs Export: ARCH-3 suite thresholds; same machine + same backend: bit-identical re-runs; AI/interpolation: reference-set metrics (PSNR/SSIM plus perceptual metric) and temporal-flicker checks, documented per model; real projects + synthetic fixtures.
+
+### Decisions needing separate owner approval (not started)
+16K/32K offline render pipeline (tile executor, tile cache, streaming writers); adoption of the GPU compositor (existing go/no-go); a shared cross-process GPU resource system; bundling any AI model weights or vendor runtimes after licence review; an EXR writer dependency.
+
+## Platform quality constraints (owner-approved 2026-11-05, ADDENDUM-PLATFORM-QUALITY-2026-11-05.txt)
+- Every new persisted format has a formatVersion, preserves unknown fields where possible, migrates atomically with a backup, and refuses newer versions safely (PQ-2).
+- New user-facing text goes through the i18n layer once it exists (1.6.7); new CSS uses logical properties (PQ-3).
+- New processes/workers register with the crash/diagnostics layer; logs never contain media, keys, tokens or protected names (PQ-1).
+- New workspaces/panels ship help pages and onboarding steps (PQ-4).
+- Platform-specific code stays behind interfaces; macOS/Linux builds must keep compiling in CI where enabled (PQ-5).
+
+## New-feature constraints (owner-approved 2026-11-05 22:19, ADDENDUM-FEATURES-2026-11-05.txt)
+- One shared media-analysis cache (scenes, beats/key/chords, transcripts, faces/objects, tracking) keyed by content hash + analyser version, per profile, encrypted for protected profiles; every analyser registers there (NF-1..8).
+- Automated editors (Auto Montage, text-based editing, AI actions, extensions) produce ordinary operations through the operation registry with preview + undo; no private side paths.
+- The operation registry is the future extension API surface: keep it versioned and permission-tagged (NF-11).
+- Export pipeline must support a persistent multi-job queue and multiple outputs per timeline (NF-9).
+
+## Suite-first order (owner 2026-11-06, OWNER-REORDER-2026-11-06.txt)
+Shared foundations are built once for the whole suite and must expose suite-wide interfaces from the start: colour (1.6.13), effects (1.6.14) and compositing (1.6.15) serve Video, Image Studio and Live Studio; the capture engine (1.6.12) serves Capture, Library and Live Studio; the AI foundation + analysis cache (1.6.11) serves every studio; Documents (1.6.10) serves lyrics, scripts, captions and the teleprompter. 1.6.16 is a no-new-features stabilization release.
+
+## Mixer and audio constraints (owner-approved 2026-11-06, ADDENDUM-AUDIO-MIXER-2026-11-06.txt)
+- One mixer engine and channel-strip model shared by Music Studio, Video audio, Combined projects and Live Studio; buses support role tags (dialogue/music/effects) for DME stems.
+- Every processor (built-in or plugin) reports latency and gain reduction where applicable, supports bypass and automation, and is real-time safe.
+- Snapshots/mix versions are a project-level, versioned (PQ-2) structure; AI mix suggestions go through the operation registry with preview and undo.
+
+## Web readiness (owner 2026-11-06 03:46: the suite will likely become web-hosted later, e.g. on AWS; FP-34)
+Cheap rules for all new work so a later web edition is possible without a rewrite (no web work is scheduled now):
+- Keep product logic (models, operations, render plans, timelines, mixer graph descriptions, documents) in pure shared TypeScript with no Electron/Node imports; Electron-only code stays behind interfaces.
+- Platform services behind interfaces: storage/files, crypto + key storage (OS keyring today; a web edition needs client-side/end-to-end encryption so a server never sees protected content), job execution (local today; remote render workers later), capture, audio/MIDI devices, notifications, updater.
+- IPC calls are typed request/response contracts (serialisable, versioned) so they could run over a network transport later; no passing live objects or file handles through product logic.
+- Render plan IR and the job queue stay executor-agnostic (local FFmpeg/GPU today; a cloud worker could execute the same plan later).
+- Media references are ids + resolvers, never raw absolute paths inside product logic.
+- Native-only capabilities (JUCE real-time audio service, VST3/OpenFX plugin hosting, low-latency monitoring, desktop capture, local AI runtimes) are declared as capabilities with "desktop only" status, so a web edition can show a reduced or companion-app mode honestly.
+- Document model changes keep collaboration possible later (stable ids, operation-based edits), without building collaboration now.
+
+### Web + desktop direction (owner 2026-11-06 03:49: "web based plus desktop")
+Target model (not scheduled; after 1.0): one shared core, two front ends.
+- Desktop app: the full product (native audio engine, plugins, capture, local AI, offline), as today.
+- Web app: hosted UI built from the same React/shared code; cloud services for accounts, sync, sharing/review, storage and render workers.
+- Desktop as companion: when installed, the web app can use the local engine (real-time audio, VST3, capture, local AI, local files) through a paired, authenticated, origin-checked local channel (explicit user pairing, per-capability permission, no open localhost API).
+- Same project format and ids on both; sync is operation-based so offline desktop edits merge later.
+- E2E storage is the protected-content default: long-lived keys stay on user devices and the server stores ciphertext only. Separately authorized cloud jobs receive only short-lived scoped job keys and are never labelled end-to-end encrypted processing.
+Rule for new work now: keep every feature runnable through the shared core + platform interfaces above, and mark which capabilities need the desktop/companion.
+
+RH-3: see docs/adr/2026-11-06-cloud-processing-encryption-model.md. E2E storage processes on devices; Authorized cloud processing requires explicit per-job consent, isolated verified workers, scoped expiring keys, encrypted outputs and audit; Standard cloud is non-protected only and labelled not end-to-end. Unsupported protected processing fails closed. No web implementation or purchases authorized.
+
+## Suite principles (owner 2026-11-06 04:03, ADDENDUM-SUITE-PRINCIPLES-2026-11-06.txt)
+- SP-1: assets are identified by content hash + perceptual fingerprints; metadata is retained end to end; Library/search must meet 100,000-asset budgets.
+- SP-2: one concept model and component family for layers, keyframes/automation, effects, presets, masks, history, snapshots and markers across studios (docs/spec/concept-model.md).
+- SP-3: nondestructive by default; every derived result keeps a recipe AND its actual output, so it can be compared, reverted, relinked, frozen/unfrozen or regenerated; nondeterministic AI results are never assumed reproducible by replay (owner safeguard S2) (docs/spec/derived-assets.md).
+
+## Pro workflow constraints (owner 2026-11-06 04:06, ADDENDUM-PRO-WORKFLOW-2026-11-06.txt)
+- Universal creative timeline: every studio exposes its time-based items (clips, notes, automation, lyrics, subtitles, markers, camera/show cues) as events with stable ids on the common clock (ARCH-1/2), so a Production timeline view can show and sync them; never a second clock.
+- Colour: one OpenColorIO-based colour pipeline for all studios (PW-2); no studio converts colour on its own.
+- Interchange: timeline data maps to OpenTimelineIO concepts so OTIO/FCPXML/EDL/AAF adapters stay thin; unsupported items are reported, never dropped silently.
+- Ingest: every copied media file keeps a verified checksum and its original metadata (SP-1).
+
+## Production features constraints (owner 2026-11-06 04:17, ADDENDUM-PRODUCTION-FEATURES-2026-11-06.txt)
+- Variations and languages: the project model supports derived versions with inheritance and per-item override flags (linked variations, language versions) on the operation log; never full project copies.
+- Media model keeps projection (rectilinear/equirectangular/fisheye), stereo layout and spatial metadata fields from import onward, and GPU ops must not assume rectilinear mono frames (FP-36 compatibility).
+- Source references keep timecode, reel, clip name and content hash so proxies can always be conformed back to originals (PF2-3).
+- A subject is a first-class entity (PF2-8) that effects, masks, captions, audio cues and graphics can reference.
+- Live engine sources are supervised by watchdogs with defined failover states (PF2-6).
+
+## Target architecture (owner-approved 2026-11-06 04:28) - see ARCHITECTURE-TARGET-2026-11-06.md
+That file is authoritative for the 12-part target, the status categories (TARGET / APPROVED IMPLEMENTATION / EXPERIMENT / PRODUCTION MIGRATION), the safeguards S1-S3 and the gates G-DATA, G-MIGRATE, G-MEDIA, G-GPU. Corrections to earlier wording: WebGPU means tested visual equivalence within tolerances, not identical output; OpenColorIO is the core of colour management, not all of it; shared memory does not imply zero-copy GPU transfer; an operation log is a basis for collaboration, not a solution; SQLCipher protects only the database, so blobs, temp files, indexes, backups and keys need their own model.
+
+
+## Engine-gap constraints (2026-11-06 05:03)
+- Any capture backend must satisfy the recording writer contract (docs/adr, 3412t): playable up to the failure point after kill/crash/disk-full/power loss; recovery on next launch; encrypted for protected profiles.
+- All new text features use TextSpec; no studio draws text with its own layout code.
+- Documents content enters the project only through the operation log; no editor-private persistence.
+- Prototype order: GPU compositor (3699y0) -> text (3899y0) -> capture (4099y0) -> documents (4199y0).
+
+
+### Suite principles implementation contracts (SP-2/SP-3,2026-11-06)
+See docs/spec/concept-model.md and docs/spec/derived-assets.md. Reuse music commands/timebase/automation, VOR descriptions and Inspector registry; none alone is a universal operation executor. Actual derived outputs and recipes are durable; nondeterministic outputs cannot be discarded on the assumption of exact recreation. Existing project models stay authoritative until owner migration gates pass.
+
+SOURCE: planning/roadmap/DECISION-2026-11-06-licensing-split.md
+SHA256: BB0AE51B8B67970801B351EB3A08275AD2B55156416A6D5EEB28C7C53928766F
+# Owner decisions 2026-11-06 20:54 PT (recorded by the manager)
+
+## 1. Split 1.6.12 into three releases (owner: "I agree")
+- 1.6.12 = foundation + mastering (draft tasks 3601-3618 + gates)
+- 1.6.13 = Combined music+video (3619-3625) + onboarding basics
+- 1.6.14 = analysis/creative tools, UI/quality, rest of onboarding (3626-3644, 3680-3685)
+- Every later planned release shifts up by two (old 1.6.13 AI foundation -> 1.6.15, etc.). Applied by PLAN-1.6.12 at activation (it renumbers RELEASE-MAP and the later PLAN files); nothing published changes. Keep all features; nothing is dropped by the split.
+
+## 2. Licensing policy (owner undecided free vs paid; preserve proprietary distribution either way)
+- Product builds must stay distributable as proprietary software: no GPL/AGPL code linked or bundled into the product without a licensing review AND an owner-approved agreement. LGPL only as a dynamically linked, user-replaceable library with its notices and relinking terms met. MIT/BSD/Apache/zlib fine with notices. Record every third-party licence in docs/DEPENDENCIES.md.
+- Never purchase or sign anything without the owner. Agents may identify licensing contacts and required terms (from official sources) and write them in the report; no financial commitments.
+- Deferral rule: a feature that cannot ship under this policy is DEFERRED, never silently removed: keep its architecture/interface, add it to planning/roadmap/DEFERRED-FEATURES.md (feature, reason, what unblocks it, owner decision needed), and say so in the report. The manager reports new deferrals to the owner.
+
+## 3. E9 time-stretch / pitch (task 3580)
+- Implement a REPLACEABLE time-stretch backend interface (one engine-side interface; backends selectable at build/run time; project data independent of backend).
+- Before choosing, write a technical comparison (docs/spec/time-stretch-comparison.md) of: Signalsmith Stretch (MIT), SoundTouch (LGPL 2.1), Rubber Band (GPL v2+ / commercial licence). Criteria: audio quality (speech, music, transients, polyphonic; at 0.5x, 0.8x, 1.25x, 2x and pitch +-12 st), CPU usage, latency, usable stretch range, realtime behaviour (RT-safe, no alloc in callback), offline quality mode, future web compatibility (WASM build, size), licence fit with section 2. Use real measurements on this PC with the existing benchmark tooling; listening checks are done by objective metrics + saved comparison files, never owner by-eye/ear checks.
+- Default choice must satisfy section 2 (expected: Signalsmith Stretch MIT, or SoundTouch only if dynamically linked per LGPL rules). Rubber Band is NOT bundled; keep the backend slot so it can be commercially licensed later if the comparison shows a meaningful quality advantage - write that finding and the licence contact/terms for the owner. No purchase.
+
+## 4. Ableton Link (task 3587)
+- Keep the sync integration architecture (a tempo/phase sync interface shared with MIDI clock/MTC).
+- Do NOT link Ableton Link's GPL-covered code into a proprietary build without a licensing review and an appropriate agreement. Build the Link adapter behind an off-by-default build option (not in shipped builds), or defer it per the deferral rule. Identify Ableton's official licensing contact and required terms from the official Link repository/website and record them for the owner. No financial commitment.
+
+SOURCE: planning/roadmap/RELEASE-MAP.md
+SHA256: 3654ED43C5BB6A6CD74492889BB157018B2A39734FF8FB42029B13AC9D238E95
+# Release map (authoritative, updated 2026-11-06 04:20 PT; 1.8.x renumbered with Linked variations, Audio post-production and Localization added)
+Owner 2026-11-06 03:35: breadth first (every studio gets a solid core early), then depth; every studio >= 9 at 1.0 (G9 gap-closers). See OWNER-BREADTH-FIRST-2026-11-06.txt. Releases target about 6-8 feature tasks; planners split by user-visible slice and update this file. Version numbers in older addenda/notes are superseded: resolve by MILESTONE NAME. Published versions never change.
+
+| Version | Milestone | Queue |
+|---|---|---|
+| 1.6.0-1.6.6 | Foundations ... recording/encrypted takes | published (1.6.6 on 2026-11-06) |
+| 1.6.7 | MIDI recording + piano roll + built-in synth; crash diagnostics; versioned files + backups; dependency hygiene + budgets | 3410-3428 |
+| 1.6.8 | Quantize/groove, chord pads, sampler, drum rack, sample browser, mixer strip basics + fader feel/multi-strip/trim/touch, clip gain, pan law, tuner/metronome, 16-16384-frame buffers + 176.4/192 kHz (device-dependent) + recording latency preset | 3430-3448 |
+| 1.6.9 | Patterns/arrangement, MIDI files, freeze/bounce + real-time bounce, song format + stems, i18n foundation, 3-platform CI, Send feedback, demo | 3450-3499 |
+| 1.6.10 | Multicore audio engine (design+benchmark first); Plugins: VST3 scan/hosting/state/editors, strip inserts/sends, Linux + macOS beta downloads | 3520-3559 |
+| 1.6.11 | Plugins pro: PDC, plugin isolation modes (shared/grouped/individual), multi-output instruments, Mackie/HUI control surfaces, performance panel + dropout diagnostics, automation, MIDI learn, MPE, time-stretch/pitch, comping, monitoring/cue mixes, Ableton Link, MIDI clock | 3560-3599 |
+| 1.6.12 | (first slice) Plugin formats AU/CLAP/LV2; then VCA + macros + modulation system with channel strip; Mastering + music+video (Combined), key/tempo detection, onboarding, channel strip, snapshots, loudness targets, DME stems, loops, stem exchange, reference matching, Send-to foundation, transpose | PLAN 3600 |
+| (prototype) | GPU compositor feasibility (disabled; go/no-go before 1.6.16) | PLAN 3699y0 |
+| (evaluation) | Shared text layout (TextSpec, golden tests; G-TEXT before 1.6.15) | PLAN 3899y0 |
+| (prototype) | Capture & crash-safe recording (paths A/B/C, torture lab; G-CAPTURE before 1.6.17) | PLAN 4099y0 |
+| (evaluation) | Document editing model + pagination/PDF (G-DOCS before 1.6.18) | PLAN 4199y0 |
+| 1.6.13 | AI foundation (providers, model manager, upscaling, analysis cache, scene detection, local runtimes, smart search, search everything, performance modes, audio-to-MIDI, drum replacement, dictation, read-aloud, AI helpers, table read, grammar, translation) | PLAN 3700 |
+| 1.6.14 | Shared colour model (+ lens correction, LUT export, RAW/HEIC) | PLAN 3800 |
+| 1.6.15 | Shared effects and motion library (+ graph editor, brand kit, particles/3D titles, preset browser, auto-zoom) | PLAN 3900 |
+| 1.6.16 | Shared layers, masks, compositing (+ adjustment layers, split-screen/PiP templates) | PLAN 4000 |
+| 1.6.17 | Capture engine core (+ game capture, separate audio tracks, markers/save-last, profiles, quick trim, Mac/Linux parity, 4K60 budget) | PLAN 4100 |
+| 1.6.18 | Documents core (+ script mode, timecode links, lyrics, speaking time, outline, versions, backlinks, tasks, chord track, PDF annotate/sign) | PLAN 4200 |
+| 1.7.0 | Live Studio core (+ browser sources, per-source filters, virtual camera, privacy curtain, templates, blur, auto-framing) | PLAN 4300 |
+| 1.7.1 | Live broadcasting (+ OBS import, setup wizard, adaptive bitrate, health, chat/alerts, markers, scheduled) | PLAN 4400 |
+| 1.7.2 | Image Studio core (+ quick edit, culling/ratings, sync edits, metadata privacy, keymaps, large-image budget) | PLAN 4500 |
+| 1.7.3 | Image for creators (retouch, masks, brushes, merges, thumbnail maker, social templates, filter set) | PLAN 4600 |
+| 1.7.4 | Stabilization (no new features) | PLAN 4700 |
+| (prototype) | Adaptive Audio Scheduling (real-time + pre-processing paths; go/no-go before 1.8.7) | PROTO 4799y0 |
+| 1.8.0 | Advanced timeline part 1 (+ speed ramps, shortcut editor, freeze/reverse) | PLAN 4800 |
+| 1.8.1 | Advanced timeline part 2 + multicam | PLAN 4840 |
+| 1.8.2 | Pro ingest, interchange and offline-to-online conforming (OTIO, FCPXML, EDL, AAF where licensed; verified offload; timecode/waveform sync; recorder matching; proxies; conform) | PLAN 4880 |
+| 1.8.3 | Captions, text-based editing, podcast mode, take stacks (+ translation, script-to-rough-cut, burned-in subtitles, storyboard, script-to-caption, brainstorm) | PLAN 4920 |
+| 1.8.4 | Linked variations (master + YouTube/vertical/lyric/teaser/clean versions with inheritance and overrides) | PLAN 4960 |
+| 1.8.5 | Audio + Auto Montage (+ AI mix tools, audio quantize, creative audio effects, licence-gated AI music) | PLAN 5000 |
+| 1.8.6 | Live Studio pro (+ smart creator lights, live captions, auto switching, graphics panel, soundboard, Stream Deck, guests, instant replay) | PLAN 5040 |
+| 1.8.7 | Music expansion (ARA2, expression maps, notation view, groove extraction, effects pack, clip launcher, synths, racks, MIDI FX, harmonizer, scoring to picture, tempo ramps, DAW import) | PLAN 5080 |
+| 1.8.8 | Immersive audio (object authoring, 3D panner, binaural monitoring, ADM BWF, calibration; Dolby only if licensed) | PLAN 5120 |
+| 1.8.9 | Audio post-production (ADR, Foley, SFX spotting, dialogue conforming, cue sheets, DME delivery) | PLAN 5160 |
+| 1.8.10 | Advanced AI (+ continuity assistant, morph cut, dubbing, routing, project actions, songwriting helpers, practice mode, quick actions) | PLAN 5200 |
+| 1.8.11 | Localization (language versions: titles, graphics, captions, dubbing, mixes, change tracking) | PLAN 5240 |
+| 1.8.12 | Image design (typography, paths, styles, mockups, print, collage, vector, pixel art, animated, 16/32-bit HDR) | PLAN 5280 |
+| 1.8.13 | Export and publishing (+ player: casting, media keys, subtitle timing/styling, visualizer, lyrics, mini-player; render queue, short-form, media QC, background/batch/network render, direct publishing, auto-chapters, metadata privacy) | PLAN 5320 |
+| 1.8.14 | Extreme resolution (16K/32K offline; starts with a go/no-go) | PLAN 5360 |
+| 1.8.15 | Stabilization 2 (no new features) | PLAN 5400 |
+| 1.8.16 | Documents depth (+ Word track changes, footnotes/citations, page layout, tables/formulas + Sheet docs + Excel xlsx/csv, equations, EPUB/ODT; split into slices) | PLAN 5440 |
+| 1.8.17 | Capture depth | PLAN 5480 |
+| (prototype) | End-to-end encrypted co-editing (Documents first; go/no-go) | PROTO 5519y0 |
+| 1.8.18 | Motion tracking + privacy redaction + unified subject model | PLAN 5520 |
+| 1.8.19 | Connect: Explorer | PLAN 5560 |
+| 1.8.20 | Connect: Chrome + watch folders (+ ad/tracker blocking, find in page, reader mode, web PiP, page translation; + stock media, Chrome clipper) | PLAN 5600 |
+| 1.8.21 | Project management + extensions (+ workflow builder, review/approval, rights, templates, OpenFX, shot lists, cloud backup, calendar) | PLAN 5640 |
+| 1.8.22 | Live Studio integration (+ show control, production timeline, presentation/performance playback, post-stream package) | PLAN 5680 |
+| 1.8.23 | Image live links + photo to motion | PLAN 5720 |
+| 1.8.24 | Image AI + interop (+ tethered shooting, AVIF/JPEG XL/HEIC export, .8bf plugins if licensable; generative fill, batch, PSD, AI culling, sky, content credentials) | PLAN 5760 |
+| 1.8.25 | Sheets Studio (full spreadsheet workspace: pivot tables, broad functions, charts, conditional formatting, high-fidelity xlsx/csv/ods) | PLAN 5800 |
+| 1.8.26 | Stage Studio (theatre + musicals: stage/libretto formats, prompt book, QLab-style cue player, rehearsal tools, production paperwork, surtitles, projection) | PLAN 5898 |
+| 1.8.27 | Lighting Studio (fixture library/patch, programmer, effects, cue stacks, DAW/timecode sync, 2D/3D visualizer, USB DMX/Art-Net/sACN) | PLAN 5899 |
+| 1.8.28 | DJ Studio (decks, DJ mixer, hot cues/loops/FX, real-time stems, library + Rekordbox/Traktor/Serato import, controllers, mix recording/streaming/VJ) | PLAN 5899zzz |
+| 1.9.0 | Final polish and full coverage audit (+ UI translations: 10 languages, then right-to-left; hardware panels, audio description) | PLAN 5900 |
+| 1.9.1+ | Security review, licensing, signing, manual/website, repo backup, 1.0 | PLAN 6200 |
+
+Future plans (not scheduled): FUTURE-PLANS.md.
+
+## Architecture programme (owner-approved 2026-11-06 04:28)
+Runs alongside the releases above; see ARCHITECTURE-TARGET-2026-11-06.md and ARCHITECTURE-PROGRAMME.md (written by 3412m). Gates G-DATA, G-MIGRATE, G-MEDIA and G-GPU need owner approval before any production migration. Estimates (4-7 months of foundational work; 1.0 may move 2-4 months) are planning estimates only.
+
+SOURCE: planning/queue/5480-PLAN-1.8.17.md
+# Task
+
+Status: queued
+Model: haiku
+Id: PLAN-1.8.17
+
+## Goal
+BREADTH-FIRST ORDER OVERRIDE (owner 2026-11-06 03:35; planning/roadmap/RELEASE-MAP.md and planning/roadmap/OWNER-BREADTH-FIRST-2026-11-06.txt): this file is now release **1.8.17 Capture depth** (source: 3900-PLAN-1.6.16.md). This override wins over any version number, file-number range or gate name further down. Version numbers inside notes below come from earlier maps: resolve them by milestone name through RELEASE-MAP.md.
+File names: tasks 5482-5510 (steps of 1-5), review `5513-REVIEW-1.8.17.md`, gates `5515-QA-1.8.17.md`, `5516-prep-1.8.17.md`, `5517-R-release-1.8.17.md` (Kind: release, Version: 1.8.17). If this release must be split, the second part uses prefixes `5517za`, `5517zb` ... with gates `5517zw-REVIEW`, `5517zx-QA`, `5517zy-prep`, `5517zz-R-release`, and RELEASE-MAP.md is updated.
+
+DEPTH SCOPE ONLY: everything in the capture notes below that "Capture engine core" (1.6.17) did not deliver: CP-4 scrolling capture, CP-5 quick GIF/clip, CP-6 capture history, CP-8 live mic cleanup, CP-10 delayed/interval/time-lapse, CP-11 gameplay mode, CP-13 colour picker/ruler, ST-9 annotation, ST-10 OCR, CC-7..9 browser capture/timeline frames/extended formats, and the gap-closer G9-CAP-2 HDR-aware capture. Check what core shipped first.
+
+Write the queue task files for release **1.6.16 Capture engine** (planning only, no product code). Suite-first order (owner 2026-11-06, planning/roadmap/OWNER-REORDER-2026-11-06.txt - read it first). Scope: LC-1..6 live capture, the Capture & Crop addendum items assigned to old 1.6.11, MP-4 parts for capture, and the Live Studio prerequisites (capture-source model, recorder/segment/crash-recovery pipeline, recording indicator, protected-content guard designed for reuse by Live Studio 1.7). Sources: `docs/roadmap/feature-inventory.csv` rows for that scope (their 'New release' column is being updated to the new numbers; if it still shows an old number, use the old->new map in the reorder file); `docs/ROADMAP.md`; `docs/roadmap/DIRECTIVE-2026-11-04.txt` section D; `docs/roadmap/DECISIONS-2026-11-04.txt`; the addenda in planning/roadmap/ (old version numbers there map through the reorder file).
+
+## How
+1. Audit first: for each feature, grep the code and CHECKLIST for what already exists (several are partly built); tasks add only what is missing. This release builds on the finished earlier layers: reuse them, never build a second version.
+2. OLD features (IDs like K1, E2, A3 ...): copy the original file from `planning/queue-hold/` VERBATIM into the new task (keep every acceptance line), adding only a header `Release: 1.6.16` and a `Preservation:` note. Split rows (E1, Q4) take their half and quote the full original.
+3. NEW features: one task per 1-3 hours of work, each with a concrete goal, acceptance criteria, tests, in-app check, security notes from the CSV.
+4. File names: 4-digit prefixes from 3910 to 3990 in steps of 5 or 10, ASCII, format like `planning/queue/2050-UI7b-inspector-migrate.md` (Status: queued, Model: sonnet, Id, Goal, Rules: preserve functions, reuse existing systems, tests, one commit, never touch master/tags/main checkout).
+5. End with three gate files modelled on `planning/queue/` 1.6.2 ones (if gone, on `planning/backups/`): `3997-QA-1.6.16.md` (qa-engineer + senior-engineer + in-app checks + Preview/export compare + two profiles + DPI + old projects), `3998-prep-1.6.16.md`, `3999-R-release-1.6.16.md` (Kind: release, Version: 1.6.16; publishes automatically after the gate passes).
+6. If the release is too big (> ~8 feature tasks or risky; owner 2026-11-06: smaller releases preferred so features come out sooner: split by user-visible slice, update planning/roadmap/RELEASE-MAP.md, and shift later unpublished PLAN versions consistently), say so in the report and propose a split (owner approved splitting; do not renumber published versions).
+7. Write `planning/REPORT.md` listing every task file and which CSV rows each covers (100% of the scope). Commit nothing (planning/ is gitignored).
+
+Model choice (owner 2026-11-04 16:42): give each generated task Model: haiku by default; use Model: sonnet only where necessary: native C++ / real-time audio thread code, the audio-service protocol, plugin hosting/scanning, recording-loss risks, security/encryption/protected media, project data migration, release-blocking QA tasks, and any task that previously came back partial on haiku. End each release with a sonnet review task (before QA) that checks the haiku tasks of that release.
+
+Commit rule (planner 17:08): when the task is done, commit your work on develop with a message in the style of git log ("<release> <area>: <Id> ..."), after the relevant tests pass. Never leave finished work uncommitted.
+For PLAN tasks: your own output is planning files (not committed); put the commit rule above into every task file you generate.
+
+Track B (owner 2026-11-04 18:27): read planning/roadmap/ARCHITECTURE-READINESS.md (docs/spec/architecture-readiness.md once copied) before planning; add a short "Readiness check" to your report; record new constraints/extension points there; do not create new engines, task groups or releases without owner approval.
+
+Platform quality (owner 2026-11-05 22:12; planning/roadmap/ADDENDUM-PLATFORM-QUALITY-2026-11-05.txt): add one task for this release's onboarding steps + help pages (PQ-4) and one for i18n extraction of the areas this release touches (PQ-3); new formats follow PQ-2; new processes register with PQ-1. These do not count toward the split limit.
+Platforms (owner 2026-11-05 22:15): Linux and macOS ship with every release from 1.6.10 (PQ-5); each task's acceptance covers all three platforms or labels a platform gap honestly; QA gates each platform's artifacts.
+
+Carried from old PLAN-1.6.11 (apply here; map old version numbers with planning/roadmap/OWNER-REORDER-2026-11-06.txt): Capture & Crop addendum (owner 2026-11-04 16:57; read planning/roadmap/ADDENDUM-CAPTURE-2026-11-04.txt, or docs/roadmap/ once copied): this release now also carries CC-1..CC-6 (capture ADR first, shared Crop editor, decoder-accurate frame extraction, screenshots, region recording merged with LC-1..3, privacy/security). Merge with the LC-1..6 tasks rather than duplicating; if the total is clearly too large for one well-tested release, split it per docs/ROADMAP.md "How releases are split" and record the split. Model routing: haiku by default; sonnet for native capture, capture IPC/permissions, protected-media handling and the release QA.
+
+Carried from old PLAN-1.6.11 (apply here; map old version numbers with planning/roadmap/OWNER-REORDER-2026-11-06.txt): Live Studio prerequisite (owner-approved 2026-11-04 17:11; planning/roadmap/ADDENDUM-LIVE-STUDIO-2026-11-04.txt): design the CC-1 capture ADR and the LC/CC recorder so Live Studio (1.7.x) can reuse them without rework: a general capture-source model (camera/display/window/browser/network source, properties, discovery, disconnect handling), the recorder with segmenting and crash recovery, the unmistakable recording indicator and Stop, and the protected-content guard (Mirage windows showing protected media are content-protected; protected Library items never become capture/broadcast sources without explicit per-session confirmation; profile lock cuts protected sources). Do not build Live Studio scenes, streaming or a live compositor in 1.6.11.
+
+Carried from old PLAN-1.6.11 (apply here; map old version numbers with planning/roadmap/OWNER-REORDER-2026-11-06.txt): Engine architecture (owner-approved 2026-11-04 17:31; planning/roadmap/ADDENDUM-ENGINE-ARCHITECTURE-2026-11-04.txt): the CC-2 crop editor uses the Visual Operation Registry (SA1) transform/crop operations and the document/link model (SA4) for captured assets.
+
+Demo project (owner 2026-11-06; planning/roadmap/ADDENDUM-MUSIC-EXTRAS-2026-11-06.txt PQ-7): add one task for this release's small licence-clean demo project showing what is new (Help > What's new).
+
+Release map (owner 2026-11-06 02:30): planning/roadmap/RELEASE-MAP.md is authoritative; resolve any version number in addenda or notes by milestone name through it. Small releases save usage this way: QA always reruns the full automated suites, but reviewer agents focus on this release's diff plus regression results.
+
+Connected suite (owner 2026-11-06 02:36; planning/roadmap/ADDENDUM-CONNECTED-SUITE-2026-11-06.txt): also write tasks for ST-9 screenshot annotation and ST-10 local OCR.
+
+Release hygiene (owner 2026-11-06 02:38; planning/roadmap/ADDENDUM-RELEASE-HYGIENE-2026-11-06.txt): the FIRST task of this release is a PQ-8 dependency refresh within current majors; the QA gate file must run `npm run audit:release` (PQ-8) and `npm run bench:budgets` (PQ-9) as blockers per the addendum.
+
+Capture improvements (owner 2026-11-06 03:19; planning/roadmap/ADDENDUM-CAPTURE-PLUS-2026-11-06.txt): also write tasks for CP-2 separate audio tracks, CP-3 markers + save last N seconds, CP-4 scrolling capture, CP-5 quick GIF/clip, CP-6 capture history, CP-8 live mic cleanup, CP-9 capture profiles, CP-10 delayed/interval/time-lapse, CP-11 gameplay mode (no injection), CP-13 colour picker + ruler; this release will exceed the size target: split it by user-visible slice as the template says.
+
+Review hardening (owner 2026-11-06 04:00; planning/roadmap/ADDENDUM-REVIEW-HARDENING-2026-11-06.txt): QA gates run RH-1 restore + crash drills (long randomized run in stabilization releases); plugin/extension/browser-source work follows RH-2; anything cloud/web follows the RH-3 encryption model.
+
+
+MAINTAINABILITY NOTE (owner 2026-11-06 04:45; planning/roadmap/ADDENDUM-MAINTAINABILITY-2026-11-06.txt): when writing this release's tasks: (a) MT-1 include roughly one debt/cleanup task per 5-7 feature tasks taken from docs/DEBT.md (flexible; skip if the register has nothing relevant, say why); (b) MT-6 check the Electron/Node/JUCE/FFmpeg support status and plan a major-upgrade task if the current major is near end of support; (c) MT-3 any new temporary flag or legacy path gets an entry in docs/FLAGS.md with retirement criteria, and plan removal tasks for flags whose criteria are met (never remove a fallback still needed for project recovery); (d) MT-5 tasks stay bounded with explicit acceptance criteria.
+
+UX NOTE (owner 2026-11-06 04:49; planning/roadmap/ADDENDUM-UX-SYSTEM-2026-11-06.txt): UI in this release follows docs/spec/ux-guidelines.md and the shared components/tokens (UX-2 once built); the QA gate runs the UX consistency checklist; any studio-specific variant needs a written reason.
+
+QUALITY BENCHMARK NOTE (owner 2026-11-06 04:51; planning/roadmap/ADDENDUM-QUALITY-BENCHMARKS-2026-11-06.txt): use the latest real-world benchmark gaps for this release's area as evidence when choosing tasks; QA fails on a benchmark regression vs the previous run of the same studio.
+
+CREATOR JOURNEY NOTE (owner 2026-11-06 04:53; planning/roadmap/ADDENDUM-CREATOR-JOURNEYS-2026-11-06.txt): prefer tasks that complete or smooth journey stages; every new feature names the journey stage it serves; QA runs `npm run journeys` and blocks on a regression of a previously passing stage; any stage this release makes possible must pass.
+
+HELP AND CODECS NOTE (owner 2026-11-06 05:08; planning/roadmap/ADDENDUM-HELP-AND-CODECS-2026-11-06.txt): every user-visible feature task includes its help page in docs/help (HD-1) and every newly possible journey stage gets its tutorial (HD-2); QA checks docs/help/COVERAGE.md. Any new codec, encoder or FFmpeg build change updates docs/CODEC-LICENSING.md and notices (CL-5).
+
+
+## Reconciliation inventory carry-forward (2026-11-06, RH-4)
+
+This is an acceptance-preservation index, not implementation evidence. Audit the current code before generating tasks; preserve every criterion, dependency and security rule in each referenced inventory row and original source. Split safely if scope exceeds the normal release size; do not drop criteria. This current milestone assignment overrides stale numeric references in older addenda.
+
+- G9-CAP-2 — OWNER-BREADTH-FIRST-2026-11-06.txt; HDR-aware capture Security/privacy: Protected data encrypted; sandboxed browser sources; no plugin execution on import; recording safety; licence review; no legal claims.
+
+
+## Approved source acceptance incorporation (RH-4, 2026-11-06)
+
+Before generating tasks, read every source below in planning/roadmap in full. Every applicable requirement line is acceptance, not optional background. The source-line ledger in planning/reports/RECONCILIATION-2026-11-06.md records the complete text and routing. Select feature scope by this PLAN current milestone and inventory release cells; preserve cross-cutting safety/quality requirements in every generated task/gate. Earlier numerical assignments and source release ranges are historical; current RELEASE-MAP milestone names and explicit gates win. Explicitly future/deferred features remain unscheduled; a reference here never approves their implementation. No licence purchase, security exception or production migration is implied.
+
+- ADDENDUM-CAPTURE-2026-11-04.txt
+- ADDENDUM-CREATOR-JOURNEYS-2026-11-06.txt
+- ADDENDUM-HARDWARE-ADAPTIVE-2026-11-04.txt
+- ADDENDUM-HELP-AND-CODECS-2026-11-06.txt
+- ADDENDUM-MAINTAINABILITY-2026-11-06.txt
+- ADDENDUM-PLATFORM-QUALITY-2026-11-05.txt
+- ADDENDUM-QUALITY-BENCHMARKS-2026-11-06.txt
+- ADDENDUM-RELEASE-HYGIENE-2026-11-06.txt
+- ADDENDUM-REVIEW-HARDENING-2026-11-06.txt
+- ADDENDUM-SUITE-PRINCIPLES-2026-11-06.txt
+- ADDENDUM-UX-SYSTEM-2026-11-06.txt
+- ADDENDUM-WORKSPACES-2026-11-04.txt
+- DECISIONS-2026-11-04.txt
+- DIRECTIVE-2026-11-04.txt
+- OWNER-BREADTH-FIRST-2026-11-06.txt
+- OWNER-RELEASE-CADENCE-2026-11-05.txt
+- OWNER-REORDER-2026-11-06.txt
+
+
+## Architecture programme dependency estimate (2026-11-06)
+
+Read planning/roadmap/ARCHITECTURE-PROGRAMME.md. Include applicable bounded items: I04, T03. Estimates are not approval. Any production replacement/adoption checks recorded owner approval for G-DATA/G-MIGRATE/G-MEDIA/G-GPU as applicable before mutation; absent approval keeps existing implementation and continues independent work. Existing capture/text/document gates also apply. Never disrupt1.6.7..1.6.12 or auto-approve a gate.
+
+INVENTORY ROWS - original CSV lines, including dependencies and security
+ST-9,ADDENDUM-CONNECTED-SUITE-2026-11-06.txt,d: planned,none,1.6.17,"Capture: screenshot annotation (arrows, boxes, text, blur, step numbers) (Capture engine release).",shared analysis/cache/link/operation registries; PQ rules,Protected indexes/presets/calendars/settings encrypted; OS keyring tokens; official API terms; explicit uploads; stock licences kept
+ST-10,ADDENDUM-CONNECTED-SUITE-2026-11-06.txt,d: planned,none,1.6.17,"Capture: local OCR text recognition from screenshots and video frames (Capture engine release, model via the AI foundation).",shared analysis/cache/link/operation registries; PQ rules,Protected indexes/presets/calendars/settings encrypted; OS keyring tokens; official API terms; explicit uploads; stock licences kept
+LC-1..6,NEW roadmap D3 Live capture,e,none,1.6.17 (6 tasks: capture modes; recorder+encoder NVENC/CPU; Jobs view+resilience+segmenting; chat crop/options; destinations incl encrypted; QA vs DRM/permissions),As roadmap D3,D4 Browser; jobs; NVENC detection,No DRM bypass; explicit audio grants; no plaintext intermediates for protected destinations
+CC-1,CAPTURE CC-1 capture architecture ADR,e planned,none,1.6.17 (ADR first; Sonnet),Desktop capturer vs FFmpeg ddagrab/gdigrab vs native decided; DPI and multi-monitor model; macOS/Linux marked untested,LC-1..6 ENG-A,IPC and permission review; protected-content limits stated honestly
+CC-2,CAPTURE CC-2 shared crop editor and model,e planned,pure crop model tests (planned),1.6.17 (Haiku UI; model tested),Presets 16:9 9:16 1:1 4:3 21:9; pixel coords; zoom pan guides undo; save as new asset; preserve original,CC-1 VOR transform (ENG-A),Never overwrites sources
+CC-3,CAPTURE CC-3 decoder-accurate frame extraction,e planned,none,1.6.17 (Sonnet if protected paths); upgraded Player capture frame,Save current frame; range or sequence at source resolution via accurate seek; PNG JPEG WebP; VFR timestamp rule documented,CC-2 MP-3,Protected frames only to private storage
+CC-4,CAPTURE CC-4 screenshots,e planned,none,1.6.17,Display window and manual region screenshots; repeat last region; clipboard; PNG JPEG WebP to Library or project,CC-1 CC-2,Clipboard copy is explicit; no silent capture
+CC-5,CAPTURE CC-5 region recording,e planned,none,1.6.17 (merged with LC-1..3; Sonnet),Monitor window region browser livestream sources; audio sources; indicator and immediate Stop; crash recovery; display disconnect handling; isolated from DAW thread,CC-1 CC-6 LC-1..3,Unmistakable indicator; permission revocation handled
+CC-6,CAPTURE CC-6 privacy and security,e planned,none,1.6.17 (Sonnet),Explicit action and OS permission only; protected content never in captures thumbnails previews temp logs or crash reports; no URL stored from Private Browsing,CC-1 CC-5,Protected captures only to private storage; no cross-profile leakage
+CC-7,CAPTURE CC-7 Browser capture,e planned,none,1.8.20 (Browser/Connect),Visible viewport; drawn selection; full page where feasible; element capture; send to Library or Video Studio; clipboard,CC-2 CC-6 Browser,Private Browsing only by explicit action; nothing written to history
+CC-8,CAPTURE CC-8 timeline frame extraction and crop,e planned,none,1.8.0 (Advanced timeline),Extract frame at playhead; crop from timeline; captured frame as project thumbnail; captures into media bins,CC-3 1.6.17 timeline,Protected content rules as CC-6
+CC-9,CAPTURE CC-9 extended formats and batch export,e planned,none,1.8.13 (Export/delivery),TIFF AVIF HEIC if licensable; 10-bit PNG; batch frame export; crop presets library; remembered regions; letterbox detection,CC-3 FMT-1,Codec licences checked
+CC-10,CAPTURE CC-10 capture QA suite,e planned,none,1.9.0,Owner acceptance tests 1-10; performance on long recordings 4K memory bounded; platform results only as tested,CC-1..9 ARCH-7,Protected leakage tests across locked hidden decoy
+CP-2,ADDENDUM-CAPTURE-PLUS-2026-11-06.txt,d: planned,none,1.6.17,"Separate audio tracks: system, mic and browser/app audio recorded as separate synchronized tracks (plus an optional mixed track); opens in Video and Music Studio with tracks intact.",G-CAPTURE; CC-6; PQ; shared processors/analysis where referenced,Explicit action and OS permission; indicator and immediate Stop; no DRM bypass; protected captures and rolling buffers encrypted; platform limits labelled
+CP-3,ADDENDUM-CAPTURE-PLUS-2026-11-06.txt,d: planned,none,1.6.17,"Mark moments + save last N seconds: marker hotkey during any capture (named/coloured markers saved with the recording); ""save last 30 s"" (configurable) clip from a rolling encrypted-at-rest buffer without stopping the capture; RAM/disk budget shown.",G-CAPTURE; CC-6; PQ; shared processors/analysis where referenced,Explicit action and OS permission; indicator and immediate Stop; no DRM bypass; protected captures and rolling buffers encrypted; platform limits labelled
+CP-4,ADDENDUM-CAPTURE-PLUS-2026-11-06.txt,d: planned,none,1.6.17,"Scrolling capture of any window: auto-scroll + stitch for windows that support programmatic scrolling, manual-scroll assisted stitching otherwise; seam checks; limits documented.",G-CAPTURE; CC-6; PQ; shared processors/analysis where referenced,Explicit action and OS permission; indicator and immediate Stop; no DRM bypass; protected captures and rolling buffers encrypted; platform limits labelled
+CP-5,ADDENDUM-CAPTURE-PLUS-2026-11-06.txt,d: planned,none,1.6.17,"Quick GIF / short clip: draw a region, record up to N seconds, export GIF/WebP/MP4 with size/fps presets; copy to clipboard or send to Library.",G-CAPTURE; CC-6; PQ; shared processors/analysis where referenced,Explicit action and OS permission; indicator and immediate Stop; no DRM bypass; protected captures and rolling buffers encrypted; platform limits labelled
+CP-6,ADDENDUM-CAPTURE-PLUS-2026-11-06.txt,d: planned,none,1.6.17,"Capture history: searchable list of all captures (metadata, OCR text via ST-10, markers), quick re-crop/re-export/Send to; per profile, encrypted in protected profiles; retention setting.",G-CAPTURE; CC-6; PQ; shared processors/analysis where referenced,Explicit action and OS permission; indicator and immediate Stop; no DRM bypass; protected captures and rolling buffers encrypted; platform limits labelled
+CP-8,ADDENDUM-CAPTURE-PLUS-2026-11-06.txt,d: planned,none,1.6.17,Live mic cleanup: noise suppression and auto-level on the mic while recording using the shared channel-strip processors (MX-6); original dry track kept when chosen.,G-CAPTURE; CC-6; PQ; shared processors/analysis where referenced,Explicit action and OS permission; indicator and immediate Stop; no DRM bypass; protected captures and rolling buffers encrypted; platform limits labelled
+CP-9,ADDENDUM-CAPTURE-PLUS-2026-11-06.txt,d: planned,none,1.6.17,"Capture profiles: saved setups (Tutorial, Gameplay, Stream archive, Meeting, custom) for sources, quality/encoder, audio tracks, cursor, hotkeys, destination.",G-CAPTURE; CC-6; PQ; shared processors/analysis where referenced,Explicit action and OS permission; indicator and immediate Stop; no DRM bypass; protected captures and rolling buffers encrypted; platform limits labelled
+CP-10,ADDENDUM-CAPTURE-PLUS-2026-11-06.txt,d: planned,none,1.6.17,"Delayed, interval and time-lapse capture: screenshot after 3/5/10 s, every N seconds/minutes, and time-lapse recording with chosen speed.",G-CAPTURE; CC-6; PQ; shared processors/analysis where referenced,Explicit action and OS permission; indicator and immediate Stop; no DRM bypass; protected captures and rolling buffers encrypted; platform limits labelled
+CP-11,ADDENDUM-CAPTURE-PLUS-2026-11-06.txt,d: planned,none,1.6.17,"Gameplay mode: high-fps low-overhead capture of full-screen/borderless games through the OS desktop-duplication/graphics-capture APIs only (no process injection/hooking, so anti-cheat safe); encoder session budget respected; overlay-free.",G-CAPTURE; CC-6; PQ; shared processors/analysis where referenced,Explicit action and OS permission; indicator and immediate Stop; no DRM bypass; protected captures and rolling buffers encrypted; platform limits labelled
+CP-13,ADDENDUM-CAPTURE-PLUS-2026-11-06.txt,d: planned,none,1.6.17,"Designer tools: on-screen colour picker (copies hex/RGB/HSL, saves to palettes/brand kit) and on-screen ruler/measure tool.",G-CAPTURE; CC-6; PQ; shared processors/analysis where referenced,Explicit action and OS permission; indicator and immediate Stop; no DRM bypass; protected captures and rolling buffers encrypted; platform limits labelled
+G9-CAP-1,OWNER-BREADTH-FIRST-2026-11-06.txt,d: planned,none,1.6.17,Quick trim immediately after capture,Shared foundations; PQ-9 performance budgets; engine gates,Protected data encrypted; sandboxed browser sources; no plugin execution on import; recording safety; licence review; no legal claims
+G9-CAP-2,OWNER-BREADTH-FIRST-2026-11-06.txt,d: planned,none,1.8.17,HDR-aware capture,Shared foundations; PQ-9 performance budgets; engine gates,Protected data encrypted; sandboxed browser sources; no plugin execution on import; recording safety; licence review; no legal claims
+G9-CAP-3,OWNER-BREADTH-FIRST-2026-11-06.txt,d: planned,none,1.6.17,macOS ScreenCaptureKit and Linux PipeWire portal parity; tested platforms labelled honestly,Shared foundations; PQ-9 performance budgets; engine gates,Protected data encrypted; sandboxed browser sources; no plugin execution on import; recording safety; licence review; no legal claims
+G9-CAP-4,OWNER-BREADTH-FIRST-2026-11-06.txt,d: planned,none,1.6.17,4K60 capture performance budget,Shared foundations; PQ-9 performance budgets; engine gates,Protected data encrypted; sandboxed browser sources; no plugin execution on import; recording safety; licence review; no legal claims

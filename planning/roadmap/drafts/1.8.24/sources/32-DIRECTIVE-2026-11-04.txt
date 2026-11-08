@@ -1,0 +1,240 @@
+MONTAGE MAKER — MASTER ROADMAP REORGANIZATION & FEATURE-PRESERVATION DIRECTIVE
+Consolidated requirements: existing release plans + all newly discussed features + UI cleanup + latest 1.6.1 screenshots
+
+ROLE AND OBJECTIVE
+Act as the senior product architect, release planner, UI/UX lead, and integration reviewer for Montage Maker. I want a unified, dependency-aware release roadmap that preserves everything we have already built or queued, brings the highest-value work forward, and integrates all the requirements below. This document supersedes my earlier *roadmap-planning prompts* as a consolidated statement of requirements; it does NOT supersede existing implementation specifications, security rules, acceptance tests, or release history. Where those documents contain greater detail, preserve that detail.
+
+IMPORTANT: THIS IS A PLANNING AND RECONCILIATION TASK FIRST, NOT PERMISSION TO REBUILD THE APP OR START THE NEXT FEATURE RELEASE. Do not interrupt the active 1.6.1 QA/release process. Do not silently remove, rename, rewrite, or skip queued tasks, test obligations, specifications, or features. Do not publish or install anything to my live Stable environment without following the established approval and safety procedures.
+
+A. FIRST: AUDIT AND PROTECT THE CURRENT WORK
+
+1. Inspect the actual LOCAL working tree, not an old summary, to establish ground truth. Read the latest relevant versions of docs/HANDOFF.md, docs/CHECKLIST.md, planning/TASK.md, the live scheduler/queue and report files, existing release specifications, UI plan, security and profile designs, AI/AI Enhance specs, Browser/Extract/Convert docs, Library docs, and all pending QA notes. Inspect implementation and tests where status is ambiguous. The local active plan takes precedence over outdated messages.
+2. Inventory each feature as: (a) complete and tested in-app, (b) implemented but final QA pending, (c) partially implemented, (d) planned and not started, (e) proposed new, or (f) blocked with explicit reason. Distinguish 'tested by unit tests' from 'observed working in a packaged app.'
+3. Freeze a recoverable copy of the existing release plan/task queue and record its identifiers, release numbers, completion states and active task. Do not overwrite an actively written file. Merge with/rebase on concurrent task changes safely; don't assume the screen/photo matches the latest local state.
+4. Finish current 1.6.1 QA and release independently: particularly animated transparent GIF/WebP timing between Preview and actual exports, other Preview/export parity, menus and shortcuts, Browser/Extract & Convert, docking and detached-window position, multi-monitor/high-DPI, per-profile workspace persistence and isolation, encrypted data, upgrades from older projects, and real installation testing. Critical bugs remain release blockers. Do NOT slip new UI features into 1.6.1 merely because they are described here.
+5. Preserve Stable/Development identities and data separation, all published tags and release history, the updater's semver assumptions, backups, encryption compatibility, and every current user-facing capability. No feature regression is acceptable simply because a UI is becoming cleaner.
+
+B. TOP PRIORITY AFTER 1.6.1: CLEAN UP THE EXISTING UI (PROPOSED 1.6.2)
+
+The current 1.6.1 editor already has a redesigned compact header, a top menu bar (File, Edit, Trim, Timeline, Clip, View, Playback, Media, AI, Tools, Security, Window, Help), workspace tabs (Montage, Library, Convert, Split/Trim, Jobs, Browser), a contextual toolbar (e.g., Save, Import, Text, Effects, Audio), and a five-step Quick workflow (Media, Layout and Timing, Music, Preview, Export). KEEP AND REFINE THESE. Do not rebuild the header or replace its navigation architecture needlessly. Purple is the default Montage Maker brand accent.
+
+B1. PROJECT MEDIA — SIMPLIFY WITHOUT LOSING FUNCTIONS
+- Large, responsive thumbnails; optional compact/comfortable/detailed/list views and adjustable sizes; properly truncated filenames with full-name hover/details; unobtrusive media-type, duration, selection, lock, error, used/unused and missing-media badges.
+- Existing media cards currently repeat a filter dropdown on every card. Remove persistent visual clutter by moving infrequent per-item controls to hover/context menu and a selection-aware Inspector. The actual per-item filter feature MUST survive, along with batch filter operations.
+- Contextual controls for multi-select, drag/drop, replacement, add-to-scene or panel, ordering, remove/relink and Inspector. Never unexpectedly add assets to the Timeline.
+- Toolbar groupings: Import (Add Files / Folder / From Library), Find (search, media filters, sort, group, used/unused), Manage (duplicates, selected actions, clear, more). Overflow gracefully at narrow widths.
+- Keep subfolder import, randomization, duplicate detection, all current filter/scope rules, hover play, media durations, mouse/keyboard selection, selection matching, source attribution, all Project Media and Library pathways.
+- Huge-media performance: thumbnail virtualization, incremental loading, cancellation, responsiveness for thousands of items. Don't remount every media card on unrelated project changes.
+
+B2. LIBRARY — CLEAR PERSISTENT-ASSET ORGANIZATION
+- Make the distinction unmistakable: the profile's persistent Library vs Project Media references/assignments, and copied/encrypted source vs external referenced path.
+- Better folder tree, breadcrumbs, protected folders, collections, smart collections, favorites, recents, sorting, grouping, search, tags, batch move/tag/delete, item details, duplicate management and informative empty states.
+- Shared visual component language with Project Media but not identical views where needs differ. Double-click/drag/drop behavior and right-click menus should be coherent.
+- Never expose hidden profiles, locked Library metadata, protected filenames, thumbnails, paths, search results, previews, recent files or caches across security boundaries.
+
+B3. PROPERTIES / INSPECTOR — THE BIGGEST ORGANIZATION FIX
+- Current Properties is a very long vertically scrolling stack (clips, overlays, titles, layout, effects, sound, item length, export settings, panels). Replace the presentation with a selection-aware, contextual hierarchy without removing any settings.
+- Clip selected -> show clip/timing/transform/effects/color/audio as relevant. Panel -> layout/media/background/borders/scope/animation. Scene -> layout/timing/background. Text -> text/font/timing. Audio -> audio. Background layer -> layer. Library item -> asset details. No selection -> clear project overview and access to global project settings.
+- Categories such as General, Transform, Media & Timing, Layout, Effects, Color, Audio, Text, Background, Export (only applicable categories shown); sub-tabs and collapsible sections; searchable properties; pin/favorite frequently used controls; reset-to-default; meaningful tooltips; accurate inherited/global/local labels; keyboard focus.
+- Make scope explicit: this clip / this scene / whole panel / project, where supported. Preserve all individual overrides and inheritance. A control move must not alter the meaning or persistence of existing projects.
+- Per-item and multi-select editing; Paste Attributes when implemented; editing state preserved across dock/undock, scrolling and switching selection; no duplicated business logic.
+- Export settings should remain directly discoverable in the Export workspace rather than occupying the whole Inspector all the time. Keep access to existing advanced controls.
+
+B4. QUICK MODE — CLEAR, FAST AND NON-DESTRUCTIVE
+- Guide a new creator through 1) Add Media, 2) Layout/Timing, 3) Music/Style, 4) Preview, 5) Export. Existing five-step structure is a good foundation: refine it, don't replace it.
+- Clear recommended defaults, simple presets and preview thumbnails for layout, timing and transitions, music import and volume, shuffle/ordering, intuitive panel count, easy export choices, and context-sensitive explanations without jargon.
+- Make current step prominent; show completion indicators and actionable warnings; no excessive floating controls or overcrowded card layouts. Improve transitions between steps and Preview space.
+- Crucial: Quick and Advanced use exactly the same underlying project. Switching cannot delete or reset keyframes, media, effects, panel layouts, security, or other advanced settings. Hidden advanced settings continue to work. Warn before a Quick action that would overwrite an advanced configuration, and provide a reversible choice.
+- In Quick Mode, offer easy access to more advanced options but keep them collapsed until requested. Test with a novice user creating a montage with no tutorial.
+
+B5. EXISTING HEADER, MENUS, TOOLBARS, ACCESSIBILITY, EMPTY STATES
+- Keep the compact 1.6.1 header and current named menus. Improve contrast and text legibility (especially at smaller sizes/high DPI), menu active/hover/disabled states, consistent icon size, click targets, keyboard shortcuts, and logical separator groupings.
+- Make the active workspace tab clearly distinguished from inactive tabs, especially between Montage and Library, and Quick vs Advanced.
+- Keep contextual toolbars relevant to the currently active workspace. Save, Import, Text, Effects, Audio and essential actions remain discoverable. Hide noncritical actions under a functioning overflow menu on small windows. Preserve the existing centralized command behavior and command search (Ctrl+Shift+P); commands in menus, context menus, AI operations and hotkeys should agree.
+- Make helpful, polished empty states: when Project Media is empty, show a centered icon + 'Start with your media' + instructions to drag files/folders here and a prominent working 'Import Media' action plus optional 'From Library.' This must invoke REAL existing handlers and drop targets; no decorative/inert buttons or redundant imports. Library, Timeline, Jobs and Documents should have equally useful empty states.
+- Consistent buttons, small dialogs, searchable tooltips, predictable dropdown positions, scroll behavior, focus, selection feedback, responsive sizing, loading/error indicators, drag affordances, screen-reader labels, reduced motion and contrast.
+- Apply the same changes to detached windows. Leave small Dock indicators where a panel has been undocked and reclaim available Preview workspace; preserve scroll, layout and focus state.
+
+B6. APPEARANCE, THEMES AND ACCENTS (HIGH PRIORITY)
+- Settings > Appearance: Follow System (default), Light, Dark. Update live when Windows system appearance changes; no restart for switching. Theme every part of the application and detachable windows, native where feasible; preserve dark style as the brand default when OS is dark.
+- Curated accent choices: purple (default), blue, teal, green, pink, orange, graphite/neutral; optionally a safe custom accent picker. Apply to selected/active controls, tabs, focus, small progress indicators, not to the video Preview or final render.
+- Use design tokens/CSS variables and coherent theme contrast rather than ad hoc hardcoded colors. Store per-profile settings where appropriate, but avoid leaking an encrypted profile's appearance/name before unlock. Respect high contrast and reduced motion.
+
+B7. SMALL HIGH-VALUE QUALITY-OF-LIFE FIXES
+- Selection feedback, batch edits, drag-and-drop previews, panel targeting, duplicate feedback, missing media/relink warnings, recent operations, contextual help, tooltip clarity, clear project save state, export readiness summary, and consistent user-supplied naming.
+- Only take truly small, low-risk features within the UI cleanup; schedule anything large separately. No scope creep or repeated redesigns.
+
+C. REVISED RELEASE ROADMAP — PROPOSED SEQUENCE
+This is a proposal, not a mandate to rename published builds. Verify dependencies, allow additional releases/patches, and do not pretend everything can be built safely in one stage.
+
+1.6.1  CURRENT: finish QA and release; NO unrelated additions.
+1.6.2  UI/UX refinement: Project Media, Library, contextual Properties, easy Quick Mode, current menu/toolbar polish, real empty states, Light/Dark/System + accents, accessibility baseline.
+1.6.3  Essential professional editing: keyframes, ease/interpolation, Ken Burns, speed/reverse/freeze, essential ripple/blade/frame trimming, markers, Paste Attributes across compatible clips/panels/scenes, proxy quality controls, Project Notes, editing performance. Split if too large.
+1.6.4  Documents workspace and text editor; project scripts and Library document support.
+1.6.5  Browser livestream capture and safe recording workflow.
+1.6.6  AI Enhance foundation: still/video upscaling and export integration.
+1.6.7  Advanced AI Enhance: interpolation, restoration, audio separation and additional effects.
+1.6.8  Montage Maker Connect: Windows Explorer external imports, authenticated profile + encrypted destination browser.
+1.6.9  Connect: Chrome extension, authorized media sending, persistent import queue, watch folders.
+1.6.10 Alternative local AI runtimes: Ollama, LM Studio, compatible models, existing agent operation layer.
+1.6.11 Advanced timeline: ripple/roll/slip/slide, J/L edits, compound clips, multiple timelines, track controls, shortcuts and history.
+1.6.12 Professional color grading: basic color, LUTs, wheels, curves, scopes, matching, HDR care.
+1.6.13 Motion and visual effects: text/panel animation, presets and searchable drag/drop Effects Library.
+1.6.14 Advanced audio + ElevenLabs: envelopes, noise reduction, voice-over, crossfades, sound effects, voice AI.
+1.6.15 Captions, documents-to-script workflows, subtitles, fonts, templates.
+1.6.16 Compositing: chroma key, masks, picture-in-picture, watermark, stabilization.
+1.6.17 Export/delivery: style/aspect presets, batch export/render queue, GIF/still/chapter/smart rendering, loudness.
+1.6.18 Project version history, bulk relink, usage reports, archive and encrypted portable projects.
+1.6.19 Final large-project performance, Preview fullscreen/guides/quality monitoring, accessibility, multi-display polish and integration regression work.
+1.7.x  Commercial Free/Pro account licensing, approved linked devices, purchase/activation, code signing, beta hardening, public 1.0 transition planning. Do not prematurely reset semantic versions.
+Future separate phases if appropriate: cloud sync, hardware-assisted security and complex enterprise-like integrations.
+
+If technical dependencies or existing active work make some order unwise, propose a modified order with clear rationale and a complete feature map. Do not silently omit features.
+
+D. DETAILED FEATURE REQUIREMENTS FOR THE OTHER RELEASES
+
+D1. 1.6.3 ESSENTIAL EDITING
+- Keyframe position, scale, rotation, crop, opacity, audio volume, effect strength; a reliable Timeline keyframe UI, selection and easing. Preview/export use identical motion interpolation.
+- Ken Burns animation for photographs; 0.25x to 4x playback speed where supported, reverse and freeze frame; frame-accurate changes. Support preserving audio sync or communicate pitch/audio limitations.
+- Essential trims/ripple/blade, snapping and markers without waiting until the entire advanced editing suite. Respect the existing scene/panel-oriented model.
+- Paste Attributes: choose exact attributes (transforms, grading, filters, opacity, audio, speed, keyframes, etc.) from source and apply to multiple compatible targets, preview if needed and one reliable undo step.
+- Project Notes stored alongside the project with appropriate encryption; non-video planning and production notes.
+- Proxies: inspect/reuse current proxies first; Full/Half/Quarter/Auto Preview, clear badge of proxy usage, responsive heavy project editing; original quality for exports, correct cache invalidation.
+
+D2. 1.6.4 DOCUMENTS & TEXT EDITING
+- Independent Documents workspace usable with NO video project open. Create, import, open, search, organize, edit and save documents. Support library documents, nested folders, project attachments, templates and external references.
+- Prioritize lossless/native editing for TXT and Markdown; practical rich-text editing where supported. Support viewing/ingesting DOCX, PDF, RTF, CSV, SRT/VTT, JSON, and other useful text forms. Do not promise full-featured PDF/DOCX round-trip editing if unavailable. Make read-only/preview vs editable status explicit.
+- Multiple document tabs, autosave/recovery, Save/Save As, undo/redo, find/replace, count, spellcheck where available, text sizing, formatting where applicable, Markdown preview, export/convert carefully.
+- Profile isolation and encryption must cover contents, autosaves, recent names, thumbnails, full-text indices, snippets, extracted PDF text and temporary files. Explicitly prevent plaintext leaks into global caches.
+- Scripts/briefs/notes can be attached to projects, selectively sent to AI with explicit data permissions, and later transformed into titles, captions, timed text, narrated voiceover or still rendered pages with explicit user actions.
+
+D3. 1.6.5 LIVE STREAM CAPTURE
+- Browser-integrated 'Record' for supported livestreams/pages with a clearly labeled Live Capture/recording Jobs view; not a mandatory always-on separate recorder. Recording should continue where technically possible while editing other Montage Maker workspaces.
+- Distinguish authorized direct media-stream recording, tab capture and explicit window/display capture. Never claim that arbitrary DRM-protected streams or authenticated content can be captured; respect platform rights and permissions.
+- Start/Stop and Pause where supported, timer, quality/encoder/resolution/FPS/audio choices, disk/bandwidth estimates, dropped frames, audio levels and clear state. CPU fallback plus appropriate NVIDIA NVENC/other hardware encoders; avoid silently capturing unrelated system audio.
+- Video-only, video+visible chat, manual crop, and optional separate chat capture only where technically and legally supported. Optional mic/system/tab audio streams and separately routed tracks where supported and explicitly granted.
+- Handle interrupted/long recordings, partial file repair, safe media container choices, segmenting, low disk warnings, resume where feasible, Jobs status/cancel/retry and user-readable error messages.
+- Save to ordinary paths, profile Library, nested encrypted folders or selected projects; do NOT insert onto the active Timeline by surprise. No plaintext intermediate leaks for protected destinations.
+- Later optional: scheduled captures, replay clipping, multiple sources, advanced A/V routing and browser extension capture.
+
+D4. 1.6.6–1.6.7 AI ENHANCE
+- Follow the already saved AI Enhance specification, preserve any more precise detail there. Non-destructive image/video upscale (2x/4x), denoise, deblur, compression recovery, low-light/color improvement, before/after previews, batch in Library and Convert, per-source enhancement in Clip Inspector, intelligent cache.
+- Export choices: 'Enhance sources used in this export' (only referenced sources, reuse cached results) and 'Enhance final output' (post-render upscale/interpolate/master); coherent multi-part exports, sample previews, learned per-device time/VRAM/disk estimates, memory safeguards.
+- Advanced phase: frame interpolation (e.g. 30->60 where supported), deflicker/temporal consistency, smart reframe, subject-aware treatments, masks/background removal, audio voice isolation, denoise, stem separation and dereverb.
+- Hardware-aware model selection: viable NVIDIA/AMD/Intel/Apple paths with CPU fallback. Distinguish NVENC and playback-only RTX enhancement from actual exportable AI inference; verify SDK/weights commercial licenses. Model manager downloads on demand with pinned SHA-256 integrity checks and separate license inventory. Never ship models not properly licensed.
+- Jobs pause/cancel/retry/checkpoint, cache keys and no protected content leakage; AI assistant requests changes only through the existing validated, user-approved operation mechanism.
+
+D5. 1.6.8–1.6.9 MONTAGE MAKER CONNECT
+- Optional lightweight external integration installed separately or as an optional installer component. Explorer context menu: right-click files/folders/multiple selections -> Send to Montage Maker.
+- Authenticated native profile chooser and destination browser. Explicitly support ANY authorized Library, nested folder, existing project, newly created project, or Library+project in that chosen profile. Locked/encrypted profiles require secure login/unlock. Hidden profiles are not enumerated, and decoy access reveals only the decoy environment. Connect cannot obtain profile keys without proper authorization.
+- Use existing Media Library import, index, dedupe, encryption, project and job services rather than creating a parallel engine. Choose copy-to-protected storage vs external reference with an accurate explanation (a referenced external source is not encrypted by linking it).
+- Work even if editor is closed via safe launch/queued handoff. Atomic/resumable queue; handle thousands of sources and interruptions; no unapproved destructive moves or original-source deletions.
+- Chrome extension via authenticated native messaging: supported images, videos, media links, downloaded files; destination picker; no extension access to profile credentials/keys. Enforce URL/path validation, allowlists, request-size caps, loopback security, host permissions, and respect DRM/site restrictions. Watch folders are opt-in per authorized profile/destination. Imported media must never cross profiles silently.
+
+D6. 1.6.10 LOCAL AI PROVIDERS
+- Integrate optional user-installed Ollama and LM Studio, model discovery and connection testing, explicit local vs cloud flags, hardware and VRAM warnings, supported Qwen/DeepSeek/other locally installed models, optional compatible local endpoints.
+- Reuse the existing AI assistant and operation/approval/undo layer for Ask/help, Suggest, Edit and media queries. Avoid a second chatbot or unrestricted model tool calls. Prevent SSRF/unsafe localhost endpoint permissions and protect profile data.
+- Keep built-in models and optional cloud API paths usable; no forced costs or uploads. License audits for any redistributions, including weights.
+
+D7. 1.6.11 ADVANCED TIMELINE
+- Full ripple, roll, slip and slide; J/L cuts; blade across tracks, select-right, linked selection, named color-coded tracks, lock/mute/solo/hide, snapping and markers; nested/compound clips and multiple independent timelines/sequences with tabs and safe nesting. Must coexist with scene/panel model.
+- Shortcut customization with conflicts, import/export of hotkey presets, History panel with meaningful action names, undo/redo and a clear protected-session boundary.
+
+D8. 1.6.12 COLOR
+- Exposure, contrast, highlights/shadows, temp/saturation, LUT import, curves, wheels, waveform/parade/vectorscope, matching reference color, Copy/Paste Look, SDR/HDR integrity, parity Preview/FFmpeg export.
+
+D9. 1.6.13 MOTION AND EFFECTS
+- Text fade/slide/pop/bounce/typewriter presets; panel slide/zoom/fade/stagger; reusable style/effect chains; categorized visual effects browser with searchable previews, favorites and drag/drop to supported clip/scene/panel/background scopes; reuse existing effects rather than duplicate pipelines.
+
+D10. 1.6.14 AUDIO AND ELEVENLABS
+- Audio envelopes on waveforms, noise reduction/clarity, voiceover recording, crossfades, SFX library, beat-sync, auto-ducking, loudness controls, consistent output.
+- Optional ElevenLabs text-to-speech narration and speech-to-speech transformation using user-authorized keys and consent before uploading protected audio. Preview, place in timeline, edit or revert; no unauthorized imitation/voice cloning.
+
+D11. 1.6.15 CAPTIONS AND TEMPLATES
+- Speech-to-text auto captions, SRT/VTT in and out, karaoke word highlighting, caption animations/styles, font manager, title presets, project templates. Reuse current long-script/timed-text systems; documents-to-captions/voiceovers should share one source document without silent unwanted changes.
+
+D12. 1.6.16 COMPOSITING
+- Chroma key, masks, picture-in-picture, logo/watermark, stabilization, panel compositing, consistent transparency and animated GIF/WebP frame timing in Preview and export.
+
+D13. 1.6.17 EXPORT AND DELIVERY
+- Aspect switching 16:9/9:16/1:1/4:5 etc where supported, social and style presets, batch export/render queue, still/GIF outputs, chapters, smart render where practical, loudness presets, split equal parts, estimate improvements, interrupted-job resilience. Integrate Enhance when available and protected outputs, and don't regress the existing multi-part/split-trim/convert pipeline.
+
+D14. 1.6.18 PROJECT MANAGEMENT AND PORTABILITY
+- Versioning, snapshots/history, bulk relink, asset usage report, project archive, used-media collection, restore, encrypted portable project packages. Protect project paths/keys and avoid leaking other profile/library data. Cloud sync is separate and later: do not claim secure sync is complete because portable packaging exists.
+
+D15. 1.6.19 PERFORMANCE AND ACCESSIBILITY
+- Fullscreen, safe-area and alignment guides, preview quality, performance display, GPU/VRAM visibility, keyboard navigation, contrast, readable inspector, screen-reader-friendly affordances, multi-monitor/DPI, thousands of clips, 100–200+ storyboard scenes, up to supported 64 panel arrangements, very long exports, real preview/export comparisons.
+
+D16. COMMERCIAL AND SECURITY FUTURE
+- Free and Pro product matrix, annual activation codes via website, account-bound entitlement, secure device limits, authorization from trusted device for new device plus a recovery route, supported offline grace period, renewals/revocations, privacy and encryption independent from licenses, no lockout from user's own data.
+- Sign installers, publish trusted updates, staged releases, migration/rollback testing; plan eventual public '1.0' branding/version transition without semver downgrade problems. Optional 2FA/hardware/USB locking and encrypted backups; separate cloud sync roadmap and licensing audits.
+
+E. EXPLICITLY PRESERVE THE ORIGINAL 1.6.2–1.6.39 FEATURES
+
+The original list must be crosschecked against the actual queue; the mapping below is only a STARTING HYPOTHESIS, not the audit itself:
+- Old 1.6.2: keyframes/Ken Burns/clip speed -> new 1.6.3; color & LUTs -> 1.6.12; beat sync/auto-duck -> 1.6.14; auto captions/templates -> 1.6.15; markers -> 1.6.3/1.6.11.
+- Old 1.6.3: text/panel animation -> new 1.6.13.
+- Old 1.6.31: curves/wheels/scopes/match/paste look -> new 1.6.12.
+- Old 1.6.32: ripple/roll/slip/slide/J/L/blade/locks/compound/shortcuts/history -> new 1.6.3 essentials and 1.6.11 complete.
+- Old 1.6.33: volume envelopes/noise reduction/voiceover/crossfades/SFX -> new 1.6.14.
+- Old 1.6.34: caption styles/SRT/font manager -> new 1.6.15.
+- Old 1.6.35: chroma/masks/PiP/logo/stabilization -> new 1.6.16.
+- Old 1.6.36: style presets -> 1.6.13/1.6.17; aspect ratio/batch export/render queue -> 1.6.17.
+- Old 1.6.37: GIF/still export/chapters/smart render/loudness -> new 1.6.17.
+- Old 1.6.38: versions/bulk relink/usage report/archive -> new 1.6.18.
+- Old 1.6.39: fullscreen/guides/preview quality/performance display/accessibility -> new 1.6.2 baseline + 1.6.19 complete.
+
+Include original nuances, dependencies, acceptance criteria and all existing planned tasks, not only these summaries. If older release names or features differ from this list, prefer the current repository/queue and explain the difference.
+
+F. CRITICAL PRESERVATION CHECKS — NO SILENT FEATURE LOSS
+
+Create a machine-readable and human-readable master feature inventory with columns:
+Feature ID | Original source document/task/release | Current implementation status | Existing tests/evidence | New release/task | Acceptance criteria | Dependencies | Security/privacy implications.
+
+Require 100% coverage: EVERY old queued feature is either verified implemented, preserved in a new task, deliberately merged with explicit proof of coverage, or blocked awaiting my decision. No 'omitted because out of scope' shortcuts, no duplicate feature tickets, no deleting an acceptance criterion because of refactoring. Compare old task count and new task count, explain additions/merges.
+
+Make a backup of the entire current task queue and planning state BEFORE edits. Don't alter the currently running task. Reconcile changes with concurrent output safely, update HANDOFF and CHECKLIST only when the active work is at a safe handoff. Keep a persistent master roadmap plus release-specific plans; ensure a fresh Claude session can resume from those files without chat context.
+
+For features that are already partially implemented (AI assistant, indexing, browser downloading, security, proxies, updates, panel geometry, media scope, caption timing), audit existing code first. Add only missing improvements. Preserve docs and tests rather than throwing systems away.
+
+G. SECURITY, RELIABILITY AND COMMERCIAL ENGINEERING RULES
+
+- Never risk user projects, metadata, passwords, tokens, encryption keys, protected Libraries, hidden profiles, decoy environments or AI chats during migration, import, update or recording. No plaintext protected derivatives in shared caches.
+- Separate different profiles' UI state, import jobs, cached thumbnails, media indexes and running service permissions. Locked content must remain invisible, not just visually hidden.
+- App-wide external inputs (downloads, URLs, external program IPC, model output, files and documents) are untrusted; validate and constrain access. Browser capture and external extension cannot bypass DRM or access restrictions.
+- Real project save/reload, autosave, crash recovery and actual export must be tested, not only rendered UI screenshots.
+- Avoid introducing a second implementation for existing operations. Reuse editor commands, media import services, jobs, AI approval layer, encryption, shell integration, theme tokens and file metadata.
+- Preserve stable/dev separation and updater rules. Don't install test builds over live stable data or use real protected user files in automated tests.
+- Accessibility: contrast, keyboard, text sizing, focus, reduced motion, responsible icon labeling.
+- Performance: do not let the UI cleanup or new features make 5,000-media projects, large Libraries, Storyboard or multi-panel exports unusable. Profile memory, CPU/GPU and startup impact. Model downloads optional.
+- 1.6.1 is NOT a scope expansion. All new work waits until 1.6.1 QA and release gate unless user explicitly changes the decision.
+
+H. IMPLEMENTATION/QA PROCESS FOR EVERY RELEASE
+
+1. Small, reviewable, dependency-ordered implementation stages with explicit end-state and rollback plan.
+2. Tests for each new feature, preservation/regression tests for moved existing controls, targeted security checks for data/IPC/AI/file handling.
+3. Build/typecheck at appropriate boundaries; independent review and serious in-app QA at release gates; real exported frame and audio comparisons where applicable.
+4. Test different window sizes, 100%/150%/200% DPI, maximized vs windowed, detached workspace behavior, two profiles, encrypted/hidden profile limits, old project formats.
+5. Simulate failed saves, interrupted recording/imports, unexpected app quit, export cancellation, auto-update while jobs are active. Preserve recovery data.
+6. Explicit release approval, versioned notes, install upgrade tests and stable-channel packaging. Do not label unverified work 'done.'
+7. Be cost-efficient with Claude usage: narrow file reads and tests during development, no redundant helper-agent reviews, but never skip essential integration/security or release QA.
+
+I. DELIVERABLES — WHAT I NEED NOW, BEFORE ANY NEW FEATURE IMPLEMENTATION
+
+Return a succinct but complete planning report with:
+1. Current local state and 1.6.1 QA/release status, with evidence.
+2. Revised release order and why certain features moved.
+3. A prioritized 1.6.2 UI cleanup work breakdown, specifically referencing current 1.6.1 header/navigation and my screenshots.
+4. The entire old-to-new feature mapping, zero missing features, and explanation of any merges or conflicts.
+5. Newly added features: Documents, text editor, livestream recording, themes/accents, Montage Maker Connect, AI Enhance, local AI providers, ElevenLabs, portability/licensing, pro editor workflows, project notes, effects browser, etc.
+6. Dependency map, release-blocker criteria, security/licensing concerns, external installer/browser extension design, test gates.
+7. Estimated task count or realistic stages per release, with places where scope should be split.
+8. Confirm backups and queue reconciliation, and clearly say which tasks are NOT being started yet.
+9. A list of genuine unresolved decisions requiring my approval, rather than silently deciding to delete existing requirements.
+
+ONLY AFTER a safe handoff and reconciliation should the roadmap files be updated. Don't start running the revised queue merely because the planning documents have been written. Keep everything recoverable and provide exact updated document paths.
+
+FINAL PRODUCT VISION
+Montage Maker should let a user securely collect media from Explorer, Chrome and recordings; organize it alongside documents and scripts; work in protected profile Libraries; use simple Quick Mode or deep Advanced Mode; use AI (including optional local models) to search, advise and edit; apply powerful traditional video/audio editing, effects and AI enhancement; and reliably export videos while preserving every existing project and setting.
+
+The aim is NOT the largest codebase or the longest feature list. It is a coherent, fast, accessible, secure, professional application whose original strength—making beautiful, complex montages from thousands of media files—remains easy to use.

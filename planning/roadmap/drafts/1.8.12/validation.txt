@@ -1,0 +1,8 @@
+Tasks: 26
+Required headers/checkpoints/commit rules/journey stages: 26/26
+Contiguous ids: 528001-528026
+Local dependencies: ordered, no forward/self edges
+Acceptance sources: 25/25 hashes and verbatim snapshots match
+Preservation ids: 12/12
+Runner release metadata: Kind: release; Version: 1.8.12
+Failures: 0

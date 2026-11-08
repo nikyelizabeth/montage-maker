@@ -1,0 +1,30 @@
+ADDENDUM - LONG-TERM MAINTAINABILITY (owner approved 2026-11-06 04:45 PT, with ChatGPT refinements)
+Standing engineering rules (MT-1..10), plus DR/IR/ME reliability requirements and five health indicators (HI).
+These are ongoing PROCESS requirements, not new feature releases. Fold them into existing architecture, boundary, dependency-hygiene, QA, stabilization and release tasks. Automate where practical. Keep checks proportional to risk (targeted checks for trivial changes; full checks at release gates). Do not interrupt Music Studio or other active work. Never weaken security, encryption, protected-profile isolation, recording reliability or migration safeguards. Do not add speculative frameworks to satisfy these rules. After this, the governance system stops expanding unless a specific failure reveals a gap.
+
+MT-1 Technical-debt budget: ~15-20% of normal capacity for refactoring, cleanup, dependency maintenance, test reliability and debt reduction. A flexible planning target, not a quota. docs/DEBT.md register: module, severity, impact, intended resolution, target release.
+MT-2 Code-health metrics: complexity, duplication, coupling, dependency cycles, coverage, module size, boundary violations. Record baselines; CI blocks NEW serious regressions (ratchet) rather than failing on historical debt or arbitrary size limits. Trends recorded per release.
+MT-3 Feature-flag lifecycle: every temporary flag / legacy implementation has an owner, purpose and retirement criteria (docs/FLAGS.md). Remove the old path once the replacement passed its gates and compatibility requirements. Never remove a fallback still needed for safe project recovery.
+MT-4 Flaky tests: investigate immediately, track in docs/FLAKY.md, repair promptly (target: within one release). NEVER quarantine security, data-integrity, encryption, project-recovery or recording-safety tests to make QA pass.
+MT-5 AI-agent coding rules: bounded focused changes; explicit acceptance criteria; relevant tests; module-contract compliance; a clear why/what explanation; no unrelated refactoring; independent review for significant risk; agents must quote real test output, never claim success without it.
+MT-6 Dependency maintenance: extends PQ-8/EN-10. Supported-version policy for Electron, Node, JUCE, FFmpeg, inference runtimes, native libraries; planned major upgrades before end of support; critical security updates expedited (may ride any release) with compatibility testing.
+MT-7 Recurring stabilization: roughly every 8-10 releases, adjusted to real regression rates. Existing: 1.7.4, 1.8.15, 1.9.0. Between them, light health-review tasks ride inside 1.6.16 and 1.8.4 (no extra release unless the review finds it necessary).
+MT-8 Architecture-health reviews: at each stabilization/health review: boundaries, complexity trends, performance budgets, major debt, migration progress. Recommend changes only with evidence and measurable benefit (ARCHITECTURE GOVERNANCE rule).
+MT-9 Human-maintainable environment: complete setup, build, debug, test, release and recovery guides; reproducible dev environment where practical (pinned toolchain, one-command setup/verify scripts); module docs sufficient for an experienced developer unfamiliar with Mirage to work without Claude or Codex.
+MT-10 Support and compatibility policy: docs/SUPPORT-POLICY.md with supported OS versions, CPU architectures, GPU capability tiers, plugin formats, project-format versions, migration paths, compatibility windows; deprecations announced before removal.
+
+DR Disaster recovery (extends RH-1): drills restore databases, encrypted projects/Libraries, media assets, portable packages, plugin state and previous app versions in isolation; include interrupted migrations, corruption detection, missing assets and post-crash restore. A backup-creation test never substitutes for a successful restore.
+IR Release incident response: docs/INCIDENT-RUNBOOK.md: stop distribution (pull/flag the update channel), identify affected versions, preserve diagnostics, test a compatible rollback build, recover user work, notify testers, record root cause and the prevention. Never downgrade project data unsafely (RH-1 downgrade policy).
+ME Maintainability effectiveness: where feasible track time to diagnose failures, regressions caused by unrelated changes, upgrade difficulty, time for bounded changes, test reliability and CI duration, migration success rate, build reproducibility/onboarding success.
+
+HI Five health indicators, reviewed at every stabilization/health review, trends kept in docs/HEALTH.md across versions:
+ 1 Reliability - crashes, recording failures, regressions, recovery success
+ 2 Performance - startup, memory, render speed, audio dropouts (PQ-9 budgets)
+ 3 Maintainability - boundary violations, open debt, change difficulty
+ 4 Test health - critical-workflow coverage, flaky tests, real-device validation
+ 5 Operational independence - can a human build, debug, recover and release Mirage?
+
+Status (2026-11-06):
+- Already in place / planned: MT-6 partly (PQ-8 patch refresh + audit, EN-10); DR partly (RH-1 restore + crash drills, 3423); MT-7 partly (1.7.4, 1.8.15, 1.9.0 stabilizations); MT-8 (governance rule); MT-5 partly (handoff rules, review gates, BEFORE CHANGING CODE); MT-2 partly (EN boundary checks planned); MT-10 partly (PQ-5 Linux/Mac, PL-3 project format).
+- Small immediate additions: 3412o governance docs (DEBT, FLAGS, FLAKY, SUPPORT-POLICY, INCIDENT-RUNBOOK, HEALTH, AI rules in CLAUDE.md/AGENTS.md); 3412p human developer guide; 3424 (1.6.7) code-health baseline + ratchet and flaky-test tracking.
+- Later milestones: debt tasks in every PLAN (from 1.6.8 planning onward); flag registry enforced from 1.6.13 when architecture flags appear; health reviews 1.6.16, 1.7.4, 1.8.4, 1.8.15, 1.9.0; reproducible dev container/VM by 1.7.4; DR extension to encrypted Libraries/plugin state with those features; ME metrics from 1.7.4.

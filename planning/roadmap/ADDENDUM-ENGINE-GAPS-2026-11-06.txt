@@ -1,0 +1,26 @@
+ADDENDUM - ENGINE GAPS: CAPTURE/RECORDING, TEXT, DOCUMENT MODEL (owner 2026-11-06 05:03 PT: "do what you think is best", after ChatGPT review). Group EG. All three are EXPERIMENT until validated; each has an ADR, acceptance criteria, a bounded evaluation/prototype, objective evidence and a separate owner adoption gate. Existing implementations stay working until a replacement is demonstrably better. Reuse existing engines/libraries; build our own only where it clearly wins or nothing suitable exists. Music Studio releases and the release workflow are untouched. No large engine implementation enters the queue automatically.
+
+Build-vs-assemble policy (applies suite-wide): assemble proven components (FFmpeg, JUCE, Chromium/Skia/HarfBuzz/ICU, ONNX Runtime, OCIO, ProseMirror) and own only the thin integration, contracts, safety logic and tests. Native multi-OS code only where measurements show a clear win (real-time audio already; capture only if EG-1 proves it).
+
+EG-1 CAPTURE AND RECORDING (critical; prototype before 1.6.17 Capture core; gate G-CAPTURE)
+- Recording survival first: crash-safe writer and recovery are built REGARDLESS of the capture backend (small, critical, our own): fragmented MP4 / Matroska / segmented recording evaluated; audio also written as its own continuously finalised file (RF64/WAV with periodic header updates) for recovery; interrupted-file recovery on next launch; encrypted recordings for protected profiles; A/V sync; hardware->software encoder fallback.
+- Three capture paths measured on the same fixtures: (A) Chromium capture + MediaRecorder (baseline); (B) Chromium capture + WebCodecs hardware encode + our crash-safe writer; (C) thin native capture (Windows Graphics Capture/DXGI, ScreenCaptureKit, PipeWire) + FFmpeg hardware encoders (NVENC/QSV/AMF/VideoToolbox/VAAPI) + our writer. Do not assume C wins.
+- Metrics: frame pacing/dropped frames, achievable resolution/fps (1080p60, 1440p60, 4K60), HDR, latency, CPU/GPU use, memory copies, per-app audio capture, device disconnect/reconnect, multi-hour stability.
+- Torture tests: process kill, encoder crash, disk full, abrupt shutdown/power loss (VM hard reset), device unplug; every case must leave a playable recording up to the failure point and recover on next launch.
+- Go/no-go criteria: native path adopted only if it beats B by a clear margin on the 4K60 budget, frame pacing or reliability AND passes all torture tests on Windows; otherwise ship B with Chromium fallback. libobs is not used without a separate GPL licensing review (GPL permits sale but its source obligations may conflict with a proprietary distribution).
+- Effort (estimate): ADR + contracts 2-3 tasks; prototype + torture lab 15-25 tasks (~3-5 weeks); production native capture if adopted ~2-3 months spread over Capture/Live releases.
+
+EG-2 SHARED TEXT LAYOUT AND RENDERING CONTRACT (very high; before 1.6.15 effects/titles)
+- One text representation (runs, fonts, features, direction, styles, animation) and layout semantics for Video titles, captions, Image, Documents, Live overlays and exports.
+- Covers font selection/fallback, complex-script shaping, Unicode/emoji, RTL/bidi, line breaking, vertical text where supported, typography features, text animation, font licensing (embedding/export rights), colour management, preview/export equivalence.
+- Leading hypothesis: Chromium (Skia + HarfBuzz + ICU) lays out and rasterises text to textures used by the preview, GPU compositor and exporter, so one engine draws text everywhere (and in the web edition). Evaluate before adding any native text stack.
+- Multilingual golden-output tests (mixed direction, Arabic, Devanagari, CJK, emoji, substitutions, export).
+- Gate G-TEXT only if the evaluation shows a new engine is needed. Effort: 4-8 tasks.
+
+EG-3 STRUCTURED DOCUMENT EDITING (high; before 1.6.18 Documents core)
+- Evaluate ProseMirror and alternatives (Lexical, Slate, TipTap on ProseMirror) for document model, transactions, undo/redo, embedded objects, scripts, lyrics, timecode/project links; mapping of editor transactions onto the operation log; encrypted storage, versions, migrations, backup restore.
+- ProseMirror may be adopted independently of Yjs; no collaboration algorithm is chosen before the web/collaboration decision.
+- Pagination, print and PDF export evaluated separately (Chromium printToPDF + CSS paged media, paged.js, others); a rich-text model does not solve professional page layout.
+- Gate G-DOCS for adopting the editor library. Effort: 4-6 tasks.
+
+Inexpensive interface decisions needed now (ADR task 3412t, docs only): recording writer/segment contract and recovery manifest; text representation schema (TextSpec) used by titles/captions from now on; document-model boundary (how Documents content maps to the operation log and project links).

@@ -1,0 +1,28 @@
+ADDENDUM: MIXER AND AUDIO TOOLS (owner-approved 2026-11-06 02:10 PT: "add all of them in the best way you think")
+ADDENDUM only: adds work; removes nothing; release numbers per OWNER-REORDER-2026-11-06.txt. Group id: MX. Rules: real-time code never allocates/locks on the audio thread; every processor has bypass, latency reporting (PDC) and automation through the ARCH-2 model; presets/IRs are licence-clean (bundled ones recorded in AUDIO-LICENCES; users may import their own); protected profiles keep presets, IRs, snapshots and analysis encrypted; AI suggestions are previewed and undoable, never applied silently; i18n/help/versioned formats/all platforms (PQ) apply.
+
+1.6.7 (with MIDI and instruments)
+MX-1 Mixer strip basics: per-channel peak/RMS meters with peak hold and clip indicator (reset on click); channel names, colours and icons synced with tracks and editable in the mixer; record-arm and input picker on each strip; double-click resets to default, Ctrl/Cmd-drag fine adjust, wheel nudge, type an exact value; narrow/wide mixer views, show/hide tracks, folder tracks. Acceptance: meters match an offline reference within 0.1 dB on fixtures; UI checks at 1280x800 and 4K; keyboard accessible.
+MX-3 Clip gain: per-clip gain plus a clip-gain envelope separate from fader/automation, shown on the clip, preserved in projects (PQ-2), rendered identically in playback/export.
+MX-4 Pan law setting per project (0 / -3 / -4.5 / -6 dB, default documented), applied consistently in playback, bounce and export (tests).
+
+1.6.8 (with plugins)
+MX-2 Monitoring and cue mixes (sonnet, real-time): direct/low-latency input monitoring with clear latency display and auto/manual modes; cue (headphone) mixes as separate per-performer mixes from pre/post-fader sends to chosen outputs; talkback (mic to cue mixes, momentary/latch, auto-dim). Never a feedback loop by default (monitoring off until chosen; warning when input and output are the same device). Queue file 3586.
+MX-5 Strip shows inserts and sends: insert and send slots visible on each strip (add, bypass, reorder, open editor), gain-reduction meters for compressors (built-in and plugins that report it), phase invert and stereo width per channel. Queue file 3587.
+
+1.6.9 (mixing and mastering)
+MX-6 Built-in channel strip: EQ (parametric, with analyser), compressor, gate/expander, de-esser and saturation in one panel, each with mid/side mode where meaningful; sidechain inputs for compressor/gate. Measured against reference DSP fixtures.
+MX-7 Multiband compressor for mastering (3-5 bands, linear-phase option if feasible, latency reported).
+MX-8 Mixer snapshots and mix versions: save/recall/compare named mixes (A/B instantly), stored in the project, undoable, with diff of what changed.
+MX-9 Loudness targets per platform: one-click presets for Spotify, YouTube, Apple Music, podcast and broadcast (EBU R128 / ATSC A/85) using the LUFS/true-peak meters; shows the measured result and what the platform will do (turn down/up); values documented with sources and dated.
+MX-10 Dialogue / music / effects buses and DME stem export for video delivery, mapped automatically in Combined projects.
+
+1.6.20 (Audio + Auto Montage; the planner may split this release under the normal rule)
+MX-11 Auto gain staging: one click sets healthy input/clip levels across tracks (preview + undo).
+MX-12 Masking detection: shows where tracks compete for the same frequencies (e.g. kick vs bass) with a suggested EQ move, previewed.
+MX-13 Mix and master assistant: genre/target-aware suggestions for EQ, compression, balance and loudness through validated operations (AI project actions), local or chosen provider, previewed, one undo per applied plan; never sends protected audio to a cloud provider without explicit per-use consent.
+MX-14 Audio quantize (beat detective): transient detection (shared analysis cache), slice and align to grid/groove, with crossfades, non-destructive.
+MX-15 Convolution reverb (user and licence-clean bundled impulse responses), amp and cabinet simulator for direct-input guitar/bass, and vocal chain presets (podcast, rap, singing, voice-over) built from MX-6 processors.
+
+1.7.0 (Live Studio)
+MX-16 Live Studio uses the same mixer engine: stream/recording audio sources appear as mixer channels with the same strip, effects, meters and cue mixes; Music Studio routing into the stream (1.7.3 builds on it).

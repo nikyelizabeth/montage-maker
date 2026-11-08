@@ -1,0 +1,87 @@
+[
+  {
+    "source": "planning/queue/5800-PLAN-1.8.25.md",
+    "snapshot": "sources/5800-PLAN-1.8.25.md",
+    "sha256": "3211bba7ac82576ece8eaeef81945569cebab412ab870b7db276753214bca84d"
+  },
+  {
+    "source": "planning/roadmap/RELEASE-MAP.md",
+    "snapshot": "sources/RELEASE-MAP.md",
+    "sha256": "6176ff699728d50bf788ba7b35567866f32f712c8364257b8556aead69bbb9e0"
+  },
+  {
+    "source": "planning/roadmap/DECISION-2026-11-06-licensing-split.md",
+    "snapshot": "sources/DECISION-2026-11-06-licensing-split.md",
+    "sha256": "bb0ae51b8b67970801b351eb3a08275ad2b55156416a6d5eeb28c7c53928766f"
+  },
+  {
+    "source": "planning/roadmap/ADDENDUM-DOCS-GAPS-2026-11-07.txt",
+    "snapshot": "sources/ADDENDUM-DOCS-GAPS-2026-11-07.txt",
+    "sha256": "5d67ebf7f4bc7af2c2a7e3b4bdcc850077105c8b18b9a6baa95c93105ed67f79"
+  },
+  {
+    "source": "planning/roadmap/ARCHITECTURE-READINESS.md",
+    "snapshot": "sources/ARCHITECTURE-READINESS.md",
+    "sha256": "c28d1d833a9e691f0f5a9b3db6d99683ab050c74595dc9c391e3c23e22f47b0f"
+  },
+  {
+    "source": "planning/roadmap/DIRECTIVE-2026-11-07-ui-ux-excellence.md",
+    "snapshot": "sources/DIRECTIVE-2026-11-07-ui-ux-excellence.md",
+    "sha256": "170783bbb2082056666e873d9ca77f4b24e4f8fd7ea9110d48503160dfeaa4c4"
+  },
+  {
+    "source": "planning/roadmap/ADDENDUM-PLATFORM-QUALITY-2026-11-05.txt",
+    "snapshot": "sources/ADDENDUM-PLATFORM-QUALITY-2026-11-05.txt",
+    "sha256": "e61778fa89a4abfda2471c61db009f78671414bf53e46c1197b36c4546a5dc31"
+  },
+  {
+    "source": "planning/roadmap/ADDENDUM-RELEASE-HYGIENE-2026-11-06.txt",
+    "snapshot": "sources/ADDENDUM-RELEASE-HYGIENE-2026-11-06.txt",
+    "sha256": "70196706ec8572da8595cb8dd9966fe623b4eaedaa4a44e051f16b722c9602f5"
+  },
+  {
+    "source": "planning/roadmap/ADDENDUM-REVIEW-HARDENING-2026-11-06.txt",
+    "snapshot": "sources/ADDENDUM-REVIEW-HARDENING-2026-11-06.txt",
+    "sha256": "c16970a50d2e9138895dec4b653cfcc0bdc4f5bb47bfa168ecea0b3a7b52837a"
+  },
+  {
+    "source": "planning/roadmap/ADDENDUM-QUALITY-BENCHMARKS-2026-11-06.txt",
+    "snapshot": "sources/ADDENDUM-QUALITY-BENCHMARKS-2026-11-06.txt",
+    "sha256": "f59d87a12a8222da7f7fa87f571ee82f045c3b6b7fa9f1d7107da22d17dac3cb"
+  },
+  {
+    "source": "planning/roadmap/ADDENDUM-MAINTAINABILITY-2026-11-06.txt",
+    "snapshot": "sources/ADDENDUM-MAINTAINABILITY-2026-11-06.txt",
+    "sha256": "53015d4a80ccaf97fc6bc724e9f9993ef46dee9ada871bf98975160403e09150"
+  },
+  {
+    "source": "planning/roadmap/ADDENDUM-UX-SYSTEM-2026-11-06.txt",
+    "snapshot": "sources/ADDENDUM-UX-SYSTEM-2026-11-06.txt",
+    "sha256": "074ded6720b81e972273ee8dfc452197fb40cc9ffaa57011ed9cbb308ed3a723"
+  },
+  {
+    "source": "planning/roadmap/ADDENDUM-UX-QUALITY-2026-11-07.md",
+    "snapshot": "sources/ADDENDUM-UX-QUALITY-2026-11-07.md",
+    "sha256": "34f19d251d16bfe3010147efe7c52cdfb4a4990cd250a918261da63d817f8f4d"
+  },
+  {
+    "source": "planning/roadmap/OWNER-BREADTH-FIRST-2026-11-06.txt",
+    "snapshot": "sources/OWNER-BREADTH-FIRST-2026-11-06.txt",
+    "sha256": "c7a5da41371b0a4c3663ff40e4b2f659f180e6034054e21de86d675d2aab5ed6"
+  },
+  {
+    "source": "docs/MAP.md",
+    "snapshot": "sources/MAP.md",
+    "sha256": "f7b005e80e1cf5411bce18964eb0224c82906b0da198c20fa31788aa67d306f5"
+  },
+  {
+    "source": "docs/DEBT.md",
+    "snapshot": "sources/DEBT.md",
+    "sha256": "df98d0392ac5d1efe98a84580d1635bfac86f45b556d4f0794838a4c6617be49"
+  },
+  {
+    "source": "src/shared/documents/model.ts",
+    "snapshot": "sources/model.ts",
+    "sha256": "27e5d08888c0c0d465f3e21292b99802ef54bb7931e360e2453841d20f1d228a"
+  }
+]

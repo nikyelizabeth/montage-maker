@@ -1,0 +1,1 @@
+return {d:[...document.querySelectorAll('.modal,[role=dialog]')].map(d=>d.innerText.slice(0,120)), media:(document.body.innerText.match(/\d+ items?[^\n]*/)||[])[0], n:document.body.innerText.slice(0,200)}

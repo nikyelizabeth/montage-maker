@@ -1,0 +1,20 @@
+ADDENDUM: SUITE PRINCIPLES FROM REVIEW (owner 2026-11-06 04:03 PT)
+Group SP. Three suite-wide principles with concrete deliverables. Versions per RELEASE-MAP.md (resolve by milestone). Nothing removed.
+
+SP-1 LARGE-SCALE ASSET INTELLIGENCE
+- Exact duplicates (content hash) and near-duplicates (perceptual hashes for images/video keyframes, audio fingerprints for audio), with keep/merge/link actions that never delete without confirmation. [AI foundation]
+- Grouping: shoots/sessions by capture time, device, location (only if present and allowed), folder and project; burst/sequence grouping; scene groups from shot detection. [AI foundation]
+- Alternate takes: recognise takes of the same line/shot/musical part (audio fingerprint + transcript/script alignment + framing similarity), shown as take stacks usable in Video and Music. [Captions/text-based editing]
+- Metadata retention: camera/EXIF/XMP/IPTC, timecode, reel/clip names, colour metadata, lens data and audio BWF/iXML preserved through import, copy, proxy and project export (privacy stripping only on share/export where chosen, IG-6). [AI foundation, then each studio]
+- Scale targets measured in the hardware matrix: Library and search stay responsive with 100,000+ assets (incremental background indexing, virtualised views, query budget e.g. <200 ms for common searches on the reference PC); recorded in budgets.json (PQ-9). [AI foundation; regression in every stabilization release]
+
+SP-2 CONSISTENT ADVANCED EDITING ACROSS WORKSPACES
+- A cross-workspace concept model spec (docs/spec/concept-model.md, before the shared foundations are planned): one definition and one UI component family each for layers/tracks, keyframes and automation (shared ARCH-2 automation model), effect stacks, presets (CX-4), masks, blend modes, history/undo (operation registry), snapshots/versions (SW-1), markers (SW-10), selection and the Inspector; shared terminology glossary and consistent shortcuts.
+- Rule: Video, Image, Live and Music features reuse these components; a studio-specific variant needs a written reason in its task.
+- QA consistency checklist in every release touching these concepts (same names, same gestures, same panels, same undo behaviour).
+
+SP-3 NONDESTRUCTIVE BY DEFAULT
+- Sources are never modified. Edits are operations, adjustments, masks or parameters; renders are derived assets.
+- Derived-asset recipes: every AI enhancement, retouch, render-in-place, freeze/bounce and cross-studio result stores its recipe (source ids + hashes, operation/model name and version, parameters, seed, licence) so it can be compared with the source, reverted, relinked, refrozen or recreated later.
+- Universal actions where meaningful in every studio: Compare (A/B with source), Revert to source, Relink, Freeze/Unfreeze, Recreate from recipe; stale-result detection when a source or model version changes.
+- Storage visibility: derived assets and caches shown in the storage dashboard (SW-4); cleanup never removes the only copy of a source.

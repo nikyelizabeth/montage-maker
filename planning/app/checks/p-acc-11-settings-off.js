@@ -1,0 +1,20 @@
+// Home -> open -> Add account dialog (admin: Profile Manager add) -> Cancel -> New accounts and Guest -> both off -> Save.
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+document.querySelector('[data-tile="add-account"]').click()
+await sleep(2000)
+const dlg = () => document.querySelector('[aria-labelledby="pm-title"]')
+const btn = (t) => [...dlg().querySelectorAll('button')].find((b) => b.innerText.trim() === t)
+const opened = dlg()?.innerText.slice(0, 60)
+btn('Cancel').click()
+await sleep(400)
+btn('New accounts and Guest…').click()
+await sleep(400)
+const radios = dlg().querySelectorAll('input[type=radio]')
+const guestBox = dlg().querySelector('input[type=checkbox]')
+const loaded = { selfSignup: radios[1].checked, guest: guestBox.checked }
+radios[0].click()
+if (guestBox.checked) guestBox.click()
+await sleep(300)
+btn('Save').click()
+await sleep(1200)
+return { opened, loaded, note: dlg()?.innerText.slice(-90) }
