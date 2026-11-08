@@ -1,4 +1,5 @@
 # Codex work log (reviewed by Claude on return)
+2026-11-08 | QA-1.6.8f-deterministic-shots | Agent: claude | see git log | done | harness blurs focus (outside dialogs), waits fonts+2 frames before shots; no baseline refresh; pr matrix 730 checks, 0 fail.
 2026-11-08 | QA-1.6.8e-cursor-hover | Agent: claude | aa5478cf | done | harness parks pointer, hides tooltip layer, fixes editor Date; 18 stale-baseline rows refreshed; full pr matrix 730 checks, 0 fail.
 2026-11-08 | QA-1.6.8b | Agent: claude | see git log | partial | all gates pass (npm test 2911/2912, native 54/54, health OK, drills OK); qa:ui smoke PASS, pr PASS 0 critical/high (5 medium Profile/Settings @100 baseline drift -> 3446d); hand/in-app, FLAC/MP3/stems, VST3 untested.
 2026-11-08 | QA-1.6.8 | Agent: claude | see git log | partial | gates: typecheck/build/native 54/54/npm test 2911 of 2912 pass/audit/drills OK; health:check FAIL (19 complexity), qa:ui 17 fail (1920@150 launch, profile-light@150 high); hand scope untested; follow-ups 3446b, 3446c.
