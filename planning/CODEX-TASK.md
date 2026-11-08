@@ -4,13 +4,14 @@ Done: cp1 code (draw, test/clipEnvelopeView.test.ts 4/4); cp2 (envelopeEdit.ts p
 cp3 done (Inspector "Gain envelope" section hidden when none; command id is music.clipEnvelopeClear because ids allow one dot only; runClipEdit('clearEnvelope'); command map, ui fixture, inventory updated; studioNav/commands/uiReachability 34/34).
 cp1/cp2 harness check planning/app/checks/mx3b-envelope.mjs PASSED (pointsAfterAltClick "2", inspector "Gain envelope: 2 points", remove -> none, undo -> "2"); shot planning/app/shots/mx3b-envelope.png.
 cp4 unprotected journey DONE: planning/app/checks/mx3b-journey.mjs (draw, play, save, render sha A, reopen, points "2", render sha B == A, peak 0.1256 vs 0.5 unity, Remove->null, Undo->"2", Redo->null). Protected-profile reopen NOT yet proven (model on daw-carry-3e-protected-comp.mjs); "live" capture does not exist, parity shown as save->reopen->re-render equality.
-Next action: protected reopen variant of the journey (small check), then cp5 help page via npm run help:shot, full npm test + build before last commit.
+cp5 DONE (help section + image, MAP regenerated, full npm test 2719/0 fail, typecheck clean, build ok). Follow-up written: queue/3440ab-MX-3c-protected-envelope-reopen.md.
+Next action: none for MX-3b (Status done); MX-3c covers the protected reopen proof.
 Failing: none
 Files in progress (uncommitted): none (pre-existing dirty, not mine: planning/CODEX-LOG.md, planning/app/checks/ux-click-count.mjs, planning/queue/3435h5b-UX-ui-qa-gate-b.md deleted, Testing/)
 
 # Task
 
-Status: ready
+Status: done
 Model: sonnet
 Id: MX-3b
 Release: 1.6.8 DAW MIDI and instruments

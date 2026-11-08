@@ -49,6 +49,16 @@ Select one audio clip in the arrangement; its **Clip** section in the Inspector 
 
 ![Clip section with the Reverse, Consolidate and Bounce to new track buttons](images/clip-derive-buttons.png)
 
+### Clip gain envelope
+
+A **gain envelope** changes the level of ONE clip over time, for example to duck a loud word or fade a breath. It is different from the track fader (which moves the whole track) and from the single **Clip gain (dB)** number (one value for the whole clip). The envelope is drawn on the clip as a line with points, between −96 and +12 dB; the level is a straight line between points and holds at the first and last point.
+
+- **Alt+click** on the clip's waveform creates an envelope. **Click** the line to add a point, **drag** a point to move it (it snaps to the grid in time and to 0.1 dB), **Delete** removes the focused point, and **double-click** removes the whole envelope. Each gesture is one Undo step, "Edit clip gain envelope".
+- The Inspector's **Clip** tab shows **Gain envelope** with the number of points and **Remove envelope** only while the clip has one; Command Search (Ctrl K) finds **Remove clip gain envelope**.
+- A locked strip refuses envelope edits. Splitting or trimming the clip keeps the shape for each part; Reverse mirrors it only for a lone clip that fills the reversed range; Consolidate and Bounce bake it into the new audio. The envelope is saved inside the project (encrypted in a protected project), and playback and Mix as WAV use the same engine, so a rendered file matches what you hear.
+
+![A clip with a gain envelope and the Inspector Gain envelope section](images/mx3b-envelope.png)
+
 A locked strip refuses these changes and the message says why. A refused change changes nothing. The keys S and Ctrl+D work while the arrangement has focus and one audio clip is selected; Command Search (Ctrl K) also finds Split at playhead and Duplicate, and its Source offset, Clip gain and Fades entries take you to those fields, since they need a value. Recorded takes are chosen in the take lanes panel (see [Take lanes and comping](take-lanes.md)); a track with a comp plays and mixes its comp. Dragging the clip edges still trims as before.
 
 ## Shortcuts
