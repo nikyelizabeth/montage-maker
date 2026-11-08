@@ -1,35 +1,32 @@
 ﻿## STATE (updated 2026-11-07 by claude)
-Last commit: 580309ef 1.6.8 DAW: DAW-D13c4 cp1 waveform audition (cp2 commit follows)
-Done: cp1 (audition, harness 7/7), cp2 (shared fields in SampleBrowser, allowlist entry removed, qaUi 6/6, loop 7/7, protected 6/7 checks pass)
-Next action: none, DAW-D13c4 is done (cp3 close committed; full npm test 2756 pass 0 fail, build clean)
+Last commit: (cp1 commit below) MX-4b cp1 Pan law choice on Mixer master strip
+Done: cp1 (Select on master strip, command music.panLaw, inventory/command map, harness mx4b-pan-law-ui 5/5)
+Next action: cp2 journey proof harness (set -6, play, save, reopen incl. protected, undo/redo, export WAV == live render, pre-MX-4 project byte-identical); then cp3 help page + docs:map + full npm test + build
 Failing: none
-Files in progress (uncommitted): none
+Files in progress (uncommitted): none (pre-existing dirty: planning/CODEX-LOG.md, planning/app/checks/ux-click-count.mjs, deleted queue files, Testing/ are not mine)
 
 # Task
 
-Status: done
+Status: ready
 Model: sonnet
-Id: DAW-D13c4
+Id: MX-4b
 Release: 1.6.8 DAW MIDI and instruments
 Lane: A
 Size: medium
-Depends: DAW-D13c3 cp1, cp2 done (commits 1b26e987, 393a5ecd)
-Owns: src/renderer/src/components/music/SampleBrowser.tsx, src/renderer/src/components/music/SamplerEditor.tsx (audition only), src/main/library/ (preview read path only, no new engine), src/preload/index.ts (those methods only), planning/app/checks/codex-sample-browser-*.mjs, test/ui/ allowlist file, docs/help/music/sampler.md, docs/HANDOFF.md, docs/CHECKLIST.md, docs/DAW-FEATURE-MATRIX.md, planning/reports/DAW-D13c4.md
-Must-not-touch: src/main/library/protect.ts, src/main/library/protectedAudioStore.ts, shared cache writers for protected media, src/main/audio* native code, validation rules in analysis.ts, planning/CODEX-TASK.md except Status and STATE, runner files
+Depends: MX-4 (cp1: model field, op, graph key, native mixer, tests)
+Owns: src/renderer/src/components/music/ (Mixer.tsx master strip or project settings), src/renderer/src/store/musicEdits.ts, src/shared/commands.ts, docs/help/ (music page), docs/MAP.md, planning/app/checks/ (one new short check), test/panLaw*.test.ts
+Must-not-touch: native/audio-service (done, tested), the law formulas (change only with the native test in rt_test.cpp testPanLaws), release scripts, queue/PAUSE
 
 ## Goal
-Finish DAW-D13: whole-sample waveform audition from the browser, shared fields instead of the 4 raw controls, then close with help/HANDOFF/matrix and the one full test + build run.
+Finish MX-4: let the user choose the project pan law and prove it end to end. DONE (commit of MX-4 cp1): `section.master.panLawDb` (0 / -3 / -4.5 / -6; absent = -3 = every older project's law, file unchanged), op `setPanLaw` (-3 removes the field; undo name "Change pan law"), graph key `panLaw` (omitted at the default, so default graphs are byte-identical), native mixer (`panGains`, tested in mm-rt-test testPanLaws and test/native/audioClipNative.test.ts), instrument and track bounce carry the law. The law applies to mono sources (instrument, MIDI, synth); stereo audio keeps its balance behaviour in every law (documented decision).
+
+## Checkpoints (each: commit, typecheck + the named test)
+1. UI: a "Pan law" choice (0 / -3 / -4.5 / -6 dB, default "-3 dB (as before)") in the Mixer master area or project music settings, shared components/tokens only, one `setPanLaw` command per change, registered in the shared command registry (Ctrl K), added to planning/reports/UI-FEATURE-INVENTORY.md. Done when: commands/uiReachability tests pass and one harness screenshot is saved.
+2. Journey proof with the real app harness (isolated MONTAGE_USER_DATA under %TEMP%): set -6 dB, play, save, reopen (also a protected profile), undo/redo, export; the exported WAV equals the live render checksum, and a project saved before MX-4 still exports byte-identically at the default. Done when: the harness check passes and its output is quoted in the report.
+3. Help: music help page (what a pan law is, which sources it affects, the default and why old projects are unchanged) with a real screenshot via `npm run help:shot`. `npm run docs:map`. Full `npm test` and `npm run build` before the last commit.
 
 ## Manager decisions (already made)
-- Done already: `library:loopFind` / `library:loopStored` (on request, in memory, protected results private only, cleared on lock), Find loop button, ZoneLoop control (Apply/Clear, one undoable edit, points scaled to the file rate), harness `codex-sample-browser-loop` 7/7.
-- Key analysis is DEFERRED (row added to planning/roadmap/DEFERRED-FEATURES.md, 2026-11-07); the UI keeps "Key: not analysed". Say so in the help page.
-- Waveform audition reuses the existing peaks path (`peaksFor` in src/main/audioSources.ts, via the existing `audio:playback:peaks` style request); no new audio engine, no real-time-thread change. Audition playback uses the existing Library preview path; if no such path exists for audio, show the waveform only and say playback audition is a follow-up.
-- Zone loop fields stay off the audio wire; native loop playback is a separate task. Say so in the help page.
-
-## Checkpoints (each: typecheck + focused tests, then commit `1.6.8 DAW: DAW-D13c4 cpN ... (Claude)`)
-1. Waveform audition from a browser row. Done when a harness check shows a waveform and a play/stop that leaves no background process.
-2. Controls debt: SampleBrowser.tsx keeps 4 raw controls (search, tag select, favourites checkbox, tag input). Convert them to the shared fields (keep the data-testid values the harness checks use) and lower the allowlist entry to 0. Done when `test/ui/qaUi.test.ts` passes with no SampleBrowser entry and the existing sample-browser harness checks still pass.
-3. Close: help page (Find loop, Apply loop, deferral of key analysis, loop playback not native yet, screenshot sample-loop-found.png via `npm run help:shot`), HANDOFF, CHECKLIST, matrix row, full `npm test` and `npm run build` once before the last commit.
-
-
-Manager note 2026-11-07 17:01 PT: this is the LAST D13c slice (cap reached). Finish, test, commit. Anything left goes to queue/3440d-DAW-D13b3-slice-audition-and-finish.md under "Hand-off from D13c" - no further D13c follow-up.
+- Default stays -3 dB constant power so no existing mix changes; the field is absent at default.
+- 0 dB = constant power scaled by sqrt(2) (centre unity, hard sides +3 dB); -6 dB linear; -4.5 dB geometric mean of the two (centre actually -4.515 dB).
+- Stereo audio keeps balance behaviour in all laws; only mono sources follow the law. Live, bounce and export share the native mixer, so parity is by construction.
+- No new architecture or security policy; protected projects keep it inside the sealed project.

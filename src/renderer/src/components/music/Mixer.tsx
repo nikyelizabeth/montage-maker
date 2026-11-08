@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import type { MusicSection } from '../../../../shared/music/model'
 import { MASTER_OUTPUT, MAX_GAIN_DB, MIN_GAIN_DB, OUTPUT_TARGET_TYPES, SEND_TRACK_TYPES } from '../../../../shared/music/model'
-import { Button } from '../../ui'
+import { Button, Select } from '../../ui'
+import { DEFAULT_PAN_LAW_DB, PAN_LAWS_DB } from '../../../../shared/audioGraph'
 import { stripArm } from '../../../../shared/music/recording'
 import { useRecStrips } from '../../store/recStrips'
 import { dbLabel, panLabel, parseDbInput, parsePanInput, trackPalette, TRACK_ICONS, trackIconGlyph } from '../../../../shared/musicUi'
@@ -358,7 +359,32 @@ function TrackStrip({ section, track, ordinal, db, selected, folded, pinIndex, n
   )
 }
 
-function MasterStrip({ gainDb }: { gainDb: number }): React.JSX.Element {
+/** Command Search path to the Pan law field (the value is chosen there, not run from search). */
+export function focusPanLaw(): string | null {
+  const el = document.querySelector<HTMLElement>('[data-testid="mixer-pan-law"]')
+  if (!el) return 'Open the Mixer to reach the Pan law choice on the Master strip.'
+  el.scrollIntoView({ block: 'nearest' })
+  el.focus()
+  return null
+}
+
+const PAN_LAW_LABELS: Record<string, string> = { '0': '0 dB', '-3': '-3 dB (as before)', '-4.5': '-4.5 dB', '-6': '-6 dB' }
+
+/** MX-4b: the project pan law (mono sources only; stereo audio keeps its balance). One `setPanLaw` command per change. */
+function PanLawControl({ panLawDb }: { panLawDb: number }): React.JSX.Element {
+  return (
+    <Select
+      className="mx-panlaw"
+      testId="mixer-pan-law"
+      label="Pan law"
+      value={String(panLawDb)}
+      options={PAN_LAWS_DB.map((v) => ({ value: String(v), label: PAN_LAW_LABELS[String(v)] ?? `${v} dB` }))}
+      onChange={(v) => { musicCommand({ op: 'setPanLaw', panLawDb: Number(v) }) }}
+    />
+  )
+}
+
+function MasterStrip({ gainDb, panLawDb }: { gainDb: number; panLawDb: number }): React.JSX.Element {
   const faderTop = useFaderTop()
   const [db, setDb, end] = useGesture(gainDb, (v) => musicCommand({ op: 'setMaster', gainDb: clampDb(v) }))
   return (
@@ -372,6 +398,7 @@ function MasterStrip({ gainDb }: { gainDb: number }): React.JSX.Element {
         testId="mixer-master-db" label="Master volume" text={`${dbLabel(db)} dB`} hint="dB such as -6 or +3, or -inf"
         onApply={(raw) => { const v = parseDbInput(raw); if (v === null) return false; setDb(clampDb(v)); end(); return true }}
       />
+      <PanLawControl panLawDb={panLawDb} />
     </section>
   )
 }
@@ -478,7 +505,7 @@ export function Mixer({ section }: { section: MusicSection }): React.JSX.Element
           Add return
         </button>
       </div>
-      <MasterStrip gainDb={section.master.gainDb} />
+      <MasterStrip gainDb={section.master.gainDb} panLawDb={typeof section.master.panLawDb === 'number' ? section.master.panLawDb : DEFAULT_PAN_LAW_DB} />
       <RecordInputs />
     </div>
   )

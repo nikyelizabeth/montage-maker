@@ -71,6 +71,7 @@ import { MusicWorkspace } from './components/music/MusicWorkspace'
 import { pickAndImportAudio } from './store/musicImport'
 import { runClipEdit } from './store/musicEdits'
 import { focusClipField } from './components/music/MusicInspector'
+import { focusPanLaw } from './components/music/Mixer'
 import { RenderMixDialog } from './components/music/RenderMixDialog'
 import { NewMusicDialog } from './components/music/NewMusicDialog'
 import { AudioDeviceSetup } from './components/music/AudioDeviceSetup'
@@ -1611,6 +1612,7 @@ export default function App(): React.JSX.Element {
     'music.clipSlip': { run: () => noticeIfRefused(focusClipField('insp-clip-slip')) },
     'music.clipGain': { run: () => noticeIfRefused(focusClipField('insp-clip-gain')) },
     'music.clipEnvelopeClear': { run: () => noticeIfRefused(runClipEdit('clearEnvelope')) },
+    'music.panLaw': { run: () => noticeIfRefused(focusPanLaw()) },
     'music.clipFades': { run: () => noticeIfRefused(focusClipField('insp-clip-fade-in')) },
     'file.open': { run: openProject },
     'browser.newPrivateWindow': { run: () => void window.api.browser.do('newPrivateWindow').then((r) => !r.ok && r.error && setNotice(r.error)) },
