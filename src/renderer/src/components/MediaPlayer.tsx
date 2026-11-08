@@ -1141,17 +1141,6 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
         <div className="player-seek">
           {timed ? (
             <>
-              <span className="player-time">{formatClock(time)}</span>
-              {kind === 'video' && (
-                <button
-                  className="link small player-frame"
-                  title={frameNo ? 'Frame number. Click to show the timecode (hours:minutes:seconds:frames) instead.' : 'Timecode (hours:minutes:seconds:frames). Click to show the frame number instead.'}
-                  aria-label="Frame readout"
-                  onClick={() => setFrameNo((v) => !v)}
-                >
-                  {frameNo ? `Frame ${frameIndex(time, info?.fps)}` : frameTimecode(time, info?.fps)}
-                </button>
-              )}
               <div className="player-seekbox">
               {ab && dur > 0 && (
                 <span
@@ -1175,7 +1164,6 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
                 }}
               />
               </div>
-              <span className="player-time">{formatClock(dur)}</span>
             </>
           ) : (
             <span className="muted player-still-note">{kind === 'gif' ? 'GIF' : 'Picture'}{natural ? ` · ${natural.w} × ${natural.h}` : ''}</span>
@@ -1200,6 +1188,28 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
               { id: 'queue', label: 'Queue', icon: '☰ Queue', shortcut: 'Q', hint: 'show or hide the queue list', group: 'mode', pressed: showQueue, run: actions.queue }
             ]}
           />
+          {timed && (
+            <div className="player-counter" role="group" aria-label="Position and length">
+              <span className="player-counter-cell">
+                <span className="player-counter-label">Position</span>
+                <span className="player-time">{formatClock(time)}</span>
+              </span>
+              <span className="player-counter-cell">
+                <span className="player-counter-label">Duration</span>
+                <span className="player-time">{formatClock(dur)}</span>
+              </span>
+              {kind === 'video' && (
+                <button
+                  className="link small player-frame"
+                  title={frameNo ? 'Frame number. Click to show the timecode (hours:minutes:seconds:frames) instead.' : 'Timecode (hours:minutes:seconds:frames). Click to show the frame number instead.'}
+                  aria-label="Frame readout"
+                  onClick={() => setFrameNo((v) => !v)}
+                >
+                  {frameNo ? `Frame ${frameIndex(time, info?.fps)}` : frameTimecode(time, info?.fps)}
+                </button>
+              )}
+            </div>
+          )}
           {!timed && (
             <select title="Move on to the next item by itself after this many seconds (pictures and GIFs)" aria-label="Slide time" value={slide ?? ''} onChange={(e) => setSlide(e.target.value ? Number(e.target.value) : null)}>
               {SLIDE_SECONDS.map((s) => (

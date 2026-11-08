@@ -7737,6 +7737,9 @@ html[data-chrome='integrated'] .view-head :is(button, input, select, a) {
 .player-abrange { position: absolute; top: 50%; height: 8px; margin-top: -4px; background: var(--accent-soft); border: 1px solid var(--accent); border-radius: 3px; opacity: .6; pointer-events: none; box-sizing: border-box; }
 .player-abrange.on { opacity: 1; background: var(--accent); }
 .player-time { font-family: var(--font-family-counter); font-variant-numeric: tabular-nums; font-size: var(--font-md, 13px); letter-spacing: var(--counter-letter-spacing); font-weight: var(--counter-weight); text-shadow: var(--counter-glow, none); min-width: 46px; }
+.player-counter { display: inline-flex; align-items: center; gap: 12px; padding: 3px 10px; margin-right: 6px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2, transparent); }
+.player-counter-cell { display: inline-flex; flex-direction: column; line-height: 1.1; }
+.player-counter-label { font-size: 9px; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.7; }
 .player-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .player-controls button, .player-controls select { padding: 3px 8px; }
 .player-controls button.active, .player-controls button[aria-pressed=true] { background: var(--accent-soft); border-color: var(--accent); }

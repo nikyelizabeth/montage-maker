@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-08 by Claude)
-Last commit: see git log (1.6.8 UX: Browser Private Browsing badge inside address bar)
-Done: cp2 slice 1 (badge wording "Private Browsing", placed in the address bar per BrowserV3)
-Next action: Browser Downloads/Captures/Bookmarks side-panel tabs and Save to Library button (needs backing features check), then Player studio layout (playlist, chapter scrubber); Documents (cp1) is BLOCKED: no Documents studio exists in src/renderer (backing feature not built yet).
+Last commit: see git log (1.6.8 UX: Player Position/Duration counter block below the scrubber)
+Done: cp2 slice 1 (Browser badge); cp3 slice 1 (Player: full-width scrubber, labelled Position/Duration counter block in the transport row; MediaPlayer.tsx, styles.css .player-counter)
+Next action: Player remaining per PlayerV5: playlist with thumbnails (player-queue), info panel, speed/A-B/subtitles as pill buttons, then cp4 side-by-side shots (not done: harness shots, Light/HC/scales). Checked 2026-11-08: Browser Downloads and Captures side-panel tabs and the Save to Library button are MISSING, backing feature not built (src/main/browser.ts has no downloads list or captures store; existing side panels are Bookmarks, Media, History, Settings); Documents (cp1) is BLOCKED: no Documents studio exists in src/renderer.
 Failing: none (typecheck ok, browserPrivate 18/18)
 Files in progress (uncommitted): none
 
