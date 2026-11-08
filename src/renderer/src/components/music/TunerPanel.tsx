@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { PitchResult } from '../../../../shared/music/tuner'
 import { Button } from '../../ui'
+import { TUNER_TOGGLE_EVENT } from '../../store/musicShortcuts'
 
 /**
  * Chromatic tuner (MU-7b cp4). Reads input channel 0 of the open audio device through the audio service's tuner tap (analysis only:
@@ -50,6 +51,13 @@ export function TunerPanel(): React.JSX.Element | null {
     return () => { alive = false; clearInterval(timer) }
   }, [on])
 
+  const toggleRef = useRef<() => void>(() => undefined)
+  useEffect(() => {
+    const onEvent = (): void => toggleRef.current()
+    window.addEventListener(TUNER_TOGGLE_EVENT, onEvent)
+    return () => window.removeEventListener(TUNER_TOGGLE_EVENT, onEvent)
+  }, [])
+
   if (!available) return null
 
   const toggle = async (): Promise<void> => {
@@ -69,6 +77,7 @@ export function TunerPanel(): React.JSX.Element | null {
     }
   }
 
+  toggleRef.current = () => { void toggle() }
   const pitch = reading?.pitch ?? null
   const verdict = tunerVerdict(pitch)
   const needle = pitch ? Math.max(-50, Math.min(50, pitch.cents)) + 50 : 50

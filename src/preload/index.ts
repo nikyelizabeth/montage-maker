@@ -657,7 +657,7 @@ const api = {
     onMeters: (cb: (m: unknown) => void): (() => void) => listen('audio:meters', cb),
     /** Playback (DAW-B7d2). References only; replies are `{ ok, ... }`. */
     playback: {
-      sync: (section: unknown, refs: Record<string, string>): Promise<unknown> => ipcRenderer.invoke('audio:playback:sync', section, refs),
+      sync: (section: unknown, refs: Record<string, string>, metronome?: { clicks: [number, number][]; clickGain?: number }): Promise<unknown> => ipcRenderer.invoke('audio:playback:sync', section, refs, metronome),
       importRefs: (req: { refs: string[]; playhead: number; sampleRate: number }): Promise<unknown> => ipcRenderer.invoke('audio:playback:import', req),
       peaks: (ref: string, mediaId: string, channels: number, sampleRate: number): Promise<unknown> => ipcRenderer.invoke('audio:playback:peaks', ref, mediaId, channels, sampleRate),
       transport: (action: unknown): Promise<unknown> => ipcRenderer.invoke('audio:transport', action),

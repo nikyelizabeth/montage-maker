@@ -19,7 +19,7 @@ import { sweepDerivedAudio } from './derivedAudioSweep'
 import { planInstrumentBounce } from '../shared/music/instrumentBounce'
 import { planDerived, type DerivedPlan } from '../shared/music/derivedAudio'
 import path from 'node:path'
-import { MAX_REF_LENGTH, RateGate, lengthInSamples, placeSequential, validateImportRequest, validateTransportRequest } from '../shared/audioPlayback'
+import { MAX_REF_LENGTH, RateGate, lengthInSamples, placeSequential, validateImportRequest, validateMetronomeGraph, validateTransportRequest } from '../shared/audioPlayback'
 import { DEFAULT_RENDER_NAME, RENDER_CHANNELS, RENDER_FILE_FILTER, outputFileProblem, renderSpan, validateRenderRequest, wavSizeProblem } from '../shared/audioRender'
 import { testHooksOn } from '../shared/testHooks'
 import { FLAGS } from '../shared/startup'
@@ -380,7 +380,7 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
     return fn(k.s, ...a)
   }
 
-  handle('audio:playback:sync', wrap(async (s, raw, refsRaw) => {
+  handle('audio:playback:sync', wrap(async (s, raw, refsRaw, metronomeRaw) => {
     const m = readMusic(raw)
     if (m.status !== 'ok') return { ok: false, error: 'This project has no editable music section.' }
     if (typeof refsRaw !== 'object' || refsRaw === null || Array.isArray(refsRaw)) return { ok: false, error: 'Bad media references.' }
@@ -391,7 +391,10 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
     liveSection = instrumentsOn() && hasInstrumentClips(m.section) ? m.section : null
     liveRefs = refs
     lastSyncedSection = m.section
-    return s.sync(m.section, refs)
+    // MU-7b: the metronome is a playback-only extra; renders and bounces sync without it, so clicks never reach an exported mix.
+    const metronome = metronomeRaw === undefined || metronomeRaw === null ? undefined : validateMetronomeGraph(metronomeRaw)
+    if (metronome === 'bad') return { ok: false, error: 'Bad metronome clicks.' }
+    return s.sync(m.section, refs, metronome)
   }))
 
   handle('audio:playback:import', async (_e, raw: unknown) => {

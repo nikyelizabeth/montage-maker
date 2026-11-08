@@ -96,8 +96,9 @@ const state: TransportState = {
 test('transportState payload validation', () => {
   assert.equal(validateTransportState(state).ok, true)
   assert.equal(validateTransportState({ ...state, futureField: 1 }).ok, true, 'newer service fields are tolerated')
+  assert.equal(validateTransportState({ ...state, samplePosition: -48000 }).ok, true, 'a count-in runs before timeline 0 (MU-7b)')
   for (const bad of [
-    { ...state, samplePosition: -1 }, { ...state, samplePosition: NaN }, { ...state, hostTimeNs: 1.5 }, { ...state, sampleRate: 12345 },
+    { ...state, samplePosition: -(2 ** 27) - 1 }, { ...state, samplePosition: NaN }, { ...state, hostTimeNs: 1.5 }, { ...state, sampleRate: 12345 },
     { ...state, playing: 1 }, { ...state, clockSource: 'asio' }, { ...state, master: 'x' }, { ...state, syncState: 'maybe' }, { ...state, seq: -1 },
     { ...state, outputLatencySamples: -1 }, null, [], 'x'
   ]) assert.equal(validateTransportState(bad).ok, false, JSON.stringify(bad))

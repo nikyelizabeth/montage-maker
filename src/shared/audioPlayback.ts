@@ -3,7 +3,7 @@
  * renderer's transport / import requests (untrusted input), sequential placement of imported clips at the playhead, and the
  * rate gate that keeps `transportState` broadcasts to the renderer at or below 60 Hz.
  */
-import { buildGraphDescription, compToClips, type Checked, type CompInput, type CompTakeInput, type GraphDescription, type MusicClipInput } from './audioGraph'
+import { buildGraphDescription, compToClips, validateGraphDescription, type Checked, type CompInput, type CompTakeInput, type GraphClick, type GraphDescription, type MusicClipInput } from './audioGraph'
 import type { TransportAction } from './audioProtocol'
 import { dbToGain } from './montage/audio'
 import { MASTER_OUTPUT, OUTPUT_TRACK_TYPES, mixAncestors, type MusicSection, type MusicTrack } from './music/model'
@@ -65,11 +65,20 @@ export function sectionRefs(section: MusicSection, other: (m: { kind: string; id
   return out
 }
 
+/** Checks the metronome extra of `audio:playback:sync` (untrusted) with the graph's own click rules; 'bad' when refused. */
+export function validateMetronomeGraph(raw: unknown): { clicks: GraphClick[]; clickGain?: number } | 'bad' {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return 'bad'
+  const r = raw as { clicks?: unknown; clickGain?: unknown }
+  const g = validateGraphDescription({ tracks: [], clicks: r.clicks, ...(r.clickGain !== undefined ? { clickGain: r.clickGain } : {}) })
+  if (!g.ok || !g.value.clicks) return 'bad'
+  return { clicks: g.value.clicks, ...(g.value.clickGain !== undefined ? { clickGain: g.value.clickGain } : {}) }
+}
+
 /**
  * Graph for the section's audio tracks. `handleOf` gives the service handle of a media key; clips whose media has no handle
  * (not loaded, missing) are left out, so they play silence rather than failing the whole graph. Non-audio tracks carry no clips.
  */
-export function sectionToGraph(section: MusicSection, handleOf: (key: string) => number | undefined): Checked<GraphDescription> {
+export function sectionToGraph(section: MusicSection, handleOf: (key: string) => number | undefined, metronome?: { clicks: GraphClick[]; clickGain?: number }): Checked<GraphDescription> {
   // DAW-CARRY-2b: routing. Tracks go to the engine in mix order (sources before the buses and returns they feed).
   const order = mixOrder(section)
   const pos = new Map(order.map((id, i) => [id, i]))
@@ -86,6 +95,7 @@ export function sectionToGraph(section: MusicSection, handleOf: (key: string) =>
     sampleRate: section.sampleRate,
     masterGain: dbToGain(section.master.gainDb),
     ...(typeof section.master.panLawDb === 'number' ? { panLawDb: section.master.panLawDb } : {}),
+    ...(metronome && metronome.clicks.length > 0 ? { clicks: metronome.clicks, ...(metronome.clickGain !== undefined ? { clickGain: metronome.clickGain } : {}) } : {}),
     tracks: ordered.map((t) => {
       const folders = mixAncestors(section, t.id).map((a) => byId.get(a)).filter((a): a is MusicTrack => a?.type === 'folder')
       const folderGain = folders.reduce((g, f) => g * dbToGain(f.gainDb), 1)

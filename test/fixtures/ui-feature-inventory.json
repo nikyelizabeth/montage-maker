@@ -1,11 +1,11 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 175,
+    "commands": 177,
     "menuEntries": 157,
-    "withShortcut": 86,
+    "withShortcut": 88,
     "localShortcuts": 80,
-    "commandSearchOnly": 28,
+    "commandSearchOnly": 30,
     "dynamicMenus": 2,
     "keyConflictsSameScope": 6
   },
@@ -841,6 +841,40 @@
       "commandSearch": true,
       "nativeMenu": false,
       "handler": "musicShortcuts.locateForward"
+    },
+    {
+      "id": "music.metronomeToggle",
+      "label": "Metronome on/off",
+      "category": "Playback",
+      "menus": [],
+      "shortcut": "C",
+      "also": [],
+      "scope": "music",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "music-studio"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "musicShortcuts.metronomeToggle"
+    },
+    {
+      "id": "music.tunerToggle",
+      "label": "Tuner on/off",
+      "category": "Playback",
+      "menus": [],
+      "shortcut": "Mod+Alt+U",
+      "also": [],
+      "scope": "music",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "music-studio"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "musicShortcuts.tunerToggle"
     },
     {
       "id": "music.deleteClips",

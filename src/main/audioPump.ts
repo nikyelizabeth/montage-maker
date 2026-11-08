@@ -11,6 +11,7 @@ import type { AudioEvent } from '../shared/audioProtocol'
 import { MAX_BINARY_BYTES } from '../shared/audioProtocol'
 import { encodeClipChunk, CreditWindow } from '../shared/audioStream'
 import { mediaKey, sectionToGraph } from '../shared/audioPlayback'
+import type { GraphClick } from '../shared/audioGraph'
 import type { MusicSection } from '../shared/music/model'
 import { decodeToStereo, type DecodeInput } from './audioDecode'
 import type { AudioEngineSession } from './audioEngine'
@@ -200,13 +201,13 @@ export class PlaybackSession {
   }
 
   /** Brings the service in line with the section. Calls run one after the other. */
-  sync(section: MusicSection, refs: Readonly<Record<string, string>>): Promise<SyncResult> {
-    const run = this.chain.then(() => this.doSync(section, refs))
+  sync(section: MusicSection, refs: Readonly<Record<string, string>>, metronome?: { clicks: GraphClick[]; clickGain?: number }): Promise<SyncResult> {
+    const run = this.chain.then(() => this.doSync(section, refs, metronome))
     this.chain = run.catch(() => undefined)
     return run
   }
 
-  private async doSync(section: MusicSection, refs: Readonly<Record<string, string>>): Promise<SyncResult> {
+  private async doSync(section: MusicSection, refs: Readonly<Record<string, string>>, metronome?: { clicks: GraphClick[]; clickGain?: number }): Promise<SyncResult> {
     const res: SyncResult = { ok: true, missing: [], failed: [], loaded: [] }
     if (!(await this.service.ensureStarted())) return { ...res, ok: false, error: 'The audio engine is not available.' }
     const used = new Set<string>()
@@ -220,7 +221,7 @@ export class PlaybackSession {
       }
     }
     const graphNow = async (): Promise<string | null> => {
-      const g = sectionToGraph(section, (k) => this.handles.get(k)?.handle)
+      const g = sectionToGraph(section, (k) => this.handles.get(k)?.handle, metronome)
       if (!g.ok) return g.error
       const r = await this.engine.setGraph(g.value)
       return r.ok ? null : r.error

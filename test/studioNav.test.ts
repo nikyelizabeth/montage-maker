@@ -116,7 +116,7 @@ test('video commands are hidden in Music Studio and offered in Video and Combine
   assert.equal(commandState(c, { ...base, studio: 'combined' }).visible, true)
   assert.equal(commandState(c, { ...base, studio: 'music' }).visible, false)
   // The scope-music keys of DAW-B9d (all bound while the Music workspace is mounted).
-  const MUSIC_KEYS = ['music.playStop', 'music.loopToggle', 'music.locateBack', 'music.locateForward', 'music.deleteClips']
+  const MUSIC_KEYS = ['music.playStop', 'music.loopToggle', 'music.locateBack', 'music.locateForward', 'music.deleteClips', 'music.metronomeToggle', 'music.tunerToggle']
   // DAW-CARRY-3b1: clip edits (Arrangement keys split/duplicate; Command Search entries that run the edit or focus its Inspector field).
   const CLIP_EDITS = ['music.splitClip', 'music.duplicateClip', 'music.clipSlip', 'music.clipGain', 'music.clipFades', 'music.clipEnvelopeClear', 'music.panLaw']
   // Only DAW commands that work are registered: device setup (DAW-B6), Add audio (DAW-B7d3d) and Mix as WAV (DAW-B8); any other must not exist yet.

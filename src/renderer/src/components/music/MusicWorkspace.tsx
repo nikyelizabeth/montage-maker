@@ -5,6 +5,7 @@ import { cleanReason, fromDeviceState, STARTING, statusLabel, type EngineStatus 
 import type { WorkspaceView } from '../../../../shared/workspaceMode'
 import { runCommand } from '../../store/commands'
 import { registerMusicShortcuts } from '../../store/musicShortcuts'
+import { metronomeExtra, useMetronome } from '../../store/musicMetronome'
 import { sectionRefs } from '../../../../shared/audioPlayback'
 import { Toolbar } from '../../ui/Controls'
 import { OutputMeter } from './ArrangementLanes'
@@ -86,11 +87,13 @@ export function MusicWorkspace({ music, view }: { music: unknown; view: Workspac
     }
   }, [arrH])
   // The engine follows the section: after an edit (debounced) the clips are loaded and the graph is set, so play streams audio.
+  const metronome = useMetronome()
   useEffect(() => {
     if (!ready || !section) return
     let alive = true
     const timer = setTimeout(() => {
-      void (window.api.audio.playback.sync(section, sectionRefs(section)) as Promise<Reply | undefined>).then((r) => {
+      // The metronome clicks (when on) ride along with the graph; changing a metronome setting re-syncs it.
+      void (window.api.audio.playback.sync(section, sectionRefs(section), metronomeExtra(section, { ...metronome, countInBeats: 0 })) as Promise<Reply | undefined>).then((r) => {
         if (alive) setSyncError(r && r.ok === false ? String(r.error ?? 'The audio engine did not accept the music.') : '')
       })
     }, 200)
@@ -98,7 +101,7 @@ export function MusicWorkspace({ music, view }: { music: unknown; view: Workspac
       alive = false
       clearTimeout(timer)
     }
-  }, [ready, section])
+  }, [ready, section, metronome])
   return (
     <div className="music-workspace" data-testid="music-workspace">
       <div className="music-status" role="status" data-testid="audio-status" data-state={status.kind}>

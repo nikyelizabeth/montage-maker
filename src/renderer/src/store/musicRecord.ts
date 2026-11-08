@@ -1,4 +1,6 @@
-import { readMusic } from '../../../shared/music/model'
+import { sectionRefs } from '../../../shared/audioPlayback'
+import { readMusic, type MusicSection } from '../../../shared/music/model'
+import { countInPlan, getMetronome, metronomeExtra, type MetronomeExtra } from './musicMetronome'
 import { RECORD_LABEL, recordingCommands, type RecordedTrack } from '../../../shared/music/recordedTakes'
 import { musicCommand } from './musicEdits'
 import { musicLoop, musicPlayhead, validLoop } from './musicTransport'
@@ -7,7 +9,7 @@ import * as store from './project'
 /**
  * Recording in the Music Studio (DAW-C11): what the record button sends and what happens to the finished take. The window is the
  * project's own: an enabled punch range keeps only that part, an enabled loop makes every pass a take. The transport starts at the
- * playhead (or the loop start when the playhead is outside the loop). Pre-roll bars and count-in are not offered yet.
+ * playhead (or the loop start when the playhead is outside the loop). A count-in (Metronome panel) plays clicks before the playhead and is never recorded.
  */
 export interface RecordStart {
   window: { punchIn?: number; punchOut?: number; loopStart?: number; loopEnd?: number }
@@ -17,9 +19,27 @@ export interface RecordingReply { ok: boolean; error?: string; status?: unknown;
 let recordingOrigin: { serial: number } | null = null
 
 /** Only a successful explicit start binds a take to the editor document that requested it. */
-export async function startRecording(send: (options: RecordStart) => Promise<unknown> = options => window.api.audio.rec.start(options)): Promise<RecordingReply> {
+export async function startRecording(
+  send: (options: RecordStart) => Promise<unknown> = options => window.api.audio.rec.start(options),
+  syncClicks: (section: MusicSection, extra: MetronomeExtra) => Promise<unknown> = (section, extra) => window.api.audio.playback.sync(section, sectionRefs(section), extra)
+): Promise<RecordingReply> {
   const origin = { serial: store.getDocumentSerial() }
-  const reply = await send(recordStart()) as RecordingReply
+  const options = recordStart()
+  // MU-7b: count-in. The clicks join the playback graph first (negative timeline samples), the transport starts at the first click and
+  // the punch-in keeps the count-in out of the take.
+  const read = readMusic(store.getState().project.music)
+  const section = read.status === 'ok' ? read.section : null
+  const countIn = countInPlan(section, options.playFrom, getMetronome().countInBeats)
+  if (section && countIn) {
+    const extra = metronomeExtra(section, getMetronome(), countIn.clicks)
+    if (extra) {
+      const synced = await syncClicks(section, extra) as { ok?: boolean; error?: string } | undefined
+      if (synced && synced.ok === false) return { ok: false, error: synced.error ?? 'The count-in could not be prepared.' }
+      options.window.punchIn ??= options.playFrom
+      options.playFrom = countIn.playFrom
+    }
+  }
+  const reply = await send(options) as RecordingReply
   if (reply.ok) recordingOrigin = origin
   return reply
 }
