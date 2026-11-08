@@ -435,6 +435,8 @@ h3:first-child {
   overflow: hidden;
 }
 .studio-bar > * { flex-shrink: 0; }
+.studio-bar .studio-bar-title { font-weight: 600; font-size: var(--font-md); }
+.studio-bar .tool-btn, .studio-bar .icon-btn { padding-top: 3px; padding-bottom: 3px; }
 .studio-bar .header-spacer { flex-shrink: 1; }
 .studio-bar-mark { display: inline-flex; align-items: center; }
 .studio-bar .studio-switch button { padding: 3px 14px; }

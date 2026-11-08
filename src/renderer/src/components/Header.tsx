@@ -585,38 +585,29 @@ export function Header(p: Props): React.JSX.Element {
       ) : studioBarOn ? (
         studioBar
       ) : (
-      <div className="header-row2">
-        {layout.tabs === 'menu' ? (
-          <Menu
-            label={<>{VIEW_LABELS[p.view].label}{active > 0 && ` (${active})`} ▾</>}
-            ariaLabel="Workspace"
-            title="Switch workspace"
-            items={[...viewItems(navViews), ...(otherViews.length ? [{ separator: true, label: '' } as MenuItem, ...viewItems(otherViews)] : [])]}
-          />
-        ) : (
-        <nav className={`view-tabs${layout.tabs === 'compact' ? ' compact' : ''}`} aria-label="Workspace">
-          {navViews.map((v) => (
-            <button
-              key={v}
-              className={p.view === v ? 'active' : ''}
-              aria-current={p.view === v ? 'page' : undefined}
-              title={VIEW_LABELS[v].title}
-              onClick={() => p.onView(v)}
-            >
-              {VIEW_LABELS[v].label}
-              {v === 'jobs' && active > 0 && (
-                <span className="jobs-badge" title={`${active} unfinished job${active === 1 ? '' : 's'}, ${Math.round(jobsProgress(p.jobs) * 100)}% done`}>
-                  <Ring value={jobsProgress(p.jobs)} />
-                  {active}
-                </span>
-              )}
-            </button>
-          ))}
-        </nav>
+      <div className="studio-bar" data-testid="studio-bar" data-page={p.view}>
+        <span className="studio-bar-mark" aria-hidden>
+          <BrandMark size={22} />
+        </span>
+        {studioSwitch(width >= 700)}
+        <div className="header-spacer" />
+        {/* The page title, centred; it is also the page picker (Library, Convert, Split / Trim, Jobs, Browser, Montage). */}
+        <Menu
+          label={<>{VIEW_LABELS[p.view].label}{active > 0 && ` (${active})`} ▾</>}
+          ariaLabel="Page"
+          title="Switch page"
+          className="studio-bar-title"
+          items={[...viewItems(navViews), ...(otherViews.length ? [{ separator: true, label: '' } as MenuItem, ...viewItems(otherViews)] : [])]}
+        />
+        <div className="header-spacer" />
+        {active > 0 && (
+          <Button kind="ghost" className="tool-btn jobs-chip" title={`${active} unfinished job${active === 1 ? '' : 's'}, ${Math.round(jobsProgress(p.jobs) * 100)}% done. Open Jobs`} onClick={() => p.onView('jobs')}>
+            <Ring value={jobsProgress(p.jobs)} />
+            {active}
+          </Button>
         )}
         {layout.toolsRow === 2 && layout.tools.length > 0 && <span className="header-divider" aria-hidden />}
         {toolRow(2)}
-        <div className="header-spacer" />
 
         <div className="undo-redo">
           <button
