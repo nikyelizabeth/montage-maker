@@ -1,31 +1,35 @@
 ﻿## STATE (updated 2026-11-08 by claude)
-Last commit: see git log (REVIEW-1.6.8-lock-screen-ipc)
-Done: checks 1-5 PASS, report written
-Next action: none, task done
+Last commit: see git log (REVIEW-1.6.8b CP1+CP2)
+Done: CP1 (protected writers audit), CP2 (native RT audit, test:native 54/54)
+Next action: CP3 dialog walk against designs/concept/DialogsV1.png, then CP4 qa:ui x2.
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: done
+Status: ready
 Model: sonnet
-Id: REVIEW-1.6.8-lock-screen-ipc
+Id: REVIEW-1.6.8b
 Release: 1.6.8
 Lane: A
-Size: small
-Depends: REVIEW-1.6.8
-Owns: planning/reports/REVIEW-1.6.8-lock-screen-ipc.md (fixes only if small and inside the files below)
-Must-not-touch: registry file format, crypto, hidden-profile handling, PIN/password verification, auto-lock
+Size: large
+Depends: REVIEW-1.6.8 (partial)
+Owns: planning/reports, docs/FLAKY.md, src (small fixes only)
+Must-not-touch: planning/SIGNOFF files, runner scripts
 
-# Goal
-Focused security review of the two IPC handlers added by UX-login-profile-chooser (commit f7f40c49), both callable while the app is LOCKED, plus the f9q renderer polish. Use the senior-engineer review approach. Reading rule: Grep plus offset/limit; never Read styles.css or TimelineView.tsx whole.
+## Goal
+Finish the REVIEW-1.6.8 audit that the first session only started (see planning/reports/REVIEW-1.6.8.md "Not done").
 
-## Check
-1. `profiles:chooser` (src/main/index.ts ~1313, src/shared/loginChooser.ts): returns only {id, displayName, avatar, protected}; hidden profiles never appear, are not counted and do not change timing (peekVisible must not touch hidden slots or run any crypto); hidden/guest/non-profile process gets an empty list; unlisted/expired entries excluded; nothing from inside another profile's folder is read.
-2. `profiles:switchFromLock` (~1321): someone at the lock screen can end the signed-in session without the PIN. Confirm this cannot lose data: unsaved project edits, recordings, exports, renders, MIDI/audio engine state must be saved or the call refused (check what `runningWork()` covers and whether dirty-but-idle projects are autosaved by `shutDown('logout')`). No profile content is revealed and the lock is not bypassed (the picker reopens locked). If it can lose unsaved work, make it refuse when there are unsaved edits (same message style) and add a test.
-3. Preload exposes only these two new calls with no arguments; the renderer cannot pass an id to `switchFromLock`.
-4. Both handlers are registered with the "allowed while locked" flag deliberately and nothing else gained that flag.
-5. LoginTiles/LockScreen render only the 4 fields; no profile path, recent project or settings shown for other tiles.
+## Checkpoints (each: commit + short report section)
+1. Protected data: grep capture/derived/diagnostics/backups writers for plaintext or shared-cache paths. Done when the report lists each writer with file:line and verdict.
+2. Native RT audit of SamplerSource.h, SourceHost.h, MidiInputQueue.h: no alloc/lock/IPC wait in process callbacks. Done when `npm run test:native` output is quoted.
+3. Dialog walk against designs/concept/DialogsV1.png: list mismatches as high findings. Done when the table is in the report.
+4. Run `npm run qa:ui` twice (foreground, timeout); review planning/reports/qa-ui-1.6.8.md. Done when both runs show 0 visual fail, or the flake is recorded in docs/FLAKY.md.
+5. Changed-file i18n and honest-UI-availability check (git diff of 1.6.8 src files, hidden unfinished controls).
+6. Run senior-engineer once for the MIDI input / lock-screen IPC surface, qa-engineer once at the end. Never in parallel.
+7. Full `npm test` and `npm run build`, then set REVIEW-1.6.8 done.
 
-## Done when
-planning/reports/REVIEW-1.6.8-lock-screen-ipc.md lists each check PASS/FAIL with file:line evidence, any fix is committed with tests (`npm run typecheck`, targeted tests, `npm test`), and there are 0 open critical/high findings. Larger fixes: queue `3445c-...` before QA.
+## Manager decisions already made
+- Documents studio is out of 1.6.8 (planned 1.6.12); its SIGNOFF "MISSING" satisfies the gate (manager 08:50 PT).
+- The lock-screen IPC deep dive belongs to 3445b; do a high-level check only.
+- Any critical or high finding gets fixed here or queued before 3447-prep-1.6.8.
