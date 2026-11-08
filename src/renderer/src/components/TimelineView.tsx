@@ -2981,6 +2981,11 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       const mk = x > LABEL_W ? markerAt(x) : null
       cursor = mk ? 'grab' : 'col-resize'
       tip = mk ? `Marker${mk.name ? ` “${mk.name}”` : ''} at ${markerTime(mk.t)}${mk.note ? ` · ${mk.note}` : ''}. Click to jump${editable ? ', drag to move, right-click to edit' : ''}.` : 'Click or drag to move the playhead'
+    } else if (linkAxis && x <= LABEL_W && inBottomHeader(y)) {
+      // Combined shows "Titles / Captions" for the Text group; the tooltip keeps the real group name.
+      const g = bottomGroupAt(y)
+      cursor = 'pointer'
+      tip = g === 'text' ? 'Text group (shown as Titles / Captions in Combined). Click to fold or unfold it.' : g === 'overlays' ? 'Overlays group. Click to fold or unfold it.' : 'Music group. Click to fold or unfold it.'
     } else if (inTexts(y)) {
       ;({ cursor, tip } = textHover(x, y))
     } else if (inOverlays(y)) {
