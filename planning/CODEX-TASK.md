@@ -1,13 +1,13 @@
 ﻿## STATE (updated 2026-11-08 by Claude)
-Last commit: see git log (checkpoint 1 commit, login fit CSS + PIN tooltip on label)
-Done: 1
-Next action: checkpoint 2, extend planning/app/checks/ux-estimate-ai-shots.mjs with a Video project fixture and shoot Video advanced + Combined at 1440x900 mirage/light/hc; fix Header.tsx if the chip is missing.
+Last commit: 61f3e656 1.6.9 UX: login fits short windows without scrolling, PIN tooltip moved to label, harness fit checks
+Done: 1, 2
+Next action: none, task done (report planning/reports/UX-login-fit-and-estimate-shots.md)
 Failing: none
-Files in progress (uncommitted): planning/app/checks/ux-estimate-ai-shots.mjs (not started)
+Files in progress (uncommitted): none (estimate shots commit pending)
 
 # Task
 
-Status: ready
+Status: done
 Model: haiku
 Id: UX-login-fit-and-estimate-shots
 Release: 1.6.9
