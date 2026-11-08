@@ -3448,11 +3448,11 @@ input.narrow {
   align-items: stretch;
   gap: 10px;
   flex: none;
-  padding: 8px 12px 10px;
+  padding: 6px 12px 8px;
   background: var(--panel);
   overflow-x: auto;
   /* Keep room for the timeline's header, a panel row and Music while the drawer is open. */
-  max-height: clamp(96px, 16vh, 150px);
+  max-height: clamp(88px, 11vh, 108px);
   overflow-y: auto;
 }
 .mixer-drawer-strip {
@@ -3939,6 +3939,10 @@ input.narrow {
 .advanced .timecode .counter-label { display: block; font-size: 10px; letter-spacing: 0.6px; color: var(--muted); font-weight: 600; }
 .advanced .timecode .counter-value { font-family: var(--font-family-counter); font-size: 30px; line-height: 34px; letter-spacing: 0.5px; }
 .advanced .timecode .counter-total { margin-left: 0; font-size: var(--font-xs); color: var(--muted); font-weight: 400; }
+/* BAR | BEAT | TICK next to TIMECODE (Advanced only, and only with music) */
+.bar-counter { display: none; }
+.advanced .bar-counter { display: inline-flex; margin-left: 8px; }
+.advanced .bar-counter .counter-value { color: var(--accent); }
 .preview-note {
   font-size: var(--font-xs);
 }

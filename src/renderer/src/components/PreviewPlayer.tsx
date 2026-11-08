@@ -2,7 +2,10 @@ import { HdrSample } from './HdrSample'
 import { TransportBar } from './TransportBar'
 import { registerCommands } from '../store/commands'
 import { stepRate } from '../../../shared/transport'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { readMusic } from '../../../shared/music/model'
+import { TempoMap } from '../../../shared/music/timebase'
+import { counterBars } from '../../../shared/music/arrangementView'
 import type { Project } from '../../../shared/types'
 import { activePreview, setActivePreview } from '../preview/active'
 import { effectiveScale, fitScale, stageSize, stepZoomSnap, type Size } from '../preview/fit'
@@ -58,6 +61,13 @@ export function PreviewPlayer({ project, projectKey, focus, onFocus, onPanelSett
   const wrap = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const engine = useRef<PreviewEngine | null>(null)
+  // Bar counter: the music section's tempo map, only when the project has music clips.
+  const tempoMap = useMemo(() => {
+    const r = readMusic(project.music)
+    const s = r.status === 'ok' ? r.section : null
+    if (!s || s.tracks.reduce((n, t) => n + (t.clips?.length ?? 0), 0) + (s.midi?.clips.length ?? 0) === 0) return null
+    return new TempoMap({ tempo: s.tempoMap, sig: s.timeSigMap }, s.sampleRate)
+  }, [project.music])
   const [choice, setChoice] = useState<QualityChoice>(() => loadChoice(QUALITY_KEY, 'half'))
   const [st, setSt] = useState<PreviewState | null>(null)
   const [scrub, setScrub] = useState<number | null>(null)
@@ -434,6 +444,16 @@ export function PreviewPlayer({ project, projectKey, focus, onFocus, onPanelSett
           <span className="counter-value" aria-hidden="true">{counterTimecode(time, fps)}</span>
           <span className="counter-total" aria-hidden="true">/ {timecode(duration, fps)}</span>
         </span>
+        {/* BAR | BEAT | TICK from the project's tempo map, only when the project has music (never invented). */}
+        {tempoMap && (() => {
+          const b = counterBars(time * tempoMap.sr, tempoMap)
+          return (
+            <span className="timecode bar-counter" data-testid="bar-counter" aria-label={`Bar ${b.bar}, beat ${b.beat}, tick ${b.tick}`}>
+              <span className="counter-label" aria-hidden="true">BAR | BEAT | TICK</span>
+              <span className="counter-value" aria-hidden="true">{b.bar} | {b.beat} | {b.tick}</span>
+            </span>
+          )
+        })()}
         <select
           aria-label="Preview quality"
           title="Quality of the preview only. Auto lowers it while playback drops frames. The export always uses the original files at full quality."

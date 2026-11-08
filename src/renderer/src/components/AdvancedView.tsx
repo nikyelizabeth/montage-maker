@@ -6,7 +6,6 @@ import { formatTime } from '../../../shared/timeline'
 import { runCommand } from '../store/commands'
 import { createScrollMemory } from '../scrollMemory'
 import { MixerDrawer, MixerDrawerBar } from './MixerDrawer'
-import { useMixerDrawerOpen } from '../store/mixer'
 import { DetachedRail } from './DetachedRail'
 import { PopOutButton } from './PopOut'
 import { montageSections, type MontageCtx, type SectionDef } from './montageSections'
@@ -74,8 +73,6 @@ function OverviewStrip({ timeline }: { timeline: MontageCtx['timeline'] }): Reac
 
 type Region ='left' | 'right' | 'bottom'
 const LIMITS: Record<Region, [number, number]> = { left: [240, 900], right: [260, 700], bottom: [90, 600] }
-/** Extra bottom-region height while the mixer drawer is open (px; the drawer is capped at 150). */
-const DRAWER_EXTRA = 150
 const TITLES: Record<Region, string> = { left: 'Library', right: 'Properties', bottom: 'Timeline' }
 const REGION_PANEL: Partial<Record<Region, PanelId>> = { left: 'library', right: 'properties', bottom: 'timeline' }
 
@@ -178,11 +175,9 @@ export function AdvancedView({ detached, ctx, layout, onLayout, inspector, onIns
     bottom: whole('bottom')
   }
   const measured = size.w > 0 && size.h > 0
-  // An open mixer drawer takes its room from the preview, not from the timeline (view-only; the saved height is unchanged).
-  const drawerOpen = useMixerDrawerOpen()
-  const drawerExtra = drawerOpen ? DRAWER_EXTRA : 0
-  const tracks = layoutTracks({ width: size.w, height: size.h, saved: { ...live, bottom: live.bottom + drawerExtra }, hidden, away })
-  const shown = { left: tracks.cols[0], right: tracks.cols[4], bottom: Math.max(LIMITS.bottom[0], tracks.rows[2] - (away.bottom ? 0 : drawerExtra)) }
+  // An open mixer drawer takes its height from the timeline area (the timeline rows scroll), never from the preview.
+  const tracks = layoutTracks({ width: size.w, height: size.h, saved: live, hidden, away })
+  const shown = { left: tracks.cols[0], right: tracks.cols[4], bottom: tracks.rows[2] }
   const style = measured
     ? trackStyle(tracks, true)
     : {

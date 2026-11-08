@@ -20,6 +20,8 @@ try {
   await app.open(proj)
   await wait(2500)
   await app.ev(`[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Advanced')?.click(); await new Promise((r) => setTimeout(r, 2500)); return 1`)
+  // Select a video clip on the timeline (real pointer events) so the inspector shows its Video/Audio/Speed tabs.
+  log('select-clip', true, await app.ev(`const cv = document.querySelector('.region.bottom canvas'); if (!cv) return 'no canvas'; const r = cv.getBoundingClientRect(); const out = []; for (const dy of [40, 50, 60, 70, 80, 95, 110]) { const x = r.left + 260, y = r.top + dy; const t = document.elementFromPoint(x, y); for (const type of ['pointerdown', 'pointerup']) t.dispatchEvent(new PointerEvent(type, { bubbles: true, clientX: x, clientY: y, button: 0, pointerId: 1, isPrimary: true })); await new Promise((q) => setTimeout(q, 300)); const tabs = [...document.querySelectorAll('.region.right [role="tab"]')].map((b) => b.textContent.trim()); out.push([dy, tabs.join('/')]); if (tabs.includes('Speed')) break } return out`))
   // Mixer drawer (UX-video-mixer-drawer): open it like the board, report its strips from the real DOM.
   await app.ev(`const t = document.querySelector('.mixer-drawer-toggle'); if (t && t.getAttribute('aria-expanded') !== 'true') t.click(); await new Promise((r) => setTimeout(r, 800)); return 1`)
   log('mixer-drawer', true, await app.ev(`return { strips: [...document.querySelectorAll('.mixer-drawer-strip .mixer-drawer-name')].map((n) => n.textContent), meters: document.querySelectorAll('.mixer-drawer .mixer-meter').length, bar: document.querySelector('.mixer-drawer-bar')?.textContent }`))

@@ -59,6 +59,15 @@ test('bottomLayout: Music, Overlays, Text stack upward from the bottom edge', ()
   assert.equal(bottomLayout(NaN, { music: 0, overlays: 0, text: 0 }).total, 3 * GROUP_HEADER_H)
 })
 
+test('bottomLayout: hidden empty groups take no space; the add row sits under the stack', () => {
+  const l = bottomLayout(400, { music: 22, overlays: 0, text: 0 }, { overlays: true, text: true }, 16)
+  assert.equal(l.text, 384)
+  assert.equal(l.textHdr, l.text)
+  assert.equal(l.ovHdr, l.ov)
+  assert.equal(l.total, 16 + GROUP_HEADER_H + 22)
+  assert.equal(bottomLayout(400, { music: 22, overlays: 0, text: 0 }, { music: true, overlays: true, text: true }, 16).total, 16)
+})
+
 test('group summary spans for music, text and overlays merge overlapping time', () => {
   assert.deepEqual(
     mergeSpans([

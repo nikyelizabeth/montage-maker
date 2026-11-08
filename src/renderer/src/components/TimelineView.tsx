@@ -90,7 +90,7 @@ import { Toolbar, applyToolbarPrefs, moveToolbarItem, parseToolbarPrefs, type To
 /** Edit-tool ids that act on the selection: shown in the selection toolbar only while something is selected. */
 const SELECTION_TOOLS = new Set(['duplicate', 'remove', 'select-matching'])
 const TOOLBAR_PREFS_KEY = 'mm.toolbar.timeline.default'
-import { GROUP_HEADER_H, GROUP_SUMMARY_H, bottomLayout, mergeSpans, clipJumpTime, fillRowHeight, panelSpace, stepRowHeight, ROW_DENSITIES, ROW_H_MAX, ROW_H_MIN, type RowDensity } from '../../../shared/timelineLayout'
+import { ADD_ROW_H, GROUP_HEADER_H, GROUP_SUMMARY_H, bottomLayout, mergeSpans, clipJumpTime, fillRowHeight, panelSpace, stepRowHeight, ROW_DENSITIES, ROW_H_MAX, ROW_H_MIN, type RowDensity } from '../../../shared/timelineLayout'
 import { canvasSize,MAX_TILES_PER_FRAME, planRow, STRIP_FRAMES, stripFrame, ThumbQueue, VISUAL_SIZES, type VisualSize } from '../../../shared/timelineVisual'
 
 interface SceneInfo {
@@ -468,8 +468,10 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   const secH = sections.length ? SECTION_H : 0
   const rulerH = RULER_H + secH
   const bgHdrY = rulerH + (showScenes ? SCENE_H : 0)
-  const bgY = bgHdrY + GROUP_HEADER_H
-  const bgBodyH = bgOpen ? bgRowTops.total : GROUP_SUMMARY_H
+  // An empty Backgrounds group is not drawn either; "+ Add track" offers a layer instead.
+  const emptyBg = bgList.length === 0 && a.scenes.every((s) => layerList(s.effects?.background).length === 0)
+  const bgY = bgHdrY + (emptyBg ? 0 : GROUP_HEADER_H)
+  const bgBodyH = emptyBg ? 0 : bgOpen ? bgRowTops.total : GROUP_SUMMARY_H
   // Panels group header (arrow, name, count) sits under the backgrounds group; `headerH` is where the rows start.
   const panelsHdrY = bgY + bgBodyH
   const headerH = panelsHdrY + GROUP_HEADER_H
@@ -507,15 +509,20 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   const musicOpen = !tv.collapsedGroups.includes('music')
   const ovOpen = !tv.collapsedGroups.includes('overlays')
   const textOpen = !tv.collapsedGroups.includes('text')
-  const musicBodyH = musicOpen ? MUSIC_H : GROUP_SUMMARY_H
-  const room = Math.max(0, Math.floor((view.h - headerH - 3 * GROUP_HEADER_H - musicBodyH - 4 - Math.min(shownRows.length, 2) * rowH) / TEXT_H))
+  // Empty Music/Overlays/Text groups are not drawn; one "+ Add track" row at the bottom adds to any of them.
+  const emptyGroup = { music: music.length === 0, overlays: ovRows.length === 0, text: (a.texts ?? []).length === 0 }
+  const anyEmptyGroup = emptyBg || emptyGroup.music || emptyGroup.overlays || emptyGroup.text
+  const addRowH = anyEmptyGroup && editable ? ADD_ROW_H : 0
+  const groupHdrs = [emptyGroup.music, emptyGroup.overlays, emptyGroup.text].filter((e) => !e).length
+  const musicBodyH = emptyGroup.music ? 0 : musicOpen ? MUSIC_H : GROUP_SUMMARY_H
+  const room = Math.max(0, Math.floor((view.h - headerH - groupHdrs * GROUP_HEADER_H - addRowH - musicBodyH - 4 - Math.min(shownRows.length, 2) * rowH) / TEXT_H))
   const ovShown = ovOpen ? Math.min(ovRows.length, OV_ROWS, Math.max(1, textRows.length ? room - 1 : room)) : 0
   const ovH = ovOpen ? (ovShown ? ovShown * TEXT_H + 2 : 0) : ovRows.length ? GROUP_SUMMARY_H : 0
   const roomRows = room - ovShown
   const bandRows = textOpen ? Math.min(textRows.length, TEXT_ROWS, Math.max(1, roomRows)) : 0
   const bandH = textOpen ? (bandRows ? bandRows * TEXT_H + 2 : 0) : textRows.length ? GROUP_SUMMARY_H : 0
   /** Music, the overlays and the text group stay at the bottom while the panel rows scroll. */
-  const bl = (h: number): ReturnType<typeof bottomLayout> => bottomLayout(h, { music: musicBodyH, overlays: ovH, text: bandH })
+  const bl = (h: number): ReturnType<typeof bottomLayout> => bottomLayout(h, { music: musicBodyH, overlays: ovH, text: bandH }, emptyGroup, addRowH)
   const bottomH = bl(0).total
   const band = useRef({ rows: 0, shown: 0, bandH: 0, ovRows: 0, ovShown: 0, ovH: 0 })
   band.current = { rows: textOpen ? textRows.length : 0, shown: bandRows, bandH, ovRows: ovOpen ? ovRows.length : 0, ovShown, ovH }
@@ -669,18 +676,34 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   /** The bottom group whose header (or folded summary) holds `y`, or null. */
   const bottomGroupAt = (y: number): 'music' | 'overlays' | 'text' | null => {
     const l = bl(geo().h)
-    if (y >= l.musicHdr && y < l.music) return 'music'
-    if (!musicOpen && y >= l.music && y < l.ovHdr) return 'music'
-    if (y >= l.ovHdr && y < l.ov) return 'overlays'
-    if (!ovOpen && y >= l.ov && y < l.textHdr) return 'overlays'
-    if (y >= l.textHdr && y < l.text) return 'text'
-    if (!textOpen && y >= l.text) return 'text'
+    const e = emptyGroup
+    if (!e.music && y >= l.musicHdr && y < l.music) return 'music'
+    if (!e.music && !musicOpen && y >= l.music && y < l.ovHdr) return 'music'
+    if (!e.overlays && y >= l.ovHdr && y < l.ov) return 'overlays'
+    if (!e.overlays && !ovOpen && y >= l.ov && y < l.textHdr) return 'overlays'
+    if (!e.text && y >= l.textHdr && y < l.text) return 'text'
+    if (!e.text && !textOpen && y >= l.text && y < geo().h - addRowH) return 'text'
     return null
   }
   const inBottomHeader = (y: number): boolean => {
     const l = bl(geo().h)
-    return (y >= l.musicHdr && y < l.music) || (y >= l.ovHdr && y < l.ov) || (y >= l.textHdr && y < l.text)
+    const e = emptyGroup
+    return (!e.music && y >= l.musicHdr && y < l.music) || (!e.overlays && y >= l.ovHdr && y < l.ov) || (!e.text && y >= l.textHdr && y < l.text)
   }
+  /** The "+ Add track" row under the bottom groups (only while an empty group is hidden). */
+  const inAddRow = (y: number): boolean => addRowH > 0 && y >= geo().h - addRowH && y < geo().h
+  const addTrackMenu = (at: { x: number; y: number }): void =>
+    setMenu({
+      ...at,
+      items: [
+        ...(emptyBg ? [{ label: 'Background layer…', title: 'Colour, picture or video behind the panels', onSelect: () => bgGroupMenu(at) }] : []),
+        ...(emptyGroup.music ? [{ label: 'Music track…', title: 'Pick a music file from the Library', onSelect: () => addToGroup('music') }] : []),
+        ...(emptyGroup.overlays ? [{ label: 'Overlay picture or video…', title: 'Adds an overlay layer from a file', onSelect: () => addToGroup('overlays') }] : []),
+        ...(emptyGroup.text ? [{ label: 'Title text at the playhead', title: 'Adds a title where the playhead is', onSelect: () => addToGroup('text') }] : [])
+      ]
+    })
+  /** A group header's button ("+" or menu) sits at the right end of the header column. */
+  const inHdrBtn = (x: number): boolean => x > LABEL_W - 22 && x <= LABEL_W
   const toggleGroup = (id: 'music' | 'overlays' | 'text'): void =>
     patchTimelineView({ collapsedGroups: tv.collapsedGroups.includes(id) ? tv.collapsedGroups.filter((g) => g !== id) : [...tv.collapsedGroups, id] })
   /** "+" on a group header: the existing flows (a title at the playhead, an overlay file, the music Library picker). */
@@ -1135,17 +1158,20 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     c.fillStyle = col.muted
     if (showScenes) c.fillText(roll ? 'Scenes ⇄' : 'Scenes', 6, rulerH + SCENE_H / 2)
     // Backgrounds group header (arrow, name, count, menu) and, open, a label per layer: eye, lock, name and opacity.
-    c.fillStyle = col.panel2
-    c.fillRect(0, bgHdrY, g.w, GROUP_HEADER_H - 1)
-    c.fillStyle = col.text
-    c.textBaseline = 'middle'
-    c.fillText(`${bgOpen ? '▾' : '▸'} Backgrounds (${bgList.length})`, 4, bgHdrY + GROUP_HEADER_H / 2)
-    if (editable) {
-      c.textAlign = 'right'
-      c.fillText('⋯', g.w - 8, bgHdrY + GROUP_HEADER_H / 2)
-      c.textAlign = 'left'
+    if (!emptyBg) {
+      c.fillStyle = col.panel2
+      c.fillRect(0, bgHdrY, LABEL_W, GROUP_HEADER_H - 1)
+      c.fillStyle = col.text
+      c.textBaseline = 'middle'
+      c.fillText(`${bgOpen ? '▾' : '▸'} Backgrounds (${bgList.length})`, 4, bgHdrY + GROUP_HEADER_H / 2)
+      if (editable) {
+        c.textAlign = 'right'
+        c.fillText('⋯', LABEL_W - 8, bgHdrY + GROUP_HEADER_H / 2)
+        c.textAlign = 'left'
+      }
     }
-    if (bgOpen) {
+    c.textBaseline = 'middle'
+    if (bgOpen && !emptyBg) {
       for (let k = 0; k < bgCount; k++) {
         const ry = bgY + bgRowTops.tops[k]
         const rh = bgRowH(k)
@@ -1188,7 +1214,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     }
     // Panels group header, and its folded summary (merged time spans where any shown panel has a clip).
     c.fillStyle = col.panel2
-    c.fillRect(0, panelsHdrY, g.w, GROUP_HEADER_H - 1)
+    c.fillRect(0, panelsHdrY, LABEL_W, GROUP_HEADER_H - 1)
     c.fillStyle = col.text
     c.font = '10px system-ui, sans-serif'
     c.textBaseline = 'middle'
@@ -1196,7 +1222,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     if (editable) {
       c.globalAlpha = addPanelState.enabled ? 1 : 0.35
       c.textAlign = 'right'
-      c.fillText('+', g.w - 8, panelsHdrY + GROUP_HEADER_H / 2)
+      c.fillText('+', LABEL_W - 8, panelsHdrY + GROUP_HEADER_H / 2)
       c.textAlign = 'left'
       c.globalAlpha = 1
     }
@@ -1215,17 +1241,29 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     // Bottom groups: headers (arrow, name, count, "+") and, when folded, a summary strip of the time they occupy.
     const L = bl(g.h)
     const groupHdr = (y: number, open: boolean, label: string, count: number): void => {
+      if (count === 0) return // empty groups are not drawn: the "+ Add track" row adds to them
       c.fillStyle = col.panel2
-      c.fillRect(0, y, g.w, GROUP_HEADER_H - 1)
+      c.fillRect(0, y, LABEL_W, GROUP_HEADER_H - 1)
       c.fillStyle = col.text
       c.font = '10px system-ui, sans-serif'
       c.textBaseline = 'middle'
       c.fillText(`${open ? '▾' : '▸'} ${label} (${count})`, 4, y + GROUP_HEADER_H / 2)
       if (editable) {
         c.textAlign = 'right'
-        c.fillText('+', g.w - 8, y + GROUP_HEADER_H / 2)
+        c.fillText('+', LABEL_W - 8, y + GROUP_HEADER_H / 2)
         c.textAlign = 'left'
       }
+    }
+    if (addRowH) {
+      const ay = g.h - addRowH
+      c.fillStyle = col.bg
+      c.fillRect(0, ay, g.w, addRowH)
+      c.fillStyle = col.panel2
+      c.fillRect(0, ay, LABEL_W, addRowH - 1)
+      c.fillStyle = col.accent
+      c.font = '10px system-ui, sans-serif'
+      c.textBaseline = 'middle'
+      c.fillText('+ Add track', 6, ay + addRowH / 2)
     }
     const groupSummary = (y: number, h: number, sp: { from: number; to: number }[]): void => {
       c.fillStyle = col.bg
@@ -1240,14 +1278,14 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     groupHdr(L.musicHdr, musicOpen, 'Music', music.length)
     groupHdr(L.ovHdr, ovOpen, 'Overlays', ovRows.length)
     groupHdr(L.textHdr, textOpen, 'Text', (a.texts ?? []).length)
-    if (!musicOpen) groupSummary(L.music, GROUP_SUMMARY_H, music.map((m) => ({ from: m.start, to: m.start + m.clip.duration })))
+    if (!musicOpen && !emptyGroup.music) groupSummary(L.music, GROUP_SUMMARY_H, music.map((m) => ({ from: m.start, to: m.start + m.clip.duration })))
     if (!ovOpen && ovH) groupSummary(L.ov, ovH, ovRows.flatMap((r) => (r.span ? [{ from: r.span.f0 / fps, to: r.span.f1 / fps }] : [])))
     if (!textOpen && bandH)
       groupSummary(L.text, bandH, textRows.flatMap((r) => (r.sub ? [] : r.shows.filter((s) => !s.skipped).map((s) => ({ from: s.f0 / fps, to: s.f1 / fps })))))
 
     // Music
     const my = L.music
-    if (musicOpen) {
+    if (musicOpen && !emptyGroup.music) {
     c.fillStyle = col.panel
     c.fillRect(0, my, g.w, MUSIC_H)
     // Track header: colour band, name, sub-label and M/S (the Mixer's music mute and solo).
@@ -1391,6 +1429,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     col: Record<'bg' | 'muted' | 'text' | 'danger', string>,
     kinds: Record<string, string>
   ): void => {
+    if (emptyBg) return
     if (bgOpen) {
       for (let k = 0; k < bgCount; k++) drawBgRow(c, g, X, t0, t1, col, kinds, k, bgY + bgRowTops.tops[k], bgRowH(k))
       return
@@ -2633,10 +2672,14 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     const { x, y } = local(e)
     if (x > el.clientWidth || y > el.clientHeight) return
     el.focus()
+    if (inAddRow(y)) {
+      if (editable && x <= LABEL_W) addTrackMenu({ x: e.clientX, y: e.clientY - 8 })
+      return
+    }
     const bg = bottomGroupAt(y)
     if (bg) {
       if (inBottomHeader(y)) {
-        if (editable && x > el.clientWidth - 22) addToGroup(bg)
+        if (editable && inHdrBtn(x)) addToGroup(bg)
         else toggleGroup(bg)
       } else if (x > LABEL_W) {
         // A folded group's summary strip: seek, like the Panels summary.
@@ -2689,12 +2732,12 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     }
     if (inBg(y)) return bgPointerDown(e, x, y)
     if (inBgHdr(y)) {
-      if (editable && x > el.clientWidth - 22) bgGroupMenu({ x: e.clientX - 150, y: e.clientY + 8 })
+      if (editable && inHdrBtn(x)) bgGroupMenu({ x: e.clientX - 150, y: e.clientY + 8 })
       else toggleBgGroup()
       return
     }
     if (inPanelsHdr(y)) {
-      if (editable && x > el.clientWidth - 22) addPanelFromTimeline()
+      if (editable && inHdrBtn(x)) addPanelFromTimeline()
       else togglePanels()
       return
     }

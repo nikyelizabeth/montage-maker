@@ -95,7 +95,7 @@ export function readableInk(fill: string): '#000000' | '#ffffff' {
 /** Height of the time ruler in pixels (Video canvas and Arrangement ruler row). */
 export const RULER_H = 18
 /** Height of the section strip above the time ruler (only present when the project has named range markers). */
-export const SECTION_H = 12
+export const SECTION_H = 16
 
 export interface SectionBand { name: string; color: string; from: number; to: number }
 
