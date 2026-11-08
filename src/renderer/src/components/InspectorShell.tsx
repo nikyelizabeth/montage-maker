@@ -7,14 +7,53 @@ import {
   searchEntries,
   SECTION_KEYWORDS,
   togglePin,
+  type InspectorKind,
   type InspectorPrefs
 } from '../../../shared/inspector'
+import { locate, parseRef } from '../../../shared/montage/edit'
+import { displayTitle } from '../../../shared/titles'
+import { useProjectState } from '../store/project'
+import { useSelection } from '../store/selection'
+import { usePreviewState } from '../preview/active'
 import { INSPECTOR_SHOW, type InspectorShowDetail } from '../inspectorBus'
 import { useInspectorKindValue } from '../store/inspectorKind'
 import type { SectionDef } from './montageSections'
 import { Tabs } from '../ui'
 import { Section } from './Section'
 import { InInspector } from './InspectorGroup'
+
+interface Head {
+  name: string
+  proxy: boolean
+  format: string
+  length: string
+  tracks: string
+}
+
+/** Header facts: the selected clip's name (+ proxy state), or the project's format, length and track count. */
+function useInspectorHead(kind: string): Head {
+  const { project } = useProjectState()
+  const sel = useSelection()
+  const prev = usePreviewState()
+  const a = project.arrangement
+  const first = [...sel.keys][0]
+  const hit = kind === 'clip' && first ? locate(a, parseRef(first)) : null
+  const item = hit?.clip.sourceId ? project.media.find((m) => m.id === hit.clip.sourceId) : undefined
+  const dur = prev?.duration ?? 0
+  const m = Math.floor(dur / 60)
+  const s = Math.round(dur - m * 60)
+  const clips = a.scenes.reduce((n, sc) => n + sc.panels.reduce((k, p) => k + (p.mirrorOf === null ? p.clips.length : 0), 0), 0)
+  const audio = project.audio.length
+  const many = sel.keys.size > 1
+  return {
+    name: many && kind === 'clip' ? `${sel.keys.size} clips` : item ? displayTitle(item, hit!.clip) : reg0.kindLabel(kind as InspectorKind),
+    proxy: kind === 'clip' && item?.kind === 'video' && !!prev && prev.preparing.ready > 0,
+    format: `${project.render.resolution.replace('x', ' × ')} · ${project.render.fps} fps`,
+    length: dur > 0 ? `${m}:${String(s).padStart(2, '0')}` : '—',
+    tracks: `${clips} clip${clips === 1 ? '' : 's'} · ${audio} audio`
+  }
+}
+const reg0 = inspectorRegistry
 
 const PINNED = '@pinned'
 const SAVE_DELAY = 300
@@ -44,6 +83,7 @@ interface Props {
 export function InspectorShell({ defs, ids, prefs, onPrefs, away, actions, onPreferences }: Props): React.JSX.Element {
   const kind = useInspectorKindValue()
   const reg = inspectorRegistry
+  const head = useInspectorHead(kind)
   const [local, setLocal] = useState<InspectorPrefs>(() => normalizeInspector(prefs))
   const cur = useRef(local)
   const pending = useRef<InspectorPrefs | null>(null)
@@ -133,9 +173,18 @@ export function InspectorShell({ defs, ids, prefs, onPrefs, away, actions, onPre
   }
 
   const overview = category === 'general' && !searching
+  const none = kind === 'none'
   return (
     <InInspector.Provider value={true}>
     <div className="inspector" data-kind={kind}>
+      <div className="inspector-title">
+        <strong className="inspector-name" title={head.name}>{head.name}</strong>
+        {head.proxy && (
+          <span className="proxy-badge" title="This clip plays from a small proxy copy in the preview. The export always reads the original file.">
+            PROXY
+          </span>
+        )}
+      </div>
       <div className="inspector-head">
         <input
           type="search"
@@ -177,8 +226,20 @@ export function InspectorShell({ defs, ids, prefs, onPrefs, away, actions, onPre
       >
         {overview && (
           <div className="inspector-overview">
-            <strong>{kind === 'none' ? 'Project overview' : `${reg.kindLabel(kind)} overview`}</strong>
-            {kind === 'none' && <p className="muted">Nothing is selected, so this shows the whole project. Select a clip in the timeline to see its properties here.</p>}
+            {none && (
+              <dl className="inspector-summary" aria-label="Project summary">
+                <dt>Format</dt>
+                <dd>{head.format}</dd>
+                <dt>Length</dt>
+                <dd>{head.length}</dd>
+                <dt>Tracks</dt>
+                <dd>{head.tracks}</dd>
+              </dl>
+            )}
+            {none && <p className="muted">Nothing is selected. Select a clip in the timeline to see its properties here.</p>}
+            {!none && <strong>{`${reg.kindLabel(kind)} overview`}</strong>}
+            <details className="inspector-all" open={!none}>
+              <summary>{none ? 'Project' : 'All sections'}</summary>
             <ul>
               {ids
                 .filter((i) => defs[i])
@@ -198,6 +259,7 @@ export function InspectorShell({ defs, ids, prefs, onPrefs, away, actions, onPre
                   </li>
                 ))}
             </ul>
+            </details>
             {onPreferences && (
               <button onClick={onPreferences} title="Global settings that apply to every project, such as start-up mode and workspace">
                 Preferences…

@@ -7299,6 +7299,12 @@ html[data-chrome='integrated'] .view-head :is(button, input, select, a) {
 .inspector { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; gap: 6px; }
 .view-body:has(> .inspector) { display: flex; flex-direction: column; overflow: hidden; padding: 8px; }
 .inspector-head { display: flex; align-items: center; gap: 6px; flex: none; }
+.inspector-title { display: flex; align-items: center; gap: 8px; flex: none; min-width: 0; }
+.inspector-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--font-md, 13px); }
+.inspector-summary { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0 0 8px; padding: 8px; border: 1px solid var(--border); border-radius: 6px; }
+.inspector-summary dt { color: var(--muted); font-size: var(--font-sm); }
+.inspector-summary dd { margin: 0; text-align: right; font-size: var(--font-sm); }
+.inspector-all > summary { cursor: pointer; font-size: var(--font-sm); font-weight: 600; padding: 3px 0; }
 .inspector-search { flex: 1; min-width: 0; }
 .inspector-kind { flex: none; font-size: var(--font-xs); opacity: 0.75; border: 1px solid var(--border); border-radius: 10px; padding: 1px 8px; white-space: nowrap; }
 /* The strip itself is the library Tabs; this only makes it compact and wrapping for the narrow Inspector. */
