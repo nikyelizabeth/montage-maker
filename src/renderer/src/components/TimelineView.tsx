@@ -41,7 +41,7 @@ import * as store from '../store/project'
 import { toggleCollapsed, useCollapsed } from '../store/sceneCollapse'
 import { getTimelineView, patchTimelineView, useTimelineView } from '../store/timelineView'
 import { patchCombinedAxis, useCombinedAxis } from '../store/combinedAxis'
-import { registerCombinedLink, videoSeekedLinked } from '../store/combinedPlayheadLink'
+import { registerCombinedLink, setCombinedPlayheadSeconds, videoSeekedLinked } from '../store/combinedPlayheadLink'
 import { OverviewStrip } from './OverviewStrip'
 import { Playhead } from '../ui/Playhead'
 import { usePlayheadScrub } from '../ui/usePlayheadScrub'
@@ -1435,6 +1435,11 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     if (show) host.style.transform = `translateX(${Math.round(x)}px)`
   }
   const placePlayhead = (px: number, w: number): void => {
+    if (linkAxis) {
+      // Combined: the one overlay in .combined-timeline draws the playhead for both groups (no playhead element here).
+      setCombinedPlayheadSeconds(playhead.current)
+      return
+    }
     const host = phHost.current
     if (!host) return
     const visible = px >= LABEL_W - 1 && px <= w + 1
@@ -3971,9 +3976,11 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
         )}
         <canvas ref={canvas} className="tl-canvas" aria-hidden />
         <div ref={hoverHost} className="tl-ph-host" style={{ display: 'none' }} aria-hidden><HoverLine left={0} testId="timeline-hover" /></div>
-        <div ref={phHost} className="tl-ph-host" aria-hidden>
-          <Playhead left={0} testId="timeline-playhead" dragging={scrub.dragging} bubble={scrub.bubble} snapTag={scrub.snapTag} onScrubStart={scrub.onScrubStart} />
-        </div>
+        {!linkAxis && (
+          <div ref={phHost} className="tl-ph-host" aria-hidden>
+            <Playhead left={0} testId="timeline-playhead" dragging={scrub.dragging} bubble={scrub.bubble} snapTag={scrub.snapTag} onScrubStart={scrub.onScrubStart} />
+          </div>
+        )}
         <div
           ref={scroller}
           className="tl-scroll"

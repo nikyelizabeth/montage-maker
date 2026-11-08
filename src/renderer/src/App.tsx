@@ -73,6 +73,7 @@ import { normalizeDevicePrefs } from '../../shared/audioDevices'
 import { starterMusicSection, type StarterOptions } from '../../shared/music/starter'
 import { MusicWorkspace } from './components/music/MusicWorkspace'
 import { CombinedMusicLanes } from './components/music/CombinedMusicLanes'
+import { CombinedPlayhead } from './components/CombinedPlayhead'
 import { pickAndImportAudio } from './store/musicImport'
 import { runClipEdit } from './store/musicEdits'
 import { focusClipField } from './components/music/MusicInspector'
@@ -2028,6 +2029,7 @@ export default function App(): React.JSX.Element {
               return studio === 'combined' && FLAGS.musicStudio ? (
                 <div className="combined-timeline" data-testid="combined-timeline">
                   <div className="combined-video">{videoTimeline}</div>
+                  <CombinedPlayhead />
                   <CombinedMusicLanes
                     music={project.music}
                     onWantHeight={(px) => {

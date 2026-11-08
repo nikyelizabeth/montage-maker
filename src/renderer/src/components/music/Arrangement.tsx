@@ -629,7 +629,7 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
           </div>
           {/* the playhead spans the ruler and every lane; its position is the only thing that changes at 60 Hz */}
           {hoverPx !== null && <div style={{ position: 'absolute', top: 0, bottom: 0, left: HEADER_W, right: 0, pointerEvents: 'none' }}><HoverLine testId="arr-hover" left={hoverPx} /></div>}
-          <Playhead sr={sr} pps={pps} scrub={scrub} headerW={HEADER_W} />
+          {!linked && <Playhead sr={sr} pps={pps} scrub={scrub} headerW={HEADER_W} />}
         </div>
       </div>
       <TakeLanesPanel section={section} selectedTrack={selectedTrack} />

@@ -1,4 +1,19 @@
+import { useSyncExternalStore } from 'react'
 import { locateMusic, setMusicPlayhead } from './musicTransport'
+
+/** The linked playhead time (seconds) the one Combined overlay draws; written by the video timeline's draw loop. */
+let shownSeconds = 0
+const shownListeners = new Set<() => void>()
+export function setCombinedPlayheadSeconds(t: number): void {
+  if (t === shownSeconds) return
+  shownSeconds = t
+  shownListeners.forEach((l) => l())
+}
+export const useCombinedPlayheadSeconds = (): number =>
+  useSyncExternalStore(
+    (l) => (shownListeners.add(l), () => void shownListeners.delete(l)),
+    () => shownSeconds
+  )
 
 /**
  * Combined Studio playhead link (UI state only, no audio-thread or IPC change beyond the existing `locate`).
@@ -33,6 +48,15 @@ export function registerCombinedLink(l: Link): () => void {
   }
 }
 export const combinedLinkActive = (): boolean => link !== null
+export const combinedLinkDuration = (): number => link?.duration ?? 0
+export const combinedLinkFps = (): number => link?.fps ?? 30
+
+/** A scrub of the one Combined playhead: the video seeks (frame-snapped), the music follows to the same second. */
+export function scrubCombined(seconds: number): void {
+  if (!link) return
+  link.seekVideo(seconds)
+  videoSeekedLinked(Math.max(0, Math.round(seconds * link.fps) / link.fps))
+}
 
 /** Video scrub/seek -> music playhead (sync shown position at once; the engine locate follows). */
 export function videoSeekedLinked(seconds: number): void {

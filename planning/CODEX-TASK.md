@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-08 by Claude)
-Last commit: (cp1 commit below) 1.6.8 UX: Combined playhead link
-Done: cp1 (store/combinedPlayheadLink.ts, wired in TimelineView.seek + Arrangement scrub; test/combinedPlayheadLink.test.ts 3 pass; typecheck ok)
-Next action: cp2 one Playhead overlay in .combined-timeline from useCombinedAxis; remove the two inner ones when linked.
+Last commit: 32fca310 1.6.8 UX: Combined links the video and music playheads (cp1)
+Done: cp1 (store/combinedPlayheadLink.ts; test 3 pass); cp2 (components/CombinedPlayhead.tsx one .ph, inner two removed when linked; harness ux-combined-playhead.mjs 3 PASS; shot reports/fidelity/combined-playhead.png)
+Next action: cp3 video label cells in music header style (TRACK_BAND_W band, name, M/S), then cp4 recompose combined.png, tick FIDELITY-GATE, full npm test, build.
 Failing: none
 Files in progress (uncommitted): none
 

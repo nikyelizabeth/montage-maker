@@ -7975,7 +7975,10 @@ button.mx-value:hover, button.mx-value:focus-visible { border-color: var(--borde
 .combined-music-arr .arr-toolbar .music-section-title,
 .combined-music-arr .arr-toolbar .arr-height-label { display: none; }
 /* One timeline: the music band has no toolbar/overview of its own; its controls sit in the ruler's header corner. */
-.combined-timeline { gap: 0; }
+.combined-timeline { gap: 0; position: relative; }
+/* The one Combined playhead: a frame over both groups; the clip starts after the label column so the line never crosses the labels. */
+.combined-ph-frame { position: absolute; inset: 0; pointer-events: none; z-index: 20; }
+.combined-ph-clip { position: absolute; top: 0; bottom: 0; right: 0; overflow-x: clip; overflow-y: visible; pointer-events: none; }
 /* Combined: the song lanes get the room (all tracks visible at 1440x900); Takes is a collapsible fold, not a block below the scroll. */
 .combined-video { flex-basis: 42%; }
 .combined-music { flex-basis: 58%; }
