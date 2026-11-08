@@ -1,13 +1,13 @@
 ﻿## STATE (updated 2026-11-07 by Claude)
-Last commit: (CP1 commit follows this edit) shared studio accent tokens (STUDIO_ACCENT) + top-bar line + wash
-Done: CP1 (shell style + token wiring; accent registry test 2/2; typecheck clean; qaUi 6/6; workspaceMode 6/6)
-Next action: CP2 harness screenshots Home/Music/Video/Combined vs V4 PNGs, then full npm test + build, then report planning/reports/UX-shell-accent-line.md
+Last commit: c4022785 1.6.8 UX: shared top bar gets a studio accent line and faint wash (CP1)
+Done: CP1, CP2 (harness shots Home/Video/Music/Combined all PASS; npm test 2810/2811 pass, 0 fail, 1 skipped; build ok)
+Next action: none, task DONE; report planning/reports/UX-shell-accent-line.md
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
 Model: haiku
 Id: UX-shell-accent-line
 Release: 1.6.8
