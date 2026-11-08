@@ -26,6 +26,8 @@ DAW-D4 piano-focus local handlers: `piano.addNote` (Insert), `piano.deleteNotes`
 | Edit | Clip source offset… / Clip gain… / Clip fades… (DAW-CARRY-3b1; Command Search only, they need a value: they focus the Clip field in the Inspector and run nothing) | `music.clipSlip`, `music.clipGain`, `music.clipFades` | `MusicInspector.focusClipField(insp-clip-…)` |
 | Edit | Remove clip gain envelope (MX-3b; runs on the selected audio clip, Undo restores the points) | `music.clipEnvelopeClear` | `musicEdits.runClipEdit(clearEnvelope)` |
 | File | Export > Mix as WAV… (DAW-B8; hidden while the `musicStudio` flag is off) | `music.exportWav` | `App.setShowRenderMix`: `RenderMixDialog` (components/music), then `audio:render:start` queues a render job (main asks for the file) |
+| File | Import > Import MIDI… (DAW-D15b; hidden while the `musicStudio` flag is off) | `music.importMidi` | `App.importMidiFile`: `store/midiFiles.importMidiFile` (`music:midi:import`, main shows the dialog), one undo step "Import MIDI", warnings in `MidiFileDialog` |
+| File | Export > Export MIDI… (DAW-D15b; hidden while the `musicStudio` flag is off; refused for protected projects) | `music.exportMidi` | `App.exportMidiFile`: `store/midiFiles.exportMidiFile` (`music:midi:export`, main shows the dialog) |
 | File | New private window | `browser.newPrivateWindow` | `window.api.browser.do('newPrivateWindow')` |
 | Tools | Private Browsing | `browser.privateToggle` | `window.api.browser.do('togglePrivate')` |
 | Tools | Browser history | `browser.history` | `setView('browser')` + `requestBrowserPanel('history')` |

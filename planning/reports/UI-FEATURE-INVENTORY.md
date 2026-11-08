@@ -6,8 +6,8 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Counts
 
-- commands: 180
-- menuEntries: 157
+- commands: 182
+- menuEntries: 159
 - withShortcut: 89
 - localShortcuts: 81
 - commandSearchOnly: 33
@@ -39,6 +39,8 @@ New features must be added to the registry (so they appear here, in menus and in
 | Save unencrypted copy… | file.saveUnencrypted | File > Save unencrypted copy… |  | global | unlocked, project-writable, project-secured |
 | Export… | file.export | File > Export… |  | global | unlocked |
 | Mix as WAV… | music.exportWav | File > Export > Mix as WAV… |  | global | unlocked, music-studio |
+| Import MIDI… | music.importMidi | File > Import > Import MIDI… |  | global | unlocked, music-studio, project-writable |
+| Export MIDI… | music.exportMidi | File > Export > Export MIDI… |  | global | unlocked, music-studio |
 
 ### Tools
 
@@ -258,7 +260,7 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Reach summary
 
-- Every command is reachable by Ctrl K (Command Search). 33 of 180 have no menu entry:
+- Every command is reachable by Ctrl K (Command Search). 33 of 182 have no menu entry:
   - music.deviceSetup (Audio device setup…)
   - music.addAudio (Add audio…)
   - music.playStop (Play / stop music)

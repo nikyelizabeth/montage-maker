@@ -1,34 +1,30 @@
-﻿## STATE (updated 2026-11-08 by claude)
-Last commit: see git log (1.6.9 DAW: DAW-D15 cp1 ...)
-Done: cp1 pure SMF codec src/shared/music/smf.ts + test/smf.test.ts (7/7), MAP regenerated
-Next action: none here; wiring/UI/help continues in queue 3450b DAW-D15b
+﻿## STATE (updated 2026-11-08 by Claude)
+Last commit: f3fef160 (cp3 commit follows)
+Done: cp1, cp2, cp3
+Next action: none; task done.
 Failing: none
-Files in progress (uncommitted): none
+Files in progress (uncommitted): none after the final commit
 
 # Task
 
 Status: done
 Model: sonnet
-Id: DAW-D15
+Id: DAW-D15b
 Release: 1.6.9 DAW MIDI and instruments
+Lane: A
+Size: medium
+Depends: DAW-D15 cp1 (smf.ts codec, committed)
+Owns: src/shared/music/smfProject.ts, src/main (MIDI import/export IPC handler only), src/renderer/src/components/music (menu/command entry), test/smfProject.test.ts, docs/help/music, planning/reports/DAW-D15b.md
+Must-not-touch: audio service/native code, video timeline, stable data paths, watcher/release scripts
 
-## Goal
-Standard MIDI import and export. Bounded SMF parser/writer preserving tempo maps, names, controllers and format-supported event order. Explicit unsupported SMPTE/format messages; no silent dropping. File IO via existing jobs/dialogs and protected import policy.
+# Goal
+DAW-D15 shipped only the pure codec `src/shared/music/smf.ts` (parseSmf/writeSmf, tested). Wire it into the product. Read docs/MAP.md, the music README and docs/SECURITY.md (protected import) first.
 
-Dependencies: D0 D5. Audit current code/reports first; do not duplicate completed behavior. Planning reference: PLAN-1.6.9, 1.6.6 availability and QA-1.6.6b.
+## Checkpoints
+1. Pure mapping `smfProject.ts`: SmfImport -> MidiData clips (new ids, one clip per track, track names -> new MIDI tracks, tempo/sig -> project TempoMapData via one undoable op "Import MIDI"), and project MIDI clips + tempo map -> SmfData. Done when a test round-trips tempo, names, CC through project data and validateMidiData accepts the result.
+2. Main process: open/save dialog + read/write via the existing jobs/dialog path; size cap before read; protected (Private window) projects never write plaintext temp files and refuse export to unencrypted location unless the user confirms in the existing export-warning dialog. Surface `warnings` in a dialog list (nothing dropped silently). Done when a test covers the cap and a protected-project refusal.
+3. UI: File > Import MIDI / Export MIDI commands through the shared command registry (Ctrl K searchable), hidden until wired; help page docs/help/music/midi-files.md, one harness screenshot. Final: typecheck, full npm test, build, report, log line.
 
-## Authoritative acceptance (copied from approved addenda)
-- Import/export standard MIDI files with tempo maps, track names and controller data preserved where the format allows.
-
-This checkpoint owns the goal's slice of the copied acceptance; all remaining clauses stay tracked in the plan/feature matrix. Do not mark the whole copied paragraph complete based on this slice.
-
-## Checks and in-app evidence
-known SMF fixtures; malformed/truncated/hostile files; round-trip tempo/names/CC; encrypted scan. Use deterministic fixtures and real native service where applicable; fake service tests alone do not prove audio. Run relevant typecheck/tests, real save/reopen/play/render when behavior is exposed, and short planning/app/checks harness with screenshots for changed UI. Record device/platform limits explicitly. Security/data-loss failures create fixes before QA and keep the release gate closed.
-
-## Rules
-Work only on develop in montage-maker-dev. Never edit watcher/release-auto/start-watcher or PAUSE. Preserve saved data and unknown fields; no mock or inert feature marked complete. Video-only never starts audio. Protected source/derived/analysis data never persists plaintext or enters shared caches. Audio callback never waits on IPC/disk/locks or allocates. Use existing service, ops, docking, Library/Player/jobs and timebase.ts. UI says Private Browsing / Private window. Keep unavailable controls hidden/labelled until production playback/render is verified. Isolated TEMP data only. Use PQ-3 text layer when available; logical CSS. Document tested versus unverified platforms/hardware. Any task exceeding a safe 1-3h checkpoint is split into a numbered follow-up before review/QA, preserving its complete acceptance. Commit validated work on develop with '<release> <area>: <Id> ... (Codex)' (or watcher equivalent), write report, update feature matrix honestly. Never leave finished work uncommitted. Full npm test/build at final task checkpoint; typecheck and focused tests while working; native tests for native/protocol/audio changes.
-
-
-RH-4 acceptance preservation: read applicable DAW-v2, AUDIO-MIXER, MUSIC-EXTRAS, PLATFORM-QUALITY, RELEASE-HYGIENE, MAINTAINABILITY, UX-SYSTEM, CREATOR-JOURNEYS and HELP-AND-CODECS addenda in planning/roadmap. These add acceptance, never replace original scope: real protected save/reopen, unchanged video-only engine behavior, native RT isolation, restore drills, truthful journey evidence, proportional checks and current help for exposed features. Scope stays the current release map; later features remain behind gates.
-
-Visual targets (manager 19:52 PT): planning/designs/concept/INDEX.md (ExportV2 Stems tab, MixerV2 frozen badge). Covers the gap-fill items from roadmap/ADDENDUM-GAPS-2026-11-07.md (3554k was a duplicate and is superseded).
+## Manager decisions
+- Format 1 export with track 0 as tempo map; ramps become steps with a warning.
+- SMPTE and format 2 files are refused with the parser's message; unsupported meta (text, markers, key signature) are reported as warnings, not stored (store as unknown fields only if the project model gains a slot).

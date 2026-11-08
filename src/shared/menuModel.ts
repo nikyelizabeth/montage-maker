@@ -40,7 +40,8 @@ export const MENU_MODEL: readonly TopMenu[] = [
       c('file.saveUnencrypted'),
       SEP,
       c('file.export'),
-      { submenu: 'Export', items: [c('music.exportWav')] } // empty (so left out) while the musicStudio flag is off
+      { submenu: 'Import', items: [c('music.importMidi')] }, // empty (so left out) while the musicStudio flag is off
+      { submenu: 'Export', items: [c('music.exportWav'), c('music.exportMidi')] } // empty (so left out) while the musicStudio flag is off
     ]
   },
   {

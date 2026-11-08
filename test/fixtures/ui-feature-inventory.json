@@ -1,8 +1,8 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 180,
-    "menuEntries": 157,
+    "commands": 182,
+    "menuEntries": 159,
     "withShortcut": 89,
     "localShortcuts": 81,
     "commandSearchOnly": 33,
@@ -773,6 +773,45 @@
       "commandSearch": true,
       "nativeMenu": false,
       "handler": "App.addMusicAudio"
+    },
+    {
+      "id": "music.importMidi",
+      "label": "Import MIDI…",
+      "category": "File",
+      "menus": [
+        "File > Import > Import MIDI…"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "music-studio",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.importMidiFile"
+    },
+    {
+      "id": "music.exportMidi",
+      "label": "Export MIDI…",
+      "category": "File",
+      "menus": [
+        "File > Export > Export MIDI…"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "music-studio"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.exportMidiFile"
     },
     {
       "id": "music.playStop",

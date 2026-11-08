@@ -81,6 +81,8 @@ import { runClipEdit } from './store/musicEdits'
 import { focusClipField } from './components/music/MusicInspector'
 import { focusPanLaw } from './components/music/Mixer'
 import { RenderMixDialog } from './components/music/RenderMixDialog'
+import { MidiFileDialog } from './components/music/MidiFileDialog'
+import { exportMidiFile, importMidiFile, type MidiFileOutcome } from './store/midiFiles'
 import { NewMusicDialog } from './components/music/NewMusicDialog'
 import { AudioDeviceSetup } from './components/music/AudioDeviceSetup'
 import { availableModes, MODE_LABEL, parseWorkspaceMode, studioWindowPlan, switchStudioLayouts, workspaceView, type WorkspaceMode } from '../../shared/workspaceMode'
@@ -263,6 +265,7 @@ export default function App(): React.JSX.Element {
   const [newMusicAsk, setNewMusicAsk] = useState<{ sampleRate?: number } | null>(null)
   const [showAudioSetup, setShowAudioSetup] = useState(false)
   const [showRenderMix, setShowRenderMix] = useState(false)
+  const [midiFile, setMidiFile] = useState<{ title: string; outcome: MidiFileOutcome } | null>(null)
   const [showProfile, setShowProfile] = useState(false)
   const [profile, setProfile] = useState<Profile | null>(null)
   /** The home page is showing (null: not decided yet at start). Locking while in the app keeps this false, so the unlock screen shows. */
@@ -1629,6 +1632,8 @@ export default function App(): React.JSX.Element {
     'music.deviceSetup': { run: () => setShowAudioSetup(true) },
     'music.exportWav': { run: () => setShowRenderMix(true) },
     'music.addAudio': { run: () => void pickAndImportAudio().then((m) => m && setNotice(m)) },
+    'music.importMidi': { run: () => void importMidiFile().then((o) => o && setMidiFile({ title: 'Import MIDI', outcome: o })) },
+    'music.exportMidi': { run: () => void exportMidiFile().then((o) => o && setMidiFile({ title: 'Export MIDI', outcome: o })) },
     // Keys for these live in the Arrangement (local); these entries are the Command Search path to the same edit.
     'music.splitClip': { run: () => noticeIfRefused(runClipEdit('split')) },
     'music.duplicateClip': { run: () => noticeIfRefused(runClipEdit('duplicate')) },
@@ -2249,6 +2254,7 @@ export default function App(): React.JSX.Element {
         />
       )}
       {showRenderMix && <RenderMixDialog onClose={() => setShowRenderMix(false)} onNotice={setNotice} />}
+      {midiFile && <MidiFileDialog title={midiFile.title} outcome={midiFile.outcome} onClose={() => setMidiFile(null)} />}
       {showAudioSetup && (
         <UiDialog
           title="Audio device setup"
