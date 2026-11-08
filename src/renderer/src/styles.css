@@ -6092,6 +6092,17 @@ html:has(.onb-screen) body {
   flex-direction: column;
   gap: 8px;
 }
+/* Onboarding fonts (bundled in fonts/fonts.css): Space Grotesk for titles, Inter for body text. */
+.onb-card {
+  font-family: var(--font-family, Inter, 'Segoe UI', system-ui, sans-serif);
+}
+.onb-card h1,
+.onb-card h2,
+.onb-card h3,
+.onb-card .onb-tagline,
+.onb-card .onb-card-choice strong {
+  font-family: var(--font-family-display);
+}
 /* Onboarding step 5: one row per picked studio, left accent bar. */
 .setup-quick > li {
   padding: 8px 12px;
