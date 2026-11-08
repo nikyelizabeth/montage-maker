@@ -80,6 +80,12 @@ export function barBeatLabel(sample: number, map: TempoMap): string {
   return `${b.bar}.${b.beat}`
 }
 
+/** Mirage counter text "043 | 3 | 346" (bar | beat | tick, 480 ticks per quarter). */
+export function counterBars(sample: number, map: TempoMap): { bar: string; beat: string; tick: string } {
+  const b = map.samplesToBbt(Math.max(0, sample))
+  return { bar: String(b.bar).padStart(3, '0'), beat: String(b.beat), tick: String(b.tick).padStart(3, '0') }
+}
+
 export type DragMode = 'move' | 'trimStart' | 'trimEnd'
 export interface ClipGeom { start: number; length: number; sourceStart: number }
 

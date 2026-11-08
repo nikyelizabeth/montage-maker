@@ -6,6 +6,8 @@ import { validateTransportState, type TransportState } from '../../../../shared/
 import { commitMusicLoop, locateMusic, setMusicPlayhead, setMusicPlaying, useMusicLoop, useMusicPlayhead, validLoop } from '../../store/musicTransport'
 import { PITCH_CLASS_NAMES, SCALES, type ScaleName } from '../../../../shared/music/scales'
 import { Playhead, usePlayheadScrub } from '../../ui'
+import type { TempoMap } from '../../../../shared/music/timebase'
+import { counterBars } from '../../../../shared/music/arrangementView'
 import { WINDOW_SECONDS, type LoopRange } from '../../../../shared/audioPlayback'
 
 /**
@@ -38,7 +40,7 @@ const midiCapture = (request: unknown): Promise<MidiReply> => (window.api.audio.
 
 /** `midiTrackIds`: MIDI/instrument tracks of the open project. Recording needs exactly one of them selected; main resolves
  * everything else (inputs, tempo, punch, protection) and returns only the finished take as one command (one undo step). */
-export function TransportBar({ sampleRate, engineReady, midiTrackIds = [] }: { sampleRate: number; engineReady: boolean; midiTrackIds?: readonly string[] }): React.JSX.Element {
+export function TransportBar({ sampleRate, engineReady, midiTrackIds = [], tempoMap = null, bpm }: { sampleRate: number; engineReady: boolean; midiTrackIds?: readonly string[]; tempoMap?: TempoMap | null; bpm?: number }): React.JSX.Element {
   const st = useTransportState()
   const selected = useMusicSelection().track
   const [recording, setRecording] = useState(false)
@@ -199,9 +201,26 @@ export function TransportBar({ sampleRate, engineReady, midiTrackIds = [] }: { s
           title={canRecord ? 'Record MIDI on the selected track' : 'Select one MIDI or instrument track to record'}>
           ● Record MIDI
         </button>
+        {/* Mirage counter (Main.png): BARS | BEATS and TIME; only shown with a tempo map, never invented. */}
+        {tempoMap && (() => {
+          const c = counterBars(position / rate * tempoMap.sr, tempoMap)
+          return (
+            <span className="transport-counter" data-testid="transport-counter" aria-hidden="true">
+              <span className="counter-label">BARS | BEATS</span>
+              <span className="counter-value">{c.bar} | {c.beat} | {c.tick}</span>
+            </span>
+          )
+        })()}
         <span className="transport-time" data-testid="transport-time">
-          {formatPosition(position, rate)}
+          <span className="counter-label">TIME</span>
+          <span className="counter-value">{formatPosition(position, rate)}</span>
         </span>
+        {bpm !== undefined && (
+          <span className="transport-tempo" data-testid="transport-tempo">
+            <span className="counter-value">{bpm.toFixed(2)}</span>
+            <span className="counter-label">BPM</span>
+          </span>
+        )}
       </div>
       <div className="transport-ruler" data-testid="transport-ruler" role="slider" aria-label="Playhead position" aria-valuenow={Math.round(position)} ref={rulerRef} tabIndex={0} onPointerDown={scrub.onRulerPointerDown} onKeyDown={scrub.onKeyDown}>
         {showLoop && <div className="transport-loop" data-testid="transport-loop" style={{ left: `${loopLeft * 100}%`, width: `${(loopRight - loopLeft) * 100}%` }} />}

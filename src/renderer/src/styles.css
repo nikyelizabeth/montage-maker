@@ -501,6 +501,13 @@ h3:first-child {
 .music-transport { display: flex; flex-direction: column; gap: 6px; padding: 6px 12px; border-bottom: 1px solid var(--border); background: var(--surface-transport); }
 .transport-buttons, .transport-loop-controls { display: flex; align-items: center; gap: 8px; }
 .transport-time { font-variant-numeric: tabular-nums; min-width: 6.5em; }
+/* Mirage counter (Main.png): accent BARS | BEATS, TIME and BPM readouts in bordered panels */
+.transport-counter, .transport-time, .transport-tempo { display: inline-flex; flex-direction: column; line-height: 1.1; padding: 4px 12px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--accent-soft); }
+.transport-counter .counter-label, .transport-time .counter-label, .transport-tempo .counter-label { font-size: 10px; letter-spacing: 0.6px; color: var(--muted); font-weight: 600; }
+.transport-counter .counter-value { font-family: var(--font-family-counter); font-size: 30px; line-height: 34px; color: var(--accent-2); }
+.transport-time .counter-value { font-family: var(--font-family-counter); font-size: 20px; line-height: 24px; color: var(--text); }
+.transport-tempo { margin-left: auto; align-items: flex-end; }
+.transport-tempo .counter-value { font-family: var(--font-family-counter); font-size: 22px; color: var(--accent-2); }
 .transport-ruler { position: relative; height: 22px; border: 1px solid var(--border); border-radius: 4px; cursor: pointer; overflow: hidden; }
 .transport-loop { position: absolute; top: 0; bottom: 0; background: var(--accent-2); opacity: 0.35; }
 .transport-error { color: var(--muted); font-size: var(--font-sm); }

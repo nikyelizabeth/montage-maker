@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { TempoMap } from '../../../../shared/music/timebase'
 import { normalizeDevicePrefs, parseDeviceState, type DeviceChoice } from '../../../../shared/audioDevices'
 import { INSTRUMENT_HOST_TRACK_TYPES, readMusic } from '../../../../shared/music/model'
 import { cleanReason, fromDeviceState, STARTING, statusLabel, type EngineStatus } from '../../../../shared/music/engineStatus'
@@ -76,6 +77,7 @@ export function MusicWorkspace({ music, view }: { music: unknown; view: Workspac
   const tempo = section?.tempoMap[0]?.bpm
   const sig = section?.timeSigMap[0]
   const ready = status.kind === 'ready'
+  const tempoMap = useMemo(() => (section ? new TempoMap({ tempo: section.tempoMap, sig: section.timeSigMap }, section.sampleRate) : null), [section])
   const limitation = section ? musicRenderRefusal(audioOnlySection(section)) : null
   const [syncError, setSyncError] = useState('')
   const [arrH, setArrH] = useState(loadArrH)
@@ -125,7 +127,7 @@ export function MusicWorkspace({ music, view }: { music: unknown; view: Workspac
           {syncError}
         </div>
       )}
-      <TransportBar midiTrackIds={section ? section.tracks.filter(t => INSTRUMENT_HOST_TRACK_TYPES.includes(t.type)).map(t => t.id) : []} engineReady={status.kind === 'ready'} sampleRate={status.kind === 'ready' ? status.sampleRate : (section?.sampleRate ?? 48000)} />
+      <TransportBar tempoMap={tempoMap} bpm={tempo} midiTrackIds={section ? section.tracks.filter(t => INSTRUMENT_HOST_TRACK_TYPES.includes(t.type)).map(t => t.id) : []} engineReady={status.kind === 'ready'} sampleRate={status.kind === 'ready' ? status.sampleRate : (section?.sampleRate ?? 48000)} />
       {limitation && <p className="warn" role="alert" data-testid="music-feature-notice">{limitation}</p>}
       {!!section?.takeLanes?.length && <p className="muted small" data-testid="music-takes-notice">Earlier recording passes are saved as take lanes. Pick takes and fades in the take lanes panel under the arrangement; a track with a comp plays the comp.</p>}
       {section && (
