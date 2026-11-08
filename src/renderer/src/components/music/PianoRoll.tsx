@@ -143,7 +143,7 @@ export function PianoRoll({ section, onContext }: { section: MusicSection; onCon
   const firstBeat = Math.ceil(view.tick / 480), beatCount = Math.ceil(size.w * zoom / 480)
   return <section className="piano-roll" data-testid="piano-roll" aria-label="Piano roll" onKeyDown={keyDown}>
     <div className="arr-toolbar">
-      <h3 className="music-section-title">Piano roll</h3><Button onClick={create} data-testid="midi-new-clip">New MIDI clip</Button>
+      <h3 className="music-section-title">Piano roll</h3><span className="piano-help btn" role="img" tabIndex={0} aria-label="Piano roll help" title="Notes play through the built-in instrument (Play and Mix as WAV); no MIDI recording or output here. Double-click a row to add; drag a note to move or its right edge to resize. Arrows move, Shift+Left/Right resizes, Insert adds, Delete removes. Grid: 120 ticks (quarter beat).">?</span><Button onClick={create} data-testid="midi-new-clip">New MIDI clip</Button>
       {clip && <><label>Clip<select value={clip.id} data-testid="midi-clip-select" onChange={e => { cancelDrag(); setClipId(e.target.value); setPage(0); setSelectedMidi(e.target.value, []) }}>{clips.map((c, i) => <option key={c.id} value={c.id}>{section.tracks.find(t => t.id === c.trackId)?.name ?? 'MIDI'} · clip {i + 1}</option>)}</select></label>
         <Button onClick={() => add()} data-testid="midi-add-note">Add note</Button>
         <Button onClick={() => { commit({ type: 'delete', ids }); choose([]) }} disabled={!ids.length} data-testid="midi-delete-notes">Delete notes</Button>
@@ -160,7 +160,6 @@ export function PianoRoll({ section, onContext }: { section: MusicSection; onCon
         </div>
       </details>
     </div>
-    <p className="muted small">Notes play through the built-in instrument (Play and Mix as WAV); there is no MIDI recording or output here. Double-click a row to add; drag a note to move or its right edge to resize. Grid: 120 ticks (¼ beat).</p>
     {problem && <p role="alert" data-testid="midi-edit-error">{problem}</p>}
     {clip && <>
       <div className="piano-ruler" aria-hidden="true">{Array.from({length: beatCount}, (_, i) => firstBeat + i).filter(beat => beat * 480 < clip.lengthTicks).map(beat => <span key={beat} style={{insetInlineStart: (beat * 480 - view.tick) / zoom + KEY_W}}>Beat {beat + 1} · {beat * 480}</span>)}</div>
@@ -172,7 +171,7 @@ export function PianoRoll({ section, onContext }: { section: MusicSection; onCon
           {visible.map(n => <button key={n.id} className={`piano-note${selected.has(n.id) ? ' selected' : ''}`} data-testid="piano-note" data-note-id={n.id} aria-pressed={selected.has(n.id)} aria-label={`Pitch ${n.pitch}, tick ${n.tick}, duration ${n.duration}, velocity ${n.velocity}`} title={`Pitch ${n.pitch} · tick ${n.tick} · velocity ${n.velocity}`}
             style={{ insetInlineStart: n.tick / zoom + KEY_W, top: (127 - n.pitch) * ROW, width: Math.max(7, n.duration / zoom), height: ROW - 2, ['--note-tint' as string]: noteTint }}
             onPointerDown={e => pointerDown(e, n.id)} onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={cancelDrag} onLostPointerCapture={cancelDrag}
-            onClick={e => { if (e.detail === 0) selectNote(n.id, e) }}>{n.velocity}</button>)}
+            onClick={e => { if (e.detail === 0) selectNote(n.id, e) }} />)}
         </div>
       </div>
       <div className="piano-velocity" data-testid="piano-velocity" role="group" aria-label="Velocity lane. Drag a bar up or down to set that note's velocity; Arrow Up or Down on a focused bar changes it by 1 (Shift 10)." style={{ height: VEL_H }}>
@@ -186,7 +185,7 @@ export function PianoRoll({ section, onContext }: { section: MusicSection; onCon
           onKeyDown={e => { if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return; e.preventDefault(); e.stopPropagation(); const next = Math.max(1, Math.min(127, n.velocity + (e.key === 'ArrowUp' ? 1 : -1) * (e.shiftKey ? 10 : 1))); if (next !== n.velocity) commit({ type: 'velocity', ids: [n.id], velocity: next }) }} /> })}
       </div>
       {allVisible.length > visible.length && <p className="warn">Dense view: showing the last {visible.length} of {allVisible.length} visible notes. Zoom in or use the note list to inspect every note. All notes are kept.</p>}
-      <p role="status" data-testid="midi-selection-count">{ids.length} notes selected · {clip.notes.length} notes total. Arrows move; Shift Left/Right resizes; Insert adds; Delete removes. Inspect selected notes below.</p>
+      <p role="status" data-testid="midi-selection-count">{ids.length} notes selected · {clip.notes.length} notes total</p>
       <details><summary>Note list (keyboard and accessible selection)</summary>
         <div className="arr-toolbar"><Button disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}>Previous notes</Button><span>Page {currentPage + 1} of {pageCount}</span><Button disabled={currentPage + 1 >= pageCount} onClick={() => setPage(currentPage + 1)}>Next notes</Button></div>
         <table><caption>Notes in this clip (32 per page)</caption><thead><tr><th>Select</th><th>Pitch</th><th>Tick</th><th>Duration</th><th>Velocity</th></tr></thead><tbody>{clip.notes.slice(currentPage * PAGE, (currentPage + 1) * PAGE).map(n => <tr key={n.id}><td><input type="checkbox" aria-label={`Select pitch ${n.pitch} at tick ${n.tick}`} checked={ids.includes(n.id)} onChange={() => choose(selectClip(ids, n.id, true))} /></td><td>{n.pitch}</td><td>{n.tick}</td><td>{n.duration}</td><td>{n.velocity}</td></tr>)}</tbody></table>

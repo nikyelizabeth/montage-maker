@@ -230,14 +230,6 @@ export function MusicWorkspace({ music, view }: { music: unknown; view: Workspac
             </p>
           </>
         )}
-        {section && clips > 0 && (
-          <>
-            <h2>
-              {section.tracks.length} tracks, {clips} clips
-            </h2>
-            <p>Drag clips to move them, drag their edges to trim, and press Delete to remove the selected ones. Undo works as everywhere.</p>
-          </>
-        )}
         {!section && read.status === 'absent' && (
           <>
             <h2>{view.state === 'empty' ? view.title : 'No music yet'}</h2>

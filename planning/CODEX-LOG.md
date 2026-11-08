@@ -1,4 +1,5 @@
 # Codex work log (reviewed by Claude on return)
+2026-11-08 | UX-music-editor-mixer-polish | Agent: claude | (this commit) | partial | Piano roll notes no longer carry numbers, help paragraph and footer strip moved to tooltips, docked mixer strips show all 7 labelled rows + visible meter track; piano roll tint, velocity lane and clip tint already existed; shot/music.png recompose not done (no harness run); typecheck clean, npm test all pass, build ok.
 2026-11-08 | UX-video-inspector-polish | Agent: claude | 9d22f084 | partial | Clip inspector top block is compact label/value rows, Titles collapsed; Colour tab and video-advanced shot/gate not done; typecheck, npm test 2873/2874 pass, build ok.
 2026-11-08 | UX-qa-ui-high-triage | Agent: claude | c5c40c80 | partial | Lint (22 font sizes, colours) and 36 axe label mismatches fixed; qa:ui --static pass 4; harness stall and visual verdicts -> 3444f9fc.
 2026-11-08 | UX-timeline-states-finish | Agent: claude | see git log | partial | Music drag bubble visible, trim bubble "trim ↔ ±h:mm:ss.cc", wider grips, LOOP label readable; Video/Combined + composite -> 3444f9b; harness 7/7, timelineElements 7/7, typecheck+build ok.

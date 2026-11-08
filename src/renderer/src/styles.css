@@ -697,9 +697,10 @@ h3:first-child {
 .mixer.docked .mx-strip, .mixer.docked.narrow .mx-strip { width: 44px; min-width: 44px; padding: 4px 2px; gap: 4px; }
 .mixer.docked .mx-master { max-width: 52px; width: 52px; padding-left: 2px; }
 .mixer.docked .mx-rows { display: block; }
-.mixer.docked .mx-row { display: block; padding: 1px 0; text-align: center; border-top: 0; }
-.mixer.docked .mx-row dt, .mixer.docked .mx-row:nth-child(n+6), .mixer.docked .mx-io, .mixer.docked .mx-band { display: none; }
-.mixer.docked .mx-row dd { max-width: 40px; margin: 0 auto; color: var(--muted); }
+.mixer.docked .mx-row { display: flex; justify-content: space-between; gap: 2px; height: 11px; line-height: 11px; padding: 0; font-size: var(--font-xs); border-top: 0; }
+.mixer.docked .mx-io, .mixer.docked .mx-band { display: none; }
+.mixer.docked .mx-row dd { max-width: 22px; margin: 0; color: var(--muted); }
+.mixer.docked .mx-meters .mu-meter.v { min-width: 4px; background: var(--panel); border: 1px solid var(--border); }
 .mixer.docked .mx-row:first-child dd { color: var(--text); }
 .mixer.docked .mx-strip .mu-fader-row { gap: 2px; justify-content: center; }
 .mixer.docked .mx-meters { grid-template-columns: repeat(2, 5px); column-gap: 1px; }
