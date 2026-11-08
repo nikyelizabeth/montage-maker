@@ -18,7 +18,7 @@ import { DEFAULT_PAN_LAW_DB, PAN_LAWS_DB } from '../audioGraph'
 import { ChannelLayoutError, defaultLayout, defaultRouting, parseRoutingMatrix, type RoutingMatrix } from './channelLayout'
 import { validateAnalysisRefs, type AnalysisRef } from './analysis'
 import { validateAutomation, type AutomationCurve } from './automation'
-import { addDrumRow, createDrumPattern, DRUM_LIMITS, drumPatternMidiNotes, setDrumStep, validateDrumPattern, validateDrumPatternList, type DrumPattern, type DrumStepPatch } from './drumPattern'
+import { addDrumRow, consolidateDrumClipList, createDrumPattern, DRUM_LIMITS, drumPatternFromMidiClip, drumPatternMidiNotes, setDrumStep, validateDrumPattern, validateDrumPatternList, type DrumPattern, type DrumStepPatch } from './drumPattern'
 import { validateMidiVisual, type MidiVisualSection } from './midiVisual'
 import { applyMidiCommand, validateMidiData, type MidiCommand, type MidiData } from './midi'
 import { sourcesOf, validateSources, type MusicSource } from './sources'
@@ -586,6 +586,10 @@ export type MusicCommand =
   /** DAW-D12b cp2: one undo step: a MIDI clip on a drum track holding one cycle of the pattern (`drumPatternEvents`, same seed). */
   /** DAW-D14: `repeat` (1 to DRUM_CLIP_REPEAT_MAX, default 1) holds that many consecutive cycles in the one clip. */
   | { op: 'drumPatternToMidiClip'; patternId: string; trackId: string; clipId: string; startTick: number; cycle?: number; repeat?: number }
+  /** DAW-D14b: reads a one-cycle MIDI clip on a drum track back onto a pattern (steps on + velocity only; probability and ratchet are not recovered). */
+  | { op: 'midiClipToDrumPattern'; patternId: string; clipId: string }
+  /** DAW-D14b: one undo step: merges contiguous clips of the same pattern on a drum track. */
+  | { op: 'consolidateDrumClips'; trackId: string }
   /** DAW-C6: several commands as one user action (one undo step). Applied in order; any refusal refuses the whole batch. Batches do not nest. */
   | { op: 'batch'; label: string; commands: MusicCommand[] }
 
@@ -640,6 +644,8 @@ const COMMAND_LABELS: Record<Exclude<MusicCommand['op'], 'setInstrument' | 'setI
   addDrumRow: 'Add drum row',
   addDrumTrack: 'Add drum track',
   drumPatternToMidiClip: 'Convert drum pattern to MIDI clip',
+  midiClipToDrumPattern: 'Read MIDI clip into drum pattern',
+  consolidateDrumClips: 'Consolidate drum clips',
 }
 
 /** DAW-D12b cp1: the undo name of a step edit (keyboard names: Space toggles, R ratchet, P probability, Shift+arrows velocity). */
@@ -701,7 +707,7 @@ function lockRefusal(s: MusicSection, cmd: MusicCommand): Refusal | null {
 }
 
 /** DAW-D12b cp1: drum pattern commands. Each one returns a new list; the caller's section is never changed. */
-type DrumCommand = Extract<MusicCommand, { op: 'addDrumPattern' | 'addDrumRow' | 'setDrumStep' | 'addDrumTrack' | 'drumPatternToMidiClip' }>
+type DrumCommand = Extract<MusicCommand, { op: 'addDrumPattern' | 'addDrumRow' | 'setDrumStep' | 'addDrumTrack' | 'drumPatternToMidiClip' | 'midiClipToDrumPattern' | 'consolidateDrumClips' }>
 function runDrum(s: MusicSection, cmd: DrumCommand): MusicSection | Refusal {
   const list = s.drumPatterns ?? []
   try {
@@ -715,8 +721,23 @@ function runDrum(s: MusicSection, cmd: DrumCommand): MusicSection | Refusal {
       if (s.tracks.length >= MUSIC_CAPS.tracks) return no(`a project holds at most ${MUSIC_CAPS.tracks} tracks`)
       return { ...s, tracks: [...s.tracks, { id: cmd.id, type: 'drum', name: cmd.name, gainDb: 0, pan: 0, mute: false, solo: false }] }
     }
+    if (cmd.op === 'consolidateDrumClips') {
+      const track = findTrack(s, cmd.trackId)
+      if (!track || track.type !== 'drum') return no('choose a drum track')
+      const clips = consolidateDrumClipList(s.midi?.clips ?? [], cmd.trackId)
+      if (!clips || !s.midi) return no('no adjacent drum clips of the same pattern to consolidate')
+      return { ...s, midi: validateMidiData({ ...s.midi, clips }) }
+    }
     const target = list.find((p) => p.id === cmd.patternId)
     if (!target) return no('no such drum pattern')
+    if (cmd.op === 'midiClipToDrumPattern') {
+      const clip = s.midi?.clips.find((c) => c.id === cmd.clipId)
+      if (!clip) return no('no such MIDI clip')
+      const track = findTrack(s, clip.trackId)
+      if (!track || track.type !== 'drum') return no('the clip is not on a drum track')
+      const next = drumPatternFromMidiClip(target, clip)
+      return { ...s, drumPatterns: list.map((p) => (p.id === cmd.patternId ? next : p)) }
+    }
     if (cmd.op === 'drumPatternToMidiClip') {
       const track = findTrack(s, cmd.trackId)
       if (!track || track.type !== 'drum') return no('choose a drum track for the clip')
@@ -724,7 +745,7 @@ function runDrum(s: MusicSection, cmd: DrumCommand): MusicSection | Refusal {
       const cycle = cmd.cycle ?? 0
       const body = drumPatternMidiNotes(target, { seed: drumPlaybackSeed(s, target.id), cycle, repeat: cmd.repeat ?? 1 })
       if (body.notes.length === 0) return no('the pattern has no hits to convert')
-      const clip = { id: cmd.clipId, trackId: cmd.trackId, startTick: cmd.startTick, lengthTicks: body.lengthTicks, notes: body.notes, events: [] }
+      const clip = { id: cmd.clipId, trackId: cmd.trackId, startTick: cmd.startTick, lengthTicks: body.lengthTicks, notes: body.notes, events: [], drumPatternId: target.id, drumCycle: cycle, drumRepeat: cmd.repeat ?? 1 }
       return { ...s, midi: applyMidiCommand(s.midi, { op: 'putClip', clip }) }
     }
     const next = cmd.op === 'addDrumRow' ? addDrumRow(target, cmd.row) : setDrumStep(target, cmd.rowId, cmd.index, cmd.patch)
@@ -762,7 +783,9 @@ function run(s: MusicSection, cmd: MusicCommand): MusicSection | Refusal {
     case 'addDrumRow':
     case 'setDrumStep':
     case 'addDrumTrack':
-    case 'drumPatternToMidiClip': return runDrum(s, cmd)
+    case 'drumPatternToMidiClip':
+    case 'midiClipToDrumPattern':
+    case 'consolidateDrumClips': return runDrum(s, cmd)
     case 'addTrack': {
       const type = cmd.type ?? 'audio'
       if (!(TRACK_TYPES as readonly string[]).includes(type)) return no(`unknown track type ${type}`)

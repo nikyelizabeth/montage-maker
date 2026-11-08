@@ -203,6 +203,65 @@ export function drumPatternMidiNotes(raw: DrumPattern, opts: { seed: string; cyc
   return { lengthTicks: repeat * cycleTicks, notes }
 }
 
+/** DAW-D14b: structural view of a MIDI clip (kept free of midi.ts so the dependency stays one way). */
+export interface DrumClipLike {
+  id: string; trackId: string; startTick: number; lengthTicks: number
+  notes: Array<{ id: string; tick: number; duration: number; channel: number; pitch: number; velocity: number; [k: string]: unknown }>
+  events: Array<{ id: string; tick: number; [k: string]: unknown }>
+  [unknown: string]: unknown
+}
+
+/** DAW-D14b: the link a converted clip carries (stored as unknown-safe clip fields). Null for any clip not made from a pattern. */
+export function drumClipLink(c: { [k: string]: unknown }): { patternId: string; cycle: number; repeat: number } | null {
+  if (typeof c.drumPatternId !== 'string' || !Number.isInteger(c.drumCycle) || !Number.isInteger(c.drumRepeat)) return null
+  return { patternId: c.drumPatternId, cycle: c.drumCycle as number, repeat: c.drumRepeat as number }
+}
+
+/**
+ * DAW-D14b: reads a one-cycle MIDI clip back onto `raw`: every note must sit on a step start and use a row's pitch. Turns those
+ * steps on with the note velocity. Probability and ratchet are NOT recovered (MIDI carries neither) and existing values stay.
+ * Throws a plain reason on any mismatch; never mutates `raw`.
+ */
+export function drumPatternFromMidiClip(raw: DrumPattern, clip: DrumClipLike): DrumPattern {
+  const p = validateDrumPattern(raw)
+  const cycleTicks = p.length * p.stepTicks
+  requireDrum(clip.lengthTicks === cycleTicks, `the clip is ${clip.lengthTicks} ticks long; the pattern cycle is ${cycleTicks}`)
+  let next = p
+  for (const n of clip.notes) {
+    const row = p.rows.find((r) => r.pitch === n.pitch)
+    requireDrum(!!row, `note pitch ${n.pitch} has no row in the pattern`)
+    requireDrum(n.tick % p.stepTicks === 0, 'a note is off the pattern step grid')
+    next = setDrumStep(next, row!.id, n.tick / p.stepTicks, { on: true, velocity: n.velocity })
+  }
+  return next
+}
+
+/**
+ * DAW-D14b: merges clips of one track that were made from the same pattern and are contiguous both in time and in cycles.
+ * Returns the new clip list (merged clip keeps the first id) or null when nothing can merge. Merged repeat stays within
+ * DRUM_CLIP_REPEAT_MAX. Never mutates `clips`.
+ */
+export function consolidateDrumClipList<C extends DrumClipLike>(clips: readonly C[], trackId: string): C[] | null {
+  const mine = clips.filter((c) => c.trackId === trackId && drumClipLink(c)).sort((a, b) => a.startTick - b.startTick)
+  const merged = new Map<string, C>()
+  const dropped = new Set<string>()
+  let tail: C | null = null as C | null
+  for (const c of mine) {
+    const link = drumClipLink(c)!
+    const tl: { patternId: string; cycle: number; repeat: number } | null = tail ? drumClipLink(tail) : null
+    if (tail && tl && tl.patternId === link.patternId && tail.startTick + tail.lengthTicks === c.startTick && tl.cycle + tl.repeat === link.cycle && tl.repeat + link.repeat <= DRUM_CLIP_REPEAT_MAX) {
+      const off = tail.lengthTicks
+      const notes = [...tail.notes, ...c.notes.map((n) => ({ ...n, tick: n.tick + off }))].map((n, i) => ({ ...n, id: `n${i}` }))
+      const events = [...tail.events, ...c.events.map((e) => ({ ...e, tick: e.tick + off }))].map((e, i) => ({ ...e, id: `e${i}` }))
+      tail = { ...tail, lengthTicks: tail.lengthTicks + c.lengthTicks, notes, events, drumRepeat: tl.repeat + link.repeat }
+      merged.set(tail.id, tail)
+      dropped.add(c.id)
+    } else tail = c
+  }
+  if (dropped.size === 0) return null
+  return clips.filter((c) => !dropped.has(c.id)).map((c) => merged.get(c.id) ?? c)
+}
+
 /** Validates a stored `drumPatterns` list: capped, unique ids, every pattern valid. Never mutates. */
 export function validateDrumPatternList(raw: unknown): DrumPattern[] {
   requireDrum(Array.isArray(raw) && raw.length <= DRUM_LIMITS.patterns, 'Drum patterns missing or over cap')
