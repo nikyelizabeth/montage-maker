@@ -357,6 +357,36 @@ h3:first-child {
   min-width: 0;
   white-space: nowrap;
 }
+/* Studio accent (UX-shell-accent-line): 2 px gradient under the shared top bar, in the active studio's colour (--studio-from/--studio-to, set from STUDIO_ACCENT). */
+.header { position: relative; }
+.header::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -2px;
+  height: 2px;
+  background: linear-gradient(90deg, var(--studio-from, var(--accent)), var(--studio-to, var(--accent-2)) 55%, transparent);
+  pointer-events: none;
+}
+/* Very faint radial wash behind the top-left of the workspace (V4 boards). Sits under every panel, never takes clicks. */
+.app { position: relative; isolation: isolate; }
+.app::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(circle at 0 0, color-mix(in srgb, var(--studio-from, var(--accent)) 9%, transparent), transparent 45%);
+}
+/* Off with reduced transparency, Windows high contrast and the app's high-contrast setting. */
+@media (prefers-reduced-transparency: reduce) {
+  .header::after, .app::before { display: none; }
+}
+@media (forced-colors: active) {
+  .header::after, .app::before { display: none; }
+}
+:root[data-contrast='high'] .header::after, :root[data-contrast='high'] .app::before { display: none; }
 .header-row1,
 .header-row2,
 .header-row3 {

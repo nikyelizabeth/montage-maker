@@ -7,7 +7,7 @@ import { commandById, commandState, type CommandContext } from '../../../shared/
 import { visibleTools, type ToolDef, type ToolbarPrefs } from '../../../shared/toolbarModel'
 import { getBinding, hasBinding, runCommand } from '../store/commands'
 import { navFor, type NavFlags } from '../../../shared/navModel'
-import { availableModes, MODE_LABEL, type WorkspaceMode } from '../../../shared/workspaceMode'
+import { availableModes, MODE_LABEL, STUDIO_ACCENT, type WorkspaceMode } from '../../../shared/workspaceMode'
 import { Menu, type MenuItem } from './Menu'
 import { MenuBar, type BarMenu } from './MenuBar'
 import { Icon } from './icons'
@@ -208,6 +208,13 @@ export function Header(p: Props): React.JSX.Element {
     ro.observe(el)
     return () => ro.disconnect()
   }, [])
+  // The studio accent (shared shell): tokens for the accent line and wash, written to <html> for the active studio.
+  useLayoutEffect(() => {
+    const root = document.documentElement
+    root.dataset['shellStudio'] = p.studio
+    root.style.setProperty('--studio-from', STUDIO_ACCENT[p.studio].from)
+    root.style.setProperty('--studio-to', STUDIO_ACCENT[p.studio].to)
+  }, [p.studio])
 
   const [editing, setEditing] = useState(false)
   const asked = useRef(p.renameAsk)
