@@ -1,4 +1,5 @@
 # Codex work log (reviewed by Claude on return)
+2026-11-08 | UX-video-inspector-polish | Agent: claude | 9d22f084 | partial | Clip inspector top block is compact label/value rows, Titles collapsed; Colour tab and video-advanced shot/gate not done; typecheck, npm test 2873/2874 pass, build ok.
 2026-11-08 | UX-qa-ui-high-triage | Agent: claude | c5c40c80 | partial | Lint (22 font sizes, colours) and 36 axe label mismatches fixed; qa:ui --static pass 4; harness stall and visual verdicts -> 3444f9fc.
 2026-11-08 | UX-timeline-states-finish | Agent: claude | see git log | partial | Music drag bubble visible, trim bubble "trim ↔ ±h:mm:ss.cc", wider grips, LOOP label readable; Video/Combined + composite -> 3444f9b; harness 7/7, timelineElements 7/7, typecheck+build ok.
 2026-11-08 | UX-timeline-elements-side-by-side | Agent: claude | see git log | partial | Music + 5 state shots, side-by-side and help images done; Combined shows "No video yet", follow-up 3444f9ca; shot script 11/12 recorded PASS.
@@ -55,3 +56,4 @@
 2026-11-08 | UX-qa-ui-high-triage-b | Agent: claude | 3f73f432 | done | Harness reachability fixed (0 unreachable), timings smoke 236 s / pr 803 s, qa-ui-triage.md (visual diffs = stale baselines, 3444g); a11y follow-up 3444f9b.
 2026-11-08 | UX-qa-ui-a11y-studio-switch | Agent: claude | pending | done | Combined studio-switch and Popover aria-labels now contain visible text; smoke matrix has 0 label-content-name-mismatch rows.
 2026-11-08 | UX-qa-ui-triage-commit | Agent: claude | 86412707 | done | Verified harness/a11y commits; typecheck clean, npm test 2874 tests 2873 pass 0 fail 1 skipped, build ok; report UX-qa-ui-high-triage-b.md.
+2026-11-08 | UX-video-inspector-polish | Agent: claude | 9d22f084 | done | Compact inspector rows + collapsed Titles; Colour tab already existed; shot video-advanced-app.png + gate line; typecheck clean, npm test 2874 tests 2873 pass 0 fail 1 skipped, build ok.
