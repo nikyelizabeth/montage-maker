@@ -199,20 +199,42 @@ function StripMeters({ id, name }: { id: string; name: string }): React.JSX.Elem
 
 interface FaderGesture { starts: Record<string, number>; latest: Record<string, number> }
 
-function TrackStrip({ section, track, ordinal, db, selected, folded, pinIndex, narrow, onFader, onFaderEnd }: { section: MusicSection; track: MusicSection['tracks'][number]; ordinal: number; db: number; selected: boolean; folded: boolean; pinIndex: number; narrow: boolean; onFader: (db: number, alt: boolean) => void; onFaderEnd: () => void }): React.JSX.Element {
-  const rec = useRecStrips()
-  const faderTop = useFaderTop()
-  const arm = track.type === 'audio' ? stripArm(ordinal, rec.available ? { available: true, deviceInputs: rec.status?.deviceInputs ?? 0, tracks: rec.status?.tracks ?? [] } : null) : null
-  // MX-1b2: a refused edit (a locked strip) shows its reason on the strip; the model is the authority, this only displays it.
-  const [why, setWhy] = useState<string | null>(null)
-  const lockedNote = `${track.name} is locked. Unlock the strip to change it.`
-  const [pan, setPan, endPan] = useGesture(track.pan, (v) => setWhy(musicCommand({ op: 'setTrack', id: track.id, pan: Math.max(-1, Math.min(1, v)) })))
-  const [trim, setTrim, endTrim] = useGesture(track.inputTrimDb ?? 0, (v) => setWhy(musicCommand({ op: 'setTrack', id: track.id, inputTrimDb: v })))
-  const faderMove = (v: number, alt: boolean): void => {
-    if (track.locked) { setWhy(lockedNote); return }
-    setWhy(null)
-    onFader(v, alt)
-  }
+type MixTrack = MusicSection['tracks'][number]
+type MixArm = NonNullable<ReturnType<typeof stripArm>>
+
+function StripRecord({ track, ordinal, arm }: { track: MixTrack; ordinal: number; arm: MixArm }): React.JSX.Element {
+  return (
+    <div className="mx-rec" data-testid="mixer-rec" role="group" aria-label={`${track.name} recording`}>
+      <Button className="mu-toggle t-arm" selected={!!arm.armed} tone="danger" data-testid="mixer-arm" aria-label={`Record arm ${track.name}`} title={track.locked ? `${track.name} is locked. Unlock the strip to arm it.` : arm.enabled ? 'Record arm' : (arm.reason ?? 'Cannot arm')} disabled={!arm.enabled || track.locked === true} onClick={() => void window.api.audio.rec.track(ordinal, { armed: !arm.armed })}>
+        R
+      </Button>
+      <select data-testid="mixer-input" disabled aria-label={`Input of ${track.name}`} title={arm.reason ?? 'Inputs follow the audio track order'} value="cur">
+        <option value="cur">{arm.inputLabel ?? 'No input'}</option>
+      </select>
+      {arm.reason ? <p className="muted small" data-testid="mixer-arm-reason">{arm.reason}</p> : null}
+    </div>
+  )
+}
+
+function StripSummaryRows({ track, inputLabel, outLabel, panText }: { track: MixTrack; inputLabel: string | null | undefined; outLabel: string; panText: string }): React.JSX.Element {
+  const summary = stripSummary(track)
+  return (
+    <>
+      <dl className="mx-rows" data-testid="mixer-rows" aria-label={`${track.name} summary`}>
+        {([['Input', inputLabel ?? '–'], ['Effects', summary.effects], ['EQ', summary.eq], ['Dyn', summary.dyn], ['Sends', summary.sends], ['Pan', panText], ['Out', outLabel]] as const).map(([k, v]) => (
+          <div key={k} className="mx-row"><dt>{k}</dt><dd title={v}>{v}</dd></div>
+        ))}
+      </dl>
+      <p className="mx-io muted small" data-testid="mixer-io" title={`Input: ${inputLabel ?? (track.type === 'audio' ? 'none' : 'n/a')}. Output: ${outLabel}`}>
+        <span>In {inputLabel ?? '–'}</span> <span>Out {outLabel}</span>
+      </p>
+    </>
+  )
+}
+
+const additiveKey = (e: { ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }): boolean => e.ctrlKey || e.metaKey || e.shiftKey
+
+function StripName({ track, selected }: { track: MixTrack; selected: boolean }): React.JSX.Element {
   const [editing, setEditing] = useState(false)
   const nameDone = useRef(false)
   const commitName = (raw: string): void => {
@@ -222,59 +244,55 @@ function TrackStrip({ section, track, ordinal, db, selected, folded, pinIndex, n
     const name = raw.trim()
     if (name && name !== track.name) musicCommand({ op: 'renameTrack', id: track.id, name })
   }
-  const end = (): void => {
-    endPan()
-    endTrim()
-    onFaderEnd()
+  const startEdit = (): void => { nameDone.current = false; setEditing(true) }
+  if (editing) {
+    return (
+      <input
+        className="mx-name-edit"
+        data-testid="mixer-name-input"
+        autoFocus
+        defaultValue={track.name}
+        aria-label={`Name of ${track.name}`}
+        maxLength={60}
+        onBlur={(e) => commitName(e.currentTarget.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') commitName(e.currentTarget.value)
+          else if (e.key === 'Escape') { nameDone.current = true; setEditing(false) }
+        }}
+      />
+    )
   }
-  const outTo = track.output?.to ?? MASTER_OUTPUT
-  const outLabel = outTo === MASTER_OUTPUT ? 'Master' : (section.tracks.find((x) => x.id === outTo)?.name ?? outTo)
-  const summary = stripSummary(track)
-  const additive = (e: { ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }): boolean => e.ctrlKey || e.metaKey || e.shiftKey
   return (
-    <section className={`mx-strip${selected ? ' selected' : ''}${pinIndex >= 0 ? ' pinned' : ''}`} style={pinIndex >= 0 ? { left: pinIndex * (narrow ? 64 : 92) } : undefined} data-testid="mixer-strip" data-pinned={pinIndex >= 0} data-track-type={track.type} data-selected={selected} aria-label={`Channel ${track.name}`} onPointerUp={end} onKeyUp={end}>
-      {editing ? (
-        <input
-          className="mx-name-edit"
-          data-testid="mixer-name-input"
-          autoFocus
-          defaultValue={track.name}
-          aria-label={`Name of ${track.name}`}
-          maxLength={60}
-          onBlur={(e) => commitName(e.currentTarget.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') commitName(e.currentTarget.value)
-            else if (e.key === 'Escape') { nameDone.current = true; setEditing(false) }
-          }}
-        />
-      ) : (
-        <h4
-          className="mx-name"
-          style={track.color ? { borderTop: `4px solid ${track.color}` } : undefined}
-          title={`${track.name}: click to select (Ctrl/Cmd or Shift to add); double-click or F2 to rename`}
-          role="button"
-          tabIndex={0}
-          aria-pressed={selected}
-          aria-label={`Select ${track.name}`}
-          data-testid="mixer-select"
-          onClick={(e) => pickStrip(track.id, additive(e))}
-          onDoubleClick={() => { nameDone.current = false; setEditing(true) }}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault()
-              pickStrip(track.id, additive(e))
-            } else if (e.key === 'F2') {
-              e.preventDefault()
-              nameDone.current = false
-              setEditing(true)
-            }
-          }}
-        >
-          {trackIconGlyph(track.icon) ? <span aria-hidden="true">{trackIconGlyph(track.icon)} </span> : null}
-          {track.name}
-        </h4>
-      )}
-      <div className="mx-tools" role="group" aria-label={`${track.name} strip tools`}>
+    <h4
+      className="mx-name"
+      style={track.color ? { borderTop: `4px solid ${track.color}` } : undefined}
+      title={`${track.name}: click to select (Ctrl/Cmd or Shift to add); double-click or F2 to rename`}
+      role="button"
+      tabIndex={0}
+      aria-pressed={selected}
+      aria-label={`Select ${track.name}`}
+      data-testid="mixer-select"
+      onClick={(e) => pickStrip(track.id, additiveKey(e))}
+      onDoubleClick={startEdit}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault()
+          pickStrip(track.id, additiveKey(e))
+        } else if (e.key === 'F2') {
+          e.preventDefault()
+          startEdit()
+        }
+      }}
+    >
+      {trackIconGlyph(track.icon) ? <span aria-hidden="true">{trackIconGlyph(track.icon)} </span> : null}
+      {track.name}
+    </h4>
+  )
+}
+
+function StripTools({ track, folded, pinIndex, setWhy }: { track: MixTrack; folded: boolean; pinIndex: number; setWhy: (w: string | null) => void }): React.JSX.Element {
+  return (
+    <div className="mx-tools" role="group" aria-label={`${track.name} strip tools`}>
       <button type="button" className="btn mx-fold" data-testid="mixer-fold" aria-expanded={!folded} aria-label={`${folded ? 'Show' : 'Hide'} details of ${track.name}`} title={folded ? 'Show style, routing and record input' : 'Fold style, routing and record input away'} onClick={() => toggleStripFolded(track.id)}>
         {folded ? '▸ Details' : '▾ Details'}
       </button>
@@ -310,7 +328,35 @@ function TrackStrip({ section, track, ordinal, db, selected, folded, pinIndex, n
       {TYPE_LABEL[track.type] ? <span className="mx-type">{TYPE_LABEL[track.type]}</span> : null}
       <button type="button" className="btn mx-hide" data-testid="mixer-hide" aria-label={`Hide ${track.name} strip`} title="Hide this strip (the track keeps playing)" onClick={() => toggleStripHidden(track.id)}>Hide</button>
       <button type="button" className={`btn mx-pin${pinIndex >= 0 ? ' on' : ''}`} data-testid="mixer-pin" aria-pressed={pinIndex >= 0} aria-label={`Pin ${track.name} strip`} title={pinIndex >= 0 ? 'Pinned: stays at the left edge while the strips scroll. Click to unpin.' : 'Pin this strip at the left edge while the strips scroll (not saved)'} onClick={() => toggleStripPinned(track.id)}>{pinIndex >= 0 ? 'Pinned' : 'Pin'}</button>
-      </div>
+    </div>
+  )
+}
+
+function TrackStrip({ section, track, ordinal, db, selected, folded, pinIndex, narrow, onFader, onFaderEnd }: { section: MusicSection; track: MusicSection['tracks'][number]; ordinal: number; db: number; selected: boolean; folded: boolean; pinIndex: number; narrow: boolean; onFader: (db: number, alt: boolean) => void; onFaderEnd: () => void }): React.JSX.Element {
+  const rec = useRecStrips()
+  const faderTop = useFaderTop()
+  const arm = track.type === 'audio' ? stripArm(ordinal, rec.available ? { available: true, deviceInputs: rec.status?.deviceInputs ?? 0, tracks: rec.status?.tracks ?? [] } : null) : null
+  // MX-1b2: a refused edit (a locked strip) shows its reason on the strip; the model is the authority, this only displays it.
+  const [why, setWhy] = useState<string | null>(null)
+  const lockedNote = `${track.name} is locked. Unlock the strip to change it.`
+  const [pan, setPan, endPan] = useGesture(track.pan, (v) => setWhy(musicCommand({ op: 'setTrack', id: track.id, pan: Math.max(-1, Math.min(1, v)) })))
+  const [trim, setTrim, endTrim] = useGesture(track.inputTrimDb ?? 0, (v) => setWhy(musicCommand({ op: 'setTrack', id: track.id, inputTrimDb: v })))
+  const faderMove = (v: number, alt: boolean): void => {
+    if (track.locked) { setWhy(lockedNote); return }
+    setWhy(null)
+    onFader(v, alt)
+  }
+  const end = (): void => {
+    endPan()
+    endTrim()
+    onFaderEnd()
+  }
+  const outTo = track.output?.to ?? MASTER_OUTPUT
+  const outLabel = outTo === MASTER_OUTPUT ? 'Master' : (section.tracks.find((x) => x.id === outTo)?.name ?? outTo)
+  return (
+    <section className={`mx-strip${selected ? ' selected' : ''}${pinIndex >= 0 ? ' pinned' : ''}`} style={pinIndex >= 0 ? { left: pinIndex * (narrow ? 64 : 92) } : undefined} data-testid="mixer-strip" data-pinned={pinIndex >= 0} data-track-type={track.type} data-selected={selected} aria-label={`Channel ${track.name}`} onPointerUp={end} onKeyUp={end}>
+      <StripName track={track} selected={selected} />
+      <StripTools track={track} folded={folded} pinIndex={pinIndex} setWhy={setWhy} />
       {track.type === 'audio' ? (
         <div className="mx-trim" data-testid="mixer-trim">
           <span className="mx-trim-label">Trim {trim > 0 ? '+' : ''}{trim.toFixed(1)} dB</span>
@@ -342,26 +388,9 @@ function TrackStrip({ section, track, ordinal, db, selected, folded, pinIndex, n
         </Button>
       </div>
       {why ? <p className="mx-lock-why small" role="status" data-testid="mixer-lock-why">{why}</p> : null}
-      {arm && !folded ? (
-        <div className="mx-rec" data-testid="mixer-rec" role="group" aria-label={`${track.name} recording`}>
-          <Button className="mu-toggle t-arm" selected={!!arm.armed} tone="danger" data-testid="mixer-arm" aria-label={`Record arm ${track.name}`} title={track.locked ? `${track.name} is locked. Unlock the strip to arm it.` : arm.enabled ? 'Record arm' : (arm.reason ?? 'Cannot arm')} disabled={!arm.enabled || track.locked === true} onClick={() => void window.api.audio.rec.track(ordinal, { armed: !arm.armed })}>
-            R
-          </Button>
-          <select data-testid="mixer-input" disabled aria-label={`Input of ${track.name}`} title={arm.reason ?? 'Inputs follow the audio track order'} value="cur">
-            <option value="cur">{arm.inputLabel ?? 'No input'}</option>
-          </select>
-          {arm.reason ? <p className="muted small" data-testid="mixer-arm-reason">{arm.reason}</p> : null}
-        </div>
-      ) : null}
+      {arm && !folded ? <StripRecord track={track} ordinal={ordinal} arm={arm} /> : null}
       {folded ? null : <RoutingControls section={section} track={track} />}
-      <dl className="mx-rows" data-testid="mixer-rows" aria-label={`${track.name} summary`}>
-        {([['Input', arm?.inputLabel ?? '–'], ['Effects', summary.effects], ['EQ', summary.eq], ['Dyn', summary.dyn], ['Sends', summary.sends], ['Pan', panLabel(pan)], ['Out', outLabel]] as const).map(([k, v]) => (
-          <div key={k} className="mx-row"><dt>{k}</dt><dd title={v}>{v}</dd></div>
-        ))}
-      </dl>
-      <p className="mx-io muted small" data-testid="mixer-io" title={`Input: ${arm?.inputLabel ?? (track.type === 'audio' ? 'none' : 'n/a')}. Output: ${outLabel}`}>
-        <span>In {arm?.inputLabel ?? '–'}</span> <span>Out {outLabel}</span>
-      </p>
+      <StripSummaryRows track={track} inputLabel={arm?.inputLabel} outLabel={outLabel} panText={panLabel(pan)} />
       <div className="mx-band" data-testid="mixer-band" style={track.color ? { background: track.color } : undefined} aria-hidden="true">{ordinal}</div>
     </section>
   )

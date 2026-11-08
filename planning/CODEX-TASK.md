@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-07 by claude)
-Last commit: (cp0 commit pending) UX: Music Studio fidelity screenshot
-Done: cp0 (planning/reports/fidelity/music.png)
-Next action: cp1 split TrackStrip in Mixer.tsx, then cp2-5.
+Last commit: f0ed8b90 UX: Music Studio fidelity screenshot (cp1 commit follows)
+Done: cp0 (planning/reports/fidelity/music.png), cp1 (TrackStrip split: StripName/StripTools/StripRecord/StripSummaryRows; health:check no TrackStrip line; musicMixer+mixerIdentity+uiReachability 18/18)
+Next action: cp2 arrangement record-arm + automation lane (data-backed only), then cp3-5.
 Failing: none known
 Files in progress (uncommitted): none
 
