@@ -122,7 +122,7 @@ interface Props {
 
 const NO_ROWS: number[] = []
 const SCENE_H = 18
-const MUSIC_H = 22
+const MUSIC_H = 28
 /** Text band (spec §19): row height, rows shown before it scrolls, bar colour. */
 const TEXT_H = 16
 const TEXT_ROWS = 5

@@ -20,7 +20,7 @@ import {
 
 test('fillRowHeight: 16 panels in a tall window grow past the density maximum', () => {
   assert.equal(rowHeight(16, 650, 'normal'), 24)
-  assert.equal(fillRowHeight(16, 650, 'normal'), 40)
+  assert.equal(fillRowHeight(16, 650, 'normal'), 34)
   assert.equal(fillRowHeight(16, 500, 'normal'), 31)
   assert.equal(fillRowHeight(1, 650, 'normal'), FILL_MAX.normal)
 })

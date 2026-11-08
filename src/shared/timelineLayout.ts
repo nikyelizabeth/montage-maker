@@ -38,7 +38,7 @@ export function rowHeight(count: number, availableH: number, density: RowDensity
  * Largest row height (px) when the stack is shorter than the window: rows grow into the free space instead of
  * leaving a blank area, up to this per-density limit (`rowHeight` keeps the tighter `DENSITY_LIMITS.max`).
  */
-export const FILL_MAX: Record<RowDensity, number> = { compact: 24, normal: 40, large: 64 }
+export const FILL_MAX: Record<RowDensity, number> = { compact: 24, normal: 34, large: 64 }
 
 /** Like `rowHeight` but rows may grow to `FILL_MAX` to use free vertical space; never below `rowHeight`. */
 export function fillRowHeight(count: number, availableH: number, density: RowDensity = 'normal'): number {
