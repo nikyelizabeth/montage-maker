@@ -6,6 +6,9 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 
 // Without MM_SHOT_SIZE the check first re-runs itself at 2560x1440 and 3440x1440 (shots in planning/app/shots/onboarding-<size>/).
+// MM_SHOT_SCALE=1.5 (CP2 of UX-onboarding-6-steps-c): one run at 1366x768 with the window zoomed to 150% (shots in onboarding-1366x768-150/).
+const scale = Number(process.env.MM_SHOT_SCALE ?? 1)
+if (scale !== 1 && !process.env.MM_SHOT_SIZE) process.env.MM_SHOT_SIZE = '1366x768'
 if (!process.env.MM_SHOT_SIZE) {
   for (const size of ['2560x1440', '3440x1440']) {
     console.log('--- size', size)
@@ -14,7 +17,7 @@ if (!process.env.MM_SHOT_SIZE) {
   }
 }
 const repo = process.cwd()
-const dir = process.env.MM_SHOT_SIZE ? path.join(repo, 'planning', 'app', 'shots', 'onboarding-' + process.env.MM_SHOT_SIZE) : path.join(repo, 'planning', 'app', 'shots')
+const dir = process.env.MM_SHOT_SIZE ? path.join(repo, 'planning', 'app', 'shots', 'onboarding-' + process.env.MM_SHOT_SIZE + (scale !== 1 ? '-' + Math.round(scale * 100) : '')) : path.join(repo, 'planning', 'app', 'shots')
 mkdirSync(dir, { recursive: true })
 const wait = (ms) => new Promise((r) => setTimeout(r, ms))
 const log = (name, pass, detail) => console.log(pass ? 'PASS' : 'FAIL', name, detail === undefined ? '' : JSON.stringify(detail))
@@ -63,7 +66,12 @@ try {
   child = spawn(path.join(repo, 'node_modules', 'electron', 'dist', 'electron.exe'), ['.', `--remote-debugging-port=${port}`, '--remote-debugging-address=127.0.0.1'], { cwd: repo, env, stdio: 'ignore' })
   for (let i = 0; i < 60; i++) { try { if ((await ev('return typeof window.api?.getSettings')) === 'function') break } catch { /* not up */ } await wait(1000) }
   await wait(1500)
-  const labels = await ev(`return [...document.querySelectorAll('.onb-dots li')].map((l) => l.textContent.trim())`)
+  if (scale !== 1) {
+    await ev(`window.api.setZoom(${scale}); await new Promise((r) => setTimeout(r, 800)); return 1`)
+    const w = await ev('return window.innerWidth')
+    log('window zoomed (CSS viewport shrinks by the scale)', w < 1366 / scale + 40 && w > 1366 / scale - 40, { innerWidth: w, scale })
+  }
+  const labels =await ev(`return [...document.querySelectorAll('.onb-dots li')].map((l) => l.textContent.trim())`)
   log('6 steps listed', labels.length === 6, labels)
   for (let i = 0; i < labels.length; i++) {
     const cur = await active()
