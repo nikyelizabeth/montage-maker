@@ -31,6 +31,14 @@ try {
   const f2 = path.join(dir, 'player-app-panels.png')
   await app.shot(f2)
   log('shot player-app-panels.png', existsSync(f2))
+  // Light and High-contrast variants (panels open), overflow check each.
+  for (const [name, theme, hc] of [['light', 'light', false], ['hc', 'dark', true]]) {
+    await app.ev(`const d = document.documentElement.dataset; d.theme = ${JSON.stringify(theme)}; d.skin = ${JSON.stringify(theme)}; if (${hc}) d.contrast = 'high'; else delete d.contrast; await new Promise((r) => setTimeout(r, 900)); return true`)
+    log('metrics-' + name, true, await app.ev(`return { theme: document.documentElement.dataset.theme, contrast: document.documentElement.dataset.contrast ?? null, player: !!document.querySelector('.player'), bg: getComputedStyle(document.body).backgroundColor, sw: document.documentElement.scrollWidth, w: innerWidth }`))
+    const fx = path.join(dir, `player-app-${name}.png`)
+    await app.shot(fx)
+    log('shot ' + name, existsSync(fx))
+  }
 } catch (e) { console.log('FAIL', String(e?.stack ?? e)) }
 await app.stop()
 process.exit(0)

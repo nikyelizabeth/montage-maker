@@ -16,5 +16,10 @@ Result: partial
 - Documents (cp1): BLOCKED, no Documents studio exists in src/renderer.
 - Browser Downloads / Captures tabs and Save to Library: MISSING, backing feature not built (src/main/browser.ts has no downloads list or captures store).
 - Chapter-coloured waveform scrubber, waveform A-B range: backing feature not built.
-- Side-by-side PNG against PlayerV5 / BrowserV3 and fidelity checklist sign-off (FIDELITY-GATE.md); Light/HC/scale shots; full `npm test`.
+- Side-by-side PNG against PlayerV5 / BrowserV3 and fidelity checklist sign-off (FIDELITY-GATE.md); scale (125/150/200%), 1366x768 / 2560x1440 / 3440x1440 shots.
+
+## Evidence added 2026-11-08 (later session)
+- Light and High-contrast Player shots (panels open): `planning/reports/fidelity/player-app-light.png`, `player-app-hc.png`, from `planning/app/checks/ux-player-fidelity-shot.mjs` (sets data-theme/data-skin/data-contrast directly; `window.api.appearance.apply` does not change the DOM). Output: PASS metrics-light {"theme":"light","bg":"rgb(244, 245, 248)","sw":1440,"w":1440}; PASS metrics-hc {"theme":"dark","contrast":"high","bg":"rgb(0, 0, 0)","sw":1440,"w":1440}. Light shot reviewed: readable, queue row highlight and thumbnails fine, no overflow.
+- `npm run build` ok. Full `npm test`: tests 2869, pass 2868, fail 0, skipped 1.
+- Result stays partial: the full-studio Player layout, Browser downloads/captures, Documents and the manager side-by-side sign-off remain.
 - No queue follow-up files written (see CODEX-TASK STATE: task text may contain a Manager stop; remainder is listed here).
