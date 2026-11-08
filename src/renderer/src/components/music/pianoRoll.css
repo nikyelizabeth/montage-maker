@@ -1,6 +1,11 @@
 .piano-roll { min-inline-size: 0; padding: 8px; border-block-start: 1px solid var(--border); }
 .piano-roll .arr-toolbar { flex-wrap: wrap; }
 .piano-roll h3 { margin: 0; }
+.piano-more { position: relative; }
+.piano-more > summary { list-style: none; cursor: pointer; }
+.piano-more > summary::-webkit-details-marker { display: none; }
+.piano-more[open] > .piano-more-body { position: absolute; inset-inline-start: 0; inset-block-start: 100%; z-index: 20; display: flex; flex-wrap: wrap; gap: 6px; inline-size: min(560px, 90vw); max-block-size: 60vh; overflow: auto; padding: 8px; background: var(--surface-mixer, var(--surface)); border: 1px solid var(--border); border-radius: 6px; }
+.piano-more:not([open]) > .piano-more-body { display: none; }
 .piano-ruler { position: relative; overflow: hidden; block-size: 20px; color: var(--muted); font-size: var(--font-xs); }
 .piano-ruler span { position: absolute; white-space: nowrap; }
 .piano-scroll { overflow: auto; block-size: 260px; border: 1px solid var(--border); background: var(--bg); }

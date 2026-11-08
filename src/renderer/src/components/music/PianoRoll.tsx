@@ -144,15 +144,21 @@ export function PianoRoll({ section, onContext }: { section: MusicSection; onCon
   return <section className="piano-roll" data-testid="piano-roll" aria-label="Piano roll" onKeyDown={keyDown}>
     <div className="arr-toolbar">
       <h3 className="music-section-title">Piano roll</h3><Button onClick={create} data-testid="midi-new-clip">New MIDI clip</Button>
-      {section.tracks.filter(t => t.type === 'midi' && !clips.some(c => c.trackId === t.id)).map(t => <Button key={t.id} data-testid="midi-remove-empty-track" onClick={() => { const error = musicCommand({op:'removeEmptyMidiTrack',id:t.id}); if(error)setProblem(error) }}>Remove empty MIDI track: {t.name}</Button>)}
-      {clip && (() => { const t = section.tracks.find(x => x.id === clip.trackId); return t ? <><InstrumentPicker key={t.id} track={t} onError={setProblem} /><InstrumentFreeze key={`f${t.id}`} track={t} onError={setProblem} /><SamplerEditor key={`s${t.id}`} track={t} section={section} onError={setProblem} /></> : null })()}
       {clip && <><label>Clip<select value={clip.id} data-testid="midi-clip-select" onChange={e => { cancelDrag(); setClipId(e.target.value); setPage(0); setSelectedMidi(e.target.value, []) }}>{clips.map((c, i) => <option key={c.id} value={c.id}>{section.tracks.find(t => t.id === c.trackId)?.name ?? 'MIDI'} · clip {i + 1}</option>)}</select></label>
-        <NoteTransformPanel clip={clip} ids={ids} serial={documentSerial} onPreview={setPreview} onError={setProblem} />
-        <ScalePadPanel clip={clip} ids={ids} serial={documentSerial} lock={lock} onLock={setLock} onError={setProblem} />
         <Button onClick={() => add()} data-testid="midi-add-note">Add note</Button>
         <Button onClick={() => { commit({ type: 'delete', ids }); choose([]) }} disabled={!ids.length} data-testid="midi-delete-notes">Delete notes</Button>
-        <Button onClick={() => { const error = musicCommand({ op: 'midi', command: { op: 'removeClip', id: clip.id } }); if (error) setProblem(error); else { setClipId(''); setSelectedTrack(null) } }} data-testid="midi-delete-clip">Delete MIDI clip</Button>
         <label>Zoom <select value={zoom} onChange={e => setZoom(Number(e.target.value))}><option value={8}>60 px/beat</option><option value={4}>120 px/beat</option><option value={2}>240 px/beat</option></select></label></>}
+      <details className="piano-more" data-testid="piano-more">
+        <summary className="btn" aria-label="More piano roll tools" title="Instrument, freeze, sampler, transform, scale and clip tools">More ▾</summary>
+        <div className="piano-more-body" role="group" aria-label="More piano roll tools">
+          {section.tracks.filter(t => t.type === 'midi' && !clips.some(c => c.trackId === t.id)).map(t => <Button key={t.id} data-testid="midi-remove-empty-track" onClick={() => { const error = musicCommand({op:'removeEmptyMidiTrack',id:t.id}); if(error)setProblem(error) }}>Remove empty MIDI track: {t.name}</Button>)}
+          {clip && (() => { const t = section.tracks.find(x => x.id === clip.trackId); return t ? <><InstrumentPicker key={t.id} track={t} onError={setProblem} /><InstrumentFreeze key={`f${t.id}`} track={t} onError={setProblem} /><SamplerEditor key={`s${t.id}`} track={t} section={section} onError={setProblem} /></> : null })()}
+          {clip && <>
+            <NoteTransformPanel clip={clip} ids={ids} serial={documentSerial} onPreview={setPreview} onError={setProblem} />
+            <ScalePadPanel clip={clip} ids={ids} serial={documentSerial} lock={lock} onLock={setLock} onError={setProblem} />
+            <Button onClick={() => { const error = musicCommand({ op: 'midi', command: { op: 'removeClip', id: clip.id } }); if (error) setProblem(error); else { setClipId(''); setSelectedTrack(null) } }} data-testid="midi-delete-clip">Delete MIDI clip</Button></>}
+        </div>
+      </details>
     </div>
     <p className="muted small">Notes play through the built-in instrument (Play and Mix as WAV); there is no MIDI recording or output here. Double-click a row to add; drag a note to move or its right edge to resize. Grid: 120 ticks (¼ beat).</p>
     {problem && <p role="alert" data-testid="midi-edit-error">{problem}</p>}
