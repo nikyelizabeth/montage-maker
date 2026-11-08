@@ -1,7 +1,8 @@
 ﻿## STATE (updated 2026-11-07 by claude)
 Last commit: f0ed8b90 UX: Music Studio fidelity screenshot (cp1 commit follows)
 Done: cp0 (planning/reports/fidelity/music.png), cp1 (TrackStrip split: StripName/StripTools/StripRecord/StripSummaryRows; health:check no TrackStrip line; musicMixer+mixerIdentity+uiReachability 18/18)
-Next action: cp2 arrangement record-arm + automation lane (data-backed only), then cp3-5.
+cp2 done: record-arm R button in arrangement header (arr-arm, from stripArm/useRecStrips); automation lane MISSING (model.automation curves have no per-track lane renderer/editor; follow-up 3444c9e).
+Next action: cp3 multi-scale screenshots, cp4 help page, cp5 full npm test + build (see follow-up 3444c9e).
 Failing: none known
 Files in progress (uncommitted): none
 

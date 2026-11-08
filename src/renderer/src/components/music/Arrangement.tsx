@@ -7,6 +7,8 @@ import {
   barBeatLabel, clampPps, clipInRange, contentWidthPx, DEFAULT_PPS, dragClip, dragModeAt, EDGE_PX, pxToSample, rulerMarks, sampleToPx, selectClip, visibleRange, zoomAround,
   type ClipGeom, type DragMode
 } from '../../../../shared/music/arrangementView'
+import { stripArm } from '../../../../shared/music/recording'
+import { useRecStrips } from '../../store/recStrips'
 import { importAudioRefs, libraryAudioRefs } from '../../store/musicImport'
 import { droppedItems, endDrag } from '../../store/dragPayload'
 import { clipEditKeyAction, clipEnvelopeCommand, musicCommand, runClipEdit } from '../../store/musicEdits'
@@ -97,7 +99,25 @@ function ArrangementOverview({ section, sr, pps, scrollPx, viewW, endSample, onS
   )
 }
 
+type ArrArm = NonNullable<ReturnType<typeof stripArm>>
+
+/** Record-arm state of an audio track from the live recorder status (null when the recorder is unavailable or the track is not audio). */
+function arrangementArm(rec: ReturnType<typeof useRecStrips>, section: MusicSection, ti: number): ArrArm | null {
+  if (section.tracks[ti]?.type !== 'audio') return null
+  const ordinal = section.tracks.slice(0, ti).filter((x) => x.type === 'audio').length
+  return stripArm(ordinal, rec.available ? { available: true, deviceInputs: rec.status?.deviceInputs ?? 0, tracks: rec.status?.tracks ?? [] } : null)
+}
+
+function ArmButton({ name, locked, arm, ordinal }: { name: string; locked: boolean; arm: ArrArm; ordinal: number }): React.JSX.Element {
+  return (
+    <button type="button" className={`arr-arm${arm.armed ? ' on' : ''}`} data-testid="arr-arm" aria-pressed={!!arm.armed} aria-label={`Record arm ${name}`} title={locked ? `${name} is locked. Unlock the strip to arm it.` : arm.enabled ? 'Record arm' : (arm.reason ?? 'Cannot arm')} disabled={!arm.enabled || locked} onClick={() => void window.api.audio.rec.track(ordinal, { armed: !arm.armed })}>
+      R
+    </button>
+  )
+}
+
 export function Arrangement({ section }: { section: MusicSection }): React.JSX.Element {
+  const rec = useRecStrips()
   const sr = section.sampleRate
   const filePath = projectStore.useProjectState().filePath
   const heights = useTrackHeights(filePath)
@@ -440,7 +460,8 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
                   </button>
                   <button type="button" data-testid="arr-solo" aria-pressed={t.solo} aria-label={`Solo ${t.name}`} title="Solo" onClick={() => musicCommand({ op: 'setTrack', id: t.id, solo: !t.solo })}>
                     S
-                  </button></>}
+                  </button>
+                  {arrangementArm(rec, section, ti) ? <ArmButton name={t.name} locked={t.locked === true} arm={arrangementArm(rec, section, ti)!} ordinal={section.tracks.slice(0, ti).filter((x) => x.type === 'audio').length} /> : null}</>}
                   <span className="arr-track-db" data-testid="arr-track-db" title={`${t.name} fader`}>{t.gainDb > 0 ? '+' : ''}{t.gainDb.toFixed(1)} dB</span>
                   <button type="button" data-testid="arr-track-height" aria-label={`Height of ${t.name}: ${laneHs[ti]} pixels. Click for the next size`} title="Track height (compact / normal / expanded)" onClick={() => editHeights(setTrackPreset(heights, t.id, nextPreset(laneHs[ti])))}>
                     ↕
