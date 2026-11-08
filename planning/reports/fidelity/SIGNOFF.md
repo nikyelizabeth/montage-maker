@@ -40,3 +40,6 @@ Format: <date time PT> | <screen> | <board> | PASS / FAIL | notes
 2026-11-08 03:17 | Shell on tool pages | VideoEditorV3 shell | FAIL | Library/Convert/Split/Jobs/Browser + Video Quick still show the old 2-row shell -> 3444f0
 2026-11-08 03:17 | Browser | BrowserV3.png | pending | only Private Browsing badge so far; no side-by-side -> 3444f1
 2026-11-08 03:17 | Documents | DocumentsV3.png | MISSING | no Documents studio exists in the app (studio planned 1.6.12, ADDENDUM-STUDIO-CONSISTENCY SU-4); Home hides the Document card until built
+2026-11-08 03:27 | Shell on tool pages | VideoEditorV3 shell | near | Library/Convert/Split/Jobs/Browser/Video Quick now use the studio bar with a page picker; menu row duplicates the studio pills + title -> 3444f0a
+2026-11-08 03:27 | Browser | BrowserV3.png | FAIL | agent reported a match, but: single tab chip (no tab strip), long text-button row instead of icons + Save to Library, no side panel (Downloads/Captures/Bookmarks), blank external page in shot -> 3444f1a
+2026-11-08 03:27 | Home — jobs | HomeV2 | PASS (item) | Jobs card shows name, percent, progress bar

@@ -7734,6 +7734,16 @@ html[data-chrome='integrated'] .view-head :is(button, input, select, a) {
 
 /* ---- Media player (MP-1): docked panel and detached window; theme tokens only ---- */
 .player-dock { position: fixed; right: 16px; bottom: 16px; z-index: 90; width: 560px; height: 380px; min-width: 360px; min-height: 260px; max-width: calc(100vw - 32px); max-height: calc(100vh - 80px); resize: both; overflow: hidden; display: flex; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); box-shadow: 0 8px 30px rgba(0, 0, 0, 0.45); } /* design-check-allow: legacy literal with no token yet */
+/* UX-player-full-studio-layout: docked player fills the workspace like PlayerV3: viewer left, playlist right, transport below */
+.player-dock:not(.player-launcher) { --player-top: 72px; inset: var(--player-top) 0 0 0; width: auto; height: auto; min-width: 0; min-height: 0; max-width: none; max-height: none; resize: none; border-radius: 0; border-width: 1px 0 0; box-shadow: none; }
+.player { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+.player:has(> .player-queue) { grid-template-columns: minmax(0, 1fr) 320px; }
+.player > * { grid-column: 1; min-width: 0; }
+.player > .player-head { grid-column: 1 / -1; grid-row: 1; }
+.player > .player-main { grid-row: 2; min-height: 0; }
+.player > .player-queue { grid-column: 2; grid-row: 2 / span 4; max-height: none; min-height: 0; border-top: 0; border-left: 1px solid var(--border); }
+.player > .player-queue ol { flex: 1; min-height: 0; }
+.player-queue li .q-thumb { width: 72px; height: 40px; }
 .player-launcher { height: auto; min-height: 0; width: 420px; resize: none; }
 .player-launch-body { padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; max-height: 320px; overflow: auto; }
 .player-launch-body h3 { margin: 8px 0 0; font-size: var(--font-md); }
@@ -7741,7 +7751,7 @@ html[data-chrome='integrated'] .view-head :is(button, input, select, a) {
 .player-recents { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .player-recents button { width: 100%; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .player-window { position: fixed; inset: 0; display: flex; }
-.player { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--panel); color: var(--text); }
+.player { flex: 1; min-width: 0; min-height: 0; background: var(--panel); color: var(--text); }
 .player-head { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--border); }
 .player-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .player-main { flex: 1; min-height: 0; display: flex; }

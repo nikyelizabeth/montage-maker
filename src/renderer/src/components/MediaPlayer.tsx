@@ -151,7 +151,7 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
   // Queue (MP-3): session-only, nothing is saved.
   const [repeatAll, setRepeatAll] = useState(false)
   const [shuffle, setShuffle] = useState(false)
-  const [showQueue, setShowQueue] = useState(false)
+  const [showQueue, setShowQueue] = useState(items.length > 1) // PlayerV3: the playlist is open when there is more than one item
   const [slide, setSlide] = useState<number | null>(null) // seconds a picture stays; off until chosen
   const [cycle, setCycle] = useState(0) // bumped when the same picture starts again
   const [overRow, setOverRow] = useState<number | null>(null)
