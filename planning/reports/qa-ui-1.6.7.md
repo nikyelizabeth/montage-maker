@@ -1,29 +1,14 @@
 # qa:ui report 1.6.7
 
 Date: 2026-11-08
-Result: FAIL (release blocked)
-Checks: 730 | pass 710 | fail 15 | untested 5 | blocking 1
+Result: PASS (no critical/high failure)
+Checks: 730 | pass 725 | fail 0 | untested 5 | blocking 0
 Mode: full (pr matrix)
 
 ## Failures and untested
 
 | Severity | Status | Stage | Check | Detail |
 |---|---|---|---|---|
-| high | fail | visual | profile-light-1366x768@100 | 2.62% of pixels differ (limit 2%) (region x463-1075 y117-761) |
-| medium | fail | visual | settings-mirage-1366x768@100 | 0.20% of pixels differ (limit 0.2%) (region x307-1075 y33-761) |
-| medium | fail | visual | profile-mirage-1366x768@100 | 1.21% of pixels differ (limit 0.2%) (region x463-1075 y117-761) |
-| medium | fail | visual | settings-light-1366x768@100 | 0.20% of pixels differ (limit 0.2%) (region x307-1075 y33-761) |
-| medium | fail | visual | settings-hc-1366x768@100 | 0.30% of pixels differ (limit 0.2%) (region x72-1252 y33-762) |
-| medium | fail | visual | profile-hc-1366x768@100 | 1.29% of pixels differ (limit 0.2%) (region x463-1252 y117-762) |
-| medium | fail | visual | profile-mirage-1920x1080@100 | 0.61% of pixels differ (limit 0.2%) (region x740-1629 y117-1073) |
-| medium | fail | visual | profile-light-1920x1080@100 | 1.33% of pixels differ (limit 0.2%) (region x740-1629 y117-1073) |
-| medium | fail | visual | profile-hc-1920x1080@100 | 0.65% of pixels differ (limit 0.2%) (region x740-1821 y117-1074) |
-| medium | fail | visual | profile-mirage-1920x1080@150 | 1.19% of pixels differ (limit 0.2%) (region x1291-2352 y174-1382) |
-| medium | fail | visual | player-mirage-1920x1080@150 | 1.00% of pixels differ (limit 0.2%) (region x2108-2587 y174-1383) |
-| medium | fail | visual | convert-light-1920x1080@150 | 1.77% of pixels differ (limit 0.2%) (region x2227-2750 y842-1383) |
-| medium | fail | visual | profile-light-1920x1080@150 | 1.66% of pixels differ (limit 0.2%) (region x1289-2352 y174-1382) |
-| medium | fail | visual | convert-hc-1920x1080@150 | 1.25% of pixels differ (limit 0.2%) (region x2249-2744 y845-1383) |
-| medium | fail | visual | profile-hc-1920x1080@150 | 1.15% of pixels differ (limit 0.2%) (region x1289-2352 y174-1383) |
 | medium | untested | harness | login (untested: not present in this build) | no command, window or feature flag exists for it yet |
 | medium | untested | harness | live (untested: not present in this build) | no command, window or feature flag exists for it yet |
 | medium | untested | harness | capture (untested: not present in this build) | no command, window or feature flag exists for it yet |
@@ -88,12 +73,12 @@ Mode: full (pr matrix)
 | layout | fixed elements inside viewport dialog-command-search-mirage-1366x768@100 | pass |
 | layout | no clipped toolbar items dialog-command-search-mirage-1366x768@100 | pass |
 | keyboard | controls named + focus ring dialog-command-search-mirage-1366x768@100 | pass |
-| visual | settings-mirage-1366x768@100 | fail |
+| visual | settings-mirage-1366x768@100 | pass |
 | a11y | axe settings-mirage-1366x768@100 | pass |
 | layout | fixed elements inside viewport settings-mirage-1366x768@100 | pass |
 | layout | no clipped toolbar items settings-mirage-1366x768@100 | pass |
 | keyboard | controls named + focus ring settings-mirage-1366x768@100 | pass |
-| visual | profile-mirage-1366x768@100 | fail |
+| visual | profile-mirage-1366x768@100 | pass |
 | a11y | axe profile-mirage-1366x768@100 | pass |
 | layout | fixed elements inside viewport profile-mirage-1366x768@100 | pass |
 | layout | no clipped toolbar items profile-mirage-1366x768@100 | pass |
@@ -153,12 +138,12 @@ Mode: full (pr matrix)
 | layout | fixed elements inside viewport dialog-command-search-light-1366x768@100 | pass |
 | layout | no clipped toolbar items dialog-command-search-light-1366x768@100 | pass |
 | keyboard | controls named + focus ring dialog-command-search-light-1366x768@100 | pass |
-| visual | settings-light-1366x768@100 | fail |
+| visual | settings-light-1366x768@100 | pass |
 | a11y | axe settings-light-1366x768@100 | pass |
 | layout | fixed elements inside viewport settings-light-1366x768@100 | pass |
 | layout | no clipped toolbar items settings-light-1366x768@100 | pass |
 | keyboard | controls named + focus ring settings-light-1366x768@100 | pass |
-| visual | profile-light-1366x768@100 | fail |
+| visual | profile-light-1366x768@100 | pass |
 | a11y | axe profile-light-1366x768@100 | pass |
 | layout | fixed elements inside viewport profile-light-1366x768@100 | pass |
 | layout | no clipped toolbar items profile-light-1366x768@100 | pass |
@@ -218,12 +203,12 @@ Mode: full (pr matrix)
 | layout | fixed elements inside viewport dialog-command-search-hc-1366x768@100 | pass |
 | layout | no clipped toolbar items dialog-command-search-hc-1366x768@100 | pass |
 | keyboard | controls named + focus ring dialog-command-search-hc-1366x768@100 | pass |
-| visual | settings-hc-1366x768@100 | fail |
+| visual | settings-hc-1366x768@100 | pass |
 | a11y | axe settings-hc-1366x768@100 | pass |
 | layout | fixed elements inside viewport settings-hc-1366x768@100 | pass |
 | layout | no clipped toolbar items settings-hc-1366x768@100 | pass |
 | keyboard | controls named + focus ring settings-hc-1366x768@100 | pass |
-| visual | profile-hc-1366x768@100 | fail |
+| visual | profile-hc-1366x768@100 | pass |
 | a11y | axe profile-hc-1366x768@100 | pass |
 | layout | fixed elements inside viewport profile-hc-1366x768@100 | pass |
 | layout | no clipped toolbar items profile-hc-1366x768@100 | pass |
@@ -450,7 +435,7 @@ Mode: full (pr matrix)
 | layout | fixed elements inside viewport settings-mirage-1920x1080@100 | pass |
 | layout | no clipped toolbar items settings-mirage-1920x1080@100 | pass |
 | keyboard | controls named + focus ring settings-mirage-1920x1080@100 | pass |
-| visual | profile-mirage-1920x1080@100 | fail |
+| visual | profile-mirage-1920x1080@100 | pass |
 | a11y | axe profile-mirage-1920x1080@100 | pass |
 | layout | fixed elements inside viewport profile-mirage-1920x1080@100 | pass |
 | layout | no clipped toolbar items profile-mirage-1920x1080@100 | pass |
@@ -515,7 +500,7 @@ Mode: full (pr matrix)
 | layout | fixed elements inside viewport settings-light-1920x1080@100 | pass |
 | layout | no clipped toolbar items settings-light-1920x1080@100 | pass |
 | keyboard | controls named + focus ring settings-light-1920x1080@100 | pass |
-| visual | profile-light-1920x1080@100 | fail |
+| visual | profile-light-1920x1080@100 | pass |
 | a11y | axe profile-light-1920x1080@100 | pass |
 | layout | fixed elements inside viewport profile-light-1920x1080@100 | pass |
 | layout | no clipped toolbar items profile-light-1920x1080@100 | pass |
@@ -580,7 +565,7 @@ Mode: full (pr matrix)
 | layout | fixed elements inside viewport settings-hc-1920x1080@100 | pass |
 | layout | no clipped toolbar items settings-hc-1920x1080@100 | pass |
 | keyboard | controls named + focus ring settings-hc-1920x1080@100 | pass |
-| visual | profile-hc-1920x1080@100 | fail |
+| visual | profile-hc-1920x1080@100 | pass |
 | a11y | axe profile-hc-1920x1080@100 | pass |
 | layout | fixed elements inside viewport profile-hc-1920x1080@100 | pass |
 | layout | no clipped toolbar items profile-hc-1920x1080@100 | pass |
@@ -637,11 +622,11 @@ Mode: full (pr matrix)
 | layout | fixed elements inside viewport settings-mirage-1920x1080@150 | pass |
 | layout | no clipped toolbar items settings-mirage-1920x1080@150 | pass |
 | keyboard | controls named + focus ring settings-mirage-1920x1080@150 | pass |
-| visual | profile-mirage-1920x1080@150 | fail |
+| visual | profile-mirage-1920x1080@150 | pass |
 | layout | fixed elements inside viewport profile-mirage-1920x1080@150 | pass |
 | layout | no clipped toolbar items profile-mirage-1920x1080@150 | pass |
 | keyboard | controls named + focus ring profile-mirage-1920x1080@150 | pass |
-| visual | player-mirage-1920x1080@150 | fail |
+| visual | player-mirage-1920x1080@150 | pass |
 | layout | fixed elements inside viewport player-mirage-1920x1080@150 | pass |
 | layout | no clipped toolbar items player-mirage-1920x1080@150 | pass |
 | keyboard | controls named + focus ring player-mirage-1920x1080@150 | pass |
@@ -661,7 +646,7 @@ Mode: full (pr matrix)
 | layout | fixed elements inside viewport library-light-1920x1080@150 | pass |
 | layout | no clipped toolbar items library-light-1920x1080@150 | pass |
 | keyboard | controls named + focus ring library-light-1920x1080@150 | pass |
-| visual | convert-light-1920x1080@150 | fail |
+| visual | convert-light-1920x1080@150 | pass |
 | layout | fixed elements inside viewport convert-light-1920x1080@150 | pass |
 | layout | no clipped toolbar items convert-light-1920x1080@150 | pass |
 | keyboard | controls named + focus ring convert-light-1920x1080@150 | pass |
@@ -689,7 +674,7 @@ Mode: full (pr matrix)
 | layout | fixed elements inside viewport settings-light-1920x1080@150 | pass |
 | layout | no clipped toolbar items settings-light-1920x1080@150 | pass |
 | keyboard | controls named + focus ring settings-light-1920x1080@150 | pass |
-| visual | profile-light-1920x1080@150 | fail |
+| visual | profile-light-1920x1080@150 | pass |
 | layout | fixed elements inside viewport profile-light-1920x1080@150 | pass |
 | layout | no clipped toolbar items profile-light-1920x1080@150 | pass |
 | keyboard | controls named + focus ring profile-light-1920x1080@150 | pass |
@@ -713,7 +698,7 @@ Mode: full (pr matrix)
 | layout | fixed elements inside viewport library-hc-1920x1080@150 | pass |
 | layout | no clipped toolbar items library-hc-1920x1080@150 | pass |
 | keyboard | controls named + focus ring library-hc-1920x1080@150 | pass |
-| visual | convert-hc-1920x1080@150 | fail |
+| visual | convert-hc-1920x1080@150 | pass |
 | layout | fixed elements inside viewport convert-hc-1920x1080@150 | pass |
 | layout | no clipped toolbar items convert-hc-1920x1080@150 | pass |
 | keyboard | controls named + focus ring convert-hc-1920x1080@150 | pass |
@@ -741,7 +726,7 @@ Mode: full (pr matrix)
 | layout | fixed elements inside viewport settings-hc-1920x1080@150 | pass |
 | layout | no clipped toolbar items settings-hc-1920x1080@150 | pass |
 | keyboard | controls named + focus ring settings-hc-1920x1080@150 | pass |
-| visual | profile-hc-1920x1080@150 | fail |
+| visual | profile-hc-1920x1080@150 | pass |
 | layout | fixed elements inside viewport profile-hc-1920x1080@150 | pass |
 | layout | no clipped toolbar items profile-hc-1920x1080@150 | pass |
 | keyboard | controls named + focus ring profile-hc-1920x1080@150 | pass |
