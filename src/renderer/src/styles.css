@@ -778,7 +778,7 @@ h3:first-child {
 .arr-clip::before, .arr-clip::after { content: ''; position: absolute; top: 0; bottom: 0; width: 6px; cursor: ew-resize; z-index: 1; }
 .arr-clip::before { left: 0; }
 .arr-clip::after { right: 0; }
-.arr-clip.selected { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 24%, transparent); }
+.arr-clip.selected { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 24%, transparent); outline: 1.5px solid var(--text); outline-offset: 0; }
 .arr-clip.dragging { opacity: 0.8; cursor: grabbing; z-index: 2; }
 .arr-midi-clip { cursor: default; pointer-events: none; overflow: hidden; }
 .arr-midi-notes { position: absolute; left: 0; top: 14px; fill: var(--clip-tint, var(--accent-2)); filter: brightness(1.6); }

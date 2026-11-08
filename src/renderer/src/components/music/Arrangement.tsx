@@ -26,7 +26,7 @@ import * as projectStore from '../../store/project'
 import { getHeights, putHeights, useTrackHeights } from '../../store/trackHeights'
 import { RULER_H, TRACK_BAND_W, trackSlotVar } from '../../../../shared/timelineVisuals'
 import { OverviewStrip } from '../OverviewStrip'
-import { Popover, Playhead as PlayheadMark, usePlayheadScrub, LoopRange, HoverLine, TrimHandle, trimBubbleText, type PlayheadScrub } from '../../ui'
+import { Popover, Playhead as PlayheadMark, usePlayheadScrub, LoopRange, InOutFlag, MarkerPin, HoverLine, TrimHandle, trimBubbleText, type PlayheadScrub } from '../../ui'
 import { OPEN_LOWER_EVENT } from '../../store/lowerPanel'
 import { heightOf, isCompact, laneAtHeights, nextPreset, PRESETS, pruneHeights, setAllPreset, setTrackHeight, setTrackPreset, zoomHeights, type HeightPreset, type TrackHeights } from '../../../../shared/music/trackHeights'
 
@@ -510,7 +510,12 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
           {k.label && <span>{k.label}</span>}
         </div>
       ))}
-      {showLoop && <LoopRange testId="arr-loop" enabled={loop.enabled} left={sampleToPx(loop.start!, sr, pps)} width={sampleToPx(loop.end! - loop.start!, sr, pps)} />}
+      {(section.markers ?? []).map((mk, i) => (
+        <MarkerPin key={mk.id} testId="arr-marker-pin" left={sampleToPx(mk.sample, sr, pps)} color={`var(${trackSlotVar(i)})`} />
+      ))}
+      {showLoop && <LoopRange testId="arr-loop" enabled={loop.enabled} left={sampleToPx(loop.start!, sr, pps)} width={sampleToPx(loop.end! - loop.start!, sr, pps)} label={m ? `Loop ${barBeatLabel(loop.start!, m)}-${barBeatLabel(loop.end!, m)}` : 'Loop'} />}
+      {showLoop && <InOutFlag kind="in" testId="arr-flag-in" left={sampleToPx(loop.start!, sr, pps)} />}
+      {showLoop && <InOutFlag kind="out" testId="arr-flag-out" left={sampleToPx(loop.end!, sr, pps)} />}
       {inSlot && hoverPx !== null && <span className="arr-hover-time" data-testid="arr-hover-time" style={{ left: hoverPx + 6 }}>{mmss(pxToSample(hoverPx, sr, pps) / sr)}</span>}
     </div>
   )
@@ -559,7 +564,15 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
       >
         <div className="arr-plane" style={{ width: HEADER_W + width }}>
           {inSlot ? null : rulerRows}
-          <div className="arr-lanes" data-testid="arrangement-lanes">
+          <div
+            className="arr-lanes"
+            data-testid="arrangement-lanes"
+            onPointerMove={(e) => {
+              const x = e.clientX - e.currentTarget.getBoundingClientRect().left - HEADER_W
+              setHoverPx(x >= 0 ? x : null)
+            }}
+            onPointerLeave={() => setHoverPx(null)}
+          >
             {section.tracks.map((t, ti) => (
               <Fragment key={t.id}>
               <div className="arr-row music-lane" data-testid="music-lane" style={{ height: laneHs[ti] }} data-height={laneHs[ti]} data-compact={isCompact(laneHs[ti])}>
@@ -675,7 +688,7 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
             ))}
           </div>
           {/* the playhead spans the ruler and every lane; its position is the only thing that changes at 60 Hz */}
-          {hoverPx !== null && <div style={{ position: 'absolute', top: 0, bottom: 0, left: HEADER_W, right: 0, pointerEvents: 'none' }}><HoverLine testId="arr-hover" left={hoverPx} /></div>}
+          {hoverPx !== null && <div style={{ position: 'absolute', top: 0, bottom: 0, left: HEADER_W, right: 0, pointerEvents: 'none' }}><HoverLine testId="arr-hover" left={hoverPx} />{!inSlot && <span className="arr-hover-time" data-testid="arr-hover-time" style={{ left: hoverPx + 6, top: 2 }}>{mmss(pxToSample(hoverPx, sr, pps) / sr)}</span>}</div>}
           {!linked && <Playhead sr={sr} pps={pps} scrub={scrub} headerW={HEADER_W} />}
         </div>
       </div>

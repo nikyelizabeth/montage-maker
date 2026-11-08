@@ -1,0 +1,55 @@
+[
+ {
+  "name": "seeded music project has clip and marker pins",
+  "pass": true,
+  "detail": {
+   "added": "ok",
+   "clips": 1,
+   "sections": 3,
+   "pins": 3
+  }
+ },
+ {
+  "name": "hover scrub line shown over lanes",
+  "pass": true,
+  "detail": {
+   "hov": 1
+  }
+ },
+ {
+  "name": "playhead drag shows bubble",
+  "pass": true,
+  "detail": {
+   "bub": "004 | 3 | 240 · 00:07.250"
+  }
+ },
+ {
+  "name": "loop band, In/Out flags and marker pins",
+  "pass": true,
+  "detail": {
+   "loop": "Loop 5.2-7.3",
+   "flags": 2,
+   "pins": 3
+  }
+ },
+ {
+  "name": "selected clip with trim handles",
+  "pass": true,
+  "detail": {
+   "selected": 1,
+   "trims": 2
+  }
+ },
+ {
+  "name": "trim bubble while trimming",
+  "pass": true,
+  "detail": {
+   "tb": "11.00 s (−1.00)"
+  }
+ },
+ {
+  "name": "overview shot",
+  "pass": true,
+  "detail": {}
+ }
+]

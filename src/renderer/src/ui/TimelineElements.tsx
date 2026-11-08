@@ -45,17 +45,19 @@ export interface MarkerPinProps {
   left: number | string
   label?: string
   selected?: boolean
+  /** CSS colour for the chip and drop line (default: the warn token). */
+  color?: string
   testId?: string
   onSelect?: () => void
 }
 
 /** A named marker: a pin on the ruler with an optional label; Enter/Space or click selects it. */
-export function MarkerPin({ left, label, selected, testId, onSelect }: MarkerPinProps): React.JSX.Element {
+export function MarkerPin({ left, label, selected, color, testId, onSelect }: MarkerPinProps): React.JSX.Element {
   return (
     <div
       className={`tl-marker${selected ? ' selected' : ''}`}
       data-testid={testId}
-      style={{ left }}
+      style={{ left, ...(color ? { ['--mk' as string]: color } : {}) }}
       role="button"
       tabIndex={0}
       aria-pressed={!!selected}
