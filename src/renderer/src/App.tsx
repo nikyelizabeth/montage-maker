@@ -35,6 +35,7 @@ import {
   type SessionData
 } from '../../shared/types'
 import * as store from './store/project'
+import { createDebouncedSave, type DebouncedSave } from './store/debouncedSave'
 import { classifyPath } from '../../shared/filter'
 import { jobPercent, type JobSummary } from '../../shared/jobs'
 import { ConvertView } from './components/ConvertView'
@@ -308,7 +309,14 @@ export default function App(): React.JSX.Element {
   const getStudio = useCallback(() => studioRef.current, [])
   const [sessionLoaded, setSessionLoaded] = useState(false)
   const saveTimer = useRef<number | undefined>(undefined)
-  const sessionTimer = useRef<number | undefined>(undefined)
+  const sessionSave = useRef<DebouncedSave | null>(null)
+  if (!sessionSave.current) {
+    sessionSave.current = createDebouncedSave(() => {
+      // While locked the workspace holds an empty stand-in; the sealed autosave must stay as it is.
+      if (projectLockRef.current) return
+      window.api.setSession(sessionOf(store.getState())).catch(() => {})
+    }, 1000)
+  }
   const projectLoaded = useRef(false)
   /** The project in the workspace is locked: none of it is loaded and nothing is autosaved. */
   const [projectLock, setProjectLock] = useState<{ recovery: boolean } | null>(null)
@@ -538,22 +546,28 @@ export default function App(): React.JSX.Element {
     return window.api.jobs.onChanged(setJobs)
   }, [unlocked, jobsOpen])
 
+  // The app locks (or quits) inside the autosave delay: write an unprotected project's pending edits now instead of
+  // dropping them. A protected project keeps its own flush (project.onFlush → sealed in main), so it is only cancelled.
+  // Declared before the scheduling effect on purpose: React runs cleanups in order, and this one must see the pending save.
+  useEffect(() => {
+    if (!unlocked) return
+    return () => {
+      if (store.getState().protection) sessionSave.current!.cancel()
+      else sessionSave.current!.flush()
+    }
+  }, [unlocked])
+
   useEffect(() => {
     if (!doc.ready || !unlocked) return
-    window.clearTimeout(sessionTimer.current)
-    sessionTimer.current = window.setTimeout(() => {
-      // While locked the workspace holds an empty stand-in; the sealed autosave must stay as it is.
-      if (projectLockRef.current) return
-      window.api.setSession(sessionOf(store.getState())).catch(() => {})
-    }, 1000)
-    return () => window.clearTimeout(sessionTimer.current)
+    sessionSave.current!.schedule()
+    return () => sessionSave.current!.cancel()
   }, [doc.revision, doc.ready, unlocked])
 
   // Before a project key is dropped (Lock project, the app's lock), main asks for the latest autosave.
   useEffect(
     () =>
       window.api.project.onFlush(() => {
-        window.clearTimeout(sessionTimer.current)
+        sessionSave.current!.cancel()
         const s = store.getState()
         void window.api.project.flushed(s.ready && s.protection && !projectLockRef.current ? sessionOf(s) : null)
       }),
@@ -1168,7 +1182,7 @@ export default function App(): React.JSX.Element {
         store.markSaved(res.filePath, s.project)
         const ui = settingsRef.current?.ui
         if (ui) patchSettings({ ui: { ...ui, recent: renamedRecent([from, ...ui.recent.filter((f) => f !== from)], from, res.filePath).slice(0, 10) } })
-        window.clearTimeout(sessionTimer.current)
+        sessionSave.current!.cancel()
         await window.api.setSession(sessionOf(store.getState())).catch(() => {})
         setNotice(`Renamed to ${res.filePath}`)
         return null
@@ -1326,7 +1340,7 @@ export default function App(): React.JSX.Element {
       setNotice('The earlier project protection changed. The current project was left untouched; open the original project to check it.')
       return false
     }
-    window.clearTimeout(sessionTimer.current)
+    sessionSave.current!.cancel()
     try { await window.api.setSession(sessionOf(store.getState())); return true }
     catch { setNotice('Project protection changed, but its autosave could not be confirmed. Keep the original project and save again before continuing.'); return false }
   }, [])

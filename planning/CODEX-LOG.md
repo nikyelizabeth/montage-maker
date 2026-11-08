@@ -79,3 +79,4 @@
 2026-11-08 | REVIEW-1.6.8-lock-screen-ipc | Agent: claude | see git log | done | 5/5 checks PASS, 0 critical/high; 1 low pre-existing note (≤1 s unprotected autosave at lock); typecheck clean; no code change.
 2026-11-08 | QA-1.6.8 | Agent: claude | none | blocked | GATE: needs manager sign-off: Documents (no PASS line in SIGNOFF.md); no QA steps run.
 2026-11-08 | REVIEW-1.6.8b | Agent: claude | see git log | partial | CP1 writers audit and CP2 RT audit clean (test:native 54/54), CP3 dialog walk 4 high fidelity findings queued 3445e, CP5 i18n/honest-UI no findings; qa:ui stalled (no results), reviews/full test/build queued 3445f.
+2026-11-08 | FIX-lock-flushes-autosave | Agent: claude | see git log | done | Pending autosave of an unprotected project is flushed when the app locks (debouncedSave helper + App effect); typecheck clean, npm test 2910/2909 pass 0 fail, build ok.
