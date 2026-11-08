@@ -54,7 +54,9 @@ constexpr uint8_t kFrameJson = 0;
 constexpr uint8_t kFrameBinary = 1;
 
 const int kSampleRates[] = { 44100, 48000, 88200, 96000 };
-const int kBufferSizes[] = { 64, 128, 256, 512, 1024, 2048 };
+const int kBufferSizes[] = { 16, 32, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384 };
+// Device-reported sizes outside the fixed list are accepted within this range (mirrors MIN/MAX_BUFFER_FRAMES in audioDevices.ts).
+bool bufferSizeInRange (int b) { return b >= 16 && b <= 16384; }
 
 struct BackendDef { const char* id; const char* label; bool available; const char* reason; };
 const BackendDef kBackends[] = {
@@ -982,7 +984,7 @@ bool validateRequest (const juce::var& v, Request& out, juce::String& error)
         const auto bf = obj->getProperty ("bufferFrames");
         if (! isNumber (sr) || std::find (std::begin (kSampleRates), std::end (kSampleRates), (int) (double) sr) == std::end (kSampleRates) || (double) sr != (double) (int) (double) sr)
         { error = "unsupported sample rate"; return false; }
-        if (! isNumber (bf) || std::find (std::begin (kBufferSizes), std::end (kBufferSizes), (int) (double) bf) == std::end (kBufferSizes) || (double) bf != (double) (int) (double) bf)
+        if (! isNumber (bf) || ! bufferSizeInRange ((int) (double) bf) || (double) bf != (double) (int) (double) bf)
         { error = "unsupported buffer size"; return false; }
         out.choice.backend = b.toString();
         out.choice.outputId = obj->getProperty ("outputId").toString();
@@ -1078,7 +1080,7 @@ juce::var describeBackendDevices (const juce::String& backend, juce::String& err
                     for (auto r : dev->getAvailableSampleRates())
                         if (std::find (std::begin (kSampleRates), std::end (kSampleRates), (int) r) != std::end (kSampleRates)) rates.add ((int) r);
                     for (auto b : dev->getAvailableBufferSizes())
-                        if (std::find (std::begin (kBufferSizes), std::end (kBufferSizes), b) != std::end (kBufferSizes)) buffers.add (b);
+                        if (bufferSizeInRange (b)) buffers.add (b);
                 }
             }
             put (o, "channels", channels);

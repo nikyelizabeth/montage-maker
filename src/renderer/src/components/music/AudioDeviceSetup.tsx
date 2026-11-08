@@ -2,13 +2,14 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { ErrorNotice } from '../../ui'
 import {
   BACKEND_LABEL,
-  BUFFER_SIZES,
   CLOSED_STATE,
   DEFAULT_BUFFER_FRAMES,
   DEFAULT_SAMPLE_RATE,
   PLANNED_FEATURES,
   PLATFORM_TABLE,
   SAMPLE_RATES,
+  bufferNote,
+  selectableBuffers,
   isBackendId,
   latencyLabel,
   normalizeDevicePrefs,
@@ -223,7 +224,8 @@ export function AudioDeviceSetup(p: { testHooks?: boolean }): React.JSX.Element 
 
   const out: DeviceInfo | undefined = list?.outputs.find((d) => d.id === outputId)
   const rates = out && out.sampleRates.length ? SAMPLE_RATES.filter((r) => out.sampleRates.includes(r)) : SAMPLE_RATES
-  const buffers = out && out.bufferSizes.length ? BUFFER_SIZES.filter((b) => out.bufferSizes.includes(b)) : BUFFER_SIZES
+  const buffers = selectableBuffers(out?.bufferSizes)
+  const bufferWarn = bufferNote(bufferFrames, sampleRate)
   const open = state.state === 'open'
   const statusText =
     state.state === 'open'
@@ -278,6 +280,7 @@ export function AudioDeviceSetup(p: { testHooks?: boolean }): React.JSX.Element 
           </select>
         </label>
       </div>
+      {bufferWarn && <p className="mu-audio-warn" role="note" data-testid="audio-buffer-note">{bufferWarn}</p>}
 
       <dl className="mu-audio-facts">
         <dt>Actual buffer</dt>

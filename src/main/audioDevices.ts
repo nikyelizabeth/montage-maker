@@ -117,7 +117,9 @@ export class DeviceController {
   }
 
   async open(raw: unknown): Promise<Result<DeviceState>> {
-    const c = validateChoice(raw)
+    const rawObj = typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>) : {}
+    const listed = this.lists.get(rawObj['backend'] as never)?.outputs.find((d) => d.id === rawObj['outputId'])?.bufferSizes
+    const c = validateChoice(raw, listed)
     if (!c.ok) return fail(c.error)
     const { backend, outputId, inputId, sampleRate, bufferFrames } = c.value
     const r = await this.call({ type: 'openDevice', backend, outputId, ...(inputId ? { inputId } : {}), sampleRate, bufferFrames })

@@ -6,6 +6,11 @@ Audio device setup chooses the input/output used by Music Studio. Development MI
 
 1. Open **Audio device setup…** from the Music view/menu. Choose the available backend/output/input, sample rate and buffer settings, then apply/open as offered.
 2. Read the actual device/latency status. Some drivers use a fixed actual buffer/rate; requested values do not guarantee lower latency.
+   - **Buffer size** lists the sizes the open device reports (16, 32, 64 … 4096, and 8192/16384 where the device offers them). If the device reports none, the standard list 16–4096 is shown.
+   - **16 and 32 frames**: very low latency, may cause dropouts on busy projects; plugins hosted out of process add one buffer.
+   - **4096 frames and above**: highest latency (about 85 ms at 48 kHz for 4096). For very heavy mixing or playback only, not for recording or live playing. Offline render and export do not use the device buffer.
+   - If a saved size is not supported by the device, the nearest supported size is used with a notice, and your saved choice is kept.
+   - The "Use low-latency buffer while recording" preset (sizes up to 2048 only, never 4096 or larger) is implemented as tested rules but not yet wired to the Record button in this build.
 3. For MIDI development controls, select named inputs/outputs and choose **Connect selected inputs/outputs** explicitly. **Refresh MIDI devices** updates discovery; **Disconnect** closes the chosen ports. Missing saved ports do not silently connect another device.
 4. Dedicate output ports to this app: MIDI cancellation/Stop/close attempts all-channel sustain/all-notes/all-sound reset. Do not share a port with another active performance that must keep sounding.
 

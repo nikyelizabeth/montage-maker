@@ -429,7 +429,7 @@ const REQUEST_FIELDS: Record<string, readonly string[]> = {
 const EVENT_NAMES = new Set(['state', 'meters', 'deviceState', 'engineStats', 'transportState', 'deviceLost', 'deviceRestored', 'clipAck', 'recStatus'])
 export const MAX_OFFLINE_EVENTS = 256
 export const MAX_OFFLINE_FADES = 4
-const BUFFER_SIZES: readonly number[] = [64, 128, 256, 512, 1024, 2048]
+const BUFFER_SIZES: readonly number[] = [16, 32, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384]
 const num = (v: unknown, lo: number, hi: number): v is number => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi
 const whole = (v: unknown, lo: number, hi: number): v is number => num(v, lo, hi) && Number.isInteger(v)
 
@@ -657,7 +657,8 @@ export function validateRequest(v: unknown): Checked<AudioRequest> {
   if (m['type'] === 'debugUnplug' && typeof m['plugged'] !== 'boolean') return bad('bad plug flag')
   if (m['type'] === 'openDevice') {
     const { type: _t, id: _i, ...choice } = m
-    const c = validateChoice(choice)
+    // Sizes beyond the fixed list were already checked against the device's reported sizes in main (AudioDevices.open).
+    const c = validateChoice(choice, 'any')
     if (!c.ok) return c
   }
   const eng = validateEngineRequest(m)
