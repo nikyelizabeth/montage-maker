@@ -261,6 +261,11 @@ export function AdvancedView({ detached, ctx, layout, onLayout, inspector, onIns
           <>
             {regionHead(
               'bottom',
+              <>
+              {/* The existing bottom mixer drawer (per-track faders and meters) via its registered command. */}
+              <button className="icon-btn" title="Show or hide the mixer drawer (per-track faders and meters)" onClick={() => void runCommand('view.mixer')}>
+                Mixer
+              </button>
               <select
                 className="split-preset"
                 aria-label="Preview and timeline split"
@@ -277,6 +282,7 @@ export function AdvancedView({ detached, ctx, layout, onLayout, inspector, onIns
                   </option>
                 ))}
               </select>
+              </>
             )}
             <div className="region-body">{timeline}</div>
           </>
