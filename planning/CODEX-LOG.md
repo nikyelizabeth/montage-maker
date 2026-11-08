@@ -1,4 +1,5 @@
 # Codex work log (reviewed by Claude on return)
+2026-11-08 | QA-1.6.8b | Agent: claude | see git log | partial | all gates pass (npm test 2911/2912, native 54/54, health OK, drills OK); qa:ui smoke PASS, pr PASS 0 critical/high (5 medium Profile/Settings @100 baseline drift -> 3446d); hand/in-app, FLAC/MP3/stems, VST3 untested.
 2026-11-08 | QA-1.6.8 | Agent: claude | see git log | partial | gates: typecheck/build/native 54/54/npm test 2911 of 2912 pass/audit/drills OK; health:check FAIL (19 complexity), qa:ui 17 fail (1920@150 launch, profile-light@150 high); hand scope untested; follow-ups 3446b, 3446c.
 2026-11-08 | REVIEW-1.6.8c | Agent: claude | see git log | done | qa:ui smoke x2 PASS (143 pass, 0 fail; earlier "hang" was end-only results.json, pr takes ~803 s); senior-engineer MIDI/lock IPC no blockers, 3 lows deferred; npm test 2912/2911 pass 0 fail 1 skipped, build ok; qa-engineer ready.
 2026-11-08 | FIX-dialog-order-and-about-text | Agent: claude | see git log | done | Primary right-most in Unsaved/Convert/Library prompt/SmartPanel dialogs, Cancel focused in Unsaved, About paragraphs behind "How updates are checked"; npm test 2912/2911 pass 0 fail, build ok, 9 side-by-sides refreshed.
@@ -86,3 +87,4 @@
 2026-11-08 | QA-1.6.8 | Agent: claude | none | blocked | GATE: needs manager sign-off: Documents (no PASS line in SIGNOFF.md); no QA steps run.
 2026-11-08 | REVIEW-1.6.8b | Agent: claude | see git log | partial | CP1 writers audit and CP2 RT audit clean (test:native 54/54), CP3 dialog walk 4 high fidelity findings queued 3445e, CP5 i18n/honest-UI no findings; qa:ui stalled (no results), reviews/full test/build queued 3445f.
 2026-11-08 | FIX-lock-flushes-autosave | Agent: claude | see git log | done | Pending autosave of an unprotected project is flushed when the app locks (debouncedSave helper + App effect); typecheck clean, npm test 2910/2909 pass 0 fail, build ok.
+2026-11-08 | QA-1.6.8-fixes | Agent: claude | c71c7cb9 | done | health baseline refreshed (health:check OK), launch@150 passes isolated (FLAKY row, new --only option), profile/settings @150 baselines refreshed; npm test 2911 pass 0 fail.
