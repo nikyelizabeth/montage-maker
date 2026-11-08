@@ -722,6 +722,20 @@
    "title": "Typography \u2014 bundled fonts, sizes and wordmark",
    "x": 2020,
    "y": 26700
+  },
+  "KeyboardV1.dc.html": {
+   "h": 900,
+   "w": 1440,
+   "title": "On-screen + computer-key MIDI keyboard (Music bottom tab + transport pop-up)",
+   "x": 3600,
+   "y": 26700
+  },
+  "KeyboardV2.dc.html": {
+   "h": 1080,
+   "w": 1440,
+   "title": "MIDI keyboard v2 \u2014 Keys / Pads / Chords, pitch+mod wheels, 88-key range bar, pop-up",
+   "x": 5200,
+   "y": 26700
   }
  },
  "createdOnFiles": {
@@ -865,7 +879,9 @@
   "HomeMenuV1.dc.html",
   "DialogsV1.dc.html",
   "TimelineElementsV1.dc.html",
-  "TypographyV1.dc.html"
+  "TypographyV1.dc.html",
+  "KeyboardV1.dc.html",
+  "KeyboardV2.dc.html"
  ],
  "pages": [],
  "title": "Montage Mirage \u2014 DAW and Video Editor concept"

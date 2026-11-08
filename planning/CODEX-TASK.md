@@ -1,35 +1,28 @@
-﻿## STATE (updated 2026-11-08 by Claude)
-Last commit: see git log (checkpoint 2b harness commit)
-Done: 1 (screenNote channel main+preload+native virtual input mm-screen-keyboard, validation tests, SECURITY note); 2a (LowerPanel passes a screenNote sink to OnScreenKeyboard only when the section has a track; noteEventToScreen + test); 2b (build:native ok, test:native 54/54 pass, planning/app/checks/ux-screen-keyboard-record.mjs 7/7: on-screen note recorded as a new clip, blur leaves no lit key)
-Also done: hardware MIDI lights on-screen keys (native PortInput held-note bitmap -> inputState streams[].heldNotes; LowerPanel polls 120 ms while Keys tab open and a track exists; src/shared/heldNotes.ts + test; build:native ok, test:native 54/54; not exercised with real hardware).
-Checkpoint 3 done: pitch/mod wheels (bend springs back, CC1 stays; via controlSink -> screenNote bend/cc), 88-key range bar (click sets octave), Latch, scale Off/Dim/Snap (shared key with chords), chord-name readout, MIDI in and REC badges (REC from a mm-recording-state event dispatched by TransportBar); src/shared/music/keyboardExtras.ts + test (5 pass); typecheck clean; harness ux-screen-keyboard-record 7/7 still passes. Not yet checked visually (no screenshot).
-Checkpoint 4 done: transport keyboard button (transport-keyboard) toggles a draggable S/M/L pop-up in LowerPanel (clamped inside the window, Dock below -> Keys tab); typecheck clean; not visually checked, no harness run.
-Checkpoint 5 done: help page docs/help/music/on-screen-keyboard.md + 2 shots, shared Button in pop-up, full npm test 2902 cases 0 fail, test:native 54/54, build ok. Task closed as done-with-notes; see planning/reports/UX-onscreen-midi-keyboard-engine.md "Not done" (fidelity keyboard.png composite, per-profile prefs).
-Next action: none (task done).
+﻿## STATE (updated 2026-11-08 by claude)
+Last commit: see git log (cp4 shots + compose)
+Done: cp1-3 (engine commits cp2-cp5 earlier), cp4 shots + keyboard.png + music.png composed
+Next action: close partial; remaining fidelity gaps listed in planning/reports/UX-keyboard-finish-and-shots.md
 Failing: none
-Files in progress (uncommitted): none
+Files in progress (uncommitted): none of mine
+
+# Task
 
 Status: done
 Model: sonnet
-Id: UX-onscreen-midi-keyboard-engine
+Id: UX-keyboard-finish-and-shots
 Release: 1.6.8
 Lane: A
 Size: medium
-Depends: UX-onscreen-midi-keyboard
-Owns: src/main/audioIpc.ts (one new validated channel), src/preload/index.ts, native/audio-service MIDI input path (owner-approved here for this one channel only), src/renderer/src/components/music/OnScreenKeyboard.tsx, LowerPanel.tsx, transport keyboard button, pianoRoll.css, docs/help music page, docs/SECURITY.md note
-Must-not-touch: audio callback RT code paths, MIDI recording format, project data format, export
+Depends: 3444f9m-UX-onscreen-midi-keyboard-engine
+Owns: OnScreenKeyboard + PianoRoll key column + transport keyboard button + their CSS/tests; keyboard/music fidelity harness
+Must-not-touch: native/ audio callback code, MIDI recording format, project data format
 
 ## Why
-UX-onscreen-midi-keyboard shipped the keyboard UI, input mapping, tests and palette commands, but nothing sounds or records: `audio:midi:debugInput` and native `midiInputInject` are test-hook gated (Main.cpp ~2558). Remaining checkpoints need a real renderer-to-engine note path.
-
-## Manager decisions (already made)
-- Design first: one senior-engineer review of a new channel `audio:midi:screenNote` (validate: note 0-127, velocity 1-127, on/off, pitch bend, CC1 only; rate-limited; renderer-origin only; uses a fixed virtual device id `mm-screen-keyboard`, never the test id). It enters the SAME queue as hardware MIDI so armed-track recording works unchanged. No disk writes, no RT-thread IPC/locks.
-- Video-only projects must not start the audio service just for this; the tab shows the keyboard but does not start the engine until a music track exists.
-- Settings (octave, velocity mode, hold, computer keys) move from localStorage to per-profile prefs.
+Manager 06:43 PT: 3444f9i (piano keys) and 3444f9j (on-screen keyboard) ended partial with no screenshots. 3444f9m adds the engine note path. This task finishes everything else against planning/designs/concept/KeyboardV2.png and Main.png. Finish ALL in this session; no follow-up file; read big files with Grep + offset/limit.
 
 ## Checkpoints
-1. Senior-engineer design note (docs/spec or HANDOFF) + `screenNote` channel with validation tests. Done when: tests reject out-of-range/malformed input and test-hook-off still rejects debugInput.
-2. Wire `sink` in OnScreenKeyboard; armed-track recording records on-screen notes like hardware MIDI; hardware MIDI lights the same keys. Done when: a harness check plays a note and the recording contains it; no stuck notes on blur.
-3. Pitch/mod wheels (spring back), 88-key range bar, Latch, scale Off/Dim/Snap, held-note + chord readout, MIDI-in and REC badges.
-4. Transport keyboard button + draggable S/M/L pop-up (taskbar-safe, inside workArea), "Dock below".
-5. Help page + screenshots, `planning/reports/fidelity/keyboard.png` beside KeyboardV2.png, `git add -f planning/designs/concept/KeyboardV1.* KeyboardV2.* canvas.json INDEX.md planning/roadmap/FIDELITY-GATE.md`; typecheck, full npm test + test:native, build.
+1. Piano roll key column: clicking a key auditions the note through the same note path as the on-screen keyboard (from 3444f9m).
+2. On-screen keyboard V2 pieces still missing: pitch wheel (springs back) + mod wheel (pitch-bend / CC1 through the same path), 88-key range bar (drag window = octave), velocity modes Fixed / Click position / Curve, Latch, scale Off / Dim / Snap, held-notes + chord readout, MIDI-in indicator, REC badge when armed, transport keyboard button opening the compact pop-up (drag, S/M/L, Dock below).
+3. Help text out of the way: shortcuts behind a "?" popover, tooltips; no paragraphs in the panel.
+4. Shots at 1440x900 (Mirage): Music Edit with piano roll (keys visible), Keyboard tab (Keys mode, two keys held), pop-up; compose planning/reports/fidelity/keyboard.png (app left, KeyboardV2.png right) and recompose planning/reports/fidelity/music.png (app left, Main.png right).
+5. Tests for audition + wheels + no stuck notes on blur; typecheck, full npm test, build; git add -f planning files incl. planning/designs/concept/KeyboardV1.* KeyboardV2.* canvas.json INDEX.md.

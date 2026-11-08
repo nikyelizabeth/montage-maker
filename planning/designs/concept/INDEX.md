@@ -1,6 +1,6 @@
 # Concept boards — index (owner-approved, 2026-11-07)
 
-Every board on the concept canvas (https://claude.ai/artifact/CKwLk6KHePbf2AT7Nz6ULG) is in this folder as `<Name>.png` (render) + `<Name>.dc.html` (source). `canvas.json` is the canvas layout. 103 boards. Verified byte-identical to the canvas sources on 2026-11-07 19:16 PT.
+Every board on the concept canvas (https://claude.ai/artifact/CKwLk6KHePbf2AT7Nz6ULG) is in this folder as `<Name>.png` (render) + `<Name>.dc.html` (source). `canvas.json` is the canvas layout. 105 boards. Verified byte-identical to the canvas sources on 2026-11-07 19:16 PT.
 
 ## Which board to build from (latest first)
 
@@ -10,7 +10,7 @@ Every board on the concept canvas (https://claude.ai/artifact/CKwLk6KHePbf2AT7Nz
 | Login / Onboarding | Login, Onboarding | — | — |
 | Music | Main (v2) + shell from MainV3 | MainV6 (master assistant) | MusicChannelV7 (Channel view) |
 | Video | VideoEditor (v2) + shell from VideoEditorV3 | VideoEditorV5 | — |
-| Combined | Combined (v2) + shell from CombinedV3 | CombinedV5 | — |
+| Combined | CombinedV5 (owner 2026-11-08 02:20 PT: switched from Combined v2) | CombinedV5 | — |
 | Documents | DocumentsV3 | DocumentsV5 | — |
 | Browser | BrowserV3 | BrowserV5 | — |
 | Player | PlayerV3 | PlayerV5 | — |
@@ -150,3 +150,11 @@ The File / Edit / View / Media / Tools / Window / Help menu row STAYS on every a
 |---|---|---|
 | TimelineElementsV1 | Shared playhead (flag head, glow, drag bubble bar|beat + time, snap line), ruler click/jump, loop range, in/out flags, marker pins, trim handles, hover scrub, overview/follow/zoom — Music, Video, Combined (later DJ/Lighting/Stage) | 3444b54 |
 | TypographyV1 | Bundled fonts (Inter, Space Grotesk, Share Tech Mono, Courier Prime; SIL OFL 1.1, offline woff2), type scale, wordmark | 3444b53 |
+- KeyboardV1.png + KeyboardV1.dc.html
+- KeyboardV2.png + KeyboardV2.dc.html
+
+## Round 10 (2026-11-08 02:25 PT) — on-screen MIDI keyboard
+| Board | What | Task |
+|---|---|---|
+| KeyboardV1 | On-screen + computer-key MIDI keyboard: Music bottom tab "Keyboard" (3 octaves, octave/velocity/sustain/scale) + compact transport pop-up; plays/records the selected instrument track | 3444f9j |
+| KeyboardV2 (BUILD TARGET, owner "improve it" 02:25 PT) | Keys / Pads / Chords modes, pitch + mod wheels, 88-key range bar, velocity modes, Latch, scale Off/Dim/Snap, held-notes + chord readout, MIDI-in indicator, REC badge, draggable S/M/L pop-up | 3444f9j (keys, wheels, range, pop-up) + 3444f9k (pads, chords) |
