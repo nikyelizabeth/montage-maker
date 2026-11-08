@@ -7287,6 +7287,46 @@ html[data-chrome='integrated'] .view-head :is(button, input, select, a) {
   border-color: var(--accent);
   color: var(--accent-2);
 }
+/* UX-browser-fidelity (BrowserV3): rounded tab chips, pill address field with a lock glyph, darker toolbar row, side panel as cards */
+.browser-tabs {
+  align-items: center;
+  padding: var(--space-2, 6px) var(--space-3, 8px);
+  background: var(--bg);
+}
+.browser-tab {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  min-width: 120px;
+}
+.browser-tab.active {
+  background: var(--panel-2);
+  border-color: var(--accent);
+}
+.browser-bar {
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+}
+.browser-address input {
+  border-radius: var(--radius-pill);
+  padding-left: 30px;
+}
+.browser-address-lock {
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+  color: var(--muted);
+  font-size: var(--font-sm);
+}
+.browser-side {
+  gap: var(--space-2, 8px);
+}
+.browser-side > .row,
+.browser-side .browser-bm {
+  background: var(--panel-2);
+  border-radius: var(--radius-md);
+}
 /* Private Browsing: a badge on the toolbar and a tinted tab strip so the window is never mistaken for a normal one */
 .browser-private-badge {
   padding: 2px 8px;

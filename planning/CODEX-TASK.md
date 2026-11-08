@@ -1,13 +1,13 @@
 ﻿## STATE (updated 2026-11-08 by Claude)
-Last commit: (checkpoint 0 commit pending)
-Done: 0 (baseline side-by-side planning/reports/fidelity/browser.png from shell-pages-browser.png)
-Next action: checkpoint 1, restyle BrowserView.tsx top region (tab strip, address row, Private Browsing badge, side panel) toward BrowserV3.
+Last commit: 63acfb3 (cp0); cp1-2 commit follows
+Done: 0, 1, 2 (task complete)
+Next action: none; report at planning/reports/UX-browser-fidelity.md.
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
 Model: sonnet
 Id: UX-browser-fidelity
 Release: 1.6.8

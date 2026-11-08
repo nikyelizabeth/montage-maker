@@ -32,3 +32,4 @@
 2026-11-08 | UX-fidelity-docs-browser-player | Agent: Claude | ae513de3 | partial | Closed: follow-up 3444f9l-UX-player-full-studio-layout written; Browser downloads/captures and Documents blocked on unbuilt features.
 2026-11-08 | UX-home-jobs-progress | Agent: Claude | see git log | done | jobPercent helper (4 tests pass) + Home Jobs card name/%/bar; typecheck ok, build ok, harness row shows 15% with real convert job.
 2026-11-08 | UX-old-shell-pages | Agent: Claude | see git log | done | Tool pages and Video Quick use the shared studio bar (page-title menu, Undo/Redo, Assistant); typecheck ok, npm test 2873 pass 2872 fail 0, build ok, 6 shots.
+2026-11-08 | UX-browser-fidelity | Agent: Claude | see git log | partial | Browser tabs/address/toolbar restyled to BrowserV3 + lock glyph; Downloads/Captures/Save to Library MISSING (no feature); typecheck ok, npm test 2873 pass 2872 fail 0, build ok.

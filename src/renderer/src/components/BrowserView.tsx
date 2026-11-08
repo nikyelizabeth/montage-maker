@@ -792,6 +792,9 @@ export function BrowserView(): React.JSX.Element {
             setEditing(false)
           }}
         >
+          <span className="browser-address-lock" aria-hidden="true">
+            {tab?.url?.startsWith('https:') ? '🔒' : '○'}
+          </span>
           <input
             value={text}
             disabled={!tab}
