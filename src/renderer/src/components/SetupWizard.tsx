@@ -408,6 +408,8 @@ export function SetupWizard({ settings, security, onPatch, onClose, onNotice, on
             </>
           )}
 
+          {phase !== 'done' && id === 'quick' && <p className="onb-step-title">Quick setup</p>}
+
           {phase !== 'done' && id === 'quick' && (
             <details className="onb-adv" data-testid="setup-adv-startmode">
               <summary>Advanced: Quick and Advanced Mode, which to start in</summary>

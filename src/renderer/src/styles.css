@@ -6351,6 +6351,11 @@ button.lib-place.locked:not(:disabled) {
   top: 16px;
   right: 20px;
 }
+.onb-step-title {
+  margin: 0 0 4px;
+  font-weight: 600;
+  padding-right: 64px; /* clear of the Skip link */
+}
 .onb-card {
   position: relative;
   box-sizing: border-box;

@@ -1,13 +1,13 @@
 ﻿## STATE (updated 2026-11-08 by Claude)
-Last commit: see git log (CP1 harness)
-Done: CP1 (harness updated; 0 FAIL at 2560x1440, 3440x1440, 1366x768)
-Next action: CP2 compare six onboarding shots with designs/concept/Onboarding.png and write side-by-sides in reports/fidelity.
+Last commit: see git log (CP2/CP4 Quick setup title + side-by-sides)
+Done: CP1, CP2, CP4 (CP3 gaps recorded MISSING in planning/reports/UX-onboarding-visual-match-c.md)
+Next action: none, task done.
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
 Model: sonnet
 Id: UX-onboarding-visual-match-c
 Release: 1.6.8
