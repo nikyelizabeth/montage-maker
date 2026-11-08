@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-07 by claude)
 Last commit: see git log (UX-fidelity-home-b CP1 part: favourites star + kind badge)
-Done: CP1 part (favourites star per profile, kind badge on recent cards)
-Next action: CP1 remainder (Create card icons, Continue cover strip, Jobs sidebar from the real jobs store, hover Open/Duplicate), then CP2-6; no harness shot yet
+Done: CP1 part (favourites star, kind badge, Create card icons, real jobs-running strip from the jobs list)
+Next action: CP1 remainder (Continue cover strip, hover Open/Duplicate, harness shot of populated fixture), then CP2-6
 Failing: none
 Files in progress (uncommitted): none (runner-dirty planning/ files and Testing/ left untouched)
 

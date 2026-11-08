@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { commandById } from '../../../shared/commands'
 import { RECENT_EMPTY } from '../../../shared/emptyStates'
 import { EmptyState } from './EmptyState'
+import { Icon } from './icons'
 import { FLAGS, hubRecents, hubTiles, type HubTile } from '../../../shared/startup'
 import { STUDIO_ACCENT, type WorkspaceMode } from '../../../shared/workspaceMode'
 import { greetingFor } from '../../../shared/homeGreeting'
@@ -21,6 +22,8 @@ interface Props {
   onContinue: () => void
   /** The profile's display name for the greeting (null: greeting without a name). */
   userName?: string | null
+  /** The real job list (only the status is read): drives the "jobs running" strip. */
+  jobs?: readonly { status: string }[]
 }
 
 type RecentSort = 'recent' | 'name'
@@ -48,8 +51,10 @@ const CREATE_CARD: Record<string, { label: string; hint: string }> = {
 const CREATE_ORDER = ['new-music', 'new-combined', 'new-video']
 
 /** Home / Project Hub: new and recent projects and the tools that need no project. Light: no media, no thumbnails but saved covers. */
-export function HubView({ onCommand, recent, covers, onOpenRecent, continueName, onContinue, userName }: Props): React.JSX.Element {
+export function HubView({ onCommand, recent, covers, onOpenRecent, continueName, onContinue, userName, jobs = [] }: Props): React.JSX.Element {
   const now = useNow()
+  const running = jobs.filter((j) => j.status === 'running').length
+  const waiting = jobs.filter((j) => j.status === 'queued' || j.status === 'paused').length
   const [sort, setSort] = useState<RecentSort>('recent')
   // A tile whose command is not in the registry yet is not shown (no inert buttons).
   const tiles = hubTiles(FLAGS).filter((t) => commandById(t.command))
@@ -76,6 +81,16 @@ export function HubView({ onCommand, recent, covers, onOpenRecent, continueName,
           <span className="hub-clock-time">{clock}</span>
         </div>
       </header>
+      {running + waiting > 0 && (
+        <section className="hub-jobs-strip" aria-label="Background jobs" data-hub="jobs-strip">
+          <span>
+            <strong>{running}</strong> running{waiting > 0 ? `, ${waiting} waiting` : ''}
+          </span>
+          <button type="button" data-hub="jobs-open" title="Go to the Jobs workspace" onClick={() => onCommand('workspace.jobs')}>
+            Show jobs
+          </button>
+        </section>
+      )}
       {continueName !== null && (
         <section className="hub-continue-card" aria-label="Continue where you left off">
           <div className="hub-continue-body">
@@ -105,6 +120,7 @@ export function HubView({ onCommand, recent, covers, onOpenRecent, continueName,
                 style={{ '--hub-from': STUDIO_ACCENT[mode].from, '--hub-to': STUDIO_ACCENT[mode].to } as React.CSSProperties}
                 onClick={() => onCommand(t.command)}
               >
+                <span className="hub-create-icon"><Icon name={mode} size={20} /></span>
                 <span className="hub-tile-label">{info.label}</span>
                 <span className="muted small">{info.hint}</span>
               </button>
