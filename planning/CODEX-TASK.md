@@ -1,11 +1,11 @@
 ﻿## STATE (updated 2026-11-08 by Claude)
-Last commit: ee968a71 cp1+cp2 (cp3 committed after it)
-Done: cp1, cp2, cp3
-Next action: cp4 Mixer side column fits at 1366 / 150% (grep Mixer CSS, rerun ux-music-views-scales.mjs via hw.ps1), then cp5 full test/build/health + report.
+Last commit: 42abcb44 cp3 (cp4/cp5 + report in the final commit)
+Done: cp1, cp2, cp3, cp4, cp5
+Next action: none, task done.
 Failing: none (health:check still lists other pre-existing complexity growth; record in report)
 Files in progress (uncommitted): none
 
-Status: ready
+Status: done
 Model: sonnet
 Id: UX-fidelity-music-o
 Release: 1.6.8
@@ -28,3 +28,6 @@ Must-not-touch: native/ audio callback code, export pipeline behaviour, project 
 3. Convert the Arrangement.tsx / PianoRoll.tsx raw buttons counted by the allowlist to the shared Button and lower the allowlist back to 13 / 11. Done when: test/ui/qaUi.test.ts passes with the lower counts.
 4. Mixer side column (latency text, "No audio input") fits at 1366 wide and 150%: no letter-per-line wrapping. Done when: rerun `planning/app/checks/ux-music-views-scales.mjs` and the PNGs show it.
 5. Full `npm test`, `npm run build`, `npm run health:check`; report planning/reports/UX-fidelity-music-o.md.
+
+## Manager stop (00:23 PT)
+This is the LAST Music follow-up. Do NOT write any planning/queue file. Music fidelity continues in 3444d2..3444d7 (already queued). Finish, report, mark done.

@@ -566,6 +566,12 @@ h3:first-child {
 .mx-clip { font-size: var(--font-xs); line-height: 1; padding: 2px 3px; border: 1px solid var(--border); border-radius: 3px; background: var(--bg); color: var(--muted); cursor: pointer; }
 .mx-clip.on { background: var(--danger); color: #fff; border-color: var(--danger); font-weight: 600; } /* design-check-allow: legacy literal with no token yet */
 .mx-meters .mu-readout { font-size: var(--font-xs); white-space: nowrap; }
+/* Recorder column: its text rows wrap by word and take the full row, never one letter per line at 1366 wide / 150% */
+.mixer-inputs { flex: 0 0 220px; width: 220px; min-width: 0; align-self: flex-start; box-sizing: border-box; }
+.mixer.narrow .mixer-inputs { flex-basis: 180px; width: 180px; }
+.mixer-inputs .mu-toggles { flex-wrap: wrap; align-items: center; min-width: 0; }
+.mixer-inputs .mu-toggles > p, .mixer-inputs .mu-toggles > output { flex: 1 1 100%; min-width: 0; overflow-wrap: anywhere; word-break: normal; }
+.mixer-inputs > p { min-width: 0; overflow-wrap: anywhere; word-break: normal; }
 .mx-routing { display: flex; flex-direction: column; align-items: stretch; gap: 4px; width: 100%; }
 .mx-routing select, .mx-routing input[type="range"] { width: 100%; min-width: 0; }
 .mx-send { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
@@ -636,7 +642,7 @@ h3:first-child {
 .music-lane[data-compact='true'] .arr-track-type { display: none; }
 .arr-head button { min-width: 24px; min-height: 24px; padding: 0 4px; font-size: var(--font-xs); }
 .arr-head button[aria-pressed='true'] { background: var(--accent); color: var(--accent-fg); }
-.arr-head button.arr-arm[aria-pressed='true'] { background: var(--danger, #e5484d); color: #fff; }
+.arr-head button.arr-arm[aria-pressed='true'] { background: var(--danger); color: #fff; }
 .arr-track-name { flex: 1 1 64px; min-width: 48px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .arr-head-corner { color: var(--muted); font-variant-numeric: tabular-nums; }
 .arr-auto-row { background: var(--panel-2, transparent); }
