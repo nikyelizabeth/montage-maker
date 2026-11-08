@@ -34,7 +34,7 @@ interface Props {
   /** The profile's display name for the greeting (null: greeting without a name). */
   userName?: string | null
   /** The real job list (only the status is read): drives the "jobs running" strip. */
-  jobs?: readonly { status: string }[]
+  jobs?: readonly { status: string; title?: string }[]
 }
 
 type RecentSort = 'recent' | 'name' | 'type'
@@ -211,9 +211,14 @@ export function HubView({ onCommand, recent, covers, onOpenRecent, onRevealRecen
             {shown.map((f) => (
               <li key={f} className="hub-recent-item">
                 <button className="hub-recent-card" data-hub="recent" title={f} onClick={() => onOpenRecent(f)}>
-                  {covers[f] ? <img className="hub-recent-thumb" src={covers[f]} alt="" /> : <span className="hub-recent-thumb hub-recent-blank" aria-hidden />}
+                  <span className="hub-recent-frame">
+                    {covers[f] ? <img className="hub-recent-thumb" src={covers[f]} alt="" /> : <span className="hub-recent-thumb hub-recent-blank" aria-hidden />}
+                    {/* Every saved project today is a Video (montage) project; the kind chip is Video blue (HomeV2). */}
+                    <span className="hub-kind-badge" style={{ '--hub-kind': 'var(--track-5)' } as React.CSSProperties}>
+                      {/\.montage\.json$/i.test(f) ? 'Video' : baseName(f).split('.').pop()?.toUpperCase() ?? ''}
+                    </span>
+                  </span>
                   <span className="hub-recent-name">{stem(f)}</span>
-                  <span className="hub-kind-badge">{/\.montage\.json$/i.test(f) ? 'Montage' : baseName(f).split('.').pop()?.toUpperCase() ?? ''} project</span>
                 </button>
                 <div className="hub-recent-actions" data-hub="recent-actions">
                   <Button kind="primary" data-hub="recent-open" title={`Open ${stem(f)}`} onClick={() => onOpenRecent(f)}>Open</Button>
@@ -260,7 +265,18 @@ export function HubView({ onCommand, recent, covers, onOpenRecent, onRevealRecen
       <aside className="hub-side" aria-label="Home sidebar" data-hub="sidebar">
         <section className="hub-side-card" aria-label="Jobs">
           <h2>Jobs</h2>
-          <p className="muted small">{running + waiting > 0 ? `${running} running${waiting > 0 ? `, ${waiting} waiting` : ''}` : 'No background jobs'}</p>
+          {running + waiting > 0 ? (
+            <ul className="hub-job-rows" data-hub="side-job-rows">
+              {jobs.filter((j) => j.status === 'running' || j.status === 'queued' || j.status === 'paused').slice(0, 3).map((j, i) => (
+                <li key={i}>
+                  <span className="hub-job-name">{j.title ?? 'Job'}</span>
+                  <span className="muted small">{j.status}</span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="muted small">No background jobs</p>
+          )}
           <Button data-hub="side-jobs" title="Go to the Jobs workspace" onClick={() => onCommand('workspace.jobs')}>
             Open Jobs
           </Button>

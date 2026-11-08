@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-07 by claude)
-Last commit: see git log (UX 150% onboarding fit)
-Done: CP1, CP2, CP3 (150% and default harness all PASS; npm test 2838/2839 with 1 skipped; build ok)
-Next action: none; follow-up queued as 3444bbbbbbbb-UX-home-shell-150-width
+Last commit: see git log (1.6.8 UX: Home visual density)
+Done: CP1-CP6 (grid 4 cols, create row incl. Combined, greeting+clock chip, sidebar panels, section labels, shot + compose)
+Next action: none for this task; Jobs % bar needs per-job progress in HubView props (follow-up 3444f9a-UX-home-jobs-progress.md)
 Failing: none
 Files in progress (uncommitted): none
 
@@ -9,25 +9,25 @@ Files in progress (uncommitted): none
 
 Status: done
 Model: sonnet
-Id: UX-onboarding-150-fit
+Id: UX-home-visual-density
 Release: 1.6.8
 Lane: A
-Size: small
-Depends: UX-onboarding-6-steps-c
-Owns: src/renderer/src/components/SetupWizard.tsx, src/renderer/src/styles.css (onboarding `.onb-*` rules only), planning/app/checks/ux-onboarding-steps-shot.mjs, planning/reports/fidelity/
-Must-not-touch: native/, export pipeline, encryption/unlock logic, project data format
+Size: medium
+Depends: none
+Owns: src/renderer/src/components/HubView.tsx, HomeTopBar.tsx, Home CSS in styles.css
+Must-not-touch: native/, project format, export pipeline
 
 ## Goal
-At 150% interface scale on a 1366x768 window the onboarding is cramped (found by the 150% shots of UX-onboarding-6-steps-c, `planning/app/shots/onboarding-1366x768-150/`):
-- step 6 (Land in Hub): the action row (Back / Finish later / Finish â†’ Hub) is below the fold and the page itself scrolls; the "Your setup" table has its own inner scroll as well (two scrollbars);
-- a horizontal page scrollbar appears on every step (the card/header is a few px wider than the 911 px CSS viewport).
+Manager fidelity review 2026-11-07 20:52 PT of planning/reports/fidelity/home.png (HomeV2 left, app right): layout regions are right, but the look is still far from the mockup. Fix these visual gaps only (no new features). Target: planning/designs/concept/HomeV2.png.
 
-## Manager decisions (already made)
-- Steps, ids, Skip/Finish later behaviour and the Profile step's use of SecurityDialog are final; only layout changes.
-- The action row stays visible at all times (sticky bottom of the card); only the step body scrolls. No feature is removed or hidden.
-- The 1366x768 100%, 2560x1440, 3440x1440, Light and High-contrast results stay PASS and must not regress.
+## Checkpoints (one commit each)
+1. Recent grid: 4 columns at 1440 (auto-fill minmax(200px,1fr)), thumbnail 16:9 about 110 px tall (today ~3 columns and ~180 px â€” cards are twice the mockup size). Kind badge chip bottom-left on the thumbnail (Music pink / Combined purple / Video blue / Image teal / Live orange / Document amber) and star top-right, as HomeV2.
+2. Create row: show every studio that exists (Music, Combined, Video â€” `new-combined` is in CREATE_ACCENT but not rendered; find why and show it), each card with icon tile, name, hint and the studio-accent top border at the mockup size (6 across, ~110 px tall). "Open projectâ€¦" stays as the last card. Studios that are not built (Live, Image, Document) are not shown â€” list them as MISSING with their task ids in the report.
+3. Greeting + clock: greeting Space Grotesk 600 28 px; clock is the compact chip from HomeV2 (date small caps + time in Share Tech Mono, studio accent pink, ~30 px), not the large white boxed clock.
+4. Right sidebar cards: same panel style as HomeV2 (10 px radius, #13151B, drag-handle section labels in caps 10 px +0.6); Jobs shows the progress-row layout (name, %, bar) when a job exists and the compact empty line otherwise; sidebar width 300 px like the mockup.
+5. Section labels CREATE / RECENT PROJECTS with the drag handle glyph and caps style; spacing per HomeV2 (24 px page padding, 16 px gaps).
+6. Re-run ux-home-fidelity-shot, recompose planning/reports/fidelity/home.png, update the Home checklist (PASS/MISSING + task id only), typecheck, npm test, build.
 
-## Checkpoints
-1. Find what is wider than the viewport (header, `.onb-card`, `.setup-body`) and fix it. Done when: at 150% `document.documentElement.scrollWidth <= innerWidth` on all 6 steps (harness PASS lines).
-2. Pin the action row under the scrolling body so Finish is always visible; one scrollbar only. Done when: at 150% the Finish button's bounding box is inside the viewport on step 6 (harness check) and a shot shows it.
-3. Re-run `ux-onboarding-steps-shot-150.mjs` and the default run; refresh shots. Typecheck and `node --import ./test/ts-hooks.mjs --test test/setupWizardKeyboard.test.tsx test/setupWizardSteps.test.ts`; full `npm test` + `npm run build` once; Status done.
+## Done when
+- Side-by-side shows the same density and proportions as HomeV2 (4 cards per row, small create cards, compact clock).
+- Checklist has no FAIL, only PASS or MISSING with a task id.

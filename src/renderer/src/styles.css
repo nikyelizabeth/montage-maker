@@ -7086,6 +7086,30 @@ html[data-chrome='integrated'] .view-head :is(button, input, select, a) {
 .hub-fav.on { color: var(--accent-2); border-color: var(--accent-2); }
 .hub-recent-name { font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+/* Home visual density (UX-home-visual-density, HomeV2): 4 cards per row at 1440, small create cards, compact clock, 300 px sidebar. */
+.hub-view { padding: 24px; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; }
+.hub-main { gap: 16px; }
+.hub-side { gap: 16px; }
+.hub-recent { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 16px; }
+.hub-recent-frame { position: relative; display: block; width: 100%; }
+.hub-recent-thumb { height: 110px; aspect-ratio: auto; }
+.hub-recent-actions { top: calc(8px + 55px - 14px); }
+.hub-kind-badge { position: absolute; left: 6px; bottom: 6px; font-size: var(--font-xs); font-weight: 600; color: var(--bg); background: var(--hub-kind, var(--accent)); border: 0; border-radius: 10px; padding: 1px 8px; }
+.hub-fav { top: 14px; right: 14px; }
+.hub-title { font-family: var(--font-family-display); font-weight: 600; font-size: 28px; line-height: 1.2; } /* design-check-allow: intentional non-token size (icon/badge/hero text) */
+.hub-clock { flex-direction: row; align-items: baseline; gap: 8px; padding: 4px 12px; border-radius: 999px; }
+.hub-clock-date { font-size: var(--font-xs); font-variant-caps: all-small-caps; letter-spacing: 0.08em; }
+.hub-clock-time { font-family: var(--font-family-counter); font-size: 18px; color: var(--accent); } /* design-check-allow: intentional non-token size (icon/badge/hero text) */
+.hub-create { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 16px; }
+.hub-create-card { min-height: 100px; padding: 12px; justify-content: flex-start; }
+.hub-section h2, .hub-side-card h2 { font-size: 10px; font-weight: 600; letter-spacing: 0.6px; display: flex; align-items: center; gap: 6px; } /* design-check-allow: HomeV2 10 px caps label */
+.hub-section h2::before, .hub-side-card h2::before { content: '\22EE\22EE'; letter-spacing: -2px; opacity: 0.6; }
+.hub-side-card { background: var(--panel-2); border-radius: 10px; }
+.hub-job-rows { list-style: none; margin: 0; padding: 0; width: 100%; display: flex; flex-direction: column; gap: 6px; }
+.hub-job-rows li { display: flex; justify-content: space-between; gap: 8px; }
+.hub-job-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 1100px) { .hub-view { grid-template-columns: minmax(0, 1fr); } }
+
 /* UI-7a: selection-aware Inspector (docked in the Properties region and detached). */
 .inspector { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; gap: 6px; }
 .view-body:has(> .inspector) { display: flex; flex-direction: column; overflow: hidden; padding: 8px; }
