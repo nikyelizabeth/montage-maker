@@ -3320,6 +3320,11 @@ input.narrow {
   font-weight: 600;
   color: var(--text);
 }
+.region-head .region-chip {
+  font-size: var(--font-xs);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
 .region-head .icon-btn {
   padding: 0 6px;
   font-size: var(--font-md);

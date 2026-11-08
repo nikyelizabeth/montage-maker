@@ -1,7 +1,10 @@
 ﻿## STATE (updated 2026-11-07 by claude)
 Last commit: (see git log) 1.6.8 UX-fidelity-video CP1 part: region titles restyled
 Done: CP1 partial (region-head title style; Library header "Library · <project name>"; AdvancedView already has library/centre/inspector/timeline regions)
-Next action: CP1 rest: library search, viewer format switcher + Mirage counter, edit toolbar row (Select/Trim/Blade/Ripple, Focus), overview strip; then CP2 filmstrips/waveforms, CP3 mixer drawer (no mixer region exists in AdvancedView yet).
+Findings 2026-11-07 (claude, no code changed this session): the edit tools (Blade C, ripple delete, trim) already live inside TimelineView (blade state at TimelineView.tsx:418, tool list ~3378) and the media list has no search/filter, so the centre toolbar row needs the timeline tool registry lifted out of TimelineView (shared registry) and library search needs a filter prop on the media section in montageSections.tsx; both are multi-file, so do them as separate checkpoints.
+Correction 2026-11-07 (claude, later session): library search ALREADY EXISTS (FilterBar.tsx:83 "Search name or folder…", used at MediaLibrary.tsx:499); skip it. Remaining CP1 work is only the items below.
+Update (claude, later): centre header now shows a READ-ONLY output-format chip (resolution · fps) from project.render; a real format *switcher* would change project data (out of scope here, Must-not-touch), so it stays a chip. 
+Next action: CP1 rest: Mirage counter, edit toolbar row (Select/Trim/Blade/Ripple, Focus), overview strip; then CP2 filmstrips/waveforms, CP3 mixer drawer (no mixer region exists in AdvancedView yet).
 Failing: none (typecheck ok)
 Files in progress (uncommitted): none from this task (planning/CODEX-LOG.md, CODEX-REPORT.md, SIGNOFF.md and Testing/ were dirty before)
 

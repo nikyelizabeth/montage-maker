@@ -169,6 +169,9 @@ export function AdvancedView({ detached, ctx, layout, onLayout, inspector, onIns
       <div className="region center">
         <header className="region-head">
           <h2>Preview</h2>
+          <span className="region-chip" title="Output format of this project (change it in Properties → Export)">
+            {ctx.project.render.resolution.replace('x', '×')} · {ctx.project.render.fps} fps
+          </span>
         </header>
         <div className="region-body" ref={scroll.ref('center')}>
           {defs.overview.body}
