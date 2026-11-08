@@ -396,7 +396,7 @@ h3:first-child {
 .header .studio-switch { padding: 1px; border-radius: 14px; flex: none; }
 .header .studio-switch button { border: 1px solid var(--border); border-radius: 14px; padding: 1px 10px; }
 .header .studio-switch button:not(.active):hover:not(:disabled) { background: var(--hover-strong); color: inherit; }
-.header .studio-switch button.active { border-color: var(--accent); box-shadow: inset 0 -2px 0 var(--accent-2); font-weight: 600; }
+.header .studio-switch button.active { border-color: var(--accent); background: linear-gradient(90deg, var(--accent), var(--accent-2)); color: #fff; font-weight: 600; }
 .header .studio-switch button:focus-visible { outline: 2px solid var(--accent-2); outline-offset: -2px; }
 .studio-notice { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 24px; text-align: center; }
 .studio-notice h2 { margin: 0; }

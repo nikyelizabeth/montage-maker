@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-07 by claude)
 Last commit: see git log (1.6.8 UX: Header centres project name + save state)
-Done: CP1 partial (StatusStrip + system:stats IPC + shared/statusStrip.ts + test, mounted in App for every view; Header has Ctrl K search button; studio switch left, project name + save state centred between spacers)
-Next action: remaining for CP1: studio picker accent pill styling, one primary action right, and InspectorShell + tests; then CP2 reachability, CP3 screenshots.
+Done: CP1 (StatusStrip + system:stats IPC + shared/statusStrip.ts + test, mounted in App for every view; Header has Ctrl K search button; studio switch left with filled accent pill, project name + save state centred, Export primary on right; InspectorShell already shared in AdvancedView/MusicInspector)
+Next action: CP2: run the reachability check (planning/app/checks/ux-click-count.mjs via hw.ps1) to confirm no action lost after old per-studio bars were removed; then CP3 screenshots vs concept PNGs, full npm test + build.
 Failing: none
 Files in progress (uncommitted): none
 
