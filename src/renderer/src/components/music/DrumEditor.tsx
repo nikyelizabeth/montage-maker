@@ -3,8 +3,10 @@ import type { MusicCommand, MusicSection } from '../../../../shared/music/model'
 import type { DrumPattern, DrumRow, DrumStepPatch } from '../../../../shared/music/drumPattern'
 import {
   DEFAULT_DRUM_STEP_TICKS,
+  DRUM_CLIP_REPEAT_MAX,
   DRUM_LIMITS,
   DRUM_PROBABILITY_CYCLE,
+  drumClipLink,
   moveDrumCursor,
   nextDrumProbability,
   nextDrumRatchet,
@@ -31,6 +33,7 @@ export function DrumEditor({ section }: { section: MusicSection }): React.JSX.El
   const [chosen, setChosen] = useState('')
   const [cursor, setCursor] = useState<DrumCursor>({ row: 0, step: 0 })
   const [problem, setProblem] = useState('')
+  const [repeat, setRepeat] = useState(1)
   const grid = useRef<HTMLDivElement>(null)
   const pattern: DrumPattern | undefined = patterns.find((p) => p.id === chosen) ?? patterns[0]
   const rows = pattern?.rows ?? []
@@ -71,8 +74,13 @@ export function DrumEditor({ section }: { section: MusicSection }): React.JSX.El
   }
   const convert = (): void => {
     if (!pattern || !drumTrack) return
-    const end = Math.max(0, ...(section.midi?.clips ?? []).filter((c) => c.trackId === drumTrack.id).map((c) => c.startTick + c.lengthTicks))
-    run({ op: 'drumPatternToMidiClip', patternId: pattern.id, trackId: drumTrack.id, clipId: uid(), startTick: end })
+    const mine = (section.midi?.clips ?? []).filter((c) => c.trackId === drumTrack.id)
+    const end = Math.max(0, ...mine.map((c) => c.startTick + c.lengthTicks))
+    // Continue the cycle count of a clip of this pattern that ends exactly here, so consecutive clips can be consolidated.
+    const last = mine.find((c) => c.startTick + c.lengthTicks === end)
+    const link = last ? drumClipLink(last) : null
+    const cycle = link && link.patternId === pattern.id ? link.cycle + link.repeat : 0
+    run({ op: 'drumPatternToMidiClip', patternId: pattern.id, trackId: drumTrack.id, clipId: uid(), startTick: end, cycle, repeat })
   }
   const newPattern = (): void => {
     const id = uid()
@@ -101,7 +109,16 @@ export function DrumEditor({ section }: { section: MusicSection }): React.JSX.El
             Add {kit.name.toLowerCase()}
           </Button>
         ))}
-        {pattern && <Button data-testid="drum-convert" disabled={!drumTrack || hits === 0} title={drumTrack ? 'Places one cycle at the end of the drum track' : 'Add a drum track first'} onClick={convert}>Convert to MIDI clip</Button>}
+        {pattern && (
+          <Select
+            label="Repeat"
+            value={String(repeat)}
+            options={Array.from({ length: DRUM_CLIP_REPEAT_MAX }, (_, i) => ({ value: String(i + 1), label: `${i + 1}x` }))}
+            onChange={(v) => setRepeat(Number(v))}
+          />
+        )}
+        {pattern && <Button data-testid="drum-convert" disabled={!drumTrack || hits === 0} title={drumTrack ? `Places ${repeat} cycle${repeat === 1 ? '' : 's'} at the end of the drum track` : 'Add a drum track first'} onClick={convert}>Convert to MIDI clip</Button>}
+        {drumTrack && <Button data-testid="drum-consolidate" title="Merge touching clips of the same pattern" onClick={() => run({ op: 'consolidateDrumClips', trackId: drumTrack.id })}>Consolidate clips</Button>}
       </div>
       <p className="muted small">Pattern playback is not available yet. Convert a pattern to a MIDI clip on the drum track; the clip plays like any MIDI clip.</p>
       {problem && <p role="alert" data-testid="drum-error">{problem}</p>}

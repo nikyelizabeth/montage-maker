@@ -1,13 +1,13 @@
 ﻿## STATE (updated 2026-11-08 by Claude)
-Last commit: see git log (DAW-D14b cp1+cp2)
-Done: cp1 midiClipToDrumPattern, cp2 consolidateDrumClips (clips carry drumPatternId/drumCycle/drumRepeat link fields)
-Next action: cp3 repeat control in DrumEditor.tsx, then cp4 arrangement drag check, cp5 final checks/report/log.
+Last commit: see git log (DAW-D14b cp3+final)
+Done: cp1, cp2, cp3, cp5; cp4 moved to queue 3451b DAW-D14c
+Next action: none (task done); runner promotes 3451b.
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
 Model: sonnet
 Id: DAW-D14b
 Release: 1.6.9 DAW MIDI and instruments

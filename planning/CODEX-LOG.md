@@ -1,6 +1,7 @@
 # Codex work log (reviewed by Claude on return)
 2026-11-08 | PREP-1.6.8 | Agent: claude | (this commit) | done | package+lock 1.6.8 (task text said 1.6.7; release id is 1.6.8), RELEASE-1.6.8.md, HANDOFF/CHECKLIST/matrix; npm test 2912 tests 2911 pass 0 fail 1 skipped, typecheck clean, build ok; QA-1.6.8f done, 0 critical/high.
 2026-11-08 | QA-1.6.8f-deterministic-shots | Agent: claude | see git log | done | harness blurs focus (outside dialogs), waits fonts+2 frames before shots; no baseline refresh; pr matrix 730 checks, 0 fail.
+2026-11-08 | DAW-D14b | Agent: claude | see git log | partial | cp1 midiClipToDrumPattern, cp2 consolidateDrumClips, cp3 Repeat control + Consolidate button; typecheck clean, drum tests 18/18, full npm test 2915 pass 0 fail, build ok, harness ok; cp4 arrangement MIDI drag moved to 3451b DAW-D14c.
 2026-11-08 | DAW-D14 | Agent: claude | see git log | partial | cp1 repeat semantics (drumPatternToMidiClip repeat 1-16, pure, tests 15/15 drum files, typecheck clean); follow-up 3450b (back-conversion, consolidation, UI, arrangement drag/drop).
 2026-11-08 | QA-1.6.8e-cursor-hover | Agent: claude | aa5478cf | done | harness parks pointer, hides tooltip layer, fixes editor Date; 18 stale-baseline rows refreshed; full pr matrix 730 checks, 0 fail.
 2026-11-08 | QA-1.6.8b | Agent: claude | see git log | partial | all gates pass (npm test 2911/2912, native 54/54, health OK, drills OK); qa:ui smoke PASS, pr PASS 0 critical/high (5 medium Profile/Settings @100 baseline drift -> 3446d); hand/in-app, FLAC/MP3/stems, VST3 untested.
