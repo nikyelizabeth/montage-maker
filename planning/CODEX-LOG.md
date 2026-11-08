@@ -106,3 +106,4 @@
 2026-11-08 | DAW-D16c | Agent: Claude | see git log | done | Mixer Frozen badge + Unfreeze (harness 5/5), real-engine freeze/reopen/unfreeze fixture (test:native 68/68), ENOSPC/crash atomicity tests, help + MAP.
 2026-11-08 | UX-music-mix-view-to-mixerv2 | Agent: Claude | see git log | done | Mix view as rounded strip cards (colour bar, insert chips, send bars, coloured pan, gradient meter, M/S/R, output label), Master at right, filter chips, no empty left area; qa:ui 1366@100 PASS, 5/5 harness.
 2026-11-08 | REVIEW-guest-from-lock-ipc | Agent: Claude | see git log | done | guestFromLock IPC reviewed: no blockers; cap-race and source-text test noted as low deferred risks.
+2026-11-08 | UX-music-studio-bar-transport-to-mainv3 | Agent: Claude | eaa344bd | partial | Studio bar, transport LCD and meter strip built (transportFormat 4/4, harness 2/2); 1366/light/hc shots and qa:ui baselines moved to queue/3495b.
