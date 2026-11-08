@@ -12,6 +12,7 @@ import { Menu, type MenuItem } from './Menu'
 import { MenuBar, type BarMenu } from './MenuBar'
 import { HomeTopBar } from './HomeTopBar'
 import { Icon } from './icons'
+import { setMusicViewMode, useMusicViewMode, type MusicViewMode } from './music/musicViewMode'
 import { Button } from '../ui/Button'
 import { useWindowChrome } from '../store/windowChrome'
 import { ToolbarEstimate } from './ToolbarEstimate'
@@ -194,6 +195,12 @@ function Ring({ value }: { value: number }): React.JSX.Element {
  * tabs and the always-visible controls. What fits where is decided by the pure `headerLayout` from one ResizeObserver on the header.
  * Every interactive element is no-drag (CSS); the menu popups are portalled outside the header.
  */
+const MUSIC_PAGES: { id: MusicViewMode; label: string; title: string }[] = [
+  { id: 'arrange', label: 'Arrange', title: 'Arrangement, lower panel and mixer' },
+  { id: 'mix', label: 'Mix', title: 'Mixer only' },
+  { id: 'edit', label: 'Edit', title: 'Arrangement with the piano roll and clip editor' }
+]
+
 export function Header(p: Props): React.JSX.Element {
   const bar = useRef<HTMLElement>(null)
   const nameBox = useRef<HTMLDivElement>(null)
@@ -203,6 +210,7 @@ export function Header(p: Props): React.JSX.Element {
   const active = p.jobs.filter((j) => ACTIVE.has(j.status)).length
   // Export, Quick/Advanced and the estimate belong to the montage: not offered while the window shows Music Studio's notice.
   const montage = p.view === 'montage' && p.studio !== 'music'
+  const musicBarOn = p.view === 'montage' && p.studio === 'music' && p.flags.musicStudio
 
   useLayoutEffect(() => {
     const el = bar.current
@@ -302,7 +310,7 @@ export function Header(p: Props): React.JSX.Element {
     )
   }
   // While the name is being edited it stays in the bar even when the window is narrow.
-  const showName = layout.showName || editing || (montage && p.mode === 'advanced' && width >= 900)
+  const showName = layout.showName || editing || ((montage ? p.mode === 'advanced' : musicBarOn) && width >= 900)
   const has = (k: RightItem): boolean => layout.right.includes(k)
 
   const more: MenuItem[] = []
@@ -466,6 +474,50 @@ export function Header(p: Props): React.JSX.Element {
     </div>
   )
 
+  // Music Studio: the same studio bar with Arrange / Mix / Edit as page tabs (the view modes of the workspace).
+  // Library, Convert, Jobs, Browser, Save, Import and Assistant stay reachable through the menus, Ctrl K and More.
+  const musicMode = useMusicViewMode()
+  const musicBar = (
+    <div className="studio-bar" data-testid="studio-bar" data-studio="music">
+      <span className="studio-bar-mark" aria-hidden>
+        <BrandMark size={22} />
+      </span>
+      {studioSwitch(width >= 700)}
+      <div className="header-spacer" />
+      {nameBlock}
+      <div className="header-spacer" />
+      {active > 0 && (
+        <Button kind="ghost" className="tool-btn jobs-chip" title={`${active} unfinished job${active === 1 ? '' : 's'}, ${Math.round(jobsProgress(p.jobs) * 100)}% done. Open Jobs`} onClick={() => p.onView('jobs')}>
+          <Ring value={jobsProgress(p.jobs)} />
+          {active}
+        </Button>
+      )}
+      <nav className="page-tabs" aria-label="Page">
+        {MUSIC_PAGES.map((t) => (
+          <Button
+            kind="ghost"
+            key={t.id}
+            className={musicMode === t.id ? 'active' : ''}
+            aria-current={musicMode === t.id ? 'page' : undefined}
+            data-testid={`music-view-${t.id}`}
+            title={t.title}
+            onClick={() => setMusicViewMode(t.id)}
+          >
+            {t.label}
+          </Button>
+        ))}
+      </nav>
+      <Menu
+        label={<Icon name="more" />}
+        ariaLabel="More"
+        title="More"
+        className="more-btn"
+        items={p.assistantShown ? [{ label: 'Assistant', checked: !!p.assistantOpen, onSelect: p.onAssistant } as MenuItem] : [{ label: 'Library', onSelect: () => p.onView('library') } as MenuItem]}
+        align="right"
+      />
+    </div>
+  )
+
   if (p.view === 'home') {
     return (
       <HomeTopBar
@@ -504,9 +556,9 @@ export function Header(p: Props): React.JSX.Element {
           )}
         </div>
         {layout.menu === 'full' ? <MenuBar menus={menus} /> : <Menu label={<Icon name="menu" />} ariaLabel="Menu" title="Menu" items={compactItems} />}
-        {!studioBarOn && layout.studio !== 'none' && studioSwitch()}
+        {!studioBarOn && !musicBarOn && layout.studio !== 'none' && studioSwitch()}
         <div className="header-spacer" />
-        {!studioBarOn && nameBlock}
+        {!studioBarOn && !musicBarOn && nameBlock}
         <div className="header-spacer" />
         <Button className="lock-btn command-search-btn" data-testid="topbar-search" aria-keyshortcuts="Control+K" title="Search every command and setting (Ctrl+K)" aria-label="Search commands, Ctrl K" onClick={() => void runCommand('search.open')}>
           <Icon name="search" /> <kbd>Ctrl K</kbd>
@@ -521,7 +573,9 @@ export function Header(p: Props): React.JSX.Element {
         )}
       </div>
 
-      {studioBarOn ? (
+      {musicBarOn ? (
+        musicBar
+      ) : studioBarOn ? (
         studioBar
       ) : (
       <div className="header-row2">
