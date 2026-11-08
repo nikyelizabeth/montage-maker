@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { ProfileManagerDialog } from './ProfileManagerDialog'
 import { Dialog } from '../ui/Dialog'
 import { BRAND_NAME } from '../../../shared/brand'
+import { BrandLockup } from './BrandMark'
 import { avatarHue, DISPLAY_NAME_MAX, displayNameProblem, initials, type Profile } from '../../../shared/profile'
 
 /** The user's initials on a colour taken from the name. */
@@ -32,7 +33,9 @@ export function HomePage({ name, hasLock, autoOpen, onOpen, onAutoOpen, addMode,
     <div className="lock-screen home-page">
       <div className="home-box">
         <div className="home-title">
-          <div className="brand home-wordmark">{BRAND_NAME}</div>
+          <div className="brand home-wordmark" role="img" aria-label="Montage Mirage">
+            <BrandLockup size={56} variant="stacked" />
+          </div>
           <p className="muted">Choose who's using {BRAND_NAME}</p>
         </div>
         <ul className="home-tiles" aria-label="Users">

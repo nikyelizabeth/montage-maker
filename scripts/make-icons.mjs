@@ -11,7 +11,10 @@ const buildDir = join(root, 'build')
 await mkdir(buildDir, { recursive: true })
 const svg = await readFile(join(buildDir, 'icon.svg'))
 
-const render = (size) => sharp(svg, { density: 384 }).resize(size, size).png().toBuffer()
+// A4 tile (LogoOptical `tile`); sizes <= 24 use the heavier `tileMicro` optical size.
+const microSvg = await readFile(join(buildDir, 'icon-micro.svg'))
+const render = (size) =>
+  sharp(size <= 24 ? microSvg : svg, { density: 384 }).resize(size, size).png().toBuffer()
 
 await writeFile(join(buildDir, 'icon.png'), await render(1024))
 await writeFile(join(buildDir, 'icon-256.png'), await render(256))

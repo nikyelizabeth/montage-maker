@@ -576,6 +576,23 @@ h3:first-child {
   background-clip: text;
   color: transparent;
 }
+/* Final brand (A1 Sharp Peaks + MONTAGE MIRAGE): MONTAGE bold, MIRAGE light with the brand gradient. */
+.brand:has(.brand-lockup) {
+  background: none;
+  color: var(--text);
+}
+.brand-lockup { display: inline-flex; align-items: center; gap: 8px; }
+.brand-lockup-stacked { flex-direction: column; gap: 10px; }
+.brand-wordmark { display: inline-flex; gap: 0.35em; letter-spacing: 0.14em; line-height: 1; white-space: nowrap; }
+.brand-wordmark-stacked { font-size: 20px; /* design-check-allow: intentional non-token size (icon/badge/hero text) */ }
+.brand-wordmark-montage { font-weight: 700; color: var(--text); }
+.brand-wordmark-mirage {
+  font-weight: 300;
+  background: linear-gradient(90deg, #ff4f9a, #9b7bff); /* design-check-allow: brand gradient (LogoOptical) */
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
 .panel {
   background: var(--panel);
   border: 1px solid var(--border);

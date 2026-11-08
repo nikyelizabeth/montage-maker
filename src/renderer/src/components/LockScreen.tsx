@@ -4,6 +4,7 @@ import { SIGN_IN_LABELS, SIGN_IN_TIPS, signInMethods, type SignInMethod } from '
 import { ProfileAvatar } from './HomePage'
 import { BRAND_NAME } from '../../../shared/brand'
 import { Button } from '../ui'
+import { BrandLockup } from './BrandMark'
 
 interface Props {
   state: SecurityState
@@ -65,7 +66,9 @@ function UnlockScreen({ state, name, onHome }: ScreenProps): React.JSX.Element {
   return (
     <div className="lock-screen">
       <div className="lock-box" data-unlock-method={choosing ? 'choose' : (method ?? 'none')}>
-        <div className="brand home-wordmark small-brand">{BRAND_NAME}</div>
+        <div className="brand home-wordmark small-brand" role="img" aria-label="Montage Mirage">
+          <BrandLockup size={40} variant="stacked" />
+        </div>
         <ProfileAvatar name={name} size="large" />
         <div className="lock-name">{name}</div>
         {state.passwordRequired && !state.lockedOut && (
