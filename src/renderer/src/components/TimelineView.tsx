@@ -13,7 +13,7 @@ import { isScheduled } from '../../../shared/montage/text'
 import { insertedLabel } from '../../../shared/montage/scenes'
 import { PANEL_NAME_MAX, panelLabel, panelShort } from '../../../shared/montage/panelName'
 import { renamePanel } from '../store/panelNames'
-import { editPanelSound } from '../store/mixer'
+import { editMix, editPanelSound } from '../store/mixer'
 
 const HDR_BTN_W = 18
 const HDR_BTN_H = 14
@@ -1207,8 +1207,32 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     if (musicOpen) {
     c.fillStyle = col.panel
     c.fillRect(0, my, g.w, MUSIC_H)
+    // Track header: colour band, name, sub-label and M/S (the Mixer's music mute and solo).
+    const mixM = project.render.audioMix
+    const mBtns = editable && LABEL_W >= 120
+    const mNameW = LABEL_W - 10 - (mBtns ? 2 * HDR_BTN_W + 6 : 0)
+    c.fillStyle = col.audio
+    c.fillRect(0, my + 1, TRACK_BAND_W, MUSIC_H - 2)
     c.fillStyle = col.muted
-    c.fillText('Music', 6, my + MUSIC_H / 2)
+    c.font = '11px system-ui, sans-serif'
+    c.fillText('Music', 6 + TRACK_BAND_W, my + MUSIC_H / 3)
+    c.font = '9px system-ui, sans-serif'
+    c.fillText(fitText(c, music.length ? `${music.length} track${music.length === 1 ? '' : 's'}` : 'No music', mNameW), 6 + TRACK_BAND_W, my + (MUSIC_H * 2) / 3 + 1)
+    c.font = '10px system-ui, sans-serif'
+    if (mBtns) {
+      const by = my + MUSIC_H / 2 - HDR_BTN_H / 2
+      const on = [!!mixM?.musicMute, !!mixM?.musicSolo]
+      ;['M', 'S'].forEach((ch, k) => {
+        const bx = LABEL_W - 4 - (2 - k) * HDR_BTN_W - (1 - k) * 2
+        c.fillStyle = on[k] ? col.accent : col.panel2
+        c.fillRect(bx, by, HDR_BTN_W, HDR_BTN_H)
+        c.fillStyle = on[k] ? col.bg : col.muted
+        c.textAlign = 'center'
+        c.fillText(ch, bx + HDR_BTN_W / 2, by + HDR_BTN_H / 2)
+        c.textAlign = 'left'
+      })
+      c.fillStyle = col.muted
+    }
     c.save()
     c.beginPath()
     c.rect(LABEL_W, my, g.w - LABEL_W, MUSIC_H)
@@ -1524,6 +1548,8 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       c.beginPath()
       c.rect(0, y, LABEL_W - 2, TEXT_H)
       c.clip()
+      c.fillStyle = TEXT_COLOR // track colour band, same family as the Music and Panel headers
+      c.fillRect(0, y + 1, 3, TEXT_H - 2)
       c.fillStyle = sel ? col.text : col.muted
       c.fillText(row.sub ? (isScheduled(t) ? '  each' : '  blocks') : `${expandable(t) ? (expanded.has(t.id) ? '▾' : '▸') : ' '}${t.locked ? '🔒' : ''}${t.name}`, 3, y + TEXT_H / 2)
       c.restore()
@@ -1654,6 +1680,8 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       c.beginPath()
       c.rect(0, y, LABEL_W - 2, TEXT_H)
       c.clip()
+      c.fillStyle = OV_COLOR // track colour band
+      c.fillRect(0, y + 1, 3, TEXT_H - 2)
       c.fillStyle = sel ? col.text : col.muted
       c.fillText(`${l.locked ? '🔒' : ''}${l.name}`, 3, y + TEXT_H / 2)
       c.restore()
@@ -2578,6 +2606,13 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     if (inTexts(y)) return textPointerDown(e, x, y)
     textFocus.current = false
     if (inOverlays(y)) return ovPointerDown(e, x, y)
+    if (inMusic(y) && x < LABEL_W && editable && LABEL_W >= 120) {
+      const k = headerBtnAt(x)
+      const mix = project.render.audioMix
+      if (k === 0) editMix(mix?.musicMute ? 'Unmute the music' : 'Mute the music', { musicMute: !mix?.musicMute })
+      else if (k === 1) editMix(mix?.musicSolo ? 'Unsolo the music' : 'Solo the music', { musicSolo: !mix?.musicSolo })
+      return
+    }
     if (inMusic(y) && x > LABEL_W && editable) {
       const hit = musicAt(x)
       if (hit) {
@@ -2828,6 +2863,13 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     } else if (inPanelsSummary(y) && x > LABEL_W) {
       cursor = 'col-resize'
       tip = 'Folded panels: the coloured spans show where any panel has a clip. Click to move the playhead.'
+    } else if (inMusic(y) && x < LABEL_W) {
+      const mix = project.render.audioMix
+      const k = editable && LABEL_W >= 120 ? headerBtnAt(x) : -1
+      cursor = k >= 0 ? 'pointer' : 'default'
+      if (k === 0) tip = mix?.musicMute ? 'Muted: click to unmute the music (same as the Mixer).' : 'Mute the music (same as the Mixer).'
+      else if (k === 1) tip = mix?.musicSolo ? 'Soloed: click to unsolo the music.' : 'Solo the music: only soloed tracks are heard (same as the Mixer).'
+      else tip = 'Music: the soundtrack under the montage.'
     } else if (inMusic(y) && x > LABEL_W) {
       const hit = musicAt(x)
       const track = hit && project.audio.find((t) => t.id === hit.m.clip.sourceId)
