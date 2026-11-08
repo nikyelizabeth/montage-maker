@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import {
-  dbLabel, dbToFader, faderToDb, meterFill, meterReading, meterZone, panLabel, sliderKey, toggleStrip,
+  dbLabel, dbToFader, faderToDb, meterFill, meterReading, meterZone, panFromDrag, panKnobAngle, panLabel, sliderKey, toggleStrip,
   type MeterKind, type StripState, type StripToggle
 } from '../../../../shared/musicUi'
 import { Button } from '../../ui'
@@ -112,9 +112,69 @@ export const Fader = (p: { db: number; label: string; horizontal?: boolean; maxD
   />
 )
 
-export const PanKnob = (p: { pan: number; label: string; onChange: (pan: number) => void; onEnd?: () => void }): React.JSX.Element => (
-  <Slider value={p.pan} min={-1} max={1} step={0.02} reset={0} label={`${p.label} pan`} text={panLabel(p.pan)} onChange={(v) => p.onChange(v)} onEnd={p.onEnd} />
-)
+/**
+ * Round pan knob (MixerV2): a ring with an arc from the centre (12 o'clock) to the value. It is an accessible slider
+ * (role=slider): arrows step (Shift 10x, Ctrl/Cmd fine), Home/End jump to the sides, a drag up or right raises the pan
+ * (Ctrl/Cmd fine), the wheel nudges and double-click centres. Every keyboard step ends its own gesture so it commits.
+ */
+export const PanKnob = (p: { pan: number; label: string; onChange: (pan: number) => void; onEnd?: () => void }): React.JSX.Element => {
+  const drag = useRef<{ id: number; x: number; y: number; pan: number; fine: boolean } | null>(null)
+  const wheelIdle = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(() => () => { if (wheelIdle.current) clearTimeout(wheelIdle.current) }, [])
+  const C = 16
+  const R = 12
+  const ang = panKnobAngle(p.pan)
+  const at = (deg: number): [number, number] => [C + R * Math.sin((deg * Math.PI) / 180), C - R * Math.cos((deg * Math.PI) / 180)]
+  const [ex, ey] = at(ang)
+  const arc = Math.abs(ang) < 0.5 ? null : `M ${C} ${C - R} A ${R} ${R} 0 0 ${ang > 0 ? 1 : 0} ${ex.toFixed(2)} ${ey.toFixed(2)}`
+  return (
+    <div
+      className="mx-knob"
+      role="slider"
+      tabIndex={0}
+      aria-label={`${p.label} pan`}
+      aria-valuemin={-1}
+      aria-valuemax={1}
+      aria-valuenow={Math.round(p.pan * 100) / 100}
+      aria-valuetext={panLabel(p.pan)}
+      title={`${p.label} pan: ${panLabel(p.pan)} (drag up or right; arrows; double-click centres; Ctrl/Cmd for fine)`}
+      style={{ touchAction: 'none' }}
+      onKeyDown={(e) => {
+        const v = sliderKey(e.key, e.shiftKey, p.pan, -1, 1, e.ctrlKey || e.metaKey ? 0.002 : 0.02)
+        if (v === null) return
+        e.preventDefault()
+        p.onChange(v)
+        p.onEnd?.()
+      }}
+      onDoubleClick={() => { p.onChange(0); p.onEnd?.() }}
+      onWheel={(e) => {
+        const steps = e.deltaY < 0 ? 1 : e.deltaY > 0 ? -1 : 0
+        if (steps === 0) return
+        p.onChange(panFromDrag(p.pan, 0, -steps * (e.ctrlKey || e.metaKey ? 0.3 : 3), false))
+        if (wheelIdle.current) clearTimeout(wheelIdle.current)
+        wheelIdle.current = setTimeout(() => { wheelIdle.current = null; p.onEnd?.() }, 350)
+      }}
+      onPointerDown={(e) => {
+        if (drag.current) return
+        e.currentTarget.setPointerCapture(e.pointerId)
+        drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, pan: p.pan, fine: e.ctrlKey || e.metaKey }
+      }}
+      onPointerMove={(e) => {
+        const d = drag.current
+        if (!d || d.id !== e.pointerId) return
+        p.onChange(panFromDrag(d.pan, e.clientX - d.x, e.clientY - d.y, d.fine))
+      }}
+      onPointerUp={(e) => { if (drag.current?.id === e.pointerId) { drag.current = null; p.onEnd?.() } }}
+      onPointerCancel={(e) => { if (drag.current?.id === e.pointerId) { drag.current = null; p.onEnd?.() } }}
+    >
+      <svg className="mx-knob-svg" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+        <circle className="mx-knob-ring" cx={C} cy={C} r={R} />
+        {arc ? <path className="mx-knob-arc" d={arc} /> : null}
+        <circle className="mx-knob-dot" cx={ex} cy={ey} r={2.2} />
+      </svg>
+    </div>
+  )
+}
 
 /** MX-1b2 input trim (before the inserts), -24..+24 dB. Same slider rules as the fader: double-click 0 dB, Ctrl/Cmd fine, wheel. */
 export const TrimKnob = (p: { db: number; label: string; onChange: (db: number) => void; onEnd?: () => void }): React.JSX.Element => (

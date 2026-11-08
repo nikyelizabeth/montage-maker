@@ -47,6 +47,16 @@ export function panLabel(pan: number): string {
   return v === 0 ? 'C' : v < 0 ? `L${-v}` : `R${v}`
 }
 
+/** Pan knob sweep: full left is -135 degrees, centre 0 (12 o'clock), full right +135 (clockwise). */
+export const PAN_KNOB_SWEEP_DEG = 135
+export const panKnobAngle = (pan: number): number => clamp(pan, -1, 1) * PAN_KNOB_SWEEP_DEG
+
+/** Pan from a relative pointer drag: right or up raises pan, 150 px for the full range (Ctrl/Cmd: 10x finer). */
+export function panFromDrag(startPan: number, dx: number, dy: number, fine: boolean): number {
+  const px = fine ? 1500 : 150
+  return clamp(startPan + (dx - dy) / px, -1, 1)
+}
+
 /**
  * Typed fader value: "-6", "-6.5 dB", "+3", "-inf". Returns dB (-Infinity for "-inf"/"off"), or null when it is not a number.
  * The caller clamps to the allowed gain range.
