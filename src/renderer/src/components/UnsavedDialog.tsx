@@ -13,6 +13,7 @@ export function UnsavedDialog({ name, action, onSave, onDiscard, onCancel }: Pro
   return (
     <Dialog
       title={`Save changes to ${name}?`}
+      icon="warn"
       onClose={onCancel}
       width={460}
       actions={
