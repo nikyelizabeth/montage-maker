@@ -14,3 +14,4 @@
 2026-11-08 | UX-fidelity-combined | Agent: Claude | see git log | partial | Harness shot combined-app.png, pane asks 440 px for both bands; typecheck ok, npm test 2865/0 fail, build ok; toolbar slimming + extra theme/size shots remain (task stays ready).
 2026-11-08 | UX-fidelity-combined | Agent: Claude | 3e9cacd0 | partial | Combined theme/size shots (Light, HC, 150%, 1366x768, 2560x1440; 5 PASS, no clipping); clip fixture, 3440x1440, side-by-side + SIGNOFF remain (task stays ready).
 2026-11-08 | UX-fidelity-combined | Agent: Claude | see git log | done | 3440x1440 shot added (6 PASS, no clipping); report finalized; remaining board content (audio-clip fixture, transport, inspector, mixer) is queued 3444e2-e6.
+2026-11-08 | UX-combined-fixture | Agent: Claude | see git log | done | Seeded Demo Combined fixture (fixture:demo --kind combined) opened by new ux-combined-fidelity-shot.mjs (3 PASS), combined.png recomposed; typecheck ok, npm test 2865/0 fail, build ok.

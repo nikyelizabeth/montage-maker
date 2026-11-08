@@ -97,5 +97,6 @@ Why: manager compared real screenshots with the boards at 19:58 PT. Home (18:59 
 - Top bar with Music/Video/Combined switcher, counter (bar|beat, timecode, tempo·key), transport, Share, Export.
 - Left media/song/effects/titles tabs with thumbnails; centre viewer with lyrics/captions overlay, aspect toggle; right inspector with Snap cuts to music (Off/Beat/Bar/Section) and effects.
 - Overview, song sections ruler, lanes in order: Lyrics, Titles, B-roll, Main video (filmstrips + cut markers), (Multicam, Pulse, Beat markers only when built), Song, Vox, Drums, Bass (waveforms); stem mixer drawer at the bottom.
+- [x] Fixture (UX-combined-fixture, 2026-11-08): `npm run fixture:demo -- --kind combined` + `planning/app/checks/ux-combined-fidelity-shot.mjs` open a seeded project (8 video clips with generated thumbnails, title + captions, voiceover/music/effects, song stems Kick/Snare/Bass/Guitar/Vox + drum bus + MIDI pad, markers Intro/Verse 1/Chorus/Verse 2/Outro). Side-by-side: reports/fidelity/combined.png (app left, board right). Layout regions themselves still FAIL; owned by the other Combined tasks.
 ### Documents / Browser / Player (DocumentsV3 / BrowserV3 / PlayerV3)
 - As listed in task 3444f; same evidence + checklist rules.
