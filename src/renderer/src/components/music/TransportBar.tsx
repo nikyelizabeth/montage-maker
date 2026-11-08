@@ -5,6 +5,7 @@ import { useMusicSelection } from '../../store/musicSelection'
 import { validateTransportState, type TransportState } from '../../../../shared/audioProtocol'
 import { commitMusicLoop, locateMusic, setMusicPlayhead, setMusicPlaying, useMusicLoop, useMusicPlayhead, validLoop } from '../../store/musicTransport'
 import { PITCH_CLASS_NAMES, SCALES, type ScaleName } from '../../../../shared/music/scales'
+import { Playhead } from '../../ui'
 import { rulerSample, WINDOW_SECONDS, type LoopRange } from '../../../../shared/audioPlayback'
 
 /**
@@ -197,7 +198,7 @@ export function TransportBar({ sampleRate, engineReady, midiTrackIds = [] }: { s
       </div>
       <div className="transport-ruler" data-testid="transport-ruler" role="slider" aria-label="Playhead position" aria-valuenow={Math.round(position)} onMouseDown={onRuler}>
         {showLoop && <div className="transport-loop" data-testid="transport-loop" style={{ left: `${loopLeft * 100}%`, width: `${(loopRight - loopLeft) * 100}%` }} />}
-        <div className="transport-playhead" data-testid="transport-playhead" style={{ left: `${ratio * 100}%` }} />
+        <Playhead testId="transport-playhead" left={`${ratio * 100}%`} />
       </div>
       <div className="transport-loop-controls">
         <button type="button" data-testid="loop-in" disabled={!engineReady} onClick={setLoopIn} title="Set the loop start at the playhead">

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { KEY_EPS, type EasingKind, type KfProp } from '../../../shared/montage/keyframes'
 import { usePreviewState, useActivePreview } from '../preview/active'
 import { allKeys, moveKeys, PROP_LABELS, removeKeys, setEasingKeys, useKfSubject } from '../store/keyframeEdits'
+import { Playhead } from '../ui'
 import { ContextMenu } from './ContextMenu'
 import type { MenuItem } from './Menu'
 import { AutoKeyToggle, Diamond, EASING_PRESETS, EasingPopover, easingName } from './KeyframeControls'
@@ -278,7 +279,7 @@ export function KeyframeLane({ pps, scrollX, labelW }: { pps: number; scrollX: n
                 </div>
               )
             })}
-            <div className="kf-playhead" style={{ left: now * pps - scrollX }} aria-hidden />
+            <Playhead noHead left={now * pps - scrollX} />
             {box && <div className="kf-box" style={{ left: Math.min(box.x0, box.x1), top: Math.min(box.y0, box.y1), width: Math.abs(box.x1 - box.x0), height: Math.abs(box.y1 - box.y0) }} />}
           </div>
         </div>

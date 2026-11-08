@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { SegmentedControl } from '../ui'
+import { Playhead, SegmentedControl } from '../ui'
 import { AUDIO_CODECS, audioPresets, cleanAudio, presetOfAudio, type AudioContainer } from '../../../shared/audioQuality'
 import { SPACE_LABELS } from '../../../shared/estimate'
 import { EXPORT_FORMATS } from '../../../shared/exportFormats'
@@ -442,7 +442,7 @@ export function SplitView({
             <div key={i} className={`split-piece${i % 2 ? ' alt' : ''}`} style={{ left: pct(p.at), width: pct(Math.max(0, p.to - p.at)) }} title={`${i + 1}: ${splitTime(p.at)} – ${splitTime(p.to)}`} />
           ))}
           {s.mode === 'markers' && s.markers.map((m, i) => <div key={i} className="split-marker" style={{ left: pct(m) }} />)}
-          <div className="split-playhead" style={{ left: pct(time) }} />
+          <Playhead noHead left={pct(time)} />
         </div>
         {hasAudio && <Waveform file={file} duration={src.duration} />}
         <div className="split-details small">

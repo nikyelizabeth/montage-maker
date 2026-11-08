@@ -17,6 +17,7 @@ import * as projectStore from '../../store/project'
 import { getHeights, putHeights, useTrackHeights } from '../../store/trackHeights'
 import { RULER_H, TRACK_BAND_W, trackSlotVar } from '../../../../shared/timelineVisuals'
 import { OverviewStrip } from '../OverviewStrip'
+import { Playhead as PlayheadMark } from '../../ui'
 import { OPEN_LOWER_EVENT } from '../../store/lowerPanel'
 import { heightOf, isCompact, laneAtHeights, nextPreset, PRESETS, pruneHeights, setAllPreset, setTrackHeight, setTrackPreset, zoomHeights, type HeightPreset, type TrackHeights } from '../../../../shared/music/trackHeights'
 
@@ -52,7 +53,7 @@ function capture(e: React.PointerEvent<HTMLElement>): void {
 
 function Playhead({ sr, pps }: { sr: number; pps: number }): React.JSX.Element {
   const pos = useMusicPlayhead()
-  return <div className="arr-playhead" data-testid="arr-playhead" data-sample={pos} style={{ left: HEADER_W + sampleToPx(pos, sr, pps) }} />
+  return <PlayheadMark testId="arr-playhead" dataSample={pos} left={HEADER_W + sampleToPx(pos, sr, pps)} />
 }
 
 /** Whole-edit overview above the arrangement; its own component so only it re-renders with the 60 Hz playhead. */
