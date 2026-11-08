@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { patchCombinedAxis, useCombinedAxis } from '../../store/combinedAxis'
+import { musicSeekedLinked, setLinkSampleRate } from '../../store/combinedPlayheadLink'
 import { useTimelineView } from '../../store/timelineView'
 import { clampLabelW } from '../../../../shared/timelineView'
 import { Button } from '../../ui/Button'
@@ -139,6 +140,7 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
   // Combined Studio: zoom, scroll and label width come from the video timeline above (shared time axis).
   const axis = useCombinedAxis()
   const linked = axis.active && axis.pps !== null
+  useEffect(() => setLinkSampleRate(sr), [sr])
   const tvLabelW = useTimelineView().labelW
   const HEADER_W = linked ? clampLabelW(tvLabelW) : HEADER_W_DEFAULT
   const [ppsLocal, setPpsLocal] = useState(DEFAULT_PPS)
@@ -240,7 +242,11 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
     duration: Math.max(1, endSample / sr),
     bpm,
     stepSeconds: 60 / bpm,
-    onSeek: (t) => void locateMusic(snap(Math.round(t * sr))),
+    onSeek: (t) => {
+      const at = snap(Math.round(t * sr))
+      void locateMusic(at)
+      if (linked) musicSeekedLinked(at)
+    },
     getTime: () => musicPlayhead() / sr
   })
 

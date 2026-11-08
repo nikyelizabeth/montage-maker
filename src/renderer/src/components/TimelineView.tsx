@@ -41,6 +41,7 @@ import * as store from '../store/project'
 import { toggleCollapsed, useCollapsed } from '../store/sceneCollapse'
 import { getTimelineView, patchTimelineView, useTimelineView } from '../store/timelineView'
 import { patchCombinedAxis, useCombinedAxis } from '../store/combinedAxis'
+import { registerCombinedLink, videoSeekedLinked } from '../store/combinedPlayheadLink'
 import { OverviewStrip } from './OverviewStrip'
 import { Playhead } from '../ui/Playhead'
 import { usePlayheadScrub } from '../ui/usePlayheadScrub'
@@ -2003,13 +2004,24 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     const rect = scroller.current!.getBoundingClientRect()
     return { x: e.clientX - rect.left, y: e.clientY - rect.top }
   }
-  const seek = (t: number): void => {
+  const seekRaw = (t: number): void => {
     const end = Math.max(0, timeline.videoDuration - 1 / fps)
     const at = Math.min(end, Math.max(0, Math.round(t * fps) / fps))
     playhead.current = at
     engine?.seek(at)
     requestDraw()
   }
+  // Combined Studio: a scrub here also moves the music playhead; the music side calls back into seekRaw (no echo).
+  const seekRawRef = useRef(seekRaw)
+  seekRawRef.current = seekRaw
+  const seek = (t: number): void => {
+    seekRaw(t)
+    if (linkAxis) videoSeekedLinked(playhead.current)
+  }
+  useEffect(() => {
+    if (!linkAxis) return
+    return registerCombinedLink({ seekVideo: (s) => seekRawRef.current(s), fps, duration: timeline.videoDuration })
+  }, [linkAxis, fps, timeline.videoDuration])
   // The shared playhead flag drags like the ruler (bubble + snap tag); the scroller is the measuring frame (labels take LABEL_W).
   const scrub = usePlayheadScrub({
     trackRef: scroller,
