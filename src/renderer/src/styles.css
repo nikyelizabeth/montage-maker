@@ -7948,3 +7948,11 @@ button.mx-value:hover, button.mx-value:focus-visible { border-color: var(--borde
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
+
+/* Combined Studio: video timeline on top, the music tracks in a band below (CombinedMusicLanes). */
+.combined-timeline { display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; gap: 4px; }
+.combined-video { flex: 1 1 55%; min-height: 120px; display: flex; flex-direction: column; overflow: auto; }
+.combined-music { flex: 1 1 45%; min-height: 110px; display: flex; flex-direction: column; overflow: hidden; border-top: 1px solid var(--border); }
+.combined-music-arr { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.combined-music-arr > .arrangement { flex: 1 1 auto; min-height: 0; }
+.combined-music-arr .arr-scroll { flex: 1 1 auto; min-height: 0; }

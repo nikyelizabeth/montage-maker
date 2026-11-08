@@ -1,28 +1,41 @@
 ﻿## STATE (updated 2026-11-08 by Claude)
-Last commit: see git log (UX music colour and mixer polish)
-Done: cp1-5
-Next action: none, task done
-Failing: none
+Last commit: see git log (1.6.8 UX: Combined Studio music lanes band)
+Done: cp1 part 1 - Combined timeline slot = video TimelineView on top + CombinedMusicLanes (real Arrangement of project.music, shared EmptyState COMBINED_MUSIC_EMPTY when no music) below; CSS .combined-*.
+Next action: cp1 part 2 - one shared time axis/playhead for video and music rows (today each has its own pps/scroll), Music/Video/Combined switcher + bar|beat counter fit per Combined.png, then harness screenshot (populated fixture, Mirage 1440x900) + side-by-side in planning/reports/fidelity/ (cp3). Read App.tsx ~2008 and Arrangement.tsx 123-210 only.
+Failing: none (typecheck ok; uiReachability 4 pass; emptyStates 4 pass). No harness screenshot taken yet.
 Files in progress (uncommitted): none
 
 # Task
 
-Status: done
+Status: ready
 Model: sonnet
-Id: UX-music-colour-and-mixer-polish
+Id: UX-fidelity-combined
 Release: 1.6.8
 Lane: A
-Size: small
+Size: large
 Depends: none
-Owns: Music Studio Arrangement clip drawing, docked Mixer strips/header, TransportBar counter CSS, LowerPanel default state
-Must-not-touch: native/ audio callback code, export pipeline, project data format
+Owns: src/renderer (Combined Studio layout)
+Must-not-touch: native/ audio callback code, export pipeline behaviour, project data format (visual work; UI prefs only)
 
-## Why
-Manager review 01:29 PT of planning/reports/fidelity/music.png (app left, Main.png right). Tracks, layout and shell pass; these visual gaps remain. Finish all in this session; no follow-up file.
+## Goal
+Make Combined Studio match Combined.png for the features that exist: Music/Video/Combined switcher, counter (bar|beat, timecode, tempo/key), media pool, preview, inspector, song section ruler, video tracks with filmstrips above music tracks with waveforms, playhead, stem mixer drawer. Features not built yet (energy curve, suggested cuts, multicam, pulse lane, karaoke timing, coverage) stay hidden until their 1.6.12 tasks.
+
+Visual target: planning/designs/concept/ (see README there; PNG + .dc.html source). Owner 2026-11-07 17:59 PT: the UI must look like the approved mockups. The manager compared the qa:ui screenshots to the mockups at 18:05 PT and the gap is large (plain Home list, empty-looking Music/Combined, old Video wizard layout). Rule: match the look exactly with the shared component library, tokens and registries; never fake data - a lane or control whose feature is not built yet is simply not shown; never remove a feature (reachability test must pass).
 
 ## Checkpoints
-1. Arrangement clips: fill each clip with ITS track colour (today all audio clips are one lavender); waveform in a lighter tint of that colour; MIDI note bars in a lighter tint too.
-2. Mixer dock: coloured name chip per strip in the track colour at the bottom (Main.png: Kick/Bass/Guitar/... chips); stereo meter visible beside each fader (shared Meter); move "Mixer âˆ’ slider + / Fader top +6 dB / Narrow strips" into the mixer header menu so the header is one row: "Mixer Â· docked right Â· drag to resize".
-3. Transport counter digits ~30 px Share Tech Mono (today ~22 px) for BARS|BEATS and TIME; BPM block the same height.
-4. Bottom editor opens expanded by default with the selected track's MIDI clip (fixture: Keys selected).
-5. Shot at 1440x900, recompose planning/reports/fidelity/music.png, gate checklist, typecheck, full npm test, build, git add -f planning files.
+1. Layout regions and timeline per mockup.
+2. Empty state uses shared EmptyState with the next step.
+3. Side-by-side: harness screenshot of the real app (populated fixture, 1440x900 or the board size, Mirage theme) next to the concept PNG in the report, with a list of every visible difference and its fix or reason. Typecheck, targeted tests, reachability test, then full npm test + build before the final commit. Report planning/reports/UX-fidelity-combined.md, Status: done.
+
+Version (owner 18:17 PT): Music/Video/Combined targets are VERSION 2 (Main.png, VideoEditor.png, Combined.png). The *V3.png boards add only the shared top bar + status strip (3444a2); see designs/concept/README.md.
+
+Board index: planning/designs/concept/INDEX.md (which board is the target for each screen).
+
+Fidelity gate (manager 19:58 PT): follow planning/roadmap/FIDELITY-GATE.md - checklist for this screen, side-by-side PNG in planning/reports/fidelity/, every item PASS or MISSING only with "backing feature not built yet - task <id>"; manager signs off in reports/fidelity/SIGNOFF.md; up to 6 extra slices.
+
+Menu row (owner 20:01 PT): keep the File/Edit/View/Media/Tools/Window/Help row on this screen as a slim 28 px row above the top bar per designs/concept/HomeMenuV1.png.
+
+Gate additions (manager 20:20 PT, FIDELITY-GATE "Themes, sizes and dialogs"): evidence must include Light + High-contrast screenshots and 1366x768 / 2560x1440 / 3440x1440 / 150% shots; any dialog touched must match designs/concept/DialogsV1.png.
+
+## Gate note (manager 20:30 PT)
+Also must pass the Typography and Timeline elements sections of planning/roadmap/FIDELITY-GATE.md: use the bundled fonts from 3444b53 and the shared Playhead/ruler/marker components from 3444b54 (TimelineElementsV1.png). Do not draw a separate playhead.

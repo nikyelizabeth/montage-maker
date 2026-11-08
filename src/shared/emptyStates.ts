@@ -36,6 +36,16 @@ export const TIMELINE_EMPTY: EmptyModel = {
   ]
 }
 
+/** Combined Studio, music lanes under the video tracks, when the project has no music section yet. */
+export const COMBINED_MUSIC_EMPTY: EmptyModel = {
+  id: 'combined-music',
+  icon: '♪',
+  title: 'Add a song under your video',
+  text: 'Music tracks and waveforms appear here, below the video tracks, once the project has audio.',
+  srText: 'No music in this project yet. Add audio to place a song under the video tracks.',
+  actions: [{ id: 'addAudio', label: 'Add audio…', title: 'Choose audio files to place at the playhead on a music track', primary: true, command: 'music.addAudio' }]
+}
+
 export const JOBS_EMPTY: EmptyModel = {
   id: 'jobs',
   icon: '⚙',

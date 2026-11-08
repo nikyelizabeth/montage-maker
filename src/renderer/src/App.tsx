@@ -72,6 +72,7 @@ import { touchRecentMeta } from '../../shared/recentMeta'
 import { normalizeDevicePrefs } from '../../shared/audioDevices'
 import { starterMusicSection, type StarterOptions } from '../../shared/music/starter'
 import { MusicWorkspace } from './components/music/MusicWorkspace'
+import { CombinedMusicLanes } from './components/music/CombinedMusicLanes'
 import { pickAndImportAudio } from './store/musicImport'
 import { runClipEdit } from './store/musicEdits'
 import { focusClipField } from './components/music/MusicInspector'
@@ -2005,22 +2006,33 @@ export default function App(): React.JSX.Element {
             onLayout={setModeLayout}
             inspector={inspectorPrefs}
             onInspector={(inspector) => setUi((u) => ({ ...u, inspector }))}
-            timeline={
-              <TimelineView
-                project={project}
-                timeline={timeline}
-                editable
-                scenes={sceneStrip}
-                selectedScenes={selectedScenes.filter((id) => sceneStrip.some((s) => s.id === id))}
-                onSelectScenes={setSelectedScenes}
-                mediaProblem={mediaProblem}
-                onRegenerateScenes={autoScenes ? (ids) => store.regenerateSceneLayouts(ids) : undefined}
-                onAddMusic={() => uiRun.current('fromLibrary', 'music')}
-                onWantHeight={(px) => {
-                  if (modeLayout.bottom < px) setModeLayout({ bottom: px })
-                }}
-              />
-            }
+            timeline={(() => {
+              const videoTimeline = (
+                <TimelineView
+                  project={project}
+                  timeline={timeline}
+                  editable
+                  scenes={sceneStrip}
+                  selectedScenes={selectedScenes.filter((id) => sceneStrip.some((s) => s.id === id))}
+                  onSelectScenes={setSelectedScenes}
+                  mediaProblem={mediaProblem}
+                  onRegenerateScenes={autoScenes ? (ids) => store.regenerateSceneLayouts(ids) : undefined}
+                  onAddMusic={() => uiRun.current('fromLibrary', 'music')}
+                  onWantHeight={(px) => {
+                    if (modeLayout.bottom < px) setModeLayout({ bottom: px })
+                  }}
+                />
+              )
+              // Combined Studio: video tracks on top, the song's music tracks (waveforms) in a band below.
+              return studio === 'combined' && FLAGS.musicStudio ? (
+                <div className="combined-timeline" data-testid="combined-timeline">
+                  <div className="combined-video">{videoTimeline}</div>
+                  <CombinedMusicLanes music={project.music} />
+                </div>
+              ) : (
+                videoTimeline
+              )
+            })()}
           />
         ))}
 
