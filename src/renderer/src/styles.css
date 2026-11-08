@@ -8010,7 +8010,8 @@ button.mx-value:hover, button.mx-value:focus-visible { border-color: var(--borde
 .combined-ph-frame { position: absolute; inset: 0; pointer-events: none; z-index: 20; }
 .combined-ph-clip { position: absolute; top: 0; bottom: 0; right: 0; overflow-x: clip; overflow-y: visible; pointer-events: none; }
 /* Combined: the song lanes get the room (all tracks visible at 1440x900); Takes is a collapsible fold, not a block below the scroll. */
-.combined-video { flex-basis: 42%; }
+/* Video pane = toolbar + overview + ruler (~100 px) + lanes (Main 34, titles 22, two 14 px group rows = ~110 px); it keeps that height and scrolls beyond it. */
+.combined-video { flex: 0 0 214px; min-height: 214px; }
 .combined-music { flex-basis: 58%; }
 .take-lanes-head { cursor: pointer; font-weight: 600; font-size: var(--fs-sm, 12px); }
 .combined-music-arr .take-lanes { margin: 2px 8px; padding: 4px 8px; max-height: 140px; flex: 0 0 auto; }
@@ -8030,7 +8031,9 @@ button.mx-value:hover, button.mx-value:focus-visible { border-color: var(--borde
 .combined-ruler-clip { flex: 1 1 0; min-width: 0; overflow: hidden; position: relative; }
 .arr-hover-time { position: absolute; top: 1px; z-index: 5; padding: 0 4px; border-radius: 3px; background: var(--panel-2, var(--panel)); color: var(--fg); font-size: var(--font-xs); font-variant-numeric: tabular-nums; pointer-events: none; }
 /* One header style for every Combined lane: colour band, name, sub-line, M / S (dB lives in the mixer drawer, height in the Height S/M/L control). */
-.arrangement[data-linked='true'] .arr-head .arr-track-name { flex: 1 0 100%; display: flex; flex-direction: column; align-items: flex-start; line-height: 1.15; }
+.arrangement[data-linked='true'] .arr-head { flex-wrap: nowrap; gap: 2px; padding: 0 4px; }
+.arrangement[data-linked='true'] .arr-head button:not(.arr-track-name) { flex: none; min-width: 20px; min-height: 20px; padding: 0 2px; }
+.arrangement[data-linked='true'] .arr-head .arr-track-name { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; line-height: 1.15; }
 .arrangement[data-linked='true'] .arr-head .arr-track-type { margin-left: 0; font-size: var(--font-xs); }
 .arrangement[data-linked='true'] .arr-head .arr-track-db,
 .arrangement[data-linked='true'] .arr-head [data-testid='arr-track-height'] { display: none; }

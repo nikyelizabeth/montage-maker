@@ -132,6 +132,7 @@ const SCENE_H = 18
 const MUSIC_H = 28
 /** Text band (spec §19): row height, rows shown before it scrolls, bar colour. */
 const TEXT_H = 22
+const COMBINED_ROW_H = 34
 const TEXT_ROWS = 5
 const TEXT_COLOR = '#e0a030' // design-check-allow: timeline text-bar canvas colour
 /** Overlays band (plan §5.2, B10): rows shown before it scrolls, bar colour (rows are `TEXT_H` high). */
@@ -508,7 +509,9 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   // minimum wins and the panel group scrolls. Visual mode keeps its fixed sizes.
   const baseRowH = visual
     ? VISUAL_SIZES[visual]
-    : fillRowHeight(shownRows.length, panelSpace(view.h, headerH, 3 * GROUP_HEADER_H + MUSIC_H + 4 + TEXT_H), density)
+    : linkAxis
+      ? COMBINED_ROW_H // Combined: Main filmstrip lane >= 34 px; the pane scrolls instead of squeezing it
+      : fillRowHeight(shownRows.length, panelSpace(view.h, headerH, 3 * GROUP_HEADER_H + MUSIC_H + 4 + TEXT_H), density)
   const rowH = stepRowHeight(baseRowH, rowStep)
   // Overlays band (plan §5.2): one row per overlay layer, between the music and the texts.
   const ovRows = useMemo(() => layerRows(project, a, fps), [project, a, fps])
