@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { MusicSection } from '../../../../shared/music/model'
+import type { MusicInsert } from '../../../../shared/audioInserts'
 import { MASTER_OUTPUT, MAX_GAIN_DB, MIN_GAIN_DB, OUTPUT_TARGET_TYPES, SEND_TRACK_TYPES } from '../../../../shared/music/model'
 import { Button, Select } from '../../ui'
 import { DEFAULT_PAN_LAW_DB, PAN_LAWS_DB } from '../../../../shared/audioGraph'
@@ -475,13 +476,20 @@ function PanLawControl({ panLawDb }: { panLawDb: number }): React.JSX.Element {
   )
 }
 
-function MasterStrip({ gainDb, panLawDb }: { gainDb: number; panLawDb: number }): React.JSX.Element {
+function MasterStrip({ gainDb, panLawDb, inserts }: { gainDb: number; panLawDb: number; inserts?: MusicInsert[] }): React.JSX.Element {
   const faderTop = useFaderTop()
   const [db, setDb, end] = useGesture(gainDb, (v) => musicCommand({ op: 'setMaster', gainDb: clampDb(v) }))
   return (
     <section className="mx-strip mx-master" data-testid="mixer-master" aria-label="Channel Master" onPointerUp={end} onKeyUp={end}>
       <div className="mx-top" aria-hidden="true" />
       <h4 className="mx-name">Master</h4>
+      <ul className="mx-chips" data-testid="mixer-master-chips" aria-label="Master inserts">
+        {stripChips({ inserts }).map((c, i) => c ? (
+          <li key={i} className={`mx-chip${c.bypass ? ' off' : ''}`} data-testid="mixer-chip" title={c.more ? `${c.more} more inserts` : `${c.label}${c.bypass ? ' (bypassed)' : ''}`}>{c.label}</li>
+        ) : (
+          <li key={i} className="mx-chip mx-chip-none" aria-hidden="true">–</li>
+        ))}
+      </ul>
       <div className="mu-fader-row">
         <Fader db={db} label="Master" maxDb={faderTop} onChange={(v) => setDb(clampDb(v))} onEnd={end} />
         <MixerMeter label="Master" />
@@ -618,7 +626,7 @@ export function Mixer({ section, docked = false }: { section: MusicSection; dock
           </section>
         ))}
       </div>
-      <MasterStrip gainDb={section.master.gainDb} panLawDb={typeof section.master.panLawDb === 'number' ? section.master.panLawDb : DEFAULT_PAN_LAW_DB} />
+      <MasterStrip gainDb={section.master.gainDb} panLawDb={typeof section.master.panLawDb === 'number' ? section.master.panLawDb : DEFAULT_PAN_LAW_DB} inserts={section.master.inserts} />
       </div>
       <div className="mx-add" role="group" aria-label="Add routing track">
         <button type="button" className="btn" data-testid="mixer-add-group" onClick={() => musicCommand({ op: 'addTrack', id: crypto.randomUUID(), name: `Group ${section.tracks.filter((t) => t.type === 'bus').length + 1}`, type: 'bus' })}>

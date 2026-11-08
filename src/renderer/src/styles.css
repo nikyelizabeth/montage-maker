@@ -776,7 +776,8 @@ h3:first-child {
 .mixer:not(.docked) .mx-strip { position: relative; gap: 6px; padding: 0 6px 8px; background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
 .mixer:not(.docked) .mx-strip.pinned { position: sticky; }
 .mixer:not(.docked) .mx-strip.selected { outline: 0; border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
-.mixer:not(.docked) .mx-master { margin-left: 0; max-width: none; width: 92px; padding: 0 6px 8px; position: relative; flex: none; --strip-color: var(--text); }
+/* Master sits right after the last strip (same gap, no auto margin); it is pinned to the right edge only when the strips overflow and scroll. */
+.mixer:not(.docked) .mx-master { margin-left: 0; max-width: none; width: 92px; padding: 0 6px 8px; position: sticky; right: 0; z-index: 1; flex: none; --strip-color: var(--text); }
 .mixer:not(.docked) .mixer-tools { flex: none; }
 .mixer:not(.docked) .mx-add { flex-direction: row; flex: none; }
 .mixer:not(.docked).narrow .mx-master { width: 92px; }
@@ -803,7 +804,8 @@ h3:first-child {
 .mixer:not(.docked) .mx-strip .mu-slider.h .mu-slider-rail { height: 3px; }
 .mixer:not(.docked) .mx-strip .mu-slider.h .mu-slider-thumb { width: 14px; height: 14px; top: 2px; border-radius: 50%; background: var(--strip-color, var(--accent)); }
 .mixer:not(.docked) .mu-slider.v .mu-slider-thumb { background: var(--text); }
-.mixer:not(.docked) .mx-meters .mu-meter.v { background: var(--bg); border-color: transparent; border-radius: 3px; }
+/* Empty meter: a subtle dark groove (no signal); the level gradient below shows only when there is a level. */
+.mixer:not(.docked) .mx-meters .mu-meter.v { background: linear-gradient(to top, var(--bg) 0%, var(--panel) 100%); border-color: transparent; border-radius: 3px; }
 .mixer:not(.docked) .mx-meters .mu-meter-bar { background: linear-gradient(to top, var(--ok) 0%, var(--ok) 55%, var(--warn) 80%, var(--danger) 100%); background-size: 100% var(--mx-fader-h, 140px); background-position: bottom; }
 .mixer:not(.docked) .mx-strip .mu-readout[data-testid="mixer-db"], .mixer:not(.docked) .mx-strip .mx-value { font-family: var(--font-family-counter); color: var(--text); }
 .mixer:not(.docked) .mx-strip .mu-toggles { justify-content: center; gap: 2px; }
