@@ -5879,8 +5879,10 @@ button.lib-place.locked:not(:disabled) {
   flex-direction: column;
   align-items: center;
   gap: 16px;
+  box-sizing: border-box;
   padding: 24px 16px;
-  overflow: auto;
+  overflow-x: hidden;
+  overflow-y: auto;
   background: radial-gradient(circle at 50% 30%, color-mix(in srgb, var(--accent) 14%, var(--bg)), var(--bg) 70%);
 }
 .onb-head {
@@ -5888,6 +5890,8 @@ button.lib-place.locked:not(:disabled) {
   display: flex;
   align-items: center;
   gap: 10px;
+  box-sizing: border-box;
+  flex: none;
   width: min(860px, 100%);
 }
 .onb-skip {
@@ -5899,7 +5903,11 @@ button.lib-place.locked:not(:disabled) {
 }
 .onb-card {
   position: relative;
+  box-sizing: border-box;
   width: min(860px, 100%);
+  /* fills the space under the header; only .setup-body scrolls, the action row stays visible */
+  flex: 0 1 auto;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -5923,6 +5931,16 @@ button.lib-place.locked:not(:disabled) {
   font-size: 32px; /* design-check-allow: intentional non-token size (icon/badge/hero text) */
   letter-spacing: 0.3em;
   margin-right: -0.3em;
+}
+/* the Home shell behind the overlay is a few px wider than a 150% viewport; no page scrollbar while onboarding is open */
+html:has(.onb-screen),
+html:has(.onb-screen) body {
+  overflow-x: hidden;
+}
+/* short viewports (e.g. 1366x768 at 150%): compact hero so the step body and the action row both fit */
+@media (max-height: 620px) {
+  .onb-hero { padding: 0; gap: 4px; }
+  .onb-hero-brand { zoom: 0.6; }
 }
 .onb-tagline {
   margin: 0;
@@ -5989,6 +6007,7 @@ button.lib-place.locked:not(:disabled) {
   gap: 8px;
 }
 .onb-actions {
+  flex: none;
   display: flex;
   gap: 8px;
   align-items: center;
@@ -5998,7 +6017,8 @@ button.lib-place.locked:not(:disabled) {
 }
 .setup-body {
   overflow-y: auto;
-  min-height: 240px;
+  min-height: 120px;
+  flex: 1 1 auto;
   padding-right: 4px;
 }
 .setup-steps {

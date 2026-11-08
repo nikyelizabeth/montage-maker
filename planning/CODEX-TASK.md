@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-07 by claude)
-Last commit: 90422aca (final CP4 commit follows)
-Done: CP1; CP2; CP3; CP4 except 150% shots and keyboard-only test (moved to queue/3444bbbbbb-UX-onboarding-6-steps-c.md); report written
-Next action: none for this task; follow-up queued.
+Last commit: see git log (UX 150% onboarding fit)
+Done: CP1, CP2, CP3 (150% and default harness all PASS; npm test 2838/2839 with 1 skipped; build ok)
+Next action: none; follow-up queued as 3444bbbbbbbb-UX-home-shell-150-width
 Failing: none
 Files in progress (uncommitted): none
 
@@ -9,25 +9,25 @@ Files in progress (uncommitted): none
 
 Status: done
 Model: sonnet
-Id: UX-onboarding-6-steps-b
+Id: UX-onboarding-150-fit
 Release: 1.6.8
 Lane: A
-Size: medium
-Depends: UX-onboarding-6-steps (CP1-CP4 code committed)
-Owns: src/renderer/src/components/SetupWizard.tsx, src/renderer/src/styles.css (onb-* / setup-* rules), planning/app/checks/ux-onboarding-steps-shot.mjs, test/setupWizardSteps.test.ts, planning/reports/fidelity/
+Size: small
+Depends: UX-onboarding-6-steps-c
+Owns: src/renderer/src/components/SetupWizard.tsx, src/renderer/src/styles.css (onboarding `.onb-*` rules only), planning/app/checks/ux-onboarding-steps-shot.mjs, planning/reports/fidelity/
 Must-not-touch: native/, export pipeline, encryption/unlock logic, project data format
 
 ## Goal
-The 6-step onboarding (welcome, make, look, profile, quick, land) is built and committed. Finish the evidence and visual polish of FIDELITY-GATE "Onboarding".
+At 150% interface scale on a 1366x768 window the onboarding is cramped (found by the 150% shots of UX-onboarding-6-steps-c, `planning/app/shots/onboarding-1366x768-150/`):
+- step 6 (Land in Hub): the action row (Back / Finish later / Finish â†’ Hub) is below the fold and the page itself scrolls; the "Your setup" table has its own inner scroll as well (two scrollbars);
+- a horizontal page scrollbar appears on every step (the card/header is a few px wider than the 911 px CSS viewport).
 
 ## Manager decisions (already made)
-- Steps, ids and mapping are final (see shared/setup.ts SETUP_STEPS); old bodies live in `<details className="onb-adv">` expanders.
-- Step 2 choice is not persisted (no settings field exists). Music/Combined cards show only with FLAGS.musicStudio; Live/Image/Documents stay hidden.
-- Look step saves appearance at once (live preview) via AppearanceSettings; High contrast checkbox included.
-- Name is saved when leaving the Profile step; "Use the defaults" (step 1) no longer requires a name.
+- Steps, ids, Skip/Finish later behaviour and the Profile step's use of SecurityDialog are final; only layout changes.
+- The action row stays visible at all times (sticky bottom of the card); only the step body scrolls. No feature is removed or hidden.
+- The 1366x768 100%, 2560x1440, 3440x1440, Light and High-contrast results stay PASS and must not regress.
 
 ## Checkpoints
-1. Harness check `ux-onboarding-steps-shot.mjs`: walks all 6 steps, one shot each; on Look picks Light then High contrast and checks the saved appearance. Done when: PASS lines + shots in planning/app/shots.
-2. Dots styling to the board (filled/active/past dots with labels under or beside), Back/Continue on every step, Finish later in every footer. Done when: shot matches Onboarding.png side by side.
-3. Profile step: harness creates a PIN-protected profile via the existing SecurityDialog and the lock screen lists it. Done when: PASS.
-4. Evidence: planning/reports/fidelity/onboarding-<step>.png side-by-side, checklist PASS/MISSING, shots at 1366x768, 2560x1440, 3440x1440, 150%, Light and High contrast; keyboard-only a11y test of the flow; full `npm test` and `npm run build`. Status: done (manager signs off separately).
+1. Find what is wider than the viewport (header, `.onb-card`, `.setup-body`) and fix it. Done when: at 150% `document.documentElement.scrollWidth <= innerWidth` on all 6 steps (harness PASS lines).
+2. Pin the action row under the scrolling body so Finish is always visible; one scrollbar only. Done when: at 150% the Finish button's bounding box is inside the viewport on step 6 (harness check) and a shot shows it.
+3. Re-run `ux-onboarding-steps-shot-150.mjs` and the default run; refresh shots. Typecheck and `node --import ./test/ts-hooks.mjs --test test/setupWizardKeyboard.test.tsx test/setupWizardSteps.test.ts`; full `npm test` + `npm run build` once; Status done.

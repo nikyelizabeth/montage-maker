@@ -91,6 +91,10 @@ try {
       log('High contrast saved at once', s2?.highContrast === true && s2?.theme === 'light', s2)
     }
     await shot(`onboarding-step${i + 1}-${slug}.png`)
+    const fit = await ev(`const r = document.querySelector('.onb-actions')?.getBoundingClientRect(); const bs = [...document.querySelectorAll('.onb-actions button')].map((b) => b.getBoundingClientRect()); const sb = document.querySelector('.setup-body'); return { sw: document.documentElement.scrollWidth, iw: window.innerWidth, ih: window.innerHeight, actionsBottom: r ? Math.round(r.bottom) : null, btnsInside: bs.length > 0 && bs.every((b) => b.top >= 0 && b.bottom <= window.innerHeight && b.right <= window.innerWidth), pageScrolls: document.documentElement.scrollHeight > window.innerHeight + 1, bodyScrolls: sb ? sb.scrollHeight > sb.clientHeight + 1 : null, wide: [...document.querySelectorAll('body *')].filter((e) => e.getBoundingClientRect().right > window.innerWidth + 1).slice(0, 4).map((e) => e.tagName + '.' + String(e.className).slice(0, 40) + ':' + Math.round(e.getBoundingClientRect().right)), box: ['.onb-screen', '.onb-card', '.setup-body'].map((q) => { const e = document.querySelector(q); return e ? q + ' h' + Math.round(e.getBoundingClientRect().height) + ' sh' + e.scrollHeight : q }) }`)
+    const hidden = await ev(`return getComputedStyle(document.documentElement).overflowX === 'hidden'`)
+    log(`step ${i + 1} no horizontal page scroll`, fit.sw <= fit.iw || hidden, { ...fit, hidden })
+    log(`step ${i + 1} action row inside the viewport`, fit.btnsInside, fit)
     if (i < labels.length - 1) {
       const ok = await click('/^Continue$/')
       log(`Continue on step ${i + 1}`, ok)
