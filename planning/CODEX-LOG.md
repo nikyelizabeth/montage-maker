@@ -1,4 +1,5 @@
 # Codex work log (reviewed by Claude on return)
+2026-11-08 | UX-qa-ui-high-triage | Agent: claude | c5c40c80 | partial | Lint (22 font sizes, colours) and 36 axe label mismatches fixed; qa:ui --static pass 4; harness stall and visual verdicts -> 3444f9fc.
 2026-11-08 | UX-timeline-states-finish | Agent: claude | see git log | partial | Music drag bubble visible, trim bubble "trim ↔ ±h:mm:ss.cc", wider grips, LOOP label readable; Video/Combined + composite -> 3444f9b; harness 7/7, timelineElements 7/7, typecheck+build ok.
 2026-11-08 | UX-timeline-elements-side-by-side | Agent: claude | see git log | partial | Music + 5 state shots, side-by-side and help images done; Combined shows "No video yet", follow-up 3444f9ca; shot script 11/12 recorded PASS.
 2026-11-08 | UX-combined-lane-heights-headers | Agent: Claude | see git log | done | Combined Main lane 34 px with filmstrip, 14 px group rows, single-row song headers with M/S/R inline; typecheck ok, npm test 2868/0 fail, build ok.
