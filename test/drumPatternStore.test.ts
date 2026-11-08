@@ -206,6 +206,26 @@ test('DAW-D14b consolidate: contiguous clips of one pattern become one clip; a g
   assert.equal(applyMusicCommand(other, { op: 'consolidateDrumClips', trackId: 'drums' }).ok, false)
 })
 
+test('DAW-D14c moveMidiClip: start moves, notes and drum link kept, pattern untouched, refusals, label', () => {
+  let s = drumSetup()
+  s = run(s, { op: 'drumPatternToMidiClip', patternId: 'beat-1', trackId: 'drums', clipId: 'a', startTick: 0, cycle: 1, repeat: 2 })
+  const before = (s.midi as { clips: Array<Record<string, unknown>> }).clips[0]!
+  const moved = run(s, { op: 'moveMidiClip', id: 'a', startTick: 1920 }) as { midi: { clips: Array<Record<string, unknown>> }; drumPatterns: unknown }
+  const after = moved.midi.clips[0]!
+  assert.equal(after.startTick, 1920)
+  assert.deepEqual({ ...after, startTick: 0 }, before)
+  assert.equal(after.drumPatternId, 'beat-1')
+  assert.equal(after.drumCycle, 1)
+  assert.equal(after.drumRepeat, 2)
+  assert.equal(JSON.stringify(moved.drumPatterns), JSON.stringify(s.drumPatterns))
+  assert.equal(commandLabel({ op: 'moveMidiClip', id: 'a', startTick: 1 }), 'Move MIDI clip')
+  const t = run(s, { op: 'addMidiTrack', id: 'keys', name: 'Keys' })
+  assert.equal(applyMusicCommand(t, { op: 'moveMidiClip', id: 'a', startTick: 0, trackId: 'keys' }).ok, false)
+  assert.equal(applyMusicCommand(s, { op: 'moveMidiClip', id: 'a', startTick: 2 ** 40 }).ok, false)
+  assert.equal(applyMusicCommand(s, { op: 'moveMidiClip', id: 'a', startTick: -1 }).ok, false)
+  assert.equal(applyMusicCommand(s, { op: 'moveMidiClip', id: 'nope', startTick: 0 }).ok, false)
+})
+
 test('a stored drum pattern that breaks the rules makes the section fail validation (kept, not repaired)', () => {
   const s = JSON.parse(JSON.stringify(run(undefined, { op: 'addDrumPattern', id: 'beat-1', length: 4, stepTicks: 120 }))) as Record<string, any>
   s.drumPatterns.push({ ...s.drumPatterns[0], id: 'beat-1' })

@@ -10,7 +10,7 @@
  *  - Clips reference media by id only (project media or Library item). No audio data or paths are stored.
  *  - Audio/mix commands refuse reserved types. D4 explicitly creates MIDI data tracks; note edits remain data only.
  */
-import { MAX_SIG_EVENTS, MAX_TEMPO_EVENTS, SAMPLE_RATES, TempoMap, validateSync, type AnchorMode, type SigEvent, type SyncModel, type TempoEvent } from './timebase'
+import { MAX_SIG_EVENTS, MAX_TEMPO_EVENTS, MAX_TICKS, SAMPLE_RATES, TempoMap, validateSync, type AnchorMode, type SigEvent, type SyncModel, type TempoEvent } from './timebase'
 import { isInt, isMusicId, isObj, isSample } from './check'
 import { checkEnvelope, readEnvelope, sliceEnvelope, type EnvPoint } from './clipEnvelope'
 import { chainProblem, type MusicInsert } from '../audioInserts'
@@ -590,6 +590,8 @@ export type MusicCommand =
   | { op: 'midiClipToDrumPattern'; patternId: string; clipId: string }
   /** DAW-D14b: one undo step: merges contiguous clips of the same pattern on a drum track. */
   | { op: 'consolidateDrumClips'; trackId: string }
+  /** DAW-D14c: moves a MIDI clip on the tick grid (optionally to another track of a compatible kind). Notes and drum link fields are kept; the source pattern is not touched. */
+  | { op: 'moveMidiClip'; id: string; startTick: number; trackId?: string }
   /** DAW-C6: several commands as one user action (one undo step). Applied in order; any refusal refuses the whole batch. Batches do not nest. */
   | { op: 'batch'; label: string; commands: MusicCommand[] }
 
@@ -646,6 +648,7 @@ const COMMAND_LABELS: Record<Exclude<MusicCommand['op'], 'setInstrument' | 'setI
   drumPatternToMidiClip: 'Convert drum pattern to MIDI clip',
   midiClipToDrumPattern: 'Read MIDI clip into drum pattern',
   consolidateDrumClips: 'Consolidate drum clips',
+  moveMidiClip: 'Move MIDI clip',
 }
 
 /** DAW-D12b cp1: the undo name of a step edit (keyboard names: Space toggles, R ratchet, P probability, Shift+arrows velocity). */
@@ -777,6 +780,17 @@ function run(s: MusicSection, cmd: MusicCommand): MusicSection | Refusal {
     }
     case 'midi': {
       try { return { ...s, midi: applyMidiCommand(s.midi, cmd.command) } }
+      catch (e) { return no((e as Error).message) }
+    }
+    case 'moveMidiClip': {
+      const clip = s.midi?.clips.find((c) => c.id === cmd.id)
+      if (!clip) return no('no such MIDI clip')
+      const target = findTrack(s, cmd.trackId ?? clip.trackId)
+      if (!target) return no('no such track')
+      if (clip.drumPatternId !== undefined && target.type !== 'drum') return no('a drum clip can only sit on a drum track')
+      if (clip.drumPatternId === undefined && target.type !== 'midi') return no('a MIDI clip can only sit on a MIDI track')
+      if (!Number.isSafeInteger(cmd.startTick) || cmd.startTick < 0 || cmd.startTick + clip.lengthTicks > MAX_TICKS) return no('the clip would end past the project limit')
+      try { return { ...s, midi: applyMidiCommand(s.midi, { op: 'putClip', clip: { ...clip, trackId: target.id, startTick: cmd.startTick } }) } }
       catch (e) { return no((e as Error).message) }
     }
     case 'addDrumPattern':
