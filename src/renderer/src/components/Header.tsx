@@ -625,7 +625,7 @@ export function Header(p: Props): React.JSX.Element {
         {/* The page title, centred; it is also the page picker (Library, Convert, Split / Trim, Jobs, Browser, Montage). */}
         <Menu
           label={<>{VIEW_LABELS[p.view].label}{active > 0 && ` (${active})`} ▾</>}
-          ariaLabel="Page"
+          ariaLabel={`Page: ${VIEW_LABELS[p.view].label}${active > 0 ? ` (${active})` : ''} ▾`}
           title="Switch page"
           className="studio-bar-title"
           items={[...viewItems(navViews), ...(otherViews.length ? [{ separator: true, label: '' } as MenuItem, ...viewItems(otherViews)] : [])]}

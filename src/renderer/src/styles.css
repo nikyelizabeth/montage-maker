@@ -473,8 +473,8 @@ h3:first-child {
 .studio-bar-transport { display: flex; align-items: center; gap: 8px; margin-left: 12px; min-width: 0; }
 .studio-bar-transport .transport-bar { flex-wrap: nowrap; }
 .studio-bar-transport .timecode { display: inline-flex; flex-direction: column; line-height: 1.1; padding: 2px 10px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--accent-soft); }
-.studio-bar-transport .timecode .counter-label { display: block; font-size: 10px; letter-spacing: 0.6px; color: var(--muted); font-weight: 600; }
-.studio-bar-transport .timecode .counter-value { font-family: var(--font-family-counter); font-size: 18px; line-height: 22px; color: var(--accent-2); }
+.studio-bar-transport .timecode .counter-label { display: block; font-size: 10px; letter-spacing: 0.6px; color: var(--muted); font-weight: 600; } /* design-check-allow: intentional non-token size (counter caption) */
+.studio-bar-transport .timecode .counter-value { font-family: var(--font-family-counter); font-size: var(--font-xl); line-height: 22px; color: var(--accent-2); }
 .studio-bar-transport .timecode .counter-total { display: none; }
 .studio-bar-transport .transport-bar .icon-btn[aria-label="Play"], .studio-bar-transport .transport-bar .icon-btn[aria-label="Pause"] { background: var(--accent); color: var(--accent-fg); border-radius: 50%; }
 .header-row1,
@@ -558,12 +558,12 @@ h3:first-child {
 .music-transport { display: flex; flex-direction: column; gap: 6px; padding: 6px 12px; border-bottom: 1px solid var(--border); background: var(--surface-transport); }
 .transport-buttons, .transport-loop-controls { display: flex; align-items: center; gap: 8px; }
 .transport-buttons { flex-wrap: wrap; }
-.transport-fold { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; white-space: nowrap; }
+.transport-fold { display: inline-flex; align-items: center; gap: 6px; font-size: var(--font-sm); white-space: nowrap; }
 /* One slim row (Main.png): compact loop/fold controls so they sit beside the readouts instead of wrapping under them */
 .music-transport .transport-buttons { gap: 6px; }
 .music-transport .transport-loop-controls { gap: 4px; }
 .music-transport .transport-loop-controls button, .music-transport .transport-buttons > button { padding: 4px 8px; min-height: 0; white-space: nowrap; }
-.music-transport .transport-counter .counter-value, .music-transport .transport-time .counter-value, .music-transport .transport-tempo .counter-value { font-family: var(--font-family-counter); font-size: 30px; line-height: 32px; }
+.music-transport .transport-counter .counter-value, .music-transport .transport-time .counter-value, .music-transport .transport-tempo .counter-value { font-family: var(--font-family-counter); font-size: 30px; line-height: 32px; } /* design-check-allow: intentional non-token size (counter readout) */
 .music-transport .transport-counter, .music-transport .transport-time, .music-transport .transport-tempo { min-height: 52px; box-sizing: border-box; justify-content: center; }
 /* Mixer header: one row, view options in a menu that opens downward */
 .mixer.docked .mx-view { flex-wrap: nowrap; }
@@ -575,22 +575,22 @@ h3:first-child {
 .transport-time { font-variant-numeric: tabular-nums; min-width: 6.5em; }
 /* Mirage counter (Main.png): accent BARS | BEATS, TIME and BPM readouts in bordered panels */
 .transport-counter, .transport-time, .transport-tempo { display: inline-flex; flex-direction: column; line-height: 1.1; padding: 4px 12px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--accent-soft); }
-.transport-counter .counter-label, .transport-time .counter-label, .transport-tempo .counter-label { font-size: 10px; letter-spacing: 0.6px; color: var(--muted); font-weight: 600; }
-.transport-counter .counter-value { font-family: var(--font-family-counter); font-size: 30px; line-height: 34px; color: var(--accent-2); }
-.transport-time .counter-value { font-family: var(--font-family-counter); font-size: 20px; line-height: 24px; color: var(--text); }
+.transport-counter .counter-label, .transport-time .counter-label, .transport-tempo .counter-label { font-size: 10px; letter-spacing: 0.6px; color: var(--muted); font-weight: 600; } /* design-check-allow: intentional non-token size (counter caption) */
+.transport-counter .counter-value { font-family: var(--font-family-counter); font-size: 30px; line-height: 34px; color: var(--accent-2); } /* design-check-allow: intentional non-token size (counter readout) */
+.transport-time .counter-value { font-family: var(--font-family-counter); font-size: 20px; line-height: 24px; color: var(--text); } /* design-check-allow: intentional non-token size (counter readout) */
 .transport-tempo { margin-left: auto; align-items: flex-end; }
 .transport-meter { display: inline-flex; flex-direction: column; gap: 2px; min-width: 120px; padding: 4px 10px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--accent-soft); }
-.transport-meter .counter-label { font-size: 10px; letter-spacing: 0.6px; color: var(--muted); font-weight: 600; }
-.transport-meter .transport-meter-db { font-size: 11px; text-align: right; }
-.transport-tempo .counter-value { font-family: var(--font-family-counter); font-size: 22px; color: var(--accent-2); }
+.transport-meter .counter-label { font-size: 10px; letter-spacing: 0.6px; color: var(--muted); font-weight: 600; } /* design-check-allow: intentional non-token size (counter caption) */
+.transport-meter .transport-meter-db { font-size: var(--font-xs); text-align: right; }
+.transport-tempo .counter-value { font-family: var(--font-family-counter); font-size: 22px; color: var(--accent-2); } /* design-check-allow: intentional non-token size (counter readout) */
 .music-transport { gap: 2px; padding: 4px 12px; }
 .music-transport .transport-buttons { flex-wrap: nowrap; min-height: 56px; }
 .transport-keys { display: inline-flex; align-items: center; gap: 4px; }
-.transport-keys .ui-icon-btn { width: 36px; height: 36px; font-size: 16px; }
+.transport-keys .ui-icon-btn { width: 36px; height: 36px; font-size: 16px; } /* design-check-allow: intentional non-token size (icon/badge/hero text) */
 .transport-keys .transport-play { width: 44px; height: 44px; border-radius: 50%; background: var(--accent); color: var(--accent-fg); }
 .transport-keys .transport-rec { color: var(--danger); }
-.transport-range { display: inline-flex; flex-direction: column; gap: 0; font-size: 11px; line-height: 14px; }
-.transport-range .counter-label { display: inline-block; min-width: 4.2em; font-size: 10px; letter-spacing: 0.6px; color: var(--muted); font-weight: 600; }
+.transport-range { display: inline-flex; flex-direction: column; gap: 0; font-size: var(--font-xs); line-height: 14px; }
+.transport-range .counter-label { display: inline-block; min-width: 4.2em; font-size: 10px; letter-spacing: 0.6px; color: var(--muted); font-weight: 600; } /* design-check-allow: intentional non-token size (counter caption) */
 .transport-range .counter-value { font-family: var(--font-family-counter); font-variant-numeric: tabular-nums; }
 .transport-more { display: flex; flex-direction: column; gap: 8px; min-width: 220px; }
 .transport-meterline { display: flex; align-items: center; height: 22px; }
@@ -661,7 +661,7 @@ h3:first-child {
 .mx-master { margin-left: auto; border-left: 1px solid var(--border); padding-left: 12px; position: sticky; right: 0; z-index: 1; background: var(--bg); }
 /* Pan law lives inside the Master strip and must not spill over it (Main.png: Master docked right) */
 .mx-master { overflow: hidden; max-width: 160px; box-sizing: border-box; }
-.mx-master .mx-panlaw, .mx-master .mx-panlaw * { max-width: 100%; box-sizing: border-box; font-size: 11px; }
+.mx-master .mx-panlaw, .mx-master .mx-panlaw * { max-width: 100%; box-sizing: border-box; font-size: var(--font-xs); }
 .mx-io { display: flex; flex-direction: column; margin: 0; font-size: var(--font-xs); max-width: 84px; }
 /* DAW-UI-polish-b: Details / Style / Note / Hide / Pin share one wrapping row instead of five stacked rows. */
 .mx-tools { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 2px 4px; width: 100%; }
@@ -755,7 +755,7 @@ h3:first-child {
 .music-lane[data-compact='true'] .arr-track-type { display: none; }
 .arr-head button { min-width: 24px; min-height: 24px; padding: 0 4px; font-size: var(--font-xs); }
 .arr-head button[aria-pressed='true'] { background: var(--accent); color: var(--accent-fg); }
-.arr-head button.arr-arm[aria-pressed='true'] { background: var(--danger); color: #fff; }
+.arr-head button.arr-arm[aria-pressed='true'] { background: var(--danger); color: #fff; } /* design-check-allow: white on danger fill, no token yet */
 .arr-track-name { flex: 1 1 64px; min-width: 48px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .arr-head-corner { color: var(--muted); font-variant-numeric: tabular-nums; }
 .arr-auto-row { background: var(--panel-2, transparent); }
@@ -3663,7 +3663,7 @@ input.narrow {
   flex: none;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
-  font-size: 11px;
+  font-size: var(--font-xs);
 }
 .mixer-drawer-fader {
   margin: 2px 0 0;
@@ -4049,7 +4049,7 @@ input.narrow {
   line-height: 1.1;
 }
 .advanced .preview > .transport[aria-label='Playback'] .timecode .counter-value {
-  font-size: 15px;
+  font-size: var(--font-lg);
   line-height: 20px;
 }
 .advanced .preview > .transport[aria-label='Playback'] .timecode .counter-total {
@@ -4181,8 +4181,8 @@ input.narrow {
   border-radius: var(--radius-lg);
   background: var(--accent-soft);
 }
-.advanced .timecode .counter-label { display: block; font-size: 10px; letter-spacing: 0.6px; color: var(--muted); font-weight: 600; }
-.advanced .timecode .counter-value { font-family: var(--font-family-counter); font-size: 30px; line-height: 34px; letter-spacing: 0.5px; }
+.advanced .timecode .counter-label { display: block; font-size: 10px; letter-spacing: 0.6px; color: var(--muted); font-weight: 600; } /* design-check-allow: intentional non-token size (counter caption) */
+.advanced .timecode .counter-value { font-family: var(--font-family-counter); font-size: 30px; line-height: 34px; letter-spacing: 0.5px; } /* design-check-allow: intentional non-token size (counter readout) */
 .advanced .timecode .counter-total { margin-left: 0; font-size: var(--font-xs); color: var(--muted); font-weight: 400; }
 /* BAR | BEAT | TICK next to TIMECODE (Advanced only, and only with music) */
 .bar-counter { display: none; }
@@ -6537,7 +6537,7 @@ html:has(.onb-screen) body {
   border-radius: 50%;
   display: none;
   place-items: center;
-  font-size: 11px;
+  font-size: var(--font-xs);
   background: var(--accent);
   color: var(--accent-fg);
 }
@@ -7806,7 +7806,7 @@ html[data-chrome='integrated'] .view-head :is(button, input, select, a) {
 .hub-fav { position: absolute; top: 12px; right: 12px; padding: 0 6px; line-height: 1.4; border-radius: 6px; background: var(--panel-2); color: var(--muted); border: 1px solid var(--border); cursor: pointer; }
 .hub-fav.on { color: var(--accent-2); border-color: var(--accent-2); }
 .hub-recent-name { font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.hub-recent-meta { font-family: Inter, var(--font-ui, inherit); font-weight: 400; font-size: 11px; color: var(--muted); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hub-recent-meta { font-family: Inter, var(--font-ui, inherit); font-weight: 400; font-size: var(--font-xs); color: var(--muted); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Home visual density (UX-home-visual-density, HomeV2): 4 cards per row at 1440, small create cards, compact clock, 300 px sidebar. */
 .hub-view { padding: 24px; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; }
@@ -7946,7 +7946,7 @@ html[data-chrome='integrated'] .view-head :is(button, input, select, a) {
 .player-queue li .q-dur { flex: none; font-variant-numeric: tabular-nums; }
 .player-info-card { flex: none; border-top: 1px solid var(--border); padding: 4px 6px; max-height: 45%; overflow: auto; }
 .player-info-card .player-info { width: auto; border-left: 0; padding: 6px 4px; }
-.player-counter-label { font-size: 9px; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.7; }
+.player-counter-label { font-size: 9px; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.7; } /* design-check-allow: intentional non-token size (counter caption) */
 .player-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .player-controls button, .player-controls select { padding: 3px 8px; }
 .player-controls select { border-radius: 999px; padding: 3px 10px; } /* speed / audio / subtitle pills per PlayerV5 */
@@ -8225,7 +8225,7 @@ button.mx-value:hover, button.mx-value:focus-visible { border-color: var(--borde
 /* Combined: Height + Zoom docked on the right of the mixer summary bar (CombinedV5). */
 .mixer-drawer-bar-right { margin-left: auto; display: flex; align-items: center; min-width: 0; }
 .arr-bar-tools { overflow: visible; gap: 8px; }
-.arr-bar-tools .arr-height-label { display: inline; color: var(--muted); font-size: 11px; margin-right: 4px; }
+.arr-bar-tools .arr-height-label { display: inline; color: var(--muted); font-size: var(--font-xs); margin-right: 4px; }
 .arr-bar-tools [role="group"] { display: flex; align-items: center; gap: 2px; }
 /* Combined one-axis (UX-combined-one-axis): ONE ruler stack (overview -> SECTIONS -> bar ruler) above all lanes; the music rows draw into the video pane's slot. */
 .combined-ruler-slot { flex: none; }

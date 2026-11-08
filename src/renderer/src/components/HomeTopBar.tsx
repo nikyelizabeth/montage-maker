@@ -66,7 +66,7 @@ export function HomeTopBar({ menus, onView, userName, dev, assistantShown, assis
           ))}
         </nav>
         <button /* qa-ui-allow: search field look-alike (icon + hint + key), a layout surface not a plain button */
-          className="home-search" data-testid="topbar-search" aria-keyshortcuts="Control+K" aria-label="Search commands, Ctrl K" title="Search every command and setting (Ctrl+K)" onClick={() => void runCommand('search.open')}>
+          className="home-search" data-testid="topbar-search" aria-keyshortcuts="Control+K" aria-label="Search projects, media, commands… Ctrl K" title="Search every command and setting (Ctrl+K)" onClick={() => void runCommand('search.open')}>
           <Icon name="search" />
           <span className="home-search-text">Search projects, media, commands…</span>
           <kbd>Ctrl K</kbd>
