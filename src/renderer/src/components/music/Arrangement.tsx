@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
+import { Button } from '../../ui/Button'
 import { curvesForTrack, laneLine, propLabel } from '../../../../shared/music/automationLane'
 import type { MusicClip, MusicSection } from '../../../../shared/music/model'
 import { trackIconGlyph } from '../../../../shared/musicUi'
@@ -390,8 +391,7 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
         <span className="arr-hint">Click the ruler to place the playhead · Shift-drag it for a loop · drag clip edges to trim</span>
       </div>
       <div className="tl-overview-row">
-        <button
-          type="button"
+        <Button
           className="tl-overview-toggle"
           data-testid="arr-overview-toggle"
           aria-pressed={overviewOn}
@@ -407,7 +407,7 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
           }}
         >
           Overview
-        </button>
+        </Button>
         {overviewOn && (
           <ArrangementOverview
             section={section}

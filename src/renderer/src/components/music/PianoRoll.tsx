@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { Button } from '../../ui/Button'
 import type { MusicSection } from '../../../../shared/music/model'
 import type { MidiClip } from '../../../../shared/music/midi'
 import { editPianoNotes, pianoNoteRange, pianoPoint, visiblePianoNotes, type NoteEdit, type PianoViewport } from '../../../../shared/music/pianoRoll'
@@ -133,15 +134,15 @@ export function PianoRoll({ section }: { section: MusicSection }): React.JSX.Ele
   const firstBeat = Math.ceil(view.tick / 480), beatCount = Math.ceil(size.w * zoom / 480)
   return <section className="piano-roll" data-testid="piano-roll" aria-label="Piano roll" onKeyDown={keyDown}>
     <div className="arr-toolbar">
-      <h3 className="music-section-title">Piano roll</h3><button onClick={create} data-testid="midi-new-clip">New MIDI clip</button>
-      {section.tracks.filter(t => t.type === 'midi' && !clips.some(c => c.trackId === t.id)).map(t => <button key={t.id} data-testid="midi-remove-empty-track" onClick={() => { const error = musicCommand({op:'removeEmptyMidiTrack',id:t.id}); if(error)setProblem(error) }}>Remove empty MIDI track: {t.name}</button>)}
+      <h3 className="music-section-title">Piano roll</h3><Button onClick={create} data-testid="midi-new-clip">New MIDI clip</Button>
+      {section.tracks.filter(t => t.type === 'midi' && !clips.some(c => c.trackId === t.id)).map(t => <Button key={t.id} data-testid="midi-remove-empty-track" onClick={() => { const error = musicCommand({op:'removeEmptyMidiTrack',id:t.id}); if(error)setProblem(error) }}>Remove empty MIDI track: {t.name}</Button>)}
       {clip && (() => { const t = section.tracks.find(x => x.id === clip.trackId); return t ? <><InstrumentPicker key={t.id} track={t} onError={setProblem} /><InstrumentFreeze key={`f${t.id}`} track={t} onError={setProblem} /><SamplerEditor key={`s${t.id}`} track={t} section={section} onError={setProblem} /></> : null })()}
       {clip && <><label>Clip<select value={clip.id} data-testid="midi-clip-select" onChange={e => { cancelDrag(); setClipId(e.target.value); setPage(0); setSelectedMidi(e.target.value, []) }}>{clips.map((c, i) => <option key={c.id} value={c.id}>{section.tracks.find(t => t.id === c.trackId)?.name ?? 'MIDI'} · clip {i + 1}</option>)}</select></label>
         <NoteTransformPanel clip={clip} ids={ids} serial={documentSerial} onPreview={setPreview} onError={setProblem} />
         <ScalePadPanel clip={clip} ids={ids} serial={documentSerial} lock={lock} onLock={setLock} onError={setProblem} />
-        <button onClick={() => add()} data-testid="midi-add-note">Add note</button>
-        <button onClick={() => { commit({ type: 'delete', ids }); choose([]) }} disabled={!ids.length} data-testid="midi-delete-notes">Delete notes</button>
-        <button onClick={() => { const error = musicCommand({ op: 'midi', command: { op: 'removeClip', id: clip.id } }); if (error) setProblem(error); else { setClipId(''); setSelectedTrack(null) } }} data-testid="midi-delete-clip">Delete MIDI clip</button>
+        <Button onClick={() => add()} data-testid="midi-add-note">Add note</Button>
+        <Button onClick={() => { commit({ type: 'delete', ids }); choose([]) }} disabled={!ids.length} data-testid="midi-delete-notes">Delete notes</Button>
+        <Button onClick={() => { const error = musicCommand({ op: 'midi', command: { op: 'removeClip', id: clip.id } }); if (error) setProblem(error); else { setClipId(''); setSelectedTrack(null) } }} data-testid="midi-delete-clip">Delete MIDI clip</Button>
         <label>Zoom <select value={zoom} onChange={e => setZoom(Number(e.target.value))}><option value={8}>60 px/beat</option><option value={4}>120 px/beat</option><option value={2}>240 px/beat</option></select></label></>}
     </div>
     <p className="muted small">Notes play through the built-in instrument (Play and Mix as WAV); there is no MIDI recording or output here. Double-click a row to add; drag a note to move or its right edge to resize. Grid: 120 ticks (¼ beat).</p>
@@ -172,7 +173,7 @@ export function PianoRoll({ section }: { section: MusicSection }): React.JSX.Ele
       {allVisible.length > visible.length && <p className="warn">Dense view: showing the last {visible.length} of {allVisible.length} visible notes. Zoom in or use the note list to inspect every note. All notes are kept.</p>}
       <p role="status" data-testid="midi-selection-count">{ids.length} notes selected · {clip.notes.length} notes total. Arrows move; Shift Left/Right resizes; Insert adds; Delete removes. Inspect selected notes below.</p>
       <details><summary>Note list (keyboard and accessible selection)</summary>
-        <div className="arr-toolbar"><button disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}>Previous notes</button><span>Page {currentPage + 1} of {pageCount}</span><button disabled={currentPage + 1 >= pageCount} onClick={() => setPage(currentPage + 1)}>Next notes</button></div>
+        <div className="arr-toolbar"><Button disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}>Previous notes</Button><span>Page {currentPage + 1} of {pageCount}</span><Button disabled={currentPage + 1 >= pageCount} onClick={() => setPage(currentPage + 1)}>Next notes</Button></div>
         <table><caption>Notes in this clip (32 per page)</caption><thead><tr><th>Select</th><th>Pitch</th><th>Tick</th><th>Duration</th><th>Velocity</th></tr></thead><tbody>{clip.notes.slice(currentPage * PAGE, (currentPage + 1) * PAGE).map(n => <tr key={n.id}><td><input type="checkbox" aria-label={`Select pitch ${n.pitch} at tick ${n.tick}`} checked={ids.includes(n.id)} onChange={() => choose(selectClip(ids, n.id, true))} /></td><td>{n.pitch}</td><td>{n.tick}</td><td>{n.duration}</td><td>{n.velocity}</td></tr>)}</tbody></table>
       </details>
       <MidiControllers key={`${documentSerial}/${clip.id}`} clip={clip} tick={view.tick} ticksPerPixel={zoom} width={size.w} />

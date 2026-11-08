@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-08 by Claude)
-Last commit: (this commit) cp1+cp2 health cycle + parseSfz/commandLabel split
-Done: cp1, cp2
-Next action: cp3 convert Arrangement.tsx / PianoRoll.tsx raw buttons to shared Button and lower allowlist to 13 / 11.
+Last commit: ee968a71 cp1+cp2 (cp3 committed after it)
+Done: cp1, cp2, cp3
+Next action: cp4 Mixer side column fits at 1366 / 150% (grep Mixer CSS, rerun ux-music-views-scales.mjs via hw.ps1), then cp5 full test/build/health + report.
 Failing: none (health:check still lists other pre-existing complexity growth; record in report)
 Files in progress (uncommitted): none
 
