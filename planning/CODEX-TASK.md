@@ -1,4 +1,5 @@
-﻿## STATE (updated 2026-11-07 by claude, counter restyle session)
+﻿## STATE (updated 2026-11-07 by claude, edit-tools session)
+Edit tools row added to the Advanced centre header (AdvancedView.tsx EDIT_TOOLS: Split, Blade, Remove, Focus) via runCommand on the existing registered commands; typecheck ok, no harness shot yet. Blade shows no pressed state (binding has no checked()). Remaining CP1: overview strip, Ripple/Trim buttons (no registered command ids yet). Then CP2, CP3.
 Counter restyle done in styles.css (.advanced .timecode: accent, larger, bordered; no harness screenshot yet, so side-by-side still owed in CP5). design:check fails on BrandMark.tsx raw colours + 2 raw fontSize lines in styles.css: pre-existing, not from this change (my lines use tokens).
 Last commit: (see git log) 1.6.8 UX-fidelity-video CP1 part: Mirage counter restyle
 Done: CP1 partial (region-head title style; Library header "Library · <project name>"; AdvancedView already has library/centre/inspector/timeline regions)

@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { DEFAULT_MODE_LAYOUT, type ModeLayout } from '../../../shared/types'
 import { PANEL_SECTIONS, VIEW_READY, windowKey, type PanelId, type WindowKey } from '../../../shared/workspace'
 import { CENTER_MIN, layoutTracks, trackStyle } from '../../../shared/advancedLayout'
+import { runCommand } from '../store/commands'
 import { createScrollMemory } from '../scrollMemory'
 import { DetachedRail } from './DetachedRail'
 import { PopOutButton } from './PopOut'
@@ -30,7 +31,14 @@ interface Props {
   projectName?: string
 }
 
-type Region = 'left' | 'right' | 'bottom'
+const EDIT_TOOLS = [
+  { id: 'timeline.split', label: 'Split', key: 'S', hint: 'Split the selected item at the playhead' },
+  { id: 'timeline.bladeTool', label: 'Blade', key: 'C', hint: 'Click a clip on the timeline to split it there' },
+  { id: 'timeline.delete', label: 'Remove', key: 'Delete', hint: 'Remove the selected item from the timeline (never deletes media)' },
+  { id: 'view.focusMode', label: 'Focus', key: 'F', hint: 'Hide the side and lower panels; press again to restore' }
+] as const
+
+type Region ='left' | 'right' | 'bottom'
 const LIMITS: Record<Region, [number, number]> = { left: [240, 900], right: [260, 700], bottom: [90, 600] }
 const TITLES: Record<Region, string> = { left: 'Library', right: 'Properties', bottom: 'Timeline' }
 const REGION_PANEL: Partial<Record<Region, PanelId>> = { left: 'library', right: 'properties', bottom: 'timeline' }
@@ -172,6 +180,14 @@ export function AdvancedView({ detached, ctx, layout, onLayout, inspector, onIns
           <span className="region-chip" title="Output format of this project (change it in Properties → Export)">
             {ctx.project.render.resolution.replace('x', '×')} · {ctx.project.render.fps} fps
           </span>
+          {/* Edit tools: run the same registered commands as the menu row and shortcuts (no second implementation). */}
+          <div className="region-tools" role="toolbar" aria-label="Edit tools">
+            {EDIT_TOOLS.map((t) => (
+              <button key={t.id} className="icon-btn" title={`${t.hint} (${t.key})`} onClick={() => void runCommand(t.id)}>
+                {t.label}
+              </button>
+            ))}
+          </div>
         </header>
         <div className="region-body" ref={scroll.ref('center')}>
           {defs.overview.body}

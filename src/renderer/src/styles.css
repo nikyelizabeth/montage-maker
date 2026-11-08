@@ -3325,6 +3325,11 @@ input.narrow {
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
+.region-head .region-tools {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+}
 .region-head .icon-btn {
   padding: 0 6px;
   font-size: var(--font-md);
