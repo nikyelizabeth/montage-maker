@@ -6,6 +6,7 @@ import { validateTransportState, type TransportState } from '../../../../shared/
 import { commitMusicLoop, locateMusic, setMusicPlayhead, setMusicPlaying, useMusicLoop, useMusicPlayhead, validLoop } from '../../store/musicTransport'
 import { PITCH_CLASS_NAMES, SCALES, type ScaleName } from '../../../../shared/music/scales'
 import { Playhead, usePlayheadScrub } from '../../ui'
+import { LevelMeter } from './Strip'
 import type { TempoMap } from '../../../../shared/music/timebase'
 import { counterBars } from '../../../../shared/music/arrangementView'
 import { WINDOW_SECONDS, type LoopRange } from '../../../../shared/audioPlayback'
@@ -37,6 +38,27 @@ const validRange = validLoop
 
 type MidiReply = { ok: boolean; error?: string; placement?: { command: MusicCommand } }
 const midiCapture = (request: unknown): Promise<MidiReply> => (window.api.audio.midiCapture(request) as Promise<MidiReply>)
+
+const peakDb = (peak: number): number => (peak > 0.00001 ? 20 * Math.log10(peak) : -Infinity)
+
+/** Master meter bridge (Main.png): horizontal output peak with hold and a dB readout, from the engine's real `meters` events only. */
+function TransportMeter(): React.JSX.Element {
+  const [db, setDb] = useState(-Infinity)
+  const [hold, setHold] = useState<{ db: number; at: number }>({ db: -Infinity, at: 0 })
+  useEffect(() => window.api.audio.onMeters((m) => {
+    const d = peakDb(Number((m as { outputPeak?: number }).outputPeak) || 0)
+    const now = Date.now()
+    setDb(d)
+    setHold((h) => (d >= h.db || now - h.at > 1500 ? { db: d, at: now } : h))
+  }), [])
+  return (
+    <span className="transport-meter" data-testid="transport-meter" data-peak-db={Number.isFinite(db) ? db.toFixed(1) : '-inf'}>
+      <span className="counter-label">OUT</span>
+      <LevelMeter kind="peak" db={db} hold={hold.db} label="Master output" />
+      <span className="counter-value transport-meter-db">{Number.isFinite(hold.db) ? `${hold.db.toFixed(1)} dB` : '−∞ dB'}</span>
+    </span>
+  )
+}
 
 /** `midiTrackIds`: MIDI/instrument tracks of the open project. Recording needs exactly one of them selected; main resolves
  * everything else (inputs, tempo, punch, protection) and returns only the finished take as one command (one undo step). */
@@ -221,6 +243,7 @@ export function TransportBar({ sampleRate, engineReady, midiTrackIds = [], tempo
             <span className="counter-label">BPM</span>
           </span>
         )}
+        {engineReady && <TransportMeter />}
       </div>
       <div className="transport-ruler" data-testid="transport-ruler" role="slider" aria-label="Playhead position" aria-valuenow={Math.round(position)} ref={rulerRef} tabIndex={0} onPointerDown={scrub.onRulerPointerDown} onKeyDown={scrub.onKeyDown}>
         {showLoop && <div className="transport-loop" data-testid="transport-loop" style={{ left: `${loopLeft * 100}%`, width: `${(loopRight - loopLeft) * 100}%` }} />}
