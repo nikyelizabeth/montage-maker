@@ -1,12 +1,11 @@
 ﻿## STATE (updated 2026-11-07 by claude)
-Last commit: f0ed8b90 UX: Music Studio fidelity screenshot (cp1 commit follows)
-Done: cp0 (planning/reports/fidelity/music.png), cp1 (TrackStrip split: StripName/StripTools/StripRecord/StripSummaryRows; health:check no TrackStrip line; musicMixer+mixerIdentity+uiReachability 18/18)
-cp2 done: record-arm R button in arrangement header (arr-arm, from stripArm/useRecStrips); automation lane MISSING (model.automation curves have no per-track lane renderer/editor; follow-up 3444c9e).
-Next action: cp3 multi-scale screenshots, cp4 help page, cp5 full npm test + build (see follow-up 3444c9e).
+Last commit: bea39f29 UX: Music arrangement header record-arm button
+Done: cp0, cp1 (TrackStrip split), cp2 (arm button; automation lane MISSING, no renderer). Task closed partial.
+Next action: follow-up planning/queue/3444c9da-UX-fidelity-music-d.md carries cp3-5 and the layout gap.
 Failing: none known
 Files in progress (uncommitted): none
 
-Status: ready
+Status: done
 Model: sonnet
 Id: UX-fidelity-music-c
 Release: 1.6.8
