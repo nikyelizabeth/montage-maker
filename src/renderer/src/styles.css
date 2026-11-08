@@ -1973,6 +1973,24 @@ button.login-profile {
 .display-name-field .hint.error {
   color: var(--danger);
 }
+/* Profile dialog (Settings > Profile…): compact rows, explanations behind "?" (help-text rule). */
+.profile-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.profile-row > .display-name-field {
+  flex: 1;
+  min-width: 0;
+}
+.profile-row > .check {
+  flex: 1;
+}
+.profile-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
 button.link {
   background: none;
   border: none;

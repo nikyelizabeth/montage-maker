@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ProfileManagerDialog } from './ProfileManagerDialog'
 import { Dialog } from '../ui/Dialog'
+import { Popover } from '../ui/Popup'
 import { BRAND_NAME } from '../../../shared/brand'
 import { BrandLockup } from './BrandMark'
 import { LoginFooter, LoginWatermark } from './LoginParts'
@@ -76,12 +77,15 @@ export function DisplayNameInput({
   value,
   onChange,
   autoFocus,
-  showProblem
+  showProblem,
+  quietHint
 }: {
   value: string
   onChange: (v: string) => void
   autoFocus?: boolean
   showProblem: boolean
+  /** No explanation line under the field (the caller puts it behind a "?" button); a problem still shows. */
+  quietHint?: boolean
 }): React.JSX.Element {
   const problem = displayNameProblem(value)
   return (
@@ -97,7 +101,11 @@ export function DisplayNameInput({
         title={`Shown on the home page and the unlock screen, 1 to ${DISPLAY_NAME_MAX} characters. It stays on this computer and is never put into exports.`}
         onChange={(e) => onChange(e.target.value)}
       />
-      <span className={`hint ${showProblem && problem ? 'error' : ''}`}>{showProblem && problem ? problem : `Up to ${DISPLAY_NAME_MAX} characters. You can change it later in Settings → Profile….`}</span>
+      {showProblem && problem ? (
+        <span className="hint error">{problem}</span>
+      ) : (
+        !quietHint && <span className="hint">{`Up to ${DISPLAY_NAME_MAX} characters. You can change it later in Settings → Profile….`}</span>
+      )}
     </label>
   )
 }
@@ -220,14 +228,27 @@ export function ProfileDialog({
           else onClose()
         }}
       >
-        <DisplayNameInput value={name} onChange={setName} autoFocus showProblem />
-        <label className="check" title={hasLock ? 'With an app lock the home page always asks for your PIN or password' : 'Opens the app straight away, without the home page'}>
-          <input type="checkbox" checked={autoOpen && !hasLock} disabled={hasLock} onChange={(e) => setAutoOpen(e.target.checked)} />
-          Open automatically (skip the home page)
-        </label>
-        {hasLock && <p className="hint">Not used while an app lock is set: the home page leads to the unlock screen.</p>}
+        <div className="profile-row">
+          <DisplayNameInput value={name} onChange={setName} autoFocus showProblem quietHint />
+          <Popover label="About your name" trigger="?">
+            <p className="small">{`Up to ${DISPLAY_NAME_MAX} characters. Shown on the home page and the unlock screen. It stays on this computer and is never put into exports.`}</p>
+          </Popover>
+        </div>
+        <div className="profile-row">
+          <label className="check" title={hasLock ? 'With an app lock the home page always asks for your PIN or password' : 'Opens the app straight away, without the home page'}>
+            <input type="checkbox" checked={autoOpen && !hasLock} disabled={hasLock} onChange={(e) => setAutoOpen(e.target.checked)} />
+            Open automatically (skip the home page)
+          </label>
+          <Popover label="About opening automatically" trigger="?">
+            <p className="small">
+              {hasLock
+                ? 'Not used while an app lock is set: the home page leads to the unlock screen, which always asks for your PIN or password.'
+                : 'Opens the app straight away, without the home page.'}
+            </p>
+          </Popover>
+        </div>
         {error && <div className="lock-error">{error}</div>}
-        <div className="hint">
+        <div className="profile-actions">
           <button
             type="button"
             disabled={setupBusy}
@@ -241,7 +262,6 @@ export function ProfileDialog({
           >
             Set up profiles…
           </button>
-          {setupNote && <p>{setupNote}</p>}
           {canSignOut && (
             <button type="button" title="Add, rename or remove profiles on this computer" onClick={() => setShowManager(true)}>
               Manage profiles…
@@ -253,6 +273,7 @@ export function ProfileDialog({
             </button>
           )}
         </div>
+        {setupNote && <p className="hint">{setupNote}</p>}
       </form>
     </Dialog>
   )
