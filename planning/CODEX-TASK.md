@@ -1,13 +1,13 @@
 ﻿## STATE (updated 2026-11-08 by Claude)
 Last commit: see git log (checkpoint 1 commit)
 Done: checkpoint 1 (video canvas ruler hidden in Combined via linkAxis; harness 'one ruler in Combined' PASS)
-Next action: checkpoint 2 (video lane headers to the 200 px music header style, one playhead), then 3 (height, Takes header), then 4 (recompose, FIDELITY-GATE, full npm test + build)
+Next action: none here; checkpoints 2-4 moved to planning/queue/3444e4b-UX-combined-unified-timeline-c.md
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
 Model: sonnet
 Id: UX-combined-unified-timeline-b
 Release: 1.6.8
