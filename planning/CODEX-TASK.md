@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-07 by claude)
-Last commit: (this commit) MU-7b cp1 native click source
-Done: MU-7b cp1 native part (GraphSpec/Graph clicks + clickGain in RtEngine.h, `clicks`/`clickGain` fields in Main.cpp parseGraph as [[sample, level 0|1|2],...], testMetronomeClicks in rt_test.cpp; mm-rt-test ALL PASSED). Not yet done for cp1: TS side (src/shared/audioGraph.ts + src/main/audio*.ts must accept/send clicks from planClicks; own output device/bus routing is deferred to cp4 UI wiring, clicks currently mix to the master).
-Next action: cp1 TS wiring (audioGraph.ts accept clicks, main audio sends them, test), then cp2 count-in in src/main/audioRecording.ts.
+Last commit: 1ec9e132 MU-7b cp1 native click source (+ following commit: TS graph format)
+Done: MU-7b cp1: native (clicks + clickGain in RtEngine.h Graph/GraphSpec, parseGraph in Main.cpp, testMetronomeClicks; mm-rt-test ALL PASSED) and TS graph format (audioGraph.ts GraphDescription.clicks [[sample, 0|1|2]], clickGain, MusicSectionInput.clicks; 8 tests pass in test/metronomeTuner.test.ts, typecheck clean). Own output device/bus routing and main-side feeding of planClicks into the playback graph come with cp4 (clicks currently mix before master).
+Next action: cp2 count-in in src/main/audioRecording.ts (lift the "Count-in is not available yet" refusal, planRecording origin).
 Failing: none
 Files in progress (uncommitted): none of mine (pre-existing dirty planning files and Testing/ left untouched)
 

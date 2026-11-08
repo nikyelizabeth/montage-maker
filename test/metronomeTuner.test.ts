@@ -1,6 +1,7 @@
 // MU-7: tempo-map metronome click positions and the chromatic tuner's pitch detection (pure logic; native routing is a follow-up).
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { serializeGraph, validateGraphDescription } from '../src/shared/audioGraph'
 import { countInClicks, MetronomeError, planClicks } from '../src/shared/music/metronome'
 import { planRecording } from '../src/shared/music/punch'
 import { TempoMap } from '../src/shared/music/timebase'
@@ -8,6 +9,19 @@ import { describePitch, detectPitch } from '../src/shared/music/tuner'
 
 const sig44 = [{ bar: 1, num: 4, den: 4 }]
 const flat = new TempoMap({ tempo: [{ tick: 0, bpm: 120 }], sig: sig44 }, 48000) // beat = 24000
+
+test('click plan goes into the graph description (native format) and bad lists are refused', () => {
+  const levelNum = { accent: 0, beat: 1, sub: 2 } as const
+  const clicks = planClicks(flat, { subdivision: 2 }, 0, 48000).map((c): [number, number] => [c.sample, levelNum[c.level]])
+  const g = validateGraphDescription({ master: 1, clicks, clickGain: 0.5, tracks: [] })
+  assert.equal(g.ok, true)
+  if (g.ok) assert.deepEqual(JSON.parse(serializeGraph(g.value)).clicks, clicks)
+  assert.equal(validateGraphDescription({ master: 1, clicks: [[10, 0], [5, 1]], tracks: [] }).ok, false)
+  assert.equal(validateGraphDescription({ master: 1, clicks: [[10, 3]], tracks: [] }).ok, false)
+  assert.equal(validateGraphDescription({ master: 1, clicks: [[1.5, 0]], tracks: [] }).ok, false)
+  assert.equal(validateGraphDescription({ master: 1, clickGain: 2, tracks: [] }).ok, false)
+  assert.ok(!serializeGraph({ master: 1, tracks: [] }).includes('click')) // a graph without clicks serialises exactly as before
+})
 
 test('beats at 120 bpm: accent on beat 1, exact sample positions', () => {
   const c = planClicks(flat, { subdivision: 1 }, 0, 96000 * 2)

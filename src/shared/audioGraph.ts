@@ -65,7 +65,10 @@ const MAX_SENDS_PER_TRACK = 16
 /** MX-4: project pan law in dB for mono sources (default and pre-MX-4 behaviour: -3, constant power). */
 export const PAN_LAWS_DB = [0, -3, -4.5, -6] as const
 export const DEFAULT_PAN_LAW_DB = -3
-export interface GraphDescription { master?: number; panLaw?: number; tracks: GraphTrack[] }
+/** MU-7b metronome clicks: [timeline sample, level] with level 0 accent, 1 beat, 2 subdivision; sorted by sample (planClicks output). */
+export type GraphClick = [number, number]
+export const MAX_GRAPH_CLICKS = 100_000
+export interface GraphDescription { master?: number; panLaw?: number; clicks?: GraphClick[]; clickGain?: number; tracks: GraphTrack[] }
 
 export type Checked<T> = { ok: true; value: T } | { ok: false; error: string }
 const bad = (error: string): { ok: false; error: string } => ({ ok: false, error })
@@ -81,7 +84,17 @@ export function isValidId(v: unknown): v is string {
 
 /** Validates a graph description (untrusted input). Returns it unchanged on success. */
 export function validateGraphDescription(v: unknown): Checked<GraphDescription> {
-  if (!isPlain(v) || !onlyKeys(v, ['master', 'panLaw', 'tracks'])) return bad('bad graph')
+  if (!isPlain(v) || !onlyKeys(v, ['master', 'panLaw', 'tracks', 'clicks', 'clickGain'])) return bad('bad graph')
+  if (v['clickGain'] !== undefined && !inRange(v['clickGain'], 0, 1)) return bad('click gain out of range')
+  if (v['clicks'] !== undefined) {
+    const cl = v['clicks']
+    if (!Array.isArray(cl) || cl.length > MAX_GRAPH_CLICKS) return bad('bad or too many clicks')
+    let prev = -1
+    for (const c of cl) {
+      if (!Array.isArray(c) || c.length !== 2 || !isInt(c[0], 0, Number.MAX_SAFE_INTEGER) || !isInt(c[1], 0, 2) || c[0] < prev) return bad('bad click')
+      prev = c[0]
+    }
+  }
   if (v['panLaw'] !== undefined && !(PAN_LAWS_DB as readonly unknown[]).includes(v['panLaw'])) return bad('pan law out of range')
   if (v['master'] !== undefined && !inRange(v['master'], 0, MAX_GAIN)) return bad('master gain out of range')
   const tracks = v['tracks']
@@ -156,7 +169,7 @@ export interface MusicTrackInput {
   outputTo?: string; noOutput?: boolean; invert?: boolean; folderGain?: number; sends?: GraphSend[]
 }
 /** What the music section of a project provides (DAW-B5 maps its model to this). Sample positions are at `sampleRate`. */
-export interface MusicSectionInput { sampleRate: number; masterGain?: number; panLawDb?: number; tracks: MusicTrackInput[] }
+export interface MusicSectionInput { sampleRate: number; masterGain?: number; panLawDb?: number; clicks?: GraphClick[]; clickGain?: number; tracks: MusicTrackInput[] }
 
 const r6 = (n: number): number => Math.round(n * 1e6) / 1e6
 
@@ -203,7 +216,8 @@ export function buildGraphDescription(section: MusicSectionInput): Checked<Graph
   }))
   // The default law (-3 dB) is left out, so every graph of an untouched project stays byte-equal to before MX-4.
   const law = section.panLawDb !== undefined && section.panLawDb !== DEFAULT_PAN_LAW_DB ? { panLaw: section.panLawDb } : {}
-  return validateGraphDescription({ master: r6(section.masterGain ?? 1), ...law, tracks })
+  const click = section.clicks && section.clicks.length > 0 ? { clicks: section.clicks, ...(section.clickGain !== undefined ? { clickGain: r6(section.clickGain) } : {}) } : {}
+  return validateGraphDescription({ master: r6(section.masterGain ?? 1), ...law, ...click, tracks })
 }
 
 /** Deterministic JSON text of a description: fixed key order, no whitespace. */
@@ -223,7 +237,11 @@ export function serializeGraph(g: GraphDescription): string {
     ...(t.folderGain !== undefined ? { folderGain: t.folderGain } : {}),
     ...(t.sends !== undefined ? { sends: t.sends.map((x) => ({ to: x.to, level: x.level, post: x.post })) } : {})
   })
-  return JSON.stringify({ master: g.master, ...(g.panLaw !== undefined ? { panLaw: g.panLaw } : {}), tracks: g.tracks.map(track) })
+  return JSON.stringify({
+    master: g.master, ...(g.panLaw !== undefined ? { panLaw: g.panLaw } : {}),
+    ...(g.clicks !== undefined && g.clicks.length > 0 ? { clicks: g.clicks, ...(g.clickGain !== undefined ? { clickGain: g.clickGain } : {}) } : {}),
+    tracks: g.tracks.map(track)
+  })
 }
 
 // ---- comps (DAW-CARRY-3d) ----
