@@ -49,7 +49,9 @@ export function WaveformClip(p: { samples: ArrayLike<number>; sampleRate: number
       const x1 = ((p.start + span.to - p.viewStart) / (p.viewEnd - p.viewStart)) * w
       const cols = Math.max(1, Math.floor(x1 - x0))
       const { min, max } = waveformColumns(p.samples, p.sampleRate, span.from, span.to, cols)
-      g.fillStyle = token('--audio', '#e056fd') // design-check-allow: theme variable fallback
+      // Lighter tint of the clip's own track colour (--clip-tint set on the clip element), else the audio token.
+      const tint = ref.current ? getComputedStyle(ref.current).getPropertyValue('--clip-tint').trim() : ''
+      g.fillStyle = tint ? `color-mix(in srgb, ${tint} 45%, white)` : token('--audio', '#e056fd') // design-check-allow: theme variable fallback
       const mid = h / 2
       for (let i = 0; i < cols; i++) {
         const top = mid - max[i]! * mid, bot = mid - min[i]! * mid

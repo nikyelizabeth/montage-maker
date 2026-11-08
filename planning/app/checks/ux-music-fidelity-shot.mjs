@@ -51,8 +51,8 @@ const log = (ok, n, d) => console.log(ok ? 'PASS' : 'FAIL', n, JSON.stringify(d 
     await wait(2500)
     const info = await app.ev(`const m = [...document.querySelectorAll('button')].find((b) => /mixer/i.test(b.getAttribute('aria-label') || b.textContent || '')); if (m && !document.querySelector('[data-testid="mixer-strip"]')) m.click(); await new Promise((r) => setTimeout(r, 600)); document.querySelector('[data-testid="mixer-select"]')?.click(); await new Promise((r) => setTimeout(r, 400)); return { clips: document.querySelectorAll('.arr-clip').length, midi: document.querySelectorAll('[data-testid="arr-midi-clip"]').length, strips: document.querySelectorAll('[data-testid="mixer-strip"]').length, w: innerWidth, h: innerHeight }`)
     log(info.strips > 0 && info.clips >= 8 && info.midi === 1, 'mixer open', info)
-    // Fold the lower editor so the whole arrangement (including the MIDI row and its note bars) is visible.
-    await app.ev(`[...document.querySelectorAll('button')].find((b) => /^Collapse/.test(b.textContent.trim()))?.click(); await new Promise((r) => setTimeout(r, 600)); return 1`)
+    // The bottom editor stays at its default (expanded); select the Keys track so it shows the MIDI clip.
+    await app.ev(`[...document.querySelectorAll('[data-testid="arr-track-select"]')].find((b) => /^Keys/.test(b.textContent.trim()))?.click(); await new Promise((r) => setTimeout(r, 700)); return 1`)
     await app.shot(appPng)
   } catch (e) { log(false, 'app shot', String(e?.stack ?? e)) }
   await app.stop()

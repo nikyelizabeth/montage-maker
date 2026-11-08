@@ -1,6 +1,6 @@
-﻿## STATE (updated 2026-11-08T01:50 by Claude)
-Last commit: see git log (UX-music-bottom-editor-fit)
-Done: cp1 layout fit, cp2 music.png + gate
+﻿## STATE (updated 2026-11-08 by Claude)
+Last commit: see git log (UX music colour and mixer polish)
+Done: cp1-5
 Next action: none, task done
 Failing: none
 Files in progress (uncommitted): none
@@ -9,21 +9,20 @@ Files in progress (uncommitted): none
 
 Status: done
 Model: sonnet
-Id: UX-music-bottom-editor-fit
+Id: UX-music-colour-and-mixer-polish
 Release: 1.6.8
 Lane: A
 Size: small
-Depends: UX-music-bottom-editor-shot
-Owns: Music Studio layout (LowerPanel, styles.css .lower-body / music edit view region), planning/reports/fidelity/music.png, planning/roadmap/FIDELITY-GATE.md
+Depends: none
+Owns: Music Studio Arrangement clip drawing, docked Mixer strips/header, TransportBar counter CSS, LowerPanel default state
 Must-not-touch: native/ audio callback code, export pipeline, project data format
 
 ## Why
-UX-music-bottom-editor-shot: at 1440x900 in Music > Edit the lower panel body (`--lower-h`, default 280 px, `.lower-body` overflow auto) is taller than the visible area and the arrangement keeps its height, so the piano grid shows ~5 rows and the velocity lane is clipped under the status bar (reports/fidelity/music-bottom-editor.png). The piano toolbar is already one row (More menu, commit in this task).
+Manager review 01:29 PT of planning/reports/fidelity/music.png (app left, Main.png right). Tracks, layout and shell pass; these visual gaps remain. Finish all in this session; no follow-up file.
 
 ## Checkpoints
-1. Make the Edit view give the lower panel the remaining height (arrangement shrinks, lower body fills the rest, never taller than the work area). Done when `ux-music-bottom-editor-shot.mjs` shows the velocity lane and several notes without scrolling at 1440x900 and 1366x768.
-2. Recompose planning/reports/fidelity/music.png (app left, board right), tick the region in FIDELITY-GATE.md, `git add -f`. Done when uiReachability + lowerPanel tests pass.
-
-## Manager decisions
-- Notes use the track colour; Clip Effects/Sampler are not tabs (MISSING, not faked).
-- Piano tools live under the in-panel More disclosure (`piano-more`), nothing removed.
+1. Arrangement clips: fill each clip with ITS track colour (today all audio clips are one lavender); waveform in a lighter tint of that colour; MIDI note bars in a lighter tint too.
+2. Mixer dock: coloured name chip per strip in the track colour at the bottom (Main.png: Kick/Bass/Guitar/... chips); stereo meter visible beside each fader (shared Meter); move "Mixer âˆ’ slider + / Fader top +6 dB / Narrow strips" into the mixer header menu so the header is one row: "Mixer Â· docked right Â· drag to resize".
+3. Transport counter digits ~30 px Share Tech Mono (today ~22 px) for BARS|BEATS and TIME; BPM block the same height.
+4. Bottom editor opens expanded by default with the selected track's MIDI clip (fixture: Keys selected).
+5. Shot at 1440x900, recompose planning/reports/fidelity/music.png, gate checklist, typecheck, full npm test, build, git add -f planning files.

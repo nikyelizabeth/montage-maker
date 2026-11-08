@@ -122,7 +122,9 @@ export function ClipWave({
     const ctx = c.getContext('2d')
     if (!ctx) return
     ctx.clearRect(0, 0, c.width, h)
-    ctx.fillStyle = '#9ad' // design-check-allow: waveform ink drawn on canvas
+    // Lighter tint of the clip's own track colour (--clip-tint is set on the clip element).
+    const tint = getComputedStyle(c).getPropertyValue('--clip-tint').trim()
+    ctx.fillStyle = tint ? `color-mix(in srgb, ${tint} 45%, white)` : '#9ad' // design-check-allow: waveform ink drawn on canvas
     const cols = waveformColumns(peaks.data, peaks.blockFrames, clip.sourceStart, clip.length, width)
     const mid = h / 2
     cols.forEach((col, x) => {

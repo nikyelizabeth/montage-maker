@@ -532,7 +532,14 @@ h3:first-child {
 .music-transport .transport-buttons { gap: 6px; }
 .music-transport .transport-loop-controls { gap: 4px; }
 .music-transport .transport-loop-controls button, .music-transport .transport-buttons > button { padding: 4px 8px; min-height: 0; white-space: nowrap; }
-.music-transport .transport-counter .counter-value { font-size: 24px; line-height: 26px; }
+.music-transport .transport-counter .counter-value, .music-transport .transport-time .counter-value, .music-transport .transport-tempo .counter-value { font-family: var(--font-family-counter); font-size: 30px; line-height: 32px; }
+.music-transport .transport-counter, .music-transport .transport-time, .music-transport .transport-tempo { min-height: 52px; box-sizing: border-box; justify-content: center; }
+/* Mixer header: one row, view options in a menu that opens downward */
+.mixer.docked .mx-view { flex-wrap: nowrap; }
+.mixer.docked .mx-view-menu { width: auto; margin-left: auto; }
+.mixer.docked .mx-view-menu[open] .mx-tools { top: 100%; bottom: auto; flex-direction: column; align-items: stretch; }
+.mx-view-inline { display: contents; }
+.mx-view-inline > .mx-view-tools { display: contents; }
 .music-transport .transport-counter, .music-transport .transport-time, .music-transport .transport-tempo { padding: 2px 10px; }
 .transport-time { font-variant-numeric: tabular-nums; min-width: 6.5em; }
 /* Mirage counter (Main.png): accent BARS | BEATS, TIME and BPM readouts in bordered panels */
