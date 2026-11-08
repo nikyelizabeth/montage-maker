@@ -1,13 +1,13 @@
 ﻿## STATE (updated 2026-11-07 by claude)
 Last commit: 8aa5560e 1.6.8 UX: remove dead .split-playhead CSS
-Done: -b CP1; -c CP1 verified (no code change needed: HubView already has icon tiles + kind badges, scripts/fixture-demo.mjs already writes 8 real ffmpeg cover JPGs, planning/reports/fidelity/home.png shows 8 recents with covers and none blank). Flag-gated tiles (Live/Image/Document) stay hidden until real.
-Next action: CP3: run full npm test + build, write planning/reports/BRAND-logo-icons-images.md, set Status done. (CP2 done: planning/app/checks/brand-window-icon-shot.mjs, planning/reports/fidelity/brand-window-icons.png; native OS titlebar/taskbar cannot be captured via CDP; packaged exe embeds build/icon.ico; NSIS already uses icon.ico for installer/uninstaller/header.)
+Done: ALL CPs (task done); -b CP1; -c CP1 verified (no code change needed: HubView already has icon tiles + kind badges, scripts/fixture-demo.mjs already writes 8 real ffmpeg cover JPGs, planning/reports/fidelity/home.png shows 8 recents with covers and none blank). Flag-gated tiles (Live/Image/Document) stay hidden until real.
+Next action: none (task done; report written). Earlier note: (CP2 done: planning/app/checks/brand-window-icon-shot.mjs, planning/reports/fidelity/brand-window-icons.png; native OS titlebar/taskbar cannot be captured via CDP; packaged exe embeds build/icon.ico; NSIS already uses icon.ico for installer/uninstaller/header.)
 Failing: none
 Files in progress (uncommitted): none (planning/CODEX-LOG.md, CODEX-REPORT.md and Testing/ were dirty before this session and are not mine)
 
 # Task
 
-Status: ready
+Status: done
 Model: sonnet
 Id: BRAND-logo-icons-images-c
 Release: 1.6.8

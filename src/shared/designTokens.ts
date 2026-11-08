@@ -78,6 +78,7 @@ export function tokenVars(): [string, string][] {
   for (const [k, v] of Object.entries(FONT_SIZE)) out.push([`font-${k}`, px(v)])
   for (const [k, v] of Object.entries(LEADING)) out.push([`leading-${k}`, String(v)])
   for (const [k, v] of Object.entries(FONT_FAMILY)) out.push([`font-family-${k}`, v])
+  out.push(['wordmark-montage-spacing', '5px'], ['wordmark-mirage-spacing', '7px'])
   for (const [k, v] of Object.entries(SHADOW)) out.push([`shadow-${k}`, v])
   out.push(
     ['elevation-0', 'none'],
