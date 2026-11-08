@@ -19,6 +19,23 @@ class PortInput : public juce::MidiInputCallback
     std::atomic<uint32_t> callbacks { 0 };
     std::atomic<uint64_t> accepted { 0 }, unsupported { 0 }, refused { 0 };
     std::atomic<uint64_t> timing { 0 };
+    std::atomic<uint32_t> held[4] {}; // held-note bitmap (pitch 0-127) for UI key lighting; relaxed atomics, no locks
+    void trackHeld (const uint8_t* b, int n) noexcept
+    {
+        const int kind = b[0] & 0xf0;
+        if (n == 3 && (kind == 0x90 || kind == 0x80))
+        {
+            const bool on = kind == 0x90 && b[2] != 0;
+            const uint32_t bit = 1u << (b[1] & 31);
+            if (on) held[b[1] >> 5].fetch_or (bit, std::memory_order_relaxed);
+            else held[b[1] >> 5].fetch_and (~bit, std::memory_order_relaxed);
+        }
+        else if (n == 3 && kind == 0xb0 && (b[1] == 123 || b[1] == 120))
+            for (auto& w : held) w.store (0, std::memory_order_relaxed);
+    }
+public:
+    bool isHeld (int pitch) const noexcept { return pitch >= 0 && pitch < 128 && (held[pitch >> 5].load (std::memory_order_relaxed) >> (pitch & 31) & 1u) != 0; }
+private:
     bool virtualPort = false;
     int64_t (*hostClock)() noexcept;
 public:
@@ -85,6 +102,7 @@ public:
         if (valid) valid = n == (((bytes[0] & 0xe0) == 0xc0) ? 2 : 3);
         for (int i = 1; valid && i < n; ++i) valid = bytes[i] <= 127;
         if (! valid) { unsupported.fetch_add (1, std::memory_order_relaxed); if (capture.load()) interrupted.store (true, std::memory_order_release); return; }
+        trackHeld (bytes, n);
         if (! capture.load()) { accepted.fetch_add (1, std::memory_order_relaxed); return; } // activity only, never starts a take
         InputPacket packet;
         packet.size = (uint8_t) n;

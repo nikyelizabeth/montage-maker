@@ -1148,6 +1148,7 @@ public:
             put (s, "interrupted", input.isInterrupted()); put (s, "pending", input.hasPending());
             put (s, "accepted", (juce::int64) input.acceptedCount()); put (s, "unsupported", (juce::int64) input.unsupportedCount()); put (s, "refused", (juce::int64) input.refusedCount());
             put (s, "timingMessages", (juce::int64) input.timingCount());
+            { juce::Array<juce::var> held; for (int p = 0; p < 128; ++p) if (input.isHeld (p)) held.add (p); put (s, "heldNotes", held); }
             streams.add (s);
         }
         put (o, "streams", streams); return o;
@@ -1160,7 +1161,7 @@ public:
         std::map<juce::String, std::unique_ptr<mmmidi::PortInput>> additions;
         std::set<juce::String> wanted (ids.begin(), ids.end());
         size_t stateBudget = 512;
-        for (const auto& pair : midiInputs) stateBudget += size_t (pair.first.getNumBytesAsUTF8() + pair.second->name.getNumBytesAsUTF8()) * 6 + 384;
+        for (const auto& pair : midiInputs) stateBudget += size_t (pair.first.getNumBytesAsUTF8() + pair.second->name.getNumBytesAsUTF8()) * 6 + 900;
         for (const auto& id : ids)
         {
             const auto existing = midiInputs.find (id);
@@ -1171,7 +1172,7 @@ public:
             for (const auto& device : available) if (device.identifier == id) name = device.name;
             if (virtualTest) name = id == "mm-screen-keyboard" ? "On-screen keyboard" : "Test MIDI input (deterministic)";
             if (name.isEmpty()) return "Selected MIDI input is missing; no substitute was opened";
-            stateBudget += size_t (id.getNumBytesAsUTF8() + name.getNumBytesAsUTF8()) * 6 + 384;
+            stateBudget += size_t (id.getNumBytesAsUTF8() + name.getNumBytesAsUTF8()) * 6 + 900;
             if (stateBudget > 60000) return "MIDI input state exceeds protocol frame budget; existing inputs kept";
             if ((midiInputs.size() + additions.size() + 1) * sizeof (mmmidi::PortInput) > 16 * 1024 * 1024) return "MIDI inputs exceed the 16 MiB callback-memory budget";
             auto input = std::make_unique<mmmidi::PortInput> (id, name, hostNowNs);

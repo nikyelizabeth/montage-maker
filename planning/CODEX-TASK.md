@@ -1,7 +1,8 @@
 ﻿## STATE (updated 2026-11-08 by Claude)
 Last commit: see git log (checkpoint 2b harness commit)
 Done: 1 (screenNote channel main+preload+native virtual input mm-screen-keyboard, validation tests, SECURITY note); 2a (LowerPanel passes a screenNote sink to OnScreenKeyboard only when the section has a track; noteEventToScreen + test); 2b (build:native ok, test:native 54/54 pass, planning/app/checks/ux-screen-keyboard-record.mjs 7/7: on-screen note recorded as a new clip, blur leaves no lit key)
-Next action: wire hardware MIDI to light the on-screen keys (litPitches, remaining part of checkpoint 2), then checkpoint 3 (wheels, range bar, Latch, scale, readouts, badges).
+Also done: hardware MIDI lights on-screen keys (native PortInput held-note bitmap -> inputState streams[].heldNotes; LowerPanel polls 120 ms while Keys tab open and a track exists; src/shared/heldNotes.ts + test; build:native ok, test:native 54/54; not exercised with real hardware).
+Next action: checkpoint 3 (wheels, range bar, Latch, scale, readouts, badges).
 Failing: none
 Files in progress (uncommitted): none
 
