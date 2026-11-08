@@ -4,11 +4,9 @@ import { normalizeDevicePrefs, parseDeviceState, type DeviceChoice } from '../..
 import { INSTRUMENT_HOST_TRACK_TYPES, readMusic } from '../../../../shared/music/model'
 import { cleanReason, fromDeviceState, STARTING, statusLabel, type EngineStatus } from '../../../../shared/music/engineStatus'
 import type { WorkspaceView } from '../../../../shared/workspaceMode'
-import { runCommand } from '../../store/commands'
 import { registerMusicShortcuts } from '../../store/musicShortcuts'
 import { metronomeExtra, useMetronome } from '../../store/musicMetronome'
 import { sectionRefs } from '../../../../shared/audioPlayback'
-import { Toolbar } from '../../ui/Controls'
 import { panelsFor, useMusicViewMode } from './musicViewMode'
 import { OutputMeter } from './ArrangementLanes'
 import { Arrangement } from './Arrangement'
@@ -69,6 +67,21 @@ function loadArrH(): number {
   }
 }
 
+// Width of the mixer docked on the right: view state only (local storage), never part of the project.
+const DOCK_KEY = 'mm.music.mixerDockWidth'
+const DOCK_MIN = 260
+const DOCK_MAX = 900
+const DOCK_DEFAULT = 420
+const clampDock = (n: number): number => Math.max(DOCK_MIN, Math.min(DOCK_MAX, Math.round(n)))
+function loadDock(): number {
+  try {
+    const n = Number(localStorage.getItem(DOCK_KEY))
+    return Number.isFinite(n) && n > 0 ? clampDock(n) : DOCK_DEFAULT
+  } catch {
+    return DOCK_DEFAULT
+  }
+}
+
 export function MusicWorkspace({ music, view }: { music: unknown; view: WorkspaceView }): React.JSX.Element {
   const status = useEngineStatus()
   useEffect(() => registerMusicShortcuts(), [])
@@ -82,6 +95,14 @@ export function MusicWorkspace({ music, view }: { music: unknown; view: Workspac
   const limitation = section ? musicRenderRefusal(audioOnlySection(section)) : null
   const [syncError, setSyncError] = useState('')
   const [arrH, setArrH] = useState(loadArrH)
+  const [dockW, setDockW] = useState(loadDock)
+  useEffect(() => {
+    try {
+      localStorage.setItem(DOCK_KEY, String(dockW))
+    } catch {
+      /* view state only */
+    }
+  }, [dockW])
   // The view mode (Arrange / Mix / Edit) is chosen with the page tabs of the studio bar (Header).
   const mode = useMusicViewMode()
   const panels = panelsFor(mode)
@@ -110,22 +131,6 @@ export function MusicWorkspace({ music, view }: { music: unknown; view: Workspac
   }, [ready, section, metronome])
   return (
     <div className="music-workspace" data-testid="music-workspace">
-      <div className="music-status" role="status" data-testid="audio-status" data-state={status.kind}>
-        <span className="music-status-text">{statusLabel(status)}</span>
-        {section && tempo !== undefined && sig && (
-          <span className="music-status-song" data-testid="song-info">
-            {tempo} bpm · {sig.num}/{sig.den} · {section.sampleRate / 1000} kHz
-          </span>
-        )}
-        <OutputMeter />
-        <Toolbar
-          label="Music Studio"
-          items={[
-            { id: 'music-add-audio', testId: 'music-add-audio', label: 'Add audio…', commandId: 'music.addAudio', disabled: read.status !== 'ok' && read.status !== 'absent', run: () => void runCommand('music.addAudio') },
-            { id: 'open-device-setup', testId: 'open-device-setup', label: 'Open device setup…', commandId: 'music.deviceSetup', run: () => void runCommand('music.deviceSetup') }
-          ]}
-        />
-      </div>
       {syncError && (
         <div className="transport-error" role="alert" data-testid="sync-error">
           {syncError}
@@ -134,6 +139,9 @@ export function MusicWorkspace({ music, view }: { music: unknown; view: Workspac
       <TransportBar tempoMap={tempoMap} bpm={tempo} midiTrackIds={section ? section.tracks.filter(t => INSTRUMENT_HOST_TRACK_TYPES.includes(t.type)).map(t => t.id) : []} engineReady={status.kind === 'ready'} sampleRate={status.kind === 'ready' ? status.sampleRate : (section?.sampleRate ?? 48000)} />
       {limitation && <p className="warn" role="alert" data-testid="music-feature-notice">{limitation}</p>}
       {!!section?.takeLanes?.length && <p className="muted small" data-testid="music-takes-notice">Earlier recording passes are saved as take lanes. Pick takes and fades in the take lanes panel under the arrangement; a track with a comp plays the comp.</p>}
+      {section && (
+        <div className="music-body" data-mode={mode} data-testid="music-body">
+          <div className="music-main">
       {section && panels.arrangement && (
         <div className="split-arr" style={{ ['--arr-h' as string]: `${arrH}px` }} data-testid="music-panel-arrangement">
           <Arrangement section={section} />
@@ -171,9 +179,48 @@ export function MusicWorkspace({ music, view }: { music: unknown; view: Workspac
       )}
       {/* 3436b1b: the lower panel (Piano roll, Clip editor, Song properties) sits right under the arrangement so its fields are visible
           at 1920x1080 without scrolling past the tall mixer; the mixer follows it and the workspace scrolls to it. */}
-      {section && panels.lower && <LowerPanel section={section} />}
-      {section && panels.mixer && <Mixer section={section} />}
-      <div className="studio-notice" data-testid="music-empty" data-state={section ? (clips ? 'content' : 'empty') : read.status}>
+      {panels.lower && <LowerPanel section={section} />}
+          </div>
+          {panels.mixer && panels.arrangement && (
+            <>
+              <div
+                className="split-handle-v"
+                role="separator"
+                aria-orientation="vertical"
+                aria-label="Resize mixer dock"
+                aria-valuemin={DOCK_MIN}
+                aria-valuemax={DOCK_MAX}
+                aria-valuenow={dockW}
+                tabIndex={0}
+                data-testid="mixer-dock-split"
+                onPointerDown={(e) => {
+                  const x0 = e.clientX
+                  const w0 = dockW
+                  const move = (ev: PointerEvent): void => setDockW(clampDock(w0 - (ev.clientX - x0)))
+                  const up = (): void => {
+                    window.removeEventListener('pointermove', move)
+                    window.removeEventListener('pointerup', up)
+                  }
+                  window.addEventListener('pointermove', move)
+                  window.addEventListener('pointerup', up)
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'ArrowLeft') setDockW((w) => clampDock(w + 20))
+                  else if (e.key === 'ArrowRight') setDockW((w) => clampDock(w - 20))
+                  else return
+                  e.preventDefault()
+                }}
+              />
+              <div className="music-dock" style={{ width: dockW }} data-testid="music-dock">
+                <div className="music-dock-label muted small">docked right · drag to resize</div>
+                <Mixer section={section} docked />
+              </div>
+            </>
+          )}
+          {panels.mixer && !panels.arrangement && <Mixer section={section} />}
+        </div>
+      )}
+      <div className={`studio-notice${section ? ' compact' : ''}`} data-testid="music-empty" data-state={section ? (clips ? 'content' : 'empty') : read.status}>
         {section && clips === 0 && (
           <>
             <h2>Start your song</h2>
@@ -203,6 +250,15 @@ export function MusicWorkspace({ music, view }: { music: unknown; view: Workspac
             <p>{'notice' in read ? read.notice : ''}</p>
           </>
         )}
+      </div>
+      <div className="music-status" role="status" data-testid="audio-status" data-state={status.kind}>
+        <span className="music-status-text">{statusLabel(status)}</span>
+        {section && tempo !== undefined && sig && (
+          <span className="music-status-song" data-testid="song-info">
+            {tempo} bpm · {sig.num}/{sig.den} · {section.sampleRate / 1000} kHz
+          </span>
+        )}
+        <OutputMeter />
       </div>
     </div>
   )

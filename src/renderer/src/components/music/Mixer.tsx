@@ -448,7 +448,7 @@ function MasterStrip({ gainDb, panLawDb }: { gainDb: number; panLawDb: number })
  * selected strip to the same value. The shown values follow the gesture, and the whole gesture is ONE `batch` command (one undo
  * step) when it ends. With no selection only the dragged strip moves. Nothing here creates a group or changes the mix ordering.
  */
-export function Mixer({ section }: { section: MusicSection }): React.JSX.Element {
+export function Mixer({ section, docked = false }: { section: MusicSection; docked?: boolean }): React.JSX.Element {
   const selection = useMixerSelection()
   const view = useMixerView()
   const pinned = usePinnedStrips()
@@ -483,7 +483,7 @@ export function Mixer({ section }: { section: MusicSection }): React.JSX.Element
     musicCommand(cmds.length === 1 ? cmds[0] : { op: 'batch', label: `Move ${cmds.length} faders`, commands: cmds })
   }
   return (
-    <div className={`mixer${view.wide ? '' : ' narrow'}`} data-testid="mixer" data-wide={view.wide} data-fader-height={view.faderHeight} style={{ '--mx-fader-h': `${view.faderHeight}px` } as React.CSSProperties} role="group" aria-label="Mixer">
+    <div className={`mixer${view.wide ? '' : ' narrow'}${docked ? ' docked' : ''}`} data-docked={docked} data-testid="mixer" data-wide={view.wide} data-fader-height={view.faderHeight} style={{ '--mx-fader-h': `${view.faderHeight}px` } as React.CSSProperties} role="group" aria-label="Mixer">
       <div className="mx-view" role="group" aria-label="Mixer view">
         <h3 className="music-section-title">Mixer</h3>
         <span className="mx-height" role="group" aria-label="Mixer height">
@@ -546,9 +546,14 @@ export function Mixer({ section }: { section: MusicSection }): React.JSX.Element
         </button>
       </div>
       <MasterStrip gainDb={section.master.gainDb} panLawDb={typeof section.master.panLawDb === 'number' ? section.master.panLawDb : DEFAULT_PAN_LAW_DB} />
-      <RecordInputs />
-      <MetronomePanel />
-      <TunerPanel />
+      <details className="mixer-tools" data-testid="mixer-tools" open={!docked}>
+        <summary className="mixer-tools-sum">Tools: recorder, metronome, tuner</summary>
+        <div className="mixer-tools-body">
+          <RecordInputs />
+          <MetronomePanel />
+          <TunerPanel />
+        </div>
+      </details>
     </div>
   )
 }

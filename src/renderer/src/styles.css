@@ -498,6 +498,28 @@ h3:first-child {
 .music-status[data-state='ready'] .music-status-text { color: var(--accent-2); }
 .music-status[data-state='unavailable'] .music-status-text { color: var(--muted); }
 .music-status .music-status-song { color: var(--muted); margin-left: auto; }
+/* UX-music-layout-proportions: status is a slim bottom bar; arrangement + editor left, mixer docked right (Main.png). */
+.music-workspace { overflow: hidden; }
+.music-workspace > .music-body { flex: 1 1 0; min-height: 0; display: flex; flex-direction: row; overflow: hidden; }
+.music-workspace > .music-status { border-bottom: 0; border-top: 1px solid var(--border); padding: 3px 12px; font-size: var(--font-sm); }
+.music-main { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; overflow: auto; }
+.music-main > * { flex-shrink: 0; min-width: 0; }
+.music-body[data-mode='mix'] > .mixer { flex: 1 1 0; max-height: none; position: static; overflow: auto; }
+.split-handle-v { width: 6px; flex: none; cursor: col-resize; background: var(--border); touch-action: none; }
+.split-handle-v:hover, .split-handle-v:focus-visible { background: var(--accent); outline: none; }
+.music-dock { flex: none; min-width: 0; display: flex; flex-direction: column; overflow: hidden; background: var(--surface-mixer); }
+.music-dock-label { padding: 2px 8px; text-align: right; border-bottom: 1px solid var(--border); }
+.music-dock > .mixer { flex: 1 1 0; min-height: 0; max-height: none; position: static; border-top: 0; flex-wrap: wrap; align-content: flex-start; overflow: auto; }
+.mixer.docked .mx-view { flex: 1 1 100%; }
+.mixer.docked .mx-strips { flex: 1 1 0; min-width: 0; overflow-x: auto; }
+.mixer.docked .mx-master { margin-left: 0; position: static; }
+.mixer.docked .mx-add { flex-direction: row; flex: 1 1 100%; }
+.mixer-tools { flex: 1 1 100%; min-width: 0; border-top: 1px solid var(--border); padding-top: 4px; }
+.mixer-tools-sum { cursor: pointer; font-size: var(--font-sm); color: var(--muted); }
+.mixer-tools-body { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.studio-notice.compact { flex: none; padding: 4px 12px; flex-direction: row; gap: 12px; }
+.studio-notice.compact h2 { font-size: var(--font-sm); }
+.studio-notice.compact p { max-width: none; font-size: var(--font-xs); }
 .music-transport { display: flex; flex-direction: column; gap: 6px; padding: 6px 12px; border-bottom: 1px solid var(--border); background: var(--surface-transport); }
 .transport-buttons, .transport-loop-controls { display: flex; align-items: center; gap: 8px; }
 .transport-buttons { flex-wrap: wrap; }
