@@ -1,10 +1,12 @@
-﻿## STATE (updated 2026-11-07 by claude)
-Last commit: (see git log) 1.6.8 UX-fidelity-video CP1 part: region titles restyled
+﻿## STATE (updated 2026-11-07 by claude, counter restyle session)
+Counter restyle done in styles.css (.advanced .timecode: accent, larger, bordered; no harness screenshot yet, so side-by-side still owed in CP5). design:check fails on BrandMark.tsx raw colours + 2 raw fontSize lines in styles.css: pre-existing, not from this change (my lines use tokens).
+Last commit: (see git log) 1.6.8 UX-fidelity-video CP1 part: Mirage counter restyle
 Done: CP1 partial (region-head title style; Library header "Library · <project name>"; AdvancedView already has library/centre/inspector/timeline regions)
 Findings 2026-11-07 (claude, no code changed this session): the edit tools (Blade C, ripple delete, trim) already live inside TimelineView (blade state at TimelineView.tsx:418, tool list ~3378) and the media list has no search/filter, so the centre toolbar row needs the timeline tool registry lifted out of TimelineView (shared registry) and library search needs a filter prop on the media section in montageSections.tsx; both are multi-file, so do them as separate checkpoints.
 Correction 2026-11-07 (claude, later session): library search ALREADY EXISTS (FilterBar.tsx:83 "Search name or folder…", used at MediaLibrary.tsx:499); skip it. Remaining CP1 work is only the items below.
 Update (claude, later): centre header now shows a READ-ONLY output-format chip (resolution · fps) from project.render; a real format *switcher* would change project data (out of scope here, Must-not-touch), so it stays a chip. 
-Next action: CP1 rest: Mirage counter, edit toolbar row (Select/Trim/Blade/Ripple, Focus), overview strip; then CP2 filmstrips/waveforms, CP3 mixer drawer (no mixer region exists in AdvancedView yet).
+Finding 2026-11-07 (claude, latest session, no code changed): the Mirage counter already exists as PreviewPlayer.tsx:412-423 (seek bar + "timecode / duration" span.timecode); remaining work there is only restyling to VideoEditor.png, which needs a harness screenshot side by side, so do it together with the first fidelity capture.
+Next action: CP1 rest: Mirage counter restyle (PreviewPlayer.tsx .timecode), edit toolbar row (Select/Trim/Blade/Ripple, Focus), overview strip; then CP2 filmstrips/waveforms, CP3 mixer drawer (no mixer region exists in AdvancedView yet).
 Failing: none (typecheck ok)
 Files in progress (uncommitted): none from this task (planning/CODEX-LOG.md, CODEX-REPORT.md, SIGNOFF.md and Testing/ were dirty before)
 
