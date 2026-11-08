@@ -132,16 +132,21 @@ try {
     try { return await fn(send) } finally { await send('Emulation.clearDeviceMetricsOverride') }
   })
   const evIn = async (send, body) => (await send('Runtime.evaluate', { expression: `(async () => {\n${body}\n})()`, awaitPromise: true, returnByValue: true })).result?.result?.value
-  const centreJs = `const t = document.querySelector('.login-top').getBoundingClientRect(); const c = document.querySelector('.login-card').getBoundingClientRect(); const mid = (t.top + c.bottom) / 2; return { mid, win: innerHeight / 2, off: Math.abs(mid - innerHeight / 2), scroll: document.querySelector('.login-screen').scrollHeight > innerHeight + 1 }`
+  const centreJs = `const t = document.querySelector('.login-top').getBoundingClientRect(); const c = document.querySelector('.login-card').getBoundingClientRect(); const mid = (t.top + c.bottom) / 2; return { mid, win: innerHeight / 2, off: Math.abs(mid - innerHeight / 2), scroll: document.querySelector('.login-screen').scrollHeight > innerHeight + 1, sh: document.querySelector('.login-screen').scrollHeight, footB: Math.round(document.querySelector('.login-footer').getBoundingClientRect().bottom) }`
   for (const [w, h2] of [[1440, 2000], [1920, 1080], [1080, 1920], [1440, 900], [1366, 768]]) {
     const c = await sized(w, h2, (send) => evIn(send, centreJs))
     log(`login content centred vertically at ${w}x${h2} (within 8 px of the window centre unless it scrolls)`, c.scroll || c.off <= 8, c)
+  }
+  // UX-login-fit: short windows fit without a vertical scrollbar and the footer is on screen.
+  for (const [w, h2] of [[1440, 900], [1366, 768]]) {
+    const c = await sized(w, h2, (send) => evIn(send, centreJs))
+    log(`login fits without scrolling at ${w}x${h2} (scrollHeight <= innerHeight, footer visible)`, c.sh <= h2 && c.footB <= h2, { sh: c.sh, footB: c.footB, h: h2 })
   }
   await ev(`document.documentElement.dataset.contrast = ''; return 1`)
   const pad = await ev(`const keys = [...document.querySelectorAll('.keypad button')]; const f = document.getElementById('login-secret'); const click = (k) => document.querySelector('.keypad [data-key="' + k + '"]').click(); const tick = () => new Promise((r) => setTimeout(r, 120)); click('7'); click('3'); await tick(); const a = f.value; click('delete'); await tick(); return { n: keys.length, min: Math.min(...keys.map((b) => Math.min(b.getBoundingClientRect().width, b.getBoundingClientRect().height))), a, b: f.value }`)
   log('PIN keypad: 12 keys >= 44 px, digits fill the field, delete removes one', pad.n === 12 && pad.min >= 44 && pad.a === '73' && pad.b === '7', pad)
   await ev(`document.getElementById('login-secret').dispatchEvent(new Event('input', { bubbles: true })); return 1`)
-  for (const [prefix, w, h2] of [['login-centering', 1440, 2000], ['login-keypad', 1440, 900]]) {
+  for (const [prefix, w, h2] of [['login-centering', 1440, 2000], ['login-keypad', 1440, 900], ['login-keypad', 1366, 768]]) {
     await sized(w, h2, async (send) => {
       await send('Page.enable'); await send('Emulation.setFocusEmulationEnabled', { enabled: true })
       for (const [theme, contrast, name] of [['dark', '', 'mirage'], ['light', '', 'light'], ['dark', 'high', 'hc']]) {

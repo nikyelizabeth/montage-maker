@@ -267,7 +267,7 @@ function PrimaryUnlock({ state }: Props): React.JSX.Element {
           trySubmit()
         }}
       >
-        <label className="login-label" htmlFor="login-secret">
+        <label className="login-label" htmlFor="login-secret" title={mode === 'pin' ? 'Your PIN (4 to 8 digits). Press Enter to unlock' : 'Your app password. Press Enter to unlock'}>
           {mode === 'pin' ? 'PIN' : 'Password'}
         </label>
         <input
@@ -281,7 +281,7 @@ function PrimaryUnlock({ state }: Props): React.JSX.Element {
           disabled={retryIn > 0}
           placeholder={mode === 'pin' ? 'Enter your PIN' : 'Enter your password'}
           aria-label={mode === 'pin' ? 'PIN' : 'Password'}
-          title={retryIn > 0 ? `Wait ${retryIn}s before trying again` : mode === 'pin' ? 'Your PIN (4 to 8 digits). Press Enter to unlock' : 'Your app password. Press Enter to unlock'}
+          title={retryIn > 0 ? `Wait ${retryIn}s before trying again` : undefined}
           onChange={(e) => {
             setValue(mode === 'pin' ? e.target.value.replace(/\D/g, '').slice(0, PIN_MAX) : e.target.value)
             setError(null)

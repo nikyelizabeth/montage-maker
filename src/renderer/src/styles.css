@@ -2085,6 +2085,31 @@ button.login-profile {
   flex-wrap: wrap;
   justify-content: center;
 }
+/* Short windows: the login column (logo, tiles, card with keypad, footer) fits without scrolling down to 700 px high. */
+@media (max-height: 950px) {
+  .lock-screen.login-screen { row-gap: 16px; }
+  .login-top { gap: 8px; }
+  .login-brand .brand-lockup-stacked { gap: 10px; }
+  .login-brand .brand-mark { width: 56px; height: 56px; }
+  .login-brand .brand-wordmark-stacked { font-size: 24px; } /* design-check-allow: intentional non-token size (compact login logo on short windows) */
+  .login-profile { width: 120px; }
+  .lock-box.login-card { padding: 14px 22px; gap: 6px; }
+}
+@media (max-height: 800px) {
+  .lock-screen.login-screen { row-gap: 8px; padding: 8px 16px; }
+  .login-top { gap: 6px; }
+  .login-brand .brand-lockup-stacked { gap: 6px; }
+  .login-brand .brand-mark { width: 48px; height: 48px; }
+  .login-brand .brand-wordmark-stacked { font-size: 20px; } /* design-check-allow: intentional non-token size (compact login logo on short windows) */
+  .login-profile { padding: 10px 8px 8px; }
+  .lock-box.login-card { padding: 10px 22px; gap: 3px; }
+  .lock-error { margin-top: 2px; }
+  .login-form { gap: 6px; }
+  .login-form input,
+  .login-unlock { padding: 9px 12px; }
+  .keypad { gap: 6px; }
+  .keypad button { min-height: 40px; }
+}
 .display-name-field .hint.error {
   color: var(--danger);
 }
