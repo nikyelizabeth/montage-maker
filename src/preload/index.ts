@@ -478,6 +478,9 @@ const api = {
     packIndexCancel: (jobId: number): Promise<boolean> => ipcRenderer.invoke('library:packIndexCancel', jobId),
     onPackIndexDone: (cb: (d: { jobId: number; state: 'done' | 'cancelled' | 'failed'; index?: { name: string; fileCount: number; totalBytes: number; licence: string | null }; reason?: string }) => void): (() => void) =>
       listen('library:packIndexDone', cb),
+    /** Loop analysis for one item (DAW-D13c3): the stored loop (no decode), or run the finder now. */
+    loopStored: (id: string): Promise<{ loop: { startSample: number; endSample: number; score: number }; sampleRate: number } | null> => ipcRenderer.invoke('library:loopStored', id),
+    loopFind: (id: string): Promise<{ ok: true; loop: { startSample: number; endSample: number; score: number } | null; sampleRate: number } | { ok: false; error: string }> => ipcRenderer.invoke('library:loopFind', id),
     indexStatus: (): Promise<{ enabled: boolean; indexProtected: boolean; done: number; waiting: number }> => ipcRenderer.invoke('library:indexStatus'),
     analyseNow: (ids: string[]): Promise<void> => ipcRenderer.invoke('library:indexAnalyseNow', ids),
     clearAnalysis: (): Promise<void> => ipcRenderer.invoke('library:indexClear'),

@@ -82,7 +82,7 @@ async function decodeInputFor(ref: string): Promise<DecodeInput> {
   return { stream: readableFromEncrypted(reader) }
 }
 
-const resolveMedia: MediaResolver = async (ref, sampleRate) => {
+export const resolveMedia: MediaResolver = async (ref, sampleRate) => {
   const c = await checkMediaRef(ref)
   if (!c.ok) return c
   try {

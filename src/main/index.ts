@@ -147,6 +147,7 @@ import { currentRecordingProtection, selectedMidiInputs } from './audioIpc'
 import { registerAudioIpc, setRecordingIdleListener, setRecordingProjectDomain, stopRecordingSafely, withIdleRecording, withStoppedRecording } from './audioIpc'
 import { ProjectLifetime } from './projectLifetime'
 import { audioMigrationFailure, audioOriginals, domainOwnsAudio, pendingAudioProjects, queueMusicAudio, removeAudioOriginals, serializeAudioProtection, setAudioMigrationGate } from './audioProtectionMigration'
+import { createLiveLoopFinder } from './library/loopFindLive'
 import { cancelRenders, midiCaptureSources, registerAudioPlaybackIpc, resetPlayback } from './audioPlaybackIpc'
 import { closeTextWorker,FONT_EXTS, forgetTextWorker, readFontFile } from './textRender'
 import { benchProgress, cancelBenchmark, initBenchmark, lastBenchmark, loadBenchmarkHint, runBenchmark } from './benchmark'
@@ -1945,6 +1946,11 @@ function registerIpc(): void {
     return packIndexer.start(id)
   })
   handle('library:packIndexCancel', (e, jobId: number) => packIndexer.cancel(e.sender.id, Number(jobId)))
+  // Find loop (DAW-D13c3): on request for one item; `library:` prefix, so the section lock and the decoy default deny cover them.
+  const loopFinder = createLiveLoopFinder()
+  handle('library:loopStored', (_e, id: unknown) => (typeof id === 'string' && id.length <= 200 ? loopFinder.stored(id) : null))
+  handle('library:loopFind', (_e, id: unknown) =>
+    typeof id === 'string' && id.length <= 200 ? loopFinder.find(id) : { ok: false, error: 'Bad item id.' })
   handle('library:indexStatus', () => indexStatus(sectionLocked('library')))
   handle('library:indexAnalyseNow', (_e, ids: string[]) => resetAnalysis((Array.isArray(ids) ? ids : []).map(str)))
   handle('library:indexClear', () => resetAnalysis())
