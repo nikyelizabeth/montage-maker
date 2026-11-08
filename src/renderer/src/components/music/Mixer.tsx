@@ -343,10 +343,10 @@ function FrozenControl({ section, track, setWhy }: { section: MusicSection; trac
   return (
     <div className="mx-frozen" data-testid="mixer-frozen">
       <span className="badge" data-testid="mixer-frozen-badge" title="This track is frozen: its audio plays instead of the instrument">Frozen</span>
-      <button type="button" className="btn" data-testid="mixer-unfreeze" aria-label={`Unfreeze ${track.name}`} title="Remove the frozen audio and play the instrument again; undo restores it" onClick={() => {
+      <Button data-testid="mixer-unfreeze" aria-label={`Unfreeze ${track.name}`} title="Remove the frozen audio and play the instrument again; undo restores it" onClick={() => {
         const cmd = unfreezeCommands(section, track.id)
         setWhy('reason' in cmd ? cmd.reason : musicCommand(cmd))
-      }}>Unfreeze</button>
+      }}>Unfreeze</Button>
     </div>
   )
 }

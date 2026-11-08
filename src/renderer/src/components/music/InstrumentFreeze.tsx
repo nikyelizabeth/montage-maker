@@ -3,6 +3,7 @@ import type { MusicTrack } from '../../../../shared/music/model'
 import { readMusic } from '../../../../shared/music/model'
 import { derivedCommands, unfreezeCommands, type MadeAudio } from '../../../../shared/music/derivedAudio'
 import { planInstrumentBounce } from '../../../../shared/music/instrumentBounce'
+import { Button } from '../../ui'
 import { musicCommand } from '../../store/musicEdits'
 import { getDocumentSerial, getState } from '../../store/project'
 
@@ -57,7 +58,7 @@ export function InstrumentFreeze({ track, onError }: { track: MusicTrack; onErro
   if (track.frozen) {
     return <span className="instrument-freeze" data-testid="instrument-freeze">
       <span className="badge" data-testid="instrument-frozen-badge" title="This track is frozen: its audio plays instead of the instrument">Frozen</span>
-      <button data-testid="instrument-unfreeze-btn" title="Remove the frozen audio and play the instrument again; undo restores it" onClick={unfreeze}>Unfreeze</button>
+      <Button data-testid="instrument-unfreeze-btn" title="Remove the frozen audio and play the instrument again; undo restores it" onClick={unfreeze}>Unfreeze</Button>
     </span>
   }
   return <span className="instrument-freeze" data-testid="instrument-freeze">

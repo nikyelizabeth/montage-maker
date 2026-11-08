@@ -9,7 +9,8 @@ import path from 'node:path'
 import test from 'node:test'
 import { AudioRenderJobs, encryptedSink, plainSink, type MediaPrep, type RenderJobParams } from '../../src/main/audioRender'
 import { deriveAudio, encryptedDest, plainDest } from '../../src/main/derivedAudio'
-import { planDerived } from '../../src/shared/music/derivedAudio'
+import { derivedCommands, planDerived, unfreezeCommands } from '../../src/shared/music/derivedAudio'
+import { planInstrumentBounce } from '../../src/shared/music/instrumentBounce'
 import { AudioService, devServiceBinaryPath, nativeServiceOptions } from '../../src/main/audioService'
 import { decryptChunked } from '../../src/main/chunked'
 import type { GraphClip, GraphDescription } from '../../src/shared/audioGraph'
@@ -17,7 +18,7 @@ import { DITHER_SEED, type RenderBitDepth, type RenderDither } from '../../src/s
 import { encodeClipChunk } from '../../src/shared/audioStream'
 import { TempoMap } from '../../src/shared/music/timebase'
 import { sectionToGraph } from '../../src/shared/audioPlayback'
-import { applyMusicCommand, readMusic, type MusicCommand, type MusicSource } from '../../src/shared/music/model'
+import { applyMusicCommand, emptyMusicSection, readMusic, type MusicCommand, type MusicSource } from '../../src/shared/music/model'
 
 const opts = nativeServiceOptions([devServiceBinaryPath(process.cwd())], fs.existsSync)
 const skip = opts ? false : 'native binary not built (npm run build:native)'
@@ -514,4 +515,66 @@ test('a second render of the same file is refused while one is queued; bad servi
     assert.equal((await h.svc.request({ type: 'renderOffline', sampleRate: SR, startSample: 0, lengthSamples: 10, format: 'wav', bitDepth: 24, dither: 'none', seed: 1, events: [] })).ok, false)
   }))
 
-const GOLDEN_24 = '820793fb351ead7bcc4f8c8d1f7f9fe8d0ae200fc10af7bce6a7f554bdfdb89a'
+// DAW-D16c cp2: Freeze with the real offline instrument path, save/reopen, Unfreeze.
+test('D16c: freeze renders a MIDI instrument track with the real engine (non-silent WAV), survives save/reopen, and Unfreeze restores the exact section', { skip, timeout: 90000 }, () =>
+  withHarness(async (h) => {
+    let sec: unknown = emptyMusicSection(SR)
+    const run = (cmd: MusicCommand): void => {
+      const r = applyMusicCommand(sec, cmd)
+      assert.ok(r.ok, r.ok ? '' : r.reason)
+      if (r.ok) sec = r.section
+    }
+    const s0 = sec as { tracks: unknown[]; midi?: unknown }
+    s0.tracks = [{ id: 'i1', type: 'instrument', name: 'Keys', gainDb: 0, pan: 0, mute: false, solo: false, instrument: { preset: 'pad' } }]
+    s0.midi = { formatVersion: 1, clips: [{ id: 'c1', trackId: 'i1', startTick: 0, lengthTicks: 1920, events: [], notes: [
+      { id: 'n1', tick: 0, duration: 480, channel: 0, pitch: 60, velocity: 100 },
+      { id: 'n2', tick: 480, duration: 480, channel: 0, pitch: 67, velocity: 90 }
+    ] }] }
+    const before = JSON.stringify(sec)
+    const read = readMusic(sec)
+    assert.equal(read.status, 'ok')
+    if (read.status !== 'ok') return
+    const planned = planInstrumentBounce(read.section, 'i1', { freeze: true })
+    assert.ok(planned.ok, planned.ok ? '' : planned.reason)
+    if (!planned.ok) return
+    const { plan } = planned
+    const g = sectionToGraph(plan.renderSection, () => undefined)
+    assert.ok(g.ok)
+    if (!g.ok) return
+    const outDir = path.join(h.dir, 'out')
+    fs.mkdirSync(outDir)
+    const prepare = async (): Promise<MediaPrep> => { await req(h.svc, { type: 'setGraph', graph: g.value }); return ok() }
+    const made = await deriveAudio({ plan, jobs: h.jobs, dest: plainDest(outDir), newId: () => 'frozen1', prepare })
+    assert.ok(made.ok, made.ok ? '' : made.error)
+    if (!made.ok) return
+    const wav = parseWav(fs.readFileSync(made.made.source.ref))
+    assert.equal(wav.frames, plan.lengthSamples, 'length equals the plan')
+    let peak = 0
+    for (let i = 0; i < wav.frames; i++) for (const c of [0, 1]) peak = Math.max(peak, Math.abs(sampleAt(wav, i, c)))
+    assert.ok(peak > 1e-4, `the bounced WAV is not silent (peak ${peak})`)
+    // Freeze, then save and reopen (JSON round trip through readMusic).
+    const cmd = derivedCommands(read.section, plan, made.made)
+    assert.ok('op' in cmd, 'reason' in cmd ? cmd.reason : '')
+    if (!('op' in cmd)) return
+    for (const c of cmd.op === 'batch' ? cmd.commands : [cmd]) run(c)
+    const reopened = readMusic(JSON.parse(JSON.stringify(sec)))
+    assert.equal(reopened.status, 'ok')
+    if (reopened.status !== 'ok') return
+    const t = reopened.section.tracks.find((x) => x.id === 'i1')!
+    assert.ok(t.frozen && t.mute, 'frozen and muted after reopen')
+    const un = unfreezeCommands(reopened.section, 'i1')
+    assert.ok('op' in un, 'reason' in un ? un.reason : '')
+    if (!('op' in un)) return
+    sec = reopened.section
+    for (const c of un.op === 'batch' ? un.commands : [un]) run(c)
+    const after = readMusic(sec)
+    assert.equal(after.status, 'ok')
+    if (after.status !== 'ok') return
+    const orig = readMusic(JSON.parse(before))
+    assert.equal(orig.status, 'ok')
+    if (orig.status !== 'ok') return
+    assert.deepEqual(after.section.tracks, orig.section.tracks, 'tracks are exactly the pre-freeze tracks')
+    assert.deepEqual(after.section.midi, orig.section.midi, 'MIDI is exactly the pre-freeze MIDI')
+  }))
+
+const GOLDEN_24 ='820793fb351ead7bcc4f8c8d1f7f9fe8d0ae200fc10af7bce6a7f554bdfdb89a'

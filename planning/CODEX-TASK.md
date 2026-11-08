@@ -1,13 +1,13 @@
 ﻿## STATE (updated 2026-11-08 by Claude)
-Last commit: (this commit) 1.6.9 DAW: DAW-D16c cp1 Frozen badge + Unfreeze on Mixer instrument strip
-Done: cp1 (harness planning/app/checks/daw-frozen-mixer.mjs 5/5; shot planning/app/shots/daw-frozen-mixer-1280x800.png)
-Next action: cp2 real-engine freeze fixture in test/native (via hw.ps1 test-native), then cp3 ENOSPC/crash tests in test/derivedAudio.test.ts, cp4 help + MAP.
+Last commit: (this commit) 1.6.9 DAW: DAW-D16c cp2-4 native freeze fixture, derive atomicity tests, help, MAP
+Done: cp1-cp4 (task DONE; report planning/reports/DAW-D16c.md)
+Next action: none (DAW-D17 Export Stems is the next queued task).
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
 Model: sonnet
 Id: DAW-D16c
 Release: 1.6.9

@@ -31,6 +31,16 @@ Each is a single undo step: **Undo** removes the new audio track (and unmutes th
 
 ![Real development Music Studio: after Bounce to audio, a new audio track holds the rendered instrument](images/instrument-bounce.png)
 
+### Frozen tracks and Unfreeze
+
+A frozen instrument track shows a **Frozen** badge with an **Unfreeze** button, both next to the preset picker and on the track's strip in the Mixer. While a track is frozen, its audio track plays instead of the instrument, and Freeze and Bounce are not offered for it again.
+
+**Unfreeze** removes the frozen audio track, unmutes the instrument and puts the track back exactly as it was before Freeze (the MIDI, the preset, the gain and pan were never touched). It is one undo step; **Undo** freezes it again. The frozen state is saved with the project, so it is still there after you close and reopen it.
+
+![Real development Music Studio: the Mixer strip of a frozen instrument track with the Frozen badge and the Unfreeze button](images/instrument-frozen-mixer.png)
+
+If the disk is full or the audio engine stops while the audio is being made, nothing is added to the project and no partial file is kept; a message says what happened and you can try again.
+
 In a protected project the new audio is written only to an encrypted file. The rendered files live in the app's derived-audio folder; the audio of a Freeze you later undo stays on disk until a future cleanup (it uses disk space only and is not shown anywhere).
 
 ## What the instrument supports
