@@ -60,6 +60,23 @@ export const pruneView = (v: MixerView, existing: readonly string[]): MixerView 
   return { ...v, hidden: v.hidden.filter((x) => keep.has(x)), collapsed: v.collapsed.filter((x) => keep.has(x)), folded: v.folded.filter((x) => keep.has(x)) }
 }
 
+const CHIP_LABEL: Record<string, string> = { eq: 'EQ', highpass: 'HP', lowpass: 'LP', compressor: 'Comp', limiter: 'Limit', gate: 'Gate', delay: 'Delay', reverb: 'Reverb' }
+export const CHIP_SLOTS = 3
+export interface InsertChip { label: string; bypass: boolean; more?: number }
+/** Insert slots of a strip card: the real inserts as chips (up to CHIP_SLOTS; the last shows "+n" when more exist), padded with null for empty slots. */
+export function stripChips(t: { inserts?: readonly { type: string; bypass: boolean }[] }): Array<InsertChip | null> {
+  const ins = t.inserts ?? []
+  const out: Array<InsertChip | null> = ins.slice(0, CHIP_SLOTS).map((i) => ({ label: CHIP_LABEL[i.type] ?? i.type, bypass: i.bypass }))
+  if (ins.length > CHIP_SLOTS) out[CHIP_SLOTS - 1] = { label: `+${ins.length - CHIP_SLOTS + 1}`, bypass: false, more: ins.length - CHIP_SLOTS + 1 }
+  while (out.length < CHIP_SLOTS) out.push(null)
+  return out
+}
+export const SEND_BAR_FLOOR_DB = -60
+/** Send bars of a strip card: one per real send, fill 0..1 from the send level in dB (floor -60 dB, top 0 dB). */
+export function sendBars(t: { sends?: readonly { id?: string; to: string; level: number }[] }, nameOf: (id: string) => string): Array<{ key: string; name: string; fill: number }> {
+  return (t.sends ?? []).map((s, i) => ({ key: s.id ?? String(i), name: nameOf(s.to), fill: Math.max(0, Math.min(1, (s.level - SEND_BAR_FLOOR_DB) / -SEND_BAR_FLOOR_DB)) }))
+}
+
 /** Labelled summary rows of one strip (Mixer board): real insert/send data only, "–" when the strip has none. */
 export interface StripSummaryTrack { inserts?: readonly { type: string; bypass: boolean }[]; sends?: readonly unknown[] }
 export function stripSummary(t: StripSummaryTrack): { effects: string; eq: string; dyn: string; sends: string } {
