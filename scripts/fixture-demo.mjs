@@ -165,7 +165,12 @@ if (want.includes('home')) {
   const { DEFAULT_RENDER_SETTINGS } = await import('../src/shared/types.ts')
   const names = ['Summer Trip', 'Album Demo', 'Product Teaser', 'Wedding Highlights', 'Podcast Intro', 'Birthday Montage', 'Garden Timelapse', 'Live Set Rough Mix']
   const recent = names.map((n, i) => save(`Home ${i + 1} ${n}`, i % 2 ? { ...emptyProject(DEFAULT_RENDER_SETTINGS), music: starterMusicSection({ bpm: 90 + i * 5 }) } : emptyProject(DEFAULT_RENDER_SETTINGS)))
-  writeFileSync(path.join(profile, 'settings.json'), JSON.stringify({ ui: { recent } }))
+  // Mixed studios (Music, Combined, Video) and last-opened times so Home shows "<Kind> · <time ago>" and all three badge colours.
+  const kinds = ['music', 'combined', 'video']
+  const hour = 3600000
+  const ages = [2 * hour, 26 * hour, 3 * 24 * hour, 5 * 24 * hour, 9 * 24 * hour, 12 * 24 * hour, 20 * 24 * hour, 30 * 24 * hour]
+  const recentMeta = Object.fromEntries(recent.map((f, i) => [f, { kind: kinds[i % 3], at: Date.now() - ages[i % ages.length] }]))
+  writeFileSync(path.join(profile, 'settings.json'), JSON.stringify({ ui: { recent, recentMeta } }))
   // Real saved covers (same store as src/main/covers.ts: <profile>/thumbs/custom-project-<sha1(lowercased project path)>.jpg,
   // plain because the fixture profile has no app encryption). One frame grabbed from generated fixture video per project.
   if (!ffmpeg || !existsSync(ffmpeg)) throw new Error('ffmpeg-static is not installed: cannot generate demo covers')
