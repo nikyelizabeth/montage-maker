@@ -7415,6 +7415,10 @@ html[data-chrome='integrated'] .view-head :is(button, input, select, a) {
 .inspector-tabs { flex-wrap: wrap; gap: 2px; flex: none; border-bottom: 1px solid var(--border); }
 .inspector-tabs .ui-tab { min-height: 0; padding: 3px 9px; font-size: var(--font-sm); }
 .inspector-tabs .ui-tab.is-selected { background: var(--hover-strong); border-color: var(--border); font-weight: 600; }
+/* VideoEditor board: label left, value right for the single-select / number rows of every Inspector section (no markup change; checkboxes, ranges and text areas keep their own layout). */
+.inspector-body .ui-section-body > label:has(> select, > input[type='number']) { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); min-height: var(--row-height); color: var(--muted); font-size: var(--font-sm); }
+.inspector-body .ui-section-body > label:has(> select, > input[type='number']) > select,
+.inspector-body .ui-section-body > label:has(> select, > input[type='number']) > input[type='number'] { flex: 0 1 55%; min-width: 0; margin-left: auto; color: var(--text); }
 .inspector-search:focus-visible { outline: 2px solid var(--accent-2); outline-offset: -2px; }
 .inspector-body { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 8px; }
 .inspector-overview ul { list-style: none; padding: 0; margin: 6px 0; display: flex; flex-direction: column; gap: 3px; }

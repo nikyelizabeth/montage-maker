@@ -1,13 +1,13 @@
 ﻿## STATE (updated 2026-11-07 by Claude)
-Last commit: (this commit) 1.6.8 UX: Inspector clip tabs
-Done: cp1 (clipTabGroups/pickTab in shared/inspector.ts, InspectorShell uses them for kind clip; test passes, typecheck ok)
-Next action: cp2 label-left/value-right rows in Inspector CSS + harness screenshot reports/fidelity/video-advanced.png; then cp3 FIDELITY-GATE tick, full npm test, build.
+Last commit: 199b39ec 1.6.8 UX: Advanced Inspector tabs (cp2/cp3 commit follows)
+Done: cp1, cp2, cp3 (npm test 2857/2858 pass 0 fail, build ok, screenshot reports/fidelity/video-advanced.png)
+Next action: none; task done.
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
 Model: sonnet
 Id: UX-video-inspector-tabs
 Release: 1.6.8
