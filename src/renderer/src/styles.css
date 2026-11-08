@@ -213,6 +213,19 @@
 .onb-look .theme-preview-swatch {
   height: 52px;
 }
+/* Onboarding step 4 (Profile): form left, info cards right. */
+.onb-profile {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  align-items: start;
+}
+.onb-profile-info {
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+}
 .onb-look .accent-swatches {
   gap: 10px;
 }

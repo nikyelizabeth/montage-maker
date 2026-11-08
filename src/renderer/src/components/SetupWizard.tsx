@@ -450,9 +450,20 @@ export function SetupWizard({ settings, security, onPatch, onClose, onNotice, on
           )}
 
           {phase !== 'done' && id === 'profile' && (
-            <>
-              <DisplayNameInput value={name} onChange={setName} autoFocus showProblem={nameTried} />
-              <div className="setup-explain small">
+            <div className="onb-profile" data-testid="setup-profile">
+              <div className="onb-profile-form">
+                <DisplayNameInput value={name} onChange={setName} autoFocus showProblem={nameTried} />
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={draft.protectNewProjects}
+                    title="When you create a project, you’re asked whether to give it its own password. Existing projects aren’t changed."
+                    onChange={(e) => set({ protectNewProjects: e.target.checked })}
+                  />
+                  Offer a password for each new project
+                </label>
+              </div>
+              <div className="setup-explain small onb-profile-info">
                 <p>
                   <strong>App lock</strong> hides the app behind a PIN or password. Currently: <strong>{security.mode === 'off' ? 'no lock' : security.mode === 'pin' ? 'PIN' : 'password'}</strong>.{' '}
                   <button className="link small" title="Opens the app lock settings. Changes made there take effect straight away, separately from Finish." onClick={() => setSecurity2(true)}>
@@ -463,16 +474,7 @@ export function SetupWizard({ settings, security, onPatch, onClose, onNotice, on
                   <strong>Private Browsing</strong> and project passwords are separate: they stay as they are unless you set them up yourself.
                 </p>
               </div>
-              <label className="check">
-                <input
-                  type="checkbox"
-                  checked={draft.protectNewProjects}
-                  title="When you create a project, you’re asked whether to give it its own password. Existing projects aren’t changed."
-                  onChange={(e) => set({ protectNewProjects: e.target.checked })}
-                />
-                Offer a password for each new project
-              </label>
-            </>
+            </div>
           )}
 
           {phase !== 'done' && id === 'quick' && (
