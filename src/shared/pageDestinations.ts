@@ -29,3 +29,30 @@ export function currentPage(view: string, playerOpen: boolean): PageId | null {
   if (playerOpen) return 'player'
   return PAGE_DESTINATIONS.some((d) => d.id === view) ? (view as PageId) : null
 }
+
+export interface StudioTabState<S extends string> {
+  id: S
+  /** Pressed look + aria-checked: only in a studio, never on a page (the pill names the page). */
+  checked: boolean
+  /** Roving tab stop: the project's studio, also on a page. */
+  tabStop: boolean
+  /** On a page: the studio of the open project (a subtle hint, no pressed look). */
+  projectStudio: boolean
+}
+
+/**
+ * The Video | Music | Music Video tabs beside the pill. In a studio the shown studio is checked;
+ * on a page no tab is checked, so the pill and the tabs give one answer to "where am I".
+ */
+export function studioTabStates<S extends string>(modes: readonly S[], studio: S, page: PageId | null): StudioTabState<S>[] {
+  return modes.map((m) => ({ id: m, checked: !page && m === studio, tabStop: m === studio, projectStudio: !!page && m === studio }))
+}
+
+/** Colour token of the pill dot: the studio colour in a studio, neutral on a page (green for the Browser). Existing tokens only. */
+export function pillDotColour(studio: string, page: PageId | null): string {
+  if (page === 'browser') return 'var(--ok)'
+  if (page) return 'var(--muted)'
+  if (studio === 'music') return 'var(--mirage-pink)'
+  if (studio === 'combined') return 'var(--mirage-violet)'
+  return 'var(--track-5)'
+}

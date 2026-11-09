@@ -7,7 +7,7 @@ import { commandById, commandState, type CommandContext } from '../../../shared/
 import { visibleTools, type ToolDef, type ToolbarPrefs } from '../../../shared/toolbarModel'
 import { getBinding, hasBinding, runCommand } from '../store/commands'
 import type { NavFlags } from '../../../shared/navModel'
-import { currentPage, PAGE_DESTINATIONS, type PageId } from '../../../shared/pageDestinations'
+import { currentPage, PAGE_DESTINATIONS, pillDotColour, studioTabStates, type PageId } from '../../../shared/pageDestinations'
 import { availableModes, MODE_LABEL, STUDIO_ACCENT, type WorkspaceMode } from '../../../shared/workspaceMode'
 import { Menu, type MenuItem } from './Menu'
 import { MenuBar, type BarMenu } from './MenuBar'
@@ -326,7 +326,11 @@ export function Header(p: Props): React.JSX.Element {
     const name = page ? (PAGE_DESTINATIONS.find((d) => d.id === page)?.label ?? 'Page') : `${STUDIO_SHORT[p.studio]} studio`
     return (
       <Menu
-        label={<>● {name} ▾</>}
+        label={
+          <>
+            <span className="studio-pill-dot" aria-hidden style={{ color: pillDotColour(p.studio, page) }}>●</span> {name} ▾
+          </>
+        }
         ariaLabel={`Page: ${name} (switch studio or page)`}
         title="Switch studio or page"
         className="studio-pill"
@@ -339,9 +343,10 @@ export function Header(p: Props): React.JSX.Element {
     { separator: true, label: '' } as MenuItem,
     ...PAGE_DESTINATIONS.map((d) => ({ label: d.label, checked: page === d.id, radio: true, title: d.title, onSelect: () => void runCommand(d.command) }) as MenuItem)
   ]
-  // The Video | Music | Music Video tabs: a studio shortcut beside the pill where the bar had them (not in Music Video Studio, not on narrow windows).
-  const studioTabs = (show: boolean): React.JSX.Element | null =>
-    !show || p.studio === 'combined' ? null : (
+  // The Video | Music | Music Video tabs: a studio shortcut beside the pill in every studio (not on narrow windows).
+  // On a page no tab is checked (the pill names the page); the project's studio keeps the tab stop and a subtle dot.
+  const studioTabs = (show: boolean, page: PageId | null): React.JSX.Element | null =>
+    !show ? null : (
       <div
         className="mode-switch studio-switch"
         role="radiogroup"
@@ -356,18 +361,21 @@ export function Header(p: Props): React.JSX.Element {
           requestAnimationFrame(() => group.querySelector<HTMLElement>(`[data-studio="${next}"]`)?.focus())
         }}
       >
-        {modes.map((m) => (
+        {studioTabStates(modes, p.studio, page).map((t) => (
           <button
-            key={m}
+            key={t.id}
             role="radio"
-            data-studio={m}
-            tabIndex={p.studio === m ? 0 : -1}
-            aria-checked={p.studio === m}
-            className={p.studio === m ? 'active' : ''}
-            title={m !== 'video' && !p.flags.musicStudio ? `${MODE_LABEL[m]} arrives in 1.6.5` : STUDIO_TITLE[m]}
-            onClick={() => void runCommand(`studio.${m}`)}
+            data-studio={t.id}
+            tabIndex={t.tabStop ? 0 : -1}
+            aria-checked={t.checked}
+            className={t.checked ? 'active' : t.projectStudio ? 'project-studio' : ''}
+            title={
+              (t.id !== 'video' && !p.flags.musicStudio ? `${MODE_LABEL[t.id]} arrives in 1.6.5` : STUDIO_TITLE[t.id]) +
+              (t.projectStudio ? ' (studio of the open project)' : '')
+            }
+            onClick={() => void runCommand(`studio.${t.id}`)}
           >
-            {STUDIO_SHORT[m]}
+            {STUDIO_SHORT[t.id]}
           </button>
         ))}
       </div>
@@ -444,7 +452,7 @@ export function Header(p: Props): React.JSX.Element {
         <BrandMark size={22} />
       </span>
       {pagePill(null)}
-      {studioTabs(width >= 700)}
+      {studioTabs(width >= 700, null)}
       {p.studio !== 'combined' && <div className="header-spacer" />}
       {nameBlock}
       {p.studio === 'combined' && <div className="studio-bar-transport" data-testid="studio-transport-slot" />}
@@ -516,7 +524,7 @@ export function Header(p: Props): React.JSX.Element {
         <BrandMark size={22} />
       </span>
       {pagePill(null)}
-      {studioTabs(true)}
+      {studioTabs(true, null)}
       <div className="header-spacer" />
       {nameBlock}
       <div className="header-spacer" />
@@ -638,7 +646,7 @@ export function Header(p: Props): React.JSX.Element {
         </span>
         {pagePill(currentPage(p.view, false))}
         {/* Video Quick carries tools, Quick/Advanced, estimate, Export and AI: below 1440 px the tabs give way (the pill lists the studios). */}
-        {studioTabs(width >= (montage ? 1440 : 700))}
+        {studioTabs(width >= (montage ? 1440 : 700), currentPage(p.view, false))}
         <div className="header-spacer" />
         {/* The centre shows only the project name and save status: the page is picked with the pill at the left (one selector). */}
         {/* The project name lives in the studio bar only (not in the menu row above), so no page shows it twice. */}

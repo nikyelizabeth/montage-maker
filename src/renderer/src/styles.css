@@ -475,6 +475,9 @@ h3:first-child {
 .studio-bar .studio-switch.mode-switch { gap: 2px; border-radius: 8px; background: var(--panel-2); }
 .studio-bar .studio-switch.mode-switch button { border-radius: 6px; color: var(--muted); }
 .studio-bar .studio-switch.mode-switch button.active { background: var(--bg); color: var(--text); box-shadow: inset 0 -2px 0 var(--accent-2); font-weight: 600; }
+/* On a page no tab is pressed; the open project's studio gets a small accent dot only (FIX-UX-one-page-selector-review D1). */
+.studio-bar .studio-switch.mode-switch button.project-studio { color: var(--text); }
+.studio-bar .studio-switch.mode-switch button.project-studio::before { content: ''; display: inline-block; width: 5px; height: 5px; border-radius: 50%; background: var(--accent-2); margin-right: var(--space-3); vertical-align: middle; }
 .studio-bar .studio-pill { border: 1px solid var(--mirage-pink); border-radius: 999px; color: var(--text); background: var(--accent-soft); padding: 3px 12px; font-weight: 600; }
 .studio-bar .save-status .status-text { color: var(--ok); font-weight: 500; }
 .studio-bar .save-status .status-text::before { content: "● "; }
