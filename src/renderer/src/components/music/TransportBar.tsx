@@ -275,7 +275,7 @@ export function TransportBar({ sampleRate, engineReady, midiTrackIds = [], tempo
       {/* One compact row under the transport (MainV3): output meter at the left, a slim playhead scrub track filling the rest. */}
       <div className="transport-meterline" data-testid="transport-meterline">
       {engineReady && <TransportMeter />}
-      <div className="transport-ruler" data-testid="transport-ruler" role="slider" aria-label="Playhead position" aria-valuenow={Math.round(position)} ref={rulerRef} tabIndex={0} onPointerDown={scrub.onRulerPointerDown} onKeyDown={scrub.onKeyDown}>
+      <div className="transport-ruler" data-testid="transport-ruler" role="slider" aria-label="Playhead position" title="Playhead position: drag or use the arrow keys to move it" aria-valuenow={Math.round(position)} ref={rulerRef} tabIndex={0} onPointerDown={scrub.onRulerPointerDown} onKeyDown={scrub.onKeyDown}>
         {showLoop && <div className="transport-loop" data-testid="transport-loop" style={{ left: `${loopLeft * 100}%`, width: `${(loopRight - loopLeft) * 100}%` }} />}
         <Playhead testId="transport-playhead" left={`${ratio * 100}%`} dragging={scrub.dragging} bubble={scrub.bubble} snapTag={scrub.snapTag} onScrubStart={scrub.onScrubStart} />
       </div>

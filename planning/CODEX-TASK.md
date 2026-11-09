@@ -1,54 +1,46 @@
-﻿## STATE (updated 2026-11-08 by claude-opus)
-Last commit: (this commit) CP4 report, fidelity shots, music + gallery 1366x768@100 baselines
-Done: CP1 (3849d449), CP2+CP3 (7fd9a8ac), CP4 (this commit), CP5 (3451yg1b re-review exists)
-Next action: none — task done; independent re-review 3451yg1b runs next.
-Failing: none
+﻿## STATE (updated 2026-11-08T19:40Z by claude-opus)
+Last commit: (this commit) 1.6.9 FIX music review2 CP1+CP2
+Done: CP1 (N1 solo width), CP2 (N2 lower-panel overflow), low L1 (scrub tooltip; OUT title already present)
+Next action: CP3 - refresh music-light/hc 1366 qa:ui baselines (stray Media Player popup in committed rows), npm test, report, final commit.
+Failing: none (qa:ui 1366x768@100 compare: 36 fail on non-music pages + music/combined light/hc popup baselines; not caused by this change, see report)
 Files in progress (uncommitted): none
 
 # Task
 
-Status: done
+Status: ready
 Model: opus
 Agents: claude-opus
-Id: FIX-UX-music-docked-mixer-and-meter-strip-review
+Id: FIX-UX-music-docked-mixer-and-meter-strip-review2
 Release: 1.6.9
 Lane: A
-Size: medium
-Depends: UIREVIEW-UX-music-docked-mixer-and-meter-strip
+Size: small
+Depends: UIREVIEW-FIX-UX-music-docked-mixer-and-meter-strip
 Owns: Music Arrange docked mixer component + CSS, Mix view strip layout CSS, the transport meter strip (music/TransportBar.tsx strip part), the insert-effects compatibility notice placement in MusicWorkspace.tsx (render via the shared notice/banner component only), tests
-Must-not-touch: native/, mixer data model, transport timing, project format, playback/export support logic for inserts (only where/how the notice is shown changes, never its condition or text meaning), planning/reports/fidelity/SIGNOFF.md
+Must-not-touch: native/, mixer data model, transport timing, project format, playback/export support logic for inserts, planning/reports/fidelity/SIGNOFF.md
 
 # Goal
-Fix every high/medium finding of planning/reports/UIREVIEW-UX-music-docked-mixer-and-meter-strip.md (read it first, plus the boards planning/designs/concept/MainV3.png and MixerV2.png). Reading rule: Grep plus offset/limit; never Read styles.css whole. Tokens and shared components only. The export/estimate chip in the Music bar is NOT in scope (queued separately as 3451yi2).
+Fix the two medium findings of planning/reports/UIREVIEW-FIX-UX-music-docked-mixer-and-meter-strip.md (read it first, plus planning/designs/concept/MixerV2.png and MainV3.png). Reading rule: Grep plus offset/limit; never Read styles.css whole. Use tokens and shared components only. The export/estimate chip is NOT in scope (3451yi2).
 
 ## Platform fit
-- Reuses: shared notice/banner component (H1), Mix view strip card (narrow variant), design tokens.
-- Registers: nothing new (no new commands); any new icon button gets tooltip + aria-label.
-- Specialised: docked narrow layout only.
-- New shared pattern? No (if a row-label column needs a shared piece, keep it inside the mixer component).
+- Reuses: Mix view strip card (wide and narrow), shared toggle-button styles, design tokens.
+- Registers: nothing new.
+- Specialised: strip M/S/R row only; Arrange layout container at small sizes.
+- New shared pattern? No.
 
 ## Differences to fix (board region to match)
-1. H1 (high) Insert-effects notice: the raw full-width sentence between the transport and TRACKS/Mix toolbar. Render it with the shared notice/banner component (icon, warning tone, dismiss remembered per project/session, tokens, padding) â€” or inside the mixer/insert area where it applies. Same condition and meaning; never plain text at x=0.
-2. H2 (high) Docked mixer right edge: no sliced strip. Either fit whole narrow strips (width = n Ã— card + gaps, scroll in whole-strip steps / overflow hidden at a strip boundary with a clear scroll affordance) â€” MainV3 right panel. Check 1440x900 and 1366x768.
-3. H3 (high) Meter strip row: remove/merge the empty full-width bordered bar (with pink marker) under the meter so the meter strip is one compact row under the transport (MainV3 yâ‰ˆ115-150). If that bar is the song overview/position control, give it its real content or move it where it belongs (Tracks Overview); never an empty full-width box. Meter bars larger to match the board's proportion (~28 px tall, wider bars).
-4. M1 (medium) Docked faders fill the available dock height (MainV3 right panel faders reach the bottom), Add group / Add return / Tools stay reachable below or in the â‹¯ menu.
-5. M2 (medium) Docked and Mix meters when idle show the unlit gradient/scale (like the transport strip's dim bars), not an empty dark track with "--".
-6. M3 (medium) Mix Master card: meter styled like the strips (no white-outlined box), dB row on the same y as the strips' dB row, M/S under it as on the board (only if Master mute/solo exist in the model; otherwise keep "â€¦" and record MISSING with reason).
-7. M4 (medium) Mix view at 1366x768: dB, M/S and routing visible without vertical scrolling (shrink fader height to fit the viewport, min fader height token).
-8. M5 (medium) Mix view bottom: "Add group / Add return" not clipped by the "Start your song" bar at 1440x900.
-9. M7 (medium) Docked row-label column (INPUT/EFFECTS, SENDS, PAN, OUT) at the left of the docked strips, as in MainV3; labels only, aligned with the existing rows.
-10. U1 (medium) Two output meters on one screen (transport meter strip + status-bar "Output" meter): keep one; if the status-bar meter is removed or reworded, keep its feature reachable (record in planning/design/DESIGN-DECISIONS.md) and update planning/reports/UI-FEATURE-INVENTORY.md if an entry changes.
-11. M6/low: â–¶ icon in the dock header has a tooltip + aria-label.
+1. N1 (medium) Solo-on button: in MixerV2 an active S is lit amber and is the same size as M and R. In the app, solo-on renders "S âœ“". The button gets wider, the Vox M/S/R/lock row moves left, and the lock button reaches or crosses the card edge (Mix view, every theme, 1440x900 and 1366x768). Make the active S the same width as the inactive S: no width-changing glyph. Keep a non-colour cue that does not change width (for example aria-pressed plus a fill or inset ring), so HC still reads. The M/S/R/lock row must keep the same x positions in every strip whatever the state. Check the docked strips too.
+2. N2 (medium) Arrange at 1366x768: a second full-height vertical scrollbar at xâ‰ˆ932 sits next to the track-lane scrollbar (xâ‰ˆ917), between the track area and the dock, in every theme. Find which container overflows (the arrange column or the dock wrapper) and remove the overflow so only the track-lane scrollbar (and, if needed, the dock's own scroll) remain, without nested scrollbars side by side. Nothing may be clipped: the MIDI editor panel, the Add group / Add return buttons and the Tools row stay reachable.
+3. Low (optional, only if cheap): the transport scrub line gets a tooltip and aria-label ("Playhead position"), and truncated docked OUT labels get a title with the full bus name.
 
 ## Checkpoints
-1. H1 + H3 (transport area) + tests where pure logic changes. Done when: typecheck clean, the relevant test files pass, and the Arrange shot shows no raw sentence and no empty bar.
-2. H2, M1, M2, M7, M6 (docked mixer). Done when: `ux-music-mix-shot.mjs` and `-1366` (via `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check <script>`) pass with a new assertion "no docked strip crosses the dock's right edge".
-3. M3, M4, M5, U1 (Mix view). Done when: the mix-shot checks assert Master dB y == strip dB y and the M/S row is inside the viewport at 1366x768.
-4. Re-shoot Arrange + Mix (mirage/light/hc, 1440x900 + 1366x768) into planning/reports/fidelity/, `npm run fidelity:compose` vs MainV3.png / MixerV2.png into music-arrange.png / music-mix.png, Read the boards AND the new shots yourself, write the difference table (element | board | app | fixed/MISSING-with-reason) in planning/reports/FIX-UX-music-docked-mixer-and-meter-strip-review.md. qa:ui 1366x768@100: refresh only the music rows with this stated cause, then `node planning/app/restore-baselines.mjs`. `npm test` + `npm run build` before the last commit. `git add -f` the report and fidelity images.
-5. A new independent review planning/queue/3451yg1b-UIREVIEW-FIX-UX-music-docked-mixer-and-meter-strip.md already exists and must run after this task (do not delete it; if it was removed, recreate it from this task's parent review file structure).
+1. N1. Done when: typecheck is clean, the relevant tests pass, and `ux-music-mix-shot.mjs` (via `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-music-mix-shot.mjs`, and the `-1366` variant) asserts that with a soloed strip every strip's M/S/R/lock buttons stay inside the card and the soloed strip's M x-offset equals the others' (Â±1 px).
+2. N2. Done when: the 1366 mix-shot check asserts that the Arrange column (the element between the lanes and the dock) has scrollHeight <= clientHeight (no overflow), and the 1366 Arrange shot shows one vertical scrollbar for the lanes.
+3. Re-shoot Arrange + Mix (mirage/light/hc, 1440x900 + 1366x768) into planning/reports/fidelity/, run `npm run fidelity:compose` against MainV3.png / MixerV2.png, Read the boards AND the new shots yourself, and update the difference table in planning/reports/FIX-UX-music-docked-mixer-and-meter-strip-review2.md. qa:ui 1366x768@100: refresh only the music rows, with the stated cause, then run `node planning/app/restore-baselines.mjs`. Run `npm test` + `npm run build` before the last commit. `git add -f` the report and fidelity images.
+4. The re-review planning/queue/3451yg1d-UIREVIEW-FIX-UX-music-docked-mixer-and-meter-strip-review2.md already exists and runs after this task. Do not delete it.
 
-## Manager decisions (from the reviewer)
-- Docked name at the top (not bottom chip) and ascending meter ramp are accepted Flexible deviations; do not change them.
-- LUFS/TP, GR/WIDTH/PHASE, Snapshot A/B, VCAs stay MISSING (no backing data/feature).
-- Export/estimate chip in the Music bar is handled by 3451yi2, not here.
-- Safest option for the insert notice: keep its condition and text meaning; only its presentation/placement changes.
+## Manager decisions (from the reviewers)
+- Docked name at the top and the ascending meter ramp are accepted Flexible deviations; do not change them.
+- LUFS/TP, GR/WIDTH/PHASE, Snapshot A/B, VCAs and Master M/S stay MISSING (no backing data/feature).
+- The export/estimate chip in the Music bar is handled by 3451yi2, not here.
+- The insert-effects Notice (shared, dismissable) is accepted as is.
+- Safest option for N1: change only how the active solo state is drawn, never what solo does.

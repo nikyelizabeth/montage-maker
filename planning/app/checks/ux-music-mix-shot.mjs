@@ -86,6 +86,19 @@ try {
   log(mx.masterMeterBorder === mx.stripMeterBorder, 'Master meter styled like the strip meters', mx)
   log(mx.mutesBottom <= mx.limit && mx.outBottom <= mx.limit, 'M/S and routing inside the viewport without scrolling', mx)
   log(mx.addBottom <= mx.limit, 'Add group / Add return not clipped by the bar below', mx)
+  // review2 N1: a soloed strip (Vox) keeps its M/S/R/lock row: every button inside its card, same M x-offset in every strip (±1 px).
+  const so = await app.ev(`
+    const strips = [...document.querySelectorAll('[data-testid="mixer-strip"]')]
+    const rows = strips.map((s) => { const c = s.getBoundingClientRect(); const bs = [...s.querySelectorAll('.mu-toggles .mu-toggle')].filter((b) => b.offsetParent).map((b) => b.getBoundingClientRect())
+      const m = s.querySelector('[data-testid="mixer-mute"]')?.getBoundingClientRect()
+      return { n: bs.length, solo: s.querySelector('[data-testid="mixer-solo"]')?.getAttribute('aria-pressed') === 'true', mOff: m ? Math.round(m.left - c.left) : null, outside: bs.filter((b) => b.left < c.left - 0.5 || b.right > c.right + 0.5).length,
+        soloW: Math.round(s.querySelector('[data-testid="mixer-solo"]')?.getBoundingClientRect().width ?? 0) } })
+    return { rows, soloed: rows.filter((r) => r.solo).length }`)
+  // Compare strips with the same button set (bus/return strips have no R, so their shorter row is centred differently by design).
+  const nSolo = so.rows.find((r) => r.solo)?.n
+  const offs = so.rows.filter((r) => r.n === nSolo).map((r) => r.mOff).filter((v) => v !== null)
+  const sw = so.rows.map((r) => r.soloW)
+  log(so.soloed >= 1 && so.rows.every((r) => r.outside === 0) && Math.max(...offs) - Math.min(...offs) <= 1 && Math.max(...sw) - Math.min(...sw) <= 1, 'soloed strip keeps its M/S/R/lock row (inside the card, same M offset and S width)', so)
   const themes = [{ name: 'mirage', skin: 'mirage', contrast: false }, { name: 'light', skin: 'light', contrast: false }, { name: 'hc', skin: 'mirage', contrast: true }]
   await app.ev(`document.querySelector('[data-testid="music-view-arrange"]')?.click(); await new Promise((r) => setTimeout(r, 900)); return true`)
   for (const t of themes) {
@@ -139,6 +152,15 @@ try {
       log(k.meterBg.startsWith('linear-gradient') && k.holdLines === 0, 'idle docked meters show the unlit scale (no empty track with --)', k)
       log(['Effects', 'Sends', 'Pan', 'Out'].every((l) => k.labels.includes(l)) && !k.labelClipped, 'docked row-label column (labels not cut)', k)
       log(!!k.menuLabel && !!k.menuTitle && k.marker === 'none', 'dock header menu has a label and tooltip, no bare triangle', k)
+      // review2 N2: the Arrange column between the lanes and the dock does not overflow (no second vertical scrollbar beside the lanes).
+      const ov = await app.ev(`
+        const main = document.querySelector('.music-main'), r = (e) => e.getBoundingClientRect()
+        const kids = main ? [...main.children].map((c) => ({ cls: String(c.className).slice(0, 40), tid: c.getAttribute('data-testid'), h: Math.round(r(c).height), sh: c.scrollHeight, ch: c.clientHeight })) : []
+        const dock = document.querySelector('[data-testid="music-dock"] > .mixer')
+        const solo = [...document.querySelectorAll('[data-testid="music-dock"] [data-testid="mixer-strip"]')].map((s) => { const c = r(s), m = s.querySelector('[data-testid="mixer-mute"]'); return m ? Math.round(r(m).left - c.left) : null }).filter((v) => v !== null)
+        return { sh: main?.scrollHeight, ch: main?.clientHeight, dockSh: dock?.scrollHeight, dockCh: dock?.clientHeight, kids, dockMOffs: solo }`)
+      log(ov.sh <= ov.ch, 'Arrange column does not overflow (one vertical scrollbar for the lanes)', ov)
+      log(ov.dockMOffs.length >= 1 && Math.max(...ov.dockMOffs) - Math.min(...ov.dockMOffs) <= 1, 'docked M buttons at the same x-offset in every strip (solo state does not reflow)', ov.dockMOffs)
     }
     await app.shot(path.join(shotDir, `music-arrange-${t.name}-${size}.png`))
   }

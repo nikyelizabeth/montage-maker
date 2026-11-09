@@ -826,6 +826,10 @@ h3:first-child {
 .mixer .mx-strip .mu-toggle { min-width: 18px; padding: 0 3px; }
 .mixer .mx-strip .mu-toggle.t-solo.on { background: var(--warn); }
 .mixer .mx-strip .mu-toggle.t-mute.on { background: var(--muted); color: var(--accent-fg); }
+/* review2 N1: a lit M/S/R/lock keeps its width (no tick glyph), so the row never reflows; the non-colour cue is an inset ring
+   (aria-pressed carries the state for assistive tech). */
+.mixer .mx-strip .mu-toggle.is-selected::after, .mixer .mx-strip .mu-toggle.on::after { content: none; }
+.mixer .mx-strip .mu-toggle.is-selected, .mixer .mx-strip .mu-toggle.on { box-shadow: inset 0 0 0 2px var(--accent-fg); }
 .mixer .mx-strip > .mu-slider.h { margin-top: auto; }
 .mixer .mx-out { margin: 0; font-size: var(--font-xs); color: var(--muted); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* FIX-UX-music-docked-mixer-and-meter-strip-review: strip cards fill the panel height. The fader row grows (never below the user's
@@ -880,7 +884,9 @@ h3:first-child {
 .music-main > .split-arr > .arrangement { flex: 1 1 auto; min-height: 0; }
 .music-main > .split-arr .arr-scroll { flex: 1 1 auto; min-height: 0; }
 .music-body[data-mode='edit'] .music-main > .split-arr:has(+ .split-handle + .lower-panel[data-open='true']) { flex: 0 1 28%; }
-.music-main > .lower-panel { flex: 0 1 auto; min-height: 0; }
+/* review2 N2: the lower panel never shrinks below its tabs + minimum body (min-height: auto), so it does not spill out of the column
+   and add a second scrollbar beside the lanes at 1366x768; the arrangement above shrinks instead (its own min-height stays 150px). */
+.music-main > .lower-panel { flex: 0 1 auto; min-height: auto; }
 .music-main > .lower-panel[data-open='true'] { flex: 1 1 auto; }
 .music-main > .lower-panel .lower-body { flex: 1 1 0; height: auto; min-height: 120px; }
 .arr-scroll.dropping { outline: 2px dashed var(--accent); outline-offset: -2px; }
