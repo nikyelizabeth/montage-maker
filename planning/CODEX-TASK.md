@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-09 by claude-opus)
-Last commit: (step 1 commit, this one) UX-AUDIT step 1: organisation table + inventory columns + UX-ORGANISATION-MAP.md
-Done: 1 (organisation map)
-Next action: step 2: npm run build, then node planning/app/checks/ux-audit-shots.mjs 1366x768 and 1920x1080; Read every shot; then steps 3-4 (UX-AUDIT-2026-11.md, OWNER-PROPOSALS.md).
+Last commit: 2686f13d step 1 (this commit: step 2 harness + 44 shots + DOM facts)
+Done: 1 (organisation map), 2 (real-screen pass 1366x768 + 1920x1080, every shot read; video context-menu stop did not open a menu = not verified)
+Next action: steps 3-4: write planning/reports/ux/UX-AUDIT-2026-11.md (ranked findings + task stubs) and planning/design/OWNER-PROPOSALS.md; then npm test + qa:ui pr (background + wait-qa-ui.mjs), report, Status done.
 Failing: none (typecheck clean; uiReachability + inspector 23/23)
 Files in progress (uncommitted): none of mine (pre-existing dirty planning/app/shots/*, planning/app/checks/lib/fresh.mjs etc. left alone)
 
