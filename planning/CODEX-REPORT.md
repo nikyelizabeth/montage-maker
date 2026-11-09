@@ -1,15 +1,11 @@
-# DAW-CARRY-5: detached music panels (mixer + piano roll done; arrangement, shared selection, presets -> 3454b)
+# FIX-UX-DAW-CARRY-5-review: Music mixer / Piano roll pop-out fixes
 Agent: claude-opus
-Result: partial
+Result: done
 
-Journey status: no music stage regressed. New: Music mixer and Piano roll can be moved into their own windows (Window menu), edited there (one undo history with the main window) and docked back.
+Journey status: Music pop-out stage complete, no regression: open from Window menu → edit → Undo/Redo in the pop-out (new) or editor → Dock back.
 
-Commits: 8369f03d (per-panel intent allowlist: main tags the panel, editor refuses non-music writes from music pop-outs), dfc495db (Music mixer pop-out), b65e7cab (Piano roll pop-out).
+Full report: planning/reports/FIX-UX-DAW-CARRY-5-review.md (difference table, real test output, shots, decisions, deviations).
 
-Tests: typecheck clean; focused 42/42, 60/60, 93/93; harness carry5-music-popout 11/11, carry5-piano-popout 14/14 (incl. end-to-end refusal of a render-settings intent from the piano-roll window), codex-music-visibility 8/8. Full suite: 1 failure, pre-existing from baa62900 (qaUi raw-controls allowlist, RenderMixDialog.tsx 6 > 4); not touched here.
+Summary: one pop-out title "<Panel> — <project> • Unsaved" with Undo/Redo/Dock back flush right (music pop-outs gain Undo/Redo); mixer pop-out strips widen with Master pinned right, faders grow with height, active M solid like the track header; piano pop-out grid fills the window, single toolbar label, "1 note" plural; slim docked mixer placeholder returns the width to the arrangement; InfoTip hint for main-window-only controls; pop-outs no longer overflow at 125-200 % UI scale (100vh → 100%). Harness: carry5-music-popout 23/23, carry5-piano-popout 19/19, carry5-fix-shots 21/21. Focused tests 83/83; full npm test all pass except the pre-existing qaUi RenderMixDialog raw-controls failure (baa62900); build OK.
 
-Screenshots: planning/app/shots/carry5-*.png; help images docs/help/music/images/mixer-own-window.png, piano-roll-own-window.png.
-
-Follow-ups: planning/queue/34541-UIREVIEW-DAW-CARRY-5.md (UI review), planning/queue/3454b-DAW-CARRY-5b-arrangement-popout-shared-selection-layouts.md (Arrangement pop-out with peaks design + senior review, shared selection, presets/restore, lock/decoy/display evidence, meters, video-panel allowlist). Original text: planning/roadmap/tasks/DAW-CARRY-5-original.md.
-
-Full report: planning/reports/DAW-CARRY-5.md
+Follow-up: planning/queue/34541b-UIREVIEW-DAW-CARRY-5-review2.md (independent review).

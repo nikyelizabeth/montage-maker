@@ -51,9 +51,9 @@ Dense views draw at most1024 visible notes and show a notice. All notes remain s
 
 ![The piano roll in its own window](images/piano-roll-own-window.png)
 
-**Window › Piano roll in its own window** moves the piano roll into a separate window, for example on a second monitor; the note grid grows with the window. The **MIDI Editor** tab then says "The piano roll is shown in a separate window" with **Dock back**; closing the window or pressing **Dock back** (in either window) returns it.
+**Window › Piano roll in its own window** moves the piano roll into a separate window, for example on a second monitor. The window's title bar reads "Piano roll — *project name*" (with **• Unsaved** while there are unsaved changes) and has **Undo**, **Redo** and **Dock back** at the right; the note grid takes all the height the toolbar, velocity lane and lists leave, so a taller window shows more octaves. The **MIDI Editor** tab then says "The piano roll is shown in a separate window" with **Dock back**; closing the window or pressing **Dock back** (in either window) returns it.
 
-- Adding, moving, resizing and deleting notes, velocity, the note list, controllers, transforms, scale and chord tools and the instrument choice work as in the docked piano roll. Each edit is one step of the project's single undo history (**Edit › Undo** in the main window takes it back).
+- Adding, moving, resizing and deleting notes, velocity, the note list, controllers, transforms, scale and chord tools and the instrument choice work as in the docked piano roll. Each edit is one step of the project's single undo history (**Undo** in the window or **Edit › Undo** in the main window takes it back).
 - If the project changed in the main window at the same moment, the window's edit is refused and nothing changes; it shows the current notes again so you can retry.
 - The window can only change the music of the project. **Freeze**, **Bounce** and the **Sampler** use the audio engine and file pickers of the main window, so they stay there.
 - Note selection is per window: selecting notes in the window does not select them in the main window's Inspector.

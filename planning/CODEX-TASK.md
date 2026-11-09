@@ -1,13 +1,13 @@
 ﻿## STATE (updated 2026-11-09 by claude-opus)
-Last commit: (this commit) FIX-UX-DAW-CARRY-5-review CP1-6
-Done: CP1 header, CP2 pop-out Undo/Redo, CP3 mixer width/Master right/solid M, CP4 piano grid + plural, CP5 slim docked placeholder, CP6 hint (InfoTip)
-Next action: CP7 evidence shots (themes, 125/150 %, 1280x800, 1100x800) via a new carry5-fix-shots.mjs, difference table, help page update; CP8 full npm test + build, report, queue 34541b review.
-Failing: none
+Last commit: (this commit) FIX-UX-DAW-CARRY-5-review CP7-8 (after 7fa48bc9 CP1-6)
+Done: CP1-CP8 (header, pop-out Undo/Redo, mixer layout + solid M, piano grid + plural, slim placeholder, hint, evidence in 3 themes / 125-150 % / larger sizes + help, checks)
+Next action: none; task done. Review 34541b-UIREVIEW-DAW-CARRY-5-review2 queued.
+Failing: test/ui/qaUi.test.ts "controls" (pre-existing, RenderMixDialog.tsx 6 raw controls > 4, from baa62900; not this task)
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
 Model: opus
 Agents: claude-opus
 Id: FIX-UX-DAW-CARRY-5-review

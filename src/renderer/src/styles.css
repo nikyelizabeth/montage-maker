@@ -7462,7 +7462,8 @@ html:has(.onb-screen) body {
 }
 
 /* Detached workspace windows (D3.4) */
-.view-window { display: flex; flex-direction: column; height: 100vh; background: var(--bg); color: inherit; }
+/* 100% (html/body/#root are 100%), not 100vh: the UI scale is a root zoom that multiplies vh, so 100vh overflowed the window at 125-200 %. */
+.view-window { display: flex; flex-direction: column; height: 100%; background: var(--bg); color: inherit; }
 .view-head { flex: none; display: flex; gap: 8px; align-items: center; padding: 6px 10px; }
 /*
  * Integrated title bar (shared/chrome.ts; html[data-chrome] is set when the window draws its own caption buttons).
@@ -7502,7 +7503,7 @@ html[data-chrome='integrated'] .view-head :is(button, input, select, a) {
 .view-body > .mixer { flex: 1 1 0; min-height: 0; max-height: none; position: static; border-top: 0; flex-wrap: nowrap; overflow: auto; }
 /* FIX-UX-DAW-CARRY-5-review F2/F3: in its own window the strip row takes the window width (wide strips share it up to a cap) with
    Master pinned at the right edge; the board takes the window height so the faders and meters grow with it. */
-.view-body > .mixer .mx-board { flex: 1 1 auto; min-height: 0; }
+.view-body > .mixer .mx-board { flex: 1 0 auto; }
 .view-body > .mixer .mx-strips { flex: 1 1 auto; }
 .view-body > .mixer:not(.narrow) .mx-strips > .mx-strip { flex: 1 1 92px; max-width: 132px; }
 .view-body > .mixer .mx-board > .mx-master { margin-left: auto; }

@@ -44,11 +44,11 @@ Not in this version: VCAs, gain-reduction / width / phase meters, snapshots A/B,
 
 ![The music mixer in its own window](images/mixer-own-window.png)
 
-**Window › Music mixer in its own window** moves the mixer into a separate window, for example on a second monitor. Its place in Music Studio then says "The music mixer is shown in a separate window" with **Dock back**; closing the window or pressing **Dock back** (in either window) returns it.
+**Window › Music mixer in its own window** moves the mixer into a separate window, for example on a second monitor. The window's title bar reads "Music mixer — *project name*" (with **• Unsaved** while there are unsaved changes) and has **Undo**, **Redo** and **Dock back** at the right. The strips share the window width with **Master** at the right edge, and the faders grow with the window height. While the mixer is out, its place in Music Studio shrinks to a slim strip that says "The music mixer is shown in a separate window" with **Dock back**, and the arrangement gets the width; closing the window or pressing **Dock back** (in either window) returns it at its old width.
 
-- Faders, pan, mute, solo, lock, sends, routing, groups and returns work as in the docked mixer. Each change is one step of the project's single undo history: **Edit › Undo** in the main window takes it back.
+- Faders, pan, mute, solo, lock, sends, routing, groups and returns work as in the docked mixer. Each change is one step of the project's single undo history: **Undo** in the window or **Edit › Undo** in the main window takes it back.
 - The window can only change the music of the project; it cannot change the video, the render settings or anything else.
-- Recording (record arm and inputs), the metronome and the tuner stay in the main window, so the window does not show them. The level meters move only in the main window.
+- Recording (record arm and inputs), the metronome and the tuner stay in the main window, so the window does not show them (the **i** next to **Narrow / wide** says so). The level meters move only in the main window.
 - Locking the app closes the window. It follows **Window › Remember pop-outs** and saved workspace layouts through the same rules as the other pop-outs.
 
 Checked on Windows with one monitor. Restoring at the next start, saved layouts, several monitors, display changes and other platforms use the shared pop-out rules but were not checked separately for this window.

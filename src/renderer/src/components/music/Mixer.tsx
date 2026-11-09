@@ -706,7 +706,7 @@ export function Mixer({ section, docked = false }: { section: MusicSection; dock
               </button>
             ) : null}
             <button type="button" className="btn" data-testid="mixer-hide" aria-label={`Hide ${t.name} strip`} title="Hide this strip (the track keeps playing)" onClick={() => toggleStripHidden(t.id)}>Hide</button>
-            <p className="muted small">{t.type === 'midi' ? 'Edit MIDI notes in the piano roll below. Plays through the built-in instrument.' : `Saved ${TYPE_LABEL[t.type] ?? t.type} track. It plays through the built-in instrument when it has MIDI clips; editing it is unavailable in this version.`}</p>
+            <p className="muted small">{t.type === 'midi' ? `Edit MIDI notes in the piano roll${isViewWindow() ? '' : ' below'}. Plays through the built-in instrument.` : `Saved ${TYPE_LABEL[t.type] ?? t.type} track. It plays through the built-in instrument when it has MIDI clips; editing it is unavailable in this version.`}</p>
           </section>
         ))}
       </div>
