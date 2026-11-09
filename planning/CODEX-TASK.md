@@ -1,33 +1,46 @@
-﻿## STATE (updated 2026-11-09 by Claude)
-Last commit: see git log (QB-music-pro-readiness-2 cp1-2)
-Done: cp1 (1 h soak 128/64), cp2 (64-frame misses repeated 3x)
-Next action: cp3-5 continue in queue file 3462d-QB-music-pro-readiness-3.md
-Failing: none (1 h soaks show deadline misses 46 @128, 466 @64 — recorded, not a pass)
+﻿## STATE (updated 2026-11-09T22:00 by claude-opus)
+Last commit: (cp1-5 code commit, this one)
+Done: cp1 MMCSS/TIME_CRITICAL (RtThread.h, service callback + soak pacer), cp2 timeBeginPeriod(1) service lifetime, cp3 working-set floor + engine buffer prefault/VirtualLock, cp4 audit (render path already alloc/lock-free; recorder alloc-free, tested), cp5 stall recorder (worst 8 blocks, phase); build:native ok, test:rt ALL PASSED, test:native 71/71
+Next action: cp6 soaks (soak:rt, 1h128, 1h64, tracks; noprio A/B), benchmarks doc, report, full npm test + typecheck
+Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: done
-Model: sonnet
-Id: QB-music-pro-readiness-2
+Status: ready
+Model: opus
+Agents: claude-opus
+Id: NATIVE-rt-thread-priority-and-stall-fix
 Release: 1.6.9
 Lane: A
 Size: large
-Depends: QB-music-pro-readiness-1
-Owns: planning/app/checks (new qb-* checks), package.json (new soak/bench scripts only), native/audio-service/test (test paths only), docs/benchmarks/pro-readiness-1.6.9.md, planning/roadmap/PRO-READINESS-CHECKLIST.md status column, planning/reports
-Must-not-touch: shipped recording/playback code paths unless a data-loss bug is proven, planning/hw.ps1, stable 1.2.0 data
+Depends: 3462d (finish its soaks first so the before-numbers are on record)
+Owns: native/audio-service/src (RtEngine.h, Main.cpp, RecEngine.h, SourceHost.h, any new RtThread.h), native/audio-service/test/rt_test.cpp, native/audio-service CMake (link avrt/winmm), docs/benchmarks/pro-readiness-1.6.9.md, planning/reports
+Must-not-touch: export pipeline output (render hashes must stay identical), IPC protocol, UI
 
 # Goal
-Continue QB-music-pro-readiness-1 (cp1 and cp2 done, commit 64ec9c0e; results in docs/benchmarks/pro-readiness-1.6.9.md). Every result states sample rate, buffer, track/plugin/voice counts, CPU %, memory, hardware.
+Pro-readiness soak (3462c, 2026-11-09) shows real stalls on the audio thread:
+- 1 h @128 frames: 46 deadline misses, 6 callback overruns, CPU peak 202 %
+- 1 h @64 frames: 466 misses, 44 overruns, CPU peak 2033 % (one block took ~20x its budget)
+- working set dropped to 4.6â€“7.8 MB mid-run (trimmed by Windows â†’ page faults on return)
+The source has no MMCSS / timer-resolution / memory-lock code. Fix the causes, measure, don't explain away.
 
-## Checkpoints (commit after each)
-1. 1-hour soak at 48 kHz / 128 and / 64 samples. hw.ps1 soak-rt is fixed at 60 s and may not be edited: add package.json scripts (e.g. `soak:rt:1h128`) or a rt_test `soak <s> <buffer>` mode, run in the background (the runner notifies on completion; foreground sleeps and Monitor are denied). Done when each table row has xruns, CPU %, RAM.
-2. Explain the 2 deadline misses at 64 frames seen with the high-resolution pacer (CPU peak 32.8 %): repeat 3x, record. Done when reproduced-and-explained or shown absent.
-3. 32 and 64 track projects with built-in instruments + effects: playback CPU/xruns; dynamic add/remove of tracks/effects during playback; repeated seek/loop. Done when numbers are in the table.
-4. Device disconnect/reconnect (debugUnplug, label simulated) and repeat export x2 hash compare on the 32-track project.
-5. Full `npm test`, typecheck, build once before the last commit; update checklist R1, R2, R6, R8 status; report with quoted counts.
+1. Audio callback thread: AvSetMmThreadCharacteristicsW(L"Pro Audio") + AvSetMmThreadPriority(AVRT_PRIORITY_HIGH) (revert on exit); fall back to THREAD_PRIORITY_TIME_CRITICAL if MMCSS fails; log which applied. Also apply to the test pacer thread so tests match the real engine.
+2. timeBeginPeriod(1) for the service lifetime (paired timeEndPeriod) where the pacer/waits rely on it; prefer event-driven waits.
+3. Working set: SetProcessWorkingSetSizeEx with a sensible minimum + VirtualLock on audio buffers / voice pools / graph memory; pre-touch (prefault) all buffers at start and on graph swap (off the audio thread).
+4. Audit the callback path for allocation, locks, logging, file I/O, std::function/shared_ptr copies, exceptions â€” replace with preallocated / lock-free / deferred-to-worker. Add a debug-build guard that counts allocations on the audio thread (test asserts 0).
+5. Stall instrumentation: record the duration + timestamp of the worst N blocks and what phase they were in (graph swap, command drain, render, output) â€” so remaining misses are attributable.
+6. Re-run: soak:rt x3, soak:rt:1h128, soak:rt:1h64, soak:rt:tracks; export hash test unchanged.
+Pass bar (idle PC): 128 frames â†’ 0 callback overruns/hour and â‰¤ 2 misses/hour; 64 frames â†’ report honestly, target â‰¤ 10 misses/hour. If the bar is not met, report the attributed causes and what's left; do not loosen the bar.
+Gates: build:native, native tests, typecheck, npm test.
 
-## Manager decisions (made in QB-music-pro-readiness-1)
-- Test-only env `MM_TEST_STREAM_RECORDING=1` starts the service with `--stream-test-recording` (the harness runs the BUILT app: run `npm run build` first).
-- The soak pacer is a high-resolution waitable timer; `soak:rt:legacy` keeps the old pacer.
-- Never install software; REAPER reference stays partial. Missing = unknown, never zero.
+## Platform fit
+- Reuses: RtEngine, rt_test soak modes
+- Registers: none
+- Specialised: Windows-only APIs behind #ifdef _WIN32
+- Tests: allocation guard, soak results in benchmarks doc
+- New shared pattern?: no
+- Workflow: music
+- Priority tier: n/a
+- Map: native audio rows
+- Deviations from the board: none

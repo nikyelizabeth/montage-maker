@@ -20,6 +20,7 @@
 #include <tlhelp32.h>
 
 #include "RtEngine.h"
+#include "RtThread.h"
 #include "OfflineRender.h"
 #include "RecEngine.h"
 #include "MidiHandoff.h"
@@ -1926,8 +1927,34 @@ public:
     }
 
     // Called every loop turn. Returns events to send.
+    // Control thread: which real-time priority the audio thread got, and (at most every 10 s) the worst blocks when a worse
+    // deadline miss than any logged before appears. stderr only (the app spawns the service with stdio ignored; visible in
+    // manual runs); never a protocol field.
+    void logRtState()
+    {
+        const DWORD t = rtThreadId.load (std::memory_order_acquire);
+        if (t != 0 && t != rtLoggedThread)
+        {
+            rtLoggedThread = t;
+            std::fprintf (stderr, "mm-audio-service: audio thread priority: %s\n", mmrt::rtPriorityName ((mmrt::RtPriority) rtPriority.load (std::memory_order_relaxed)));
+            std::fflush (stderr);
+        }
+        const auto now = juce::Time::getMillisecondCounter();
+        if (rt == nullptr || now - lastStallLog < 10000) return;
+        lastStallLog = now;
+        mmrt::StallRecord r[mmrt::Engine::kStallSlots];
+        const int n = rt->stalls (r);
+        if (n == 0 || r[0].score <= lastStallScore) return;
+        lastStallScore = r[0].score;
+        for (int i = 0; i < std::min (n, 3); ++i)
+            std::fprintf (stderr, "mm-audio-service: stall %d: %.2fx budget, phase %s, busy %.0f us, late start %.0f us, %u frames at sample %lld\n", i + 1,
+                          r[i].score, mmrt::stallPhaseName ((mmrt::StallPhase) r[i].phase), r[i].busyNs / 1000.0, r[i].lateNs / 1000.0, r[i].frames, (long long) r[i].clock);
+        std::fflush (stderr);
+    }
+
     void tick (HANDLE h)
     {
+        logRtState();
         pollMidiInputs();
         const auto midiNow = juce::Time::getMillisecondCounterHiRes();
         if (midiNow - lastMidiOutputPoll >= 1000) { lastMidiOutputPoll = midiNow; midiOutputs.poll (testHooks); }
@@ -2030,12 +2057,23 @@ public:
         midiAnchorValid.store (false, std::memory_order_release);
         midiOutputLatency.store (std::max (0, d->getOutputLatencyInSamples()), std::memory_order_relaxed);
         phase = 0.0;
+        rtThreadId.store (0, std::memory_order_relaxed); // a new device thread (even one reusing an old id) is raised again
     }
     void audioDeviceStopped() override {}
     void audioDeviceError (const juce::String&) override { errorFlag = true; }
 
     void audioDeviceIOCallbackWithContext (const float* const* in, int nIn, float* const* out, int nOut, int n, const juce::AudioIODeviceCallbackContext&) override
     {
+        // NATIVE-rt-thread-priority-and-stall-fix: once per device thread (first callback on a new thread), raise it to MMCSS
+        // "Pro Audio" at HIGH (JUCE's WASAPI thread registers at NORMAL), else TIME_CRITICAL. One kernel call per thread, never
+        // per block; MMCSS releases the registration when the device thread exits. The control thread logs the result.
+        const DWORD tid = GetCurrentThreadId();
+        if (tid != rtThreadId.load (std::memory_order_relaxed))
+        {
+            void* mmcss = nullptr;
+            rtPriority.store ((int) mmrt::applyRtPriority (mmcss), std::memory_order_relaxed);
+            rtThreadId.store (tid, std::memory_order_release);
+        }
         float ip = 0.0f;
         for (int c = 0; c < nIn; ++c)
             if (in[c] != nullptr)
@@ -2126,6 +2164,12 @@ private:
             Sleep (2);
         }
     }
+
+    std::atomic<DWORD> rtThreadId { 0 };   // audio thread that last got applyRtPriority
+    std::atomic<int> rtPriority { 0 };      // mmrt::RtPriority of that thread
+    DWORD rtLoggedThread = 0;               // control thread: last thread whose priority was logged
+    uint32_t lastStallLog = 0;              // control thread
+    float lastStallScore = 1.0f;            // control thread: log a stall list only when a worse miss than this appears
 
     std::thread nullThread;
     std::atomic<bool> nullStop { false };
@@ -2337,6 +2381,17 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
     auto rtOwner = std::make_unique<mmrt::Engine> (testHooks || instruments); // declared before `engine`: outlives the device
     mmrt::Engine* rt = rtOwner.get();
     rt->dcBlock.store (! testHooks); // MX-0 cp5: DC offset protection on the real output; test-hook sessions keep exact levels
+    // NATIVE-rt-thread-priority-and-stall-fix: 1 ms timer resolution for the service lifetime (the null clock's timed waits), a
+    // working-set floor so idle periods do not trim the audio pages, and the engine's lifetime buffers prefaulted + locked
+    // before any device starts (delay/reverb buffers are locked when claimed). Failures only reduce protection; logged.
+    mmrt::ScopedTimerResolution timerResolution;
+    const int wsFloor = mmrt::reserveWorkingSet();
+    const size_t rtRegionBytes = rt->lockRealtimeRegions (&mmrt::lockRealtimeMemory);
+    std::fprintf (stderr, "mm-audio-service: timer 1 ms %s, working-set floor %s, engine buffers %.1f MB locked %.1f MB (failures %llu)\n",
+                  timerResolution.active() ? "on" : "refused", wsFloor == 2 ? "hard" : (wsFloor == 1 ? "soft" : "refused"),
+                  (double) rtRegionBytes / 1048576.0, (double) mmrt::rtMemoryCounters().lockedBytes / 1048576.0,
+                  (unsigned long long) mmrt::rtMemoryCounters().lockFailures);
+    std::fflush (stderr);
     mmrt::Controller ctl (*rt);
     mmrt::ClipStore clipStore; // decoded clip audio streamed in by main (protocol v3); buffers outlive the graphs that use them
     ctl.store = &clipStore;

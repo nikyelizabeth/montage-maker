@@ -4,6 +4,7 @@
 // A global operator new counts allocations made while a "real-time" guard is active: render() must make none.
 #include "../src/OfflineRender.h"
 #include "../src/RtEngine.h"
+#include "../src/RtThread.h"
 
 #include <chrono>
 #include <cstdio>
@@ -330,6 +331,69 @@ static void testOverrunCounter()
     CHECK (e.stats().lateCommands == 1, "late command counted and still applied");
 }
 
+// NATIVE-rt-thread-priority-and-stall-fix: the worst-blocks recorder (audio thread, allocation-free), its phase attribution and
+// reset; the Windows thread/timer/memory helpers apply and revert.
+static void testStallRecorder()
+{
+    std::printf ("stall recorder: worst blocks, phases, reset, no allocation; rt thread/memory helpers\n");
+    Engine e; e.setSampleRate (48000.0);
+    Controller c (e);
+    StallRecord r[Engine::kStallSlots];
+    CHECK (e.stalls (r) == 0, "no stalls before the first block");
+    c.setGraph (fixtureGraph()); c.play (0);
+    c.setGraph (fixtureGraph(), 2000); // a swap + crossfade inside the run
+    e.budgetScale = 1.0e-6;             // every block is far over budget
+    const long before = gAllocs.load();
+    renderAll (e, 8192, 256);
+    CHECK (gAllocs.load() == before, "stall recording allocates nothing on the audio thread");
+    const int n = e.stalls (r);
+    CHECK (n == Engine::kStallSlots, "worst list full after 32 over-budget blocks");
+    bool sorted = true, sane = true;
+    for (int i = 0; i < n; ++i)
+    {
+        if (i > 0 && r[i].score > r[i - 1].score) sorted = false;
+        if (! (r[i].score > 1.0f) || r[i].frames != 256 || r[i].busyNs < r[i].drainNs || r[i].phase > (uint8_t) StallPhase::Schedule) sane = false;
+    }
+    CHECK (sorted, "stalls come worst first");
+    CHECK (sane, "stall records: over budget, block size, busy >= drain, valid phase");
+    // A block whose start is late by far more than its work is attributed to scheduling.
+    e.budgetScale = 1.0;
+    e.resetStalls();
+    renderAll (e, 256, 256);
+    std::this_thread::sleep_for (std::chrono::milliseconds (30));
+    renderAll (e, 256, 256);
+    const int m = e.stalls (r);
+    CHECK (m == 2, "reset forgets the old list");
+    CHECK (m >= 1 && r[0].phase == (uint8_t) StallPhase::Schedule && r[0].lateNs > 20000000, "a 30 ms late start is phase schedule");
+    // setDriven (a device (re)start) is not a late block
+    e.resetStalls(); e.setDriven (false);
+    std::this_thread::sleep_for (std::chrono::milliseconds (30));
+    renderAll (e, 256, 256);
+    CHECK (e.stalls (r) == 1 && r[0].lateNs == 0, "first block after setDriven has no lateness");
+
+    // Thread priority and memory helpers (no device needed).
+    std::thread t ([] {
+        mmrt::ScopedRtThread rt;
+#ifdef _WIN32
+        CHECK (rt.priority() == mmrt::RtPriority::Mmcss || rt.priority() == mmrt::RtPriority::TimeCritical, "audio-thread priority applied (MMCSS or TIME_CRITICAL)");
+        CHECK (rt.priority() != mmrt::RtPriority::TimeCritical || GetThreadPriority (GetCurrentThread()) == THREAD_PRIORITY_TIME_CRITICAL, "fallback really set TIME_CRITICAL");
+#endif
+    });
+    t.join();
+    mmrt::ScopedTimerResolution tr;
+#ifdef _WIN32
+    CHECK (tr.active(), "1 ms timer resolution granted");
+    CHECK (mmrt::reserveWorkingSet() > 0, "working-set floor accepted");
+    std::vector<float> buf (1 << 18, 0.0f);
+    const auto lockedBefore = mmrt::rtMemoryCounters().lockedBytes;
+    CHECK (mmrt::lockRealtimeMemory (buf.data(), buf.size() * sizeof (float)), "engine-lifetime buffer locked");
+    CHECK (mmrt::rtMemoryCounters().lockedBytes - lockedBefore == buf.size() * sizeof (float), "locked bytes counted");
+    VirtualUnlock (buf.data(), buf.size() * sizeof (float));
+    Engine e2; e2.setSampleRate (48000.0);
+    CHECK (e2.lockRealtimeRegions (&mmrt::lockRealtimeMemory) > (size_t) 4 << 20, "engine regions include the bus buffers");
+#endif
+}
+
 static void testNoAllocation()
 {
     std::printf ("no allocation in render (guarded)\n");
@@ -360,12 +424,48 @@ static void sleepStats ()
     std::printf ("SLEEP sleep_for(1 ms) x%d: mean %.2f ms, max %.2f ms\n", n, sum / n, mx);
 }
 
+// NATIVE-rt-thread-priority-and-stall-fix: the pacer thread gets what the service's audio thread gets (MMCSS Pro Audio high,
+// 1 ms timer resolution, working-set floor, engine buffers prefaulted + locked), unless `noprio` asks for the old baseline.
+struct PacerRt
+{
+    bool on;
+    mmrt::ScopedTimerResolution timer;
+    std::optional<mmrt::ScopedRtThread> prio;
+    int ws = 0;
+    explicit PacerRt (bool enable) : on (enable)
+    {
+        if (! on) { std::printf ("SOAKRT baseline (noprio): normal thread priority, no working-set floor, no memory locking\n"); return; }
+        prio.emplace();
+        ws = mmrt::reserveWorkingSet();
+        std::printf ("SOAKRT thread: %s; timer 1 ms: %s; working-set floor: %s\n", mmrt::rtPriorityName (prio->priority()),
+                     timer.active() ? "yes" : "no", ws == 2 ? "hard 128 MB" : (ws == 1 ? "soft 128 MB" : "refused"));
+    }
+    void lock (Engine& e)
+    {
+        if (! on) return;
+        const size_t b = e.lockRealtimeRegions (&mmrt::lockRealtimeMemory);
+        const auto& c = mmrt::rtMemoryCounters();
+        std::printf ("SOAKRT engine regions %.1f MB passed to lock; locked total %.1f MB, lock failures %llu\n", (double) b / 1048576.0,
+                     (double) c.lockedBytes / 1048576.0, (unsigned long long) c.lockFailures);
+    }
+};
+
+static void printStalls (const char* tag, Engine& e)
+{
+    StallRecord r[Engine::kStallSlots];
+    const int n = e.stalls (r);
+    for (int i = 0; i < n; ++i)
+        std::printf ("%s %d: score %.2f, phase %s, busy %.0f us (drain %.0f, swap %.0f, mix %.0f, out %.0f), late start %.0f us, budget %.0f us, at output sample %lld (t=%.1f s)\n",
+                     tag, i + 1, r[i].score, stallPhaseName ((StallPhase) r[i].phase), r[i].busyNs / 1000.0, r[i].drainNs / 1000.0, r[i].swapNs / 1000.0,
+                     r[i].mixNs / 1000.0, r[i].outNs / 1000.0, r[i].lateNs / 1000.0, r[i].budgetNs / 1000.0, (long long) r[i].clock, (double) r[i].clock / e.sampleRate());
+}
+
 // `onlyBs` > 0 runs just that buffer size (QB-music-pro-readiness-2 long soak: `soak <s> [legacy] <buffer>` via soakbuf); every
 // 60 s of a long run prints a progress line with the working set so RAM growth is visible.
-static void soak (int seconds, bool legacy, int onlyBs = 0)
+static void soak (int seconds, bool legacy, int onlyBs = 0, bool rtSetup = true)
 {
+    PacerRt pacer (rtSetup);
 #ifdef _WIN32
-    timeBeginPeriod (1);
     HANDLE hrTimer = legacy ? nullptr : CreateWaitableTimerExW (nullptr, nullptr, 0x00000002 /* CREATE_WAITABLE_TIMER_HIGH_RESOLUTION */, TIMER_ALL_ACCESS);
 #else
     void* hrTimer = nullptr;
@@ -385,6 +485,7 @@ static void soak (int seconds, bool legacy, int onlyBs = 0)
             g.tracks.push_back (track (id, 0.5f, (t - 8) / 8.0f, { sine (0, (int64_t) 100000000, 110.0f * (float) (t + 1), 0.05f) }));
         }
         c.setGraph (g); c.play(); c.setLoop (0, 48000 * 5, true);
+        pacer.lock (e);
         std::atomic<bool> stopP { false };
         std::thread prod ([&] { int i = 0; while (! stopP) { ParamUpdate u; u.gain = 0.4f + 0.1f * (float) (i++ % 5); c.setTrack ("t3", u); std::this_thread::sleep_for (std::chrono::milliseconds (10)); } });
         std::vector<float> l ((size_t) bs), r ((size_t) bs);
@@ -426,10 +527,10 @@ static void soak (int seconds, bool legacy, int onlyBs = 0)
         std::printf ("SOAK %4d frames: %d s, 16 tracks sine + loop: deadline misses (xruns) %lld, callback overruns %llu, cpu avg %.2f%%, cpu peak %.2f%%, late commands %llu\n",
                      bs, seconds, misses, (unsigned long long) s.overruns, s.cpuAvg * 100.0, s.cpuPeak * 100.0, (unsigned long long) s.lateCommands);
         std::printf ("SOAKRAM %4d frames: working set start %.1f MB, max %.1f MB, end %.1f MB\n", bs, ramStart, std::max (ramMax, workingSetMb()), workingSetMb());
+        printStalls ("SOAKSTALL", e);
     }
 #ifdef _WIN32
     if (hrTimer != nullptr) CloseHandle (hrTimer);
-    timeEndPeriod (1);
 #endif
 }
 
@@ -470,10 +571,10 @@ static GraphSpec manyTracksGraph (Engine& e, int n, double sr)
     return g;
 }
 
-static void tracksSoak (int seconds, int nTracks, int bs)
+static void tracksSoak (int seconds, int nTracks, int bs, bool rtSetup = true)
 {
+    PacerRt pacer (rtSetup);
 #ifdef _WIN32
-    timeBeginPeriod (1);
     HANDLE hrTimer = CreateWaitableTimerExW (nullptr, nullptr, 0x00000002, TIMER_ALL_ACCESS);
 #else
     void* hrTimer = nullptr;
@@ -494,6 +595,7 @@ static void tracksSoak (int seconds, int nTracks, int bs)
         if (t < 8 && ! c.setInsert (id, 2, fx (FxType::Reverb)).empty()) ++heavyFail;
     }
     c.play();
+    pacer.lock (e);
     std::atomic<int> phase { 0 };
     std::atomic<bool> stopC { false };
     std::atomic<long> edits { 0 }, swaps { 0 }, seeks { 0 }, editFail { 0 };
@@ -566,9 +668,9 @@ static void tracksSoak (int seconds, int nTracks, int bs)
     std::printf ("TRACKSEDITS insert edits %ld, graph swaps %ld, seeks %ld, refused edits %ld, initial insert refusals %d (reverb %d)\n",
                  edits.load(), swaps.load(), seeks.load(), editFail.load(), insertFail, heavyFail);
     std::printf ("TRACKSRAM working set start %.1f MB, max %.1f MB, end %.1f MB\n", ramStart, std::max (ramMax, workingSetMb()), workingSetMb());
+    printStalls ("TRACKSSTALL", e);
 #ifdef _WIN32
     if (hrTimer != nullptr) CloseHandle (hrTimer);
-    timeEndPeriod (1);
 #endif
 }
 
@@ -1381,9 +1483,11 @@ static void testInputTrim()
 
 int main (int argc, char** argv)
 {
-    if (argc >= 5 && std::string (argv[1]) == "tracksbuf") { tracksSoak (std::atoi (argv[2]), std::atoi (argv[3]), std::atoi (argv[4])); return 0; }
-    if (argc >= 4 && std::string (argv[1]) == "soakbuf") { soak (std::atoi (argv[2]), false, std::atoi (argv[3])); return 0; }
-    if (argc >= 3 && std::string (argv[1]) == "soak") { soak (std::atoi (argv[2]), argc >= 4 && std::string (argv[3]) == "legacy"); return 0; }
+    // A trailing `noprio` runs any soak without the real-time thread/memory setup (the pre-fix baseline, for A/B on one machine).
+    const bool rtSetup = ! (argc >= 3 && std::string (argv[argc - 1]) == "noprio");
+    if (argc >= 5 && std::string (argv[1]) == "tracksbuf") { tracksSoak (std::atoi (argv[2]), std::atoi (argv[3]), std::atoi (argv[4]), rtSetup); return 0; }
+    if (argc >= 4 && std::string (argv[1]) == "soakbuf") { soak (std::atoi (argv[2]), false, std::atoi (argv[3]), rtSetup); return 0; }
+    if (argc >= 3 && std::string (argv[1]) == "soak") { soak (std::atoi (argv[2]), argc >= 4 && std::string (argv[3]) == "legacy", 0, rtSetup); return 0; }
 #ifdef _WIN32
     timeBeginPeriod (1); // 1 ms sleeps for the paced threads in the stress tests
 #endif
@@ -1395,6 +1499,7 @@ int main (int argc, char** argv)
     testGraphRejected();
     testOverrunCounter();
     testNoAllocation();
+    testStallRecorder();
     testStopSupersedesFuturePlay();
     testClockSnap();
     testRouting();

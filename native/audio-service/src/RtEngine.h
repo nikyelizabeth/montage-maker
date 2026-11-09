@@ -395,6 +395,36 @@ private:
     std::atomic<bool> play { false };
 };
 
+// NATIVE-rt-thread-priority-and-stall-fix: the worst blocks since the last reset, so a remaining deadline miss can be attributed.
+// Phase = where the block's time went: Drain (command drain + apply), Swap (a graph swap applied, or the crossfade mix of two
+// graphs), Render (graph mix), Output (master chain + output stage), Schedule (the block STARTED late: the gap since the previous
+// block's start exceeded one period, i.e. the thread was not run in time). Score = (busy + late) / budget; > 1 means the block
+// finished after its deadline.
+enum class StallPhase : uint8_t { Drain = 0, Swap = 1, Render = 2, Output = 3, Schedule = 4 };
+inline const char* stallPhaseName (StallPhase p) noexcept
+{
+    switch (p)
+    {
+        case StallPhase::Drain: return "command drain";
+        case StallPhase::Swap: return "graph swap";
+        case StallPhase::Render: return "render";
+        case StallPhase::Output: return "output";
+        default: return "schedule (late start)";
+    }
+}
+struct StallRecord
+{
+    int64_t clock = 0;       // output sample at the start of the block
+    int64_t hostNs = 0;      // steady clock (ns) at the start of the block
+    int64_t lateNs = 0;      // start-to-start gap minus the previous block's period (> 0 = started late)
+    uint64_t busyNs = 0, drainNs = 0, swapNs = 0, mixNs = 0, outNs = 0; // busyNs = whole render() call
+    uint32_t budgetNs = 0, frames = 0;
+    float score = 0.0f;
+    uint8_t phase = 0;       // StallPhase
+    uint8_t pad[3] {};
+};
+static_assert (sizeof (StallRecord) % 8 == 0, "StallRecord is published as 64-bit words");
+
 // MX-4 project pan law (index: 0 = 0 dB, 1 = -3 dB, 2 = -4.5 dB, 3 = -6 dB; 1 is the default and the pre-MX-4 behaviour,
 // bit-exact). With u = (pan + 1) / 2: -3 dB constant power cos/sin (centre 0.7071); -6 dB linear (1-u, u; centre 0.5);
 // -4.5 dB the geometric mean of those two; 0 dB constant power scaled by sqrt(2) (centre 1, hard sides +3 dB).
@@ -447,8 +477,66 @@ public:
     {
         if (heavyUsed >= mmdsp::kHeavyBuffers) return nullptr;
         heavyPool[(size_t) heavyUsed].reset (new float[(size_t) mmdsp::kHeavyFrames * 2]());
-        return heavyPool[(size_t) heavyUsed++].get();
+        float* b = heavyPool[(size_t) heavyUsed++].get();
+        if (memoryHook != nullptr) memoryHook (b, sizeof (float) * (size_t) mmdsp::kHeavyFrames * 2);
+        return b;
     }
+
+    // Control thread. Optional pin/prefault hook for engine-lifetime buffers (the service and the soak pass
+    // mmrt::lockRealtimeMemory from RtThread.h; this header stays free of <windows.h>). Engines without a hook (offline renders,
+    // tests) are unchanged.
+    using MemoryHook = bool (*) (void*, size_t);
+    // Control thread, before the device starts: passes every buffer the callback touches and that lives as long as the engine
+    // (this object, scratch/bus buffers, insert chains, meter rings, claimed delay/reverb buffers) to `hook`, and keeps the hook
+    // for delay/reverb buffers claimed later. Returns bytes.
+    size_t lockRealtimeRegions (MemoryHook hook)
+    {
+        memoryHook = hook;
+        if (hook == nullptr) return 0;
+        size_t total = 0;
+        auto add = [&] (void* p, size_t b) { if (p != nullptr && b > 0) { hook (p, b); total += b; } };
+        add (this, sizeof (*this));
+        add (scratchMono.data(), scratchMono.size() * sizeof (float));
+        add (scratchSL.data(), scratchSL.size() * sizeof (float));
+        add (scratchSR.data(), scratchSR.size() * sizeof (float));
+        add (scratchTL.data(), scratchTL.size() * sizeof (float));
+        add (scratchTR.data(), scratchTR.size() * sizeof (float));
+        add (scratchL.data(), scratchL.size() * sizeof (double));
+        add (scratchR.data(), scratchR.size() * sizeof (double));
+        add (accL.data(), accL.size() * sizeof (double));
+        add (accR.data(), accR.size() * sizeof (double));
+        add (busIn.data(), busIn.size() * sizeof (double));
+        add (sourceScratch.data(), sourceScratch.size() * sizeof (float));
+        add (chains.get(), sizeof (mmdsp::Chain) * ((size_t) kMaxTracks + 1));
+        for (auto& s : slots) add (s.mRing.get(), sizeof (s.mRing[0]) * ParamSlot::kMeterRing);
+        for (int i = 0; i < heavyUsed; ++i) add (heavyPool[(size_t) i].get(), sizeof (float) * (size_t) mmdsp::kHeavyFrames * 2);
+        return total;
+    }
+
+    // ---------- stall instrumentation (NATIVE-rt-thread-priority-and-stall-fix) ----------
+    static constexpr int kStallSlots = 8;
+    // Control thread: copies the worst blocks (worst first) into out[0..kStallSlots); returns how many. 0 also when the audio
+    // thread was publishing on every try (it never waits for the reader).
+    int stalls (StallRecord* out) const
+    {
+        for (int tries = 0; tries < 64; ++tries)
+        {
+            const uint32_t s1 = stallSeq.load (std::memory_order_acquire);
+            if ((s1 & 1u) != 0) continue;
+            std::array<uint64_t, kStallWords> w {};
+            const int n = stallCount.load (std::memory_order_relaxed);
+            for (size_t i = 0; i < kStallWords; ++i) w[i] = stallPub[i].load (std::memory_order_relaxed);
+            std::atomic_thread_fence (std::memory_order_acquire);
+            if (stallSeq.load (std::memory_order_relaxed) != s1) continue;
+            const int m = std::clamp (n, 0, kStallSlots);
+            std::memcpy (out, w.data(), sizeof (StallRecord) * (size_t) m);
+            std::sort (out, out + m, [] (const StallRecord& a, const StallRecord& b) { return a.score > b.score; });
+            return m;
+        }
+        return 0;
+    }
+    // Control thread: the audio thread forgets its worst list at its next block.
+    void resetStalls() { stallReset.store (true, std::memory_order_release); }
     std::atomic<float> masterGain { 1.0f };
 
     // MX-1 cp1. Control thread: the post-fader peak and RMS of a track slot since the previous take, then reset. frames == 0 means
@@ -484,7 +572,7 @@ public:
 
     // The owner sets this to true BEFORE a device starts calling render() and to false AFTER it stopped. While false the
     // control thread is the only consumer and calls service() to apply commands.
-    void setDriven (bool d) { drivenFlag.store (d); }
+    void setDriven (bool d) { gapReset.store (true, std::memory_order_release); drivenFlag.store (d); } // a (re)start is not a late block
     bool driven() const { return drivenFlag.load(); }
 
     bool tryPush (const Command& c)
@@ -563,6 +651,9 @@ public:
     {
         mmdsp::ScopedNoDenormals noDenormals (denormalGuard.load (std::memory_order_relaxed)); // MX-0 cp2
         const auto t0 = std::chrono::steady_clock::now();
+        const int64_t startClock = clockPos;
+        acDrain = acSwap = acOut = 0;
+        swapSeen = false;
         int off = 0;
         while (off < n)
         {
@@ -577,6 +668,7 @@ public:
         const float load = (float) ((double) ns / budget);
         if (load > cpuPeak.load (std::memory_order_relaxed)) cpuPeak.store (load, std::memory_order_relaxed);
         if ((double) ns > budget) overrunCount.fetch_add (1, std::memory_order_relaxed);
+        noteStall (t0, startClock, n, ns, budget);
     }
 
 private:
@@ -625,6 +717,7 @@ private:
     std::unique_ptr<mmdsp::Chain[]> chains; // kMaxTracks track chains + the master chain (index kMaxTracks)
     std::array<std::unique_ptr<float[]>, mmdsp::kHeavyBuffers> heavyPool;
     int heavyUsed = 0; // control thread only
+    MemoryHook memoryHook = nullptr; // control thread only (lockRealtimeRegions)
     std::atomic<uint64_t> missing { 0 };
     std::array<std::atomic<bool>, kMaxTracks + 1> faulted {};
     double dcX[2] = { 0.0, 0.0 }, dcY[2] = { 0.0, 0.0 };
@@ -660,6 +753,78 @@ private:
     std::atomic<uint64_t> blocksDone { 0 }, late { 0 }, overrunCount { 0 }, swapCount { 0 }, busyNs { 0 }, budgetNs { 0 };
     std::atomic<float> cpuPeak { 0.0f };
     uint64_t winBusy = 0, winBudget = 0; // control thread only
+
+    // -- stall instrumentation: audio-thread-owned worst list, published to readers as 64-bit words under a seqlock --
+    static constexpr size_t kStallWords = sizeof (StallRecord) / 8 * (size_t) kStallSlots;
+    std::array<StallRecord, kStallSlots> worst {};
+    int worstCount = 0;
+    uint64_t acDrain = 0, acSwap = 0, acOut = 0; // per render() call
+    bool swapSeen = false;
+    int64_t prevStartNs = 0, prevPeriodNs = 0;
+    std::atomic<bool> stallReset { false }, gapReset { true };
+    std::atomic<uint32_t> stallSeq { 0 };
+    std::atomic<int> stallCount { 0 };
+    std::array<std::atomic<uint64_t>, kStallWords> stallPub {};
+
+    static uint64_t nsSince (std::chrono::steady_clock::time_point a)
+    {
+        return (uint64_t) std::chrono::duration_cast<std::chrono::nanoseconds> (std::chrono::steady_clock::now() - a).count();
+    }
+    struct AddNs // adds the elapsed time to `acc` when the scope ends (no allocation)
+    {
+        uint64_t& acc;
+        std::chrono::steady_clock::time_point t;
+        ~AddNs() { acc += nsSince (t); }
+    };
+
+    // Audio thread, end of render(): keeps the kStallSlots worst blocks by score and republishes only when the list changed.
+    // Bounded (kStallSlots), no allocation, no waiting.
+    void noteStall (std::chrono::steady_clock::time_point t0, int64_t startClock, int n, uint64_t busy, double budget)
+    {
+        const int64_t startNs = (int64_t) std::chrono::duration_cast<std::chrono::nanoseconds> (t0.time_since_epoch()).count();
+        int64_t lateNs = 0;
+        if (gapReset.exchange (false, std::memory_order_acq_rel)) prevStartNs = 0;
+        if (prevStartNs != 0) lateNs = startNs - prevStartNs - prevPeriodNs;
+        prevStartNs = startNs;
+        prevPeriodNs = (int64_t) ((double) n * 1.0e9 / rate);
+        bool changed = false;
+        if (stallReset.exchange (false, std::memory_order_acq_rel)) { worstCount = 0; changed = true; }
+        const float score = (float) (((double) busy + (double) std::max<int64_t> (0, lateNs)) / budget);
+        int slot = -1;
+        if (worstCount < kStallSlots) slot = worstCount++;
+        else
+        {
+            int lo = 0;
+            for (int i = 1; i < kStallSlots; ++i) if (worst[(size_t) i].score < worst[(size_t) lo].score) lo = i;
+            if (score > worst[(size_t) lo].score) slot = lo;
+        }
+        if (slot >= 0)
+        {
+            StallRecord r;
+            r.clock = startClock; r.hostNs = startNs; r.lateNs = lateNs;
+            r.busyNs = busy; r.drainNs = acDrain; r.swapNs = acSwap; r.outNs = acOut;
+            const uint64_t known = acDrain + acSwap + acOut;
+            r.mixNs = busy > known ? busy - known : 0;
+            r.budgetNs = (uint32_t) std::min (budget, 4.0e9); r.frames = (uint32_t) n; r.score = score;
+            StallPhase ph = StallPhase::Render; uint64_t top = r.mixNs;
+            if (r.drainNs > top) { top = r.drainNs; ph = StallPhase::Drain; }
+            if (r.swapNs > top) { top = r.swapNs; ph = StallPhase::Swap; }
+            if (r.outNs > top) { top = r.outNs; ph = StallPhase::Output; }
+            if (lateNs > 0 && (uint64_t) lateNs > top) ph = StallPhase::Schedule;
+            r.phase = (uint8_t) ph;
+            worst[(size_t) slot] = r;
+            changed = true;
+        }
+        if (! changed) return;
+        uint64_t w[kStallWords];
+        std::memcpy (w, worst.data(), sizeof w);
+        const uint32_t s = stallSeq.load (std::memory_order_relaxed);
+        stallSeq.store (s + 1, std::memory_order_relaxed);
+        std::atomic_thread_fence (std::memory_order_release);
+        for (size_t i = 0; i < kStallWords; ++i) stallPub[i].store (w[i], std::memory_order_relaxed);
+        stallCount.store (worstCount, std::memory_order_relaxed);
+        stallSeq.store (s + 2, std::memory_order_release);
+    }
 
     void publish()
     {
@@ -1137,6 +1302,8 @@ private:
             if (cur != nullptr && old == nullptr) mixGraph (cur, state, tg, L, R, n, playhead);
             else if (cur != nullptr)
             {
+                const auto tf = std::chrono::steady_clock::now(); // stall attribution: a crossfade block counts as "graph swap"
+                AddNs fadeTimer { acSwap, tf };
                 // Fading: render the old graph from a copy of the state so the shared smoothing advances once.
                 std::array<SlotState, kMaxTracks> copy = state;
                 double* xl = scratchL.data();
@@ -1163,6 +1330,7 @@ private:
             if (fadePos >= kCrossfadeSamples) { old = nullptr; oldGen.store (0); }
         }
         // master: per-sample glide, then output
+        AddNs outTimer { acOut, std::chrono::steady_clock::now() };
         const float step = 1.0f / (float) kSlewSamples;
         const float mt = std::clamp (masterGain.load (std::memory_order_relaxed), 0.0f, kMaxGain);
         if (! playing) masterState.gain = mt;
@@ -1203,11 +1371,17 @@ private:
     // One block of at most kMaxBlock frames, cut into segments at command times and at the loop end.
     void renderBlock (float* L, float* R, int n)
     {
+        auto td = std::chrono::steady_clock::now();
         drain();
+        acDrain += nsSince (td);
         int done = 0;
         while (done < n)
         {
+            const uint64_t swapsBefore = swapCount.load (std::memory_order_relaxed);
+            const auto ta = std::chrono::steady_clock::now();
             applyDue (clockPos + done);
+            if (swapCount.load (std::memory_order_relaxed) != swapsBefore) { acSwap += nsSince (ta); swapSeen = true; }
+            else acDrain += nsSince (ta);
             if (playing && loopOn && loopEnd > loopStart && playhead >= loopEnd) playhead = loopStart;
             int seg = n - done;
             if (pendingCount > 0) seg = (int) std::min<int64_t> (seg, pending[0].at - (clockPos + done));

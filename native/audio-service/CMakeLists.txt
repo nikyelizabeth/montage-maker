@@ -30,11 +30,16 @@ target_link_libraries(mm_audio_service PRIVATE
 # Pipe security descriptor / ACL queries (ARCH-1)
 if(WIN32)
     target_link_libraries(mm_audio_service PRIVATE advapi32)
+    # RtThread.h: MMCSS (avrt) and 1 ms timer resolution (winmm) for the audio thread
+    target_link_libraries(mm_audio_service PRIVATE avrt winmm)
 endif()
 
 # Real-time core tests: plain C++17, no JUCE, no device (fixed clock). Run: build/Release/mm-rt-test.exe [soak <seconds>]
 add_executable(mm_rt_test test/rt_test.cpp)
 target_include_directories(mm_rt_test PRIVATE src)
+if(WIN32)
+    target_link_libraries(mm_rt_test PRIVATE avrt winmm)
+endif()
 set_target_properties(mm_rt_test PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release"
     RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
