@@ -1,14 +1,16 @@
-# UIREVIEW-DAW-CARRY-5b: review of Arrangement pop-out, Detached placeholder, shared selection, lock
+# FIX-UX-DAW-CARRY-5b-review: Inspector inset, pop-out note selection above the fold, arrangement pop-out evidence
 Agent: claude-opus
 Result: done
 
-Journey status: music multi-window journey complete per the builder's harness (not re-run; read-only review). No regression seen in the shots.
+Journey status: music pop-out journey (arrangement / piano roll in own window → select/edit → Undo → Dock back) still complete: carry5-arrangement-popout 20/20, carry5-music-selection 10/10 re-run after the change.
 
-Verdict: **FAIL** — 0 high, 3 medium, 9 low. Full report: planning/reports/UIREVIEW-DAW-CARRY-5b.md.
-- M1 Inspector Clip-tab title and search field flush to the panel's left edge (no inset).
-- M2 Note selected in the Piano roll pop-out: Inspector shows only the section header at 1366x768; the selected note is below the fold, no count in the header.
-- M3 Missing evidence: arrangement pop-out / Detached placeholder in Light, HC, 125 %, 150 %, 1280x800 (existing script cannot shoot them; extending it is outside this review's Owns).
+Full report: planning/reports/FIX-UX-DAW-CARRY-5b-review.md. Commit 7f73a6ad (+ report commit).
+- M1 fixed: Music Inspector body inset 8 px (`--space-4`, new musicInspector.css), same as the lower-panel tab row.
+- M2 fixed: MIDI notes header reads "1 note selected · pitch C4 (60) · velocity 100"; a new selection scrolls only the lower panel once to that section; readable at 1366x768.
+- M3 done: carry5b-fix-shots.mjs 17/17 — arrangement pop-out + placeholder in Mirage/Light/HC, 125/150 %, 1280x800. Found + fixed: Light-theme waveform ink invisible (now dark shade of the track tint, redraws on theme change).
+- Low F6: tooltip on the "1.1" corner label. F11 (shared InspectorShell, outside Owns) and X6 (no bring-to-front command to reuse) not done.
 
-Side-by-side: planning/reports/fidelity/UIREVIEW-DAW-CARRY-5b-arrangement-popout.png (`npm run fidelity:compose` → "wrote … (3669x900)").
-Follow-up queued: planning/queue/3454b1a-FIX-UX-DAW-CARRY-5b-review.md (must queue review 3454b1b after it).
-No product code changed. No tests run (review only).
+Tests: typecheck clean; build OK; full suite 1 failure = pre-existing qaUi RenderMixDialog allowlist (`6 raw controls, allowed 4`); docs:map regenerated.
+Side-by-sides: planning/reports/fidelity/FIX-UX-DAW-CARRY-5b-review-{inspector,arrangement-light}.png.
+Follow-up queued: planning/queue/3454b1b-UIREVIEW-DAW-CARRY-5b-review2.md.
+Dirty on entry (not committed by me): planning/CODEX-TASK.md and many runner/manager planning files (queue deletions, shots, CURRENT-RULES, ADR, checks/lib/fresh.mjs).
