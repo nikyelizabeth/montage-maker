@@ -59,10 +59,29 @@ test('H6 menus: selection-dependent rows are disabled without a selection; other
   for (const id of ['playback.stop', 'timeline.zoomIn', 'preview.playPause']) assert.equal(commandState(commandById(id)!, { ...base, workspace: 'jobs' }).visible, false, id)
 })
 
-test('H7 menus: Media, Security sign-out and Help shortcuts resolve; import follows the project lock; AI follows the capability', () => {
+test('menu row: Player, Browser and Security are not top-level menus; their items sit in Media, Tools and Edit', () => {
   const menu = (id: string) => menuCommandIds(MENU_MODEL.filter((m) => m.id === id))
-  assert.deepEqual(menu('media'), ['media.importFiles', 'media.importFolder', 'workspace.library', 'player.openFile'])
-  assert.ok(menu('security').includes('security.signOut'))
+  const top = MENU_MODEL.map((m) => m.id)
+  for (const gone of ['player', 'browser', 'security']) assert.ok(!top.includes(gone), gone)
+  // Player: every player.* row is in Media (the former Player menu is its last group).
+  const players = menuCommandIds().filter((id) => id.startsWith('player.'))
+  assert.ok(players.length >= 40)
+  for (const id of players) assert.ok(menu('media').includes(id), id)
+  // Browser: nothing left in File; all of them under Tools (Browser submenu).
+  for (const id of ['file.newBrowserWindow', 'browser.newPrivateWindow', 'browser.privateToggle', 'browser.history', 'workspace.browser']) {
+    assert.ok(!menu('file').includes(id), id)
+    assert.ok(menu('tools').includes(id), id)
+  }
+  // Security: under Edit next to Preferences.
+  for (const id of ['security.lockNow', 'security.open', 'profile.open', 'security.signOut', 'project.unlock', 'project.lock', 'project.protect', 'project.changePassword', 'project.recovery', 'project.removePassword', 'project.collect', 'prefs.open']) {
+    assert.ok(menu('edit').includes(id), id)
+  }
+})
+
+test('H7 menus: Media, Preferences sign-out and Help shortcuts resolve; import follows the project lock; AI follows the capability', () => {
+  const menu = (id: string) => menuCommandIds(MENU_MODEL.filter((m) => m.id === id))
+  assert.deepEqual(menu('media').slice(0, 3), ['media.importFiles', 'media.importFolder', 'workspace.library'])
+  assert.ok(menu('edit').includes('security.signOut'))
   assert.ok(menu('help').includes('help.shortcuts'))
   assert.equal(state('media.importFiles', { projectLocked: true }).enabled, false)
   assert.equal(state('media.importFiles', { workspace: 'library' }).enabled, true)

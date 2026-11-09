@@ -29,8 +29,6 @@ export const MENU_MODEL: readonly TopMenu[] = [
       { submenu: 'New', items: [c('file.newMusic')] }, // empty (so left out) while the musicStudio flag is off
       c('file.open'),
       { dynamic: 'recent' },
-      c('file.newBrowserWindow'),
-      c('browser.newPrivateWindow'),
       SEP,
       c('file.save'),
       c('file.saveAs'),
@@ -58,7 +56,25 @@ export const MENU_MODEL: readonly TopMenu[] = [
       c('timeline.copyAttributes'),
       c('timeline.pasteAttributes'),
       SEP,
-      c('prefs.open')
+      c('prefs.open'),
+      // Security lives under Preferences (was the top-level Security menu; same ids and shortcuts).
+      {
+        submenu: 'Security',
+        items: [
+          c('security.lockNow'),
+          c('security.open'),
+          c('profile.open'),
+          c('security.signOut'),
+          SEP,
+          c('project.unlock'),
+          c('project.lock'),
+          c('project.protect'),
+          c('project.changePassword'),
+          c('project.recovery'),
+          c('project.removePassword'),
+          c('project.collect')
+        ]
+      }
     ]
   },
   { id: 'trim', label: 'Trim', items: [c('timeline.split'), c('timeline.bladeSelected'), c('timeline.bladeAll'), c('timeline.bladeTool'), SEP, c('timeline.selectRight'), c('timeline.selectLeft'), c('timeline.selectRightRow'), c('timeline.selectLeftRow')] },
@@ -108,19 +124,17 @@ export const MENU_MODEL: readonly TopMenu[] = [
       c('playback.normal')
     ]
   },
-  { id: 'media', label: 'Media', items: [c('media.importFiles'), c('media.importFolder'), SEP, c('workspace.library'), c('player.openFile')] },
-  // Browser menu (UX-studio-organization-pass-b): File keeps its two Browser entries as aliases; nothing is removed.
+  // Media menu. Its last group is the former Player menu (the player.* rows are bound only while the media player is open,
+  // so rows for a closed player are left out, never dead rows). Same ids and shortcuts as Ctrl K and the player keys.
   {
-    id: 'browser',
-    label: 'Browser',
-    items: [c('file.newBrowserWindow'), c('browser.newPrivateWindow'), c('browser.privateToggle'), SEP, c('browser.history'), c('workspace.browser')]
-  },
-  // Player menu: the player.* commands are bound only while the media player is open, so rows for a closed player are
-  // left out (never dead rows); Open stays available. Same ids and shortcuts as Ctrl K and the player keys.
-  {
-    id: 'player',
-    label: 'Player',
+    id: 'media',
+    label: 'Media',
     items: [
+      c('media.importFiles'),
+      c('media.importFolder'),
+      SEP,
+      c('workspace.library'),
+      SEP,
       c('player.open'),
       c('player.openFile'),
       SEP,
@@ -153,29 +167,15 @@ export const MENU_MODEL: readonly TopMenu[] = [
     items: [
       c('workspace.convert'),
       c('workspace.split'),
-      c('workspace.browser'),
+      // Browser items (were the top-level Browser menu and two File rows): New Browser window, Private Browsing, history, the Browser page.
+      {
+        submenu: 'Browser',
+        items: [c('file.newBrowserWindow'), c('browser.newPrivateWindow'), c('browser.privateToggle'), SEP, c('browser.history'), c('workspace.browser')]
+      },
       SEP,
       c('perf.open'),
       c('storage.open'),
       c('workspace.jobs')
-    ]
-  },
-  {
-    id: 'security',
-    label: 'Security',
-    items: [
-      c('security.lockNow'),
-      c('security.open'),
-      c('profile.open'),
-      c('security.signOut'),
-      SEP,
-      c('project.unlock'),
-      c('project.lock'),
-      c('project.protect'),
-      c('project.changePassword'),
-      c('project.recovery'),
-      c('project.removePassword'),
-      c('project.collect')
     ]
   },
   {

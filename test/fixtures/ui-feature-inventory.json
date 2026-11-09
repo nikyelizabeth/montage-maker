@@ -2,7 +2,7 @@
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
     "commands": 182,
-    "menuEntries": 159,
+    "menuEntries": 155,
     "withShortcut": 89,
     "localShortcuts": 81,
     "commandSearchOnly": 33,
@@ -92,8 +92,7 @@
       "label": "New Browser window",
       "category": "File",
       "menus": [
-        "File > New Browser window",
-        "Browser > New Browser window"
+        "Tools > Browser > New Browser window"
       ],
       "shortcut": null,
       "also": [],
@@ -111,8 +110,7 @@
       "label": "New private window",
       "category": "File",
       "menus": [
-        "File > New private window",
-        "Browser > New private window"
+        "Tools > Browser > New private window"
       ],
       "shortcut": "Mod+Shift+N",
       "also": [],
@@ -130,7 +128,7 @@
       "label": "Private Browsing",
       "category": "Tools",
       "menus": [
-        "Browser > Private Browsing"
+        "Tools > Browser > Private Browsing"
       ],
       "shortcut": null,
       "also": [],
@@ -148,7 +146,7 @@
       "label": "Browser history",
       "category": "Tools",
       "menus": [
-        "Browser > Browser history"
+        "Tools > Browser > Browser history"
       ],
       "shortcut": "Mod+H",
       "also": [],
@@ -298,7 +296,7 @@
       "label": "Unlock project…",
       "category": "Security",
       "menus": [
-        "Security > Unlock project…"
+        "Edit > Security > Unlock project…"
       ],
       "shortcut": null,
       "also": [],
@@ -317,7 +315,7 @@
       "label": "Lock project",
       "category": "Security",
       "menus": [
-        "Security > Lock project"
+        "Edit > Security > Lock project"
       ],
       "shortcut": null,
       "also": [],
@@ -336,7 +334,7 @@
       "label": "Change project password…",
       "category": "Security",
       "menus": [
-        "Security > Change project password…"
+        "Edit > Security > Change project password…"
       ],
       "shortcut": null,
       "also": [],
@@ -355,7 +353,7 @@
       "label": "Recovery key…",
       "category": "Security",
       "menus": [
-        "Security > Recovery key…"
+        "Edit > Security > Recovery key…"
       ],
       "shortcut": null,
       "also": [],
@@ -374,7 +372,7 @@
       "label": "Remove project password…",
       "category": "Security",
       "menus": [
-        "Security > Remove project password…"
+        "Edit > Security > Remove project password…"
       ],
       "shortcut": null,
       "also": [],
@@ -393,7 +391,7 @@
       "label": "Protect with password…",
       "category": "Security",
       "menus": [
-        "Security > Protect with password…"
+        "Edit > Security > Protect with password…"
       ],
       "shortcut": null,
       "also": [],
@@ -412,7 +410,7 @@
       "label": "Collect external sources…",
       "category": "Security",
       "menus": [
-        "Security > Collect external sources…"
+        "Edit > Security > Collect external sources…"
       ],
       "shortcut": null,
       "also": [],
@@ -431,7 +429,7 @@
       "label": "Lock now",
       "category": "Security",
       "menus": [
-        "Security > Lock now"
+        "Edit > Security > Lock now"
       ],
       "shortcut": "Mod+L",
       "also": [],
@@ -449,7 +447,7 @@
       "label": "Security…",
       "category": "Security",
       "menus": [
-        "Security > Security…"
+        "Edit > Security > Security…"
       ],
       "shortcut": null,
       "also": [],
@@ -467,7 +465,7 @@
       "label": "Profile…",
       "category": "Security",
       "menus": [
-        "Security > Profile…"
+        "Edit > Security > Profile…"
       ],
       "shortcut": null,
       "also": [],
@@ -485,7 +483,7 @@
       "label": "Sign out…",
       "category": "Security",
       "menus": [
-        "Security > Sign out…"
+        "Edit > Security > Sign out…"
       ],
       "shortcut": null,
       "also": [],
@@ -650,8 +648,7 @@
       "label": "Browser",
       "category": "Tools",
       "menus": [
-        "Browser > Browser",
-        "Tools > Browser"
+        "Tools > Browser > Browser"
       ],
       "shortcut": null,
       "also": [],
@@ -2533,8 +2530,7 @@
       "label": "Play a file…",
       "category": "Media",
       "menus": [
-        "Media > Play a file…",
-        "Player > Play a file…"
+        "Media > Play a file…"
       ],
       "shortcut": null,
       "also": [],
@@ -2552,7 +2548,7 @@
       "label": "Open Media Player",
       "category": "Media",
       "menus": [
-        "Player > Open Media Player"
+        "Media > Open Media Player"
       ],
       "shortcut": null,
       "also": [],
@@ -2570,7 +2566,7 @@
       "label": "Player: play / pause",
       "category": "Playback",
       "menus": [
-        "Player > Playback > Player: play / pause"
+        "Media > Playback > Player: play / pause"
       ],
       "shortcut": "Space",
       "also": [
@@ -2590,7 +2586,7 @@
       "label": "Player: stop",
       "category": "Playback",
       "menus": [
-        "Player > Playback > Player: stop"
+        "Media > Playback > Player: stop"
       ],
       "shortcut": "X",
       "also": [],
@@ -2608,7 +2604,7 @@
       "label": "Player: next item",
       "category": "Playback",
       "menus": [
-        "Player > Playback > Player: next item"
+        "Media > Playback > Player: next item"
       ],
       "shortcut": "PageDown",
       "also": [
@@ -2628,7 +2624,7 @@
       "label": "Player: previous item",
       "category": "Playback",
       "menus": [
-        "Player > Playback > Player: previous item"
+        "Media > Playback > Player: previous item"
       ],
       "shortcut": "PageUp",
       "also": [
@@ -2648,7 +2644,7 @@
       "label": "Player: back 5 seconds",
       "category": "Playback",
       "menus": [
-        "Player > Playback > Player: back 5 seconds"
+        "Media > Playback > Player: back 5 seconds"
       ],
       "shortcut": "ArrowLeft",
       "also": [],
@@ -2666,7 +2662,7 @@
       "label": "Player: forward 5 seconds",
       "category": "Playback",
       "menus": [
-        "Player > Playback > Player: forward 5 seconds"
+        "Media > Playback > Player: forward 5 seconds"
       ],
       "shortcut": "ArrowRight",
       "also": [],
@@ -2684,7 +2680,7 @@
       "label": "Player: previous frame",
       "category": "Playback",
       "menus": [
-        "Player > Playback > Player: previous frame"
+        "Media > Playback > Player: previous frame"
       ],
       "shortcut": ",",
       "also": [],
@@ -2702,7 +2698,7 @@
       "label": "Player: next frame",
       "category": "Playback",
       "menus": [
-        "Player > Playback > Player: next frame"
+        "Media > Playback > Player: next frame"
       ],
       "shortcut": ".",
       "also": [],
@@ -2720,7 +2716,7 @@
       "label": "Player: slower",
       "category": "Playback",
       "menus": [
-        "Player > Playback > Player: slower"
+        "Media > Playback > Player: slower"
       ],
       "shortcut": "[",
       "also": [],
@@ -2738,7 +2734,7 @@
       "label": "Player: faster",
       "category": "Playback",
       "menus": [
-        "Player > Playback > Player: faster"
+        "Media > Playback > Player: faster"
       ],
       "shortcut": "]",
       "also": [],
@@ -2756,7 +2752,7 @@
       "label": "Player: mute",
       "category": "Playback",
       "menus": [
-        "Player > Audio > Player: mute"
+        "Media > Audio > Player: mute"
       ],
       "shortcut": "M",
       "also": [],
@@ -2774,7 +2770,7 @@
       "label": "Player: volume up",
       "category": "Playback",
       "menus": [
-        "Player > Audio > Player: volume up"
+        "Media > Audio > Player: volume up"
       ],
       "shortcut": "ArrowUp",
       "also": [],
@@ -2792,7 +2788,7 @@
       "label": "Player: volume down",
       "category": "Playback",
       "menus": [
-        "Player > Audio > Player: volume down"
+        "Media > Audio > Player: volume down"
       ],
       "shortcut": "ArrowDown",
       "also": [],
@@ -2810,7 +2806,7 @@
       "label": "Player: loop",
       "category": "Playback",
       "menus": [
-        "Player > Playback > Player: loop"
+        "Media > Playback > Player: loop"
       ],
       "shortcut": "L",
       "also": [],
@@ -2828,7 +2824,7 @@
       "label": "Player: A-B repeat",
       "category": "Playback",
       "menus": [
-        "Player > Playback > Player: A-B repeat"
+        "Media > Playback > Player: A-B repeat"
       ],
       "shortcut": "A",
       "also": [],
@@ -2846,7 +2842,7 @@
       "label": "Player: clear In / Out marks",
       "category": "Playback",
       "menus": [
-        "Player > Marks > Player: clear In / Out marks"
+        "Media > Marks > Player: clear In / Out marks"
       ],
       "shortcut": "Shift+X",
       "also": [],
@@ -2864,7 +2860,7 @@
       "label": "Player: repeat all",
       "category": "Playback",
       "menus": [
-        "Player > Playback > Player: repeat all"
+        "Media > Playback > Player: repeat all"
       ],
       "shortcut": "R",
       "also": [],
@@ -2882,7 +2878,7 @@
       "label": "Player: shuffle",
       "category": "Playback",
       "menus": [
-        "Player > Playback > Player: shuffle"
+        "Media > Playback > Player: shuffle"
       ],
       "shortcut": "Shift+S",
       "also": [],
@@ -2900,7 +2896,7 @@
       "label": "Player: queue",
       "category": "Playback",
       "menus": [
-        "Player > Playback > Player: queue"
+        "Media > Playback > Player: queue"
       ],
       "shortcut": "Q",
       "also": [],
@@ -2918,7 +2914,7 @@
       "label": "Player: next audio track",
       "category": "Playback",
       "menus": [
-        "Player > Audio > Player: next audio track"
+        "Media > Audio > Player: next audio track"
       ],
       "shortcut": "Shift+A",
       "also": [],
@@ -2936,7 +2932,7 @@
       "label": "Player: cycle subtitles",
       "category": "Playback",
       "menus": [
-        "Player > Audio > Player: cycle subtitles"
+        "Media > Audio > Player: cycle subtitles"
       ],
       "shortcut": "T",
       "also": [],
@@ -2954,7 +2950,7 @@
       "label": "Player: normalize volume",
       "category": "Playback",
       "menus": [
-        "Player > Audio > Player: normalize volume"
+        "Media > Audio > Player: normalize volume"
       ],
       "shortcut": "Shift+N",
       "also": [],
@@ -2972,7 +2968,7 @@
       "label": "Player: compare with another item",
       "category": "Playback",
       "menus": [
-        "Player > Compare > Player: compare with another item"
+        "Media > Compare > Player: compare with another item"
       ],
       "shortcut": "Shift+C",
       "also": [],
@@ -2990,7 +2986,7 @@
       "label": "Player: compare layout",
       "category": "Playback",
       "menus": [
-        "Player > Compare > Player: compare layout"
+        "Media > Compare > Player: compare layout"
       ],
       "shortcut": "Shift+L",
       "also": [],
@@ -3008,7 +3004,7 @@
       "label": "Player: compare sound A / B",
       "category": "Playback",
       "menus": [
-        "Player > Compare > Player: compare sound A / B"
+        "Media > Compare > Player: compare sound A / B"
       ],
       "shortcut": "Shift+B",
       "also": [],
@@ -3026,7 +3022,7 @@
       "label": "Player: fullscreen",
       "category": "Playback",
       "menus": [
-        "Player > View > Player: fullscreen"
+        "Media > View > Player: fullscreen"
       ],
       "shortcut": "F",
       "also": [],
@@ -3044,7 +3040,7 @@
       "label": "Player: fit / fill",
       "category": "Playback",
       "menus": [
-        "Player > View > Player: fit / fill"
+        "Media > View > Player: fit / fill"
       ],
       "shortcut": "V",
       "also": [],
@@ -3062,7 +3058,7 @@
       "label": "Player: zoom in",
       "category": "Playback",
       "menus": [
-        "Player > View > Player: zoom in"
+        "Media > View > Player: zoom in"
       ],
       "shortcut": "+",
       "also": [
@@ -3082,7 +3078,7 @@
       "label": "Player: zoom out",
       "category": "Playback",
       "menus": [
-        "Player > View > Player: zoom out"
+        "Media > View > Player: zoom out"
       ],
       "shortcut": "-",
       "also": [],
@@ -3100,7 +3096,7 @@
       "label": "Player: media info",
       "category": "Playback",
       "menus": [
-        "Player > View > Player: media info"
+        "Media > View > Player: media info"
       ],
       "shortcut": "I",
       "also": [],
@@ -3118,7 +3114,7 @@
       "label": "Player: open in its own window",
       "category": "Playback",
       "menus": [
-        "Player > View > Player: open in its own window"
+        "Media > View > Player: open in its own window"
       ],
       "shortcut": null,
       "also": [],
@@ -3136,7 +3132,7 @@
       "label": "Player: close",
       "category": "Playback",
       "menus": [
-        "Player > View > Player: close"
+        "Media > View > Player: close"
       ],
       "shortcut": "Escape",
       "also": [],
@@ -3154,7 +3150,7 @@
       "label": "Player: mark In",
       "category": "Playback",
       "menus": [
-        "Player > Marks > Player: mark In"
+        "Media > Marks > Player: mark In"
       ],
       "shortcut": "Shift+I",
       "also": [],
@@ -3172,7 +3168,7 @@
       "label": "Player: mark Out",
       "category": "Playback",
       "menus": [
-        "Player > Marks > Player: mark Out"
+        "Media > Marks > Player: mark Out"
       ],
       "shortcut": "Shift+O",
       "also": [],
@@ -3190,7 +3186,7 @@
       "label": "Player: add to project",
       "category": "Media",
       "menus": [
-        "Player > Send to > Player: add to project"
+        "Media > Send to > Player: add to project"
       ],
       "shortcut": null,
       "also": [],
@@ -3208,7 +3204,7 @@
       "label": "Player: assign to selected panel",
       "category": "Media",
       "menus": [
-        "Player > Send to > Player: assign to selected panel"
+        "Media > Send to > Player: assign to selected panel"
       ],
       "shortcut": null,
       "also": [],
@@ -3226,7 +3222,7 @@
       "label": "Player: open in Split / Trim",
       "category": "Media",
       "menus": [
-        "Player > Send to > Player: open in Split / Trim"
+        "Media > Send to > Player: open in Split / Trim"
       ],
       "shortcut": null,
       "also": [],
@@ -3244,7 +3240,7 @@
       "label": "Player: send marked range to timeline",
       "category": "Media",
       "menus": [
-        "Player > Send to > Player: send marked range to timeline"
+        "Media > Send to > Player: send marked range to timeline"
       ],
       "shortcut": null,
       "also": [],
@@ -3262,7 +3258,7 @@
       "label": "Player: capture frame",
       "category": "Media",
       "menus": [
-        "Player > Marks > Player: capture frame"
+        "Media > Marks > Player: capture frame"
       ],
       "shortcut": "C",
       "also": [],
@@ -3280,7 +3276,7 @@
       "label": "Player: set as thumbnail",
       "category": "Media",
       "menus": [
-        "Player > Marks > Player: set as thumbnail"
+        "Media > Marks > Player: set as thumbnail"
       ],
       "shortcut": null,
       "also": [],
@@ -3298,7 +3294,7 @@
       "label": "Player: add to Library",
       "category": "Media",
       "menus": [
-        "Player > Send to > Player: add to Library"
+        "Media > Send to > Player: add to Library"
       ],
       "shortcut": null,
       "also": [],
@@ -3316,7 +3312,7 @@
       "label": "Player: show in Library",
       "category": "Media",
       "menus": [
-        "Player > Send to > Player: show in Library"
+        "Media > Send to > Player: show in Library"
       ],
       "shortcut": null,
       "also": [],
@@ -3334,7 +3330,7 @@
       "label": "Player: show in Project Media",
       "category": "Media",
       "menus": [
-        "Player > Send to > Player: show in Project Media"
+        "Media > Send to > Player: show in Project Media"
       ],
       "shortcut": null,
       "also": [],
@@ -3352,7 +3348,7 @@
       "label": "Player: media properties",
       "category": "Media",
       "menus": [
-        "Player > Send to > Player: media properties"
+        "Media > Send to > Player: media properties"
       ],
       "shortcut": null,
       "also": [],
