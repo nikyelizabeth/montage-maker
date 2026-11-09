@@ -1,17 +1,19 @@
-# UIREVIEW-FIX-browser-boxes-review3
+# UX-one-page-selector-left
 Agent: claude-opus
 Result: done
 
-Journey status: the Browser journey works at 1440x900 and 1366x768 (browse, Media select/download, Bookmarks/History/Settings boxes, PIN-pad lock, unlock). No regression.
+Journey status: you can switch between every studio and page from one place, the pill at the left of the studio bar. Home keeps its own tab row. No regression: Home tabs, studio tabs and Ctrl K all still work. In-app check: 92/92 at 1366x768 and 1440x900, mirage and light.
 
-- Verdict: **PASS** (0 high, 0 medium, 6 low).
-- Fixed: M1 (Save + "Use..." in one bordered style, clear in hc) and M2 (the open box's toolbar button is pressed). L1-L5 and L7 are fixed. L6 and L8 are unchanged, with recorded reasons.
-- New lows (no fix task):
-  - N1: the Media button's open state is only a thin ring
-  - N2: the search-engine settings card has no heading
-  - N3: the Download icon is boxed but the open icon is bare
-  - N4: "Use..." has no menu caret
-  - N5: the count badge is missing just after unlock
-  - N6: the active tab border is kept (accepted)
-- Report: planning/reports/UIREVIEW-FIX-browser-boxes-review3.md. Review only: no product code changed, no tests run.
-- Next: the manager writes the Browser SIGNOFF line.
+- Shared page list in `src/shared/pageDestinations.ts`, used by both Home's tabs and the pill. Each page opens through its registry command.
+- One "● <Studio/Page> ▾" pill on the Video, Music Video, Music, Player and page bars. Its menu: 3 studios + 7 pages. The centred page menu is removed.
+- The studio tabs stay beside the pill, except in Video Quick below 1440 px (the AI button was clipped there).
+- Tour step updated, help page added (`docs/help/settings/switch-studios-and-pages.md`), DESIGN-DECISIONS entry added.
+- Checks:
+  - typecheck clean
+  - `npm test`: 2991 tests, 2990 pass, 0 fail, 1 skipped
+  - build ok
+  - qa:ui pr `--update-baselines`: 730 checks, 725 pass, 0 fail, 5 untested
+- Baselines: 14 rows refreshed (browser x12, combined-mirage x2), all with changes only in the studio bar. The other 154 rows have whole-screen drift that is not from this change (Home and the gallery drift too), so they were restored to HEAD. This is a manager item before QA.
+- Follow-up: `planning/queue/3451yi1x1-UIREVIEW-UX-one-page-selector-left.md`.
+
+Full report: planning/reports/UX-one-page-selector-left.md

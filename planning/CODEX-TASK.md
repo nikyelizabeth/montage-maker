@@ -1,13 +1,15 @@
 ﻿## STATE (updated 2026-11-08T23:45 by claude-opus)
-Last commit: (this commit) CP2 baselines; CP1 a033dd6e
+Last commit: (this commit) CP3 report; CP2 f63b253e; CP1 a033dd6e
 Done: CP1 (shared page list, pill on every studio bar, centred menu removed, tour + help + DESIGN-DECISIONS, unit test, in-app shots 92/92); CP2 (14 studio-bar-only baseline rows refreshed, the other 154 rewritten rows have whole-screen drift not from this change and are restored to HEAD)
-Next action: CP3 report planning/reports/UX-one-page-selector-left.md + UIREVIEW queue file 3451yi1x1 + Status done + CODEX-LOG line.
+Done also: CP3 (report, UIREVIEW queue file 3451yi1x1, CODEX-LOG line)
+Next action: none in this task; UIREVIEW 3451yi1x1 is queued. Manager item: qa:ui whole-screen baseline drift (report).
 Failing: none (typecheck clean; npm test 2991 tests, 2990 pass, 0 fail, 1 skipped)
 Files in progress (uncommitted): none of mine (pre-existing dirty paths from other sessions left untouched)
 
 # Task
 
-Status: ready
+Status: done
+Output: a033dd6e, f63b253e, report commit
 Model: opus
 Agents: claude-opus
 Id: UX-one-page-selector-left
