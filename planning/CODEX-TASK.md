@@ -1,50 +1,39 @@
 ﻿## STATE (updated 2026-11-09 by claude-opus)
-Last commit: (this commit) CP2-CP4 baselines (24 rows) + report; CP1 = 3f58dda3
-Done: CP1, CP2, CP3, CP4 (qa:ui pr 725 pass / 0 fail / 5 untested)
-Next action: none, task done.
-Failing: test/polySynthNative.test.ts "native test binary is stale" (pre-existing mtime guard, unrelated, see report)
-Files in progress (uncommitted): none
+Last commit: (step 1 commit, this one) UX-AUDIT step 1: organisation table + inventory columns + UX-ORGANISATION-MAP.md
+Done: 1 (organisation map)
+Next action: step 2: npm run build, then node planning/app/checks/ux-audit-shots.mjs 1366x768 and 1920x1080; Read every shot; then steps 3-4 (UX-AUDIT-2026-11.md, OWNER-PROPOSALS.md).
+Failing: none (typecheck clean; uiReachability + inspector 23/23)
+Files in progress (uncommitted): none of mine (pre-existing dirty planning/app/shots/*, planning/app/checks/lib/fresh.mjs etc. left alone)
 
 # Task
 
-Status: done
+Status: ready
 Model: opus
 Agents: claude-opus
-Id: FIX-qa-ui-unattributed-baseline-rows
+Id: UX-AUDIT-organisation-map-and-usability
 Release: 1.6.9
 Lane: A
-Size: medium
-Depends: UX-baseline-refresh-after-ui-batch
-Owns: src/renderer/src/components/PreviewPlayer.tsx, src/renderer/src/components/TransportBar.tsx, src/renderer/src/components/MediaPlayer.tsx (only if a real regression is found), test/ui/baselines (only the 25 rows below), planning/reports/FIX-qa-ui-unattributed-baseline-rows.md
-Must-not-touch: thresholds, qa-ui-harness.mjs / fresh.mjs / scripts/qa-ui (lane B owns them), any other baseline row
-Tests: npm run typecheck; tests covering any src file changed; qa:ui pr matrix (background + node planning/app/wait-qa-ui.mjs)
+Size: large
+Depends: 3451z3 (PATTERNS.md), 3451z8 (studio audit)
+Owns: scripts for `npm run ui:inventory` (add columns only), test/fixtures/ui-feature-inventory.json, planning/reports/UI-FEATURE-INVENTORY.md, planning/design/UX-ORGANISATION-MAP.md (new), planning/reports/ux/UX-AUDIT-2026-11.md (new), planning/design/OWNER-PROPOSALS.md (new), planning/app/checks/ux-audit-shots.mjs (new)
+Must-not-touch: product UI (no visible change in this task), native/, project format, baselines
 
 # Goal
-UX-baseline-refresh-after-ui-batch refreshed 117 of 142 failing qa:ui rows (all diffs attributed to the signed-off 1.6.9 UI batch + the lane B harness determinism changes). 25 rows were NOT refreshed because a difference could not be attributed. Pairs (HEAD baseline | new shot | red diff): planning/reports/fidelity/baseline-refresh/<row>.png; zone counts in pairs.tsv.
-
-| Rows | Region | Difference |
-|---|---|---|
-| video-{mirage,light,hc}-{1366x768,1920x1080}@{100,150} (12) | Video Quick, preview transport row above the timeline (Play/Stop/start/end/step/1x) | all transport buttons disabled (dimmed) in the new shot; enabled in the baseline. Both shots show "Library or settings changed - Rebuild". TransportBar.tsx unchanged since b9864de1, so the cause is the engine prop (no preview engine at shot time) |
-| player-{mirage,light,hc}-{1366x768,1920x1080}@{100,150} (12) | Media Player dock, bottom right | focus ring on "Open file(s)..." in the new shot only (dock autofocus kept by the harness's dialog rule) |
-| music-mirage-1366x768@100 (1) | Music studio transport + status line | "Audio: starting..." with transport disabled and no meter in the new shot; "Audio: ready, 48 kHz" in the baseline and in every other music row (timing: the first theme after switching to Music). Verification run: pass (flaky) |
-
-# Checkpoints
-1. Video transport: find why the Quick preview transport is disabled in the qa-ui project (2 photos, 4 s scene) â€” compare with build of b4c82e21^ if needed. Done when: the cause is named in the report with file:line; if it is a regression it is fixed (+ a small test) and the shot shows enabled transport; if it is correct behaviour (no preview built yet, missing-library fixture), say why and refresh the 12 video rows.
-2. Player focus ring: find which commit made the dock focus "Open file(s)..." on open. Done when: intended (a11y, focus on first action) -> refresh the 12 player rows with that reason; unintended -> fix + refresh.
-3. music-mirage-1366x768@100 (NOT refreshed; it PASSED against its HEAD baseline in the parent's verification run, so it is an intermittent timing state, not a UI change): done when two consecutive pr runs show "Audio: ready" for this row (if not, it is a harness wait gap: write it in the report for lane B; do not edit the harness), then refresh it.
-4. Final `npm run qa:ui -- --matrix=pr`: 0 visual fails for these rows. Commit only the rows decided above; `node planning/app/restore-baselines.mjs` afterwards so no other baseline is left dirty.
-
-# Manager decisions (already made by UX-baseline-refresh-after-ui-batch)
-- Baselines are taken with the working-tree harness, which is lane B's ARCH-qa-ui-determinism(-residual) harness (planning/ is a shared junction; committed on lane-b, a82601a4, not yet merged). Its fixed inputs (missing-library fixture, fixed Date, CPU/Disk text, CLOSE_PLAYER) count as attributable, not UI regressions.
-- A difference is refreshed only when every changed region maps to a signed-off change (SIGNOFF.md 2026-11-08/09) or that harness stabilisation.
+Owner philosophy 2026-11-08 (read planning/roadmap/ADDENDUM-UX-DESIGN-PHILOSOPHY-2026-11-08.md fully, plus planning/design/REFERENCE-PATTERNS.md if present, docs/design-system/PATTERNS.md, the 3451z8 audit, CURRENT-RULES, the roadmap/spec docs for future studios). Audit first, no rewrite.
+1. UX organisation map: extend the ui:inventory generator so every command/feature row carries: owning studio or shared system, priority tier (Primary/Secondary/Advanced/Rare) per studio, primary location, secondary access (menu, toolbar, shortcut, context menu, Ctrl K), user-facing name, required selection/state, dependencies/permissions. Tier/location data lives in a small typed table next to the registry (not hard-coded in the script). Write planning/design/UX-ORGANISATION-MAP.md (per studio: Video, Music, Music Video, Library, Browser, Home, Settings/Security) as readable tables.
+2. Real-screen usability pass: drive the app (planning/app scripts, 1366x768 and 1920x1080, dark theme) through the beginner/intermediate/pro journeys per studio (use 3461 harness if it exists, else your own script); Read every shot yourself. Never claim a visual check you did not do.
+3. Findings in planning/reports/ux/UX-AUDIT-2026-11.md, ranked by severity Ã— user impact: duplicate on-screen controls, look-alike controls with different behaviour, actions outside the command registry, wrong tier placement, unclear names/icons, inconsistent naming across studios, missing controls for implemented features, controls for nothing (honest-UI rule), excess clicks, layout/responsive problems, keyboard/focus, how 2-3 reference apps solve the same thing (from REFERENCE-PATTERNS.md) and what Mirage should adapt.
+4. Proposals: for each finding, a recommended fix + effort + tier (Flexible = agent may do it; Approval required = owner). Flexible ones: list as ready-to-queue task stubs in the report (the manager queues them with the Platform fit section). Approval-required ones: planning/design/OWNER-PROPOSALS.md, plain language, one recommendation each with a one-line why.
 
 ## Platform fit
-- Reuses: qa:ui harness, baseline-refresh-pairs.mjs / baseline-refresh-apply.mjs (planning/app/checks)
-- Registers: none
-- Specialised: none
-- Tests: qa:ui pr matrix
+- Reuses: command registry, ui:inventory, planning/app drivers
+- Registers: tier/location metadata table (data only)
+- Specialised: per-studio tiers
+- Tests: inventory fixture test updated; typecheck/test/build; no visible change so qa:ui must show 0 diffs (pr matrix in background + wait-qa-ui.mjs)
 - New shared pattern?: no
-- Workflow: n/a
-- Priority tier: n/a
-- Map: none
-- Deviations from the board: none
+- Workflow: all studio journeys
+- Priority tier: defines them
+- Map: creates it
+- Deviations from the board: none (audit only)
+
+Reading rule: Grep plus offset/limit; never Read styles.css or TimelineView.tsx whole. Commit after each numbered step; if more remains, queue `3451z9a-...` right after this file (same Model/Agents lines).

@@ -1,0 +1,422 @@
+/**
+ * UX organisation data for the command registry (UX-AUDIT-organisation-map-and-usability, owner philosophy 2026-11-08).
+ * Pure data, read only by `npm run ui:inventory` and its tests: which studio or shared system owns a command, the priority
+ * tier it SHOULD have (Primary / Secondary / Advanced / Rare, per studio or page where it differs), and the on-screen controls
+ * (outside the menu row and Ctrl K) that reach it today, with the label each one shows.
+ *
+ * Nothing here changes the UI. Menu paths, shortcuts, needs and permissions come from the registry itself; availability per
+ * studio is computed from `commandState`. A command with no entry gets its owner from OWNER_RULES and its tier from TIER_DEFAULT.
+ */
+import { COMMANDS } from './commands'
+
+export type Tier = 'primary' | 'secondary' | 'advanced' | 'rare'
+export type Owner = 'shared' | 'video' | 'music' | 'home' | 'library' | 'browser' | 'player' | 'settings' | 'tools'
+/** Where a tier applies: the three studios and the non-studio pages. */
+export type OrgContext = 'video' | 'music' | 'combined' | 'home' | 'library' | 'browser' | 'player'
+export const ORG_CONTEXTS: readonly OrgContext[] = ['video', 'music', 'combined', 'home', 'library', 'browser', 'player']
+export type TierSpec = Tier | Partial<Record<OrgContext | 'default', Tier>>
+
+/** How an on-screen control reaches the action. `registry`: it calls runCommand(id). `direct`: it calls the same handler itself. */
+export type SurfaceKind = 'studio-bar' | 'top-bar' | 'toolbar' | 'transport' | 'context-menu' | 'panel' | 'inspector' | 'page-button'
+export interface Surface {
+  kind: SurfaceKind
+  /** Where on screen, plain words ("Timeline edit toolbar"). */
+  where: string
+  /** The text or accessible name the control shows. */
+  label: string
+  via: 'registry' | 'direct'
+  /** Shortcut text written into the control by hand instead of formatted from the registry. */
+  shortcutText?: string
+}
+
+/** First match wins: exact id, then `prefix.` */
+export const OWNER_RULES: readonly (readonly [string, Owner])[] = [
+  ['file.home', 'home'],
+  ['file.newBrowserWindow', 'browser'],
+  ['file.', 'shared'],
+  ['browser.', 'browser'],
+  ['project.', 'settings'],
+  ['security.', 'settings'],
+  ['profile.', 'settings'],
+  ['prefs.', 'settings'],
+  ['perf.', 'settings'],
+  ['storage.', 'settings'],
+  ['edit.', 'shared'],
+  ['workspace.library', 'library'],
+  ['workspace.browser', 'browser'],
+  ['workspace.montage', 'video'],
+  ['workspace.', 'tools'],
+  ['studio.', 'shared'],
+  ['music.', 'music'],
+  ['piano.', 'music'],
+  ['view.fullscreen', 'shared'],
+  ['view.', 'video'],
+  ['window.', 'shared'],
+  ['media.', 'video'],
+  ['ai.', 'shared'],
+  ['help.', 'shared'],
+  ['search.', 'shared'],
+  ['text.', 'video'],
+  ['clip.', 'video'],
+  ['render.', 'video'],
+  ['section.', 'video'],
+  ['preview.', 'video'],
+  ['playback.', 'video'],
+  ['timeline.', 'video'],
+  ['player.', 'player']
+]
+
+/** Default tier by owner when a command has no TIERS entry. */
+export const TIER_DEFAULT: Record<Owner, Tier> = {
+  shared: 'advanced',
+  video: 'secondary',
+  music: 'secondary',
+  home: 'primary',
+  library: 'secondary',
+  browser: 'secondary',
+  player: 'secondary',
+  settings: 'rare',
+  tools: 'secondary'
+}
+
+/** Recommended tier (where the control should live), by task, frequency, importance and safety; not where it is today. */
+export const TIERS: Readonly<Record<string, TierSpec>> = {
+  // Project file
+  'file.new': { default: 'secondary', home: 'primary' },
+  'file.newMusic': { default: 'advanced', home: 'primary' },
+  'file.open': { default: 'secondary', home: 'primary' },
+  'file.home': 'secondary',
+  'file.save': 'secondary',
+  'file.saveAs': 'advanced',
+  'file.rename': 'secondary',
+  'file.cover': 'advanced',
+  'file.restoreBackup': 'rare',
+  'file.saveUnencrypted': 'rare',
+  'file.export': 'primary',
+  'file.newBrowserWindow': 'advanced',
+  // Browser page (owner 2026-11-08 15:55: Home, Media and Lock visible)
+  'browser.home': 'primary',
+  'browser.media': 'primary',
+  'browser.lock': 'primary',
+  'browser.history': 'secondary',
+  'browser.bookmarks': 'secondary',
+  'browser.settings': 'rare',
+  'browser.bookmarksBar': 'advanced',
+  'browser.newPrivateWindow': 'secondary',
+  'browser.privateToggle': 'advanced',
+  // Security and settings
+  'project.unlock': 'primary',
+  'project.lock': 'advanced',
+  'security.lockNow': 'primary',
+  // Edit
+  'edit.undo': 'primary',
+  'edit.redo': 'primary',
+  'prefs.open': 'rare',
+  // Navigation
+  'workspace.montage': 'secondary',
+  'workspace.library': 'secondary',
+  'workspace.browser': 'secondary',
+  'workspace.convert': 'secondary',
+  'workspace.split': 'secondary',
+  'workspace.jobs': 'secondary',
+  'studio.video': 'primary',
+  'studio.music': 'primary',
+  'studio.combined': 'primary',
+  'search.open': 'primary',
+  'ai.openAssistant': 'primary',
+  // Music
+  'music.playStop': 'primary',
+  'music.loopToggle': 'primary',
+  'music.metronomeToggle': 'primary',
+  'music.locateBack': 'secondary',
+  'music.locateForward': 'secondary',
+  'music.tunerToggle': 'secondary',
+  'music.exportWav': 'primary',
+  'music.addAudio': 'primary',
+  'music.importMidi': 'secondary',
+  'music.exportMidi': 'advanced',
+  'music.deviceSetup': 'advanced',
+  'music.deleteClips': 'primary',
+  'music.splitClip': 'primary',
+  'music.duplicateClip': 'secondary',
+  'music.clipEnvelopeClear': 'advanced',
+  'music.panLaw': 'advanced',
+  'music.toggleComputerKeys': 'advanced',
+  // Video: preview and timeline
+  'preview.playPause': 'primary',
+  'preview.stepBack': 'secondary',
+  'preview.stepForward': 'secondary',
+  'playback.stop': 'secondary',
+  'playback.reverse': 'advanced',
+  'playback.slower': 'advanced',
+  'playback.faster': 'advanced',
+  'playback.normal': 'advanced',
+  'timeline.split': 'primary',
+  'timeline.delete': 'primary',
+  'timeline.bladeTool': 'primary',
+  'timeline.selectLeft': 'advanced',
+  'timeline.selectRight': 'advanced',
+  'timeline.selectLeftRow': 'advanced',
+  'timeline.selectRightRow': 'advanced',
+  'timeline.markers': 'advanced',
+  'timeline.nextMarker': 'advanced',
+  'timeline.prevMarker': 'advanced',
+  'media.importFiles': 'primary',
+  'render.fitToMusic': 'advanced',
+  'section.notes': 'advanced',
+  'view.modeQuick': 'primary',
+  'view.modeAdvanced': 'primary',
+  'view.focusPreview': 'advanced',
+  'view.expandSections': 'advanced',
+  'view.collapseSections': 'advanced',
+  'view.restoreWorkspace': 'rare',
+  'view.fullscreen': 'advanced',
+  // Window management
+  'window.savePreset': 'advanced',
+  'window.managePresets': 'advanced',
+  'window.dockAll': 'advanced',
+  'window.arrange': 'rare',
+  'window.resetPositions': 'rare',
+  'window.monitorsAtOnce': 'rare',
+  'window.rememberPopouts': 'rare',
+  'window.reset': 'rare',
+  'window.restoreDefault': 'rare',
+  // Help
+  'help.tutorial': 'advanced',
+  'help.shortcuts': 'advanced',
+  'help.setup': 'rare',
+  'help.replayIntro': 'rare',
+  'help.checkUpdates': 'rare',
+  'help.reportProblem': 'rare',
+  'help.about': 'rare',
+  // Player page
+  'player.open': { default: 'secondary', home: 'primary' },
+  'player.openFile': 'secondary',
+  'player.playPause': 'primary',
+  'player.stop': 'primary',
+  'player.next': 'primary',
+  'player.previous': 'primary',
+  'player.seekBack': 'primary',
+  'player.seekForward': 'primary',
+  'player.mute': 'primary',
+  'player.volumeUp': 'primary',
+  'player.volumeDown': 'primary',
+  'player.zoomIn': 'advanced',
+  'player.zoomOut': 'advanced',
+  'player.info': 'advanced',
+  'player.normalize': 'advanced',
+  'player.abRepeat': 'advanced',
+  'player.clearMarks': 'advanced',
+  'player.audioTrack': 'advanced',
+  'player.subtitles': 'advanced',
+  'player.compareLayout': 'advanced',
+  'player.compareAudio': 'advanced',
+  'player.detach': 'advanced',
+  'player.assignToPanel': 'advanced',
+  'player.captureFrame': 'advanced',
+  'player.setThumbnail': 'advanced',
+  'player.addToLibrary': 'advanced',
+  'player.showInLibrary': 'advanced',
+  'player.showInProjectMedia': 'advanced',
+  'player.properties': 'advanced'
+}
+
+/**
+ * On-screen controls (not the menu row, not Ctrl K) that reach a registry command today, from reading the renderer
+ * (file:line in the audit report). `direct` controls run their own copy of the handler instead of `runCommand(id)`.
+ */
+export const SURFACES: Readonly<Record<string, readonly Surface[]>> = {
+  'studio.video': [
+    { kind: 'studio-bar', where: 'Studio bar page pill', label: 'Video Studio', via: 'registry' },
+    { kind: 'studio-bar', where: 'Studio bar studio tabs', label: 'Video', via: 'registry' }
+  ],
+  'studio.music': [
+    { kind: 'studio-bar', where: 'Studio bar page pill', label: 'Music Studio', via: 'registry' },
+    { kind: 'studio-bar', where: 'Studio bar studio tabs', label: 'Music', via: 'registry' }
+  ],
+  'studio.combined': [
+    { kind: 'studio-bar', where: 'Studio bar page pill', label: 'Music Video Studio', via: 'registry' },
+    { kind: 'studio-bar', where: 'Studio bar studio tabs', label: 'Music Video', via: 'registry' }
+  ],
+  'file.home': [{ kind: 'studio-bar', where: 'Studio bar page pill', label: 'Home', via: 'registry' }],
+  'workspace.library': [{ kind: 'studio-bar', where: 'Studio bar page pill', label: 'Library', via: 'registry' }],
+  'player.open': [{ kind: 'studio-bar', where: 'Studio bar page pill', label: 'Player', via: 'registry' }],
+  'workspace.browser': [{ kind: 'studio-bar', where: 'Studio bar page pill', label: 'Browser', via: 'registry' }],
+  'workspace.split': [{ kind: 'studio-bar', where: 'Studio bar page pill', label: 'Split', via: 'registry' }],
+  'workspace.convert': [{ kind: 'studio-bar', where: 'Studio bar page pill', label: 'Convert', via: 'registry' }],
+  'workspace.jobs': [
+    { kind: 'studio-bar', where: 'Studio bar page pill', label: 'Jobs', via: 'registry' },
+    { kind: 'studio-bar', where: 'Studio bar jobs chip (only while jobs run)', label: '<n> ring', via: 'direct' }
+  ],
+  'search.open': [
+    { kind: 'top-bar', where: 'Top bar (menu row)', label: 'Search Ctrl K', via: 'registry', shortcutText: 'Ctrl K' },
+    { kind: 'studio-bar', where: 'Music studio bar', label: 'Search Ctrl K', via: 'registry', shortcutText: 'Ctrl K' },
+    { kind: 'top-bar', where: 'Home top bar', label: 'Search projects, media, commands…', via: 'registry', shortcutText: 'Ctrl K' }
+  ],
+  'security.lockNow': [
+    { kind: 'top-bar', where: 'Top bar (menu row)', label: 'Lock', via: 'direct' },
+    { kind: 'top-bar', where: 'Home top bar', label: 'Lock', via: 'direct' }
+  ],
+  'ai.openAssistant': [
+    { kind: 'studio-bar', where: 'Studio bar, right end', label: 'AI', via: 'direct' },
+    { kind: 'top-bar', where: 'Home top bar', label: 'Assistant', via: 'direct' }
+  ],
+  'file.export': [
+    { kind: 'studio-bar', where: 'Video / Music Video studio bar page tabs', label: 'Export', via: 'direct' },
+    { kind: 'studio-bar', where: 'Music Video studio bar primary button', label: 'Export video', via: 'direct' },
+    { kind: 'studio-bar', where: 'Quick mode last step', label: 'Export video…', via: 'direct' }
+  ],
+  'music.exportWav': [{ kind: 'studio-bar', where: 'Music studio bar estimate chip', label: '<estimate>', via: 'registry' }],
+  'file.rename': [{ kind: 'studio-bar', where: 'Studio bar project name', label: '<project name>', via: 'direct', shortcutText: 'F2' }],
+  'view.modeQuick': [{ kind: 'studio-bar', where: 'Studio bar Quick | Advanced switch (More ▾ below 1100 px)', label: 'Quick', via: 'direct' }],
+  'view.modeAdvanced': [{ kind: 'studio-bar', where: 'Studio bar Quick | Advanced switch (More ▾ below 1100 px)', label: 'Advanced', via: 'direct' }],
+  'player.compare': [{ kind: 'studio-bar', where: 'Player page bar', label: 'Compare A/B', via: 'registry' }],
+  // Montage toolbar model (shared/toolbarModel.ts TOOLBARS.montage)
+  'file.save': [{ kind: 'toolbar', where: 'Montage toolbar (Quick)', label: 'Save', via: 'registry' }],
+  'media.importFiles': [
+    { kind: 'toolbar', where: 'Montage toolbar (Quick)', label: 'Import', via: 'registry' },
+    { kind: 'panel', where: 'Project media panel', label: 'Add files', via: 'direct' },
+    { kind: 'panel', where: 'Project media panel (empty)', label: 'Import Media', via: 'direct' }
+  ],
+  'media.importFolder': [
+    { kind: 'toolbar', where: 'Montage toolbar', label: 'Folder', via: 'registry' },
+    { kind: 'panel', where: 'Project media panel', label: 'Add folder', via: 'direct' }
+  ],
+  'section.text': [{ kind: 'toolbar', where: 'Montage toolbar (Quick)', label: 'Text', via: 'registry' }],
+  'section.effects': [{ kind: 'toolbar', where: 'Montage toolbar (Quick)', label: 'Effects', via: 'registry' }],
+  'view.mixer': [{ kind: 'toolbar', where: 'Montage toolbar (Quick)', label: 'Audio', via: 'registry' }],
+  'view.focusPreview': [{ kind: 'toolbar', where: 'Montage toolbar', label: 'Focus', via: 'registry' }],
+  // Video: Advanced-layout "Edit tools" strip over the preview (AdvancedView EDIT_TOOLS, registry) AND the timeline edit toolbar
+  // (TimelineView editItems, direct) both carry Split / Blade / Remove.
+  'timeline.split': [
+    { kind: 'toolbar', where: 'Edit tools strip (Advanced, preview header)', label: 'Split', via: 'registry' },
+    { kind: 'toolbar', where: 'Timeline edit toolbar', label: 'Split', via: 'direct', shortcutText: 'S' },
+    { kind: 'context-menu', where: 'Timeline text item menu', label: 'Split at the playhead', via: 'direct' }
+  ],
+  'timeline.bladeAll': [{ kind: 'toolbar', where: 'Timeline edit toolbar', label: 'Blade all', via: 'direct', shortcutText: 'Ctrl+Shift+K' }],
+  'timeline.bladeTool': [
+    { kind: 'toolbar', where: 'Edit tools strip (Advanced, preview header)', label: 'Blade', via: 'registry' },
+    { kind: 'toolbar', where: 'Timeline edit toolbar', label: 'Blade', via: 'direct', shortcutText: 'C' }
+  ],
+  'timeline.duplicate': [{ kind: 'toolbar', where: 'Timeline edit toolbar', label: 'Duplicate', via: 'direct', shortcutText: 'Ctrl+D' }],
+  'timeline.delete': [
+    { kind: 'toolbar', where: 'Edit tools strip (Advanced, preview header)', label: 'Remove', via: 'registry' },
+    { kind: 'toolbar', where: 'Timeline edit toolbar', label: 'Remove', via: 'direct', shortcutText: 'Delete' }
+  ],
+  'timeline.rippleDelete': [
+    { kind: 'toolbar', where: 'Edit tools strip (Advanced, preview header)', label: 'Ripple', via: 'registry' },
+    { kind: 'context-menu', where: 'Timeline clip menu', label: 'Ripple delete', via: 'direct', shortcutText: 'Shift+Delete' }
+  ],
+  'view.focusMode': [{ kind: 'toolbar', where: 'Edit tools strip (Advanced, preview header)', label: 'Focus', via: 'registry' }],
+  'timeline.copyAttributes': [{ kind: 'context-menu', where: 'Timeline clip menu', label: 'Copy Attributes', via: 'direct', shortcutText: 'Ctrl+Alt+C' }],
+  'timeline.pasteAttributes': [{ kind: 'context-menu', where: 'Timeline clip menu', label: 'Paste Attributes…', via: 'direct', shortcutText: 'Ctrl+Alt+V' }],
+  // Video transport (TransportBar.tsx, drawn by PreviewPlayer and by TimelineView)
+  'preview.playPause': [{ kind: 'transport', where: 'Video transport', label: 'Play/Pause', via: 'direct' }],
+  'playback.stop': [{ kind: 'transport', where: 'Video transport', label: 'Stop', via: 'direct' }],
+  'preview.stepBack': [{ kind: 'transport', where: 'Video transport', label: 'Previous frame', via: 'direct' }],
+  'preview.stepForward': [{ kind: 'transport', where: 'Video transport', label: 'Next frame', via: 'direct' }],
+  'playback.reverse': [{ kind: 'transport', where: 'Video transport', label: 'Reverse', via: 'direct' }],
+  'playback.slower': [{ kind: 'transport', where: 'Video transport', label: 'Slower', via: 'direct' }],
+  'playback.faster': [{ kind: 'transport', where: 'Video transport', label: 'Faster', via: 'direct' }],
+  'playback.normal': [{ kind: 'transport', where: 'Video transport', label: '<n>× speed, click for normal', via: 'direct' }],
+  // Undo / Redo: on the Quick/page bar only; the Advanced studio bar has none.
+  'edit.undo': [{ kind: 'studio-bar', where: 'Quick / page bar', label: 'Undo', via: 'direct' }],
+  'edit.redo': [{ kind: 'studio-bar', where: 'Quick / page bar', label: 'Redo', via: 'direct' }],
+  // Project media panel (MediaLibrary.tsx)
+  'media.fromLibrary': [{ kind: 'panel', where: 'Project media panel', label: 'From Library…', via: 'direct' }],
+  // Music transport and mixer tools (music/TransportBar.tsx, MetronomePanel, TunerPanel, Mixer)
+  'music.playStop': [
+    { kind: 'transport', where: 'Music transport', label: 'Play', via: 'direct' },
+    { kind: 'transport', where: 'Music transport', label: 'Stop', via: 'direct' }
+  ],
+  'music.loopToggle': [{ kind: 'transport', where: 'Music transport', label: 'Loop on/off', via: 'direct' }],
+  'music.metronomeToggle': [{ kind: 'panel', where: 'Mixer › Tools › Metronome', label: 'Click while playing', via: 'direct' }],
+  'music.tunerToggle': [{ kind: 'panel', where: 'Mixer › Tools › Tuner', label: 'Turn tuner on/off', via: 'direct' }],
+  'music.panLaw': [{ kind: 'panel', where: 'Mixer master strip ⋯ options', label: 'Pan law', via: 'direct' }],
+  'music.showKeyboard': [{ kind: 'panel', where: 'Lower panel tabs', label: 'Keyboard', via: 'direct' }],
+  // Player page (MediaPlayer.tsx): every button runs the same `actions.*` function as the registry command, not runCommand.
+  'player.playPause': [{ kind: 'transport', where: 'Player controls', label: 'Play/Pause', via: 'direct' }],
+  'player.stop': [{ kind: 'transport', where: 'Player controls', label: 'Stop', via: 'direct' }],
+  'player.previous': [{ kind: 'transport', where: 'Player controls', label: 'Previous item', via: 'direct' }],
+  'player.next': [{ kind: 'transport', where: 'Player controls', label: 'Next item', via: 'direct' }],
+  'player.stepBack': [{ kind: 'transport', where: 'Player controls', label: 'Previous frame', via: 'direct' }],
+  'player.stepForward': [{ kind: 'transport', where: 'Player controls', label: 'Next frame', via: 'direct' }],
+  'player.seekBack': [{ kind: 'transport', where: 'Player seek slider', label: 'Seek', via: 'direct' }],
+  'player.seekForward': [{ kind: 'transport', where: 'Player seek slider', label: 'Seek', via: 'direct' }],
+  'player.volumeUp': [{ kind: 'transport', where: 'Player volume slider', label: 'Volume', via: 'direct' }],
+  'player.volumeDown': [{ kind: 'transport', where: 'Player volume slider', label: 'Volume', via: 'direct' }],
+  'player.queue': [{ kind: 'transport', where: 'Player controls', label: 'Queue', via: 'direct' }],
+  'player.markIn': [{ kind: 'transport', where: 'Player controls', label: '[ In', via: 'direct' }],
+  'player.markOut': [{ kind: 'transport', where: 'Player controls', label: 'Out ]', via: 'direct' }],
+  'player.clearMarks': [{ kind: 'transport', where: 'Player controls', label: 'Clear', via: 'direct' }],
+  'player.abRepeat': [{ kind: 'transport', where: 'Player controls', label: 'A-B', via: 'direct' }],
+  'player.mute': [{ kind: 'transport', where: 'Player controls', label: 'Mute', via: 'direct' }],
+  'player.normalize': [{ kind: 'transport', where: 'Player controls', label: 'Norm', via: 'direct' }],
+  'player.loop': [{ kind: 'transport', where: 'Player controls', label: 'Loop', via: 'direct' }],
+  'player.fit': [{ kind: 'transport', where: 'Player controls', label: 'Fit or fill', via: 'direct' }],
+  'player.zoomIn': [{ kind: 'transport', where: 'Player controls', label: 'Zoom in', via: 'direct' }],
+  'player.zoomOut': [{ kind: 'transport', where: 'Player controls', label: 'Zoom out', via: 'direct' }],
+  'player.fullscreen': [{ kind: 'transport', where: 'Player controls', label: 'Fullscreen', via: 'direct' }],
+  'player.shuffle': [{ kind: 'transport', where: 'Player controls', label: 'Shuffle', via: 'direct' }],
+  'player.repeatAll': [{ kind: 'transport', where: 'Player controls', label: 'Repeat all', via: 'direct' }],
+  'player.info': [
+    { kind: 'panel', where: 'Player header', label: 'ⓘ Info', via: 'direct' },
+    { kind: 'panel', where: 'Player queue card', label: 'ⓘ Info', via: 'direct' }
+  ],
+  'player.detach': [{ kind: 'panel', where: 'Player header', label: '⧉ Detach', via: 'direct' }],
+  'player.close': [{ kind: 'panel', where: 'Player header', label: '✕ Close player', via: 'direct' }],
+  // Browser page (BrowserView.tsx): toolbar buttons and the ⋯ menu repeat several actions.
+  'browser.home': [{ kind: 'toolbar', where: 'Browser toolbar', label: 'Home', via: 'direct' }],
+  'browser.media': [{ kind: 'toolbar', where: 'Browser toolbar', label: 'Media', via: 'direct' }],
+  'browser.bookmarks': [{ kind: 'toolbar', where: 'Browser toolbar', label: 'Bookmarks', via: 'direct' }],
+  'browser.history': [
+    { kind: 'toolbar', where: 'Browser toolbar', label: 'History', via: 'direct' },
+    { kind: 'toolbar', where: 'Browser ⋯ menu', label: 'History', via: 'direct' }
+  ],
+  'browser.privateToggle': [
+    { kind: 'toolbar', where: 'Browser toolbar', label: 'Private Browsing', via: 'direct' },
+    { kind: 'toolbar', where: 'Browser ⋯ menu', label: 'Turn on/off Private Browsing', via: 'direct' }
+  ],
+  'browser.lock': [{ kind: 'toolbar', where: 'Browser toolbar', label: 'Lock Browser', via: 'direct' }],
+  'browser.settings': [{ kind: 'toolbar', where: 'Browser ⋯ menu', label: 'Browser settings…', via: 'direct' }],
+  'browser.bookmarksBar': [{ kind: 'toolbar', where: 'Browser ⋯ menu', label: 'Show/Hide bookmarks bar', via: 'direct' }],
+  'file.newBrowserWindow': [{ kind: 'toolbar', where: 'Browser ⋯ menu', label: 'New Browser window', via: 'direct', shortcutText: 'Ctrl+N' }],
+  'browser.newPrivateWindow': [{ kind: 'toolbar', where: 'Browser ⋯ menu', label: 'New private window', via: 'direct' }],
+  // Home (HubView create cards and tiles call runCommand)
+  'file.new': [{ kind: 'page-button', where: 'Home create card', label: 'Video', via: 'registry' }],
+  'file.newMusic': [{ kind: 'page-button', where: 'Home create card', label: 'Music', via: 'registry' }],
+  'file.open': [{ kind: 'page-button', where: 'Home', label: 'Open project…', via: 'registry' }],
+  'help.about': [{ kind: 'page-button', where: 'Home sidebar', label: 'About this version', via: 'registry' }]
+}
+
+export interface CommandOrg {
+  owner: Owner
+  /** Tier per context; `default` applies wherever the command is available and no context entry exists. */
+  tiers: Partial<Record<OrgContext | 'default', Tier>>
+  surfaces: readonly Surface[]
+}
+
+export function ownerOf(id: string): Owner {
+  for (const [key, owner] of OWNER_RULES) if (key === id || (key.endsWith('.') && id.startsWith(key))) return owner
+  return 'shared'
+}
+
+export function tierIn(org: CommandOrg, ctx: OrgContext): Tier {
+  return org.tiers[ctx] ?? org.tiers.default ?? TIER_DEFAULT[org.owner]
+}
+
+export function commandOrganisation(id: string): CommandOrg {
+  const owner = ownerOf(id)
+  const spec = TIERS[id]
+  const tiers = spec === undefined ? { default: TIER_DEFAULT[owner] } : typeof spec === 'string' ? { default: spec } : spec
+  return { owner, tiers, surfaces: SURFACES[id] ?? [] }
+}
+
+/** Entries that name no registered command (a typo would silently drop data). */
+export function organisationProblems(): string[] {
+  const ids = new Set(COMMANDS.map((c) => c.id))
+  const out: string[] = []
+  for (const id of Object.keys(TIERS)) if (!ids.has(id)) out.push(`TIERS names unknown command ${id}`)
+  for (const id of Object.keys(SURFACES)) if (!ids.has(id)) out.push(`SURFACES names unknown command ${id}`)
+  return out
+}

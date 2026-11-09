@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs'
 import { COMMANDS, commandById, type CommandContext } from '../src/shared/commands'
 import { searchCommands } from '../src/shared/commandSearch'
 import { MENU_MODEL, type MenuNode } from '../src/shared/menuModel'
+import { commandOrganisation, organisationProblems, ownerOf, tierIn } from '../src/shared/commandOrganisation'
 
 interface Row {
   id: string
@@ -74,6 +75,25 @@ test('inventory: every entry is reachable from Ctrl K by its label', () => {
   }
   assert.ok(inv.commands.some((r) => r.id === 'search.open' && r.shortcut), 'Ctrl K keeps its shortcut')
   assert.deepEqual(unreachable, [])
+})
+
+test('organisation map: the tier/surface table names only registered commands', () => {
+  assert.deepEqual(organisationProblems(), [])
+})
+
+test('organisation map: every command has an owner, and a tier wherever it is available', () => {
+  const rows = (inv as unknown as { commands: (Row & { owner?: string; tiers?: Record<string, string>; availableIn?: string[] })[] }).commands
+  for (const row of rows) {
+    assert.equal(row.owner, ownerOf(row.id), `fixture owner stale: ${row.id} (run npm run ui:inventory)`)
+    assert.ok(row.availableIn && row.tiers, `fixture lacks organisation columns: ${row.id}`)
+    for (const ctx of row.availableIn) assert.ok(['primary', 'secondary', 'advanced', 'rare'].includes(row.tiers[ctx]), `${row.id} has no tier in ${ctx}`)
+  }
+  // Spot checks of the table itself.
+  assert.equal(commandOrganisation('timeline.split').owner, 'video')
+  assert.equal(commandOrganisation('music.playStop').owner, 'music')
+  assert.equal(tierIn(commandOrganisation('file.new'), 'home'), 'primary')
+  assert.equal(tierIn(commandOrganisation('file.new'), 'video'), 'secondary')
+  assert.equal(tierIn(commandOrganisation('storage.open'), 'video'), 'rare')
 })
 
 test('inventory: no registered command is missing from the fixture', () => {
