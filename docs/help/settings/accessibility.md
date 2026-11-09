@@ -27,6 +27,9 @@ Turn on **Colour-blind-safe track colours** to colour tracks from the Okabe-Ito 
 - **Tab** and **Shift+Tab** move through every control; the focused control has a visible outline.
 - In a dialog, Tab stays inside the dialog, **Esc** closes it (except confirmations that need a choice), and focus returns to the button that opened it.
 - Icon-only buttons have a name that screen readers read out, and errors on the unlock screen are announced.
+- Unlocking a PIN profile: a row of dots fills as you type each digit. Type digits on the keyboard or click the keypad; **Backspace** (or ⌫) removes the last digit, **Enter** (or ✓) unlocks. Screen readers hear how many digits are entered ("2 of 4 to 8 digits entered"). A wrong PIN shakes the card, clears the dots and counts as one failed attempt. The PIN is never submitted until you press Enter or ✓.
+
+![Unlock card for a PIN profile with two of four dots filled and the keypad](images/unlock-pin-keypad.png)
 
 ## Empty screens
 

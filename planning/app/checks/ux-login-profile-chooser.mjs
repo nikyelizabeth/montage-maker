@@ -145,7 +145,50 @@ try {
   await ev(`document.documentElement.dataset.contrast = ''; return 1`)
   const pad = await ev(`const keys = [...document.querySelectorAll('.keypad button')]; const f = document.getElementById('login-secret'); const click = (k) => document.querySelector('.keypad [data-key="' + k + '"]').click(); const tick = () => new Promise((r) => setTimeout(r, 120)); click('7'); click('3'); await tick(); const a = f.value; click('delete'); await tick(); return { n: keys.length, min: Math.min(...keys.map((b) => Math.min(b.getBoundingClientRect().width, b.getBoundingClientRect().height))), a, b: f.value }`)
   log('PIN keypad: 12 keys >= 44 px, digits fill the field, delete removes one', pad.n === 12 && pad.min >= 44 && pad.a === '73' && pad.b === '7', pad)
-  await ev(`document.getElementById('login-secret').dispatchEvent(new Event('input', { bubbles: true })); return 1`)
+  // UX-pin-pad-classic-look: dots fill per digit, opaque keys, no separate Unlock button, no auto-submit (length unknown).
+  const dotsJs = `return { dots: document.querySelectorAll('.pin-dots span').length, filled: document.querySelectorAll('.pin-dots span.filled').length, live: document.getElementById('login-pin-progress')?.textContent, unlockBtn: !!document.querySelector('.login-unlock'), inputHidden: document.getElementById('login-secret').getBoundingClientRect().width <= 1, keyBg: getComputedStyle(document.querySelector('.keypad [data-key="5"]')).backgroundColor, err: document.querySelector('.lock-error')?.textContent }`
+  const d1 = await ev(dotsJs)
+  log('PIN dots: 4 dots, 1 filled after 7-3-delete, live text, input hidden, no Unlock button', d1.dots === 4 && d1.filled === 1 && d1.live === '1 of 4 to 8 digits entered' && d1.inputHidden && !d1.unlockBtn, d1)
+  log('PIN keys are opaque (alpha 1)', !/rgba\([^)]*,\s*0(\.\d+)?\)/.test(d1.keyBg) && !/transparent/.test(d1.keyBg), d1.keyBg)
+  const clear = `const f = document.getElementById('login-secret'); for (let i = 0; i < 8; i++) document.querySelector('.keypad [data-key="delete"]').click(); await new Promise((r) => setTimeout(r, 150)); return f.value`
+  const typeTwo = `document.querySelector('.keypad [data-key="4"]').click(); document.querySelector('.keypad [data-key="2"]').click(); await new Promise((r) => setTimeout(r, 150)); return document.querySelectorAll('.pin-dots span.filled').length`
+  const typeFourNoAuto = `for (const k of ['1','1','1','1']) document.querySelector('.keypad [data-key="' + k + '"]').click(); await new Promise((r) => setTimeout(r, 900)); const s = await window.api.security.getState?.(); return { filled: document.querySelectorAll('.pin-dots span.filled').length, locked: s ? s.locked : null, err: document.querySelector('.lock-error')?.textContent }`
+  await ev(clear)
+  const noAuto = await ev(typeFourNoAuto)
+  log('no auto-submit at 4 digits (PIN length is not exposed): dots stay filled, no error', noAuto.filled === 4 && !noAuto.err, noAuto)
+  await ev(clear)
+  for (const [w, h2] of [[1440, 900], [1366, 768]]) {
+    await sized(w, h2, async (send) => {
+      await send('Page.enable'); await send('Emulation.setFocusEmulationEnabled', { enabled: true })
+      const themes = [['dark', '', 'mirage'], ['light', '', 'light'], ['dark', 'high', 'hc']]
+      for (const [state, prep] of [['empty', clear], ['two', typeTwo]]) {
+        await evIn(send, prep)
+        for (const [theme, contrast, name] of themes) {
+          await evIn(send, `document.documentElement.dataset.theme = '${theme}'; document.documentElement.dataset.contrast = '${contrast}'; return 1`)
+          await wait(400)
+          const f = path.join(dir, `login-pin-${state}-${name}-${w}x${h2}.png`)
+          const s = await send('Page.captureScreenshot', { format: 'png', fromSurface: true })
+          fs.writeFileSync(f, Buffer.from(s.result.data, 'base64'))
+          log('shot ' + path.basename(f), fs.existsSync(f))
+        }
+      }
+      // One wrong PIN per size (one failed attempt each): the shake frame in mirage, then the cleared error state in light/hc.
+      await evIn(send, `document.documentElement.dataset.theme = 'dark'; document.documentElement.dataset.contrast = ''; for (const k of ['9','9','9','9']) document.querySelector('.keypad [data-key="' + k + '"]').click(); await new Promise((r) => setTimeout(r, 50)); document.querySelector('.keypad [data-key="enter"]').click(); for (let i = 0; i < 40 && !document.querySelector('.primary-unlock.shake'); i++) await new Promise((r) => setTimeout(r, 10)); return 1`)
+      const s0 = await send('Page.captureScreenshot', { format: 'png', fromSurface: true })
+      fs.writeFileSync(path.join(dir, `login-pin-error-mirage-${w}x${h2}.png`), Buffer.from(s0.result.data, 'base64'))
+      const er = await evIn(send, dotsJs)
+      log(`wrong PIN at ${w}x${h2}: entry cleared, error shown`, er.filled === 0 && /Wrong PIN|attempt|Try again/i.test(er.err ?? ''), er)
+      for (const [theme, contrast, name] of themes.slice(1)) {
+        await evIn(send, `document.documentElement.dataset.theme = '${theme}'; document.documentElement.dataset.contrast = '${contrast}'; return 1`)
+        await wait(400)
+        const s = await send('Page.captureScreenshot', { format: 'png', fromSurface: true })
+        fs.writeFileSync(path.join(dir, `login-pin-error-${name}-${w}x${h2}.png`), Buffer.from(s.result.data, 'base64'))
+      }
+      log(`shot login-pin-error-{mirage,light,hc}-${w}x${h2}.png`, true)
+      await evIn(send, `document.documentElement.dataset.theme = 'dark'; document.documentElement.dataset.contrast = ''; return 1`)
+    })
+  }
+  await ev(clear)
   for (const [prefix, w, h2] of [['login-centering', 1440, 2000], ['login-keypad', 1440, 900], ['login-keypad', 1366, 768]]) {
     await sized(w, h2, async (send) => {
       await send('Page.enable'); await send('Emulation.setFocusEmulationEnabled', { enabled: true })

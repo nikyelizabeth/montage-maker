@@ -124,12 +124,13 @@ test('NamePrompt: name box focused, invalid state announced, axe clean', async (
   unmount()
 })
 
-test('Unlock (PIN field and password): controls reachable by Tab, labelled, errors announced, axe clean', async () => {
+test('Unlock (PIN dots and password): controls reachable by Tab, labelled, errors announced, axe clean', async () => {
   mount(h(LockScreen, { state: lockState('pin'), name: 'Sam', onHome: () => {} }))
   const pin = doc.querySelector('input[aria-label="PIN"]') as HTMLElement | null
-  assert.ok(pin && doc.querySelector('button.login-unlock'), 'PIN box and Unlock button')
+  assert.ok(pin && pin.classList.contains('sr-only'), 'the PIN input is visually hidden (dots show the entry)')
+  assert.equal(doc.querySelector('button.login-unlock'), null, 'PIN profiles: no separate Unlock button, the keypad tick submits')
   assert.equal(active(), pin, 'the PIN box has focus')
-  assert.ok(tabbables().length >= 2)
+  assert.ok(tabbables().length >= 13, 'PIN input + 12 keys')
   assert.deepEqual(await serious(), [])
   unmount()
   mount(h(LockScreen, { state: lockState('password'), name: 'Sam', onHome: () => {} }))
@@ -156,10 +157,50 @@ test('Unlock keypad: PIN profiles only; digits fill the PIN field, delete remove
   assert.equal(field.value, '1234')
   await act(async () => key('enter').click())
   assert.deepEqual(calls, [['primary', '1234']], 'enter goes through security.unlock("primary", pin)')
+  assert.equal(field.value, '', 'a wrong PIN clears the entry')
+  assert.ok(doc.querySelector('.primary-unlock.shake'), 'a wrong PIN shakes the card')
+  assert.match(doc.querySelector('.lock-error')?.textContent ?? '', /Wrong PIN/)
   assert.deepEqual(await serious(), [])
   unmount()
   mount(h(LockScreen, { state: lockState('password'), name: 'Sam', onHome: () => {} }))
   assert.equal(doc.querySelector('.keypad'), null, 'no keypad for password profiles')
+  unmount()
+})
+
+test('PIN dots: each digit fills a dot, delete empties it, live text counts, typing works, no auto-submit without a known length', async () => {
+  const calls: unknown[][] = []
+  const api = (dom.window as unknown as { api: Record<string, unknown> }).api
+  api.security = { unlock: async (...a: unknown[]) => (calls.push(a), { ok: false, error: 'Wrong PIN.' }) }
+  mount(h(LockScreen, { state: lockState('pin'), name: 'Sam', onHome: () => {} }))
+  const key = (k: string): HTMLButtonElement => doc.querySelector(`.keypad button[data-key="${k}"]`) as HTMLButtonElement
+  const dots = (): number => doc.querySelectorAll('.pin-dots span').length
+  const filled = (): number => doc.querySelectorAll('.pin-dots span.filled').length
+  const live = (): string => doc.getElementById('login-pin-progress')?.textContent ?? ''
+  assert.equal(dots(), 4, 'four empty dots before typing')
+  assert.equal(filled(), 0)
+  assert.equal(doc.getElementById('login-pin-progress')?.getAttribute('aria-live'), 'polite')
+  assert.equal(doc.querySelector('input[aria-label="PIN"]')?.getAttribute('aria-describedby'), 'login-pin-progress')
+  act(() => key('7').click())
+  act(() => key('3').click())
+  assert.equal(filled(), 2, 'two digits fill two dots')
+  assert.equal(live(), '2 of 4 to 8 digits entered')
+  act(() => key('delete').click())
+  assert.equal(filled(), 1, 'delete empties one dot')
+  // Physical keyboard: digits typed into the focused (hidden) input; letters are dropped.
+  const field = doc.querySelector('input[aria-label="PIN"]') as HTMLInputElement
+  const setter = Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, 'value')!.set!
+  act(() => {
+    setter.call(field, '7a1234')
+    field.dispatchEvent(new dom.window.Event('input', { bubbles: true }))
+  })
+  assert.equal(field.value, '71234')
+  assert.equal(filled(), 5, 'a fifth digit adds a fifth dot')
+  assert.equal(dots(), 5)
+  await act(async () => {})
+  assert.deepEqual(calls, [], 'no automatic submit: the PIN length is not known to the screen')
+  // Enter (form submit) unlocks through the same single call.
+  await act(async () => field.form!.dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true })))
+  assert.deepEqual(calls, [['primary', '71234']])
   unmount()
 })
 

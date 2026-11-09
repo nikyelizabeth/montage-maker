@@ -2157,7 +2157,8 @@ button.login-profile {
   .login-form input,
   .login-unlock { padding: 9px 12px; }
   .keypad { gap: 6px; }
-  .keypad button { min-height: 40px; }
+  .keypad button { min-height: 44px; }
+  .lock-box.login-card .login-form.pin-entry .pin-dots { margin: 2px 0 6px; }
 }
 .display-name-field .hint.error {
   color: var(--danger);
@@ -2219,6 +2220,28 @@ button.link:hover {
 .pin-dots span.filled {
   background: var(--accent-2);
 }
+/* PIN entry (classic look, owner 2026-11-08): label, dots that fill per digit, opaque keypad; the real input is .sr-only. */
+.login-form.pin-entry,
+.lock-box.login-card .login-form.pin-entry {
+  align-items: center;
+  gap: 2px;
+}
+.login-form.pin-entry .pin-dots {
+  justify-content: center;
+  margin: 6px 0 10px;
+  padding: 6px 10px;
+  border-radius: var(--radius-lg);
+  cursor: text;
+}
+.login-form.pin-entry input.sr-only {
+  padding: 0;
+  border: 0;
+  margin: -1px;
+}
+.pin-entry:focus-within .pin-dots {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
 .keypad {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -2231,6 +2254,17 @@ button.link:hover {
   min-height: 48px;
   font-size: var(--font-lg); /* design-check-allow: intentional non-token size (icon/badge/hero text) */
   border-radius: var(--radius-lg);
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  color: var(--text);
+}
+.keypad button:hover:not(:disabled) {
+  border-color: var(--accent-2);
+}
+.keypad button:active:not(:disabled) {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-fg);
 }
 .keypad button.keypad-enter {
   background: linear-gradient(90deg, var(--brand-a), var(--brand-b));
