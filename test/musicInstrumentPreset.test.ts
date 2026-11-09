@@ -30,12 +30,15 @@ test('midi, instrument and drum tracks may carry an instrument; audio, folder, b
   }
 })
 
-test('an instrument track can be muted or soloed (Freeze track) but its other mixer fields stay refused', () => {
+// DAW-D18b: instrument strips also take fader, pan and lock (test/instrumentStrip.test.ts); audio-side fields stay refused.
+test('an instrument track can be muted or soloed (Freeze track) but its audio-side mixer fields stay refused', () => {
   const s = section(midi()) as never
   const muted = applyMusicCommand(s, { op: 'setTrack', id: 't1', mute: true })
   assert.equal(muted.ok, true)
   assert.equal((muted as { section: { tracks: { mute: boolean }[] } }).section.tracks[0].mute, true)
-  assert.equal(applyMusicCommand(s, { op: 'setTrack', id: 't1', gainDb: -3 }).ok, false, 'gain refused')
+  assert.equal(applyMusicCommand(s, { op: 'setTrack', id: 't1', gainDb: -3 }).ok, true, 'fader allowed (DAW-D18b)')
+  assert.equal(applyMusicCommand(s, { op: 'setTrack', id: 't1', inputTrimDb: -3 }).ok, false, 'trim refused')
+  assert.equal(applyMusicCommand(s, { op: 'setTrack', id: 't1', invert: true }).ok, false, 'polarity refused')
 })
 
 test('a malformed instrument is refused with a specific reason and the raw section is not changed', () => {

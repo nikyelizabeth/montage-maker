@@ -162,7 +162,7 @@
     "stemPeaks": [
      -12,
      -6,
-     -44.3
+     -46
     ]
    }
   },
@@ -172,8 +172,52 @@
    "detail": [
     -12,
     -6,
-    -44.3
+    -46
    ]
+  },
+  {
+   "name": "MIDI track has a fader strip (fader, dB, pan entry, M/S, lock; no arm, no trim)",
+   "pass": true
+  },
+  {
+   "name": "MIDI strip edit stored: volume -6 dB, pan +0.2 (R20)",
+   "pass": true,
+   "detail": {
+    "name": "MIDI notes",
+    "type": "midi",
+    "gainDb": -6,
+    "pan": 0.2
+   }
+  },
+  {
+   "name": "MIDI stem drops 6 dB at -6 dB (L+R power peak, +-0.2)",
+   "pass": true,
+   "detail": {
+    "first": "Mix - 03 MIDI notes.wav",
+    "before": [
+     -46,
+     -46
+    ],
+    "after": [
+     -53.5,
+     -50.8
+    ],
+    "drop": -5.94
+   }
+  },
+  {
+   "name": "R20 puts more of the MIDI stem on the right (pan law split)",
+   "pass": true,
+   "detail": {
+    "before": [
+     -46,
+     -46
+    ],
+    "after": [
+     -53.5,
+     -50.8
+    ]
+   }
   },
   {
    "name": "Mix as WAV: right format, stereo, 2 s or longer, not silent",
@@ -198,11 +242,11 @@
    "name": "project saved",
    "pass": true,
    "detail": {
-    "projectFile": "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-d18-Pl0THh\\D18 song.montage.json"
+    "projectFile": "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-d18-aEVOa6\\D18 song.montage.json"
    }
   },
   {
-   "name": "saved song holds 2 recorded audio sources, the edited MIDI clip and the mixer values",
+   "name": "saved song holds 2 recorded audio sources, the edited MIDI clip and the mixer values (audio and MIDI strips)",
    "pass": true,
    "detail": {
     "sources": 2,
@@ -212,15 +256,19 @@
      68,
      60
     ],
-    "gain": -6
+    "gain": -6,
+    "midiStrip": [
+     -6,
+     0.2
+    ]
    }
   },
   {
    "name": "saved file holds the same music section as the editor",
    "pass": true,
    "detail": {
-    "editor": "c48c9ce05d778342",
-    "disk": "c48c9ce05d778342"
+    "editor": "f45e87446f64ac0b",
+    "disk": "f45e87446f64ac0b"
    }
   },
   {
@@ -236,8 +284,8 @@
    "name": "reopen 1: reopened music section is identical (canonical hash)",
    "pass": true,
    "detail": {
-    "before": "c48c9ce05d778342",
-    "after": "c48c9ce05d778342",
+    "before": "f45e87446f64ac0b",
+    "after": "f45e87446f64ac0b",
     "tracks": 5,
     "midi": 2,
     "sources": 2
@@ -305,8 +353,8 @@
    "name": "reopen 2: reopened music section is identical (canonical hash)",
    "pass": true,
    "detail": {
-    "before": "c48c9ce05d778342",
-    "after": "c48c9ce05d778342",
+    "before": "f45e87446f64ac0b",
+    "after": "f45e87446f64ac0b",
     "tracks": 5,
     "midi": 2,
     "sources": 2
@@ -340,19 +388,19 @@
      "seconds": 8.04,
      "stereo": true
     },
-    "peak": -1.2
+    "peak": -1.3
    }
   },
   {
    "name": "scan control: the unprotected takes do hold the plaintext marker",
    "pass": true,
    "detail": {
-    "scanned": 120,
+    "scanned": 124,
     "hits": [
      "t0.mmrec",
      "t1.mmrec",
-     "74ed40e3b7c1396f7c2b8a0ab3b85783-t1-1.wav",
-     "74ed40e3b7c1396f7c2b8a0ab3b85783-t2-1.wav"
+     "01a0e82a5afb506892378107fb8d0247-t1-1.wav",
+     "01a0e82a5afb506892378107fb8d0247-t2-1.wav"
     ]
    }
   }
@@ -363,15 +411,27 @@
   "audioRecorded": 17.8,
   "pianoEdit": 21,
   "mixed": 24.8,
-  "exportedWav": 35.1,
-  "saved": 37.8,
-  "reopen1Flac": 52.2,
-  "reopen2Mp3": 66
+  "midiStem": {
+   "before": [
+    -46,
+    -46
+   ],
+   "after": [
+    -53.5,
+    -50.8
+   ],
+   "drop": -5.94
+  },
+  "midiStrip": 41.1,
+  "exportedWav": 44.7,
+  "saved": 47.4,
+  "reopen1Flac": 61.9,
+  "reopen2Mp3": 75.8
  },
- "scratch": "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-d18-Pl0THh",
+ "scratch": "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-d18-aEVOa6",
  "before": {
-  "hash": "c48c9ce05d778342",
-  "disk": "c48c9ce05d778342",
+  "hash": "f45e87446f64ac0b",
+  "disk": "f45e87446f64ac0b",
   "tracks": 5,
   "midi": 2,
   "sources": 2,

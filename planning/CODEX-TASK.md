@@ -1,13 +1,14 @@
 ﻿## STATE (updated 2026-11-09T00:00 by claude-opus)
-Last commit: (this commit) 1.6.9 DAW-D18b cp3 real-time null input (cp1 = 8314234c, cp2 = b8841967)
-Done: cp1 (engine already applied graph gain/pan to instruments; model now accepts gainDb/pan/locked on MIDI tracks; live fader/pan-only changes go as setTrack so a playing instrument is not retired; native test -6.000 dB + pan-law split); cp2 (MIDI/instrument/drum tracks use TrackStrip: fader, dB, pan, M/S, lock, style; no arm/trim/routing; journey 44/44 + protected 48/48; help basics.md item 11 + mixer-instrument-strip.png; UIREVIEW queued 3460b1); cp3 (setNullInput on the paced null clock via fillNullInputs + atomic restart flag; audio:debugNull(ch, { realtime: true }); busy soak 8/8: 0 lost/dropped/xruns, 30.32 s in 30.12 s wall, page switch p95 12 ms; native 71/71, recording 17/17)
-Next action: cp4 device/OS matrix "Tested on" table in docs/journeys/J1-musician.md + D18/D18b timings and soak numbers, feature matrix 1.6.9 section; then full npm test + build, report, HANDOFF.
-Failing: none (test/audioEncode.test.ts stem-batch cancel flaked once under parallel load, passes alone; not touched)
+Last commit: (this commit) 1.6.9 DAW-D18b cp4 device/OS matrix + docs (cp1 = 8314234c, cp2 = b8841967, cp3 = 27bf3b82)
+Done: cp1 (engine already applied graph gain/pan to instruments; model now accepts gainDb/pan/locked on MIDI tracks; live fader/pan-only changes go as setTrack so a playing instrument is not retired; native test -6.000 dB + pan-law split); cp2 (MIDI/instrument/drum tracks use TrackStrip: fader, dB, pan, M/S, lock, style; no arm/trim/routing; journey 44/44 + protected 48/48; help basics.md item 11 + mixer-instrument-strip.png; UIREVIEW queued 3460b1); cp3 (setNullInput on the paced null clock via fillNullInputs + atomic restart flag; audio:debugNull(ch, { realtime: true }); busy soak 8/8: 0 lost/dropped/xruns, 30.32 s in 30.12 s wall, page switch p95 12 ms; native 71/71, recording 17/17); cp4 (J1 Tested-on table + D18b timings/soak numbers, feature matrix, HANDOFF, report; full npm test 3077/3076 0 fail 1 skipped, build OK)
+Next action: none (task done; next queued task 3460b1 UIREVIEW-DAW-D18b).
+Failing: none (test/audioEncode.test.ts stem-batch cancel flaked once under parallel load, passes alone and in both full runs; not touched)
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
+Output: 8314234c, b8841967, 27bf3b82, final cp4 commit (see git log "DAW-D18b cp4")
 Model: opus
 Agents: claude-opus
 Id: DAW-D18b

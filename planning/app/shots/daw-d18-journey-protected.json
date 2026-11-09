@@ -170,6 +170,41 @@
    }
   },
   {
+   "name": "MIDI track has a fader strip (fader, dB, pan entry, M/S, lock; no arm, no trim)",
+   "pass": true
+  },
+  {
+   "name": "MIDI strip edit stored: volume -6 dB, pan +0.2 (R20)",
+   "pass": true,
+   "detail": {
+    "name": "MIDI notes",
+    "type": "midi",
+    "gainDb": -6,
+    "pan": 0.2
+   }
+  },
+  {
+   "name": "WAV stems after the MIDI strip edit (protected): 3 encrypted .wav.mmenc files",
+   "pass": true,
+   "detail": {
+    "jobs": [
+     "done",
+     "done",
+     "done"
+    ],
+    "errors": [
+     null,
+     null,
+     null
+    ],
+    "all": [
+     "Mix - 01 Audio 1.wav.mmenc",
+     "Mix - 02 Audio 2.wav.mmenc",
+     "Mix - 03 MIDI notes.wav.mmenc"
+    ]
+   }
+  },
+  {
    "name": "Mix as WAV (protected): only an encrypted .mmenc output, no plaintext file",
    "pass": true,
    "detail": {
@@ -187,11 +222,11 @@
    "name": "project saved",
    "pass": true,
    "detail": {
-    "projectFile": "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-d18-VZ3lH9\\D18 song.montage.json"
+    "projectFile": "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-d18-poeJlL\\D18 song.montage.json"
    }
   },
   {
-   "name": "saved song holds 2 recorded audio sources, the edited MIDI clip and the mixer values",
+   "name": "saved song holds 2 recorded audio sources, the edited MIDI clip and the mixer values (audio and MIDI strips)",
    "pass": true,
    "detail": {
     "sources": 2,
@@ -201,7 +236,11 @@
      68,
      60
     ],
-    "gain": -6
+    "gain": -6,
+    "midiStrip": [
+     -6,
+     0.2
+    ]
    }
   },
   {
@@ -232,8 +271,8 @@
    "name": "reopen 1: reopened music section is identical (canonical hash)",
    "pass": true,
    "detail": {
-    "before": "882f88a73a3bd8ab",
-    "after": "882f88a73a3bd8ab",
+    "before": "430823bf158fb1c5",
+    "after": "430823bf158fb1c5",
     "tracks": 5,
     "midi": 2,
     "sources": 2
@@ -304,8 +343,8 @@
    "name": "reopen 2: reopened music section is identical (canonical hash)",
    "pass": true,
    "detail": {
-    "before": "882f88a73a3bd8ab",
-    "after": "882f88a73a3bd8ab",
+    "before": "430823bf158fb1c5",
+    "after": "430823bf158fb1c5",
     "tracks": 5,
     "midi": 2,
     "sources": 2
@@ -341,25 +380,26 @@
    "name": "no plaintext recorded audio anywhere in the profile or the output folder",
    "pass": true,
    "detail": {
-    "scanned": 130,
+    "scanned": 132,
     "hits": []
    }
   }
  ],
  "timings": {
-  "newProject": 13.2,
-  "midiRecorded": 17.2,
-  "audioRecorded": 19.9,
-  "pianoEdit": 23.1,
-  "mixed": 26.9,
-  "exportedWav": 36.5,
-  "saved": 39.2,
-  "reopen1Flac": 71.7,
-  "reopen2Mp3": 103.2
+  "newProject": 13.1,
+  "midiRecorded": 17.1,
+  "audioRecorded": 19.8,
+  "pianoEdit": 23,
+  "mixed": 26.8,
+  "midiStrip": 42.5,
+  "exportedWav": 46,
+  "saved": 48.7,
+  "reopen1Flac": 81.6,
+  "reopen2Mp3": 113
  },
- "scratch": "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-d18-VZ3lH9",
+ "scratch": "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-d18-poeJlL",
  "before": {
-  "hash": "882f88a73a3bd8ab",
+  "hash": "430823bf158fb1c5",
   "disk": null,
   "tracks": 5,
   "midi": 2,
