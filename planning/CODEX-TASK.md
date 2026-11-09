@@ -1,13 +1,13 @@
 ﻿## STATE (updated 2026-11-09 by claude-opus)
-Last commit: (CP5 commit follows this edit; CP1 = 85b9bba8, CP2 = aec07c2e, CP3 = 5c1bc04d, CP4 = a5c3b3a0)
-Done: CP1 (design option B + senior-engineer approve-with-changes; windows.ts VIEW_PANEL_INVOKE, workspaceWindows resolver; windows.test 16/16); CP2 (Arrangement pop-out body, command, placeholder, help; harness carry5-arrangement-popout 19/19); CP3 (uiSync musicSelection; uiSync tests; carry5-music-selection 10/10, arrangement 20/20, piano 19/19); CP4 (music built-in fix + two-monitor preset, music content counts for restore; tests 27/27; carry5-music-layouts 12/12); CP5 (carry5-music-lock 12/12; workspace.test removed-display case 11/11)
-Next action: CP6 deferred decisions (meters in pop-outs; video panels' intent allowlist) recorded in the report; then CP7 full npm test + build, report, Status done, CODEX-LOG, UI review queue file.
+Last commit: e26316fa (CP5); final CP6+CP7 commit follows this edit
+Done: CP6 (meters stay flat + video allowlist deferred, recorded; follow-up 3454c); CP7 (typecheck clean, full suite 3051/3053 with only the pre-existing qaUi RenderMixDialog failure, build OK, help pages present, report, UI review 3454b1 queued); CP1 (design option B + senior-engineer approve-with-changes; windows.ts VIEW_PANEL_INVOKE, workspaceWindows resolver; windows.test 16/16); CP2 (Arrangement pop-out body, command, placeholder, help; harness carry5-arrangement-popout 19/19); CP3 (uiSync musicSelection; uiSync tests; carry5-music-selection 10/10, arrangement 20/20, piano 19/19); CP4 (music built-in fix + two-monitor preset, music content counts for restore; tests 27/27; carry5-music-layouts 12/12); CP5 (carry5-music-lock 12/12; workspace.test removed-display case 11/11)
+Next action: none — task done; next are 3454b1 (UI review) and 3454c (meters relay + video allowlist).
 Failing: none (pre-existing full-suite failure qaUi RenderMixDialog raw controls)
 Files in progress (uncommitted): none of mine (pre-existing dirty planning/* shots and queue deletions left untouched)
 
 # Task
 
-Status: ready
+Status: done
 Model: opus
 Agents: claude-opus
 Id: DAW-CARRY-5b
@@ -18,7 +18,7 @@ Depends: DAW-CARRY-5
 Owns: src/renderer/src/ViewApp.tsx, src/renderer/src/components/music/*, src/renderer/src/store/{viewUi,uiSync,musicSelection,musicTransport,intents}.ts, src/shared/{workspace,viewIntentPolicy,uiSync,workspacePreset,windowPlacement,panelRegistry,commands,menuModel}.ts, src/main/{workspaceWindows,replicaRelay,windows}.ts, src/preload/index.ts, src/renderer/src/styles.css, test/*.test.ts (related), docs/help/music/*, docs/spec/2026-11-03-ui-command-map.md, planning/app/checks/carry5*.mjs, planning/reports/DAW-CARRY-5b.md
 Must-not-touch: native/, audio callback code, project format/migrations, encryption/keyring, release scripts, stable checkout
 Tests: npm run typecheck; test/viewIntentPolicy.test.ts, test/intents.test.ts, test/uiSync.test.ts, test/windows.test.ts, test/detachedParity.test.ts, test/workspace.test.ts, test/workspacePreset.test.ts, test/musicAvailability.test.ts, test/uiReachability.test.ts; full npm test + build at the last checkpoint; planning/hw.ps1 check for carry5 harness checks
-Output: (commit shas)
+Output: 85b9bba8, aec07c2e, 5c1bc04d, a5c3b3a0, e26316fa, + final report commit
 
 ## Goal
 Finish DAW-CARRY-5 (original text: planning/roadmap/tasks/DAW-CARRY-5-original.md; all of its acceptance stays). DAW-CARRY-5 delivered: per-panel intent allowlist (8369f03d), Music mixer pop-out (dfc495db), Piano roll pop-out (b65e7cab). Remaining: Arrangement pop-out, shared music selection/Inspector across windows, Music Studio/Music Video presets with music pop-outs, layout restore/display evidence, and the deferred items below.

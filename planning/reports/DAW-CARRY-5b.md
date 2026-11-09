@@ -1,6 +1,15 @@
 # DAW-CARRY-5b report
 
 Agent: claude-opus
+Result: done
+
+## Journey status
+- Musician, multi-window: open Arrangement / Music mixer / Piano roll in their own windows from the Window menu or Ctrl K, edit there (clip move/split, notes), the editor's single history undoes it, selection is shared with the editor Inspector, Dock back / Dock all return them, saved layouts and Remember pop-outs bring them back after restart: **works** (harness carry5-arrangement-popout 20/20, carry5-music-selection 10/10, carry5-music-layouts 12/12, carry5-piano-popout 19/19).
+- Lock / decoy with music windows open: **works** (carry5-music-lock 12/12).
+- Level meters in music pop-outs: **stay flat** (documented; follow-up 3454c).
+- No passing journey stage regressed (full suite: only the pre-existing qaUi RenderMixDialog failure).
+
+Commits: 85b9bba8 (CP1), aec07c2e (CP2), 5c1bc04d (CP3), a5c3b3a0 (CP4), e26316fa (CP5), CP6+CP7 in the final commit (report, queue files, STATE).
 
 ## CP1 Arrangement pop-out: waveform peaks design
 
@@ -84,6 +93,26 @@ No product change needed; evidence only.
 - Harness `carry5-music-lock.mjs` (MM_ENABLE_LOCK=1, isolated data) **12/12**: Arrangement, Music mixer and Piano roll pop-outs open; titles "Montage Mirage", headers "<Panel> — Untitled • Unsaved" (no path); PIN + decoy PIN set; lock closes all three; decoy unlock -> decoy session, no window restored (`workspace:state` refused by the decoy gate), `workspace:popOut('arrangement')` refused in the decoy; real PIN -> real session; a music pop-out opens again and the next lock closes it. Shot: carry5-music-locked-1366.png.
 - `test/workspace.test.ts` new case: remembered mixer / piano roll / arrangement windows on a removed second display come back inside the remaining display (clampBounds) at least MIN_SIZE: 11/11.
 - Untested (no hardware): a physical second monitor and a live display change; macOS / Linux.
+
+## CP6 Deferred decisions (settled)
+1. **Level meters in music pop-outs — decision: keep the help text; meters stay flat in pop-outs for 1.6.9.** `audio:meters` is delivered to the editor only (pinned in windows.test "transport and engine state reach the editor and views, never ... rec/meters"). Both ways to light them are cross-window data-flow changes: (a) changing the delivery of `audio:meters` to views widens a pinned security delivery to every view (Browser/monitor windows included); (b) relaying a capped meter frame through `ui:*` puts a ~30 Hz stream on the shared UI broadcast and needs the same per-view "wants" handshake as the video meters (`cmd meters`). The mixer pop-out already says so (InfoTip; help "The level meters move only in the main window"). Follow-up 3454c item 2 designs (b) with a review; no owner decision needed.
+2. **Tightening the video panels' intent allowlist — decision: not in this task; keep D3 behaviour.** Today timeline / properties / library / mixer / jobs pop-outs keep the D3 rule (any valid project patch, refused when stale; music panels and Browser/unknown windows are already restricted by `viewIntentPolicy`). Per-panel path lists (e.g. timeline -> arrangement + media; mixer -> render.audioMix; jobs -> nothing; library -> media/assignment) need an inventory of every patch path each D3 pop-out sends, or they would break working D3 pop-outs (regression rule). Follow-up 3454c item 1: inventory + allowlist + harness for each D3 pop-out.
+3. **Docs (senior review rec 6)**: docs/SECURITY.md and docs/PHASE-D-INTEGRATION.md should list the `VIEW_PANEL_INVOKE` exception (arrangement-only `audio:playback:peaks`). Outside this task's Owns -> follow-up 3454c item 3.
+
+## CP7 Full checks, help, follow-ups
+- `npm run typecheck`: clean (no output from tsc).
+- Full suite (`node --import ./test/ts-hooks.mjs --test ... test/*.test.ts test/*.test.tsx test/ui/*.test.ts`): `tests 3053, pass 3051, fail 1, cancelled 0`. The one failure is pre-existing (from baa62900, recorded in DAW-CARRY-5 and the FIX-UX reports), not in this task's files:
+  `✖ controls: the scan counts raw controls outside ui/ and the committed allowlist is not exceeded` — `src/renderer/src/components/music/RenderMixDialog.tsx: 6 raw controls, allowed 4` (test/ui/qaUi.test.ts:100).
+- `npm run build`: OK (main, preload, renderer built).
+- Help: docs/help/music/view-modes.md "The mixer in its own window" (meters note), "The arrangement in its own window", "Layouts with music windows"; docs/help/music/piano-roll.md "The piano roll in its own window" (shared selection).
+
+## Follow-ups (queued)
+- `planning/queue/3454b1-UIREVIEW-DAW-CARRY-5b.md` — independent UI review of the Arrangement pop-out, Detached placeholder, shared-selection Inspector, lock shots.
+- `planning/queue/3454c-DAW-CARRY-5c-popout-meters-video-allowlist.md` — video pop-out patch inventory + per-panel allowlist; pop-out meter relay design + review (implement only if approved); SECURITY.md / PHASE-D-INTEGRATION.md exception note.
+
+## Deviations
+- Out-of-Owns one-line registrations (App.tsx, store/menuItems.ts, docs/MAP.md, UI inventory files), required by the checkpoints' own acceptance; listed under CP2/CP4.
+- Untested: physical second monitor / live display change, macOS / Linux.
 
 ### CP1 result
 `src/main/windows.ts` `VIEW_PANEL_INVOKE` + `mayInvoke(role, channel, panel)` + `WindowRegistry.setPanelResolver`; `src/main/workspaceWindows.ts` sets `panelOfSender` as the resolver. `npm run typecheck` clean; `test/windows.test.ts` 16/16 (2 new).
