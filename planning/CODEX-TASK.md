@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-09T00:00 by claude-opus)
-Last commit: (this commit) 1.6.9 DAW-D18b cp2 MIDI mixer strip (cp1 = 8314234c)
-Done: cp1 (engine already applied graph gain/pan to instruments; model now accepts gainDb/pan/locked on MIDI tracks; live fader/pan-only changes go as setTrack so a playing instrument is not retired; native test -6.000 dB + pan-law split); cp2 (MIDI/instrument/drum tracks use TrackStrip: fader, dB, pan, M/S, lock, style; no arm/trim/routing; journey 44/44 + protected 48/48; help basics.md item 11 + mixer-instrument-strip.png; UIREVIEW queued 3460b1)
-Next action: cp3 real-time null input: native setNullInput on the paced (non-manual) null clock, audio:debugNull(channels, { realtime: true }), run planning/app/checks/daw-d18-busy-capture.mjs.
+Last commit: (this commit) 1.6.9 DAW-D18b cp3 real-time null input (cp1 = 8314234c, cp2 = b8841967)
+Done: cp1 (engine already applied graph gain/pan to instruments; model now accepts gainDb/pan/locked on MIDI tracks; live fader/pan-only changes go as setTrack so a playing instrument is not retired; native test -6.000 dB + pan-law split); cp2 (MIDI/instrument/drum tracks use TrackStrip: fader, dB, pan, M/S, lock, style; no arm/trim/routing; journey 44/44 + protected 48/48; help basics.md item 11 + mixer-instrument-strip.png; UIREVIEW queued 3460b1); cp3 (setNullInput on the paced null clock via fillNullInputs + atomic restart flag; audio:debugNull(ch, { realtime: true }); busy soak 8/8: 0 lost/dropped/xruns, 30.32 s in 30.12 s wall, page switch p95 12 ms; native 71/71, recording 17/17)
+Next action: cp4 device/OS matrix "Tested on" table in docs/journeys/J1-musician.md + D18/D18b timings and soak numbers, feature matrix 1.6.9 section; then full npm test + build, report, HANDOFF.
 Failing: none (test/audioEncode.test.ts stem-batch cancel flaked once under parallel load, passes alone; not touched)
 Files in progress (uncommitted): none
 

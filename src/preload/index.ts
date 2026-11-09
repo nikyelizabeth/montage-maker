@@ -666,7 +666,7 @@ const api = {
     recPresetSet: (preset: { enabled: boolean; frames: number }): Promise<unknown> => ipcRenderer.invoke('audio:recPreset:set', preset),
     debugUnplug: (plugged: boolean): Promise<unknown> => ipcRenderer.invoke('audio:debugUnplug', plugged),
     /** Test hooks only: manual null clock with a test input of `channels` channels / advance it by `frames`. */
-    debugNull: (channels: number): Promise<unknown> => ipcRenderer.invoke('audio:debugNull', channels),
+    debugNull: (channels: number, opts?: { realtime: boolean }): Promise<unknown> => ipcRenderer.invoke('audio:debugNull', channels, opts),
     debugAdvance: (frames: number): Promise<unknown> => ipcRenderer.invoke('audio:debugAdvance', frames),
     onState: (cb: (s: unknown) => void): (() => void) => listen('audio:state', cb),
     onMeters: (cb: (m: unknown) => void): (() => void) => listen('audio:meters', cb),

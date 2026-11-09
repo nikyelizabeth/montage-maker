@@ -513,13 +513,16 @@ export function registerAudioIpc(handle: Handle): void {
   handle('audio:tone', wrap((c, on) => c.tone(on)))
   // Test hooks only (unpackaged app with isolated data): a manual null clock that carries a deterministic input signal, and a way to
   // move it. Lets the in-app harness record and force-quit without audio hardware. Never reachable in a normal build.
-  handle('audio:debugNull', async (_e: unknown, channels: unknown) => {
+  // DAW-D18b: `{ realtime: true }` opens the paced null clock instead (runs at wall time, same test inputs) for busy-UI capture soaks.
+  handle('audio:debugNull', async (_e: unknown, channels: unknown, opts: unknown) => {
     if (!testHooks()) return { ok: false, error: 'Not available.' }
     const k = musicAudioService()
     if ('error' in k) return { ok: false, error: k.error }
     if (typeof channels !== 'number' || !Number.isInteger(channels) || channels < 0 || channels > 8) return { ok: false, error: 'Bad channel count.' }
+    if (opts !== undefined && (typeof opts !== 'object' || opts === null || Object.keys(opts).some((x) => x !== 'realtime') || typeof (opts as { realtime?: unknown }).realtime !== 'boolean')) return { ok: false, error: 'Bad options.' }
+    const manual = (opts as { realtime?: boolean } | undefined)?.realtime !== true
     if (!(await k.svc.ensureStarted())) return { ok: false, error: 'The audio engine is not available.' }
-    for (const req of [{ type: 'openNullDevice', sampleRate: 48000, bufferFrames: 256, manual: true }, { type: 'setNullInput', channels }] as const) {
+    for (const req of [{ type: 'openNullDevice', sampleRate: 48000, bufferFrames: 256, manual }, { type: 'setNullInput', channels }] as const) {
       const r = await k.svc.request(req)
       if (!r.ok) return { ok: false, error: r.error }
     }

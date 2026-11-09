@@ -1,0 +1,298 @@
+{
+ "results": [
+  {
+   "name": "opens in Music Studio",
+   "pass": true
+  },
+  {
+   "name": "real-time test interface with two armed inputs",
+   "pass": true,
+   "detail": {
+    "d": {
+     "ok": true
+    },
+    "c": true,
+    "a": true,
+    "b": true
+   }
+  },
+  {
+   "name": "recording started",
+   "pass": true
+  },
+  {
+   "name": "no lost or dropped frames during the busy take",
+   "pass": true,
+   "detail": {
+    "lost": [
+     0,
+     0
+    ],
+    "dropped": 0,
+    "xruns": 0
+   }
+  },
+  {
+   "name": "both inputs captured the same frame count",
+   "pass": true,
+   "detail": [
+    1455360,
+    1455360
+   ]
+  },
+  {
+   "name": "capture kept pace with wall time (within 10 %)",
+   "pass": true,
+   "detail": {
+    "seconds": 30.32,
+    "elapsed": 30.12
+   }
+  },
+  {
+   "name": "two clips placed, each at least as long as the status read before Stop",
+   "pass": true,
+   "detail": {
+    "clips": [
+     1475584,
+     1475584
+    ],
+    "beforeStop": 1455360
+   }
+  },
+  {
+   "name": "page switches stayed responsive during capture (p95 under 500 ms)",
+   "pass": true,
+   "detail": {
+    "n": 28,
+    "median": 8,
+    "p95": 12,
+    "max": 12
+   }
+  }
+ ],
+ "metrics": {
+  "seconds": 30,
+  "switches": [
+   11,
+   6,
+   11,
+   9,
+   6,
+   9,
+   9,
+   6,
+   8,
+   8,
+   7,
+   9,
+   12,
+   6,
+   9,
+   8,
+   7,
+   9,
+   8,
+   5,
+   8,
+   8,
+   6,
+   8,
+   8,
+   7,
+   12,
+   9
+  ],
+  "blocks": 56,
+  "samples": [
+   {
+    "t": 2,
+    "frames": [
+     113920,
+     113920
+    ],
+    "lost": [
+     0,
+     0
+    ],
+    "dropped": 0,
+    "xruns": 0
+   },
+   {
+    "t": 4,
+    "frames": [
+     217344,
+     217344
+    ],
+    "lost": [
+     0,
+     0
+    ],
+    "dropped": 0,
+    "xruns": 0
+   },
+   {
+    "t": 6,
+    "frames": [
+     318976,
+     318976
+    ],
+    "lost": [
+     0,
+     0
+    ],
+    "dropped": 0,
+    "xruns": 0
+   },
+   {
+    "t": 9,
+    "frames": [
+     421120,
+     421120
+    ],
+    "lost": [
+     0,
+     0
+    ],
+    "dropped": 0,
+    "xruns": 0
+   },
+   {
+    "t": 11,
+    "frames": [
+     524800,
+     524800
+    ],
+    "lost": [
+     0,
+     0
+    ],
+    "dropped": 0,
+    "xruns": 0
+   },
+   {
+    "t": 13,
+    "frames": [
+     628224,
+     628224
+    ],
+    "lost": [
+     0,
+     0
+    ],
+    "dropped": 0,
+    "xruns": 0
+   },
+   {
+    "t": 15,
+    "frames": [
+     732672,
+     732672
+    ],
+    "lost": [
+     0,
+     0
+    ],
+    "dropped": 0,
+    "xruns": 0
+   },
+   {
+    "t": 17,
+    "frames": [
+     836352,
+     836352
+    ],
+    "lost": [
+     0,
+     0
+    ],
+    "dropped": 0,
+    "xruns": 0
+   },
+   {
+    "t": 19,
+    "frames": [
+     939520,
+     939520
+    ],
+    "lost": [
+     0,
+     0
+    ],
+    "dropped": 0,
+    "xruns": 0
+   },
+   {
+    "t": 22,
+    "frames": [
+     1042432,
+     1042432
+    ],
+    "lost": [
+     0,
+     0
+    ],
+    "dropped": 0,
+    "xruns": 0
+   },
+   {
+    "t": 24,
+    "frames": [
+     1145088,
+     1145088
+    ],
+    "lost": [
+     0,
+     0
+    ],
+    "dropped": 0,
+    "xruns": 0
+   },
+   {
+    "t": 26,
+    "frames": [
+     1247744,
+     1247744
+    ],
+    "lost": [
+     0,
+     0
+    ],
+    "dropped": 0,
+    "xruns": 0
+   },
+   {
+    "t": 28,
+    "frames": [
+     1350400,
+     1350400
+    ],
+    "lost": [
+     0,
+     0
+    ],
+    "dropped": 0,
+    "xruns": 0
+   },
+   {
+    "t": 30,
+    "frames": [
+     1454848,
+     1454848
+    ],
+    "lost": [
+     0,
+     0
+    ],
+    "dropped": 0,
+    "xruns": 0
+   }
+  ],
+  "switchMs": {
+   "n": 28,
+   "median": 8,
+   "p95": 12,
+   "max": 12
+  },
+  "xruns": 0
+ }
+}

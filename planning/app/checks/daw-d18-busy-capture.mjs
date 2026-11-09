@@ -2,9 +2,8 @@
 // while the window is kept busy: Music Studio page switches every second and a 150 ms main-thread block every 500 ms.
 // Pass = no lost or dropped frames, the take length matches what was captured, each placed clip has that length, and the
 // capture kept pace with wall time. Also reports xruns and page-switch latency (a UI performance metric) during the take.
-// STATUS (2026-11-09, DAW-D18): NOT RUNNABLE YET. The service's setNullInput works only on the manual null clock ("no manual null
-// clock is open"), so `debugNull(2, { realtime: true })` needs follow-up 3460b cp2 (native test-only real-time null input + the
-// audio:debugNull `realtime` option). Until then this check fails at its second step by design; do not count it as evidence.
+// DAW-D18b cp3: runnable. setNullInput now also feeds the paced (real-time) null clock and `audio:debugNull(2, { realtime: true })`
+// opens it (test hooks only). Physical audio interfaces are still not covered by this check.
 // Run via: powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/daw-d18-busy-capture.mjs [--seconds=30]
 import { startFresh, wait, shotsDir } from './lib/fresh.mjs'
 import { writeFileSync } from 'node:fs'

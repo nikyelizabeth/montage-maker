@@ -1320,14 +1320,32 @@ public:
 
     int inputCount() const { return device != nullptr ? devIn : (nullOpen ? nullInCh.load() : 0); }
 
-    // Test hook (manual null clock only): the clock now carries a deterministic input signal (mmrec test pattern, exact in float32).
+    // Test hook: the null clock now carries a deterministic input signal (mmrec test pattern, exact in float32). DAW-D18b: also on the
+    // paced (real-time) null clock opened with manual=false, so a capture can run against wall time; never on a device-loss fallback.
+    // The pattern restarts at 0 through `nullInRestart`, consumed by whichever thread drives the clock (no shared write of nullInPos).
     std::string setNullInput (int ch)
     {
-        if (! nullManual || ! nullOpen) return "no manual null clock is open";
+        if (! nullOpen || nullFallback) return "no null clock is open";
         if (rec.isRecording()) return "recording is running";
-        nullInPos = 0;
-        nullInCh.store (ch);
+        nullInCh.store (ch, std::memory_order_release);
+        nullInRestart.store (true, std::memory_order_release);
         return {};
+    }
+
+    // Fills the null clock's test inputs for `n` frames (n <= kNullChunk) on the thread that drives the clock; returns the channel count.
+    int fillNullInputs (const float** ins, int n) noexcept
+    {
+        if (nullInRestart.exchange (false, std::memory_order_acq_rel)) nullInPos = 0;
+        const int ich = nullInCh.load (std::memory_order_acquire);
+        for (int c = 0; c < ich; ++c)
+        {
+            float* b = nullInBuf.data() + (size_t) c * (size_t) kNullChunk;
+            for (int i = 0; i < n; ++i)
+                b[i] = (float) ((int) (((nullInPos + i) * 7 + c * 13) % 2048) - 1024) / 2048.0f; // = nullInputSample() in audioProtocol.ts
+            ins[c] = b;
+        }
+        nullInPos += n;
+        return ich;
     }
 
     // DAW-C11: `w` is the record window; without one the take records everything from the transport position (origin = playhead).
@@ -1588,6 +1606,7 @@ public:
         nullB.assign ((size_t) kNullChunk, 0.0f);
         nullInBuf.assign ((size_t) kNullChunk * mmrec::kMaxTrackChannels, 0.0f);
         nullInCh.store (0);
+        nullInRestart.store (false);
         nullInPos = 0;
         rt->setSampleRate ((double) rate);
         if (! manualClock)
@@ -1606,16 +1625,8 @@ public:
         while (frames > 0)
         {
             const int n = (int) std::min<int64_t> (frames, (int64_t) std::min (nullBuf, kNullChunk));
-            const int ich = nullInCh.load();
             const float* ins[mmrec::kMaxTrackChannels] = {};
-            for (int c = 0; c < ich; ++c)
-            {
-                float* b = nullInBuf.data() + (size_t) c * (size_t) kNullChunk;
-                for (int i = 0; i < n; ++i)
-                    b[i] = (float) ((int) (((nullInPos + i) * 7 + c * 13) % 2048) - 1024) / 2048.0f; // = nullInputSample() in audioProtocol.ts
-                ins[c] = b;
-            }
-            nullInPos += n;
+            const int ich = fillNullInputs (ins, n);
             audioDeviceIOCallbackWithContext (ich > 0 ? ins : nullptr, ich, outs, 2, n, ctx);
             frames -= n;
         }
@@ -2105,7 +2116,10 @@ private:
             if (due > 8 * buf) { done += due - 8 * buf; due = 8 * buf; }
             while (due >= buf && ! nullStop.load())
             {
-                audioDeviceIOCallbackWithContext (nullptr, 0, outs, 2, (int) buf, ctx);
+                // DAW-D18b: test-pattern inputs when setNullInput chose channels (0 = no inputs, as before).
+                const float* ins[mmrec::kMaxTrackChannels] = {};
+                const int ich = fillNullInputs (ins, (int) std::min<int64_t> (buf, kNullChunk));
+                audioDeviceIOCallbackWithContext (ich > 0 ? ins : nullptr, ich, outs, 2, (int) buf, ctx);
                 done += buf;
                 due -= buf;
             }
@@ -2119,7 +2133,8 @@ private:
     int nullRate = 48000, nullBuf = 256;
     std::vector<float> nullA, nullB, nullInBuf;
     std::atomic<int> nullInCh { 0 };
-    int64_t nullInPos = 0;
+    std::atomic<bool> nullInRestart { false };
+    int64_t nullInPos = 0; // written only by the thread that drives the null clock
     int devIn = 0;
     std::thread recWriter;
     std::atomic<bool> recWriterStop { false };
