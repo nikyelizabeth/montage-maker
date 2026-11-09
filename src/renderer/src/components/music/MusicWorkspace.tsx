@@ -212,7 +212,6 @@ export function MusicWorkspace({ music, view }: { music: unknown; view: Workspac
                 }}
               />
               <div className="music-dock" style={{ width: dockW }} data-testid="music-dock">
-                <div className="music-dock-label muted small">docked right · drag to resize</div>
                 <Mixer section={section} docked />
               </div>
             </>

@@ -58,7 +58,43 @@ try {
     await app.ev(`const r = document.documentElement; r.dataset.skin = ${JSON.stringify(t.skin)}; r.dataset.theme = ${JSON.stringify(t.skin === 'light' ? 'light' : 'dark')}; ${t.contrast ? "r.dataset.contrast = 'high'" : 'delete r.dataset.contrast'}; window.dispatchEvent(new Event('mm-appearance')); await new Promise((x) => setTimeout(x, 500)); return true`)
     await app.shot(path.join(shotDir, `music-mix-${t.name}-${size}.png`))
   }
-  const f = await app.ev(`document.querySelector('[data-testid="mixer-filter-buses"]')?.click(); await new Promise((r) => setTimeout(r, 300)); return document.querySelectorAll('[data-testid="mixer-strip"]').length`)
+  // UX-music-docked-mixer-and-meter-strip: rows aligned (same fader top and M/S row in every strip) and Master right after the last strip.
+  const al = await app.ev(`
+    const q = (sel) => [...document.querySelectorAll(sel)]
+    const tops = q('[data-testid="mixer-strip"] .mu-fader-row').map((e) => Math.round(e.getBoundingClientRect().top))
+    const mutes = q('[data-testid="mixer-mute"]').map((e) => Math.round(e.getBoundingClientRect().top))
+    const master = document.querySelector('[data-testid="mixer-master"] .mu-fader-row')?.getBoundingClientRect()
+    const last = q('[data-testid="mixer-strip"]').pop()?.getBoundingClientRect()
+    const m = document.querySelector('[data-testid="mixer-master"]')?.getBoundingClientRect()
+    return { tops, mutes, masterTop: Math.round(master?.top ?? -1), gap: Math.round((m?.left ?? 0) - (last?.right ?? 0)) }`)
+  log(new Set(al.tops).size === 1 && new Set(al.mutes).size === 1 && al.masterTop === al.tops[0], 'mix rows aligned (fader tops, M/S rows, Master fader)', al)
+  log(al.gap >= 0 && al.gap <= 12, 'Master card directly after the last strip', { gap: al.gap })
+  const themes = [{ name: 'mirage', skin: 'mirage', contrast: false }, { name: 'light', skin: 'light', contrast: false }, { name: 'hc', skin: 'mirage', contrast: true }]
+  await app.ev(`document.querySelector('[data-testid="music-view-arrange"]')?.click(); await new Promise((r) => setTimeout(r, 900)); return true`)
+  for (const t of themes) {
+    await app.ev(`const r = document.documentElement; r.dataset.skin = ${JSON.stringify(t.skin)}; r.dataset.theme = ${JSON.stringify(t.skin === 'light' ? 'light' : 'dark')}; ${t.contrast ? "r.dataset.contrast = 'high'" : 'delete r.dataset.contrast'}; window.dispatchEvent(new Event('mm-appearance')); await new Promise((x) => setTimeout(x, 500)); return true`)
+    if (t.name === 'mirage') {
+      const d = await app.ev(`
+        const q = (sel) => [...document.querySelectorAll('[data-testid="music-dock"] ' + sel)]
+        const strips = q('[data-testid="mixer-strip"]')
+        const card = strips[0] ? getComputedStyle(strips[0]) : null
+        const name = strips[0]?.querySelector('.mx-name')?.getBoundingClientRect(), top = strips[0]?.querySelector('[data-testid="mixer-top"]')?.getBoundingClientRect()
+        // Visible end of the row = the strips scroll container (8 strips overflow the dock and scroll; Master stays in view after them).
+        const last = q('.mx-strips')[0]?.getBoundingClientRect(), m = q('[data-testid="mixer-master"]')[0]?.getBoundingClientRect()
+        const bars = [...document.querySelectorAll('.transport-bar')]
+        return { strips: strips.length, radius: card?.borderRadius, topH: top?.height, nameBelowTop: name && top ? name.top >= top.bottom - 1 : false,
+          knobs: q('.mx-knob').length, mutes: q('[data-testid="mixer-mute"]').length, outs: q('[data-testid="mixer-out-label"]').length,
+          masterGap: Math.round((m?.left ?? 0) - (last?.right ?? 0)), masterSameRow: m && last ? Math.abs(m.top - last.top) < 2 : false,
+          masterInView: m ? m.right <= innerWidth + 1 : false, dbWrapped: q('[data-testid="mixer-db"]').some((b) => b.getBoundingClientRect().height > 24),
+          meterBars: bars.length, meterH: Math.round(document.querySelector('.transport-bars')?.getBoundingClientRect().height ?? 0) }`)
+      log(d.strips === 8 && d.radius === '8px' && d.topH >= 3 && d.nameBelowTop && d.knobs === 8 && d.mutes === 8 && d.outs === 8, 'docked mixer uses the strip cards (top bar + name at top, pan, M/S, routing)', d)
+      log(d.masterSameRow && d.masterInView && d.masterGap >= 0 && d.masterGap <= 12, 'docked Master card at the end of the row', d)
+      log(!d.dbWrapped, 'docked dB readouts on one line', d)
+      log(d.meterBars === 12 && d.meterH >= 24 && d.meterH <= 32, 'transport meter strip: 12 bars ~28 px', d)
+    }
+    await app.shot(path.join(shotDir, `music-arrange-${t.name}-${size}.png`))
+  }
+  const f = await app.ev(`document.querySelector('[data-testid="music-view-mix"]')?.click(); await new Promise((r) => setTimeout(r, 500)); document.querySelector('[data-testid="mixer-filter-buses"]')?.click(); await new Promise((r) => setTimeout(r, 300)); return document.querySelectorAll('[data-testid="mixer-strip"]').length`)
   log(f === 2, 'Buses filter shows only the bus and return', { strips: f })
 } catch (err) { log(false, 'mix shots', String(err?.stack ?? err)) }
 await app.stop()

@@ -1,31 +1,31 @@
-﻿## STATE (updated 2026-11-08 by Claude)
-Last commit: see git log (UX-music-studio-bar-qa-baselines)
-Done: cp1 shots + overflow check, cp2 meter at playing level, cp3 qa:ui + baselines + npm test + build, cp4 report
-Next action: none; task done (other baselines belong to 3495zcb)
-Failing: none
-Files in progress (uncommitted): none of mine
+﻿## STATE (updated 2026-11-09T02:50Z by claude-opus)
+Last commit: d8c87fac 1.6.9 UX: menu-open shots for Media and File (this task's commit follows; sha in CODEX-LOG)
+Done: 1, 2, 3 (except music-hc 1366x768@100 baseline: update run stalled -> 3451yga)
+Next action: none in this task; 3451yg1 UI review, then 3451yga music-hc baseline
+Failing: qa:ui 1366x768@100 music-hc row (meter strip, baseline not refreshed) + 32 menu-row drift rows owned by 3451yz
+Files in progress (uncommitted): none
 
 # Task
 
 Status: done
-Model: sonnet
-Id: UX-music-studio-bar-qa-baselines
+Model: opus
+Agents: claude-opus
+Id: UX-music-docked-mixer-and-meter-strip
 Release: 1.6.9
 Lane: A
-Size: medium
-Depends: UX-music-studio-bar-transport-to-mainv3
-Owns: src/renderer Header studio bar + music TransportBar CSS only for fixes found here, test/ui/baselines (only rows changed by the restyle), planning/reports, planning/reports/fidelity, planning/app/checks
-Must-not-touch: native/ audio code, transport timing logic, project format, the File/Edit menu row
+Size: small
+Depends: UX-music-studio-bar-qa-baselines
+Owns: Music Arrange docked mixer component + CSS, Mix view strip layout CSS, the transport meter strip (music/TransportBar.tsx strip part), tests
+Must-not-touch: native/, mixer data model, transport timing, project format
 
 # Goal
-Finish the validation of UX-music-studio-bar-transport-to-mainv3 (cp1-2 built and committed; see planning/reports/UX-music-studio-bar-transport-to-mainv3.md).
+Manager review 15:50 PT of ux-music-bar-music-1440x900.png and music-mix-mirage-1440x900.png vs MainV3.png / MixerV2.png:
+- Studio bar + transport: PASS (pill, segmented tabs, green Saved, Search, AI, five square keys, one LCD panel).
+- Remaining:
+1. The mixer DOCKED in the Arrange view (right panel) is still the old style: bare pink fader caps, tiny "Audiâ€¦" name chips at the bottom, no cards. MainV3 shows the docked mixer with the same strip style as the Mix view in narrow form. Reuse the Mix view strip card component in its narrow variant inside the dock: coloured top bar + name at the top, pan knob, fader + meter, dB, M/S, routing; Master card at the end of the row (same as Mix view).
+2. Mix view: strips with sends (Vox, Pads) are taller than the others, so the bottom rows don't line up; give every strip the same section heights (inserts area fixed for N slots with "+n", sends area always reserved) so faders, dB and M/S/R rows align across the row as in MixerV2. Master card directly after the last strip (same gap), pinned right only when the row overflows.
+3. Meter strip under the transport: still a thin "OUT |  âˆ’âˆž dB" line. Make it the MainV3 look: a compact multi-bar level meter (â‰ˆ 12 bars, colours tealâ†’amberâ†’purple tokens, ~28 px tall) on the left fed by the existing output meter values (all bars dim when silent), dB readout to its right. LUFS readouts stay MISSING (no data).
+Reading rule: Grep plus offset/limit; never Read styles.css whole. Tokens only.
 
 ## Checkpoints
-1. Shots at 1366x768 (`MM_SHOT_SIZE=1366x768` with planning/app/checks/ux-music-bar-shot.mjs), light and high-contrast themes, and the Video and Combined studio bars. Fix overflow at 1366 (the pill + tabs + title + Arrange/Mix/Edit + Search + AI must fit). Done when each shot is read and has no clipping.
-2. Meter strip: make the output meter a compact bar-style colourful strip closer to MainV3 (tealâ†’amberâ†’purple tokens already used), keep the real dB readout. Done when the shot shows the strip at a playing level (use the null device test tone if available).
-3. `npm run qa:ui -- --matrix=pr --only=1366x768@100` and `--only=1920x1080@150` (background + `node planning/app/wait-qa-ui.mjs`), refresh only music/video/combined rows changed by this restyle with stated cause, then `node planning/app/restore-baselines.mjs`; `npm test`; `npm run build`. Done when output is quoted in the report.
-4. Update the report table (board element â†’ built / MISSING).
-
-## Manager decisions
-- Edit-mode buttons (Grid/Slip/Shuffle/Smart tool) and LUFS readouts do not exist for Music in the app: left out, listed MISSING, never faked.
-- The transport "More" popover (loop in/out, fold) stays beside the LCD because its items cannot move into the studio picker without losing loop in/out access.
+1. Docked mixer cards + tests. 2. Aligned rows + Master placement + meter strip + tests. 3. Shots Arrange + Mix (mirage/light/hc, 1440x900 + 1366x768), `npm run fidelity:compose` vs MainV3.png (arrange) and MixerV2.png (mix) into planning/reports/fidelity/music-arrange.png / music-mix.png, `git add -f`, `npm run qa:ui -- --matrix=pr --only=1366x768@100` (refresh only music rows, stated cause, restore-baselines), `npm test`, `npm run build`, commit, report planning/reports/UX-music-docked-mixer-and-meter-strip.md.

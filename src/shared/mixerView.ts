@@ -76,6 +76,19 @@ export const SEND_BAR_FLOOR_DB = -60
 export function sendBars(t: { sends?: readonly { id?: string; to: string; level: number }[] }, nameOf: (id: string) => string): Array<{ key: string; name: string; fill: number }> {
   return (t.sends ?? []).map((s, i) => ({ key: s.id ?? String(i), name: nameOf(s.to), fill: Math.max(0, Math.min(1, (s.level - SEND_BAR_FLOOR_DB) / -SEND_BAR_FLOOR_DB)) }))
 }
+export const SEND_SLOTS = 2
+export type SendSlot = { key: string; name: string; fill: number } | { key: string; more: number; names: string[] } | null
+/** Send area of a strip card: always SEND_SLOTS rows so every strip in a row has the same height (faders, dB and M/S line up).
+ *  Up to SEND_SLOTS real bars; with more sends the last slot is "+n" naming the folded sends; empty slots are null. */
+export function sendSlots(bars: ReadonlyArray<{ key: string; name: string; fill: number }>): SendSlot[] {
+  const out: SendSlot[] = bars.slice(0, SEND_SLOTS).map((b) => ({ ...b }))
+  if (bars.length > SEND_SLOTS) {
+    const folded = bars.slice(SEND_SLOTS - 1)
+    out[SEND_SLOTS - 1] = { key: 'more', more: folded.length, names: folded.map((b) => b.name) }
+  }
+  while (out.length < SEND_SLOTS) out.push(null)
+  return out
+}
 
 /** Labelled summary rows of one strip (Mixer board): real insert/send data only, "–" when the strip has none. */
 export interface StripSummaryTrack { inserts?: readonly { type: string; bypass: boolean }[]; sends?: readonly unknown[] }

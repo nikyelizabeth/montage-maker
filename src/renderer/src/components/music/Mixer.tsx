@@ -8,7 +8,7 @@ import { stripArm } from '../../../../shared/music/recording'
 import { useRecStrips } from '../../store/recStrips'
 import { dbLabel, panLabel, parseDbInput, parsePanInput, trackPalette, TRACK_ICONS, trackIconGlyph } from '../../../../shared/musicUi'
 import { groupGains } from '../../../../shared/mixerFeel'
-import { sendBars, stripChips, stripHiddenReason, stripSummary } from '../../../../shared/mixerView'
+import { sendBars, sendSlots, stripChips, stripHiddenReason, stripSummary } from '../../../../shared/mixerView'
 import { FADER_HEIGHT_MAX, FADER_HEIGHT_MIN, FADER_HEIGHT_STEP } from '../../../../shared/mixerView'
 import { pruneMixerView, setMixerFaderHeight, setMixerWide, showAllStrips, toggleFolderCollapsed, toggleStripFolded, toggleStripHidden, toggleStripPinned, setFaderTop, useFaderTop, useMixerView, usePinnedStrips } from '../../store/mixerView'
 import { musicCommand } from '../../store/musicEdits'
@@ -398,14 +398,23 @@ function TrackStrip({ section, track, ordinal, db, selected, folded, pinIndex, n
         ))}
       </ul>
       <StripSummaryRows track={track} inputLabel={arm?.inputLabel} outLabel={outLabel} panText={panLabel(pan)} />
+      {/* The send area is always reserved (SEND_SLOTS rows) so faders, dB and M/S line up across the row; empty slots are invisible. */}
       {sends.length > 0 ? (
         <div className="mx-sendbars" data-testid="mixer-sendbars" role="group" aria-label={`${track.name} sends`}>
           <span className="mx-cap">Sends</span>
-          {sends.map((b) => (
+          {sendSlots(sends).map((b, i) => !b ? (
+            <span key={`empty${i}`} className="mx-sendbar mx-slot-empty" aria-hidden="true" />
+          ) : 'more' in b ? (
+            <span key={b.key} className="mx-sendmore" data-testid="mixer-sendmore" title={`Sends to ${b.names.join(', ')}`}>+{b.more}</span>
+          ) : (
             <span key={b.key} className="mx-sendbar" data-testid="mixer-sendbar" role="img" aria-label={`Send to ${b.name}`} title={`Send to ${b.name}`}><i style={{ width: `${Math.round(b.fill * 100)}%` }} /></span>
           ))}
         </div>
-      ) : null}
+      ) : (
+        <div className="mx-sendbars" data-testid="mixer-sendbars-empty" title={`${track.name} has no sends`}>
+          <span className="mx-cap">Sends</span>
+        </div>
+      )}
       <PanKnob pan={pan} label={track.name} onChange={setPan} onEnd={endPan} />
       <div className="mu-fader-row">
         <Fader db={db} label={track.name} maxDb={faderTop} onChange={faderMove} onEnd={onFaderEnd} />
@@ -490,6 +499,9 @@ function MasterStrip({ gainDb, panLawDb, inserts }: { gainDb: number; panLawDb: 
           <li key={i} className="mx-chip mx-chip-none" aria-hidden="true">–</li>
         ))}
       </ul>
+      {/* Same section heights as the track strips (send area + pan knob row) so the Master fader lines up with theirs. */}
+      <div className="mx-sendbars mx-master-space" aria-hidden="true" />
+      <div className="mx-knob-space" aria-hidden="true" />
       <div className="mu-fader-row">
         <Fader db={db} label="Master" maxDb={faderTop} onChange={(v) => setDb(clampDb(v))} onEnd={end} />
         <MixerMeter label="Master" />

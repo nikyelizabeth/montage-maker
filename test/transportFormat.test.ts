@@ -1,7 +1,23 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { TempoMap } from '../src/shared/music/timebase'
-import { lengthText, rangeText, tempoCaption } from '../src/shared/music/transportFormat'
+import { lengthText, meterBarZone, meterLitBars, rangeText, tempoCaption } from '../src/shared/music/transportFormat'
+
+test('meterLitBars: silent lights nothing, 0 dBFS lights all 12, equal 5 dB steps between', () => {
+  assert.equal(meterLitBars(-Infinity), 0)
+  assert.equal(meterLitBars(Number.NaN), 0)
+  assert.equal(meterLitBars(-60), 0)
+  assert.equal(meterLitBars(-59), 1)
+  assert.equal(meterLitBars(-30), 6)
+  assert.equal(meterLitBars(-24), 8)
+  assert.equal(meterLitBars(0), 12)
+  assert.equal(meterLitBars(6), 12)
+})
+
+test('meterBarZone: 7 teal, 3 amber, 2 purple', () => {
+  const zones = Array.from({ length: 12 }, (_, i) => meterBarZone(i))
+  assert.deepEqual(zones, ['low', 'low', 'low', 'low', 'low', 'low', 'low', 'mid', 'mid', 'mid', 'high', 'high'])
+})
 
 const SR = 48000
 const map = (key?: string): TempoMap => new TempoMap({ tempo: [{ tick: 0, bpm: 120 }], sig: [{ bar: 1, num: 4, den: 4 }], key }, SR)

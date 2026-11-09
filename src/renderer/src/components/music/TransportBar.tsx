@@ -6,10 +6,9 @@ import { validateTransportState, type TransportState } from '../../../../shared/
 import { commitMusicLoop, locateMusic, setMusicPlayhead, setMusicPlaying, useMusicLoop, useMusicPlayhead, validLoop } from '../../store/musicTransport'
 import { PITCH_CLASS_NAMES, SCALES, type ScaleName } from '../../../../shared/music/scales'
 import { Button, IconButton, Playhead, Popover, usePlayheadScrub } from '../../ui'
-import { LevelMeter } from './Strip'
 import type { TempoMap } from '../../../../shared/music/timebase'
 import { counterBars } from '../../../../shared/music/arrangementView'
-import { formatPosition, lengthText, rangeText, tempoCaption } from '../../../../shared/music/transportFormat'
+import { formatPosition, lengthText, METER_BARS, METER_FLOOR_DB, meterBarZone, meterLitBars, rangeText, tempoCaption } from '../../../../shared/music/transportFormat'
 import { WINDOW_SECONDS, type LoopRange } from '../../../../shared/audioPlayback'
 
 /**
@@ -37,7 +36,8 @@ const midiCapture = (request: unknown): Promise<MidiReply> => (window.api.audio.
 
 const peakDb = (peak: number): number => (peak > 0.00001 ? 20 * Math.log10(peak) : -Infinity)
 
-/** Master meter bridge (Main.png): horizontal output peak with hold and a dB readout, from the engine's real `meters` events only. */
+/** Master meter strip (MainV3): a compact 12-bar output level meter (teal → amber → purple; all dim when silent) and the held
+ *  peak in dB, from the engine's real `meters` events only. LUFS readouts are not shown: the engine sends no loudness data. */
 function TransportMeter(): React.JSX.Element {
   const [db, setDb] = useState(-Infinity)
   const [hold, setHold] = useState<{ db: number; at: number }>({ db: -Infinity, at: 0 })
@@ -47,11 +47,16 @@ function TransportMeter(): React.JSX.Element {
     setDb(d)
     setHold((h) => (d >= h.db || now - h.at > 1500 ? { db: d, at: now } : h))
   }), [])
+  const lit = meterLitBars(db)
+  const holdText = Number.isFinite(hold.db) ? `${hold.db.toFixed(1)} dB` : '−∞ dB'
   return (
-    <span className="transport-meter" data-testid="transport-meter" data-peak-db={Number.isFinite(db) ? db.toFixed(1) : '-inf'}>
-      <span className="counter-label">OUT</span>
-      <LevelMeter kind="peak" db={db} hold={hold.db} label="Master output" />
-      <span className="counter-value transport-meter-db">{Number.isFinite(hold.db) ? `${hold.db.toFixed(1)} dB` : '−∞ dB'}</span>
+    <span className="transport-meter" data-testid="transport-meter" data-peak-db={Number.isFinite(db) ? db.toFixed(1) : '-inf'} data-lit={lit}>
+      <span className="transport-bars" role="meter" aria-label="Master output level" aria-valuemin={METER_FLOOR_DB} aria-valuemax={0} aria-valuenow={Number.isFinite(db) ? Math.max(METER_FLOOR_DB, Math.min(0, Math.round(db))) : METER_FLOOR_DB} aria-valuetext={Number.isFinite(db) ? `${db.toFixed(1)} dB` : 'silent'} title="Master output level">
+        {Array.from({ length: METER_BARS }, (_, i) => (
+          <i key={i} className={`transport-bar z-${meterBarZone(i)}${i < lit ? ' on' : ''}`} style={{ height: `${40 + Math.round((60 * i) / (METER_BARS - 1))}%` }} />
+        ))}
+      </span>
+      <span className="counter-value transport-meter-db" title="Peak hold">{holdText}</span>
     </span>
   )
 }

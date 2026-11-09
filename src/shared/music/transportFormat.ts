@@ -39,3 +39,17 @@ export function tempoCaption(map: TempoMap | null, seconds: number): string {
   const key = map.data.key
   return `BPM · ${sig.num}/${sig.den}${key ? ` · ${key}` : ''}`
 }
+
+/** Transport level meter (MainV3 strip under the transport): METER_BARS bars over METER_FLOOR_DB..0 dBFS. */
+export const METER_BARS = 12
+export const METER_FLOOR_DB = -60
+/** Lit bars for an output peak in dBFS: 0 when silent or at/below the floor, every bar at 0 dBFS and above, equal dB steps between. */
+export function meterLitBars(db: number, bars = METER_BARS, floorDb = METER_FLOOR_DB): number {
+  if (!Number.isFinite(db) || db <= floorDb) return 0
+  return Math.max(0, Math.min(bars, Math.ceil(((db - floorDb) / -floorDb) * bars)))
+}
+/** Colour zone of bar `i` (0-based): the lower 7 are 'low' (teal), the next 3 'mid' (amber), the top 2 'high' (purple). */
+export function meterBarZone(i: number, bars = METER_BARS): 'low' | 'mid' | 'high' {
+  const f = (i + 1) / bars
+  return f <= 7 / 12 ? 'low' : f <= 10 / 12 ? 'mid' : 'high'
+}
