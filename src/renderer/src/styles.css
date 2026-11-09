@@ -7720,6 +7720,20 @@ html[data-chrome='integrated'] .view-head :is(button, input, select, a) {
 .browser-sidewrap > * {
   min-width: 0;
 }
+/* each box is its own panel: its heading comes from the box, the close button sits at its top right */
+.browser-sidewrap {
+  position: relative;
+}
+.browser-side-close {
+  position: absolute;
+  top: var(--space-2, 8px);
+  right: var(--space-2, 8px);
+  z-index: 1;
+}
+.browser-sidewrap .browser-side > h3:first-child,
+.browser-sidewrap .browser-media-head {
+  padding-right: 32px;
+}
 .browser-sidewrap .ui-tabs button {
   padding-inline: var(--space-2, 8px);
   font-size: var(--font-sm);

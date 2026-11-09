@@ -22,7 +22,11 @@ const PATHS = {
   focus: 'M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4',
   music: 'M6 12V3l7-1.5V10M6 12a2 2 0 1 1-4 0 2 2 0 0 1 4 0zM13 10a2 2 0 1 1-4 0 2 2 0 0 1 4 0z',
   video: 'M2 4h8v8H2zM10 7l4-2v6l-4-2',
-  combined: 'M2 3h8v6H2zM5 12V8M5 12a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0zM14 6v5'
+  combined: 'M2 3h8v6H2zM5 12V8M5 12a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0zM14 6v5',
+  home: 'M2 7.5 8 2.5l6 5M3.5 6.5V13.5h3.5v-4h2v4h3.5V6.5',
+  bookmarks: 'M4 2h8v12l-4-3-4 3z',
+  history: 'M2.5 8a5.5 5.5 0 1 0 1.6-3.9M2.5 2.5v2.5H5M8 5v3l2 1.5',
+  media: 'M2 3h12v10H2zM2 10l3.5-3 3 2.5 2-1.5 3.5 3M10.5 6h.01'
 } as const
 
 export type IconName = keyof typeof PATHS

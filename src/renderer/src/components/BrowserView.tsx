@@ -5,12 +5,14 @@ import { COMPAT_CHANGES, HARD_GUARDS } from '../../../shared/extractCompat'
 import { BookmarksBar } from './BookmarksBar'
 import { ContextMenu } from './ContextMenu'
 import { Menu, type MenuItem } from './Menu'
-import { Badge, Button, IconButton, Tabs, Toolbar } from '../ui'
+import { Badge, Button, IconButton, Toolbar } from '../ui'
+import { Icon } from './icons'
 import { BrowserMediaDialog } from './BrowserMediaDialog'
 import type { MediaDialogRequest } from '../../../shared/browserMenu'
 import { barVisible, blankBrowserSnapshot, DEFAULT_HOMEPAGE, groupHistoryByDay, HISTORY_RANGES, HISTORY_RETENTION, SEARCH_ENGINES, SEARCH_ENGINE_LABELS, searchBookmarks, siteOf, type Bookmark, type BrowserSnapshot, type HistoryEntry, type HistoryRange, type TabView } from '../../../shared/browser'
 
 type Panel = null | 'bookmarks' | 'settings' | 'media' | 'history'
+const PANEL_NAMES: Record<Exclude<Panel, null>, string> = { bookmarks: 'Bookmarks', settings: 'Browser settings', media: 'Media on this page', history: 'History' }
 
 /** Commands (Command Search, Ctrl+H) ask the Browser to show a panel; if it is not mounted yet the request waits for it. */
 let pendingPanel: Panel = null
@@ -694,18 +696,16 @@ export function BrowserView(): React.JSX.Element {
     { label: 'History', shortcut: 'Ctrl+H', onSelect: () => setPanel('history') },
     { label: 'Merge all windows into this one', disabled: !others.length, onSelect: () => void act('mergeAll', {}) }
   ]
+  // Home, Media, Bookmarks, History and Lock are toolbar buttons; this menu holds the rest (no duplicate controls).
   const moreItems: MenuItem[] = [
-    { label: 'Home', title: 'Go to the homepage', disabled: !tab, onSelect: () => void act('home', { id: tab?.id }) },
     { label: 'Open externally', title: 'Open this page in your usual browser, for sign-ins that do not work here', disabled: !tab?.url, onSelect: () => void act('external', { id: tab?.id }) },
     { separator: true, label: '' },
-    { label: 'Bookmarks', onSelect: () => setPanel('bookmarks') },
-    { label: `Media${tab && tab.media.count > 0 ? ` (${tab.media.count})` : ''}`, disabled: !tab?.url, onSelect: () => setPanel('media') },
-    { label: 'Settings', onSelect: () => setPanel('settings') },
+    { label: 'Browser settings…', onSelect: () => setPanel('settings') },
+    { label: data.prefs.showBar ? 'Hide bookmarks bar' : 'Show bookmarks bar', shortcut: 'Ctrl+Shift+B', onSelect: () => void act('prefs', { prefs: { showBar: !data.prefs.showBar } }) },
     { separator: true, label: '' },
     { label: 'New tab', onSelect: () => void act('open', {}) },
     ...windowItems,
-    ...(!window.location.search.includes('view=') ? [{ label: 'Pop out', title: 'Show the Browser in a window of its own, for a second monitor', onSelect: () => void window.api.workspace.popOut('browser') }] : []),
-    ...(state.canProtect ? [{ label: 'Lock Browser', title: 'Close every page and hide the Browser until you unlock it', onSelect: () => void act('lock') }] : [])
+    ...(!window.location.search.includes('view=') ? [{ label: 'Pop out', title: 'Show the Browser in a window of its own, for a second monitor', onSelect: () => void window.api.workspace.popOut('browser') }] : [])
   ]
   const MIME = 'application/x-mm-browser-tab'
   return (
@@ -790,7 +790,8 @@ export function BrowserView(): React.JSX.Element {
           items={[
             { id: 'back', label: 'Back', icon: '◀', group: 'nav', disabled: !tab?.canBack, run: () => void act('back', { id: tab?.id }) },
             { id: 'forward', label: 'Forward', icon: '▶', group: 'nav', disabled: !tab?.canForward, run: () => void act('forward', { id: tab?.id }) },
-            { id: 'reload', label: tab?.loading ? 'Stop loading' : 'Reload', icon: tab?.loading ? '✕' : '⟳', group: 'nav', disabled: !tab, run: () => void act(tab?.loading ? 'stop' : 'reload', { id: tab?.id }) }
+            { id: 'reload', label: tab?.loading ? 'Stop loading' : 'Reload', icon: tab?.loading ? '✕' : '⟳', group: 'nav', disabled: !tab, run: () => void act(tab?.loading ? 'stop' : 'reload', { id: tab?.id }) },
+            { id: 'home', testId: 'browser-home', label: 'Home', icon: <Icon name="home" />, hint: 'go to the Browser homepage', group: 'nav', disabled: !tab, run: () => void act('home', { id: tab?.id }) }
           ]}
         />
         <form
@@ -837,12 +838,22 @@ export function BrowserView(): React.JSX.Element {
             {bookmarked ? '★' : '☆'}
           </IconButton>
         </form>
-        <Button kind="primary" disabled={!tab?.url} title="List the video, audio and images on this page and save them to the Library" onClick={() => setPanel('media')}>
-          Save to Library
+        <Button
+          kind="primary"
+          data-testid="browser-media"
+          aria-pressed={panel === 'media'}
+          disabled={!tab?.url}
+          title="Media on this page: list the video, audio and images found here and save them to the Library"
+          onClick={() => setPanel((cur) => (cur === 'media' ? null : 'media'))}
+        >
+          <Icon name="media" /> Media
+          {tab && tab.media.count > 0 ? <Badge tone="accent">{tab.media.count}</Badge> : null}
         </Button>
         <Toolbar
           label="Browser tools"
           items={[
+            { id: 'bookmarks', testId: 'browser-bookmarks', label: 'Bookmarks', icon: <Icon name="bookmarks" />, hint: 'search, open and edit your bookmarks', group: 'boxes', pressed: panel === 'bookmarks', run: () => setPanel((cur) => (cur === 'bookmarks' ? null : 'bookmarks')) },
+            { id: 'history', testId: 'browser-history-btn', label: 'History', icon: <Icon name="history" />, shortcut: 'Ctrl+H', group: 'boxes', pressed: panel === 'history', run: () => setPanel((cur) => (cur === 'history' ? null : 'history')) },
             {
               id: 'private',
               testId: 'browser-private-toggle',
@@ -851,10 +862,21 @@ export function BrowserView(): React.JSX.Element {
               group: 'safety',
               pressed: isPrivate,
               run: () => void act('togglePrivate', {})
+            },
+            // The Browser lock reuses the app lock (no second password); without one it says where to set it up.
+            {
+              id: 'lock',
+              testId: 'browser-lock',
+              label: 'Lock Browser',
+              icon: <Icon name="lock" />,
+              hint: state.canProtect ? 'close every page and hide the Browser until you enter your PIN or password' : 'set up a PIN or password in Settings > Security first',
+              group: 'safety',
+              disabled: !state.canProtect,
+              run: () => void act('lock')
             }
           ]}
         />
-        <Menu label="⋯" ariaLabel="More Browser actions" title="Home, open externally, panels, windows" align="right" items={moreItems} />
+        <Menu label="⋯" ariaLabel="More Browser actions" title="Open externally, Browser settings, bookmarks bar, tabs and windows" align="right" items={moreItems} />
       </div>
       {barVisible(data.prefs.showBar, data.bookmarks) && (
         <BookmarksBar
@@ -945,24 +967,12 @@ export function BrowserView(): React.JSX.Element {
           {tab && covered && !blank && !tab.error && <div className="browser-start muted">The page is hidden while a menu or dialog is open.</div>}
         </div>
         {panel && (
-          <div className="browser-sidewrap">
-            <Tabs
-              label="Browser side panel"
-              variant="segmented"
-              value={panel}
-              onChange={(id) => setPanel(id)}
-              items={[
-                { id: 'bookmarks', label: 'Bookmarks' },
-                { id: 'media', label: 'Media', badge: tab && tab.media.count > 0 ? tab.media.count : undefined, disabled: !tab?.url },
-                { id: 'history', label: 'History' },
-                { id: 'settings', label: 'Settings' }
-              ]}
-              trailing={
-                <IconButton label="Collapse side panel" onClick={() => setPanel(null)}>
-                  ✕
-                </IconButton>
-              }
-            />
+          // Each box (Bookmarks, Media, History, Settings) is its own panel, opened from its own button or menu entry; no
+          // shared tab strip (owner 2026-11-08: "History and settings should be their own box"; Media is not with Bookmarks).
+          <div className="browser-sidewrap" data-panel={panel}>
+            <IconButton className="browser-side-close" label={`Close ${PANEL_NAMES[panel]}`} onClick={() => setPanel(null)}>
+              ✕
+            </IconButton>
             {panel === 'bookmarks' && <Bookmarks snap={snap} act={act} startEdit={editBm} onOpen={(url) => void (tab ? act('go', { id: tab.id, text: url }) : act('open', { text: url }))} />}
             {panel === 'media' && <PageMedia tab={tab} act={act} onDialog={setMediaEv} />}
             {panel === 'history' && <History act={act} isPrivate={isPrivate} onOpen={(url) => void act('historyOpen', { url })} />}
