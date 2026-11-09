@@ -7479,6 +7479,8 @@ html[data-chrome='integrated'] .view-head {
   padding-right: max(12px, calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + 8px));
 }
 html[data-chrome='integrated'] .view-head { height: 32px; }
+/* FIX-UX-DAW-CARRY-5-review2 N1: header buttons sit inside the 32 px bar with a 4 px inset (full borders in every theme). */
+html[data-chrome='integrated'] .view-head button { box-sizing: border-box; block-size: calc(var(--space-8) - 2 * var(--space-2)); padding-block: 0; }
 html[data-chrome='integrated'] .header-row1 :is(button, input, select, textarea, a, nav, label, [role='radiogroup'], [role='menu'], [role='menubar'], .save-status),
 html[data-chrome='integrated'] .view-head :is(button, input, select, a) {
   -webkit-app-region: no-drag;
@@ -7499,14 +7501,19 @@ html[data-chrome='integrated'] .view-head :is(button, input, select, a) {
 /* The piano roll in its own window: the note grid takes the window height left over by the toolbar, ruler and velocity lane. */
 .view-window[data-panel="pianoRoll"] .piano-roll { border-block-start: 0; }
 /* FIX-UX-DAW-CARRY-5-review F7: the note grid takes every pixel the toolbar, ruler, velocity lane, status and disclosures leave. */
-.view-window[data-panel="pianoRoll"] .piano-roll > .piano-scroll { flex: 1 1 0; block-size: auto; min-block-size: 160px; }
+/* FIX-UX-DAW-CARRY-5-review2 N3: never fewer than 10 note rows (16 px header + 10 x 20 px); at 150 % in a short window the velocity
+   lane, status and disclosures go below the fold (the window scrolls) instead of squeezing the grid. */
+.view-window[data-panel="pianoRoll"] .piano-roll > .piano-scroll { flex: 1 1 0; block-size: auto; min-block-size: 216px; }
+.view-window[data-panel="pianoRoll"] .piano-roll > .arr-toolbar > .piano-help { margin-inline-start: auto; }
 .view-body > .mixer { flex: 1 1 0; min-height: 0; max-height: none; position: static; border-top: 0; flex-wrap: nowrap; overflow: auto; }
-/* FIX-UX-DAW-CARRY-5-review F2/F3: in its own window the strip row takes the window width (wide strips share it up to a cap) with
-   Master pinned at the right edge; the board takes the window height so the faders and meters grow with it. */
-.view-body > .mixer .mx-board { flex: 1 0 auto; }
-.view-body > .mixer .mx-strips { flex: 1 1 auto; }
-.view-body > .mixer:not(.narrow) .mx-strips > .mx-strip { flex: 1 1 92px; max-width: 132px; }
-.view-body > .mixer .mx-board > .mx-master { margin-left: auto; }
+/* FIX-UX-DAW-CARRY-5-review2 F2 (MixerV2/MainV3): in its own window Master sits directly after the last channel strip (same gap
+   as between strips); free width stays to the right of Master. Wide strips use their 132 px cap and shrink only when the row is
+   too narrow; then the strip row scrolls and Master stays visible at the right (it is outside the scrolling row). The board
+   takes the window height so the faders and meters grow with it. */
+.view-body > .mixer .mx-board { flex: 1 1 auto; min-width: 0; }
+.view-body > .mixer .mx-strips { flex: 0 1 auto; }
+.view-body > .mixer:not(.narrow) .mx-strips > .mx-strip { flex: 0 1 auto; width: 132px; min-width: 92px; max-width: 132px; box-sizing: border-box; }
+.view-body > .mixer .mx-board > .mx-master { margin-left: 0; flex: none; }
 /* The piano roll's own window: its title is in the window header, so the toolbar's second "Piano roll" label is hidden (kept for screen readers). */
 .view-window[data-panel="pianoRoll"] .piano-roll > .arr-toolbar > .music-section-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .view-window[data-panel="pianoRoll"] .view-body { display: flex; flex-direction: column; }

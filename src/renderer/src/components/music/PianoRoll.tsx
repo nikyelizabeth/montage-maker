@@ -151,9 +151,10 @@ export function PianoRoll({ section, onContext }: { section: MusicSection; onCon
   const pageCount = Math.max(1, Math.ceil((clip?.notes.length ?? 0) / PAGE)), currentPage = Math.min(page, pageCount - 1)
   const allVisible = shown ? visiblePianoNotes(shown, view) : [], visible = allVisible.slice(-1024)
   const firstBeat = Math.ceil(view.tick / 480), beatCount = Math.ceil(size.w * zoom / 480)
+  const help = <span className="piano-help btn" data-testid="piano-help" role="img" tabIndex={0} aria-label="Piano roll help" title="Notes play through the built-in instrument (Play and Mix as WAV); no MIDI recording or output here. Double-click a row to add; drag a note to move or its right edge to resize. Arrows move, Shift+Left/Right resizes, Insert adds, Delete removes. Grid: 120 ticks (quarter beat).">?</span>
   return <section className="piano-roll" data-testid="piano-roll" aria-label="Piano roll" onKeyDown={keyDown}>
     <div className="arr-toolbar">
-      <h3 className="music-section-title">Piano roll</h3><span className="piano-help btn" role="img" tabIndex={0} aria-label="Piano roll help" title="Notes play through the built-in instrument (Play and Mix as WAV); no MIDI recording or output here. Double-click a row to add; drag a note to move or its right edge to resize. Arrows move, Shift+Left/Right resizes, Insert adds, Delete removes. Grid: 120 ticks (quarter beat).">?</span><Button onClick={create} data-testid="midi-new-clip">New MIDI clip</Button>
+      <h3 className="music-section-title">Piano roll</h3>{!inView && help}<Button onClick={create} data-testid="midi-new-clip">New MIDI clip</Button>
       {clip && <><label>Clip<select value={clip.id} data-testid="midi-clip-select" onChange={e => { cancelDrag(); setClipId(e.target.value); setPage(0); setSelectedMidi(e.target.value, []) }}>{clips.map((c, i) => <option key={c.id} value={c.id}>{section.tracks.find(t => t.id === c.trackId)?.name ?? 'MIDI'} · clip {i + 1}</option>)}</select></label>
         <Button onClick={() => add()} data-testid="midi-add-note">Add note</Button>
         <Button onClick={() => { commit({ type: 'delete', ids }); choose([]) }} disabled={!ids.length} data-testid="midi-delete-notes">Delete notes</Button>
@@ -172,6 +173,8 @@ export function PianoRoll({ section, onContext }: { section: MusicSection; onCon
             <Button onClick={() => { const error = musicCommand({ op: 'midi', command: { op: 'removeClip', id: clip.id } }); if (error) setProblem(error); else { setClipId(''); setSelectedTrack(null) } }} data-testid="midi-delete-clip">Delete MIDI clip</Button></>}
         </div>
       </details>
+      {/* FIX-UX-DAW-CARRY-5-review2 N2: in its own window the toolbar label is hidden (the header names the panel), so the help sits at the end of the tools. */}
+      {inView && help}
     </div>
     {problem && <p role="alert" data-testid="midi-edit-error">{problem}</p>}
     {clip && <>
