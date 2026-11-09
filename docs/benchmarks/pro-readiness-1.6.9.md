@@ -30,6 +30,23 @@ CPU % and process RAM during this capture were not sampled (renderer heap sampli
 
 Cause: the soak's own wake-up jitter, not the engine. `sleep_for(1 ms)` averages 1.8–1.9 ms here (max 2.6–3.1 ms), so a late wake accumulates against a 5.3 / 10.7 ms period; the engine reports 0 callback overruns and ~1.5–1.9 % CPU in both modes. The soak now paces with a high-resolution waitable timer (`npm run soak:rt`); `npm run soak:rt:legacy` keeps the old pacer for comparison. Open: 2 misses at 64 frames with the new pacer (CPU peak 32.8 %, single 60 s run) — not yet reproduced or explained.
 
+## R2 1-hour soak, 48 kHz, 16 tracks sine + loop, engine paced by the high-resolution timer (QB-music-pro-readiness-2 cp1)
+
+`npm run soak:rt:1h128` / `soak:rt:1h64` (`mm-rt-test.exe soakbuf 3600 <buffer>`), one after the other, this PC (i9-10900K), no audio device (engine driven by the test pacer), other agent work possibly running on the PC (not controlled).
+
+| Buffer | Deadline misses (xruns) | Callback overruns | CPU avg | CPU peak | Working set start / max / end | Late commands |
+|---|---|---|---|---|---|---|
+| 128 | 46 | 6 | 1.64 % | 202.44 % | 13.0 / 13.4 / 7.8 MB | 0 |
+| 64 | 466 | 44 | 1.93 % | 2033.72 % | 13.0 / 13.4 / 4.6 MB | 0 |
+
+Reading: **not a clean pass.** CPU average is tiny, but the peak means single blocks took 2x (128) and 20x (64) their period; misses arrive in bursts (128: 14 in the first 10 min, 25 in the next 10, then 3 more over 40 min; 64: 100 / 214 / 66 / 38 / 21 / 27 per 10 min). That pattern fits OS scheduling stalls of the test process on a busy shared machine (the 20-30 min window coincides with other lane activity) rather than an engine cost, but this was **not proven**: no isolated rerun and no stall-vs-load correlation yet. RAM does not grow (working set falls from 13 MB to 5-8 MB). Real device xruns are untested (no device in this run).
+
+## R2 64-frame misses repeated 3x (cp2): reproduced, intermittent, not engine cost
+
+`npm run soak:rt` x3 (60 s per size). 64 frames: run 1 = 1 miss / 0 overruns / CPU peak 35.75 %; run 2 = 0 / 0 / 42.25 %; run 3 = 3 misses / 1 overrun / CPU peak 353.37 %. 256, 512, 1024 frames: 0 misses and 0 overruns in all three runs. CPU avg 1.9 % at 64 frames every time. Working set flat (13.0 -> 13.3 MB).
+
+Explanation (partly proven): a miss occurs only when a single block takes several times its period (peak 353 %), while the average stays at 1.9 % — one block delayed, not sustained load. The 64-frame period is 1.33 ms, so any preemption of the test thread (another process, interrupt, frequency/core change) exceeds it; the longer periods absorb the same stalls. Not proven which OS event causes it (no ETW trace); the stalls scale with the 1 h runs above. Verdict: intermittent at 64 frames on a busy shared PC; absent at >= 256. A real-device 64-frame claim stays **untested**.
+
 ## Not done in this task so far (untested)
 
-R6/R8 and the rest: 1-hour soak at 128 / 64 samples on a device, 32 / 64-track projects with instruments and effects, dynamic add/remove during playback, repeated seek/loop, device disconnect/reconnect, repeat export hash on the 32-track project. `planning/hw.ps1 soak-rt` has no duration argument and the script may not be edited by agents.
+cp3-5: 32 / 64-track projects with instruments and effects, dynamic add/remove during playback, repeated seek/loop, device disconnect/reconnect, repeat export hash on the 32-track project. `planning/hw.ps1 soak-rt` has no duration argument and the script may not be edited by agents.

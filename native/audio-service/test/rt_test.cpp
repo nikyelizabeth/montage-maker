@@ -15,9 +15,21 @@
 
 #ifdef _WIN32
  #define NOMINMAX
+ #define PSAPI_VERSION 2
  #include <windows.h>
+ #include <psapi.h>
  #pragma comment(lib, "winmm.lib")
 #endif
+
+// QB-music-pro-readiness-2: process working set in MB (0 when unavailable), sampled by the long soak.
+static double workingSetMb ()
+{
+#ifdef _WIN32
+    PROCESS_MEMORY_COUNTERS pmc {};
+    if (K32GetProcessMemoryInfo (GetCurrentProcess(), &pmc, sizeof pmc)) return (double) pmc.WorkingSetSize / (1024.0 * 1024.0);
+#endif
+    return 0.0;
+}
 
 static thread_local bool gRtGuard = false;
 static std::atomic<long> gAllocs { 0 };
@@ -348,7 +360,9 @@ static void sleepStats ()
     std::printf ("SLEEP sleep_for(1 ms) x%d: mean %.2f ms, max %.2f ms\n", n, sum / n, mx);
 }
 
-static void soak (int seconds, bool legacy)
+// `onlyBs` > 0 runs just that buffer size (QB-music-pro-readiness-2 long soak: `soak <s> [legacy] <buffer>` via soakbuf); every
+// 60 s of a long run prints a progress line with the working set so RAM growth is visible.
+static void soak (int seconds, bool legacy, int onlyBs = 0)
 {
 #ifdef _WIN32
     timeBeginPeriod (1);
@@ -359,7 +373,8 @@ static void soak (int seconds, bool legacy)
     sleepStats();
     std::printf ("SOAK pacer: %s\n", hrTimer != nullptr ? "high-resolution waitable timer" : "sleep_for(1 ms) (legacy)");
     const double sr = 48000.0;
-    for (int bs : { 64, 256, 512, 1024 })
+    const std::vector<int> sizes = onlyBs > 0 ? std::vector<int> { onlyBs } : std::vector<int> { 64, 256, 512, 1024 };
+    for (int bs : sizes)
     {
         Engine e; e.setSampleRate (sr); e.setDriven (true);
         Controller c (e);
@@ -376,9 +391,16 @@ static void soak (int seconds, bool legacy)
         const double period = (double) bs / sr;
         const long long total = (long long) (seconds * sr / bs);
         long long misses = 0;
+        const double ramStart = workingSetMb();
+        double ramMax = ramStart;
         const auto start = std::chrono::steady_clock::now();
         for (long long k = 0; k < total; ++k)
         {
+            if (onlyBs > 0 && k > 0 && k % (long long) (60.0 * sr / bs) == 0)
+            {
+                ramMax = std::max (ramMax, workingSetMb());
+                if (k % (long long) (600.0 * sr / bs) == 0) std::printf ("SOAKPROGRESS %d frames: %lld s, misses %lld, ram %.1f MB\n", bs, (long long) (k * bs / sr), misses, workingSetMb());
+            }
             const auto due = start + std::chrono::duration_cast<std::chrono::steady_clock::duration> (std::chrono::duration<double> (period * (double) k));
             while (std::chrono::steady_clock::now() < due)
             {
@@ -403,6 +425,7 @@ static void soak (int seconds, bool legacy)
         const auto s = e.stats();
         std::printf ("SOAK %4d frames: %d s, 16 tracks sine + loop: deadline misses (xruns) %lld, callback overruns %llu, cpu avg %.2f%%, cpu peak %.2f%%, late commands %llu\n",
                      bs, seconds, misses, (unsigned long long) s.overruns, s.cpuAvg * 100.0, s.cpuPeak * 100.0, (unsigned long long) s.lateCommands);
+        std::printf ("SOAKRAM %4d frames: working set start %.1f MB, max %.1f MB, end %.1f MB\n", bs, ramStart, std::max (ramMax, workingSetMb()), workingSetMb());
     }
 #ifdef _WIN32
     if (hrTimer != nullptr) CloseHandle (hrTimer);
@@ -1219,6 +1242,7 @@ static void testInputTrim()
 
 int main (int argc, char** argv)
 {
+    if (argc >= 4 && std::string (argv[1]) == "soakbuf") { soak (std::atoi (argv[2]), false, std::atoi (argv[3])); return 0; }
     if (argc >= 3 && std::string (argv[1]) == "soak") { soak (std::atoi (argv[2]), argc >= 4 && std::string (argv[3]) == "legacy"); return 0; }
 #ifdef _WIN32
     timeBeginPeriod (1); // 1 ms sleeps for the paced threads in the stress tests
