@@ -1,41 +1,38 @@
-﻿## STATE (updated 2026-11-09 by claude-opus)
-Last commit: (this commit) ARCH-AUDIT-studio-infrastructure: audit + ADR-001 + G1 decisions + perf baseline
-Done: 1 inventory, 2 duplication map, 3 primitives + TS contracts, 4 registries + media + engine cuts, 5 risks/adapters, 6 slice + measured baseline, 7 plan/gates, ADR PROPOSED, G1 file
-Next action: none (task done; manager decides G1, then queues B0/B1/B2)
-Failing: none
-Files in progress (uncommitted): none of mine (pre-existing dirty planning/app shots, lib/fresh.mjs, planning/reports edits left uncommitted)
+﻿## STATE (updated 2026-11-09T11:10Z by claude-opus)
+Last commit: (this commit) UX-baseline-refresh-after-ui-batch: 117 of 142 qa:ui baselines refreshed
+Done: pairs + attribution of all 142 rows; 117 refreshed; verification pr run 701/24/5 (24 = held-back video/player rows); fix task 3451z86 queued; report
+Next action: none (task done); 3451z86 handles the 25 held-back rows.
+Failing: qa:ui pr 24 visual fails (video-* transport disabled, player-* focus ring), all listed in 3451z86
+Files in progress (uncommitted): none of mine (pre-existing shared planning files left as they were)
 
 # Task
 
 Status: done
 Model: opus
 Agents: claude-opus
-Id: ARCH-AUDIT-studio-infrastructure
+Id: UX-baseline-refresh-after-ui-batch
 Release: 1.6.9
 Lane: A
-Size: large
-Depends: 3451z3 (uses docs/ARCHITECTURE-UI.md + docs/design-system/PATTERNS.md)
-Owns: planning/reports/arch/AUDIT-STUDIOS-2026-11.md (new), planning/adr/ADR-0xx-studio-framework-contracts.md (new, status PROPOSED)
-Must-not-touch: ALL source code (read-only task), baselines, native/, project format
+Size: medium
+Depends: none
+Owns: test/ui/baselines (refresh), planning/reports/fidelity (pair images), planning/reports/UX-baseline-refresh-after-ui-batch.md
+Must-not-touch: src/ (a real regression goes into a fix task, not here), thresholds, harness
 
 # Goal
-Owner directive 2026-11-08 (planning/roadmap/ADDENDUM-PLATFORM-ARCHITECTURE-2026-11-08.md, read it fully first). Audit Video, Music and Music Video studios BEFORE any framework migration. Read-only: no code changes.
-
-Produce AUDIT-STUDIOS-2026-11.md:
-1. Inventory per studio: menus, toolbars/studio bars, docks/panels, status, transport, shortcuts, context menus, pop-out/detached windows, multi-monitor handling, responsive behaviour, persisted workspace/layout state (where saved, format, versioning). File + component names + line counts.
-2. Duplication map: the same job implemented more than once (timelines, lanes, rulers, playheads, transport, asset/media browsers, inspectors, mixers, preview surfaces). For each: files, how they differ, which differences are legitimate studio semantics vs accidental.
-3. Candidate shared primitives vs studio-specific behaviour, separated (no "universal timeline"); proposed typed interfaces (TS signatures) for each primitive.
-4. Registries proposal: studio capabilities, media types, previews, commands, inspector sections, panels, importers, exporters, plugin points â€” each with permissions, availability, compatibility, lifecycle, validation fields. Note which media types each studio actually accepts today. Engine/UI independence: list engine code that currently depends on UI/renderer and how to cut it.
-5. Compatibility risks: projects, saved layouts, shortcuts, UI state, detached windows, rendering, performance. Adapter approach for each.
-6. Proposed vertical slice (one bounded studio area, recommendation: Music Video bar + panel docking) with acceptance tests: visual (qa:ui 0 diffs), interaction tests, perf benchmark (startup, studio switch, timeline scroll fps, memory) with today's numbers measured as the baseline.
-7. Sequenced plan with realistic estimates and the gates G1â€“G4.
-Write the ADR as PROPOSED (contracts only). Then write planning/MANAGER-DECISIONS/G1-studio-framework.md (NOT planning/parked: that would block the 1.6.9 release): the decisions needed, options, and your recommendation. The manager (not the owner) approves G1.
+3451yz3 found 26 qa:ui rows at 1366x768@100 that differ from the committed baselines and refused to refresh any because the diffs are not label-only. Those diffs come from the 1.6.9 UI batch that the manager has SIGNED OFF (planning/reports/fidelity/SIGNOFF.md, 2026-11-08/09 lines): menu row merge + "Music Video" rename, Music bar + meter + estimate chip, docked mixer + Mix view, PIN pad, Browser bar/panels/lock, one page selector on the left, Timeline/Clip under Edit, Video bar narrow estimate + More, navigation store.
+For EACH failing row (run `npm run qa:ui -- --matrix=pr` in the background + `node planning/app/wait-qa-ui.mjs <ISO>`; then the other combos the pr matrix covers):
+1. Read the baseline and the new shot (use planning/app/checks/rename-pairs.mjs or compose side-by-sides).
+2. Attribute every visible difference to a signed-off change above. If ALL differences are attributable â†’ refresh that row.
+3. Anything NOT attributable (layout break, missing control, clipped text, wrong colour) â†’ do NOT refresh that row; queue ONE fix task `3451z86-FIX-...` listing each such row + region, and say so in the report.
+Report: table row | differences | attributed to | refreshed y/n. Done when a final pr qa:ui run has 0 fails except rows listed in the fix task.
 
 ## Platform fit
-- Reuses: n/a (audit)
-- Registers: none (proposal only)
-- Specialised: identifies it
-- Tests: measure perf baseline only (no code change)
-- New shared pattern?: proposes; needs G1
-
-Reading rule: Grep plus offset/limit; never Read styles.css or TimelineView.tsx whole. Done-when: report + ADR committed, parked approval file written. No typecheck/qa:ui needed (no code change) but `git status` must show only the two new docs + parked file.
+- Reuses: qa:ui harness, rename-pairs script
+- Registers: none
+- Specialised: none
+- Tests: qa:ui pr matrix
+- New shared pattern?: no
+- Workflow: n/a (baselines)
+- Priority tier: n/a
+- Map: none
+- Deviations from the board: none

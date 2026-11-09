@@ -1,22 +1,10 @@
-# ARCH-AUDIT-studio-infrastructure
+# UX-baseline-refresh-after-ui-batch
 Agent: claude-opus
 Result: done
 
-Journey status: no journey stage touched. This was a read-only audit, and the diff in `src/`, `native/`, baselines and the project format is empty.
+Journey status: unchanged. Only baselines changed; there is no src diff.
 
-- **Audit:** `planning/reports/arch/AUDIT-STUDIOS-2026-11.md` covers the inventory, the duplication map, primitives vs specialised code, registries and accepted media, the engine/UI cuts, compatibility adapters, the B2 slice with acceptance tests and a measured perf baseline, and the plan with G1–G4.
-- **ADR:** `planning/adr/ADR-001-studio-framework-contracts.md`, status PROPOSED.
-- **G1 decisions:** `planning/MANAGER-DECISIONS/G1-studio-framework.md` (8 decisions, recommendation: approve the minimal contract set, with the slice on the Music Video bar plus docking).
-- **Perf baseline:** measured with a new check script, `planning/app/checks/arch-audit-perf-baseline.mjs`.
-
-  | Studio | Studio switch p50 | Scroll (heavy project) |
-  |---|---|---|
-  | Video | 88 ms | 26 fps |
-  | Music | 40 ms | 240 fps |
-  | Music Video | 112 ms | 27 fps |
-
-  FCP was 548 ms and cold start 1392 ms.
-- **Shortcut discrepancy (needs a fix task under G4):** the UI advertises Ctrl K for Command Search, but the registry binds Mod+Shift+P.
-- **No queue file written:** the next steps (B0, B1, B2) wait for G1 and are queued by the manager.
-
-Full report: `planning/reports/ARCH-AUDIT-studio-infrastructure.md`
+- The qa:ui pr matrix failed 142 visual rows. I refreshed 117 of them; in every one, each difference is a signed-off 1.6.9 UI change (menu row merge, Music Video rename, one page selector on the left, estimate chips, Music bar + meter, AI button, navigation store) or comes from lane B's harness determinism inputs (missing-library fixture, fixed Date, CPU/Disk text, Media Player close).
+- I held back 25 rows and queued fix task planning/queue/3451z86-FIX-qa-ui-unattributed-baseline-rows.md: 12 Video rows (preview transport disabled), 12 Player rows (new focus ring on "Open file(s)..."), and music-mirage-1366x768@100 (audio still "starting" when the shot was taken; this row is intermittent).
+- Verification run: `Checks: 730 | pass 701 | fail 24 | untested 5 | blocking 9`. The 24 fails are exactly the held-back Video and Player rows. The run before the refresh gave `pass 583 | fail 142`.
+- Full report with the attribution table: planning/reports/UX-baseline-refresh-after-ui-batch.md.

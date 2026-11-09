@@ -1,0 +1,7 @@
+# Rows NOT refreshed (difference not attributable to a signed-off change) -> fix task 3451z86
+# Video Quick: preview transport (Play/Stop/step) disabled in every new shot, enabled in the baseline
+^video-
+# Player dock: focus ring on "Open file(s)..." in the new shot only
+^player-
+# Music Studio: "Audio: starting..." + transport disabled + no meter (engine not ready when shot)
+^music-mirage-1366x768@100$
