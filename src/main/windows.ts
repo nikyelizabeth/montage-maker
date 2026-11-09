@@ -127,8 +127,19 @@ export const VIEW_SEND: ReadonlySet<string> = new Set(['replica:request', 'repli
  */
 export const PLAYER_INVOKE: ReadonlySet<string> = new Set(['player:take', 'player:probe', 'player:sync', 'player:act', 'player:tracks', 'player:audioTrack', 'player:loudness', 'player:loudnessCancel', 'player:resetWindow', 'player:subtitle', 'appearance:get', 'preview:peekProxy'])
 
-export function mayInvoke(role: WindowRole | undefined, channel: string): boolean {
+/**
+ * DAW-CARRY-5b: invokes a `workspace` window may use only while main's own registry says it shows one of these panels
+ * (`panelOfSender`, never what the window claims). The Arrangement pop-out draws clip waveforms from the same peaks path as
+ * the editor; the handler re-checks the media reference, protected peaks stay in the area's encrypted store, and a locked
+ * area fails. Monitors and players never get these; an unknown panel (no resolver, closed window) is refused.
+ */
+export const VIEW_PANEL_INVOKE: Readonly<Record<string, readonly string[]>> = {
+  'audio:playback:peaks': ['arrangement']
+}
+
+export function mayInvoke(role: WindowRole | undefined, channel: string, panel?: string | null): boolean {
   if (role === 'editor') return true
+  if (role === 'workspace' && Object.hasOwn(VIEW_PANEL_INVOKE, channel)) return !!panel && VIEW_PANEL_INVOKE[channel]!.includes(panel)
   if (role === 'workspace' || role === 'monitor') return VIEW_INVOKE.has(channel)
   if (role === 'player') return PLAYER_INVOKE.has(channel)
   return false
@@ -217,7 +228,16 @@ export class WindowRegistry<W> {
     if (!role) return 'unknown window'
     if (!s.topFrame) return 'not the top frame'
     if (!isAppUrl(s.url, devUrl)) return 'not the app page'
-    const ok = kind === 'invoke' ? mayInvoke(role, channel) : maySend(role, channel)
+    // The panel is looked up only for a vetted workspace sender and a panel-scoped channel, at call time (a closed window is null).
+    const panel = kind === 'invoke' && role === 'workspace' && Object.hasOwn(VIEW_PANEL_INVOKE, channel) ? (this.panelOf?.(s.id) ?? null) : null
+    const ok = kind === 'invoke' ? mayInvoke(role, channel, panel) : maySend(role, channel)
     return ok ? null : `${role} may not ${kind} ${channel}`
+  }
+
+  private panelOf: ((id: number) => string | null) | null = null
+
+  /** DAW-CARRY-5b: how the guard learns which panel a workspace window shows (`workspaceWindows.panelOfSender`). */
+  setPanelResolver(fn: ((id: number) => string | null) | null): void {
+    this.panelOf = fn
   }
 }

@@ -60,7 +60,7 @@ import {
   type WorkspacePreset
 } from '../shared/workspacePreset'
 import { windowBackground } from './appearanceState'
-import { broadcast, createAppWindow } from './ipcGuard'
+import { broadcast, createAppWindow, registry } from './ipcGuard'
 
 interface Hooks {
   /** The editor window (pop-outs sit next to it). */
@@ -90,6 +90,8 @@ const areas = (): Area[] => screen.getAllDisplays().map((d) => ({ id: d.id, work
 export function initWorkspaceWindows(h: Hooks): void {
   hooks = h
   file = path.join(app.getPath('userData'), 'windows.json')
+  // DAW-CARRY-5b: panel-scoped view invokes (windows.ts VIEW_PANEL_INVOKE) are allowed from this registry's answer only.
+  registry.setPanelResolver(panelOfSender)
   const reclamp = (): void => {
     reclampEditor()
     for (const [key, w] of wins) {

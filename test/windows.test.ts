@@ -192,6 +192,42 @@ test('DAW-C10: a view may invoke audio:transport (play/stop/locate/loop only) an
     assert.equal(validateTransportRequest(bad).ok, false)
 })
 
+test('DAW-CARRY-5b: only an Arrangement pop-out (by main\'s registry) may invoke audio:playback:peaks; fails closed', () => {
+  const r = setup()
+  r.register(5, 'player', 'player')
+  r.register(6, 'workspace', 'arrangement')
+  r.register(7, 'workspace', 'extra browser')
+  // No resolver yet: refused for every view.
+  assert.ok(r.refusal(from(6), 'audio:playback:peaks', 'invoke'))
+  const panels = new Map<number, string>([[3, 'timeline'], [4, 'arrangement'], [5, 'arrangement'], [6, 'arrangement'], [7, 'browser']])
+  const asked: number[] = []
+  r.setPanelResolver((id) => { asked.push(id); return panels.get(id) ?? null })
+  assert.equal(r.refusal(from(6), 'audio:playback:peaks', 'invoke'), null)
+  assert.ok(r.refusal(from(3), 'audio:playback:peaks', 'invoke'), 'timeline window')
+  assert.ok(r.refusal(from(7), 'audio:playback:peaks', 'invoke'), 'extra Browser window')
+  assert.ok(r.refusal(from(4), 'audio:playback:peaks', 'invoke'), 'monitor never, whatever the resolver says')
+  assert.ok(r.refusal(from(5), 'audio:playback:peaks', 'invoke'), 'player never')
+  assert.ok(r.refusal(from(2), 'audio:playback:peaks', 'invoke'), 'worker never')
+  assert.ok(r.refusal(from(6, { topFrame: false }), 'audio:playback:peaks', 'invoke'), 'sub-frame refused before the panel lookup')
+  assert.ok(r.refusal(from(6, { url: 'https://example.com/' }), 'audio:playback:peaks', 'invoke'), 'foreign page refused')
+  // The arrangement window gets nothing else editor-only from it.
+  for (const ch of ['audio:playback:import', 'audio:playback:sync', 'audio:rec:start', 'library:list']) assert.ok(r.refusal(from(6), ch, 'invoke'), ch)
+  // A window that closed (resolver says null) is refused on its next call.
+  panels.delete(6)
+  assert.ok(r.refusal(from(6), 'audio:playback:peaks', 'invoke'))
+  // The resolver is asked only for vetted workspace senders on a panel-scoped channel.
+  assert.ok(asked.every((id) => id === 3 || id === 6 || id === 7), `asked ${asked.join(',')}`)
+  asked.length = 0
+  r.refusal(from(6), 'audio:transport', 'invoke')
+  r.refusal(from(6), 'replica:intent', 'send')
+  assert.deepEqual(asked, [])
+})
+
+test('DAW-CARRY-5b: peaks stay refused in a decoy session (not on the decoy allowlist)', () => {
+  const src = readSource('src/main/decoy.ts')
+  assert.ok(!src.includes('audio:playback:peaks'))
+})
+
 test('DAW-C10: transport and engine state reach the editor and views, never the player, worker or rec/meters', () => {
   const r = setup()
   r.register(5, 'player', 'player')

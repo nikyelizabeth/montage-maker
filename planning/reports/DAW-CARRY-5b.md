@@ -1,0 +1,37 @@
+# DAW-CARRY-5b report
+
+Agent: claude-opus
+
+## CP1 Arrangement pop-out: waveform peaks design
+
+### Problem
+The Arrangement lanes draw clip waveforms from `audio:playback:peaks` (main `audioPlaybackIpc.ts`). Views (`workspace` role) may invoke only `VIEW_INVOKE` (browser:*, appearance, VIEW_READ_INVOKE, `audio:transport`), so an Arrangement pop-out would get no waveforms.
+
+### Options
+- **A. Editor relays peaks over `ui:*`.** The editor already holds the peaks it fetched; it would push them to the pop-out on a new uiSync key. Costs: a large typed-array payload through the shared `ui:*` broadcast (reaches every view, incl. Browser/monitor windows, not only the arrangement window), a new cache/eviction protocol in the editor, and peaks of protected media would be sent to windows that never asked for them.
+- **B. Panel-scoped read-only peaks invoke (chosen).** `audio:playback:peaks` becomes invokable by a `workspace` window **only when main's own registry says that window shows the `arrangement` panel** (`panelOfSender`, never what the window claims). Everything else about the handler is unchanged and already enforces the media rules:
+  - `musicAudioService()` flag check (musicStudio off -> refused; it never starts the engine for peaks);
+  - `checkMediaRef(ref)` (media-access contract: same check as the editor);
+  - protected media: peaks come only from the encrypted store in the protected area's cache folder, sealed with the area key; a locked area throws "This item is in a locked protected folder." Nothing plaintext is written (audioPeaks.ts header). No new cache, no new disk path;
+  - decoy session: `ipcGuard` `decoyAllows(channel)` still applies before the handler (unchanged).
+  The returned data is int16 min/max pairs (the same the editor gets); it lives only in the pop-out renderer's memory.
+
+### Implementation of B (owned files only)
+- `src/main/windows.ts`: new `VIEW_PANEL_INVOKE: Record<channel, readonly PanelId[]>` = `{ 'audio:playback:peaks': ['arrangement'] }`. `mayInvoke(role, channel, panel?)`: for `workspace` only, a channel in `VIEW_PANEL_INVOKE` is allowed iff `panel` is listed; `monitor`/`player` never. `WindowRegistry.setPanelResolver(fn)`; `refusal()` passes `resolver(sender.id)` to `mayInvoke`. No resolver = null panel = refused (fail closed).
+- `src/main/workspaceWindows.ts`: `registry.setPanelResolver(panelOfSender)` at init.
+- `VIEW_INVOKE` itself is unchanged (pinned tests keep passing); `windows.test.ts` gains cases: arrangement workspace allowed, musicMixer/pianoRoll/timeline/browser workspace refused, monitor refused, no resolver refused.
+
+### Drag-drop into the pop-out
+File drop needs `pathForFile` + `audio:playback:import` (editor-only, reads arbitrary files). **Decision: stays editor-only; the drop target is hidden in the pop-out (`isViewWindow()`)**, like record arm. No main-validated drop path is added in this task.
+
+### Review (senior-engineer, sonnet, 2026-11-09)
+Verdict: **approve-with-changes**. Option B fits the protected-media contract (handler unchanged; encrypted per-area peaks store; locked area throws; no new disk path/cache).
+- Blocker 1 (handler wiring + ref check): verified. `registerAudioPlaybackIpc(handle)` gets index.ts `handle`, which wraps `guardedHandle` (registry refusal, then decoy gate, then `isLocked()` refusal). `checkMediaRef` is sender-agnostic (same validation the editor gets; no project-scoped allow-list assumption).
+- Blocker 2 (resolver ordering): done. `refusal()` runs role/topFrame/isAppUrl first and asks the resolver only for a `workspace` sender on a `VIEW_PANEL_INVOKE` channel, at call time (no caching).
+- Rec 1-3 accepted as tests: closed window (resolver null) refused; extra Browser window (`browser`) refused; monitor/player/worker refused; sub-frame/foreign page refused before lookup; resolver not asked for other channels; decoy allowlist does not contain the channel. Section keys (`arrangement:x`) do not exist (`PANEL_SECTIONS.arrangement = []`).
+- Rec 4 (lock): no change needed; lock closes views before keys drop.
+- Rec 5 (memory): the pop-out uses the same ArrangementLanes peaks cache as the editor (checked in CP2).
+- Rec 6 (docs/SECURITY.md, docs/PHASE-D-INTEGRATION.md exception note): **deferred** — those files are outside this task's `Owns`; listed under Follow-ups.
+
+### CP1 result
+`src/main/windows.ts` `VIEW_PANEL_INVOKE` + `mayInvoke(role, channel, panel)` + `WindowRegistry.setPanelResolver`; `src/main/workspaceWindows.ts` sets `panelOfSender` as the resolver. `npm run typecheck` clean; `test/windows.test.ts` 16/16 (2 new).

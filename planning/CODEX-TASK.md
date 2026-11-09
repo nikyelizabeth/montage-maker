@@ -1,51 +1,45 @@
 ﻿## STATE (updated 2026-11-09 by claude-opus)
-Last commit: (this commit) FIX-UX-DAW-CARRY-5-review CP7-8 (after 7fa48bc9 CP1-6)
-Done: CP1-CP8 (header, pop-out Undo/Redo, mixer layout + solid M, piano grid + plural, slim placeholder, hint, evidence in 3 themes / 125-150 % / larger sizes + help, checks)
-Next action: none; task done. Review 34541b-UIREVIEW-DAW-CARRY-5-review2 queued.
-Failing: test/ui/qaUi.test.ts "controls" (pre-existing, RenderMixDialog.tsx 6 raw controls > 4, from baa62900; not this task)
-Files in progress (uncommitted): none
+Last commit: (CP1 commit follows this edit) DAW-CARRY-5b CP1 arrangement pop-out peaks design + panel-scoped invoke
+Done: CP1 (design option B + senior-engineer approve-with-changes; windows.ts VIEW_PANEL_INVOKE, workspaceWindows resolver; windows.test 16/16)
+Next action: CP2 Arrangement body: VIEW_READY 'arrangement' + ENABLED kind, ViewApp MusicBody case (ArrangementLanes, record arm + drop target hidden via isViewWindow), window.popOutArrangement command, Detached placeholder in MusicWorkspace, harness planning/app/checks/carry5-arrangement-popout.mjs.
+Failing: none (pre-existing full-suite failure qaUi RenderMixDialog raw controls)
+Files in progress (uncommitted): none of mine (pre-existing dirty planning/* shots and queue deletions left untouched)
 
 # Task
 
-Status: done
+Status: ready
 Model: opus
 Agents: claude-opus
-Id: FIX-UX-DAW-CARRY-5-review
-Release: 1.6.9
+Id: DAW-CARRY-5b
+Release: 1.6.9 DAW MIDI and instruments
 Lane: A
-Size: medium
-Depends: UIREVIEW-DAW-CARRY-5
-Owns: src/renderer/src/ViewApp.tsx, src/renderer/src/components/music/{Mixer,PianoRoll,LowerPanel,MusicWorkspace}.tsx, src/renderer/src/components/PopOut.tsx, src/renderer/src/styles.css, docs/help/music/*, planning/app/checks/carry5*.mjs, planning/app/shots/carry5*, planning/reports/FIX-UX-DAW-CARRY-5-review.md, planning/reports/fidelity (this task's images)
-Must-not-touch: src/main/, src/shared/viewIntentPolicy.ts, native/, any baseline, planning/reports/fidelity/SIGNOFF.md
+Size: large
+Depends: DAW-CARRY-5
+Owns: src/renderer/src/ViewApp.tsx, src/renderer/src/components/music/*, src/renderer/src/store/{viewUi,uiSync,musicSelection,musicTransport,intents}.ts, src/shared/{workspace,viewIntentPolicy,uiSync,workspacePreset,windowPlacement,panelRegistry,commands,menuModel}.ts, src/main/{workspaceWindows,replicaRelay,windows}.ts, src/preload/index.ts, src/renderer/src/styles.css, test/*.test.ts (related), docs/help/music/*, docs/spec/2026-11-03-ui-command-map.md, planning/app/checks/carry5*.mjs, planning/reports/DAW-CARRY-5b.md
+Must-not-touch: native/, audio callback code, project format/migrations, encryption/keyring, release scripts, stable checkout
+Tests: npm run typecheck; test/viewIntentPolicy.test.ts, test/intents.test.ts, test/uiSync.test.ts, test/windows.test.ts, test/detachedParity.test.ts, test/workspace.test.ts, test/workspacePreset.test.ts, test/musicAvailability.test.ts, test/uiReachability.test.ts; full npm test + build at the last checkpoint; planning/hw.ps1 check for carry5 harness checks
+Output: (commit shas)
 
-# Goal
-Fix the medium (and cheap low) findings of planning/reports/UIREVIEW-DAW-CARRY-5.md for the Music mixer and Piano roll in their own windows and their docked placeholders (Music Studio, 1366x768). Targets: planning/designs/concept/MixerV2.png (strips), MainV3.png (docked mixer, MIDI Editor lower panel), docs/spec/ux-guidelines.md. No product behaviour change beyond what is listed; do not change the intent allowlist or IPC.
+## Goal
+Finish DAW-CARRY-5 (original text: planning/roadmap/tasks/DAW-CARRY-5-original.md; all of its acceptance stays). DAW-CARRY-5 delivered: per-panel intent allowlist (8369f03d), Music mixer pop-out (dfc495db), Piano roll pop-out (b65e7cab). Remaining: Arrangement pop-out, shared music selection/Inspector across windows, Music Studio/Music Video presets with music pop-outs, layout restore/display evidence, and the deferred items below.
 
-## Platform fit
-- Reuses: shared `view-head` pop-out header (ViewApp), existing `viewUndo`/`viewRedo`, Mixer/PianoRoll components, design tokens.
-- Registers: nothing new required (window.popOutMusicMixer / window.popOutPianoRoll already in the registry).
-- Specialised: none.
-- Tests: carry5-music-popout.mjs / carry5-piano-popout.mjs harness (extend), typecheck, focused tests for touched files.
-- New shared pattern? No (header fix applies to the existing shared pop-out header; keep the timeline pop-out unchanged in function).
+## Manager decisions (already made in DAW-CARRY-5, keep them)
+- Pop-out edits go through the existing replica intents only. Main tags each `replica:intent` with the panel from its own registry (`panelOfSender`); the editor runs `shared/viewIntentPolicy.checkViewIntent` before anything: music panels (arrangement, musicMixer, pianoRoll, transport) write only `Project.music` as a `music`-scoped step + Undo/Redo, never op batches; Browser/unknown windows nothing; video panels unchanged (D3 behaviour).
+- Editor-only audio IPC stays closed to views (`VIEW_INVOKE` = audio:transport only). Controls that need it (record arm/inputs, metronome, tuner, freeze/bounce, sampler file pickers) are hidden in pop-outs via `isViewWindow()`, not shown disabled.
+- A detached music panel's docked place shows the shared `Detached` placeholder with Dock back (one instance at a time).
+- ENABLED_FUTURE_KINDS = musicMixer, pianoRoll. Do not enable a kind without a real body.
+- Stale edits: the editor refuses an intent whose baseRev is not its current revision (existing `isStale`); the view resyncs. That is the authoritative document/clip rejection for pop-outs (the view's own document serial is never trusted).
 
 ## Checkpoints
-1. Pop-out header (F1, U1, U2): Dock back flush right in every pop-out (timeline pop-out keeps Undo/Redo); one title "<Panel> â€” <project name>" with the â€¢ Unsaved mark as in the studio bar; no second "PIANO ROLL" label in the piano pop-out toolbar. Done when: re-shot carry5-music-mixer-popout.png and carry5-piano-popout.png show Dock back at the right edge and one title; timeline pop-out shot (existing check) unchanged except alignment.
-2. Undo/Redo in music pop-outs (U3): show the same Undo/Redo buttons as the timeline pop-out, using the music-scoped undo the editor already accepts from music panels. Done when: harness edits in the pop-out, presses the pop-out's Undo, and the editor state reverts (assert in carry5-*-popout.mjs).
-3. Mixer pop-out layout (F2, F3, F5): strips fill the width (Master pinned right like MixerV2) or the window opens sized to the strips; fader/meter zone grows with window height; active M/S use the token "on" fill (solid, same as the track header M), distinct from the focus ring. Done when: re-shot pop-out at 900x600 and 1280x800 has no empty right third, faders take most of the strip height, a muted strip's M is solid.
-4. Piano pop-out grid (F7, U7): note grid takes the remaining window height (velocity lane, status and disclosures below it stay compact); fix "1 notes" plural. Done when: re-shot at 1100x560 shows â‰¥ 2 octaves of rows and no empty band at the bottom.
-5. Docked mixer placeholder (F10): while the mixer is detached, the right dock shrinks to a slim placeholder (sentence + Dock back) and the arrangement gets the width back; width restores on Dock back. Done when: re-shot carry5-editor-mixer-detached-1366.png shows the arrangement wider and the dock restored after Dock back (harness asserts widths).
-6. Hint for hidden controls (U4, low): one short tooltip or "?" popover line in the mixer pop-out saying record arm / recorder / metronome / tuner are in the main window (help-text rule: no paragraph). Optional cheap lows: F4 legend column in the pop-out, F6 padlock tooltip.
-7. Evidence: shots in Mirage (dark), Light and High contrast, and at 125 % and 150 % scale for both pop-outs and both docked placeholders (adapt copies of carry5-*.mjs). Read each board PNG AND each new app shot yourself, write the difference table (element | board | app | fixed / MISSING-with-reason) in the report, fix in-scope differences, re-shoot, compare again. Update docs/help/music pop-out section + image if the look changed.
-8. Typecheck + focused tests + both carry5 harness checks pass (quote real output). Full npm test + build before the last commit.
+1. **Arrangement pop-out design + review.** Waveforms need `audio:playback:peaks` (editor-only today; peaks of protected media). Write the design (options: editor relays peaks for the pop-out over `ui:*`; or a view-safe read-only peaks invoke that main re-checks for protected media and never caches plaintext) and get ONE `senior-engineer` (sonnet) review before code. Also decide: drag-drop of files into the pop-out (`pathForFile`, `importAudioRefs`) stays editor-only (hide drop target) unless the review approves a main-validated path. Done when: decision + review recorded in the report.
+2. **Arrangement body.** VIEW_READY + ViewApp `MusicBody` case; record arm hidden in view; window.popOutArrangement command (Window menu, inventory, command map); docked Detached placeholder in MusicWorkspace; playhead follows the editor transport (TransportBar/transport state already reaches views). Done when: harness `carry5-arrangement-popout.mjs` opens it from the menu, moves/splits a clip there, the editor project changes, editor Undo reverts it, Dock back restores; non-music intent refused; screenshot Read and compared with MainV3.png arrangement region.
+3. **Shared music selection / Inspector.** Add a `musicSelection` key to `shared/uiSync` (validated: ids only, capped) so selecting clips/notes in a pop-out selects them in the editor's Inspector and back. Done when: uiSync unit test for the key's validation + harness: select a note in the piano-roll pop-out -> editor Inspector shows that note.
+4. **Presets and restore.** Music Studio and Music Video built-in presets (workspacePreset, currently hidden until musicStudio) may include music pop-outs; save a custom layout with the mixer + piano roll detached, dock all, apply it -> both reopen at their bounds; Remember pop-outs restores them at next start (not in decoy/locked). Done when: workspacePreset test + harness restart check.
+5. **Lock / decoy / display.** Harness with MM_ENABLE_LOCK=1: lock closes every music pop-out, nothing restores in a decoy session, titles/headers never carry a path; display-removed reclamp for a music pop-out via the existing clampBounds test. Multi-monitor/physical display change and macOS/Linux are "untested" unless hardware exists.
+6. **Deferred decisions to settle (record in report):** level meters in pop-outs (`audio:meters` is not delivered to views; mixer meters stay flat there â€” either relay a capped meter frame through `ui:*` or keep the help text); tightening the video panels' intent allowlist (timeline/properties/library/mixer/jobs) without breaking D3 pop-outs.
+7. Full npm test + build, help pages updated (docs/help/music/view-modes.md "The mixer in its own window", piano-roll.md "The piano roll in its own window"), report with journey status first, CODEX-LOG line.
 
-## Manager decisions (already made by the reviewer)
-- Hidden editor-only controls stay hidden in pop-outs (DAW-CARRY-5 decision, editor-only audio IPC); only a hint is added.
-- Two Dock back access points (pop-out header + docked place) are allowed (same action).
-- MixerV2 features outside DAW-CARRY-5 (bus/VCA chips, snapshots, loudness) are not in scope.
-- Pre-existing piano-roll keyboard colours (F8) and tick ruler (F9) are low and not in scope unless trivial.
+Commit rule: one validated commit per checkpoint on develop, subject ends `(claude-opus)`; STATE updated before every commit.
 
-## Commit rule
-One commit per checkpoint, subject ends with `(<Agent>)`; report planning/reports/FIX-UX-DAW-CARRY-5-review.md; set Status done; CODEX-LOG line.
-
-## Review after this task
-A new independent review `planning/queue/34541b-UIREVIEW-DAW-CARRY-5-review2.md` must follow this task (copy the structure of the UIREVIEW-DAW-CARRY-5 task: Model opus, Agents claude-opus, Depends FIX-UX-DAW-CARRY-5-review, Owns reports/queue only, verdict + two tables, one fix task 34541b1 on medium/high). The builder of this task queues it.
+## Platform fit
+Reuses: workspaceWindows/popOut, ViewApp, viewReplica intents, uiSync, Detached/PopOut components, command registry, workspacePreset. Registers: window.popOutArrangement command (Window menu, Ctrl K). Specialised: music bodies hide editor-only audio controls. Tests: listed above. New shared pattern?: no (allowlist module already added in DAW-CARRY-5).
