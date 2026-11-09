@@ -19,6 +19,7 @@ import { crashDumpsAllowed, diagLog, logProcessGone, startDiagnostics } from './
 import { beginRun, endRunCleanly } from './crashNotice'
 import { dataPathsOk, readPrivacy, writePrivacy } from './profilePrivacy'
 import { changePrivacy, listedNow, securityRefusal, type PrivacyKey } from '../shared/privacy'
+import { resolveLocale, SOURCE_LOCALE } from '../shared/i18n'
 import { defaultBackground, normalizeBackground, type BackgroundSettings } from '../shared/background'
 import {
   app,
@@ -812,8 +813,11 @@ function createWindow(): void {
   // Internal Music Studio primitives gallery (SH-3): never in a packaged build or without the test hooks.
   // MM_TEST_GALLERY=audio opens Audio Device Setup (DAW-B2) the same way: the Music Studio has no entry point yet.
   const galleryView = testHooksOn(process.env, app.isPackaged) ? (galleryRequested(process.env) ? 'music-gallery' : process.env['MM_TEST_GALLERY'] === 'audio' ? 'audio-setup' : process.env['MM_TEST_GALLERY'] === 'ui' ? 'ui-gallery' : '') : ''
-  if (process.env['ELECTRON_RENDERER_URL']) win.loadURL(process.env['ELECTRON_RENDERER_URL'] + (galleryView ? `?view=${galleryView}` : ''))
-  else win.loadFile(path.join(__dirname, '../renderer/index.html'), galleryView ? { search: `view=${galleryView}` } : {})
+  // Pseudo-locale for layout checks (PQ-3b): MM_LOCALE=en-XA, isolated unpackaged runs only.
+  const uiLocale = resolveLocale(process.env, app.isPackaged)
+  const search = [galleryView ? `view=${galleryView}` : '', uiLocale !== SOURCE_LOCALE ? `locale=${uiLocale}` : ''].filter(Boolean).join('&')
+  if (process.env['ELECTRON_RENDERER_URL']) win.loadURL(process.env['ELECTRON_RENDERER_URL'] + (search ? `?${search}` : ''))
+  else win.loadFile(path.join(__dirname, '../renderer/index.html'), search ? { search } : {})
 }
 
 /** Admin flag of this profile, read from the registry (cheap, sync). Legacy single-user mode is the owner. */

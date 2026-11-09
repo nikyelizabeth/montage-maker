@@ -9,6 +9,20 @@ export const SOURCE_LOCALE = 'en'
 /** Layout test locale: accented, longer text in brackets. Never shipped to users. */
 export const PSEUDO_LOCALE = 'en-XA'
 
+/**
+ * Locale switch (PQ-3b). The pseudo-locale is developer-only: `MM_LOCALE=en-XA` counts only in an isolated run
+ * (MONTAGE_USER_DATA or MM_DATA set) and never in a packaged build. Anything else resolves to the source language.
+ */
+export function resolveLocale(env: Readonly<Record<string, string | undefined>>, packaged = false): string {
+  const isolated = Boolean(env['MONTAGE_USER_DATA'] || env['MM_DATA'])
+  return !packaged && isolated && env['MM_LOCALE'] === PSEUDO_LOCALE ? PSEUDO_LOCALE : SOURCE_LOCALE
+}
+
+/** Accepts only the locales the renderer may be told about (a value from the URL query). */
+export function sanitizeLocale(value: string | null | undefined): string {
+  return value === PSEUDO_LOCALE ? PSEUDO_LOCALE : SOURCE_LOCALE
+}
+
 type MessageNode =
   | string
   | { kind: 'arg'; name: string }

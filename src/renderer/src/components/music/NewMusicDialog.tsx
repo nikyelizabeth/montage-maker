@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Button, Dialog } from '../../ui'
+import { t } from '../../store/i18n'
 import { SAMPLE_RATES } from '../../../../shared/music/timebase'
 import { availableTemplates, DEFAULT_TEMPLATE, MAX_BPM, MIN_BPM, normalizeStarterOptions, STARTER_DEFAULTS, type StarterOptions } from '../../../../shared/music/starter'
 
@@ -18,22 +19,22 @@ export function NewMusicDialog(p: { sampleRate?: number; onCreate: (o: StarterOp
   const accept = (): void => p.onCreate(normalizeStarterOptions({ template, bpm: Number(bpm), num: Number(num), den: Number(den), sampleRate: rate }))
   return (
     <Dialog
-      title="New Music Project"
+      title={t('newMusic.title')}
       onClose={p.onCancel}
       width={480}
       actions={
         <>
-          <Button onClick={p.onCancel}>Cancel</Button>
+          <Button onClick={p.onCancel}>{t('common.cancel')}</Button>
           <Button kind="primary" ref={create} onClick={accept} data-testid="nm-create">
-            Create
+            {t('common.create')}
           </Button>
         </>
       }
     >
       <div data-testid="new-music-sheet">
-        <p className="muted">Tempo and time signature can be changed later. The sample rate is fixed for this project.</p>
+        <p className="muted">{t('newMusic.intro')}</p>
         <label className="field">
-          <span>Start from</span>
+          <span>{t('newMusic.startFrom')}</span>
           <select value={template} onChange={(e) => setTemplate(e.target.value)} data-testid="nm-template">
             {availableTemplates().map((t) => (
               <option key={t.id} value={t.id} title={t.hint}>
@@ -43,14 +44,14 @@ export function NewMusicDialog(p: { sampleRate?: number; onCreate: (o: StarterOp
           </select>
         </label>
         <label className="field">
-          <span>Tempo (bpm)</span>
+          <span>{t('newMusic.tempo')}</span>
           <input type="number" min={MIN_BPM} max={MAX_BPM} value={bpm} onChange={(e) => setBpm(e.target.value)} data-testid="nm-bpm" />
         </label>
         <label className="field">
-          <span>Time signature</span>
+          <span>{t('newMusic.timeSignature')}</span>
           <span>
-            <input type="number" min={1} max={32} value={num} onChange={(e) => setNum(e.target.value)} style={{ width: 56 }} data-testid="nm-num" aria-label="Beats per bar" /> /{' '}
-            <select value={den} onChange={(e) => setDen(e.target.value)} data-testid="nm-den" aria-label="Beat unit">
+            <input type="number" min={1} max={32} value={num} onChange={(e) => setNum(e.target.value)} style={{ width: 56 }} data-testid="nm-num" aria-label={t('newMusic.beatsPerBar')} /> /{' '}
+            <select value={den} onChange={(e) => setDen(e.target.value)} data-testid="nm-den" aria-label={t('newMusic.beatUnit')}>
               {[2, 4, 8, 16].map((d) => (
                 <option key={d} value={d}>
                   {d}
@@ -60,11 +61,11 @@ export function NewMusicDialog(p: { sampleRate?: number; onCreate: (o: StarterOp
           </span>
         </label>
         <label className="field">
-          <span>Sample rate</span>
+          <span>{t('newMusic.sampleRate')}</span>
           <select value={rate} onChange={(e) => setRate(Number(e.target.value))} data-testid="nm-rate">
             {SAMPLE_RATES.map((r) => (
               <option key={r} value={r}>
-                {r / 1000} kHz
+                {t('newMusic.rateKhz', { khz: r / 1000 })}
               </option>
             ))}
           </select>

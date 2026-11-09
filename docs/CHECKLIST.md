@@ -19,7 +19,8 @@
 - [x] ADR [adr/2026-11-09-i18n-layer.md](adr/2026-11-09-i18n-layer.md): in-house layer on platform `Intl`, no new dependency.
 - [x] `src/shared/i18n.ts` + `i18nCatalogue.ts`: ICU-subset placeholders and plurals, number/date/duration/file-size formatting, `en-XA` pseudo-locale; `test/i18n.test.ts` 6/6.
 - [x] `npm run lint:i18n`: fails on new hard-coded user-facing text in changed renderer TSX and on new physical CSS properties (calibrated with a probe line in each file type, reverted).
-- [ ] Not done: the in-app pseudo-locale check (1280x800 and 4K): no screen reads its text through `t()` yet, so there is nothing to show. Progressive extraction starts with the 1.6.9 areas that PLAN touches.
+- [x] PQ-3b: the New Music Project dialog (`NewMusicDialog.tsx`) now reads its text through `t()` (`newMusic.*` keys); `MM_LOCALE=en-XA` (isolated unpackaged runs only) switches it to the pseudo-locale; `planning/app/checks/i18n-pseudo-locale.mjs` 5/5 at 1280x800 (150 %) and 3840x2160 (100 %), no clipping or overlap.
+- [ ] Next screen to extract: the template names from `shared/music/starter` (still English inside the dialog), then the next 1.6.9 screen.
 - [ ] Not done: RTL testing (logical CSS rule only). No translations produced or bought.
 
 ## 1.6.7 release checkpoint (2026-11-07)

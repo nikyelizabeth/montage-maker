@@ -4,4 +4,16 @@
 
 export const EN_CATALOGUE: Readonly<Record<string, string>> = Object.freeze({
   'common.itemCount': '{count, plural, =0 {No items} one {# item} other {# items}}',
+  'common.cancel': 'Cancel',
+  'common.create': 'Create',
+  // New Music Project dialog (PQ-3b)
+  'newMusic.title': 'New Music Project',
+  'newMusic.intro': 'Tempo and time signature can be changed later. The sample rate is fixed for this project.',
+  'newMusic.startFrom': 'Start from',
+  'newMusic.tempo': 'Tempo (bpm)',
+  'newMusic.timeSignature': 'Time signature',
+  'newMusic.beatsPerBar': 'Beats per bar',
+  'newMusic.beatUnit': 'Beat unit',
+  'newMusic.sampleRate': 'Sample rate',
+  'newMusic.rateKhz': '{khz} kHz',
 })
