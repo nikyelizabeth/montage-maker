@@ -74,6 +74,7 @@ DAW-D4 piano-focus local handlers: `piano.addNote` (Insert), `piano.deleteNotes`
 | Window | Dock all windows | `window.dockAll` | `workspace.dockAll`; disabled when no pop-out or monitor is open |
 | Window | Monitor windows at once, Remember pop-outs | `window.monitorsAtOnce`, `window.rememberPopouts` | `setUi` (moved from View) |
 | Window | Arrange detached windows | `window.arrange` | `workspace.arrange` |
+| Window | Music mixer in its own window | `window.popOutMusicMixer` | `workspace.popOut('musicMixer')`; Music Studio only (DAW-CARRY-5); edits are intents limited to `Project.music` |
 | Window | Reset detached window positions | `window.resetPositions` | `workspace.resetPositions` |
 | Window | Reset workspace | `window.reset` | `workspace.reset` |
 | Window | Save workspace layout… | `window.savePreset` | `App.setPresetDialog(save)` |

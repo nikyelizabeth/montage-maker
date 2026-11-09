@@ -9,6 +9,8 @@ import { metronomeExtra, useMetronome } from '../../store/musicMetronome'
 import { sectionRefs } from '../../../../shared/audioPlayback'
 import { panelsFor, useMusicViewMode } from './musicViewMode'
 import { Notice } from '../../ui'
+import { Detached } from '../PopOut'
+import { useDetached } from '../../store/workspace'
 import { Arrangement } from './Arrangement'
 import { Mixer } from './Mixer'
 import { LowerPanel } from './LowerPanel'
@@ -131,6 +133,8 @@ export function MusicWorkspace({ music, view }: { music: unknown; view: Workspac
   // The view mode (Arrange / Mix / Edit) is chosen with the page tabs of the studio bar (Header).
   const mode = useMusicViewMode()
   const panels = panelsFor(mode)
+  // DAW-CARRY-5: while the mixer is in its own window, its docked place says so and offers Dock back (one mixer at a time).
+  const mixerAway = useDetached().includes('musicMixer')
   useEffect(() => {
     try {
       localStorage.setItem(ARR_KEY, String(arrH))
@@ -237,11 +241,11 @@ export function MusicWorkspace({ music, view }: { music: unknown; view: Workspac
                 }}
               />
               <div className="music-dock" style={{ width: dockW }} data-testid="music-dock">
-                <Mixer section={section} docked />
+                {mixerAway ? <Detached id="musicMixer" what="The music mixer" /> : <Mixer section={section} docked />}
               </div>
             </>
           )}
-          {panels.mixer && !panels.arrangement && <Mixer section={section} />}
+          {panels.mixer && !panels.arrangement && (mixerAway ? <Detached id="musicMixer" what="The music mixer" /> : <Mixer section={section} />)}
         </div>
       )}
       <div className={`studio-notice${section ? ' compact' : ''}`} data-testid="music-empty" data-state={section ? (clips ? 'content' : 'empty') : read.status}>

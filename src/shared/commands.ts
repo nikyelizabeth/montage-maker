@@ -163,6 +163,7 @@ export const COMMANDS: readonly CommandDef[] = [
   def('window.savePreset', 'Save workspace layout…', 'Window', 'App.setPresetDialog(save)', 'Save the panel layout and pop-out windows under a name', { needs: ['unlocked'] }),
   def('window.managePresets', 'Manage presets…', 'Window', 'App.setPresetDialog(manage)', 'Apply, rename or delete saved workspace layouts', { needs: ['unlocked'] }),
   def('window.restoreDefault', 'Restore default workspace', 'Window', 'App.applyPreset(builtin-editing)+workspace.reset', 'Back to the Editing layout with every window docked', { needs: ['unlocked'] }),
+  def('window.popOutMusicMixer', 'Music mixer in its own window', 'Window', 'workspace.popOut(musicMixer)', 'Show the Music Studio mixer in a window of its own (for a second monitor); edits there are part of the same undo history', { needs: ['unlocked', 'music-studio'] }),
   def('window.rememberPopouts', 'Remember pop-outs', 'Window', 'App.setUi(rememberPopouts)', 'Bring pop-out windows back at the next start', { needs: ['unlocked'] }),
   // Tools (App.tsx settingsItems)
   def('perf.open', 'Performance…', 'Tools', 'App.setShowPerf', 'Hardware, encoders and how much of the computer jobs may use', { needs: ['unlocked'] }),

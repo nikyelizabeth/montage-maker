@@ -1793,6 +1793,7 @@ export default function App(): React.JSX.Element {
         setMixerOpen(false)
       }
     },
+    'window.popOutMusicMixer': { run: () => void window.api.workspace.popOut('musicMixer'), checked: () => detached.includes('musicMixer') },
     'window.rememberPopouts': {
       run: () => setUi((ui) => ({ ...ui, rememberPopouts: ui.rememberPopouts === false })),
       label: () => (settings.ui.rememberPopouts === false ? 'Remember pop-outs: off' : 'Remember pop-outs: on')

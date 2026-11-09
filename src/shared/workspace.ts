@@ -10,7 +10,7 @@ export type PanelId = (typeof PANELS)[number]
 export const isPanel = (v: unknown): v is PanelId => typeof v === 'string' && (PANELS as readonly string[]).includes(v)
 
 /** Panels whose window content exists in the renderer (`ViewApp`); the others have no pop-out button yet. */
-export const VIEW_READY: readonly PanelId[] = ['timeline', 'browser', 'library', 'properties', 'mixer', 'jobs', 'transport']
+export const VIEW_READY: readonly PanelId[] = ['timeline', 'browser', 'library', 'properties', 'mixer', 'jobs', 'transport', 'musicMixer']
 
 /**
  * Large sub-sections of a panel that can be popped out on their own (D3.6). A section id is the `SectionDef.id` the panel

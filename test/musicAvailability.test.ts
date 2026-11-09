@@ -42,6 +42,7 @@ test('plugin hosting and unfinished detached music panels remain unavailable', (
   assert.equal(isOpenableKind('pluginBrowser'), false)
   assert.equal(isOpenableKind('pluginEditor'), false)
   assert.equal(VIEW_READY.includes('arrangement'), false)
-  assert.equal(VIEW_READY.includes('musicMixer'), false)
+  // DAW-CARRY-5: the music mixer has a real pop-out body (ViewApp MusicBody); recording/tuner/metronome stay editor-only.
+  assert.equal(VIEW_READY.includes('musicMixer'), true)
   assert.equal(VIEW_READY.includes('transport'), true)
 })

@@ -185,7 +185,9 @@ export const MENU_MODEL: readonly TopMenu[] = [
       SEP,
       c('window.savePreset'),
       c('window.managePresets'),
-      c('window.restoreDefault')
+      c('window.restoreDefault'),
+      SEP,
+      c('window.popOutMusicMixer')
     ]
   },
   {

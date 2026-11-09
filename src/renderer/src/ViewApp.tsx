@@ -5,6 +5,8 @@ import { layoutLabel, parseResolution } from '../../shared/montage/layouts'
 import { insertedLabel } from '../../shared/montage/scenes'
 import { isPanel, isSection, PANEL_TITLES, VIEW_READY, type PanelId } from '../../shared/workspace'
 import { BrowserView } from './components/BrowserView'
+import { readMusic, type MusicSection } from '../../shared/music/model'
+import { Mixer } from './components/music/Mixer'
 import { TransportBar } from './components/music/TransportBar'
 import { TimelineView } from './components/TimelineView'
 import { JobsBody, MixerBody, SectionsBody, sectionTitle } from './components/ViewPanels'
@@ -67,10 +69,25 @@ function Body({ panel, section }: { panel: PanelId; section?: string }): React.J
       return <JobsBody />
     case 'transport':
       return <TransportBar sampleRate={48000} engineReady />
-    // arrangement and musicMixer are registered but not view-ready: their editing goes through intents (not built yet)
+    case 'musicMixer':
+      return <MusicBody render={(section) => <Mixer section={section} />} />
+    // arrangement is registered but not view-ready yet
     default:
       return null
   }
+}
+
+/**
+ * DAW-CARRY-5: a music panel in its own window reads the replicated `Project.music` and edits it only through intents (the
+ * editor runs each as one `music` step; `shared/viewIntentPolicy` refuses anything outside the music section). A section that
+ * cannot be edited (newer or damaged) says so instead of showing an empty panel.
+ */
+function MusicBody({ render }: { render: (section: MusicSection) => React.JSX.Element }): React.JSX.Element | null {
+  const shared = useShared()
+  const read = useMemo(() => readMusic(shared?.project.music), [shared?.project.music])
+  if (!shared) return null
+  if (read.status !== 'ok') return <p className="view-note" data-testid="view-music-unavailable">This project has no music section that can be edited here. Open Music Studio in the main window.</p>
+  return render(read.section)
 }
 
 function ViewApp({ panel, section }: { panel: string; section?: string }): React.JSX.Element {

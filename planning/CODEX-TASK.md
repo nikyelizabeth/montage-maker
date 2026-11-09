@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-09T10:00 by claude-opus)
-Last commit: baa62900 (before this task)
-Done: audit (VIEW_READY lacks arrangement/musicMixer/pianoRoll; replica intents carry no panel role; music edits go through store.edit -> view router -> replica intent); CP1 per-panel intent allowlist (shared/viewIntentPolicy.ts, main tags panel via panelOfSender, editor enforces + music scope) — committing
-Next action: CP2 Music mixer body in ViewApp (VIEW_READY + editor-only controls hidden in a view)
+Last commit: 8369f03d CP1 per-panel intent allowlist
+Done: audit; CP1 (8369f03d) intent allowlist; CP2 Music mixer pop-out (VIEW_READY musicMixer, ViewApp MusicBody, Window menu command window.popOutMusicMixer, docked Detached placeholder, rec/tuner/metronome hidden in a view, fill CSS, help section + image, inventory; harness carry5-music-popout 11/11, codex-music-visibility 8/8) — committing
+Next action: CP3 Piano roll pop-out body (add pianoRoll panel + ENABLED_FUTURE_KINDS, stale-serial guard via replica, hide audio-only bits), then CP4 Arrangement
 Failing: none
 Files in progress (uncommitted): none
 

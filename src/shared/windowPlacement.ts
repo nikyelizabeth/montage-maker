@@ -32,7 +32,7 @@ export const PANEL_SIZE: Readonly<Record<PanelId, { w: number; h: number }>> = {
   browser: { w: 1100, h: 760 },
   transport: { w: 720, h: 160 },
   arrangement: { w: 1100, h: 420 },
-  musicMixer: { w: 620, h: 360 }
+  musicMixer: { w: 900, h: 600 }
 }
 
 export interface PlaceRequest {

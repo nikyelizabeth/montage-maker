@@ -6,6 +6,7 @@ import { Button, Select } from '../../ui'
 import { DEFAULT_PAN_LAW_DB, PAN_LAWS_DB } from '../../../../shared/audioGraph'
 import { stripArm } from '../../../../shared/music/recording'
 import { useRecStrips } from '../../store/recStrips'
+import { isViewWindow } from '../../store/project'
 import { dbLabel, panLabel, parseDbInput, parsePanInput, trackPalette, TRACK_ICONS, trackIconGlyph } from '../../../../shared/musicUi'
 import { groupGains } from '../../../../shared/mixerFeel'
 import { sendBars, sendSlots, stripChips, stripHiddenReason, stripSummary } from '../../../../shared/mixerView'
@@ -395,7 +396,8 @@ function FrozenControl({ section, track, setWhy }: { section: MusicSection; trac
 function TrackStrip({ section, track, ordinal, db, selected, folded, pinIndex, narrow, docked, onFader, onFaderEnd }: { section: MusicSection; track: MusicSection['tracks'][number]; ordinal: number; db: number; selected: boolean; folded: boolean; pinIndex: number; narrow: boolean; docked: boolean; onFader: (db: number, alt: boolean) => void; onFaderEnd: () => void }): React.JSX.Element {
   const rec = useRecStrips()
   const faderTop = useFaderTop()
-  const arm = track.type === 'audio' ? stripArm(ordinal, rec.available ? { available: true, deviceInputs: rec.status?.deviceInputs ?? 0, tracks: rec.status?.tracks ?? [] } : null) : null
+  // DAW-CARRY-5: recording is editor-only (audio:rec:* is closed to pop-outs), so a Mixer in its own window shows no arm/input row.
+  const arm = track.type === 'audio' && !isViewWindow() ? stripArm(ordinal, rec.available ? { available: true, deviceInputs: rec.status?.deviceInputs ?? 0, tracks: rec.status?.tracks ?? [] } : null) : null
   // MX-1b2: a refused edit (a locked strip) shows its reason on the strip; the model is the authority, this only displays it.
   const [why, setWhy] = useState<string | null>(null)
   const lockedNote = `${track.name} is locked. Unlock the strip to change it.`
@@ -711,14 +713,17 @@ export function Mixer({ section, docked = false }: { section: MusicSection; dock
           Add return
         </button>
       </div>
-      <details className="mixer-tools" data-testid="mixer-tools">
-        <summary className="mixer-tools-sum">Tools: recorder, metronome, tuner</summary>
-        <div className="mixer-tools-body">
-          <RecordInputs />
-          <MetronomePanel />
-          <TunerPanel />
-        </div>
-      </details>
+      {/* The recorder, metronome and tuner drive the audio service from the main window only (DAW-CARRY-5). */}
+      {!isViewWindow() && (
+        <details className="mixer-tools" data-testid="mixer-tools">
+          <summary className="mixer-tools-sum">Tools: recorder, metronome, tuner</summary>
+          <div className="mixer-tools-body">
+            <RecordInputs />
+            <MetronomePanel />
+            <TunerPanel />
+          </div>
+        </details>
+      )}
     </div>
   )
 }
