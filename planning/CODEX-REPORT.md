@@ -1,11 +1,13 @@
-# PQ-7: licence-clean release demo (1.6.9), checkpoints 1-2
-Agent: claude
-Result: partial (demo built and reachable; in-app harness check, native playback/render and screenshots moved to 3485b-PQ-7b-demo-harness-and-playback.md)
+# UIREVIEW-DAW-D17-export-dialog: Mix-as dialog review (1.6.9)
+Agent: claude-opus
+Result: partial (verdict FAIL on medium usability/rule findings; visual comparison not possible: the D17c shots were never taken, they moved to 3459c-DAW-D17d)
 
-Journey status: no creator journey stage changed. Help > What's new… > Open demo project opens an unsaved demo copy in Music Studio (Keys and Bass MIDI tracks, generated, no media files).
+Journey status: no creator journey stage changed (review only, no product code touched).
 
-Commit: b2e85398 (checkpoint 1-2). Full report: planning/reports/PQ-7.md.
+Full report: planning/reports/UIREVIEW-DAW-D17-export-dialog.md. Read ExportV2.png and RenderMixDialog.tsx (read-only).
 
-Tests: demoProject 3/3, commands 19/19, uiReachability 6/6, help/menuItems/menuNav pass; typecheck clean; lint:i18n OK; build OK. Full suite: one pre-existing failure, qaUi "RenderMixDialog.tsx: 6 raw controls, allowed 4" (not touched here).
+Medium findings: Files/stems choice buried as 5th field; explanation paragraphs in the form (help-text rule); 6 raw controls (qaUi red); no stem file count; command still "Mix as WAV…" so Ctrl K misses MP3/FLAC/stems.
 
-Not verified: in-app harness, native playback and render of the demo (agent sessions cannot run hw.ps1 / powershell -File). Moved to 3485b.
+Follow-ups: planning/queue/3459b1a-FIX-UIREVIEW-DAW-D17-export-dialog.md (runs before 3459c so the shots show the fixed dialog), planning/queue/3459c1-UIREVIEW-DAW-D17d-export-dialog.md (visual re-review after 3459c).
+
+Tests: none run (review only, no code change).
