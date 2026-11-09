@@ -1,13 +1,13 @@
 ﻿## STATE (updated 2026-11-09 by claude-opus)
-Last commit: 0a025304 step 2 (this commit: steps 3-4 audit report + owner proposals)
-Done: 1 (organisation map), 2 (real-screen pass, 44 shots read), 3 (UX-AUDIT-2026-11.md, 25 ranked findings), 4 (15 task stubs, OWNER-PROPOSALS.md OP-1..3)
-Next action: wait for qa:ui pr (started 2026-11-09T11:46:01Z) via node planning/app/wait-qa-ui.mjs 2026-11-09T11:46:01Z; npm test; final report + CODEX-REPORT + CODEX-LOG; Status done.
-Failing: none (typecheck clean; uiReachability + inspector 23/23)
+Last commit: ad740cc9 steps 3-4 (this commit: final report, Status done)
+Done: 1, 2, 3, 4; qa:ui pr 725/0/5; npm test 3019/3021
+Next action: none (task done; manager queues the Flexible stubs from UX-AUDIT-2026-11.md §3 and takes OP-1..3 to the owner)
+Failing: npm test polySynthNative.test.ts "native test binary is stale" (pre-existing native mtime guard, unrelated)
 Files in progress (uncommitted): none of mine (pre-existing dirty planning/app/shots/*, planning/app/checks/lib/fresh.mjs etc. left alone)
 
 # Task
 
-Status: ready
+Status: done
 Model: opus
 Agents: claude-opus
 Id: UX-AUDIT-organisation-map-and-usability
