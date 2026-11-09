@@ -4,7 +4,7 @@
 
 | Journey | Available | Partial | Not yet | Total | Runtime passing / possible |
 |---|---|---|---|---|---|
-| [J1 Musician](journeys/J1-musician.md) | 2 | 4 | 2 | 8 | unknown / not measured |
+| [J1 Musician](journeys/J1-musician.md) | 2 | 4 | 2 | 8 | 5 / 5 possible (1.6.8, [results](journeys/results/1.6.8.md)) |
 | [J2 YouTuber / streamer](journeys/J2-youtuber-streamer.md) | 0 | 2 | 6 | 8 | unknown / not measured |
 | [J3 Podcaster](journeys/J3-podcaster.md) | 0 | 3 | 4 | 7 | unknown / not measured |
 | [J4 Filmmaker](journeys/J4-filmmaker.md) | 0 | 6 | 2 | 8 | unknown / not measured |

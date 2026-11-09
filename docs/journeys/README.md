@@ -10,6 +10,8 @@ Record per stage: possible/availability and planned milestone; pass/fail/not-run
 
 Release gate: all currently possible stages run with real save/close/reopen. Any previously passing stage regressing blocks release; each newly possible stage must pass. Gaps against reference apps are tracked separately under REAL-WORLD.md ratchet. A source audit or individual recording/protection assertion does not establish whole-stage completion.
 
+Runner (WJ-2/WJ-3): `npm run journeys` (add `-- --protected` for the PIN-locked variant of the J1 song journey) launches the real app on this PC through `planning/hw.ps1`, runs every currently possible stage, and writes `docs/journeys/results/<version>.json` and `.md` plus the J1 row of the Journeys table in [HEALTH](../HEALTH.md). It exits 1 when any possible stage fails, and prints `REGRESSION` (exit 1) when a stage that passed in the previously recorded run is now failing or not run. QA-* and release-prep tasks run it as a blocker (WJ-3). Stages implemented: J1 stages 1-3, 4 and 8 (`planning/app/checks/daw-d18-journey.mjs`, `j1-stage4-footage.mjs`); all other stages are recorded "not yet available". New stage = add its harness to `scripts/journeys.mjs`. `-- --skip-run` re-renders the report from the last harness result files without launching the app.
+
 Reporting: HEALTH/report starts with per-journey passing / possible / total counts backed by harness runs. Until measured report unknown. Every PLAN names served journey stage or why none, prioritizing measured task/workaround gaps. Studio9/10 claims require both smooth journeys and current benchmarks.
 
 - [J1 Musician](J1-musician.md)

@@ -61,7 +61,7 @@ import { BRAND_NAME } from '../shared/brand'
 import { APP_TITLE, DISPLAY_TITLE, CHANNEL, DATA_FOLDER, WORK_FOLDER } from './channel'
 import { initUpdates, startAutoChecks } from './updates'
 import { RELEASES_URL, testSaveAsPath } from '../shared/updates'
-import { devMusicStudioFlag, testBundleSavePath, testCrashTarget, testDeviceScale, testHooksOn, testOpenPath, testPickAudio, testPickPatch, testPickSample, testWindowSize } from '../shared/testHooks'
+import { devMusicStudioFlag, testBundleSavePath, testCrashTarget, testDeviceScale, testHooksOn, testOpenPath, testPickAudio, testPickMedia, testPickPatch, testPickSample, testWindowSize } from '../shared/testHooks'
 import { FLAGS } from '../shared/startup'
 import { galleryRequested } from '../shared/musicUi'
 import { flushMeta, forgetMeta, getMetaHash, setMetaHash } from './metaCache'
@@ -1676,7 +1676,7 @@ function registerIpc(): void {
     return { ok: true as const, name: path.basename(res.filePath) }
   })
   handle('media:pickFiles', async (_e, kind: 'media' | 'audio' | 'sampleRelink') => {
-    const answered = kind === 'audio' ? testPickAudio(process.env, app.isPackaged) : kind === 'sampleRelink' ? testPickSample(process.env, app.isPackaged) : null
+    const answered = kind === 'audio' ? testPickAudio(process.env, app.isPackaged) : kind === 'sampleRelink' ? testPickSample(process.env, app.isPackaged) : kind === 'media' ? testPickMedia(process.env, app.isPackaged) : null
     if (answered) return answered
     const filters =
       kind === 'audio' || kind === 'sampleRelink'

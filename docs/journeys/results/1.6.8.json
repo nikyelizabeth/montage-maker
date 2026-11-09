@@ -1,0 +1,161 @@
+{
+ "version": "1.6.8",
+ "date": "2026-11-09T18:30:37.141Z",
+ "host": "NIKYPC",
+ "mode": "live",
+ "harnesses": [
+  {
+   "id": "daw-d18-journey",
+   "exit": 0,
+   "checks": 44,
+   "failed": 0,
+   "wallSeconds": 78.3,
+   "timings": {
+    "newProject": 11.1,
+    "midiRecorded": 15,
+    "audioRecorded": 17.8,
+    "pianoEdit": 20.9,
+    "mixed": 24.8,
+    "midiStem": {
+     "before": [
+      -42.8,
+      -42.8
+     ],
+     "after": [
+      -50.3,
+      -47.6
+     ],
+     "drop": -5.94
+    },
+    "midiStrip": 40.6,
+    "exportedWav": 44.2,
+    "saved": 46.9,
+    "reopen1Flac": 61.6,
+    "reopen2Mp3": 75.4
+   }
+  },
+  {
+   "id": "j1-stage4-footage",
+   "exit": 0,
+   "checks": 21,
+   "failed": 0,
+   "wallSeconds": 43.7,
+   "timings": {
+    "songReady": 15.2,
+    "imported": 18.5,
+    "saved": 21.2,
+    "reopen1": 31.6,
+    "reopen2": 42.5
+   }
+  }
+ ],
+ "journeys": {
+  "J1": {
+   "title": "Musician",
+   "possible": 5,
+   "passing": 5,
+   "total": 8,
+   "stages": [
+    {
+     "stage": 1,
+     "title": "New song",
+     "status": "pass",
+     "milestone": "1.6.5",
+     "checks": {
+      "passed": 3,
+      "total": 3
+     },
+     "failed": [],
+     "crashes": 0,
+     "dataLoss": 0,
+     "workarounds": "none in the UI (the harness answers file dialogs and drives the test audio clock)",
+     "xruns": "unknown (measured by daw-d18-busy-capture, not by this runner)",
+     "note": ""
+    },
+    {
+     "stage": 2,
+     "title": "Record instruments/vocals",
+     "status": "pass",
+     "milestone": "1.6.6 basic; 1.6.7 protected placement",
+     "checks": {
+      "passed": 16,
+      "total": 16
+     },
+     "failed": [],
+     "crashes": 0,
+     "dataLoss": 0,
+     "workarounds": "none in the UI (the harness answers file dialogs and drives the test audio clock)",
+     "xruns": "unknown (measured by daw-d18-busy-capture, not by this runner)",
+     "note": "test clock inputs and the on-screen MIDI keyboard; no physical interface or controller"
+    },
+    {
+     "stage": 3,
+     "title": "Mix and master",
+     "status": "pass",
+     "milestone": "1.6.12",
+     "checks": {
+      "passed": 8,
+      "total": 8
+     },
+     "failed": [],
+     "crashes": 0,
+     "dataLoss": 0,
+     "workarounds": "none in the UI (the harness answers file dialogs and drives the test audio clock)",
+     "xruns": "unknown (measured by daw-d18-busy-capture, not by this runner)",
+     "note": "gain/pan/mute/solo, stems and WAV/FLAC/MP3 only; no processors, no LUFS/true-peak targets"
+    },
+    {
+     "stage": 4,
+     "title": "Import camera footage",
+     "status": "pass",
+     "milestone": "1.6.3",
+     "checks": {
+      "passed": 21,
+      "total": 21
+     },
+     "failed": [],
+     "crashes": 0,
+     "dataLoss": 0,
+     "workarounds": "none in the UI (the harness answers file dialogs and drives the test audio clock)",
+     "xruns": "unknown (measured by daw-d18-busy-capture, not by this runner)",
+     "note": "generated 2 s test clip, not real camera footage"
+    },
+    {
+     "stage": 5,
+     "title": "Sync/edit music video",
+     "status": "not-yet-available",
+     "detail": "not yet available (release 1.6.12 Combined)"
+    },
+    {
+     "stage": 6,
+     "title": "Cover artwork",
+     "status": "not-yet-available",
+     "detail": "not yet available (release 1.7.2 Image core)"
+    },
+    {
+     "stage": 7,
+     "title": "Vertical promo variants",
+     "status": "not-yet-available",
+     "detail": "not yet available (release 1.8.4 linked variations)"
+    },
+    {
+     "stage": 8,
+     "title": "Export/archive/reopen",
+     "status": "pass",
+     "milestone": "1.6.6 basic save/WAV",
+     "checks": {
+      "passed": 17,
+      "total": 17
+     },
+     "failed": [],
+     "crashes": 0,
+     "dataLoss": 0,
+     "workarounds": "none in the UI (the harness answers file dialogs and drives the test audio clock)",
+     "xruns": "unknown (measured by daw-d18-busy-capture, not by this runner)",
+     "note": "save + Mix as WAV/FLAC/MP3 and reopen; no archive package (1.8.21)"
+    }
+   ]
+  }
+ },
+ "regressions": []
+}

@@ -1,6 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { testCrashTarget, testHooksOn, testOpenPath } from '../src/shared/testHooks'
+import { testCrashTarget, testHooksOn, testOpenPath, testPickMedia } from '../src/shared/testHooks'
+
+test('the Import files answer is honoured only by an unpackaged hooks build, and only for photo/GIF/video paths', () => {
+  const env = { MM_TEST_HOOKS: '1', MONTAGE_USER_DATA: 'x', MM_TEST_PICK_MEDIA: 'C:\\a\\one.mp4|C:\\a\\notes.txt|C:\\a\\two.PNG' }
+  assert.deepEqual(testPickMedia(env, false), ['C:\\a\\one.mp4', 'C:\\a\\two.PNG'])
+  assert.equal(testPickMedia(env, true), null)
+  assert.equal(testPickMedia({ ...env, MM_TEST_HOOKS: '0' }, false), null)
+  assert.equal(testPickMedia({ MM_TEST_HOOKS: '1', MONTAGE_USER_DATA: 'x' }, false), null)
+})
 
 test('test hooks need an unpackaged app, MM_TEST_HOOKS=1 and an isolated data folder', () => {
   assert.equal(testHooksOn({ MM_TEST_HOOKS: '1', MONTAGE_USER_DATA: 'C:\\tmp\\x' }, false), true)
