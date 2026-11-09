@@ -12,6 +12,7 @@ import { searchCommands } from '../src/shared/commandSearch'
 import { newInsert } from '../src/shared/audioInserts'
 import type { MusicTrack } from '../src/shared/music/model'
 import { InstrumentFreeze } from '../src/renderer/src/components/music/InstrumentFreeze'
+import { setBounceUi } from '../src/renderer/src/store/instrumentBounce'
 
 const track = (extra: Partial<MusicTrack> = {}): MusicTrack => ({ id: 't1', name: 'Keys', type: 'midi', ...extra }) as MusicTrack
 
@@ -41,6 +42,20 @@ test('Freeze / Bounce use the shared Button (no raw <button> in the component so
   assert.match(out, /class="ui-btn[^"]*"[^>]*data-testid="instrument-freeze-btn"/)
   assert.match(out, /class="ui-btn[^"]*"[^>]*data-testid="instrument-bounce-btn"/)
   assert.ok(src.includes("runCommand('music.freezeTrack')") && src.includes("runCommand('music.bounceTrack')") && src.includes("runCommand('music.cancelBounce')"))
+})
+
+test('N6: a pane mounted while a real-time bounce runs (clip/track switched and back) shows status + Cancel from the store', () => {
+  setBounceUi({ trackOpen: true, busy: true, realtime: true, startedAt: Date.now() - 65_000 })
+  try {
+    const out = html(h(InstrumentFreeze, { track: track(), onError: () => {} }))
+    assert.ok(out.includes('data-testid="instrument-bounce-cancel"'), 'Cancel shown after remount')
+    assert.match(out, /Recording in real time… 1:0[5-6]/, 'elapsed time kept from the store')
+    assert.match(out, /<button[^>]*disabled[^>]*data-testid="instrument-bounce-btn"/, 'no second bounce while one runs')
+  } finally {
+    setBounceUi({ trackOpen: false, busy: false, realtime: false, startedAt: 0 })
+  }
+  const idle = html(h(InstrumentFreeze, { track: track(), onError: () => {} }))
+  assert.ok(!idle.includes('instrument-bounce-cancel'), 'no Cancel when idle')
 })
 
 const ctx = (ib?: CommandContext['instrumentBounce']): CommandContext => ({

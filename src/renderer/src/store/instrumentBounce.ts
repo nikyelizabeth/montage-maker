@@ -20,9 +20,11 @@ export interface BounceUi {
   trackOpen: boolean
   busy: boolean
   realtime: boolean
+  /** Date.now() when the running bounce started (0 when idle): elapsed time survives a remount of the pane (FIX-UX-DAW-D16b-review2 N6). */
+  startedAt: number
 }
 
-const IDLE: BounceUi = { trackOpen: false, busy: false, realtime: false }
+const IDLE: BounceUi = { trackOpen: false, busy: false, realtime: false, startedAt: 0 }
 let current: BounceUi = IDLE
 const listeners = new Set<() => void>()
 
@@ -35,9 +37,14 @@ export function subscribeBounceUi(fn: () => void): () => void {
   return () => listeners.delete(fn)
 }
 
+/** The Mode the user picked per track (view state for this session), so a remount of the pane keeps it (FIX-UX-DAW-D16b-review2). */
+const modes = new Map<string, BounceMode>()
+export const chosenBounceMode = (trackId: string): BounceMode => modes.get(trackId) ?? 'offline'
+export const chooseBounceModeFor = (trackId: string, mode: BounceMode): void => void modes.set(trackId, mode)
+
 /** Replaces the state (same object kept when nothing changed, for useSyncExternalStore). */
 export function setBounceUi(next: BounceUi): void {
-  if (next.trackOpen === current.trackOpen && next.busy === current.busy && next.realtime === current.realtime) return
+  if (next.trackOpen === current.trackOpen && next.busy === current.busy && next.realtime === current.realtime && next.startedAt === current.startedAt) return
   current = { ...next }
   for (const fn of listeners) fn()
 }

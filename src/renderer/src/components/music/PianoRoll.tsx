@@ -12,6 +12,7 @@ import { MidiControllers } from './MidiControllers'
 import { InstrumentPicker } from './InstrumentPicker'
 import { SamplerEditor } from './SamplerEditor'
 import { InstrumentFreeze } from './InstrumentFreeze'
+import { usePopoverPlace } from '../usePopoverPlace'
 import { NoteTransformPanel } from './NoteTransformPanel'
 import { ScalePadPanel, type ScaleLock } from './ScalePadPanel'
 import { trackSlotVar } from '../../../../shared/timelineVisuals'
@@ -34,6 +35,8 @@ export function PianoRoll({ section, onContext }: { section: MusicSection; onCon
   const [lock, setLock] = useState<ScaleLock | null>(null), [held, setHeld] = useState<number | null>(null)
   const release = (): void => setHeld(h => { if (h !== null) auditionKey(auditionSink, h, false); return null })
   const [velDrag, setVelDrag] = useState<{ id: string; v: number } | null>(null)
+  const [moreOpen, setMoreOpen] = useState(false)
+  const more = usePopoverPlace<HTMLElement, HTMLDivElement>(moreOpen)
   const scroller = useRef<HTMLDivElement>(null), drag = useRef<Drag | null>(null)
   const anchor = useRef<string | null>(null)
   const cancelDrag = (): void => { drag.current = null; setPreview(null) }
@@ -152,9 +155,10 @@ export function PianoRoll({ section, onContext }: { section: MusicSection; onCon
         <Button onClick={() => add()} data-testid="midi-add-note">Add note</Button>
         <Button onClick={() => { commit({ type: 'delete', ids }); choose([]) }} disabled={!ids.length} data-testid="midi-delete-notes">Delete notes</Button>
         <label>Zoom <select value={zoom} onChange={e => setZoom(Number(e.target.value))}><option value={8}>60 px/beat</option><option value={4}>120 px/beat</option><option value={2}>240 px/beat</option></select></label></>}
-      <details className="piano-more" data-testid="piano-more">
-        <summary className="btn" aria-label="More piano roll tools" title="Instrument, freeze, sampler, transform, scale and clip tools">More ▾</summary>
-        <div className="piano-more-body" role="group" aria-label="More piano roll tools">
+      <details className="piano-more" data-testid="piano-more" onToggle={e => setMoreOpen(e.currentTarget.open)}>
+        <summary ref={more.anchor} className="btn" aria-label="More piano roll tools" title="Instrument, freeze, sampler, transform, scale and clip tools">More ▾</summary>
+        {/* FIX-UX-DAW-D16b-review2 N1: fixed placement via the shared usePopoverPlace, so the body is never clipped by the lower panel's scroll area and stays inside the window. */}
+        <div ref={more.ref} className="piano-more-body" role="group" aria-label="More piano roll tools" style={more.style}>
           {section.tracks.filter(t => t.type === 'midi' && !clips.some(c => c.trackId === t.id)).map(t => <Button key={t.id} data-testid="midi-remove-empty-track" onClick={() => { const error = musicCommand({op:'removeEmptyMidiTrack',id:t.id}); if(error)setProblem(error) }}>Remove empty MIDI track: {t.name}</Button>)}
           {clip && (() => { const t = section.tracks.find(x => x.id === clip.trackId); return t ? <><InstrumentPicker key={t.id} track={t} onError={setProblem} /><InstrumentFreeze key={`f${t.id}`} track={t} onError={setProblem} /><SamplerEditor key={`s${t.id}`} track={t} section={section} onError={setProblem} /></> : null })()}
           {clip && <>

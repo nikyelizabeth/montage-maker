@@ -1,10 +1,10 @@
-# UIREVIEW-DAW-D16b-fix — re-review of real-time bounce controls
+# FIX-UX-DAW-D16b-review2 — More popover placement + bounce-control lows
 Agent: claude-opus
 Result: done
 
-Journey status: Music Studio Freeze/Bounce (offline + real-time) unchanged and complete (review only, no product code changed).
+Journey status: Music Studio Freeze/Bounce (offline + real-time) complete, no regression; at 1366x768 and 125 % the whole piano-roll More popover is visible without scrolling.
 
-Verdict FAIL (0 high, 1 medium, 6 low). All 13 original findings V1-V8, U1-U5 are fixed (short labels + tooltip, compact Mode list, no temp path, shared Buttons, registry commands + Ctrl K Cancel, focus to Cancel and back, elapsed time, all themes/scales shot). New medium N1: the piano-roll More popover is clipped by the lower panel's scroll area at 1366x768 and 125 % (pre-existing placement; hides rows of the reviewed controls at a required size). Lows: Sampler disclosure on the bounce row, "Mode" label not dimmed while disabled, HC disabled text contrast, status/Cancel lost on remount mid-bounce (code-read), Esc only on focused Cancel (accepted).
+N1 fixed with the shared usePopoverPlace (fixed, inside the window, flips above, own scroll only if the window is too small; z 30 under toasts). N2 Sampler on its own row. N3 Mode label dims with its disabled list (token). N4 checked, no HC token change (WCAG-exempt, no theme rule). N6 status/Cancel/elapsed come from the instrumentBounce store and survive a remount; chosen Mode kept per track for the session (the remount reset it to Offline before).
 
-Evidence: all 11 rt-bounce shots + help image Read; no commands run (review only).
-Full report: planning/reports/UIREVIEW-DAW-D16b-fix.md. Follow-up: planning/queue/3452b1c-FIX-UX-DAW-D16b-review2.md (Opus), then re-review 3452b1d.
+Evidence: typecheck ok; listed tests 17/17; npm test 3032 tests, 3031 pass, 0 fail, 1 skipped; build ok; harness rt-bounce 51/51 (all shots Read); docs:map regenerated; help image re-copied.
+Full report: planning/reports/FIX-UX-DAW-D16b-review2.md. Follow-up: planning/queue/3452b1d-UIREVIEW-DAW-D16b-review2.md (Opus re-review).

@@ -5,6 +5,8 @@ import path from 'node:path'
 // DAW-D16b + FIX-UX-DAW-D16b-review: real-time bounce in the app. Compact Mode list (short labels, tooltip), Recording + Cancel,
 // cancel keeps nothing, a full real-time bounce adds the audio track, keyboard walk (Tab/Enter/Esc, focus to Cancel and back),
 // Ctrl K finds and runs "Cancel real-time bounce", shots in Mirage / light / high contrast at 1366x768, 1280x800 and 125 %.
+// FIX-UX-DAW-D16b-review2: every shot asserts the More popover is fully visible in the window without scrolling (N1), Sampler on its
+// own row (N2); a remount (Mix page and back) during a real-time bounce keeps status + Cancel (N6).
 // Run: powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/rt-bounce.mjs (npm run build first)
 const results = [], check = (name, pass, detail) => { results.push({ name, pass: !!pass, detail }); console.log(pass ? 'PASS' : 'FAIL', name, JSON.stringify(detail ?? '')) }
 const THEMES = [{ id: 'mirage', skin: 'mirage', contrast: false }, { id: 'light', skin: 'light', contrast: false }, { id: 'hc', skin: 'mirage', contrast: true }]
@@ -37,10 +39,25 @@ async function session({ port, size, dpr, tag }, body) {
   const activeId = () => app.ev(`return document.activeElement?.dataset?.testid ?? document.activeElement?.tagName`)
   const save = async () => { await focus('piano-scroll'); await key('s', { ctrlKey: true }); await wait(1200) }
   const kinds = () => (JSON.parse(readFileSync(file, 'utf8')).music?.tracks ?? []).map(t => t.type + (t.mute ? ':muted' : ''))
-  const openMore = () => app.ev(`const m=document.querySelector('[data-testid="piano-more"]');if(m&&m.tagName==='DETAILS')m.open=true;await new Promise(r=>setTimeout(r,300));document.querySelector('[data-testid="instrument-freeze"]')?.scrollIntoView({block:'center'});return !!m`)
+  // FIX-UX-DAW-D16b-review2 N1: open More WITHOUT scrolling anything (no scrollIntoView); the popover must place itself inside the window.
+  const openMore = () => app.ev(`const m=document.querySelector('[data-testid="piano-more"]');if(m&&m.tagName==='DETAILS'&&!m.open)m.open=true;await new Promise(r=>setTimeout(r,400));return !!m`)
+  // Popover fully visible: inside the window, every section inside it without its own scrolling, on top (hit test), Sampler on its own row,
+  // and no scroll container around the piano roll scrolled.
+  const popFit = () => app.ev(`const body=document.querySelector('.piano-more-body');if(!body)return {ok:false,why:'no body'};const b=body.getBoundingClientRect();const W=innerWidth,H=innerHeight;
+    const inWindow=b.left>=0&&b.top>=0&&b.right<=W+0.5&&b.bottom<=H+0.5;const noScroll=body.scrollHeight<=body.clientHeight+1;
+    const kids=[...body.children].filter(k=>k.getClientRects().length).map(k=>{const r=k.getBoundingClientRect();const x=r.left+Math.min(12,r.width/2),y=r.top+r.height/2;const hit=document.elementFromPoint(x,y);return {t:(k.dataset.testid||k.className||k.tagName).toString().slice(0,30),inside:r.top>=b.top-0.5&&r.bottom<=b.bottom+0.5&&r.left>=b.left-0.5&&r.right<=b.right+0.5,onTop:!!hit&&body.contains(hit)}});
+    const f=document.querySelector('[data-testid="instrument-freeze"]')?.getBoundingClientRect(),s=document.querySelector('.piano-more-body > [data-testid="sampler-editor"]')?.getBoundingClientRect();
+    const samplerOwnRow=!f||!s||s.top>=f.bottom-1;
+    const scrolled=[];for(let p=body.parentElement;p;p=p.parentElement){if(p.scrollTop||p.scrollLeft)scrolled.push((p.dataset?.testid||p.className||p.tagName).toString().slice(0,30)+':'+p.scrollTop)}
+    return {ok:inWindow&&noScroll&&kids.every(k=>k.inside&&k.onTop)&&samplerOwnRow,inWindow,noScroll,samplerOwnRow,box:[b.left,b.top,b.width,b.height].map(Math.round),win:[W,H],kids,scrolled}`)
   // The harness's own Ctrl+S shows "Saved <temp path>"; dismiss it so no temp path lands in a shot (help images included).
   const dismissToast = () => app.ev(`for(const t of document.querySelectorAll('.toast:not([data-notice])'))t.click();await new Promise(r=>setTimeout(r,200));return true`)
-  const shoot = async (name) => { await dismissToast(); await openMore(); await app.shot(path.join(shotsDir, name)); console.log('shot', name) }
+  const shoot = async (name) => {
+    await dismissToast(); await openMore()
+    const fit = await popFit()
+    check(`${name}: More popover fully visible inside the window (no clipped row, Sampler own row, nothing scrolled)`, fit.ok, fit)
+    await app.shot(path.join(shotsDir, name)); console.log('shot', name)
+  }
   const setMode = v => app.ev(`const s=document.querySelector('[data-testid="instrument-bounce-mode"]');const set=Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set;set.call(s,${JSON.stringify(v)});s.dispatchEvent(new Event('change',{bubbles:true}));return s.value`)
   const recording = () => poll(`return document.querySelector('[data-testid="instrument-bounce-cancel"]') && document.body.textContent.includes('Recording in real time')`, 60)
   const idle = () => poll(`const b=document.querySelector('[data-testid="instrument-bounce-btn"]');return b&&!b.disabled`, 300)
@@ -98,6 +115,21 @@ await session({ port: 9413, size: '1366x768', tag: '1366' }, async (h) => {
   await app.ev(setThemeJs(THEMES[0]))
   await save()
   check('three cancelled bounces add nothing', JSON.stringify(kinds()) === JSON.stringify(before), kinds())
+  // N6: the piano roll is unmounted (Mix page) and mounted again (Arrange) while a real-time bounce records: status + Cancel come back and Cancel works.
+  await click('instrument-bounce-btn')
+  check('N6: real-time bounce started before the remount', await recording())
+  await click('music-view-mix'); await wait(500)
+  const unmounted = await app.ev(`return !document.querySelector('[data-testid="instrument-freeze"]')`)
+  await click('music-view-arrange'); await poll(`return !!document.querySelector('[data-testid="piano-roll"]')`); await openMore()
+  const back = await recording()
+  check('N6: after Mix -> Arrange (pane remounted) the status and Cancel are shown again', unmounted && back, { unmounted, back: !!back })
+  await shoot('rt-bounce-remount-recording-1366x768.png')
+  await click('instrument-bounce-cancel')
+  check('N6: Cancel after the remount stops the bounce', await idle())
+  await wait(800); await save()
+  check('N6: no track added after cancel', JSON.stringify(kinds()) === JSON.stringify(before), kinds())
+  const keptMode = await app.ev(`return document.querySelector('[data-testid="instrument-bounce-mode"]')?.value`)
+  check('N6: the chosen Mode (Real-time) survives the remount', keptMode === 'realtime', keptMode)
   // U2 keyboard walk: Tab to Bounce to audio, Enter, focus on Cancel, Enter cancels, focus back on Bounce to audio.
   await focus('instrument-freeze-btn'); await realKey('Tab')
   check('Tab from Freeze track reaches Bounce to audio', (await activeId()) === 'instrument-bounce-btn', await activeId())
@@ -171,6 +203,8 @@ await session({ port: 9415, size: '1366x768', dpr: 1.25, tag: '125' }, async (h)
   const fit = await app.ev(`const e=document.querySelector('[data-testid="instrument-freeze"]');const body=document.querySelector('.piano-more-body');const r=e.getBoundingClientRect(),b=body.getBoundingClientRect();return {row:[r.x,r.width].map(Math.round),body:[b.x,b.width].map(Math.round),inside:r.right<=b.right+1}`)
   check('125%: the bounce controls stay inside the More panel', fit.inside, fit)
   await shoot('rt-bounce-recording-mirage-1366x768-125.png')
+  await app.ev(`document.querySelector('[data-testid="instrument-bounce-cancel"]')?.click();return true`); await h.idle(); await wait(500)
+  await shoot('rt-bounce-idle-mirage-1366x768-125.png')
 })
 
 console.log(`${results.filter(r => r.pass).length}/${results.length} passed`); process.exit(results.every(r => r.pass) ? 0 : 1)
