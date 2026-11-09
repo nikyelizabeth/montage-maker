@@ -1,5 +1,5 @@
 ﻿## STATE (updated 2026-11-09 by claude-opus)
-Last commit: (this commit) FIX-UX-DAW-D16b-review3
+Last commit: 937f11d9 FIX-UX-DAW-D16b-review3: More popover stays attached to its More button
 Done: checkpoints 1-4 (N8 shared hook fix, N9 help image, N10 re-measure; rt-bounce 72/72; npm test 3033 pass 0 fail; build ok)
 Next action: none; task done, review 3452b1d2-UIREVIEW-DAW-D16b-review3 queued.
 Failing: none
