@@ -31,6 +31,7 @@
     "dist": "node scripts/dist.mjs dev",
     "dist:stable": "node scripts/dist.mjs stable",
     "lint:boundaries": "node scripts/check-boundaries.mjs",
+    "lint:i18n": "node scripts/check-i18n-strings.mjs",
     "docs:map": "node scripts/docs-map.mjs",
     "docs:map:check": "node scripts/docs-map.mjs --check",
     "audit:release": "node scripts/audit-release.mjs",

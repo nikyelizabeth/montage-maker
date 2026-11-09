@@ -14,6 +14,14 @@
 - [ ] Hardware unverified: audible sampler, drum, metronome and tuner output, physical MIDI keyboards, 4K display at 150 %, real multichannel input. macOS and Linux unverified.
 - [ ] Not in 1.6.8: time stretch, EXS/NKI import, FLAC/MP3/stems export, plugin hosting.
 
+## 1.6.9 PQ-3 i18n foundation (2026-11-09, partial)
+
+- [x] ADR [adr/2026-11-09-i18n-layer.md](adr/2026-11-09-i18n-layer.md): in-house layer on platform `Intl`, no new dependency.
+- [x] `src/shared/i18n.ts` + `i18nCatalogue.ts`: ICU-subset placeholders and plurals, number/date/duration/file-size formatting, `en-XA` pseudo-locale; `test/i18n.test.ts` 6/6.
+- [x] `npm run lint:i18n`: fails on new hard-coded user-facing text in changed renderer TSX and on new physical CSS properties (calibrated with a probe line in each file type, reverted).
+- [ ] Not done: the in-app pseudo-locale check (1280x800 and 4K): no screen reads its text through `t()` yet, so there is nothing to show. Progressive extraction starts with the 1.6.9 areas that PLAN touches.
+- [ ] Not done: RTL testing (logical CSS rule only). No translations produced or bought.
+
 ## 1.6.7 release checkpoint (2026-11-07)
 
 - [x] QA-1.6.7 gate `Result: done` (planning/reports/QA-1.6.7.md, final status from QA-1.6.7k): tempo-change MIDI record/play, take lock/unlock recovery, PQ-1 crash diagnostics, 610 s real-workload benchmark with 0 xruns, `test:native` 48/48, stall-check race fixed (3x 12/12).
