@@ -10,6 +10,11 @@
 .piano-more > summary::-webkit-details-marker { display: none; }
 .piano-more[open] > .piano-more-body { position: absolute; inset-inline-start: 0; inset-block-start: 100%; z-index: 20; display: flex; flex-wrap: wrap; gap: 6px; inline-size: min(560px, 90vw); max-block-size: 60vh; overflow: auto; padding: 8px; background: var(--surface-mixer, var(--surface)); border: 1px solid var(--border); border-radius: 6px; }
 .piano-more:not([open]) > .piano-more-body { display: none; }
+/* Freeze / Bounce row (FIX-UX-DAW-D16b-review): actions first, compact Mode list on the same row, status + Cancel after it. */
+.instrument-freeze { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+.instrument-freeze .instrument-bounce-mode { flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.instrument-freeze .instrument-bounce-mode .ui-input { inline-size: auto; }
+.instrument-freeze-status { color: var(--muted); font-size: var(--font-md); white-space: nowrap; }
 .piano-ruler { position: relative; overflow: hidden; block-size: 20px; color: var(--muted); font-size: var(--font-xs); }
 .piano-ruler span { position: absolute; white-space: nowrap; }
 .piano-scroll { overflow: auto; block-size: 260px; border: 1px solid var(--border); background: var(--bg); }

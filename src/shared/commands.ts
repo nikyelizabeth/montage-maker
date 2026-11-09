@@ -23,6 +23,8 @@ export type NeedKey =
   | 'windows-open' //         at least one pop-out or monitor window (disabled otherwise)
   | 'workspace:montage' //    only in the Montage workspace
   | 'selection:clip' //       disabled until a timeline item is selected
+  | 'instrument-track' //     disabled until an unfrozen instrument track is open in the piano roll, and while its bounce runs
+  | 'bounce-realtime' //      disabled unless a real-time bounce is running
 
 /** Capability names from `capabilitiesFor` (shared/entitlements.ts). Display only; main enforces. */
 export type CommandPermission = 'assistant' | 'aiModels'
@@ -131,6 +133,10 @@ export const COMMANDS: readonly CommandDef[] = [
   def('music.clipFades', 'Clip fades…', 'Edit', 'MusicInspector.focusClipField(insp-clip-fade-in)', 'Go to the selected audio clip\'s fade fields in the Inspector (the values are typed there, not run from search)', { needs: ['unlocked', 'music-studio'] }),
   def('music.showKeyboard', 'Show keyboard', 'View', 'LowerPanel.openKeysTab', 'Open the on-screen MIDI keyboard (Keyboard tab of the bottom editor)', { needs: ['unlocked', 'music-studio'] }),
   def('music.toggleComputerKeys', 'Toggle computer keys', 'View', 'OnScreenKeyboard.toggleComputerKeys', 'Turn playing the on-screen keyboard with the computer keys on or off', { needs: ['unlocked', 'music-studio'] }),
+  // DAW-D9/D16b Freeze / Bounce of the instrument track open in the piano roll (InstrumentFreeze binds them while mounted).
+  def('music.freezeTrack', 'Freeze track', 'Edit', 'InstrumentFreeze.run(freeze)', 'Render the instrument track open in the piano roll to audio and mute the instrument, as one undo step', { needs: ['unlocked', 'music-studio', 'project-writable', 'instrument-track'] }),
+  def('music.bounceTrack', 'Bounce to audio', 'Edit', 'InstrumentFreeze.run(bounce)', 'Render the instrument track open in the piano roll to a new audio track; the instrument stays', { needs: ['unlocked', 'music-studio', 'project-writable', 'instrument-track'] }),
+  def('music.cancelBounce', 'Cancel real-time bounce', 'Edit', 'instrumentBounce.cancelInstrumentBounce', 'Stop the real-time bounce that is recording; nothing is saved or added', { needs: ['unlocked', 'music-studio', 'bounce-realtime'] }),
   def('piano.addNote','Add MIDI note', 'Edit', 'PianoRoll.keyDown(Insert)', 'Add a data-only note to this MIDI clip', { shortcut: 'Insert', scope: 'piano', local: true, needs: ['unlocked', 'music-studio', 'project-writable'] }),
   def('piano.deleteNotes', 'Delete selected MIDI notes', 'Edit', 'PianoRoll.keyDown(Delete)', 'Remove selected notes in one undo step', { shortcut: 'Delete', scope: 'piano', local: true, needs: ['unlocked', 'music-studio', 'project-writable'] }),
   def('piano.moveLeft', 'Move MIDI notes earlier', 'Edit', 'PianoRoll.keyDown(Left)', 'Move selected notes one grid step earlier', { shortcut: 'Left', scope: 'piano', local: true, needs: ['unlocked', 'music-studio', 'project-writable'] }),
@@ -291,7 +297,9 @@ export interface CommandContext {
   clipSelected?: boolean
   /** The `musicStudio` feature flag. Unset: off, so every `music-studio` command is hidden. */
   musicStudio?: boolean
-  capabilities: { assistant: boolean; aiModels: boolean }
+  /** Freeze/Bounce state of the piano roll (DAW-D16b): an unfrozen instrument track is open, a bounce is being made, it is real time. */
+  instrumentBounce?: { trackOpen: boolean; busy: boolean; realtime: boolean }
+  capabilities:{ assistant: boolean; aiModels: boolean }
   /** Checked state of toggle commands, from real state. */
   checked?: Readonly<Record<string, boolean>>
 }
@@ -343,6 +351,21 @@ export function commandState(c: CommandDef, ctx: CommandContext): CommandState {
         if (!ctx.clipSelected && enabled) {
           enabled = false
           why = 'Select an item on the timeline first'
+        }
+        break
+      case 'instrument-track':
+        if (enabled && !ctx.instrumentBounce?.trackOpen) {
+          enabled = false
+          why = 'Open an instrument track in the piano roll first'
+        } else if (enabled && ctx.instrumentBounce?.busy) {
+          enabled = false
+          why = 'Audio is being made for this track'
+        }
+        break
+      case 'bounce-realtime':
+        if (enabled && !(ctx.instrumentBounce?.busy && ctx.instrumentBounce.realtime)) {
+          enabled = false
+          why = 'No real-time bounce is running'
         }
         break
       case 'windows-open':

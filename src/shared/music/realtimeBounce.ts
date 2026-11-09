@@ -16,10 +16,15 @@ import type { MusicTrack } from './model'
 
 export type BounceMode = 'offline' | 'realtime'
 export const BOUNCE_MODES: readonly BounceMode[] = ['offline', 'realtime']
+/** Short option labels; the explanation is the control's tooltip (BOUNCE_MODE_TITLE) and the help page. */
 export const BOUNCE_MODE_LABEL: Record<BounceMode, string> = {
-  offline: 'Offline (faster than real time)',
-  realtime: 'Real-time (for plugins/hardware that cannot render offline)'
+  offline: 'Offline',
+  realtime: 'Real-time'
 }
+export const BOUNCE_MODE_TITLE =
+  'Bounce mode. Offline renders faster than real time. Real-time plays the track through once and records it, for plugins or hardware that cannot render offline.'
+/** Short hint under the disabled control when an insert forces real time. */
+export const forcedBounceHint = (because: readonly string[]): string => `Real-time required by ${because.join(', ')}`
 
 /** Largest compensation accepted from an insert (2 s at 192 kHz); larger values are treated as not measured. */
 export const MAX_COMPENSATION_SAMPLES = 384000

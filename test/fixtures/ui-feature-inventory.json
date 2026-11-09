@@ -1,11 +1,11 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 188,
+    "commands": 191,
     "menuEntries": 156,
     "withShortcut": 90,
     "localShortcuts": 81,
-    "commandSearchOnly": 33,
+    "commandSearchOnly": 36,
     "dynamicMenus": 2,
     "keyConflictsSameScope": 6
   },
@@ -3568,6 +3568,188 @@
       ],
       "screenLabels": [],
       "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "music.freezeTrack",
+      "label": "Freeze track",
+      "category": "Edit",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "music-studio",
+        "project-writable",
+        "instrument-track"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "InstrumentFreeze.run(freeze)",
+      "owner": "music",
+      "tiers": {
+        "video": "secondary",
+        "music": "secondary",
+        "combined": "secondary",
+        "home": "secondary",
+        "library": "secondary",
+        "browser": "secondary",
+        "player": "secondary"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [
+        "video",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "primaryLocation": "Piano roll › More",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Freeze track"
+      ],
+      "surfaces": [
+        {
+          "kind": "panel",
+          "where": "Piano roll › More",
+          "label": "Freeze track",
+          "via": "registry"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "music.bounceTrack",
+      "label": "Bounce to audio",
+      "category": "Edit",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "music-studio",
+        "project-writable",
+        "instrument-track"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "InstrumentFreeze.run(bounce)",
+      "owner": "music",
+      "tiers": {
+        "video": "secondary",
+        "music": "secondary",
+        "combined": "secondary",
+        "home": "secondary",
+        "library": "secondary",
+        "browser": "secondary",
+        "player": "secondary"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [
+        "video",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "primaryLocation": "Piano roll › More",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Bounce to audio"
+      ],
+      "surfaces": [
+        {
+          "kind": "panel",
+          "where": "Piano roll › More",
+          "label": "Bounce to audio",
+          "via": "registry"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "music.cancelBounce",
+      "label": "Cancel real-time bounce",
+      "category": "Edit",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "music-studio",
+        "bounce-realtime"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "instrumentBounce.cancelInstrumentBounce",
+      "owner": "music",
+      "tiers": {
+        "video": "secondary",
+        "music": "secondary",
+        "combined": "secondary",
+        "home": "secondary",
+        "library": "secondary",
+        "browser": "secondary",
+        "player": "secondary"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [
+        "video",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "primaryLocation": "Piano roll › More (while a real-time bounce runs)",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Cancel"
+      ],
+      "surfaces": [
+        {
+          "kind": "panel",
+          "where": "Piano roll › More (while a real-time bounce runs)",
+          "label": "Cancel",
+          "via": "registry"
+        }
+      ],
       "permission": null
     },
     {

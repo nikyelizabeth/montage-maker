@@ -70,7 +70,8 @@ export function Select<T extends string>({
   hint,
   className,
   testId,
-}: FieldCommon & { value: T; options: { value: T; label: string; disabled?: boolean }[]; onChange: (v: T) => void; disabled?: boolean; testId?: string }): React.JSX.Element {
+  title,
+}: FieldCommon & { value: T; options: { value: T; label: string; disabled?: boolean }[]; onChange: (v: T) => void; disabled?: boolean; testId?: string; title?: string }): React.JSX.Element {
   const id = useId()
   const note = error ?? hint
   return (
@@ -83,6 +84,7 @@ export function Select<T extends string>({
         data-testid={testId}
         className={`ui-input${error ? ' is-error' : ''}`}
         value={value}
+        title={title}
         disabled={disabled}
         aria-invalid={error ? true : undefined}
         aria-describedby={note ? `${id}-note` : undefined}

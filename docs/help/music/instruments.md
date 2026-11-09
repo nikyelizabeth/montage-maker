@@ -27,20 +27,22 @@ Both buttons sit next to the preset picker and render the selected instrument tr
 - **Bounce to audio** adds a new audio track with the rendered sound; the instrument track keeps playing as before.
 - **Freeze track** does the same and also mutes the instrument track, so you hear the audio instead of the synthesizer (useful when a passage is heavy on voices).
 
+Both are also commands: press **Ctrl K** and type "Freeze track" or "Bounce to audio" while an instrument track's clip is open in the piano roll.
+
 Each is a single undo step: **Undo** removes the new audio track (and unmutes the instrument). The MIDI notes, the preset and the instrument track are never changed. While the audio is made, "Making audio…" shows and the buttons are disabled. If you edit the project while it is being made, nothing is applied and a message says so; press the button again. A muted track, a track with no notes, or one longer than the limit shown in the message is refused with a message.
 
 ![Real development Music Studio: after Bounce to audio, a new audio track holds the rendered instrument](images/instrument-bounce.png)
 
 ### Offline or real-time bounce
 
-The **Bounce mode** list next to the buttons chooses how the audio is made:
+The small **Mode** list after the two buttons chooses how the audio is made (hover it for a reminder):
 
-- **Offline (faster than real time)** is the default: the track is rendered in the background, usually much faster than it plays.
-- **Real-time (for plugins/hardware that cannot render offline)** plays the track through once, from its start to the end of its last note's tail, and records what the audio engine produces. It takes as long as the track plays and you hear it while it records. "Recording in real time…" shows with a **Cancel** button; Cancel (or cancelling it in **Jobs**) stops the transport and keeps nothing. Progress is shown in **Jobs**.
+- **Offline** is the default: the track is rendered in the background, usually much faster than it plays.
+- **Real-time** is for plugins or hardware that cannot render offline. It plays the track through once, from its start to the end of its last note's tail, and records what the audio engine produces. It takes as long as the track plays and you hear it while it records. "Recording in real time…" shows with the time so far and a **Cancel** button, and the keyboard focus moves to Cancel: press **Enter** or **Esc** to stop. Cancel (or **Ctrl K** › "Cancel real-time bounce", or cancelling it in **Jobs**) stops the transport and keeps nothing. When the bounce ends, the focus goes back to the button you started it with. Progress is shown in **Jobs**.
 
-Some processors can only run in real time (plugins that say so, and external hardware inserts). When a track has one that is switched on, the list is set to Real-time and cannot be changed; the line under it names the processor. Their reported latency (and, for hardware, the measured round trip) is compensated, so the bounced audio lines up with the notes. The app's built-in processors all render offline, so today real-time is only used when you pick it.
+Some processors can only run in real time (plugins that say so, and external hardware inserts). When a track has one that is switched on, the list is set to Real-time and cannot be changed; a short line under it says "Real-time required by" and names the processor. Their reported latency (and, for hardware, the measured round trip) is compensated, so the bounced audio lines up with the notes. The app's built-in processors all render offline, so today real-time is only used when you pick it.
 
-![Real development Music Studio: a real-time bounce recording, with the Bounce mode list, "Recording in real time…" and Cancel (open the piano roll's More section to see the bounce controls)](images/instrument-bounce-realtime.png)
+![Real development Music Studio: a real-time bounce recording, with Freeze track, Bounce to audio, the Mode list, "Recording in real time…" and Cancel (open the piano roll's More section to see the bounce controls)](images/instrument-bounce-realtime.png)
 
 A real-time bounce fails with a message, and nothing is saved, if the playhead is moved or looping interrupts it, if the transport stops before the end (for example when no audio output is running), or if the computer cannot keep up. Turn looping off before a real-time bounce. The result is the same audio as an offline bounce: the same rules for undo, protected projects (encrypted file only) and full disks apply.
 

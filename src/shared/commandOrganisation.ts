@@ -142,6 +142,9 @@ export const TIERS: Readonly<Record<string, TierSpec>> = {
   'music.clipEnvelopeClear': 'advanced',
   'music.panLaw': 'advanced',
   'music.toggleComputerKeys': 'advanced',
+  'music.freezeTrack': 'secondary',
+  'music.bounceTrack': 'secondary',
+  'music.cancelBounce': 'secondary',
   // Video: preview and timeline
   'preview.playPause': 'primary',
   'preview.stepBack': 'secondary',
@@ -334,6 +337,10 @@ export const SURFACES: Readonly<Record<string, readonly Surface[]>> = {
   'music.tunerToggle': [{ kind: 'panel', where: 'Mixer › Tools › Tuner', label: 'Turn tuner on/off', via: 'direct' }],
   'music.panLaw': [{ kind: 'panel', where: 'Mixer master strip ⋯ options', label: 'Pan law', via: 'direct' }],
   'music.showKeyboard': [{ kind: 'panel', where: 'Lower panel tabs', label: 'Keyboard', via: 'direct' }],
+  // Piano roll › More (InstrumentFreeze.tsx): the buttons call runCommand.
+  'music.freezeTrack': [{ kind: 'panel', where: 'Piano roll › More', label: 'Freeze track', via: 'registry' }],
+  'music.bounceTrack': [{ kind: 'panel', where: 'Piano roll › More', label: 'Bounce to audio', via: 'registry' }],
+  'music.cancelBounce': [{ kind: 'panel', where: 'Piano roll › More (while a real-time bounce runs)', label: 'Cancel', via: 'registry' }],
   // Player page (MediaPlayer.tsx): every button runs the same `actions.*` function as the registry command, not runCommand.
   'player.playPause': [{ kind: 'transport', where: 'Player controls', label: 'Play/Pause', via: 'direct' }],
   'player.stop': [{ kind: 'transport', where: 'Player controls', label: 'Stop', via: 'direct' }],

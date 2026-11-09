@@ -1,32 +1,47 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { MusicTrack } from '../../../../shared/music/model'
 import { readMusic } from '../../../../shared/music/model'
 import { derivedCommands, unfreezeCommands, type MadeAudio } from '../../../../shared/music/derivedAudio'
 import { planInstrumentBounce } from '../../../../shared/music/instrumentBounce'
-import { BOUNCE_MODES, BOUNCE_MODE_LABEL, chooseBounceMode, type BounceMode } from '../../../../shared/music/realtimeBounce'
+import { BOUNCE_MODES, BOUNCE_MODE_LABEL, BOUNCE_MODE_TITLE, chooseBounceMode, forcedBounceHint, type BounceMode } from '../../../../shared/music/realtimeBounce'
 import { Button, Select } from '../../ui'
 import { musicCommand } from '../../store/musicEdits'
-import { bounceInstrumentTrack, cancelInstrumentBounce } from '../../store/instrumentBounce'
+import { registerCommands, runCommand } from '../../store/commands'
+import { bounceInstrumentTrack, getBounceUi, setBounceUi } from '../../store/instrumentBounce'
 import { getDocumentSerial, getState } from '../../store/project'
 
 type Reply = { ok?: boolean; error?: string; made?: MadeAudio } | undefined
+
+const clock = (s: number): string => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 
 /**
  * Freeze / Bounce for one instrument track (DAW-D9 cp7b). Main renders the track's MIDI into NEW audio (encrypted for a protected
  * profile); this applies `derivedCommands` as ONE undo step: a new audio track with the audio, and for Freeze the instrument track
  * muted. The MIDI, preset and track stay. If the project changed while the audio was being made, nothing is applied.
  * Mounted only inside the Music Studio workspace (flag `musicStudio`).
+ *
+ * The buttons run the registry commands music.freezeTrack / music.bounceTrack / music.cancelBounce (Ctrl K finds them);
+ * this component binds the first two while it is mounted for an unfrozen track (FIX-UX-DAW-D16b-review U1). A real-time bounce
+ * moves focus to Cancel and gives it back to the button that started it when it ends (U2).
  */
 export function InstrumentFreeze({ track, onError }: { track: MusicTrack; onError: (message: string) => void }): React.JSX.Element {
   const [busy, setBusy] = useState(false)
   const [chosen, setChosen] = useState<BounceMode>('offline')
+  const [elapsed, setElapsed] = useState(0)
   const running = useRef(false)
+  const startedBy = useRef<'freeze' | 'bounce' | null>(null)
+  const freezeBtn = useRef<HTMLButtonElement>(null)
+  const bounceBtn = useRef<HTMLButtonElement>(null)
+  const cancelBtn = useRef<HTMLButtonElement>(null)
   // DAW-D16b: real-time-only inserts force real time (main decides the same from the track; the window cannot turn it off).
   const choice = chooseBounceMode(track, chosen)
+  const realtime = choice.mode === 'realtime'
   const run = async (freeze: boolean): Promise<void> => {
     if (running.current) return
     running.current = true
+    startedBy.current = freeze ? 'freeze' : 'bounce'
     setBusy(true)
+    setBounceUi({ trackOpen: true, busy: true, realtime: choice.mode === 'realtime' })
     onError('')
     try {
       const before = readMusic(getState().project.music)
@@ -50,9 +65,46 @@ export function InstrumentFreeze({ track, onError }: { track: MusicTrack; onErro
       onError(e instanceof Error ? e.message : 'The audio could not be made.')
     } finally {
       running.current = false
+      setBounceUi({ ...getBounceUi(), busy: false, realtime: false })
       setBusy(false)
     }
   }
+  // Latest closure for the registry bindings (registered once per mounted unfrozen track).
+  const runRef = useRef(run)
+  runRef.current = run
+  useEffect(() => {
+    if (track.frozen) return
+    setBounceUi({ ...getBounceUi(), trackOpen: true })
+    const off = registerCommands({
+      'music.freezeTrack': { run: () => runRef.current(true) },
+      'music.bounceTrack': { run: () => runRef.current(false) }
+    })
+    return () => {
+      off()
+      setBounceUi({ ...getBounceUi(), trackOpen: false })
+    }
+  }, [track.frozen])
+  // Focus: Cancel while a real-time bounce records; back to the starting button when it ends (only if focus was not moved elsewhere).
+  useEffect(() => {
+    if (busy) {
+      if (realtime) cancelBtn.current?.focus()
+      return
+    }
+    const by = startedBy.current
+    if (!by) return
+    startedBy.current = null
+    const active = document.activeElement
+    if (active && active !== document.body && active !== cancelBtn.current) return
+    ;(by === 'freeze' ? freezeBtn : bounceBtn).current?.focus()
+  }, [busy, realtime])
+  // Elapsed time of a real-time bounce (its progress stays in Jobs).
+  useEffect(() => {
+    if (!busy || !realtime) return
+    setElapsed(0)
+    const t0 = Date.now()
+    const id = window.setInterval(() => setElapsed(Math.floor((Date.now() - t0) / 1000)), 1000)
+    return () => window.clearInterval(id)
+  }, [busy, realtime])
   const unfreeze = (): void => {
     const now = readMusic(getState().project.music)
     if (now.status !== 'ok') { onError('This project has no editable music section.'); return }
@@ -66,20 +118,27 @@ export function InstrumentFreeze({ track, onError }: { track: MusicTrack; onErro
       <Button data-testid="instrument-unfreeze-btn" title="Remove the frozen audio and play the instrument again; undo restores it" onClick={unfreeze}>Unfreeze</Button>
     </span>
   }
-  const realtime = choice.mode === 'realtime'
   return <span className="instrument-freeze" data-testid="instrument-freeze">
+    <Button ref={freezeBtn} disabled={busy} data-testid="instrument-freeze-btn" title="Render this track to audio and mute the instrument; undo restores it" onClick={() => void runCommand('music.freezeTrack')}>Freeze track</Button>
+    <Button ref={bounceBtn} disabled={busy} data-testid="instrument-bounce-btn" title="Render this track to a new audio track; the instrument stays" onClick={() => void runCommand('music.bounceTrack')}>Bounce to audio</Button>
     <Select<BounceMode>
-      label="Bounce mode"
+      label="Mode"
+      className="instrument-bounce-mode"
       testId="instrument-bounce-mode"
+      title={BOUNCE_MODE_TITLE}
       disabled={busy || choice.forced}
       value={choice.mode}
       options={BOUNCE_MODES.map((m) => ({ value: m, label: BOUNCE_MODE_LABEL[m] }))}
-      {...(choice.forced ? { hint: `Real-time required by ${choice.because.join(', ')}` } : {})}
+      {...(choice.forced ? { hint: forcedBounceHint(choice.because) } : {})}
       onChange={(v) => setChosen(v)}
     />
-    <button disabled={busy} data-testid="instrument-freeze-btn" title="Render this track to audio and mute the instrument; undo restores it" onClick={() => void run(true)}>Freeze track</button>
-    <button disabled={busy} data-testid="instrument-bounce-btn" title="Render this track to a new audio track; the instrument stays" onClick={() => void run(false)}>Bounce to audio</button>
-    {busy && <span role="status" className="muted small">{realtime ? 'Recording in real time…' : 'Making audio…'}</span>}
-    {busy && realtime && <Button data-testid="instrument-bounce-cancel" title="Stop the real-time bounce; nothing is saved" onClick={() => void cancelInstrumentBounce()}>Cancel</Button>}
+    {busy && <span role="status" className="instrument-freeze-status" data-testid="instrument-bounce-status">{realtime ? `Recording in real time… ${clock(elapsed)}` : 'Making audio…'}</span>}
+    {busy && realtime && <Button
+      ref={cancelBtn}
+      data-testid="instrument-bounce-cancel"
+      title="Stop the real-time bounce; nothing is saved (Esc)"
+      onClick={() => void runCommand('music.cancelBounce')}
+      onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); void runCommand('music.cancelBounce') } }}
+    >Cancel</Button>}
   </span>
 }

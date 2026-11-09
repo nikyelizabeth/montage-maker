@@ -95,6 +95,7 @@ import { sourcesOf } from '../../shared/music/sources'
 import { isProtectedAudioRef } from '../../shared/protectedAudio'
 import type { MenuItem } from './components/Menu'
 import { registerCommands, runCommand } from './store/commands'
+import { cancelInstrumentBounce, getBounceUi, subscribeBounceUi } from './store/instrumentBounce'
 import { EMPTY_STATE_COMMANDS } from '../../shared/emptyStates'
 import { useShortcuts } from './useShortcuts'
 import { APP_COMMAND_IDS, resolveMenu, type AppCommand } from './store/menuItems'
@@ -374,6 +375,7 @@ export default function App(): React.JSX.Element {
   const monitors = useOpenMonitors()
   // Only the yes/no is subscribed, so a changing selection re-renders App when it becomes empty or non-empty, not on every click.
   const clipSelected = useSyncExternalStore(subscribeSelection, () => getSelection().keys.size > 0)
+  const instrumentBounce = useSyncExternalStore(subscribeBounceUi, getBounceUi)
 
   // Command bindings (H2b): registered once; they call the latest closures that App assigns each render (below the early returns).
   const appCommands = useRef<Record<string, AppCommand>>({})
@@ -1665,6 +1667,8 @@ export default function App(): React.JSX.Element {
     'music.clipFades': { run: () => noticeIfRefused(focusClipField('insp-clip-fade-in')) },
     'music.showKeyboard': { run: () => { window.dispatchEvent(new CustomEvent('mm-open-lower', { detail: 'keys' })) } },
     'music.toggleComputerKeys': { run: () => { window.dispatchEvent(new CustomEvent('mm-toggle-computer-keys')) } },
+    // Bound here (not in InstrumentFreeze) so Cancel still works if the piano roll closes while the bounce records.
+    'music.cancelBounce': { run: () => void cancelInstrumentBounce() },
     'file.open': { run: openProject },
     'browser.newPrivateWindow': { run: () => void window.api.browser.do('newPrivateWindow').then((r) => !r.ok && r.error && setNotice(r.error)) },
     'browser.privateToggle': { run: () => void window.api.browser.do('togglePrivate').then((r) => !r.ok && r.error && setNotice(r.error)) },
@@ -1812,6 +1816,7 @@ export default function App(): React.JSX.Element {
     workspace: view,
     studio,
     clipSelected,
+    instrumentBounce,
     musicStudio: FLAGS.musicStudio,
     capabilities: { assistant: true, aiModels: true }
   }

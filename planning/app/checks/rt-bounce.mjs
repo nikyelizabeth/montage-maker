@@ -2,52 +2,175 @@ import { startFresh, wait, shotsDir } from './lib/fresh.mjs'
 import { mkdtempSync, existsSync, readFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-// DAW-D16b: real-time bounce in the app (Bounce mode list, Recording + Cancel, cancel keeps nothing, a full real-time bounce adds
-// the audio track). Run: powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/rt-bounce.mjs (npm run build first)
-const size = '1280x800', scratch = mkdtempSync(path.join(os.tmpdir(), 'mm-rtb-ui-')), file = path.join(scratch, 'rtb.montage.json')
-const app = await startFresh({ port: 9413, env: { MM_FLAG_MUSIC_STUDIO: '1', MM_ENABLE_LOCK: '1', MM_TEST_WINDOW_SIZE: size, MM_TEST_SAVEAS_PATH: file } })
+// DAW-D16b + FIX-UX-DAW-D16b-review: real-time bounce in the app. Compact Mode list (short labels, tooltip), Recording + Cancel,
+// cancel keeps nothing, a full real-time bounce adds the audio track, keyboard walk (Tab/Enter/Esc, focus to Cancel and back),
+// Ctrl K finds and runs "Cancel real-time bounce", shots in Mirage / light / high contrast at 1366x768, 1280x800 and 125 %.
+// Run: powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/rt-bounce.mjs (npm run build first)
 const results = [], check = (name, pass, detail) => { results.push({ name, pass: !!pass, detail }); console.log(pass ? 'PASS' : 'FAIL', name, JSON.stringify(detail ?? '')) }
-const poll = async (body, n = 60) => { for (let i = 0; i < n; i++) { const v = await app.ev(body); if (v) return v; await wait(150) } return null }
-const click = async t => { await app.ev(`const el=document.querySelector('[data-testid="${t}"]');if(!el)throw Error('missing ${t}');el.click();return true`); await wait(150) }
-const focus = t => app.ev(`document.querySelector('[data-testid="${t}"]').focus();return true`)
-const key = (k, extra = {}) => app.ev(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:${JSON.stringify(k)},bubbles:true,cancelable:true,...${JSON.stringify(extra)}}));return true`)
-const save = async () => { await focus('piano-scroll'); await key('s', { ctrlKey: true }); await wait(1200) }
-const kinds = () => (JSON.parse(readFileSync(file, 'utf8')).music?.tracks ?? []).map(t => t.type + (t.mute ? ':muted' : ''))
-const notices = () => app.ev(`return [...document.querySelectorAll('[role="alert"],[role="status"],.error,.problem')].map(e=>e.textContent).join(' | ')`)
-const mark = async name => {
-  console.log('controls at:', JSON.stringify(await app.ev(`const m=document.querySelector('[data-testid="piano-more"]');if(m&&m.tagName==='DETAILS')m.open=true;else if(m&&!m.querySelector('[data-testid="instrument-freeze"]')?.offsetHeight)(m.querySelector('summary,button')||m).click();await new Promise(r=>setTimeout(r,300));const e=document.querySelector('[data-testid="instrument-freeze"]');e?.scrollIntoView({block:'center'});const r=e?.getBoundingClientRect();const chain=[];for(let p=e;p&&chain.length<8;p=p.parentElement)chain.push((p.dataset.testid||p.className||p.tagName).toString().slice(0,40)+':'+getComputedStyle(p).overflow+':'+Math.round(p.getBoundingClientRect().height));return {r:r&&[r.x,r.y,r.width,r.height].map(Math.round),chain}`)))
-  await app.shot(path.join(shotsDir, name))
+const THEMES = [{ id: 'mirage', skin: 'mirage', contrast: false }, { id: 'light', skin: 'light', contrast: false }, { id: 'hc', skin: 'mirage', contrast: true }]
+const setThemeJs = (t) => `const r = document.documentElement; r.dataset.skin = ${JSON.stringify(t.skin)}; r.dataset.theme = ${JSON.stringify(t.skin === 'light' ? 'light' : 'dark')}; ${t.contrast ? "r.dataset.contrast = 'high'" : 'delete r.dataset.contrast'}; window.dispatchEvent(new Event('mm-appearance')); await new Promise((x) => setTimeout(x, 400)); return true`
+
+async function session({ port, size, dpr, tag }, body) {
+  const scratch = mkdtempSync(path.join(os.tmpdir(), 'mm-rtb-ui-')), file = path.join(scratch, 'rtb.montage.json')
+  const env = { MM_FLAG_MUSIC_STUDIO: '1', MM_ENABLE_LOCK: '1', MM_TEST_WINDOW_SIZE: size, MM_TEST_SAVEAS_PATH: file }
+  if (dpr) env.MM_TEST_DPR = String(dpr)
+  const app = await startFresh({ port, env })
+  const poll = async (js, n = 60) => { for (let i = 0; i < n; i++) { const v = await app.ev(js); if (v) return v; await wait(150) } return null }
+  const click = async t => { await app.ev(`const el=document.querySelector('[data-testid="${t}"]');if(!el)throw Error('missing ${t}');el.click();return true`); await wait(150) }
+  const focus = t => app.ev(`document.querySelector('[data-testid="${t}"]').focus();return true`)
+  const key = (k, extra = {}) => app.ev(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:${JSON.stringify(k)},bubbles:true,cancelable:true,...${JSON.stringify(extra)}}));return true`)
+  // A real key press through DevTools (activates buttons, moves focus with Tab), unlike a synthetic KeyboardEvent.
+  const VK = { Enter: 13, Tab: 9, Escape: 27 }
+  const realKey = async (k) => {
+    const t = (await app.targets()).find((x) => !/picker|#view|#popout|[?&]view=/i.test(x.url))
+    const ws = new WebSocket(t.webSocketDebuggerUrl)
+    let id = 0; const pending = new Map()
+    ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id && pending.has(m.id)) pending.get(m.id)(m) }
+    await new Promise((r) => { ws.onopen = r })
+    const send = (method, params = {}) => new Promise((resolve) => { const i = ++id; pending.set(i, resolve); ws.send(JSON.stringify({ id: i, method, params })) })
+    const base = { key: k, code: k, windowsVirtualKeyCode: VK[k], nativeVirtualKeyCode: VK[k] }
+    await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...base })
+    if (k === 'Enter') await send('Input.dispatchKeyEvent', { type: 'char', ...base, text: '\r' })
+    await send('Input.dispatchKeyEvent', { type: 'keyUp', ...base })
+    ws.close(); await wait(200)
+  }
+  const activeId = () => app.ev(`return document.activeElement?.dataset?.testid ?? document.activeElement?.tagName`)
+  const save = async () => { await focus('piano-scroll'); await key('s', { ctrlKey: true }); await wait(1200) }
+  const kinds = () => (JSON.parse(readFileSync(file, 'utf8')).music?.tracks ?? []).map(t => t.type + (t.mute ? ':muted' : ''))
+  const openMore = () => app.ev(`const m=document.querySelector('[data-testid="piano-more"]');if(m&&m.tagName==='DETAILS')m.open=true;await new Promise(r=>setTimeout(r,300));document.querySelector('[data-testid="instrument-freeze"]')?.scrollIntoView({block:'center'});return !!m`)
+  // The harness's own Ctrl+S shows "Saved <temp path>"; dismiss it so no temp path lands in a shot (help images included).
+  const dismissToast = () => app.ev(`for(const t of document.querySelectorAll('.toast:not([data-notice])'))t.click();await new Promise(r=>setTimeout(r,200));return true`)
+  const shoot = async (name) => { await dismissToast(); await openMore(); await app.shot(path.join(shotsDir, name)); console.log('shot', name) }
+  const setMode = v => app.ev(`const s=document.querySelector('[data-testid="instrument-bounce-mode"]');const set=Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set;set.call(s,${JSON.stringify(v)});s.dispatchEvent(new Event('change',{bubbles:true}));return s.value`)
+  const recording = () => poll(`return document.querySelector('[data-testid="instrument-bounce-cancel"]') && document.body.textContent.includes('Recording in real time')`, 60)
+  const idle = () => poll(`const b=document.querySelector('[data-testid="instrument-bounce-btn"]');return b&&!b.disabled`, 300)
+  const h = { app, poll, click, focus, realKey, activeId, save, kinds, shoot, setMode, recording, idle, openMore, dismissToast, file, tag }
+  try {
+    await app.ev(`document.querySelector('[data-hub="new-music"]').click();return true`); await wait(300); await click('nm-create'); await wait(1000)
+    await poll(`return !!document.querySelector('[data-testid="piano-roll"]')`)
+    await click('midi-new-clip'); await click('midi-add-note'); await click('midi-add-note')
+    // Move the selected note 32 grid steps later so a real-time bounce records for a few seconds (time for shots and Cancel).
+    await focus('piano-scroll')
+    for (let i = 0; i < 32; i++) { await key('ArrowRight'); await wait(30) }
+    await poll(`return document.querySelector('[data-testid="instrument-bounce-mode"]')?.value`)
+    await body(h)
+  } catch (error) { check(`${tag}: harness completed`, false, { error: String(error) }); await app.shot(path.join(shotsDir, `rt-bounce-failure-${tag}.png`)).catch(() => {}) }
+  finally { await app.stop() }
 }
-const setMode = v => app.ev(`const s=document.querySelector('[data-testid="instrument-bounce-mode"]');const set=Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set;set.call(s,${JSON.stringify(v)});s.dispatchEvent(new Event('change',{bubbles:true}));return s.value`)
-try {
-  await app.ev(`document.querySelector('[data-hub="new-music"]').click();return true`); await wait(300); await click('nm-create'); await wait(1000)
-  await poll(`return !!document.querySelector('[data-testid="piano-roll"]')`)
-  await click('midi-new-clip'); await click('midi-add-note'); await click('midi-add-note')
-  check('Bounce mode list is mounted, Offline by default', (await poll(`return document.querySelector('[data-testid="instrument-bounce-mode"]')?.value`)) === 'offline')
-  check('Bounce mode list offers Real-time', (await setMode('realtime')) === 'realtime')
+
+// 1) 1366x768: layout, themes, keyboard walk, Ctrl K, full bounce.
+await session({ port: 9413, size: '1366x768', tag: '1366' }, async (h) => {
+  const { app, poll, click, focus, realKey, activeId, save, kinds, shoot, setMode, recording, idle, openMore, dismissToast } = h
+  await openMore()
+  const lay = await app.ev(`const q=(t)=>document.querySelector('[data-testid="'+t+'"]');const s=q('instrument-bounce-mode'),f=q('instrument-freeze-btn'),b=q('instrument-bounce-btn');const r=(e)=>e.getBoundingClientRect();
+    return { value:s.value, options:[...s.options].map(o=>o.textContent), title:s.title, listW:Math.round(r(s).width), buttonsW:Math.round(r(f).width+r(b).width), sameRow:Math.abs((r(s).top+r(s).height/2)-(r(b).top+r(b).height/2))<4,
+      rawButtons:[...q('instrument-freeze').querySelectorAll('button')].filter(x=>!x.classList.contains('ui-btn')).length }`)
+  console.log('layout', JSON.stringify(lay))
+  check('Mode list: Offline by default, short labels', lay.value === 'offline' && JSON.stringify(lay.options) === '["Offline","Real-time"]', lay.options)
+  check('Mode list: explanation in its tooltip', /cannot render offline/.test(lay.title), lay.title)
+  check('Mode list on the same row as the buttons, no wider than both buttons', lay.sameRow && lay.listW <= lay.buttonsW, lay)
+  check('Freeze/Bounce/Cancel are shared ui-btn buttons', lay.rawButtons === 0, lay.rawButtons)
+  // V3: anything showing the temp project path over the editor (cause logged).
+  const stray = await app.ev(`return [...document.querySelectorAll('body *')].filter(e=>e.children.length===0&&/mm-rtb-ui/.test(e.textContent||'')&&e.getClientRects().length).map(e=>{const r=e.getBoundingClientRect();const chain=[];for(let p=e;p&&chain.length<6;p=p.parentElement)chain.push((p.dataset?.testid||p.className||p.tagName).toString().slice(0,40));return {text:e.textContent.slice(0,80),r:[r.x,r.y,r.width,r.height].map(Math.round),chain}})`)
+  console.log('temp path elements:', JSON.stringify(stray))
+  check('Mode list offers Real-time', (await setMode('realtime')) === 'realtime')
   await save()
   const before = kinds()
-  check('baseline project saved', existsSync(file), before)
-  // Cancel: Recording in real time + Cancel shown; after Cancel nothing is added.
+  check('baseline project saved', existsSync(h.file), before)
+  const stray2 = await app.ev(`return [...document.querySelectorAll('body *')].filter(e=>e.children.length===0&&/mm-rtb-ui/.test(e.textContent||'')&&e.getClientRects().length).map(e=>{const r=e.getBoundingClientRect();const chain=[];for(let p=e;p&&chain.length<6;p=p.parentElement)chain.push((p.dataset?.testid||p.className||p.tagName).toString().slice(0,40));return {text:e.textContent.slice(0,80),r:[r.x,r.y,r.width,r.height].map(Math.round),chain}})`)
+  console.log('temp path elements after save:', JSON.stringify(stray2))
+  // V3 cause: the "Saved <path>" toast of the harness's Ctrl+S. It must be on top of the open More popover and the mixer, not under them.
+  const onTop = await app.ev(`const t=document.querySelector('.toast');if(!t)return null;const r=t.getBoundingClientRect();const pts=[[r.left+8,r.top+r.height/2],[r.left+r.width/2,r.top+r.height/2],[r.right-8,r.top+r.height/2]];return pts.every(([x,y])=>t.contains(document.elementFromPoint(x,y)))`)
+  check('the Saved toast is drawn above the More popover and the mixer', onTop === true, onTop)
+  check('only the Saved toast shows the project path, nothing else', stray.length === 0 && stray2.every((s) => s.chain[0] === 'toast'), { stray, stray2 })
+  await dismissToast()
+  check('after dismissing the toast no temp path is on screen', (await app.ev(`return [...document.querySelectorAll('body *')].some(e=>e.children.length===0&&/mm-rtb-ui/.test(e.textContent||'')&&e.getClientRects().length)`)) === false)
+  // Idle and recording shots per theme (each recording is cancelled).
+  for (const t of THEMES) {
+    await app.ev(setThemeJs(t))
+    await shoot(`rt-bounce-idle-${t.id}-1366x768.png`)
+    await click('instrument-bounce-btn')
+    check(`${t.id}: recording shows status and Cancel`, await recording())
+    await shoot(`rt-bounce-recording-${t.id}-1366x768.png`)
+    check(`${t.id}: still recording after the shot (Cancel present)`, await app.ev(`return !!document.querySelector('[data-testid="instrument-bounce-cancel"]')`))
+    await app.ev(`document.querySelector('[data-testid="instrument-bounce-cancel"]')?.click();return true`); await idle(); await wait(800)
+  }
+  await app.ev(setThemeJs(THEMES[0]))
+  await save()
+  check('three cancelled bounces add nothing', JSON.stringify(kinds()) === JSON.stringify(before), kinds())
+  // U2 keyboard walk: Tab to Bounce to audio, Enter, focus on Cancel, Enter cancels, focus back on Bounce to audio.
+  await focus('instrument-freeze-btn'); await realKey('Tab')
+  check('Tab from Freeze track reaches Bounce to audio', (await activeId()) === 'instrument-bounce-btn', await activeId())
+  await realKey('Enter')
+  check('Enter starts a real-time bounce', await recording())
+  const onCancel = await poll(`return document.activeElement?.dataset?.testid==='instrument-bounce-cancel'`, 20)
+  check('focus moves to Cancel', onCancel, await activeId())
+  await realKey('Enter'); await idle(); await wait(500)
+  check('Enter on Cancel cancels; focus returns to Bounce to audio', (await activeId()) === 'instrument-bounce-btn', await activeId())
+  await realKey('Enter')
+  check('second keyboard bounce starts', await recording())
+  await poll(`return document.activeElement?.dataset?.testid==='instrument-bounce-cancel'`, 20)
+  await realKey('Escape'); const escIdle = await idle(); await wait(500)
+  check('Esc on Cancel cancels', escIdle && (await activeId()) === 'instrument-bounce-btn', await activeId())
+  await save()
+  check('keyboard-cancelled bounces add nothing', JSON.stringify(kinds()) === JSON.stringify(before), kinds())
+  // U1: Ctrl K finds "Cancel real-time bounce" only enabled while one runs, and runs it.
+  const openSearch = async (q) => {
+    await app.ev(`(document.querySelector('[data-testid="studio-search"]')||document.querySelector('[data-testid="topbar-search"]')).click();return true`); await wait(400)
+    return app.ev(`const i=document.querySelector('.cmd-search input');const set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;set.call(i,${JSON.stringify(q)});i.dispatchEvent(new Event('input',{bubbles:true}));await new Promise(r=>setTimeout(r,300));
+      return [...document.querySelectorAll('[data-testid="command-search-list"] [role="option"]')].map(o=>({text:o.textContent,disabled:o.getAttribute('aria-disabled')==='true'}))`)
+  }
+  const idleHits = await openSearch('Cancel real-time bounce')
+  const idleRow = idleHits.find((o) => o.text.includes('Cancel real-time bounce'))
+  check('Ctrl K: Cancel real-time bounce is listed but disabled while idle', idleRow && idleRow.disabled, idleHits.slice(0, 3))
+  const fz = await openSearch('Freeze track')
+  check('Ctrl K: Freeze track and Bounce to audio are enabled for the open track', fz.some((o) => o.text.includes('Freeze track') && !o.disabled), fz.slice(0, 3))
+  await realKey('Escape'); await wait(300)
   await click('instrument-bounce-btn')
-  const rec = await poll(`return document.querySelector('[data-testid="instrument-bounce-cancel"]') && document.body.textContent.includes('Recording in real time')`, 40)
-  check('real-time bounce shows Recording in real time and Cancel', rec)
-  await mark('rt-bounce-recording-1280x800.png')
-  if (rec) await click('instrument-bounce-cancel')
-  await poll(`return !document.querySelector('[data-testid="instrument-bounce-btn"]').disabled`, 100)
-  await wait(500); await save()
-  console.log('cancel notice:', JSON.stringify(await notices()))
-  check('Cancel adds nothing to the project', JSON.stringify(kinds()) === JSON.stringify(before), kinds())
-  // A full real-time bounce: one new audio track, the instrument unchanged.
-  await wait(1000)
+  check('bounce for Ctrl K started', await recording())
+  const hits = await openSearch('Cancel real-time bounce')
+  check('Ctrl K finds Cancel real-time bounce enabled while one runs', hits[0]?.text.includes('Cancel real-time bounce') && !hits[0].disabled, hits.slice(0, 3))
+  const stillRunning = await app.ev(`return document.body.textContent.includes('Recording in real time')`)
+  await realKey('Enter')
+  check('running it from Ctrl K cancels the bounce', stillRunning && await idle(), { stillRunning })
+  await wait(800); await save()
+  check('Ctrl K-cancelled bounce adds nothing', JSON.stringify(kinds()) === JSON.stringify(before), kinds())
+  // A full real-time bounce (Ctrl K shot taken while it records, closed with Esc): one new audio track.
+  await dismissToast()
   await click('instrument-bounce-btn')
-  const finished = await poll(`return !document.querySelector('[data-testid="instrument-bounce-btn"]').disabled`, 300)
+  await recording()
+  await openSearch('Cancel real-time bounce')
+  await app.shot(path.join(shotsDir, 'rt-bounce-ctrlk-cancel-1366x768.png')); console.log('shot rt-bounce-ctrlk-cancel-1366x768.png')
+  await realKey('Escape')
+  const finished = await idle()
   await wait(500); await save()
-  console.log('bounce notice:', JSON.stringify(await notices()))
   const after = kinds()
-  check('real-time Bounce finishes', finished, after)
-  check('real-time Bounce adds exactly one audio track', after.length === before.length + 1 && after.filter(k => k.startsWith('audio')).length === before.filter(k => k.startsWith('audio')).length + 1, after)
-  await mark('rt-bounce-done-1280x800.png')
-} catch (error) { check('harness completed', false, { error: String(error) }); await app.shot(path.join(shotsDir, 'rt-bounce-failure.png')).catch(() => {}) }
-finally { await app.stop() }
+  check('real-time Bounce finishes and adds exactly one audio track', finished && after.length === before.length + 1 && after.filter(k => k.startsWith('audio')).length === before.filter(k => k.startsWith('audio')).length + 1, after)
+  await shoot('rt-bounce-done-1366x768.png')
+})
+
+// 2) 1280x800 Mirage: the recording + done shots of the original review (and the help image source).
+await session({ port: 9414, size: '1280x800', tag: '1280' }, async (h) => {
+  const { setMode, save, click, recording, idle, shoot } = h
+  await setMode('realtime'); await save()
+  await click('instrument-bounce-btn')
+  check('1280: recording shows status and Cancel', await recording())
+  await shoot('rt-bounce-recording-1280x800.png')
+  check('1280: bounce finishes', await idle())
+  await wait(500)
+  await shoot('rt-bounce-done-1280x800.png')
+})
+
+// 3) 1366x768 at 125 %: the row still fits.
+await session({ port: 9415, size: '1366x768', dpr: 1.25, tag: '125' }, async (h) => {
+  const { app, setMode, save, click, recording, shoot, openMore } = h
+  await setMode('realtime'); await save()
+  await click('instrument-bounce-btn')
+  check('125%: recording shows status and Cancel', await recording())
+  await openMore()
+  const fit = await app.ev(`const e=document.querySelector('[data-testid="instrument-freeze"]');const body=document.querySelector('.piano-more-body');const r=e.getBoundingClientRect(),b=body.getBoundingClientRect();return {row:[r.x,r.width].map(Math.round),body:[b.x,b.width].map(Math.round),inside:r.right<=b.right+1}`)
+  check('125%: the bounce controls stay inside the More panel', fit.inside, fit)
+  await shoot('rt-bounce-recording-mirage-1366x768-125.png')
+})
+
 console.log(`${results.filter(r => r.pass).length}/${results.length} passed`); process.exit(results.every(r => r.pass) ? 0 : 1)

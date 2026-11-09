@@ -2405,6 +2405,8 @@ button.link:hover {
   bottom: 110px;
   left: 50%;
   transform: translateX(-50%);
+  /* Above docked panels and popovers (piano roll More is 20), below dialogs (100): it was drawn under them (FIX-UX-DAW-D16b-review V3). */
+  z-index: 40;
   background: var(--surface-raised);
   border: var(--border-thin) solid var(--accent);
   padding: var(--space-4) 14px;

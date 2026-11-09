@@ -6,11 +6,11 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Counts
 
-- commands: 188
+- commands: 191
 - menuEntries: 156
 - withShortcut: 90
 - localShortcuts: 81
-- commandSearchOnly: 33
+- commandSearchOnly: 36
 - dynamicMenus: 2
 - keyConflictsSameScope: 6
 
@@ -93,6 +93,9 @@ New features must be added to the registry (so they appear here, in menus and in
 | Remove clip gain envelope | music.clipEnvelopeClear | Ctrl K only |  | global | unlocked, music-studio, project-writable | music | A | Ctrl K only |
 | Pan law… | music.panLaw | Ctrl K only |  | global | unlocked, music-studio, project-writable | music | A | Mixer master strip ⋯ options |
 | Clip fades… | music.clipFades | Ctrl K only |  | global | unlocked, music-studio | music | S | Ctrl K only |
+| Freeze track | music.freezeTrack | Ctrl K only |  | global | unlocked, music-studio, project-writable, instrument-track | music | S | Piano roll › More |
+| Bounce to audio | music.bounceTrack | Ctrl K only |  | global | unlocked, music-studio, project-writable, instrument-track | music | S | Piano roll › More |
+| Cancel real-time bounce | music.cancelBounce | Ctrl K only |  | global | unlocked, music-studio, bounce-realtime | music | S | Piano roll › More (while a real-time bounce runs) |
 | Add MIDI note | piano.addNote | Ctrl K only | `Insert` (local) | piano | unlocked, music-studio, project-writable | music | S | Piano roll (keyboard) |
 | Delete selected MIDI notes | piano.deleteNotes | Ctrl K only | `Del` (local) | piano | unlocked, music-studio, project-writable | music | S | Piano roll (keyboard) |
 | Move MIDI notes earlier | piano.moveLeft | Ctrl K only | `Left` (local) | piano | unlocked, music-studio, project-writable | music | S | Piano roll (keyboard) |
@@ -266,7 +269,7 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Reach summary
 
-- Every command is reachable by Ctrl K (Command Search). 33 of 188 have no menu entry:
+- Every command is reachable by Ctrl K (Command Search). 36 of 191 have no menu entry:
   - music.deviceSetup (Audio device setup…)
   - music.addAudio (Add audio…)
   - music.playStop (Play / stop music)
@@ -285,6 +288,9 @@ New features must be added to the registry (so they appear here, in menus and in
   - music.clipFades (Clip fades…)
   - music.showKeyboard (Show keyboard)
   - music.toggleComputerKeys (Toggle computer keys)
+  - music.freezeTrack (Freeze track)
+  - music.bounceTrack (Bounce to audio)
+  - music.cancelBounce (Cancel real-time bounce)
   - piano.addNote (Add MIDI note)
   - piano.deleteNotes (Delete selected MIDI notes)
   - piano.moveLeft (Move MIDI notes earlier)
