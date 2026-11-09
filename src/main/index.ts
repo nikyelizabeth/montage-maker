@@ -405,6 +405,14 @@ if (testProfiles) {
   app.commandLine.appendSwitch('remote-debugging-port', '0')
   app.commandLine.appendSwitch('remote-debugging-address', '127.0.0.1')
 }
+// Unpackaged runs on an isolated data folder (planning/app harness, qa:ui): keep painting while the Windows session is
+// locked, switched away or the window is covered, so screenshots and timers behave the same unattended. Never in a packaged build.
+if (!app.isPackaged && process.env['MONTAGE_USER_DATA']) {
+  app.commandLine.appendSwitch('disable-renderer-backgrounding')
+  app.commandLine.appendSwitch('disable-backgrounding-occluded-windows')
+  app.commandLine.appendSwitch('disable-background-timer-throttling')
+  app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion')
+}
 {
   const dpr = testDeviceScale(process.env, app.isPackaged)
   if (dpr) app.commandLine.appendSwitch('force-device-scale-factor', String(dpr))
