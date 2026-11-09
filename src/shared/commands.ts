@@ -72,6 +72,8 @@ export const COMMANDS: readonly CommandDef[] = [
   def('browser.bookmarks', 'Browser bookmarks', 'Tools', 'App.setView(browser) + requestBrowserPanel(bookmarks)', 'Show the Browser bookmarks: search, open, edit, folders', { needs: ['unlocked'] }),
   def('browser.settings', 'Browser settings', 'Tools', 'App.setView(browser) + requestBrowserPanel(settings)', 'Browsing preferences: homepage, search engine, bookmarks bar, popups, history', { needs: ['unlocked'] }),
   def('browser.bookmarksBar', 'Show bookmarks bar', 'Tools', 'window.api.browser.do(prefs showBar toggle)', 'Show or hide the Browser bookmarks bar', { needs: ['unlocked'], shortcut: 'Mod+Shift+B' }),
+  def('browser.media', 'Media on this page', 'Tools', 'App.setView(browser) + requestBrowserPanel(media)', 'Show the Browser Media box: the video, audio and images found on the open page, to download', { needs: ['unlocked'] }),
+  def('browser.home', 'Browser home page', 'Tools', 'App.setView(browser) + window.api.browser.do(home)', 'Go to the Browser homepage in the open tab', { needs: ['unlocked'] }),
   def('browser.lock', 'Lock Browser', 'Tools', 'window.api.browser.do(lock)', 'Close every Browser page and hide it until you enter your PIN or password', { needs: ['unlocked'] }),
   def('file.save', 'Save', 'File', 'App.saveProject(save)', 'Save the project', { shortcut: 'Mod+S', needs: ['unlocked', 'project-writable'] }),
   def('file.saveAs', 'Save as…', 'File', 'App.saveProject(saveAs)', 'Save the project under a new name', { shortcut: 'Mod+Shift+S', needs: ['unlocked', 'project-writable'] }),

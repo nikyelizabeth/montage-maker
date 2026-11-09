@@ -34,6 +34,8 @@ DAW-D4 piano-focus local handlers: `piano.addNote` (Insert), `piano.deleteNotes`
 | Tools | Browser bookmarks | `browser.bookmarks` | `setView('browser')` + `requestBrowserPanel('bookmarks')` |
 | Tools | Browser settings | `browser.settings` | `setView('browser')` + `requestBrowserPanel('settings')` |
 | Tools | Show bookmarks bar (Ctrl+Shift+B) | `browser.bookmarksBar` | `browser.do('prefs', { showBar: !showBar })` |
+| Tools | Media on this page | `browser.media` | `setView('browser')` + `requestBrowserPanel('media')` |
+| Tools | Browser home page | `browser.home` | `setView('browser')` + `browser.do('home', { id: active })` (a new tab when none is open) |
 | Tools | Lock Browser | `browser.lock` | `browser.do('lock')` |
 | File | Save / Save as… | `file.save`, `file.saveAs` | `App.saveProject('save' \| 'saveAs')` (Ctrl+S, Ctrl+Shift+S) |
 | File | Rename… | `file.rename` | `setRenameAsk` (F2) |

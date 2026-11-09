@@ -1,6 +1,9 @@
-// FIX-browser-bar-panels-lock-previews CP4: Browser at 1440x900 in mirage/light/hc with the bookmarks bar,
-// the Media box with previews, the Bookmarks / History / Browser settings boxes, and the locked Browser (unlock card).
-// Run: powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/fix-browser-boxes-shot.mjs
+// FIX-browser-bar-panels-lock-previews CP4 + 3451yi1a CP9: Browser in mirage/light/hc with the bookmarks bar, the Media
+// box with previews, the Bookmarks / History / Browser settings boxes, and the locked Browser (unlock card).
+// Size: first argument or MM_SHOT_SIZE (default 1440x900). 1440 shots keep their old names; other sizes get a -<w> suffix.
+// It also measures the side-box layout: content inset from the panel edge, rows clear of the scrollbar, one-line
+// media titles, untruncated Settings values.
+// Run: node planning/app/checks/fix-browser-boxes-shot.mjs [1366x768]   (after npm run build)
 import fs from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
@@ -19,7 +22,30 @@ async function capturePageTarget(t) {
   return Buffer.from(res.result.data, 'base64')
 }
 const THEMES = [['dark', '', 'mirage'], ['light', '', 'light'], ['dark', 'high', 'hc']]
-const app = await startFresh({ port: 9381, env: { MM_TEST_WINDOW_SIZE: '1440x900' } })
+const SIZE = process.argv.slice(2).find((a) => /^\d+x\d+$/.test(a)) ?? process.env.MM_SHOT_SIZE ?? '1440x900'
+const SUF = SIZE === '1440x900' ? '' : `-${SIZE.split('x')[0]}`
+out.size = SIZE
+// Layout facts of the open side box (CP1, CP2, CP4 "done when").
+const MEASURE = `
+  const wrap = document.querySelector('.browser-sidewrap'), side = document.querySelector('.browser-side')
+  if (!wrap || !side) return null
+  const w = wrap.getBoundingClientRect(), sb = side.offsetWidth - side.clientWidth
+  const inner = side.getBoundingClientRect().right - sb
+  let minInset = 1e9, minRight = 1e9, worst = '', worstRight = ''
+  for (const el of side.querySelectorAll('h3, h4, input, select, button, .media-item, .browser-bm, .browser-card, label')) {
+    const r = el.getBoundingClientRect()
+    if (!r.width || el.closest('.info-pop') || el.closest('details:not([open])')) continue
+    if (r.left - w.left < minInset) { minInset = r.left - w.left; worst = el.className || el.tagName }
+    if (inner - r.right < minRight) { minRight = inner - r.right; worstRight = (el.className || el.tagName) + ':' + (el.textContent || '').trim().slice(0, 30) }
+  }
+  const titles = [...side.querySelectorAll('.media-title')].map((t) => ({ text: t.textContent, lines: Math.round(t.getBoundingClientRect().height / parseFloat(getComputedStyle(t).lineHeight || '16')), cut: t.scrollWidth > t.clientWidth }))
+  // rows of the filter + Scan again controls (centres within 8 px count as one row)
+  const mids = [...side.querySelectorAll('.browser-media-tools [role="tab"], .browser-media-tools > button')].map((b) => { const r = b.getBoundingClientRect(); return r.top + r.height / 2 }).sort((a, b) => a - b)
+  const filterRows = mids.reduce((n, m, i) => n + (i === 0 || m - mids[i - 1] > 8 ? 1 : 0), 0)
+  const fields = [...side.querySelectorAll('.field input, .field select')].map((f) => ({ label: f.closest('.field')?.querySelector('span')?.textContent?.trim(), value: f.tagName === 'SELECT' ? f.selectedOptions[0]?.textContent : f.value, fits: f.tagName === 'SELECT' ? f.scrollWidth <= f.clientWidth + 1 : f.scrollWidth <= f.clientWidth + 1 }))
+  const paragraphs = [...side.querySelectorAll(':scope > p, .browser-card > p')].map((p) => p.textContent.trim()).filter((t) => t.length > 80)
+  return { box: side.getAttribute('aria-label'), minInsetPx: Math.round(minInset), worst, minGapToScrollbarPx: Math.round(minRight), worstRight, scrollbarPx: sb, titles, filterRows, fields, longParagraphs: paragraphs.length }`
+const app = await startFresh({ port: 9381, env: { MM_TEST_WINDOW_SIZE: SIZE } })
 let srv
 try {
   await wait(1500)
@@ -54,14 +80,30 @@ try {
     await new Promise((r) => setTimeout(r, 200))
     inp.form.requestSubmit()
     await new Promise((r) => setTimeout(r, 3000))
+    const focusAfterLoad = document.activeElement === inp
+    const selAfterLoad = inp.selectionEnd - inp.selectionStart
     // Bookmark the page so the bookmarks bar shows.
     const star = document.querySelector('.browser-address-star')
     if (star && star.getAttribute('aria-pressed') !== 'true') star.click()
     await new Promise((r) => setTimeout(r, 800))
-    return { value: inp.value, bar: document.querySelectorAll('.bm-chip').length }`)
+    // A second, list-only bookmark: the bar then shows its "All bookmarks" menu (review #8).
+    set.call(inp, ${JSON.stringify(url.replace('coastal-ambience', 'harbour-sounds'))})
+    inp.dispatchEvent(new Event('input', { bubbles: true }))
+    inp.form.requestSubmit()
+    await new Promise((r) => setTimeout(r, 2500))
+    document.querySelector('.browser-address-star')?.click()
+    await new Promise((r) => setTimeout(r, 800))
+    const snap = await window.api.browser.get()
+    const second = snap.data.bookmarks.find((b) => b.url.includes('harbour-sounds'))
+    if (second) await window.api.browser.do('bookmarkEdit', { id: second.id, patch: { showOnBar: false, title: 'Harbour sounds' } })
+    set.call(inp, ${JSON.stringify(url)})
+    inp.dispatchEvent(new Event('input', { bubbles: true }))
+    inp.form.requestSubmit()
+    await new Promise((r) => setTimeout(r, 3000))
+    return { value: inp.value, focusAfterLoad, selAfterLoad, focusNow: document.activeElement === inp, bar: document.querySelectorAll('.browser-bookmarks .bm-row .bm-chip').length, allBookmarks: !!document.querySelector('[data-testid="bookmarks-bar-all"]') }`)
 
   async function shoot(name, withPage = true) {
-    const p = path.resolve(`planning/app/shots/${name}.png`)
+    const p = path.resolve(`planning/app/shots/${name}${SUF}.png`)
     await app.shot(p)
     if (withPage) {
       const rect = await app.ev(`const r = document.querySelector('.browser-page')?.getBoundingClientRect(); return r && r.width > 0 ? { x: r.left, y: r.top, w: r.width, h: r.height, dpr: window.devicePixelRatio } : null`)
@@ -84,18 +126,36 @@ try {
   // Media box (previews) in every theme.
   out.steps.media = await openBox(`document.querySelector('[data-testid="browser-media"]')?.click()`)
   out.steps.mediaItems = await app.ev(`return { items: document.querySelectorAll('.media-list .media-item').length, imgs: [...document.querySelectorAll('.media-list .media-item img')].filter((i) => i.complete && i.naturalWidth > 0).length, placeholders: document.querySelectorAll('[data-testid="media-placeholder"]').length, blank: [...document.querySelectorAll('.media-list .media-item')].filter((m) => !m.querySelector('img.media-thumb, [data-testid="media-placeholder"]')).length }`)
+  out.measure = {}
+  out.measure.media = await app.ev(MEASURE)
   for (const [t, c, n] of THEMES) { await setTheme(t, c); await shoot(`fix-browser-media-${n}`) }
   await setTheme('dark', '')
-  // Bookmarks, History, Browser settings boxes (mirage).
+  // One item ticked: the selection row and the bulk actions show (only then).
+  out.steps.mediaSelected = await app.ev(`
+    const before = { bulk: !!document.querySelector('[data-testid="browser-media-bulk"]') }
+    document.querySelector('.media-list .media-item input[type="checkbox"]')?.click()
+    await new Promise((r) => setTimeout(r, 300))
+    return { before, bulk: !!document.querySelector('[data-testid="browser-media-bulk"]'), text: document.querySelector('[data-testid="browser-media-bulk"]')?.innerText }`)
+  await shoot('fix-browser-media-selected-mirage')
+  // Bookmarks, History, Browser settings boxes (mirage; Settings also light/hc).
   out.steps.bookmarks = await openBox(`document.querySelector('[data-testid="browser-bookmarks"]')?.click()`)
+  out.measure.bookmarks = await app.ev(MEASURE)
   await shoot('fix-browser-bookmarks-mirage')
   out.steps.history = await openBox(`document.querySelector('[data-testid="browser-history-btn"]')?.click()`)
+  out.measure.history = await app.ev(MEASURE)
   await shoot('fix-browser-history-mirage')
   out.steps.settings = await openBox(`
     document.querySelector('[aria-label="More Browser actions"]')?.click()
     await new Promise((r) => setTimeout(r, 300))
     ;[...document.querySelectorAll('[role="menuitem"]')].find((e) => e.textContent.trim().startsWith('Browser settings'))?.click()`)
-  await shoot('fix-browser-settings-mirage')
+  out.measure.settings = await app.ev(MEASURE)
+  for (const [t, c, n] of THEMES) { await setTheme(t, c); await shoot(`fix-browser-settings-${n}`) }
+  await setTheme('dark', '')
+  // The two locks: the app "Lock" in the menu row and the Browser toolbar lock.
+  out.steps.locks = await app.ev(`
+    const b = document.querySelector('[data-testid="browser-lock"]')
+    const lab = b?.querySelector('.browser-tb-label')
+    return { browserLock: { title: b?.title, label: lab && getComputedStyle(lab).display !== 'none' ? lab.textContent : null, glyph: b?.querySelector('path')?.getAttribute('d')?.slice(0, 12) }, appLock: [...document.querySelectorAll('button')].filter((x) => /^\\s*Lock\\s*$/.test(x.textContent) || x.getAttribute('aria-label') === 'Lock').map((x) => ({ text: x.textContent.trim(), title: x.title, glyph: x.querySelector('path')?.getAttribute('d')?.slice(0, 12) })) }`)
   // Locked Browser: the unlock card and nothing else.
   out.steps.lock = await app.ev(`
     const b = document.querySelector('[data-testid="browser-lock"]')
@@ -113,6 +173,23 @@ try {
     await new Promise((r) => setTimeout(r, 1500))
     return { locked: !!document.querySelector('[data-testid="browser-locked"]'), tabs: document.querySelectorAll('.browser-tab').length }`)
   await shoot('fix-browser-unlocked-mirage')
+  // Settings > Security > Browser for the help page (review #13: the help image had the old short history hint).
+  out.steps.security = await app.ev(`
+    window.dispatchEvent(new CustomEvent('mm-open-security', { detail: 'browser' }))
+    for (let i = 0; i < 30 && !document.querySelector('[data-testid="browser-security"]'); i++) await new Promise((r) => setTimeout(r, 100))
+    await new Promise((r) => setTimeout(r, 500))
+    const dlg = document.querySelector('[role="dialog"], .modal')
+    // Security asks for the PIN first on a protected profile.
+    const pin = dlg?.querySelector('input[type="password"]')
+    if (pin && !document.querySelector('[data-testid="browser-security"]')) {
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set
+      set.call(pin, '7391'); pin.dispatchEvent(new Event('input', { bubbles: true }))
+      pin.form ? pin.form.requestSubmit() : pin.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+      for (let i = 0; i < 30 && !document.querySelector('[data-testid="browser-security"]'); i++) await new Promise((r) => setTimeout(r, 100))
+      await new Promise((r) => setTimeout(r, 500))
+    }
+    return { dialog: (document.querySelector('[role="dialog"], .modal')?.innerText ?? '').slice(0, 200), shown: !!document.querySelector('[data-testid="browser-security"]'), plainText: /plain text/i.test(document.querySelector('[data-testid="browser-security"]')?.textContent ?? '') }`)
+  await shoot('browser-security-mirage', false)
 } catch (e) { out.error = String(e?.stack ?? e) }
 srv?.close()
 await app.stop()

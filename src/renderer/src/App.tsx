@@ -1694,6 +1694,22 @@ export default function App(): React.JSX.Element {
           void window.api.browser.do('prefs', { prefs: { showBar: !s.data.prefs.showBar } }).then((r) => !r.ok && r.error && setNotice(r.error))
         })
     },
+    'browser.media': {
+      run: () => {
+        setView('browser')
+        requestBrowserPanel('media')
+      }
+    },
+    'browser.home': {
+      run: () => {
+        setView('browser')
+        void window.api.browser.get().then((s) => {
+          if (!s.data) return setNotice('Unlock the Browser first.')
+          const id = s.state.active
+          void window.api.browser.do(id ? 'home' : 'open', id ? { id } : {}).then((r) => !r.ok && r.error && setNotice(r.error))
+        })
+      }
+    },
     'browser.lock': { run: () => void window.api.browser.do('lock').then((r) => !r.ok && r.error && setNotice(r.error)) },
     'file.newBrowserWindow': { run: () => void window.api.browser.do('newWindow').then((r) => !r.ok && r.error && setNotice(r.error)) },
     'file.save': { run: () => void saveProject('save') },

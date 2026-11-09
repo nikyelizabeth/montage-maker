@@ -1,8 +1,8 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 186,
-    "menuEntries": 159,
+    "commands": 188,
+    "menuEntries": 161,
     "withShortcut": 90,
     "localShortcuts": 81,
     "commandSearchOnly": 33,
@@ -212,6 +212,42 @@
       "commandSearch": true,
       "nativeMenu": true,
       "handler": "window.api.browser.do(prefs showBar toggle)"
+    },
+    {
+      "id": "browser.media",
+      "label": "Media on this page",
+      "category": "Tools",
+      "menus": [
+        "Tools > Browser > Media on this page"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.setView(browser) + requestBrowserPanel(media)"
+    },
+    {
+      "id": "browser.home",
+      "label": "Browser home page",
+      "category": "Tools",
+      "menus": [
+        "Tools > Browser > Browser home page"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.setView(browser) + window.api.browser.do(home)"
     },
     {
       "id": "browser.lock",

@@ -6,7 +6,9 @@ import { useLibrary } from '../store/library'
 import { parseClock, rangeProblem } from '../../../shared/extract'
 import { describeMedia, filterMedia, groupMedia, previewNote, type MediaFilter, type MediaItem } from '../../../shared/pageMedia'
 import { InfoTip } from './InfoTip'
-import { Button } from '../ui/Button'
+import { Button, IconButton } from '../ui/Button'
+import { SegmentedControl } from '../ui/Tabs'
+import { Icon } from './icons'
 
 type Act = (a: string, p?: Record<string, unknown>) => Promise<{ ok: boolean; error?: string; [k: string]: unknown }>
 
@@ -108,38 +110,48 @@ export function PageMedia({ tab, act, onDialog }: { tab: TabView | undefined; ac
         <p className="muted small">Open a page to look for media on it.</p>
       ) : (
         <>
-          <div className="row wrap">
-            <button disabled={tab.media.scanning} onClick={() => void act('mediaScan', { id })} title="Look at the page again (for pages that load media later)">
-              {tab.media.scanning ? 'Scanning…' : 'Scan again'}
-            </button>
-            {FILTERS.map((f) => (
-              <button key={f.id} className={kind === f.id ? 'active' : ''} aria-pressed={kind === f.id} onClick={() => setKind(f.id)}>
-                {f.label}
-              </button>
-            ))}
+          {/* One compact tool row: the kind filter and Scan again (3451yi1a: no wrapped filter row). */}
+          <div className="browser-media-tools">
+            <SegmentedControl label="Show" items={FILTERS} value={kind} onChange={setKind} />
+            <IconButton
+              kind="secondary"
+              label={tab.media.scanning ? 'Scanning…' : 'Scan again: look at the page again (for media that loads later)'}
+              loading={tab.media.scanning}
+              data-testid="browser-media-rescan"
+              onClick={() => void act('mediaScan', { id })}
+            >
+              <Icon name="refresh" />
+            </IconButton>
           </div>
-          <label className="check">
-            <input type="checkbox" checked={hideSmall} onChange={(e) => setHideSmall(e.target.checked)} /> Hide small images (icons, spacers, tracking pixels)
+          <label className="check" title="Hides icons, spacers and tracking pixels">
+            <input type="checkbox" checked={hideSmall} onChange={(e) => setHideSmall(e.target.checked)} /> Hide small images
           </label>
-          <div className="row wrap">
-            <button disabled={!pickable.length} onClick={() => setChosen(pickable.map((m) => m.id))}>
-              Select all shown
-            </button>
-            <button disabled={!live.length} onClick={() => setChosen([])}>
-              Clear selection
-            </button>
-            <span className="muted small">{live.length} selected</span>
-          </div>
-          <div className="row wrap">
-            <button className="primary" disabled={!live.length} title="Download the selected items" onClick={() => send()}>
-              Download selected
-            </button>
-            <button disabled={!live.length} title="Choose a format, then download the selected items and convert them" onClick={extract}>
-              Extract &amp; Convert selected
-            </button>
-          </div>
+          {pickable.length > 0 && (
+            <div className="browser-media-sel" data-testid="browser-media-sel">
+              <span className="small muted">{live.length} selected</span>
+              {live.length > 0 && (
+                <Button kind="ghost" onClick={() => setChosen([])}>
+                  Clear
+                </Button>
+              )}
+              <span className="spacer" />
+              <Button kind="ghost" onClick={() => setChosen(pickable.map((m) => m.id))}>
+                Select all
+              </Button>
+            </div>
+          )}
+          {live.length > 0 && (
+            <div className="browser-media-bulk" data-testid="browser-media-bulk">
+              <Button kind="primary" title="Download the selected items" onClick={() => send()}>
+                Download {live.length}
+              </Button>
+              <Button title="Choose a format, then download the selected items and convert them" onClick={extract}>
+                Extract &amp; Convert…
+              </Button>
+            </div>
+          )}
           <details>
-            <summary>Where the files go, range{live.length ? '' : ' and conversion'}</summary>
+            <summary title="Where the files go, only part of a video or sound, and conversion">Download options</summary>
             <OutputDestination value={target} onChange={setTarget} fileLabel="the Downloads folder" />
             <p className="muted small">Extract &amp; Convert asks for the format, quality and file name in its own window.</p>
             <fieldset className="media-range">
@@ -193,8 +205,10 @@ export function PageMedia({ tab, act, onDialog }: { tab: TabView | undefined; ac
                       </span>
                     )}
                     <span className="media-text">
-                      <strong title={`${m.title}\n${m.url}`}>{m.title.length > 60 ? `${m.title.slice(0, 60)}…` : m.title}</strong>
-                      <span className="muted small">{describeMedia(m)}</span>
+                      <strong className="media-title" title={`${m.title}\n${m.url}`}>
+                        {m.title}
+                      </strong>
+                      <span className="muted small media-meta">{describeMedia(m)}</span>
                       {m.certainty !== 'likely' && (
                         <span className="muted small">
                           {m.certainty === 'unsupported' ? 'Cannot be fetched: ' : 'Uncertain: '}
@@ -205,27 +219,27 @@ export function PageMedia({ tab, act, onDialog }: { tab: TabView | undefined; ac
                     </span>
                     {m.certainty !== 'unsupported' && (
                       <span className="media-row-actions">
-                        <Button
+                        <IconButton
                           kind="secondary"
-                          title="Download this item only"
+                          label="Download this item only"
+                          data-testid="media-row-download"
                           onClick={(e) => {
                             e.preventDefault()
                             send([m.id])
                           }}
                         >
-                          Download
-                        </Button>
-                        <button
-                          className="link small"
-                          type="button"
-                          title="Open this address in the tab to play or look at it"
+                          <Icon name="download" />
+                        </IconButton>
+                        <IconButton
+                          label="Open this address in the tab to play or look at it"
+                          data-testid="media-row-open"
                           onClick={(e) => {
                             e.preventDefault()
                             void act('go', { id, text: m.url })
                           }}
                         >
-                          Open
-                        </button>
+                          <Icon name="open" />
+                        </IconButton>
                       </span>
                     )}
                   </label>

@@ -21,6 +21,36 @@ test('toolbar: Bookmarks and History buttons open their own boxes; Lock is a vis
   assert.match(lock, /run: \(\) => void act\('lock'\)/)
 })
 
+test('commands: Media on this page and Browser home page are registered for Ctrl K and Tools > Browser (3451yi1a U2)', async () => {
+  const { commandById } = await import('../src/shared/commands')
+  const { searchCommands } = await import('../src/shared/commandSearch')
+  const { MENU_MODEL } = await import('../src/shared/menuModel')
+  const ctx = { locked: false, projectLocked: false, projectProtected: false, projectEncrypted: false, windowsOpen: true, workspace: 'browser', musicStudio: true, capabilities: { assistant: true, aiModels: true } } as const
+  const tools = JSON.stringify(MENU_MODEL.find((m) => m.label === 'Tools'))
+  for (const [id, words] of [['browser.media', 'Media on this page'], ['browser.home', 'Browser home page']] as const) {
+    const c = commandById(id)
+    assert.ok(c, id)
+    assert.deepEqual(c.needs, ['unlocked'])
+    assert.ok(searchCommands(words, ctx as never, 'win32', { limit: 50 }).some((h) => h.id === id), `${id} in Ctrl K`)
+    assert.ok(tools.includes(`"${id}"`), `${id} under Tools`)
+  }
+  const app = readSource(new URL('../src/renderer/src/App.tsx', import.meta.url))
+  assert.match(app, /'browser\.media': \{\s*run: \(\) => \{\s*setView\('browser'\)\s*requestBrowserPanel\('media'\)/)
+})
+
+test('boxes: rare actions sit behind menus/tips, rows are cards (3451yi1a)', () => {
+  const hist = view.slice(view.indexOf('function History('), view.indexOf('export function SignIns('))
+  assert.match(hist, /<Menu label="Clear history…"/)
+  assert.doesNotMatch(hist, /`Clear: \$\{/)
+  assert.ok(hist.indexOf('Search history') < hist.indexOf('groups.map'), 'list follows the search field')
+  const bm = view.slice(view.indexOf('function Bookmarks('), view.indexOf('type PwState'))
+  assert.doesNotMatch(bm, /Show bookmarks bar/, 'the duplicate bar checkbox is only in Settings')
+  assert.doesNotMatch(bm, /<p className="muted small">Right-click/)
+  assert.match(bm, /addingFolder && \(/, 'the folder name field shows only after New folder')
+  const settings = view.slice(view.indexOf('function Settings('), view.indexOf('export function BrowserView('))
+  assert.doesNotMatch(settings, /<p className="muted small">Windows a page opens/, 'popups explanation is behind a tip')
+})
+
 test('boxes: no shared tab strip in the side panel, so Media is never next to the bookmarks; one close button per box', () => {
   assert.doesNotMatch(view, /label="Browser side panel"/)
   assert.doesNotMatch(view, /<Tabs\b/)

@@ -8,6 +8,7 @@ import { Menu, type MenuItem } from './Menu'
 import { Badge, Button, IconButton, Toolbar } from '../ui'
 import { Icon } from './icons'
 import { SecretPad } from './SecretPad'
+import { InfoTip } from './InfoTip'
 
 /** Opens Settings > Security on the Browser tab (App listens; from the Browser's own settings box). */
 export function openBrowserSecurity(): void {
@@ -73,10 +74,9 @@ export function BrowserUnlock({ onUnlock }: { onUnlock: (secret: string) => Prom
             </span>{' '}
             The Browser is locked
           </span>
-          <span className="login-card-kind">Browser</span>
         </div>
         {mode && <SecretPad mode={mode} submit={submit} idBase="browser-unlock-secret" unlockLabel="Unlock Browser" />}
-        <p className="muted small">Pages, addresses, bookmarks and history stay hidden until you unlock. This is an access lock; it does not encrypt the Browser data.</p>
+        <p className="muted small browser-locked-note">Pages, addresses, bookmarks and history stay hidden until you unlock. This is an access lock; it does not encrypt the Browser data.</p>
       </div>
     </div>
   )
@@ -89,6 +89,7 @@ function Bookmarks({ snap, act, onOpen, startEdit }: { snap: BrowserSnapshot; ac
   const [edit, setEdit] = useState<string | null>(null)
   const [draft, setDraft] = useState({ title: '', url: '' })
   const [folder, setFolder] = useState('')
+  const [addingFolder, setAddingFolder] = useState(false)
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null)
   useEffect(() => setList(data.bookmarks), [data.bookmarks])
   // "Edit…" on the bookmarks bar opens this list with that bookmark in edit mode.
@@ -106,20 +107,44 @@ function Bookmarks({ snap, act, onOpen, startEdit }: { snap: BrowserSnapshot; ac
   const groups: (string | null)[] = [null, ...data.folders.map((f) => f.id)]
   return (
     <aside className="browser-side" aria-label="Bookmarks">
-      <h3>Bookmarks</h3>
+      <div className="browser-card-head browser-side-head">
+        <h3>Bookmarks</h3>
+        <InfoTip topic="Bookmarks">
+          <p className="small">Right-click a bookmark to show it on the bookmarks bar (▤) or keep it in this list only. Show or hide the bar with Ctrl+Shift+B or in Browser settings.</p>
+        </InfoTip>
+        <span className="spacer" />
+        <IconButton label="New folder" selected={addingFolder} data-testid="browser-bm-new-folder" onClick={() => setAddingFolder((v) => !v)}>
+          <Icon name="folderAdd" />
+        </IconButton>
+      </div>
       <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search bookmarks" aria-label="Search bookmarks" />
-      <div className="row">
-        <input value={folder} onChange={(e) => setFolder(e.target.value)} placeholder="New folder name" aria-label="New folder name" />
-        <button
-          disabled={!folder.trim()}
-          onClick={() => {
+      {addingFolder && (
+        <form
+          className="browser-card"
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (!folder.trim()) return
             void act('folderAdd', { name: folder })
             setFolder('')
+            setAddingFolder(false)
           }}
         >
-          Add folder
-        </button>
-      </div>
+          <input autoFocus value={folder} onChange={(e) => setFolder(e.target.value)} placeholder="New folder name" aria-label="New folder name" />
+          <div className="row">
+            <Button kind="primary" type="submit" disabled={!folder.trim()}>
+              Add folder
+            </Button>
+            <Button
+              onClick={() => {
+                setFolder('')
+                setAddingFolder(false)
+              }}
+            >
+              Cancel
+            </Button>
+          </div>
+        </form>
+      )}
       {shown.length === 0 && <p className="muted small">{data.bookmarks.length ? 'Nothing matches.' : 'No bookmarks yet. Use the star in the toolbar to keep a page.'}</p>}
       {groups.map((g) => {
         const items = shown.filter((b) => b.folder === g)
@@ -128,21 +153,23 @@ function Bookmarks({ snap, act, onOpen, startEdit }: { snap: BrowserSnapshot; ac
         return (
           <section key={g ?? 'top'} className="browser-folder">
             {f && (
-              <header className="row">
+              <header className="browser-card-head">
                 <strong>{f.name}</strong>
                 <span className="spacer" />
-                <button
-                  className="link small"
-                  onClick={() => {
-                    const n = window.prompt('Rename folder', f.name)
-                    if (n) void act('folderRename', { id: f.id, name: n })
-                  }}
-                >
-                  Rename
-                </button>
-                <button className="link small" title="The bookmarks in it are kept" onClick={() => void act('folderRemove', { id: f.id })}>
-                  Delete folder
-                </button>
+                <span className="browser-row-actions">
+                  <IconButton
+                    label={`Rename folder ${f.name}`}
+                    onClick={() => {
+                      const n = window.prompt('Rename folder', f.name)
+                      if (n) void act('folderRename', { id: f.id, name: n })
+                    }}
+                  >
+                    <Icon name="edit" />
+                  </IconButton>
+                  <IconButton label={`Delete folder ${f.name} (the bookmarks in it are kept)`} onClick={() => void act('folderRemove', { id: f.id })}>
+                    <Icon name="trash" />
+                  </IconButton>
+                </span>
               </header>
             )}
             {items.map((b) =>
@@ -159,16 +186,16 @@ function Bookmarks({ snap, act, onOpen, startEdit }: { snap: BrowserSnapshot; ac
                     ))}
                   </select>
                   <div className="row">
-                    <button
-                      className="primary"
+                    <Button
+                      kind="primary"
                       onClick={() => {
                         void act('bookmarkEdit', { id: b.id, patch: draft })
                         setEdit(null)
                       }}
                     >
                       Save
-                    </button>
-                    <button onClick={() => setEdit(null)}>Cancel</button>
+                    </Button>
+                    <Button onClick={() => setEdit(null)}>Cancel</Button>
                   </div>
                 </div>
               ) : (
@@ -189,32 +216,33 @@ function Bookmarks({ snap, act, onOpen, startEdit }: { snap: BrowserSnapshot; ac
                     })
                   }}
                 >
-                  <button className="link" title={`${b.url}\n${folderName(b.folder)}${b.showOnBar ? '\nOn the bookmarks bar' : ''}`} onClick={() => onOpen(b.url)}>
-                    {b.showOnBar ? '▤ ' : ''}
-                    {b.title}
+                  <button type="button" className="browser-row-open" title={`${b.url}\n${folderName(b.folder)}${b.showOnBar ? '\nOn the bookmarks bar' : ''}`} onClick={() => onOpen(b.url)}>
+                    <span className="browser-row-title">{b.title}</span>
+                    <span className="browser-row-meta muted small">
+                      {b.showOnBar ? '▤ On the bar · ' : ''}
+                      {siteOf(b.url) || b.url}
+                    </span>
                   </button>
-                  <button
-                    className="link small"
-                    onClick={() => {
-                      setEdit(b.id)
-                      setDraft({ title: b.title, url: b.url })
-                    }}
-                  >
-                    Edit
-                  </button>
-                  <button className="link small" onClick={() => void act('bookmarkRemove', { id: b.id })}>
-                    Delete
-                  </button>
+                  <span className="browser-row-actions">
+                    <IconButton
+                      label={`Edit ${b.title}`}
+                      onClick={() => {
+                        setEdit(b.id)
+                        setDraft({ title: b.title, url: b.url })
+                      }}
+                    >
+                      <Icon name="edit" />
+                    </IconButton>
+                    <IconButton label={`Delete ${b.title}`} onClick={() => void act('bookmarkRemove', { id: b.id })}>
+                      <Icon name="trash" />
+                    </IconButton>
+                  </span>
                 </div>
               )
             )}
           </section>
         )
       })}
-      <label className="check">
-        <input type="checkbox" checked={data.prefs.showBar} onChange={(e) => void act('prefs', { prefs: { showBar: e.target.checked } })} /> Show bookmarks bar
-      </label>
-      <p className="muted small">Right-click a bookmark to show it on the bar (▤) or keep it in this list only.</p>
       {menu && <ContextMenu {...menu} onClose={() => setMenu(null)} />}
     </aside>
   )
@@ -368,46 +396,58 @@ function History({ act, isPrivate, onOpen }: { act: Act; isPrivate: boolean; onO
   }, [load])
   const groups = useMemo(() => groupHistoryByDay(entries ?? [], Date.now()), [entries])
   const RANGE_LABEL: Record<HistoryRange, string> = { hour: 'Last hour', day: 'Last 24 hours', week: 'Last 7 days', all: 'All time' }
+  // The four ranges are a rare, destructive action: one "Clear history…" menu in the box header (3451yi1a; the same
+  // clearing also stays in Settings > Security > Browser). Choosing a range asks once more before deleting.
+  const clearItems: MenuItem[] = HISTORY_RANGES.map((r) => ({ label: RANGE_LABEL[r], title: `Delete history: ${RANGE_LABEL[r].toLowerCase()}`, onSelect: () => setSure(r) }))
   return (
     <aside className="browser-side" aria-label="Browsing history" data-testid="browser-history">
-      <h3>History</h3>
+      <div className="browser-card-head browser-side-head">
+        <h3>History</h3>
+        <span className="spacer" />
+        {!isPrivate && <Menu label="Clear history…" ariaLabel="Clear history" title="Delete history from the last hour, day, week or all time" align="right" items={clearItems} />}
+      </div>
       {isPrivate ? (
         <p className="muted small">Private Browsing keeps no history. Close this private window to wipe everything it held.</p>
       ) : (
         <>
           <input type="search" value={query} placeholder="Search history" aria-label="Search history" onChange={(e) => setQuery(e.target.value)} />
+          {sure && (
+            <div className="browser-card" role="alertdialog" aria-label="Clear history" data-testid="browser-history-confirm">
+              <span className="small">Delete history: {RANGE_LABEL[sure].toLowerCase()}?</span>
+              <div className="row">
+                <Button
+                  kind="danger"
+                  onClick={() => {
+                    const r = sure
+                    setSure(null)
+                    void act('historyClear', { range: r }).then(load)
+                  }}
+                >
+                  Delete
+                </Button>
+                <Button onClick={() => setSure(null)}>Cancel</Button>
+              </div>
+            </div>
+          )}
           {!keep && <p className="muted small">History is off (Settings). Nothing new is being saved.</p>}
-          <div className="row wrap">
-            {HISTORY_RANGES.map((r) => (
-              <button
-                key={r}
-                className={sure === r ? 'danger' : ''}
-                title={`Delete history: ${RANGE_LABEL[r].toLowerCase()}`}
-                onClick={() => {
-                  if (sure !== r) return setSure(r)
-                  setSure(null)
-                  void act('historyClear', { range: r }).then(load)
-                }}
-              >
-                {sure === r ? 'Click again to confirm' : `Clear: ${RANGE_LABEL[r]}`}
-              </button>
-            ))}
-          </div>
           {entries !== null && groups.length === 0 && <p className="muted small">{query ? 'Nothing matches.' : 'No history yet.'}</p>}
           {groups.map((g) => (
-            <section key={g.day}>
+            <section key={g.day} className="browser-history-day">
               <h4>{g.day}</h4>
-              <ul className="browser-sites">
+              <ul className="browser-list">
                 {g.entries.map((h) => (
-                  <li key={`${h.at}:${h.url}`} className="row">
-                    <button className="link" title={h.url} onClick={() => onOpen(h.url)}>
-                      {h.title || siteOf(h.url) || h.url}
+                  <li key={`${h.at}:${h.url}`} className="browser-bm">
+                    <button type="button" className="browser-row-open" title={h.url} onClick={() => onOpen(h.url)}>
+                      <span className="browser-row-title">{h.title || siteOf(h.url) || h.url}</span>
+                      <span className="browser-row-meta muted small">
+                        {`${siteOf(h.url) || h.url} · ${new Date(h.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`}
+                      </span>
                     </button>
-                    <span className="muted small">{new Date(h.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-                    <span className="spacer" />
-                    <button className="link small" aria-label="Delete this entry" onClick={() => void act('historyDelete', { url: h.url, at: h.at }).then(load)}>
-                      Delete
-                    </button>
+                    <span className="browser-row-actions">
+                      <IconButton label="Delete this entry" onClick={() => void act('historyDelete', { url: h.url, at: h.at }).then(load)}>
+                        <Icon name="trash" />
+                      </IconButton>
+                    </span>
                   </li>
                 ))}
               </ul>
@@ -461,8 +501,8 @@ function Settings({ snap, tab, act }: { snap: BrowserSnapshot; tab: TabView | un
   useEffect(() => setCustom(p.searchCustom), [p.searchCustom])
   const set = (patch: Record<string, unknown>): void => void act('prefs', { prefs: patch }).then((r) => setMsg(r.ok ? '' : (r.error ?? '')))
   const clear = (what: 'clearBookmarks', done: string): React.JSX.Element => (
-    <button
-      className={sure === what ? 'danger' : ''}
+    <Button
+      kind={sure === what ? 'danger' : 'secondary'}
       onClick={() => {
         if (sure !== what) return setSure(what)
         setSure(null)
@@ -470,59 +510,80 @@ function Settings({ snap, tab, act }: { snap: BrowserSnapshot; tab: TabView | un
       }}
     >
       {sure === what ? 'Click again to confirm' : 'Delete all bookmarks'}
-    </button>
+    </Button>
   )
   return (
     <aside className="browser-side" aria-label="Browser settings">
-      <h3>Browser settings</h3>
-      <label className="field">
-        <span>Homepage</span>
-        <input value={home} onChange={(e) => setHome(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && set({ homepage: home })} />
-      </label>
-      <div className="row">
-        <button onClick={() => set({ homepage: home })}>Save homepage</button>
-        <button disabled={!tab?.url} title="Use the page open in this tab" onClick={() => void act('useCurrent', { id: tab?.id })}>
-          Use current page
-        </button>
-        <button onClick={() => set({ homepage: DEFAULT_HOMEPAGE })}>Use Google</button>
-        <button onClick={() => set({ homepageBlank: true })}>Use blank page</button>
-      </div>
-      {!p.homepage && <p className="muted small">The homepage is a blank page.</p>}
-      <label className="field">
-        <span>Search engine</span>
-        <select data-testid="browser-search-engine" value={p.searchEngine} onChange={(e) => set({ searchEngine: e.target.value })}>
-          {SEARCH_ENGINES.map((s) => (
-            <option key={s} value={s}>
-              {SEARCH_ENGINE_LABELS[s]}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label className="field">
-        <span>Custom search address (https, with %s for the search text)</span>
-        <input value={custom} placeholder="https://example.com/search?q=%s" onChange={(e) => setCustom(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && set({ searchEngine: 'custom', searchCustom: custom })} />
-      </label>
-      <div className="row">
-        <button onClick={() => set({ searchEngine: 'custom', searchCustom: custom })}>Use custom search</button>
-      </div>
-      <label className="field">
-        <span>When the Browser opens</span>
-        <select value={p.startup} onChange={(e) => set({ startup: e.target.value })}>
-          <option value="homepage">Open the homepage</option>
-          <option value="blank">Open a blank tab</option>
-          <option value="restore">Restore the previous tabs</option>
-        </select>
-      </label>
-      <h4>Bookmarks</h4>
-      <label className="check" title="Ctrl+Shift+B">
-        <input type="checkbox" checked={p.showBar} onChange={(e) => set({ showBar: e.target.checked })} /> Show bookmarks bar
-      </label>
-      <div className="row wrap">{clear('clearBookmarks', 'Bookmarks deleted.')}</div>
-      <h4>Popups</h4>
-      <label className="check">
-        <input type="checkbox" checked={p.blockPopups} onChange={(e) => set({ blockPopups: e.target.checked })} /> Block popups
-      </label>
-      <p className="muted small">Windows a page opens without a click or key press are blocked, and a link you click opens as a new tab here. This is not an ad blocker and does not make a site safe.</p>
+      <h3 className="browser-side-head">Browser settings</h3>
+      {/* 3451yi1a: single-column form (label above field) so no value is truncated; explanations sit behind "i" tips. */}
+      <section className="browser-card" aria-label="Start">
+        <label className="field">
+          <span>Homepage</span>
+          <input value={home} title={home} onChange={(e) => setHome(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && set({ homepage: home })} />
+        </label>
+        <div className="row wrap">
+          <Button onClick={() => set({ homepage: home })}>Save</Button>
+          <Button disabled={!tab?.url} title="Use the page open in this tab" onClick={() => void act('useCurrent', { id: tab?.id })}>
+            Use current page
+          </Button>
+          <Button kind="ghost" onClick={() => set({ homepage: DEFAULT_HOMEPAGE })}>
+            Use Google
+          </Button>
+          <Button kind="ghost" onClick={() => set({ homepageBlank: true })}>
+            Use blank page
+          </Button>
+        </div>
+        {!p.homepage && <p className="muted small">The homepage is a blank page.</p>}
+        <label className="field">
+          <span>When the Browser opens</span>
+          <select value={p.startup} onChange={(e) => set({ startup: e.target.value })}>
+            <option value="homepage">Open the homepage</option>
+            <option value="blank">Open a blank tab</option>
+            <option value="restore">Restore the previous tabs</option>
+          </select>
+        </label>
+      </section>
+      <section className="browser-card" aria-label="Search">
+        <label className="field">
+          <span>Search engine</span>
+          <select data-testid="browser-search-engine" value={p.searchEngine} onChange={(e) => set({ searchEngine: e.target.value })}>
+            {SEARCH_ENGINES.map((s) => (
+              <option key={s} value={s}>
+                {SEARCH_ENGINE_LABELS[s]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <div className="field">
+          <span className="browser-card-head">
+            Custom search address
+            <InfoTip topic="Custom search address">
+              <p className="small">An https address with %s where the search text goes, for example https://example.com/search?q=%s</p>
+            </InfoTip>
+          </span>
+          <input aria-label="Custom search address" value={custom} placeholder="https://example.com/search?q=%s" onChange={(e) => setCustom(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && set({ searchEngine: 'custom', searchCustom: custom })} />
+        </div>
+        <div className="row">
+          <Button onClick={() => set({ searchEngine: 'custom', searchCustom: custom })}>Use custom search</Button>
+        </div>
+      </section>
+      <section className="browser-card" aria-label="Bookmarks">
+        <h4>Bookmarks</h4>
+        <label className="check" title="Ctrl+Shift+B">
+          <input type="checkbox" checked={p.showBar} onChange={(e) => set({ showBar: e.target.checked })} /> Show bookmarks bar
+        </label>
+        <div className="row wrap">{clear('clearBookmarks', 'Bookmarks deleted.')}</div>
+      </section>
+      <section className="browser-card" aria-label="Popups">
+        <div className="browser-card-head">
+          <h4>Popups</h4>
+          <InfoTip topic="Popups">
+            <p className="small">Windows a page opens without a click or key press are blocked, and a link you click opens as a new tab here. This is not an ad blocker and does not make a site safe.</p>
+          </InfoTip>
+        </div>
+        <label className="check">
+          <input type="checkbox" checked={p.blockPopups} onChange={(e) => set({ blockPopups: e.target.checked })} /> Block popups
+        </label>
       {p.allowedSites.length > 0 && (
         <ul className="browser-sites">
           {p.allowedSites.map((s) => (
@@ -541,36 +602,45 @@ function Settings({ snap, tab, act }: { snap: BrowserSnapshot; tab: TabView | un
           </li>
         </ul>
       )}
-      <h4>Media extraction</h4>
-      <label>
-        <span>Compatibility</span>
-        <select value={p.extractCompat} onChange={(e) => set({ extractCompat: e.target.value })}>
-          <option value="standard">Standard (recommended)</option>
-          <option value="enhanced">Enhanced Compatibility</option>
-        </select>
-      </label>
-      <p className="muted small">
-        Applies to the next media you save from a page. Enhanced Compatibility is for media that fails in Standard mode. It only makes the app more patient and tolerant when reading what a website sends:
-      </p>
-      <ul className="muted small">
-        {COMPAT_CHANGES.map((c) => (
-          <li key={c}>{c}</li>
-        ))}
-      </ul>
-      <p className="muted small">Never changed by either mode:</p>
-      <ul className="muted small">
-        {HARD_GUARDS.map((c) => (
-          <li key={c}>{c}</li>
-        ))}
-      </ul>
+      </section>
+      <section className="browser-card" aria-label="Media extraction">
+        <div className="browser-card-head">
+          <h4>Media extraction</h4>
+          <InfoTip topic="Media extraction compatibility">
+            <p className="small">
+              Applies to the next media you save from a page. Enhanced Compatibility is for media that fails in Standard mode. It only makes the app more patient and tolerant when reading what a website sends:
+            </p>
+            <ul className="small">
+              {COMPAT_CHANGES.map((c) => (
+                <li key={c}>{c}</li>
+              ))}
+            </ul>
+            <p className="small">Never changed by either mode:</p>
+            <ul className="small">
+              {HARD_GUARDS.map((c) => (
+                <li key={c}>{c}</li>
+              ))}
+            </ul>
+          </InfoTip>
+        </div>
+        <label className="field">
+          <span>Compatibility</span>
+          <select value={p.extractCompat} onChange={(e) => set({ extractCompat: e.target.value })}>
+            <option value="standard">Standard (recommended)</option>
+            <option value="enhanced">Enhanced Compatibility</option>
+          </select>
+        </label>
+      </section>
       {/* Lock, sign-ins, history, saved passwords and clearing live in Settings > Security > Browser (owner 2026-11-08). */}
-      <h4>Privacy and lock</h4>
-      <p className="muted small">
-        Lock, history, sign-ins, saved passwords and clearing are in{' '}
-        <button type="button" className="link" data-testid="browser-security-link" onClick={openBrowserSecurity}>
-          Security settings…
-        </button>
-      </p>
+      <section className="browser-card" aria-label="Privacy and lock">
+        <h4>Privacy and lock</h4>
+        <span className="muted small">Lock, history, sign-ins, saved passwords and clearing:</span>
+        <div className="row">
+          <Button data-testid="browser-security-link" onClick={openBrowserSecurity}>
+            Security settings…
+          </Button>
+        </div>
+      </section>
       {msg && (
         <p className="muted small" role="status">
           {msg}
@@ -787,6 +857,8 @@ export function BrowserView(): React.JSX.Element {
             if (!tab) return
             void act('go', { id: tab.id, text })
             setEditing(false)
+            // The page gets the attention after Enter (as in other browsers): the field does not keep focus + full selection.
+            e.currentTarget.querySelector('input')?.blur()
           }}
         >
           <span className="browser-address-lock" aria-hidden="true">
@@ -817,11 +889,11 @@ export function BrowserView(): React.JSX.Element {
           <IconButton
             className="browser-address-star"
             label={bookmarked ? 'Remove bookmark' : 'Bookmark this page'}
-            selected={bookmarked}
+            aria-pressed={bookmarked}
             disabled={!tab?.url}
             onClick={() => void act('bookmark', { id: tab?.id })}
           >
-            {bookmarked ? '★' : '☆'}
+            <Icon name="star" />
           </IconButton>
         </form>
         <Button
@@ -843,19 +915,22 @@ export function BrowserView(): React.JSX.Element {
             {
               id: 'private',
               testId: 'browser-private-toggle',
-              label: 'Private',
-              hint: isPrivate ? 'Private Browsing is on in this window. Click to turn it off (closes this window and wipes it)' : 'turn on Private Browsing (opens a private window; nothing is kept)',
+              label: 'Private Browsing',
+              icon: <Icon name="private" />,
+              shortcut: isPrivate ? undefined : 'Ctrl+Shift+N',
+              hint: isPrivate ? 'on in this window. Click to turn it off (closes this window and wipes it)' : 'opens a private window; nothing is kept',
               group: 'safety',
               pressed: isPrivate,
               run: () => void act('togglePrivate', {})
             },
-            // The Browser lock reuses the app lock (no second password); without one it says where to set it up.
+            // The Browser lock reuses the app lock (no second password); without one it says where to set it up. Its own
+            // glyph (page + padlock) and, at wide windows, a "Lock Browser" text label keep it apart from the app "Lock".
             {
               id: 'lock',
               testId: 'browser-lock',
               label: 'Lock Browser',
-              icon: <Icon name="lock" />,
-              hint: state.canProtect ? 'close every page and hide the Browser until you enter your PIN or password' : 'set up a PIN or password in Settings > Security first',
+              icon: <><Icon name="browserLock" /><span className="browser-tb-label">Lock Browser</span></>,
+              hint: state.canProtect ? 'hides the Browser pages until you enter your PIN or password (the app stays open)' : 'set up a PIN or password in Settings > Security first',
               group: 'safety',
               disabled: !state.canProtect,
               run: () => void act('lock')
@@ -929,14 +1004,18 @@ export function BrowserView(): React.JSX.Element {
           {blank && (
             <div className="browser-start">
               <h2>New tab</h2>
-              <p className="muted">Type an address or a search above, or open a bookmark.</p>
+              <p className="muted browser-start-line">
+                Type an address or a search above, or open a bookmark.
+                <InfoTip topic="Signing in to websites">
+                  <p className="small">{ASK}</p>
+                </InfoTip>
+              </p>
               <button onClick={() => void act('home', { id: tab?.id })}>Open the homepage</button>
               {data.bookmarks.slice(0, 12).map((b) => (
                 <button key={b.id} className="link" onClick={() => void act('go', { id: tab?.id, text: b.url })}>
                   {b.title}
                 </button>
               ))}
-              <p className="muted small">{ASK}</p>
             </div>
           )}
           {tab?.error && (
