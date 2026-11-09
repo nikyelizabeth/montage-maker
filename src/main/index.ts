@@ -61,7 +61,7 @@ import { BRAND_NAME } from '../shared/brand'
 import { APP_TITLE, DISPLAY_TITLE, CHANNEL, DATA_FOLDER, WORK_FOLDER } from './channel'
 import { initUpdates, startAutoChecks } from './updates'
 import { RELEASES_URL, testSaveAsPath } from '../shared/updates'
-import { devMusicStudioFlag, testCrashTarget, testDeviceScale, testHooksOn, testOpenPath, testPickAudio, testPickPatch, testPickSample, testWindowSize } from '../shared/testHooks'
+import { devMusicStudioFlag, testBundleSavePath, testCrashTarget, testDeviceScale, testHooksOn, testOpenPath, testPickAudio, testPickPatch, testPickSample, testWindowSize } from '../shared/testHooks'
 import { FLAGS } from '../shared/startup'
 import { galleryRequested } from '../shared/musicUi'
 import { flushMeta, forgetMeta, getMetaHash, setMetaHash } from './metaCache'
@@ -1118,6 +1118,8 @@ function registerIpc(): void {
   })
   handle('diagnostics:bundleSave', async () => {
     if (!bundleDraft) throw new Error('Review the report first.')
+    const hooked = testBundleSavePath(process.env, app.isPackaged)
+    if (hooked) { await writeFile(hooked, zipEntries(bundleDraft)); return hooked }
     const res = await dialog.showSaveDialog(win!, {
       title: 'Save the diagnostics report',
       defaultPath: path.join(app.getPath('documents'), 'Montage Maker diagnostics.zip'),

@@ -65,6 +65,13 @@ export function testCrashTarget(env: Record<string, string | undefined>, isPacka
   return t === 'main' || t === 'renderer' ? t : null
 }
 
+/** Test-only (PQ-6b): answers the "Save feedback / diagnostics report" dialog with MM_TEST_BUNDLE_PATH (a *.zip path). Same conditions as every hook. */
+export function testBundleSavePath(env: Record<string, string | undefined>, isPackaged: boolean): string | null {
+  if (!testHooksOn(env, isPackaged)) return null
+  const p = env['MM_TEST_BUNDLE_PATH']
+  return p && /\.zip$/i.test(p) ? p : null
+}
+
 /**
  * Test-only: answers the Open project dialog (which a script cannot click) with MM_TEST_OPEN_PATH. Only a *.montage.json path,
  * and only where `testHooksOn`; an installed build always shows the real dialog.
