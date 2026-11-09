@@ -18,4 +18,8 @@ The estimate chip in the Video studio, Advanced mode:
 ![Export estimate chip, Video Advanced, Light](images/estimate-chip-video-advanced-light.png)
 ![Export estimate chip, Video Advanced, High contrast](images/estimate-chip-video-advanced-hc.png)
 
-The Music Video studio screenshots of the chip are not added yet: the stored screenshot still shows the old "Combined studio" label, so it has to be retaken first.
+The estimate chip in the Music Video studio (the studio tab named "Music Video", internally "Combined"), before **Export**:
+
+![Export estimate chip, Music Video, Mirage](images/estimate-chip-music-video-mirage.png)
+![Export estimate chip, Music Video, Light](images/estimate-chip-music-video-light.png)
+![Export estimate chip, Music Video, High contrast](images/estimate-chip-music-video-hc.png)

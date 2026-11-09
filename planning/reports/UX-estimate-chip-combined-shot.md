@@ -1,62 +1,46 @@
-# UX-estimate-chip-combined-shot (1.6.9)
+# UX-estimate-chip-combined-shot report
 
 Agent: claude
-Result: blocked
+Result: done
 Lane: A (montage-maker-dev, develop)
-Depends: UX-estimate-chip-video-shots (commit 805bc4c0, done)
+Release: 1.6.9
 
-## What was run
+## What and why
+The export estimate chip help page had no Music Video studio shots: the stored shots still said "Combined studio". The app label is now "Music Video" (owner decision 2026-11-08 15:41 PT; internal id stays "combined").
 
-Checkpoint 1: `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-estimate-ai-shots.mjs`
+## Checkpoints
+1. Retook the shots with `planning/hw.ps1 check planning/app/checks/ux-estimate-ai-shots.mjs` (manager-fixed check: clicks "Music Video", fails if the tab is not found).
+   Output (verbatim, PASS lines):
+   ```
+   PASS Video advanced: estimate chip in the studio bar, before Export {...}
+   PASS Video advanced: AI button shown when the assistant is available {"ai":true}
+   PASS Music Video tab found and clicked (studio label renamed from Combined) {"found":true}
+   PASS Music Video studio label visible {"mvLabel":true}
+   PASS Music Video: estimate chip in the studio bar, before Export {"bar":true,"chip":true,"chipText":"Est. export: up to 3 s...","chipBeforeExport":true,"ai":true,...}
+   PASS Music bar rendered {"est":false,"ai":false}
+   {"pass":true}
+   ```
+   Note: the chip check line reads "Music Video: estimate chip ..." (not "Combined: ..." as the task text expected); the manager's rewritten check produces that label. The mirage PNG was opened and its studio label reads "Music Video studio" (top bar, left of the estimate chip).
+2. Copied the three themes with `npm run help:shot` into `docs/help/video/images/`:
+   - `estimate-chip-music-video-mirage.png` (121272 bytes)
+   - `estimate-chip-music-video-light.png` (139310 bytes)
+   - `estimate-chip-music-video-hc.png` (52609 bytes)
+   `docs/help/video/export-estimate-and-assistant.md`: the "stored screenshot still shows the old label" sentence is replaced by a Music Video chip section with the three images.
+3. Commit (see below). Status set to done in CODEX-TASK.md.
 
-Output (verbatim):
+## Commits
+See CODEX-LOG.md line. Commit contains: docs/help/video/export-estimate-and-assistant.md, the three new images, and the nine re-taken `planning/app/shots/estimate-ai-*-1440x900.png` files (committed with `git add -f`).
 
-```
-PASS Video advanced: estimate chip in the studio bar, before Export {"bar":true,"chip":true,"chipText":"Est. export: up to 3 sExport time up to 3 sRough estimate · ","chipBeforeExport":true,"ai":true,"order":["studio-estimate","export-tab"],"studioTabs":["Video","Music","Music Video","estimate-video","Est. export: up to 3 s","Edit","Export","Quick"]}
-PASS Video advanced: AI button shown when the assistant is available {"ai":true}
-PASS Combined: estimate chip in the studio bar, before Export {"bar":true,"chip":true,"chipText":"Est. export: up to 3 sExport time up to 3 sRough estimate · ","chipBeforeExport":true,"ai":true,"order":["studio-estimate","export-tab"],"studioTabs":["Video","Music","Music Video","estimate-video","Est. export: up to 3 s","Edit","Export","Quick"]}
-PASS Music bar rendered {"est":false,"ai":false}
-{"pass":true}
-```
+## Tests
+Typecheck and unit tests not run: the change is docs and screenshots only (no src/ change, per the task's Must-not-touch).
 
-## Why this is blocked (checkpoint 1 is NOT met)
-
-1. **The "Combined" PASS is a false pass.** The check clicks the studio tab by the text `Combined`
-   (`planning/app/checks/ux-estimate-ai-shots.mjs:18,47`). The app now labels that tab `Music Video`
-   (`studioTabs` in the output above lists "Music Video" and no "Combined"). The click finds nothing and
-   silently does nothing, so the "Combined" state is actually the Video studio (`estimate-video` project).
-2. **The label check fails.** Viewing `planning/app/shots/estimate-ai-combined-mirage-1440x900.png` shows the
-   Video tab selected and the status bar reading "Video Studio · estimate-video". It does not read
-   "Music Video studio", as the done-when requires.
-3. **Side effect: stored shots overwritten.** The run overwrote the tracked estimate shots in
-   `planning/app/shots/` with these Video-studio captures. Modified (uncommitted) files:
-   `estimate-ai-combined-{mirage,light,hc}-1440x900.png`, `estimate-ai-home-{mirage,light,hc}-1440x900.png`,
-   `estimate-ai-music-mirage-1440x900.png`, `estimate-ai-video-advanced-{light,hc}-1440x900.png`
-   (and `estimate-ai-video-advanced-mirage-1440x900.png`). HEAD is intact. Restoring with
-   `git checkout -- <file>` was refused by the permission layer, so the working tree still has the overwritten
-   images. **Needs owner or manager action:** `git checkout -- planning/app/shots/estimate-ai-*-1440x900.png`
-   (or accept the new Video captures if that is wanted).
-
-## Fix needed (outside this task's Owns)
-
-`planning/app/checks/ux-estimate-ai-shots.mjs` is not in `Owns:` for this task, so it was not edited. The fix:
-
-- change `clickByText('Combined')` to `clickByText('Music Video')` (line 47), and make `clickByText`
-  report whether it found the button so a missing tab fails the check;
-- keep the output file name `estimate-ai-combined-<theme>-1440x900.png` or rename it to
-  `estimate-ai-music-video-...`; the task text names `estimate-ai-combined-mirage-1440x900.png`.
-
-Then re-run checkpoint 1 through `planning/hw.ps1`. Checkpoint 2 (copy shots and update
-`docs/help/video/export-estimate-and-assistant.md`) was not started, because it needs a correct Music Video shot.
-
-## Not done
-
-- Checkpoint 1: blocked (see above).
-- Checkpoint 2: not started (depends on checkpoint 1).
-- No commit made for this task. The working tree already had many unrelated modified planning files and deleted queue files
-  (runner-owned), so nothing was committed to avoid mixing them in.
+## Left uncommitted (dirty at entry, not mine)
+- `planning/app/checks/ux-estimate-ai-shots.mjs`: manager's fix, already modified at entry. Needed to reproduce the shots; manager should commit it.
+- Other modified planning files at entry (CODEX-LOG.md, CODEX-TASK.md, CURRENT-RULES.md, dlgfid-*, daw-*, fixtures/*, etc.). Not committed.
 
 ## Follow-ups
+- Manager: commit `planning/app/checks/ux-estimate-ai-shots.mjs` (manager fix) so the shot set is reproducible from the repo.
+- No Music Video shot for the AI button (the task scope is the chip only).
 
-- Fix the check's tab label (see "Fix needed"), re-run checkpoint 1, then checkpoint 2.
-- Restore the overwritten estimate shots from HEAD (see item 3).
+## Deviations
+- Check label reads "Music Video:" rather than "Combined:" (see checkpoint 1 note).
