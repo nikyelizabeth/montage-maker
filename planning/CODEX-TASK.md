@@ -1,27 +1,31 @@
-﻿# Task
+﻿## STATE (updated 2026-11-09 by Claude)
+Last commit: see git log (FIX-music-bar-export-estimate-chip)
+Done: chip, estimator, test, shots, typecheck/build/npm test
+Next action: none, task done
+Failing: none (qa:ui visual drift on unrelated pages pre-exists, see report)
+Files in progress (uncommitted): none of mine
+
+# Task
 
 Status: done
 Model: sonnet
-Id: FIX-raw-controls-allowlist
+Id: FIX-music-bar-export-estimate-chip
 Release: 1.6.9
 Lane: A
 Size: small
 Depends: none
-Owns: the files the failing scan names (minimal change), test allowlist file for the controls scan (only if a raw control is genuinely justified), planning/reports/FIX-raw-controls-allowlist.md
-Must-not-touch: visible design beyond swapping a raw control for the equivalent shared ui/ component, baselines
+Owns: src/renderer/src/components/Header.tsx (musicBar only), music export/bounce estimate wiring, tests, planning/app/checks shot script
+Must-not-touch: Video/Music Video bars, native/, project format
 
 # Goal
-Manager 2026-11-08 22:08: `npm test` on develop fails "controls: the scan counts raw controls outside ui/ and the committed allowlist is not exceeded" (seen in lane-b integration logs/laneb-check-20261108-220315.log, i.e. develop + lane-b). It appeared with the Browser work (3451yi). If the Browser review fix (3451yi1a/1b) already fixed it, verify with `npm test`, note it and set Status: done.
-Otherwise: run the test, read which raw <button>/<input>/<select> elements outside src/renderer/src/ui/ exceed the allowlist, and replace each with the shared ui/ component (Button, Input, â€¦) with identical look and behaviour. Raise the allowlist only for a control that truly cannot use a shared component, with the reason in the report.
-Also confirm "R5: the history setting says plainly when it is not encrypted" passes (it failed earlier on develop).
+Owner rule (CURRENT-RULES): the export estimate chip is ALWAYS shown in studio bars, same styling as everything else. Manager check 2026-11-08 17:55: the Music studio bar (Header.tsx `musicBar`) has no estimate chip â€” Video/Music Video use `estimateChip` (`.studio-estimate` + ToolbarEstimate). Add the chip to the music bar between the name block and the page tabs, using the same `.studio-estimate` wrapper and ToolbarEstimate look. For a music project the estimate must be meaningful: use the music export/bounce (mixdown) estimate if one exists (grep D16/bounce/stem export estimate); if the shared estimator cannot price a music mixdown, extend it minimally (duration Ã— measured render factor) â€” do not show a video estimate for a music project. Clicking opens the music export dialog.
+Must still fit at 1366x768 (shrink to short form "~2â€“4 min" when narrow, like the Video bar).
 
 ## Platform fit
-- Reuses: ui/ Button/Input components
-- Registers: none
-- Specialised: none
-- Tests: npm test (both tests above), typecheck, build; qa:ui only for the Browser rows if anything visible could shift (must be 0 diffs)
+- Reuses: `.studio-estimate` + ToolbarEstimate (shared studio-bar estimate pattern)
+- Registers: none (if an estimator entry for music mixdown is added, note it)
+- Specialised: the music mixdown estimate math
+- Tests: unit test for the music estimate; shot check: run planning/app/checks/ux-music-bar-shot-1366.mjs, Read the shots yourself, chip visible and nothing clipped in all three themes; qa:ui only for music rows at 1366x768@100 and 1920x1080@150 (refresh only those music baselines, reason in report, restore others)
 - New shared pattern?: no
-- Workflow: Browser panels (no change)
-- Priority tier: unchanged
-- Map: none
-- Deviations from the board: none
+
+Done-when: typecheck, npm test, build pass; shots read; report in planning/reports/.

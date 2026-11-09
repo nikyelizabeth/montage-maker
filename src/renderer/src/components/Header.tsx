@@ -20,6 +20,7 @@ import { usePlayerQueue } from '../store/player'
 import { displayTitle } from '../../../shared/player'
 import { ToolbarEstimate } from './ToolbarEstimate'
 import { SplitToolbarEstimate } from './SplitToolbarEstimate'
+import { MusicToolbarEstimate } from './music/MusicToolbarEstimate'
 
 import type { View } from './viewTypes'
 export type { View }
@@ -534,6 +535,9 @@ export function Header(p: Props): React.JSX.Element {
           {active}
         </Button>
       )}
+      <span className="studio-estimate" data-testid="studio-estimate">
+        <MusicToolbarEstimate music={p.project.music} short={!wide} onOpen={() => void runCommand('music.exportWav')} />
+      </span>
       <nav className="page-tabs" aria-label="Page">
         {MUSIC_PAGES.map((t) => (
           <Button
