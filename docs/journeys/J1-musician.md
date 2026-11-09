@@ -2,6 +2,8 @@
 
 D4 composition-preparation subflow: data-only piano notes/velocity now have an app-harness plain/protected save-close-reopen exercise and [tutorial](../help/tutorials/first-midi-phrase.md). This is not MIDI recording, audible instrument production or a completed journey stage; the stage statuses below remain conservative. Detached common-host, physical4K and assistive-technology evidence remain outstanding.
 
+**DAW-D18 run (2026-11-09, Windows, this PC):** stages 1, 2 (test inputs), 3 (basic) and 8 (basic) ran as one scripted journey in the real app, plain and PIN-locked/encrypted: `planning/app/checks/daw-d18-journey.mjs` (40/40 and `--protected` 45/45; results in `planning/app/shots/daw-d18-journey*.json`). Save, graceful quit and relaunch twice: same file, identical music-section hash, Music Studio opens directly on the same page. Times (s, from first launch): new project 11, MIDI take 15, audio take 18, edits 25, stems+WAV 35, saved 38, reopen+FLAC 52, reopen+MP3 66. Crashes 0, data loss 0; workarounds: none in the UI (the harness answers file dialogs and drives the test audio clock). Limits: no physical interface/controller, no instrument fader/pan, no plugins, no LUFS/true-peak targets, no archive package.
+
 Current source/CHECKLIST/release availability audit,2026-11-06. Runtime stage status: **not run as a complete journey**. Follow README save/close/reopen/hash/security rules for every stage. Availability is not a passing result.
 
 | Stage | Earliest milestone / dependency | Current availability | Exact stage acceptance | Audit evidence / gap |

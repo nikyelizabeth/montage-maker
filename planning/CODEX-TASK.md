@@ -1,13 +1,14 @@
 ﻿## STATE (updated 2026-11-09 by claude-opus)
-Last commit: (this commit) 1.6.9 DAW-D18 cp2 protected journey
-Done: cp1 6f70661d (in-app J1 song journey daw-d18-journey; fix: stems/solo with all instruments silenced no longer fail "invalid instruments"); cp2 (--protected variant 45/45, plain 40/40 with scan positive control)
-Next action: cp3 J1 doc + feature matrix honesty, full npm test + build, report, follow-up 3460b (MIDI strip has no fader/pan in the mixer; soak/device matrix/perf metrics).
-Failing: none
+Last commit: (this commit) 1.6.9 DAW-D18 cp3 docs, report, follow-up
+Done: cp1 6f70661d (journey + stems fix), cp2 68461207 (protected journey), cp3 (J1 doc, feature matrix, HANDOFF, report, follow-up 3460b, original text saved)
+Next action: none in this task (Status done, Result partial); remainder is planning/queue/3460b-DAW-D18b-instrument-strip-busy-capture-soak.md.
+Failing: daw-d18-busy-capture.mjs by design (needs 3460b cp3 native real-time null input); no unit/full-suite failures
+Output: 6f70661d, 68461207, cp3 commit (see git log)
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
 Model: opus
 Agents: claude-opus
 Id: DAW-D18

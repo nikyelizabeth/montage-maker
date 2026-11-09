@@ -1,5 +1,11 @@
 # DAW feature matrix (living)
 
+## 1.6.9 in progress: music song journey evidence (2026-11-09, DAW-D18)
+
+Proven end to end in the real app on this Windows PC (`planning/app/checks/daw-d18-journey.mjs`, plain 40/40 and `--protected` 45/45): Home "New Music Project"; a MIDI take from the on-screen keyboard input; a two-input audio take (exactly 96000 frames per input, none lost); piano-roll edits (select all, transpose, add a note); mixer volume and pan on an audio track; WAV stems (one file per used track) and Mix as WAV, FLAC and MP3; Save; two graceful quits and relaunches that open straight into Music Studio on the same page with an identical music section (canonical hash) and the remembered MIDI input choice (ports are reopened by the user, by design). In a PIN-locked encrypted profile every relaunch is locked until the PIN, every output exists only as `.mmenc`, and no plaintext recorded audio is found in the profile or output folder. Fixed on the way: stems of audio tracks (and any mix where every instrument track is silenced by solo/mute) failed with "invalid instruments"; they now render.
+
+Not proven or not available: physical audio interfaces and MIDI controllers (the audio input is the service's manual test clock, MIDI comes from the on-screen keyboard input); MIDI/instrument tracks have no fader or pan in the mixer and the built-in instrument plays at a fixed level (follow-up); plugins (no plugin hosting); loudness/true-peak targets; video sync, cover art and promo variants (later releases); other OS versions, other Windows builds and high-DPI hardware.
+
 ## 1.6.8 release availability (2026-11-08, PREP-1.6.8)
 
 Available in 1.6.8 (Windows, behind `musicStudio`, checked in-app or by unit/native tests as listed in [RELEASE-1.6.8.md](RELEASE-1.6.8.md)): sampler zones, patch JSON and SFZ import, relink of missing samples; sample browser tags, favourites, drag, pack index, audition, loop find/apply (points saved, not played); slice editor with audition; drum pattern step editor and MIDI conversion; note transform (quantize, humanize, swing, groove); post-capture scale fold for recorded takes; mixer strip basics, meters and pan law; clip gain envelope (protected reopen proven); metronome, count-in and tuner; reverse, consolidate, bounce and comp clear on audio clips.
