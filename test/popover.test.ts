@@ -1,6 +1,19 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { placeFlyout, placePopover } from '../src/shared/popover'
+import { anchorInView, clipRect, placeFlyout, placePopover } from '../src/shared/popover'
+
+test('clipRect: window cut by scroll areas; disjoint gives an empty box', () => {
+  const win = { left: 0, top: 0, width: 1366, height: 768 }
+  assert.deepEqual(clipRect(win, [{ left: 0, top: 440, width: 1366, height: 400 }]), { left: 0, top: 440, width: 1366, height: 328 })
+  assert.deepEqual(clipRect(win, [{ left: 0, top: 0, width: 100, height: 100 }, { left: 200, top: 0, width: 50, height: 50 }]).width, 0)
+})
+
+test('anchorInView: N8 anchor scrolled above its panel is out of view; point anchors count', () => {
+  const panel = { left: 0, top: 470, width: 1366, height: 298 }
+  assert.equal(anchorInView({ left: 900, top: 480, width: 60, height: 26 }, panel), true)
+  assert.equal(anchorInView({ left: 900, top: 420, width: 60, height: 26 }, panel), false)
+  assert.equal(anchorInView({ left: 300, top: 600, width: 0, height: 0 }, panel), true)
+})
 import { clipJumpTime } from '../src/shared/timelineLayout'
 
 const vp = { width: 1000, height: 600 }

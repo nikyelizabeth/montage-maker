@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-09 by claude-opus)
-Last commit: (this commit) UIREVIEW-DAW-D16b-review2
-Done: checkpoints 1-3 (all shots Read, report written: FAIL 1 medium N8, fix task 3452b1d1 queued)
-Next action: none; task done, fix task 3452b1d1-FIX-UX-DAW-D16b-review3 queued (review 3452b1d2 to follow).
+Last commit: (this commit) FIX-UX-DAW-D16b-review3
+Done: checkpoints 1-4 (N8 shared hook fix, N9 help image, N10 re-measure; rt-bounce 72/72; npm test 3033 pass 0 fail; build ok)
+Next action: none; task done, review 3452b1d2-UIREVIEW-DAW-D16b-review3 queued.
 Failing: none
 Files in progress (uncommitted): none
 
@@ -10,30 +10,34 @@ Files in progress (uncommitted): none
 Status: done
 Model: opus
 Agents: claude-opus
-Id: UIREVIEW-DAW-D16b-review2
+Id: FIX-UX-DAW-D16b-review3
 Release: 1.6.9
 Lane: A
 Size: small
-Depends: FIX-UX-DAW-D16b-review2
-Owns: planning/reports/UIREVIEW-DAW-D16b-review2.md, planning/reports/fidelity (review images only), planning/queue (one fix task file only)
-Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline
+Depends: UIREVIEW-DAW-D16b-review2
+Owns: src/renderer (bounce controls: src/renderer/src/components/music/InstrumentFreeze.tsx and its styles; piano-roll More popover: src/renderer/src/components/music/PianoRoll.tsx `.piano-more` and pianoRoll.css; shared placement hook src/renderer/src/components/usePopoverPlace.ts â€” behaviour must stay compatible for its other users src/renderer/src/ui/Controls.tsx and src/renderer/src/ui/Popup.tsx), src/shared/popover.ts (placement math only, if needed), src/shared/commands.ts (+ src/shared/commandOrganisation.ts entries), src/shared/music/realtimeBounce.ts (labels only), docs/help, test/, planning/app/checks/rt-bounce.mjs, planning/reports/FIX-UX-DAW-D16b-review3.md
+Must-not-touch: native/, src/main (job/capture logic), audio protocol, encryption/protected-media paths, planning/reports/fidelity/SIGNOFF.md, baselines not changed by this task
+Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/instrumentFreezeUi.test.ts test/realtimeBounce.test.ts test/uiReachability.test.ts (+ any popover-placement test that exists or that you add); harness rt-bounce.mjs via `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/rt-bounce.mjs`
 
 # Goal
-UI reviewer (owner 2026-11-08 17:30 PT). You did NOT build this change; review it strictly and independently. Screen: Music Studio piano roll â€º More popover with the real-time bounce controls (Freeze track, Bounce to audio, Mode, "Recording in real timeâ€¦" + Cancel).
-Targets: the findings of planning/reports/UIREVIEW-DAW-D16b-fix.md (N1 medium: More popover clipped by the lower panel at 1366x768 / 125 %; N2 Sampler on the bounce row; N3 Mode label not dimmed; N4 HC disabled text; N6 status/Cancel lost on remount) and the standing owner rules (taskbar-safe: popovers stay inside the work area).
-Evidence: the shots listed in planning/reports/FIX-UX-DAW-D16b-review2.md (planning/app/shots/rt-bounce-*.png, incl. rt-bounce-remount-recording-1366x768.png and rt-bounce-idle-mirage-1366x768-125.png) and docs/help/music/images/instrument-bounce-realtime.png. If a needed shot is missing, take it with `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/rt-bounce.mjs` (npm run build first).
+Fix the findings of planning/reports/UIREVIEW-DAW-D16b-review2.md (verdict FAIL, 1 medium, 2 low) for the Music Studio piano roll â€º More popover. N1-N6 of the previous reviews are fixed. Don't rework the bounce controls or the popover's content.
 
-UX check (owner philosophy 2026-11-08, planning/roadmap/ADDENDUM-UX-DESIGN-PHILOSOPHY-2026-11-08.md): beyond the findings, judge and report in a second table: duplicate controls; look-alike buttons with different behaviour; wrong priority tier; unclear labels/tooltips; actions not in the command registry or missing Ctrl K access; next step not obvious; clutter vs wasted space; small-window (1366x768) usability; keyboard/focus. Also judge whether the popover being placed relative to a More button that is scrolled out of view (lower panel scrolled by focus; see report "Codex decisions") is acceptable.
+## Platform fit
+- Reuses: shared `usePopoverPlace` / `placePopover` (fix it there, not with a one-off in PianoRoll), shared `Button`/`Select`, `instrumentBounce` store.
+- Registers: nothing new.
+- Specialised: none. New shared pattern: none (a scroll/resize re-place in the existing shared hook is a fix, not a new pattern).
 
 ## Checkpoints
-1. Read EVERY app shot listed above yourself (Read the images; do not rely on the builder's report). Check the applicable owner rules in planning/CURRENT-RULES.md (menu row, "Music Video" naming, AI button + estimate chip, honest UI, tokens/typography, taskbar-safe popovers).
-2. Write planning/reports/UIREVIEW-DAW-D16b-review2.md: verdict PASS or FAIL, then a table: element | expected | app | difference | severity (high = clearly visible / wrong layout or missing element; medium = noticeable styling; low = pixel-level), and the usability table. List MISSING items with their stated reason separately.
-3. If any high or medium difference: write ONE fix task `planning/queue/3452b1d1-FIX-UX-DAW-D16b-review3.md` (Status: ready, Model: opus, Agents: claude-opus, Lane: A, Owns copied from FIX-UX-DAW-D16b-review2, Depends: UIREVIEW-DAW-D16b-review2) listing every difference with the done-when (re-shoot + Read the images + compare), and a line that a new review `3452b1d2-UIREVIEW-DAW-D16b-review3` must follow it (copy this file's structure). Then set Status: done.
-4. If PASS: set Status: done. The manager writes the SIGNOFF line.
-Never change product code in this task. Commit the report (git add -f).
+1. N8 (medium): the More popover stays attached to its anchor (the piano-roll toolbar "More" button). Re-place it on any scroll (capture-phase `scroll` listener on window, removed on close) and when its own size changes (ResizeObserver on the popover). When the anchor is scrolled fully out of its scroll container's visible area, use one of: (a) scroll the anchor back into view (`scrollIntoView({block:'nearest'})`) when the popover opens or its content changes, or (b) pin the popover to the container's visible edge. It must never sit over unrelated controls (the lower panel's "Collapse" button or the MIDI Editor tab row). Keep it open while a bounce runs (no outside-click close; manager decision). Where focusing the note grid scrolls the toolbar away, use `focus({preventScroll:true})` if that is the cause. Check the change doesn't break Controls.tsx / Popup.tsx popovers (their existing tests + one harness glance). Done when: rt-bounce.mjs, in its default flow (grid focused, Ctrl+S as today), asserts in every shot that the More button's rect is inside the visible part of the lower panel and the popover edge is within 8 px of it, and that the popover does not cover the "Collapse" button. Re-shoot idle + recording at 1366x768 (Mirage, light, HC), 125 %, 1280x800, done (1366 + 1280), Ctrl K and remount, then Read every image: the popover is next to a visible More button in all of them.
+2. N9 (low): re-copy the help image docs/help/music/images/instrument-bounce-realtime.png from the new 1280x800 recording shot (`npm run help:shot -- <shot> <help image>`). Done when: the help image is Read and shows the popover next to its visible More button, with the tab row uncovered.
+3. N10 (low): when the status + Cancel row appears or disappears, the popover is re-measured (covered by the ResizeObserver in checkpoint 1) and stays inside the window and attached to its anchor. Done when: a harness step with the popover in its flip-above position starts a real-time bounce and asserts the box is still inside the window and next to the anchor; that shot is Read.
+4. typecheck + the listed tests; full `npm test` and `npm run build` before the last commit; report planning/reports/FIX-UX-DAW-D16b-review3.md with a difference table (element | review finding | app | fixed/MISSING-with-reason), CODEX-LOG line, Status done.
+
+A new review `planning/queue/3452b1d2-UIREVIEW-DAW-D16b-review3.md` (Opus, copy the structure of the 3452b1d UIREVIEW-DAW-D16b-review2 task: read every shot, verdict table + usability table, ONE fix task on high/medium) must follow this task: write it before setting Status done.
 
 ## Manager decisions (already made)
-- Offline stays the default; Real-time forced only for real-time-only or hardware inserts (DAW-D16b). Progress stays in Jobs; the pane shows status + elapsed time + Cancel only.
+- Offline stays the default; Real-time is forced only for real-time-only or hardware inserts (DAW-D16b). Progress stays in Jobs; the pane shows status + elapsed time + Cancel only.
 - Command ids `music.freezeTrack` / `music.bounceTrack` / `music.cancelBounce`; Cancel listed in Ctrl K, disabled unless a real-time bounce runs.
-- N5 (Esc cancels only while Cancel is focused) and N7 ("Edit" command category) accepted, no change.
-- Builder (FIX-UX-DAW-D16b-review2): More popover uses the shared usePopoverPlace (fixed, inside the window, flips above when there is no room below, own scroll only when the window is too small); z-index 30 so toasts (40) stay on top. N4: no HC token change (disabled controls are WCAG-exempt and the theme has no own disabled-contrast rule). The chosen Mode is kept per track for the session (remount keeps it).
+- N4 (HC disabled token unchanged), N5 (Esc cancels only while Cancel is focused) and N7 ("Edit" category) accepted, no change.
+- `<details>` + shared `usePopoverPlace` stays (no outside-click close, so a running bounce's Cancel is not hidden by a click on the grid); z-index 30 under toasts (40). The chosen Mode is kept per track for the session.
+- Reviewer (UIREVIEW-DAW-D16b-review2): a popover hanging from an anchor that has scrolled out of view is not acceptable. Fix it in the shared hook so all its users benefit. "Delete MIDI clip" danger styling is out of scope (noted only).

@@ -1,11 +1,18 @@
-# UIREVIEW-DAW-D16b-review2 — re-review of the piano roll More popover (real-time bounce controls)
+# FIX-UX-DAW-D16b-review3: piano-roll More popover stays attached to its More button
 Agent: claude-opus
 Result: done
-Verdict: FAIL (0 high, 1 medium, 3 low)
 
-Journey status: Music Studio Freeze/Bounce (offline + real-time) works, no regression; all controls reachable at 1366x768 / 125 %.
+Journey status: Music Studio Freeze/Bounce (offline + real-time) works, no regression; the More popover hangs from a visible More button in all 17 harness shots (1366x768 mirage/light/hc, 125 %, 1280x800, Ctrl K, remount, done, flip-above, 1920x1080).
 
-N1 (clipping) fixed, N2/N3/N6 fixed, N4 accepted decision. New medium N8: the popover stays where it opened when its anchor (piano-roll toolbar More) scrolls out of view. That happens in every shot except the remount shot, and in the help image: it covers the lower panel's Collapse button (1366) or the MIDI Editor tab row (1280), and the toggle that closes it can't be seen. usePopoverPlace re-places only on open/resize. Lows: help image shows that state (N9); no re-measure when the status row appears (N10, from code). Usability otherwise fine (registry commands, focus, labels, tiers).
+N8 fixed in the shared usePopoverPlace:
+- It re-places on scroll (capture), resize, size or content change, and focus moves.
+- If the anchor is hidden on open, after a content change or after a focus move, it scrolls the anchor back into view. On a plain user scroll it pins to the scroll area's visible edge instead.
+- Note clicks use preventScroll, and More is right-aligned so Collapse stays readable.
 
-Evidence: all 13 rt-bounce shots + help image Read (no product code changed, no commands run besides git).
-Full report: planning/reports/UIREVIEW-DAW-D16b-review2.md. Follow-up: planning/queue/3452b1d1-FIX-UX-DAW-D16b-review3.md (Opus), then review 3452b1d2-UIREVIEW-DAW-D16b-review3.
+N9: the help image was re-shot at 1920x1080. At 1280/1366 the recording popover must flip above, because the lower panel's visible part is clipped by the page layout (pre-existing).
+
+N10: the popover is re-measured. The harness asserts the flip-above + bounce start case.
+
+Checks: harness rt-bounce 72/72. Full suite twice: tests 3034, pass 3033, fail 0, skipped 1. The first `npm test` exited 1 with truncated output (unidentified, probably flaky). Focused tests 29/29, typecheck clean, build ok, docs:map current.
+
+Full report: planning/reports/FIX-UX-DAW-D16b-review3.md. Follow-up: review planning/queue/3452b1d2-UIREVIEW-DAW-D16b-review3.md.

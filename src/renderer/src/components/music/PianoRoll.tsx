@@ -36,7 +36,9 @@ export function PianoRoll({ section, onContext }: { section: MusicSection; onCon
   const release = (): void => setHeld(h => { if (h !== null) auditionKey(auditionSink, h, false); return null })
   const [velDrag, setVelDrag] = useState<{ id: string; v: number } | null>(null)
   const [moreOpen, setMoreOpen] = useState(false)
-  const more = usePopoverPlace<HTMLElement, HTMLDivElement>(moreOpen)
+  // FIX-UX-DAW-D16b-review3 N8: More ends the toolbar, so its popover lines up with the button's right edge (keeps the lower
+  // panel's Collapse button, right of More, uncovered when the popover flips above).
+  const more = usePopoverPlace<HTMLElement, HTMLDivElement>(moreOpen, 'right')
   const scroller = useRef<HTMLDivElement>(null), drag = useRef<Drag | null>(null)
   const anchor = useRef<string | null>(null)
   const cancelDrag = (): void => { drag.current = null; setPreview(null) }
@@ -88,7 +90,7 @@ export function PianoRoll({ section, onContext }: { section: MusicSection; onCon
   }
   const pointerDown = (e: React.PointerEvent<HTMLButtonElement>, noteId: string): void => {
     if (!clip || e.button !== 0) return
-    e.stopPropagation(); e.currentTarget.focus()
+    e.stopPropagation(); e.currentTarget.focus({ preventScroll: true })
     if (e.ctrlKey || e.metaKey || e.shiftKey) { selectNote(noteId, e); return }
     const selected = ids.includes(noteId) ? ids : [noteId]; choose(selected)
     const rect = e.currentTarget.getBoundingClientRect()
@@ -187,7 +189,7 @@ export function PianoRoll({ section, onContext }: { section: MusicSection; onCon
         <span className="piano-velocity-label" aria-hidden="true">Velocity</span>
         {visible.map(n => { const v = velDrag?.id === n.id ? velDrag.v : n.velocity; return <button key={n.id} type="button" className={`piano-vel-bar${selected.has(n.id) ? ' selected' : ''}`} data-testid="piano-vel-bar" data-velocity={v} aria-label={`Velocity ${v}, pitch ${n.pitch}, tick ${n.tick}`} title={`Velocity ${v}`}
           style={{ insetInlineStart: n.tick / zoom - scroll.x + KEY_W, width: Math.max(5, Math.min(12, n.duration / zoom)), height: Math.max(2, (v / 127) * (VEL_H - 4)) }}
-          onPointerDown={e => { if (e.button !== 0) return; e.currentTarget.focus(); try { e.currentTarget.setPointerCapture(e.pointerId) } catch { /* canceled pointer */ } if (!selected.has(n.id)) choose([n.id]); setVelDrag({ id: n.id, v: velAt(e) }) }}
+          onPointerDown={e => { if (e.button !== 0) return; e.currentTarget.focus({ preventScroll: true }); try { e.currentTarget.setPointerCapture(e.pointerId) } catch { /* canceled pointer */ } if (!selected.has(n.id)) choose([n.id]); setVelDrag({ id: n.id, v: velAt(e) }) }}
           onPointerMove={e => { if (velDrag?.id === n.id) setVelDrag({ id: n.id, v: velAt(e) }) }}
           onPointerUp={() => { const d = velDrag; setVelDrag(null); if (d && d.v !== n.velocity) commit({ type: 'velocity', ids: ids.includes(n.id) ? ids : [n.id], velocity: d.v }) }}
           onPointerCancel={() => setVelDrag(null)}

@@ -39,7 +39,8 @@ async function session({ port, size, dpr, tag }, body) {
   const activeId = () => app.ev(`return document.activeElement?.dataset?.testid ?? document.activeElement?.tagName`)
   const save = async () => { await focus('piano-scroll'); await key('s', { ctrlKey: true }); await wait(1200) }
   const kinds = () => (JSON.parse(readFileSync(file, 'utf8')).music?.tracks ?? []).map(t => t.type + (t.mute ? ':muted' : ''))
-  // FIX-UX-DAW-D16b-review2 N1: open More WITHOUT scrolling anything (no scrollIntoView); the popover must place itself inside the window.
+  // FIX-UX-DAW-D16b-review2 N1: open More WITHOUT the harness scrolling anything; the popover must place itself inside the window
+  // (review3 N8: the app itself may scroll the More button back into view, the shared usePopoverPlace does that).
   const openMore = () => app.ev(`const m=document.querySelector('[data-testid="piano-more"]');if(m&&m.tagName==='DETAILS'&&!m.open)m.open=true;await new Promise(r=>setTimeout(r,400));return !!m`)
   // Popover fully visible: inside the window, every section inside it without its own scrolling, on top (hit test), Sampler on its own row,
   // and no scroll container around the piano roll scrolled.
@@ -52,16 +53,37 @@ async function session({ port, size, dpr, tag }, body) {
     return {ok:inWindow&&noScroll&&kids.every(k=>k.inside&&k.onTop)&&samplerOwnRow,inWindow,noScroll,samplerOwnRow,box:[b.left,b.top,b.width,b.height].map(Math.round),win:[W,H],kids,scrolled}`)
   // The harness's own Ctrl+S shows "Saved <temp path>"; dismiss it so no temp path lands in a shot (help images included).
   const dismissToast = () => app.ev(`for(const t of document.querySelectorAll('.toast:not([data-notice])'))t.click();await new Promise(r=>setTimeout(r,200));return true`)
+  // FIX-UX-DAW-D16b-review3 N8/N10: the More button is inside the visible part of its scroll area (lower panel), the popover edge
+  // is within 8 px of it (below: top edge under the button; above: bottom edge over it) and overlaps it horizontally, and the
+  // popover does not cover the lower panel's Collapse button (below or above). Covered tab labels are logged.
+  const anchorFit = () => app.ev(`await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+    const m=document.querySelector('[data-testid="piano-more"] > summary'),body=document.querySelector('.piano-more-body');if(!m||!body)return {ok:false,why:'missing'};
+    const a=m.getBoundingClientRect(),b=body.getBoundingClientRect();let L=0,T=0,R=innerWidth,B=innerHeight;
+    for(let p=m.parentElement;p&&p!==document.body;p=p.parentElement){const cs=getComputedStyle(p);if(cs.overflowX==='visible'&&cs.overflowY==='visible')continue;const r=p.getBoundingClientRect();L=Math.max(L,r.left+p.clientLeft);T=Math.max(T,r.top+p.clientTop);R=Math.min(R,r.left+p.clientLeft+p.clientWidth);B=Math.min(B,r.top+p.clientTop+p.clientHeight)}
+    const anchorVisible=a.left>=L-1&&a.top>=T-1&&a.right<=R+1&&a.bottom<=B+1&&a.width>0;
+    const side=b.top>=a.bottom-1?'below':b.bottom<=a.top+1?'above':'overlap';const gap=side==='below'?b.top-a.bottom:side==='above'?a.top-b.bottom:-1;
+    const hOverlap=b.left<=a.right&&b.right>=a.left;const c=document.querySelector('[data-testid="lower-collapse"]')?.getBoundingClientRect();
+    const hit=(c)=>!!c&&b.left<c.right&&b.right>c.left&&b.top<c.bottom&&b.bottom>c.top;
+    // Collapse stays visible and clickable: its centre is not under the popover and at most an 8 px edge strip is overlapped.
+    // (geometry, not a hit test: the Ctrl K overlay is on top of everything in that shot).
+    const cx=c&&c.left+c.width/2,cy=c&&c.top+c.height/2;const centreCovered=!!c&&cx>b.left&&cx<b.right&&cy>b.top&&cy<b.bottom;
+    const overlapW=c&&hit(c)?Math.min(b.right,c.right)-Math.max(b.left,c.left):0;const coversCollapse=!!c&&(overlapW>8||centreCovered);
+    const coveredTabs=[...document.querySelectorAll('.lower-tabs [role="tab"]')].filter(t=>hit(t.getBoundingClientRect())).map(t=>t.textContent.trim());
+    const inWindow=b.left>=0&&b.top>=0&&b.right<=innerWidth+0.5&&b.bottom<=innerHeight+0.5;
+    return {ok:anchorVisible&&side!=='overlap'&&gap>=0&&gap<=8&&hOverlap&&inWindow&&!coversCollapse,anchorVisible,side,gap:Math.round(gap),hOverlap,coversCollapse,collapseOverlapPx:Math.round(overlapW),coveredTabs,inWindow,collapse:c&&[c.left,c.top,c.width,c.height].map(Math.round),
+      anchor:[a.left,a.top,a.width,a.height].map(Math.round),area:[L,T,R-L,B-T].map(Math.round),box:[b.left,b.top,b.width,b.height].map(Math.round)}`)
+  const anchorCheck = async (name) => { const af = await anchorFit(); check(`${name}: More button visible in the lower panel, popover attached (gap <= 8 px), Collapse uncovered`, af.ok, af); return af }
   const shoot = async (name) => {
     await dismissToast(); await openMore()
     const fit = await popFit()
-    check(`${name}: More popover fully visible inside the window (no clipped row, Sampler own row, nothing scrolled)`, fit.ok, fit)
+    check(`${name}: More popover fully visible inside the window (no clipped row, Sampler own row)`, fit.ok, fit)
+    await anchorCheck(name)
     await app.shot(path.join(shotsDir, name)); console.log('shot', name)
   }
   const setMode = v => app.ev(`const s=document.querySelector('[data-testid="instrument-bounce-mode"]');const set=Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set;set.call(s,${JSON.stringify(v)});s.dispatchEvent(new Event('change',{bubbles:true}));return s.value`)
   const recording = () => poll(`return document.querySelector('[data-testid="instrument-bounce-cancel"]') && document.body.textContent.includes('Recording in real time')`, 60)
   const idle = () => poll(`const b=document.querySelector('[data-testid="instrument-bounce-btn"]');return b&&!b.disabled`, 300)
-  const h = { app, poll, click, focus, realKey, activeId, save, kinds, shoot, setMode, recording, idle, openMore, dismissToast, file, tag }
+  const h = { app, poll, click, focus, key, realKey, activeId, save, kinds, shoot, setMode, recording, idle, openMore, dismissToast, anchorCheck, anchorFit, file, tag }
   try {
     await app.ev(`document.querySelector('[data-hub="new-music"]').click();return true`); await wait(300); await click('nm-create'); await wait(1000)
     await poll(`return !!document.querySelector('[data-testid="piano-roll"]')`)
@@ -172,6 +194,7 @@ await session({ port: 9413, size: '1366x768', tag: '1366' }, async (h) => {
   await click('instrument-bounce-btn')
   await recording()
   await openSearch('Cancel real-time bounce')
+  await h.anchorCheck('rt-bounce-ctrlk-cancel-1366x768.png')
   await app.shot(path.join(shotsDir, 'rt-bounce-ctrlk-cancel-1366x768.png')); console.log('shot rt-bounce-ctrlk-cancel-1366x768.png')
   await realKey('Escape')
   const finished = await idle()
@@ -191,6 +214,23 @@ await session({ port: 9414, size: '1280x800', tag: '1280' }, async (h) => {
   check('1280: bounce finishes', await idle())
   await wait(500)
   await shoot('rt-bounce-done-1280x800.png')
+  // N10: open "Scale and chords…" inside the popover so it grows and flips above its More button (the lower panel is already at
+  // its minimum height), then start a real-time bounce: the status + Cancel row grows it again; it must be re-measured and stay
+  // inside the window, attached above the button.
+  const { app, anchorCheck, anchorFit, openMore } = h
+  await openMore()
+  await click('midi-scale-open'); await wait(300)
+  const flipped = await anchorFit()
+  check('N10: the grown popover flips above its More button (idle), attached', flipped.ok && flipped.side === 'above', flipped)
+  const h0 = await app.ev(`return Math.round(document.querySelector('.piano-more-body').getBoundingClientRect().height)`)
+  await click('instrument-bounce-btn')
+  check('N10: real-time bounce started in the flip-above position', await recording())
+  await wait(300)
+  const h1 = await app.ev(`return Math.round(document.querySelector('.piano-more-body').getBoundingClientRect().height)`)
+  const af = await anchorCheck('rt-bounce-flip-recording-1280x800.png')
+  check('N10: popover re-measured after the status row appeared: still above, inside the window, attached', af.ok && af.side === 'above', { h0, h1, ...af })
+  await app.shot(path.join(shotsDir, 'rt-bounce-flip-recording-1280x800.png')); console.log('shot rt-bounce-flip-recording-1280x800.png')
+  await app.ev(`document.querySelector('[data-testid="instrument-bounce-cancel"]')?.click();return true`); await idle()
 })
 
 // 3) 1366x768 at 125 %: the row still fits.
@@ -207,4 +247,18 @@ await session({ port: 9415, size: '1366x768', dpr: 1.25, tag: '125' }, async (h)
   await shoot('rt-bounce-idle-mirage-1366x768-125.png')
 })
 
+// 4) N9 help image source, 1920x1080: at 1280x800 / 1366x768 the visible lower panel (about 120-143 px, clipped by the page
+// layout) has no room under More for the recording popover, so it flips above over the tab row. At full HD it hangs below.
+await session({ port: 9416, size: '1920x1080', tag: 'help' }, async (h) => {
+  const { setMode, save, click, recording, idle, shoot, anchorFit, app } = h
+  await setMode('realtime'); await save()
+  await click('instrument-bounce-btn')
+  check('help: recording shows status and Cancel', await recording())
+  await shoot('rt-bounce-help-recording-1920x1080.png')
+  const hf = await anchorFit()
+  check('N9: help shot popover hangs below its visible More button and covers no lower-panel tab', hf.ok && hf.side === 'below' && hf.coveredTabs.length === 0, hf)
+  await app.ev(`document.querySelector('[data-testid="instrument-bounce-cancel"]')?.click();return true`); await idle()
+})
+
+for (const r of results.filter(x => !x.pass)) console.log('FAILED:', r.name, JSON.stringify(r.detail ?? ''))
 console.log(`${results.filter(r => r.pass).length}/${results.length} passed`); process.exit(results.every(r => r.pass) ? 0 : 1)
