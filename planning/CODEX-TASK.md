@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-08 by claude-opus)
-Last commit: (this commit) CP1 insert Notice + one-row meter/scrub + single output meter
-Done: CP1 (H1, H3, U1)
-Next action: CP2 docked mixer (H2 whole strips, M1 fader height, M2 idle meter gradient, M7 row labels, M6 tooltip).
+Last commit: (this commit) CP2+CP3 docked mixer whole strips/fill/row labels + Mix Master alignment
+Done: CP1 (H1, H3, U1; 3849d449), CP2 (H2, M1, M2, M7, M6), CP3 (M3, M4, M5)
+Next action: CP4 fidelity composes + report difference table, qa:ui 1366x768@100 music rows refresh + restore-baselines, npm test + build, final commit; 3451yg1b re-review exists.
 Failing: none
 Files in progress (uncommitted): none
 

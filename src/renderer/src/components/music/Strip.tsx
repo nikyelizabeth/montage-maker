@@ -22,7 +22,7 @@ export function LevelMeter(p: { kind: MeterKind; db: number; hold?: number; labe
       aria-valuetext={meterReading(p.kind, p.db)}
     >
       <div className="mu-meter-bar" style={p.vertical ? { height: `${fill}%` } : { width: `${fill}%` }} />
-      {hold !== null && <div className="mu-meter-hold" style={p.vertical ? { bottom: `${hold}%` } : { left: `${hold}%` }} />}
+      {hold !== null && hold > 0 && <div className="mu-meter-hold" style={p.vertical ? { bottom: `${hold}%` } : { left: `${hold}%` }} />}
     </div>
   )
 }

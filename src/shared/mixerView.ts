@@ -7,16 +7,25 @@ export interface MixerView {
   wide: boolean
   hidden: readonly string[]
   collapsed: readonly string[]
-  /** DAW-UI-polish cp2: height in px of every fader and meter (the mixer can take more height). */
+  /** DAW-UI-polish cp2: smallest height in px of every fader and meter. Faders and meters grow to fill the mixer panel's height
+   *  (docked mixer and Mix view); below this height the panel scrolls instead of shrinking them further. */
   faderHeight: number
   /** Strips whose detail rows (style, routing, sends, record input) are folded away; the default is every strip expanded. */
   folded: readonly string[]
 }
 
-export const FADER_HEIGHT_DEFAULT = 140
+export const FADER_HEIGHT_DEFAULT = 90
 export const FADER_HEIGHT_MIN = 90
 export const FADER_HEIGHT_MAX = 360
 export const FADER_HEIGHT_STEP = 30
+
+/** Docked mixer: width in px of the whole strips that fit in `availablePx` (never a sliced strip; at least one strip). */
+export function wholeStripsWidth(availablePx: number, stripPx: number, gapPx: number): number {
+  if (!(stripPx > 0)) return 0
+  const gap = Math.max(0, gapPx)
+  const n = Math.max(1, Math.floor((Math.max(0, availablePx) + gap) / (stripPx + gap)))
+  return n * stripPx + (n - 1) * gap
+}
 
 export const DEFAULT_MIXER_VIEW: MixerView = { wide: true, hidden: [], collapsed: [], faderHeight: FADER_HEIGHT_DEFAULT, folded: [] }
 

@@ -40,11 +40,12 @@ One component library (`src/renderer/src/ui/`, import from `'../ui'`) on one set
 | Small settings panel | `Popover` | outside click and Escape close |
 | Result of an action | `ToastStack` | errors use role=alert |
 | Group / list / inspector | `Card`, `Section` (collapsible), `InspectorRow`, `ListRow` | |
-| Status | `Badge` (text always), `ProgressBar`, `ErrorNotice`, `Skeleton`, `CounterDisplay` | |
+| Status | `Badge` (text always), `ProgressBar`, `ErrorNotice`, `Notice` (one-row warn/info banner, optional ✕ dismiss), `Skeleton`, `CounterDisplay` | |
 
 ## Do / don't
 - Do keep one primary button per view; don't use `danger` for a normal action.
 - Do give an error a way out (`ErrorNotice action`); don't show a bare "Failed".
+- Do show a non-blocking limitation or warning with `Notice`; never as a raw sentence in the layout.
 - Do use `Switch` for immediate settings and `Checkbox` for form choices; don't mix them in one list.
 - Don't use `title=` alone as the tooltip for a new control; use `Tooltip` or `IconButton label`.
 - Don't add one-off classes for tabs, chips or toggles; extend the library.

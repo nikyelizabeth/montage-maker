@@ -828,6 +828,35 @@ h3:first-child {
 .mixer .mx-strip .mu-toggle.t-mute.on { background: var(--muted); color: var(--accent-fg); }
 .mixer .mx-strip > .mu-slider.h { margin-top: auto; }
 .mixer .mx-out { margin: 0; font-size: var(--font-xs); color: var(--muted); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* FIX-UX-music-docked-mixer-and-meter-strip-review: strip cards fill the panel height. The fader row grows (never below the user's
+   minimum fader height, --mx-fader-h); bottom rows (dB, M/S, menu, output) therefore sit on one line in every card. */
+.mixer .mx-board { flex: 1 1 auto; }
+.mixer .mx-strip .mu-fader-row { flex: 1 0 auto; min-height: var(--mx-fader-h, 90px); }
+.mixer .mx-strip .mu-slider.v, .mixer .mx-strip .mx-meters .mu-meter.v { height: auto; }
+.mixer .mx-meters { grid-template-rows: minmax(0, 1fr) auto; }
+/* Cards outside the scrolling strip row leave room for its scrollbar (--mx-sb, measured) so their bottom rows line up. */
+.mixer .mx-board > .mx-master, .mixer .mx-board > .mx-rowlabels { margin-bottom: var(--mx-sb, 0px); }
+/* Meters: the unlit scale is always visible (dim gradient); the lit part uses the same gradient at full strength, sized to the meter. */
+.mixer .mx-meters .mu-meter.v { container-type: size; background: linear-gradient(to top, color-mix(in srgb, var(--ok) 18%, var(--bg)) 0%, color-mix(in srgb, var(--ok) 18%, var(--bg)) 55%, color-mix(in srgb, var(--warn) 18%, var(--bg)) 80%, color-mix(in srgb, var(--danger) 18%, var(--bg)) 100%); border: 0; }
+.mixer .mx-meters .mu-meter-bar { background-size: 100% 100cqh; }
+.mixer .mx-master-meters { grid-template-columns: 8px; }
+.mixer.docked .mx-master-meters { grid-template-columns: 6px; }
+.mixer .mx-ghost { visibility: hidden; }
+.mixer .mx-view-menu > summary { list-style: none; }
+.mixer .mx-view-menu > summary::-webkit-details-marker { display: none; }
+/* Docked (MainV3 right panel): header, the board filling the dock height, then Add group / Add return and Tools. */
+.music-dock > .mixer.docked { flex-direction: column; flex-wrap: nowrap; }
+.mixer.docked .mx-view, .mixer.docked .mx-add, .mixer.docked .mixer-tools { flex: none; }
+.mixer.docked .mx-board { flex: 1 0 auto; }
+/* Whole strips only: the row is cut at a strip boundary (max-width from the measurement) and scrolls one strip at a time. */
+.mixer.docked .mx-strips { scroll-snap-type: x mandatory; }
+.mixer.docked .mx-strips > .mx-strip { scroll-snap-align: start; }
+/* Row labels column: plain muted captions on the strip rows; strips drop their own SENDS caption (space kept for alignment). */
+.mixer.docked .mx-strip.mx-rowlabels { width: 56px; min-width: 56px; padding: 0 2px 6px; align-items: stretch; background: none; border-color: transparent; flex: none; }
+.mixer.docked .mx-rowlabels .mx-top { background: none; }
+.mixer.docked .mx-rowlabel { visibility: visible; display: flex; align-items: center; justify-content: flex-start; padding: 0; background: none; font-size: var(--font-xs); color: var(--muted); text-transform: uppercase; letter-spacing: .02em; text-decoration: none; overflow: visible; }
+.mixer.docked .mx-rowlabels .mx-knob-space { width: auto; }
+.mixer.docked .mx-board > .mx-strips .mx-cap { visibility: hidden; }
 .mixer .mx-master-menu { width: 100%; }
 .mixer .mx-master-menu[open] { position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; background: var(--panel-2); padding: 4px; }
 .arrangement { display: flex; flex-direction: column; min-height: 0; }

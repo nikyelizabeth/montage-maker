@@ -9,7 +9,7 @@ import { useRecStrips } from '../../store/recStrips'
 import { dbLabel, panLabel, parseDbInput, parsePanInput, trackPalette, TRACK_ICONS, trackIconGlyph } from '../../../../shared/musicUi'
 import { groupGains } from '../../../../shared/mixerFeel'
 import { sendBars, sendSlots, stripChips, stripHiddenReason, stripSummary } from '../../../../shared/mixerView'
-import { FADER_HEIGHT_MAX, FADER_HEIGHT_MIN, FADER_HEIGHT_STEP } from '../../../../shared/mixerView'
+import { FADER_HEIGHT_MAX, FADER_HEIGHT_MIN, FADER_HEIGHT_STEP, wholeStripsWidth } from '../../../../shared/mixerView'
 import { pruneMixerView, setMixerFaderHeight, setMixerWide, showAllStrips, toggleFolderCollapsed, toggleStripFolded, toggleStripHidden, toggleStripPinned, setFaderTop, useFaderTop, useMixerView, usePinnedStrips } from '../../store/mixerView'
 import { musicCommand } from '../../store/musicEdits'
 import { unfreezeCommands } from '../../../../shared/music/derivedAudio'
@@ -30,8 +30,6 @@ import { trackSlotVar } from '../../../../shared/timelineVisuals'
 const clampDb = (db: number): number => Math.max(MIN_GAIN_DB, Math.min(MAX_GAIN_DB, db))
 const toDb = (peak: number): number => (peak > 0.00001 ? 20 * Math.log10(peak) : -Infinity)
 const HOLD_MS = 1500
-/** The full Mix view has the room: faders are this much taller than the user's height setting (the docked mixer keeps the setting as is). */
-const MIX_FADER_EXTRA_PX = 70
 
 /** A value shown while it is being dragged and committed once at the end of the gesture. */
 function useGesture<T>(value: T, commit: (v: T) => void): [T, (v: T) => void, () => void] {
@@ -104,9 +102,43 @@ function MixerMeter({ label }: { label: string }): React.JSX.Element {
     []
   )
   return (
-    <span data-testid="mixer-master-meter" data-peak={peak.toFixed(4)}>
+    // Same meter column as the track strips (groove + unlit scale, clip-latch row kept as space) so Master reads as one of them.
+    <div className="mx-meters mx-master-meters" data-testid="mixer-master-meter" data-peak={peak.toFixed(4)}>
       <LevelMeter kind="peak" db={toDb(peak)} hold={hold.db} label={label} vertical />
-    </span>
+      <span className="mx-clip mx-ghost" aria-hidden="true" />
+    </div>
+  )
+}
+
+/** Invisible stand-in for the strip M / S row, so cards without it (Master, the docked row labels) keep the same row heights and
+ *  their dB rows line up with the strips'. Hidden from assistive tech and never focusable (visibility: hidden). */
+function GhostToggles(): React.JSX.Element {
+  return (
+    <div className="mu-toggles mx-ghost" aria-hidden="true">
+      <Button className="mu-toggle" tabIndex={-1}>M</Button>
+    </div>
+  )
+}
+
+/** Docked mixer (MainV3): the row names at the left of the narrow strips; labels only, on the same rows as the strip controls. */
+function RowLabels(): React.JSX.Element {
+  return (
+    <div className="mx-strip mx-rowlabels" data-testid="mixer-row-labels" aria-hidden="true">
+      <div className="mx-top" />
+      <h4 className="mx-name">{' '}</h4>
+      <ul className="mx-chips">
+        <li className="mx-chip mx-chip-none mx-rowlabel" data-row="effects">Effects</li>
+        <li className="mx-chip mx-chip-none" />
+        <li className="mx-chip mx-chip-none" />
+      </ul>
+      <div className="mx-sendbars"><span className="mx-cap mx-rowlabel" data-row="sends">Sends</span></div>
+      <div className="mx-knob-space mx-rowlabel" data-row="pan">Pan</div>
+      <div className="mu-fader-row" />
+      <span className="mu-readout mx-value mx-ghost">0.0 dB</span>
+      <GhostToggles />
+      <div className="mx-menu mx-ghost"><span className="mx-menu-sum">⋯</span></div>
+      <p className="mx-out mx-rowlabel" data-row="out">Out</p>
+    </div>
   )
 }
 
@@ -510,10 +542,13 @@ function MasterStrip({ gainDb, panLawDb, inserts }: { gainDb: number; panLawDb: 
         testId="mixer-master-db" label="Master volume" text={`${dbLabel(db)} dB`} hint="dB such as -6 or +3, or -inf"
         onApply={(raw) => { const v = parseDbInput(raw); if (v === null) return false; setDb(clampDb(v)); end(); return true }}
       />
+      {/* The master has no mute / solo in the model: the row is kept as space so dB lines up with the strips. */}
+      <GhostToggles />
       <details className="mx-menu mx-master-menu" data-testid="mixer-master-menu">
         <summary className="mx-menu-sum" aria-label="Master options" title="Master options: pan law">⋯</summary>
         <PanLawControl panLawDb={panLawDb} />
       </details>
+      <p className="mx-out mx-ghost" aria-hidden="true">{' '}</p>
     </section>
   )
 }
@@ -536,6 +571,33 @@ export function Mixer({ section, docked = false }: { section: MusicSection; dock
   useEffect(() => pruneMixerView(trackKey ? trackKey.split(',') : []), [trackKey])
   const [live, setLive] = useState<Record<string, number> | null>(null)
   const gesture = useRef<FaderGesture | null>(null)
+  // Board measurement (view only): the docked row shows whole strips only (H2), and cards outside the scrolling strip row (Master,
+  // row labels) leave room for its scrollbar at the bottom so the bottom-aligned dB / M/S rows line up across all cards.
+  const boardRef = useRef<HTMLDivElement>(null)
+  const [fitPx, setFitPx] = useState<number | null>(null)
+  const [sbPx, setSbPx] = useState(0)
+  useEffect(() => {
+    const board = boardRef.current
+    if (!board) return
+    const measure = (): void => {
+      const strips = board.querySelector<HTMLElement>(':scope > .mx-strips')
+      if (!strips) return
+      const first = strips.querySelector<HTMLElement>(':scope > .mx-strip')
+      setSbPx(first ? Math.max(0, strips.offsetHeight - first.offsetHeight) : 0)
+      if (!docked) return setFitPx(null)
+      const kids = [...board.children].filter((c): c is HTMLElement => c instanceof HTMLElement)
+      const others = kids.filter((c) => c !== strips).reduce((w, c) => w + c.offsetWidth, 0)
+      const boardGap = parseFloat(getComputedStyle(board).columnGap) || 0
+      const stripGap = parseFloat(getComputedStyle(strips).columnGap) || 0
+      setFitPx(wholeStripsWidth(board.clientWidth - others - boardGap * (kids.length - 1), first?.offsetWidth ?? 0, stripGap))
+    }
+    const ro = new ResizeObserver(measure)
+    ro.observe(board)
+    const strips = board.querySelector(':scope > .mx-strips')
+    if (strips) ro.observe(strips)
+    measure()
+    return () => ro.disconnect()
+  }, [docked])
   const levelOf = (id: string, db: number): number => live?.[id] ?? db
   const faderMove = (anchorId: string, db: number, alt: boolean): void => {
     if (!gesture.current) {
@@ -562,7 +624,7 @@ export function Mixer({ section, docked = false }: { section: MusicSection; dock
     musicCommand(cmds.length === 1 ? cmds[0] : { op: 'batch', label: `Move ${cmds.length} faders`, commands: cmds })
   }
   return (
-    <div className={`mixer${view.wide ? '' : ' narrow'}${docked ? ' docked' : ''}`} data-docked={docked} data-testid="mixer" data-wide={view.wide} data-fader-height={view.faderHeight} style={{ '--mx-fader-h': `${docked ? view.faderHeight : view.faderHeight + MIX_FADER_EXTRA_PX}px` } as React.CSSProperties} role="group" aria-label="Mixer">
+    <div className={`mixer${view.wide ? '' : ' narrow'}${docked ? ' docked' : ''}`} data-docked={docked} data-testid="mixer" data-wide={view.wide} data-fader-height={view.faderHeight} style={{ '--mx-fader-h': `${view.faderHeight}px` } as React.CSSProperties} role="group" aria-label="Mixer">
       <div className="mx-view" role="group" aria-label="Mixer view">
         <h3 className="music-section-title">Mixer{docked ? <span className="muted small"> · docked right · drag to resize</span> : null}</h3>
         {!docked ? (
@@ -581,9 +643,9 @@ export function Mixer({ section, docked = false }: { section: MusicSection; dock
           <summary className="btn" aria-label="Mixer view options" title={docked ? 'Fader height, fader top and strip width' : 'Fader height and fader top'}>⋯</summary>
         <div className="mx-tools mx-view-tools">
         <span className="mx-height" role="group" aria-label="Mixer height">
-          <button type="button" className="btn" data-testid="mixer-shorter" aria-label="Shorter faders and meters" title="Shorter faders and meters" disabled={view.faderHeight <= FADER_HEIGHT_MIN} onClick={() => setMixerFaderHeight(view.faderHeight - FADER_HEIGHT_STEP)}>−</button>
-          <input type="range" data-testid="mixer-height" className="mx-height-range" min={FADER_HEIGHT_MIN} max={FADER_HEIGHT_MAX} step={FADER_HEIGHT_STEP} value={view.faderHeight} aria-label="Fader and meter height" onChange={(e) => setMixerFaderHeight(Number(e.target.value))} />
-          <button type="button" className="btn" data-testid="mixer-taller" aria-label="Taller faders and meters" title="Taller faders and meters" disabled={view.faderHeight >= FADER_HEIGHT_MAX} onClick={() => setMixerFaderHeight(view.faderHeight + FADER_HEIGHT_STEP)}>+</button>
+          <button type="button" className="btn" data-testid="mixer-shorter" aria-label="Shorter faders and meters" title="Shorter minimum fader height (faders fill the panel; the panel scrolls below this height)" disabled={view.faderHeight <= FADER_HEIGHT_MIN} onClick={() => setMixerFaderHeight(view.faderHeight - FADER_HEIGHT_STEP)}>−</button>
+          <input type="range" data-testid="mixer-height" className="mx-height-range" min={FADER_HEIGHT_MIN} max={FADER_HEIGHT_MAX} step={FADER_HEIGHT_STEP} value={view.faderHeight} aria-label="Minimum fader and meter height" onChange={(e) => setMixerFaderHeight(Number(e.target.value))} />
+          <button type="button" className="btn" data-testid="mixer-taller" aria-label="Taller faders and meters" title="Taller minimum fader height (faders fill the panel; the panel scrolls below this height)" disabled={view.faderHeight >= FADER_HEIGHT_MAX} onClick={() => setMixerFaderHeight(view.faderHeight + FADER_HEIGHT_STEP)}>+</button>
         </span>
         <button type="button" className="btn" data-testid="mixer-fader-top" aria-pressed={faderTop === 12} title="Fader top: +6 dB (default) or +12 dB. Changes the fader travel only; 0 dB stays at the same position and no level changes." onClick={() => setFaderTop(faderTop === 12 ? 6 : 12)}>
           {faderTop === 12 ? 'Fader top +12 dB' : 'Fader top +6 dB'}
@@ -607,8 +669,9 @@ export function Mixer({ section, docked = false }: { section: MusicSection; dock
           </span>
         ) : null}
       </div>
-      <div className="mx-board">
-      <div className="mx-strips">
+      <div className="mx-board" ref={boardRef} style={{ '--mx-sb': `${sbPx}px` } as React.CSSProperties}>
+      {docked ? <RowLabels /> : null}
+      <div className="mx-strips" data-testid="mixer-strips" style={fitPx ? { maxWidth: fitPx } : undefined}>
         {section.tracks.map((t, idx) => stripHiddenReason(section.tracks, view, t.id) || (filter === 'tracks' && isBus(t)) || (filter === 'buses' && !isBus(t)) ? null : t.type === 'audio' || t.type === 'bus' || t.type === 'aux' ? (
           <TrackStrip
             key={t.id}

@@ -69,6 +69,23 @@ try {
     return { tops, mutes, masterTop: Math.round(master?.top ?? -1), gap: Math.round((m?.left ?? 0) - (last?.right ?? 0)) }`)
   log(new Set(al.tops).size === 1 && new Set(al.mutes).size === 1 && al.masterTop === al.tops[0], 'mix rows aligned (fader tops, M/S rows, Master fader)', al)
   log(al.gap >= 0 && al.gap <= 12, 'Master card directly after the last strip', { gap: al.gap })
+  // FIX review M3/M4/M5: Master dB on the strips' dB row, Master meter styled like the strips, M/S + routing + Add buttons in view.
+  const mx = await app.ev(`
+    const q = (sel) => [...document.querySelectorAll(sel)]
+    const r = (e) => e?.getBoundingClientRect()
+    const stripDb = q('[data-testid="mixer-strip"] [data-testid="mixer-db"]').map((e) => Math.round(r(e).top))
+    const masterDb = Math.round(r(document.querySelector('[data-testid="mixer-master-db"]'))?.top ?? -1)
+    const meter = document.querySelector('[data-testid="mixer-master-meter"] .mu-meter'), sm = document.querySelector('[data-testid="mixer-strip-meters"] .mu-meter')
+    const bottomOf = (sel) => Math.max(...q(sel).map((e) => r(e).bottom))
+    const notice = r(document.querySelector('[data-testid="music-empty"]'))
+    const limit = Math.min(innerHeight, notice && notice.height > 0 ? notice.top : innerHeight)
+    return { stripDb, masterDb, masterMeterBorder: meter ? getComputedStyle(meter).borderTopWidth : 'none', stripMeterBorder: sm ? getComputedStyle(sm).borderTopWidth : 'none',
+      mutesBottom: Math.round(bottomOf('[data-testid="mixer-mute"]')), outBottom: Math.round(bottomOf('[data-testid="mixer-out-label"]')),
+      addBottom: Math.round(bottomOf('[data-testid="mixer-add-group"], [data-testid="mixer-add-return"]')), limit: Math.round(limit), vh: innerHeight }`)
+  log(new Set(mx.stripDb).size === 1 && Math.abs(mx.masterDb - mx.stripDb[0]) <= 1, 'Master dB on the same row as the strips dB', mx)
+  log(mx.masterMeterBorder === mx.stripMeterBorder, 'Master meter styled like the strip meters', mx)
+  log(mx.mutesBottom <= mx.limit && mx.outBottom <= mx.limit, 'M/S and routing inside the viewport without scrolling', mx)
+  log(mx.addBottom <= mx.limit, 'Add group / Add return not clipped by the bar below', mx)
   const themes = [{ name: 'mirage', skin: 'mirage', contrast: false }, { name: 'light', skin: 'light', contrast: false }, { name: 'hc', skin: 'mirage', contrast: true }]
   await app.ev(`document.querySelector('[data-testid="music-view-arrange"]')?.click(); await new Promise((r) => setTimeout(r, 900)); return true`)
   for (const t of themes) {
@@ -101,6 +118,27 @@ try {
       log(n.notice && n.shared && n.icon && n.dismiss && n.left >= 8, 'insert notice uses the shared Notice (icon, dismiss, not at x=0)', n)
       log(n.rulerInLine && n.lineH <= 34, 'meter strip and scrub track are one compact row', n)
       log(n.outputMeters === 1, 'one output meter on screen', n)
+      // FIX review H2/M1/M2/M7/M6 (docked).
+      const k = await app.ev(`
+        const dock = document.querySelector('[data-testid="music-dock"]'), dr = dock.getBoundingClientRect()
+        const row = dock.querySelector('[data-testid="mixer-strips"]'), rr = row.getBoundingClientRect()
+        const vis = [...row.querySelectorAll('[data-testid="mixer-strip"]')].map((s) => s.getBoundingClientRect()).filter((b) => b.right > rr.left + 1 && b.left < rr.right - 1)
+        const sliced = vis.filter((b) => b.left < rr.left - 1 || b.right > rr.right + 1 || b.right > dr.right + 1).length
+        const fader = dock.querySelector('[data-testid="mixer-strip"] .mu-fader-row')?.getBoundingClientRect()
+        const add = dock.querySelector('[data-testid="mixer-add-group"]')?.getBoundingClientRect()
+        const tools = dock.querySelector('[data-testid="mixer-tools"]')?.getBoundingClientRect()
+        const meter = dock.querySelector('[data-testid="mixer-strip-meters"] .mu-meter')
+        const labels = [...dock.querySelectorAll('[data-testid="mixer-row-labels"] .mx-rowlabel')].map((e) => e.textContent.trim())
+        const sum = dock.querySelector('[data-testid="mixer-view-menu"] > summary')
+        return { visible: vis.length, sliced, rowRight: Math.round(rr.right), dockRight: Math.round(dr.right), faderH: Math.round(fader?.height ?? 0), dockH: Math.round(dr.height), slack: Math.round(dr.bottom - (tools?.bottom ?? 0)),
+          addInDock: add ? add.bottom <= dr.bottom + 1 : false, meterBg: meter ? getComputedStyle(meter).backgroundImage.slice(0, 40) : '', holdLines: dock.querySelectorAll('.mu-meter-hold').length,
+          labels, menuLabel: sum?.getAttribute('aria-label') ?? '', menuTitle: sum?.getAttribute('title') ?? '', marker: sum ? getComputedStyle(sum).listStyleType : '',
+          labelClipped: [...dock.querySelectorAll('[data-testid="mixer-row-labels"] .mx-rowlabel')].some((e) => e.scrollWidth > e.clientWidth + 1) }`)
+      log(k.visible >= 1 && k.sliced === 0, 'no docked strip crosses the dock right edge (whole strips only)', k)
+      log(k.faderH >= 90 && k.slack >= 0 && k.slack <= 24 && k.addInDock, 'docked faders fill the dock height, Add group still reachable', k)
+      log(k.meterBg.startsWith('linear-gradient') && k.holdLines === 0, 'idle docked meters show the unlit scale (no empty track with --)', k)
+      log(['Effects', 'Sends', 'Pan', 'Out'].every((l) => k.labels.includes(l)) && !k.labelClipped, 'docked row-label column (labels not cut)', k)
+      log(!!k.menuLabel && !!k.menuTitle && k.marker === 'none', 'dock header menu has a label and tooltip, no bare triangle', k)
     }
     await app.shot(path.join(shotDir, `music-arrange-${t.name}-${size}.png`))
   }
