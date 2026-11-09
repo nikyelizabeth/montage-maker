@@ -7013,6 +7013,15 @@ html:has(.onb-screen) body {
   flex: 1;
 }
 
+/* FIX-UIREVIEW-DAW-D17: Mix as audio file dialog (shared fields stacked; stem count beside Export as). */
+.render-mix-form { display: flex; flex-direction: column; gap: var(--space-4); }
+.render-mix-row { display: flex; align-items: flex-end; gap: var(--space-4); }
+.render-mix-row > .ui-textfield { flex: 1; }
+.render-mix-count { padding-bottom: var(--space-3); color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.render-mix-help { max-width: 340px; }
+.render-mix-help p { margin: 0 0 var(--space-3); }
+.render-mix-help p:last-child { margin-bottom: 0; }
+
 /* C10: Tutorial button, panel and page tours. */
 .sr-only {
   position: absolute;

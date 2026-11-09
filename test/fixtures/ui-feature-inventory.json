@@ -2527,10 +2527,10 @@
     },
     {
       "id": "music.exportWav",
-      "label": "Mix as WAV…",
+      "label": "Mix as audio file…",
       "category": "File",
       "menus": [
-        "File > Export > Mix as WAV…"
+        "File > Export > Mix as audio file…"
       ],
       "shortcut": null,
       "also": [],

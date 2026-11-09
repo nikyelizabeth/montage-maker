@@ -1,18 +1,29 @@
 import { useState } from 'react'
 import { sectionRefs } from '../../../../shared/audioPlayback'
-import { DEFAULT_MP3_KBPS, MAX_RENDER_TITLE, MAX_TAIL_SECONDS, MP3_KBPS, validateRenderRequest, type RenderBitDepth, type RenderContainer, type RenderRange } from '../../../../shared/audioRender'
+import { DEFAULT_MP3_KBPS, MAX_RENDER_TITLE, MAX_TAIL_SECONDS, MP3_KBPS, planStems, validateRenderRequest, type RenderBitDepth, type RenderContainer, type RenderRange } from '../../../../shared/audioRender'
 import { readMusic } from '../../../../shared/music/model'
 import { musicRenderRefusal } from '../../../../shared/music/availability'
 import { audioOnlySection } from '../../../../shared/music/instrumentScore'
 import * as store from '../../store/project'
-import { Button, Dialog } from '../../ui'
+import { Button, Checkbox, Dialog, Popover, Select, TextField } from '../../ui'
 
 /**
- * File > Export > Mix as WAV… (DAW-B8, behind the `musicStudio` flag). The choices become a render request; main asks for the file
- * (save dialog), queues a job in the Jobs list and the mix is made by the audio engine (not FFmpeg). Closing this dialog never
- * affects a render that is already running.
+ * File > Export > Mix as audio file… (DAW-B8, behind the `musicStudio` flag). The choices become a render request; main asks for the file
+ * (save dialog), queues a job in the Jobs list and the mix is made by the audio engine. Closing this dialog never
+ * affects a render that is already running. Explanations live behind the "?" popover and in docs/help/music/export-wav.md.
  */
 type Reply = { ok?: boolean; error?: string; cancelled?: boolean; id?: string; file?: string }
+
+const FORMATS = [
+  { value: 'wav16', label: 'WAV, 16-bit' },
+  { value: 'wav24', label: 'WAV, 24-bit' },
+  { value: 'wav32', label: 'WAV, 32-bit float' },
+  { value: 'aiff16', label: 'AIFF, 16-bit' },
+  { value: 'aiff24', label: 'AIFF, 24-bit' },
+  { value: 'flac16', label: 'FLAC, 16-bit' },
+  { value: 'flac24', label: 'FLAC, 24-bit' },
+  { value: 'mp3_24', label: 'MP3' }
+]
 
 export function RenderMixDialog({ onClose, onNotice }: { onClose: () => void; onNotice: (m: string) => void }): React.JSX.Element {
   const [range, setRange] = useState<'all' | 'loop'>('all')
@@ -37,6 +48,8 @@ export function RenderMixDialog({ onClose, onNotice }: { onClose: () => void; on
   // MIDI/instrument tracks are made by the instrument path (Main rebuilds the same audio-only view); only what is still unsupported is refused.
   const limitation = section ? musicRenderRefusal(audioOnlySection(section)) : null
   const hasLoop = !!section?.loop && section.loop.end > section.loop.start
+  // Same plan main uses for the stem files (read-only): tracks or groups, + 1 for the full mix when ticked.
+  const stemCount = section && stems !== 'mix' ? planStems(section, 'Mix', 'wav', { mode: stems, includeMaster: withMaster }).length : null
 
   const start = async (): Promise<void> => {
     if (!section) return setError('This project has no music to render.')
@@ -69,6 +82,15 @@ export function RenderMixDialog({ onClose, onNotice }: { onClose: () => void; on
       title="Mix as audio file"
       dismissible={!busy}
       onClose={onClose}
+      details={
+        <Popover label="About Mix as audio file" trigger={<span aria-hidden="true">?</span>}>
+          <div className="render-mix-help" data-testid="render-help">
+            <p>The mix is made by the audio engine, the same way it plays. FLAC and MP3 are encoded by the bundled FFmpeg. It runs as a job; video exports are not affected.</p>
+            <p>Protected projects and encrypted profiles save the file encrypted (.mmenc). No unencrypted audio copy is written.</p>
+            <p>Stems keep each track’s sends and effects. The project’s sample rate is always used.</p>
+          </div>
+        </Popover>
+      }
       actions={
         <>
           <Button autoFocus disabled={busy || !section || !!limitation} onClick={() => void start()} data-testid="render-start">
@@ -80,69 +102,59 @@ export function RenderMixDialog({ onClose, onNotice }: { onClose: () => void; on
         </>
       }
     >
-      <div data-testid="render-mix-dialog">
+      <div data-testid="render-mix-dialog" className="render-mix-form">
         {limitation && <p className="warn" role="alert" data-testid="render-feature-notice">{limitation}</p>}
-        <p className="muted">The mix is made by the audio engine, the same way it plays, and saved as a WAV, AIFF, FLAC or MP3 file. FLAC and MP3 are encoded by the bundled FFmpeg. It runs as a job; video exports are not affected.</p>
-        <p className="muted small">For protected projects or encrypted profiles, the file is saved encrypted with a .mmenc extension. No unencrypted audio copy is written.</p>
-        <div className="field">
-          <label htmlFor="rm-range">What to render</label>
-          <select id="rm-range" value={range} onChange={(e) => setRange(e.target.value as 'all' | 'loop')} data-testid="render-range">
-            <option value="all">The whole arrangement</option>
-            <option value="loop" disabled={!hasLoop}>
-              The loop range{hasLoop ? '' : ' (set one first)'}
-            </option>
-          </select>
+        <div className="render-mix-row">
+          <Select
+            label="Export as"
+            value={stems}
+            onChange={setStems}
+            testId="render-stems"
+            options={[
+              { value: 'mix', label: 'One mix file' },
+              { value: 'tracks', label: 'Stems: one file per track' },
+              { value: 'groups', label: 'Stems: one file per folder or group' }
+            ]}
+          />
+          {stemCount !== null && (
+            <span className="render-mix-count" data-testid="render-stem-count">
+              {stemCount === 0 ? 'Nothing audible' : `${stemCount} ${stemCount === 1 ? 'file' : 'files'}`}
+            </span>
+          )}
         </div>
-        {range === 'all' && (
-          <div className="field">
-            <label htmlFor="rm-tail">Tail after the last clip (seconds)</label>
-            <input id="rm-tail" type="number" min={0} max={MAX_TAIL_SECONDS} step={0.5} value={tail} onChange={(e) => setTail(e.target.value)} data-testid="render-tail" />
-          </div>
-        )}
-        <div className="field">
-          <label htmlFor="rm-bits">Format</label>
-          <select id="rm-bits" value={`${container}${bits}`} onChange={(e) => pick(e.target.value)} data-testid="render-bits">
-            <option value="wav16">WAV, 16-bit</option>
-            <option value="wav24">WAV, 24-bit</option>
-            <option value="wav32">WAV, 32-bit float</option>
-            <option value="aiff16">AIFF, 16-bit</option>
-            <option value="aiff24">AIFF, 24-bit</option>
-            <option value="flac16">FLAC, 16-bit</option>
-            <option value="flac24">FLAC, 24-bit</option>
-            <option value="mp3_24">MP3</option>
-          </select>
-        </div>
+        <Select label="Format" value={`${container}${bits}`} onChange={pick} testId="render-bits" options={FORMATS} />
         {container === 'mp3' && (
-          <div className="field">
-            <label htmlFor="rm-kbps">MP3 quality</label>
-            <select id="rm-kbps" value={kbps} onChange={(e) => setKbps(Number(e.target.value))} data-testid="render-kbps">
-              {MP3_KBPS.map((k) => <option key={k} value={k}>{k} kbps</option>)}
-            </select>
-          </div>
+          <Select label="MP3 quality" value={String(kbps)} onChange={(v) => setKbps(Number(v))} testId="render-kbps" options={MP3_KBPS.map((k) => ({ value: String(k), label: `${k} kbps` }))} />
         )}
-        <div className="field">
-          <label htmlFor="rm-title">Title tag (optional)</label>
-          <input id="rm-title" type="text" maxLength={MAX_RENDER_TITLE} value={title} onChange={(e) => setTitle(e.target.value)} data-testid="render-title" />
-        </div>
-        <div className="field">
-          <label htmlFor="rm-stems">Files</label>
-          <select id="rm-stems" value={stems} onChange={(e) => setStems(e.target.value as 'mix' | 'tracks' | 'groups')} data-testid="render-stems">
-            <option value="mix">One mix file</option>
-            <option value="tracks">Stems: one file per track</option>
-            <option value="groups">Stems: one file per folder or group</option>
-          </select>
-        </div>
-        {stems !== 'mix' && (
-          <label className="row">
-            <input type="checkbox" checked={withMaster} onChange={(e) => setWithMaster(e.target.checked)} data-testid="render-stems-master" /> Also save the full mix (Master)
-          </label>
+        <Select
+          label="What to render"
+          value={range}
+          onChange={setRange}
+          testId="render-range"
+          options={[
+            { value: 'all', label: 'The whole arrangement' },
+            { value: 'loop', label: `The loop range${hasLoop ? '' : ' (set one first)'}`, disabled: !hasLoop }
+          ]}
+        />
+        {range === 'all' && (
+          <TextField label="Tail after the last clip (seconds)" type="number" min={0} max={MAX_TAIL_SECONDS} step={0.5} value={tail} onChange={setTail} data-testid="render-tail" />
         )}
+        <TextField
+          label={stems === 'mix' ? 'Title tag (optional)' : 'Title tag (optional, same for every stem)'}
+          type="text"
+          maxLength={MAX_RENDER_TITLE}
+          value={title}
+          onChange={setTitle}
+          data-testid="render-title"
+        />
+        {stems !== 'mix' && <Checkbox label="Also save the full mix (Master)" checked={withMaster} onChange={setWithMaster} testId="render-stems-master" />}
         {bits === 16 && container !== 'mp3' && (
-          <label className="row">
-            <input type="checkbox" checked={dither} onChange={(e) => setDither(e.target.checked)} data-testid="render-dither" /> Add dither (TPDF, ±1 step) when reducing to 16-bit
-          </label>
+          <Checkbox label="Add dither (TPDF, ±1 step) when reducing to 16-bit" checked={dither} onChange={setDither} testId="render-dither" />
         )}
-        <p className="muted">Sample rate: {section ? `${section.sampleRate / 1000} kHz (the project’s)` : '—'}. Stems keep each track’s sends and effects; the project’s sample rate is always used.</p>
+        <span className="ui-hint" data-testid="render-rate">Sample rate: {section ? `${section.sampleRate / 1000} kHz (project)` : '—'}</span>
+        <span className="sr-only" aria-live="polite" data-testid="render-start-live">
+          {stems === 'mix' ? 'Render button: Choose file and render' : 'Render button: Choose folder and render'}
+        </span>
         {error && (
           <div className="transport-error" role="alert" data-testid="render-error">
             {error}
