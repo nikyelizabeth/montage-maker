@@ -191,6 +191,7 @@ export const TIERS: Readonly<Record<string, TierSpec>> = {
   'help.replayIntro': 'rare',
   'help.checkUpdates': 'rare',
   'help.reportProblem': 'rare',
+  'help.sendFeedback': 'rare',
   'help.about': 'rare',
   // Player page
   'player.open': { default: 'secondary', home: 'primary' },

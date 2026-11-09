@@ -117,7 +117,7 @@ const api = {
   diagnostics: {
     previousRun: (): Promise<{ endedUncleanly: true; startedAt: string } | null> => ipcRenderer.invoke('diagnostics:previousRun'),
     /** Exact contents of the report (names, sizes, text) for review before saving. */
-    bundlePreview: (): Promise<{ name: string; bytes: number; text?: string; binary: boolean }[]> => ipcRenderer.invoke('diagnostics:bundlePreview'),
+    bundlePreview: (feedback?: { note: string; workspace: string; screenshot: boolean }): Promise<{ name: string; bytes: number; text?: string; binary: boolean }[]> => ipcRenderer.invoke('diagnostics:bundlePreview', feedback),
     /** Asks where to save the previewed report as a .zip; null if cancelled. */
     bundleSave: (): Promise<string | null> => ipcRenderer.invoke('diagnostics:bundleSave')
   },

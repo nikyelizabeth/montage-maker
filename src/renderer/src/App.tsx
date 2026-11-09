@@ -91,6 +91,7 @@ import { StudioNotice } from './components/StudioNotice'
 import { AudioOriginalsNotice } from './components/AudioOriginalsNotice'
 import { CrashNotice } from './components/CrashNotice'
 import { DiagnosticsReportDialog } from './components/DiagnosticsReportDialog'
+import { t } from './store/i18n'
 import { sourcesOf } from '../../shared/music/sources'
 import { isProtectedAudioRef } from '../../shared/protectedAudio'
 import type { MenuItem } from './components/Menu'
@@ -298,6 +299,7 @@ export default function App(): React.JSX.Element {
   const [showSignOut, setShowSignOut] = useState(false)
   const [showShortcuts, setShowShortcuts] = useState(false)
   const [showReportProblem, setShowReportProblem] = useState(false)
+  const [showSendFeedback, setShowSendFeedback] = useState(false)
   const [showSearch, setShowSearch] = useState(false)
   // Accounts: what the Home page's "Add account" does here, whether this is a guest session, and the pending request to open it.
   const [addMode, setAddMode] = useState<string | null>(null)
@@ -1811,6 +1813,7 @@ export default function App(): React.JSX.Element {
     'help.replayIntro': { run: () => setShowIntro(true) },
     'help.checkUpdates': { run: () => { void window.api.updates.check(); setShowUpdates(true) } },
     'help.reportProblem': { run: () => setShowReportProblem(true) },
+    'help.sendFeedback': { run: () => setShowSendFeedback(true) },
     'help.about': { run: () => setShowUpdates(true) }
   }
   const cmdCtx: CommandContext = {
@@ -2519,6 +2522,9 @@ export default function App(): React.JSX.Element {
       {unlocked && !security?.decoy && <CrashNotice />}
       {showReportProblem && !security?.decoy && <DiagnosticsReportDialog title="Report a problem" onClose={() => setShowReportProblem(false)}
         intro={<p>Build a diagnostics report from this computer's recent logs and settings. Review exactly what it contains, then save it as a .zip. Nothing is uploaded automatically.</p>} />}
+      {showSendFeedback && !security?.decoy && <DiagnosticsReportDialog title={t('feedback.title')}onClose={() => setShowSendFeedback(false)}
+        feedback={{ workspace: studio, screenshotAllowed: !security?.encrypted && !doc.protection }}
+        intro={<p>Write a note and save a feedback file on this computer. It holds your note, the workspace you are in, versions and recent redacted logs. A screenshot is added only if you tick it. Nothing is uploaded; you decide whether to share the file.</p>} />}
       {unlocked && !security?.decoy && !projectLock && !projectDialog && (doc.protection || security?.encrypted) && <AudioOriginalsNotice key={doc.protection?.id ?? 'profile'} domain={doc.protection?.id ?? null} onMappings={protectedAudioMappings} />}
       {projectDialog === 'change' && doc.protection && (
         <ProjectPasswordDialog

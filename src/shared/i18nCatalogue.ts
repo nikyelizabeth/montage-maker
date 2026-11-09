@@ -16,4 +16,9 @@ export const EN_CATALOGUE: Readonly<Record<string, string>> = Object.freeze({
   'newMusic.beatUnit': 'Beat unit',
   'newMusic.sampleRate': 'Sample rate',
   'newMusic.rateKhz': '{khz} kHz',
+  // Send feedback dialog (PQ-6)
+  'feedback.title': 'Send feedback',
+  'feedback.back': 'Back',
+  'feedback.note': 'Your note',
+  'feedback.screenshot': 'Include a screenshot of this window',
 })

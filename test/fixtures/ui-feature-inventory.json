@@ -1,9 +1,9 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 194,
-    "menuEntries": 159,
-    "withShortcut": 90,
+    "commands": 195,
+    "menuEntries": 160,
+    "withShortcut": 91,
     "localShortcuts": 81,
     "commandSearchOnly": 36,
     "dynamicMenus": 2,
@@ -5608,6 +5608,52 @@
       "offeredOutsideOwner": [],
       "primaryLocation": "Menu: Help > Report a problem…",
       "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "help.sendFeedback",
+      "label": "Send feedback…",
+      "category": "Help",
+      "menus": [
+        "Help > Send feedback…"
+      ],
+      "shortcut": "Mod+Alt+F",
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.setShowSendFeedback",
+      "owner": "shared",
+      "tiers": {
+        "video": "rare",
+        "music": "rare",
+        "combined": "rare",
+        "home": "rare",
+        "library": "rare",
+        "browser": "rare",
+        "player": "rare"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Menu: Help > Send feedback…",
+      "secondaryAccess": [
+        "shortcut",
         "Ctrl K"
       ],
       "screenLabels": [],

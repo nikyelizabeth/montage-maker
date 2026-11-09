@@ -52,7 +52,7 @@ import { arrangeWindows, resetPositions, editorStartup, trackEditor, detachedPan
 import { chromeOptions, parseChromeMode, type WindowInfo, type WindowState } from '../shared/chrome'
 import { broadcast, closeOtherWindows, closeViews, createAppWindow, createSplashWindow, guardedHandle, integratedChrome, registry, setDecoyGate, onSessionEnd, onWindowGone } from './ipcGuard'
 import { existsSync, readdirSync } from 'node:fs'
-import { buildBundleEntries, bundlePreview, zipEntries, type BundleEntry } from './diagnosticsBundle'
+import { buildBundleEntries, bundlePreview, zipEntries, type BundleEntry, type FeedbackInput } from './diagnosticsBundle'
 import { readFile, rm, stat, statfs, writeFile } from 'node:fs/promises'
 import type { SystemStats } from '../shared/statusStrip'
 import os from 'node:os'
@@ -1082,8 +1082,19 @@ function registerIpc(): void {
   })
   // PQ-1 cp4: "Report a problem". The preview is built from the exact entries that the save then writes; nothing is sent.
   let bundleDraft: BundleEntry[] | null = null
-  handle('diagnostics:bundlePreview', () => {
+  handle('diagnostics:bundlePreview', async (_e, raw: unknown) => {
     const dataDir = app.getPath('userData')
+    // PQ-6 "Send feedback": optional note + workspace + explicit screenshot tick. Screenshots are taken only where crash dumps
+    // are allowed (ordinary, unencrypted, non-profile data folder), so a protected profile can never put pixels in a bundle.
+    let feedback: FeedbackInput | undefined
+    if (raw && typeof raw === 'object' && typeof (raw as { note?: unknown }).note === 'string') {
+      const o = raw as { note: string; workspace?: unknown; screenshot?: unknown }
+      let screenshotPng: Buffer | null = null
+      if (o.screenshot === true && crashDumpsAllowed(dataDir, getRole().kind) && win && !win.isDestroyed()) {
+        try { screenshotPng = (await win.webContents.capturePage()).toPNG() } catch { screenshotPng = null }
+      }
+      feedback = { note: o.note, workspace: typeof o.workspace === 'string' ? o.workspace : '', screenshotPng }
+    }
     const logs = diagLog()?.files() ?? []
     // The audio service's content-free native crash records (code + module+offset only) travel as text like logs, in any profile.
     try {
@@ -1100,7 +1111,8 @@ function registerIpc(): void {
       versions: { app: app.getVersion(), channel: CHANNEL, electron: process.versions.electron, chrome: process.versions.chrome, node: process.versions.node, platform: process.platform, arch: process.arch, os: os.release() },
       hardware: getHardware(),
       logFiles: logs,
-      dumpFiles: dumps
+      dumpFiles: dumps,
+      feedback
     })
     return bundlePreview(bundleDraft)
   })

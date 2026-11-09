@@ -16,7 +16,7 @@ Video projects: [Restore from backup](video/restore-from-backup.md) recovers an 
 
 Settings: [Accessibility](settings/accessibility.md) covers reduce motion, UI scale, colour-blind-safe tracks and keyboard use. [Appearance](settings/appearance.md) covers themes, accent, accessibility options and Command Search. [First start, intro and installer](settings/first-run-and-installer.md) covers Setup, Replay intro and start routing.
 
-Diagnostics: [Report a problem](report-a-problem.md) builds a local, reviewable zip; nothing is uploaded.
+Diagnostics: [Report a problem](report-a-problem.md) builds a local, reviewable zip; nothing is uploaded. [Send feedback](send-feedback.md) adds your note and an optional screenshot (off by default).
 
 Help describes actual tested behavior. A new/changed user-visible feature is not done until its current help page ships, with real app-harness screenshots where relevant. A pure model or unavailable control gets a clear limit, never fictional usage instructions. Every newly possible creator journey stage also needs a tutorial using the journey fixtures.
 

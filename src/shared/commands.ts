@@ -184,6 +184,7 @@ export const COMMANDS: readonly CommandDef[] = [
   def('help.replayIntro','Replay intro', 'Help', 'App.setShowIntro', 'Show the short introduction again; it changes nothing', { needs: ['unlocked'] }),
   def('help.checkUpdates', 'Check for updates', 'Help', 'window.api.updates.check', 'Ask the release page whether a newer version is published', { needs: ['unlocked'] }),
   def('help.reportProblem', 'Report a problem…', 'Help', 'App.setShowReportProblem', 'Review and save a local diagnostics report; nothing is uploaded', { needs: ['unlocked'] }),
+  def('help.sendFeedback', 'Send feedback…', 'Help', 'App.setShowSendFeedback', 'Write a note and save a local feedback file you can pass on; nothing is uploaded', { shortcut: 'Mod+Alt+F', needs: ['unlocked'] }),
   def('help.about','About and updates…', 'Help', 'App.setShowUpdates', 'Version, build and channel', { needs: ['unlocked'] }),
   def('text.addTitle', 'Add title', 'Edit', 'texts.addTitle', 'Add a title text over the montage at the preview playhead (the Add title button of the Text section)', { shortcut: 'Mod+Alt+T', needs: ['unlocked', 'project-writable', 'workspace:montage'] }),
   def('clip.addTransition', 'Add transition to selected clips', 'Edit', 'clipEdits.addTransitionToSelection', 'Give the selected clips their own dissolve transition (change its kind in the clip inspector, Effects tab); one undo step', { shortcut: 'Mod+Alt+R', needs: ['unlocked', 'project-writable', 'workspace:montage', 'selection:clip'] }),
