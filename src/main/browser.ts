@@ -97,12 +97,17 @@ import {
   MAX_THUMBS,
   MAX_THUMB_CHARS,
   parseScan,
+  planThumbs,
   scanPosters,
   SCAN_SCRIPT,
   sizeFromHeaders,
   type MediaItem,
-  type MediaSelection
+  type MediaSelection,
+  type NoThumb
 } from '../shared/pageMedia'
+
+/** A thumbnail the main process fetched for one item of the page, or why it has none. */
+type ThumbResult = { thumb: string } | { why: NoThumb }
 import { EXTRACT_NOTICE } from '../shared/extract'
 import { testHooksOn } from '../shared/testHooks'
 import { guardedHandle, registry, sendTo } from './ipcGuard'
@@ -151,7 +156,7 @@ interface Tab {
   /** The last answered "Not now", so the same sign-in is not offered again at once. */
   dismissed: string
   /** Media on this page (D6): what the last scan found, what the network showed, and a counter that cancels stale scans. Main memory only. */
-  media: { scan: MediaItem[]; net: MediaItem[]; rev: number; gen: number; scanning: boolean }
+  media: { scan: MediaItem[]; net: MediaItem[]; rev: number; gen: number; scanning: boolean; page: number; thumbs: Map<string, ThumbResult>; fetching: Set<string> }
   /** Opened in a Private Browsing window: own in-memory session, never recorded in history, no password saving. */
   private: boolean
 }
@@ -450,7 +455,7 @@ function openTab(url: string, activate = true, winId = MAIN_WINDOW): Tab | null 
       session: browserSession(isPrivateWin(winId))
     }
   })
-  const tab: Tab = { private: isPrivateWin(winId), id: nextId++, view, url: '', title: '', loading: false, error: null, blocked: [], denied: [], lastGesture: -GESTURE_QUIET, nextBlocked: 1, logins: [], loginKey: '', probing: false, again: false, typed: null, submitAt: 0, pending: null, dismissed: '', media: { scan: [], net: [], rev: 0, gen: 0, scanning: false } }
+  const tab: Tab = { private: isPrivateWin(winId), id: nextId++, view, url: '', title: '', loading: false, error: null, blocked: [], denied: [], lastGesture: -GESTURE_QUIET, nextBlocked: 1, logins: [], loginKey: '', probing: false, again: false, typed: null, submitAt: 0, pending: null, dismissed: '', media: { scan: [], net: [], rev: 0, gen: 0, scanning: false, page: 0, thumbs: new Map(), fetching: new Set() } }
   tabs.set(tab.id, tab)
   wins = addTab(wins, winId, tab.id, activate)
   win.contentView.addChildView(view)
@@ -930,6 +935,9 @@ function mediaChanged(tab: Tab): void {
 /** A new page in the tab: its old list, and any scan still running for the old page, are discarded. */
 function clearMedia(tab: Tab): void {
   tab.media.gen++
+  tab.media.page++
+  tab.media.thumbs.clear()
+  tab.media.fetching.clear()
   tab.media.scan = []
   tab.media.net = []
   tab.media.scanning = false
@@ -944,25 +952,30 @@ function clearMedia(tab: Tab): void {
 
 const THUMB_PARALLEL = 3
 
-/** Gives the picture-less items of a scan a thumbnail, biggest first, a few at a time; stale work (a newer scan, a lock) is dropped. */
-async function fillThumbs(tab: Tab, found: MediaItem[], posters: Record<string, string>, gen: number): Promise<void> {
-  const have = new Set(found.filter((m) => m.thumb).map((m) => m.thumb)).size
-  const wanted = found
-    .filter((m) => !m.thumb && !m.small && (m.kind === 'image' || m.kind === 'gif' || (m.kind === 'video' && posters[m.id])) && m.certainty !== 'unsupported')
-    .sort((a, b) => (b.width ?? 0) * (b.height ?? 0) - (a.width ?? 0) * (a.height ?? 0))
-    .slice(0, Math.max(0, MAX_THUMBS - have))
-  if (!wanted.length) return
+/** An item with a fetched result applied: its picture, or the reason it has none. */
+const withThumb = (x: MediaItem, r: ThumbResult): MediaItem => ('thumb' in r ? { ...x, thumb: r.thumb, noThumb: undefined } : { ...x, noThumb: r.why })
+
+/**
+ * Gives the picture-less items of a scan a thumbnail, biggest first, a few at a time. Results are kept per page (`media.thumbs`),
+ * so a rescan of the same page (the page loading more, the sidebar opening, "Scan again") neither drops a fetch in progress
+ * nor fetches again; only a new page or a lock makes the work stale. (Before, every rescan bumped the scan counter the fetches
+ * checked, so on a busy page that keeps loading most fetches were thrown away and the items stayed without a preview.)
+ */
+async function fillThumbs(tab: Tab, wanted: MediaItem[], posters: Record<string, string>, page: number): Promise<void> {
+  const queue = wanted.filter((m) => !tab.media.fetching.has(m.id) && !tab.media.thumbs.has(m.id))
+  if (!queue.length) return
+  for (const m of queue) tab.media.fetching.add(m.id)
   const ses = browserSession(tab.private)
-  const queue = [...wanted]
+  const stale = (): boolean => tab.media.page !== page || locked || tab.view.webContents.isDestroyed()
   const worker = async (): Promise<void> => {
     for (let m = queue.shift(); m; m = queue.shift()) {
-      const stale = (): boolean => tab.media.gen !== gen || locked || tab.view.webContents.isDestroyed()
       if (stale()) return
-      const thumb = await remoteThumb(ses, posters[m.id] ?? m.url, tab.url, MAX_THUMB_CHARS)
+      const r = await remoteThumb(ses, posters[m.id] ?? m.url, tab.url, MAX_THUMB_CHARS)
       if (stale()) return
-      if (!thumb) continue
       const same = m.id
-      tab.media.scan = tab.media.scan.map((x) => (x.id === same ? { ...x, thumb } : x))
+      tab.media.fetching.delete(same)
+      tab.media.thumbs.set(same, r)
+      tab.media.scan = tab.media.scan.map((x) => (x.id === same ? withThumb(x, r) : x))
       mediaChanged(tab)
     }
   }
@@ -991,13 +1004,21 @@ async function scanMedia(tab: Tab): Promise<void> {
     found = []
   }
   if (tab.media.gen !== gen || locked || wc.isDestroyed() || wc.getURL() !== url) return
-  // A rescan of the same page keeps the pictures already drawn (they are not fetched again).
+  // A rescan of the same page keeps the pictures already drawn and the fetch results (they are not fetched again).
   const drawn = new Map(tab.media.scan.filter((x) => x.thumb).map((x) => [x.id, x.thumb]))
-  found = found.map((x) => (!x.thumb && drawn.has(x.id) ? { ...x, thumb: drawn.get(x.id)! } : x))
-  tab.media.scan = found
+  found = found.map((x) => {
+    if (x.thumb) return x
+    if (drawn.has(x.id)) return { ...x, thumb: drawn.get(x.id)! }
+    const r = tab.media.thumbs.get(x.id)
+    return r ? withThumb(x, r) : x
+  })
+  // Items whose fetch already failed keep their reason and are not planned again.
+  const plan = planThumbs(found.filter((x) => !x.noThumb), posters)
+  const planned = new Map(plan.items.map((x) => [x.id, x]))
+  tab.media.scan = found.map((x) => planned.get(x.id) ?? x)
   tab.media.scanning = false
   mediaChanged(tab)
-  void fillThumbs(tab, found, posters, gen).catch(() => {})
+  void fillThumbs(tab, plan.wanted, posters, tab.media.page).catch(() => {})
 }
 
 /** The merged list for the sidebar (with thumbnails). Empty while locked. */
@@ -1558,7 +1579,8 @@ async function act(action: string, p: Record<string, unknown>, win: number): Pro
       const tab = tabFor(p['id'])
       if (!tab || !checkUrl(tab.url).ok) return { ok: false }
       const existing = findBookmark(d.bookmarks, tab.url)
-      d.bookmarks = existing ? removeBookmark(d.bookmarks, existing.id) : addBookmark(d.bookmarks, { id: randomUUID(), title: tab.title, url: tab.url }, d.folders)
+      // The star puts a new bookmark on the bar (as other browsers do), so it shows where the user expects it.
+      d.bookmarks = existing ? removeBookmark(d.bookmarks, existing.id) : addBookmark(d.bookmarks, { id: randomUUID(), title: tab.title, url: tab.url, showOnBar: true }, d.folders)
       touch()
       push()
       return { ok: true }

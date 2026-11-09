@@ -170,7 +170,7 @@ export const MENU_MODEL: readonly TopMenu[] = [
       // Browser items (were the top-level Browser menu and two File rows): New Browser window, Private Browsing, history, the Browser page.
       {
         submenu: 'Browser',
-        items: [c('file.newBrowserWindow'), c('browser.newPrivateWindow'), c('browser.privateToggle'), SEP, c('browser.history'), c('workspace.browser')]
+        items: [c('file.newBrowserWindow'), c('browser.newPrivateWindow'), c('browser.privateToggle'), SEP, c('browser.history'), c('browser.bookmarks'), c('browser.bookmarksBar'), c('browser.settings'), SEP, c('browser.lock'), c('workspace.browser')]
       },
       SEP,
       c('perf.open'),

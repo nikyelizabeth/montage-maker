@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readdirSync } from 'node:fs'
 import { readSource } from './helpers/source'
 import path from 'node:path'
-import { addBookmark, bookmarkMessage, bookmarkOutcome, MAX_BOOKMARKS, barBookmarks, barFit, barVisible, checkUrl, moveOnBar, normalizeData, normalizePrefs, setOnBar, updateBookmark, type Bookmark } from '../src/shared/browser'
+import { addBookmark, bookmarkMessage, bookmarkOutcome, MAX_BOOKMARKS, barBookmarks, barFit, barVisible, checkUrl, listOnlyBookmarks, moveOnBar, normalizeData, normalizePrefs, setOnBar, updateBookmark, type Bookmark } from '../src/shared/browser'
 import { buildMenu, entryLabel, menuTarget, type MenuId, type MenuInput } from '../src/shared/browserMenu'
 import { itemFromAddress, kindOfAddress } from '../src/shared/pageMedia'
 
@@ -133,7 +133,18 @@ test('older bookmarks load as not on the bar; the flag is kept', () => {
   })
   assert.deepEqual(d.bookmarks.map((b) => b.showOnBar), [false, true, false])
   assert.equal(barVisible(d.prefs.showBar, d.bookmarks), true)
-  assert.equal(barVisible(true, normalizeData({ bookmarks: [{ id: 'a', title: 'A', url: 'https://a.com/' }] }).bookmarks), false)
+  // Owner 2026-11-08: the bar shows whenever there is a bookmark, even one that is only in the list (it is in "All bookmarks").
+  assert.equal(barVisible(true, normalizeData({ bookmarks: [{ id: 'a', title: 'A', url: 'https://a.com/' }] }).bookmarks), true)
+  assert.deepEqual(listOnlyBookmarks(d.bookmarks).map((b) => b.id), ['a', 'c'])
+})
+
+test('the star puts a new bookmark on the bar; the bar has an "All bookmarks" menu for the rest', () => {
+  const src = readSource(new URL('../src/main/browser.ts', import.meta.url))
+  assert.match(src, /case 'bookmark':[\s\S]{0,500}showOnBar: true/)
+  const bar = readSource(new URL('../src/renderer/src/components/BookmarksBar.tsx', import.meta.url))
+  assert.match(bar, /data-testid="bookmarks-bar-all"/)
+  const cmds = readSource(new URL('../src/shared/commands.ts', import.meta.url))
+  assert.match(cmds, /'browser\.bookmarksBar', 'Show bookmarks bar'[\s\S]{0,200}shortcut: 'Mod\+Shift\+B'/)
 })
 
 test('showBar preference defaults to on and the bar is hidden when empty or switched off', () => {

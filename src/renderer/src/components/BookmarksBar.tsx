@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { barBookmarks, barFit, siteOf, type Bookmark } from '../../../shared/browser'
+import { barBookmarks, barFit, listOnlyBookmarks, siteOf, type Bookmark } from '../../../shared/browser'
 import { ContextMenu } from './ContextMenu'
 import type { MenuItem } from './Menu'
 
@@ -22,21 +22,24 @@ function Fav({ url }: { url: string }): React.JSX.Element {
 
 /**
  * The bookmarks bar under the address bar: bookmarks set to show on it, in list order. What does not fit goes behind a
- * "»" button; a bookmark can be dragged to a new place; right-click gives Open, Open in new tab, Edit, Move to list only, Delete.
+ * "»" button; the others are in the "All bookmarks" menu at the end; a bookmark can be dragged to a new place; right-click gives Open, Open in new tab, Edit, Move to list only, Delete.
  */
 export function BookmarksBar({ bookmarks, act, onOpen, onNewTab, onEdit }: { bookmarks: Bookmark[]; act: Act; onOpen: (url: string) => void; onNewTab: (url: string) => void; onEdit: (id: string) => void }): React.JSX.Element {
   const bar = barBookmarks(bookmarks)
+  const rest = listOnlyBookmarks(bookmarks)
   const row = useRef<HTMLDivElement>(null)
   const measure = useRef<HTMLDivElement>(null)
   const [fit, setFit] = useState(bar.length)
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null)
-  const key = bar.map((b) => `${b.id}:${b.title}`).join('|')
+  const key = `${bar.map((b) => `${b.id}:${b.title}`).join('|')}#${rest.length > 0}`
 
   useLayoutEffect(() => {
     const compute = (): void => {
       const widths = [...(measure.current?.children ?? [])].map((c) => (c as HTMLElement).offsetWidth)
       // The whole bar's width (not the row's, which shrinks when the "more" button shows).
-      setFit(barFit(widths, (row.current?.clientWidth ?? 0) - 16, CHEVRON))
+      // The "All bookmarks" button at the end takes its own room.
+      const all = row.current?.querySelector<HTMLElement>('.bm-all')?.offsetWidth ?? 0
+      setFit(barFit(widths, (row.current?.clientWidth ?? 0) - 16 - all, CHEVRON))
     }
     compute()
     const ro = row.current ? new ResizeObserver(compute) : null
@@ -114,6 +117,21 @@ export function BookmarksBar({ bookmarks, act, onOpen, onNewTab, onEdit }: { boo
           }}
         >
           »
+        </button>
+      )}
+      {rest.length > 0 && (
+        <button
+          type="button"
+          className="bm-chip bm-all"
+          data-testid="bookmarks-bar-all"
+          aria-haspopup="menu"
+          title="Bookmarks that are not on the bar"
+          onClick={(e) => {
+            const r = e.currentTarget.getBoundingClientRect()
+            setMenu({ x: r.left, y: r.bottom, items: rest.map((b) => ({ label: b.title, onSelect: () => onOpen(b.url) })) })
+          }}
+        >
+          <span className="bm-title">All bookmarks ▾</span>
         </button>
       )}
       {menu && <ContextMenu {...menu} onClose={() => setMenu(null)} />}

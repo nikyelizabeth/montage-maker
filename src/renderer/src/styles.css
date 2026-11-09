@@ -7814,6 +7814,10 @@ html[data-chrome='integrated'] .view-head :is(button, input, select, a) {
   flex: none;
   padding: 2px 8px;
 }
+.bm-all {
+  flex: none;
+  margin-left: auto;
+}
 .browser-popups,
 .browser-note {
   margin: 0 8px 6px;
@@ -7925,6 +7929,13 @@ html[data-chrome='integrated'] .view-head :is(button, input, select, a) {
   display: flex;
   align-items: center;
   justify-content: center;
+  /* a placeholder is never a blank box: the kind's icon on a visible tile, the reason on hover */
+  border: 1px solid var(--border);
+  color: var(--muted);
+  cursor: help;
+}
+.media-thumb.icon.loading {
+  opacity: 0.6;
 }
 .media-text {
   flex: 1;

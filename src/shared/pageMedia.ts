@@ -39,7 +39,12 @@ export interface MediaItem {
   /** Items with the same group are alternate qualities of the same media. */
   group: string
   small: boolean
+  /** Why there is no thumbnail (set by the main process; absent: derived from the item by `previewNote`). */
+  noThumb?: NoThumb
 }
+
+/** Reasons an item has no picture. 'loading': the main process is still fetching one. */
+export type NoThumb = 'loading' | 'failed' | 'format' | 'blank' | 'limit'
 
 export interface RawScanItem {
   kind: string
@@ -72,7 +77,15 @@ export const SCAN_SCRIPT = `(() => {
       const s = Math.min(1, 96 / Math.max(w, h));
       const c = document.createElement('canvas');
       c.width = Math.max(1, Math.round(w * s)); c.height = Math.max(1, Math.round(h * s));
-      c.getContext('2d').drawImage(el, 0, 0, c.width, c.height);
+      const g = c.getContext('2d');
+      // JPEG has no transparency: a see-through picture is drawn on white, not on black.
+      g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+      g.drawImage(el, 0, 0, c.width, c.height);
+      // A frame that is one flat colour (a video not painted yet, a protected video, an empty picture) is no preview.
+      const px = g.getImageData(0, 0, c.width, c.height).data;
+      let flat = true;
+      for (let i = 4; i < px.length && flat; i += 4) flat = Math.abs(px[i] - px[0]) + Math.abs(px[i + 1] - px[1]) + Math.abs(px[i + 2] - px[2]) <= 6;
+      if (flat) return '';
       const d = c.toDataURL('image/jpeg', 0.6);
       return d.length > ${MAX_THUMB_CHARS} ? '' : d;
     } catch (e) { return ''; }
@@ -271,6 +284,67 @@ export function isDecodable(head: Uint8Array): boolean {
 export function thumbSize(w: number, h: number): { width: number; height: number } {
   const s = Math.min(1, THUMB_SIDE / Math.max(w, h, 1))
   return { width: Math.max(1, Math.round(w * s)), height: Math.max(1, Math.round(h * s)) }
+}
+
+/**
+ * Puts a decoded 32-bit picture (premultiplied BGRA/RGBA, as `nativeImage.toBitmap` gives) on white in place, so the JPEG
+ * thumbnail of a see-through PNG is not a black box. Returns false when the result is one flat colour (no preview then).
+ */
+export function flattenOnWhite(px: Uint8Array): boolean {
+  for (let i = 0; i + 3 < px.length; i += 4) {
+    const a = px[i + 3]!
+    px[i] = Math.min(255, px[i]! + 255 - a)
+    px[i + 1] = Math.min(255, px[i + 1]! + 255 - a)
+    px[i + 2] = Math.min(255, px[i + 2]! + 255 - a)
+    px[i + 3] = 255
+  }
+  for (let i = 4; i + 3 < px.length; i += 4) {
+    if (Math.abs(px[i]! - px[0]!) + Math.abs(px[i + 1]! - px[1]!) + Math.abs(px[i + 2]! - px[2]!) > 6) return true
+  }
+  return false
+}
+
+/** Items the main process tries to draw: pictures (not icon-sized) and videos whose page named a poster. */
+export const wantsThumb = (m: MediaItem, posters: Record<string, string>): boolean =>
+  !m.thumb && !m.small && m.certainty !== 'unsupported' && (m.kind === 'image' || m.kind === 'gif' || (m.kind === 'video' && !!posters[m.id]))
+
+/**
+ * Splits a fresh scan for the main process: the items it will fetch a picture for (biggest first, up to the budget) are
+ * marked 'loading', the ones over the budget 'limit'. Everything else keeps no code (its reason follows from the item).
+ */
+export function planThumbs(found: readonly MediaItem[], posters: Record<string, string>): { items: MediaItem[]; wanted: MediaItem[] } {
+  const have = new Set(found.filter((m) => m.thumb).map((m) => m.thumb)).size
+  const all = found.filter((m) => wantsThumb(m, posters)).sort((a, b) => (b.width ?? 0) * (b.height ?? 0) - (a.width ?? 0) * (a.height ?? 0))
+  const room = Math.max(0, MAX_THUMBS - have)
+  const go = new Set(all.slice(0, room).map((m) => m.id))
+  const over = new Set(all.slice(room).map((m) => m.id))
+  const items = found.map((m): MediaItem => (go.has(m.id) ? { ...m, noThumb: 'loading' } : over.has(m.id) ? { ...m, noThumb: 'limit' } : m))
+  return { items, wanted: items.filter((m) => go.has(m.id)) }
+}
+
+/** The text on a placeholder icon: why this item shows no picture ('' when it has one). Never a blank box without a reason. */
+export function previewNote(m: MediaItem): string {
+  if (m.thumb) return ''
+  switch (m.noThumb) {
+    case 'loading':
+      return 'Preview loading…'
+    case 'failed':
+      return 'No preview: the picture could not be loaded'
+    case 'format':
+      return 'No preview: this picture format is not previewed (only PNG and JPEG)'
+    case 'blank':
+      return 'No preview: the picture is empty'
+    case 'limit':
+      return `No preview: only the ${MAX_THUMBS} biggest pictures on a page get one`
+  }
+  if (m.kind === 'stream') return 'No preview: streamed video'
+  if (m.certainty === 'unsupported') return m.kind === 'audio' ? 'No preview: streamed audio' : 'No preview: streamed video'
+  if (m.kind === 'audio') return 'No preview: audio has no picture'
+  if (m.source === 'network') return 'No preview: found in the page’s network traffic'
+  if (m.source === 'link' || m.source === 'meta') return 'No preview: linked file, not shown on the page'
+  if (m.small) return 'No preview: icon-sized picture'
+  if (m.kind === 'video') return 'No preview: the video has no poster and has not played yet'
+  return 'No preview: the picture could not be drawn'
 }
 
 /** Poster addresses the page named for its videos, by media id (a poster stands in for a picture the page could not draw). */

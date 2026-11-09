@@ -1,9 +1,9 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 182,
-    "menuEntries": 155,
-    "withShortcut": 89,
+    "commands": 186,
+    "menuEntries": 159,
+    "withShortcut": 90,
     "localShortcuts": 81,
     "commandSearchOnly": 33,
     "dynamicMenus": 2,
@@ -158,6 +158,78 @@
       "commandSearch": true,
       "nativeMenu": true,
       "handler": "App.setView(browser) + requestBrowserPanel(history)"
+    },
+    {
+      "id": "browser.bookmarks",
+      "label": "Browser bookmarks",
+      "category": "Tools",
+      "menus": [
+        "Tools > Browser > Browser bookmarks"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.setView(browser) + requestBrowserPanel(bookmarks)"
+    },
+    {
+      "id": "browser.settings",
+      "label": "Browser settings",
+      "category": "Tools",
+      "menus": [
+        "Tools > Browser > Browser settings"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.setView(browser) + requestBrowserPanel(settings)"
+    },
+    {
+      "id": "browser.bookmarksBar",
+      "label": "Show bookmarks bar",
+      "category": "Tools",
+      "menus": [
+        "Tools > Browser > Show bookmarks bar"
+      ],
+      "shortcut": "Mod+Shift+B",
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "window.api.browser.do(prefs showBar toggle)"
+    },
+    {
+      "id": "browser.lock",
+      "label": "Lock Browser",
+      "category": "Tools",
+      "menus": [
+        "Tools > Browser > Lock Browser"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "window.api.browser.do(lock)"
     },
     {
       "id": "file.save",

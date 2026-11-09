@@ -57,7 +57,7 @@ export interface BrowserPrefs {
   extractNotice: boolean
   /** Media extraction: 'enhanced' reads stubborn streams and files more patiently and tolerantly; the safety guards never change. */
   extractCompat: 'standard' | 'enhanced'
-  /** View > "Show bookmarks bar". The bar is also hidden while no bookmark is set to show on it. */
+  /** View > "Show bookmarks bar" (Ctrl+Shift+B). The bar is also hidden while there are no bookmarks at all. */
   showBar: boolean
   /** How many days a history entry is kept (0: until cleared). Applies only while `saveHistory` is on. */
   historyDays: number
@@ -382,8 +382,15 @@ export function barFit(widths: readonly number[], room: number, chevron: number,
   return n
 }
 
-/** Whether the bar shows at all: switched on in View and at least one bookmark is set to show on it. */
-export const barVisible = (showBar: boolean, list: readonly Bookmark[]): boolean => showBar && list.some((b) => b.showOnBar)
+/**
+ * Whether the bar shows at all: switched on ("Show bookmarks bar", Ctrl+Shift+B) and there is at least one bookmark. A bar
+ * with no bookmark set to show on it still shows, with its "All bookmarks" menu (owner 2026-11-08). Before, the bar also needed
+ * a bookmark set to show on it; the star and older/imported bookmarks are list-only, so it vanished for most people.
+ */
+export const barVisible = (showBar: boolean, list: readonly Bookmark[]): boolean => showBar && list.length > 0
+
+/** Bookmarks that are not on the bar (they are reached from the bar's "All bookmarks" menu). */
+export const listOnlyBookmarks = (list: readonly Bookmark[]): Bookmark[] => list.filter((b) => !b.showOnBar)
 
 /** Changes the title, address, folder and/or bar setting of one bookmark; an invalid address or unknown folder keeps the old value. */
 export function updateBookmark(list: readonly Bookmark[], id: string, patch: { title?: string; url?: string; folder?: string | null; showOnBar?: boolean }, folders: readonly BookmarkFolder[]): Bookmark[] {

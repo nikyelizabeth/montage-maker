@@ -4,7 +4,7 @@ import type { MediaDialogRequest } from '../../../shared/browserMenu'
 import { OutputDestination, NO_LIBRARY, targetProblem, type OutputTarget } from './OutputDestination'
 import { useLibrary } from '../store/library'
 import { parseClock, rangeProblem } from '../../../shared/extract'
-import { describeMedia, filterMedia, groupMedia, type MediaFilter, type MediaItem } from '../../../shared/pageMedia'
+import { describeMedia, filterMedia, groupMedia, previewNote, type MediaFilter, type MediaItem } from '../../../shared/pageMedia'
 import { InfoTip } from './InfoTip'
 import { Button } from '../ui/Button'
 
@@ -188,7 +188,7 @@ export function PageMedia({ tab, act, onDialog }: { tab: TabView | undefined; ac
                     {m.thumb ? (
                       <img src={m.thumb} alt="" width={48} height={48} className="media-thumb" />
                     ) : (
-                      <span className="media-thumb icon" aria-hidden="true">
+                      <span className={`media-thumb icon${m.noThumb === 'loading' ? ' loading' : ''}`} role="img" aria-label={previewNote(m)} title={previewNote(m)} data-testid="media-placeholder">
                         {iconOf(m)}
                       </span>
                     )}

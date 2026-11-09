@@ -1666,6 +1666,26 @@ export default function App(): React.JSX.Element {
         requestBrowserPanel('history')
       }
     },
+    'browser.bookmarks': {
+      run: () => {
+        setView('browser')
+        requestBrowserPanel('bookmarks')
+      }
+    },
+    'browser.settings': {
+      run: () => {
+        setView('browser')
+        requestBrowserPanel('settings')
+      }
+    },
+    'browser.bookmarksBar': {
+      run: () =>
+        void window.api.browser.get().then((s) => {
+          if (!s.data) return setNotice('Unlock the Browser first.')
+          void window.api.browser.do('prefs', { prefs: { showBar: !s.data.prefs.showBar } }).then((r) => !r.ok && r.error && setNotice(r.error))
+        })
+    },
+    'browser.lock': { run: () => void window.api.browser.do('lock').then((r) => !r.ok && r.error && setNotice(r.error)) },
     'file.newBrowserWindow': { run: () => void window.api.browser.do('newWindow').then((r) => !r.ok && r.error && setNotice(r.error)) },
     'file.save': { run: () => void saveProject('save') },
     'file.saveAs': { run: () => void saveProject('saveAs') },
