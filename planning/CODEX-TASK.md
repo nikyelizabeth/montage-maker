@@ -1,41 +1,42 @@
 ﻿## STATE (updated 2026-11-09 by claude-opus)
-Last commit: ea2eadce 1.6.9 DAW windows: FIX-UX-DAW-CARRY-5b-review done (review commit follows)
-Done: CP1, CP2, CP4 (PASS, CP3 not triggered)
-Next action: none — task done; manager writes SIGNOFF.
+Last commit: (this commit) DAW-CARRY-5c CP1-2 video pop-out inventory + per-panel allowlist
+Done: CP1, CP2
+Next action: CP3 write the pop-out meter relay design in planning/reports/DAW-CARRY-5c.md and get one senior-engineer (sonnet) review.
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: done
+Status: ready
 Model: opus
 Agents: claude-opus
-Id: UIREVIEW-DAW-CARRY-5b-review2
+Id: DAW-CARRY-5c
 Release: 1.6.9 DAW MIDI and instruments
 Lane: A
-Size: small
-Depends: FIX-UX-DAW-CARRY-5b-review
-Owns: planning/reports/UIREVIEW-DAW-CARRY-5b-review2.md, planning/reports/fidelity (review images only), planning/queue (one fix task file only)
-Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline in test/ui/baselines, stable 1.2.0 paths
+Size: medium
+Depends: DAW-CARRY-5b
+Owns: src/shared/{viewIntentPolicy,uiSync,workspace}.ts, src/renderer/src/ViewApp.tsx, src/renderer/src/components/music/*, src/renderer/src/store/{viewUi,uiSync}.ts, src/main/{workspaceWindows,replicaRelay,windows}.ts, test/*.test.ts (related), docs/SECURITY.md, docs/PHASE-D-INTEGRATION.md, docs/help/music/*, docs/help/workspace/*, planning/app/checks/carry5*.mjs, planning/reports/DAW-CARRY-5c.md
+Must-not-touch: native/, audio callback code, project format/migrations, encryption/keyring, release scripts, stable checkout
+Tests: npm run typecheck; test/viewIntentPolicy.test.ts, test/intents.test.ts, test/uiSync.test.ts, test/windows.test.ts, test/detachedParity.test.ts; full npm test + build at the last checkpoint; planning/hw.ps1 check for carry5 harness checks
 
-# Goal
-UI reviewer (owner 2026-11-08 17:30 PT). You did NOT build this fix; review it strictly and independently. Screens: Music Studio editor lower panel (Clip tab Inspector, MIDI notes section) with a note selected in the Piano roll pop-out; Arrangement pop-out and its docked "shown in a separate window" placeholder.
-Target: planning/designs/concept/MainV3.png (lower editor panel / Inspector region, arrangement region). Signed conventions: pop-out header (Undo/Redo/Dock back), docked Detached placeholder (planning/reports/UIREVIEW-DAW-CARRY-5-review3.md).
-Previous review: planning/reports/UIREVIEW-DAW-CARRY-5b.md (FAIL: M1 Inspector inset, M2 selection below the fold at 1366x768, M3 missing theme/scale/1280x800 evidence). Builder report: planning/reports/FIX-UX-DAW-CARRY-5b-review.md.
-Evidence: planning/app/shots/carry5b-fix-*.png (inspector-1366, inspector-top-1366, arrangement-popout-{mirage,light,hc,125,150,1280x800}, editor-detached-{mirage,light,hc,125,150}-1366), side-by-sides planning/reports/fidelity/FIX-UX-DAW-CARRY-5b-review-*.png. If a needed shot is missing, take it with `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/carry5b-fix-shots.mjs` (after `npm run build`).
+## Goal
+The items DAW-CARRY-5b settled as "not in that task" (report planning/reports/DAW-CARRY-5b.md, CP6): tighten the video pop-outs' intent allowlist, design and (if review approves) light the level meters in the Music mixer pop-out, and document the arrangement-only peaks invoke exception.
 
-UX check (owner philosophy 2026-11-08, planning/roadmap/ADDENDUM-UX-DESIGN-PHILOSOPHY-2026-11-08.md): beyond matching the board, also judge and report in a second table: duplicate controls; look-alike buttons with different behaviour; priority tier; unclear labels/icons/tooltips; command registry / Ctrl K access; next step obvious; clutter vs wasted space; 1366x768 usability; keyboard/focus. Builder deviations are OK only if Flexible-tier and recorded with a reason; a Protected-tier deviation is high.
+## Manager decisions (already made in DAW-CARRY-5 / 5b, keep them)
+- Pop-out edits go only through replica intents; main tags each intent with the panel from its own registry (`panelOfSender`); the editor runs `shared/viewIntentPolicy.checkViewIntent` first. Music panels write only `Project.music` (music-scoped step + Undo/Redo); Browser/unknown windows nothing.
+- `VIEW_INVOKE` stays `audio:transport` only for audio; the only panel-scoped invoke is `VIEW_PANEL_INVOKE['audio:playback:peaks'] = ['arrangement']` (senior-engineer approve-with-changes, CP1 of 5b). File drop into pop-outs stays editor-only.
+- `audio:meters` delivery to views stays closed (pinned in windows.test). If meters are lit in pop-outs, it is by a capped relay frame from the editor over `ui:*`, sent only to a view that asked for it (same "wants" handshake as the video meters), never by widening the delivery.
+- Never break a working D3 video pop-out (regression rule): tightening needs the inventory first.
 
 ## Checkpoints
-1. Read EVERY target board PNG and EVERY app shot listed above yourself. Check the standing owner rules in planning/CURRENT-RULES.md that apply (menu row, "Music Video" naming, AI button + estimate chip, honest UI, tokens/typography). Done when: each image is named in the report's "Images read" list.
-2. Write planning/reports/UIREVIEW-DAW-CARRY-5b-review2.md: verdict PASS or FAIL, then a table element | board | app | difference | severity, a second UX table, and MISSING items with reasons. In particular judge: (a) M1 inset vs the tab row; (b) M2 â€” is the one-time scroll of the lower panel to the MIDI notes section acceptable (it hides the Inspector title/search until the user scrolls up) and is the header summary enough; (c) the Light-theme waveform ink change. Done when: the report exists with both tables and a verdict.
-3. If any high or medium difference: write ONE fix task `planning/queue/3454b1c-FIX-UX-DAW-CARRY-5b-review2.md` (Status: queued, Model: opus, Agents: claude-opus, Lane: A, Owns copied from FIX-UX-DAW-CARRY-5b-review, Depends: UIREVIEW-DAW-CARRY-5b-review2) listing every difference with the board region to match and the done-when (re-shoot + Read both images + compare), plus a line that a new review `3454b1d-UIREVIEW-DAW-CARRY-5b-review3.md` must follow it. Then set Status: done.
-4. If PASS: set Status: done. The manager writes the SIGNOFF line.
-Never change product code in this task. Commit the report (git add -f), subject ends with `(<agent>)`.
+1. **Video pop-out patch inventory.** For each D3 pop-out panel (timeline, properties, library, mixer, jobs, monitor-related) list every intent kind and patch path root it sends (Grep the panel components for `sendIntent`/`edit` paths). Done when: the table is in the report.
+2. **Per-panel allowlist.** Extend `checkViewIntent` with per-panel path roots from the inventory (e.g. jobs: nothing; mixer: render audio mix paths; library: media/assignment; timeline/properties: what the inventory shows), op batches only where the inventory shows them. Done when: viewIntentPolicy tests cover allowed and refused paths per panel + harness: each D3 pop-out still edits (existing D3 checks pass) and an out-of-scope patch from it is refused.
+3. **Pop-out meters design + review.** Write the relay design (frame shape, cap, rate <= 30 Hz, only to a view that asked, stops when the window closes/locks, protected/decoy unaffected) and get ONE senior-engineer (sonnet) review. Done when: decision + review in the report. If the review rejects it, keep the flat meters and the help text and record why.
+4. **Meters in the mixer pop-out (only if approved).** Implement; help view-modes.md "The mixer in its own window" updated (remove "The level meters move only in the main window"). Done when: uiSync unit test for the frame validation/cap + harness: playing a clip moves the pop-out meter; closing the pop-out stops the relay.
+5. **Docs.** docs/SECURITY.md and docs/PHASE-D-INTEGRATION.md list the `VIEW_PANEL_INVOKE` exception and the per-panel intent allowlist. Done when: both files updated; `npm run docs:map` clean.
+6. Full npm test + build, report (journey status first), CODEX-LOG line; queue the UI review `3454c1-UIREVIEW-DAW-CARRY-5c.md` if CP4 changed what the mixer pop-out looks like.
 
-## Manager decisions (already made, not findings)
-- Record arm, inputs, metronome, tuner, file drop stay hidden in music pop-outs (editor-only IPC).
-- Level meters stay flat in pop-outs for 1.6.9.
-- Music Video combined lanes are not popped out; section ribbon appears only when the song has sections.
-- Per-panel Dock back command (only window.dockAll) stays out of scope.
-- Builder decisions in FIX-UX-DAW-CARRY-5b-review (see its report): F11 placeholder wording comes from the shared InspectorShell (outside the fix's Owns) and stays; X6 "Show window" button not added (no existing bring-to-front command to reuse); the editor at 150 % on a 1366x768 window wraps the transport counter and lower tabs â€” an app-wide scale issue, not part of this pop-out work.
+Commit rule: one validated commit per checkpoint on develop, subject ends `(<agent>)`; STATE updated before every commit.
+
+## Platform fit
+Reuses: viewIntentPolicy, uiSync, workspaceWindows registry, existing video meters "wants" handshake. Registers: nothing new. Specialised: none. Tests: listed above. New shared pattern?: no.

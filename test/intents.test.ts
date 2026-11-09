@@ -165,8 +165,13 @@ test('applyIntent: invalid payloads and failing patches leave the project alone'
   const rev = (): number => 0
   assert.deepEqual(applyIntent({ kind: 'edit' }, rev, 'timeline'), { ok: false, reason: 'invalid' })
   const before = store.getState().project
-  const bad = { kind: 'edit', id: 1, baseRev: 0, label: 'x', patches: [{ op: 'replace', path: ['nope', 'x', 'y'], value: 1 }] }
+  const bad = { kind: 'edit', id: 1, baseRev: 0, label: 'x', patches: [{ op: 'replace', path: ['arrangement', 'nope', 'x', 'y'], value: 1 }] }
   assert.deepEqual(applyIntent(bad, rev, 'timeline'), { ok: false, reason: 'failed' })
+  assert.equal(store.getState().project, before)
+  // DAW-CARRY-5c: a root the panel never edits is refused unrun.
+  const unknownRoot = { kind: 'edit', id: 3, baseRev: 0, label: 'x', patches: [{ op: 'replace', path: ['nope', 'x', 'y'], value: 1 }] }
+  assert.deepEqual(applyIntent(unknownRoot, rev, 'timeline'), { ok: false, reason: 'invalid' })
+  assert.deepEqual(applyIntent({ kind: 'edit', id: 4, baseRev: 0, label: 'x', patches: [{ op: 'replace', path: ['render', 'resolution'], value: '1x1' }] }, rev, 'jobs'), { ok: false, reason: 'invalid' })
   assert.equal(store.getState().project, before)
   // DAW-CARRY-5: a music panel's edit outside Project.music, and anything from a Browser/unknown window, is refused unrun.
   const render = { kind: 'edit', id: 2, baseRev: 0, label: 'x', patches: [{ op: 'replace', path: ['render', 'resolution'], value: '1x1' }] }
