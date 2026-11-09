@@ -6,7 +6,7 @@ import { editPianoNotes, pianoNoteRange, pianoPoint, visiblePianoNotes, type Not
 import { selectClip } from '../../../../shared/music/arrangementView'
 import { musicCommand, pianoCommand } from '../../store/musicEdits'
 import { setSelectedMidi, setSelectedTrack, useMusicSelection } from '../../store/musicSelection'
-import { getDocumentSerial, onDocumentBoundary } from '../../store/project'
+import { getDocumentSerial, isViewWindow, onDocumentBoundary } from '../../store/project'
 import './pianoRoll.css'
 import { MidiControllers } from './MidiControllers'
 import { InstrumentPicker } from './InstrumentPicker'
@@ -29,6 +29,7 @@ interface Drag { x: number; y: number; clip: MidiClip; ids: readonly string[]; s
 /** Docked editor follows the existing arrangement/Inspector host; no independent windows or clocks. */
 export function PianoRoll({ section, onContext }: { section: MusicSection; onContext?: (text: string) => void }): React.JSX.Element {
   const documentSerial = getDocumentSerial()
+  const inView = isViewWindow()
   const sel = useMusicSelection(), clips = section.midi?.clips ?? []
   const [clipId, setClipId] = useState(''), [zoom, setZoom] = useState(4), [scroll, setScroll] = useState({ x: 0, y: 60 * ROW }), [size, setSize] = useState({ w: 800, h: 260 })
   const [page, setPage] = useState(0), [problem, setProblem] = useState(''), [preview, setPreview] = useState<MidiClip | null>(null)
@@ -162,7 +163,9 @@ export function PianoRoll({ section, onContext }: { section: MusicSection; onCon
         {/* FIX-UX-DAW-D16b-review2 N1: fixed placement via the shared usePopoverPlace, so the body is never clipped by the lower panel's scroll area and stays inside the window. */}
         <div ref={more.ref} className="piano-more-body" role="group" aria-label="More piano roll tools" style={more.style}>
           {section.tracks.filter(t => t.type === 'midi' && !clips.some(c => c.trackId === t.id)).map(t => <Button key={t.id} data-testid="midi-remove-empty-track" onClick={() => { const error = musicCommand({op:'removeEmptyMidiTrack',id:t.id}); if(error)setProblem(error) }}>Remove empty MIDI track: {t.name}</Button>)}
-          {clip && (() => { const t = section.tracks.find(x => x.id === clip.trackId); return t ? <><InstrumentPicker key={t.id} track={t} onError={setProblem} /><InstrumentFreeze key={`f${t.id}`} track={t} onError={setProblem} /><SamplerEditor key={`s${t.id}`} track={t} section={section} onError={setProblem} /></> : null })()}
+          {/* DAW-CARRY-5: freeze/bounce and the sampler's file pickers use editor-only audio IPC, so a piano roll in its own window
+              offers only the instrument choice (a plain music edit); the main window keeps the rest. */}
+          {clip && (() => { const t = section.tracks.find(x => x.id === clip.trackId); return t ? <><InstrumentPicker key={t.id} track={t} onError={setProblem} />{!inView && <><InstrumentFreeze key={`f${t.id}`} track={t} onError={setProblem} /><SamplerEditor key={`s${t.id}`} track={t} section={section} onError={setProblem} /></>}</> : null })()}
           {clip && <>
             <NoteTransformPanel clip={clip} ids={ids} serial={documentSerial} onPreview={setPreview} onError={setProblem} />
             <ScalePadPanel clip={clip} ids={ids} serial={documentSerial} lock={lock} onLock={setLock} onError={setProblem} />

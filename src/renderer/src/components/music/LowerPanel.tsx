@@ -9,6 +9,8 @@ import * as projectStore from '../../store/project'
 import { Button, IconButton, Tabs } from '../../ui'
 import { MusicInspector } from './MusicInspector'
 import { PianoRoll } from './PianoRoll'
+import { Detached } from '../PopOut'
+import { useDetached } from '../../store/workspace'
 import { DrumEditor } from './DrumEditor'
 import { OnScreenKeyboard } from './OnScreenKeyboard'
 
@@ -21,6 +23,7 @@ export function LowerPanel({ section }: { section: MusicSection }): React.JSX.El
   const filePath = projectStore.useProjectState().filePath
   const st = useLower(filePath)
   const [context, setContext] = useState('')
+  const pianoAway = useDetached().includes('pianoRoll')
   const edit = (next: typeof st): void => putLower(filePath, next)
   useEffect(() => {
     const onOpen = (e: Event): void => {
@@ -141,7 +144,8 @@ export function LowerPanel({ section }: { section: MusicSection }): React.JSX.El
       />
       <div className="lower-body" hidden={!st.open}>
         <div id="lower-body-piano" role="tabpanel" aria-labelledby={tabId('piano')} hidden={st.tab !== 'piano'}>
-          <PianoRoll section={section} onContext={setContext} />
+          {/* DAW-CARRY-5: one piano roll at a time; while it is in its own window this tab says so and offers Dock back. */}
+          {pianoAway ? <Detached id="pianoRoll" what="The piano roll" /> : <PianoRoll section={section} onContext={setContext} />}
         </div>
         <div id="lower-body-drums" role="tabpanel" aria-labelledby={tabId('drums')} hidden={st.tab !== 'drums'}>
           <DrumEditor section={section} />

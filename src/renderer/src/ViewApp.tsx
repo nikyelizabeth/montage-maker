@@ -7,6 +7,7 @@ import { isPanel, isSection, PANEL_TITLES, VIEW_READY, type PanelId } from '../.
 import { BrowserView } from './components/BrowserView'
 import { readMusic, type MusicSection } from '../../shared/music/model'
 import { Mixer } from './components/music/Mixer'
+import { PianoRoll } from './components/music/PianoRoll'
 import { TransportBar } from './components/music/TransportBar'
 import { TimelineView } from './components/TimelineView'
 import { JobsBody, MixerBody, SectionsBody, sectionTitle } from './components/ViewPanels'
@@ -71,6 +72,8 @@ function Body({ panel, section }: { panel: PanelId; section?: string }): React.J
       return <TransportBar sampleRate={48000} engineReady />
     case 'musicMixer':
       return <MusicBody render={(section) => <Mixer section={section} />} />
+    case 'pianoRoll':
+      return <MusicBody render={(section) => <PianoRoll section={section} />} />
     // arrangement is registered but not view-ready yet
     default:
       return null

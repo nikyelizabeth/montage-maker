@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-09T10:00 by claude-opus)
-Last commit: 8369f03d CP1 per-panel intent allowlist
-Done: audit; CP1 (8369f03d) intent allowlist; CP2 Music mixer pop-out (VIEW_READY musicMixer, ViewApp MusicBody, Window menu command window.popOutMusicMixer, docked Detached placeholder, rec/tuner/metronome hidden in a view, fill CSS, help section + image, inventory; harness carry5-music-popout 11/11, codex-music-visibility 8/8) — committing
-Next action: CP3 Piano roll pop-out body (add pianoRoll panel + ENABLED_FUTURE_KINDS, stale-serial guard via replica, hide audio-only bits), then CP4 Arrangement
+Last commit: dfc495db CP2 Music mixer in its own window
+Done: audit; CP1 (8369f03d) intent allowlist; CP2 (dfc495db) Music mixer pop-out; CP3 Piano roll pop-out (pianoRoll panel kind, ENABLED_FUTURE_KINDS musicMixer+pianoRoll, Window menu window.popOutPianoRoll, LowerPanel Detached placeholder, freeze/bounce/sampler hidden in a view, grid fills window, help; harness carry5-piano-popout 14/14 incl. end-to-end refusal of a non-music intent) — committing
+Next action: CP4 Arrangement pop-out (audio-only bits: rec arm, file drop paths, peaks IPC) or split to follow-up; then full npm test + report
 Failing: none
 Files in progress (uncommitted): none
 

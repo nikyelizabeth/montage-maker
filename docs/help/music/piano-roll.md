@@ -45,7 +45,21 @@ While the note grid or a note has focus: Insert adds; Left/Right moves120ticks; 
 
 Use the **Note list** for paged checkbox selection, then the Inspector for keyboard edits. Pitch is0–127, velocity1–127, and notes must stay within the clip. If one selected note would cross a boundary, the entire edit is refused; move/resize less or change the selection. A changed-document message means the earlier edit was discarded safely; select the current notes and retry.
 
-Dense views draw at most1024 visible notes and show a notice. All notes remain saved and reachable in the note list. Coincident notes can overlap; use that list to select each individually. This checkpoint has a fixed grid and clip length and no note audition. MIDI/instrument/drum clips already in a supported file can be selected, but only a MIDI data track is created here. Detached piano-roll windows are unavailable.
+Dense views draw at most1024 visible notes and show a notice. All notes remain saved and reachable in the note list. Coincident notes can overlap; use that list to select each individually. This checkpoint has a fixed grid and clip length and no note audition. MIDI/instrument/drum clips already in a supported file can be selected, but only a MIDI data track is created here.
+
+## The piano roll in its own window
+
+![The piano roll in its own window](images/piano-roll-own-window.png)
+
+**Window › Piano roll in its own window** moves the piano roll into a separate window, for example on a second monitor; the note grid grows with the window. The **MIDI Editor** tab then says "The piano roll is shown in a separate window" with **Dock back**; closing the window or pressing **Dock back** (in either window) returns it.
+
+- Adding, moving, resizing and deleting notes, velocity, the note list, controllers, transforms, scale and chord tools and the instrument choice work as in the docked piano roll. Each edit is one step of the project's single undo history (**Edit › Undo** in the main window takes it back).
+- If the project changed in the main window at the same moment, the window's edit is refused and nothing changes; it shows the current notes again so you can retry.
+- The window can only change the music of the project. **Freeze**, **Bounce** and the **Sampler** use the audio engine and file pickers of the main window, so they stay there.
+- Note selection is per window: selecting notes in the window does not select them in the main window's Inspector.
+- Locking the app closes the window.
+
+Checked on Windows with one monitor. Several monitors, display changes, restoring at the next start and other platforms use the shared pop-out rules but were not checked separately for this window.
 
 ## Interface levels and evidence
 

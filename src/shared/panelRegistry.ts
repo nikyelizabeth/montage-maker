@@ -30,10 +30,11 @@ const DEFAULT_DOCK: Readonly<Record<PanelId, LayoutRegion>> = {
   browser: 'left',
   transport: 'bottom',
   arrangement: 'center',
-  musicMixer: 'bottom'
+  musicMixer: 'bottom',
+  pianoRoll: 'bottom'
 }
 
-const MUSIC_ONLY: readonly PanelId[] = ['arrangement', 'musicMixer', 'transport']
+const MUSIC_ONLY: readonly PanelId[] = ['arrangement', 'musicMixer', 'transport', 'pianoRoll']
 
 function minFor(dock: LayoutRegion): { width: number; height: number } {
   if (dock === 'left' || dock === 'right') return { width: SIDE_MIN, height: BOTTOM_MIN }

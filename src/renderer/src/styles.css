@@ -7486,6 +7486,9 @@ html[data-chrome='integrated'] .view-head :is(button, input, select, a) {
 .view-body > .tl-editor { flex: 1; min-height: 0; position: relative; }
 /* DAW-CARRY-5: the music mixer in its own window fills the window (the docked bar keeps its 38vh cap). */
 .view-body:has(> .mixer) { display: flex; flex-direction: column; overflow: hidden; }
+/* The piano roll in its own window: the note grid takes the window height left over by the toolbar, ruler and velocity lane. */
+.view-window[data-panel="pianoRoll"] .piano-roll { border-block-start: 0; }
+.view-window[data-panel="pianoRoll"] .piano-scroll { block-size: max(260px, calc(100vh - 300px)); }
 .view-body > .mixer { flex: 1 1 0; min-height: 0; max-height: none; position: static; border-top: 0; flex-wrap: wrap; align-content: flex-start; overflow: auto; }
 .view-note { padding: 16px; opacity: 0.7; }
 .panel-detached { display: flex; flex-direction: column; gap: 8px; align-items: center; justify-content: center; padding: 16px; opacity: 0.85; text-align: center; }
