@@ -1,13 +1,13 @@
-# FIX-UX-music-docked-mixer-and-meter-strip-review2
+# UIREVIEW-FIX-UX-music-docked-mixer-and-meter-strip-review2
 Agent: claude-opus
 Result: done
 
-Journey status: Music Arrange/Mix journey stages unchanged (no regression). The mixer and arrange checks pass at 1366x768 and 1440x900.
+Journey status: Music Arrange/Mix journey stages unchanged (no regression). This was a review only, so no product code changed.
 
-Full report: planning/reports/FIX-UX-music-docked-mixer-and-meter-strip-review2.md
-- N1 fixed: a lit S, M, R or lock in the strip cards keeps its width (no ✓ glyph; inset ring + aria-pressed). The soloed Vox row is aligned with the other strips (M offset 6, S width 18) and nothing is outside the card.
-- N2 fixed: `.music-main > .lower-panel { min-height: auto }`, so the arrange column no longer overflows at 1366x768 (scrollHeight 478 = clientHeight 478; before the fix 499 vs 478). There is one lanes scrollbar.
-- L1: the scrub line tooltip was added. L3: the OUT title already existed.
-- Tests: typecheck clean; design:check OK; ux-music-mix-shot 26/26 PASS at both sizes; npm test 2965 tests, 2964 pass, 0 fail, 1 skipped; build ok.
-- qa:ui 1366x768@100: only music-hc was refreshed (cause: a stray Media Player popup in the committed row). music-light was not refreshed, because the new shot caught an "engine stopped" flaky state. That row, combined-light/hc and the remaining non-music differences are flagged for the manager (out of scope).
-- Re-review: 3451yg1d (already queued).
+Full report: planning/reports/UIREVIEW-FIX-UX-music-docked-mixer-and-meter-strip-review2.md
+- Verdict: **PASS** (0 high, 0 medium, 7 low).
+- N1 fixed: the soloed Vox S keeps its width (amber with an inset ring), and the M/S/R/lock row is aligned with the other strips. Checked in mirage, light and hc at 1440 and 1366.
+- N2 fixed: Arrange at 1366x768 has a single lane scrollbar in mirage, light and hc.
+- Earlier H1–H3, M1–M7 and U1 show no regression.
+- Lows for the manager: L7 is the long "Start your song" hint line (owner hint-line rule; outside this region). L8: a lit S is pink in the track header but amber in the mixer strip. The export estimate chip is still with 3451yi2.
+- No fix task or re-review queued. The manager writes the SIGNOFF line.
