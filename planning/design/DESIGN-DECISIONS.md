@@ -11,6 +11,22 @@ Format:
 - Tier: Flexible
 - Evidence: <shot paths read, interaction test, click count before/after>
 
+## 2026-11-08 Browser — side boxes: card rows, rare actions behind menus/tips
+- Task: 3451yi1a FIX-FIX-browser-bar-panels-lock-previews-review · Commit: d9d6cb4a
+- Board said: BrowserV3 right panel (~324 px) with rounded bordered cards 12 px inside the edge; no History/Settings box on the board.
+- We did: one side-box CSS block for Media/Bookmarks/History/Settings (12 px inset, stable scrollbar gutter, card rows, panel 324 px). Media: filters as one SegmentedControl + Scan again icon button; "Hide small images" (detail in tooltip); selection row only when items can be picked, bulk Download N / Extract & Convert… only when something is ticked (so no disabled primary block, review #12); row Download and Open as icon buttons (title gets the width); "Where the files go, range…" summary renamed "Download options". History: card rows (title; site · time; bin icon); the 4 Clear ranges moved into one "Clear history…" menu in the header with a confirm card (ranges and Security copy unchanged). Settings: single-column card groups; popups, custom search and media-extraction explanations behind "i" tips; Security link is a button. Bookmarks: list first; "New folder" icon reveals the name field; right-click hint behind "i"; edit/delete icons; duplicate "Show bookmarks bar" checkbox removed (kept in Settings, ⋯ menu, Ctrl+Shift+B, Tools menu).
+- Why better: primary content first, rare/destructive actions one step away (priority tiers); no truncated values; owner help-text rule.
+- Tier: Flexible
+- Evidence: planning/app/shots/fix-browser-{media,media-selected,bookmarks,history,settings}-mirage{,-1366}.png; harness measures 13 px inset, 8 px clear of the scrollbar, one filter row, one-line titles, all Settings values fit at 1440 and 1366.
+
+## 2026-11-08 Browser — Lock Browser vs app Lock
+- Task: 3451yi1a · Commit: d9d6cb4a
+- Board said: n/a (owner: visible Lock button in the Browser toolbar).
+- We did: the Browser toolbar lock uses its own glyph (page frame + padlock) and shows the text "Lock Browser" at windows ≥1400 px wide; tooltip "Lock Browser: hides the Browser pages until you enter your PIN or password (the app stays open)". The menu-row "Lock" (app lock, Ctrl+L) is unchanged. Private gets an icon (eye with stroke) + tooltip with Ctrl+Shift+N. Star is a plain glyph, yellow/filled when set.
+- Why better: same glyph for two scopes was confusing (review U1); icon-only toolbar now consistent (U4).
+- Tier: Flexible
+- Evidence: harness `locks` step (glyph paths differ; label shown at 1440, hidden at 1366), fix-browser-media-mirage.png / -1366.png.
+
 ## 2026-11-08 Music — one output meter (status-bar "Output" meter removed)
 - Task: 3451yg1a FIX-UX-music-docked-mixer-and-meter-strip-review · Commit: see report
 - Board said: MainV3 has one output meter strip under the transport; the status bar shows only text.

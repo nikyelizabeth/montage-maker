@@ -13,29 +13,36 @@ The Browser workspace provides an isolated web browser inside Montage Maker for 
 ![Browser with the bookmarks bar and the Media box listing the pictures on the page, Mirage theme](images/browser-media-mirage.png)
 
 ### Media on this page
-1. Click **Media** in the toolbar. The number on the button is how many video, audio and image items were found on the page.
-2. The Media box lists each item with a preview. When a preview can't be made (for example a streamed video), the item shows an icon for its kind; hover it to see why ("No preview: …"). An item never shows an empty box.
-3. Click **Download** or **Open** on an item, or select several and use **Download selected** or **Extract & Convert selected**. Click **Media** again or the **×** to close the box.
+1. Click **Media** in the toolbar (or search **Media on this page** with **Ctrl+K**, or choose **Tools** > **Browser** > **Media on this page**). The number on the button is how many video, audio and image items were found on the page.
+2. Pick **All**, **Video**, **Audio** or **Images** in the filter row. The round-arrow button next to it is **Scan again**, for media the page loads later. **Hide small images** hides icons, spacers and tracking pixels.
+3. The Media box lists each item as a card: the title on one line (hover it for the full title and address), the kind and size below, and a preview. When a preview can't be made (for example a streamed video), the item shows an icon for its kind; hover it to see why ("No preview: …"). An item never shows an empty box.
+4. Use the download arrow on a card to download that item, or the open-in-tab button to play or look at it. To download several, tick them (or click **Select all**): **Download N** and **Extract & Convert…** then appear above the list. **Download options** holds where the files go and the optional range. Click **Media** again or the **×** to close the box.
+
+![Media box with one item ticked: the bulk Download and Extract & Convert buttons show, Mirage theme](images/browser-media-selected-mirage.png)
 
 ### Bookmarks, History and Browser settings boxes
 Bookmarks, History, Media and Browser settings each open in their own box on the right, with their own close button:
-- **Bookmarks** (toolbar button): search, folders, edit and delete.
-- **History** (toolbar button or **Ctrl+H**): search, delete entries, clear by time range.
-- **Browser settings…** (in the **⋯** menu): homepage, search engine, what opens first, bookmarks bar, popups and media extraction. Privacy and lock settings are in **Settings** > **Security** > **Browser**; the box has a **Security settings…** link.
+- **Bookmarks** (toolbar button): the list comes first, each bookmark a card with edit (pencil) and delete (bin) buttons. The folder button in the box header reveals the **New folder** name field. The **i** next to the heading explains the bookmarks bar.
+- **History** (toolbar button or **Ctrl+H**): search, then the list by day; each entry shows the site and time, with a bin button to delete it. **Clear history…** in the box header deletes the last hour, 24 hours, 7 days or all time, after you confirm. The same clearing is in **Settings** > **Security** > **Browser**.
+- **Browser settings…** (in the **⋯** menu): homepage, what opens first, search engine, bookmarks bar, popups and media extraction, one field under the other. The explanations sit behind the **i** buttons. Privacy and lock settings are in **Settings** > **Security** > **Browser**; the box has a **Security settings…** button.
+
+![History box with entries as cards and the Clear history menu, Mirage theme](images/browser-history-mirage.png)
 
 ![Browser settings box, Mirage theme](images/browser-settings-mirage.png)
 
 ### Homepage and search settings
 1. Choose **Browser settings…** from the **⋯** menu to open the settings box.
-2. Under **Homepage**, enter an address and click **Save homepage**, or use **Use current page**, **Use Google**, or **Use blank page**.
-3. Under **Search engine**, select Google, Bing, DuckDuckGo, Brave Search, or Custom. For a custom search, enter an HTTPS template with `%s` where the query goes and click **Use custom search**.
-4. Under **When the Browser opens**, choose **Open the homepage**, **Open a blank tab**, or **Restore the previous tabs**.
+2. Under **Homepage**, enter an address and click **Save**, or use **Use current page**, **Use Google**, or **Use blank page**. **Tools** > **Browser** > **Browser home page** (also in **Ctrl+K**) opens the homepage in the current tab.
+3. Under **When the Browser opens**, choose **Open the homepage**, **Open a blank tab**, or **Restore the previous tabs**.
+4. Under **Search engine**, select Google, Bing, DuckDuckGo, Brave Search, or Custom. For a custom search, enter an HTTPS template with `%s` where the query goes and click **Use custom search**.
 
 ### Manage bookmarks and the bookmarks bar
-1. Click the star icon (**☆**) in the toolbar to bookmark the current page. The star turns filled (**★**).
+1. Click the star at the end of the address field to bookmark the current page. The star turns yellow and filled.
 2. Click **Bookmarks** in the toolbar to search bookmarks, organize folders, or edit entries.
-3. Right-click any bookmark in the panel to choose **Show on bookmarks bar** or **Move to bookmarks list only**.
-4. The bookmarks bar appears directly beneath the address bar whenever you have at least one bookmark (unless you hid it). Show or hide it with **Ctrl+Shift+B**, **Show/Hide bookmarks bar** in the **⋯** menu, or the checkbox in the Bookmarks box. Bookmarks kept in the list only appear under the bar's **All bookmarks** menu.
+3. Right-click any bookmark in the box to choose **Show on bookmarks bar** or **Move to bookmarks list only**. Bookmarks on the bar say "On the bar" under their title.
+4. The bookmarks bar appears directly beneath the address bar whenever you have at least one bookmark (unless you hid it). Show or hide it with **Ctrl+Shift+B**, **Show/Hide bookmarks bar** in the **⋯** menu, or the checkbox in **Browser settings**.
+
+![Bookmarks box: the list first, edit and delete buttons on each card, Mirage theme](images/browser-bookmarks-mirage.png) Bookmarks kept in the list only appear under the bar's **All bookmarks** menu.
 5. Drag bookmark chips horizontally to reorder them on the bar. Excess bookmarks collapse behind the overflow menu (**»**). Right-click any bar bookmark for **Open**, **Open in new tab**, **Edit…**, **Move to bookmarks list only**, or **Delete**.
 
 ### Popup blocking
@@ -60,7 +67,7 @@ Bookmarks, History, Media and Browser settings each open in their own box on the
 3. Right-click an empty area of the page to navigate back/forward, reload, move the tab to a new window, or bookmark the page.
 
 ### Browser lock
-1. If an app lock (PIN or password) is configured in Security, click the padlock (**Lock Browser**) in the toolbar to lock browsing immediately.
+1. If an app lock (PIN or password) is configured in Security, click **Lock Browser** in the Browser toolbar (a page with a padlock; wide windows also show the words) to lock browsing immediately. This locks only the Browser. The **Lock** button at the top right of the window locks the whole app.
 2. Locking immediately closes all active web pages, terminates background audio and network scripts, closes all secondary Browser windows, and hides open URLs, history, and bookmarks.
 3. While locked, opening the Browser shows the unlock card and nothing else: the PIN pad for PIN profiles (type your PIN and press the tick or Enter), or a password field. Each try counts as one attempt against the app lock. Tabs and extra windows reload their previous addresses after unlocking, and a page you asked for while locked opens then.
 4. Browser privacy and lock settings are in **Settings** > **Security** > **Browser**: **Browser starts locked**, sign-ins kept between runs, browsing history and its retention, saved passwords, and clearing data. These can't be changed while the Browser is locked.
@@ -77,6 +84,8 @@ Bookmarks, History, Media and Browser settings each open in their own box on the
 - **Ctrl+Shift+N**: Open a new private window (registered as **New private window** under File).
 - **Ctrl+H**: Open or close the History box (registered as **Browser history** under Tools).
 - **Ctrl+Shift+B**: Show or hide the bookmarks bar.
+- **Ctrl+K**, then **Media on this page** or **Browser home page**: open the Media box or go to the homepage.
+- The **Private Browsing** toolbar button (an eye with a line through it) opens a private window, like **Ctrl+Shift+N**.
 - **Enter**: Navigate to the typed address or search query in the address bar.
 - Standard clipboard shortcuts (**Ctrl+C**, **Ctrl+V**, **Ctrl+A**) function in address inputs and editable page fields.
 
@@ -104,4 +113,4 @@ Bookmarks, History, Media and Browser settings each open in their own box on the
 
 Quick, Standard, and Pro interface levels do not alter the Browser workspace controls. The same toolbar, panels, right-click actions, and window limits apply across all modes.
 
-Screenshots: real app harness shots at 1440x900 (planning/app/checks/fix-browser-boxes-shot.mjs), 2026-11-08.
+Screenshots: real app harness shots at 1440x900 (planning/app/checks/fix-browser-boxes-shot.mjs; the same check also shoots 1366x768), 2026-11-08, refreshed for the side-box layout (3451yi1a).
