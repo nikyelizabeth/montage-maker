@@ -36,7 +36,7 @@ function rig(): { client: ViewClient; requests: () => number; results: IntentRes
         if (s) queue.push(s)
       },
       sendIntent: (i: Intent) => {
-        const r = applyIntent(JSON.parse(JSON.stringify(i)), rep.rev)
+        const r = applyIntent(JSON.parse(JSON.stringify(i)), rep.rev, 'timeline')
         results.push(r)
         client.result(r)
       }
@@ -163,10 +163,16 @@ test('applyIntent: invalid payloads and failing patches leave the project alone'
   const r = rig()
   load()
   const rev = (): number => 0
-  assert.deepEqual(applyIntent({ kind: 'edit' }, rev), { ok: false, reason: 'invalid' })
+  assert.deepEqual(applyIntent({ kind: 'edit' }, rev, 'timeline'), { ok: false, reason: 'invalid' })
   const before = store.getState().project
   const bad = { kind: 'edit', id: 1, baseRev: 0, label: 'x', patches: [{ op: 'replace', path: ['nope', 'x', 'y'], value: 1 }] }
-  assert.deepEqual(applyIntent(bad, rev), { ok: false, reason: 'failed' })
+  assert.deepEqual(applyIntent(bad, rev, 'timeline'), { ok: false, reason: 'failed' })
+  assert.equal(store.getState().project, before)
+  // DAW-CARRY-5: a music panel's edit outside Project.music, and anything from a Browser/unknown window, is refused unrun.
+  const render = { kind: 'edit', id: 2, baseRev: 0, label: 'x', patches: [{ op: 'replace', path: ['render', 'resolution'], value: '1x1' }] }
+  assert.deepEqual(applyIntent(render, rev, 'musicMixer'), { ok: false, reason: 'invalid' })
+  assert.deepEqual(applyIntent(render, rev, 'browser'), { ok: false, reason: 'invalid' })
+  assert.deepEqual(applyIntent(render, rev, null), { ok: false, reason: 'invalid' })
   assert.equal(store.getState().project, before)
   r.stop()
 })

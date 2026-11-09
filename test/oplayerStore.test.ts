@@ -157,7 +157,7 @@ test('an ops intent from a view runs as source view, is stale-checked, and parse
         if (s) queue.push(s)
       },
       sendIntent: (i: Intent) => {
-        const r = applyIntent(JSON.parse(JSON.stringify(i)), rep.rev)
+        const r = applyIntent(JSON.parse(JSON.stringify(i)), rep.rev, 'timeline')
         results.push(r)
         client.result(r)
       }

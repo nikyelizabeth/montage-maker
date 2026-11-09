@@ -4,6 +4,7 @@
  * views there are. Views can ask for a snapshot; they can never send project data to anyone.
  */
 import { broadcast, guardedOn, registry, sendTo } from './ipcGuard'
+import { panelOfSender } from './workspaceWindows'
 
 export function registerReplicaRelay(): void {
   // Editor to every view.
@@ -18,10 +19,11 @@ export function registerReplicaRelay(): void {
     const role = registry.roleOf(to)
     if (role === 'workspace' || role === 'monitor') sendTo(to, 'replica:message', msg)
   })
-  // A view's intent to the editor alone, tagged with the sender id (never trusted from the payload).
+  // A view's intent to the editor alone, tagged with the sender id and the panel it shows (both from main's own registries,
+  // never trusted from the payload). The editor refuses what that panel may not change (`shared/viewIntentPolicy`).
   guardedOn('replica:intent', (e, intent) => {
     const role = registry.roleOf(e.sender.id)
-    if (role === 'workspace') broadcast('replica:intent', { from: e.sender.id, intent })
+    if (role === 'workspace') broadcast('replica:intent', { from: e.sender.id, panel: panelOfSender(e.sender.id), intent })
   })
   // The editor's answer to one view's intent.
   guardedOn('replica:resultTo', (e, arg) => {

@@ -746,7 +746,7 @@ const api = {
     request: (): void => ipcRenderer.send('replica:request'),
     /** View to editor: an edit/undo/redo intent (D3.3b); the editor answers with `onResult`. */
     sendIntent: (intent: Intent): void => ipcRenderer.send('replica:intent', intent),
-    onIntent: (cb: (arg: { from: number; intent: unknown }) => void): (() => void) => listen('replica:intent', cb),
+    onIntent: (cb: (arg: { from: number; panel: string | null; intent: unknown }) => void): (() => void) => listen('replica:intent', cb),
     resultTo: (to: number, result: IntentResult): void => ipcRenderer.send('replica:resultTo', { to, result }),
     onResult: (cb: (r: IntentResult) => void): (() => void) => listen('replica:result', cb),
     onResume: (cb: () => void): (() => void) => listen('power:resume', cb),

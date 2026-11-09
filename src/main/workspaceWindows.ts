@@ -121,6 +121,16 @@ export const panelWindow = (p: PanelId): BrowserWindow | null => {
   return w && !w.isDestroyed() ? w : null
 }
 
+/**
+ * DAW-CARRY-5: the panel a workspace window shows, from this registry (never from what the window says). Extra Browser
+ * windows are `browser`; anything else is null. The editor checks a view's intents against it (`shared/viewIntentPolicy`).
+ */
+export function panelOfSender(webContentsId: number): PanelId | null {
+  for (const [key, w] of wins) if (!w.isDestroyed() && w.webContents.id === webContentsId) return parseKey(key)?.panel ?? null
+  for (const w of extraBrowser) if (!w.isDestroyed() && w.webContents.id === webContentsId) return 'browser'
+  return null
+}
+
 /** Keys of the open windows: a panel (`properties`) or one section of it (`properties:sound`). */
 export const detachedPanels = (): WindowKey[] => open.detached()
 

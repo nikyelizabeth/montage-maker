@@ -406,8 +406,8 @@ export default function App(): React.JSX.Element {
       feed.resend() // a monitor that just opened also needs the clock and media urls
     })
     // A view's edit/undo/redo intent runs through the store; the answer goes back to that view only.
-    const offIntent = window.api.replica.onIntent(({ from, intent }) => {
-      window.api.replica.resultTo(from, applyIntent(intent, rep.rev))
+    const offIntent = window.api.replica.onIntent(({ from, panel, intent }) => {
+      window.api.replica.resultTo(from, applyIntent(intent, rep.rev, panel ?? null))
     })
     return () => {
       offViews()
