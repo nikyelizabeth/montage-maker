@@ -1,13 +1,14 @@
 ﻿## STATE (updated 2026-11-09 by claude-opus)
-Last commit: (this commit) DAW-CARRY-5c CP3-4 pop-out meter relay design (senior approve-with-changes) + implementation; previous 9c8cdce8 CP1-2
-Done: CP1, CP2, CP3, CP4
-Next action: CP5 docs/SECURITY.md + docs/PHASE-D-INTEGRATION.md (VIEW_PANEL_INVOKE exception, per-panel intent allowlist, music meter relay), npm run docs:map; then CP6 full test + build, report, log, queue 3454c1 UI review.
-Failing: none
+Last commit: (this commit) DAW-CARRY-5c CP5-6 docs, full checks, report; previous c11ec169 CP3-4, 9c8cdce8 CP1-2
+Done: CP1, CP2, CP3, CP4, CP5, CP6
+Next action: none (task done); UI review planning/queue/3454c1-UIREVIEW-DAW-CARRY-5c.md queued.
+Failing: test/ui/qaUi.test.ts "controls … RenderMixDialog.tsx: 6 raw controls, allowed 4" (pre-existing, not this task)
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
+Output: 9c8cdce8, c11ec169, final CP5-6 commit
 Model: opus
 Agents: claude-opus
 Id: DAW-CARRY-5c

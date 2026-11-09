@@ -1,14 +1,19 @@
-# UIREVIEW-DAW-CARRY-5b-review2: review of the Inspector inset / pop-out selection / arrangement pop-out evidence fix
+# DAW-CARRY-5c: video pop-out allowlist, Music mixer pop-out meters, invoke exception docs
 Agent: claude-opus
 Result: done
-Verdict: PASS (0 high, 0 medium, 7 low). No fix task queued; manager writes SIGNOFF.
 
-Journey status: music pop-out journey (arrangement / piano roll in own window → select/edit → Undo → Dock back) complete per the builder's harness (carry5b-fix-shots 17/17, carry5-arrangement-popout 20/20, carry5-music-selection 10/10, quoted; not re-run — all needed shots existed).
+Journey status:
+- Video editor multi-window (Timeline / Properties / Library / Mixer / Jobs pop-outs): **works** with a per-panel allowlist — harness carry5c-video-allowlist 14/14 (in-scope edits reach the editor, real Notes typing in a Properties pop-out lands and the Timeline pop-out's Undo reverts it; out-of-scope patches refused unrun).
+- Musician multi-window: the Music mixer pop-out's strip and Master meters now **move** while playing — harness carry5c-popout-meters 9/9 (strip peak -2.5 dBFS = fixture, ≤ 30 Hz, no input level, closing stops the relay).
+- No passing journey stage regressed (full suite: only the pre-existing qaUi RenderMixDialog failure).
 
-Full report: planning/reports/UIREVIEW-DAW-CARRY-5b-review2.md (images read list, fidelity table, UX table).
-- (a) M1 inset: title/search/sub-tabs at 8 px aligned with the tab-row box; card content aligns with tab text. Pass.
-- (b) M2: one-time lower-panel scroll acceptable — header "1 note selected · pitch C4 (60) · velocity 100" carries the values, scrollbar visible, nothing hidden; with the arrangement popped out everything fits. Pass.
-- (c) Light waveform ink: dark navy on light-blue clip, readable; Mirage/HC unchanged. Pass.
-- Lows (not queued): "1 selected ." stray space; MIDI clip note preview invisible in Light; MIDI track header lacks M/S (pre-existing); InspectorShell placeholder wording; 150 % on 1366x768 clips AI button/Search (app-wide scale issue already noted by the manager); "MIDI notes" repeated 4×; no focus evidence.
+Commits: 9c8cdce8 (CP1-2), c11ec169 (CP3-4), CP5-6 in the final commit.
+- CP1 inventory table + CP2 `VIDEO_PANEL_ROOTS` / ops only from Timeline / Jobs+Preview nothing.
+- CP3 relay design, senior-engineer (sonnet) approve-with-changes, all blockers implemented in CP4.
+- CP4 relay: `ui:intent` tagged with main's `panelOfSender`; only `musicMixer` may ask; targeted `ui:snapshotTo`; `audio:meters` still editor-only.
+- CP5 docs/SECURITY.md "Pop-out windows" section + docs/PHASE-D-INTEGRATION.md windows note; `npm run docs:map:check` → "docs/MAP.md is current."
+- CP6 full suite 3057 tests: 3055 pass, 1 skipped, 1 fail = pre-existing `test/ui/qaUi.test.ts` "controls: … RenderMixDialog.tsx: 6 raw controls, allowed 4" (same as 5b). typecheck clean, build OK. The ratchet test showed Mixer.tsx now has one fewer direct `window.api` call → `scripts/ui-layers-allowlist.json` lowered 2 → 1.
 
-Tests: none run (read-only review, no code changed).
+Follow-up queued: planning/queue/3454c1-UIREVIEW-DAW-CARRY-5c.md (the pop-out's meters now move = visual change).
+Deviations (outside Owns, one-liners required by the checkpoints): src/preload/index.ts (`ui.onIntent` type gains `panel`), src/renderer/src/store/trackMeters.ts (meter source switch), scripts/ui-layers-allowlist.json (ratchet shrink), docs/MAP.md (regenerated).
+Full report: planning/reports/DAW-CARRY-5c.md.

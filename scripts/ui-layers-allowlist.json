@@ -189,7 +189,7 @@
     {
       "file": "src/renderer/src/components/music/Mixer.tsx",
       "rule": "view calls IPC (window.api) directly; move it into model/services",
-      "count": 2
+      "count": 1
     },
     {
       "file": "src/renderer/src/components/music/MusicWorkspace.tsx",

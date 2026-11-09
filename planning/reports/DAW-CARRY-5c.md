@@ -1,11 +1,33 @@
 # DAW-CARRY-5c — video pop-out allowlist, pop-out meters, invoke exception docs
 
 Agent: claude-opus
-Result: in progress
+Result: done
+
+Commits: 9c8cdce8 (CP1-2), c11ec169 (CP3-4), CP5-6 in the final commit (docs, ratchet, report, queue file, STATE, log).
 
 ## Journey status
 - Musician, multi-window: the Music mixer pop-out's strip and Master meters now move while the project plays (harness carry5c-popout-meters 9/9: pop-out strip peak -2.5 dBFS = fixture, master 0.75; ≤ 30 Hz; no input level; closing stops the relay).
 - Video editor, multi-window (D3 pop-outs: Timeline, Properties and its sections, Library, Mixer, Jobs): **works**, now with a per-panel allowlist (harness carry5c-video-allowlist 14/14: each pop-out's in-scope edit still reaches the editor, a real Notes edit typed in the Properties › Notes pop-out lands and the Timeline pop-out's Undo takes it back; out-of-scope patches refused unrun).
+
+## CP5 Docs
+- docs/SECURITY.md: new section "Pop-out windows: what each may change and call" — main tags intents with `panelOfSender`; the per-panel allowlist (roots per panel, never `version/seed/requires/writerVersion/kinds`, ops only from Timeline); invokes `audio:transport` only plus the single `VIEW_PANEL_INVOKE['audio:playback:peaks'] = ['arrangement']` exception (fails closed, decoy-refused, encrypted protected peaks); the Music mixer meter relay (no input level, targeted, ≤ 30 Hz, stops on close/hide/lock/project change).
+- docs/PHASE-D-INTEGRATION.md "Help, setup, windows": the same as an integration note, incl. "a component that writes a new top-level key must add it to `VIDEO_PANEL_ROOTS`".
+- `npm run docs:map` regenerated; `npm run docs:map:check` → "docs/MAP.md is current."
+
+## CP6 Full checks
+- Full suite (`node --import ./test/ts-hooks.mjs --test … test/*.test.ts test/*.test.tsx test/ui/*.test.ts`, JUnit counted): **3057 tests, 3055 pass, 1 skipped (clipEmbed tokenizer, needs MM_CLIP_DIR), 1 fail** = pre-existing `test/ui/qaUi.test.ts` "controls: the scan counts raw controls outside ui/ … RenderMixDialog.tsx: 6 raw controls, allowed 4" (same failure as in DAW-CARRY-5b; RenderMixDialog not touched here).
+- First full run also failed `architectureScaffolding` "repository UI layer allowlist is current": Mixer.tsx went from 2 to 1 direct `window.api` calls (the master meter now uses `onAudioMeters`) → ratchet shrink in `scripts/ui-layers-allowlist.json` (2 → 1); re-run 6/6 pass.
+- `npm run typecheck` clean; `npm run build` OK.
+
+## Follow-ups
+- planning/queue/3454c1-UIREVIEW-DAW-CARRY-5c.md — independent UI review of the Music mixer pop-out with moving meters (visual change).
+
+## Deviations (outside Owns)
+- src/preload/index.ts: `ui.onIntent` callback type gains `panel` (type only; required by review blocker 1).
+- src/renderer/src/store/trackMeters.ts: one-line meter source switch (`onAudioMeters`), editor path unchanged.
+- scripts/ui-layers-allowlist.json: ratchet shrink (Mixer.tsx 2 → 1), required by the architecture test.
+- docs/MAP.md: regenerated (CP5 acceptance).
+- Not done / out of scope: the Transport pop-out's own meter strip (TransportBar `onMeters`) is not relayed — only the Music mixer asks (recorded as a manager decision in 3454c1).
 
 ## CP3 Pop-out meters: relay design
 Today `audio:meters` (main/audioIpc.ts, ~10 Hz from the audio service: `outputPeak`, `inputPeak`, `tracks[]` sanitized by `shared/trackMeters.sanitizeTrackMeters`) is delivered to the editor only (pinned in windows.test). The Music mixer pop-out's strips and master meter subscribe to `window.api.audio.onMeters`, which never fires in a view, so they stay flat (InfoTip + help say so).
