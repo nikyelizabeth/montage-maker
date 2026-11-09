@@ -1,10 +1,10 @@
-# FIX-UX-DAW-D16b-review — real-time bounce controls fixed
+# UIREVIEW-DAW-D16b-fix — re-review of real-time bounce controls
 Agent: claude-opus
 Result: done
 
-Journey status: Music Studio Freeze/Bounce (offline + real-time) complete; real-time bounce adds exactly one audio track, every cancel path (button, Enter/Esc, Ctrl K) adds nothing. No stage regressed.
+Journey status: Music Studio Freeze/Bounce (offline + real-time) unchanged and complete (review only, no product code changed).
 
-Fixed all review findings: short "Offline"/"Real-time" labels with the explanation in the tooltip; compact "Mode" list on the action row; Freeze/Bounce/Cancel are registry commands (`music.freezeTrack`, `music.bounceTrack`, `music.cancelBounce`; Ctrl K finds Cancel, enabled only while a real-time bounce runs); focus moves to Cancel and back, Esc cancels; shared Buttons; elapsed time in the status. The stray temp path was the app's "Saved <path>" toast drawn under the More popover/mixer: `.toast` now has z-index 40 and the harness dismisses its own save toast before shots; help image re-shot.
+Verdict FAIL (0 high, 1 medium, 6 low). All 13 original findings V1-V8, U1-U5 are fixed (short labels + tooltip, compact Mode list, no temp path, shared Buttons, registry commands + Ctrl K Cancel, focus to Cancel and back, elapsed time, all themes/scales shot). New medium N1: the piano-roll More popover is clipped by the lower panel's scroll area at 1366x768 and 125 % (pre-existing placement; hides rows of the reviewed controls at a required size). Lows: Sampler disclosure on the bounce row, "Mode" label not dimmed while disabled, HC disabled text contrast, status/Cancel lost on remount mid-bounce (code-read), Esc only on focused Cancel (accepted).
 
-Tests: typecheck clean; targeted 67/67; npm test 3031 tests, 3030 pass, 0 fail, 1 skipped; build ok; harness rt-bounce 34/34 (mirage/light/hc 1366x768, 1280x800, 125 %).
-Full report: planning/reports/FIX-UX-DAW-D16b-review.md. Follow-up: planning/queue/3452b1b-UIREVIEW-DAW-D16b-fix.md (Opus re-review).
+Evidence: all 11 rt-bounce shots + help image Read; no commands run (review only).
+Full report: planning/reports/UIREVIEW-DAW-D16b-fix.md. Follow-up: planning/queue/3452b1c-FIX-UX-DAW-D16b-review2.md (Opus), then re-review 3452b1d.

@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-09 by claude-opus)
-Last commit: b046447c FIX-UX-DAW-D16b-review: real-time bounce controls fixed (Claude)
-Done: 1, 2, 3, 4, 5, 6, 7
-Next action: none; re-review planning/queue/3452b1b-UIREVIEW-DAW-D16b-fix.md runs next.
+Last commit: (this commit) UIREVIEW-DAW-D16b-fix
+Done: 1, 2, 3
+Next action: none; fix task planning/queue/3452b1c-FIX-UX-DAW-D16b-review2.md runs next.
 Failing: none
 Files in progress (uncommitted): none (pre-existing dirty planning/* files from other sessions left uncommitted)
 
@@ -10,37 +10,32 @@ Files in progress (uncommitted): none (pre-existing dirty planning/* files from 
 Status: done
 Model: opus
 Agents: claude-opus
-Id: FIX-UX-DAW-D16b-review
+Id: UIREVIEW-DAW-D16b-fix
 Release: 1.6.9
 Lane: A
 Size: small
-Depends: UIREVIEW-DAW-D16b
-Owns: src/renderer (bounce controls: src/renderer/src/components/music/InstrumentFreeze.tsx and its styles), src/shared/commands.ts (+ src/shared/commandOrganisation.ts entries for the new commands), src/shared/music/realtimeBounce.ts (labels only), docs/help, test/, planning/app/checks/rt-bounce.mjs, planning/reports/FIX-UX-DAW-D16b-review.md
-Must-not-touch: native/, src/main (job/capture logic), audio protocol, encryption/protected-media paths, planning/reports/fidelity/SIGNOFF.md, baselines not changed by this task
-Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/realtimeBounce.test.ts test/uiReachability.test.ts (+ any new test); harness rt-bounce.mjs via planning/hw.ps1 check
+Depends: FIX-UX-DAW-D16b-review
+Owns: planning/reports/UIREVIEW-DAW-D16b-fix.md, planning/reports/fidelity (review images only), planning/queue (one fix task file only)
+Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline
 
 # Goal
-Fix the findings of planning/reports/UIREVIEW-DAW-D16b.md (verdict FAIL) for the real-time bounce controls in the Music Studio piano roll â€º More section. Never remove the Real-time mode or the forced-real-time behaviour; reorganize them.
+UI reviewer (owner 2026-11-08 17:30 PT). You did NOT build this fix; review it strictly and independently. Screen: Music Studio piano roll â€º More, Freeze track / Bounce to audio / Mode list / real-time Recording status + Cancel, and the Ctrl K entries for them.
+No mockup board exists for these controls: judge against planning/reports/UIREVIEW-DAW-D16b.md (the findings V1-V8, U1-U5 that FIX-UX-DAW-D16b-review claims fixed), docs/spec/ux-guidelines.md, the surrounding More section and the owner rules in planning/CURRENT-RULES.md (help text out of the way, one command = one registry implementation, priority tiers, tokens).
+Evidence: planning/reports/FIX-UX-DAW-D16b-review.md and its shots (planning/app/shots/rt-bounce-*.png: idle + recording in mirage/light/hc at 1366x768, recording/done at 1280x800, recording at 125 %, Ctrl K cancel), docs/help/music/images/instrument-bounce-realtime.png. If a needed shot is missing, take it with `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/rt-bounce.mjs` (npm run build first).
 
-## Platform fit
-- Reuses: shared `Select`/`Button` (src/renderer/src/ui), command registry (src/shared/commands.ts), Jobs for progress.
-- Registers: music.track.freeze, music.track.bounce, music.track.bounceCancel (names may follow the registry's existing music.* naming).
-- Specialised: none. New shared pattern: none.
+UX check (owner philosophy 2026-11-08, planning/roadmap/ADDENDUM-UX-DESIGN-PHILOSOPHY-2026-11-08.md): duplicate controls; look-alike buttons with different behaviour; wrong priority tier; unclear labels/tooltips; actions missing from the registry / Ctrl K; next step not obvious; clutter; 1366x768 usability; keyboard/focus (focus to Cancel on start, back to the starting button on end, Esc cancels).
 
 ## Checkpoints
-1. V1 + V2 (medium): short option labels "Offline" / "Real-time"; the explanation goes into the control's tooltip/title and the help page. Lower the tier: a compact Bounce mode control on the same row as Freeze track / Bounce to audio (no full-width row), forced state still disabled with the short hint naming the processor. Done when: re-shot recording + done shots at 1280x800 and 1366x768 are Read and the list is no wider than the two action buttons together, no sentence in the control.
-2. V3 (medium): find the element showing "â€¦\Local\Temp\mm-rtb-ui-â€¦\rtb.montage." over the piano-roll grid in rt-bounce shots (hover card from the harness mouse, or an overflowing path label); fix the overflow if it is product UI, or move the harness mouse away if it is a hover card; re-shoot docs/help/music/images/instrument-bounce-realtime.png without it (`npm run help:shot`). Done when: the re-shot images show no overlay and no temp path, and the cause is stated in the report.
-3. U1 (medium): register Freeze track, Bounce to audio and Cancel real-time bounce as registry commands (Ctrl K findable, organisation table/inventory updated, `npm run ui:inventory` if that is how the map is regenerated); buttons dispatch the commands; Cancel is available only while a real-time bounce runs; studio gating stays behind `musicStudio`. Done when: uiReachability (or a new test) proves the three ids exist with labels and availability, and Ctrl K in the harness finds "Cancel real-time bounce" while one runs.
-4. U2 (medium): when a real-time bounce starts, focus moves to Cancel; when it ends, focus returns to the button that started it; Esc while Cancel has focus cancels. Done when: a harness keyboard step (Tab to Bounce to audio, Enter, check document.activeElement is Cancel, Enter cancels, no track added) passes.
-5. V4/V5 (low): Freeze/Bounce use the shared `Button`; status text uses the standard gap/size of the row (tokens only). Optional U3: elapsed/total in the status text if cheap. Done when: shots Read, no raw `<button>` left in InstrumentFreeze.tsx.
-6. Evidence (V8/U5): extend rt-bounce.mjs to shoot Mirage, light and high-contrast at 1366x768 (and one at 125 % if the harness supports it); a DOM/unit test for the forced hint text ("Real-time required by â€¦") since no real-time-only insert exists yet (do not add a fake insert to the product). Done when: every shot is Read and listed in the report with a difference table (element | review finding | app | fixed/MISSING-with-reason).
-7. typecheck + the listed tests + full `npm test` and `npm run build` before the last commit; update the help page text for the new labels; report planning/reports/FIX-UX-DAW-D16b-review.md, CODEX-LOG line, Status done.
-
-A new review `planning/queue/3452b1b-UIREVIEW-DAW-D16b-fix.md` (Opus, template planning/templates/UIREVIEW-TEMPLATE.md) must follow this task: write it before setting Status done.
+1. Read EVERY listed app shot yourself and the help image; also read src/renderer/src/components/music/InstrumentFreeze.tsx (read only) for focus order and component use.
+2. Write planning/reports/UIREVIEW-DAW-D16b-fix.md: verdict PASS or FAIL, a visual/consistency table (element | expected | app | difference | severity) and a usability table, one row per original finding (V1-V8, U1-U5) saying fixed / not fixed, plus anything new.
+3. If any high or medium difference: write ONE fix task `planning/queue/3452b1c-FIX-UX-DAW-D16b-review2.md` (Status: ready, Model: opus, Agents: claude-opus, Lane: A, Owns copied from FIX-UX-DAW-D16b-review, Depends: UIREVIEW-DAW-D16b-fix) listing every difference with the done-when (re-shoot + Read the images), and a line that a new review `3452b1d-UIREVIEW-...` must follow it. Then set Status: done.
+4. If PASS: set Status: done. The manager writes the SIGNOFF line.
+Never change product code in this task. Commit the report (git add -f).
 
 ## Manager decisions (already made)
-- Offline stays the default; Real-time is forced (control disabled, short hint naming the processor) only for real-time-only or hardware inserts (from DAW-D16b).
-- Looping on refuses a real-time bounce with a message; user state is never changed silently (from DAW-D16b).
-- Progress stays in Jobs; the pane shows only status + Cancel (from DAW-D16b).
-- Reviewer: the Real-time mode is kept and visible, only made compact/lower tier (never hidden or removed for looks).
-- Reviewer: pre-existing Freeze/Bounce registry gap is fixed here together with the new Cancel (same component).
+- Offline stays the default; Real-time is forced (list disabled, short hint "Real-time required by <processor>") only for real-time-only or hardware inserts (DAW-D16b).
+- Progress stays in Jobs; the pane shows status (with elapsed time) + Cancel only (DAW-D16b).
+- Real-time mode stays visible, only compact/lower tier; never hidden or removed for looks.
+- Builder (FIX-UX-DAW-D16b-review): command ids are `music.freezeTrack`, `music.bounceTrack`, `music.cancelBounce` (the registry requires two-part `area.verb` ids, so the task's `music.track.*` names could not be used); Cancel real-time bounce is always listed in Ctrl K but disabled unless a real-time bounce runs (the reachability test requires every command to be findable); Freeze/Bounce are disabled until an unfrozen instrument track is open in the piano roll.
+- Builder: the stray temp path in the old shots was the app's own "Saved <path>" toast from the harness's Ctrl+S, drawn under the More popover and the mixer; the toast now has z-index 40 (above panels/popovers, below dialogs) and the harness dismisses it before every shot. Showing the user's own save path in that toast is product behaviour and was kept.
+- Builder: the More popover's first row is clipped at the top of the lower panel at 1366x768 / 125 % when the harness scrolls the controls into view; this is pre-existing popover placement, not part of the bounce controls (judge whether it warrants its own task).
