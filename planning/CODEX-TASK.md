@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-09T00:00 by claude-opus)
-Last commit: (this commit) 1.6.9 DAW-D18b cp1 instrument fader/pan
-Done: cp1 (engine already applied graph gain/pan to instruments; model now accepts gainDb/pan/locked on MIDI tracks; live fader/pan-only changes go as setTrack so a playing instrument is not retired; native test -6.000 dB + pan-law split)
-Next action: cp2 mixer strip for MIDI tracks (Mixer.tsx mixer-pending-track -> TrackStrip without arm/trim), daw-d18-journey MIDI strip -6 dB/R20 step, help page shot, queue UIREVIEW.
+Last commit: (this commit) 1.6.9 DAW-D18b cp2 MIDI mixer strip (cp1 = 8314234c)
+Done: cp1 (engine already applied graph gain/pan to instruments; model now accepts gainDb/pan/locked on MIDI tracks; live fader/pan-only changes go as setTrack so a playing instrument is not retired; native test -6.000 dB + pan-law split); cp2 (MIDI/instrument/drum tracks use TrackStrip: fader, dB, pan, M/S, lock, style; no arm/trim/routing; journey 44/44 + protected 48/48; help basics.md item 11 + mixer-instrument-strip.png; UIREVIEW queued 3460b1)
+Next action: cp3 real-time null input: native setNullInput on the paced (non-manual) null clock, audio:debugNull(channels, { realtime: true }), run planning/app/checks/daw-d18-busy-capture.mjs.
 Failing: none (test/audioEncode.test.ts stem-batch cancel flaked once under parallel load, passes alone; not touched)
 Files in progress (uncommitted): none
 

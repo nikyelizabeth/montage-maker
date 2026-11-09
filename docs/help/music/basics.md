@@ -20,6 +20,9 @@ Music Studio opens the audio arrangement, transport and basic mixer in the same 
    - **Pin** keeps a strip at the left edge while the other strips scroll. It affects the view only and is not saved.
    - **Fader top** (above the strips) switches the fader range between +6 dB (default) and +12 dB. 0 dB stays at the same position and no stored level changes.
    Not yet available in 1.6.8: choosing a different input for a strip.
+11. Instrument (MIDI) strips: a MIDI, instrument or drum track has the same fader, dB and pan entry, **M**, **S** and **Lock** as an audio strip, so you can balance the built-in instrument against your recordings. Playback, Mix as and stems all use the level and pan you set, and they are saved with the project. Moving the fader or pan while the song plays keeps the instrument sounding. An instrument strip has no **R** (record MIDI with the transport's MIDI record button) and no **Trim**, and its output always goes to Master in this version (no sends).
+
+![The Mix page with the MIDI strip at -6 dB beside four audio strips; the MIDI strip has M, S and the lock but no R](images/mixer-instrument-strip.png)
 
 ![The mixer at 1280 x 800: Details, Style, Note, Hide and Pin share one row, and the track name has room beside M, S and the height button](images/daw-mixer-polish.png)
 

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { MusicSection } from '../../../../shared/music/model'
 import type { MusicInsert } from '../../../../shared/audioInserts'
-import { MASTER_OUTPUT, MAX_GAIN_DB, MIN_GAIN_DB, OUTPUT_TARGET_TYPES, SEND_TRACK_TYPES } from '../../../../shared/music/model'
+import { INSTRUMENT_HOST_TRACK_TYPES, MASTER_OUTPUT, MAX_GAIN_DB, MIN_GAIN_DB, OUTPUT_TARGET_TYPES, SEND_TRACK_TYPES } from '../../../../shared/music/model'
 import { Button, Select } from '../../ui'
 import { InfoTip } from '../InfoTip'
 import { DEFAULT_PAN_LAW_DB, PAN_LAWS_DB } from '../../../../shared/audioGraph'
@@ -146,7 +146,9 @@ function RowLabels(): React.JSX.Element {
 }
 
 /** DAW-C7: the label of a non-audio track kind (audio tracks show no label). */
-const TYPE_LABEL: Record<string, string> = { folder: 'Folder', bus: 'Group', aux: 'Return' }
+const TYPE_LABEL: Record<string, string> = { folder: 'Folder', bus: 'Group', aux: 'Return', midi: 'MIDI', instrument: 'Instrument', drum: 'Drums' }
+/** Tracks that get a full fader strip. DAW-D18b: MIDI/instrument/drum tracks too (no record arm, no trim, no routing). */
+const FADER_STRIP_TYPES: readonly string[] = ['audio', 'bus', 'aux', ...INSTRUMENT_HOST_TRACK_TYPES]
 
 const SEND_DEFAULT_DB = -12
 
@@ -468,7 +470,7 @@ function TrackStrip({ section, track, ordinal, db, selected, folded, pinIndex, n
           S
         </Button>
         {arm && !docked ? <ArmButton track={track} ordinal={ordinal} arm={arm} /> : null}
-        <Button className="mu-toggle t-lock" selected={track.locked === true} data-testid="mixer-lock" aria-label={`Lock ${track.name}`} title={track.locked ? 'Locked: fader, pan, mute, solo, trim, record arm, output and sends cannot change. Click to unlock.' : 'Lock this strip against accidental changes'} onClick={() => setWhy(musicCommand({ op: 'setTrack', id: track.id, locked: !track.locked }))}>
+        <Button className="mu-toggle t-lock" selected={track.locked === true} data-testid="mixer-lock" aria-label={`Lock ${track.name}`} title={track.locked ? (INSTRUMENT_HOST_TRACK_TYPES.includes(track.type) ? 'Locked: fader, pan, mute and solo cannot change. Click to unlock.' : 'Locked: fader, pan, mute, solo, trim, record arm, output and sends cannot change. Click to unlock.') : 'Lock this strip against accidental changes'} onClick={() => setWhy(musicCommand({ op: 'setTrack', id: track.id, locked: !track.locked }))}>
           <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true" focusable="false"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="currentColor" />{track.locked ? <path d="M5 7V5a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" strokeWidth="1.6" /> : <path d="M5 7V5a3 3 0 0 1 5.6-1.5" fill="none" stroke="currentColor" strokeWidth="1.6" />}</svg>
         </Button>
       </div>
@@ -486,7 +488,8 @@ function TrackStrip({ section, track, ordinal, db, selected, folded, pinIndex, n
           onApply={(raw) => { const v = parsePanInput(raw); if (v === null) return false; setPan(v); endPan(); return true }}
         />
         {arm && !folded ? <StripRecord track={track} ordinal={ordinal} arm={arm} docked={docked} /> : null}
-        {folded ? null : <RoutingControls section={section} track={track} />}
+        {/* DAW-D18b: instrument strips have fader, pan, M/S and lock; output and sends stay audio-side for now. */}
+        {folded || INSTRUMENT_HOST_TRACK_TYPES.includes(track.type) ? null : <RoutingControls section={section} track={track} />}
       </StripTools>
       <p className="mx-out" data-testid="mixer-out-label" title={`Output: ${outLabel}`}>{outTo === MASTER_OUTPUT ? outLabel : `→ ${outLabel}`}</p>
       <div className="mx-band" data-testid="mixer-band" style={track.color ? { background: track.color } : undefined} aria-hidden="true">{ordinal}</div>
@@ -607,7 +610,7 @@ export function Mixer({ section, docked = false }: { section: MusicSection; dock
     if (!gesture.current) {
       const ids = new Set<string>(selection.has(anchorId) || alt ? [...selection, anchorId] : [anchorId])
       const starts: Record<string, number> = {}
-      for (const t of section.tracks) if (ids.has(t.id) && !t.locked && (t.type === 'audio' || t.type === 'bus' || t.type === 'aux')) starts[t.id] = t.gainDb
+      for (const t of section.tracks) if (ids.has(t.id) && !t.locked && FADER_STRIP_TYPES.includes(t.type)) starts[t.id] = t.gainDb
       if (starts[anchorId] === undefined) return
       gesture.current = { starts, latest: starts }
     }
@@ -682,7 +685,7 @@ export function Mixer({ section, docked = false }: { section: MusicSection; dock
       <div className="mx-board" ref={boardRef} style={{ '--mx-sb': `${sbPx}px` } as React.CSSProperties}>
       {docked ? <RowLabels /> : null}
       <div className="mx-strips" data-testid="mixer-strips" style={fitPx ? { maxWidth: fitPx } : undefined}>
-        {section.tracks.map((t, idx) => stripHiddenReason(section.tracks, view, t.id) || (filter === 'tracks' && isBus(t)) || (filter === 'buses' && !isBus(t)) ? null : t.type === 'audio' || t.type === 'bus' || t.type === 'aux' ? (
+        {section.tracks.map((t, idx) => stripHiddenReason(section.tracks, view, t.id) || (filter === 'tracks' && isBus(t)) || (filter === 'buses' && !isBus(t)) ? null : FADER_STRIP_TYPES.includes(t.type) ? (
           <TrackStrip
             key={t.id}
             section={section}
@@ -707,7 +710,6 @@ export function Mixer({ section, docked = false }: { section: MusicSection; dock
               </button>
             ) : null}
             <button type="button" className="btn" data-testid="mixer-hide" aria-label={`Hide ${t.name} strip`} title="Hide this strip (the track keeps playing)" onClick={() => toggleStripHidden(t.id)}>Hide</button>
-            <p className="muted small">{t.type === 'midi' ? `Edit MIDI notes in the piano roll${isViewWindow() ? '' : ' below'}. Plays through the built-in instrument.` : `Saved ${TYPE_LABEL[t.type] ?? t.type} track. It plays through the built-in instrument when it has MIDI clips; editing it is unavailable in this version.`}</p>
           </section>
         ))}
       </div>

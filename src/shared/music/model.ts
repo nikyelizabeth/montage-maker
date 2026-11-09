@@ -119,8 +119,8 @@ export interface MusicTrack {
 export interface MusicInstrument { preset: string; [unknown: string]: unknown }
 /** DAW-D9: track types that can carry `instrument` (the types `instrumentScore.ts` plays as instruments). */
 export const INSTRUMENT_HOST_TRACK_TYPES: readonly string[] = ['midi', 'instrument', 'drum']
-/** DAW-D18b: the `setTrack` fields an instrument (MIDI) track accepts: the mixer strip's mute/solo, fader, pan and lock. */
-const INSTRUMENT_STRIP_FIELDS: readonly string[] = ['mute', 'solo', 'gainDb', 'pan', 'locked']
+/** DAW-D18b: the `setTrack` fields an instrument (MIDI) track accepts: the mixer strip's mute/solo, fader, pan, lock and style. */
+const INSTRUMENT_STRIP_FIELDS: readonly string[] = ['mute', 'solo', 'gainDb', 'pan', 'locked', 'color', 'icon']
 /** DAW-C7: `memory` is a memory location (a named position the user returns to); `marker` is a plain arrangement marker. */
 export type MarkerKind = 'marker' | 'memory'
 export interface MusicMarker { id: string; sample: number; name: string; kind?: MarkerKind; [unknown: string]: unknown }

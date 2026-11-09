@@ -8,7 +8,7 @@
 // hook answers with one fixed path per launch, and its extension must match the format.)
 // Run via: powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/daw-d18-journey.mjs   (after `npm run build`)
 import { startFresh, wait, shotsDir } from './lib/fresh.mjs'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
 import os from 'node:os'
@@ -46,6 +46,14 @@ function peakDb(file) {
   const t = String(spawnSync(ffmpeg, ['-hide_banner', '-i', file, '-af', 'volumedetect', '-f', 'null', '-'], { encoding: 'utf8' }).stderr)
   const m = /max_volume: (-?[\d.]+|-inf) dB/.exec(t)
   return m ? (m[1] === '-inf' ? -Infinity : Number(m[1])) : null
+}
+// DAW-D18b: [left, right] peak levels in dB (the pan-law split of a stem).
+function channelPeaks(file) {
+  return [0, 1].map((c) => {
+    const t = String(spawnSync(ffmpeg, ['-hide_banner', '-i', file, '-af', `pan=mono|c0=c${c},volumedetect`, '-f', 'null', '-'], { encoding: 'utf8' }).stderr)
+    const m = /max_volume: (-?[\d.]+|-inf) dB/.exec(t)
+    return m ? (m[1] === '-inf' ? -Infinity : Number(m[1])) : null
+  })
 }
 
 // `--protected`: the same journey in a PIN-locked profile with encryption on. Every output must exist only as .mmenc (MMENC2), each
@@ -202,6 +210,11 @@ try {
     await app.ev(`const s = document.querySelector('[data-testid="mixer-db"]').closest('[data-testid="mixer-strip"]'); const b = s.querySelector('[data-testid="${testId}"]'); if (!b) throw new Error('no ${testId} in the strip'); b.click(); await new Promise((r) => setTimeout(r, 400)); return true`)
     return app.ev(`const i = document.querySelector('[data-testid="${testId}-input"]'); if (!i) return false; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, ${JSON.stringify(value)}); i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); await new Promise((r) => setTimeout(r, 500)); return true`)
   }
+  // The first strip with a dB entry is Audio 1 (tracks: Audio 1, Audio 2, then the MIDI track the new clip made).
+  const typedIn = async (stripSel, testId, value) => {
+    await app.ev(`const s = document.querySelector(${JSON.stringify(stripSel)}); const b = s?.querySelector('[data-testid="${testId}"]'); if (!b) throw new Error('no ${testId} in the strip'); b.click(); await new Promise((r) => setTimeout(r, 400)); return true`)
+    return app.ev(`const i = document.querySelector('[data-testid="${testId}-input"]'); if (!i) return false; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, ${JSON.stringify(value)}); i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); await new Promise((r) => setTimeout(r, 500)); return true`)
+  }
   await typed('mixer-db', '-6')
   await typed('mixer-pan', 'L40')
   const t1 = (await musicWhen((m) => m.tracks?.[0]?.gainDb === -6 && Math.abs((m.tracks?.[0]?.pan ?? 0) + 0.4) < 0.001))?.tracks?.[0]
@@ -221,6 +234,35 @@ try {
   check('WAV stems: one file per used track (2 audio + 1 MIDI), none silent', sr.jobs?.length === 3 && sr.jobs.every((s) => s === 'done') && stemFiles.length === 3 && stemPeaks.every((p) => p !== null && p > -60), { ...sr, stemFiles, stemPeaks })
   check('stem of the -6 dB track is 6 dB below the other audio stem', stemPeaks.length === 3 && Math.abs(stemPeaks[1] - stemPeaks[0] - 6) < 0.6, stemPeaks)
   }
+  // DAW-D18b cp2: the MIDI/instrument strip has its own fader and pan. Keep the first stems as the baseline, set the MIDI strip to
+  // -6 dB / R20, render the stems again: the MIDI stem drops 6 dB (constant-power -3 dB law: the L+R power peak is pan independent)
+  // and R20 puts more of it on the right.
+  const firstDir = path.join(scratch, 'stems-first')
+  mkdirSync(firstDir, { recursive: true })
+  for (const n of readdirSync(stemsDir)) renameSync(path.join(stemsDir, n), path.join(firstDir, n))
+  const midiStrip = `[data-testid="mixer-strip"][data-track-type="midi"], [data-testid="mixer-strip"][data-track-type="instrument"], [data-testid="mixer-strip"][data-track-type="drum"]`
+  check('MIDI track has a fader strip (fader, dB, pan entry, M/S, lock; no arm, no trim)', await app.ev(`const s = document.querySelector(${JSON.stringify(midiStrip)}); if (!s) return false; const q = (t) => !!s.querySelector('[data-testid="' + t + '"]'); return q('mixer-db') && q('mixer-pan') && q('mixer-mute') && q('mixer-solo') && q('mixer-lock') && !q('mixer-arm') && !q('mixer-trim') && !document.querySelector('[data-testid="mixer-pending-track"]')`))
+  await typedIn(midiStrip, 'mixer-db', '-6')
+  await typedIn(midiStrip, 'mixer-pan', 'R20')
+  const midiId = (await music())?.tracks?.find((t) => t.type !== 'audio')?.id
+  const tm = (await musicWhen((m) => { const t = m.tracks?.find((x) => x.id === midiId); return t?.gainDb === -6 && Math.abs((t?.pan ?? 0) - 0.2) < 0.001 }))?.tracks?.find((x) => x.id === midiId)
+  check('MIDI strip edit stored: volume -6 dB, pan +0.2 (R20)', tm?.gainDb === -6 && Math.abs((tm?.pan ?? 0) - 0.2) < 0.001, { name: tm?.name, type: tm?.type, gainDb: tm?.gainDb, pan: tm?.pan })
+  await app.shot(path.join(shotsDir, `daw-d18b-midi-strip${tag}.png`))
+  const sr2 = await render(true, 'wav24')
+  if (PROTECTED) {
+    const all = readdirSync(stemsDir).sort()
+    check('WAV stems after the MIDI strip edit (protected): 3 encrypted .wav.mmenc files', sr2.jobs?.length === 3 && sr2.jobs.every((s) => s === 'done') && all.length === 3 && all.every((n) => n.endsWith('.wav.mmenc') && isMmenc(path.join(stemsDir, n))), { ...sr2, all })
+  } else {
+    const firstMidi = readdirSync(firstDir).filter((n) => n.endsWith('.wav')).sort()[2]
+    const nextMidi = readdirSync(stemsDir).filter((n) => n.endsWith('.wav')).sort()[2]
+    const a = firstMidi && channelPeaks(path.join(firstDir, firstMidi)), b = nextMidi && channelPeaks(path.join(stemsDir, nextMidi))
+    const power = (p) => 10 * Math.log10(10 ** (p[0] / 10) + 10 ** (p[1] / 10))
+    const drop = a && b ? Math.round((power(b) - power(a)) * 100) / 100 : null
+    check('MIDI stem drops 6 dB at -6 dB (L+R power peak, +-0.2)', sr2.jobs?.every((s) => s === 'done') && drop !== null && Math.abs(drop + 6) <= 0.2, { first: firstMidi, before: a, after: b, drop })
+    check('R20 puts more of the MIDI stem on the right (pan law split)', a && b && Math.abs(a[0] - a[1]) < 0.15 && b[1] > b[0] + 1, { before: a, after: b })
+    timings.midiStem = { before: a, after: b, drop }
+  }
+  mark('midiStrip')
   await mixAs('wav', 'wav24', /wav|pcm/)
   mark('exportedWav')
 
@@ -232,7 +274,8 @@ try {
   let onDisk = null
   try { onDisk = JSON.parse(readFileSync(projectFile, 'utf8')).music } catch { /* an encrypted project file is not JSON */ }
   before = { hash: hash(m0), disk: onDisk && hash(onDisk), tracks: m0.tracks.length, midi: m0.midi?.clips?.length, sources: m0.sources?.length, page: await page() }
-  check('saved song holds 2 recorded audio sources, the edited MIDI clip and the mixer values', before.sources === 2 && pitches(m0).length === 4 && m0.tracks[0].gainDb === -6, { sources: before.sources, midi: pitches(m0), gain: m0.tracks[0].gainDb })
+  const savedMidi = m0.tracks.find((t) => t.type !== 'audio')
+  check('saved song holds 2 recorded audio sources, the edited MIDI clip and the mixer values (audio and MIDI strips)', before.sources === 2 && pitches(m0).length === 4 && m0.tracks[0].gainDb === -6 && savedMidi?.gainDb === -6 && Math.abs((savedMidi?.pan ?? 0) - 0.2) < 0.001, { sources: before.sources, midi: pitches(m0), gain: m0.tracks[0].gainDb, midiStrip: savedMidi && [savedMidi.gainDb, savedMidi.pan] })
   if (PROTECTED) check('saved project file (protected profile) is not plaintext JSON', onDisk === null && !readFileSync(projectFile).includes(Buffer.from('"tracks"')), { readable: onDisk !== null })
   else check('saved file holds the same music section as the editor', before.hash === before.disk, { editor: before.hash, disk: before.disk })
   mark('saved')
