@@ -1,12 +1,12 @@
-# CODEX-REPORT: DAW-D17d (Agent: Claude)
+# CODEX-REPORT: UIREVIEW-DAW-D17d-export-dialog (Agent: claude-opus)
 
-Result: done. Full report: planning/reports/DAW-D17d.md
+Result: done (verdict FAIL, 1 medium). Full report: planning/reports/UIREVIEW-DAW-D17d-export-dialog.md
 
-Journey: Music Studio > Mix as audio file, stems and single mix in WAV/AIFF/FLAC/MP3 work in the real app (harness `daw-d17d-stems.mjs` passAll true, 12/12).
+Journey: Music Studio > Mix as audio file (stems and single mix) unchanged; review only, no product code touched.
 
-- cp1 native null test: `stems null test: max |sum(stems) - mix| = 1 LSB (24-bit)`; solo keeps aux/group buses audible, `stemSection` unchanged.
-- cp2 protected stems: only `.mmenc` (+ `.part` while writing), MMENC2, no RIFF, decrypts to the plain stem with the domain key only.
-- cp3 harness + 4 shots (mirage/light x 1366x768/1440x900) + help image in docs/help/music/export-wav.md.
-- Fixed: MP3 entry of the Format select never showed (`mp3_24` vs `mp324`); audioEncode cancel test raced a fire-and-forget rm.
-- Tests: typecheck clean; audioEncode+audioStems+audioRender 19/19; native stems 2/2; npm test 3073 tests, 3072 pass, 0 fail, 1 skipped; build OK.
-- Follow-up candidate: FLAC header has no duration (`Duration: N/A`).
+- Read ExportV2.png and all 4 D17d shots (mirage/light x 1366x768/1440x900).
+- Previous review's medium findings: all fixed (Export as first, help behind "?", shared controls, stem count, one command name); dialog fits at 1366x768 without scrolling.
+- New medium: "Choose folder and render…" is `kind='secondary'` (RenderMixDialog.tsx:96), so it looks like Cancel once focus leaves it; board and other dialogs use the filled primary.
+- Lows: lone "?" row, no hint why "2 files", label typography/one-column (Flexible).
+- Queued: planning/queue/3459c1a-FIX-UIREVIEW-DAW-D17d-export-dialog.md, planning/queue/3459c1b-UIREVIEW-DAW-D17d-export-dialog-recheck.md.
+- Tests: none run (review-only task, no code change).
