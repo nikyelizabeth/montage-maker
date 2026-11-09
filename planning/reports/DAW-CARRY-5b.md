@@ -68,5 +68,16 @@ Tests: typecheck clean; uiSync/viewIntentPolicy/intents 15/15 (new: musicSelecti
 Harness (after `npm run build`): `carry5-music-selection.mjs` **10/10** — pop-out starts with the editor's selection (0 notes), note selected in the piano-roll pop-out -> editor Inspector kind `midiNotes`, "1 selected", pitch 60; track selected in the editor -> pop-out "0 notes selected"; malformed intent (`clips: [42]`) changes nothing. `carry5-arrangement-popout.mjs` **20/20** (new: clip selected in the arrangement pop-out -> editor Inspector `audioClip`); regression `carry5-piano-popout.mjs` **19/19**.
 Shots: carry5-selection-editor-inspector-1366.png, carry5-selection-piano-popout.png.
 
+## CP4 Presets and restore
+- Bug fixed: main `applyPreset` called `findPreset` without the music flag, so the Music built-ins the View menu offers (flag on) failed with "That layout no longer exists." It now passes `{ musicStudio: FLAGS.musicStudio }`.
+- New built-in `builtin-music-dual` "Music Studio, two monitors" (requires musicStudio): the music mixer maximized on the other display; with one display it is placed automatically with the existing note. Codex decision: the existing "Music Studio" and "Music Video Production" built-ins stay all-docked (no surprise windows); the two-monitor variant is a separate opt-in entry. Music Video gets no music pop-out preset (music pop-outs are Music Studio commands).
+- Bug fixed (restore): `projectLoaded(open)` counted only a file or video media as content, so a music-only song never got its remembered pop-outs back. It now also counts music clips (audio or MIDI). An empty new song still opens fully docked.
+- Codex decision (scope): `App.tsx` again (one line in the project-load hook) — outside Owns but required by CP4's restore acceptance.
+- Help: view-modes.md "Layouts with music windows".
+
+Tests: typecheck clean; workspacePreset/workspace/detachedParity 27/27 (new: two-monitor preset offered only with the flag and resolved onto the other display / automatic with a note; custom layout with mixer + piano roll + arrangement round-trips capture -> storage -> resolve; disabled kind dropped; main passes the flag).
+Harness `carry5-music-layouts.mjs` **12/12** — mixer + piano pop-outs open; layout saved with both; Dock all; apply -> both reopen at identical bounds; "Music Studio" built-in applies (ok) and docks; "Music Studio, two monitors" applies and opens the mixer with the one-display note; after closing the main window and restarting, the song is back and both music windows reopen. Harness note: a process-wide graceful taskkill closes the pop-outs before the editor (each docks itself), so the check closes the main window instead, as a user does.
+Lock/decoy: restore and layout writes keep the shared `mayRestore`/`mayWrite` rules (unit-tested in workspace.test "restore and write rules: decoy, locked, setting, project"); the lock harness is CP5.
+
 ### CP1 result
 `src/main/windows.ts` `VIEW_PANEL_INVOKE` + `mayInvoke(role, channel, panel)` + `WindowRegistry.setPanelResolver`; `src/main/workspaceWindows.ts` sets `panelOfSender` as the resolver. `npm run typecheck` clean; `test/windows.test.ts` 16/16 (2 new).

@@ -51,7 +51,7 @@ Not in this version: VCAs, gain-reduction / width / phase meters, snapshots A/B,
 - Recording (record arm and inputs), the metronome and the tuner stay in the main window, so the window does not show them (the **i** next to **Narrow / wide** says so). The level meters move only in the main window.
 - Locking the app closes the window. It follows **Window › Remember pop-outs** and saved workspace layouts through the same rules as the other pop-outs.
 
-Checked on Windows with one monitor. Restoring at the next start, saved layouts, several monitors, display changes and other platforms use the shared pop-out rules but were not checked separately for this window.
+Checked on Windows with one monitor, including saved layouts and restoring at the next start (see below). Several monitors, display changes and other platforms use the shared pop-out rules but were not checked separately for this window.
 
 ## The arrangement in its own window
 
@@ -67,6 +67,14 @@ Checked on Windows with one monitor. Restoring at the next start, saved layouts,
 - Locking the app closes the window. It follows **Window › Remember pop-outs** and saved workspace layouts through the same rules as the other pop-outs.
 
 Checked on Windows with one monitor.
+
+## Layouts with music windows
+
+- **Window › Save workspace layout…** remembers which music windows are open (mixer, piano roll, arrangement) and where. Choosing the layout later (at the end of the **View** menu, or **Window › Manage presets…**) reopens them at those places and docks the windows the layout does not have.
+- The built-in **Music Studio** layout (end of the **View** menu) docks everything. **Music Studio, two monitors** puts the music mixer on your second display; with one display it opens the mixer next to the main window and says so.
+- With **Window › Remember pop-outs** on, the music windows that were open when you closed the app come back with the song at the next start (a new song without any clips opens with every panel docked). Nothing is brought back while the app is locked or in a decoy session.
+
+Checked on Windows with one monitor: saving a layout with the mixer and piano roll out, Dock all, applying it (both reopened at their places), both built-ins, and closing and restarting the app. Two monitors were not available for the check.
 
 ## Window sizes and themes
 

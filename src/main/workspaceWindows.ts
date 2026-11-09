@@ -61,6 +61,7 @@ import {
 } from '../shared/workspacePreset'
 import { windowBackground } from './appearanceState'
 import { broadcast, createAppWindow, registry } from './ipcGuard'
+import { FLAGS } from '../shared/startup'
 
 interface Hooks {
   /** The editor window (pop-outs sit next to it). */
@@ -538,7 +539,8 @@ export function deletePresetById(id: unknown): PresetResult {
 /** Moves windows to the preset's arrangement: windows not in it are docked, listed ones opened or moved. Layout goes back to the editor. */
 export function applyPreset(id: unknown, assistantAllowed: boolean): PresetApplyResult {
   if (!presetsReady() || typeof id !== 'string') return { ok: false, error: 'Not available.' }
-  const preset = findPreset(id, customPresets(), assistantAllowed === true)
+  // DAW-CARRY-5b: the Music Studio built-ins are offered by the menu when the flag is on; they must also be found here.
+  const preset = findPreset(id, customPresets(), assistantAllowed === true, { musicStudio: FLAGS.musicStudio === true })
   if (!preset) return { ok: false, error: 'That layout no longer exists.' }
   const list = displays()
   const r = resolvePreset(preset, list, parentInfo()?.displayId ?? list.find((d) => d.primary)?.id ?? 0)

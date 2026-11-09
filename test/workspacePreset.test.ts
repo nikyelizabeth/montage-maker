@@ -20,6 +20,7 @@ import {
 } from '../src/shared/workspacePreset'
 import { DEFAULT_MODE_LAYOUT } from '../src/shared/types'
 import { parseWindowState, serializeWindowState } from '../src/shared/windowState'
+import { readSource } from './helpers/source'
 
 const d1: DisplayArea = { id: 1, workArea: { x: 0, y: 0, width: 1920, height: 1040 }, primary: true }
 const d2: DisplayArea = { id: 2, workArea: { x: 1920, y: 0, width: 2560, height: 1400 } }
@@ -99,7 +100,7 @@ test('add, rename and delete respect the cap and keep ids', () => {
 })
 
 test('built-ins: AI editing only when the assistant is allowed, found by id before custom ones', () => {
-  assert.equal(BUILTIN_PRESETS.length, 11)
+  assert.equal(BUILTIN_PRESETS.length, 12)
   assert.equal(builtinPresets(false).some((p) => p.name === 'AI editing'), false)
   assert.equal(builtinPresets(true).length, 9)
   for (const id of ['builtin-trim', 'builtin-effects-colour', 'builtin-review']) assert.ok(findPreset(id, [], false), id)
@@ -121,6 +122,39 @@ test('SH-2: Video Studio preset is offered; Music Studio and Music Video Product
   // built-in ids and names are reserved: a stored custom preset cannot take them
   assert.deepEqual(parsePresets([{ id: 'builtin-music-studio', name: 'x' }]), [])
   assert.notEqual(uniqueName('Music Studio', []), 'Music Studio')
+})
+
+test('DAW-CARRY-5b: music pop-outs in layouts: the two-monitor Music preset, custom layouts with the music windows, main finds music built-ins', () => {
+  const dual = BUILTIN_PRESETS.find((p) => p.id === 'builtin-music-dual')!
+  assert.equal(dual.requires, 'musicStudio')
+  assert.equal(dual.studio, 'music')
+  assert.deepEqual(dual.windows.map((w) => w.key), ['musicMixer'])
+  assert.ok(!builtinPresets(true).some((p) => p.id === 'builtin-music-dual'), 'hidden while the flag is off')
+  assert.ok(findPreset('builtin-music-dual', [], false, { musicStudio: true }))
+  // On two displays the mixer fills the other one; on one display it is placed automatically with a note.
+  const two = resolvePreset(dual, [d1, d2], 1)
+  assert.deepEqual(two.windows[0], { key: 'musicMixer', bounds: d2.workArea, maximized: true })
+  const one = resolvePreset(dual, [d1], 1)
+  assert.equal(one.windows[0]!.bounds, null)
+  assert.equal(one.notes.length, 1)
+  // A custom layout with the mixer, piano roll and arrangement detached round-trips through capture, storage and resolve.
+  const open = [
+    { key: 'musicMixer', bounds: { x: 1920, y: 0, width: 1280, height: 700 }, maximized: false },
+    { key: 'pianoRoll', bounds: { x: 100, y: 500, width: 1100, height: 500 }, maximized: false },
+    { key: 'arrangement', bounds: { x: 2000, y: 700, width: 1200, height: 600 }, maximized: false }
+  ]
+  const captured = captureWindows(open, [d1, d2], 1)
+  const stored = parsePresets([{ id: 'm1', name: 'Music on two', mode: 'advanced', layout: {}, windows: captured }])
+  assert.deepEqual(stored[0]!.windows.map((w) => w.key), ['musicMixer', 'pianoRoll', 'arrangement'])
+  const back = resolvePreset(stored[0]!, [d1, d2], 1)
+  for (const [i, w] of open.entries()) assert.deepEqual(back.windows[i]!.bounds, w.bounds, w.key)
+  // A layout naming a kind that is still disabled drops just that window.
+  assert.deepEqual(parsePresets([{ id: 'm2', name: 'x', mode: 'advanced', windows: [{ key: 'drumEditor', rel: { display: 'same', x: 0, y: 0, w: 0.5, h: 0.5 } }, captured[0]] }])[0]!.windows.map((w) => w.key), ['musicMixer'])
+})
+
+test('DAW-CARRY-5b: main applies presets with the music flag (Music built-ins offered by the menu are found)', () => {
+  const src = readSource('src/main/workspaceWindows.ts')
+  assert.match(src, /findPreset\(id, customPresets\(\), assistantAllowed === true, \{ musicStudio: FLAGS\.musicStudio === true \}\)/)
 })
 
 test('layout capture and apply round trip; apply leaves unmentioned values alone', () => {

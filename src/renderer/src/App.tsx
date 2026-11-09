@@ -360,7 +360,10 @@ export default function App(): React.JSX.Element {
     const off = startWorkspaceState()
     const offLifetime = startProjectLifetime()
     const offLoad = store.onLoad((p, filePath) => {
-      void window.api.workspace.projectLoaded(!!filePath || p.media.length > 0)
+      // DAW-CARRY-5b: a music project with clips (audio or MIDI) has content too, so its remembered music pop-outs come back.
+      const m = readMusic(p.music)
+      const musicContent = m.status === 'ok' && (m.section.tracks.some((t) => (t.clips ?? []).length > 0) || (m.section.midi?.clips.length ?? 0) > 0)
+      void window.api.workspace.projectLoaded(!!filePath || p.media.length > 0 || musicContent)
       // A new/opened/closed project ends any MIDI take: main bumps its project generation (DAW-D3 cp1c3). Failure is harmless.
       // When it has settled, the music transport re-checks for finished takes of this project that were never placed.
       void Promise.resolve(window.api.audio.midiCapture({ action: 'projectChanged' })).catch(() => undefined).then(() => window.dispatchEvent(new Event('mm:midi-project-changed')))

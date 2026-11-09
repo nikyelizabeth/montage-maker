@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-09 by claude-opus)
-Last commit: (CP3 commit follows this edit; CP1 = 85b9bba8, CP2 = aec07c2e)
-Done: CP1 (design option B + senior-engineer approve-with-changes; windows.ts VIEW_PANEL_INVOKE, workspaceWindows resolver; windows.test 16/16); CP2 (Arrangement pop-out body, command, placeholder, help; harness carry5-arrangement-popout 19/19); CP3 (uiSync musicSelection; uiSync tests; carry5-music-selection 10/10, arrangement 20/20, piano 19/19)
-Next action: CP4 presets/restore: Music Studio + Music Video built-in presets may include music pop-outs (shared/workspacePreset); custom layout with mixer + piano detached -> dock all -> apply -> both reopen at bounds; Remember pop-outs restores at next start (not decoy/locked); workspacePreset test + harness restart check.
+Last commit: (CP4 commit follows this edit; CP1 = 85b9bba8, CP2 = aec07c2e, CP3 = 5c1bc04d)
+Done: CP1 (design option B + senior-engineer approve-with-changes; windows.ts VIEW_PANEL_INVOKE, workspaceWindows resolver; windows.test 16/16); CP2 (Arrangement pop-out body, command, placeholder, help; harness carry5-arrangement-popout 19/19); CP3 (uiSync musicSelection; uiSync tests; carry5-music-selection 10/10, arrangement 20/20, piano 19/19); CP4 (music built-in fix + two-monitor preset, music content counts for restore; tests 27/27; carry5-music-layouts 12/12)
+Next action: CP5 lock/decoy/display: harness with MM_ENABLE_LOCK=1 (lock closes every music pop-out incl. arrangement; nothing restores in a decoy session; titles/headers carry no path) + clampBounds test for a music pop-out on a removed display.
 Failing: none (pre-existing full-suite failure qaUi RenderMixDialog raw controls)
 Files in progress (uncommitted): none of mine (pre-existing dirty planning/* shots and queue deletions left untouched)
 
