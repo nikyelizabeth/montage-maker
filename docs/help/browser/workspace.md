@@ -21,7 +21,7 @@ The Browser workspace provides an isolated web browser inside Montage Maker for 
 ![Media box with one item ticked: the bulk Download and Extract & Convert buttons show, Mirage theme](images/browser-media-selected-mirage.png)
 
 ### Bookmarks, History and Browser settings boxes
-Bookmarks, History, Media and Browser settings each open in their own box on the right, with their own close button:
+Bookmarks, History, Media and Browser settings each open in their own box on the right, with their own close button. While a box is open, its toolbar button (or the **⋯** button for Browser settings) is shown pressed. Click **Media**, **Bookmarks** or **History** again to close its box; Browser settings closes with its **×**. **Delete all bookmarks** in Browser settings is red and asks you to click again to confirm.
 - **Bookmarks** (toolbar button): the list comes first, each bookmark a card with edit (pencil) and delete (bin) buttons. The folder button in the box header reveals the **New folder** name field. The **i** next to the heading explains the bookmarks bar.
 - **History** (toolbar button or **Ctrl+H**): search, then the list by day; each entry shows the site and time, with a bin button to delete it. **Clear history…** in the box header deletes the last hour, 24 hours, 7 days or all time, after you confirm. The same clearing is in **Settings** > **Security** > **Browser**.
 - **Browser settings…** (in the **⋯** menu): homepage, what opens first, search engine, bookmarks bar, popups and media extraction, one field under the other. The explanations sit behind the **i** buttons. Privacy and lock settings are in **Settings** > **Security** > **Browser**; the box has a **Security settings…** button.
@@ -32,7 +32,7 @@ Bookmarks, History, Media and Browser settings each open in their own box on the
 
 ### Homepage and search settings
 1. Choose **Browser settings…** from the **⋯** menu to open the settings box.
-2. Under **Homepage**, enter an address and click **Save**, or use **Use current page**, **Use Google**, or **Use blank page**. **Tools** > **Browser** > **Browser home page** (also in **Ctrl+K**) opens the homepage in the current tab.
+2. Under **Homepage**, enter an address in **Homepage address** and click **Save**, or click **Use…** and pick **Use current page**, **Use Google**, or **Use blank page**. **Tools** > **Browser** > **Browser home page** (also in **Ctrl+K**) opens the homepage in the current tab.
 3. Under **When the Browser opens**, choose **Open the homepage**, **Open a blank tab**, or **Restore the previous tabs**.
 4. Under **Search engine**, select Google, Bing, DuckDuckGo, Brave Search, or Custom. For a custom search, enter an HTTPS template with `%s` where the query goes and click **Use custom search**.
 

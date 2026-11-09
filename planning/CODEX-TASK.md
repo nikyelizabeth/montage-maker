@@ -1,13 +1,13 @@
-﻿## STATE (updated 2026-11-08 by claude-opus)
-Last commit: (this commit) CP1-3 browser boxes review3
-Done: CP1, CP2, CP3 (L1-L5, L7; L6/L8 decided: unchanged, recorded)
-Next action: CP4 evidence: npm run build, run planning/app/checks/fix-browser-boxes-shot.mjs at 1440 + 1366, read board + shots, write report table, compose fidelity, browser-* baselines; CP5 queue 3451yi1b1b re-review
-Failing: none (typecheck ok; 10 browser/ui test files 100/100 pass)
-Files in progress (uncommitted): none of mine (unrelated pre-existing dirty files left alone)
+﻿## STATE (updated 2026-11-09 by claude-opus)
+Last commit: (this commit) CP4-5 evidence, report, re-review queued; before it bb4e20fe (CP1-3), 85b2a8a1 (browser-* baselines)
+Done: CP1, CP2, CP3, CP4, CP5
+Next action: none (task done; re-review 3451yi1b1b queued)
+Failing: none from this task. qa:ui compare at 1366x768@100 shows 32 non-browser visual rows failing vs HEAD baselines (pre-existing, see report)
+Files in progress (uncommitted): none of mine (pre-existing dirty/staged files left alone; qa-ui-1.6.8.md and shots/qa-ui/* overwritten by my run, not committed)
 
 # Task
 
-Status: ready
+Status: done
 Model: opus
 Agents: claude-opus
 Id: FIX-browser-boxes-review3
