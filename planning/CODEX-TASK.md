@@ -1,45 +1,32 @@
-﻿## STATE (updated 2026-11-09 by claude-opus)
-Last commit: 84b84d8a 1.6.9 FIX-UIREVIEW-DAW-D17 Mix-as dialog fixes
-Output: 84b84d8a
-Done: 1, 2, 3, 4, 5, 6, 7
-Next action: none; task done. 3459c takes the D17d shots, 3459c1 re-reviews.
+﻿## STATE (updated 2026-11-09 by Claude)
+Last commit: (this commit) 1.6.9 DAW-D17d cp1 stems native null test
+Done: cp1 (test/native/audioStemsNative.test.ts: max |sum(stems)-mix| = 1 LSB at 24-bit; sectionToGraph already keeps aux/group buses audible when a source track is soloed, stemSection needs no change)
+Next action: cp2 protected plaintext scan of a stems render (encrypted sink per stem, only .mmenc files), then cp3 harness (MM_TEST_STEMS_DIR) with shots and help page.
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: done
-Model: opus
-Agents: claude-opus
-Id: FIX-UIREVIEW-DAW-D17-export-dialog
+Status: ready
+Model: sonnet
+Id: DAW-D17d
 Release: 1.6.9 DAW MIDI and instruments
 Lane: A
-Size: small
-Depends: UIREVIEW-DAW-D17-export-dialog
-Owns: src/renderer/src/components/music/RenderMixDialog.tsx, src/shared/commands.ts (music.exportWav label/description only), src/renderer/src/components/music/MusicToolbarEstimate.tsx (labels only), src/renderer/src/styles.css (dialog rules only), docs/help/music/export-wav.md, test/commands.test.ts, planning/reports/
-Must-not-touch: native audio callback code, src/main/, src/shared/audioRender.ts, stable data, any qa:ui baseline
+Size: medium
+Depends: DAW-D17c
+Owns: test/audioEncode.test.ts, test/audioStems.test.ts, planning/app/checks/, docs/help/music/export-wav.md, docs/help/music/images/, docs/DAW-FEATURE-MATRIX.md, src/main/audioPlaybackIpc.ts, src/renderer/src/components/music/RenderMixDialog.tsx, src/shared/audioRender.ts
+Must-not-touch: native audio callback code, stable data
 
 ## Goal
-Fix the medium findings of planning/reports/UIREVIEW-DAW-D17-export-dialog.md in the Mix-as dialog (RenderMixDialog). Read that report first. Board: planning/designs/concept/ExportV2.png (Presets > Audio, Stems tab intent).
-
-## Platform fit
-Reuses: shared `Dialog`, `Button` and the shared select/field/checkbox components from `src/renderer/src/ui` (docs/design-system/). Registers: nothing new; renames the existing `music.exportWav` command text. Specialised: none. Tests: test/commands.test.ts, qaUi raw-control count. New shared pattern: no.
+Remaining evidence for DAW-D17b stems (D17c checkpoint 4, MIDI stems, is done: test/audioStems.test.ts). Run hardware work via `planning/hw.ps1`.
 
 ## Checkpoints
-1. Field order: `Files` (rename label to "Export as") first, then Format (+ MP3 quality), then What to render + Tail, then Title tag, then the checkboxes. Done when: typecheck clean and the order in the JSX matches.
-2. Help text out of the way (owner rule 2026-11-08 02:29): remove the two top paragraphs and the sample-rate sentence from the form; put them behind a small "?" popover (same pattern as the piano roll "?") and keep them in docs/help/music/export-wav.md. Sample rate may stay as a short read-only line ("Sample rate: 48 kHz (project)"). Done when: no `<p className="muted">` explanation paragraph remains in the form.
-3. Shared controls: replace the raw `<select>`/`<input>` with the shared library components (add the missing one to the library first if needed). Done when: the qaUi raw-control test passes for RenderMixDialog.tsx (was "6 raw controls, allowed 4"); quote its output.
-4. Stem count: when Export as is a stems mode, show "N files" (tracks or groups that will be rendered, + 1 if "Also save the full mix") next to the selector, from the existing pure stem plan in src/shared (read-only import). Title-tag hint: one short label suffix saying stems get "<title> â€“ <track>" only if that is what main writes (check `stemSection`/render naming; otherwise say what it does). Done when: typecheck clean; a cheap unit test if the count is new pure logic.
-5. Discoverability: `music.exportWav` label "Mix as audio fileâ€¦" (WAV, AIFF, FLAC, MP3 or stems in the description so Ctrl K finds "mp3", "flac", "stems"); the estimate chip text "Open Mix as audio file". Keep the command id. Done when: test/commands.test.ts passes (update a snapshot only for this label) and help page names match.
-6. Keyboard: after Export as changes, the primary button's new text is announced (aria-live polite on a visually hidden line or on the button container). Done when: code present; typecheck clean.
-7. Self-check: the D17d harness (queued 3459c) takes the shots after this task; do NOT build a harness here. Write planning/reports/FIX-UIREVIEW-DAW-D17-export-dialog.md with a table finding | fixed/not + reason; commit (git add -f for reports).
+1. Native null test: two audio tracks with known tones and one aux send; render mix and each stem at 24-bit, no master processing; sum of stems equals the mix within 1 LSB. Done when: the test prints the max difference. Decide whether solo keeps a group bus audible when only its child is soloed; fix `stemSection` if the null test shows otherwise.
+2. Protected plaintext scan: render stems for a protected project; list folder + temp; every file is `.mmenc`, decrypt with the domain key only. Done when: the check passes.
+3. Harness (`MM_TEST_STEMS_DIR`): drive Mix-as dialog to Stems, 1366x768 and 1440x900, mirage + light shots (Read them), one real stem export per WAV/AIFF/FLAC/MP3 and one mix export per format; probe duration, channels, title tag; `npm run help:shot` one screenshot into docs/help/music/export-wav.md. Done when: the check passes and the help page shows it.
 
-Tests: `npm run typecheck`, `node --import ./test/ts-hooks.mjs --test test/commands.test.ts`, the qaUi raw-control test file; full `npm test` + `npm run build` before the last commit.
-
-A new review `planning/queue/3459c1-UIREVIEW-DAW-D17d-export-dialog.md` already follows this task (after 3459c takes the shots); do not create another.
-
-## Manager decisions (from the review)
-- Keep the honest primary-button wording "Choose file and renderâ€¦" / "Choose folder and renderâ€¦" (a save dialog follows), not the board's "Export now".
-- The unified full-page Export screen is out of scope (MISSING, not queued by the review).
-- MP3 default stays 192 kbps (no change to export defaults without the owner).
-- Low findings (#6-#9 of the review) are optional.
+## Manager decisions
+- Stems solo only source tracks; group buses/aux returns stay in the path.
+- Cancel of any stem cancels the batch and deletes finished stems; a failure cancels queued stems and keeps finished ones.
+- Sample-rate conversion stays out of scope.
+- UI change in the dialog (if any) needs a `3459c1-UIREVIEW-DAW-D17d` review file.
