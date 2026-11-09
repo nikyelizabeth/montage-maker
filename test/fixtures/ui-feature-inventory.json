@@ -1,8 +1,8 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 195,
-    "menuEntries": 160,
+    "commands": 196,
+    "menuEntries": 161,
     "withShortcut": 91,
     "localShortcuts": 81,
     "commandSearchOnly": 36,
@@ -5310,6 +5310,51 @@
       "primaryLocation": "Menu: Help > Tutorial",
       "secondaryAccess": [
         "shortcut",
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "help.whatsNew",
+      "label": "What's new…",
+      "category": "Help",
+      "menus": [
+        "Help > What's new…"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.setShowWhatsNew",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "music": "advanced",
+        "combined": "advanced",
+        "home": "advanced",
+        "library": "advanced",
+        "browser": "advanced",
+        "player": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Menu: Help > What's new…",
+      "secondaryAccess": [
         "Ctrl K"
       ],
       "screenLabels": [],

@@ -73,6 +73,8 @@ import { FLAGS, resolveLaunch } from '../../shared/startup'
 import { touchRecentMeta } from '../../shared/recentMeta'
 import { normalizeDevicePrefs } from '../../shared/audioDevices'
 import { starterMusicSection, type StarterOptions } from '../../shared/music/starter'
+import { demoMusicSection } from '../../shared/music/demoProject'
+import { WhatsNewDialog } from './components/WhatsNewDialog'
 import { MusicWorkspace } from './components/music/MusicWorkspace'
 import { CombinedMusicLanes } from './components/music/CombinedMusicLanes'
 import { readMusic } from '../../shared/music/model'
@@ -299,6 +301,7 @@ export default function App(): React.JSX.Element {
   const [showSignOut, setShowSignOut] = useState(false)
   const [showShortcuts, setShowShortcuts] = useState(false)
   const [showReportProblem, setShowReportProblem] = useState(false)
+  const [showWhatsNew, setShowWhatsNew] = useState(false)
   const [showSendFeedback, setShowSendFeedback] = useState(false)
   const [showSearch, setShowSearch] = useState(false)
   // Accounts: what the Home page's "Add account" does here, whether this is a guest session, and the pending request to open it.
@@ -1624,6 +1627,18 @@ export default function App(): React.JSX.Element {
     switchStudio('music')
     if (settingsRef.current?.protectNewProjects) setProjectDialog('protect')
   }
+  /** What's new (PQ-7): the 1.6.9 demo, a copy of generated Keys and Bass tracks with MIDI clips. Opened unsaved; no file is written. */
+  const openMusicDemo = (): void =>
+    guard('with the demo project', () => {
+      projectLoaded.current = true
+      projectLockRef.current = null
+      setProjectLock(null)
+      store.load({ ...store.emptyProject(settingsRef.current!.render), music: demoMusicSection() }, null)
+      setSelectedPanel(0)
+      setShowWhatsNew(false)
+      switchStudio('music')
+      setNotice('Demo project opened. It is a new, unsaved project: try anything, and save it somewhere only if you want to keep it.')
+    })
   const newMusicProject = (): void =>
     guard('with a new project', () => {
       setNewMusicAsk({})
@@ -1812,6 +1827,7 @@ export default function App(): React.JSX.Element {
     'help.setup': { run: () => setShowSetup(true) },
     'help.replayIntro': { run: () => setShowIntro(true) },
     'help.checkUpdates': { run: () => { void window.api.updates.check(); setShowUpdates(true) } },
+    'help.whatsNew': { run: () => setShowWhatsNew(true) },
     'help.reportProblem': { run: () => setShowReportProblem(true) },
     'help.sendFeedback': { run: () => setShowSendFeedback(true) },
     'help.about': { run: () => setShowUpdates(true) }
@@ -2520,6 +2536,7 @@ export default function App(): React.JSX.Element {
         />
       )}
       {unlocked && !security?.decoy && <CrashNotice />}
+      {showWhatsNew && !security?.decoy && <WhatsNewDialog onClose={() => setShowWhatsNew(false)} onDemo={openMusicDemo} />}
       {showReportProblem && !security?.decoy && <DiagnosticsReportDialog title="Report a problem" onClose={() => setShowReportProblem(false)}
         intro={<p>Build a diagnostics report from this computer's recent logs and settings. Review exactly what it contains, then save it as a .zip. Nothing is uploaded automatically.</p>} />}
       {showSendFeedback && !security?.decoy && <DiagnosticsReportDialog title={t('feedback.title')}onClose={() => setShowSendFeedback(false)}

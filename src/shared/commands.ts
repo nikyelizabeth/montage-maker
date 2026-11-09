@@ -178,6 +178,7 @@ export const COMMANDS: readonly CommandDef[] = [
   def('ai.openAssistant', 'Assistant', 'AI', 'App.setShowAssistant', 'Open or close the assistant', { needs: ['unlocked'], permission: 'assistant' }),
   // Help (App.tsx settingsItems, TopBar tutorial)
   def('help.tutorial', 'Tutorial', 'Help', 'App.setShowTutorial', 'Open the tutorial', { shortcut: 'F1', needs: ['unlocked'] }),
+  def('help.whatsNew', "What's new…", 'Help', 'App.setShowWhatsNew', 'The new features in this release, with a demo project that shows them (opened as an unsaved copy)', { needs: ['unlocked'] }),
   def('search.open', 'Command Search…', 'Help', 'App.setShowSearch', 'Find any command by name', { shortcut: 'Mod+Shift+P', needs: ['unlocked'] }),
   def('help.shortcuts','Keyboard shortcuts', 'Help', 'App.setShowShortcuts', 'List every keyboard shortcut', { needs: ['unlocked'] }),
   def('help.setup','Setup…', 'Help', 'App.setShowSetup', 'Folders, protection, performance and defaults, step by step', { needs: ['unlocked'] }),

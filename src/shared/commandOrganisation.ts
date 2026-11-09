@@ -186,6 +186,7 @@ export const TIERS: Readonly<Record<string, TierSpec>> = {
   'window.restoreDefault': 'rare',
   // Help
   'help.tutorial': 'advanced',
+  'help.whatsNew': 'advanced',
   'help.shortcuts': 'advanced',
   'help.setup': 'rare',
   'help.replayIntro': 'rare',
