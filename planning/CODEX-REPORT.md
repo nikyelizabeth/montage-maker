@@ -1,16 +1,14 @@
-# FIX-UX-DAW-CARRY-5b-review: Inspector inset, pop-out note selection above the fold, arrangement pop-out evidence
+# UIREVIEW-DAW-CARRY-5b-review2: review of the Inspector inset / pop-out selection / arrangement pop-out evidence fix
 Agent: claude-opus
 Result: done
+Verdict: PASS (0 high, 0 medium, 7 low). No fix task queued; manager writes SIGNOFF.
 
-Journey status: music pop-out journey (arrangement / piano roll in own window → select/edit → Undo → Dock back) still complete: carry5-arrangement-popout 20/20, carry5-music-selection 10/10 re-run after the change.
+Journey status: music pop-out journey (arrangement / piano roll in own window → select/edit → Undo → Dock back) complete per the builder's harness (carry5b-fix-shots 17/17, carry5-arrangement-popout 20/20, carry5-music-selection 10/10, quoted; not re-run — all needed shots existed).
 
-Full report: planning/reports/FIX-UX-DAW-CARRY-5b-review.md. Commit 7f73a6ad (+ report commit).
-- M1 fixed: Music Inspector body inset 8 px (`--space-4`, new musicInspector.css), same as the lower-panel tab row.
-- M2 fixed: MIDI notes header reads "1 note selected · pitch C4 (60) · velocity 100"; a new selection scrolls only the lower panel once to that section; readable at 1366x768.
-- M3 done: carry5b-fix-shots.mjs 17/17 — arrangement pop-out + placeholder in Mirage/Light/HC, 125/150 %, 1280x800. Found + fixed: Light-theme waveform ink invisible (now dark shade of the track tint, redraws on theme change).
-- Low F6: tooltip on the "1.1" corner label. F11 (shared InspectorShell, outside Owns) and X6 (no bring-to-front command to reuse) not done.
+Full report: planning/reports/UIREVIEW-DAW-CARRY-5b-review2.md (images read list, fidelity table, UX table).
+- (a) M1 inset: title/search/sub-tabs at 8 px aligned with the tab-row box; card content aligns with tab text. Pass.
+- (b) M2: one-time lower-panel scroll acceptable — header "1 note selected · pitch C4 (60) · velocity 100" carries the values, scrollbar visible, nothing hidden; with the arrangement popped out everything fits. Pass.
+- (c) Light waveform ink: dark navy on light-blue clip, readable; Mirage/HC unchanged. Pass.
+- Lows (not queued): "1 selected ." stray space; MIDI clip note preview invisible in Light; MIDI track header lacks M/S (pre-existing); InspectorShell placeholder wording; 150 % on 1366x768 clips AI button/Search (app-wide scale issue already noted by the manager); "MIDI notes" repeated 4×; no focus evidence.
 
-Tests: typecheck clean; build OK; full suite 1 failure = pre-existing qaUi RenderMixDialog allowlist (`6 raw controls, allowed 4`); docs:map regenerated.
-Side-by-sides: planning/reports/fidelity/FIX-UX-DAW-CARRY-5b-review-{inspector,arrangement-light}.png.
-Follow-up queued: planning/queue/3454b1b-UIREVIEW-DAW-CARRY-5b-review2.md.
-Dirty on entry (not committed by me): planning/CODEX-TASK.md and many runner/manager planning files (queue deletions, shots, CURRENT-RULES, ADR, checks/lib/fresh.mjs).
+Tests: none run (read-only review, no code changed).
