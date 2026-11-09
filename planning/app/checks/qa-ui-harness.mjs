@@ -36,9 +36,10 @@ const studio = (m, label) => `const b = document.querySelector('[data-studio="${
 const closeDialog = `const d = document.querySelector('[role="dialog"], [role="alertdialog"]'); if (d) { const b = [...d.querySelectorAll('button')].find((x) => /^(close|done|cancel|×|✕)$/i.test(x.textContent.trim()) || /^close$/i.test(x.getAttribute('aria-label') ?? '')); if (b) b.click(); else d.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) } await new Promise((r) => setTimeout(r, 600)); return !document.querySelector('[role="dialog"], [role="alertdialog"]')`
 const pressEsc = `document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true })); document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await new Promise((r) => setTimeout(r, 500)); return true`
 const SURFACES = [
-  { id: 'video', go: `const r = await (async () => { ${nav('^Montage')} })(); ${studio('video', 'Video')}` },
-  { id: 'music', go: studio('music', 'Music') },
-  { id: 'combined', go: studio('combined', 'Combined') },
+  // Studio menu items are anchored: "Music Video Studio" (was "Combined Studio", UX-rename-combined-to-music-video) also matches /Video/ and /Music/.
+  { id: 'video', go: `const r = await (async () => { ${nav('^Montage')} })(); ${studio('video', '^Video Studio$')}` },
+  { id: 'music', go: studio('music', '^Music Studio$') },
+  { id: 'combined', go: studio('combined', '^Music Video Studio$') },
   { id: 'library', go: nav('^Library') },
   { id: 'convert', go: nav('^Convert') },
   { id: 'split', go: nav('^Split') },

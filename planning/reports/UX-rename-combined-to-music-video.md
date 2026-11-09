@@ -80,3 +80,26 @@ Follow-ups are as listed in "Remainder".
 - Rename-caused rows (studio-bar text only, 0.37%–1.03%): video-mirage, combined-mirage, convert, split, jobs, browser, home, dialog-command-search, profile, player (mirage/light/hc). Library rows (4–5%) are over the 2% limit and not yet explained.
 - Still open: Onboarding tile shots, baseline refresh, `restore-baselines.mjs`, full `npm test`, final commit.
 - Uncommitted runner-owned files (`planning/CODEX-TASK.md`, `planning/CODEX-LOG.md`, `planning/app/shots/**`, `planning/reports/qa-ui-1.6.8.md`) were left out of commits on purpose.
+
+## Session 4 (2026-11-08, Claude, Haiku): harness fix for the studio switch
+Root cause of the video-light/video-hc/music "carry-over" rows: a harness regex bug caused by the rename, not a visual change.
+- The studio menu items are labelled "Video Studio", "Music Studio", "Music Video Studio" (`src/shared/workspaceMode.ts` MODE_LABEL). `planning/app/checks/qa-ui-harness.mjs` picked the item with an unanchored `/Video/` (and `/Music/`) regex and took the LAST match, which is now "Music Video Studio". So the Video and Music surfaces switched the project to the Music Video studio.
+- Evidence: `planning/app/shots/qa-ui/video-light-1366x768@100.png` (before the fix) showed the "● Music Video studio" pill and "No music yet", with the Media Player dialog left open from the previous theme.
+- Fix (harness file only, in this task's test scope): SURFACES anchored to `^Video Studio$`, `^Music Studio$`, `^Music Video Studio$`.
+- `npm run typecheck`: clean (`tsc --noEmit`, no output).
+- `npm run qa:ui -- --matrix=pr --only=1366x768@100` after the fix: `qa:ui: FAIL (pass 168, fail 34, untested 5, blocking 7)` (before: pass 158, fail 34, untested 7, blocking 8). `combined-light`/`combined-hc` and `video-light`/`video-hc` now run and are not in the fail list. Exit code 1 is the expected FAIL.
+
+Rename-caused rows still failing (text plus a header shift from the wider "Music Video" tab):
+- Compared `test/ui/baselines/video-mirage-1366x768@100.png` with the current shot: the tab label changed (Combined to Music Video), the header centre shifted about 8 px, but the status bar also differs in run-dependent values (CPU 15% vs 67%, Disk 110 GB vs 115 GB). A refresh would bake those values into the baseline, so NO baseline was refreshed in this session.
+- Small rename rows (0.37–1.03%): video-mirage 0.65, combined-mirage 0.71, convert 0.39, split 0.39, jobs 0.37, browser 0.43, home 0.98, profile 0.43, player 0.95, plus light/hc equivalents.
+- dialog-command-search-mirage 2.99% (high): not yet proven text-only.
+
+Not rename-caused (do not refresh in this task):
+- music-mirage 8.10%, music-light 5.24%, music-hc 8.21% (high). The Music studio shows the transport bar and "Audio: unavailable" line from commit eaa344bd (music studio bar). Verified by viewing `planning/app/shots/qa-ui/music-mirage-1366x768@100.png`.
+- library-mirage 4.81%, library-light 4.10%, library-hc 4.98% (high). Cause not proven.
+
+Remaining (moved to the follow-up `planning/queue/3495zb-UX-rename-baselines-and-onboarding.md`): mask the status-bar CPU/Disk values in the harness; prove the rename-only cause per row; refresh only those rows with `--update-baselines` then `restore-baselines.mjs`; Onboarding tile shots (not captured yet); full `npm test` and `npm run build` before the final commit.
+
+Queue name: the task's own queue file is not recorded in the planning files, so the follow-up is named `3495zb` to sort after 3495z and before the 1.6.9 REVIEW (3496). The manager should confirm this position.
+
+Result: partial (checkpoint 2 finished in part; checkpoint 3 blocked on the status-bar mask and per-row proof).
