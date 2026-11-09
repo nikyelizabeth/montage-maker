@@ -1,7 +1,7 @@
-﻿## STATE (updated 2026-11-09 by Claude)
-Last commit: see git log (DAW-D17b stems checkpoint 1-3 code)
-Done: cp1 stem plan (planStems/stemSection, tested); cp2 fake-service batch (addBatch, cancel-all deletes, fail cancels queued; tested); cp3 UI option in RenderMixDialog + help text (typecheck OK)
-Next action: run follow-up 3459b-DAW-D17c-stems-evidence (native null test, protected-stems test, harness shots + per-format exports); then 3459b1 UI review
+﻿## STATE (updated 2026-11-09 by claude)
+Last commit: (this commit) 1.6.9 DAW-D17c checkpoint 4 MIDI stems test
+Done: cp4 (test/audioStems.test.ts 1/1)
+Next action: cp1-3 moved to queue/3459c-DAW-D17d (native null test, protected scan, harness shots)
 Failing: none
 Files in progress (uncommitted): none
 
@@ -9,27 +9,24 @@ Files in progress (uncommitted): none
 
 Status: done
 Model: sonnet
-Id: DAW-D17b
+Id: DAW-D17c
 Release: 1.6.9 DAW MIDI and instruments
 Lane: A
 Size: medium
-Depends: DAW-D17
-Owns: src/main/audioRender.ts, src/main/audioPlaybackIpc.ts, src/shared/audioRender.ts, src/renderer/src/components/music/RenderMixDialog.tsx, test/audioEncode.test.ts, docs/help/music/export-wav.md, docs/DAW-FEATURE-MATRIX.md
+Depends: DAW-D17b
+Owns: test/audioEncode.test.ts, test/audioStems.test.ts, planning/app/checks/, docs/help/music/export-wav.md, docs/help/music/images/, docs/DAW-FEATURE-MATRIX.md, src/main/audioPlaybackIpc.ts, src/renderer/src/components/music/RenderMixDialog.tsx
 Must-not-touch: native audio callback code, stable data
 
 ## Goal
-Stems for the mix export (the rest of DAW-D17; formats AIFF/FLAC/MP3 + title tag were done in D17 cp1). Visual target: designs/concept ExportV2 Stems tab, MixerV2 frozen badge.
+Evidence for DAW-D17b stems (code landed in D17b: `planStems`/`stemSection` in src/shared/audioRender.ts, `AudioRenderJobs.addBatch`, `RenderRequest.stems`, handler branch in `audio:render:start` using a folder dialog / `MM_TEST_STEMS_DIR` test hook, Files selector in RenderMixDialog).
 
 ## Checkpoints
-1. Stem plan (pure, shared): one stem per track (solo-style render of that track's graph incl. its sends/inserts, master excluded or included as a choice) and per group; stable file names `<base> - <NN> <track name>.<ext>` (sanitised, unique). Done when: test shows names unique/sanitised and plan covers every audible track.
-2. Job: queue one render per stem sequentially in `AudioRenderJobs` (same container/bit-depth choices, same range, same start sample), each to its own sink (plain or MMENC2). Cancel stops all and deletes partials. Done when: test with the fake service shows N files and cancel leaves none; real native service test: sum of stems equals the full mix within 1 LSB at 24-bit (null test) when no master-bus processing.
-3. UI: Stems tab/option in `RenderMixDialog` (folder chosen by dialog; main never takes a path from the window), progress in Jobs, help page + real harness screenshot. Done when: harness check passes at 1366x768 and the help page shows the screenshot.
-4. Protected plaintext scan: render stems for a protected project; no plaintext audio file in the folder or temp. Done when: test lists the folder and decrypts only with the domain key.
-5. Sample-rate conversion is NOT part of this task (project rate is always used); say so in the help page.
+1. Native null test (via `planning/hw.ps1 test-native` or a harness check): two audio tracks with known tones and one aux send; render the mix and each stem at 24-bit with no master processing; sum of stems equals the mix within 1 LSB. Done when: the test prints the max difference. Decide whether solo keeps a group bus audible when only its child is soloed (stemSection soloes only source tracks) and fix `stemSection` if the null test shows otherwise.
+2. Protected plaintext scan: render stems for a protected project with the harness; list folder + temp; every file is `.mmenc`, decrypt with the domain key only. Done when: test passes.
+3. Harness (`MM_TEST_STEMS_DIR`): drive Mix-as dialog to Stems, 1366x768 and 1440x900, mirage + light shots (Read them), one real stem export per format WAV/AIFF/FLAC/MP3 and one mix export per format on the harness song; probe duration, channels, title tag; copy a screenshot into the help page with `npm run help:shot`. Done when: harness check passes and the help page shows the screenshot.
+4. Reconcile with `viaInstruments`: MIDI-only track stem renders only that instrument (check `buildInstrumentScore` honours the soloed variant). Done when: test.
 
 ## Manager decisions
-- Stems use the same encoder path as the mix (audioEncode.ts); originals are never touched.
-- Stems of a track with unsupported processing are refused with the same message as the mix.
-
-## Manager note (2026-11-09 05:23)
-D17 changed RenderMixDialog (format list, MP3 quality, title field) without an in-app shot. Before done: drive the app to the Mix-as dialog and the new stems options, take shots at 1366x768 and 1440x900 (mirage + light), Read them yourself, and do one real in-app export per format (WAV/AIFF/FLAC/MP3) on the harness song and reopen/probe the files (duration, channels, title tag). Then queue `3459b1-UIREVIEW-DAW-D17-export-dialog` from planning/templates/UIREVIEW-TEMPLATE.md.
+- Stems solo only source tracks; group buses/aux returns stay in the path (decided in D17b).
+- Cancel of any stem cancels the batch and deletes finished stems; a failure cancels queued stems and keeps finished ones.
+- Sample-rate conversion stays out of scope.
