@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Dialog } from '../ui/Dialog'
 import { ActivityTab, AccessTab, DecoyTab, OverviewTab } from './SecurityExtras'
+import { BrowserSecurityTab } from './BrowserSecurity'
 import type { LockMode, RetryAction, RetryPolicy, SecurityResult, SecurityState, WipeScope } from '../../../shared/types'
 
 interface Props {
@@ -13,13 +14,14 @@ interface Props {
   initialTab?: Tab
 }
 
-export type Tab = 'overview' | 'lock' | 'access' | 'recovery' | 'protection' | 'encryption' | 'decoy' | 'activity'
+export type Tab = 'overview' | 'lock' | 'access' | 'browser' | 'recovery' | 'protection' | 'encryption' | 'decoy' | 'activity'
 type Message = { ok: boolean; text: string } | null
 
 const TAB_LABELS: Record<Tab, string> = {
   overview: 'Overview',
   lock: 'Lock',
   access: 'Access',
+  browser: 'Browser',
   recovery: 'Recovery',
   protection: 'Protection',
   encryption: 'Encryption',
@@ -53,6 +55,7 @@ const CUSTOM = '__custom__'
 const TAB_TIPS: Record<Tab, string> = {
   overview: 'A summary of how the app is protected, with suggestions',
   access: 'When the password is asked for again, closing the open project when the app locks, and locking the Library or Jobs',
+  browser: 'Lock the Browser, sign-ins kept between runs, browsing history, saved passwords and clearing',
   decoy: 'A decoy PIN or password that opens a blank workspace instead of your real work',
   activity: 'Failed sign-ins and other security events, stored encrypted',
   lock: 'Choose a PIN or password for the app lock, and when the app locks itself',
@@ -164,7 +167,10 @@ export function SecurityDialog({ state, onClose, tabs = Object.keys(TAB_LABELS) 
           </label>
         )}
 
-        {locked ? null : !hasLock && tab !== 'lock' ? (
+        {locked ? null : tab === 'browser' ? (
+          // Browser privacy settings work without an app lock too (only "starts locked" needs one).
+          <BrowserSecurityTab />
+        ) : !hasLock && tab !== 'lock' ? (
           <p className="hint">Set a PIN or password on the Lock tab first.</p>
         ) : (
           <>

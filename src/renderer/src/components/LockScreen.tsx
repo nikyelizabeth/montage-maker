@@ -8,7 +8,7 @@ import { Button } from '../ui'
 import { BrandLockup } from './BrandMark'
 import { Icon } from './icons'
 import { LoginFooter, LoginWatermark } from './LoginParts'
-import { PIN_MAX, PIN_MIN, cleanPin, pinDotCount, pinProgressText, shouldAutoSubmit } from './pinEntry'
+import { SecretPad, useCountdown } from './SecretPad'
 
 interface Props {
   state: SecurityState
@@ -20,13 +20,6 @@ interface ScreenProps extends Props {
   /** "Switch user / home": back to the home page (still locked). */
   onHome: () => void
 }
-
-/** PINs are 4-8 digits. The security status does not expose the PIN length, so the dots only count
- * what has been typed and auto-enter stays off (see pinEntry.ts); no secret-derived data is added for it. */
-const PIN_LENGTH: number | undefined = undefined
-const KEY_DELETE = '⌫'
-const KEY_ENTER = '✓'
-const PIN_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', KEY_DELETE, '0', KEY_ENTER]
 
 type BackupMethod = Exclude<UnlockMethod, 'primary'>
 
@@ -40,17 +33,6 @@ function consequence(policy: RetryPolicy): string {
   if (policy.action === 'wipe') return WIPE_WORDS[policy.wipeScope]
   if (policy.action === 'master') return 'the app locks until you use your master password or recovery key'
   return 'you have to wait before trying again'
-}
-
-/** Counts down a "try again in" delay. */
-function useCountdown(): [number, (s: number) => void] {
-  const [left, setLeft] = useState(0)
-  useEffect(() => {
-    if (left <= 0) return
-    const t = window.setTimeout(() => setLeft((n) => n - 1), 1000)
-    return () => window.clearTimeout(t)
-  }, [left])
-  return [left, setLeft]
 }
 
 export function LockScreen({ state, name, onHome }: ScreenProps): React.JSX.Element {
@@ -216,137 +198,17 @@ function MethodChooser({ methods, current, onPick }: { methods: SignInMethod[]; 
 }
 
 function PrimaryUnlock({ state }: Props): React.JSX.Element {
-  const mode = state.mode
-  const [value, setValue] = useState('')
-  const [error, setError] = useState<string | null>(null)
-  const [retryIn, setRetryIn] = useCountdown()
-  const [shake, setShake] = useState(false)
-  const busy = useRef(false)
-  const inputRef = useRef<HTMLInputElement>(null)
-
-  const submit = useCallback(
-    async (secret: string) => {
-      if (busy.current || retryIn > 0 || !secret) return
-      busy.current = true
-      const res = await window.api.security.unlock('primary', secret)
-      busy.current = false
-      if (res.ok || res.lockedOut) return
-      setValue('')
-      setShake(true)
-      window.setTimeout(() => setShake(false), 400)
-      if (res.retryIn) setRetryIn(res.retryIn)
-      setError(res.error ?? (res.retryIn ? 'Too many attempts.' : `Wrong ${mode === 'pin' ? 'PIN' : 'password'}.`))
-      inputRef.current?.focus()
-    },
-    [mode, retryIn, setRetryIn]
-  )
-
   const left = state.attemptsLeft
   const warning =
     left !== null && left <= 2 && left < (state.policy.maxAttempts || 99)
       ? `${left} ${left === 1 ? 'try' : 'tries'} left, then ${consequence(state.policy)}.`
       : null
-
-  const trySubmit = (): void => {
-    if (!value) setError(`Type your ${mode === 'pin' ? 'PIN' : 'password'} first.`)
-    else if (mode === 'pin' && value.length < PIN_MIN) setError('A PIN has 4 to 8 digits.')
-    else void submit(value)
-  }
-  // Auto-enter only when the PIN length is known (it is not exposed today, see pinEntry.ts); a wrong
-  // auto-submitted PIN goes through the same single unlock call as Enter, so it is one failed attempt.
-  useEffect(() => {
-    if (mode === 'pin' && retryIn <= 0 && shouldAutoSubmit(value.length, PIN_LENGTH)) void submit(value)
-  }, [mode, value, retryIn, submit])
-  // The keypad edits the same field the form submits: there is no second verification path.
-  const pressKey = (k: string): void => {
-    if (retryIn > 0) return
-    if (k === KEY_DELETE) setValue((v) => v.slice(0, -1))
-    else if (k === KEY_ENTER) {
-      trySubmit()
-      return
-    } else setValue((v) => (v.length >= PIN_MAX ? v : v + k))
-    setError(null)
-    inputRef.current?.focus()
-  }
-  const isPin = mode === 'pin'
-  const dots = pinDotCount(value.length, PIN_LENGTH)
-
+  const submit = useCallback((secret: string) => window.api.security.unlock('primary', secret), [])
+  // The PIN pad / password entry is shared with the in-app locks (SecretPad.tsx).
   return (
-    <div className={`primary-unlock ${shake ? 'shake' : ''}`}>
-      <form
-        className={`login-form ${isPin ? 'pin-entry' : ''}`}
-        onSubmit={(e) => {
-          e.preventDefault()
-          trySubmit()
-        }}
-      >
-        <label className="login-label" htmlFor="login-secret" title={isPin ? 'Your PIN (4 to 8 digits). Type it or use the keypad' : 'Your app password. Press Enter to unlock'}>
-          {isPin ? 'Enter your PIN' : 'Password'}
-        </label>
-        <input
-          id="login-secret"
-          ref={inputRef}
-          className={isPin ? 'sr-only' : undefined}
-          type="password"
-          autoFocus
-          autoComplete="off"
-          inputMode={isPin ? 'numeric' : undefined}
-          value={value}
-          disabled={retryIn > 0}
-          placeholder={isPin ? 'Enter your PIN' : 'Enter your password'}
-          aria-label={isPin ? 'PIN' : 'Password'}
-          aria-describedby={isPin ? 'login-pin-progress' : undefined}
-          title={retryIn > 0 ? `Wait ${retryIn}s before trying again` : undefined}
-          onChange={(e) => {
-            setValue(isPin ? cleanPin(e.target.value) : e.target.value)
-            setError(null)
-          }}
-        />
-        {isPin && (
-          <>
-            <div className="pin-dots" aria-hidden="true" data-count={value.length} onClick={() => inputRef.current?.focus()}>
-              {Array.from({ length: dots }, (_, i) => (
-                <span key={i} className={i < value.length ? 'filled' : ''} />
-              ))}
-            </div>
-            <span id="login-pin-progress" className="sr-only" aria-live="polite">
-              {pinProgressText(value.length, PIN_LENGTH)}
-            </span>
-          </>
-        )}
-        {!isPin && (
-          <Button
-            type="submit"
-            kind="primary"
-            className="login-unlock"
-            disabled={retryIn > 0}
-            title={retryIn > 0 ? `Wait ${retryIn}s before trying again` : undefined}
-          >
-            Unlock
-          </Button>
-        )}
-      </form>
-      {isPin && (
-        <div className="keypad" role="group" aria-label="PIN keypad">
-          {PIN_KEYS.map((k) => (
-            <button
-              key={k}
-              type="button"
-              data-key={k === KEY_DELETE ? 'delete' : k === KEY_ENTER ? 'enter' : k}
-              className={k === KEY_ENTER ? 'keypad-enter' : undefined}
-              disabled={retryIn > 0}
-              aria-label={k === KEY_DELETE ? 'Delete last digit' : k === KEY_ENTER ? 'Unlock' : `Digit ${k}`}
-              title={retryIn > 0 ? `Wait ${retryIn}s before trying again` : k === KEY_DELETE ? 'Delete the last digit (Backspace)' : k === KEY_ENTER ? 'Unlock with this PIN (Enter)' : undefined}
-              onClick={() => pressKey(k)}
-            >
-              {k}
-            </button>
-          ))}
-        </div>
-      )}
-      <div className={`lock-error ${isPin ? 'pin-message' : ''}`} role="alert">{retryIn > 0 ? `${error ?? ''} Try again in ${retryIn}s.` : (error ?? '')}</div>
+    <SecretPad mode={state.mode} submit={submit}>
       {warning && <div className={`lock-warning ${state.policy.action === 'wipe' ? 'danger' : ''}`}>{warning}</div>}
-    </div>
+    </SecretPad>
   )
 }
 

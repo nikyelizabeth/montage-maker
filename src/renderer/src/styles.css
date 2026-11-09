@@ -7860,17 +7860,17 @@ html[data-chrome='integrated'] .view-head :is(button, input, select, a) {
   overflow: auto;
 }
 .browser-start,
+/* the locked Browser: the standard unlock card (same card, PIN pad and password field as the lock screen), centred */
 .browser-locked {
-  max-width: 520px;
-  margin: 40px auto;
-  padding: 0 16px;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  padding: var(--space-4, 16px);
+  overflow-y: auto;
 }
-.browser-view > .browser-locked {
-  margin-top: 80px;
+.browser-locked .lock-box.login-card {
+  max-width: 100%;
 }
 .browser-side {
   width: 340px;

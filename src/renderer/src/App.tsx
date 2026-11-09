@@ -617,7 +617,16 @@ export default function App(): React.JSX.Element {
     if (security?.mode === 'off') setShowSecurity(true)
     else void window.api.security.lock()
   }, [security?.mode])
-
+  // "Security settings…" in the Browser's settings box opens Settings > Security on its Browser tab.
+  useEffect(() => {
+    const on = (e: Event): void => {
+      if ((e as CustomEvent<unknown>).detail !== 'browser') return
+      setSecurityTab('browser')
+      setShowSecurity(true)
+    }
+    window.addEventListener('mm-open-security', on)
+    return () => window.removeEventListener('mm-open-security', on)
+  }, [])
 
   useEffect(() => {
     if (!notice) return

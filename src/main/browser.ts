@@ -1361,6 +1361,13 @@ export async function shutBrowser(): Promise<void> {
 // --- IPC -------------------------------------------------------------------------------------------------------------
 
 const tabFor = (id: unknown): Tab | undefined => (typeof id === 'number' ? tabs.get(id) : undefined)
+
+/**
+ * Actions on saved Browser data only (Settings > Security > Browser): privacy and lock preferences, saved passwords,
+ * signed-in sites, clearing. They need no page, so they do not start the Browser's tabs. Every one is still refused while the
+ * Browser is locked (`act` checks `locked` first; only 'unlock' and 'lock' pass).
+ */
+const DATA_ACTIONS: ReadonlySet<string> = new Set(['prefsGet', 'prefs', 'pwState', 'pwReveal', 'pwReset', 'pwCopy', 'pwDelete', 'pwEdit', 'pwNeverRemove', 'pwDeleteAll', 'signins', 'signOutSite', 'clearHistory', 'clearSiteData'])
 const str = (v: unknown, max = 2048): string => String(v ?? '').slice(0, max)
 
 /** `win` is the Browser window the request came from (the main one for the editor's "New Browser window" menu item). */
@@ -1534,6 +1541,9 @@ async function act(action: string, p: Record<string, unknown>, win: number): Pro
       push()
       return { ok: true }
     }
+    // Settings > Security > Browser: the saved preferences and counts only (no tabs, addresses or history entries).
+    case 'prefsGet':
+      return { ok: true, prefs: d.prefs, historyCount: d.history.length, canProtect: !!hooks?.lockConfigured() }
     case 'prefs': {
       const before = d.prefs
       const patch = (p['prefs'] ?? {}) as Record<string, unknown>
@@ -1553,14 +1563,15 @@ async function act(action: string, p: Record<string, unknown>, win: number): Pro
       d.prefs = next
       d.history = pruneHistory(d.history, next.historyDays, Date.now())
       // Another sign-in session: open pages move to it by reloading (a temporary session is wiped when it is left).
-      if (before.rememberSignIns !== next.rememberSignIns) {
+      // (Changed from Settings > Security > Browser before the Browser was opened: there are no pages to move.)
+      if (before.rememberSignIns !== next.rememberSignIns && started) {
         const h = captureHeld()
         closeBrowserViews()
         if (before.rememberSignIns === false) await electronSession.fromPartition('browser-temp').clearStorageData().catch(() => {})
         if (next.saveHistory === false) d.history = []
         openInitial(h.urls.length ? h.urls : [''], h.active)
         openExtra(h.extra)
-      }
+      } else if (before.rememberSignIns === false && next.rememberSignIns) await electronSession.fromPartition('browser-temp').clearStorageData().catch(() => {})
       if (!next.saveHistory) d.history = []
       touch()
       push()
@@ -1812,7 +1823,8 @@ export function initBrowser(h: BrowserHooks): void {
     if (h.appLocked()) throw new Error('Montage Maker is locked.')
     const w = windowOfSender(e.sender.id)
     if (w !== null) return w
-    if (action === 'newWindow' && registry.roleOf(e.sender.id) === 'editor') return MAIN_WINDOW
+    // The editor's Settings > Security > Browser works on saved data even while the Browser is popped out.
+    if ((action === 'newWindow' || (action !== undefined && DATA_ACTIONS.has(action))) && registry.roleOf(e.sender.id) === 'editor') return MAIN_WINDOW
     throw new Error('This window does not host the Browser.')
   }
   // Editor-only: the registry's view and monitor windows can't invoke these (windows.ts), web pages can't invoke anything.
@@ -1830,7 +1842,12 @@ export function initBrowser(h: BrowserHooks): void {
   guardedHandle('browser:do', async (e, action: unknown, payload: unknown) => {
     const name = str(action, 40)
     const w = resolve(e, name)
-    await start()
+    if (DATA_ACTIONS.has(name) && !started) {
+      // Settings > Security > Browser reads and changes saved Browser data without opening any page. A protected Browser
+      // still starts first (locked, nothing loads), so nothing is readable or changeable before it is unlocked.
+      const d = await load()
+      if (d.prefs.protect && hooks?.lockConfigured()) await start()
+    } else await start()
     return act(name, (payload ?? {}) as Record<string, unknown>, w)
   })
   // Where the page goes, and whether it is on screen (the Browser tab is showing and no dialog covers it).

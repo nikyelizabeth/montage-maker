@@ -180,9 +180,12 @@ test('IPC: extra Browser windows are Browser-only renderers; pages and unknown s
 
 test('browser.ts: every Browser call is tied to the window it came from, and windows are made through the guard', () => {
   const src = readSource('src/main/browser.ts')
-  // The sender must be a Browser window (the main host or an extra one); the editor may only open a new window.
+  // The sender must be a Browser window (the main host or an extra one); the editor may only open a new window or, for its
+  // Settings > Security > Browser tab, use the saved-data actions (still refused while the Browser is locked).
   assert.match(src, /const w = windowOfSender\(e\.sender\.id\)/)
-  assert.match(src, /action === 'newWindow' && registry\.roleOf\(e\.sender\.id\) === 'editor'/)
+  assert.match(src, /\(action === 'newWindow' \|\| \(action !== undefined && DATA_ACTIONS\.has\(action\)\)\) && registry\.roleOf\(e\.sender\.id\) === 'editor'/)
+  const data = src.match(/const DATA_ACTIONS: ReadonlySet<string> = new Set\(\[([^\]]*)\]\)/)![1]!
+  for (const nav of ['open', 'go', 'home', 'historyList', 'historyOpen', 'bookmark', 'unlock', 'lock', 'moveTab', 'mediaScan']) assert.ok(!data.includes(`'${nav}'`), `${nav} is not a data action`)
   assert.match(src, /throw new Error\('This window does not host the Browser\.'\)/)
   assert.doesNotMatch(src, /new BrowserWindow\(/)
   const ws = readSource('src/main/workspaceWindows.ts')

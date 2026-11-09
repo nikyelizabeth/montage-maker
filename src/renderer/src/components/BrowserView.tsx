@@ -7,6 +7,13 @@ import { ContextMenu } from './ContextMenu'
 import { Menu, type MenuItem } from './Menu'
 import { Badge, Button, IconButton, Toolbar } from '../ui'
 import { Icon } from './icons'
+import { SecretPad } from './SecretPad'
+
+/** Opens Settings > Security on the Browser tab (App listens; from the Browser's own settings box). */
+export function openBrowserSecurity(): void {
+  window.dispatchEvent(new CustomEvent('mm-open-security', { detail: 'browser' }))
+}
+import type { LockMode } from '../../../shared/types'
 import { BrowserMediaDialog } from './BrowserMediaDialog'
 import type { MediaDialogRequest } from '../../../shared/browserMenu'
 import { barVisible, blankBrowserSnapshot, DEFAULT_HOMEPAGE, groupHistoryByDay, HISTORY_RANGES, HISTORY_RETENTION, SEARCH_ENGINES, SEARCH_ENGINE_LABELS, searchBookmarks, siteOf, type Bookmark, type BrowserSnapshot, type HistoryEntry, type HistoryRange, type TabView } from '../../../shared/browser'
@@ -37,33 +44,41 @@ function useCovered(): boolean {
   return covered
 }
 
-function Unlock({ onUnlock }: { onUnlock: (secret: string) => Promise<Reply> }): React.JSX.Element {
-  const [secret, setSecret] = useState('')
-  const [err, setErr] = useState('')
+/**
+ * The locked Browser: the standard unlock card (PIN pad for PIN profiles, password field otherwise; the same SecretPad the
+ * lock screen uses). Nothing of the Browser is rendered or loaded behind it: the main process sends no tabs, bookmarks,
+ * history or thumbnails while locked. One try = one call to the existing Browser unlock, which checks through the app's own
+ * attempt counter. After unlocking, the pages that were open (and a page asked for while locked) open again.
+ */
+export function BrowserUnlock({ onUnlock }: { onUnlock: (secret: string) => Promise<Reply> }): React.JSX.Element {
+  const [mode, setMode] = useState<LockMode | null>(null)
+  useEffect(() => {
+    let live = true
+    void window.api.security.get().then(
+      (s) => live && setMode(s.mode === 'pin' ? 'pin' : 'password'),
+      () => live && setMode('password')
+    )
+    return () => {
+      live = false
+    }
+  }, [])
+  const submit = useCallback((secret: string) => onUnlock(secret), [onUnlock])
   return (
-    <form
-      className="browser-locked"
-      onSubmit={(e) => {
-        e.preventDefault()
-        void onUnlock(secret).then((r) => {
-          setSecret('')
-          setErr(r.ok ? '' : (r.error ?? 'Could not unlock.'))
-        })
-      }}
-    >
-      <h2>The Browser is locked</h2>
-      <p className="muted">Pages, addresses, bookmarks and history are hidden and nothing is loading. Enter your PIN or password to open it again; your pages are reloaded when you do.</p>
-      <input type="password" autoFocus value={secret} onChange={(e) => setSecret(e.target.value)} aria-label="PIN or password" placeholder="PIN or password" autoComplete="off" />
-      <button className="primary" type="submit" disabled={!secret}>
-        Unlock Browser
-      </button>
-      {err && (
-        <p className="error" role="alert">
-          {err}
-        </p>
-      )}
-      <p className="muted small">This is an access lock for the Browser tab. It does not encrypt the saved sign-ins and site data, which are kept in this app&apos;s data folder.</p>
-    </form>
+    <div className="browser-locked" data-testid="browser-locked">
+      <div className="lock-box login-card">
+        <div className="login-card-head">
+          <span className="login-card-title">
+            <span aria-hidden="true" className="login-lock-icon">
+              <Icon name="lock" size={18} />
+            </span>{' '}
+            The Browser is locked
+          </span>
+          <span className="login-card-kind">Browser</span>
+        </div>
+        {mode && <SecretPad mode={mode} submit={submit} idBase="browser-unlock-secret" unlockLabel="Unlock Browser" />}
+        <p className="muted small">Pages, addresses, bookmarks and history stay hidden until you unlock. This is an access lock; it does not encrypt the Browser data.</p>
+      </div>
+    </div>
   )
 }
 
@@ -209,7 +224,7 @@ type PwState = { available: boolean; reason: string; unreadable: boolean; needsA
 type Act = (a: string, p?: Record<string, unknown>) => Promise<Reply & Record<string, unknown>>
 
 /** Saved passwords: review, reveal/copy (needs the PIN or password), edit, delete. Separate from cookies and history. */
-function Passwords({ act, offer, setOffer }: { act: Act; offer: boolean; setOffer: (v: boolean) => void }): React.JSX.Element {
+export function Passwords({ act, offer, setOffer }: { act: Act; offer: boolean; setOffer: (v: boolean) => void }): React.JSX.Element {
   const [st, setSt] = useState<PwState | null>(null)
   const [auth, setAuth] = useState('')
   const [shown, setShown] = useState<{ id: string; text: string } | null>(null)
@@ -405,7 +420,7 @@ function History({ act, isPrivate, onOpen }: { act: Act; isPrivate: boolean; onO
 }
 
 /** Websites that hold cookies (remembered sign-ins), with sign-out per site. */
-function SignIns({ act }: { act: Act }): React.JSX.Element {
+export function SignIns({ act }: { act: Act }): React.JSX.Element {
   const [sites, setSites] = useState<{ site: string; count: number }[] | null>(null)
   const load = useCallback(() => void act('signins').then((r) => setSites((r['sites'] as { site: string; count: number }[]) ?? [])), [act])
   return (
@@ -445,7 +460,7 @@ function Settings({ snap, tab, act }: { snap: BrowserSnapshot; tab: TabView | un
   useEffect(() => setHome(p.homepage), [p.homepage])
   useEffect(() => setCustom(p.searchCustom), [p.searchCustom])
   const set = (patch: Record<string, unknown>): void => void act('prefs', { prefs: patch }).then((r) => setMsg(r.ok ? '' : (r.error ?? '')))
-  const clear = (what: 'clearHistory' | 'clearSiteData' | 'clearBookmarks', done: string): React.JSX.Element => (
+  const clear = (what: 'clearBookmarks', done: string): React.JSX.Element => (
     <button
       className={sure === what ? 'danger' : ''}
       onClick={() => {
@@ -454,7 +469,7 @@ function Settings({ snap, tab, act }: { snap: BrowserSnapshot; tab: TabView | un
         void act(what).then(() => setMsg(done))
       }}
     >
-      {sure === what ? 'Click again to confirm' : done.startsWith('History') ? 'Clear browsing history' : done.startsWith('Cookies') ? 'Clear cookies and site data' : 'Delete all bookmarks'}
+      {sure === what ? 'Click again to confirm' : 'Delete all bookmarks'}
     </button>
   )
   return (
@@ -524,30 +539,6 @@ function Settings({ snap, tab, act }: { snap: BrowserSnapshot; tab: TabView | un
           </li>
         </ul>
       )}
-      <h4>History and sign-ins</h4>
-      <label className="check">
-        <input type="checkbox" checked={p.saveHistory} onChange={(e) => set({ saveHistory: e.target.checked })} /> Keep browsing history between sessions ({d.historyCount} saved)
-      </label>
-      <label className="field">
-        <span>Keep history for</span>
-        <select data-testid="browser-history-days" value={p.historyDays} disabled={!p.saveHistory} onChange={(e) => set({ historyDays: Number(e.target.value) })}>
-          {HISTORY_RETENTION.map((n) => (
-            <option key={n} value={n}>
-              {n === 0 ? 'Until I clear it' : n === 365 ? '1 year' : `${n} days`}
-            </option>
-          ))}
-        </select>
-      </label>
-      <p className="muted small">History is stored with the rest of this profile's data. It is encrypted only when the profile is; when app encryption is off, history is saved as plain text on this computer and anyone with access to your Windows account can read it. Turn history off here to keep none. Private Browsing windows never add to it.</p>
-      <label className="check">
-        <input type="checkbox" checked={p.rememberSignIns} onChange={(e) => set({ rememberSignIns: e.target.checked })} /> Stay signed in to websites (keep cookies and site data)
-      </label>
-      <p className="muted small">
-        Staying signed in is not saving passwords. With it off, this app uses a temporary session that is wiped when you close the app; that does not remove anything your websites or your PC keep elsewhere. Open tabs reload when you change it.
-      </p>
-      <SignIns act={act} />
-      <h4>Saved passwords</h4>
-      <Passwords act={act} offer={p.offerPasswords} setOffer={(v) => set({ offerPasswords: v })} />
       <h4>Media extraction</h4>
       <label>
         <span>Compatibility</span>
@@ -570,21 +561,15 @@ function Settings({ snap, tab, act }: { snap: BrowserSnapshot; tab: TabView | un
           <li key={c}>{c}</li>
         ))}
       </ul>
-      <h4>Clear</h4>
-      <p className="muted small">Each of these is separate, and none of them touches saved passwords (delete those above). Clearing cookies and site data usually signs you out of websites.</p>
-      <div className="row wrap">
-        {clear('clearHistory', 'History cleared.')}
-        {clear('clearSiteData', 'Cookies and site data cleared.')}
-        {clear('clearBookmarks', 'Bookmarks deleted.')}
-      </div>
-      <h4>Protect</h4>
-      <label className="check">
-        <input type="checkbox" checked={p.protect} disabled={!snap.state.canProtect} onChange={(e) => set({ protect: e.target.checked })} /> Protect the Browser tab (starts locked, asks for your PIN or password)
-      </label>
+      <h4>Bookmarks</h4>
+      <div className="row wrap">{clear('clearBookmarks', 'Bookmarks deleted.')}</div>
+      {/* Lock, sign-ins, history, saved passwords and clearing live in Settings > Security > Browser (owner 2026-11-08). */}
+      <h4>Privacy and lock</h4>
       <p className="muted small">
-        {snap.state.canProtect
-          ? 'Uses your existing lock: no second password. Locking closes every page and hides addresses, titles, bookmarks and history until you unlock. It does not encrypt the browser data, and it keeps your sign-ins and bookmarks.'
-          : 'Set up a PIN or password lock in Security first; the Browser lock uses it.'}
+        Lock, history, sign-ins, saved passwords and clearing are in{' '}
+        <button type="button" className="link" data-testid="browser-security-link" onClick={openBrowserSecurity}>
+          Security settings…
+        </button>
       </p>
       {msg && (
         <p className="muted small" role="status">
@@ -643,6 +628,7 @@ export function BrowserView(): React.JSX.Element {
     else setNote('')
     return r
   }, [])
+  const unlock = useCallback((secret: string) => act('unlock', { auth: secret }), [act])
 
   const tab = snap?.state.tabs.find((t) => t.id === snap.state.active)
   const blank = !!tab && !tab.url && !tab.error
@@ -676,7 +662,7 @@ export function BrowserView(): React.JSX.Element {
   if (state.locked || !data) {
     return (
       <div className="browser-view">
-        <Unlock onUnlock={(secret) => act('unlock', { auth: secret })} />
+        <BrowserUnlock onUnlock={unlock} />
       </div>
     )
   }
