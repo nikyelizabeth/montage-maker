@@ -1,11 +1,21 @@
-# FIX-browser-bar-panels-lock-previews
+# UIREVIEW-FIX-browser-bar-panels-lock-previews
 Agent: claude-opus
 Result: done
 
-Journey status: Browser journey passes end to end in the built app (browse → Media box with 3/3 real previews → lock → unlock card → unlock via keypad → tab back). No regression.
+Journey status: Browser journey intact (no functional regression found). Visual/usability review only.
 
-Full report: planning/reports/FIX-browser-bar-panels-lock-previews.md
-- CP1–CP3 (5d641e4f, e86a9820, 274dd1f7): preview root cause fixed (gen bump dropped thumbnails), bookmarks bar root cause fixed (barVisible needed bar bookmarks), Home/Media/Bookmarks/History/Lock toolbar buttons, separate boxes, settings moved to Security › Browser, unlock card when locked.
-- CP4 (this commit): readable Media count badge; the full "history saved as plain text" warning restored (CP3 had shortened it; R5 test caught it); help page + 5 images; harness check fix-browser-boxes-shot.mjs; browser 1366 baselines refreshed (only those).
-- npm test 2984 tests, 2983 pass, 0 fail, 1 skipped; typecheck clean; build ok; qa:ui 1366x768@100 PASS 202/0 after the update (non-Browser stale rows restored, left to 3451yz).
-- Follow-ups: 3451yib-REVIEW-browser-lock (queued), 3451yi1 UIREVIEW (already queued).
+Verdict: FAIL, 0 high, 7 medium, 9 low. Full report: planning/reports/UIREVIEW-FIX-browser-bar-panels-lock-previews.md.
+
+Mediums:
+- side boxes have no inner padding/card rows
+- Media box is cramped (wrapped filters, 2-line titles, raw links)
+- History rows misaligned, and 4 Clear buttons sit above the list
+- Settings box truncates values and has an explanation paragraph
+- Bookmarks box puts Add folder first and shows a hint paragraph
+- two look-alike Lock controls
+- no Ctrl K command for Media or Home
+
+Untested: boxes at 1366x768 and the boxes in light/hc (the check script is fixed at 1440; this review may not edit it).
+
+Follow-up: planning/queue/3451yi1a-FIX-FIX-browser-bar-panels-lock-previews-review.md. Its checkpoint 10 queues re-review 3451yi1b.
+No product code changed; no tests run (review only).
