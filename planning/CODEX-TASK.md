@@ -1,7 +1,7 @@
-﻿## STATE (updated 2026-11-09T00:20 by claude-opus)
-Last commit: da458516 CP1 (CP2 commit pending: shots + harness 124/124 + report table)
-Done: CP1, CP2
-Next action: CP3 refresh qa:ui baseline rows whose diff is in the studio bar (combined-*, page bars), restore-baselines; then CP4 full npm test + review queue file.
+﻿## STATE (updated 2026-11-09T08:20Z by claude-opus)
+Last commit: 00d5a59f CP2 (CP3 commit pending: 16 studio-bar baselines)
+Done: CP1, CP2, CP3
+Next action: CP4 full npm test + build, queue 3451yi1x1b-UIREVIEW, report + CODEX-LOG, Status done.
 Failing: none
 Files in progress (uncommitted): none of mine (tree had unrelated dirty/staged files on entry; not committed)
 
