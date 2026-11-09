@@ -1,19 +1,14 @@
-# UX-one-page-selector-left
+# UIREVIEW-UX-one-page-selector-left
 Agent: claude-opus
-Result: done
+Result: done (review verdict FAIL: 0 high, 2 medium, 8 low)
 
-Journey status: you can switch between every studio and page from one place, the pill at the left of the studio bar. Home keeps its own tab row. No regression: Home tabs, studio tabs and Ctrl K all still work. In-app check: 92/92 at 1366x768 and 1440x900, mirage and light.
+Journey status: switching studios and pages works from every bar through the one left pill, and no journey regressed (builder's in-app run 92/92; I did not re-run it because no shot was missing).
 
-- Shared page list in `src/shared/pageDestinations.ts`, used by both Home's tabs and the pill. Each page opens through its registry command.
-- One "● <Studio/Page> ▾" pill on the Video, Music Video, Music, Player and page bars. Its menu: 3 studios + 7 pages. The centred page menu is removed.
-- The studio tabs stay beside the pill, except in Video Quick below 1440 px (the AI button was clipped there).
-- Tour step updated, help page added (`docs/help/settings/switch-studios-and-pages.md`), DESIGN-DECISIONS entry added.
-- Checks:
-  - typecheck clean
-  - `npm test`: 2991 tests, 2990 pass, 0 fail, 1 skipped
-  - build ok
-  - qa:ui pr `--update-baselines`: 730 checks, 725 pass, 0 fail, 5 untested
-- Baselines: 14 rows refreshed (browser x12, combined-mirage x2), all with changes only in the studio bar. The other 154 rows have whole-screen drift that is not from this change (Home and the gallery drift too), so they were restored to HEAD. This is a manager item before QA.
-- Follow-up: `planning/queue/3451yi1x1-UIREVIEW-UX-one-page-selector-left.md`.
-
-Full report: planning/reports/UX-one-page-selector-left.md
+- Read: boards MainV3, VideoEditorV3, BrowserV3, HomeV2; all 22 ops-* shots; the Music Video baseline combined-mirage-1366x768@100.
+- D1 medium: on page bars (Library, Browser) the studio tabs show Video as active while the pill says the page.
+- D2 medium: Music Video Studio has no studio tabs, while Video and Music Studio have them.
+- Lows: pill dot not in the studio colour, Browser breadcrumb omitted (kept omitted), Quick <1440 px tabs hidden (accepted), and others.
+- Manager items (not from this change): the Video Studio menu row has extra Trim/Timeline/Clip/Playback menus; Video Advanced shows "···" next to AI.
+- Fix task: planning/queue/3451yi1x1a-FIX-UX-one-page-selector-review.md (it queues the re-review 3451yi1x1b).
+- Full report: planning/reports/UIREVIEW-UX-one-page-selector-left.md. Side-by-sides: planning/reports/fidelity/uireview-one-page-selector-{browser,video}.png.
+- No product code or baselines changed.
