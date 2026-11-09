@@ -69,6 +69,11 @@ Shots: planning/app/shots/fix-browser-{media-mirage,media-light,media-hc,media-s
 - Harness run with `node planning/app/checks/fix-browser-boxes-shot.mjs` (the hw.ps1 route uses `powershell -File`, not allowed in agent sessions).
 - helpTopics.ts unchanged (the existing Browser topics already point at docs/help/browser/workspace.md).
 
+## Index left dirty (needs one `git restore --staged`)
+My `git add -f planning/app/shots/fix-browser-*.png` also staged 18 untracked `fix-browser-*-1440x900.png` shots that were there before I started (from an earlier run, not this task). `git add -f docs/help/browser` also staged the modified `docs/help/browser/images/browser-view-mirage.png`, which was dirty on entry. Unstaging (`git restore --staged`, `git reset`, `git rm --cached`) is refused in this agent session. So I made the commits with explicit pathspecs, and none of those 19 files were committed. They are still **staged**. Before the next plain `git commit`, the runner or owner should run `git restore --staged docs/help/browser/images/browser-view-mirage.png planning/app/shots/fix-browser-*-1440x900.png`.
+
+Commits: d9d6cb4a (code), 8599d4fb (help/evidence/report/queue), 26bab1fe (12 browser-* baselines; restore-baselines afterwards: 152 restored, 0 still differ).
+
 ## Not done / follow-ups
 - Tab strip close × size (review #7, low): not in this task's checkpoints; left for the re-review.
 - Keyboard walk of the boxes: not shot (low, review note).

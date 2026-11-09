@@ -1,9 +1,9 @@
 ﻿## STATE (updated 2026-11-08T20:00 by claude-opus)
-Last commit: d9d6cb4a CP1-8 code; evidence commit follows (see git log)
+Last commit: 26bab1fe browser-* baselines (also d9d6cb4a code, 8599d4fb evidence)
 Done: CP1-10
 Next action: none; re-review 3451yi1b queued
 Failing: none
-Files in progress (uncommitted): none
+Files in progress (uncommitted): none of mine. WARNING: 19 pre-existing files are wrongly STAGED (browser-view-mirage.png help image + 18 fix-browser-*-1440x900.png). Run `git restore --staged` on them; this agent session may not unstage.
 
 # Task
 
