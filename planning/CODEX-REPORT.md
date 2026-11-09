@@ -1,15 +1,14 @@
-# DAW-CARRY-5b: Arrangement pop-out, shared music selection, music layouts, lock evidence
+# UIREVIEW-DAW-CARRY-5b: review of Arrangement pop-out, Detached placeholder, shared selection, lock
 Agent: claude-opus
 Result: done
 
-Journey status: musician multi-window stage works end to end (Arrangement / Music mixer / Piano roll in own windows, edits undo in the editor, shared selection with the Inspector, layouts + Remember pop-outs restore after restart, lock closes all and decoy restores none). Meters in pop-outs stay flat (documented). No passing journey stage regressed.
+Journey status: music multi-window journey complete per the builder's harness (not re-run; read-only review). No regression seen in the shots.
 
-Full report: planning/reports/DAW-CARRY-5b.md.
+Verdict: **FAIL** — 0 high, 3 medium, 9 low. Full report: planning/reports/UIREVIEW-DAW-CARRY-5b.md.
+- M1 Inspector Clip-tab title and search field flush to the panel's left edge (no inset).
+- M2 Note selected in the Piano roll pop-out: Inspector shows only the section header at 1366x768; the selected note is below the fold, no count in the header.
+- M3 Missing evidence: arrangement pop-out / Detached placeholder in Light, HC, 125 %, 150 %, 1280x800 (existing script cannot shoot them; extending it is outside this review's Owns).
 
-Commits: 85b9bba8 (CP1 peaks design + panel-scoped invoke), aec07c2e (CP2 Arrangement body), 5c1bc04d (CP3 shared selection), a5c3b3a0 (CP4 presets/restore), e26316fa (CP5 lock/decoy/display), final commit (CP6 decisions, CP7 report/queue/STATE).
-
-Checks (CP7): typecheck clean; full suite tests 3053, pass 3051, fail 1 — pre-existing `controls: the scan counts raw controls outside ui/...` (RenderMixDialog.tsx: 6 raw controls, allowed 4; from baa62900); `npm run build` OK.
-Harness: carry5-arrangement-popout 20/20, carry5-music-selection 10/10, carry5-piano-popout 19/19, carry5-music-layouts 12/12, carry5-music-lock 12/12.
-
-Follow-ups queued: planning/queue/3454b1-UIREVIEW-DAW-CARRY-5b.md, planning/queue/3454c-DAW-CARRY-5c-popout-meters-video-allowlist.md.
-Untested: physical second monitor / live display change; macOS / Linux.
+Side-by-side: planning/reports/fidelity/UIREVIEW-DAW-CARRY-5b-arrangement-popout.png (`npm run fidelity:compose` → "wrote … (3669x900)").
+Follow-up queued: planning/queue/3454b1a-FIX-UX-DAW-CARRY-5b-review.md (must queue review 3454b1b after it).
+No product code changed. No tests run (review only).
