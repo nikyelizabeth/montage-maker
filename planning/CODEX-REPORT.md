@@ -1,11 +1,11 @@
-# CODEX-REPORT: FIX-UIREVIEW-DAW-D17d-export-dialog (Agent: claude-opus)
+# CODEX-REPORT: UIREVIEW-DAW-D17d-export-dialog-recheck (Agent: claude-opus)
 
-Result: done. Full report: planning/reports/FIX-UIREVIEW-DAW-D17d-export-dialog.md
+Result: done. Verdict PASS. Full report: planning/reports/UIREVIEW-DAW-D17d-export-dialog-recheck.md
 
-Journey: Music Studio > Mix as audio file (stems and single mix, 4 formats) still passes (harness passAll true).
+Journey: Music Studio > Mix as audio file unchanged (review only, no product code changed).
 
-- Render button is now the shared primary (`kind="primary"`, filled brand pink); Cancel stays secondary.
-- "?" popover moved onto the "Sample rate … (project)" line (shared Dialog has no header slot); no lone row.
-- Stem count has a hover reason: muted, empty and unsoloed (when soloing) tracks are skipped (matches audibleStemTracks); help page + popover say the same.
-- Help image docs/help/music/images/export-stems-dialog.png refreshed.
-- Tests: typecheck clean; qaUi 10/10; npm test 3073 tests, 3072 pass, 0 fail, 1 skipped; build OK; harness daw-d17d-stems passAll true.
+- Previous medium #2 fixed: render button is the filled brand-pink primary in mirage and light at 1366x768 and 1440x900; Cancel outlined.
+- Lows #4 ("?" lone row) and #7 (count reason tooltip) fixed; one new low: "?" box slightly large on the sample-rate line.
+- Fits at 1366x768, taskbar-safe; shared components/tokens; help behind "?".
+- MISSING (known): unified full-page Export screen, "Add to queue".
+- No fix task queued. Manager writes the SIGNOFF line.
