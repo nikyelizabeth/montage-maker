@@ -1,29 +1,36 @@
-﻿## STATE (updated 2026-11-09T10:15 by claude-opus)
-Last commit: (this commit) ARCH-navigation-store CP3 report
-Done: CP1, CP2 (code 0a2ddb45, in-app checks 317cc4ba ALL PASS), CP3 (report with transition table; qa:ui pr A/B = identical to pre-refactor build)
-Next action: none (task done)
-Failing: none from this task (qa:ui pr 140 pre-existing visual drift rows, follow-up 3495zbbb)
+﻿## STATE (updated 2026-11-09 by Claude)
+Last commit: see git log (FIX-video-bar commit)
+Done: CP1 chip always visible >=1024, CP2 More ▾ before AI, CP3 shots + test
+Next action: none, task done
+Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
 Status: done
-Output: 0a2ddb45, 317cc4ba, report commit
-Model: opus
-Agents: claude-opus
-Id: ARCH-navigation-store
+Model: sonnet
+Id: FIX-video-bar-narrow-estimate-and-overflow
 Release: 1.6.9
 Lane: A
-Size: large
+Size: small
 Depends: none
-Owns: src/renderer/src/navigation/ (new), App.tsx (navigation wiring only), Header.tsx/HomeTopBar.tsx/BrowserView.tsx/menu builders (call sites only), tests
-Must-not-touch: visible UI (no design change), native/, project format, security code
+Owns: src/renderer/src/components/Header.tsx (Video/Music Video studio bar layout only), studio bar CSS, tests, planning/app/checks shot script
+Must-not-touch: menu row, Music bar, commands
 
 # Goal
-Owner 2026-11-08 17:34 PT approved. Today's bugs (studio tabs not leaving Library/Browser, page selector different per bar) came from page/studio state being changed in many places in App.tsx. Create ONE navigation module (src/renderer/src/navigation/): a typed state {page, studio, studioView} + actions (openPage, openStudio, setStudioView, back) + selectors; feature-flag aware (Music behind musicStudio). Every bar, menu, command, shortcut and Home card calls these actions; nothing else sets view/studio state.
-## Checkpoints
-1. Module + unit tests for EVERY transition (each page â†’ each studio, studio â†’ each page, Player window case documented).
-2. Replace all call sites (Grep setView/setStudio/switchStudio/onView); App.tsx keeps only rendering by state. Re-run planning/app/checks/fix-library-nav-inapp.mjs and ux-menu-row-everywhere.mjs: ALL PASS.
-3. Report planning/reports/ARCH-navigation-store.md with the transition table.
+Owner rules (CURRENT-RULES): the export-estimate chip is ALWAYS shown in studio bars (short form when narrow); the "AI" button replaced the old "Â·Â·Â·" button.
+Manager check 2026-11-09 01:18 (planning/app/shots/menu-row-video-1280x800.png, Video studio Quick): at 1280x800 the estimate chip is missing and a trailing "Â·Â·Â·" button sits right of "AI".
+1. Keep the chip visible at every width â‰¥1024 using the short form ("~2â€“4 min") â€” shrink/hide less important items first (e.g. tool icons into the overflow), never the chip.
+2. The narrow-window overflow must be labelled "More â–¾" (same as the Music bar's More), placed BEFORE the AI button, and contain only items that no longer fit (no duplicates of visible controls). No "Â·Â·Â·" button.
+3. Shots: Video and Music Video, Quick and Advanced, at 1024x768, 1280x800, 1366x768 (mirage); Read them yourself; nothing clipped; refresh only affected baselines with the reason.
 
-Reading rule: Grep plus offset/limit; never Read styles.css or TimelineView.tsx whole. Pure restructuring: NO visible change. Done-when always includes: `npm run typecheck`, `npm test`, `npm run build`, and a pr qa:ui run (background + `node planning/app/wait-qa-ui.mjs <ISO>`) with 0 new visual differences versus the committed baselines (any diff = a bug in the refactor; never refresh baselines here). Commit after each checkpoint; if more remains, queue `<prefix>a-...` right after this file (same Model/Agents lines).
+## Platform fit
+- Reuses: .studio-estimate chip, Music bar "More â–¾" overflow pattern
+- Registers: none
+- Specialised: which Video tools go into More first
+- Tests: unit test for the overflow order; typecheck, npm test, build; shots
+- New shared pattern?: no
+- Workflow: export awareness + editing tools at small window sizes
+- Priority tier: chip Primary; tool icons Secondary at narrow widths
+- Map: overflow placement of Video bar tools
+- Deviations from the board: none (owner rules); log any Flexible moves in planning/design/DESIGN-DECISIONS.md

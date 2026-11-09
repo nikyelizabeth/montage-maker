@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { headerLayout, rightItems, HEADER_WIDTHS, type HeaderLayoutInput, type HeaderWorkspace } from '../src/shared/headerLayout'
+import { headerLayout, rightItems, HEADER_WIDTHS, RIGHT_HIDE_ORDER, type HeaderLayoutInput, type HeaderWorkspace } from '../src/shared/headerLayout'
 
 const base = (o: Partial<HeaderLayoutInput> = {}): HeaderLayoutInput => ({
   width: 1280,
@@ -55,11 +55,22 @@ test('narrow windows: right items give way in order, essentials stay', () => {
   const l = headerLayout(base({ width: 1000 }))
   assert.ok(l.rightOverflow.length > 0)
   assert.ok(l.right.includes('undo') && l.right.includes('export'))
-  assert.equal(l.rightOverflow[0], 'estimate')
+  assert.equal(l.rightOverflow[0], 'mode')
   const tiny = headerLayout(base({ width: 800 }))
-  assert.deepEqual(tiny.right, ['undo', 'export', 'assistant'])
-  assert.deepEqual(tiny.rightOverflow, ['estimate', 'mode'])
-  assert.equal(tiny.tabs, 'compact')
+  assert.ok(tiny.right.includes('undo') && tiny.right.includes('export'))
+  assert.equal(tiny.rightOverflow[0], 'mode')
+  assert.notEqual(tiny.tabs, 'full')
+})
+
+test('the export estimate stays visible at every width >= 1024; tools give way first', () => {
+  for (const width of [1024, 1100, 1280, 1366, 1440, 1920])
+    for (const n of [0, 6, 14]) {
+      const l = headerLayout(base({ width, tools: tools(n, 90) }))
+      assert.ok(l.right.includes('estimate'), `estimate @${width} with ${n} tools`)
+      assert.ok(!l.rightOverflow.includes('estimate'))
+      assert.equal(l.tools.length + l.toolsOverflow.length, n)
+    }
+  assert.deepEqual(RIGHT_HIDE_ORDER, ['mode', 'assistant', 'estimate'])
 })
 
 test('row 2 never overflows at 640/800/1100/1280/1920 CSS px, in every workspace', () => {

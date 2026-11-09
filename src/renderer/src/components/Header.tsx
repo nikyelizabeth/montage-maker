@@ -389,7 +389,7 @@ export function Header(p: Props): React.JSX.Element {
   const compactItems: MenuItem[] = menus.map((m) => ({ label: m.label.replace('&', ''), items: m.items }))
 
   const estimate = montage ? (
-    <ToolbarEstimate project={p.project} verb="export" short={false} onOpen={p.onEstimate} />
+    <ToolbarEstimate project={p.project} verb="export" short={width < 1440} onOpen={p.onEstimate} />
   ) : p.view === 'split' ? (
     <SplitToolbarEstimate short={false} />
   ) : null
@@ -425,8 +425,7 @@ export function Header(p: Props): React.JSX.Element {
       : [
           { label: 'Quick', checked: p.mode === 'quick', radio: true, onSelect: () => p.onMode('quick') } as MenuItem,
           { label: 'Advanced', checked: p.mode === 'advanced', radio: true, onSelect: () => p.onMode('advanced') } as MenuItem
-        ]),
-    { label: 'Export estimate…', onSelect: p.onEstimate }
+        ])
   ]
   // The Assistant is its own "AI" button (brand gradient) wherever it is available; nothing is shown when it is not.
   const aiButton = p.assistantShown ? (
@@ -510,8 +509,8 @@ export function Header(p: Props): React.JSX.Element {
           ))}
         </div>
       )}
+      {barMore.length > 0 && <Menu label="More ▾" ariaLabel="More" title="More" className="more-btn" items={barMore} align="right" />}
       {aiButton}
-      <Menu label={<Icon name="more" />} ariaLabel="More" title="More" className="more-btn" items={barMore} align="right" />
     </div>
   )
 
@@ -721,8 +720,8 @@ export function Header(p: Props): React.JSX.Element {
             Export
           </button>
         )}
+        {more.length > 0 && <Menu label="More ▾" ariaLabel="More" title="More" className="more-btn" items={more} align="right" />}
         {has('assistant') && aiButton}
-        {more.length > 0 && <Menu label={<Icon name="more" />} ariaLabel="More" title="More" className="more-btn" items={more} align="right" />}
       </div>
       )}
     </header>

@@ -82,3 +82,11 @@ Format:
 - Why better: readable, clearly a notice, and out of the way once read.
 - Tier: Flexible
 - Evidence: music-arrange-*.png; ux-music-mix-shot "insert notice uses the shared Notice".
+
+## 2026-11-09 Video bar — estimate chip is Primary, tools give way to More first
+- Task: FIX-video-bar-narrow-estimate-and-overflow · Commit: see report
+- Board said: estimate chip before Export in every studio bar (owner 2026-11-08 14:53); More ▾ as in the Music bar.
+- We did: row-2 give-way order is Quick/Advanced switch, then narrower tabs, then AI, and the estimate only below 1024 px; Quick bar chip uses the short form under 1440 px; the overflow is "More ▾" placed before AI and lists only what no longer fits (the Advanced bar no longer repeats "Export estimate…").
+- Why better: export cost stays visible at small windows; no duplicated controls.
+- Tier: Flexible
+- Evidence: fix-video-bar-*-{1024x768,1280x800,1366x768}.png; check fix-video-bar-narrow.mjs.

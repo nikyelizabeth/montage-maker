@@ -41,7 +41,9 @@ export function toolButtonWidth(label: string): number {
 }
 
 /** The order the right cluster gives way, first to go first. Undo/Redo and Export are essential and never move. */
-export const RIGHT_HIDE_ORDER: readonly RightItem[] = ['estimate', 'mode', 'assistant']
+export const RIGHT_HIDE_ORDER: readonly RightItem[] = ['mode', 'assistant', 'estimate']
+/** From this window width up the export-estimate chip is never moved into More. */
+export const ESTIMATE_MIN_WIDTH = 1024
 
 export interface ToolWidth {
   id: string
@@ -156,33 +158,27 @@ export function headerLayout(inp: HeaderLayoutInput): HeaderLayout {
   const rightWidth = (): number => sum(right.map((k) => W.right[k] + W.gap)) + (rightOverflow.length ? W.more + W.gap : 0)
   let tabs: 'full' | 'compact' | 'menu' = 'full'
   const fixed = (): number => W.tabsWidth[tabs] + W.gap + rightWidth()
-  // Give way in priority order until row 2 fits: estimate, mode, then narrower tabs (tight padding, then one Workspace menu),
-  // then Assistant. Undo/Redo and Export stay.
-  const steps: (() => void)[] = []
-  for (const k of RIGHT_HIDE_ORDER.filter((x) => x !== 'assistant'))
-    steps.push(() => {
-      const i = right.indexOf(k)
-      if (i >= 0) {
-        right.splice(i, 1)
-        rightOverflow.push(k)
-      }
-    })
-  steps.push(() => (tabs = 'compact'))
-  steps.push(() => (tabs = 'menu'))
-  steps.push(() => {
-    const i = right.indexOf('assistant')
+  // Give way in priority order until row 2 fits: mode, then narrower tabs (tight padding, then one Workspace menu),
+  // then Assistant. Undo/Redo and Export stay. The estimate chip is Primary (owner rule): at 1024 px and wider it never moves
+  // (tools go into More first); below that it is the very last resort.
+  const hide = (k: RightItem): void => {
+    const i = right.indexOf(k)
     if (i >= 0) {
       right.splice(i, 1)
-      rightOverflow.push('assistant')
+      rightOverflow.push(k)
     }
-  })
+  }
+  const steps: (() => void)[] = []
+  steps.push(() => hide('mode'))
+  steps.push(() => (tabs = 'compact'))
+  steps.push(() => (tabs = 'menu'))
+  steps.push(() => hide('assistant'))
+  if (width < ESTIMATE_MIN_WIDTH) steps.push(() => hide('estimate'))
   // The tools need the More button when they cannot all sit beside the tabs; reserve its room before row 2 counts as fitting.
   const toolsMin = sum(inp.tools.map((t) => (t.compact ?? t.width) + W.gap))
   const moreNeeded = (): boolean => rightOverflow.length === 0 && inp.tools.length > 0 && toolsMin > inner - fixed() - W.divider
   for (const step of steps) {
-    // Tools that would not all fit as icons also make the estimate (first to go, one click away in More) give way before any tool does.
-    const toolsWait = moreNeeded() && right.includes('estimate')
-    if (!toolsWait && fixed() + (moreNeeded() ? W.more + W.gap : 0) <= inner) break
+    if (fixed() + (moreNeeded() ? W.more + W.gap : 0) <= inner) break
     step()
   }
 
