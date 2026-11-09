@@ -1,44 +1,39 @@
-﻿## STATE (updated 2026-11-09 by claude-opus)
-Last commit: (this commit) CP4-5 evidence, report, re-review queued; before it bb4e20fe (CP1-3), 85b2a8a1 (browser-* baselines)
-Done: CP1, CP2, CP3, CP4, CP5
-Next action: none (task done; re-review 3451yi1b1b queued)
-Failing: none from this task. qa:ui compare at 1366x768@100 shows 32 non-browser visual rows failing vs HEAD baselines (pre-existing, see report)
-Files in progress (uncommitted): none of mine (pre-existing dirty/staged files left alone; qa-ui-1.6.8.md and shots/qa-ui/* overwritten by my run, not committed)
+﻿## STATE (updated 2026-11-08T23:30 by claude-opus)
+Last commit: (report commit, see CODEX-LOG) UIREVIEW browser boxes review3 PASS
+Done: CP1, CP2, CP4 (PASS, no fix task needed)
+Next action: manager writes the SIGNOFF line for the Browser screen.
+Failing: none (review only, no tests run)
+Files in progress (uncommitted): none of mine
 
 # Task
 
 Status: done
 Model: opus
 Agents: claude-opus
-Id: FIX-browser-boxes-review3
+Id: UIREVIEW-FIX-browser-boxes-review3
 Release: 1.6.9
 Lane: A
 Size: small
-Depends: UIREVIEW-FIX-FIX-browser-bar-panels-lock-previews-review
-Owns: src/renderer/src/components/BrowserView.tsx, src/renderer/src/components/PageMedia.tsx, src/renderer/src/components/BookmarksBar.tsx, src/renderer/src/components/SecretPad.tsx (Browser unlock card layout only), src/renderer/src/styles.css (browser selectors only), src/renderer/src/ui/ (only if a shared control is missing: add it to the library), src/renderer/src/components/icons.tsx, src/shared/commands.ts (browser commands), src/shared/menuModel.ts, src/renderer/src/store/menuItems.ts, src/shared/helpTopics.ts, docs/help/browser/, docs/spec/2026-11-03-ui-command-map.md, planning/app/checks/fix-browser-boxes-shot.mjs, test/*browser*.test.ts(x), test/ui/baselines/browser-* (only rows this change touches, with cause), planning/reports/FIX-browser-boxes-review3.md, planning/reports/fidelity/browser*.png, planning/design/DESIGN-DECISIONS.md, planning/queue (the re-review file only)
-Must-not-touch: src/main/browser.ts lock/unlock and IPC guards, crypto, password verification, saved password store format, Private Browsing wipe rules, BrowserSecurity.tsx wording of the plain-text history warning (test R5), planning/reports/fidelity/SIGNOFF.md, any non-browser baseline
-Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test on the browser tests you touch; full npm test + npm run build before the last commit
+Depends: FIX-browser-boxes-review3
+Owns: planning/reports/UIREVIEW-FIX-browser-boxes-review3.md, planning/reports/fidelity (review images only), planning/queue (one fix task file only)
+Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline
 
 # Goal
-Fix the 2 medium findings and the cheap lows from planning/reports/UIREVIEW-FIX-FIX-browser-bar-panels-lock-previews-review.md (read it first). Target board: planning/designs/concept/BrowserV3.png (right panel: the active tab is marked; consistent bordered card buttons). The owner Browser rules in planning/CURRENT-RULES.md (2026-11-08 15:55) still apply. Don't remove any feature. Reorganise it instead (Flexible tier) and record each decision in planning/design/DESIGN-DECISIONS.md.
+UI reviewer (owner 2026-11-08 17:30 PT). You did NOT build this screen; review it strictly and independently. Screen: Browser page (toolbar with box buttons, bookmarks bar, Media / Bookmarks / History / Settings side boxes, locked state) after FIX-browser-boxes-review3 (3451yi1b1a).
+Targets: planning/designs/concept/BrowserV3.png (build target) plus owner Browser rules in CURRENT-RULES (Home/Media/Lock buttons, bookmarks bar, separate boxes, settings in Security, unlock card when locked, PIN pad kept). Previous review: planning/reports/UIREVIEW-FIX-FIX-browser-bar-panels-lock-previews-review.md (2 medium M1/M2, 8 low L1-L8). Builder report: planning/reports/FIX-browser-boxes-review3.md; decisions in planning/design/DESIGN-DECISIONS.md (entry "open-box state on the toolbar, one homepage button style, small lows").
+Evidence: planning/reports/fidelity/browser.png and planning/app/shots/fix-browser-{media,media-selected,bookmarks,history,settings,locked,unlocked}-*.png at 1440x900 (no suffix) and 1366x768 (-1366 suffix), Media/Settings/locked also light and hc. If a needed shot is missing, take it with `node planning/app/checks/fix-browser-boxes-shot.mjs [1366x768]` after `npm run build`. Ignore the stale `fix-browser-*-1440x900.png` files (old uncommitted run).
 
-## Platform fit
-- Reuses: shared Button (one variant per group), IconButton with pressed/aria-pressed state, Menu/Popover, tokens.
-- Registers: nothing new (browser.* commands already exist).
-- Specialised: Browser toolbar box toggles + side boxes.
-- Tests: jsdom test that the open box's toolbar button has aria-pressed=true (and the others false).
-- New shared pattern?: no. If IconButton has no pressed style, add it to src/renderer/src/ui first.
+UX check (owner philosophy 2026-11-08, planning/roadmap/ADDENDUM-UX-DESIGN-PHILOSOPHY-2026-11-08.md): beyond matching the board, also judge and report in a second table: duplicate controls; look-alike buttons with different behaviour; priority tiers; unclear labels/icons/tooltips; registry/shortcut/Ctrl K access; next step obvious; clutter vs wasted space; 1366x768 usability; keyboard/focus. Builder deviations from the board are OK only if Flexible-tier and recorded with a reason; a deviation touching the Protected tier is high severity.
 
 ## Checkpoints
-1. M1, Settings homepage actions: use one button style in the group. Recommended: field + "Save" (secondary), plus one "Presets â–¾" or "Useâ€¦" menu button holding Use current page / Use Google / Use blank page. Done when the settings shots in mirage and hc show no borderless button next to a bordered one, and all homepage actions still work (existing test or a new one).
-2. M2, toolbar box state: the Media, Bookmarks and History toolbar buttons and the â‹¯ (Settings) button show a selected/pressed state (token background + aria-pressed) while their box is open. The tooltip says "Close â€¦" when the box is open, or the shared toggle wording is used. Done when the jsdom test passes and the bookmarks/history/settings shots show the pressed button.
-3. Lows: L1, tab close Ã— at the board's small size. L2, media thumbnails fill their frame (object-fit cover, no black letterbox). L3, Media "Select all"/"Clear" use the shared ghost style that has a visible hc affordance. L4, the first Settings card gets a heading ("Homepage"). L5, "Delete all bookmarks" uses danger styling and keeps or adds a confirm step. L7, all box headers have the same height. L6/L8 are optional: record a decision either way.
-4. Evidence: re-shoot with `node planning/app/checks/fix-browser-boxes-shot.mjs` and `... 1366x768` after `npm run build`. Read BrowserV3.png and your shots yourself (media, bookmarks, history, settings mirage + settings hc, 1440 and 1366). Write the element | board | app | fixed/MISSING table in planning/reports/FIX-browser-boxes-review3.md. Recompose planning/reports/fidelity/browser.png with `npm run fidelity:compose`. Refresh only the browser-* baselines this change touches (state the cause), then run `node planning/app/restore-baselines.mjs`. Update docs/help/browser/workspace.md images if they change.
-5. Queue the re-review `planning/queue/3451yi1b1b-UIREVIEW-FIX-browser-boxes-review3.md`. Copy the structure of planning/CODEX-TASK.md at Id UIREVIEW-FIX-FIX-browser-bar-panels-lock-previews-review (Status: ready, Model: opus, Agents: claude-opus, Id: UIREVIEW-FIX-browser-boxes-review3, Depends: FIX-browser-boxes-review3; its fix file would be 3451yi1b1b1a). A new review `3451yi1b1b-UIREVIEW-...` must follow this task.
+1. Read EVERY target board PNG and EVERY app shot yourself (Read the images; do not rely on the builder's report). Also check the standing owner rules in planning/CURRENT-RULES.md that apply (menu row File Edit View Media AI Tools Window Help; "Music Video" naming; AI button; honest UI; tokens/typography; help text behind "?"/"i").
+2. Write planning/reports/UIREVIEW-FIX-browser-boxes-review3.md: verdict PASS or FAIL, then a table: element | board | app | difference | severity (high / medium / low), and the UX table. Confirm each item of the previous review (M1, M2, L1-L8) is fixed or justified. List MISSING items with their stated reason separately.
+3. If any high or medium difference: write ONE fix task `planning/queue/3451yi1b1b1a-FIX-browser-boxes-review4.md` (Status: ready, Model: opus, Agents: claude-opus, Lane: A, Owns copied from 3451yi1b1a, Depends: UIREVIEW-FIX-browser-boxes-review3) listing every difference with the board region to match, the done-when (re-shoot + Read both images + compare), and a line that a new review `3451yi1b1b1b-UIREVIEW-...` must follow it (copy this file's structure). Then set Status: done.
+4. If PASS: set Status: done. The manager writes the SIGNOFF line.
+Never change product code in this task. Commit the report (git add -f) with explicit pathspecs (unrelated files may be staged in the index).
 
-Commit rule: one commit per checkpoint group (1-2, 3, 4-5). Run typecheck and the touched tests before each commit, and the full npm test + build before the last one. Subjects end with `(Claude)`. Commit with explicit pathspecs: 19 unrelated files may still be staged in the index (see the review's Follow-ups).
-
-## Manager decisions (made by the reviewer, 2026-11-08)
-- All earlier decisions stay: board MISSING items stay MISSING; "Clear history" keeps its 4 ranges in one menu; "Show bookmarks bar" lives in Settings, the â‹¯ menu, Tools > Browser and Ctrl+Shift+B; Lock Browser is icon-only below 1400 px.
-- The homepage presets may move into a menu (Flexible tier); none of them may be removed.
-- The status-bar "Video Studio" label on the Browser page (U-c) is app chrome, outside this task: don't change it here.
+## Manager decisions already made
+- All earlier decisions stay: board MISSING items (Downloads list, Captures, Send to project, tracker/zoom strip, "Save to Library") stay MISSING; "Clear history" keeps its 4 ranges in one menu; "Show bookmarks bar" lives in Settings, the â‹¯ menu, Tools > Browser and Ctrl+Shift+B; Lock Browser is icon-only below 1400 px.
+- Homepage presets live in one "Useâ€¦" menu next to "Save" (Flexible tier, none removed).
+- The pressed look is opt-in per toolbar (`pressedLook`) so other studios' toolbars are unchanged in this release; adopting it elsewhere is a separate task.
+- The status-bar "Video Studio" label on the Browser page (U-c) is app chrome, outside this screen's tasks.
