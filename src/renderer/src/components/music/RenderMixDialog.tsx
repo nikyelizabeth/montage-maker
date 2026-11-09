@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { sectionRefs } from '../../../../shared/audioPlayback'
-import { MAX_TAIL_SECONDS, validateRenderRequest, type RenderBitDepth, type RenderRange } from '../../../../shared/audioRender'
+import { DEFAULT_MP3_KBPS, MAX_RENDER_TITLE, MAX_TAIL_SECONDS, MP3_KBPS, validateRenderRequest, type RenderBitDepth, type RenderContainer, type RenderRange } from '../../../../shared/audioRender'
 import { readMusic } from '../../../../shared/music/model'
 import { musicRenderRefusal } from '../../../../shared/music/availability'
 import { audioOnlySection } from '../../../../shared/music/instrumentScore'
@@ -18,6 +18,15 @@ export function RenderMixDialog({ onClose, onNotice }: { onClose: () => void; on
   const [range, setRange] = useState<'all' | 'loop'>('all')
   const [bits, setBits] = useState<RenderBitDepth>(24)
   const [dither, setDither] = useState(false)
+  const [container, setContainer] = useState<RenderContainer>('wav')
+  const [kbps, setKbps] = useState<number>(DEFAULT_MP3_KBPS)
+  const [title, setTitle] = useState('')
+  const pick = (v: string): void => {
+    const m = /^(wav|aiff|flac|mp3)_?(\d+)$/.exec(v)
+    if (!m) return
+    setContainer(m[1] as RenderContainer)
+    setBits(Number(m[2]) as RenderBitDepth)
+  }
   const [tail, setTail] = useState('0')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -32,7 +41,14 @@ export function RenderMixDialog({ onClose, onNotice }: { onClose: () => void; on
     if (limitation) return setError(limitation)
     const tailSeconds = Number(tail)
     const r: RenderRange = range === 'loop' ? { kind: 'loop' } : { kind: 'all', tailSeconds }
-    const request = { range: r, bitDepth: bits, dither: bits === 16 && dither ? 'tpdf' : 'none' }
+    const request = {
+      range: r,
+      bitDepth: bits,
+      dither: bits === 16 && dither && container !== 'mp3' ? 'tpdf' : 'none',
+      ...(container !== 'wav' ? { container } : {}),
+      ...(container === 'mp3' ? { kbps } : {}),
+      ...(title.trim() ? { title: title.trim() } : {})
+    }
     const v = validateRenderRequest(request)
     if (!v.ok) return setError(v.error === 'bad tail length' ? `The tail must be between 0 and ${MAX_TAIL_SECONDS} seconds.` : v.error)
     setBusy(true)
@@ -47,7 +63,7 @@ export function RenderMixDialog({ onClose, onNotice }: { onClose: () => void; on
 
   return (
     <Dialog
-      title="Mix as WAV"
+      title="Mix as audio file"
       dismissible={!busy}
       onClose={onClose}
       actions={
@@ -63,8 +79,8 @@ export function RenderMixDialog({ onClose, onNotice }: { onClose: () => void; on
     >
       <div data-testid="render-mix-dialog">
         {limitation && <p className="warn" role="alert" data-testid="render-feature-notice">{limitation}</p>}
-        <p className="muted">The mix is made by the audio engine, the same way it plays, and saved as a WAV file. It runs as a job; video exports are not affected.</p>
-        <p className="muted small">For protected projects or encrypted profiles, the WAV is saved encrypted with a .mmenc extension. No unencrypted audio copy is written.</p>
+        <p className="muted">The mix is made by the audio engine, the same way it plays, and saved as a WAV, AIFF, FLAC or MP3 file. FLAC and MP3 are encoded by the bundled FFmpeg. It runs as a job; video exports are not affected.</p>
+        <p className="muted small">For protected projects or encrypted profiles, the file is saved encrypted with a .mmenc extension. No unencrypted audio copy is written.</p>
         <div className="field">
           <label htmlFor="rm-range">What to render</label>
           <select id="rm-range" value={range} onChange={(e) => setRange(e.target.value as 'all' | 'loop')} data-testid="render-range">
@@ -82,18 +98,35 @@ export function RenderMixDialog({ onClose, onNotice }: { onClose: () => void; on
         )}
         <div className="field">
           <label htmlFor="rm-bits">Format</label>
-          <select id="rm-bits" value={bits} onChange={(e) => setBits(Number(e.target.value) as RenderBitDepth)} data-testid="render-bits">
-            <option value={16}>WAV, 16-bit</option>
-            <option value={24}>WAV, 24-bit</option>
-            <option value={32}>WAV, 32-bit float</option>
+          <select id="rm-bits" value={`${container}${bits}`} onChange={(e) => pick(e.target.value)} data-testid="render-bits">
+            <option value="wav16">WAV, 16-bit</option>
+            <option value="wav24">WAV, 24-bit</option>
+            <option value="wav32">WAV, 32-bit float</option>
+            <option value="aiff16">AIFF, 16-bit</option>
+            <option value="aiff24">AIFF, 24-bit</option>
+            <option value="flac16">FLAC, 16-bit</option>
+            <option value="flac24">FLAC, 24-bit</option>
+            <option value="mp3_24">MP3</option>
           </select>
         </div>
-        {bits === 16 && (
+        {container === 'mp3' && (
+          <div className="field">
+            <label htmlFor="rm-kbps">MP3 quality</label>
+            <select id="rm-kbps" value={kbps} onChange={(e) => setKbps(Number(e.target.value))} data-testid="render-kbps">
+              {MP3_KBPS.map((k) => <option key={k} value={k}>{k} kbps</option>)}
+            </select>
+          </div>
+        )}
+        <div className="field">
+          <label htmlFor="rm-title">Title tag (optional)</label>
+          <input id="rm-title" type="text" maxLength={MAX_RENDER_TITLE} value={title} onChange={(e) => setTitle(e.target.value)} data-testid="render-title" />
+        </div>
+        {bits === 16 && container !== 'mp3' && (
           <label className="row">
             <input type="checkbox" checked={dither} onChange={(e) => setDither(e.target.checked)} data-testid="render-dither" /> Add dither (TPDF, ±1 step) when reducing to 16-bit
           </label>
         )}
-        <p className="muted">Sample rate: {section ? `${section.sampleRate / 1000} kHz (the project’s)` : '—'}. FLAC, MP3 and stems come in a later update.</p>
+        <p className="muted">Sample rate: {section ? `${section.sampleRate / 1000} kHz (the project’s)` : '—'}. Stems come in a later update.</p>
         {error && (
           <div className="transport-error" role="alert" data-testid="render-error">
             {error}

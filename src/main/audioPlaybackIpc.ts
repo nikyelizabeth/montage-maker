@@ -22,10 +22,11 @@ import { realtimeCapture } from './realtimeBounce'
 import { planDerived, type DerivedPlan } from '../shared/music/derivedAudio'
 import path from 'node:path'
 import { MAX_REF_LENGTH, RateGate, lengthInSamples, placeSequential, validateImportRequest, validateMetronomeGraph, validateTransportRequest } from '../shared/audioPlayback'
-import { DEFAULT_RENDER_NAME, RENDER_CHANNELS, RENDER_FILE_FILTER, outputFileProblem, renderSpan, validateRenderRequest, wavSizeProblem } from '../shared/audioRender'
+import { RENDER_CHANNELS, containerLabel, containerOf, defaultRenderName, outputFileProblem, renderFileFilter, renderSpan, validateRenderRequest, wavSizeProblem } from '../shared/audioRender'
+import { encodingSink, isEncoded } from './audioEncode'
 import { testHooksOn } from '../shared/testHooks'
 import { FLAGS } from '../shared/startup'
-import { AudioRenderJobs, encryptedSink, plainSink } from './audioRender'
+import { AudioRenderJobs, encryptedSink, plainSink, type RenderSink } from './audioRender'
 import { notifyJobs, registerExternalJobs } from './jobs'
 import { freeBytes } from './work'
 import { validateTransportState, type TransportState } from '../shared/audioProtocol'
@@ -243,6 +244,7 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
     if (!domain && Object.values(refs).some((ref) => isProtectedPath(ref) || isProtectedAudioRef(ref))) return { ok: false, error: 'Protect this project before rendering protected audio; an encrypted destination is required.' }
     const rq = validateRenderRequest(requestRaw)
     if (!rq.ok) return { ok: false, error: rq.error }
+    const container = containerOf(rq.value)
     const span = renderSpan(m.section, rq.value.range)
     if (!span.ok) return { ok: false, error: span.error }
     const tooBig = wavSizeProblem(span.value.lengthSamples, RENDER_CHANNELS, rq.value.bitDepth)
@@ -253,11 +255,11 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
     if (isTestHooks() && process.env['MM_TEST_SAVE_WAV']) file = process.env['MM_TEST_SAVE_WAV']
     else {
       const win = BrowserWindow.fromWebContents((e as { sender: Electron.WebContents }).sender)
-      const res = await dialog.showSaveDialog(win!, { title: 'Mix as WAV', defaultPath: path.join(app.getPath('music'), DEFAULT_RENDER_NAME), filters: [{ name: RENDER_FILE_FILTER.name, extensions: [...RENDER_FILE_FILTER.extensions] }] })
+      const res = await dialog.showSaveDialog(win!, { title: `Mix as ${containerLabel(container)}`, defaultPath: path.join(app.getPath('music'), defaultRenderName(container)), filters: [renderFileFilter(container)] })
       file = res.canceled || !res.filePath ? null : res.filePath
     }
     if (!file) return { ok: false, cancelled: true }
-    const problem = outputFileProblem(file)
+    const problem = outputFileProblem(file, container)
     if (problem) return { ok: false, error: problem }
     const dir = path.dirname(file)
     const st = await stat(dir).catch(() => null)
@@ -281,7 +283,7 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
         attach: (tracks) => attachSamplers(tracks, renderSamplers, renderLoaded),
         release: async () => { const hs = renderLoaded.splice(0); for (const h of hs) await renderSamplers.loader.unload(h).catch(() => undefined) }
       } } : {}),
-      title: domain ? 'Encrypted mix as WAV' : 'Mix as WAV',
+      title: `${domain ? 'Encrypted mix' : 'Mix'} as ${containerLabel(container)}`,
       file: target,
       request: rq.value,
       sampleRate: section.sampleRate,
@@ -293,11 +295,16 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
         return { ok: s.ok, error: s.error, missing: s.missing, failed: s.failed }
       },
       openSink: async () => {
-        if (!domain) return plainSink(target)
-        await registerProtectedAudioOutput(domain, target)
-        const key = protectedAudioKey(domain)
-        if (!key) throw new Error('Unlock this audio protection domain to render the mix.')
-        return encryptedSink(target, key, Buffer.from(domain, 'hex'))
+        let inner: RenderSink
+        if (!domain) inner = await plainSink(target)
+        else {
+          await registerProtectedAudioOutput(domain, target)
+          const key = protectedAudioKey(domain)
+          if (!key) throw new Error('Unlock this audio protection domain to render the mix.')
+          inner = await encryptedSink(target, key, Buffer.from(domain, 'hex'))
+        }
+        // FLAC/MP3: the encoder's stdout goes into the same sink (never a temp file), so protected output stays encrypted.
+        return isEncoded(container) ? encodingSink(inner, { container, bitDepth: rq.value.bitDepth, kbps: rq.value.kbps, title: rq.value.title }) : inner
       },
       spaceProblem: async (bytes) => {
         const free = await freeBytes(dir).catch(() => null)

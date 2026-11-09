@@ -6,7 +6,7 @@
 
 1. Save the project and open **Mix as WAV…**.
 2. Choose the whole arrangement or a valid loop. For the whole arrangement, choose the tail after the last clip.
-3. Choose16-bit,24-bit or32-bit float WAV. Optional TPDF dither applies to16-bit output. The project sample rate is used.
+3. Choose the format: WAV (16-bit, 24-bit or 32-bit float), AIFF (16 or 24-bit), FLAC (16 or 24-bit) or MP3 (128 to 320 kbps). Optional TPDF dither applies to 16-bit output. An optional title tag is written to the file; no project name, date or software string is added. The project sample rate is used.
 4. Choose the file and render. Follow progress/results in Jobs; closing the dialog does not cancel an already running job.
 5. Verify the output and keep your saved editable project as well as the mix.
 
@@ -16,7 +16,7 @@ No dedicated export-mix shortcut is registered. Use the menu/current command sea
 
 ## Limits and troubleshooting
 
-Only WAV mix export is available here; FLAC,MP3,stems and complete Music Video export come later. Protected projects/encrypted profiles save encrypted audio with a `.mmenc` extension; this is not an ordinary plaintext WAV and must remain protected. No unencrypted fallback is written.
+WAV and AIFF are written by Montage Mirage from the engine's samples. FLAC and MP3 are encoded by the bundled FFmpeg while the mix is made (nothing is written to a temporary file). Because the encoder writes to a stream, FLAC files do not record their total length in the header (players still play them and decode every sample), and MP3 files have no gapless header, so the encoder's small start delay is not removed by players that ignore it. MP3 is lossy; use WAV, AIFF or FLAC for masters. Stems and complete Music Video export come later. Protected projects/encrypted profiles save encrypted audio with a `.mmenc` extension; this is not an ordinary plaintext WAV and must remain protected. No unencrypted fallback is written.
 
 If the dialog says saved insert effects or non-audio processing are unsupported (groups, returns, sends, polarity and outputs are supported), rendering is disabled so the mix cannot silently omit it. Data remains saved. Use a version that actually supports the processing; do not strip the project to make the warning disappear unless you explicitly choose an undoable creative edit. A missing/locked source must be restored/unlocked through the normal project/profile path.
 

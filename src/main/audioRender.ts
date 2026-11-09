@@ -11,7 +11,7 @@
  */
 import { open, rm, type FileHandle } from 'node:fs/promises'
 import { createHash, randomUUID } from 'node:crypto'
-import { DITHER_SEED, RENDER_CHANNELS, validateRenderRequest, wavHeader, wavSizeProblem, type RenderBitDepth, type RenderRequest } from '../shared/audioRender'
+import { DITHER_SEED, RENDER_CHANNELS, aiffHeader, containerLabel, containerOf, swapPcm, validateRenderRequest, wavHeader, wavSizeProblem, type RenderBitDepth, type RenderRequest } from '../shared/audioRender'
 import { MAX_RENDER_PULL_FRAMES } from '../shared/audioProtocol'
 import type { JobStatus, JobSummary } from '../shared/jobs'
 import { ChunkedWriter } from './chunked'
@@ -253,7 +253,8 @@ export class AudioRenderJobs {
       const total = start.result['totalFrames']
       if (typeof channels !== 'number' || !Number.isInteger(channels) || channels < 1 || channels > 8 || bitDepth !== job.p.request.bitDepth || total !== job.total) throw new Error('The audio engine answered with an unexpected render.')
       sink = await job.p.openSink()
-      await sink.write(wavHeader(channels, job.p.sampleRate, bitDepth as RenderBitDepth, total))
+      const aiff = containerOf(job.p.request) === 'aiff'
+      await sink.write(aiff ? aiffHeader(channels, job.p.sampleRate, bitDepth as 16 | 24, total, job.p.request.title) : wavHeader(channels, job.p.sampleRate, bitDepth as RenderBitDepth, total))
       const frameBytes = channels * (job.p.request.bitDepth / 8)
       let bytes = 0
       for (;;) {
@@ -265,7 +266,7 @@ export class AudioRenderJobs {
         if (typeof frames !== 'number' || typeof data !== 'string') throw new Error('The audio engine answered with an unexpected render.')
         const buf = Buffer.from(data, 'base64')
         if (buf.length !== frames * frameBytes) throw new Error('The audio engine sent a damaged piece of audio.')
-        if (buf.length > 0) await sink.write(buf)
+        if (buf.length > 0) await sink.write(aiff ? swapPcm(buf, bitDepth === 16 ? 2 : 3) : buf)
         bytes += buf.length
         job.done += frames
         this.changed()
@@ -379,7 +380,7 @@ export class AudioRenderJobs {
       running: j.status === 'running' ? 1 : 0,
       eta: secs,
       outputs: j.status === 'done' ? [j.p.file] : [],
-      stages: j.status === 'running' ? `Rendering the mix: ${pct}%` : `${j.p.request.bitDepth === 32 ? '32-bit float' : `${j.p.request.bitDepth}-bit`} WAV`,
+      stages: j.status === 'running' ? `Rendering the mix: ${pct}%` : containerOf(j.p.request) === 'mp3' ? `MP3, ${j.p.request.kbps ?? 192} kbps` : `${j.p.request.bitDepth === 32 ? '32-bit float' : `${j.p.request.bitDepth}-bit`} ${containerLabel(containerOf(j.p.request))}`,
       warnings: j.warnings,
       archivedAt: j.archivedAt
     }

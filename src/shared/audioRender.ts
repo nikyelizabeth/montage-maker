@@ -27,11 +27,32 @@ export const RENDER_CHANNELS = 2
 
 export type RenderRange = { kind: 'all'; tailSeconds: number } | { kind: 'loop' } | { kind: 'selection'; start: number; end: number }
 
+/**
+ * DAW-D17: the file format. WAV and AIFF are written by this app from the engine's samples (AIFF = big-endian PCM, 16/24 bit).
+ * FLAC and MP3 are encoded by the bundled FFmpeg from the same samples (stdin to stdout, never a plaintext temp file).
+ */
+export const RENDER_CONTAINERS = ['wav', 'aiff', 'flac', 'mp3'] as const
+export type RenderContainer = (typeof RENDER_CONTAINERS)[number]
+export const MP3_KBPS = [128, 192, 256, 320] as const
+export const DEFAULT_MP3_KBPS = 192
+export const MAX_RENDER_TITLE = 120
+
 export interface RenderRequest {
   range: RenderRange
   bitDepth: RenderBitDepth
   dither: RenderDither
+  /** Default 'wav'. */
+  container?: RenderContainer
+  /** MP3 only; default 192. */
+  kbps?: number
+  /** Optional title tag (FLAC/MP3/AIFF NAME chunk). No project name is ever added on its own. */
+  title?: string
 }
+
+/** The container of a request (older callers never set it). */
+export const containerOf = (r: Pick<RenderRequest, 'container'>): RenderContainer => r.container ?? 'wav'
+export const containerExtension = (c: RenderContainer): string => (c === 'aiff' ? 'aiff' : c)
+export const containerLabel = (c: RenderContainer): string => ({ wav: 'WAV', aiff: 'AIFF', flac: 'FLAC', mp3: 'MP3' })[c]
 
 const bad = (error: string): { ok: false; error: string } => ({ ok: false, error })
 const isPlain = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -39,7 +60,7 @@ const whole = (v: unknown, lo: number, hi: number): v is number => typeof v === 
 const MAX_POS = 2 ** 40
 
 export function validateRenderRequest(v: unknown): Checked<RenderRequest> {
-  if (!isPlain(v) || !Object.keys(v).every((k) => ['range', 'bitDepth', 'dither'].includes(k))) return bad('bad render request')
+  if (!isPlain(v) || !Object.keys(v).every((k) => ['range', 'bitDepth', 'dither', 'container', 'kbps', 'title'].includes(k))) return bad('bad render request')
   const r = v['range']
   let range: RenderRange
   if (!isPlain(r)) return bad('bad render range')
@@ -59,7 +80,19 @@ export function validateRenderRequest(v: unknown): Checked<RenderRequest> {
   const dither = v['dither'] ?? 'none'
   if (dither !== 'none' && dither !== 'tpdf') return bad('unsupported dither')
   if (dither === 'tpdf' && depth === 32) return bad('dither does not apply to 32-bit float')
-  return { ok: true, value: { range, bitDepth: depth as RenderBitDepth, dither } }
+  const container = v['container'] ?? 'wav'
+  if (!RENDER_CONTAINERS.includes(container as RenderContainer)) return bad('unsupported file format')
+  if (container === 'aiff' && depth === 32) return bad('AIFF is written as 16 or 24-bit; choose WAV for 32-bit float.')
+  if (container === 'flac' && depth === 32) return bad('FLAC is written as 16 or 24-bit; choose WAV for 32-bit float.')
+  const kbps = v['kbps']
+  if (kbps !== undefined && (container !== 'mp3' || !MP3_KBPS.includes(kbps as (typeof MP3_KBPS)[number]))) return bad('unsupported MP3 bitrate')
+  const title = v['title']
+  if (title !== undefined && (typeof title !== 'string' || title.length > MAX_RENDER_TITLE || /[\u0000-\u001f\u007f]/.test(title))) return bad('bad title')
+  const value: RenderRequest = { range, bitDepth: depth as RenderBitDepth, dither }
+  if (container !== 'wav') value.container = container as RenderContainer
+  if (kbps !== undefined) value.kbps = kbps as number
+  if (typeof title === 'string' && title.trim()) value.title = title.trim()
+  return { ok: true, value }
 }
 
 /** End of the last clip (project samples); 0 for an empty arrangement. */
@@ -157,20 +190,81 @@ export function wavHeader(channels: number, sampleRate: number, bitDepth: Render
   return out
 }
 
+/** 80-bit IEEE extended for a positive integer (AIFF sample rate). */
+function extended80(n: number): Uint8Array {
+  const out = new Uint8Array(10)
+  const e = Math.floor(Math.log2(n))
+  const dv = new DataView(out.buffer)
+  dv.setUint16(0, 16383 + e)
+  dv.setBigUint64(2, BigInt(n) << BigInt(63 - e))
+  return out
+}
+
+/**
+ * AIFF header (FORM/AIFF, COMM, optional NAME, SSND) for 16/24-bit big-endian PCM (DAW-D17). The sample data that follows must be
+ * byte-swapped with `swapPcm`. No annotation, date or software chunks are written.
+ */
+export function aiffHeader(channels: number, sampleRate: number, bitDepth: 16 | 24, frames: number, title?: string): Uint8Array {
+  const data = wavDataBytes(frames, channels, bitDepth)
+  const name = title ? Uint8Array.from(Array.from(title, (c) => (c.charCodeAt(0) >= 32 && c.charCodeAt(0) < 127 ? c.charCodeAt(0) : 63))) : null
+  const namePad = name ? name.length + (name.length % 2) : 0
+  const nameChunk = name ? 8 + namePad : 0
+  const out = new Uint8Array(12 + (8 + 18) + nameChunk + 16)
+  const dv = new DataView(out.buffer)
+  const tag = (at: number, s: string): void => {
+    for (let i = 0; i < 4; i++) out[at + i] = s.charCodeAt(i)
+  }
+  tag(0, 'FORM')
+  dv.setUint32(4, out.length - 8 + data)
+  tag(8, 'AIFF')
+  tag(12, 'COMM')
+  dv.setUint32(16, 18)
+  dv.setUint16(20, channels)
+  dv.setUint32(22, frames)
+  dv.setUint16(26, bitDepth)
+  out.set(extended80(sampleRate), 28)
+  let p = 38
+  if (name) {
+    tag(p, 'NAME')
+    dv.setUint32(p + 4, name.length)
+    out.set(name, p + 8)
+    p += nameChunk
+  }
+  tag(p, 'SSND')
+  dv.setUint32(p + 4, data + 8)
+  // offset and blockSize (both 0) follow
+  return out
+}
+
+/** Little-endian PCM to big-endian (AIFF). Frame-aligned chunks only; returns a new buffer. */
+export function swapPcm(buf: Uint8Array, bytesPerSample: 2 | 3): Uint8Array {
+  const out = new Uint8Array(buf.length)
+  for (let i = 0; i + bytesPerSample <= buf.length; i += bytesPerSample) {
+    for (let k = 0; k < bytesPerSample; k++) out[i + k] = buf[i + bytesPerSample - 1 - k]!
+  }
+  return out
+}
+
 /**
  * Output file check (the window never supplies a path in the shipped UI, the save dialog does; this is the second line of defence):
  * an absolute local or network-share path, no device/extended-length prefix, no `..` segment, no control characters, `.wav`.
  */
-export function outputFileProblem(file: unknown): string | null {
+export function outputFileProblem(file: unknown, container: RenderContainer = 'wav'): string | null {
   if (typeof file !== 'string' || file.length < 4 || file.length > 259 || /[\u0000-\u001f<>"|?*]/.test(file.replace(/^[a-zA-Z]:/, ''))) return 'That file name is not valid.'
   if (/^\\\\[?.]\\/.test(file) || /^\/\/[?.]\//.test(file)) return 'That location is not valid.'
   if (!/^[a-zA-Z]:[\\/]/.test(file) && !/^\\\\[^\\/?.][^\\/]*\\[^\\/]+\\/.test(file)) return 'Choose a full path to the file.'
   if (file.split(/[\\/]/).some((s) => s === '..')) return 'That location is not valid.'
-  if (!/\.wav$/i.test(file)) return 'The file must end in .wav.'
+  const ext = container === 'aiff' ? '(aiff?|aif)' : container
+  if (!new RegExp(`\\.${ext}$`, 'i').test(file)) return `The file must end in .${container === 'aiff' ? 'aiff' : container}.`
   const base = file.split(/[\\/]/).pop() ?? ''
-  if (base.length <= 4 || /[. ]$/.test(base.slice(0, -4))) return 'That file name is not valid.'
+  const dot = base.lastIndexOf('.')
+  if (dot <= 0 || /[. ]$/.test(base.slice(0, dot))) return 'That file name is not valid.'
   return null
 }
 
 export const RENDER_FILE_FILTER = { name: 'WAV audio', extensions: ['wav'] } as const
 export const DEFAULT_RENDER_NAME = 'Mix.wav'
+const FILTERS: Record<RenderContainer, string> = { wav: 'WAV audio', aiff: 'AIFF audio', flac: 'FLAC audio', mp3: 'MP3 audio' }
+/** Save-dialog filter and default name for a container. */
+export const renderFileFilter = (c: RenderContainer): { name: string; extensions: string[] } => ({ name: FILTERS[c], extensions: c === 'aiff' ? ['aiff', 'aif'] : [c] })
+export const defaultRenderName = (c: RenderContainer): string => `Mix.${containerExtension(c)}`
