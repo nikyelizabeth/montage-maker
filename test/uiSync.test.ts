@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readSource } from './helpers/source'
-import { applyUi, COMMANDS, emptyUi, parseUiIntent } from '../src/shared/uiSync'
+import { applyUi, COMMANDS, emptyUi, MAX_MUSIC_CLIPS, MAX_MUSIC_NOTES, parseMusicSelection, parseUiIntent } from '../src/shared/uiSync'
 
 test('a view may set only the selection, the scenes and the panel, and only well formed values', () => {
   assert.deepEqual(parseUiIntent({ kind: 'set', key: 'selection', value: { keys: ['a/b/c'], anchor: null } }), { kind: 'set', key: 'selection', value: { keys: ['a/b/c'], anchor: null } })
@@ -55,7 +55,36 @@ test('a view applies the editor’s patches; the full state is every key', () =>
   assert.equal(b.panel, 3)
   assert.deepEqual(b.scenes, ['x'])
   assert.equal(a.panel, 0, 'the old state is not changed')
-  assert.deepEqual(Object.keys(emptyUi()).sort(), ['clock', 'inspector', 'jobs', 'kind', 'loudness', 'monitor', 'panel', 'performance', 'presets', 'scan', 'scenes', 'selection', 'timelineView'])
+  assert.deepEqual(Object.keys(emptyUi()).sort(), ['clock', 'inspector', 'jobs', 'kind', 'loudness', 'monitor', 'musicSelection', 'panel', 'performance', 'presets', 'scan', 'scenes', 'selection', 'timelineView'])
+})
+
+test('DAW-CARRY-5b: musicSelection is view-writable with ids only, capped, and malformed values are refused', () => {
+  const ok = (value: unknown): unknown => (parseUiIntent({ kind: 'set', key: 'musicSelection', value }) as { value?: unknown } | null)?.value
+  assert.deepEqual(ok({ clips: ['c1', 'c2'], track: null }), { clips: ['c1', 'c2'], track: null })
+  assert.deepEqual(ok({ clips: [], track: 't1' }), { clips: [], track: 't1' })
+  assert.deepEqual(ok({ clips: [], track: null, midi: { clipId: 'm1', noteIds: ['n1', 'n2'] } }), { clips: [], track: null, midi: { clipId: 'm1', noteIds: ['n1', 'n2'] } })
+  // Unknown fields (names, paths, note data) are dropped, never forwarded.
+  assert.deepEqual(ok({ clips: ['c1'], track: null, path: 'C:\\x.wav', midi: { clipId: 'm', noteIds: [], notes: [{ pitch: 60 }] } }), { clips: ['c1'], track: null, midi: { clipId: 'm', noteIds: [] } })
+  assert.equal(parseMusicSelection(emptyUi().musicSelection)?.clips.length, 0)
+  const bads: unknown[] = [
+    null, 'x', [], {},
+    { clips: 'c1', track: null },
+    { clips: [1], track: null },
+    { clips: [''], track: null },
+    { clips: [], track: 5 },
+    { clips: [], track: '' },
+    { clips: [], track: 'x'.repeat(201) },
+    { clips: [], track: null, midi: null },
+    { clips: [], track: null, midi: { clipId: '', noteIds: [] } },
+    { clips: [], track: null, midi: { clipId: 'm', noteIds: [7] } },
+    { clips: new Array(MAX_MUSIC_CLIPS + 1).fill('c'), track: null },
+    { clips: [], track: null, midi: { clipId: 'm', noteIds: new Array(MAX_MUSIC_NOTES + 1).fill('n') } }
+  ]
+  for (const bad of bads) assert.equal(parseUiIntent({ kind: 'set', key: 'musicSelection', value: bad }), null, JSON.stringify(bad)?.slice(0, 80))
+  const editor = readSource('src/renderer/src/store/uiSync.ts')
+  assert.match(editor, /subscribeMusicSelection\(\(\) => publish\(musicPatch\(\), except\)\)/, 'the editor publishes its music selection')
+  assert.match(editor, /intent\.key === 'musicSelection'\) applyRemoteMusicSelection/, 'a view intent is applied without routing back')
+  assert.match(readSource('src/renderer/src/store/viewUi.ts'), /setMusicSelectionRouter\(\(s\) => uiSet\('musicSelection', s\)\)/)
 })
 
 test('wiring: the editor parses and runs every intent itself; a view never publishes', () => {

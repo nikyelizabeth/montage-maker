@@ -61,6 +61,7 @@ Checked on Windows with one monitor. Restoring at the next start, saved layouts,
 
 - Selecting, moving, trimming, splitting (**S**), duplicating (**Ctrl+D**) and deleting clips, mute and solo, track heights, zoom and the loop range work as in the docked arrangement. Each edit is one step of the project's single undo history: **Undo** in the window or **Edit › Undo** in the main window takes it back.
 - Clicking the ruler moves the playhead of the main window's transport; while the song plays, the window's playhead follows it.
+- The selection is shared: a clip or track selected in the window is what the main window's Inspector shows, and the other way round.
 - The window can only change the music of the project; it cannot change the video, the render settings or anything else.
 - Record arm and dropping files on the lanes stay in the main window, so the window does not offer them. Add audio in the main window (**Add audio…** or drop files on the docked arrangement).
 - Locking the app closes the window. It follows **Window › Remember pop-outs** and saved workspace layouts through the same rules as the other pop-outs.

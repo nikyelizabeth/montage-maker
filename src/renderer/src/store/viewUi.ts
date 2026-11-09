@@ -6,6 +6,7 @@ import { mirrorLoudness } from '../preview/loudness'
 import { setMonitor, setMonitorRouter } from '../preview/monitor'
 import { applyRemoteSelection, setSelectionRouter } from './selection'
 import { applyRemoteTimelineView, setTimelineViewRouter } from './timelineView'
+import { applyRemoteMusicSelection, setMusicSelectionRouter } from './musicSelection'
 
 /**
  * The editor's shared UI state in a pop-out window (D3.6). Read with `useUi()`; change only through `uiSet` and
@@ -20,7 +21,7 @@ let started = false
 
 const send = (i: UiIntent): void => window.api.ui.send(i)
 
-export function uiSet(key: 'selection' | 'scenes' | 'panel' | 'timelineView', value: unknown): void {
+export function uiSet(key: 'selection' | 'scenes' | 'panel' | 'timelineView' | 'musicSelection', value: unknown): void {
   send({ kind: 'set', key, value })
 }
 
@@ -158,6 +159,7 @@ export function startViewUi(): () => void {
     }
     if (m.patch.loudness) mirrorLoudness(state.loudness)
     if (m.patch.timelineView) applyRemoteTimelineView(state.timelineView)
+    if (m.patch.musicSelection) applyRemoteMusicSelection(state.musicSelection)
     if ('clock' in m.patch) {
       remote.update(state.clock)
       setActivePreview(state.clock ? (remote as unknown as PreviewEngine) : null)
@@ -169,9 +171,11 @@ export function startViewUi(): () => void {
   })
   setSelectionRouter((s) => uiSet('selection', { keys: [...s.keys], anchor: s.anchor }))
   setTimelineViewRouter((v) => uiSet('timelineView', v))
+  setMusicSelectionRouter((s) => uiSet('musicSelection', s))
   const off = window.api.ui.onMessage(apply)
   return () => {
     off()
+    setMusicSelectionRouter(null)
     setTimelineViewRouter(null)
     setSelectionRouter(null)
     setMonitorRouter(null)

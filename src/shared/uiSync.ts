@@ -12,6 +12,7 @@ import type { PerformanceSettings } from './perf'
 import { normalizeInspector, type InspectorPrefs } from './inspector'
 import { clockAt, isPlayRate } from './transport'
 import { defaultTimelineView, parseTimelineView, type TimelineViewState } from './timelineView'
+import type { MusicSelection } from './music/inspectorKinds'
 
 export interface UiSelection {
   keys: string[]
@@ -79,6 +80,8 @@ export interface UiState {
   inspector: InspectorPrefs
   /** What the Inspector shows (clip, panel, scene, text, overlay, audio, background, library, none); derived by the editor. */
   kind: string
+  /** DAW-CARRY-5b: the Music Studio selection (clip, track and note ids only), so a music pop-out and the editor's Inspector agree. */
+  musicSelection: MusicSelection
 }
 
 export const emptyUi = (): UiState => ({
@@ -94,14 +97,15 @@ export const emptyUi = (): UiState => ({
   performance: null,
   timelineView: defaultTimelineView(),
   inspector: normalizeInspector(undefined),
-  kind: 'none'
+  kind: 'none',
+  musicSelection: { clips: [], track: null }
 })
 
 /** Editor to views. A `state` message carries the keys that changed (a full snapshot is every key). */
 export type UiMessage = { kind: 'state'; patch: Partial<UiState> }
 
 /** Keys a view may write (the editor validates, applies and publishes the result). */
-export const UI_WRITABLE = ['selection', 'scenes', 'panel', 'timelineView'] as const
+export const UI_WRITABLE = ['selection', 'scenes', 'panel', 'timelineView', 'musicSelection'] as const
 export type UiWritable = (typeof UI_WRITABLE)[number]
 
 export type UiIntent = { kind: 'set'; key: UiWritable; value: unknown } | { kind: 'cmd'; name: string; args?: unknown }
@@ -117,6 +121,29 @@ const strings = (v: unknown, max: number): string[] | null => {
   return v as string[]
 }
 const isInt = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 && v < 1_000_000
+/** Caps of the shared music selection: ids only (no names, paths or note data). */
+export const MAX_MUSIC_CLIPS = 4096
+export const MAX_MUSIC_NOTES = 20_000
+const id = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= MAX_KEY_LEN
+
+/** A music selection from a view (untrusted) with only its well formed ids, or null. Unknown fields are dropped. */
+export function parseMusicSelection(value: unknown): MusicSelection | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+  const o = value as Record<string, unknown>
+  const clips = strings(o['clips'], MAX_MUSIC_CLIPS)
+  if (!clips || clips.some((c) => !c)) return null
+  const track = o['track']
+  if (!(track === null || id(track))) return null
+  const out: MusicSelection = { clips: [...clips], track }
+  if (o['midi'] !== undefined) {
+    const m = o['midi'] as Record<string, unknown> | null
+    if (!m || typeof m !== 'object' || !id(m['clipId'])) return null
+    const notes = strings(m['noteIds'], MAX_MUSIC_NOTES)
+    if (!notes || notes.some((n) => !n)) return null
+    out.midi = { clipId: m['clipId'], noteIds: [...notes] }
+  }
+  return out
+}
 
 /** A writable key's value if it is well formed, else null. */
 export function parseSet(key: unknown, value: unknown): { key: UiWritable; value: UiState[UiWritable] } | null {
@@ -134,6 +161,10 @@ export function parseSet(key: unknown, value: unknown): { key: UiWritable; value
   if (key === 'panel') return isInt(value) ? { key, value } : null
   if (key === 'timelineView') {
     const v = parseTimelineView(value)
+    return v ? { key, value: v } : null
+  }
+  if (key === 'musicSelection') {
+    const v = parseMusicSelection(value)
     return v ? { key, value: v } : null
   }
   return null

@@ -84,6 +84,9 @@ try {
   check('the pop-out playhead moved inside the clip', ph > 0, ph)
   await app.evOn(isArr, `const el = document.querySelector('[data-testid="music-clip"]'); const r = el.getBoundingClientRect(); const init = { bubbles: true, cancelable: true, button: 0, clientX: r.left + 6, clientY: r.top + 10 }; for (const t of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) el.dispatchEvent(t.startsWith('pointer') ? new PointerEvent(t, { ...init, isPrimary: true, pointerId: 1 }) : new MouseEvent(t, init)); await new Promise((x) => setTimeout(x, 400)); const a = document.querySelector('[data-testid="arrangement"]'); a.focus(); a.dispatchEvent(new KeyboardEvent('keydown', { key: 's', bubbles: true, cancelable: true })); return true`)
   await wait(1500)
+  // CP3: the clip selected in the pop-out is what the editor's Inspector shows (shared musicSelection).
+  const kindSel = await app.ev(`return document.querySelector('[data-testid="music-inspector"]')?.dataset.kind ?? null`)
+  check('the clip selected in the pop-out is the editor Inspector selection', kindSel === 'audioClip', kindSel)
   const p1 = await project()
   check('Split in the pop-out reaches the editor project (one music step)', clips(p1) === 2, { before: clips(p0), after: clips(p1) })
   const popClips = await app.evOn(isArr, `for (let i = 0; i < 20 && document.querySelectorAll('[data-testid="music-clip"]').length !== 2; i++) await new Promise((r) => setTimeout(r, 100)); return document.querySelectorAll('[data-testid="music-clip"]').length`)

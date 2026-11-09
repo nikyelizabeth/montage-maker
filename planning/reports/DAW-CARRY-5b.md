@@ -58,5 +58,15 @@ Shots: planning/app/shots/carry5-arrangement-popout.png, carry5-editor-arrangeme
 | linked video / chords / lyrics lanes | shown | not shown | Music Video/advanced lanes, not part of the Music Studio arrangement; out of scope |
 | transport above | in main window | not in pop-out | by design (transport stays in the main window; separate Transport pop-out exists) |
 
+## CP3 Shared music selection / Inspector
+- `shared/uiSync.ts`: `musicSelection` (clips, track, optional midi {clipId, noteIds}) in `UiState`, view-writable; `parseMusicSelection` keeps ids only (non-empty strings <= 200 chars), caps 4096 clips / 20000 notes, drops unknown fields (no names/paths/note data cross).
+- `store/musicSelection.ts`: router (view -> editor intent) + `applyRemoteMusicSelection` (no echo; equal selections are ignored) + `subscribeMusicSelection`.
+- Editor `store/uiSync.ts` publishes the selection on every change (except back to the sender) and applies a view's validated intent; `store/viewUi.ts` applies the editor's patch and routes local changes.
+- Help: piano-roll.md (replaces "Note selection is per window") and view-modes.md arrangement section.
+
+Tests: typecheck clean; uiSync/viewIntentPolicy/intents 15/15 (new: musicSelection validation, caps, dropped fields, wiring).
+Harness (after `npm run build`): `carry5-music-selection.mjs` **10/10** — pop-out starts with the editor's selection (0 notes), note selected in the piano-roll pop-out -> editor Inspector kind `midiNotes`, "1 selected", pitch 60; track selected in the editor -> pop-out "0 notes selected"; malformed intent (`clips: [42]`) changes nothing. `carry5-arrangement-popout.mjs` **20/20** (new: clip selected in the arrangement pop-out -> editor Inspector `audioClip`); regression `carry5-piano-popout.mjs` **19/19**.
+Shots: carry5-selection-editor-inspector-1366.png, carry5-selection-piano-popout.png.
+
 ### CP1 result
 `src/main/windows.ts` `VIEW_PANEL_INVOKE` + `mayInvoke(role, channel, panel)` + `WindowRegistry.setPanelResolver`; `src/main/workspaceWindows.ts` sets `panelOfSender` as the resolver. `npm run typecheck` clean; `test/windows.test.ts` 16/16 (2 new).

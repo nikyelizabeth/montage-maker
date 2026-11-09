@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-09 by claude-opus)
-Last commit: (CP2 commit follows this edit; CP1 = 85b9bba8)
-Done: CP1 (design option B + senior-engineer approve-with-changes; windows.ts VIEW_PANEL_INVOKE, workspaceWindows resolver; windows.test 16/16); CP2 (Arrangement pop-out body, command, placeholder, help; harness carry5-arrangement-popout 19/19)
-Next action: CP3 shared music selection: `musicSelection` key in shared/uiSync (ids only, capped) + store wiring so pop-out selection drives the editor Inspector and back; uiSync test + harness (select note in piano pop-out -> editor Inspector shows it).
+Last commit: (CP3 commit follows this edit; CP1 = 85b9bba8, CP2 = aec07c2e)
+Done: CP1 (design option B + senior-engineer approve-with-changes; windows.ts VIEW_PANEL_INVOKE, workspaceWindows resolver; windows.test 16/16); CP2 (Arrangement pop-out body, command, placeholder, help; harness carry5-arrangement-popout 19/19); CP3 (uiSync musicSelection; uiSync tests; carry5-music-selection 10/10, arrangement 20/20, piano 19/19)
+Next action: CP4 presets/restore: Music Studio + Music Video built-in presets may include music pop-outs (shared/workspacePreset); custom layout with mixer + piano detached -> dock all -> apply -> both reopen at bounds; Remember pop-outs restores at next start (not decoy/locked); workspacePreset test + harness restart check.
 Failing: none (pre-existing full-suite failure qaUi RenderMixDialog raw controls)
 Files in progress (uncommitted): none of mine (pre-existing dirty planning/* shots and queue deletions left untouched)
 

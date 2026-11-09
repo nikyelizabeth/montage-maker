@@ -8,6 +8,8 @@ import type { TimelineViewState } from '../../../shared/timelineView'
 import { getSelection, setSelection, subscribeSelection } from './selection'
 import { applyRemoteTimelineView, bindTimelineProject, getTimelineView, subscribeTimelineView } from './timelineView'
 import * as store from './project'
+import { applyRemoteMusicSelection, musicSelection, subscribeMusicSelection } from './musicSelection'
+import type { MusicSelection } from '../../../shared/music/inspectorKinds'
 
 /**
  * Editor side of the shared UI state (D3.6, `shared/uiSync.ts`). It follows the selection store and the active
@@ -58,6 +60,14 @@ export function startUiSync(o: UiSyncOptions): UiSync {
   state.timelineView = getTimelineView()
   const offTimelineView = subscribeTimelineView(() => publish({ timelineView: getTimelineView() }, except))
   const offProjectPath = store.subscribe(() => bindTimelineProject(store.getState().filePath))
+
+  // DAW-CARRY-5b: the Music Studio selection (ids only), so a music pop-out and the editor's Inspector show the same thing.
+  const musicPatch = (): Partial<UiState> => {
+    const m = musicSelection()
+    return { musicSelection: { clips: [...m.clips], track: m.track, ...(m.midi ? { midi: { clipId: m.midi.clipId, noteIds: [...m.midi.noteIds] } } : {}) } }
+  }
+  state.musicSelection = musicPatch().musicSelection!
+  const offMusicSelection = subscribeMusicSelection(() => publish(musicPatch(), except))
 
   // The listening volume and the loudness measurements are the editor's too (it plays the sound).
   state.monitor = getMonitor()
@@ -205,6 +215,7 @@ export function startUiSync(o: UiSyncOptions): UiSync {
       } else if (intent.key === 'scenes') o.setScenes(intent.value as string[])
       else if (intent.key === 'panel') o.setPanel(intent.value as number)
       else if (intent.key === 'timelineView') applyRemoteTimelineView(intent.value as TimelineViewState)
+      else if (intent.key === 'musicSelection') applyRemoteMusicSelection(intent.value as MusicSelection)
     } finally {
       except = undefined
     }
@@ -229,6 +240,7 @@ export function startUiSync(o: UiSyncOptions): UiSync {
     stop: () => {
       offSelection()
       offTimelineView()
+      offMusicSelection()
       offProjectPath()
       offMonitor()
       offLoudness()
