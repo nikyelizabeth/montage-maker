@@ -53,7 +53,7 @@ function TransportMeter(): React.JSX.Element {
     <span className="transport-meter" data-testid="transport-meter" data-peak-db={Number.isFinite(db) ? db.toFixed(1) : '-inf'} data-lit={lit}>
       <span className="transport-bars" role="meter" aria-label="Master output level" aria-valuemin={METER_FLOOR_DB} aria-valuemax={0} aria-valuenow={Number.isFinite(db) ? Math.max(METER_FLOOR_DB, Math.min(0, Math.round(db))) : METER_FLOOR_DB} aria-valuetext={Number.isFinite(db) ? `${db.toFixed(1)} dB` : 'silent'} title="Master output level">
         {Array.from({ length: METER_BARS }, (_, i) => (
-          <i key={i} className={`transport-bar z-${meterBarZone(i)}${i < lit ? ' on' : ''}`} style={{ height: `${50 + Math.round((50 * i) / (METER_BARS - 1))}%` }} />
+          <i key={i} className={`transport-meter-bar z-${meterBarZone(i)}${i < lit ? ' on' : ''}`} style={{ height: `${50 + Math.round((50 * i) / (METER_BARS - 1))}%` }} />
         ))}
       </span>
       <span className="counter-value transport-meter-db" title="Peak hold">{holdText}</span>

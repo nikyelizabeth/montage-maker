@@ -111,7 +111,7 @@ try {
         const name = strips[0]?.querySelector('.mx-name')?.getBoundingClientRect(), top = strips[0]?.querySelector('[data-testid="mixer-top"]')?.getBoundingClientRect()
         // Visible end of the row = the strips scroll container (8 strips overflow the dock and scroll; Master stays in view after them).
         const last = q('.mx-strips')[0]?.getBoundingClientRect(), m = q('[data-testid="mixer-master"]')[0]?.getBoundingClientRect()
-        const bars = [...document.querySelectorAll('.transport-bar')]
+        const bars = [...document.querySelectorAll('.transport-meter-bar')]
         return { strips: strips.length, radius: card?.borderRadius, topH: top?.height, nameBelowTop: name && top ? name.top >= top.bottom - 1 : false,
           knobs: q('.mx-knob').length, mutes: q('[data-testid="mixer-mute"]').length, outs: q('[data-testid="mixer-out-label"]').length,
           masterGap: Math.round((m?.left ?? 0) - (last?.right ?? 0)), masterSameRow: m && last ? Math.abs(m.top - last.top) < 2 : false,

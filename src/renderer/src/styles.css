@@ -634,11 +634,12 @@ h3:first-child {
 .transport-meterline { height: 32px; }
 .transport-meterline .transport-meter { height: 32px; gap: 10px; padding: 0 4px; }
 .transport-bars { display: inline-flex; align-items: flex-end; gap: var(--space-2); height: 28px; }
-.transport-bar { display: block; width: 8px; border-radius: 2px; background: var(--bar); opacity: 0.22; }
-.transport-bar.on { opacity: 1; }
-.transport-bar.z-low { --bar: var(--track-3); }
-.transport-bar.z-mid { --bar: var(--warn); }
-.transport-bar.z-high { --bar: var(--mirage-violet); }
+/* Meter segments are .transport-meter-bar: .transport-bar is the Video transport button group (TransportBar.tsx), sharing the name dimmed it to 0.22. */
+.transport-meter-bar { display: block; width: 8px; border-radius: 2px; background: var(--bar); opacity: 0.22; }
+.transport-meter-bar.on { opacity: 1; }
+.transport-meter-bar.z-low { --bar: var(--track-3); }
+.transport-meter-bar.z-mid { --bar: var(--warn); }
+.transport-meter-bar.z-high { --bar: var(--mirage-violet); }
 .transport-meterline .transport-meter-db { font-family: var(--font-family-counter); font-variant-numeric: tabular-nums; color: var(--muted); }
 .transport-ruler { position: relative; height: 22px; border: 1px solid var(--border); border-radius: 4px; cursor: pointer; overflow: hidden; }
 /* The playhead scrub track shares the meter row (never its own empty bordered bar): a thin centre line, loop range and playhead. */
