@@ -51,3 +51,24 @@ Shots of the Media and File menus open at mirage 1440x900 were not taken. The ha
 
 ## Follow-ups
 - `planning/queue/3495zcb-UX-menu-row-shots-and-baselines.md`: menu shots, baseline split and refresh (see its checkpoints). The file prefix `3495zc` is my guess for this task's queue name; the runner log did not show it.
+
+## Session 2: UX-menu-row-shots-and-baselines (Claude, 2026-11-08)
+Agent: claude
+Result: done (scope set by the manager note in CODEX-TASK.md: menu shots and tests only; baseline refresh left to 3451yz)
+
+### Checkpoint 1: menu shots (done)
+- New check `planning/app/checks/ux-menu-row-shots.mjs`, run with `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-menu-row-shots.mjs` (mirage, 1440x900). It ran from this session; the earlier "blocked" note did not apply.
+- `planning/app/shots/menu-media-mirage-1440x900.png`: Media open. Import files…, Import folder…, Library, then a separator, then Open Media Player and Play a file…. The Player group is after the separator. A hover tooltip from the mouse position sits over the top of the menu; the check did not move the mouse away.
+- `planning/app/shots/menu-file-mirage-1440x900.png`: File open. Top-level rows are New project, New▸, Open…, Open recent▸, Save, Save as…, Rename…, Project cover…, Restore from backup…, Export…, Import▸, Export▸. No Browser row at top level. The New▸ submenu was not opened, so its contents are not checked by the shot.
+- Check output (menu lists, verbatim from the run): Media = File, Edit, View, Media, AI, Tools, Window, Help, Import files…, Import folder…, Library, Open Media Player, Play a file…; File = File, Edit, View, Media, AI, Tools, Window, Help, Home, New projectCtrl+N, New▸, Open…Ctrl+O, Open recent▸, SaveCtrl+S, Save as…Ctrl+Shift+S, Rename…F2, Project cover…, Restore from backup…, Export…, Import▸, Export▸. `notes: []`, no error.
+
+### Checkpoint 2: baseline split (not run this session)
+- Per the manager note, the baseline refresh is left to 3451yz. No qa:ui run was made this session, so the 39 failing rows listed above are not re-classified here. No file under `test/ui/baselines` was changed.
+
+### Checkpoint 3: tests and commit
+- `npm run typecheck`: clean (`tsc --noEmit`, no output).
+- `npm test`: `ℹ tests 2960`, `ℹ pass 2959`, `ℹ fail 0`, `ℹ cancelled 0`, `ℹ skipped 1` (the same single skip as before).
+- Committed: this report section, the two menu shots, the check script, and one line in `planning/CODEX-LOG.md`. `planning/CODEX-TASK.md` already had uncommitted edits before this session (the manager's note and the status line), so it was not committed.
+
+### Not done
+- `planning/CODEX-REPORT.md` was not written: it holds the REVIEW-1.6.8 report from another task, and this task's Owns line does not include it.
