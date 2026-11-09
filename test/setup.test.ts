@@ -14,11 +14,18 @@ import {
   libraryPlan,
   normalizeSetup,
   setupChanges,
+  MAKE_CHOICES,
   setupOverview,
   startupPrompt,
   type FolderCheck,
   type SetupLibraryState
 } from '../src/shared/setup'
+
+test('the setup tile for the combined studio is labelled Music Video and keeps the combined id', () => {
+  const tile = MAKE_CHOICES.find((c) => c.id === 'combined')
+  assert.equal(tile?.label, 'Music Video')
+  assert.deepEqual(MAKE_CHOICES.map((c) => c.id), ['video', 'music', 'combined'])
+})
 
 const settings = (): AppSettings => ({
   outputDir: 'D:\\Videos\\Montage Maker',
