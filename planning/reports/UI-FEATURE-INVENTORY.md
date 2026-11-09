@@ -6,8 +6,8 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Counts
 
-- commands: 193
-- menuEntries: 158
+- commands: 194
+- menuEntries: 159
 - withShortcut: 90
 - localShortcuts: 81
 - commandSearchOnly: 36
@@ -203,6 +203,7 @@ New features must be added to the registry (so they appear here, in menus and in
 | Restore default workspace | window.restoreDefault | Window > Restore default workspace |  | global | unlocked | shared | R | Menu: Window > Restore default workspace |
 | Music mixer in its own window | window.popOutMusicMixer | Window > Music mixer in its own window |  | global | unlocked, music-studio | shared | A | Menu: Window > Music mixer in its own window |
 | Piano roll in its own window | window.popOutPianoRoll | Window > Piano roll in its own window |  | global | unlocked, music-studio | shared | A | Menu: Window > Piano roll in its own window |
+| Arrangement in its own window | window.popOutArrangement | Window > Arrangement in its own window |  | global | unlocked, music-studio | shared | A | Menu: Window > Arrangement in its own window |
 | Remember pop-outs | window.rememberPopouts | Window > Remember pop-outs |  | global | unlocked | shared | R | Menu: Window > Remember pop-outs |
 
 ### Media
@@ -271,7 +272,7 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Reach summary
 
-- Every command is reachable by Ctrl K (Command Search). 36 of 193 have no menu entry:
+- Every command is reachable by Ctrl K (Command Search). 36 of 194 have no menu entry:
   - music.deviceSetup (Audio device setup…)
   - music.addAudio (Add audio…)
   - music.playStop (Play / stop music)

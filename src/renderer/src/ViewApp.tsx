@@ -8,7 +8,9 @@ import { BrowserView } from './components/BrowserView'
 import { readMusic, type MusicSection } from '../../shared/music/model'
 import { Mixer } from './components/music/Mixer'
 import { PianoRoll } from './components/music/PianoRoll'
-import { TransportBar } from './components/music/TransportBar'
+import { TransportBar, useTransportState } from './components/music/TransportBar'
+import { Arrangement } from './components/music/Arrangement'
+import { setMusicPlayhead } from './store/musicTransport'
 import { TimelineView } from './components/TimelineView'
 import { JobsBody, MixerBody, SectionsBody, sectionTitle } from './components/ViewPanels'
 import { startViewMode, useShared, viewRedo, viewUndo } from './store/viewReplica'
@@ -74,7 +76,8 @@ function Body({ panel, section }: { panel: PanelId; section?: string }): React.J
       return <MusicBody render={(section) => <Mixer section={section} />} />
     case 'pianoRoll':
       return <MusicBody render={(section) => <PianoRoll section={section} />} />
-    // arrangement is registered but not view-ready yet
+    case 'arrangement':
+      return <MusicBody render={(section) => <ArrangementBody section={section} />} />
     default:
       return null
   }
@@ -91,6 +94,18 @@ function MusicBody({ render }: { render: (section: MusicSection) => React.JSX.El
   if (!shared) return null
   if (read.status !== 'ok') return <p className="view-note" data-testid="view-music-unavailable">This project has no music section that can be edited here. Open Music Studio in the main window.</p>
   return render(read.section)
+}
+
+/**
+ * DAW-CARRY-5b: the Arrangement in its own window. Its playhead follows the editor's transport (`transportState` reaches views;
+ * the editor's transport bar is what normally feeds the shared playhead store); clicks locate through `audio:transport`.
+ */
+function ArrangementBody({ section }: { section: MusicSection }): React.JSX.Element {
+  const st = useTransportState()
+  useEffect(() => {
+    if (st?.playing) setMusicPlayhead(Math.max(0, st.samplePosition - st.outputLatencySamples))
+  }, [st])
+  return <Arrangement section={section} />
 }
 
 function ViewApp({ panel, section }: { panel: string; section?: string }): React.JSX.Element {
@@ -112,7 +127,7 @@ function ViewApp({ panel, section }: { panel: string; section?: string }): React
   // generic (main keeps it free of file names). Undo/Redo (U3) in every pop-out that edits the project: the editor runs them on its
   // one history (music panels may send undo/redo, shared/viewIntentPolicy). Dock back always sits at the right edge.
   const projectName = shared ? (shared.name ?? (shared.filePath ? shared.filePath.split(/[\\/]/).pop()!.replace(/\.[^.]+$/, '') : 'Untitled')) : null
-  const edits = panel === 'timeline' || panel === 'musicMixer' || panel === 'pianoRoll'
+  const edits = panel === 'timeline' || panel === 'musicMixer' || panel === 'pianoRoll' || panel === 'arrangement'
   return (
     <div className="view-window" data-panel={panel}>
       <header className="region-head view-head">

@@ -216,4 +216,4 @@ function overlapFallback(req: PlaceRequest, minW: number, minH: number): PlaceRe
 }
 
 /** Panels in the order Arrange places them (big first, so the smaller ones fit around). */
-export const ARRANGE_ORDER: readonly PanelId[] = ['preview', 'timeline', 'library', 'properties', 'browser', 'mixer', 'jobs', 'transport', 'pianoRoll', 'musicMixer']
+export const ARRANGE_ORDER: readonly PanelId[] = ['preview', 'timeline', 'library', 'properties', 'browser', 'mixer', 'jobs', 'arrangement', 'transport', 'pianoRoll', 'musicMixer']

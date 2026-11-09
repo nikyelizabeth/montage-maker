@@ -128,6 +128,8 @@ function ArmButton({ name, locked, arm, ordinal }: { name: string; locked: boole
 
 export function Arrangement({ section }: { section: MusicSection }): React.JSX.Element {
   const rec = useRecStrips()
+  // DAW-CARRY-5b: in its own window record arm and file drops (editor-only audio IPC) are not offered; edits go as music intents.
+  const inView = projectStore.isViewWindow()
   const sr = section.sampleRate
   const filePath = projectStore.useProjectState().filePath
   const heights = useTrackHeights(filePath)
@@ -596,13 +598,15 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
           if (linked) patchCombinedAxis({ scrollX: e.currentTarget.scrollLeft })
         }}
         onDragOver={(e) => {
+          // DAW-CARRY-5b: importing files is editor-only (pathForFile + audio:playback:import); the pop-out is no drop target.
+          if (inView) return
           if (e.dataTransfer.types.includes('Files') || e.dataTransfer.types.includes('application/x-mm-assets')) {
             e.preventDefault()
             setOver(true)
           }
         }}
         onDragLeave={() => setOver(false)}
-        onDrop={onDrop}
+        onDrop={inView ? undefined : onDrop}
       >
         <div className="arr-plane" style={{ width: HEADER_W + width }}>
           {inSlot ? null : rulerRows}
@@ -628,7 +632,7 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
                   <button type="button" data-testid="arr-solo" aria-pressed={t.solo} aria-label={`Solo ${t.name}`} title="Solo" onClick={() => musicCommand({ op: 'setTrack', id: t.id, solo: !t.solo })}>
                     S
                   </button>
-                  {arrangementArm(rec, section, ti) ? <ArmButton name={t.name} locked={t.locked === true} arm={arrangementArm(rec, section, ti)!} ordinal={section.tracks.slice(0, ti).filter((x) => x.type === 'audio').length} /> : null}</>}
+                  {!inView && arrangementArm(rec, section, ti) ? <ArmButton name={t.name} locked={t.locked === true} arm={arrangementArm(rec, section, ti)!} ordinal={section.tracks.slice(0, ti).filter((x) => x.type === 'audio').length} /> : null}</>}
                   <span className="arr-track-db" data-testid="arr-track-db" title={`${t.name} fader`}>{t.gainDb > 0 ? '+' : ''}{t.gainDb.toFixed(1)} dB</span>
                   <button type="button" data-testid="arr-track-height" aria-label={`Height of ${t.name}: ${laneHs[ti]} pixels. Click for the next size`} title="Track height (compact / normal / expanded)" onClick={() => editHeights(setTrackPreset(heights, t.id, nextPreset(laneHs[ti])))}>
                     ↕

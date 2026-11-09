@@ -17,11 +17,17 @@ import { Select, TextField } from '../../ui/Fields'
  */
 type Peaks = { blockFrames: number; data: Int16Array }
 const peakCache = new Map<string, Promise<Peaks | null>>()
+/** DAW-CARRY-5b: sources kept in memory (editor and Arrangement pop-out); the least recently used one is dropped beyond it. */
+const PEAK_CACHE_MAX = 96
 
 function peaksOf(ref: string, mediaId: string, channels: number, sampleRate: number): Promise<Peaks | null> {
   const key = `${sampleRate}|${mediaId}|${ref}`
   let p = peakCache.get(key)
-  if (!p) {
+  if (p) {
+    peakCache.delete(key)
+    peakCache.set(key, p)
+  } else {
+    if (peakCache.size >= PEAK_CACHE_MAX) peakCache.delete(peakCache.keys().next().value!)
     p = (window.api.audio.playback.peaks(ref, mediaId, Math.min(8, Math.max(1, channels)), sampleRate) as Promise<{ ok?: boolean; blockFrames?: number; data?: unknown } | undefined>).then(
       (r) => (r && r.ok !== false && typeof r.blockFrames === 'number' && r.data ? { blockFrames: r.blockFrames, data: r.data instanceof Int16Array ? r.data : new Int16Array(r.data as ArrayLike<number>) } : null),
       () => null

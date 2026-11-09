@@ -33,5 +33,30 @@ Verdict: **approve-with-changes**. Option B fits the protected-media contract (h
 - Rec 5 (memory): the pop-out uses the same ArrangementLanes peaks cache as the editor (checked in CP2).
 - Rec 6 (docs/SECURITY.md, docs/PHASE-D-INTEGRATION.md exception note): **deferred** — those files are outside this task's `Owns`; listed under Follow-ups.
 
+## CP2 Arrangement body
+- `shared/workspace.ts`: `arrangement` in `VIEW_READY` and `ENABLED_FUTURE_KINDS`; `windowPlacement` ARRANGE_ORDER includes it.
+- `ViewApp.tsx`: `ArrangementBody` (MusicBody + `Arrangement`); its playhead follows the editor transport (`useTransportState` -> `setMusicPlayhead` while playing); ruler clicks locate via `audio:transport` (view-allowed). Header gets Undo/Redo like the other music pop-outs.
+- `Arrangement.tsx`: in a view, record arm is not rendered and the lanes are no drop target (`onDragOver` returns early, `onDrop` unset).
+- `ArrangementLanes.tsx`: peaks cache capped at 96 sources, LRU (review rec 5; applies to editor and pop-out).
+- `MusicWorkspace.tsx`: while detached, the arrangement slot is a slim `Detached` row ("The arrangement is shown in a separate window" + Dock back); split handle hidden. Music Video's combined lanes are unchanged (pop-outs are per studio).
+- Command `window.popOutArrangement` (commands.ts, menuModel Window menu, App.tsx handler, menuItems APP_COMMAND_IDS), command map row, `npm run ui:inventory` regenerated (inventory complete), `npm run docs:map` regenerated.
+- Help: docs/help/music/view-modes.md "The arrangement in its own window" + images/arrangement-own-window.png (real harness shot).
+- Codex decision (scope): `App.tsx`, `store/menuItems.ts`, `docs/MAP.md`, `test/fixtures/ui-feature-inventory.json`, `planning/reports/UI-FEATURE-INVENTORY.md` are outside the Owns line but required by the checkpoint's own "command (Window menu, inventory, command map)"; edits are the one-line registrations the piano-roll pop-out also made.
+
+Tests: `npm run typecheck` clean; focused (viewIntentPolicy, intents, uiSync, windows, detachedParity, workspace, workspacePreset, musicAvailability, uiReachability) 65/65.
+Harness `planning/app/checks/carry5-arrangement-popout.mjs` (hw.ps1 check, after `npm run build`): **19/19 passed** — menu opens it; docked placeholder with Dock back; real arrangement with the clip and waveform; no record arm; no path in title/header; lanes fill the window (bottom band 0, lanes 315 of 420 px); `audio:playback:peaks` ok from the arrangement window (288000 frames); file dragover not accepted; ruler ArrowRight moved the playhead to 48000; Split (S) in the pop-out -> editor 2 clips, pop-out shows 2; non-music intent refused ("invalid"), resolution unchanged; peaks refused from the Music mixer pop-out ("This window is not allowed to do that."); editor Undo -> 1 clip, pop-out follows; Dock back closes the window and the docked arrangement returns.
+Shots: planning/app/shots/carry5-arrangement-popout.png, carry5-editor-arrangement-detached-1366.png. First run showed the lanes not filling the window (168/420 px, empty band): fixed (`max-height: none` on the pop-out's `.arr-scroll`), re-shot and re-read.
+
+### Board comparison (MainV3.png arrangement region vs carry5-arrangement-popout.png)
+| element | board | app (pop-out) | status |
+|---|---|---|---|
+| track header R / M / S / FX | R M S FX + meter | M S + dB + height | R hidden by design (editor-only rec IPC); FX/meter are docked-arrangement gaps tracked by the music fidelity tasks, not pop-out specific |
+| toolbar | "Tracks Height S M L Focus" | TRACKS Height S M L More | same component as docked; matches |
+| overview + section ruler | overview strip + section blocks | overview strip + bar ruler | same as docked (sections drawn when the song has them) |
+| waveform clips | coloured waveform clips | waveform clip, split pieces | matches |
+| playhead | pink line | pink line + head | matches |
+| linked video / chords / lyrics lanes | shown | not shown | Music Video/advanced lanes, not part of the Music Studio arrangement; out of scope |
+| transport above | in main window | not in pop-out | by design (transport stays in the main window; separate Transport pop-out exists) |
+
 ### CP1 result
 `src/main/windows.ts` `VIEW_PANEL_INVOKE` + `mayInvoke(role, channel, panel)` + `WindowRegistry.setPanelResolver`; `src/main/workspaceWindows.ts` sets `panelOfSender` as the resolver. `npm run typecheck` clean; `test/windows.test.ts` 16/16 (2 new).

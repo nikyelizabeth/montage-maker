@@ -1,8 +1,8 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 193,
-    "menuEntries": 158,
+    "commands": 194,
+    "menuEntries": 159,
     "withShortcut": 90,
     "localShortcuts": 81,
     "commandSearchOnly": 36,
@@ -4813,6 +4813,52 @@
       ],
       "offeredOutsideOwner": [],
       "primaryLocation": "Menu: Window > Piano roll in its own window",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "window.popOutArrangement",
+      "label": "Arrangement in its own window",
+      "category": "Window",
+      "menus": [
+        "Window > Arrangement in its own window"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "music-studio"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "workspace.popOut(arrangement)",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "music": "advanced",
+        "combined": "advanced",
+        "home": "advanced",
+        "library": "advanced",
+        "browser": "advanced",
+        "player": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Menu: Window > Arrangement in its own window",
       "secondaryAccess": [
         "Ctrl K"
       ],

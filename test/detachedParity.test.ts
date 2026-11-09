@@ -13,7 +13,9 @@ test('DAW window kinds are registered; only those with a real window body are en
   for (const k of ['arrangement', 'pianoRoll', 'drumEditor', 'audioEditor', 'musicMixer', 'pluginBrowser', 'pluginEditor', 'instruments', 'recording', 'automation', 'meters', 'musicPreview']) assert.ok(isFutureKind(k), k)
   assert.equal(FUTURE_KINDS.length, 12)
   // DAW-CARRY-5: the music mixer and the piano roll have pop-out bodies (ViewApp MusicBody); the rest stay disabled.
-  assert.deepEqual([...ENABLED_FUTURE_KINDS], ['musicMixer', 'pianoRoll'])
+  // DAW-CARRY-5b: the arrangement too.
+  assert.deepEqual([...ENABLED_FUTURE_KINDS], ['musicMixer', 'pianoRoll', 'arrangement'])
+  assert.equal(isOpenableKind('arrangement'), true)
   assert.equal(isOpenableKind('pianoRoll'), true)
   assert.equal(isOpenableKind('drumEditor'), false)
   assert.equal(isOpenableKind('pluginEditor'), false)

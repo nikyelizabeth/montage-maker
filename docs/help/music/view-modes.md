@@ -53,6 +53,20 @@ Not in this version: VCAs, gain-reduction / width / phase meters, snapshots A/B,
 
 Checked on Windows with one monitor. Restoring at the next start, saved layouts, several monitors, display changes and other platforms use the shared pop-out rules but were not checked separately for this window.
 
+## The arrangement in its own window
+
+![The arrangement in its own window](images/arrangement-own-window.png)
+
+**Window › Arrangement in its own window** moves the arrangement (tracks, clips with their waveforms, ruler and overview) into a separate window, for example on a second monitor. The title bar reads "Arrangement — *project name*" (with **• Unsaved** while there are unsaved changes) and has **Undo**, **Redo** and **Dock back**. The lanes take the window's height. While the arrangement is out, its place in Music Studio shows "The arrangement is shown in a separate window" with **Dock back**, and the panels below get the height.
+
+- Selecting, moving, trimming, splitting (**S**), duplicating (**Ctrl+D**) and deleting clips, mute and solo, track heights, zoom and the loop range work as in the docked arrangement. Each edit is one step of the project's single undo history: **Undo** in the window or **Edit › Undo** in the main window takes it back.
+- Clicking the ruler moves the playhead of the main window's transport; while the song plays, the window's playhead follows it.
+- The window can only change the music of the project; it cannot change the video, the render settings or anything else.
+- Record arm and dropping files on the lanes stay in the main window, so the window does not offer them. Add audio in the main window (**Add audio…** or drop files on the docked arrangement).
+- Locking the app closes the window. It follows **Window › Remember pop-outs** and saved workspace layouts through the same rules as the other pop-outs.
+
+Checked on Windows with one monitor.
+
 ## Window sizes and themes
 
 The three views fit 1366 x 768 and 2560 x 1440, 150% interface scale, the Light theme and High contrast. When the window is short, the workspace scrolls vertically; the view switch stays reachable.

@@ -134,7 +134,10 @@ export function MusicWorkspace({ music, view }: { music: unknown; view: Workspac
   const mode = useMusicViewMode()
   const panels = panelsFor(mode)
   // DAW-CARRY-5: while the mixer is in its own window, its docked place says so and offers Dock back (one mixer at a time).
-  const mixerAway = useDetached().includes('musicMixer')
+  const away = useDetached()
+  const mixerAway = away.includes('musicMixer')
+  // DAW-CARRY-5b: the same for the arrangement (its split handle goes with it; the lower panel and the mixer get the height).
+  const arrAway = away.includes('arrangement')
   useEffect(() => {
     try {
       localStorage.setItem(ARR_KEY, String(arrH))
@@ -171,12 +174,17 @@ export function MusicWorkspace({ music, view }: { music: unknown; view: Workspac
       {section && (
         <div className="music-body" data-mode={mode} data-testid="music-body">
           <div className="music-main">
-      {section && panels.arrangement && (
+      {section && panels.arrangement && arrAway && (
+        <div className="split-arr detached" data-testid="music-panel-arrangement" data-detached="true">
+          <Detached id="arrangement" what="The arrangement" />
+        </div>
+      )}
+      {section && panels.arrangement && !arrAway && (
         <div className="split-arr" style={{ ['--arr-h' as string]: `${arrH}px` }} data-testid="music-panel-arrangement">
           <Arrangement section={section} />
         </div>
       )}
-      {section && panels.arrangement && (
+      {section && panels.arrangement && !arrAway && (
         <div
           className="split-handle"
           role="separator"

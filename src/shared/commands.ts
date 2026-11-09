@@ -165,6 +165,7 @@ export const COMMANDS: readonly CommandDef[] = [
   def('window.restoreDefault', 'Restore default workspace', 'Window', 'App.applyPreset(builtin-editing)+workspace.reset', 'Back to the Editing layout with every window docked', { needs: ['unlocked'] }),
   def('window.popOutMusicMixer', 'Music mixer in its own window', 'Window', 'workspace.popOut(musicMixer)', 'Show the Music Studio mixer in a window of its own (for a second monitor); edits there are part of the same undo history', { needs: ['unlocked', 'music-studio'] }),
   def('window.popOutPianoRoll', 'Piano roll in its own window', 'Window', 'workspace.popOut(pianoRoll)', 'Show the Music Studio piano roll in a window of its own (for a second monitor); note edits there are part of the same undo history', { needs: ['unlocked', 'music-studio'] }),
+  def('window.popOutArrangement', 'Arrangement in its own window', 'Window', 'workspace.popOut(arrangement)', 'Show the Music Studio arrangement in a window of its own (for a second monitor); clip edits there are part of the same undo history', { needs: ['unlocked', 'music-studio'] }),
   def('window.rememberPopouts', 'Remember pop-outs', 'Window', 'App.setUi(rememberPopouts)', 'Bring pop-out windows back at the next start', { needs: ['unlocked'] }),
   // Tools (App.tsx settingsItems)
   def('perf.open', 'Performance…', 'Tools', 'App.setShowPerf', 'Hardware, encoders and how much of the computer jobs may use', { needs: ['unlocked'] }),
