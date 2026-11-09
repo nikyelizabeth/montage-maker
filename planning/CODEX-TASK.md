@@ -1,13 +1,13 @@
 ﻿## STATE (updated 2026-11-09 by claude-opus)
-Last commit: (this commit) CP1 fix: music meter class collision dimmed Video transport
-Done: CP1 cause + fix (rows refresh pending qa:ui run)
-Next action: CP2 find the commit that focuses "Open file(s)..." in the player dock; then qa:ui pr run, refresh the decided rows.
-Failing: none
+Last commit: (this commit) CP2-CP4 baselines (24 rows) + report; CP1 = 3f58dda3
+Done: CP1, CP2, CP3, CP4 (qa:ui pr 725 pass / 0 fail / 5 untested)
+Next action: none, task done.
+Failing: test/polySynthNative.test.ts "native test binary is stale" (pre-existing mtime guard, unrelated, see report)
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
 Model: opus
 Agents: claude-opus
 Id: FIX-qa-ui-unattributed-baseline-rows
