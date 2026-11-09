@@ -91,6 +91,16 @@ try {
       log(d.masterSameRow && d.masterInView && d.masterGap >= 0 && d.masterGap <= 12, 'docked Master card at the end of the row', d)
       log(!d.dbWrapped, 'docked dB readouts on one line', d)
       log(d.meterBars === 12 && d.meterH >= 24 && d.meterH <= 32, 'transport meter strip: 12 bars ~28 px', d)
+      // FIX review H1/H3/U1: insert notice is the shared Notice (icon + dismiss, padded), the scrub track shares the meter row, one output meter.
+      const n = await app.ev(`
+        const el = document.querySelector('[data-testid="music-feature-notice"]'), r = el?.getBoundingClientRect()
+        const line = document.querySelector('[data-testid="transport-meterline"]')
+        return { notice: !!el, shared: !!el?.classList.contains('ui-notice'), icon: !!el?.querySelector('.ui-notice-icon'), dismiss: !!el?.querySelector('[data-testid="music-feature-notice-dismiss"]'),
+          left: Math.round(r?.left ?? -1), rulerInLine: !!line?.querySelector('[data-testid="transport-ruler"]'), lineH: Math.round(line?.getBoundingClientRect().height ?? 0),
+          outputMeters: document.querySelectorAll('[data-testid="output-meter"]').length + document.querySelectorAll('[data-testid="transport-meter"]').length }`)
+      log(n.notice && n.shared && n.icon && n.dismiss && n.left >= 8, 'insert notice uses the shared Notice (icon, dismiss, not at x=0)', n)
+      log(n.rulerInLine && n.lineH <= 34, 'meter strip and scrub track are one compact row', n)
+      log(n.outputMeters === 1, 'one output meter on screen', n)
     }
     await app.shot(path.join(shotDir, `music-arrange-${t.name}-${size}.png`))
   }

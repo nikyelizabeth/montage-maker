@@ -628,14 +628,18 @@ h3:first-child {
 /* MainV3 meter strip: 12 ascending bars (~28 px tall) teal → amber → purple, dim when unlit, dB readout to the right. */
 .transport-meterline { height: 32px; }
 .transport-meterline .transport-meter { height: 32px; gap: 10px; padding: 0 4px; }
-.transport-bars { display: inline-flex; align-items: flex-end; gap: 3px; height: 28px; }
-.transport-bar { display: block; width: 6px; border-radius: 2px; background: var(--bar); opacity: 0.22; }
+.transport-bars { display: inline-flex; align-items: flex-end; gap: var(--space-2); height: 28px; }
+.transport-bar { display: block; width: 8px; border-radius: 2px; background: var(--bar); opacity: 0.22; }
 .transport-bar.on { opacity: 1; }
 .transport-bar.z-low { --bar: var(--track-3); }
 .transport-bar.z-mid { --bar: var(--warn); }
 .transport-bar.z-high { --bar: var(--mirage-violet); }
 .transport-meterline .transport-meter-db { font-family: var(--font-family-counter); font-variant-numeric: tabular-nums; color: var(--muted); }
 .transport-ruler { position: relative; height: 22px; border: 1px solid var(--border); border-radius: 4px; cursor: pointer; overflow: hidden; }
+/* The playhead scrub track shares the meter row (never its own empty bordered bar): a thin centre line, loop range and playhead. */
+.transport-meterline { gap: var(--space-6); }
+.transport-meterline .transport-ruler { flex: 1; min-width: 80px; height: 20px; border: 0; border-radius: var(--radius-sm); background: linear-gradient(var(--border), var(--border)) center / 100% 2px no-repeat; }
+.transport-meterline .transport-ruler:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .transport-loop { position: absolute; top: 0; bottom: 0; background: var(--accent-2); opacity: 0.35; }
 .transport-error { color: var(--muted); font-size: var(--font-sm); }
 .transport-notice { display: flex; gap: 8px; align-items: center; font-size: var(--font-sm); }

@@ -64,6 +64,34 @@ export function ErrorNotice({
   )
 }
 
+/** One-row status notice (info / warning) with an icon and an optional dismiss button. For conditions the user should
+ *  know about but that do not block work; errors use `ErrorNotice`. `role=status` (polite), never a raw sentence in the layout. */
+export function Notice({
+  tone = 'warn',
+  children,
+  onDismiss,
+  dismissLabel = 'Dismiss this notice',
+  testId
+}: {
+  tone?: 'warn' | 'accent' | 'neutral'
+  children: React.ReactNode
+  onDismiss?: () => void
+  dismissLabel?: string
+  testId?: string
+}): React.JSX.Element {
+  return (
+    <div className={`ui-notice is-inline ui-tone-${tone}`} role="status" data-testid={testId}>
+      <span className="ui-notice-icon" aria-hidden="true">{tone === 'warn' ? '⚠' : 'ℹ'}</span>
+      <div className="ui-notice-text">{children}</div>
+      {onDismiss ? (
+        <button type="button" className="ui-icon-btn ui-notice-dismiss" aria-label={dismissLabel} title={dismissLabel} data-testid={testId ? `${testId}-dismiss` : undefined} onClick={onDismiss}>
+          ✕
+        </button>
+      ) : null}
+    </div>
+  )
+}
+
 /** Placeholder block while content loads. Decorative, hidden from assistive tech. */
 export function Skeleton({ lines = 1 }: { lines?: number }): React.JSX.Element {
   return (

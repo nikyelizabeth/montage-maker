@@ -6,7 +6,6 @@ import { waveformColumns } from '../../../../shared/music/waveform'
 import { readEnvelope, type EnvPoint } from '../../../../shared/music/clipEnvelope'
 import { envelopeLine, pointToPixel, xToSample, yToDb } from './envelopeView'
 import { addPoint, createEnvelope, deletePoint, envelopeOk, movePoint } from './envelopeEdit'
-import { LevelMeter } from './Strip'
 import { Button } from '../../ui/Button'
 import { Select, TextField } from '../../ui/Fields'
 
@@ -304,21 +303,3 @@ export function TakeLanesPanel({ section, selectedTrack }: { section: MusicSecti
   )
 }
 
-const toDb = (peak: number): number => (peak > 0.00001 ? 20 * Math.log10(peak) : -Infinity)
-
-/** Output level while the engine plays (the same `audio:meters` the device setup shows). */
-export function OutputMeter(): React.JSX.Element {
-  const [peak, setPeak] = useState(0)
-  useEffect(
-    () =>
-      window.api.audio.onMeters((m) => {
-        setPeak(Number((m as { outputPeak?: number }).outputPeak) || 0)
-      }),
-    []
-  )
-  return (
-    <label className="mu-audio-meter" data-testid="output-meter" data-peak={peak.toFixed(4)}>
-      Output <LevelMeter kind="peak" db={toDb(peak)} label="Output" />
-    </label>
-  )
-}

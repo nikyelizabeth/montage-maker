@@ -4,7 +4,7 @@ import { ACCENTS, ACCENT_LABEL, THEME_LABEL, type AccentName, type ThemeMode } f
 import { applyAppearance } from '../appearance'
 import '../styles.css'
 import {
-  Badge, Button, Card, Checkbox, Combobox, ContextMenu, CounterDisplay, Dialog, ErrorNotice, Fader, IconButton, InspectorRow, Knob, ListRow, Menu, Popover, ProgressBar, RadioGroup,
+  Badge, Button, Card, Checkbox, Combobox, ContextMenu, CounterDisplay, Dialog, ErrorNotice, Fader, IconButton, InspectorRow, Knob, ListRow, Menu, Notice, Popover, ProgressBar, RadioGroup,
   SearchField, Section, SegmentedControl, Select, Skeleton, Slider, SplitButton, Switch, Tabs, TextField, ToastStack, Toolbar, Tooltip, type MenuEntry, type ToastItem, type Tone
 } from './index'
 
@@ -125,6 +125,7 @@ function Gallery(): React.JSX.Element {
         <ProgressBar label="Progress indeterminate" />
         <CounterDisplay label="Timecode" value="00:01:02:03" />
         <ErrorNotice title="Something went wrong (sample)" action={<Button kind="secondary">Retry</Button>}>Nothing was lost.</ErrorNotice>
+        <Notice onDismiss={() => undefined}>Some saved effects are not played in this version (sample).</Notice>
         <Skeleton lines={2} />
       </Row>
       <Row title="Layout">

@@ -8,7 +8,7 @@ import { registerMusicShortcuts } from '../../store/musicShortcuts'
 import { metronomeExtra, useMetronome } from '../../store/musicMetronome'
 import { sectionRefs } from '../../../../shared/audioPlayback'
 import { panelsFor, useMusicViewMode } from './musicViewMode'
-import { OutputMeter } from './ArrangementLanes'
+import { Notice } from '../../ui'
 import { Arrangement } from './Arrangement'
 import { Mixer } from './Mixer'
 import { LowerPanel } from './LowerPanel'
@@ -82,6 +82,17 @@ function loadDock(): number {
   }
 }
 
+// Feature-limitation notices hidden in this app session (session storage: view state only, never part of the project).
+const NOTICE_KEY = 'mm.music.hiddenNotices'
+function loadHiddenNotices(): string[] {
+  try {
+    const v: unknown = JSON.parse(sessionStorage.getItem(NOTICE_KEY) ?? '[]')
+    return Array.isArray(v) ? v.filter((s): s is string => typeof s === 'string') : []
+  } catch {
+    return []
+  }
+}
+
 export function MusicWorkspace({ music, view }: { music: unknown; view: WorkspaceView }): React.JSX.Element {
   const status = useEngineStatus()
   useEffect(() => registerMusicShortcuts(), [])
@@ -93,6 +104,20 @@ export function MusicWorkspace({ music, view }: { music: unknown; view: Workspac
   const ready = status.kind === 'ready'
   const tempoMap = useMemo(() => (section ? new TempoMap({ tempo: section.tempoMap, sig: section.timeSigMap }, section.sampleRate) : null), [section])
   const limitation = section ? musicRenderRefusal(audioOnlySection(section)) : null
+  // The insert-effects notice can be hidden for this session; a different limitation text (another project or feature) shows again.
+  // Mix render keeps refusing on its own (RenderMixDialog / main), so hiding the notice never hides the refusal.
+  const [hiddenNotices, setHiddenNotices] = useState(loadHiddenNotices)
+  const noticeHidden = !!limitation && hiddenNotices.includes(limitation)
+  const hideNotice = (): void => {
+    if (!limitation) return
+    const next = [...hiddenNotices, limitation]
+    setHiddenNotices(next)
+    try {
+      sessionStorage.setItem(NOTICE_KEY, JSON.stringify(next))
+    } catch {
+      /* view state only */
+    }
+  }
   const [syncError, setSyncError] = useState('')
   const [arrH, setArrH] = useState(loadArrH)
   const [dockW, setDockW] = useState(loadDock)
@@ -137,7 +162,7 @@ export function MusicWorkspace({ music, view }: { music: unknown; view: Workspac
         </div>
       )}
       <TransportBar tempoMap={tempoMap} bpm={tempo} midiTrackIds={section ? section.tracks.filter(t => INSTRUMENT_HOST_TRACK_TYPES.includes(t.type)).map(t => t.id) : []} engineReady={status.kind === 'ready'} sampleRate={status.kind === 'ready' ? status.sampleRate : (section?.sampleRate ?? 48000)} />
-      {limitation && <p className="warn" role="alert" data-testid="music-feature-notice">{limitation}</p>}
+      {limitation && !noticeHidden && <Notice testId="music-feature-notice" onDismiss={hideNotice}>{limitation}</Notice>}
       {!!section?.takeLanes?.length && <p className="muted small" data-testid="music-takes-notice">Earlier recording passes are saved as take lanes. Pick takes and fades in the take lanes panel under the arrangement; a track with a comp plays the comp.</p>}
       {section && (
         <div className="music-body" data-mode={mode} data-testid="music-body">
@@ -249,7 +274,6 @@ export function MusicWorkspace({ music, view }: { music: unknown; view: Workspac
             {tempo} bpm · {sig.num}/{sig.den} · {section.sampleRate / 1000} kHz
           </span>
         )}
-        <OutputMeter />
       </div>
     </div>
   )

@@ -53,7 +53,7 @@ function TransportMeter(): React.JSX.Element {
     <span className="transport-meter" data-testid="transport-meter" data-peak-db={Number.isFinite(db) ? db.toFixed(1) : '-inf'} data-lit={lit}>
       <span className="transport-bars" role="meter" aria-label="Master output level" aria-valuemin={METER_FLOOR_DB} aria-valuemax={0} aria-valuenow={Number.isFinite(db) ? Math.max(METER_FLOOR_DB, Math.min(0, Math.round(db))) : METER_FLOOR_DB} aria-valuetext={Number.isFinite(db) ? `${db.toFixed(1)} dB` : 'silent'} title="Master output level">
         {Array.from({ length: METER_BARS }, (_, i) => (
-          <i key={i} className={`transport-bar z-${meterBarZone(i)}${i < lit ? ' on' : ''}`} style={{ height: `${40 + Math.round((60 * i) / (METER_BARS - 1))}%` }} />
+          <i key={i} className={`transport-bar z-${meterBarZone(i)}${i < lit ? ' on' : ''}`} style={{ height: `${50 + Math.round((50 * i) / (METER_BARS - 1))}%` }} />
         ))}
       </span>
       <span className="counter-value transport-meter-db" title="Peak hold">{holdText}</span>
@@ -272,10 +272,13 @@ export function TransportBar({ sampleRate, engineReady, midiTrackIds = [], tempo
           </div>
         </Popover>
       </div>
-      {engineReady && <div className="transport-meterline"><TransportMeter /></div>}
+      {/* One compact row under the transport (MainV3): output meter at the left, a slim playhead scrub track filling the rest. */}
+      <div className="transport-meterline" data-testid="transport-meterline">
+      {engineReady && <TransportMeter />}
       <div className="transport-ruler" data-testid="transport-ruler" role="slider" aria-label="Playhead position" aria-valuenow={Math.round(position)} ref={rulerRef} tabIndex={0} onPointerDown={scrub.onRulerPointerDown} onKeyDown={scrub.onKeyDown}>
         {showLoop && <div className="transport-loop" data-testid="transport-loop" style={{ left: `${loopLeft * 100}%`, width: `${(loopRight - loopLeft) * 100}%` }} />}
         <Playhead testId="transport-playhead" left={`${ratio * 100}%`} dragging={scrub.dragging} bubble={scrub.bubble} snapTag={scrub.snapTag} onScrubStart={scrub.onScrubStart} />
+      </div>
       </div>
       {recoverable.length > 0 && (
         <div className="transport-notice" role="status" data-testid="midi-recovery">

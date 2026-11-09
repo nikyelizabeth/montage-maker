@@ -1,38 +1,54 @@
-﻿## STATE (updated 2026-11-08T23:30Z by claude-opus)
-Last commit: 9f24e9e0 chore(main): keep painting when the session is locked (test runs only) (review commit follows; sha in CODEX-LOG)
-Done: 1, 2, 3 (verdict FAIL: 3 high, 6 medium; fix task 3451yg1a + re-review 3451yg1b queued)
-Next action: none in this task; 3451yg1a fix, then 3451yg1b review
-Failing: none (review only, no commands beyond git)
+﻿## STATE (updated 2026-11-08 by claude-opus)
+Last commit: (this commit) CP1 insert Notice + one-row meter/scrub + single output meter
+Done: CP1 (H1, H3, U1)
+Next action: CP2 docked mixer (H2 whole strips, M1 fader height, M2 idle meter gradient, M7 row labels, M6 tooltip).
+Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: done
+Status: ready
 Model: opus
 Agents: claude-opus
-Id: UIREVIEW-UX-music-docked-mixer-and-meter-strip
+Id: FIX-UX-music-docked-mixer-and-meter-strip-review
 Release: 1.6.9
 Lane: A
-Size: small
-Depends: UX-music-docked-mixer-and-meter-strip
-Owns: planning/reports/UIREVIEW-UX-music-docked-mixer-and-meter-strip.md, planning/reports/fidelity (review images only), planning/queue (one fix task file only)
-Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline
+Size: medium
+Depends: UIREVIEW-UX-music-docked-mixer-and-meter-strip
+Owns: Music Arrange docked mixer component + CSS, Mix view strip layout CSS, the transport meter strip (music/TransportBar.tsx strip part), the insert-effects compatibility notice placement in MusicWorkspace.tsx (render via the shared notice/banner component only), tests
+Must-not-touch: native/, mixer data model, transport timing, project format, playback/export support logic for inserts (only where/how the notice is shown changes, never its condition or text meaning), planning/reports/fidelity/SIGNOFF.md
 
 # Goal
-UI reviewer (owner 2026-11-08 17:30 PT). You did NOT build this screen; review it strictly and independently. Screen: Music Arrange view (docked mixer) and Mix view, meter strip under the transport.
-Targets: planning/designs/concept/MainV3.png (Arrange, docked mixer, meter strip) and MixerV2.png (Mix view).
-Evidence: planning/reports/fidelity/music-arrange.png, music-mix.png and the shots listed in planning/reports/UX-music-docked-mixer-and-meter-strip.md. If a needed shot is missing, take it with the existing check script via `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check <script>` (mirage/light/hc; 1440x900 and 1366x768).
+Fix every high/medium finding of planning/reports/UIREVIEW-UX-music-docked-mixer-and-meter-strip.md (read it first, plus the boards planning/designs/concept/MainV3.png and MixerV2.png). Reading rule: Grep plus offset/limit; never Read styles.css whole. Tokens and shared components only. The export/estimate chip in the Music bar is NOT in scope (queued separately as 3451yi2).
 
-UX check (owner philosophy 2026-11-08, planning/roadmap/ADDENDUM-UX-DESIGN-PHILOSOPHY-2026-11-08.md): beyond matching the board, also judge and report in a second table: duplicate controls on the same screen; look-alike buttons with different behaviour; control in the wrong priority tier (primary action buried, rare action prominent); unclear labels/icons/tooltips; actions not in the command registry or missing shortcut/menu/Ctrl K access; next step not obvious; clutter vs wasted space; small-window (1366x768) usability; keyboard/focus. Builder deviations from the board are OK only if Flexible-tier and recorded with a reason; a deviation touching the Protected tier is high severity. High/medium usability findings go in the fix task like visual ones.
+## Platform fit
+- Reuses: shared notice/banner component (H1), Mix view strip card (narrow variant), design tokens.
+- Registers: nothing new (no new commands); any new icon button gets tooltip + aria-label.
+- Specialised: docked narrow layout only.
+- New shared pattern? No (if a row-label column needs a shared piece, keep it inside the mixer component).
+
+## Differences to fix (board region to match)
+1. H1 (high) Insert-effects notice: the raw full-width sentence between the transport and TRACKS/Mix toolbar. Render it with the shared notice/banner component (icon, warning tone, dismiss remembered per project/session, tokens, padding) â€” or inside the mixer/insert area where it applies. Same condition and meaning; never plain text at x=0.
+2. H2 (high) Docked mixer right edge: no sliced strip. Either fit whole narrow strips (width = n Ã— card + gaps, scroll in whole-strip steps / overflow hidden at a strip boundary with a clear scroll affordance) â€” MainV3 right panel. Check 1440x900 and 1366x768.
+3. H3 (high) Meter strip row: remove/merge the empty full-width bordered bar (with pink marker) under the meter so the meter strip is one compact row under the transport (MainV3 yâ‰ˆ115-150). If that bar is the song overview/position control, give it its real content or move it where it belongs (Tracks Overview); never an empty full-width box. Meter bars larger to match the board's proportion (~28 px tall, wider bars).
+4. M1 (medium) Docked faders fill the available dock height (MainV3 right panel faders reach the bottom), Add group / Add return / Tools stay reachable below or in the â‹¯ menu.
+5. M2 (medium) Docked and Mix meters when idle show the unlit gradient/scale (like the transport strip's dim bars), not an empty dark track with "--".
+6. M3 (medium) Mix Master card: meter styled like the strips (no white-outlined box), dB row on the same y as the strips' dB row, M/S under it as on the board (only if Master mute/solo exist in the model; otherwise keep "â€¦" and record MISSING with reason).
+7. M4 (medium) Mix view at 1366x768: dB, M/S and routing visible without vertical scrolling (shrink fader height to fit the viewport, min fader height token).
+8. M5 (medium) Mix view bottom: "Add group / Add return" not clipped by the "Start your song" bar at 1440x900.
+9. M7 (medium) Docked row-label column (INPUT/EFFECTS, SENDS, PAN, OUT) at the left of the docked strips, as in MainV3; labels only, aligned with the existing rows.
+10. U1 (medium) Two output meters on one screen (transport meter strip + status-bar "Output" meter): keep one; if the status-bar meter is removed or reworded, keep its feature reachable (record in planning/design/DESIGN-DECISIONS.md) and update planning/reports/UI-FEATURE-INVENTORY.md if an entry changes.
+11. M6/low: â–¶ icon in the dock header has a tooltip + aria-label.
+
 ## Checkpoints
-1. Read EVERY target board PNG and EVERY app shot yourself (Read the images; do not rely on the builder's report). Also check the standing owner rules in planning/CURRENT-RULES.md that apply (menu row File Edit View Media AI Tools Window Help; "Music Video" naming; AI button + estimate chip; honest UI: no control that does nothing; tokens/typography).
-2. Write planning/reports/UIREVIEW-UX-music-docked-mixer-and-meter-strip.md: verdict PASS or FAIL, then a table: element | board | app | difference | severity (high = clearly visible / wrong layout or missing element; medium = noticeable styling; low = pixel-level). List MISSING items with their stated reason separately (they are not failures if the builder's reason is a real missing backing feature).
-3. If any high or medium difference: write ONE fix task `planning/queue/3451yg1a-FIX-UX-music-docked-mixer-and-meter-strip-review.md` (Status: ready, Model: opus, Agents: claude-opus, Lane: A, Owns copied from the parent task, Depends: UIREVIEW-UX-music-docked-mixer-and-meter-strip) listing every difference with the board region to match, the done-when (re-shoot + Read both images + compare), and a line that a new review `3451yg1b-UIREVIEW-...` must follow it (copy this file's structure). Then set Status: done.
-4. If PASS: set Status: done. The manager writes the SIGNOFF line.
-Never change product code in this task. Commit the report (git add -f).
+1. H1 + H3 (transport area) + tests where pure logic changes. Done when: typecheck clean, the relevant test files pass, and the Arrange shot shows no raw sentence and no empty bar.
+2. H2, M1, M2, M7, M6 (docked mixer). Done when: `ux-music-mix-shot.mjs` and `-1366` (via `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check <script>`) pass with a new assertion "no docked strip crosses the dock's right edge".
+3. M3, M4, M5, U1 (Mix view). Done when: the mix-shot checks assert Master dB y == strip dB y and the M/S row is inside the viewport at 1366x768.
+4. Re-shoot Arrange + Mix (mirage/light/hc, 1440x900 + 1366x768) into planning/reports/fidelity/, `npm run fidelity:compose` vs MainV3.png / MixerV2.png into music-arrange.png / music-mix.png, Read the boards AND the new shots yourself, write the difference table (element | board | app | fixed/MISSING-with-reason) in planning/reports/FIX-UX-music-docked-mixer-and-meter-strip-review.md. qa:ui 1366x768@100: refresh only the music rows with this stated cause, then `node planning/app/restore-baselines.mjs`. `npm test` + `npm run build` before the last commit. `git add -f` the report and fidelity images.
+5. A new independent review planning/queue/3451yg1b-UIREVIEW-FIX-UX-music-docked-mixer-and-meter-strip.md already exists and must run after this task (do not delete it; if it was removed, recreate it from this task's parent review file structure).
 
-## Manager notes (18:52, from planning/reports/fidelity/music-arrange.png vs board)
-- Improved: docked strips now coloured cards (top bar, knob colour, inserts) â€” closer to the board.
-- Check (likely medium/high): the plain unstyled sentence "Saved insert effects are not supported by this version's playback and mix exportâ€¦" spans the whole width between the transport and the Tracks header. It must use the shared notice/banner component (icon, tone, dismiss, same tokens as other notices) or move into the mixer/insert area where it applies â€” never raw text in the layout.
-- Check: the right-most strip is cut mid-strip at the dock edge ("I", "SE" truncated). Prefer whole strips + scroll, or narrow strips that fit; never a sliced strip.
-- Check: the output meter in the bar shows an empty segmented strip with "-âˆž dB" overlapping the left edge; compare with the board's colourful meter strip under the transport.
+## Manager decisions (from the reviewer)
+- Docked name at the top (not bottom chip) and ascending meter ramp are accepted Flexible deviations; do not change them.
+- LUFS/TP, GR/WIDTH/PHASE, Snapshot A/B, VCAs stay MISSING (no backing data/feature).
+- Export/estimate chip in the Music bar is handled by 3451yi2, not here.
+- Safest option for the insert notice: keep its condition and text meaning; only its presentation/placement changes.

@@ -448,6 +448,38 @@
 .ui-notice > div {
   color: var(--text);
 }
+/* One-row notice (Notice): icon, text, optional dismiss; tinted surface in the tone colour. */
+.ui-notice.is-inline {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--space-4);
+  margin: var(--space-2) var(--space-5);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-5);
+  font-size: var(--font-sm);
+  background: color-mix(in srgb, currentColor 10%, var(--panel));
+}
+.ui-notice.is-inline .ui-notice-icon {
+  flex: none;
+}
+.ui-notice.is-inline .ui-notice-text {
+  flex: 1;
+  min-width: 0;
+}
+.ui-notice-dismiss {
+  flex: none;
+  min-width: var(--hit-target-min);
+  min-height: var(--hit-target-min);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.ui-notice-dismiss:hover,
+.ui-notice-dismiss:focus-visible {
+  color: var(--text);
+  background: var(--panel-2);
+}
 .ui-skeleton {
   display: flex;
   flex-direction: column;
