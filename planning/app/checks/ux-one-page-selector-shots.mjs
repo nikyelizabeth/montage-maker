@@ -17,7 +17,11 @@ const inspect = `const bar = document.querySelector('.studio-bar'); const pills 
   let items = []; const p = pills[0]; if (p) { p.click(); await new Promise((r) => setTimeout(r, 400)); items = [...document.querySelectorAll('[role="menuitemradio"]')].map((e) => e.textContent.trim().replace(/^[●•✓\\s]+/, '')); document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await new Promise((r) => setTimeout(r, 300)) }
   const left = p ? p.getBoundingClientRect().left : null; const w = document.documentElement.clientWidth
   const clipped = bar ? [...bar.querySelectorAll('*')].filter((e) => e.getBoundingClientRect().width > 0 && e.getBoundingClientRect().right > w + 1).length : 0
-  return { home, pills: pills.length, centred: document.querySelectorAll('.studio-bar-title, [title="Switch page"]').length, label: p?.textContent.trim() ?? null, aria: p?.getAttribute('aria-label') ?? null, left, tabbable: p ? p.tabIndex >= 0 && !p.disabled : null, items, tabs: !!document.querySelector('.studio-bar .studio-switch'), clipped }`
+  return { home, pills: pills.length, centred: document.querySelectorAll('.studio-bar-title, [title="Switch page"]').length, label: p?.textContent.trim() ?? null, aria: p?.getAttribute('aria-label') ?? null, left, tabbable: p ? p.tabIndex >= 0 && !p.disabled : null, items, tabs: !!document.querySelector('.studio-bar .studio-switch'), clipped,
+    tabIds: [...document.querySelectorAll('.studio-bar .studio-switch [role="radio"]')].map((e) => e.dataset.studio),
+    tabChecked: [...document.querySelectorAll('.studio-bar .studio-switch [role="radio"]')].filter((e) => e.getAttribute('aria-checked') === 'true' || e.classList.contains('active')).map((e) => e.dataset.studio),
+    tabStop: [...document.querySelectorAll('.studio-bar .studio-switch [role="radio"]')].filter((e) => e.tabIndex === 0).map((e) => e.dataset.studio),
+    mode: document.querySelector('[data-mode].active, [data-mode][aria-pressed="true"], [data-mode][aria-checked="true"]')?.dataset.mode ?? null }`
 const once = (items, list) => list.every((x) => items.filter((y) => y === x).length === 1)
 
 for (const size of ['1366x768', '1440x900']) {
@@ -32,7 +36,7 @@ for (const size of ['1366x768', '1440x900']) {
     await wait(1500)
     for (const theme of ['mirage', 'light']) {
       await app.ev(setTheme(theme))
-      for (const [page, go] of [['video', 'Video Studio'], ['library', 'Library'], ['browser', 'Browser'], ['music', 'Music Studio'], ['video2', 'Video Studio'], ['home', 'Home']]) {
+      for (const [page, go] of [['video', 'Video Studio'], ['library', 'Library'], ['browser', 'Browser'], ['music', 'Music Studio'], ['musicvideo', 'Music Video Studio'], ['video2', 'Video Studio'], ['home', 'Home']]) {
         const r = await app.ev(pick(go), 20000)
         check(`${size} ${theme}: pill opens ${go}`, r === true, r)
         await app.ev(setTheme(theme))
@@ -42,8 +46,21 @@ for (const size of ['1366x768', '1440x900']) {
           check(`${size} ${theme} ${page}: one page selector at the left, no centred page menu`, s.pills === 1 && s.centred === 0 && s.left !== null && s.left < 120, s)
           check(`${size} ${theme} ${page}: pill menu lists 3 studios + 7 pages, each once`, s.items.length === 10 && once(s.items, [...STUDIOS, ...PAGES]), s.items)
           check(`${size} ${theme} ${page}: pill reachable by Tab, bar not clipped`, s.tabbable && s.clipped === 0, { tabbable: s.tabbable, clipped: s.clipped })
+          // D1: on a page bar no studio tab is checked (the pill names the page); the project's studio keeps the tab stop.
+          if (page === 'library' || page === 'browser') check(`${size} ${theme} ${page}: no studio tab checked on a page`, s.tabChecked.length === 0 && (s.tabIds.length === 0 || s.tabStop.length === 1), { ids: s.tabIds, checked: s.tabChecked, stop: s.tabStop })
+          // D2: Music Video Studio shows the three tabs with Music Video checked (where the width rule shows tabs at all), nothing clipped.
+          if (page === 'musicvideo') check(`${size} ${theme} musicvideo: tabs Video|Music|Music Video, Music Video checked, nothing clipped`, s.clipped === 0 && (s.tabIds.length === 0 ? size === '1366x768' : s.tabIds.join() === 'video,music,combined' && s.tabChecked.join() === 'combined'), { ids: s.tabIds, checked: s.tabChecked, clipped: s.clipped, mode: s.mode })
         }
         await app.ev(`document.activeElement?.blur?.(); return true`)
+        // Music Video Advanced (MainV3 studio bar with the transport slot): same three tabs, measured for clipping.
+        if (page === 'musicvideo') {
+          await app.ev(`document.querySelector('[data-mode="advanced"]')?.click(); await new Promise((r) => setTimeout(r, 1500)); return true`)
+          const a = await app.ev(inspect)
+          check(`${size} ${theme} musicvideo advanced: three tabs, Music Video checked, nothing clipped`, a.clipped === 0 && a.tabIds.join() === 'video,music,combined' && a.tabChecked.join() === 'combined', { ids: a.tabIds, checked: a.tabChecked, clipped: a.clipped })
+          await app.ev(`document.activeElement?.blur?.(); return true`)
+          await app.shot(path.join(shotsDir, `ops-musicvideo-advanced-${theme}-${size}.png`))
+          await app.ev(`document.querySelector('[data-mode="quick"]')?.click(); await new Promise((r) => setTimeout(r, 1200)); return true`)
+        }
         if (page !== 'video2') await app.shot(path.join(shotsDir, `ops-${page}-${theme}-${size}.png`))
         // Video Advanced (the VideoEditorV3 studio bar): same single pill.
         if (page === 'video2' && theme === 'mirage') {

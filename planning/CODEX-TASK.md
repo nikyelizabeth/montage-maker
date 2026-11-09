@@ -1,7 +1,7 @@
-﻿## STATE (updated 2026-11-08T23:59 by claude-opus)
-Last commit: (CP1 pending) D1 + D2 + D4 in Header.tsx via studioTabStates/pillDotColour
-Done: CP1 (code + tests)
-Next action: CP2 build + re-shoot with ux-one-page-selector-shots.mjs, add Music Video shots + no-clip check, write board/app table.
+﻿## STATE (updated 2026-11-09T00:20 by claude-opus)
+Last commit: da458516 CP1 (CP2 commit pending: shots + harness 124/124 + report table)
+Done: CP1, CP2
+Next action: CP3 refresh qa:ui baseline rows whose diff is in the studio bar (combined-*, page bars), restore-baselines; then CP4 full npm test + review queue file.
 Failing: none
 Files in progress (uncommitted): none of mine (tree had unrelated dirty/staged files on entry; not committed)
 
