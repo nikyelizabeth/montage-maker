@@ -1,34 +1,57 @@
-﻿## STATE (updated 2026-11-08T21:30 by claude-opus)
-Last commit: 3bca9a91 (this task's commit follows: PIN dots + opaque keypad + auto-enter rule)
-Done: 1, 2 (auto-enter rule + tests; inactive because the PIN length is not exposed), 3
-Next action: none; UI review 3451yh1 queued; manager decides whether to expose the PIN length (see report)
+﻿## STATE (updated 2026-11-08 by claude-opus)
+Last commit: (this commit) 1.6.9 FIX-UX-pin-pad-review
+Done: 1, 2, 3, 4, 5, 6
+Next action: none; re-review 3451yh1b-UIREVIEW-FIX-UX-pin-pad-review is queued.
 Failing: none
-Files in progress (uncommitted): none of this task's (pre-existing dirty planning/app shots/checks belong to other sessions)
+Files in progress (uncommitted): none of this task (pre-existing dirty paths from other tasks left alone)
 
 # Task
 
 Status: done
 Model: opus
 Agents: claude-opus
-Id: UX-pin-pad-classic-look-and-auto-enter
+Id: FIX-UX-pin-pad-review
 Release: 1.6.9
 Lane: A
 Size: small
-Depends: UX-login-fit-and-estimate-shots
-Owns: src/renderer/src/components/LockScreen.tsx (PIN entry UI only), the .keypad / PIN-dots CSS block, tests
-Must-not-touch: PIN verification, attempt counting / lockout / back-off rules, crypto, src/main security, password profiles
+Depends: UIREVIEW-UX-pin-pad-classic-look-and-auto-enter
+Owns: src/renderer/src/components/LockScreen.tsx (unlock card header + PrimaryUnlock PIN entry only), src/renderer/src/components/LoginParts.tsx (footer theme label only), src/renderer/src/styles.css (login card / PIN dots / keypad / login message block only), test/a11yKeyboard.test.tsx, test/pinEntry.test.ts, planning/app/checks/ux-login-profile-chooser.mjs, planning/app/shots/fixtures/login-*, docs/help/settings/accessibility.md + docs/help/settings/images/unlock-pin-keypad.png, docs/MAP.md (regenerate only), planning/reports/FIX-UX-pin-pad-review.md, planning/reports/fidelity (login images only)
+Must-not-touch: security.unlock call, attempt counting/lockout/back-off, crypto, src/main, password-profile flow, backup unlock methods, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline in test/ui/baselines
 
 # Goal
-Owner 2026-11-08 15:48 PT: "The PIN pad should look like it used to â€” like a keypad, opaque, and dots that fill when a key is entered, and automatic enter when it is filled in correctly."
-Restore the earlier PIN entry (before UX-login-onboarding-fidelity-rebuild cf9c6545 replaced it): read the old version with `git show cf9c6545^:src/renderer/src/components/LockScreen.tsx` and the old `.keypad` CSS (styles.css ~2092 and git history) and bring back its look and behaviour inside the new Unlock card:
-1. A row of PIN dots instead of the visible text field: one dot per expected digit (or per entered digit if the length is not known to the UI), empty outline dots that FILL (accent) as each digit is entered, a short shake + clear on a wrong PIN (as before). Keep a visually-hidden input for screen readers and physical keyboard typing (digits, Backspace, Enter), with an aria-live "n of m digits entered".
-2. Opaque keypad: solid key backgrounds (token surface colour, not translucent), rounded square keys â‰¥ 44 px, 1-9 / âŒ« / 0 / âœ“, pressed state, same as the old one but in the new card's width; the gradient Unlock button may go (âœ“ submits) if the old design had none â€” follow the old design.
-3. Auto-enter: submit automatically as soon as the entered digit count equals the PIN length, exactly as the old version did (find how it knew the length â€” e.g. a stored pinLength in the non-secret security status). If the old code did not know the length, auto-submit only when the security status exposes the length already; do NOT add new secret-derived data and do NOT try partial PINs. A wrong auto-submitted PIN counts as ONE failed attempt (same as pressing Enter) â€” no extra attempts, existing back-off unchanged.
-Keep: Esc returns to own tile, keypad only for PIN profiles, password profiles keep the field, the 1440x900/1366x768 fit from 3451yb.
+Fix the differences found by planning/reports/UIREVIEW-UX-pin-pad-classic-look-and-auto-enter.md on the lock/login unlock card for a PIN profile. Target: planning/designs/concept/Login.png card header + the classic PIN pad (owner decisions 14:44/15:48 PT in planning/CURRENT-RULES.md). Visual-only; never change unlock behaviour.
 
-Reading rule: Grep plus offset/limit; never Read styles.css whole. Tokens only.
+## Platform fit
+- Reuses: shared `Icon` (src/renderer/src/components/icons.tsx, name `lock` already exists), design tokens.
+- Registers: nothing new.
+- Specialised: none. New shared pattern: no.
+- Tests: a11yKeyboard (labels), harness ux-login-profile-chooser (shots + fit).
 
-## Checkpoints
-1. Dots + opaque keypad + tests (digit fills dot; âŒ« empties; aria-live text; physical keyboard works).
-2. Auto-enter + tests (submits once at length; wrong PIN = one failed attempt + shake + clear; no submit before length; no auto-submit when length unknown).
-3. Shots mirage/light/hc at 1440x900 + 1366x768 (empty, 2 digits entered, error shake frame) via planning/app/checks/ux-login-profile-chooser.mjs; compare with an old shot if one exists in planning/app/shots (Grep "keypad"); `npm test`, `npm run build`; commit; report planning/reports/UX-pin-pad-classic-look-and-auto-enter.md (state where the PIN length comes from).
+## Manager decisions already made (reviewer)
+- Medium: the header padlock must be the design-system `Icon name="lock"` in the accent colour (theme-following), not the OS emoji ðŸ”’. aria-hidden stays.
+- Keep the reserved message line (no layout jump on "Wrong PIN."), but shrink it to one text line so the "Switch user / home" link sits about one line under the keypad.
+- Auto-enter stays inactive (PIN length not exposed; pending manager decision in the builder report). Do not add PIN-length data.
+- No Unlock button for PIN, no Private Browsing / Add profile before unlock (owner/manager decisions): do not add them.
+- Footer theme label: Codex decision allowed; safest = keep the skin name but append the mode when it is not the default dark (e.g. "Mirage Â· Light", "Mirage Â· High contrast"), reading the attribute the app already sets on <html>; if no such attribute exists, leave as is and say so in the report.
+
+## Checkpoints (one commit per validated checkpoint)
+1. Header lock icon: replace the ðŸ”’ emoji at LockScreen.tsx:133 with `<Icon name="lock" />` coloured with the accent token (light/HC via their tokens). Done when: harness shot login-pin-empty-{mirage,light,hc}-1440x900 shows an outline accent padlock (Read the images), typecheck clean.
+2. Spacing + error alignment: reserved message area = one line; "Wrong PIN." centred on the keypad axis (same as label/dots). Done when: login-pin-empty/error shots at 1440x900 and 1366x768 show the link ~1 line under the keypad and the error centred; harness "login fits without scrolling" PASS at both sizes.
+3. âœ“ key glyph: weight/size matching the digits (bold, â‰¥ the digit size) and the same glyph colour rule in every theme (dark on gradient, as the board's "Unlock" label; check contrast â‰¥ 4.5:1 via tokens). Done when: the three keypad shots show a âœ“ at least as prominent as the digits.
+4. Labels: keypad aria-labels capitalised ("Delete last digit", "Unlock", "Digit 1"); tooltips restore the shortcut hints of the old look ("Delete the last digit (Backspace)", "Unlock with this PIN (Enter)"). Update test/a11yKeyboard.test.tsx expectations if they match on these strings. Done when: `node --import ./test/ts-hooks.mjs --test test/a11yKeyboard.test.tsx test/pinEntry.test.ts` passes.
+5. Footer theme label (low, see decision). Done when: light/HC shots show the mode, or the report states why not.
+6. Evidence: re-run `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-login-profile-chooser.mjs` (all PASS); Read Login.png AND the new login-pin-{empty,two,error}-{mirage,light,hc}-{1440x900,1366x768}.png and login-keypad-* shots; write a difference table (element | board/old | app | fixed/MISSING-with-reason) in planning/reports/FIX-UX-pin-pad-review.md; refresh the help image if the card changed visibly (`npm run help:shot -- <shot> docs/help/settings/images/unlock-pin-keypad.png`). Full `npm test` + `npm run build` before the last commit; `npm run docs:map:check`.
+
+## Differences to fix (from the review)
+| element | board / old | app now | severity |
+|---|---|---|---|
+| card header padlock | accent outline padlock | orange OS emoji ðŸ”’ in all themes | medium |
+| space under keypad (no error) | link ~20 px under the action | ~50 px empty band | low |
+| "Wrong PIN." alignment | centred body | left-aligned | low |
+| âœ“ glyph | bold dark "Unlock" on gradient | thin ~14 px âœ“, dark in mirage/hc, white in light | low |
+| tooltips | "(Backspace)" / "(Enter)" hints | hints dropped | low |
+| aria-labels | "Delete last digit", "Unlock" | lower case | low |
+| footer theme | â€” | "Theme: Mirage" in light/HC | low |
+
+## After this task
+A new independent review `planning/queue/3451yh1b-UIREVIEW-FIX-UX-pin-pad-review.md` must follow it (already queued by the reviewer; if missing, create it from planning/templates/UIREVIEW-TEMPLATE.md).

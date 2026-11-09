@@ -6,6 +6,7 @@ import { LoginTiles } from './LoginTiles'
 import { BRAND_NAME } from '../../../shared/brand'
 import { Button } from '../ui'
 import { BrandLockup } from './BrandMark'
+import { Icon } from './icons'
 import { LoginFooter, LoginWatermark } from './LoginParts'
 import { PIN_MAX, PIN_MIN, cleanPin, pinDotCount, pinProgressText, shouldAutoSubmit } from './pinEntry'
 
@@ -130,7 +131,10 @@ function UnlockScreen({ state, name, onHome }: ScreenProps): React.JSX.Element {
       <div className="lock-box login-card" data-unlock-method={choosing ? 'choose' : (method ?? 'none')}>
         <div className="login-card-head">
           <span className="login-card-title">
-            <span aria-hidden="true" className="login-lock-icon">🔒</span> Unlock {title}
+            <span aria-hidden="true" className="login-lock-icon">
+              <Icon name="lock" size={18} />
+            </span>{' '}
+            Unlock {title}
           </span>
           <span className="login-card-kind">{state.mode === 'off' ? 'Open profile' : 'Protected profile'}</span>
         </div>
@@ -331,8 +335,8 @@ function PrimaryUnlock({ state }: Props): React.JSX.Element {
               data-key={k === KEY_DELETE ? 'delete' : k === KEY_ENTER ? 'enter' : k}
               className={k === KEY_ENTER ? 'keypad-enter' : undefined}
               disabled={retryIn > 0}
-              aria-label={k === KEY_DELETE ? 'delete last digit' : k === KEY_ENTER ? 'unlock' : `digit ${k}`}
-              title={retryIn > 0 ? `Wait ${retryIn}s before trying again` : k === KEY_DELETE ? 'Delete the last digit' : k === KEY_ENTER ? 'Unlock with this PIN' : undefined}
+              aria-label={k === KEY_DELETE ? 'Delete last digit' : k === KEY_ENTER ? 'Unlock' : `Digit ${k}`}
+              title={retryIn > 0 ? `Wait ${retryIn}s before trying again` : k === KEY_DELETE ? 'Delete the last digit (Backspace)' : k === KEY_ENTER ? 'Unlock with this PIN (Enter)' : undefined}
               onClick={() => pressKey(k)}
             >
               {k}
@@ -340,7 +344,7 @@ function PrimaryUnlock({ state }: Props): React.JSX.Element {
           ))}
         </div>
       )}
-      <div className="lock-error" role="alert">{retryIn > 0 ? `${error ?? ''} Try again in ${retryIn}s.` : (error ?? '')}</div>
+      <div className={`lock-error ${isPin ? 'pin-message' : ''}`} role="alert">{retryIn > 0 ? `${error ?? ''} Try again in ${retryIn}s.` : (error ?? '')}</div>
       {warning && <div className={`lock-warning ${state.policy.action === 'wipe' ? 'danger' : ''}`}>{warning}</div>}
     </div>
   )

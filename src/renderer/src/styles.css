@@ -116,6 +116,8 @@
 /* Accent colours, dark theme (the default theme). Purple is the base :root value. */
 /* Fixed brand gradient (LogoOptical): same in every theme, so not a theme token. */
 .brand-wordmark, .login-screen, .ai-btn { --brand-a: #ff4f9a; --brand-b: #9b7bff; } /* design-check-allow: brand gradient */
+/* Dark ink on the brand gradient (keypad tick): ~6:1 on --brand-a, ~5.4:1 on --brand-b in every theme. */
+.login-screen { --brand-ink: #10131a; } /* design-check-allow: brand gradient ink */
 :root[data-accent='mirage'] { --accent: #ff4f9a; --accent-2: #ff8fc0; --accent-fg: #10131a; } /* design-check-allow: theme palette definition */
 :root[data-accent='blue'] { --accent: #3b82f6; --accent-2: #7db0ff; --accent-fg: #10131a; } /* design-check-allow: theme palette definition */
 :root[data-accent='teal'] { --accent: #14b8a6; --accent-2: #5eead4; --accent-fg: #06201d; } /* design-check-allow: theme palette definition */
@@ -2084,6 +2086,11 @@ button.login-profile {
   font-size: var(--font-lg);
   font-weight: 600;
 }
+.login-lock-icon {
+  display: inline-flex;
+  vertical-align: -3px;
+  color: var(--accent);
+}
 .login-card-kind {
   color: var(--muted);
   font-size: var(--font-sm);
@@ -2266,11 +2273,26 @@ button.link:hover {
   border-color: var(--accent);
   color: var(--accent-fg);
 }
+/* The tick is dark ink on the fixed brand gradient in every theme (like the board's "Unlock"). */
 .keypad button.keypad-enter {
   background: linear-gradient(90deg, var(--brand-a), var(--brand-b));
   border-color: transparent;
-  color: var(--accent-fg);
-  font-weight: 700;
+  color: var(--brand-ink, var(--accent-fg));
+  font-size: var(--font-xl);
+  font-weight: 800;
+}
+.keypad button.keypad-enter:active:not(:disabled) {
+  color: var(--brand-ink, var(--accent-fg));
+}
+/* PIN message line: reserved one text line (no jump on "Wrong PIN."), centred on the keypad axis. */
+.lock-box.login-card .lock-error.pin-message {
+  margin-top: 0;
+  min-height: 1.4em;
+  line-height: 1.4;
+  text-align: center;
+}
+.lock-box.login-card .lock-links .link {
+  margin-top: 0;
 }
 .password-row {
   display: flex;

@@ -24,6 +24,7 @@ const { createRoot } = await import('react-dom/client')
 const axe = (await import('axe-core')).default
 const { HomePage, NamePrompt, ProfileDialog } = await import('../src/renderer/src/components/HomePage')
 const { LockScreen } = await import('../src/renderer/src/components/LockScreen')
+const { themeLabel } = await import('../src/renderer/src/components/LoginParts')
 const { Dialog } = await import('../src/renderer/src/ui/Dialog')
 const { Button } = await import('../src/renderer/src/ui/Button')
 const { UnsavedDialog } = await import('../src/renderer/src/components/UnsavedDialog')
@@ -149,8 +150,13 @@ test('Unlock keypad: PIN profiles only; digits fill the PIN field, delete remove
   const key = (k: string): HTMLButtonElement => doc.querySelector(`.keypad button[data-key="${k}"]`) as HTMLButtonElement
   const field = doc.querySelector('input[aria-label="PIN"]') as HTMLInputElement
   assert.equal(doc.querySelectorAll('.keypad button').length, 12, '1-9, delete, 0, enter')
-  assert.equal(key('1').getAttribute('aria-label'), 'digit 1')
-  assert.equal(key('delete').getAttribute('aria-label'), 'delete last digit')
+  assert.equal(key('1').getAttribute('aria-label'), 'Digit 1')
+  assert.equal(key('delete').getAttribute('aria-label'), 'Delete last digit')
+  assert.equal(key('enter').getAttribute('aria-label'), 'Unlock')
+  assert.equal(key('delete').title, 'Delete the last digit (Backspace)')
+  assert.equal(key('enter').title, 'Unlock with this PIN (Enter)')
+  assert.ok(doc.querySelector('.login-card-title .login-lock-icon svg.icon'), 'header padlock is the design-system lock icon, not an emoji')
+  assert.ok(!doc.querySelector('.login-card-title')!.textContent!.includes('\u{1F512}'))
   for (const d of ['1', '2', '3', '4', '5']) act(() => key(d).click())
   assert.equal(field.value, '12345')
   act(() => key('delete').click())
@@ -165,6 +171,25 @@ test('Unlock keypad: PIN profiles only; digits fill the PIN field, delete remove
   mount(h(LockScreen, { state: lockState('password'), name: 'Sam', onHome: () => {} }))
   assert.equal(doc.querySelector('.keypad'), null, 'no keypad for password profiles')
   unmount()
+})
+
+test('login footer theme label names the mode when it is not the default dark', () => {
+  const ds = doc.documentElement.dataset
+  const saved = { skin: ds.skin, theme: ds.theme, contrast: ds.contrast }
+  try {
+    delete ds.skin
+    delete ds.contrast
+    ds.theme = 'dark'
+    assert.equal(themeLabel(), 'Mirage')
+    ds.theme = 'light'
+    assert.equal(themeLabel(), 'Mirage · Light')
+    ds.theme = 'dark'
+    ds.contrast = 'high'
+    assert.equal(themeLabel(), 'Mirage · High contrast')
+  } finally {
+    for (const [k, v] of Object.entries(saved)) if (v === undefined) delete ds[k]
+    else ds[k] = v
+  }
 })
 
 test('PIN dots: each digit fills a dot, delete empties it, live text counts, typing works, no auto-submit without a known length', async () => {
