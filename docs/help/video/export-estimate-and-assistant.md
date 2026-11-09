@@ -12,4 +12,10 @@ The **AI** button (brand gradient) sits at the right end of the Music Studio bar
 ![AI button, Light](images/estimate-ai-music-light.png)
 ![AI button, High contrast](images/estimate-ai-music-hc.png)
 
-Screenshots of the export estimate chip in Video advanced and Music Video are not yet captured (the Music fixture project has nothing to export, so no chip shows).
+The estimate chip in the Video studio, Advanced mode:
+
+![Export estimate chip, Video Advanced, Mirage](images/estimate-chip-video-advanced-mirage.png)
+![Export estimate chip, Video Advanced, Light](images/estimate-chip-video-advanced-light.png)
+![Export estimate chip, Video Advanced, High contrast](images/estimate-chip-video-advanced-hc.png)
+
+The Music Video studio screenshots of the chip are not added yet: the stored screenshot still shows the old "Combined studio" label, so it has to be retaken first.
