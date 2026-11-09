@@ -82,18 +82,9 @@ export function RenderMixDialog({ onClose, onNotice }: { onClose: () => void; on
       title="Mix as audio file"
       dismissible={!busy}
       onClose={onClose}
-      details={
-        <Popover label="About Mix as audio file" trigger={<span aria-hidden="true">?</span>}>
-          <div className="render-mix-help" data-testid="render-help">
-            <p>The mix is made by the audio engine, the same way it plays. FLAC and MP3 are encoded by the bundled FFmpeg. It runs as a job; video exports are not affected.</p>
-            <p>Protected projects and encrypted profiles save the file encrypted (.mmenc). No unencrypted audio copy is written.</p>
-            <p>Stems keep each track’s sends and effects. The project’s sample rate is always used.</p>
-          </div>
-        </Popover>
-      }
       actions={
         <>
-          <Button autoFocus disabled={busy || !section || !!limitation} onClick={() => void start()} data-testid="render-start">
+          <Button kind="primary" autoFocus disabled={busy || !section || !!limitation} onClick={() => void start()} data-testid="render-start">
             {stems === 'mix' ? 'Choose file and render…' : 'Choose folder and render…'}
           </Button>
           <Button disabled={busy} onClick={onClose}>
@@ -117,7 +108,7 @@ export function RenderMixDialog({ onClose, onNotice }: { onClose: () => void; on
             ]}
           />
           {stemCount !== null && (
-            <span className="render-mix-count" data-testid="render-stem-count">
+            <span className="render-mix-count" data-testid="render-stem-count" title="Muted, empty and (when some tracks are soloed) unsoloed tracks are skipped">
               {stemCount === 0 ? 'Nothing audible' : `${stemCount} ${stemCount === 1 ? 'file' : 'files'}`}
             </span>
           )}
@@ -151,7 +142,17 @@ export function RenderMixDialog({ onClose, onNotice }: { onClose: () => void; on
         {bits === 16 && container !== 'mp3' && (
           <Checkbox label="Add dither (TPDF, ±1 step) when reducing to 16-bit" checked={dither} onChange={setDither} testId="render-dither" />
         )}
-        <span className="ui-hint" data-testid="render-rate">Sample rate: {section ? `${section.sampleRate / 1000} kHz (project)` : '—'}</span>
+        <div className="render-mix-rate-row">
+          <span className="ui-hint" data-testid="render-rate">Sample rate: {section ? `${section.sampleRate / 1000} kHz (project)` : '—'}</span>
+          {/* The shared Dialog has no header slot, so the "?" sits on the same line as the read-only info it belongs to. */}
+          <Popover label="About Mix as audio file" trigger={<span aria-hidden="true">?</span>}>
+            <div className="render-mix-help" data-testid="render-help">
+              <p>The mix is made by the audio engine, the same way it plays. FLAC and MP3 are encoded by the bundled FFmpeg. It runs as a job; video exports are not affected.</p>
+              <p>Protected projects and encrypted profiles save the file encrypted (.mmenc). No unencrypted audio copy is written.</p>
+              <p>Stems keep each track’s sends and effects. Muted, empty and (when some tracks are soloed) unsoloed tracks are skipped. The project’s sample rate is always used.</p>
+            </div>
+          </Popover>
+        </div>
         <span className="sr-only" aria-live="polite" data-testid="render-start-live">
           {stems === 'mix' ? 'Render button: Choose file and render' : 'Render button: Choose folder and render'}
         </span>

@@ -1,12 +1,11 @@
-# CODEX-REPORT: UIREVIEW-DAW-D17d-export-dialog (Agent: claude-opus)
+# CODEX-REPORT: FIX-UIREVIEW-DAW-D17d-export-dialog (Agent: claude-opus)
 
-Result: done (verdict FAIL, 1 medium). Full report: planning/reports/UIREVIEW-DAW-D17d-export-dialog.md
+Result: done. Full report: planning/reports/FIX-UIREVIEW-DAW-D17d-export-dialog.md
 
-Journey: Music Studio > Mix as audio file (stems and single mix) unchanged; review only, no product code touched.
+Journey: Music Studio > Mix as audio file (stems and single mix, 4 formats) still passes (harness passAll true).
 
-- Read ExportV2.png and all 4 D17d shots (mirage/light x 1366x768/1440x900).
-- Previous review's medium findings: all fixed (Export as first, help behind "?", shared controls, stem count, one command name); dialog fits at 1366x768 without scrolling.
-- New medium: "Choose folder and render…" is `kind='secondary'` (RenderMixDialog.tsx:96), so it looks like Cancel once focus leaves it; board and other dialogs use the filled primary.
-- Lows: lone "?" row, no hint why "2 files", label typography/one-column (Flexible).
-- Queued: planning/queue/3459c1a-FIX-UIREVIEW-DAW-D17d-export-dialog.md, planning/queue/3459c1b-UIREVIEW-DAW-D17d-export-dialog-recheck.md.
-- Tests: none run (review-only task, no code change).
+- Render button is now the shared primary (`kind="primary"`, filled brand pink); Cancel stays secondary.
+- "?" popover moved onto the "Sample rate … (project)" line (shared Dialog has no header slot); no lone row.
+- Stem count has a hover reason: muted, empty and unsoloed (when soloing) tracks are skipped (matches audibleStemTracks); help page + popover say the same.
+- Help image docs/help/music/images/export-stems-dialog.png refreshed.
+- Tests: typecheck clean; qaUi 10/10; npm test 3073 tests, 3072 pass, 0 fail, 1 skipped; build OK; harness daw-d17d-stems passAll true.

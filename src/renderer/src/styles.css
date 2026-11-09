@@ -7018,6 +7018,7 @@ html:has(.onb-screen) body {
 .render-mix-row { display: flex; align-items: flex-end; gap: var(--space-4); }
 .render-mix-row > .ui-textfield { flex: 1; }
 .render-mix-count { padding-bottom: var(--space-3); color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.render-mix-rate-row { display: flex; align-items: center; gap: var(--space-3); }
 .render-mix-help { max-width: 340px; }
 .render-mix-help p { margin: 0 0 var(--space-3); }
 .render-mix-help p:last-child { margin-bottom: 0; }
