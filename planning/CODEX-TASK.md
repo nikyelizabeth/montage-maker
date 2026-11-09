@@ -1,13 +1,14 @@
 ﻿## STATE (updated 2026-11-09T10:00 by claude-opus)
-Last commit: dfc495db CP2 Music mixer in its own window
-Done: audit; CP1 (8369f03d) intent allowlist; CP2 (dfc495db) Music mixer pop-out; CP3 Piano roll pop-out (pianoRoll panel kind, ENABLED_FUTURE_KINDS musicMixer+pianoRoll, Window menu window.popOutPianoRoll, LowerPanel Detached placeholder, freeze/bounce/sampler hidden in a view, grid fills window, help; harness carry5-piano-popout 14/14 incl. end-to-end refusal of a non-music intent) — committing
-Next action: CP4 Arrangement pop-out (audio-only bits: rec arm, file drop paths, peaks IPC) or split to follow-up; then full npm test + report
-Failing: none
+Last commit: b65e7cab CP3 Piano roll in its own window
+Done: CP1 8369f03d intent allowlist; CP2 dfc495db Music mixer pop-out; CP3 b65e7cab Piano roll pop-out; report planning/reports/DAW-CARRY-5.md (partial); follow-up 3454b + UI review 34541 queued
+Next action: none in this task (Status done, Result partial); next is 34541-UIREVIEW-DAW-CARRY-5 then 3454b
+Failing: test/ui/qaUi.test.ts "controls ... allowlist" RenderMixDialog.tsx 6 raw controls > 4 (pre-existing from baa62900, not this task)
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
+Output: 8369f03d, dfc495db, b65e7cab (+ report commit)
 Model: opus
 Agents: claude-opus
 Id: DAW-CARRY-5
