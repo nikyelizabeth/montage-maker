@@ -3,6 +3,7 @@ import type { MusicSection } from '../../../../shared/music/model'
 import type { MusicInsert } from '../../../../shared/audioInserts'
 import { MASTER_OUTPUT, MAX_GAIN_DB, MIN_GAIN_DB, OUTPUT_TARGET_TYPES, SEND_TRACK_TYPES } from '../../../../shared/music/model'
 import { Button, Select } from '../../ui'
+import { InfoTip } from '../InfoTip'
 import { DEFAULT_PAN_LAW_DB, PAN_LAWS_DB } from '../../../../shared/audioGraph'
 import { stripArm } from '../../../../shared/music/recording'
 import { useRecStrips } from '../../store/recStrips'
@@ -668,6 +669,12 @@ export function Mixer({ section, docked = false }: { section: MusicSection; dock
               </button>
             ))}
             <button type="button" className="btn" data-testid="mixer-show-all" onClick={showAllStrips}>Show all</button>
+          </span>
+        ) : null}
+        {/* FIX-UX-DAW-CARRY-5-review U4: one short line says where the editor-only controls are (help-text rule: no paragraph). */}
+        {isViewWindow() ? (
+          <span className="mx-popout-hint" data-testid="mixer-popout-hint">
+            <InfoTip topic="controls in the main window">Record arm, the recorder, metronome and tuner are in the main window&apos;s mixer.</InfoTip>
           </span>
         ) : null}
       </div>

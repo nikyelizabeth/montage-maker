@@ -557,6 +557,10 @@ h3:first-child {
 .split-handle-v { width: 6px; flex: none; cursor: col-resize; background: var(--border); touch-action: none; }
 .split-handle-v:hover, .split-handle-v:focus-visible { background: var(--accent); outline: none; }
 .music-dock { flex: none; min-width: 0; display: flex; flex-direction: column; overflow: hidden; background: var(--surface-mixer); }
+/* FIX-UX-DAW-CARRY-5-review F10: slim placeholder while the mixer is in its own window (sentence + Dock back, top-aligned). */
+.music-dock.detached { width: 168px; border-left: 1px solid var(--border); }
+.music-dock.detached > .panel-detached { justify-content: flex-start; padding: 12px 8px; font-size: var(--font-sm); }
+.mx-popout-hint { display: inline-flex; align-items: center; }
 .music-dock > .mixer { flex: 1 1 0; min-height: 0; max-height: none; position: static; border-top: 0; flex-wrap: wrap; align-content: flex-start; overflow: auto; }
 .mixer.docked .mx-view { flex: 1 1 100%; }
 .mixer.docked .mx-strips { flex: 0 1 auto; min-width: 0; overflow-x: auto; }
@@ -831,7 +835,8 @@ h3:first-child {
 .mixer .mx-strip .mu-toggles { justify-content: center; gap: 2px; }
 .mixer .mx-strip .mu-toggle { min-width: 18px; padding: 0 3px; }
 .mixer .mx-strip .mu-toggle.t-solo.on { background: var(--warn); }
-.mixer .mx-strip .mu-toggle.t-mute.on { background: var(--muted); color: var(--accent-fg); }
+/* FIX-UX-DAW-CARRY-5-review F5: an active M is the same solid accent "on" fill as the track header M (not the grey selected fill + accent border, which read as a focus ring). */
+.mixer .mx-strip .mu-toggle.t-mute.on, .mixer .mx-strip .mu-toggle.t-mute.is-selected { background: var(--accent); color: var(--accent-fg); border-color: transparent; }
 /* review2 N1: a lit M/S/R/lock keeps its width (no tick glyph), so the row never reflows; the non-colour cue is an inset ring
    (aria-pressed carries the state for assistive tech). */
 .mixer .mx-strip .mu-toggle.is-selected::after, .mixer .mx-strip .mu-toggle.on::after { content: none; }
@@ -7480,6 +7485,10 @@ html[data-chrome='integrated'] .view-head :is(button, input, select, a) {
 .dev-badge { margin-left: 6px; padding: 0 5px; border-radius: 4px; font-size: 10px; font-weight: 700; letter-spacing: 0.06em; vertical-align: middle; background: var(--accent); color: var(--accent-fg); -webkit-text-fill-color: var(--accent-fg); } /* design-check-allow: intentional non-token size (icon/badge/hero text) */
 .exit-fullscreen { padding: 4px 10px; }
 .view-head .view-project { flex: 1; opacity: 0.7; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* FIX-UX-DAW-CARRY-5-review F1/U1: one sentence-case title "<Panel> — <project> • Unsaved"; it takes the free width so the buttons sit flush right. */
+.view-head h2.view-title { flex: 1; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--font-sm); letter-spacing: 0; text-transform: none; }
+.view-head h2.view-title .view-project { opacity: 1; color: var(--muted); font-weight: 400; }
+.view-head h2.view-title .view-unsaved { color: var(--warn); font-weight: 400; }
 .view-body { flex: 1; min-height: 0; overflow: auto; }
 /* The timeline's absolutely positioned scroller needs a definite height: give it the whole body. */
 .view-body:has(> .tl-editor) { display: flex; flex-direction: column; overflow: hidden; }
@@ -7488,8 +7497,20 @@ html[data-chrome='integrated'] .view-head :is(button, input, select, a) {
 .view-body:has(> .mixer) { display: flex; flex-direction: column; overflow: hidden; }
 /* The piano roll in its own window: the note grid takes the window height left over by the toolbar, ruler and velocity lane. */
 .view-window[data-panel="pianoRoll"] .piano-roll { border-block-start: 0; }
-.view-window[data-panel="pianoRoll"] .piano-scroll { block-size: max(260px, calc(100vh - 300px)); }
-.view-body > .mixer { flex: 1 1 0; min-height: 0; max-height: none; position: static; border-top: 0; flex-wrap: wrap; align-content: flex-start; overflow: auto; }
+/* FIX-UX-DAW-CARRY-5-review F7: the note grid takes every pixel the toolbar, ruler, velocity lane, status and disclosures leave. */
+.view-window[data-panel="pianoRoll"] .piano-roll > .piano-scroll { flex: 1 1 0; block-size: auto; min-block-size: 160px; }
+.view-body > .mixer { flex: 1 1 0; min-height: 0; max-height: none; position: static; border-top: 0; flex-wrap: nowrap; overflow: auto; }
+/* FIX-UX-DAW-CARRY-5-review F2/F3: in its own window the strip row takes the window width (wide strips share it up to a cap) with
+   Master pinned at the right edge; the board takes the window height so the faders and meters grow with it. */
+.view-body > .mixer .mx-board { flex: 1 1 auto; min-height: 0; }
+.view-body > .mixer .mx-strips { flex: 1 1 auto; }
+.view-body > .mixer:not(.narrow) .mx-strips > .mx-strip { flex: 1 1 92px; max-width: 132px; }
+.view-body > .mixer .mx-board > .mx-master { margin-left: auto; }
+/* The piano roll's own window: its title is in the window header, so the toolbar's second "Piano roll" label is hidden (kept for screen readers). */
+.view-window[data-panel="pianoRoll"] .piano-roll > .arr-toolbar > .music-section-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.view-window[data-panel="pianoRoll"] .view-body { display: flex; flex-direction: column; }
+.view-window[data-panel="pianoRoll"] .piano-roll { flex: 1 0 auto; display: flex; flex-direction: column; }
+.view-window[data-panel="pianoRoll"] .piano-roll > * { flex: none; }
 .view-note { padding: 16px; opacity: 0.7; }
 .panel-detached { display: flex; flex-direction: column; gap: 8px; align-items: center; justify-content: center; padding: 16px; opacity: 0.85; text-align: center; }
 

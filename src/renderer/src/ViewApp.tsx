@@ -108,22 +108,28 @@ function ViewApp({ panel, section }: { panel: string; section?: string }): React
   const ready = known && VIEW_READY.includes(panel)
   const sec = known && isSection(panel, section) ? section : undefined
   const title = known ? (sec ? sectionTitle(panel, sec) : PANEL_TITLES[panel]) : 'Panel'
+  // FIX-UX-DAW-CARRY-5-review F1/U1: one title "<Panel> — <project>" with the studio bar's Unsaved mark; the OS window title stays
+  // generic (main keeps it free of file names). Undo/Redo (U3) in every pop-out that edits the project: the editor runs them on its
+  // one history (music panels may send undo/redo, shared/viewIntentPolicy). Dock back always sits at the right edge.
+  const projectName = shared ? (shared.name ?? (shared.filePath ? shared.filePath.split(/[\\/]/).pop()!.replace(/\.[^.]+$/, '') : 'Untitled')) : null
+  const edits = panel === 'timeline' || panel === 'musicMixer' || panel === 'pianoRoll'
   return (
     <div className="view-window" data-panel={panel}>
       <header className="region-head view-head">
-        <h2>{extraBrowser ? 'Browser window' : title}</h2>
-        {!extraBrowser && <span className="view-project">{shared ? (shared.name ?? (shared.filePath ? shared.filePath.split(/[\\/]/).pop()!.replace(/\.[^.]+$/, '') : 'Untitled')) : 'Waiting for the editor…'}</span>}
-        {panel === 'timeline' && shared && (
+        <h2 className="view-title" data-testid="view-title">
+          {extraBrowser ? 'Browser window' : <>{title} <span className="view-project">— {projectName ?? 'Waiting for the editor…'}</span>{shared?.dirty ? <span className="view-unsaved" data-testid="view-unsaved"> • Unsaved</span> : null}</>}
+        </h2>
+        {edits && shared && (
           <>
-            <button disabled={!shared.undoLabel} title={shared.undoLabel ? `Undo ${shared.undoLabel}` : 'Nothing to undo'} onClick={() => viewUndo()}>
+            <button data-testid="view-undo" disabled={!shared.undoLabel} title={shared.undoLabel ? `Undo ${shared.undoLabel} (Ctrl+Z in the main window)` : 'Nothing to undo'} onClick={() => viewUndo()}>
               Undo
             </button>
-            <button disabled={!shared.redoLabel} title={shared.redoLabel ? `Redo ${shared.redoLabel}` : 'Nothing to redo'} onClick={() => viewRedo()}>
+            <button data-testid="view-redo" disabled={!shared.redoLabel} title={shared.redoLabel ? `Redo ${shared.redoLabel}` : 'Nothing to redo'} onClick={() => viewRedo()}>
               Redo
             </button>
           </>
         )}
-        <button title={extraBrowser ? 'Close this Browser window and its tabs' : 'Close this window; the panel returns to the main window'} onClick={() => window.close()}>
+        <button className="view-dock" data-testid="view-dock-back" title={extraBrowser ? 'Close this Browser window and its tabs' : 'Close this window; the panel returns to the main window'} onClick={() => window.close()}>
           {extraBrowser ? 'Close window' : 'Dock back'}
         </button>
       </header>

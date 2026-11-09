@@ -210,7 +210,14 @@ export function MusicWorkspace({ music, view }: { music: unknown; view: Workspac
           at 1920x1080 without scrolling past the tall mixer; the mixer follows it and the workspace scrolls to it. */}
       {panels.lower && <LowerPanel section={section} />}
           </div>
-          {panels.mixer && panels.arrangement && (
+          {/* FIX-UX-DAW-CARRY-5-review F10: while the mixer is in its own window the dock shrinks to a slim placeholder (no resize
+              handle) and the arrangement gets the width; the saved dock width is kept and comes back with Dock back. */}
+          {panels.mixer && panels.arrangement && mixerAway && (
+            <div className="music-dock detached" data-testid="music-dock" data-detached="true">
+              <Detached id="musicMixer" what="The music mixer" />
+            </div>
+          )}
+          {panels.mixer && panels.arrangement && !mixerAway && (
             <>
               <div
                 className="split-handle-v"
@@ -241,7 +248,7 @@ export function MusicWorkspace({ music, view }: { music: unknown; view: Workspac
                 }}
               />
               <div className="music-dock" style={{ width: dockW }} data-testid="music-dock">
-                {mixerAway ? <Detached id="musicMixer" what="The music mixer" /> : <Mixer section={section} docked />}
+                <Mixer section={section} docked />
               </div>
             </>
           )}
