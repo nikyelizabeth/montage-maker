@@ -433,6 +433,145 @@ static void soak (int seconds, bool legacy, int onlyBs = 0)
 #endif
 }
 
+// QB-music-pro-readiness-3 cp1: many-track project under real-time pacing. Even tracks play a sine clip, odd tracks an instrument
+// STAND-IN (8 saw voices + one-pole low pass, a polyphonic-synth-sized load; NOT the shipped PolySynth, which needs JUCE and
+// cannot link into this plain C++ test). Every track has real Eq + Compressor inserts; the first 8 also a real Reverb.
+// Three equal phases: steady, dynamic edits (insert add/remove every 100 ms, graph swap with 4 tracks fewer/more every 2 s),
+// seek storm (loop on, locate every 100 ms). Misses are counted per phase against the device period.
+class StandInVoices final : public MonoSource
+{
+public:
+    StandInVoices (uint64_t owner, double rate, int seed) : MonoSource (owner, rate), base (55.0 * (1 + seed % 5)) {}
+    bool renderMono (float* out, int frames, const MonoSourceContext&) noexcept override
+    {
+        for (int i = 0; i < frames; ++i)
+        {
+            float s = 0.0f;
+            for (int v = 0; v < 8; ++v) { ph[v] += (float) (base * (1.0 + 0.5 * v) / preparedSampleRate); if (ph[v] >= 1.0f) ph[v] -= 1.0f; s += (2.0f * ph[v] - 1.0f); }
+            lp += 0.2f * (s * 0.02f - lp);
+            out[i] = lp;
+        }
+        return true;
+    }
+private:
+    double base; float ph[8] {}; float lp = 0.0f;
+};
+
+static GraphSpec manyTracksGraph (Engine& e, int n, double sr)
+{
+    GraphSpec g;
+    for (int t = 0; t < n; ++t)
+    {
+        char id[8]; std::snprintf (id, sizeof id, "t%d", t);
+        TrackSpec ts = track (id, 0.4f, ((t % 9) - 4) / 5.0f, { sine (0, (int64_t) 100000000, 110.0f * (float) (1 + t % 12), 0.03f) });
+        if (t % 2 == 1) { ts.clips.clear(); ts.instrument = std::make_shared<StandInVoices> (e.monoSourceOwner(), sr, t); }
+        g.tracks.push_back (std::move (ts));
+    }
+    return g;
+}
+
+static void tracksSoak (int seconds, int nTracks, int bs)
+{
+#ifdef _WIN32
+    timeBeginPeriod (1);
+    HANDLE hrTimer = CreateWaitableTimerExW (nullptr, nullptr, 0x00000002, TIMER_ALL_ACCESS);
+#else
+    void* hrTimer = nullptr;
+#endif
+    const double sr = 48000.0;
+    Engine e (true); e.setSampleRate (sr); e.setDriven (true);
+    Controller c (e);
+    using mmdsp::FxType;
+    auto fx = [] (FxType t) { InsertSpec s; s.type = (uint8_t) t; s.mix = 1.0f; mmdsp::defaultParams (t, s.p.data()); return s; };
+    std::string err = c.setGraph (manyTracksGraph (e, nTracks, sr));
+    if (! err.empty()) { std::printf ("TRACKS setGraph refused: %s\n", err.c_str()); return; }
+    int heavyFail = 0, insertFail = 0;
+    for (int t = 0; t < nTracks; ++t)
+    {
+        char id[8]; std::snprintf (id, sizeof id, "t%d", t);
+        if (! c.setInsert (id, 0, fx (FxType::Eq)).empty()) ++insertFail;
+        if (! c.setInsert (id, 1, fx (FxType::Compressor)).empty()) ++insertFail;
+        if (t < 8 && ! c.setInsert (id, 2, fx (FxType::Reverb)).empty()) ++heavyFail;
+    }
+    c.play();
+    std::atomic<int> phase { 0 };
+    std::atomic<bool> stopC { false };
+    std::atomic<long> edits { 0 }, swaps { 0 }, seeks { 0 }, editFail { 0 };
+    std::thread ctl ([&] {
+        int i = 0; int tick = 0;
+        while (! stopC)
+        {
+            std::this_thread::sleep_for (std::chrono::milliseconds (100)); ++tick;
+            const int ph = phase.load();
+            if (ph == 1)
+            {
+                char id[8]; std::snprintf (id, sizeof id, "t%d", (i * 7) % nTracks);
+                InsertSpec s = (i & 1) ? fx (FxType::LowPass) : InsertSpec {};
+                const std::string er = c.setInsert (id, 3, s);
+                if (! er.empty()) { if (++editFail == 1) std::printf ("TRACKSREFUSED first: setInsert %s: %s\n", id, er.c_str()); } else ++edits;
+                ++i;
+                if (tick % 20 == 0)
+                {
+                    const int n2 = ((tick / 20) & 1) ? std::max (2, nTracks - 4) : nTracks;
+                    const std::string eg = c.setGraph (manyTracksGraph (e, n2, sr));
+                    if (! eg.empty()) { ++editFail; std::printf ("TRACKSREFUSED setGraph(%d): %s\n", n2, eg.c_str()); } else ++swaps;
+                }
+            }
+            else if (ph == 2)
+            {
+                if (tick % 50 == 0) c.setLoop (0, 48000 * 5, true);
+                const std::string el = c.locate ((int64_t) ((i * 48271) % (48000 * 5)));
+                if (! el.empty()) { if (++editFail == 1) std::printf ("TRACKSREFUSED first: locate: %s\n", el.c_str()); } else ++seeks;
+                ++i;
+            }
+        }
+    });
+    std::vector<float> l ((size_t) bs), r ((size_t) bs);
+    const double period = (double) bs / sr;
+    const long long total = (long long) (seconds * sr / bs);
+    long long misses[3] = { 0, 0, 0 };
+    const double ramStart = workingSetMb(); double ramMax = ramStart;
+    const auto start = std::chrono::steady_clock::now();
+    for (long long k = 0; k < total; ++k)
+    {
+        const int ph = (int) std::min<long long> (2, k * 3 / std::max<long long> (1, total));
+        if (ph != phase.load()) { phase.store (ph); if (ph == 2) c.setLoop (0, 48000 * 5, true); }
+        if (k % (long long) (10.0 * sr / bs) == 0) ramMax = std::max (ramMax, workingSetMb());
+        const auto due = start + std::chrono::duration_cast<std::chrono::steady_clock::duration> (std::chrono::duration<double> (period * (double) k));
+        while (std::chrono::steady_clock::now() < due)
+        {
+            const auto left = due - std::chrono::steady_clock::now();
+            if (left <= std::chrono::milliseconds (2)) continue;
+#ifdef _WIN32
+            if (hrTimer != nullptr)
+            {
+                LARGE_INTEGER dueTime; dueTime.QuadPart = -(std::chrono::duration_cast<std::chrono::nanoseconds> (left - std::chrono::milliseconds (2)).count() / 100);
+                SetWaitableTimer (hrTimer, &dueTime, 0, nullptr, nullptr, FALSE);
+                WaitForSingleObject (hrTimer, INFINITE);
+                continue;
+            }
+#endif
+            std::this_thread::sleep_for (std::chrono::milliseconds (1));
+        }
+        e.render (l.data(), r.data(), bs);
+        const auto nextDue = start + std::chrono::duration_cast<std::chrono::steady_clock::duration> (std::chrono::duration<double> (period * (double) (k + 1)));
+        if (std::chrono::steady_clock::now() > nextDue) ++misses[ph];
+    }
+    stopC = true; ctl.join();
+    const auto s = e.stats();
+    std::printf ("TRACKS %d tracks (%d sine + %d instrument stand-in, 8-voice), Eq+Compressor on all, Reverb on 8, %d frames @ 48 kHz, %d s (3 phases)\n",
+                 nTracks, (nTracks + 1) / 2, nTracks / 2, bs, seconds);
+    std::printf ("TRACKSRESULT misses steady %lld, dynamic %lld, seek %lld; callback overruns %llu; cpu avg %.2f%%, cpu peak %.2f%%; late commands %llu\n",
+                 misses[0], misses[1], misses[2], (unsigned long long) s.overruns, s.cpuAvg * 100.0, s.cpuPeak * 100.0, (unsigned long long) s.lateCommands);
+    std::printf ("TRACKSEDITS insert edits %ld, graph swaps %ld, seeks %ld, refused edits %ld, initial insert refusals %d (reverb %d)\n",
+                 edits.load(), swaps.load(), seeks.load(), editFail.load(), insertFail, heavyFail);
+    std::printf ("TRACKSRAM working set start %.1f MB, max %.1f MB, end %.1f MB\n", ramStart, std::max (ramMax, workingSetMb()), workingSetMb());
+#ifdef _WIN32
+    if (hrTimer != nullptr) CloseHandle (hrTimer);
+    timeEndPeriod (1);
+#endif
+}
+
 // ARCH-1: the position report from the audio thread. One writer publishing (n, 1000n, n odd) as fast as it can while a reader
 // reads: every successful read must be a consistent triple, and the writer must never be slowed by the reader (no lock, no wait).
 static void testClockSnap()
@@ -1242,6 +1381,7 @@ static void testInputTrim()
 
 int main (int argc, char** argv)
 {
+    if (argc >= 5 && std::string (argv[1]) == "tracksbuf") { tracksSoak (std::atoi (argv[2]), std::atoi (argv[3]), std::atoi (argv[4])); return 0; }
     if (argc >= 4 && std::string (argv[1]) == "soakbuf") { soak (std::atoi (argv[2]), false, std::atoi (argv[3])); return 0; }
     if (argc >= 3 && std::string (argv[1]) == "soak") { soak (std::atoi (argv[2]), argc >= 4 && std::string (argv[3]) == "legacy"); return 0; }
 #ifdef _WIN32

@@ -47,6 +47,30 @@ Reading: **not a clean pass.** CPU average is tiny, but the peak means single bl
 
 Explanation (partly proven): a miss occurs only when a single block takes several times its period (peak 353 %), while the average stays at 1.9 % — one block delayed, not sustained load. The 64-frame period is 1.33 ms, so any preemption of the test thread (another process, interrupt, frequency/core change) exceeds it; the longer periods absorb the same stalls. Not proven which OS event causes it (no ETW trace); the stalls scale with the 1 h runs above. Verdict: intermittent at 64 frames on a busy shared PC; absent at >= 256. A real-device 64-frame claim stays **untested**.
 
-## Not done in this task so far (untested)
+## R6 32 / 64-track projects (QB-music-pro-readiness-3 cp1)
 
-cp3-5: 32 / 64-track projects with instruments and effects, dynamic add/remove during playback, repeated seek/loop, device disconnect/reconnect, repeat export hash on the 32-track project. `planning/hw.ps1 soak-rt` has no duration argument and the script may not be edited by agents.
+`npm run soak:rt:tracks -- <s> <tracks> <buffer>` (mm-rt-test `tracksbuf`, 60 s, 48 kHz, null clock paced by the high-resolution timer, no physical device, shared busy PC). Half the tracks play a sine clip, half an **instrument stand-in** (8 saw voices + one-pole low pass in the test file; NOT the shipped PolySynth, which needs JUCE and cannot link into this plain C++ test, so shipped-synth cost per voice is **untested** here). Every track has real Eq + Compressor inserts, 8 also a real Reverb. Three 20 s phases: steady; dynamic (an insert add/remove every 100 ms, a graph swap to 4 tracks fewer/more every 2 s); seek storm (loop 0-5 s, locate every 100 ms). Misses = blocks finishing after their device deadline.
+
+| Tracks | Buffer | Misses steady / dynamic / seek | Callback overruns | CPU avg / peak | Working set start / max / end | Edits: insert / graph swap / seek |
+|---|---|---|---|---|---|---|
+| 32 | 256 | 0 / 0 / 0 (run 1); 0 / 0 / 1 (run 2) | 0; 1 | 15.73 % / 69.63 %; 15.50 % / 104.87 % | 32.5 / 33.2 / 33.2 MB | 174 / 9 / 187; 185 / 10 / 200 |
+| 32 | 128 | 0 / 1 / 0 | 1 | 15.38 % / 112.54 % | 32.5 / 33.2 / 33.2 MB | 189 / 10 / 200 |
+| 64 | 128 | 0 / 0 / 0 | 0 | 28.11 % / 87.20 % | 32.6 / 33.5 / 33.4 MB | 194 / 10 / 200 |
+| 64 | 256 | 1 / 1 / 2 | 3 | 27.61 % / 141.61 % | 32.6 / 33.5 / 33.5 MB | 194 / 10 / 200 |
+| 64 | 512 | 0 / 0 / 0 | 0 | 27.25 % / 79.44 % | 32.6 / 33.7 / 33.6 MB | 194 / 10 / 200 |
+
+Reading: average CPU scales with track count (15.5 % at 32, 27-28 % at 64, single core, stand-in instruments) and is independent of buffer size; memory is flat (no growth over three phases). The few misses (0-4 per 60 s run, all with a one-block peak of 80-140 %) are not tied to a phase or buffer size (64 tracks at 256 shows 4, at 128 and 512 shows 0), the same intermittent single-block stalls found in cp2 of task 2 on this shared PC; they are **not** proven to be engine cost. Refused edits (5-13 per run) are all `setInsert` on a track the graph swap had just removed ("unknown track"), the expected refusal; no `setGraph`/`locate` was ever refused. No late commands. Hardware: development PC (shared, other processes running), no real audio device.
+
+## R6/R8 32-track repeat export and device disconnect/reconnect (cp2)
+
+`npm run qb:pro3` (`planning/app/checks/qb-pro-readiness-3.test.ts`, 2 tests, 2/2 pass).
+
+| Check | Setup | Result |
+|---|---|---|
+| Repeat export x2 | 32 audio tracks (staggered starts, per-track gain/pan, fades), 10 s, 48 kHz, 24-bit, offline job | both files 2 880 044 bytes, sha256 `b4780d20...e88bac0` identical; 1699 ms and 1685 ms (about 5.9x real time, includes graph load; each track plays the same source; the graph description carries no inserts, so effects are not in this export) |
+| Disconnect / reconnect | 32 tracks playing on the real output "Odyssey G95SC (NVIDIA High Definition Audio)", WASAPI shared, 48 kHz / 256 frames, `debugUnplug` test hook | **simulated** (the service's hook, not a cable pull or driver removal): 1 `deviceState: disconnected` event, service answered ping while disconnected, replug reopened the device (`audioOpen: true`) without a service restart; 6.1 s test. Whether playback continues audibly after reopen and real-driver unplug behaviour are **untested** |
+
+## Not done in this task (untested)
+
+- cp3 idle re-run of the 1 h soak at 64 / 128: not run. The PC was in use throughout, an idle PC cannot be arranged from inside the session, and a two-hour run would hold the lane; the 46 / 466 misses therefore remain unexplained beyond the single-block-stall evidence above. `npm run soak:rt:1h64` / `soak:rt:1h128` are ready for an idle slot.
+- Shipped PolySynth / sampler cost at 32-64 instrument tracks (only the stand-in was measured), insert-carrying export, physical unplug.
