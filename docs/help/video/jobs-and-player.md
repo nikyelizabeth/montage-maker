@@ -10,7 +10,7 @@ The Jobs header groups its controls in the order you use them, and nothing was r
 ![The Jobs view in the Mirage theme at 1366 x 768, header in three groups](images/jobs-header-mirage.png)
 
 ## Open the media player
-Choose **Player > Open Media Player** (or **Play a file…**) to play a video, sound, GIF or picture without a project. The launcher offers **Open file(s)…** and **Open from Library…** and lists what you played in this session.
+Choose **Media > Open Media Player** (or **Play a file…**) to play a video, sound, GIF or picture without a project. The launcher offers **Open file(s)…** and **Open from Library…** and lists what you played in this session.
 
 ![The Media Player launcher at the bottom right of the window](images/player-launcher-mirage.png)
 

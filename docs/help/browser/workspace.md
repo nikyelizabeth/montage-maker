@@ -29,7 +29,7 @@ The Browser workspace provides an isolated web browser inside Montage Maker for 
 3. Allowed popups open as new tabs within the current session. Manage site exceptions under **Settings** > **Popups**.
 
 ### Several Browser windows
-1. Open a new window by clicking **+ window** in the tab strip, pressing **Ctrl+N** while focused in the Browser, or selecting **File** > **New Browser window**.
+1. Open a new window by clicking **+ window** in the tab strip, pressing **Ctrl+N** while focused in the Browser, or selecting **Tools** > **Browser** > **New Browser window**.
 2. Up to 8 Browser windows can be open at once, with up to 12 tabs per window and 40 tabs total across all windows. All windows share cookies, bookmarks, and preferences.
 3. To open a Private window, press **Ctrl+Shift+N** or choose **New private window** from the **Windows** menu. Private windows operate in an isolated in-memory session that keeps no history and wipes site data when closed. The Private window shows a **Private** badge beside the address bar.
 
@@ -52,7 +52,7 @@ The Browser workspace provides an isolated web browser inside Montage Maker for 
 
 ## Shortcuts
 
-- **Ctrl+N**: Open a new Browser window (when the Browser has focus; registered as **New Browser window** under File).
+- **Ctrl+N**: Open a new Browser window (when the Browser has focus; registered as **New Browser window** under Tools > Browser).
 - **Ctrl+Shift+N**: Open a new private window (registered as **New private window** under File).
 - **Ctrl+H**: Open or close the browsing history panel (registered as **Browser history** under Tools).
 - **Enter**: Navigate to the typed address or search query in the address bar.
