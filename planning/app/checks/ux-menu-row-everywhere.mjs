@@ -38,9 +38,11 @@ for (const [i, size] of sizes.entries()) {
   const clickText = (sel, text) => app.ev(`const el = [...document.querySelectorAll(${JSON.stringify(sel)})].find((b) => b.textContent.trim().startsWith(${JSON.stringify(text)})); if (!el) return false; el.click(); await new Promise((r) => setTimeout(r, 700)); return true`)
   const studio = async (id) => {
     if (await click(`[data-studio="${id}"]`)) return true
-    await click('button[aria-label="Studio"]')
+    // Below 1440 px the studio tabs give way: the page pill at the left of the studio bar lists the studios (one page selector).
+    if (!(await click('[aria-label^="Page:"]'))) await click('button[aria-label="Studio"]')
     const label = { video: 'Video Studio', music: 'Music Studio', combined: 'Music Video' }[id]
-    return clickText('[role^="menuitem"]', label)
+    // The checked radio item starts with a "●" mark; compare without it.
+    return app.ev(`const el = [...document.querySelectorAll('[role^="menuitem"]')].find((b) => b.textContent.trim().replace(/^●\\s*/, '').startsWith(${JSON.stringify(label)})); if (!el) return false; el.click(); await new Promise((r) => setTimeout(r, 700)); return true`)
   }
   try {
     await wait(2000)

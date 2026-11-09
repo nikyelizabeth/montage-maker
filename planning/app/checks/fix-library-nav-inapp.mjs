@@ -68,14 +68,16 @@ try {
         continue
       }
       const p = await app.ev(probe)
-      const editor = (p.title ?? '').startsWith('Page: Montage') || p.musicTabs > 0
+      // The pill names the studio in an editor ("Page: Video studio", "Page: Music Video studio"; was "Page: Montage").
+      const editor = /^Page: (Montage|.*studio\b)/.test(p.title ?? '') || p.musicTabs > 0
       const cur = currentStudio(p)
       log(editor && cur === s, `from ${pageLabel} -> ${s}`, { title: p.title, current: cur, musicTabs: p.musicTabs })
     }
   }
 
   await runStudios('Home (new project)')
-  for (const page of ['Library', 'Browser', 'Split / Trim', 'Convert', 'Jobs']) {
+  // Page labels from the shared page list (src/shared/pageDestinations.ts; "Split / Trim" is now "Split").
+  for (const page of ['Library', 'Browser', 'Split', 'Convert', 'Jobs']) {
     const label = page.split(' ')[0]
     const went = await goPage(page)
     const p = await app.ev(probe)
