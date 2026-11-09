@@ -1,5 +1,6 @@
 ﻿## STATE (updated 2026-11-09 by claude-opus)
-Last commit: (this commit) 1.6.9 FIX-UIREVIEW-DAW-D17 Mix-as dialog fixes
+Last commit: 84b84d8a 1.6.9 FIX-UIREVIEW-DAW-D17 Mix-as dialog fixes
+Output: 84b84d8a
 Done: 1, 2, 3, 4, 5, 6, 7
 Next action: none; task done. 3459c takes the D17d shots, 3459c1 re-reviews.
 Failing: none
