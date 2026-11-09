@@ -1,5 +1,6 @@
 ﻿## STATE (updated 2026-11-09 by claude-opus)
-Last commit: (this commit) FIX-UX-DAW-D16b-review2
+Last commit: 9e489a79 FIX-UX-DAW-D16b-review2: piano-roll More popover placed with the shared usePopoverPlace … (Claude)
+Output: 9e489a79
 Done: N1, N2, N3, N4 (decision: no change), N6, checkpoint 5 (tests, build, harness 51/51, report, re-review 3452b1d queued)
 Next action: none; task done, re-review 3452b1d-UIREVIEW-DAW-D16b-review2 queued.
 Failing: none
