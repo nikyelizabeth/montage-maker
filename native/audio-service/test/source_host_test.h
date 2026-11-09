@@ -180,6 +180,30 @@ static void testSourceHost()
         CHECK(!r.feedFailed()&&at==total,"load render produced every frame without feed failure");CHECK(finite&&peak>0.001f,"load render is finite and audible");
         CHECK(secs<4.0,"load render is faster than real time");
     }
+    {   // DAW-D18b cp1: the instrument track's fader and pan (graph TrackSpec gain/pan, from gainDb/pan) apply to the built-in instrument
+        // offline: one note at 0 dB/centre vs -6 dB/L40 (pan -0.4). Every sample scales by gain * panGains ratio, the pan-compensated peak drops 6 dB.
+        constexpr int total=9600;const std::vector<Event> score{ev(100,Kind::NoteOn,60,47),ev(6000,Kind::NoteOff,60,47)};
+        const auto render=[&](float gain,float pan){
+            mmrt::GraphSpec graph;mmrt::TrackSpec t;t.id="keys";t.gain=gain;t.pan=pan;graph.tracks.push_back(t);
+            mmrt::OfflineRender r;mmrt::OfflineSpec o;o.sampleRate=48000;o.start=0;o.length=total;o.bitDepth=32;Buffer out(total);
+            CHECK(r.begin(graph,nullptr,o,std::make_unique<mmsynth::OfflineSourceFeed>(std::vector<mmsynth::OfflineSourceFeed::Track>{{"keys",47}},score,flat())).empty(),"fader/pan render begins");
+            int at=0;while(!r.done()&&!r.feedFailed()){std::vector<uint8_t> pcm;const auto n=r.pull(480,pcm);if(n<1)break;
+                for(int i=0;i<n;++i){std::memcpy(&out.l[size_t(at+i)],pcm.data()+size_t(i)*8,4);std::memcpy(&out.r[size_t(at+i)],pcm.data()+size_t(i)*8+4,4);}at+=int(n);}
+            CHECK(!r.feedFailed()&&at==total,"fader/pan render produced every frame");return out;};
+        const float g6=std::pow(10.0f,-6.0f/20.0f);const auto unity=render(1.0f,0.0f),mixed=render(g6,-0.4f);
+        float cl,cr,pl,pr;mmrt::panGains(0,cl,cr);mmrt::panGains(-0.4f,pl,pr);
+        const float kl=g6*pl/cl,kr=g6*pr/cr;float peakU=0,peakM=0,peakUL=0,peakML=0,peakUR=0,peakMR=0;bool scaled=true;
+        for(int i=0;i<total;++i){const float ul=unity.l[size_t(i)],ur=unity.r[size_t(i)],ml=mixed.l[size_t(i)],mr=mixed.r[size_t(i)];
+            scaled=scaled&&std::abs(ml-ul*kl)<=1.0e-6f+1.0e-5f*std::abs(ul)&&std::abs(mr-ur*kr)<=1.0e-6f+1.0e-5f*std::abs(ur);
+            peakUL=std::max(peakUL,std::abs(ul));peakUR=std::max(peakUR,std::abs(ur));peakML=std::max(peakML,std::abs(ml));peakMR=std::max(peakMR,std::abs(mr));
+            peakU=std::max(peakU,std::max(std::abs(ul)/cl,std::abs(ur)/cr));peakM=std::max(peakM,std::max(std::abs(ml)/pl,std::abs(mr)/pr));}
+        const double drop=20.0*std::log10(double(peakM)/double(peakU));
+        std::printf("instrument fader/pan: unity peak L %.4f R %.4f, -6 dB/L40 peak L %.4f R %.4f, pan-compensated drop %.3f dB\n",double(peakUL),double(peakUR),double(peakML),double(peakMR),drop);
+        CHECK(peakU>0.001f,"instrument note is audible at 0 dB");
+        CHECK(scaled,"every sample of the -6 dB/L40 instrument equals the 0 dB/centre one times gain x pan-law channel gain");
+        CHECK(std::abs(drop+6.0)<=0.1,"instrument peak drops 6 dB (+-0.1) at -6 dB");
+        CHECK(pl>pr&&peakML>peakMR,"L40 puts more of the instrument in the left channel (pan law split)");
+    }
     {   // DAW-D8c-F1: solo spans audio and instrument tracks in the service graph (instrument hard left, audio clip hard right)
         const auto run=[&](bool soloAudio,bool soloInstrument,float& left,float& right){
             auto storage=std::make_unique<mmrt::Engine>(true);auto& e=*storage;mmrt::Controller ctl{e};

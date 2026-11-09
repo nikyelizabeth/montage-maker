@@ -1,34 +1,38 @@
-﻿## STATE (updated 2026-11-09 by claude-opus)
-Last commit: (this commit) 1.6.9 DAW-D18 cp3 docs, report, follow-up
-Done: cp1 6f70661d (journey + stems fix), cp2 68461207 (protected journey), cp3 (J1 doc, feature matrix, HANDOFF, report, follow-up 3460b, original text saved)
-Next action: none in this task (Status done, Result partial); remainder is planning/queue/3460b-DAW-D18b-instrument-strip-busy-capture-soak.md.
-Failing: daw-d18-busy-capture.mjs by design (needs 3460b cp3 native real-time null input); no unit/full-suite failures
-Output: 6f70661d, 68461207, cp3 commit (see git log)
+﻿## STATE (updated 2026-11-09T00:00 by claude-opus)
+Last commit: (this commit) 1.6.9 DAW-D18b cp1 instrument fader/pan
+Done: cp1 (engine already applied graph gain/pan to instruments; model now accepts gainDb/pan/locked on MIDI tracks; live fader/pan-only changes go as setTrack so a playing instrument is not retired; native test -6.000 dB + pan-law split)
+Next action: cp2 mixer strip for MIDI tracks (Mixer.tsx mixer-pending-track -> TrackStrip without arm/trim), daw-d18-journey MIDI strip -6 dB/R20 step, help page shot, queue UIREVIEW.
+Failing: none (test/audioEncode.test.ts stem-batch cancel flaked once under parallel load, passes alone; not touched)
 Files in progress (uncommitted): none
 
 # Task
 
-Status: done
+Status: ready
 Model: opus
 Agents: claude-opus
-Id: DAW-D18
+Id: DAW-D18b
 Release: 1.6.9 DAW MIDI and instruments
+Lane: A
+Size: medium
+Depends: DAW-D18 (commits 6f70661d, 68461207 and its final commit)
+Owns: src/main/audioIpc.ts (debugNull test hook only), src/preload/index.ts (debugNull signature only), native/audio-service (null device test input only), src/shared/music/instrumentScore.ts, src/main/instrumentLive.ts, src/renderer/src/components/music/Mixer.tsx, test/*, test/native/*, planning/app/checks/daw-d18-*.mjs, docs/DAW-FEATURE-MATRIX.md, docs/journeys/J1-musician.md, docs/help/** (mixer page)
+Must-not-touch: master, tags, ..\montage-maker, stable data, planning/run-agents.ps1 and other runner files, export defaults, encryption policy
+Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/audioRenderInstruments.test.ts test/audioEncode.test.ts (+ new tests); npm run test:native via planning/hw.ps1 test-native for native changes; full npm test + npm run build before the last commit
 
 ## Goal
-Complete music journey and hardening. Run full section0D journey1 and applicable2/5/6/7 using real MIDI instrument/audio edits, mix, all promised formats/stems and Music Studio restart. Fix high issues or write targeted follow-ups before QA; performance metrics and feature-matrix honesty.
+Finish the DAW-D18 remainder found by the in-app song journey (planning/reports/DAW-D18.md): (1) the busy-UI capture soak, which needs a real-time null input; (2) MIDI/instrument tracks have no fader or pan in the mixer and the built-in instrument plays at a fixed level, so a song cannot be balanced; (3) a device/OS matrix and journey performance numbers recorded honestly.
 
-Dependencies: all D/CARRY/MX/MU; PQ foundation. Audit current code/reports first; do not duplicate completed behavior. Planning reference: PLAN-1.6.9, 1.6.6 availability and QA-1.6.6b.
+## Checkpoints
+1. Instrument level and pan in the engine. Instrument tracks' `gainDb`/`pan` (and mute/solo as today) apply to the built-in instrument in live playback, offline render and stems, using the existing pan law. Done when: a native/offline test renders one note at 0 dB and at -6 dB / L40 and the peaks differ by 6 dB (Â±0.1) with the pan law's channel split; the D17d stems null test (sum of stems = mix within 1 LSB) still passes; video-only never starts audio.
+2. Mixer strip for MIDI/instrument tracks. Replace the "pending" strip (Mixer.tsx `mixer-pending-track`, text "piano roll below" is also wrong on the Mix page) with the shared TrackStrip fader, dB entry, pan entry, M/S and lock for `midi`/instrument tracks (no record arm, no trim). Done when: daw-d18-journey sets the MIDI strip to -6 dB/R20, its stem peak drops 6 dB, the value survives save/relaunch (canonical hash), and a UIREVIEW task is queued (rule: every UI change gets `<prefix>1-UIREVIEW-...`). Help page for the mixer updated with a real harness shot.
+3. Real-time null input (test hooks only). Native `setNullInput` also works on the non-manual null clock; `audio:debugNull(channels, { realtime: true })` opens it (`debugNullRate` stays 48000 for the recorder). Done when: `planning/app/checks/daw-d18-busy-capture.mjs` (already written, header says not runnable yet) passes: 30 s two-input take while pages switch every second and the main thread is blocked 150 ms twice a second â€” 0 lost, 0 dropped, both inputs equal, within 10 % of wall time, clips placed with that length, page-switch p95 < 500 ms; native suite passes; remove the "NOT RUNNABLE YET" header.
+4. Device/OS matrix + numbers. Add a "Tested on" table to docs/journeys/J1-musician.md: this PC's Windows build, CPU, audio path (null/test clock, default output), MIDI (on-screen keyboard), screen size; every other row (physical interfaces, controllers, other Windows builds, high-DPI hardware, macOS/Linux) marked untested. Record the D18 journey timings and the soak's page-switch latency/xruns. Done when: the table exists, the feature matrix 1.6.9 section is updated, nothing untested is claimed.
 
-## Authoritative acceptance (copied from approved addenda)
-1. First launch -> choose New Music Project -> choose input/interface/instrument -> record MIDI and audio -> edit Piano Roll -> mix and export WAV/FLAC/MP3 and stems -> close app -> reopen directly into Music Studio with all edits, devices, panels and plugins restored appropriately. No video creation required.
+## Manager decisions (already made in DAW-D18)
+- MIDI input ports are not reopened automatically on relaunch (existing design in MidiInputsSetup); the journey checks that the saved choice is remembered. Do not change this.
+- An instrument score with no tracks renders audio only (src/main/audioRender.ts, DAW-D18); keep that.
+- Plugins: no plugin hosting in this release; "plugins restored" is recorded as not applicable, not faked.
+- Commit rule: one validated commit per checkpoint, subject `1.6.9 DAW-D18b cpN ... (Claude)`, STATE updated before each commit, report planning/reports/DAW-D18b.md.
 
-This checkpoint owns the goal's slice of the copied acceptance; all remaining clauses stay tracked in the plan/feature matrix. Do not mark the whole copied paragraph complete based on this slice.
-
-## Checks and in-app evidence
-in-app music song end-to-end; deterministic native null MIDI; busy UI capture soak; encrypted/decoy; device/OS matrix. Use deterministic fixtures and real native service where applicable; fake service tests alone do not prove audio. Run relevant typecheck/tests, real save/reopen/play/render when behavior is exposed, and short planning/app/checks harness with screenshots for changed UI. Record device/platform limits explicitly. Security/data-loss failures create fixes before QA and keep the release gate closed.
-
-## Rules
-Work only on develop in montage-maker-dev. Never edit watcher/release-auto/start-watcher or PAUSE. Preserve saved data and unknown fields; no mock or inert feature marked complete. Video-only never starts audio. Protected source/derived/analysis data never persists plaintext or enters shared caches. Audio callback never waits on IPC/disk/locks or allocates. Use existing service, ops, docking, Library/Player/jobs and timebase.ts. UI says Private Browsing / Private window. Keep unavailable controls hidden/labelled until production playback/render is verified. Isolated TEMP data only. Use PQ-3 text layer when available; logical CSS. Document tested versus unverified platforms/hardware. Any task exceeding a safe 1-3h checkpoint is split into a numbered follow-up before review/QA, preserving its complete acceptance. Commit validated work on develop with '<release> <area>: <Id> ... (Codex)' (or watcher equivalent), write report, update feature matrix honestly. Never leave finished work uncommitted. Full npm test/build at final task checkpoint; typecheck and focused tests while working; native tests for native/protocol/audio changes.
-
-
-RH-4 acceptance preservation: read applicable DAW-v2, AUDIO-MIXER, MUSIC-EXTRAS, PLATFORM-QUALITY, RELEASE-HYGIENE, MAINTAINABILITY, UX-SYSTEM, CREATOR-JOURNEYS and HELP-AND-CODECS addenda in planning/roadmap. These add acceptance, never replace original scope: real protected save/reopen, unchanged video-only engine behavior, native RT isolation, restore drills, truthful journey evidence, proportional checks and current help for exposed features. Scope stays the current release map; later features remain behind gates.
+## Platform fit
+Reuses: TrackStrip, Fader, ValueEntry, shared pan law, AudioRenderJobs, stems plan. Registers: no new commands. Specialised: instrument strips have no arm/trim. New shared pattern: none.

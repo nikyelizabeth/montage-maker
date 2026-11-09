@@ -34,7 +34,7 @@ import { isProtectedPath } from '../shared/library'
 import { readMusic, type MusicSection } from '../shared/music/model'
 import { musicRenderRefusal } from '../shared/music/availability'
 import { audioOnlySection, buildInstrumentScore, type InstrumentScore } from '../shared/music/instrumentScore'
-import { LiveInstruments, attachSamplers, hasInstrumentClips, type LiveReply, type SamplerSources } from './instrumentLive'
+import { LiveInstruments, attachSamplers, faderOnlyChanges, hasInstrumentClips, type LiveReply, type SamplerSources } from './instrumentLive'
 import { createSampleLoader } from './sampleLoader'
 import { samplerFromInstrument } from '../shared/music/instrumentSampler'
 import { AUDIO_EXTS, VIDEO_EXTS } from '../shared/types'
@@ -164,6 +164,7 @@ let deriveJobId: string | null = null
  * (the renderer never supplies routes, tempo or position). Cleared with the session on lock/logout/quit. */
 let lastTransport: TransportState | null = null
 let lastSyncedSection: MusicSection | null = null
+let lastMetronomeKey = 'null' // the metronome extra of the last full sync (a change needs a new graph)
 export const midiCaptureSources = {
   /** Status-only: never creates the service or the session (video-only projects stay service-free). */
   service: (): AudioService | null => session?.service ?? null,
@@ -181,6 +182,7 @@ export function resetPlayback(): void {
   liveRefs = {}
   lastTransport = null
   lastSyncedSection = null
+  lastMetronomeKey = 'null'
   void closeProtectedAudioReaders()
   session?.pump.dispose()
   gate?.dispose()
@@ -300,6 +302,7 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
           lengthSamples: span.value.lengthSamples,
           prepare: async () => {
             await live?.stop()
+            lastMetronomeKey = '' // the service graph is now the stem's: the next editor sync must be a full one
             const s = await k.s.sync(sec, refs)
             return { ok: s.ok, error: s.error, missing: s.missing, failed: s.failed }
           },
@@ -365,6 +368,7 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
       lengthSamples: span.value.lengthSamples,
       prepare: async () => {
         await live?.stop() // the sync replaces the service graph and retires any host (QA 7b #6): stop the feeder first
+        lastMetronomeKey = '' // render graph (no metronome): the next editor sync is a full one
         const s = await k.s.sync(section, refs)
         return { ok: s.ok, error: s.error, missing: s.missing, failed: s.failed }
       },
@@ -453,6 +457,7 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
       newId: () => randomUUID(),
       prepare: async () => {
         await live?.stop() // the sync replaces the service graph and retires any host: stop the feeder first
+        lastMetronomeKey = '' // derive graph: the next editor sync is a full one
         const s = await k.s.sync(plan.renderSection, refs)
         return { ok: s.ok, error: s.error, missing: s.missing, failed: s.failed }
       },
@@ -492,6 +497,19 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
     if (typeof refsRaw !== 'object' || refsRaw === null || Array.isArray(refsRaw)) return { ok: false, error: 'Bad media references.' }
     const refs = cleanRefs(refsRaw)
     if (!refs) return { ok: false, error: entriesCount(refsRaw) > MAX_REFS ? 'Too many media references.' : 'Bad media references.' }
+    const metroKey = JSON.stringify(metronomeRaw ?? null)
+    // DAW-D18b: a fader/pan-only change while instruments play is sent as track levels, so the instrument keeps sounding.
+    const levels = live?.active && lastSyncedSection && metroKey === lastMetronomeKey && JSON.stringify(refs) === JSON.stringify(liveRefs) ? faderOnlyChanges(lastSyncedSection, m.section) : null
+    if (levels) {
+      for (const l of levels) {
+        const r = await s.engine.setTrack(l.track, { gain: l.gain, pan: l.pan })
+        if (!r.ok) return { ok: false, error: r.error ?? 'The audio engine did not accept the level.' }
+      }
+      lastSyncedSection = m.section
+      liveSection = m.section
+      return { ok: true, missing: [], failed: [], loaded: [] }
+    }
+    lastMetronomeKey = metroKey
     // A new graph retires the instrument host (the service does the same on setGraph); play starts a fresh one.
     await live?.stop()
     liveSection = instrumentsOn() && hasInstrumentClips(m.section) ? m.section : null

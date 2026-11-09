@@ -119,6 +119,8 @@ export interface MusicTrack {
 export interface MusicInstrument { preset: string; [unknown: string]: unknown }
 /** DAW-D9: track types that can carry `instrument` (the types `instrumentScore.ts` plays as instruments). */
 export const INSTRUMENT_HOST_TRACK_TYPES: readonly string[] = ['midi', 'instrument', 'drum']
+/** DAW-D18b: the `setTrack` fields an instrument (MIDI) track accepts: the mixer strip's mute/solo, fader, pan and lock. */
+const INSTRUMENT_STRIP_FIELDS: readonly string[] = ['mute', 'solo', 'gainDb', 'pan', 'locked']
 /** DAW-C7: `memory` is a memory location (a named position the user returns to); `marker` is a plain arrangement marker. */
 export type MarkerKind = 'marker' | 'memory'
 export interface MusicMarker { id: string; sample: number; name: string; kind?: MarkerKind; [unknown: string]: unknown }
@@ -878,8 +880,11 @@ function run(s: MusicSection, cmd: MusicCommand): MusicSection | Refusal {
       if (!t) return no('no such track')
       const { op: _op, id: _id, ...changes } = cmd
       const defined = Object.fromEntries(Object.entries(changes).filter(([, v]) => v !== undefined))
-      // Instrument tracks (MIDI) may only be muted/soloed here (Freeze track mutes one); the rest of the mixer fields stay audio-side.
-      const muteOnly = INSTRUMENT_HOST_TRACK_TYPES.includes(t.type) && Object.keys(defined).every((k) => k === 'mute' || k === 'solo')
+      // Instrument tracks (MIDI): mute/solo (Freeze track mutes one) and, DAW-D18b, the strip's fader, pan and lock (the graph already
+      // applies a MIDI track's gainDb/pan to the built-in instrument). Trim, sends, output, invert stay audio-side.
+      const muteOnly = INSTRUMENT_HOST_TRACK_TYPES.includes(t.type) && Object.keys(defined).every((k) => INSTRUMENT_STRIP_FIELDS.includes(k))
+      if (muteOnly && cmd.gainDb !== undefined && !isDb(cmd.gainDb)) return no('gain out of range')
+      if (muteOnly && cmd.pan !== undefined && !(typeof cmd.pan === 'number' && Number.isFinite(cmd.pan) && cmd.pan >= -1 && cmd.pan <= 1)) return no('pan out of range')
       if (!MIX_TRACK_TYPES.includes(t.type) && !muteOnly) return no(unsupported(t))
       // MX-1c: colour and icon are validated; null clears them.
       if (typeof cmd.color === 'string' && !/^#[0-9a-fA-F]{6}$/.test(cmd.color)) return no('colour must be #rrggbb')

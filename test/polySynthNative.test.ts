@@ -22,5 +22,9 @@ test('unexposed JUCE synth DSP: exact timing, adapter parity, refusal, isolation
   assert.ok(newestMtime(nativeSrc) <= fs.statSync(binary).mtimeMs, 'native test binary is stale: run npm run build:native')
   const r = spawnSync(binary, [], {encoding:'utf8',timeout:50000}), out = `${r.stdout??''}${r.stderr??''}`
   assert.equal(r.status,0,out)
+  // DAW-D18b cp1: the instrument fader/pan evidence line (peaks + dB drop) is printed so the run log carries the numbers.
+  const faderPan = out.split(/\r?\n/).find((l) => l.startsWith('instrument fader/pan:'))
+  assert.ok(faderPan, `instrument fader/pan line missing\n${out}`)
+  console.log(faderPan)
   for(const expected of ['reusable one-shot synth source','test-only source host','live sampler host','dormant graph source ownership','exact offsets','block/live-like adapter parity','frequency ADSR filter LFO','track/channel isolation','bounded voice refusal','serialized cancellation before callback','finite headroom','RT allocations=0 deallocations=0','ALL PASSED']) assert.ok(out.includes(expected),`${expected}\n${out}`)
 })
