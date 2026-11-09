@@ -221,7 +221,8 @@ export function Header(p: Props): React.JSX.Element {
     const ro = new ResizeObserver(() => setWidth(el.clientWidth))
     ro.observe(el)
     return () => ro.disconnect()
-  }, [])
+    // Home renders HomeTopBar instead of this <header>, so the observer must attach when the header first mounts (leaving Home).
+  }, [p.view === 'home'])
   // The studio accent (shared shell): tokens for the accent line and wash, written to <html> for the active studio.
   useLayoutEffect(() => {
     const root = document.documentElement
@@ -277,7 +278,8 @@ export function Header(p: Props): React.JSX.Element {
     assistant: !!p.assistantShown,
     nameWidth,
     reserveRight: chrome?.integrated ? CAPTION_RESERVE : 0,
-    studioSwitch: true,
+    // The Video | Music | Music Video switcher lives in the studio bar (row 2), not in row 1, so it must not push the menu row into the compact button.
+    studioSwitch: false,
     tools: tools.map((t) => ({ id: t.def.id, width: toolButtonWidth(t.def.label), compact: TOOL_ICON_WIDTH }))
   })
   const toolRow = (row: 2 | 3): React.JSX.Element | null => {
@@ -337,7 +339,7 @@ export function Header(p: Props): React.JSX.Element {
   // With the `musicStudio` flag off only Video Studio is offered (docs/spec/2026-11-04-workspace-lifecycle.md).
   const modes = availableModes(p.flags)
   const studioSwitch = (forceTabs = false): React.JSX.Element =>
-    (layout.studio === 'menu' && !forceTabs) || p.studio === 'combined' ? (
+    !forceTabs || p.studio === 'combined' ? (
       <Menu
         label={p.studio === 'combined' ? <>● Music Video studio ▾</> : <>{STUDIO_SHORT[p.studio]} ▾</>}
         ariaLabel={`${p.studio === 'combined' ? 'Music Video studio' : STUDIO_SHORT[p.studio]} (switch Studio)`}
@@ -375,6 +377,11 @@ export function Header(p: Props): React.JSX.Element {
         ))}
       </div>
     )
+  // Menus that do not fit go into one trailing "…" menu (submenus), never the whole row into a single button.
+  const barMenus: BarMenu[] =
+    layout.menusShown >= menus.length
+      ? menus
+      : [...menus.slice(0, layout.menusShown), { id: 'overflow', label: '…', items: menus.slice(layout.menusShown).map((m) => ({ label: m.label.replace('&', ''), items: m.items })) }]
   const compactItems: MenuItem[] = menus.map((m) => ({ label: m.label.replace('&', ''), items: m.items }))
 
   const estimate = montage ? (
@@ -620,7 +627,7 @@ export function Header(p: Props): React.JSX.Element {
             </span>
           )}
         </div>
-        {layout.menu === 'full' ? <MenuBar menus={menus} /> : <Menu label={<Icon name="menu" />} ariaLabel="Menu" title="Menu" items={compactItems} />}
+        {layout.menu === 'full' ? <MenuBar menus={barMenus} /> : <Menu label={<Icon name="menu" />} ariaLabel="Menu" title="Menu" items={compactItems} />}
         <div className="header-spacer" />
         <div className="header-spacer" />
         <Button className="lock-btn command-search-btn" data-testid="topbar-search" aria-keyshortcuts="Control+K" title="Search every command and setting (Ctrl+K)" aria-label="Search commands, Ctrl K" onClick={() => void runCommand('search.open')}>

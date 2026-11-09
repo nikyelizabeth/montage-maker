@@ -24,6 +24,8 @@ export const HEADER_WIDTHS = {
   compactMenu: 64,
   nameMin: 90,
   lock: 76,
+  /** The "Search commands, Ctrl K" button in row 1. */
+  search: 112,
   /** Workspace switcher (Video | Music | Combined), full segmented control or one dropdown button. */
   studio: { full: 214, menu: 104 } as Record<'full' | 'menu', number>,
   tabs: 504,
@@ -72,6 +74,8 @@ export interface HeaderLayoutInput {
 export interface HeaderLayout {
   rows: 2 | 3
   menu: 'full' | 'compact'
+  /** Top-level menus drawn in the bar when `menu` is 'full'; when fewer than all, the rest are in a trailing "…" menu. */
+  menusShown: number
   /** The workspace switcher: the segmented control, one dropdown, or absent. */
   studio: 'full' | 'menu' | 'none'
   /** Workspace tabs: normal, tight padding, or one "Workspace" dropdown. */
@@ -210,5 +214,15 @@ export function headerLayout(inp: HeaderLayoutInput): HeaderLayout {
     }
     tools = keep
   }
-  return { rows, menu, studio, tabs, showName, right, rightOverflow, tools, toolsRow, toolLabels, toolsOverflow }
+  // The menu row is never replaced by one button while at least two menus fit: the trailing menus go into a "…" menu instead.
+  // Row 1 also holds the search button (not part of row1() above), so its width is reserved here.
+  let menusShown = inp.menus
+  if (inp.menus > 0) {
+    const room = inner - (row1(0, false) - W.gap) - W.search
+    const fits = Math.floor(room / W.menuButton)
+    if (fits < inp.menus) menusShown = Math.max(0, fits - 1)
+    if (menusShown >= 2) menu = 'full'
+    else if (menusShown < inp.menus) menu = 'compact'
+  }
+  return { rows, menu, menusShown, studio, tabs, showName, right, rightOverflow, tools, toolsRow, toolLabels, toolsOverflow }
 }

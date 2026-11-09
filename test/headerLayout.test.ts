@@ -16,6 +16,13 @@ const base = (o: Partial<HeaderLayoutInput> = {}): HeaderLayoutInput => ({
 })
 const tools = (n: number, w = 70): { id: string; width: number }[] => Array.from({ length: n }, (_, i) => ({ id: `t${i}`, width: w }))
 
+test('menu row stays the full bar at 1024+ wide when the studio switcher is not in row 1', () => {
+  for (const width of [1024, 1100, 1280]) {
+    const l = headerLayout(base({ width, menus: 9, studioSwitch: false }))
+    assert.equal(l.menu, 'full', `width ${width}`)
+  }
+})
+
 test('right cluster per workspace', () => {
   assert.deepEqual(rightItems('montage', true), ['undo', 'mode', 'estimate', 'export', 'assistant'])
   assert.deepEqual(rightItems('split', false), ['undo', 'estimate'])
@@ -75,8 +82,13 @@ test('row 1: the name goes first, then the menus become one compact button; Lock
   const mid = headerLayout(base({ width: 940, reserveRight: 140 }))
   assert.equal(mid.menu, 'full')
   assert.equal(mid.showName, false)
+  // Owner rule: extra menus overflow into a trailing "…" menu; the whole row becomes one button only when under two menus fit.
   const small = headerLayout(base({ width: 760 }))
-  assert.equal(small.menu, 'compact')
+  assert.equal(small.menu, 'full')
+  assert.ok(small.menusShown >= 2 && small.menusShown < 8)
+  assert.equal(headerLayout(base({ width: 400 })).menu, 'compact')
+  assert.equal(headerLayout(base({ width: 1280, menus: 15 })).menu, 'full')
+  assert.ok(headerLayout(base({ width: 1280, menus: 15 })).menusShown < 15)
 })
 
 test('many tools at 800: some stay, the rest are all in More, nothing is lost', () => {
