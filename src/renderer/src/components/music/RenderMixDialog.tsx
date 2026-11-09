@@ -27,6 +27,8 @@ export function RenderMixDialog({ onClose, onNotice }: { onClose: () => void; on
     setContainer(m[1] as RenderContainer)
     setBits(Number(m[2]) as RenderBitDepth)
   }
+  const [stems, setStems] = useState<'mix' | 'tracks' | 'groups'>('mix')
+  const [withMaster, setWithMaster] = useState(false)
   const [tail, setTail] = useState('0')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -47,7 +49,8 @@ export function RenderMixDialog({ onClose, onNotice }: { onClose: () => void; on
       dither: bits === 16 && dither && container !== 'mp3' ? 'tpdf' : 'none',
       ...(container !== 'wav' ? { container } : {}),
       ...(container === 'mp3' ? { kbps } : {}),
-      ...(title.trim() ? { title: title.trim() } : {})
+      ...(title.trim() ? { title: title.trim() } : {}),
+      ...(stems !== 'mix' ? { stems: { mode: stems === 'groups' ? 'groups' : 'tracks', ...(withMaster ? { master: true } : {}) } } : {})
     }
     const v = validateRenderRequest(request)
     if (!v.ok) return setError(v.error === 'bad tail length' ? `The tail must be between 0 and ${MAX_TAIL_SECONDS} seconds.` : v.error)
@@ -57,7 +60,7 @@ export function RenderMixDialog({ onClose, onNotice }: { onClose: () => void; on
     setBusy(false)
     if (reply?.cancelled) return
     if (!reply || reply.ok === false) return setError(reply?.error ?? 'The audio engine did not answer.')
-    onNotice('Rendering the mix. Follow it in the Jobs list; you can keep working.')
+    onNotice(stems === 'mix' ? 'Rendering the mix. Follow it in the Jobs list; you can keep working.' : 'Rendering the stems one after the other. Follow them in the Jobs list; you can keep working.')
     onClose()
   }
 
@@ -69,7 +72,7 @@ export function RenderMixDialog({ onClose, onNotice }: { onClose: () => void; on
       actions={
         <>
           <Button autoFocus disabled={busy || !section || !!limitation} onClick={() => void start()} data-testid="render-start">
-            Choose file and render…
+            {stems === 'mix' ? 'Choose file and render…' : 'Choose folder and render…'}
           </Button>
           <Button disabled={busy} onClick={onClose}>
             Cancel
@@ -121,12 +124,25 @@ export function RenderMixDialog({ onClose, onNotice }: { onClose: () => void; on
           <label htmlFor="rm-title">Title tag (optional)</label>
           <input id="rm-title" type="text" maxLength={MAX_RENDER_TITLE} value={title} onChange={(e) => setTitle(e.target.value)} data-testid="render-title" />
         </div>
+        <div className="field">
+          <label htmlFor="rm-stems">Files</label>
+          <select id="rm-stems" value={stems} onChange={(e) => setStems(e.target.value as 'mix' | 'tracks' | 'groups')} data-testid="render-stems">
+            <option value="mix">One mix file</option>
+            <option value="tracks">Stems: one file per track</option>
+            <option value="groups">Stems: one file per folder or group</option>
+          </select>
+        </div>
+        {stems !== 'mix' && (
+          <label className="row">
+            <input type="checkbox" checked={withMaster} onChange={(e) => setWithMaster(e.target.checked)} data-testid="render-stems-master" /> Also save the full mix (Master)
+          </label>
+        )}
         {bits === 16 && container !== 'mp3' && (
           <label className="row">
             <input type="checkbox" checked={dither} onChange={(e) => setDither(e.target.checked)} data-testid="render-dither" /> Add dither (TPDF, ±1 step) when reducing to 16-bit
           </label>
         )}
-        <p className="muted">Sample rate: {section ? `${section.sampleRate / 1000} kHz (the project’s)` : '—'}. Stems come in a later update.</p>
+        <p className="muted">Sample rate: {section ? `${section.sampleRate / 1000} kHz (the project’s)` : '—'}. Stems keep each track’s sends and effects; the project’s sample rate is always used.</p>
         {error && (
           <div className="transport-error" role="alert" data-testid="render-error">
             {error}

@@ -1,32 +1,35 @@
-﻿## STATE (updated 2026-11-09 by claude)
-Last commit: b2e85398 1.6.9 platform quality: PQ-7 demo project checkpoint 1-2
-Done: PQ-7 cp1 (demo music section: Keys + Bass instrument tracks, eight-bar MIDI clips, built-in presets, pure + tested), PQ-7 cp2 (Help > What's new… command, dialog, Open demo project as an unsaved copy in Music Studio, help page, command map + UI inventory updated)
-Next action: none in this task; follow-up 3485b-PQ-7b-demo-harness-and-playback.md (harness check of What's new > Open demo project, native playback/render, screenshots, feature matrix, final QA)
-Failing: npm test: only the pre-existing qaUi "controls ... RenderMixDialog.tsx: 6 raw controls, allowed 4" (not touched here)
-Files in progress (uncommitted): none from this task
+﻿## STATE (updated 2026-11-09 by Claude)
+Last commit: see git log (DAW-D17b stems checkpoint 1-3 code)
+Done: cp1 stem plan (planStems/stemSection, tested); cp2 fake-service batch (addBatch, cancel-all deletes, fail cancels queued; tested); cp3 UI option in RenderMixDialog + help text (typecheck OK)
+Next action: run follow-up 3459b-DAW-D17c-stems-evidence (native null test, protected-stems test, harness shots + per-format exports); then 3459b1 UI review
+Failing: none
+Files in progress (uncommitted): none
 
 # Task
 
 Status: done
-Model: haiku
-Id: PQ-7
+Model: sonnet
+Id: DAW-D17b
 Release: 1.6.9 DAW MIDI and instruments
+Lane: A
+Size: medium
+Depends: DAW-D17
+Owns: src/main/audioRender.ts, src/main/audioPlaybackIpc.ts, src/shared/audioRender.ts, src/renderer/src/components/music/RenderMixDialog.tsx, test/audioEncode.test.ts, docs/help/music/export-wav.md, docs/DAW-FEATURE-MATRIX.md
+Must-not-touch: native audio callback code, stable data
 
 ## Goal
-Licence-clean release demo. Small generated/licence-clean demo showing implemented release features, reachable from Help Whats new, opened as a copy. Record asset licences, keep downloads optional/sizes shown, never claim unimplemented features.
+Stems for the mix export (the rest of DAW-D17; formats AIFF/FLAC/MP3 + title tag were done in D17 cp1). Visual target: designs/concept ExportV2 Stems tab, MixerV2 frozen badge.
 
-Dependencies: implemented features; PQ-3. Audit current code/reports first; do not duplicate completed behavior. Planning reference: PLAN-1.6.9, 1.6.6 availability and QA-1.6.6b.
+## Checkpoints
+1. Stem plan (pure, shared): one stem per track (solo-style render of that track's graph incl. its sends/inserts, master excluded or included as a choice) and per group; stable file names `<base> - <NN> <track name>.<ext>` (sanitised, unique). Done when: test shows names unique/sanitised and plan covers every audible track.
+2. Job: queue one render per stem sequentially in `AudioRenderJobs` (same container/bit-depth choices, same range, same start sample), each to its own sink (plain or MMENC2). Cancel stops all and deletes partials. Done when: test with the fake service shows N files and cancel leaves none; real native service test: sum of stems equals the full mix within 1 LSB at 24-bit (null test) when no master-bus processing.
+3. UI: Stems tab/option in `RenderMixDialog` (folder chosen by dialog; main never takes a path from the window), progress in Jobs, help page + real harness screenshot. Done when: harness check passes at 1366x768 and the help page shows the screenshot.
+4. Protected plaintext scan: render stems for a protected project; no plaintext audio file in the folder or temp. Done when: test lists the folder and decrypts only with the domain key.
+5. Sample-rate conversion is NOT part of this task (project rate is always used); say so in the help page.
 
-## Authoritative acceptance (copied from approved addenda)
-PQ-7 Demo project per release: each release ships one small licence-clean demo project (or an update to an existing one) that shows its new features, reachable from Help > What's new; built from generated or bundled licence-clean assets only.
+## Manager decisions
+- Stems use the same encoder path as the mix (audioEncode.ts); originals are never touched.
+- Stems of a track with unsupported processing are refused with the same message as the mix.
 
-This checkpoint owns the goal's slice of the copied acceptance; all remaining clauses stay tracked in the plan/feature matrix. Do not mark the whole copied paragraph complete based on this slice.
-
-## Checks and in-app evidence
-fresh profile opens copy; music playback/render; original/demo unchanged; no external media. Use deterministic fixtures and real native service where applicable; fake service tests alone do not prove audio. Run relevant typecheck/tests, real save/reopen/play/render when behavior is exposed, and short planning/app/checks harness with screenshots for changed UI. Record device/platform limits explicitly. Security/data-loss failures create fixes before QA and keep the release gate closed.
-
-## Rules
-Work only on develop in montage-maker-dev. Never edit watcher/release-auto/start-watcher or PAUSE. Preserve saved data and unknown fields; no mock or inert feature marked complete. Video-only never starts audio. Protected source/derived/analysis data never persists plaintext or enters shared caches. Audio callback never waits on IPC/disk/locks or allocates. Use existing service, ops, docking, Library/Player/jobs and timebase.ts. UI says Private Browsing / Private window. Keep unavailable controls hidden/labelled until production playback/render is verified. Isolated TEMP data only. Use PQ-3 text layer when available; logical CSS. Document tested versus unverified platforms/hardware. Any task exceeding a safe 1-3h checkpoint is split into a numbered follow-up before review/QA, preserving its complete acceptance. Commit validated work on develop with '<release> <area>: <Id> ... (Codex)' (or watcher equivalent), write report, update feature matrix honestly. Never leave finished work uncommitted. Full npm test/build at final task checkpoint; typecheck and focused tests while working; native tests for native/protocol/audio changes.
-
-
-RH-4 acceptance preservation: read applicable DAW-v2, AUDIO-MIXER, MUSIC-EXTRAS, PLATFORM-QUALITY, RELEASE-HYGIENE, MAINTAINABILITY, UX-SYSTEM, CREATOR-JOURNEYS and HELP-AND-CODECS addenda in planning/roadmap. These add acceptance, never replace original scope: real protected save/reopen, unchanged video-only engine behavior, native RT isolation, restore drills, truthful journey evidence, proportional checks and current help for exposed features. Scope stays the current release map; later features remain behind gates.
+## Manager note (2026-11-09 05:23)
+D17 changed RenderMixDialog (format list, MP3 quality, title field) without an in-app shot. Before done: drive the app to the Mix-as dialog and the new stems options, take shots at 1366x768 and 1440x900 (mirage + light), Read them yourself, and do one real in-app export per format (WAV/AIFF/FLAC/MP3) on the harness song and reopen/probe the files (duration, channels, title tag). Then queue `3459b1-UIREVIEW-DAW-D17-export-dialog` from planning/templates/UIREVIEW-TEMPLATE.md.

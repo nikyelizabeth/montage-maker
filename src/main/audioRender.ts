@@ -143,6 +143,8 @@ interface RJob {
   abort: AbortController
   result?: RenderResult
   archivedAt?: number
+  /** DAW-D17b: jobs of one stem export share a batch id. */
+  batch?: string
 }
 
 const ENGINE_STOPPED = 'The audio engine stopped during the render. Nothing was saved. Try again.'
@@ -168,18 +170,53 @@ export class AudioRenderJobs {
   }
 
   /** Queues a render. Resolves with the job id as soon as it is queued (the work runs in the background). */
-  add(p: RenderJobParams): { ok: true; id: string } | { ok: false; error: string } {
+  add(p: RenderJobParams, batch?: string): { ok: true; id: string } | { ok: false; error: string } {
     const v = validateRenderRequest(p.request)
     if (!v.ok) return v
     if (!Number.isInteger(p.lengthSamples) || p.lengthSamples < 1 || !Number.isInteger(p.startSample) || p.startSample < 0) return { ok: false, error: 'There is nothing to render.' }
     const size = wavSizeProblem(p.lengthSamples, RENDER_CHANNELS, p.request.bitDepth)
     if (size) return { ok: false, error: size }
     if (this.jobs.some((j) => (j.status === 'queued' || j.status === 'running') && samePath(j.p.file, p.file))) return { ok: false, error: 'Another render is already writing that file.' }
-    const job: RJob = { id: randomUUID(), p, status: 'queued', createdAt: Date.now(), done: 0, total: p.lengthSamples, abort: new AbortController() }
+    const job: RJob = { id: randomUUID(), p, status: 'queued', createdAt: Date.now(), done: 0, total: p.lengthSamples, abort: new AbortController(), ...(batch ? { batch } : {}) }
     this.jobs.push(job)
     this.changed()
     this.enqueue(job)
     return { ok: true, id: job.id }
+  }
+
+  /**
+   * DAW-D17b: stems. One render per item, run one after the other (the service holds one render session). The batch stands or falls
+   * together: cancelling any one cancels the rest and deletes the stems already finished; a failing one cancels the stems still queued
+   * (finished files stay, the Jobs list shows which one failed). Nothing is queued when one item is refused.
+   */
+  addBatch(items: RenderJobParams[]): { ok: true; ids: string[] } | { ok: false; error: string } {
+    const batch = randomUUID()
+    const ids: string[] = []
+    for (const p of items) {
+      const r = this.add(p, batch)
+      if (!r.ok) {
+        this.cancelBatch(batch)
+        return r
+      }
+      ids.push(r.id)
+    }
+    return { ok: true, ids }
+  }
+
+  private cancelBatch(batch: string): void {
+    for (const j of this.jobs) {
+      if (j.batch !== batch) continue
+      if (j.status === 'queued' || j.status === 'running') {
+        j.status = 'cancelled'
+        j.finishedAt = Date.now()
+        j.abort.abort()
+      } else if (j.status === 'done') {
+        j.status = 'cancelled'
+        j.result = undefined
+        void rm(j.p.file, { force: true }).catch(() => {})
+      }
+    }
+    this.changed()
   }
 
   private enqueue(job: RJob): void {
@@ -293,6 +330,7 @@ export class AudioRenderJobs {
       } else {
         job.status = 'failed'
         job.error = msg
+        for (const o of this.jobs) if (job.batch && o.batch === job.batch && o.status === 'queued') { o.status = 'cancelled'; o.finishedAt = Date.now(); o.abort.abort() }
       }
       job.finishedAt = Date.now()
     } finally {
@@ -398,6 +436,10 @@ export class AudioRenderJobs {
   cancel(id: string): boolean {
     const j = this.jobs.find((x) => x.id === id)
     if (!j) return false
+    if (j.batch && (j.status === 'queued' || j.status === 'running')) {
+      this.cancelBatch(j.batch)
+      return true
+    }
     if (j.status === 'queued' || j.status === 'running') {
       j.status = 'cancelled'
       j.finishedAt = Date.now()

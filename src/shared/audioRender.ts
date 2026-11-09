@@ -11,6 +11,7 @@
  */
 import type { Checked } from './audioGraph'
 import type { MusicSection } from './music/model'
+import { mixAncestors } from './music/model'
 import { TempoMap } from './music/timebase'
 
 export const RENDER_BIT_DEPTHS = [16, 24, 32] as const
@@ -47,6 +48,8 @@ export interface RenderRequest {
   kbps?: number
   /** Optional title tag (FLAC/MP3/AIFF NAME chunk). No project name is ever added on its own. */
   title?: string
+  /** DAW-D17b: export stems (one file per track or group, in a folder chosen by the dialog) instead of one mix file. */
+  stems?: { mode: StemMode; master?: boolean }
 }
 
 /** The container of a request (older callers never set it). */
@@ -60,7 +63,7 @@ const whole = (v: unknown, lo: number, hi: number): v is number => typeof v === 
 const MAX_POS = 2 ** 40
 
 export function validateRenderRequest(v: unknown): Checked<RenderRequest> {
-  if (!isPlain(v) || !Object.keys(v).every((k) => ['range', 'bitDepth', 'dither', 'container', 'kbps', 'title'].includes(k))) return bad('bad render request')
+  if (!isPlain(v) || !Object.keys(v).every((k) => ['range', 'bitDepth', 'dither', 'container', 'kbps', 'title', 'stems'].includes(k))) return bad('bad render request')
   const r = v['range']
   let range: RenderRange
   if (!isPlain(r)) return bad('bad render range')
@@ -88,7 +91,10 @@ export function validateRenderRequest(v: unknown): Checked<RenderRequest> {
   if (kbps !== undefined && (container !== 'mp3' || !MP3_KBPS.includes(kbps as (typeof MP3_KBPS)[number]))) return bad('unsupported MP3 bitrate')
   const title = v['title']
   if (title !== undefined && (typeof title !== 'string' || title.length > MAX_RENDER_TITLE || /[\u0000-\u001f\u007f]/.test(title))) return bad('bad title')
+  const st = v['stems']
+  if (st !== undefined && (!isPlain(st) || !Object.keys(st).every((k) => k === 'mode' || k === 'master') || (st['mode'] !== 'tracks' && st['mode'] !== 'groups') || (st['master'] !== undefined && typeof st['master'] !== 'boolean'))) return bad('bad stems choice')
   const value: RenderRequest = { range, bitDepth: depth as RenderBitDepth, dither }
+  if (st !== undefined) value.stems = { mode: (st as { mode: StemMode }).mode, ...((st as { master?: boolean }).master ? { master: true } : {}) }
   if (container !== 'wav') value.container = container as RenderContainer
   if (kbps !== undefined) value.kbps = kbps as number
   if (typeof title === 'string' && title.trim()) value.title = title.trim()
@@ -268,3 +274,75 @@ const FILTERS: Record<RenderContainer, string> = { wav: 'WAV audio', aiff: 'AIFF
 /** Save-dialog filter and default name for a container. */
 export const renderFileFilter = (c: RenderContainer): { name: string; extensions: string[] } => ({ name: FILTERS[c], extensions: c === 'aiff' ? ['aiff', 'aif'] : [c] })
 export const defaultRenderName = (c: RenderContainer): string => `Mix.${containerExtension(c)}`
+
+// ---- DAW-D17b: stems ----
+
+/** `tracks`: one stem per audible track. `groups`: a folder or group bus becomes one stem holding everything under it. */
+export type StemMode = 'tracks' | 'groups'
+export interface StemPlanItem {
+  /** Order number, 1-based; also the NN in the file name. 0 is the full mix. */
+  index: number
+  /** Track (or folder/group bus) name shown in the file name and the Jobs list. */
+  name: string
+  /** The source tracks soloed for this stem; empty only for the full mix. */
+  trackIds: string[]
+  file: string
+}
+export interface StemOptions { mode?: StemMode; includeMaster?: boolean }
+
+const SOURCE_TRACK_TYPES = ['audio', 'midi', 'instrument', 'drum']
+// eslint-disable-next-line no-control-regex
+const WINDOWS_FORBIDDEN = /[<>:"/\\|?*\u0000-\u001f\u007f]/g
+
+/** A name safe as part of a Windows file name (no path characters, no trailing dot or space, not empty). */
+export function sanitiseStemName(name: string, fallback = 'Track'): string {
+  const s = name.replace(WINDOWS_FORBIDDEN, '_').replace(/\s+/g, ' ').trim().slice(0, 60).replace(/[. ]+$/, '')
+  return s || fallback
+}
+
+/** `<base> - <NN> <name>.<ext>`. */
+export const stemFileName = (base: string, index: number, name: string, ext: string): string => `${sanitiseStemName(base, 'Mix')} - ${String(index).padStart(2, '0')} ${sanitiseStemName(name)}.${ext}`
+
+/** The tracks that make sound in the mix: a source track (audio with clips or a comp, or a MIDI-driven track), not muted, and soloed when any track is. */
+export function audibleStemTracks(section: MusicSection): string[] {
+  const midiIds = new Set((section.midi?.clips ?? []).map((c) => c.trackId))
+  const comped = new Set((section.comps ?? []).map((c) => c.trackId))
+  const has = (t: MusicSection['tracks'][number]): boolean => (t.type === 'audio' ? (t.clips?.length ?? 0) > 0 || comped.has(t.id) : SOURCE_TRACK_TYPES.includes(t.type) && midiIds.has(t.id))
+  const anySolo = section.tracks.some((t) => t.solo)
+  return section.tracks.filter((t) => !t.mute && has(t) && (!anySolo || t.solo)).map((t) => t.id)
+}
+
+/** The stems of a section, with stable unique names (the NN makes each file name unique). Empty: nothing is audible. */
+export function planStems(section: MusicSection, base: string, ext: string, opts: StemOptions = {}): StemPlanItem[] {
+  const byId = new Map(section.tracks.map((t) => [t.id, t]))
+  const groups: { name: string; ids: string[] }[] = []
+  const at = new Map<string, number>()
+  for (const id of audibleStemTracks(section)) {
+    const t = byId.get(id)!
+    let top: string | null = null
+    if (opts.mode === 'groups') {
+      const chain = mixAncestors(section, id)
+      top = chain.length ? chain[chain.length - 1]! : null
+    }
+    const key = top ?? id
+    const hit = at.get(key)
+    if (hit !== undefined) groups[hit]!.ids.push(id)
+    else {
+      at.set(key, groups.length)
+      groups.push({ name: (top ? byId.get(top)?.name : undefined) ?? t.name, ids: [id] })
+    }
+  }
+  const items: StemPlanItem[] = groups.map((g, i) => ({ index: i + 1, name: g.name, trackIds: g.ids, file: stemFileName(base, i + 1, g.name, ext) }))
+  if (items.length && opts.includeMaster) items.unshift({ index: 0, name: 'Master', trackIds: [], file: stemFileName(base, 0, 'Master', ext) })
+  return items
+}
+
+/** The section as one stem renders it: only the stem's tracks are soloed (sends, inserts and group buses stay in the path). */
+export function stemSection(section: MusicSection, trackIds: readonly string[]): MusicSection {
+  if (!trackIds.length) return section
+  const on = new Set(trackIds)
+  return { ...section, tracks: section.tracks.map((t) => (t.solo === on.has(t.id) ? t : { ...t, solo: on.has(t.id) })) }
+}
+
+/** A stem file name stays inside the chosen folder. */
+export const stemFileProblem = (file: string): string | null => (/[\\/]/.test(file) || file.startsWith('.') ? 'That stem name is not valid.' : null)

@@ -4,10 +4,12 @@ import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises'
 import { randomBytes } from 'node:crypto'
 import os from 'node:os'
 import path from 'node:path'
-import { aiffHeader, outputFileProblem, swapPcm, validateRenderRequest, wavHeader } from '../src/shared/audioRender'
+import { aiffHeader, outputFileProblem, planStems, stemFileProblem, stemSection, swapPcm, validateRenderRequest, wavHeader } from '../src/shared/audioRender'
+import { emptyMusicSection } from '../src/shared/music/model'
 import { encodingSink, encodeArgs } from '../src/main/audioEncode'
 import { decryptChunked } from '../src/main/chunked'
-import { encryptedSink, plainSink } from '../src/main/audioRender'
+import { AudioRenderJobs, encryptedSink, plainSink, type RenderJobParams } from '../src/main/audioRender'
+import type { AudioService } from '../src/main/audioService'
 import { probeMedia } from '../src/main/ffmpeg'
 
 const base = { range: { kind: 'all', tailSeconds: 0 }, bitDepth: 24, dither: 'none' }
@@ -22,6 +24,94 @@ test('request: containers, bitrate, title are validated', () => {
   assert.equal(validateRenderRequest({ ...base, bitDepth: 32, container: 'aiff' }).ok, false)
   assert.equal(validateRenderRequest({ ...base, bitDepth: 32, container: 'flac' }).ok, false)
   assert.equal(validateRenderRequest({ ...base, title: 'a\nb' }).ok, false)
+})
+
+const mk = (id: string, name: string, extra: Record<string, unknown> = {}): never =>
+  ({ id, type: 'audio', name, gainDb: 0, pan: 0, mute: false, solo: false, clips: [{ id: `c-${id}`, media: { kind: 'music', id: 'm' }, sourceStart: 0, length: 10, start: 0, anchor: 'musical', gainDb: 0, fadeIn: 0, fadeOut: 0 }], ...extra }) as never
+
+test('stem plan: unique sanitised names, covers every audible track, solo isolates one stem', () => {
+  const s = emptyMusicSection(48000)
+  s.tracks = [
+    mk('a', 'Drums: "kit"/1.'), mk('b', 'Drums: "kit"/1.'), mk('c', '   '), mk('m', 'Muted', { mute: true }),
+    mk('e', 'Empty', { clips: [] }), { id: 'g', type: 'bus', name: 'Group', gainDb: 0, pan: 0, mute: false, solo: false } as never,
+    mk('d', 'In group', { parent: 'g' }), mk('f', 'Also in group', { parent: 'g' })
+  ]
+  const plan = planStems(s, 'My: Song', 'wav')
+  assert.deepEqual(plan.map((p) => p.trackIds), [['a'], ['b'], ['c'], ['d'], ['f']])
+  assert.equal(new Set(plan.map((p) => p.file.toLowerCase())).size, plan.length)
+  for (const p of plan) assert.equal(/[<>:"/\\|?*]/.test(p.file), false, p.file)
+  assert.equal(plan[0]!.file, 'My_ Song - 01 Drums_ _kit__1.wav')
+  assert.equal(plan[2]!.file, 'My_ Song - 03 Track.wav')
+  const grouped = planStems(s, 'x', 'flac', { mode: 'groups', includeMaster: true })
+  assert.deepEqual(grouped.map((p) => [p.index, p.name, p.trackIds]), [[0, 'Master', []], [1, 'Drums: "kit"/1.', ['a']], [2, 'Drums: "kit"/1.', ['b']], [3, '   ', ['c']], [4, 'Group', ['d', 'f']]])
+  const solo = stemSection(s, ['d', 'f'])
+  assert.deepEqual(solo.tracks.filter((t) => t.solo).map((t) => t.id), ['d', 'f'])
+  assert.equal(s.tracks.some((t) => t.solo), false, 'the project is not changed')
+  assert.equal(planStems(emptyMusicSection(48000), 'x', 'wav').length, 0)
+  assert.equal(stemFileProblem('..\\x.wav') !== null && stemFileProblem('a.wav') === null, true)
+})
+
+function stemService(slow = false): AudioService {
+  let total = 0
+  let sent = 0
+  return {
+    status: 'ready',
+    ensureStarted: async () => true,
+    request: async (r: { type: string; lengthSamples?: number }) => {
+      if (r.type === 'renderOffline') { total = r.lengthSamples!; sent = 0; return { ok: true, result: { channels: 2, bitDepth: 24, totalFrames: total } } }
+      if (r.type === 'renderPull') {
+        if (slow) await new Promise((res) => setTimeout(res, 15))
+        const n = Math.min(100, total - sent)
+        sent += n
+        return { ok: true, result: { frames: n, data: Buffer.alloc(n * 6).toString('base64'), done: sent >= total, peak: 0.5, floatHash: 'h' } }
+      }
+      return { ok: true, result: {} }
+    }
+  } as unknown as AudioService
+}
+const stemJob = (dir: string, name: string, prepare: () => Promise<{ ok: boolean; missing: string[]; failed: [] }>): RenderJobParams => {
+  const file = path.join(dir, name)
+  return { title: name, file, request: { range: { kind: 'all', tailSeconds: 0 }, bitDepth: 24, dither: 'none' }, sampleRate: 48000, startSample: 0, lengthSamples: 1000, prepare, openSink: () => plainSink(file) }
+}
+
+test('stem batch: N files in order; cancel leaves none; a failing stem cancels the queued rest', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'mm-stems-'))
+  try {
+    const ok = async () => ({ ok: true, missing: [], failed: [] as [] })
+    const jobs = new AudioRenderJobs(stemService())
+    const r = jobs.addBatch(['a.wav', 'b.wav', 'c.wav'].map((n) => stemJob(dir, n, ok)))
+    assert.ok(r.ok)
+    await jobs.idle()
+    assert.deepEqual((await readdir(dir)).sort(), ['a.wav', 'b.wav', 'c.wav'])
+    assert.deepEqual(jobs.list().map((j) => j.status), ['done', 'done', 'done'])
+    // cancel while running: stems already finished are deleted too, no .part is left
+    const dir2 = await mkdtemp(path.join(os.tmpdir(), 'mm-stems-'))
+    const slow = new AudioRenderJobs(stemService(true))
+    const b = slow.addBatch(['a.wav', 'b.wav', 'c.wav'].map((n) => stemJob(dir2, n, ok)))
+    assert.ok(b.ok)
+    await new Promise((res) => setTimeout(res, 200))
+    slow.cancel((b as { ids: string[] }).ids[1]!)
+    await slow.idle()
+    assert.deepEqual(await readdir(dir2), [])
+    assert.equal(slow.list().every((j) => j.status === 'cancelled'), true)
+    await rm(dir2, { recursive: true, force: true })
+    // a stem that cannot be prepared fails; the queued ones are cancelled, the finished one stays
+    const dir3 = await mkdtemp(path.join(os.tmpdir(), 'mm-stems-'))
+    const f = new AudioRenderJobs(stemService())
+    const bad = async () => ({ ok: false, missing: [], failed: [] as [] })
+    f.addBatch([stemJob(dir3, 'a.wav', ok), stemJob(dir3, 'b.wav', bad), stemJob(dir3, 'c.wav', ok)])
+    await f.idle()
+    assert.deepEqual(f.list().map((j) => j.status), ['done', 'failed', 'cancelled'])
+    assert.deepEqual(await readdir(dir3), ['a.wav'])
+    await rm(dir3, { recursive: true, force: true })
+    // a duplicate target queues nothing
+    const dup = new AudioRenderJobs(stemService(true))
+    assert.equal(dup.addBatch([stemJob(dir, 'x.wav', ok), stemJob(dir, 'X.wav', ok)]).ok, false)
+    await dup.idle()
+    assert.equal((await readdir(dir)).includes('x.wav'), false)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
 })
 
 test('file names follow the container', () => {

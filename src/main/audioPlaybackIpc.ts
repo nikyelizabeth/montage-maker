@@ -22,11 +22,11 @@ import { realtimeCapture } from './realtimeBounce'
 import { planDerived, type DerivedPlan } from '../shared/music/derivedAudio'
 import path from 'node:path'
 import { MAX_REF_LENGTH, RateGate, lengthInSamples, placeSequential, validateImportRequest, validateMetronomeGraph, validateTransportRequest } from '../shared/audioPlayback'
-import { RENDER_CHANNELS, containerLabel, containerOf, defaultRenderName, outputFileProblem, renderFileFilter, renderSpan, validateRenderRequest, wavSizeProblem } from '../shared/audioRender'
+import { RENDER_CHANNELS, containerExtension, containerLabel, containerOf, defaultRenderName, outputFileProblem, planStems, renderFileFilter, renderSpan, stemFileProblem, stemSection, validateRenderRequest, wavSizeProblem } from '../shared/audioRender'
 import { encodingSink, isEncoded } from './audioEncode'
 import { testHooksOn } from '../shared/testHooks'
 import { FLAGS } from '../shared/startup'
-import { AudioRenderJobs, encryptedSink, plainSink, type RenderSink } from './audioRender'
+import { AudioRenderJobs, encryptedSink, plainSink, type RenderJobParams, type RenderSink } from './audioRender'
 import { notifyJobs, registerExternalJobs } from './jobs'
 import { freeBytes } from './work'
 import { validateTransportState, type TransportState } from '../shared/audioProtocol'
@@ -249,6 +249,80 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
     if (!span.ok) return { ok: false, error: span.error }
     const tooBig = wavSizeProblem(span.value.lengthSamples, RENDER_CHANNELS, rq.value.bitDepth)
     if (tooBig) return { ok: false, error: tooBig }
+    // DAW-D17b: stems go to a folder chosen in the dialog (the window never names a path); the file names come from the plan.
+    const stemsAsk = rq.value.stems
+    if (stemsAsk) {
+      let folder: string | null
+      if (isTestHooks() && process.env['MM_TEST_STEMS_DIR']) folder = process.env['MM_TEST_STEMS_DIR']
+      else {
+        const win = BrowserWindow.fromWebContents((e as { sender: Electron.WebContents }).sender)
+        const res = await dialog.showOpenDialog(win!, { title: 'Folder for the stems', defaultPath: app.getPath('music'), properties: ['openDirectory', 'createDirectory'] })
+        folder = res.canceled || !res.filePaths[0] ? null : res.filePaths[0]
+      }
+      if (!folder) return { ok: false, cancelled: true }
+      const probe = outputFileProblem(path.join(folder, `x.${containerExtension(container)}`), container)
+      if (probe) return { ok: false, error: probe }
+      const fst = await stat(folder).catch(() => null)
+      if (!fst?.isDirectory()) return { ok: false, error: "That folder can't be found." }
+      const plan = planStems(m.section, 'Mix', containerExtension(container), { mode: stemsAsk.mode, includeMaster: stemsAsk.master === true })
+      if (!plan.length) return { ok: false, error: 'There is nothing audible to export as stems.' }
+      const { stems: _unused, ...plainRequest } = rq.value
+      void _unused
+      const files: string[] = []
+      const items: RenderJobParams[] = []
+      for (const it of plan) {
+        const bad = stemFileProblem(it.file)
+        if (bad) return { ok: false, error: bad }
+        const stemTarget = path.resolve(domain ? path.join(folder, it.file) + '.mmenc' : path.join(folder, it.file))
+        const sec = stemSection(m.section, it.trackIds)
+        let instr: InstrumentScore | undefined
+        if (viaInstruments) {
+          const built = buildInstrumentScore(sec, span.value.startSample, span.value.lengthSamples)
+          if (!built.ok) return { ok: false, error: `MIDI cannot be rendered: ${built.reason}.` }
+          instr = built.value
+        }
+        const loaded: number[] = []
+        const samplers: SamplerSources = {
+          plan: (trackId) => samplerFromInstrument(sec.tracks.find((x) => x.id === trackId)?.instrument as { [k: string]: unknown } | undefined),
+          loader: createSampleLoader({ pump: k.s.pump, resolve: resolveMedia, sampleRate: () => sec.sampleRate, ref: (media) => refs[media] })
+        }
+        files.push(stemTarget)
+        items.push({
+          ...(instr ? { instruments: instr, samples: {
+            attach: (tracks: InstrumentScore['tracks']) => attachSamplers(tracks, samplers, loaded),
+            release: async () => { const hs = loaded.splice(0); for (const h of hs) await samplers.loader.unload(h).catch(() => undefined) }
+          } } : {}),
+          title: `${domain ? 'Encrypted stem' : 'Stem'} ${String(it.index).padStart(2, '0')} ${it.name}`,
+          file: stemTarget,
+          request: plainRequest,
+          sampleRate: sec.sampleRate,
+          startSample: span.value.startSample,
+          lengthSamples: span.value.lengthSamples,
+          prepare: async () => {
+            await live?.stop()
+            const s = await k.s.sync(sec, refs)
+            return { ok: s.ok, error: s.error, missing: s.missing, failed: s.failed }
+          },
+          openSink: async () => {
+            let inner: RenderSink
+            if (!domain) inner = await plainSink(stemTarget)
+            else {
+              await registerProtectedAudioOutput(domain, stemTarget)
+              const key = protectedAudioKey(domain)
+              if (!key) throw new Error('Unlock this audio protection domain to render the stems.')
+              inner = await encryptedSink(stemTarget, key, Buffer.from(domain, 'hex'))
+            }
+            return isEncoded(container) ? encodingSink(inner, { container, bitDepth: rq.value.bitDepth, kbps: rq.value.kbps, title: rq.value.title }) : inner
+          },
+          spaceProblem: async (bytes: number) => {
+            const free = await freeBytes(folder!).catch(() => null)
+            return free !== null && free < bytes + 50e6 ? 'There is not enough free space for these stems on that drive.' : null
+          }
+        })
+      }
+      const batch = renderJobs(k.s.service).addBatch(items)
+      return batch.ok ? { ok: true, id: batch.ids[0], ids: batch.ids, file: folder, files } : { ok: false, error: batch.error }
+    }
     // The file comes from the save dialog (the window never names a path). The in-app harness answers the dialog with
     // MM_TEST_SAVE_WAV, honoured only with the test hooks (an unpackaged app with isolated data).
     let file: string | null
