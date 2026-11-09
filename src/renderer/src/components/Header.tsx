@@ -547,7 +547,7 @@ export function Header(p: Props): React.JSX.Element {
           </Button>
         ))}
       </nav>
-      <button type="button" className="studio-search" data-testid="studio-search" aria-keyshortcuts="Control+K" aria-label="Search commands, Ctrl K" title="Search every command and setting (Ctrl+K)" onClick={() => void runCommand('search.open')}>
+      <button type="button" className="studio-search" data-testid="studio-search" aria-keyshortcuts="Control+K" title="Search every command and setting (Ctrl+K)" onClick={() => void runCommand('search.open')}>
         <span>Search</span>
         <kbd>Ctrl K</kbd>
       </button>
