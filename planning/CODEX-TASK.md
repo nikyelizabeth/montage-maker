@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-08T23:45 by claude-opus)
-Last commit: (this commit) CP1 one left page pill
-Done: CP1 (shared page list, pill on every studio bar, centred menu removed, tour + help + DESIGN-DECISIONS, unit test, in-app shots 92/92)
-Next action: CP2 refresh only the affected qa:ui baselines (studio-bar rows) with --update-baselines, restore the rest, then report + UIREVIEW queue file.
+Last commit: (this commit) CP2 baselines; CP1 a033dd6e
+Done: CP1 (shared page list, pill on every studio bar, centred menu removed, tour + help + DESIGN-DECISIONS, unit test, in-app shots 92/92); CP2 (14 studio-bar-only baseline rows refreshed, the other 154 rewritten rows have whole-screen drift not from this change and are restored to HEAD)
+Next action: CP3 report planning/reports/UX-one-page-selector-left.md + UIREVIEW queue file 3451yi1x1 + Status done + CODEX-LOG line.
 Failing: none (typecheck clean; npm test 2991 tests, 2990 pass, 0 fail, 1 skipped)
 Files in progress (uncommitted): none of mine (pre-existing dirty paths from other sessions left untouched)
 
