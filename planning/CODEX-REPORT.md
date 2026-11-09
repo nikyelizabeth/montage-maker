@@ -1,19 +1,16 @@
-# DAW-CARRY-5c: video pop-out allowlist, Music mixer pop-out meters, invoke exception docs
+# UIREVIEW-DAW-CARRY-5c: Music mixer pop-out meters while playing
 Agent: claude-opus
-Result: done
+Result: done (verdict PASS, 0 high, 0 medium, 6 low)
 
 Journey status:
-- Video editor multi-window (Timeline / Properties / Library / Mixer / Jobs pop-outs): **works** with a per-panel allowlist — harness carry5c-video-allowlist 14/14 (in-scope edits reach the editor, real Notes typing in a Properties pop-out lands and the Timeline pop-out's Undo reverts it; out-of-scope patches refused unrun).
-- Musician multi-window: the Music mixer pop-out's strip and Master meters now **move** while playing — harness carry5c-popout-meters 9/9 (strip peak -2.5 dBFS = fixture, ≤ 30 Hz, no input level, closing stops the relay).
-- No passing journey stage regressed (full suite: only the pre-existing qaUi RenderMixDialog failure).
+- Musician multi-window: the Music mixer pop-out's strip and Master meters move while playing and read exactly like the docked mixer (L/R/RMS/Master identical to 0.01 dB, same zone colours, peak hold, clip latch); flat after stop; nothing stale after re-open. No journey stage regressed (review only, no product change).
 
-Commits: 9c8cdce8 (CP1-2), c11ec169 (CP3-4), CP5-6 in the final commit.
-- CP1 inventory table + CP2 `VIDEO_PANEL_ROOTS` / ops only from Timeline / Jobs+Preview nothing.
-- CP3 relay design, senior-engineer (sonnet) approve-with-changes, all blockers implemented in CP4.
-- CP4 relay: `ui:intent` tagged with main's `panelOfSender`; only `musicMixer` may ask; targeted `ui:snapshotTo`; `audio:meters` still editor-only.
-- CP5 docs/SECURITY.md "Pop-out windows" section + docs/PHASE-D-INTEGRATION.md windows note; `npm run docs:map:check` → "docs/MAP.md is current."
-- CP6 full suite 3057 tests: 3055 pass, 1 skipped, 1 fail = pre-existing `test/ui/qaUi.test.ts` "controls: … RenderMixDialog.tsx: 6 raw controls, allowed 4" (same as 5b). typecheck clean, build OK. The ratchet test showed Mixer.tsx now has one fewer direct `window.api` call → `scripts/ui-layers-allowlist.json` lowered 2 → 1.
+What was done:
+- Read MixerV2.png, the builder's shots, the help image and section, and 11 new reviewer shots (Mirage/Light/HC, 125/150 %, 1280x800, clip, stopped, re-opened, docked playing, editor while the pop-out plays).
+- New evidence check planning/app/checks/carry5c-review-shots.mjs: `npm run build` OK, `planning/hw.ps1 check …carry5c-review-shots.mjs` 18/19 — the one FAIL is the reviewer's strict "held value after stop" comparison (docked -4.7 dB vs pop-out -6.6 dB; same behaviour, relay drops decaying frames) → low P4.
+- Side-by-sides: planning/reports/fidelity/UIREVIEW-DAW-CARRY-5c-mixer-popout-playing.png, UIREVIEW-DAW-CARRY-5c-docked-vs-popout.png.
+- Lows (no fix task): P1 strip meter style vs board (pre-existing MX-1), P2 Master stereo/M/S/output (pre-existing N7), P3 strip hold ticks stay after stop (both windows), P4 held value differs ~2 dB after stop, P5 InfoTip could mention meters, P6 150 % scroll in 900x600 (pre-existing N6).
 
-Follow-up queued: planning/queue/3454c1-UIREVIEW-DAW-CARRY-5c.md (the pop-out's meters now move = visual change).
-Deviations (outside Owns, one-liners required by the checkpoints): src/preload/index.ts (`ui.onIntent` type gains `panel`), src/renderer/src/store/trackMeters.ts (meter source switch), scripts/ui-layers-allowlist.json (ratchet shrink), docs/MAP.md (regenerated).
-Full report: planning/reports/DAW-CARRY-5c.md.
+No fix task queued (no high/medium). Manager SIGNOFF pending.
+Pre-existing dirty paths on entry (not mine, not committed): planning/CURRENT-RULES.md, planning/MANAGER-DECISIONS/G1-studio-framework.md, planning/adr/ADR-001-…, planning/app/checks/lib/fresh.mjs, qa-ui-harness.mjs, ux-estimate-ai-shots.mjs, many planning/app/shots/*.png.
+Full report: planning/reports/UIREVIEW-DAW-CARRY-5c.md.
