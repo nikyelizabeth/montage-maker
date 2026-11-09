@@ -1,13 +1,13 @@
 ﻿## STATE (updated 2026-11-09 by claude)
-Last commit: (this commit) 1.6.9 platform quality: PQ-7 demo project checkpoint 1-2
+Last commit: b2e85398 1.6.9 platform quality: PQ-7 demo project checkpoint 1-2
 Done: PQ-7 cp1 (demo music section: Keys + Bass instrument tracks, eight-bar MIDI clips, built-in presets, pure + tested), PQ-7 cp2 (Help > What's new… command, dialog, Open demo project as an unsaved copy in Music Studio, help page, command map + UI inventory updated)
-Next action: in-app harness check of Help > What's new > Open demo project (copy opens, original unchanged, Keys/Bass visible) and playback/render of the demo on the native service; then docs/feature matrix and final QA (see follow-up queue file)
+Next action: none in this task; follow-up 3485b-PQ-7b-demo-harness-and-playback.md (harness check of What's new > Open demo project, native playback/render, screenshots, feature matrix, final QA)
 Failing: npm test: only the pre-existing qaUi "controls ... RenderMixDialog.tsx: 6 raw controls, allowed 4" (not touched here)
 Files in progress (uncommitted): none from this task
 
 # Task
 
-Status: ready
+Status: done
 Model: haiku
 Id: PQ-7
 Release: 1.6.9 DAW MIDI and instruments
