@@ -573,7 +573,7 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
         </div>
       )}
       <div className="arr-row arr-ruler-row" style={{ height: RULER_H }}>
-        <div className="arr-head arr-head-corner" style={{ width: HEADER_W }}>{cornerLabel}</div>
+        <div className="arr-head arr-head-corner" style={{ width: HEADER_W }} title={typeof cornerLabel === 'string' && cornerLabel ? `Bar.beat at the left edge of the view: ${cornerLabel}` : undefined}>{cornerLabel}</div>
         {inSlot ? clipRow(rulerInner, width) : rulerInner}
       </div>
     </>

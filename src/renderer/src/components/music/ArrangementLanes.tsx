@@ -37,6 +37,18 @@ function peaksOf(ref: string, mediaId: string, channels: number, sampleRate: num
   return p
 }
 
+/** The root's data-theme ("light" / "dark"), re-read when the theme, skin or contrast changes so canvases redraw their ink. */
+function useDocumentTheme(): string {
+  const read = (): string => document.documentElement.dataset.theme ?? ''
+  const [theme, setTheme] = useState(read)
+  useEffect(() => {
+    const mo = new MutationObserver(() => setTheme(read()))
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-skin', 'data-contrast'] })
+    return () => mo.disconnect()
+  }, [])
+  return theme
+}
+
 export function ClipWave({
   clip,
   source,
@@ -59,6 +71,7 @@ export function ClipWave({
   const [peaks, setPeaks] = useState<Peaks | null>(null)
   const [width, setWidth] = useState(0)
   const [height, setHeight] = useState(48)
+  const theme = useDocumentTheme()
 
   const env = readEnvelope(clip.gainEnv, clip.length)
   const shown = draft ?? env
@@ -127,9 +140,11 @@ export function ClipWave({
     const ctx = c.getContext('2d')
     if (!ctx) return
     ctx.clearRect(0, 0, c.width, h)
-    // Lighter tint of the clip's own track colour (--clip-tint is set on the clip element).
+    // Lighter tint of the clip's own track colour (--clip-tint is set on the clip element); in the Light theme the clip body is light,
+    // so the ink is a darker shade of the tint instead (FIX-UX-DAW-CARRY-5b-review M3: the waveform was invisible in Light).
     const tint = getComputedStyle(c).getPropertyValue('--clip-tint').trim()
-    ctx.fillStyle = tint ? `color-mix(in srgb, ${tint} 45%, white)` : '#9ad' // design-check-allow: waveform ink drawn on canvas
+    const light = theme === 'light'
+    ctx.fillStyle = tint ? `color-mix(in srgb, ${tint} ${light ? '70%, black' : '45%, white'})` : light ? '#2b5f80' : '#9ad' // design-check-allow: waveform ink drawn on canvas
     const cols = waveformColumns(peaks.data, peaks.blockFrames, clip.sourceStart, clip.length, width)
     const mid = h / 2
     cols.forEach((col, x) => {
@@ -137,7 +152,7 @@ export function ClipWave({
       const bottom = mid - col.min * mid
       ctx.fillRect(x, top, 1, Math.max(1, bottom - top))
     })
-  }, [peaks, width, height, clip.sourceStart, clip.length])
+  }, [peaks, width, height, clip.sourceStart, clip.length, theme])
 
   return (
     <div

@@ -1,0 +1,4 @@
+/* FIX-UX-DAW-CARRY-5b-review M1: the Clip/Song Inspector in the lower panel gets the same left/right inset as the lower-panel tab row
+   (.lower-tabs: 8px = --space-4), so the title, search field and sections no longer sit flush against the panel edge. No block
+   padding: at 1366x768 every pixel of height keeps the MIDI notes section header (with the selection summary, M2) above the fold. */
+.music-inspector { padding-inline: var(--space-4); }
