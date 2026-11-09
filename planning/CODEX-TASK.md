@@ -1,38 +1,41 @@
-﻿## STATE (updated 2026-11-09T10:35Z by claude-opus)
-Last commit: da7787e1 ARCH-ui-layering-and-ownership CP2 (report commit follows)
-Done: CP1, CP2, CP3
-Next action: none (task done; follow-ups listed in planning/reports/ARCH-ui-layering-and-ownership.md for the manager)
-Failing: npm run qa:ui pr 584/141/5: pre-existing baseline drift, not caused by this task (no src diff)
-Files in progress (uncommitted): none of mine (pre-existing dirty planning/app/shots/**, planning/queue deletions etc. left untouched)
+﻿## STATE (updated 2026-11-09 by claude-opus)
+Last commit: (this commit) ARCH-AUDIT-studio-infrastructure: audit + ADR-001 + G1 decisions + perf baseline
+Done: 1 inventory, 2 duplication map, 3 primitives + TS contracts, 4 registries + media + engine cuts, 5 risks/adapters, 6 slice + measured baseline, 7 plan/gates, ADR PROPOSED, G1 file
+Next action: none (task done; manager decides G1, then queues B0/B1/B2)
+Failing: none
+Files in progress (uncommitted): none of mine (pre-existing dirty planning/app shots, lib/fresh.mjs, planning/reports edits left uncommitted)
 
 # Task
 
 Status: done
 Model: opus
 Agents: claude-opus
-Id: ARCH-ui-layering-and-ownership
+Id: ARCH-AUDIT-studio-infrastructure
 Release: 1.6.9
 Lane: A
 Size: large
-Depends: none
-Owns: docs/ARCHITECTURE-UI.md (new), docs/design-system/PATTERNS.md (new), lint:boundaries config, .github/CODEOWNERS-style planning/OWNERSHIP.md, tests
-Must-not-touch: visible UI (no design change), native/, project format, security code
+Depends: 3451z3 (uses docs/ARCHITECTURE-UI.md + docs/design-system/PATTERNS.md)
+Owns: planning/reports/arch/AUDIT-STUDIOS-2026-11.md (new), planning/adr/ADR-0xx-studio-framework-contracts.md (new, status PROPOSED)
+Must-not-touch: ALL source code (read-only task), baselines, native/, project format
 
 # Goal
-Owner 2026-11-08 17:34 PT asked for the engineering structure real teams use (separate UI/UX and engineering). Define and enforce UI layering:
-- ui/ (design system: tokens, primitives, components; no app state, no IPC)
-- features/<area>/view (presentational screens: props in, events out; no IPC)
-- features/<area>/model (state, view-models, hooks; no JSX)
-- services/ (IPC clients, typed contracts) â†’ main process â†’ native.
-Write docs/ARCHITECTURE-UI.md (the layers, what may import what, where new code goes, how a board maps to components), extend `npm run lint:boundaries` to fail on wrong-direction imports (start as a ratchet: record today's violations in an allowlist that may only shrink), and write planning/OWNERSHIP.md mapping folders to roles (Design system, Feature UI, State/services, Platform/native, QA/UI review, Release) so task Owns lines and lanes follow it.
-Also write docs/design-system/PATTERNS.md â€” the pattern guide (owner-approved 2026-11-08, see planning/roadmap/ADDENDUM-PLATFORM-ARCHITECTURE-2026-11-08.md): the single design language (tokens, buttons, type, colour, spacing, icons, menus, dialogs, sliders, notifications, tooltips, feedback), the shared interaction patterns (menus, toolbars, docks/panels, status, transport, shortcuts, context menus, pop-outs, responsive behaviour, persisted workspaces), what studios may specialise, and for each EXISTING shared component: owner role, public contract (props/events), where tested. Document what exists today; do not invent new abstractions. Mark gaps as "proposed â€” needs G1".
-## Platform fit
-- Reuses: existing tokens/components (documented, not changed)
-- Registers: none
-- Specialised: n/a (docs + lint only)
-- Tests: lint:boundaries tests; full qa:ui with 0 diffs
-- New shared pattern?: no (documents current ones)
-## Checkpoints
-1. Doc + ownership map + PATTERNS.md. 2. Boundary lint + ratchet allowlist + tests. 3. Report with today's violation count.
+Owner directive 2026-11-08 (planning/roadmap/ADDENDUM-PLATFORM-ARCHITECTURE-2026-11-08.md, read it fully first). Audit Video, Music and Music Video studios BEFORE any framework migration. Read-only: no code changes.
 
-Reading rule: Grep plus offset/limit; never Read styles.css or TimelineView.tsx whole. Pure restructuring: NO visible change. Done-when always includes: `npm run typecheck`, `npm test`, `npm run build`, and a pr qa:ui run (background + `node planning/app/wait-qa-ui.mjs <ISO>`) with 0 new visual differences versus the committed baselines (any diff = a bug in the refactor; never refresh baselines here). Commit after each checkpoint; if more remains, queue `<prefix>a-...` right after this file (same Model/Agents lines).
+Produce AUDIT-STUDIOS-2026-11.md:
+1. Inventory per studio: menus, toolbars/studio bars, docks/panels, status, transport, shortcuts, context menus, pop-out/detached windows, multi-monitor handling, responsive behaviour, persisted workspace/layout state (where saved, format, versioning). File + component names + line counts.
+2. Duplication map: the same job implemented more than once (timelines, lanes, rulers, playheads, transport, asset/media browsers, inspectors, mixers, preview surfaces). For each: files, how they differ, which differences are legitimate studio semantics vs accidental.
+3. Candidate shared primitives vs studio-specific behaviour, separated (no "universal timeline"); proposed typed interfaces (TS signatures) for each primitive.
+4. Registries proposal: studio capabilities, media types, previews, commands, inspector sections, panels, importers, exporters, plugin points â€” each with permissions, availability, compatibility, lifecycle, validation fields. Note which media types each studio actually accepts today. Engine/UI independence: list engine code that currently depends on UI/renderer and how to cut it.
+5. Compatibility risks: projects, saved layouts, shortcuts, UI state, detached windows, rendering, performance. Adapter approach for each.
+6. Proposed vertical slice (one bounded studio area, recommendation: Music Video bar + panel docking) with acceptance tests: visual (qa:ui 0 diffs), interaction tests, perf benchmark (startup, studio switch, timeline scroll fps, memory) with today's numbers measured as the baseline.
+7. Sequenced plan with realistic estimates and the gates G1â€“G4.
+Write the ADR as PROPOSED (contracts only). Then write planning/MANAGER-DECISIONS/G1-studio-framework.md (NOT planning/parked: that would block the 1.6.9 release): the decisions needed, options, and your recommendation. The manager (not the owner) approves G1.
+
+## Platform fit
+- Reuses: n/a (audit)
+- Registers: none (proposal only)
+- Specialised: identifies it
+- Tests: measure perf baseline only (no code change)
+- New shared pattern?: proposes; needs G1
+
+Reading rule: Grep plus offset/limit; never Read styles.css or TimelineView.tsx whole. Done-when: report + ADR committed, parked approval file written. No typecheck/qa:ui needed (no code change) but `git status` must show only the two new docs + parked file.
