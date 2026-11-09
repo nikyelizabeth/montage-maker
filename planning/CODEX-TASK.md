@@ -1,36 +1,32 @@
-﻿## STATE (updated 2026-11-09T10:00 by claude-opus)
-Last commit: b65e7cab CP3 Piano roll in its own window
-Done: CP1 8369f03d intent allowlist; CP2 dfc495db Music mixer pop-out; CP3 b65e7cab Piano roll pop-out; report planning/reports/DAW-CARRY-5.md (partial); follow-up 3454b + UI review 34541 queued
-Next action: none in this task (Status done, Result partial); next is 34541-UIREVIEW-DAW-CARRY-5 then 3454b
-Failing: test/ui/qaUi.test.ts "controls ... allowlist" RenderMixDialog.tsx 6 raw controls > 4 (pre-existing from baa62900, not this task)
+﻿## STATE (updated 2026-11-09 by claude-opus)
+Last commit: (this commit) UIREVIEW-DAW-CARRY-5 report FAIL + fix task 34541a
+Done: CP1 images read, CP2 report, CP3 fix task queued
+Next action: none (task done; 34541a fix task queued)
+Failing: none (review only, no commands needed)
 Files in progress (uncommitted): none
 
 # Task
 
 Status: done
-Output: 8369f03d, dfc495db, b65e7cab (+ report commit)
 Model: opus
 Agents: claude-opus
-Id: DAW-CARRY-5
-Release: 1.6.9 DAW MIDI and instruments
+Id: UIREVIEW-DAW-CARRY-5
+Release: 1.6.9
+Lane: A
+Size: small
+Depends: DAW-CARRY-5
+Owns: planning/reports/UIREVIEW-DAW-CARRY-5.md, planning/reports/fidelity (review images only), planning/queue (one fix task file only)
+Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline
 
-## Goal
-Detached music panels and layouts. Implement actual Arrangement/Mixer/Piano Roll view bodies through existing replica/intents/window registry; strict role allowlists; enable only functioning bodies; no project/path leak on lock/decoy/Private states; restore/dock/focus/disconnected display.
+# Goal
+UI reviewer (owner 2026-11-08 17:30 PT). You did NOT build this screen; review it strictly and independently. Screens: the Music mixer in its own window, the Piano roll in its own window, and the docked places that say "shown in a separate window" with Dock back (Music Studio, 1366x768).
+Targets: there is no board for pop-out windows; judge against planning/designs/concept/MixerV2.png (mixer strips) and the docked piano roll / MainV3.png lower panel, plus docs/spec/ux-guidelines.md.
+Evidence: planning/app/shots/carry5-music-mixer-popout.png, carry5-editor-mixer-detached-1366.png, carry5-piano-popout.png, carry5-editor-piano-detached-1366.png and planning/reports/DAW-CARRY-5.md. If a needed shot is missing (Light / High contrast themes, 125-150 % scale), take it with `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/carry5-music-popout.mjs` / `carry5-piano-popout.mjs` (adapt a copy for the theme).
 
-Dependencies: D4 D14; existing transport example. Audit current code/reports first; do not duplicate completed behavior. Planning reference: PLAN-1.6.9, 1.6.6 availability and QA-1.6.6b.
-
-D4a retained acceptance (2026-11-06): D4's docked data editor is implemented at4d331f8; full detached-host acceptance remains here, not complete. Read docs/spec/2026-11-06-piano-roll.md and DAW-D4 report. workspace future kinds remain disabled and ViewApp has no PianoRoll body. Do not directly import its editor-store writer into viewReplica or expose a blank future kind. Adapt through existing validated editor intents with authoritative document serial/current clip rejection, shared selection/Inspector/one undo and focused-key/native-button parity. Preserve unknown note/controller data and protected save/reopen; test lock/decoy/Private closure/path nonleak, dock/focus/layout restore/disconnected-display and appropriate hardware/screen-reader limits. All original D4/this task acceptance remains; do not discard it because data editing passes.
-
-## Authoritative acceptance (copied from approved addenda)
-- Create first-class MUSIC STUDIO, VIDEO/MONTAGE STUDIO and COMBINED PRODUCTION workspace presets, plus user-saved/custom layouts using the EXISTING detachable panel/window system. Native MIDI editor, Mixer, Audio Editor and Plugin Browser should dock/undock/restore as expected and cooperate with multiple monitors, intelligent placement, display changes and cross-platform window management.
-
-This checkpoint owns the goal's slice of the copied acceptance; all remaining clauses stay tracked in the plan/feature matrix. Do not mark the whole copied paragraph complete based on this slice.
-
-## Checks and in-app evidence
-in-app editor/view parity and keyboard intents; lock/decoy closure; saved layouts; hardware untested labelled. Use deterministic fixtures and real native service where applicable; fake service tests alone do not prove audio. Run relevant typecheck/tests, real save/reopen/play/render when behavior is exposed, and short planning/app/checks harness with screenshots for changed UI. Record device/platform limits explicitly. Security/data-loss failures create fixes before QA and keep the release gate closed.
-
-## Rules
-Work only on develop in montage-maker-dev. Never edit watcher/release-auto/start-watcher or PAUSE. Preserve saved data and unknown fields; no mock or inert feature marked complete. Video-only never starts audio. Protected source/derived/analysis data never persists plaintext or enters shared caches. Audio callback never waits on IPC/disk/locks or allocates. Use existing service, ops, docking, Library/Player/jobs and timebase.ts. UI says Private Browsing / Private window. Keep unavailable controls hidden/labelled until production playback/render is verified. Isolated TEMP data only. Use PQ-3 text layer when available; logical CSS. Document tested versus unverified platforms/hardware. Any task exceeding a safe 1-3h checkpoint is split into a numbered follow-up before review/QA, preserving its complete acceptance. Commit validated work on develop with '<release> <area>: <Id> ... (Codex)' (or watcher equivalent), write report, update feature matrix honestly. Never leave finished work uncommitted. Full npm test/build at final task checkpoint; typecheck and focused tests while working; native tests for native/protocol/audio changes.
-
-
-RH-4 acceptance preservation: read applicable DAW-v2, AUDIO-MIXER, MUSIC-EXTRAS, PLATFORM-QUALITY, RELEASE-HYGIENE, MAINTAINABILITY, UX-SYSTEM, CREATOR-JOURNEYS and HELP-AND-CODECS addenda in planning/roadmap. These add acceptance, never replace original scope: real protected save/reopen, unchanged video-only engine behavior, native RT isolation, restore drills, truthful journey evidence, proportional checks and current help for exposed features. Scope stays the current release map; later features remain behind gates.
+UX check (owner philosophy 2026-11-08, planning/roadmap/ADDENDUM-UX-DESIGN-PHILOSOPHY-2026-11-08.md): beyond matching the board, also judge and report in a second table: duplicate controls on the same screen; look-alike buttons with different behaviour; control in the wrong priority tier; unclear labels/icons/tooltips (e.g. the pop-out header "Untitled" + "Dock back"); actions not in the command registry or missing shortcut/menu/Ctrl K access (Window â€º Music mixer / Piano roll in its own window); next step not obvious; clutter vs wasted space (pop-out mixer leaves space right of the strips); small-window usability; keyboard/focus. Hidden editor-only controls (record arm, recorder/metronome/tuner, freeze/bounce, sampler) are a recorded builder decision (they need editor-only audio IPC), not a failure, unless the window gives no hint where they are.
+## Checkpoints
+1. Read EVERY target board PNG and EVERY app shot yourself. Also check the standing owner rules in planning/CURRENT-RULES.md that apply (menu row; honest UI: no control that does nothing; tokens/typography; taskbar-safe windows).
+2. Write planning/reports/UIREVIEW-DAW-CARRY-5.md: verdict PASS or FAIL, then a table: element | board | app | difference | severity (high/medium/low). List MISSING items with their stated reason separately.
+3. If any high or medium difference: write ONE fix task `planning/queue/34541a-FIX-UX-DAW-CARRY-5-review.md` (Status: queued, Model: opus, Agents: claude-opus, Lane: A, Owns: the DAW-CARRY-5 UI files: src/renderer/src/ViewApp.tsx, src/renderer/src/components/music/{Mixer,PianoRoll,LowerPanel,MusicWorkspace}.tsx, src/renderer/src/components/PopOut.tsx, src/renderer/src/styles.css, docs/help/music/*, planning/app/checks/carry5*.mjs; Depends: UIREVIEW-DAW-CARRY-5) listing every difference with the region to match, the done-when (re-shoot + Read both images + compare), and a line that a new review `34541b-UIREVIEW-DAW-CARRY-5-review2` must follow it (copy this file's structure). Then set Status: done.
+4. If PASS: set Status: done. The manager writes the SIGNOFF line.
+Never change product code in this task. Commit the report (git add -f).
