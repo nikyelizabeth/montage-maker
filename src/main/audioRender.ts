@@ -264,7 +264,9 @@ export class AudioRenderJobs {
         job.finishedAt = Date.now()
         return
       }
-      let instruments = job.p.instruments
+      // DAW-D18: a score whose instrument tracks are all silenced (an audio-track stem, a soloed audio track, every MIDI track muted)
+      // has no tracks; the service refuses an empty instrument list, and there is nothing to play, so render the audio only.
+      let instruments = job.p.instruments?.tracks.length ? job.p.instruments : undefined
       if (instruments && job.p.samples) {
         samplesUsed = true
         const wired = await job.p.samples.attach(instruments.tracks)

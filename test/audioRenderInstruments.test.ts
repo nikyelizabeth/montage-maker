@@ -56,6 +56,27 @@ test('render job forwards instruments only when given, and a protected destinati
   }
 })
 
+// DAW-D18: a score whose instrument tracks are all silenced (audio-track stem, soloed audio track, all MIDI muted) has no tracks.
+// The service refuses an empty instrument list ("invalid instruments"), so the job renders the audio only and never attaches samples.
+test('an instrument score with no tracks renders audio only instead of failing', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'mm-rnone-'))
+  try {
+    const seen: Record<string, unknown>[] = []
+    const order: string[] = []
+    const jobs = new AudioRenderJobs(svc(seen))
+    const f = path.join(dir, 'stem.wav')
+    const samples = { attach: async () => { order.push('attach'); return { ok: true as const, tracks: [] as never } }, release: async () => { order.push('release') } }
+    assert.ok(jobs.add({ ...base, file: f, instruments: { tracks: [], score: instruments.score }, samples, openSink: () => plainSink(f) }).ok)
+    await jobs.idle()
+    assert.equal(jobs.list().at(-1)?.status, 'done')
+    assert.equal(seen.length, 1)
+    assert.equal('instruments' in seen[0]!, false, 'no empty instrument list is sent')
+    assert.deepEqual(order, [], 'nothing to attach or release')
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
 // DAW-D10 cp4d-3d: sampler tracks get their handles after prepare, and the samples are released after the render (also on failure).
 test('render job attaches sampler handles after prepare and releases them, even when attach fails', async () => {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'mm-rsamp-'))

@@ -1,33 +1,33 @@
 ﻿## STATE (updated 2026-11-09 by claude-opus)
-Last commit: c92c3949 1.6.9 FIX-UIREVIEW-DAW-D17d Mix-as dialog ... (Claude); this task's commit follows
-Done: 1, 2, 4 (PASS; checkpoint 3 not needed)
-Next action: none; manager writes SIGNOFF
+Last commit: (this commit) 1.6.9 DAW-D18 cp1 music journey harness + stems fix
+Done: cp1 (in-app J1 song journey daw-d18-journey 39/39; fix: stems/solo with all instruments silenced no longer fail "invalid instruments")
+Next action: cp2 protected (encrypted profile) journey variant, then report + follow-ups (MIDI strip has no fader/pan in the mixer).
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: done
+Status: ready
 Model: opus
 Agents: claude-opus
-Id: UIREVIEW-DAW-D17d-export-dialog-recheck
+Id: DAW-D18
 Release: 1.6.9 DAW MIDI and instruments
-Lane: A
-Size: small
-Depends: FIX-UIREVIEW-DAW-D17d-export-dialog
-Owns: planning/reports/UIREVIEW-DAW-D17d-export-dialog-recheck.md, planning/reports/fidelity (review images only), planning/queue (one fix task file only)
-Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline
 
-# Goal
-UI reviewer (owner 2026-11-08 17:30 PT). You did NOT build this screen; review it strictly and independently. Screen: Mix-as dialog (RenderMixDialog: Export as / stem count, Format, MP3 quality, What to render, Tail, Title tag, Master and dither checkboxes, "?" help, primary render button).
-Targets: planning/designs/concept/ExportV2.png (Presets > Audio, Stems tab intent; primary action = filled brand-pink "Export now"; the board does not draw the Stems tab content).
-Evidence: the re-shot D17d images `planning/app/shots/daw-d17d-stems-{mirage,light}-{1366x768,1440x900}.png` listed in planning/reports/FIX-UIREVIEW-DAW-D17d-export-dialog.md. Previous review: planning/reports/UIREVIEW-DAW-D17d-export-dialog.md. If a needed shot is missing, take it with `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/daw-d17d-stems.mjs`.
+## Goal
+Complete music journey and hardening. Run full section0D journey1 and applicable2/5/6/7 using real MIDI instrument/audio edits, mix, all promised formats/stems and Music Studio restart. Fix high issues or write targeted follow-ups before QA; performance metrics and feature-matrix honesty.
 
-UX check (owner philosophy 2026-11-08, planning/roadmap/ADDENDUM-UX-DESIGN-PHILOSOPHY-2026-11-08.md): beyond matching the board, also judge and report in a second table: duplicate controls; look-alike buttons with different behaviour; wrong priority tier; unclear labels/icons/tooltips; actions not in the command registry or missing shortcut/menu/Ctrl K access; next step not obvious; clutter vs wasted space; small-window (1366x768) usability incl. scrolling; keyboard/focus. Builder deviations are OK only if Flexible-tier and recorded with a reason; a Protected-tier deviation is high.
+Dependencies: all D/CARRY/MX/MU; PQ foundation. Audit current code/reports first; do not duplicate completed behavior. Planning reference: PLAN-1.6.9, 1.6.6 availability and QA-1.6.6b.
 
-## Checkpoints
-1. Read the board PNG and EVERY app shot yourself. Check the standing owner rules in planning/CURRENT-RULES.md that apply (help text out of the way; shared components; honest UI; tokens/typography; taskbar-safe dialog).
-2. Write planning/reports/UIREVIEW-DAW-D17d-export-dialog-recheck.md: verdict PASS or FAIL, the table element | board | app | difference | severity, and whether the medium finding of the previous review (#2 primary action not styled primary) is now fixed. MISSING items with their reason separately (the unified full-page Export screen and "Add to queue" are known MISSING).
-3. If any high or medium difference: write ONE fix task `planning/queue/3459c1c-FIX-UIREVIEW-DAW-D17d-export-dialog-2.md` (Status: queued, Model: opus, Agents: claude-opus, Lane: A, Owns copied from 3459c1a, Depends: UIREVIEW-DAW-D17d-export-dialog-recheck) with every difference, the done-when (re-shoot + Read both images + compare), and a following review `3459c1d-UIREVIEW-...` (copy this file's structure). Then set Status: done.
-4. If PASS: set Status: done. The manager writes the SIGNOFF line.
-Never change product code in this task. Commit the report (git add -f).
+## Authoritative acceptance (copied from approved addenda)
+1. First launch -> choose New Music Project -> choose input/interface/instrument -> record MIDI and audio -> edit Piano Roll -> mix and export WAV/FLAC/MP3 and stems -> close app -> reopen directly into Music Studio with all edits, devices, panels and plugins restored appropriately. No video creation required.
+
+This checkpoint owns the goal's slice of the copied acceptance; all remaining clauses stay tracked in the plan/feature matrix. Do not mark the whole copied paragraph complete based on this slice.
+
+## Checks and in-app evidence
+in-app music song end-to-end; deterministic native null MIDI; busy UI capture soak; encrypted/decoy; device/OS matrix. Use deterministic fixtures and real native service where applicable; fake service tests alone do not prove audio. Run relevant typecheck/tests, real save/reopen/play/render when behavior is exposed, and short planning/app/checks harness with screenshots for changed UI. Record device/platform limits explicitly. Security/data-loss failures create fixes before QA and keep the release gate closed.
+
+## Rules
+Work only on develop in montage-maker-dev. Never edit watcher/release-auto/start-watcher or PAUSE. Preserve saved data and unknown fields; no mock or inert feature marked complete. Video-only never starts audio. Protected source/derived/analysis data never persists plaintext or enters shared caches. Audio callback never waits on IPC/disk/locks or allocates. Use existing service, ops, docking, Library/Player/jobs and timebase.ts. UI says Private Browsing / Private window. Keep unavailable controls hidden/labelled until production playback/render is verified. Isolated TEMP data only. Use PQ-3 text layer when available; logical CSS. Document tested versus unverified platforms/hardware. Any task exceeding a safe 1-3h checkpoint is split into a numbered follow-up before review/QA, preserving its complete acceptance. Commit validated work on develop with '<release> <area>: <Id> ... (Codex)' (or watcher equivalent), write report, update feature matrix honestly. Never leave finished work uncommitted. Full npm test/build at final task checkpoint; typecheck and focused tests while working; native tests for native/protocol/audio changes.
+
+
+RH-4 acceptance preservation: read applicable DAW-v2, AUDIO-MIXER, MUSIC-EXTRAS, PLATFORM-QUALITY, RELEASE-HYGIENE, MAINTAINABILITY, UX-SYSTEM, CREATOR-JOURNEYS and HELP-AND-CODECS addenda in planning/roadmap. These add acceptance, never replace original scope: real protected save/reopen, unchanged video-only engine behavior, native RT isolation, restore drills, truthful journey evidence, proportional checks and current help for exposed features. Scope stays the current release map; later features remain behind gates.

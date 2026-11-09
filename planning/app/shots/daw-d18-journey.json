@@ -1,0 +1,367 @@
+{
+ "results": [
+  {
+   "name": "first launch reached Home",
+   "pass": true,
+   "detail": [
+    "Get started",
+    "Continue",
+    "Continue",
+    "Continue",
+    "Continue",
+    "Finish → Hub",
+    "Close"
+   ]
+  },
+  {
+   "name": "New Music Project dialog",
+   "pass": true
+  },
+  {
+   "name": "opens in Music Studio",
+   "pass": true
+  },
+  {
+   "name": "MIDI instrument track selected",
+   "pass": true,
+   "detail": "MIDI notesmidi"
+  },
+  {
+   "name": "on-screen keyboard chosen as MIDI input",
+   "pass": true
+  },
+  {
+   "name": "Record MIDI enabled",
+   "pass": true
+  },
+  {
+   "name": "MIDI recording started",
+   "pass": true
+  },
+  {
+   "name": "Stop ends the MIDI take",
+   "pass": true
+  },
+  {
+   "name": "MIDI take became one new clip",
+   "pass": true,
+   "detail": {
+    "midiBefore": 1,
+    "after": 2
+   }
+  },
+  {
+   "name": "recorded pitches 60 64 67",
+   "pass": true,
+   "detail": [
+    60,
+    64,
+    67
+   ]
+  },
+  {
+   "name": "test interface opened, two inputs configured and armed",
+   "pass": true,
+   "detail": {
+    "d": true,
+    "c": true,
+    "a": true,
+    "b": true
+   }
+  },
+  {
+   "name": "recorder visible",
+   "pass": true
+  },
+  {
+   "name": "audio recording started",
+   "pass": true
+  },
+  {
+   "name": "manual test clock advanced 2 x 48000 frames",
+   "pass": true,
+   "detail": [
+    {
+     "ok": true
+    },
+    {
+     "ok": true
+    }
+   ]
+  },
+  {
+   "name": "captured exactly 96000 frames per input, none lost or dropped",
+   "pass": true,
+   "detail": {
+    "tracks": [
+     [
+      96000,
+      0
+     ],
+     [
+      96000,
+      0
+     ]
+    ],
+    "dropped": 0
+   }
+  },
+  {
+   "name": "two audio takes placed, 2 s each (96000 frames)",
+   "pass": true,
+   "detail": [
+    96000,
+    96000
+   ]
+  },
+  {
+   "name": "Ctrl+A selects the 3 recorded notes",
+   "pass": true
+  },
+  {
+   "name": "piano-roll edit: transposed +1 and one note added",
+   "pass": true,
+   "detail": {
+    "edited": [
+     61,
+     65,
+     68,
+     60
+    ],
+    "error": null
+   }
+  },
+  {
+   "name": "mixer edit stored: Audio 1 volume -6 dB, pan -0.4",
+   "pass": true,
+   "detail": {
+    "name": "Audio 1",
+    "gainDb": -6,
+    "pan": -0.4
+   }
+  },
+  {
+   "name": "WAV stems: one file per used track (2 audio + 1 MIDI), none silent",
+   "pass": true,
+   "detail": {
+    "jobs": [
+     "done",
+     "done",
+     "done"
+    ],
+    "errors": [
+     null,
+     null,
+     null
+    ],
+    "stemFiles": [
+     "Mix - 01 Audio 1.wav",
+     "Mix - 02 Audio 2.wav",
+     "Mix - 03 MIDI notes.wav"
+    ],
+    "stemPeaks": [
+     -12,
+     -6,
+     -42.6
+    ]
+   }
+  },
+  {
+   "name": "stem of the -6 dB track is 6 dB below the other audio stem",
+   "pass": true,
+   "detail": [
+    -12,
+    -6,
+    -42.6
+   ]
+  },
+  {
+   "name": "Mix as WAV: right format, stereo, 2 s or longer, not silent",
+   "pass": true,
+   "detail": {
+    "jobs": [
+     "done"
+    ],
+    "errors": [
+     null
+    ],
+    "probe": {
+     "container": "wav,",
+     "codec": "pcm_s24le",
+     "seconds": 8,
+     "stereo": true
+    },
+    "peak": -2.5
+   }
+  },
+  {
+   "name": "project saved",
+   "pass": true,
+   "detail": {
+    "projectFile": "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-d18-P0Y8W8\\D18 song.montage.json"
+   }
+  },
+  {
+   "name": "saved file holds the same music section as the editor",
+   "pass": true,
+   "detail": {
+    "editor": "db7edf9aee4ee611",
+    "disk": "db7edf9aee4ee611"
+   }
+  },
+  {
+   "name": "saved song holds 2 recorded audio sources, the edited MIDI clip and the mixer values",
+   "pass": true,
+   "detail": {
+    "sources": 2,
+    "midi": [
+     61,
+     65,
+     68,
+     60
+    ],
+    "gain": -6
+   }
+  },
+  {
+   "name": "reopen 1: graceful quit",
+   "pass": true
+  },
+  {
+   "name": "reopen 1: relaunch opens directly in Music Studio (no Home, no video studio)",
+   "pass": true,
+   "detail": "MONTAGE\nMIRAGE\nDEV\nFile\nEdit\nView\nMedia\nAI\nTools\nWindow\nHelp\nCtrl K\nLock\n● Music studio ▾\nVideo\nMusic\nMusic Video\nD18 so"
+  },
+  {
+   "name": "reopen 1: reopened music section is identical (canonical hash)",
+   "pass": true,
+   "detail": {
+    "before": "db7edf9aee4ee611",
+    "after": "db7edf9aee4ee611",
+    "tracks": 5,
+    "midi": 2,
+    "sources": 2
+   }
+  },
+  {
+   "name": "reopen 1: reopened project is the saved file",
+   "pass": true
+  },
+  {
+   "name": "reopen 1: the Music Studio page is restored",
+   "pass": true,
+   "detail": {
+    "before": "music-view-mix",
+    "after": "music-view-mix"
+   }
+  },
+  {
+   "name": "reopen 1: MIDI input choice remembered",
+   "pass": true,
+   "detail": {
+    "saved": {
+     "formatVersion": 1,
+     "inputs": [
+      "mm-screen-keyboard"
+     ],
+     "outputs": [],
+     "writerVersion": "1.6.8"
+    }
+   }
+  },
+  {
+   "name": "no video was created (no media in the project)",
+   "pass": true
+  },
+  {
+   "name": "Mix as FLAC: right format, stereo, 2 s or longer, not silent",
+   "pass": true,
+   "detail": {
+    "jobs": [
+     "done"
+    ],
+    "errors": [
+     null
+    ],
+    "probe": {
+     "container": "flac,",
+     "codec": "flac",
+     "seconds": 7.96,
+     "stereo": true
+    },
+    "peak": -2.5
+   }
+  },
+  {
+   "name": "reopen 2: graceful quit",
+   "pass": true
+  },
+  {
+   "name": "reopen 2: relaunch opens directly in Music Studio (no Home, no video studio)",
+   "pass": true,
+   "detail": "MONTAGE\nMIRAGE\nDEV\nFile\nEdit\nView\nMedia\nAI\nTools\nWindow\nHelp\nCtrl K\nLock\n● Music studio ▾\nVideo\nMusic\nMusic Video\nD18 so"
+  },
+  {
+   "name": "reopen 2: reopened music section is identical (canonical hash)",
+   "pass": true,
+   "detail": {
+    "before": "db7edf9aee4ee611",
+    "after": "db7edf9aee4ee611",
+    "tracks": 5,
+    "midi": 2,
+    "sources": 2
+   }
+  },
+  {
+   "name": "reopen 2: reopened project is the saved file",
+   "pass": true
+  },
+  {
+   "name": "reopen 2: the Music Studio page is restored",
+   "pass": true,
+   "detail": {
+    "before": "music-view-mix",
+    "after": "music-view-mix"
+   }
+  },
+  {
+   "name": "Mix as MP3: right format, stereo, 2 s or longer, not silent",
+   "pass": true,
+   "detail": {
+    "jobs": [
+     "done"
+    ],
+    "errors": [
+     null
+    ],
+    "probe": {
+     "container": "mp3,",
+     "codec": "mp3",
+     "seconds": 8.04,
+     "stereo": true
+    },
+    "peak": -1.3
+   }
+  }
+ ],
+ "timings": {
+  "newProject": 11.1,
+  "midiRecorded": 15.1,
+  "audioRecorded": 17.9,
+  "pianoEdit": 21,
+  "mixed": 24.8,
+  "exportedWav": 34.7,
+  "saved": 37.3,
+  "reopen1Flac": 51.8,
+  "reopen2Mp3": 65.7
+ },
+ "scratch": "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-d18-P0Y8W8",
+ "before": {
+  "hash": "db7edf9aee4ee611",
+  "disk": "db7edf9aee4ee611",
+  "tracks": 5,
+  "midi": 2,
+  "sources": 2,
+  "page": "music-view-mix"
+ }
+}
