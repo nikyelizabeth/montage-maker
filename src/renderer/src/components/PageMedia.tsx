@@ -98,7 +98,7 @@ export function PageMedia({ tab, act, onDialog }: { tab: TabView | undefined; ac
 
   return (
     <aside className="browser-side browser-media" aria-label="Media on this page">
-      <h3 className="browser-media-head">
+      <h3 className="browser-media-head browser-side-head">
         Media on this page
         <InfoTip topic="Media on this page">
           <p className="small">Only download media you have the right to save. DRM-protected media is refused.</p>
@@ -130,12 +130,13 @@ export function PageMedia({ tab, act, onDialog }: { tab: TabView | undefined; ac
             <div className="browser-media-sel" data-testid="browser-media-sel">
               <span className="small muted">{live.length} selected</span>
               {live.length > 0 && (
-                <Button kind="ghost" onClick={() => setChosen([])}>
+                <Button onClick={() => setChosen([])}>
                   Clear
                 </Button>
               )}
               <span className="spacer" />
-              <Button kind="ghost" onClick={() => setChosen(pickable.map((m) => m.id))}>
+              {/* 3451yi1b1a L3: bordered secondary (visible in hc), not borderless text */}
+              <Button onClick={() => setChosen(pickable.map((m) => m.id))}>
                 Select all
               </Button>
             </div>

@@ -457,7 +457,18 @@ export function toolbarLabel(it: ToolbarItem): string {
  * Toolbar (role=toolbar, one tab stop, arrows move). Items that do not fit move to a "More" menu, so nothing is lost on narrow windows.
  * An item runs `run`, or the shared command `commandId` (so it also shows in Ctrl K with its shortcut).
  */
-export function Toolbar({ label, items, orientation = 'horizontal' }: { label: string; items: ToolbarItem[]; orientation?: 'horizontal' | 'vertical' }): React.JSX.Element {
+export function Toolbar({
+  label,
+  items,
+  orientation = 'horizontal',
+  pressedLook
+}: {
+  label: string
+  items: ToolbarItem[]
+  orientation?: 'horizontal' | 'vertical'
+  /** Pressed items (`pressed: true`) show the selected background, e.g. buttons that open/close a box. */
+  pressedLook?: boolean
+}): React.JSX.Element {
   const bar = useRef<HTMLDivElement>(null)
   const widths = useRef<number[]>([])
   const [visible, setVisible] = useState(items.length)
@@ -490,7 +501,7 @@ export function Toolbar({ label, items, orientation = 'horizontal' }: { label: s
       role="toolbar"
       aria-label={label}
       aria-orientation={orientation}
-      className={`ui-toolbar${vertical ? ' is-vertical' : ''}`}
+      className={`ui-toolbar${vertical ? ' is-vertical' : ''}${pressedLook ? ' has-pressed-look' : ''}`}
       onKeyDown={(e) => {
         if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) return
         e.preventDefault()

@@ -813,6 +813,16 @@ button.ui-list-row:disabled {
 .ui-toolbar.is-vertical {
   flex-direction: column;
 }
+/* Toolbar toggles that open a box/panel: the pressed item shows the selected look (opt-in per toolbar, `pressedLook`). */
+.ui-toolbar.has-pressed-look .ui-btn[aria-pressed='true'] {
+  background: var(--state-selected);
+  border-color: var(--accent);
+}
+@media (forced-colors: active) {
+  .ui-toolbar.has-pressed-look .ui-btn[aria-pressed='true'] {
+    outline: var(--border-thick) solid Highlight;
+  }
+}
 
 /* Shared Playhead (TimelineElementsV1): 2px accent line, soft glow, top layer, flag head */
 .ph { position: absolute; top: 0; bottom: 0; width: var(--border-thick); margin-left: calc(var(--border-thin) * -1); background: var(--accent); box-shadow: 0 0 var(--space-3) color-mix(in srgb, var(--accent) 60%, transparent); z-index: 20; pointer-events: none; }

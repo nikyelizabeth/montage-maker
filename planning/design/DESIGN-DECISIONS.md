@@ -11,6 +11,14 @@ Format:
 - Tier: Flexible
 - Evidence: <shot paths read, interaction test, click count before/after>
 
+## 2026-11-08 Browser — open-box state on the toolbar, one homepage button style, small lows
+- Task: 3451yi1b1a FIX-browser-boxes-review3 · Commit: see report
+- Board said: BrowserV3 right panel marks the active panel tab; card buttons share one bordered style.
+- We did: (M2) the toolbar button of the open box is pressed: Bookmarks/History via a new opt-in shared Toolbar `pressedLook` (ui.css: selected-token background + accent border, Highlight outline in forced colours); the pink Media button keeps its fill and gets accent-2 + an inset ring; the ⋯ button (it opens Browser settings) gets the same selected tokens through a new optional `pressed` prop on the shared Menu (aria-pressed). Tooltips of an open box button end in "open. Click again to close it". Opt-in, not global, so no other studio toolbar (Video timeline density/snap, Player queue) changes look in this task. (M1) Settings homepage: field + "Save" + one "Use…" menu (Use current page / Use Google / Use blank page, none removed), both bordered secondary; the card gets a "Homepage" heading and the field is labelled "Homepage address" (L4). (L1) tab × is a 20 px muted glyph button. (L2) side-box media pictures use object-fit cover in their 40 px square (contain elsewhere, e.g. dialogs, keeps the earlier "shown whole" rule). (L3) Media "Select all"/"Clear" are bordered secondary buttons. (L5) "Delete all bookmarks" is danger-styled from the start; the click-again confirm stays. (L7) every box header is 32 px; the "Clear history…" header button is a compact secondary button. L6 (Private eye-slash glyph): kept, the tooltip names it and the toggle shows pressed while private; a mask glyph would need a new icon family decision. L8 (locked card title alignment): unchanged in this task (optional low; the card reuses the shared lock-card/SecretPad layout, and a Browser-only alignment would fork it).
+- Why better: system status visible (NN/g #1): which box is open and that the button closes it; one visual weight per action group; destructive action recognisable.
+- Tier: Flexible
+- Evidence: test/browserBoxes.test.tsx (aria-pressed only on the open box button, presets still call useCurrent/prefs); shots in planning/reports/FIX-browser-boxes-review3.md.
+
 ## 2026-11-08 Browser — side boxes: card rows, rare actions behind menus/tips
 - Task: 3451yi1a FIX-FIX-browser-bar-panels-lock-previews-review · Commit: d9d6cb4a
 - Board said: BrowserV3 right panel (~324 px) with rounded bordered cards 12 px inside the edge; no History/Settings box on the board.

@@ -7791,6 +7791,42 @@ html[data-chrome='integrated'] .view-head :is(button, input, select, a) {
   padding-right: 36px;
   min-height: 28px;
 }
+/* 3451yi1b1a L7: every box header (Media, Bookmarks, History, Settings) has the same height whatever it holds */
+.browser-sidewrap .browser-side-head {
+  box-sizing: border-box;
+  height: 32px;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.browser-sidewrap .browser-side-head > h3 {
+  margin: 0;
+}
+.browser-sidewrap .browser-side-head .browser-head-btn {
+  min-height: 0;
+  height: 28px;
+  padding: 0 var(--space-4);
+  font-size: var(--font-sm);
+}
+/* 3451yi1b1a L1: the tab close × at the board's small size */
+.browser-tab .browser-tab-close {
+  width: 20px;
+  height: 20px;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  margin-right: var(--space-2);
+  font-size: var(--font-xs);
+  line-height: 1;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+}
+.browser-tab .browser-tab-close:hover {
+  color: var(--text);
+  background: var(--state-hover);
+}
 .browser-side .browser-folder,
 .browser-side .browser-history-day {
   display: flex;
@@ -8050,6 +8086,23 @@ html[data-chrome='integrated'] .view-head :is(button, input, select, a) {
 .browser-address .browser-address-star[aria-pressed='true'] svg path {
   fill: currentColor;
 }
+/* 3451yi1b1a M2: the toolbar button of the open box is pressed. Bookmarks/History use the shared Toolbar pressedLook;
+   the ⋯ button (opens Browser settings) uses the same tokens; the pink Media button keeps its fill and gains an inset ring. */
+.browser-bar .browser-more[aria-pressed='true'] {
+  background: var(--state-selected);
+  border-color: var(--accent);
+}
+.browser-bar [data-testid='browser-media'][aria-pressed='true'] {
+  background: var(--accent-2);
+  border-color: var(--accent-2);
+  box-shadow: inset 0 0 0 var(--border-thick) var(--accent-fg);
+}
+@media (forced-colors: active) {
+  .browser-bar .browser-more[aria-pressed='true'],
+  .browser-bar [data-testid='browser-media'][aria-pressed='true'] {
+    outline: var(--border-thick) solid Highlight;
+  }
+}
 /* "Lock Browser" carries a text label at wide windows, so it is never mistaken for the app "Lock" in the menu row */
 .browser-tb-label {
   display: none;
@@ -8176,6 +8229,10 @@ html[data-chrome='integrated'] .view-head :is(button, input, select, a) {
 .browser-side .media-thumb {
   width: 40px;
   height: 40px;
+}
+/* 3451yi1b1a L2: in the side box a picture fills its square (no letterbox bars); the whole picture shows in the preview */
+.browser-side img.media-thumb {
+  object-fit: cover;
 }
 .browser-media-head {
   display: flex;

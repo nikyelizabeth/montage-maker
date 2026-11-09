@@ -20,7 +20,9 @@ import type { MediaDialogRequest } from '../../../shared/browserMenu'
 import { barVisible, blankBrowserSnapshot, DEFAULT_HOMEPAGE, groupHistoryByDay, HISTORY_RANGES, HISTORY_RETENTION, SEARCH_ENGINES, SEARCH_ENGINE_LABELS, searchBookmarks, siteOf, type Bookmark, type BrowserSnapshot, type HistoryEntry, type HistoryRange, type TabView } from '../../../shared/browser'
 
 type Panel = null | 'bookmarks' | 'settings' | 'media' | 'history'
-const PANEL_NAMES: Record<Exclude<Panel, null>, string> = { bookmarks: 'Bookmarks', settings: 'Browser settings', media: 'Media on this page', history: 'History' }
+/** Tooltip tail of a toolbar box button while its box is open (the button is pressed; clicking again closes the box). */
+const BOX_OPEN_HINT = 'open. Click again to close it'
+const PANEL_NAMES: Record<Exclude<Panel, null>, string> ={ bookmarks: 'Bookmarks', settings: 'Browser settings', media: 'Media on this page', history: 'History' }
 
 /** Commands (Command Search, Ctrl+H) ask the Browser to show a panel; if it is not mounted yet the request waits for it. */
 let pendingPanel: Panel = null
@@ -404,7 +406,7 @@ function History({ act, isPrivate, onOpen }: { act: Act; isPrivate: boolean; onO
       <div className="browser-card-head browser-side-head">
         <h3>History</h3>
         <span className="spacer" />
-        {!isPrivate && <Menu label="Clear history…" ariaLabel="Clear history" title="Delete history from the last hour, day, week or all time" align="right" items={clearItems} />}
+        {!isPrivate && <Menu label="Clear history…" ariaLabel="Clear history" className="ui-btn ui-btn-secondary browser-head-btn" title="Delete history from the last hour, day, week or all time" align="right" items={clearItems} />}
       </div>
       {isPrivate ? (
         <p className="muted small">Private Browsing keeps no history. Close this private window to wipe everything it held.</p>
@@ -501,8 +503,9 @@ function Settings({ snap, tab, act }: { snap: BrowserSnapshot; tab: TabView | un
   useEffect(() => setCustom(p.searchCustom), [p.searchCustom])
   const set = (patch: Record<string, unknown>): void => void act('prefs', { prefs: patch }).then((r) => setMsg(r.ok ? '' : (r.error ?? '')))
   const clear = (what: 'clearBookmarks', done: string): React.JSX.Element => (
+    // Destructive: danger styling from the start (3451yi1b1a L5); the second click still confirms.
     <Button
-      kind={sure === what ? 'danger' : 'secondary'}
+      kind="danger"
       onClick={() => {
         if (sure !== what) return setSure(what)
         setSure(null)
@@ -517,21 +520,25 @@ function Settings({ snap, tab, act }: { snap: BrowserSnapshot; tab: TabView | un
       <h3 className="browser-side-head">Browser settings</h3>
       {/* 3451yi1a: single-column form (label above field) so no value is truncated; explanations sit behind "i" tips. */}
       <section className="browser-card" aria-label="Start">
+        <h4>Homepage</h4>
         <label className="field">
-          <span>Homepage</span>
+          <span>Homepage address</span>
           <input value={home} title={home} onChange={(e) => setHome(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && set({ homepage: home })} />
         </label>
-        <div className="row wrap">
+        {/* 3451yi1b1a M1: one button style in the group. Save, plus one "Use…" menu holding the three presets (none removed). */}
+        <div className="row wrap" data-testid="browser-homepage-actions">
           <Button onClick={() => set({ homepage: home })}>Save</Button>
-          <Button disabled={!tab?.url} title="Use the page open in this tab" onClick={() => void act('useCurrent', { id: tab?.id })}>
-            Use current page
-          </Button>
-          <Button kind="ghost" onClick={() => set({ homepage: DEFAULT_HOMEPAGE })}>
-            Use Google
-          </Button>
-          <Button kind="ghost" onClick={() => set({ homepageBlank: true })}>
-            Use blank page
-          </Button>
+          <Menu
+            label="Use…"
+            ariaLabel="Use a preset homepage"
+            title="Use the current page, Google or a blank page as the homepage"
+            className="ui-btn ui-btn-secondary"
+            items={[
+              { label: 'Use current page', title: 'Use the page open in this tab', disabled: !tab?.url, onSelect: () => void act('useCurrent', { id: tab?.id }) },
+              { label: 'Use Google', onSelect: () => set({ homepage: DEFAULT_HOMEPAGE }) },
+              { label: 'Use blank page', onSelect: () => set({ homepageBlank: true }) }
+            ]}
+          />
         </div>
         {!p.homepage && <p className="muted small">The homepage is a blank page.</p>}
         <label className="field">
@@ -829,7 +836,7 @@ export function BrowserView(): React.JSX.Element {
               {t.loading ? '… ' : ''}
               {t.title || (t.url ? siteOf(t.url) : '') || (isPrivate ? 'New Private tab' : 'New tab')}
             </button>
-            <button className="icon-btn" aria-label="Close tab" title="Close this tab" onClick={() => void act('close', { id: t.id })}>
+            <button className="icon-btn browser-tab-close" aria-label="Close tab" title="Close this tab" onClick={() => void act('close', { id: t.id })}>
               ✕
             </button>
           </div>
@@ -901,7 +908,7 @@ export function BrowserView(): React.JSX.Element {
           data-testid="browser-media"
           aria-pressed={panel === 'media'}
           disabled={!tab?.url}
-          title="Media on this page: list the video, audio and images found here and save them to the Library"
+          title={panel === 'media' ? `Media on this page: ${BOX_OPEN_HINT}` : 'Media on this page: list the video, audio and images found here and save them to the Library'}
           onClick={() => setPanel((cur) => (cur === 'media' ? null : 'media'))}
         >
           <Icon name="media" /> Media
@@ -909,9 +916,10 @@ export function BrowserView(): React.JSX.Element {
         </Button>
         <Toolbar
           label="Browser tools"
+          pressedLook
           items={[
-            { id: 'bookmarks', testId: 'browser-bookmarks', label: 'Bookmarks', icon: <Icon name="bookmarks" />, hint: 'search, open and edit your bookmarks', group: 'boxes', pressed: panel === 'bookmarks', run: () => setPanel((cur) => (cur === 'bookmarks' ? null : 'bookmarks')) },
-            { id: 'history', testId: 'browser-history-btn', label: 'History', icon: <Icon name="history" />, shortcut: 'Ctrl+H', group: 'boxes', pressed: panel === 'history', run: () => setPanel((cur) => (cur === 'history' ? null : 'history')) },
+            { id: 'bookmarks', testId: 'browser-bookmarks', label: 'Bookmarks', icon: <Icon name="bookmarks" />, hint: panel === 'bookmarks' ? BOX_OPEN_HINT : 'search, open and edit your bookmarks', group: 'boxes', pressed: panel === 'bookmarks', run: () => setPanel((cur) => (cur === 'bookmarks' ? null : 'bookmarks')) },
+            { id: 'history', testId: 'browser-history-btn', label: 'History', icon: <Icon name="history" />, shortcut: 'Ctrl+H', hint: panel === 'history' ? BOX_OPEN_HINT : undefined, group: 'boxes', pressed: panel === 'history', run: () => setPanel((cur) => (cur === 'history' ? null : 'history')) },
             {
               id: 'private',
               testId: 'browser-private-toggle',
@@ -937,7 +945,16 @@ export function BrowserView(): React.JSX.Element {
             }
           ]}
         />
-        <Menu label="⋯" ariaLabel="More Browser actions" title="Open externally, Browser settings, bookmarks bar, tabs and windows" align="right" items={moreItems} />
+        {/* The ⋯ button opens the Settings box, so it shows the same pressed state while that box is open (3451yi1b1a M2). */}
+        <Menu
+          label="⋯"
+          ariaLabel="More Browser actions"
+          className="browser-more"
+          pressed={panel === 'settings'}
+          title={panel === 'settings' ? 'Browser settings are open (close them with × in the box). Also: open externally, bookmarks bar, tabs and windows' : 'Open externally, Browser settings, bookmarks bar, tabs and windows'}
+          align="right"
+          items={moreItems}
+        />
       </div>
       {barVisible(data.prefs.showBar, data.bookmarks) && (
         <BookmarksBar
