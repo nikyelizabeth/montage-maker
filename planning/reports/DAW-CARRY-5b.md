@@ -79,5 +79,11 @@ Tests: typecheck clean; workspacePreset/workspace/detachedParity 27/27 (new: two
 Harness `carry5-music-layouts.mjs` **12/12** — mixer + piano pop-outs open; layout saved with both; Dock all; apply -> both reopen at identical bounds; "Music Studio" built-in applies (ok) and docks; "Music Studio, two monitors" applies and opens the mixer with the one-display note; after closing the main window and restarting, the song is back and both music windows reopen. Harness note: a process-wide graceful taskkill closes the pop-outs before the editor (each docks itself), so the check closes the main window instead, as a user does.
 Lock/decoy: restore and layout writes keep the shared `mayRestore`/`mayWrite` rules (unit-tested in workspace.test "restore and write rules: decoy, locked, setting, project"); the lock harness is CP5.
 
+## CP5 Lock / decoy / display
+No product change needed; evidence only.
+- Harness `carry5-music-lock.mjs` (MM_ENABLE_LOCK=1, isolated data) **12/12**: Arrangement, Music mixer and Piano roll pop-outs open; titles "Montage Mirage", headers "<Panel> — Untitled • Unsaved" (no path); PIN + decoy PIN set; lock closes all three; decoy unlock -> decoy session, no window restored (`workspace:state` refused by the decoy gate), `workspace:popOut('arrangement')` refused in the decoy; real PIN -> real session; a music pop-out opens again and the next lock closes it. Shot: carry5-music-locked-1366.png.
+- `test/workspace.test.ts` new case: remembered mixer / piano roll / arrangement windows on a removed second display come back inside the remaining display (clampBounds) at least MIN_SIZE: 11/11.
+- Untested (no hardware): a physical second monitor and a live display change; macOS / Linux.
+
 ### CP1 result
 `src/main/windows.ts` `VIEW_PANEL_INVOKE` + `mayInvoke(role, channel, panel)` + `WindowRegistry.setPanelResolver`; `src/main/workspaceWindows.ts` sets `panelOfSender` as the resolver. `npm run typecheck` clean; `test/windows.test.ts` 16/16 (2 new).
