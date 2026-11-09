@@ -1,31 +1,34 @@
 ﻿## STATE (updated 2026-11-09 by Claude)
-Last commit: see git log (FIX-music-bar-export-estimate-chip)
-Done: chip, estimator, test, shots, typecheck/build/npm test
-Next action: none, task done
-Failing: none (qa:ui visual drift on unrelated pages pre-exists, see report)
-Files in progress (uncommitted): none of mine
+Last commit: see CODEX-LOG.md line for UX-menu-row-owner-order-video-studios
+Done: menu model (Trim/Timeline/Clip/Playback moved under Edit), commands.test, typecheck, npm test 2997/2996 pass 0 fail 1 skipped, build, harness shot read
+Next action: none (qa:ui baselines for the menu row are in the follow-up report note)
+Failing: none
+Files in progress (uncommitted): none of this task
 
 # Task
 
 Status: done
 Model: sonnet
-Id: FIX-music-bar-export-estimate-chip
+Id: UX-menu-row-owner-order-video-studios
 Release: 1.6.9
 Lane: A
 Size: small
 Depends: none
-Owns: src/renderer/src/components/Header.tsx (musicBar only), music export/bounce estimate wiring, tests, planning/app/checks shot script
-Must-not-touch: Video/Music Video bars, native/, project format
+Owns: src/shared/menuModel.ts (Video / Music Video menu sets only), native menu builder if separate, test/commands.test.ts, test/fixtures/ui-feature-inventory.json, planning/reports/UI-FEATURE-INVENTORY.md
+Must-not-touch: command implementations, shortcuts, Music/Home menus
 
 # Goal
-Owner rule (CURRENT-RULES): the export estimate chip is ALWAYS shown in studio bars, same styling as everything else. Manager check 2026-11-08 17:55: the Music studio bar (Header.tsx `musicBar`) has no estimate chip â€” Video/Music Video use `estimateChip` (`.studio-estimate` + ToolbarEstimate). Add the chip to the music bar between the name block and the page tabs, using the same `.studio-estimate` wrapper and ToolbarEstimate look. For a music project the estimate must be meaningful: use the music export/bounce (mixdown) estimate if one exists (grep D16/bounce/stem export estimate); if the shared estimator cannot price a music mixdown, extend it minimally (duration Ã— measured render factor) â€” do not show a video estimate for a music project. Clicking opens the music export dialog.
-Must still fit at 1366x768 (shrink to short form "~2â€“4 min" when narrow, like the Video bar).
+Owner decision (CURRENT-RULES): the menu row is File Edit View Media AI Tools Window Help, always visible. Manager check 2026-11-09 00:28 (planning/app/shots/ops-musicvideo-mirage-1366x768.png): Video / Music Video studios show "File Edit Timeline Clip View Media AI Tools Window Help" â€” two extra top-level menus.
+Move every Timeline and Clip item into the owner's row without losing any: make them submenus "Timeline â€º" and "Clip â€º" inside Edit (keep item order, shortcuts, enabled states and Ctrl K entries; same registry commands). No item may disappear; the inventory fixture must show the same command set, only new menu paths.
+Shots: Video and Music Video at 1366x768 (mirage), Read them yourself; refresh only affected baselines with the reason.
 
 ## Platform fit
-- Reuses: `.studio-estimate` + ToolbarEstimate (shared studio-bar estimate pattern)
-- Registers: none (if an estimator entry for music mixdown is added, note it)
-- Specialised: the music mixdown estimate math
-- Tests: unit test for the music estimate; shot check: run planning/app/checks/ux-music-bar-shot-1366.mjs, Read the shots yourself, chip visible and nothing clipped in all three themes; qa:ui only for music rows at 1366x768@100 and 1920x1080@150 (refresh only those music baselines, reason in report, restore others)
+- Reuses: menu model, command registry
+- Registers: none
+- Specialised: Timeline/Clip submenus exist only in studios with a timeline
+- Tests: commands.test + inventory fixture (same commands, new paths), typecheck, npm test, build
 - New shared pattern?: no
-
-Done-when: typecheck, npm test, build pass; shots read; report in planning/reports/.
+- Workflow: editing via menus
+- Priority tier: Secondary (menus)
+- Map: menu paths for Timeline/Clip commands
+- Deviations from the board: none (owner decision)

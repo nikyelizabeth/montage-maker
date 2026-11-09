@@ -78,6 +78,20 @@ test('menu row: Player, Browser and Security are not top-level menus; their item
   }
 })
 
+test('menu row: top level is File Edit View Media AI Tools Window Help; Trim, Timeline, Clip, Playback are Edit submenus and keep every command', () => {
+  assert.deepEqual(MENU_MODEL.map((m) => m.label), ['File', 'Edit', 'View', 'Media', 'AI', 'Tools', 'Window', 'Help'])
+  const edit = menuCommandIds(MENU_MODEL.filter((m) => m.id === 'edit'))
+  const view = menuCommandIds(MENU_MODEL.filter((m) => m.id === 'view'))
+  const old = ['timeline.split', 'timeline.bladeSelected', 'timeline.bladeAll', 'timeline.bladeTool', 'timeline.selectRight', 'timeline.selectLeft', 'timeline.selectRightRow', 'timeline.selectLeftRow',
+    'timeline.zoomIn', 'timeline.zoomOut', 'timeline.zoomFit', 'timeline.addMarker', 'timeline.prevMarker', 'timeline.nextMarker', 'timeline.markers', 'timeline.duplicate', 'timeline.delete',
+    'clip.addTransition', 'text.addTitle', 'render.fitToMusic', 'timeline.addKeyframe', 'preview.playPause', 'playback.stop', 'playback.reverse', 'preview.stepBack', 'preview.stepForward',
+    'playback.slower', 'playback.faster', 'playback.normal']
+  for (const id of old) assert.ok(edit.includes(id), id)
+  for (const id of ['view.expandSections', 'view.collapseSections']) assert.ok(view.includes(id), id)
+  const subs = (MENU_MODEL.find((m) => m.id === 'edit')!.items).flatMap((n) => ('submenu' in n ? [n.submenu] : []))
+  for (const s of ['Trim', 'Timeline', 'Clip', 'Playback']) assert.ok(subs.includes(s), s)
+})
+
 test('H7 menus: Media, Preferences sign-out and Help shortcuts resolve; import follows the project lock; AI follows the capability', () => {
   const menu = (id: string) => menuCommandIds(MENU_MODEL.filter((m) => m.id === id))
   assert.deepEqual(menu('media').slice(0, 3), ['media.importFiles', 'media.importFolder', 'workspace.library'])

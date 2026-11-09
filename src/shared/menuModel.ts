@@ -56,6 +56,22 @@ export const MENU_MODEL: readonly TopMenu[] = [
       c('timeline.copyAttributes'),
       c('timeline.pasteAttributes'),
       SEP,
+      // Owner menu row (File Edit View Media AI Tools Window Help): the former top-level Trim, Timeline, Clip and Playback menus.
+      // A command already listed above or in View (duplicate, delete, expand/collapse sections) appears once per menu, so it is not repeated here.
+      {
+        submenu: 'Trim',
+        items: [c('timeline.bladeSelected'), c('timeline.bladeAll'), c('timeline.bladeTool'), SEP, c('timeline.selectRight'), c('timeline.selectLeft'), c('timeline.selectRightRow'), c('timeline.selectLeftRow')]
+      },
+      {
+        submenu: 'Timeline',
+        items: [c('timeline.zoomIn'), c('timeline.zoomOut'), c('timeline.zoomFit'), SEP, c('timeline.addMarker'), c('timeline.prevMarker'), c('timeline.nextMarker'), c('timeline.markers')]
+      },
+      { submenu: 'Clip', items: [c('timeline.split'), SEP, c('clip.addTransition'), c('text.addTitle'), c('render.fitToMusic'), c('timeline.addKeyframe')] },
+      {
+        submenu: 'Playback',
+        items: [c('preview.playPause'), c('playback.stop'), c('playback.reverse'), SEP, c('preview.stepBack'), c('preview.stepForward'), SEP, c('playback.slower'), c('playback.faster'), c('playback.normal')]
+      },
+      SEP,
       c('prefs.open'),
       // Security lives under Preferences (was the top-level Security menu; same ids and shortcuts).
       {
@@ -77,13 +93,6 @@ export const MENU_MODEL: readonly TopMenu[] = [
       }
     ]
   },
-  { id: 'trim', label: 'Trim', items: [c('timeline.split'), c('timeline.bladeSelected'), c('timeline.bladeAll'), c('timeline.bladeTool'), SEP, c('timeline.selectRight'), c('timeline.selectLeft'), c('timeline.selectRightRow'), c('timeline.selectLeftRow')] },
-  {
-    id: 'timeline',
-    label: 'Timeline',
-    items: [c('timeline.zoomIn'), c('timeline.zoomOut'), c('timeline.zoomFit'), SEP, c('timeline.addMarker'), c('timeline.prevMarker'), c('timeline.nextMarker'), c('timeline.markers'), SEP, c('view.expandSections'), c('view.collapseSections')]
-  },
-  { id: 'clip', label: 'Clip', items: [c('timeline.split'), c('timeline.duplicate'), c('timeline.delete'), SEP, c('clip.addTransition'), c('text.addTitle'), c('render.fitToMusic'), c('timeline.addKeyframe')] },
   {
     id: 'view',
     label: 'View',
@@ -106,22 +115,6 @@ export const MENU_MODEL: readonly TopMenu[] = [
       c('view.collapseSections'),
       c('view.restoreWorkspace'),
       { dynamic: 'presets' }
-    ]
-  },
-  {
-    id: 'playback',
-    label: 'Playback',
-    items: [
-      c('preview.playPause'),
-      c('playback.stop'),
-      c('playback.reverse'),
-      SEP,
-      c('preview.stepBack'),
-      c('preview.stepForward'),
-      SEP,
-      c('playback.slower'),
-      c('playback.faster'),
-      c('playback.normal')
     ]
   },
   // Media menu. Its last group is the former Player menu (the player.* rows are bound only while the media player is open,
