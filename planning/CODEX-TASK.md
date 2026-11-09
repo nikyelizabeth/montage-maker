@@ -1,13 +1,13 @@
 ﻿## STATE (updated 2026-11-08 by claude-opus)
-Last commit: (this commit) CP2+CP3 docked mixer whole strips/fill/row labels + Mix Master alignment
-Done: CP1 (H1, H3, U1; 3849d449), CP2 (H2, M1, M2, M7, M6), CP3 (M3, M4, M5)
-Next action: CP4 fidelity composes + report difference table, qa:ui 1366x768@100 music rows refresh + restore-baselines, npm test + build, final commit; 3451yg1b re-review exists.
+Last commit: (this commit) CP4 report, fidelity shots, music + gallery 1366x768@100 baselines
+Done: CP1 (3849d449), CP2+CP3 (7fd9a8ac), CP4 (this commit), CP5 (3451yg1b re-review exists)
+Next action: none — task done; independent re-review 3451yg1b runs next.
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
 Model: opus
 Agents: claude-opus
 Id: FIX-UX-music-docked-mixer-and-meter-strip-review
