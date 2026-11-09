@@ -64,7 +64,8 @@ import { TimelineView } from './components/TimelineView'
 import { BrowserView, requestBrowserPanel } from './components/BrowserView'
 import { normalizeBackground } from '../../shared/background'
 import { entryOf, forgetAfter, pendingAfter, projectKey } from './store/afterExport'
-import { Header, type View } from './components/Header'
+import { Header } from './components/Header'
+import { musicShown as isMusicShown, shownStudio, useNavigation } from './navigation'
 import { StatusStrip } from './components/StatusStrip'
 import type { StripSave } from '../../shared/statusStrip'
 import { HubView } from './components/HubView'
@@ -85,7 +86,7 @@ import { MidiFileDialog } from './components/music/MidiFileDialog'
 import { exportMidiFile, importMidiFile, type MidiFileOutcome } from './store/midiFiles'
 import { NewMusicDialog } from './components/music/NewMusicDialog'
 import { AudioDeviceSetup } from './components/music/AudioDeviceSetup'
-import { availableModes, MODE_LABEL, parseWorkspaceMode, studioWindowPlan, switchStudioLayouts, workspaceView, type WorkspaceMode } from '../../shared/workspaceMode'
+import { MODE_LABEL, parseWorkspaceMode, studioWindowPlan, switchStudioLayouts, workspaceView, type WorkspaceMode } from '../../shared/workspaceMode'
 import { StudioNotice } from './components/StudioNotice'
 import { AudioOriginalsNotice } from './components/AudioOriginalsNotice'
 import { CrashNotice } from './components/CrashNotice'
@@ -251,9 +252,10 @@ export default function App(): React.JSX.Element {
   const [installing, setInstalling] = useState(false)
   readOnlyRef.current = readOnly
   const [rendering, setRendering] = useState<false | { details: boolean }>(false)
-  const [view, setView] = useState<View>('montage')
-  /** Studio the window shows when it is one that cannot be persisted (Music/Combined while the DAW flag is off). Null: the saved one. */
-  const [studioAsk, setStudioAsk] = useState<WorkspaceMode | null>(null)
+  // Navigation store (ARCH-navigation-store): the only place page and session studio change. App renders by its state.
+  const nav = useNavigation(FLAGS)
+  const { openPage, enterEditor } = nav
+  const view = nav.state.page
   const [jobs, setJobs] = useState<JobSummary[]>([])
   const [security, setSecurity] = useState<SecurityState | null>(null)
   const [showSecurity, setShowSecurity] = useState(false)
@@ -547,8 +549,8 @@ export default function App(): React.JSX.Element {
         else if (s) restoreSession(s)
         else store.load(store.emptyProject(settings.render), null)
         // "Music Studio" as the preferred workspace opens the Montage area as the Music studio (a view of the project; remembered per profile).
-        if (!launch.hub && launch.view === 'music') setUi((ui) => switchStudioLayouts(ui, parseWorkspaceMode(ui.workspaceMode), 'music'))
-        setView(launch.hub ? 'home' : launch.view === 'music' ? 'montage' : launch.view)
+        const remember = nav.launch(launch.hub, launch.view)
+        if (remember) setUi((ui) => switchStudioLayouts(ui, parseWorkspaceMode(ui.workspaceMode), remember))
       })
     }
   }, [unlocked, settings, sessionLoaded, checkMissing])
@@ -856,10 +858,10 @@ export default function App(): React.JSX.Element {
         return false
       }
       loadProject(r)
-      setView((v) => (v === 'home' ? 'montage' : v))
+      enterEditor()
       return true
     },
-    [loadProject]
+    [loadProject, enterEditor]
   )
 
   useEffect(() => window.api.onProjectLoaded((r) => void openedOrLocked(r)), [openedOrLocked])
@@ -1083,7 +1085,7 @@ export default function App(): React.JSX.Element {
   const playerHost = useMemo<PlayerHost>(
     () => ({
       notice: setNotice,
-      setView: (v) => setView(v),
+      setView: (v) => openPage(v),
       projectLocked: () => !!projectLockRef.current,
       addAssets: (assets) => addAssets(assets),
       addFile: (path) => importPaths([path], false),
@@ -1100,7 +1102,7 @@ export default function App(): React.JSX.Element {
           }))
         })
     }),
-    [addAssets, importPaths]
+    [addAssets, importPaths, openPage]
   )
 
   const autoCrossfade = project.render.audioMix?.autoCrossfade ?? 0
@@ -1233,10 +1235,10 @@ export default function App(): React.JSX.Element {
         setProjectLock(null)
         store.load(store.emptyProject(settingsRef.current!.render), null)
         setSelectedPanel(0)
-        setView((v) => (v === 'home' ? 'montage' : v))
+        enterEditor()
         if (settingsRef.current?.protectNewProjects) setProjectDialog('protect')
       }),
-    [guard]
+    [guard, enterEditor]
   )
   /** The auto-close rule came due while the app was locked: save if there is a file to save to, then return to the home screen. Nothing is deleted. */
   const closeSecurityRef = useRef(false)
@@ -1322,13 +1324,13 @@ export default function App(): React.JSX.Element {
     if (!pendingAfter().length) lockedWithExports.current = false
   }, [jobs, unlocked, closeAfterExport])
   useEffect(() => {
-    const a = window.api.background.onShowJobs(() => setView('jobs'))
-    const b = window.api.background.onShowLibrary(() => setView('library'))
+    const a = window.api.background.onShowJobs(() => openPage('jobs'))
+    const b = window.api.background.onShowLibrary(() => openPage('library'))
     return () => {
       a()
       b()
     }
-  }, [])
+  }, [openPage])
   const openProject = useCallback(
     () =>
       guard('opening another project', async () => {
@@ -1419,7 +1421,7 @@ export default function App(): React.JSX.Element {
           setProjectLock(null)
           store.load(store.emptyProject(settingsRef.current!.render), null)
           setSelectedPanel(0)
-          setView('montage')
+          openPage('montage')
           await importPaths([demo.dir], false)
           setNotice('Demo project opened. It is a new, unsaved project: try anything, and save it somewhere only if you want to keep it.')
         } catch (err) {
@@ -1428,7 +1430,7 @@ export default function App(): React.JSX.Element {
           setDemoBusy(false)
         }
       }),
-    [guard, importPaths]
+    [guard, importPaths, openPage]
   )
 
   /** Starts a page tour, switching to its workspace and mode first (neither changes the project). */
@@ -1436,11 +1438,11 @@ export default function App(): React.JSX.Element {
     (id: TourId) => {
       const t = tourFor(id)
       setShowTutorial(false)
-      setView(t.view)
+      openPage(t.view)
       if (t.mode) setMode(t.mode)
       setTour({ id, run: Date.now() })
     },
-    [setMode]
+    [setMode, openPage]
   )
 
   // Pop-out windows share the editor's UI state (D3.6): a view's commands run the editor's own handlers (dialogs, import,
@@ -1512,7 +1514,7 @@ export default function App(): React.JSX.Element {
         setShowPerf(true)
         break
       case 'openSplit':
-        setView('split')
+        openPage('split')
         void openSplitFile(args as string)
         break
       case 'inspector':
@@ -1586,14 +1588,12 @@ export default function App(): React.JSX.Element {
   const inspectorPrefs = settings.ui.inspector ?? DEFAULT_INSPECTOR
   // Workspace (SH-2): a view of the one project. A switch changes this value and the window layout only, never the project.
   const savedStudio = parseWorkspaceMode(settings.ui.workspaceMode)
-  const studio = studioAsk ?? savedStudio
+  const studio = shownStudio(nav.state, savedStudio)
   studioRef.current = studio
   const switchStudio = (want: WorkspaceMode): void => {
-    setStudioAsk(want)
     // A studio tab leaves whatever page is open (Library, Browser, Player, Split, Convert, Jobs, Home) for the studio's editor.
-    setView('montage')
     // Only a studio that exists is remembered and gets a layout of its own; Music/Combined without the DAW are a notice for this session.
-    if (availableModes(FLAGS).includes(want)) {
+    if (nav.openStudio(want).remember) {
       const from = parseWorkspaceMode(settings.ui.workspaceMode)
       setUi((ui) => switchStudioLayouts(ui, parseWorkspaceMode(ui.workspaceMode), want, detached))
       // Each workspace keeps its own detached windows (UI-13): the project stays open; only windows are docked or reopened.
@@ -1606,7 +1606,7 @@ export default function App(): React.JSX.Element {
   }
   const studioView = workspaceView(studio, project, FLAGS, isCommandId)
   /** Music Studio shows its own area (status line, empty state); the video editor is not drawn under it. */
-  const musicShown = studio === 'music' && FLAGS.musicStudio
+  const musicShown = isMusicShown(studio, FLAGS)
   /** New Music Project: the same empty project as New, plus a starter music section; it opens in Music Studio. No media import, no second file. */
   const startMusicProject = (o: StarterOptions): void => {
     projectLoaded.current = true
@@ -1614,7 +1614,6 @@ export default function App(): React.JSX.Element {
     setProjectLock(null)
     store.load({ ...store.emptyProject(settingsRef.current!.render), music: starterMusicSection(o) }, null)
     setSelectedPanel(0)
-    setView('montage')
     switchStudio('music')
     if (settingsRef.current?.protectNewProjects) setProjectDialog('protect')
   }
@@ -1648,7 +1647,7 @@ export default function App(): React.JSX.Element {
   }
   // Handlers moved out of the old item lists (H2b); labels that depend on state stay dynamic.
   appCommands.current = {
-    'file.home': { run: () => setView('home') },
+    'file.home': { run: () => openPage('home') },
     'file.new': { run: newProject },
     'file.newMusic': { run: newMusicProject },
     'music.deviceSetup': { run: () => setShowAudioSetup(true) },
@@ -1671,19 +1670,19 @@ export default function App(): React.JSX.Element {
     'browser.privateToggle': { run: () => void window.api.browser.do('togglePrivate').then((r) => !r.ok && r.error && setNotice(r.error)) },
     'browser.history': {
       run: () => {
-        setView('browser')
+        openPage('browser')
         requestBrowserPanel('history')
       }
     },
     'browser.bookmarks': {
       run: () => {
-        setView('browser')
+        openPage('browser')
         requestBrowserPanel('bookmarks')
       }
     },
     'browser.settings': {
       run: () => {
-        setView('browser')
+        openPage('browser')
         requestBrowserPanel('settings')
       }
     },
@@ -1696,13 +1695,13 @@ export default function App(): React.JSX.Element {
     },
     'browser.media': {
       run: () => {
-        setView('browser')
+        openPage('browser')
         requestBrowserPanel('media')
       }
     },
     'browser.home': {
       run: () => {
-        setView('browser')
+        openPage('browser')
         void window.api.browser.get().then((s) => {
           if (!s.data) return setNotice('Unlock the Browser first.')
           const id = s.state.active
@@ -1752,12 +1751,12 @@ export default function App(): React.JSX.Element {
     'studio.video': { run: () => switchStudio('video'), checked: () => studio === 'video' },
     'studio.music': { run: () => switchStudio('music'), checked: () => studio === 'music' },
     'studio.combined': { run: () => switchStudio('combined'), checked: () => studio === 'combined' },
-    'workspace.montage': { run: () => setView('montage') },
-    'workspace.library': { run: () => setView('library') },
-    'workspace.convert': { run: () => setView('convert') },
-    'workspace.split': { run: () => setView('split') },
-    'workspace.jobs': { run: () => setView('jobs') },
-    'workspace.browser': { run: () => setView('browser') },
+    'workspace.montage': { run: () => openPage('montage') },
+    'workspace.library': { run: () => openPage('library') },
+    'workspace.convert': { run: () => openPage('convert') },
+    'workspace.split': { run: () => openPage('split') },
+    'workspace.jobs': { run: () => openPage('jobs') },
+    'workspace.browser': { run: () => openPage('browser') },
     'view.focusPreview': { run: () => setFocusPreview(!focusPreview), label: () => (focusPreview ? 'Leave focus' : 'Focus preview') },
     'view.modeQuick': { run: () => setUi((ui) => ({ ...ui, mode: 'quick' })), checked: () => mode === 'quick' },
     'view.modeAdvanced': { run: () => setUi((ui) => ({ ...ui, mode: 'advanced' })), checked: () => mode === 'advanced' },
@@ -1925,7 +1924,7 @@ export default function App(): React.JSX.Element {
     <div className="app" inert={gate !== null} aria-hidden={gate !== null}>
       <Header
         view={view}
-        onView={setView}
+        onView={openPage}
         mode={mode}
         onMode={setMode}
         assistantShown={assistantStatus !== null && assistantStatus.state !== 'unavailable'}
@@ -1969,7 +1968,7 @@ export default function App(): React.JSX.Element {
           onRemoveRecent={(f) => settings.ui && patchSettings({ ui: { ...settings.ui, recent: settings.ui.recent.filter((r) => r !== f) } })}
           continueName={doc.filePath || doc.dirty || media.length > 0 || audio.length > 0 ? projectName || 'Open project' : null}
           continueCover={doc.filePath ? recentCovers[doc.filePath] ?? null : null}
-          onContinue={() => setView('montage')}
+          onContinue={() => openPage('montage')}
           userName={profile?.displayName ?? null}
           jobs={jobs.map((j) => ({ status: j.status, title: j.title, percent: jobPercent(j) }))}
         />
@@ -1985,7 +1984,7 @@ export default function App(): React.JSX.Element {
           onCancelScan={() => scanRef.current.id > 0 && void window.api.cancelScan(scanRef.current.id)}
           onQueued={(msg) => {
             setNotice(msg)
-            setView('jobs')
+            openPage('jobs')
           }}
         />
       )}
@@ -1994,7 +1993,7 @@ export default function App(): React.JSX.Element {
           defaultDir={settings.folders?.split ?? null}
           onQueued={(msg) => {
             setNotice(msg)
-            setView('jobs')
+            openPage('jobs')
           }}
           onFromLibrary={() =>
             setPicker({
@@ -2049,7 +2048,7 @@ export default function App(): React.JSX.Element {
           onAddOutputs={(id) => void addJobOutputs(id)}
           onUseOutputs={(id) => void useJobOutputs(id)}
           onOpenSplit={(file) => {
-            setView('split')
+            openPage('split')
             void openSplitFile(file)
           }}
         />
@@ -2247,7 +2246,7 @@ export default function App(): React.JSX.Element {
           onClose={() => setRendering(false)}
           onOpenSplit={(file) => {
             setRendering(false)
-            setView('split')
+            openPage('split')
             void openSplitFile(file)
           }}
           quick={mode === 'quick'}

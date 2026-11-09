@@ -35,7 +35,7 @@ test('commands: Media on this page and Browser home page are registered for Ctrl
     assert.ok(tools.includes(`"${id}"`), `${id} under Tools`)
   }
   const app = readSource(new URL('../src/renderer/src/App.tsx', import.meta.url))
-  assert.match(app, /'browser\.media': \{\s*run: \(\) => \{\s*setView\('browser'\)\s*requestBrowserPanel\('media'\)/)
+  assert.match(app, /'browser\.media': \{\s*run: \(\) => \{\s*openPage\('browser'\)\s*requestBrowserPanel\('media'\)/)
 })
 
 test('boxes: rare actions sit behind menus/tips, rows are cards (3451yi1a)', () => {
