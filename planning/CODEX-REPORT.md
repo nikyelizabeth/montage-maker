@@ -1,16 +1,16 @@
-# UIREVIEW-DAW-CARRY-5c: Music mixer pop-out meters while playing
-Agent: claude-opus
-Result: done (verdict PASS, 0 high, 0 medium, 6 low)
+# PQ-3: i18n foundation and touched-area extraction
+Agent: claude
+Result: partial (foundation done; in-app pseudo-locale check and first-screen extraction moved to 3455b-PQ-3b)
 
-Journey status:
-- Musician multi-window: the Music mixer pop-out's strip and Master meters move while playing and read exactly like the docked mixer (L/R/RMS/Master identical to 0.01 dB, same zone colours, peak hold, clip latch); flat after stop; nothing stale after re-open. No journey stage regressed (review only, no product change).
+Journey status: no creator journey changed; no user-visible text moved.
 
-What was done:
-- Read MixerV2.png, the builder's shots, the help image and section, and 11 new reviewer shots (Mirage/Light/HC, 125/150 %, 1280x800, clip, stopped, re-opened, docked playing, editor while the pop-out plays).
-- New evidence check planning/app/checks/carry5c-review-shots.mjs: `npm run build` OK, `planning/hw.ps1 check …carry5c-review-shots.mjs` 18/19 — the one FAIL is the reviewer's strict "held value after stop" comparison (docked -4.7 dB vs pop-out -6.6 dB; same behaviour, relay drops decaying frames) → low P4.
-- Side-by-sides: planning/reports/fidelity/UIREVIEW-DAW-CARRY-5c-mixer-popout-playing.png, UIREVIEW-DAW-CARRY-5c-docked-vs-popout.png.
-- Lows (no fix task): P1 strip meter style vs board (pre-existing MX-1), P2 Master stereo/M/S/output (pre-existing N7), P3 strip hold ticks stay after stop (both windows), P4 held value differs ~2 dB after stop, P5 InfoTip could mention meters, P6 150 % scroll in 900x600 (pre-existing N6).
+What was done: ADR docs/adr/2026-11-09-i18n-layer.md (in-house layer on Intl, no dependency); src/shared/i18n.ts + i18nCatalogue.ts (ICU-subset plurals/placeholders, number/date/duration/size formats, en-XA pseudo-locale); test/i18n.test.ts 6/6; npm run lint:i18n (new hard-coded text in changed renderer TSX, physical CSS in changed .css); MAP regenerated; CHECKLIST 1.6.9 PQ-3 section.
 
-No fix task queued (no high/medium). Manager SIGNOFF pending.
-Pre-existing dirty paths on entry (not mine, not committed): planning/CURRENT-RULES.md, planning/MANAGER-DECISIONS/G1-studio-framework.md, planning/adr/ADR-001-…, planning/app/checks/lib/fresh.mjs, qa-ui-harness.mjs, ux-estimate-ai-shots.mjs, many planning/app/shots/*.png.
-Full report: planning/reports/UIREVIEW-DAW-CARRY-5c.md.
+Commit: 4cc14b8e (code + docs), report/log/status commit follows.
+
+Tests: test/i18n.test.ts pass 6/6; typecheck clean; lint:i18n OK on uncommitted state, and FAILs correctly on a reverted TSX and CSS probe; lint:boundaries no new violations; docs:map:check current; build OK; full npm test 3063 total, 3061 pass, 1 fail (pre-existing RenderMixDialog raw-controls, test/ui/qaUi.test.ts:94, "6 raw controls, allowed 4"), 1 skipped.
+
+In-app: none (no screen uses t() yet). Pseudo-locale 1280x800/4K check is in 3455b-PQ-3b.
+
+Follow-ups: planning/queue/3455b-PQ-3b-i18n-first-screen-pseudo-check.md.
+Full report: planning/reports/PQ-3.md.

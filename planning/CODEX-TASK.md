@@ -1,36 +1,39 @@
-﻿## STATE (updated 2026-11-09 by claude-opus)
-Last commit: (this commit) UIREVIEW-DAW-CARRY-5c PASS
-Done: 1, 2, 4 (PASS, no fix task needed for 3)
-Next action: none — manager writes the SIGNOFF line.
-Failing: none (carry5c-review-shots 18/19; the FAIL is a reviewer-strict low, P4)
+﻿## STATE (updated 2026-11-09 by claude)
+Last commit: 4cc14b8e 1.6.9 i18n: PQ-3 foundation: ADR, shared i18n layer, lint:i18n, tests 6/6 (Claude)
+Done: PQ-3 foundation checkpoints (ADR, src/shared/i18n.ts + catalogue, test/i18n.test.ts, lint:i18n, docs:map, CHECKLIST); report planning/reports/PQ-3.md; follow-up 3455b-PQ-3b queued
+Next action: none in PQ-3; the remaining in-app pseudo-locale check and first-screen extraction run as 3455b-PQ-3b
+Failing: npm test 1 pre-existing: test/ui/qaUi.test.ts:94 "src/renderer/src/components/music/RenderMixDialog.tsx: 6 raw controls, allowed 4" (not touched here)
 Files in progress (uncommitted): none
 
 # Task
 
 Status: done
-Model: opus
-Agents: claude-opus
-Id: UIREVIEW-DAW-CARRY-5c
+Result: partial (follow-up 3455b-PQ-3b)
+Model: haiku
+Id: PQ-3
 Release: 1.6.9 DAW MIDI and instruments
-Lane: A
-Size: small
-Depends: DAW-CARRY-5c
-Owns: planning/reports/UIREVIEW-DAW-CARRY-5c.md, planning/reports/fidelity (review images only), planning/queue (one fix task file only)
-Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline
 
-# Goal
-UI reviewer (owner 2026-11-08 17:30 PT). You did NOT build this screen; review it strictly and independently. Screen: the Music mixer pop-out window with its level meters now moving while the project plays (DAW-CARRY-5c CP4: strip peak/RMS/peak hold/clip and the Master meter, relayed from the main window). Nothing else in the pop-out's layout changed.
-Targets: planning/designs/concept/MixerV2.png (strip meters, Master meter) and the pop-out conventions already signed for DAW-CARRY-5 (planning/reports/UIREVIEW-DAW-CARRY-5*.md).
-Evidence: planning/app/shots/carry5c-mixer-popout-meters-playing.png, carry5c-editor-after-popout-closed.png, docs/help/music/images/mixer-own-window.png, the report planning/reports/DAW-CARRY-5c.md (CP4) and the help section docs/help/music/view-modes.md "The mixer in its own window". Missing shots (Light/HC themes, 125/150 % scale, 1280x800 pop-out while playing, the docked editor mixer playing at the same time for side-by-side meter parity): take them by extending/running `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/carry5c-popout-meters.mjs` (run `npm run build` first; a new carry5c*.mjs check script is fine, product code is not).
+## Goal
+i18n foundation and touched-area extraction. Small compatible i18n ADR, main/renderer English catalogue, ICU plurals/placeholders, locale number/date/duration/size, changed-file new-string check, pseudo-locale, logical CSS. Extract all1.6.7 touched areas progressively in each task.
 
-UX check (owner philosophy 2026-11-08, planning/roadmap/ADDENDUM-UX-DESIGN-PHILOSOPHY-2026-11-08.md): beyond matching the board, also judge and report in a second table: pop-out meters read the same as the docked mixer's for the same audio (scale, colours, peak hold, clip latch); meters fall back to flat when playback stops; no stale lit meter after the pop-out is re-opened; honest UI (the help and the InfoTip say what the window shows); 1366x768 usability; keyboard/focus unchanged.
+Dependencies: existing themes/header. Audit current code/reports first; do not duplicate completed behavior. Planning reference: PLAN-1.6.9, 1.6.6 availability and QA-1.6.6b.
 
-## Checkpoints
-1. Read EVERY target board PNG and EVERY app shot yourself. Check standing owner rules in planning/CURRENT-RULES.md (menu row; "Music Video" naming; honest UI; tokens/typography; taskbar-safe windows).
-2. Write planning/reports/UIREVIEW-DAW-CARRY-5c.md: verdict PASS or FAIL, then table element | board | app | difference | severity (high/medium/low). List MISSING items with their stated reason separately.
-3. If any high or medium difference: write ONE fix task `planning/queue/3454c1a-FIX-UX-DAW-CARRY-5c-review.md` (Status: ready, Model: opus, Agents: claude-opus, Lane: A, Owns copied from DAW-CARRY-5c, Depends: UIREVIEW-DAW-CARRY-5c) listing every difference with the board region to match, the done-when (re-shoot + Read both images + compare), and a line that a new review `3454c1b-UIREVIEW-DAW-CARRY-5c-review2.md` must follow it. Then set Status: done.
-4. If PASS: set Status: done. The manager writes the SIGNOFF line.
-Never change product code in this task. Commit the report (git add -f).
+## Authoritative acceptance (copied from approved addenda)
+PQ-3 LOCALIZATION READINESS (foundation 1.6.9, progressive every release, complete 1.6.27)
+- Add one i18n layer for the renderer and main-process user messages (pick a small, licence-compatible library or a minimal in-house one; record the choice in an ADR). English catalogue is the source.
+- ICU-style plurals/placeholders, locale-aware number/date/duration/file-size formatting, no string concatenation for sentences.
+- Lint/check that fails on NEW hard-coded user-facing strings in changed files; existing strings are extracted progressively: each release's PLAN adds a task to extract the strings of the areas that release touches.
+- Pseudo-locale (longer text + accented characters) build for layout testing; UI must not clip or overlap in pseudo-locale (in-app check).
+- Layout ready for right-to-left later (logical CSS properties in new code); no translations are produced or bought now. 1.6.27 completes extraction of all remaining strings. Translation services are listed for the owner in 1.9, never bought.
 
-## Manager decisions
-- Already decided in DAW-CARRY-5/5b/5c (not findings): record arm, inputs, metronome, tuner, file drop stay hidden in music pop-outs (editor-only IPC); the pop-out's meters come from a relay of the main window's meter reports (â‰¤ 30 Hz, never the input/microphone level, only while the window is visible; senior-engineer approved, report CP3); the Transport pop-out's own meter strip is not relayed (only the Music mixer asks); `audio:meters` itself never reaches pop-outs.
+
+This checkpoint owns the goal's slice of the copied acceptance; all remaining clauses stay tracked in the plan/feature matrix. Do not mark the whole copied paragraph complete based on this slice.
+
+## Checks and in-app evidence
+plural/format fixtures; new-string check; pseudo-locale1280x800/4K no overlap. Use deterministic fixtures and real native service where applicable; fake service tests alone do not prove audio. Run relevant typecheck/tests, real save/reopen/play/render when behavior is exposed, and short planning/app/checks harness with screenshots for changed UI. Record device/platform limits explicitly. Security/data-loss failures create fixes before QA and keep the release gate closed.
+
+## Rules
+Work only on develop in montage-maker-dev. Never edit watcher/release-auto/start-watcher or PAUSE. Preserve saved data and unknown fields; no mock or inert feature marked complete. Video-only never starts audio. Protected source/derived/analysis data never persists plaintext or enters shared caches. Audio callback never waits on IPC/disk/locks or allocates. Use existing service, ops, docking, Library/Player/jobs and timebase.ts. UI says Private Browsing / Private window. Keep unavailable controls hidden/labelled until production playback/render is verified. Isolated TEMP data only. Use PQ-3 text layer when available; logical CSS. Document tested versus unverified platforms/hardware. Any task exceeding a safe 1-3h checkpoint is split into a numbered follow-up before review/QA, preserving its complete acceptance. Commit validated work on develop with '<release> <area>: <Id> ... (Codex)' (or watcher equivalent), write report, update feature matrix honestly. Never leave finished work uncommitted. Full npm test/build at final task checkpoint; typecheck and focused tests while working; native tests for native/protocol/audio changes.
+
+
+RH-4 acceptance preservation: read applicable DAW-v2, AUDIO-MIXER, MUSIC-EXTRAS, PLATFORM-QUALITY, RELEASE-HYGIENE, MAINTAINABILITY, UX-SYSTEM, CREATOR-JOURNEYS and HELP-AND-CODECS addenda in planning/roadmap. These add acceptance, never replace original scope: real protected save/reopen, unchanged video-only engine behavior, native RT isolation, restore drills, truthful journey evidence, proportional checks and current help for exposed features. Scope stays the current release map; later features remain behind gates.
