@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-09 by claude-opus)
-Last commit: 2686f13d step 1 (this commit: step 2 harness + 44 shots + DOM facts)
-Done: 1 (organisation map), 2 (real-screen pass 1366x768 + 1920x1080, every shot read; video context-menu stop did not open a menu = not verified)
-Next action: steps 3-4: write planning/reports/ux/UX-AUDIT-2026-11.md (ranked findings + task stubs) and planning/design/OWNER-PROPOSALS.md; then npm test + qa:ui pr (background + wait-qa-ui.mjs), report, Status done.
+Last commit: 0a025304 step 2 (this commit: steps 3-4 audit report + owner proposals)
+Done: 1 (organisation map), 2 (real-screen pass, 44 shots read), 3 (UX-AUDIT-2026-11.md, 25 ranked findings), 4 (15 task stubs, OWNER-PROPOSALS.md OP-1..3)
+Next action: wait for qa:ui pr (started 2026-11-09T11:46:01Z) via node planning/app/wait-qa-ui.mjs 2026-11-09T11:46:01Z; npm test; final report + CODEX-REPORT + CODEX-LOG; Status done.
 Failing: none (typecheck clean; uiReachability + inspector 23/23)
 Files in progress (uncommitted): none of mine (pre-existing dirty planning/app/shots/*, planning/app/checks/lib/fresh.mjs etc. left alone)
 
