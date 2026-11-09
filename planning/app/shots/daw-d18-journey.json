@@ -162,7 +162,7 @@
     "stemPeaks": [
      -12,
      -6,
-     -42.6
+     -44.3
     ]
    }
   },
@@ -172,7 +172,7 @@
    "detail": [
     -12,
     -6,
-    -42.6
+    -44.3
    ]
   },
   {
@@ -198,15 +198,7 @@
    "name": "project saved",
    "pass": true,
    "detail": {
-    "projectFile": "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-d18-P0Y8W8\\D18 song.montage.json"
-   }
-  },
-  {
-   "name": "saved file holds the same music section as the editor",
-   "pass": true,
-   "detail": {
-    "editor": "db7edf9aee4ee611",
-    "disk": "db7edf9aee4ee611"
+    "projectFile": "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-d18-Pl0THh\\D18 song.montage.json"
    }
   },
   {
@@ -224,6 +216,14 @@
    }
   },
   {
+   "name": "saved file holds the same music section as the editor",
+   "pass": true,
+   "detail": {
+    "editor": "c48c9ce05d778342",
+    "disk": "c48c9ce05d778342"
+   }
+  },
+  {
    "name": "reopen 1: graceful quit",
    "pass": true
   },
@@ -236,8 +236,8 @@
    "name": "reopen 1: reopened music section is identical (canonical hash)",
    "pass": true,
    "detail": {
-    "before": "db7edf9aee4ee611",
-    "after": "db7edf9aee4ee611",
+    "before": "c48c9ce05d778342",
+    "after": "c48c9ce05d778342",
     "tracks": 5,
     "midi": 2,
     "sources": 2
@@ -305,8 +305,8 @@
    "name": "reopen 2: reopened music section is identical (canonical hash)",
    "pass": true,
    "detail": {
-    "before": "db7edf9aee4ee611",
-    "after": "db7edf9aee4ee611",
+    "before": "c48c9ce05d778342",
+    "after": "c48c9ce05d778342",
     "tracks": 5,
     "midi": 2,
     "sources": 2
@@ -340,25 +340,38 @@
      "seconds": 8.04,
      "stereo": true
     },
-    "peak": -1.3
+    "peak": -1.2
+   }
+  },
+  {
+   "name": "scan control: the unprotected takes do hold the plaintext marker",
+   "pass": true,
+   "detail": {
+    "scanned": 120,
+    "hits": [
+     "t0.mmrec",
+     "t1.mmrec",
+     "74ed40e3b7c1396f7c2b8a0ab3b85783-t1-1.wav",
+     "74ed40e3b7c1396f7c2b8a0ab3b85783-t2-1.wav"
+    ]
    }
   }
  ],
  "timings": {
   "newProject": 11.1,
   "midiRecorded": 15.1,
-  "audioRecorded": 17.9,
+  "audioRecorded": 17.8,
   "pianoEdit": 21,
   "mixed": 24.8,
-  "exportedWav": 34.7,
-  "saved": 37.3,
-  "reopen1Flac": 51.8,
-  "reopen2Mp3": 65.7
+  "exportedWav": 35.1,
+  "saved": 37.8,
+  "reopen1Flac": 52.2,
+  "reopen2Mp3": 66
  },
- "scratch": "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-d18-P0Y8W8",
+ "scratch": "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-d18-Pl0THh",
  "before": {
-  "hash": "db7edf9aee4ee611",
-  "disk": "db7edf9aee4ee611",
+  "hash": "c48c9ce05d778342",
+  "disk": "c48c9ce05d778342",
   "tracks": 5,
   "midi": 2,
   "sources": 2,

@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-09 by claude-opus)
-Last commit: (this commit) 1.6.9 DAW-D18 cp1 music journey harness + stems fix
-Done: cp1 (in-app J1 song journey daw-d18-journey 39/39; fix: stems/solo with all instruments silenced no longer fail "invalid instruments")
-Next action: cp2 protected (encrypted profile) journey variant, then report + follow-ups (MIDI strip has no fader/pan in the mixer).
+Last commit: (this commit) 1.6.9 DAW-D18 cp2 protected journey
+Done: cp1 6f70661d (in-app J1 song journey daw-d18-journey; fix: stems/solo with all instruments silenced no longer fail "invalid instruments"); cp2 (--protected variant 45/45, plain 40/40 with scan positive control)
+Next action: cp3 J1 doc + feature matrix honesty, full npm test + build, report, follow-up 3460b (MIDI strip has no fader/pan in the mixer; soak/device matrix/perf metrics).
 Failing: none
 Files in progress (uncommitted): none
 

@@ -48,8 +48,14 @@ function peakDb(file) {
   return m ? (m[1] === '-inf' ? -Infinity : Number(m[1])) : null
 }
 
-const env = { MM_FLAG_MUSIC_STUDIO: '1', MM_TEST_WINDOW_SIZE: '1366x768', MM_TEST_SAVEAS_PATH: projectFile, MM_TEST_SAVE_WAV: mixPath('wav'), MM_TEST_STEMS_DIR: stemsDir }
-const app = await startFresh({ port: 9431, env }) // (fresh.mjs re-reads this env object at every launch)
+// `--protected`: the same journey in a PIN-locked profile with encryption on. Every output must exist only as .mmenc (MMENC2), each
+// relaunch needs the PIN, and at the end no plaintext test-input audio may be found in the profile or the output folder.
+const PROTECTED = process.argv.includes('--protected')
+const PIN = '7391'
+const tag = PROTECTED ? '-protected' : ''
+const env = { MM_FLAG_MUSIC_STUDIO: '1', MM_TEST_WINDOW_SIZE: '1366x768', MM_TEST_SAVEAS_PATH: projectFile, MM_TEST_SAVE_WAV: mixPath('wav'), MM_TEST_STEMS_DIR: stemsDir, ...(PROTECTED ? { MM_ENABLE_LOCK: '1' } : {}) }
+const app = await startFresh({ port: PROTECTED ? 9432 : 9431, env }) // (fresh.mjs re-reads this env object at every launch)
+const isMmenc = (f) => existsSync(f) && readFileSync(f).subarray(0, 6).toString('latin1') === 'MMENC2'
 async function poll(body, timeout = 15000) { for (const end = Date.now() + timeout; Date.now() < end;) { const r = await app.ev(body).catch(() => null); if (r) return r; await wait(200) } return null }
 const click = (sel) => app.ev(`const el = document.querySelector(${JSON.stringify(sel)}); if (!el) throw new Error('missing ' + ${JSON.stringify(sel)}); el.click(); await new Promise((r) => setTimeout(r, 500)); return true`)
 const music = async () => { for (let i = 0; i < 20; i++) { const m = await app.ev(`return (await window.api.getSession())?.project?.music ?? null`).catch(() => null); if (m) return m; await wait(250) } return null }
@@ -84,6 +90,10 @@ async function render(stems, value) {
 async function mixAs(id, value, re) {
   const file = mixPath(id)
   const r = await render(false, value)
+  if (PROTECTED) {
+    check(`Mix as ${id.toUpperCase()} (protected): only an encrypted .mmenc output, no plaintext file`, r.jobs?.length === 1 && r.jobs[0] === 'done' && isMmenc(file + '.mmenc') && !existsSync(file), { ...r, enc: existsSync(file + '.mmenc'), plain: existsSync(file) })
+    return
+  }
   const ok = r.jobs?.length === 1 && r.jobs[0] === 'done' && existsSync(file)
   const p = ok ? probe(file) : null
   const peak = ok ? peakDb(file) : null
@@ -93,6 +103,10 @@ const page = () => app.ev(`return document.querySelector('[data-testid^="music-v
 async function reopenChecks(tag, before) {
   await app.restart({ graceful: true })
   check(`${tag}: graceful quit`, app.lastGraceful === true)
+  if (PROTECTED) {
+    check(`${tag}: relaunch is locked (no project shown before the PIN)`, !(await app.ev(`return !!document.querySelector('[data-testid="arrangement"]') || !!document.querySelector('[data-testid="mixer-db"]')`)))
+    check(`${tag}: unlock with the PIN`, (await app.ev(`return await window.api.security.unlock('primary', '${PIN}')`).catch((e) => ({ error: String(e) })))?.ok)
+  }
   const back = await poll(`return !!document.querySelector('[data-testid="arrangement"]') || !!document.querySelector('[data-testid="mixer-db"]')`, 20000)
   check(`${tag}: relaunch opens directly in Music Studio (no Home, no video studio)`, back && !(await app.ev(`return !!document.querySelector('[data-hub="new-music"]')`)), await app.ev(`return document.body.innerText.slice(0, 120)`))
   await wait(1500)
@@ -112,6 +126,11 @@ try {
   await app.ev(`document.querySelector('[data-testid="nm-create"]').click(); return true`)
   check('opens in Music Studio', await poll(`return !!document.querySelector('[data-testid="arrangement"]')`))
   await wait(2500)
+  if (PROTECTED) {
+    check('profile PIN set', (await app.ev(`return await window.api.security.setPrimary('', 'pin', '${PIN}')`))?.ok)
+    check('profile encryption on', (await app.ev(`return await window.api.security.setEncrypted('${PIN}', true)`))?.ok)
+    await wait(1500)
+  }
   mark('newProject')
 
   // 2. Instrument + MIDI input: a new MIDI clip makes the instrument track; the on-screen keyboard is the chosen input.
@@ -187,15 +206,21 @@ try {
   await typed('mixer-pan', 'L40')
   const t1 = (await musicWhen((m) => m.tracks?.[0]?.gainDb === -6 && Math.abs((m.tracks?.[0]?.pan ?? 0) + 0.4) < 0.001))?.tracks?.[0]
   check('mixer edit stored: Audio 1 volume -6 dB, pan -0.4', t1?.gainDb === -6 && Math.abs((t1?.pan ?? 0) + 0.4) < 0.001, { name: t1?.name, gainDb: t1?.gainDb, pan: t1?.pan })
-  await app.shot(path.join(shotsDir, 'daw-d18-journey-mix.png'))
+  await app.shot(path.join(shotsDir, `daw-d18-journey${tag}-mix.png`))
   mark('mixed')
 
   // 6. Exports in this launch: WAV stems, then Mix as WAV.
   const sr = await render(true, 'wav24')
+  if (PROTECTED) {
+    const all = readdirSync(stemsDir).sort()
+    check('WAV stems (protected): 3 encrypted .wav.mmenc files, no plaintext stem', sr.jobs?.length === 3 && sr.jobs.every((s) => s === 'done') && all.length === 3 && all.every((n) => n.endsWith('.wav.mmenc') && isMmenc(path.join(stemsDir, n))), { ...sr, all })
+  }
+  else {
   const stemFiles = readdirSync(stemsDir).filter((n) => n.endsWith('.wav')).sort()
   const stemPeaks = stemFiles.map((n) => peakDb(path.join(stemsDir, n)))
   check('WAV stems: one file per used track (2 audio + 1 MIDI), none silent', sr.jobs?.length === 3 && sr.jobs.every((s) => s === 'done') && stemFiles.length === 3 && stemPeaks.every((p) => p !== null && p > -60), { ...sr, stemFiles, stemPeaks })
   check('stem of the -6 dB track is 6 dB below the other audio stem', stemPeaks.length === 3 && Math.abs(stemPeaks[1] - stemPeaks[0] - 6) < 0.6, stemPeaks)
+  }
   await mixAs('wav', 'wav24', /wav|pcm/)
   mark('exportedWav')
 
@@ -204,10 +229,12 @@ try {
   check('project saved', (await poll(`return (await window.api.getSession())?.filePath ?? null`, 20000)) === projectFile && existsSync(projectFile), { projectFile })
   await wait(1500)
   const m0 = await music()
-  const onDisk = JSON.parse(readFileSync(projectFile, 'utf8')).music
-  before = { hash: hash(m0), disk: hash(onDisk), tracks: m0.tracks.length, midi: m0.midi?.clips?.length, sources: m0.sources?.length, page: await page() }
-  check('saved file holds the same music section as the editor', before.hash === before.disk, { editor: before.hash, disk: before.disk })
-  check('saved song holds 2 recorded audio sources, the edited MIDI clip and the mixer values', before.sources === 2 && pitches(onDisk).length === 4 && onDisk.tracks[0].gainDb === -6, { sources: before.sources, midi: pitches(onDisk), gain: onDisk.tracks[0].gainDb })
+  let onDisk = null
+  try { onDisk = JSON.parse(readFileSync(projectFile, 'utf8')).music } catch { /* an encrypted project file is not JSON */ }
+  before = { hash: hash(m0), disk: onDisk && hash(onDisk), tracks: m0.tracks.length, midi: m0.midi?.clips?.length, sources: m0.sources?.length, page: await page() }
+  check('saved song holds 2 recorded audio sources, the edited MIDI clip and the mixer values', before.sources === 2 && pitches(m0).length === 4 && m0.tracks[0].gainDb === -6, { sources: before.sources, midi: pitches(m0), gain: m0.tracks[0].gainDb })
+  if (PROTECTED) check('saved project file (protected profile) is not plaintext JSON', onDisk === null && !readFileSync(projectFile).includes(Buffer.from('"tracks"')), { readable: onDisk !== null })
+  else check('saved file holds the same music section as the editor', before.hash === before.disk, { editor: before.hash, disk: before.disk })
   mark('saved')
 
   // 8. Close and reopen, then Mix as FLAC from the reopened song.
@@ -217,7 +244,7 @@ try {
   // By design selected MIDI ports are never reopened on their own (MidiInputsSetup); the remembered choice must survive the restart.
   check('reopen 1: MIDI input choice remembered', setup1?.ok && (setup1.saved?.inputs ?? []).includes('mm-screen-keyboard'), { saved: setup1?.saved, error: setup1?.error })
   check('no video was created (no media in the project)', await app.ev(`const p = (await window.api.getSession())?.project; return (p?.media?.length ?? 0) === 0`))
-  await app.shot(path.join(shotsDir, 'daw-d18-journey-reopened.png'))
+  await app.shot(path.join(shotsDir, `daw-d18-journey${tag}-reopened.png`))
   await mixAs('flac', 'flac24', /flac/)
   mark('reopen1Flac')
 
@@ -228,11 +255,25 @@ try {
   mark('reopen2Mp3')
 } catch (e) {
   check('journey ran to the end', false, String(e).slice(0, 400))
-  await app.shot(path.join(shotsDir, 'daw-d18-journey-failure.png')).catch(() => {})
+  await app.shot(path.join(shotsDir, `daw-d18-journey${tag}-failure.png`)).catch(() => {})
 } finally {
   await app.stop()
 }
-writeFileSync(path.join(shotsDir, 'daw-d18-journey.json'), JSON.stringify({ results, timings, scratch, before }, null, 1))
+{
+  // The manual null clock's input signal (as in daw-carry-3e-protected-comp): 8 consecutive stereo float frames from frame 1000.
+  const nullInputSample = (n, ch) => (((n * 7 + ch * 13) % 2048) - 1024) / 2048
+  // The two inputs are recorded as two mono takes: one marker per input channel (16 consecutive float32 samples).
+  const markers = [0, 1].map((ch) => { const b = Buffer.alloc(64); for (let n = 0; n < 16; n++) b.writeFloatLE(nullInputSample(1000 + n, ch), n * 4); return b })
+  const walk = (root) => readdirSync(root, { withFileTypes: true }).flatMap((e) => { const f = path.join(root, e.name); return e.isSymbolicLink() ? [] : e.isDirectory() ? walk(f) : [f] })
+  await wait(1500)
+  const files = [...walk(app.data).filter((f) => path.basename(f) !== 'lockfile'), ...walk(scratch)]
+  const hits = files.filter((f) => { try { const b = readFileSync(f); return markers.some((m) => b.includes(m)) } catch { return false } })
+  if (!PROTECTED && !hits.length) console.log('largest files', files.map((f) => { try { const b = readFileSync(f); return [path.relative(app.data, f), b.length, b.subarray(0, 12).toString('latin1').replace(/[^\x20-\x7e]/g, '.')] } catch { return [f, -1, ''] } }).sort((a, b) => b[1] - a[1]).slice(0, 6))
+  // Unprotected run = positive control: the plain take files must contain the marker, so a protected run finding none means something.
+  if (PROTECTED) check('no plaintext recorded audio anywhere in the profile or the output folder', hits.length === 0, { scanned: files.length, hits })
+  else check('scan control: the unprotected takes do hold the plaintext marker', hits.length > 0, { scanned: files.length, hits: hits.map((f) => path.basename(f)) })
+}
+writeFileSync(path.join(shotsDir, `daw-d18-journey${tag}.json`), JSON.stringify({ results, timings, scratch, before }, null, 1))
 const failed = results.filter((r) => !r.pass)
 console.log('timings (s):', JSON.stringify(timings))
 console.log(`${results.length - failed.length}/${results.length} passed`)
