@@ -513,10 +513,12 @@ function Settings({ snap, tab, act }: { snap: BrowserSnapshot; tab: TabView | un
           <option value="restore">Restore the previous tabs</option>
         </select>
       </label>
-      <h4>Popups</h4>
-      <label className="check">
+      <h4>Bookmarks</h4>
+      <label className="check" title="Ctrl+Shift+B">
         <input type="checkbox" checked={p.showBar} onChange={(e) => set({ showBar: e.target.checked })} /> Show bookmarks bar
       </label>
+      <div className="row wrap">{clear('clearBookmarks', 'Bookmarks deleted.')}</div>
+      <h4>Popups</h4>
       <label className="check">
         <input type="checkbox" checked={p.blockPopups} onChange={(e) => set({ blockPopups: e.target.checked })} /> Block popups
       </label>
@@ -561,8 +563,6 @@ function Settings({ snap, tab, act }: { snap: BrowserSnapshot; tab: TabView | un
           <li key={c}>{c}</li>
         ))}
       </ul>
-      <h4>Bookmarks</h4>
-      <div className="row wrap">{clear('clearBookmarks', 'Bookmarks deleted.')}</div>
       {/* Lock, sign-ins, history, saved passwords and clearing live in Settings > Security > Browser (owner 2026-11-08). */}
       <h4>Privacy and lock</h4>
       <p className="muted small">
@@ -833,7 +833,7 @@ export function BrowserView(): React.JSX.Element {
           onClick={() => setPanel((cur) => (cur === 'media' ? null : 'media'))}
         >
           <Icon name="media" /> Media
-          {tab && tab.media.count > 0 ? <Badge tone="accent">{tab.media.count}</Badge> : null}
+          {tab && tab.media.count > 0 ? <Badge tone="neutral">{tab.media.count}</Badge> : null}
         </Button>
         <Toolbar
           label="Browser tools"

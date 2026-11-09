@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { HISTORY_RETENTION, type BrowserPrefs } from '../../../shared/browser'
 import { Passwords, SignIns } from './BrowserView'
+import { Button } from '../ui'
 
 type Reply = { ok: boolean; error?: string } & Record<string, unknown>
 type Act = (a: string, p?: Record<string, unknown>) => Promise<Reply>
@@ -43,9 +44,8 @@ export function BrowserSecurityTab(): React.JSX.Element {
   if (!saved) return <p className="muted small">Loading…</p>
   const p = saved.prefs
   const clear = (what: 'clearHistory' | 'clearSiteData', label: string, done: string): React.JSX.Element => (
-    <button
-      type="button"
-      className={sure === what ? 'danger' : ''}
+    <Button
+      kind={sure === what ? 'danger' : 'secondary'}
       onClick={() => {
         if (sure !== what) return setSure(what)
         setSure(null)
@@ -56,7 +56,7 @@ export function BrowserSecurityTab(): React.JSX.Element {
       }}
     >
       {sure === what ? 'Click again to confirm' : label}
-    </button>
+    </Button>
   )
   return (
     <div className="security-form" data-testid="browser-security">
@@ -87,7 +87,7 @@ export function BrowserSecurityTab(): React.JSX.Element {
           ))}
         </select>
       </label>
-      <p className="hint">History is encrypted only when the profile is. Private Browsing windows never add to it.</p>
+      <p className="hint">History is stored with the rest of this profile's data. It is encrypted only when the profile is; when app encryption is off, history is saved as plain text on this computer and anyone with access to your Windows account can read it. Turn history off here to keep none. Private Browsing windows never add to it.</p>
       <SignIns act={act} />
 
       <h3>Saved passwords</h3>

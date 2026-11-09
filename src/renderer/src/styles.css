@@ -115,9 +115,9 @@
 }
 /* Accent colours, dark theme (the default theme). Purple is the base :root value. */
 /* Fixed brand gradient (LogoOptical): same in every theme, so not a theme token. */
-.brand-wordmark, .login-screen, .ai-btn { --brand-a: #ff4f9a; --brand-b: #9b7bff; } /* design-check-allow: brand gradient */
-/* Dark ink on the brand gradient (keypad tick): ~6:1 on --brand-a, ~5.4:1 on --brand-b in every theme. */
-.login-screen { --brand-ink: #10131a; } /* design-check-allow: brand gradient ink */
+.brand-wordmark, .login-screen, .browser-locked, .ai-btn { --brand-a: #ff4f9a; --brand-b: #9b7bff; } /* design-check-allow: brand gradient */
+/* Dark ink on the brand gradient (keypad tick): ~6:1 on --brand-a, ~5.4:1 on --brand-b in every theme. The locked Browser's card uses the same keypad. */
+.login-screen, .browser-locked { --brand-ink: #10131a; } /* design-check-allow: brand gradient ink */
 :root[data-accent='mirage'] { --accent: #ff4f9a; --accent-2: #ff8fc0; --accent-fg: #10131a; } /* design-check-allow: theme palette definition */
 :root[data-accent='blue'] { --accent: #3b82f6; --accent-2: #7db0ff; --accent-fg: #10131a; } /* design-check-allow: theme palette definition */
 :root[data-accent='teal'] { --accent: #14b8a6; --accent-2: #5eead4; --accent-fg: #06201d; } /* design-check-allow: theme palette definition */
@@ -7727,8 +7727,13 @@ html[data-chrome='integrated'] .view-head :is(button, input, select, a) {
 .browser-side-close {
   position: absolute;
   top: var(--space-2, 8px);
-  right: var(--space-2, 8px);
+  /* clear of the box's own scrollbar */
+  right: calc(var(--space-2, 8px) + 12px);
   z-index: 1;
+}
+/* button rows wrap inside the 300 px box instead of scrolling sideways */
+.browser-sidewrap .browser-side .row {
+  flex-wrap: wrap;
 }
 .browser-sidewrap .browser-side > h3:first-child,
 .browser-sidewrap .browser-media-head {

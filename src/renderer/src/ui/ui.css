@@ -385,6 +385,11 @@
 .ui-tone-neutral {
   color: var(--muted);
 }
+/* A count badge on a primary (filled) button takes the button's own text colour so it stays readable. */
+.ui-btn-primary .ui-badge {
+  color: inherit;
+  margin-left: var(--space-2);
+}
 .ui-tone-accent {
   color: var(--accent-2);
 }

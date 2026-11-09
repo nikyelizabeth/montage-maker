@@ -1,10 +1,11 @@
-# UIREVIEW-FIX-UX-pin-pad-review
+# FIX-browser-bar-panels-lock-previews
 Agent: claude-opus
 Result: done
 
-Journey status: unlock journey (PIN profile) passing; no regression in any of the 24 shots. Review-only, no product code changed.
+Journey status: Browser journey passes end to end in the built app (browse → Media box with 3/3 real previews → lock → unlock card → unlock via keypad → tab back). No regression.
 
-Full report: planning/reports/UIREVIEW-FIX-UX-pin-pad-review.md
-- Verdict PASS (0 high, 0 medium, 3 low). Previous medium (emoji padlock) and all 6 lows fixed in mirage/light/hc at 1440x900 and 1366x768.
-- Lows (manager discretion, no task queued): ✓ glyph only slightly heavier than digits; tile→card gap ~10 px at 1366; "Wrong PIN." and link close together at 1366.
-- No fix task queued. Manager writes SIGNOFF.
+Full report: planning/reports/FIX-browser-bar-panels-lock-previews.md
+- CP1–CP3 (5d641e4f, e86a9820, 274dd1f7): preview root cause fixed (gen bump dropped thumbnails), bookmarks bar root cause fixed (barVisible needed bar bookmarks), Home/Media/Bookmarks/History/Lock toolbar buttons, separate boxes, settings moved to Security › Browser, unlock card when locked.
+- CP4 (this commit): readable Media count badge; the full "history saved as plain text" warning restored (CP3 had shortened it; R5 test caught it); help page + 5 images; harness check fix-browser-boxes-shot.mjs; browser 1366 baselines refreshed (only those).
+- npm test 2984 tests, 2983 pass, 0 fail, 1 skipped; typecheck clean; build ok; qa:ui 1366x768@100 PASS 202/0 after the update (non-Browser stale rows restored, left to 3451yz).
+- Follow-ups: 3451yib-REVIEW-browser-lock (queued), 3451yi1 UIREVIEW (already queued).

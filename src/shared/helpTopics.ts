@@ -600,8 +600,10 @@ export const HELP_TOPICS: HelpTopic[] = [
       {
         heading: 'Everyday use',
         points: [
-          'Type an address or a search in the bar. The star bookmarks the page; Bookmarks has folders and search.',
-          'Settings sets the homepage ("Use current page", "Reset to default") and what opens at start: the homepage, a blank tab, or your previous tabs.',
+          'Type an address or a search in the bar. Home (next to Reload) goes to your homepage. The star bookmarks the page and puts it on the bookmarks bar.',
+          'The bookmarks bar shows whenever you have bookmarks; "All bookmarks" at its end lists the ones not on the bar. Show or hide it with Ctrl+Shift+B or "Show bookmarks bar" in the ⋯ menu.',
+          'Bookmarks, History (Ctrl+H) and Media are buttons in the toolbar; each opens its own box. Browser settings is in the ⋯ menu.',
+          'Browser settings sets the homepage ("Use current page", "Use blank page"), the search engine, what opens at start (the homepage, a blank tab, or your previous tabs), the bookmarks bar and popups.',
           'Popups a page opens by itself are blocked; a strip offers Allow once or Always allow for that site. This is not an ad blocker and does not make a site safe.',
           'Some sites refuse sign-in in an embedded browser. Use Open externally for those.'
         ]
@@ -610,29 +612,33 @@ export const HELP_TOPICS: HelpTopic[] = [
         heading: 'Saving media from a page',
         points: [
           'Only download media you have the right to save. Montage Mirage saves files and standard streams (HLS) that the page itself offers; it does not bypass copy protection (DRM), paywalls or "no download" protections, and refuses such media with an explanation.',
-          'Open "Media on this page", tick items, and choose Download selected or Extract & Convert selected. "Where the files go" picks a normal file in the Downloads folder, a Library folder, or both; an encrypted Library folder stores an encrypted copy.',
+          'Click Media in the toolbar (the number is how many items were found), tick items, and choose Download selected or Extract & Convert selected. Every item shows a small preview or an icon for its kind; hover the icon to see why there is no preview (for example a streamed video, audio, or a picture format that is not previewed).',
+          '"Where the files go" picks a normal file in the Downloads folder, a Library folder, or both; an encrypted Library folder stores an encrypted copy.',
           'Downloads use your Browser session (so pages you signed in to work), but the session itself never leaves the Browser. Progress, Pause, Resume and Cancel are in the Jobs tab. Locking the Browser pauses downloads; they carry on when you unlock.',
           'While a result is converted or added to an encrypted folder, the downloaded original is an ordinary file in a private temporary folder until the job ends.'
         ]
       },
       {
-        heading: 'Sign-ins, history and clearing',
+        heading: 'Sign-ins, history and clearing (Settings › Security › Browser)',
         points: [
-          'Staying signed in (cookies) and saving passwords are different. This version keeps sign-ins only; it does not save passwords.',
-          'Clearing history, clearing cookies and site data (usually signs you out), and deleting bookmarks are separate buttons.',
+          'These are with the other security settings: Settings › Security › Browser ("Security settings…" in Browser settings opens it).',
+          'Clearing history and clearing cookies and site data (usually signs you out) are separate buttons there. Deleting all bookmarks is in Browser settings.',
           'With "Stay signed in" off, a temporary session is used and wiped when the app closes. Websites and your PC may still keep traces elsewhere.'
         ]
       },
       {
         heading: 'Passwords and staying signed in',
         text: [
-          'Staying signed in (cookies) and saving a password are separate. Settings lists the websites that remember you and lets you sign out of one, or clear all cookies and site data.',
-          'When you sign in, the Browser can ask "Save password?" (Save, Never for this site, Not now). Saved passwords are filled only after you click the suggestion above the page, only on the exact website, and are kept sealed with your Windows account and your app lock. Reveal and Copy ask for your PIN or password. Delete them in Browser settings; clearing cookies or history does not delete them.'
+          'Staying signed in (cookies) and saving a password are separate. Settings › Security › Browser lists the websites that remember you and lets you sign out of one, or clear all cookies and site data.',
+          'When you sign in, the Browser can ask "Save password?" (Save, Never for this site, Not now). Saved passwords are filled only after you click the suggestion above the page, only on the exact website, and are kept sealed with your Windows account and your app lock. Reveal and Copy ask for your PIN or password. Delete them in Settings › Security › Browser; clearing cookies or history does not delete them.'
         ]
       },
       {
         heading: 'Locking the Browser',
-        text: ['With a PIN or password lock set, Lock Browser closes every page and hides addresses, titles, bookmarks and history until you enter your PIN or password. Unlocking reloads the pages. It is an access lock; it does not encrypt the browser data, and it keeps your sign-ins and bookmarks.']
+        text: [
+          'With a PIN or password lock set, the Lock button in the Browser toolbar closes every page and hides addresses, titles, bookmarks and history. Opening the Browser then shows the usual unlock card (the PIN pad, or a password field) and nothing else until you unlock; your pages open again afterwards.',
+          '"Browser starts locked" is in Settings › Security › Browser. It is an access lock; it does not encrypt the browser data, and it keeps your sign-ins and bookmarks.'
+        ]
       }
     ],
     related: ['protection']

@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { barBookmarks, barFit, listOnlyBookmarks, siteOf, type Bookmark } from '../../../shared/browser'
 import { ContextMenu } from './ContextMenu'
+import { Button } from '../ui'
 import type { MenuItem } from './Menu'
 
 type Act = (a: string, p?: Record<string, unknown>) => Promise<{ ok: boolean; error?: string }>
@@ -120,8 +121,8 @@ export function BookmarksBar({ bookmarks, act, onOpen, onNewTab, onEdit }: { boo
         </button>
       )}
       {rest.length > 0 && (
-        <button
-          type="button"
+        <Button
+          kind="ghost"
           className="bm-chip bm-all"
           data-testid="bookmarks-bar-all"
           aria-haspopup="menu"
@@ -132,7 +133,7 @@ export function BookmarksBar({ bookmarks, act, onOpen, onNewTab, onEdit }: { boo
           }}
         >
           <span className="bm-title">All bookmarks ▾</span>
-        </button>
+        </Button>
       )}
       {menu && <ContextMenu {...menu} onClose={() => setMenu(null)} />}
     </div>
