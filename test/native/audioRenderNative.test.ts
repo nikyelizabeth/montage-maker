@@ -9,6 +9,7 @@ import path from 'node:path'
 import test from 'node:test'
 import { AudioRenderJobs, encryptedSink, plainSink, type MediaPrep, type RenderJobParams } from '../../src/main/audioRender'
 import { deriveAudio, encryptedDest, plainDest } from '../../src/main/derivedAudio'
+import { realtimeCapture } from '../../src/main/realtimeBounce'
 import { derivedCommands, planDerived, unfreezeCommands } from '../../src/shared/music/derivedAudio'
 import { planInstrumentBounce } from '../../src/shared/music/instrumentBounce'
 import { AudioService, devServiceBinaryPath, nativeServiceOptions } from '../../src/main/audioService'
@@ -246,6 +247,44 @@ test('real-time path (headless fixed clock, captured) equals the offline render:
     assert.equal(res.frames, N)
     assert.equal(String(res.floatHash), String(cap['floatHash']), 'float output identical to the real-time path')
     assert.equal(res.peak, cap['peak'])
+  }))
+
+test('DAW-D16b: the product real-time bounce (bounceArm/bounceRead, mid-timeline range) writes the same file as the offline render; a locate inside the range breaks it and leaves nothing', { skip, timeout: 60000 }, () =>
+  withHarness(async (h) => {
+    await stream(h.svc, 1, fixture(30000))
+    const g: GraphDescription = { master: 0.8, tracks: [{ id: 'a', gain: 0.9, pan: -0.3, clips: [audio(1, 200, 29000, { fadeIn: 1000, fadeOut: 3000 })] }, { id: 'b', pan: 0.6, clips: [click(4000), click(12345), { start: 9000, length: 6000, source: { kind: 'sine', freq: 440, amp: 0.4 } }] }] }
+    const START = 1234, N = 25000
+    const off = await render(h, 'off.wav', { graph: g, start: START, length: N, bits: 32 })
+    await req(h.svc, { type: 'openNullDevice', sampleRate: SR, bufferFrames: 256, manual: true })
+    const transport = (a: { action: string; position?: number; atSample?: number }) => h.svc.request({ type: 'transport', ...a } as never) as never
+    const base = realtimeCapture({ transport, request: (r) => h.svc.request(r) as never, instruments: null, section: emptyMusicSection(SR), startSample: START, lengthSamples: N, latency: 0 })
+    // Manual null clock: the whole range plays at once (into the ring), then the job drains it.
+    const rt = { ...base, pollMs: 1, start: async () => { const s = await base.start(); if (s.ok) await req(h.svc, { type: 'advanceNull', frames: N + 700 }); return s } }
+    const file = path.join(h.dir, 'rt.wav')
+    const p = { ...params(h, 'rt.wav', { start: START, length: N, bits: 32 }), realtime: rt }
+    const a = h.jobs.add(p)
+    assert.ok(a.ok)
+    await h.jobs.idle()
+    const job = h.jobs.list().find((j) => j.id === (a as { id: string }).id)!
+    assert.equal(job.status, 'done', job.error ?? '')
+    assert.equal(sha(fs.readFileSync(file)), sha(off.wav), 'real-time bounce file is byte-identical to the offline render')
+    assert.ok(Math.abs(h.jobs.result(job.id)!.peak - h.jobs.result(off.id)!.peak) < 1e-12, 'same peak (the service prints 15 digits)')
+    const after = await req(h.svc, { type: 'bounceRead', frames: 16 })
+    assert.equal(after['armed'], false, 'disarmed after the job')
+    // A locate inside the range while capturing: the capture is broken, the job fails, no file.
+    const broken = { ...base, pollMs: 1, start: async () => {
+      const s = await base.start()
+      if (s.ok) { await req(h.svc, { type: 'advanceNull', frames: 5000 }); await req(h.svc, { type: 'transport', action: 'locate', position: START + 100 }); await req(h.svc, { type: 'advanceNull', frames: 5000 }) }
+      return s
+    } }
+    const b = h.jobs.add({ ...params(h, 'rt2.wav', { start: START, length: N, bits: 32 }), realtime: broken })
+    assert.ok(b.ok)
+    await h.jobs.idle()
+    const jb = h.jobs.list().find((j) => j.id === (b as { id: string }).id)!
+    assert.equal(jb.status, 'failed')
+    assert.match(jb.error ?? '', /interrupted/)
+    assert.equal(fs.existsSync(path.join(h.dir, 'rt2.wav')) || fs.existsSync(path.join(h.dir, 'rt2.wav.part')), false)
+    await req(h.svc, { type: 'closeDevice' })
   }))
 
 test('3436e: a comped section (sectionToGraph, two WAV-like takes) plays in real time and renders offline to the same bits', { skip, timeout: 60000 }, () =>

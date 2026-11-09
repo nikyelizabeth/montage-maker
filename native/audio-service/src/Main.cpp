@@ -46,7 +46,7 @@
 
 namespace
 {
-constexpr int kProtocolVersion = 7;
+constexpr int kProtocolVersion = 8;
 constexpr int kMinProtocolVersion = 1;
 constexpr uint32_t kMaxJsonBytes = 64 * 1024;
 constexpr uint32_t kMaxBinaryBytes = 4 * 1024 * 1024;
@@ -86,6 +86,7 @@ int64_t hostNowNs() noexcept
 // Lowest protocol version that understands a request (src/shared/audioProtocol.ts requiredVersion()).
 int requiredVersion (const juce::String& t)
 {
+    if (t == "bounceArm" || t == "bounceRead") return 8;
     if (t == "midiInputLease" || t == "midiInputAck" || t == "instrumentPrepare" || t == "instrumentActivate" || t == "instrumentRetire" || t == "instrumentStatus") return 7;
     if (t.startsWith ("midiOutput") || t == "midiClock") return 6;
     if (t == "midiBatch" || t == "midiStatus" || t == "midiTestRead" || t == "midiDevices" || t == "midiCancel") return 6;
@@ -467,6 +468,8 @@ const char* fieldsFor (const juce::String& t)
     if (t == "dropClipRange") return "handle,offset,frames";
     if (t == "renderPull" || t == "captureStart") return "frames";
     if (t == "renderCancel" || t == "captureRead") return "";
+    if (t == "bounceArm") return "startSample,lengthSamples";
+    if (t == "bounceRead") return "frames";
     if (t == "recConfigure") return "tracks";
     if (t == "recTrack") return "track,armed,gain,monitor";
     if (t == "setNullInput") return "channels";
@@ -838,6 +841,17 @@ bool validateEngineRequest (juce::DynamicObject* obj, const juce::String& t, Req
     if (t == "captureStart")
     {
         if (! intIn (obj->getProperty ("frames"), 1, 10000000, out.frames)) { error = "frames out of range"; return false; }
+        return true;
+    }
+    if (t == "bounceArm") // DAW-D16b: lengthSamples 0 disarms; at most 30 minutes at 384 kHz
+    {
+        if (! intIn (obj->getProperty ("startSample"), 0, (int64_t) 1 << 40, out.position)) { error = "start out of range"; return false; }
+        if (! intIn (obj->getProperty ("lengthSamples"), 0, (int64_t) 1800 * 384000, out.frames)) { error = "length out of range"; return false; }
+        return true;
+    }
+    if (t == "bounceRead")
+    {
+        if (! intIn (obj->getProperty ("frames"), 1, mmrt::OfflineRender::kPullFrames, out.frames)) { error = "frames out of range"; return false; }
         return true;
     }
     if (t == "recConfigure")
@@ -1623,6 +1637,81 @@ public:
         capN = 0;
         capOn.store (true, std::memory_order_release);
     }
+    // DAW-D16b real-time bounce (product path, not a test hook). While armed, the callback copies the engine mix (before the input
+    // monitor and the device test tone) of every frame whose timeline sample lies in [bStart, bEnd) into a fixed single-producer /
+    // single-consumer ring; the control thread drains it with bounceRead. The ring is allocated in bounceArm on the control thread;
+    // the callback never allocates, locks or waits. A frame that does not follow the previous one (locate, loop) or a full ring marks
+    // the capture broken, so the bounce fails instead of writing audio with a gap. Audio stays in RAM; main writes the file.
+    static constexpr size_t kBounceRing = (size_t) 1 << 18; // frames (about 5.4 s at 48 kHz, 2 MiB)
+    std::vector<float> bRing; // interleaved stereo, 2 * kBounceRing floats
+    std::atomic<uint64_t> bW { 0 }, bR { 0 };
+    std::atomic<bool> bOn { false }, bBusy { false }, bBroken { false };
+    int64_t bStart = 0, bEnd = 0; // written by the control thread only while disarmed
+    int64_t bNext = 0;            // audio thread while armed
+
+    void bounceWrite (const float* l, const float* r, const int64_t* pos, int m) noexcept
+    {
+        bBusy.store (true, std::memory_order_seq_cst);
+        if (bOn.load (std::memory_order_seq_cst) && ! bBroken.load (std::memory_order_relaxed))
+        {
+            uint64_t w = bW.load (std::memory_order_relaxed);
+            const uint64_t rd = bR.load (std::memory_order_acquire);
+            for (int i = 0; i < m; ++i)
+            {
+                const int64_t p = pos[i];
+                if (p < bStart || p >= bEnd || bNext >= bEnd) continue;
+                if (p != bNext || w - rd >= kBounceRing) { bBroken.store (true, std::memory_order_release); break; }
+                const size_t k = (size_t) (w & (kBounceRing - 1)) * 2;
+                bRing[k] = l[i];
+                bRing[k + 1] = r[i];
+                ++w;
+                ++bNext;
+            }
+            bW.store (w, std::memory_order_release);
+        }
+        bBusy.store (false, std::memory_order_release);
+    }
+
+    // Control thread. length 0 disarms (and frees the ring). Arming waits only for a callback that is inside bounceWrite right now.
+    void bounceArm (int64_t start, int64_t length)
+    {
+        bOn.store (false, std::memory_order_seq_cst);
+        while (bBusy.load (std::memory_order_seq_cst)) std::this_thread::yield();
+        if (length <= 0) { std::vector<float>().swap (bRing); return; }
+        if (bRing.size() != kBounceRing * 2) bRing.assign (kBounceRing * 2, 0.0f);
+        bStart = start;
+        bEnd = start + length;
+        bNext = start;
+        bW.store (0, std::memory_order_relaxed);
+        bR.store (0, std::memory_order_relaxed);
+        bBroken.store (false, std::memory_order_relaxed);
+        bOn.store (true, std::memory_order_seq_cst);
+    }
+
+    juce::var bounceRead (int64_t maxFrames)
+    {
+        auto o = makeObject();
+        const bool on = bOn.load (std::memory_order_acquire);
+        const uint64_t w = bW.load (std::memory_order_acquire), rd = bR.load (std::memory_order_relaxed);
+        const size_t take = on ? (size_t) std::min<uint64_t> (w - rd, (uint64_t) maxFrames) : 0;
+        std::vector<float> v (take * 2);
+        for (size_t i = 0; i < take; ++i)
+        {
+            const size_t k = (size_t) ((rd + i) & (kBounceRing - 1)) * 2;
+            v[i * 2] = bRing[k];
+            v[i * 2 + 1] = bRing[k + 1];
+        }
+        if (on) bR.store (rd + take, std::memory_order_release);
+        const int64_t got = (int64_t) (rd + take);
+        put (o, "armed", on);
+        put (o, "frames", (juce::int64) take);
+        put (o, "captured", (juce::int64) got);
+        put (o, "done", on && got == bEnd - bStart);
+        put (o, "broken", bBroken.load (std::memory_order_acquire));
+        put (o, "data", juce::Base64::toBase64 (v.data(), v.size() * 4)); // little-endian float32 stereo interleaved
+        return o;
+    }
+
     juce::var captureRead()
     {
         capOn.store (false, std::memory_order_release);
@@ -1967,6 +2056,7 @@ public:
             rt->render (mixL, mixR, m);
             if (capOn.load (std::memory_order_acquire))
                 for (int i = 0; i < m && capN < capL.size(); ++i) { capL[capN] = mixL[i]; capR[capN] = mixR[i]; ++capN; } // buffers sized in captureStart
+            if (bOn.load (std::memory_order_relaxed)) bounceWrite (mixL, mixR, rt->blockPositions(), m); // DAW-D16b (m <= kMaxBlock: one block)
             if (rec.trackCount() > 0) // input recording and software monitor: lock-free, no allocation (RecEngine.h)
             {
                 for (int c = 0; c < nInRec; ++c) inOff[c] = in[c] != nullptr ? in[c] + off : nullptr;
@@ -2912,6 +3002,13 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
         }
         else if (req.type == "captureRead")
             reply = engine.testHooks ? replyOk (req.id, engine.captureRead()) : replyError (req.id, "test hooks are off");
+        else if (req.type == "bounceArm")
+        {
+            engine.bounceArm (req.position, req.frames);
+            reply = replyOk (req.id, makeObject());
+        }
+        else if (req.type == "bounceRead")
+            reply = replyOk (req.id, engine.bounceRead (req.frames));
         else if (req.type == "recConfigure")
         {
             const auto e = engine.rec.configure (req.recTracks, engine.inputCount());

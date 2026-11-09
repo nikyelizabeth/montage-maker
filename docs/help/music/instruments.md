@@ -31,6 +31,19 @@ Each is a single undo step: **Undo** removes the new audio track (and unmutes th
 
 ![Real development Music Studio: after Bounce to audio, a new audio track holds the rendered instrument](images/instrument-bounce.png)
 
+### Offline or real-time bounce
+
+The **Bounce mode** list next to the buttons chooses how the audio is made:
+
+- **Offline (faster than real time)** is the default: the track is rendered in the background, usually much faster than it plays.
+- **Real-time (for plugins/hardware that cannot render offline)** plays the track through once, from its start to the end of its last note's tail, and records what the audio engine produces. It takes as long as the track plays and you hear it while it records. "Recording in real time…" shows with a **Cancel** button; Cancel (or cancelling it in **Jobs**) stops the transport and keeps nothing. Progress is shown in **Jobs**.
+
+Some processors can only run in real time (plugins that say so, and external hardware inserts). When a track has one that is switched on, the list is set to Real-time and cannot be changed; the line under it names the processor. Their reported latency (and, for hardware, the measured round trip) is compensated, so the bounced audio lines up with the notes. The app's built-in processors all render offline, so today real-time is only used when you pick it.
+
+![Real development Music Studio: a real-time bounce recording, with the Bounce mode list, "Recording in real time…" and Cancel (open the piano roll's More section to see the bounce controls)](images/instrument-bounce-realtime.png)
+
+A real-time bounce fails with a message, and nothing is saved, if the playhead is moved or looping interrupts it, if the transport stops before the end (for example when no audio output is running), or if the computer cannot keep up. Turn looping off before a real-time bounce. The result is the same audio as an offline bounce: the same rules for undo, protected projects (encrypted file only) and full disks apply.
+
 ### Frozen tracks and Unfreeze
 
 A frozen instrument track shows a **Frozen** badge with an **Unfreeze** button, both next to the preset picker and on the track's strip in the Mixer. While a track is frozen, its audio track plays instead of the instrument, and Freeze and Bounce are not offered for it again.

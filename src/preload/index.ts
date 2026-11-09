@@ -717,7 +717,10 @@ const api = {
     },
     /** DAW-D9: freeze / bounce an instrument track into new audio. Reply `{ ok, made, bytes }` or `{ ok: false, error }`; the window applies `derivedCommands` (one undo). */
     derive: {
-      instrumentBounce: (section: unknown, trackId: string, freeze: boolean): Promise<unknown> => ipcRenderer.invoke('audio:derive:instrumentBounce', section, trackId, freeze),
+      /** DAW-D16b: `mode` 'realtime' records the track while the transport plays it (forced by main for real-time-only inserts). */
+      instrumentBounce: (section: unknown, trackId: string, freeze: boolean, mode?: 'offline' | 'realtime'): Promise<unknown> => ipcRenderer.invoke('audio:derive:instrumentBounce', section, trackId, freeze, mode),
+      /** DAW-D16b: cancels the bounce being made (nothing is saved). */
+      cancel: (): Promise<unknown> => ipcRenderer.invoke('audio:derive:cancel'),
       /** DAW-CARRY-4: reverse / consolidate / bounce audio clips into new audio. Reply `{ ok, made, bytes }` or `{ ok: false, error }`. */
       clips: (section: unknown, op: 'reverse' | 'consolidate' | 'bounce', clipIds: string[], refs: Record<string, string>): Promise<unknown> => ipcRenderer.invoke('audio:derive:clips', section, op, clipIds, refs)
     }

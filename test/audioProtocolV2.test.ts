@@ -19,14 +19,15 @@ const no = (m: unknown, re?: RegExp) => {
 const spec = { sampleRate: 48000, startSample: 0, lengthSamples: 48000, format: 'wav', bitDepth: 24, dither: 'tpdf', seed: 12345 }
 
 test('version negotiation: lower of the two, v0 refused', () => {
-  assert.equal(PROTOCOL_VERSION, 7)
+  assert.equal(PROTOCOL_VERSION, 8)
   assert.equal(negotiateVersion(1), 1)
   assert.equal(negotiateVersion(2), 2)
   assert.equal(negotiateVersion(3), 3)
   assert.equal(negotiateVersion(4), 4)
   assert.equal(negotiateVersion(6), 6)
   assert.equal(negotiateVersion(7), 7)
-  assert.equal(negotiateVersion(8), 7)
+  assert.equal(negotiateVersion(8), 8)
+  assert.equal(negotiateVersion(9), 8)
   for (const t of ['recConfigure', 'recTrack', 'recStart', 'recStop', 'recStatus', 'setNullInput', 'recSinkRead']) assert.equal(requiredVersion(t), 5)
   assert.equal(negotiateVersion(7, 2), 2) // a v2 service
   for (const t of ['renderPull', 'renderCancel', 'captureStart', 'captureRead']) assert.equal(requiredVersion(t), 4)

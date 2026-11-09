@@ -3,8 +3,10 @@ import type { MusicTrack } from '../../../../shared/music/model'
 import { readMusic } from '../../../../shared/music/model'
 import { derivedCommands, unfreezeCommands, type MadeAudio } from '../../../../shared/music/derivedAudio'
 import { planInstrumentBounce } from '../../../../shared/music/instrumentBounce'
-import { Button } from '../../ui'
+import { BOUNCE_MODES, BOUNCE_MODE_LABEL, chooseBounceMode, type BounceMode } from '../../../../shared/music/realtimeBounce'
+import { Button, Select } from '../../ui'
 import { musicCommand } from '../../store/musicEdits'
+import { bounceInstrumentTrack, cancelInstrumentBounce } from '../../store/instrumentBounce'
 import { getDocumentSerial, getState } from '../../store/project'
 
 type Reply = { ok?: boolean; error?: string; made?: MadeAudio } | undefined
@@ -17,7 +19,10 @@ type Reply = { ok?: boolean; error?: string; made?: MadeAudio } | undefined
  */
 export function InstrumentFreeze({ track, onError }: { track: MusicTrack; onError: (message: string) => void }): React.JSX.Element {
   const [busy, setBusy] = useState(false)
+  const [chosen, setChosen] = useState<BounceMode>('offline')
   const running = useRef(false)
+  // DAW-D16b: real-time-only inserts force real time (main decides the same from the track; the window cannot turn it off).
+  const choice = chooseBounceMode(track, chosen)
   const run = async (freeze: boolean): Promise<void> => {
     if (running.current) return
     running.current = true
@@ -29,7 +34,7 @@ export function InstrumentFreeze({ track, onError }: { track: MusicTrack; onErro
       const planned = planInstrumentBounce(before.section, track.id, { freeze })
       if (!planned.ok) { onError(planned.reason); return }
       const serial = getDocumentSerial()
-      const reply = (await window.api.audio.derive.instrumentBounce(before.section, track.id, freeze)) as Reply
+      const reply = (await bounceInstrumentTrack(before.section, track.id, freeze, choice.mode)) as Reply
       if (!reply?.ok || !reply.made) { onError(reply?.error ?? 'The audio could not be made.'); return }
       const now = readMusic(getState().project.music)
       if (serial !== getDocumentSerial() || now.status !== 'ok') { onError('The project changed while the audio was being made. Nothing was changed.'); return }
@@ -61,9 +66,20 @@ export function InstrumentFreeze({ track, onError }: { track: MusicTrack; onErro
       <Button data-testid="instrument-unfreeze-btn" title="Remove the frozen audio and play the instrument again; undo restores it" onClick={unfreeze}>Unfreeze</Button>
     </span>
   }
+  const realtime = choice.mode === 'realtime'
   return <span className="instrument-freeze" data-testid="instrument-freeze">
+    <Select<BounceMode>
+      label="Bounce mode"
+      testId="instrument-bounce-mode"
+      disabled={busy || choice.forced}
+      value={choice.mode}
+      options={BOUNCE_MODES.map((m) => ({ value: m, label: BOUNCE_MODE_LABEL[m] }))}
+      {...(choice.forced ? { hint: `Real-time required by ${choice.because.join(', ')}` } : {})}
+      onChange={(v) => setChosen(v)}
+    />
     <button disabled={busy} data-testid="instrument-freeze-btn" title="Render this track to audio and mute the instrument; undo restores it" onClick={() => void run(true)}>Freeze track</button>
     <button disabled={busy} data-testid="instrument-bounce-btn" title="Render this track to a new audio track; the instrument stays" onClick={() => void run(false)}>Bounce to audio</button>
-    {busy && <span role="status" className="muted small">Making audio…</span>}
+    {busy && <span role="status" className="muted small">{realtime ? 'Recording in real time…' : 'Making audio…'}</span>}
+    {busy && realtime && <Button data-testid="instrument-bounce-cancel" title="Stop the real-time bounce; nothing is saved" onClick={() => void cancelInstrumentBounce()}>Cancel</Button>}
   </span>
 }

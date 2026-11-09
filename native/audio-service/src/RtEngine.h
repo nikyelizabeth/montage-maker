@@ -509,6 +509,9 @@ public:
     // unlike stats() this does not touch the CPU-load window).
     int64_t publishedPlayhead() const { return playheadMirror.load (std::memory_order_relaxed); }
     bool publishedPlaying() const { return playingMirror.load (std::memory_order_relaxed); }
+    // DAW-D16b, audio thread only: the timeline sample of every frame of the LAST renderBlock (-1 = transport stopped), so a
+    // real-time bounce keeps exactly the frames of its range even when play starts, stops or locates inside a block.
+    const int64_t* blockPositions() const noexcept { return posTag.data(); }
 
     uint32_t currentGen() const { return curGen.load(); }
     uint32_t fadingGen() const { return oldGen.load(); }
@@ -598,6 +601,7 @@ private:
     int64_t clockPos = 0;
     int64_t playhead = 0;
     bool playing = false;
+    std::array<int64_t, kMaxBlock> posTag {}; // DAW-D16b, see blockPositions()
     bool loopOn = false;
     int64_t loopStart = 0, loopEnd = 0;
     uint8_t lawApplied = kPanLawDefault; // MX-4: the pan law the slot states' pl/pr were computed with
@@ -1209,6 +1213,7 @@ private:
             if (pendingCount > 0) seg = (int) std::min<int64_t> (seg, pending[0].at - (clockPos + done));
             if (playing && loopOn && loopEnd > loopStart) seg = (int) std::min<int64_t> (seg, loopEnd - playhead);
             if (seg < 1) seg = 1; // cannot happen (due commands were applied), kept as a guard against an endless loop
+            for (int i = 0; i < seg; ++i) posTag[(size_t) (done + i)] = playing ? playhead + i : -1; // DAW-D16b: timeline sample of each frame
             renderSegment (L + done, R + done, seg, clockPos + done);
             done += seg;
         }

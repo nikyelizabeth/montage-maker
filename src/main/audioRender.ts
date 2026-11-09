@@ -10,7 +10,7 @@
  *   - protected destination: the same bytes go through `ChunkedWriter` (MMENC2), so no plaintext reaches the disk at all.
  */
 import { open, rm, type FileHandle } from 'node:fs/promises'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { DITHER_SEED, RENDER_CHANNELS, validateRenderRequest, wavHeader, wavSizeProblem, type RenderBitDepth, type RenderRequest } from '../shared/audioRender'
 import { MAX_RENDER_PULL_FRAMES } from '../shared/audioProtocol'
 import type { JobStatus, JobSummary } from '../shared/jobs'
@@ -95,7 +95,32 @@ export interface RenderJobParams {
   openSink: () => Promise<RenderSink>
   /** Optional free-space check for the target volume; a message when there is not enough. */
   spaceProblem?: (bytes: number) => Promise<string | null>
+  /**
+   * DAW-D16b: bounce in REAL TIME instead of offline. After `prepare`, `start` arms the engine's capture (`bounceArm`) and plays
+   * the transport over the range; the job drains `bounceRead` until the range is complete. `stop` stops the transport and disarms;
+   * it runs once at the end of every attempt (done, failed or cancelled). 32-bit float only (derived audio).
+   */
+  realtime?: RealtimeCapture
 }
+
+export interface RealtimeCapture {
+  start: () => Promise<{ ok: true } | { ok: false; error: string }>
+  stop: () => Promise<void>
+  /** Waiting between empty reads (ms); tests shorten it. Default 20. */
+  pollMs?: number
+  /** Fails the bounce when no audio arrives for this long (ms). Default 10000. */
+  stallMs?: number
+}
+
+const REALTIME_BROKEN = 'The real-time bounce was interrupted (the transport moved or the computer could not keep up). Nothing was saved. Try again.'
+const REALTIME_STALLED = 'The transport stopped before the real-time bounce finished. Nothing was saved. Try again.'
+
+const wait = (ms: number, signal: AbortSignal): Promise<void> => new Promise((resolve) => {
+  if (signal.aborted) return resolve()
+  const t = setTimeout(done, ms)
+  function done(): void { clearTimeout(t); signal.removeEventListener('abort', done); resolve() }
+  signal.addEventListener('abort', done)
+})
 
 export interface RenderResult {
   frames: number
@@ -193,6 +218,15 @@ export class AudioRenderJobs {
         const why = prep.failed[0]?.error
         throw new Error(`${n} audio ${n === 1 ? 'file' : 'files'} could not be loaded, so the mix would have gaps${why ? ` (${why})` : ''}. Fix or relink ${n === 1 ? 'it' : 'them'} and render again.`)
       }
+      if (job.p.realtime) {
+        // DAW-D16b: live instruments and samplers are played by the live path that `start` sets up, not by an offline session.
+        sink = await this.captureRealtime(job, job.p.realtime, signal)
+        await sink.commit()
+        sink = null
+        job.status = 'done'
+        job.finishedAt = Date.now()
+        return
+      }
       let instruments = job.p.instruments
       if (instruments && job.p.samples) {
         samplesUsed = true
@@ -264,6 +298,59 @@ export class AudioRenderJobs {
       if (sessionOpen && this.service.status === 'ready') await this.service.request({ type: 'renderCancel' }).catch(() => undefined)
       if (samplesUsed) await job.p.samples?.release().catch(() => undefined)
       this.changed()
+    }
+  }
+
+  /**
+   * DAW-D16b: records the range from the engine while the transport plays it. Returns the filled sink (not yet committed); on any
+   * failure or cancel the sink is aborted (no partial file) and the error rethrown. The transport is always stopped and the capture
+   * disarmed before this returns.
+   */
+  private async captureRealtime(job: RJob, rt: RealtimeCapture, signal: AbortSignal): Promise<RenderSink> {
+    if (job.p.request.bitDepth !== 32 || job.p.request.dither !== 'none') throw new Error('Real-time bounces are written as 32-bit float.')
+    const pollMs = rt.pollMs ?? 20
+    const stallMs = rt.stallMs ?? 10_000
+    let sink: RenderSink | null = null
+    try {
+      const started = await rt.start()
+      if (!started.ok) throw new Error(started.error)
+      if (signal.aborted) throw new Error('cancelled')
+      sink = await job.p.openSink()
+      await sink.write(wavHeader(RENDER_CHANNELS, job.p.sampleRate, 32, job.total))
+      const hash = createHash('sha256')
+      let peak = 0
+      let bytes = 0
+      let lastProgress = Date.now()
+      while (job.done < job.total) {
+        if (signal.aborted) throw new Error('cancelled')
+        const r = await this.service.request({ type: 'bounceRead', frames: MAX_RENDER_PULL_FRAMES })
+        if (!r.ok) throw new Error(r.error === 'timeout' || r.error === 'engine stopped' || r.error === 'engine not ready' ? ENGINE_STOPPED : r.error)
+        const frames = r.result['frames']
+        const data = r.result['data']
+        if (typeof frames !== 'number' || !Number.isInteger(frames) || frames < 0 || typeof data !== 'string') throw new Error('The audio engine answered with an unexpected render.')
+        if (r.result['broken'] === true || r.result['armed'] !== true) throw new Error(REALTIME_BROKEN)
+        const buf = Buffer.from(data, 'base64')
+        if (buf.length !== frames * RENDER_CHANNELS * 4 || job.done + frames > job.total) throw new Error('The audio engine sent a damaged piece of audio.')
+        if (frames === 0) {
+          if (Date.now() - lastProgress > stallMs) throw new Error(REALTIME_STALLED)
+          await wait(pollMs, signal)
+          continue
+        }
+        for (let o = 0; o < buf.length; o += 4) peak = Math.max(peak, Math.abs(buf.readFloatLE(o)))
+        await sink.write(buf)
+        hash.update(buf)
+        bytes += buf.length
+        job.done += frames
+        lastProgress = Date.now()
+        this.changed()
+      }
+      job.result = { frames: job.done, floatHash: `sha256:${hash.digest('hex')}`, peak, bytes }
+      return sink
+    } catch (err) {
+      await sink?.abort().catch(() => {})
+      throw err
+    } finally {
+      await rt.stop().catch(() => undefined)
     }
   }
 

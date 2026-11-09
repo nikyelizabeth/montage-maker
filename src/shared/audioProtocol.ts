@@ -20,7 +20,7 @@ const SAMPLE_RATES: readonly number[] = SHARED_SAMPLE_RATES
  * the native service are version-independent; the version gate is a separate step, `requiredVersion`).
  * Version7 adds retry-safe MIDI input leases/acknowledgements; version6 peers retain prior requests.
  */
-export const PROTOCOL_VERSION = 7
+export const PROTOCOL_VERSION = 8
 /** Frames per `renderPull` at most (32 KiB of float32 stereo = 43.7 KiB of base64, inside one JSON frame). */
 export const MAX_RENDER_PULL_FRAMES = 4096
 /** Largest `recPull` request; the service also limits a reply to about 45 KB of samples so the JSON frame stays under 64 KiB. */
@@ -112,6 +112,14 @@ export type AudioRequest =
   /** Test hooks only: record the real-time path's float output (headless fixed clock), then read its hash. */
   | { type: 'captureStart'; id: number; frames: number }
   | { type: 'captureRead'; id: number }
+  /**
+   * Protocol v8 (DAW-D16b) real-time bounce: arms a capture of the engine mix for the timeline range [startSample, startSample +
+   * lengthSamples) while the transport plays it (lengthSamples 0 disarms). `bounceRead` drains up to `frames` captured frames:
+   * `{ armed, frames, captured, done, broken, data }` with data = base64 float32 stereo interleaved. `broken` = a locate/loop or a
+   * full ring interrupted the range (the bounce must fail).
+   */
+  | { type: 'bounceArm'; id: number; startSample: number; lengthSamples: number }
+  | { type: 'bounceRead'; id: number; frames: number }
   // Protocol v5 (DAW-C2b): multitrack input recording. Track = index into the configured list (not a graph track id).
   /** Declares the recording tracks: per track the device input channel index of each of its 1..8 channels. Refused while recording; resets arm/gain/monitor. */
   | { type: 'recConfigure'; id: number; tracks: number[][] }
@@ -222,8 +230,11 @@ export interface OfflineRenderSpec {
 
 /** Lowest protocol version that understands a request type (1 for everything that existed before v2). */
 export function requiredVersion(type: string): number {
-  return V7_TYPES.has(type) ? 7 : V6_TYPES.has(type) ? 6 : V5_TYPES.has(type) ? 5 : V4_TYPES.has(type) ? 4 : V3_TYPES.has(type) ? 3 : V2_TYPES.has(type) ? 2 : 1
+  return V8_TYPES.has(type) ? 8 : V7_TYPES.has(type) ? 7 : V6_TYPES.has(type) ? 6 : V5_TYPES.has(type) ? 5 : V4_TYPES.has(type) ? 4 : V3_TYPES.has(type) ? 3 : V2_TYPES.has(type) ? 2 : 1
 }
+const V8_TYPES = new Set(['bounceArm', 'bounceRead'])
+/** DAW-D16b: longest real-time bounce the service arms (30 minutes at the highest rate). */
+export const MAX_BOUNCE_SAMPLES = 1800 * 384000
 const V7_TYPES = new Set(['midiInputLease', 'midiInputAck', 'instrumentPrepare', 'instrumentActivate', 'instrumentRetire', 'instrumentStatus'])
 export const MAX_INSTRUMENT_TRACKS = 8
 /** DAW-D9: synth voice for one instrument track (mirrors `mmsynth::Parameters`; all ten fields required when present). */
@@ -396,6 +407,8 @@ const REQUEST_FIELDS: Record<string, readonly string[]> = {
   renderCancel: [],
   captureStart: ['frames'],
   captureRead: [],
+  bounceArm: ['startSample', 'lengthSamples'],
+  bounceRead: ['frames'],
   recConfigure: ['tracks'],
   recTrack: ['track', 'armed', 'gain', 'monitor'],
   recStart: ['origin', 'punchIn', 'punchOut', 'loopStart', 'loopEnd'],
@@ -528,6 +541,11 @@ function validateEngineRequest(m: Record<string, unknown>): { ok: false; error: 
       return whole(m['frames'], 1, MAX_RENDER_PULL_FRAMES) ? null : bad('frames out of range')
     case 'captureStart':
       return whole(m['frames'], 1, 10_000_000) ? null : bad('frames out of range')
+    case 'bounceArm':
+      if (!whole(m['startSample'], 0, 2 ** 40)) return bad('start out of range')
+      return whole(m['lengthSamples'], 0, MAX_BOUNCE_SAMPLES) ? null : bad('length out of range')
+    case 'bounceRead':
+      return whole(m['frames'], 1, MAX_RENDER_PULL_FRAMES) ? null : bad('frames out of range')
     case 'recConfigure': {
       const t = m['tracks']
       if (!Array.isArray(t) || t.length > MAX_REC_TRACKS) return bad('bad or too many recording tracks')

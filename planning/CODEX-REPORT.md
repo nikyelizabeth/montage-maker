@@ -1,30 +1,19 @@
-# UX-AUDIT-organisation-map-and-usability
+# DAW-D16b — real-time bounce / freeze (EP-3)
 Agent: claude-opus
 Result: done
 
-Journey status: unchanged. This was an audit, with no visible product change; qa:ui pr shows 0 fails.
+Journey status: freeze/bounce journey still passes (offline default unchanged); new stage "real-time bounce with Cancel" works in the built app (harness 7/7). No regression (npm test 3027 tests, 3026 pass, 0 fail, 1 skipped).
 
 ## Deliverables
-- **Organisation table and map.**
-  - `src/shared/commandOrganisation.ts`: typed data next to the registry.
-  - `npm run ui:inventory` adds the organisation columns and generates `planning/design/UX-ORGANISATION-MAP.md` (per-studio tables plus cross-checks).
-- **Real-screen pass.**
-  - Script: `planning/app/checks/ux-audit-shots.mjs`, at 1366×768 and 1920×1080, dark theme.
-  - 44 screenshots, all opened and checked, plus DOM facts.
-- **Findings.** `planning/reports/ux/UX-AUDIT-2026-11.md`: 25 ranked findings and 15 Flexible task stubs. The top items:
-  - The Ctrl K key doesn't match the UI.
-  - The Music Video bar overflows at 1366 px.
-  - Duplicate Export controls, transports and edit toolbars.
-  - Music has no visible Add audio.
-  - Commands are offered in the wrong studio.
-  - Undo/Redo sit on the wrong bars.
-- **Owner proposals.** `planning/design/OWNER-PROPOSALS.md`, OP-1 to OP-3.
+- Native: protocol v8 `bounceArm`/`bounceRead`; engine-mix SPSC ring in the device callback, frame-exact via `RtEngine::blockPositions()`; locate/loop/overflow → `broken`. RT-safe (atomics only).
+- Main: `RenderJobParams.realtime` + `AudioRenderJobs.captureRealtime` (progress, cancel, stall, no partial file, MMENC2 for protected); `src/main/realtimeBounce.ts` (stop, locate, arm latency-shifted window, live instruments, play / stop, disarm); `audio:derive:cancel`.
+- Shared: `src/shared/music/realtimeBounce.ts` (forced mode for real-time-only/hardware inserts, latency = plugin latency + measured round trip, capture window).
+- UI: "Bounce mode" Select + "Recording in real time…" + Cancel in InstrumentFreeze (IPC moved to `store/instrumentBounce.ts`).
+- Help: docs/help/music/instruments.md "Offline or real-time bounce" + real screenshot.
 
-## Checks
-- **Typecheck:** clean.
-- **uiReachability + inspector:** 23/23.
-- **Build:** ok.
-- **qa:ui pr:** `730 | pass 725 | fail 0 | untested 5 | blocking 0`.
-- **npm test:** `3021 tests, pass 3019, fail 1, skipped 1`. The one failure is the pre-existing native mtime guard, `polySynthNative.test.ts` "native test binary is stale". It is unrelated; no native code was touched.
+## Evidence
+- test:native 69/69 (new: real-time bounce file byte-identical to offline render; locate breaks it, no file). hw.ps1 test-rt: ALL PASSED.
+- Unit: 28/28 in realtimeBounce/audioProtocolV2/derivedAudio/architectureScaffolding (parity with 376-sample latency, cancel, broken, stall, protected).
+- Build ok; MAP regenerated.
 
-Full report: `planning/reports/UX-AUDIT-organisation-map-and-usability.md`.
+Full report: planning/reports/DAW-D16b.md. Follow-up: planning/queue/3452b1-UIREVIEW-DAW-D16b.md.

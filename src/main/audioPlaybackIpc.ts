@@ -17,6 +17,8 @@ import { randomUUID } from 'node:crypto'
 import { deriveAudio, encryptedDest, plainDest } from './derivedAudio'
 import { sweepDerivedAudio } from './derivedAudioSweep'
 import { planInstrumentBounce } from '../shared/music/instrumentBounce'
+import { BOUNCE_MODES, bounceLatency, chooseBounceMode, type BounceMode } from '../shared/music/realtimeBounce'
+import { realtimeCapture } from './realtimeBounce'
 import { planDerived, type DerivedPlan } from '../shared/music/derivedAudio'
 import path from 'node:path'
 import { MAX_REF_LENGTH, RateGate, lengthInSamples, placeSequential, validateImportRequest, validateMetronomeGraph, validateTransportRequest } from '../shared/audioPlayback'
@@ -155,6 +157,8 @@ let live: LiveInstruments | null = null
 let liveSection: MusicSection | null = null
 let liveRefs: Record<string, string> = {} // media id -> reference from the last sync (sampler zones name media by id)
 let bouncesRunning = 0
+/** DAW-D16b: the render job of the bounce being made (for `audio:derive:cancel`). */
+let deriveJobId: string | null = null
 /** DAW-D3: main's own view of the transport and of the section last synced by the editor; the MIDI capture host reads these
  * (the renderer never supplies routes, tempo or position). Cleared with the session on lock/logout/quit. */
 let lastTransport: TransportState | null = null
@@ -308,15 +312,22 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
    * with `derivedCommands`). Files go to `<userData>/derived-audio/<random id>.wav[.mmenc]`, encrypted and registered in the outputs
    * manifest (inside `encryptedDest.open`) for a protected profile. Same gate as the mix render: Music Studio flag or test hooks.
    */
-  handle('audio:derive:instrumentBounce', async (_e, raw: unknown, trackIdRaw: unknown, freezeRaw: unknown) => {
+  handle('audio:derive:instrumentBounce', async (_e, raw: unknown, trackIdRaw: unknown, freezeRaw: unknown, modeRaw: unknown) => {
     if (!instrumentsOn()) return { ok: false, error: 'Instrument tracks are not available.' }
     const m = readMusic(raw)
     if (m.status !== 'ok') return { ok: false, error: 'This project has no editable music section.' }
     if (typeof trackIdRaw !== 'string' || trackIdRaw.length < 1 || trackIdRaw.length > 200) return { ok: false, error: 'Select an instrument track.' }
+    if (modeRaw !== undefined && modeRaw !== null && !BOUNCE_MODES.includes(modeRaw as BounceMode)) return { ok: false, error: 'Unknown bounce mode.' }
     const planned = planInstrumentBounce(m.section, trackIdRaw, { freeze: freezeRaw === true })
     if (!planned.ok) return { ok: false, error: planned.reason }
-    return deriveFromPlan(planned.plan, {})
+    // DAW-D16b: main decides the mode from the track itself (real-time-only inserts force it; the window cannot turn it off).
+    const track = m.section.tracks.find((t) => t.id === trackIdRaw)!
+    const choice = chooseBounceMode(track, modeRaw === 'realtime' ? 'realtime' : 'offline')
+    return deriveFromPlan(planned.plan, {}, choice.mode === 'realtime' ? { latency: bounceLatency(track).samples } : undefined)
   })
+
+  /** DAW-D16b: cancels the bounce being made (the job is cancelled; its partial file is deleted, nothing is applied). */
+  handle('audio:derive:cancel', async () => ({ ok: deriveJobId !== null && (renders?.cancel(deriveJobId) ?? false) }))
 
   /**
    * DAW-CARRY-4: reverse / consolidate / bounce chosen audio clips into NEW audio (reply `{ ok, made, plan }`; the window applies
@@ -334,9 +345,10 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
     return deriveFromPlan(planned.plan, refs)
   })
 
-  async function deriveFromPlan(plan: DerivedPlan, refs: Record<string, string>): Promise<unknown> {
+  async function deriveFromPlan(plan: DerivedPlan, refs: Record<string, string>, rt?: { latency: number }): Promise<unknown> {
     const k = playback()
     if ('error' in k) return { ok: false, error: k.error }
+    if (rt && k.s.engine.state.loop?.enabled) return { ok: false, error: 'Turn looping off before a real-time bounce.' }
     const domain = activeAudioProtectionDomain()
     // Protected sources need an encrypted destination (same rule as the mix render).
     if (!domain && Object.values(refs).some((ref) => isProtectedPath(ref) || isProtectedAudioRef(ref))) return { ok: false, error: 'Protect this project before making new audio from protected audio; an encrypted destination is required.' }
@@ -366,8 +378,21 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
       spaceProblem: async (bytes) => {
         const free = await freeBytes(dir).catch(() => null)
         return free !== null && free < bytes + 50e6 ? 'There is not enough free space for this audio on that drive.' : null
-      }
+      },
+      onQueued: (id) => { deriveJobId = id },
+      ...(rt ? { realtime: realtimeCapture({
+        transport: (a) => k.s.engine.transport(a) as never,
+        request: (r) => k.s.service.request(r) as never,
+        instruments: instrumentsOn() && live && hasInstrumentClips(plan.renderSection)
+          ? { start: (section, position) => { liveSection = section; liveRefs = refs; return live!.start(section, position) }, stop: () => live!.stop(), get startClock() { return live?.startClock ?? null } }
+          : null,
+        section: plan.renderSection,
+        startSample: plan.startSample,
+        lengthSamples: plan.lengthSamples,
+        latency: rt.latency
+      }) } : {})
     })
+    deriveJobId = null
     // The graph now holds the bounce section; the window syncs its real section again before the next play.
     liveSection = null
     return r.ok ? { ok: true, made: r.made, bytes: r.bytes } : { ok: false, error: r.error }
