@@ -1,13 +1,14 @@
-﻿## STATE (updated 2026-11-09T10:00 by claude-opus)
-Last commit: (this commit) ARCH-navigation-store CP1+CP2 code
-Done: CP1 (navigation module + 12 transition tests), CP2 code (all App.tsx setView/setStudioAsk call sites -> nav actions; Header/HomeTopBar/menus already route through onView/commands)
-Next action: run in-app checks fix-library-nav-inapp.mjs + ux-menu-row-everywhere.mjs via planning/hw.ps1, full npm test, build, qa:ui pr; then report CP3.
-Failing: none
+﻿## STATE (updated 2026-11-09T10:15 by claude-opus)
+Last commit: (this commit) ARCH-navigation-store CP3 report
+Done: CP1, CP2 (code 0a2ddb45, in-app checks 317cc4ba ALL PASS), CP3 (report with transition table; qa:ui pr A/B = identical to pre-refactor build)
+Next action: none (task done)
+Failing: none from this task (qa:ui pr 140 pre-existing visual drift rows, follow-up 3495zbbb)
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
+Output: 0a2ddb45, 317cc4ba, report commit
 Model: opus
 Agents: claude-opus
 Id: ARCH-navigation-store
