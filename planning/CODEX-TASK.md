@@ -1,13 +1,13 @@
-﻿## STATE (updated 2026-11-09T08:20Z by claude-opus)
-Last commit: 00d5a59f CP2 (CP3 commit pending: 16 studio-bar baselines)
-Done: CP1, CP2, CP3
-Next action: CP4 full npm test + build, queue 3451yi1x1b-UIREVIEW, report + CODEX-LOG, Status done.
+﻿## STATE (updated 2026-11-09T08:45Z by claude-opus)
+Last commit: 3d1f8887 CP3 (CP4 commit: report, review queue file, log)
+Done: CP1, CP2, CP3, CP4
+Next action: none; task done. Next is 3451yi1x1b-UIREVIEW-FIX-UX-one-page-selector-review.
 Failing: none
 Files in progress (uncommitted): none of mine (tree had unrelated dirty/staged files on entry; not committed)
 
 # Task
 
-Status: ready
+Status: done
 Model: opus
 Agents: claude-opus
 Id: FIX-UX-one-page-selector-review

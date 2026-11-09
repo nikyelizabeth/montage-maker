@@ -1,14 +1,14 @@
-# UIREVIEW-UX-one-page-selector-left
+# FIX-UX-one-page-selector-review
 Agent: claude-opus
-Result: done (review verdict FAIL: 0 high, 2 medium, 8 low)
+Result: done
 
-Journey status: switching studios and pages works from every bar through the one left pill, and no journey regressed (builder's in-app run 92/92; I did not re-run it because no shot was missing).
+Journey status: studio/page switching ok from every bar (pill + tabs); no journey regressed. Harness ux-one-page-selector-shots 124/124.
 
-- Read: boards MainV3, VideoEditorV3, BrowserV3, HomeV2; all 22 ops-* shots; the Music Video baseline combined-mirage-1366x768@100.
-- D1 medium: on page bars (Library, Browser) the studio tabs show Video as active while the pill says the page.
-- D2 medium: Music Video Studio has no studio tabs, while Video and Music Studio have them.
-- Lows: pill dot not in the studio colour, Browser breadcrumb omitted (kept omitted), Quick <1440 px tabs hidden (accepted), and others.
-- Manager items (not from this change): the Video Studio menu row has extra Trim/Timeline/Clip/Playback menus; Video Advanced shows "···" next to AI.
-- Fix task: planning/queue/3451yi1x1a-FIX-UX-one-page-selector-review.md (it queues the re-review 3451yi1x1b).
-- Full report: planning/reports/UIREVIEW-UX-one-page-selector-left.md. Side-by-sides: planning/reports/fidelity/uireview-one-page-selector-{browser,video}.png.
-- No product code or baselines changed.
+- D1 fixed: on page bars no studio tab is checked; the project's studio keeps the tab stop and a small dot.
+- D2 fixed: Music Video Studio shows Video | Music | Music Video, Music Video checked (Advanced from 700 px, Quick from 1440 px like Video); 0 clipped bar elements at 1366x768 and 1440x900.
+- D4 fixed: pill dot in the studio colour from existing tokens (Video blue `--track-5`, Music pink, Music Video violet, pages grey, Browser green).
+- Tests: typecheck ok; pageDestinations 6/6; npm test 2994 tests, 2993 pass, 0 fail, 1 skipped; build ok; qa:ui pr 730 checks, 725 pass, 0 fail, 5 untested.
+- Baselines: 16 studio-bar rows refreshed (browser-* 12, combined-mirage 2, music 1366@100 2); 152 whole-screen-drift rows restored (manager item).
+- Board vs app table and shot paths: planning/reports/FIX-UX-one-page-selector-review.md.
+- Commits: da458516, 00d5a59f, 3d1f8887, + final report commit.
+- Next: planning/queue/3451yi1x1b-UIREVIEW-FIX-UX-one-page-selector-review.md.

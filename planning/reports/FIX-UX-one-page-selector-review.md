@@ -26,5 +26,23 @@ Fixes the two medium differences (and low D4) of planning/reports/UIREVIEW-UX-on
 - `npm run build`: built ok.
 - `node planning/app/checks/ux-one-page-selector-shots.mjs`: 124/124 passed.
 
+- `npm run qa:ui -- --update-baselines` (pr matrix): Checks 730 | pass 725 | fail 0 | untested 5 | blocking 0.
+- `node planning/app/checks/baseline-pixel-diff.mjs`: 168 rewritten, 168 changed in pixels. Committed only the 16 rows whose diff box lies in the studio bar: browser-{hc,light,mirage}-{1366x768,1920x1080}@{100,150} (bbox y 37-63 / 57-93: tabs no longer pressed, green dot), combined-mirage-1366x768@100 (34 px at 58,49-63,54: pill dot), combined-mirage-1920x1080@150 (86,57-1160,93: Music Video tabs), music-{hc,mirage}-1366x768@100 (142 px at 57,47-663,55: pill dot). The other 152 rows show whole-screen drift (home, gallery, settings, profile, dialogs too, which this change does not touch): restored.
+- `node planning/app/restore-baselines.mjs`: 152 changed, 152 restored to HEAD, 0 still differ; `git status -- test/ui/baselines` clean.
+- `npm test`: tests 2994, pass 2993, fail 0, cancelled 0, skipped 1.
+- `npm run build` ran after the last source change (CP1); CP2-CP4 changed no source.
+
 ## Commits
 - da458516 CP1 code + tests
+- 00d5a59f CP2 shots + harness + table
+- 3d1f8887 CP3 16 studio-bar baselines
+- CP4: this report, review queue file, log (see CODEX-LOG)
+
+## Follow-ups
+- Review queued: planning/queue/3451yi1x1b-UIREVIEW-FIX-UX-one-page-selector-review.md.
+- Not done (manager items, unchanged): M-1 Video Studio extra top-level menus, M-2 "···" beside AI; 152 drifting qa:ui baselines.
+
+## Deviations
+- Library/Split/Convert/Jobs page-bar baselines also change in the bar from D1, but their rows drift over the whole screen for unrelated reasons, so they were not refreshed (refreshing would hide the unexplained drift). qa:ui still passes them within tolerance.
+
+Result: done
