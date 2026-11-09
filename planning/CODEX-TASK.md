@@ -1,28 +1,33 @@
 ﻿## STATE (updated 2026-11-09 by Claude)
-Last commit: see git log (QB-music-benchmark-1 commit)
-Done: music benchmark 1 (results md/json, HEALTH row, BENCHMARK GAPS), report planning/reports/QB-music-benchmark-1.md
-Next action: none; stress/readiness remainder is queued as 3462b-QB-music-pro-readiness-measurements.md
-Failing: none (540 s busy capture hits the test-sink cap, documented)
+Last commit: see git log (cp1+cp2 commit, Claude)
+Done: cp1 (10 min 2-input capture via streaming writer, 8/8, 0 lost/dropped), cp2 (legacy pacer artefact: 5918/998 misses legacy vs 0/0 high-res timer; 2 misses at 64 frames new pacer unexplained). Results in docs/benchmarks/pro-readiness-1.6.9.md.
+Next action: cp3 (1 h soak 128/64: needs a device-free long-duration script; add npm scripts, hw.ps1 soak-rt is fixed at 60 s and must not be edited), then cp4, cp5, cp6. Long runs: start in background, the runner notifies on completion (foreground waits/Monitor are denied).
+Failing: none.
 Files in progress (uncommitted): none
 
 # Task
 
-Status: done
+Status: ready
 Model: sonnet
-Id: QB-music-benchmark-1
+Id: QB-music-pro-readiness-1
 Release: 1.6.9
+Lane: A
+Size: large
+Depends: QB-music-benchmark-1
+Owns: planning/app/checks (new qb-* checks), docs/benchmarks/pro-readiness-1.6.9.md, planning/roadmap/PRO-READINESS-CHECKLIST.md status column, native/audio-service soak tooling (test paths only), planning/reports
+Must-not-touch: shipped recording/playback code paths unless a data-loss bug is proven (then fix or log per release rules), stable 1.2.0 data
 
-## Goal
-First Music Studio real-world benchmark per docs/benchmarks/REAL-WORLD.md (from 3412r) and planning/roadmap/ADDENDUM-QUALITY-BENCHMARKS-2026-11-06.txt, after 3460 (complete music journey).
-1. Build the music fixtures (licence-free, hashed) if 3412r did not.
-2. Run the song workflow in Mirage with automation (existing app-check harness): record/import multitrack, MIDI edit with built-in instruments, mix with plugins, master, export. Measure completion, steps, time, export loudness/true-peak accuracy, null/diff tests of bounce vs realtime, playback/scrub responsiveness, xruns in a 10-minute soak, CPU/RAM, workarounds.
-3. Reference: if Reaper is installed, run the same steps through ReaScript where possible; otherwise mark the reference "partial" and compare against documented behaviour. Never install software or create accounts; list needs in CODEX-REPORT.md.
-4. Write docs/benchmarks/real-world/music-1.6.9.md + .json; add one row to docs/HEALTH.md; list gaps as candidate tasks for 1.6.10-1.6.12 (append to planning/queue/3600-PLAN-1.6.12.md under "BENCHMARK GAPS").
-Acceptance: results files exist with real measured numbers (quoted in CODEX-REPORT.md); full suites still pass. Not a release blocker unless it finds a data-loss/recording-loss bug (then fix or log per the release rules).
-## Rules
-Preserve every function; reuse the app-check and soak tooling; one commit; never touch master/tags/main checkout.
+# Goal
+Remainder of the owner 2026-11-07 03:38 PT stress/readiness request that QB-music-benchmark-1 did not cover (see docs/benchmarks/real-world/music-1.6.9.md "Not covered"). EVERY result states sample rate, buffer size, track/plugin/voice counts, CPU %, memory, hardware. Write docs/benchmarks/pro-readiness-1.6.9.md and update the checklist status column (R1, R2, R6, R8).
 
+## Checkpoints (commit after each)
+1. Soak path through the shipped disk writer (the test sink caps 2 inputs at 174.76 s, Main.cpp:1307). Done when a 10-minute 2-input capture via the real writer shows 0 lost/dropped frames and the clip length equals captured frames.
+2. Decide the 256/512-frame deadline-miss reports of `npm run soak:rt` (about 5900 and 1000 per 60 s, 0 at 64/1024, reproduced twice): pacing artefact or real. Done when the soak is fixed or the cause is documented with a measurement (e.g. timer resolution on/off).
+3. 1-hour real-hardware soak at 48 kHz / 128 and / 64 samples (run in the foreground in chunks under the 600 s Bash cap, or per planning/hw.ps1 soak-rt with a longer duration argument added to the script allow-list). Done when each table row has xruns, CPU %, RAM.
+4. 32 and 64 track projects with built-in instruments + effects: playback CPU/xruns; dynamic add/remove of tracks/effects during playback; repeated seek/loop. Done when numbers for each are in the table.
+5. Device disconnect/reconnect (simulated if no hardware control, label it) and repeat export x2 hash compare on the 32-track project.
+6. Full `npm test`, typecheck, build once before the last commit; report with quoted counts.
 
-RH-4 acceptance preservation: read applicable DAW-v2, AUDIO-MIXER, MUSIC-EXTRAS, PLATFORM-QUALITY, RELEASE-HYGIENE, MAINTAINABILITY, UX-SYSTEM, CREATOR-JOURNEYS and HELP-AND-CODECS addenda in planning/roadmap. These add acceptance, never replace original scope: real protected save/reopen, unchanged video-only engine behavior, native RT isolation, restore drills, truthful journey evidence, proportional checks and current help for exposed features. Scope stays the current release map; later features remain behind gates.
-
-Owner 2026-11-07 03:38 PT: also run the first stress/readiness measurements from planning/roadmap/PRO-READINESS-CHECKLIST.md (R1, R2, R6, R8 1-hour) using hw.ps1 soak-rt / test-native and the harness: 1-hour real-hardware soak at 48 kHz / 128 and / 64 samples; multitrack 32 and 64 tracks with built-in instruments+effects; dynamic graph changes during playback (add/remove tracks/effects); repeated seek/loop; device disconnect/reconnect (simulated if no hardware control; label it); repeat export twice and compare hashes. EVERY result states sample rate, buffer size, track/plugin/voice counts, CPU %, memory and the hardware. Write the table to docs/benchmarks/pro-readiness-1.6.9.md and update the checklist status column. Split into 3462b yourself if it runs long (CURRENT-RULES "Finishing a task").
+## Manager decisions
+- Never install software; REAPER reference stays partial unless the owner installs it.
+- Results stay internal; missing = unknown, never zero.

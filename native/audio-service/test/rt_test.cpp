@@ -331,11 +331,33 @@ static void testNoAllocation()
 }
 
 // ---- soak: paced like a real device ----
-static void soak (int seconds)
+// QB-music-pro-readiness-1 cp2: the old pacer slept with sleep_for(1 ms). On this Windows 11 build a process-wide timeBeginPeriod(1) is
+// not honoured for a console process without a visible window, so sleep_for(1 ms) can take ~15.6 ms; for 256/512-frame buffers
+// (5.3/10.7 ms) one late wake already misses the deadline. `legacy` keeps that pacer for comparison; the default waits on a
+// high-resolution waitable timer (falls back to legacy when the OS lacks it) so the soak measures the engine, not the OS timer.
+static void sleepStats ()
+{
+    double mx = 0, sum = 0; const int n = 200;
+    for (int i = 0; i < n; ++i)
+    {
+        const auto a = std::chrono::steady_clock::now();
+        std::this_thread::sleep_for (std::chrono::milliseconds (1));
+        const double ms = std::chrono::duration<double, std::milli> (std::chrono::steady_clock::now() - a).count();
+        sum += ms; mx = std::max (mx, ms);
+    }
+    std::printf ("SLEEP sleep_for(1 ms) x%d: mean %.2f ms, max %.2f ms\n", n, sum / n, mx);
+}
+
+static void soak (int seconds, bool legacy)
 {
 #ifdef _WIN32
     timeBeginPeriod (1);
+    HANDLE hrTimer = legacy ? nullptr : CreateWaitableTimerExW (nullptr, nullptr, 0x00000002 /* CREATE_WAITABLE_TIMER_HIGH_RESOLUTION */, TIMER_ALL_ACCESS);
+#else
+    void* hrTimer = nullptr;
 #endif
+    sleepStats();
+    std::printf ("SOAK pacer: %s\n", hrTimer != nullptr ? "high-resolution waitable timer" : "sleep_for(1 ms) (legacy)");
     const double sr = 48000.0;
     for (int bs : { 64, 256, 512, 1024 })
     {
@@ -360,7 +382,18 @@ static void soak (int seconds)
             const auto due = start + std::chrono::duration_cast<std::chrono::steady_clock::duration> (std::chrono::duration<double> (period * (double) k));
             while (std::chrono::steady_clock::now() < due)
             {
-                if (due - std::chrono::steady_clock::now() > std::chrono::milliseconds (2)) std::this_thread::sleep_for (std::chrono::milliseconds (1));
+                const auto left = due - std::chrono::steady_clock::now();
+                if (left <= std::chrono::milliseconds (2)) continue; // spin the last 2 ms
+#ifdef _WIN32
+                if (hrTimer != nullptr)
+                {
+                    LARGE_INTEGER dueTime; dueTime.QuadPart = -(std::chrono::duration_cast<std::chrono::nanoseconds> (left - std::chrono::milliseconds (2)).count() / 100);
+                    SetWaitableTimer (hrTimer, &dueTime, 0, nullptr, nullptr, FALSE);
+                    WaitForSingleObject (hrTimer, INFINITE);
+                    continue;
+                }
+#endif
+                std::this_thread::sleep_for (std::chrono::milliseconds (1));
             }
             e.render (l.data(), r.data(), bs);
             const auto nextDue = start + std::chrono::duration_cast<std::chrono::steady_clock::duration> (std::chrono::duration<double> (period * (double) (k + 1)));
@@ -372,6 +405,7 @@ static void soak (int seconds)
                      bs, seconds, misses, (unsigned long long) s.overruns, s.cpuAvg * 100.0, s.cpuPeak * 100.0, (unsigned long long) s.lateCommands);
     }
 #ifdef _WIN32
+    if (hrTimer != nullptr) CloseHandle (hrTimer);
     timeEndPeriod (1);
 #endif
 }
@@ -1185,7 +1219,7 @@ static void testInputTrim()
 
 int main (int argc, char** argv)
 {
-    if (argc >= 3 && std::string (argv[1]) == "soak") { soak (std::atoi (argv[2])); return 0; }
+    if (argc >= 3 && std::string (argv[1]) == "soak") { soak (std::atoi (argv[2]), argc >= 4 && std::string (argv[3]) == "legacy"); return 0; }
 #ifdef _WIN32
     timeBeginPeriod (1); // 1 ms sleeps for the paced threads in the stress tests
 #endif

@@ -50,7 +50,7 @@ export function musicAudioService(): { svc: AudioService } | { error: string } {
   const svc = getAudioService(() => ({
     ...opts,
     // `--instruments` is the product capability for instrument sources (DAW-D8c 7d-i); it does not enable test devices.
-    args: [...(opts.args ?? []), ...(testHooks() ? ['--test-hooks'] : []), ...(FLAGS.musicStudio ? ['--instruments'] : []), ...crashDirArgs()],
+    args: [...(opts.args ?? []), ...(testHooks() ? ['--test-hooks'] : []), ...(testHooks() && process.env['MM_TEST_STREAM_RECORDING'] === '1' ? ['--stream-test-recording'] : []), ...(FLAGS.musicStudio ? ['--instruments'] : []), ...crashDirArgs()],
     // Test-only spawn counter (journey 2 asserts it stays 0): one line per spawn appended to MM_TEST_SPAWN_LOG.
     ...(testHooks() && process.env['MM_TEST_SPAWN_LOG'] ? { onSpawn: () => fs.appendFileSync(process.env['MM_TEST_SPAWN_LOG']!, 'spawn\n') } : {}),
     onEvent: (e) => {
