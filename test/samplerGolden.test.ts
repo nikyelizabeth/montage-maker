@@ -70,7 +70,8 @@ const file = path.join(process.cwd(), 'native', 'audio-service', 'test', 'sample
 test('native sampler golden header matches the TS oracle', () => {
   const want = generate()
   if (process.env.UPDATE_GOLDEN === '1' || !fs.existsSync(file)) fs.writeFileSync(file, want) // bootstrap only when missing
-  assert.equal(fs.readFileSync(file, 'utf8'), want)
+  // Normalise CRLF: a Windows core.autocrlf checkout may hand us CRLF; the header is LF by .gitattributes.
+  assert.equal(fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n'), want)
 })
 
 test('golden cases exercise unity, pitch, ADSR, start offset, end and fade', () => {

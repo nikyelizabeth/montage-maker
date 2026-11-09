@@ -1,12 +1,17 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { deflateSync } from 'node:zlib'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+// @ts-expect-error plain .mjs helper
+import { startFresh } from '../../planning/app/checks/lib/fresh.mjs'
 // @ts-expect-error plain .mjs helper
 import { decodePng, diffImages } from '../../scripts/qa-ui/png.mjs'
 // @ts-expect-error plain .mjs helper
 import { blocks, renderReport, summarize } from '../../scripts/qa-ui/report.mjs'
 // @ts-expect-error plain .mjs helper
-import { scanControls, clickCountStage } from '../../scripts/qa-ui/run.mjs'
+import { scanControls, clickCountStage, splitCombos, mergeResults, reservePortRanges } from '../../scripts/qa-ui/run.mjs'
 
 function crc(buf: Buffer): number {
   let c = ~0
@@ -111,4 +116,54 @@ test('click count stage: pass at >= 25% fewer clicks, fail high below it, untest
   const bad = clickCountStage(dir)
   assert.equal(bad.status, 'fail')
   assert.equal(bad.severity, 'high')
+})
+
+
+test('shards partition size/scale groups once, retaining the theme sequence', () => {
+  const serial = splitCombos('pr', '', 1).flat()
+  assert.equal(serial.length, 4)
+  assert.deepEqual(splitCombos('pr', '', 4).flat().sort(), [...serial].sort())
+  assert.deepEqual(splitCombos('pr', '1920x1080@150', 4), [['1920x1080@150']])
+  assert.deepEqual(splitCombos('pr', '', 3).flat(), serial)
+  assert.equal(splitCombos('nightly', '', 4).flat().length, 6)
+  assert.equal(splitCombos('smoke', '', 4).length, 1)
+  for (const n of [0, -1, 1.5, NaN]) assert.throws(() => splitCombos('pr', '', n))
+  assert.throws(() => splitCombos('pr', 'bad', 4))
+})
+
+test('merge keeps all findings deterministically and rejects duplicate rows', () => {
+  const a = { stage: 'visual', id: 'a', status: 'fail', severity: 'high', detail: 'real difference' }
+  const b = { stage: 'a11y', id: 'b', status: 'untested', severity: 'high', detail: 'unreachable' }
+  assert.deepEqual(mergeResults([[a], [b]]), [a, b])
+  assert.deepEqual(mergeResults([[a], [b]]), mergeResults([[a, b]]))
+  assert.equal(summarize(mergeResults([[a], [b]])).blockers.length, 2)
+  assert.throws(() => mergeResults([[a], [a]]), /Duplicate shard result/)
+})
+
+
+test('debugging port reservations hold disjoint ranges and release them', async () => {
+  const { createServer } = await import('node:net')
+  const reservation = await reservePortRanges(4)
+  try {
+    assert.equal(new Set(reservation.ports).size, 4)
+    for (const a of reservation.ports) for (const b of reservation.ports) if (a !== b) assert.ok(Math.abs(a - b) >= 16)
+    const server = createServer()
+    await assert.rejects(new Promise<void>((resolve, reject) => {
+      server.once('error', reject)
+      server.listen(reservation.ports[0] + 1, '127.0.0.1', () => resolve())
+    }), /EADDRINUSE/)
+  } finally { await reservation.release() }
+})
+
+
+test('fresh synthetic settings refuse existing plain and encrypted profiles before launching', async () => {
+  for (const name of ['settings.json', 'settings.enc']) {
+    const data = mkdtempSync(path.join(tmpdir(), 'mm-qa-seed-test-'))
+    const original = 'existing profile must survive'
+    try {
+      writeFileSync(path.join(data, name), original)
+      await assert.rejects(startFresh({ data, initialSettings: { libraryDir: 'unused' } }), name.endsWith('.enc') ? /Refusing to seed encrypted settings/ : /EEXIST/)
+      assert.equal(readFileSync(path.join(data, name), 'utf8'), original)
+    } finally { rmSync(data, { recursive: true, force: true }) }
+  }
 })

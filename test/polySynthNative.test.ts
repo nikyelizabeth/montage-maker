@@ -5,7 +5,21 @@ import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 const binary = path.join(process.cwd(), 'native/audio-service/build/Release', process.platform === 'win32' ? 'mm-synth-test.exe' : 'mm-synth-test')
+const nativeSrc = path.join(process.cwd(), 'native/audio-service/src')
+// Newest modification time of any file under dir (0 when dir is missing).
+function newestMtime(dir: string): number {
+  if (!fs.existsSync(dir)) return 0
+  let newest = 0
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, e.name)
+    const m = e.isDirectory() ? newestMtime(p) : fs.statSync(p).mtimeMs
+    if (m > newest) newest = m
+  }
+  return newest
+}
 test('unexposed JUCE synth DSP: exact timing, adapter parity, refusal, isolation and no callback memory operations', { skip: fs.existsSync(binary) ? false : 'native synth test not built (npm run build:native)', timeout: 55000 }, () => {
+  // A binary older than the native sources tests yesterday's code; fail with a clear cause instead of a confusing assertion.
+  assert.ok(newestMtime(nativeSrc) <= fs.statSync(binary).mtimeMs, 'native test binary is stale: run npm run build:native')
   const r = spawnSync(binary, [], {encoding:'utf8',timeout:50000}), out = `${r.stdout??''}${r.stderr??''}`
   assert.equal(r.status,0,out)
   for(const expected of ['reusable one-shot synth source','test-only source host','live sampler host','dormant graph source ownership','exact offsets','block/live-like adapter parity','frequency ADSR filter LFO','track/channel isolation','bounded voice refusal','serialized cancellation before callback','finite headroom','RT allocations=0 deallocations=0','ALL PASSED']) assert.ok(out.includes(expected),`${expected}\n${out}`)

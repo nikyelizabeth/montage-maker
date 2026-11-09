@@ -1,0 +1,60 @@
+name: CI
+# PQ-5 free three-platform build and test. Windows and Linux always run; macOS runs only when the
+# repo variable MM_CI_MACOS is set to 'true' (owner decision: macOS minutes are paid-capable on a
+# private repo and the free allowance cannot be proven here). See docs/CI.md.
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  windows:
+    name: Windows (typecheck, build, unit, native, tests)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build
+      - run: npm test
+      - run: npm run build:native
+      - run: npm run test:native
+
+  linux:
+    name: Linux (typecheck, build, unit, launch smoke)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: sudo apt-get update && sudo apt-get install -y xvfb libnss3 libgtk-3-0 libasound2t64 libgbm1 libxss1 libnotify4
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build
+      - run: npm test
+      - run: xvfb-run -a node scripts/ci/launch-smoke.mjs
+
+  macos:
+    name: macOS (typecheck, build, unit) - gated by MM_CI_MACOS
+    if: vars.MM_CI_MACOS == 'true'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build
+      - run: npm test

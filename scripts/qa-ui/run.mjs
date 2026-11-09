@@ -7,8 +7,10 @@
 //   npm run qa:ui -- --update-controls   rewrite scripts/qa-ui/control-allowlist.json (only when lowering counts or a justified exception)
 // Output: planning/reports/qa-ui-<version>.md. Exit 1 when any critical/high check fails or is untested.
 import { spawn, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
+import { cpus, tmpdir } from 'node:os'
+import { createServer } from 'node:net'
 import { fileURLToPath } from 'node:url'
 import { scanRenderer, findExcess } from '../design-check.mjs'
 import { renderReport, summarize } from './report.mjs'
@@ -65,9 +67,9 @@ const HARNESS_MINUTES = { smoke: 15, pr: 90, nightly: 240 }
  * killed and the stage fails with a message. A heartbeat line every 60 s shows elapsed time and the screenshots written so far, so a slow run is
  * distinguishable from a stalled one.
  */
-export function runHarness(args, { timeoutMs, heartbeatMs = 60000, shotsDir = 'planning/app/shots/qa-ui', node = process.execPath } = {}) {
+export function runHarness(args, { timeoutMs, heartbeatMs = 60000, shotsDir = 'planning/app/shots/qa-ui', node = process.execPath, env = process.env } = {}) {
   return new Promise((resolve) => {
-    const child = spawn(node, args, { stdio: ['ignore', 'inherit', 'pipe'], windowsHide: true })
+    const child = spawn(node, args, { env, stdio: ['ignore', 'inherit', 'pipe'], windowsHide: true })
     const started = Date.now()
     let stderr = ''
     let timedOut = false
@@ -93,20 +95,84 @@ export function runHarness(args, { timeoutMs, heartbeatMs = 60000, shotsDir = 'p
   })
 }
 
+/** Reserve whole ranges together so existing apps and other workers cannot share debugging ports. */
+export async function reservePortRanges(count, span = 16) {
+  const held = []
+  const listen = (port) => new Promise((resolve, reject) => {
+    const server = createServer()
+    server.once('error', reject)
+    server.listen(port, '127.0.0.1', () => resolve(server))
+  })
+  const close = (servers) => Promise.all(servers.map((s) => new Promise((r) => s.close(r))))
+  try {
+    const ports = []
+    for (let i = 0; i < count; i++) {
+      let found = false
+      for (let attempt = 0; attempt < 100 && !found; attempt++) {
+        const group = []
+        try {
+          const first = await listen(0)
+          group.push(first)
+          const base = first.address().port
+          if (base + span > 65535) throw new Error('range overflow')
+          for (let offset = 1; offset < span; offset++) group.push(await listen(base + offset))
+          held.push(...group)
+          ports.push(base)
+          found = true
+        } catch { await close(group) }
+      }
+      if (!found) throw new Error('No free QA debugging port range')
+    }
+    return { ports, release: () => close(held) }
+  } catch (error) { await close(held); throw error }
+}
+
+/** Keep themes together: later themes intentionally inherit the previous surface navigation. */
+export function splitCombos(matrix = 'pr', only = '', count = Math.min(4, Math.max(1, Math.floor(cpus().length / 2)))) {
+  if (!Number.isInteger(count) || count < 1) throw new Error('--shards must be a positive integer')
+  const sizes = matrix === 'nightly' ? ['1366x768', '1920x1080', '3440x1440'] : matrix === 'smoke' ? ['1366x768'] : ['1366x768', '1920x1080']
+  const combos = sizes.flatMap((s) => (matrix === 'smoke' ? [100] : [100, 150]).map((scale) => `${s}@${scale}`)).filter((c) => !only || c === only)
+  if (!combos.length) throw new Error(`Unknown --only=${only}`)
+  const groups = Array.from({ length: Math.min(count, combos.length) }, () => [])
+  combos.forEach((c, i) => groups[Math.floor(i * groups.length / combos.length)].push(c))
+  return groups
+}
+
+/** Shards own disjoint matrix rows; common driver rows are emitted by shard zero only. */
+export function mergeResults(shards) {
+  const seen = new Set()
+  const rows = shards.flat()
+  for (const r of rows) {
+    const key = JSON.stringify([r.stage, r.id])
+    if (seen.has(key)) throw new Error(`Duplicate shard result: ${r.stage}: ${r.id}`)
+    seen.add(key)
+  }
+  return rows
+}
+
 async function harnessStage(argv) {
   const matrix = (argv.find((a) => a.startsWith('--matrix=')) ?? '--matrix=pr').slice(9)
   if (argv.includes('--static')) return [{ stage: 'harness', id: 'visual + axe + taskbar + clipping + pop-out + undo (harness not run: --static)', status: 'untested', severity: 'high', detail: 'run `npm run qa:ui` without --static' }]
   if (!existsSync('out/main/index.js')) return [{ stage: 'harness', id: 'built app', status: 'fail', severity: 'high', detail: 'out/ missing: run `npm run build` first' }]
-  rmSync(HARNESS_RESULTS, { force: true })
   const args = [HARNESS, `--matrix=${matrix}`]
   if (argv.includes('--update-baselines')) args.push('--update-baselines')
   const only = argv.find((a) => a.startsWith('--only='))
   if (only) args.push(only)
   const minutes = Number((argv.find((a) => a.startsWith('--harness-timeout=')) ?? '').slice(18)) || HARNESS_MINUTES[matrix] || 90
-  const r = await runHarness(args, { timeoutMs: minutes * 60000 })
-  if (r.timedOut) return [{ stage: 'harness', id: 'harness run', status: 'fail', severity: 'high', detail: `harness did not finish within ${minutes} min (stalled or too slow; ${r.shots} screenshots written in ${r.seconds} s); processes killed. Raise with --harness-timeout=<minutes> only if the run was progressing.` }]
-  if (!existsSync(HARNESS_RESULTS)) return [{ stage: 'harness', id: 'harness run', status: 'fail', severity: 'high', detail: `no results written (exit ${r.status}): ${r.stderr.slice(-300)}` }]
-  return JSON.parse(readFileSync(HARNESS_RESULTS, 'utf8'))
+  const shardArg = argv.find((a) => a.startsWith('--shards='))
+  const groups = splitCombos(matrix, only?.slice(7) ?? '', shardArg ? Number(shardArg.slice(9)) : undefined)
+  // Take one hardware lock around all children, rather than serializing them on separate locks.
+  // The coordinator is this harness file's --coordinator mode, reached through hw.ps1.
+  const resultDir = mkdtempSync(path.join(tmpdir(), 'mm-qa-results-'))
+  const merged = path.join(resultDir, 'results.json')
+  const r = await runHarness(['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'planning/hw.ps1', 'check', HARNESS,
+    '--coordinator', `--results-dir=${resultDir}`, `--repo=${process.cwd()}`, `--groups=${groups.map((g) => g.join(',')).join('/')}`, ...args.slice(1)],
+    { timeoutMs: minutes * 60000, node: 'powershell.exe', env: { ...process.env, MM_LANE: process.env.MM_LANE ?? (path.basename(process.cwd()) === 'montage-maker-laneb' ? 'B' : 'A') } })
+  if (r.status !== 0 || r.timedOut || !existsSync(merged)) return [{ stage: 'harness', id: 'harness run', status: 'fail', severity: 'high', detail: `no completed results (exit ${r.status}, timeout ${r.timedOut}): ${r.stderr.slice(-300)}` }]
+  console.log(`qa:ui: merged results ${merged}`)
+  const results = JSON.parse(readFileSync(merged, 'utf8'))
+  writeFileSync(HARNESS_RESULTS, JSON.stringify(results, null, 2))
+  return results
 }
 
 /** Click-count stage: reads the stored results of planning/app/checks/ux-click-count.mjs (new build vs the 1.6.6 baseline) and fails high below `min` reduction. */
