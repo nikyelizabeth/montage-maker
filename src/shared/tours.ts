@@ -35,9 +35,9 @@ export const TOURS: Tour[] = [
     mode: 'quick',
     steps: [
       {
-        target: '.studio-bar-title',
+        target: '.studio-pill',
         title: 'Pages',
-        body: 'The page name in the bar opens the page list. Montage builds videos. Library keeps media for reuse, Convert and Split / Trim work on single files, and Jobs shows everything running in the background. Switching pages never stops a job.'
+        body: 'The pill at the left of the bar names the studio or page you are on and opens the list of studios and pages. Video Studio builds montages. Library keeps media for reuse, Convert and Split / Trim work on single files, and Jobs shows everything running in the background. Switching pages never stops a job.'
       },
       {
         target: '.mode-switch',

@@ -1,39 +1,43 @@
-﻿## STATE (updated 2026-11-08T23:30 by claude-opus)
-Last commit: (report commit, see CODEX-LOG) UIREVIEW browser boxes review3 PASS
-Done: CP1, CP2, CP4 (PASS, no fix task needed)
-Next action: manager writes the SIGNOFF line for the Browser screen.
-Failing: none (review only, no tests run)
-Files in progress (uncommitted): none of mine
+﻿## STATE (updated 2026-11-08T23:45 by claude-opus)
+Last commit: (this commit) CP1 one left page pill
+Done: CP1 (shared page list, pill on every studio bar, centred menu removed, tour + help + DESIGN-DECISIONS, unit test, in-app shots 92/92)
+Next action: CP2 refresh only the affected qa:ui baselines (studio-bar rows) with --update-baselines, restore the rest, then report + UIREVIEW queue file.
+Failing: none (typecheck clean; npm test 2991 tests, 2990 pass, 0 fail, 1 skipped)
+Files in progress (uncommitted): none of mine (pre-existing dirty paths from other sessions left untouched)
 
 # Task
 
-Status: done
+Status: ready
 Model: opus
 Agents: claude-opus
-Id: UIREVIEW-FIX-browser-boxes-review3
+Id: UX-one-page-selector-left
 Release: 1.6.9
 Lane: A
-Size: small
-Depends: FIX-browser-boxes-review3
-Owns: planning/reports/UIREVIEW-FIX-browser-boxes-review3.md, planning/reports/fidelity (review images only), planning/queue (one fix task file only)
-Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline
+Size: medium
+Depends: Browser review loop (3451yi1b1b) finished
+Owns: src/renderer/src/components/Header.tsx (page/studio selector only), src/renderer/src/components/HomeTopBar.tsx (only if needed for shared page list), shared page list module if extracted, tests, planning/app/checks shot script, planning/design/DESIGN-DECISIONS.md
+Must-not-touch: Browser panels/security, native/, project format, menu row contents
 
 # Goal
-UI reviewer (owner 2026-11-08 17:30 PT). You did NOT build this screen; review it strictly and independently. Screen: Browser page (toolbar with box buttons, bookmarks bar, Media / Bookmarks / History / Settings side boxes, locked state) after FIX-browser-boxes-review3 (3451yi1b1a).
-Targets: planning/designs/concept/BrowserV3.png (build target) plus owner Browser rules in CURRENT-RULES (Home/Media/Lock buttons, bookmarks bar, separate boxes, settings in Security, unlock card when locked, PIN pad kept). Previous review: planning/reports/UIREVIEW-FIX-FIX-browser-bar-panels-lock-previews-review.md (2 medium M1/M2, 8 low L1-L8). Builder report: planning/reports/FIX-browser-boxes-review3.md; decisions in planning/design/DESIGN-DECISIONS.md (entry "open-box state on the toolbar, one homepage button style, small lows").
-Evidence: planning/reports/fidelity/browser.png and planning/app/shots/fix-browser-{media,media-selected,bookmarks,history,settings,locked,unlocked}-*.png at 1440x900 (no suffix) and 1366x768 (-1366 suffix), Media/Settings/locked also light and hc. If a needed shot is missing, take it with `node planning/app/checks/fix-browser-boxes-shot.mjs [1366x768]` after `npm run build`. Ignore the stale `fix-browser-*-1440x900.png` files (old uncommitted run).
+Owner 2026-11-08 23:09: "for the page selected you made a new one that's in the middle but that doesn't really make sense because there already was one just to the left of it on some pages."
+Seen (manager, planning/app/shots/fix-browser-unlocked-mirage-1366.png): on Browser/Library-type pages the studio bar shows a NEW centred "Browser â–¾" page menu, while the left side already carries the page/studio switch (studio pages: "â— Music studio â–¾" pill + Video/Music/Music Video tabs; Home: the Home/Library/Player/Browser/Split/Convert/Jobs tabs). Two selectors for the same job = duplicate control (UX philosophy, duplication rule).
 
-UX check (owner philosophy 2026-11-08, planning/roadmap/ADDENDUM-UX-DESIGN-PHILOSOPHY-2026-11-08.md): beyond matching the board, also judge and report in a second table: duplicate controls; look-alike buttons with different behaviour; priority tiers; unclear labels/icons/tooltips; registry/shortcut/Ctrl K access; next step obvious; clutter vs wasted space; 1366x768 usability; keyboard/focus. Builder deviations from the board are OK only if Flexible-tier and recorded with a reason; a deviation touching the Protected tier is high severity.
+Fix: ONE page selector, always in the same place on the LEFT of the studio bar:
+- Studio pages: keep the existing left pill ("â— Music studio â–¾" etc.); its menu lists the studios AND every page (Home, Library, Player, Browser, Split, Convert, Jobs) from ONE shared page list (same list HomeTopBar TABS uses; one source, one command per destination via the command registry).
+- Non-studio pages (Library, Browser, Split, Convert, Jobs, Player): the same left pill shows the current page ("â— Browser â–¾") with the same menu. Keep the Video/Music/Music Video tabs next to it only if they are there today on that page (they are a studio shortcut, allowed by the board).
+- Remove the centred page menu entirely. The centre shows only the project/page title + save status.
+- Home keeps its own tab row (Home board); no extra pill there.
+- Keyboard: pill reachable by Tab, menu items by arrows; Ctrl K still lists every destination.
 
-## Checkpoints
-1. Read EVERY target board PNG and EVERY app shot yourself (Read the images; do not rely on the builder's report). Also check the standing owner rules in planning/CURRENT-RULES.md that apply (menu row File Edit View Media AI Tools Window Help; "Music Video" naming; AI button; honest UI; tokens/typography; help text behind "?"/"i").
-2. Write planning/reports/UIREVIEW-FIX-browser-boxes-review3.md: verdict PASS or FAIL, then a table: element | board | app | difference | severity (high / medium / low), and the UX table. Confirm each item of the previous review (M1, M2, L1-L8) is fixed or justified. List MISSING items with their stated reason separately.
-3. If any high or medium difference: write ONE fix task `planning/queue/3451yi1b1b1a-FIX-browser-boxes-review4.md` (Status: ready, Model: opus, Agents: claude-opus, Lane: A, Owns copied from 3451yi1b1a, Depends: UIREVIEW-FIX-browser-boxes-review3) listing every difference with the board region to match, the done-when (re-shoot + Read both images + compare), and a line that a new review `3451yi1b1b1b-UIREVIEW-...` must follow it (copy this file's structure). Then set Status: done.
-4. If PASS: set Status: done. The manager writes the SIGNOFF line.
-Never change product code in this task. Commit the report (git add -f) with explicit pathspecs (unrelated files may be staged in the index).
+## Platform fit
+- Reuses: existing studio pill Menu, HomeTopBar TABS list, command registry
+- Registers: none new (destinations must already be registry commands; add only missing ones)
+- Specialised: none
+- Tests: unit test that every page appears exactly once in the shared list and the pill menu; shots (Read them yourself) of Browser, Library, Music, Video, Home at 1366x768 and 1440x900, mirage + light; refresh only the affected baselines with the reason
+- New shared pattern?: no (removes a duplicate)
+- Workflow: switching between pages/studios from anywhere
+- Priority tier: Primary (always visible, one place)
+- Map: page destinations rows
+- Deviations from the board: owner decision; log in planning/design/DESIGN-DECISIONS.md (what, why, evidence)
 
-## Manager decisions already made
-- All earlier decisions stay: board MISSING items (Downloads list, Captures, Send to project, tracker/zoom strip, "Save to Library") stay MISSING; "Clear history" keeps its 4 ranges in one menu; "Show bookmarks bar" lives in Settings, the â‹¯ menu, Tools > Browser and Ctrl+Shift+B; Lock Browser is icon-only below 1400 px.
-- Homepage presets live in one "Useâ€¦" menu next to "Save" (Flexible tier, none removed).
-- The pressed look is opt-in per toolbar (`pressedLook`) so other studios' toolbars are unchanged in this release; adopting it elsewhere is a separate task.
-- The status-bar "Video Studio" label on the Browser page (U-c) is app chrome, outside this screen's tasks.
+Done-when: typecheck, npm test, build pass; shots read; no page shows two page selectors; report in planning/reports/. A UI review follows (queue `3451yi1x1-UIREVIEW-...` from planning/templates/UIREVIEW-TEMPLATE.md).

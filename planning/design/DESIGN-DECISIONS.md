@@ -11,6 +11,14 @@ Format:
 - Tier: Flexible
 - Evidence: <shot paths read, interaction test, click count before/after>
 
+## 2026-11-08 All studio bars — ONE page selector, the left pill
+- Task: UX-one-page-selector-left · Commit: see planning/reports/UX-one-page-selector-left.md
+- Board said: studio boards (MainV3, VideoEditorV3) show a "● <Studio> ▾" pill at the left; BrowserV3/Library boards show a page title. The app had added a second, centred "<Page> ▾" page menu on Library/Browser/Split/Convert/Jobs and Video Quick (owner 2026-11-08 23:09: duplicate selector).
+- We did: the centred page menu is removed; the centre shows only the project name + save status. Every studio bar except Home starts with one pill (`pagePill` in Header.tsx): "● Video studio ▾" / "● Music studio ▾" / "● Music Video studio ▾" on studios, "● Library ▾", "● Browser ▾", "● Player ▾" etc. on pages. Its menu: the three studios, a separator, then the seven pages of the shared list `src/shared/pageDestinations.ts` (Home, Library, Player, Browser, Split, Convert, Jobs), which Home's tab row now also reads; each item runs its registry command (studio.*, file.home, workspace.*, player.open), so Ctrl K lists the same destinations. The Video | Music | Music Video tabs stay beside the pill where they were, except Video Quick below 1440 px wide, where they give way (measured: the AI button was clipped by ~20 px at 1366x768); the pill lists the studios there. Music Video Studio keeps no tabs (as before). Home keeps its own tab row, no pill. The pill's aria-label starts "Page: <name>" (screen readers, and the qa:ui harness finds it by that name).
+- Why better: one control for one job, always in one place (NN/g #4 consistency; UX philosophy duplication rule); the current page or studio is named at the left (NN/g #1).
+- Tier: Flexible (owner decision 2026-11-08 23:09)
+- Evidence: test/pageDestinations.test.ts; planning/app/checks/ux-one-page-selector-shots.mjs 92/92 at 1366x768 + 1440x900, mirage + light; shots planning/app/shots/ops-*.png (read).
+
 ## 2026-11-08 Browser — open-box state on the toolbar, one homepage button style, small lows
 - Task: 3451yi1b1a FIX-browser-boxes-review3 · Commit: see report
 - Board said: BrowserV3 right panel marks the active panel tab; card buttons share one bordered style.

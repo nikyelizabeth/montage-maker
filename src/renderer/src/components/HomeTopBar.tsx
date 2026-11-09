@@ -5,9 +5,11 @@ import { Button } from '../ui/Button'
 import { runCommand } from '../store/commands'
 import { setHomeCustomizing, useHomeCustomizing } from '../store/homeCustomize'
 import type { View } from './viewTypes'
+import { PAGE_DESTINATIONS } from '../../../shared/pageDestinations'
 
 interface Props {
   menus: BarMenu[]
+  /** Kept for callers; the tabs go through the command registry (PAGE_DESTINATIONS). */
   onView: (v: View) => void
   userName?: string | null
   dev: boolean
@@ -18,22 +20,14 @@ interface Props {
   onLock: () => void
 }
 
-/** Tabs of the Home top bar: only destinations that exist (Documents arrives with its studio and is not shown before). */
-const TABS: { id: string; label: string; title: string; view?: View; command?: string }[] = [
-  { id: 'home', label: 'Home', title: 'New and recent projects' },
-  { id: 'library', label: 'Library', title: 'Media kept for reuse in any project', view: 'library' },
-  { id: 'player', label: 'Player', title: 'Play videos, sounds and pictures, no project needed', command: 'player.open' },
-  { id: 'browser', label: 'Browser', title: 'Browse the web in an isolated window', view: 'browser' },
-  { id: 'split', label: 'Split', title: 'Cut a video into parts', view: 'split' },
-  { id: 'convert', label: 'Convert', title: 'Convert files to another format', view: 'convert' },
-  { id: 'jobs', label: 'Jobs', title: 'Exports and other background work', view: 'jobs' }
-]
+/** Tabs of the Home top bar: the shared page list (the studio-bar pill lists the same pages); only destinations that exist. */
+const TABS = PAGE_DESTINATIONS
 
 /**
  * Home's shell (HomeV2 / HomeMenuV1): a slim 28 px menu row (every menu and item stays), then the top bar with the brand lockup,
  * tabs, a centred search field (opens Ctrl K), Customize, Lock and the profile avatar. Only used while the Home view shows.
  */
-export function HomeTopBar({ menus, onView, userName, dev, assistantShown, assistantOpen, onAssistant, lockTitle, onLock }: Props): React.JSX.Element {
+export function HomeTopBar({ menus, userName, dev, assistantShown, assistantOpen, onAssistant, lockTitle, onLock }: Props): React.JSX.Element {
   const customizing = useHomeCustomizing()
   const initial = (userName?.trim()[0] ?? '·').toUpperCase()
   return (
@@ -60,8 +54,7 @@ export function HomeTopBar({ menus, onView, userName, dev, assistantShown, assis
               aria-current={t.id === 'home' ? 'page' : undefined}
               title={t.title}
               onClick={() => {
-                if (t.view) onView(t.view)
-                else if (t.command) void runCommand(t.command)
+                if (t.id !== 'home') void runCommand(t.command)
               }}
             >
               {t.label}

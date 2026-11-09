@@ -6,7 +6,8 @@ import { headerLayout, toolButtonWidth, TOOL_ICON_WIDTH, type RightItem } from '
 import { commandById, commandState, type CommandContext } from '../../../shared/commands'
 import { visibleTools, type ToolDef, type ToolbarPrefs } from '../../../shared/toolbarModel'
 import { getBinding, hasBinding, runCommand } from '../store/commands'
-import { navFor, type NavFlags } from '../../../shared/navModel'
+import type { NavFlags } from '../../../shared/navModel'
+import { currentPage, PAGE_DESTINATIONS, type PageId } from '../../../shared/pageDestinations'
 import { availableModes, MODE_LABEL, STUDIO_ACCENT, type WorkspaceMode } from '../../../shared/workspaceMode'
 import { Menu, type MenuItem } from './Menu'
 import { MenuBar, type BarMenu } from './MenuBar'
@@ -28,18 +29,6 @@ const STUDIO_TITLE: Record<WorkspaceMode, string> = {
   video: 'Video Studio: build montages (Ctrl+Alt+1)',
   music: 'Music Studio (Ctrl+Alt+2)',
   combined: 'Music Video Studio: video and music together (Ctrl+Alt+3)'
-}
-/** The destinations of the nav registry that are real views of this app. */
-const VIEW_IDS: readonly string[] = ['montage', 'library', 'convert', 'split', 'jobs', 'browser']
-
-const VIEW_LABELS: Record<View, { label: string; title: string }> = {
-  home: { label: 'Home', title: 'New and recent projects, and the tools that need no project' },
-  montage: { label: 'Montage', title: 'Build a montage' },
-  library: { label: 'Library', title: 'Media kept for reuse in any project: folders, collections, favourites and finished exports' },
-  convert: { label: 'Convert', title: 'Convert files to MP4 and other formats' },
-  split: { label: 'Split / Trim', title: 'Cut a video or sound file into parts, or save From/To extracts' },
-  jobs: { label: 'Jobs', title: 'Queued, running and finished jobs' },
-  browser: { label: 'Browser', title: 'Browse the web in an isolated window that cannot reach your projects or media' }
 }
 export type SaveStatus = 'saved' | 'unsaved' | 'saving'
 
@@ -329,24 +318,30 @@ export function Header(p: Props): React.JSX.Element {
     const t = tools.find((x) => x.def.id === id)
     if (t) more.push({ label: t.def.label, disabled: !t.enabled, checked: t.checked || undefined, title: t.title, onSelect: () => void runCommand(id) })
   }
-  // Navigation follows the workspace: the destinations that are always there plus this studio's (SH-2).
-  // The view being shown always stays in the bar (the notice of a studio that has no content yet is shown in it).
-  const nav = navFor({ studio: p.studio, flags: p.flags, pinned: [p.view] })
-  const navViews = nav.tabs.filter((id): id is View => VIEW_IDS.includes(id))
-  const otherViews = nav.overflow.filter((id): id is View => VIEW_IDS.includes(id))
-  const viewItems = (ids: View[]): MenuItem[] =>
-    ids.map((v) => ({ label: VIEW_LABELS[v].label, checked: p.view === v, radio: true, title: VIEW_LABELS[v].title, onSelect: () => p.onView(v) }))
   // With the `musicStudio` flag off only Video Studio is offered (docs/spec/2026-11-04-workspace-lifecycle.md).
   const modes = availableModes(p.flags)
-  const studioSwitch = (forceTabs = false): React.JSX.Element =>
-    !forceTabs || p.studio === 'combined' ? (
+  // The ONE page selector (owner 2026-11-08 23:09): a pill at the left of every studio bar naming the studio or page shown.
+  // Its menu lists the studios and every page of the shared list (the same list as Home's tabs), each a registry command.
+  const pagePill = (page: PageId | null): React.JSX.Element => {
+    const name = page ? (PAGE_DESTINATIONS.find((d) => d.id === page)?.label ?? 'Page') : `${STUDIO_SHORT[p.studio]} studio`
+    return (
       <Menu
-        label={p.studio === 'combined' ? <>● Music Video studio ▾</> : <>{STUDIO_SHORT[p.studio]} ▾</>}
-        ariaLabel={`${p.studio === 'combined' ? 'Music Video studio' : STUDIO_SHORT[p.studio]} (switch Studio)`}
-        title="Switch between Video, Music and Music Video Studio"
-        items={modes.map((m) => ({ label: MODE_LABEL[m], checked: p.studio === m, radio: true, title: STUDIO_TITLE[m], onSelect: () => void runCommand(`studio.${m}`) }))}
+        label={<>● {name} ▾</>}
+        ariaLabel={`Page: ${name} (switch studio or page)`}
+        title="Switch studio or page"
+        className="studio-pill"
+        items={pagePillItems(page)}
       />
-    ) : (
+    )
+  }
+  const pagePillItems = (page: PageId | null): MenuItem[] => [
+    ...modes.map((m) => ({ label: MODE_LABEL[m], checked: !page && p.studio === m, radio: true, title: STUDIO_TITLE[m], onSelect: () => void runCommand(`studio.${m}`) }) as MenuItem),
+    { separator: true, label: '' } as MenuItem,
+    ...PAGE_DESTINATIONS.map((d) => ({ label: d.label, checked: page === d.id, radio: true, title: d.title, onSelect: () => void runCommand(d.command) }) as MenuItem)
+  ]
+  // The Video | Music | Music Video tabs: a studio shortcut beside the pill where the bar had them (not in Music Video Studio, not on narrow windows).
+  const studioTabs = (show: boolean): React.JSX.Element | null =>
+    !show || p.studio === 'combined' ? null : (
       <div
         className="mode-switch studio-switch"
         role="radiogroup"
@@ -448,7 +443,8 @@ export function Header(p: Props): React.JSX.Element {
       <span className="studio-bar-mark" aria-hidden>
         <BrandMark size={22} />
       </span>
-      {studioSwitch(width >= 700)}
+      {pagePill(null)}
+      {studioTabs(width >= 700)}
       {p.studio !== 'combined' && <div className="header-spacer" />}
       {nameBlock}
       {p.studio === 'combined' && <div className="studio-bar-transport" data-testid="studio-transport-slot" />}
@@ -519,17 +515,8 @@ export function Header(p: Props): React.JSX.Element {
       <span className="studio-bar-mark" aria-hidden>
         <BrandMark size={22} />
       </span>
-      <Menu
-        label={<>● Music studio ▾</>}
-        ariaLabel="Music studio (switch Studio, open Library)"
-        title="Switch between Video, Music and Music Video Studio"
-        className="studio-pill"
-        items={[
-          ...modes.map((m) => ({ label: MODE_LABEL[m], checked: p.studio === m, radio: true, title: STUDIO_TITLE[m], onSelect: () => void runCommand(`studio.${m}`) }) as MenuItem),
-          { label: 'Library', onSelect: () => p.onView('library') } as MenuItem
-        ]}
-      />
-      {studioSwitch(true)}
+      {pagePill(null)}
+      {studioTabs(true)}
       <div className="header-spacer" />
       {nameBlock}
       <div className="header-spacer" />
@@ -569,12 +556,7 @@ export function Header(p: Props): React.JSX.Element {
       <span className="studio-bar-mark" aria-hidden>
         <BrandMark size={22} />
       </span>
-      <Menu
-        label={<>● Player studio ▾</>}
-        ariaLabel="Player studio (switch Studio)"
-        title="Switch between Video, Music and Music Video Studio"
-        items={modes.map((m) => ({ label: MODE_LABEL[m], checked: p.studio === m, radio: true, title: STUDIO_TITLE[m], onSelect: () => void runCommand(`studio.${m}`) }))}
-      />
+      {pagePill('player')}
       <div className="header-spacer" />
       <div className="save-status saved player-bar-title" title={playing.path.startsWith('mmlib:') ? undefined : playing.path}>
         <span className="project-name">{displayTitle(playing.title, playing.kind)}</span>
@@ -654,21 +636,11 @@ export function Header(p: Props): React.JSX.Element {
         <span className="studio-bar-mark" aria-hidden>
           <BrandMark size={22} />
         </span>
-        {studioSwitch(width >= 700)}
+        {pagePill(currentPage(p.view, false))}
+        {/* Video Quick carries tools, Quick/Advanced, estimate, Export and AI: below 1440 px the tabs give way (the pill lists the studios). */}
+        {studioTabs(width >= (montage ? 1440 : 700))}
         <div className="header-spacer" />
-        {/* The page title, centred; it is also the page picker (Library, Convert, Split / Trim, Jobs, Browser, Montage). */}
-        <Menu
-          label={<>{VIEW_LABELS[p.view].label}{active > 0 && ` (${active})`} ▾</>}
-          ariaLabel={`Page: ${VIEW_LABELS[p.view].label}${active > 0 ? ` (${active})` : ''} ▾`}
-          title="Switch page"
-          className="studio-bar-title"
-          items={[
-            { label: 'Home', checked: false, radio: true, title: VIEW_LABELS.home.title, onSelect: () => p.onView('home') } as MenuItem,
-            ...viewItems(navViews),
-            { label: 'Player', checked: false, radio: true, title: 'Play videos, sounds and pictures, no project needed', onSelect: () => void runCommand('player.open') } as MenuItem,
-            ...(otherViews.length ? [{ separator: true, label: '' } as MenuItem, ...viewItems(otherViews)] : [])
-          ]}
-        />
+        {/* The centre shows only the project name and save status: the page is picked with the pill at the left (one selector). */}
         {/* The project name lives in the studio bar only (not in the menu row above), so no page shows it twice. */}
         {nameBlock}
         <div className="header-spacer" />

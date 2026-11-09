@@ -10,12 +10,9 @@ test('a studio tab leaves the open page for the editor (switchStudio sets the mo
   assert.match(body, /setView\('montage'\)/)
 })
 
-test('page picker lists Home and Player besides the views; Home tabs list every page', () => {
-  const header = src('src/renderer/src/components/Header.tsx')
-  assert.match(header, /label: 'Home'[^\n]*onView\('home'\)/)
-  assert.match(header, /label: 'Player'[^\n]*player\.open/)
-  const home = src('src/renderer/src/components/HomeTopBar.tsx')
-  for (const id of ['library', 'player', 'browser', 'split', 'convert', 'jobs']) assert.match(home, new RegExp(`id: '${id}'`))
+test('page pill and Home tabs both read the one shared page list', () => {
+  assert.match(src('src/renderer/src/components/Header.tsx'), /PAGE_DESTINATIONS\.map/)
+  assert.match(src('src/renderer/src/components/HomeTopBar.tsx'), /const TABS = PAGE_DESTINATIONS/)
 })
 
 test('library calls wait for the settings (the remembered folder) before resolving the folder', () => {
