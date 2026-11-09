@@ -6,7 +6,8 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
-import { AudioRenderJobs, plainSink, type MediaPrep } from '../../src/main/audioRender'
+import { AudioRenderJobs, encryptedSink, plainSink, type MediaPrep, type RenderJobParams } from '../../src/main/audioRender'
+import { decryptChunked } from '../../src/main/chunked'
 import { AudioService, devServiceBinaryPath, nativeServiceOptions } from '../../src/main/audioService'
 import { sectionToGraph, mediaKey } from '../../src/shared/audioPlayback'
 import { planStems, stemSection } from '../../src/shared/audioRender'
@@ -61,6 +62,66 @@ function pcm24(file: string): Int32Array {
 
 const track = (id: string, name: string, media: string, extra: Record<string, unknown> = {}): never =>
   ({ id, type: 'audio', name, gainDb: -3, pan: id === 'a' ? -0.4 : 0.5, mute: false, solo: false, clips: [{ id: `c-${id}`, media: { kind: 'music', id: media }, sourceStart: 0, length: N, start: 0, anchor: 'time', gainDb: 0, fadeIn: 0, fadeOut: 0 }], ...extra }) as never
+
+// DAW-D17d checkpoint 2: a protected stems batch (as audio:render:start builds it) leaves only `.mmenc` files, no plaintext file or temp
+// ever appears in the folder, and each decrypts (with the domain key only) to exactly the plain stem.
+test('protected stems: only encrypted files ever exist; each decrypts to the plain stem', { skip, timeout: 60000 }, async () => {
+  const svc = new AudioService({ ...opts!, args: [...(opts!.args ?? []), '--test-hooks'], startTimeoutMs: 15000, backoffBaseMs: 100, eventCoalesceMs: 5 })
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mm-stems-prot-'))
+  const plainDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mm-stems-plain-'))
+  try {
+    assert.equal(await svc.ensureStarted(), true)
+    await load(svc, 1, tone(440, 0.4))
+    await load(svc, 2, tone(660, 0.3))
+    const section: MusicSection = emptyMusicSection(SR)
+    section.tracks = [track('a', 'Low', 'm1'), track('b', 'High', 'm2')]
+    const handles: Record<string, number> = { [mediaKey({ kind: 'music', id: 'm1' })]: 1, [mediaKey({ kind: 'music', id: 'm2' })]: 2 }
+    const jobs = new AudioRenderJobs(svc)
+    const ok = async (): Promise<MediaPrep> => ({ ok: true, missing: [], failed: [] })
+    const key = Buffer.alloc(32, 7)
+    const domain = Buffer.alloc(16, 9)
+    const plan = planStems(section, 'Mix', 'wav')
+    const item = (target: string, trackIds: string[], sink: () => ReturnType<RenderJobParams['openSink']>): RenderJobParams => {
+      const g = sectionToGraph(stemSection(section, trackIds), (k) => handles[k])
+      assert.ok(g.ok)
+      return {
+        title: 'Stem', file: target, sampleRate: SR, startSample: 0, lengthSamples: N,
+        request: { range: { kind: 'selection', start: 0, end: N }, bitDepth: 24, dither: 'none' },
+        prepare: async () => { await req(svc, { type: 'setGraph', graph: g.value }); return ok() },
+        openSink: sink
+      }
+    }
+    const done = async (batch: RenderJobParams[]): Promise<void> => {
+      const r = jobs.addBatch(batch)
+      assert.ok(r.ok, r.ok ? '' : r.error)
+      await jobs.idle()
+      for (const id of (r as { ids: string[] }).ids) assert.equal(jobs.list().find((j) => j.id === id)!.status, 'done')
+    }
+    const plainFiles = plan.map((it) => path.join(plainDir, it.file))
+    await done(plan.map((it, i) => item(plainFiles[i]!, it.trackIds, () => plainSink(plainFiles[i]!))))
+    const targets = plan.map((it) => path.join(dir, `${it.file}.mmenc`))
+    const seen = new Set<string>()
+    const watch = setInterval(() => fs.readdirSync(dir).forEach((n) => seen.add(n)), 2)
+    await done(plan.map((it, i) => item(targets[i]!, it.trackIds, () => encryptedSink(targets[i]!, key, domain))))
+    clearInterval(watch)
+    fs.readdirSync(dir).forEach((n) => seen.add(n))
+    const names = fs.readdirSync(dir).sort()
+    assert.deepEqual(names, plan.map((it) => `${it.file}.mmenc`).sort(), 'only the encrypted stems remain')
+    for (const n of seen) assert.ok(n.endsWith('.mmenc') || n.endsWith('.mmenc.part'), `unexpected file seen while rendering: ${n}`)
+    for (let i = 0; i < plan.length; i++) {
+      const enc = fs.readFileSync(targets[i]!)
+      assert.equal(enc.toString('latin1', 0, 6), 'MMENC2')
+      assert.equal(enc.includes(Buffer.from('RIFF')), false, 'no plaintext header')
+      assert.deepEqual(decryptChunked(key, enc), fs.readFileSync(plainFiles[i]!), `stem ${i + 1} decrypts to the plain stem`)
+      assert.throws(() => decryptChunked(Buffer.alloc(32, 8), enc), 'a different key cannot decrypt')
+    }
+    console.log(`protected stems: ${names.length} files, all .mmenc; files seen while rendering: ${[...seen].sort().join(', ')}`)
+  } finally {
+    await svc.stop()
+    fs.rmSync(dir, { recursive: true, force: true })
+    fs.rmSync(plainDir, { recursive: true, force: true })
+  }
+})
 
 test('stems null test: stems sum to the mix within 1 LSB (two audio tracks, one aux send)', { skip, timeout: 60000 }, async () => {
   const svc = new AudioService({ ...opts!, args: [...(opts!.args ?? []), '--test-hooks'], startTimeoutMs: 15000, backoffBaseMs: 100, eventCoalesceMs: 5 })

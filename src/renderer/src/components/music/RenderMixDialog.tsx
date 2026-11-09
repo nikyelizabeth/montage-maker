@@ -22,7 +22,7 @@ const FORMATS = [
   { value: 'aiff24', label: 'AIFF, 24-bit' },
   { value: 'flac16', label: 'FLAC, 16-bit' },
   { value: 'flac24', label: 'FLAC, 24-bit' },
-  { value: 'mp3_24', label: 'MP3' }
+  { value: 'mp324', label: 'MP3' }
 ]
 
 export function RenderMixDialog({ onClose, onNotice }: { onClose: () => void; onNotice: (m: string) => void }): React.JSX.Element {

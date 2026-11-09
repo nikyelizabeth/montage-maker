@@ -1,13 +1,13 @@
 ﻿## STATE (updated 2026-11-09 by Claude)
-Last commit: (this commit) 1.6.9 DAW-D17d cp1 stems native null test
-Done: cp1 (test/native/audioStemsNative.test.ts: max |sum(stems)-mix| = 1 LSB at 24-bit; sectionToGraph already keeps aux/group buses audible when a source track is soloed, stemSection needs no change)
-Next action: cp2 protected plaintext scan of a stems render (encrypted sink per stem, only .mmenc files), then cp3 harness (MM_TEST_STEMS_DIR) with shots and help page.
+Last commit: 286581c7 (cp1); cp2+cp3 in the final DAW-D17d commit
+Done: cp1, cp2, cp3 (null test 1 LSB, protected stems .mmenc only, harness daw-d17d-stems 12/12, shots, help image)
+Next action: none, task done (candidate follow-up: FLAC header duration N/A)
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
 Model: sonnet
 Id: DAW-D17d
 Release: 1.6.9 DAW MIDI and instruments

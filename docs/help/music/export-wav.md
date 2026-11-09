@@ -16,6 +16,8 @@
 
 Under **Export as**, choose *Stems: one file per track* (or *one file per folder or group*) to save separate files instead of one mix. The dialog shows how many files will be written (one per audible track or group, plus one if *Also save the full mix* is ticked). The title tag, if set, is the same for every stem. Pick a folder (the app asks; nothing else is written outside it). Each stem is the track rendered on its own with its own level, pan, effects and sends (so its reverb return is included); muted tracks and empty tracks are left out. Files are named `Mix - 01 <track name>.<ext>`, with characters Windows does not allow replaced by `_`. Tick *Also save the full mix* to add `Mix - 00 Master`. The stems are rendered one after the other as separate jobs; cancelling one cancels the rest and removes the stems already written; if one fails the ones not started are cancelled. In a protected project every stem is saved encrypted (`.mmenc`) and no unencrypted audio is written. Because stems are summed before the master's effects, adding them up matches the full mix only when the master bus has no processing. Sample-rate conversion is not part of stems: the project's rate is always used.
 
+![The Mix as audio file dialog set to Stems: one file per track, showing the file count](images/export-stems-dialog.png)
+
 ## Shortcuts
 
 No dedicated export-mix shortcut is registered. Use the menu/current command search action.

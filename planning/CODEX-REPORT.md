@@ -1,12 +1,12 @@
-# FIX-UIREVIEW-DAW-D17-export-dialog: Mix-as dialog fixes (1.6.9)
-Agent: claude-opus
-Result: done
-Commit: 84b84d8a
+# CODEX-REPORT: DAW-D17d (Agent: Claude)
 
-Journey status: the music export journey's behaviour is unchanged (the dialog builds the same render request); the dialog's layout, controls and command name changed.
+Result: done. Full report: planning/reports/DAW-D17d.md
 
-Full report: planning/reports/FIX-UIREVIEW-DAW-D17-export-dialog.md (finding table, real test output, deviations).
+Journey: Music Studio > Mix as audio file, stems and single mix in WAV/AIFF/FLAC/MP3 work in the real app (harness `daw-d17d-stems.mjs` passAll true, 12/12).
 
-Summary: "Export as" is now the first field. The explanations moved behind a "?" popover and the help page. The dialog uses the shared Select, TextField and Checkbox, so the qaUi raw-control test passes. Stem modes show the file count from `planStems`. In stems mode the title tag label says it is "same for every stem", because main writes one title to every stem. The command is now "Mix as audio file…", and its description includes mp3, flac and stems. The render button text change is announced with aria-live.
-Tests: typecheck clean. Targeted tests (commands, uiReachability): 25/25. qaUi controls test passes. Full `npm test`: 3073 tests, 3072 pass, 0 fail, 1 skipped. `npm run build` OK.
-Follow-ups: none new. 3459c takes the shots and 3459c1 re-reviews.
+- cp1 native null test: `stems null test: max |sum(stems) - mix| = 1 LSB (24-bit)`; solo keeps aux/group buses audible, `stemSection` unchanged.
+- cp2 protected stems: only `.mmenc` (+ `.part` while writing), MMENC2, no RIFF, decrypts to the plain stem with the domain key only.
+- cp3 harness + 4 shots (mirage/light x 1366x768/1440x900) + help image in docs/help/music/export-wav.md.
+- Fixed: MP3 entry of the Format select never showed (`mp3_24` vs `mp324`); audioEncode cancel test raced a fire-and-forget rm.
+- Tests: typecheck clean; audioEncode+audioStems+audioRender 19/19; native stems 2/2; npm test 3073 tests, 3072 pass, 0 fail, 1 skipped; build OK.
+- Follow-up candidate: FLAC header has no duration (`Duration: N/A`).

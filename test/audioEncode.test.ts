@@ -92,6 +92,8 @@ test('stem batch: N files in order; cancel leaves none; a failing stem cancels t
     await new Promise((res) => setTimeout(res, 200))
     slow.cancel((b as { ids: string[] }).ids[1]!)
     await slow.idle()
+    // finished stems are removed by a fire-and-forget rm (cancelBatch): wait for it to settle instead of racing idle()
+    for (let i = 0; i < 40 && (await readdir(dir2)).length > 0; i++) await new Promise((res) => setTimeout(res, 50))
     assert.deepEqual(await readdir(dir2), [])
     assert.equal(slow.list().every((j) => j.status === 'cancelled'), true)
     await rm(dir2, { recursive: true, force: true })
