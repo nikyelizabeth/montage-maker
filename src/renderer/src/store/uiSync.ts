@@ -1,5 +1,6 @@
 import { allRefs, refKey } from '../../../shared/montage/edit'
-import { emptyUi, parseUiIntent, type UiClock, type UiIntent, type UiState } from '../../../shared/uiSync'
+import { emptyUi, musicMeterFrame, MusicMeterWants, parseUiIntent, type UiClock, type UiIntent, type UiState } from '../../../shared/uiSync'
+import { readMusic } from '../../../shared/music/model'
 import { activePreview, onActivePreview } from '../preview/active'
 import { loudnessSnapshot, onLoudness } from '../preview/loudness'
 import { getMonitor, onMonitor, setMonitor } from '../preview/monitor'
@@ -150,9 +151,46 @@ export function startUiSync(o: UiSyncOptions): UiSync {
     if (engine && views > 0 && (pending || wantedIds())) sendClock()
   }, METER_MS)
 
-  const exec = (name: string, args: unknown, from: number): void => {
+  // DAW-CARRY-5c: the Music mixer pop-out's meters. The editor listens to its own `audio:meters` only while a musicMixer window
+  // asks, and sends each asking view a capped frame (no input level, only the current section's tracks) through the targeted
+  // `ui:snapshotTo`, at most ~30 Hz per view. `audio:meters` itself never reaches a view.
+  const musicWants = new MusicMeterWants()
+  let offMusicMeters: (() => void) | null = null
+  const stopMusicMeters = (): void => {
+    musicWants.clear()
+    offMusicMeters?.()
+    offMusicMeters = null
+  }
+  const relayMusicMeters = (m: unknown): void => {
+    const now = Date.now()
+    if (!musicWants.live(now).length) {
+      stopMusicMeters()
+      return
+    }
+    const due = musicWants.due(now)
+    if (!due.length) return
+    const read = readMusic(store.getState().project.music)
+    const frame = musicMeterFrame(m, new Set(read.status === 'ok' ? read.section.tracks.map((t) => t.id) : []))
+    for (const v of due) api.snapshotTo(v, { kind: 'musicMeters', frame })
+    musicFramesSent += due.length
+  }
+  let musicFramesSent = 0
+  // In-app check hook (read-only, same pattern as `__mmSel`): who asks, whether the editor listens, frames sent so far.
+  ;(window as unknown as { __mmMusicMeters?: unknown }).__mmMusicMeters = { asking: () => musicWants.live(Date.now()).length, relaying: () => offMusicMeters !== null, sent: () => musicFramesSent }
+  const askMusicMeters = (from: number, panel: string | null, on: boolean): void => {
+    if (!musicWants.ask(from, panel, on, Date.now())) return
+    if (musicWants.live(Date.now()).length) offMusicMeters ??= window.api.audio.onMeters(relayMusicMeters)
+    else stopMusicMeters()
+  }
+  // A new or closed project, or the lock (which also closes the pop-outs), ends every ask.
+  const offBoundary = store.onDocumentBoundary(stopMusicMeters)
+
+  const exec = (name: string, args: unknown, from: number, panel: string | null = null): void => {
     const e = engine
     switch (name) {
+      case 'musicMeters':
+        askMusicMeters(from, panel, (args as { on: boolean }).on)
+        return
       case 'seek':
         e?.seek(args as number)
         return
@@ -195,11 +233,11 @@ export function startUiSync(o: UiSyncOptions): UiSync {
     }
   }
 
-  const handle = (from: number, raw: unknown): void => {
+  const handle = (from: number, raw: unknown, panel: string | null): void => {
     const intent: UiIntent | null = parseUiIntent(raw)
     if (!intent) return
     if (intent.kind === 'cmd') {
-      exec(intent.name, intent.args, from)
+      exec(intent.name, intent.args, from, panel)
       return
     }
     except = from // the sender already shows what it set
@@ -220,7 +258,8 @@ export function startUiSync(o: UiSyncOptions): UiSync {
       except = undefined
     }
   }
-  const offIntent = api.onIntent(({ from, intent }) => handle(from, intent))
+  // `panel` is what main's own window registry says the sender shows (null: unknown); never read from the intent.
+  const offIntent = api.onIntent(({ from, panel, intent }) => handle(from, intent, typeof panel === 'string' ? panel : null))
 
   return {
     set: (patch) => {
@@ -232,6 +271,7 @@ export function startUiSync(o: UiSyncOptions): UiSync {
     setViews: (n) => {
       views = n
       if (n > 0) sendClock(true)
+      else stopMusicMeters()
     },
     snapshotTo: (viewId) => {
       if (engine) state.clock = clockOf(engine, false)
@@ -247,6 +287,8 @@ export function startUiSync(o: UiSyncOptions): UiSync {
       offActive()
       offEngine?.()
       offIntent()
+      offBoundary()
+      stopMusicMeters()
       clearInterval(timer)
     }
   }

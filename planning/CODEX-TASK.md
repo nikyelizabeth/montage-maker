@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-09 by claude-opus)
-Last commit: (this commit) DAW-CARRY-5c CP1-2 video pop-out inventory + per-panel allowlist
-Done: CP1, CP2
-Next action: CP3 write the pop-out meter relay design in planning/reports/DAW-CARRY-5c.md and get one senior-engineer (sonnet) review.
+Last commit: (this commit) DAW-CARRY-5c CP3-4 pop-out meter relay design (senior approve-with-changes) + implementation; previous 9c8cdce8 CP1-2
+Done: CP1, CP2, CP3, CP4
+Next action: CP5 docs/SECURITY.md + docs/PHASE-D-INTEGRATION.md (VIEW_PANEL_INVOKE exception, per-panel intent allowlist, music meter relay), npm run docs:map; then CP6 full test + build, report, log, queue 3454c1 UI review.
 Failing: none
 Files in progress (uncommitted): none
 

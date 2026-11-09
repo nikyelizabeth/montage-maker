@@ -8,6 +8,7 @@ import { DEFAULT_PAN_LAW_DB, PAN_LAWS_DB } from '../../../../shared/audioGraph'
 import { stripArm } from '../../../../shared/music/recording'
 import { useRecStrips } from '../../store/recStrips'
 import { isViewWindow } from '../../store/project'
+import { onAudioMeters } from '../../store/viewUi'
 import { dbLabel, panLabel, parseDbInput, parsePanInput, trackPalette, TRACK_ICONS, trackIconGlyph } from '../../../../shared/musicUi'
 import { groupGains } from '../../../../shared/mixerFeel'
 import { sendBars, sendSlots, stripChips, stripHiddenReason, stripSummary } from '../../../../shared/mixerView'
@@ -94,7 +95,7 @@ function MixerMeter({ label }: { label: string }): React.JSX.Element {
   const [hold, setHold] = useState<{ db: number; at: number }>({ db: -Infinity, at: 0 })
   useEffect(
     () =>
-      window.api.audio.onMeters((m) => {
+      onAudioMeters((m) => {
         const p = Number((m as { outputPeak?: number }).outputPeak) || 0
         const db = toDb(p)
         const now = Date.now()

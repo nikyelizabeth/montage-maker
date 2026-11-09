@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { applyUi, emptyUi, extrapolate, type UiClock, type UiIntent, type UiMessage, type UiState } from '../../../shared/uiSync'
+import { applyUi, emptyUi, extrapolate, parseMusicMeterMessage, type MusicMeterFrame, type UiClock, type UiIntent, type UiMessage, type UiState } from '../../../shared/uiSync'
 import { setActivePreview } from '../preview/active'
 import type { PreviewEngine, PreviewState } from '../preview/engine'
 import { mirrorLoudness } from '../preview/loudness'
@@ -7,6 +7,7 @@ import { setMonitor, setMonitorRouter } from '../preview/monitor'
 import { applyRemoteSelection, setSelectionRouter } from './selection'
 import { applyRemoteTimelineView, setTimelineViewRouter } from './timelineView'
 import { applyRemoteMusicSelection, setMusicSelectionRouter } from './musicSelection'
+import { isViewWindow } from './project'
 
 /**
  * The editor's shared UI state in a pop-out window (D3.6). Read with `useUi()`; change only through `uiSet` and
@@ -144,11 +145,58 @@ export class RemotePreview {
 const remote = new RemotePreview()
 let applyingMonitor = false
 
+/**
+ * DAW-CARRY-5c: the music meters relayed by the editor (only a Music mixer pop-out gets them: the editor accepts the ask only from
+ * a window main names `musicMixer`). Subscribing asks the editor and renews the ask every second while the window is visible;
+ * the last unsubscribe, or the window being hidden, withdraws it (the editor also lets an ask lapse after 3 s).
+ */
+const meterListeners = new Set<(f: MusicMeterFrame) => void>()
+let meterRenew: ReturnType<typeof setInterval> | null = null
+let meterAsking = false
+const setMeterAsk = (on: boolean): void => {
+  if (on === meterAsking && !on) return
+  meterAsking = on
+  uiCmd('musicMeters', { on })
+}
+const meterVisibility = (): void => {
+  if (document.visibilityState === 'hidden') setMeterAsk(false)
+  else if (meterListeners.size) setMeterAsk(true)
+}
+
+/** Music meter reports for this window: the audio service's own in the editor, the editor's relayed frames in a pop-out. */
+export const onAudioMeters = (cb: (m: unknown) => void): (() => void) => (isViewWindow() ? onMusicMeters(cb) : window.api.audio.onMeters(cb))
+
+export function onMusicMeters(cb: (f: MusicMeterFrame) => void): () => void {
+  meterListeners.add(cb)
+  if (!meterRenew) {
+    if (document.visibilityState !== 'hidden') setMeterAsk(true)
+    meterRenew = setInterval(() => {
+      if (document.visibilityState !== 'hidden') setMeterAsk(true)
+    }, 1000)
+    document.addEventListener('visibilitychange', meterVisibility)
+  }
+  return () => {
+    meterListeners.delete(cb)
+    if (meterListeners.size || !meterRenew) return
+    clearInterval(meterRenew)
+    meterRenew = null
+    document.removeEventListener('visibilitychange', meterVisibility)
+    setMeterAsk(false)
+  }
+}
+
 /** Starts following the editor's UI state; returns the stop function. */
 export function startViewUi(): () => void {
   if (started) return () => {}
   started = true
   const apply = (m: UiMessage): void => {
+    if (m?.kind === 'musicMeters') {
+      // DAW-CARRY-5c: re-validated here (the editor built it, but every message is checked); never merged into the state.
+      const frame = parseMusicMeterMessage(m)
+      if (frame) for (const cb of meterListeners) cb(frame)
+      return
+    }
+    if (m?.kind !== 'state' || !m.patch || typeof m.patch !== 'object') return
     const before = state
     state = applyUi(state, m)
     if (m.patch.selection) applyRemoteSelection(state.selection.keys, state.selection.anchor)

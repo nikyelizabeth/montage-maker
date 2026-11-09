@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readSource } from './helpers/source'
-import { applyUi, COMMANDS, emptyUi, MAX_MUSIC_CLIPS, MAX_MUSIC_NOTES, parseMusicSelection, parseUiIntent } from '../src/shared/uiSync'
+import { applyUi, COMMANDS, emptyUi, MAX_MUSIC_CLIPS, MAX_MUSIC_NOTES, MUSIC_METER_MAX_VIEWS, MUSIC_METER_MIN_MS, MUSIC_METER_WANT_MS, musicMeterFrame, MusicMeterWants, parseMusicMeterMessage, parseMusicSelection, parseUiIntent } from '../src/shared/uiSync'
 
 test('a view may set only the selection, the scenes and the panel, and only well formed values', () => {
   assert.deepEqual(parseUiIntent({ kind: 'set', key: 'selection', value: { keys: ['a/b/c'], anchor: null } }), { kind: 'set', key: 'selection', value: { keys: ['a/b/c'], anchor: null } })
@@ -96,4 +96,73 @@ test('wiring: the editor parses and runs every intent itself; a view never publi
   const relay = readSource('src/main/replicaRelay.ts')
   assert.match(relay, /guardedOn\('ui:publish'[\s\S]*?roleOf\(e\.sender\.id\) !== 'editor'\) return/)
   assert.match(relay, /guardedOn\('ui:intent'[\s\S]*?=== 'workspace'/)
+})
+
+test('DAW-CARRY-5c: the music meter frame drops the input level, keeps only known tracks, caps and clamps', () => {
+  const raw = { outputPeak: 0.5, inputPeak: 0.9, tracks: [{ id: 't1', peakL: 0.4, peakR: 0.3, rmsL: 0.2, rmsR: 0.1 }, { id: 'other', peakL: 1 }, { id: '', peakL: 1 }, null, 'x'] }
+  const f = musicMeterFrame(raw, new Set(['t1']))
+  assert.deepEqual(f, { outputPeak: 0.5, tracks: [{ id: 't1', peakL: 0.4, peakR: 0.3, rmsL: 0.2, rmsR: 0.1 }] })
+  assert.ok(!('inputPeak' in f))
+  assert.deepEqual(musicMeterFrame({ outputPeak: -1, tracks: 'no' }, null), { outputPeak: 0, tracks: [] })
+  assert.equal(musicMeterFrame({ outputPeak: Infinity }, null).outputPeak, 0)
+  assert.equal(musicMeterFrame({ outputPeak: 1e9 }, null).outputPeak, 1000)
+  assert.deepEqual(musicMeterFrame(null, null), { outputPeak: 0, tracks: [] })
+  const many = { outputPeak: 0, tracks: Array.from({ length: 1000 }, (_, i) => ({ id: `t${i}`, peakL: 0.1 })) }
+  assert.equal(musicMeterFrame(many, null).tracks.length, 256)
+  assert.equal(musicMeterFrame({ tracks: [{ id: 'x'.repeat(129), peakL: 1 }] }, null).tracks.length, 0)
+  // The view re-validates the message; anything but a musicMeters message is not a frame.
+  assert.deepEqual(parseMusicMeterMessage({ kind: 'musicMeters', frame: { outputPeak: 0.2, inputPeak: 0.7, tracks: [] } }), { outputPeak: 0.2, tracks: [] })
+  for (const m of [null, {}, { kind: 'state', patch: {} }, { kind: 'musicMeters' }, { kind: 'musicMeters', frame: 3 }]) assert.equal(parseMusicMeterMessage(m), null)
+  // A meter message never changes the shared state.
+  const s = emptyUi()
+  assert.equal(applyUi(s, { kind: 'musicMeters', frame: { outputPeak: 1, tracks: [] } }), s)
+})
+
+test('DAW-CARRY-5c: only a musicMixer window may ask; asks lapse; each view is rate limited on its own (≤ 30 Hz)', () => {
+  assert.deepEqual(parseUiIntent({ kind: 'cmd', name: 'musicMeters', args: { on: true } }), { kind: 'cmd', name: 'musicMeters', args: { on: true } })
+  assert.equal(parseUiIntent({ kind: 'cmd', name: 'musicMeters', args: { on: 'yes' } }), null)
+  const w = new MusicMeterWants()
+  for (const p of ['browser', 'timeline', 'mixer', 'pianoRoll', 'arrangement', null]) assert.equal(w.ask(9, p, true, 0), false, String(p))
+  assert.equal(w.size, 0)
+  assert.equal(w.ask(1, 'musicMixer', true, 0), true)
+  assert.equal(w.ask(2, 'musicMixer', true, 10), true)
+  assert.deepEqual(w.due(10), [1, 2])
+  assert.deepEqual(w.due(20), [], 'within 33 ms nothing is due (dropped, not queued)')
+  assert.deepEqual(w.due(10 + MUSIC_METER_MIN_MS), [1, 2])
+  // 1 s of 10 Hz reports and 100 Hz reports never exceed 30 frames per view.
+  const v = new MusicMeterWants()
+  v.ask(5, 'musicMixer', true, 0)
+  let n = 0
+  for (let t = 0; t < 1000; t += 10) n += v.due(t).length
+  assert.ok(n <= 30, String(n))
+  // Lapse: an ask not renewed for MUSIC_METER_WANT_MS ends; renewing keeps it.
+  w.ask(2, 'musicMixer', true, 2000)
+  assert.deepEqual(w.live(10 + MUSIC_METER_WANT_MS + 1), [2])
+  assert.deepEqual(w.live(2000 + MUSIC_METER_WANT_MS + 1), [])
+  // Withdraw and table cap.
+  const c = new MusicMeterWants()
+  for (let i = 0; i < MUSIC_METER_MAX_VIEWS; i++) assert.equal(c.ask(i, 'musicMixer', true, 0), true)
+  assert.equal(c.ask(99, 'musicMixer', true, 0), false)
+  c.ask(0, 'musicMixer', false, 0)
+  assert.equal(c.size, MUSIC_METER_MAX_VIEWS - 1)
+  c.clear()
+  assert.equal(c.size, 0)
+  // Per instance, never module-global.
+  assert.equal(new MusicMeterWants().size, 0)
+})
+
+test('DAW-CARRY-5c wiring: main tags ui:intent with its own panel; frames go only to the asker; audio:meters stays editor-only', () => {
+  const relay = readSource('src/main/replicaRelay.ts')
+  assert.match(relay, /broadcast\('ui:intent', \{ from: e\.sender\.id, panel: panelOfSender\(e\.sender\.id\), intent \}\)/)
+  const editor = readSource('src/renderer/src/store/uiSync.ts')
+  assert.match(editor, /api\.onIntent\(\(\{ from, panel, intent \}\) => handle\(from, intent, typeof panel === 'string' \? panel : null\)\)/)
+  assert.match(editor, /for \(const v of due\) api\.snapshotTo\(v, \{ kind: 'musicMeters', frame \}\)/, 'targeted send only')
+  assert.ok(!/publish\(\{[^}]*musicMeters/.test(editor), 'never on the shared broadcast')
+  assert.match(editor, /onDocumentBoundary\(stopMusicMeters\)/)
+  assert.match(editor, /else stopMusicMeters\(\)/, 'no views: asks cleared')
+  const view = readSource('src/renderer/src/store/viewUi.ts')
+  assert.match(view, /isViewWindow\(\) \? onMusicMeters\(cb\) : window\.api\.audio\.onMeters\(cb\)/, 'the editor keeps its own audio:meters path')
+  assert.match(view, /visibilitychange/)
+  assert.match(readSource('src/renderer/src/store/trackMeters.ts'), /off = onAudioMeters\(ingest\)/)
+  assert.match(readSource('src/main/audioIpc.ts'), /broadcast\('audio:meters'/)
 })

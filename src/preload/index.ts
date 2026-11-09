@@ -759,7 +759,7 @@ const api = {
     snapshotTo: (to: number, msg: UiMessage): void => ipcRenderer.send('ui:snapshotTo', { to, msg }),
     onMessage: (cb: (m: UiMessage) => void): (() => void) => listen('ui:message', cb),
     send: (intent: UiIntent): void => ipcRenderer.send('ui:intent', intent),
-    onIntent: (cb: (arg: { from: number; intent: unknown }) => void): (() => void) => listen('ui:intent', cb),
+    onIntent: (cb: (arg: { from: number; panel: string | null; intent: unknown }) => void): (() => void) => listen('ui:intent', cb),
     focusEditor: (): void => ipcRenderer.send('ui:focusEditor')
   },
 

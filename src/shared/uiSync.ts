@@ -13,6 +13,7 @@ import { normalizeInspector, type InspectorPrefs } from './inspector'
 import { clockAt, isPlayRate } from './transport'
 import { defaultTimelineView, parseTimelineView, type TimelineViewState } from './timelineView'
 import type { MusicSelection } from './music/inspectorKinds'
+import { sanitizeTrackMeters, type TrackMeter } from './trackMeters'
 
 export interface UiSelection {
   keys: string[]
@@ -101,8 +102,95 @@ export const emptyUi = (): UiState => ({
   musicSelection: { clips: [], track: null }
 })
 
-/** Editor to views. A `state` message carries the keys that changed (a full snapshot is every key). */
-export type UiMessage = { kind: 'state'; patch: Partial<UiState> }
+/**
+ * DAW-CARRY-5c: the Music mixer pop-out's meters, relayed by the editor from its own `audio:meters` reports to a view that
+ * asked (`musicMeters` command from a `musicMixer` window). Levels only: no input (microphone) level, no audio, no names.
+ */
+export interface MusicMeterFrame {
+  outputPeak: number
+  tracks: TrackMeter[]
+}
+
+/**
+ * Editor to views. A `state` message carries the keys that changed (a full snapshot is every key). A `musicMeters`
+ * message goes only to the view that asked (targeted send) and never touches the shared state.
+ */
+export type UiMessage = { kind: 'state'; patch: Partial<UiState> } | { kind: 'musicMeters'; frame: MusicMeterFrame }
+
+/** At most one relayed music meter frame per view per this many ms (≤ 30 Hz; the audio service reports ~10 Hz). */
+export const MUSIC_METER_MIN_MS = 33
+/** A view's ask for music meters lapses this long after its last renewal. */
+export const MUSIC_METER_WANT_MS = 3000
+/** Most views that can hold a music meter ask at once (bounds the editor's table). */
+export const MUSIC_METER_MAX_VIEWS = 16
+
+/**
+ * The relay frame from an `audio:meters` report (untrusted shape): output peak plus the tracks of the current music section
+ * (`trackIds`), sanitized and capped by `sanitizeTrackMeters`. The input level is dropped. Used by the editor to build and by
+ * the view to re-validate (pass `null` to keep every well formed track).
+ */
+export function musicMeterFrame(raw: unknown, trackIds: ReadonlySet<string> | null): MusicMeterFrame {
+  const o = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+  const p = o['outputPeak']
+  const outputPeak = typeof p === 'number' && Number.isFinite(p) ? Math.min(1000, Math.max(0, p)) : 0
+  const tracks = sanitizeTrackMeters(o['tracks']).filter((t) => !trackIds || trackIds.has(t.id))
+  return { outputPeak, tracks }
+}
+
+/** A relayed frame as a view receives it (untrusted), or null when it is not a music meter message. */
+export function parseMusicMeterMessage(m: unknown): MusicMeterFrame | null {
+  if (!m || typeof m !== 'object' || (m as { kind?: unknown }).kind !== 'musicMeters') return null
+  const f = (m as { frame?: unknown }).frame
+  return f && typeof f === 'object' ? musicMeterFrame(f, null) : null
+}
+
+/**
+ * Editor-side bookkeeping of which views asked for music meters (one instance per editor `uiSync`, never module-global). Only a
+ * window main names as `musicMixer` may ask; asks lapse; each view has its own rate limit (frames in between are dropped).
+ */
+export class MusicMeterWants {
+  private readonly wants = new Map<number, { until: number; last: number }>()
+
+  /** Records or drops an ask. Returns false when it was refused (wrong panel, table full). */
+  ask(from: number, panel: string | null, on: boolean, now: number): boolean {
+    if (panel !== 'musicMixer') return false
+    if (!on) {
+      this.wants.delete(from)
+      return true
+    }
+    const w = this.wants.get(from)
+    if (!w && this.wants.size >= MUSIC_METER_MAX_VIEWS) return false
+    this.wants.set(from, { until: now + MUSIC_METER_WANT_MS, last: w?.last ?? -Infinity })
+    return true
+  }
+
+  /** Views still asking at `now` (lapsed asks are dropped). */
+  live(now: number): number[] {
+    for (const [v, w] of this.wants) if (w.until < now) this.wants.delete(v)
+    return [...this.wants.keys()]
+  }
+
+  /** Views due a frame at `now` (live, and their last frame at least `MUSIC_METER_MIN_MS` ago); marks them sent. */
+  due(now: number): number[] {
+    const out: number[] = []
+    for (const v of this.live(now)) {
+      const w = this.wants.get(v)!
+      if (now - w.last >= MUSIC_METER_MIN_MS) {
+        w.last = now
+        out.push(v)
+      }
+    }
+    return out
+  }
+
+  clear(): void {
+    this.wants.clear()
+  }
+
+  get size(): number {
+    return this.wants.size
+  }
+}
 
 /** Keys a view may write (the editor validates, applies and publishes the result). */
 export const UI_WRITABLE = ['selection', 'scenes', 'panel', 'timelineView', 'musicSelection'] as const
@@ -188,6 +276,11 @@ export const COMMANDS: Readonly<Record<string, (args: unknown) => unknown | null
     const ids = strings(o['ids'], 200)
     return ids && typeof o['on'] === 'boolean' ? { on: o['on'], ids } : null
   },
+  // DAW-CARRY-5c: the Music mixer pop-out asks for the relayed music meters (the editor accepts it only from a musicMixer window).
+  musicMeters: (a) => {
+    const o = (a ?? {}) as Record<string, unknown>
+    return typeof o['on'] === 'boolean' ? { on: o['on'] } : null
+  },
   // Things only the editor can do (its dialogs, the import scan, the export dialog).
   import: (a) => {
     const o = (a ?? {}) as Record<string, unknown>
@@ -242,4 +335,4 @@ export function parseUiIntent(raw: unknown): UiIntent | null {
 }
 
 /** Applies a patch to a view's copy of the state. */
-export const applyUi = (state: UiState, m: UiMessage): UiState => ({ ...state, ...m.patch })
+export const applyUi = (state: UiState, m: UiMessage): UiState => (m.kind === 'state' ? { ...state, ...m.patch } : state)

@@ -40,14 +40,17 @@ export function registerReplicaRelay(): void {
     const { msg, except } = (arg ?? {}) as { msg?: unknown; except?: unknown }
     for (const w of registry.windows('workspace')) if (!w.isDestroyed() && w.webContents.id !== except) sendTo(w.webContents.id, 'ui:message', msg)
   })
+  // One workspace window only: a fresh view's snapshot, and (DAW-CARRY-5c) the relayed music meter frames for a Music mixer
+  // pop-out that asked. The editor rate-limits per view; a closed window's id is no longer a workspace and gets nothing.
   guardedOn('ui:snapshotTo', (e, arg) => {
     if (registry.roleOf(e.sender.id) !== 'editor') return
     const { to, msg } = (arg ?? {}) as { to?: unknown; msg?: unknown }
     if (typeof to === 'number' && registry.roleOf(to) === 'workspace') sendTo(to, 'ui:message', msg)
   })
-  // A view's intent, to the editor alone, tagged with the sender's id (never trusted from the payload).
+  // A view's intent, to the editor alone, tagged with the sender's id and (DAW-CARRY-5c) the panel main's own registry says it
+  // shows (never trusted from the payload).
   guardedOn('ui:intent', (e, intent) => {
-    if (registry.roleOf(e.sender.id) === 'workspace') broadcast('ui:intent', { from: e.sender.id, intent })
+    if (registry.roleOf(e.sender.id) === 'workspace') broadcast('ui:intent', { from: e.sender.id, panel: panelOfSender(e.sender.id), intent })
   })
   // "Bring the editor forward" (a command opened a dialog there).
   guardedOn('ui:focusEditor', (e) => {

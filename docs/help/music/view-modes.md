@@ -48,7 +48,8 @@ Not in this version: VCAs, gain-reduction / width / phase meters, snapshots A/B,
 
 - Faders, pan, mute, solo, lock, sends, routing, groups and returns work as in the docked mixer. Each change is one step of the project's single undo history: **Undo** in the window or **Edit › Undo** in the main window takes it back.
 - The window can only change the music of the project; it cannot change the video, the render settings or anything else.
-- Recording (record arm and inputs), the metronome and the tuner stay in the main window, so the window does not show them (the **i** next to **Narrow / wide** says so). The level meters move only in the main window.
+- Recording (record arm and inputs), the metronome and the tuner stay in the main window, so the window does not show them (the **i** next to **Narrow / wide** says so).
+- The level meters of the strips and of Master move while the project plays, like in the docked mixer (peak, RMS, peak hold and the clip indicator). The main window sends the window only the levels of the project's tracks — never the input (microphone) level — and stops within a few seconds when the window is closed, minimised or hidden.
 - Locking the app closes the window. It follows **Window › Remember pop-outs** and saved workspace layouts through the same rules as the other pop-outs.
 
 Checked on Windows with one monitor, including saved layouts and restoring at the next start (see below). Several monitors, display changes and other platforms use the shared pop-out rules but were not checked separately for this window.
