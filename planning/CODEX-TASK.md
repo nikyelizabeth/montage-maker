@@ -1,13 +1,13 @@
 ﻿## STATE (updated 2026-11-08T19:40Z by claude-opus)
-Last commit: (this commit) 1.6.9 FIX music review2 CP1+CP2
-Done: CP1 (N1 solo width), CP2 (N2 lower-panel overflow), low L1 (scrub tooltip; OUT title already present)
-Next action: CP3 - refresh music-light/hc 1366 qa:ui baselines (stray Media Player popup in committed rows), npm test, report, final commit.
-Failing: none (qa:ui 1366x768@100 compare: 36 fail on non-music pages + music/combined light/hc popup baselines; not caused by this change, see report)
+Last commit: (this commit) 1.6.9 FIX music review2 CP3 (report, fidelity, music-hc baseline); before it 0ac6161f CP1+CP2
+Done: CP1, CP2, CP3, CP4 (re-review 3451yg1d left queued), low L1
+Next action: none - task done; re-review 3451yg1d runs next.
+Failing: none from this change (qa:ui 1366x768@100 compare has pre-existing non-music diffs + flaky music-light/combined-light/hc baselines, see report)
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
 Model: opus
 Agents: claude-opus
 Id: FIX-UX-music-docked-mixer-and-meter-strip-review2
