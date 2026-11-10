@@ -1,16 +1,20 @@
-# CODEX-REPORT: UIREVIEW-FIX-UX-player-real-page-review
+# CODEX-REPORT: ARCH-B1-framework-contracts-and-panel-registry
 
 Agent: claude-opus
 Result: done
-Commit: e28d1f30
+Commits: 5e87e0c4 (contracts + live panel registry), 7d16fc80 (perf:arch D6 budgets), and the report commit.
 
-Journey status: Player journey (empty → From Library/Open file → playing with queue → Add to queue float → Open Player) has no break, in Mirage/Light/HC at 1366x768 and 1440x900 (builder's shots, all read).
+Journey status: no journey changed. This is a pure refactor: qa:ui pr shows no new failing rows (688 | pass 552 | fail 119 | blocking 88, the same as B0c), and perf:arch passes every D6 budget.
 
-Verdict: PASS. No high differences. Medium items, written to planning/queue-hold/3511a3-POLISH-player-page-v5.md (review-loop cap, so no fix task):
-1. Items started with Play from the Library show "Untitled video" (content-hash names hidden by `displayTitle`), so the playlist rows can't be told apart.
-2. The float picture is left-aligned, with an empty strip on its right.
-3. The float covers the Library footer's "change" link at 1366 (half of it at 1440).
+Full report: planning/reports/ARCH-B1-framework-contracts-and-panel-registry.md
 
-Full review: planning/reports/UIREVIEW-FIX-UX-player-real-page-review.md. No product code changed; no tests run (review-only task, Must-not-touch src/test).
-Dirty on entry (not committed): many planning/ files and shots, including planning/CODEX-TASK.md (Status set to done here, left uncommitted as it was dirty on entry).
-Manager: write the SIGNOFF line.
+## Summary
+- `src/shared/studioFramework/` holds the ADR-001 contracts. Runtime parts: the envelope with validation, and the decoy/locked-safe adapter over `UiPrefs`. The studio, bar, time and media contracts are types only (D1(b)).
+- `shared/panelRegistry.ts` is the live source for AdvancedView, ViewApp and main's popOut. A parity test pins popOut per panel id. Centre minSize height is now ROW1_MIN. The gallery has a "Panel registry" row.
+- `npm run perf:arch` (plus `:compare` and `:measure`) checks the D6 budgets and passes. The perf check setup was fixed for current builds, and heap is now sampled after GC.
+- Tests: typecheck clean; targeted 34/34 and 3/3 pass. Full suite: 3240 tests, 3238 pass, 1 fail (pre-existing stray `src/renderer/src/thumbRefreshBus.ts`, manager delete), 1 skipped. Build ok, MAP regenerated.
+
+## Follow-ups
+- planning/queue/3511zz2b-INVESTIGATE-session-null-for-new-music-project.md: `getSession()` is null for a new unsaved music project. Check crash recovery and the harness `open({music:true})`.
+- Manager: delete src/renderer/src/thumbRefreshBus.ts.
+- Manager: sign off on the 88 stale qa:ui baselines (B0c).

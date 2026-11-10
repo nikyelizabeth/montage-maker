@@ -2,7 +2,7 @@
 
 Date: 2026-11-10
 Result: FAIL (release blocked)
-Checks: 688 | pass 546 | fail 125 | untested 17 | blocking 94
+Checks: 688 | pass 552 | fail 119 | untested 17 | blocking 88
 Mode: full (pr matrix)
 Test window mode: background
 Focus log: 56 events (suppress 0, steal 0, reveal 37)
@@ -12,13 +12,10 @@ Focus log: 56 events (suppress 0, steal 0, reveal 37)
 | Severity | Status | Stage | Check | Detail |
 |---|---|---|---|---|
 | high | fail | visual | library-mirage-1366x768@100 | 5.06% of pixels differ (limit 2%) (region x403-943 y165-590) |
-| high | fail | a11y | axe library-mirage-1366x768@100 | label-content-name-mismatch(serious,1) .library-switcher |
 | high | fail | visual | home-mirage-1366x768@100 | 9.76% of pixels differ (limit 2%) (region x0-1350 y38-191) |
 | high | fail | visual | library-light-1366x768@100 | 4.10% of pixels differ (limit 2%) (region x403-943 y165-590) |
-| high | fail | a11y | axe library-light-1366x768@100 | label-content-name-mismatch(serious,1) .library-switcher |
 | high | fail | visual | home-light-1366x768@100 | 10.43% of pixels differ (limit 2%) (region x0-1350 y38-221) |
 | high | fail | visual | library-hc-1366x768@100 | 5.16% of pixels differ (limit 2%) (region x403-943 y165-590) |
-| high | fail | a11y | axe library-hc-1366x768@100 | label-content-name-mismatch(serious,1) .library-switcher |
 | high | fail | visual | video-mirage-1366x768@150 | screenshot size differs from baseline |
 | high | fail | visual | music-mirage-1366x768@150 | screenshot size differs from baseline |
 | high | fail | visual | combined-mirage-1366x768@150 | screenshot size differs from baseline |
@@ -59,13 +56,10 @@ Focus log: 56 events (suppress 0, steal 0, reveal 37)
 | high | fail | visual | gallery-light-1366x768@150 | screenshot size differs from baseline |
 | high | fail | visual | gallery-hc-1366x768@150 | screenshot size differs from baseline |
 | high | fail | visual | library-mirage-1920x1080@100 | 2.56% of pixels differ (limit 2%) (region x680-1220 y321-746) |
-| high | fail | a11y | axe library-mirage-1920x1080@100 | label-content-name-mismatch(serious,1) .library-switcher |
 | high | fail | visual | home-mirage-1920x1080@100 | 8.00% of pixels differ (limit 2%) (region x0-1919 y38-247) |
 | high | fail | visual | library-light-1920x1080@100 | 2.07% of pixels differ (limit 2%) (region x680-1220 y321-746) |
-| high | fail | a11y | axe library-light-1920x1080@100 | label-content-name-mismatch(serious,1) .library-switcher |
 | high | fail | visual | home-light-1920x1080@100 | 8.40% of pixels differ (limit 2%) (region x0-1919 y38-286) |
 | high | fail | visual | library-hc-1920x1080@100 | 2.61% of pixels differ (limit 2%) (region x680-1220 y321-746) |
-| high | fail | a11y | axe library-hc-1920x1080@100 | label-content-name-mismatch(serious,1) .library-switcher |
 | high | fail | visual | video-mirage-1920x1080@150 | screenshot size differs from baseline |
 | high | fail | visual | music-mirage-1920x1080@150 | screenshot size differs from baseline |
 | high | fail | visual | combined-mirage-1920x1080@150 | screenshot size differs from baseline |
@@ -106,12 +100,12 @@ Focus log: 56 events (suppress 0, steal 0, reveal 37)
 | high | fail | visual | gallery-light-1920x1080@150 | screenshot size differs from baseline |
 | high | fail | visual | gallery-hc-1920x1080@150 | screenshot size differs from baseline |
 | medium | fail | visual | video-mirage-1366x768@100 | 1.37% of pixels differ (limit 0.2%) (region x26-1291 y35-397) |
-| medium | fail | visual | music-mirage-1366x768@100 | 1.24% of pixels differ (limit 0.2%) (region x11-1306 y34-742) |
+| medium | fail | visual | music-mirage-1366x768@100 | 0.86% of pixels differ (limit 0.2%) (region x595-1306 y34-66) |
 | medium | fail | visual | combined-mirage-1366x768@100 | 1.37% of pixels differ (limit 0.2%) (region x227-1291 y35-65) |
 | medium | fail | visual | split-mirage-1366x768@100 | 0.46% of pixels differ (limit 0.2%) (region x99-817 y37-63) |
 | medium | fail | visual | dialog-command-search-mirage-1366x768@100 | 0.28% of pixels differ (limit 0.2%) (region x432-876 y38-513) |
 | medium | untested | visual | player-mirage-1366x768@100 | surface "player" not reachable in this window/size |
-| medium | fail | visual | video-light-1366x768@100 | 1.36% of pixels differ (limit 0.2%) (region x185-1291 y35-65) |
+| medium | fail | visual | video-light-1366x768@100 | 1.37% of pixels differ (limit 0.2%) (region x26-1291 y35-398) |
 | medium | fail | visual | music-light-1366x768@100 | 0.86% of pixels differ (limit 0.2%) (region x595-1306 y34-66) |
 | medium | fail | visual | combined-light-1366x768@100 | 1.36% of pixels differ (limit 0.2%) (region x227-1291 y35-65) |
 | medium | fail | visual | split-light-1366x768@100 | 0.47% of pixels differ (limit 0.2%) (region x99-818 y37-63) |
@@ -133,7 +127,7 @@ Focus log: 56 events (suppress 0, steal 0, reveal 37)
 | medium | untested | visual | player-light-1366x768@150 | surface "player" not reachable in this window/size |
 | medium | untested | visual | player-hc-1366x768@150 | surface "player" not reachable in this window/size |
 | medium | fail | visual | video-mirage-1920x1080@100 | 0.63% of pixels differ (limit 0.2%) (region x26-1845 y35-447) |
-| medium | fail | visual | music-mirage-1920x1080@100 | 0.63% of pixels differ (limit 0.2%) (region x11-1860 y34-1054) |
+| medium | fail | visual | music-mirage-1920x1080@100 | 0.43% of pixels differ (limit 0.2%) (region x872-1860 y34-66) |
 | medium | fail | visual | combined-mirage-1920x1080@100 | 0.51% of pixels differ (limit 0.2%) (region x664-1845 y35-65) |
 | medium | fail | visual | split-mirage-1920x1080@100 | 0.23% of pixels differ (limit 0.2%) (region x99-1094 y37-63) |
 | medium | fail | visual | dialog-command-search-mirage-1920x1080@100 | 0.21% of pixels differ (limit 0.2%) (region x587-1398 y38-550) |
@@ -178,7 +172,7 @@ Focus log: 56 events (suppress 0, steal 0, reveal 37)
 | layout | no clipped toolbar items combined-mirage-1366x768@100 | pass |
 | keyboard | controls named + focus ring combined-mirage-1366x768@100 | pass |
 | visual | library-mirage-1366x768@100 | fail |
-| a11y | axe library-mirage-1366x768@100 | fail |
+| a11y | axe library-mirage-1366x768@100 | pass |
 | layout | fixed elements inside viewport library-mirage-1366x768@100 | pass |
 | layout | no clipped toolbar items library-mirage-1366x768@100 | pass |
 | keyboard | controls named + focus ring library-mirage-1366x768@100 | pass |
@@ -239,7 +233,7 @@ Focus log: 56 events (suppress 0, steal 0, reveal 37)
 | layout | no clipped toolbar items combined-light-1366x768@100 | pass |
 | keyboard | controls named + focus ring combined-light-1366x768@100 | pass |
 | visual | library-light-1366x768@100 | fail |
-| a11y | axe library-light-1366x768@100 | fail |
+| a11y | axe library-light-1366x768@100 | pass |
 | layout | fixed elements inside viewport library-light-1366x768@100 | pass |
 | layout | no clipped toolbar items library-light-1366x768@100 | pass |
 | keyboard | controls named + focus ring library-light-1366x768@100 | pass |
@@ -300,7 +294,7 @@ Focus log: 56 events (suppress 0, steal 0, reveal 37)
 | layout | no clipped toolbar items combined-hc-1366x768@100 | pass |
 | keyboard | controls named + focus ring combined-hc-1366x768@100 | pass |
 | visual | library-hc-1366x768@100 | fail |
-| a11y | axe library-hc-1366x768@100 | fail |
+| a11y | axe library-hc-1366x768@100 | pass |
 | layout | fixed elements inside viewport library-hc-1366x768@100 | pass |
 | layout | no clipped toolbar items library-hc-1366x768@100 | pass |
 | keyboard | controls named + focus ring library-hc-1366x768@100 | pass |
@@ -526,7 +520,7 @@ Focus log: 56 events (suppress 0, steal 0, reveal 37)
 | layout | no clipped toolbar items combined-mirage-1920x1080@100 | pass |
 | keyboard | controls named + focus ring combined-mirage-1920x1080@100 | pass |
 | visual | library-mirage-1920x1080@100 | fail |
-| a11y | axe library-mirage-1920x1080@100 | fail |
+| a11y | axe library-mirage-1920x1080@100 | pass |
 | layout | fixed elements inside viewport library-mirage-1920x1080@100 | pass |
 | layout | no clipped toolbar items library-mirage-1920x1080@100 | pass |
 | keyboard | controls named + focus ring library-mirage-1920x1080@100 | pass |
@@ -587,7 +581,7 @@ Focus log: 56 events (suppress 0, steal 0, reveal 37)
 | layout | no clipped toolbar items combined-light-1920x1080@100 | pass |
 | keyboard | controls named + focus ring combined-light-1920x1080@100 | pass |
 | visual | library-light-1920x1080@100 | fail |
-| a11y | axe library-light-1920x1080@100 | fail |
+| a11y | axe library-light-1920x1080@100 | pass |
 | layout | fixed elements inside viewport library-light-1920x1080@100 | pass |
 | layout | no clipped toolbar items library-light-1920x1080@100 | pass |
 | keyboard | controls named + focus ring library-light-1920x1080@100 | pass |
@@ -648,7 +642,7 @@ Focus log: 56 events (suppress 0, steal 0, reveal 37)
 | layout | no clipped toolbar items combined-hc-1920x1080@100 | pass |
 | keyboard | controls named + focus ring combined-hc-1920x1080@100 | pass |
 | visual | library-hc-1920x1080@100 | fail |
-| a11y | axe library-hc-1920x1080@100 | fail |
+| a11y | axe library-hc-1920x1080@100 | pass |
 | layout | fixed elements inside viewport library-hc-1920x1080@100 | pass |
 | layout | no clipped toolbar items library-hc-1920x1080@100 | pass |
 | keyboard | controls named + focus ring library-hc-1920x1080@100 | pass |

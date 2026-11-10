@@ -1,13 +1,14 @@
 ﻿## STATE (updated 2026-11-10 by claude-opus)
-Last commit: (this commit) ARCH-B1 cp2 perf:arch D6 budgets
-Done: cp1 (5e87e0c4) contracts + live panel registry + parity; cp2 perf:arch (scripts/arch-perf-budgets.mjs + test, check setup fixed: getSession null for new music, GC before heap) PASS all D6 budgets, repeat run arch-perf-b1.json
-Next action: cp3 full npm test, qa:ui pr vs B0c's known 88 stale rows (no new rows), report/log, Status done
+Last commit: (this commit) ARCH-B1 report, log, STATE, follow-up 3511zz2b
+Done: cp1 (5e87e0c4) contracts + live panel registry + parity; cp2 (7d16fc80) perf:arch PASS all D6 budgets; cp3 full npm test 3238/3240 (1 = stray thumbRefreshBus.ts), build ok, qa:ui pr 88 blocking = B0c, 0 new rows; report + log
+Next action: none (task done); next queued: 3511zz2b investigate, 3511zz3 ARCH-B2
 Failing: lint:boundaries FAIL only for pre-existing stray src/renderer/src/thumbRefreshBus.ts (manager delete, B0c)
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
+Output: 5e87e0c4, 7d16fc80 (+ report commit)
 Model: opus
 Agents: claude-opus
 Id: ARCH-B1-framework-contracts-and-panel-registry
