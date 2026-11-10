@@ -46,7 +46,8 @@ export function registerMidiFileIpc(handle: Handle): void {
       file = res.canceled || !res.filePath ? null : res.filePath
     }
     if (!file) return { ok: false, cancelled: true }
-    const r = await writeSmfFile(file, data, { protectedActive: false })
+    // Re-check after the (modal, possibly long) save dialog: a protected project may have become active meanwhile.
+    const r = await writeSmfFile(file, data, { protectedActive: !!activeAudioProtectionDomain() })
     return r.ok ? { ...r, warnings: [...warnings, ...r.warnings] } : r
   })
 }

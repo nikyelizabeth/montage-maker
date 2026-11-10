@@ -158,12 +158,14 @@ class TrackReader {
     const bpm = Math.round(60_000_000 / ((d[0] << 16) | (d[1] << 8) | d[2]) * 1e4) / 1e4
     if (!Number.isFinite(bpm) || bpm < MIN_BPM || bpm > MAX_BPM) { w.add(`${this.label}: tempo ${Number.isFinite(bpm) ? bpm.toFixed(1) : 'invalid'} bpm outside ${MIN_BPM}-${MAX_BPM}, ignored`); return }
     if (format === 1 && this.trackNo > 0) ignore('tempo outside the first track')
+    if (tempo.length >= MIDI_DATA_CAPS.events) fail('MIDI file has more tempo changes than the supported limit')
     tempo.push({ tick: toTick(this.abs), bpm })
   }
 
   private signatureEvent(d: Uint8Array): void {
     const { w, toTick, sigRaw } = this.ctx
     if (d.length < 2 || d[1] > 5 || d[0] < 1) { w.add(`${this.label}: malformed time signature ignored`); return }
+    if (sigRaw.length >= MIDI_DATA_CAPS.events) fail('MIDI file has more time signature changes than the supported limit')
     sigRaw.push({ tick: toTick(this.abs), num: d[0], den: 2 ** d[1] })
   }
 
