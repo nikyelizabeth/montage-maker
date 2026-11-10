@@ -1,9 +1,9 @@
-﻿## STATE (updated 2026-11-10T14:43:30Z by cursor)
-Last commit: b4ba05d7 ARCH-complexity-paydown-rest: re-verify waiting on lane-b paydown merge (cursor)
+﻿## STATE (updated 2026-11-10T14:44:46Z by cursor)
+Last commit: 06700a45 ARCH-complexity-paydown-rest: record waiting bookkeeping sha b4ba05d7 in STATE (cursor)
 Done: none (Result: waiting)
 Next action: Retry after ARCH-complexity-paydown-1.6.9 commits (d710a84d+) merge from lane-b onto develop; then pay down the 10 listed highs.
 Failing: Depends ARCH-complexity-paydown-1.6.9 not ancestor of develop (git merge-base --is-ancestor d710a84d HEAD → exit 1; lane-b tip 961ddaac has it; merge-b/READY tip 7eb53958 lacks d710a84d)
-Files in progress (uncommitted): none for this task; entry dirty 485 paths left untouched (inventory: planning/reports/ARCH-complexity-paydown-rest-entry-status.txt)
+Files in progress (uncommitted): none for this task; entry dirty 482 paths left untouched (inventory: planning/reports/ARCH-complexity-paydown-rest-entry-status.txt)
 
 # Task
 
@@ -17,7 +17,7 @@ Size: medium
 Depends: ARCH-complexity-paydown-1.6.9
 Owns: src/main/browser.ts (act), src/renderer/src/components/JobsPanel.tsx (JobRow), src/renderer/src/components/LibraryView.tsx (Browser), src/renderer/src/components/BrowserView.tsx (BrowserView), src/shared/music/smf.ts (parseSmf), scripts/scorecard/evaluate.mjs (evaluateGates), src/shared/audioRender.ts (validateRenderRequest), src/renderer/src/components/music/MusicWorkspace.tsx (MusicWorkspace), src/shared/commands.ts (commandState), src/main/audioPlaybackIpc.ts (high-complexity anonymous), their tests, docs/benchmarks/health-baseline.json
 Must-not-touch: audio callback RT rules, registry format, crypto, project format
-Output: waiting — see planning/reports/ARCH-complexity-paydown-rest.md (re-verified 2026-11-10T14:42:52Z)
+Output: waiting — see planning/reports/ARCH-complexity-paydown-rest.md (re-verified 2026-11-10T14:44:46Z)
 
 # Goal
 Finish health:check after ARCH-complexity-paydown-1.6.9: the 19 grown-1.6.8 functions are paid down with a lower-only baseline, but 10 other high-complexity regressions remain on lane-b (outside that task's Owns). Extract helpers so each is at or below its previous baseline (or below threshold 40 if NEW), with no NEW â‰¥40 helpers and no new dependency cycles. Then `npm run health:check` must pass without raising any existing baseline complexity numbers.
