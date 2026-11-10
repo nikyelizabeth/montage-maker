@@ -1,50 +1,29 @@
-﻿## STATE (updated 2026-11-10 by claude-opus)
-Last commit: (this commit) ARCH-B1: autocheck green after stray file removal; Status done
-Done: cp1 (5e87e0c4) contracts + live panel registry + parity; cp2 (7d16fc80) perf:arch PASS all D6 budgets; cp3 full npm test, build, qa:ui pr 0 new rows; report + log (2c8f7400); autocheck re-verified green (lint:boundaries ratchet ok, typecheck ok)
-Next action: none; task done (follow-up 3511zz2b already queued).
-Failing: none
-Files in progress (uncommitted): none (pre-existing dirty planning/* files are not mine and were not committed)
-
-# Task
-
+﻿# Task
 Status: done
-Output: 5e87e0c4, 7d16fc80 (+ report commit)
 Model: opus
-Agents: claude-opus
-Id: ARCH-B1-framework-contracts-and-panel-registry
-Release: 1.6.11 (moved 2026-11-10: 1.6.10 is now a smaller, faster checkpoint)
+Id: UIREVIEW-UX-branded-splash-screen
+Release: next private milestone
+Requested: 2026-11-10
 Lane: A
-Size: large
-Depends: 3501
-Owns: src/shared/studioFramework/ (new), src/renderer/src/**/panelRegistry.ts, AdvancedView/ViewApp/popOut call sites (registry reads only), gallery entries, package.json script for the perf check, tests
-Must-not-touch: visible UI, saved settings/layout formats, shortcuts, native/
+Size: small
+Depends: UX-branded-splash-screen
+Owns: planning/reports/UIREVIEW-UX-branded-splash-screen.md, planning/reports/UX-branded-splash-screen (review notes only), planning/queue-b (one fix task file only)
+Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline
 
 # Goal
-B1 per ADR-001 (ACCEPTED, minimal set D1(b)) and the audit Â§7: contracts as TypeScript types in src/shared/studioFramework/ â€” registration envelope + validation (permissions/availability/compatibility/lifecycle fields reserved), StudioDescriptor, LayoutTemplate/WorkspaceLayout/LayoutPersistence (adapter over today's UiPrefs, D4), PanelRegistration, StudioBarSlots, TimeAxis. Make panelRegistry the live source for AdvancedView/ViewApp/popOut with a parity test (same popOut() result per panel id, D3; fix the center minSize note). Add component-gallery entries for the contracts' consumers. Wire the audit's perf check as a package script with the D6 budgets vs planning/app/shots/arch-perf-baseline.json.
-Pure refactor: qa:ui pr 0 diffs; perf within budgets.
+UI reviewer (owner 2026-11-08 17:30 PT). You did NOT build this splash; review it strictly and independently.
+Target: planning/mockups/splash/splash-animation-preview.html (owner-approved final) + LogoOptical / login brand treatment.
+Evidence: planning/reports/UX-branded-splash-screen/splash-1s.png, splash-4s.png, splash-built.html, and the builder report planning/reports/UX-branded-splash-screen.md.
 
-## Platform fit
-- Reuses: panelRegistry, UiPrefs, gallery
-- Registers: studioFramework registries (types only + panelRegistry live)
-- Specialised: none yet
-- Tests: parity test, contract validation tests, perf script within D6 budgets, qa:ui 0 diffs
-- New shared pattern?: yes â€” approved at G1 (ADR-001)
-- Workflow: none (no visible change)
-- Priority tier: unchanged
-- Map: none
-- Deviations from the board: none (parity)
+## Checkpoints
+1. Read the preview HTML (and any concept splash board if present) and BOTH app shots yourself (Read the images). Check CURRENT-RULES brand rules (A1 Sharp Peaks + MONTAGE MIRAGE; always brand gradient, never accent-tinted).
+2. Write planning/reports/UIREVIEW-UX-branded-splash-screen.md: verdict PASS or FAIL; table element | board | app | difference | severity. Separate MISSING-with-reason (wire follow-up items are not visual fails if HTML already matches).
+3. If any high/medium difference in the splash HTML itself: write ONE fix task `planning/queue-b/3491c1a-FIX-UX-branded-splash-screen-review.md` (Lane B, Owns from parent builder: splashHtml + tests + reports) and require a new review `3491c1b-UIREVIEW-...`. Then set Status: done.
+4. If PASS: set Status: done. Manager writes SIGNOFF.
+
+Never change product code in this task. Commit the report (`git add -f`).
 
 
-## Runner automatic check FAILED (2026-11-10T10:38:59)
-After commit(s) c502349..2c8f740: typecheck exit 0, lint:boundaries exit 1. Log: planning/logs/autocheck-A-20261110-103855.log. FIX THIS FIRST (read the log), commit the fix, then continue the task. If the task is done, set Status: ready again until this passes.
-
-
-
-## Runner automatic check FAILED (2026-11-10T10:40:24)
-After commit(s) 2c8f740..7f621db: typecheck exit 0, lint:boundaries exit 1. Log: planning/logs/autocheck-A-20261110-104020.log. FIX THIS FIRST (read the log), commit the fix, then continue the task. If the task is done, set Status: ready again until this passes.
-
-
-
-## Runner automatic check FAILED (2026-11-10T10:41:29)
-After commit(s) 7f621db..4e83fd7: typecheck exit 0, lint:boundaries exit 1. Log: planning/logs/autocheck-A-20261110-104125.log. FIX THIS FIRST (read the log), commit the fix, then continue the task. If the task is done, set Status: ready again until this passes.
+## Moved from lane B (2026-11-10T10:09:49)
+Reason: no lane B agent available until ?. Lane B may already have commits for this task on branch lane-b: check `git log develop..lane-b` first and continue from them (do not redo verified work). Commit on develop as usual.
 
