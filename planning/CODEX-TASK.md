@@ -1,13 +1,14 @@
-﻿## STATE (updated 2026-11-10T16:40 by claude-opus)
-Last commit: a0466c5b (before this task)
-Done: cp1 threat model + policy.ts; cp2 Win32 launcher/broker + hostile probe test (31/31 PASS)
-Next action: commit cp1-2, then report, CODEX-LOG line, follow-up queue file, Status done.
-Failing: none (npm test 3258/3260 before the polySynth staleness fix; that test passes after it)
-Files in progress (uncommitted): RH-2 files (docs/security, src/shared/sandbox, native Sandbox.h + tests)
+﻿## STATE (updated 2026-11-10T16:55 by claude-opus)
+Last commit: b78e9033 1.6.11 plugins: RH-2-plugin-security cp1-2 ...
+Done: cp1 threat model + policy.ts; cp2 Win32 launcher/broker + hostile probe test (31/31 PASS); report, log, follow-up queue/3519b
+Next action: none (task done); next is queue/3519b-RH-2b-sandbox-hash-network-cleanup.md
+Failing: none
+Files in progress (uncommitted): none
+Output: b78e9033 + report commit
 
 # Task
 
-Status: ready
+Status: done
 Model: opus
 Agents: claude-opus
 Id: RH-2-plugin-security
