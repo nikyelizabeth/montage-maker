@@ -1421,7 +1421,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
         c.rect(x + 2, my, w - 4, MUSIC_H)
         c.clip()
         c.fillStyle = col.text
-        c.fillText(`${muted ? '🔇 ' : ''}${m.clip.link ? '🔗 ' : ''}${track ? displayTitle(track, m.clip) : 'Missing track'}`, x + 4, my + 9)
+        c.fillText(`${muted ? '🔇 ' : ''}${m.clip.link ? (pieceLinkStatus(m.clip.id) === 'ok' ? '🔗 ' : '⚠ ') : ''}${track ? displayTitle(track, m.clip) : 'Missing track'}`, x + 4, my + 9)
         c.restore()
       }
     })
