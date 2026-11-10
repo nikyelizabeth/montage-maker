@@ -107,6 +107,46 @@ set_target_properties(mm_audio_service PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
     OUTPUT_NAME "mm-audio-service")
 
+# DAW-E2 plugin scanner: short-lived child of Electron main, one plugin file per run (docs/spec/2026-11-05-plugin-host-design.md
+# section 6). Separate program so a plugin crash never touches the audio service. Shipped beside mm-audio-service.exe.
+if(WIN32)
+    juce_add_console_app(mm_plugin_scanner PRODUCT_NAME "mm-plugin-scanner")
+    target_sources(mm_plugin_scanner PRIVATE src/PluginScanner.cpp)
+    target_compile_definitions(mm_plugin_scanner PRIVATE
+        UNICODE _UNICODE
+        JUCE_WEB_BROWSER=0
+        JUCE_USE_CURL=0
+        JUCE_PLUGINHOST_VST3=1
+        JUCE_PLUGINHOST_VST=0
+        JUCE_PLUGINHOST_LADSPA=0
+        JUCE_PLUGINHOST_LV2=0
+        JUCE_PLUGINHOST_AU=0)
+    target_link_libraries(mm_plugin_scanner PRIVATE
+        juce::juce_core
+        juce::juce_events
+        juce::juce_audio_basics
+        juce::juce_audio_processors_headless
+        juce::juce_recommended_config_flags
+        shell32)
+    set_target_properties(mm_plugin_scanner PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release"
+        RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
+        OUTPUT_NAME "mm-plugin-scanner")
+
+    # Test-only stub "plugins" (never shipped): GetPluginFactory crashes / hangs. Output: build/Release/scan-stubs/*.vst3
+    foreach(mode CRASH HANG)
+        string(TOLOWER ${mode} lower)
+        add_library(mm_scan_stub_${lower} SHARED test/scan_stub.cpp)
+        target_compile_definitions(mm_scan_stub_${lower} PRIVATE MM_STUB_${mode}=1)
+        set_target_properties(mm_scan_stub_${lower} PROPERTIES
+            MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>"
+            RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release/scan-stubs"
+            RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug/scan-stubs"
+            OUTPUT_NAME "Stub${mode}"
+            SUFFIX ".vst3")
+    endforeach()
+endif()
+
 # D8 unexposed JUCE instrument DSP leaf; no production service/graph consumer is enabled.
 juce_add_console_app(mm_synth_test PRODUCT_NAME "mm-synth-test")
 target_sources(mm_synth_test PRIVATE test/synth_test.cpp)

@@ -243,6 +243,17 @@ function staticComponents({ ffmpeg, ffprobe, electron, sharpVer, juceVer }) {
     notes: 'Packaged via electron-builder extraResources. Real-time audio; no FFmpeg link.'
   })
 
+  components.push({
+    id: 'native:mm-plugin-scanner',
+    name: 'mm-plugin-scanner.exe',
+    version: 'built from native/audio-service (DAW-E2)',
+    category: 'native-binary',
+    licence: 'Proprietary app binary; embeds JUCE under EULA and the VST3 SDK (MIT, vendored by JUCE)',
+    flags: [FLAG.proprietary, FLAG.revenue, FLAG.attribution, FLAG.trademark],
+    source: 'native/audio-service/build/Release/mm-plugin-scanner.exe → resources/audio-service/',
+    notes: 'Packaged via electron-builder extraResources. Short-lived child of main that reads one VST3 file per run; VST3 SDK copyright/licence text must stay in shipped notices; VST3 trademark usage guidelines apply.'
+  })
+
   const vips = sharpVer?.vips ?? 'unknown'
   components.push({
     id: 'image:sharp-libvips',
