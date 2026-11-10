@@ -1,41 +1,37 @@
-﻿## STATE (updated 2026-11-10T10:05 by claude-opus)
-Last commit: (this commit) 1.6.9 QA-reference-production-adverse-conditions: steps 8-11 + avsync helpers (claude-opus)
-Done: 1, 2, 3, 4, 5, 6
-Next action: none; follow-up planning/queue/3462ic-QA-reference-production-real-device.md (Scarlett, QUIET mode)
-Failing: none (harness 58/58, combinedJourney.test.ts 6/6, npm test 3100 pass 0 fail 1 skipped, typecheck clean)
-Files in progress (uncommitted): none of mine (pre-existing dirty paths left untouched)
+﻿## STATE (updated 2026-11-10T02:05 by claude-opus)
+Last commit: (this commit) checkpoint 1 harness opt-in real device
+Done: 1 (MM_E2E_REAL_DEVICE opt-in; without env 58/58)
+Next action: QUIET mode (planning/QUIET written, waiting for LANE-B-IDLE), run harness with MM_E2E_REAL_DEVICE=Focusrite, report.
+Failing: none
+Files in progress (uncommitted): planning/QUIET (not committed)
 
 # Task
 
-Status: done
+Status: ready
 Model: opus
 Agents: claude-opus
-Id: QA-reference-production-adverse-conditions
+Id: QA-reference-production-real-device
 Release: 1.6.9
 Lane: A
-Size: medium
-Depends: QA-combined-project-end-to-end-journey (done; harness planning/app/checks/combined-e2e-journey.mjs exists, 35/35)
-Owns: planning/app/checks/combined-e2e-journey.mjs, test/combinedJourney.test.ts (new), planning/reports, docs/benchmarks/combined-reference-production.md
-Must-not-touch: product code (test + report only; real failures become numbered follow-up files before 3496, not silent fixes); scripts/journeys.mjs except the reference-production block; stable data
-Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/combinedJourney.test.ts; the harness run below
+Size: small
+Depends: QA-reference-production-adverse-conditions (done; harness steps 8-11 exist), HW-scarlett-2i2-inventory (done)
+Owns: planning/app/checks/combined-e2e-journey.mjs, planning/reports, docs/benchmarks/combined-reference-production.md
+Must-not-touch: product code (test + report only; real failures become numbered follow-up files before 3496); Scarlett drivers, firmware and device settings; stable data
+Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/combinedJourney.test.ts; the harness run below in QUIET mode
 
 # Goal
-Extend the Music Video REFERENCE PRODUCTION (owner 2026-11-09 15:57) with the adverse conditions the first run did not cover, and add a cheap unit test for its pure measuring logic. Report each new step PASS / PARTIAL / NOT AVAILABLE YET / FAIL with evidence.
-Run the harness: `node --import ./test/ts-hooks.mjs --test --test-timeout=580000 planning/app/checks/combined-e2e-journey.mjs` (after `npm run build`). Not during RT soaks (planning/QUIET present from an active soak = wait).
+Steps 10 (device disconnect) and 11 (deadline misses) of the Music Video reference production ran on the paced NULL clock only (QA-reference-production-adverse-conditions): the null clock has no device, so `debugUnplug` did not exercise the disconnect path, and the deadline-miss counters (callbackOverruns / lateCommands / missingFrames from the transport play/stop replies) were measured without a real device. Repeat both on the owner's Focusrite Scarlett 2i2 (official QA device, CURRENT-RULES "REAL HARDWARE").
 
 # Checkpoints
-1. Pure helpers out of the harness into planning/app/checks/lib/avsync.mjs (flash/click parsing of ffmpeg signalstats/silencedetect output, pairing, one-frame tolerance) + test/combinedJourney.test.ts on canned ffmpeg stderr text. Done when: the test passes (counts quoted) and the harness still passes 35/35.
-2. Missing file on reopen: after save, rename the sync clip's Library object (copy kept in scratch), reopen. Done when: the project opens, the missing clip is reported as missing (not deleted), music section hash unchanged; restoring the file brings it back with the same video hash.
-3. Frame-rate change: set the project to 25 fps through the existing render settings op/UI, export again. Done when: export plays at 25 fps and the A/V offset stays within one 25 fps frame (40 ms); music hash unchanged.
-4. Device disconnect: `window.api.audio.debugUnplug(false)` then `(true)` during playback. Done when: no crash, audio state recovers or shows the standard notice, project hashes unchanged.
-5. Deadline misses + memory: record audio deadline misses during a 10 s playback of the song in the Music Video studio from the existing status/meters API if exposed; else write "not measurable from the app API" (finding).
-6. Report planning/reports/QA-reference-production-adverse-conditions.md + results row in docs/benchmarks/combined-reference-production.md; commit.
+1. Opt-in device mode in the harness: env `MM_E2E_REAL_DEVICE=<output device id>` makes steps 10/11 open that device through the normal audio setup API instead of `debugNull(2, { realtime: true })`; without it the harness behaves exactly as now. Done when: harness without the env still passes 58/58.
+2. Run in QUIET mode (create planning/QUIET, wait for LANE-B-IDLE, run via `planning/hw.ps1 check planning/app/checks/combined-e2e-journey.mjs`, then move QUIET to planning/_to_delete/). Re-read the device generation + driver version first and record them. Done when: step 10 shows state `disconnected` during unplug with the standard "Disconnected: ..." status text and `open` after replug (or a FAIL with evidence), and step 11 reports the counter deltas over 10 s on the real device.
+3. Report planning/reports/QA-reference-production-real-device.md + a results row in docs/benchmarks/combined-reference-production.md; commit.
 
-# Manager decisions (already made by QA-combined-project-end-to-end-journey, claude-opus)
-- Audio-service crash is simulated by taskkill of THIS app's mm-audio-service.exe PID only (found via the electron main process with this run's --remote-debugging-port); never by image name (would kill other lanes' services).
-- Render interruption = jobs.cancel on a running job; a hard kill of the FFmpeg child is not done (no per-app handle; killing ffmpeg.exe by name would hit other lanes). Recommendation only.
-- Video sound is off by default (DEFAULT_AUDIO_MIX.panelsMute); the harness includes it through the mixer checkbox, the user's way.
-- Missing capabilities (beat-synchronised video cuts, beat-anchored video events, song mixed into the video export, song shown in Music Video Quick mode) are findings for 1.6.12 Combined, not fix tasks.
+# Manager decisions (already made by QA-reference-production-adverse-conditions, claude-opus)
+- Deadline misses are read from the transport play/stop replies (`result.callbackOverruns`, `lateCommands`, `missingFrames`, `xruns`); the engineStats event is not forwarded to the renderer and no product change is needed to measure them.
+- Recovery check for step 10 = device state back as before (or `open`, or the standard Disconnected notice) AND the transport still playing with its position moving on.
+- Engine `tracks: 0` while playing from the Music Video studio (the song is not loaded into the engine there) is a finding for 1.6.12 Combined, like "song mixed into the video export"; not a fix task.
+- If the Scarlett is not connected or the PC cannot be made quiet, write `Result: blocked` naming the reason; never measure on a busy PC (contaminated).
 
 # Commit rule
-One commit per completed checkpoint group, subject `1.6.9 QA-reference-production-adverse-conditions: ... (<agent>)`, STATE updated before each commit.
+One commit per completed checkpoint group, subject `1.6.9 QA-reference-production-real-device: ... (<agent>)`, STATE updated before each commit.

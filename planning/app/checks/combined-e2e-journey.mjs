@@ -16,6 +16,12 @@ import os from 'node:os'
 import path from 'node:path'
 
 const PORT = 9447
+// Opt-in real device for steps 10/11: MM_E2E_REAL_DEVICE=<output device id, or a part of its name, e.g. "Focusrite">, opened through
+// the normal audio setup API (audio.devices + audio.open). MM_E2E_REAL_BACKEND (default wasapi-shared), MM_E2E_REAL_BUFFER (default 512).
+// Without the env the steps use the paced null clock exactly as before.
+const REAL_DEVICE = process.env.MM_E2E_REAL_DEVICE || ''
+const REAL_BACKEND = process.env.MM_E2E_REAL_BACKEND || 'wasapi-shared'
+const REAL_BUFFER = Number(process.env.MM_E2E_REAL_BUFFER) || 512
 const scratch = mkdtempSync(path.join(os.tmpdir(), 'mm-e2e-'))
 const projectFile = path.join(scratch, 'E2E music video.montage.json')
 const spawnLog = path.join(scratch, 'audio-spawns.log')
@@ -479,6 +485,18 @@ async function startTransportLog() {
 function lastTransport() {
   return app.ev(`const t = window.__e2eTs ?? []; const s = t.at(-1) ?? null; return s && { playing: s.playing ?? null, samplePosition: s.samplePosition ?? null, xruns: s.xruns ?? null, clockSource: s.clockSource ?? null, syncState: s.syncState ?? null, n: t.length }`).catch((e) => ({ error: String(e) }))
 }
+function openAudio() {
+  if (!REAL_DEVICE) return app.ev(`await window.api.audio.close().catch(() => null); return await window.api.audio.debugNull(2, { realtime: true })`).catch((e) => ({ error: String(e) }))
+  return app.ev(`await window.api.audio.close().catch(() => null)
+    const want = ${JSON.stringify(REAL_DEVICE)}, backend = ${JSON.stringify(REAL_BACKEND)}
+    const l = await window.api.audio.devices(backend, true)
+    const outs = l?.value?.outputs ?? []
+    const d = outs.find((x) => x.id === want) ?? outs.find((x) => String(x.name ?? '').toLowerCase().includes(want.toLowerCase()))
+    if (!d) return { ok: false, error: 'real device not found', backend, outputs: outs.map((x) => ({ id: x.id, name: x.name })) }
+    const r = await window.api.audio.open({ backend, outputId: d.id, sampleRate: 48000, bufferFrames: ${REAL_BUFFER} })
+    return { ...(r ?? {}), realDevice: { id: d.id, name: d.name, backend, bufferFrames: ${REAL_BUFFER} } }`).catch((e) => ({ error: String(e) }))
+}
+
 /** Play the song from the Music Video studio: its transport Play button when shown and enabled, else the transport API. */
 async function play() {
   const ui = await app.ev(`const b = document.querySelector('[data-testid="transport-play"]'); if (b && !b.disabled) { b.click(); await new Promise((r) => setTimeout(r, 400)); return 'transport-play button' } return null`).catch(() => null)
@@ -491,7 +509,7 @@ async function stepUnplug() {
   const S = 10
   await toStudio('combined')
   const before = snap(await live())
-  const open = await app.ev(`await window.api.audio.close().catch(() => null); return await window.api.audio.debugNull(2, { realtime: true })`).catch((e) => ({ error: String(e) }))
+  const open = await openAudio()
   await wait(1500)
   await startTransportLog()
   const started = await play()
@@ -517,7 +535,14 @@ async function stepUnplug() {
   const after = snap(await live())
   check(S, 'project hashes unchanged by the disconnect', canon(after) === canon(before), { before, after })
   const observed = during?.state === 'disconnected'
-  perf.unplug = { observed, during, afterState, playing0, playing1, started: started.via }
+  perf.unplug = { observed, during, afterState, playing0, playing1, started: started.via, realDevice: open?.realDevice ?? null }
+  if (REAL_DEVICE) {
+    check(S, `real device opened through the audio setup API (${REAL_DEVICE})`, open?.ok === true && !!open?.realDevice, open)
+    check(S, 'disconnect observed on the real device: state disconnected during unplug with the standard "Disconnected" status', observed && /Disconnected/.test(String(during?.status ?? '')), during)
+    check(S, 'device open again after replug', afterState?.state === 'open', afterState)
+    verdict(S, stepOk(S) ? 'PASS' : 'FAIL', `real device ${open?.realDevice?.name ?? REAL_DEVICE} (${REAL_BACKEND})`)
+    return
+  }
   verdict(S, !stepOk(S) ? 'FAIL' : observed ? 'PASS' : 'PARTIAL', observed ? undefined : 'with the null clock there is no device to disconnect (debugUnplug only marks a real open device); no crash and hashes unchanged, but the disconnect path itself needs the real interface (Scarlett, QUIET mode)')
 }
 
@@ -525,7 +550,7 @@ async function stepUnplug() {
 async function stepDeadlines() {
   const S = 11
   await toStudio('combined')
-  const open = await app.ev(`await window.api.audio.close().catch(() => null); return await window.api.audio.debugNull(2, { realtime: true })`).catch((e) => ({ error: String(e) }))
+  const open = await openAudio()
   await wait(1500)
   await startTransportLog()
   const pids = ourServicePids()
@@ -555,6 +580,12 @@ async function stepDeadlines() {
   check(S, 'no audio deadline misses during 10 s playback (callbackOverruns, lateCommands, missingFrames deltas 0)', measurable && delta.callbackOverruns === 0 && delta.lateCommands === 0 && (delta.missingFrames ?? 0) === 0, delta)
   perf.playback10s = { advancedSeconds: advanced, xrunsDelta: xruns, engineTracks, clockSource: t1s?.clockSource ?? null, mem0, mem1, counters: { start: c0, stop: c1, delta } }
   await app.ev(`window.__e2eOff?.(); return await window.api.audio.close()`).catch(() => null)
+  if (REAL_DEVICE) {
+    perf.playback10s.realDevice = open?.realDevice ?? null
+    check(S, `real device opened through the audio setup API (${REAL_DEVICE})`, open?.ok === true && !!open?.realDevice, open)
+    verdict(S, !stepOk(S) ? 'FAIL' : 'PASS', `real device ${open?.realDevice?.name ?? REAL_DEVICE} (${REAL_BACKEND}, ${REAL_BUFFER} frames): deadline misses ${JSON.stringify(delta)}, xruns delta ${xruns}; engine tracks while playing: ${engineTracks}`)
+    return
+  }
   verdict(S, !stepOk(S) ? 'FAIL' : 'PARTIAL', `10 s playback: deadline misses ${JSON.stringify(delta)}, memory measured; engine tracks while playing: ${engineTracks}${engineTracks === 0 ? ' (the song is NOT loaded into the engine from the Music Video studio: transport runs silent)' : ''}; null clock (paced, silent): real-device misses need the Scarlett in QUIET mode`)
 }
 
