@@ -12,7 +12,7 @@ Unchanged for export mix: Music Video song-in-export / beat-synced cuts remain *
 Wired TIME-ANCHORING rules onto existing `timebase.ts` (no time-system rewrite): four kinds (beat/frame/sample/absolute), property tests, contract guard, persisted video clip anchors, tempo moves beat-only, cross-studio immer atomic undo. Export A/V ≤ 1 frame deferred to **3500c** (explicit Depends).
 
 ## Commits
-(filled after commit)
+- `4306234f` 1.6.10 FC3: time-anchoring contracts for Music Video sync (Cursor)
 
 ## Checkpoints
 
