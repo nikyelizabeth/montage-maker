@@ -16,6 +16,8 @@ export interface RegionSpec {
   max: number
   default: number
   foldable: boolean
+  /** Region heading (B2: the region head and its Hide/Show labels). Missing = the default panel's title. */
+  title?: string
 }
 
 export type LayoutTemplateId = string
@@ -23,8 +25,8 @@ export type LayoutTemplateId = string
 export interface LayoutTemplate {
   id: LayoutTemplateId
   regions: readonly RegionSpec[]
-  /** Panel ids per region. */
-  defaultPanels: Readonly<Record<RegionId, readonly string[]>>
+  /** Panel ids per region (B2: partial, a template only names the regions it has). */
+  defaultPanels: Readonly<Partial<Record<RegionId, readonly string[]>>>
 }
 
 export interface RegionState {

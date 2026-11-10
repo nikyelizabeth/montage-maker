@@ -3,6 +3,7 @@ import type { JobSummary } from '../../../shared/jobs'
 import { BrandMark } from './BrandMark'
 import type { EditorMode, Project } from '../../../shared/types'
 import type { StudioBarLayout } from '../../../shared/headerLayout'
+import { studioDescriptor } from '../../../shared/studioRegistry'
 import { runCommand } from '../store/commands'
 import type { NavFlags } from '../../../shared/navModel'
 import { commandCompactLabel } from '../../../shared/commands'
@@ -243,6 +244,11 @@ export function HeaderMontageStudioBar(p: {
   barMore: MenuItem[]
   aiButton: React.ReactNode
 }): React.JSX.Element {
+  // B2 (ADR-001): a studio with a registered descriptor (Music Video) declares its bar slots; Video has none yet (G2) and
+  // keeps today's bar: spacer before the name, no centre transport, Export = file.export.
+  const slots = studioDescriptor(p.studio)?.bar
+  const centreTransport = slots?.centre.kind === 'transport'
+  const exportCommand = slots?.actions[0] ?? 'file.export'
   return (
     <div className="studio-bar" data-testid="studio-bar">
       <span className="studio-bar-mark" aria-hidden>
@@ -250,9 +256,9 @@ export function HeaderMontageStudioBar(p: {
       </span>
       {p.pagePill}
       {p.studioTabs}
-      {p.studio !== 'combined' && <div className="header-spacer" />}
+      {!centreTransport && <div className="header-spacer" />}
       {p.nameBlock}
-      {p.studio === 'combined' && p.barFit.transport !== 'none' && (
+      {centreTransport && p.barFit.transport !== 'none' && (
         <div className="studio-bar-transport" data-testid="studio-transport-slot" data-transport={p.barFit.transport} data-timecode={p.barFit.timecode ? 'on' : 'off'} />
       )}
       <div className="header-spacer" />
@@ -263,7 +269,7 @@ export function HeaderMontageStudioBar(p: {
         </span>
       )}
       {p.barFit.exportBtn && (
-        <Button kind="primary" className="studio-export-btn" disabled={p.exportDisabled} title={p.exportTitle} data-testid="export-video-btn" onClick={() => void runCommand('file.export')}>
+        <Button kind="primary" className="studio-export-btn" disabled={p.exportDisabled} title={p.exportTitle} data-testid="export-video-btn" onClick={() => void runCommand(exportCommand)}>
           Export video
         </Button>
       )}

@@ -20,6 +20,9 @@ Call `registerPanel({ id, title, dock, minSize, popOut, sections, studios })`.
 - `studios`: which studios offer it (`panelsForStudio`).
 Saved layouts use `layoutKey(studio, profile)`, one per studio and profile. Focus mode (`F`, `shared/focusMode.ts`) hides the side and lower regions and restores the exact layout, so a panel needs no extra code for it. Windows are placed inside the display work area (taskbar-safe).
 
+## 4b. Studios (`src/shared/studioRegistry.ts`, ADR-001)
+A studio declares a `StudioDescriptor` (`registerStudio`): label, accent tokens, layout template, bar slots (`identity`, `centre` = pages / transport / none, `status`, `actions` as command ids, `hideOrder` = which bar items give way first) and transport authority. The studio bar (`headerLayout.studioBarLayout`, `HeaderMontageStudioBar`) and `AdvancedView`'s regions read it instead of branching on the studio id. Since B2 only Music Video (`combined`) is registered; Video and Music still use their own code paths until B3 (gate G2). Layout templates (`layoutTemplate`, `gridRegions`) describe regions (min/max/default/title) and default panels; nothing is persisted by them (saved layouts keep today's `UiPrefs` shape until G4).
+
 ## 5. Inspectors
 An inspector is a list of sections (`SectionDef` ids such as `montageSections`). Put basic controls in the first sections and advanced ones in collapsed sections (progressive disclosure). Reuse shared components and tokens from `docs/design-system/README.md`.
 

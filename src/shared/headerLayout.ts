@@ -10,6 +10,7 @@
  * Never more than 3 rows. What cannot fit even then goes into the "More" menu (`overflow`), last resort.
  */
 import type { EditorMode } from './types'
+import { BAR_HIDE_ITEMS, studioDescriptor, type BarHideItem } from './studioRegistry'
 
 export type HeaderWorkspace = 'home' | 'montage' | 'library' | 'convert' | 'split' | 'jobs' | 'browser' | 'player'
 export type RightItem = 'undo' | 'mode' | 'estimate' | 'export' | 'assistant'
@@ -103,13 +104,16 @@ export function studioBarLayout(inp: StudioBarLayoutInput): StudioBarLayout {
   const name = Math.max(W.nameMin, inp.nameWidth)
   const gap = W.gap
   const overflow: StudioBarOverflow[] = []
+  // B2 (ADR-001): a studio with a registered descriptor (Music Video) declares its centre slot and the order items give way;
+  // Video and Music have none yet and keep today's behaviour (no transport, same order).
+  const desc = studioDescriptor(inp.studio)
   let mode = inp.studio !== 'music'
   let assistant = !!inp.assistant
   let estimate = true
   // F16: drop the Music bar's second Search; the top-bar Ctrl K stays on every screen.
   let search = false
-  let transport: StudioTransportFit = inp.studio === 'combined' ? 'full' : 'none'
-  let timecode = inp.studio === 'combined'
+  let transport: StudioTransportFit = desc?.bar.centre.kind === 'transport' ? 'full' : 'none'
+  let timecode = transport === 'full'
 
   const used = (): number => {
     let n = W.studioBarMark + gap + W.studioBarPill + gap + W.studioBarTabs + gap + name + gap
@@ -127,24 +131,39 @@ export function studioBarLayout(inp: StudioBarLayoutInput): StudioBarLayout {
     return n
   }
 
-  if (mode && (width < STUDIO_MODE_MIN_WIDTH || used() > inner)) {
-    mode = false
-    overflow.push('mode')
+  const giveWay: Record<BarHideItem, () => void> = {
+    mode() {
+      if (mode && (width < STUDIO_MODE_MIN_WIDTH || used() > inner)) {
+        mode = false
+        overflow.push('mode')
+      }
+    },
+    timecode() {
+      if (timecode && used() > inner) {
+        timecode = false
+        overflow.push('timecode')
+      }
+    },
+    transport() {
+      if (transport === 'full' && used() > inner) transport = 'playStop'
+    },
+    search() {
+      if (search && used() > inner) {
+        search = false
+        overflow.push('search')
+      }
+    },
+    assistant() {
+      if (assistant && used() > inner) {
+        assistant = false
+        overflow.push('assistant')
+      }
+    },
+    estimate() {
+      if (width < ESTIMATE_MIN_WIDTH && estimate && used() > inner) estimate = false
+    }
   }
-  if (timecode && used() > inner) {
-    timecode = false
-    overflow.push('timecode')
-  }
-  if (transport === 'full' && used() > inner) transport = 'playStop'
-  if (search && used() > inner) {
-    search = false
-    overflow.push('search')
-  }
-  if (assistant && used() > inner) {
-    assistant = false
-    overflow.push('assistant')
-  }
-  if (width < ESTIMATE_MIN_WIDTH && estimate && used() > inner) estimate = false
+  for (const item of desc?.bar.hideOrder ?? BAR_HIDE_ITEMS) giveWay[item as BarHideItem]()
 
   return { mode, assistant, estimate, exportBtn: true, transport, timecode, search, overflow }
 }
