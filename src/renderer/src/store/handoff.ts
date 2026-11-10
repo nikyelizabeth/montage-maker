@@ -33,6 +33,8 @@ export function sendToMusicStudio(pieceId: string): string {
   const r = startHandoff(store.getState().project, pieceId, { trackId: newId('ho-track'), clipId: newId('ho-clip'), sourceId: newId('ho-src') })
   if (!r.ok) return r.reason
   apply('Edit audio in Music Studio', r.project)
+  // App listens for this and opens the Music Studio (the project stays the same; only the studio view changes).
+  window.dispatchEvent(new CustomEvent('mm:open-studio', { detail: 'music' }))
   return ''
 }
 

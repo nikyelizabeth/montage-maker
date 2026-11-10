@@ -330,6 +330,16 @@ export default function App(): React.JSX.Element {
   const isUnlocked = useCallback(() => unlockedRef.current, [])
   const studioRef = useRef<WorkspaceMode>('video')
   const getStudio = useCallback(() => studioRef.current, [])
+  const openStudioRef = useRef<(s: WorkspaceMode) => void>(() => undefined)
+  useEffect(() => {
+    // UX-cross-app-handoff: "Edit audio in Music Studio" asks App to show the Music Studio.
+    const h = (e: Event): void => {
+      const want = parseWorkspaceMode((e as CustomEvent<string>).detail)
+      openStudioRef.current(want)
+    }
+    window.addEventListener('mm:open-studio', h)
+    return () => window.removeEventListener('mm:open-studio', h)
+  }, [])
   const [sessionLoaded, setSessionLoaded] = useState(false)
   const saveTimer = useRef<number | undefined>(undefined)
   const sessionSave = useRef<DebouncedSave | null>(null)
@@ -1619,6 +1629,7 @@ export default function App(): React.JSX.Element {
       }
     }
   }
+  openStudioRef.current = switchStudio
   const studioView = workspaceView(studio, project, FLAGS, isCommandId)
   /** Music Studio shows its own area (status line, empty state); the video editor is not drawn under it. */
   const musicShown = isMusicShown(studio, FLAGS)
