@@ -172,8 +172,9 @@ import { forgetProtectedThumbs } from './components/Thumb'
 import { PlayerDock } from './components/PlayerDock'
 import { ContextMenu } from './components/ContextMenu'
 import type { PlayerHost } from './store/playerActions'
-import { openLauncher, openPlayer } from './store/player'
-import { playerQueueOf, queueFrom } from '../../shared/player'
+import { notePlayerView, openPlayer, pickAndPlay, usePlayerPageAsk } from './store/player'
+import { PlayerPage } from './components/PlayerPage'
+import { queueFrom } from '../../shared/player'
 import { forgetProtectedSceneShots } from './preview/sceneShots'
 import { forgetCapture } from './preview/capture'
 import { ThumbnailDialog } from './components/ThumbnailDialog'
@@ -266,6 +267,13 @@ export default function App(): React.JSX.Element {
   const nav = useNavigation(FLAGS)
   const { openPage, enterEditor } = nav
   const view = nav.state.page
+  // OP-2: the Player is a page. Every "Play" (lists, jobs, Open file…) asks for it; the player store learns the shown page
+  // so the floating player (queue actions only) stays on the page where it started.
+  const playerPageAsk = usePlayerPageAsk()
+  useEffect(() => {
+    if (playerPageAsk) openPage('player')
+  }, [playerPageAsk, openPage])
+  useEffect(() => notePlayerView(view), [view])
   const [jobs, setJobs] = useState<JobSummary[]>([])
   const [security, setSecurity] = useState<SecurityState | null>(null)
   const [showSecurity, setShowSecurity] = useState(false)
@@ -1742,8 +1750,8 @@ export default function App(): React.JSX.Element {
     'media.importFiles': { run: async () => void (await importPaths(await window.api.pickFiles('media'))) },
     'media.importFolder': { run: async () => void (await importPaths(await window.api.pickFolder(), true)) },
     'media.fromLibrary': { run: () => uiRun.current('fromLibrary', 'media') },
-    'player.open': { run: () => openLauncher() },
-    'player.openFile': { run: async () => void openPlayer(playerQueueOf(await window.api.pickFiles('media'))) },
+    'player.open': { run: () => openPage('player') },
+    'player.openFile': { run: () => pickAndPlay() },
     'help.shortcuts': { run: () => setShowShortcuts(true) },
     'search.open': { run: () => setShowSearch(true) },
     'edit.undo': { run: store.undo, label: () => (doc.undoLabel ? `Undo ${doc.undoLabel}` : 'Undo') },
@@ -2059,6 +2067,23 @@ export default function App(): React.JSX.Element {
             openPage('split')
             void openSplitFile(file)
           }}
+        />
+      )}
+      {view === 'player' && unlocked && (
+        <PlayerPage
+          exportBusy={jobs.some((j) => j.status === 'running')}
+          onFromLibrary={() =>
+            setPicker({
+              title: 'Open in the player',
+              multiple: true,
+              accept: (a) => !!a.src,
+              onPick: (assets) => {
+                setPicker(null)
+                openPlayer(queueFrom(assets.map((a) => ({ path: a.src, title: a.title })), assets[0]?.src ?? ''))
+              },
+              onCancel: () => setPicker(null)
+            })
+          }
         />
       )}
       {view === 'montage' && !projectLock && musicShown && <MusicWorkspace music={project.music} view={studioView} />}
@@ -2418,23 +2443,7 @@ export default function App(): React.JSX.Element {
       )}
       {showShortcuts && <ShortcutsDialog onClose={() => setShowShortcuts(false)} />}
       {showSearch && unlocked && <CommandSearch ctx={cmdCtx} onClose={() => setShowSearch(false)} />}
-      <PlayerDock
-        unlocked={unlocked}
-        host={playerHost}
-        exportBusy={jobs.some((j) => j.status === 'running')}
-        onFromLibrary={() =>
-          setPicker({
-            title: 'Open in the player',
-            multiple: true,
-            accept: (a) => !!a.src,
-            onPick: (assets) => {
-              setPicker(null)
-              openPlayer(queueFrom(assets.map((a) => ({ path: a.src, title: a.title })), assets[0]?.src ?? ''))
-            },
-            onCancel: () => setPicker(null)
-          })
-        }
-      />
+      <PlayerDock unlocked={unlocked} view={view} host={playerHost} exportBusy={jobs.some((j) => j.status === 'running')} />
       {scopeMenu && unlocked && (
         <ContextMenu x={Math.round(window.innerWidth / 2) - 100} y={Math.round(window.innerHeight / 3)} items={scopeMenu.items} onClose={() => setScopeMenu(null)} />
       )}
@@ -2453,7 +2462,7 @@ export default function App(): React.JSX.Element {
       )}
       {showTutorial && (
         <TutorialPanel
-          view={view === 'home' ? 'montage' : view}
+          view={view === 'home' || view === 'player' ? 'montage' : view}
           mode={mode}
           onTour={startTour}
           onDemo={() => void openDemo()}

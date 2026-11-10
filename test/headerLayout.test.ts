@@ -35,7 +35,7 @@ test('menu row stays the full bar at 1024+ wide when the studio switcher is not 
 test('right cluster per workspace', () => {
   assert.deepEqual(rightItems('montage', true), ['undo', 'mode', 'estimate', 'export', 'assistant'])
   assert.deepEqual(rightItems('split', false), ['undo', 'estimate'])
-  for (const w of ['library', 'convert', 'jobs', 'browser'] as HeaderWorkspace[]) assert.deepEqual(rightItems(w, false), ['undo'])
+  for (const w of ['library', 'convert', 'jobs', 'browser', 'player'] as HeaderWorkspace[]) assert.deepEqual(rightItems(w, false), ['undo'])
 })
 
 test('wide windows keep everything on two rows', () => {

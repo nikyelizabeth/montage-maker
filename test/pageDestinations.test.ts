@@ -14,7 +14,7 @@ test('every page appears exactly once in the shared page list, each opened by a 
 
 test('page pill labels settle on one name from the registry (F14)', () => {
   const byId = Object.fromEntries(PAGE_DESTINATIONS.map((d) => [d.id, d.label]))
-  assert.equal(byId.player, 'Media Player')
+  assert.equal(byId.player, 'Player', 'OP-2: the pill says "Player"; menus and Ctrl K keep "Media Player"')
   assert.equal(byId.split, 'Split / Trim')
   assert.equal(byId.jobs, 'Jobs')
   for (const d of PAGE_DESTINATIONS) {
@@ -24,10 +24,10 @@ test('page pill labels settle on one name from the registry (F14)', () => {
 })
 
 test('currentPage names the page, or null for a studio', () => {
-  assert.equal(currentPage('browser', false), 'browser')
-  assert.equal(currentPage('library', false), 'library')
-  assert.equal(currentPage('montage', false), null)
-  assert.equal(currentPage('montage', true), 'player')
+  assert.equal(currentPage('browser'), 'browser')
+  assert.equal(currentPage('library'), 'library')
+  assert.equal(currentPage('player'), 'player')
+  assert.equal(currentPage('montage'), null)
 })
 
 const MODES = ['video', 'music', 'combined'] as const
@@ -69,8 +69,8 @@ test('the studio bar has one page selector: the left pill (studios + every page 
   const items = bars.slice(bars.indexOf('function pagePillItems'), bars.indexOf('export function HeaderPagePill'))
   assert.equal(items.match(/PAGE_DESTINATIONS\.map/g)?.length, 1)
   assert.match(items, /modes\.map/)
-  // Every non-Home bar gets a pill instance from Header (null/page/player variants).
-  assert.equal(header.match(/<HeaderPagePill /g)?.length, 3)
+  // Every non-Home bar gets a pill instance from Header (null = studio, page = every page incl. the Player page, OP-2).
+  assert.equal(header.match(/<HeaderPagePill /g)?.length, 2)
   assert.match(bars, /export function HeaderPlayerStudioBar/)
   assert.match(bars, /export function HeaderMontageStudioBar/)
   assert.match(bars, /export function HeaderMusicStudioBar/)

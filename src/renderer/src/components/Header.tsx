@@ -238,10 +238,9 @@ export function Header(p: Props): React.JSX.Element {
   const has = (k: RightItem): boolean => layout.right.includes(k)
   const more = buildHeaderOverflowMore(layout.rightOverflow, p.mode, p.onMode, p.onEstimate, p.assistantOpen, p.onAssistant, layout.toolsOverflow, tools)
   const modes = headerStudioModes(p.flags, p.studio)
-  const page = currentPage(p.view, false)
+  const page = currentPage(p.view)
   const pagePillNull = <HeaderPagePill page={null} studio={p.studio} modes={modes} />
   const pagePillPage = <HeaderPagePill page={page} studio={p.studio} modes={modes} />
-  const pagePillPlayer = <HeaderPagePill page="player" studio={p.studio} modes={modes} />
   // Menus that do not fit go into one trailing "…" menu (submenus), never the whole row into a single button.
   const barMenus: BarMenu[] =
     layout.menusShown >= menus.length
@@ -332,7 +331,8 @@ export function Header(p: Props): React.JSX.Element {
       aiButton={aiButton}
     />
   )
-  const playerBar = playing ? <HeaderPlayerStudioBar playing={playing} pagePill={pagePillPlayer} /> : null
+  // OP-2: the player's own bar only on the Player page while something plays; the floating player never changes the bar.
+  const playerBar = p.view === 'player' && playing ? <HeaderPlayerStudioBar playing={playing} pagePill={pagePillPage} /> : null
   const workspaceBar = (
     <HeaderWorkspaceStudioBar
       view={p.view}

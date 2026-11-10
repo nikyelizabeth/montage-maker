@@ -15,7 +15,8 @@ Every bar, menu, command, shortcut and Home card calls an action of `useNavigati
 - A studio switch always shows the editor ('montage'); opening a page never changes the studio.
 - Music / Music Video are remembered (saved studio + layouts + windows) only with `musicStudio`; without it the session
   shows a notice for the picked studio and nothing is persisted.
-- The Player is a window/overlay (store/player.ts), not a page of this store: opening it leaves page and studio.
+- The Player is a page of this store ('player', OP-2); its queue lives in store/player.ts. The floating player (only for
+  "Play next" / "Add to queue" on another page, `shared/playerFloat`) is not a page and never changes page or studio.
 - Navigation never changes project content. Persisting the remembered studio stays with App (it owns settings).
 
 ## Dependencies

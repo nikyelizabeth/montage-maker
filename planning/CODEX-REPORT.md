@@ -1,12 +1,12 @@
-# FC3-sync-time-music-video
+# UX-player-real-page
 
-Agent: Cursor  
+Agent: claude-opus  
 Result: done  
 Lane: A  
-Report: planning/reports/FC3-sync-time-music-video.md
+Report: planning/reports/UX-player-real-page.md
 
 ## Journey status
-Export song-in-Music-Video still waiting on **3500c**. Time/anchor contracts (beat/frame/sample/absolute) landed for that work.
+Play media without a project: works end to end in the built app (page selector / Home Player tab → Player page → From Library → playing → ✕ back to the empty page). No journey stage regressed.
 
 ## Summary
-TIME-ANCHORING.md + timebase helpers; video clip anchors; property + contract-guard tests; cross-studio immer undo; Combined playhead uses timebase for seconds→samples. CP5: Depends **3500c**. typecheck OK; targeted tests 34/34 then 10/10 including playhead. Dirty entry tree not committed.
+OP-2: the Player is a real page in the navigation store with its own empty state (Open file…, From Library…, Recent); the pill says "● Player ▾". Every Play opens the page; the small floating player is only for Play next / Add to player queue, stays on the page where it started, closes with ✕ and never follows (shared/playerFloat). typecheck clean; targeted tests 23/23 + 47/47; harness ux-player-real-page.mjs 16/16 PASS at 1366x768 and 1440x900; full suite: 1 pre-existing failure (studioNav.test.ts:125, F15 music commands) queued as 3511b-FIX-studioNav-music-command-allowlist. UI review queued: 3511a-UIREVIEW-UX-player-real-page.

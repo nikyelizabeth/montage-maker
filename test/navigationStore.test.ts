@@ -38,7 +38,7 @@ test('every page -> every studio: the studio tab leaves the page for that studio
         assert.equal(shownStudio(n, 'video'), studio)
         assert.ok(inEditor(n))
         assert.deepEqual(n.history, [page])
-        assert.equal(currentPage(n.page, false), null, 'no page named by the pill in a studio')
+        assert.equal(currentPage(n.page), null, 'no page named by the pill in a studio')
       }
 })
 
@@ -59,7 +59,7 @@ test('studio -> every page: the page opens, the studio is kept', () => {
       assert.equal(n.page, page)
       assert.equal(n.studioAsk, studio, `${studio} kept on ${page}`)
       assert.deepEqual(n.history, ['montage'])
-      assert.equal(currentPage(n.page, false), page)
+      assert.equal(currentPage(n.page), page)
     }
 })
 
@@ -132,9 +132,30 @@ test('feature flag: Music and Music Video are remembered only with musicStudio; 
   assert.equal(musicShown('combined', ON), false)
 })
 
-test('Player is a window, not a store page: opening it leaves page and studio; the pill says Player', () => {
-  assert.ok(!(VIEWS as readonly string[]).includes('player'))
-  for (const v of VIEWS) assert.equal(currentPage(v, true), 'player')
+test('OP-2: the Player is a real page: every page/studio opens it, the studio is kept, the pill says Player', () => {
+  assert.ok(VIEWS.includes('player'))
+  for (const from of VIEWS)
+    for (const ask of [null, ...WORKSPACE_MODES]) {
+      const n = navReduce(at(from, ask), { type: 'openPage', page: 'player' })
+      assert.equal(n.page, 'player')
+      assert.equal(n.studioAsk, ask, `${from}: studio kept`)
+      assert.equal(currentPage(n.page), 'player')
+      assert.ok(!inEditor(n))
+    }
+  // Back leaves the Player page for where the user came from.
+  const s = navReduce(navReduce(initialNav, { type: 'openPage', page: 'library' }), { type: 'openPage', page: 'player' })
+  assert.equal(navReduce(s, { type: 'back' }).page, 'library')
+})
+
+test('OP-2: player.open and the Play actions open the Player page (no launcher overlay); the float is only for queue actions', () => {
+  const app = readFileSync(new URL('../src/renderer/src/App.tsx', import.meta.url), 'utf8')
+  assert.match(app, /'player\.open': \{ run: \(\) => openPage\('player'\) \}/)
+  assert.match(app, /if \(playerPageAsk\) openPage\('player'\)/)
+  assert.match(app, /view === 'player' && unlocked && \(\s*<PlayerPage/)
+  const store = readFileSync(new URL('../src/renderer/src/store/player.ts', import.meta.url), 'utf8')
+  assert.doesNotMatch(store, /openLauncher|launcher = true/, 'no floating launcher any more')
+  const dock = readFileSync(new URL('../src/renderer/src/components/PlayerDock.tsx', import.meta.url), 'utf8')
+  assert.match(dock, /floatShown\(float, view, true\)/)
 })
 
 test('App.tsx sets view/studio state only through the navigation store', () => {

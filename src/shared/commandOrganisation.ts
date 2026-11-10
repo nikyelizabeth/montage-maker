@@ -265,7 +265,7 @@ export const SURFACES: Readonly<Record<string, readonly Surface[]>> = {
   ],
   'file.home': [{ kind: 'studio-bar', where: 'Studio bar page pill', label: 'Home', via: 'registry' }],
   'workspace.library': [{ kind: 'studio-bar', where: 'Studio bar page pill', label: 'Library', via: 'registry' }],
-  'player.open': [{ kind: 'studio-bar', where: 'Studio bar page pill', label: 'Media Player', via: 'registry' }],
+  'player.open': [{ kind: 'studio-bar', where: 'Studio bar page pill', label: 'Player', via: 'registry' }],
   'workspace.browser': [{ kind: 'studio-bar', where: 'Studio bar page pill', label: 'Browser', via: 'registry' }],
   'workspace.split': [{ kind: 'studio-bar', where: 'Studio bar page pill', label: 'Split / Trim', via: 'registry' }],
   'workspace.convert': [{ kind: 'studio-bar', where: 'Studio bar page pill', label: 'Convert', via: 'registry' }],

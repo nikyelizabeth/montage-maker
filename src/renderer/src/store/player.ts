@@ -1,8 +1,9 @@
 import { useSyncExternalStore } from 'react'
-import { enqueueItems, playableItems, queueFrom, type PlayerItem } from '../../../shared/player'
+import { enqueueItems, playableItems, playerQueueOf, queueFrom, type PlayerItem } from '../../../shared/player'
 import { queueForOutputs } from '../../../shared/playerSources'
 import { addPlayerRecents, dropProtectedRecents } from '../../../shared/playerRecents'
 import { isProtectedPath } from '../../../shared/library'
+import { NO_FLOAT, floatOnEnqueue, floatOnView, type PlayerFloat } from '../../../shared/playerFloat'
 
 /**
  * The docked media player's queue (MP-1). Nothing is stored on disk. The start panel's recents (HM-1) live in memory only,
@@ -14,38 +15,48 @@ export interface PlayerQueue {
 }
 
 let state: PlayerQueue | null = null
-/** HM-1: the player was opened from Home / Command Search with nothing to play yet (shows Open file(s), Library, recents). */
-let launcher = false
 let recents: PlayerItem[] = []
+/** OP-2: the floating player (queue actions on another page only) and the page it belongs to (shared/playerFloat). */
+let float: PlayerFloat = NO_FLOAT
+/** The page App shows (told by App through notePlayerView), so a queue action knows where its float belongs. */
+let shownView = 'montage'
+/** Counts "show the Player page" requests (Play from a list, a job, Open file…); App answers each with openPage('player'). */
+let pageAsk = 0
 const subs = new Set<() => void>()
 const emit = (): void => subs.forEach((fn) => fn())
 
 export const getPlayer = (): PlayerQueue | null => state
-export const getLauncher = (): boolean => launcher && !state
 export const getRecents = (): PlayerItem[] => recents
+export const getPlayerFloat = (): PlayerFloat => float
+export const getPlayerPageAsk = (): number => pageAsk
 
+/** Plays a queue on the Player page (OP-2: playing is never the floating player). */
 export function openPlayer(q: PlayerQueue | null): void {
   state = q && q.items.length ? { items: q.items, index: Math.min(Math.max(q.index, 0), q.items.length - 1) } : null
   if (state) {
-    launcher = false
     recents = addPlayerRecents(recents, state.items, isProtectedPath)
+    float = NO_FLOAT
+    pageAsk++
   }
   emit()
 }
 
-/** Shows the player's start panel (no project needed). */
-export function openLauncher(): void {
-  launcher = true
+/** "Open file…": the user picks media files and they play on the Player page. Nothing picked = no change. */
+export async function pickAndPlay(): Promise<void> {
+  openPlayer(playerQueueOf(await window.api.pickFiles('media')))
+}
+
+/** App reports the shown page: the Player page adopts a floating queue (shared/playerFloat). */
+export function notePlayerView(view: string): void {
+  shownView = view
+  const next = floatOnView(float, view)
+  if (next === float) return
+  float = next
   emit()
 }
-export function closeLauncher(): void {
-  if (!launcher) return
-  launcher = false
-  emit()
-}
-/** Forgets the recents and the start panel (the app locked). */
+
+/** Forgets the recents (the app locked). */
 export function forgetPlayerRecents(): void {
-  launcher = false
   recents = []
   emit()
 }
@@ -83,6 +94,7 @@ export async function enqueuePlayer(all: { path?: string | null; title?: string 
   if (!r.added) return 'The queue is full (500 items).'
   const fresh = !state
   state = r.queue
+  float = floatOnEnqueue(shownView)
   emit()
   if (fresh) return 'Started the player with this item.'
   return `${r.added === 1 ? 'Added 1 item' : `Added ${r.added} items`} ${where === 'next' ? 'to play next' : 'to the end of the queue'}${r.added < items.length ? ' (the queue is full, the rest were left out)' : ''}.`
@@ -103,9 +115,9 @@ export function setPlayerIndex(i: number): void {
 
 /** Closes the player and forgets the queue (also called when the app or a protected folder locks). */
 export function closePlayer(): void {
-  if (!state && !launcher) return
+  if (!state && !float.floating) return
   state = null
-  launcher = false
+  float = NO_FLOAT
   emit()
 }
 
@@ -131,5 +143,6 @@ const subscribe = (fn: () => void): (() => void) => {
 }
 
 export const usePlayerQueue = (): PlayerQueue | null => useSyncExternalStore(subscribe, getPlayer)
-export const usePlayerLauncher = (): boolean => useSyncExternalStore(subscribe, getLauncher)
+export const usePlayerFloat = (): PlayerFloat => useSyncExternalStore(subscribe, getPlayerFloat)
+export const usePlayerPageAsk = (): number => useSyncExternalStore(subscribe, getPlayerPageAsk)
 export const usePlayerRecents = (): PlayerItem[] => useSyncExternalStore(subscribe, getRecents)

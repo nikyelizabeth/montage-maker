@@ -274,7 +274,7 @@
     {
       "file": "src/renderer/src/components/PlayerDock.tsx",
       "rule": "view calls IPC (window.api) directly; move it into model/services",
-      "count": 5
+      "count": 4
     },
     {
       "file": "src/renderer/src/components/PopOut.tsx",

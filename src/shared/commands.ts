@@ -257,7 +257,7 @@ export const COMMANDS: readonly CommandDef[] = [
   def('timeline.addKeyframe', 'Add keyframe', 'Timeline', 'TimelineView.editKey(K)', 'Add a keyframe at the playhead for the property you edited last (Volume to start with) on the selected clip or music', { shortcut: 'K', local: true, needs: ['unlocked', 'workspace:montage'] }),
   // Media player (MP-1): plays source files; separate from the montage Preview. Opening it is a global command; the keys below are live only while it is open.
   def('player.openFile', 'Play a file…', 'Media', 'App.openPlayerFile', 'Choose a video, audio file, GIF or picture and play it in the media player (no project needed)', { needs: ['unlocked'] }),
-  def('player.open', 'Media Player', 'Media', 'App.openMediaPlayer', 'Open the media player with no project: open files, open from the Library, or play something recent', { needs: ['unlocked'] }),
+  def('player.open', 'Media Player', 'Media', 'App.openMediaPlayer', 'Open the media player with no project: open files, open from the Library, or play something recent', { needs: ['unlocked'], shortLabel: 'Player' }),
   def('player.playPause', 'Player: play / pause', 'Playback', 'MediaPlayer.actions.playPause', 'Start or pause the media player', { shortcut: 'Space', also: ['K'], local: true, needs: ['unlocked'] }),
   def('player.stop', 'Player: stop', 'Playback', 'MediaPlayer.actions.stop', 'Stop the media player and go back to the start', { shortcut: 'X', local: true, needs: ['unlocked'] }),
   def('player.next', 'Player: next item', 'Playback', 'MediaPlayer.actions.next', 'Play the next item in the player', { shortcut: 'PageDown', also: ['N'], local: true, needs: ['unlocked'] }),

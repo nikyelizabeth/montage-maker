@@ -32,9 +32,8 @@ export const PAGE_DESTINATIONS: readonly PageDestination[] = [
   page('jobs', 'workspace.jobs', 'Exports and other background work')
 ]
 
-/** The page shown, or null when a studio (the montage view) is shown. */
-export function currentPage(view: string, playerOpen: boolean): PageId | null {
-  if (playerOpen) return 'player'
+/** The page shown, or null when a studio (the montage view) is shown. The Player is a page (OP-2). */
+export function currentPage(view: string): PageId | null {
   return PAGE_DESTINATIONS.some((d) => d.id === view) ? (view as PageId) : null
 }
 

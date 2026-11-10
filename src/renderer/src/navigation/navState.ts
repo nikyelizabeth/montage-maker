@@ -5,13 +5,14 @@
  *
  * State
  * - page: what fills the window. 'montage' is the studio editor; every other value is a page (Home, Library, Browser,
- *   Split, Convert, Jobs).
+ *   Split, Convert, Jobs, Player).
  * - studioAsk: the studio picked in this session. null = the profile's saved studio (settings.ui.workspaceMode).
  *   Shown studio = studioAsk ?? saved (selector shownStudio).
  * - history: earlier pages for back(), newest last, at most HISTORY_MAX.
  *
- * The Player is not a page of this store: it is a separate window/overlay (store/player.ts, command 'player.open').
- * Opening it leaves page and studio untouched; the pill shows "Player" while it is open (pageDestinations.currentPage).
+ * The Player is a page like the others (OP-2, owner 2026-11-09): 'player.open', the page selector and Home's Player tab
+ * open it; its queue lives in store/player.ts. The small floating player (queue actions on another page only) is not a
+ * page and never changes page or studio (shared/playerFloat).
  *
  * Feature flags: Music and Music Video are real studios only with musicStudio. openStudio still shows the picked studio
  * for the session (a StudioNotice explains it is not available), but studioSwitch() says it must not be remembered,
@@ -23,7 +24,7 @@ import type { View } from '../components/viewTypes'
 export type { View }
 export type Flags = { musicStudio: boolean }
 
-export const VIEWS: readonly View[] = ['home', 'montage', 'library', 'convert', 'split', 'jobs', 'browser']
+export const VIEWS: readonly View[] = ['home', 'montage', 'library', 'convert', 'split', 'jobs', 'browser', 'player']
 export const HISTORY_MAX = 20
 
 export interface NavState {

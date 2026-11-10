@@ -3441,7 +3441,8 @@
       "local": false,
       "needs": [
         "unlocked",
-        "music-studio"
+        "music-studio",
+        "audio-engine"
       ],
       "commandSearch": true,
       "nativeMenu": false,
@@ -3502,7 +3503,9 @@
       "needs": [
         "unlocked",
         "music-studio",
-        "project-writable"
+        "project-writable",
+        "audio-engine",
+        "music-record-target"
       ],
       "commandSearch": true,
       "nativeMenu": false,
@@ -3866,7 +3869,8 @@
       "local": false,
       "needs": [
         "unlocked",
-        "music-studio"
+        "music-studio",
+        "audio-engine"
       ],
       "commandSearch": true,
       "nativeMenu": false,
@@ -3926,7 +3930,8 @@
       "local": false,
       "needs": [
         "unlocked",
-        "music-studio"
+        "music-studio",
+        "audio-engine"
       ],
       "commandSearch": true,
       "nativeMenu": false,
@@ -8710,7 +8715,7 @@
     {
       "id": "player.open",
       "label": "Media Player",
-      "shortLabel": null,
+      "shortLabel": "Player",
       "category": "Media",
       "menus": [
         "Media > Media Player"
@@ -8758,13 +8763,13 @@
         "Ctrl K"
       ],
       "screenLabels": [
-        "Media Player"
+        "Player"
       ],
       "surfaces": [
         {
           "kind": "studio-bar",
           "where": "Studio bar page pill",
-          "label": "Media Player",
+          "label": "Player",
           "via": "registry"
         }
       ],
