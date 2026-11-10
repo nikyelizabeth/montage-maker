@@ -1,10 +1,16 @@
 import assert from 'node:assert/strict'
+import { mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs'
 import { test } from 'node:test'
-import { createUpdateChecker, readBuildSha, resolveBuildSha, type UpdaterLike } from '../src/main/updateCheck'
-import { autoCheckDefault, belongsTo, checkDue, cleanPrefs, compareVersions, defaultSettings, installBlockers, isSnoozed, nextDelayMs, notesSummary, notesText, prereleaseTag, resolveSettings, retryAfterMs, SNOOZE_MS, statusFromDownloadError, statusFromError, statusFromResult, updateChannel, type UpdatePrefs } from '../src/shared/updates'
-import { mkdtempSync, writeFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import os from 'node:os'
+import { createUpdateChecker, readBuildSha, resolveBuildSha, type UpdaterLike } from '../src/main/updateCheck'
+import { autoCheckDefault, belongsTo, checkDue, cleanPrefs, compareVersions, defaultSettings, installBlockers, isSnoozed, nextDelayMs, notesSummary, notesText, prereleaseTag, resolveSettings, retryAfterMs, SNOOZE_MS, statusFromDownloadError, statusFromError, statusFromResult, updateChannel, type UpdatePrefs } from '../src/shared/updates'
+
+// Live feed helpers import electron + electron-updater; stub electron before loading them.
+const liveUserData = mkdtempSync(join(os.tmpdir(), 'mm-updates-live-'))
+process.env.MM_STUB_USERDATA = liveUserData
+const { applyUpdaterFeed, attachLiveFeed, fetchGitHubPreviousBuilds, invokeInstallPrevious } = await import('../src/main/updates')
+type FeedConfigurable = import('../src/main/updates').FeedConfigurable
 
 // Spec §31 part 1: channels, version filtering, state mapping, and the checker with a mocked updater.
 
@@ -568,4 +574,203 @@ test('checker: installPrevious downloads then installs only on Development feed'
   await stable.c.load()
   assert.equal((await stable.c.installPrevious('1.6.9-dev.1', false)).ok, false)
   assert.deepEqual(stableCalls, [])
+})
+
+function mockFeedUpdater(): FeedConfigurable & { feeds: Record<string, unknown>[] } {
+  const feeds: Record<string, unknown>[] = []
+  return {
+    feeds,
+    channel: 'latest',
+    allowPrerelease: false,
+    allowDowngrade: false,
+    setFeedURL(cfg) {
+      feeds.push({ ...cfg })
+      if (typeof cfg.channel === 'string') this.channel = cfg.channel
+    }
+  }
+}
+
+test('live feed: applyUpdaterFeed switches channel / allowPrerelease with settings.feed', () => {
+  const u = mockFeedUpdater()
+  assert.equal(applyUpdaterFeed(u, { build: 'stable', feed: 'stablePrivate' }), 'latest')
+  assert.equal(u.channel, 'latest')
+  assert.equal(u.allowPrerelease, false)
+  assert.equal(u.allowDowngrade, false)
+  assert.deepEqual(u.feeds.at(-1), { provider: 'github', owner: 'nikyelizabeth', repo: 'montage-maker-releases', channel: 'latest' })
+
+  assert.equal(applyUpdaterFeed(u, { build: 'stable', feed: 'development' }), 'development')
+  assert.equal(u.channel, 'development')
+  assert.equal(u.allowPrerelease, true)
+  assert.equal(u.allowDowngrade, false) // not armed
+  assert.equal((u.feeds.at(-1) as { channel: string }).channel, 'development')
+
+  assert.equal(applyUpdaterFeed(u, { build: 'stable', feed: 'development', allowDowngrade: true }), 'development')
+  assert.equal(u.allowDowngrade, true)
+
+  // Downgrade flag ignored on Stable private even if requested.
+  assert.equal(applyUpdaterFeed(u, { build: 'stable', feed: 'stablePrivate', allowDowngrade: true }), 'latest')
+  assert.equal(u.allowDowngrade, false)
+
+  // Separate Dev identity stays preview.
+  assert.equal(applyUpdaterFeed(u, { build: 'dev', feed: 'development', allowDowngrade: true }), 'preview')
+  assert.equal(u.allowPrerelease, true)
+  assert.equal(u.allowDowngrade, false)
+})
+
+test('live feed: attachLiveFeed refreshes on feed change and arms downgrade only for installPrevious', async () => {
+  const feeds: string[] = []
+  const syncLog: boolean[] = []
+  const t = make(
+    {
+      checkForUpdates: async () => ({ isUpdateAvailable: false, updateInfo: { version: '1.6.9-dev.3', prerelease: true } }),
+      downloadUpdate: async () => undefined,
+      quitAndInstall: () => undefined
+    },
+    { feed: 'stablePrivate' },
+    'stable',
+    {},
+    [],
+    {
+      version: '1.6.9-dev.3',
+      loadPreviousBuilds: () => [{ version: '1.6.9-dev.1' }, { version: '1.6.9-dev.2' }]
+    }
+  )
+  const live = attachLiveFeed(t.c, {
+    sync: (allowDowngrade) => {
+      syncLog.push(allowDowngrade)
+      feeds.push(applyUpdaterFeed(mockFeedUpdater(), { build: 'stable', feed: t.c.view().settings.feed, allowDowngrade }))
+    }
+  })
+  await live.load()
+  assert.deepEqual(syncLog, [false])
+  assert.equal(feeds.at(-1), 'latest')
+
+  await live.setSettings({ feed: 'development' })
+  assert.equal(live.view().channel, 'development')
+  assert.equal(feeds.at(-1), 'development')
+  assert.equal(syncLog.at(-1), false)
+
+  await live.installPrevious('1.6.9-dev.2', false)
+  // Armed true then restored false around the call.
+  assert.ok(syncLog.includes(true))
+  assert.equal(syncLog.at(-1), false)
+})
+
+test('IPC: invokeInstallPrevious reaches checker.installPrevious', async () => {
+  let lastVersion = ''
+  let lastUnsaved = true
+  let lastConfirm = false
+  const r = await invokeInstallPrevious(
+    {
+      installPrevious: async (version, unsavedWork, confirmOthers) => {
+        lastVersion = version
+        lastUnsaved = unsavedWork
+        lastConfirm = confirmOthers ?? false
+        return { ok: true, blockers: [], view: { version: 'x' } as never }
+      }
+    },
+    '1.6.9-dev.1',
+    false,
+    true
+  )
+  assert.equal(r.ok, true)
+  assert.equal(lastVersion, '1.6.9-dev.1')
+  assert.equal(lastUnsaved, false)
+  assert.equal(lastConfirm, true)
+  // Non-string version becomes ''.
+  await invokeInstallPrevious(
+    {
+      installPrevious: async (version) => {
+        lastVersion = version
+        return { ok: false, blockers: [], view: null as never }
+      }
+    },
+    12,
+    true,
+    false
+  )
+  assert.equal(lastVersion, '')
+})
+
+// NOTE: lane B's "IPC wiring: main handler, preload API, decoy default-deny for updates:installPrevious" test is NOT ported:
+// it asserts on src/main/index.ts and src/preload/index.ts, which merge from lane-b with the batch (outside this task's Owns).
+
+test('fetchGitHubPreviousBuilds: maps releases and returns [] on failure', async () => {
+  const ok = await fetchGitHubPreviousBuilds({ owner: 'o', repo: 'r' }, async () =>
+    new Response(
+      JSON.stringify([
+        { tag_name: 'v1.6.9-dev.2', name: 'Dev 2', published_at: '2026-11-01T00:00:00Z', html_url: 'https://example/2', draft: false },
+        { tag_name: 'v1.6.9-dev.1', draft: true },
+        { tag_name: 'bad' }
+      ]),
+      { status: 200, headers: { 'Content-Type': 'application/json' } }
+    )
+  )
+  assert.deepEqual(ok, [
+    { version: '1.6.9-dev.2', name: 'Dev 2', publishedAt: '2026-11-01T00:00:00Z', url: 'https://example/2' },
+    { version: 'bad' }
+  ])
+
+  const fail = await fetchGitHubPreviousBuilds({ owner: 'o', repo: 'r' }, async () => new Response('nope', { status: 404 }))
+  assert.deepEqual(fail, [])
+
+  const boom = await fetchGitHubPreviousBuilds({ owner: 'o', repo: 'r' }, async () => {
+    throw new Error('offline')
+  })
+  assert.deepEqual(boom, [])
+})
+
+test('renderer model: store/updates wraps IPC; views have zero window.api', () => {
+  const store = readFileSync(new URL('../src/renderer/src/store/updates.ts', import.meta.url), 'utf8')
+  // NOTE: lane B also asserts LabsSettingsSection / UpdateSettingsSection use the store; those components merge from lane-b
+  // (outside this task's Owns), so only the store and the dialog are checked here.
+  const dialog = readFileSync(new URL('../src/renderer/src/components/UpdatesDialog.tsx', import.meta.url), 'utf8')
+
+  assert.ok(store.includes('no JSX'), 'store documents no-JSX contract')
+  assert.doesNotMatch(store, /\/>/, 'store must not contain JSX self-closing tags')
+  assert.match(store, /window\.api\.updates\.get/)
+  assert.match(store, /window\.api\.updates\.onChanged/)
+  assert.match(store, /window\.api\.updates\.setSettings/)
+  assert.match(store, /window\.api\.updates\.setInstallOnQuit/)
+  assert.match(store, /window\.api\.updates\.check/)
+  assert.match(store, /installPrevious/)
+  assert.match(store, /labsVisibleFromView|labsVisibleFor/)
+
+  assert.doesNotMatch(dialog, /window\.api\./, 'UpdatesDialog must not call window.api')
+  assert.match(dialog, /from ['"]\.\.\/store\/updates['"]/)
+})
+
+test('renderer model: labsVisibleFromView matches shared labsVisible', async () => {
+  const { labsVisible } = await import('../src/shared/flags')
+  const { labsVisibleFromView } = await import('../src/renderer/src/store/updates')
+  assert.equal(labsVisibleFromView(null), false)
+  const base = {
+    version: '1.6.9',
+    packaged: true,
+    build: 'stable' as const,
+    channel: 'latest' as const,
+    signed: false as const,
+    settings: {
+      auto: true,
+      intervalMin: 30,
+      autoDownload: false,
+      autoSave: false,
+      installOnClose: false,
+      notify: true,
+      whatsNew: true,
+      feed: 'stablePrivate' as const,
+      isolatedDevProfile: false
+    },
+    stableOnly: true,
+    snoozed: false,
+    closeInstall: false,
+    closeSkipped: false,
+    lastCheck: null,
+    nextCheck: null,
+    status: { state: 'idle' as const },
+    releasesUrl: 'https://example'
+  }
+  assert.equal(labsVisibleFromView({ ...base, version: '1.6.9-dev.1', packaged: true }), labsVisible('1.6.9-dev.1', true))
+  assert.equal(labsVisibleFromView({ ...base, version: '1.6.9', packaged: true }), labsVisible('1.6.9', true))
+  assert.equal(labsVisibleFromView({ ...base, version: '1.6.9', packaged: false }), labsVisible('1.6.9', false))
 })

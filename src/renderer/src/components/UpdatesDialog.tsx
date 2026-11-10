@@ -1,8 +1,16 @@
-import { useEffect, useState } from 'react'
 import type { UpdatesView } from '../../../shared/updates'
 import { NOTICES } from '../../../shared/notices'
 import { Button, Dialog } from '../ui'
 import { BrandLockup } from './BrandMark'
+import {
+  cancelUpdateDownload,
+  checkUpdates,
+  downloadUpdate,
+  installWhenClosed,
+  openReleasesPage,
+  setUpdateSettings,
+  useUpdatesView
+} from '../store/updates'
 
 interface Props {
   onClose: () => void
@@ -65,15 +73,9 @@ function StatusLine({ v }: { v: UpdatesView }): React.JSX.Element {
 
 /** About / Updates (spec 31): version, build and channel, signing status, and update checking. */
 export function UpdatesDialog({ onClose, onInstall }: Props): React.JSX.Element {
-  const [v, setV] = useState<UpdatesView | null>(null)
-
-  useEffect(() => {
-    void window.api.updates.get().then(setV)
-    return window.api.updates.onChanged(setV)
-  }, [])
+  const v = useUpdatesView()
 
   const checking = v?.status.state === 'checking'
-  const openReleasesPage = (): Promise<unknown> => window.api.updates.openReleases()
   return (
     <Dialog
       title="About and updates"
@@ -136,14 +138,14 @@ export function UpdatesDialog({ onClose, onInstall }: Props): React.JSX.Element 
               {v.status.state === 'available' && (
                 <button
                   className="primary"
-                  onClick={() => void (v.noticeOnly ? openReleasesPage() : window.api.updates.download().then(setV))}
+                  onClick={() => void (v.noticeOnly ? openReleasesPage() : downloadUpdate())}
                   title={v.noticeOnly ? 'Open the download page; install the new package with your package manager' : 'Download this version now; nothing is installed until you choose to restart'}
                 >
                   {v.noticeOnly ? 'Open download page' : 'Download update'}
                 </button>
               )}
               {v.status.state === 'downloading' && (
-                <button onClick={() => void window.api.updates.cancelDownload().then(setV)}>Cancel download</button>
+                <button onClick={() => void cancelUpdateDownload()}>Cancel download</button>
               )}
               {v.status.state === 'downloaded' && (
                 <>
@@ -152,7 +154,7 @@ export function UpdatesDialog({ onClose, onInstall }: Props): React.JSX.Element 
                   </button>
                   <button
                     aria-pressed={v.closeInstall}
-                    onClick={() => void window.api.updates.installWhenClosed(!v.closeInstall).then(setV)}
+                    onClick={() => void installWhenClosed(!v.closeInstall)}
                     title="Installs when you close Montage Mirage, unless a job is running"
                     data-testid="updates-install-on-close"
                   >
@@ -164,7 +166,7 @@ export function UpdatesDialog({ onClose, onInstall }: Props): React.JSX.Element 
                 </>
               )}
               <button
-                onClick={() => void window.api.updates.check().then(setV)}
+                onClick={() => void checkUpdates()}
                 disabled={checking || v.status.state === 'downloading' || v.status.state === 'downloaded'}
                 title={checking ? 'A check is running' : 'Ask the release page whether a newer version is published'}
               >
@@ -178,7 +180,7 @@ export function UpdatesDialog({ onClose, onInstall }: Props): React.JSX.Element 
               </button>
             </div>
             <label className="row" title="Shortly after start-up and then at the chosen interval (30 minutes by default); checks run in the background and never block editing">
-              <input type="checkbox" checked={v.settings.auto} onChange={(e) => void window.api.updates.setSettings({ auto: e.target.checked }).then(setV)} />
+              <input type="checkbox" checked={v.settings.auto} onChange={(e) => void setUpdateSettings({ auto: e.target.checked })} />
               Check for updates automatically (more in Preferences → Updates)
             </label>
             {v.channel === 'development' && (v.previousBuilds?.length ?? 0) > 0 ? (
