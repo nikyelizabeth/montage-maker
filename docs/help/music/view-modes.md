@@ -38,7 +38,7 @@ Each card, top to bottom:
 
 The top row has the **All / Tracks / Buses** filter (Buses appears only when the project has groups or returns), **Narrow / wide**, and a **⋯** menu with the fader height and **Fader top** (+6 or +12 dB). The pan law is in the **⋯** menu of the Master card. The recorder, metronome and tuner are under **Tools** below the strips. A strip's own **⋯** menu keeps its style, notes, routing and hide/pin.
 
-Not in this version: VCAs, gain-reduction / width / phase meters, snapshots A/B, a reference track and a loudness readout. Details are in [Start an audio song](basics.md).
+Not in this version: VCAs, gain-reduction / width / phase meters, snapshots A/B, a reference track and a loudness readout. Planned platform loudness numbers (sources only): [Loudness targets](loudness-targets.md). Details are in [Start an audio song](basics.md).
 
 ## The mixer in its own window
 

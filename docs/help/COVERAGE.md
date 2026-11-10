@@ -247,3 +247,5 @@ Regenerate by scanning the declared source lines using the same conservative rul
 | [DAW-FEATURE-MATRIX.md:77](../DAW-FEATURE-MATRIX.md#L77) | \| Section 7 \| Feature matrix kept honest (this file) \| partial \| 1.6.5 \| DAW-B0 \| this file \| n/a \| | missing | missing |
 
 237 candidate statements; 13 related page references present (all partial/manual review); 224 without a related new page. No whole-feature completion score is inferred.
+
+Manual add (MX-9 / R12b-targets-sources, 2026-11-10): platform loudness preset **sources** documented at [music/loudness-targets.md](music/loudness-targets.md) + [benchmarks/loudness-targets-sources.md](../benchmarks/loudness-targets-sources.md). One-click UI not shipped — coverage remains **partial** until `R12b-targets-ui` + meters.

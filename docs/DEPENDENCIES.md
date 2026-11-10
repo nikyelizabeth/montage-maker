@@ -39,3 +39,20 @@ Add a row each time the gate is run for a release. Advisories for Electron/FFmpe
 Refresh sources: [Electron 45.2.0](https://releases.electronjs.org/release/v45.2.0), [45.2.1](https://releases.electronjs.org/release/v45.2.1), [45.2.2](https://releases.electronjs.org/release/v45.2.2), [45.2.3](https://releases.electronjs.org/release/v45.2.3), [JUCE 9.0.5](https://github.com/juce-framework/JUCE/releases/tag/9.0.5), [minimatch advisory](https://github.com/advisories/GHSA-g3hv-75wg-m249).
 
 Codex decision: retain the existing FFmpeg binary/export defaults and JUCE licence arrangement. No codec/build/licence switch is part of this refresh. Release QA still owes the complete Electron/FFmpeg/libvips/JUCE advisory assessment; EN-10 inventory/policy and PQ-9 budgets remain in the original task.
+
+## G-3 plugin format SDKs (draft — not yet linked in product builds)
+
+Primary-source matrix: `planning/legal/G3-PLUGIN-FORMAT-LICENCES.md` (R12a-G3-licence-matrix, Agent: cursor, verified 2026-11-10). No SDK blobs in git; builders fetch per that note. VST2 explicitly out.
+
+| Format | Version / pin | Licence | Source (primary) | Ship OK? | Obligations |
+|---|---|---|---|---|---|
+| CLAP | fetch at implement (record SHA) | MIT | https://github.com/free-audio/clap (`LICENSE`) | **YES** | Keep copyright + MIT text in shipped notices |
+| LV2 | fetch at implement (record SHA) | ISC | https://github.com/lv2/lv2 (`COPYING`) | **YES** | Keep copyright + ISC notice on distributed headers; do not ship GPL plugins inside Mirage |
+| AU host (macOS) | Xcode / macOS SDK | Apple platform frameworks (not redistributed) | System `AudioUnit` / `AudioToolbox` | **YES** | Dynamic link only; never vendor system SDK into git; Win/Linux = N/A |
+| Apple AudioUnitSDK (optional helpers) | fetch at implement if needed | Apache-2.0 | https://github.com/apple/AudioUnitSDK (`LICENSE.txt`) | **YES** if used | Apache licence + NOTICE retention; no Apple trademark/logo grant (§6) |
+| AU Logo (marketing) | — | Apple Logo License Agreement | https://developer.apple.com/licensing-trademarks/files/audio_units_host.pdf | **NO** | Deferred — host without Apple logo until owner-signed agreement |
+| VST2 | — | Steinberg (SDK no longer licensed) | — | **NO** | See DEFERRED-FEATURES; do not fetch |
+
+| Date | Change |
+|---|---|
+| 2026-11-10 | Agent: cursor (Lane C). G-3 licence matrix draft rows added from primary fetches; no packages installed; no product link yet. |
