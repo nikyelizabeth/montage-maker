@@ -26,3 +26,16 @@ A missing capability is a finding, not a harness failure.
 Performance on this PC (seconds from first launch unless noted): startup 8.2, step 1 done 16.9, reopen (graceful quit → project back) 9.3 s, 6 s export 3.5 s, renderer JS heap 22 MB. Audio deadline misses: not measured by this journey (see `test:rt` / daw-d18-busy-capture).
 
 Not covered yet (follow-up 3462ib): missing media file on reopen, frame-rate change, audio device disconnect, deadline-miss counting, hard kill of the FFmpeg child.
+
+### 2026-11-10, develop (1.6.9 cycle), this PC (Windows 11, WASAPI shared 48 kHz/480), claude-opus: adverse conditions
+
+58/58 checks passed (steps 1–7 unchanged from the run above; A/V parsing now in `planning/app/checks/lib/avsync.mjs`, unit-tested by `test/combinedJourney.test.ts`, 6/6).
+
+| Step | Verdict | Evidence |
+|---|---|---|
+| 8. Missing file on reopen | PASS | Sync clip's Library object (`library/objects/..`) renamed away after save, app reopened: project opens, media entry flagged `missing: true`, 2/2 clips and 2/2 media kept, toast "1 file is missing. Use "Relink missing…" to find them.", music hash unchanged, Library asset entry kept. File restored + reopen: missing cleared, video and music hashes equal the pre-rename hashes |
+| 9. Frame-rate change | PASS | 30 → 25 fps through the Export setup "Frame rate" select (there is no fps/render op in the ops registry: finding). Export 25 fps, 6.0 s; flashes 1.000/2.000 s, clicks 1.00002/2.00002 s → offset 0.0 ms (limit 40 ms); music hash unchanged |
+| 10. Device disconnect | PARTIAL | `debugUnplug(false)` then `(true)` during playback on the paced null clock: no crash, transport kept playing (position 71680 → 454656), device state `closed` before/during/after, project hashes unchanged. The null clock has no device, so the disconnect path itself is NOT exercised: needs the real interface (Scarlett, QUIET mode) |
+| 11. Deadline misses + memory | PARTIAL | 10.03 s playback (paced null clock) from the Music Video studio: engine counters from the transport play/stop replies: callbackOverruns 0, lateCommands 0, missingFrames 0, xruns 0 over 2071 blocks. Memory before/after: renderer heap 20/20 MB, main 133/134 MB, audio service 28/28 MB. Finding: engine `tracks: 0` while playing from the Music Video studio (the song is not loaded into the engine there; transport runs silent). Real-device misses need the Scarlett in QUIET mode |
+
+Performance: 25 fps export 3.0 s; whole journey 147 s.

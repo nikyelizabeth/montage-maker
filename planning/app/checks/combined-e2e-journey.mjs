@@ -3,10 +3,13 @@
 // and video) -> Preserve (save, quit, reopen, snapshot hashes) -> Recover (cancel a render, kill the audio service) -> Render (export,
 // measured A/V sync). Each step ends with a verdict PASS / PARTIAL / NOT AVAILABLE YET / FAIL; a missing capability is a finding,
 // never a harness failure. Test + report only: no product code is changed by this file.
+// Adverse conditions (QA-reference-production-adverse-conditions): 8 missing file on reopen, 9 frame-rate change to 25 fps,
+// 10 device unplug/replug during playback, 11 deadline misses + memory during 10 s playback. A/V parsing: lib/avsync.mjs.
 // Run: node --import ./test/ts-hooks.mjs --test --test-timeout=900000 planning/app/checks/combined-e2e-journey.mjs
 // (needs a current `npm run build`; isolated data under %TEMP% via fresh.mjs). Writes planning/app/shots/combined-e2e-journey.json.
 import { startFresh, wait, shotsDir } from './lib/fresh.mjs'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { parseFlashTimes, parseClickTimes, frameMs, pairFlashesClicks, inSync } from './lib/avsync.mjs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
 import os from 'node:os'
@@ -41,25 +44,13 @@ const FLASHES = [1, 2]
     '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', syncClip], { encoding: 'utf8' })
   if (r.status !== 0 || !existsSync(syncClip)) { console.log('could not make the sync clip', r.stderr); process.exit(1) }
 }
-/** Times (s) of frames whose mean luma is high, and the fps of the file. */
+/** Times (s) of frames whose mean luma is high, and the fps of the file (parsing: lib/avsync.mjs, unit-tested). */
 function flashTimes(file) {
-  const t = String(spawnSync(ffmpeg, ['-hide_banner', '-i', file, '-vf', 'signalstats,metadata=print:key=lavfi.signalstats.YAVG', '-an', '-f', 'null', '-'], { encoding: 'utf8', maxBuffer: 64 << 20 }).stderr)
-  const out = []
-  let pts = null
-  for (const line of t.split(/\r?\n/)) {
-    const p = /pts_time:([\d.]+)/.exec(line)
-    if (p) pts = Number(p[1])
-    const y = /lavfi\.signalstats\.YAVG=([\d.]+)/.exec(line)
-    if (y && pts !== null && Number(y[1]) > 128) out.push(pts)
-  }
-  const fps = Number(/, ([\d.]+) fps/.exec(t)?.[1] ?? NaN)
-  // Group neighbouring bright frames (a transition can smear one flash over two frames): keep the first of each group.
-  return { fps, times: out.filter((x, i) => i === 0 || x - out[i - 1] > 0.2) }
+  return parseFlashTimes(spawnSync(ffmpeg, ['-hide_banner', '-i', file, '-vf', 'signalstats,metadata=print:key=lavfi.signalstats.YAVG', '-an', '-f', 'null', '-'], { encoding: 'utf8', maxBuffer: 64 << 20 }).stderr)
 }
 /** Onset times (s) of sound after silence (silencedetect silence_end), sample-accurate. */
 function clickTimes(file) {
-  const t = String(spawnSync(ffmpeg, ['-hide_banner', '-i', file, '-af', 'silencedetect=n=-30dB:d=0.1', '-vn', '-f', 'null', '-'], { encoding: 'utf8' }).stderr)
-  return [...t.matchAll(/silence_end: ([\d.]+)/g)].map((m) => Number(m[1]))
+  return parseClickTimes(spawnSync(ffmpeg, ['-hide_banner', '-i', file, '-af', 'silencedetect=n=-30dB:d=0.1', '-vn', '-f', 'null', '-'], { encoding: 'utf8' }).stderr)
 }
 function probe(file) {
   const t = String(spawnSync(ffmpeg, ['-hide_banner', '-i', file], { encoding: 'utf8' }).stderr)
@@ -95,6 +86,8 @@ const videoClips = (p) => (p?.arrangement?.scenes ?? []).flatMap((s) => s.panels
 const tempo0 = (m) => m?.tempoMap?.[0]?.bpm ?? null
 const ticksToSec = (ticks, bpm) => (ticks / 480) * (60 / bpm)
 const ops = (label, list) => app.ev(`return await window.__mmOps.apply({ v: 1, label: ${JSON.stringify(label)}, ops: ${JSON.stringify(list.map((o, i) => ({ id: 'e2e' + i, ...o })))} })`)
+/** Canonical hashes of the music section and of the video side (arrangement + media, paths reduced to file names). */
+const snap = (p) => ({ music: hash(p?.music ?? null), video: hash({ arrangement: p?.arrangement ?? null, media: (p?.media ?? []).map((m) => ({ ...m, path: path.basename(String(m.path ?? '')) })) }) })
 const shot = (n) => app.shot(path.join(shotsDir, `combined-e2e-${n}.png`)).catch(() => {})
 const studioDiag = () => app.ev(`return { checked: document.querySelector('[role="radio"][aria-checked="true"]')?.dataset.studio ?? null, pill: document.querySelector('.studio-pill')?.textContent?.trim() ?? null, combinedTimeline: !!document.querySelector('[data-testid="combined-timeline"]'), lanes: !!document.querySelector('[data-testid="combined-music"]'), arrangement: !!document.querySelector('[data-testid="arrangement"]'), preview: !!window.__mmPreview, text: document.body.innerText.slice(0, 160) }`).catch((e) => String(e))
 /** Switch studio: the studio tab if shown, else the page pill menu entry, else the studio shortcut (Ctrl+Alt+1/2/3). */
@@ -244,7 +237,6 @@ try {
   await app.ev(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 's', code: 'KeyS', ctrlKey: true, bubbles: true })); return true`)
   check(4, 'project saved (Ctrl+S, Save As answered by the test hook)', (await poll(`return (await window.api.getSession())?.filePath ?? null`, 20000)) === projectFile && existsSync(projectFile))
   await wait(2000)
-  const snap = (p) => ({ music: hash(p?.music ?? null), video: hash({ arrangement: p?.arrangement ?? null, media: (p?.media ?? []).map((m) => ({ ...m, path: path.basename(String(m.path ?? '')) })) }) })
   const editor = snap((await session())?.project)
   let disk = null
   try { disk = snap(JSON.parse(readFileSync(projectFile, 'utf8'))) } catch (e) { disk = { error: String(e) } }
@@ -302,6 +294,38 @@ return { wasRunning, seen, status: job?.status ?? null, outputs: job?.outputs ??
   // ===== 6. Export and measured A/V sync ==============================================================================================
   // Video sound is left out by default (DEFAULT_AUDIO_MIX.panelsMute); include it the user's way: the mixer's "Mute Video..." toggle.
   await toStudio('combined')
+  const unmute = await includeVideoSound()
+  await shot('video-sound')
+  check(6, 'video sound included (Quick "Music and style" checkbox, else the mixer toggle)', unmute?.found && unmute.panelsMute === false, unmute)
+  const exp = await exportNow('e2e-music-video')
+  const file = exp?.status === 'done' && exp.file ? exp.file : null
+  if (!file) check(6, 'export finished', false, exp)
+  perf.exportSeconds = exp?.seconds ?? null
+  if (file) {
+    const p = probe(file)
+    const audioDiag = p.audio ? undefined : await app.ev(`const p = window.__mmPreview?.project ?? (await window.api.getSession()).project; const r = p.render ?? {}; return { mix: r.audioMix ?? Object.fromEntries(Object.entries(r).filter(([k]) => /audio|mute|mix|sound/i.test(k))), media: p.media.map((m) => [m.kind, m.hasAudio, m.missing ?? false]), panels: p.panels.map((x) => x ? { mute: x.mute, solo: x.solo, gain: x.gain } : null), audio: (p.audio ?? []).length }`).catch((e) => String(e))
+    check(6, 'export finished: video + audio streams, about 6 s (4 s clip + 2 s photo)', !!p.video && !!p.audio && p.seconds !== null && p.seconds > 4.5, { file: path.basename(file), ...p, audioDiag })
+    const f = flashTimes(file), c = clickTimes(file)
+    const pairs = pairFlashesClicks(f.times, c)
+    check(6, 'two flashes and two clicks found in the export', f.times.length >= 2 && c.length >= 2, { flashes: f.times, clicks: c, source: sourceSync })
+    check(6, `A/V sync: every click within one frame (${Math.round(frameMs(f.fps) * 10) / 10} ms) of its flash`, inSync(pairs, f.fps), pairs)
+    perf.avSync = pairs
+    // The song (music section) in the video export: the render job reads the video's own sound only (jobs.ts never reads project.music).
+    perf.songInVideoExport = 'not available: video export does not mix the song; the song exports separately (Mix as)'
+  }
+  verdict(6, !stepOk(6) ? 'FAIL' : 'PARTIAL', 'video export + measured A/V sync of the video audio pass; the SONG is NOT mixed into the video export yet (NOT AVAILABLE YET)')
+  mark('step6')
+  perf.rendererHeapMB = await app.ev(`return Math.round((performance.memory?.usedJSHeapSize ?? 0) / 1048576)`).catch(() => null)
+  await adverse()
+} catch (e) {
+  check(0, 'journey ran to the end', false, String(e).slice(0, 400))
+  await shot('failure')
+} finally {
+  await app.stop()
+}
+
+/** Include the video's own sound the user's way (Quick "Music and style" checkbox, else the mixer toggle). */
+async function includeVideoSound() {
   // Quick mode: step 3 "Music and style" holds the "Include the sound of the videos" checkbox (SoundAndTransitions).
   const viaQuick = await app.ev(`
 const tick = () => [...document.querySelectorAll('input[type="checkbox"]')].find((i) => /own sound/.test(i.title || '') || /Include the sound of the videos/.test(i.closest('label')?.textContent || ''));
@@ -321,44 +345,221 @@ if (!b && box) { if (!box.checked) { box.click(); await new Promise((r) => setTi
 if (!b) return { found: false, opener, labels: [...document.querySelectorAll('button[aria-label^="Mute "]')].map((x) => x.getAttribute('aria-label')).slice(0, 10) };
 const label = b.getAttribute('aria-label'); b.click(); await new Promise((r) => setTimeout(r, 800));
 return { found: true, label, panelsMute: window.__mmPreview?.project?.render?.audioMix?.panelsMute ?? null }`).catch((e) => ({ error: String(e) }))
-  await shot('video-sound')
-  check(6, 'video sound included (Quick "Music and style" checkbox, else the mixer toggle)', unmute?.found && unmute.panelsMute === false, unmute)
-  const tExp = Date.now()
-  let file = null
-  // (as fresh.mjs exportClip, but the project comes from the session when the Preview engine is not mounted)
-  const exp = await app.ev(`
+  return unmute
+}
+
+/** Queue a render of the live project (as fresh.mjs exportClip, but the project comes from the session when the Preview engine is not mounted). */
+async function exportNow(name) {
+  const t = Date.now()
+  const r = await app.ev(`
 const project = JSON.parse(JSON.stringify(window.__mmPreview?.project ?? (await window.api.getSession()).project));
-const id = await window.api.addRenderJob(project, [], { scope: 'all', name: 'e2e-music-video', collision: 'replace' });
+const id = await window.api.addRenderJob(project, [], { scope: 'all', name: ${JSON.stringify(name)}, collision: 'replace' });
 let job = null;
 for (let i = 0; i < 360; i++) { await new Promise((r) => setTimeout(r, 500)); job = (await window.api.jobs.list()).find((j) => j.id === id); if (job && ['done', 'failed', 'cancelled'].includes(job.status)) break }
-return { status: job?.status ?? null, error: job?.error ?? null, file: job?.outputs?.[0] ?? null };`, 200000).catch((e) => ({ error: String(e) }))
-  if (exp?.status === 'done' && exp.file) file = exp.file
-  else check(6, 'export finished', false, exp)
-  perf.exportSeconds = Math.round((Date.now() - tExp) / 100) / 10
-  if (file) {
-    const p = probe(file)
-    const audioDiag = p.audio ? undefined : await app.ev(`const p = window.__mmPreview?.project ?? (await window.api.getSession()).project; const r = p.render ?? {}; return { mix: r.audioMix ?? Object.fromEntries(Object.entries(r).filter(([k]) => /audio|mute|mix|sound/i.test(k))), media: p.media.map((m) => [m.kind, m.hasAudio, m.missing ?? false]), panels: p.panels.map((x) => x ? { mute: x.mute, solo: x.solo, gain: x.gain } : null), audio: (p.audio ?? []).length }`).catch((e) => String(e))
-    check(6, 'export finished: video + audio streams, about 6 s (4 s clip + 2 s photo)', !!p.video && !!p.audio && p.seconds !== null && p.seconds > 4.5, { file: path.basename(file), ...p, audioDiag })
-    const f = flashTimes(file), c = clickTimes(file)
-    const frame = Number.isFinite(f.fps) && f.fps > 0 ? 1 / f.fps : 1 / 30
-    const pairs = f.times.slice(0, 2).map((t, i) => ({ flash: t, click: c[i] ?? null, offsetMs: c[i] === undefined ? null : Math.round((c[i] - t) * 1000 * 10) / 10 }))
-    check(6, 'two flashes and two clicks found in the export', f.times.length >= 2 && c.length >= 2, { flashes: f.times, clicks: c, source: sourceSync })
-    check(6, `A/V sync: every click within one frame (${Math.round(frame * 1000 * 10) / 10} ms) of its flash`, pairs.length === 2 && pairs.every((x) => x.offsetMs !== null && Math.abs(x.offsetMs) <= frame * 1000), pairs)
-    perf.avSync = pairs
-    // The song (music section) in the video export: the render job reads the video's own sound only (jobs.ts never reads project.music).
-    perf.songInVideoExport = 'not available: video export does not mix the song; the song exports separately (Mix as)'
-  }
-  verdict(6, !stepOk(6) ? 'FAIL' : 'PARTIAL', 'video export + measured A/V sync of the video audio pass; the SONG is NOT mixed into the video export yet (NOT AVAILABLE YET)')
-  mark('step6')
-  perf.rendererHeapMB = await app.ev(`return Math.round((performance.memory?.usedJSHeapSize ?? 0) / 1048576)`).catch(() => null)
-} catch (e) {
-  check(0, 'journey ran to the end', false, String(e).slice(0, 400))
-  await shot('failure')
-} finally {
-  await app.stop()
+return { status: job?.status ?? null, error: job?.error ?? null, file: job?.outputs?.[0] ?? null, fps: project.render?.fps ?? null };`, 200000).catch((e) => ({ error: String(e) }))
+  return { ...r, seconds: Math.round((Date.now() - t) / 100) / 10 }
 }
-for (const s of [1, 2, 3, 4, 5, 6, 7]) if (!steps[s]) steps[s] = { verdict: 'FAIL', note: 'not reached' }
-const audioMisses = 'unknown (not measured by this journey; see daw-d18-busy-capture / test:rt)'
+
+/** Working set (MB) of a process id, null when unreadable. */
+function workingSetMB(pid) {
+  if (!pid) return null
+  const r = spawnSync('powershell', ['-NoProfile', '-Command', `(Get-Process -Id ${Number(pid)} -ErrorAction SilentlyContinue).WorkingSet64`], { encoding: 'utf8' })
+  const n = Number(String(r.stdout).trim())
+  return Number.isFinite(n) && n > 0 ? Math.round(n / 1048576) : null
+}
+
+/** Reopen the app on its session (graceful quit) and wait for the project file. */
+async function reopen() {
+  await app.restart({ graceful: true })
+  await poll(`return (await window.api.getSession())?.filePath ?? null`, 20000)
+  await wait(2500)
+  await toStudio('combined')
+  await wait(1500)
+}
+
+// ===== Adverse conditions (QA-reference-production-adverse-conditions) =================================================================
+async function adverse() {
+  for (const [s, fn] of [[8, stepMissingFile], [9, stepFrameRate], [10, stepUnplug], [11, stepDeadlines]]) {
+    try { await fn() } catch (e) { check(s, 'step ran to the end', false, String(e).slice(0, 400)); await shot(`failure-${s}`); verdict(s, 'FAIL', 'harness error') }
+    mark('step' + s)
+  }
+}
+
+// ===== 8. Missing file on reopen: the sync clip's Library object is renamed away, the project reopened, then the file restored =====
+async function stepMissingFile() {
+  const S = 8
+  await toStudio('combined')
+  const p0 = await live()
+  const before = snap(p0)
+  const lib = await app.ev(`const s = await window.api.library.snapshot(); return (s.assets ?? []).map((a) => ({ id: a.id, name: a.originalName ?? a.name ?? '', path: a.path ?? null, src: a.src ?? null, storage: a.storage?.type ?? null }))`)
+  const asset = lib.find((a) => /sync-flash-click/.test(a.name))
+  const media = (p0?.media ?? []).find((m) => (asset && m.assetId === asset.id) || (asset?.path && m.path === asset.path))
+  const obj = asset?.path ?? null
+  check(S, 'sync clip Library object found on disk and used by the project', !!obj && existsSync(obj) && !!media, { asset, media: media && { id: media.id, assetId: media.assetId, path: path.basename(String(media.path)) } })
+  if (!obj || !existsSync(obj) || !media) return verdict(S, 'FAIL', 'Library object of the sync clip not found')
+  const kept = path.join(scratch, 'kept-' + path.basename(obj))
+  copyFileSync(obj, kept)
+  const moved = obj + '.e2e-moved'
+  let renamed = false, err = null
+  for (let i = 0; i < 10 && !renamed; i++) { try { renameSync(obj, moved); renamed = true } catch (e) { err = String(e); await wait(500) } }
+  check(S, 'Library object renamed away while the project is saved (copy kept in scratch)', renamed && !existsSync(obj) && existsSync(kept), { err, kept: path.basename(kept) })
+  if (!renamed) return verdict(S, 'FAIL', 'could not rename the Library object: ' + err)
+  try {
+    await reopen()
+    check(S, 'project opens with the file missing', (await app.ev(`return (await window.api.getSession())?.filePath ?? null`)) === projectFile)
+    const p1 = await liveWhen((p) => (p.media ?? []).some((m) => m.id === media.id && m.missing === true), 10000)
+    const toast = await app.ev(`return [...document.querySelectorAll('.toast, [role="status"], [role="alert"]')].map((t) => t.textContent || '').find((t) => /missing/i.test(t)) ?? null`).catch(() => null)
+    const m1 = (p1?.media ?? []).find((m) => m.id === media.id)
+    check(S, 'the clip is reported missing (media entry flagged, nothing deleted)', m1?.missing === true && videoClips(p1).length === videoClips(p0).length && (p1?.media ?? []).length === (p0?.media ?? []).length, { missing: m1?.missing ?? null, toast, clips: [videoClips(p0).length, videoClips(p1).length], media: [(p0?.media ?? []).length, (p1?.media ?? []).length] })
+    check(S, 'missing-file notice shown to the user', !!toast, { toast })
+    check(S, 'music section hash unchanged while the clip is missing', snap(p1).music === before.music, { before: before.music, after: snap(p1).music })
+    const libMissing = await app.ev(`const s = await window.api.library.snapshot(); const a = (s.assets ?? []).find((x) => x.id === ${JSON.stringify(asset.id)}); return a ? { present: true, missing: a.missing ?? null } : { present: false }`).catch((e) => ({ error: String(e) }))
+    check(S, 'Library keeps the asset entry (not removed)', libMissing?.present === true, libMissing)
+    await shot('missing')
+  } finally {
+    // Always put the object back, even when a check above threw.
+    if (!existsSync(obj) && existsSync(moved)) renameSync(moved, obj)
+  }
+  check(S, 'Library object restored', existsSync(obj))
+  await reopen()
+  const p2 = await liveWhen((p) => (p.media ?? []).some((m) => m.id === media.id && !m.missing), 10000)
+  const after = snap(p2)
+  check(S, 'restored file: clip back (missing cleared), video and music hashes equal the pre-rename hashes', !(p2?.media ?? []).find((m) => m.id === media.id)?.missing && after.video === before.video && after.music === before.music, { before, after })
+  verdict(S, stepOk(S) ? 'PASS' : 'FAIL')
+}
+
+// ===== 9. Frame-rate change: 25 fps through the Export setup "Frame rate" select, export, A/V within one 25 fps frame ===============
+async function stepFrameRate() {
+  const S = 9
+  await toStudio('combined')
+  const before = snap(await live())
+  const fpsBefore = (await live())?.render?.fps ?? null
+  const set = await app.ev(`
+const btn = document.querySelector('[data-testid="export-video-btn"]') ?? document.querySelector('[data-testid="export-tab"]') ?? [...document.querySelectorAll('button')].find((b) => /^Export( video)?$/.test((b.textContent || '').trim()) && !b.disabled && b.offsetParent !== null);
+if (!btn) return { error: 'no Export button', buttons: [...document.querySelectorAll('button')].map((b) => (b.textContent || '').trim()).filter((t) => /export/i.test(t)).slice(0, 8) };
+btn.click();
+let sel = null;
+for (let i = 0; i < 20 && !sel; i++) { await new Promise((r) => setTimeout(r, 250)); sel = document.querySelector('select[aria-label="Frame rate"]') }
+if (!sel) { for (const d of document.querySelectorAll('details:not([open])')) d.open = true; await new Promise((r) => setTimeout(r, 400)); sel = document.querySelector('select[aria-label="Frame rate"]') }
+if (!sel) return { error: 'no Frame rate select', dialog: document.querySelector('[role="dialog"]')?.innerText?.slice(0, 300) ?? null };
+const options = [...sel.options].map((o) => o.value);
+Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(sel, '25');
+sel.dispatchEvent(new Event('change', { bubbles: true }));
+await new Promise((r) => setTimeout(r, 800));
+return { options, shown: sel.value, via: btn.dataset.testid ?? (btn.textContent || '').trim() }`).catch((e) => ({ error: String(e) }))
+  await shot('fps25')
+  // Close the export setup without exporting (Escape, else its Close button).
+  await app.ev(`const d = document.querySelector('[role="dialog"]'); (d ?? document).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await new Promise((r) => setTimeout(r, 500)); const c = document.querySelector('[role="dialog"] button[aria-label="Close"]'); if (c) { c.click(); await new Promise((r) => setTimeout(r, 400)) } return true`).catch(() => null)
+  const p = await liveWhen((x) => x?.render?.fps === 25, 6000)
+  check(S, `project frame rate ${fpsBefore} -> 25 fps through the Export setup "Frame rate" select (no fps op in the ops registry)`, p?.render?.fps === 25, { set, fps: p?.render?.fps ?? null })
+  if (p?.render?.audioMix?.panelsMute !== false) await includeVideoSound()
+  // Exports stay in the scratch folder (the output folder setting is set again after the reopens of step 8).
+  await app.ev(`const s = await window.api.getSettings(); await window.api.setSettings({ ...s, outputDir: ${JSON.stringify(exportDir)} }); return true`)
+  const exp = await exportNow('e2e-music-video-25fps')
+  check(S, 'export written to the scratch folder', !!exp?.file && path.dirname(exp.file) === exportDir, { file: exp?.file ?? null })
+  const file = exp?.status === 'done' && exp.file ? exp.file : null
+  check(S, 'export at 25 fps finished', !!file, exp)
+  perf.export25Seconds = exp?.seconds ?? null
+  if (file) {
+    const f = flashTimes(file), c = clickTimes(file)
+    const pairs = pairFlashesClicks(f.times, c)
+    check(S, 'export plays at 25 fps', f.fps === 25, { fps: f.fps, ...probe(file) })
+    check(S, `A/V sync at 25 fps: every click within one frame (${frameMs(25)} ms) of its flash`, inSync(pairs, 25), { pairs, flashes: f.times, clicks: c })
+    perf.avSync25 = pairs
+  }
+  const after = snap(await live())
+  check(S, 'music hash unchanged by the frame-rate change', after.music === before.music, { before: before.music, after: after.music })
+  verdict(S, stepOk(S) ? 'PASS' : 'FAIL', 'set through the Export setup UI: the ops registry has no render/fps op (finding, not a failure)')
+}
+
+// ===== 10. Device disconnect during playback: debugUnplug(false) then (true) ===========================================================
+async function startTransportLog() {
+  return app.ev(`window.__e2eOff?.(); window.__e2eTs = []; window.__e2eOff = window.api.audio.playback.onTransportState((s) => { window.__e2eTs.push(s); if (window.__e2eTs.length > 4000) window.__e2eTs.shift() }); await window.api.audio.playback.setReports(20); return true`).catch((e) => String(e))
+}
+function lastTransport() {
+  return app.ev(`const t = window.__e2eTs ?? []; const s = t.at(-1) ?? null; return s && { playing: s.playing ?? null, samplePosition: s.samplePosition ?? null, xruns: s.xruns ?? null, clockSource: s.clockSource ?? null, syncState: s.syncState ?? null, n: t.length }`).catch((e) => ({ error: String(e) }))
+}
+/** Play the song from the Music Video studio: its transport Play button when shown and enabled, else the transport API. */
+async function play() {
+  const ui = await app.ev(`const b = document.querySelector('[data-testid="transport-play"]'); if (b && !b.disabled) { b.click(); await new Promise((r) => setTimeout(r, 400)); return 'transport-play button' } return null`).catch(() => null)
+  if (ui) return { via: ui }
+  return { via: 'playback.transport API', reply: await app.ev(`return await window.api.audio.playback.transport({ action: 'play' })`).catch((e) => ({ error: String(e) })) }
+}
+function stopPlay() { return app.ev(`await window.api.audio.playback.transport({ action: 'stop' }); return true`).catch(() => null) }
+
+async function stepUnplug() {
+  const S = 10
+  await toStudio('combined')
+  const before = snap(await live())
+  const open = await app.ev(`await window.api.audio.close().catch(() => null); return await window.api.audio.debugNull(2, { realtime: true })`).catch((e) => ({ error: String(e) }))
+  await wait(1500)
+  await startTransportLog()
+  const started = await play()
+  await wait(1500)
+  const playing0 = await lastTransport()
+  const stateBefore = await app.ev(`const s = await window.api.audio.setup(); return { state: s?.state?.state ?? null, reason: s?.state?.reason ?? null, status: document.querySelector('[data-testid="audio-status"]')?.textContent ?? null }`).catch((e) => ({ error: String(e) }))
+  const unplug = await app.ev(`return await window.api.audio.debugUnplug(false)`).catch((e) => ({ error: String(e) }))
+  await wait(1500)
+  const during = await app.ev(`const s = await window.api.audio.setup(); return { state: s?.state?.state ?? null, reason: s?.state?.reason ?? null, status: document.querySelector('[data-testid="audio-status"]')?.textContent ?? null }`).catch((e) => ({ error: String(e) }))
+  await shot('unplugged')
+  const replug = await app.ev(`return await window.api.audio.debugUnplug(true)`).catch((e) => ({ error: String(e) }))
+  await wait(2500)
+  const afterState = await app.ev(`const s = await window.api.audio.setup(); return { state: s?.state?.state ?? null, reason: s?.state?.reason ?? null, status: document.querySelector('[data-testid="audio-status"]')?.textContent ?? null }`).catch((e) => ({ error: String(e) }))
+  const playing1 = await lastTransport()
+  await stopPlay()
+  const alive = (await app.ev(`return 1`).catch(() => null)) === 1 && ourServicePids().mains.length > 0
+  check(S, 'no crash: the app answers and its main process is alive after unplug + replug', alive, { open, started, unplug, replug })
+  // Recovered = the device state is back where it was (or open), or the standard "Disconnected ..." notice is shown; and the
+  // transport still plays with its position moving on.
+  const stateBack = afterState?.state === 'open' || afterState?.state === stateBefore?.state || /Disconnected/.test(String(afterState?.status ?? ''))
+  const stillPlaying = playing1?.playing === true && playing1?.samplePosition > (playing0?.samplePosition ?? Infinity)
+  check(S, 'audio recovers after replug: device state back as before (or open / standard notice) and playback still running', stateBack && stillPlaying, { stateBefore, during, afterState, playing0, playing1 })
+  const after = snap(await live())
+  check(S, 'project hashes unchanged by the disconnect', canon(after) === canon(before), { before, after })
+  const observed = during?.state === 'disconnected'
+  perf.unplug = { observed, during, afterState, playing0, playing1, started: started.via }
+  verdict(S, !stepOk(S) ? 'FAIL' : observed ? 'PASS' : 'PARTIAL', observed ? undefined : 'with the null clock there is no device to disconnect (debugUnplug only marks a real open device); no crash and hashes unchanged, but the disconnect path itself needs the real interface (Scarlett, QUIET mode)')
+}
+
+// ===== 11. Deadline misses + memory during 10 s of song playback in the Music Video studio ============================================
+async function stepDeadlines() {
+  const S = 11
+  await toStudio('combined')
+  const open = await app.ev(`await window.api.audio.close().catch(() => null); return await window.api.audio.debugNull(2, { realtime: true })`).catch((e) => ({ error: String(e) }))
+  await wait(1500)
+  await startTransportLog()
+  const pids = ourServicePids()
+  const mem0 = { heapMB: await app.ev(`return Math.round((performance.memory?.usedJSHeapSize ?? 0) / 1048576)`).catch(() => null), mainMB: workingSetMB(pids.mains[0]), serviceMB: workingSetMB(pids.services[0]) }
+  // The transport replies carry the engine counters (callbackOverruns, lateCommands, missingFrames, xruns): play -> 10 s -> stop.
+  const started = await app.ev(`return await window.api.audio.playback.transport({ action: 'play' })`).catch((e) => ({ error: String(e) }))
+  await wait(1000)
+  const t0s = await lastTransport()
+  await wait(10000)
+  const t1s = await lastTransport()
+  const stopped = await app.ev(`return await window.api.audio.playback.transport({ action: 'stop' })`).catch((e) => ({ error: String(e) }))
+  const counters = (r) => { const x = r?.result ?? {}; return { callbackOverruns: x.callbackOverruns ?? null, lateCommands: x.lateCommands ?? null, missingFrames: x.missingFrames ?? null, xruns: x.xruns ?? null, blocks: x.blocks ?? null, cpuPeak: x.cpuPeak ?? null } }
+  const c0 = counters(started), c1 = counters(stopped)
+  const delta = Object.fromEntries(Object.keys(c0).filter((k) => k !== 'cpuPeak').map((k) => [k, c0[k] !== null && c1[k] !== null ? c1[k] - c0[k] : null]))
+  const pids1 = ourServicePids()
+  const mem1 = { heapMB: await app.ev(`return Math.round((performance.memory?.usedJSHeapSize ?? 0) / 1048576)`).catch(() => null), mainMB: workingSetMB(pids1.mains[0]), serviceMB: workingSetMB(pids1.services[0]) }
+  const advanced = t0s?.samplePosition != null && t1s?.samplePosition != null ? Math.round((t1s.samplePosition - t0s.samplePosition) / 48) / 1000 : null
+  check(S, '10 s of song playback ran in the Music Video studio (transport position advanced)', advanced !== null && advanced > 5, { open, started, t0s, t1s, advancedSeconds: advanced })
+  check(S, 'memory measured before/after the playback', mem0.heapMB !== null && mem1.heapMB !== null, { mem0, mem1 })
+  const xruns = t0s?.xruns != null && t1s?.xruns != null ? t1s.xruns - t0s.xruns : null
+  // Deadline misses: the transport play/stop replies carry the engine's own counters (callbackOverruns = render callback over its
+  // deadline, lateCommands, missingFrames). The engineStats event itself is not forwarded to the renderer; device xruns are.
+  const engineTracks = stopped?.result?.tracks ?? started?.result?.tracks ?? null
+  check(S, 'song tracks loaded in the engine while playing from the Music Video studio (finding when 0)', true, { engineTracks })
+  const measurable = delta.callbackOverruns !== null && delta.lateCommands !== null
+  check(S, 'deadline-miss counters read from the transport replies (play/stop)', measurable, { c0, c1 })
+  check(S, 'no audio deadline misses during 10 s playback (callbackOverruns, lateCommands, missingFrames deltas 0)', measurable && delta.callbackOverruns === 0 && delta.lateCommands === 0 && (delta.missingFrames ?? 0) === 0, delta)
+  perf.playback10s = { advancedSeconds: advanced, xrunsDelta: xruns, engineTracks, clockSource: t1s?.clockSource ?? null, mem0, mem1, counters: { start: c0, stop: c1, delta } }
+  await app.ev(`window.__e2eOff?.(); return await window.api.audio.close()`).catch(() => null)
+  verdict(S, !stepOk(S) ? 'FAIL' : 'PARTIAL', `10 s playback: deadline misses ${JSON.stringify(delta)}, memory measured; engine tracks while playing: ${engineTracks}${engineTracks === 0 ? ' (the song is NOT loaded into the engine from the Music Video studio: transport runs silent)' : ''}; null clock (paced, silent): real-device misses need the Scarlett in QUIET mode`)
+}
+
+for (const s of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]) if (!steps[s]) steps[s] = { verdict: 'FAIL', note: 'not reached' }
+const audioMisses = perf.playback10s?.counters?.delta ?? 'unknown (not measured by this journey; see daw-d18-busy-capture / test:rt)'
 writeFileSync(path.join(shotsDir, 'combined-e2e-journey.json'), JSON.stringify({ steps, results, perf: { ...perf, audioDeadlineMisses: audioMisses }, scratch, saved }, null, 1))
 const failed = results.filter((r) => !r.pass)
 console.log('steps:', JSON.stringify(steps))

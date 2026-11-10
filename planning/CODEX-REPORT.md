@@ -1,4 +1,10 @@
-# CODEX-REPORT: UIREVIEW-FIX-UIREVIEW-FIX-UIREVIEW-QA-all-themes-sweep-now
+# CODEX-REPORT: QA-reference-production-adverse-conditions
+
+Agent: claude-opus
+Result: done. Full text: planning/reports/QA-reference-production-adverse-conditions.md
+Journey status: Music Video reference production no regression (steps 1-7 unchanged); new steps 8 missing file PASS, 9 25 fps export PASS (A/V 0.0 ms, limit 40 ms), 10 device unplug PARTIAL (null clock has no device), 11 deadline misses 0 / memory measured PARTIAL (engine tracks 0 in Music Video studio). Harness 58/58; npm test 3100 pass 0 fail. Follow-up 3462ic (real device, QUIET mode).
+
+# Previous report: UIREVIEW-FIX-UIREVIEW-FIX-UIREVIEW-QA-all-themes-sweep-now
 
 Agent: claude-opus
 Result: done. Verdict PASS. Full text: planning/reports/UIREVIEW-FIX-UIREVIEW-FIX-UIREVIEW-QA-all-themes-sweep-now.md
