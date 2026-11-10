@@ -1,4 +1,10 @@
-# CODEX-REPORT: FIX-UIREVIEW-QA-all-themes-sweep-now
+# CODEX-REPORT: FIX-meter-off-token-test
+
+Agent: Claude
+Result: done. Full text: planning/reports/FIX-meter-off-token-test.md
+Test-only fix: transportBarClass.test.ts asserts `opacity: var(--meter-off)`; npm test 3095 tests, 3094 pass, 0 fail, 1 skipped.
+
+# Previous report: FIX-UIREVIEW-QA-all-themes-sweep-now
 
 Agent: claude-opus
 Result: done. Full text: planning/reports/FIX-UIREVIEW-QA-all-themes-sweep-now.md

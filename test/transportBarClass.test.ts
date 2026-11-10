@@ -20,5 +20,17 @@ test('music meter segments use their own class', () => {
   const tsx = readFileSync('src/renderer/src/components/music/TransportBar.tsx', 'utf8')
   assert.match(tsx, /transport-meter-bar z-/)
   assert.doesNotMatch(tsx, /className=\{`transport-bar /)
-  assert.ok(rules.some((r) => r.sel === '.transport-meter-bar' && /opacity:\s*0\.22/.test(r.body)))
+  assert.ok(rules.some((r) => r.sel === '.transport-meter-bar' && /opacity:\s*var\(--meter-off\)/.test(r.body)))
+})
+
+test('--meter-off (idle meter opacity) is defined on the base theme and on the Light theme', () => {
+  // Every other theme inherits the base :root value; Light overrides it (3462h1a).
+  assert.ok(
+    rules.some((r) => r.sel === ':root' && /--meter-off:\s*0\.22\b/.test(r.body)),
+    'base :root must define --meter-off: 0.22'
+  )
+  assert.ok(
+    rules.some((r) => r.sel === ":root[data-theme='light']" && /--meter-off:\s*0\.5\b/.test(r.body)),
+    "Light theme must define --meter-off"
+  )
 })
