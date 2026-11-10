@@ -97,8 +97,11 @@ export async function restoreSnapshot(file: string, dir: string, id: string, opt
   const restored = (await listSnapshots(dir)).find((s) => s.id === id)
   if (!restored) throw new Error('That snapshot does not belong to this project.')
   const bytes = await readFile(path.join(dir, id))
+  // REVIEW-1.6.9: a plain snapshot taken before app encryption was turned on is sealed on the way back, so a restore
+  // never puts a plaintext project file into an encrypted profile.
+  const out = opts.isSealed?.(bytes) ? bytes : (opts.seal?.(bytes) ?? bytes)
   const undo = await createSnapshot(file, dir, 'before-restore', opts)
-  await writeAtomic(file, bytes)
+  await writeAtomic(file, out)
   return { restored, undo }
 }
 

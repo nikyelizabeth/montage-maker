@@ -56,6 +56,19 @@ test('restore is copy-forward: current file is snapshotted first, snapshots kept
   assert.equal(readFileSync(file, 'utf8'), '{"v":2}')
 })
 
+test('restoring a plain snapshot while encryption is on writes sealed bytes, never plaintext', async () => {
+  const { file, dir } = setup()
+  const old = await createSnapshot(file, dir, 'manual', { now: 10 }) // taken before encryption: plain
+  assert.equal(old?.sealed, false)
+  const seal = (b: Buffer): Buffer => Buffer.concat([Buffer.from('SEALED:'), b])
+  await restoreSnapshot(file, dir, old!.id, { now: 20, seal, isSealed: (b) => b.subarray(0, 7).toString() === 'SEALED:' })
+  assert.equal(readFileSync(file, 'utf8'), 'SEALED:{"v":1}')
+  // an already sealed snapshot is restored as is (not double-sealed)
+  const again = await createSnapshot(file, dir, 'manual', { now: 30, seal, isSealed: (b) => b.subarray(0, 7).toString() === 'SEALED:' })
+  await restoreSnapshot(file, dir, again!.id, { now: 40, seal, isSealed: (b) => b.subarray(0, 7).toString() === 'SEALED:' })
+  assert.equal(readFileSync(file, 'utf8'), 'SEALED:{"v":1}')
+})
+
 test('restore refuses foreign / traversal ids and changes nothing', async () => {
   const { file, dir } = setup()
   await createSnapshot(file, dir, 'manual')

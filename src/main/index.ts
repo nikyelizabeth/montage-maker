@@ -154,6 +154,7 @@ import { ProjectLifetime } from './projectLifetime'
 import { audioMigrationFailure, audioOriginals, domainOwnsAudio, pendingAudioProjects, queueMusicAudio, removeAudioOriginals, serializeAudioProtection, setAudioMigrationGate } from './audioProtectionMigration'
 import { createLiveLoopFinder } from './library/loopFindLive'
 import { registerMidiFileIpc } from './midiFileIpc'
+import { checkShellPath } from './shellOpen'
 import { cancelRenders, midiCaptureSources, registerAudioPlaybackIpc, resetPlayback } from './audioPlaybackIpc'
 import { closeTextWorker,FONT_EXTS, forgetTextWorker, readFontFile } from './textRender'
 import { benchProgress, cancelBenchmark, initBenchmark, lastBenchmark, loadBenchmarkHint, runBenchmark } from './benchmark'
@@ -3058,8 +3059,16 @@ function registerIpc(): void {
   // Only the fixed release page, never a URL from the window or the release feed.
   handle('updates:openReleases', () => shell.openExternal(RELEASES_URL))
 
-  handle('shell:openPath', (_e, p: string) => shell.openPath(p))
-  handle('shell:showItem', (_e, p: string) => shell.showItemInFolder(p))
+  // REVIEW-1.6.9: window-supplied paths (also reachable from pop-out windows) are checked first: drive-absolute local
+  // paths only, and never a runnable file type for openPath. shell.openPath resolves with an error string on refusal.
+  handle('shell:openPath', async (_e, p: unknown) => {
+    const c = checkShellPath(p, true)
+    return c.ok ? shell.openPath(c.path) : c.error
+  })
+  handle('shell:showItem', (_e, p: unknown) => {
+    const c = checkShellPath(p, false)
+    if (c.ok) shell.showItemInFolder(c.path)
+  })
 }
 
 app.whenReady().then(async () => {

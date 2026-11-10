@@ -1,13 +1,14 @@
 ﻿## STATE (updated 2026-11-10T16:00Z by claude-opus)
-Last commit: 63d698d4 1.6.11 plugins: RH-2-plugin-security report, log, STATE, Status done
-Done: cp0 gates (FFmpeg source asset READY; RT 128-frame bar met; no Release 1.6.9 items in queue/queue-b); cp1a MIDI import/export hardening (tempo/sig list caps, protection re-check after save dialog), stems protected sink + native RT ring review clean
-Next action: cp1b apply senior-engineer main/preload security findings (agent running), then report + follow-ups
-Failing: none known
+Last commit: 22bc30b9 1.6.9 review: REVIEW-1.6.9 cp1a (cp1b commit follows with this STATE)
+Done: cp0 gates; cp1a MIDI hardening (22bc30b9); cp1b shell path validation (high), snapshot restore sealing (medium), dropped-requirement trace, report, follow-up 3496b
+Next action: none - task done; FIX-REVIEW-1.6.9-followups queued as planning/queue/3496b
+Failing: none (npm test 3264 tests, 3263 pass, 0 fail, 1 skipped; build OK)
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
+Output: 22bc30b9 + cp1b commit (see git log)
 Model: opus
 Agents: claude-opus
 Id: REVIEW-1.6.9
