@@ -453,11 +453,15 @@ struct PacerRt
 // How long before each due time the pacer stops waiting on the timer and spins. The old fixed 2 ms meant that at 64 frames
 // (1.33 ms period) the pacer spun ~100 % of the time; an MMCSS thread that never blocks exhausts its share (SystemResponsiveness)
 // and is demoted, which a real WASAPI thread (blocks on an event every period) never does. Default: min(2 ms, period / 4).
+// NATIVE-rt-64frame-real-device-and-pacer cp3: periods under 2 ms (64 frames at 48 kHz = 1333 us) spin 3/4 of the period
+// (1000 us at 64): the timer wake lands about one 1 ms tick late, so a 333 us margin missed 14 times in 240 s, 667 us once,
+// 1000 us never (quiet PC, benchmarks doc). The thread still blocks every period. 128 frames and up keep period / 4.
 // `spin<us>` on the command line forces a margin (e.g. spin2000 = the old pacer) for A/B runs.
 static long gSpinUs = -1;
 static std::chrono::steady_clock::duration spinMargin (double periodSeconds)
 {
-    const long us = gSpinUs >= 0 ? gSpinUs : std::min (2000L, (long) (periodSeconds * 1.0e6 / 4.0));
+    const double periodUs = periodSeconds * 1.0e6;
+    const long us = gSpinUs >= 0 ? gSpinUs : (periodUs < 2000.0 ? (long) (periodUs * 0.75) : std::min (2000L, (long) (periodUs / 4.0)));
     return std::chrono::duration_cast<std::chrono::steady_clock::duration> (std::chrono::microseconds (us));
 }
 

@@ -1,11 +1,13 @@
-# CODEX-REPORT: NATIVE-rt-thread-priority-and-stall-fix
+# CODEX-REPORT: NATIVE-rt-64frame-real-device-and-pacer
 
 Agent: claude-opus
-Result: done. Full text: planning/reports/NATIVE-rt-thread-priority-and-stall-fix.md
+Result: done. Full text: planning/reports/NATIVE-rt-64frame-real-device-and-pacer.md
 
-- Journey status: no journey stage touched (native service + test pacer only).
-- MMCSS Pro Audio high (TIME_CRITICAL fallback), timeBeginPeriod(1), 128 MB working-set floor, 10.4 MB engine buffers prefaulted + locked, worst-8 stall recorder; soak pacer blocks instead of spinning (spin min(2 ms, period/4)).
-- 1 h @128: 0 misses / 0 overruns (was 46 / 6) — bar met. 1 h @64 quiet PC: 202 / 0 (was 466 / 44) — target <= 10 not met; every miss is pacer wake latency (late start 1.1-4.2 ms), engine <= 87 us of 1333 us.
-- soak:rt x3: 64f 5/2/16, 256/512/1024 0; tracks 64@256 and 32@128: 0 misses, 0 overruns (were 4/3 and 1/1).
-- test:rt ALL PASSED; typecheck ok; npm test 3076/3078 pass, 1 fail = polySynthNative mtime guard (stale-mtime artefact, mm_synth_test does not build Main.cpp), 1 skipped; test:native 70/71 then the failing file re-run 5/5 (flaky WASAPI device listing).
-- Follow-up: planning/queue/3462fb-NATIVE-rt-64frame-real-device-and-pacer.md. Manager: delete planning/QUIET.
+- Journey status: no journey stage touched (test pacer, opt-in device soak test, test guard only).
+- cp1: this PC's only output (Odyssey G95SC, NVIDIA HDMI) offers no 64 frames (WASAPI exclusive 144..704, shared 480) => 64-frame real device untested. Real service, WASAPI exclusive 144 frames, 600 s: 0 xruns / 0 overruns, CPU peak 5.07 %.
+- cp2 (quiet PC, 240 s @64): timer spin333 14 misses, spin667 1, spin1000 0; new `pacer=event` 4 (spin1000: 1, at start-up). 0 overruns everywhere.
+- cp3: 64-frame default margin 1000 us (3/4 of periods < 2 ms); 128+ unchanged. soak:rt 0/0/0/0, 240 s @128 0, test:rt ALL PASSED.
+- 1 h @64 quiet: 77 misses / 0 overruns (was 202). Bar <= 10/h not met: the remaining misses are 4+ ms gaps where the MMCSS thread did not run at all (preemption), engine <= 59 us.
+- Also: polySynth stale guard now checks only mm_synth_test's own sources; FLAKY row for the device-list failure.
+- npm test 3078: 3077 pass, 0 fail, 1 skipped; test:native 71/71; typecheck ok.
+- Follow-up: planning/queue/3462fc-NATIVE-rt-64frame-preemption-gaps.md. Manager: delete planning/QUIET (move was refused).

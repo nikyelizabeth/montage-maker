@@ -105,8 +105,43 @@ Run with planning/QUIET set and lane B idle (planning/LANE-B-IDLE present before
 
 Verdict against the pass bar: 128 frames **met** (0 overruns, 0 misses in 1 h). 64 frames **not met** (202/h vs target <= 10/h, but 0 overruns, down from 466 / 44 before and from 4158 / 294 in the contaminated run). Attributed cause of every remaining miss: the soak pacer's wake-up latency (timer + scheduler), never engine work; the engine's worst block at 64 frames used 87 us (6.5 % of the budget). What is left: (1) a real-device 64-frame run (the service's callback is woken by the WASAPI device event, not this timer), (2) if the pacer must stand in for 64-frame devices, an event-driven or longer-spin pacer variant measured on a quiet PC. Neither changes the engine; the bar is not loosened.
 
+## 64 frames: real device and pacer variants (NATIVE-rt-64frame-real-device-and-pacer, 2026-11-09)
+
+All runs below on a quiet PC: planning/QUIET created, lane B idle (planning/LANE-B-IDLE present) before the first run, runs back to back, nothing else from either lane running. 48 kHz, 16 tracks sine + loop, MMCSS Pro Audio (high), 1 ms timer, 10.4 MB locked, 0 lock failures.
+
+### Real device (cp1): `npm run soak:rt:device:list` / `soak:rt:device:144` (test/native/audioRtDeviceSoak.test.ts)
+
+The real service (`mm-audio-service --test-hooks`), not the rt_test pacer: open the default output, play a 16-track sine loop at about -60 dBFS, poll `getEngineState` every 5 s.
+
+| Device | Mode | Frames | Duration | Device xruns | Callback overruns | CPU peak |
+|---|---|---|---|---|---|---|
+| Odyssey G95SC (NVIDIA High Definition Audio) | — | **64** | — | **untested: device offers only** WASAPI exclusive 144/160/192/224/256/288/320/352/384/416/448/480/512/576/640/704, WASAPI shared 480 (48 kHz only) | | |
+| same | WASAPI exclusive | 144 (3.0 ms, out latency 6 ms) | 600 s | **0** | **0** | 5.07 % |
+
+The 144-frame run is the smallest buffer this machine's only output offers; it shows the service's real event-driven callback (MMCSS) holds a 3 ms period for 10 min with 200 533 blocks delivered. Caveat: the device xrun figure is JUCE's `getXRunCount()` for WASAPI, which may not see every output underrun; the callback overrun counter is the engine's own. A 64-frame device (USB/ASIO interface) is still needed for a real 64-frame result.
+
+### Pacer variants @64, 240 s each (cp2): `npm run soak:rt:buf -- 240 64 <options>`
+
+| Pacer | Spin margin | Misses | Overruns | CPU peak | Worst stall |
+|---|---|---|---|---|---|
+| timer (was the default) | 333 us | 14 | 0 | 39.05 % | 1554 us late start (schedule) |
+| timer | 667 us | 1 | 0 | 37.17 % | 1987 us late start |
+| **timer** | **1000 us** | **0** | **0** | 38.32 % | 1009 us late start (below the 1333 us budget) |
+| event (`pacer=event`: MMCSS ticker thread signals an auto-reset event per period, audio thread blocks on it) | 333 us (ticker) | 4 (4 periods skipped) | 0 | 32.59 % | 1496 us late start |
+| event | 1000 us (ticker) | 1 (at t = 0.0 s, ticker start-up) | 0 | 41.32 % | 1441 us at t = 0 |
+
+Every worst block in every variant is phase *schedule*; engine busy <= 73 us. Reading: the timer wake lands roughly one 1 ms tick late; a spin margin of 3/4 of the period absorbs it while the thread still blocks on the timer every period. The event pacer adds a second thread hop and does not beat a plain timer with the same margin; it stays available as `pacer=event`.
+
+### Default changed (cp3)
+
+`spinMargin` now spins 3/4 of the period when the period is under 2 ms (1000 us at 64 frames); 128 frames and up keep min(2 ms, period/4) (666 us at 128, 1333 at 256, 2000 at 512/1024), so their pacing is unchanged. After the change: `soak:rt` 64/256/512/1024 = **0/0/0/0 misses, 0 overruns**; `soakbuf 240 128` = **0 misses, 0 overruns**; `test:rt` ALL PASSED.
+
+1 h @64 with the new default (quiet PC, 2026-11-09 ~18:35-19:35 PT): **77 misses / 0 overruns**, CPU avg 2.00 %, peak 48.97 %, working set 15.0 / 15.3 / 15.3 MB. Misses at each 10 min mark: 2 / 8 / 33 / 44 / 60 / 77 (uneven: 25 between 20 and 30 min). All 8 worst blocks are phase *schedule* with late starts of **4.1-4.7 ms** (engine busy 30-59 us), and they come in pairs a few blocks apart (t = 1578.3/1578.4 s, 1667.5/1667.5 s): a 3-4 ms period during which the MMCSS thread did not run at all. A spin margin cannot absorb that (the thread is not running, not waking late).
+
+Verdict: 64 frames **still not met** (77/h vs <= 10/h; was 202/h with 333 us, 466/h before the parent fix); 0 overruns; the engine is never the cause. The 240 s sweep (0 misses for spin1000) did not predict the hour: the residue is rare multi-millisecond preemptions of the whole thread (DPC/ISR or a higher-priority thread), not timer wake jitter. Whether a real 64-frame device thread sees the same gaps is untested (no 64-frame device here). Follow-up: planning/queue/3462fc-NATIVE-rt-64frame-preemption-gaps.md.
+
 ## Not done in this task (untested)
 
-- Real-device 64-frame soak (WASAPI exclusive / ASIO at 64 frames): untested; the shared-mode device here only offers 480 frames.
+- Real-device 64-frame soak (WASAPI exclusive / ASIO at 64 frames): untested; this machine's only output (NVIDIA HDMI, Odyssey G95SC) offers 144 frames minimum in exclusive mode and 480 in shared mode. Real-device 144 frames: 0/0 in 10 min (above).
 - `locked total` in `soak:rt` grows by 10.4 MB per buffer size (each block size creates a new engine; the counter sums the bytes passed to `VirtualLock` and does not subtract regions of a destroyed engine). The service creates one engine, so this does not apply there; the counter is not an actual leak measurement.
 - Shipped PolySynth / sampler cost at 32-64 instrument tracks (only the stand-in was measured), insert-carrying export, physical unplug.

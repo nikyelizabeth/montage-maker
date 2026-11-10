@@ -1,13 +1,14 @@
-﻿## STATE (updated 2026-11-09T19:00 by claude-opus)
-Last commit: cc90c452 (parent); this commit = cp1 + cp2 code
-Done: cp1 (default device offers no 64: exclusive 144..704, shared 480), cp2 code (pacer=event), polySynth guard scope, FLAKY row
-Next action: with planning/QUIET + LANE-B-IDLE present, run 240 s @64 for timer spin333/667/1000 and pacer=event; record in benchmarks doc
+﻿## STATE (updated 2026-11-09T20:10 by claude-opus)
+Last commit: 295e29c6 cp1-2a; this commit = cp2 results, cp3, cp4
+Done: cp1, cp2, cp3, cp4 (task done; 1 h @64 77/0, bar not met -> follow-up 3462fc)
+Next action: none (runner promotes 3462fc); manager: move planning/QUIET to _to_delete
 Failing: none
-Files in progress (uncommitted): planning/QUIET (created, not committed)
+Files in progress (uncommitted): planning/QUIET (not tracked; move refused)
 
 # Task
 
-Status: ready
+Status: done
+Output: 295e29c6, (final commit "1.6.9 NATIVE-rt-64frame cp2-4")
 Model: opus
 Agents: claude-opus
 Id: NATIVE-rt-64frame-real-device-and-pacer
@@ -44,3 +45,6 @@ Parent result (planning/reports/NATIVE-rt-thread-priority-and-stall-fix.md): 128
 - Priority tier: n/a
 - Map: native audio rows
 - Deviations from the board: none
+
+## Manager 2026-11-09 19:35
+This 1 h @64 run (spin 1000 us) is the LAST soak of this task: when it finishes, move planning/QUIET to planning/_to_delete/ immediately (before writing the report / running the suite) so lane B can merge and start the replanning program. Any further 64-frame work = a follow-up file, run in a later quiet window.
