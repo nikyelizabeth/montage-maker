@@ -53,3 +53,4 @@ Agent: cursor
 - Retargeted: attributionCredits + contentManifest → 11/11 pass.
 - `npm test`: 3410 tests, 3408 pass, 1 fail (`test/models.test.ts` huge-body flake, pre-existing, out of Owns), 1 skipped.
 - Finishing: set CODEX-TASK-B Status done + CODEX-LOG-B line (gitignored planning/ operational files).
+- This report commit: f883bf18.
