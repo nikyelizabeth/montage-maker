@@ -341,6 +341,7 @@ import {
   backupAppFile,
   backupProjectFile,
   rollingBackupProject,
+  snapshotOnSave,
   backupsDir,
   clearBackups,
   clearThumbnails,
@@ -665,6 +666,8 @@ async function writeProjectTo(file: string, saved: Project, protection: DomainRe
     // an older music section format is backed up before the first save in the new one (DAW-B5 migration rule)
     if (old === null || isLegacyProject(old) || musicNeedsMigration((old as { music?: unknown }).music)) await backupProjectFile(file)
     await rollingBackupProject(file, Date.now(), backupPolicyFor(settings?.backupKeep))
+    // named-version history beside the rolling backups; best effort, never blocks or fails the save
+    await snapshotOnSave(file, backupPolicyFor(settings?.backupKeep).keepLast)
   }
   if (protection) await writeProtectedProject(file, project, protection)
   else if (!plain && isEncrypted()) await queueMusicAudio(project, APP_DOMAIN, (next) => writeProjectFile(file, next, false), true, `file:${file}`)

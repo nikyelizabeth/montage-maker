@@ -5,6 +5,7 @@ import path from 'node:path'
 import { createHash } from 'node:crypto'
 import { DEFAULT_BACKUP_POLICY, planBackupRetention, type BackupEntry, type BackupPolicy } from '../shared/backupPolicy'
 import { writeAtomic } from './atomic'
+import { createSnapshot, hourlyDue, pruneSnapshots, type SnapshotInfo, type SnapshotKind, type SnapshotOptions } from './snapshots'
 import { CUSTOM_THUMB_PREFIX } from '../shared/customThumb'
 import { decryptBuffer, encryptBuffer, isEncryptedBuffer, sealJson, unsealJson } from './crypto'
 import { getDataKey, isEncrypted } from './security'
@@ -116,6 +117,36 @@ export const rollingBackupsDir = (): string => path.join(backupsDir(), 'rolling'
 const ROLLING_MIN_GAP_MS = 5 * 60 * 1000
 
 const projectKey = (file: string): string => createHash('sha256').update(path.resolve(file).toLowerCase()).digest('hex').slice(0, 12)
+
+/** Project snapshots live beside the rolling backups: `backups/snapshots/<pathhash>/` (never carries the project name). */
+export const snapshotDirFor = (file: string): string => path.join(backupsDir(), 'snapshots', projectKey(file))
+
+/** Seal options for snapshots: an encrypted file stays as is, a plain one is wrapped while app encryption is on. */
+export const snapshotSealOptions = (): SnapshotOptions => ({
+  isSealed: (b) => isEncryptedBuffer(b),
+  seal: (b) => (isEncrypted() ? encryptBuffer(requireKey(), b) : null)
+})
+
+/**
+ * Best-effort snapshot of the committed project file (never throws, never blocks a save).
+ * `hourly` kind is taken only when the last one is an hour old; automatic ones are pruned to `keep`.
+ */
+export async function snapshotProject(file: string, kind: SnapshotKind, keep: number, label?: string): Promise<SnapshotInfo | null> {
+  try {
+    const dir = snapshotDirFor(file)
+    const made = await createSnapshot(file, dir, kind, { ...snapshotSealOptions(), ...(label ? { label } : {}) })
+    if (made && kind !== 'manual') await pruneSnapshots(dir, keep)
+    return made
+  } catch {
+    return null
+  }
+}
+
+/** Saves take a 'save' snapshot, and an 'hourly' one when due (so a long session keeps older versions). */
+export async function snapshotOnSave(file: string, keep: number): Promise<void> {
+  if (await hourlyDue(snapshotDirFor(file)).catch(() => false)) await snapshotProject(file, 'hourly', keep)
+  await snapshotProject(file, 'save', keep)
+}
 
 /**
  * Copies the project file's current bytes (before they are overwritten) into the rolling set, then

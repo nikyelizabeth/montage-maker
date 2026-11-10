@@ -1,42 +1,36 @@
 ﻿## STATE (updated 2026-11-10 by Claude)
-Last commit: (this commit) UX-never-lose-work: audit + snapshots module + tests
-Done: checkpoint 1 (audit), snapshots core of 4, file-level tests of 5 (report planning/reports/UX-never-lose-work.md)
-Next action: continue with queue/3464b checkpoints (wire snapshots into writeProjectTo, IPC, panel, recovery banner).
+Last commit: (see git log) UX-never-lose-work-b cp1: snapshots wired into writeProjectTo
+Done: cp1 (snapshotOnSave in storage.ts, called from writeProjectTo; test/snapshotWiring.test.ts 3 pass; typecheck clean)
+Next action: cp2 IPC + preload project:snapshots:list|create|restore (restore only own project's folder, protected must be unlocked) with handler test refusing foreign ids.
 Failing: none
-Files in progress (uncommitted): none
+Files in progress (uncommitted): none (planning/ files dirty from other work, not mine)
 
 # Task
 
-Status: done
+Status: ready
 Model: sonnet
-Id: UX-never-lose-work
+Id: UX-never-lose-work-b
 Release: 1.6.9
 Lane: A
 Size: large
-Depends: none
-Owns: src/main (project save/load, recovery), src/renderer (Home recovery banner, snapshots panel), test/
+Depends: UX-never-lose-work
+Owns: src/main (project save/load, recovery, snapshots wiring), src/preload, src/renderer (Home recovery banner, snapshots panel), test/, docs/help
 Must-not-touch: native/
 
 ## Goal
-Owner 2026-11-07 (ADDENDUM-UX-QUALITY UQ-2). Nobody loses work. Extend any existing autosave rather than duplicating it.
+Finish UX-never-lose-work (3464). Done so far (commit in planning/reports/UX-never-lose-work.md): audit table, `src/main/snapshots.ts` (create/list/prune/hourlyDue/restore copy-forward) + `test/snapshots.test.ts` (10 pass). Not yet wired to the app.
 
 ## Checkpoints
-1. Audit existing autosave/backup code for every app (video, music, combined, image, docs). Report table.
-2. Autosave every N s (default 60, setting) to an atomic temp + rename; never blocks the UI; works for unsaved new projects.
-3. Crash recovery: on next start, Home shows "We recovered <project>" with Open / Compare / Discard; recovered data never overwrites the original until the user chooses.
-4. Snapshots: automatic (on save, hourly, before big operations) and manual named; snapshots panel with time, size, restore (restore makes a new snapshot first); retention setting.
-5. Tests: kill-process during save, power-loss simulation (truncated file), disk full, read-only folder.
-6. Report planning/reports/UX-never-lose-work.md, Status: done.
+1. Wire snapshots: in `writeProjectTo` (src/main/index.ts) call `createSnapshot(file, <backups>/snapshots/<projectKey>, 'save', {seal, isSealed})` best effort before the overwrite (never blocks or fails a save); hourly via `hourlyDue`; `before-operation` before export/migration/protect. Retention setting reuses `backupKeep`. Done when: a main-process test saves twice and lists 'save' snapshots; sealed project file snapshot stays sealed (no plaintext on disk).
+2. IPC + preload: `project:snapshots:list|create(label)|restore(id)`; restore only for the open project's own folder; protected project must be unlocked. Done when: handler test refuses foreign ids.
+3. Snapshots panel (shared components/tokens, ux-guidelines): time, kind, label, size, Restore (confirms, says a new snapshot is made first), Name-this-version button; docs/help page + real harness screenshot.
+4. Crash recovery (session file): on start after an unclean exit (`diagnostics:previousRun`), Home shows "We recovered <project>" with Open / Compare / Discard; recovered session opens as a copy, never overwrites the committed file until the user saves. Done when: test proves committed file bytes unchanged after open+discard.
+5. Autosave interval setting (default 60 s) wired to the existing debounced session write; unsaved new project is covered.
+6. Recovered recordings: a finished take, or audio up to the crash point, is offered on restore with a "recovered recording" label (reuse the existing interrupted-recording recovery). Test for both.
+7. FC2 suite: kill during save / export / record / encryption migration with synthetic projects; record as release-gate evidence. Never touch the owner's real projects.
+8. Full `npm test`, typecheck, build before the last commit; report; HANDOFF/CHECKLIST.
 
-
-## Manager 2026-11-09 22:55
-Held out of 1.6.9 per owner-approved replanning (Part A, A4). Re-placed by the M1 / Foundations Core plan (3464 autosave + crash recovery = Foundations Core P0).
-
-## Manager 2026-11-09 23:00
-Restored to the queue: owner revised direction (no 1.0 rush; private development continues with the full roadmap).
-
-## Manager 2026-11-09 23:35 â€” Foundations Stage 1 (FC2) absorbed here
-Also satisfy FC2 acceptance (planning/replan/proposed-tasks/promoted/FC2-crash-safe-save-recovery.md): kill during save / export / record / encryption migration -> no data loss; autosave restore opens last-good; crash snapshot listed in the recovery UI; never delete the last-good project; restore is copy-forward. Record the suite as release-gate evidence. Use synthetic test projects only (never the owner's real projects).
-
-## Owner requirement 2026-11-09 23:37
-Recovery always protects the LAST COMMITTED (last successful save) state â€” autosave/snapshots never overwrite it; and recovers COMPLETED recordings where feasible (a take whose recording finished, or the audio written up to the crash point, is kept and offered on restore, with a clear "recovered recording" label). Tests for both.
+## Manager decisions
+- Snapshots live beside the rolling backups (`backups/snapshots/<hash>/`), not beside the project file (keeps folders clean, shared with wipe/lock handling).
+- Rolling backups (PQ-2) stay; snapshots add named/manual versions and in-place copy-forward restore. Rolling "restore as copy" stays.
+- Restore always snapshots first; automatic pruning never removes manual or before-restore snapshots.
