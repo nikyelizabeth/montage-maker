@@ -10,6 +10,11 @@ Result: partial
 - Tests: `node --import ./test/ts-hooks.mjs --test test/commands.test.ts test/uiReachability.test.ts` = 25 pass, 0 fail; `test/handoff.test.ts` 6 pass (round-trip, undo, missing linked track, unlink, survives normalizeProject). `npm run typecheck` clean.
 - Commit: 1065b0a0 (plus earlier cp1 commits).
 
+## Update (later session)
+- Help page `docs/help/video/edit-audio-in-music-studio.md` added and linked from docs/help/README.md; `npm run docs:map` regenerated docs/MAP.md.
+- Full `npm test`: tests 3132, pass 3131, fail 0 (one test neither passed nor failed, likely skipped; not investigated). `npm run build` not run.
+- Still missing: the harness screenshot of the soundtrack-piece menu (the help page has no image).
+
 ## Not done
 - Checkpoint 2 (Edit in Image Studio): there is no Image Studio in src/ (grep finds no match), so it cannot be built truthfully; not faked. Re-queue when an image studio exists.
 - Help page for the hand-off and real-app harness screenshot: not done. docs:map not regenerated.

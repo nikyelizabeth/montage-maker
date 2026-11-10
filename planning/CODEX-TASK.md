@@ -6,7 +6,8 @@ Also done (cp1 UI): 🔗 badge on linked pieces in the timeline + "Open source i
 Also done: badge shows ⚠ instead of 🔗 when a link is stale/missing (linkStatus per draw); typecheck OK.
 Also done: window.alert replaced by the timeline's auto-hiding note (setPanelNote); typecheck OK.
 Also done: 4 hand-off commands (timeline.handoffSend/Use/Revert/Unlink) registered in commands.ts + commandOrganisation + command map doc + ui-feature-inventory fixture; commands/uiReachability/handoff tests 25 pass, typecheck OK.
-Next action: cp2 (Edit in Image Studio round-trip, check an image studio exists first), help page, docs:map, one harness check, report planning/reports/UX-cross-app-handoff.md
+Also done: help page docs/help/video/edit-audio-in-music-studio.md + README link; docs:map regenerated; full npm test: 3132 tests, 3131 pass, 0 fail.
+Next action: one harness screenshot of the soundtrack-piece menu for the help page; cp2 (Image Studio) is blocked: no image studio exists in src. Report: planning/reports/UX-cross-app-handoff.md (partial).
 Failing: none
 Files in progress (uncommitted): none of mine
 
