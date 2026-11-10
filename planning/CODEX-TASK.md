@@ -1,13 +1,13 @@
 ﻿## STATE (updated 2026-11-10 by Claude)
 Last commit: see git log (Home daypart tint commit)
 Done: cp1 CSS part: Home time-of-day backdrop; Player queue chapter stripes + static accent inset glow (video-sampled glow NOT done). cp2 partial: Browser Private tab accent top edge (token, all themes). Documents chord/paper/comment visuals NOT done (no such markup exists; no faking). cp3 DONE: ux-timeline-shots.mjs fixed (palette selector .cmd-search, "Music Video" label, open without music wait); harness 12/12 PASS, music/combined shots written to planning/app/shots/ux-tl-*.png.
-Next action: cp4 shots in every theme (Home, Player, Browser Private tab, timelines) + difference table in planning/reports/UX-visual-polish-v5.md; run full npm test + build before last commit (CSS).
-Failing: none (npm run typecheck passes)
+Next action: none here; cp4 (shots in every theme + difference table) moved to queue/3465f-UX-visual-polish-v5-surfaces-shots.md. Task closed as partial; report planning/reports/UX-visual-polish-v5-surfaces.md.
+Failing: none (appearance 18/18, full suite otherwise green, build OK)
 Files in progress (uncommitted): none after commit
 
 # Task
 
-Status: ready
+Status: done
 Model: sonnet
 Id: UX-visual-polish-v5-surfaces
 Release: 1.6.9
