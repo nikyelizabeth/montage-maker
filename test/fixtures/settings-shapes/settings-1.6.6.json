@@ -1,0 +1,18 @@
+{
+  "outputDir": "C:\\Users\\tester\\Videos\\Montage Maker",
+  "ui": {
+    "mode": "advanced",
+    "startMode": "last",
+    "recent": ["C:\\p\\a.mmproj", "C:\\p\\b.mmproj"],
+    "zoom": 1.25,
+    "motion": "reduce",
+    "hoverPreview": "off",
+    "library": { "view": "list", "thumb": 160, "sort": "modified", "desc": true, "group": true }
+  },
+  "render": {},
+  "taskConcurrency": 3,
+  "convertPresets": [{ "name": "Phone", "settings": { "crf": 23 } }],
+  "convert": { "crf": 20 },
+  "indexing": false,
+  "exportPresets": [{ "id": "p1", "name": "Short", "format": "mp4", "quality": "small", "resolution": "1280x720", "fps": 24 }]
+}

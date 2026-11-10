@@ -1,0 +1,24 @@
+{
+  "outputDir": "C:\\Users\\tester\\Videos\\Montage Maker",
+  "ui": {
+    "mode": "quick",
+    "startMode": "quick",
+    "recent": ["C:\\p\\a.mmproj"],
+    "zoom": 1,
+    "motion": "system",
+    "hoverPreview": "on",
+    "rememberPopouts": true,
+    "maxMonitors": 2,
+    "library": { "view": "table", "thumb": 200, "sort": "name", "desc": false, "groupBy": "type", "deep": true },
+    "window": { "startup": "restore", "autoPlace": true, "restoreHidden": false }
+  },
+  "render": {},
+  "taskConcurrency": 2,
+  "performance": { "mode": "custom", "maxJobs": 3, "cpuThreads": 8, "scanConcurrency": 6, "memoryMB": 4096 },
+  "convertPresets": [],
+  "convert": { "crf": 21, "videoQuality": "high" },
+  "indexing": "basic",
+  "indexProtected": false,
+  "preparation": "balanced",
+  "protectNewProjects": true
+}

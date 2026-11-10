@@ -1,0 +1,26 @@
+{
+  "outputDir": "C:\\Users\\tester\\Videos\\Montage Maker",
+  "libraryDir": "D:\\Media",
+  "ui": {
+    "mode": "advanced",
+    "startMode": "advanced",
+    "recent": [],
+    "zoom": 1.5,
+    "motion": "full",
+    "hoverPreview": "on",
+    "maxMonitors": 3,
+    "workspaceMode": "pro",
+    "library": { "view": "grid", "thumb": 120, "sort": "recent", "desc": true, "groupBy": "none", "deep": false },
+    "window": { "startup": "maximized", "restoreFullscreen": false }
+  },
+  "render": {},
+  "taskConcurrency": 2,
+  "performance": { "mode": "auto" },
+  "convertPresets": [],
+  "convert": { "crf": 20, "videoQuality": "standard" },
+  "indexing": "smart",
+  "ai": {},
+  "folders": { "convert": "D:\\Out\\Convert", "favorites": ["D:\\Media", "  "] },
+  "exportCollision": "replace",
+  "someFutureField": { "kept": true }
+}

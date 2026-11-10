@@ -6,7 +6,7 @@ import type { MediaItem } from '../../../shared/types'
 import { frameLabel, rangeText, rangeToClipTrim, type PlayerActionRequest, type PlayerActionResult } from '../../../shared/playerActions'
 import { holdCapture } from '../preview/capture'
 import { activePreview } from '../preview/active'
-import { refreshThumb } from '../components/Thumb'
+import { requestThumbRefresh } from './thumbRefreshBus'
 import { addTrimmedClip } from './clipEdits'
 import { addMusicRange } from './music'
 import { librarySnapshot, assetToMedia, assetToTrack } from './library'
@@ -71,7 +71,7 @@ export async function runPlayerAction(req: PlayerActionRequest): Promise<PlayerA
       if (!a) return no('Only Library items have a thumbnail. Add this file to the Library first.')
       try {
         await window.api.setThumbnail(a.src, req.png!, isProtectedPath(a.src))
-        refreshThumb(a.src)
+        requestThumbRefresh(a.src)
         return ok('Thumbnail set. The file itself is not changed.')
       } catch (err) {
         return no((err as Error).message || 'The thumbnail could not be set.')

@@ -65,9 +65,46 @@ Mapping to the target names in the task brief: the codebase does not have `featu
 - a count grows above its allowlisted value, or
 - a count shrinks below it (the allowlist is stale: run `npm run lint:boundaries -- --update-ui-allowlist`, which only lowers counts and drops fixed entries; it never adds or raises one).
 
-The allowlist may only shrink. Never hand-edit it upwards; fix the code instead. Baseline on 2026-11-09: **423 hits in 88 file/rule entries** (416 view→IPC in 82 view files; 3 model→view: `navigation/navState.ts` and `store/menuItems.ts` type imports, `store/playerActions.ts` imports `refreshThumb` from `components/Thumb`; 4 ui→outside: `ui/Controls.tsx` → `store/commands` and `components/usePopoverPlace`, `ui/Popup.tsx` → `components/usePopoverPlace`, `ui/Gallery.tsx` → `appearance`). `--verbose` lists every entry; `--json` adds a `layers` block to the JSON that `scripts/health/metrics.mjs` already reads.
+The allowlist may only shrink. Never hand-edit it upwards; fix the code instead. Baseline on 2026-11-09: **423 hits in 88 file/rule entries** (416 view→IPC in 82 view files; 3 model→view: `navigation/navState.ts` and `store/menuItems.ts` type imports, the former `store/playerActions.ts` → `components/Thumb` import was removed in B0 via `store/thumbRefreshBus.ts`; 4 ui→outside: `ui/Controls.tsx` → `store/commands` and `components/usePopoverPlace`, `ui/Popup.tsx` → `components/usePopoverPlace`, `ui/Gallery.tsx` → `appearance`). `--verbose` lists every entry; `--json` adds a `layers` block to the JSON that `scripts/health/metrics.mjs` already reads.
 
 The process-area rules (core/services/bridge/ui) stay WARN-only as before.
+
+## localStorage / sessionStorage key catalogue (B0, 2026-11-10)
+
+View preferences only: never project data, secrets or protected-media names. Renderer storage lives in the profile's data folder. A key listed here must not be renamed or change shape without a migration (G4). `PREFIX*` keys take a suffix (profile, workspace or studio id).
+
+| Key | Owner (file) | Shape |
+|---|---|---|
+| `mm.homeLayout.<profile>` | `store/homeLayout.ts` | JSON home layout (`parseHomeLayout`) |
+| `mm.hubFavourites.<profile>` | `store/hubFavourites.ts` | JSON list of favourites; key removed when empty |
+| `mm.lowerPanel.<key>` | `store/lowerPanel.ts` | JSON lower-panel state |
+| `mm.collapsedScenes.<key>` | `store/sceneCollapse.ts` | JSON array of collapsed scene ids; removed when empty |
+| `mm.trackHeights.<key>` | `store/trackHeights.ts` | JSON `{ all, per }`; removed at default |
+| `mm.timelineView.<key>` | `store/timelineView.ts` | JSON zoom/scroll view; removed at default |
+| `mm.timelineView.order` | `store/timelineView.ts` | JSON array of view keys (LRU order) |
+| `mm.toolbar.timeline.default` | `components/TimelineView.tsx` | JSON toolbar prefs (`parseToolbarPrefs`) |
+| `mm.timelineOverview` | `components/TimelineView.tsx`, `components/music/ArrangementUiParts.tsx` | `'1'` / `'0'` (default on) |
+| `mm.kfAutoKey` | `store/keyframeEdits.ts` | `'on'` / `'off'` (default on) |
+| `montage.kfLaneOpen` | `components/KeyframeLane.tsx` | `'1'` / `'0'` |
+| `mm.inspectorGroup.<title>` | `components/InspectorGroup.tsx` | `'1'` / `'0'` (open) |
+| `mm.pasteAttributes` | `store/pasteAttributes.ts` | JSON array of attribute ids |
+| `mm.mixerDrawerOpen` | `store/mixer.ts` | `'1'` / `'0'` |
+| `mm.mediaView` | `components/MediaLibrary.tsx` | **sessionStorage**, JSON view + card size (this window only) |
+| `mm.extractFormat` | `components/BrowserMediaDialog.tsx` | JSON last extract format memory |
+| `mm-player-volume` | `components/MediaPlayer.tsx` | JSON `{ volume, muted }` |
+| `mm-player-normalize` | `components/MediaPlayer.tsx` | `'1'` / `'0'` |
+| `mm-preview-quality` | `components/PreviewPlayer.tsx`, `preview/quality.ts` | quality name string |
+| `mm-monitor-quality` | `MonitorApp.tsx` | quality name string |
+| `montage.labs.flags` | `components/LabsSettingsSection.tsx` | JSON feature-flag overrides |
+| `mm.music.viewMode` | `components/music/musicViewMode.ts` | view-mode string (`parseViewMode`) |
+| `mm.music.arrangementHeight` | `components/music/MusicWorkspace.tsx` | number (px) |
+| `mm.music.mixerDockWidth` | `components/music/MusicWorkspace.tsx` | number (px) |
+| `mm.music.hiddenNotices` | `components/music/MusicWorkspace.tsx` | **sessionStorage**, JSON array of notice ids |
+| `mm.onScreenKeyboard` | `components/music/OnScreenKeyboard.tsx` | JSON prefs (`parsePrefs`) |
+| `mm.onScreenKeyboard.modes` | `components/music/OnScreenKeyboard.tsx` | JSON mode prefs (`parseModePrefs`) |
+| `mm.onScreenKeyboard.scaleAssist` | `components/music/OnScreenKeyboard.tsx` | scale-assist string (`parseScaleAssist`, default `'off'`) |
+
+Found by grepping `localStorage`/`sessionStorage` in `src/`; add new keys here in the same commit. Shortcut and menu-location safety net: `test/shortcutSnapshot.test.ts` (fixture `test/fixtures/shortcut-snapshot.json`).
 
 ## Related
 - `docs/MAP.md`, `docs/architecture/modules.md`: process areas and module contracts.

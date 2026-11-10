@@ -1,32 +1,37 @@
 ﻿## STATE (updated 2026-11-10 by Claude)
-Last commit: 6206cd0f FIX-port-lane-b-hunks-commands-headerlayout (Claude) (allowlist already fixed before this task)
-Done: checkpoint 1 (rejected ids: none), checkpoint 2 (no ids to add), checkpoint 3 (report + log)
-Next action: none; task closed as verification only
-Failing: none (studioNav 13/13 pass, typecheck clean)
-Files in progress (uncommitted): none
+Last commit: see git log (ARCH-B0 commit, subject starts "ARCH-B0-framework-safety-prereqs")
+Done: B0 items 1 (shortcut snapshot), 3 (key catalogue), 4 (playerActions->Thumb via store/thumbRefreshBus.ts, allowlist shrunk), 2 partial (fixtures + shared-normalizer test)
+Next action: Manager deletes untracked src/renderer/src/thumbRefreshBus.ts; then run queue file 3511zz1-ARCH-B0b-settings-loader-test (loadSettings end-to-end test + qa:ui pr).
+Failing: lint:boundaries / architectureScaffolding allowlist test fail only because of the untracked stub src/renderer/src/thumbRefreshBus.ts
+Files in progress (uncommitted): src/renderer/src/thumbRefreshBus.ts (stub to delete)
 
 # Task
 
 Status: done
-Model: haiku
-Agents: claude
-Id: FIX-studioNav-music-command-allowlist
-Release: 1.6.10
+Model: sonnet
+Id: ARCH-B0-framework-safety-prereqs
+Release: 1.6.11 (moved 2026-11-10: 1.6.10 is now a smaller, faster checkpoint)
 Lane: A
 Size: small
-Depends: none
-Owns: test/studioNav.test.ts
-Must-not-touch: src/shared/commands.ts (commands stay as registered), any other test
+Depends: G1 approved
+Owns: test/ (new snapshot/fixture tests), test/fixtures/settings-shapes/, docs/ARCHITECTURE-UI.md (localStorage key catalogue section), the playerActionsâ†’Thumb import fix only
+Must-not-touch: any visible behaviour, settings/project formats, shortcut values
 
 # Goal
-Full `npm test` has one failure since the F15 registry tasks (8c946e4b UX-registry-music-track-actions, fb8e34ff UX-registry-music-transport, e1a3a51b UX-registry-music-transport-state):
-`âœ– video commands are hidden in Music Studio and offered in Video and Combined â€” AssertionError: no DAW command is registered before it works (test/studioNav.test.ts:125)`.
-The test's allow-list of `music.*` commands predates the new working registry commands (Music transport Back to start / Record / Loop in / Loop out, track mute / solo / arm, Add group / Add return). Found by UX-player-real-page (planning/reports/UX-player-real-page.md).
+B0 from planning/reports/arch/AUDIT-STUDIOS-2026-11.md Â§7 (G1 approved, planning/MANAGER-DECISIONS/G1-studio-framework.md). No behaviour change:
+1. Shortcut snapshot test (every command id â†’ shortcut, menu path) so any change fails loudly (D7).
+2. Settings-shape fixtures for saved settings written by 1.6.6, 1.6.7, 1.6.8 and a test that today's loader reads them unchanged.
+3. Catalogue every localStorage key (name, owner, shape) in docs/ARCHITECTURE-UI.md.
+4. Fix the runtime modelâ†’view import (playerActions â†’ Thumb) found by the boundary ratchet; shrink the ratchet allowlist.
+Done: typecheck, npm test, build, lint:boundaries; qa:ui pr 0 diffs.
 
-## Checkpoints
-1. List every `music.*` / `daw.*` / `pianoRoll.*` id in `COMMANDS` that the assertion rejects. For each, confirm in the code that it runs a working handler (registered in the Music command bindings, e.g. src/renderer/src/store/musicTrackCommands.ts or the transport bindings); done when the list and the handler for each are in the report.
-2. Add exactly those working ids to the test's allow-list (a named constant with a comment naming the F15 tasks). Never relax the rule itself (an unbacked DAW command must still fail). Done when `node --import ./test/ts-hooks.mjs --test test/studioNav.test.ts` passes and `npm run typecheck` is clean.
-3. Commit (subject ends with the agent name), report planning/reports/FIX-studioNav-music-command-allowlist.md, CODEX-LOG line.
-
-## Manager decisions
-- Fix the test's allow-list, not the registry: the commands are real (F15).
+## Platform fit
+- Reuses: existing tests, boundary ratchet
+- Registers: none
+- Specialised: none
+- Tests: snapshot + fixture tests; qa:ui 0 diffs
+- New shared pattern?: no
+- Workflow: none (safety net)
+- Priority tier: unchanged
+- Map: none
+- Deviations from the board: none (parity)

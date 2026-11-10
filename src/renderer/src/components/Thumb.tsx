@@ -5,6 +5,7 @@ import { isProtectedPath } from '../../../shared/library'
 import type { MediaKind } from '../../../shared/types'
 import { mediaUrl } from '../util'
 import { thumbQueue } from '../thumbQueue'
+import { setThumbRefreshHandler } from '../store/thumbRefreshBus'
 
 /** Recently resolved thumbnail URLs (just strings; the images themselves are released on unmount). */
 const cache = new Map<string, string | null>()
@@ -41,6 +42,8 @@ export function refreshThumb(file: string): void {
   lockGeneration++
   lockSubs.forEach((fn) => fn())
 }
+
+setThumbRefreshHandler(refreshThumb)
 
 /** Protected folders locked: their thumbnails are dropped and asked for again (refused while locked). */
 export function forgetProtectedThumbs(): void {

@@ -417,11 +417,6 @@
       "count": 1
     },
     {
-      "file": "src/renderer/src/store/playerActions.ts",
-      "rule": "model must not import view",
-      "count": 1
-    },
-    {
       "file": "src/renderer/src/ui/Controls.tsx",
       "rule": "ui (design system) must import only ui",
       "count": 2
