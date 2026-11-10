@@ -2373,7 +2373,8 @@
       "scope": "global",
       "local": false,
       "needs": [
-        "unlocked"
+        "unlocked",
+        "studio:not-music"
       ],
       "commandSearch": true,
       "nativeMenu": true,
@@ -2381,7 +2382,6 @@
       "owner": "video",
       "tiers": {
         "video": "secondary",
-        "music": "secondary",
         "combined": "secondary",
         "home": "secondary",
         "library": "secondary",
@@ -2390,7 +2390,6 @@
       },
       "availableIn": [
         "video",
-        "music",
         "combined",
         "home",
         "library",
@@ -2398,7 +2397,6 @@
         "player"
       ],
       "offeredOutsideOwner": [
-        "music",
         "home",
         "library",
         "browser",
@@ -2924,37 +2922,21 @@
       "local": false,
       "needs": [
         "unlocked",
-        "music-studio"
+        "studio:music+combined"
       ],
       "commandSearch": true,
       "nativeMenu": false,
       "handler": "App.setShowAudioSetup",
       "owner": "music",
       "tiers": {
-        "video": "advanced",
         "music": "advanced",
-        "combined": "advanced",
-        "home": "advanced",
-        "library": "advanced",
-        "browser": "advanced",
-        "player": "advanced"
+        "combined": "advanced"
       },
       "availableIn": [
-        "video",
         "music",
-        "combined",
-        "home",
-        "library",
-        "browser",
-        "player"
+        "combined"
       ],
-      "offeredOutsideOwner": [
-        "video",
-        "home",
-        "library",
-        "browser",
-        "player"
-      ],
+      "offeredOutsideOwner": [],
       "primaryLocation": "Ctrl K only",
       "secondaryAccess": [
         "Ctrl K"
@@ -2977,37 +2959,21 @@
       "local": false,
       "needs": [
         "unlocked",
-        "music-studio"
+        "studio:music+combined"
       ],
       "commandSearch": true,
       "nativeMenu": true,
       "handler": "App.setShowRenderMix",
       "owner": "music",
       "tiers": {
-        "video": "primary",
         "music": "primary",
-        "combined": "primary",
-        "home": "primary",
-        "library": "primary",
-        "browser": "primary",
-        "player": "primary"
+        "combined": "primary"
       },
       "availableIn": [
-        "video",
         "music",
-        "combined",
-        "home",
-        "library",
-        "browser",
-        "player"
+        "combined"
       ],
-      "offeredOutsideOwner": [
-        "video",
-        "home",
-        "library",
-        "browser",
-        "player"
-      ],
+      "offeredOutsideOwner": [],
       "primaryLocation": "Music studio bar estimate chip",
       "secondaryAccess": [
         "menu",
@@ -3048,7 +3014,7 @@
       "local": false,
       "needs": [
         "unlocked",
-        "music-studio",
+        "studio:music+combined",
         "project-writable"
       ],
       "commandSearch": true,
@@ -3056,30 +3022,14 @@
       "handler": "App.addMusicAudio",
       "owner": "music",
       "tiers": {
-        "video": "primary",
         "music": "primary",
-        "combined": "primary",
-        "home": "primary",
-        "library": "primary",
-        "browser": "primary",
-        "player": "primary"
+        "combined": "primary"
       },
       "availableIn": [
-        "video",
         "music",
-        "combined",
-        "home",
-        "library",
-        "browser",
-        "player"
+        "combined"
       ],
-      "offeredOutsideOwner": [
-        "video",
-        "home",
-        "library",
-        "browser",
-        "player"
-      ],
+      "offeredOutsideOwner": [],
       "primaryLocation": "Menu: Media > Add audio…",
       "secondaryAccess": [
         "Ctrl K"
@@ -3102,7 +3052,7 @@
       "local": false,
       "needs": [
         "unlocked",
-        "music-studio",
+        "studio:music+combined",
         "project-writable"
       ],
       "commandSearch": true,
@@ -3110,30 +3060,14 @@
       "handler": "App.importMidiFile",
       "owner": "music",
       "tiers": {
-        "video": "secondary",
         "music": "secondary",
-        "combined": "secondary",
-        "home": "secondary",
-        "library": "secondary",
-        "browser": "secondary",
-        "player": "secondary"
+        "combined": "secondary"
       },
       "availableIn": [
-        "video",
         "music",
-        "combined",
-        "home",
-        "library",
-        "browser",
-        "player"
+        "combined"
       ],
-      "offeredOutsideOwner": [
-        "video",
-        "home",
-        "library",
-        "browser",
-        "player"
-      ],
+      "offeredOutsideOwner": [],
       "primaryLocation": "Menu: File > Import > Import MIDI…",
       "secondaryAccess": [
         "Ctrl K"
@@ -3156,37 +3090,21 @@
       "local": false,
       "needs": [
         "unlocked",
-        "music-studio"
+        "studio:music+combined"
       ],
       "commandSearch": true,
       "nativeMenu": true,
       "handler": "App.exportMidiFile",
       "owner": "music",
       "tiers": {
-        "video": "advanced",
         "music": "advanced",
-        "combined": "advanced",
-        "home": "advanced",
-        "library": "advanced",
-        "browser": "advanced",
-        "player": "advanced"
+        "combined": "advanced"
       },
       "availableIn": [
-        "video",
         "music",
-        "combined",
-        "home",
-        "library",
-        "browser",
-        "player"
+        "combined"
       ],
-      "offeredOutsideOwner": [
-        "video",
-        "home",
-        "library",
-        "browser",
-        "player"
-      ],
+      "offeredOutsideOwner": [],
       "primaryLocation": "Menu: File > Export > Export MIDI…",
       "secondaryAccess": [
         "Ctrl K"
@@ -3207,37 +3125,21 @@
       "local": false,
       "needs": [
         "unlocked",
-        "music-studio"
+        "studio:music+combined"
       ],
       "commandSearch": true,
       "nativeMenu": false,
       "handler": "musicShortcuts.playStop",
       "owner": "music",
       "tiers": {
-        "video": "primary",
         "music": "primary",
-        "combined": "primary",
-        "home": "primary",
-        "library": "primary",
-        "browser": "primary",
-        "player": "primary"
+        "combined": "primary"
       },
       "availableIn": [
-        "video",
         "music",
-        "combined",
-        "home",
-        "library",
-        "browser",
-        "player"
+        "combined"
       ],
-      "offeredOutsideOwner": [
-        "video",
-        "home",
-        "library",
-        "browser",
-        "player"
-      ],
+      "offeredOutsideOwner": [],
       "primaryLocation": "Music transport",
       "secondaryAccess": [
         "transport",
@@ -3276,37 +3178,21 @@
       "local": false,
       "needs": [
         "unlocked",
-        "music-studio"
+        "studio:music+combined"
       ],
       "commandSearch": true,
       "nativeMenu": false,
       "handler": "musicShortcuts.loopToggle",
       "owner": "music",
       "tiers": {
-        "video": "primary",
         "music": "primary",
-        "combined": "primary",
-        "home": "primary",
-        "library": "primary",
-        "browser": "primary",
-        "player": "primary"
+        "combined": "primary"
       },
       "availableIn": [
-        "video",
         "music",
-        "combined",
-        "home",
-        "library",
-        "browser",
-        "player"
+        "combined"
       ],
-      "offeredOutsideOwner": [
-        "video",
-        "home",
-        "library",
-        "browser",
-        "player"
-      ],
+      "offeredOutsideOwner": [],
       "primaryLocation": "Music transport",
       "secondaryAccess": [
         "shortcut",
@@ -3337,37 +3223,21 @@
       "local": false,
       "needs": [
         "unlocked",
-        "music-studio"
+        "studio:music+combined"
       ],
       "commandSearch": true,
       "nativeMenu": false,
       "handler": "musicShortcuts.locateBack",
       "owner": "music",
       "tiers": {
-        "video": "secondary",
         "music": "secondary",
-        "combined": "secondary",
-        "home": "secondary",
-        "library": "secondary",
-        "browser": "secondary",
-        "player": "secondary"
+        "combined": "secondary"
       },
       "availableIn": [
-        "video",
         "music",
-        "combined",
-        "home",
-        "library",
-        "browser",
-        "player"
+        "combined"
       ],
-      "offeredOutsideOwner": [
-        "video",
-        "home",
-        "library",
-        "browser",
-        "player"
-      ],
+      "offeredOutsideOwner": [],
       "primaryLocation": "Ctrl K only",
       "secondaryAccess": [
         "shortcut",
@@ -3389,37 +3259,21 @@
       "local": false,
       "needs": [
         "unlocked",
-        "music-studio"
+        "studio:music+combined"
       ],
       "commandSearch": true,
       "nativeMenu": false,
       "handler": "musicShortcuts.locateForward",
       "owner": "music",
       "tiers": {
-        "video": "secondary",
         "music": "secondary",
-        "combined": "secondary",
-        "home": "secondary",
-        "library": "secondary",
-        "browser": "secondary",
-        "player": "secondary"
+        "combined": "secondary"
       },
       "availableIn": [
-        "video",
         "music",
-        "combined",
-        "home",
-        "library",
-        "browser",
-        "player"
+        "combined"
       ],
-      "offeredOutsideOwner": [
-        "video",
-        "home",
-        "library",
-        "browser",
-        "player"
-      ],
+      "offeredOutsideOwner": [],
       "primaryLocation": "Ctrl K only",
       "secondaryAccess": [
         "shortcut",
@@ -3441,7 +3295,7 @@
       "local": false,
       "needs": [
         "unlocked",
-        "music-studio",
+        "studio:music+combined",
         "audio-engine"
       ],
       "commandSearch": true,
@@ -3449,30 +3303,14 @@
       "handler": "TransportBar.toStart",
       "owner": "music",
       "tiers": {
-        "video": "primary",
         "music": "primary",
-        "combined": "primary",
-        "home": "primary",
-        "library": "primary",
-        "browser": "primary",
-        "player": "primary"
+        "combined": "primary"
       },
       "availableIn": [
-        "video",
         "music",
-        "combined",
-        "home",
-        "library",
-        "browser",
-        "player"
+        "combined"
       ],
-      "offeredOutsideOwner": [
-        "video",
-        "home",
-        "library",
-        "browser",
-        "player"
-      ],
+      "offeredOutsideOwner": [],
       "primaryLocation": "Music transport",
       "secondaryAccess": [
         "Ctrl K"
@@ -3502,7 +3340,7 @@
       "local": false,
       "needs": [
         "unlocked",
-        "music-studio",
+        "studio:music+combined",
         "project-writable",
         "audio-engine",
         "music-record-target"
@@ -3512,30 +3350,14 @@
       "handler": "TransportBar.record",
       "owner": "music",
       "tiers": {
-        "video": "primary",
         "music": "primary",
-        "combined": "primary",
-        "home": "primary",
-        "library": "primary",
-        "browser": "primary",
-        "player": "primary"
+        "combined": "primary"
       },
       "availableIn": [
-        "video",
         "music",
-        "combined",
-        "home",
-        "library",
-        "browser",
-        "player"
+        "combined"
       ],
-      "offeredOutsideOwner": [
-        "video",
-        "home",
-        "library",
-        "browser",
-        "player"
-      ],
+      "offeredOutsideOwner": [],
       "primaryLocation": "Music transport",
       "secondaryAccess": [
         "Ctrl K"
@@ -3565,7 +3387,7 @@
       "local": false,
       "needs": [
         "unlocked",
-        "music-studio",
+        "studio:music+combined",
         "project-writable"
       ],
       "commandSearch": true,
@@ -3573,30 +3395,14 @@
       "handler": "useTrackCommands.mute",
       "owner": "music",
       "tiers": {
-        "video": "primary",
         "music": "primary",
-        "combined": "primary",
-        "home": "primary",
-        "library": "primary",
-        "browser": "primary",
-        "player": "primary"
+        "combined": "primary"
       },
       "availableIn": [
-        "video",
         "music",
-        "combined",
-        "home",
-        "library",
-        "browser",
-        "player"
+        "combined"
       ],
-      "offeredOutsideOwner": [
-        "video",
-        "home",
-        "library",
-        "browser",
-        "player"
-      ],
+      "offeredOutsideOwner": [],
       "primaryLocation": "Mixer / Arrangement track strip",
       "secondaryAccess": [
         "Ctrl K"
@@ -3626,7 +3432,7 @@
       "local": false,
       "needs": [
         "unlocked",
-        "music-studio",
+        "studio:music+combined",
         "project-writable"
       ],
       "commandSearch": true,
@@ -3634,30 +3440,14 @@
       "handler": "useTrackCommands.solo",
       "owner": "music",
       "tiers": {
-        "video": "primary",
         "music": "primary",
-        "combined": "primary",
-        "home": "primary",
-        "library": "primary",
-        "browser": "primary",
-        "player": "primary"
+        "combined": "primary"
       },
       "availableIn": [
-        "video",
         "music",
-        "combined",
-        "home",
-        "library",
-        "browser",
-        "player"
+        "combined"
       ],
-      "offeredOutsideOwner": [
-        "video",
-        "home",
-        "library",
-        "browser",
-        "player"
-      ],
+      "offeredOutsideOwner": [],
       "primaryLocation": "Mixer / Arrangement track strip",
       "secondaryAccess": [
         "Ctrl K"
@@ -3687,37 +3477,21 @@
       "local": false,
       "needs": [
         "unlocked",
-        "music-studio"
+        "studio:music+combined"
       ],
       "commandSearch": true,
       "nativeMenu": false,
       "handler": "useTrackCommands.arm",
       "owner": "music",
       "tiers": {
-        "video": "primary",
         "music": "primary",
-        "combined": "primary",
-        "home": "primary",
-        "library": "primary",
-        "browser": "primary",
-        "player": "primary"
+        "combined": "primary"
       },
       "availableIn": [
-        "video",
         "music",
-        "combined",
-        "home",
-        "library",
-        "browser",
-        "player"
+        "combined"
       ],
-      "offeredOutsideOwner": [
-        "video",
-        "home",
-        "library",
-        "browser",
-        "player"
-      ],
+      "offeredOutsideOwner": [],
       "primaryLocation": "Mixer / Arrangement track strip",
       "secondaryAccess": [
         "Ctrl K"
@@ -3747,7 +3521,7 @@
       "local": false,
       "needs": [
         "unlocked",
-        "music-studio",
+        "studio:music+combined",
         "project-writable"
       ],
       "commandSearch": true,
@@ -3755,30 +3529,14 @@
       "handler": "useTrackCommands.addGroup",
       "owner": "music",
       "tiers": {
-        "video": "secondary",
         "music": "secondary",
-        "combined": "secondary",
-        "home": "secondary",
-        "library": "secondary",
-        "browser": "secondary",
-        "player": "secondary"
+        "combined": "secondary"
       },
       "availableIn": [
-        "video",
         "music",
-        "combined",
-        "home",
-        "library",
-        "browser",
-        "player"
+        "combined"
       ],
-      "offeredOutsideOwner": [
-        "video",
-        "home",
-        "library",
-        "browser",
-        "player"
-      ],
+      "offeredOutsideOwner": [],
       "primaryLocation": "Mixer › Add routing track",
       "secondaryAccess": [
         "Ctrl K"
@@ -3808,7 +3566,7 @@
       "local": false,
       "needs": [
         "unlocked",
-        "music-studio",
+        "studio:music+combined",
         "project-writable"
       ],
       "commandSearch": true,
@@ -3816,30 +3574,14 @@
       "handler": "useTrackCommands.addReturn",
       "owner": "music",
       "tiers": {
-        "video": "secondary",
         "music": "secondary",
-        "combined": "secondary",
-        "home": "secondary",
-        "library": "secondary",
-        "browser": "secondary",
-        "player": "secondary"
+        "combined": "secondary"
       },
       "availableIn": [
-        "video",
         "music",
-        "combined",
-        "home",
-        "library",
-        "browser",
-        "player"
+        "combined"
       ],
-      "offeredOutsideOwner": [
-        "video",
-        "home",
-        "library",
-        "browser",
-        "player"
-      ],
+      "offeredOutsideOwner": [],
       "primaryLocation": "Mixer › Add routing track",
       "secondaryAccess": [
         "Ctrl K"
@@ -3869,7 +3611,7 @@
       "local": false,
       "needs": [
         "unlocked",
-        "music-studio",
+        "studio:music+combined",
         "audio-engine"
       ],
       "commandSearch": true,
@@ -3877,30 +3619,14 @@
       "handler": "TransportBar.loopIn",
       "owner": "music",
       "tiers": {
-        "video": "secondary",
         "music": "secondary",
-        "combined": "secondary",
-        "home": "secondary",
-        "library": "secondary",
-        "browser": "secondary",
-        "player": "secondary"
+        "combined": "secondary"
       },
       "availableIn": [
-        "video",
         "music",
-        "combined",
-        "home",
-        "library",
-        "browser",
-        "player"
+        "combined"
       ],
-      "offeredOutsideOwner": [
-        "video",
-        "home",
-        "library",
-        "browser",
-        "player"
-      ],
+      "offeredOutsideOwner": [],
       "primaryLocation": "Music transport › More",
       "secondaryAccess": [
         "Ctrl K"
@@ -3930,7 +3656,7 @@
       "local": false,
       "needs": [
         "unlocked",
-        "music-studio",
+        "studio:music+combined",
         "audio-engine"
       ],
       "commandSearch": true,
@@ -3938,30 +3664,14 @@
       "handler": "TransportBar.loopOut",
       "owner": "music",
       "tiers": {
-        "video": "secondary",
         "music": "secondary",
-        "combined": "secondary",
-        "home": "secondary",
-        "library": "secondary",
-        "browser": "secondary",
-        "player": "secondary"
+        "combined": "secondary"
       },
       "availableIn": [
-        "video",
         "music",
-        "combined",
-        "home",
-        "library",
-        "browser",
-        "player"
+        "combined"
       ],
-      "offeredOutsideOwner": [
-        "video",
-        "home",
-        "library",
-        "browser",
-        "player"
-      ],
+      "offeredOutsideOwner": [],
       "primaryLocation": "Music transport › More",
       "secondaryAccess": [
         "Ctrl K"
@@ -3991,37 +3701,21 @@
       "local": false,
       "needs": [
         "unlocked",
-        "music-studio"
+        "studio:music+combined"
       ],
       "commandSearch": true,
       "nativeMenu": false,
       "handler": "musicShortcuts.metronomeToggle",
       "owner": "music",
       "tiers": {
-        "video": "primary",
         "music": "primary",
-        "combined": "primary",
-        "home": "primary",
-        "library": "primary",
-        "browser": "primary",
-        "player": "primary"
+        "combined": "primary"
       },
       "availableIn": [
-        "video",
         "music",
-        "combined",
-        "home",
-        "library",
-        "browser",
-        "player"
+        "combined"
       ],
-      "offeredOutsideOwner": [
-        "video",
-        "home",
-        "library",
-        "browser",
-        "player"
-      ],
+      "offeredOutsideOwner": [],
       "primaryLocation": "Mixer › Tools › Metronome",
       "secondaryAccess": [
         "shortcut",
@@ -4052,37 +3746,21 @@
       "local": false,
       "needs": [
         "unlocked",
-        "music-studio"
+        "studio:music+combined"
       ],
       "commandSearch": true,
       "nativeMenu": false,
       "handler": "musicShortcuts.tunerToggle",
       "owner": "music",
       "tiers": {
-        "video": "secondary",
         "music": "secondary",
-        "combined": "secondary",
-        "home": "secondary",
-        "library": "secondary",
-        "browser": "secondary",
-        "player": "secondary"
+        "combined": "secondary"
       },
       "availableIn": [
-        "video",
         "music",
-        "combined",
-        "home",
-        "library",
-        "browser",
-        "player"
+        "combined"
       ],
-      "offeredOutsideOwner": [
-        "video",
-        "home",
-        "library",
-        "browser",
-        "player"
-      ],
+      "offeredOutsideOwner": [],
       "primaryLocation": "Mixer › Tools › Tuner",
       "secondaryAccess": [
         "shortcut",
@@ -4115,7 +3793,7 @@
       "local": true,
       "needs": [
         "unlocked",
-        "music-studio"
+        "studio:music+combined"
       ],
       "commandSearch": true,
       "nativeMenu": true,
@@ -4153,7 +3831,7 @@
       "local": true,
       "needs": [
         "unlocked",
-        "music-studio",
+        "studio:music+combined",
         "project-writable"
       ],
       "commandSearch": true,
@@ -4192,7 +3870,7 @@
       "local": true,
       "needs": [
         "unlocked",
-        "music-studio",
+        "studio:music+combined",
         "project-writable"
       ],
       "commandSearch": true,
@@ -4229,37 +3907,21 @@
       "local": false,
       "needs": [
         "unlocked",
-        "music-studio"
+        "studio:music+combined"
       ],
       "commandSearch": true,
       "nativeMenu": false,
       "handler": "MusicInspector.focusClipField(insp-clip-slip)",
       "owner": "music",
       "tiers": {
-        "video": "secondary",
         "music": "secondary",
-        "combined": "secondary",
-        "home": "secondary",
-        "library": "secondary",
-        "browser": "secondary",
-        "player": "secondary"
+        "combined": "secondary"
       },
       "availableIn": [
-        "video",
         "music",
-        "combined",
-        "home",
-        "library",
-        "browser",
-        "player"
+        "combined"
       ],
-      "offeredOutsideOwner": [
-        "video",
-        "home",
-        "library",
-        "browser",
-        "player"
-      ],
+      "offeredOutsideOwner": [],
       "primaryLocation": "Ctrl K only",
       "secondaryAccess": [
         "Ctrl K"
@@ -4282,37 +3944,21 @@
       "local": false,
       "needs": [
         "unlocked",
-        "music-studio"
+        "studio:music+combined"
       ],
       "commandSearch": true,
       "nativeMenu": true,
       "handler": "MusicInspector.focusClipField(insp-clip-gain)",
       "owner": "music",
       "tiers": {
-        "video": "secondary",
         "music": "secondary",
-        "combined": "secondary",
-        "home": "secondary",
-        "library": "secondary",
-        "browser": "secondary",
-        "player": "secondary"
+        "combined": "secondary"
       },
       "availableIn": [
-        "video",
         "music",
-        "combined",
-        "home",
-        "library",
-        "browser",
-        "player"
+        "combined"
       ],
-      "offeredOutsideOwner": [
-        "video",
-        "home",
-        "library",
-        "browser",
-        "player"
-      ],
+      "offeredOutsideOwner": [],
       "primaryLocation": "Menu: Edit > Music clip > Clip gain…",
       "secondaryAccess": [
         "Ctrl K"
@@ -4335,7 +3981,7 @@
       "local": false,
       "needs": [
         "unlocked",
-        "music-studio",
+        "studio:music+combined",
         "project-writable"
       ],
       "commandSearch": true,
@@ -4343,30 +3989,14 @@
       "handler": "musicEdits.runClipEdit(clearEnvelope)",
       "owner": "music",
       "tiers": {
-        "video": "advanced",
         "music": "advanced",
-        "combined": "advanced",
-        "home": "advanced",
-        "library": "advanced",
-        "browser": "advanced",
-        "player": "advanced"
+        "combined": "advanced"
       },
       "availableIn": [
-        "video",
         "music",
-        "combined",
-        "home",
-        "library",
-        "browser",
-        "player"
+        "combined"
       ],
-      "offeredOutsideOwner": [
-        "video",
-        "home",
-        "library",
-        "browser",
-        "player"
-      ],
+      "offeredOutsideOwner": [],
       "primaryLocation": "Menu: Edit > Music clip > Remove clip gain envelope",
       "secondaryAccess": [
         "Ctrl K"
@@ -4389,7 +4019,7 @@
       "local": false,
       "needs": [
         "unlocked",
-        "music-studio",
+        "studio:music+combined",
         "project-writable"
       ],
       "commandSearch": true,
@@ -4397,30 +4027,14 @@
       "handler": "Mixer.focusPanLaw(mixer-pan-law)",
       "owner": "music",
       "tiers": {
-        "video": "advanced",
         "music": "advanced",
-        "combined": "advanced",
-        "home": "advanced",
-        "library": "advanced",
-        "browser": "advanced",
-        "player": "advanced"
+        "combined": "advanced"
       },
       "availableIn": [
-        "video",
         "music",
-        "combined",
-        "home",
-        "library",
-        "browser",
-        "player"
+        "combined"
       ],
-      "offeredOutsideOwner": [
-        "video",
-        "home",
-        "library",
-        "browser",
-        "player"
-      ],
+      "offeredOutsideOwner": [],
       "primaryLocation": "Mixer master strip ⋯ options",
       "secondaryAccess": [
         "menu",
@@ -4453,37 +4067,21 @@
       "local": false,
       "needs": [
         "unlocked",
-        "music-studio"
+        "studio:music+combined"
       ],
       "commandSearch": true,
       "nativeMenu": true,
       "handler": "MusicInspector.focusClipField(insp-clip-fade-in)",
       "owner": "music",
       "tiers": {
-        "video": "secondary",
         "music": "secondary",
-        "combined": "secondary",
-        "home": "secondary",
-        "library": "secondary",
-        "browser": "secondary",
-        "player": "secondary"
+        "combined": "secondary"
       },
       "availableIn": [
-        "video",
         "music",
-        "combined",
-        "home",
-        "library",
-        "browser",
-        "player"
+        "combined"
       ],
-      "offeredOutsideOwner": [
-        "video",
-        "home",
-        "library",
-        "browser",
-        "player"
-      ],
+      "offeredOutsideOwner": [],
       "primaryLocation": "Menu: Edit > Music clip > Clip fades…",
       "secondaryAccess": [
         "Ctrl K"
@@ -4504,37 +4102,21 @@
       "local": false,
       "needs": [
         "unlocked",
-        "music-studio"
+        "studio:music+combined"
       ],
       "commandSearch": true,
       "nativeMenu": false,
       "handler": "LowerPanel.openKeysTab",
       "owner": "music",
       "tiers": {
-        "video": "secondary",
         "music": "secondary",
-        "combined": "secondary",
-        "home": "secondary",
-        "library": "secondary",
-        "browser": "secondary",
-        "player": "secondary"
+        "combined": "secondary"
       },
       "availableIn": [
-        "video",
         "music",
-        "combined",
-        "home",
-        "library",
-        "browser",
-        "player"
+        "combined"
       ],
-      "offeredOutsideOwner": [
-        "video",
-        "home",
-        "library",
-        "browser",
-        "player"
-      ],
+      "offeredOutsideOwner": [],
       "primaryLocation": "Lower panel tabs",
       "secondaryAccess": [
         "Ctrl K"
@@ -4564,37 +4146,21 @@
       "local": false,
       "needs": [
         "unlocked",
-        "music-studio"
+        "studio:music+combined"
       ],
       "commandSearch": true,
       "nativeMenu": false,
       "handler": "OnScreenKeyboard.toggleComputerKeys",
       "owner": "music",
       "tiers": {
-        "video": "advanced",
         "music": "advanced",
-        "combined": "advanced",
-        "home": "advanced",
-        "library": "advanced",
-        "browser": "advanced",
-        "player": "advanced"
+        "combined": "advanced"
       },
       "availableIn": [
-        "video",
         "music",
-        "combined",
-        "home",
-        "library",
-        "browser",
-        "player"
+        "combined"
       ],
-      "offeredOutsideOwner": [
-        "video",
-        "home",
-        "library",
-        "browser",
-        "player"
-      ],
+      "offeredOutsideOwner": [],
       "primaryLocation": "Ctrl K only",
       "secondaryAccess": [
         "Ctrl K"
@@ -4615,7 +4181,7 @@
       "local": false,
       "needs": [
         "unlocked",
-        "music-studio",
+        "studio:music+combined",
         "project-writable",
         "instrument-track"
       ],
@@ -4624,30 +4190,14 @@
       "handler": "InstrumentFreeze.run(freeze)",
       "owner": "music",
       "tiers": {
-        "video": "secondary",
         "music": "secondary",
-        "combined": "secondary",
-        "home": "secondary",
-        "library": "secondary",
-        "browser": "secondary",
-        "player": "secondary"
+        "combined": "secondary"
       },
       "availableIn": [
-        "video",
         "music",
-        "combined",
-        "home",
-        "library",
-        "browser",
-        "player"
+        "combined"
       ],
-      "offeredOutsideOwner": [
-        "video",
-        "home",
-        "library",
-        "browser",
-        "player"
-      ],
+      "offeredOutsideOwner": [],
       "primaryLocation": "Piano roll › More",
       "secondaryAccess": [
         "Ctrl K"
@@ -4677,7 +4227,7 @@
       "local": false,
       "needs": [
         "unlocked",
-        "music-studio",
+        "studio:music+combined",
         "project-writable",
         "instrument-track"
       ],
@@ -4686,30 +4236,14 @@
       "handler": "InstrumentFreeze.run(bounce)",
       "owner": "music",
       "tiers": {
-        "video": "secondary",
         "music": "secondary",
-        "combined": "secondary",
-        "home": "secondary",
-        "library": "secondary",
-        "browser": "secondary",
-        "player": "secondary"
+        "combined": "secondary"
       },
       "availableIn": [
-        "video",
         "music",
-        "combined",
-        "home",
-        "library",
-        "browser",
-        "player"
+        "combined"
       ],
-      "offeredOutsideOwner": [
-        "video",
-        "home",
-        "library",
-        "browser",
-        "player"
-      ],
+      "offeredOutsideOwner": [],
       "primaryLocation": "Piano roll › More",
       "secondaryAccess": [
         "Ctrl K"
@@ -4739,7 +4273,7 @@
       "local": false,
       "needs": [
         "unlocked",
-        "music-studio",
+        "studio:music+combined",
         "bounce-realtime"
       ],
       "commandSearch": true,
@@ -4747,30 +4281,14 @@
       "handler": "instrumentBounce.cancelInstrumentBounce",
       "owner": "music",
       "tiers": {
-        "video": "secondary",
         "music": "secondary",
-        "combined": "secondary",
-        "home": "secondary",
-        "library": "secondary",
-        "browser": "secondary",
-        "player": "secondary"
+        "combined": "secondary"
       },
       "availableIn": [
-        "video",
         "music",
-        "combined",
-        "home",
-        "library",
-        "browser",
-        "player"
+        "combined"
       ],
-      "offeredOutsideOwner": [
-        "video",
-        "home",
-        "library",
-        "browser",
-        "player"
-      ],
+      "offeredOutsideOwner": [],
       "primaryLocation": "Piano roll › More (while a real-time bounce runs)",
       "secondaryAccess": [
         "Ctrl K"
@@ -4800,7 +4318,7 @@
       "local": true,
       "needs": [
         "unlocked",
-        "music-studio",
+        "studio:music+combined",
         "project-writable"
       ],
       "commandSearch": true,
@@ -4837,7 +4355,7 @@
       "local": true,
       "needs": [
         "unlocked",
-        "music-studio",
+        "studio:music+combined",
         "project-writable"
       ],
       "commandSearch": true,
@@ -4874,7 +4392,7 @@
       "local": true,
       "needs": [
         "unlocked",
-        "music-studio",
+        "studio:music+combined",
         "project-writable"
       ],
       "commandSearch": true,
@@ -4911,7 +4429,7 @@
       "local": true,
       "needs": [
         "unlocked",
-        "music-studio",
+        "studio:music+combined",
         "project-writable"
       ],
       "commandSearch": true,
@@ -4948,7 +4466,7 @@
       "local": true,
       "needs": [
         "unlocked",
-        "music-studio",
+        "studio:music+combined",
         "project-writable"
       ],
       "commandSearch": true,
@@ -4985,7 +4503,7 @@
       "local": true,
       "needs": [
         "unlocked",
-        "music-studio",
+        "studio:music+combined",
         "project-writable"
       ],
       "commandSearch": true,
@@ -5022,7 +4540,7 @@
       "local": true,
       "needs": [
         "unlocked",
-        "music-studio",
+        "studio:music+combined",
         "project-writable"
       ],
       "commandSearch": true,
@@ -5059,7 +4577,7 @@
       "local": true,
       "needs": [
         "unlocked",
-        "music-studio",
+        "studio:music+combined",
         "project-writable"
       ],
       "commandSearch": true,
@@ -5096,7 +4614,7 @@
       "local": true,
       "needs": [
         "unlocked",
-        "music-studio"
+        "studio:music+combined"
       ],
       "commandSearch": true,
       "nativeMenu": false,
@@ -5802,29 +5320,19 @@
       "local": false,
       "needs": [
         "unlocked",
-        "music-studio"
+        "studio:music+combined"
       ],
       "commandSearch": true,
       "nativeMenu": true,
       "handler": "workspace.popOut(musicMixer)",
       "owner": "shared",
       "tiers": {
-        "video": "advanced",
         "music": "advanced",
-        "combined": "advanced",
-        "home": "advanced",
-        "library": "advanced",
-        "browser": "advanced",
-        "player": "advanced"
+        "combined": "advanced"
       },
       "availableIn": [
-        "video",
         "music",
-        "combined",
-        "home",
-        "library",
-        "browser",
-        "player"
+        "combined"
       ],
       "offeredOutsideOwner": [],
       "primaryLocation": "Menu: Window > Music mixer in its own window",
@@ -5849,29 +5357,19 @@
       "local": false,
       "needs": [
         "unlocked",
-        "music-studio"
+        "studio:music+combined"
       ],
       "commandSearch": true,
       "nativeMenu": true,
       "handler": "workspace.popOut(pianoRoll)",
       "owner": "shared",
       "tiers": {
-        "video": "advanced",
         "music": "advanced",
-        "combined": "advanced",
-        "home": "advanced",
-        "library": "advanced",
-        "browser": "advanced",
-        "player": "advanced"
+        "combined": "advanced"
       },
       "availableIn": [
-        "video",
         "music",
-        "combined",
-        "home",
-        "library",
-        "browser",
-        "player"
+        "combined"
       ],
       "offeredOutsideOwner": [],
       "primaryLocation": "Menu: Window > Piano roll in its own window",
@@ -5896,29 +5394,19 @@
       "local": false,
       "needs": [
         "unlocked",
-        "music-studio"
+        "studio:music+combined"
       ],
       "commandSearch": true,
       "nativeMenu": true,
       "handler": "workspace.popOut(arrangement)",
       "owner": "shared",
       "tiers": {
-        "video": "advanced",
         "music": "advanced",
-        "combined": "advanced",
-        "home": "advanced",
-        "library": "advanced",
-        "browser": "advanced",
-        "player": "advanced"
+        "combined": "advanced"
       },
       "availableIn": [
-        "video",
         "music",
-        "combined",
-        "home",
-        "library",
-        "browser",
-        "player"
+        "combined"
       ],
       "offeredOutsideOwner": [],
       "primaryLocation": "Menu: Window > Arrangement in its own window",
@@ -6081,7 +5569,8 @@
       "local": false,
       "needs": [
         "unlocked",
-        "project-writable"
+        "project-writable",
+        "studio:not-music"
       ],
       "commandSearch": true,
       "nativeMenu": true,
@@ -6089,7 +5578,6 @@
       "owner": "video",
       "tiers": {
         "video": "primary",
-        "music": "primary",
         "combined": "primary",
         "home": "primary",
         "library": "primary",
@@ -6098,7 +5586,6 @@
       },
       "availableIn": [
         "video",
-        "music",
         "combined",
         "home",
         "library",
@@ -6106,7 +5593,6 @@
         "player"
       ],
       "offeredOutsideOwner": [
-        "music",
         "home",
         "library",
         "browser",
@@ -6159,7 +5645,8 @@
       "local": false,
       "needs": [
         "unlocked",
-        "project-writable"
+        "project-writable",
+        "studio:not-music"
       ],
       "commandSearch": true,
       "nativeMenu": true,
@@ -6167,7 +5654,6 @@
       "owner": "video",
       "tiers": {
         "video": "secondary",
-        "music": "secondary",
         "combined": "secondary",
         "home": "secondary",
         "library": "secondary",
@@ -6176,7 +5662,6 @@
       },
       "availableIn": [
         "video",
-        "music",
         "combined",
         "home",
         "library",
@@ -6184,7 +5669,6 @@
         "player"
       ],
       "offeredOutsideOwner": [
-        "music",
         "home",
         "library",
         "browser",
@@ -6228,7 +5712,8 @@
       "local": false,
       "needs": [
         "unlocked",
-        "project-writable"
+        "project-writable",
+        "studio:not-music"
       ],
       "commandSearch": true,
       "nativeMenu": false,
@@ -6236,7 +5721,6 @@
       "owner": "video",
       "tiers": {
         "video": "secondary",
-        "music": "secondary",
         "combined": "secondary",
         "home": "secondary",
         "library": "secondary",
@@ -6245,7 +5729,6 @@
       },
       "availableIn": [
         "video",
-        "music",
         "combined",
         "home",
         "library",
@@ -6253,7 +5736,6 @@
         "player"
       ],
       "offeredOutsideOwner": [
-        "music",
         "home",
         "library",
         "browser",

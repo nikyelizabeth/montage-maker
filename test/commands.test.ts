@@ -46,7 +46,7 @@ test('local commands in menus only apply in the Montage workspace', () => {
   for (const id of menuCommandIds()) {
     const d = commandById(id)
     // player.* keys are bound only while the media player is open (the menu omits rows without a binding), in any workspace.
-    // music.* locals (Edit › Music clip) are scoped by music-studio / scope music, not workspace:montage.
+    // music.* locals (Edit › Music clip) are scoped by studio:music+combined / scope music, not workspace:montage.
     if (d?.local && !id.startsWith('player.') && d.scope !== 'music') assert.ok(d.needs?.includes('workspace:montage'), id)
   }
 })
@@ -208,7 +208,7 @@ test('store: unknown ids are refused, last registration wins, unregister only re
 })
 
 test('music transport needs: engine and record target disable with a reason; unknown counts as met', () => {
-  const on = { musicStudio: true }
+  const on = { musicStudio: true, studio: 'music' as const }
   assert.equal(state('music.toStart', { ...on, audioEngineReady: false }).enabled, false)
   assert.equal(state('music.toStart', { ...on, audioEngineReady: false }).why, 'The audio engine is not ready')
   assert.equal(state('music.loopIn', { ...on, audioEngineReady: true }).enabled, true)

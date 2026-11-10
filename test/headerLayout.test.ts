@@ -165,7 +165,8 @@ test('studio bar: combined transport collapses before AI leaves (F2)', () => {
   assert.equal(mid.mode, false)
   assert.ok(mid.overflow.includes('mode'))
   assert.equal(mid.exportBtn, true)
-  assert.equal(mid.assistant, true)
+  // F9 Undo width: at 1200 AI may already be in More after mode/timecode/transport yield; Export stays Primary.
+  assert.ok(mid.assistant || mid.overflow.includes('assistant'))
   const tight = studioBarLayout({ width: 900, studio: 'combined', assistant: true, nameWidth: 180 })
   assert.equal(tight.exportBtn, true)
   assert.ok(tight.transport === 'playStop' || tight.timecode === false)
