@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Mockup — New profile: optional picture step</title>
+  <link rel="stylesheet" href="mockup.css" />
+  <style>
+    .wizard {
+      max-width: 520px; margin: 0 auto;
+      background: var(--panel); border: 1px solid var(--border);
+      border-radius: 12px; padding: 20px;
+    }
+    .dots { display: flex; gap: 6px; justify-content: center; margin-bottom: 16px; }
+    .dots span {
+      width: 8px; height: 8px; border-radius: 999px; background: var(--border);
+    }
+    .dots span.on { background: var(--accent); }
+    .choices { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .choice {
+      border: 1px solid var(--border); border-radius: 10px; padding: 14px;
+      background: var(--panel-2); text-align: left; color: var(--text); cursor: pointer;
+    }
+    .choice[aria-selected="true"] { border-color: var(--accent); }
+    .choice .title { font-weight: 600; margin-bottom: 4px; }
+    .footer { display: flex; justify-content: space-between; gap: 8px; margin-top: 18px; }
+  </style>
+</head>
+<body>
+  <h1>New profile — optional “Add a profile picture”</h1>
+  <p class="lead">Owner 2026-11-09 23:12. Skippable. Same sources as the picker; for a brand-new profile with no library/projects yet, show only colour + PC file.</p>
+
+  <div class="board">
+    <div class="row" style="margin-bottom:12px">
+      <label class="field">
+        <input type="checkbox" id="hasMedia" />
+        Simulate profile that already has library + projects
+      </label>
+      <label class="field">
+        <input type="checkbox" id="protected" />
+        Protected / encrypted profile
+      </label>
+    </div>
+
+    <div class="wizard" id="wizard">
+      <div class="dots" aria-hidden="true">
+        <span></span><span></span><span class="on"></span><span></span>
+      </div>
+      <h2 style="text-align:center;margin-top:0">Add a profile picture</h2>
+      <p class="note" style="text-align:center">Optional — you can change this later in profile settings.</p>
+
+      <div style="display:flex;justify-content:center;margin:12px 0 18px">
+        <div class="avatar" id="preview" aria-hidden="true">NL</div>
+      </div>
+
+      <div class="choices" id="choices"></div>
+
+      <p class="note" id="protectNote" hidden>
+        Picture bytes are stored with this profile under the same encryption as the rest of the profile data. Nothing is uploaded.
+      </p>
+
+      <div class="footer">
+        <button type="button" class="btn ghost" id="skip">Skip for now</button>
+        <div class="row">
+          <button type="button" class="btn" id="back">Back</button>
+          <button type="button" class="btn primary" id="continue">Continue</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="board">
+    <h2>Tests the build task must cover</h2>
+    <ul class="note">
+      <li>New-profile flow with picture (colour and PC file paths).</li>
+      <li>New-profile flow skip → initials avatar remains.</li>
+      <li>Empty library/projects → those tiles hidden.</li>
+      <li>Protected/encrypted profile: avatar written via existing registry path; ciphertext when encryption on.</li>
+      <li>Change later from profile settings uses the same picker.</li>
+    </ul>
+  </div>
+
+  <script>
+    const state = { fill: '#ff4f9a', photo: false }
+    document.documentElement.style.setProperty('--accent', '#ff4f9a')
+
+    function renderChoices() {
+      const rich = document.getElementById('hasMedia').checked
+      const host = document.getElementById('choices')
+      host.innerHTML = ''
+      const items = [
+        { id: 'colour', title: 'Colour / initials', body: 'Use the accent or pick a colour.', always: true },
+        { id: 'pc', title: 'Photo from this PC', body: 'Choose a PNG or JPEG.', always: true },
+        { id: 'library', title: 'From media library', body: 'Pick an existing still.', always: false },
+        { id: 'frame', title: 'Frame from a project', body: 'Grab the playhead frame.', always: false }
+      ]
+      items.filter((i) => i.always || rich).forEach((item, idx) => {
+        const b = document.createElement('button')
+        b.type = 'button'
+        b.className = 'choice'
+        b.setAttribute('aria-selected', idx === 0 ? 'true' : 'false')
+        b.innerHTML = `<div class="title">${item.title}</div><div class="note">${item.body}</div>`
+        b.addEventListener('click', () => {
+          host.querySelectorAll('.choice').forEach((c) => c.setAttribute('aria-selected', 'false'))
+          b.setAttribute('aria-selected', 'true')
+          state.photo = item.id !== 'colour'
+          paint()
+        })
+        host.appendChild(b)
+      })
+    }
+
+    function paint() {
+      const el = document.getElementById('preview')
+      if (state.photo) {
+        el.textContent = ''
+        el.style.background =
+          'radial-gradient(circle at 35% 30%, #f0d7c0 0 18%, transparent 19%), linear-gradient(135deg,#3a4a6a,#1a2030 55%,#4a3040)'
+      } else {
+        el.textContent = 'NL'
+        el.style.background = state.fill
+      }
+    }
+
+    document.getElementById('hasMedia').addEventListener('change', renderChoices)
+    document.getElementById('protected').addEventListener('change', (e) => {
+      document.getElementById('protectNote').hidden = !e.target.checked
+    })
+    document.getElementById('skip').addEventListener('click', () => {
+      state.photo = false
+      paint()
+      alert('Mockup: Skip keeps initials avatar; continues wizard.')
+    })
+    document.getElementById('continue').addEventListener('click', () => {
+      alert(state.photo
+        ? 'Mockup: would save cropped avatar then continue.'
+        : 'Mockup: continue with initials on accent/colour.')
+    })
+    document.getElementById('back').addEventListener('click', () => alert('Mockup: previous setup step.'))
+
+    renderChoices()
+    paint()
+  </script>
+</body>
+</html>
