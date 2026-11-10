@@ -183,6 +183,7 @@ import { clampMaxMonitors, nextMaxMonitors } from '../../shared/monitors'
 import { startWorkspaceState, useDetached } from './store/workspace'
 import { WorkspacePresetDialog } from './components/WorkspacePresetDialog'
 import { RestoreBackupDialog } from './components/RestoreBackupDialog'
+import { SnapshotsDialog } from './components/SnapshotsDialog'
 import { applyLayout, builtinPresets, layoutOf, type WorkspacePreset } from '../../shared/workspacePreset'
 import { mediaUrl, unloadProtectedMedia } from './util'
 
@@ -295,6 +296,7 @@ export default function App(): React.JSX.Element {
   /** Bumped by Project ▾ → Rename…: the top bar opens the name for editing. */
   const [renameAsk, setRenameAsk] = useState(0)
   const [backupAsk, setBackupAsk] = useState<string | null>(null)
+  const [snapshotsAsk, setSnapshotsAsk] = useState<string | null>(null)
   const [pending, setPending] = useState<{ action: string; run: () => void } | null>(null)
   const [showSignOut, setShowSignOut] = useState(false)
   const [showShortcuts, setShowShortcuts] = useState(false)
@@ -1747,6 +1749,14 @@ export default function App(): React.JSX.Element {
         else setNotice('Save the project first. Backups are made from saved projects.')
       }
     },
+    'file.versionHistory': {
+      run: () => {
+        const f = store.getState().filePath
+        if (!f) setNotice('Save the project first. Versions are kept for saved projects.')
+        else if (store.getState().dirty) setNotice('Save the project first, so the current work is kept as a version.')
+        else setSnapshotsAsk(f)
+      }
+    },
     'file.saveUnencrypted': { run: () => void saveProject('plain') },
     'file.export': { run: () => setRendering({ details: false }) },
     'project.unlock': { run: () => {
@@ -2390,6 +2400,17 @@ export default function App(): React.JSX.Element {
             setBackupAsk(null)
             addRecent(restored)
             setNotice(`Restored as a new copy: ${restored}. Open it from the recent list.`)
+          }}
+        />
+      )}
+      {snapshotsAsk && unlocked && (
+        <SnapshotsDialog
+          file={snapshotsAsk}
+          onClose={() => setSnapshotsAsk(null)}
+          onRestored={(restored) => {
+            setSnapshotsAsk(null)
+            openRecent(restored)
+            setNotice('Version restored. The earlier state was kept as a version.')
           }}
         />
       )}

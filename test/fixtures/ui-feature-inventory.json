@@ -1,8 +1,8 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 196,
-    "menuEntries": 161,
+    "commands": 197,
+    "menuEntries": 162,
     "withShortcut": 91,
     "localShortcuts": 81,
     "commandSearchOnly": 36,
@@ -1129,6 +1129,51 @@
       ],
       "offeredOutsideOwner": [],
       "primaryLocation": "Menu: File > Restore from backup…",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "file.versionHistory",
+      "label": "Version history…",
+      "category": "File",
+      "menus": [
+        "File > Version history…"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.setSnapshotsAsk",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "music": "advanced",
+        "combined": "advanced",
+        "home": "advanced",
+        "library": "advanced",
+        "browser": "advanced",
+        "player": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Menu: File > Version history…",
       "secondaryAccess": [
         "Ctrl K"
       ],

@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-10 by Claude)
-Last commit: (see git log) UX-never-lose-work-b cp2: IPC + preload snapshots
-Done: cp1 (snapshotOnSave in storage.ts from writeProjectTo); cp2 (project:snapshots:list|create|restore handlers in main/index.ts, window.api.snapshots, storage.ts listProjectSnapshots/createManualSnapshot/restoreProjectSnapshot, shared/snapshotTypes.ts; test/snapshotWiring.test.ts 4 pass; typecheck clean). Restore of foreign ids refused. Renderer must reopen the file after restore.
-Next action: cp3 Snapshots panel (renderer, shared components/tokens, Restore confirm, Name-this-version, docs/help page + harness screenshot).
+Last commit: (see git log) UX-never-lose-work-b cp3: Version history dialog
+Done: cp3 (SnapshotsDialog.tsx, command file.versionHistory in File menu, docs/help/video/version-history.md + screenshot, harness check ux-version-history.mjs 4/4, commands/uiReachability/snapshotWiring tests 29 pass, typecheck clean; dialog needs a saved clean project, restore reopens via openRecent); cp1 (snapshotOnSave in storage.ts from writeProjectTo); cp2 (project:snapshots:list|create|restore handlers in main/index.ts, window.api.snapshots, storage.ts listProjectSnapshots/createManualSnapshot/restoreProjectSnapshot, shared/snapshotTypes.ts; test/snapshotWiring.test.ts 4 pass; typecheck clean). Restore of foreign ids refused. Renderer must reopen the file after restore.
+Next action: cp4 crash recovery on Home (diagnostics:previousRun -> "We recovered <project>" Open/Compare/Discard; opens as copy; test committed bytes unchanged).
 Failing: none
 Files in progress (uncommitted): none (planning/ files dirty from other work, not mine)
 

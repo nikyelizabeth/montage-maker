@@ -91,6 +91,7 @@ export const TIERS: Readonly<Record<string, TierSpec>> = {
   'file.rename': 'secondary',
   'file.cover': 'advanced',
   'file.restoreBackup': 'rare',
+  'file.versionHistory': 'advanced',
   'file.saveUnencrypted': 'rare',
   'file.export': 'primary',
   'file.newBrowserWindow': 'advanced',
