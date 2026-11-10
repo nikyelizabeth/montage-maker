@@ -8421,6 +8421,12 @@ html[data-chrome='integrated'] .view-head :is(button, input, select, a) {
 
 /* Home / Project Hub (SH-1) */
 .hub-view { flex: 1; min-height: 0; overflow: auto; padding: 24px 32px; display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 24px; align-items: start; }
+/* V5: faint time-of-day tint behind Home (decorative, low alpha so every theme keeps its contrast; off in High contrast). */
+.hub-view[data-daypart='morning'] { background-image: linear-gradient(180deg, rgba(255, 190, 110, 0.07), transparent 40%); }
+.hub-view[data-daypart='day'] { background-image: linear-gradient(180deg, rgba(120, 190, 255, 0.06), transparent 40%); }
+.hub-view[data-daypart='evening'] { background-image: linear-gradient(180deg, rgba(255, 120, 150, 0.07), transparent 40%); }
+.hub-view[data-daypart='night'] { background-image: linear-gradient(180deg, rgba(110, 100, 255, 0.08), transparent 40%); }
+:root[data-contrast='high'] .hub-view[data-daypart] { background-image: none; }
 .hub-main { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .hub-side { display: flex; flex-direction: column; gap: 12px; position: sticky; top: 0; }
 .hub-side-card { padding: 12px 14px; background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }

@@ -102,6 +102,14 @@ export function RecentThumb({ cover, loading }: { cover?: string; loading: boole
   return <span className={`hub-recent-thumb hub-recent-blank${loading ? ' hub-recent-loading' : ''}`} aria-hidden />
 }
 
+/** Time-of-day tint for the Home backdrop (CSS only; no data). */
+export function daypartFor(hour: number): 'morning' | 'day' | 'evening' | 'night' {
+  if (hour >= 5 && hour < 11) return 'morning'
+  if (hour >= 11 && hour < 17) return 'day'
+  if (hour >= 17 && hour < 21) return 'evening'
+  return 'night'
+}
+
 /** Home / Project Hub: new and recent projects and the tools that need no project. Light: no media, no thumbnails but saved covers. */
 export function HubView({ onCommand, recent, recentMeta, covers, onOpenRecent, onRevealRecent, onRemoveRecent, continueName, continueCover = null, onContinue, userName, jobs = [], coversLoading = false }: Props): React.JSX.Element {
   const now = useNow()
@@ -127,7 +135,7 @@ export function HubView({ onCommand, recent, recentMeta, covers, onOpenRecent, o
   const date = now.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }).toUpperCase()
   const clock = now.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hour12: false })
   return (
-    <main className="hub-view" aria-label="Home">
+    <main className="hub-view" aria-label="Home" data-daypart={daypartFor(now.getHours())}>
       <div className="hub-main">
       <header className="hub-head">
         <div>
