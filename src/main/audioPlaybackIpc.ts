@@ -190,6 +190,46 @@ export function resetPlayback(): void {
   gate = null
 }
 
+// ---- transport with live instruments (helpers of 'audio:transport') ----
+type TransportAction = Extract<ReturnType<typeof validateTransportRequest>, { ok: true }>['value']
+type TransportReply = { ok: true; result: unknown } | { ok: false; error: string }
+interface InstrumentRun { live: LiveInstruments; section: MusicSection }
+
+/**
+ * A playing locate must pause the audio graph while the replacement host is seeded.
+ * Otherwise audio advances during prepare and then runs ahead by the MIDI lookahead lead.
+ */
+async function locateWithInstruments(s: PlaybackSession, inst: InstrumentRun, t: TransportAction & { action: 'locate' }): Promise<TransportReply> {
+  const stopped = await s.engine.transport({ action: 'stop' })
+  await inst.live.stop()
+  if (!stopped.ok) return { ok: false, error: stopped.error }
+  const located = await s.engine.transport(t)
+  if (!located.ok) return { ok: false, error: located.error }
+  const seeded = await inst.live.start(inst.section, t.position)
+  if (!seeded.ok) return { ok: false, error: seeded.error }
+  const atSample = inst.live.startClock
+  const resumed = await s.engine.transport({ action: 'play', ...(atSample === null ? {} : { atSample }) })
+  if (!resumed.ok) await inst.live.stop()
+  return resumed.ok ? { ok: true, result: resumed.result } : { ok: false, error: resumed.error }
+}
+
+/** Host first, then the transport: events are queued ahead of the MIDI clock before the first block plays. Returns a refusal or null. */
+async function startInstrumentHost(s: PlaybackSession, inst: InstrumentRun, t: TransportAction): Promise<TransportReply | null> {
+  if (t.action === 'stop') await inst.live.stop()
+  if (t.action !== 'play') return null
+  if (s.engine.state.loop?.enabled) return { ok: false, error: 'Looping is not available with instruments yet.' }
+  const started = await inst.live.start(inst.section, s.engine.state.position)
+  return started.ok ? null : { ok: false, error: started.error }
+}
+
+/** A locate or loop change while playing re-seeds the host at the new position (or stops it if looping was switched on). */
+async function reseedInstrumentHost(s: PlaybackSession, inst: InstrumentRun, t: TransportAction): Promise<TransportReply | null> {
+  if (!inst.live.active || (t.action !== 'locate' && t.action !== 'loop')) return null
+  if (t.action === 'loop' && t.enabled) { await inst.live.stop(); return null }
+  const restarted = await inst.live.start(inst.section, s.engine.state.position)
+  return restarted.ok ? null : { ok: false, error: restarted.error }
+}
+
 // ---- offline render (DAW-B8) ----
 let renders: AudioRenderJobs | null = null
 let rendersFor: AudioService | null = null
@@ -577,40 +617,17 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
     if (!(await s.service.ensureStarted())) return { ok: false, error: 'The audio engine is not available.' }
     if (a.value.action === 'play') await s.service.request({ type: 'setTransportReports', hz })
     const instruments = instrumentsOn() && live && liveSection ? { live, section: liveSection } : null
-    // A playing locate must pause the audio graph while the replacement host is seeded.
-    // Otherwise audio advances during prepare and then runs ahead by the MIDI lookahead lead.
-    if (instruments?.live.active && a.value.action === 'locate') {
-      const stopped = await s.engine.transport({ action: 'stop' })
-      await instruments.live.stop()
-      if (!stopped.ok) return { ok: false, error: stopped.error }
-      const located = await s.engine.transport(a.value)
-      if (!located.ok) return { ok: false, error: located.error }
-      const seeded = await instruments.live.start(instruments.section, a.value.position)
-      if (!seeded.ok) return { ok: false, error: seeded.error }
-      const atSample = instruments.live.startClock
-      const resumed = await s.engine.transport({ action: 'play', ...(atSample === null ? {} : { atSample }) })
-      if (!resumed.ok) await instruments.live.stop()
-      return resumed.ok ? { ok: true, result: resumed.result } : { ok: false, error: resumed.error }
-    }
+    if (instruments?.live.active && a.value.action === 'locate') return locateWithInstruments(s, instruments, a.value)
     if (instruments) {
-      // Host first, then the transport: events are queued ahead of the MIDI clock before the first block plays.
-      if (a.value.action === 'stop') await instruments.live.stop()
-      if (a.value.action === 'play') {
-        if (s.engine.state.loop?.enabled) return { ok: false, error: 'Looping is not available with instruments yet.' }
-        const started = await instruments.live.start(instruments.section, s.engine.state.position)
-        if (!started.ok) return { ok: false, error: started.error }
-      }
+      const refused = await startInstrumentHost(s, instruments, a.value)
+      if (refused) return refused
     }
     const startClock = a.value.action === 'play' ? instruments?.live.startClock : null
     const r = await s.engine.transport(startClock == null ? a.value : { ...a.value, atSample: startClock })
     if (instruments && !r.ok) await instruments.live.stop()
-    // A locate or loop change while playing re-seeds the host at the new position (or stops it if looping was switched on).
-    if (instruments && r.ok && instruments.live.active && (a.value.action === 'locate' || a.value.action === 'loop')) {
-      if (a.value.action === 'loop' && a.value.enabled) await instruments.live.stop()
-      else {
-        const restarted = await instruments.live.start(instruments.section, s.engine.state.position)
-        if (!restarted.ok) return { ok: false, error: restarted.error }
-      }
+    if (instruments && r.ok) {
+      const refused = await reseedInstrumentHost(s, instruments, a.value)
+      if (refused) return refused
     }
     return r.ok ? { ok: true, result: r.result } : { ok: false, error: r.error }
   })

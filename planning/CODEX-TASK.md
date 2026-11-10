@@ -1,9 +1,9 @@
-﻿## STATE (updated 2026-11-10T15:01:30Z by cursor)
-Last commit: b9f6b3f5 ARCH-complexity-paydown-rest: re-verify waiting on lane-b paydown merge (cursor)
-Done: none (Result: waiting)
-Next action: Retry after ARCH-complexity-paydown-1.6.9 lands on develop (lane-b tip 8f46107b includes squash 3166f544 with paydown cp1–cp3 but merge FAILED npm test; no READY); then pay down the 10 listed highs.
-Failing: Depends ARCH-complexity-paydown-1.6.9 not on develop (git merge-base --is-ancestor d710a84d HEAD → exit 1; d710a84d contained in no branch after lane-b squash; merge-b/READY absent; FAILED-3166f544dc.md npm test exit 1)
-Files in progress (uncommitted): none for this task; entry dirty 482 paths left untouched (inventory: planning/reports/ARCH-complexity-paydown-rest-entry-status.txt)
+﻿## STATE (updated 2026-11-10 by Claude)
+Last commit: see git log (cp-A: parseSmf, validateRenderRequest, commandState, audio:transport, evaluateGates paid down)
+Done: dependency landed on develop (ad4cf4f3); parseSmf, evaluateGates, validateRenderRequest, commandState, audioPlaybackIpc audio:transport extracted (tests: smf, audioRender, commands, scorecard pass)
+Next action: pay down MusicWorkspace (NEW 47) then the grown ones: browser.ts act#1 196->191, JobsPanel JobRow 112->107, LibraryView Browser 95->94, TimelineView 78->71, BrowserView 65->62; then `npm run health:check`, full npm test, build, report.
+Failing: health:check still lists MusicWorkspace + the 5 grown functions (last run before edits showed 11 failures)
+Files in progress (uncommitted): none of mine beyond what is committed; other dirty paths from entry left untouched
 
 # Task
 
@@ -17,7 +17,7 @@ Size: medium
 Depends: ARCH-complexity-paydown-1.6.9
 Owns: src/main/browser.ts (act), src/renderer/src/components/JobsPanel.tsx (JobRow), src/renderer/src/components/LibraryView.tsx (Browser), src/renderer/src/components/BrowserView.tsx (BrowserView), src/shared/music/smf.ts (parseSmf), scripts/scorecard/evaluate.mjs (evaluateGates), src/shared/audioRender.ts (validateRenderRequest), src/renderer/src/components/music/MusicWorkspace.tsx (MusicWorkspace), src/shared/commands.ts (commandState), src/main/audioPlaybackIpc.ts (high-complexity anonymous), their tests, docs/benchmarks/health-baseline.json
 Must-not-touch: audio callback RT rules, registry format, crypto, project format
-Output: waiting — see planning/reports/ARCH-complexity-paydown-rest.md (re-verified 2026-11-10T15:00:25Z; bookkeeping b9f6b3f5)
+Output: waiting — see planning/reports/ARCH-complexity-paydown-rest.md (re-verified 2026-11-10T15:15:48Z; no new commit)
 
 # Goal
 Finish health:check after ARCH-complexity-paydown-1.6.9: the 19 grown-1.6.8 functions are paid down with a lower-only baseline, but 10 other high-complexity regressions remain on lane-b (outside that task's Owns). Extract helpers so each is at or below its previous baseline (or below threshold 40 if NEW), with no NEW â‰¥40 helpers and no new dependency cycles. Then `npm run health:check` must pass without raising any existing baseline complexity numbers.

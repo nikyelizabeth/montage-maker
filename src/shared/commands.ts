@@ -333,71 +333,45 @@ export interface CommandState {
   why?: string
 }
 
+/** True when an unmet requirement means the command is not offered at all (hidden rather than disabled). */
+function needHidesCommand(need: NeedKey, ctx: CommandContext): boolean {
+  switch (need) {
+    case 'unlocked': return ctx.locked
+    case 'music-studio': return !ctx.musicStudio
+    case 'project-locked': return !ctx.projectLocked
+    case 'project-protected': return ctx.projectLocked || !ctx.projectProtected
+    case 'project-unprotected': return ctx.projectLocked || ctx.projectProtected
+    case 'project-secured': return !ctx.projectProtected && !ctx.projectEncrypted
+    // Video commands follow the workspace: not offered in Music Studio, where there is no montage to act on.
+    case 'workspace:montage': return ctx.workspace !== 'montage' || ctx.studio === 'music'
+    default: return false
+  }
+}
+
+/** The short reason a requirement disables (but does not hide) a command, or undefined when it is met. */
+function needDisabledReason(need: NeedKey, ctx: CommandContext): string | undefined {
+  switch (need) {
+    case 'project-writable': return ctx.projectLocked ? 'The project is locked' : undefined
+    case 'selection:clip': return ctx.clipSelected ? undefined : 'Select an item on the timeline first'
+    case 'instrument-track':
+      if (!ctx.instrumentBounce?.trackOpen) return 'Open an instrument track in the piano roll first'
+      return ctx.instrumentBounce.busy ? 'Audio is being made for this track' : undefined
+    case 'bounce-realtime': return ctx.instrumentBounce?.busy && ctx.instrumentBounce.realtime ? undefined : 'No real-time bounce is running'
+    case 'windows-open': return ctx.windowsOpen ? undefined : 'No pop-out windows are open'
+    default: return undefined
+  }
+}
+
 export function commandState(c: CommandDef, ctx: CommandContext): CommandState {
   const hidden: CommandState = { visible: false, enabled: false }
   if (c.permission && !ctx.capabilities[c.permission]) return hidden
-  let enabled = true
   let why: string | undefined
   for (const need of c.needs ?? []) {
-    switch (need) {
-      case 'unlocked':
-        if (ctx.locked) return hidden
-        break
-      case 'music-studio':
-        if (!ctx.musicStudio) return hidden
-        break
-      case 'project-locked':
-        if (!ctx.projectLocked) return hidden
-        break
-      case 'project-protected':
-        if (ctx.projectLocked || !ctx.projectProtected) return hidden
-        break
-      case 'project-unprotected':
-        if (ctx.projectLocked || ctx.projectProtected) return hidden
-        break
-      case 'project-secured':
-        if (!ctx.projectProtected && !ctx.projectEncrypted) return hidden
-        break
-      case 'workspace:montage':
-        // Video commands follow the workspace: not offered in Music Studio, where there is no montage to act on.
-        if (ctx.workspace !== 'montage' || ctx.studio === 'music') return hidden
-        break
-      case 'project-writable':
-        if (ctx.projectLocked && enabled) {
-          enabled = false
-          why = 'The project is locked'
-        }
-        break
-      case 'selection:clip':
-        if (!ctx.clipSelected && enabled) {
-          enabled = false
-          why = 'Select an item on the timeline first'
-        }
-        break
-      case 'instrument-track':
-        if (enabled && !ctx.instrumentBounce?.trackOpen) {
-          enabled = false
-          why = 'Open an instrument track in the piano roll first'
-        } else if (enabled && ctx.instrumentBounce?.busy) {
-          enabled = false
-          why = 'Audio is being made for this track'
-        }
-        break
-      case 'bounce-realtime':
-        if (enabled && !(ctx.instrumentBounce?.busy && ctx.instrumentBounce.realtime)) {
-          enabled = false
-          why = 'No real-time bounce is running'
-        }
-        break
-      case 'windows-open':
-        if (!ctx.windowsOpen && enabled) {
-          enabled = false
-          why = 'No pop-out windows are open'
-        }
-        break
-    }
+    if (needHidesCommand(need, ctx)) return hidden
+    // The first unmet requirement is the reason shown.
+    if (why === undefined) why = needDisabledReason(need, ctx)
   }
-  const out: CommandState = { visible: true, enabled }
+  const out: CommandState = { visible: true, enabled: why === undefined }
   if (why) out.why = why
   const checked = ctx.checked?.[c.id]
   if (checked !== undefined) out.checked = checked

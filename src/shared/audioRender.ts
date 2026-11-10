@@ -62,38 +62,53 @@ const isPlain = (v: unknown): v is Record<string, unknown> => typeof v === 'obje
 const whole = (v: unknown, lo: number, hi: number): v is number => typeof v === 'number' && Number.isInteger(v) && v >= lo && v <= hi
 const MAX_POS = 2 ** 40
 
-export function validateRenderRequest(v: unknown): Checked<RenderRequest> {
-  if (!isPlain(v) || !Object.keys(v).every((k) => ['range', 'bitDepth', 'dither', 'container', 'kbps', 'title', 'stems'].includes(k))) return bad('bad render request')
-  const r = v['range']
-  let range: RenderRange
+function validateRange(r: unknown): Checked<RenderRange> {
   if (!isPlain(r)) return bad('bad render range')
+  const only = (allowed: string[]): boolean => Object.keys(r).every((k) => allowed.includes(k))
   if (r['kind'] === 'all') {
     const t = r['tailSeconds'] ?? 0
-    if (!Object.keys(r).every((k) => k === 'kind' || k === 'tailSeconds') || typeof t !== 'number' || !Number.isFinite(t) || t < 0 || t > MAX_TAIL_SECONDS) return bad('bad tail length')
-    range = { kind: 'all', tailSeconds: t }
-  } else if (r['kind'] === 'loop') {
-    if (Object.keys(r).length !== 1) return bad('bad render range')
-    range = { kind: 'loop' }
-  } else if (r['kind'] === 'selection') {
-    if (!Object.keys(r).every((k) => ['kind', 'start', 'end'].includes(k)) || !whole(r['start'], 0, MAX_POS) || !whole(r['end'], 1, MAX_POS) || r['end'] <= r['start']) return bad('bad time selection')
-    range = { kind: 'selection', start: r['start'], end: r['end'] }
-  } else return bad('bad render range')
+    if (!only(['kind', 'tailSeconds']) || typeof t !== 'number' || !Number.isFinite(t) || t < 0 || t > MAX_TAIL_SECONDS) return bad('bad tail length')
+    return { ok: true, value: { kind: 'all', tailSeconds: t } }
+  }
+  if (r['kind'] === 'loop') return Object.keys(r).length !== 1 ? bad('bad render range') : { ok: true, value: { kind: 'loop' } }
+  if (r['kind'] === 'selection') {
+    if (!only(['kind', 'start', 'end']) || !whole(r['start'], 0, MAX_POS) || !whole(r['end'], 1, MAX_POS) || r['end'] <= r['start']) return bad('bad time selection')
+    return { ok: true, value: { kind: 'selection', start: r['start'], end: r['end'] } }
+  }
+  return bad('bad render range')
+}
+
+const stemsValid = (st: unknown): boolean =>
+  isPlain(st) && Object.keys(st).every((k) => k === 'mode' || k === 'master') && (st['mode'] === 'tracks' || st['mode'] === 'groups') && (st['master'] === undefined || typeof st['master'] === 'boolean')
+
+/** Bit depth / dither / container / bitrate combinations; returns the refusal or undefined. */
+function formatProblem(depth: unknown, dither: unknown, container: unknown, kbps: unknown): string | undefined {
+  if (!RENDER_BIT_DEPTHS.includes(depth as RenderBitDepth)) return 'unsupported bit depth'
+  if (dither !== 'none' && dither !== 'tpdf') return 'unsupported dither'
+  if (dither === 'tpdf' && depth === 32) return 'dither does not apply to 32-bit float'
+  if (!RENDER_CONTAINERS.includes(container as RenderContainer)) return 'unsupported file format'
+  if (container === 'aiff' && depth === 32) return 'AIFF is written as 16 or 24-bit; choose WAV for 32-bit float.'
+  if (container === 'flac' && depth === 32) return 'FLAC is written as 16 or 24-bit; choose WAV for 32-bit float.'
+  if (kbps !== undefined && (container !== 'mp3' || !MP3_KBPS.includes(kbps as (typeof MP3_KBPS)[number]))) return 'unsupported MP3 bitrate'
+  return undefined
+}
+
+export function validateRenderRequest(v: unknown): Checked<RenderRequest> {
+  if (!isPlain(v) || !Object.keys(v).every((k) => ['range', 'bitDepth', 'dither', 'container', 'kbps', 'title', 'stems'].includes(k))) return bad('bad render request')
+  const checkedRange = validateRange(v['range'])
+  if (!checkedRange.ok) return checkedRange
+  const range = checkedRange.value
   const depth = v['bitDepth']
-  if (!RENDER_BIT_DEPTHS.includes(depth as RenderBitDepth)) return bad('unsupported bit depth')
   const dither = v['dither'] ?? 'none'
-  if (dither !== 'none' && dither !== 'tpdf') return bad('unsupported dither')
-  if (dither === 'tpdf' && depth === 32) return bad('dither does not apply to 32-bit float')
   const container = v['container'] ?? 'wav'
-  if (!RENDER_CONTAINERS.includes(container as RenderContainer)) return bad('unsupported file format')
-  if (container === 'aiff' && depth === 32) return bad('AIFF is written as 16 or 24-bit; choose WAV for 32-bit float.')
-  if (container === 'flac' && depth === 32) return bad('FLAC is written as 16 or 24-bit; choose WAV for 32-bit float.')
   const kbps = v['kbps']
-  if (kbps !== undefined && (container !== 'mp3' || !MP3_KBPS.includes(kbps as (typeof MP3_KBPS)[number]))) return bad('unsupported MP3 bitrate')
+  const problem = formatProblem(depth, dither, container, kbps)
+  if (problem) return bad(problem)
   const title = v['title']
   if (title !== undefined && (typeof title !== 'string' || title.length > MAX_RENDER_TITLE || /[\u0000-\u001f\u007f]/.test(title))) return bad('bad title')
   const st = v['stems']
-  if (st !== undefined && (!isPlain(st) || !Object.keys(st).every((k) => k === 'mode' || k === 'master') || (st['mode'] !== 'tracks' && st['mode'] !== 'groups') || (st['master'] !== undefined && typeof st['master'] !== 'boolean'))) return bad('bad stems choice')
-  const value: RenderRequest = { range, bitDepth: depth as RenderBitDepth, dither }
+  if (st !== undefined && !stemsValid(st)) return bad('bad stems choice')
+  const value: RenderRequest = { range, bitDepth: depth as RenderBitDepth, dither: dither as RenderDither }
   if (st !== undefined) value.stems = { mode: (st as { mode: StemMode }).mode, ...((st as { master?: boolean }).master ? { master: true } : {}) }
   if (container !== 'wav') value.container = container as RenderContainer
   if (kbps !== undefined) value.kbps = kbps as number
