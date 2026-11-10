@@ -12,9 +12,9 @@ const css = readFileSync('src/renderer/src/styles.css', 'utf8')
 test('AI button exists only when the assistant is shown, toggles, and is pressed-aware', () => {
   assert.match(header, /function HeaderAiButton/)
   assert.match(header, /if \(!shown\) return null/)
-  assert.match(header, /aria-label="AI Assistant"/)
+  assert.match(header, /aria-label="Open AI"/)
   assert.match(header, /aria-pressed=\{!!open\}/)
-  assert.match(header, /title="Assistant \(AI\)"/)
+  assert.match(header, /title="AI"/)
   assert.match(header, /onClick=\{onClick\}/)
 })
 

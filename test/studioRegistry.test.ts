@@ -29,6 +29,7 @@ function preB2StudioBarLayout(inp: StudioBarLayoutInput): StudioBarLayout {
   let timecode = inp.studio === 'combined'
   const used = (): number => {
     let n = W.studioBarMark + gap + W.studioBarPill + gap + W.studioBarTabs + gap + name + gap
+    n += W.right.undo + gap // F9 (ported from lane B): Undo/Redo beside the name on every studio bar
     if (inp.studio === 'music') n += W.musicPages + gap
     if (transport === 'full') n += W.transport.full + gap
     else if (transport === 'playStop') n += W.transport.playStop + gap

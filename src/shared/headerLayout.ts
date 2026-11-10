@@ -152,6 +152,8 @@ export function studioBarLayout(inp: StudioBarLayoutInput): StudioBarLayout {
 
   const used = (): number => {
     let n = W.studioBarMark + gap + W.studioBarPill + gap + W.studioBarTabs + gap + name + gap
+    // F9: Undo/Redo sit next to the project name on every studio bar (Primary; never leave).
+    n += W.right.undo + gap
     if (inp.studio === 'music') n += W.musicPages + gap
     n += centre()
     if (estimate) n += W.right.estimate + gap
@@ -261,8 +263,9 @@ export interface HeaderLayout {
 
 /** Which right-cluster items exist for this workspace (before fitting). */
 export function rightItems(workspace: HeaderWorkspace, assistant: boolean): RightItem[] {
-  const out: RightItem[] = ['undo']
-  if (workspace === 'montage') out.push('mode')
+  // F9: Undo/Redo only on editing studio bars (montage Quick uses this cluster; Advanced/Music use studioBarLayout).
+  const out: RightItem[] = []
+  if (workspace === 'montage') out.push('undo', 'mode')
   if (workspace === 'montage' || workspace === 'split') out.push('estimate')
   if (workspace === 'montage') out.push('export')
   if (assistant) out.push('assistant')

@@ -215,13 +215,41 @@ export function HeaderAiButton({ shown, open, onClick }: AiButtonProps): React.J
       kind="ghost"
       className={`ai-btn${open ? ' active' : ''}`}
       data-testid="assistant-btn"
-      aria-label="AI Assistant"
+      aria-label="Open AI"
       aria-pressed={!!open}
-      title="Assistant (AI)"
+      title="AI"
       onClick={onClick}
     >
       <span className="ai-btn-text" aria-hidden>AI</span>
     </Button>
+  )
+}
+
+/** F9: visible Undo/Redo next to the project name on studio bars; clicks go through the registry. */
+export function HeaderUndoRedo(p: { undoLabel: string | null; redoLabel: string | null }): React.JSX.Element {
+  return (
+    <div className="undo-redo" data-testid="header-undo-redo">
+      <button
+        className="icon-btn"
+        data-testid="header-undo"
+        aria-label={p.undoLabel ? `Undo ${p.undoLabel}` : 'Undo'}
+        title={p.undoLabel ? `Undo ${p.undoLabel} (Ctrl+Z)` : 'Nothing to undo'}
+        disabled={!p.undoLabel}
+        onClick={() => void runCommand('edit.undo')}
+      >
+        <Icon name="undo" />
+      </button>
+      <button
+        className="icon-btn"
+        data-testid="header-redo"
+        aria-label={p.redoLabel ? `Redo ${p.redoLabel}` : 'Redo'}
+        title={p.redoLabel ? `Redo ${p.redoLabel} (Ctrl+Y)` : 'Nothing to redo'}
+        disabled={!p.redoLabel}
+        onClick={() => void runCommand('edit.redo')}
+      >
+        <Icon name="redo" />
+      </button>
+    </div>
   )
 }
 
@@ -243,6 +271,8 @@ export function HeaderMontageStudioBar(p: {
   modeSwitch: React.ReactNode
   barMore: MenuItem[]
   aiButton: React.ReactNode
+  undoLabel?: string | null
+  redoLabel?: string | null
 }): React.JSX.Element {
   // B2 (ADR-001): a studio with a registered descriptor (Music Video) declares its bar slots; Video has none yet (G2) and
   // keeps today's bar: spacer before the name, no centre transport, Export = file.export.
@@ -258,6 +288,7 @@ export function HeaderMontageStudioBar(p: {
       {p.studioTabs}
       {!centreTransport && <div className="header-spacer" />}
       {p.nameBlock}
+      {p.undoLabel !== undefined && <HeaderUndoRedo undoLabel={p.undoLabel} redoLabel={p.redoLabel ?? null} />}
       {centreTransport && p.barFit.transport !== 'none' && (
         <div className="studio-bar-transport" data-testid="studio-transport-slot" data-transport={p.barFit.transport} data-timecode={p.barFit.timecode ? 'on' : 'off'} data-bars={p.barFit.bars === false ? 'off' : 'on'} />
       )}
@@ -291,6 +322,8 @@ export function HeaderMusicStudioBar(p: {
   project: Project
   width: number
   aiButton: React.ReactNode
+  undoLabel?: string | null
+  redoLabel?: string | null
 }): React.JSX.Element {
   const musicMode = useMusicViewMode()
   return (
@@ -302,6 +335,7 @@ export function HeaderMusicStudioBar(p: {
       {p.studioTabs}
       <div className="header-spacer" />
       {p.nameBlock}
+      {p.undoLabel !== undefined && <HeaderUndoRedo undoLabel={p.undoLabel} redoLabel={p.redoLabel ?? null} />}
       <div className="header-spacer" />
       <HeaderJobsChip active={p.active} jobs={p.jobs} onJobs={() => p.onView('jobs')} />
       {p.barFit.estimate && (
@@ -377,10 +411,12 @@ export function HeaderWorkspaceStudioBar(p: {
   layoutToolsRow: number
   layoutToolsLen: number
   toolRow: React.ReactNode
+  /** F9: only Video Quick (montage) shows Undo/Redo here; page bars hide them. Omitted = shown (until Header.tsx passes it). */
+  showUndo?: boolean
   undoLabel: string | null
   redoLabel: string | null
-  onUndo: () => void
-  onRedo: () => void
+  onUndo?: () => void
+  onRedo?: () => void
   montage: boolean
   showMode: boolean
   mode: EditorMode
@@ -401,18 +437,11 @@ export function HeaderWorkspaceStudioBar(p: {
       {p.studioTabs}
       <div className="header-spacer" />
       {p.nameBlock}
+      {p.showUndo !== false && <HeaderUndoRedo undoLabel={p.undoLabel} redoLabel={p.redoLabel} />}
       <div className="header-spacer" />
       <HeaderJobsChip active={p.active} jobs={p.jobs} onJobs={() => p.onView('jobs')} />
       {p.layoutToolsRow === 2 && p.layoutToolsLen > 0 && <span className="header-divider" aria-hidden />}
       {p.toolRow}
-      <div className="undo-redo">
-        <button className="icon-btn" aria-label={p.undoLabel ? `Undo ${p.undoLabel}` : 'Undo'} title={p.undoLabel ? `Undo ${p.undoLabel} (Ctrl+Z)` : 'Nothing to undo'} disabled={!p.undoLabel} onClick={p.onUndo}>
-          <Icon name="undo" />
-        </button>
-        <button className="icon-btn" aria-label={p.redoLabel ? `Redo ${p.redoLabel}` : 'Redo'} title={p.redoLabel ? `Redo ${p.redoLabel} (Ctrl+Y)` : 'Nothing to redo'} disabled={!p.redoLabel} onClick={p.onRedo}>
-          <Icon name="redo" />
-        </button>
-      </div>
       {p.showMode && <HeaderModeSwitch mode={p.mode} onMode={p.onMode} />}
       {p.estimate}
       {p.montage && (
