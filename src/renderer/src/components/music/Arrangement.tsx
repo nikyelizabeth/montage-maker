@@ -659,6 +659,16 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
                   />
                 </div>
                 <div className="arr-lane" style={{ width }} onPointerDown={() => setSelected([])}>
+                  {linked && (section.markers?.length ?? 0) > 0 && (
+                    <div className="arr-sec-tints" aria-hidden="true" data-testid="arr-sec-tints">
+                      {[...section.markers].sort((a, b) => a.sample - b.sample).map((mk, i, all) => {
+                        const left = sampleToPx(mk.sample, sr, pps)
+                        const next = all[i + 1]
+                        const w = next ? sampleToPx(next.sample - mk.sample, sr, pps) : Math.max(24, width - left)
+                        return <div key={mk.id} className="arr-sec-tint" style={{ left, width: w, ['--sec' as string]: `var(${trackSlotVar(i)})` }} />
+                      })}
+                    </div>
+                  )}
                   {(t.clips ?? []).map((c) => {
                     const p = preview && preview.id === c.id ? preview : null
                     if (p && p.trackIndex !== ti) return null

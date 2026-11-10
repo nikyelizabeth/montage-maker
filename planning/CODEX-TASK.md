@@ -1,7 +1,8 @@
 ﻿## STATE (updated 2026-11-10 by Claude)
 Last commit: see git log (cp1 part 3: Music clips stronger track colour + darker waveform)
 Done: cp1 part 1 (look stripe), cp1 part 2 (bigger filmstrips: default row 36->52 px), cp1 part 3 (.arr-clip body 45%->62% track tint, waveform ink 38% tint/black in dark themes; typecheck OK, full npm test 3132 tests, 3131 pass, 0 fail; no harness screenshot yet)
-Next action: Combined section tint/beat pulse (CombinedV5.png); then cp2 (Home/Documents/Browser/Player); then screenshots + report.
+Also done: Combined section tint behind music lanes (.arr-sec-tints in Arrangement.tsx, linked only; typecheck OK).
+Next action: Combined beat-line pulse in playback (needs playback state; optional), then cp2 (Home/Documents/Browser/Player); then screenshots + report. Consider splitting cp2 into 3465b3 per survey notes.
 Failing: none
 Files in progress (uncommitted): none from this task (the many modified planning/* and planning/app/shots/* files were already dirty on entry and were not touched)
 
