@@ -69,6 +69,17 @@ set_target_properties(mm_sampler_test PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
     OUTPUT_NAME "mm-sampler-test")
 
+# DAW-E3 service <-> plugin-host block exchange (src/PluginHandoff.h): plain C++17, simulated host, no JUCE, no device.
+# Run: build/Release/mm-plugin-handoff-test.exe
+add_executable(mm_plugin_handoff_test test/plugin_handoff_test.cpp)
+target_include_directories(mm_plugin_handoff_test PRIVATE src)
+find_package(Threads REQUIRED)
+target_link_libraries(mm_plugin_handoff_test PRIVATE Threads::Threads)
+set_target_properties(mm_plugin_handoff_test PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release"
+    RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
+    OUTPUT_NAME "mm-plugin-handoff-test")
+
 # Output: native/audio-service/build/Release/mm-audio-service.exe (single-config layout for packaging).
 add_executable(mm_midi_test test/midi_test.cpp)
 find_package(Threads REQUIRED)

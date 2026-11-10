@@ -1,8 +1,8 @@
-﻿## STATE (updated 2026-11-10T14:30 by claude-opus)
-Last commit: (this commit) 1.6.10 plugins: DAW-E3a cp1 bus negotiation
-Done: E3a-cp1 (src/shared/plugins/busNegotiation.ts + test/pluginBusNegotiation.test.ts 10/10)
-Split (recorded at execution, per Sizing): E3a = effects, bus negotiation, host process, shared-memory handoff, crash bypass; E3b = instruments + MIDI.
-Next action: E3a-cp2 native PluginHandoff.h (shared-memory SPSC block exchange, late-block bypass, sanitise, generation) + mm-plugin-handoff-test with simulated host (stub gain, crash injection).
+﻿## STATE (updated 2026-11-10T15:00 by claude-opus)
+Last commit: (this commit) 1.6.10 plugins: DAW-E3a cp2 PluginHandoff.h (8d09b349 = cp1)
+Done: E3a-cp1 (src/shared/plugins/busNegotiation.ts + test/pluginBusNegotiation.test.ts 10/10); E3a-cp2 (native/audio-service/src/PluginHandoff.h + test/plugin_handoff_test.cpp, run by test/pluginHandoffNative.test.ts: ALL PASSED)
+Split (recorded at execution, per Sizing): E3a = effects, bus negotiation, host process, shared-memory handoff, crash bypass; E3b = instruments + MIDI (handoff already carries MIDI + instrument dry=silence).
+Next action: E3a-cp3 mm-plugin-host.exe (JUCE VST3 host: maps region from handle on command line, loads one validated plugin path, setBusesLayout, HandoffServer pump on event) + a stub gain VST3 (test-only) + Win32 region/event helpers.
 Failing: none
 Files in progress (uncommitted): none
 
