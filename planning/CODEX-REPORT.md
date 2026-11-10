@@ -1,4 +1,10 @@
-# CODEX-REPORT: QA-reference-production-adverse-conditions
+# CODEX-REPORT: QA-reference-production-real-device
+
+Agent: claude-opus
+Result: done. Full text: planning/reports/QA-reference-production-real-device.md
+Journey status: Music Video reference production on the real Focusrite (Scarlett Solo USB PID_8211, driver 4.65.5.658, WASAPI shared 48 kHz/441), QUIET mode: steps 1-9 unchanged; 11 deadline misses PASS (0 overruns/late/missing/xruns over 1201 blocks); 10 disconnect FAIL on one check: state disconnected → open on replug, playback continued, hashes unchanged, but the Music Video studio shows NO disconnect notice. Harness 62/63 real device, 58/58 without. Follow-ups 3462ic1 (fix) + 3462ic11 (UI review). Manager: move planning/QUIET to planning/_to_delete/ (move refused here).
+
+# Previous report: QA-reference-production-adverse-conditions
 
 Agent: claude-opus
 Result: done. Full text: planning/reports/QA-reference-production-adverse-conditions.md

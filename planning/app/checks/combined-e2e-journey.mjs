@@ -18,10 +18,12 @@ import path from 'node:path'
 const PORT = 9447
 // Opt-in real device for steps 10/11: MM_E2E_REAL_DEVICE=<output device id, or a part of its name, e.g. "Focusrite">, opened through
 // the normal audio setup API (audio.devices + audio.open). MM_E2E_REAL_BACKEND (default wasapi-shared), MM_E2E_REAL_BUFFER (default 512).
-// Without the env the steps use the paced null clock exactly as before.
-const REAL_DEVICE = process.env.MM_E2E_REAL_DEVICE || ''
-const REAL_BACKEND = process.env.MM_E2E_REAL_BACKEND || 'wasapi-shared'
-const REAL_BUFFER = Number(process.env.MM_E2E_REAL_BUFFER) || 512
+// Same as arguments (hw.ps1 check forwards them): --real-device=<x> --real-backend=<id> --real-buffer=<frames>.
+// Without either the steps use the paced null clock exactly as before.
+const argOf = (k) => process.argv.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3) || ''
+const REAL_DEVICE = argOf('real-device') || process.env.MM_E2E_REAL_DEVICE || ''
+const REAL_BACKEND = argOf('real-backend') || process.env.MM_E2E_REAL_BACKEND || 'wasapi-shared'
+const REAL_BUFFER = Number(argOf('real-buffer') || process.env.MM_E2E_REAL_BUFFER) || 512
 const scratch = mkdtempSync(path.join(os.tmpdir(), 'mm-e2e-'))
 const projectFile = path.join(scratch, 'E2E music video.montage.json')
 const spawnLog = path.join(scratch, 'audio-spawns.log')
@@ -520,7 +522,14 @@ async function stepUnplug() {
   await wait(1500)
   const during = await app.ev(`const s = await window.api.audio.setup(); return { state: s?.state?.state ?? null, reason: s?.state?.reason ?? null, status: document.querySelector('[data-testid="audio-status"]')?.textContent ?? null }`).catch((e) => ({ error: String(e) }))
   await shot('unplugged')
-  const replug = await app.ev(`return await window.api.audio.debugUnplug(true)`).catch((e) => ({ error: String(e) }))
+  // Real device: is the person told? Any visible disconnect/unavailable notice in the Music Video studio. (A detour into the Music
+  // studio is NOT used: mounting it starts its own device open and loads the song into the engine, which changes steps 10/11.)
+  let notice = null
+  if (REAL_DEVICE) {
+    const visible = `const t = document.body.innerText; const m = t.match(/[^\\n]*(Disconnected|disconnected|unavailable|device removed)[^\\n]*/); return m ? m[0].slice(0, 160) : null`
+    notice = { inCombined: await app.ev(visible).catch((e) => String(e)) }
+  }
+  const replug =await app.ev(`return await window.api.audio.debugUnplug(true)`).catch((e) => ({ error: String(e) }))
   await wait(2500)
   const afterState = await app.ev(`const s = await window.api.audio.setup(); return { state: s?.state?.state ?? null, reason: s?.state?.reason ?? null, status: document.querySelector('[data-testid="audio-status"]')?.textContent ?? null }`).catch((e) => ({ error: String(e) }))
   const playing1 = await lastTransport()
@@ -538,7 +547,9 @@ async function stepUnplug() {
   perf.unplug = { observed, during, afterState, playing0, playing1, started: started.via, realDevice: open?.realDevice ?? null }
   if (REAL_DEVICE) {
     check(S, `real device opened through the audio setup API (${REAL_DEVICE})`, open?.ok === true && !!open?.realDevice, open)
-    check(S, 'disconnect observed on the real device: state disconnected during unplug with the standard "Disconnected" status', observed && /Disconnected/.test(String(during?.status ?? '')), during)
+    perf.unplug.notice = notice
+    check(S, 'disconnect observed on the real device: device state "disconnected" during unplug', observed, during)
+    check(S, 'Music Video studio tells the person about the disconnect (any visible notice; finding when absent)', !!notice?.inCombined, notice)
     check(S, 'device open again after replug', afterState?.state === 'open', afterState)
     verdict(S, stepOk(S) ? 'PASS' : 'FAIL', `real device ${open?.realDevice?.name ?? REAL_DEVICE} (${REAL_BACKEND})`)
     return

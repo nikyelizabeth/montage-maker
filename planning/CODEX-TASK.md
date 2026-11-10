@@ -1,13 +1,13 @@
-﻿## STATE (updated 2026-11-10T02:05 by claude-opus)
-Last commit: (this commit) checkpoint 1 harness opt-in real device
-Done: 1 (MM_E2E_REAL_DEVICE opt-in; without env 58/58)
-Next action: QUIET mode (planning/QUIET written, waiting for LANE-B-IDLE), run harness with MM_E2E_REAL_DEVICE=Focusrite, report.
-Failing: none
-Files in progress (uncommitted): planning/QUIET (not committed)
+﻿## STATE (updated 2026-11-10T02:15 by claude-opus)
+Last commit: (this commit) checkpoints 2-3 real-device run, report, benchmark row, follow-ups
+Done: 1, 2, 3
+Next action: none (task done); next queued 3462ic1-FIX-music-video-device-disconnect-notice. Manager: move planning/QUIET to planning/_to_delete/.
+Failing: harness --real-device=Focusrite step 10 "Music Video studio tells the person about the disconnect" (notice inCombined null) -> 3462ic1
+Files in progress (uncommitted): planning/QUIET (untracked, needs manager move)
 
 # Task
 
-Status: ready
+Status: done
 Model: opus
 Agents: claude-opus
 Id: QA-reference-production-real-device

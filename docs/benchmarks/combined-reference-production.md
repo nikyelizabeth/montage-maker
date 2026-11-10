@@ -39,3 +39,12 @@ Not covered yet (follow-up 3462ib): missing media file on reopen, frame-rate cha
 | 11. Deadline misses + memory | PARTIAL | 10.03 s playback (paced null clock) from the Music Video studio: engine counters from the transport play/stop replies: callbackOverruns 0, lateCommands 0, missingFrames 0, xruns 0 over 2071 blocks. Memory before/after: renderer heap 20/20 MB, main 133/134 MB, audio service 28/28 MB. Finding: engine `tracks: 0` while playing from the Music Video studio (the song is not loaded into the engine there; transport runs silent). Real-device misses need the Scarlett in QUIET mode |
 
 Performance: 25 fps export 3.0 s; whole journey 147 s.
+
+### 2026-11-10, develop (1.6.9 cycle), this PC in QUIET mode (lane B idle), Focusrite interface, claude-opus: real device
+
+Device: Focusrite USB reporting `USB\VID_1235&PID_8211` "Scarlett Solo USB" (owner to confirm vs 2i2, see docs/hardware/scarlett-2i2.md), driver Focusrite Usb 4.65.5.658 (2020-06-01), re-read with `hw.ps1 devices` before the run. Opened as WASAPI shared "Speakers (Focusrite Usb Audio)", 48 kHz, 512 frames requested → 441 granted, output latency 9.2 ms. Run: `hw.ps1 check planning/app/checks/combined-e2e-journey.mjs --real-device=Focusrite` (62/63 checks; steps 1-9 unchanged).
+
+| Step | Verdict | Evidence |
+|---|---|---|
+| 10. Device disconnect | FAIL (one check) | `debugUnplug(false)` during playback: device state `disconnected` (reason "device removed (simulated)"); `debugUnplug(true)`: state `open` (reason "device reconnected"); transport kept playing on the device clock (position 70560 → 447892, clockSource `device`, xruns 0); no crash; project hashes unchanged. **Finding:** the Music Video studio shows NO disconnect notice (no audio status line, no toast; screen text has no "Disconnected"/"unavailable"). The standard status line exists only in the Music studio and the device setup dialog |
+| 11. Deadline misses + memory | PASS | 10.00 s playback on the device clock from the Music Video studio: callbackOverruns 0, lateCommands 0, missingFrames 0, xruns 0 over 1201 blocks; cpuPeak 0.0016. Memory before/after: renderer heap 20/20 MB, main 132/132 MB, audio service 29/29 MB. Engine `tracks: 0` (song not loaded into the engine from the Music Video studio, known 1.6.12 finding): the counters cover an empty graph on the real device |
