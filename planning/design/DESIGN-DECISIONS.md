@@ -3,6 +3,56 @@
 Every meaningful deviation from an approved board, and every Flexible-tier UX change, gets one entry. Newest first. Protected-tier items are never changed here; Approval-required items go to planning/design/OWNER-PROPOSALS.md instead.
 
 Format:
+## 2026-11-10 Music — MIDI editor collapsed for audio-only songs; Mix strips share width (F11 + F22)
+- Task: UX-music-edit-layout-density · Commit: this task's commit
+- Flexible choice (F11): the lower MIDI Editor tab stays collapsed to its tab row while the song has no MIDI/drum track, until the user opens it (tab click, Expand, double-click clip, Alt+L). Saved height and tab are kept. `lowerAutoCollapsed` in shared/music/lowerPanel.
+- Flexible choice (F22): on the Mix page strips grow from 92px to 160px to share the free width; master stays at the right edge (CSS only).
+- Why better: laptops get the arrangement back; big screens use the width (REF P5).
+- Tier: Flexible (UX audit F11 + F22)
+- Evidence: test/lowerPanel.test.ts. Harness shots at 1366/1920 not taken (not run in this session); UIREVIEW should shoot them.
+
+## 2026-11-10 Preferences + timeline — one Theme control; shared panel row names (F21 + F23)
+- Task: UX-prefs-theme-and-panel-names · Commit: 0172dc2f
+- Flexible choice (F21): keep theme tiles as the only Theme control (drop the duplicate Theme dropdown); Accessibility booleans use shared `Checkbox` beside each label; Preferences search placeholder shortened to "Search settings".
+- Flexible choice (F23): role names were intentional for Music Video (Main / B-roll / B-roll N). Promoted them into `timelinePanelLabel` in `montage/panelName` and use that for Video and Music Video timeline rows so the same project shows the same labels. Inspector/menus keep `panelLabel` ("Panel N").
+- Why better: no duplicate Theme controls (NN/g #8); checkbox next to its words; full placeholder at laptop width; one timeline naming source (NN/g #4).
+- Tier: Flexible (UX audit F21 + F23)
+- Evidence: test/uxPrefsThemeAndPanelNames.test.ts + panelName; harness ux-prefs-theme-and-panel-names.mjs shots.
+
+## 2026-11-10 Home — hide Templates placeholder until built (audit F18)
+- Task: UX-home-templates-placeholder · Commit: ce09cb28
+- Flexible choice: remove the Home sidebar "Templates: Project templates are not built yet (planned)" card until project templates exist. Keep Jobs / What's new / Library. Create row remains the way to start a project. Roadmap still tracks templates.
+- Why better: honest UI (NN/g #1); no dead placeholder that advertises an unbuilt feature.
+- Tier: Flexible (UX audit F18)
+- Evidence: test/uxHomeTemplatesPlaceholder.test.ts; harness ux-home-templates-placeholder.mjs shots.
+
+## 2026-11-10 Library — first-run create vs remembered missing (audit F13)
+- Task: UX-library-first-run-state · Commit: 0162612a
+- Flexible choice: `rootMissing` only when settings remember a Library folder that is gone; first-run default path with no Library yet is create-only (no “not found / reconnect”). Shared `libraryNonePhase` selects the NoLibrary copy. Closed-all placeholder stays create-only.
+- Why better: honest UI (NN/g #1); new users are not told a drive is missing before they ever created a Library.
+- Tier: Flexible (UX audit F13)
+- Evidence: test/uxLibraryFirstRunState.test.ts; harness ux-library-first-run-state.mjs shots.
+
+## 2026-11-10 Editing — Undo/Redo on studio bars only (audit F9)
+- Task: UX-undo-in-studio-bars · Commit: e3426f50
+- Flexible choice: show registry Undo/Redo next to the project name on Video (Quick + Advanced), Music and Music Video bars; remove from Library / Browser / Jobs / Split / Convert page bars. Menu + Ctrl+Z/Y stay everywhere.
+- Why better: Undo is visible where people edit (NN/g #3/#7); page bars no longer offer project undo while looking at a different page.
+- Tier: Flexible (UX audit F9)
+- Evidence: test/uxUndoInStudioBars.test.ts + headerLayout; harness ux-undo-in-studio-bars.mjs shots.
+
+## 2026-11-10 Commands — music studio-scoped needs (audit F8)
+- Task: UX-music-commands-studio-scope · Commit: 2dca772f
+- Flexible choice: keep `music-studio` as flag-only for navigation (`studio.music` / `studio.combined` / `file.newMusic`); add `studio:music+combined` for music editing + Mix as WAV so Video Ctrl K / menus no longer offer Clip gain / Pan law / Mix as audio; add `studio:not-music` so Music View loses Montage and Media drops Import files/folder/from Library in favour of Add audio… + Import MIDI….
+- Why better: commands match the studio that owns them (NN/g #4); no dead music edits in Video; Music Media is music-first.
+- Tier: Flexible (UX audit F8)
+- Evidence: test/uiReachability.test.ts F8; harness ux-music-commands-studio-scope.mjs shots.
+
+## 2026-11-10 Music — Add audio visible + Edit Music clip / Arrangement (audit F6+F7)
+- Task: UX-music-add-audio-visible · Commit: see report
+- Flexible choice: empty-song paragraph → primary “Add audio…” + “?” popover (help-text rule); empty audio lanes get the same button; audio track headers get a ⋯ with Add audio… (all via `runCommand('music.addAudio')`). Media menu gains Add audio… (video imports stay until F8 studio-scopes Media). Edit gets “Music clip” (not a second “Clip”) + “Arrangement” holding existing music.* commands so video Clip stays unambiguous until UX-music-commands-studio-scope.
+- We did not: change shortcuts (G4), rename video Clip, or hide video Media items in Music (that is F8 / 3490e).
+- Evidence: test/uxMusicAddAudioVisible.test.ts + commands.test.ts; harness ux-music-add-audio-visible.mjs shots.
+
 ## YYYY-MM-DD <studio/area> — <short title>
 - Task: <queue id> · Commit: <hash>
 - Board said: <...>
@@ -10,6 +60,29 @@ Format:
 - Why better: <usability reason; cite REFERENCE-PATTERNS Pn / NN/g heuristic if relevant>
 - Tier: Flexible
 - Evidence: <shot paths read, interaction test, click count before/after>
+
+## 2026-11-10 Video / Music Video — one edit toolbar (audit F5)
+- Task: UX-one-edit-toolbar · Commit: 991e1e89
+- Board said: toolbars are views of one action list (REAPER-style); edit tools belong where editing happens.
+- We did: removed the Preview-header Edit tools strip (Split/Blade/Remove/Ripple). Kept Focus in the Preview view cluster. Timeline toolbar is the single edit group (Split, Blade all, Blade, Duplicate, Remove, Ripple) via `commandId` → `runCommand`; `timeline.split` uses `trySplitSelectedMusicAt` so music selection splits music.
+- Why better: no duplicate Split/Blade/Remove implementations; one place to edit; registry labels/keys.
+- Tier: Flexible (UX audit F5)
+
+## 2026-11-10 Labels — shortLabel + settled names (F10/F14/F16/F19/F20)
+- Task: UX-labels-shortlabel (3492e) · Commit: see planning/reports/UX-labels-shortlabel.md
+- Board said: Music page tab "Edit"; Music bar Search Ctrl K; Video Quick without studio tabs below 1440; timeline "Click, Ctrl+click…" inline; Preferences "Montage workspace"; mixed Split/Jobs/Player names.
+- We did: optional `CommandDef.shortLabel` with pills/tabs/toolbars using `shortLabel ?? label`; settled destination names Split / Trim, Jobs, Media Player; Music tab "Editor"; dropped Music studio-bar Search (top-bar Ctrl K only); Quick studio tabs at ≥700 px like Advanced; timeline selection help behind "?"; Preferences/setup "Open Video Studio in". Inventory "labels differ" 86→59 (intended shortLabels excluded).
+- Why better: one name per destination (NN/g #4); no duplicate Search (NN/g #8); help-text rule; Quick matches Advanced navigation (NN/g #4).
+- Tier: Flexible (UX audit F10/F14/F16/F19/F20)
+- Evidence: planning/app/shots/ux-labels-*.png (Read); harness ux-labels-shortlabel.mjs ALL PASS; unit tests uxLabelsShortlabel + pageDestinations.
+
+## 2026-11-10 Studio bars — one Export, Music Video fits at 1366 (F2+F3)
+- Task: UX-combined-bar-fit-one-export (3490a) · Commit: see planning/reports/UX-combined-bar-fit-one-export.md
+- Board said: VideoEditorV3 / MainV3 show Edit|Export page tabs plus (on Music Video) a pink Export video; transport and counters in the Music Video bar.
+- We did: removed the duplicate Edit|Export page tabs (F10: Edit only meant "you are here"); one primary export per studio bar via the registry — "Export video" (`file.export`) on Video Quick/Advanced and Music Video, "Export mix" (`music.exportWav`) on Music; `studioBarLayout` in headerLayout sizes the combined transport (timecode yields, then Play+Stop) so AI and the full Export label stay on-screen at 1366×768; Quick|Advanced may sit in More when the transport is present.
+- Why better: one primary export in every studio (REF P2); laptop Music Video bar no longer clips Export/AI (taskbar-safe / NN/g #8); no second Export control for the same action (NN/g #4).
+- Tier: Flexible (UX audit F2/F3)
+- Evidence: planning/app/shots/ux-combined-bar-fit-musicvideo-{mirage,light,hc}-1366.png (and video/music); harness ux-combined-bar-fit.mjs ALL PASS; headerLayout tests 12/12.
 
 ## 2026-11-09 Studio tabs: none active on a page; Music Video Studio shows them; pill dot in studio colour
 - Task: FIX-UX-one-page-selector-review (UIREVIEW D1, D2, D4) · Commit: see planning/reports/FIX-UX-one-page-selector-review.md
@@ -90,3 +163,11 @@ Format:
 - Why better: export cost stays visible at small windows; no duplicated controls.
 - Tier: Flexible
 - Evidence: fix-video-bar-*-{1024x768,1280x800,1366x768}.png; check fix-video-bar-narrow.mjs.
+
+## 2026-11-10 One transport per studio (audit F4)
+- Task: UX-one-transport-per-studio · Commit: see report
+- Board said: transport in the studio bar / Preview (single transport, Ableton/Pro Tools reference in the audit).
+- We did: new `hideTransport` prop on TimelineView; App passes it for the Advanced timeline (Video and Music Video) whenever the Preview is docked. The detached timeline window (ViewApp) and a timeline in the main window while Preview is popped out keep the toolbar transport, so a visible transport always exists.
+- Why better: no duplicate Play on one screen; shortcuts and registry commands unchanged.
+- Tier: Flexible
+- Evidence: typecheck + transportBarClass test only; harness DOM check not run (see report).

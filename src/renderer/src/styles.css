@@ -588,6 +588,9 @@ h3:first-child {
 .music-main { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; overflow: auto; }
 .music-main > * { flex-shrink: 0; min-width: 0; }
 .music-body[data-mode='mix'] > .mixer { flex: 1 1 0; max-height: none; position: static; overflow: auto; }
+/* UX audit F22: on the Mix page the strips share the free width (92px up to 160px each); the master keeps the right edge. */
+.music-body[data-mode='mix'] > .mixer .mx-strips { flex: 1 1 auto; min-width: 0; }
+.music-body[data-mode='mix'] > .mixer .mx-strips > .mx-strip { flex: 1 1 92px; width: auto; max-width: 160px; }
 .music-body > .music-main:empty { display: none; } /* Mix view: strips start at the left edge (no empty column) */
 .split-handle-v { width: 6px; flex: none; cursor: col-resize; background: var(--border); touch-action: none; }
 .split-handle-v:hover, .split-handle-v:focus-visible { background: var(--accent); outline: none; }

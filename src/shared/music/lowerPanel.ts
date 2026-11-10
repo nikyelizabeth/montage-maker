@@ -24,3 +24,7 @@ export const openFor = (s: LowerState, kind: 'midi' | 'audio'): LowerState => ({
 export const toggleOpen = (s: LowerState): LowerState => ({ ...s, open: !s.open })
 export const setTab = (s: LowerState, tab: LowerTab): LowerState => ({ ...s, open: true, tab })
 export const setHeight = (s: LowerState, h: number): LowerState => ({ ...s, height: clampLowerHeight(h) })
+
+/** UX audit F11: the MIDI editor of a song with only audio tracks (or none) stays collapsed to its tab row until the user opens it. */
+export const lowerAutoCollapsed = (s: LowerState, tracks: ReadonlyArray<{ type: string }>, userOpened: boolean): boolean =>
+  s.open && s.tab === 'piano' && !userOpened && !tracks.some((t) => t.type !== 'audio')

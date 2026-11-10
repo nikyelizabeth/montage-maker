@@ -3,7 +3,7 @@ import { noteEventToScreen, type ScreenNoteEvent } from '../../../../shared/scre
 import { heldPitchesFromInputState, samePitches } from '../../../../shared/heldNotes'
 import type { NoteSink } from '../../../../shared/music/onScreenKeyboard'
 import type { MusicSection } from '../../../../shared/music/model'
-import { LOWER_LABELS, LOWER_TABS, LOWER_MIN, LOWER_MAX, clampLowerHeight, openFor, setHeight, setTab, toggleOpen, type LowerTab } from '../../../../shared/music/lowerPanel'
+import { LOWER_LABELS, LOWER_TABS, LOWER_MIN, LOWER_MAX, clampLowerHeight, lowerAutoCollapsed, openFor, setHeight, setTab, toggleOpen, type LowerTab } from '../../../../shared/music/lowerPanel'
 import { getLower, OPEN_LOWER_EVENT, putLower, useLower } from '../../store/lowerPanel'
 import * as projectStore from '../../store/project'
 import { Button, IconButton, Tabs } from '../../ui'
@@ -24,7 +24,10 @@ export function LowerPanel({ section }: { section: MusicSection }): React.JSX.El
   const st = useLower(filePath)
   const [context, setContext] = useState('')
   const pianoAway = useDetached().includes('pianoRoll')
-  const edit = (next: typeof st): void => putLower(filePath, next)
+  const [userOpened, setUserOpened] = useState(false)
+  const autoCollapsed = lowerAutoCollapsed(st, section.tracks, userOpened)
+  const open = st.open && !autoCollapsed
+  const edit = (next: typeof st): void => { setUserOpened(true); putLower(filePath, next) }
   useEffect(() => {
     const onOpen = (e: Event): void => {
       const kind = (e as CustomEvent<'midi' | 'audio' | 'keys'>).detail
@@ -98,7 +101,7 @@ export function LowerPanel({ section }: { section: MusicSection }): React.JSX.El
   }
   const tabId = (t: LowerTab): string => `ui-tab-${t}`
   return (
-    <section className="lower-panel" data-testid="lower-panel" data-open={st.open} data-tab={st.tab} style={{ ['--lower-h' as string]: `${st.height}px` }} aria-label="Lower panel">
+    <section className="lower-panel" data-testid="lower-panel" data-open={open} data-tab={st.tab} style={{ ['--lower-h' as string]: `${st.height}px` }} aria-label="Lower panel">
       <div
         className="split-handle"
         role="separator"
@@ -131,18 +134,18 @@ export function LowerPanel({ section }: { section: MusicSection }): React.JSX.El
         label="Lower panel tabs"
         className="lower-tabs"
         items={LOWER_TABS.map((t) => ({ id: t, label: LOWER_LABELS[t], testId: `lower-tab-${t}`, controls: `lower-body-${t}` }))}
-        value={st.open ? st.tab : null}
+        value={open ? st.tab : null}
         onChange={(t) => edit(setTab(st, t))}
         trailing={
           <>
           {st.tab === 'piano' && context && <span className="piano-context" data-testid="piano-context">{context}</span>}
-          <button type="button" className="lower-collapse" data-testid="lower-collapse" aria-expanded={st.open} title="Collapse or expand the lower panel (Alt+L)" onClick={() => edit(toggleOpen(st))}>
-            {st.open ? 'Collapse ▾' : 'Expand ▴'}
+          <button type="button" className="lower-collapse" data-testid="lower-collapse" aria-expanded={open} title="Collapse or expand the lower panel (Alt+L)" onClick={() => edit(autoCollapsed ? { ...st, open: true } : toggleOpen(st))}>
+            {open ? 'Collapse ▾' : 'Expand ▴'}
           </button>
           </>
         }
       />
-      <div className="lower-body" hidden={!st.open}>
+      <div className="lower-body" hidden={!open}>
         <div id="lower-body-piano" role="tabpanel" aria-labelledby={tabId('piano')} hidden={st.tab !== 'piano'}>
           {/* DAW-CARRY-5: one piano roll at a time; while it is in its own window this tab says so and offers Dock back. */}
           {pianoAway ? <Detached id="pianoRoll" what="The piano roll" /> : <PianoRoll section={section} onContext={setContext} />}
