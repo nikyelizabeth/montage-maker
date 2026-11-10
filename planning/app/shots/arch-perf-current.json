@@ -1,101 +1,101 @@
 {
   "label": "current",
-  "measuredAt": "2026-11-10T18:23:37.179Z",
+  "measuredAt": "2026-11-10T19:05:32.807Z",
   "machine": "Intel(R) Core(TM) i9-10900K CPU @ 3.70GHz x20, 32 GB",
   "window": "1440x900",
   "results": {
     "startup": {
-      "domContentLoadedMs": 211.2,
-      "loadMs": 213.8,
-      "firstContentfulPaintMs": 280
+      "domContentLoadedMs": 209,
+      "loadMs": 212.6,
+      "firstContentfulPaintMs": 316
     },
     "heap": {
       "video": {
         "usedMB": 22.1,
-        "totalMB": 53.6,
+        "totalMB": 51.6,
         "domNodes": 3148
       },
       "music": {
-        "usedMB": 23.4,
-        "totalMB": 55.5,
-        "domNodes": 926
+        "usedMB": 23.1,
+        "totalMB": 56,
+        "domNodes": 911
       },
       "combined": {
         "usedMB": 24.4,
-        "totalMB": 56,
+        "totalMB": 56.8,
         "domNodes": 2050
       }
     },
     "scroll": {
       "video": {
-        "frames": 83,
-        "fps": 27.5,
-        "longFrames": 79,
+        "frames": 78,
+        "fps": 25.9,
+        "longFrames": 74,
         "scrollWidth": 9206,
         "clientWidth": 1423,
-        "p95GapMs": 41.5,
-        "maxGapMs": 68.3
+        "p95GapMs": 47.8,
+        "maxGapMs": 70.9
       },
       "music": {
-        "frames": 720,
-        "fps": 240,
+        "frames": 719,
+        "fps": 239.7,
         "longFrames": 0,
         "scrollWidth": 6036,
         "clientWidth": 999,
-        "p95GapMs": 5.5,
-        "maxGapMs": 7.5
+        "p95GapMs": 5.7,
+        "maxGapMs": 9.2
       },
       "combined": {
-        "frames": 85,
-        "fps": 28,
-        "longFrames": 81,
+        "frames": 82,
+        "fps": 27.3,
+        "longFrames": 78,
         "scrollWidth": 9206,
         "clientWidth": 1425,
-        "p95GapMs": 40.8,
-        "maxGapMs": 41.6
+        "p95GapMs": 41.2,
+        "maxGapMs": 42.7
       }
     },
     "studioSwitch": {
       "music": {
         "n": 5,
-        "p50": 39.9,
-        "max": 45.3,
+        "p50": 40.5,
+        "max": 47.5,
         "all": [
-          26.6,
-          44.7,
-          39.9,
-          45.3,
-          39.9
+          21.9,
+          47.5,
+          44.9,
+          40.5,
+          39.4
         ]
       },
       "combined": {
         "n": 5,
-        "p50": 80.1,
-        "max": 121.8,
+        "p50": 81.2,
+        "max": 120.1,
         "all": [
-          121.8,
-          80.3,
-          80.1,
-          78.7,
-          76.7
+          98.1,
+          74.2,
+          81.2,
+          120.1,
+          80.3
         ]
       },
       "video": {
         "n": 5,
-        "p50": 86.3,
-        "max": 97.7,
+        "p50": 89.2,
+        "max": 97.2,
         "all": [
-          97.7,
-          79.7,
-          86.3,
-          92.7,
-          78.1
+          94.2,
+          88,
+          89.2,
+          97.2,
+          81.2
         ]
       }
     },
     "heapAfterCycle": {
-      "usedMB": 26.7,
-      "totalMB": 76.8,
+      "usedMB": 26.6,
+      "totalMB": 78.6,
       "domNodes": 3152
     }
   },

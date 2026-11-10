@@ -50,6 +50,12 @@ export async function startFresh(opts = {}) {
   const data = opts.data ?? path.join(root, `fresh-${stamp}`)
   if (!path.resolve(data).toLowerCase().startsWith(path.resolve(tmpdir()).toLowerCase() + path.sep)) throw new Error(`Refusing data folder outside %TEMP%: ${data}`)
   mkdirSync(data, { recursive: true })
+  // Optional synthetic first-run settings. Never replace an existing profile or encrypted settings.
+  // QA uses this because the normal settings IPC deliberately preserves the Library directory.
+  if (opts.initialSettings) {
+    if (existsSync(path.join(data, 'settings.enc'))) throw new Error('Refusing to seed encrypted settings')
+    writeFileSync(path.join(data, 'settings.json'), JSON.stringify(opts.initialSettings), { flag: 'wx' })
+  }
   const work = path.join(root, `work-${stamp}`)
   mkdirSync(work, { recursive: true })
   let child = null
@@ -297,8 +303,15 @@ return { imported: n, keys: Object.keys(s).slice(0, 12), total: (s.assets ?? s.i
       // (The app reopens its last project at start-up; the file is opened over it the way the user does, Project > Open….)
       const how = await openByMenu()
       if (music) {
+        // The recovery session is written up to the autosave interval (default 60 s) after the open, so it is not a
+        // signal here. The open adds the file to the top of the recent list (settings written ~0.4 s later); with no
+        // dialog left and a music project live (Music studio lanes/mixer, or the Video editor's project), it is open.
+        const f = JSON.stringify(file)
         for (let i = 0; i < 30; i++) {
-          if (await ev(`return (await window.api.getSession())?.filePath === ${JSON.stringify(file)}`, 5000).catch(() => false)) return file
+          if (await ev(`const s = await window.api.getSession(); if (s?.filePath === ${f}) return true;
+const st = await window.api.getSettings(); if (st?.ui?.recent?.[0] !== ${f}) return false;
+if (document.querySelector('.modal, [role="dialog"], [role="alertdialog"]')) return false;
+return !!(window.__mmPreview?.project?.music || document.querySelector('[data-testid="arrangement"], [data-testid="music-lanes"], [data-testid="mixer-db"]'))`, 5000).catch(() => false)) return file
           await wait(500)
         }
       } else if (await waitLoaded(15000, file)) return file

@@ -1,13 +1,14 @@
 ﻿## STATE (updated 2026-11-10 by claude-opus)
-Last commit: (this commit) cp1+cp2 session autosave maxWait fix
-Done: cp1 (cause = 72021384 UX-never-lose-work-b cp5: session write debounce 1 s -> 60 s; trailing debounce + per-revision cancel in App.tsx starved the write under continuous editing: pre-fix harness 13 edits/91 s = 0 session writes), cp2 (debouncedSave maxWait + App.tsx effect split; test/debouncedSave.test.ts 4 pass, starvation test failed before; harness planning/app/checks/session-new-music-recovery.mjs 6/6 PASS on fixed build, 5/6 on old build)
-Next action: cp3 fresh.mjs open({music:true}) wait + arch perf check uses it + npm run perf:arch; then full npm test, report, log.
+Last commit: (this commit) cp3 fresh.mjs music open wait + report; before it ce1558b2 cp1+cp2
+Done: cp3 (fresh.mjs open({music}) waits on recent[0]+live music project; arch perf check uses it; perf:arch PASS on rerun), cp4 (npm test 3241/3242 pass, 1 skipped; typecheck clean), cp1 (cause = 72021384 UX-never-lose-work-b cp5: session write debounce 1 s -> 60 s; trailing debounce + per-revision cancel in App.tsx starved the write under continuous editing: pre-fix harness 13 edits/91 s = 0 session writes), cp2 (debouncedSave maxWait + App.tsx effect split; test/debouncedSave.test.ts 4 pass, starvation test failed before; harness planning/app/checks/session-new-music-recovery.mjs 6/6 PASS on fixed build, 5/6 on old build)
+Next action: none (task done; report planning/reports/INVESTIGATE-session-null-for-new-music-project.md).
 Failing: none
 Files in progress (uncommitted): none (planning/ files dirty from other work, not mine)
 
 # Task
 
-Status: ready
+Status: done
+Output: ce1558b2 + final cp3/report commit
 Model: opus
 Agents: claude-opus
 Id: INVESTIGATE-session-null-for-new-music-project

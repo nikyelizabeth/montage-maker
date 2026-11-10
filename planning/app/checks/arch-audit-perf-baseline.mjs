@@ -75,8 +75,9 @@ return pill ? { ok: true } : { err: 'not-in-music-studio', dialog: document.quer
   if (!music) out.notes.push('no default song: music/combined scroll has no song content')
   const h = await buildHeavy(app)
   if (music) { const p = JSON.parse(readFileSync(h.file, 'utf8')); p.music = music; writeFileSync(h.file, JSON.stringify(p)) }
-  // The heavy project has media, so open() waits on the media (its `music` wait polls getSession, null in current builds).
-  await app.open(h.file)
+  // The heavy project carries the song: open() with `music` waits on the recent list + live music project (fresh.mjs, cp3 of
+  // INVESTIGATE-session-null-for-new-music-project), not on the recovery session, which is written up to 60 s later.
+  await app.open(h.file, { music: !!music })
   await wait(4000)
   out.results.startup = await app.ev(`const n = performance.getEntriesByType('navigation')[0]; const fcp = performance.getEntriesByName('first-contentful-paint')[0];
 return { domContentLoadedMs: n ? +n.domContentLoadedEventEnd.toFixed(1) : null, loadMs: n ? +n.loadEventEnd.toFixed(1) : null, firstContentfulPaintMs: fcp ? +fcp.startTime.toFixed(1) : null }`)
