@@ -88,7 +88,7 @@ export function MusicalRuler(p: { viewStart: number; viewEnd: number; meter: Met
   const ref = useCanvas(
     (g, w, h) => {
       const pxPerSec = w / (p.viewEnd - p.viewStart)
-      const border = token('--border', '#2a2f3a'), muted = token('--muted', '#8a91a3'), text = token('--text', '#e6e8ee') // design-check-allow: theme variable fallback
+      const border = token('--border', '#2a2f3a'), muted = token('--muted', '#9ca2b2'), text = token('--text', '#e6e8ee') // design-check-allow: theme variable fallback
       g.font = '10px system-ui, sans-serif'
       g.textBaseline = 'top'
       for (const m of rulerMarks(p.viewStart, p.viewEnd, pxPerSec, p.meter)) {

@@ -1,0 +1,129 @@
+/**
+ * All-themes token contrast (QA-all-themes-sweep-now, owner 2026-11-09 "make sure all themes work").
+ * Every concrete theme (Mirage, Studio Dark, Hardware, Light, Gray, Pink, and High contrast on the dark base) x every accent.
+ * WCAG 2.x: body text 4.5:1, large text / UI components / focus indicators 3:1.
+ * Accents follow the light/dark base of the theme (`skinBase`), so a dark skin with darker or lighter surfaces than Mirage
+ * must still carry every dark accent.
+ */
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readSource } from './helpers/source'
+import {
+  ACCENTS,
+  HIGH_CONTRAST_SURFACES,
+  KINDS,
+  SKIN_ACCENT_OVERRIDES,
+  SKIN_SURFACES,
+  THEME_MODES,
+  contrast,
+  mix,
+  skinAccentColors,
+  skinBase,
+  type AccentColors,
+  type AccentName,
+  type Surfaces,
+  type ThemeSkin
+} from '../src/shared/appearance'
+
+const SKINS = THEME_MODES.filter((m): m is ThemeSkin => m !== 'system')
+
+/** Every theme the user can see: the six skins plus the high-contrast variant (dark base, Mirage accents). */
+const VARIANTS: { name: string; base: 'light' | 'dark'; s: Surfaces; acc: (a: AccentName) => AccentColors }[] = [
+  ...SKINS.map((m) => ({ name: m, base: skinBase(m), s: SKIN_SURFACES[m], acc: (a: AccentName) => skinAccentColors(m, a) })),
+  { name: 'high-contrast', base: 'dark' as const, s: { ...SKIN_SURFACES.mirage, ...HIGH_CONTRAST_SURFACES }, acc: (a: AccentName) => skinAccentColors('mirage', a) }
+]
+
+const surfaces = (s: Surfaces): [string, string][] => [
+  ['bg', s.bg],
+  ['panel', s.panel],
+  ['panel-2', s.panel2]
+]
+
+function failures(check: (v: (typeof VARIANTS)[number], out: string[]) => void): string[] {
+  const out: string[] = []
+  for (const v of VARIANTS) check(v, out)
+  return out
+}
+
+const need = (out: string[], label: string, a: string, b: string, min: number): void => {
+  const r = contrast(a, b)
+  if (r < min) out.push(`${label}: ${r.toFixed(2)} < ${min}`)
+}
+
+test('there are seven visible theme variants (six skins + high contrast)', () => {
+  assert.equal(VARIANTS.length, 7)
+  assert.deepEqual(SKINS, ['mirage', 'studio', 'hardware', 'light', 'gray', 'pink'])
+})
+
+test('every theme x accent: the fill is visible on every surface (3:1, selected / active / progress parts)', () => {
+  const bad = failures((v, out) => {
+    for (const a of ACCENTS) for (const [sn, sv] of surfaces(v.s)) need(out, `${v.name} ${a} fill on ${sn}`, v.acc(a).accent, sv, 3)
+  })
+  assert.deepEqual(bad, [])
+})
+
+test('every theme x accent: accent text and the focus ring read on every surface (4.5:1)', () => {
+  const bad = failures((v, out) => {
+    for (const a of ACCENTS) for (const [sn, sv] of surfaces(v.s)) need(out, `${v.name} ${a} accent-2 on ${sn}`, v.acc(a).accent2, sv, 4.5)
+  })
+  assert.deepEqual(bad, [])
+})
+
+test('every theme x accent: the label on the accent fill reads as body text (4.5:1)', () => {
+  const bad = failures((v, out) => {
+    for (const a of ACCENTS) need(out, `${v.name} ${a} fg on fill`, v.acc(a).fg, v.acc(a).accent, 4.5)
+  })
+  assert.deepEqual(bad, [])
+})
+
+test('every theme x accent: text and muted text stay readable on a selected row (accent-soft = 18% accent over the surface)', () => {
+  const bad = failures((v, out) => {
+    for (const a of ACCENTS)
+      for (const [sn, sv] of surfaces(v.s)) {
+        const sel = mix(sv, v.acc(a).accent, 0.18)
+        need(out, `${v.name} ${a} text on selected ${sn}`, v.s.text, sel, 4.5)
+        need(out, `${v.name} ${a} muted on selected ${sn}`, v.s.muted, sel, 4.5)
+        need(out, `${v.name} ${a} accent-2 on selected ${sn}`, v.acc(a).accent2, sel, 3)
+      }
+  })
+  assert.deepEqual(bad, [])
+})
+
+test('every theme: text tokens read on every surface (text 7:1, muted / status 4.5:1)', () => {
+  const bad = failures((v, out) => {
+    for (const [sn, sv] of surfaces(v.s)) {
+      need(out, `${v.name} text on ${sn}`, v.s.text, sv, 7)
+      for (const k of ['muted', 'danger', 'warn', 'ok'] as const) need(out, `${v.name} ${k} on ${sn}`, v.s[k], sv, 4.5)
+    }
+  })
+  assert.deepEqual(bad, [])
+})
+
+test('every theme: media-kind colours (photo, GIF, video, audio badges and clips) are visible on every surface (3:1)', () => {
+  const bad = failures((v, out) => {
+    for (const [k, c] of Object.entries(KINDS[v.base])) for (const [sn, sv] of surfaces(v.s)) need(out, `${v.name} ${k} on ${sn}`, c, sv, 3)
+  })
+  assert.deepEqual(bad, [])
+})
+
+test('per-theme accent overrides in styles.css equal SKIN_ACCENT_OVERRIDES (and nothing else overrides accents per theme)', () => {
+  const css = readSource(new URL('../src/renderer/src/styles.css', import.meta.url))
+  const found = [...css.matchAll(/:root\[data-skin='([a-z]+)'\]\[data-accent='([a-z]+)'\]\s*\{([^}]*)\}/g)]
+  const expected = Object.entries(SKIN_ACCENT_OVERRIDES).flatMap(([skin, t]) => Object.keys(t ?? {}).map((a) => `${skin}/${a}`))
+  assert.deepEqual(found.map((m) => `${m[1]}/${m[2]}`).sort(), expected.sort())
+  for (const m of found) {
+    const decl: Record<string, string> = {}
+    for (const d of m[3].matchAll(/(--[a-z0-9-]+):\s*([^;]+);/g)) decl[d[1]] = d[2].trim()
+    const c = SKIN_ACCENT_OVERRIDES[m[1] as ThemeSkin]![m[2] as AccentName]!
+    assert.deepEqual([decl['--accent'], decl['--accent-2'], decl['--accent-fg']], [c.accent, c.accent2, c.fg], `${m[1]} ${m[2]}`)
+  }
+})
+
+test('every theme: disabled controls (40% opacity) differ visibly from enabled ones', () => {
+  // Enabled text vs the same text at 40% over the panel: the two must not look alike (>= 2:1 apart).
+  const bad = failures((v, out) => {
+    const disabled = mix(v.s.panel, v.s.text, 0.4)
+    need(out, `${v.name} enabled vs disabled text`, v.s.text, disabled, 2)
+  })
+  assert.deepEqual(bad, [])
+})

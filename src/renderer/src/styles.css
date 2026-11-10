@@ -7,7 +7,7 @@
   --panel-2: #1e222b; /* design-check-allow: theme palette definition */
   --border: #2a2f3a; /* design-check-allow: theme palette definition */
   --text: #e6e8ee; /* design-check-allow: theme palette definition */
-  --muted: #8a91a3; /* design-check-allow: theme palette definition */
+  --muted: #9ca2b2; /* design-check-allow: theme palette definition */
   --accent: #7c5cff; /* design-check-allow: theme palette definition */
   --accent-2: #a48bff; /* design-check-allow: theme palette definition */
   --photo: #3fa7ff; /* design-check-allow: theme palette definition */
@@ -62,7 +62,7 @@
   --panel-2: #eceef3; /* design-check-allow: theme palette definition */
   --border: #cfd3dc; /* design-check-allow: theme palette definition */
   --text: #1b1e26; /* design-check-allow: theme palette definition */
-  --muted: #586070; /* design-check-allow: theme palette definition */
+  --muted: #535b6a; /* design-check-allow: theme palette definition */
   --danger: #c62839; /* design-check-allow: theme palette definition */
   --warn: #9a5b00; /* design-check-allow: theme palette definition */
   --ok: #16794a; /* design-check-allow: theme palette definition */
@@ -81,7 +81,7 @@
   --panel: #16181d; /* design-check-allow: theme palette definition */
   --panel-2: #1b1e24; /* design-check-allow: theme palette definition */
   --border: #2b2f38; /* design-check-allow: theme palette definition */
-  --muted: #9097a8; /* design-check-allow: theme palette definition */
+  --muted: #999faf; /* design-check-allow: theme palette definition */
 }
 :root[data-skin='hardware'] {
   --bg: #0b0c0e; /* design-check-allow: theme palette definition */
@@ -97,7 +97,7 @@
   --panel-2: #40444a; /* design-check-allow: theme palette definition */
   --border: #585d66; /* design-check-allow: theme palette definition */
   --text: #f0f1f3; /* design-check-allow: theme palette definition */
-  --muted: #c0c4cc; /* design-check-allow: theme palette definition */
+  --muted: #c5c9d0; /* design-check-allow: theme palette definition */
   --danger: #ffa3ac; /* design-check-allow: theme palette definition */
   --warn: #f0b94a; /* design-check-allow: theme palette definition */
   --ok: #52dc8f; /* design-check-allow: theme palette definition */
@@ -134,6 +134,10 @@
 :root[data-theme='light'][data-accent='pink'] { --accent: #db2777; --accent-2: #be185d; --accent-fg: #ffffff; } /* design-check-allow: theme palette definition */
 :root[data-theme='light'][data-accent='orange'] { --accent: #c2410c; --accent-2: #9a3412; --accent-fg: #ffffff; } /* design-check-allow: theme palette definition */
 :root[data-theme='light'][data-accent='graphite'] { --accent: #4b5563; --accent-2: #374151; --accent-fg: #ffffff; } /* design-check-allow: theme palette definition */
+/* Accent colours on the Gray theme where the dark value is too dark for its lighter panels (SKIN_ACCENT_OVERRIDES). */
+:root[data-skin='gray'][data-accent='purple'] { --accent: #9479ff; --accent-2: #b8a5ff; --accent-fg: #000000; } /* design-check-allow: theme palette definition */
+:root[data-skin='gray'][data-accent='blue'] { --accent: #4f8ff7; --accent-2: #80b2ff; --accent-fg: #10131a; } /* design-check-allow: theme palette definition */
+:root[data-skin='gray'][data-accent='pink'] { --accent: #ee57a1; --accent-2: #f59cc7; --accent-fg: #10131a; } /* design-check-allow: theme palette definition */
 /* A custom accent is set inline on <html> (--accent, --accent-2, --accent-fg) after the contrast check. */
 
 /* Settings > Appearance */

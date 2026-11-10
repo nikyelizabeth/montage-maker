@@ -1,33 +1,27 @@
 ﻿## STATE (updated 2026-11-09 by claude-opus)
-Last commit: de4695bc still waiting on 3462h (session 4); session 5 commit = harness + report (see CODEX-LOG)
-Done: steps 1-7 run end to end (35/35 checks; 1/4/5/7 PASS, 2/3/6 PARTIAL = capabilities not available yet), harness registered in journeys, benchmarks results section, report
-Next action: none in this task; follow-up planning/queue/3462ib-QA-reference-production-adverse-conditions.md
+Last commit: (cp1, this commit) theme token contrast test + fixes
+Done: cp1 (test/themeContrast.test.ts every theme x accent; fixes: muted on Mirage/Studio/Light/Gray, Gray accent overrides purple/blue/pink)
+Next action: run `npm run qa:ui -- --matrix=nightly` (background + wait-qa-ui.mjs), review shots per theme, fix token issues, report.
 Failing: none
-Files in progress (uncommitted): none
+Files in progress (uncommitted): none (pre-existing dirty manager paths left alone; test/zzScratchTheme.test.ts = Manager: delete)
 
 # Task
 
-Status: done
+Status: ready
 Model: opus
 Agents: claude-opus
-Id: QA-combined-project-end-to-end-journey
+Id: QA-all-themes-sweep-now
 Release: 1.6.9
 Lane: A
 Size: medium
-Depends: 3462h (after the theme sweep; not during RT soaks)
-Owns: planning/app/checks/combined-e2e-journey.mjs (new), test/combinedJourney.test.ts (new), scripts/journeys.mjs (register only), planning/reports, docs/benchmarks (results section)
-Must-not-touch: product code (test + report only; failures become numbered follow-up files, not silent fixes)
+Depends: 3462g (do not run during the RT soaks â€” it loads the PC)
+Owns: src/renderer styles/tokens for theme fixes, src/shared/appearance.ts + designTokens.ts (values only), planning/app/shots baselines, planning/reports/fidelity/SIGNOFF.md lines, tests
+Must-not-touch: layout/structure (theme values only), behaviour
 
 # Goal
-Owner 2026-11-09 15:38 (north-star gate: prove Combined projects before any large implementation phase). Run ONE demanding, realistic end-to-end journey in the real app (driven harness, like daw-d18-journey) and report each step PASS / PARTIAL / NOT AVAILABLE YET / FAIL with evidence (screenshots, hashes, logs):
-1. Create a music project with several audio + MIDI tracks.
-2. Add video clips, effects and beat-synchronised transitions/cuts.
-3. Change tempo â†’ verify beat-anchored video events move and absolute-anchored ones don't.
-4. Save, close, reopen â†’ no lost state (compare project snapshots).
-5. Undo/redo across music AND video edits (order, atomicity, no half-updated state).
-6. Export â†’ verify A/V sync (measured offset â‰¤ 1 frame, click/flash test) and intended output.
-7. Simulate a recoverable subsystem failure (kill the audio service mid-session; kill a render) â†’ project not corrupted, session recovers, other studio keeps working.
-Do not install anything. Where a capability doesn't exist yet, say so plainly (that is a finding, not a failure of the test). Results go to the readiness report (3514q) and the 1.6.9 review. Anything broken â†’ numbered follow-up before 3496; missing capabilities â†’ recommendations only.
-
-## Reference production (owner 2026-11-09 15:57)
-This journey becomes Mirage's growing REFERENCE PRODUCTION (kept in planning/app/checks, re-run every release): Create â†’ Connect â†’ Modify (tempo, anchors) â†’ Preserve (save/reopen/migrate) â†’ Control (transactional cross-studio op + undo/redo) â†’ Render (headless when available; deterministic reference output) â†’ Recover (interrupt export, restart a component) â†’ Replay (later). Add adverse conditions where feasible now: missing file, interrupted export, bad plugin state (when plugins exist), frame-rate change, tempo change, device disconnect, process crash. Record performance on this PC: project load time, startup, render time, memory, audio deadline misses.
+Owner 2026-11-09 15:03: "make sure all themes work". Find theme problems NOW rather than at release QA.
+1. Run `npm run qa:ui -- --matrix=nightly` (all themes x 3 sizes x 2 scales) serially on current develop; plus System following OS light and dark.
+2. Screenshot every studio/page/dialog/menu in each theme â€” Mirage, Studio Dark, Hardware, Light, Gray, Pink, High contrast â€” with each accent spot-checked on Light and Mirage. Check readable text (WCAG AA 4.5:1 body, 3:1 large/UI), visible focus rings, meters/waveforms/selection/playhead/clip colours, disabled vs enabled distinguishable, no invisible icons, no hard-coded colours.
+3. Fix theme-value issues directly (tokens, not one-off overrides); add a token-contrast test covering every theme Ã— accent pair; refresh baselines with SIGNOFF lines.
+4. Anything structural â†’ numbered follow-up before 3496.
+Report per theme: checked / issues found / fixed / left.
