@@ -163,6 +163,18 @@ export const ACCENT_COLORS: Readonly<Record<ResolvedTheme, Record<AccentName, Ac
 }
 
 /**
+ * Brand pink / violet as text or an outline on the surfaces (`--brand-text-pink` / `--brand-text-violet`, music LCD and play key).
+ * Dark themes use the brand colours themselves; Light uses darker ink so the counters read (QA-all-themes-sweep-now).
+ */
+export const BRAND_TEXT: Readonly<Record<ResolvedTheme, { pink: string; violet: string }>> = {
+  dark: { pink: '#ff4f9a', violet: '#9b7bff' },
+  light: { pink: '#be185d', violet: '#5638c9' }
+}
+/** Gray's page is lighter than the other dark themes: slightly lighter brand ink there (`:root[data-skin='gray']`). */
+export const BRAND_TEXT_GRAY = { pink: '#ff66a8', violet: '#ab90ff' } as const
+export const brandText = (skin: ThemeSkin): { pink: string; violet: string } => (skin === 'gray' ? BRAND_TEXT_GRAY : BRAND_TEXT[skinBase(skin)])
+
+/**
  * Per-theme accent replacements (QA-all-themes-sweep-now): the Gray theme's panels are lighter than the other dark themes,
  * so the dark Purple, Blue and Pink fills fell under 3:1 there. `styles.css` holds the same values
  * (`:root[data-skin='gray'][data-accent=...]`); `test/themeContrast.test.ts` checks both.

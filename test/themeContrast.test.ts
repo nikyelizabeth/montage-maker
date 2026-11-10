@@ -10,6 +10,9 @@ import assert from 'node:assert/strict'
 import { readSource } from './helpers/source'
 import {
   ACCENTS,
+  BRAND_TEXT,
+  BRAND_TEXT_GRAY,
+  brandText,
   HIGH_CONTRAST_SURFACES,
   KINDS,
   SKIN_ACCENT_OVERRIDES,
@@ -117,6 +120,24 @@ test('per-theme accent overrides in styles.css equal SKIN_ACCENT_OVERRIDES (and 
     const c = SKIN_ACCENT_OVERRIDES[m[1] as ThemeSkin]![m[2] as AccentName]!
     assert.deepEqual([decl['--accent'], decl['--accent-2'], decl['--accent-fg']], [c.accent, c.accent2, c.fg], `${m[1]} ${m[2]}`)
   }
+})
+
+test('every theme: brand-coloured counters read on the music LCD (--bg, 4.5:1) and the brand play key is visible (3:1)', () => {
+  const css = readSource(new URL('../src/renderer/src/styles.css', import.meta.url))
+  assert.match(css, /--brand-text-pink: var\(--mirage-pink\);/)
+  assert.match(css, /--brand-text-violet: var\(--mirage-violet\);/)
+  assert.match(css, new RegExp(`--brand-text-pink: ${BRAND_TEXT.light.pink};`))
+  assert.match(css, new RegExp(`--brand-text-violet: ${BRAND_TEXT.light.violet};`))
+  const gray = /:root\[data-skin='gray'\]\s*\{([^}]*)\}/.exec(css)![1]
+  assert.match(gray, new RegExp(`--brand-text-pink: ${BRAND_TEXT_GRAY.pink};`))
+  assert.match(gray, new RegExp(`--brand-text-violet: ${BRAND_TEXT_GRAY.violet};`))
+  const bad = failures((v, out) => {
+    const b = brandText(v.name === 'high-contrast' ? 'mirage' : (v.name as ThemeSkin))
+    need(out, `${v.name} LCD pink on bg`, b.pink, v.s.bg, 4.5)
+    need(out, `${v.name} LCD violet on bg`, b.violet, v.s.bg, 4.5)
+    for (const [sn, sv] of surfaces(v.s)) need(out, `${v.name} play key on ${sn}`, b.pink, sv, 3)
+  })
+  assert.deepEqual(bad, [])
 })
 
 test('every theme: disabled controls (40% opacity) differ visibly from enabled ones', () => {

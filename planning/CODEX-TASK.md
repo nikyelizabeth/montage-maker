@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-09 by claude-opus)
-Last commit: (cp1, this commit) theme token contrast test + fixes
-Done: cp1 (test/themeContrast.test.ts every theme x accent; fixes: muted on Mirage/Studio/Light/Gray, Gray accent overrides purple/blue/pink)
-Next action: run `npm run qa:ui -- --matrix=nightly` (background + wait-qa-ui.mjs), review shots per theme, fix token issues, report.
+Last commit: (cp2, this commit) brand-ink tokens + Home clock accent-2 (nightly axe highs)
+Done: cp1 7c9985a8 (token contrast test + muted/Gray accent fixes); cp2 nightly run 1 (2872 checks: 18 high = hc-light axe .hub-clock-time / music .transport-time; 551 visual = muted change + no nightly baselines; 0 geometry/focus/name fails) -> fixed with --brand-text-pink/violet tokens (Light + Gray ink) and .hub-clock-time var(--accent-2)
+Next action: `npm run qa:ui -- --matrix=nightly --update-baselines` (verify 0 high), commit changed PR-matrix baselines + SIGNOFF lines, restore-baselines, review per-theme shots, report.
 Failing: none
 Files in progress (uncommitted): none (pre-existing dirty manager paths left alone; test/zzScratchTheme.test.ts = Manager: delete)
 

@@ -34,6 +34,9 @@
   --hover-strong: rgba(255, 255, 255, 0.12); /* design-check-allow: theme palette definition */
   --accent-soft: color-mix(in srgb, var(--accent) 18%, transparent);
   --focus: var(--accent-2);
+  /* Brand pink / violet used as text or an outline on the surfaces (music LCD, play key). Light uses darker ink (BRAND_TEXT). */
+  --brand-text-pink: var(--mirage-pink);
+  --brand-text-violet: var(--mirage-violet);
   /* Music workspace surface levels (DAW-UI-polish cp3): only existing palette tokens, so both themes follow. */
   --surface-transport: var(--panel-2);
   --surface-arrange: var(--bg);
@@ -69,6 +72,8 @@
   --photo: #1b78d1; /* design-check-allow: theme palette definition */
   --gif: #c76a0a; /* design-check-allow: theme palette definition */
   --video: #1a8f50; /* design-check-allow: theme palette definition */
+  --brand-text-pink: #be185d; /* design-check-allow: theme palette definition */
+  --brand-text-violet: #5638c9; /* design-check-allow: theme palette definition */
   --audio: #a82fc4; /* design-check-allow: theme palette definition */
   --hover: rgba(0, 0, 0, 0.06); /* design-check-allow: theme palette definition */
   --hover-strong: rgba(0, 0, 0, 0.1); /* design-check-allow: theme palette definition */
@@ -98,6 +103,8 @@
   --border: #585d66; /* design-check-allow: theme palette definition */
   --text: #f0f1f3; /* design-check-allow: theme palette definition */
   --muted: #c5c9d0; /* design-check-allow: theme palette definition */
+  --brand-text-pink: #ff66a8; /* design-check-allow: theme palette definition */
+  --brand-text-violet: #ab90ff; /* design-check-allow: theme palette definition */
   --danger: #ffa3ac; /* design-check-allow: theme palette definition */
   --warn: #f0b94a; /* design-check-allow: theme palette definition */
   --ok: #52dc8f; /* design-check-allow: theme palette definition */
@@ -623,17 +630,17 @@ h3:first-child {
 /* MainV3 transport: five equal outlined square keys, ONE dark rounded LCD panel, colourful output meter strip */
 .music-transport .transport-keys { gap: 8px; }
 .music-transport .transport-keys .ui-icon-btn { width: 40px; height: 40px; border-radius: var(--radius-lg); background: transparent; border: 1px solid var(--border-strong, var(--border)); color: var(--text); }
-.music-transport .transport-keys .transport-play { color: var(--mirage-pink); border-color: var(--mirage-pink); }
-.music-transport .transport-keys .transport-play[aria-pressed="true"] { background: var(--mirage-pink); color: var(--accent-fg); }
+.music-transport .transport-keys .transport-play { color: var(--brand-text-pink); border-color: var(--brand-text-pink); }
+.music-transport .transport-keys .transport-play[aria-pressed="true"] { background: var(--brand-text-pink); color: var(--accent-fg); }
 .music-transport .transport-keys .transport-rec { color: var(--danger); }
-.music-transport .transport-keys .transport-loop-btn[aria-pressed="true"] { color: var(--mirage-pink); border-color: var(--mirage-pink); }
+.music-transport .transport-keys .transport-loop-btn[aria-pressed="true"] { color: var(--brand-text-pink); border-color: var(--brand-text-pink); }
 .transport-lcd { display: inline-flex; align-items: stretch; gap: 0; padding: 4px 6px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg); }
 .transport-lcd > * { border: 0; border-radius: 0; background: transparent; margin: 0; padding: 2px 14px; border-left: 1px solid var(--border); }
 .transport-lcd > :first-child { border-left: 0; }
-.transport-lcd .transport-counter .counter-value { color: var(--mirage-pink); }
-.transport-lcd .transport-time .counter-value { color: var(--mirage-violet); font-size: 22px; } /* design-check-allow: intentional non-token size (counter readout) */
+.transport-lcd .transport-counter .counter-value { color: var(--brand-text-pink); }
+.transport-lcd .transport-time .counter-value { color: var(--brand-text-violet); font-size: 22px; } /* design-check-allow: intentional non-token size (counter readout) */
 .transport-lcd .transport-tempo { align-items: flex-start; }
-.transport-lcd .transport-tempo .counter-value { color: var(--mirage-pink); font-size: 30px; line-height: 32px; } /* design-check-allow: intentional non-token size (counter readout) */
+.transport-lcd .transport-tempo .counter-value { color: var(--brand-text-pink); font-size: 30px; line-height: 32px; } /* design-check-allow: intentional non-token size (counter readout) */
 .transport-lcd .transport-range { justify-content: center; }
 .music-transport .transport-buttons { gap: 14px; }
 .transport-meterline .transport-meter { background: transparent; border: 0; }
@@ -8483,7 +8490,7 @@ html[data-chrome='integrated'] .view-head :is(button, input, select, a) {
 .hub-title { font-family: var(--font-family-display); font-weight: 600; font-size: 28px; line-height: 1.2; } /* design-check-allow: intentional non-token size (icon/badge/hero text) */
 .hub-clock { flex-direction: row; align-items: baseline; gap: 8px; padding: 4px 12px; border-radius: 999px; }
 .hub-clock-date { font-size: var(--font-xs); font-variant-caps: all-small-caps; letter-spacing: 0.08em; }
-.hub-clock-time { font-family: var(--font-family-counter); font-size: 18px; color: var(--accent); } /* design-check-allow: intentional non-token size (icon/badge/hero text) */
+.hub-clock-time { font-family: var(--font-family-counter); font-size: 18px; color: var(--accent-2); } /* design-check-allow: intentional non-token size (icon/badge/hero text) */
 .hub-create { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 16px; }
 .hub-create-card { min-height: 100px; padding: 12px; justify-content: flex-start; }
 .hub-section h2, .hub-side-card h2 { font-size: 10px; font-weight: 600; letter-spacing: 0.6px; display: flex; align-items: center; gap: 6px; } /* design-check-allow: HomeV2 10 px caps label */
