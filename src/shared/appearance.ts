@@ -75,6 +75,18 @@ export const HIGH_CONTRAST_SURFACES: Readonly<Pick<Surfaces, 'bg' | 'panel' | 'p
   text: '#ffffff',
   muted: '#d0d4e0'
 }
+/**
+ * Surface overrides of the high-contrast variant on the Light skin (FIX-UIREVIEW-FIX-UIREVIEW-QA-all-themes-sweep-now):
+ * white surfaces, near-black text, dark muted text and strong dark borders. ui/tokens.css holds the same values.
+ */
+export const HIGH_CONTRAST_LIGHT_SURFACES: Readonly<Pick<Surfaces, 'bg' | 'panel' | 'panel2' | 'border' | 'text' | 'muted'>> = {
+  bg: '#ffffff',
+  panel: '#ffffff',
+  panel2: '#eef0f4',
+  border: '#4a505e',
+  text: '#000000',
+  muted: '#2f3440'
+}
 
 export const UI_SCALE_MIN = 80
 export const UI_SCALE_MAX = 200

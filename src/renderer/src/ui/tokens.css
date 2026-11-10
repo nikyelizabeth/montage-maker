@@ -115,6 +115,16 @@
   --muted: #d0d4e0;
   --counter-glow: none;
 }
+/* High-contrast Light (pref): white surfaces, strong dark borders, black text. Values equal HIGH_CONTRAST_LIGHT_SURFACES. */
+:root[data-contrast='high'][data-theme='light'] {
+  --bg: #ffffff;
+  --panel: #ffffff;
+  --panel-2: #eef0f4;
+  --border: #4a505e;
+  --text: #000000;
+  --muted: #2f3440;
+  --counter-glow: none;
+}
 :root[data-reduce-motion='false'] {
   --motion-fast: 90ms;
   --motion-base: 160ms;

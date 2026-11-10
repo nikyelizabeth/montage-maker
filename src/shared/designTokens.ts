@@ -121,6 +121,8 @@ export function tokensCss(): string {
     ":root[data-counter='plain'] {\n  --font-family-counter: var(--font-family-ui);\n  --counter-glow: none;\n}\n" +
     '/* High-contrast Mirage (pref): black surfaces, strong borders, white text. Values equal HIGH_CONTRAST_SURFACES. */\n' +
     ":root[data-contrast='high'][data-theme='dark'] {\n  --bg: #000000;\n  --panel: #0a0a0f;\n  --panel-2: #14141c;\n  --border: #9aa0b4;\n  --text: #ffffff;\n  --muted: #d0d4e0;\n  --counter-glow: none;\n}\n" +
+    '/* High-contrast Light (pref): white surfaces, strong dark borders, black text. Values equal HIGH_CONTRAST_LIGHT_SURFACES. */\n' +
+    ":root[data-contrast='high'][data-theme='light'] {\n  --bg: #ffffff;\n  --panel: #ffffff;\n  --panel-2: #eef0f4;\n  --border: #4a505e;\n  --text: #000000;\n  --muted: #2f3440;\n  --counter-glow: none;\n}\n" +
     ":root[data-reduce-motion='false'] {\n  --motion-fast: 90ms;\n  --motion-base: 160ms;\n  --motion-slow: 280ms;\n}\n"
   return `${head}${root}${compact}${reduce}`
 }

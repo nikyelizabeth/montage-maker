@@ -13,6 +13,7 @@ import {
   BRAND_TEXT,
   BRAND_TEXT_GRAY,
   brandText,
+  HIGH_CONTRAST_LIGHT_SURFACES,
   HIGH_CONTRAST_SURFACES,
   HUB_VIDEO_CHIP,
   KINDS,
@@ -34,10 +35,11 @@ import { TRACK_PALETTE } from '../src/shared/designTokens'
 
 const SKINS = THEME_MODES.filter((m): m is ThemeSkin => m !== 'system')
 
-/** Every theme the user can see: the six skins plus the high-contrast variant (dark base, Mirage accents). */
-const VARIANTS: { name: string; base: 'light' | 'dark'; s: Surfaces; acc: (a: AccentName) => AccentColors }[] = [
-  ...SKINS.map((m) => ({ name: m, base: skinBase(m), s: SKIN_SURFACES[m], acc: (a: AccentName) => skinAccentColors(m, a) })),
-  { name: 'high-contrast', base: 'dark' as const, s: { ...SKIN_SURFACES.mirage, ...HIGH_CONTRAST_SURFACES }, acc: (a: AccentName) => skinAccentColors('mirage', a) }
+/** Every theme the user can see: the six skins plus the high-contrast variants (dark base / Mirage accents, light base / Light accents). */
+const VARIANTS: { name: string; skin: ThemeSkin; base: 'light' | 'dark'; s: Surfaces; acc: (a: AccentName) => AccentColors }[] = [
+  ...SKINS.map((m) => ({ name: m, skin: m, base: skinBase(m), s: SKIN_SURFACES[m], acc: (a: AccentName) => skinAccentColors(m, a) })),
+  { name: 'high-contrast', skin: 'mirage', base: 'dark' as const, s: { ...SKIN_SURFACES.mirage, ...HIGH_CONTRAST_SURFACES }, acc: (a: AccentName) => skinAccentColors('mirage', a) },
+  { name: 'high-contrast-light', skin: 'light', base: 'light' as const, s: { ...SKIN_SURFACES.light, ...HIGH_CONTRAST_LIGHT_SURFACES }, acc: (a: AccentName) => skinAccentColors('light', a) }
 ]
 
 const surfaces = (s: Surfaces): [string, string][] => [
@@ -57,8 +59,8 @@ const need = (out: string[], label: string, a: string, b: string, min: number): 
   if (r < min) out.push(`${label}: ${r.toFixed(2)} < ${min}`)
 }
 
-test('there are seven visible theme variants (six skins + high contrast)', () => {
-  assert.equal(VARIANTS.length, 7)
+test('there are eight visible theme variants (six skins + high contrast on the dark and the light base)', () => {
+  assert.equal(VARIANTS.length, 8)
   assert.deepEqual(SKINS, ['mirage', 'studio', 'hardware', 'light', 'gray', 'pink'])
 })
 
@@ -136,7 +138,7 @@ test('every theme: brand-coloured counters read on the music LCD (--bg, 4.5:1) a
   assert.match(gray, new RegExp(`--brand-text-pink: ${BRAND_TEXT_GRAY.pink};`))
   assert.match(gray, new RegExp(`--brand-text-violet: ${BRAND_TEXT_GRAY.violet};`))
   const bad = failures((v, out) => {
-    const b = brandText(v.name === 'high-contrast' ? 'mirage' : (v.name as ThemeSkin))
+    const b = brandText(v.skin)
     need(out, `${v.name} LCD pink on bg`, b.pink, v.s.bg, 4.5)
     need(out, `${v.name} LCD violet on bg`, b.violet, v.s.bg, 4.5)
     for (const [sn, sv] of surfaces(v.s)) need(out, `${v.name} play key on ${sn}`, b.pink, sv, 3)
@@ -152,7 +154,7 @@ test('every theme: Home project-kind chips (page-coloured text on Music / Music 
   const hub = readSource(new URL('../src/renderer/src/components/HubView.tsx', import.meta.url))
   assert.match(hub, /music: 'var\(--accent-2\)', combined: 'var\(--brand-text-violet\)', video: 'var\(--hub-video-chip\)'/)
   const bad = failures((v, out) => {
-    const skin = v.name === 'high-contrast' ? 'mirage' : (v.name as ThemeSkin)
+    const skin = v.skin
     for (const a of ACCENTS) need(out, `${v.name} ${a} Music chip`, v.s.bg, v.acc(a).accent2, 4.5)
     need(out, `${v.name} Music Video chip`, v.s.bg, brandText(skin).violet, 4.5)
     need(out, `${v.name} Video chip`, v.s.bg, HUB_VIDEO_CHIP[v.base], 4.5)
@@ -200,6 +202,42 @@ test('every theme: idle ("off") level-meter segments stay visible on the transpo
   })
   console.log(`light off-segment ratios: ${ratios.join('; ')}`)
   assert.deepEqual(bad, [])
+})
+
+test('Light meter: a lit segment differs clearly from an idle one on every transport surface (1.5:1)', () => {
+  const ratios: string[] = []
+  const bad = failures((v, out) => {
+    if (v.base !== 'light') return
+    for (const c of [TRACK_PALETTE[2], v.s.warn, TRACK_PALETTE[7]])
+      for (const [sn, sv] of surfaces(v.s)) {
+        const lit = c.toLowerCase()
+        const off = mix(sv, lit, METER_OFF_OPACITY.light)
+        ratios.push(`${v.name} ${lit} on ${sn}: ${contrast(lit, off).toFixed(2)}`)
+        need(out, `${v.name} lit vs idle ${lit} on ${sn}`, lit, off, 1.5)
+      }
+  })
+  console.log(`light lit-vs-idle ratios: ${ratios.join('; ')}`)
+  assert.deepEqual(bad, [])
+})
+
+test('high contrast on Light: tokens.css block equals HIGH_CONTRAST_LIGHT_SURFACES (text 7:1, muted 4.5:1, border 3:1 on every surface)', () => {
+  const tokens = readSource(new URL('../src/renderer/src/ui/tokens.css', import.meta.url))
+  const m = tokens.match(/:root\[data-contrast='high'\]\[data-theme='light'\]\s*\{([^}]*)\}/)
+  assert.ok(m, 'light high-contrast block missing')
+  const decl: Record<string, string> = {}
+  for (const d of m![1].matchAll(/(--[a-z0-9-]+):\s*([^;]+);/g)) decl[d[1]] = d[2].trim()
+  const H = HIGH_CONTRAST_LIGHT_SURFACES
+  assert.deepEqual([decl['--bg'], decl['--panel'], decl['--panel-2'], decl['--border'], decl['--text'], decl['--muted']], [H.bg, H.panel, H.panel2, H.border, H.text, H.muted])
+  assert.equal(decl['--counter-glow'], 'none')
+  for (const sv of [H.bg, H.panel, H.panel2]) {
+    assert.ok(contrast(H.text, sv) >= 7, `text on ${sv}`)
+    assert.ok(contrast(H.muted, sv) >= 4.5, `muted on ${sv}`)
+    assert.ok(contrast(H.border, sv) >= 3, `border on ${sv}`)
+  }
+  // Visibly stronger than plain Light: darker border and muted text.
+  const L = SKIN_SURFACES.light
+  assert.ok(contrast(H.border, H.bg) > contrast(L.border, L.bg) + 2)
+  assert.ok(contrast(H.muted, H.bg) > contrast(L.muted, L.bg))
 })
 
 test('every theme: disabled controls (40% opacity) differ visibly from enabled ones', () => {
