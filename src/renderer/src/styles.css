@@ -419,8 +419,15 @@ h3:first-child {
   flex: 1;
 }
 .status-strip .strip-save.unsaved,
-.status-strip .strip-disk.low {
+.status-strip .strip-disk.low,
+.status-strip .strip-audio {
   color: var(--warn);
+}
+.status-strip .strip-audio {
+  font-weight: 600;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .status-strip kbd {
   font: inherit;

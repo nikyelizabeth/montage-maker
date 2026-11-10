@@ -528,6 +528,14 @@ async function stepUnplug() {
   if (REAL_DEVICE) {
     const visible = `const t = document.body.innerText; const m = t.match(/[^\\n]*(Disconnected|disconnected|unavailable|device removed)[^\\n]*/); return m ? m[0].slice(0, 160) : null`
     notice = { inCombined: await app.ev(visible).catch((e) => String(e)) }
+    // The notice in Mirage, Light and High contrast (all-themes rule), then back to the default skin.
+    const themes = [{ id: 'mirage', skin: 'mirage', contrast: false }, { id: 'light', skin: 'light', contrast: false }, { id: 'hc', skin: 'mirage', contrast: true }]
+    const skinJs = (t) => `const r = document.documentElement; r.dataset.skin = ${JSON.stringify(t.skin)}; r.dataset.theme = ${JSON.stringify(t.skin === 'light' ? 'light' : 'dark')}; ${t.contrast ? "r.dataset.contrast = 'high'" : 'delete r.dataset.contrast'}; window.dispatchEvent(new Event('mm-appearance')); await new Promise((x) => setTimeout(x, 400)); return true`
+    for (const t of themes) {
+      await app.ev(skinJs(t)).catch(() => null)
+      await shot(`unplugged-${t.id}`)
+    }
+    await app.ev(skinJs(themes[0])).catch(() => null)
   }
   const replug =await app.ev(`return await window.api.audio.debugUnplug(true)`).catch((e) => ({ error: String(e) }))
   await wait(2500)

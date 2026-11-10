@@ -1,13 +1,14 @@
 ﻿## STATE (updated 2026-11-10T00:00 by claude-opus)
-Last commit: 04938593 (before this task)
-Done: 1 (CombinedAudioStatus + lostDeviceStatus helper + test; typecheck clean)
-Next action: checkpoint 2 harness run (null-clock 58/58; real device in QUIET mode), then 3 (shots in 3 themes, help line, full npm test, report).
+Last commit: d06c7f51 checkpoint 1; final commit = checkpoints 2-3 (this commit)
+Done: 1, 2, 3 (status strip notice, harness real 63/63 + 58/58, shots Mirage/Light/HC, help, full suite 3101/0 fail, report)
+Next action: none: task done; UI review 3462ic11 is next in the queue.
 Failing: none
-Files in progress (uncommitted): none
+Files in progress (uncommitted): none (docs/MAP.md left uncommitted, see report)
 
 # Task
 
-Status: ready
+Status: done
+Output: d06c7f51 + final commit
 Model: opus
 Agents: claude-opus
 Id: FIX-music-video-device-disconnect-notice

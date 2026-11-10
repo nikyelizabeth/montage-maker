@@ -2140,7 +2140,6 @@ export default function App(): React.JSX.Element {
               // Combined Studio: video tracks on top, the song's music tracks (waveforms) in a band below.
               return studio === 'combined' && FLAGS.musicStudio ? (
                 <div className="combined-timeline" data-testid="combined-timeline">
-                  <CombinedAudioStatus />
                   <div className="combined-video">{videoTimeline}</div>
                   <CombinedPlayhead />
                   <CombinedMusicLanes
@@ -2574,7 +2573,7 @@ export default function App(): React.JSX.Element {
         />
       )}
       {projectDialog === 'collect' && <CollectSourcesDialog project={project} lib={lib} onCollected={collected} onClose={() => setProjectDialog(null)} />}
-      <StatusStrip status={saveStatus} studioLine={`${MODE_LABEL[studio]} · ${projectName}`} />
+      <StatusStrip status={saveStatus} studioLine={`${MODE_LABEL[studio]} · ${projectName}`} notice={studio === 'combined' && FLAGS.musicStudio ? <CombinedAudioStatus /> : null} />
     </div>
   )
 

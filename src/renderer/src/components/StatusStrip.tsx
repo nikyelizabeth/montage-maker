@@ -9,13 +9,15 @@ interface Props {
   studioLine: string
   /** Sampling period for CPU and disk; 0 turns the sampling off (tests). */
   pollMs?: number
+  /** A studio's own live status (e.g. the Music Video studio's lost-audio notice), shown after the studio line. */
+  notice?: React.ReactNode
 }
 
 /**
  * The shared status strip (SU-2) at the bottom of every studio: save/autosave, the studio line, CPU + disk, and the
  * Ctrl K / ? hints. One component for all studios; each passes only its own line.
  */
-export function StatusStrip({ status, autosave = true, studioLine, pollMs = 3000 }: Props): React.JSX.Element {
+export function StatusStrip({ status, autosave = true, studioLine, pollMs = 3000, notice }: Props): React.JSX.Element {
   const [cpu, setCpu] = useState<number | null>(null)
   const [free, setFree] = useState<number | null>(null)
   const prev = useRef<CpuSample | null>(null)
@@ -48,6 +50,7 @@ export function StatusStrip({ status, autosave = true, studioLine, pollMs = 3000
         {saveText(status, autosave)}
       </span>
       <span className="strip-studio">{studioLine}</span>
+      {notice}
       <span className="strip-spacer" />
       <span className="strip-cpu" title="Processor load of this computer">
         {cpuText(cpu)}

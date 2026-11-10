@@ -17,6 +17,14 @@ Audio device setup chooses the input/output used by Music Studio. Development MI
 3. For MIDI development controls, select named inputs/outputs and choose **Connect selected inputs/outputs** explicitly. **Refresh MIDI devices** updates discovery; **Disconnect** closes the chosen ports. Missing saved ports do not silently connect another device.
 4. Dedicate output ports to this app: MIDI cancellation/Stop/close attempts all-channel sustain/all-notes/all-sound reset. Do not share a port with another active performance that must keep sounding.
 
+## If the audio device is unplugged
+
+- In the Music Studio the status line reads **Audio: unavailable.** with the reason.
+- In the Music Video studio the same text appears in the status strip at the bottom of the window (for example **Audio: unavailable. device removed**). It goes away when the device is open again. Tested with a simulated unplug on a Focusrite interface (WASAPI shared): the device reopened on replug and the song kept playing. Your project is not changed.
+- If the device does not come back, open **Audio device setup…** and choose it again.
+
+  ![The Music Video studio status strip while the audio device is unplugged](images/music-video-device-unplugged.png)
+
 ## High sample rates and conversion quality
 
 - The sample-rate list goes up to 176400 Hz and 192000 Hz when your device offers them. A saved rate that the device lacks falls back to the nearest supported rate, and a notice says so.

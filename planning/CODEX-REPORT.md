@@ -1,4 +1,10 @@
-# CODEX-REPORT: QA-reference-production-real-device
+# CODEX-REPORT: FIX-music-video-device-disconnect-notice
+
+Agent: claude-opus
+Result: done. Full text: planning/reports/FIX-music-video-device-disconnect-notice.md
+Journey status: Music Video step 10 (real Focusrite disconnect) now PASS. The shared status strip in the Music Video studio shows "⚠ Audio: unavailable. device removed (simulated)" during unplug and clears on replug. Harness 63/63 real device, 58/58 without; full suite 3101 pass / 0 fail / 1 skipped; typecheck + build OK. Shots in Mirage/Light/HC read. Not run in QUIET mode (agents cannot move QUIET away), so step 11 timings from these runs are contaminated. UI review 3462ic11 queued.
+
+# Previous report: QA-reference-production-real-device
 
 Agent: claude-opus
 Result: done. Full text: planning/reports/QA-reference-production-real-device.md
