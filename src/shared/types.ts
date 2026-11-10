@@ -607,6 +607,8 @@ export interface AppSettings {
   }
   /** Rolling project backups to keep (1-50); unset means 10. */
   backupKeep?: number
+  /** Seconds after the last edit before the session autosave is written (5-600); unset means 60. */
+  autosaveSeconds?: number
   /** New projects ask for a password of their own. */
   protectNewProjects?: boolean
   /** What a new export does when its file exists; unset adds a number. */

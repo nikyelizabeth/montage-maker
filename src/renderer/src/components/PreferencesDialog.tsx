@@ -35,6 +35,8 @@ interface Props {
   onCloudEnabled: (on: boolean) => void
   /** Rolling project backups to keep (already clamped 1-50). */
   backupKeep: number
+  autosaveSeconds: number
+  onAutosaveSeconds: (seconds: number) => void
   onBackupKeep: (n: number) => void
   onClose: () => void
 }
@@ -51,7 +53,7 @@ function Group({ id, show, heading = true, children }: { id: string; show: strin
   )
 }
 
-export function PreferencesDialog({ ui, onChange, onRestoreWorkspace, background: bg, onBackground, encrypted, onCloudEnabled, backupKeep, onBackupKeep, onClose }: Props): React.JSX.Element {
+export function PreferencesDialog({ ui, onChange, onRestoreWorkspace, background: bg, onBackground, encrypted, onCloudEnabled, backupKeep, onBackupKeep, autosaveSeconds, onAutosaveSeconds, onClose }: Props): React.JSX.Element {
   const [query, setQuery] = useState('')
   const show = matchSettingsSections(query)
   return (
@@ -224,6 +226,21 @@ export function PreferencesDialog({ ui, onChange, onRestoreWorkspace, background
             onChange={(e) => {
               const n = Math.floor(Number(e.target.value))
               if (Number.isFinite(n)) onBackupKeep(Math.min(50, Math.max(1, n)))
+            }}
+          />
+        </label>
+        <label className="field">
+          <span>Autosave every (seconds)</span>
+          <input
+            type="number"
+            min={5}
+            max={600}
+            data-pref="autosave-seconds"
+            value={autosaveSeconds}
+            title="How long after your last edit the recovery copy of the open project is written (5 to 600 seconds, default 60). It is also written when the app locks or closes. Your saved project file is only changed when you save."
+            onChange={(e) => {
+              const n = Math.floor(Number(e.target.value))
+              if (Number.isFinite(n)) onAutosaveSeconds(Math.min(600, Math.max(5, n)))
             }}
           />
         </label>

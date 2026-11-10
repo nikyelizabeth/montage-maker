@@ -3,7 +3,8 @@ Last commit: (see git log) UX-never-lose-work-b: fix lint:boundaries (SnapshotsD
 Prior: cp3 Version history dialog
 Done: cp3 (SnapshotsDialog.tsx, command file.versionHistory in File menu, docs/help/video/version-history.md + screenshot, harness check ux-version-history.mjs 4/4, commands/uiReachability/snapshotWiring tests 29 pass, typecheck clean; dialog needs a saved clean project, restore reopens via openRecent); cp1 (snapshotOnSave in storage.ts from writeProjectTo); cp2 (project:snapshots:list|create|restore handlers in main/index.ts, window.api.snapshots, storage.ts listProjectSnapshots/createManualSnapshot/restoreProjectSnapshot, shared/snapshotTypes.ts; test/snapshotWiring.test.ts 4 pass; typecheck clean). Restore of foreign ids refused. Renderer must reopen the file after restore.
 cp4 partial (App.tsx recovery bar names the project, "Save as a copy…", existing Discard/Keep; snapshotWiring test 5 pass, typecheck clean). Not done in cp4: "Compare" view, Home-page placement (bar shows in workspace).
-Next action: cp5 autosave interval setting (default 60 s) wired to the debounced session write; then cp6 recovered recordings, cp7 FC2 suite, cp8 full test/build/report.
+cp5 done (shared/autosavePolicy.ts, settings.autosaveSeconds default 60 clamp 5-600, Preferences field, App.tsx debounce reads it; flush on lock/quit unchanged; test/autosavePolicy.test.ts 2 pass, typecheck clean). Unsaved new project was already covered by the same session write.
+Next action: cp6 recovered recordings (reuse interrupted-recording recovery, "recovered recording" label, tests for finished take + audio to crash point); then cp7 FC2 suite, cp8 full test/build/report.
 Failing: none
 Files in progress (uncommitted): none (planning/ files dirty from other work, not mine)
 

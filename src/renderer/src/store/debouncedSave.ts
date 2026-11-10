@@ -12,7 +12,7 @@ export interface DebouncedSave {
   readonly pending: boolean
 }
 
-export function createDebouncedSave(run: () => void, delayMs: number): DebouncedSave {
+export function createDebouncedSave(run: () => void, delay: number | (() => number)): DebouncedSave {
   let timer: ReturnType<typeof setTimeout> | undefined
   let pending = false
   const cancel = (): void => {
@@ -28,7 +28,7 @@ export function createDebouncedSave(run: () => void, delayMs: number): Debounced
         timer = undefined
         pending = false
         run()
-      }, delayMs)
+      }, typeof delay === 'function' ? delay() : delay)
     },
     flush() {
       if (!pending) return

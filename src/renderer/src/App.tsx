@@ -36,6 +36,7 @@ import {
 } from '../../shared/types'
 import * as store from './store/project'
 import { createDebouncedSave, type DebouncedSave } from './store/debouncedSave'
+import { autosaveDelayMs, autosaveSecondsFor } from '../../shared/autosavePolicy'
 import { classifyPath } from '../../shared/filter'
 import { jobPercent, type JobSummary } from '../../shared/jobs'
 import { LazyConvertView as ConvertView, LazyMusicWorkspace as MusicWorkspace, LazySplitView as SplitView } from './components/lazyViews'
@@ -336,7 +337,7 @@ export default function App(): React.JSX.Element {
       // While locked the workspace holds an empty stand-in; the sealed autosave must stay as it is.
       if (projectLockRef.current) return
       window.api.setSession(sessionOf(store.getState())).catch(() => {})
-    }, 1000)
+    }, () => autosaveDelayMs(settingsRef.current?.autosaveSeconds))
   }
   const projectLoaded = useRef(false)
   /** The project in the workspace is locked: none of it is loaded and nothing is autosaved. */
@@ -2382,6 +2383,8 @@ export default function App(): React.JSX.Element {
           encrypted={!!security?.encrypted}
           backupKeep={backupPolicyFor(settings.backupKeep).keepLast}
           onBackupKeep={(backupKeep) => patchSettings({ backupKeep })}
+          autosaveSeconds={autosaveSecondsFor(settings.autosaveSeconds)}
+          onAutosaveSeconds={(autosaveSeconds) => patchSettings({ autosaveSeconds })}
           onCloudEnabled={(enabled) => patchSettings({ ai: { ...settingsRef.current?.ai, cloud: { enabled } } })}
           onRestoreWorkspace={() => setUi((ui) => ({ ...ui, quick: DEFAULT_MODE_LAYOUT, advanced: DEFAULT_ADVANCED_LAYOUT }))}
           onClose={() => setShowPrefs(false)}
