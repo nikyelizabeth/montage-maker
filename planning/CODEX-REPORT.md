@@ -1,17 +1,17 @@
-# CODEX-REPORT: UIREVIEW-ARCH-B2-vertical-slice-music-video-bar-docking
+# CODEX-REPORT: FIX-ARCH-B2-vertical-slice-music-video-bar-docking-review
 
 Agent: claude-opus
-Result: done. **Verdict FAIL** (1 high, 1 medium).
-Full report: planning/reports/UIREVIEW-ARCH-B2-vertical-slice-music-video-bar-docking.md
+Result: done
+Full report: planning/reports/FIX-ARCH-B2-vertical-slice-music-video-bar-docking-review.md
 
-Journey: Music Video editing and docking work. No `combined-*` qa:ui row changed between B1 and B2.
+Journey status: Music Video with a song now keeps Export video, More and AI inside the studio bar at 1024/1366/1440/1920 in every tested theme (high #1 fixed). The 1024 preview toolbar stays on one line (medium #2 fixed, Music Video only). Video is unchanged (G2).
 
-High: with a song loaded at 1440x900, the studio bar overflows. "Export video" is clipped ("Expo"), and More and AI are off-screen (`planning/reports/fidelity/combined-playhead.png`). B2 evidence used only projects with no music. Whether this predates B2 is unproven.
-
-Medium: the preview toolbar wraps its labels at 1024x768.
-
-Checks I ran:
-- `ux-combined-playhead.mjs`: 3 PASS (one playhead over video and song lanes).
-- `ux-combined-bar-fit.mjs`: ALL PASS, but its fixture has no music.
-
-Follow-up: `planning/queue/3503b-FIX-ARCH-B2-vertical-slice-music-video-bar-docking-review.md`. It is the single fix round and queues review 3503c.
+- Commits: f81bbd4e (code + test + harness + shots + MAP), plus the report commit.
+- Tests:
+  - targeted 26/26;
+  - full `npm test` 3250: 3249 pass, 0 fail, 1 skipped;
+  - typecheck clean, build OK;
+  - harness `arch-b2-song-bar.mjs` ALL PASS 12/12.
+- Origin: the bug predates B2 (proven by the exact parity oracle against the pre-B2 algorithm).
+- Low items left: both counters give way at 1366/1440 (conservative fit); the 1024 toolbar fits with 0 px to spare.
+- Follow-up: planning/queue/3503c-UIREVIEW-FIX-ARCH-B2-vertical-slice-music-video-bar-docking-review.md (last review round).

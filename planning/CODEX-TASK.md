@@ -1,13 +1,13 @@
-﻿## STATE (updated 2026-11-10T12:00 by claude-opus)
-Last commit: de7839f1 UIREVIEW-ARCH-B2: FAIL ... (cp1-3 commit pending)
-Done: cp1 (song-aware bar fit + unit test), cp2 (arch-b2-song-bar.mjs ALL PASS 12/12), cp3 (1024 preview toolbar one line, Music Video scoped)
-Next action: commit cp1-3, then report + queue 3503c review + log + Status done.
+﻿## STATE (updated 2026-11-10T12:30 by claude-opus)
+Last commit: f81bbd4e FIX-ARCH-B2 cp1-3 (+ report commit after it)
+Done: cp1, cp2, cp3, cp4 (images read, report table), cp5 (3503c review queued)
+Next action: none: task done; runner promotes 3503c (last review round).
 Failing: none (npm test 3250: 3249 pass, 0 fail, 1 skipped)
-Files in progress (uncommitted): src/shared/headerLayout.ts, src/shared/studioRegistry.ts, Header.tsx, HeaderStudioBars.tsx, AdvancedView.tsx, styles.css, test/studioRegistry.test.ts, planning/app/checks/arch-b2-song-bar.mjs, docs/MAP.md
+Files in progress (uncommitted): none (entry-dirty planning files left untouched)
 
 # Task
 
-Status: ready
+Status: done
 Model: opus
 Agents: claude-opus
 Id: FIX-ARCH-B2-vertical-slice-music-video-bar-docking-review
