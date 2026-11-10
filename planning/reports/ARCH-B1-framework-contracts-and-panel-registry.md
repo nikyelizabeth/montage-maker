@@ -76,3 +76,11 @@ Deviations in the perf check (`planning/app/checks/arch-audit-perf-baseline.mjs`
 - `planning/queue/3511zz2b-INVESTIGATE-session-null-for-new-music-project.md`: `getSession()` is null for a new unsaved music project. Find out whether crash recovery covers unsaved new music work, and fix `fresh.mjs` `open({music:true})`, which relies on it.
 - Manager: delete `src/renderer/src/thumbRefreshBus.ts` (carried from B0–B0c; the only full-suite and lint:boundaries failure).
 - Manager: sign off or refresh the 88 stale qa:ui baselines (B0c).
+
+## Runner autocheck failure (2026-11-10T10:38:59), session 2 — Agent: claude-opus
+- Log planning/logs/autocheck-A-20261110-103855.log: typecheck exit 0, `lint:boundaries` exit 1. Re-run this session gives the same single FAIL:
+  `FAIL new layer violation src/renderer/src/thumbRefreshBus.ts: renderer file is outside a known layer folder (see docs/ARCHITECTURE-UI.md) x1 (fix it; the allowlist may not grow)`
+- Cause: the UNTRACKED stub `src/renderer/src/thumbRefreshBus.ts` (content `export {}`; `git status` shows `?? src/renderer/src/thumbRefreshBus.ts`). Nothing imports it; the real module is the committed `src/renderer/src/store/thumbRefreshBus.ts`. No committed file in c502349..2c8f740 causes the failure, so a clean checkout of develop passes this check.
+- Not fixable by an agent: moving it to planning/_to_delete/ was refused (dontAsk). Growing the allowlist or changing the checker to skip untracked files would weaken a gate, so I did neither.
+- Manager: delete `src/renderer/src/thumbRefreshBus.ts`. This is the fifth report that asks for it (B0, B0b, B0c, B1, now this one). Removing it turns lint:boundaries and the full npm test green with no code change.
+- Result: done (task scope). The autocheck stays red until the manager removes the file.

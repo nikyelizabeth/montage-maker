@@ -1,13 +1,13 @@
-﻿## STATE (updated 2026-11-10 by claude-opus)
-Last commit: (this commit) ARCH-B1 report, log, STATE, follow-up 3511zz2b
-Done: cp1 (5e87e0c4) contracts + live panel registry + parity; cp2 (7d16fc80) perf:arch PASS all D6 budgets; cp3 full npm test 3238/3240 (1 = stray thumbRefreshBus.ts), build ok, qa:ui pr 88 blocking = B0c, 0 new rows; report + log
-Next action: none (task done); next queued: 3511zz2b investigate, 3511zz3 ARCH-B2
-Failing: lint:boundaries FAIL only for pre-existing stray src/renderer/src/thumbRefreshBus.ts (manager delete, B0c)
-Files in progress (uncommitted): none
+﻿## STATE (updated 2026-11-10T10:50 by claude-opus)
+Last commit: (this commit) ARCH-B1 autocheck: lint:boundaries red only from untracked stray thumbRefreshBus.ts (manager delete)
+Done: cp1 (5e87e0c4) contracts + live panel registry + parity; cp2 (7d16fc80) perf:arch PASS all D6 budgets; cp3 full npm test 3238/3240 (1 = stray thumbRefreshBus.ts), build ok, qa:ui pr 88 blocking = B0c, 0 new rows; report + log (2c8f7400); autocheck triage (this commit)
+Next action: MANAGER deletes untracked src/renderer/src/thumbRefreshBus.ts (agents cannot delete/move; mv refused); then autocheck passes with no code change. No agent work left in this task.
+Failing: lint:boundaries exit 1: "FAIL new layer violation src/renderer/src/thumbRefreshBus.ts" (untracked stub `export {}`, not in any commit)
+Files in progress (uncommitted): none (pre-existing dirty planning/* files are not mine and were not committed)
 
 # Task
 
-Status: done
+Status: ready
 Output: 5e87e0c4, 7d16fc80 (+ report commit)
 Model: opus
 Agents: claude-opus
@@ -33,3 +33,8 @@ Pure refactor: qa:ui pr 0 diffs; perf within budgets.
 - Priority tier: unchanged
 - Map: none
 - Deviations from the board: none (parity)
+
+
+## Runner automatic check FAILED (2026-11-10T10:38:59)
+After commit(s) c502349..2c8f740: typecheck exit 0, lint:boundaries exit 1. Log: planning/logs/autocheck-A-20261110-103855.log. FIX THIS FIRST (read the log), commit the fix, then continue the task. If the task is done, set Status: ready again until this passes.
+
