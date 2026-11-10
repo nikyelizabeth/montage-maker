@@ -1,0 +1,20 @@
+# UX-cross-app-handoff report
+Agent: Claude
+Result: partial
+
+## Done (checkpoints 1, 3, 4)
+- Pure logic `src/shared/handoff.ts` (start / complete / revert / unlink / linkStatus); original audio is always kept.
+- Renderer service `src/renderer/src/store/handoff.ts`: one undo step per action; sending opens Music Studio (`mm:open-studio`).
+- Soundtrack-piece context menu in TimelineView: Edit audio in Music Studio, Use edited audio, Back to the original audio, Open source in Music Studio, Unlink. Link badge (🔗, ⚠ when stale or missing); notes shown as the timeline note, not window.alert.
+- The four commands are registered (`timeline.handoffSend/Use/Revert/Unlink`) in commands.ts, commandOrganisation.ts, the command map doc and the ui-feature-inventory fixture.
+- Tests: `node --import ./test/ts-hooks.mjs --test test/commands.test.ts test/uiReachability.test.ts` = 25 pass, 0 fail; `test/handoff.test.ts` 6 pass (round-trip, undo, missing linked track, unlink, survives normalizeProject). `npm run typecheck` clean.
+- Commit: 1065b0a0 (plus earlier cp1 commits).
+
+## Not done
+- Checkpoint 2 (Edit in Image Studio): there is no Image Studio in src/ (grep finds no match), so it cannot be built truthfully; not faked. Re-queue when an image studio exists.
+- Help page for the hand-off and real-app harness screenshot: not done. docs:map not regenerated.
+- Full `npm test` and `npm run build` not run (only the relevant tests, per the minimal-checks rule).
+
+## Follow-ups
+- Help page + one harness screenshot of the soundtrack-piece menu + `npm run docs:map`, then full npm test.
+- cp2 waits on an image studio.
