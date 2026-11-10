@@ -1,6 +1,6 @@
-﻿## STATE (updated 2026-11-10 (re-check 4) by claude-opus)
-Last commit: 3bd9ceec UIREVIEW-ux-audit-fix-batch (3490a-3490g): waiting; 3490e/f only on lane-b, 3490a 59edb826 orphaned; STATE, report, log (claude-opus)
-Re-check 4: nothing changed (lane-b 9e494e8f still not merged into develop; e3426f50 merge-base --is-ancestor exit 1). The runner should not re-select this task until the lane-b merge lands.
+﻿## STATE (updated 2026-11-10 (re-check 5) by claude-opus)
+Last commit: fd9a0203 UIREVIEW-ux-audit-fix-batch (3490a-3490g): re-check 4, still waiting on lane-b merge; STATE, log (claude-opus)
+Re-check 5: nothing changed (develop HEAD fd9a0203; lane-b tip 9e494e8f still not merged; 2dca772f and e3426f50 merge-base --is-ancestor exit 1). Fifth idle session on this task: MANAGER, please park it in queue-hold or merge lane-b first; the runner should not re-select it until then.
 Done: none (Depends not met)
 Next action: Re-run this review once 3490a, 3490e (2dca772f, on lane-b) and 3490f (e3426f50, on lane-b) are on develop. 3490a 59edb826 is orphaned (not on lane-b nor develop): manager must re-queue/re-apply it in lane B.
 Failing: none
