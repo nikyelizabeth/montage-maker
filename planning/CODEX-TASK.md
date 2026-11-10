@@ -4,7 +4,8 @@ Done: pure hand-off logic src/shared/handoff.ts + AudioLink + test/handoff.test.
 Also done: send opens Music Studio (mm:open-studio event handled in App.tsx -> switchStudio).
 Also done (cp1 UI): 🔗 badge on linked pieces in the timeline + "Open source in Music Studio" menu entry; typecheck OK.
 Also done: badge shows ⚠ instead of 🔗 when a link is stale/missing (linkStatus per draw); typecheck OK.
-Next action: register the menu entries in shared/commands.ts + commandOrganisation, replace window.alert (no toast infra exists yet), harness check; then cp2 (image studio), help page, docs:map, report
+Also done: window.alert replaced by the timeline's auto-hiding note (setPanelNote); typecheck OK.
+Next action: register the menu entries in shared/commands.ts + commandOrganisation, harness check; then cp2 (image studio), help page, docs:map, report
 Failing: none
 Files in progress (uncommitted): none of mine
 

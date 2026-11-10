@@ -3331,7 +3331,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       })
       if (editable && piece.title) items.push({ label: 'Clear this piece’s title', onSelect: () => renameMusicClip(piece.id, '') })
       if (editable) {
-        const report = (msg: string): void => { if (msg) window.alert(msg) }
+        const report = (msg: string): void => { if (msg) setPanelNote(msg) }
         const linked = pieceLinkStatus(piece.id)
         if (linked === 'none') items.push({ label: 'Edit audio in Music Studio', onSelect: () => report(sendToMusicStudio(piece.id)) })
         else {
