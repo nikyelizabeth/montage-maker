@@ -158,6 +158,10 @@ export const TIERS: Readonly<Record<string, TierSpec>> = {
   'timeline.split': 'primary',
   'timeline.delete': 'primary',
   'timeline.bladeTool': 'primary',
+  'timeline.handoffSend': 'advanced',
+  'timeline.handoffUse': 'advanced',
+  'timeline.handoffRevert': 'advanced',
+  'timeline.handoffUnlink': 'advanced',
   'timeline.selectLeft': 'advanced',
   'timeline.selectRight': 'advanced',
   'timeline.selectLeftRow': 'advanced',
@@ -304,6 +308,10 @@ export const SURFACES: Readonly<Record<string, readonly Surface[]>> = {
     { kind: 'toolbar', where: 'Edit tools strip (Advanced, preview header)', label: 'Blade', via: 'registry' },
     { kind: 'toolbar', where: 'Timeline edit toolbar', label: 'Blade', via: 'direct', shortcutText: 'C' }
   ],
+  'timeline.handoffSend': [{ kind: 'context-menu', where: 'Timeline soundtrack piece menu', label: 'Edit audio in Music Studio', via: 'direct' }],
+  'timeline.handoffUse': [{ kind: 'context-menu', where: 'Timeline soundtrack piece menu', label: 'Use edited audio from Music Studio', via: 'direct' }],
+  'timeline.handoffRevert': [{ kind: 'context-menu', where: 'Timeline soundtrack piece menu', label: 'Back to the original audio', via: 'direct' }],
+  'timeline.handoffUnlink': [{ kind: 'context-menu', where: 'Timeline soundtrack piece menu', label: 'Unlink from Music Studio', via: 'direct' }],
   'timeline.duplicate': [{ kind: 'toolbar', where: 'Timeline edit toolbar', label: 'Duplicate', via: 'direct', shortcutText: 'Ctrl+D' }],
   'timeline.delete': [
     { kind: 'toolbar', where: 'Edit tools strip (Advanced, preview header)', label: 'Remove', via: 'registry' },

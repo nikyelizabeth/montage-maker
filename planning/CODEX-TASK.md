@@ -5,7 +5,8 @@ Also done: send opens Music Studio (mm:open-studio event handled in App.tsx -> s
 Also done (cp1 UI): 🔗 badge on linked pieces in the timeline + "Open source in Music Studio" menu entry; typecheck OK.
 Also done: badge shows ⚠ instead of 🔗 when a link is stale/missing (linkStatus per draw); typecheck OK.
 Also done: window.alert replaced by the timeline's auto-hiding note (setPanelNote); typecheck OK.
-Next action: register the menu entries in shared/commands.ts + commandOrganisation, harness check; then cp2 (image studio), help page, docs:map, report
+Also done: 4 hand-off commands (timeline.handoffSend/Use/Revert/Unlink) registered in commands.ts + commandOrganisation + command map doc + ui-feature-inventory fixture; commands/uiReachability/handoff tests 25 pass, typecheck OK.
+Next action: cp2 (Edit in Image Studio round-trip, check an image studio exists first), help page, docs:map, one harness check, report planning/reports/UX-cross-app-handoff.md
 Failing: none
 Files in progress (uncommitted): none of mine
 

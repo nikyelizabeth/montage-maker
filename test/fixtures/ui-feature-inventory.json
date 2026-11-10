@@ -1,11 +1,11 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 197,
+    "commands": 201,
     "menuEntries": 162,
     "withShortcut": 91,
-    "localShortcuts": 81,
-    "commandSearchOnly": 36,
+    "localShortcuts": 85,
+    "commandSearchOnly": 40,
     "dynamicMenus": 2,
     "keyConflictsSameScope": 6
   },
@@ -6647,6 +6647,178 @@
           "label": "Blade all",
           "via": "direct",
           "shortcutText": "Ctrl+Shift+K"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "timeline.handoffSend",
+      "label": "Edit audio in Music Studio",
+      "category": "Timeline",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "TimelineView.soundtrackMenu",
+      "owner": "video",
+      "tiers": {
+        "video": "advanced",
+        "combined": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Timeline soundtrack piece menu",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Edit audio in Music Studio"
+      ],
+      "surfaces": [
+        {
+          "kind": "context-menu",
+          "where": "Timeline soundtrack piece menu",
+          "label": "Edit audio in Music Studio",
+          "via": "direct"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "timeline.handoffUse",
+      "label": "Use edited audio from Music Studio",
+      "category": "Timeline",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "TimelineView.soundtrackMenu",
+      "owner": "video",
+      "tiers": {
+        "video": "advanced",
+        "combined": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Timeline soundtrack piece menu",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Use edited audio from Music Studio"
+      ],
+      "surfaces": [
+        {
+          "kind": "context-menu",
+          "where": "Timeline soundtrack piece menu",
+          "label": "Use edited audio from Music Studio",
+          "via": "direct"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "timeline.handoffRevert",
+      "label": "Back to the original audio",
+      "category": "Timeline",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "TimelineView.soundtrackMenu",
+      "owner": "video",
+      "tiers": {
+        "video": "advanced",
+        "combined": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Timeline soundtrack piece menu",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Back to the original audio"
+      ],
+      "surfaces": [
+        {
+          "kind": "context-menu",
+          "where": "Timeline soundtrack piece menu",
+          "label": "Back to the original audio",
+          "via": "direct"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "timeline.handoffUnlink",
+      "label": "Unlink from Music Studio",
+      "category": "Timeline",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "TimelineView.soundtrackMenu",
+      "owner": "video",
+      "tiers": {
+        "video": "advanced",
+        "combined": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Timeline soundtrack piece menu",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Unlink from Music Studio"
+      ],
+      "surfaces": [
+        {
+          "kind": "context-menu",
+          "where": "Timeline soundtrack piece menu",
+          "label": "Unlink from Music Studio",
+          "via": "direct"
         }
       ],
       "permission": null
