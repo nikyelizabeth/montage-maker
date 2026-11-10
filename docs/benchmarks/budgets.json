@@ -34,6 +34,13 @@
         "audioSoak.tenMinuteDedicatedRun": { "status": "unmeasured", "reason": "existing run (610 s) is the 10-minute soak; re-run needed per release" }
       }
     },
+    "uxSpeed": {
+      "machine": "Intel Core i9-10900K, Windows; 1440x900; warm OS cache; isolated TEMP profile",
+      "metrics": {
+        "ux.homeProcessColdWarmCacheMs": { "status": "measured", "value": 886, "direction": "max", "unit": "ms", "source": "planning/app/shots/ux-speed-accepted-baseline.json 2026-11-10; max of 860/886/829; process spawn to Home enabled Create command plus two animation frames; profile tile automatically clicked if present" },
+        "ux.projectOpenMs": { "status": "measured", "value": 190, "direction": "max", "unit": "ms", "source": "planning/app/shots/ux-speed-accepted-baseline.json 2026-11-10; max of 185/184/190; Open menu action to distinct fixture media id in renderer, editor canvas, no dialog, plus two animation frames; one-photo video-only fixture" }
+      }
+    },
     "lowEnd": {
       "machine": "none yet",
       "metrics": {},
