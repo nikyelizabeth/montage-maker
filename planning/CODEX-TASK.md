@@ -1,6 +1,6 @@
 ﻿## STATE (updated 2026-11-10 by claude-opus)
-Last commit: 3eac1754 UIREVIEW-UX-music-commands-studio-scope: FAIL (1 medium: Import MIDI missing from Music Media menu); queued 3490e1a fix + 3490e1b re-review (Agent: claude)
-Done: none (Result: waiting)
+Last commit: 6574a451 UIREVIEW-UX-music-commands-studio-scope-2: waiting - depends on FIX-UX-music-commands-studio-scope-review (3490e1a) not yet done (claude-opus)
+Done: none (Result: waiting, 2nd time)
 Next action: Run FIX-UX-music-commands-studio-scope-review (queue/3490e1a) first, then re-run this review.
 Failing: none
 Files in progress (uncommitted): none
