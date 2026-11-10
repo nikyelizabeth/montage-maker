@@ -84,3 +84,10 @@ Deviations in the perf check (`planning/app/checks/arch-audit-perf-baseline.mjs`
 - Not fixable by an agent: moving it to planning/_to_delete/ was refused (dontAsk). Growing the allowlist or changing the checker to skip untracked files would weaken a gate, so I did neither.
 - Manager: delete `src/renderer/src/thumbRefreshBus.ts`. This is the fifth report that asks for it (B0, B0b, B0c, B1, now this one). Removing it turns lint:boundaries and the full npm test green with no code change.
 - Result: done (task scope). The autocheck stays red until the manager removes the file.
+
+## Autocheck re-verified (2026-11-10, session 3) — Agent: claude-opus
+- The manager removed the stray file (Glob `src/renderer/src/thumbRefreshBus*` finds nothing; `git status --short src` is empty).
+- `npm run lint:boundaries`: no FAIL lines; ends with `UI layers: 419 allowlisted-or-new hits in 86 file/rule entries; ratchet ok.` (WARNs only, all from earlier work).
+- `npm run typecheck`: `tsc --noEmit` exited with no errors.
+- No code change was needed. Task Status set to done.
+- Result: done
