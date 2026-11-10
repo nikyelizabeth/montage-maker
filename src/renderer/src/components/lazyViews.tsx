@@ -9,7 +9,7 @@ const Split = lazy(() => import('./SplitView').then((m) => ({ default: m.SplitVi
 
 function Loading({ label }: { label: string }): React.JSX.Element {
   return (
-    <div role="status" aria-label={label} data-testid="view-loading" style={{ padding: 16 }}>
+    <div role="status" aria-label={label} data-testid="view-loading" className="ui-view-loading">
       <Skeleton lines={4} />
     </div>
   )

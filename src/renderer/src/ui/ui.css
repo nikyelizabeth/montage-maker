@@ -490,6 +490,9 @@
   flex-direction: column;
   gap: var(--space-3);
 }
+.ui-view-loading {
+  padding: var(--space-6);
+}
 .ui-skeleton-line {
   height: var(--font-md);
   border-radius: var(--radius-sm);
@@ -504,11 +507,16 @@
 .hub-recent-loading {
   animation: ui-pulse 1.4s var(--ease-in-out) infinite;
 }
+/* Skeleton pulse stops under Reduce motion: the app pref (data-reduce-motion) wins over Windows either way. */
 @media (prefers-reduced-motion: reduce) {
-  .ui-skeleton-line,
-  .hub-recent-loading {
+  :root:not([data-reduce-motion='false']) .ui-skeleton-line,
+  :root:not([data-reduce-motion='false']) .hub-recent-loading {
     animation: none;
   }
+}
+:root[data-reduce-motion='true'] .ui-skeleton-line,
+:root[data-reduce-motion='true'] .hub-recent-loading {
+  animation: none;
 }
 .ui-counter {
   font-family: var(--font-family-counter);
