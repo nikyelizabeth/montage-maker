@@ -38,6 +38,7 @@ import { applyToRefs, duplicateSelected, effectFields, moveSelection, nudgeSelec
 import { parseClipLength } from '../../../shared/montage/ripple'
 import { getMusicSelection, placedMusic, removeSelectedMusic, selectMusic, splitMusicAt, trimMusicDrag, useMusicSelection } from '../store/music'
 import * as store from '../store/project'
+import { bounceBack, pieceLinkStatus, revertToOriginal, sendToMusicStudio, unlinkPiece } from '../store/handoff'
 import { toggleCollapsed, useCollapsed } from '../store/sceneCollapse'
 import { getTimelineView, patchTimelineView, useTimelineView } from '../store/timelineView'
 import { patchCombinedAxis, useCombinedAxis } from '../store/combinedAxis'
@@ -3329,6 +3330,17 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
         onSelect: () => ask('Title of the track', track.title ?? '', track.name, `Shown wherever the track is used. The file keeps its name (${track.name}).`, (t) => renameTracks(new Map([[track.id, t]])))
       })
       if (editable && piece.title) items.push({ label: 'Clear this piece’s title', onSelect: () => renameMusicClip(piece.id, '') })
+      if (editable) {
+        const report = (msg: string): void => { if (msg) window.alert(msg) }
+        const linked = pieceLinkStatus(piece.id)
+        if (linked === 'none') items.push({ label: 'Edit audio in Music Studio', onSelect: () => report(sendToMusicStudio(piece.id)) })
+        else {
+          const note = linked === 'missing' ? ' (linked track missing)' : linked === 'stale' ? ' (changed since last bounce)' : ''
+          items.push({ label: `Use edited audio from Music Studio${note}`, disabled: linked === 'missing', onSelect: () => void bounceBack(piece.id).then(report) })
+          if (piece.link?.bouncedSourceId) items.push({ label: 'Back to the original audio', onSelect: () => report(revertToOriginal(piece.id)) })
+          items.push({ label: 'Unlink from Music Studio', onSelect: () => unlinkPiece(piece.id) })
+        }
+      }
       setMenu({ ...at, items })
       return
     }
