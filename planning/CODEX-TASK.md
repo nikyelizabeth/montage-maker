@@ -1,35 +1,33 @@
-﻿# Task
+﻿## STATE (updated 2026-11-10T21:20Z by claude)
+Last commit: see git log (QA-1.6.9 partial report commit)
+Done: typecheck, npm test, build, test:native, audit:release, drill:restore, drill:crash, bench:budgets, qa:ui pr
+Next action: run 3497a-FIX-QA-1.6.9-qa-ui-baselines, then re-run QA as QA-1.6.9b (nightly matrix, in-app journeys, hardware untested)
+Failing: qa:ui pr matrix FAIL, 88 blocking (see planning/reports/QA-1.6.9.md)
+Files in progress (uncommitted): none
 
-Status: done
-Model: opus
-Id: UIREVIEW-UX-undo-in-studio-bars
-Release: 1.6.9
-Lane: A
-Size: small
-Depends: UX-undo-in-studio-bars
-Owns: planning/reports/UIREVIEW-UX-undo-in-studio-bars.md, planning/reports/fidelity (review images only), planning/queue (one fix task file only)
-Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline
+# Task
 
-# Goal
-UI reviewer (owner 2026-11-08 17:30 PT). You did NOT build this change; review it strictly and independently.
-Screen / behaviour: Undo/Redo placement (audit F9) â€” present next to the project name on Video Quick, Video Advanced, Music and Music Video bars; absent on Library, Browser, Jobs, Split and Convert page bars. Menu and Ctrl+Z/Y stay.
-Targets: audit intent in planning/reports/ux/UX-AUDIT-2026-11.md F9 (Flexible; no board pixel match required beyond honest placement).
-Evidence: planning/app/shots/ux-undo-in-studio-bars/* and planning/reports/UX-undo-in-studio-bars.md. If a needed shot is missing, take it with `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-undo-in-studio-bars.mjs`.
+Status: done (partial; follow-up 3497a)
+Model: sonnet
+Id: QA-1.6.9
 
-UX check (owner philosophy): wrong-tier controls on non-editing pages; missing Primary Undo where editing happens; registry honesty (`edit.undo` / `edit.redo`); small-window (1366) and every-theme readability of the undo cluster.
+## Goal
+Run typecheck, full npm test, build, build:native, test:native and all new native MIDI/instrument/render tests. Review section7 and full journeys0D1/2/5/6/7; actual audio+MIDI recording/editing/play/render and WAV/FLAC/MP3/stems; save/reopen into Music Studio with no video created; video-only audio-service lazy. Test tempo changes, busy renderer, disconnect/kill/lock/logout/quit recovery, encryption and plaintext disk scans, old1.6.6/atomic backed-up migration/newer-version refusal, profile/decoy/Private/detached privacy and layouts. Benchmark real workload with CPU/memory/xruns. Check MX-1 meter accuracy0.1dB and1280x800/4K keyboard; MX-3 gain parity; MX-4 all pan laws; MU-3 chords/scale and MU-7 tuner/count-in/routing. PQ-1 each-process local crash/redaction/zero network; PQ-2 backup rotation/restore/encryption/downgrade; PQ-3 new-string check/pseudo-locale; PQ-5 free CI platform builds/smoke; PQ-6 explicit optional screenshot/redacted local bundle/zero upload; PQ-7 licence-clean demo copy. Apply section7 criteria verbatim from docs/roadmap/ADDENDUM-DAW-v2-2026-11-04.txt in report. No critical/high may remain; Result done only if release scope works. Missing hardware labelled untested unless hiding critical/high. All partial remainders explicit; no fake completion.
 
-## Checkpoints
-1. Read EVERY evidence PNG yourself (studio bars with Undo, page bars without, theme shots). Also check standing owner rules (menu row; Music Video naming; honest UI).
-2. Write planning/reports/UIREVIEW-UX-undo-in-studio-bars.md: verdict PASS or FAIL, table element | intent | app | difference | severity. List MISSING with reason.
-3. If any high or medium difference: write ONE fix task `planning/queue/3490f1a-FIX-UX-undo-in-studio-bars-review.md` (Status: ready, Model: opus, Agents: claude-opus, Lane: A, Owns from parent builder where safe, Depends: UIREVIEW-UX-undo-in-studio-bars) and require a new review `3490f1b-UIREVIEW-...` after it. Then set Status: done.
-4. If PASS: set Status: done. The manager writes the SIGNOFF line.
-Never change product code in this task. Commit the report (git add -f).
-
-## Manager decisions (from builder)
-- Undo kept on Video Quick (editing studio surface); removed only from non-editing page bars.
-- Placement immediately after the project name; clicks via `runCommand('edit.undo'|'edit.redo')`.
+## Rules
+Work only on develop in montage-maker-dev. Never edit watcher/release-auto/start-watcher or PAUSE. Preserve saved data and unknown fields; no mock or inert feature marked complete. Video-only never starts audio. Protected source/derived/analysis data never persists plaintext or enters shared caches. Audio callback never waits on IPC/disk/locks or allocates. Use existing service, ops, docking, Library/Player/jobs and timebase.ts. UI says Private Browsing / Private window. Keep unavailable controls hidden/labelled until production playback/render is verified. Isolated TEMP data only. Use PQ-3 text layer when available; logical CSS. Document tested versus unverified platforms/hardware. Any task exceeding a safe 1-3h checkpoint is split into a numbered follow-up before review/QA, preserving its complete acceptance. Commit validated work on develop with '<release> <area>: <Id> ... (Codex)' (or watcher equivalent), write report, update feature matrix honestly. Never leave finished work uncommitted. Full npm test/build at final task checkpoint; typecheck and focused tests while working; native tests for native/protocol/audio changes.
 
 
-## Moved from lane B (2026-11-10T12:49:21)
-Reason: no lane B agent available until ?. Lane B may already have commits for this task on branch lane-b: check `git log develop..lane-b` first and continue from them (do not redo verified work). Commit on develop as usual.
+Release split (owner 2026-11-06 02:21: smaller releases so features come out sooner): 1.6.9 = patterns and arrangement regions (D14), standard MIDI import/export (D15), freeze/bounce (D16), song format + stem export (D17), CARRY-5 detached music panels, PQ-3 i18n foundation, PQ-5 three-platform CI, PQ-6 send feedback, PQ-7 demo project, D18 complete music journey 1 and hardening. What's new to try: arrange whole songs, MIDI files, stems, Send feedback. Gate/review ONLY the tasks of this release (3450-3460); earlier releases' features get regression tests only. Journey 1 is complete only in 1.6.9; earlier releases check the parts they contain. Release notes lead with "What's new to try".
 
+UI gate (owner 2026-11-07, UX-ui-qa-gate): run `npm run qa:ui` (full, not `--static`) and copy planning/reports/qa-ui-<version>.md into the QA report; a critical/high failure or untested high-severity check blocks the release. Baseline changes need `--update-baselines` in the same commit as the deliberate UI change.
+
+Release hygiene (owner 2026-11-06 02:38; planning/roadmap/ADDENDUM-RELEASE-HYGIENE-2026-11-06.txt): run `npm run audit:release` (PQ-8: block on unaddressed critical/high reachable in the shipped app) and `npm run bench:budgets` (PQ-9: block on regressions beyond tolerance unless justified with a queued follow-up). If either script does not exist yet in this release, record "not yet available" and do not block on it.
+
+Review hardening (owner 2026-11-06 04:00; planning/roadmap/ADDENDUM-REVIEW-HARDENING-2026-11-06.txt RH-1): run `npm run drill:restore` and `npm run drill:crash` (fixed seeds) as release blockers once they exist (3421/3423 create them); a data-loss or corruption finding is a critical blocker.
+
+All-themes gate (owner 2026-11-09 15:03 "make sure all themes work"): every theme â€” Mirage, Studio, Hardware, Light, Gray, Pink, High contrast (and System following the OS) â€” must render correctly: readable text/contrast, no invisible or clipped controls, meters/waveforms/selection visible, focus rings visible. UI tasks: screenshot review in EVERY theme (not only Mirage/Light) before SIGNOFF. Release QA: run `npm run qa:ui -- --matrix=nightly` (all themes x 3 sizes x 2 scales) serially; any theme failure is HIGH.
+
+Release gate (owner O-5, 2026-11-09): the Combined reference production (planning/app/checks combined-e2e journey, report QA-combined-project-end-to-end-journey.md) is a gate for releases that ship Music Video as a flagship feature; record its result and the scorecard (planning/replan/SCORECARD.md when available) in the review/QA report.
+
+Correction (owner revised direction 2026-11-09 22:57): private releases are NOT blocked by the Music Video reference-production gaps; record the 3462i result in the engineering-readiness scorecard. The gate applies to a future PUBLIC release only.
