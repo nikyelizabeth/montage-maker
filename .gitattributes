@@ -5,3 +5,13 @@ native/audio-service/test/*_golden.h text eol=lf
 # Factory preset bank JSON is sha256-matched by test/presetsLoad.test.ts against
 # assets/music/presets/manifest.partial.json (only hashed asset root in that manifest).
 assets/music/presets/** text eol=lf
+
+# Audio fixtures and shipped audio assets are binary: never line-ending converted,
+# so their sha256 (content manifests) is identical in every checkout (core.autocrlf on Windows).
+*.wav binary
+*.flac binary
+*.mp3 binary
+*.ogg binary
+*.aif binary
+*.aiff binary
+assets/**/*.wav binary
