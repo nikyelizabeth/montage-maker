@@ -1,5 +1,6 @@
-﻿## STATE (updated 2026-11-10 (re-check 8) by claude-opus)
-Last commit: fcc161f0 UIREVIEW-ux-audit-fix-batch (3490a-3490g): re-check 7, still waiting on lane-b merge; STATE, log (claude-opus)
+﻿## STATE (updated 2026-11-10 (re-check 9) by claude-opus)
+Last commit: 558582a1 UIREVIEW-ux-audit-fix-batch (3490a-3490g): re-check 8, waiting on 3490e1a fix + 3490a integration; STATE, log (claude-opus)
+Re-check 9 (develop HEAD 558582a1): nothing new. queue/3490e1a-FIX-UX-music-commands-studio-scope-review.md and queue/3490a-FIX-integration-header-superset-2.md are both still queued; no commits since re-check 8 except this task's own. Ninth idle session: MANAGER, move this task to queue-hold now.
 Re-check 8 (develop HEAD 2aa53400): progress but Depends still not met. 3490f1 (UIREVIEW-UX-undo-in-studio-bars) PASS fb31b6fe; header/undo hunks ported fb5a9e70. NOT met: 3490e1 (UIREVIEW-UX-music-commands-studio-scope) FAILED 3eac1754, its fix queue/3490e1a still queued and re-review 3490e1b waiting twice; queue/3490a-FIX-integration-header-superset-2 still queued (lane B merge not complete); 2dca772f / e3426f50 merge-base --is-ancestor develop exit 1. Eighth idle session: MANAGER, park this in queue-hold until 3490e1a+3490e1b and 3490a-FIX-integration land.
 Done: none (Depends not met)
 Next action: Re-run this review once 3490e1a fix + 3490e1b re-review are done and queue/3490a-FIX-integration-header-superset-2 has landed (lane B 3490a-g merged into develop).
