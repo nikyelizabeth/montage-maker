@@ -2204,7 +2204,7 @@ export default function App(): React.JSX.Element {
             </UiButton>
           )}
           {recovered.filePath && (
-            <button
+            <UiButton
               title="Throw away the recovered changes and reopen the project as last saved"
               onClick={async () => {
                 const file = recovered.filePath!
@@ -2214,11 +2214,11 @@ export default function App(): React.JSX.Element {
               }}
             >
               Discard and open saved file
-            </button>
+            </UiButton>
           )}
-          <button className="primary" onClick={() => setRecovered(null)}>
+          <UiButton kind="primary" onClick={() => setRecovered(null)}>
             Keep changes
-          </button>
+          </UiButton>
         </div>
       )}
       {readOnly && doc.filePath === readOnly.file && (
