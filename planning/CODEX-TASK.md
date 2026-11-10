@@ -1,32 +1,52 @@
-﻿## STATE (updated 2026-11-10T14:00 by claude-opus)
-Last commit: (this commit) UIREVIEW-ARCH-B2: FAIL, report + fix task 3503b
-Done: cp1 (all images read), cp2 (report), cp3 (fix task 3503b queued)
-Next action: none (task done; 3503b fixes the high/medium differences)
-Failing: none
-Files in progress (uncommitted): none (dirty planning/app/shots/* and planning/*.md from before entry left untouched)
+﻿## STATE (updated 2026-11-10T12:00 by claude-opus)
+Last commit: de7839f1 UIREVIEW-ARCH-B2: FAIL ... (cp1-3 commit pending)
+Done: cp1 (song-aware bar fit + unit test), cp2 (arch-b2-song-bar.mjs ALL PASS 12/12), cp3 (1024 preview toolbar one line, Music Video scoped)
+Next action: commit cp1-3, then report + queue 3503c review + log + Status done.
+Failing: none (npm test 3250: 3249 pass, 0 fail, 1 skipped)
+Files in progress (uncommitted): src/shared/headerLayout.ts, src/shared/studioRegistry.ts, Header.tsx, HeaderStudioBars.tsx, AdvancedView.tsx, styles.css, test/studioRegistry.test.ts, planning/app/checks/arch-b2-song-bar.mjs, docs/MAP.md
 
 # Task
 
-Status: done
+Status: ready
 Model: opus
 Agents: claude-opus
-Id: UIREVIEW-ARCH-B2-vertical-slice-music-video-bar-docking
-Release: 1.6.11 (moved 2026-11-10: 1.6.10 is now a smaller, faster checkpoint)
+Id: FIX-ARCH-B2-vertical-slice-music-video-bar-docking-review
+Release: 1.6.11
 Lane: A
-Size: small
-Depends: ARCH-B2-vertical-slice-music-video-bar-docking
-Owns: planning/reports/UIREVIEW-ARCH-B2-vertical-slice-music-video-bar-docking.md, planning/reports/fidelity (review images only), planning/queue (one fix task file only)
-Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline
+Size: medium
+Depends: UIREVIEW-ARCH-B2-vertical-slice-music-video-bar-docking
+Owns: Music Video studio bar + panel docking code paths, adapters in src/shared/studioFramework/, tests, planning/app/checks shot script
+Must-not-touch: Video and Music studios (G2), saved formats (adapters only), shortcuts, native/, test/ui/baselines (no baseline refresh in this task)
 
 # Goal
-UI reviewer (owner 2026-11-08 17:30 PT). You did NOT build this screen; review it strictly and independently. Screen: Music Video studio bar and panel docking after the B2 framework slice. This is a PARITY review: compare the new shots with the committed qa:ui baselines and the 1.6.9 signed-off shots (planning/reports/fidelity/SIGNOFF.md); any visible change is a finding.
-Targets: test/ui/baselines (Music Video rows) and planning/designs/concept/VideoEditorV3.png for intent.
-Evidence: planning/reports/fidelity/music-arrange.png, music-mix.png and the shots listed in planning/reports/ARCH-B2-vertical-slice-music-video-bar-docking.md. If a needed shot is missing, take it with the existing check script via `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check <script>` (mirage/light/hc; 1440x900 and 1366x768).
+Fix the high and medium differences from planning/reports/UIREVIEW-ARCH-B2-vertical-slice-music-video-bar-docking.md, then queue the follow-up review. Review-loop cap (CURRENT-RULES 2026-11-10 04:20): this is the ONLY fix round. Anything still open after it goes to queue-hold for visual polish v5.
 
-UX check (owner philosophy 2026-11-08, planning/roadmap/ADDENDUM-UX-DESIGN-PHILOSOPHY-2026-11-08.md): beyond matching the board, also judge and report in a second table: duplicate controls on the same screen; look-alike buttons with different behaviour; control in the wrong priority tier (primary action buried, rare action prominent); unclear labels/icons/tooltips; actions not in the command registry or missing shortcut/menu/Ctrl K access; next step not obvious; clutter vs wasted space; small-window (1366x768) usability; keyboard/focus. Builder deviations from the board are OK only if Flexible-tier and recorded with a reason; a deviation touching the Protected tier is high severity. High/medium usability findings go in the fix task like visual ones.
+## Platform fit
+- Reuses: Music Video StudioDescriptor (`src/shared/studioRegistry.ts`), `headerLayout.studioBarLayout` give-way table (`hideOrder`), `HeaderMontageStudioBar`
+- Registers: nothing new
+- Specialised: the Music Video centre transport slot (BAR|BEAT|TICK, rate buttons) is measured by the fit
+- Tests: a studioBarLayout unit case with the song-loaded transport widths; harness check with a song loaded at 1366/1440/1920
+- New shared pattern?: no
+
+## Differences to fix (board region to match)
+1. **HIGH: Export video clipped when a song is loaded.**
+   - Seen in `planning/reports/fidelity/combined-playhead.png` (1440x900, `fixture:demo --kind combined`). The bar shows transport Â« 1x Â», TIMECODE, BAR|BEAT|TICK and "Est. export: 4â€“17 s", then "Expo" cut off at the right edge, with no More and no AI.
+   - Target: SIGNOFF 2026-11-08 16:03/17:28 chrome. Everything sits inside the bar: estimate chip, pink "Export video", More (when items overflow), and the AI gradient button. Nothing may be clipped or pushed off-screen at any width (taskbar-safe and honest-UI rules).
+   - First, A/B with the pre-B2 build (`git stash`-free: build `00b686e3^` in a temp worktree or compare via a WIP commit) to record whether this predates B2. Then fix the fit either way. The fit must budget for the song-only centre items (BBT block, rate Â«/Â» buttons) and let them give way through `hideOrder` before Export, AI or More ever overflow.
+2. **MEDIUM: Preview toolbar wraps at 1024x768.**
+   - Seen in `planning/app/shots/arch-b2-musicvideo-1024x768.png`: "+ Add panel" wraps onto 3 lines, "Draw panel" onto 2, and a horizontal scrollbar shows under the preview.
+   - Target: a one-line toolbar (labels never wrap). Lower-priority buttons fold into the existing More/overflow pattern, or become icon + tooltip using shared IconButtons.
+   - If this toolbar is shared with the Video studio (G2: must not touch), fix it only through a Music Video-scoped prop/descriptor slot. If that is impossible without touching Video, record it as deferred in the report with the reason. Do not change Video.
+
 ## Checkpoints
-1. Read EVERY target board PNG and EVERY app shot yourself (Read the images; do not rely on the builder's report). Also check the standing owner rules in planning/CURRENT-RULES.md that apply (menu row File Edit View Media AI Tools Window Help; "Music Video" naming; AI button + estimate chip; honest UI: no control that does nothing; tokens/typography).
-2. Write planning/reports/UIREVIEW-ARCH-B2-vertical-slice-music-video-bar-docking.md: verdict PASS or FAIL, then a table: element | board | app | difference | severity (high = clearly visible / wrong layout or missing element; medium = noticeable styling; low = pixel-level). List MISSING items with their stated reason separately (they are not failures if the builder's reason is a real missing backing feature).
-3. If any high or medium difference: write ONE fix task `planning/queue/3503b-FIX-ARCH-B2-vertical-slice-music-video-bar-docking-review.md` (Status: ready, Model: opus, Agents: claude-opus, Lane: A, Owns copied from the parent task, Depends: UIREVIEW-ARCH-B2-vertical-slice-music-video-bar-docking) listing every difference with the board region to match, the done-when (re-shoot + Read both images + compare), and a line that a new review `3503c-UIREVIEW-...` must follow it (copy this file's structure). Then set Status: done.
-4. If PASS: set Status: done. The manager writes the SIGNOFF line.
-Never change product code in this task. Commit the report (git add -f).
+1. Bar fit with a song loaded: unit test (studioBarLayout with song-loaded centre widths at 1024/1280/1366/1440/1920, AI on/off) and the code fix. **Done when** the new test passes, the existing `test/studioRegistry.test.ts` parity cases still pass for no-song layouts, and `npm run typecheck` is clean.
+2. Harness: extend `planning/app/checks/arch-b2-slice.mjs`, or add a song-loaded variant using `fixture:demo --kind combined`, so it asserts Export video full text, AI or More visible, no clipped bar item, and no overflowX, at 1024/1366/1440/1920 in mirage/light/hc. **Done when** it prints ALL PASS with shots under planning/app/shots/.
+3. Preview toolbar at 1024 (or a recorded deferral). **Done when** a re-shot at 1024x768 shows no wrapped label.
+4. Re-shoot, Read both images (the board/signed-off shot and the new app shot) and compare. List every difference in the report table. Run full `npm test` before the last commit (CSS rule 2026-11-10 00:50). Commit, then write the report, the log line, and set Status done.
+5. Queue the review `planning/queue/3503c-UIREVIEW-FIX-ARCH-B2-vertical-slice-music-video-bar-docking-review.md`, copying the structure of the UIREVIEW task (CODEX-TASK.md of UIREVIEW-ARCH-B2-vertical-slice-music-video-bar-docking). It is the LAST review round per the loop cap.
+
+## Manager decisions (already made by the reviewer)
+- Origin unknown (B2 or older) does not change the severity: a clipped primary action is high on this screen.
+- No baseline refresh here. The stale combined-* baselines are B0c debt that awaits manager sign-off.
+- The give-way order may gain items for the song-only centre controls. Export video, More and AI never give way off-screen.
+- Low items (Quick/Advanced location by width, the estimate prefix dropped at 1366, AI folded into More at 1024, the Music qa:ui audio-ready timing flake) are not part of this fix.

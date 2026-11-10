@@ -259,7 +259,7 @@ export function HeaderMontageStudioBar(p: {
       {!centreTransport && <div className="header-spacer" />}
       {p.nameBlock}
       {centreTransport && p.barFit.transport !== 'none' && (
-        <div className="studio-bar-transport" data-testid="studio-transport-slot" data-transport={p.barFit.transport} data-timecode={p.barFit.timecode ? 'on' : 'off'} />
+        <div className="studio-bar-transport" data-testid="studio-transport-slot" data-transport={p.barFit.transport} data-timecode={p.barFit.timecode ? 'on' : 'off'} data-bars={p.barFit.bars === false ? 'off' : 'on'} />
       )}
       <div className="header-spacer" />
       <HeaderJobsChip active={p.active} jobs={p.jobs} onJobs={() => p.onView('jobs')} />

@@ -39,6 +39,12 @@ export const HEADER_WIDTHS = {
   transport: { full: 188, playStop: 72 } as Record<'full' | 'playStop', number>,
   /** Timecode (and optional bar|beat|tick) beside the combined transport. */
   transportTimecode: 118,
+  /**
+   * Music Video centre slot when the project has a song (FIX-ARCH-B2 #1, measured in the built app at zoom 1): the BAR|BEAT|TICK
+   * block, the TIMECODE block, the docked transport (speed select, or the « 1x » rate buttons once the slot is at least
+   * TransportBar's 560 px), and the slot's left margin. Used only when `StudioBarLayoutInput.song` is set.
+   */
+  songCentre: { margin: 12, transportFull: 259, transportPlayStop: 72, rate: 40, timecode: 129, bars: 148 },
   /** Studio-bar left cluster: mark + page pill + Video|Music|Music Video tabs. */
   studioBarMark: 30,
   studioBarPill: 168,
@@ -72,6 +78,11 @@ export interface StudioBarLayoutInput {
   assistant: boolean
   /** Measured project-name block width (0 = use nameMin). */
   nameWidth: number
+  /**
+   * The project has a song (music clips, so a tempo map): the Music Video centre slot also shows BAR|BEAT|TICK and, when
+   * the slot is wide enough, the « 1x » rate buttons. Unset/false: the bar is fitted exactly as before (no-song parity).
+   */
+  song?: boolean
 }
 
 export interface StudioBarLayout {
@@ -84,6 +95,8 @@ export interface StudioBarLayout {
   transport: StudioTransportFit
   /** Timecode / bar counters beside the combined transport. */
   timecode: boolean
+  /** BAR|BEAT|TICK beside the timecode; present only when the input has `song` (it gives way before the timecode). */
+  bars?: boolean
   /**
    * Music studio-bar Search (F16: always false — top-bar Ctrl K only).
    * Kept on the layout type so callers do not branch on a removed field.
@@ -114,13 +127,33 @@ export function studioBarLayout(inp: StudioBarLayoutInput): StudioBarLayout {
   let search = false
   let transport: StudioTransportFit = desc?.bar.centre.kind === 'transport' ? 'full' : 'none'
   let timecode = transport === 'full'
+  // FIX-ARCH-B2 #1: with a song the centre slot also holds BAR|BEAT|TICK and (both counters shown) the « 1x » rate buttons;
+  // they are budgeted with measured widths so Export, More and AI never overflow. Without a song nothing changes.
+  const song = !!inp.song && transport !== 'none'
+  let bars = song
+  const S = W.songCentre
+
+  const centre = (): number => {
+    if (song) {
+      if (transport === 'none') return 0
+      let slot = transport === 'full' ? S.transportFull : S.transportPlayStop
+      if (timecode) slot += gap + S.timecode
+      if (bars) slot += gap + S.bars
+      // Both counters push the slot past TransportBar's 560 px, so it draws « 1x » instead of the speed select.
+      if (transport === 'full' && timecode && bars) slot += S.rate
+      return S.margin + slot + gap
+    }
+    let n = 0
+    if (transport === 'full') n += W.transport.full + gap
+    else if (transport === 'playStop') n += W.transport.playStop + gap
+    if (timecode) n += W.transportTimecode + gap
+    return n
+  }
 
   const used = (): number => {
     let n = W.studioBarMark + gap + W.studioBarPill + gap + W.studioBarTabs + gap + name + gap
     if (inp.studio === 'music') n += W.musicPages + gap
-    if (transport === 'full') n += W.transport.full + gap
-    else if (transport === 'playStop') n += W.transport.playStop + gap
-    if (timecode) n += W.transportTimecode + gap
+    n += centre()
     if (estimate) n += W.right.estimate + gap
     // Export is always drawn for every studio bar that uses this layout.
     n += W.right.export + gap
@@ -138,9 +171,14 @@ export function studioBarLayout(inp: StudioBarLayoutInput): StudioBarLayout {
         overflow.push('mode')
       }
     },
+    bars() {
+      if (bars && used() > inner) bars = false
+    },
     timecode() {
       if (timecode && used() > inner) {
         timecode = false
+        // The bar counter is drawn inside the timecode group (CSS hides both): it never shows without the timecode.
+        bars = false
         overflow.push('timecode')
       }
     },
@@ -165,7 +203,9 @@ export function studioBarLayout(inp: StudioBarLayoutInput): StudioBarLayout {
   }
   for (const item of desc?.bar.hideOrder ?? BAR_HIDE_ITEMS) giveWay[item as BarHideItem]()
 
-  return { mode, assistant, estimate, exportBtn: true, transport, timecode, search, overflow }
+  const out: StudioBarLayout = { mode, assistant, estimate, exportBtn: true, transport, timecode, search, overflow }
+  if (song) out.bars = bars
+  return out
 }
 
 export interface ToolWidth {

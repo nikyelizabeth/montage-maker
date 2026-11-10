@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { JobSummary } from '../../../shared/jobs'
+import { readMusic } from '../../../shared/music/model'
 import { BrandLockup } from './BrandMark'
 import type { EditorMode, Project } from '../../../shared/types'
 import {
@@ -278,11 +279,19 @@ export function Header(p: Props): React.JSX.Element {
     </div>
   )
   const barStudio: StudioBarStudio = p.studio === 'music' ? 'music' : p.studio === 'combined' ? 'combined' : 'video'
+  // FIX-ARCH-B2 #1: the docked preview shows BAR|BEAT|TICK (and « 1x ») only when the music section has clips — the same
+  // condition as PreviewPlayer's tempo map — so the bar fit budgets those song-only centre items.
+  const song = useMemo(() => {
+    const r = readMusic(p.project?.music)
+    const s = r.status === 'ok' ? r.section : null
+    return !!s && s.tracks.reduce((n, t) => n + (t.clips?.length ?? 0), 0) + (s.midi?.clips.length ?? 0) > 0
+  }, [p.project?.music])
   const barFit = studioBarLayout({
     width,
     studio: musicBarOn ? 'music' : barStudio,
     assistant: !!p.assistantShown,
-    nameWidth
+    nameWidth,
+    song
   })
   const barMore: MenuItem[] = [
     ...(!barFit.mode && barStudio !== 'music'

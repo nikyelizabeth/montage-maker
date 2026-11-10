@@ -78,6 +78,56 @@ test('parity: studioBarLayout equals the pre-B2 algorithm for every studio, widt
   assert.ok(n > 60000)
 })
 
+/**
+ * FIX-ARCH-B2 #1: what the Music Video bar really draws with a song loaded, in CSS px (measured by
+ * planning/app/checks/arch-b2-song-bar.mjs in the built app: Demo Combined, 1440x900 / 1920x1080). The fit must keep
+ * this inside the window so Export video, More and AI are never clipped.
+ */
+function drawnSongBar(l: StudioBarLayout, width: number, assistantShown: boolean): number {
+  const gap = 8
+  const items: number[] = [22, 173, 224, 165] // mark, page pill, studio tabs, "Demo Combined" + Saved
+  if (l.transport !== 'none') {
+    let slot = l.transport === 'full' ? 259 : 70
+    if (l.timecode) slot += gap + 129
+    if (l.timecode && l.bars) slot += gap + 148
+    if (l.transport === 'full' && slot >= 560) slot += 39 // « 1x » replaces the speed select
+    items.push(12 + slot)
+  }
+  if (l.estimate) items.push(width < 1440 ? 69 : 128)
+  items.push(103) // Export video
+  if (l.mode) items.push(152)
+  if (l.overflow.includes('mode')) items.push(68) // More ▾ (Quick/Advanced)
+  if (l.assistant && assistantShown) items.push(37)
+  return 24 + items.reduce((a, b) => a + b, 0) + gap * (items.length - 1)
+}
+
+test('song loaded: Export video, More and AI stay inside the Music Video bar at 1024-1920 (AI on/off)', () => {
+  for (const width of [1024, 1100, 1280, 1366, 1440, 1600, 1920]) {
+    for (const assistant of [false, true]) {
+      const l = studioBarLayout({ width, studio: 'combined', assistant, nameWidth: 165, song: true })
+      assert.equal(l.exportBtn, true)
+      assert.equal(typeof l.bars, 'boolean', 'bars is reported with a song')
+      if (l.bars) assert.equal(l.timecode, true, 'BAR|BEAT|TICK never without the timecode')
+      assert.ok(drawnSongBar(l, width, assistant) <= width, `${width} ai=${assistant}: drawn ${drawnSongBar(l, width, assistant)} > ${width} ${JSON.stringify(l)}`)
+      if (width >= 1024) assert.equal(l.estimate, true)
+    }
+  }
+  // 1440x900 (the UIREVIEW case): the song-only counters give way, transport and AI stay.
+  const r1440 = studioBarLayout({ width: 1440, studio: 'combined', assistant: true, nameWidth: 165, song: true })
+  assert.equal(r1440.transport, 'full')
+  assert.equal(r1440.assistant, true)
+  assert.equal(r1440.bars, false)
+  // 1920: everything, including both counters.
+  const r1920 = studioBarLayout({ width: 1920, studio: 'combined', assistant: true, nameWidth: 165, song: true })
+  assert.deepEqual([r1920.mode, r1920.transport, r1920.timecode, r1920.bars, r1920.assistant], [true, 'full', true, true, true])
+  // BAR|BEAT|TICK leaves before the timecode.
+  const mid = studioBarLayout({ width: 1600, studio: 'combined', assistant: true, nameWidth: 165, song: true })
+  assert.deepEqual([mid.timecode, mid.bars], [true, false])
+  // Without a song the layout is the pre-B2 one (no `bars` key; the parity test above covers every width).
+  assert.equal('bars' in studioBarLayout({ width: 1440, studio: 'combined', assistant: true, nameWidth: 165 }), false)
+  assert.equal('bars' in studioBarLayout({ width: 1440, studio: 'video', assistant: true, nameWidth: 165, song: true }), false)
+})
+
 test('Music Video descriptor: registered, valid, same label/accent/template as before; Video and Music not registered yet', () => {
   assert.deepEqual(validateStudios(), [])
   assert.deepEqual(allStudios().map((s) => s.id), ['combined'])

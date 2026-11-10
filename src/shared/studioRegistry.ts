@@ -19,7 +19,7 @@ import type { PanelId } from './workspace'
 export type { StudioDescriptor, StudioBarSlots }
 
 /** Studio-bar items that can give way as the bar narrows (`headerLayout.studioBarLayout`). */
-export const BAR_HIDE_ITEMS = ['mode', 'timecode', 'transport', 'search', 'assistant', 'estimate'] as const
+export const BAR_HIDE_ITEMS = ['mode', 'bars', 'timecode', 'transport', 'search', 'assistant', 'estimate'] as const
 export type BarHideItem = (typeof BAR_HIDE_ITEMS)[number]
 
 /** Studio-specific checks on top of the envelope. */
@@ -121,7 +121,9 @@ const MUSIC_VIDEO: StudioDescriptor = {
     centre: { kind: 'transport' },
     status: ['jobs', 'estimate'],
     actions: ['file.export'],
-    hideOrder: ['mode', 'timecode', 'transport', 'search', 'assistant', 'estimate']
+    // 'bars' (BAR|BEAT|TICK, song only; FIX-ARCH-B2) gives way right after Quick|Advanced, before the timecode. Export,
+    // More and AI never give way off-screen.
+    hideOrder: ['mode', 'bars', 'timecode', 'transport', 'search', 'assistant', 'estimate']
   },
   transport: 'linked',
   accepts: ['image', 'gif', 'video', 'audio', 'midi'],

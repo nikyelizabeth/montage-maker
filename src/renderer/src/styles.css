@@ -528,6 +528,8 @@ h3:first-child {
 .studio-bar-transport[data-transport="playStop"] .transport-bar select,
 .studio-bar-transport[data-transport="playStop"] .transport-bar .rate-readout { display: none; }
 .studio-bar-transport[data-timecode="off"] .timecode { display: none; }
+/* FIX-ARCH-B2: with a song, BAR|BEAT|TICK gives way before the timecode (studioBarLayout `bars`). */
+.studio-bar-transport[data-bars="off"] .bar-counter { display: none; }
 .studio-bar .studio-export-btn { flex-shrink: 0; white-space: nowrap; }
 .header-row1,
 .header-row2,
@@ -4384,6 +4386,45 @@ input.narrow {
 .advanced .preview > .preview-tools {
   gap: 4px;
   flex-wrap: nowrap;
+}
+/* FIX-ARCH-B2 #2 (Music Video only; Video is G2-frozen): tool labels never wrap at 1024 px; the row stays one line. */
+.advanced[data-studio='combined'] .preview > .preview-tools > button,
+.advanced[data-studio='combined'] .preview > .preview-tools .preview-corner > button {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.advanced[data-studio='combined'] .preview > .preview-tools {
+  min-width: 0;
+}
+.advanced[data-studio='combined'] .preview {
+  container: mv-preview / inline-size;
+}
+/* Narrow Music Video preview: "+ Add panel" and "Draw panel" become icon buttons (the text stays the accessible name,
+   the tooltip says what they do), like the T+ / zoom / capture icons beside them. */
+@container mv-preview (max-width: 620px) {
+  .preview-tools .add-panel > button,
+  .preview-tools > button[aria-pressed]:not(.icon-btn) {
+    font-size: 0;
+    min-width: 28px;
+    padding-inline: var(--space-3);
+  }
+  .preview-tools .add-panel > button::before {
+    content: '⊞';
+    font-size: var(--font-sm);
+  }
+  .preview-tools > button[aria-pressed]:not(.icon-btn)::before {
+    content: '⬚';
+    font-size: var(--font-sm);
+  }
+  /* Tighter icon buttons and gaps so the whole row (zoom, capture, focus, full screen) stays on one line at 1024 px. */
+  .preview-tools .icon-btn {
+    padding-inline: var(--space-2);
+  }
+  .preview > .preview-tools,
+  .preview-tools .preview-corner,
+  .preview-tools .zoom-ctl {
+    gap: var(--space-1);
+  }
 }
 .preview-corner {
   display: inline-flex;

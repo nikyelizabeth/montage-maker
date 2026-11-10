@@ -207,7 +207,8 @@ export function AdvancedView({ detached, ctx, layout, onLayout, inspector, onIns
   )
 
   return (
-    <div className="advanced" ref={root} style={style}>
+    // FIX-ARCH-B2 #2: Music Video-scoped hook for its preview toolbar (Video renders no attribute: G2, unchanged).
+    <div className="advanced" ref={root} style={style} data-studio={combined ? 'combined' : undefined}>
       <div className="region left">
         {away.left ? (
           detachedRail('left')
