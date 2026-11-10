@@ -1304,7 +1304,8 @@ export default function App(): React.JSX.Element {
         store.load(store.emptyProject(settingsRef.current!.render), null)
         setSelectedPanel(0)
         await window.api.setSession(sessionOf(store.getState())).catch(() => {})
-        setAtHome(true)
+        // Straight to the unlock screen (its tiles are the one picker), not the home page first.
+        setAtHome(false)
         setNotice('The project was closed because the app was locked.')
       } finally {
         await window.api.security.ackClose()

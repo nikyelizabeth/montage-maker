@@ -66,13 +66,14 @@ export function avatarHue(name: string): number {
  * - 'home': the home page with the user tile;
  * - 'name': ask the name first (an upgraded install without a lock), then the home page;
  * - 'app': straight in (open automatically, or a new install whose setup asks the name).
- * With an app lock the home page always comes first: its tile leads to the unlock screen, and an
- * upgraded install is asked its name after unlocking.
+ * - 'unlock': with an app lock the unlock screen comes first. It already shows the profile tiles
+ *   (and Guest), so a separate home page would be a second, identical picker; an upgraded install is
+ *   asked its name after unlocking.
  */
-export type StartRoute = 'home' | 'name' | 'app'
+export type StartRoute = 'home' | 'name' | 'app' | 'unlock'
 
 export function startRoute(o: { hasLock: boolean; hasName: boolean; autoOpen: boolean; setupWillAsk: boolean }): StartRoute {
-  if (o.hasLock) return 'home'
+  if (o.hasLock) return 'unlock'
   if (!o.hasName) return o.setupWillAsk ? 'app' : 'name'
   return o.autoOpen ? 'app' : 'home'
 }

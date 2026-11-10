@@ -1,23 +1,31 @@
 ﻿## STATE (updated 2026-11-10 by Claude)
-Last commit: see git log (1.6.10 platform: PQ5-linux-package-publish)
-Done: Linux config, CMake flags, deb notice-only updater, packaged-service check, release-platforms.yml, WSL fallback, docs/LINUX-BETA.md
-Next action: none here; Linux build verification is queued as 3553a-PQ5-linux-first-ci-run
+Last commit: see git log (FIX-double-login-screen-dev-build)
+Done: cp1-4 (root cause = home page then unlock screen both list tiles; fixed with startRoute 'unlock')
+Next action: none; task done
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
-
 Status: done
 Model: sonnet
-Id: PQ5-linux-package-publish
+Id: FIX-double-login-screen-dev-build
+Release: next private build (owner bug report 2026-11-10 14:47, dev build 1.6.9-dev.3)
+Requested: 2026-11-10 14:50
+Lane: A
+Overlap-ok: yes
+Size: small
+Depends: none
+Owns: src/renderer/src/components/AppStartupGate.tsx, LoginTiles.tsx, src/renderer/src/store/appGate.ts, src/renderer/src/store/profileGate.ts, src/main (startup / splash / window-show ordering only), tests, planning/reports
+Must-not-touch: encryption/keys, profile storage format, unlock logic semantics
 
-## Goal
-Ship Linux from 1.6.10 (planning/roadmap/ADDENDUM-PLATFORM-QUALITY-2026-11-05.txt, PQ-5). Depends on 3552 and the 1.6.7 CI work (if that CI does not exist yet, create .github/workflows first).
-1. electron-builder Linux targets: AppImage + deb (x64; arm64 if the runner allows), desktop entry, icons, MIME types for project files; productName/ids unchanged.
-2. Build mm-audio-service on Linux (JUCE ALSA + JACK; document PipeWire via its ALSA/JACK layers); package it like Windows and make the packaged-service check platform-aware in a NEW CI check (do not edit release-auto.ps1).
-3. Auto-update for AppImage via electron-updater (latest-linux.yml); deb shows an "update available" notice with link.
-4. Workflow .github/workflows/release-platforms.yml: on GitHub release "published", build Linux (and macOS from 3592) on free runners, run unit + native tests + xvfb launch smoke, upload artifacts and update yml to THE SAME release. Fail = no upload for that platform, logged.
-5. Fallback script planning/../scripts/build-linux-wsl.ps1 (repo scripts/, not planning/) building the AppImage via WSL when CI is unavailable.
-6. Release notes/download page text: "Linux (beta)" label; known limitations listed honestly.
-Tests: packaging config tests, updater channel tests, CI dry run on a tag in a fork-safe way (workflow_dispatch with upload disabled).
-Commit rule: when done, commit on develop ("1.6.10 platform: <Id> ...", Codex adds "(Codex)") after the relevant tests pass. Never leave finished work uncommitted. Never edit planning/watch-tasks.ps1 or planning/release-auto.ps1. Never buy anything; anything that costs money is logged "needs owner".
+# Goal (owner's words)
+"When starting the dev build there were two login screens: it said Nicole / Guest, I clicked Nicole, then the same thing again on a new screen."
+
+## Checkpoints
+1. Reproduce on develop (packaged-like start: splash enabled, dev channel, Labs defaults) with the background test-window harness; capture the sequence of windows/screens and the gate state transitions (appGate/profileGate). Candidates: splash window hand-off showing the editor before the gate settles; editor window created twice; profile picker rendered by both AppStartupGate and the login page; dev "separate development profile" Labs path re-opening the picker after a profile copy; single-instance lock not held so a second instance opened.
+2. Fix the root cause so the profile picker appears exactly once per start (and once after Lock). Never weaken: locked profiles still require unlock; guest still works.
+3. Regression test: start â†’ pick profile â†’ assert the picker is not shown again and only one editor window exists (unit test on the gate + harness check).
+4. typecheck + full npm test; report with root cause.
+
+## Owner 2026-11-10 14:52 (hard rule)
+The fix must never cause hidden profiles to be shown on any login/profile picker. Add an assertion to the regression test: with a hidden profile present, the single picker shown lists only visible profiles.
