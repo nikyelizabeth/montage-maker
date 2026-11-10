@@ -889,6 +889,109 @@ static void tracksSoak (int seconds, int nTracks, int bs, bool rtSetup = true)
 #endif
 }
 
+// QB-seek-loop-soak-gap: loop-boundary sample accuracy plus a paced loop/seek soak.
+// Accuracy (unpaced, `seconds` of audio time): clicks on the first and last sample of the loop region and one in the middle must
+// reappear at exactly the expected output sample every pass, at the given block size.
+// Paced: half the time plain loop playback, half the time loop plus a locate every 20 ms from a control thread; misses are
+// counted per phase against the device period (same pacing and stall attribution as the other soaks).
+static void seekLoopSoak (int seconds, int bs, bool rtSetup = true)
+{
+    const double sr = 48000.0;
+    const int64_t L0 = 2000, L1 = 2000 + 48000 * 5 - 123; // odd length: boundaries never align with any block size
+    {
+        Engine e; e.setSampleRate (sr);
+        Controller c (e);
+        GraphSpec g;
+        g.tracks.push_back (track ("k", 1.0f, 0.0f, { click (L0, 0.9f), click (L0 + 777, 0.5f), click (L1 - 1, 0.7f) }));
+        CHECK (c.setGraph (g).empty(), "seekloop setGraph");
+        CHECK (c.setLoop (L0, L1, true).empty(), "seekloop setLoop");
+        CHECK (c.locate (L0).empty() && c.play().empty(), "seekloop locate to loop start, play");
+        const int64_t total = (int64_t) (seconds * sr), len = L1 - L0;
+        std::vector<float> l ((size_t) bs), r ((size_t) bs);
+        long long bad = 0, clicks = 0;
+        for (int64_t f = 0; f < total; f += bs)
+        {
+            const int n = (int) std::min<int64_t> (bs, total - f);
+            { RtGuard guard; e.render (l.data(), r.data(), n); }
+            for (int i = 0; i < n; ++i)
+            {
+                const int64_t rel = (f + i) % len;
+                const bool expect = rel == 0 || rel == 777 || rel == len - 1;
+                const bool got = std::abs (l[(size_t) i]) + std::abs (r[(size_t) i]) > 1e-6f;
+                if (expect) ++clicks;
+                if (expect != got) { if (++bad <= 6) std::printf ("SEEKLOOPBAD output sample %lld (loop offset %lld): expected %s, got %s (l %g)\n", (long long) (f + i), (long long) rel, expect ? "click" : "silence", got ? "signal" : "silence", (double) l[(size_t) i]); }
+            }
+        }
+        std::printf ("SEEKLOOPACC %d frames: %d s audio, %lld loop clicks expected, wrong samples %lld\n", bs, seconds, clicks, bad);
+        CHECK (bad == 0, "loop boundary sample-accurate");
+    }
+    PacerRt pacer (rtSetup);
+#ifdef _WIN32
+    HANDLE hrTimer = CreateWaitableTimerExW (nullptr, nullptr, 0x00000002, TIMER_ALL_ACCESS);
+#else
+    void* hrTimer = nullptr;
+#endif
+    Engine e (true); e.setSampleRate (sr); e.setDriven (true);
+    Controller c (e);
+    std::string err = c.setGraph (manyTracksGraph (e, 16, sr));
+    if (! err.empty()) { std::printf ("SEEKLOOP setGraph refused: %s\n", err.c_str()); return; }
+    c.setLoop (0, 48000 * 5, true); c.play();
+    pacer.lock (e);
+    std::atomic<int> phase { 0 };
+    std::atomic<bool> stopC { false };
+    std::atomic<long> seeks { 0 }, refused { 0 };
+    std::thread ctl ([&] {
+        int i = 0;
+        while (! stopC)
+        {
+            std::this_thread::sleep_for (std::chrono::milliseconds (20));
+            if (phase.load() != 1) continue;
+            const std::string el = c.locate ((int64_t) (((long long) i * 48271) % (48000 * 5)));
+            if (! el.empty()) { if (++refused == 1) std::printf ("SEEKLOOPREFUSED first: locate: %s\n", el.c_str()); } else ++seeks;
+            ++i;
+        }
+    });
+    std::vector<float> l ((size_t) bs), r ((size_t) bs);
+    const double period = (double) bs / sr;
+    const long long total = (long long) (seconds * sr / bs);
+    long long misses[2] = { 0, 0 };
+    const auto spin = spinMargin (period);
+    const auto start = std::chrono::steady_clock::now();
+    for (long long k = 0; k < total; ++k)
+    {
+        const int ph = k * 2 >= total ? 1 : 0;
+        if (ph != phase.load()) phase.store (ph);
+        const auto due = start + std::chrono::duration_cast<std::chrono::steady_clock::duration> (std::chrono::duration<double> (period * (double) k));
+        while (std::chrono::steady_clock::now() < due)
+        {
+            const auto left = due - std::chrono::steady_clock::now();
+            if (left <= spin) continue;
+#ifdef _WIN32
+            if (hrTimer != nullptr)
+            {
+                LARGE_INTEGER dueTime; dueTime.QuadPart = -(std::chrono::duration_cast<std::chrono::nanoseconds> (left - spin).count() / 100);
+                SetWaitableTimer (hrTimer, &dueTime, 0, nullptr, nullptr, FALSE);
+                WaitForSingleObject (hrTimer, INFINITE);
+                continue;
+            }
+#endif
+            std::this_thread::sleep_for (std::chrono::milliseconds (1));
+        }
+        e.render (l.data(), r.data(), bs);
+        const auto nextDue = start + std::chrono::duration_cast<std::chrono::steady_clock::duration> (std::chrono::duration<double> (period * (double) (k + 1)));
+        if (std::chrono::steady_clock::now() > nextDue) ++misses[ph];
+        if (k % (long long) (60.0 * sr / bs) == 0) std::printf ("SEEKLOOPPROGRESS %d frames: %lld s, misses %lld/%lld\n", bs, (long long) (k * bs / sr), misses[0], misses[1]);
+    }
+    stopC = true; ctl.join();
+    const auto s = e.stats();
+    std::printf ("SEEKLOOPRESULT %d frames: %d s (loop 5 s, then loop + locate every 20 ms): misses loop %lld, seek %lld; seeks %ld, refused %ld; callback overruns %llu; cpu avg %.2f%%, cpu peak %.2f%%; late commands %llu\n",
+                 bs, seconds, misses[0], misses[1], seeks.load(), refused.load(), (unsigned long long) s.overruns, s.cpuAvg * 100.0, s.cpuPeak * 100.0, (unsigned long long) s.lateCommands);
+    printStalls ("SEEKLOOPSTALL", e);
+#ifdef _WIN32
+    if (hrTimer != nullptr) CloseHandle (hrTimer);
+#endif
+}
+
 // ARCH-1: the position report from the audio thread. One writer publishing (n, 1000n, n odd) as fast as it can while a reader
 // reads: every successful read must be a consistent triple, and the writer must never be slowed by the reader (no lock, no wait).
 static void testClockSnap()
@@ -1715,6 +1818,7 @@ int main (int argc, char** argv)
         --argc;
     }
     if (argc >= 5 && std::string (argv[1]) == "tracksbuf") { tracksSoak (std::atoi (argv[2]), std::atoi (argv[3]), std::atoi (argv[4]), rtSetup); return 0; }
+    if (argc >= 4 && std::string (argv[1]) == "seekloop") { seekLoopSoak (std::atoi (argv[2]), std::atoi (argv[3]), rtSetup); return 0; }
     if (argc >= 4 && std::string (argv[1]) == "soakbuf") { soak (std::atoi (argv[2]), false, std::atoi (argv[3]), rtSetup); return 0; }
     if (argc >= 3 && std::string (argv[1]) == "soak") { soak (std::atoi (argv[2]), argc >= 4 && std::string (argv[3]) == "legacy", 0, rtSetup); return 0; }
 #ifdef _WIN32

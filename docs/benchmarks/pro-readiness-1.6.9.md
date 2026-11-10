@@ -168,6 +168,20 @@ No variant is clearly better (bar: <= 1/3 of the default's misses); pinning make
 
 **Untested: device offers only** WASAPI exclusive 144..704 / shared 480 (Odyssey G95SC, NVIDIA HDMI; device list of 2026-11-09). Moved to 1.6.10 with ASIO real-device testing (task 3513), follow-up planning/queue/3513a-NATIVE-rt-64frame-asio-device-and-dpc-trace.md.
 
+## Seek / loop soak (QB-seek-loop-soak-gap, 2026-11-09)
+
+New mode `npm run soak:rt:seekloop -- <s> <frames>` (rt_test.cpp `seekLoopSoak`; test code only, no engine change). Quiet PC (planning/QUIET + LANE-B-IDLE present before the first run, nothing else running), 48 kHz, 16 tracks sine, MMCSS Pro Audio (high), 1 ms timer, spin margin as default.
+
+- **Loop boundary accuracy** (unpaced, `<s>` seconds of audio, loop of 239 877 samples so no block size aligns with the boundary): clicks on the first, the 778th and the last sample of the loop region must appear at exactly the expected output sample every pass.
+- **Paced soak**: first half plain 5 s loop, second half loop plus a `locate` to a pseudo-random position every 20 ms from a control thread.
+
+| Buffer | Duration | Boundary check (clicks expected / wrong samples) | Misses: loop half / seek half | Seeks (refused) | Callback overruns | CPU avg / peak | Late commands |
+|---|---|---|---|---|---|---|---|
+| 128 | 600 s | 362 / **0** | **0 / 0** | 14 449 (0) | 0 | 1.99 % / 21.40 % | 0 |
+| 64 | 600 s | 362 / **0** | **0 / 0** | 14 539 (0) | 0 | 2.02 % / 42.97 % | 0 |
+
+Stall recorder: the three worst stalls at 128 were phase *schedule* (late start 1.1-1.6 ms, engine busy <= 53 us, budget 2667 us); at 64 phase *schedule* (late start 1.08-1.19 ms of a 1333 us budget, busy <= 54 us). None crossed the deadline. Seeking does not add engine cost: busy stayed under 55 us in the worst stalls. Limit: one 10-minute run per size on one PC; the 64-frame hour-scale gaps seen earlier (DPC/ISR, outside the process) can still occur and were not reproduced here. Not tested: seek/loop on a real device, with inserts or plugin-heavy sessions.
+
 ## Not done in this task (untested)
 
 - Real-device 64-frame soak (WASAPI exclusive / ASIO at 64 frames): untested; this machine's only output (NVIDIA HDMI, Odyssey G95SC) offers 144 frames minimum in exclusive mode and 480 in shared mode. Real-device 144 frames: 0/0 in 10 min (above).
