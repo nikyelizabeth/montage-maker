@@ -1,36 +1,36 @@
-﻿## STATE (updated 2026-11-10T16:00Z by claude-opus)
-Last commit: 22bc30b9 1.6.9 review: REVIEW-1.6.9 cp1a (cp1b commit follows with this STATE)
-Done: cp0 gates; cp1a MIDI hardening (22bc30b9); cp1b shell path validation (high), snapshot restore sealing (medium), dropped-requirement trace, report, follow-up 3496b
-Next action: none - task done; FIX-REVIEW-1.6.9-followups queued as planning/queue/3496b
-Failing: none (npm test 3264 tests, 3263 pass, 0 fail, 1 skipped; build OK)
-Files in progress (uncommitted): none
-
-# Task
+﻿# Task
 
 Status: done
-Output: 22bc30b9 + cp1b commit (see git log)
 Model: opus
-Agents: claude-opus
-Id: REVIEW-1.6.9
+Id: UIREVIEW-UX-library-first-run-state
+Release: 1.6.9
+Lane: A
+Size: small
+Depends: UX-library-first-run-state
+Owns: planning/reports/UIREVIEW-UX-library-first-run-state.md, planning/reports/fidelity (review images only), planning/queue (one fix task file only)
+Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline
 
-## Goal
-Review every 1.6.9 commit and task against its copied authoritative acceptance, security first. Review all haiku task outputs. Use senior-engineer and qa-engineer per repository review instructions for architectural/security review, without parallel work on shared files. Audit native RT isolation, MIDI queue overflow/recovery, plugin boundary readiness, protected capture/derived/diagnostics/backups, old/new formats, changed-file i18n, honest UI availability and all C-stage carryovers. Fix small issues; queue larger fixes before QA. Verify no silent dropped requirements.
+# Goal
+UI reviewer (owner 2026-11-08 17:30 PT). You did NOT build this change; review it strictly and independently.
+Screen / behaviour: Library first-run empty state (audit F13) â€” fresh profile shows Create your Library only (no â€œLibrary folder not found / reconnect the driveâ€); remembered-but-missing folder still shows reconnect. Create / Choose folder actions stay.
+Targets: audit intent in planning/reports/ux/UX-AUDIT-2026-11.md F13 (Flexible; honest UI, not pixel board match).
+Evidence: planning/app/shots/ux-library-first-run-state/* and planning/reports/UX-library-first-run-state.md. If a needed shot is missing, take it with `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-library-first-run-state.mjs`.
 
-## Rules
-Work only on develop in montage-maker-dev. Never edit watcher/release-auto/start-watcher or PAUSE. Preserve saved data and unknown fields; no mock or inert feature marked complete. Video-only never starts audio. Protected source/derived/analysis data never persists plaintext or enters shared caches. Audio callback never waits on IPC/disk/locks or allocates. Use existing service, ops, docking, Library/Player/jobs and timebase.ts. UI says Private Browsing / Private window. Keep unavailable controls hidden/labelled until production playback/render is verified. Isolated TEMP data only. Use PQ-3 text layer when available; logical CSS. Document tested versus unverified platforms/hardware. Any task exceeding a safe 1-3h checkpoint is split into a numbered follow-up before review/QA, preserving its complete acceptance. Commit validated work on develop with '<release> <area>: <Id> ... (Codex)' (or watcher equivalent), write report, update feature matrix honestly. Never leave finished work uncommitted. Full npm test/build at final task checkpoint; typecheck and focused tests while working; native tests for native/protocol/audio changes.
+UX check (owner philosophy): error copy only when a remembered Library is gone; first-run must not look broken; every-theme readability of the empty state.
+
+## Checkpoints
+1. Read EVERY evidence PNG yourself (fresh create-only per theme; missing reconnect). Also check standing owner rules (menu row; honest UI).
+2. Write planning/reports/UIREVIEW-UX-library-first-run-state.md: verdict PASS or FAIL, table element | intent | app | difference | severity. List MISSING with reason.
+3. If any high or medium difference: write ONE fix task `planning/queue/3490g1a-FIX-UX-library-first-run-state-review.md` (Status: ready, Model: opus, Agents: claude-opus, Lane: A, Owns from parent builder where safe, Depends: UIREVIEW-UX-library-first-run-state) and require a new review `3490g1b-UIREVIEW-...` after it. Then set Status: done.
+4. If PASS: set Status: done. The manager writes the SIGNOFF line.
+Never change product code in this task. Commit the report (git add -f).
+
+## Manager decisions (from builder)
+- `rootMissing` only when settings.libraryDir remembers a path that is gone; first-run default path is create-only.
+- `closed-library-placeholder` treated as create, not reconnect.
+- Shared `libraryNonePhase` selects NoLibrary copy; qa:ui missing-library fixture still exercises reconnect (no baseline refresh).
 
 
-Release split (owner 2026-11-06 02:21: smaller releases so features come out sooner): 1.6.9 = patterns and arrangement regions (D14), standard MIDI import/export (D15), freeze/bounce (D16), song format + stem export (D17), CARRY-5 detached music panels, PQ-3 i18n foundation, PQ-5 three-platform CI, PQ-6 send feedback, PQ-7 demo project, D18 complete music journey 1 and hardening. What's new to try: arrange whole songs, MIDI files, stems, Send feedback. Gate/review ONLY the tasks of this release (3450-3460); earlier releases' features get regression tests only. Journey 1 is complete only in 1.6.9; earlier releases check the parts they contain. Release notes lead with "What's new to try".
+## Moved from lane B (2026-11-10T12:49:21)
+Reason: no lane B agent available until ?. Lane B may already have commits for this task on branch lane-b: check `git log develop..lane-b` first and continue from them (do not redo verified work). Commit on develop as usual.
 
-## Manager gate (owner decision 2026-11-09 13:15, FFmpeg option A)
-Release only if 3495f2 is done: shipped ffmpeg/ffprobe are our own build, notices updated, and the corresponding-source archive (path + SHA-256 in planning/reports/LEGAL-ffmpeg-source-asset.md) exists to attach to the release. If not done, park the release (planning/parked/A-ffmpeg-gpl.md) and tell the manager.
-
-RT gate (manager 2026-11-09): confirm 3462f results in docs/benchmarks/pro-readiness-1.6.9.md â€” 128 frames 0 callback overruns/hour and <=2 misses/hour on an idle PC. If not met, it is a HIGH finding: do not pass review; queue the remaining fix.
-
-Lane B (2026-11-09 15:08): 3465g and 3495f3 moved to queue-b (Cursor). Before reviewing, confirm both are merged into develop (merge-b APPROVED) â€” if not, wait/park, do not skip them.
-
-Lane B (2026-11-09 15:25): 3495f1 and 3495f2 also moved to queue-b (Cursor). Confirm merged before review.
-
-Release gate (owner O-5, 2026-11-09): the Combined reference production (planning/app/checks combined-e2e journey, report QA-combined-project-end-to-end-journey.md) is a gate for releases that ship Music Video as a flagship feature; record its result and the scorecard (planning/replan/SCORECARD.md when available) in the review/QA report.
-
-Correction (owner revised direction 2026-11-09 22:57): private releases are NOT blocked by the Music Video reference-production gaps; record the 3462i result in the engineering-readiness scorecard. The gate applies to a future PUBLIC release only.
