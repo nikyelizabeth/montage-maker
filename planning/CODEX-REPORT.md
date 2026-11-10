@@ -1,4 +1,10 @@
-# CODEX-REPORT: FIX-music-video-device-disconnect-notice
+# CODEX-REPORT: UIREVIEW-FIX-music-video-device-disconnect-notice
+
+Agent: claude-opus
+Result: done (verdict FAIL). Full text: planning/reports/UIREVIEW-FIX-music-video-device-disconnect-notice.md
+Journey status: unchanged (Music Video step 10 PASS). The notice in the status strip has the correct wording, does not cover the timeline or preview, shifts nothing, fits at 1366x768 and is readable in Mirage, Light and HC. Medium evidence gaps: no shots in Studio, Hardware, Gray or Pink (all-themes gate) and no after-replug shot. Fix task 3462ic11a is queued, with review 3462ic11b after it. No product code changed.
+
+# Previous report: FIX-music-video-device-disconnect-notice
 
 Agent: claude-opus
 Result: done. Full text: planning/reports/FIX-music-video-device-disconnect-notice.md
