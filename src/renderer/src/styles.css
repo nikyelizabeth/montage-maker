@@ -964,7 +964,7 @@ h3:first-child {
 .arr-lane { position: relative; flex: none; }
 .arr-track-db { flex: none; color: var(--muted); font-size: var(--font-xs); font-variant-numeric: tabular-nums; }
 .music-lane[data-compact='true'] .arr-track-db { display: none; }
-.arr-clip { border-color: var(--clip-tint, var(--accent-2)); background: color-mix(in srgb, var(--clip-tint, var(--accent-2)) 45%, var(--panel, var(--bg))); }
+.arr-clip { border-color: var(--clip-tint, var(--accent-2)); background: color-mix(in srgb, var(--clip-tint, var(--accent-2)) 62%, var(--panel, var(--bg))); }
 .arr-clip-title { position: absolute; left: 6px; right: 6px; top: 1px; z-index: 1; font-size: var(--font-xs); line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; }
 .arr-sections { position: relative; height: 100%; }
 .arr-section { position: absolute; top: 1px; bottom: 1px; box-sizing: border-box; padding: 0 6px; border-radius: 3px; overflow: hidden; white-space: nowrap; font-size: var(--font-xs); line-height: 16px; background: color-mix(in srgb, var(--sec) 35%, var(--panel, var(--bg))); border-left: 2px solid var(--sec); }

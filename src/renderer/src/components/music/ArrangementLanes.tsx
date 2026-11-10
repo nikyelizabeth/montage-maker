@@ -144,7 +144,7 @@ export function ClipWave({
     // so the ink is a darker shade of the tint instead (FIX-UX-DAW-CARRY-5b-review M3: the waveform was invisible in Light).
     const tint = getComputedStyle(c).getPropertyValue('--clip-tint').trim()
     const light = theme === 'light'
-    ctx.fillStyle = tint ? `color-mix(in srgb, ${tint} ${light ? '70%, black' : '45%, white'})` : light ? '#2b5f80' : '#9ad' // design-check-allow: waveform ink drawn on canvas
+    ctx.fillStyle = tint ? `color-mix(in srgb, ${tint} ${light ? '70%, black' : '38%, black'})` : light ? '#2b5f80' : '#9ad' // design-check-allow: waveform ink drawn on canvas
     const cols = waveformColumns(peaks.data, peaks.blockFrames, clip.sourceStart, clip.length, width)
     const mid = h / 2
     cols.forEach((col, x) => {
