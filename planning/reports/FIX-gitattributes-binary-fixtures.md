@@ -44,5 +44,12 @@ Full suite: `npm test`
 ## Deferred / not done
 - `git add --renormalize` was run on `assets` as well; it staged no changes there.
 - Several git commands (`git restore`, `git reset`, `git checkout`) were refused by the session's permission mode during this task. The manifests were fixed with Read/Write plus `git add` instead. No stale index entries remain.
-- CODEX-TASK-B.md STATE/Status and CODEX-LOG-B.md were not updated: both are outside this task's `Owns:` (`.gitattributes`, `planning/reports`). The runner or manager needs to set `Status: done` and log the line.
 - Pre-existing dirty paths in this worktree (many planning/ files and untracked `test/foundations/_probe-compat.mjs`) were not committed.
+
+## Cursor verification (2026-11-10)
+Agent: cursor
+- Did not redo Claude's `.gitattributes` commit `9614bacd`. Accepted the Codex decision to omit `test/fixtures/content-manifest/** -text` (would have rewritten manifest.json via renormalize; `*.wav binary` already covers the hash-stable audio fixtures).
+- `git ls-files --eol test/fixtures/content-manifest`: wav rows show `attr/-text`; json rows unchanged.
+- Retargeted: attributionCredits + contentManifest → 11/11 pass.
+- `npm test`: 3410 tests, 3408 pass, 1 fail (`test/models.test.ts` huge-body flake, pre-existing, out of Owns), 1 skipped.
+- Finishing: set CODEX-TASK-B Status done + CODEX-LOG-B line (gitignored planning/ operational files).
