@@ -1,22 +1,12 @@
-# CODEX-REPORT: DAW-E2
+# CODEX-REPORT: UIREVIEW-DAW-E2
 
 Agent: claude-opus
 Result: done
-Full report: planning/reports/DAW-E2.md
+Full report: planning/reports/UIREVIEW-DAW-E2.md
+Verdict: FAIL (0 high, 5 medium, 5 low)
 Follow-ups:
-- planning/queue/35201-UIREVIEW-DAW-E2.md: UI review in all themes.
-- planning/queue/3520b-DAW-E2b-sandboxed-scanner.md: RH-2 sandboxed scanner launch.
+- planning/queue/35201a-FIX-DAW-E2-plugins-dialog-review.md: the one fix round (review-loop cap; no further UIREVIEW).
 
-Journey status: one new music stage is possible behind `musicStudio`: listing your VST3 plugins and seeing which ones are quarantined. Hosting plugins is still DAW-E3. No passing stage regressed: the full suite passed (exit 0, no failures), and video-only startup is unchanged.
+Journey status: unchanged (review only, no product code). The plugin-listing stage works in all 7 themes at 1366x768 and 1440x900; usability gaps (long lists, wording, help screenshot) are in the fix task.
 
-- **Shipped:**
-  - Out-of-process `mm-plugin-scanner.exe`: one child per file, 30 s timeout, output cap, allow-list environment, no key material.
-  - Crash, hang, invalid output or no plugins puts the file in quarantine with the reason; the user can clear it.
-  - Per-profile cache: encrypted on encrypted profiles, a corrupt cache is rebuilt, nothing is read while locked.
-  - Plugin Browser dialog: Tools › Plugins…, searchable, filterable, with folders.
-  - Help page and the VST3 SDK notice.
-- **Tests:**
-  - pluginScan 6/6, pluginScanRunner 8/8, pluginScanNative 3/3 (crash, hang and non-plugin are quarantined; real MUtility and TONEX are listed).
-  - Command, menu and notice suites pass. Typecheck, build and build:native OK.
-  - In-app check `npm run harness:plugins` 9/9. Screenshot: docs/help/music/images/plugins-quarantine.png.
-- **Not done:** scanning inside the RH-2 sandbox. That moved to 3520b, which needs a design for a staging copy of each plugin plus a senior-engineer review.
+Evidence: review-only checks planning/app/checks/uireview-daw-e2-themes.mjs (21/23; both fails are harness-side) and uireview-daw-e2-many.mjs (5/5), shots planning/app/shots/uireview-daw-e2-*.png.

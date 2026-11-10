@@ -1,53 +1,38 @@
-﻿## STATE (updated 2026-11-10 by claude-opus)
-Last commit: (this commit) 1.6.10 plugins: DAW-E2 cp4 IPC + Plugin Browser + help + notices (prev daeb6ca8 cp3, abdb043f cp1-2)
-Done: ALL. cp4 (src/main/pluginScanIpc.ts musicStudio-gated editor-only IPC, lock cancels scan; preload api.plugins; store/plugins.ts; PluginBrowser.tsx dialog via Tools > Plugins... (music.pluginBrowser); help docs/help/music/plugins.md + image; VST3 SDK notice; harness:plugins 9/9; full npm test exit 0, typecheck, build OK), cp3 (native/audio-service/src/PluginScanner.cpp JUCE headless VST3, stdout answer channel, plugin stdio -> NUL; crash/hang stub DLLs test/scan_stub.cpp; CMake + build-native + extraResources + SBOM + test:native; test/native/pluginScanNative.test.ts 3/3 incl. real MUtility/TONEX), cp1 (src/shared/plugins/scan.ts: strict scanner-output parsing, cache doc, quarantine, browser rows; test/pluginScan.test.ts 5/5), cp2 (src/main/pluginScanner.ts: one child per file, 30 s timeout, 256 KiB output cap, allow-list env/no key material, crash/timeout/invalid -> quarantine, pool of 2, folder validation, bundle listing without following links, plugincache .json/.enc load/save with corrupt->rebuild and locked->nothing read; 'plugincache' added to AppFile; test/pluginScanRunner.test.ts 8/8 with test/fixtures/fake-plugin-scanner.mjs)
-Next action: none in this task. Follow-ups queued: planning/queue/35201-UIREVIEW-DAW-E2.md, planning/queue/3520b-DAW-E2b-sandboxed-scanner.md. Report planning/reports/DAW-E2.md.
-Failing: none
-Files in progress (uncommitted): none
+﻿## STATE (updated 2026-11-10T14:05 by claude-opus)
+Last commit: (this commit) 1.6.10 review: UIREVIEW-DAW-E2 Plugins dialog FAIL (5 medium), fix task 35201a queued (claude-opus)
+Done: cp1 (all shots Read), cp2 (report, verdict FAIL), cp3 (35201a fix task queued)
+Next action: none — task done; 35201a-FIX-DAW-E2-plugins-dialog-review runs next.
+Failing: none (review harness: 2 harness-side FAILs in the themes check — synthetic Tab, Ctrl K typed into open dialog; re-checked Ctrl K in the many check 5/5)
+Files in progress (uncommitted): none of mine (pre-existing dirty planning/ paths left untouched)
 
 # Task
 
 Status: done
-Output: abdb043f, daeb6ca8, final cp4 commit (see git log "DAW-E2 cp4")
 Model: opus
 Agents: claude-opus
-Id: DAW-E2
+Id: UIREVIEW-DAW-E2
+Release: 1.6.10
+Lane: A
+Size: small
+Depends: DAW-E2
+Owns: planning/reports/UIREVIEW-DAW-E2.md, planning/reports/fidelity (review images only), planning/app/shots (review shots only), planning/queue (one fix task file only)
+Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline
 
-## Goal
-Out-of-process VST3 scanning with a persistent cache, and quarantine/blacklisting of crashing or invalid plugins, following `docs/spec/2026-11-05-plugin-host-design.md` (DAW-E1). Scanning never runs at startup, never runs for video-only sessions, and never runs on the audio thread.
+# Goal
+UI reviewer (owner 2026-11-08 17:30 PT). You did NOT build this screen; review it strictly and independently. Screen: the new **Plugins** dialog (Music Studio / Music Video, Tools â€º Pluginsâ€¦), component `src/renderer/src/components/music/PluginBrowser.tsx` in the shared `UiDialog` (size L).
+Targets: there is NO concept board for a Plugin Browser in planning/designs/concept/ (checked by the builder 2026-11-10). Review against docs/spec/ux-guidelines.md, the design system (docs/design-system/) and the neighbouring Audio device setup dialog (same layout classes `mu-audio*`), and the owner rules in planning/CURRENT-RULES.md.
+Evidence: planning/app/shots/daw-e2-plugins-1280x800.png (Mirage theme) and docs/help/music/images/plugins-quarantine.png. Builder's check: `npm run harness:plugins` (needs `npm run build` and `npm run build:native`; isolated data; MM_TEST_PLUGIN_FOLDERS points the scan at a temp stub folder). Shoot the other themes (Studio, Hardware, Light, Gray, Pink, High contrast) at 1366x768 and 1440x900 by copying that check with a theme setting (all-themes gate, owner 2026-11-09 15:03).
 
-## Scope
-- A short-lived scanner child process (native, built with the audio service CMake, shipped through extraResources, signed with the app). It takes a plugin path list from main, returns validated results (name, vendor, version, format, I/O bus layouts, instrument or effect flag, unique id), and exits.
-- Scan trigger: only from the Plugin Browser "Scan" action or a background worker started from a music workspace. Never at app start, never at video-only startup.
-- Timeout per plugin; a scan that crashes, hangs or returns invalid output quarantines that plugin path with a reason. A user can clear quarantine explicitly.
-- Persistent cache in per-profile private storage. Protected profiles: cache encrypted with the profile's existing encryption, no plaintext on disk. Corrupt cache is rejected and rebuilt, never crashes the app.
-- Plugin Browser list: searchable, shows quarantined and invalid entries with reasons.
-- Main validates scanner output (length caps, types) before storing it.
+UX check (owner philosophy 2026-11-08): duplicate controls; look-alike buttons with different behaviour; priority tier (Scan is primary; Add folder/Remove/Clear secondary); unclear labels ("Clear" on a quarantined row, "Ready" badge); help text in the layout (only the short empty-state line "No plugins listed yet. Press Scan." is shown); command registry/Ctrl K access (`music.pluginBrowser`, Tools menu, advanced tier); small-window usability (long folder paths, long reasons wrapping); keyboard/focus (SegmentedControl, table buttons); every state (scanning: Stop + progress, error notice, rebuilt-cache notice, empty, no match).
 
-## Acceptance criteria (from the addendum, copied)
-- "Plugin scan on background workers/processes, persistent cache, blacklisting/quarantine of crashing or invalid plugins, plugin management and searchable presets, missing-plugin recovery, version/device portability, plugin editors in detachable/native windows, and CPU/memory/latency reporting." (this task: scan, cache, quarantine, management; presets and missing-plugin recovery are DAW-E4)
-- "Isolate unsafe scanning and, where feasible, plugin runtime crashes without sacrificing unacceptable audio latency."
-- Section 7: "Host representative supported VST3 instruments and effects, restore their state, survive plugin scan failure, handle missing plugins without corrupting a project."
+## Checkpoints
+1. Read every app shot yourself (Read the images). Done when: the report lists each shot read.
+2. Write planning/reports/UIREVIEW-DAW-E2.md: verdict PASS or FAIL, a difference/usability table (element | expected | app | difference | severity high/medium/low). Done when: the file exists with a verdict.
+3. If any high or medium finding: write ONE fix task `planning/queue/35201a-FIX-DAW-E2-plugins-dialog-review.md` (Status: queued, Model: opus, Agents: claude-opus, Lane: A, Owns: src/renderer/src/components/music/PluginBrowser.tsx, src/renderer/src/store/plugins.ts, src/renderer/src/styles.css (plugin dialog rules only), docs/help/music/plugins.md, docs/help/music/images/plugins-quarantine.png, planning/app/checks/daw-e2-plugins.mjs; Depends: UIREVIEW-DAW-E2) listing every finding with its done-when (re-shoot + Read the image). Review-loop cap (manager 2026-11-10 04:20): at most this one fix round; further polish goes to queue-hold. Then set Status: done.
+4. If PASS: set Status: done. The manager writes the SIGNOFF line.
+Never change product code in this task. Commit the report (git add -f) with subject "1.6.10 review: UIREVIEW-DAW-E2 ... (<Agent>)".
 
-## Tests
-- Test-only fixture: a stub "plugin" that crashes on scan, one that hangs past the timeout, one that returns malformed output. Each becomes quarantined with its reason; the app and the scanner pool survive.
-- Cache round trip; corrupt cache file rejected and rebuilt, no crash.
-- Protected profile: cache is encrypted, no plaintext file written (inspect the temp and profile folders in the test).
-- Scanner is started with no key material in its environment or arguments (test asserts this).
-- Run: `node --import ./test/ts-hooks.mjs --test test/<file>.test.ts` for the files touched, `npm run typecheck`. Full `npm test` and build once before the last commit of the task only if it is the last task of the stage (it is not; QA task runs them).
-
-## In-app checks
-One check, on the isolated test instance: open Plugin Browser, run scan on the test plugin folder, confirm a quarantined stub shows its reason and the app stays responsive. Screenshot. Skip if the UI is behind `musicStudio` and the flag cannot be enabled in the test instance; say so in the report.
-
-## Security notes
-Path sanitation by main; no user-supplied command line; the scanner runs with user rights; quarantine and cache contain no protected titles when the profile is locked.
-
-## Depends on
-DAW-E1 (3510), DAW-B1 (3220) service build.
-
-## Rules
-- Read CLAUDE.md first; docs win on conflicts. Never touch the stable 1.2.0 checkout or real user data; use `MONTAGE_USER_DATA` / `MM_DATA` under `%TEMP%`.
-- Track B: add a short "Readiness check" to the report.
-- Commit rule: when the task is done, commit your work on develop with a message in the style of git log ("1.6.10 plugins: DAW-E2 ..."), after the relevant tests pass. Never leave finished work uncommitted.
-
-Review hardening (owner 2026-11-06): hosting and scanning run inside the RH-2 boundary from 3519 (scanner too: scanning untrusted binaries is itself sandboxed).
+## Manager decisions (made by the builder, DAW-E2)
+- Dialog, not a docked panel: same pattern as Audio device setup; the `pluginBrowser` workspace window kind stays disabled until hosting (DAW-E3) gives it a reason to stay open.
+- Advanced tier, Tools menu: plugin management is rare compared with arranging; it is also in Ctrl K.
+- Quarantined files are rows in the same list (badge + reason + detail), filterable with "Quarantined", never hidden.
