@@ -1,5 +1,6 @@
 ﻿## STATE (updated 2026-11-10 by Claude)
-Last commit: (see git log) UX-never-lose-work-b cp3: Version history dialog
+Last commit: (see git log) UX-never-lose-work-b: fix lint:boundaries (SnapshotsDialog IPC moved to store/snapshotsService.ts; typecheck + lint:boundaries pass)
+Prior: cp3 Version history dialog
 Done: cp3 (SnapshotsDialog.tsx, command file.versionHistory in File menu, docs/help/video/version-history.md + screenshot, harness check ux-version-history.mjs 4/4, commands/uiReachability/snapshotWiring tests 29 pass, typecheck clean; dialog needs a saved clean project, restore reopens via openRecent); cp1 (snapshotOnSave in storage.ts from writeProjectTo); cp2 (project:snapshots:list|create|restore handlers in main/index.ts, window.api.snapshots, storage.ts listProjectSnapshots/createManualSnapshot/restoreProjectSnapshot, shared/snapshotTypes.ts; test/snapshotWiring.test.ts 4 pass; typecheck clean). Restore of foreign ids refused. Renderer must reopen the file after restore.
 Next action: cp4 crash recovery on Home (diagnostics:previousRun -> "We recovered <project>" Open/Compare/Discard; opens as copy; test committed bytes unchanged).
 Failing: none
@@ -34,3 +35,8 @@ Finish UX-never-lose-work (3464). Done so far (commit in planning/reports/UX-nev
 - Snapshots live beside the rolling backups (`backups/snapshots/<hash>/`), not beside the project file (keeps folders clean, shared with wipe/lock handling).
 - Rolling backups (PQ-2) stay; snapshots add named/manual versions and in-place copy-forward restore. Rolling "restore as copy" stays.
 - Restore always snapshots first; automatic pruning never removes manual or before-restore snapshots.
+
+
+## Runner automatic check FAILED (2026-11-10T04:31:40)
+After commit(s) cd836e3..084de4b: typecheck exit 0, lint:boundaries exit 1. Log: planning/logs/autocheck-A-20261110-043134.log. FIX THIS FIRST (read the log), commit the fix, then continue the task. If the task is done, set Status: ready again until this passes.
+

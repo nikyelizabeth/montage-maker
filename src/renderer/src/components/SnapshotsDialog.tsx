@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Button, Dialog } from '../ui'
+import { isFailure, snapshotsService } from '../store/snapshotsService'
 import type { SnapshotInfo, SnapshotKind } from '../../../shared/snapshotTypes'
 
 interface Props {
@@ -32,8 +33,8 @@ export function SnapshotsDialog({ file, onClose, onRestored }: Props): React.JSX
   const [label, setLabel] = useState('')
 
   const load = useCallback(async (): Promise<void> => {
-    const r = await window.api.snapshots.list(file).catch((err: Error) => ({ error: err.message }))
-    if ('error' in r) setError(r.error)
+    const r = await snapshotsService.list(file)
+    if (isFailure(r)) setError(r.error)
     else setItems([...r].sort((a, b) => b.time - a.time))
   }, [file])
 
@@ -44,9 +45,9 @@ export function SnapshotsDialog({ file, onClose, onRestored }: Props): React.JSX
   const create = async (): Promise<void> => {
     setBusy(true)
     setError(null)
-    const r = await window.api.snapshots.create(file, label.trim()).catch((err: Error) => ({ error: err.message }))
+    const r = await snapshotsService.create(file, label.trim())
     setBusy(false)
-    if ('error' in r) setError(r.error)
+    if (isFailure(r)) setError(r.error)
     else {
       setLabel('')
       await load()
@@ -56,10 +57,10 @@ export function SnapshotsDialog({ file, onClose, onRestored }: Props): React.JSX
   const restore = async (id: string): Promise<void> => {
     setBusy(true)
     setError(null)
-    const r = await window.api.snapshots.restore(file, id).catch((err: Error) => ({ error: err.message }))
+    const r = await snapshotsService.restore(file, id)
     setBusy(false)
     setConfirm(null)
-    if ('error' in r) setError(r.error)
+    if (isFailure(r)) setError(r.error)
     else onRestored(file)
   }
 
