@@ -1,9 +1,9 @@
-﻿## STATE (updated 2026-11-10T14:15:00Z by cursor)
-Last commit: (pending this finish) UX-visual-polish-v5-surfaces-shots
+﻿## STATE (updated 2026-11-10T14:20:00Z by cursor)
+Last commit: 53042819 UX-visual-polish-v5-surfaces-shots: all-theme Home/Player/Private shots, stripe --ok fix (cursor)
 Done: cp1 harness 21/21 all themes; cp2 stripe --ok fix + re-shot; cp3 deferred video glow + browser waveform
 Next action: none — task done
 Failing: npm test 1 pre-existing fail test/models.test.ts (huge body without content-length); unrelated
-Files in progress (uncommitted): none after this commit
+Files in progress (uncommitted): none
 
 # Task
 
@@ -17,7 +17,7 @@ Depends: UX-visual-polish-v5-surfaces
 Owns: src/renderer (Home, Player, Browser views; shared tokens), planning/app/checks, planning/reports
 Must-not-touch: native/, export pipeline, project data format
 Agent: cursor
-Output: see git log `(cursor)` for this task; report planning/reports/UX-visual-polish-v5-surfaces-shots.md
+Output: 53042819; report planning/reports/UX-visual-polish-v5-surfaces-shots.md
 
 ## Goal
 Finish cp4 of UX-visual-polish-v5-surfaces (see planning/reports/UX-visual-polish-v5-surfaces.md "Not done").
