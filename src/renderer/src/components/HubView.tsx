@@ -38,6 +38,8 @@ interface Props {
   userName?: string | null
   /** The real job list (only the status is read): drives the "jobs running" strip. */
   jobs?: readonly { status: string; title?: string; percent?: number | null }[]
+  /** Cover pictures are still being read: cards without a cover show a skeleton instead of the blank tile. */
+  coversLoading?: boolean
 }
 
 type RecentSort = 'recent' | 'name' | 'type'
@@ -94,8 +96,14 @@ function CustomizePanel({ layout, onChange, onDone }: { layout: HomeLayout; onCh
   )
 }
 
+/** Cover of a recent project: the picture, a skeleton while covers are still being read, else the plain tile. */
+export function RecentThumb({ cover, loading }: { cover?: string; loading: boolean }): React.JSX.Element {
+  if (cover) return <img className="hub-recent-thumb" src={cover} alt="" />
+  return <span className={`hub-recent-thumb hub-recent-blank${loading ? ' hub-recent-loading' : ''}`} aria-hidden />
+}
+
 /** Home / Project Hub: new and recent projects and the tools that need no project. Light: no media, no thumbnails but saved covers. */
-export function HubView({ onCommand, recent, recentMeta, covers, onOpenRecent, onRevealRecent, onRemoveRecent, continueName, continueCover = null, onContinue, userName, jobs = [] }: Props): React.JSX.Element {
+export function HubView({ onCommand, recent, recentMeta, covers, onOpenRecent, onRevealRecent, onRemoveRecent, continueName, continueCover = null, onContinue, userName, jobs = [], coversLoading = false }: Props): React.JSX.Element {
   const now = useNow()
   const running = jobs.filter((j) => j.status === 'running').length
   const waiting = jobs.filter((j) => j.status === 'queued' || j.status === 'paused').length
@@ -216,7 +224,7 @@ export function HubView({ onCommand, recent, recentMeta, covers, onOpenRecent, o
               <li key={f} className="hub-recent-item">
                 <button className="hub-recent-card" data-hub="recent" title={f} onClick={() => onOpenRecent(f)}>
                   <span className="hub-recent-frame">
-                    {covers[f] ? <img className="hub-recent-thumb" src={covers[f]} alt="" /> : <span className="hub-recent-thumb hub-recent-blank" aria-hidden />}
+                    <RecentThumb cover={covers[f]} loading={coversLoading} />
                     {/* Kind chip: the studio the project was last saved/opened in (Music pink, Combined purple, Video blue); old entries are Video. */}
                     <span className="hub-kind-badge" style={{ '--hub-kind': KIND_COLOR[recentKind(recentMeta, f)] } as React.CSSProperties}>
                       {/\.montage\.json$/i.test(f) ? RECENT_KIND_LABEL[recentKind(recentMeta, f)] : baseName(f).split('.').pop()?.toUpperCase() ?? ''}

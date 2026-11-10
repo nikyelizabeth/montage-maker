@@ -474,8 +474,10 @@ export default function App(): React.JSX.Element {
   /** Project covers for the Open recent list. A protected project's cover (an in-memory data URL) is kept only while that project is open and unlocked. */
   const [recentCovers, setRecentCovers] = useState<Record<string, string>>({})
   const recentKey = settings?.ui.recent.join('|') ?? ''
+  const [coversLoading, setCoversLoading] = useState(true)
   useEffect(() => {
     let live = true
+    setCoversLoading(true)
     const files = recentKey ? recentKey.split('|') : []
     void Promise.all(files.map((f) => window.api.projectCover(f).catch(() => null))).then((urls) => {
       if (!live) return
@@ -488,6 +490,7 @@ export default function App(): React.JSX.Element {
         } else next[f] = mediaUrl(u)
       })
       setRecentCovers(next)
+      setCoversLoading(false)
     })
     return () => {
       live = false
@@ -1991,6 +1994,7 @@ export default function App(): React.JSX.Element {
           recent={settings.ui.recent}
           recentMeta={settings.ui.recentMeta}
           covers={recentCovers}
+          coversLoading={coversLoading}
           onOpenRecent={openRecent}
           onRevealRecent={(f) => void window.api.showItem(f)}
           onRemoveRecent={(f) => settings.ui && patchSettings({ ui: { ...settings.ui, recent: settings.ui.recent.filter((r) => r !== f) } })}

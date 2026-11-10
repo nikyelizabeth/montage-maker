@@ -501,8 +501,12 @@
     opacity: 0.5;
   }
 }
+.hub-recent-loading {
+  animation: ui-pulse 1.4s var(--ease-in-out) infinite;
+}
 @media (prefers-reduced-motion: reduce) {
-  .ui-skeleton-line {
+  .ui-skeleton-line,
+  .hub-recent-loading {
     animation: none;
   }
 }
