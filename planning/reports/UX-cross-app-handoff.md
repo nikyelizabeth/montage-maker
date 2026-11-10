@@ -21,5 +21,6 @@ Result: partial
 - Full `npm test` and `npm run build` not run (only the relevant tests, per the minimal-checks rule).
 
 ## Follow-ups
-- Help page + one harness screenshot of the soundtrack-piece menu + `npm run docs:map`, then full npm test.
-- cp2 waits on an image studio.
+- planning/queue/3600a1-UX-cross-app-handoff-b.md: harness screenshot of the soundtrack-piece menu for the help page.
+- cp2 waits on an image studio; recorded in planning/roadmap/DEFERRED-FEATURES.md.
+- Note: the "Not done" lines above about the help page, docs:map and full npm test are superseded by the "Update (later session)" section.

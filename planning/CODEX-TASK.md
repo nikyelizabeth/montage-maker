@@ -7,13 +7,13 @@ Also done: badge shows ⚠ instead of 🔗 when a link is stale/missing (linkSta
 Also done: window.alert replaced by the timeline's auto-hiding note (setPanelNote); typecheck OK.
 Also done: 4 hand-off commands (timeline.handoffSend/Use/Revert/Unlink) registered in commands.ts + commandOrganisation + command map doc + ui-feature-inventory fixture; commands/uiReachability/handoff tests 25 pass, typecheck OK.
 Also done: help page docs/help/video/edit-audio-in-music-studio.md + README link; docs:map regenerated; full npm test: 3132 tests, 3131 pass, 0 fail.
-Next action: one harness screenshot of the soundtrack-piece menu for the help page; cp2 (Image Studio) is blocked: no image studio exists in src. Report: planning/reports/UX-cross-app-handoff.md (partial).
+Next action: none for this task; screenshot queued as planning/queue/3600a1-UX-cross-app-handoff-b.md; cp2 deferred (no image studio) in DEFERRED-FEATURES.md. Report: planning/reports/UX-cross-app-handoff.md (partial).
 Failing: none
 Files in progress (uncommitted): none of mine
 
 # Task
 
-Status: ready
+Status: done
 Model: sonnet
 Id: UX-cross-app-handoff
 Release: 1.6.9
