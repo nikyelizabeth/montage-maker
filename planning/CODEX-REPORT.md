@@ -1,12 +1,12 @@
-# UX-player-real-page
+# UIREVIEW-UX-player-real-page
 
 Agent: claude-opus  
 Result: done  
 Lane: A  
-Report: planning/reports/UX-player-real-page.md
+Report: planning/reports/UIREVIEW-UX-player-real-page.md
 
 ## Journey status
-Play media without a project: works end to end in the built app (page selector / Home Player tab → Player page → From Library → playing → ✕ back to the empty page). No journey stage regressed.
+Play media without a project: unchanged (review only, no code changed). Builder's harness evidence 16/16; reviewer found layout/context issues, no data-loss or crash.
 
 ## Summary
-OP-2: the Player is a real page in the navigation store with its own empty state (Open file…, From Library…, Recent); the pill says "● Player ▾". Every Play opens the page; the small floating player is only for Play next / Add to player queue, stays on the page where it started, closes with ✕ and never follows (shared/playerFloat). typecheck clean; targeted tests 23/23 + 47/47; harness ux-player-real-page.mjs 16/16 PASS at 1366x768 and 1440x900; full suite: 1 pre-existing failure (studioNav.test.ts:125, F15 music commands) queued as 3511b-FIX-studioNav-music-command-allowlist. UI review queued: 3511a-UIREVIEW-UX-player-real-page.
+Independent review of the Player page (empty + playing) and the floating player on Library against PlayerV3.png: verdict **FAIL**. High: floating player at 1366x768 is not small and covers the "Added to queue" toast and a Library card. Medium: extra title row above the viewer; studio bar differs between empty/playing and marks Video as current on the Player page; status strip shows "Video Studio · Demo Video"; duplicate Compare/Repeat/Queue controls; wrapped playlist header and checkbox-like Shuffle/Repeat; zoom group split across transport rows; Light/High contrast never shot. MISSING with valid reasons: search/share, marker strip, comments, loudness check; Subtitles button unlisted. Fix task queued: planning/queue/3511a1-FIX-UX-player-real-page-review.md (then 3511a2 UIREVIEW; one fix round cap). No tests run (review only; no product code changed).
