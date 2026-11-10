@@ -1,33 +1,40 @@
-﻿## STATE (updated 2026-11-10T21:20Z by claude)
-Last commit: see git log (QA-1.6.9 partial report commit)
-Done: typecheck, npm test, build, test:native, audit:release, drill:restore, drill:crash, bench:budgets, qa:ui pr
-Next action: run 3497a-FIX-QA-1.6.9-qa-ui-baselines, then re-run QA as QA-1.6.9b (nightly matrix, in-app journeys, hardware untested)
-Failing: qa:ui pr matrix FAIL, 88 blocking (see planning/reports/QA-1.6.9.md)
+﻿## STATE (updated 2026-11-10 (re-check 8) by claude-opus)
+Last commit: fcc161f0 UIREVIEW-ux-audit-fix-batch (3490a-3490g): re-check 7, still waiting on lane-b merge; STATE, log (claude-opus)
+Re-check 8 (develop HEAD 2aa53400): progress but Depends still not met. 3490f1 (UIREVIEW-UX-undo-in-studio-bars) PASS fb31b6fe; header/undo hunks ported fb5a9e70. NOT met: 3490e1 (UIREVIEW-UX-music-commands-studio-scope) FAILED 3eac1754, its fix queue/3490e1a still queued and re-review 3490e1b waiting twice; queue/3490a-FIX-integration-header-superset-2 still queued (lane B merge not complete); 2dca772f / e3426f50 merge-base --is-ancestor develop exit 1. Eighth idle session: MANAGER, park this in queue-hold until 3490e1a+3490e1b and 3490a-FIX-integration land.
+Done: none (Depends not met)
+Next action: Re-run this review once 3490e1a fix + 3490e1b re-review are done and queue/3490a-FIX-integration-header-superset-2 has landed (lane B 3490a-g merged into develop).
+Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: done (partial; follow-up 3497a)
-Model: sonnet
-Id: QA-1.6.9
+Status: ready
+Model: opus
+Agents: claude-opus
+Id: UIREVIEW-ux-audit-fix-batch (3490a-3490g)
+Release: 1.6.9
+Lane: A
+Size: small
+Depends: 3490e1, 3490f1 (UIREVIEWs of 3490e/3490f) and the lane B merge of 3490c-3490g into develop (manager 2026-11-10 07:55: do not activate before; Opus was looping "still waiting")
+Owns: planning/reports/UIREVIEW-ux-audit-fix-batch (3490a-3490g).md, planning/reports/fidelity (review images only), planning/queue (one fix task file only)
+Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline
 
-## Goal
-Run typecheck, full npm test, build, build:native, test:native and all new native MIDI/instrument/render tests. Review section7 and full journeys0D1/2/5/6/7; actual audio+MIDI recording/editing/play/render and WAV/FLAC/MP3/stems; save/reopen into Music Studio with no video created; video-only audio-service lazy. Test tempo changes, busy renderer, disconnect/kill/lock/logout/quit recovery, encryption and plaintext disk scans, old1.6.6/atomic backed-up migration/newer-version refusal, profile/decoy/Private/detached privacy and layouts. Benchmark real workload with CPU/memory/xruns. Check MX-1 meter accuracy0.1dB and1280x800/4K keyboard; MX-3 gain parity; MX-4 all pan laws; MU-3 chords/scale and MU-7 tuner/count-in/routing. PQ-1 each-process local crash/redaction/zero network; PQ-2 backup rotation/restore/encryption/downgrade; PQ-3 new-string check/pseudo-locale; PQ-5 free CI platform builds/smoke; PQ-6 explicit optional screenshot/redacted local bundle/zero upload; PQ-7 licence-clean demo copy. Apply section7 criteria verbatim from docs/roadmap/ADDENDUM-DAW-v2-2026-11-04.txt in report. No critical/high may remain; Result done only if release scope works. Missing hardware labelled untested unless hiding critical/high. All partial remainders explicit; no fake completion.
+# Goal
+UI reviewer (owner 2026-11-08 17:30 PT). You did NOT build this screen; review it strictly and independently. Screen: every screen touched by the UX-audit fix batch 3490aâ€“3490g (Music Video bar at 1366, one transport and one edit toolbar per studio, Music add-audio + menus, command scoping, Undo/Redo placement, Library first run). Check each fix against its audit finding (planning/reports/ux/UX-AUDIT-2026-11.md) AND that nothing else regressed.
+Targets: the audit findings F2â€“F9, F13 and their evidence shots; boards VideoEditorV3.png, MainV3.png, LibraryV*.png for intent.
+Evidence: planning/reports/fidelity/music-arrange.png, music-mix.png and the shots listed in planning/reports/ux-audit-fix-batch (3490a-3490g).md. If a needed shot is missing, take it with the existing check script via `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check <script>` (mirage/light/hc; 1440x900 and 1366x768).
 
-## Rules
-Work only on develop in montage-maker-dev. Never edit watcher/release-auto/start-watcher or PAUSE. Preserve saved data and unknown fields; no mock or inert feature marked complete. Video-only never starts audio. Protected source/derived/analysis data never persists plaintext or enters shared caches. Audio callback never waits on IPC/disk/locks or allocates. Use existing service, ops, docking, Library/Player/jobs and timebase.ts. UI says Private Browsing / Private window. Keep unavailable controls hidden/labelled until production playback/render is verified. Isolated TEMP data only. Use PQ-3 text layer when available; logical CSS. Document tested versus unverified platforms/hardware. Any task exceeding a safe 1-3h checkpoint is split into a numbered follow-up before review/QA, preserving its complete acceptance. Commit validated work on develop with '<release> <area>: <Id> ... (Codex)' (or watcher equivalent), write report, update feature matrix honestly. Never leave finished work uncommitted. Full npm test/build at final task checkpoint; typecheck and focused tests while working; native tests for native/protocol/audio changes.
-
-
-Release split (owner 2026-11-06 02:21: smaller releases so features come out sooner): 1.6.9 = patterns and arrangement regions (D14), standard MIDI import/export (D15), freeze/bounce (D16), song format + stem export (D17), CARRY-5 detached music panels, PQ-3 i18n foundation, PQ-5 three-platform CI, PQ-6 send feedback, PQ-7 demo project, D18 complete music journey 1 and hardening. What's new to try: arrange whole songs, MIDI files, stems, Send feedback. Gate/review ONLY the tasks of this release (3450-3460); earlier releases' features get regression tests only. Journey 1 is complete only in 1.6.9; earlier releases check the parts they contain. Release notes lead with "What's new to try".
-
-UI gate (owner 2026-11-07, UX-ui-qa-gate): run `npm run qa:ui` (full, not `--static`) and copy planning/reports/qa-ui-<version>.md into the QA report; a critical/high failure or untested high-severity check blocks the release. Baseline changes need `--update-baselines` in the same commit as the deliberate UI change.
-
-Release hygiene (owner 2026-11-06 02:38; planning/roadmap/ADDENDUM-RELEASE-HYGIENE-2026-11-06.txt): run `npm run audit:release` (PQ-8: block on unaddressed critical/high reachable in the shipped app) and `npm run bench:budgets` (PQ-9: block on regressions beyond tolerance unless justified with a queued follow-up). If either script does not exist yet in this release, record "not yet available" and do not block on it.
-
-Review hardening (owner 2026-11-06 04:00; planning/roadmap/ADDENDUM-REVIEW-HARDENING-2026-11-06.txt RH-1): run `npm run drill:restore` and `npm run drill:crash` (fixed seeds) as release blockers once they exist (3421/3423 create them); a data-loss or corruption finding is a critical blocker.
+UX check (owner philosophy 2026-11-08, planning/roadmap/ADDENDUM-UX-DESIGN-PHILOSOPHY-2026-11-08.md): beyond matching the board, also judge and report in a second table: duplicate controls on the same screen; look-alike buttons with different behaviour; control in the wrong priority tier (primary action buried, rare action prominent); unclear labels/icons/tooltips; actions not in the command registry or missing shortcut/menu/Ctrl K access; next step not obvious; clutter vs wasted space; small-window (1366x768) usability; keyboard/focus. Builder deviations from the board are OK only if Flexible-tier and recorded with a reason; a deviation touching the Protected tier is high severity. High/medium usability findings go in the fix task like visual ones.
+## Checkpoints
+1. Read EVERY target board PNG and EVERY app shot yourself (Read the images; do not rely on the builder's report). Also check the standing owner rules in planning/CURRENT-RULES.md that apply (menu row File Edit View Media AI Tools Window Help; "Music Video" naming; AI button + estimate chip; honest UI: no control that does nothing; tokens/typography).
+2. Write planning/reports/UIREVIEW-ux-audit-fix-batch (3490a-3490g).md: verdict PASS or FAIL, then a table: element | board | app | difference | severity (high = clearly visible / wrong layout or missing element; medium = noticeable styling; low = pixel-level). List MISSING items with their stated reason separately (they are not failures if the builder's reason is a real missing backing feature).
+3. If any high or medium difference: write ONE fix task `planning/queue/3490z1-FIX-ux-audit-fix-batch (3490a-3490g)-review.md` (Status: ready, Model: opus, Agents: claude-opus, Lane: A, Owns copied from the parent task, Depends: UIREVIEW-ux-audit-fix-batch (3490a-3490g)) listing every difference with the board region to match, the done-when (re-shoot + Read both images + compare), and a line that a new review `3490z2-UIREVIEW-...` must follow it (copy this file's structure). Then set Status: done.
+4. If PASS: set Status: done. The manager writes the SIGNOFF line.
+Never change product code in this task. Commit the report (git add -f).
 
 All-themes gate (owner 2026-11-09 15:03 "make sure all themes work"): every theme â€” Mirage, Studio, Hardware, Light, Gray, Pink, High contrast (and System following the OS) â€” must render correctly: readable text/contrast, no invisible or clipped controls, meters/waveforms/selection visible, focus rings visible. UI tasks: screenshot review in EVERY theme (not only Mirage/Light) before SIGNOFF. Release QA: run `npm run qa:ui -- --matrix=nightly` (all themes x 3 sizes x 2 scales) serially; any theme failure is HIGH.
 
-Release gate (owner O-5, 2026-11-09): the Combined reference production (planning/app/checks combined-e2e journey, report QA-combined-project-end-to-end-journey.md) is a gate for releases that ship Music Video as a flagship feature; record its result and the scorecard (planning/replan/SCORECARD.md when available) in the review/QA report.
+Depends (manager 2026-11-09 22:55): 3490aâ€“h now run in lane B (Cursor); wait until all are merged into develop before reviewing.
 
-Correction (owner revised direction 2026-11-09 22:57): private releases are NOT blocked by the Music Video reference-production gaps; record the 3462i result in the engineering-readiness scorecard. The gate applies to a future PUBLIC release only.
+## Manager 2026-11-10 01:42
+Moved out of 1.6.9 (owner SPEED: versions are checkpoints): runs after lane B 3490a-h merge, without holding the 1.6.9 private release.
