@@ -14,6 +14,7 @@ import { MAX_SIG_EVENTS, MAX_TEMPO_EVENTS, MAX_TICKS, SAMPLE_RATES, TempoMap, va
 import { isInt, isMusicId, isObj, isSample } from './check'
 import { checkEnvelope, readEnvelope, sliceEnvelope, type EnvPoint } from './clipEnvelope'
 import { chainProblem, type MusicInsert } from '../audioInserts'
+import { chainEditProblem, PLUGIN_STATE_CAPS, readSlot, sectionStateBytes } from '../plugins/pluginState'
 import { DEFAULT_PAN_LAW_DB, PAN_LAWS_DB } from '../audioGraph'
 import { ChannelLayoutError, defaultLayout, defaultRouting, parseRoutingMatrix, type RoutingMatrix } from './channelLayout'
 import { validateAnalysisRefs, type AnalysisRef } from './analysis'
@@ -565,6 +566,12 @@ export type MusicCommand =
    * and applied as one command, so each is one undo step. `label` names the step ("Change EQ", "Bypass insert", ...).
    */
   | { op: 'setInserts'; target: string; inserts: MusicInsert[]; label?: string }
+  /**
+   * DAW-E4: replaces the hosted-plugin slots of a track (`target` = track id) or the master ("@master"). Built with the
+   * pure helpers in `plugins/pluginState.ts` (add, remove, bypass, relink, discard previous, store host state); one
+   * undo step. Corrupt/newer slots may only be carried unchanged. An empty list removes the key.
+   */
+  | { op: 'setPluginSlots'; target: string; slots: unknown[]; label?: string }
   /** `source` (for a `music` media reference): added to `sources` in the same step when its id is not listed yet. */
   | { op: 'addClip'; trackId: string; clip: NewClip; source?: MusicSource }
   | { op: 'moveClip'; id: string; start: number; trackId?: string }
@@ -619,6 +626,7 @@ export function commandLabel(c: MusicCommand): string {
   switch (c.op) {
     case 'setInstrument': return c.instrument ? 'Change instrument' : 'Remove instrument'
     case 'setInserts': return c.label ?? 'Change inserts'
+    case 'setPluginSlots': return c.label ?? 'Change plugins'
     case 'addMarker': return c.kind === 'memory' ? 'Add memory location' : 'Add marker'
     case 'setClipEnvelope': return c.points === null ? 'Remove clip gain envelope' : 'Edit clip gain envelope'
     case 'setDrumStep': return drumStepLabel(c.patch)
@@ -628,7 +636,7 @@ export function commandLabel(c: MusicCommand): string {
 }
 
 /** Fixed undo names; the commands whose name depends on their payload are in `commandLabel`. */
-const COMMAND_LABELS: Record<Exclude<MusicCommand['op'], 'setInstrument' | 'setInserts' | 'addMarker' | 'setClipEnvelope' | 'setDrumStep' | 'batch'>, string> = {
+const COMMAND_LABELS: Record<Exclude<MusicCommand['op'], 'setInstrument' | 'setInserts' | 'setPluginSlots' | 'addMarker' | 'setClipEnvelope' | 'setDrumStep' | 'batch'>, string> = {
   addMidiTrack: 'Add MIDI track',
   removeEmptyMidiTrack: 'Remove empty MIDI track',
   midi: 'Edit MIDI clip',
@@ -997,6 +1005,31 @@ function runRoutingOps(s: MusicSection, cmd: RoutingOpsCommand): MusicSection | 
   return mapTrack(s, t.id, (x) => ({ ...x, output: { ...x.output, to: cmd.to, matrix } }))
 }
 
+/** DAW-E4: hosted-plugin slots (see `plugins/pluginState.ts`). Effects on mixer tracks and master; instruments on instrument tracks. */
+function runPluginSlots(s: MusicSection, cmd: Extract<MusicCommand, { op: 'setPluginSlots' }>): MusicSection | Refusal {
+  const isMaster = cmd.target === '@master'
+  const t = isMaster ? undefined : findTrack(s, cmd.target)
+  if (!isMaster && !t) return no('no such track')
+  const stored = isMaster ? s.master.pluginSlots : t!.pluginSlots
+  const p = chainEditProblem(cmd.slots, stored)
+  if (p) return no(p)
+  for (const x of cmd.slots) {
+    const r = readSlot(x)
+    if (r.status !== 'ok') continue
+    const cat = r.slot.plugin.category
+    if (cat === 'instrument' && (isMaster || t!.type !== 'instrument')) return no('an instrument plugin needs an instrument track')
+    if (cat === 'effect' && !isMaster && !MIX_TRACK_TYPES.includes(t!.type)) return no(unsupported(t!))
+  }
+  const list = JSON.parse(JSON.stringify(cmd.slots)) as unknown[]
+  const put = <T extends Record<string, unknown>>(o: T): T => {
+    const { pluginSlots: _old, ...rest } = o
+    return (list.length ? { ...rest, pluginSlots: list } : rest) as T
+  }
+  const next: MusicSection = isMaster ? { ...s, master: put(s.master) } : mapTrack(s, t!.id, (x) => put(x))
+  if (sectionStateBytes(next) > PLUGIN_STATE_CAPS.totalStateBytes) return no('the plugin settings of this project would be larger than 128 MB')
+  return next
+}
+
 type TransportOpsCommand = Extract<MusicCommand, { op: 'setLoop' | 'setPunch' | 'setInserts' | 'setMaster' | 'setPanLaw' | 'setTempo' | 'setTimeSig' | 'addMarker' }>
 function runTransportOps(s: MusicSection, cmd: TransportOpsCommand): MusicSection | Refusal {
   if (cmd.op === 'setLoop') {
@@ -1278,6 +1311,7 @@ function run(s: MusicSection, cmd: MusicCommand): MusicSection | Refusal {
     case 'setTempo':
     case 'setTimeSig':
     case 'addMarker': return runTransportOps(s, cmd)
+    case 'setPluginSlots': return runPluginSlots(s, cmd)
     case 'addClip':
     case 'moveClip':
     case 'trimClip':

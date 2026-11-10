@@ -84,6 +84,15 @@ Rules:
 
 Plugin state is an **opaque, versioned blob**: header (`magic`, `format version`, plugin format and id, plugin version string, size) followed by the plugin's own state bytes. We never parse the bytes. Stored in the project as an optional section so a missing plugin loads as a placeholder that keeps its blob. Size capped (default 16 MiB per slot); a blob over the cap or with a bad header is refused. Unknown future blob versions are kept untouched (extension point; no project migration needed for new formats).
 
+**As built (DAW-E4, `src/shared/plugins/pluginState.ts`, `presets.ts`, `src/main/pluginPresets.ts`):**
+- Slots live in `track.pluginSlots` / `master.pluginSlots` (optional; older builds keep the unknown key unchanged). A slot = `{ v: 1, id, plugin: { format, uid, name, vendor, version, category }, bypass, mix, state?, applyAnyway?, previous? }`; the header above is held as JSON fields: `state = { v: 1, encoding: 'base64', data, bytes, crc32, pluginVersion, platform }`. Caps: 16 slots per chain, 16 MiB per blob (checked on the string length before decoding), 128 MiB per section. CRC-32 detects damage only (not a security measure).
+- Slots are validated one by one, outside `readMusic`: a bad slot is `corrupt`, a newer one `newer`; both are kept byte for byte, pass audio through, and can only be carried unchanged by `setPluginSlots` (one undo step). A chain that is not a list is kept and not editable. The music section itself never becomes corrupt because of a slot.
+- On load (`slotView`): plugin not installed -> `missing` (pass-through, no host, notice, relink offered: same uid, then name + vendor, then name; same category). State from another plugin version or platform -> `version-differs`: the plugin runs with defaults, blob kept, applied only after the user chooses "Apply saved settings" (`applyAnyway`). A host that cannot apply a state shows "settings could not be restored" (runtime only; blob kept).
+- Relink to another plugin moves the old reference + blob to `previous` until the user discards it; a relink that would drop a second blob is refused.
+- Presets: per profile (`pluginpresets.json` / `.enc`, converted with the other app files on encryption on/off), never in a project. A damaged file is renamed aside, never overwritten; with encryption on, a plaintext leftover is sealed aside and removed. A preset from a protected project needs the profile's encryption on.
+- Protected projects: blobs are inside the project envelope (encrypted with the project); no temp files.
+- Not yet wired: the host get/set-state control channel and the slot UI (follow-up 3540a after 3530a).
+
 ## 11. Format staging and licences
 
 Honest labels: no format is claimed as supported unless implemented and tested. Licence text was **not fetched** during this task (no network tool was available in the unattended run); entries show what is believed, to be verified from the official source before any bundling or release claim, and the date of checking recorded here by the task that does it.
