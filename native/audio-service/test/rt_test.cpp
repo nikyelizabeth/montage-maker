@@ -519,6 +519,63 @@ private:
 };
 #endif
 
+// NATIVE-rt-64frame-preemption-gaps cp1: `gaps` adds a test-only, allocation-free gap recorder to the timer pacer. For every block
+// whose render starts more than 2 ms after its due time it keeps: wall time, the CPU the thread ran on when it started waiting
+// and when it started rendering (GetCurrentProcessorNumber), how late the last high-resolution timer wait returned, and the
+// longest step between two consecutive spin samples together with the thread's own cycle count across that step
+// (QueryThreadCycleTime: interrupt/DPC time is not charged to the thread, so ~0 cycles = the thread was not running).
+// Classes: wake-late (the timer returned > 1 ms late: the thread was not run after its timer expired), spin-preempted (a spin
+// step > 1 ms during which the thread ran < 20 % of the time), spin-running (a long step with the thread running: should not
+// happen), catch-up (no wait at all: the block was already due because an earlier block started late). `affinity=last` pins the pacer thread to the last logical CPU, `affinity=not0` to every CPU but CPU 0.
+static bool gGaps = false;
+static const char* gAffinity = nullptr;
+#ifdef _WIN32
+struct GapRecord { double atS, lateUs, wakeLateUs, stepUs, stepRanUs; int cpuBefore, cpuAfter; const char* cls; };
+struct GapRecorder
+{
+    static constexpr int kSlots = 64;
+    GapRecord rec[kSlots] {};
+    int n = 0;
+    long long total = 0, wakeLate = 0, spinPreempted = 0, spinRunning = 0, catchUp = 0, cpuChanged = 0;
+    double cyclesPerUs = 0.0;
+    void add (const GapRecord& g)
+    {
+        ++total;
+        if (g.cls[0] == 'w') ++wakeLate; else if (g.cls[5] == 'p') ++spinPreempted; else if (g.cls[0] == 's') ++spinRunning; else ++catchUp;
+        if (g.cpuBefore != g.cpuAfter) ++cpuChanged;
+        if (n < kSlots) rec[n++] = g;
+    }
+};
+static unsigned long long threadCycles() { ULONG64 c = 0; QueryThreadCycleTime (GetCurrentThread(), &c); return (unsigned long long) c; }
+static double calibrateCyclesPerUs()
+{
+    const auto a = std::chrono::steady_clock::now(); const auto c0 = threadCycles();
+    while (std::chrono::steady_clock::now() - a < std::chrono::milliseconds (20)) {}
+    const double us = std::chrono::duration<double, std::micro> (std::chrono::steady_clock::now() - a).count();
+    return (double) (threadCycles() - c0) / us;
+}
+static void applyAffinity()
+{
+    if (gAffinity == nullptr) { std::printf ("SOAKAFFINITY default (no pinning)\n"); return; }
+    DWORD_PTR proc = 0, sys = 0;
+    GetProcessAffinityMask (GetCurrentProcess(), &proc, &sys);
+    DWORD_PTR mask = 0;
+    if (std::string (gAffinity) == "last") { for (int i = (int) (sizeof (DWORD_PTR) * 8) - 1; i >= 0; --i) if (proc & ((DWORD_PTR) 1 << i)) { mask = (DWORD_PTR) 1 << i; break; } }
+    else if (std::string (gAffinity) == "not0") mask = proc & ~(DWORD_PTR) 1;
+    const DWORD_PTR old = mask != 0 ? SetThreadAffinityMask (GetCurrentThread(), mask) : 0;
+    std::printf ("SOAKAFFINITY %s: process mask 0x%llx, pacer thread mask 0x%llx (%s)\n", gAffinity, (unsigned long long) proc,
+                 (unsigned long long) mask, old != 0 ? "applied" : "FAILED");
+}
+static void printGaps (int bs, const GapRecorder& g)
+{
+    std::printf ("SOAKGAP %d frames: blocks starting > 2 ms late %lld: wake-late %lld, spin-preempted %lld, spin-running %lld, catch-up %lld; cpu changed across the gap %lld (thread cycles/us %.0f)\n",
+                 bs, g.total, g.wakeLate, g.spinPreempted, g.spinRunning, g.catchUp, g.cpuChanged, g.cyclesPerUs);
+    for (int i = 0; i < g.n; ++i)
+        std::printf ("SOAKGAP %d: t=%.3f s, late %.0f us, timer wake late %.0f us, longest spin step %.0f us (thread ran %.0f us), cpu %d -> %d, %s\n",
+                     i + 1, g.rec[i].atS, g.rec[i].lateUs, g.rec[i].wakeLateUs, g.rec[i].stepUs, g.rec[i].stepRanUs, g.rec[i].cpuBefore, g.rec[i].cpuAfter, g.rec[i].cls);
+}
+#endif
+
 static void printStalls (const char* tag, Engine& e)
 {
     StallRecord r[Engine::kStallSlots];
@@ -535,6 +592,8 @@ static void soak (int seconds, bool legacy, int onlyBs = 0, bool rtSetup = true)
 {
     PacerRt pacer (rtSetup);
 #ifdef _WIN32
+    applyAffinity();
+    static GapRecorder gapRec; // static: no allocation in the loop, too big for a comfortable stack frame
     HANDLE hrTimer = legacy ? nullptr : CreateWaitableTimerExW (nullptr, nullptr, 0x00000002 /* CREATE_WAITABLE_TIMER_HIGH_RESOLUTION */, TIMER_ALL_ACCESS);
 #else
     void* hrTimer = nullptr;
@@ -565,6 +624,9 @@ static void soak (int seconds, bool legacy, int onlyBs = 0, bool rtSetup = true)
         std::printf ("SOAKPACER %d frames: spin margin %lld us\n", bs, (long long) std::chrono::duration_cast<std::chrono::microseconds> (spin).count());
         const double ramStart = workingSetMb();
         double ramMax = ramStart;
+#ifdef _WIN32
+        if (gGaps) { gapRec = GapRecorder {}; gapRec.cyclesPerUs = calibrateCyclesPerUs(); } // before the clock starts
+#endif
         const auto start = std::chrono::steady_clock::now();
 #ifdef _WIN32
         if (gEventPacer && ! legacy)
@@ -593,6 +655,53 @@ static void soak (int seconds, bool legacy, int onlyBs = 0, bool rtSetup = true)
                 ++k;
             }
             std::printf ("SOAKPACER %d frames: event pacer (ticker thread %s), periods skipped %lld\n", bs, ticker.priorityName(), skipped);
+        }
+        else if (gGaps && hrTimer != nullptr)
+        {
+            // Same pacing as the default loop below, plus the gap probe (cp1).
+            using clk = std::chrono::steady_clock;
+            const auto us = [] (clk::duration d) { return std::chrono::duration<double, std::micro> (d).count(); };
+            for (long long k = 0; k < total; ++k)
+            {
+                if (onlyBs > 0 && k > 0 && k % (long long) (60.0 * sr / bs) == 0)
+                {
+                    ramMax = std::max (ramMax, workingSetMb());
+                    if (k % (long long) (600.0 * sr / bs) == 0) std::printf ("SOAKPROGRESS %d frames: %lld s, misses %lld, ram %.1f MB\n", bs, (long long) (k * bs / sr), misses, workingSetMb());
+                }
+                const auto due = start + std::chrono::duration_cast<clk::duration> (std::chrono::duration<double> (period * (double) k));
+                const int cpuBefore = (int) GetCurrentProcessorNumber();
+                auto prevT = clk::now(); auto prevC = threadCycles();
+                double stepUs = 0.0, stepRanUs = 0.0, wakeLateUs = 0.0;
+                clk::time_point t;
+                for (;;)
+                {
+                    t = clk::now();
+                    const auto c = threadCycles();
+                    const double s = us (t - prevT);
+                    if (s > stepUs) { stepUs = s; stepRanUs = (double) (c - prevC) / gapRec.cyclesPerUs; }
+                    prevT = t; prevC = c;
+                    if (t >= due) break;
+                    const auto left = due - t;
+                    if (left <= spin) continue; // spin the last part only
+                    LARGE_INTEGER dueTime; dueTime.QuadPart = -(std::chrono::duration_cast<std::chrono::nanoseconds> (left - spin).count() / 100);
+                    SetWaitableTimer (hrTimer, &dueTime, 0, nullptr, nullptr, FALSE);
+                    WaitForSingleObject (hrTimer, INFINITE);
+                    prevT = clk::now(); prevC = threadCycles(); // the blocked wait itself is not a spin step
+                    wakeLateUs = std::max (0.0, us (prevT - (t + (left - spin))));
+                }
+                const double lateUs = us (t - due);
+                if (lateUs > 2000.0)
+                {
+                    const bool longStep = stepUs > 1000.0;
+                    const char* cls = wakeLateUs > 1000.0 && wakeLateUs >= stepUs ? "wake-late"
+                                    : longStep && stepRanUs < 0.2 * stepUs ? "spin-preempted"
+                                    : longStep ? "spin-running" : "catch-up"; // no wait needed: follows a late block
+                    gapRec.add ({ us (t - start) / 1.0e6, lateUs, wakeLateUs, stepUs, stepRanUs, cpuBefore, (int) GetCurrentProcessorNumber(), cls });
+                }
+                e.render (l.data(), r.data(), bs);
+                const auto nextDue = start + std::chrono::duration_cast<clk::duration> (std::chrono::duration<double> (period * (double) (k + 1)));
+                if (clk::now() > nextDue) ++misses;
+            }
         }
         else
 #endif
@@ -629,6 +738,9 @@ static void soak (int seconds, bool legacy, int onlyBs = 0, bool rtSetup = true)
                      bs, seconds, misses, (unsigned long long) s.overruns, s.cpuAvg * 100.0, s.cpuPeak * 100.0, (unsigned long long) s.lateCommands);
         std::printf ("SOAKRAM %4d frames: working set start %.1f MB, max %.1f MB, end %.1f MB\n", bs, ramStart, std::max (ramMax, workingSetMb()), workingSetMb());
         printStalls ("SOAKSTALL", e);
+#ifdef _WIN32
+        if (gGaps && hrTimer != nullptr && ! gEventPacer) printGaps (bs, gapRec);
+#endif
     }
 #ifdef _WIN32
     if (hrTimer != nullptr) CloseHandle (hrTimer);
@@ -1588,7 +1700,7 @@ int main (int argc, char** argv)
 {
     // A trailing `noprio` runs any soak without the real-time thread/memory setup (the pre-fix baseline, for A/B on one machine).
     std::setvbuf (stdout, nullptr, _IONBF, 0); // unbuffered: long soaks show progress, a crash still shows how far the run got
-    // Trailing options in any order: `noprio`, `spin<us>`, `pacer=event` (soak/soakbuf only).
+    // Trailing options in any order: `noprio`, `spin<us>`, `pacer=event`, `gaps`, `affinity=last|not0` (soak/soakbuf only).
     bool rtSetup = true;
     while (argc >= 3)
     {
@@ -1596,6 +1708,9 @@ int main (int argc, char** argv)
         if (last == "noprio") rtSetup = false;
         else if (last.rfind ("spin", 0) == 0 && last.size() > 4) gSpinUs = std::atol (last.c_str() + 4);
         else if (last == "pacer=event") gEventPacer = true;
+        else if (last == "gaps") gGaps = true;
+        else if (last == "affinity=last") gAffinity = "last";
+        else if (last == "affinity=not0") gAffinity = "not0";
         else break;
         --argc;
     }

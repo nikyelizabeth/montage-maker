@@ -1,42 +1,46 @@
-﻿## STATE (updated 2026-11-09T20:10 by claude-opus)
-Last commit: 295e29c6 cp1-2a; this commit = cp2 results, cp3, cp4
-Done: cp1, cp2, cp3, cp4 (task done; 1 h @64 77/0, bar not met -> follow-up 3462fc)
-Next action: none (runner promotes 3462fc); manager: move planning/QUIET to _to_delete
+﻿## STATE (updated 2026-11-09T21:10 by claude-opus)
+Last commit: (this commit) 1.6.9 NATIVE-rt-64frame-preemption-gaps cp1-5
+Done: cp1, cp2, cp3, cp4 (untested: no 64-frame device), cp5 (report, log; test:rt, test:native 71/71, typecheck; full npm test not run)
+Next action: none in this task; follow-up planning/queue/3513a-NATIVE-rt-64frame-asio-device-and-dpc-trace.md (1.6.10).
 Failing: none
-Files in progress (uncommitted): planning/QUIET (not tracked; move refused)
+Files in progress (uncommitted): none
 
 # Task
 
 Status: done
-Output: 295e29c6, (final commit "1.6.9 NATIVE-rt-64frame cp2-4")
 Model: opus
 Agents: claude-opus
-Id: NATIVE-rt-64frame-real-device-and-pacer
+Id: NATIVE-rt-64frame-preemption-gaps
 Release: 1.6.9
 Lane: A
 Size: medium
-Depends: NATIVE-rt-thread-priority-and-stall-fix (done, 5a9fec69 + report)
-Owns: native/audio-service/test/rt_test.cpp, native/audio-service/src/RtThread.h, test/native/* (new 64-frame device soak test only), package.json (scripts only), docs/benchmarks/pro-readiness-1.6.9.md, docs/FLAKY.md, test/polySynthNative.test.ts (guard scope only), planning/reports
-Must-not-touch: RtEngine render path, export pipeline output (render hashes identical), IPC protocol, UI, planning/QUIET handling by others
-Tests: npm run typecheck, npm run test:rt, the new test file; full npm test + test:native before the last commit
+Depends: NATIVE-rt-64frame-real-device-and-pacer (done, report planning/reports/NATIVE-rt-64frame-real-device-and-pacer.md)
+Owns: native/audio-service/test/rt_test.cpp, native/audio-service/src/RtThread.h (diagnostics only), test/native/audioRtDeviceSoak.test.ts, package.json (scripts only), docs/benchmarks/pro-readiness-1.6.9.md, planning/reports
+Must-not-touch: RtEngine render path, export pipeline output (render hashes identical), IPC protocol, UI
+Tests: npm run typecheck, npm run test:rt; full npm test + test:native before the last commit
 
 # Goal
-Parent result (planning/reports/NATIVE-rt-thread-priority-and-stall-fix.md): 128 frames met (0/0 per hour). 64 frames on a quiet PC: 202 misses / 0 overruns per hour vs target <= 10; every worst block is phase "schedule" (pacer woke 1.1-4.2 ms late), engine busy <= 87 us of 1333 us. The remaining gap is the stand-in pacer's wake latency, not the engine. Settle which it is on a real device and make the pacer a faithful stand-in.
+Parent result: with a 1000 us spin margin the 64-frame soak gave 0 misses in 240 s but **77 misses / 0 overruns in 1 h** on a quiet PC (target <= 10/h). All worst blocks are phase *schedule* with 4.1-4.7 ms late starts in pairs (the MMCSS thread did not run for 3-4 ms), engine busy <= 59 us. Find out what takes the CPU away from the MMCSS thread and whether a real device thread sees it.
 
 # Checkpoints
-1. Real-device 64-frame soak: if the default device offers WASAPI exclusive (or any backend) at 64 frames, run the service against it for 10 min (and 1 h if the 10 min run is clean) via a test-hook session, collecting the service's overrun/late counters. Done when: a result line (device, mode, frames, misses/overruns) is in the benchmarks doc, or "untested: device offers only <list>" with the device's real buffer list.
-2. Pacer variant: add an event-driven pacer mode (`pacer=event`: a second MMCSS thread signals an auto-reset event on each period from the high-resolution timer, the audio thread blocks on the event like a WASAPI callback) and a `spin<us>` sweep (333, 667, 1000). Done when: 240 s @64 per variant on a quiet PC (create planning/QUIET, wait for planning/LANE-B-IDLE, list QUIET under "Manager: delete") with misses/overruns/worst-stall in the benchmarks doc.
-3. Default the 64-frame pacer to the best measured variant only if it does not change 128+ results (re-run soak:rt x1). Done when: test:rt ALL PASSED and soak:rt @128..1024 still 0 misses.
-4. Report + log; full npm test + test:native.
+1. Gap recorder in the soak (allocation-free, test-only): for each block with late start > 2 ms record the wall time, the CPU the thread ran on before/after (GetCurrentProcessorNumber) and the thread's cycle time delta (QueryThreadCycleTime) across the gap (cycles ~0 = preempted, not running). Done when: a 10 min @64 run prints a SOAKGAP table and the doc states preempted vs running-but-late.
+2. Affinity A/B @64, 600 s each, quiet PC: (a) default, (b) audio thread pinned to the last logical core (SetThreadIdealProcessor / affinity), (c) pinned away from core 0 (where most DPCs land). Done when: misses/overruns/worst stall for each in the benchmarks doc.
+3. Only if one variant is clearly better (<= 1/3 of the default's misses in 600 s): run 1 h @64 with it; default the soak to it only if 128+ results do not change (soak:rt x1, test:rt ALL PASSED). Otherwise record "cause outside the process (DPC/ISR); bar not reachable with a timer stand-in on this PC".
+4. Real 64-frame device: if a device offering 64 frames is the default output, `npm run soak:rt:device` (600 s, then soak:rt:device:1h if clean). Else "untested: device offers only ..." (exclusive 144..704 / shared 480 on the Odyssey G95SC as of 2026-11-09).
+5. Report + log; full npm test + test:native.
 
-# Manager decisions (already made by the parent task)
-- Pass bar stays: 64 frames target <= 10 misses/h, 0 overruns; never loosened. A contaminated (non-quiet) run is reported, never used as the verdict.
-- No engine/render-path change for this: the engine is not the cause (stall recorder evidence).
-- polySynthNative mtime-guard failure after a Main.cpp-only change is a stale-mtime artefact (mm_synth_test does not compile Main.cpp); fix only if trivially safe (e.g. compare against the target's own sources), never by weakening the guard.
-- audioServiceNative device enumeration failed once then passed 5/5: add a row to docs/FLAKY.md (first observed 2026-11-09, NATIVE-rt-thread-priority-and-stall-fix).
+# Quiet PC
+Soaks only on a quiet PC: create planning/QUIET, wait for planning/LANE-B-IDLE, run, then end quiet mode (move planning/QUIET to planning/_to_delete/, or list it under "Manager: delete" if moving is refused). A contaminated run is reported, never used as the verdict.
+
+# Manager decisions (already made)
+- Pass bar stays: 64 frames <= 10 misses/h, 0 overruns; never loosened. 128 frames already met (0/0 in 1 h).
+- No engine/render-path change: the engine is not the cause (busy <= 87 us of 1333 us in every recorded stall).
+- 64-frame soak default is timer + spin 3/4 of the period for periods < 2 ms (1000 us at 64); 128+ keep min(2 ms, period/4). `pacer=event` stays an option (measured no better).
+- A 240 s run does not predict the hour: any default change needs a 1 h quiet run.
+- Real-device 144-frame WASAPI exclusive: 0 xruns / 0 overruns in 600 s (2026-11-09); a 64-frame real-device verdict stays untested until such a device exists.
 
 ## Platform fit
-- Reuses: rt_test soak modes, RtThread.h helpers
+- Reuses: rt_test soak modes, RtThread.h helpers, audioRtDeviceSoak.test.ts
 - Registers: none
 - Specialised: Windows-only APIs behind #ifdef _WIN32
 - Tests: soak results in benchmarks doc
@@ -46,5 +50,5 @@ Parent result (planning/reports/NATIVE-rt-thread-priority-and-stall-fix.md): 128
 - Map: native audio rows
 - Deviations from the board: none
 
-## Manager 2026-11-09 19:35
-This 1 h @64 run (spin 1000 us) is the LAST soak of this task: when it finishes, move planning/QUIET to planning/_to_delete/ immediately (before writing the report / running the suite) so lane B can merge and start the replanning program. Any further 64-frame work = a follow-up file, run in a later quiet window.
+## Manager 2026-11-09 20:55
+Wrap up NOW: no more soaks in this task (no QUIET). Commit what is done, record findings, and put any remaining 64-frame work into ONE follow-up file for 1.6.10 (ASIO real-device testing, task 3513). The replanning program (3462a) is next in lane A and is the owner's priority.

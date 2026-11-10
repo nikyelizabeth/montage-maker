@@ -140,6 +140,34 @@ Every worst block in every variant is phase *schedule*; engine busy <= 73 us. Re
 
 Verdict: 64 frames **still not met** (77/h vs <= 10/h; was 202/h with 333 us, 466/h before the parent fix); 0 overruns; the engine is never the cause. The 240 s sweep (0 misses for spin1000) did not predict the hour: the residue is rare multi-millisecond preemptions of the whole thread (DPC/ISR or a higher-priority thread), not timer wake jitter. Whether a real 64-frame device thread sees the same gaps is untested (no 64-frame device here). Follow-up: planning/queue/3462fc-NATIVE-rt-64frame-preemption-gaps.md.
 
+## 64 frames: where the multi-millisecond gaps come from (NATIVE-rt-64frame-preemption-gaps, 2026-11-09)
+
+Quiet PC (planning/QUIET + planning/LANE-B-IDLE present, runs back to back), 48 kHz, 16 tracks sine + loop, MMCSS Pro Audio (high), 1 ms timer, 10.4 MB locked, spin margin 1000 us (the default).
+
+### Gap recorder (cp1): `npm run soak:rt:buf -- <s> 64 gaps`
+
+Test-only, allocation-free (fixed 64-slot table, counters for all). For every block whose render starts > 2 ms after its due time it records the wall time, the CPU at the start of the wait and at render (`GetCurrentProcessorNumber`), how late the last high-resolution timer wait returned, and the longest step between two consecutive spin samples with the thread's own cycle count across it (`QueryThreadCycleTime`; interrupt/DPC time is not charged to the thread). Classes: **wake-late** (the timer returned > 1 ms late: the thread was blocked and was not dispatched after its timer expired), **spin-preempted** (a spin step > 1 ms with the thread running < 20 % of it), **spin-running**, **catch-up** (no wait at all: the block was already due because the previous block started late; not a new gap). Output: `SOAKGAP` summary + one row per gap.
+
+Result: in all three 600 s runs below **every gap is wake-late** (timer wake 3.1-9.3 ms late, the thread ran ~1 us across its longest spin step); **spin-preempted 0, spin-running 0**. So the thread is never preempted while it runs; it is woken 3-9 ms after its timer expires. With unpinned threads the wake lands on a different CPU in 4 of 4 wake-late gaps (e.g. 0 -> 17, 10 -> 1).
+
+### Affinity A/B @64, 600 s each (cp2): `npm run soak:rt:buf -- 600 64 gaps [affinity=last|affinity=not0]`
+
+| Pacer thread affinity | Misses | Overruns | Blocks > 2 ms late (wake-late / catch-up) | Worst stall | CPU peak |
+|---|---|---|---|---|---|
+| default (no pinning) | **1** | 0 | 1 (1 / 0) | 2489 us late start (timer wake 3480 us late, CPU 0 -> 17) | 44.17 % |
+| `affinity=last` (CPU 19 only) | **59** | 0 | 41 (24 / 17), bursts at t = 239-242 s and 300-302 s | 8351 us late start (timer wake 9347 us late) | 14.08 % |
+| `affinity=not0` (every CPU but 0) | **6** | 0 | 4 (3 / 1) | 4049 us late start (timer wake 5044 us late) | 53.26 % |
+
+Engine busy <= 101 us in every recorded stall (phase *schedule*). Note the default's 1 miss in 600 s against 77 in the 1 h run above: 10-minute runs vary a lot; one quiet 10 minutes says little about the hour.
+
+### Verdict (cp3)
+
+No variant is clearly better (bar: <= 1/3 of the default's misses); pinning makes it worse (a pinned thread cannot be woken on another CPU when its own is busy). Soak default unchanged (no affinity). **Cause outside the process (DPC/ISR or timer-interrupt delivery: the thread is blocked and is dispatched 3-9 ms after its timer expires); bar (<= 10 misses/h at 64 frames) not reachable with a timer stand-in on this PC.** Attributing the DPC/ISR source needs a kernel trace (inbox `wpr`/ETW), not more soaks. 128 frames already meets the bar (0/0 in 1 h).
+
+### Real 64-frame device (cp4)
+
+**Untested: device offers only** WASAPI exclusive 144..704 / shared 480 (Odyssey G95SC, NVIDIA HDMI; device list of 2026-11-09). Moved to 1.6.10 with ASIO real-device testing (task 3513), follow-up planning/queue/3513a-NATIVE-rt-64frame-asio-device-and-dpc-trace.md.
+
 ## Not done in this task (untested)
 
 - Real-device 64-frame soak (WASAPI exclusive / ASIO at 64 frames): untested; this machine's only output (NVIDIA HDMI, Odyssey G95SC) offers 144 frames minimum in exclusive mode and 480 in shared mode. Real-device 144 frames: 0/0 in 10 min (above).
