@@ -1,15 +1,17 @@
-﻿## STATE (updated 2026-11-10T16:10 by claude-opus)
-Last commit: (this commit) 1.6.10 plugins: DAW-E3a cp3 mm-plugin-host.exe + supervisor (cp1 8d09b349, cp2 56582b15)
+﻿## STATE (updated 2026-11-10T16:30 by claude-opus)
+Last commit: (this commit) report + follow-ups (cp1 8d09b349, cp2 56582b15, cp3 6acc5805)
+Result: partial -> remainder queued: queue/3530a (service + UI + in-app check), 3530a1 (UIREVIEW), 3530b (LPAC plugin load), 3530c (instruments + MIDI). Report: planning/reports/DAW-E3.md. Original text: planning/roadmap/tasks/DAW-E3-original.md.
 Done: E3a-cp1 busNegotiation.ts (10/10); E3a-cp2 PluginHandoff.h (ALL PASSED); E3a-cp3 src/PluginHost.cpp (mm-plugin-host.exe, packaged), src/PluginHostSupervisor.h (HostedSlot, RestartGuard), test-only MirageStubGain VST3, test/native/pluginHostNative.test.ts ALL PASSED (trusted containment: real-time exact, kill -> dry, restart, stays bypassed until re-enabled; lockstep bit-exact; 5.1 refused; missing plugin).
 KNOWN LIMIT: under LPAC (sandboxed) the plugin module does not load (Win32 error 5, UI limits on/off, static/dynamic CRT); test requires a clean reported refusal. Needs a follow-up (pair with 3520b).
 Split (recorded at execution, per Sizing): E3a = effects, bus negotiation, host process, shared-memory handoff, crash bypass; E3b = instruments + MIDI (handoff already carries MIDI + instrument dry=silence).
-Next action: E3a-cp4 service integration (Main.cpp protocol: plugin insert slot on a track chain -> HostedSlot, poll on control thread, notices/counters), then main/renderer wiring behind musicStudio.
+Next action: none in this task (Status done); next work is queue/3530a.
+Output: 8d09b349 56582b15 6acc5805 + report commit
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
 Model: opus
 Agents: claude-opus
 Id: DAW-E3

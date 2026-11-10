@@ -1,12 +1,10 @@
-# CODEX-REPORT: UIREVIEW-DAW-E2
+# CODEX-REPORT: DAW-E3
 
 Agent: claude-opus
-Result: done
-Full report: planning/reports/UIREVIEW-DAW-E2.md
-Verdict: FAIL (0 high, 5 medium, 5 low)
-Follow-ups:
-- planning/queue/35201a-FIX-DAW-E2-plugins-dialog-review.md: the one fix round (review-loop cap; no further UIREVIEW).
+Result: partial (split per Sizing; follow-ups 3530a, 3530a1, 3530b, 3530c queued)
+Full report: planning/reports/DAW-E3.md
 
-Journey status: unchanged (review only, no product code). The plugin-listing stage works in all 7 themes at 1366x768 and 1440x900; usability gaps (long lists, wording, help screenshot) are in the fix task.
-
-Evidence: review-only checks planning/app/checks/uireview-daw-e2-themes.mjs (21/23; both fails are harness-side) and uireview-daw-e2-many.mjs (5/5), shots planning/app/shots/uireview-daw-e2-*.png.
+Journey status: unchanged (nothing user-visible yet).
+Done: bus negotiation (10/10), shared-memory handoff (native ALL PASSED), mm-plugin-host.exe + HostedSlot supervisor with real child-process test (trusted containment: exact gain, kill -> dry, restart, stays bypassed until re-enabled; lockstep bit-exact).
+Known limit: plugin module does not load inside the LPAC sandbox (Win32 error 5) -> 3530b.
+Commits: 8d09b349, 56582b15, 6acc5805 + report commit.
