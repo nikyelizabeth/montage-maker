@@ -26,6 +26,7 @@ import {
   type ProtectedArea
 } from '../../../shared/library'
 import { LIBRARY_BANNER, assetDetails, breadcrumbs, emptyState, sourceBadge, statusBadges } from '../../../shared/libraryUi'
+import { registerCommands } from '../store/commands'
 import { redactedPageAddress } from '../../../shared/redactUrl'
 import { formatTime } from '../../../shared/timeline'
 import { Badge, Dialog } from '../ui'
@@ -429,6 +430,30 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
     [onNotice, lib]
   )
 
+  // Registry bindings (UX audit F15): act on the current Library selection, same calls as the action bar buttons.
+  const libCmd = useRef({ sel, op, onAddToProject, allFav })
+  libCmd.current = { sel, op, onAddToProject, allFav }
+  useEffect(() => {
+    if (picker) return
+    return registerCommands({
+      'library.addToProject': {
+        run: () => {
+          const c = libCmd.current
+          const items = c.sel()
+          if (!c.onAddToProject || !items.length) return
+          c.onAddToProject(items)
+          void c.op({ op: 'touch', ids: items.map((a) => a.id) })
+        }
+      },
+      'library.favorite': {
+        run: () => {
+          const c = libCmd.current
+          const items = c.sel()
+          if (items.length) void c.op({ op: 'setFavorite', ids: items.map((a) => a.id), favorite: !c.allFav })
+        }
+      }
+    })
+  }, [picker])
   const live = useRef({ selection, list })
   live.current = { selection, list }
   const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; assets: AssetView[] } | null>(null)

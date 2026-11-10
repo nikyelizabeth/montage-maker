@@ -99,6 +99,12 @@ export const TIERS: Readonly<Record<string, TierSpec>> = {
   'browser.home': 'primary',
   'browser.media': 'primary',
   'browser.lock': 'primary',
+  'library.addToProject': 'primary',
+  'library.favorite': 'secondary',
+  'browser.back': 'primary',
+  'browser.forward': 'primary',
+  'browser.reload': 'primary',
+  'browser.newTab': 'secondary',
   'browser.history': 'secondary',
   'browser.bookmarks': 'secondary',
   'browser.settings': 'rare',
@@ -395,6 +401,15 @@ export const SURFACES: Readonly<Record<string, readonly Surface[]>> = {
   'player.detach': [{ kind: 'panel', where: 'Player header', label: '⧉ Detach', via: 'direct' }],
   'player.close': [{ kind: 'panel', where: 'Player header', label: '✕ Close player', via: 'direct' }],
   // Browser page (BrowserView.tsx): toolbar buttons and the ⋯ menu repeat several actions.
+  'library.addToProject': [
+    { kind: 'panel', where: 'Library action bar', label: 'Add to project', via: 'direct' },
+    { kind: 'context-menu', where: 'Library item menu', label: 'Add to project', via: 'direct' }
+  ],
+  'library.favorite': [{ kind: 'panel', where: 'Library action bar', label: 'Favourite', via: 'direct' }],
+  'browser.back': [{ kind: 'toolbar', where: 'Browser toolbar', label: 'Back', via: 'direct' }],
+  'browser.forward': [{ kind: 'toolbar', where: 'Browser toolbar', label: 'Forward', via: 'direct' }],
+  'browser.reload': [{ kind: 'toolbar', where: 'Browser toolbar', label: 'Reload', via: 'direct' }],
+  'browser.newTab': [{ kind: 'toolbar', where: 'Browser tab strip', label: 'New tab', via: 'direct' }],
   'browser.home': [{ kind: 'toolbar', where: 'Browser toolbar', label: 'Home', via: 'direct' }],
   'browser.media': [{ kind: 'toolbar', where: 'Browser toolbar', label: 'Media', via: 'direct' }],
   'browser.bookmarks': [{ kind: 'toolbar', where: 'Browser toolbar', label: 'Bookmarks', via: 'direct' }],

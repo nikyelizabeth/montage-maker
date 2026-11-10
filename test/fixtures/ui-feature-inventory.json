@@ -1,11 +1,11 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 210,
+    "commands": 216,
     "menuEntries": 170,
     "withShortcut": 91,
     "localShortcuts": 85,
-    "commandSearchOnly": 41,
+    "commandSearchOnly": 47,
     "dynamicMenus": 2,
     "keyConflictsSameScope": 6
   },
@@ -829,6 +829,360 @@
           "kind": "toolbar",
           "where": "Browser toolbar",
           "label": "Home",
+          "via": "direct"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "library.addToProject",
+      "label": "Library: Add selection to project",
+      "shortLabel": null,
+      "category": "Edit",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "LibraryView registerCommands(addToProject)",
+      "owner": "shared",
+      "tiers": {
+        "video": "primary",
+        "music": "primary",
+        "combined": "primary",
+        "home": "primary",
+        "library": "primary",
+        "browser": "primary",
+        "player": "primary"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Library action bar",
+      "secondaryAccess": [
+        "context-menu",
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Add to project"
+      ],
+      "surfaces": [
+        {
+          "kind": "panel",
+          "where": "Library action bar",
+          "label": "Add to project",
+          "via": "direct"
+        },
+        {
+          "kind": "context-menu",
+          "where": "Library item menu",
+          "label": "Add to project",
+          "via": "direct"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "library.favorite",
+      "label": "Library: Favourite selection",
+      "shortLabel": null,
+      "category": "Edit",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "LibraryView registerCommands(favorite)",
+      "owner": "shared",
+      "tiers": {
+        "video": "secondary",
+        "music": "secondary",
+        "combined": "secondary",
+        "home": "secondary",
+        "library": "secondary",
+        "browser": "secondary",
+        "player": "secondary"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Library action bar",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Favourite"
+      ],
+      "surfaces": [
+        {
+          "kind": "panel",
+          "where": "Library action bar",
+          "label": "Favourite",
+          "via": "direct"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "browser.back",
+      "label": "Browser: Back",
+      "shortLabel": null,
+      "category": "Tools",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "window.api.browser.do(back)",
+      "owner": "browser",
+      "tiers": {
+        "video": "primary",
+        "music": "primary",
+        "combined": "primary",
+        "home": "primary",
+        "library": "primary",
+        "browser": "primary",
+        "player": "primary"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "player"
+      ],
+      "primaryLocation": "Browser toolbar",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Back"
+      ],
+      "surfaces": [
+        {
+          "kind": "toolbar",
+          "where": "Browser toolbar",
+          "label": "Back",
+          "via": "direct"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "browser.forward",
+      "label": "Browser: Forward",
+      "shortLabel": null,
+      "category": "Tools",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "window.api.browser.do(forward)",
+      "owner": "browser",
+      "tiers": {
+        "video": "primary",
+        "music": "primary",
+        "combined": "primary",
+        "home": "primary",
+        "library": "primary",
+        "browser": "primary",
+        "player": "primary"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "player"
+      ],
+      "primaryLocation": "Browser toolbar",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Forward"
+      ],
+      "surfaces": [
+        {
+          "kind": "toolbar",
+          "where": "Browser toolbar",
+          "label": "Forward",
+          "via": "direct"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "browser.reload",
+      "label": "Browser: Reload page",
+      "shortLabel": null,
+      "category": "Tools",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "window.api.browser.do(reload)",
+      "owner": "browser",
+      "tiers": {
+        "video": "primary",
+        "music": "primary",
+        "combined": "primary",
+        "home": "primary",
+        "library": "primary",
+        "browser": "primary",
+        "player": "primary"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "player"
+      ],
+      "primaryLocation": "Browser toolbar",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Reload"
+      ],
+      "surfaces": [
+        {
+          "kind": "toolbar",
+          "where": "Browser toolbar",
+          "label": "Reload",
+          "via": "direct"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "browser.newTab",
+      "label": "Browser: New tab",
+      "shortLabel": null,
+      "category": "Tools",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "App.setView(browser) + window.api.browser.do(open)",
+      "owner": "browser",
+      "tiers": {
+        "video": "secondary",
+        "music": "secondary",
+        "combined": "secondary",
+        "home": "secondary",
+        "library": "secondary",
+        "browser": "secondary",
+        "player": "secondary"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "player"
+      ],
+      "primaryLocation": "Browser tab strip",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "New tab"
+      ],
+      "surfaces": [
+        {
+          "kind": "toolbar",
+          "where": "Browser tab strip",
+          "label": "New tab",
           "via": "direct"
         }
       ],

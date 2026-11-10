@@ -40,6 +40,8 @@ DAW-D4 piano-focus local handlers: `piano.addNote` (Insert), `piano.deleteNotes`
 | Tools | Browser settings | `browser.settings` | `setView('browser')` + `requestBrowserPanel('settings')` |
 | Tools | Show bookmarks bar (Ctrl+Shift+B) | `browser.bookmarksBar` | `browser.do('prefs', { showBar: !showBar })` |
 | Tools | Media on this page | `browser.media` | `setView('browser')` + `requestBrowserPanel('media')` |
+| Edit | Library selection actions (no default keys; registered only while the Library page, not a picker, is mounted) | `library.addToProject`, `library.favorite` | `registerCommands` in `LibraryView.tsx`; act on the current selection, same calls as the action bar buttons |
+| Tools | Browser Back / Forward / Reload / New tab (UX-registry-music-track-actions-b, no default keys; Ctrl K only, toolbar buttons keep direct handlers) | `browser.back`, `browser.forward`, `browser.reload`, `browser.newTab` | `browserTabAction` in App.tsx: `setView('browser')` + `browser.do(action, { id: active })`; New tab = `browser.do('open')` |
 | Tools | Browser home page | `browser.home` | `setView('browser')` + `browser.do('home', { id: active })` (a new tab when none is open) |
 | Tools | Lock Browser | `browser.lock` | `browser.do('lock')` |
 | File | Save / Save as… | `file.save`, `file.saveAs` | `App.saveProject('save' \| 'saveAs')` (Ctrl+S, Ctrl+Shift+S) |

@@ -1615,6 +1615,16 @@ export default function App(): React.JSX.Element {
   const noticeIfRefused = (reason: string | null): void => {
     if (reason) setNotice(reason)
   }
+  // Back / Forward / Reload act on the active Browser tab (same calls as the Browser toolbar buttons).
+  const browserTabAction = (action: 'back' | 'forward' | 'reload'): void => {
+    openPage('browser')
+    void window.api.browser.get().then((s) => {
+      if (!s.data) return setNotice('Unlock the Browser first.')
+      const id = s.state.active
+      if (!id) return
+      void window.api.browser.do(action, { id }).then((r) => !r.ok && r.error && setNotice(r.error))
+    })
+  }
   // Handlers moved out of the old item lists (H2b); labels that depend on state stay dynamic.
   appCommands.current = {
     'file.home': { run: () => openPage('home') },
@@ -1680,6 +1690,15 @@ export default function App(): React.JSX.Element {
           const id = s.state.active
           void window.api.browser.do(id ? 'home' : 'open', id ? { id } : {}).then((r) => !r.ok && r.error && setNotice(r.error))
         })
+      }
+    },
+    'browser.back': { run: () => browserTabAction('back') },
+    'browser.forward': { run: () => browserTabAction('forward') },
+    'browser.reload': { run: () => browserTabAction('reload') },
+    'browser.newTab': {
+      run: () => {
+        openPage('browser')
+        void window.api.browser.do('open', {}).then((r) => !r.ok && r.error && setNotice(r.error))
       }
     },
     'browser.lock': { run: () => void window.api.browser.do('lock').then((r) => !r.ok && r.error && setNotice(r.error)) },
