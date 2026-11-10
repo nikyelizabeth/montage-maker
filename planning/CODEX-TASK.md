@@ -2,7 +2,8 @@
 Last commit: (see git log) UX-never-lose-work-b: fix lint:boundaries (SnapshotsDialog IPC moved to store/snapshotsService.ts; typecheck + lint:boundaries pass)
 Prior: cp3 Version history dialog
 Done: cp3 (SnapshotsDialog.tsx, command file.versionHistory in File menu, docs/help/video/version-history.md + screenshot, harness check ux-version-history.mjs 4/4, commands/uiReachability/snapshotWiring tests 29 pass, typecheck clean; dialog needs a saved clean project, restore reopens via openRecent); cp1 (snapshotOnSave in storage.ts from writeProjectTo); cp2 (project:snapshots:list|create|restore handlers in main/index.ts, window.api.snapshots, storage.ts listProjectSnapshots/createManualSnapshot/restoreProjectSnapshot, shared/snapshotTypes.ts; test/snapshotWiring.test.ts 4 pass; typecheck clean). Restore of foreign ids refused. Renderer must reopen the file after restore.
-Next action: cp4 crash recovery on Home (diagnostics:previousRun -> "We recovered <project>" Open/Compare/Discard; opens as copy; test committed bytes unchanged).
+cp4 partial (App.tsx recovery bar names the project, "Save as a copy…", existing Discard/Keep; snapshotWiring test 5 pass, typecheck clean). Not done in cp4: "Compare" view, Home-page placement (bar shows in workspace).
+Next action: cp5 autosave interval setting (default 60 s) wired to the debounced session write; then cp6 recovered recordings, cp7 FC2 suite, cp8 full test/build/report.
 Failing: none
 Files in progress (uncommitted): none (planning/ files dirty from other work, not mine)
 

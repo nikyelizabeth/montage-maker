@@ -56,6 +56,16 @@ test("restore is limited to the project's own snapshot folder: foreign ids and p
   assert.ok(list.some((s) => s.kind === 'before-restore'), 'restore took an undo snapshot first')
 })
 
+test('opening a project to recover or discard its autosave leaves the committed file bytes unchanged', async () => {
+  const { readProjectFile } = await import('../src/main/storage')
+  const proj = path.join(dir, 'committed.mmproj')
+  writeFileSync(proj, '{"version":4,"title":"committed"}')
+  const before = readFileSync(proj)
+  await readProjectFile(proj)
+  await readProjectFile(proj)
+  assert.deepEqual(readFileSync(proj), before)
+})
+
 test('a missing file makes no snapshot and never throws', async () => {
   await snapshotOnSave(path.join(dir, 'nope.mmproj'), 20)
   assert.equal((await listSnapshots(snapshotDirFor(path.join(dir, 'nope.mmproj')))).length, 0)

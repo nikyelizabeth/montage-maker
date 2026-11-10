@@ -2190,9 +2190,17 @@ export default function App(): React.JSX.Element {
       {recovered && (
         <div className="recovery-bar" role="status">
           <span>
-            Recovered unsaved changes from your last session
-            {recovered.savedAt ? ` (autosaved ${new Date(recovered.savedAt).toLocaleString()})` : ''}.
+            We recovered {recovered.filePath ? `“${recovered.filePath.split(/[\\/]/).pop()?.replace(/\.[^.]+$/, '')}”` : 'your unsaved project'}: unsaved changes from your last session
+            {recovered.savedAt ? ` (autosaved ${new Date(recovered.savedAt).toLocaleString()})` : ''}. The saved file is untouched until you save.
           </span>
+          {recovered.filePath && (
+            <button
+              title="Keep the recovered changes as a new file; the original stays as last saved"
+              onClick={() => { void saveProject('saveAs'); setRecovered(null) }}
+            >
+              Save as a copy…
+            </button>
+          )}
           {recovered.filePath && (
             <button
               title="Throw away the recovered changes and reopen the project as last saved"
