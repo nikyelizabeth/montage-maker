@@ -855,10 +855,6 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
           c.fillStyle = 'rgba(0,0,0,0.38)' // design-check-allow: hold shade drawn over clip colour
           c.fillRect(X(b.holdAt), y + 2, Math.max(1, (b.x1 - b.holdAt) * pps - 1), rowH - 4)
         }
-        if (b.clip.look?.length || b.clip.dynamic) {
-          c.fillStyle = 'rgba(255,255,255,0.55)' // design-check-allow: effect strip drawn over clip colour
-          c.fillRect(x, y + 2, w, 2)
-        }
         c.globalAlpha = 1
         if (b.cut) {
           c.fillStyle = col.danger
@@ -912,6 +908,15 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
           }
         }
       }
+      // Look stripe (VideoEditorV5): an accent line along the bottom of every clip with a look or dynamic effect, over any thumbnails.
+      c.fillStyle = col.accent
+      for (let i = firstAfter(row, t0); i < row.length && row[i].x0 < t1; i++) {
+        const b = row[i]
+        if (!b.clip.look?.length && !b.clip.dynamic) continue
+        c.globalAlpha = b.ref ? 1 : 0.55
+        c.fillRect(X(b.x0), y + rowH - 5, Math.max(1, (b.x1 - b.x0) * pps - 1), 3)
+      }
+      c.globalAlpha = 1
       for (const s of model.shorts) {
         if (s.row !== r || s.to < t0 || s.from > t1) continue
         c.fillStyle = hatch ?? col.danger

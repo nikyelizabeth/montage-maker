@@ -1,37 +1,37 @@
 ﻿## STATE (updated 2026-11-10 by Claude)
-Last commit: see git log (UX-cross-app-handoff cp1 UI wiring)
-Done: pure hand-off logic src/shared/handoff.ts + AudioLink + test/handoff.test.ts (6 pass); renderer service src/renderer/src/store/handoff.ts (send/bounceBack via audio:derive:clips 'bounce'/revert/unlink, one undo step each); soundtrack-piece context menu entries in TimelineView (Edit audio in Music Studio / Use edited audio / Back to original / Unlink); typecheck OK
-Also done: send opens Music Studio (mm:open-studio event handled in App.tsx -> switchStudio).
-Also done (cp1 UI): 🔗 badge on linked pieces in the timeline + "Open source in Music Studio" menu entry; typecheck OK.
-Also done: badge shows ⚠ instead of 🔗 when a link is stale/missing (linkStatus per draw); typecheck OK.
-Also done: window.alert replaced by the timeline's auto-hiding note (setPanelNote); typecheck OK.
-Also done: 4 hand-off commands (timeline.handoffSend/Use/Revert/Unlink) registered in commands.ts + commandOrganisation + command map doc + ui-feature-inventory fixture; commands/uiReachability/handoff tests 25 pass, typecheck OK.
-Also done: help page docs/help/video/edit-audio-in-music-studio.md + README link; docs:map regenerated; full npm test: 3132 tests, 3131 pass, 0 fail.
-Next action: none for this task; screenshot queued as planning/queue/3600a1-UX-cross-app-handoff-b.md; cp2 deferred (no image studio) in DEFERRED-FEATURES.md. Report: planning/reports/UX-cross-app-handoff.md (partial).
+Last commit: see git log (cp1 part 1: Video look stripe under clips, TimelineView.tsx ~line 915)
+Done: cp1 part 1 (look stripe: accent 3px line at clip bottom, drawn after thumbnails; typecheck OK, no harness screenshot yet)
+Next action: bigger zoomed filmstrips (planRow/stripFor in TimelineView.tsx ~886-906), then Music track-colour clips with darker waveform; compare to planning/designs/concept/VideoEditorV5.png.
 Failing: none
-Files in progress (uncommitted): none of mine
+Files in progress (uncommitted): none from this task (the many modified planning/* and planning/app/shots/* files were already dirty on entry and were not touched)
+
+Survey notes: the shared playhead already has an accent glow (src/renderer/src/ui/ui.css:840 `.ph`), so "playhead glow" needs only a theme/reduced-motion check. Playhead component is src/renderer/src/ui/Playhead.tsx; Combined playhead is components/CombinedPlayhead.tsx + styles.css ~8918. Consider splitting into 3465b2 (Music+Video+Combined) and 3465b3 (Home+Documents+Browser+Player).
 
 # Task
 
-Status: done
+Status: ready
 Model: sonnet
-Id: UX-cross-app-handoff
+Id: UX-visual-polish-v5
 Release: 1.6.9
 Lane: A
 Size: large
-Depends: UX-never-lose-work
-Owns: src/renderer (context menus, hand-off service), src/main (project linking), test/
-Must-not-touch: native/
+Depends: none
+Owns: src/renderer (shared timeline/clip/card/meter components, theme tokens)
+Must-not-touch: native/, export pipeline, project data format
 
 ## Goal
-Owner 2026-11-07 (ADDENDUM-UX-QUALITY UQ-7). The suite should beat separate apps: send a clip to another studio and get it back updated. Check roadmap 1.6.12 combined-model work (drafts/1.6.12/3619) and build on the same model rather than a parallel one.
+Round 5 visual pass (owner 2026-11-07 18:33 PT) for the studios that exist: Music (instrument icons, track-colour clips with darker waveform, playhead glow), Video (look stripe under clips, bigger zoomed filmstrips, scopes corner), Combined (section tint behind timeline, beat lines pulse in playback), Home (real project frame on cards, time-of-day backdrop), Documents (paper page option, chord symbols in accent, margin comment bubbles), Browser (purple Private tab edge, waveform on hover), Player (ambient bias glow from the video, chapter colours in playlist). Targets: planning/designs/concept/<Studio>V5.png. Shared components only; reduced motion / transparency honoured; no fake data. If too big, split into 3465b2 etc. (max 3).
 
 ## Checkpoints
-1. Video/Combined: right-click audio clip -> "Edit audio in Music Studio" opens a linked music project; saving/bouncing replaces the clip (non-destructive, original kept, undo works).
-2. Video/Docs: right-click image or still -> "Edit in Image Studio" with the same round-trip.
-3. Linked items show a badge + "Open source" / "Unlink"; stale links detected on open.
-4. Tests for round-trip, undo, missing linked project, unlink.
-5. Report planning/reports/UX-cross-app-handoff.md, Status: done.
+1. Music + Video + Combined timeline visuals.
+2. Home + Documents + Browser + Player visuals.
+3. Side-by-side harness screenshots vs V5 PNGs in planning/reports/UX-visual-polish-v5.md; typecheck, targeted tests, reachability, full npm test + build. Status: done.
+
+Board index: planning/designs/concept/INDEX.md (which board is the target for each screen).
+
+Menu row (owner 20:01 PT): keep the File/Edit/View/Media/Tools/Window/Help row on this screen as a slim 28 px row above the top bar per designs/concept/HomeMenuV1.png.
+
+All-themes gate (owner 2026-11-09 15:03 "make sure all themes work"): every theme â€” Mirage, Studio, Hardware, Light, Gray, Pink, High contrast (and System following the OS) â€” must render correctly: readable text/contrast, no invisible or clipped controls, meters/waveforms/selection visible, focus rings visible. UI tasks: screenshot review in EVERY theme (not only Mirage/Light) before SIGNOFF. Release QA: run `npm run qa:ui -- --matrix=nightly` (all themes x 3 sizes x 2 scales) serially; any theme failure is HIGH.
 
 
 ## Manager 2026-11-09 22:55
