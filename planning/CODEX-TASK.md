@@ -1,7 +1,7 @@
-﻿## STATE (updated 2026-11-10T15:20 by claude-opus)
-Last commit: (this) 1.6.10 plugins: DAW-E4 partial - polySynth staleness fix, report, follow-ups 3540a/3540a1, original text, log, STATE, Status done
-Done: cp1 (e82a833f: model + setPluginSlots + presets store + tests 11/11 + spec); full suite run (1 false-stale fixed), build OK; report; follow-ups queued
-Next action: none in this task; remainder is queue/3540a (after 3530a) and 3540a1
+﻿## STATE (updated 2026-11-10T15:10 by claude-opus)
+Last commit: (this commit) 1.6.10 plugins: DAW-E5 cp1 editor window design + registry/layout/placement + broker
+Done: cp1 design section 15 + senior-engineer review; shared editorWindows.ts; main pluginEditors.ts broker; test/pluginEditors.test.ts 15/15
+Next action: none in this task; remainder is planning/queue/3550a (native editor surface, wiring, IPC, UI, in-app checks) and 3550a1 (UI review)
 Failing: none
 Files in progress (uncommitted): none
 
@@ -10,44 +10,40 @@ Files in progress (uncommitted): none
 Status: done
 Model: opus
 Agents: claude-opus
-Id: DAW-E4
+Id: DAW-E5
 
 ## Goal
-Save and restore plugin state inside the music project, and recover projects whose plugins are missing, without corrupting or dropping anything. This touches the project format, so it is sonnet.
+Open plugin editors in detachable native windows through the EXISTING docking and window framework (UI13 registry, C10 view-window pattern), not a new window framework.
 
 ## Scope
-- Plugin state stored as an opaque, versioned blob in the optional music section of the project (SH1b / B5 model). Unknown fields and blobs preserved byte for byte.
-- Restore on load: the host (DAW-E3) receives the blob and the plugin id; state failure marks that slot "state not restored" and keeps the blob.
-- Missing plugin: the project keeps the plugin reference and blob; the slot shows "missing plugin", passes audio through (bypass) with a notice, and never deletes the slot. Relink: the user can point the slot at a replacement plugin found by name/vendor/id; the old blob is kept until the user chooses to discard it.
-- Version and device portability: a state from a different plugin version is kept and flagged, not silently applied.
-- Presets: save/load plugin presets in per-profile storage (not in the project unless the user exports with it).
-- Protected projects: plugin state blobs are encrypted with the project's encryption like other protected content; no plaintext on disk.
-- A corrupt blob makes that plugin slot `corrupt`, not the whole music part (same rule as the ARCH-2 sections).
+- Plugin editor opens as a registered panel/window kind in the UI13 docking registry; it can be detached, moved, redocked, and restored from the per-profile saved layout.
+- The native editor surface is hosted by the plugin-host process (DAW-E1). The renderer never gets a plugin handle or raw window handle; main brokers open/close.
+- Editor windows use the narrow view-window IPC allowlist from C10: no new audio invokes beyond transport.
+- Closing the editor does not unload the plugin or stop audio. Profile lock or logout closes all editors and keeps audio state consistent.
+- Multi-monitor: reuse UI13 disconnected-monitor recovery; an editor on a missing monitor is brought back on screen.
 
 ## Acceptance criteria (from the addendum, copied)
-- "Plugin scan ... missing-plugin recovery, version/device portability, ..."
-- "Handle plugin state save/restore and project relinking."
-- Section 7: "restore their state ... handle missing plugins without corrupting a project."
-- Section 4: "No leaked plaintext temp media or credentials."
+- "plugin editors in detachable/native windows"
+- Section 0D journey 6: "Detach Mixer, Piano Roll, Timeline, Preview and Library to multiple monitors -> save workspace -> relaunch / disconnect monitor -> ensure window recovery, focus, shortcut dispatch and synchronized state all work." (slice: plugin editor only)
+- Section 7: "Test detached windows across monitors, accessibility, hidden/private profiles, decoy/locked states, saved layouts and project portability."
 
 ## Tests
-- Round trip: save, reopen, state restored (fixture stub plugin with a known parameter value).
-- Missing plugin: project loads, saves with the blob byte-identical, slot reports missing, no other track affected.
-- Corrupt blob: that slot corrupt, rest of music section intact.
-- Old project without plugin data loads and saves unchanged (migration test).
-- Protected project: no plaintext blob on disk (inspect profile and temp folders in the test).
+- Unit: editor window registry, open/close/restore state, layout save and load with an editor kind, disconnected-monitor placement (pure logic).
+- IPC: an editor view cannot invoke anything outside the allowlist (test).
 - Run the touched test files plus `npm run typecheck`.
 
-## In-app checks
-One check on the test instance: open a project with a stub plugin, remove the stub from the plugin folder, reopen: slot shows "missing plugin", project intact. Screenshot.
+## In-app checks (the two that matter)
+1. Open the stub plugin editor, detach it to a second window, close the app, relaunch: editor restored in the saved place.
+2. Lock the profile while an editor is open: editor closes, no plugin content visible, no crash. Screenshot both.
+Multi-monitor disconnect: user check on real hardware (report as manual).
 
 ## Security notes
-Blobs are treated as untrusted input: size caps before reading; no blob is executed by main; protected blobs encrypted.
+No protected titles in window titles when locked; editor window cannot reach key material; allowlist enforced in main.
 
 ## Depends on
-DAW-E3 (3530), DAW-B5 (3260 project model), SH1b migrations.
+DAW-E3 (3530), DAW-C10 (3385 view-window pattern), UI13 (2160).
 
 ## Rules
 - Read CLAUDE.md first; docs win on conflicts. Never touch the stable 1.2.0 checkout or real user data.
 - Track B: add a short "Readiness check" to the report.
-- Commit rule: when the task is done, commit your work on develop with a message in the style of git log ("1.6.10 plugins: DAW-E4 ..."), after the relevant tests pass. Never leave finished work uncommitted.
+- Commit rule: when the task is done, commit your work on develop with a message in the style of git log ("1.6.10 plugins: DAW-E5 ..."), after the relevant tests pass. Never leave finished work uncommitted.

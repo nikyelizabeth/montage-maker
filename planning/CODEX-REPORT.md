@@ -1,10 +1,9 @@
-# CODEX-REPORT: DAW-E4
+# CODEX-REPORT: DAW-E5
 
 Agent: claude-opus
-Result: partial (project side done; host state channel + slot UI + in-app check -> 3540a, UIREVIEW 3540a1)
-Full report: planning/reports/DAW-E4.md
+Result: partial (design + shared/main logic done; native editor surface, wiring, IPC, UI, in-app checks -> 3550a, UIREVIEW 3550a1)
+Full report: planning/reports/DAW-E5.md
 
-Journey status: unchanged (nothing user-visible yet; old projects load and save unchanged).
-Done: plugin slots + opaque versioned state blobs in the music section, per-slot corrupt/newer/missing/version-differs (pass-through or not applied; the music part never turns corrupt), relink keeping the old blob, setPluginSlots command, per-profile encrypted presets; pluginState 11/11, protected envelope and encrypted presets leave no plaintext (profile + temp checked).
-Also: polySynthNative staleness check fixed (false-stale after DAW-E3 headers).
-Commits: e82a833f + report commit.
+Journey status: unchanged (no editor can be opened yet; nothing user-visible).
+Done: design section 15 (senior-engineer: proceed with changes, all blockers accepted), src/shared/plugins/editorWindows.ts (keys, registry, per-project plugineditors.json, monitor recovery, safe titles), src/main/pluginEditors.ts (PluginEditorBroker over an injected EditorSurface; unavailable surface until the host has editors); pluginEditors 15/15, windows/workspace/pluginState 39/39, typecheck clean, MAP current.
+Commits: see CODEX-LOG line.

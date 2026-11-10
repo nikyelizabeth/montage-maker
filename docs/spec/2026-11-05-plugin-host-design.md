@@ -129,6 +129,30 @@ These amend the sections above; where they differ, this section wins.
 
 **Protocol (amends 9).** Per-slot latency fields in E6 are a protocol version bump negotiated through the ARCH-1 version rule, not a silent addition (unknown fields are refused).
 
+## 15. Editor windows (DAW-E5)
+
+Builds on section 2 ("the host owns the native window of each plugin editor") and section 8. No new window framework: the editor is one more kind (`pluginEditor`, reserved in `FUTURE_KINDS`) handled by main with the UI13 placement rules (`clampBounds`, display-change re-fit, `mayWrite`/`mayRestore`).
+
+**Surface.** The editor is a top-level native window created by `mm-plugin-host` for its own plugin (one plugin per host, so one editor per host). It is never parented into an Electron window: cross-process parenting across integrity levels (LPAC/low-integrity host vs. the app) is refused by Windows and would let the plugin draw over app content. The renderer never receives an HWND, a plugin handle or a process id. The window title is set by the host from a string main passes ("<plugin name> - <track name>"; a protected or locked project gets "Plugin editor" only).
+
+**Docked and detached.** A native editor cannot live inside a React panel, so "docked" means *parked*: the native window is hidden and the editor is listed in the music dock's "Plugin editors" list (plugin, track, Show, Close). "Detached" means the native window is shown, movable to any monitor. Show/park/close map onto the UI13 verbs (pop out / dock / close). Closing or parking never unloads the plugin or touches audio: the host keeps processing.
+
+**Identity and layout.** An editor is keyed by `pluginEditor:<chain>:<slotId>` where chain is `master` or `t.<trackId>` (both opaque music ids, validated with `isMusicId`; no names). Placement is kept per profile in a separate file `plugineditors.json` (`{ version: 1, editors: [{ key, state: 'detached'|'parked', bounds, displayId }] }`, max 64 entries, unknown fields and keys dropped), written under the same rules as `windows.json` (never in decoy or locked sessions) and not written for protected projects (their slot ids stay out of profile files). `windows.json` is not changed. On project open, an entry is restored only if its slot exists in that project and the slot can host (not missing/corrupt/newer); bounds are clamped with `clampBounds` to the current displays, so an editor saved on an unplugged monitor comes back on screen.
+
+**IPC.** Renderer -> main: `plugin:editor:open|park|close|list` (editor window role only, `musicStudio` gate, key validated, refused when locked). These are NOT in any view allowlist: `VIEW_AUDIO_INVOKE` stays `['audio:transport']`, so a detached view (and the editor itself, which is not a web page) cannot reach them. Main -> service -> host: `editorShow{bounds,title}`, `editorHide`, `editorClose`, and host -> service -> main `editorBounds{rect}` / `editorClosed{reason}` / `editorUnavailable{reason}` (versioned, unknown fields refused, rect values checked finite and clamped by main before use or storage). The host only shows an editor at bounds main gave it; a host-reported rect is treated as untrusted input.
+
+**Lock, logout, stop.** On lock/logout main closes every editor first (as part of `closeViews`), then the host is killed per section 12. The editor list in memory is cleared; nothing about open editors is written while locked. Service stop or host crash closes its editor and the entry is marked parked (the slot shows the crash notice of section 7).
+
+**Review (senior-engineer, sonnet, 2026-11-10): proceed with changes. Accepted, amending the text above:**
+- Entries carry the project record id (the same id the keyring/recents use, no name or path): `{ version: 1, projects: { <projectId>: editors[] } }`, cap 64 editors per project and 32 projects (oldest dropped). Only the open project's entries are restored.
+- `closeAll()` never changes what is persisted: the clean-exit save takes its snapshot before `closeViews()` (as `saveLayout()` does at shutdown); lock paths set `locked` before the hook, so `mayWrite` refuses any write.
+- Titles: the generic "Plugin editor" title unless the project is positively known to be unprotected and the session is neither decoy nor locked; control and bidi characters stripped, 120 characters max.
+- IPC handlers land with the native surface and the UI (follow-up), not before; tests pin that no `plugin:editor:*` channel is in `VIEW_INVOKE`, `VIEW_PANEL_INVOKE` or `PLAYER_INVOKE`. `windows.json` never accepts `pluginEditor` entries.
+- `clampBounds` gets the saved `displayId` as preferred display; the display-change re-fit covers parked entries too; host-reported rects are clamped before they are stored. In-memory registry capped and idempotent per key; entries dropped when the slot is removed or the project closes.
+- Native follow-up must add: JUCE message loop on the host main thread with processing on a second thread; per-monitor DPI v2 with explicit DIP <-> physical conversion (main works in Electron DIP); resize via the plugin's size constraints, fixed-size editors reported as such; tool-window/owner style so editors stay out of the taskbar/Alt-Tab and do not steal focus on restore; app shortcuts do NOT reach a foreign editor window (documented limit, no key forwarding); on lock the service destroys editor windows before killing the host; host death emits `editorClosed` from the service side. LPAC hosts may not be able to show plugin GUIs (see 3530b).
+
+**Not built yet (staged).** The native editor surface needs the host to link the JUCE GUI modules and run a message loop on its main thread with processing on a second thread, and it needs plugins running in the service (3530a). Until then main reports `editorUnavailable{reason:'host-has-no-editor'}` and the UI says so.
+
 ## 13. Open items
 
 - Measure handoff latency and CPU at block sizes 64-1024 (E3/E6); adjust default slot count and run-ahead.
