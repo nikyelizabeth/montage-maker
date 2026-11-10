@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { secondsToSamples } from '../src/shared/music/timebase'
 
 const calls: unknown[] = []
 ;(globalThis as unknown as { window: unknown }).window = {
@@ -9,9 +10,12 @@ const calls: unknown[] = []
 const link = await import('../src/renderer/src/store/combinedPlayheadLink')
 const transport = await import('../src/renderer/src/store/musicTransport')
 
-test('conversions: seconds to samples and samples to frame-snapped video seconds', () => {
-  assert.equal(link.secondsToSamples(2, 48000), 96000)
-  assert.equal(link.secondsToSamples(-1, 48000), 0)
+test('conversions: timebase seconds→samples; Combined clamps non-positive; samples→frame-snapped video seconds', () => {
+  assert.equal(secondsToSamples(2, 48000), 96000)
+  // Linked scrub uses timebase for positive times; non-positive stays at sample 0 (UI clamp).
+  link.setLinkSampleRate(48000)
+  link.videoSeekedLinked(-1)
+  assert.equal(transport.musicPlayhead(), 0)
   assert.equal(link.samplesToVideoSeconds(48000 * 1.51, 48000, 30, 10), Math.round(1.51 * 30) / 30)
   assert.equal(link.samplesToVideoSeconds(48000 * 99, 48000, 30, 10), 10 - 1 / 30)
 })

@@ -1,8 +1,12 @@
-# CODEX-REPORT — ARCH-complexity-paydown-rest
+# FC3-sync-time-music-video
 
-Agent: cursor  
-Result: waiting  
-Commits: b9f6b3f5 (bookkeeping)  
-Depends unmet: ARCH-complexity-paydown-1.6.9 (not on develop; lane-b tip 8f46107b contains squash 3166f544 listing paydown cp1–cp3 but merge-b/READY absent; FAILED-3166f544dc npm test exit 1)
+Agent: Cursor  
+Result: done  
+Lane: A  
+Report: planning/reports/FC3-sync-time-music-video.md
 
-See planning/reports/ARCH-complexity-paydown-rest.md.
+## Journey status
+Export song-in-Music-Video still waiting on **3500c**. Time/anchor contracts (beat/frame/sample/absolute) landed for that work.
+
+## Summary
+TIME-ANCHORING.md + timebase helpers; video clip anchors; property + contract-guard tests; cross-studio immer undo; Combined playhead uses timebase for seconds→samples. CP5: Depends **3500c**. typecheck OK; targeted tests 34/34 then 10/10 including playhead. Dirty entry tree not committed.
