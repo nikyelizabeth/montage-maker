@@ -1,13 +1,14 @@
 ﻿## STATE (updated 2026-11-09T21:00 by claude-opus)
-Last commit: (cp2) replan 05-08 (cp1 69532b6e)
-Done: cp1 01-04; cp2 05 Claude/Cursor, 06 GitHub design, 07 cross-platform/hardware QA, 08 CI/CD release
-Next action: write 09-13 and 00-EXECUTIVE-SUMMARY, report planning/reports/PLAN-full-replanning-program.md, CODEX-LOG line, Status done
+Last commit: (cp3) replan 09-13 + 00 + report (cp1 69532b6e, cp2 8f8b2a4b)
+Done: cp1 01-04; cp2 05-08; cp3 09-13, 00-EXECUTIVE-SUMMARY, report, log. TASK DONE.
+Next action: owner reviews planning/replan/00-EXECUTIVE-SUMMARY.md (O-1..O-10); Part A of 12 proceeds under existing rules
 Failing: none known
-Files in progress (uncommitted): planning/CODEX-TASK.md (STATE). Pre-existing dirty paths on entry (not mine, not committed): .gitignore, docs/DAW-FEATURE-MATRIX.md, docs/MAP.md, docs/THIRD-PARTY-AUDIO.md, planning/CODEX-TASK.md, planning/CURRENT-RULES.md, planning/MANAGER-DECISIONS/G1-studio-framework.md, planning/adr/ADR-001-*, planning/app/checks/*, planning/app/shots/*
+Files in progress (uncommitted): none of mine. Pre-existing dirty paths on entry (not mine, not committed): .gitignore, docs/DAW-FEATURE-MATRIX.md, docs/MAP.md, docs/THIRD-PARTY-AUDIO.md, planning/CODEX-TASK.md, planning/CURRENT-RULES.md, planning/MANAGER-DECISIONS/G1-studio-framework.md, planning/adr/ADR-001-*, planning/app/checks/*, planning/app/shots/*
 
 # Task
 
-Status: ready
+Status: done
+Output: 69532b6e, 8f8b2a4b, cp3 (see CODEX-LOG)
 Model: opus
 Agents: claude-opus
 Id: PLAN-full-replanning-program
