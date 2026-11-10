@@ -34,6 +34,15 @@ if(WIN32)
     target_link_libraries(mm_audio_service PRIVATE avrt winmm)
 endif()
 
+# Linux (PQ-5): ALSA + JACK back ends. PipeWire is reached through its ALSA (pipewire-alsa) and JACK (pipewire-jack)
+# compatibility layers; there is no native PipeWire back end. JACK is loaded at run time, so it is not a hard dependency.
+# Build deps: libasound2-dev (+ libjack-jackd2-dev optional). Windows-only WASAPI/ASIO flags above are ignored on Linux.
+if(UNIX AND NOT APPLE)
+    target_compile_definitions(mm_audio_service PRIVATE JUCE_ALSA=1 JUCE_JACK=1)
+    find_package(Threads REQUIRED)
+    target_link_libraries(mm_audio_service PRIVATE Threads::Threads ${CMAKE_DL_LIBS})
+endif()
+
 # Real-time core tests: plain C++17, no JUCE, no device (fixed clock). Run: build/Release/mm-rt-test.exe [soak <seconds>]
 add_executable(mm_rt_test test/rt_test.cpp)
 target_include_directories(mm_rt_test PRIVATE src)

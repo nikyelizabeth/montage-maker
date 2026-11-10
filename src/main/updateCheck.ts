@@ -118,6 +118,8 @@ export interface CheckerDeps {
   shutDown?: () => Promise<void>
   /** One updater owner per installation: null when another process holds it (then this one neither checks nor downloads). */
   acquireOwner?: () => Promise<{ release(): Promise<void> } | null>
+  /** Linux .deb: updates are announced with a link only; download and install are refused here (PQ-5). */
+  noticeOnly?: boolean
   /** Git sha from packaging; when omitted, resolved from build-info.json candidates. */
   buildSha?: string | null
   /** Override paths for build-info.json (tests). */
@@ -212,6 +214,7 @@ export function createUpdateChecker(d: CheckerDeps): UpdateChecker {
       build: d.build,
       channel: ch,
       packaged: d.packaged,
+      ...(d.noticeOnly ? { noticeOnly: true } : {}),
       signed: false,
       settings: s,
       stableOnly: d.build === 'stable' && s.feed === 'stablePrivate',
@@ -331,6 +334,7 @@ export function createUpdateChecker(d: CheckerDeps): UpdateChecker {
     check,
     download() {
       if (downloading) return downloading.promise
+      if (d.noticeOnly) return Promise.resolve(view())
       if (status.state !== 'available' || !offered) return Promise.resolve(view())
       const job = { token: d.newCancel(), cancelled: false, promise: null as unknown as Promise<UpdatesView> }
       job.promise = runDownload(offered, job).finally(() => (downloading = null))

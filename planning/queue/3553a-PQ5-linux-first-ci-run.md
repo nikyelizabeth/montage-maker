@@ -1,0 +1,25 @@
+# Task
+
+Status: queued
+Model: sonnet
+Id: PQ5-linux-first-ci-run
+Release: 1.6.10
+Lane: A
+Size: medium
+Depends: PQ5-linux-package-publish
+Owns: .github/workflows/release-platforms.yml, native/audio-service/CMakeLists.txt, scripts/build-native.mjs, scripts/build-linux-wsl.ps1, scripts/ci/check-packaged-service.mjs, build/linux/, docs/LINUX-BETA.md, package.json (build.linux, build.deb only)
+Must-not-touch: planning/release-auto.ps1, planning/watch-tasks.ps1, Windows packaging (build.win, build.nsis)
+
+## Goal
+3553 wrote the Linux packaging config, workflow, WSL fallback and updater notice, but nothing was built on Linux (this machine is Windows without WSL results). Prove it and fix what breaks.
+1. Run `scripts/build-linux-wsl.ps1` (if a WSL distro exists) or the workflow via workflow_dispatch (upload off). Done when: AppImage + deb + latest-linux.yml exist and `npm run ci:packaged-service -- linux dist/linux-unpacked/resources` prints ok.
+2. Fix JUCE/CMake problems on Linux (Main.cpp, RtThread.h, Sandbox.h, CrashHandler.h are `_WIN32`-guarded but never compiled on Linux; the audio pipe transport may need a Unix socket path). Done when `mm-audio-service` and the plain C++ tests (mm-dsp-test, mm-rec-test, mm-sampler-test, mm-midi-test, mm-rt-test) build and pass on Linux.
+3. xvfb launch smoke green in CI. Done when the ubuntu job in ci.yml and the linux job both pass.
+4. Confirm the deb detection (`/opt/Montage Maker/` execPath) and the MIME xml install on a real deb (`dpkg -c`). Done when `dpkg -c` lists /usr/share/mime/packages/montage-maker-project.xml.
+5. Confirm electron-updater picks `latest-linux.yml` for an AppImage (generic feed test with a local server). Done when a test or logged manual run shows the AppImage downloading from latest-linux.yml.
+
+## Manager decisions
+- Linux plugin scanning/hosting stays out (Windows-only targets); listed as a limitation in docs/LINUX-BETA.md.
+- test:native JS wrappers look for .exe names: the workflow runs the C++ test binaries directly instead. Porting those wrappers is optional.
+- Ships as "Linux (beta)", unsigned, x64 only; arm64 needs an owner decision on runner cost.
+- Commit rule: "1.6.10 platform: <Id> ..." plus `(Claude)`; full npm test + build before the last commit.

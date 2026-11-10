@@ -73,6 +73,7 @@ export function UpdatesDialog({ onClose, onInstall }: Props): React.JSX.Element 
   }, [])
 
   const checking = v?.status.state === 'checking'
+  const openReleasesPage = (): Promise<unknown> => window.api.updates.openReleases()
   return (
     <Dialog
       title="About and updates"
@@ -133,8 +134,12 @@ export function UpdatesDialog({ onClose, onInstall }: Props): React.JSX.Element 
             )}
             <div className="row">
               {v.status.state === 'available' && (
-                <button className="primary" onClick={() => void window.api.updates.download().then(setV)} title="Download this version now; nothing is installed until you choose to restart">
-                  Download update
+                <button
+                  className="primary"
+                  onClick={() => void (v.noticeOnly ? openReleasesPage() : window.api.updates.download().then(setV))}
+                  title={v.noticeOnly ? 'Open the download page; install the new package with your package manager' : 'Download this version now; nothing is installed until you choose to restart'}
+                >
+                  {v.noticeOnly ? 'Open download page' : 'Download update'}
                 </button>
               )}
               {v.status.state === 'downloading' && (
@@ -166,7 +171,7 @@ export function UpdatesDialog({ onClose, onInstall }: Props): React.JSX.Element 
                 {checking ? 'Checking…' : 'Check for updates'}
               </button>
               <button
-                onClick={() => void window.api.updates.openReleases()}
+                onClick={() => void openReleasesPage()}
                 title="Open the public release page in your web browser (installers and notes)"
               >
                 Open releases page

@@ -6,7 +6,7 @@ import { CHANNEL } from './channel'
 import { getDataKey, isEncrypted } from './security'
 import { readAppJson, writeAppJson } from './storage'
 import { createUpdateChecker, type UpdateChecker, type UpdaterLike } from './updateCheck'
-import { cleanPrefs, isLocalTestFeed, RELEASE_SOURCE, updateChannel, type UpdatesView } from '../shared/updates'
+import { cleanPrefs, installKind, isLocalTestFeed, RELEASE_SOURCE, updateChannel, updateNoticeOnly, type UpdatesView } from '../shared/updates'
 
 /**
  * electron-updater set up so nothing downloads or installs by itself: the user chooses Download, then Restart to install.
@@ -61,6 +61,7 @@ export function initUpdates(h: UpdateHooks): UpdateChecker {
     build: CHANNEL,
     version: app.getVersion(),
     packaged: app.isPackaged,
+    noticeOnly: app.isPackaged && updateNoticeOnly(installKind(process.platform, process.env, process.execPath)),
     updater: () => (updater ??= makeUpdater()),
     loadPrefs: async () => (isEncrypted() && !getDataKey() ? null : cleanPrefs(await readAppJson('updates').catch(() => null))),
     savePrefs: (p) => writeAppJson('updates', p),

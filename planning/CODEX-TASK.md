@@ -1,18 +1,23 @@
-﻿## STATE (updated 2026-11-10T18:00 by claude)
-Last commit: (this commit) 1.6.10 mixer: MX5-strip-inserts-sends-gr checkpoint 0 (stereo width reference maths + fixtures), follow-ups queued
-Done: stereo width reference maths (src/shared/music/stereoWidth.ts) and 6 fixture tests; code audit of existing mixer insert/polarity/GR state
-Next action: none in this task; remainder is planning/queue/MX5a (GR meters, Sonnet), planning/queue/MX5c + MX5c1 review (insert/send slots UI, Opus), planning/queue-gated/MX5b (width model + native, G4 gate, Sonnet)
+﻿## STATE (updated 2026-11-10 by Claude)
+Last commit: see git log (1.6.10 platform: PQ5-linux-package-publish)
+Done: Linux config, CMake flags, deb notice-only updater, packaged-service check, release-platforms.yml, WSL fallback, docs/LINUX-BETA.md
+Next action: none here; Linux build verification is queued as 3553a-PQ5-linux-first-ci-run
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
 Status: done
-Model: haiku
-Id: MX5-strip-inserts-sends-gr
+Model: sonnet
+Id: PQ5-linux-package-publish
 
 ## Goal
-MX-5 from planning/roadmap/ADDENDUM-AUDIO-MIXER-2026-11-06.txt (release 1.6.10): show insert and send slots on each mixer strip (add, bypass, reorder, open editor; reusing the C8 insert chain and DAW-E3/E5), gain-reduction meters for built-in compressors and plugins that report it, and phase-invert and stereo-width controls per channel (applied in the audio service, automatable).
-## Rules
-Reuse the existing mixer UI and docking; no new window framework. Tests for phase/width DSP against fixtures; UI checks at 1280x800. If any part needs audio-thread changes beyond a parameter, mark it and do that part on sonnet.
-Commit rule: when done, commit on develop ("1.6.10 mixer: <Id> ...", Codex adds "(Codex)") after the relevant tests pass. Never leave finished work uncommitted.
+Ship Linux from 1.6.10 (planning/roadmap/ADDENDUM-PLATFORM-QUALITY-2026-11-05.txt, PQ-5). Depends on 3552 and the 1.6.7 CI work (if that CI does not exist yet, create .github/workflows first).
+1. electron-builder Linux targets: AppImage + deb (x64; arm64 if the runner allows), desktop entry, icons, MIME types for project files; productName/ids unchanged.
+2. Build mm-audio-service on Linux (JUCE ALSA + JACK; document PipeWire via its ALSA/JACK layers); package it like Windows and make the packaged-service check platform-aware in a NEW CI check (do not edit release-auto.ps1).
+3. Auto-update for AppImage via electron-updater (latest-linux.yml); deb shows an "update available" notice with link.
+4. Workflow .github/workflows/release-platforms.yml: on GitHub release "published", build Linux (and macOS from 3592) on free runners, run unit + native tests + xvfb launch smoke, upload artifacts and update yml to THE SAME release. Fail = no upload for that platform, logged.
+5. Fallback script planning/../scripts/build-linux-wsl.ps1 (repo scripts/, not planning/) building the AppImage via WSL when CI is unavailable.
+6. Release notes/download page text: "Linux (beta)" label; known limitations listed honestly.
+Tests: packaging config tests, updater channel tests, CI dry run on a tag in a fork-safe way (workflow_dispatch with upload disabled).
+Commit rule: when done, commit on develop ("1.6.10 platform: <Id> ...", Codex adds "(Codex)") after the relevant tests pass. Never leave finished work uncommitted. Never edit planning/watch-tasks.ps1 or planning/release-auto.ps1. Never buy anything; anything that costs money is logged "needs owner".

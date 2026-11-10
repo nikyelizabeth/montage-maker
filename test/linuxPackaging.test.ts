@@ -1,0 +1,89 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { test } from 'node:test'
+import { createUpdateChecker, type UpdaterLike } from '../src/main/updateCheck'
+import { installKind, updateNoticeOnly } from '../src/shared/updates'
+// @ts-expect-error plain .mjs script without types
+import { checkPackagedService, expectedServiceFiles } from '../scripts/ci/check-packaged-service.mjs'
+
+// PQ-5: Linux packaging config, updater install kinds, and the platform-aware packaged-service check.
+const pkg = JSON.parse(readFileSync('package.json', 'utf8'))
+
+test('linux build config: AppImage + deb x64, ids unchanged, service shipped without .exe', () => {
+  assert.equal(pkg.build.appId, 'com.montagemaker.app')
+  assert.equal(pkg.build.productName, 'Montage Maker')
+  const targets = pkg.build.linux.target.map((t: { target: string; arch: string[] }) => `${t.target}:${t.arch.join(',')}`)
+  assert.deepEqual(targets, ['AppImage:x64', 'deb:x64'])
+  assert.ok(pkg.build.linux.mimeTypes.includes('application/x-montage-maker-project'))
+  const linuxRes = pkg.build.linux.extraResources.map((r: { to: string }) => r.to)
+  assert.deepEqual(linuxRes, ['audio-service/mm-audio-service'])
+  assert.ok(!JSON.stringify(pkg.build.linux).includes('.exe'))
+  assert.ok(pkg.build.deb.fpm[0].endsWith('/usr/share/mime/packages/montage-maker-project.xml'))
+  assert.match(readFileSync('build/linux/montage-maker-project.xml', 'utf8'), /\*\.montage\.json/)
+})
+
+test('windows resources stay Windows-only (a Linux build must not look for .exe or the Windows ffmpeg)', () => {
+  assert.equal(pkg.build.extraResources, undefined)
+  const winRes = pkg.build.win.extraResources.map((r: { to: string }) => r.to)
+  assert.deepEqual(winRes, ['audio-service/mm-audio-service.exe', 'audio-service/mm-plugin-scanner.exe', 'audio-service/mm-plugin-host.exe', 'ffmpeg'])
+  assert.equal(pkg.build.publish[0].repo, 'montage-maker-releases')
+})
+
+test('install kinds: Windows installs itself, AppImage self-updates, deb and unpacked only notify', () => {
+  assert.equal(installKind('win32', {}), 'installer')
+  assert.equal(installKind('linux', { APPIMAGE: '/home/u/MM.AppImage' }), 'appimage')
+  assert.equal(installKind('linux', {}, '/opt/Montage Maker/montage-maker'), 'deb')
+  assert.equal(installKind('linux', {}, '/home/u/dist/linux-unpacked/montage-maker'), 'linux-unpacked')
+  assert.equal(updateNoticeOnly('installer'), false)
+  assert.equal(updateNoticeOnly('appimage'), false)
+  assert.equal(updateNoticeOnly('deb'), true)
+  assert.equal(updateNoticeOnly('linux-unpacked'), true)
+})
+
+test('checker: a notice-only (deb) install announces the update but never downloads it', async () => {
+  let downloads = 0
+  const updater: UpdaterLike = {
+    checkForUpdates: async () => ({ isUpdateAvailable: true, updateInfo: { version: '9.9.9', releaseDate: '2026-11-10', releaseNotes: 'n' } }),
+    downloadUpdate: async () => void downloads++,
+    quitAndInstall: () => undefined,
+    autoInstallOnAppQuit: false,
+    on: () => undefined
+  } as UpdaterLike
+  const c = createUpdateChecker({
+    build: 'stable', version: '1.0.0', packaged: true, noticeOnly: true, updater: () => updater,
+    newCancel: () => ({ cancel: () => undefined }), work: () => ({ jobsRunning: false, libraryBusy: false }),
+    beforeInstall: async () => undefined, loadPrefs: async () => ({}), savePrefs: async () => undefined,
+    now: () => 1_000_000, onChange: () => undefined, buildSha: null
+  })
+  await c.load()
+  const v = await c.check()
+  assert.equal(v.status.state, 'available')
+  assert.equal(v.noticeOnly, true)
+  assert.ok(v.releasesUrl.startsWith('https://github.com/'))
+  const after = await c.download()
+  assert.equal(after.status.state, 'available')
+  assert.equal(downloads, 0)
+})
+
+test('packaged-service check is platform-aware', () => {
+  assert.deepEqual(expectedServiceFiles('linux'), ['audio-service/mm-audio-service'])
+  assert.equal(expectedServiceFiles('win32').length, 3)
+  assert.throws(() => expectedServiceFiles('darwin'))
+  const fsOk = { existsSync: () => true, statSync: () => ({ size: 10, mode: 0o755 }) }
+  const fsNoExec = { existsSync: () => true, statSync: () => ({ size: 10, mode: 0o644 }) }
+  const fsMissing = { existsSync: () => false, statSync: () => ({ size: 0, mode: 0 }) }
+  assert.deepEqual(checkPackagedService('linux', '/r', fsOk), [])
+  assert.deepEqual(checkPackagedService('linux', '/r', fsNoExec), ['not executable audio-service/mm-audio-service'])
+  assert.deepEqual(checkPackagedService('linux', '/r', fsMissing), ['missing audio-service/mm-audio-service'])
+  assert.deepEqual(checkPackagedService('win32', '/r', fsNoExec), [])
+})
+
+test('release-platforms workflow: uploads only to the same release and is a dry run by default', () => {
+  const y = readFileSync('.github/workflows/release-platforms.yml', 'utf8')
+  assert.match(y, /types: \[published\]/)
+  assert.match(y, /default: false/)
+  assert.match(y, /gh release upload "\$RELEASE_TAG"/)
+  assert.match(y, /latest-linux\.yml/)
+  assert.ok(!/gh release (create|edit|delete)/.test(y))
+  assert.ok(!/gh repo edit|--visibility/.test(y))
+})

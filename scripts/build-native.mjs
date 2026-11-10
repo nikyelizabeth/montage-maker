@@ -29,7 +29,8 @@ if (configureFresh) {
   if (!quick.error && quick.status === 0) process.exit(0)
   console.log('Quick native build failed; reconfiguring.')
 }
-const configured = run(['-S', source, '-B', build])
+// Single-config generators (Linux Makefiles/Ninja) need CMAKE_BUILD_TYPE for the build/Release output folder.
+const configured = run(['-S', source, '-B', build, ...(process.platform === 'win32' ? [] : ['-DCMAKE_BUILD_TYPE=Release'])])
 const output = `${configured.stdout ?? ''}\n${configured.stderr ?? ''}`
 if (configured.status === 0) {
   writeFileSync(stamp, '')

@@ -162,8 +162,25 @@ export interface InstallResult {
   others?: { count: number; jobsRunning: number; unsaved?: number }
 }
 
+/**
+ * How this copy was installed (PQ-5). Only Windows installers and Linux AppImages can replace themselves.
+ * A Linux .deb is owned by the system package manager, so it only shows a notice with a link to the download page.
+ * `APPIMAGE` is set by the AppImage runtime; a .deb installs under /opt/<productName>/.
+ */
+export type InstallKind = 'installer' | 'appimage' | 'deb' | 'linux-unpacked'
+export function installKind(platform: string, env: Record<string, string | undefined>, execPath = ''): InstallKind {
+  if (platform !== 'linux') return 'installer'
+  if (env['APPIMAGE']) return 'appimage'
+  if (execPath.startsWith('/opt/Montage Maker/')) return 'deb'
+  return 'linux-unpacked'
+}
+/** True when the app may only tell the user about an update (no in-app download or install). */
+export const updateNoticeOnly = (kind: InstallKind): boolean => kind === 'deb' || kind === 'linux-unpacked'
+
 /** What the About / Updates area shows. */
 export interface UpdatesView {
+  /** The update can only be announced here (Linux .deb): show the download-page link instead of Download. */
+  noticeOnly?: boolean
   version: string
   build: BuildChannel
   channel: UpdateChannel

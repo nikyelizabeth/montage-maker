@@ -1,0 +1,42 @@
+// PQ-5: platform-aware check that a packaged (unpacked) app contains the native audio service.
+// Usage: node scripts/ci/check-packaged-service.mjs <platform: win32|linux> <resourcesDir>
+//   linux: dist/linux-unpacked/resources   win32: dist/win-unpacked/resources
+// Exits 1 and names the missing files. Does not replace release-auto.ps1's own packaged checks (Windows).
+import { existsSync, statSync } from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+/** Files that must exist under <resources>/ for the platform's package. */
+export function expectedServiceFiles(platform) {
+  if (platform === 'win32') {
+    return ['audio-service/mm-audio-service.exe', 'audio-service/mm-plugin-scanner.exe', 'audio-service/mm-plugin-host.exe']
+  }
+  if (platform === 'linux') return ['audio-service/mm-audio-service']
+  throw new Error(`unsupported platform: ${platform}`)
+}
+
+/** Returns the list of problems (empty = ok). `fsApi` is injectable for tests. */
+export function checkPackagedService(platform, resourcesDir, fsApi = { existsSync, statSync }) {
+  const problems = []
+  for (const rel of expectedServiceFiles(platform)) {
+    const full = path.join(resourcesDir, rel)
+    if (!fsApi.existsSync(full)) problems.push(`missing ${rel}`)
+    else if (fsApi.statSync(full).size === 0) problems.push(`empty ${rel}`)
+    else if (platform === 'linux' && (fsApi.statSync(full).mode & 0o111) === 0) problems.push(`not executable ${rel}`)
+  }
+  return problems
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const [platform, dir] = process.argv.slice(2)
+  if (!platform || !dir) {
+    console.error('usage: check-packaged-service.mjs <win32|linux> <resourcesDir>')
+    process.exit(2)
+  }
+  const problems = checkPackagedService(platform, dir)
+  if (problems.length) {
+    console.error(`packaged service check FAILED (${platform}): ${problems.join('; ')}`)
+    process.exit(1)
+  }
+  console.log(`packaged service check ok (${platform})`)
+}

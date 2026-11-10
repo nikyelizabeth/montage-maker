@@ -71,7 +71,8 @@
     "health:update": "node scripts/health/check.mjs --update",
     "scorecard": "node scripts/scorecard/index.mjs",
     "docs:copy-instrument-shots": "node -e \"const f=require('fs');const s='planning/app/shots/codex-instrument-';const d='docs/help/music/images/';f.copyFileSync(s+'picker-1280x800.png',d+'instrument-picker.png');f.copyFileSync(s+'bounce-1280x800.png',d+'instrument-bounce.png')\"",
-    "verify:dev": "node scripts/verify-dev-env.mjs"
+    "ci:packaged-service": "node scripts/ci/check-packaged-service.mjs",
+    "verify:dev":"node scripts/verify-dev-env.mjs"
   },
   "build": {
     "appId": "com.montagemaker.app",
@@ -89,7 +90,26 @@
         "nsis",
         "zip"
       ],
-      "artifactName": "${productName} ${version} win-x64.${ext}"
+      "artifactName": "${productName} ${version} win-x64.${ext}",
+      "extraResources": [
+        {
+          "from": "native/audio-service/build/Release/mm-audio-service.exe",
+          "to": "audio-service/mm-audio-service.exe"
+        },
+        {
+          "from": "native/audio-service/build/Release/mm-plugin-scanner.exe",
+          "to": "audio-service/mm-plugin-scanner.exe"
+        },
+        {
+          "from": "native/audio-service/build/Release/mm-plugin-host.exe",
+          "to": "audio-service/mm-plugin-host.exe"
+        },
+        {
+          "from": "vendor/ffmpeg",
+          "to": "ffmpeg",
+          "filter": ["**/*", "!README.md"]
+        }
+      ]
     },
     "nsis": {
       "oneClick": false,
@@ -110,7 +130,59 @@
     },
     "linux": {
       "icon": "build/icon.png",
-      "category": "AudioVideo"
+      "category": "AudioVideo;Video;AudioVideoEditing",
+      "synopsis": "Montage and music video maker",
+      "executableName": "montage-maker",
+      "maintainer": "Montage Mirage <noreply@montagemirage.invalid>",
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "deb",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "Montage-Maker-${version}-linux-${arch}.${ext}",
+      "mimeTypes": [
+        "application/x-montage-maker-project"
+      ],
+      "desktop": {
+        "entry": {
+          "Name": "Montage Maker",
+          "Comment": "Make montage and music videos",
+          "Keywords": "video;montage;music;editor;",
+          "StartupWMClass": "Montage Maker"
+        }
+      },
+      "extraResources": [
+        {
+          "from": "native/audio-service/build/Release/mm-audio-service",
+          "to": "audio-service/mm-audio-service"
+        }
+      ]
+    },
+    "appImage": {
+      "artifactName": "Montage-Maker-${version}-linux-${arch}.${ext}"
+    },
+    "deb": {
+      "artifactName": "Montage-Maker-${version}-linux-${arch}.${ext}",
+      "fpm": [
+        "build/linux/montage-maker-project.xml=/usr/share/mime/packages/montage-maker-project.xml"
+      ],
+      "depends": [
+        "libgtk-3-0",
+        "libnotify4",
+        "libnss3",
+        "libxss1",
+        "libxtst6",
+        "libasound2 | libasound2t64"
+      ]
     },
     "publish": [
       {
@@ -118,25 +190,6 @@
         "owner": "nikyelizabeth",
         "repo": "montage-maker-releases",
         "releaseType": "release"
-      }
-    ],
-    "extraResources": [
-      {
-        "from": "native/audio-service/build/Release/mm-audio-service.exe",
-        "to": "audio-service/mm-audio-service.exe"
-      },
-      {
-        "from": "native/audio-service/build/Release/mm-plugin-scanner.exe",
-        "to": "audio-service/mm-plugin-scanner.exe"
-      },
-      {
-        "from": "native/audio-service/build/Release/mm-plugin-host.exe",
-        "to": "audio-service/mm-plugin-host.exe"
-      },
-      {
-        "from": "vendor/ffmpeg",
-        "to": "ffmpeg",
-        "filter": ["**/*", "!README.md"]
       }
     ],
     "asarUnpack": [
