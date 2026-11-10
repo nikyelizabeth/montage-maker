@@ -27,7 +27,11 @@ class HeicPool {
   private nextId = 1
   private idleTimer: NodeJS.Timeout | undefined
 
-  constructor(private size: number) {}
+  private size: number
+
+  constructor(size: number) {
+    this.size = size
+  }
 
   /** Takes effect as workers are created; busy workers above the new size finish their current file. */
   setSize(n: number): void {

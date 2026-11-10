@@ -5,7 +5,11 @@ export class Semaphore {
   private active = 0
   private waiting: (() => void)[] = []
 
-  constructor(private limit: number) {}
+  private limit: number
+
+  constructor(limit: number) {
+    this.limit = limit
+  }
 
   setLimit(limit: number): void {
     this.limit = Math.max(1, Math.floor(limit))
