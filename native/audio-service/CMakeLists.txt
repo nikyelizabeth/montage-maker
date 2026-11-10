@@ -80,6 +80,28 @@ set_target_properties(mm_midi_test PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
     OUTPUT_NAME "mm-midi-test")
 
+# RH-2 plugin containment (docs/security/plugin-threat-model.md): Win32 only, no JUCE. mm-sandbox-probe is a hostile
+# test fixture (never shipped); mm-sandbox-test launches it per attack under the sandbox. Static CRT so the probe loads
+# no runtime DLL from its (container-readable) folder.
+if(WIN32)
+    add_executable(mm_sandbox_probe test/sandbox_probe.cpp)
+    target_compile_definitions(mm_sandbox_probe PRIVATE UNICODE _UNICODE)
+    target_link_libraries(mm_sandbox_probe PRIVATE ws2_32)
+    add_executable(mm_sandbox_test test/sandbox_test.cpp)
+    target_compile_definitions(mm_sandbox_test PRIVATE UNICODE _UNICODE)
+    target_include_directories(mm_sandbox_test PRIVATE src)
+    target_link_libraries(mm_sandbox_test PRIVATE userenv advapi32 ws2_32 ole32 oleaut32)
+    add_dependencies(mm_sandbox_test mm_sandbox_probe)
+    foreach(t mm_sandbox_probe mm_sandbox_test)
+        string(REPLACE "_" "-" out ${t})
+        set_target_properties(${t} PROPERTIES
+            MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>"
+            RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release"
+            RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
+            OUTPUT_NAME ${out})
+    endforeach()
+endif()
+
 set_target_properties(mm_audio_service PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release"
     RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"

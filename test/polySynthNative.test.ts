@@ -21,7 +21,9 @@ function newestMtime(dir: string, keep: (name: string) => boolean): number {
 // mm_synth_test is built from test/synth_test.cpp alone (CMakeLists.txt target mm_synth_test) and includes only headers from src/
 // and test/: those are its sources. src/*.cpp (Main.cpp etc.) belong to other targets, and MSBuild correctly does not relink the
 // synth test when only they change, so comparing against them reported a stale binary that no build could refresh.
-const isHeader = (n: string) => /\.(h|hpp)$/i.test(n)
+// src/Sandbox.h (RH-2 plugin containment) is compiled only into mm_sandbox_test, never into the synth test.
+const notSynthInputs = new Set(['Sandbox.h'])
+const isHeader = (n: string) => /\.(h|hpp)$/i.test(n) && !notSynthInputs.has(n)
 const synthSources = () => Math.max(newestMtime(nativeSrc, isHeader), newestMtime(nativeTest, (n) => isHeader(n) || n === 'synth_test.cpp'))
 test('unexposed JUCE synth DSP: exact timing, adapter parity, refusal, isolation and no callback memory operations', { skip: fs.existsSync(binary) ? false : 'native synth test not built (npm run build:native)', timeout: 55000 }, () => {
   // A binary older than the native sources tests yesterday's code; fail with a clear cause instead of a confusing assertion.

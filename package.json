@@ -32,7 +32,7 @@
     "build:ffmpeg": "node scripts/ffmpeg/build.mjs",
     "ffmpeg:source": "node scripts/ffmpeg/source-archive.mjs",
     "test:repeat": "node scripts/repeat-test.mjs",
-    "test:native": "node --import ./test/ts-hooks.mjs --test --test-timeout=60000 test/native/audioServiceNative.test.ts test/native/audioEngineNative.test.ts test/native/audioServiceV2.test.ts test/native/audioClipNative.test.ts test/native/audioPlaybackNative.test.ts test/native/audioBusyProtectedNative.test.ts test/native/audioBufferSizesNative.test.ts test/native/audioRenderNative.test.ts test/native/audioStemsNative.test.ts",
+    "test:native": "node --import ./test/ts-hooks.mjs --test --test-timeout=60000 test/native/audioServiceNative.test.ts test/native/audioEngineNative.test.ts test/native/audioServiceV2.test.ts test/native/audioClipNative.test.ts test/native/audioPlaybackNative.test.ts test/native/audioBusyProtectedNative.test.ts test/native/audioBufferSizesNative.test.ts test/native/audioRenderNative.test.ts test/native/audioStemsNative.test.ts test/native/pluginSandboxNative.test.ts",
     "test:rt": "native\\audio-service\\build\\Release\\mm-rt-test.exe",
     "soak:rt": "native\\audio-service\\build\\Release\\mm-rt-test.exe soak 60",
     "soak:rt:buf": "native\\audio-service\\build\\Release\\mm-rt-test.exe soakbuf",
