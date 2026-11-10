@@ -1,35 +1,45 @@
-﻿## STATE (updated 2026-11-10T14:20:00Z by cursor)
-Last commit: 53042819 UX-visual-polish-v5-surfaces-shots: all-theme Home/Player/Private shots, stripe --ok fix (cursor)
-Done: cp1 harness 21/21 all themes; cp2 stripe --ok fix + re-shot; cp3 deferred video glow + browser waveform
-Next action: none — task done
-Failing: npm test 1 pre-existing fail test/models.test.ts (huge body without content-length); unrelated
-Files in progress (uncommitted): none
+﻿## STATE (updated 2026-11-10T14:42:52Z by cursor)
+Last commit: fffe9c62 UX-visual-polish-v5-surfaces-shots: record Output sha 53042819 in STATE/log (cursor)
+Done: none (Result: waiting)
+Next action: Retry after ARCH-complexity-paydown-1.6.9 commits (d710a84d+) merge from lane-b onto develop; then pay down the 10 listed highs.
+Failing: Depends ARCH-complexity-paydown-1.6.9 not ancestor of develop (git merge-base --is-ancestor d710a84d HEAD → exit 1; lane-b tip 961ddaac has it; merge-b/READY tip 7eb53958 lacks d710a84d)
+Files in progress (uncommitted): none for this task; entry dirty 485 paths left untouched (inventory: planning/reports/ARCH-complexity-paydown-rest-entry-status.txt)
 
 # Task
 
-Status: done
+Status: ready
 Model: sonnet
-Id: UX-visual-polish-v5-surfaces-shots
+Agents: cursor, claude
+Id: ARCH-complexity-paydown-rest
 Release: 1.6.9
-Lane: A
+Lane: B
 Size: medium
-Depends: UX-visual-polish-v5-surfaces
-Owns: src/renderer (Home, Player, Browser views; shared tokens), planning/app/checks, planning/reports
-Must-not-touch: native/, export pipeline, project data format
-Agent: cursor
-Output: 53042819; report planning/reports/UX-visual-polish-v5-surfaces-shots.md
+Depends: ARCH-complexity-paydown-1.6.9
+Owns: src/main/browser.ts (act), src/renderer/src/components/JobsPanel.tsx (JobRow), src/renderer/src/components/LibraryView.tsx (Browser), src/renderer/src/components/BrowserView.tsx (BrowserView), src/shared/music/smf.ts (parseSmf), scripts/scorecard/evaluate.mjs (evaluateGates), src/shared/audioRender.ts (validateRenderRequest), src/renderer/src/components/music/MusicWorkspace.tsx (MusicWorkspace), src/shared/commands.ts (commandState), src/main/audioPlaybackIpc.ts (high-complexity anonymous), their tests, docs/benchmarks/health-baseline.json
+Must-not-touch: audio callback RT rules, registry format, crypto, project format
+Output: waiting — see planning/reports/ARCH-complexity-paydown-rest.md (re-verified 2026-11-10T14:42:52Z)
 
-## Goal
-Finish cp4 of UX-visual-polish-v5-surfaces (see planning/reports/UX-visual-polish-v5-surfaces.md "Not done").
+# Goal
+Finish health:check after ARCH-complexity-paydown-1.6.9: the 19 grown-1.6.8 functions are paid down with a lower-only baseline, but 10 other high-complexity regressions remain on lane-b (outside that task's Owns). Extract helpers so each is at or below its previous baseline (or below threshold 40 if NEW), with no NEW â‰¥40 helpers and no new dependency cycles. Then `npm run health:check` must pass without raising any existing baseline complexity numbers.
 
-## Checkpoints
-1. Harness screenshots of Home, Player (queue stripes/glow) and Browser Private tab in EVERY theme (Mirage, Studio, Hardware, Light, Gray, Pink, High contrast) vs HomeV5/PlayerV5/BrowserV5 PNGs. Done when: shots exist, Private tab edge visible in each theme, difference table in the report.
-2. Fix in-scope differences found (real project frame on Home cards only if real thumbnails exist; no fake data). Done when: re-shot, typecheck + related tests pass.
-3. Player ambient glow from the video and Browser hover waveform only if feasible with shared components; otherwise listed as deferred. Full `npm test` + build before the last commit (CSS).
+## Pre-measured failures (2026-11-10, cursor)
+1. `src/main/browser.ts::act#1` 191 â†’ 196
+2. `src/renderer/src/components/JobsPanel.tsx::JobRow#1` 107 â†’ 112
+3. `src/shared/music/smf.ts::parseSmf#1` NEW = 111
+4. `src/renderer/src/components/LibraryView.tsx::Browser#1` 94 â†’ 95
+5. `src/renderer/src/components/BrowserView.tsx::BrowserView#1` 62 â†’ 65
+6. `scripts/scorecard/evaluate.mjs::evaluateGates#1` NEW = 57
+7. `src/shared/audioRender.ts::validateRenderRequest#1` NEW = 50
+8. `src/renderer/src/components/music/MusicWorkspace.tsx::MusicWorkspace#1` NEW = 47
+9. `src/shared/commands.ts::commandState#1` NEW = 43
+10. `src/main/audioPlaybackIpc.ts::<anonymous>#8` NEW = 42
 
-## Manager decisions
-- Documents paper page / chord symbols / margin bubbles stay out: no such markup exists; no faking.
-- Review-loop cap: no UIREVIEW chain beyond one round (queue-hold for v5).
+## Checkpoints (commit after each)
+1. Pay down the five grown already-high functions to â‰¤ baseline; focused tests; typecheck; no NEW â‰¥40.
+2. Pay down the six NEW highs to <40 (or split until each helper <40); focused tests.
+3. `npm run health:check` pass against the lower-only baseline from ARCH-complexity-paydown-1.6.9 (only lower further if needed); `npm test`; `npm run build`; report `planning/reports/ARCH-complexity-paydown-rest.md`.
 
-## Platform fit
-Reuses: shared tokens, cards, tabs. Registers: none. Specialised: per-studio accents. Tests: typecheck, related unit tests, harness shots. New shared pattern: none.
+## Manager decisions (from parent)
+1. Do not raise baseline numbers to clear health:check.
+2. Lane B Owns stay disjoint from active lane A UI fidelity work when possible; these paths are already debt on lane-b.
+3. Layer ratchet / control-allowlist may only shrink or redistribute moved controls (never grow totals).

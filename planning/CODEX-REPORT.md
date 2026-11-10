@@ -1,12 +1,8 @@
-# CODEX-REPORT: UX-visual-polish-v5-surfaces-shots
-
-Journey status: Home → Player queue → Browser Private window all shot in 7 themes without crash; Private tab edge and 4 queue stripes verified.
 Agent: cursor
-Result: done
-Full report: planning/reports/UX-visual-polish-v5-surfaces-shots.md
-
-- cp1: `ux-v5-surfaces-shots.mjs` → 21/21 PASS (Home/Player/Browser-Private × 7 themes). SBS vs HomeV5/PlayerV5/BrowserV5.
-- cp2: Player stripe 2 `--success` → `--ok` (4 distinct colours); Home 8 real thumbs. typecheck OK; appearance 18/18.
-- cp3: video-sampled glow + Browser hover waveform deferred. `npm run build` OK. `npm test` 3132 / 3130 pass / 1 fail (pre-existing `models.test.ts` huge-body, unrelated) / 1 skipped.
-
-Dirty at entry (not committed): unrelated planning/shots/queue noise from other agents.
+Result: waiting
+Task: ARCH-complexity-paydown-rest
+Journey status: unchanged.
+Dependency unmet: ARCH-complexity-paydown-1.6.9 (d710a84d on lane-b only; git merge-base --is-ancestor d710a84d HEAD → exit 1; develop HEAD fffe9c62; lane-b tip 961ddaac has dep; merge-b/READY tip 7eb53958 lacks it).
+Evidence/report: planning/reports/ARCH-complexity-paydown-rest.md
+No source changes or commits. Pre-existing dirty paths preserved (485; inventory ARCH-complexity-paydown-rest-entry-status.txt).
+Manager: task header Lane: B / queue-b; lane A must not merge lane-b; retry after runner merge lands the lower-only baseline.
