@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-10 by claude-opus)
-Last commit: (this commit) ARCH-B1 cp1 contracts + live panel registry
-Done: cp1 contracts (src/shared/studioFramework/), panelRegistry live for AdvancedView/ViewApp/main popOut + parity test, centre minSize fix, UiPrefs adapter + decoy/locked persistence tests, gallery row, MAP regenerated
-Next action: cp2 perf script (package script perf:arch + D6 budget compare vs arch-perf-baseline.json), run it on a fresh build; then full npm test, build, qa:ui pr vs B0c's known 88 stale rows
+Last commit: (this commit) ARCH-B1 cp2 perf:arch D6 budgets
+Done: cp1 (5e87e0c4) contracts + live panel registry + parity; cp2 perf:arch (scripts/arch-perf-budgets.mjs + test, check setup fixed: getSession null for new music, GC before heap) PASS all D6 budgets, repeat run arch-perf-b1.json
+Next action: cp3 full npm test, qa:ui pr vs B0c's known 88 stale rows (no new rows), report/log, Status done
 Failing: lint:boundaries FAIL only for pre-existing stray src/renderer/src/thumbRefreshBus.ts (manager delete, B0c)
 Files in progress (uncommitted): none
 

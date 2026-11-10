@@ -46,24 +46,37 @@ gaps.shift();
 const total = gaps.reduce((a, b) => a + b, 0);
 return { frames: gaps.length, fps: +(gaps.length / (total / 1000)).toFixed(1), gaps, longFrames: gaps.filter((g) => g > 20).length, scrollWidth: el.scrollWidth, clientWidth: el.clientWidth }`
 
-const heap = `await new Promise((r) => setTimeout(r, 1500)); const m = performance.memory; return m ? { usedMB: +(m.usedJSHeapSize / 2 ** 20).toFixed(1), totalMB: +(m.totalJSHeapSize / 2 ** 20).toFixed(1), domNodes: document.getElementsByTagName('*').length } : null`
+// ARCH-B1: a full GC before the sample when available (--js-flags=--expose-gc); used heap without it varied 24-36 MB on one build.
+const heap = `await new Promise((r) => setTimeout(r, 1500)); if (typeof gc === 'function') { gc(); await new Promise((r) => setTimeout(r, 200)) } const m = performance.memory; return m ? { usedMB: +(m.usedJSHeapSize / 2 ** 20).toFixed(1), totalMB: +(m.totalJSHeapSize / 2 ** 20).toFixed(1), domNodes: document.getElementsByTagName('*').length } : null`
 
 const SCROLLERS = { video: '.tl-scroll', music: '[data-testid="music-lanes"]', combined: '[data-testid="music-lanes"], .tl-scroll' }
 
 let app
 try {
-  app = await startFresh({ port: 9481, env: { MM_FLAG_MUSIC_STUDIO: '1', MM_TEST_WINDOW_SIZE: '1440x900' }, args: ['--enable-precise-memory-info'] })
+  app = await startFresh({ port: 9481, env: { MM_FLAG_MUSIC_STUDIO: '1', MM_TEST_WINDOW_SIZE: '1440x900' }, args: ['--enable-precise-memory-info', '--js-flags=--expose-gc'] })
+  out.gcBeforeHeap = true
   // A new music project gives a default song (tracks); it is merged into the heavy video project so all three studios have content.
-  await app.ev(`document.querySelector('[data-hub="new-music"]').click(); await new Promise((r) => setTimeout(r, 500)); document.querySelector('[data-testid="nm-create"]').click(); return true`)
-  await wait(2200)
-  const music = (await app.ev(`return (await window.api.getSession())?.project?.music ?? null`))
-  if (!music) out.notes.push('no default song: music/combined scroll has no song content')
+  // ARCH-B1: wait for each step instead of fixed sleeps (the first B1 run measured empty Music studios: no song was made).
+  const made = await app.ev(`const until = async (f, ms) => { for (let i = 0; i < ms / 50; i++) { const v = f(); if (v) return v; await new Promise((r) => setTimeout(r, 50)) } return null };
+const card = await until(() => document.querySelector('[data-hub="new-music"]'), 10000); if (!card) return { err: 'no-new-music-card', hubs: [...document.querySelectorAll('[data-hub]')].map((e) => e.dataset.hub) };
+card.click();
+const ok = await until(() => document.querySelector('[data-testid="nm-create"]'), 5000); if (!ok) return { err: 'no-nm-create' };
+ok.click();
+const pill = await until(() => /Music/.test(document.querySelector('.studio-bar .studio-pill')?.textContent ?? '') || null, 10000);
+return pill ? { ok: true } : { err: 'not-in-music-studio', dialog: document.querySelector('[role="dialog"], [role="alertdialog"]')?.textContent?.slice(0, 160) ?? null }`, 30000)
+  if (made?.err) out.notes.push(`new music: ${JSON.stringify(made)}`)
+  await wait(1000)
   // Back to Video (persisted), so the restarts in buildHeavy/open come up in the Video studio.
   await app.ev(switchTo(STUDIO.video), 20000)
   await wait(1500)
+  // getSession() is null for a new unsaved project in current builds; the Video editor's live project (test hook
+  // window.__mmPreview, mounted in the Video studio only) has the song.
+  const music = await app.ev(`for (let i = 0; i < 100; i++) { const s = (await window.api.getSession())?.project?.music ?? window.__mmPreview?.project?.music; if (s) return JSON.parse(JSON.stringify(s)); await new Promise((r) => setTimeout(r, 50)) } return null`, 15000)
+  if (!music) out.notes.push('no default song: music/combined scroll has no song content')
   const h = await buildHeavy(app)
   if (music) { const p = JSON.parse(readFileSync(h.file, 'utf8')); p.music = music; writeFileSync(h.file, JSON.stringify(p)) }
-  await app.open(h.file, { music: !!music })
+  // The heavy project has media, so open() waits on the media (its `music` wait polls getSession, null in current builds).
+  await app.open(h.file)
   await wait(4000)
   out.results.startup = await app.ev(`const n = performance.getEntriesByType('navigation')[0]; const fcp = performance.getEntriesByName('first-contentful-paint')[0];
 return { domContentLoadedMs: n ? +n.domContentLoadedEventEnd.toFixed(1) : null, loadMs: n ? +n.loadEventEnd.toFixed(1) : null, firstContentfulPaintMs: fcp ? +fcp.startTime.toFixed(1) : null }`)
