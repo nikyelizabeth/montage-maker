@@ -3,6 +3,12 @@
 Every meaningful deviation from an approved board, and every Flexible-tier UX change, gets one entry. Newest first. Protected-tier items are never changed here; Approval-required items go to planning/design/OWNER-PROPOSALS.md instead.
 
 Format:
+## 2026-11-10 Video — Preview tools and zoom/capture cluster off the picture (audit F17)
+- Change: in Advanced, T+ / Add panel / Draw panel and the zoom, 1:1, capture, save, focus and full-screen cluster now share one header row above the picture (the cluster right-aligned) instead of floating over it. Same components and registry commands; only placement changed.
+- Why: contextual bars must not cover the work (REF P7). Costs one row of height; the picture is measured with the row (toolsInFlow is always true).
+- Tier: Primary (always visible). Flexible tier, no owner approval.
+- Known: at 1366x768 the Preview region is short, so the picture is small (142x80, Fit 7%); that comes from the region height, not this change. Candidate for the visual polish backlog.
+
 ## 2026-11-10 Music — MIDI editor collapsed for audio-only songs; Mix strips share width (F11 + F22)
 - Task: UX-music-edit-layout-density · Commit: this task's commit
 - Flexible choice (F11): the lower MIDI Editor tab stays collapsed to its tab row while the song has no MIDI/drum track, until the user opens it (tab click, Expand, double-click clip, Alt+L). Saved height and tab are kept. `lowerAutoCollapsed` in shared/music/lowerPanel.

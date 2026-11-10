@@ -1,15 +1,15 @@
 ﻿## STATE (updated 2026-11-10 by Claude)
-Last commit: see git log (UX-music-edit-layout-density)
-Done: F11 auto-collapse, F22 mix strip width, unit test, full npm test
-Next action: none; harness shots at 1366/1920 left to the UIREVIEW
+Last commit: (this commit) UX-preview-overlays-off-frame
+Done: F17 move preview tools + zoom cluster into header row; typecheck, full npm test (3215, 0 fail), build, 1366 shot
+Next action: none, task done
 Failing: none
-Files in progress (uncommitted): none
+Files in progress (uncommitted): none (other planning/* files were dirty on entry and are not mine)
 
 # Task
 
 Status: done
 Model: sonnet
-Id: UX-music-edit-layout-density
+Id: UX-preview-overlays-off-frame
 Release: 1.6.10
 Lane: A
 Size: small
@@ -18,7 +18,7 @@ Owns: files named in the audit evidence (minimal change), tests, shot script, pl
 Must-not-touch: shortcuts (G4), saved formats, native/
 
 # Goal
-UX audit (planning/reports/ux/UX-AUDIT-2026-11.md) F11 + F22: Music lower editor sized by content at 1366; Mix strips use the width at 1920 (master at right edge). Read the audit row + evidence shots first; Read your own shots before done.
+UX audit (planning/reports/ux/UX-AUDIT-2026-11.md) F17: move T+/Add panel/Draw panel and zoom/fit clusters off the picture (Preview header row or hover-only). Read the audit row + evidence shots first; Read your own shots before done.
 
 ## Platform fit
 - Reuses: command registry, existing components

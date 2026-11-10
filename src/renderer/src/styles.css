@@ -4379,37 +4379,19 @@ input.narrow {
   min-width: 0;
   position: relative;
 }
-/* Advanced (UX-video-preview-size): the Add text / Add panel / Draw panel tools float over the picture's top-left
-   instead of taking a row, and the playback controls stay in ONE row, so the picture gets the height. */
+/* Advanced (UX-preview-overlays-off-frame, F17): the Add text / Add panel / Draw panel tools and the zoom / capture /
+   view cluster share ONE header row above the picture (never over it); the playback controls stay in ONE row below. */
 .advanced .preview > .preview-tools {
-  position: absolute;
-  top: 6px;
-  left: 6px;
-  z-index: 3;
   gap: 4px;
-  padding: 2px 4px;
   flex-wrap: nowrap;
-  border-radius: var(--radius-lg);
-  background: color-mix(in srgb, var(--panel) 82%, transparent);
-  border: 1px solid var(--border);
 }
 .preview-corner {
-  display: contents;
-}
-.advanced .preview > .transport[aria-label='Playback'] .preview-corner {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  position: absolute;
-  top: 6px;
-  right: 22px;
-  z-index: 3;
-  padding: 2px 4px;
-  border-radius: var(--radius-lg);
-  background: color-mix(in srgb, var(--panel) 82%, transparent);
-  border: 1px solid var(--border);
+  margin-left: auto;
 }
-.advanced .preview > .transport[aria-label='Playback'] .zoom-readout {
+.advanced .preview .zoom-readout {
   white-space: nowrap;
 }
 .advanced .preview > .transport[aria-label='Playback'] select {
