@@ -1,13 +1,13 @@
-# CODEX-REPORT: QA-all-themes-sweep-now
+# CODEX-REPORT: UIREVIEW-QA-all-themes-sweep-now
 
 Agent: claude-opus
-Result: done. Full text: planning/reports/QA-all-themes-sweep-now.md
+Result: done. Verdict: FAIL (0 high, 1 medium, 6 low). Full text: planning/reports/UIREVIEW-QA-all-themes-sweep-now.md
 
-Journey status: no journey stage regressed (theme token values only). npm test 3090 tests, 3089 pass, 0 fail, 1 skipped.
+Journey status: no journey stage regressed; Home, Music (empty), Video step 1, Command Search and Preferences usable in all 8 themes.
 
-- Nightly qa:ui (8 themes x 3 sizes x 2 scales): run 1 = 18 high (Light/hc-light contrast) -> final run 4 + 1366x768@150 rerun = 0 theme failures (2443 + 428 pass; 1 harness launch flake, logged in docs/FLAKY.md).
-- New test/themeContrast.test.ts: every theme x accent (fill, accent text/focus, label, selected rows, kinds, disabled, brand ink, Home chips); 45 failing pairs before, 0 after.
-- Fixed with tokens: muted (Mirage/Studio/Light/Gray), Gray accent overrides, brand ink tokens (music LCD/play key), Home clock + kind chips, range/radio/progress accent, Command Search headers.
-- Commits: 7c9985a8, c7ec9646, 992f6eb5, 42135bcf (+ nightly baselines, ~129 MB), report commit.
-- Follow-ups: 3462h1-UIREVIEW-QA-all-themes-sweep-now, 3462hb-QA-all-themes-sweep-followups.
-- Manager: delete test/zzScratchTheme.test.ts; move stale planning/QUIET; SIGNOFF line proposed in the report.
+- Read 40 baselines (home/music/video/command-search/settings x mirage, studio, hardware, light, gray, pink, hc, hc-light at 1366x768@100) + boards HomeV2.png, MainV3.png.
+- Passes: Mirage brand (A1 mark, wordmark gradient, pink identity); music LCD violet ink + play key; Home clock and Video chip; accent-coloured range/checkbox/toggle; Command Search group headers and selected row; focus rings in Preferences.
+- Medium: Light/HC-light Video media tiles — index badge (`.index`, inherits `--text`) and "shared" chip (`.chip-mini.shared`, `--muted`) are dark text on a fixed `rgba(0,0,0,.6)` scrim, unreadable.
+- Lows: "shared" chip looks overstruck on dark themes; Studio/Hardware near-identical to Mirage; pale idle meters on Light; Settings search placeholder clipped; harness evidence (Settings shows "Mirage"/HC unchecked in every baseline; Music audio state differs per theme).
+- Follow-up: planning/queue/3462h1a-FIX-UIREVIEW-QA-all-themes-sweep-now.md (then review 3462h1b).
+- No product code, tests or baselines changed.
