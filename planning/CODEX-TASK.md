@@ -1,13 +1,14 @@
-﻿## STATE (updated 2026-11-10T12:40 by claude-opus)
-Last commit: (cp1) studioRegistry + Music Video descriptor; bar/AdvancedView/CombinedPlayhead adapters
-Done: cp1 (shared studio registry, descriptor-driven studioBarLayout + HeaderMontageStudioBar, AdvancedView grid from template when combined, combinedAxis TimeAxis/AxisStore adapter; unit parity 87/87, typecheck, lint:boundaries ok, MAP regenerated)
-Next action: cp2 evidence: npm run build, harness interaction check for Music Video bar/docking/pop-out/preset/switch, perf:arch vs arch-perf-b1.json, qa:ui pr, full npm test; report + log.
+﻿## STATE (updated 2026-11-10T19:55Z by claude-opus)
+Last commit: (cp2) ARCH-B2 evidence + report (after 00b686e3 cp1)
+Done: cp1 (registry, descriptor, adapters, unit parity), cp2 (harness arch-b2-slice 11/11, qa:ui pr 0 new diffs, perf A/B + perf:arch PASS, full npm test 3248/3249 pass 1 skipped, build ok); report planning/reports/ARCH-B2-vertical-slice-music-video-bar-docking.md
+Next action: none in this task; next is 3511zz3a UIREVIEW, then the manager's G2 review.
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
+Output: 00b686e3, (cp2 commit)
 Model: opus
 Agents: claude-opus
 Id: ARCH-B2-vertical-slice-music-video-bar-docking

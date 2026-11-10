@@ -1,0 +1,104 @@
+{
+  "label": "ab-preb2-1",
+  "measuredAt": "2026-11-10T19:36:11.682Z",
+  "machine": "Intel(R) Core(TM) i9-10900K CPU @ 3.70GHz x20, 32 GB",
+  "window": "1440x900",
+  "results": {
+    "startup": {
+      "domContentLoadedMs": 196,
+      "loadMs": 198.3,
+      "firstContentfulPaintMs": 344
+    },
+    "heap": {
+      "video": {
+        "usedMB": 22.1,
+        "totalMB": 54.9,
+        "domNodes": 3148
+      },
+      "music": {
+        "usedMB": 23.1,
+        "totalMB": 57.6,
+        "domNodes": 911
+      },
+      "combined": {
+        "usedMB": 24.4,
+        "totalMB": 56.8,
+        "domNodes": 2050
+      }
+    },
+    "scroll": {
+      "video": {
+        "frames": 78,
+        "fps": 25.7,
+        "longFrames": 74,
+        "scrollWidth": 9206,
+        "clientWidth": 1423,
+        "p95GapMs": 47.9,
+        "maxGapMs": 90.2
+      },
+      "music": {
+        "frames": 721,
+        "fps": 240,
+        "longFrames": 0,
+        "scrollWidth": 6036,
+        "clientWidth": 999,
+        "p95GapMs": 5.6,
+        "maxGapMs": 8.8
+      },
+      "combined": {
+        "frames": 82,
+        "fps": 27.2,
+        "longFrames": 78,
+        "scrollWidth": 9206,
+        "clientWidth": 1425,
+        "p95GapMs": 44,
+        "maxGapMs": 45.9
+      }
+    },
+    "studioSwitch": {
+      "music": {
+        "n": 5,
+        "p50": 40.7,
+        "max": 46.8,
+        "all": [
+          26.8,
+          46.8,
+          40.7,
+          39.1,
+          41.6
+        ]
+      },
+      "combined": {
+        "n": 5,
+        "p50": 87.5,
+        "max": 96.3,
+        "all": [
+          86.6,
+          87.5,
+          89.1,
+          86,
+          96.3
+        ]
+      },
+      "video": {
+        "n": 5,
+        "p50": 81,
+        "max": 98,
+        "all": [
+          98,
+          81,
+          80.9,
+          87.6,
+          80.3
+        ]
+      }
+    },
+    "heapAfterCycle": {
+      "usedMB": 26.7,
+      "totalMB": 79.8,
+      "domNodes": 3152
+    }
+  },
+  "notes": [],
+  "gcBeforeHeap": true
+}

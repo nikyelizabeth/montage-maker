@@ -100,19 +100,19 @@ Focus log: 56 events (suppress 0, steal 0, reveal 37)
 | high | fail | visual | gallery-light-1920x1080@150 | screenshot size differs from baseline |
 | high | fail | visual | gallery-hc-1920x1080@150 | screenshot size differs from baseline |
 | medium | fail | visual | video-mirage-1366x768@100 | 1.37% of pixels differ (limit 0.2%) (region x26-1291 y35-397) |
-| medium | fail | visual | music-mirage-1366x768@100 | 0.86% of pixels differ (limit 0.2%) (region x595-1306 y34-66) |
+| medium | fail | visual | music-mirage-1366x768@100 | 1.24% of pixels differ (limit 0.2%) (region x11-1306 y34-742) |
 | medium | fail | visual | combined-mirage-1366x768@100 | 1.37% of pixels differ (limit 0.2%) (region x227-1291 y35-65) |
 | medium | fail | visual | split-mirage-1366x768@100 | 0.46% of pixels differ (limit 0.2%) (region x99-817 y37-63) |
 | medium | fail | visual | dialog-command-search-mirage-1366x768@100 | 0.28% of pixels differ (limit 0.2%) (region x432-876 y38-513) |
 | medium | untested | visual | player-mirage-1366x768@100 | surface "player" not reachable in this window/size |
-| medium | fail | visual | video-light-1366x768@100 | 1.37% of pixels differ (limit 0.2%) (region x26-1291 y35-398) |
+| medium | fail | visual | video-light-1366x768@100 | 1.36% of pixels differ (limit 0.2%) (region x185-1291 y35-65) |
 | medium | fail | visual | music-light-1366x768@100 | 0.86% of pixels differ (limit 0.2%) (region x595-1306 y34-66) |
 | medium | fail | visual | combined-light-1366x768@100 | 1.36% of pixels differ (limit 0.2%) (region x227-1291 y35-65) |
 | medium | fail | visual | split-light-1366x768@100 | 0.47% of pixels differ (limit 0.2%) (region x99-818 y37-63) |
 | medium | fail | visual | dialog-command-search-light-1366x768@100 | 0.27% of pixels differ (limit 0.2%) (region x432-876 y38-513) |
 | medium | untested | visual | player-light-1366x768@100 | surface "player" not reachable in this window/size |
 | medium | fail | visual | video-hc-1366x768@100 | 1.39% of pixels differ (limit 0.2%) (region x185-1290 y35-65) |
-| medium | fail | visual | music-hc-1366x768@100 | 1.33% of pixels differ (limit 0.2%) (region x11-1306 y34-742) |
+| medium | fail | visual | music-hc-1366x768@100 | 0.87% of pixels differ (limit 0.2%) (region x595-1306 y34-66) |
 | medium | fail | visual | combined-hc-1366x768@100 | 1.38% of pixels differ (limit 0.2%) (region x227-1290 y35-65) |
 | medium | fail | visual | split-hc-1366x768@100 | 0.49% of pixels differ (limit 0.2%) (region x99-818 y37-63) |
 | medium | fail | visual | home-hc-1366x768@100 | 0.28% of pixels differ (limit 0.2%) (region x587-876 y38-71) |
@@ -127,7 +127,7 @@ Focus log: 56 events (suppress 0, steal 0, reveal 37)
 | medium | untested | visual | player-light-1366x768@150 | surface "player" not reachable in this window/size |
 | medium | untested | visual | player-hc-1366x768@150 | surface "player" not reachable in this window/size |
 | medium | fail | visual | video-mirage-1920x1080@100 | 0.63% of pixels differ (limit 0.2%) (region x26-1845 y35-447) |
-| medium | fail | visual | music-mirage-1920x1080@100 | 0.43% of pixels differ (limit 0.2%) (region x872-1860 y34-66) |
+| medium | fail | visual | music-mirage-1920x1080@100 | 0.63% of pixels differ (limit 0.2%) (region x11-1860 y34-1054) |
 | medium | fail | visual | combined-mirage-1920x1080@100 | 0.51% of pixels differ (limit 0.2%) (region x664-1845 y35-65) |
 | medium | fail | visual | split-mirage-1920x1080@100 | 0.23% of pixels differ (limit 0.2%) (region x99-1094 y37-63) |
 | medium | fail | visual | dialog-command-search-mirage-1920x1080@100 | 0.21% of pixels differ (limit 0.2%) (region x587-1398 y38-550) |
