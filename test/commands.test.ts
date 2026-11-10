@@ -206,3 +206,14 @@ test('store: unknown ids are refused, last registration wins, unregister only re
   assert.deepEqual(calls, ['b'])
   void MENU_MODEL
 })
+
+test('music transport needs: engine and record target disable with a reason; unknown counts as met', () => {
+  const on = { musicStudio: true }
+  assert.equal(state('music.toStart', { ...on, audioEngineReady: false }).enabled, false)
+  assert.equal(state('music.toStart', { ...on, audioEngineReady: false }).why, 'The audio engine is not ready')
+  assert.equal(state('music.loopIn', { ...on, audioEngineReady: true }).enabled, true)
+  assert.equal(state('music.record', { ...on, audioEngineReady: true, musicRecordable: false }).why, 'Select one MIDI or instrument track to record')
+  assert.equal(state('music.record', { ...on, audioEngineReady: true, musicRecordable: true }).enabled, true)
+  assert.equal(state('music.loopOut', on).enabled, true)
+  assert.equal(state('music.record', on).enabled, true)
+})

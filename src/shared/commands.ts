@@ -25,6 +25,8 @@ export type NeedKey =
   | 'selection:clip' //       disabled until a timeline item is selected
   | 'instrument-track' //     disabled until an unfrozen instrument track is open in the piano roll, and while its bounce runs
   | 'bounce-realtime' //      disabled unless a real-time bounce is running
+  | 'audio-engine' //         disabled while the audio engine is not ready (unknown = met)
+  | 'music-record-target' //  disabled until one MIDI or instrument track is selected and nothing is recording (unknown = met)
 
 /** Capability names from `capabilitiesFor` (shared/entitlements.ts). Display only; main enforces. */
 export type CommandPermission = 'assistant' | 'aiModels'
@@ -134,15 +136,15 @@ export const COMMANDS: readonly CommandDef[] = [
   def('music.locateBack', 'Music playhead back one beat', 'Playback', 'musicShortcuts.locateBack', 'Move the music playhead to the previous beat', { shortcut: 'Left', scope: 'music', needs: ['unlocked', 'music-studio'] }),
   def('music.locateForward', 'Music playhead forward one beat', 'Playback', 'musicShortcuts.locateForward', 'Move the music playhead to the next beat', { shortcut: 'Right', scope: 'music', needs: ['unlocked', 'music-studio'] }),
   // UX-registry-music-transport (F15): no default keys (G4); the Music transport binds them while it is mounted.
-  def('music.toStart', 'Music playhead to start', 'Playback', 'TransportBar.toStart', 'Move the music playhead to the start of the song', { scope: 'music', needs: ['unlocked', 'music-studio'] }),
-  def('music.record', 'Record MIDI on the selected track', 'Playback', 'TransportBar.record', 'Arm the selected MIDI or instrument track and record a take; it is placed as one undo step when you stop', { scope: 'music', needs: ['unlocked', 'music-studio', 'project-writable'] }),
+  def('music.toStart', 'Music playhead to start', 'Playback', 'TransportBar.toStart', 'Move the music playhead to the start of the song', { scope: 'music', needs: ['unlocked', 'music-studio', 'audio-engine'] }),
+  def('music.record', 'Record MIDI on the selected track', 'Playback', 'TransportBar.record', 'Arm the selected MIDI or instrument track and record a take; it is placed as one undo step when you stop', { scope: 'music', needs: ['unlocked', 'music-studio', 'project-writable', 'audio-engine', 'music-record-target'] }),
   def('music.muteTrack', 'Mute selected track', 'Edit', 'useTrackCommands.mute', 'Mute or unmute the selected music track (the track picked in the arrangement or mixer)', { scope: 'music', needs: ['unlocked', 'music-studio', 'project-writable'] }),
   def('music.soloTrack', 'Solo selected track', 'Edit', 'useTrackCommands.solo', 'Solo or unsolo the selected music track', { scope: 'music', needs: ['unlocked', 'music-studio', 'project-writable'] }),
   def('music.armTrack', 'Record-arm selected track', 'Edit', 'useTrackCommands.arm', 'Arm or disarm the selected audio track for recording (needs an open input)', { scope: 'music', needs: ['unlocked', 'music-studio'] }),
   def('music.addGroupTrack', 'Add group track', 'Edit', 'useTrackCommands.addGroup', 'Add a group (bus) track to the mix', { scope: 'music', needs: ['unlocked', 'music-studio', 'project-writable'] }),
   def('music.addReturnTrack', 'Add return track', 'Edit', 'useTrackCommands.addReturn', 'Add a return (aux) track to the mix', { scope: 'music', needs: ['unlocked', 'music-studio', 'project-writable'] }),
-  def('music.loopIn', 'Set loop start at playhead', 'Playback', 'TransportBar.loopIn', 'Set the loop start at the music playhead', { scope: 'music', needs: ['unlocked', 'music-studio'] }),
-  def('music.loopOut', 'Set loop end at playhead', 'Playback', 'TransportBar.loopOut', 'Set the loop end at the music playhead (it must be after the loop start)', { scope: 'music', needs: ['unlocked', 'music-studio'] }),
+  def('music.loopIn', 'Set loop start at playhead', 'Playback', 'TransportBar.loopIn', 'Set the loop start at the music playhead', { scope: 'music', needs: ['unlocked', 'music-studio', 'audio-engine'] }),
+  def('music.loopOut', 'Set loop end at playhead', 'Playback', 'TransportBar.loopOut', 'Set the loop end at the music playhead (it must be after the loop start)', { scope: 'music', needs: ['unlocked', 'music-studio', 'audio-engine'] }),
   def('music.metronomeToggle', 'Metronome on/off', 'Playback', 'musicShortcuts.metronomeToggle', 'Turn the metronome click on or off; the clicks follow the song tempo and are never part of an exported mix', { shortcut: 'C', scope: 'music', needs: ['unlocked', 'music-studio'] }),
   def('music.tunerToggle', 'Tuner on/off', 'Playback', 'musicShortcuts.tunerToggle', 'Turn the input tuner on or off (it listens to input 1 only while on, never plays it back and never saves it)', { shortcut: 'Mod+Alt+U', scope: 'music', needs: ['unlocked', 'music-studio'] }),
   def('music.deleteClips', 'Delete selected clips', 'Edit', 'Arrangement.onKeyDown(Delete)', 'Remove the selected clips from the arrangement (the audio files stay); Undo brings them back', { shortcut: 'Delete', scope: 'music', local: true, needs: ['unlocked', 'music-studio'] }),
@@ -336,6 +338,10 @@ export interface CommandContext {
   musicStudio?: boolean
   /** Freeze/Bounce state of the piano roll (DAW-D16b): an unfrozen instrument track is open, a bounce is being made, it is real time. */
   instrumentBounce?: { trackOpen: boolean; busy: boolean; realtime: boolean }
+  /** The audio engine is ready. Unset = not known by this context, so the `audio-engine` need counts as met. */
+  audioEngineReady?: boolean
+  /** One MIDI/instrument track is selected and no take is recording. Unset = not known, so `music-record-target` counts as met. */
+  musicRecordable?: boolean
   capabilities:{ assistant: boolean; aiModels: boolean }
   /** Checked state of toggle commands, from real state. */
   checked?: Readonly<Record<string, boolean>>
@@ -373,6 +379,8 @@ function needDisabledReason(need: NeedKey, ctx: CommandContext): string | undefi
       if (!ctx.instrumentBounce?.trackOpen) return 'Open an instrument track in the piano roll first'
       return ctx.instrumentBounce.busy ? 'Audio is being made for this track' : undefined
     case 'bounce-realtime': return ctx.instrumentBounce?.busy && ctx.instrumentBounce.realtime ? undefined : 'No real-time bounce is running'
+    case 'audio-engine': return ctx.audioEngineReady === false ? 'The audio engine is not ready' : undefined
+    case 'music-record-target': return ctx.musicRecordable === false ? 'Select one MIDI or instrument track to record' : undefined
     case 'windows-open': return ctx.windowsOpen ? undefined : 'No pop-out windows are open'
     default: return undefined
   }

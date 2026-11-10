@@ -11,6 +11,11 @@ import { counterBars } from '../../../../shared/music/arrangementView'
 import { formatPosition, lengthText, METER_BARS, METER_FLOOR_DB, meterBarZone, meterLitBars, rangeText, tempoCaption } from '../../../../shared/music/transportFormat'
 import { WINDOW_SECONDS, type LoopRange } from '../../../../shared/audioPlayback'
 import { registerCommands, runCommand } from '../../store/commands'
+import { commandById, commandState, type CommandContext } from '../../../../shared/commands'
+import { useCommandContext } from '../../store/commandContext'
+
+/** Minimal context for a window without App (the music pop-out): unlocked, Music Studio on, writable project. */
+const POPOUT_CONTEXT: CommandContext = { locked: false, projectLocked: false, projectProtected: false, projectEncrypted: false, windowsOpen: false, workspace: 'montage', studio: 'music', musicStudio: true, capabilities: { assistant: false, aiModels: false } }
 
 /**
  * Transport bar of the Music Studio (DAW-B7d3): play, stop, back to the start, a click-to-locate ruler with a playhead, and a
@@ -203,6 +208,18 @@ export function TransportBar({ sampleRate, engineReady, midiTrackIds = [], tempo
   }), [])
   const engineReadyRef = useRef(engineReady)
   engineReadyRef.current = engineReady
+  // Enabled state and reason come from the registry; the engine facts are local to this bar. The pop-out has no App context.
+  const appCtx = useCommandContext()
+  const cmdCtx: CommandContext = { ...(appCtx ?? POPOUT_CONTEXT), audioEngineReady: engineReady, musicRecordable: canRecord }
+  const cmdState = (id: string): { disabled: boolean; why?: string } => {
+    const def = commandById(id)
+    const st = def ? commandState(def, cmdCtx) : undefined
+    return { disabled: !st || !st.enabled, why: st?.why }
+  }
+  const toStartCmd = cmdState('music.toStart')
+  const recordCmd = cmdState('music.record')
+  const loopInCmd = cmdState('music.loopIn')
+  const loopOutCmd = cmdState('music.loopOut')
   // The bar's ruler always shows the first WINDOW_SECONDS; click jumps, dragging the head (or the ruler) scrubs, arrows nudge.
   const rulerRef = useRef<HTMLDivElement>(null)
   const scrub = usePlayheadScrub({
@@ -225,11 +242,11 @@ export function TransportBar({ sampleRate, engineReady, midiTrackIds = [], tempo
     <div className="music-transport" data-testid="transport" data-playing={playing ? 'true' : 'false'} data-position={position}>
       <div className="transport-buttons">
         <span className="transport-keys">
-          <IconButton label="Back to the start" data-testid="transport-start" disabled={!engineReady} onClick={() => void runCommand('music.toStart')}>⏮</IconButton>
+          <IconButton label="Back to the start" data-testid="transport-start" disabled={toStartCmd.disabled}onClick={() => void runCommand('music.toStart')}>⏮</IconButton>
           <IconButton label="Stop" data-testid="transport-stop" disabled={!engineReady || !(playing || recording)} onClick={stop}>■</IconButton>
           <IconButton label="Play" className="transport-play" data-testid="transport-play" selected={playing} disabled={!engineReady || playing} onClick={play}>▶</IconButton>
-          <IconButton label={canRecord ? 'Record MIDI on the selected track' : 'Select one MIDI or instrument track to record'} className="transport-rec" data-testid="transport-record-midi"
-            selected={recording} tone="danger" disabled={!canRecord} onClick={() => void runCommand('music.record')}>●</IconButton>
+          <IconButton label={recordCmd.disabled ? (recordCmd.why ?? 'Select one MIDI or instrument track to record') : 'Record MIDI on the selected track'} className="transport-rec" data-testid="transport-record-midi"
+            selected={recording} tone="danger" disabled={recordCmd.disabled}onClick={() => void runCommand('music.record')}>●</IconButton>
           <IconButton label={loop.enabled ? 'Loop on (click to turn off)' : 'Loop off (click to turn on)'} className="transport-loop-btn" data-testid="loop-toggle" selected={loop.enabled} disabled={!engineReady} onClick={toggleLoop}>⟲</IconButton>
           <IconButton label="On-screen keyboard (pop-up)" data-testid="transport-keyboard" onClick={() => window.dispatchEvent(new Event('mm-toggle-keyboard-popup'))}>🎹</IconButton>
         </span>
@@ -263,8 +280,8 @@ export function TransportBar({ sampleRate, engineReady, midiTrackIds = [], tempo
         <Popover label="Loop and fold options" trigger="More ▾">
           <div className="transport-more" data-testid="transport-more">
             <span className="transport-loop-controls">
-              <Button data-testid="loop-in" disabled={!engineReady} onClick={() => void runCommand('music.loopIn')} title="Set the loop start at the playhead">Loop in</Button>
-              <Button data-testid="loop-out" disabled={!engineReady} onClick={() => void runCommand('music.loopOut')} title="Set the loop end at the playhead">Loop out</Button>
+              <Button data-testid="loop-in" disabled={loopInCmd.disabled} onClick={() => void runCommand('music.loopIn')} title={loopInCmd.why ?? 'Set the loop start at the playhead'}>Loop in</Button>
+              <Button data-testid="loop-out" disabled={loopOutCmd.disabled} onClick={() => void runCommand('music.loopOut')} title={loopOutCmd.why ?? 'Set the loop end at the playhead'}>Loop out</Button>
             </span>
             <span className="transport-fold" data-testid="midi-fold">
               <label title="When a recorded take is placed, move out-of-key notes to the nearest note in the chosen scale. The recording itself is kept unchanged. Drum tracks are never folded.">

@@ -107,6 +107,7 @@ import { useShortcuts } from './useShortcuts'
 import { APP_COMMAND_IDS, resolveMenu, type AppCommand } from './store/menuItems'
 import { MENU_MODEL } from '../../shared/menuModel'
 import { commandById, isCommandId, type CommandContext } from '../../shared/commands'
+import { CommandContextMirror } from './components/CommandContextMirror'
 import { QuickView } from './components/QuickView'
 import { AdvancedView } from './components/AdvancedView'
 import { SECTION_IDS, type MontageCtx } from './components/montageSections'
@@ -2577,6 +2578,7 @@ export default function App(): React.JSX.Element {
 
   return (
     <>
+      <CommandContextMirror ctx={cmdCtx} />
       {content}
       {gateView}
     </>
