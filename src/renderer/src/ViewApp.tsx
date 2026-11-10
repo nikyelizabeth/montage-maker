@@ -7,6 +7,7 @@ import { isPanel, isSection, PANEL_TITLES, VIEW_READY, type PanelId } from '../.
 import { BrowserView } from './components/BrowserView'
 import { readMusic, type MusicSection } from '../../shared/music/model'
 import { Mixer } from './components/music/Mixer'
+import { useTrackCommands } from './components/music/useTrackCommands'
 import { PianoRoll } from './components/music/PianoRoll'
 import { TransportBar, useTransportState } from './components/music/TransportBar'
 import { Arrangement } from './components/music/Arrangement'
@@ -73,7 +74,7 @@ function Body({ panel, section }: { panel: PanelId; section?: string }): React.J
     case 'transport':
       return <TransportBar sampleRate={48000} engineReady />
     case 'musicMixer':
-      return <MusicBody render={(section) => <Mixer section={section} />} />
+      return <MusicBody render={(section) => <MixerBody2 section={section} />} />
     case 'pianoRoll':
       return <MusicBody render={(section) => <PianoRoll section={section} />} />
     case 'arrangement':
@@ -94,6 +95,12 @@ function MusicBody({ render }: { render: (section: MusicSection) => React.JSX.El
   if (!shared) return null
   if (read.status !== 'ok') return <p className="view-note" data-testid="view-music-unavailable">This project has no music section that can be edited here. Open Music Studio in the main window.</p>
   return render(read.section)
+}
+
+/** The music mixer in its own window: the editor's workspace is not mounted here, so bind the track commands (Add group / Add return) for this window. */
+function MixerBody2({ section }: { section: MusicSection }): React.JSX.Element {
+  useTrackCommands(section)
+  return <Mixer section={section} />
 }
 
 /**

@@ -1,11 +1,11 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 205,
+    "commands": 210,
     "menuEntries": 170,
     "withShortcut": 91,
     "localShortcuts": 85,
-    "commandSearchOnly": 36,
+    "commandSearchOnly": 41,
     "dynamicMenus": 2,
     "keyConflictsSameScope": 6
   },
@@ -3191,6 +3191,310 @@
           "kind": "transport",
           "where": "Music transport",
           "label": "Record MIDI",
+          "via": "registry"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "music.muteTrack",
+      "label": "Mute selected track",
+      "shortLabel": null,
+      "category": "Edit",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "music",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "music-studio",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "useTrackCommands.mute",
+      "owner": "music",
+      "tiers": {
+        "video": "primary",
+        "music": "primary",
+        "combined": "primary",
+        "home": "primary",
+        "library": "primary",
+        "browser": "primary",
+        "player": "primary"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [
+        "video",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "primaryLocation": "Mixer / Arrangement track strip",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Mute"
+      ],
+      "surfaces": [
+        {
+          "kind": "panel",
+          "where": "Mixer / Arrangement track strip",
+          "label": "Mute",
+          "via": "direct"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "music.soloTrack",
+      "label": "Solo selected track",
+      "shortLabel": null,
+      "category": "Edit",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "music",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "music-studio",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "useTrackCommands.solo",
+      "owner": "music",
+      "tiers": {
+        "video": "primary",
+        "music": "primary",
+        "combined": "primary",
+        "home": "primary",
+        "library": "primary",
+        "browser": "primary",
+        "player": "primary"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [
+        "video",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "primaryLocation": "Mixer / Arrangement track strip",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Solo"
+      ],
+      "surfaces": [
+        {
+          "kind": "panel",
+          "where": "Mixer / Arrangement track strip",
+          "label": "Solo",
+          "via": "direct"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "music.armTrack",
+      "label": "Record-arm selected track",
+      "shortLabel": null,
+      "category": "Edit",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "music",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "music-studio"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "useTrackCommands.arm",
+      "owner": "music",
+      "tiers": {
+        "video": "primary",
+        "music": "primary",
+        "combined": "primary",
+        "home": "primary",
+        "library": "primary",
+        "browser": "primary",
+        "player": "primary"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [
+        "video",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "primaryLocation": "Mixer / Arrangement track strip",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Record arm"
+      ],
+      "surfaces": [
+        {
+          "kind": "panel",
+          "where": "Mixer / Arrangement track strip",
+          "label": "Record arm",
+          "via": "direct"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "music.addGroupTrack",
+      "label": "Add group track",
+      "shortLabel": null,
+      "category": "Edit",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "music",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "music-studio",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "useTrackCommands.addGroup",
+      "owner": "music",
+      "tiers": {
+        "video": "secondary",
+        "music": "secondary",
+        "combined": "secondary",
+        "home": "secondary",
+        "library": "secondary",
+        "browser": "secondary",
+        "player": "secondary"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [
+        "video",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "primaryLocation": "Mixer › Add routing track",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Add group"
+      ],
+      "surfaces": [
+        {
+          "kind": "panel",
+          "where": "Mixer › Add routing track",
+          "label": "Add group",
+          "via": "registry"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "music.addReturnTrack",
+      "label": "Add return track",
+      "shortLabel": null,
+      "category": "Edit",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "music",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "music-studio",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "useTrackCommands.addReturn",
+      "owner": "music",
+      "tiers": {
+        "video": "secondary",
+        "music": "secondary",
+        "combined": "secondary",
+        "home": "secondary",
+        "library": "secondary",
+        "browser": "secondary",
+        "player": "secondary"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [
+        "video",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "primaryLocation": "Mixer › Add routing track",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Add return"
+      ],
+      "surfaces": [
+        {
+          "kind": "panel",
+          "where": "Mixer › Add routing track",
+          "label": "Add return",
           "via": "registry"
         }
       ],

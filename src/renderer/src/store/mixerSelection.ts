@@ -33,6 +33,11 @@ export function pickStrip(id: string, additive: boolean): void {
   emit()
 }
 
+/** Non-reactive read for command handlers. */
+export function pickedStrips(): ReadonlySet<string> {
+  return selected
+}
+
 export function clearStripSelection(): void {
   if (selected.size === 0) return
   selected = new Set()

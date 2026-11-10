@@ -16,6 +16,7 @@ import { Arrangement } from './Arrangement'
 import { Mixer } from './Mixer'
 import { LowerPanel } from './LowerPanel'
 import { TransportBar } from './TransportBar'
+import { useTrackCommands } from './useTrackCommands'
 import { musicRenderRefusal } from '../../../../shared/music/availability'
 import { audioOnlySection } from '../../../../shared/music/instrumentScore'
 
@@ -279,6 +280,7 @@ export function MusicWorkspace({ music, view }: { music: unknown; view: Workspac
   useEffect(() => registerMusicShortcuts(), [])
   const read = readMusic(music)
   const section = read.status === 'ok' ? read.section : null
+  useTrackCommands(section)
   const clips = section ? section.tracks.reduce((n, t) => n + (t.clips?.length ?? 0), 0) + (section.midi?.clips.length ?? 0) : 0
   const tempo = section?.tempoMap[0]?.bpm
   const sig = section?.timeSigMap[0]

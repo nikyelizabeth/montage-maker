@@ -15,6 +15,7 @@ import { sendBars, sendSlots, stripChips, stripHiddenReason, stripSummary } from
 import { FADER_HEIGHT_MAX, FADER_HEIGHT_MIN, FADER_HEIGHT_STEP, wholeStripsWidth } from '../../../../shared/mixerView'
 import { pruneMixerView, setMixerFaderHeight, setMixerWide, showAllStrips, toggleFolderCollapsed, toggleStripFolded, toggleStripHidden, toggleStripPinned, setFaderTop, useFaderTop, useMixerView, usePinnedStrips } from '../../store/mixerView'
 import { musicCommand } from '../../store/musicEdits'
+import { runCommand } from '../../store/commands'
 import { unfreezeCommands } from '../../../../shared/music/derivedAudio'
 import { pickStrip, useMixerSelection } from '../../store/mixerSelection'
 import { resetStripClip, useStripLevel } from '../../store/trackMeters'
@@ -708,10 +709,10 @@ export function Mixer({ section, docked = false }: { section: MusicSection; dock
       <MasterStrip gainDb={section.master.gainDb} panLawDb={typeof section.master.panLawDb === 'number' ? section.master.panLawDb : DEFAULT_PAN_LAW_DB} inserts={section.master.inserts} />
       </div>
       <div className="mx-add" role="group" aria-label="Add routing track">
-        <button type="button" className="btn" data-testid="mixer-add-group" onClick={() => musicCommand({ op: 'addTrack', id: crypto.randomUUID(), name: `Group ${section.tracks.filter((t) => t.type === 'bus').length + 1}`, type: 'bus' })}>
+        <button type="button" className="btn" data-testid="mixer-add-group" onClick={() => void runCommand('music.addGroupTrack')}>
           Add group
         </button>
-        <button type="button" className="btn" data-testid="mixer-add-return" onClick={() => musicCommand({ op: 'addTrack', id: crypto.randomUUID(), name: `Return ${section.tracks.filter((t) => t.type === 'aux').length + 1}`, type: 'aux' })}>
+        <button type="button" className="btn" data-testid="mixer-add-return" onClick={() => void runCommand('music.addReturnTrack')}>
           Add return
         </button>
       </div>
