@@ -1,11 +1,11 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 201,
+    "commands": 205,
     "menuEntries": 170,
     "withShortcut": 91,
     "localShortcuts": 85,
-    "commandSearchOnly": 32,
+    "commandSearchOnly": 36,
     "dynamicMenus": 2,
     "keyConflictsSameScope": 6
   },
@@ -3073,6 +3073,247 @@
       ],
       "screenLabels": [],
       "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "music.toStart",
+      "label": "Music playhead to start",
+      "shortLabel": null,
+      "category": "Playback",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "music",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "music-studio"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "TransportBar.toStart",
+      "owner": "music",
+      "tiers": {
+        "video": "primary",
+        "music": "primary",
+        "combined": "primary",
+        "home": "primary",
+        "library": "primary",
+        "browser": "primary",
+        "player": "primary"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [
+        "video",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "primaryLocation": "Music transport",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Back to the start"
+      ],
+      "surfaces": [
+        {
+          "kind": "transport",
+          "where": "Music transport",
+          "label": "Back to the start",
+          "via": "registry"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "music.record",
+      "label": "Record MIDI on the selected track",
+      "shortLabel": null,
+      "category": "Playback",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "music",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "music-studio",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "TransportBar.record",
+      "owner": "music",
+      "tiers": {
+        "video": "primary",
+        "music": "primary",
+        "combined": "primary",
+        "home": "primary",
+        "library": "primary",
+        "browser": "primary",
+        "player": "primary"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [
+        "video",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "primaryLocation": "Music transport",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Record MIDI"
+      ],
+      "surfaces": [
+        {
+          "kind": "transport",
+          "where": "Music transport",
+          "label": "Record MIDI",
+          "via": "registry"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "music.loopIn",
+      "label": "Set loop start at playhead",
+      "shortLabel": null,
+      "category": "Playback",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "music",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "music-studio"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "TransportBar.loopIn",
+      "owner": "music",
+      "tiers": {
+        "video": "secondary",
+        "music": "secondary",
+        "combined": "secondary",
+        "home": "secondary",
+        "library": "secondary",
+        "browser": "secondary",
+        "player": "secondary"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [
+        "video",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "primaryLocation": "Music transport › More",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Loop in"
+      ],
+      "surfaces": [
+        {
+          "kind": "transport",
+          "where": "Music transport › More",
+          "label": "Loop in",
+          "via": "registry"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "music.loopOut",
+      "label": "Set loop end at playhead",
+      "shortLabel": null,
+      "category": "Playback",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "music",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "music-studio"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "TransportBar.loopOut",
+      "owner": "music",
+      "tiers": {
+        "video": "secondary",
+        "music": "secondary",
+        "combined": "secondary",
+        "home": "secondary",
+        "library": "secondary",
+        "browser": "secondary",
+        "player": "secondary"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [
+        "video",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "primaryLocation": "Music transport › More",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Loop out"
+      ],
+      "surfaces": [
+        {
+          "kind": "transport",
+          "where": "Music transport › More",
+          "label": "Loop out",
+          "via": "registry"
+        }
+      ],
       "permission": null
     },
     {

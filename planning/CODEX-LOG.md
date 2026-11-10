@@ -322,3 +322,4 @@
 2026-11-10 | UIREVIEW-UX-labels-shortlabel | Agent: Claude | ba5d2d7c | done | PASS; 4 low notes, no fix task
 2026-11-10 | UX-music-edit-layout-density | Agent: Claude | see git log | partial | F11 auto-collapse + F22 mix strip width done; typecheck, lowerPanel test, full npm test 3214/3215 pass; harness shots not taken
 2026-11-10 | UX-preview-overlays-off-frame | Agent: Claude | see git log | done | F17 preview tools + zoom cluster moved to a header row above the picture; typecheck, npm test 3215/0 fail, build, 1366 shot
+2026-11-10 | UX-registry-music-transport | Agent: Claude | see git log | partial | F15 Music transport (toStart/record/loopIn/loopOut) via registry; typecheck, commands+commandSearch tests 28/28; full npm test/build not run; rest queued 3500a0b

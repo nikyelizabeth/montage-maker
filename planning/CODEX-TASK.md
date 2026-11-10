@@ -1,15 +1,15 @@
 ﻿## STATE (updated 2026-11-10 by Claude)
-Last commit: (this commit) UX-preview-overlays-off-frame
-Done: F17 move preview tools + zoom cluster into header row; typecheck, full npm test (3215, 0 fail), build, 1366 shot
-Next action: none, task done
+Last commit: see git log (UX-registry-music-transport)
+Done: music.toStart/record/loopIn/loopOut registered + buttons via runCommand; inventory + MAP regenerated
+Next action: none; remainder queued as 3500a0b-UX-registry-music-track-actions
 Failing: none
-Files in progress (uncommitted): none (other planning/* files were dirty on entry and are not mine)
+Files in progress (uncommitted): none
 
 # Task
 
 Status: done
 Model: sonnet
-Id: UX-preview-overlays-off-frame
+Id: UX-registry-music-transport
 Release: 1.6.10
 Lane: A
 Size: small
@@ -18,7 +18,7 @@ Owns: files named in the audit evidence (minimal change), tests, shot script, pl
 Must-not-touch: shortcuts (G4), saved formats, native/
 
 # Goal
-UX audit (planning/reports/ux/UX-AUDIT-2026-11.md) F17: move T+/Add panel/Draw panel and zoom/fit clusters off the picture (Preview header row or hover-only). Read the audit row + evidence shots first; Read your own shots before done.
+UX audit (planning/reports/ux/UX-AUDIT-2026-11.md) F15: register music transport + track actions (Record, Back to start, Loop in/out, Mute/Solo/Arm, Add group/return) and Library/Browser actions; buttons via runCommand; fix hand-written 'Ctrl+N' text. Read the audit row + evidence shots first; Read your own shots before done.
 
 ## Platform fit
 - Reuses: command registry, existing components

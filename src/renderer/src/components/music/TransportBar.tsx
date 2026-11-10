@@ -10,6 +10,7 @@ import type { TempoMap } from '../../../../shared/music/timebase'
 import { counterBars } from '../../../../shared/music/arrangementView'
 import { formatPosition, lengthText, METER_BARS, METER_FLOOR_DB, meterBarZone, meterLitBars, rangeText, tempoCaption } from '../../../../shared/music/transportFormat'
 import { WINDOW_SECONDS, type LoopRange } from '../../../../shared/audioPlayback'
+import { registerCommands, runCommand } from '../../store/commands'
 
 /**
  * Transport bar of the Music Studio (DAW-B7d3): play, stop, back to the start, a click-to-locate ruler with a playhead, and a
@@ -191,6 +192,17 @@ export function TransportBar({ sampleRate, engineReady, midiTrackIds = [], tempo
     if (!loop.enabled && !validRange(loop)) return setError('Set a loop start and end first.')
     commitLoop({ ...loop, enabled: !loop.enabled })
   }
+  // Registry bindings (F15): the buttons run the commands; the latest closures are bound while the bar is mounted.
+  const cmdRef = useRef({ toStart: () => locate(0), record: () => void record(), loopIn: setLoopIn, loopOut: setLoopOut })
+  cmdRef.current = { toStart: () => locate(0), record: () => void record(), loopIn: setLoopIn, loopOut: setLoopOut }
+  useEffect(() => registerCommands({
+    'music.toStart': { run: () => { if (engineReadyRef.current) cmdRef.current.toStart() } },
+    'music.record': { run: () => cmdRef.current.record() },
+    'music.loopIn': { run: () => { if (engineReadyRef.current) cmdRef.current.loopIn() } },
+    'music.loopOut': { run: () => { if (engineReadyRef.current) cmdRef.current.loopOut() } }
+  }), [])
+  const engineReadyRef = useRef(engineReady)
+  engineReadyRef.current = engineReady
   // The bar's ruler always shows the first WINDOW_SECONDS; click jumps, dragging the head (or the ruler) scrubs, arrows nudge.
   const rulerRef = useRef<HTMLDivElement>(null)
   const scrub = usePlayheadScrub({
@@ -213,11 +225,11 @@ export function TransportBar({ sampleRate, engineReady, midiTrackIds = [], tempo
     <div className="music-transport" data-testid="transport" data-playing={playing ? 'true' : 'false'} data-position={position}>
       <div className="transport-buttons">
         <span className="transport-keys">
-          <IconButton label="Back to the start" data-testid="transport-start" disabled={!engineReady} onClick={() => locate(0)}>⏮</IconButton>
+          <IconButton label="Back to the start" data-testid="transport-start" disabled={!engineReady} onClick={() => void runCommand('music.toStart')}>⏮</IconButton>
           <IconButton label="Stop" data-testid="transport-stop" disabled={!engineReady || !(playing || recording)} onClick={stop}>■</IconButton>
           <IconButton label="Play" className="transport-play" data-testid="transport-play" selected={playing} disabled={!engineReady || playing} onClick={play}>▶</IconButton>
           <IconButton label={canRecord ? 'Record MIDI on the selected track' : 'Select one MIDI or instrument track to record'} className="transport-rec" data-testid="transport-record-midi"
-            selected={recording} tone="danger" disabled={!canRecord} onClick={() => void record()}>●</IconButton>
+            selected={recording} tone="danger" disabled={!canRecord} onClick={() => void runCommand('music.record')}>●</IconButton>
           <IconButton label={loop.enabled ? 'Loop on (click to turn off)' : 'Loop off (click to turn on)'} className="transport-loop-btn" data-testid="loop-toggle" selected={loop.enabled} disabled={!engineReady} onClick={toggleLoop}>⟲</IconButton>
           <IconButton label="On-screen keyboard (pop-up)" data-testid="transport-keyboard" onClick={() => window.dispatchEvent(new Event('mm-toggle-keyboard-popup'))}>🎹</IconButton>
         </span>
@@ -251,8 +263,8 @@ export function TransportBar({ sampleRate, engineReady, midiTrackIds = [], tempo
         <Popover label="Loop and fold options" trigger="More ▾">
           <div className="transport-more" data-testid="transport-more">
             <span className="transport-loop-controls">
-              <Button data-testid="loop-in" disabled={!engineReady} onClick={setLoopIn} title="Set the loop start at the playhead">Loop in</Button>
-              <Button data-testid="loop-out" disabled={!engineReady} onClick={setLoopOut} title="Set the loop end at the playhead">Loop out</Button>
+              <Button data-testid="loop-in" disabled={!engineReady} onClick={() => void runCommand('music.loopIn')} title="Set the loop start at the playhead">Loop in</Button>
+              <Button data-testid="loop-out" disabled={!engineReady} onClick={() => void runCommand('music.loopOut')} title="Set the loop end at the playhead">Loop out</Button>
             </span>
             <span className="transport-fold" data-testid="midi-fold">
               <label title="When a recorded take is placed, move out-of-key notes to the nearest note in the chosen scale. The recording itself is kept unchanged. Drum tracks are never folded.">

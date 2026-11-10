@@ -3,6 +3,11 @@
 Every meaningful deviation from an approved board, and every Flexible-tier UX change, gets one entry. Newest first. Protected-tier items are never changed here; Approval-required items go to planning/design/OWNER-PROPOSALS.md instead.
 
 Format:
+## 2026-11-10 Music — transport buttons run registry commands (audit F15, step 2 partial)
+- Change: new commands `music.toStart`, `music.record`, `music.loopIn`, `music.loopOut` (no default keys: shortcuts are G4). `music/TransportBar.tsx` binds them while mounted and its Back to start / Record / Loop in / Loop out buttons call `runCommand`. They appear in Ctrl K.
+- Not done: track Mute/Solo/Arm, Add group/return, Library/Browser actions, step 3 (render buttons from registry labels/enabled state); Browser "Ctrl+N" text left as is, because BrowserView.tsx:815 really does open a new Browser window on Ctrl+N while the Browser has focus (text is correct in that context).
+- Tier: Primary (Back to start, Record), Secondary (Loop in/out). Flexible tier, no owner approval.
+
 ## 2026-11-10 Video — Preview tools and zoom/capture cluster off the picture (audit F17)
 - Change: in Advanced, T+ / Add panel / Draw panel and the zoom, 1:1, capture, save, focus and full-screen cluster now share one header row above the picture (the cluster right-aligned) instead of floating over it. Same components and registry commands; only placement changed.
 - Why: contextual bars must not cover the work (REF P7). Costs one row of height; the picture is measured with the row (toolsInFlow is always true).

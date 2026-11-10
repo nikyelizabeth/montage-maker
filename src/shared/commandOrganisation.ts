@@ -128,6 +128,10 @@ export const TIERS: Readonly<Record<string, TierSpec>> = {
   // Music
   'music.playStop': 'primary',
   'music.loopToggle': 'primary',
+  'music.toStart': 'primary',
+  'music.record': 'primary',
+  'music.loopIn': 'secondary',
+  'music.loopOut': 'secondary',
   'music.metronomeToggle': 'primary',
   'music.locateBack': 'secondary',
   'music.locateForward': 'secondary',
@@ -337,6 +341,10 @@ export const SURFACES: Readonly<Record<string, readonly Surface[]>> = {
     { kind: 'transport', where: 'Music transport', label: 'Stop', via: 'direct' }
   ],
   'music.loopToggle': [{ kind: 'transport', where: 'Music transport', label: 'Loop on/off', via: 'direct' }],
+  'music.toStart': [{ kind: 'transport', where: 'Music transport', label: 'Back to the start', via: 'registry' }],
+  'music.record': [{ kind: 'transport', where: 'Music transport', label: 'Record MIDI', via: 'registry' }],
+  'music.loopIn': [{ kind: 'transport', where: 'Music transport › More', label: 'Loop in', via: 'registry' }],
+  'music.loopOut': [{ kind: 'transport', where: 'Music transport › More', label: 'Loop out', via: 'registry' }],
   'music.metronomeToggle': [{ kind: 'panel', where: 'Mixer › Tools › Metronome', label: 'Click while playing', via: 'direct' }],
   'music.tunerToggle': [{ kind: 'panel', where: 'Mixer › Tools › Tuner', label: 'Turn tuner on/off', via: 'direct' }],
   'music.panLaw': [{ kind: 'panel', where: 'Mixer master strip ⋯ options', label: 'Pan law', via: 'direct' }],
