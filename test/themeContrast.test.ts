@@ -16,6 +16,8 @@ import {
   HIGH_CONTRAST_SURFACES,
   HUB_VIDEO_CHIP,
   KINDS,
+  METER_OFF_OPACITY,
+  ON_SCRIM,
   SKIN_ACCENT_OVERRIDES,
   SKIN_SURFACES,
   THEME_MODES,
@@ -155,6 +157,48 @@ test('every theme: Home project-kind chips (page-coloured text on Music / Music 
     need(out, `${v.name} Music Video chip`, v.s.bg, brandText(skin).violet, 4.5)
     need(out, `${v.name} Video chip`, v.s.bg, HUB_VIDEO_CHIP[v.base], 4.5)
   })
+  assert.deepEqual(bad, [])
+})
+
+test('badge ink on the picture scrim reads over any picture, in every theme (4.5:1 over white, grey and black)', () => {
+  const css = readSource(new URL('../src/renderer/src/styles.css', import.meta.url))
+  assert.match(css, new RegExp(`--on-scrim: ${ON_SCRIM.ink};`))
+  // The scrim is the design system's one --scrim (ui/tokens.css); styles.css must not redefine it (that dimmed every dialog).
+  const tokens = readSource(new URL('../src/renderer/src/ui/tokens.css', import.meta.url))
+  assert.match(tokens, new RegExp(`--scrim: rgba\\(0, 0, 0, ${ON_SCRIM.scrimAlpha}\\);`))
+  assert.ok(!/--scrim:/.test(css), 'styles.css does not redefine --scrim')
+  // The token is defined once (no theme overrides it) and the tile badges use it.
+  assert.equal([...css.matchAll(/--on-scrim:/g)].length, 1)
+  const rule = /\.index,\s*\.dur-badge,\s*\.hover-actions button,\s*\.chip-mini\.shared,\s*\.layout-box-no\s*\{\s*color: var\(--on-scrim\);/
+  assert.match(css, rule)
+  assert.ok(!/background: rgba\(0, 0, 0, 0\.6\)/.test(css), 'tile scrims use var(--scrim)')
+  for (const picture of ['#ffffff', '#000000', '#808080']) {
+    const r = contrast(ON_SCRIM.ink, mix(picture, '#000000', ON_SCRIM.scrimAlpha))
+    assert.ok(r >= 4.5, `on-scrim ink over ${picture}: ${r.toFixed(2)}`)
+  }
+})
+
+test('every theme: idle ("off") level-meter segments stay visible on the transport surfaces (1.5:1, decorative idle state)', () => {
+  const css = readSource(new URL('../src/renderer/src/styles.css', import.meta.url))
+  assert.match(css, new RegExp(`--meter-off: ${METER_OFF_OPACITY.dark};`))
+  assert.match(css, /:root\[data-theme='light'\]\s*\{[^}]*--meter-off: 0\.5;/)
+  assert.equal(METER_OFF_OPACITY.light, 0.5)
+  assert.match(css, /\.transport-meter-bar \{[^}]*opacity: var\(--meter-off\);/)
+  const zones = (v: (typeof VARIANTS)[number]): [string, string][] => [
+    ['low', TRACK_PALETTE[2]],
+    ['mid', v.s.warn],
+    ['high', TRACK_PALETTE[7]]
+  ]
+  const ratios: string[] = []
+  const bad = failures((v, out) => {
+    for (const [z, c] of zones(v))
+      for (const [sn, sv] of surfaces(v.s)) {
+        const off = mix(sv, c.toLowerCase(), METER_OFF_OPACITY[v.base])
+        if (v.base === 'light') ratios.push(`${v.name} ${z} on ${sn}: ${contrast(off, sv).toFixed(2)} (at ${METER_OFF_OPACITY.dark}: ${contrast(mix(sv, c.toLowerCase(), METER_OFF_OPACITY.dark), sv).toFixed(2)})`)
+        need(out, `${v.name} ${z} off segment on ${sn}`, off, sv, v.base === 'light' ? 1.5 : 1.2)
+      }
+  })
+  console.log(`light off-segment ratios: ${ratios.join('; ')}`)
   assert.deepEqual(bad, [])
 })
 

@@ -174,6 +174,14 @@ export const BRAND_TEXT: Readonly<Record<ResolvedTheme, { pink: string; violet: 
 export const HUB_VIDEO_CHIP: Readonly<Record<ResolvedTheme, string>> = { dark: '#56b4e9', light: '#1f6aa5' }
 /** Gray's page is lighter than the other dark themes: slightly lighter brand ink there (`:root[data-skin='gray']`). */
 export const BRAND_TEXT_GRAY = { pink: '#ff66a8', violet: '#ab90ff' } as const
+/**
+ * Badges on a picture (media-tile index, length, "shared" chip, hover buttons; preview panel numbers): a black scrim at
+ * `scrimAlpha` (the shared `--scrim`, ui/tokens.css) with light ink (`--on-scrim`), the same in every theme
+ * (FIX-UIREVIEW-QA-all-themes-sweep-now).
+ */
+export const ON_SCRIM = { ink: '#ffffff', scrimAlpha: 0.65 } as const
+/** Opacity of an idle ("off") level-meter segment (`--meter-off`). Light raised so idle segments stay >= 1.5:1 on the transport. */
+export const METER_OFF_OPACITY: Readonly<Record<ResolvedTheme, number>> = { dark: 0.22, light: 0.5 }
 export const brandText = (skin: ThemeSkin): { pink: string; violet: string } => (skin === 'gray' ? BRAND_TEXT_GRAY : BRAND_TEXT[skinBase(skin)])
 
 /**

@@ -28,7 +28,11 @@
   --accent-fg: #000000; /* design-check-allow: theme palette definition */
   --warn: #e0a030; /* design-check-allow: theme palette definition */
   --ok: #2ed47a; /* design-check-allow: theme palette definition */
-  /* Warning text on a dark scrim over a picture (same in both themes). */
+  /* Warning text on a dark scrim over a picture (same in both themes): --warn-on-dark below. */
+  /* Idle ("off") level-meter segments: their colour at this opacity (METER_OFF_OPACITY; Light needs more to stay visible). */
+  --meter-off: 0.22;
+  /* Badges on a picture (media tiles): their scrim (shared --scrim, ui/tokens.css) is dark in every theme, so the ink is light (ON_SCRIM). */
+  --on-scrim: #ffffff; /* design-check-allow: theme palette definition */
   --warn-on-dark: #ffcf6e; /* design-check-allow: theme palette definition */
   --hover: rgba(255, 255, 255, 0.07); /* design-check-allow: theme palette definition */
   --hover-strong: rgba(255, 255, 255, 0.12); /* design-check-allow: theme palette definition */
@@ -76,6 +80,7 @@
   --video: #1a8f50; /* design-check-allow: theme palette definition */
   --brand-text-pink: #be185d; /* design-check-allow: theme palette definition */
   --brand-text-violet: #5638c9; /* design-check-allow: theme palette definition */
+  --meter-off: 0.5;
   --hub-video-chip: #1f6aa5; /* design-check-allow: theme palette definition */
   --audio: #a82fc4; /* design-check-allow: theme palette definition */
   --hover: rgba(0, 0, 0, 0.06); /* design-check-allow: theme palette definition */
@@ -656,7 +661,7 @@ h3:first-child {
 .transport-meterline .transport-meter { height: 32px; gap: 10px; padding: 0 4px; }
 .transport-bars { display: inline-flex; align-items: flex-end; gap: var(--space-2); height: 28px; }
 /* Meter segments are .transport-meter-bar: .transport-bar is the Video transport button group (TransportBar.tsx), sharing the name dimmed it to 0.22. */
-.transport-meter-bar { display: block; width: 8px; border-radius: 2px; background: var(--bar); opacity: 0.22; }
+.transport-meter-bar { display: block; width: 8px; border-radius: 2px; background: var(--bar); opacity: var(--meter-off); }
 .transport-meter-bar.on { opacity: 1; }
 .transport-meter-bar.z-low { --bar: var(--track-3); }
 .transport-meter-bar.z-mid { --bar: var(--warn); }
@@ -1255,7 +1260,7 @@ h3:first-child {
   bottom: 6px;
   left: 6px;
   font-size: 10px; /* design-check-allow: intentional non-token size (icon/badge/hero text) */
-  background: rgba(0, 0, 0, 0.6); /* design-check-allow: legacy literal with no token yet */
+  background: var(--scrim); /* design-check-allow: legacy literal with no token yet */
   padding: 0 5px;
   border-radius: 4px;
 }
@@ -1275,7 +1280,7 @@ h3:first-child {
 .hover-actions button {
   padding: 0 6px;
   font-size: var(--font-xs);
-  background: rgba(0, 0, 0, 0.6); /* design-check-allow: legacy literal with no token yet */
+  background: var(--scrim); /* design-check-allow: legacy literal with no token yet */
 }
 .status-badges {
   position: absolute;
@@ -1308,7 +1313,7 @@ h3:first-child {
   bottom: 6px;
   right: 6px;
   font-size: 10px; /* design-check-allow: intentional non-token size (icon/badge/hero text) */
-  background: rgba(0, 0, 0, 0.6); /* design-check-allow: legacy literal with no token yet */
+  background: var(--scrim); /* design-check-allow: legacy literal with no token yet */
   padding: 0 5px;
   border-radius: 4px;
 }
@@ -1746,9 +1751,18 @@ button.primary {
   padding: 0 5px;
 }
 .chip-mini.shared {
-  background: rgba(0, 0, 0, 0.6); /* design-check-allow: legacy literal with no token yet */
+  background: var(--scrim); /* design-check-allow: legacy literal with no token yet */
   color: var(--muted);
   font-weight: normal;
+}
+
+/* Ink on the picture scrim (media tiles, preview panel numbers): light in every theme, the scrim is always dark. */
+.index,
+.dur-badge,
+.hover-actions button,
+.chip-mini.shared,
+.layout-box-no {
+  color: var(--on-scrim);
 }
 
 .assign-panels {
@@ -5126,7 +5140,7 @@ input.narrow {
   line-height: 1;
   padding: 2px 4px;
   border-radius: 3px;
-  background: rgba(0, 0, 0, 0.6); /* design-check-allow: legacy literal with no token yet */
+  background: var(--scrim); /* design-check-allow: legacy literal with no token yet */
   pointer-events: none;
 }
 .layout-handle {
@@ -8849,7 +8863,7 @@ button.mx-value:hover, button.mx-value:focus-visible { border-color: var(--borde
   top: 4px;
   left: 4px;
   background: rgba(0, 0, 0, 0.65); /* design-check-allow: legacy literal with no token yet */
-  color: var(--text);
+  color: var(--on-scrim);
   font-weight: 600;
 }
 .region.left .library .card .index {
