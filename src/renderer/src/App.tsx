@@ -173,6 +173,7 @@ import { forgetProtectedSceneShots } from './preview/sceneShots'
 import { forgetCapture } from './preview/capture'
 import { ThumbnailDialog } from './components/ThumbnailDialog'
 import { Dialog as UiDialog } from './ui/Dialog'
+import { Button as UiButton } from './ui/Button'
 import { closeThumbnailDialog, openThumbnailDialog } from './store/thumbDialog'
 import { applyIntent } from './store/intents'
 import { startReplication } from './store/replication'
@@ -2195,12 +2196,12 @@ export default function App(): React.JSX.Element {
             {recovered.savedAt ? ` (autosaved ${new Date(recovered.savedAt).toLocaleString()})` : ''}. The saved file is untouched until you save.
           </span>
           {recovered.filePath && (
-            <button
+            <UiButton
               title="Keep the recovered changes as a new file; the original stays as last saved"
               onClick={() => { void saveProject('saveAs'); setRecovered(null) }}
             >
               Save as a copy…
-            </button>
+            </UiButton>
           )}
           {recovered.filePath && (
             <button

@@ -89,9 +89,9 @@ export function SnapshotsDialog({ file, onClose, onRestored }: Props): React.JSX
               if (e.key === 'Enter') void create()
             }}
           />
-          <button type="button" disabled={busy} onClick={() => void create()}>
+          <Button disabled={busy} onClick={() => void create()}>
             Save version
-          </button>
+          </Button>
         </div>
         {items === null && !error && <p className="muted">Looking for versions…</p>}
         {items !== null && items.length === 0 && <p className="muted">No versions yet. They appear when the project is saved.</p>}
@@ -105,17 +105,17 @@ export function SnapshotsDialog({ file, onClose, onRestored }: Props): React.JSX
                 </span>
                 {confirm === s.id ? (
                   <>
-                    <button type="button" className="primary" disabled={busy} onClick={() => void restore(s.id)} title="The current project is saved as a new version first">
+                    <Button kind="primary" disabled={busy} onClick={() => void restore(s.id)} title="The current project is saved as a new version first">
                       Restore
-                    </button>
-                    <button type="button" disabled={busy} onClick={() => setConfirm(null)}>
+                    </Button>
+                    <Button disabled={busy} onClick={() => setConfirm(null)}>
                       Cancel
-                    </button>
+                    </Button>
                   </>
                 ) : (
-                  <button type="button" disabled={busy} onClick={() => setConfirm(s.id)}>
+                  <Button disabled={busy} onClick={() => setConfirm(s.id)}>
                     Restore…
-                  </button>
+                  </Button>
                 )}
               </li>
             ))}
