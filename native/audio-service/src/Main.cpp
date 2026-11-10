@@ -2064,7 +2064,7 @@ public:
 
     void audioDeviceIOCallbackWithContext (const float* const* in, int nIn, float* const* out, int nOut, int n, const juce::AudioIODeviceCallbackContext&) override
     {
-        // NATIVE-rt-thread-priority-and-stall-fix: once per device thread (first callback on a new thread), raise it to MMCSS
+        // NATIVE-rt-thread-priority-and-stall-fix: once per device thread (first callback on a fresh thread), raise it to MMCSS
         // "Pro Audio" at HIGH (JUCE's WASAPI thread registers at NORMAL), else TIME_CRITICAL. One kernel call per thread, never
         // per block; MMCSS releases the registration when the device thread exits. The control thread logs the result.
         const DWORD tid = GetCurrentThreadId();

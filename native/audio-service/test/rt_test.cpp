@@ -450,6 +450,17 @@ struct PacerRt
     }
 };
 
+// How long before each due time the pacer stops waiting on the timer and spins. The old fixed 2 ms meant that at 64 frames
+// (1.33 ms period) the pacer spun ~100 % of the time; an MMCSS thread that never blocks exhausts its share (SystemResponsiveness)
+// and is demoted, which a real WASAPI thread (blocks on an event every period) never does. Default: min(2 ms, period / 4).
+// `spin<us>` on the command line forces a margin (e.g. spin2000 = the old pacer) for A/B runs.
+static long gSpinUs = -1;
+static std::chrono::steady_clock::duration spinMargin (double periodSeconds)
+{
+    const long us = gSpinUs >= 0 ? gSpinUs : std::min (2000L, (long) (periodSeconds * 1.0e6 / 4.0));
+    return std::chrono::duration_cast<std::chrono::steady_clock::duration> (std::chrono::microseconds (us));
+}
+
 static void printStalls (const char* tag, Engine& e)
 {
     StallRecord r[Engine::kStallSlots];
@@ -492,6 +503,8 @@ static void soak (int seconds, bool legacy, int onlyBs = 0, bool rtSetup = true)
         const double period = (double) bs / sr;
         const long long total = (long long) (seconds * sr / bs);
         long long misses = 0;
+        const auto spin = spinMargin (period);
+        std::printf ("SOAKPACER %d frames: spin margin %lld us\n", bs, (long long) std::chrono::duration_cast<std::chrono::microseconds> (spin).count());
         const double ramStart = workingSetMb();
         double ramMax = ramStart;
         const auto start = std::chrono::steady_clock::now();
@@ -506,11 +519,11 @@ static void soak (int seconds, bool legacy, int onlyBs = 0, bool rtSetup = true)
             while (std::chrono::steady_clock::now() < due)
             {
                 const auto left = due - std::chrono::steady_clock::now();
-                if (left <= std::chrono::milliseconds (2)) continue; // spin the last 2 ms
+                if (left <= spin) continue; // spin the last part only
 #ifdef _WIN32
                 if (hrTimer != nullptr)
                 {
-                    LARGE_INTEGER dueTime; dueTime.QuadPart = -(std::chrono::duration_cast<std::chrono::nanoseconds> (left - std::chrono::milliseconds (2)).count() / 100);
+                    LARGE_INTEGER dueTime; dueTime.QuadPart = -(std::chrono::duration_cast<std::chrono::nanoseconds> (left - spin).count() / 100);
                     SetWaitableTimer (hrTimer, &dueTime, 0, nullptr, nullptr, FALSE);
                     WaitForSingleObject (hrTimer, INFINITE);
                     continue;
@@ -632,6 +645,8 @@ static void tracksSoak (int seconds, int nTracks, int bs, bool rtSetup = true)
     const double period = (double) bs / sr;
     const long long total = (long long) (seconds * sr / bs);
     long long misses[3] = { 0, 0, 0 };
+    const auto spin = spinMargin (period);
+    std::printf ("TRACKSPACER spin margin %lld us\n", (long long) std::chrono::duration_cast<std::chrono::microseconds> (spin).count());
     const double ramStart = workingSetMb(); double ramMax = ramStart;
     const auto start = std::chrono::steady_clock::now();
     for (long long k = 0; k < total; ++k)
@@ -643,11 +658,11 @@ static void tracksSoak (int seconds, int nTracks, int bs, bool rtSetup = true)
         while (std::chrono::steady_clock::now() < due)
         {
             const auto left = due - std::chrono::steady_clock::now();
-            if (left <= std::chrono::milliseconds (2)) continue;
+            if (left <= spin) continue;
 #ifdef _WIN32
             if (hrTimer != nullptr)
             {
-                LARGE_INTEGER dueTime; dueTime.QuadPart = -(std::chrono::duration_cast<std::chrono::nanoseconds> (left - std::chrono::milliseconds (2)).count() / 100);
+                LARGE_INTEGER dueTime; dueTime.QuadPart = -(std::chrono::duration_cast<std::chrono::nanoseconds> (left - spin).count() / 100);
                 SetWaitableTimer (hrTimer, &dueTime, 0, nullptr, nullptr, FALSE);
                 WaitForSingleObject (hrTimer, INFINITE);
                 continue;
@@ -1484,7 +1499,17 @@ static void testInputTrim()
 int main (int argc, char** argv)
 {
     // A trailing `noprio` runs any soak without the real-time thread/memory setup (the pre-fix baseline, for A/B on one machine).
-    const bool rtSetup = ! (argc >= 3 && std::string (argv[argc - 1]) == "noprio");
+    std::setvbuf (stdout, nullptr, _IONBF, 0); // unbuffered: long soaks show progress, a crash still shows how far the run got
+    // Trailing options in any order: `noprio`, `spin<us>`.
+    bool rtSetup = true;
+    while (argc >= 3)
+    {
+        const std::string last = argv[argc - 1];
+        if (last == "noprio") rtSetup = false;
+        else if (last.rfind ("spin", 0) == 0 && last.size() > 4) gSpinUs = std::atol (last.c_str() + 4);
+        else break;
+        --argc;
+    }
     if (argc >= 5 && std::string (argv[1]) == "tracksbuf") { tracksSoak (std::atoi (argv[2]), std::atoi (argv[3]), std::atoi (argv[4]), rtSetup); return 0; }
     if (argc >= 4 && std::string (argv[1]) == "soakbuf") { soak (std::atoi (argv[2]), false, std::atoi (argv[3]), rtSetup); return 0; }
     if (argc >= 3 && std::string (argv[1]) == "soak") { soak (std::atoi (argv[2]), argc >= 4 && std::string (argv[3]) == "legacy", 0, rtSetup); return 0; }

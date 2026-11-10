@@ -1,9 +1,9 @@
-﻿## STATE (updated 2026-11-09T22:00 by claude-opus)
-Last commit: (cp1-5 code commit, this one)
-Done: cp1 MMCSS/TIME_CRITICAL (RtThread.h, service callback + soak pacer), cp2 timeBeginPeriod(1) service lifetime, cp3 working-set floor + engine buffer prefault/VirtualLock, cp4 audit (render path already alloc/lock-free; recorder alloc-free, tested), cp5 stall recorder (worst 8 blocks, phase); build:native ok, test:rt ALL PASSED, test:native 71/71
-Next action: cp6 soaks (soak:rt, 1h128, 1h64, tracks; noprio A/B), benchmarks doc, report, full npm test + typecheck
+﻿## STATE (updated 2026-11-09T17:05 PT by claude-opus)
+Last commit: (pacer spin-margin commit, this one) after e1d042e3 cp1-5
+Done: cp1-5 (see e1d042e3); pacer spin margin min(2 ms, period/4) + `spin<us>`/`noprio` options, unbuffered stdout, comment reword (rtIsolation trap); pacer verified MMCSS Pro Audio + CREATE_WAITABLE_TIMER_HIGH_RESOLUTION; 1 h @128 0/0 (met); 240 s @64 A/B on record in docs/benchmarks/pro-readiness-1.6.9.md (uncommitted, placeholders MISSES64/SOAKRT3/STALL64)
+Next action: wait for planning/LANE-B-IDLE (manager's QUIET exists), run soak:rt:1h64 quiet, soak:rt x3, fill placeholders, full npm test + typecheck, report, log
 Failing: none
-Files in progress (uncommitted): none
+Files in progress (uncommitted): docs/benchmarks/pro-readiness-1.6.9.md
 
 # Task
 
@@ -44,3 +44,14 @@ Gates: build:native, native tests, typecheck, npm test.
 - Priority tier: n/a
 - Map: native audio rows
 - Deviations from the board: none
+
+
+## Manager note 2026-11-09 15:25
+Known test trap: test/rtIsolation.test.ts scans the callback body text for "new " — your comment "(first callback on a new thread)" inside audioDeviceIOCallbackWithContext trips it. Reword the comment (e.g. "on a fresh thread"); do not weaken the test.
+
+
+## Manager note 2026-11-09 16:22 — 64-frame soak result is contaminated, re-run it on a quiet PC
+Result 4158 misses / 294 overruns, but SOAKSTALL attribution shows almost all are "schedule (late start)" (engine busy ~60 us; thread woke up to 15.7 ms late) and the miss spikes line up with lane B building native code + running npm test on the same PC (600-1200 s and 2400-3000 s windows). Report this honestly, then RE-RUN `soak:rt:1h64` in quiet mode: create planning/QUIET, wait until planning/LANE-B-IDLE exists (poll every 60 s, up to 3 h), run the soak, delete planning/QUIET afterwards (always, even on failure). Also verify the test pacer thread itself gets MMCSS Pro Audio and a high-resolution waitable timer (CREATE_WAITABLE_TIMER_HIGH_RESOLUTION) so "late start" measures the engine path, not a coarse timer. Pass bar unchanged (128f already met). Do not weaken the test.
+
+## Manager 2026-11-09 16:37
+I created planning/QUIET for your current 1 h @64 soak (lane B will idle once its current FFmpeg build session ends; that build overlaps the first part of your soak — note the overlap window in the report). The manager removes QUIET after your soak; do not leave your own QUIET behind.
