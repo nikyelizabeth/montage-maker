@@ -168,13 +168,7 @@ function ClipBody({ clip, sampleRate, source, selected }: { clip: MusicClip; sam
  * Command Search entries for Slip, Clip gain and Fades: they need a value, so they put focus on that Clip field instead of
  * running anything. Returns the reason when no audio clip is selected (the field is then not drawn).
  */
-export function focusClipField(testId: 'insp-clip-slip' | 'insp-clip-gain' | 'insp-clip-fade-in' | 'insp-clip-fade-out'): string | null {
-  const el = document.querySelector<HTMLElement>(`[data-testid="${testId}"]`)
-  if (!el) return 'Select one audio clip first. Its Clip fields are in the Inspector.'
-  el.scrollIntoView({ block: 'nearest' })
-  el.focus()
-  return null
-}
+export { focusClipField } from './focusFields'
 
 export function MusicInspector({ section }: Props): React.JSX.Element {
   const ui = useUi()

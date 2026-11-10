@@ -498,15 +498,7 @@ function TrackStrip({ section, track, ordinal, db, selected, folded, pinIndex, n
 }
 
 /** Command Search path to the Pan law field (the value is chosen there, not run from search). */
-export function focusPanLaw(): string | null {
-  const el = document.querySelector<HTMLElement>('[data-testid="mixer-pan-law"]')
-  if (!el) return 'Open the Mixer to reach the Pan law choice on the Master strip.'
-  const menu = el.closest('details')
-  if (menu) menu.open = true
-  el.scrollIntoView({ block: 'nearest' })
-  el.focus()
-  return null
-}
+export { focusPanLaw } from './focusFields'
 
 const PAN_LAW_LABELS: Record<string, string> = { '0': '0 dB', '-3': '-3 dB (as before)', '-4.5': '-4.5 dB', '-6': '-6 dB' }
 
