@@ -521,6 +521,9 @@ async function stepUnplug() {
   const unplug = await app.ev(`return await window.api.audio.debugUnplug(false)`).catch((e) => ({ error: String(e) }))
   await wait(1500)
   const during = await app.ev(`const s = await window.api.audio.setup(); return { state: s?.state?.state ?? null, reason: s?.state?.reason ?? null, status: document.querySelector('[data-testid="audio-status"]')?.textContent ?? null }`).catch((e) => ({ error: String(e) }))
+  // Real device: close the "Recovered unsaved changes" bar with "Keep changes" (only hides the bar, the project stays as it is)
+  // so it does not cover the project title in the unplug shots.
+  if (REAL_DEVICE) await app.ev(`const b = [...document.querySelectorAll('.recovery-bar button.primary')].find((x) => /Keep changes/.test(x.textContent)); if (b) { b.click(); await new Promise((r) => setTimeout(r, 300)) } return !!b`).catch(() => null)
   await shot('unplugged')
   // Real device: is the person told? Any visible disconnect/unavailable notice in the Music Video studio. (A detour into the Music
   // studio is NOT used: mounting it starts its own device open and loads the song into the engine, which changes steps 10/11.)
@@ -528,8 +531,9 @@ async function stepUnplug() {
   if (REAL_DEVICE) {
     const visible = `const t = document.body.innerText; const m = t.match(/[^\\n]*(Disconnected|disconnected|unavailable|device removed)[^\\n]*/); return m ? m[0].slice(0, 160) : null`
     notice = { inCombined: await app.ev(visible).catch((e) => String(e)) }
-    // The notice in Mirage, Light and High contrast (all-themes rule), then back to the default skin.
-    const themes = [{ id: 'mirage', skin: 'mirage', contrast: false }, { id: 'light', skin: 'light', contrast: false }, { id: 'hc', skin: 'mirage', contrast: true }]
+    // The notice in every theme (all-themes rule, owner 2026-11-09 15:03), then back to the default skin.
+    const themes = [{ id: 'mirage', skin: 'mirage', contrast: false }, { id: 'light', skin: 'light', contrast: false }, { id: 'hc', skin: 'mirage', contrast: true },
+      { id: 'studio', skin: 'studio', contrast: false }, { id: 'hardware', skin: 'hardware', contrast: false }, { id: 'gray', skin: 'gray', contrast: false }, { id: 'pink', skin: 'pink', contrast: false }]
     const skinJs = (t) => `const r = document.documentElement; r.dataset.skin = ${JSON.stringify(t.skin)}; r.dataset.theme = ${JSON.stringify(t.skin === 'light' ? 'light' : 'dark')}; ${t.contrast ? "r.dataset.contrast = 'high'" : 'delete r.dataset.contrast'}; window.dispatchEvent(new Event('mm-appearance')); await new Promise((x) => setTimeout(x, 400)); return true`
     for (const t of themes) {
       await app.ev(skinJs(t)).catch(() => null)
@@ -541,6 +545,8 @@ async function stepUnplug() {
   await wait(2500)
   const afterState = await app.ev(`const s = await window.api.audio.setup(); return { state: s?.state?.state ?? null, reason: s?.state?.reason ?? null, status: document.querySelector('[data-testid="audio-status"]')?.textContent ?? null }`).catch((e) => ({ error: String(e) }))
   const playing1 = await lastTransport()
+  // Real device: the strip after replug (the notice must be gone once the device is open again).
+  if (REAL_DEVICE) await shot('replugged-mirage')
   await stopPlay()
   const alive = (await app.ev(`return 1`).catch(() => null)) === 1 && ourServicePids().mains.length > 0
   check(S, 'no crash: the app answers and its main process is alive after unplug + replug', alive, { open, started, unplug, replug })

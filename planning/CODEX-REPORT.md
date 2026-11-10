@@ -1,4 +1,10 @@
-# CODEX-REPORT: UIREVIEW-FIX-music-video-device-disconnect-notice
+# CODEX-REPORT: FIX-UIREVIEW-music-video-device-disconnect-notice
+
+Agent: claude-opus
+Result: done. Full text: planning/reports/FIX-UIREVIEW-music-video-device-disconnect-notice.md
+Journey status: Music Video harness real device (Focusrite) 63/63 (step 10 PASS, step 11 PASS), 58/58 without device. The disconnect notice is readable in all 7 themes (Mirage, Light, HC, Studio, Hardware, Gray, Pink) and gone after replug (new shot combined-e2e-replugged-mirage.png). The recovery bar is closed before the shots, and long reasons are cut with an ellipsis in CSS. Harness only, no product code or CSS changed. Review 3462ic11b queued.
+
+# Previous report: UIREVIEW-FIX-music-video-device-disconnect-notice
 
 Agent: claude-opus
 Result: done (verdict FAIL). Full text: planning/reports/UIREVIEW-FIX-music-video-device-disconnect-notice.md
