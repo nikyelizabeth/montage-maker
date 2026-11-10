@@ -32,6 +32,7 @@ import {
   safeStorage,
   screen,
   shell,
+  systemPreferences,
   type IpcMainInvokeEvent
 } from 'electron'
 import type { JobSummary } from '../shared/jobs'
@@ -51,7 +52,7 @@ import { initExtract } from './extract'
 import { closeBrowserViews, flushBrowser, forgetBrowser, freezeBrowserWindows, initBrowser, rehostBrowser, shutBrowser, wakeBrowser } from './browser'
 import { arrangeWindows, resetPositions, editorStartup, trackEditor, detachedPanels, dock, focusWindow, panelWindow, dockAll, initWorkspaceWindows, popOut, projectLoaded, resetWorkspace, saveLayout, ensurePresets, listPresets, savePreset, renamePresetById, deletePresetById, applyPreset, type PresetSaveInput } from './workspaceWindows'
 import { chromeOptions, parseChromeMode, type WindowInfo, type WindowState } from '../shared/chrome'
-import { broadcast, closeOtherWindows, closeViews, createAppWindow, createSplashWindow, guardedHandle, integratedChrome, registry, setDecoyGate, onSessionEnd, onWindowGone } from './ipcGuard'
+import { broadcast, closeOtherWindows, closeSplashWindow, closeViews, createAppWindow, createSplashWindow, guardedHandle, integratedChrome, registry, setDecoyGate, onSessionEnd, onWindowGone } from './ipcGuard'
 import { appendFileSync, existsSync, readdirSync } from 'node:fs'
 import { testWindowPlacement } from './windows'
 import { buildBundleEntries, bundlePreview, zipEntries, type BundleEntry, type FeedbackInput } from './diagnosticsBundle'
@@ -61,7 +62,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { BRAND_NAME } from '../shared/brand'
 import { APP_TITLE, DISPLAY_TITLE, CHANNEL, DATA_FOLDER, WORK_FOLDER } from './channel'
-import { initUpdates, startAutoChecks } from './updates'
+import { initUpdates, invokeInstallPrevious, startAutoChecks } from './updates'
 import { RELEASES_URL, testSaveAsPath } from '../shared/updates'
 import { devMusicStudioFlag, testBundleSavePath, testCrashTarget, testDeviceScale, testHooksOn, testOpenPath, testPickAudio, testPickMedia, testPickPatch, testPickSample, testWindowMode, testWindowSize } from '../shared/testHooks'
 import { FLAGS } from '../shared/startup'
@@ -324,6 +325,7 @@ import {
 } from './security'
 import type { AccessSettings } from './security'
 import { defaultSettings, loadSettings, saveSettings } from './settings'
+import { parseKeymapState } from '../shared/keymap'
 import { backupPolicyFor } from '../shared/backupPolicy'
 import { getProfile, setProfile } from './profile'
 import { ModelManager } from './models/manager'
@@ -848,9 +850,22 @@ function createWindow(): void {
     plan.maximize = false
   }
   // Splash (UX first run): only for real starts, never under test hooks or the fixed test size. The editor stays hidden
-  // until its first paint (or 10 s), then the splash closes, so nothing waits on it.
+  // until its first paint (or 10 s), then the splash fades out (~150 ms) and is destroyed; editor show never waits on the fade.
   const bg = windowBackground()
-  const splash = testSize || testHooksOn(process.env, app.isPackaged) ? null : createSplashWindow(splashHtml(BRAND_NAME, bg), bg)
+  const splashOpts = (() => {
+    const anim = systemPreferences.getAnimationSettings()
+    return {
+      version: app.getVersion(),
+      channelLabel: CHANNEL === 'dev' ? 'Development build' : '',
+      // Default until a truthful allowlisted phase is known — never imply the audio engine on video-only starts.
+      status: 'Starting…',
+      reducedMotion: anim.prefersReducedMotion || !anim.shouldRenderRichAnimation
+    }
+  })()
+  const splash =
+    testSize || testHooksOn(process.env, app.isPackaged)
+      ? null
+      : createSplashWindow(splashHtml(BRAND_NAME, bg, splashOpts), bg)
   const quietStart = winMode === 'background' || winMode === 'hidden'
   // Under any test window mode, start hidden then reveal through show()/showInactive so the focus log counts activations.
   const deferredShow = !!winMode
@@ -902,8 +917,9 @@ function createWindow(): void {
       if (revealed) return
       revealed = true
       clearTimeout(fallback)
+      // Show the editor first; splash fade must never delay first paint.
       if (!editor.isDestroyed()) editor.show()
-      if (!splash.isDestroyed()) splash.destroy()
+      closeSplashWindow(splash)
     }
     const fallback = setTimeout(reveal, 10000)
     editor.once('ready-to-show', reveal)
@@ -1211,6 +1227,18 @@ function registerIpc(): void {
       indexing: settings?.indexing ?? incoming.indexing,
       indexProtected: settings?.indexProtected ?? incoming.indexProtected,
       sortNewSince: settings?.sortNewSince
+    }
+    // UQ-3 keymap: refuse corrupt maps; keep the stored map when the renderer omitted the field (App debounce race).
+    {
+      const ui = { ...(incoming.ui ?? next.ui) }
+      if (Object.prototype.hasOwnProperty.call(ui, 'keymap')) {
+        const parsed = parseKeymapState(ui.keymap)
+        if (parsed) ui.keymap = parsed
+        else delete ui.keymap
+      } else if (settings?.ui?.keymap) {
+        ui.keymap = settings.ui.keymap
+      }
+      next.ui = ui
     }
     // Only the known setup choices are kept (never anything typed into a password field).
     next.setup = normalizeSetup(incoming.setup, draftFrom(next, DEFAULT_AUTO_LOCK))
@@ -2504,7 +2532,15 @@ function registerIpc(): void {
   })
   handle('library:combine', async (_e, sourceRoot: string, how: string, closeSource: boolean) => {
     const h = how === 'reference' ? 'reference' : 'copy'
-    return startCombineJob({ sourceRoot: str(sourceRoot), how: h, closeSource: !!closeSource })
+    const current = await ensureSettings()
+    if (!current) return { ok: false as const, error: 'Settings are not available.' }
+    const known = normalizeKnownLibraries(current.knownLibraries, current.libraryDir)
+    return startCombineJob({
+      sourceRoot: str(sourceRoot),
+      how: h,
+      closeSource: !!closeSource,
+      knownRoots: known.map((k) => k.path)
+    })
   })
   handle('library:combineReport', (_e, id: string) => combineJobReport(str(id)))
   handle('library:combineRemoveAdded', (_e, id: string) => removeCombineAdded(str(id)))
@@ -3057,6 +3093,11 @@ function registerIpc(): void {
   })
   handle('updates:install', (_e, unsaved: unknown, confirmOthers: unknown) =>
     isLocked() ? Promise.reject(new Error('Unlock the app first.')) : updates.install(unsaved !== false, confirmOthers === true)
+  )
+  handle('updates:installPrevious', (_e, version: unknown, unsaved: unknown, confirmOthers: unknown) =>
+    isLocked()
+      ? Promise.reject(new Error('Unlock the app first.'))
+      : invokeInstallPrevious(updates, version, unsaved, confirmOthers)
   )
   // Only the fixed release page, never a URL from the window or the release feed.
   handle('updates:openReleases', () => shell.openExternal(RELEASES_URL))

@@ -3,9 +3,21 @@ import { test } from 'node:test'
 import { INSTRUMENT_PRESETS, INSTRUMENT_TEMPLATES, builtinPreset, defaultTemplateFor } from '../src/shared/music/instrumentPresets'
 import { INSTRUMENT_HOST_TRACK_TYPES } from '../src/shared/music/model'
 
+/** Stable bank-index order (first four = original D9 starters). */
+const BANK_IDS = [
+  'builtin.init', 'builtin.keys', 'builtin.pad', 'builtin.bass',
+  'builtin.subbass', 'builtin.reese', 'builtin.growl', 'builtin.wobble',
+  'builtin.supersaw', 'builtin.needle', 'builtin.softlead', 'builtin.brass',
+  'builtin.warmpad', 'builtin.darkpad', 'builtin.strings', 'builtin.choir',
+  'builtin.epiano', 'builtin.organ', 'builtin.clav', 'builtin.bell',
+  'builtin.pluck', 'builtin.harp', 'builtin.kalimba',
+  'builtin.riser', 'builtin.sweep', 'builtin.noise',
+] as const
+
 test('built-in preset ids are stable, unique and namespaced', () => {
   const ids = INSTRUMENT_PRESETS.map((p) => p.id)
-  assert.deepEqual(ids, ['builtin.init', 'builtin.keys', 'builtin.pad', 'builtin.bass'])
+  assert.deepEqual(ids, [...BANK_IDS])
+  assert.equal(ids.length, 26)
   assert.equal(new Set(ids).size, ids.length)
   for (const id of ids) assert.match(id, /^builtin\.[a-z]+$/)
 })

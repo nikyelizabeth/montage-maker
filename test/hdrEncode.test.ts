@@ -31,7 +31,7 @@ test('formats: HEVC, ProRes and (HLG) AV1 take HDR; H.264 and VP9 are refused wi
       else assert.ok(r && r.length > 20, `${f.id} ${h.transfer}`)
     }
   }
-  assert.equal(hdrRefusal(exportFormat('mp4-h264'), hlg), "H.264 can't carry HDR here. Choose HEVC, AV1 or ProRes.")
+  assert.equal(hdrRefusal(exportFormat('mp4-h264'), hlg), "H.264 can't carry HDR here. Choose HEVC, AV1 or Edit master.")
   assert.throws(() => formatEncodeArgs(exportFormat('mp4-h264'), CPU_ENCODER, opts, false, hlg), /H\.264 can't carry HDR/)
   assert.throws(() => formatEncodeArgs(exportFormat('webm-vp9'), CPU_ENCODER, opts, false, pq), /VP9/)
   assert.throws(() => formatEncodeArgs(exportFormat('mp4-av1'), nvenc, opts, false, pq), /HLG/)

@@ -95,7 +95,7 @@ test('menu row: top level is File Edit View Media AI Tools Window Help; Trim, Ti
 
 test('H7 menus: Media, Preferences sign-out and Help shortcuts resolve; import follows the project lock; AI follows the capability', () => {
   const menu = (id: string) => menuCommandIds(MENU_MODEL.filter((m) => m.id === id))
-  assert.deepEqual(menu('media').slice(0, 4), ['media.importFiles', 'media.importFolder', 'music.addAudio', 'workspace.library'])
+  assert.deepEqual(menu('media').slice(0, 5), ['media.importFiles', 'media.importFolder', 'media.fromLibrary', 'music.addAudio', 'music.importMidi'])
   assert.ok(menu('edit').includes('security.signOut'))
   assert.ok(menu('help').includes('help.shortcuts'))
   assert.equal(state('media.importFiles', { projectLocked: true }).enabled, false)

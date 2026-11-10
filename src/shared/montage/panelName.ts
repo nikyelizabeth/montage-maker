@@ -19,10 +19,20 @@ export function setPanelName(d: { panels: PanelConfig[] }, index: number, raw: u
   else delete d.panels[index].name
 }
 
-/** Full label for a panel index (0-based). */
+/** Full label for a panel index (0-based). Used in inspector, menus and assign dialogs. */
 export function panelLabel(index: number, cfg?: { name?: string } | null): string {
   const n = cleanPanelName(cfg?.name)
   return n ? `Panel ${index + 1} - ${n}` : `Panel ${index + 1}`
+}
+
+/**
+ * Timeline row label for Video and Music Video (one source).
+ * Unnamed panels use role names (Main / B-roll / B-roll N); a name the person set keeps `panelLabel`.
+ */
+export function timelinePanelLabel(index: number, cfg?: { name?: string } | null): string {
+  const n = cleanPanelName(cfg?.name)
+  if (n) return panelLabel(index, cfg)
+  return index <= 0 ? 'Main' : index === 1 ? 'B-roll' : `B-roll ${index}`
 }
 
 /** Short label for narrow places: the name when set, else "P3". */

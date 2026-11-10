@@ -141,9 +141,11 @@ export const MENU_MODEL: readonly TopMenu[] = [
     items: [
       c('media.importFiles'),
       c('media.importFolder'),
+      c('media.fromLibrary'),
       SEP,
-      // UX-music-add-audio-visible (F6): visible Media path for music.addAudio (was Ctrl K only). Studio-scoped Media swap is F8.
+      // UX-music-commands-studio-scope (F8): in Music Studio video imports hide; Add audio + Import MIDI stay.
       c('music.addAudio'),
+      c('music.importMidi'),
       SEP,
       c('workspace.library'),
       SEP,

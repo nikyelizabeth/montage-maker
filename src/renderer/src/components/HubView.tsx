@@ -307,10 +307,6 @@ export function HubView({ onCommand, recent, recentMeta, covers, onOpenRecent, o
             Open Jobs
           </Button>
         </section>
-        <section className="hub-side-card" aria-label="Templates">
-          <h2>Templates</h2>
-          <p className="muted small">Project templates are not built yet (planned). Start from a studio under Create.</p>
-        </section>
         <section className="hub-side-card" aria-label="What's new">
           <h2>What's new</h2>
           <p className="muted small">See this version and check for updates.</p>

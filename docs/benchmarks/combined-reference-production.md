@@ -42,7 +42,7 @@ Performance: 25 fps export 3.0 s; whole journey 147 s.
 
 ### 2026-11-10, develop (1.6.9 cycle), this PC in QUIET mode (lane B idle), Focusrite interface, claude-opus: real device
 
-Device: Focusrite USB reporting `USB\VID_1235&PID_8211` "Scarlett Solo USB" (owner to confirm vs 2i2, see docs/hardware/scarlett-2i2.md), driver Focusrite Usb 4.65.5.658 (2020-06-01), re-read with `hw.ps1 devices` before the run. Opened as WASAPI shared "Speakers (Focusrite Usb Audio)", 48 kHz, 512 frames requested → 441 granted, output latency 9.2 ms. Run: `hw.ps1 check planning/app/checks/combined-e2e-journey.mjs --real-device=Focusrite` (62/63 checks; steps 1-9 unchanged).
+Device: Focusrite USB reporting `USB\VID_1235&PID_8211` "Scarlett Solo USB" (owner-confirmed Scarlett Solo 3rd gen, see docs/hardware/scarlett-solo-3rd-gen.md), driver Focusrite Usb 4.65.5.658 (2020-06-01), re-read with `hw.ps1 devices` before the run. Opened as WASAPI shared "Speakers (Focusrite Usb Audio)", 48 kHz, 512 frames requested → 441 granted, output latency 9.2 ms. Run: `hw.ps1 check planning/app/checks/combined-e2e-journey.mjs --real-device=Focusrite` (62/63 checks; steps 1-9 unchanged).
 
 | Step | Verdict | Evidence |
 |---|---|---|

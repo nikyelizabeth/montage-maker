@@ -1,9 +1,9 @@
 import { useEffect } from 'react'
-import { commandForKey } from '../../shared/shortcuts'
 import type { AccPlatform } from '../../shared/accelerator'
 import { isCommandId } from '../../shared/commands'
 import type { WorkspaceMode } from '../../shared/workspaceMode'
 import { runCommand } from './store/commands'
+import { effectiveCommands, globalCommandForKey } from './store/keymap'
 
 function platformOf(): AccPlatform {
   const p = typeof navigator === 'undefined' ? '' : navigator.platform
@@ -17,7 +17,7 @@ export function useShortcuts(isUnlocked: () => boolean, getStudio: () => Workspa
     const onKey = (e: KeyboardEvent): void => {
       const el = e.target as HTMLElement | null
       const typing = !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)
-      const id = commandForKey(e, platform, { typing, unlocked: isUnlocked(), studio: getStudio() })
+      const id = globalCommandForKey(e, platform, { typing, unlocked: isUnlocked(), studio: getStudio() }, effectiveCommands())
       if (!id) return
       e.preventDefault()
       void runCommand(id)

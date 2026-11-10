@@ -79,6 +79,15 @@ export const LIBRARY_NONE: EmptyModel = {
   ]
 }
 
+/** No-Library empty surface: first-run create vs remembered folder that is gone (audit F13). */
+export type LibraryNonePhase = 'create' | 'missing'
+
+/** Selector for the NoLibrary empty state. `exists` libraries never use this surface. */
+export function libraryNonePhase(lib: { exists: boolean; rootMissing?: boolean }): LibraryNonePhase | null {
+  if (lib.exists) return null
+  return lib.rootMissing ? 'missing' : 'create'
+}
+
 export const LIBRARY_FIRST: Pick<EmptyModel, 'id' | 'icon' | 'actions'> = {
   id: 'library-first',
   icon: '📚',

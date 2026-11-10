@@ -72,8 +72,6 @@ interface Props {
   status: SaveStatus
   undoLabel: string | null
   redoLabel: string | null
-  onUndo: () => void
-  onRedo: () => void
   /** The top-level menus, already resolved against the command registry (empty menus are dropped here). */
   menus: BarMenu[]
   /** Facts for the command state of the toolbar tools (same context the menus use). */
@@ -322,6 +320,8 @@ export function Header(p: Props): React.JSX.Element {
       modeSwitch={modeSwitch}
       barMore={barMore}
       aiButton={aiButton}
+      undoLabel={p.undoLabel}
+      redoLabel={p.redoLabel}
     />
   )
   const playerQ = usePlayerQueue()
@@ -338,6 +338,8 @@ export function Header(p: Props): React.JSX.Element {
       project={p.project}
       width={width}
       aiButton={aiButton}
+      undoLabel={p.undoLabel}
+      redoLabel={p.redoLabel}
     />
   )
   // OP-2: the Player page always has the player's own bar (empty or playing: same layout, no studio tabs, no project; UIREVIEW
@@ -355,10 +357,9 @@ export function Header(p: Props): React.JSX.Element {
       layoutToolsRow={layout.toolsRow}
       layoutToolsLen={layout.tools.length}
       toolRow={<HeaderToolRow row={2} layoutToolsRow={layout.toolsRow} tools={tools} layoutTools={layout.tools} layoutToolLabels={layout.toolLabels} />}
+      showUndo={p.view === 'montage'}
       undoLabel={p.undoLabel}
       redoLabel={p.redoLabel}
-      onUndo={p.onUndo}
-      onRedo={p.onRedo}
       montage={montage}
       showMode={montage && has('mode')}
       mode={p.mode}

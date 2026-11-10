@@ -79,7 +79,7 @@ export function encoderMaxSide(video: VideoCodecId, kind: EncoderKind): number {
 export const TOP_LEVEL_PICTURE = 35_651_584
 export const TOP_LEVEL_RATE = 4_278_190_080
 const LEVEL_NAMES: Partial<Record<VideoCodecId, string>> = { h264: 'H.264 level 6.2', hevc: 'HEVC level 6.2', vp9: 'VP9 level 6.2', av1: 'AV1 level 6.3' }
-const CODEC_NAMES: Record<VideoCodecId, string> = { h264: 'H.264', hevc: 'HEVC', prores: 'ProRes', vp9: 'VP9', av1: 'AV1' }
+const CODEC_NAMES: Record<VideoCodecId, string> = { h264: 'H.264', hevc: 'HEVC', prores: 'Edit master', vp9: 'VP9', av1: 'AV1' }
 
 export interface OutputCheck {
   /** The chosen encoder can't make this size: export only after picking another format, or the CPU. */

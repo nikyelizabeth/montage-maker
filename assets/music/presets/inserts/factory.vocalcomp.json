@@ -1,0 +1,22 @@
+{
+  "format": "montage-insert-preset",
+  "version": 1,
+  "licence": "own-synthesis",
+  "provenance": {
+    "source": "Montage Mirage original synthesis",
+    "creator": "Montage Mirage",
+    "modifications": "none"
+  },
+  "id": "factory.vocalcomp",
+  "name": "Vocal compressor",
+  "type": "compressor",
+  "mix": 1,
+  "params": [
+    -18,
+    3.5,
+    8,
+    90,
+    8,
+    3
+  ]
+}

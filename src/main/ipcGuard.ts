@@ -4,11 +4,28 @@
  * window through `broadcast`, and every window through `createAppWindow`. `test/ipcGuard.test.ts` fails if
  * other main-process code calls `ipcMain.` or `new BrowserWindow(` directly.
  */
-import { BrowserWindow, ipcMain, type BrowserWindowConstructorOptions, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
+import { BrowserWindow, ipcMain, screen, type BrowserWindowConstructorOptions, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
 import { chromeOptions, isIntegrated, parseChromeMode, type ChromeMode } from '../shared/chrome'
 import { resolvedNow } from './appearanceState'
 import { decoyAllows } from './decoy'
+import { SPLASH_SIZE } from './splashHtml'
 import { WindowRegistry, deliveryOf, isAppUrl, type Sender, type WindowRole } from './windows'
+
+/** Close fade after editor first paint; editor show never waits on this. */
+export const SPLASH_FADE_MS = 150
+
+/** Centre a splash of `size` inside a display work area (taskbar-safe). */
+export function splashCenteredBounds(
+  workArea: { x: number; y: number; width: number; height: number },
+  size: { width: number; height: number } = SPLASH_SIZE
+): { x: number; y: number; width: number; height: number } {
+  return {
+    width: size.width,
+    height: size.height,
+    x: Math.round(workArea.x + (workArea.width - size.width) / 2),
+    y: Math.round(workArea.y + (workArea.height - size.height) / 2)
+  }
+}
 
 export const registry = new WindowRegistry<BrowserWindow>()
 
@@ -87,9 +104,12 @@ export function createAppWindow(role: WindowRole, options: BrowserWindowConstruc
  * `html` is built by `splashHtml`. Centred in the primary display's work area, so a taskbar never covers it.
  */
 export function createSplashWindow(html: string, background: string): BrowserWindow {
+  const place = splashCenteredBounds(screen.getPrimaryDisplay().workArea, SPLASH_SIZE)
   const w = new BrowserWindow({
-    width: 420,
-    height: 240,
+    width: place.width,
+    height: place.height,
+    x: place.x,
+    y: place.y,
     frame: false,
     resizable: false,
     movable: false,
@@ -98,7 +118,6 @@ export function createSplashWindow(html: string, background: string): BrowserWin
     fullscreenable: false,
     skipTaskbar: true,
     show: false,
-    center: true,
     backgroundColor: background,
     webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, javascript: false }
   })
@@ -110,6 +129,29 @@ export function createSplashWindow(html: string, background: string): BrowserWin
   })
   void w.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html))
   return w
+}
+
+/**
+ * Fade splash opacity then destroy. Never delays the editor; safe if already gone or mid-fade.
+ */
+export function closeSplashWindow(w: BrowserWindow, fadeMs: number = SPLASH_FADE_MS): void {
+  if (w.isDestroyed()) return
+  const start = Date.now()
+  const finish = (): void => {
+    if (!w.isDestroyed()) w.destroy()
+  }
+  const tick = (): void => {
+    if (w.isDestroyed()) return
+    const t = Math.min(1, (Date.now() - start) / Math.max(1, fadeMs))
+    w.setOpacity(1 - t)
+    if (t >= 1) {
+      finish()
+      return
+    }
+    setTimeout(tick, 16)
+  }
+  tick()
+  setTimeout(finish, fadeMs + 100)
 }
 
 /** Closes every window but the editor (they must not keep keys or the process alive after it). */

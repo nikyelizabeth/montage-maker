@@ -66,7 +66,7 @@ export function PreferencesDialog({ ui, onChange, onRestoreWorkspace, background
         <button onClick={onClose}>Close</button>
       }
     >
-        <SearchField label="Search settings" placeholder="Search settings (theme, backups, tooltips…)" value={query} onChange={setQuery} />
+        <SearchField label="Search settings" placeholder="Search settings" value={query} onChange={setQuery} />
         {show.length === 0 && <p className="hint" role="status">No setting matches “{query}”. Try a shorter word.</p>}
         <Group id="appearance" show={show} heading={false}>
           <AppearanceSettings ui={ui} onChange={onChange} />

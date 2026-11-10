@@ -1,0 +1,25 @@
+{
+  "format": "montage-polysynth-preset",
+  "version": 1,
+  "licence": "own-synthesis",
+  "provenance": {
+    "source": "Montage Mirage original synthesis",
+    "creator": "Montage Mirage",
+    "modifications": "none"
+  },
+  "id": "builtin.init",
+  "name": "Init",
+  "category": "init",
+  "voice": {
+    "attack": 0.005,
+    "decay": 0.05,
+    "sustain": 0.7,
+    "release": 0.1,
+    "filter": true,
+    "cutoff": 18000,
+    "q": 0.7071067811865476,
+    "lfoHz": 5,
+    "lfoDepth": 0,
+    "gain": 0.25
+  }
+}

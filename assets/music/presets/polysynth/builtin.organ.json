@@ -1,0 +1,25 @@
+{
+  "format": "montage-polysynth-preset",
+  "version": 1,
+  "licence": "own-synthesis",
+  "provenance": {
+    "source": "Montage Mirage original synthesis",
+    "creator": "Montage Mirage",
+    "modifications": "none"
+  },
+  "id": "builtin.organ",
+  "name": "Organ",
+  "category": "keys",
+  "voice": {
+    "attack": 0.001,
+    "decay": 0.05,
+    "sustain": 0.95,
+    "release": 0.05,
+    "filter": true,
+    "cutoff": 8000,
+    "q": 0.5,
+    "lfoHz": 6.5,
+    "lfoDepth": 0.12,
+    "gain": 0.2
+  }
+}

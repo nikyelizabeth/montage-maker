@@ -1,0 +1,123 @@
+{
+  "format": "montage-factory-synth-kit",
+  "version": 1,
+  "licence": "own-synthesis",
+  "featureFlag": "factorySynthKits",
+  "status": "recipes-only-awaiting-sl1",
+  "provenance": {
+    "source": "Montage Mirage original synthesis recipes",
+    "creator": "Montage Mirage",
+    "modifications": "no PCM rendered yet; SL1 required before WAV"
+  },
+  "id": "factory.kit.909",
+  "name": "909-style (synth recipes)",
+  "style": "909",
+  "sampleRate": 44100,
+  "bitDepth": 16,
+  "pads": [
+    {
+      "name": "Kick",
+      "pitch": 36,
+      "synth": {
+        "kind": "sine-decay",
+        "freqHz": 48,
+        "decayMs": 420,
+        "clickMs": 6,
+        "gain": 0.95
+      }
+    },
+    {
+      "name": "Snare",
+      "pitch": 38,
+      "synth": {
+        "kind": "noise-tone",
+        "toneHz": 220,
+        "noiseMix": 0.55,
+        "decayMs": 160,
+        "gain": 0.75
+      }
+    },
+    {
+      "name": "Closed hat",
+      "pitch": 42,
+      "synth": {
+        "kind": "noise-hpf",
+        "hpfHz": 9000,
+        "decayMs": 55,
+        "gain": 0.5
+      }
+    },
+    {
+      "name": "Open hat",
+      "pitch": 46,
+      "synth": {
+        "kind": "noise-hpf",
+        "hpfHz": 8500,
+        "decayMs": 320,
+        "gain": 0.45
+      }
+    },
+    {
+      "name": "Clap",
+      "pitch": 39,
+      "synth": {
+        "kind": "noise-burst",
+        "decayMs": 140,
+        "gain": 0.6
+      }
+    },
+    {
+      "name": "Tom low",
+      "pitch": 41,
+      "synth": {
+        "kind": "sine-decay",
+        "freqHz": 110,
+        "decayMs": 280,
+        "clickMs": 3,
+        "gain": 0.7
+      }
+    },
+    {
+      "name": "Tom mid",
+      "pitch": 43,
+      "synth": {
+        "kind": "sine-decay",
+        "freqHz": 165,
+        "decayMs": 240,
+        "clickMs": 3,
+        "gain": 0.65
+      }
+    },
+    {
+      "name": "Tom high",
+      "pitch": 45,
+      "synth": {
+        "kind": "sine-decay",
+        "freqHz": 220,
+        "decayMs": 200,
+        "clickMs": 3,
+        "gain": 0.6
+      }
+    },
+    {
+      "name": "Ride",
+      "pitch": 51,
+      "synth": {
+        "kind": "noise-hpf",
+        "hpfHz": 6000,
+        "decayMs": 900,
+        "gain": 0.35
+      }
+    },
+    {
+      "name": "Crash",
+      "pitch": 49,
+      "synth": {
+        "kind": "noise-hpf",
+        "hpfHz": 5000,
+        "decayMs": 1200,
+        "gain": 0.4
+      }
+    }
+  ]
+}

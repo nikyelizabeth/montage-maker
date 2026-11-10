@@ -1,0 +1,263 @@
+{
+  "format": "montage-factory-preset-bank",
+  "version": 1,
+  "licence": "own-synthesis",
+  "featureFlags": {
+    "factorySynthKits": false
+  },
+  "devices": {
+    "polysynth": {
+      "count": 26,
+      "categories": {
+        "bass": 5,
+        "leads": 4,
+        "pads": 5,
+        "keys": 5,
+        "plucks": 3,
+        "fx": 3,
+        "init": 1
+      }
+    },
+    "inserts": {
+      "count": 18,
+      "note": "Today INSERT_TYPES only; 3589 extra devices feature-flagged elsewhere"
+    },
+    "kits": {
+      "count": 2,
+      "pcm": "deferred-to-sl1",
+      "featureFlag": "factorySynthKits"
+    }
+  },
+  "files": [
+    {
+      "id": "builtin.init",
+      "kind": "polysynth",
+      "path": "assets/music/presets/polysynth/builtin.init.json"
+    },
+    {
+      "id": "builtin.keys",
+      "kind": "polysynth",
+      "path": "assets/music/presets/polysynth/builtin.keys.json"
+    },
+    {
+      "id": "builtin.pad",
+      "kind": "polysynth",
+      "path": "assets/music/presets/polysynth/builtin.pad.json"
+    },
+    {
+      "id": "builtin.bass",
+      "kind": "polysynth",
+      "path": "assets/music/presets/polysynth/builtin.bass.json"
+    },
+    {
+      "id": "builtin.subbass",
+      "kind": "polysynth",
+      "path": "assets/music/presets/polysynth/builtin.subbass.json"
+    },
+    {
+      "id": "builtin.reese",
+      "kind": "polysynth",
+      "path": "assets/music/presets/polysynth/builtin.reese.json"
+    },
+    {
+      "id": "builtin.growl",
+      "kind": "polysynth",
+      "path": "assets/music/presets/polysynth/builtin.growl.json"
+    },
+    {
+      "id": "builtin.wobble",
+      "kind": "polysynth",
+      "path": "assets/music/presets/polysynth/builtin.wobble.json"
+    },
+    {
+      "id": "builtin.supersaw",
+      "kind": "polysynth",
+      "path": "assets/music/presets/polysynth/builtin.supersaw.json"
+    },
+    {
+      "id": "builtin.needle",
+      "kind": "polysynth",
+      "path": "assets/music/presets/polysynth/builtin.needle.json"
+    },
+    {
+      "id": "builtin.softlead",
+      "kind": "polysynth",
+      "path": "assets/music/presets/polysynth/builtin.softlead.json"
+    },
+    {
+      "id": "builtin.brass",
+      "kind": "polysynth",
+      "path": "assets/music/presets/polysynth/builtin.brass.json"
+    },
+    {
+      "id": "builtin.warmpad",
+      "kind": "polysynth",
+      "path": "assets/music/presets/polysynth/builtin.warmpad.json"
+    },
+    {
+      "id": "builtin.darkpad",
+      "kind": "polysynth",
+      "path": "assets/music/presets/polysynth/builtin.darkpad.json"
+    },
+    {
+      "id": "builtin.strings",
+      "kind": "polysynth",
+      "path": "assets/music/presets/polysynth/builtin.strings.json"
+    },
+    {
+      "id": "builtin.choir",
+      "kind": "polysynth",
+      "path": "assets/music/presets/polysynth/builtin.choir.json"
+    },
+    {
+      "id": "builtin.epiano",
+      "kind": "polysynth",
+      "path": "assets/music/presets/polysynth/builtin.epiano.json"
+    },
+    {
+      "id": "builtin.organ",
+      "kind": "polysynth",
+      "path": "assets/music/presets/polysynth/builtin.organ.json"
+    },
+    {
+      "id": "builtin.clav",
+      "kind": "polysynth",
+      "path": "assets/music/presets/polysynth/builtin.clav.json"
+    },
+    {
+      "id": "builtin.bell",
+      "kind": "polysynth",
+      "path": "assets/music/presets/polysynth/builtin.bell.json"
+    },
+    {
+      "id": "builtin.pluck",
+      "kind": "polysynth",
+      "path": "assets/music/presets/polysynth/builtin.pluck.json"
+    },
+    {
+      "id": "builtin.harp",
+      "kind": "polysynth",
+      "path": "assets/music/presets/polysynth/builtin.harp.json"
+    },
+    {
+      "id": "builtin.kalimba",
+      "kind": "polysynth",
+      "path": "assets/music/presets/polysynth/builtin.kalimba.json"
+    },
+    {
+      "id": "builtin.riser",
+      "kind": "polysynth",
+      "path": "assets/music/presets/polysynth/builtin.riser.json"
+    },
+    {
+      "id": "builtin.sweep",
+      "kind": "polysynth",
+      "path": "assets/music/presets/polysynth/builtin.sweep.json"
+    },
+    {
+      "id": "builtin.noise",
+      "kind": "polysynth",
+      "path": "assets/music/presets/polysynth/builtin.noise.json"
+    },
+    {
+      "id": "factory.vocalpresence",
+      "kind": "insert",
+      "path": "assets/music/presets/inserts/factory.vocalpresence.json"
+    },
+    {
+      "id": "factory.removerumble",
+      "kind": "insert",
+      "path": "assets/music/presets/inserts/factory.removerumble.json"
+    },
+    {
+      "id": "factory.gentleleveller",
+      "kind": "insert",
+      "path": "assets/music/presets/inserts/factory.gentleleveller.json"
+    },
+    {
+      "id": "factory.drumglue",
+      "kind": "insert",
+      "path": "assets/music/presets/inserts/factory.drumglue.json"
+    },
+    {
+      "id": "factory.safemaster",
+      "kind": "insert",
+      "path": "assets/music/presets/inserts/factory.safemaster.json"
+    },
+    {
+      "id": "factory.noisegate",
+      "kind": "insert",
+      "path": "assets/music/presets/inserts/factory.noisegate.json"
+    },
+    {
+      "id": "factory.slapback",
+      "kind": "insert",
+      "path": "assets/music/presets/inserts/factory.slapback.json"
+    },
+    {
+      "id": "factory.smallroom",
+      "kind": "insert",
+      "path": "assets/music/presets/inserts/factory.smallroom.json"
+    },
+    {
+      "id": "factory.largehall",
+      "kind": "insert",
+      "path": "assets/music/presets/inserts/factory.largehall.json"
+    },
+    {
+      "id": "factory.airlift",
+      "kind": "insert",
+      "path": "assets/music/presets/inserts/factory.airlift.json"
+    },
+    {
+      "id": "factory.telephone",
+      "kind": "insert",
+      "path": "assets/music/presets/inserts/factory.telephone.json"
+    },
+    {
+      "id": "factory.lowcut200",
+      "kind": "insert",
+      "path": "assets/music/presets/inserts/factory.lowcut200.json"
+    },
+    {
+      "id": "factory.darken",
+      "kind": "insert",
+      "path": "assets/music/presets/inserts/factory.darken.json"
+    },
+    {
+      "id": "factory.vocalcomp",
+      "kind": "insert",
+      "path": "assets/music/presets/inserts/factory.vocalcomp.json"
+    },
+    {
+      "id": "factory.buspunch",
+      "kind": "insert",
+      "path": "assets/music/presets/inserts/factory.buspunch.json"
+    },
+    {
+      "id": "factory.tighthiss",
+      "kind": "insert",
+      "path": "assets/music/presets/inserts/factory.tighthiss.json"
+    },
+    {
+      "id": "factory.pingpong",
+      "kind": "insert",
+      "path": "assets/music/presets/inserts/factory.pingpong.json"
+    },
+    {
+      "id": "factory.plate",
+      "kind": "insert",
+      "path": "assets/music/presets/inserts/factory.plate.json"
+    },
+    {
+      "id": "factory.kit.808",
+      "kind": "synth-kit-recipe",
+      "path": "assets/music/presets/kits/factory.kit.808.json"
+    },
+    {
+      "id": "factory.kit.909",
+      "kind": "synth-kit-recipe",
+      "path": "assets/music/presets/kits/factory.kit.909.json"
+    }
+  ]
+}

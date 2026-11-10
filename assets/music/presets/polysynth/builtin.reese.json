@@ -1,0 +1,25 @@
+{
+  "format": "montage-polysynth-preset",
+  "version": 1,
+  "licence": "own-synthesis",
+  "provenance": {
+    "source": "Montage Mirage original synthesis",
+    "creator": "Montage Mirage",
+    "modifications": "none"
+  },
+  "id": "builtin.reese",
+  "name": "Reese bass",
+  "category": "bass",
+  "voice": {
+    "attack": 0.02,
+    "decay": 0.5,
+    "sustain": 0.7,
+    "release": 0.25,
+    "filter": true,
+    "cutoff": 600,
+    "q": 1,
+    "lfoHz": 0.4,
+    "lfoDepth": 0.35,
+    "gain": 0.2
+  }
+}

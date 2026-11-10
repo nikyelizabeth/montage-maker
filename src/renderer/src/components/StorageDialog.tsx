@@ -95,8 +95,8 @@ function LibraryStorage({ lib, onSearchModel, onAssistantModel }: { lib: Library
         <button onClick={onSearchModel} title="Search by meaning needs a one-time model download">
           Search model…
         </button>{' '}
-        <button onClick={onAssistantModel} title="The assistant needs a one-time download of a language model">
-          Assistant model…
+        <button onClick={onAssistantModel} title="AI needs a one-time download of a language model">
+          AI model…
         </button>
       </p>
       <p>

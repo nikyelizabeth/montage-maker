@@ -122,6 +122,21 @@ Added by ARCH-platform-readiness-assessment (2026-11-09). Boundary goal only: a 
 15. **Tracktion / other audio middleware:** Any copyleft or redistribution constraints if evaluated later for the Runtime?
 16. **Models / AI plugins / third-party effects** shipped or loaded by a Runtime: redistribution, warranty, and indemnity questions for an SDK licensee?
 
+### 6.2 Apple ProRes / Edit master (MOV) — trademark & authorization (LEGAL-rename-prores-and-vendor-tag, 2026-11-10)
+
+**Engineering facts (not legal conclusions):**
+- User-facing UI label is **Edit master (MOV)**; internal id remains `mov-prores` / codec `prores`; encoder is FFmpeg **`prores_ks`** (independent implementation). Files remain ProRes-format video for interoperability.
+- Product UI/marketing must not write “ProRes”. Technical inspection, diagnostics, developer docs, notices and this packet keep the true codec identity.
+- `-vendor apl0` was removed from encoder args (it labelled streams as Apple-encoded). FFmpeg’s default vendor tag is used.
+- Apple lists **ProRes** as a registered trademark and describes FFmpeg-based ProRes implementations as **unauthorized implementations** on Apple’s ProRes product/FAQ pages (cite when reviewing: https://support.apple.com/en-gb/118584 and Apple ProRes FAQ; date checked by counsel). Contact: Apple ProRes Program Office — **ProRes@apple.com**.
+- Public-safe distribution profile (**3514d**) should be able to **hide Edit master export** if counsel advises.
+
+**Open questions for counsel / Apple:**
+17. Is licensing/authorization required to **distribute** an FFmpeg `prores_ks` encoder publicly (desktop installer), even when the UI does not use the “ProRes” trademark?
+18. Is a compatibility phrase such as **“ProRes-compatible”** (or similar) allowed in UI, help, or marketing, or must the product avoid all ProRes word marks outside technical/legal notices?
+19. Does omitting `-vendor apl0` (no Apple vendor fourcc claim) change Apple’s unauthorized-implementation position, or is authorization still required solely because the bitstream format is ProRes?
+20. If authorization is refused or impractical, confirm that build-time hiding/removal of Edit master (3514d) is the correct public-safe approach; preferred interim alternatives for owners: DNxHR via FFmpeg, FFV1/lossless, H.264/HEVC intra.
+
 ---
 
 ## 7. Product constraints from owner (do not “fix” in software alone)

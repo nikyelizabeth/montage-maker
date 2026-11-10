@@ -1,0 +1,28 @@
+{
+  "format": "montage-insert-preset",
+  "version": 1,
+  "licence": "own-synthesis",
+  "provenance": {
+    "source": "Montage Mirage original synthesis",
+    "creator": "Montage Mirage",
+    "modifications": "none"
+  },
+  "id": "factory.telephone",
+  "name": "Telephone",
+  "type": "eq",
+  "mix": 1,
+  "params": [
+    400,
+    -12,
+    0.7,
+    1000,
+    4,
+    1.2,
+    2500,
+    2,
+    1,
+    6000,
+    -10,
+    0.7
+  ]
+}

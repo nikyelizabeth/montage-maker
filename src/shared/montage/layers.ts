@@ -463,8 +463,8 @@ export function transparencyNote(item: MediaItem): string {
     return 'Has transparency: kept in the preview and the export.'
   }
   if (item.kind === 'video') {
-    if (item.codec === 'hevc') return "No transparency read: HEVC with alpha (from Apple apps) can't be decoded with its transparency, so it covers what's under it. Export it as ProRes 4444 or WebM (VP9) with alpha instead."
-    return 'No transparency: this video covers what is under it. For see-through video use WebM (VP8/VP9 with alpha) or MOV (ProRes 4444 or Animation).'
+    if (item.codec === 'hevc') return "No transparency read: HEVC with alpha (from Apple apps) can't be decoded with its transparency, so it covers what's under it. Export it as WebM (VP9) with alpha instead."
+    return 'No transparency: this video covers what is under it. For see-through video use WebM (VP8/VP9 with alpha).'
   }
   if (ext === '.webp' && item.kind === 'image') return 'Animated WebP plays as a still (its first frame). Use a GIF or a video for movement.'
   if (ext === '.jpg' || ext === '.jpeg') return 'JPEG has no transparency: it covers what is under it. Use PNG or WebP for see-through pictures.'

@@ -34,7 +34,7 @@ import type { LibraryPrefs } from '../../../shared/types'
 import { useSelection } from '../selection'
 import { ASSET_DRAG, endDrag, startDrag } from '../store/dragPayload'
 import { EmptyState } from './EmptyState'
-import { LIBRARY_NONE, libraryFirstModel } from '../../../shared/emptyStates'
+import { LIBRARY_NONE, libraryFirstModel, libraryNonePhase } from '../../../shared/emptyStates'
 import { clearLastImport, refreshLibrary, useImports, useLibrary, useLibraryUnavailable } from '../store/library'
 import { enqueuePlayer, playFromList } from '../store/player'
 import { clearReveal, useRevealRequest } from '../store/revealRequest'
@@ -197,6 +197,8 @@ export function LibraryPickerDialog({ picker, ...rest }: Omit<Props, 'picker' | 
 
 function NoLibrary({ lib }: { lib: LibrarySnapshot }): React.JSX.Element {
   const [busy, setBusy] = useState(false)
+  const phase = libraryNonePhase(lib) ?? 'create'
+  const missing = phase === 'missing'
   return (
     <div className="library-ws library-empty">
       <div className="library-intro">
@@ -223,9 +225,9 @@ function NoLibrary({ lib }: { lib: LibrarySnapshot }): React.JSX.Element {
           }}
         >
           <div className="field">
-            <span>{lib.rootMissing ? 'Library folder not found' : 'Library folder'}</span>
+            <span>{missing ? 'Library folder not found' : 'Library folder'}</span>
             <code className="path">{lib.root}</code>
-            {lib.rootMissing && (
+            {missing && (
               <span className="muted small" role="status">
                 Library folder not found: {lib.root}. It is still remembered; reconnect the drive, or use Choose folder to locate it or pick another.
               </span>

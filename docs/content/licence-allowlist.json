@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "description": "Fail-closed licenceId allowlist for factory/starter content (DAW-GAP-SL1). Unknown id = deny.",
+  "allow": [
+    {
+      "licenceId": "OWN",
+      "attributionRequired": false,
+      "notes": "Recorded, programmed, or synthesized by Montage Mirage"
+    },
+    {
+      "licenceId": "CC0-1.0",
+      "attributionRequired": false,
+      "notes": "Creative Commons Zero 1.0"
+    },
+    {
+      "licenceId": "PD",
+      "attributionRequired": false,
+      "notes": "Public domain with credible provenance (source URL + publisher/creator required)"
+    },
+    {
+      "licenceId": "CC-BY-4.0",
+      "attributionRequired": true,
+      "notes": "CC BY 4.0 — credits/notices must satisfy attribution + modification notices (FIL-ATTRIB-1)"
+    },
+    {
+      "licenceId": "CC-BY-3.0",
+      "attributionRequired": true,
+      "notes": "CC BY 3.0 — same attribution obligations as CC-BY-4.0"
+    }
+  ],
+  "denyExamples": [
+    "CC-BY-NC-4.0",
+    "CC-BY-ND-4.0",
+    "CC-BY-NC-ND-4.0",
+    "ROYALTY-FREE-PERSONAL",
+    "UNKNOWN",
+    "SCRAPED"
+  ]
+}

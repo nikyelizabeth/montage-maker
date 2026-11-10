@@ -12,9 +12,9 @@ Development on-screen keyboard: [On-screen keyboard](music/on-screen-keyboard.md
 
 Development controller data: [Controller lane and event list](music/controllers.md), including bounded SysEx7 payload editing. No native output, recording, MIDI2 or MPE is claimed.
 
-Video projects: [Version history](video/version-history.md) names a version of the project or restores an earlier one (the current work is kept first). [Restore from backup](video/restore-from-backup.md) recovers an earlier automatic backup as a new copy. [Edit audio in Music Studio](video/edit-audio-in-music-studio.md) sends a soundtrack piece to Music Studio and brings the result back.
+Video projects: [Version history](video/version-history.md) names a version of the project or restores an earlier one (the current work is kept first). [Restore from backup](video/restore-from-backup.md) recovers an earlier automatic backup as a new copy. [Edit audio in Music Studio](video/edit-audio-in-music-studio.md) sends a soundtrack piece to Music Studio and brings the result back. [Media tools](video/media-tools.md) is the shared Convert + Split / Trim window (Files | Cut | Output | Queue).
 
-Settings: [Accessibility](settings/accessibility.md) covers reduce motion, UI scale, colour-blind-safe tracks and keyboard use. [Appearance](settings/appearance.md) covers themes, accent, accessibility options and Command Search. [First start, intro and installer](settings/first-run-and-installer.md) covers Setup, Replay intro and start routing.
+Settings: [Accessibility](settings/accessibility.md) covers reduce motion, UI scale, colour-blind-safe tracks and keyboard use. [Appearance](settings/appearance.md) covers themes, accent, accessibility options and Command Search. [Keyboard shortcuts](settings/keyboard-shortcuts.md) covers presets, the shortcut editor, conflict checks and import/export. [First start, intro and installer](settings/first-run-and-installer.md) covers Setup, Replay intro and start routing.
 
 What's new: [What's new and the demo project](whats-new.md) lists this release's features and opens a generated demo copy with Keys and Bass MIDI tracks.
 

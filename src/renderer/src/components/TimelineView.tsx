@@ -11,7 +11,7 @@ import { TRANSITION_LABELS } from '../../../shared/montage/txmath'
 import { effectiveArrangement, lookKey } from '../../../shared/montage/effects'
 import { isScheduled } from '../../../shared/montage/text'
 import { insertedLabel } from '../../../shared/montage/scenes'
-import { PANEL_NAME_MAX, panelLabel, panelShort } from '../../../shared/montage/panelName'
+import { PANEL_NAME_MAX, panelShort, timelinePanelLabel } from '../../../shared/montage/panelName'
 import { renamePanel } from '../store/panelNames'
 import { editMix, editPanelSound } from '../store/mixer'
 
@@ -51,9 +51,11 @@ import { useMusicLoop, validLoop } from '../store/musicTransport'
 import { Button } from '../ui/Button'
 import { TIMELINE_EMPTY } from '../../../shared/emptyStates'
 import { EmptyState } from './EmptyState'
-import { clampLabelW, combinedGroupName, combinedLabelW, combinedPanelName, clampRowStep, LABEL_W_MAX, LABEL_W_MIN, ROW_STEP_MAX, ROW_STEP_MIN, stepForHeight } from '../../../shared/timelineView'
+import { clampLabelW, combinedGroupName, combinedLabelW, clampRowStep, LABEL_W_MAX, LABEL_W_MIN, ROW_STEP_MAX, ROW_STEP_MIN, stepForHeight } from '../../../shared/timelineView'
 import { clipCount, collapsedHeader, collapsedSpans, liveIds, spanAt } from '../../../shared/sceneCollapse'
-import { registerCommands } from '../store/commands'
+import { registerCommands, runCommand } from '../store/commands'
+import { effectiveCommands, localCommandForKey } from '../store/keymap'
+import { platformOf } from '../store/menuItems'
 import { clearSelection, getSelection, selectedRefs, onRevealInTimeline, setSelection, useSelection } from '../store/selection'
 import { addLayerFiles, selectLayer, setLayer, useLayerSelection } from '../store/layers'
 import { layerRows, moveLayer, trimLayer, type LayerRow } from '../../../shared/montage/layerTrack'
@@ -980,7 +982,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       c, g, col, kinds, LABEL_W, rowsTop, rowsBottom, firstRow, lastRow, rowList, rowH, model, t0, t1, X, pps, visual, keys, d, tileBudget, requestDraw, posOf, spans, panelsOpen, shownRows, selectedScenes, a, scenes, headerH
     )
 
-    drawTimelinePanelLabels(c, g, col, v, LABEL_W, rowsTop, rowsBottom, firstRow, lastRow, rowList, rowH, model, project, linkAxis, headerCtl)
+    drawTimelinePanelLabels(c, g, col, v, LABEL_W, rowsTop, rowsBottom, firstRow, lastRow, rowList, rowH, model, project, headerCtl)
 
     drawTimelineRulerBands(c, g, col, LABEL_W, headerH, rulerH, secH, pps, t0, t1, X, sections, mkLayer.current ?? undefined, d, a, showScenes, selectedScenes, scenes, collapsedIds, model, roll)
     drawBackgrounds(c, g, X, t0, t1, col, kinds)
@@ -2970,24 +2972,35 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       gotoMarker(k === 'arrowright' ? 1 : -1, playhead.current)
       e.preventDefault()
     } else if (!editable) return
-    else if (e.shiftKey && !ctrl && (k === 'delete' || k === 'backspace') && getSelection().keys.size) rippleDeleteSelected()
-    else if (!e.altKey && (k === 'arrowleft' || k === 'arrowright') && getSelection().keys.size) {
-      // Frame trim: Left/Right move the end of the selected clips by a frame (Shift: ten); Ctrl moves the start instead.
-      nudgeSelectedEdge(ctrl ? 'start' : 'end', (k === 'arrowright' ? 1 : -1) * (e.shiftKey ? 10 : 1))
-    } else if (ctrl && e.altKey && (k === 'c' || k === 'v')) {
-      if (k === 'c') copyAttrs()
-      else pasteAttrs()
-      e.preventDefault()
-    } else if (editKey(k, ctrl, e.shiftKey)) {
-      /* handled */
-    } else if (k === 'escape' && blade) setBlade(false)
-    else if (k === 'escape') clearSelection()
-    else if (e.altKey && (k === 'arrowleft' || k === 'arrowright') && selectedScenes.length === 1) {
-      // Keyboard reorder: Alt+Left / Alt+Right moves the selected scene earlier / later (one undo step).
-      const i = a.scenes.findIndex((x) => x.id === selectedScenes[0])
-      if (i < 0) return
-      moveScene(selectedScenes[0], i + (k === 'arrowleft' ? -1 : 1))
-    } else return
+    else {
+      // UQ-3: resolve timeline commands through the effective keymap (presets / custom) before legacy letter matching.
+      const mapped = localCommandForKey(
+        e.nativeEvent,
+        platformOf(),
+        { typing: false, unlocked: true, studio: 'video' },
+        Object.keys(menuActs.current),
+        effectiveCommands()
+      )
+      if (mapped && menuActs.current[mapped]) {
+        e.preventDefault()
+        e.stopPropagation()
+        void runCommand(mapped)
+        return
+      }
+      if (!e.altKey && (k === 'arrowleft' || k === 'arrowright') && getSelection().keys.size) {
+        // Frame trim: Left/Right move the end of the selected clips by a frame (Shift: ten); Ctrl moves the start instead.
+        nudgeSelectedEdge(ctrl ? 'start' : 'end', (k === 'arrowright' ? 1 : -1) * (e.shiftKey ? 10 : 1))
+      } else if (editKey(k, ctrl, e.shiftKey)) {
+        /* Backspace alias and any legacy keys not in the overlay */
+      } else if (k === 'escape' && blade) setBlade(false)
+      else if (k === 'escape') clearSelection()
+      else if (e.altKey && (k === 'arrowleft' || k === 'arrowright') && selectedScenes.length === 1) {
+        // Keyboard reorder: Alt+Left / Alt+Right moves the selected scene earlier / later (one undo step).
+        const i = a.scenes.findIndex((x) => x.id === selectedScenes[0])
+        if (i < 0) return
+        moveScene(selectedScenes[0], i + (k === 'arrowleft' ? -1 : 1))
+      } else return
+    }
     e.preventDefault()
     e.stopPropagation()
   }
@@ -3873,7 +3886,6 @@ function drawTimelinePanelLabels(c: CanvasRenderingContext2D,
   rowH: number,
   model: Model,
   project: Project,
-  linkAxis: boolean,
   headerCtl: (r: number) => { sub?: string; btns?: boolean }): void {
   // Labels column
   c.fillStyle = col.panel
@@ -3889,9 +3901,9 @@ function drawTimelinePanelLabels(c: CanvasRenderingContext2D,
     const r = rowList[p]
     const y = rowsTop + p * rowH - g.sy
     const mark = model.mirrors.has(r) ? ' =' : ''
-    const real = panelLabel(r, project.panels[r])
-    const full = `${linkAxis ? combinedPanelName(r, project.panels[r]?.name, real) : real}${mark}`
-    // "Panel 3 - Name" whenever the column has room; the short "P3 - Name" only when it does not.
+    // One naming source for Video + Music Video (F23): timelinePanelLabel.
+    const full = `${timelinePanelLabel(r, project.panels[r])}${mark}`
+    // Named "Panel 3 - Name" shortens to "P3 - Name" when the column is tight; role names (Main / B-roll) stay as-is.
     const text = c.measureText(full).width <= LABEL_W - 10 ? full : `${full.replace('Panel ', 'P')}`
     const hdr = headerCtl(r)
     const nameW = LABEL_W - 10 - (hdr.btns ? 2 * HDR_BTN_W + 6 : 0)

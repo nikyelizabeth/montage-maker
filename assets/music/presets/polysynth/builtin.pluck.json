@@ -1,0 +1,25 @@
+{
+  "format": "montage-polysynth-preset",
+  "version": 1,
+  "licence": "own-synthesis",
+  "provenance": {
+    "source": "Montage Mirage original synthesis",
+    "creator": "Montage Mirage",
+    "modifications": "none"
+  },
+  "id": "builtin.pluck",
+  "name": "Pluck",
+  "category": "plucks",
+  "voice": {
+    "attack": 0.001,
+    "decay": 0.28,
+    "sustain": 0.05,
+    "release": 0.18,
+    "filter": true,
+    "cutoff": 7000,
+    "q": 0.85,
+    "lfoHz": 5,
+    "lfoDepth": 0,
+    "gain": 0.23
+  }
+}

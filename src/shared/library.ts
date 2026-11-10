@@ -1250,7 +1250,7 @@ export interface ProtectedArea {
 export interface LibrarySnapshot {
   exists: boolean
   root: string
-  /** The remembered folder itself is not there (an unplugged drive, a renamed folder): the setting is kept, the window offers Locate / Choose another. */
+  /** Remembered Library folder is gone (unplugged drive / renamed). False on first-run when no Library was ever created (folder absence is expected). */
   rootMissing?: boolean
   mode: LibraryMode
   strict: boolean

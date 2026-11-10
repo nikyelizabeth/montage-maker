@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "drums/kick-own.wav",
+      "sha256": "e7eee71c233e0f015164e5419ab23aac996e666e514017448521e30745109f2d",
+      "originalFilename": "kick-own.wav",
+      "source": "Montage Mirage factory synthesis",
+      "originalUrl": "own://montage-mirage/factory/drums/kick-own",
+      "publisher": "Montage Mirage",
+      "creator": "Montage Mirage",
+      "library": "Mirage Factory Kit",
+      "libraryVersion": "0.0.0-dev",
+      "licenceId": "OWN",
+      "licenceName": "Montage Mirage original work",
+      "licenceUrl": "own://montage-mirage/licence/own",
+      "licenceText": "Original work of Montage Mirage. All rights reserved; redistributed only as part of Montage Mirage.",
+      "attribution": "",
+      "notices": [],
+      "modifications": ["none"],
+      "destination": "kit.factory.kick",
+      "approvalStatus": "approved",
+      "recordedAt": "2026-11-10"
+    }
+  ]
+}

@@ -6,7 +6,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { COMMANDS, commandById, type CommandContext } from '../src/shared/commands'
+import { COMMANDS, commandById, commandState, type CommandContext } from '../src/shared/commands'
 import { searchCommands } from '../src/shared/commandSearch'
 import { MENU_MODEL, type MenuNode } from '../src/shared/menuModel'
 import { commandOrganisation, organisationProblems, ownerOf, tierIn } from '../src/shared/commandOrganisation'
@@ -32,6 +32,7 @@ const walk = (nodes: MenuNode[]): void => {
 for (const m of MENU_MODEL) walk(m.items)
 
 // Some commands only exist in one state (locked project, unprotected project, a studio), so reachability is the union of these.
+// UX-music-commands-studio-scope (F8): music editing needs studio music|combined; video Media needs not-music — include every studio.
 const base: CommandContext = {
   locked: false,
   projectLocked: false,
@@ -43,9 +44,9 @@ const base: CommandContext = {
   capabilities: { assistant: true, aiModels: true }
 }
 const contexts: CommandContext[] = [
-  base,
-  { ...base, projectProtected: true, projectEncrypted: true },
-  { ...base, projectLocked: true },
+  { ...base, studio: 'video' },
+  { ...base, studio: 'video', projectProtected: true, projectEncrypted: true },
+  { ...base, studio: 'video', projectLocked: true },
   { ...base, studio: 'music' },
   { ...base, studio: 'combined' }
 ]
@@ -100,4 +101,22 @@ test('inventory: no registered command is missing from the fixture', () => {
   const known = new Set(inv.commands.map((r) => r.id))
   const fresh = COMMANDS.filter((c) => !known.has(c.id)).map((c) => c.id)
   assert.deepEqual(fresh, [], 'new commands: run `npm run ui:inventory` and commit the fixture')
+})
+
+test('F8: music editing commands stay in Music / Music Video Ctrl K; Video hides them', () => {
+  const video = contexts[0]
+  const music = { ...base, studio: 'music' as const }
+  const combined = { ...base, studio: 'combined' as const }
+  for (const id of ['music.clipGain', 'music.panLaw', 'music.exportWav'] as const) {
+    const c = commandById(id)!
+    assert.equal(commandState(c, video).visible, false, `${id} in Video`)
+    assert.equal(commandState(c, music).visible, true, `${id} in Music`)
+    assert.equal(commandState(c, combined).visible, true, `${id} in Music Video`)
+    assert.ok(!searchCommands(c.label, video, 'win32', { limit: 200 }).some((h) => h.id === id), `Ctrl K Video lists ${id}`)
+    assert.ok(searchCommands(c.label, music, 'win32', { limit: 200 }).some((h) => h.id === id), `Ctrl K Music misses ${id}`)
+  }
+  assert.equal(commandState(commandById('workspace.montage')!, music).visible, false)
+  assert.equal(commandState(commandById('media.importFiles')!, music).visible, false)
+  assert.equal(commandState(commandById('media.importFiles')!, video).visible, true)
+  assert.equal(commandState(commandById('studio.music')!, video).visible, true, 'switch to Music stays global')
 })

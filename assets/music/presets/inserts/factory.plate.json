@@ -1,0 +1,19 @@
+{
+  "format": "montage-insert-preset",
+  "version": 1,
+  "licence": "own-synthesis",
+  "provenance": {
+    "source": "Montage Mirage original synthesis",
+    "creator": "Montage Mirage",
+    "modifications": "none"
+  },
+  "id": "factory.plate",
+  "name": "Bright plate",
+  "type": "reverb",
+  "mix": 0.22,
+  "params": [
+    0.45,
+    0.25,
+    1
+  ]
+}

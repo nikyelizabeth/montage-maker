@@ -1,5 +1,6 @@
 import { cleanAppearance, UI_SCALE_STEPS } from '../../../shared/appearance'
 import type { UiPrefs } from '../../../shared/types'
+import { Checkbox } from '../ui'
 
 interface Props {
   ui: UiPrefs
@@ -39,42 +40,36 @@ export function AccessibilitySettings({ ui, onChange }: Props): React.JSX.Elemen
           ))}
         </select>
       </label>
-      <label className="field">
-        <input
-          type="checkbox"
-          data-testid="color-blind-pref"
-          checked={a.colorBlindTracks === true}
-          onChange={(e) => {
-            const { colorBlindTracks: _c, ...rest } = a
-            onChange({ ...ui, appearance: e.target.checked ? { ...rest, colorBlindTracks: true } : rest })
-          }}
-        />
-        <span>Colour-blind-safe track colours</span>
-      </label>
-      <label className="field">
-        <input
-          type="checkbox"
-          data-testid="high-contrast-pref"
-          checked={a.highContrast === true}
-          onChange={(e) => {
-            const { highContrast: _h, ...rest } = a
-            onChange({ ...ui, appearance: e.target.checked ? { ...rest, highContrast: true } : rest })
-          }}
-        />
-        <span>High contrast (dark themes)</span>
-      </label>
-      <label className="field">
-        <input
-          type="checkbox"
-          data-testid="plain-counter-pref"
-          checked={a.plainCounter === true}
-          onChange={(e) => {
-            const { plainCounter: _p, ...rest } = a
-            onChange({ ...ui, appearance: e.target.checked ? { ...rest, plainCounter: true } : rest })
-          }}
-        />
-        <span>Plain counter font</span>
-      </label>
+      <Checkbox
+        className="check"
+        testId="color-blind-pref"
+        label="Colour-blind-safe track colours"
+        checked={a.colorBlindTracks === true}
+        onChange={(on) => {
+          const { colorBlindTracks: _c, ...rest } = a
+          onChange({ ...ui, appearance: on ? { ...rest, colorBlindTracks: true } : rest })
+        }}
+      />
+      <Checkbox
+        className="check"
+        testId="high-contrast-pref"
+        label="High contrast (dark themes)"
+        checked={a.highContrast === true}
+        onChange={(on) => {
+          const { highContrast: _h, ...rest } = a
+          onChange({ ...ui, appearance: on ? { ...rest, highContrast: true } : rest })
+        }}
+      />
+      <Checkbox
+        className="check"
+        testId="plain-counter-pref"
+        label="Plain counter font"
+        checked={a.plainCounter === true}
+        onChange={(on) => {
+          const { plainCounter: _p, ...rest } = a
+          onChange({ ...ui, appearance: on ? { ...rest, plainCounter: true } : rest })
+        }}
+      />
       <p className="hint">Each profile keeps its own choice. The Preview and your exports are never changed by these settings.</p>
     </section>
   )

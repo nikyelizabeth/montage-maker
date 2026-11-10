@@ -1,0 +1,25 @@
+{
+  "format": "montage-polysynth-preset",
+  "version": 1,
+  "licence": "own-synthesis",
+  "provenance": {
+    "source": "Montage Mirage original synthesis",
+    "creator": "Montage Mirage",
+    "modifications": "none"
+  },
+  "id": "builtin.bell",
+  "name": "Bell keys",
+  "category": "keys",
+  "voice": {
+    "attack": 0.001,
+    "decay": 1.4,
+    "sustain": 0.1,
+    "release": 1,
+    "filter": true,
+    "cutoff": 10000,
+    "q": 0.7,
+    "lfoHz": 5,
+    "lfoDepth": 0,
+    "gain": 0.2
+  }
+}

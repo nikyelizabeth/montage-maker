@@ -39,7 +39,12 @@ import { createDebouncedSave, type DebouncedSave } from './store/debouncedSave'
 import { autosaveDelayMs, autosaveSecondsFor } from '../../shared/autosavePolicy'
 import { classifyPath } from '../../shared/filter'
 import { jobPercent, type JobSummary } from '../../shared/jobs'
-import { LazyConvertView as ConvertView, LazyMusicWorkspace as MusicWorkspace, LazySplitView as SplitView } from './components/lazyViews'
+import {
+  LazyConvertView as ConvertView,
+  LazyMediaToolsView as MediaToolsView,
+  LazyMusicWorkspace as MusicWorkspace,
+  LazySplitView as SplitView
+} from './components/lazyViews'
 import { openSplitFile } from './store/split'
 import { JobsPanel } from './components/JobsPanel'
 import { RelinkDialog } from './components/RelinkDialog'
@@ -134,6 +139,7 @@ import { initialSetup, startupPrompt } from '../../shared/setup'
 import { UnsavedDialog } from './components/UnsavedDialog'
 import { SignOutDialog } from './components/SignOutDialog'
 import { ShortcutsDialog } from './components/ShortcutsDialog'
+import { initKeymapFromStorage } from './store/keymap'
 import { CommandSearch } from './components/CommandSearch'
 import { AddAccountDialog } from './components/AddAccountDialog'
 import { ACCOUNT_SETTINGS_CHANGED } from '../../shared/accounts'
@@ -649,6 +655,11 @@ export default function App(): React.JSX.Element {
       }),
     []
   )
+
+  // UQ-3: load profile-local shortcut overlay before the global key listener.
+  useEffect(() => {
+    initKeymapFromStorage()
+  }, [])
 
   // The one global key listener (H2c): undo/redo, lock, tutorial, new/open/save/save as, via the command registry.
   useShortcuts(isUnlocked, getStudio)
@@ -1969,8 +1980,6 @@ export default function App(): React.JSX.Element {
         status={saveStatus}
         undoLabel={doc.undoLabel}
         redoLabel={doc.redoLabel}
-        onUndo={store.undo}
-        onRedo={store.redo}
         menus={headerMenus}
         commandCtx={cmdCtx}
         studio={studio}
@@ -2003,7 +2012,36 @@ export default function App(): React.JSX.Element {
           jobs={jobs.map((j) => ({ status: j.status, title: j.title, percent: jobPercent(j) }))}
         />
       )}
-      {view === 'convert' && (
+      {(view === 'convert' || view === 'split') && FLAGS.mediaTools && (
+        <MediaToolsView
+          entry={view === 'convert' ? 'convert' : 'split'}
+          media={media}
+          audio={audio}
+          settings={settings}
+          scan={scan}
+          jobs={jobs}
+          onSettings={updateSettings}
+          onImport={importPaths}
+          onCancelScan={() => scanRef.current.id > 0 && void window.api.cancelScan(scanRef.current.id)}
+          onQueued={(msg) => setNotice(msg)}
+          onOpenJobs={() => openPage('jobs')}
+          defaultSplitDir={settings.folders?.split ?? null}
+          onBatchConvert={(items, convert) => window.api.jobs.addConvert(items, convert, null, null)}
+          onFromLibrary={() =>
+            setPicker({
+              title: 'Open in Media tools',
+              multiple: false,
+              accept: (a) => !!a.src && (a.kind === 'video' || a.kind === 'audio'),
+              onPick: ([a]) => {
+                setPicker(null)
+                if (a?.src) void openSplitFile(a.src)
+              },
+              onCancel: () => setPicker(null)
+            })
+          }
+        />
+      )}
+      {view === 'convert' && !FLAGS.mediaTools && (
         <ConvertView
           media={media}
           audio={audio}
@@ -2018,7 +2056,7 @@ export default function App(): React.JSX.Element {
           }}
         />
       )}
-      {view === 'split' && (
+      {view === 'split' && !FLAGS.mediaTools && (
         <SplitView
           defaultDir={settings.folders?.split ?? null}
           onQueued={(msg) => {
@@ -2605,7 +2643,9 @@ export default function App(): React.JSX.Element {
         studioLine={
           view === 'player'
             ? playerStatusLine(playerNow ? playerItemTitle(playerNow.title, playerNow.kind) : null, playerQ?.items.length ?? 0)
-            : `${MODE_LABEL[studio]} · ${projectName}`
+            : (view === 'convert' || view === 'split') && FLAGS.mediaTools
+              ? `Media tools · ${projectName}`
+              : `${MODE_LABEL[studio]} · ${projectName}`
         }
         notice={view !== 'player' && studio === 'combined' && FLAGS.musicStudio ? <CombinedAudioStatus /> : null}
       />

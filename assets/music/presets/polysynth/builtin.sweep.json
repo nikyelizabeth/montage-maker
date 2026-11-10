@@ -1,0 +1,25 @@
+{
+  "format": "montage-polysynth-preset",
+  "version": 1,
+  "licence": "own-synthesis",
+  "provenance": {
+    "source": "Montage Mirage original synthesis",
+    "creator": "Montage Mirage",
+    "modifications": "none"
+  },
+  "id": "builtin.sweep",
+  "name": "Filter sweep",
+  "category": "fx",
+  "voice": {
+    "attack": 0.3,
+    "decay": 0.5,
+    "sustain": 0.6,
+    "release": 0.6,
+    "filter": true,
+    "cutoff": 400,
+    "q": 1,
+    "lfoHz": 0.5,
+    "lfoDepth": 0.7,
+    "gain": 0.18
+  }
+}

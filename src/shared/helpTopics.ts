@@ -440,7 +440,7 @@ export const HELP_TOPICS: HelpTopic[] = [
         heading: 'HDR export (Advanced)',
         points: [
           'Tick "HDR (HLG / HDR10)" in the export dialog to make an HDR file. It is off by default. HLG is the safe choice (no extra data, and it still looks right on ordinary screens); PQ is HDR10.',
-          'Use MP4/MKV HEVC or MOV ProRes (AV1 only as HLG). H.264 and WebM cannot carry HDR here, and the dialog says so.',
+          'Use MP4/MKV HEVC or Edit master (MOV) (AV1 only as HLG). H.264 and WebM cannot carry HDR here, and the dialog says so.',
           'HDR clips stay HDR. Standard clips, photos, text and overlays are placed at the Reference white (203 nits by default). HDR clips that have effects or coloured bars are tone-mapped to standard range first.',
           'The preview stays standard range. "Export an HDR sample (5 s)" under the preview exports five seconds from the playhead with your settings; open it from Jobs. Changing the type or the white re-renders every clip.',
           'HDR needs an HDR display and player to look right; on other screens an HLG file looks close to normal and a PQ file looks dull.'
@@ -782,15 +782,15 @@ export const HELP_TOPICS: HelpTopic[] = [
   },
   {
     id: 'assistant',
-    title: 'The assistant and its chats',
-    summary: 'One assistant that answers questions and proposes changes you approve, and how its chats are kept.',
+    title: 'AI and its chats',
+    summary: 'AI that answers questions and proposes changes you approve, and how its chats are kept.',
     keywords: ['assistant', 'chat', 'chats', 'ai', 'ask', 'question', 'change', 'approve', 'undo', 'new chat', 'rename chat', 'delete chat', 'automatically', 'safe changes', 'language model'],
     view: 'montage',
     sections: [
       {
-        heading: 'One assistant',
+        heading: 'One AI',
         text: [
-          'Open the assistant with the Assistant button. There is one conversation and no modes: ask about your project ("How long is scene 2?") or about how the app works, or describe a change ("make scene 1 longer"). The assistant decides for itself whether to answer or to answer and propose changes.',
+          'Open AI with the AI button. There is one conversation and no modes: ask about your project ("How long is scene 2?") or about how the app works, or describe a change ("make scene 1 longer"). AI decides for itself whether to answer or to answer and propose changes.',
           'It runs on this computer with a language model you download once (Settings → Storage and cache…). It cannot open files or change anything by itself.'
         ]
       },
@@ -806,8 +806,8 @@ export const HELP_TOPICS: HelpTopic[] = [
         heading: 'Chats',
         points: [
           'Chats lists your earlier chats, newest first. Search finds them by title. Each chat gets a title from its first message; rename it with the pencil, delete it with the bin (you are asked first). New chat starts a fresh one; the old one stays in the list.',
-          'A chat remembers which project it was about and says so when you open it with a different project open. The assistant always looks at the project that is open now.',
-          'Chats belong to your profile and are kept on this computer, encrypted when the app is encrypted, so they cannot be read while it is locked. Guest sessions keep chats only until the guest session ends. Turns written while protected content was visible to the assistant are hidden again when that is switched off.'
+          'A chat remembers which project it was about and says so when you open it with a different project open. AI always looks at the project that is open now.',
+          'Chats belong to your profile and are kept on this computer, encrypted when the app is encrypted, so they cannot be read while it is locked. Guest sessions keep chats only until the guest session ends. Turns written while protected content was visible to AI are hidden again when that is switched off.'
         ]
       }
     ],

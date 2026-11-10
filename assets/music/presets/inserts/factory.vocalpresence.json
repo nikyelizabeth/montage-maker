@@ -1,0 +1,28 @@
+{
+  "format": "montage-insert-preset",
+  "version": 1,
+  "licence": "own-synthesis",
+  "provenance": {
+    "source": "Montage Mirage original synthesis",
+    "creator": "Montage Mirage",
+    "modifications": "none"
+  },
+  "id": "factory.vocalpresence",
+  "name": "Vocal presence",
+  "type": "eq",
+  "mix": 1,
+  "params": [
+    120,
+    -2,
+    0.7,
+    400,
+    0,
+    1,
+    3500,
+    3,
+    0.9,
+    10000,
+    2,
+    0.7
+  ]
+}

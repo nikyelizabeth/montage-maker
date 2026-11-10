@@ -24,6 +24,8 @@ test('library calls wait for the settings (the remembered folder) before resolvi
 })
 
 test('a missing remembered folder is reported, not forgotten', () => {
-  assert.match(src('src/main/library/service.ts'), /rootMissing: !existsSync\(root\)/)
+  assert.match(src('src/main/library/service.ts'), /rootMissing: remembered && !existsSync\(root\)/)
+  assert.match(src('src/main/library/service.ts'), /closed-library-placeholder/)
   assert.match(src('src/renderer/src/components/LibraryView.tsx'), /Library folder not found: \{lib\.root\}/)
+  assert.match(src('src/renderer/src/components/LibraryView.tsx'), /libraryNonePhase/)
 })

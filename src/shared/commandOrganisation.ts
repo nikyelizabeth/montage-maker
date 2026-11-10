@@ -284,7 +284,7 @@ export const SURFACES: Readonly<Record<string, readonly Surface[]>> = {
   ],
   'ai.openAssistant': [
     { kind: 'studio-bar', where: 'Studio bar, right end', label: 'AI', via: 'direct' },
-    { kind: 'top-bar', where: 'Home top bar', label: 'Assistant', via: 'direct' }
+    { kind: 'top-bar', where: 'Home top bar', label: 'AI', via: 'direct' }
   ],
   'file.export': [
     { kind: 'studio-bar', where: 'Video / Music Video studio bar primary button', label: 'Export video', via: 'registry' },

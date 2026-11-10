@@ -1,0 +1,25 @@
+{
+  "format": "montage-polysynth-preset",
+  "version": 1,
+  "licence": "own-synthesis",
+  "provenance": {
+    "source": "Montage Mirage original synthesis",
+    "creator": "Montage Mirage",
+    "modifications": "none"
+  },
+  "id": "builtin.clav",
+  "name": "Clav",
+  "category": "keys",
+  "voice": {
+    "attack": 0.001,
+    "decay": 0.25,
+    "sustain": 0.15,
+    "release": 0.12,
+    "filter": true,
+    "cutoff": 5500,
+    "q": 0.9,
+    "lfoHz": 5,
+    "lfoDepth": 0,
+    "gain": 0.23
+  }
+}

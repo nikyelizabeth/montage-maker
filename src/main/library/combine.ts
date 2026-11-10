@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto'
 import path from 'node:path'
 import type { JobSummary } from '../../shared/jobs'
 import { samePath } from '../../shared/projectName'
-import { libraryDisplayName } from '../../shared/knownLibraries'
+import { findKnownLibrary, libraryDisplayName } from '../../shared/knownLibraries'
 import { notifyJobs, registerExternalJobs } from '../jobs'
 import { LibraryStore } from './store'
 import { currentLibrary, runOp } from './service'
@@ -122,14 +122,27 @@ export async function removeCombineAdded(id: string): Promise<{ removed: number;
   return r
 }
 
+/** Same roster check as library:close; plain error when sourceRoot is not remembered. */
+export function combineUnknownSourceError(sourceRoot: string, knownRoots: readonly string[]): string | null {
+  const resolved = path.resolve(sourceRoot)
+  const list = knownRoots.map((p) => ({ path: path.resolve(p), name: '', lastOpened: '' }))
+  if (!findKnownLibrary(list, resolved)) return 'That Library is not on the list.'
+  return null
+}
+
 export async function startCombineJob(opts: {
   sourceRoot: string
   how: CombineHow
   closeSource: boolean
+  /** Absolute paths of the profile's remembered Libraries (same roster as library:close). */
+  knownRoots: string[]
 }): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
+  const sourceRoot = path.resolve(opts.sourceRoot)
+  // Defence in depth: renderer may send any path; only remembered Libraries may be combined from.
+  const unknown = combineUnknownSourceError(sourceRoot, opts.knownRoots)
+  if (unknown) return { ok: false, error: unknown }
   const dest = await currentLibrary()
   if (!dest) return { ok: false, error: 'Open a destination Library first.' }
-  const sourceRoot = path.resolve(opts.sourceRoot)
   if (samePath(sourceRoot, dest.root)) return { ok: false, error: 'Choose a different Library to combine from.' }
   if (!LibraryStore.exists(sourceRoot)) return { ok: false, error: 'The source Library folder was not found.' }
 
