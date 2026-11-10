@@ -1,15 +1,17 @@
 ﻿## STATE (updated 2026-11-09 by claude-opus)
-Last commit: (cp2, this commit) brand-ink tokens + Home clock accent-2 (nightly axe highs)
+Last commit: (cp5, this commit) report, FLAKY row, follow-ups, log (cp4 = 42135bcf)
 Done: cp1 7c9985a8 (token contrast test + muted/Gray accent fixes); cp2 nightly run 1 (2872 checks: 18 high = hc-light axe .hub-clock-time / music .transport-time; 551 visual = muted change + no nightly baselines; 0 geometry/focus/name fails) -> fixed with --brand-text-pink/violet tokens (Light + Gray ink) and .hub-clock-time var(--accent-2)
 cp3: nightly run 2 = 16 high (15 hc-light axe on Home kind chip: --bg text on track-5 / mirage-violet; 1 harness launch flake 1366x768@150) -> --hub-video-chip token + chip uses --brand-text-violet; range/radio/progress accent-color = accent (was Chromium blue in every theme)
 cp4: command-search group headers use --muted (were 60% opacity text, failed on Light); nightly run 4 = 2443 pass, 0 theme fails, 1 harness launch flake (1366x768@150), rerun of that combo 428 pass / 0 fail; npm test 3090 tests 3089 pass 0 fail 1 skipped; all nightly baselines refreshed/added (PR rows changed by cp1-4 + new-theme/3440 rows, +~129 MB) in this commit
-Next action: report (planning/reports/QA-all-themes-sweep-now.md + CODEX-REPORT.md), FLAKY row, follow-up 3462hb + 3462hb1 UIREVIEW, log, Status done.
+cp5: report planning/reports/QA-all-themes-sweep-now.md, CODEX-REPORT, FLAKY row, follow-ups 3462h1-UIREVIEW + 3462hb, log.
+Next action: none (task done; next = 3462h1 UIREVIEW, 3462hb follow-ups).
 Failing: none
 Files in progress (uncommitted): none (pre-existing dirty manager paths left alone; test/zzScratchTheme.test.ts = Manager: delete)
 
 # Task
 
-Status: ready
+Status: done
+Output: 7c9985a8, c7ec9646, 992f6eb5, 42135bcf, report commit
 Model: opus
 Agents: claude-opus
 Id: QA-all-themes-sweep-now

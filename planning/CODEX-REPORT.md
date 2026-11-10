@@ -1,15 +1,13 @@
-# CODEX-REPORT: QA-combined-project-end-to-end-journey
+# CODEX-REPORT: QA-all-themes-sweep-now
 
 Agent: claude-opus
-Result: done. Full text: planning/reports/QA-combined-project-end-to-end-journey.md
+Result: done. Full text: planning/reports/QA-all-themes-sweep-now.md
 
-- Journey status: Music Video reference production, 35/35 checks. Steps: 1 PASS, 2 PARTIAL, 3 PARTIAL, 4 PASS, 5 PASS, 6 PARTIAL, 7 PASS.
-  - Measured A/V offset: 0.0 ms.
-  - Save/reopen: music and video hashes identical.
-  - Recovery: audio-service kill and render cancel both recover with the project unchanged.
-- PARTIAL here means a capability that does not exist yet: beat-synchronised video cuts, beat-anchored video events, and the song mixed into the video export (all 1.6.12 Combined).
-- No regression to existing journeys: J1 untouched, no product code changed.
-- Codex decision: ran despite Depends 3462h. The runner had deadlocked on it for 4 sessions; no sweep or soak was running.
-- New: planning/app/checks/combined-e2e-journey.mjs (registered in scripts/journeys.mjs) and docs/benchmarks/combined-reference-production.md.
-- Follow-up: planning/queue/3462ib-QA-reference-production-adverse-conditions.md covers missing file, fps change, device disconnect, deadline misses and the unit test.
-- Manager: move the stale planning/QUIET to planning/_to_delete/.
+Journey status: no journey stage regressed (theme token values only). npm test 3090 tests, 3089 pass, 0 fail, 1 skipped.
+
+- Nightly qa:ui (8 themes x 3 sizes x 2 scales): run 1 = 18 high (Light/hc-light contrast) -> final run 4 + 1366x768@150 rerun = 0 theme failures (2443 + 428 pass; 1 harness launch flake, logged in docs/FLAKY.md).
+- New test/themeContrast.test.ts: every theme x accent (fill, accent text/focus, label, selected rows, kinds, disabled, brand ink, Home chips); 45 failing pairs before, 0 after.
+- Fixed with tokens: muted (Mirage/Studio/Light/Gray), Gray accent overrides, brand ink tokens (music LCD/play key), Home clock + kind chips, range/radio/progress accent, Command Search headers.
+- Commits: 7c9985a8, c7ec9646, 992f6eb5, 42135bcf (+ nightly baselines, ~129 MB), report commit.
+- Follow-ups: 3462h1-UIREVIEW-QA-all-themes-sweep-now, 3462hb-QA-all-themes-sweep-followups.
+- Manager: delete test/zzScratchTheme.test.ts; move stale planning/QUIET; SIGNOFF line proposed in the report.
