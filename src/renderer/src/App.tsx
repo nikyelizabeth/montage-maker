@@ -77,6 +77,7 @@ import { demoMusicSection } from '../../shared/music/demoProject'
 import { WhatsNewDialog } from './components/WhatsNewDialog'
 import { MusicWorkspace } from './components/music/MusicWorkspace'
 import { CombinedMusicLanes } from './components/music/CombinedMusicLanes'
+import { CombinedAudioStatus } from './components/music/CombinedAudioStatus'
 import { readMusic } from '../../shared/music/model'
 import { CombinedPlayhead } from './components/CombinedPlayhead'
 import { pickAndImportAudio } from './store/musicImport'
@@ -2139,6 +2140,7 @@ export default function App(): React.JSX.Element {
               // Combined Studio: video tracks on top, the song's music tracks (waveforms) in a band below.
               return studio === 'combined' && FLAGS.musicStudio ? (
                 <div className="combined-timeline" data-testid="combined-timeline">
+                  <CombinedAudioStatus />
                   <div className="combined-video">{videoTimeline}</div>
                   <CombinedPlayhead />
                   <CombinedMusicLanes

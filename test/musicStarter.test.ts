@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { commandById, commandState, type CommandContext } from '../src/shared/commands'
 import { MENU_MODEL } from '../src/shared/menuModel'
 import { readMusic } from '../src/shared/music/model'
-import { cleanReason, fromDeviceState, statusLabel, canPlay, STARTING } from '../src/shared/music/engineStatus'
+import { cleanReason, fromDeviceState, lostDeviceStatus, statusLabel, canPlay, STARTING } from '../src/shared/music/engineStatus'
 import { availableTemplates, MUSIC_TEMPLATES, normalizeStarterOptions, starterMusicSection } from '../src/shared/music/starter'
 import { normalizeProject } from '../src/shared/montage/migrate'
 import { hasMusicData, hasVideoData, withDerivedKinds } from '../src/shared/projectKind'
@@ -104,4 +104,13 @@ test('engine status: starting, ready, unavailable with a reason; playback only w
   assert.equal(canPlay(closed) || canPlay(STARTING), false)
   assert.equal(cleanReason('  \u0000\n '), 'The audio engine is not available.')
   assert.ok(cleanReason('x'.repeat(500)).length <= 160)
+})
+
+test('Music Video lost-device status: disconnected or closed-after-open shows the standard text; open clears it', () => {
+  const lost = lostDeviceStatus({ state: 'disconnected', sampleRate: 48000, reason: 'device removed (simulated)' }, true)
+  assert.equal(lost && statusLabel(lost), 'Audio: unavailable. device removed (simulated)')
+  assert.equal(lostDeviceStatus({ state: 'disconnected', sampleRate: 0 }, false) && statusLabel(lostDeviceStatus({ state: 'disconnected', sampleRate: 0 }, false)!), 'Audio: unavailable. The audio device was disconnected.')
+  assert.ok(lostDeviceStatus({ state: 'closed', sampleRate: 0 }, true))
+  assert.equal(lostDeviceStatus({ state: 'closed', sampleRate: 0 }, false), null)
+  assert.equal(lostDeviceStatus({ state: 'open', sampleRate: 48000 }, true), null)
 })
