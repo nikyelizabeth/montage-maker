@@ -30,8 +30,6 @@ import {
   MIN_SIZE,
   openRule,
   OpenPanels,
-  PANEL_TITLES,
-  VIEW_READY,
   parseKey,
   parseLayout,
   serializeLayout,
@@ -43,6 +41,7 @@ import {
   type WindowKey
 } from '../shared/workspace'
 import { ARRANGE_ORDER, PANEL_SIZE, placeWindow } from '../shared/windowPlacement'
+import { canPopOut, panelTitle } from '../shared/panelRegistry'
 import {
   addPreset,
   captureWindows,
@@ -219,7 +218,8 @@ export function popOut(key: unknown, from?: SavedWindow): boolean {
   if (!hooks || !k || typeof key !== 'string') return false
   if (hooks.isLocked()) return false
   const { panel, section } = k
-  if (!VIEW_READY.includes(panel)) return false
+  // parseKey above already limits `panel` to the built-in PANELS; the registry only says which of them can pop out.
+  if (!canPopOut(panel)) return false
   const rule = openRule([...wins.keys()].filter((o) => wins.get(o) && !wins.get(o)!.isDestroyed()), key)
   if (!rule.allowed) {
     const w = rule.focus ? wins.get(rule.focus) : undefined
@@ -236,7 +236,7 @@ export function popOut(key: unknown, from?: SavedWindow): boolean {
     minWidth: MIN_SIZE.width,
     minHeight: MIN_SIZE.height,
     backgroundColor: windowBackground(),
-    title: `${section ? `${PANEL_TITLES[panel]}: ${section}` : PANEL_TITLES[panel]} · ${BRAND}`,
+    title: `${section ? `${panelTitle(panel)}: ${section}` : panelTitle(panel)} · ${BRAND}`,
     autoHideMenuBar: true,
     // Independent top-level windows (no `parent`): z-order prototype, HANDOFF D3.4. They get their own taskbar button and stay
     // visible when the editor is minimised, which matters on a second monitor.

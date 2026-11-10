@@ -127,5 +127,6 @@ test('main wiring: sections are windows with a section in the url; the window is
   assert.match(ww, /view=\$\{panel\}\$\{section \? `&section=\$\{section\}` : ''\}/)
   assert.match(ww, /openRule\(/)
   const ui = readSource('src/renderer/src/components/AdvancedView.tsx')
-  assert.match(ui, /PANEL_SECTIONS/)
+  // ARCH-B1: sections come from the live panel registry (panelOfSection), which reads PANEL_SECTIONS.
+  assert.match(ui, /panelOfSection\(/)
 })

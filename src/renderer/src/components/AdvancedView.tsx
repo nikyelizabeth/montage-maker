@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { DEFAULT_ADVANCED_LAYOUT, type ModeLayout } from '../../../shared/types'
-import { PANEL_SECTIONS, VIEW_READY, windowKey, type PanelId, type WindowKey } from '../../../shared/workspace'
+import { windowKey, type PanelId, type WindowKey } from '../../../shared/workspace'
+import { canPopOut, panelOfSection } from '../../../shared/panelRegistry'
 import { CENTER_MIN, layoutTracks, trackStyle } from '../../../shared/advancedLayout'
 import { formatTime } from '../../../shared/timeline'
 import { commandCompactLabel } from '../../../shared/commands'
@@ -101,7 +102,7 @@ export function AdvancedView({ detached, ctx, layout, onLayout, inspector, onIns
 
   // A section can be in a window of its own (D3.6); its slot then shows where it went.
   const section = (d: SectionDef): React.JSX.Element => {
-    const panel = (Object.keys(PANEL_SECTIONS) as PanelId[]).find((p) => PANEL_SECTIONS[p].includes(d.id))
+    const panel = panelOfSection(d.id)
     const key = panel ? windowKey(panel, d.id) : null
     const away = key !== null && detached.includes(key)
     // In a window of its own: a header-only row (title, Focus, Dock), no body.
@@ -139,7 +140,7 @@ export function AdvancedView({ detached, ctx, layout, onLayout, inspector, onIns
 
   const panelOf = (r: Region): PanelId | undefined => {
     const p = REGION_PANEL[r]
-    return p && VIEW_READY.includes(p) ? p : undefined
+    return p && canPopOut(p) ? p : undefined
   }
   const whole = (r: Region): boolean => !!REGION_PANEL[r] && detached.includes(REGION_PANEL[r]!)
   const regionHead = (r: Region, extra?: React.ReactNode): React.JSX.Element => (

@@ -6,7 +6,7 @@ Pure shared model and serializable contracts. Ownership: Shared model/contract m
 
 ## Public interfaces and entry points
 
-types.ts; commands.ts; music/model.ts; music/automation.ts; vor/registry.ts. Reuse existing module APIs; inspect relevant source comments/specs before substantial edits. Internal helpers are not automatic public extension APIs.
+types.ts; commands.ts; music/model.ts; music/automation.ts; vor/registry.ts; studioFramework/index.ts (ADR-001 contracts) with panelRegistry.ts as its live panel registry. Reuse existing module APIs; inspect relevant source comments/specs before substantial edits. Internal helpers are not automatic public extension APIs.
 
 ## Permitted and forbidden dependencies
 

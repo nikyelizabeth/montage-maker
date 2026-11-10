@@ -3,7 +3,8 @@ import { createRoot } from 'react-dom/client'
 import { montageTimeline } from '../../shared/montage/generate'
 import { layoutLabel, parseResolution } from '../../shared/montage/layouts'
 import { insertedLabel } from '../../shared/montage/scenes'
-import { isPanel, isSection, PANEL_TITLES, VIEW_READY, type PanelId } from '../../shared/workspace'
+import { isPanel, isSection, type PanelId } from '../../shared/workspace'
+import { canPopOut, panelTitle } from '../../shared/panelRegistry'
 import { BrowserView } from './components/BrowserView'
 import { readMusic, type MusicSection } from '../../shared/music/model'
 import { Mixer } from './components/music/Mixer'
@@ -22,7 +23,7 @@ import './styles.css'
  * A detached window (D3.3b, D3.4): it follows the editor's project through `store/viewReplica` and edits only through
  * intents. No session load, autosave, lock timers or mutation calls. Closing the window docks the panel back (the
  * editor holds all state). Panels whose content depends on editor-only state show a header with the project summary
- * until they are made view-ready (`VIEW_READY`).
+ * until they are made view-ready (panel registry `popOut: 'view-ready'`).
  */
 function TimelineBody(): React.JSX.Element | null {
   const shared = useShared()
@@ -127,9 +128,9 @@ function ViewApp({ panel, section }: { panel: string; section?: string }): React
   // An extra Browser window (G7) has its own pages; it is not the Browser panel docked back.
   const extraBrowser = panel === 'browser' && new URLSearchParams(window.location.search).has('bw')
   const known = isPanel(panel)
-  const ready = known && VIEW_READY.includes(panel)
+  const ready = known && canPopOut(panel)
   const sec = known && isSection(panel, section) ? section : undefined
-  const title = known ? (sec ? sectionTitle(panel, sec) : PANEL_TITLES[panel]) : 'Panel'
+  const title = known ? (sec ? sectionTitle(panel, sec) : panelTitle(panel)) : 'Panel'
   // FIX-UX-DAW-CARRY-5-review F1/U1: one title "<Panel> — <project>" with the studio bar's Unsaved mark; the OS window title stays
   // generic (main keeps it free of file names). Undo/Redo (U3) in every pop-out that edits the project: the editor runs them on its
   // one history (music panels may send undo/redo, shared/viewIntentPolicy). Dock back always sits at the right edge.
