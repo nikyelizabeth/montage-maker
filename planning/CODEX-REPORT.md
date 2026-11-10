@@ -1,13 +1,11 @@
-# CODEX-REPORT: QB-music-benchmark-1
+# CODEX-REPORT: NATIVE-rt-thread-priority-and-stall-fix
 
-Agent: Claude
-Result: partial. Full text: planning/reports/QB-music-benchmark-1.md
+Agent: claude-opus
+Result: done. Full text: planning/reports/NATIVE-rt-thread-priority-and-stall-fix.md
 
-- J1 journey re-run unchanged: d18 44/44.
-- New check planning/app/checks/qb-music-1.mjs 12/12: repeat export byte-identical (SHA-256 b35d1d67...a713f, 3.754 s / 3.511 s), mix -6.3 LUFS / -0.9 dBTP, stems-sum null RMS -154.63 dBFS, reopen 8.68 s with equal music hash, RAM 475-563 MiB.
-- Busy-UI 2-input capture 150 s: 8/8, 0 lost/dropped/xruns, page switch p95 11 ms. 540 s run failed (5/8) at the test-sink cap (Main.cpp:1307, 174.76 s), not a shipped-writer loss.
-- soak:rt: 256/512-frame deadline misses (~5900 / ~1000 per 60 s) reproduced twice; cause open.
-- Results: docs/benchmarks/real-world/music-1.6.9.md + .json; HEALTH row; BENCHMARK GAPS in 3600-PLAN-1.6.12.md.
-- Needs for owner: REAPER installation if a reference run is wanted (nothing installed).
-- Not done: 1-hour soaks, 32/64 tracks, pro-readiness table; queued as planning/queue/3462b-QB-music-pro-readiness-measurements.md.
-- No product source changed; typecheck/npm test not re-run (last full run in 23e50478).
+- Journey status: no journey stage touched (native service + test pacer only).
+- MMCSS Pro Audio high (TIME_CRITICAL fallback), timeBeginPeriod(1), 128 MB working-set floor, 10.4 MB engine buffers prefaulted + locked, worst-8 stall recorder; soak pacer blocks instead of spinning (spin min(2 ms, period/4)).
+- 1 h @128: 0 misses / 0 overruns (was 46 / 6) — bar met. 1 h @64 quiet PC: 202 / 0 (was 466 / 44) — target <= 10 not met; every miss is pacer wake latency (late start 1.1-4.2 ms), engine <= 87 us of 1333 us.
+- soak:rt x3: 64f 5/2/16, 256/512/1024 0; tracks 64@256 and 32@128: 0 misses, 0 overruns (were 4/3 and 1/1).
+- test:rt ALL PASSED; typecheck ok; npm test 3076/3078 pass, 1 fail = polySynthNative mtime guard (stale-mtime artefact, mm_synth_test does not build Main.cpp), 1 skipped; test:native 70/71 then the failing file re-run 5/5 (flaky WASAPI device listing).
+- Follow-up: planning/queue/3462fb-NATIVE-rt-64frame-real-device-and-pacer.md. Manager: delete planning/QUIET.

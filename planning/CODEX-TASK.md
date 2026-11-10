@@ -1,13 +1,13 @@
-﻿## STATE (updated 2026-11-09T17:05 PT by claude-opus)
-Last commit: (pacer spin-margin commit, this one) after e1d042e3 cp1-5
-Done: cp1-5 (see e1d042e3); pacer spin margin min(2 ms, period/4) + `spin<us>`/`noprio` options, unbuffered stdout, comment reword (rtIsolation trap); pacer verified MMCSS Pro Audio + CREATE_WAITABLE_TIMER_HIGH_RESOLUTION; 1 h @128 0/0 (met); 240 s @64 A/B on record in docs/benchmarks/pro-readiness-1.6.9.md (uncommitted, placeholders MISSES64/SOAKRT3/STALL64)
-Next action: wait for planning/LANE-B-IDLE (manager's QUIET exists), run soak:rt:1h64 quiet, soak:rt x3, fill placeholders, full npm test + typecheck, report, log
-Failing: none
-Files in progress (uncommitted): docs/benchmarks/pro-readiness-1.6.9.md
+﻿## STATE (updated 2026-11-09T18:55 PT by claude-opus)
+Last commit: (cp6 results commit, this one) after 5a9fec69
+Done: cp1-6. 1 h @128 0/0 (met); 1 h @64 quiet 202/0 (not met, attributed to pacer wake latency); soak:rt x3; tracks 64@256 + 32@128 0/0; benchmarks doc, report, log; follow-up planning/queue/3462fb-NATIVE-rt-64frame-real-device-and-pacer.md
+Next action: none (task done); manager: delete planning/QUIET
+Failing: npm test polySynthNative stale-mtime guard (artefact, see report); audioServiceNative device listing flaky once (re-run 5/5)
+Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
 Model: opus
 Agents: claude-opus
 Id: NATIVE-rt-thread-priority-and-stall-fix

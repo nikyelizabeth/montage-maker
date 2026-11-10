@@ -70,7 +70,43 @@ Reading: average CPU scales with track count (15.5 % at 32, 27-28 % at 64, singl
 | Repeat export x2 | 32 audio tracks (staggered starts, per-track gain/pan, fades), 10 s, 48 kHz, 24-bit, offline job | both files 2 880 044 bytes, sha256 `b4780d20...e88bac0` identical; 1699 ms and 1685 ms (about 5.9x real time, includes graph load; each track plays the same source; the graph description carries no inserts, so effects are not in this export) |
 | Disconnect / reconnect | 32 tracks playing on the real output "Odyssey G95SC (NVIDIA High Definition Audio)", WASAPI shared, 48 kHz / 256 frames, `debugUnplug` test hook | **simulated** (the service's hook, not a cable pull or driver removal): 1 `deviceState: disconnected` event, service answered ping while disconnected, replug reopened the device (`audioOpen: true`) without a service restart; 6.1 s test. Whether playback continues audibly after reopen and real-driver unplug behaviour are **untested** |
 
+## R2 after the real-time thread / memory fix (NATIVE-rt-thread-priority-and-stall-fix)
+
+Change (`native/audio-service/src/RtThread.h`, used by the service callback and the soak pacer): MMCSS "Pro Audio" at `AVRT_PRIORITY_HIGH` (fallback `THREAD_PRIORITY_TIME_CRITICAL`), `timeBeginPeriod(1)` for the lifetime, 128 MB hard working-set floor, engine buffers (10.4 MB) prefaulted + `VirtualLock`ed, plus a worst-8 stall recorder (score = (busy + late start) / budget, phase). Render path audit: no allocation/lock/I/O found in `Engine::render` or the service callback (allocation guard in `rt_test` still 0, recorder included). Same PC (i9-10900K), no audio device, lane B agent work running in parallel (not idle; not controlled).
+
+| Run | Before (task 2 / 3462c) | After |
+|---|---|---|
+| 1 h @128: misses / overruns / CPU peak / working set end | 46 / 6 / 202.44 % / 7.8 MB | **0 / 0 / 34.74 %** / 15.1 MB (flat 14.9-15.3) |
+| 1 h @64: misses / overruns / CPU peak / working set end | 466 / 44 / 2033.72 % / 4.6 MB | **202 / 0 / 51.87 %** / 15.3 MB (flat 15.0-15.3), quiet PC, spin 333 us |
+| `soak:rt` 60 s @64 / 256 / 512 / 1024: misses (overruns 0 in every run) | 1-3 / 0 / 0 / 0 (x3) | 5 / 0 / 0 / 0, 2 / 0 / 0 / 0, 16 / 0 / 0 / 0 (quiet PC) |
+| `soak:rt:tracks` 60 s, 64 tracks @256: misses steady/dynamic/seek, overruns, CPU avg/peak | 1 / 1 / 2, 3, 27.61 % / 141.61 % | **0 / 0 / 0, 0**, 27.36 % / 70.97 % (WS 34.7-35.2 MB) |
+| `soak:rt:tracks` 60 s, 32 tracks @128 | 0 / 1 / 0, 1, 15.38 % / 112.54 % | **0 / 0 / 0, 0**, 16.18 % / 65.35 % (WS 34.6-35.0 MB) |
+
+1 h @128 worst blocks (all below the deadline): 8 of 8 are phase **schedule** (late start 0.95-2.36 ms, busy 53-108 us), i.e. the pacer thread woke late; engine work never exceeded 108 us of the 2667 us budget. Pass bar at 128 frames (0 overruns/h, <= 2 misses/h): **met** on this run.
+
+### 64 frames: first 1 h run got worse, cause attributed by the stall recorder, pacer fixed, A/B
+
+The first 1 h @64 run after the fix (pacer unchanged: timer wait, then **spin the last 2 ms**) gave 4158 misses / 294 overruns / CPU peak 236.74 % (working set flat 15.0-15.3 MB). Its worst blocks were all phase *schedule* (late start up to 15.7 ms, busy <= 66 us) or *render* with ~3 ms wall time for ~60 us of work (thread preempted mid-block). At a 1.33 ms period a 2 ms spin margin means the pacer **never blocks**; a thread raised to MMCSS that spins ~100 % is the pattern Windows MMCSS throttles/preempts (SystemResponsiveness share), and a real WASAPI device thread never does it (it blocks on the device event every period). The soak pacer now spins only min(2 ms, period/4) (333 us at 64, 667 us at 128, 1333 us at 256, 2 ms at 512+; the 1 h @128 row above ran with the old 2 ms margin) and otherwise blocks on the high-resolution timer; `spin<us>` / `noprio` reproduce the old configurations.
+
+A/B, 240 s each @64, run back to back (lane B agent busy throughout, same conditions):
+
+| Thread setup | Pacer spin | Misses | Overruns | CPU peak | Worst stall |
+|---|---|---|---|---|---|
+| none (baseline) | 2 ms (old) | 878 | 50 | 3034.74 % | 40.5 ms render (preempted) / 39.1 ms late start |
+| MMCSS + memory | 2 ms (old) | 897 | 68 | 192.79 % | 6.3 ms late start |
+| none (baseline) | 333 us (blocks) | 53 297 | 1093 | 3645.25 % | 79.2 ms late start |
+| **MMCSS + memory** | **333 us (blocks)** | **68** | **0** | **36.92 %** | 2.3 ms late start |
+
+Reading: a blocking audio thread needs the MMCSS priority (without it, wake-ups come 50-80 ms late under load); with MMCSS it must block, not spin. The remaining 68 misses are all phase *schedule* with late starts of 1.3-2.3 ms (high-resolution timer wake jitter vs a 1.33 ms period); engine work in those blocks was 39-74 us. The test pacer stands in for the device; the service's real callback is event-driven (JUCE WASAPI), so it matches the "blocks + MMCSS" row in structure, but a real-device 64-frame run is **untested**.
+
+### 64 frames, 1 h on a quiet PC (2026-11-09 17:40-18:40 PT)
+
+Run with planning/QUIET set and lane B idle (planning/LANE-B-IDLE present before the start, so no overlap with lane B builds/tests); pacer: MMCSS Pro Audio (high), 1 ms timer, high-resolution waitable timer (`CREATE_WAITABLE_TIMER_HIGH_RESOLUTION`), spin margin 333 us, 10.4 MB locked, 0 lock failures. Result: **202 misses / 0 overruns / CPU avg 1.96 %, peak 51.87 %**, working set 15.0 / 15.3 / 15.3 MB; misses accumulate evenly (49 / 69 / 89 / 128 / 171 / 202 at each 10 min mark), no bursts. All 8 worst blocks are phase **schedule** (late start 2.4-4.2 ms, worst 4193 us at t=447.6 s), engine busy 34-87 us of the 1333 us budget. In the three `soak:rt` 64-frame minutes most worst blocks start 1.13-1.19 ms late, i.e. the timer wake lands about one 1 ms tick late.
+
+Verdict against the pass bar: 128 frames **met** (0 overruns, 0 misses in 1 h). 64 frames **not met** (202/h vs target <= 10/h, but 0 overruns, down from 466 / 44 before and from 4158 / 294 in the contaminated run). Attributed cause of every remaining miss: the soak pacer's wake-up latency (timer + scheduler), never engine work; the engine's worst block at 64 frames used 87 us (6.5 % of the budget). What is left: (1) a real-device 64-frame run (the service's callback is woken by the WASAPI device event, not this timer), (2) if the pacer must stand in for 64-frame devices, an event-driven or longer-spin pacer variant measured on a quiet PC. Neither changes the engine; the bar is not loosened.
+
 ## Not done in this task (untested)
 
-- cp3 idle re-run of the 1 h soak at 64 / 128: not run. The PC was in use throughout, an idle PC cannot be arranged from inside the session, and a two-hour run would hold the lane; the 46 / 466 misses therefore remain unexplained beyond the single-block-stall evidence above. `npm run soak:rt:1h64` / `soak:rt:1h128` are ready for an idle slot.
+- Real-device 64-frame soak (WASAPI exclusive / ASIO at 64 frames): untested; the shared-mode device here only offers 480 frames.
+- `locked total` in `soak:rt` grows by 10.4 MB per buffer size (each block size creates a new engine; the counter sums the bytes passed to `VirtualLock` and does not subtract regions of a destroyed engine). The service creates one engine, so this does not apply there; the counter is not an actual leak measurement.
 - Shipped PolySynth / sampler cost at 32-64 instrument tracks (only the stand-in was measured), insert-carrying export, physical unplug.
