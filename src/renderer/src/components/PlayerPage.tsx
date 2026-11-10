@@ -14,7 +14,7 @@ export function PlayerPage({ exportBusy, onFromLibrary }: { exportBusy?: boolean
   if (q)
     return (
       <main className="player-page" data-testid="player-page" data-state="playing">
-        <QueuePlayer q={q} exportBusy={exportBusy} />
+        <QueuePlayer q={q} exportBusy={exportBusy} variant="page" />
       </main>
     )
   return (

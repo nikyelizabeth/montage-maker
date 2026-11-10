@@ -12,12 +12,15 @@ import {
   type PlayerQueue
 } from '../store/player'
 import { runPlayerAction, setPlayerHost, type PlayerHost } from '../store/playerActions'
+import { runCommand } from '../store/commands'
 import { MediaPlayer } from './MediaPlayer'
 
 /** The media player for a queue, as shown on the Player page and in the floating player. */
-export function QueuePlayer({ q, exportBusy }: { q: PlayerQueue; exportBusy?: boolean }): React.JSX.Element {
+export function QueuePlayer({ q, exportBusy, variant }: { q: PlayerQueue; exportBusy?: boolean; variant: 'page' | 'float' }): React.JSX.Element {
   return (
     <MediaPlayer
+      variant={variant}
+      onOpenPage={variant === 'float' ? () => void runCommand('player.open') : undefined}
       items={q.items}
       index={q.index}
       onIndex={setPlayerIndex}
@@ -68,7 +71,7 @@ export function PlayerDock({ unlocked, view, host, exportBusy }: { unlocked: boo
   if (!q || !unlocked || !floatShown(float, view, true)) return null
   return (
     <div className="player-dock player-float" data-testid="player-float">
-      <QueuePlayer q={q} exportBusy={exportBusy} />
+      <QueuePlayer q={q} exportBusy={exportBusy} variant="float" />
     </div>
   )
 }

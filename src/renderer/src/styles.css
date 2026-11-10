@@ -8703,6 +8703,51 @@ html[data-chrome='integrated'] .view-head :is(button, input, select, a) {
 .player-queue li .q-x { padding: 1px 6px; background: transparent; border: 0; color: var(--muted); }
 .player-stage:fullscreen { background: #000; } /* design-check-allow: legacy literal with no token yet */
 .player button:focus-visible, .player input:focus-visible, .player select:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+/* FIX-UX-player-real-page-review: the Player page (PlayerV3) and the small floating player. Page: no title row, the playlist
+   beside the picture for the full height, one transport row, secondary controls in "⋯". Float: picture, one transport row,
+   the queue folded until asked for; it sits under toasts (z 40) so a confirmation is never hidden. */
+.player-spacer { flex: 1; min-width: 0; }
+.player.v-page { grid-template-columns: minmax(0, 1fr) 320px; grid-template-rows: minmax(0, 1fr) auto auto auto; }
+.player.v-page > .player-main { grid-row: 1; }
+.player.v-page > .player-compare { grid-row: 2; }
+.player.v-page > .player-bar { grid-row: 3; }
+.player.v-page > .player-notes { grid-row: 4; }
+.player.v-page > .player-queue { grid-column: 2; grid-row: 1 / span 4; }
+.player-side-tools { flex: none; display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-4); border-bottom: var(--border-thin) solid var(--border); }
+.player-side-tools .player-count { font-size: var(--font-sm); }
+.player-controls.player-controls-one { flex-wrap: nowrap; gap: var(--space-3); }
+.player-controls-one > * { flex: none; }
+.player-controls-one > .player-spacer { flex: 1; }
+.player-controls .player-pill { border-radius: 999px; padding: 3px 12px; border: var(--border-thin) solid var(--border); background: transparent; color: var(--text); font-size: var(--font-sm); }
+.player-framestep { display: inline-flex; align-items: center; gap: 2px; }
+.player-controls-one .player-volume { width: 110px; }
+.player-controls-one .player-vol-btn.ui-btn { min-height: 0; background: transparent; border: 0; padding: 2px 4px; }
+.player .player-time-btn.ui-btn { min-height: 0; justify-content: flex-start; background: transparent; border: 0; padding: 0; }
+.player-vol-label { font-size: var(--font-sm); }
+.player-controls .player-more { border-radius: 999px; padding: 3px 10px; }
+.player-time-btn { background: transparent; border: 0; padding: 0; cursor: pointer; text-align: left; }
+.player.v-page .player-counter .player-time { font-size: var(--font-xl, 18px); min-width: 0; } /* design-check-allow: counter readout size */
+.player-clock { font-family: var(--font-family-counter); font-variant-numeric: tabular-nums; font-size: var(--font-sm); white-space: nowrap; }
+.player-queue-head.player-queue-head-one { flex-wrap: nowrap; white-space: nowrap; gap: var(--space-2); padding: var(--space-3) var(--space-4); }
+.player-queue-head-one strong { flex: none; }
+.player .player-text-toggle.ui-btn { min-height: 0; background: transparent; border: 0; padding: 0; color: var(--muted); font-size: var(--font-sm); font-weight: 400; }
+.player .player-text-toggle.ui-btn:hover { color: var(--text); background: transparent; }
+.player .player-text-toggle.ui-btn.is-selected { color: var(--accent); font-weight: 600; background: transparent; }
+.player-controls.player-controls-one > * { order: 0; margin-left: 0; }
+.player-controls.player-controls-one .player-pill.ui-btn { min-height: 0; }
+.player-controls.player-controls-one .player-framestep .ui-btn { min-height: 0; padding: 0 4px; border: 0; background: transparent; }
+.player.v-page .player-queue li:not(.current), .player.v-float .player-queue li:not(.current) { border-left-color: transparent; }
+.player.v-page .player-queue li.current, .player.v-float .player-queue li.current { border-left-color: var(--accent); }
+.player.v-page .player-queue li .q-dur, .player.v-float .player-queue li .q-dur { margin-left: auto; font-family: var(--font-family-counter); font-size: var(--font-sm); }
+.player.v-page .player-queue li .q-thumb { width: 64px; height: 36px; }
+.player-dock.player-float { width: 340px; height: auto; min-width: 300px; min-height: 0; max-height: calc(100vh - 120px); z-index: 35; }
+.player.v-float { grid-template-rows: auto auto; }
+.player.v-float .player-head { padding: var(--space-2) var(--space-3); }
+.player.v-float .player-stage { flex: none; height: 170px; }
+.player.v-float .player-bar { padding: var(--space-2) var(--space-3); }
+.player-float .player.v-float > .player-queue { max-height: none; min-height: 0; }
+.player.v-float .player-queue ol { max-height: 124px; }
+.player.v-float .player-queue li { height: 40px; }
 
 /* Music Studio design primitives (SH-3, internal; shown only in the dev gallery). All colours are theme tokens. */
 .mu-gallery { height: 100vh; overflow: auto; padding: 12px 16px; background: var(--bg); color: var(--text); font-size: var(--font-md); }

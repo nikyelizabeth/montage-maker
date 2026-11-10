@@ -57,6 +57,7 @@ test('pill dot uses existing tokens: studio colour in a studio, neutral on a pag
   assert.equal(pillDotColour('combined', null), 'var(--mirage-violet)')
   assert.equal(pillDotColour('video', 'library'), 'var(--muted)')
   assert.equal(pillDotColour('music', 'browser'), 'var(--ok)')
+  assert.equal(pillDotColour('video', 'player'), 'var(--accent)')
 })
 
 test('the studio bar has one page selector: the left pill (studios + every page once), no centred page menu', () => {

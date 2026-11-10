@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { NO_FLOAT, floatOnEnqueue, floatOnView, floatShown } from '../src/shared/playerFloat'
+import { NO_FLOAT, floatOnEnqueue, floatOnView, floatShown, playerStatusLine } from '../src/shared/playerFloat'
 
 const PAGES = ['home', 'library', 'browser', 'split', 'convert', 'jobs', 'montage']
 
@@ -22,6 +22,13 @@ test('the Player page adopts a floating queue; it does not float again on its or
   f = floatOnView(f, 'player')
   assert.deepEqual(f, NO_FLOAT)
   assert.equal(floatShown(floatOnView(f, 'library'), 'library', true), false)
+})
+
+test('the Player page status line names the Player and the item, never a studio or project (UIREVIEW D4)', () => {
+  assert.equal(playerStatusLine(null, 0), 'Player · nothing playing')
+  assert.equal(playerStatusLine('clip1', 1), 'Player · clip1')
+  assert.equal(playerStatusLine('clip1', 3), 'Player · clip1 · 3 in queue')
+  assert.doesNotMatch(playerStatusLine('clip1', 3), /Studio/)
 })
 
 test('a queue action on the Player page itself does not float; Play (no float) never floats', () => {

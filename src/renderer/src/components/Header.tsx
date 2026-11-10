@@ -331,8 +331,9 @@ export function Header(p: Props): React.JSX.Element {
       aiButton={aiButton}
     />
   )
-  // OP-2: the player's own bar only on the Player page while something plays; the floating player never changes the bar.
-  const playerBar = p.view === 'player' && playing ? <HeaderPlayerStudioBar playing={playing} pagePill={pagePillPage} /> : null
+  // OP-2: the Player page always has the player's own bar (empty or playing: same layout, no studio tabs, no project; UIREVIEW
+  // D3). The floating player never changes the bar.
+  const playerBar = p.view === 'player' ? <HeaderPlayerStudioBar playing={playing} pagePill={pagePillPage} aiButton={aiButton} /> : null
   const workspaceBar = (
     <HeaderWorkspaceStudioBar
       view={p.view}

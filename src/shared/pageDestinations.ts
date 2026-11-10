@@ -58,6 +58,7 @@ export function studioTabStates<S extends string>(modes: readonly S[], studio: S
 /** Colour token of the pill dot: the studio colour in a studio, neutral on a page (green for the Browser). Existing tokens only. */
 export function pillDotColour(studio: string, page: PageId | null): string {
   if (page === 'browser') return 'var(--ok)'
+  if (page === 'player') return 'var(--accent)' // PlayerV3: accent dot (UIREVIEW D11)
   if (page) return 'var(--muted)'
   if (studio === 'music') return 'var(--mirage-pink)'
   if (studio === 'combined') return 'var(--mirage-violet)'

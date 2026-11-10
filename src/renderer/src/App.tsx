@@ -172,7 +172,9 @@ import { forgetProtectedThumbs } from './components/Thumb'
 import { PlayerDock } from './components/PlayerDock'
 import { ContextMenu } from './components/ContextMenu'
 import type { PlayerHost } from './store/playerActions'
-import { notePlayerView, openPlayer, pickAndPlay, usePlayerPageAsk } from './store/player'
+import { notePlayerView, openPlayer, pickAndPlay, usePlayerPageAsk, usePlayerQueue } from './store/player'
+import { playerStatusLine } from '../../shared/playerFloat'
+import { displayTitle as playerItemTitle } from '../../shared/player'
 import { PlayerPage } from './components/PlayerPage'
 import { queueFrom } from '../../shared/player'
 import { forgetProtectedSceneShots } from './preview/sceneShots'
@@ -267,6 +269,8 @@ export default function App(): React.JSX.Element {
   const nav = useNavigation(FLAGS)
   const { openPage, enterEditor } = nav
   const view = nav.state.page
+  const playerQ = usePlayerQueue()
+  const playerNow = playerQ ? playerQ.items[playerQ.index] : null
   // OP-2: the Player is a page. Every "Play" (lists, jobs, Open file…) asks for it; the player store learns the shown page
   // so the floating player (queue actions only) stays on the page where it started.
   const playerPageAsk = usePlayerPageAsk()
@@ -2581,7 +2585,15 @@ export default function App(): React.JSX.Element {
         />
       )}
       {projectDialog === 'collect' && <CollectSourcesDialog project={project} lib={lib} onCollected={collected} onClose={() => setProjectDialog(null)} />}
-      <StatusStrip status={saveStatus} studioLine={`${MODE_LABEL[studio]} · ${projectName}`} notice={studio === 'combined' && FLAGS.musicStudio ? <CombinedAudioStatus /> : null} />
+      <StatusStrip
+        status={saveStatus}
+        studioLine={
+          view === 'player'
+            ? playerStatusLine(playerNow ? playerItemTitle(playerNow.title, playerNow.kind) : null, playerQ?.items.length ?? 0)
+            : `${MODE_LABEL[studio]} · ${projectName}`
+        }
+        notice={view !== 'player' && studio === 'combined' && FLAGS.musicStudio ? <CombinedAudioStatus /> : null}
+      />
     </div>
   )
 

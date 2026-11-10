@@ -8848,7 +8848,7 @@
         "player"
       ],
       "offeredOutsideOwner": [],
-      "primaryLocation": "Player controls",
+      "primaryLocation": "Player controls (page/float: ⋯ menu)",
       "secondaryAccess": [
         "menu",
         "shortcut",
@@ -8860,7 +8860,7 @@
       "surfaces": [
         {
           "kind": "transport",
-          "where": "Player controls",
+          "where": "Player controls (page/float: ⋯ menu)",
           "label": "Stop",
           "via": "direct"
         }
@@ -9372,7 +9372,7 @@
         "player"
       ],
       "offeredOutsideOwner": [],
-      "primaryLocation": "Player controls",
+      "primaryLocation": "Player controls (page/float: ⋯ menu)",
       "secondaryAccess": [
         "menu",
         "shortcut",
@@ -9384,7 +9384,7 @@
       "surfaces": [
         {
           "kind": "transport",
-          "where": "Player controls",
+          "where": "Player controls (page/float: ⋯ menu)",
           "label": "Loop",
           "via": "direct"
         }
@@ -9417,20 +9417,20 @@
         "player"
       ],
       "offeredOutsideOwner": [],
-      "primaryLocation": "Player controls",
+      "primaryLocation": "Player controls (float: ⋯ menu)",
       "secondaryAccess": [
         "menu",
         "shortcut",
         "Ctrl K"
       ],
       "screenLabels": [
-        "A-B"
+        "A–B loop"
       ],
       "surfaces": [
         {
           "kind": "transport",
-          "where": "Player controls",
-          "label": "A-B",
+          "where": "Player controls (float: ⋯ menu)",
+          "label": "A–B loop",
           "via": "direct"
         }
       ],
@@ -9462,7 +9462,7 @@
         "player"
       ],
       "offeredOutsideOwner": [],
-      "primaryLocation": "Player controls",
+      "primaryLocation": "Player controls (page/float: ⋯ menu)",
       "secondaryAccess": [
         "menu",
         "shortcut",
@@ -9474,7 +9474,7 @@
       "surfaces": [
         {
           "kind": "transport",
-          "where": "Player controls",
+          "where": "Player controls (page/float: ⋯ menu)",
           "label": "Clear",
           "via": "direct"
         }
@@ -9507,20 +9507,20 @@
         "player"
       ],
       "offeredOutsideOwner": [],
-      "primaryLocation": "Player controls",
+      "primaryLocation": "Playlist header",
       "secondaryAccess": [
         "menu",
         "shortcut",
         "Ctrl K"
       ],
       "screenLabels": [
-        "Repeat all"
+        "Repeat"
       ],
       "surfaces": [
         {
-          "kind": "transport",
-          "where": "Player controls",
-          "label": "Repeat all",
+          "kind": "panel",
+          "where": "Playlist header",
+          "label": "Repeat",
           "via": "direct"
         }
       ],
@@ -9552,7 +9552,7 @@
         "player"
       ],
       "offeredOutsideOwner": [],
-      "primaryLocation": "Player controls",
+      "primaryLocation": "Playlist header",
       "secondaryAccess": [
         "menu",
         "shortcut",
@@ -9563,8 +9563,8 @@
       ],
       "surfaces": [
         {
-          "kind": "transport",
-          "where": "Player controls",
+          "kind": "panel",
+          "where": "Playlist header",
           "label": "Shuffle",
           "via": "direct"
         }
@@ -9597,7 +9597,7 @@
         "player"
       ],
       "offeredOutsideOwner": [],
-      "primaryLocation": "Player controls",
+      "primaryLocation": "Floating player / player window controls (the Player page always shows the playlist)",
       "secondaryAccess": [
         "menu",
         "shortcut",
@@ -9609,7 +9609,7 @@
       "surfaces": [
         {
           "kind": "transport",
-          "where": "Player controls",
+          "where": "Floating player / player window controls (the Player page always shows the playlist)",
           "label": "Queue",
           "via": "direct"
         }
@@ -9712,7 +9712,7 @@
         "player"
       ],
       "offeredOutsideOwner": [],
-      "primaryLocation": "Player controls",
+      "primaryLocation": "Player controls (page/float: ⋯ menu)",
       "secondaryAccess": [
         "menu",
         "shortcut",
@@ -9724,7 +9724,7 @@
       "surfaces": [
         {
           "kind": "transport",
-          "where": "Player controls",
+          "where": "Player controls (page/float: ⋯ menu)",
           "label": "Norm",
           "via": "direct"
         }
@@ -9872,7 +9872,7 @@
         "player"
       ],
       "offeredOutsideOwner": [],
-      "primaryLocation": "Player controls",
+      "primaryLocation": "Player controls (page/float: ⋯ menu)",
       "secondaryAccess": [
         "menu",
         "shortcut",
@@ -9884,7 +9884,7 @@
       "surfaces": [
         {
           "kind": "transport",
-          "where": "Player controls",
+          "where": "Player controls (page/float: ⋯ menu)",
           "label": "Fullscreen",
           "via": "direct"
         }
@@ -9917,7 +9917,7 @@
         "player"
       ],
       "offeredOutsideOwner": [],
-      "primaryLocation": "Player controls",
+      "primaryLocation": "Player controls (page/float: ⋯ menu)",
       "secondaryAccess": [
         "menu",
         "shortcut",
@@ -9929,7 +9929,7 @@
       "surfaces": [
         {
           "kind": "transport",
-          "where": "Player controls",
+          "where": "Player controls (page/float: ⋯ menu)",
           "label": "Fit or fill",
           "via": "direct"
         }
@@ -9964,7 +9964,7 @@
         "player"
       ],
       "offeredOutsideOwner": [],
-      "primaryLocation": "Player controls",
+      "primaryLocation": "Player controls (page/float: ⋯ menu)",
       "secondaryAccess": [
         "menu",
         "shortcut",
@@ -9976,7 +9976,7 @@
       "surfaces": [
         {
           "kind": "transport",
-          "where": "Player controls",
+          "where": "Player controls (page/float: ⋯ menu)",
           "label": "Zoom in",
           "via": "direct"
         }
@@ -10009,7 +10009,7 @@
         "player"
       ],
       "offeredOutsideOwner": [],
-      "primaryLocation": "Player controls",
+      "primaryLocation": "Player controls (page/float: ⋯ menu)",
       "secondaryAccess": [
         "menu",
         "shortcut",
@@ -10021,7 +10021,7 @@
       "surfaces": [
         {
           "kind": "transport",
-          "where": "Player controls",
+          "where": "Player controls (page/float: ⋯ menu)",
           "label": "Zoom out",
           "via": "direct"
         }
@@ -10054,7 +10054,7 @@
         "player"
       ],
       "offeredOutsideOwner": [],
-      "primaryLocation": "Player header",
+      "primaryLocation": "Player window header",
       "secondaryAccess": [
         "menu",
         "panel",
@@ -10067,13 +10067,13 @@
       "surfaces": [
         {
           "kind": "panel",
-          "where": "Player header",
+          "where": "Player window header",
           "label": "ⓘ Info",
           "via": "direct"
         },
         {
           "kind": "panel",
-          "where": "Player queue card",
+          "where": "Player playlist card",
           "label": "ⓘ Info",
           "via": "direct"
         }
@@ -10106,7 +10106,7 @@
         "player"
       ],
       "offeredOutsideOwner": [],
-      "primaryLocation": "Player header",
+      "primaryLocation": "Player page ⋯ menu (Open in its own window)",
       "secondaryAccess": [
         "menu",
         "Ctrl K"
@@ -10117,7 +10117,7 @@
       "surfaces": [
         {
           "kind": "panel",
-          "where": "Player header",
+          "where": "Player page ⋯ menu (Open in its own window)",
           "label": "⧉ Detach",
           "via": "direct"
         }
@@ -10150,7 +10150,7 @@
         "player"
       ],
       "offeredOutsideOwner": [],
-      "primaryLocation": "Player header",
+      "primaryLocation": "Player playlist tools / floating player header",
       "secondaryAccess": [
         "menu",
         "shortcut",
@@ -10162,7 +10162,7 @@
       "surfaces": [
         {
           "kind": "panel",
-          "where": "Player header",
+          "where": "Player playlist tools / floating player header",
           "label": "✕ Close player",
           "via": "direct"
         }
@@ -10195,7 +10195,7 @@
         "player"
       ],
       "offeredOutsideOwner": [],
-      "primaryLocation": "Player controls",
+      "primaryLocation": "Player controls (page/float: ⋯ menu)",
       "secondaryAccess": [
         "menu",
         "shortcut",
@@ -10207,7 +10207,7 @@
       "surfaces": [
         {
           "kind": "transport",
-          "where": "Player controls",
+          "where": "Player controls (page/float: ⋯ menu)",
           "label": "[ In",
           "via": "direct"
         }
@@ -10240,7 +10240,7 @@
         "player"
       ],
       "offeredOutsideOwner": [],
-      "primaryLocation": "Player controls",
+      "primaryLocation": "Player controls (page/float: ⋯ menu)",
       "secondaryAccess": [
         "menu",
         "shortcut",
@@ -10252,7 +10252,7 @@
       "surfaces": [
         {
           "kind": "transport",
-          "where": "Player controls",
+          "where": "Player controls (page/float: ⋯ menu)",
           "label": "Out ]",
           "via": "direct"
         }

@@ -328,24 +328,34 @@ export function HeaderMusicStudioBar(p: {
   )
 }
 
-export function HeaderPlayerStudioBar({ playing, pagePill }: { playing: PlayerItem; pagePill: React.ReactNode }): React.JSX.Element {
+/**
+ * The Player page's bar (PlayerV3; UIREVIEW D3): pill, the playing item's title centred, Compare A/B and AI on the right. The
+ * same bar whether something plays or not; no studio tabs, project name or undo (the Player changes no project).
+ */
+export function HeaderPlayerStudioBar({ playing, pagePill, aiButton }: { playing: PlayerItem | null; pagePill: React.ReactNode; aiButton?: React.ReactNode }): React.JSX.Element {
   return (
-    <div className="studio-bar" data-testid="studio-bar" data-page="player">
+    <div className="studio-bar" data-testid="studio-bar" data-page="player" data-state={playing ? 'playing' : 'empty'}>
       <span className="studio-bar-mark" aria-hidden>
         <BrandMark size={22} />
       </span>
       {pagePill}
       <div className="header-spacer" />
-      <div className="save-status saved player-bar-title" title={playing.path.startsWith('mmlib:') ? undefined : playing.path}>
-        <span className="project-name">{displayTitle(playing.title, playing.kind)}</span>
-        <span className="status-text" role="status">Saved</span>
-      </div>
+      {playing ? (
+        <div className="save-status saved player-bar-title" title={playing.path.startsWith('mmlib:') ? undefined : playing.path}>
+          <span className="project-name">{displayTitle(playing.title, playing.kind)}</span>
+        </div>
+      ) : (
+        <div className="save-status player-bar-title">
+          <span className="project-name">Media Player</span>
+        </div>
+      )}
       <div className="header-spacer" />
-      {playing.kind !== 'audio' && (
+      {playing && playing.kind !== 'audio' && (
         <Button kind="ghost" title="Compare with another queued item, side by side or with a wipe divider (Shift+C). Nothing is added to a project." onClick={() => void runCommand('player.compare')}>
           Compare A/B
         </Button>
       )}
+      {aiButton}
     </div>
   )
 }

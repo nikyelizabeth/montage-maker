@@ -25,6 +25,15 @@ export function floatOnView(f: PlayerFloat, view: string): PlayerFloat {
   return view === 'player' && f.floating ? NO_FLOAT : f
 }
 
+/**
+ * The status strip's context line on the Player page (UIREVIEW D4): the Player and what it plays, never the studio or the
+ * project (the Player changes no project). `title` is the playing item's shown name; `count` the queue length.
+ */
+export function playerStatusLine(title: string | null, count: number): string {
+  if (!title || count <= 0) return 'Player · nothing playing'
+  return `Player · ${title}${count > 1 ? ` · ${count} in queue` : ''}`
+}
+
 /** The floating player is drawn only on its own page, with something queued, never on the Player page. */
 export function floatShown(f: PlayerFloat, view: string, hasQueue: boolean): boolean {
   return hasQueue && f.floating && view !== 'player' && view === f.origin

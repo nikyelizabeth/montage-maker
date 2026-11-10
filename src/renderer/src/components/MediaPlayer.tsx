@@ -69,6 +69,7 @@ import { Thumb } from './Thumb'
 import { PlayerCompareSide } from './PlayerCompareSide'
 import { usePlayerWindowKeys } from './usePlayerWindowKeys'
 import { MediaPlayerInfo } from './MediaPlayerInfo'
+import { Menu, type MenuItem } from './Menu'
 
 interface Props {
   items: PlayerItem[]
@@ -84,9 +85,24 @@ interface Props {
   onAction?: (req: PlayerActionRequest) => Promise<PlayerActionResult>
   /** An export is running (docked player only): a compared video uses its existing preview copy to keep the load low. */
   exportBusy?: boolean
+  /**
+   * Where it is drawn (UIREVIEW-UX-player-real-page). 'page': the Player page (PlayerV3): no title row (the studio bar
+   * names the item), the playlist always beside the picture, one transport row, secondary controls in "⋯ More". 'float': the
+   * small floating player: picture, one transport row, the queue list folded until asked for. Absent: the detached window,
+   * with every control on screen as before.
+   */
+  variant?: 'page' | 'float'
+  /** Float only: show the queue on the Player page. */
+  onOpenPage?: () => void
 }
 
 type Info = PlayerProbe
+
+/** The playlist's total time: the sum of the known lengths ('' when none is known yet). */
+export function playlistTotal(durations: (number | null | undefined)[]): string {
+  const known = durations.filter((d): d is number => typeof d === 'number' && Number.isFinite(d) && d > 0)
+  return known.length ? formatClock(known.reduce((a, b) => a + b, 0)) : ''
+}
 
 /** The actions menu, in order: what each does is in its tooltip (and in the command's description). */
 const MENU: { id: PlayerActionId | 'properties'; label: string; tip: string }[] = [
@@ -129,6 +145,28 @@ const engineAudioTracks = (el: HTMLMediaElement | null): TrackList | null => (el
 /** Empties a media element so its decoder and file handle are freed now, not at garbage collection. */
 const kindName = (k: string): string => (k === 'image' ? 'Picture' : k === 'gif' ? 'GIF' : k === 'audio' ? 'Audio' : 'Video')
 
+/**
+ * A queued item's length for its playlist row: read from the file's metadata through the same media:// URL the player plays
+ * (no probe IPC: main answers probes only for the detached window's queue). The element is freed at once.
+ */
+function mediaLength(file: string, kind: string): Promise<number | null> {
+  return new Promise((resolve) => {
+    const el = document.createElement(kind === 'audio' ? 'audio' : 'video')
+    el.preload = 'metadata'
+    el.muted = true
+    const done = (v: number | null): void => {
+      clearTimeout(timer)
+      el.onloadedmetadata = el.onerror = null
+      release(el)
+      resolve(v)
+    }
+    const timer = setTimeout(() => done(null), 8000)
+    el.onloadedmetadata = () => done(Number.isFinite(el.duration) && el.duration > 0 ? el.duration : null)
+    el.onerror = () => done(null)
+    el.src = mediaUrl(file)
+  })
+}
+
 function release(el: HTMLMediaElement | HTMLImageElement | null): void {
   if (!el) return
   if (el instanceof HTMLMediaElement) el.pause()
@@ -141,8 +179,10 @@ function release(el: HTMLMediaElement | HTMLImageElement | null): void {
  * component serves the docked player and the detached window. It plays originals through the `media://` protocol (which
  * decrypts protected Library items only in an unlocked session) and never touches the montage Preview or project playhead.
  */
-export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach, detached, onAction, exportBusy }: Props): React.JSX.Element {
+export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach, detached, onAction, exportBusy, variant, onOpenPage }: Props): React.JSX.Element {
   const item = items[index]
+  const onPage = variant === 'page'
+  const onFloat = variant === 'float'
   const stage = useRef<HTMLDivElement>(null)
   const media = useRef<HTMLVideoElement | HTMLAudioElement | null>(null)
   const img = useRef<HTMLImageElement | null>(null)
@@ -156,7 +196,14 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
   // Queue (MP-3): session-only, nothing is saved.
   const [repeatAll, setRepeatAll] = useState(false)
   const [shuffle, setShuffle] = useState(false)
-  const [showQueue, setShowQueue] = useState(items.length > 1) // PlayerV3: the playlist is open when there is more than one item
+  // PlayerV3: the playlist is open when there is more than one item; on the Player page it is always shown; the float starts folded.
+  const [showQueueState, setShowQueue] = useState(items.length > 1 && variant !== 'float')
+  const showQueue = onPage || showQueueState
+  // Each queued item's length for the playlist rows (probed once per path; protected items are never probed).
+  const [lengths, setLengths] = useState<Record<string, number | null>>({})
+  const lengthsRef = useRef(lengths)
+  lengthsRef.current = lengths
+  const asked = useRef(new Set<string>())
   const [slide, setSlide] = useState<number | null>(null) // seconds a picture stays; off until chosen
   const [cycle, setCycle] = useState(0) // bumped when the same picture starts again
   const [overRow, setOverRow] = useState<number | null>(null)
@@ -744,7 +791,7 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
         if (document.fullscreenElement) return void document.exitFullscreen()
         if (menuOpen) return setMenuOpen(false)
         if (pickOpen) return setPickOpen(false)
-        if (showQueue) return setShowQueue(false) // Esc first closes the queue panel
+        if (showQueue && !onPage) return setShowQueue(false) // Esc first closes the queue panel (the page's playlist stays)
         if (cmp) {
           setCmp(null) // Esc first leaves the comparison, back to the single view of A
           return setBSize(null)
@@ -838,6 +885,28 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
 
   usePlayerWindowKeys(!!detached, live, media, KEYS)
 
+  // Playlist lengths (page and float): each timed, unprotected item is probed once, one after the other, at most 50.
+  useEffect(() => {
+    if (!variant || !showQueue) return
+    const todo = items
+      .filter((it) => (it.kind === 'video' || it.kind === 'audio') && !isProtectedPath(it.path) && !asked.current.has(it.path))
+      .slice(0, Math.max(0, 50 - asked.current.size))
+    if (!todo.length) return
+    for (const it of todo) asked.current.add(it.path)
+    let live = true
+    void (async () => {
+      for (const it of todo) {
+        const d = await mediaLength(it.path, it.kind)
+        if (!live) return asked.current.delete(it.path)
+        setLengths((m) => ({ ...m, [it.path]: d }))
+      }
+    })()
+    return () => {
+      live = false
+      for (const it of todo) if (!(it.path in lengthsRef.current)) asked.current.delete(it.path)
+    }
+  }, [variant, showQueue, items])
+
   // Pan by dragging when zoomed.
   const drag = useRef<{ x: number; y: number; pan: { x: number; y: number } } | null>(null)
   const box = (): { w: number; h: number } => {
@@ -879,9 +948,133 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
   const compareNote = cmp ? sizeNote(natural, bSize) : null
   const sources = stopped ? undefined : src
   const infoList = <MediaPlayerInfo title={title} itemPath={item.path} info={info} kind={kind} natural={natural} dur={dur} timed={timed} />
+  const keyOf = (id: string): string | undefined => COMMANDS.find((c) => c.id === `player.${id}`)?.shortcut
+  const actionsMenu = onAction && (
+    <div className="player-actions" ref={menuBox}>
+      <button
+        className={variant ? 'ghost small' : 'link small'}
+        aria-haspopup="menu"
+        aria-expanded={menuOpen}
+        title="Use this item: add it to the project, a panel, the Library, Split / Trim; capture a frame; set a thumbnail. Nothing changes the file."
+        onClick={() => setMenuOpen((o) => !o)}
+      >
+        ⋯ Actions
+      </button>
+      {menuOpen && (
+        <div className="player-menu" role="menu" aria-label="Player actions">
+          {MENU.map((m) => {
+            const why = m.id === 'properties' ? null : actionRefusal(m.id, item.kind, isProtectedPath(item.path))
+            return (
+              <button key={m.id} role="menuitem" disabled={!!why} title={why ?? m.tip} data-action={m.id} onClick={() => (actions as Record<string, () => void>)[m.id]()}>
+                {m.label}
+              </button>
+            )
+          })}
+          {detached && (
+            <button
+              role="menuitem"
+              data-action="resetWindow"
+              title="Forget the saved size and position of this window and return to the default"
+              onClick={() => {
+                setMenuOpen(false)
+                void window.api.player.resetWindow()
+              }}
+            >
+              Reset player window
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  )
+  // Secondary controls (page and float): one "⋯ More" menu instead of a second transport row (UIREVIEW D5/D7). Each entry runs
+  // the same action as its command (and its key), so nothing is lost; the full list is also in Media › Player.
+  const moreItems: MenuItem[] = [
+    ...(timed ? [{ label: 'Stop', shortcut: keyOf('stop'), title: 'Back to the start and free the file', onSelect: actions.stop }] : []),
+    ...(timed && onFloat ? [{ label: 'A–B loop', shortcut: keyOf('abRepeat'), checked: abActive, title: AB_HELP, onSelect: actions.abRepeat }] : []),
+    ...(timed
+      ? [
+          { separator: true, label: '' },
+          { label: 'Mark In', shortcut: keyOf('markIn'), checked: marks.a !== null, onSelect: actions.markIn },
+          { label: 'Mark Out', shortcut: keyOf('markOut'), checked: marks.b !== null, onSelect: actions.markOut },
+          { label: 'Clear marks', shortcut: keyOf('clearMarks'), disabled: marks.a === null && marks.b === null, onSelect: actions.clearMarks },
+          { separator: true, label: '' },
+          { label: 'Loop this item', shortcut: keyOf('loop'), checked: loop, onSelect: actions.loop },
+          { label: 'Normalize volume', shortcut: keyOf('normalize'), checked: normalize, title: 'Even out loud and quiet files toward −16 LUFS for playback only', onSelect: actions.normalize }
+        ]
+      : []),
+    ...(kind !== 'audio'
+      ? [
+          { separator: true, label: '' },
+          { label: fit === 'fill' ? 'Fit the picture' : 'Fill the view', shortcut: keyOf('fit'), onSelect: actions.fit },
+          { label: 'Zoom in', shortcut: keyOf('zoomIn'), disabled: zoom >= 8, onSelect: actions.zoomIn },
+          { label: `Zoom out (${Math.round(zoom * 100)}%)`, shortcut: keyOf('zoomOut'), disabled: zoom <= 1, onSelect: actions.zoomOut },
+          ...(onFloat ? [{ label: 'Compare with another item…', shortcut: keyOf('compare'), checked: !!cmp, onSelect: actions.compare }] : []),
+          { label: 'Fullscreen', shortcut: keyOf('fullscreen'), onSelect: actions.fullscreen }
+        ]
+      : []),
+    ...(onPage && subCues
+      ? [{ separator: true, label: '' }, { label: 'Subtitle size', items: SUBTITLE_SIZES.map((s) => ({ label: `Text ${s}`, radio: true, checked: subSize === s, onSelect: () => setSubSize(s) })) }]
+      : []),
+    ...(onPage && onDetach ? [{ separator: true, label: '' }, { label: 'Open in its own window', title: 'It keeps playing while you work here', onSelect: onDetach }] : [])
+  ]
+  // Controls drawn by both layouts (one definition each).
+  const slideSelect = (
+    <select title="Move on to the next item by itself after this many seconds (pictures and GIFs)" aria-label="Slide time" value={slide ?? ''} onChange={(e) => setSlide(e.target.value ? Number(e.target.value) : null)}>
+      {SLIDE_SECONDS.map((s) => (
+        <option key={s ?? 'off'} value={s ?? ''}>{s === null ? 'Stay' : `${s} s${s === DEFAULT_SLIDE_SECONDS ? ' (usual)' : ''}`}</option>
+      ))}
+    </select>
+  )
+  const speedSelect = (
+    <select className={variant ? 'player-pill' : undefined} title="Playback speed ([ slower, ] faster)" aria-label="Speed" value={rate} onChange={(e) => setRate(Number(e.target.value))}>
+      {SPEEDS.map((s) => (
+        <option key={s} value={s}>{variant ? (s % 1 ? String(s) : s.toFixed(1)) : s}×</option>
+      ))}
+    </select>
+  )
+  const audioSelect = kind === 'video' && tracks.audio.length > 1 && (
+    <select
+      className={variant ? 'player-pill' : undefined}
+      title="Audio track (Shift+A switches to the next). Your choice is kept for this item until the player closes."
+      aria-label="Audio track"
+      value={audioSel ?? tracks.audio[0].index}
+      onChange={(e) => void chooseAudio(Number(e.target.value))}
+    >
+      {tracks.audio.map((a, n) => (
+        <option key={a.index} value={a.index}>{audioLabel(a, n)}</option>
+      ))}
+    </select>
+  )
+  const subtitleSelect = (
+    <select className={variant ? 'player-pill' : undefined} title="Subtitles (T cycles). Picture-based subtitles are listed but can’t be shown." aria-label="Subtitles" value={subSel} onChange={(e) => void chooseSub(e.target.value)}>
+      {subtitleOptions(tracks).map((o) => (
+        <option key={o.id} value={o.id} disabled={o.disabled} title={o.tip}>{variant ? (o.id === 'off' ? 'Subtitles: off' : `Subtitles: ${o.label}`) : o.label}</option>
+      ))}
+    </select>
+  )
+  const volumeSlider = <input type="range" className="player-volume player-vol" aria-label="Volume" title="Volume (Up/Down)" min={0} max={1} step={0.05} value={muted ? 0 : volume} onChange={(e) => setVol({ volume: Number(e.target.value), muted: false })} />
+  const muteButton = (
+    <Button kind="ghost" className={variant ? 'player-vol-btn' : 'player-vol'} title="Mute (M)" aria-label="Mute" selected={muted} onClick={actions.mute}>
+      {muted || volume === 0 ? '🔇' : '🔊'}
+    </Button>
+  )
+  const moreMenu = <Menu label="⋯" ariaLabel="More player controls" title="More: stop, In / Out marks, loop, normalize, zoom, fullscreen" className="player-more" align="right" items={moreItems} />
   return (
-    <div className={`player ${detached ? 'detached' : ''} ${full ? 'is-full' : ''}`} role="region" aria-label="Media player">
-      <div className="player-head">
+    <div className={`player ${detached ? 'detached' : ''} ${full ? 'is-full' : ''} ${variant ? `v-${variant}` : ''}`} role="region" aria-label="Media player" data-variant={variant ?? 'window'}>
+      {onFloat && (
+        <div className="player-head">
+          <span className="player-title" title={title}>{title}</span>
+          <span className="player-count muted">{items.length > 1 ? `${index + 1} / ${items.length}` : ''}</span>
+          {onOpenPage && (
+            <Button kind="ghost" className="small" title="Show this queue on the Player page, with the playlist and every control" onClick={onOpenPage}>
+              Open Player
+            </Button>
+          )}
+          <Button kind="ghost" className="small" title="Close the player (Esc)" aria-label="Close player" onClick={onClose}>✕</Button>
+        </div>
+      )}
+      {!variant && <div className="player-head">
         <span className="player-title" title={title}>{title}</span>
         <span className="player-count muted">{items.length > 1 ? `${index + 1} / ${items.length}` : ''}</span>
         {!detached && onDetach && (
@@ -889,47 +1082,10 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
             ⧉ Detach
           </button>
         )}
-        {onAction && (
-          <div className="player-actions" ref={menuBox}>
-            <button
-              className="link small"
-              aria-haspopup="menu"
-              aria-expanded={menuOpen}
-              title="Use this item: add it to the project, a panel, the Library, Split / Trim; capture a frame; set a thumbnail. Nothing changes the file."
-              onClick={() => setMenuOpen((o) => !o)}
-            >
-              ⋯ Actions
-            </button>
-            {menuOpen && (
-              <div className="player-menu" role="menu" aria-label="Player actions">
-                {MENU.map((m) => {
-                  const why = m.id === 'properties' ? null : actionRefusal(m.id, item.kind, isProtectedPath(item.path))
-                  return (
-                    <button key={m.id} role="menuitem" disabled={!!why} title={why ?? m.tip} data-action={m.id} onClick={() => (actions as Record<string, () => void>)[m.id]()}>
-                      {m.label}
-                    </button>
-                  )
-                })}
-                {detached && (
-                  <button
-                    role="menuitem"
-                    data-action="resetWindow"
-                    title="Forget the saved size and position of this window and return to the default"
-                    onClick={() => {
-                      setMenuOpen(false)
-                      void window.api.player.resetWindow()
-                    }}
-                  >
-                    Reset player window
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
-        )}
+        {actionsMenu}
         <button className="link small" title="Resolution, codec, frame rate and duration (I)" aria-pressed={showInfo} onClick={actions.info}>ⓘ Info</button>
         {!detached && <button className="link small" title="Close the player (Esc)" aria-label="Close player" onClick={onClose}>✕</button>}
-      </div>
+      </div>}
       <div className="player-main">
       <div ref={stage} className={`player-stage${cmp ? ` cmp cmp-${cmp.layout}` : ''}`} onDoubleClick={actions.fullscreen}>
         <div className={cmp ? 'cmp-pane cmp-a' : 'cmp-none'} data-testid={cmp ? 'compare-a' : undefined}>
@@ -1131,6 +1287,70 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
             <span className="muted player-still-note">{kind === 'gif' ? 'GIF' : 'Picture'}{natural ? ` · ${natural.w} × ${natural.h}` : ''}</span>
           )}
         </div>
+        {variant ? (
+          <div className="player-controls player-controls-one">
+            <Toolbar
+              label="Player transport"
+              items={[
+                { id: 'prev', label: 'Previous item', icon: '⏮', shortcut: 'Page Up', group: 'play', disabled: shuffle ? history.current.length === 0 : index <= 0 && !(repeatAll && items.length > 1), run: actions.previous },
+                ...(timed ? [{ id: 'play', label: playing ? 'Pause' : 'Play', icon: playing ? '⏸' : '▶', shortcut: 'Space', group: 'play', run: actions.playPause }] : []),
+                { id: 'next', label: 'Next item', icon: '⏭', shortcut: 'Page Down', group: 'play', disabled: shuffle || repeatAll ? items.length < 2 : index >= items.length - 1, run: actions.next },
+                ...(onFloat ? [{ id: 'queue', label: 'Queue', icon: '☰', shortcut: 'Q', hint: 'show or hide the queue list', group: 'mode', pressed: showQueue, run: actions.queue }] : [])
+              ]}
+            />
+            {timed && onPage && (
+              <div className="player-counter" role="group" aria-label="Position and length">
+                <span className="player-counter-cell">
+                  <span className="player-counter-label">Timecode</span>
+                  {kind === 'video' ? (
+                    <Button
+                      kind="ghost"
+                      className="player-time player-time-btn"
+                      aria-label="Frame readout"
+                      title={frameNo ? 'Frame number. Click to show the timecode instead.' : 'Timecode (hours:minutes:seconds:frames). Click to show the frame number instead.'}
+                      onClick={() => setFrameNo((v) => !v)}
+                    >
+                      {frameNo ? `F ${frameIndex(time, info?.fps)}` : frameTimecode(time, info?.fps)}
+                    </Button>
+                  ) : (
+                    <span className="player-time">{formatClock(time)}</span>
+                  )}
+                </span>
+                <span className="player-counter-cell">
+                  <span className="player-counter-label">Duration</span>
+                  <span className="player-time">{kind === 'video' ? frameTimecode(dur, info?.fps) : formatClock(dur)}</span>
+                </span>
+              </div>
+            )}
+            {timed && onFloat && <span className="player-clock muted">{formatClock(time)} / {formatClock(dur)}</span>}
+            {!timed && slideSelect}
+            {timed && onPage && (
+              <>
+                <Button kind="ghost" title={AB_HELP} aria-label="A-B repeat" selected={abActive} className="player-pill" onClick={actions.abRepeat}>A–B loop</Button>
+                {speedSelect}
+                {audioSelect}
+                {kind === 'video' && tracks.subtitles.length + tracks.external.length > 0 && subtitleSelect}
+                {kind === 'video' && (
+                  <span className="player-pill player-framestep" role="group" aria-label="Frame step" title={step.tip}>
+                    Frame step
+                    <Button kind="ghost" aria-label="Previous frame" title={`Previous frame (,) ${step.tip ?? ''}`} disabled={!step.ok} onClick={actions.stepBack}>‹</Button>
+                    <Button kind="ghost" aria-label="Next frame" title={`Next frame (.) ${step.tip ?? ''}`} disabled={!step.ok} onClick={actions.stepForward}>›</Button>
+                  </span>
+                )}
+                {normalize && norm.text && <span className="muted" data-testid="norm-readout" data-phase={norm.phase} title={norm.text}>{norm.text.length > 24 ? 'Unavailable' : norm.text}</span>}
+              </>
+            )}
+            <span className="player-spacer" />
+            {timed && (
+              <>
+                {onPage && <span className="muted player-vol-label">Volume</span>}
+                {muteButton}
+                {onPage && volumeSlider}
+              </>
+            )}
+            {moreItems.length > 0 && moreMenu}
+          </div>
+        ) : (
         <div className="player-controls">
           <Toolbar
             label="Player transport"
@@ -1170,43 +1390,18 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
               )}
             </div>
           )}
-          {!timed && (
-            <select title="Move on to the next item by itself after this many seconds (pictures and GIFs)" aria-label="Slide time" value={slide ?? ''} onChange={(e) => setSlide(e.target.value ? Number(e.target.value) : null)}>
-              {SLIDE_SECONDS.map((s) => (
-                <option key={s ?? 'off'} value={s ?? ''}>{s === null ? 'Stay' : `${s} s${s === DEFAULT_SLIDE_SECONDS ? ' (usual)' : ''}`}</option>
-              ))}
-            </select>
-          )}
+          {!timed && slideSelect}
           {timed && (
             <>
-              <select title="Playback speed ([ slower, ] faster)" aria-label="Speed" value={rate} onChange={(e) => setRate(Number(e.target.value))}>
-                {SPEEDS.map((s) => (
-                  <option key={s} value={s}>{s}×</option>
-                ))}
-              </select>
+              {speedSelect}
               <button title="Mark In at this position (Shift+I). With an Out, Open in Split / Trim uses the range." aria-label="Mark In" className={`player-tool${marks.a !== null ? ' active' : ''}`} onClick={actions.markIn}>[ In</button>
               <button title="Mark Out at this position (Shift+O)" aria-label="Mark Out" className={`player-tool${marks.b !== null ? ' active' : ''}`} onClick={actions.markOut}>Out ]</button>
               {(marks.a !== null || marks.b !== null) && <button className="player-tool" title="Clear the In and Out marks (Shift+X); this also switches A-B repeat off" aria-label="Clear marks" onClick={actions.clearMarks}>Clear</button>}
               <button title="A-B repeat (A): play the marked part over and over, from In to Out (or to the end with only an In). It takes over from Loop while on. Mark an In first (Shift+I)." aria-label="A-B repeat" aria-pressed={abActive} className={abActive ? 'active' : ''} onClick={actions.abRepeat}>A-B</button>
-              {kind === 'video' && tracks.audio.length > 1 && (
-                <select
-                  title="Audio track (Shift+A switches to the next). Your choice is kept for this item until the player closes."
-                  aria-label="Audio track"
-                  value={audioSel ?? tracks.audio[0].index}
-                  onChange={(e) => void chooseAudio(Number(e.target.value))}
-                >
-                  {tracks.audio.map((a, n) => (
-                    <option key={a.index} value={a.index}>{audioLabel(a, n)}</option>
-                  ))}
-                </select>
-              )}
+              {audioSelect}
               {kind === 'video' && tracks.subtitles.length + tracks.external.length > 0 && (
                 <>
-                  <select title="Subtitles (T cycles). Picture-based subtitles are listed but can’t be shown." aria-label="Subtitles" value={subSel} onChange={(e) => void chooseSub(e.target.value)}>
-                    {subtitleOptions(tracks).map((o) => (
-                      <option key={o.id} value={o.id} disabled={o.disabled} title={o.tip}>{o.label}</option>
-                    ))}
-                  </select>
+                  {subtitleSelect}
                   {subCues && (
                     <select title="Subtitle size" aria-label="Subtitle size" value={subSize} onChange={(e) => setSubSize(e.target.value as SubtitleSize)}>
                       {SUBTITLE_SIZES.map((s) => (
@@ -1216,8 +1411,8 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
                   )}
                 </>
               )}
-              <button className="player-vol" title="Mute (M)" aria-label="Mute" aria-pressed={muted} onClick={actions.mute}>{muted || volume === 0 ? '🔇' : '🔊'}</button>
-              <input type="range" className="player-volume player-vol" aria-label="Volume" title="Volume (Up/Down)" min={0} max={1} step={0.05} value={muted ? 0 : volume} onChange={(e) => setVol({ volume: Number(e.target.value), muted: false })} />
+              {muteButton}
+              {volumeSlider}
               <button
                 title="Normalize volume (Shift+N): even out loud and quiet files toward −16 LUFS with a limiter so peaks never clip. Playback only: the file and exports are not changed. Off by default."
                 aria-label="Normalize volume"
@@ -1248,9 +1443,36 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
             </>
           )}
         </div>
+        )}
       </div>
       {showQueue && (
         <div className="player-queue" role="region" aria-label="Queue">
+          {onPage && (
+            <div className="player-side-tools">
+              <span className="player-count muted">{items.length > 1 ? `${index + 1} / ${items.length}` : ''}</span>
+              <span className="player-spacer" />
+              {actionsMenu}
+              <Button kind="ghost" className="small" title="Close the player (Esc)" aria-label="Close player" onClick={onClose}>✕</Button>
+            </div>
+          )}
+          {variant ? (
+            <div className="player-queue-head player-queue-head-one">
+              <strong>Playlist</strong>
+              <span className="muted">
+                {items.length} {items.length === 1 ? 'item' : 'items'}
+                {(() => {
+                  const t = playlistTotal(items.map((it, i) => (i === index && dur > 0 ? dur : lengths[it.path])))
+                  return t ? ` · ${t}` : ''
+                })()}
+              </span>
+              <span className="player-spacer" />
+              <Button kind="ghost" className="player-text-toggle" aria-label="Shuffle" selected={shuffle} title="Play the items in random order, each once per round (Shift+S)" onClick={actions.shuffle}>Shuffle</Button>
+              <span className="muted" aria-hidden>·</span>
+              <Button kind="ghost" className="player-text-toggle" aria-label="Repeat all" selected={repeatAll} title="Start the queue again after the last item (R)" onClick={actions.repeatAll}>Repeat</Button>
+              {items.length > 1 && <span className="muted" aria-hidden>·</span>}
+              {items.length > 1 && <Button kind="ghost" className="player-text-toggle" title="Remove everything except the playing item" onClick={queueOps.clear}>Clear</Button>}
+            </div>
+          ) : (
           <div className="player-queue-head">
             <strong>Playlist <span className="muted">{items.length} {items.length === 1 ? 'item' : 'items'}</span></strong>
             <Button kind="ghost" className={`small${shuffle ? ' active' : ''}`} aria-label="Shuffle" aria-pressed={shuffle} title="Play the items in random order, each once per round (Shift+S)" onClick={actions.shuffle}>🔀 Shuffle</Button>
@@ -1258,6 +1480,7 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
             <button className="link small" title="Remove everything except the playing item" disabled={items.length < 2} onClick={queueOps.clear}>Clear</button>
             <button className="link small" title="Hide the queue (Q)" aria-label="Hide queue" onClick={actions.queue}>✕</button>
           </div>
+          )}
           <ol>
             {items.map((it, i) => (
               <li
@@ -1316,16 +1539,25 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
                     <span className="q-title">{displayTitle(it.title, it.kind)}</span>
                     <span className="q-sub muted">{[kindName(it.kind), i === index && natural && natural.w > 0 ? `${natural.w}×${natural.h}` : isProtectedPath(it.path) ? null : /\.([a-z0-9]{1,5})$/i.exec(it.path)?.[1]?.toUpperCase()].filter(Boolean).join(' · ')}</span>
                   </span>
-                  {i === index && dur > 0 && <span className="q-dur muted">{formatClock(dur)}</span>}
+                  {variant ? (
+                    <span className="q-dur muted">
+                      {(() => {
+                        const d = i === index && dur > 0 ? dur : lengths[it.path]
+                        return typeof d === 'number' && d > 0 ? formatClock(d) : '–'
+                      })()}
+                    </span>
+                  ) : (
+                    i === index && dur > 0 && <span className="q-dur muted">{formatClock(dur)}</span>
+                  )}
                 </ListRow>
                 <button className="q-x" aria-label={`Remove ${it.title} from the queue`} title="Remove from the queue" onClick={() => queueOps.remove(i)}>✕</button>
               </li>
             ))}
           </ol>
-          <div className="player-info-card">
+          {!onFloat && <div className="player-info-card">
             <Button kind="ghost" className="small" aria-expanded={showInfo} title="Resolution, codec, frame rate and duration (I)" onClick={actions.info}>ⓘ Info {showInfo ? '▾' : '▸'}</Button>
             {showInfo && infoList}
-          </div>
+          </div>}
         </div>
       )}
       {(marks.a !== null || marks.b !== null || note || compareNote) && (
