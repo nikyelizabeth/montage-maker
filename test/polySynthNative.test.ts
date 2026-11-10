@@ -5,26 +5,24 @@ import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 const binary = path.join(process.cwd(), 'native/audio-service/build/Release', process.platform === 'win32' ? 'mm-synth-test.exe' : 'mm-synth-test')
-const nativeSrc = path.join(process.cwd(), 'native/audio-service/src')
 const nativeTest = path.join(process.cwd(), 'native/audio-service/test')
-// Newest modification time of any file under dir that `keep` accepts (0 when dir is missing).
-function newestMtime(dir: string, keep: (name: string) => boolean): number {
-  if (!fs.existsSync(dir)) return 0
-  let newest = 0
-  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-    const p = path.join(dir, e.name)
-    const m = e.isDirectory() ? newestMtime(p, keep) : keep(e.name) ? fs.statSync(p).mtimeMs : 0
-    if (m > newest) newest = m
-  }
-  return newest
-}
-// mm_synth_test is built from test/synth_test.cpp alone (CMakeLists.txt target mm_synth_test) and includes only headers from src/
-// and test/: those are its sources. src/*.cpp (Main.cpp etc.) belong to other targets, and MSBuild correctly does not relink the
+// mm_synth_test is built from test/synth_test.cpp alone (CMakeLists.txt target mm_synth_test) plus the headers it includes:
+// those are its sources. src/*.cpp (Main.cpp etc.) belong to other targets, and MSBuild correctly does not relink the
 // synth test when only they change, so comparing against them reported a stale binary that no build could refresh.
-// src/Sandbox.h (RH-2 plugin containment) is compiled only into mm_sandbox_test, never into the synth test.
-const notSynthInputs = new Set(['Sandbox.h'])
-const isHeader = (n: string) => /\.(h|hpp)$/i.test(n) && !notSynthInputs.has(n)
-const synthSources = () => Math.max(newestMtime(nativeSrc, isHeader), newestMtime(nativeTest, (n) => isHeader(n) || n === 'synth_test.cpp'))
+// The inputs are found by following `#include "..."` from synth_test.cpp (transitively), so headers of other targets
+// (Sandbox.h, the plugin host headers) never make it look stale, and a header the synth test starts to include always counts.
+function includeClosure(start: string): string[] {
+  const seen = new Set<string>()
+  const todo = [start]
+  while (todo.length) {
+    const f = todo.pop()!
+    if (seen.has(f) || !fs.existsSync(f)) continue
+    seen.add(f)
+    for (const m of fs.readFileSync(f, 'utf8').matchAll(/^\s*#\s*include\s+"([^"]+)"/gm)) todo.push(path.resolve(path.dirname(f), m[1]))
+  }
+  return [...seen]
+}
+const synthSources = () => Math.max(0, ...includeClosure(path.join(nativeTest, 'synth_test.cpp')).map((f) => fs.statSync(f).mtimeMs))
 test('unexposed JUCE synth DSP: exact timing, adapter parity, refusal, isolation and no callback memory operations', { skip: fs.existsSync(binary) ? false : 'native synth test not built (npm run build:native)', timeout: 55000 }, () => {
   // A binary older than the native sources tests yesterday's code; fail with a clear cause instead of a confusing assertion.
   assert.ok(synthSources() <= fs.statSync(binary).mtimeMs, 'native test binary is stale: run npm run build:native')

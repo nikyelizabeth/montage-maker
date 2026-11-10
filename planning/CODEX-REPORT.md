@@ -1,10 +1,10 @@
-# CODEX-REPORT: DAW-E3
+# CODEX-REPORT: DAW-E4
 
 Agent: claude-opus
-Result: partial (split per Sizing; follow-ups 3530a, 3530a1, 3530b, 3530c queued)
-Full report: planning/reports/DAW-E3.md
+Result: partial (project side done; host state channel + slot UI + in-app check -> 3540a, UIREVIEW 3540a1)
+Full report: planning/reports/DAW-E4.md
 
-Journey status: unchanged (nothing user-visible yet).
-Done: bus negotiation (10/10), shared-memory handoff (native ALL PASSED), mm-plugin-host.exe + HostedSlot supervisor with real child-process test (trusted containment: exact gain, kill -> dry, restart, stays bypassed until re-enabled; lockstep bit-exact).
-Known limit: plugin module does not load inside the LPAC sandbox (Win32 error 5) -> 3530b.
-Commits: 8d09b349, 56582b15, 6acc5805 + report commit.
+Journey status: unchanged (nothing user-visible yet; old projects load and save unchanged).
+Done: plugin slots + opaque versioned state blobs in the music section, per-slot corrupt/newer/missing/version-differs (pass-through or not applied; the music part never turns corrupt), relink keeping the old blob, setPluginSlots command, per-profile encrypted presets; pluginState 11/11, protected envelope and encrypted presets leave no plaintext (profile + temp checked).
+Also: polySynthNative staleness check fixed (false-stale after DAW-E3 headers).
+Commits: e82a833f + report commit.

@@ -1,13 +1,13 @@
-﻿## STATE (updated 2026-11-10T14:50 by claude-opus)
-Last commit: (this) 1.6.10 plugins: DAW-E4 cp1 plugin slots + opaque state blobs in the music section, per-slot corrupt/missing/version-differs, relink, per-profile presets
-Done: cp1 (pure model + setPluginSlots command + presets store + tests 11/11 + spec section 10 "As built")
-Next action: full npm test + build, report, follow-up 3540a (host get/set-state channel + slot UI + in-app check, after 3530a), log, Status done
+﻿## STATE (updated 2026-11-10T15:20 by claude-opus)
+Last commit: (this) 1.6.10 plugins: DAW-E4 partial - polySynth staleness fix, report, follow-ups 3540a/3540a1, original text, log, STATE, Status done
+Done: cp1 (e82a833f: model + setPluginSlots + presets store + tests 11/11 + spec); full suite run (1 false-stale fixed), build OK; report; follow-ups queued
+Next action: none in this task; remainder is queue/3540a (after 3530a) and 3540a1
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
 Model: opus
 Agents: claude-opus
 Id: DAW-E4
