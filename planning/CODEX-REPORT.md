@@ -2,8 +2,6 @@
 
 Agent: cursor  
 Result: waiting  
-Re-verified: 2026-11-10T14:57:47Z
+Depends unmet: ARCH-complexity-paydown-1.6.9 (not on develop; lane-b tip 8f46107b contains squash 3166f544 listing paydown cp1–cp3 but merge-b/READY absent; FAILED-3166f544dc npm test exit 1)
 
-See `planning/reports/ARCH-complexity-paydown-rest.md`.
-
-Depends `ARCH-complexity-paydown-1.6.9` still not on develop (`d710a84d` orphaned; lane-b tip `3166f544` squash lists paydown but `merge-b/FAILED-3166f544dc` npm test failed). No code changes.
+See planning/reports/ARCH-complexity-paydown-rest.md.
