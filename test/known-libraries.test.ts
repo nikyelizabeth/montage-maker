@@ -65,7 +65,7 @@ test('switching a library stops preparation then restarts it (chooseDir and swit
 test('Library page header exposes the library switcher', () => {
   const view = src('src/renderer/src/components/LibraryView.tsx')
   assert.match(view, /function LibrarySwitcher/)
-  assert.match(view, /ariaLabel="Library switcher"/)
+  assert.match(view, /– Library switcher`\}/)
   assert.match(view, /Close library/)
   assert.match(view, /files on disk are not deleted/i)
 })

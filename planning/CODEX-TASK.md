@@ -1,29 +1,30 @@
 ﻿## STATE (updated 2026-11-10 by Claude)
-Last commit: bd4419b4 ARCH-B0b: loadSettings importable under unit runner (Claude)
-Done: checkpoints 1, 2, build; full test 1 failure (stray untracked renderer/src/thumbRefreshBus.ts, manager delete)
-Next action: follow-up 3511zz1b triages the qa:ui pr failures (pre-existing, not from this task)
-Failing: qa:ui pr FAIL 125 (renderer baselines/axe .library-switcher); architectureScaffolding allowlist test (stray file)
+Last commit: (see git log) ARCH-B0c: library switcher accessible name contains visible text
+Done: checkpoint 2 (axe label-content-name-mismatch fix, test/known-libraries.test.ts 7/7, typecheck clean)
+Next action: run `npm run qa:ui` pr matrix (background + wait-qa-ui.mjs), classify the visual/@150 size rows against baselines (checkpoints 1 and 3).
+Failing: none known; pr matrix not re-run after the fix
 Files in progress (uncommitted): none
 
 # Task
 
-Status: done
+Status: ready
 Model: sonnet
-Id: ARCH-B0b-settings-loader-test
+Id: ARCH-B0c-qa-ui-pr-triage
 Release: 1.6.11
 Lane: A
-Size: small
-Depends: ARCH-B0-framework-safety-prereqs
-Owns: test/settingsShapes.test.ts, test/fixtures/settings-shapes/, src/main/limits.ts, src/main/images.ts (and any further main/ file on the settings import chain), only to replace TS parameter properties with explicit fields
-Must-not-touch: behaviour, settings format
+Size: medium
+Depends: ARCH-B0b-settings-loader-test
+Owns: test/ui/baselines/ (only manager-signed rows), src/renderer/src/components/library switcher (aria-label only), planning/reports/
+Must-not-touch: behaviour, settings format, unrelated UI
 
 # Goal
-B0 leftover. Make `loadSettings` importable under the unit-test runner (strip-only TS: no parameter properties) by replacing `constructor(private x)` with explicit fields in the files on the `src/main/settings.ts` import chain (found so far: limits.ts, images.ts). Then add an end-to-end test copying each `settings-1.6.x.json` fixture into a temp userData (`MM_STUB_USERDATA`) and asserting `loadSettings()` keeps the saved values. Then run `npm run qa:ui` pr matrix (0 diffs) per the long-run rule.
+B0b ended with `npm run qa:ui` pr matrix FAIL (125 fail, 94 blocking; planning/reports/qa-ui-1.6.8.md) that this task's changes did not cause. Triage: (1) axe `label-content-name-mismatch` on `.library-switcher` (serious) at every theme; (2) home/library visual diffs (5-10% pixels, limit 2%); (3) "screenshot size differs from baseline" at @150.
 
 # Checkpoints
-1. Chain made importable: `node --import ./test/ts-hooks.mjs --test test/settingsShapes.test.ts` loads `src/main/settings`. Done when typecheck + the test file pass.
-2. End-to-end assertions per fixture. Done when 1.6.6 (group checkbox -> groupBy month, crf-only -> quality level, boolean indexing off), 1.6.7 and 1.6.8 (smart indexing, folders, unknown fields kept) pass.
-3. Full `npm test`, build, `qa:ui` pr 0 diffs.
+1. Classify every blocking row as stale baseline vs real regression (read both images). Done when a table is in the report.
+2. Fix real regressions (the `.library-switcher` accessible name must contain its visible text). Done when axe rows pass.
+3. Refresh only signed, deliberate baselines, then `node planning/app/restore-baselines.mjs`. Done when pr matrix has 0 blocking and `git status test/ui` is clean.
 
 # Manager decisions
-- Parameter-property rewrites are behaviour-neutral and allowed outside the original B0 Owns.
+- Never refresh a baseline for an unexplained diff.
+- Manager deletes stray untracked `src/renderer/src/thumbRefreshBus.ts` (fails architectureScaffolding test).

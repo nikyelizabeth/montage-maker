@@ -1904,7 +1904,7 @@ function LibrarySwitcher({ lib, onNotice }: { lib: LibrarySnapshot; onNotice: (m
     <>
       <Menu
         label={label}
-        ariaLabel="Library switcher"
+        ariaLabel={`${label.replace(/\s*▾$/, '')} – Library switcher`}
         title={active?.path ?? lib.root}
         className="library-switcher"
         items={items}
