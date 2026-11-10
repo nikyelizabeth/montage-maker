@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-10 by claude-opus)
-Last commit: (this commit) UIREVIEW-FIX-UIREVIEW-QA-all-themes-sweep-now report
-Done: 1, 2, 3, 4 (FAIL: 2 medium, 4 low; fix tasks 3462h1c tokens + 3462h1c1 layout queued)
-Next action: none — task done; runner promotes 3462h1c.
+Last commit: efbbdbfe cp1+2 (cp3+4 commit follows)
+Done: cp1, cp2, cp3, cp4
+Next action: none; task done. Follow-up planning/queue/3462h1cb-FIX-hc-label-light.md.
 Failing: none
 Files in progress (uncommitted): none
 
@@ -10,31 +10,36 @@ Files in progress (uncommitted): none
 Status: done
 Model: opus
 Agents: claude-opus
-Id: UIREVIEW-FIX-UIREVIEW-QA-all-themes-sweep-now
+Id: FIX-UIREVIEW-FIX-UIREVIEW-QA-all-themes-sweep-now
 Release: 1.6.9
 Lane: A
 Size: small
-Depends: FIX-UIREVIEW-QA-all-themes-sweep-now
-Owns: planning/reports/UIREVIEW-FIX-UIREVIEW-QA-all-themes-sweep-now.md, planning/reports/fidelity (review images only), planning/queue (one fix task file only)
-Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline
+Depends: UIREVIEW-FIX-UIREVIEW-QA-all-themes-sweep-now
+Owns: src/renderer styles/tokens (src/renderer/src/styles.css, src/renderer/src/ui/tokens.css), src/shared/appearance.ts values, src/shared/designTokens.ts (generated tokens text, if tokens.css is generated from it), test/themeContrast.test.ts, test/ui/baselines rows touched, planning/reports/FIX-UIREVIEW-FIX-UIREVIEW-QA-all-themes-sweep-now.md, planning/queue (review file only)
+Must-not-touch: media-tile layout (.panel-chips / .dur-badge positions: task 3462h1c1), native/, src/main/, export code, planning/reports/fidelity/SIGNOFF.md
 
 # Goal
-UI reviewer (owner 2026-11-08 17:30 PT). You did NOT build this change; review it strictly and independently. Change: theme/token fix for the Video media-tile badges on the picture scrim (index number, length, "shared" chip, hover buttons; preview panel numbers) and the Light idle meter segments (FIX-UIREVIEW-QA-all-themes-sweep-now, report planning/reports/FIX-UIREVIEW-QA-all-themes-sweep-now.md).
-Targets: planning/designs/concept/MainV3.png (Video/Music studio boards) and the all-themes rule (CURRENT-RULES, owner 2026-11-09 15:03: every theme readable).
-Evidence: `test/ui/baselines/video-<theme>-1366x768@100.png` and `music-<theme>-1366x768@100.png` for mirage, studio, hardware, light, gray, pink, hc, hc-light, plus the before/after table in the builder's report. If a needed shot is missing, take it with `npm run qa:ui -- --matrix=nightly --only=1366x768@100` (do not pass --update-baselines; shots land in planning/app/shots/qa-ui/).
+Fix the token-level findings of planning/reports/UIREVIEW-FIX-UIREVIEW-QA-all-themes-sweep-now.md (all-themes rule, owner 2026-11-09 15:03).
 
-UX check (planning/roadmap/ADDENDUM-UX-DESIGN-PHILOSOPHY-2026-11-08.md): also judge in a second table: badge legibility over light and dark pictures, overlap of tile badges (the builder deferred the "shared" chip / length badge overlap as layout work, see the report's "Not done"), idle vs lit meter segments distinguishable, focus/keyboard unaffected.
+## Platform fit
+Reuses: the shared design tokens (ui/tokens.css, HIGH_CONTRAST_SURFACES in src/shared/appearance.ts). Registers: nothing new. Specialised: none. Tests: themeContrast.test.ts. New shared pattern: no (a light variant of the existing high-contrast token block).
+
+## Differences to fix
+1. **MEDIUM: High contrast does nothing on the Light skin.** video-hc-light / music-hc-light baselines look identical to video-light / music-light. ui/tokens.css overrides only `:root[data-contrast='high'][data-theme='dark']` (l.109). Add `:root[data-contrast='high'][data-theme='light']` with high-contrast light surfaces: white bg/panels, near-black text, dark muted text (â‰¥7:1 on bg), strong dark borders (â‰¥3:1 non-text), counter glow none. Mirror it as a `HIGH_CONTRAST_LIGHT_SURFACES` value set in appearance.ts (same pattern as HIGH_CONTRAST_SURFACES), and in designTokens.ts if tokens.css is generated from it.
+2. **LOW: Light meter, lit vs idle.** Idle segments at `--meter-off: 0.5` are visible but strong. Show lit vs idle on Light (unit test: lit segment colour vs idle colour on the transport surface differ by â‰¥1.5:1, or a harness shot with signal). Keep 0.5 unless the evidence shows idle and lit cannot be told apart.
 
 ## Checkpoints
-1. Read EVERY board PNG named above and EVERY app shot yourself (8 video + 8 music shots). Check the standing owner rules in planning/CURRENT-RULES.md that apply (menu row, "Music Video" naming, AI button + estimate chip, tokens/typography, all themes).
-2. Write planning/reports/UIREVIEW-FIX-UIREVIEW-QA-all-themes-sweep-now.md: verdict PASS or FAIL, then a table: element | board/rule | app | difference | severity (high = clearly visible / wrong layout or missing element; medium = noticeable styling; low = pixel-level). List deferred items with their stated reason separately.
-   Done when: the report exists with both tables and a verdict.
-3. If any high or medium difference: write ONE fix task `planning/queue/3462h1c-FIX-UIREVIEW-FIX-UIREVIEW-QA-all-themes-sweep-now.md` (Status: queued, Model: opus, Agents: claude-opus, Lane: A, Owns copied from FIX-UIREVIEW-QA-all-themes-sweep-now, Depends: UIREVIEW-FIX-UIREVIEW-QA-all-themes-sweep-now) listing every difference, the done-when (re-shoot + Read both images + compare), and a line that a new review `3462h1d-UIREVIEW-...` must follow it. The tile badge overlap (bottom-right "shared"/P-chips over the length badge) is layout work: if you rate it medium or higher, give it its own fix task with a layout Owns line.
-   Done when: fix file exists (or verdict PASS). Then set Status: done.
-4. Commit the report (git add -f), subject ends with `(claude-opus)`.
-Never change product code in this task.
+1. Add the light high-contrast tokens and the appearance.ts value set; add themeContrast tests: hc-light text â‰¥7:1, muted â‰¥4.5:1, border â‰¥3:1 against bg/panel/panel-2.
+   Done when: `npm run typecheck` is clean and `node --import ./test/ts-hooks.mjs --test test/themeContrast.test.ts test/appearance.test.ts` passes (quote the counts).
+2. Add the lit vs idle meter evidence (item 2).
+   Done when: the test passes, or a shot is Read and named in the report.
+3. Re-shoot `npm run qa:ui -- --matrix=nightly --only=1366x768@100`. Read video-hc-light, music-hc-light, home-hc-light, settings-hc-light and the matching light shots; they must now differ visibly (stronger borders and text). Update only the hc-light rows (`--update-baselines`, commit only the rows this change touched, then `node planning/app/restore-baselines.mjs`).
+   Done when: the report has a before/after table (element | before | after | fixed) and the shots were Read.
+4. Report, STATE, CODEX-LOG line, commit (`(claude-opus)`).
+
+A new review `3462h1d-UIREVIEW-FIX-UIREVIEW-FIX-UIREVIEW-QA-all-themes-sweep-now` must follow this task and 3462h1c1 (3462h1c1 queues it).
 
 ## Manager decisions
-- Badges on picture scrims use a fixed light ink (`--on-scrim`) in every theme on the shared design-system `--scrim` (ui/tokens.css); no per-theme ink.
-- Light idle meter segments use `--meter-off: 0.5` (dark themes keep 0.22); threshold 1.5:1 against the transport surfaces (decorative idle state).
-- Layout issues (tile badge overlap, Settings search placeholder clipping) are separate layout tasks, not token fixes.
+- (reviewer decision) High contrast on Light = a light variant of the existing dark high-contrast block. Same token names, no new tokens or skins.
+- `--on-scrim` / `--scrim` stay as decided (fixed light ink on the shared scrim).
+- Light `--meter-off` stays 0.5 unless the evidence shows it fails.
