@@ -1,46 +1,39 @@
-﻿## STATE (updated 2026-11-10T15:48:00Z by Cursor)
-Last commit: 4306234f 1.6.10 FC3: time-anchoring contracts for Music Video sync (Cursor)
-Done: cp1 matrix+TIME-ANCHORING; cp2 property+guard; cp3 beat video anchors; cp4 cross-studio undo; cp5 waiting 3500c
-Next action: none — task complete
+﻿## STATE (updated 2026-11-10T00:00 by claude-opus)
+Last commit: e7f2a0fa FC3-sync-time-music-video: record Output sha 4306234f in STATE/log (Cursor)
+Done: none (Depends not met)
+Next action: Re-run this review once lane B 3490a (59edb826 UX-combined-bar-fit-one-export), 3490e (2dca772f UX-music-commands-studio-scope) and 3490f (e3426f50 b2e1858d UX-undo-in-studio-bars) are merged into develop (`git merge-base --is-ancestor <sha> develop` currently exit 1 for all three).
 Failing: none
-Files in progress (uncommitted): none (entry dirty tree left untouched)
-Output: 4306234f
+Files in progress (uncommitted): none
 
-# Task (PROPOSED — not queued; PLAN-foundations-core-pre-1.0 / manager promote)
+# Task
 
-Status: done
+Status: ready
 Model: opus
-Agents: claude-opus, cursor
-Id: FC3-sync-time-music-video
-Release: 1.6.10 (Foundations Stage 1)
+Agents: claude-opus
+Id: UIREVIEW-ux-audit-fix-batch (3490a-3490g)
+Release: 1.6.9
 Lane: A
-Size: medium
-Depends: FOUNDATIONS-PLAN.md; music/timebase SyncModel seed; Combined/3462i evidence known
-Owns: src/shared (timebase, sync model), src/renderer (beat anchors), test
-Must-not-touch: CIR production cutover; new transaction engine; Tracktion; RT callback body
-Tests: property tests for conversions; Music Video export A/V ≤ 1 frame; typecheck; targeted tests only
+Size: small
+Depends: ux-audit-fix-batch (3490a-3490g)
+Owns: planning/reports/UIREVIEW-ux-audit-fix-batch (3490a-3490g).md, planning/reports/fidelity (review images only), planning/queue (one fix task file only)
+Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline
 
 # Goal
-Essential synchronization contracts for Music Video: one time-conversion contract with anchoring (musical vs absolute), property tests on existing seeds, beat-anchored video behaviour, and coordination so the song mixes into Music Video export. **Contract tests yes; big refactor no.** Complements `M1-music-video-gaps-from-3462i.md` (does not replace mix-engine work).
+UI reviewer (owner 2026-11-08 17:30 PT). You did NOT build this screen; review it strictly and independently. Screen: every screen touched by the UX-audit fix batch 3490aâ€“3490g (Music Video bar at 1366, one transport and one edit toolbar per studio, Music add-audio + menus, command scoping, Undo/Redo placement, Library first run). Check each fix against its audit finding (planning/reports/ux/UX-AUDIT-2026-11.md) AND that nothing else regressed.
+Targets: the audit findings F2â€“F9, F13 and their evidence shots; boards VideoEditorV3.png, MainV3.png, LibraryV*.png for intent.
+Evidence: planning/reports/fidelity/music-arrange.png, music-mix.png and the shots listed in planning/reports/ux-audit-fix-batch (3490a-3490g).md. If a needed shot is missing, take it with the existing check script via `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check <script>` (mirage/light/hc; 1440x900 and 1366x768).
 
-## 3514q evidence
-Time #2 PARTIAL (seed PASS); Combined axis UI-not-persisted; R2 cross-studio undo PARTIAL.
-
+UX check (owner philosophy 2026-11-08, planning/roadmap/ADDENDUM-UX-DESIGN-PHILOSOPHY-2026-11-08.md): beyond matching the board, also judge and report in a second table: duplicate controls on the same screen; look-alike buttons with different behaviour; control in the wrong priority tier (primary action buried, rare action prominent); unclear labels/icons/tooltips; actions not in the command registry or missing shortcut/menu/Ctrl K access; next step not obvious; clutter vs wasted space; small-window (1366x768) usability; keyboard/focus. Builder deviations from the board are OK only if Flexible-tier and recorded with a reason; a deviation touching the Protected tier is high severity. High/medium usability findings go in the fix task like visual ones.
 ## Checkpoints
-1. Document authoritative conversion matrix (samples, ticks/beats, frames, absolute) citing `timebase.ts` / montage / combinedAxis. Done when matrix in report.
-2. Property tests: round-trip within documented ε; refuse new conversion helpers outside the contract module (lint or test). Done when PASS quoted.
-3. AnchorMode persisted for video items that need beat anchoring; tempo change moves beat-anchored only. Done when unit tests PASS.
-4. Cross-studio edit undo as one immer atomic group (not a new TX DB). Done when test PASS.
-5. Export coordination: Music Video includes music mix; A/V offset ≤ 1 frame on fixture (or blocked with explicit Depends on M1 mix task). Done when evidence quoted or waiting named.
+1. Read EVERY target board PNG and EVERY app shot yourself (Read the images; do not rely on the builder's report). Also check the standing owner rules in planning/CURRENT-RULES.md that apply (menu row File Edit View Media AI Tools Window Help; "Music Video" naming; AI button + estimate chip; honest UI: no control that does nothing; tokens/typography).
+2. Write planning/reports/UIREVIEW-ux-audit-fix-batch (3490a-3490g).md: verdict PASS or FAIL, then a table: element | board | app | difference | severity (high = clearly visible / wrong layout or missing element; medium = noticeable styling; low = pixel-level). List MISSING items with their stated reason separately (they are not failures if the builder's reason is a real missing backing feature).
+3. If any high or medium difference: write ONE fix task `planning/queue/3490z1-FIX-ux-audit-fix-batch (3490a-3490g)-review.md` (Status: ready, Model: opus, Agents: claude-opus, Lane: A, Owns copied from the parent task, Depends: UIREVIEW-ux-audit-fix-batch (3490a-3490g)) listing every difference with the board region to match, the done-when (re-shoot + Read both images + compare), and a line that a new review `3490z2-UIREVIEW-...` must follow it (copy this file's structure). Then set Status: done.
+4. If PASS: set Status: done. The manager writes the SIGNOFF line.
+Never change product code in this task. Commit the report (git add -f).
 
-## Manager decisions already made (plan)
-- No CIR in Stage 1.
-- Use existing immer stack with atomic groups (10-foundational-priorities).
-- Default anchor absolute for legacy projects; beat anchors opt-in.
-- Critical-path: slight expansion (tests + anchors) to unlock Music Video claims — cheaper than platform rewrite.
+All-themes gate (owner 2026-11-09 15:03 "make sure all themes work"): every theme â€” Mirage, Studio, Hardware, Light, Gray, Pink, High contrast (and System following the OS) â€” must render correctly: readable text/contrast, no invisible or clipped controls, meters/waveforms/selection visible, focus rings visible. UI tasks: screenshot review in EVERY theme (not only Mirage/Light) before SIGNOFF. Release QA: run `npm run qa:ui -- --matrix=nightly` (all themes x 3 sizes x 2 scales) serially; any theme failure is HIGH.
 
-## Manager 2026-11-09 23:35
-Promoted from proposed-tasks (FOUNDATIONS-PLAN.md approved as Stage 1). Release: 1.6.10 (lane A, after the 1.6.9 cut and after 3500a). Coordinate with 3500c (Music Video gaps).
+Depends (manager 2026-11-09 22:55): 3490aâ€“h now run in lane B (Cursor); wait until all are merged into develop before reviewing.
 
-## Owner requirement 2026-11-09 23:37
-Write explicit anchoring rules (docs/spec/TIME-ANCHORING.md) for the four kinds of anchors — beat (bar/beat/tick, follows tempo changes), frame (video frame index at project fps), sample (audio sample index at project rate), absolute (seconds, ignores tempo) — covering: which item types default to which anchor; conversion + rounding rules (round-trip error bounds); what happens on tempo change, fps change, sample-rate change, and when items are moved between studios; how anchors are saved/undone/exported. Property tests enforce every rule. No rewrite of the time system: wire the rules onto the existing timebase.
+## Manager 2026-11-10 01:42
+Moved out of 1.6.9 (owner SPEED: versions are checkpoints): runs after lane B 3490a-h merge, without holding the 1.6.9 private release.
