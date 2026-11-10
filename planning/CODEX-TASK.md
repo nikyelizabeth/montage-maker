@@ -1,7 +1,7 @@
-﻿## STATE (updated 2026-11-10 (re-check 2) by claude-opus)
-Last commit: 59154e36 UIREVIEW-ux-audit-fix-batch (3490a-3490g): waiting, 3490a/e/f not yet on develop; STATE, report, log (claude-opus)
+﻿## STATE (updated 2026-11-10 (re-check 3) by claude-opus)
+Last commit: 844cb3ba UIREVIEW-ux-audit-fix-batch (3490a-3490g): still waiting, 3490a/e/f not on develop; STATE, log (claude-opus)
 Done: none (Depends not met)
-Next action: Re-run this review once lane B 3490a (59edb826 UX-combined-bar-fit-one-export), 3490e (2dca772f UX-music-commands-studio-scope) and 3490f (e3426f50 b2e1858d UX-undo-in-studio-bars) are merged into develop (`git merge-base --is-ancestor <sha> develop` currently exit 1 for all three).
+Next action: Re-run this review once 3490a, 3490e (2dca772f, on lane-b) and 3490f (e3426f50, on lane-b) are on develop. 3490a 59edb826 is orphaned (not on lane-b nor develop): manager must re-queue/re-apply it in lane B.
 Failing: none
 Files in progress (uncommitted): none
 
