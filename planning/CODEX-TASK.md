@@ -1,5 +1,6 @@
 ﻿## STATE (updated 2026-11-10 by claude-opus)
-Last commit: (this commit) FIX-UX-player-real-page-review
+Last commit: f62d25bf FIX-UX-player-real-page-review
+Output: f62d25bf
 Done: 1, 2, 3, 4, 5, 6 (Subtitles shown when tracks exist), 7, 8
 Next action: none; final review 3511a2-UIREVIEW-FIX-UX-player-real-page-review queued
 Failing: test/studioNav.test.ts:125 "no DAW command is registered before it works" (pre-existing, queued 3511b-FIX-studioNav-music-command-allowlist)
