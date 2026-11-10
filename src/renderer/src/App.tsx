@@ -361,11 +361,13 @@ export default function App(): React.JSX.Element {
   const saveTimer = useRef<number | undefined>(undefined)
   const sessionSave = useRef<DebouncedSave | null>(null)
   if (!sessionSave.current) {
+    const interval = (): number => autosaveDelayMs(settingsRef.current?.autosaveSeconds)
+    // maxWait: continuous editing is still written once per interval (a crash loses at most that much), never starved.
     sessionSave.current = createDebouncedSave(() => {
       // While locked the workspace holds an empty stand-in; the sealed autosave must stay as it is.
       if (projectLockRef.current) return
       window.api.setSession(sessionOf(store.getState())).catch(() => {})
-    }, () => autosaveDelayMs(settingsRef.current?.autosaveSeconds))
+    }, interval, { maxWait: interval })
   }
   const projectLoaded = useRef(false)
   /** The project in the workspace is locked: none of it is loaded and nothing is autosaved. */
@@ -614,10 +616,15 @@ export default function App(): React.JSX.Element {
     }
   }, [unlocked])
 
+  // Dropped only when the workspace stops being ready/unlocked; a new revision must not cancel the pending write
+  // (that restarted the maxWait window on every edit, so continuous editing was never written).
+  useEffect(() => {
+    if (!doc.ready || !unlocked) return
+    return () => sessionSave.current!.cancel()
+  }, [doc.ready, unlocked])
   useEffect(() => {
     if (!doc.ready || !unlocked) return
     sessionSave.current!.schedule()
-    return () => sessionSave.current!.cancel()
   }, [doc.revision, doc.ready, unlocked])
 
   // Before a project key is dropped (Lock project, the app's lock), main asks for the latest autosave.

@@ -1,0 +1,303 @@
+{
+  "measuredAt": "2026-11-10T18:57:29.577Z",
+  "checks": [
+    {
+      "name": "new music project created (BPM 137) and Music studio shown",
+      "ok": true,
+      "info": {
+        "ok": true
+      }
+    },
+    {
+      "name": "recovery session holds the new music project within the 60 s autosave interval",
+      "ok": true,
+      "info": {
+        "firstAt": 55
+      }
+    },
+    {
+      "name": "after a hard kill and restart the song (BPM 137) is restored",
+      "ok": true,
+      "info": {
+        "back": {
+          "filePath": null,
+          "hasMusic": true,
+          "bpm137": true,
+          "musicBytes": 594
+        },
+        "pill": "● Music studio ▾",
+        "bpmShown": false
+      }
+    },
+    {
+      "name": "continuous editing: 13 mute toggles, 7 s apart, ran",
+      "ok": true,
+      "info": {
+        "toggles": 13
+      }
+    },
+    {
+      "name": "continuous editing: the recovery session was written during the 91 s edit burst (not starved)",
+      "ok": true,
+      "info": {
+        "changes": 1,
+        "burst": [
+          {
+            "at": 7,
+            "toggles": 1,
+            "session": false
+          },
+          {
+            "at": 14,
+            "toggles": 2,
+            "session": false
+          },
+          {
+            "at": 21,
+            "toggles": 3,
+            "session": false
+          },
+          {
+            "at": 28,
+            "toggles": 4,
+            "session": false
+          },
+          {
+            "at": 35,
+            "toggles": 5,
+            "session": false
+          },
+          {
+            "at": 42,
+            "toggles": 6,
+            "session": false
+          },
+          {
+            "at": 49,
+            "toggles": 7,
+            "session": false
+          },
+          {
+            "at": 56,
+            "toggles": 8,
+            "session": false
+          },
+          {
+            "at": 63,
+            "toggles": 9,
+            "session": true
+          },
+          {
+            "at": 70,
+            "toggles": 10,
+            "session": true
+          },
+          {
+            "at": 77,
+            "toggles": 11,
+            "session": true
+          },
+          {
+            "at": 84,
+            "toggles": 12,
+            "session": true
+          },
+          {
+            "at": 91,
+            "toggles": 13,
+            "session": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "continuous editing: after a hard kill the restored song is the last session write (BPM 137 kept)",
+      "ok": true,
+      "info": {
+        "after": true,
+        "last": {
+          "at": 91,
+          "toggles": 13,
+          "session": true
+        },
+        "sess": {
+          "filePath": null,
+          "hasMusic": true,
+          "bpm137": true,
+          "musicBytes": 593
+        }
+      }
+    }
+  ],
+  "samples": [
+    {
+      "at": 0,
+      "s": null
+    },
+    {
+      "at": 5,
+      "s": null
+    },
+    {
+      "at": 10,
+      "s": null
+    },
+    {
+      "at": 15,
+      "s": null
+    },
+    {
+      "at": 20,
+      "s": null
+    },
+    {
+      "at": 25,
+      "s": null
+    },
+    {
+      "at": 30,
+      "s": null
+    },
+    {
+      "at": 35,
+      "s": null
+    },
+    {
+      "at": 40,
+      "s": null
+    },
+    {
+      "at": 45,
+      "s": null
+    },
+    {
+      "at": 50,
+      "s": null
+    },
+    {
+      "at": 55,
+      "s": {
+        "filePath": null,
+        "hasMusic": true,
+        "bpm137": true,
+        "musicBytes": 594
+      }
+    },
+    {
+      "at": 60,
+      "s": {
+        "filePath": null,
+        "hasMusic": true,
+        "bpm137": true,
+        "musicBytes": 594
+      }
+    },
+    {
+      "at": 65,
+      "s": {
+        "filePath": null,
+        "hasMusic": true,
+        "bpm137": true,
+        "musicBytes": 594
+      }
+    },
+    {
+      "at": 70,
+      "s": {
+        "filePath": null,
+        "hasMusic": true,
+        "bpm137": true,
+        "musicBytes": 594
+      }
+    },
+    {
+      "at": 75,
+      "s": {
+        "filePath": null,
+        "hasMusic": true,
+        "bpm137": true,
+        "musicBytes": 594
+      }
+    }
+  ],
+  "continuous": {
+    "toggles": 13,
+    "burst": [
+      {
+        "at": 7,
+        "toggles": 1,
+        "session": false
+      },
+      {
+        "at": 14,
+        "toggles": 2,
+        "session": false
+      },
+      {
+        "at": 21,
+        "toggles": 3,
+        "session": false
+      },
+      {
+        "at": 28,
+        "toggles": 4,
+        "session": false
+      },
+      {
+        "at": 35,
+        "toggles": 5,
+        "session": false
+      },
+      {
+        "at": 42,
+        "toggles": 6,
+        "session": false
+      },
+      {
+        "at": 49,
+        "toggles": 7,
+        "session": false
+      },
+      {
+        "at": 56,
+        "toggles": 8,
+        "session": false
+      },
+      {
+        "at": 63,
+        "toggles": 9,
+        "session": true
+      },
+      {
+        "at": 70,
+        "toggles": 10,
+        "session": true
+      },
+      {
+        "at": 77,
+        "toggles": 11,
+        "session": true
+      },
+      {
+        "at": 84,
+        "toggles": 12,
+        "session": true
+      },
+      {
+        "at": 91,
+        "toggles": 13,
+        "session": true
+      }
+    ],
+    "sessionChanges": 1,
+    "afterRestart": {
+      "mute": true,
+      "sess": {
+        "filePath": null,
+        "hasMusic": true,
+        "bpm137": true,
+        "musicBytes": 593
+      }
+    }
+  }
+}
