@@ -1,0 +1,35 @@
+// DAW-E3: real plugin-host child process (native/audio-service/test/plugin_host_test.cpp): the test-only Mirage Stub Gain
+// VST3 (gain 0.5) hosted by mm-plugin-host.exe through the RH-2 launcher, trusted containment and sandboxed (LPAC, staged
+// copy); real-time output = 0.5 x previous block; host killed mid-run -> callback keeps running on the dry line, crash
+// detected, host restarted with a new region, blamed plugin stays bypassed until re-enabled; offline lockstep bit-exact and
+// failing on a dead host; 5.1 refused by a stereo plugin; missing plugin; restart guard. Sandboxed (LPAC): KNOWN LIMIT, the
+// plugin module does not load inside the container yet (Win32 error 5); the test requires a clean reported refusal.
+// Skipped (with the reason) off Windows or when `npm run build:native` has not built the programs.
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import fs from 'node:fs'
+import path from 'node:path'
+import test from 'node:test'
+
+const build = path.join(process.cwd(), 'native', 'audio-service', 'build')
+const exe = path.join(build, 'Release', 'mm-plugin-host-test.exe')
+const host = path.join(build, 'Release', 'mm-plugin-host.exe')
+const stub = [
+  path.join(build, 'mm_host_stub_gain_artefacts', 'Release', 'VST3', 'MirageStubGain.vst3'),
+  path.join(process.cwd(), 'native', 'audio-service', 'build-ninja', 'mm_host_stub_gain_artefacts', 'VST3', 'MirageStubGain.vst3'),
+].find((p) => fs.existsSync(p))
+const skip = process.platform !== 'win32' ? 'Windows only'
+  : !fs.existsSync(exe) || !fs.existsSync(host) ? 'plugin host programs not built (npm run build:native)'
+  : !stub ? 'test stub VST3 not built (npm run build:native)' : false
+
+test('native plugin host: real child process hosts the stub VST3, crash -> bypass -> restart', { skip, timeout: 120000 }, () => {
+  const r = spawnSync(exe, [stub!], { encoding: 'utf8', timeout: 115000, windowsHide: true })
+  const out = `${r.stdout ?? ''}${r.stderr ?? ''}`
+  console.log(out)
+  assert.equal(r.status, 0, out)
+  assert.match(out, /ALL PASSED/)
+  for (const part of ['restart guard', 'refusals', 'offline lockstep', 'real host, trusted containment', 'sandboxed (LPAC) launch'])
+    assert.ok(out.includes(part), `ran: ${part}`)
+  // Known limit until the LPAC follow-up lands: reported, never silently passed.
+  if (out.includes('KNOWN-LIMIT')) console.log('NOTE: sandboxed (LPAC) plugin load is refused cleanly; see the DAW-E3 report (follow-up task).')
+})

@@ -1,8 +1,9 @@
-﻿## STATE (updated 2026-11-10T15:00 by claude-opus)
-Last commit: (this commit) 1.6.10 plugins: DAW-E3a cp2 PluginHandoff.h (8d09b349 = cp1)
-Done: E3a-cp1 (src/shared/plugins/busNegotiation.ts + test/pluginBusNegotiation.test.ts 10/10); E3a-cp2 (native/audio-service/src/PluginHandoff.h + test/plugin_handoff_test.cpp, run by test/pluginHandoffNative.test.ts: ALL PASSED)
+﻿## STATE (updated 2026-11-10T16:10 by claude-opus)
+Last commit: (this commit) 1.6.10 plugins: DAW-E3a cp3 mm-plugin-host.exe + supervisor (cp1 8d09b349, cp2 56582b15)
+Done: E3a-cp1 busNegotiation.ts (10/10); E3a-cp2 PluginHandoff.h (ALL PASSED); E3a-cp3 src/PluginHost.cpp (mm-plugin-host.exe, packaged), src/PluginHostSupervisor.h (HostedSlot, RestartGuard), test-only MirageStubGain VST3, test/native/pluginHostNative.test.ts ALL PASSED (trusted containment: real-time exact, kill -> dry, restart, stays bypassed until re-enabled; lockstep bit-exact; 5.1 refused; missing plugin).
+KNOWN LIMIT: under LPAC (sandboxed) the plugin module does not load (Win32 error 5, UI limits on/off, static/dynamic CRT); test requires a clean reported refusal. Needs a follow-up (pair with 3520b).
 Split (recorded at execution, per Sizing): E3a = effects, bus negotiation, host process, shared-memory handoff, crash bypass; E3b = instruments + MIDI (handoff already carries MIDI + instrument dry=silence).
-Next action: E3a-cp3 mm-plugin-host.exe (JUCE VST3 host: maps region from handle on command line, loads one validated plugin path, setBusesLayout, HandoffServer pump on event) + a stub gain VST3 (test-only) + Win32 region/event helpers.
+Next action: E3a-cp4 service integration (Main.cpp protocol: plugin insert slot on a track chain -> HostedSlot, poll on control thread, notices/counters), then main/renderer wiring behind musicStudio.
 Failing: none
 Files in progress (uncommitted): none
 

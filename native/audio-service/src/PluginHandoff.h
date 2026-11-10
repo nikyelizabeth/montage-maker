@@ -42,6 +42,7 @@ struct Header
     std::atomic<uint64_t> heartbeat;    // host increments it once per processed block and while idle
     std::atomic<uint32_t> hostReady;    // host sets 1 after it attached and prepared its plugins
     std::atomic<int32_t> latency;       // host-reported plugin latency in samples (untrusted, clamped by the reader)
+    std::atomic<uint32_t> detail;       // host-reported failure detail (untrusted; logs/diagnostics only)
 };
 
 struct SlotStamp { std::atomic<uint64_t> stamp; uint32_t frames; uint32_t midiCount; };
@@ -95,7 +96,7 @@ struct RegionView
         auto* h = header();
         h->magic = kMagic; h->version = kVersion; h->generation = lay.generation;
         h->channels = lay.channels; h->blockFrames = lay.blockFrames; h->slots = lay.slots; h->maxMidi = lay.maxMidi;
-        h->heartbeat.store (0); h->hostReady.store (0); h->latency.store (0);
+        h->heartbeat.store (0); h->hostReady.store (0); h->latency.store (0); h->detail.store (0);
     }
 
     // Host side: the mapped header must match the values the host was started with (its command line).

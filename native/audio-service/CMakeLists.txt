@@ -144,6 +144,57 @@ if(WIN32)
         RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
         OUTPUT_NAME "mm-plugin-scanner")
 
+    # DAW-E3 plugin host: child of the audio service (src/PluginHostSupervisor.h), one plugin per process, launched through
+    # the RH-2 launcher (src/Sandbox.h). Shipped beside mm-audio-service.exe.
+    juce_add_console_app(mm_plugin_host PRODUCT_NAME "mm-plugin-host")
+    target_sources(mm_plugin_host PRIVATE src/PluginHost.cpp)
+    target_compile_definitions(mm_plugin_host PRIVATE
+        UNICODE _UNICODE
+        JUCE_WEB_BROWSER=0
+        JUCE_USE_CURL=0
+        JUCE_PLUGINHOST_VST3=1
+        JUCE_PLUGINHOST_VST=0
+        JUCE_PLUGINHOST_LADSPA=0
+        JUCE_PLUGINHOST_LV2=0
+        JUCE_PLUGINHOST_AU=0)
+    target_link_libraries(mm_plugin_host PRIVATE
+        juce::juce_core
+        juce::juce_events
+        juce::juce_audio_basics
+        juce::juce_audio_processors_headless
+        juce::juce_recommended_config_flags
+        shell32)
+    set_target_properties(mm_plugin_host PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release"
+        RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
+        OUTPUT_NAME "mm-plugin-host")
+
+    # Host integration test (Win32, no JUCE): real mm-plugin-host.exe + the test-only stub gain VST3 below.
+    add_executable(mm_plugin_host_test test/plugin_host_test.cpp)
+    target_compile_definitions(mm_plugin_host_test PRIVATE UNICODE _UNICODE)
+    target_include_directories(mm_plugin_host_test PRIVATE src)
+    target_link_libraries(mm_plugin_host_test PRIVATE userenv advapi32 ws2_32 ole32 oleaut32 winmm)
+    add_dependencies(mm_plugin_host_test mm_plugin_host)
+    set_target_properties(mm_plugin_host_test PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release"
+        RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
+        OUTPUT_NAME "mm-plugin-host-test")
+
+    # Test-only VST3 effect (never shipped): gain 0.5, mono/stereo. Bundle under build/mm_host_stub_gain_artefacts/.
+    juce_add_plugin(mm_host_stub_gain
+        PRODUCT_NAME "MirageStubGain"
+        COMPANY_NAME "Montage Mirage Test"
+        BUNDLE_ID "com.montagemirage.test.stubgain"
+        PLUGIN_MANUFACTURER_CODE Mmts
+        PLUGIN_CODE Mgsg
+        FORMATS VST3
+        IS_SYNTH FALSE
+        NEEDS_MIDI_INPUT FALSE
+        VST3_AUTO_MANIFEST FALSE
+        COPY_PLUGIN_AFTER_BUILD FALSE)
+    target_sources(mm_host_stub_gain PRIVATE test/host_stub_gain.cpp)
+    target_compile_definitions(mm_host_stub_gain PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
+    target_link_libraries(mm_host_stub_gain PRIVATE juce::juce_audio_processors juce::juce_recommended_config_flags)
     # Test-only stub "plugins" (never shipped): GetPluginFactory crashes / hangs. Output: build/Release/scan-stubs/*.vst3
     foreach(mode CRASH HANG)
         string(TOLOWER ${mode} lower)
