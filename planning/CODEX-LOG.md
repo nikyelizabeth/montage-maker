@@ -239,3 +239,4 @@
 2026-11-10 | UX-never-lose-work-b | Agent: Claude | 8914fae1 | partial | snapshots wired + dialog + recovery bar + autosave setting + FC2 kill-during-save/export tests; qaUi allowlist failure fixed; typecheck/build OK; not done: Compare view, HANDOFF/CHECKLIST line
 2026-11-10 | FIX-app-raw-control-count | Agent: Claude | f2ce91a9 | done | App.tsx recovery bar Discard/Keep now shared UiButton (raw controls 10 -> 8, allowlist untouched); qaUi 10 pass, npm test 3125 pass 0 fail
 2026-11-10 | UX-cross-app-handoff | Agent: Claude | 6694db99 | partial | audio hand-off cp1/3/4 + help page done, full npm test 3131 pass 0 fail; cp2 deferred (no Image Studio); screenshot queued as 3600a1
+2026-11-10 | PROC-ci-first-green-runs | Agent: Claude | 29a77a38 | blocked | ci.yml not on origin/develop (agents cannot push; gh denied in session); no CI run URLs; follow-up queue-b/3484b already exists
