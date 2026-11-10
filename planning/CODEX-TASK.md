@@ -1,7 +1,9 @@
 ﻿## STATE (updated 2026-11-10 by Claude)
 Last commit: see git log (UX-cross-app-handoff cp1 UI wiring)
 Done: pure hand-off logic src/shared/handoff.ts + AudioLink + test/handoff.test.ts (6 pass); renderer service src/renderer/src/store/handoff.ts (send/bounceBack via audio:derive:clips 'bounce'/revert/unlink, one undo step each); soundtrack-piece context menu entries in TimelineView (Edit audio in Music Studio / Use edited audio / Back to original / Unlink); typecheck OK
-Next action: open Music Studio automatically after send (App nav openStudio), badge on linked pieces + "Open source", problemLinks check on project open, register the menu entries in shared/commands.ts + commandOrganisation (use window.alert replaced by a notice), harness check; then cp2 (image studio), help page, docs:map, report
+Also done: send opens Music Studio (mm:open-studio event handled in App.tsx -> switchStudio).
+Also done (cp1 UI): 🔗 badge on linked pieces in the timeline + "Open source in Music Studio" menu entry; typecheck OK.
+Next action: stale/missing-link check on project open (problemLinks), register the menu entries in shared/commands.ts + commandOrganisation, replace window.alert (no toast infra exists yet), harness check; then cp2 (image studio), help page, docs:map, report
 Failing: none
 Files in progress (uncommitted): none of mine
 

@@ -1421,7 +1421,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
         c.rect(x + 2, my, w - 4, MUSIC_H)
         c.clip()
         c.fillStyle = col.text
-        c.fillText(`${muted ? '🔇 ' : ''}${track ? displayTitle(track, m.clip) : 'Missing track'}`, x + 4, my + 9)
+        c.fillText(`${muted ? '🔇 ' : ''}${m.clip.link ? '🔗 ' : ''}${track ? displayTitle(track, m.clip) : 'Missing track'}`, x + 4, my + 9)
         c.restore()
       }
     })
@@ -3338,6 +3338,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
           const note = linked === 'missing' ? ' (linked track missing)' : linked === 'stale' ? ' (changed since last bounce)' : ''
           items.push({ label: `Use edited audio from Music Studio${note}`, disabled: linked === 'missing', onSelect: () => void bounceBack(piece.id).then(report) })
           if (piece.link?.bouncedSourceId) items.push({ label: 'Back to the original audio', onSelect: () => report(revertToOriginal(piece.id)) })
+          items.push({ label: 'Open source in Music Studio', disabled: linked === 'missing', onSelect: () => window.dispatchEvent(new CustomEvent('mm:open-studio', { detail: 'music' })) })
           items.push({ label: 'Unlink from Music Studio', onSelect: () => unlinkPiece(piece.id) })
         }
       }
