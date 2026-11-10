@@ -1256,9 +1256,8 @@ h3:first-child {
   background: var(--video);
 }
 .index {
-  position: absolute;
-  bottom: 6px;
-  left: 6px;
+  margin-right: auto; /* leftmost item of the .tile-br row (row-reverse) */
+  white-space: nowrap;
   font-size: 10px; /* design-check-allow: intentional non-token size (icon/badge/hero text) */
   background: var(--scrim); /* design-check-allow: legacy literal with no token yet */
   padding: 0 5px;
@@ -1308,10 +1307,21 @@ h3:first-child {
   background: var(--accent);
   border-color: transparent;
 }
-.dur-badge {
+/* Bottom row on the picture: clip number left, length badge rightmost, panel chips to its left. On narrow tiles items that
+   do not fit wrap onto a line above (row-reverse + wrap-reverse), so no badge is ever drawn over another. */
+.tile-br {
   position: absolute;
   bottom: 6px;
+  left: 6px;
   right: 6px;
+  display: flex;
+  flex-direction: row-reverse;
+  flex-wrap: wrap-reverse;
+  align-items: center;
+  gap: var(--space-1);
+}
+.dur-badge {
+  white-space: nowrap;
   font-size: 10px; /* design-check-allow: intentional non-token size (icon/badge/hero text) */
   background: var(--scrim); /* design-check-allow: legacy literal with no token yet */
   padding: 0 5px;
@@ -1354,7 +1364,8 @@ h3:first-child {
   transform: translateY(-50%);
   right: 6px;
 }
-.card.view-list .dur-badge {
+.card.view-list .tile-br {
+  left: 2px;
   bottom: 2px;
   right: 2px;
 }
@@ -1737,11 +1748,9 @@ button.primary {
   cursor: pointer;
 }
 .panel-chips {
-  position: absolute;
-  bottom: 6px;
-  right: 6px;
   display: flex;
-  gap: 3px;
+  gap: var(--space-1);
+  white-space: nowrap;
 }
 .chip-mini {
   font-size: 10px; /* design-check-allow: intentional non-token size (icon/badge/hero text) */
@@ -8869,7 +8878,8 @@ button.mx-value:hover, button.mx-value:focus-visible { border-color: var(--borde
 .region.left .library .card .index {
   display: none;
 }
-.region.left .library .card .dur-badge {
+.region.left .library .card .tile-br {
+  left: 4px;
   bottom: 4px;
   right: 4px;
 }

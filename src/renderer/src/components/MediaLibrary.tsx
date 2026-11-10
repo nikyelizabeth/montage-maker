@@ -803,7 +803,6 @@ const Card = memo(function Card({ item, index, selected, dragging, layout, durat
           {item.kind === 'image' ? 'photo' : item.kind}
           {item.hdr ? ' HDR' : ''}
         </span>
-        <span className="index">{index + 1}</span>
         <span className="status-badges">
           {item.missing && (
             <span className="st-missing" title="The file could not be found. Use Relink to point the project at it again.">
@@ -817,8 +816,28 @@ const Card = memo(function Card({ item, index, selected, dragging, layout, durat
           )}
           <span className={`st-used ${used ? 'on' : ''}`} title={used ? 'Used in the montage' : 'Not used in the montage'} />
         </span>
-        <span className="dur-badge" title="How long it plays in the montage">
-          {duration.toFixed(1)}s
+        {/* Bottom row (flex row-reverse): length badge rightmost, panel chips to its left, clip number leftmost;
+            on narrow tiles what does not fit wraps above instead of overlapping. */}
+        <span className="tile-br">
+          <span className="dur-badge" title="How long it plays in the montage">
+            {duration.toFixed(1)}s
+          </span>
+          {layout > 1 && (
+            <span className="panel-chips">
+              {shared ? (
+                <span className="chip-mini shared">shared</span>
+              ) : (
+                item.panels
+                  .filter((p) => p < layout)
+                  .map((p) => (
+                    <span key={p} className="chip-mini">
+                      P{p + 1}
+                    </span>
+                  ))
+              )}
+            </span>
+          )}
+          <span className="index">{index + 1}</span>
         </span>
         <span className="hover-actions">
           <button
@@ -843,21 +862,6 @@ const Card = memo(function Card({ item, index, selected, dragging, layout, durat
             ✕
           </button>
         </span>
-        {layout > 1 && (
-          <span className="panel-chips">
-            {shared ? (
-              <span className="chip-mini shared">shared</span>
-            ) : (
-              item.panels
-                .filter((p) => p < layout)
-                .map((p) => (
-                  <span key={p} className="chip-mini">
-                    P{p + 1}
-                  </span>
-                ))
-            )}
-          </span>
-        )}
       </div>
       <div className="card-body">
         <div className="name">
