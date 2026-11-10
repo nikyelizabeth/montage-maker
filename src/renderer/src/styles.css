@@ -37,6 +37,8 @@
   /* Brand pink / violet used as text or an outline on the surfaces (music LCD, play key). Light uses darker ink (BRAND_TEXT). */
   --brand-text-pink: var(--mirage-pink);
   --brand-text-violet: var(--mirage-violet);
+  /* Home "Video" project chip (page-coloured text on it). Light uses a darker blue (HUB_VIDEO_CHIP). */
+  --hub-video-chip: var(--track-5);
   /* Music workspace surface levels (DAW-UI-polish cp3): only existing palette tokens, so both themes follow. */
   --surface-transport: var(--panel-2);
   --surface-arrange: var(--bg);
@@ -74,6 +76,7 @@
   --video: #1a8f50; /* design-check-allow: theme palette definition */
   --brand-text-pink: #be185d; /* design-check-allow: theme palette definition */
   --brand-text-violet: #5638c9; /* design-check-allow: theme palette definition */
+  --hub-video-chip: #1f6aa5; /* design-check-allow: theme palette definition */
   --audio: #a82fc4; /* design-check-allow: theme palette definition */
   --hover: rgba(0, 0, 0, 0.06); /* design-check-allow: theme palette definition */
   --hover-strong: rgba(0, 0, 0, 0.1); /* design-check-allow: theme palette definition */
@@ -347,7 +350,10 @@ select {
 input[type='number'] {
   width: 64px;
 }
-input[type='checkbox'] {
+input[type='checkbox'],
+input[type='radio'],
+input[type='range'],
+progress {
   accent-color: var(--accent);
 }
 

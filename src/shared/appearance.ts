@@ -170,6 +170,8 @@ export const BRAND_TEXT: Readonly<Record<ResolvedTheme, { pink: string; violet: 
   dark: { pink: '#ff4f9a', violet: '#9b7bff' },
   light: { pink: '#be185d', violet: '#5638c9' }
 }
+/** Home "Video" project chip fill (`--hub-video-chip`; the chip's text is the page colour `--bg`). Dark = track slot 5. */
+export const HUB_VIDEO_CHIP: Readonly<Record<ResolvedTheme, string>> = { dark: '#56b4e9', light: '#1f6aa5' }
 /** Gray's page is lighter than the other dark themes: slightly lighter brand ink there (`:root[data-skin='gray']`). */
 export const BRAND_TEXT_GRAY = { pink: '#ff66a8', violet: '#ab90ff' } as const
 export const brandText = (skin: ThemeSkin): { pink: string; violet: string } => (skin === 'gray' ? BRAND_TEXT_GRAY : BRAND_TEXT[skinBase(skin)])

@@ -1,7 +1,8 @@
 ﻿## STATE (updated 2026-11-09 by claude-opus)
 Last commit: (cp2, this commit) brand-ink tokens + Home clock accent-2 (nightly axe highs)
 Done: cp1 7c9985a8 (token contrast test + muted/Gray accent fixes); cp2 nightly run 1 (2872 checks: 18 high = hc-light axe .hub-clock-time / music .transport-time; 551 visual = muted change + no nightly baselines; 0 geometry/focus/name fails) -> fixed with --brand-text-pink/violet tokens (Light + Gray ink) and .hub-clock-time var(--accent-2)
-Next action: `npm run qa:ui -- --matrix=nightly --update-baselines` (verify 0 high), commit changed PR-matrix baselines + SIGNOFF lines, restore-baselines, review per-theme shots, report.
+cp3: nightly run 2 = 16 high (15 hc-light axe on Home kind chip: --bg text on track-5 / mirage-violet; 1 harness launch flake 1366x768@150) -> --hub-video-chip token + chip uses --brand-text-violet; range/radio/progress accent-color = accent (was Chromium blue in every theme)
+Next action: `npm run qa:ui -- --matrix=nightly --update-baselines` (verify 0 high), commit changed tracked baselines + SIGNOFF lines, restore-baselines (untracked new-theme baselines -> _to_delete), report.
 Failing: none
 Files in progress (uncommitted): none (pre-existing dirty manager paths left alone; test/zzScratchTheme.test.ts = Manager: delete)
 

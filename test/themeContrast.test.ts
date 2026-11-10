@@ -14,6 +14,7 @@ import {
   BRAND_TEXT_GRAY,
   brandText,
   HIGH_CONTRAST_SURFACES,
+  HUB_VIDEO_CHIP,
   KINDS,
   SKIN_ACCENT_OVERRIDES,
   SKIN_SURFACES,
@@ -27,6 +28,7 @@ import {
   type Surfaces,
   type ThemeSkin
 } from '../src/shared/appearance'
+import { TRACK_PALETTE } from '../src/shared/designTokens'
 
 const SKINS = THEME_MODES.filter((m): m is ThemeSkin => m !== 'system')
 
@@ -136,6 +138,22 @@ test('every theme: brand-coloured counters read on the music LCD (--bg, 4.5:1) a
     need(out, `${v.name} LCD pink on bg`, b.pink, v.s.bg, 4.5)
     need(out, `${v.name} LCD violet on bg`, b.violet, v.s.bg, 4.5)
     for (const [sn, sv] of surfaces(v.s)) need(out, `${v.name} play key on ${sn}`, b.pink, sv, 3)
+  })
+  assert.deepEqual(bad, [])
+})
+
+test('every theme: Home project-kind chips (page-coloured text on Music / Music Video / Video fills) read (4.5:1)', () => {
+  const css = readSource(new URL('../src/renderer/src/styles.css', import.meta.url))
+  assert.match(css, /--hub-video-chip: var\(--track-5\);/)
+  assert.match(css, new RegExp(`--hub-video-chip: ${HUB_VIDEO_CHIP.light};`))
+  assert.equal(TRACK_PALETTE[4].toLowerCase(), HUB_VIDEO_CHIP.dark)
+  const hub = readSource(new URL('../src/renderer/src/components/HubView.tsx', import.meta.url))
+  assert.match(hub, /music: 'var\(--accent-2\)', combined: 'var\(--brand-text-violet\)', video: 'var\(--hub-video-chip\)'/)
+  const bad = failures((v, out) => {
+    const skin = v.name === 'high-contrast' ? 'mirage' : (v.name as ThemeSkin)
+    for (const a of ACCENTS) need(out, `${v.name} ${a} Music chip`, v.s.bg, v.acc(a).accent2, 4.5)
+    need(out, `${v.name} Music Video chip`, v.s.bg, brandText(skin).violet, 4.5)
+    need(out, `${v.name} Video chip`, v.s.bg, HUB_VIDEO_CHIP[v.base], 4.5)
   })
   assert.deepEqual(bad, [])
 })
