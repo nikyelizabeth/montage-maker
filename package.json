@@ -57,6 +57,7 @@
     "docs:map:check": "node scripts/docs-map.mjs --check",
     "audit:release": "node scripts/audit-release.mjs",
     "sbom": "node scripts/sbom.mjs",
+    "content:manifest-check": "node scripts/content/manifest-check.mjs",
     "bench:budgets": "node scripts/bench-budgets.mjs",
     "perf:budgets": "node scripts/bench-budgets.mjs --tolerance 20",
     "perf:arch": "node planning/app/checks/arch-audit-perf-baseline.mjs current && node scripts/arch-perf-budgets.mjs planning/app/shots/arch-perf-baseline.json planning/app/shots/arch-perf-current.json",

@@ -1,0 +1,22 @@
+{
+  "format": "montage-insert-preset",
+  "version": 1,
+  "licence": "own-synthesis",
+  "provenance": {
+    "source": "Montage Mirage original synthesis",
+    "creator": "Montage Mirage",
+    "modifications": "none"
+  },
+  "id": "factory.noisegate",
+  "name": "Noise gate",
+  "type": "gate",
+  "mix": 1,
+  "params": [
+    -45,
+    30,
+    1,
+    100,
+    80,
+    -80
+  ]
+}

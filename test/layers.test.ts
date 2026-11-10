@@ -190,6 +190,6 @@ test('layers survive regenerating the arrangement', () => {
 test('transparency is explained, never dropped silently', () => {
   assert.match(transparencyNote(item('a', 'image', { alpha: true })), /kept/)
   assert.match(transparencyNote(item('b', 'video', { codec: 'hevc' })), /HEVC/)
-  assert.match(transparencyNote(item('c', 'video', { codec: 'h264' })), /WebM|ProRes/)
+  assert.match(transparencyNote(item('c', 'video', { codec: 'h264' })), /WebM/)
   assert.match(transparencyNote({ ...item('d', 'image'), path: 'C:/x.jpg' }), /JPEG/)
 })

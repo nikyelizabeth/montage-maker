@@ -6,6 +6,7 @@ import { runCommand } from '../store/commands'
 import { setHomeCustomizing, useHomeCustomizing } from '../store/homeCustomize'
 import type { View } from './viewTypes'
 import { PAGE_DESTINATIONS } from '../../../shared/pageDestinations'
+import { HeaderAiButton } from './HeaderStudioBars'
 
 interface Props {
   menus: BarMenu[]
@@ -70,11 +71,7 @@ export function HomeTopBar({ menus, userName, dev, assistantShown, assistantOpen
         <Button data-hub="customize" selected={customizing} title="Choose which Home sections show and in what order" onClick={() => setHomeCustomizing(!customizing)}>
           Customize
         </Button>
-        {assistantShown && (
-          <Button data-testid="assistant-btn" selected={!!assistantOpen} aria-pressed={!!assistantOpen} title="Ask the assistant about your project or the app" onClick={onAssistant}>
-            <Icon name="assistant" /> Assistant
-          </Button>
-        )}
+        <HeaderAiButton shown={!!assistantShown} open={assistantOpen} onClick={onAssistant} />
         <Button className="lock-btn" aria-label="Lock" title={lockTitle} onClick={onLock}>
           <Icon name="lock" /> Lock
         </Button>

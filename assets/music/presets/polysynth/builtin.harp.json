@@ -1,0 +1,25 @@
+{
+  "format": "montage-polysynth-preset",
+  "version": 1,
+  "licence": "own-synthesis",
+  "provenance": {
+    "source": "Montage Mirage original synthesis",
+    "creator": "Montage Mirage",
+    "modifications": "none"
+  },
+  "id": "builtin.harp",
+  "name": "Harp pluck",
+  "category": "plucks",
+  "voice": {
+    "attack": 0.002,
+    "decay": 0.8,
+    "sustain": 0.08,
+    "release": 0.5,
+    "filter": true,
+    "cutoff": 9000,
+    "q": 0.6,
+    "lfoHz": 5,
+    "lfoDepth": 0,
+    "gain": 0.2
+  }
+}

@@ -234,11 +234,11 @@ const KIND_TEXT: Record<string, string> = {
   'model-removed': 'AI model removed',
   'index-worker-start': 'Media analysis helper started',
   'index-worker-kill': 'Media analysis helper stopped',
-  'assistant-start': 'Assistant session started',
-  'assistant-end': 'Assistant session ended',
-  'ops-assistant': 'Assistant changes approved',
+  'assistant-start': 'AI session started',
+  'assistant-end': 'AI session ended',
+  'ops-assistant': 'AI changes approved',
   'ops-index': 'Automatic library changes approved',
-  'cloud-consent': 'Online assistant send allowed'
+  'cloud-consent': 'Online AI send allowed'
 }
 const METHOD_TEXT: Record<string, string> = { pin: 'PIN', password: 'password', master: 'master password', recovery: 'recovery key', questions: 'security questions' }
 

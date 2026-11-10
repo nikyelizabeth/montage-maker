@@ -3,6 +3,13 @@ import { Button, Switch } from '../ui'
 import { FEED_LABEL, INTERVAL_CHOICES, type FeedPreference, type UpdateSettings, type UpdatesView } from '../../../shared/updates'
 import { isPrivateDevVersion } from '../../../shared/flags'
 import { labsFlagEnabled } from './LabsSettingsSection'
+import {
+  checkUpdates,
+  installPrevious,
+  setInstallOnQuit,
+  setUpdateSettings,
+  useUpdatesView
+} from '../store/updates'
 
 const when = (ms: number | null): string => (ms ? new Date(ms).toLocaleString() : 'Never')
 
@@ -30,26 +37,42 @@ const intervalLabel = (m: number): string => (m < 60 ? `${m} minutes` : m === 60
 
 /** Preferences → Updates (requirements §9). Values are saved by the main process; nothing else is sent anywhere. */
 export function UpdateSettingsSection(): React.JSX.Element {
-  const [v, setV] = useState<UpdatesView | null>(null)
+  const v = useUpdatesView()
   const [labsRollback, setLabsRollback] = useState(() => labsFlagEnabled('labs.showRollbackList'))
+  const [installing, setInstalling] = useState<string | null>(null)
+  const [installMsg, setInstallMsg] = useState<string | null>(null)
+
   useEffect(() => {
-    void window.api.updates.get().then(setV)
-    const off = window.api.updates.onChanged(setV)
     const onLabs = (): void => setLabsRollback(labsFlagEnabled('labs.showRollbackList'))
     window.addEventListener('montage-labs-changed', onLabs)
-    return () => {
-      off()
-      window.removeEventListener('montage-labs-changed', onLabs)
-    }
+    return () => window.removeEventListener('montage-labs-changed', onLabs)
   }, [])
+
   if (!v) return <p className="hint">Loading update settings…</p>
   const s = v.settings
-  const set = (patch: Partial<UpdateSettings>): void => void window.api.updates.setSettings(patch).then(setV)
+  const set = (patch: Partial<UpdateSettings>): void => void setUpdateSettings(patch)
   const toggle = (key: 'auto' | 'autoDownload' | 'autoSave' | 'notify' | 'whatsNew' | 'isolatedDevProfile', label: string, title: string): React.JSX.Element => (
     <Switch className="field" label={label} checked={s[key]} title={title} onChange={(on) => set({ [key]: on })} />
   )
   const sharedIdentity = v.build === 'stable'
   const showRollback = sharedIdentity && (s.feed === 'development' || isPrivateDevVersion(v.version))
+
+  const onInstallPrevious = (version: string): void => {
+    if (installing) return
+    setInstalling(version)
+    setInstallMsg(null)
+    void installPrevious(version)
+      .then((r) => {
+        if (r.ok) setInstallMsg(`Installing ${version}… Montage Mirage will restart.`)
+        else if (r.blockers.length) setInstallMsg(`Cannot install yet: ${r.blockers.join(', ')}.`)
+        else setInstallMsg(`Could not install ${version}. Nothing was changed.`)
+      })
+      .catch((err: unknown) => {
+        setInstallMsg((err as Error)?.message ?? String(err))
+      })
+      .finally(() => setInstalling(null))
+  }
+
   return (
     <div data-testid="update-settings">
       <h3>Updates</h3>
@@ -129,7 +152,7 @@ export function UpdateSettingsSection(): React.JSX.Element {
         label="Install on safe application close"
         checked={s.installOnClose}
         title="A downloaded update installs when you close Montage Mirage normally. Never while jobs run."
-        onChange={(on) => void window.api.updates.setInstallOnQuit(on).then(setV)}
+        onChange={(on) => void setInstallOnQuit(on)}
       />
       {toggle('notify', 'Show update notifications', 'Shows the small notice when an update is available or downloading')}
       {toggle('whatsNew', 'Show What’s New after updating', 'Shows the release notes once after a new version is installed')}
@@ -149,22 +172,36 @@ export function UpdateSettingsSection(): React.JSX.Element {
               installs (never automatic).
             </p>
           ) : v.previousBuilds && v.previousBuilds.length > 0 ? (
-            <ul>
-              {v.previousBuilds.map((b) => (
-                <li key={b.version} data-testid={`upd-previous-${b.version}`}>
-                  <span>{b.version}</span>
-                  {b.name ? ` — ${b.name}` : ''}
-                  <span className="hint"> (explicit rollback; Install via model/IPC follow-up — view must not call window.api)</span>
-                </li>
-              ))}
-            </ul>
+            <>
+              <ul>
+                {v.previousBuilds.map((b) => (
+                  <li key={b.version} data-testid={`upd-previous-${b.version}`}>
+                    <span>{b.version}</span>
+                    {b.name ? ` — ${b.name}` : ''}
+                    <Button
+                      data-testid={`upd-install-previous-${b.version}`}
+                      disabled={installing !== null || v.status.state === 'downloading' || v.status.state === 'checking'}
+                      title="Explicit rollback only; never automatic. Downloads then installs this Development-feed build."
+                      onClick={() => onInstallPrevious(b.version)}
+                    >
+                      {installing === b.version ? 'Installing…' : 'Install'}
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+              {installMsg ? (
+                <p className="hint" role="status" data-testid="upd-install-previous-msg">
+                  {installMsg}
+                </p>
+              ) : null}
+            </>
           ) : (
             <p className="hint">Previous private-dev builds appear here once the Development feed lists them.</p>
           )}
         </div>
       ) : null}
       <div className="row">
-        <button onClick={() => void window.api.updates.check().then(setV)} disabled={v.status.state === 'checking' || v.status.state === 'downloading' || v.status.state === 'downloaded'}>
+        <button onClick={() => void checkUpdates()} disabled={v.status.state === 'checking' || v.status.state === 'downloading' || v.status.state === 'downloaded'}>
           Check now
         </button>
       </div>

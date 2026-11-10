@@ -1,0 +1,25 @@
+{
+  "format": "montage-polysynth-preset",
+  "version": 1,
+  "licence": "own-synthesis",
+  "provenance": {
+    "source": "Montage Mirage original synthesis",
+    "creator": "Montage Mirage",
+    "modifications": "none"
+  },
+  "id": "builtin.strings",
+  "name": "String pad",
+  "category": "pads",
+  "voice": {
+    "attack": 0.5,
+    "decay": 0.7,
+    "sustain": 0.78,
+    "release": 1.2,
+    "filter": true,
+    "cutoff": 5000,
+    "q": 0.5,
+    "lfoHz": 0.25,
+    "lfoDepth": 0.12,
+    "gain": 0.18
+  }
+}

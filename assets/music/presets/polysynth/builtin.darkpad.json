@@ -1,0 +1,25 @@
+{
+  "format": "montage-polysynth-preset",
+  "version": 1,
+  "licence": "own-synthesis",
+  "provenance": {
+    "source": "Montage Mirage original synthesis",
+    "creator": "Montage Mirage",
+    "modifications": "none"
+  },
+  "id": "builtin.darkpad",
+  "name": "Dark pad",
+  "category": "pads",
+  "voice": {
+    "attack": 1.2,
+    "decay": 1.2,
+    "sustain": 0.7,
+    "release": 2.5,
+    "filter": true,
+    "cutoff": 1200,
+    "q": 0.45,
+    "lfoHz": 0.12,
+    "lfoDepth": 0.25,
+    "gain": 0.16
+  }
+}

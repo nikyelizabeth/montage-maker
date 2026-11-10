@@ -69,8 +69,15 @@ test('chain edits: add, remove, reorder, change, copy, limits', () => {
 })
 
 test('factory presets are valid inserts', () => {
-  assert.ok(FACTORY_PRESETS.length >= 8)
-  for (const p of FACTORY_PRESETS) assert.equal(insertProblem(applyPreset('p', p)), null, p.name)
+  assert.equal(FACTORY_PRESETS.length, 18)
+  const names = new Set(FACTORY_PRESETS.map((p) => p.name))
+  const ids = new Set(FACTORY_PRESETS.map((p) => p.id))
+  assert.equal(names.size, 18)
+  assert.equal(ids.size, 18)
+  for (const p of FACTORY_PRESETS) {
+    assert.match(p.id ?? '', /^factory\.[a-z0-9]+$/)
+    assert.equal(insertProblem(applyPreset('p', p)), null, p.name)
+  }
 })
 
 test('setInserts command: track and master, one undo step label, input unchanged, bad data refused', () => {

@@ -1,0 +1,18 @@
+{
+  "format": "montage-insert-preset",
+  "version": 1,
+  "licence": "own-synthesis",
+  "provenance": {
+    "source": "Montage Mirage original synthesis",
+    "creator": "Montage Mirage",
+    "modifications": "none"
+  },
+  "id": "factory.lowcut200",
+  "name": "Low cut 200",
+  "type": "highpass",
+  "mix": 1,
+  "params": [
+    200,
+    24
+  ]
+}

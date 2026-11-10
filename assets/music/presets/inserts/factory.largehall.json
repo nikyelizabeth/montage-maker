@@ -1,0 +1,19 @@
+{
+  "format": "montage-insert-preset",
+  "version": 1,
+  "licence": "own-synthesis",
+  "provenance": {
+    "source": "Montage Mirage original synthesis",
+    "creator": "Montage Mirage",
+    "modifications": "none"
+  },
+  "id": "factory.largehall",
+  "name": "Large hall",
+  "type": "reverb",
+  "mix": 0.3,
+  "params": [
+    0.9,
+    0.4,
+    1
+  ]
+}

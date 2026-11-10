@@ -33,7 +33,15 @@ export const DEFAULT_FORMAT: ExportFormatId = 'mp4-h264'
 export const EXPORT_FORMATS: ExportFormat[] = [
   { id: 'mp4-h264', label: 'MP4 · H.264 + AAC', container: 'mp4', ext: '.mp4', video: 'h264', audio: 'aac', note: 'Plays almost everywhere.' },
   { id: 'mp4-hevc', label: 'MP4 · HEVC (H.265) + AAC', container: 'mp4', ext: '.mp4', video: 'hevc', audio: 'aac', note: 'Smaller files at similar quality; some older devices and browsers can’t play it.' },
-  { id: 'mov-prores', label: 'MOV · ProRes 422 + PCM', container: 'mov', ext: '.mov', video: 'prores', audio: 'pcm', note: 'For further editing: very large files with little quality loss.' },
+  {
+    id: 'mov-prores',
+    label: 'Edit master (MOV)',
+    container: 'mov',
+    ext: '.mov',
+    video: 'prores',
+    audio: 'pcm',
+    note: 'High-quality editing format with independently compressed frames, designed for smooth editing, color grading and finishing. Produces larger files than typical delivery formats.'
+  },
   { id: 'mkv-h264', label: 'MKV · H.264 + AAC', container: 'mkv', ext: '.mkv', video: 'h264', audio: 'aac', note: 'Same picture as MP4 in a Matroska file.' },
   { id: 'mkv-hevc', label: 'MKV · HEVC + AAC', container: 'mkv', ext: '.mkv', video: 'hevc', audio: 'aac', note: 'HEVC in a Matroska file.' },
   { id: 'webm-vp9', label: 'WebM · VP9 + Opus', container: 'webm', ext: '.webm', video: 'vp9', audio: 'opus', note: 'For the web. Encoded on the CPU, which is slow.' },
@@ -55,17 +63,17 @@ export const exportAudio = (s: Pick<RenderSettings, 'format' | 'audioQuality'>):
 export const hdrOf = (s: Pick<RenderSettings, 'hdr'>): HdrSettings | null => cleanHdr(s.hdr)
 
 /**
- * Why this format can't carry the HDR setting, or null when it can. HEVC (HLG, PQ) and ProRes (HLG, PQ) work;
+ * Why this format can't carry the HDR setting, or null when it can. HEVC (HLG, PQ) and Edit master / prores_ks (HLG, PQ) work;
  * AV1 only as HLG (its only encoder here is NVENC, which writes no HDR10 metadata); H.264 and VP9 are 8-bit here.
  */
 export function hdrRefusal(f: ExportFormat, h: HdrSettings): string | null {
   switch (f.video) {
     case 'h264':
-      return "H.264 can't carry HDR here. Choose HEVC, AV1 or ProRes."
+      return "H.264 can't carry HDR here. Choose HEVC, AV1 or Edit master."
     case 'vp9':
-      return "WebM VP9 can't be used for HDR yet. Choose HEVC, AV1 or ProRes."
+      return "WebM VP9 can't be used for HDR yet. Choose HEVC, AV1 or Edit master."
     case 'av1':
-      return h.transfer === 'pq' ? 'AV1 on the graphics card can only make HLG HDR (it writes no HDR10 data). Choose HLG, HEVC or ProRes.' : null
+      return h.transfer === 'pq' ? 'AV1 on the graphics card can only make HLG HDR (it writes no HDR10 data). Choose HLG, HEVC or Edit master.' : null
     default:
       return null
   }
@@ -88,7 +96,7 @@ export function codecEncoders(video: VideoCodecId): EncoderKind[] {
 /** e.g. "CPU (x265)" or "NVIDIA NVENC (AV1) on RTX 4080". */
 export function formatEncoderLabel(f: ExportFormat, e: EncoderRef): string {
   if (f.video === 'h264') return encoderLabel(e)
-  const name = { hevc: 'HEVC', av1: 'AV1', prores: 'ProRes', vp9: 'VP9' }[f.video]
+  const name = { hevc: 'HEVC', av1: 'AV1', prores: 'Edit master', vp9: 'VP9' }[f.video]
   if (e.kind === 'x264') return `CPU (${f.video === 'hevc' ? 'x265' : name})`
   return `${encoderLabel(e).replace(/^(NVIDIA NVENC|Intel Quick Sync|AMD AMF)/, `$1 (${name})`)}`
 }
@@ -103,9 +111,26 @@ export const X265_CRF: Record<OutputQuality, number> = { high: 20, standard: 22,
 export const HEVC_NVENC_CQ: Record<OutputQuality, number> = { high: 25, standard: 27, small: 30 }
 export const VP9_CRF: Record<OutputQuality, number> = { high: 28, standard: 31, small: 35 }
 export const AV1_NVENC_CQ: Record<OutputQuality, number> = { high: 28, standard: 31, small: 35 }
-/** prores_ks profiles: 1 = 422 LT, 2 = 422, 3 = 422 HQ. */
+/** prores_ks profiles used by export quality: 1 = LT, 2 = Standard, 3 = HQ (internal numbers unchanged). */
 export const PRORES_PROFILE: Record<OutputQuality, number> = { high: 3, standard: 2, small: 1 }
-const PRORES_NAMES: Record<number, string> = { 1: 'ProRes 422 LT', 2: 'ProRes 422', 3: 'ProRes 422 HQ' }
+/**
+ * User-facing Edit master profile labels. Verified encode facts for profiles we write (1–3):
+ * yuv422p10le, 10-bit, no alpha. Proxy / 4:4:4:4 names are reserved for future profiles we do not export yet.
+ */
+export const EDIT_MASTER_PROFILE_NAMES: Record<number, string> = {
+  0: 'Proxy',
+  1: 'Light',
+  2: 'Standard',
+  3: 'High',
+  4: '4:4:4:4 (with alpha)',
+  5: '4:4:4:4 Extra'
+}
+/** Quality-row detail: profile name plus verified chroma/bit depth for profiles 1–3. */
+const EDIT_MASTER_QUALITY_DETAIL: Record<number, string> = {
+  1: 'Light (4:2:2 10-bit)',
+  2: 'Standard (4:2:2 10-bit)',
+  3: 'High (4:2:2 10-bit)'
+}
 
 /** What a quality level means for this format and encoder, e.g. "x265 CRF 22". */
 export function qualityDetail(f: ExportFormat, q: OutputQuality, enc: EncoderKind): string {
@@ -119,7 +144,7 @@ export function qualityDetail(f: ExportFormat, q: OutputQuality, enc: EncoderKin
     case 'av1':
       return `NVENC AV1 CQ ${AV1_NVENC_CQ[q]}`
     case 'prores':
-      return PRORES_NAMES[PRORES_PROFILE[q]]
+      return EDIT_MASTER_QUALITY_DETAIL[PRORES_PROFILE[q]]
   }
 }
 

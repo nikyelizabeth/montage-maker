@@ -25,6 +25,7 @@ import { normalizeLayout, normalizeStudios } from '../shared/layoutPrefs'
 import { normalizeInspector } from '../shared/inspector'
 import { DEFAULT_WORKSPACE_MODE, parseWorkspaceMode } from '../shared/workspaceMode'
 import { normalizeKnownLibraries } from '../shared/knownLibraries'
+import { parseKeymapState } from '../shared/keymap'
 import {
   DEFAULT_ADVANCED_LAYOUT,
   DEFAULT_LIBRARY_PREFS,
@@ -53,6 +54,7 @@ export function normalizeUi(saved: Partial<UiPrefs> | undefined): UiPrefs {
   const last = saved?.mode === 'advanced' ? 'advanced' : 'quick'
   const recent = Array.isArray(saved?.recent) ? saved.recent.filter((p): p is string => typeof p === 'string').slice(0, 10) : [...DEFAULT_UI.recent]
   const recentMeta = normalizeRecentMeta(saved?.recentMeta, recent)
+  const keymap = parseKeymapState(saved?.keymap)
   return {
     mode: startMode === 'last' ? last : startMode,
     startMode,
@@ -86,7 +88,9 @@ export function normalizeUi(saved: Partial<UiPrefs> | undefined): UiPrefs {
             ...(typeof saved.window.restoreFullscreen === 'boolean' ? { restoreFullscreen: saved.window.restoreFullscreen } : {})
           }
         }
-      : {})
+      : {}),
+    // Corrupt / wrong-version maps are refused (omitted); default Mirage applies.
+    ...(keymap ? { keymap } : {})
   }
 }
 

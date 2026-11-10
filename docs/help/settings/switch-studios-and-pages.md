@@ -1,6 +1,6 @@
 # Switch studios and pages
 
-The pill at the left of the bar under the menu row names where you are: **● Video studio**, **● Music studio** or **● Music Video studio** in a studio, and **● Library**, **● Browser**, **● Player**, **● Split**, **● Convert** or **● Jobs** on a page. There is one pill and it is always in the same place.
+The pill at the left of the bar under the menu row names where you are: **● Video studio**, **● Music studio** or **● Music Video studio** in a studio, and **● Library**, **● Browser**, **● Player**, **● Split**, **● Convert** or **● Jobs** on a page. There is one pill and it is always in the same place. **Convert** and **Split** open [Media tools](../video/media-tools.md) (one window) when that flag is on.
 
 Click it (or Tab to it and press Enter or the Down arrow) to open its list:
 

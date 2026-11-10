@@ -6,6 +6,7 @@ import { Skeleton } from '../ui'
 const Music = lazy(() => import('./music/MusicWorkspace').then((m) => ({ default: m.MusicWorkspace })))
 const Convert = lazy(() => import('./ConvertView').then((m) => ({ default: m.ConvertView })))
 const Split = lazy(() => import('./SplitView').then((m) => ({ default: m.SplitView })))
+const MediaTools = lazy(() => import('./MediaToolsView').then((m) => ({ default: m.MediaToolsView })))
 
 function Loading({ label }: { label: string }): React.JSX.Element {
   return (
@@ -35,6 +36,14 @@ export function LazySplitView(props: ComponentProps<typeof Split>): React.JSX.El
   return (
     <Suspense fallback={<Loading label="Loading Split" />}>
       <Split {...props} />
+    </Suspense>
+  )
+}
+
+export function LazyMediaToolsView(props: ComponentProps<typeof MediaTools>): React.JSX.Element {
+  return (
+    <Suspense fallback={<Loading label="Loading Media tools" />}>
+      <MediaTools {...props} />
     </Suspense>
   )
 }

@@ -121,7 +121,7 @@ export function formatEncodeArgs(f: ExportFormat, e: EncoderRef, o: EncodeOption
         codec: inject(e, ['-c:v', 'av1_nvenc', '-gpu', String(e.device), '-preset', 'p5', '-tune', 'hq', '-rc', 'vbr', '-cq', String(AV1_NVENC_CQ[q]), '-b:v', '0', '-pix_fmt', 'yuv420p'])
       }
     case 'prores':
-      return { pre: [], filterSuffix: '', codec: ['-c:v', 'prores_ks', '-profile:v', String(PRORES_PROFILE[q]), '-vendor', 'apl0', '-pix_fmt', 'yuv422p10le', '-threads', threads] }
+      return { pre: [], filterSuffix: '', codec: ['-c:v', 'prores_ks', '-profile:v', String(PRORES_PROFILE[q]), '-pix_fmt', 'yuv422p10le', '-threads', threads] }
     case 'vp9':
       return {
         pre: [],
@@ -166,7 +166,7 @@ function hdrFormatArgs(f: ExportFormat, e: EncoderRef, o: EncodeOptions, h: HdrS
         codec: inject(e, ['-c:v', 'av1_nvenc', '-gpu', String(e.device), '-preset', 'p5', '-tune', 'hq', '-rc', 'vbr', '-cq', String(AV1_NVENC_CQ[q]), '-b:v', '0', '-pix_fmt', 'p010le', ...tags])
       }
     default:
-      return { pre: [], filterSuffix: '', codec: ['-c:v', 'prores_ks', '-profile:v', String(PRORES_PROFILE[q]), '-vendor', 'apl0', '-pix_fmt', 'yuv422p10le', ...tags, '-threads', threads] }
+      return { pre: [], filterSuffix: '', codec: ['-c:v', 'prores_ks', '-profile:v', String(PRORES_PROFILE[q]), '-pix_fmt', 'yuv422p10le', ...tags, '-threads', threads] }
   }
 }
 

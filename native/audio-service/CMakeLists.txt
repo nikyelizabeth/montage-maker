@@ -237,3 +237,13 @@ set_target_properties(mm_synth_test PROPERTIES
 add_library(mm_synth_api_check OBJECT test/synth_api_test.cpp)
 target_include_directories(mm_synth_api_check PRIVATE src ../third_party/JUCE/modules)
 target_compile_definitions(mm_synth_api_check PRIVATE JUCE_GLOBAL_MODULE_SETTINGS_INCLUDED=1 JUCE_STANDALONE_APPLICATION=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+
+# HW-SCARLETT-1: read-only WASAPI IsFormatSupported / mix / period probe (no JUCE, no RtEngine).
+add_executable(mm_wasapi_format_probe test/wasapi_format_probe.cpp)
+if(WIN32)
+    target_link_libraries(mm_wasapi_format_probe PRIVATE ole32 uuid)
+endif()
+set_target_properties(mm_wasapi_format_probe PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release"
+    RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
+    OUTPUT_NAME "mm-wasapi-format-probe")

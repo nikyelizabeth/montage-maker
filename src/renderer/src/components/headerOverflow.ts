@@ -20,7 +20,7 @@ export function buildHeaderOverflowMore(
       more.push({ label: 'Quick', checked: mode === 'quick', radio: true, onSelect: () => onMode('quick') })
       more.push({ label: 'Advanced', checked: mode === 'advanced', radio: true, onSelect: () => onMode('advanced') })
     } else if (k === 'estimate') more.push({ label: 'Export estimate…', onSelect: onEstimate })
-    else if (k === 'assistant' && onAssistant) more.push({ label: 'Assistant', checked: !!assistantOpen, onSelect: onAssistant })
+    else if (k === 'assistant' && onAssistant) more.push({ label: 'AI', checked: !!assistantOpen, onSelect: onAssistant })
   }
   for (const id of toolsOverflow) {
     const t = tools.find((x) => x.def.id === id)

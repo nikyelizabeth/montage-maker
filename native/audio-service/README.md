@@ -10,6 +10,8 @@ Current D3b checkpoint: protocol7 adds control-thread input leases (`midiInputLe
 
 C++17, JUCE 9.0.5 (vendored). Build: `npm run build:native` (also builds `mm-rt-test`). Details: `docs/DAW-AUDIO-SERVICE.md`.
 
+HW-SCARLETT-1 read-only WASAPI probe (no JUCE, no RtEngine): `mm-wasapi-format-probe.exe [name-substring]` (default `Focusrite`) prints mix format, `GetDevicePeriod`, and shared/exclusive `IsFormatSupported` matrices as JSON. Engine-visible rates/buffers: `node --import ./test/ts-hooks.mjs native/audio-service/test/engine_buffers_probe.mjs Focusrite`. Smoke: `node native/audio-service/test/wasapi_format_probe_smoke.mjs`.
+
 - `src/Main.cpp`: pipe protocol, device setup, the device callback (calls `mmrt::Engine::render`).
 - `src/RtEngine.h`: the real-time core (queue, graph, transport, mixer) and its control-side `Controller`. No JUCE: it is also compiled into `test/rt_test.cpp`.
 - `test/rt_test.cpp`: headless tests on a fixed clock, with a global `operator new` that counts allocations made inside the callback.

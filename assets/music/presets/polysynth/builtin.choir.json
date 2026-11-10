@@ -1,0 +1,25 @@
+{
+  "format": "montage-polysynth-preset",
+  "version": 1,
+  "licence": "own-synthesis",
+  "provenance": {
+    "source": "Montage Mirage original synthesis",
+    "creator": "Montage Mirage",
+    "modifications": "none"
+  },
+  "id": "builtin.choir",
+  "name": "Choir pad",
+  "category": "pads",
+  "voice": {
+    "attack": 0.7,
+    "decay": 0.9,
+    "sustain": 0.72,
+    "release": 1.8,
+    "filter": true,
+    "cutoff": 3500,
+    "q": 0.55,
+    "lfoHz": 0.18,
+    "lfoDepth": 0.18,
+    "gain": 0.17
+  }
+}

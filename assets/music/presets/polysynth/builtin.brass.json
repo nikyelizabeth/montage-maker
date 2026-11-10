@@ -1,0 +1,25 @@
+{
+  "format": "montage-polysynth-preset",
+  "version": 1,
+  "licence": "own-synthesis",
+  "provenance": {
+    "source": "Montage Mirage original synthesis",
+    "creator": "Montage Mirage",
+    "modifications": "none"
+  },
+  "id": "builtin.brass",
+  "name": "Synth brass",
+  "category": "leads",
+  "voice": {
+    "attack": 0.05,
+    "decay": 0.45,
+    "sustain": 0.6,
+    "release": 0.3,
+    "filter": true,
+    "cutoff": 3200,
+    "q": 0.8,
+    "lfoHz": 5,
+    "lfoDepth": 0,
+    "gain": 0.22
+  }
+}

@@ -67,11 +67,11 @@ export function OnlineAssistantSettings({ onEnabled }: { onEnabled: (on: boolean
 
   return (
     <section data-testid="online-assistant-settings">
-      <h3>Online assistant (optional)</h3>
+      <h3>Online AI (optional)</h3>
       <p className="hint">
         Off by default. When on, you can send a question to an online provider you choose, using your own key. Media and protected text are never sent, and every request first shows you the exact text that would leave this PC, with Cancel as the default.
       </p>
-      <Switch className="field" label="Use the online assistant" checked={status.enabled} onChange={(on) => void toggle(on)} title="Adds an “Ask online” switch to the assistant panel (needs a saved key)" />
+      <Switch className="field" label="Use online AI" checked={status.enabled} onChange={(on) => void toggle(on)} title="Adds an “Ask online” switch to the AI panel (needs a saved key)" />
       <label className="field">
         <span>Provider</span>
         <select value={form.provider} onChange={(e) => setProvider(e.target.value as CloudProviderId)} disabled={busy}>
@@ -121,7 +121,7 @@ export function OnlineAssistantSettings({ onEnabled }: { onEnabled: (on: boolean
       )}
       <p className="hint" data-testid="online-assistant-state">
         {status.hasKey && status.config ? `A key is saved for ${destinationHost(status.config.baseUrl)}. ` : ''}
-        {reason ? `“Ask online” is not offered yet: ${reason}` : '“Ask online” is available in the assistant panel.'}
+        {reason ? `“Ask online” is not offered yet: ${reason}` : '“Ask online” is available in the AI panel.'}
       </p>
     </section>
   )

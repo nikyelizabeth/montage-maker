@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
 import { Switch } from '../ui'
 import { LABS_FLAGS, type LabsFlag } from '../../../shared/flags'
+import { setUpdateSettings, useLabsVisible, useUpdatesView } from '../store/updates'
 
 const LABS_LOCAL_KEY = 'montage.labs.flags'
+const ISOLATED_ID = 'labs.isolatedDevProfile'
 
 type LabsLocal = Record<string, boolean>
 
@@ -28,18 +30,20 @@ function writeLocalFlag(id: string, on: boolean): void {
   window.dispatchEvent(new CustomEvent('montage-labs-changed', { detail: next }))
 }
 
-/** Labs flag values for other Settings panes (default off). */
+/** Labs flag values for other Settings panes (default off). Isolated-dev is Updates prefs, not local. */
 export function labsFlagEnabled(id: string): boolean {
+  if (id === ISOLATED_ID) return false
   return readLocalFlags()[id] === true
 }
 
 /**
  * Preferences → Labs (private-dev / unfinished work).
- * Switches default off and persist in local prefs (no view→IPC; UI layer ratchet).
- * Milestone packaged hide (`labsVisible`) + sync of `labs.isolatedDevProfile` to Updates
- * prefs need a model/store module (outside this task Owns) — follow-up.
+ * Visibility from updates store (`labsVisible`); `labs.isolatedDevProfile` writes Updates prefs via store;
+ * other flags stay localStorage default off. Zero `window.api` in this view.
  */
-export function LabsSettingsSection(): React.JSX.Element {
+export function LabsSettingsSection(): React.JSX.Element | null {
+  const visible = useLabsVisible()
+  const updates = useUpdatesView()
   const [local, setLocal] = useState<LabsLocal>(() => readLocalFlags())
 
   useEffect(() => {
@@ -48,22 +52,32 @@ export function LabsSettingsSection(): React.JSX.Element {
     return () => window.removeEventListener('montage-labs-changed', onLabs)
   }, [])
 
+  if (!visible) return null
+
   return (
     <div data-testid="labs-settings">
       <h3>Labs</h3>
       <p className="hint">Experimental options for private development builds. Everything here defaults off.</p>
       <ul className="labs-list">
-        {LABS_FLAGS.map((f) => (
-          <LabsRow
-            key={f.id}
-            flag={f}
-            checked={local[f.id] === true}
-            onChange={(on) => {
-              writeLocalFlag(f.id, on)
-              setLocal(readLocalFlags())
-            }}
-          />
-        ))}
+        {LABS_FLAGS.map((f) => {
+          const isolated = f.id === ISOLATED_ID
+          const checked = isolated ? updates?.settings.isolatedDevProfile === true : local[f.id] === true
+          return (
+            <LabsRow
+              key={f.id}
+              flag={f}
+              checked={checked}
+              onChange={(on) => {
+                if (isolated) {
+                  void setUpdateSettings({ isolatedDevProfile: on })
+                  return
+                }
+                writeLocalFlag(f.id, on)
+                setLocal(readLocalFlags())
+              }}
+            />
+          )
+        })}
       </ul>
     </div>
   )

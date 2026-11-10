@@ -63,8 +63,8 @@ test('disabled commands are shown with a generic reason and rank below enabled o
 })
 
 test('capability decides visibility: same list for any profile with the same capabilities', () => {
-  const on = searchCommands('assistant', ctx(), 'win32').some((x) => x.id === 'ai.openAssistant')
-  const off = searchCommands('assistant', ctx({ capabilities: { assistant: false, aiModels: true } }), 'win32').some((x) => x.id === 'ai.openAssistant')
+  const on = searchCommands('open or close AI', ctx(), 'win32').some((x) => x.id === 'ai.openAssistant')
+  const off = searchCommands('open or close AI', ctx({ capabilities: { assistant: false, aiModels: true } }), 'win32').some((x) => x.id === 'ai.openAssistant')
   assert.ok(on)
   assert.ok(!off)
 })

@@ -2,10 +2,10 @@
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
     "commands": 217,
-    "menuEntries": 171,
+    "menuEntries": 173,
     "withShortcut": 91,
     "localShortcuts": 85,
-    "commandSearchOnly": 47,
+    "commandSearchOnly": 46,
     "dynamicMenus": 2,
     "keyConflictsSameScope": 6
   },
@@ -3081,7 +3081,8 @@
       "shortLabel": null,
       "category": "File",
       "menus": [
-        "File > Import > Import MIDI…"
+        "File > Import > Import MIDI…",
+        "Media > Import MIDI…"
       ],
       "shortcut": null,
       "also": [],
@@ -5742,7 +5743,9 @@
       "label": "Add from Library…",
       "shortLabel": null,
       "category": "Media",
-      "menus": [],
+      "menus": [
+        "Media > Add from Library…"
+      ],
       "shortcut": null,
       "also": [],
       "scope": "global",
@@ -5753,7 +5756,7 @@
         "studio:not-music"
       ],
       "commandSearch": true,
-      "nativeMenu": false,
+      "nativeMenu": true,
       "handler": "App.setPicker(media)",
       "owner": "video",
       "tiers": {
@@ -5780,6 +5783,7 @@
       ],
       "primaryLocation": "Project media panel",
       "secondaryAccess": [
+        "menu",
         "Ctrl K"
       ],
       "screenLabels": [
@@ -5797,11 +5801,11 @@
     },
     {
       "id": "ai.openAssistant",
-      "label": "Assistant",
-      "shortLabel": "AI",
+      "label": "AI",
+      "shortLabel": null,
       "category": "AI",
       "menus": [
-        "AI > Assistant"
+        "AI > AI"
       ],
       "shortcut": null,
       "also": [],
@@ -5840,8 +5844,7 @@
         "Ctrl K"
       ],
       "screenLabels": [
-        "AI",
-        "Assistant"
+        "AI"
       ],
       "surfaces": [
         {
@@ -5853,7 +5856,7 @@
         {
           "kind": "top-bar",
           "where": "Home top bar",
-          "label": "Assistant",
+          "label": "AI",
           "via": "direct"
         }
       ],

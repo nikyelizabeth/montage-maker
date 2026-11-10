@@ -16,11 +16,12 @@ export const combinedLabelW = (w: number): number => {
   return c === LABEL_W_DEFAULT ? LABEL_W_COMBINED_DEFAULT : c
 }
 /**
- * Combined Studio video-lane wording (display only; the real group/panel names stay in tooltips).
- * An unnamed panel is "Main" (row 0) or "B-roll" / "B-roll 2" ...; a panel the person named keeps its own label.
+ * @deprecated Use `timelinePanelLabel` from `montage/panelName` (one source for Video + Music Video).
+ * Kept as a thin wrapper so older Combined callers keep compiling until they switch.
  */
 export const combinedPanelName = (row: number, customName: string | undefined, fallback: string): string =>
   customName && customName.trim() ? fallback : row <= 0 ? 'Main' : row === 1 ? 'B-roll' : `B-roll ${row}`
+/** Combined Studio group wording (display only; real group names stay in tooltips). */
 export const combinedGroupName = (real: string): string => (real === 'Text' ? 'Titles / Captions' : real)
 /** Row-height step bounds (a 1.25 factor per step; fractions come from dragging). */
 export const ROW_STEP_MIN = -8

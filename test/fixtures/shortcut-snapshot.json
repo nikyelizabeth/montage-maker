@@ -489,7 +489,8 @@
     "scope": "global",
     "local": false,
     "menu": [
-      "File > Import"
+      "File > Import",
+      "Media"
     ]
   },
   "music.exportMidi": {
@@ -984,7 +985,9 @@
     "also": [],
     "scope": "global",
     "local": false,
-    "menu": []
+    "menu": [
+      "Media"
+    ]
   },
   "ai.openAssistant": {
     "shortcut": null,

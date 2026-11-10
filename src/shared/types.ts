@@ -18,6 +18,7 @@ import type { ProjectKind } from './projectKind'
 import type { StartupPref } from './startup'
 import type { WorkspaceMode } from './workspaceMode'
 import type { InspectorPrefs } from './inspector'
+import type { KeymapState } from './keymap'
 
 export type MediaKind = 'image' | 'gif' | 'video'
 
@@ -527,6 +528,16 @@ export interface UiPrefs {
   workspaceMode?: WorkspaceMode
   /** Each workspace's own saved layout (panels, sizes, Quick/Advanced), restored when it is switched back to (SH-2). */
   studios?: Partial<Record<WorkspaceMode, StudioLayout>>
+  /**
+   * Saved Media tools recipes (Convert + Split/Trim merge). Profile-owned; never part of a project.
+   * Shape is cleaned by `cleanMediaToolsRecipes` in shared/mediaTools.ts (kept untyped here to avoid a cycle).
+   */
+  mediaToolsRecipes?: unknown[]
+  /**
+   * Shortcut keymap overlay (UQ-3). Profile-owned; cleaned by `parseKeymapState` in shared/keymap.ts.
+   * Absent = Default (Mirage). Never read from renderer localStorage after migration.
+   */
+  keymap?: KeymapState
 }
 
 export interface LibraryPrefs {

@@ -191,26 +191,38 @@ export function copyChain(chain: readonly MusicInsert[], makeId: (index: number)
 // ---- presets -----------------------------------------------------------------------------------------------------------
 
 export interface InsertPreset {
+  /** Stable factory id from `assets/music/presets/inserts` (`factory.*`); optional for forward compatibility. */
+  id?: string
   name: string
   type: InsertType
   mix: number
   params: number[]
 }
 
-const withParams = (type: InsertType, over: Record<string, number>): number[] =>
-  INSERT_PARAMS[type].map((p) => (over[p.key] !== undefined ? over[p.key] : p.def))
-
-/** Factory presets (read-only data; applying one is a normal undoable chain change). */
+/**
+ * Factory presets (read-only data; applying one is a normal undoable chain change).
+ * Frozen from `assets/music/presets/inserts/*.json` (`montage-insert-preset`) in bank-index order.
+ * Shared code stays I/O-free; `test/presetsLoad.test.ts` checks parity with the authored bank.
+ */
 export const FACTORY_PRESETS: InsertPreset[] = [
-  { name: 'Vocal presence', type: 'eq', mix: 1, params: withParams('eq', { f1: 120, g1: -2, f3: 3500, g3: 3, q3: 0.9, f4: 10000, g4: 2 }) },
-  { name: 'Remove rumble', type: 'highpass', mix: 1, params: withParams('highpass', { freq: 90, slope: 24 }) },
-  { name: 'Gentle leveller', type: 'compressor', mix: 1, params: withParams('compressor', { threshold: -20, ratio: 2.5, attack: 20, release: 200, knee: 10 }) },
-  { name: 'Drum glue', type: 'compressor', mix: 1, params: withParams('compressor', { threshold: -16, ratio: 4, attack: 30, release: 100, knee: 4, makeup: 2 }) },
-  { name: 'Safe master ceiling', type: 'limiter', mix: 1, params: withParams('limiter', { ceiling: -1, release: 100 }) },
-  { name: 'Noise gate', type: 'gate', mix: 1, params: withParams('gate', { threshold: -45, ratio: 30, hold: 80 }) },
-  { name: 'Slapback', type: 'delay', mix: 0.25, params: withParams('delay', { time: 110, feedback: 0.15, damping: 5000 }) },
-  { name: 'Small room', type: 'reverb', mix: 0.2, params: withParams('reverb', { size: 0.25, damping: 0.6 }) },
-  { name: 'Large hall', type: 'reverb', mix: 0.3, params: withParams('reverb', { size: 0.9, damping: 0.4 }) }
+  { id: 'factory.vocalpresence', name: 'Vocal presence', type: 'eq', mix: 1, params: [120, -2, 0.7, 400, 0, 1, 3500, 3, 0.9, 10000, 2, 0.7] },
+  { id: 'factory.removerumble', name: 'Remove rumble', type: 'highpass', mix: 1, params: [90, 24] },
+  { id: 'factory.gentleleveller', name: 'Gentle leveller', type: 'compressor', mix: 1, params: [-20, 2.5, 20, 200, 10, 0] },
+  { id: 'factory.drumglue', name: 'Drum glue', type: 'compressor', mix: 1, params: [-16, 4, 30, 100, 4, 2] },
+  { id: 'factory.safemaster', name: 'Safe master ceiling', type: 'limiter', mix: 1, params: [-1, 100, 0] },
+  { id: 'factory.noisegate', name: 'Noise gate', type: 'gate', mix: 1, params: [-45, 30, 1, 100, 80, -80] },
+  { id: 'factory.slapback', name: 'Slapback', type: 'delay', mix: 0.25, params: [110, 0.15, 5000, 0] },
+  { id: 'factory.smallroom', name: 'Small room', type: 'reverb', mix: 0.2, params: [0.25, 0.6, 1] },
+  { id: 'factory.largehall', name: 'Large hall', type: 'reverb', mix: 0.3, params: [0.9, 0.4, 1] },
+  { id: 'factory.airlift', name: 'Air lift', type: 'eq', mix: 1, params: [80, -1, 0.7, 400, 0, 1, 2500, 0, 1, 12000, 3.5, 0.6] },
+  { id: 'factory.telephone', name: 'Telephone', type: 'eq', mix: 1, params: [400, -12, 0.7, 1000, 4, 1.2, 2500, 2, 1, 6000, -10, 0.7] },
+  { id: 'factory.lowcut200', name: 'Low cut 200', type: 'highpass', mix: 1, params: [200, 24] },
+  { id: 'factory.darken', name: 'Darken', type: 'lowpass', mix: 1, params: [4500, 24] },
+  { id: 'factory.vocalcomp', name: 'Vocal compressor', type: 'compressor', mix: 1, params: [-18, 3.5, 8, 90, 8, 3] },
+  { id: 'factory.buspunch', name: 'Bus punch', type: 'compressor', mix: 1, params: [-12, 2, 5, 80, 2, 1] },
+  { id: 'factory.tighthiss', name: 'Tight hiss gate', type: 'gate', mix: 1, params: [-55, 40, 0.5, 60, 20, -70] },
+  { id: 'factory.pingpong', name: 'Ping-pong eighth', type: 'delay', mix: 0.3, params: [250, 0.4, 7000, 1] },
+  { id: 'factory.plate', name: 'Bright plate', type: 'reverb', mix: 0.22, params: [0.45, 0.25, 1] },
 ]
 
 export function applyPreset(id: string, preset: InsertPreset): MusicInsert {

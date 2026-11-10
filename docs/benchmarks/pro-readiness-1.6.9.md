@@ -168,6 +168,15 @@ No variant is clearly better (bar: <= 1/3 of the default's misses); pinning make
 
 **Untested: device offers only** WASAPI exclusive 144..704 / shared 480 (Odyssey G95SC, NVIDIA HDMI; device list of 2026-11-09). Moved to 1.6.10 with ASIO real-device testing (task 3513), follow-up planning/queue/3513a-NATIVE-rt-64frame-asio-device-and-dpc-trace.md.
 
+### Scarlett Solo WASAPI format probe (HW-SCARLETT-1, 2026-11-10)
+
+Read-only. Control rate left at 44.1 kHz (not changed). Driver Focusrite Usb 4.65.5.658 / Control 3.6.0.1822 / PID_8211. Artifacts: `planning/reports/HW-SCARLETT-1-wasapi-format-probe.json`, `planning/reports/HW-SCARLETT-1-engine-buffers-probe.json`.
+
+| Device | Backend | Mix / exclusive formats | Periods | Engine buffers (frames) | 64-frame |
+|---|---|---|---|---|---|
+| Scarlett Solo USB (Speakers + Analogue 1+2) | WASAPI shared | mix **44.1 kHz float32 stereo**; shared IsFormatSupported native only at 44.1; other rates → closest=mix | def 10 ms / min 3 ms (441 / 132 fr @ 44.1) | **441** only | no |
+| same | WASAPI exclusive | **44.1 kHz 16-bit PCM only** at current Control clock; 24/32 and 48–192 **unsupported** until approved Control rate change | same GetDevicePeriod | **132…2048** (stepped list; min 132) | **no 64** |
+
 ## Seek / loop soak (QB-seek-loop-soak-gap, 2026-11-09)
 
 New mode `npm run soak:rt:seekloop -- <s> <frames>` (rt_test.cpp `seekLoopSoak`; test code only, no engine change). Quiet PC (planning/QUIET + LANE-B-IDLE present before the first run, nothing else running), 48 kHz, 16 tracks sine, MMCSS Pro Audio (high), 1 ms timer, spin margin as default.
