@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-10 by Claude)
 Last commit: see git log (Home daypart tint commit)
-Done: cp1 partial: Home time-of-day backdrop (HubView data-daypart + styles.css); Home cards already show real project covers (RecentThumb).
-Next action: cp1 Player (ambient glow, chapter colours in playlist; Player component not yet located), then cp2-4.
+Done: cp1 CSS part: Home time-of-day backdrop; Player queue chapter stripes + static accent inset glow (video-sampled glow NOT done). cp2 partial: Browser Private tab accent top edge (token, all themes). Documents chord/paper/comment visuals NOT done (no such markup exists; no faking). cp3 DONE: ux-timeline-shots.mjs fixed (palette selector .cmd-search, "Music Video" label, open without music wait); harness 12/12 PASS, music/combined shots written to planning/app/shots/ux-tl-*.png.
+Next action: cp4 shots in every theme (Home, Player, Browser Private tab, timelines) + difference table in planning/reports/UX-visual-polish-v5.md; run full npm test + build before last commit (CSS).
 Failing: none (npm run typecheck passes)
 Files in progress (uncommitted): none after commit
 
