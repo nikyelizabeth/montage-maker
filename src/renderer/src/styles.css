@@ -7974,6 +7974,7 @@ html[data-chrome='integrated'] .view-head :is(button, input, select, a) {
 .browser-view.private .browser-tab {
   background: var(--accent-soft);
   border-color: var(--accent);
+  box-shadow: inset 0 3px 0 var(--accent-2);
 }
 .browser-address-star {
   position: absolute;
