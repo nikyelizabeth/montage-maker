@@ -1,13 +1,13 @@
 ﻿## STATE (updated 2026-11-10 by Claude)
 Last commit: see git log (cp-A: parseSmf, validateRenderRequest, commandState, audio:transport, evaluateGates paid down)
-Done: dependency landed on develop (ad4cf4f3); parseSmf, evaluateGates, validateRenderRequest, commandState, audioPlaybackIpc audio:transport extracted (tests: smf, audioRender, commands, scorecard pass)
-Next action: pay down MusicWorkspace (NEW 47) then the grown ones: browser.ts act#1 196->191, JobsPanel JobRow 112->107, LibraryView Browser 95->94, TimelineView 78->71, BrowserView 65->62; then `npm run health:check`, full npm test, build, report.
-Failing: health:check still lists MusicWorkspace + the 5 grown functions (last run before edits showed 11 failures)
-Files in progress (uncommitted): none of mine beyond what is committed; other dirty paths from entry left untouched
+Done: all checkpoints (cp1-cp3): 11 regressions paid down; health:check OK; typecheck clean; npm test 3207 tests / 0 fail; build OK; docs/MAP regenerated; report written
+Next action: none (task done)
+Failing: none
+Files in progress (uncommitted): none of mine; ~487 unrelated dirty paths from entry left untouched
 
 # Task
 
-Status: ready
+Status: done
 Model: sonnet
 Agents: cursor, claude
 Id: ARCH-complexity-paydown-rest
@@ -17,7 +17,7 @@ Size: medium
 Depends: ARCH-complexity-paydown-1.6.9
 Owns: src/main/browser.ts (act), src/renderer/src/components/JobsPanel.tsx (JobRow), src/renderer/src/components/LibraryView.tsx (Browser), src/renderer/src/components/BrowserView.tsx (BrowserView), src/shared/music/smf.ts (parseSmf), scripts/scorecard/evaluate.mjs (evaluateGates), src/shared/audioRender.ts (validateRenderRequest), src/renderer/src/components/music/MusicWorkspace.tsx (MusicWorkspace), src/shared/commands.ts (commandState), src/main/audioPlaybackIpc.ts (high-complexity anonymous), their tests, docs/benchmarks/health-baseline.json
 Must-not-touch: audio callback RT rules, registry format, crypto, project format
-Output: waiting — see planning/reports/ARCH-complexity-paydown-rest.md (re-verified 2026-11-10T15:15:48Z; no new commit)
+Output: done — commits 5493fac4 (cp1) + final paydown commit (see git log, "ARCH-complexity-paydown-rest"); report planning/reports/ARCH-complexity-paydown-rest.md
 
 # Goal
 Finish health:check after ARCH-complexity-paydown-1.6.9: the 19 grown-1.6.8 functions are paid down with a lower-only baseline, but 10 other high-complexity regressions remain on lane-b (outside that task's Owns). Extract helpers so each is at or below its previous baseline (or below threshold 40 if NEW), with no NEW â‰¥40 helpers and no new dependency cycles. Then `npm run health:check` must pass without raising any existing baseline complexity numbers.

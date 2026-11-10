@@ -1,34 +1,36 @@
 # ARCH-complexity-paydown-rest
 
-Agent: cursor  
-Result: waiting  
-Lane: A worktree (task header Lane: B)  
-Commits: b9f6b3f5 (waiting bookkeeping only)  
-Re-verified: 2026-11-10T15:00:25Z
+Agent: Claude
+Result: done
 
-## Journey status
-Unchanged — no code work this session.
+## What / why
+Dependency ARCH-complexity-paydown-1.6.9 was already on develop (ad4cf4f3). `npm run health:check` on entry failed with 11 regressions (the task listed 10; TimelineView 71 -> 78 was the extra). Each was paid down by extracting helpers; no behaviour change, no baseline raised.
 
-## Dependency unmet
-`Depends: ARCH-complexity-paydown-1.6.9` is not available on `develop`.
+## Changes (module: change)
+- `src/shared/music/smf.ts` parseSmf (NEW 111): readHeader, TrackReader class (meta/sysex/channel/tempo/signature methods), pairNotes, buildTempoMap, buildSignatures, readTrack. Parameter properties avoided (strip-only TS).
+- `src/shared/audioRender.ts` validateRenderRequest (NEW 50): validateRange, stemsValid, formatProblem (same checks and error order).
+- `src/shared/commands.ts` commandState (NEW 43): needHidesCommand + needDisabledReason (first unmet requirement is the reason, hidden still wins).
+- `src/main/audioPlaybackIpc.ts` (NEW 42 anonymous #8): audio:transport helpers (locateWithInstruments, startInstrumentHost, reseedInstrumentHost) and the stems branch of audio:render:start (chooseStemsFolder, stemJob, startStemRender). RT audio paths untouched (main-process IPC only).
+- `src/main/browser.ts` act (196 -> below 191): moveTab and historyList/historyOpen moved to actMoveTab/actHistory. historyDelete/historyClear intentionally stay in `act` because test/qaFixes162 (R4, private-window refusal) pins that shape; the test was not changed.
+- `src/renderer/.../JobsPanel.tsx` JobRow: JobStats, ExtractDetails components.
+- `src/renderer/.../LibraryView.tsx` Browser: useSmartMembers, smartIdOf.
+- `src/renderer/.../BrowserView.tsx` BrowserView: browserMenus, usePanelRequests, useBrowserState.
+- `src/renderer/.../TimelineView.tsx` TimelineView: topBands, loadOverviewOn/loadToolPrefs/saveToolPrefs, useClearAfter.
+- `src/renderer/.../music/MusicWorkspace.tsx` (NEW 47): MusicBody, ResizeHandle, useHiddenNotice, useStoredNumber, useEngineSync.
+- `scripts/scorecard/evaluate.mjs` evaluateGates (NEW 57): one function per gate, GATES table, same order/output.
+- `docs/MAP.md` regenerated.
 
-Evidence (this session):
-- `git rev-parse HEAD` → `5baa721944444bfd013eba00a90700a2d3db1a0d`
-- `git merge-base --is-ancestor d710a84d HEAD` → exit 1
-- `git log -1 --oneline d710a84d` → `d710a84d ARCH-complexity-paydown-1.6.9 cp3: lower-only baseline, layer/cycle fixes, follow-up 3465ca (cursor)`
-- `git branch -a --contains d710a84d` → empty (SHA orphaned after lane-b history rewrite)
-- lane-b tip → `8f46107b441c367ca1642395b599c8aa52005747` (`UX-music-add-audio-visible…`); `git merge-base --is-ancestor 3166f544 8f46107b` → exit 0 (squash that lists paydown cp1–cp3 is an ancestor); `git merge-base --is-ancestor d710a84d 8f46107b` → exit 1
-- `planning/merge-b/READY` → absent
-- `planning/merge-b/last-check.txt` → `3166f544dc…|07be1594…`
-- `planning/merge-b/FAILED-3166f544dc.md`: lane-b `3166f544` vs develop `07be1594`, `npm test` exit 1 (log `planning/logs/laneb-check-20261110-064817.log`)
-- Trailing failures in that log: `test/derivedAudio.test.ts` leftover `.wav.part` (`x3.wav.part` / `a.wav.part`), plus stem-batch / render-job attach assertions (ℹ fail 5)
-- Lane A must not cherry-pick/merge lane-b (runner merges after checks)
+## Evidence
+- `npm run health:check`: "Health check OK: no new serious regression" (7 cycles / baseline 7, 2 boundary / 2, 48 high-complexity / 48).
+- `npm run typecheck`: clean.
+- Focused: smf + smfProject 10/10, audioRender + audioRenderInstruments + commands 31/31, scorecard 7/7, uxMusicAddAudioVisible 6/6, qaFixes162 6/6.
+- Full `npm test`: tests 3207, pass 3206, fail 0 (1 skipped). An earlier full run had 1 failure (qaFixes162 R4, regex on browser.ts shape) which was fixed by keeping historyDelete/historyClear in `act`.
+- `npm run build`: succeeded.
+- No in-app harness run (no visual change intended; MusicWorkspace/Timeline/Browser/Jobs/Library are refactors only). Risk: renderer refactors are covered by typecheck + existing tests, not by a UI check.
 
-## health:check on develop
-Not re-run this session (dependency still unmet). Paying down only this task's Owns against develop's pre-paydown baseline would fight the parent lower-only rewrite still waiting on a successful lane-b merge.
+## Deviations / notes
+- MusicBody now owns the arrangement-height/dock-width state (previously in MusicWorkspace); both still persist via local storage, so values survive the body unmounting when no section exists.
+- Entry worktree had ~487 unrelated dirty paths (planning/shots etc.); not touched or committed.
 
-## Note for manager
-Task header is `Lane: B` and the follow-up belongs on lane B. It was promoted into lane A `CODEX-TASK.md` while parent paydown is only represented in the lane-b squash tip (`3166f544`, now under tip `8f46107b`) and that tip failed integration (`FAILED-3166f544dc`). After a green lane-b merge lands the parent baseline on develop, re-run (prefer lane B Owns / worktree). Unblocking likely needs the derivedAudio leftover-`.part` failures fixed on lane-b, not this task's complexity Owns.
-
-## Dirty at entry (not committed)
-482 dirty paths this session (inventory: `planning/reports/ARCH-complexity-paydown-rest-entry-status.txt`). Left untouched per CURRENT-RULES.
+## Follow-ups
+None required.

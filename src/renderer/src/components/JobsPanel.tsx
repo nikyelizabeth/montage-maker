@@ -52,6 +52,72 @@ function LibraryLine({ out }: { out: NonNullable<JobSummary['library']> }): Reac
 
 const when = (t: number): string => new Date(t).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })
 
+/** One-line progress summary of a job, by job type, plus ETA / duration. */
+function JobStats({ job }: { job: JobSummary }): React.JSX.Element {
+  return (
+    <div className="job-stats">
+      {job.type === 'extract' && job.extract ? (
+        <span>
+          {job.status === 'running' ? `${job.extract.stage[0]!.toUpperCase()}${job.extract.stage.slice(1)} · ` : ''}
+          {job.done.toLocaleString()} of {job.total.toLocaleString()} item{job.total === 1 ? '' : 's'}
+          {job.failed ? ` · ${job.failed.toLocaleString()} failed` : ''}
+          {job.extract.bytes > 0 ? ` · ${formatBytes(job.extract.bytes)}${job.extract.totalBytes ? ` of ${formatBytes(job.extract.totalBytes)}` : ''}` : ''}
+        </span>
+      ) : job.type === 'convert' ? (
+        <span>
+          {job.done.toLocaleString()} converted · {job.skipped.toLocaleString()} skipped · {job.failed.toLocaleString()} failed ·{' '}
+          {job.total.toLocaleString()} total
+        </span>
+      ) : job.type === 'split' ? (
+        <span>
+          {job.done.toLocaleString()} of {job.total.toLocaleString()} piece{job.total === 1 ? '' : 's'}
+          {job.failed ? ` · ${job.failed.toLocaleString()} failed` : ''} · {job.copy ? 'copied' : 're-encoded'}
+        </span>
+      ) : (
+        <span>
+          {job.done} of {job.total} video{job.total === 1 ? '' : 's'}
+          {job.render ? ` · ${job.render.segmentsDone.toLocaleString()}/${job.render.segmentsTotal.toLocaleString()} clips prepared` : ''}
+        </span>
+      )}
+      {job.status === 'running' && job.eta != null && <span>~{shortDuration(job.eta)} left</span>}
+      {job.status === 'done' && job.startedAt && job.finishedAt && (
+        <span>took {formatTime((job.finishedAt - job.startedAt) / 1000)}</span>
+      )}
+    </div>
+  )
+}
+
+/** Destination note and per-item list of a download (extract) job. */
+function ExtractDetails({ extract }: { extract: NonNullable<JobSummary['extract']> }): React.JSX.Element {
+  return (
+    <div className="muted small">
+      <p>
+        Saves to {extract.destination}. {extract.compat === 'enhanced' ? 'Enhanced Compatibility is on. ' : ''}{extract.convert ? ' Downloaded originals are kept temporarily as ordinary files in a private temporary folder and removed when the conversion ends.' : ''}
+      </p>
+      <ul className="extract-items">
+        {extract.items.map((it, i) => (
+          <li key={i} className={it.status === 'failed' ? 'error' : ''}>
+            {it.name} · {it.status === 'paused' ? 'paused' : it.status === 'done' ? 'done' : it.status === 'failed' ? 'failed' : it.stage.toLowerCase()}
+            {it.bytes > 0 && it.status !== 'done' ? ` · ${formatBytes(it.bytes)}${it.totalBytes ? ` of ${formatBytes(it.totalBytes)}` : ''}` : ''}
+            {it.note ? ` · ${it.note}` : ''}
+            {it.error ? ` · ${it.error}` : ''}
+            {it.tried && it.tried.length > 0 && (
+              <details>
+                <summary>What was tried{it.enhancedMayHelp ? ' (Enhanced Compatibility may help)' : ''}</summary>
+                <ul>
+                  {it.tried.map((t, k) => (
+                    <li key={k}>{t}</li>
+                  ))}
+                </ul>
+              </details>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
 const JobRow = memo(function JobRow({
   job,
   selected,
@@ -105,35 +171,7 @@ const JobRow = memo(function JobRow({
         </p>
       )}
       <ProgressBar label={`${job.title} progress`} value={fraction} />
-      <div className="job-stats">
-        {job.type === 'extract' && job.extract ? (
-          <span>
-            {job.status === 'running' ? `${job.extract.stage[0]!.toUpperCase()}${job.extract.stage.slice(1)} · ` : ''}
-            {job.done.toLocaleString()} of {job.total.toLocaleString()} item{job.total === 1 ? '' : 's'}
-            {job.failed ? ` · ${job.failed.toLocaleString()} failed` : ''}
-            {job.extract.bytes > 0 ? ` · ${formatBytes(job.extract.bytes)}${job.extract.totalBytes ? ` of ${formatBytes(job.extract.totalBytes)}` : ''}` : ''}
-          </span>
-        ) : job.type === 'convert' ? (
-          <span>
-            {job.done.toLocaleString()} converted · {job.skipped.toLocaleString()} skipped · {job.failed.toLocaleString()} failed ·{' '}
-            {job.total.toLocaleString()} total
-          </span>
-        ) : job.type === 'split' ? (
-          <span>
-            {job.done.toLocaleString()} of {job.total.toLocaleString()} piece{job.total === 1 ? '' : 's'}
-            {job.failed ? ` · ${job.failed.toLocaleString()} failed` : ''} · {job.copy ? 'copied' : 're-encoded'}
-          </span>
-        ) : (
-          <span>
-            {job.done} of {job.total} video{job.total === 1 ? '' : 's'}
-            {job.render ? ` · ${job.render.segmentsDone.toLocaleString()}/${job.render.segmentsTotal.toLocaleString()} clips prepared` : ''}
-          </span>
-        )}
-        {job.status === 'running' && job.eta != null && <span>~{shortDuration(job.eta)} left</span>}
-        {job.status === 'done' && job.startedAt && job.finishedAt && (
-          <span>took {formatTime((job.finishedAt - job.startedAt) / 1000)}</span>
-        )}
-      </div>
+      <JobStats job={job} />
       {job.timing && (job.status === 'queued' || job.status === 'running') && (
         <p className="muted small job-timing">
           {job.timing.waiting && job.timing.waiting.mid > 0 ? `Starts in ${timeRange(job.timing.waiting)} · ` : ''}
@@ -142,33 +180,7 @@ const JobRow = memo(function JobRow({
         </p>
       )}
       {job.render?.etaNote && job.status === 'running' && <p className="muted small">{job.render.etaNote}</p>}
-      {job.extract && (
-        <div className="muted small">
-          <p>
-            Saves to {job.extract.destination}. {job.extract.compat === 'enhanced' ? 'Enhanced Compatibility is on. ' : ''}{job.extract.convert ? ' Downloaded originals are kept temporarily as ordinary files in a private temporary folder and removed when the conversion ends.' : ''}
-          </p>
-          <ul className="extract-items">
-            {job.extract.items.map((it, i) => (
-              <li key={i} className={it.status === 'failed' ? 'error' : ''}>
-                {it.name} · {it.status === 'paused' ? 'paused' : it.status === 'done' ? 'done' : it.status === 'failed' ? 'failed' : it.stage.toLowerCase()}
-                {it.bytes > 0 && it.status !== 'done' ? ` · ${formatBytes(it.bytes)}${it.totalBytes ? ` of ${formatBytes(it.totalBytes)}` : ''}` : ''}
-                {it.note ? ` · ${it.note}` : ''}
-                {it.error ? ` · ${it.error}` : ''}
-                {it.tried && it.tried.length > 0 && (
-                  <details>
-                    <summary>What was tried{it.enhancedMayHelp ? ' (Enhanced Compatibility may help)' : ''}</summary>
-                    <ul>
-                      {it.tried.map((t, k) => (
-                        <li key={k}>{t}</li>
-                      ))}
-                    </ul>
-                  </details>
-                )}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+      {job.extract && <ExtractDetails extract={job.extract} />}
       {job.status === 'running' && job.type !== 'extract' ? (
         <PerfStrip job={job} />
       ) : (

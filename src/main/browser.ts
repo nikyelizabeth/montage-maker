@@ -1371,6 +1371,38 @@ const DATA_ACTIONS: ReadonlySet<string> = new Set(['prefsGet', 'prefs', 'pwState
 const str = (v: unknown, max = 2048): string => String(v ?? '').slice(0, max)
 
 /** `win` is the Browser window the request came from (the main one for the editor's "New Browser window" menu item). */
+/** History list and open (per profile; private visits are never in it). Delete/clear stay in `act`, next to their private-window refusal. */
+function actHistory(action: string, p: Record<string, unknown>, win: number, d: BrowserData): unknown {
+  if (action === 'historyOpen') {
+    // Opens an entry in the window that asked (a private window opens it privately; nothing is recorded there).
+    const r = checkUrl(str(p['url']))
+    if (!r.ok) return r
+    const tab = openTab(r.url, true, win)
+    return tab ? { ok: true } : { ok: false, error: tabRefusal(wins, win) ?? 'The tab could not be opened.' }
+  }
+  if (action === 'historyList') {
+    // A private window shows no history at all (it keeps none, and does not open the normal profile's list).
+    if (isPrivateWin(win)) return { ok: true, entries: [], keep: false, private: true }
+    d.history = pruneHistory(d.history, d.prefs.historyDays, Date.now())
+    return { ok: true, entries: searchHistory(d.history, str(p['query'], 200)).slice(0, MAX_HISTORY), keep: d.prefs.saveHistory }
+  }
+  return { ok: false, error: 'Unknown history action.' }
+}
+
+/** `to`: a window id, 'new' (with `x`/`y` where a dragged tab was let go), or 'here' (a tab dropped on this window's strip). */
+function actMoveTab(p: Record<string, unknown>, win: number): unknown {
+  const id = p['id']
+  if (typeof id !== 'number') return { ok: false, error: 'That tab is not open.' }
+  const to = p['to']
+  const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? Math.round(v) : null)
+  const x = num(p['x'])
+  const y = num(p['y'])
+  if (to === 'new') return moveTabTo(id, 'new', x !== null && y !== null ? { x, y } : null)
+  const dest = to === 'here' ? win : typeof to === 'number' ? to : null
+  if (dest === null || !wins.some((w) => w.id === dest)) return { ok: false, error: 'That Browser window is not open.' }
+  return moveTabTo(id, dest)
+}
+
 async function act(action: string, p: Record<string, unknown>, win: number): Promise<unknown> {
   if (action === 'unlock') return unlockBrowser(p['auth'])
   if (action === 'lock') return lockBrowser()
@@ -1417,14 +1449,9 @@ async function act(action: string, p: Record<string, unknown>, win: number): Pro
       if (main && !main.isDestroyed() && testWindowMode(process.env, app.isPackaged) !== 'hidden') main.focus()
       return { ok: true }
     }
-    // History (per profile; private visits are never in it). Entries are told apart by address and time.
-    case 'historyList': {
-      // A private window shows no history at all (it keeps none, and does not open the normal profile's list).
-      if (isPrivateWin(win)) return { ok: true, entries: [], keep: false, private: true }
-      const now = Date.now()
-      d.history = pruneHistory(d.history, d.prefs.historyDays, now)
-      return { ok: true, entries: searchHistory(d.history, str(p['query'], 200)).slice(0, MAX_HISTORY), keep: d.prefs.saveHistory }
-    }
+    case 'historyList':
+    case 'historyOpen':
+      return actHistory(action, p, win, d)
     case 'historyDelete': {
       if (isPrivateWin(win)) return { ok: false, error: 'Not available in a private window.' }
       d.history = removeHistoryEntry(d.history, str(p['url']), typeof p['at'] === 'number' ? p['at'] : -1)
@@ -1441,26 +1468,8 @@ async function act(action: string, p: Record<string, unknown>, win: number): Pro
       push()
       return { ok: true }
     }
-    case 'historyOpen': {
-      // Opens an entry in the window that asked (a private window opens it privately; nothing is recorded there).
-      const r = checkUrl(str(p['url']))
-      if (!r.ok) return r
-      const tab = openTab(r.url, true, win)
-      return tab ? { ok: true } : { ok: false, error: tabRefusal(wins, win) ?? 'The tab could not be opened.' }
-    }
-    // `to`: a window id, 'new' (with `x`/`y` where a dragged tab was let go), or 'here' (a tab dropped on this window's strip).
-    case 'moveTab': {
-      const id = p['id']
-      if (typeof id !== 'number') return { ok: false, error: 'That tab is not open.' }
-      const to = p['to']
-      const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? Math.round(v) : null)
-      const x = num(p['x'])
-      const y = num(p['y'])
-      if (to === 'new') return moveTabTo(id, 'new', x !== null && y !== null ? { x, y } : null)
-      const dest = to === 'here' ? win : typeof to === 'number' ? to : null
-      if (dest === null || !wins.some((w) => w.id === dest)) return { ok: false, error: 'That Browser window is not open.' }
-      return moveTabTo(id, dest)
-    }
+    case 'moveTab':
+      return actMoveTab(p, win)
     case 'mergeAll':
       return mergeInto(win)
     case 'activate':

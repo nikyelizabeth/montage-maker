@@ -657,18 +657,41 @@ function Settings({ snap, tab, act }: { snap: BrowserSnapshot; tab: TabView | un
   )
 }
 
-export function BrowserView(): React.JSX.Element {
-  const [snap, setSnap] = useState<BrowserSnapshot | null>(null)
-  const [panel, setPanel] = useState<Panel>(null)
-  const [text, setText] = useState('')
-  const [editing, setEditing] = useState(false)
-  const [note, setNote] = useState('')
-  const [mediaEv, setMediaEv] = useState<MediaDialogRequest | null>(null)
-  const [editBm, setEditBm] = useState<string | null>(null)
-  const [tabMenu, setTabMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null)
-  const page = useRef<HTMLDivElement>(null)
-  const covered = useCovered()
+interface BrowserMenuArgs {
+  act: (a: string, p?: Record<string, unknown>) => Promise<unknown>
+  setPanel: (p: Panel) => void
+  isPrivate: boolean
+  hasOthers: boolean
+  tab: TabView | undefined
+  showBar: boolean
+}
 
+/** The window items (shared with the tab context menu) and the "more" menu. */
+function browserMenus({ act, setPanel, isPrivate, hasOthers, tab, showBar }: BrowserMenuArgs): { windowItems: MenuItem[]; moreItems: MenuItem[] } {
+  const windowItems: MenuItem[] = [
+    { label: 'New Browser window', shortcut: 'Ctrl+N', onSelect: () => void act('newWindow', {}) },
+    { label: 'New private window', shortcut: 'Ctrl+Shift+N', onSelect: () => void act('newPrivateWindow', {}) },
+    { label: isPrivate ? 'Turn off Private Browsing (closes this window)' : 'Turn on Private Browsing', onSelect: () => void act('togglePrivate', {}) },
+    { label: 'History', shortcut: 'Ctrl+H', onSelect: () => setPanel('history') },
+    { label: 'Merge all windows into this one', disabled: !hasOthers, onSelect: () => void act('mergeAll', {}) }
+  ]
+  const popOut: MenuItem[] = window.location.search.includes('view=') ? [] : [{ label: 'Pop out', title: 'Show the Browser in a window of its own, for a second monitor', onSelect: () => void window.api.workspace.popOut('browser') }]
+  // Home, Media, Bookmarks, History and Lock are toolbar buttons; this menu holds the rest (no duplicate controls).
+  const moreItems: MenuItem[] = [
+    { label: 'Open externally', title: 'Open this page in your usual browser, for sign-ins that do not work here', disabled: !tab?.url, onSelect: () => void act('external', { id: tab?.id }) },
+    { separator: true, label: '' },
+    { label: 'Browser settings…', onSelect: () => setPanel('settings') },
+    { label: showBar ? 'Hide bookmarks bar' : 'Show bookmarks bar', shortcut: 'Ctrl+Shift+B', onSelect: () => void act('prefs', { prefs: { showBar: !showBar } }) },
+    { separator: true, label: '' },
+    { label: 'New tab', onSelect: () => void act('open', {}) },
+    ...windowItems,
+    ...popOut
+  ]
+  return { windowItems, moreItems }
+}
+
+/** Opens the panel another part of the app asked for (before or after this view mounted). */
+function usePanelRequests(setPanel: (p: Panel) => void): void {
   useEffect(() => {
     if (pendingPanel) {
       setPanel(pendingPanel)
@@ -680,8 +703,11 @@ export function BrowserView(): React.JSX.Element {
     }
     window.addEventListener('mm-browser-panel', on)
     return () => window.removeEventListener('mm-browser-panel', on)
-  }, [])
+  }, [setPanel])
+}
 
+/** The Browser snapshot (first read + pushes) and the page right-click menu's choices that need this panel. */
+function useBrowserState(setSnap: (s: BrowserSnapshot) => void, setNote: (t: string) => void, setMediaEv: (e: MediaDialogRequest) => void): void {
   useEffect(() => {
     let live = true
     // A refused read (decoy session) shows an ordinary blank Browser, not a loading screen.
@@ -697,7 +723,23 @@ export function BrowserView(): React.JSX.Element {
       off()
       offMenu()
     }
-  }, [])
+  }, [setSnap, setNote, setMediaEv])
+}
+
+export function BrowserView(): React.JSX.Element {
+  const [snap, setSnap] = useState<BrowserSnapshot | null>(null)
+  const [panel, setPanel] = useState<Panel>(null)
+  const [text, setText] = useState('')
+  const [editing, setEditing] = useState(false)
+  const [note, setNote] = useState('')
+  const [mediaEv, setMediaEv] = useState<MediaDialogRequest | null>(null)
+  const [editBm, setEditBm] = useState<string | null>(null)
+  const [tabMenu, setTabMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null)
+  const page = useRef<HTMLDivElement>(null)
+  const covered = useCovered()
+
+  usePanelRequests(setPanel)
+  useBrowserState(setSnap, setNote, setMediaEv)
 
   const act = useCallback(async (a: string, p?: Record<string, unknown>): Promise<Reply & Record<string, unknown>> => {
     const r = await window.api.browser.do(a, p)
@@ -752,24 +794,7 @@ export function BrowserView(): React.JSX.Element {
     { label: 'Move to window', disabled: !others.length, items: others.map((w) => ({ label: w.label, onSelect: () => void act('moveTab', { id, to: w.id }) })) }
   ]
   const isPrivate = state.private
-  const windowItems: MenuItem[] = [
-    { label: 'New Browser window', shortcut: 'Ctrl+N', onSelect: () => void act('newWindow', {}) },
-    { label: 'New private window', shortcut: 'Ctrl+Shift+N', onSelect: () => void act('newPrivateWindow', {}) },
-    { label: isPrivate ? 'Turn off Private Browsing (closes this window)' : 'Turn on Private Browsing', onSelect: () => void act('togglePrivate', {}) },
-    { label: 'History', shortcut: 'Ctrl+H', onSelect: () => setPanel('history') },
-    { label: 'Merge all windows into this one', disabled: !others.length, onSelect: () => void act('mergeAll', {}) }
-  ]
-  // Home, Media, Bookmarks, History and Lock are toolbar buttons; this menu holds the rest (no duplicate controls).
-  const moreItems: MenuItem[] = [
-    { label: 'Open externally', title: 'Open this page in your usual browser, for sign-ins that do not work here', disabled: !tab?.url, onSelect: () => void act('external', { id: tab?.id }) },
-    { separator: true, label: '' },
-    { label: 'Browser settings…', onSelect: () => setPanel('settings') },
-    { label: data.prefs.showBar ? 'Hide bookmarks bar' : 'Show bookmarks bar', shortcut: 'Ctrl+Shift+B', onSelect: () => void act('prefs', { prefs: { showBar: !data.prefs.showBar } }) },
-    { separator: true, label: '' },
-    { label: 'New tab', onSelect: () => void act('open', {}) },
-    ...windowItems,
-    ...(!window.location.search.includes('view=') ? [{ label: 'Pop out', title: 'Show the Browser in a window of its own, for a second monitor', onSelect: () => void window.api.workspace.popOut('browser') }] : [])
-  ]
+  const { windowItems, moreItems } = browserMenus({ act, setPanel, isPrivate, hasOthers: others.length > 0, tab, showBar: data.prefs.showBar })
   const MIME = 'application/x-mm-browser-tab'
   return (
     <div

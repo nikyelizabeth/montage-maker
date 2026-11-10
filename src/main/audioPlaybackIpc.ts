@@ -22,7 +22,7 @@ import { realtimeCapture } from './realtimeBounce'
 import { planDerived, type DerivedPlan } from '../shared/music/derivedAudio'
 import path from 'node:path'
 import { MAX_REF_LENGTH, RateGate, lengthInSamples, placeSequential, validateImportRequest, validateMetronomeGraph, validateTransportRequest } from '../shared/audioPlayback'
-import { RENDER_CHANNELS, containerExtension, containerLabel, containerOf, defaultRenderName, outputFileProblem, planStems, renderFileFilter, renderSpan, stemFileProblem, stemSection, validateRenderRequest, wavSizeProblem } from '../shared/audioRender'
+import { type RenderContainer, type RenderRequest, RENDER_CHANNELS, containerExtension, containerLabel, containerOf, defaultRenderName, outputFileProblem, planStems, renderFileFilter, renderSpan, stemFileProblem, stemSection, validateRenderRequest, wavSizeProblem } from '../shared/audioRender'
 import { encodingSink, isEncoded } from './audioEncode'
 import { testHooksOn } from '../shared/testHooks'
 import { FLAGS } from '../shared/startup'
@@ -267,6 +267,107 @@ const isTestHooks = (): boolean => testHooksOn(process.env, app.isPackaged)
 /** Instrument playback/export (DAW-D8c 7d-ii): on whenever the Music Studio is (the service gets `--instruments` then), or under test hooks. */
 const instrumentsOn = (): boolean => FLAGS.musicStudio || isTestHooks()
 
+interface StemRenderStart {
+  sender: Electron.WebContents
+  section: MusicSection
+  viaInstruments: boolean
+  domain: ReturnType<typeof activeAudioProtectionDomain>
+  s: PlaybackSession
+  refs: Record<string, string>
+  request: RenderRequest
+  span: { startSample: number; lengthSamples: number }
+  container: RenderContainer
+}
+
+/** The folder for the stems: the dialog answer (the window never names a path), or the test hook's folder. Null: cancelled. */
+async function chooseStemsFolder(sender: Electron.WebContents): Promise<string | null> {
+  if (isTestHooks() && process.env['MM_TEST_STEMS_DIR']) return process.env['MM_TEST_STEMS_DIR']
+  const win = BrowserWindow.fromWebContents(sender)
+  const res = await dialog.showOpenDialog(win!, { title: 'Folder for the stems', defaultPath: app.getPath('music'), properties: ['openDirectory', 'createDirectory'] })
+  return res.canceled || !res.filePaths[0] ? null : res.filePaths[0]
+}
+
+/** One stem's render job: its own section, instrument score and sampler sources, sink and space check. */
+function stemJob(c: StemRenderStart, folder: string, it: ReturnType<typeof planStems>[number], plainRequest: Omit<RenderRequest, 'stems'>, target: string): { job: RenderJobParams } | { error: string } {
+  const { domain, refs, container, span } = c
+  const sec = stemSection(c.section, it.trackIds)
+  let instr: InstrumentScore | undefined
+  if (c.viaInstruments) {
+    const built = buildInstrumentScore(sec, span.startSample, span.lengthSamples)
+    if (!built.ok) return { error: `MIDI cannot be rendered: ${built.reason}.` }
+    instr = built.value
+  }
+  const loaded: number[] = []
+  const samplers: SamplerSources = {
+    plan: (trackId) => samplerFromInstrument(sec.tracks.find((x) => x.id === trackId)?.instrument as { [k: string]: unknown } | undefined),
+    loader: createSampleLoader({ pump: c.s.pump, resolve: resolveMedia, sampleRate: () => sec.sampleRate, ref: (media) => refs[media] })
+  }
+  return {
+    job: {
+      ...(instr ? { instruments: instr, samples: {
+        attach: (tracks: InstrumentScore['tracks']) => attachSamplers(tracks, samplers, loaded),
+        release: async () => { const hs = loaded.splice(0); for (const h of hs) await samplers.loader.unload(h).catch(() => undefined) }
+      } } : {}),
+      title: `${domain ? 'Encrypted stem' : 'Stem'} ${String(it.index).padStart(2, '0')} ${it.name}`,
+      file: target,
+      request: plainRequest,
+      sampleRate: sec.sampleRate,
+      startSample: span.startSample,
+      lengthSamples: span.lengthSamples,
+      prepare: async () => {
+        await live?.stop()
+        lastMetronomeKey = '' // the service graph is now the stem's: the next editor sync must be a full one
+        const s = await c.s.sync(sec, refs)
+        return { ok: s.ok, error: s.error, missing: s.missing, failed: s.failed }
+      },
+      openSink: async () => {
+        let inner: RenderSink
+        if (!domain) inner = await plainSink(target)
+        else {
+          await registerProtectedAudioOutput(domain, target)
+          const key = protectedAudioKey(domain)
+          if (!key) throw new Error('Unlock this audio protection domain to render the stems.')
+          inner = await encryptedSink(target, key, Buffer.from(domain, 'hex'))
+        }
+        return isEncoded(container) ? encodingSink(inner, { container, bitDepth: c.request.bitDepth, kbps: c.request.kbps, title: c.request.title }) : inner
+      },
+      spaceProblem: async (bytes: number) => {
+        const free = await freeBytes(folder).catch(() => null)
+        return free !== null && free < bytes + 50e6 ? 'There is not enough free space for these stems on that drive.' : null
+      }
+    }
+  }
+}
+
+/** DAW-D17b: stems go to a folder chosen in the dialog (the window never names a path); the file names come from the plan. */
+async function startStemRender(c: StemRenderStart): Promise<unknown> {
+  const { container, domain } = c
+  const stemsAsk = c.request.stems!
+  const folder = await chooseStemsFolder(c.sender)
+  if (!folder) return { ok: false, cancelled: true }
+  const probe = outputFileProblem(path.join(folder, `x.${containerExtension(container)}`), container)
+  if (probe) return { ok: false, error: probe }
+  const fst = await stat(folder).catch(() => null)
+  if (!fst?.isDirectory()) return { ok: false, error: "That folder can't be found." }
+  const plan = planStems(c.section, 'Mix', containerExtension(container), { mode: stemsAsk.mode, includeMaster: stemsAsk.master === true })
+  if (!plan.length) return { ok: false, error: 'There is nothing audible to export as stems.' }
+  const { stems: _unused, ...plainRequest } = c.request
+  void _unused
+  const files: string[] = []
+  const items: RenderJobParams[] = []
+  for (const it of plan) {
+    const bad = stemFileProblem(it.file)
+    if (bad) return { ok: false, error: bad }
+    const stemTarget = path.resolve(domain ? path.join(folder, it.file) + '.mmenc' : path.join(folder, it.file))
+    const made = stemJob(c, folder, it, plainRequest, stemTarget)
+    if ('error' in made) return { ok: false, error: made.error }
+    files.push(stemTarget)
+    items.push(made.job)
+  }
+  const batch = renderJobs(c.s.service).addBatch(items)
+  return batch.ok ? { ok: true, id: batch.ids[0], ids: batch.ids, file: folder, files } : { ok: false, error: batch.error }
+}
+
 export function registerAudioPlaybackIpc(handle: Handle): void {
   handle('audio:render:start', async (e, raw: unknown, refsRaw: unknown, requestRaw: unknown) => {
     const m = readMusic(raw)
@@ -292,80 +393,7 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
     const tooBig = wavSizeProblem(span.value.lengthSamples, RENDER_CHANNELS, rq.value.bitDepth)
     if (tooBig) return { ok: false, error: tooBig }
     // DAW-D17b: stems go to a folder chosen in the dialog (the window never names a path); the file names come from the plan.
-    const stemsAsk = rq.value.stems
-    if (stemsAsk) {
-      let folder: string | null
-      if (isTestHooks() && process.env['MM_TEST_STEMS_DIR']) folder = process.env['MM_TEST_STEMS_DIR']
-      else {
-        const win = BrowserWindow.fromWebContents((e as { sender: Electron.WebContents }).sender)
-        const res = await dialog.showOpenDialog(win!, { title: 'Folder for the stems', defaultPath: app.getPath('music'), properties: ['openDirectory', 'createDirectory'] })
-        folder = res.canceled || !res.filePaths[0] ? null : res.filePaths[0]
-      }
-      if (!folder) return { ok: false, cancelled: true }
-      const probe = outputFileProblem(path.join(folder, `x.${containerExtension(container)}`), container)
-      if (probe) return { ok: false, error: probe }
-      const fst = await stat(folder).catch(() => null)
-      if (!fst?.isDirectory()) return { ok: false, error: "That folder can't be found." }
-      const plan = planStems(m.section, 'Mix', containerExtension(container), { mode: stemsAsk.mode, includeMaster: stemsAsk.master === true })
-      if (!plan.length) return { ok: false, error: 'There is nothing audible to export as stems.' }
-      const { stems: _unused, ...plainRequest } = rq.value
-      void _unused
-      const files: string[] = []
-      const items: RenderJobParams[] = []
-      for (const it of plan) {
-        const bad = stemFileProblem(it.file)
-        if (bad) return { ok: false, error: bad }
-        const stemTarget = path.resolve(domain ? path.join(folder, it.file) + '.mmenc' : path.join(folder, it.file))
-        const sec = stemSection(m.section, it.trackIds)
-        let instr: InstrumentScore | undefined
-        if (viaInstruments) {
-          const built = buildInstrumentScore(sec, span.value.startSample, span.value.lengthSamples)
-          if (!built.ok) return { ok: false, error: `MIDI cannot be rendered: ${built.reason}.` }
-          instr = built.value
-        }
-        const loaded: number[] = []
-        const samplers: SamplerSources = {
-          plan: (trackId) => samplerFromInstrument(sec.tracks.find((x) => x.id === trackId)?.instrument as { [k: string]: unknown } | undefined),
-          loader: createSampleLoader({ pump: k.s.pump, resolve: resolveMedia, sampleRate: () => sec.sampleRate, ref: (media) => refs[media] })
-        }
-        files.push(stemTarget)
-        items.push({
-          ...(instr ? { instruments: instr, samples: {
-            attach: (tracks: InstrumentScore['tracks']) => attachSamplers(tracks, samplers, loaded),
-            release: async () => { const hs = loaded.splice(0); for (const h of hs) await samplers.loader.unload(h).catch(() => undefined) }
-          } } : {}),
-          title: `${domain ? 'Encrypted stem' : 'Stem'} ${String(it.index).padStart(2, '0')} ${it.name}`,
-          file: stemTarget,
-          request: plainRequest,
-          sampleRate: sec.sampleRate,
-          startSample: span.value.startSample,
-          lengthSamples: span.value.lengthSamples,
-          prepare: async () => {
-            await live?.stop()
-            lastMetronomeKey = '' // the service graph is now the stem's: the next editor sync must be a full one
-            const s = await k.s.sync(sec, refs)
-            return { ok: s.ok, error: s.error, missing: s.missing, failed: s.failed }
-          },
-          openSink: async () => {
-            let inner: RenderSink
-            if (!domain) inner = await plainSink(stemTarget)
-            else {
-              await registerProtectedAudioOutput(domain, stemTarget)
-              const key = protectedAudioKey(domain)
-              if (!key) throw new Error('Unlock this audio protection domain to render the stems.')
-              inner = await encryptedSink(stemTarget, key, Buffer.from(domain, 'hex'))
-            }
-            return isEncoded(container) ? encodingSink(inner, { container, bitDepth: rq.value.bitDepth, kbps: rq.value.kbps, title: rq.value.title }) : inner
-          },
-          spaceProblem: async (bytes: number) => {
-            const free = await freeBytes(folder!).catch(() => null)
-            return free !== null && free < bytes + 50e6 ? 'There is not enough free space for these stems on that drive.' : null
-          }
-        })
-      }
-      const batch = renderJobs(k.s.service).addBatch(items)
-      return batch.ok ? { ok: true, id: batch.ids[0], ids: batch.ids, file: folder, files } : { ok: false, error: batch.error }
-    }
+    if (rq.value.stems) return startStemRender({ sender: (e as { sender: Electron.WebContents }).sender, section: m.section, viaInstruments, domain, s: k.s, refs, request: rq.value, span: span.value, container })
     // The file comes from the save dialog (the window never names a path). The in-app harness answers the dialog with
     // MM_TEST_SAVE_WAV, honoured only with the test hooks (an unpackaged app with isolated data).
     let file: string | null

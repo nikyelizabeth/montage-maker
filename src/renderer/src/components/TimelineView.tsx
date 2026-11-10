@@ -459,6 +459,53 @@ function buildTimelineClipContextMenuItems(
  * The montage timeline: one row per panel, scenes side by side. Drawn on one canvas, so only the
  * clips in view cost anything; a native scroll area handles zoom and scrolling.
  */
+/** Heights of the bands above the panel rows: sections + ruler, scene strip, the Backgrounds group. */
+function topBands(o: { linkAxis: boolean; sectionCount: number; showScenes: boolean; bgListEmpty: boolean; scenes: Arrangement['scenes']; bgOpen: boolean; bgTotal: number }): {
+  secH: number; rulerH: number; bgHdrY: number; emptyBg: boolean; bgY: number; bgBodyH: number
+} {
+  const secH = o.sectionCount && !o.linkAxis ? SECTION_H : 0
+  const rulerH = o.linkAxis ? 0 : RULER_H + secH
+  const bgHdrY = rulerH + (o.showScenes ? SCENE_H : 0)
+  const emptyBg = o.bgListEmpty && o.scenes.every((s) => layerList(s.effects?.background).length === 0)
+  const bgY = bgHdrY + (emptyBg ? 0 : GROUP_HEADER_H)
+  const bgBodyH = emptyBg ? 0 : o.bgOpen ? o.bgTotal : GROUP_SUMMARY_H
+  return { secH, rulerH, bgHdrY, emptyBg, bgY, bgBodyH }
+}
+
+/** Overview strip preference (local storage; default on). */
+function loadOverviewOn(): boolean {
+  try {
+    return localStorage.getItem('mm.timelineOverview') !== '0'
+  } catch {
+    return true
+  }
+}
+
+function loadToolPrefs(): ToolbarPrefs {
+  try {
+    return parseToolbarPrefs(localStorage.getItem(TOOLBAR_PREFS_KEY))
+  } catch {
+    return parseToolbarPrefs(null)
+  }
+}
+
+function saveToolPrefs(p: ToolbarPrefs): void {
+  try {
+    localStorage.setItem(TOOLBAR_PREFS_KEY, JSON.stringify(p))
+  } catch {
+    /* preference only */
+  }
+}
+
+/** Clears a transient note after `ms`. */
+function useClearAfter(note: string | null, clear: (v: null) => void, ms: number): void {
+  useEffect(() => {
+    if (!note) return
+    const t = setTimeout(() => clear(null), ms)
+    return () => clearTimeout(t)
+  }, [note, clear, ms])
+}
+
 export function TimelineView({ project, timeline, editable, scenes, selectedScenes = [], onSelectScenes, onRegenerateScenes, onAddMusic, onWantHeight, mediaProblem, linkAxis = false, songLanes = false, hideTransport = false }: Props): React.JSX.Element {
   // Effects resolved (memoized): blocks show each clip's own filter and transition.
   const a = effectiveArrangement(project)
@@ -520,37 +567,17 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   const musicLoop = useMusicLoop()
   const mkLayer = useRef<HTMLDivElement>(null)
   /** Overview strip above the timeline: view preference only (local storage), hideable. */
-  const [overviewOn, setOverviewOn] = useState(() => {
-    try {
-      return localStorage.getItem('mm.timelineOverview') !== '0'
-    } catch {
-      return true
-    }
-  })
+  const [overviewOn, setOverviewOn] = useState(loadOverviewOn)
   /** Which edit tools show and in what order: a view preference (local storage), never project data. */
-  const [toolPrefs, setToolPrefsState] = useState<ToolbarPrefs>(() => {
-    try {
-      return parseToolbarPrefs(localStorage.getItem(TOOLBAR_PREFS_KEY))
-    } catch {
-      return parseToolbarPrefs(null)
-    }
-  })
+  const [toolPrefs, setToolPrefsState] = useState<ToolbarPrefs>(loadToolPrefs)
   const setToolPrefs = (p: ToolbarPrefs): void => {
     setToolPrefsState(p)
-    try {
-      localStorage.setItem(TOOLBAR_PREFS_KEY, JSON.stringify(p))
-    } catch {
-      /* preference only */
-    }
+    saveToolPrefs(p)
   }
   const [confirmRebuild, setConfirmRebuild] = useState(false)
   const [panelNote, setPanelNote] = useState<string | null>(null)
   const [removeAsk, setRemoveAsk] = useState<number | null>(null)
-  useEffect(() => {
-    if (!panelNote) return
-    const t = setTimeout(() => setPanelNote(null), 5000)
-    return () => clearTimeout(t)
-  }, [panelNote])
+  useClearAfter(panelNote, setPanelNote, 5000)
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null)
   const [markersOpen, setMarkersOpen] = useState(false)
   const pasteOpen = usePasteDialog()
@@ -599,13 +626,8 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   // Section strip (named range markers) above the time ruler; the ruler grows by its height only when sections exist.
   const sections = useMemo(() => sectionBands(a.markers, a.duration), [a.markers, a.duration])
   // Combined Studio (linkAxis): the bar ruler and SONG SECTIONS row of the music band below are the only ruler, so none is drawn here.
-  const secH = sections.length && !linkAxis ? SECTION_H : 0
-  const rulerH = linkAxis ? 0 : RULER_H + secH
-  const bgHdrY = rulerH + (showScenes ? SCENE_H : 0)
   // An empty Backgrounds group is not drawn either; "+ Add track" offers a layer instead.
-  const emptyBg = bgList.length === 0 && a.scenes.every((s) => layerList(s.effects?.background).length === 0)
-  const bgY = bgHdrY + (emptyBg ? 0 : GROUP_HEADER_H)
-  const bgBodyH = emptyBg ? 0 : bgOpen ? bgRowTops.total : GROUP_SUMMARY_H
+  const { secH, rulerH, bgHdrY, emptyBg, bgY, bgBodyH } = topBands({ linkAxis, sectionCount: sections.length, showScenes, bgListEmpty: bgList.length === 0, scenes: a.scenes, bgOpen, bgTotal: bgRowTops.total })
   // Panels group header (arrow, name, count) sits under the backgrounds group; `headerH` is where the rows start.
   const panelsHdrY = bgY + bgBodyH
   const headerH = panelsHdrY + GROUP_HEADER_H

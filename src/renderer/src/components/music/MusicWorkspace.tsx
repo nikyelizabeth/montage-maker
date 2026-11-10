@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { TempoMap } from '../../../../shared/music/timebase'
 import { normalizeDevicePrefs, parseDeviceState, type DeviceChoice } from '../../../../shared/audioDevices'
-import { INSTRUMENT_HOST_TRACK_TYPES, readMusic } from '../../../../shared/music/model'
+import { INSTRUMENT_HOST_TRACK_TYPES, readMusic, type MusicSection } from '../../../../shared/music/model'
 import { cleanReason, fromDeviceState, STARTING, statusLabel, type EngineStatus } from '../../../../shared/music/engineStatus'
 import type { WorkspaceView } from '../../../../shared/workspaceMode'
 import { registerMusicShortcuts } from '../../store/musicShortcuts'
@@ -96,57 +96,37 @@ function loadHiddenNotices(): string[] {
   }
 }
 
-export function MusicWorkspace({ music, view }: { music: unknown; view: WorkspaceView }): React.JSX.Element {
-  const status = useEngineStatus()
-  useEffect(() => registerMusicShortcuts(), [])
-  const read = readMusic(music)
-  const section = read.status === 'ok' ? read.section : null
-  const clips = section ? section.tracks.reduce((n, t) => n + (t.clips?.length ?? 0), 0) + (section.midi?.clips.length ?? 0) : 0
-  const tempo = section?.tempoMap[0]?.bpm
-  const sig = section?.timeSigMap[0]
-  const ready = status.kind === 'ready'
-  const tempoMap = useMemo(() => (section ? new TempoMap({ tempo: section.tempoMap, sig: section.timeSigMap }, section.sampleRate) : null), [section])
-  const limitation = section ? musicRenderRefusal(audioOnlySection(section)) : null
-  // The insert-effects notice can be hidden for this session; a different limitation text (another project or feature) shows again.
+/** The insert-effects notice can be hidden for this session; a different limitation text (another project or feature) shows again. */
+function useHiddenNotice(limitation: string | null): { noticeHidden: boolean; hideNotice: () => void } {
   // Mix render keeps refusing on its own (RenderMixDialog / main), so hiding the notice never hides the refusal.
-  const [hiddenNotices, setHiddenNotices] = useState(loadHiddenNotices)
-  const noticeHidden = !!limitation && hiddenNotices.includes(limitation)
+  const [hidden, setHidden] = useState(loadHiddenNotices)
   const hideNotice = (): void => {
     if (!limitation) return
-    const next = [...hiddenNotices, limitation]
-    setHiddenNotices(next)
+    const next = [...hidden, limitation]
+    setHidden(next)
     try {
       sessionStorage.setItem(NOTICE_KEY, JSON.stringify(next))
     } catch {
       /* view state only */
     }
   }
+  return { noticeHidden: !!limitation && hidden.includes(limitation), hideNotice }
+}
+
+/** Persists a view-state number (panel size) to local storage; never part of the project. */
+function useStoredNumber(key: string, value: number): void {
+  useEffect(() => {
+    try {
+      localStorage.setItem(key, String(value))
+    } catch {
+      /* view state only */
+    }
+  }, [key, value])
+}
+
+/** The engine follows the section: after an edit (debounced) the clips are loaded and the graph is set, so play streams audio. Returns the sync error, if any. */
+function useEngineSync(ready: boolean, section: MusicSection | null): string {
   const [syncError, setSyncError] = useState('')
-  const [arrH, setArrH] = useState(loadArrH)
-  const [dockW, setDockW] = useState(loadDock)
-  useEffect(() => {
-    try {
-      localStorage.setItem(DOCK_KEY, String(dockW))
-    } catch {
-      /* view state only */
-    }
-  }, [dockW])
-  // The view mode (Arrange / Mix / Edit) is chosen with the page tabs of the studio bar (Header).
-  const mode = useMusicViewMode()
-  const panels = panelsFor(mode)
-  // DAW-CARRY-5: while the mixer is in its own window, its docked place says so and offers Dock back (one mixer at a time).
-  const away = useDetached()
-  const mixerAway = away.includes('musicMixer')
-  // DAW-CARRY-5b: the same for the arrangement (its split handle goes with it; the lower panel and the mixer get the height).
-  const arrAway = away.includes('arrangement')
-  useEffect(() => {
-    try {
-      localStorage.setItem(ARR_KEY, String(arrH))
-    } catch {
-      /* view state only */
-    }
-  }, [arrH])
-  // The engine follows the section: after an edit (debounced) the clips are loaded and the graph is set, so play streams audio.
   const metronome = useMetronome()
   useEffect(() => {
     if (!ready || !section) return
@@ -162,6 +142,153 @@ export function MusicWorkspace({ music, view }: { music: unknown; view: Workspac
       clearTimeout(timer)
     }
   }, [ready, section, metronome])
+  return syncError
+}
+
+interface ResizeHandleProps {
+  className: string
+  orientation: 'horizontal' | 'vertical'
+  label: string
+  min: number
+  max: number
+  value: number
+  testId: string
+  /** +1: the value grows with the pointer; -1: it shrinks (a dock on the right edge). */
+  dragSign: 1 | -1
+  /** Arrow key -> change of the value. */
+  keyDeltas: Record<string, number>
+  clamp: (n: number) => number
+  onChange: (n: number) => void
+}
+
+/** A keyboard- and pointer-resizable split handle (view state only). */
+function ResizeHandle(p: ResizeHandleProps): React.JSX.Element {
+  const horizontal = p.orientation === 'horizontal'
+  return (
+    <div
+      className={p.className}
+      role="separator"
+      aria-orientation={p.orientation}
+      aria-label={p.label}
+      aria-valuemin={p.min}
+      aria-valuemax={p.max}
+      aria-valuenow={p.value}
+      tabIndex={0}
+      data-testid={p.testId}
+      onPointerDown={(e) => {
+        const p0 = horizontal ? e.clientY : e.clientX
+        const v0 = p.value
+        const move = (ev: PointerEvent): void => p.onChange(p.clamp(v0 + p.dragSign * ((horizontal ? ev.clientY : ev.clientX) - p0)))
+        const up = (): void => {
+          window.removeEventListener('pointermove', move)
+          window.removeEventListener('pointerup', up)
+        }
+        window.addEventListener('pointermove', move)
+        window.addEventListener('pointerup', up)
+      }}
+      onKeyDown={(e) => {
+        const d = p.keyDeltas[e.key]
+        if (d === undefined) return
+        p.onChange(p.clamp(p.value + d))
+        e.preventDefault()
+      }}
+    />
+  )
+}
+
+/** Arrangement, lower panel and mixer for the chosen view mode, with their split handles. */
+function MusicBody({ section }: { section: MusicSection }): React.JSX.Element {
+  const [arrH, setArrH] = useState(loadArrH)
+  const [dockW, setDockW] = useState(loadDock)
+  useStoredNumber(DOCK_KEY, dockW)
+  useStoredNumber(ARR_KEY, arrH)
+  // The view mode (Arrange / Mix / Edit) is chosen with the page tabs of the studio bar (Header).
+  const mode = useMusicViewMode()
+  const panels = panelsFor(mode)
+  // DAW-CARRY-5: while the mixer is in its own window, its docked place says so and offers Dock back (one mixer at a time).
+  const away = useDetached()
+  const mixerAway = away.includes('musicMixer')
+  // DAW-CARRY-5b: the same for the arrangement (its split handle goes with it; the lower panel and the mixer get the height).
+  const arrAway = away.includes('arrangement')
+  return (
+    <div className="music-body" data-mode={mode} data-testid="music-body">
+      <div className="music-main">
+        {panels.arrangement && arrAway && (
+          <div className="split-arr detached" data-testid="music-panel-arrangement" data-detached="true">
+            <Detached id="arrangement" what="The arrangement" />
+          </div>
+        )}
+        {panels.arrangement && !arrAway && (
+          <div className="split-arr" style={{ ['--arr-h' as string]: `${arrH}px` }} data-testid="music-panel-arrangement">
+            <Arrangement section={section} />
+          </div>
+        )}
+        {panels.arrangement && !arrAway && (
+          <ResizeHandle
+            className="split-handle"
+            orientation="horizontal"
+            label="Resize arrangement and mixer"
+            min={ARR_MIN}
+            max={ARR_MAX}
+            value={arrH}
+            testId="arr-mixer-split"
+            dragSign={1}
+            keyDeltas={{ ArrowUp: -20, ArrowDown: 20 }}
+            clamp={clampArrH}
+            onChange={setArrH}
+          />
+        )}
+        {/* 3436b1b: the lower panel (Piano roll, Clip editor, Song properties) sits right under the arrangement so its fields are visible
+            at 1920x1080 without scrolling past the tall mixer; the mixer follows it and the workspace scrolls to it. */}
+        {panels.lower && <LowerPanel section={section} />}
+      </div>
+      {/* FIX-UX-DAW-CARRY-5-review F10: while the mixer is in its own window the dock shrinks to a slim placeholder (no resize
+          handle) and the arrangement gets the width; the saved dock width is kept and comes back with Dock back. */}
+      {panels.mixer && panels.arrangement && mixerAway && (
+        <div className="music-dock detached" data-testid="music-dock" data-detached="true">
+          <Detached id="musicMixer" what="The music mixer" />
+        </div>
+      )}
+      {panels.mixer && panels.arrangement && !mixerAway && (
+        <>
+          <ResizeHandle
+            className="split-handle-v"
+            orientation="vertical"
+            label="Resize mixer dock"
+            min={DOCK_MIN}
+            max={DOCK_MAX}
+            value={dockW}
+            testId="mixer-dock-split"
+            dragSign={-1}
+            keyDeltas={{ ArrowLeft: 20, ArrowRight: -20 }}
+            clamp={clampDock}
+            onChange={setDockW}
+          />
+          <div className="music-dock" style={{ width: dockW }} data-testid="music-dock">
+            <Mixer section={section} docked />
+          </div>
+        </>
+      )}
+      {panels.mixer && !panels.arrangement && (mixerAway ? <Detached id="musicMixer" what="The music mixer" /> : <Mixer section={section} />)}
+    </div>
+  )
+}
+
+export function MusicWorkspace({ music, view }: { music: unknown; view: WorkspaceView }): React.JSX.Element {
+  const status = useEngineStatus()
+  useEffect(() => registerMusicShortcuts(), [])
+  const read = readMusic(music)
+  const section = read.status === 'ok' ? read.section : null
+  const clips = section ? section.tracks.reduce((n, t) => n + (t.clips?.length ?? 0), 0) + (section.midi?.clips.length ?? 0) : 0
+  const tempo = section?.tempoMap[0]?.bpm
+  const sig = section?.timeSigMap[0]
+  const ready = status.kind === 'ready'
+  const tempoMap = useMemo(() => (section ? new TempoMap({ tempo: section.tempoMap, sig: section.timeSigMap }, section.sampleRate) : null), [section])
+  const limitation = section ? musicRenderRefusal(audioOnlySection(section)) : null
+  // The insert-effects notice can be hidden for this session; a different limitation text (another project or feature) shows again.
+  // Mix render keeps refusing on its own (RenderMixDialog / main), so hiding the notice never hides the refusal.
+  const { noticeHidden, hideNotice } = useHiddenNotice(limitation)
+  const syncError = useEngineSync(ready, section)
   return (
     <div className="music-workspace" data-testid="music-workspace">
       {syncError && (
@@ -172,98 +299,7 @@ export function MusicWorkspace({ music, view }: { music: unknown; view: Workspac
       <TransportBar tempoMap={tempoMap} bpm={tempo} midiTrackIds={section ? section.tracks.filter(t => INSTRUMENT_HOST_TRACK_TYPES.includes(t.type)).map(t => t.id) : []} engineReady={status.kind === 'ready'} sampleRate={status.kind === 'ready' ? status.sampleRate : (section?.sampleRate ?? 48000)} />
       {limitation && !noticeHidden && <Notice testId="music-feature-notice" onDismiss={hideNotice}>{limitation}</Notice>}
       {!!section?.takeLanes?.length && <p className="muted small" data-testid="music-takes-notice">Earlier recording passes are saved as take lanes. Pick takes and fades in the take lanes panel under the arrangement; a track with a comp plays the comp.</p>}
-      {section && (
-        <div className="music-body" data-mode={mode} data-testid="music-body">
-          <div className="music-main">
-      {section && panels.arrangement && arrAway && (
-        <div className="split-arr detached" data-testid="music-panel-arrangement" data-detached="true">
-          <Detached id="arrangement" what="The arrangement" />
-        </div>
-      )}
-      {section && panels.arrangement && !arrAway && (
-        <div className="split-arr" style={{ ['--arr-h' as string]: `${arrH}px` }} data-testid="music-panel-arrangement">
-          <Arrangement section={section} />
-        </div>
-      )}
-      {section && panels.arrangement && !arrAway && (
-        <div
-          className="split-handle"
-          role="separator"
-          aria-orientation="horizontal"
-          aria-label="Resize arrangement and mixer"
-          aria-valuemin={ARR_MIN}
-          aria-valuemax={ARR_MAX}
-          aria-valuenow={arrH}
-          tabIndex={0}
-          data-testid="arr-mixer-split"
-          onPointerDown={(e) => {
-            const y0 = e.clientY
-            const h0 = arrH
-            const move = (ev: PointerEvent): void => setArrH(clampArrH(h0 + ev.clientY - y0))
-            const up = (): void => {
-              window.removeEventListener('pointermove', move)
-              window.removeEventListener('pointerup', up)
-            }
-            window.addEventListener('pointermove', move)
-            window.addEventListener('pointerup', up)
-          }}
-          onKeyDown={(e) => {
-            if (e.key === 'ArrowUp') setArrH((h) => clampArrH(h - 20))
-            else if (e.key === 'ArrowDown') setArrH((h) => clampArrH(h + 20))
-            else return
-            e.preventDefault()
-          }}
-        />
-      )}
-      {/* 3436b1b: the lower panel (Piano roll, Clip editor, Song properties) sits right under the arrangement so its fields are visible
-          at 1920x1080 without scrolling past the tall mixer; the mixer follows it and the workspace scrolls to it. */}
-      {panels.lower && <LowerPanel section={section} />}
-          </div>
-          {/* FIX-UX-DAW-CARRY-5-review F10: while the mixer is in its own window the dock shrinks to a slim placeholder (no resize
-              handle) and the arrangement gets the width; the saved dock width is kept and comes back with Dock back. */}
-          {panels.mixer && panels.arrangement && mixerAway && (
-            <div className="music-dock detached" data-testid="music-dock" data-detached="true">
-              <Detached id="musicMixer" what="The music mixer" />
-            </div>
-          )}
-          {panels.mixer && panels.arrangement && !mixerAway && (
-            <>
-              <div
-                className="split-handle-v"
-                role="separator"
-                aria-orientation="vertical"
-                aria-label="Resize mixer dock"
-                aria-valuemin={DOCK_MIN}
-                aria-valuemax={DOCK_MAX}
-                aria-valuenow={dockW}
-                tabIndex={0}
-                data-testid="mixer-dock-split"
-                onPointerDown={(e) => {
-                  const x0 = e.clientX
-                  const w0 = dockW
-                  const move = (ev: PointerEvent): void => setDockW(clampDock(w0 - (ev.clientX - x0)))
-                  const up = (): void => {
-                    window.removeEventListener('pointermove', move)
-                    window.removeEventListener('pointerup', up)
-                  }
-                  window.addEventListener('pointermove', move)
-                  window.addEventListener('pointerup', up)
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === 'ArrowLeft') setDockW((w) => clampDock(w + 20))
-                  else if (e.key === 'ArrowRight') setDockW((w) => clampDock(w - 20))
-                  else return
-                  e.preventDefault()
-                }}
-              />
-              <div className="music-dock" style={{ width: dockW }} data-testid="music-dock">
-                <Mixer section={section} docked />
-              </div>
-            </>
-          )}
-          {panels.mixer && !panels.arrangement && (mixerAway ? <Detached id="musicMixer" what="The music mixer" /> : <Mixer section={section} />)}
-        </div>
-      )}
+      {section && <MusicBody section={section} />}
       <div className={`studio-notice${section ? ' compact' : ''}`} data-testid="music-empty" data-state={section ? (clips ? 'content' : 'empty') : read.status}>
         {section && clips === 0 && (
           <>

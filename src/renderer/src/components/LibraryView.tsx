@@ -245,6 +245,30 @@ interface BrowserProps extends Omit<Props, 'onNotice'> {
   last: ReturnType<typeof useImports>['last']
 }
 
+const smartIdOf = (place: LibraryPlace): string | null => (place.type === 'smart' ? place.id : null)
+
+/** Member ids of a smart collection (null while loading). Re-asked when the library's assets or protected areas change. */
+function useSmartMembers(smartId: string | null, ...deps: unknown[]): Set<string> | null {
+  const [ids, setIds] = useState<Set<string> | null>(null)
+  useEffect(() => {
+    setIds(null)
+    if (!smartId) return
+    let stale = false
+    const t = setTimeout(() => {
+      window.api.library
+        .smartMembers(smartId)
+        .then((found) => !stale && setIds(new Set(Array.isArray(found) ? found : [])))
+        .catch(() => !stale && setIds(new Set()))
+    }, 150)
+    return () => {
+      stale = true
+      clearTimeout(t)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [smartId, ...deps])
+  return ids
+}
+
 function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToPanel, onNotice, picker, running, last, projectFiles, onUseOneFile, favorites = [] }: BrowserProps): React.JSX.Element {
   const [query, setQuery] = useState<LibraryQuery>({ ...DEFAULT_QUERY, sort: prefs.sort, desc: prefs.desc })
   const [dupOpen, setDupOpen] = useState<DupScope | null>(null)
@@ -270,23 +294,8 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
   })
 
   // A smart collection's members are worked out by the main process (it holds the analysis and vectors); only ids come back.
-  const smartId = place.type === 'smart' ? place.id : null
-  const [smartIds, setSmartIds] = useState<Set<string> | null>(null)
-  useEffect(() => {
-    setSmartIds(null)
-    if (!smartId) return
-    let stale = false
-    const t = setTimeout(() => {
-      window.api.library
-        .smartMembers(smartId)
-        .then((ids) => !stale && setSmartIds(new Set(Array.isArray(ids) ? ids : [])))
-        .catch(() => !stale && setSmartIds(new Set()))
-    }, 150)
-    return () => {
-      stale = true
-      clearTimeout(t)
-    }
-  }, [smartId, lib.assets, lib.protection.areas])
+  const smartId = smartIdOf(place)
+  const smartIds = useSmartMembers(smartId, lib.assets, lib.protection.areas)
 
   const pickerAccept = picker?.accept
   const exact = useMemo(() => {
