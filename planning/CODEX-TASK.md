@@ -1,13 +1,13 @@
 ﻿## STATE (updated 2026-11-10 by Claude)
-Last commit: (this commit) UX-registry-music-track-actions: track mute/solo/arm/add group/return as registry commands (F15)
-Done: checkpoint 1
+Last commit: (this commit) fix lint:boundaries: music track command bindings moved to store/musicTrackCommands.ts
+Done: checkpoint 1; autocheck lint:boundaries fix (typecheck ok, boundaries ratchet ok, commands+commandSearch tests 28/28 pass)
 Next action: none here; checkpoints 2-3 moved to planning/queue/3500a0c-UX-registry-music-track-actions-b.md
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: done
+Status: ready
 Model: sonnet
 Id: UX-registry-music-track-actions
 Release: 1.6.10
@@ -33,3 +33,8 @@ Remainder of UX audit F15 (planning/reports/ux/UX-AUDIT-2026-11.md). The Music t
 - Registers: registry entries only where missing
 - New shared pattern?: no
 - Map: regenerate ui:inventory and docs:map
+
+
+## Runner automatic check FAILED (2026-11-10T08:33:16)
+After commit(s) fb8e34f..8c946e4: typecheck exit 0, lint:boundaries exit 1. Log: planning/logs/autocheck-A-20261110-083312.log. FIX THIS FIRST (read the log), commit the fix, then continue the task. If the task is done, set Status: ready again until this passes.
+
