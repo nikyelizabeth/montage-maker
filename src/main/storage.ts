@@ -12,8 +12,10 @@ import { getDataKey, isEncrypted } from './security'
 import { isProtectedEnvelope } from './projectFile'
 
 /** App files stored as `<name>.json`, or `<name>.enc` while encryption is on. */
-export type AppFile = 'settings' | 'session' | 'metacache' | 'jobs' | 'hwcache' | 'benchmark' | 'perfhistory' | 'splitrates' | 'updates' | 'browser' | 'wspresets' | 'audiodevices' | 'audiorecpreset' | 'audiosrcquality' | 'midi-devices'
-const APP_FILES: AppFile[] = ['settings', 'session', 'metacache', 'jobs', 'hwcache', 'benchmark', 'perfhistory', 'splitrates', 'updates', 'browser', 'wspresets', 'audiodevices', 'audiorecpreset', 'audiosrcquality', 'midi-devices']
+export type AppFile = 'settings' | 'session' | 'metacache' | 'jobs' | 'hwcache' | 'benchmark' | 'perfhistory' | 'splitrates' | 'updates' | 'browser' | 'wspresets' | 'audiodevices' | 'audiorecpreset' | 'audiosrcquality' | 'midi-devices' | 'plugincache'
+// 'plugincache' (DAW-E2) is read/written by pluginScanner.ts with the same .json/.enc naming; listed so encryption
+// on/off converts it and removing app data deletes it.
+const APP_FILES: AppFile[] = ['settings', 'session', 'metacache', 'jobs', 'hwcache', 'benchmark', 'perfhistory', 'splitrates', 'updates', 'browser', 'wspresets', 'audiodevices', 'audiorecpreset', 'audiosrcquality', 'midi-devices', 'plugincache']
 
 export const userDir = (): string => app.getPath('userData')
 export const thumbsDir = (): string => path.join(userDir(), 'thumbs')
