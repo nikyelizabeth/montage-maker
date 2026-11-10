@@ -1,38 +1,61 @@
-﻿## STATE (updated 2026-11-10T14:05 by claude-opus)
-Last commit: (this commit) 1.6.10 review: UIREVIEW-DAW-E2 Plugins dialog FAIL (5 medium), fix task 35201a queued (claude-opus)
-Done: cp1 (all shots Read), cp2 (report, verdict FAIL), cp3 (35201a fix task queued)
-Next action: none — task done; 35201a-FIX-DAW-E2-plugins-dialog-review runs next.
-Failing: none (review harness: 2 harness-side FAILs in the themes check — synthetic Tab, Ctrl K typed into open dialog; re-checked Ctrl K in the many check 5/5)
-Files in progress (uncommitted): none of mine (pre-existing dirty planning/ paths left untouched)
+﻿## STATE (updated 2026-11-10T14:30 by claude-opus)
+Last commit: (this commit) 1.6.10 plugins: DAW-E3a cp1 bus negotiation
+Done: E3a-cp1 (src/shared/plugins/busNegotiation.ts + test/pluginBusNegotiation.test.ts 10/10)
+Split (recorded at execution, per Sizing): E3a = effects, bus negotiation, host process, shared-memory handoff, crash bypass; E3b = instruments + MIDI.
+Next action: E3a-cp2 native PluginHandoff.h (shared-memory SPSC block exchange, late-block bypass, sanitise, generation) + mm-plugin-handoff-test with simulated host (stub gain, crash injection).
+Failing: none
+Files in progress (uncommitted): none
 
 # Task
 
-Status: done
+Status: ready
 Model: opus
 Agents: claude-opus
-Id: UIREVIEW-DAW-E2
-Release: 1.6.10
-Lane: A
-Size: small
-Depends: DAW-E2
-Owns: planning/reports/UIREVIEW-DAW-E2.md, planning/reports/fidelity (review images only), planning/app/shots (review shots only), planning/queue (one fix task file only)
-Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline
+Id: DAW-E3
 
-# Goal
-UI reviewer (owner 2026-11-08 17:30 PT). You did NOT build this screen; review it strictly and independently. Screen: the new **Plugins** dialog (Music Studio / Music Video, Tools â€º Pluginsâ€¦), component `src/renderer/src/components/music/PluginBrowser.tsx` in the shared `UiDialog` (size L).
-Targets: there is NO concept board for a Plugin Browser in planning/designs/concept/ (checked by the builder 2026-11-10). Review against docs/spec/ux-guidelines.md, the design system (docs/design-system/) and the neighbouring Audio device setup dialog (same layout classes `mu-audio*`), and the owner rules in planning/CURRENT-RULES.md.
-Evidence: planning/app/shots/daw-e2-plugins-1280x800.png (Mirage theme) and docs/help/music/images/plugins-quarantine.png. Builder's check: `npm run harness:plugins` (needs `npm run build` and `npm run build:native`; isolated data; MM_TEST_PLUGIN_FOLDERS points the scan at a temp stub folder). Shoot the other themes (Studio, Hardware, Light, Gray, Pink, High contrast) at 1366x768 and 1440x900 by copying that check with a theme setting (all-themes gate, owner 2026-11-09 15:03).
+## Goal
+Host VST3 instruments and effects in the plugin-host process (DAW-E1 design), process audio through the track chain with bounded latency, and negotiate channel layouts without silently dropping channels. Built on the C8 insert chain (1.6.6) and the 1.6.7 MIDI path.
 
-UX check (owner philosophy 2026-11-08): duplicate controls; look-alike buttons with different behaviour; priority tier (Scan is primary; Add folder/Remove/Clear secondary); unclear labels ("Clear" on a quarantined row, "Ready" badge); help text in the layout (only the short empty-state line "No plugins listed yet. Press Scan." is shown); command registry/Ctrl K access (`music.pluginBrowser`, Tools menu, advanced tier); small-window usability (long folder paths, long reasons wrapping); keyboard/focus (SegmentedControl, table buttons); every state (scanning: Stop + progress, error notice, rebuilt-cache notice, empty, no match).
+## Scope
+- Plugin-host child process (native, JUCE VST3 hosting classes, VST3 SDK MIT notice included). Loads plugins only from the scanner's validated, non-quarantined list (DAW-E2).
+- Audio blocks exchanged with the audio service through the shared-memory handoff from DAW-E1. Missing host block = bypass for that block, underrun counted and reported.
+- Instrument tracks: MIDI events arrive from the service with sample offsets; the instrument renders into the track.
+- Effect inserts: plugin takes the place of a built-in insert in the chain, same bypass / dry-wet controls as C8.
+- Bus negotiation (IMM-PLUG, SCALE multichannel I/O): offer the track's layout from DAW-C1; if the plugin does not accept it, try the layouts the plugin accepts (stereo, mono, other supported); tell the user which layout was used; never silently drop channels. If no accepted layout can carry the channels, refuse the insert with a message.
+- Host crash: restart the host, bypass the affected plugin slots, show a notice; the audio service and all other tracks keep running.
+- Recording and export are not blocked by plugin failures; an export that includes a bypassed plugin states that in the report.
 
-## Checkpoints
-1. Read every app shot yourself (Read the images). Done when: the report lists each shot read.
-2. Write planning/reports/UIREVIEW-DAW-E2.md: verdict PASS or FAIL, a difference/usability table (element | expected | app | difference | severity high/medium/low). Done when: the file exists with a verdict.
-3. If any high or medium finding: write ONE fix task `planning/queue/35201a-FIX-DAW-E2-plugins-dialog-review.md` (Status: queued, Model: opus, Agents: claude-opus, Lane: A, Owns: src/renderer/src/components/music/PluginBrowser.tsx, src/renderer/src/store/plugins.ts, src/renderer/src/styles.css (plugin dialog rules only), docs/help/music/plugins.md, docs/help/music/images/plugins-quarantine.png, planning/app/checks/daw-e2-plugins.mjs; Depends: UIREVIEW-DAW-E2) listing every finding with its done-when (re-shoot + Read the image). Review-loop cap (manager 2026-11-10 04:20): at most this one fix round; further polish goes to queue-hold. Then set Status: done.
-4. If PASS: set Status: done. The manager writes the SIGNOFF line.
-Never change product code in this task. Commit the report (git add -f) with subject "1.6.10 review: UIREVIEW-DAW-E2 ... (<Agent>)".
+- Forward compatibility (ADDENDUM-AUDIO-ENGINE-2026-11-07 AE-1): the host manager takes the number of plugin-host processes and the plugin-to-host assignment as parameters (default: one shared host). Do not hard-code a single host; 3566-DAW-E6b adds Grouped/Individual modes on top.
 
-## Manager decisions (made by the builder, DAW-E2)
-- Dialog, not a docked panel: same pattern as Audio device setup; the `pluginBrowser` workspace window kind stays disabled until hosting (DAW-E3) gives it a reason to stay open.
-- Advanced tier, Tools menu: plugin management is rare compared with arranging; it is also in Ctrl K.
-- Quarantined files are rows in the same list (badge + reason + detail), filterable with "Quarantined", never hidden.
+## Acceptance criteria (from the addendum, copied)
+- "Prioritize reliable VST3 instrument/effect hosting."
+- Section 7: "Host representative supported VST3 instruments and effects, restore their state, survive plugin scan failure, handle missing plugins without corrupting a project."
+- Immersive addendum: "VST3 bus/channel-layout negotiation: offer the track layout, fall back to layouts the plugin accepts, tell the user, never silently drop channels."
+- Scale addendum: "VST3 bus arrangements beyond stereo (multichannel plugin I/O)."
+- Architecture: plugin hosting never runs on the audio callback thread.
+
+## Tests
+- Headless, null device: bus negotiation table tests (track 5.1 with stereo-only plugin => stereo fallback reported; 7.1 with 5.1-capable plugin => 5.1 reported; no accepted layout => insert refused, no channel dropped).
+- Fixture: a stub effect with known gain; offline render equals expected samples.
+- Crash injection: host killed mid-block => audio service keeps running, plugin bypassed, notice raised, restart succeeds.
+- Test-only hooks only; no test code path in release builds.
+- Run the test files touched plus `npm run typecheck`.
+
+## In-app checks
+One check on the test instance: insert the stub effect on a track, play, confirm the bypass notice after a forced host kill. Screenshot. Representative real plugins (owner-supplied): the user checks on hardware (see "Manual checks needed" in the report).
+
+## Security notes
+Host receives only the plugin path from the validated list; no Library keys; no other-profile file paths; messages validated in both directions; the host runs with user rights.
+
+## Depends on
+DAW-E1 (3510), DAW-E2 (3520), DAW-C1 (3310), DAW-C8 (3370), DAW-D MIDI routing from 1.6.7 (if not delivered, stop and report: instrument tracks cannot be done).
+
+## Sizing
+Probably larger than 1-3 hours. If it is, split at execution time into E3a (effects, bus negotiation) and E3b (instruments, MIDI) and record the split in the report; do not renumber other PLAN files.
+
+## Rules
+- Read CLAUDE.md first; docs win on conflicts. Never touch the stable 1.2.0 checkout or real user data.
+- Track B: add a short "Readiness check" to the report.
+- Commit rule: when the task is done, commit your work on develop with a message in the style of git log ("1.6.10 plugins: DAW-E3 ..."), after the relevant tests pass. Never leave finished work uncommitted.
+
+Review hardening (owner 2026-11-06): hosting and scanning run inside the RH-2 boundary from 3519 (scanner too: scanning untrusted binaries is itself sandboxed).
