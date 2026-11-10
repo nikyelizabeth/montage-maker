@@ -8,7 +8,7 @@
  * the decrypted data only for the length of one action. If the file cannot be opened (another Windows account, a
  * replaced lock) it is reported as `unreadable` and left untouched until the user explicitly resets it.
  */
-import { safeStorage } from 'electron'
+import { sealerProblem, sealText, unsealText } from './platform'
 import { createHash, hkdfSync } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { readFile, rm } from 'node:fs/promises'
@@ -41,7 +41,8 @@ const fingerprint = (key: Buffer): string => createHash('sha256').update(derive(
 
 /** Whether passwords can be stored now, and why not. */
 export function storeAvailability(): { ok: true } | { ok: false; reason: string } {
-  if (!safeStorage.isEncryptionAvailable()) return { ok: false, reason: 'Windows data protection is not available, so passwords cannot be saved safely.' }
+  const problem = sealerProblem()
+  if (problem) return { ok: false, reason: problem }
   if (lockConfigured() && !getVaultKey()) return { ok: false, reason: 'Unlock the app to use saved passwords.' }
   return { ok: true }
 }
@@ -53,7 +54,7 @@ export async function readStore(): Promise<StoreState> {
   try {
     const env = JSON.parse(await readFile(file(), 'utf8')) as Envelope
     if (env.v !== 1 || typeof env.data !== 'string') return { state: 'unreadable' }
-    const inner = Buffer.from(safeStorage.decryptString(Buffer.from(env.data, 'base64')), 'base64')
+    const inner = Buffer.from(unsealText(Buffer.from(env.data, 'base64')), 'base64')
     const key = getVaultKey()
     let json: Buffer
     if (env.bound) {
@@ -76,7 +77,7 @@ export async function writeStore(store: PasswordStore, bind = true): Promise<voi
   const key = bind ? getVaultKey() : null
   const json = Buffer.from(JSON.stringify(store), 'utf8')
   const inner = key ? encryptBuffer(derive(key, 'mm-browser-passwords-v1'), json) : json
-  const env: Envelope = { v: 1, bound: !!key, ...(key ? { fp: fingerprint(key) } : {}), data: safeStorage.encryptString(inner.toString('base64')).toString('base64') }
+  const env: Envelope = { v: 1, bound: !!key, ...(key ? { fp: fingerprint(key) } : {}), data: sealText(inner.toString('base64')).toString('base64') }
   await writeAtomic(file(), JSON.stringify(env))
 }
 

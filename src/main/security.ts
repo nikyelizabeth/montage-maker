@@ -43,7 +43,7 @@ import {
   PROJECT_CLOSE_DEFAULT
 } from '../shared/securityPolicy'
 import { checkVerifier, makeVerifier, type Verifier } from './kdf'
-import { dataDir, now } from './platform'
+import { dataDir, now, sealerRefusal } from './platform'
 import { flushMidiBeforeRevocation, hasMidiFlusher, revokeMidiNow } from './midiLockFlush'
 import {
   addPending,
@@ -659,6 +659,9 @@ export function unlock(method: UnlockMethod, secret: string | string[]): Promise
     }
     if (!locked) return { ok: true }
     if (damaged) return { ok: false, error: damagedMessage }
+    // No usable keyring: refuse before counting an attempt; nothing is changed or deleted.
+    const refusal = sealerRefusal()
+    if (refusal) return { ok: false, error: refusal }
     const seq = lockSeq
     const t = now()
     const isBackup = method === 'master' || method === 'recovery'
@@ -818,6 +821,10 @@ async function dropCollidingDecoys(primarySecret: string | null, masterSecret: s
 export function setPrimary(auth: string, mode: LockMode, secret: string): Promise<SecurityResult> {
   return serial(async () => {
     if (locked) return { ok: false, error: 'Unlock the app first.' }
+    if (mode !== 'off') {
+      const refusal = sealerRefusal()
+      if (refusal) return { ok: false, error: refusal }
+    }
     const resetting = needsNewSecret
     if (!resetting) {
       const a = await authorize(auth)

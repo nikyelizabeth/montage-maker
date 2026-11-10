@@ -39,7 +39,7 @@ import { applyAppearance, initAppearance, overlayColors } from './appearance'
 import { getAppearance, windowBackground } from './appearanceState'
 import { splashHtml } from './splashHtml'
 import { DECOY_REPLIES } from './decoy'
-import { setClock, setDataDir, setSealer } from './platform'
+import { electronSealer, setClock, setDataDir, setSealer } from './platform'
 import { registerReplicaRelay } from './replicaRelay'
 import { installAppMenu } from './appMenu'
 import { closeMonitor, closeMonitors, initMonitorWindows, openMonitor, openMonitors } from './monitorWindows'
@@ -464,7 +464,7 @@ setRecordingIdleListener(() => {
   if (isEncrypted()) void queueProfileAudioProtection().catch(() => {})
 })
 configureAudit(app.getPath('userData'))
-setSealer({ available: () => safeStorage.isEncryptionAvailable(), seal: (t) => safeStorage.encryptString(t), unseal: (b) => safeStorage.decryptString(b) })
+setSealer(electronSealer(safeStorage))
 // Isolated runs (MONTAGE_USER_DATA) may move the clock to check time-based security rules.
 if (process.env['MONTAGE_USER_DATA'] && process.env['MM_CLOCK_OFFSET_MS']) {
   const off = Number(process.env['MM_CLOCK_OFFSET_MS']) || 0
