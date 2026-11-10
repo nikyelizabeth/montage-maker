@@ -38,6 +38,24 @@ test('a sealed project file stays sealed in its snapshot: no plaintext on disk',
   }
 })
 
+test("restore is limited to the project's own snapshot folder: foreign ids and paths are refused", async () => {
+  const { restoreProjectSnapshot, createManualSnapshot } = await import('../src/main/storage')
+  const a = path.join(dir, 'a.mmproj')
+  const b = path.join(dir, 'b.mmproj')
+  writeFileSync(a, '{"title":"A1"}')
+  writeFileSync(b, '{"title":"B1"}')
+  const fromB = await createManualSnapshot(b, 'B version')
+  await assert.rejects(() => restoreProjectSnapshot(a, fromB.id), /does not belong/)
+  await assert.rejects(() => restoreProjectSnapshot(a, `..\\${path.basename(snapshotDirFor(b))}\\${fromB.id}`), /does not belong/)
+  assert.equal(readFileSync(a, 'utf8'), '{"title":"A1"}', 'file untouched after refusals')
+  const mine = await createManualSnapshot(a, 'first')
+  writeFileSync(a, '{"title":"A2"}')
+  await restoreProjectSnapshot(a, mine.id)
+  assert.equal(readFileSync(a, 'utf8'), '{"title":"A1"}')
+  const list = await listSnapshots(snapshotDirFor(a))
+  assert.ok(list.some((s) => s.kind === 'before-restore'), 'restore took an undo snapshot first')
+})
+
 test('a missing file makes no snapshot and never throws', async () => {
   await snapshotOnSave(path.join(dir, 'nope.mmproj'), 20)
   assert.equal((await listSnapshots(snapshotDirFor(path.join(dir, 'nope.mmproj')))).length, 0)

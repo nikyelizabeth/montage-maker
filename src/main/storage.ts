@@ -5,7 +5,7 @@ import path from 'node:path'
 import { createHash } from 'node:crypto'
 import { DEFAULT_BACKUP_POLICY, planBackupRetention, type BackupEntry, type BackupPolicy } from '../shared/backupPolicy'
 import { writeAtomic } from './atomic'
-import { createSnapshot, hourlyDue, pruneSnapshots, type SnapshotInfo, type SnapshotKind, type SnapshotOptions } from './snapshots'
+import { createSnapshot, hourlyDue, listSnapshots, pruneSnapshots, restoreSnapshot, type SnapshotInfo, type SnapshotKind, type SnapshotOptions } from './snapshots'
 import { CUSTOM_THUMB_PREFIX } from '../shared/customThumb'
 import { decryptBuffer, encryptBuffer, isEncryptedBuffer, sealJson, unsealJson } from './crypto'
 import { getDataKey, isEncrypted } from './security'
@@ -140,6 +140,21 @@ export async function snapshotProject(file: string, kind: SnapshotKind, keep: nu
   } catch {
     return null
   }
+}
+
+export const listProjectSnapshots = (file: string): Promise<SnapshotInfo[]> => listSnapshots(snapshotDirFor(file))
+
+/** Names the current committed version (manual snapshots are never pruned). Throws when there is nothing saved yet. */
+export async function createManualSnapshot(file: string, label: string): Promise<SnapshotInfo> {
+  const made = await createSnapshot(file, snapshotDirFor(file), 'manual', { ...snapshotSealOptions(), label })
+  if (!made) throw new Error('Save the project first, then name this version.')
+  return made
+}
+
+/** Copy-forward restore inside this project's own snapshot folder only; a foreign or unknown id is refused. */
+export async function restoreProjectSnapshot(file: string, id: string): Promise<SnapshotInfo> {
+  const { restored } = await restoreSnapshot(file, snapshotDirFor(file), id, snapshotSealOptions())
+  return restored
 }
 
 /** Saves take a 'save' snapshot, and an 'hourly' one when due (so a long session keeps older versions). */

@@ -10,18 +10,8 @@ import { writeAtomic } from './atomic'
  * atomically; no snapshot is ever deleted by a restore, and the last committed file is never
  * overwritten by anything except an explicit restore or a normal save.
  */
-export type SnapshotKind = 'save' | 'hourly' | 'before-operation' | 'manual' | 'before-restore'
-
-export interface SnapshotInfo {
-  /** opaque file name inside the folder; no project name */
-  id: string
-  kind: SnapshotKind
-  /** user's label for manual snapshots (empty otherwise) */
-  label: string
-  time: number
-  bytes: number
-  sealed: boolean
-}
+import type { SnapshotInfo, SnapshotKind } from '../shared/snapshotTypes'
+export type { SnapshotInfo, SnapshotKind }
 
 const KINDS: readonly SnapshotKind[] = ['save', 'hourly', 'before-operation', 'manual', 'before-restore']
 // <iso-with-dashes>_<kind>[_<n>].json|enc ; the label lives in a sidecar so file names never carry text the user typed

@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-10 by Claude)
-Last commit: (see git log) UX-never-lose-work-b cp1: snapshots wired into writeProjectTo
-Done: cp1 (snapshotOnSave in storage.ts, called from writeProjectTo; test/snapshotWiring.test.ts 3 pass; typecheck clean)
-Next action: cp2 IPC + preload project:snapshots:list|create|restore (restore only own project's folder, protected must be unlocked) with handler test refusing foreign ids.
+Last commit: (see git log) UX-never-lose-work-b cp2: IPC + preload snapshots
+Done: cp1 (snapshotOnSave in storage.ts from writeProjectTo); cp2 (project:snapshots:list|create|restore handlers in main/index.ts, window.api.snapshots, storage.ts listProjectSnapshots/createManualSnapshot/restoreProjectSnapshot, shared/snapshotTypes.ts; test/snapshotWiring.test.ts 4 pass; typecheck clean). Restore of foreign ids refused. Renderer must reopen the file after restore.
+Next action: cp3 Snapshots panel (renderer, shared components/tokens, Restore confirm, Name-this-version, docs/help page + harness screenshot).
 Failing: none
 Files in progress (uncommitted): none (planning/ files dirty from other work, not mine)
 

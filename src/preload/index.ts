@@ -54,6 +54,7 @@ import type {
   UnlockMethod,
   UnlockResult
 } from '../shared/types'
+import type { SnapshotInfo } from '../shared/snapshotTypes'
 import type { ExportRequest, ExportTargets } from '../shared/exportFormats'
 import type { SmartCollection } from '../shared/smart'
 import type {
@@ -185,6 +186,12 @@ const api = {
     ipcRenderer.invoke('project:listBackups', file),
   restoreBackup: (file: string, name: string): Promise<{ filePath: string } | { error: string }> =>
     ipcRenderer.invoke('project:restoreBackup', file, name),
+  /** Snapshots of the open project (named versions and automatic history). */
+  snapshots: {
+    list: (file: string): Promise<SnapshotInfo[] | { error: string }> => ipcRenderer.invoke('project:snapshots:list', file),
+    create: (file: string, label: string): Promise<SnapshotInfo | { error: string }> => ipcRenderer.invoke('project:snapshots:create', file, label),
+    restore: (file: string, id: string): Promise<SnapshotInfo | { error: string }> => ipcRenderer.invoke('project:snapshots:restore', file, id)
+  },
   /** Projects with their own password. */
   project: {
     /** Ephemeral document adoption only; conveys no media/key access or MIDI recording enablement. */

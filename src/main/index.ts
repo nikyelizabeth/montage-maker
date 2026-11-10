@@ -342,6 +342,9 @@ import {
   backupProjectFile,
   rollingBackupProject,
   snapshotOnSave,
+  listProjectSnapshots,
+  createManualSnapshot,
+  restoreProjectSnapshot,
   backupsDir,
   clearBackups,
   clearThumbnails,
@@ -2385,6 +2388,38 @@ function registerIpc(): void {
     if (!(await ensureSettings())?.ui.recent.includes(target)) return { error: 'Open the project first.' }
     try {
       return { filePath: await restoreRollingBackupCopy(target, str(backupName)) }
+    } catch (err) {
+      return { error: (err as Error).message }
+    }
+  })
+
+  // ---------- project snapshots (named versions + automatic history) ----------
+  /** Only a project in the recent list that is not currently locked has snapshots reachable; ids are opaque file names of that project's own folder. */
+  const snapshotTarget = async (file: string): Promise<string | { error: string }> => {
+    const target = str(file)
+    if (!(await ensureSettings())?.ui.recent.includes(target)) return { error: 'Open the project first.' }
+    if (lockedFiles.has(target)) return { error: 'Unlock the project first.' }
+    return target
+  }
+  handle('project:snapshots:list', async (_e, file: string) => {
+    const target = await snapshotTarget(file)
+    return typeof target === 'string' ? listProjectSnapshots(target) : target
+  })
+  handle('project:snapshots:create', async (_e, file: string, label: string) => {
+    const target = await snapshotTarget(file)
+    if (typeof target !== 'string') return target
+    try {
+      return await createManualSnapshot(target, str(label))
+    } catch (err) {
+      return { error: (err as Error).message }
+    }
+  })
+  /** Replaces the project file with a snapshot after taking a 'before-restore' snapshot (undoable). The window reopens the file afterwards. */
+  handle('project:snapshots:restore', async (_e, file: string, id: string) => {
+    const target = await snapshotTarget(file)
+    if (typeof target !== 'string') return target
+    try {
+      return await restoreProjectSnapshot(target, str(id))
     } catch (err) {
       return { error: (err as Error).message }
     }
