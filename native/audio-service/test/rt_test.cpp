@@ -461,6 +461,60 @@ static std::chrono::steady_clock::duration spinMargin (double periodSeconds)
     return std::chrono::duration_cast<std::chrono::steady_clock::duration> (std::chrono::microseconds (us));
 }
 
+// NATIVE-rt-64frame-real-device-and-pacer cp2: `pacer=event` makes the soak look like a WASAPI event-driven device. A separate
+// ticker thread (same real-time setup as the audio thread) waits for each period boundary on the high-resolution timer (+ the
+// spin margin) and signals an auto-reset event; the audio thread only blocks on that event, renders, and blocks again. The
+// ticker publishes the period index it signalled, so a block that finds periods already gone (the event coalesces) counts
+// those periods as misses, like a device that skipped them.
+static bool gEventPacer = false;
+#ifdef _WIN32
+class EventTicker
+{
+public:
+    EventTicker (std::chrono::steady_clock::time_point start, double periodSeconds, std::chrono::steady_clock::duration spin, bool rtSetup)
+        : t0 (start), period (periodSeconds), margin (spin), rt (rtSetup)
+    {
+        ev = CreateEventW (nullptr, FALSE, FALSE, nullptr);
+        timer = CreateWaitableTimerExW (nullptr, nullptr, 0x00000002 /* CREATE_WAITABLE_TIMER_HIGH_RESOLUTION */, TIMER_ALL_ACCESS);
+        th = std::thread ([this] { run(); });
+    }
+    ~EventTicker() { stopFlag = true; th.join(); CloseHandle (ev); if (timer != nullptr) CloseHandle (timer); }
+    // Blocks until the next signal; returns the newest period index signalled so far.
+    long long wait() { WaitForSingleObject (ev, INFINITE); return tick.load (std::memory_order_acquire); }
+    const char* priorityName() const { return prioName.load(); }
+private:
+    void run()
+    {
+        std::optional<mmrt::ScopedRtThread> prio;
+        if (rt) { prio.emplace(); prioName = mmrt::rtPriorityName (prio->priority()); }
+        for (long long k = 1; ! stopFlag; ++k)
+        {
+            const auto due = t0 + std::chrono::duration_cast<std::chrono::steady_clock::duration> (std::chrono::duration<double> (period * (double) k));
+            while (std::chrono::steady_clock::now() < due)
+            {
+                const auto left = due - std::chrono::steady_clock::now();
+                if (left <= margin) continue;
+                if (timer == nullptr) { std::this_thread::sleep_for (std::chrono::milliseconds (1)); continue; }
+                LARGE_INTEGER dueTime; dueTime.QuadPart = -(std::chrono::duration_cast<std::chrono::nanoseconds> (left - margin).count() / 100);
+                SetWaitableTimer (timer, &dueTime, 0, nullptr, nullptr, FALSE);
+                WaitForSingleObject (timer, INFINITE);
+            }
+            tick.store (k, std::memory_order_release);
+            SetEvent (ev);
+        }
+    }
+    std::chrono::steady_clock::time_point t0;
+    double period;
+    std::chrono::steady_clock::duration margin;
+    bool rt;
+    HANDLE ev = nullptr, timer = nullptr;
+    std::atomic<long long> tick { 0 };
+    std::atomic<bool> stopFlag { false };
+    std::atomic<const char*> prioName { "normal (noprio)" };
+    std::thread th;
+};
+#endif
+
 static void printStalls (const char* tag, Engine& e)
 {
     StallRecord r[Engine::kStallSlots];
@@ -508,6 +562,36 @@ static void soak (int seconds, bool legacy, int onlyBs = 0, bool rtSetup = true)
         const double ramStart = workingSetMb();
         double ramMax = ramStart;
         const auto start = std::chrono::steady_clock::now();
+#ifdef _WIN32
+        if (gEventPacer && ! legacy)
+        {
+            EventTicker ticker (start, period, spin, rtSetup);
+            const long long minute = (long long) (60.0 * sr / bs);
+            long long done = -1; // period index of the last block rendered (block 0 starts at `start`)
+            long long skipped = 0;
+            for (long long k = 0; k < total; )
+            {
+                if (k > 0)
+                {
+                    long long n = ticker.wait();
+                    while (n < k) n = ticker.wait(); // a stale signal left over after a skip: never render ahead of the device
+                    if (n > k) { skipped += n - k; misses += n - k; k = n; } // periods that went by without a block
+                }
+                if (onlyBs > 0 && k / minute != done / minute && k > 0)
+                {
+                    ramMax = std::max (ramMax, workingSetMb());
+                    if ((k / minute) % 10 == 0) std::printf ("SOAKPROGRESS %d frames: %lld s, misses %lld, ram %.1f MB\n", bs, (long long) (k * bs / sr), misses, workingSetMb());
+                }
+                e.render (l.data(), r.data(), bs);
+                const auto nextDue = start + std::chrono::duration_cast<std::chrono::steady_clock::duration> (std::chrono::duration<double> (period * (double) (k + 1)));
+                if (std::chrono::steady_clock::now() > nextDue) ++misses;
+                done = k;
+                ++k;
+            }
+            std::printf ("SOAKPACER %d frames: event pacer (ticker thread %s), periods skipped %lld\n", bs, ticker.priorityName(), skipped);
+        }
+        else
+#endif
         for (long long k = 0; k < total; ++k)
         {
             if (onlyBs > 0 && k > 0 && k % (long long) (60.0 * sr / bs) == 0)
@@ -1500,13 +1584,14 @@ int main (int argc, char** argv)
 {
     // A trailing `noprio` runs any soak without the real-time thread/memory setup (the pre-fix baseline, for A/B on one machine).
     std::setvbuf (stdout, nullptr, _IONBF, 0); // unbuffered: long soaks show progress, a crash still shows how far the run got
-    // Trailing options in any order: `noprio`, `spin<us>`.
+    // Trailing options in any order: `noprio`, `spin<us>`, `pacer=event` (soak/soakbuf only).
     bool rtSetup = true;
     while (argc >= 3)
     {
         const std::string last = argv[argc - 1];
         if (last == "noprio") rtSetup = false;
         else if (last.rfind ("spin", 0) == 0 && last.size() > 4) gSpinUs = std::atol (last.c_str() + 4);
+        else if (last == "pacer=event") gEventPacer = true;
         else break;
         --argc;
     }

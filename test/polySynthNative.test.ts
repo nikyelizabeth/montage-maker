@@ -6,20 +6,26 @@ import fs from 'node:fs'
 import path from 'node:path'
 const binary = path.join(process.cwd(), 'native/audio-service/build/Release', process.platform === 'win32' ? 'mm-synth-test.exe' : 'mm-synth-test')
 const nativeSrc = path.join(process.cwd(), 'native/audio-service/src')
-// Newest modification time of any file under dir (0 when dir is missing).
-function newestMtime(dir: string): number {
+const nativeTest = path.join(process.cwd(), 'native/audio-service/test')
+// Newest modification time of any file under dir that `keep` accepts (0 when dir is missing).
+function newestMtime(dir: string, keep: (name: string) => boolean): number {
   if (!fs.existsSync(dir)) return 0
   let newest = 0
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     const p = path.join(dir, e.name)
-    const m = e.isDirectory() ? newestMtime(p) : fs.statSync(p).mtimeMs
+    const m = e.isDirectory() ? newestMtime(p, keep) : keep(e.name) ? fs.statSync(p).mtimeMs : 0
     if (m > newest) newest = m
   }
   return newest
 }
+// mm_synth_test is built from test/synth_test.cpp alone (CMakeLists.txt target mm_synth_test) and includes only headers from src/
+// and test/: those are its sources. src/*.cpp (Main.cpp etc.) belong to other targets, and MSBuild correctly does not relink the
+// synth test when only they change, so comparing against them reported a stale binary that no build could refresh.
+const isHeader = (n: string) => /\.(h|hpp)$/i.test(n)
+const synthSources = () => Math.max(newestMtime(nativeSrc, isHeader), newestMtime(nativeTest, (n) => isHeader(n) || n === 'synth_test.cpp'))
 test('unexposed JUCE synth DSP: exact timing, adapter parity, refusal, isolation and no callback memory operations', { skip: fs.existsSync(binary) ? false : 'native synth test not built (npm run build:native)', timeout: 55000 }, () => {
   // A binary older than the native sources tests yesterday's code; fail with a clear cause instead of a confusing assertion.
-  assert.ok(newestMtime(nativeSrc) <= fs.statSync(binary).mtimeMs, 'native test binary is stale: run npm run build:native')
+  assert.ok(synthSources() <= fs.statSync(binary).mtimeMs, 'native test binary is stale: run npm run build:native')
   const r = spawnSync(binary, [], {encoding:'utf8',timeout:50000}), out = `${r.stdout??''}${r.stderr??''}`
   assert.equal(r.status,0,out)
   // DAW-D18b cp1: the instrument fader/pan evidence line (peaks + dB drop) is printed so the run log carries the numbers.

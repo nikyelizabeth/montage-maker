@@ -1,57 +1,46 @@
-﻿## STATE (updated 2026-11-09T18:55 PT by claude-opus)
-Last commit: (cp6 results commit, this one) after 5a9fec69
-Done: cp1-6. 1 h @128 0/0 (met); 1 h @64 quiet 202/0 (not met, attributed to pacer wake latency); soak:rt x3; tracks 64@256 + 32@128 0/0; benchmarks doc, report, log; follow-up planning/queue/3462fb-NATIVE-rt-64frame-real-device-and-pacer.md
-Next action: none (task done); manager: delete planning/QUIET
-Failing: npm test polySynthNative stale-mtime guard (artefact, see report); audioServiceNative device listing flaky once (re-run 5/5)
-Files in progress (uncommitted): none
+﻿## STATE (updated 2026-11-09T19:00 by claude-opus)
+Last commit: cc90c452 (parent); this commit = cp1 + cp2 code
+Done: cp1 (default device offers no 64: exclusive 144..704, shared 480), cp2 code (pacer=event), polySynth guard scope, FLAKY row
+Next action: with planning/QUIET + LANE-B-IDLE present, run 240 s @64 for timer spin333/667/1000 and pacer=event; record in benchmarks doc
+Failing: none
+Files in progress (uncommitted): planning/QUIET (created, not committed)
 
 # Task
 
-Status: done
+Status: ready
 Model: opus
 Agents: claude-opus
-Id: NATIVE-rt-thread-priority-and-stall-fix
+Id: NATIVE-rt-64frame-real-device-and-pacer
 Release: 1.6.9
 Lane: A
-Size: large
-Depends: 3462d (finish its soaks first so the before-numbers are on record)
-Owns: native/audio-service/src (RtEngine.h, Main.cpp, RecEngine.h, SourceHost.h, any new RtThread.h), native/audio-service/test/rt_test.cpp, native/audio-service CMake (link avrt/winmm), docs/benchmarks/pro-readiness-1.6.9.md, planning/reports
-Must-not-touch: export pipeline output (render hashes must stay identical), IPC protocol, UI
+Size: medium
+Depends: NATIVE-rt-thread-priority-and-stall-fix (done, 5a9fec69 + report)
+Owns: native/audio-service/test/rt_test.cpp, native/audio-service/src/RtThread.h, test/native/* (new 64-frame device soak test only), package.json (scripts only), docs/benchmarks/pro-readiness-1.6.9.md, docs/FLAKY.md, test/polySynthNative.test.ts (guard scope only), planning/reports
+Must-not-touch: RtEngine render path, export pipeline output (render hashes identical), IPC protocol, UI, planning/QUIET handling by others
+Tests: npm run typecheck, npm run test:rt, the new test file; full npm test + test:native before the last commit
 
 # Goal
-Pro-readiness soak (3462c, 2026-11-09) shows real stalls on the audio thread:
-- 1 h @128 frames: 46 deadline misses, 6 callback overruns, CPU peak 202 %
-- 1 h @64 frames: 466 misses, 44 overruns, CPU peak 2033 % (one block took ~20x its budget)
-- working set dropped to 4.6â€“7.8 MB mid-run (trimmed by Windows â†’ page faults on return)
-The source has no MMCSS / timer-resolution / memory-lock code. Fix the causes, measure, don't explain away.
+Parent result (planning/reports/NATIVE-rt-thread-priority-and-stall-fix.md): 128 frames met (0/0 per hour). 64 frames on a quiet PC: 202 misses / 0 overruns per hour vs target <= 10; every worst block is phase "schedule" (pacer woke 1.1-4.2 ms late), engine busy <= 87 us of 1333 us. The remaining gap is the stand-in pacer's wake latency, not the engine. Settle which it is on a real device and make the pacer a faithful stand-in.
 
-1. Audio callback thread: AvSetMmThreadCharacteristicsW(L"Pro Audio") + AvSetMmThreadPriority(AVRT_PRIORITY_HIGH) (revert on exit); fall back to THREAD_PRIORITY_TIME_CRITICAL if MMCSS fails; log which applied. Also apply to the test pacer thread so tests match the real engine.
-2. timeBeginPeriod(1) for the service lifetime (paired timeEndPeriod) where the pacer/waits rely on it; prefer event-driven waits.
-3. Working set: SetProcessWorkingSetSizeEx with a sensible minimum + VirtualLock on audio buffers / voice pools / graph memory; pre-touch (prefault) all buffers at start and on graph swap (off the audio thread).
-4. Audit the callback path for allocation, locks, logging, file I/O, std::function/shared_ptr copies, exceptions â€” replace with preallocated / lock-free / deferred-to-worker. Add a debug-build guard that counts allocations on the audio thread (test asserts 0).
-5. Stall instrumentation: record the duration + timestamp of the worst N blocks and what phase they were in (graph swap, command drain, render, output) â€” so remaining misses are attributable.
-6. Re-run: soak:rt x3, soak:rt:1h128, soak:rt:1h64, soak:rt:tracks; export hash test unchanged.
-Pass bar (idle PC): 128 frames â†’ 0 callback overruns/hour and â‰¤ 2 misses/hour; 64 frames â†’ report honestly, target â‰¤ 10 misses/hour. If the bar is not met, report the attributed causes and what's left; do not loosen the bar.
-Gates: build:native, native tests, typecheck, npm test.
+# Checkpoints
+1. Real-device 64-frame soak: if the default device offers WASAPI exclusive (or any backend) at 64 frames, run the service against it for 10 min (and 1 h if the 10 min run is clean) via a test-hook session, collecting the service's overrun/late counters. Done when: a result line (device, mode, frames, misses/overruns) is in the benchmarks doc, or "untested: device offers only <list>" with the device's real buffer list.
+2. Pacer variant: add an event-driven pacer mode (`pacer=event`: a second MMCSS thread signals an auto-reset event on each period from the high-resolution timer, the audio thread blocks on the event like a WASAPI callback) and a `spin<us>` sweep (333, 667, 1000). Done when: 240 s @64 per variant on a quiet PC (create planning/QUIET, wait for planning/LANE-B-IDLE, list QUIET under "Manager: delete") with misses/overruns/worst-stall in the benchmarks doc.
+3. Default the 64-frame pacer to the best measured variant only if it does not change 128+ results (re-run soak:rt x1). Done when: test:rt ALL PASSED and soak:rt @128..1024 still 0 misses.
+4. Report + log; full npm test + test:native.
+
+# Manager decisions (already made by the parent task)
+- Pass bar stays: 64 frames target <= 10 misses/h, 0 overruns; never loosened. A contaminated (non-quiet) run is reported, never used as the verdict.
+- No engine/render-path change for this: the engine is not the cause (stall recorder evidence).
+- polySynthNative mtime-guard failure after a Main.cpp-only change is a stale-mtime artefact (mm_synth_test does not compile Main.cpp); fix only if trivially safe (e.g. compare against the target's own sources), never by weakening the guard.
+- audioServiceNative device enumeration failed once then passed 5/5: add a row to docs/FLAKY.md (first observed 2026-11-09, NATIVE-rt-thread-priority-and-stall-fix).
 
 ## Platform fit
-- Reuses: RtEngine, rt_test soak modes
+- Reuses: rt_test soak modes, RtThread.h helpers
 - Registers: none
 - Specialised: Windows-only APIs behind #ifdef _WIN32
-- Tests: allocation guard, soak results in benchmarks doc
+- Tests: soak results in benchmarks doc
 - New shared pattern?: no
 - Workflow: music
 - Priority tier: n/a
 - Map: native audio rows
 - Deviations from the board: none
-
-
-## Manager note 2026-11-09 15:25
-Known test trap: test/rtIsolation.test.ts scans the callback body text for "new " — your comment "(first callback on a new thread)" inside audioDeviceIOCallbackWithContext trips it. Reword the comment (e.g. "on a fresh thread"); do not weaken the test.
-
-
-## Manager note 2026-11-09 16:22 — 64-frame soak result is contaminated, re-run it on a quiet PC
-Result 4158 misses / 294 overruns, but SOAKSTALL attribution shows almost all are "schedule (late start)" (engine busy ~60 us; thread woke up to 15.7 ms late) and the miss spikes line up with lane B building native code + running npm test on the same PC (600-1200 s and 2400-3000 s windows). Report this honestly, then RE-RUN `soak:rt:1h64` in quiet mode: create planning/QUIET, wait until planning/LANE-B-IDLE exists (poll every 60 s, up to 3 h), run the soak, delete planning/QUIET afterwards (always, even on failure). Also verify the test pacer thread itself gets MMCSS Pro Audio and a high-resolution waitable timer (CREATE_WAITABLE_TIMER_HIGH_RESOLUTION) so "late start" measures the engine path, not a coarse timer. Pass bar unchanged (128f already met). Do not weaken the test.
-
-## Manager 2026-11-09 16:37
-I created planning/QUIET for your current 1 h @64 soak (lane B will idle once its current FFmpeg build session ends; that build overlaps the first part of your soak — note the overlap window in the report). The manager removes QUIET after your soak; do not leave your own QUIET behind.
