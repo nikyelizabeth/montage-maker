@@ -24,6 +24,9 @@ The working tree was already dirty on entry (.gitignore, docs/DAW-FEATURE-MATRIX
 ## Session 3 (2026-11-09)
 Re-checked: 3462h still `Status: ready` (it Depends 3462g). Still waiting; no journey work started. This is the third waiting session in a row: the runner keeps promoting this task before its dependency. Manager: run 3462h first, or hold this task (queue-hold) until 3462h is done.
 
+## Session 4 (2026-11-09)
+Re-checked: `planning/queue/3462h-QA-all-themes-sweep-now.md` still `Status: ready`, no 3462h / QA-all-themes-sweep-now line in CODEX-LOG.md. Note: no 3462g file exists in planning/queue or queue-hold and nothing in CODEX-LOG names 3462g, so 3462h's own dependency is probably already done (likely a finished RT soak task) — 3462h looks runnable; it is just not being promoted ahead of this task. Fourth waiting session in a row, no journey work. Manager: promote 3462h next, or move this task to queue-hold until 3462h is done.
+
 ## Follow-ups
 None. The runner should re-run this task once 3462h is done. Task `Status:` stays `ready`.
 

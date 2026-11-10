@@ -1,6 +1,6 @@
 ﻿## STATE (updated 2026-11-09 by claude-opus)
-Last commit: 8d65afc5 waiting on 3462h (session 2); session 3 also waiting
-Done: none (Result: waiting — Depends 3462h QA-all-themes-sweep-now is still Status: ready in planning/queue (itself Depends 3462g), re-checked 2026-11-09 session 3; runner keeps promoting this task ahead of 3462h)
+Last commit: 22b74546 still waiting on 3462h (session 3); session 4 also waiting
+Done: none (Result: waiting — Depends 3462h QA-all-themes-sweep-now is still Status: ready in planning/queue, re-checked 2026-11-09 session 4; 3462g has no queue file, so 3462h looks runnable; runner keeps promoting this task ahead of 3462h)
 Next action: once 3462h is done, start step 1 (combined-e2e-journey.mjs harness: music project with audio + MIDI tracks).
 Failing: none
 Files in progress (uncommitted): none
