@@ -8684,6 +8684,13 @@ html[data-chrome='integrated'] .view-head :is(button, input, select, a) {
 .player-queue li { display: flex; align-items: center; gap: 4px; border-radius: 5px; }
 .player-queue li.current { background: var(--accent-soft); font-weight: 600; }
 .player-queue li.over { outline: 2px dashed var(--accent); }
+/* V5 chapter colours: each queue item gets a stripe cycling through accent mixes (derived from the theme accent, so every theme stays readable) */
+.player-queue li { border-left: 3px solid color-mix(in srgb, var(--accent) 60%, var(--text)); }
+.player-queue li:nth-child(4n+2) { border-left-color: color-mix(in srgb, var(--accent) 60%, var(--success, var(--text))); }
+.player-queue li:nth-child(4n+3) { border-left-color: color-mix(in srgb, var(--accent) 60%, var(--warn, var(--text))); }
+.player-queue li:nth-child(4n+4) { border-left-color: color-mix(in srgb, var(--accent) 60%, var(--danger, var(--text))); }
+/* V5 ambient glow: soft accent halo around the picture while playing (static; honours reduced transparency by being a plain shadow) */
+.player-stage { box-shadow: inset 0 0 48px color-mix(in srgb, var(--accent) 18%, transparent); }
 .player-queue li .q-jump { flex: 1; min-width: 0; display: flex; gap: 6px; text-align: left; padding: 3px 6px; background: transparent; border: 0; color: var(--text); cursor: pointer; }
 .player-queue li .q-jump { align-items: center; }
 .player-queue li .q-thumb { flex: none; width: 56px; height: 32px; border-radius: 4px; overflow: hidden; background: var(--surface-2, var(--border)); display: flex; align-items: center; justify-content: center; }
