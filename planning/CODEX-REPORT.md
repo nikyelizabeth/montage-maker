@@ -1,4 +1,10 @@
-# CODEX-REPORT: FIX-UIREVIEW-music-video-device-disconnect-notice
+# CODEX-REPORT: UIREVIEW-FIX-UIREVIEW-music-video-device-disconnect-notice
+
+Agent: claude-opus
+Result: done (verdict PASS). Full text: planning/reports/UIREVIEW-FIX-UIREVIEW-music-video-device-disconnect-notice.md
+Journey status: unchanged (Music Video step 10 PASS). All 8 shots Read: notice readable in Mirage, Light, HC, Studio, Hardware, Gray, Pink; gone after replug; recovery bar gone; strip fits at 1366x768. 3 low items (harness doesn't assert data-skin; help image still the old shot with recovery popover; --warn vs --muted colour). No fix task queued. No product code changed.
+
+# Previous report: FIX-UIREVIEW-music-video-device-disconnect-notice
 
 Agent: claude-opus
 Result: done. Full text: planning/reports/FIX-UIREVIEW-music-video-device-disconnect-notice.md
