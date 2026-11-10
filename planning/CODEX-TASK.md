@@ -1,13 +1,13 @@
 ﻿## STATE (updated 2026-11-09 by claude-opus)
-Last commit: 22b74546 still waiting on 3462h (session 3); session 4 also waiting
-Done: none (Result: waiting — Depends 3462h QA-all-themes-sweep-now is still Status: ready in planning/queue, re-checked 2026-11-09 session 4; 3462g has no queue file, so 3462h looks runnable; runner keeps promoting this task ahead of 3462h)
-Next action: once 3462h is done, start step 1 (combined-e2e-journey.mjs harness: music project with audio + MIDI tracks).
+Last commit: de4695bc still waiting on 3462h (session 4); session 5 commit = harness + report (see CODEX-LOG)
+Done: steps 1-7 run end to end (35/35 checks; 1/4/5/7 PASS, 2/3/6 PARTIAL = capabilities not available yet), harness registered in journeys, benchmarks results section, report
+Next action: none in this task; follow-up planning/queue/3462ib-QA-reference-production-adverse-conditions.md
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
 Model: opus
 Agents: claude-opus
 Id: QA-combined-project-end-to-end-journey

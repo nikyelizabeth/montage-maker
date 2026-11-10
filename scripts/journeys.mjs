@@ -60,6 +60,10 @@ const runs = [
   runHarness({ id: 'j1-stage4-footage', script: 'planning/app/checks/j1-stage4-footage.mjs', args: [], out: 'j1-stage4-footage.json' })
 ]
 if (withProtected) runs.push(runHarness({ id: 'daw-d18-journey --protected', script: 'planning/app/checks/daw-d18-journey.mjs', args: ['--protected'], out: 'daw-d18-journey-protected.json' }))
+// Music Video reference production (QA-combined-project-end-to-end-journey, re-run every release). Reported on its own: its steps are
+// not J1 stages, so it never changes the J1 numbers or the exit code.
+const ref = runHarness({ id: 'combined-e2e-journey', script: 'planning/app/checks/combined-e2e-journey.mjs', args: [], out: 'combined-e2e-journey.json' })
+const refJson = readJson(path.join(shots, 'combined-e2e-journey.json'))
 
 const d18 = runs[0], s4 = runs[1]
 const byStage = new Map()
@@ -95,6 +99,7 @@ const out = {
   version, date: new Date().toISOString(), host: process.env['COMPUTERNAME'] ?? null, mode: skipRun ? 'skip-run (re-rendered from the last harness result files)' : 'live',
   harnesses: runs.map((r) => ({ id: r.id, exit: r.exit, checks: r.results.length, failed: r.results.filter((c) => !c.pass).length, wallSeconds: r.wallSeconds, timings: r.timings })),
   journeys: { J1: { title: 'Musician', possible: possible.length, passing: passing.length, total: J1_STAGES.length, stages } },
+  referenceProduction: { id: ref.id, exit: ref.exit, checks: ref.results.length, failed: ref.results.filter((c) => !c.pass).length, steps: refJson?.steps ?? null, perf: refJson?.perf ?? null },
   regressions
 }
 writeFileSync(path.join(resultsDir, `${version}.json`), JSON.stringify(out, null, 1) + '\n')
@@ -107,6 +112,9 @@ const md = [
   ...stages.map((s) => s.status === 'not-yet-available' ? `| ${s.stage}. ${s.title} | ${s.detail} | | | | | | |` : `| ${s.stage}. ${s.title} | **${s.status}** | ${s.checks.passed}/${s.checks.total} | ${s.crashes} | ${s.dataLoss} | ${s.workarounds} | ${s.xruns} | ${s.note} |`),
   '', '## Harness runs', '', '| Harness | Exit | Checks | Failed | Wall s | Timings (s from first launch) |', '|---|---|---|---|---|---|',
   ...out.harnesses.map((h) => `| ${h.id} | ${h.exit ?? 'n/a'} | ${h.checks} | ${h.failed} | ${h.wallSeconds ?? 'n/a'} | ${JSON.stringify(h.timings)} |`),
+  '', `## Music Video reference production (${ref.results.length - out.referenceProduction.failed}/${ref.results.length} checks)`, '',
+  '| Step | Verdict | Note |', '|---|---|---|',
+  ...Object.entries(refJson?.steps ?? {}).map(([k, v]) => `| ${k} | ${v.verdict} | ${v.note ?? ''} |`),
   '', regressions.length ? `## Regressions\n\n${regressions.map((r) => `- Stage ${r.stage}: ${r.was} -> ${r.now}`).join('\n')}` : 'No regression against the previous recorded run.',
   '', ...stages.filter((s) => s.failed?.length).flatMap((s) => [`Failed in stage ${s.stage}:`, ...s.failed.map((f) => `- ${f}`)]), ''
 ].join('\n')
@@ -120,5 +128,6 @@ writeFileSync(healthFile, health)
 
 console.log(`J1 Musician: ${passing.length} passing / ${possible.length} possible / ${J1_STAGES.length} total`)
 for (const s of stages) console.log(` stage ${s.stage} ${s.title}: ${s.status}${s.checks ? ` (${s.checks.passed}/${s.checks.total})` : ''}`)
+console.log(`Music Video reference production: ${ref.results.length - out.referenceProduction.failed}/${ref.results.length} checks`, JSON.stringify(Object.fromEntries(Object.entries(refJson?.steps ?? {}).map(([k, v]) => [k, v.verdict]))))
 if (regressions.length) { console.log('REGRESSION:', JSON.stringify(regressions)); process.exit(1) }
 process.exit(passing.length === possible.length ? 0 : 1)

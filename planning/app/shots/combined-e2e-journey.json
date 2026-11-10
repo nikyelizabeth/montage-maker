@@ -1,0 +1,543 @@
+{
+ "steps": {
+  "1": {
+   "verdict": "PASS"
+  },
+  "2": {
+   "verdict": "PARTIAL",
+   "note": "clips + effects + transition work; beat-synchronised cuts/transitions NOT AVAILABLE YET (no beat grid or snap on the video timeline)"
+  },
+  "3": {
+   "verdict": "PARTIAL",
+   "note": "music anchors behave; beat-anchored VIDEO events NOT AVAILABLE YET (video clips have no anchor field; all video is absolute)"
+  },
+  "4": {
+   "verdict": "PASS"
+  },
+  "5": {
+   "verdict": "PASS",
+   "note": "one shared history for music + video edits; no single cross-studio transaction op exists yet (each studio edit is its own step)"
+  },
+  "6": {
+   "verdict": "PARTIAL",
+   "note": "video export + measured A/V sync of the video audio pass; the SONG is NOT mixed into the video export yet (NOT AVAILABLE YET)"
+  },
+  "7": {
+   "verdict": "PASS",
+   "note": "render interruption = jobs.cancel (a hard kill of the FFmpeg child is not done: no per-app handle); no in-app \"kill audio service\" hook, external taskkill of this app's service PID used"
+  }
+ },
+ "results": [
+  {
+   "step": 1,
+   "name": "first launch reached Home",
+   "pass": true,
+   "detail": [
+    "Get started",
+    "Continue",
+    "Continue",
+    "Continue",
+    "Continue",
+    "Finish → Hub",
+    "Close"
+   ]
+  },
+  {
+   "step": 1,
+   "name": "New Music Project opens in Music Studio",
+   "pass": true
+  },
+  {
+   "step": 1,
+   "name": "test interface opened, two audio inputs armed",
+   "pass": true,
+   "detail": {
+    "d": true,
+    "c": true,
+    "a": true,
+    "b": true
+   }
+  },
+  {
+   "step": 1,
+   "name": "song has >= 2 audio tracks with recorded clips and >= 1 MIDI track with 2 MIDI clips",
+   "pass": true,
+   "detail": {
+    "audioTracks": 4,
+    "midiTracks": 1,
+    "audioClips": 2,
+    "midiClips": 2,
+    "sources": 2
+   }
+  },
+  {
+   "step": 1,
+   "name": "recorded audio clips are absolute-anchored; MIDI clips are tick-placed (musical)",
+   "pass": true,
+   "detail": {
+    "audio": [
+     "absolute",
+     "absolute"
+    ],
+    "midi": [
+     [
+      0,
+      7680
+     ],
+     [
+      0,
+      7680
+     ]
+    ]
+   }
+  },
+  {
+   "step": 2,
+   "name": "Library holds the sync clip and a photo",
+   "pass": true,
+   "detail": [
+    {
+     "id": "2b456dd8-7af6-4be2-9d90-41d64cbd2efb",
+     "name": "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-h1\\fresh-20261110061113\\library\\objects\\a1\\a1d0a1af6d50db78e8a54909c3d0c668.mp4"
+    },
+    {
+     "id": "c042f05a-1872-4706-aa83-a6ec43bb20d3",
+     "name": "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-h1\\fresh-20261110061113\\library\\objects\\28\\28dab7b0c1ae690b6748a83881e7ab9f.png"
+    }
+   ]
+  },
+  {
+   "step": 2,
+   "name": "Music Video studio opens on the same project",
+   "pass": true,
+   "detail": {
+    "via": "studio tab",
+    "lanes": null,
+    "view": {
+     "checked": null,
+     "pill": "● Music Video studio ▾",
+     "combinedTimeline": false,
+     "lanes": false,
+     "arrangement": false,
+     "preview": false,
+     "text": "MONTAGE\nMIRAGE\nDEV\nFile\nEdit\nView\nMedia\nAI\nTools\nWindow\nHelp\nCtrl K\nLock\n● Music Video studio ▾\nUntitled\nUnsaved\nQuick\nAdvanced\nEst. —\nExport\nAI\nNo video yet\n\nM"
+    }
+   }
+  },
+  {
+   "step": 2,
+   "name": "the music project has a video scene + panel to edit",
+   "pass": true,
+   "detail": {
+    "scenes": 1,
+    "panels": 1
+   }
+  },
+  {
+   "step": 2,
+   "name": "two video clips placed on the video timeline (one undo step)",
+   "pass": true,
+   "detail": {
+    "add": true,
+    "clips": [
+     {
+      "scene": "s1",
+      "panel": "p1",
+      "clip": "p1.0~2",
+      "start": 0,
+      "duration": 4,
+      "filter": "none",
+      "transition": {
+       "kind": "cut",
+       "duration": 0
+      },
+      "sourceId": "0b755160-1ed3-47f5-b209-81c7e0c8accd"
+     },
+     {
+      "scene": "s1",
+      "panel": "p1",
+      "clip": "p1.1~2",
+      "start": 4,
+      "duration": 2,
+      "filter": "none",
+      "transition": {
+       "kind": "cut",
+       "duration": 0
+      },
+      "sourceId": "1573b96c-2df9-468a-9688-76bf556de762"
+     }
+    ],
+    "assets": [
+     "2b456dd8-7af6-4be2-9d90-41d64cbd2efb",
+     "c042f05a-1872-4706-aa83-a6ec43bb20d3"
+    ],
+    "scene": "s1",
+    "panel": "p1"
+   }
+  },
+  {
+   "step": 2,
+   "name": "effect (Warm filter) and a Dissolve transition applied to the photo clip",
+   "pass": true,
+   "detail": {
+    "fx": true,
+    "clip": {
+     "scene": "s1",
+     "panel": "p1",
+     "clip": "p1.1~2",
+     "start": 4,
+     "duration": 2,
+     "filter": "warm",
+     "transition": {
+      "kind": "dissolve",
+      "duration": 0.5
+     },
+     "sourceId": "1573b96c-2df9-468a-9688-76bf556de762"
+    }
+   }
+  },
+  {
+   "step": 2,
+   "name": "beat-synchronised cut/transition command present (finding when absent)",
+   "pass": true,
+   "detail": {
+    "present": false
+   }
+  },
+  {
+   "step": 3,
+   "name": "tempo changed 120 -> 90 bpm through the song inspector",
+   "pass": true,
+   "detail": {
+    "field": true,
+    "bpm": 90,
+    "tempoDiag": null
+   }
+  },
+  {
+   "step": 3,
+   "name": "musical (MIDI) events keep their ticks, so their time moves with the tempo",
+   "pass": true,
+   "detail": {
+    "before": [
+     8,
+     8
+    ],
+    "after": [
+     10.666666666666666,
+     10.666666666666666
+    ]
+   }
+  },
+  {
+   "step": 3,
+   "name": "absolute (recorded audio) clips keep their sample position",
+   "pass": true,
+   "detail": {
+    "before": [
+     0,
+     0
+    ],
+    "after": [
+     0,
+     0
+    ]
+   }
+  },
+  {
+   "step": 3,
+   "name": "absolute-anchored video clips do not move on a tempo change",
+   "pass": true,
+   "detail": {
+    "before": [
+     [
+      0,
+      4
+     ],
+     [
+      4,
+      2
+     ]
+    ],
+    "after": [
+     [
+      0,
+      4
+     ],
+     [
+      4,
+      2
+     ]
+    ]
+   }
+  },
+  {
+   "step": 5,
+   "name": "Undo 1 takes back the newest edit (music tempo) only; video untouched",
+   "pass": true,
+   "detail": {
+    "before": {
+     "bpm": 90,
+     "filter": "warm",
+     "clips": 2
+    },
+    "after": {
+     "bpm": 120,
+     "filter": "warm",
+     "clips": 2
+    },
+    "hadLive": true
+   }
+  },
+  {
+   "step": 5,
+   "name": "Undo 2 takes back the video effect batch as one step (filter + transition), tempo stays undone",
+   "pass": true,
+   "detail": {
+    "bpm": 120,
+    "filter": "none",
+    "clips": 2
+   }
+  },
+  {
+   "step": 5,
+   "name": "Redo 1 restores the video effect, tempo still undone (order kept)",
+   "pass": true,
+   "detail": {
+    "bpm": 120,
+    "filter": "warm",
+    "clips": 2
+   }
+  },
+  {
+   "step": 5,
+   "name": "Redo 2 (Ctrl+Shift+Z) restores the tempo; final state equals the state before undo",
+   "pass": true,
+   "detail": {
+    "before": {
+     "bpm": 90,
+     "filter": "warm",
+     "clips": 2
+    },
+    "after": {
+     "bpm": 90,
+     "filter": "warm",
+     "clips": 2
+    }
+   }
+  },
+  {
+   "step": 4,
+   "name": "project saved (Ctrl+S, Save As answered by the test hook)",
+   "pass": true
+  },
+  {
+   "step": 4,
+   "name": "saved file holds the same music AND video sections as the editor",
+   "pass": true,
+   "detail": {
+    "editor": {
+     "music": "d1436def3dbdc112",
+     "video": "10d396d320ca957c"
+    },
+    "disk": {
+     "music": "d1436def3dbdc112",
+     "video": "10d396d320ca957c"
+    }
+   }
+  },
+  {
+   "step": 4,
+   "name": "graceful quit",
+   "pass": true
+  },
+  {
+   "step": 4,
+   "name": "reopened project is the saved file",
+   "pass": true
+  },
+  {
+   "step": 4,
+   "name": "reopened music + video snapshots identical (canonical hashes)",
+   "pass": true,
+   "detail": {
+    "saved": {
+     "music": "d1436def3dbdc112",
+     "video": "10d396d320ca957c"
+    },
+    "reopened": {
+     "music": "d1436def3dbdc112",
+     "video": "10d396d320ca957c"
+    }
+   }
+  },
+  {
+   "step": 4,
+   "name": "reopened state: tempo 90, effect kept",
+   "pass": true
+  },
+  {
+   "step": 7,
+   "name": "render cancelled mid-way ends \"cancelled\" with no output file left behind",
+   "pass": true,
+   "detail": {
+    "wasRunning": true,
+    "seen": [
+     "running"
+    ],
+    "status": "cancelled",
+    "outputs": [],
+    "leftovers": []
+   }
+  },
+  {
+   "step": 7,
+   "name": "project unchanged by the cancelled render",
+   "pass": true
+  },
+  {
+   "step": 7,
+   "name": "this app's audio service process found and killed (other lanes untouched)",
+   "pass": true,
+   "detail": {
+    "procs": {
+     "mains": [
+      105628
+     ],
+     "services": [
+      105436
+     ]
+    },
+    "spawnsBefore": 2
+   }
+  },
+  {
+   "step": 7,
+   "name": "audio service restarted by the supervisor",
+   "pass": true,
+   "detail": {
+    "spawnsAfter": 3,
+    "state": "{\"ok\":true,\"saved\":null,\"resolved\":{\"choice\":{\"backend\":\"wasapi-shared\",\"outputId\":\"Odyssey G95SC (NVIDIA High Definition Audio)\",\"sampleRate\":48000,\"bufferFrames\":480},\"notices\":[\"Odyssey G95SC (NVIDIA High Definition Audio) does not offer a 512-frame buffer; using 480 frames. Your saved choice is "
+   }
+  },
+  {
+   "step": 7,
+   "name": "video side keeps working while/after the audio service restarts (Preview settles)",
+   "pass": true,
+   "detail": {
+    "videoOk": true
+   }
+  },
+  {
+   "step": 7,
+   "name": "project not corrupted by the service crash (snapshots unchanged)",
+   "pass": true
+  },
+  {
+   "step": 6,
+   "name": "video sound included (Quick \"Music and style\" checkbox, else the mixer toggle)",
+   "pass": true,
+   "detail": {
+    "found": true,
+    "opener": "Audio",
+    "label": "Mixer: Include the sound of the videos",
+    "panelsMute": false
+   }
+  },
+  {
+   "step": 6,
+   "name": "export finished: video + audio streams, about 6 s (4 s clip + 2 s photo)",
+   "pass": true,
+   "detail": {
+    "file": "e2e-music-video.mp4",
+    "seconds": 6,
+    "video": "h264",
+    "audio": "aac",
+    "size": "1920x1080"
+   }
+  },
+  {
+   "step": 6,
+   "name": "two flashes and two clicks found in the export",
+   "pass": true,
+   "detail": {
+    "flashes": [
+     1,
+     2
+    ],
+    "clicks": [
+     1.00002,
+     2.00002,
+     6.016
+    ],
+    "source": {
+     "flashes": {
+      "fps": 30,
+      "times": [
+       1,
+       2
+      ]
+     },
+     "clicks": [
+      1.00002,
+      2.00002,
+      4.01067
+     ]
+    }
+   }
+  },
+  {
+   "step": 6,
+   "name": "A/V sync: every click within one frame (33.3 ms) of its flash",
+   "pass": true,
+   "detail": [
+    {
+     "flash": 1,
+     "click": 1.00002,
+     "offsetMs": 0
+    },
+    {
+     "flash": 2,
+     "click": 2.00002,
+     "offsetMs": 0
+    }
+   ]
+  }
+ ],
+ "perf": {
+  "startup": 8.2,
+  "step1": 16.9,
+  "step2": 26.2,
+  "step3": 36.5,
+  "step5": 40,
+  "reopenSeconds": 9.3,
+  "step4": 54.7,
+  "step7": 63.9,
+  "exportSeconds": 3.5,
+  "avSync": [
+   {
+    "flash": 1,
+    "click": 1.00002,
+    "offsetMs": 0
+   },
+   {
+    "flash": 2,
+    "click": 2.00002,
+    "offsetMs": 0
+   }
+  ],
+  "songInVideoExport": "not available: video export does not mix the song; the song exports separately (Mix as)",
+  "step6": 74.4,
+  "rendererHeapMB": 22,
+  "audioDeadlineMisses": "unknown (not measured by this journey; see daw-d18-busy-capture / test:rt)"
+ },
+ "scratch": "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-e2e-XeZWO8",
+ "saved": {
+  "editor": {
+   "music": "d1436def3dbdc112",
+   "video": "10d396d320ca957c"
+  },
+  "bpm": 90,
+  "clips": 2
+ }
+}

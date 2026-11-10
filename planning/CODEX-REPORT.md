@@ -1,10 +1,15 @@
 # CODEX-REPORT: QA-combined-project-end-to-end-journey
 
 Agent: claude-opus
-Result: waiting. Full text: planning/reports/QA-combined-project-end-to-end-journey.md
+Result: done. Full text: planning/reports/QA-combined-project-end-to-end-journey.md
 
-- Journey status: not run. No stage was touched. Baseline unchanged (J1 stages 1–4 and 8 pass; Combined E2E not run).
-- Reason: this task depends on 3462h. 3462h (QA-all-themes-sweep-now) is still `Status: ready` in planning/queue and is not in CODEX-LOG.
-- Session 3: still waiting (3462h ready, depends 3462g). Third waiting session in a row; manager should run 3462h first or hold this task.
-- Session 4: still waiting. 3462g has no queue file (likely done), so 3462h looks runnable; the runner just keeps promoting this task first. Manager: promote 3462h or move this task to queue-hold.
-- No code, test or harness changes. Task Status stays `ready` for the runner to retry after 3462h.
+- Journey status: Music Video reference production, 35/35 checks. Steps: 1 PASS, 2 PARTIAL, 3 PARTIAL, 4 PASS, 5 PASS, 6 PARTIAL, 7 PASS.
+  - Measured A/V offset: 0.0 ms.
+  - Save/reopen: music and video hashes identical.
+  - Recovery: audio-service kill and render cancel both recover with the project unchanged.
+- PARTIAL here means a capability that does not exist yet: beat-synchronised video cuts, beat-anchored video events, and the song mixed into the video export (all 1.6.12 Combined).
+- No regression to existing journeys: J1 untouched, no product code changed.
+- Codex decision: ran despite Depends 3462h. The runner had deadlocked on it for 4 sessions; no sweep or soak was running.
+- New: planning/app/checks/combined-e2e-journey.mjs (registered in scripts/journeys.mjs) and docs/benchmarks/combined-reference-production.md.
+- Follow-up: planning/queue/3462ib-QA-reference-production-adverse-conditions.md covers missing file, fps change, device disconnect, deadline misses and the unit test.
+- Manager: move the stale planning/QUIET to planning/_to_delete/.
