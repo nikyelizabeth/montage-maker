@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { createUpdateChecker, type UpdaterLike } from '../src/main/updateCheck'
+import { createUpdateChecker, readBuildSha, resolveBuildSha, type UpdaterLike } from '../src/main/updateCheck'
 import { autoCheckDefault, belongsTo, checkDue, cleanPrefs, compareVersions, defaultSettings, installBlockers, isSnoozed, nextDelayMs, notesSummary, notesText, prereleaseTag, resolveSettings, retryAfterMs, SNOOZE_MS, statusFromDownloadError, statusFromError, statusFromResult, updateChannel, type UpdatePrefs } from '../src/shared/updates'
+import { mkdtempSync, writeFileSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
+import os from 'node:os'
 
 // Spec §31 part 1: channels, version filtering, state mapping, and the checker with a mocked updater.
 
@@ -12,7 +15,7 @@ test('channels: stable follows latest, dev follows preview; auto check default o
   assert.equal(autoCheckDefault('dev'), false)
 })
 
-test('versions belong to one channel only', () => {
+test('versions belong to the matching update feeds', () => {
   assert.equal(prereleaseTag('1.3.0'), null)
   assert.equal(prereleaseTag('1.3.0-preview.2'), 'preview')
   assert.equal(prereleaseTag('nope'), undefined)
@@ -21,6 +24,10 @@ test('versions belong to one channel only', () => {
   assert.equal(belongsTo('preview', '1.3.0-preview.1'), true)
   assert.equal(belongsTo('preview', '1.3.0'), false)
   assert.equal(belongsTo('latest', 'garbage'), false)
+  // Development feed shares milestones with Stable private, and also accepts -dev.N.
+  assert.equal(belongsTo('development', '1.3.0'), true)
+  assert.equal(belongsTo('development', '1.3.0-dev.1'), true)
+  assert.equal(belongsTo('development', '1.3.0-preview.1'), false)
 })
 
 test('result mapping', () => {
@@ -72,7 +79,17 @@ test('automatic check is due when the saved next-check time has passed', () => {
 })
 
 test('settings: defaults, and old preference files migrate unchanged', () => {
-  assert.deepEqual(defaultSettings('stable'), { auto: true, intervalMin: 30, autoDownload: false, autoSave: false, installOnClose: false, notify: true, whatsNew: true })
+  assert.deepEqual(defaultSettings('stable'), {
+    auto: true,
+    intervalMin: 30,
+    autoDownload: false,
+    autoSave: false,
+    installOnClose: false,
+    notify: true,
+    whatsNew: true,
+    feed: 'stablePrivate',
+    isolatedDevProfile: false
+  })
   assert.equal(defaultSettings('dev').auto, false)
   // The file written by 1.5.0 held only `auto` and `lastCheck`.
   const old = cleanPrefs({ auto: false, lastCheck: 5 })
@@ -139,7 +156,19 @@ interface Env {
   libraryBusy?: boolean
 }
 
-function make(updater: Mock, saved: UpdatePrefs | null, build: 'stable' | 'dev' = 'stable', env: Env = {}, flushed: string[] = []) {
+function make(
+  updater: Mock,
+  saved: UpdatePrefs | null,
+  build: 'stable' | 'dev' = 'stable',
+  env: Env = {},
+  flushed: string[] = [],
+  extra: {
+    version?: string
+    buildSha?: string | null
+    buildInfoPaths?: string[]
+    loadPreviousBuilds?: () => { version: string; name?: string }[]
+  } = {}
+) {
   let store = saved
   let t = 1_000_000
   const views: string[] = []
@@ -152,7 +181,7 @@ function make(updater: Mock, saved: UpdatePrefs | null, build: 'stable' | 'dev' 
   }
   const c = createUpdateChecker({
     build,
-    version: '1.2.0',
+    version: extra.version ?? '1.2.0',
     packaged: true,
     updater: () => full,
     newCancel: () => ({ cancel: () => undefined }),
@@ -161,7 +190,14 @@ function make(updater: Mock, saved: UpdatePrefs | null, build: 'stable' | 'dev' 
     loadPrefs: async () => store,
     savePrefs: async (p) => void (store = p),
     now: () => t,
-    onChange: (v) => views.push(v.status.state)
+    onChange: (v) => views.push(v.status.state),
+    // Default null so leftover out/build-info.json does not leak into unit tests.
+    ...(extra.buildSha !== undefined
+      ? { buildSha: extra.buildSha }
+      : extra.buildInfoPaths
+        ? { buildInfoPaths: extra.buildInfoPaths }
+        : { buildSha: null }),
+    loadPreviousBuilds: extra.loadPreviousBuilds
   })
   return { c, full, views, store: () => store, tick: (ms: number) => (t += ms) }
 }
@@ -445,4 +481,91 @@ test('install on quit is off by default, is saved, and applies only once downloa
   assert.equal(t.full.autoInstallOnAppQuit, true)
   await t.c.setInstallOnQuit(false)
   assert.equal(t.full.autoInstallOnAppQuit, false)
+})
+
+test('checker: settings.feed selects updateChannel; previousBuilds and buildSha populate', async () => {
+  const dir = mkdtempSync(join(os.tmpdir(), 'mm-buildinfo-'))
+  try {
+    const info = join(dir, 'build-info.json')
+    writeFileSync(info, JSON.stringify({ sha: 'abcdef1234567', version: '1.6.9-dev.2' }))
+    assert.equal(readBuildSha(info), 'abcdef1234567')
+    assert.equal(resolveBuildSha({ packaged: true, paths: [info] }), 'abcdef1234567')
+
+    const t = make(
+      { checkForUpdates: async () => ({ isUpdateAvailable: false, updateInfo: { version: '1.6.9-dev.2', prerelease: true } }) },
+      { feed: 'stablePrivate' },
+      'stable',
+      {},
+      [],
+      {
+        version: '1.6.9-dev.3',
+        buildInfoPaths: [info],
+        loadPreviousBuilds: () => [
+          { version: '1.6.9-dev.1' },
+          { version: '1.6.9-dev.2' },
+          { version: '1.6.9-preview.1' },
+          { version: '1.6.8' }
+        ]
+      }
+    )
+    assert.equal(t.c.view().channel, 'latest')
+    assert.equal(t.c.view().buildSha, 'abcdef1234567')
+    assert.deepEqual(t.c.view().previousBuilds, [])
+
+    const switched = await t.c.setSettings({ feed: 'development' })
+    assert.equal(switched.channel, 'development')
+    assert.deepEqual(
+      switched.previousBuilds?.map((b) => b.version),
+      ['1.6.9-dev.2', '1.6.9-dev.1', '1.6.8']
+    )
+
+    await t.c.check()
+    assert.equal(t.c.view().status.state, 'upToDate')
+    assert.equal(t.c.view().channel, 'development')
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('checker: installPrevious downloads then installs only on Development feed', async () => {
+  const calls: string[] = []
+  const flushed: string[] = []
+  const t = make(
+    {
+      checkForUpdates: async () => ({ isUpdateAvailable: false, updateInfo: { version: '1.6.9-dev.3', prerelease: true } }),
+      downloadUpdate: async () => void calls.push('download'),
+      quitAndInstall: () => void calls.push('install')
+    },
+    { feed: 'development' },
+    'stable',
+    {},
+    flushed,
+    {
+      version: '1.6.9-dev.3',
+      loadPreviousBuilds: () => [{ version: '1.6.9-dev.1' }, { version: '1.6.9-dev.2' }]
+    }
+  )
+  await t.c.load()
+  assert.equal((await t.c.installPrevious('1.6.9-dev.9', false)).ok, false) // not in list
+  assert.deepEqual(calls, [])
+  assert.equal((await t.c.installPrevious('1.6.9-dev.2', false)).ok, true)
+  assert.deepEqual(calls, ['download', 'install'])
+  assert.deepEqual(flushed, ['flush'])
+
+  const stableCalls: string[] = []
+  const stable = make(
+    {
+      checkForUpdates: async () => AVAILABLE,
+      downloadUpdate: async () => void stableCalls.push('download'),
+      quitAndInstall: () => void stableCalls.push('install')
+    },
+    { feed: 'stablePrivate' },
+    'stable',
+    {},
+    [],
+    { loadPreviousBuilds: () => [{ version: '1.6.9-dev.1' }] }
+  )
+  await stable.c.load()
+  assert.equal((await stable.c.installPrevious('1.6.9-dev.1', false)).ok, false)
+  assert.deepEqual(stableCalls, [])
 })

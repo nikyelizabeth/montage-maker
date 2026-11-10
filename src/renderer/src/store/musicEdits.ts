@@ -2,7 +2,7 @@ import { current, castDraft } from 'immer'
 import { applyMusicCommand, commandLabel, type MusicClip, type MusicCommand } from '../../../shared/music/model'
 import type { Project } from '../../../shared/types'
 import * as store from './project'
-import { musicSelection } from './musicSelection'
+import { musicSelection, setSelectedClips } from './musicSelection'
 import { musicPlayhead } from './musicTransport'
 import { readMusic } from '../../../shared/music/model'
 import { editPianoNotes, type NoteEdit } from '../../../shared/music/pianoRoll'
@@ -101,6 +101,23 @@ export function runClipEdit(action: ClipEditAction): string | null {
   const at = musicPlayhead()
   if (!playheadInsideClip(clip, at)) return 'Move the playhead inside the clip to split it.'
   return musicCommand(splitClipCommand(clip, at, newClipId()))
+}
+
+/**
+ * Delete the selected arrangement clips (same behaviour as Arrangement Delete/Backspace). Clears the selection first so
+ * the UI does not keep ids of removed clips; returns the first refusal, else null.
+ */
+export function runDeleteSelectedClips(): string | null {
+  const live = readMusic(store.getState().project.music)
+  if (live.status !== 'ok') return 'The music section is not available.'
+  const ids = [...musicSelection().clips]
+  if (!ids.length) return 'Select clips to delete first.'
+  setSelectedClips([])
+  for (const id of ids) {
+    const err = musicCommand({ op: 'removeClip', id })
+    if (err) return err
+  }
+  return null
 }
 
 /** Full-clip snapshots must never replace edits from a newer document/selection result. */

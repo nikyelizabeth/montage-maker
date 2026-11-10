@@ -75,6 +75,15 @@ export function splitMusicAt(t: number): boolean {
   return editMusic('Split music', (clips, p) => splitMusic(clips, audioMix(p.render).autoCrossfade, t))
 }
 
+/**
+ * Registry path for `timeline.split` / S: when only a music clip is selected, split that music at `t`.
+ * Returns true when music was split so the caller skips the video-clip split.
+ */
+export function trySplitSelectedMusicAt(t: number, clipSelected: boolean): boolean {
+  if (!selected || clipSelected) return false
+  return splitMusicAt(t)
+}
+
 export function removeSelectedMusic(): void {
   const id = selected
   if (!id) return

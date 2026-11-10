@@ -84,80 +84,111 @@ export function isValidId(v: unknown): v is string {
   return typeof v === 'string' && v.length >= 1 && v.length <= MAX_ID_LENGTH && !/[\u0000-\u001f\u007f]/.test(v)
 }
 
+/** Click list on a graph (metronome). Returns an error string or null. */
+function validateClicks(cl: unknown): string | null {
+  if (!Array.isArray(cl) || cl.length > MAX_GRAPH_CLICKS) return 'bad or too many clicks'
+  let prev = -MAX_COUNT_IN_SAMPLES
+  for (const c of cl) {
+    if (!Array.isArray(c) || c.length !== 2 || !isInt(c[0], -MAX_COUNT_IN_SAMPLES, Number.MAX_SAFE_INTEGER) || !isInt(c[1], 0, 2) || c[0] < prev) return 'bad click'
+    prev = c[0]
+  }
+  return null
+}
+
+/** Send taps on one track. Returns an error string or null. */
+function validateSends(sends: unknown): string | null {
+  if (!Array.isArray(sends) || sends.length > MAX_SENDS_PER_TRACK) return 'bad or too many sends'
+  for (const sd of sends as unknown[]) {
+    if (!isPlain(sd) || !onlyKeys(sd, ['to', 'level', 'post']) || !isValidId(sd['to'])) return 'bad send'
+    if (!inRange(sd['level'], 0, MAX_GAIN)) return 'send level out of range'
+    if (sd['post'] !== undefined && typeof sd['post'] !== 'boolean') return 'bad send post flag'
+  }
+  return null
+}
+
+/** Audio-kind clip source fields (handle, fades, envelope). Returns an error string or null. */
+function validateAudioClipSource(s: Record<string, unknown>, len: number): string | null {
+  if (!isInt(s['handle'], 1, 0xffffffff)) return 'bad clip handle'
+  if (s['offset'] !== undefined && !isInt(s['offset'], 0, MAX_SAMPLE)) return 'source offset out of range'
+  if (s['loopFrames'] !== undefined && !isInt(s['loopFrames'], 1, MAX_SAMPLE)) return 'source loop length out of range'
+  if (s['gain'] !== undefined && !inRange(s['gain'], 0, MAX_GAIN)) return 'clip gain out of range'
+  for (const k of ['fadeIn', 'fadeOut'] as const) if (s[k] !== undefined && !isInt(s[k], 0, len)) return 'fade longer than the clip'
+  for (const k of ['fadeInShape', 'fadeOutShape'] as const) if (s[k] !== undefined && s[k] !== 'linear' && s[k] !== 'equalPower') return 'bad fade shape'
+  if (s['env'] !== undefined) {
+    const env = s['env']
+    if (!Array.isArray(env) || env.length < 1 || env.length > MAX_ENV) return 'bad clip envelope'
+    let prev = 0
+    for (const p of env as unknown[]) {
+      if (!Array.isArray(p) || p.length !== 2 || !isInt(p[0], 0, len) || p[0] < prev || !inRange(p[1], 0, MAX_GAIN)) return 'bad clip envelope point'
+      prev = p[0]
+    }
+  }
+  return null
+}
+
+/** One clip on a track. Returns an error string or null. */
+function validateClip(c: unknown): string | null {
+  if (!isPlain(c) || !onlyKeys(c, ['id', 'start', 'length', 'source'])) return 'bad clip'
+  if (c['id'] !== undefined && !isValidId(c['id'])) return 'bad clip id'
+  if (!isInt(c['start'], 0, MAX_SAMPLE)) return 'clip start out of range'
+  if (!isInt(c['length'], 1, MAX_SAMPLE)) return 'clip length out of range'
+  const s = c['source']
+  if (!isPlain(s) || !onlyKeys(s, ['kind', 'freq', 'amp', ...AUDIO_SOURCE_KEYS])) return 'bad clip source'
+  if (s['kind'] !== 'sine' && s['kind'] !== 'click' && s['kind'] !== 'dc' && s['kind'] !== 'audio') return 'unknown source kind'
+  if (s['freq'] !== undefined && !inRange(s['freq'], 1, 20000)) return 'frequency out of range'
+  if (s['amp'] !== undefined && !inRange(s['amp'], 0, 1)) return 'amplitude out of range'
+  if (s['kind'] === 'audio') return validateAudioClipSource(s, c['length'] as number)
+  if (AUDIO_SOURCE_KEYS.some((k) => s[k] !== undefined)) return 'bad clip source'
+  return null
+}
+
+/** One track (fields + clips). Mutates `seen` / `total`. Returns an error string or null. */
+function validateTrack(t: unknown, seen: Set<string>, total: { n: number }): string | null {
+  if (!isPlain(t) || !onlyKeys(t, ['id', 'gain', 'pan', 'trim', 'mute', 'solo', 'clips', 'outputTo', 'noOutput', 'invert', 'folderGain', 'sends'])) return 'bad track'
+  if (!isValidId(t['id'])) return 'bad track id'
+  if (seen.has(t['id'])) return 'duplicate track id'
+  seen.add(t['id'])
+  if (t['outputTo'] !== undefined && !isValidId(t['outputTo'])) return 'bad output target'
+  if (t['noOutput'] !== undefined && typeof t['noOutput'] !== 'boolean') return 'bad noOutput flag'
+  if (t['invert'] !== undefined && typeof t['invert'] !== 'boolean') return 'bad invert flag'
+  if (t['folderGain'] !== undefined && !inRange(t['folderGain'], 0, MAX_GAIN)) return 'folder gain out of range'
+  if (t['sends'] !== undefined) {
+    const se = validateSends(t['sends'])
+    if (se) return se
+  }
+  if (t['gain'] !== undefined && !inRange(t['gain'], 0, MAX_GAIN)) return 'gain out of range'
+  if (t['pan'] !== undefined && !inRange(t['pan'], -1, 1)) return 'pan out of range'
+  if (t['trim'] !== undefined && !inRange(t['trim'], 0, MAX_TRIM)) return 'trim out of range'
+  if (t['mute'] !== undefined && typeof t['mute'] !== 'boolean') return 'bad mute flag'
+  if (t['solo'] !== undefined && typeof t['solo'] !== 'boolean') return 'bad solo flag'
+  const clips = t['clips']
+  if (clips !== undefined && (!Array.isArray(clips) || clips.length > MAX_CLIPS_PER_TRACK)) return 'bad or too many clips'
+  total.n += Array.isArray(clips) ? clips.length : 0
+  if (total.n > MAX_CLIPS_TOTAL) return 'too many clips'
+  for (const c of (Array.isArray(clips) ? clips : []) as unknown[]) {
+    const ce = validateClip(c)
+    if (ce) return ce
+  }
+  return null
+}
+
 /** Validates a graph description (untrusted input). Returns it unchanged on success. */
 export function validateGraphDescription(v: unknown): Checked<GraphDescription> {
   if (!isPlain(v) || !onlyKeys(v, ['master', 'panLaw', 'tracks', 'clicks', 'clickGain'])) return bad('bad graph')
   if (v['clickGain'] !== undefined && !inRange(v['clickGain'], 0, 1)) return bad('click gain out of range')
   if (v['clicks'] !== undefined) {
-    const cl = v['clicks']
-    if (!Array.isArray(cl) || cl.length > MAX_GRAPH_CLICKS) return bad('bad or too many clicks')
-    let prev = -MAX_COUNT_IN_SAMPLES
-    for (const c of cl) {
-      if (!Array.isArray(c) || c.length !== 2 || !isInt(c[0], -MAX_COUNT_IN_SAMPLES, Number.MAX_SAFE_INTEGER) || !isInt(c[1], 0, 2) || c[0] < prev) return bad('bad click')
-      prev = c[0]
-    }
+    const ce = validateClicks(v['clicks'])
+    if (ce) return bad(ce)
   }
   if (v['panLaw'] !== undefined && !(PAN_LAWS_DB as readonly unknown[]).includes(v['panLaw'])) return bad('pan law out of range')
   if (v['master'] !== undefined && !inRange(v['master'], 0, MAX_GAIN)) return bad('master gain out of range')
   const tracks = v['tracks']
   if (!Array.isArray(tracks) || tracks.length > MAX_TRACKS) return bad('bad or too many tracks')
   const seen = new Set<string>()
-  let total = 0
+  const total = { n: 0 }
   for (const t of tracks) {
-    if (!isPlain(t) || !onlyKeys(t, ['id', 'gain', 'pan', 'trim', 'mute', 'solo', 'clips', 'outputTo', 'noOutput', 'invert', 'folderGain', 'sends'])) return bad('bad track')
-    if (!isValidId(t['id'])) return bad('bad track id')
-    if (seen.has(t['id'])) return bad('duplicate track id')
-    seen.add(t['id'])
-    if (t['outputTo'] !== undefined && !isValidId(t['outputTo'])) return bad('bad output target')
-    if (t['noOutput'] !== undefined && typeof t['noOutput'] !== 'boolean') return bad('bad noOutput flag')
-    if (t['invert'] !== undefined && typeof t['invert'] !== 'boolean') return bad('bad invert flag')
-    if (t['folderGain'] !== undefined && !inRange(t['folderGain'], 0, MAX_GAIN)) return bad('folder gain out of range')
-    if (t['sends'] !== undefined) {
-      if (!Array.isArray(t['sends']) || t['sends'].length > MAX_SENDS_PER_TRACK) return bad('bad or too many sends')
-      for (const sd of t['sends'] as unknown[]) {
-        if (!isPlain(sd) || !onlyKeys(sd, ['to', 'level', 'post']) || !isValidId(sd['to'])) return bad('bad send')
-        if (!inRange(sd['level'], 0, MAX_GAIN)) return bad('send level out of range')
-        if (sd['post'] !== undefined && typeof sd['post'] !== 'boolean') return bad('bad send post flag')
-      }
-    }
-    if (t['gain'] !== undefined && !inRange(t['gain'], 0, MAX_GAIN)) return bad('gain out of range')
-    if (t['pan'] !== undefined && !inRange(t['pan'], -1, 1)) return bad('pan out of range')
-    if (t['trim'] !== undefined && !inRange(t['trim'], 0, MAX_TRIM)) return bad('trim out of range')
-    if (t['mute'] !== undefined && typeof t['mute'] !== 'boolean') return bad('bad mute flag')
-    if (t['solo'] !== undefined && typeof t['solo'] !== 'boolean') return bad('bad solo flag')
-    const clips = t['clips']
-    if (clips !== undefined && (!Array.isArray(clips) || clips.length > MAX_CLIPS_PER_TRACK)) return bad('bad or too many clips')
-    total += Array.isArray(clips) ? clips.length : 0
-    if (total > MAX_CLIPS_TOTAL) return bad('too many clips')
-    for (const c of (Array.isArray(clips) ? clips : []) as unknown[]) {
-      if (!isPlain(c) || !onlyKeys(c, ['id', 'start', 'length', 'source'])) return bad('bad clip')
-      if (c['id'] !== undefined && !isValidId(c['id'])) return bad('bad clip id')
-      if (!isInt(c['start'], 0, MAX_SAMPLE)) return bad('clip start out of range')
-      if (!isInt(c['length'], 1, MAX_SAMPLE)) return bad('clip length out of range')
-      const s = c['source']
-      if (!isPlain(s) || !onlyKeys(s, ['kind', 'freq', 'amp', ...AUDIO_SOURCE_KEYS])) return bad('bad clip source')
-      if (s['kind'] !== 'sine' && s['kind'] !== 'click' && s['kind'] !== 'dc' && s['kind'] !== 'audio') return bad('unknown source kind')
-      if (s['freq'] !== undefined && !inRange(s['freq'], 1, 20000)) return bad('frequency out of range')
-      if (s['amp'] !== undefined && !inRange(s['amp'], 0, 1)) return bad('amplitude out of range')
-      if (s['kind'] === 'audio') {
-        const len = c['length'] as number
-        if (!isInt(s['handle'], 1, 0xffffffff)) return bad('bad clip handle')
-        if (s['offset'] !== undefined && !isInt(s['offset'], 0, MAX_SAMPLE)) return bad('source offset out of range')
-        if (s['loopFrames'] !== undefined && !isInt(s['loopFrames'], 1, MAX_SAMPLE)) return bad('source loop length out of range')
-        if (s['gain'] !== undefined && !inRange(s['gain'], 0, MAX_GAIN)) return bad('clip gain out of range')
-        for (const k of ['fadeIn', 'fadeOut'] as const) if (s[k] !== undefined && !isInt(s[k], 0, len)) return bad('fade longer than the clip')
-        for (const k of ['fadeInShape', 'fadeOutShape'] as const) if (s[k] !== undefined && s[k] !== 'linear' && s[k] !== 'equalPower') return bad('bad fade shape')
-        if (s['env'] !== undefined) {
-          const env = s['env']
-          if (!Array.isArray(env) || env.length < 1 || env.length > MAX_ENV) return bad('bad clip envelope')
-          let prev = 0
-          for (const p of env as unknown[]) {
-            if (!Array.isArray(p) || p.length !== 2 || !isInt(p[0], 0, len) || p[0] < prev || !inRange(p[1], 0, MAX_GAIN)) return bad('bad clip envelope point')
-            prev = p[0]
-          }
-        }
-      } else if (AUDIO_SOURCE_KEYS.some((k) => s[k] !== undefined)) return bad('bad clip source')
-    }
+    const te = validateTrack(t, seen, total)
+    if (te) return bad(te)
   }
   return { ok: true, value: v as unknown as GraphDescription }
 }

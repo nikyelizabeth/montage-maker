@@ -1,0 +1,142 @@
+# Legal review packet — Montage Mirage codecs & third-party software
+
+**For:** patent / licensing attorney review  
+**Prepared:** 2026-11-09 (engineering)  
+**Task:** DOCS-SBOM-licence-inventory (1.6.9)  
+**Disclaimer:** Facts and open questions only. **Not legal advice. Not a clearance opinion.** Do not treat OS or GPU encoder availability as settling any patent question — they are technical alternatives to investigate.
+
+Full component list: [SBOM.md](./SBOM.md) / [SBOM.json](./SBOM.json). Owner checklist: [LICENCE-ACTIONS.md](./LICENCE-ACTIONS.md). Prior evidence: [../CODEC-LICENSING.md](../CODEC-LICENSING.md).
+
+---
+
+## 1. Product and distribution model
+
+| Field | Current state (engineering) |
+|---|---|
+| Product | Montage Mirage — Windows Electron desktop app (video montage + Music studio); React UI; native `mm-audio-service.exe` (JUCE) for real-time audio |
+| Package version in tree | 1.6.8 (`package.json`); release train working toward 1.6.9 |
+| Business model (as stated to engineers) | Proprietary desktop software; free/beta distribution contemplated; commercial sale later; **not** a cloud encoding service today |
+| Distribution channel | GitHub releases repo `nikyelizabeth/montage-maker-releases` — **PRIVATE** as of 2026-11-09; new releases created as **DRAFTS** until `planning/legal/PUBLIC-RELEASE-OK` |
+| Auto-update | electron-updater against that repo (private repo needs token; manual download for installed copies today) |
+| Geography | Not limited in-repo; treat as potential worldwide download until counsel narrows |
+| Unit counts | **Unknown / not recorded** in this packet (installs, paid seats, updates) |
+| Code signing | Not yet a hard shipping requirement for private drafts; noted as cost decision before wide distribution |
+
+---
+
+## 2. Actual media / codec configuration
+
+### 2.1 Binaries shipped or packaged
+
+| Binary | Version / identity | Licence flags observed | Role |
+|---|---|---|---|
+| `ffmpeg.exe` (ffmpeg-static 5.3.0) | FFmpeg **6.1.1** essentials_build www.gyan.dev; `--enable-gpl --enable-version3`; includes libx264, libx265, libvpx, libaom, libopus, libmp3lame, NVENC/QSV/AMF hooks, Media Foundation flag | GPL-3.0-or-later | Export, convert, proxies, mix encode — **separate process** |
+| `ffprobe.exe` (ffprobe-static 3.1.0) | FFmpeg **4.0.2**; also GPL/version3; **different build** from ffmpeg | GPL binary; MIT npm wrapper | Probe only |
+| Electron **ffmpeg.dll** | Electron **45.2.3** / Chromium 156.x; ~3.0 MB DLL; string heuristics hit h264/aac/hevc/vp9/av1/opus/mp3 | Part of Electron/Chromium media stack | In-app `<video>` / Chromium decode — **not** the export encoder |
+| `mm-audio-service.exe` | Built from `native/audio-service`; JUCE **9.0.5** static; `JUCE_ASIO=0` in shipping CMake | Proprietary + JUCE EULA | Real-time audio; **does not link FFmpeg** |
+| sharp / libvips / heic-decode | sharp 0.35.5; libvips 8.18.7; heic-decode 2.1.0 + libheif | Apache-2.0 / LGPL-3.0 / ISC | Stills, thumbs, HEIC import |
+
+Owner direction (2026-11-09): **build our own** ffmpeg+ffprobe from pinned source and publish corresponding source with each release (task **3495f2**) — not yet completed in this inventory task.
+
+### 2.2 User-visible export formats (from `shared/exportFormats.ts`)
+
+| Id | Label (approx.) | Video | Audio |
+|---|---|---|---|
+| mp4-h264 (default) | MP4 · H.264 + AAC | H.264 (x264 / NVENC / QSV / AMF) | AAC |
+| mp4-hevc | MP4 · HEVC + AAC | HEVC (x265 / NVENC) | AAC |
+| mov-prores | Edit master (MOV) / ProRes path | prores_ks | PCM |
+| mkv-h264 / mkv-hevc | MKV variants | H.264 / HEVC | AAC |
+| webm-vp9 | WebM · VP9 | VP9 (libvpx) | Opus (typical WebM path) |
+| mp4-av1 | MP4 · AV1 + AAC | AV1 **NVENC only** in UI | AAC |
+
+Audio quality paths also offer M4A (AAC), MP3 (lame), WAV, FLAC, Opus containers as applicable.
+
+### 2.3 Capability snapshot
+
+See SBOM “Codec capability matrix”. Summary: **import + preview + export + transcode** for H.264, HEVC, AAC, VP9, Opus, FLAC, MP3, ProRes, PCM; AV1 export GPU-only; no Mirage “streaming service.”
+
+### 2.4 Implementation path types (investigate separately)
+
+| Path | Examples in product | Packet note |
+|---|---|---|
+| Bundled software | libx264, libx265, native AAC in our ffmpeg, libvpx, lame, libopus, prores_ks | Primary patent + GPL copyright focus |
+| GPU | NVENC / QSV / AMF via FFmpeg | Technical alternative; **does not automatically clear patents** |
+| OS | Media Foundation appears in ffmpeg buildconf; Chromium/OS decode | Technical alternative; **does not automatically clear patents** |
+| Electron DLL | Chromium playback | Decode path distinct from export ffmpeg.exe |
+
+---
+
+## 3. Three compliance categories (keep separate)
+
+1. **Copyright / OSS** — GPL FFmpeg (+ x264/x265), LGPL libvips/libheif/LAME, MIT/BSD/Apache/OFL npm & fonts, JUCE EULA redistribution, Electron/Chromium notices.
+2. **Codec patents** — Via LA AVC/AAC, Access Advance / Via LA HEVC, AOMedia/Sisvel AV1, WebM/Opus grants, etc.
+3. **Trademarks / compatibility** — VST, ASIO, “ProRes” display naming (user-facing “Edit master (MOV)”), brand marks.
+
+---
+
+## 4. Patent programmes — published terms captured
+
+| Codec | Programme | Published terms (summary) | URL | Date read | Verified? |
+|---|---|---|---|---|---|
+| H.264/AVC | Via LA AVC — PC software end-user/OEM | First 100,000 units/yr **$0** (one entity in group); then **$0.20**/unit to 5M; then $0.10; enterprise caps on page | https://www.via-la.com/licensing-programs/avc-h-264/ | 2026-11-09 | verified |
+| AAC | Via LA AAC | Volume table from **$0.98**/unit (first 500k) — **no $0 free tier** on that schedule; initial fee **$15,000** or **$1,000** small entity; PC Software pricing “still available” if Via LA approves category | https://www.via-la.com/licensing-programs/aac/ | 2026-11-09 | verified |
+| HEVC | Access Advance FAQ / VCL Advance | Free downloads **generally need a licence**; contact for exceptions; pool landscape may include multiple administrators / unpooled holders | https://accessadvance.com/faq/ | 2026-11-09 | verified |
+| AV1 | AOMedia | Royalty-free licence / patent policy | https://aomedia.org/about/legal/ | 2026-11-06 / noted 2026-11-09 | verified |
+| AV1 | Sisvel (separate) | Existence noted; detailed terms **not** fetched | sisvel.com | 2026-11-09 | unverified |
+| VP9 / Opus / MP3 / FLAC | See SBOM | Grants / historic end / common royalty-free practice — not clearance | SBOM.md | 2026-11-06–09 | mixed |
+
+---
+
+## 5. Other third-party obligations (non-codec)
+
+| Component | Issue for counsel |
+|---|---|
+| JUCE 9.0.5 | Starter tier &lt;$20k / 12 months; Indie/Pro above; §2.3 vs distributing alongside GPL FFmpeg; attribution / publicity opt-out |
+| ASIO SDK 2.3.4 | Proprietary agreement signed+submitted; countersignature pending; **no public ASIO build** until `ASIO-EXECUTED` |
+| VST3 | MIT since 3.8; host not shipping; trademark guidelines when marketing VST |
+| sharp/libvips/libheif | LGPL notice + replaceability in Electron asarUnpack layout |
+| Fonts | SIL OFL 1.1 (Inter, Space Grotesk, Share Tech Mono, Courier Prime) |
+
+---
+
+## 6. Open questions for counsel
+
+1. Does distributing a **desktop installer** that embeds GPL `ffmpeg.exe`/`ffprobe.exe` plus a proprietary Electron app and JUCE service meet GPL obligations if corresponding source for **both** binaries is offered for ≥3 years? What must the offer text say?
+2. Does the **ffprobe 4.0.2** gap create current non-compliance for private drafts, or only for public distribution?
+3. For **H.264**, does Mirage fit Via LA’s “PC software sold to end users” category? What is a “unit” (download, install, MAU, paid seat)? Do free betas count?
+4. For **AAC**, is Via LA licensing required for encode, decode, or both when AAC is default export audio? Can “PC Software” pricing apply? Interaction with Chromium’s AAC decode in Electron?
+5. For **HEVC**, which pools/holders apply to software-only encode/decode distributed as a free download vs paid app? Does Access Advance’s “generally need a licence” FAQ control?
+6. Do **NVENC/QSV/AMF** or **OS** encoders change any of (3)–(5), or only the copyright/implementation story?
+7. Does swapping Electron to a **no-proprietary-codecs ffmpeg.dll** materially change patent exposure for playback-only?
+8. Is **JUCE Starter** compatible with shipping GPL FFmpeg as a sibling process in the same installer?
+9. Recommended **EULA / privacy** minimum before any public download page?
+10. Any **export-control / regional** limits counsel recommends before PUBLIC-RELEASE-OK?
+
+### 6.1 Future Montage Runtime / SDK (engineering questions — not product today)
+Added by ARCH-platform-readiness-assessment (2026-11-09). Boundary goal only: a separately distributable Runtime/SDK after the suite is reliable, preferred, and paid for. **No implementation or redistribution claimed.**
+
+11. **JUCE:** Which licence tier and terms allow redistributing an SDK or headless Runtime binary that embeds/static-links JUCE (as `mm-audio-service` does today)? Does Starter/Indie/Pro change if the Runtime is licensed separately from the Studio app?
+12. **GPL FFmpeg:** Confirm the permanent rule that `ffmpeg`/`ffprobe` remain **sibling executables** never linked into a proprietary Runtime; what corresponding-source / offer text is required if Runtime+ffmpeg ship in one installer vs separate downloads?
+13. **VST3 (MIT since 3.8):** Hosting in a redistributable Runtime/SDK — trademark/logo obligations beyond notices already planned for the app?
+14. **ASIO SDK 2.3.4:** Does the proprietary agreement (signed; countersignature pending; see `planning/legal/ASIO-STATUS.md`) cover redistribution of an ASIO-enabled Runtime/SDK to third parties, or only end-user Mirage builds? (Owner rule: no public ASIO build until `ASIO-EXECUTED`.)
+15. **Tracktion / other audio middleware:** Any copyleft or redistribution constraints if evaluated later for the Runtime?
+16. **Models / AI plugins / third-party effects** shipped or loaded by a Runtime: redistribution, warranty, and indemnity questions for an SDK licensee?
+
+---
+
+## 7. Product constraints from owner (do not “fix” in software alone)
+
+- Keep **H.264, HEVC, AAC** in product plans; keep **AV1 / Opus / VP9** available **without** labelling them risk-free.
+- No purchase or licence execution by agents.
+- Public binaries must eventually use build-time profiles if encoders are disallowed (3514d) — hiding a UI toggle is not enough.
+- This packet does not authorize PUBLIC-RELEASE-OK.
+
+---
+
+## 8. Attachments / evidence paths in repo
+
+- `docs/legal/SBOM.md`, `docs/legal/SBOM.json`
+- `docs/CODEC-LICENSING.md`, `docs/codec-evidence/*`
+- `docs/THIRD-PARTY-AUDIO.md`
+- `docs/DEPENDENCIES.md`, `src/shared/notices.ts`
+- `planning/legal/PUBLIC-DISTRIBUTION.md`, `planning/legal/ASIO-STATUS.md`

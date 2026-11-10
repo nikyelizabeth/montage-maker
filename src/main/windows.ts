@@ -241,3 +241,23 @@ export class WindowRegistry<W> {
     this.panelOf = fn
   }
 }
+
+/** Display geometry used by test-window placement (no Electron import). */
+export type DisplayRect = { x: number; y: number; width: number; height: number }
+
+/**
+ * Prefer a secondary monitor's work area; else the bottom-right of the primary work area.
+ * Keeps the requested content size (clamped to the work area) so screenshot dimensions stay exact.
+ */
+export function testWindowPlacement(
+  content: { width: number; height: number },
+  displays: readonly { bounds: DisplayRect; workArea: DisplayRect; primary: boolean }[]
+): { x: number; y: number } {
+  if (!displays.length) return { x: 0, y: 0 }
+  const secondary = displays.find((d) => !d.primary)
+  const target = secondary?.workArea ?? displays.find((d) => d.primary)?.workArea ?? displays[0]!.workArea
+  const w = Math.min(Math.max(1, content.width), target.width)
+  const h = Math.min(Math.max(1, content.height), target.height)
+  if (secondary) return { x: target.x, y: target.y }
+  return { x: target.x + Math.max(0, target.width - w), y: target.y + Math.max(0, target.height - h) }
+}

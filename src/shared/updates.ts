@@ -29,20 +29,40 @@ export const testSaveAsPath = (env: Record<string, string | undefined>, packaged
 export const RELEASES_URL =`https://github.com/${RELEASE_SOURCE.owner}/${RELEASE_SOURCE.repo}/releases`
 
 export type BuildChannel = 'stable' | 'dev'
-/** Update channel names as electron-updater uses them (`latest.yml`, `preview.yml`). */
-export type UpdateChannel = 'latest' | 'preview'
+/**
+ * Update channel names as electron-updater / our filters use them:
+ * - `latest` = Stable private (milestone only)
+ * - `preview` = separate "Montage Maker Dev" identity (x.y.z-preview.N only)
+ * - `development` = private DEV BUILD feed (milestones + x.y.z-dev.N)
+ */
+export type UpdateChannel = 'latest' | 'preview' | 'development'
 
 /**
- * Stable builds follow `latest`; the development identity ("Montage Maker Dev", its own app id and data) follows
- * `preview`, so a stable installer is never offered to it and a preview build is never offered to stable users.
+ * Owner-facing feed preference on shared-identity builds (same appId as milestone).
+ * Separate from BuildChannel: private-dev installers still use `stable` identity / user data.
  */
-export const updateChannel = (build: BuildChannel): UpdateChannel => (build === 'stable' ? 'latest' : 'preview')
+export type FeedPreference = 'stablePrivate' | 'development'
+
+/**
+ * Stable builds follow `latest` unless the user chose the Development feed; the development identity
+ * ("Montage Maker Dev", its own app id and data) follows `preview`.
+ */
+export const updateChannel = (build: BuildChannel, feed: FeedPreference = 'stablePrivate'): UpdateChannel => {
+  if (build === 'dev') return 'preview'
+  return feed === 'development' ? 'development' : 'latest'
+}
 
 /**
  * Automatic checking is on by default for stable builds only. Development builds are made locally from
  * `develop` and run as test instances; they check only when asked (or when the preference is turned on).
  */
 export const autoCheckDefault = (build: BuildChannel): boolean => build === 'stable'
+
+/** Labels for Settings → Updates. */
+export const FEED_LABEL: Record<FeedPreference, string> = {
+  stablePrivate: 'Stable private (milestones only)',
+  development: 'Development (milestones + private-dev builds)'
+}
 
 /** Requirements 2026-11-03 §1: check shortly after start-up and every 30 minutes by default. */
 export const DEFAULT_INTERVAL_MIN = 30
@@ -167,6 +187,10 @@ export interface UpdatesView {
   nextCheck: number | null
   status: UpdateStatus
   releasesUrl: string
+  /** Git sha embedded at package time for private-dev / About (optional until main fills it). */
+  buildSha?: string | null
+  /** Previous Development-feed builds for explicit rollback (newest first, ≤10). */
+  previousBuilds?: PublishedBuild[]
 }
 
 /** Preferences → Updates (requirements §9). */
@@ -185,6 +209,16 @@ export interface UpdateSettings {
   notify: boolean
   /** Show What's New after updating (default on). */
   whatsNew: boolean
+  /**
+   * Shared-identity feed: Stable private vs Development. Ignored for the separate Dev identity (`preview`).
+   * Default Stable private so milestone users are never offered private-dev builds unless they opt in.
+   */
+  feed: FeedPreference
+  /**
+   * Prefer a separate user-data folder for private-dev experiments (owner requirement A).
+   * Forced on when a build is marked Schema-risk: yes.
+   */
+  isolatedDevProfile: boolean
 }
 
 export const defaultSettings = (build: BuildChannel): UpdateSettings => ({
@@ -194,7 +228,9 @@ export const defaultSettings = (build: BuildChannel): UpdateSettings => ({
   autoSave: false,
   installOnClose: false,
   notify: true,
-  whatsNew: true
+  whatsNew: true,
+  feed: 'stablePrivate',
+  isolatedDevProfile: false
 })
 
 /** Saved between runs (the `updates` app file): no Library contents, keys or project data. */
@@ -233,7 +269,7 @@ export function whatsNewPlan(prefs: UpdatePrefs, current: string, show: boolean)
   return { show: { version: current, notes }, record: current }
 }
 
-const BOOLEAN_KEYS = ['auto', 'autoDownload', 'autoSave', 'installOnClose', 'notify', 'whatsNew'] as const
+const BOOLEAN_KEYS = ['auto', 'autoDownload', 'autoSave', 'installOnClose', 'notify', 'whatsNew', 'isolatedDevProfile'] as const
 
 /** Old files (`auto`, `lastCheck` only) stay valid: missing values take their defaults. */
 export function cleanPrefs(raw: unknown): UpdatePrefs {
@@ -241,6 +277,7 @@ export function cleanPrefs(raw: unknown): UpdatePrefs {
   const out: UpdatePrefs = {}
   for (const k of BOOLEAN_KEYS) if (typeof r[k] === 'boolean') out[k] = r[k] as boolean
   if ((INTERVAL_CHOICES as readonly number[]).includes(r.intervalMin as number)) out.intervalMin = r.intervalMin as number
+  if (r.feed === 'stablePrivate' || r.feed === 'development') out.feed = r.feed
   const time = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0
   if (time(r.lastCheck)) out.lastCheck = r.lastCheck
   if (time(r.nextCheckAt)) out.nextCheckAt = r.nextCheckAt
@@ -264,7 +301,25 @@ export function resolveSettings(build: BuildChannel, prefs: UpdatePrefs): Update
     autoSave: prefs.autoSave ?? d.autoSave,
     installOnClose: prefs.installOnClose ?? d.installOnClose,
     notify: prefs.notify ?? d.notify,
-    whatsNew: prefs.whatsNew ?? d.whatsNew
+    whatsNew: prefs.whatsNew ?? d.whatsNew,
+    feed: prefs.feed ?? d.feed,
+    isolatedDevProfile: prefs.isolatedDevProfile ?? d.isolatedDevProfile
+  }
+}
+
+/**
+ * Isolated-dev-profile policy (owner requirement A). Schema-risk builds force the separate profile on;
+ * otherwise the saved preference is used.
+ */
+export function resolveIsolatedDevProfile(opts: {
+  schemaRisk: boolean
+  preference: boolean
+}): { forced: boolean; enabled: boolean; reason: string } {
+  if (opts.schemaRisk) return { forced: true, enabled: true, reason: 'Schema-risk: yes — separate development profile is required.' }
+  return {
+    forced: false,
+    enabled: opts.preference,
+    reason: opts.preference ? 'Owner enabled a separate development profile.' : 'Sharing the stable profile (default).'
   }
 }
 
@@ -315,34 +370,93 @@ export function notesSummary(notes: string, maxLines = 5, maxChars = 280): strin
 
 const VERSION_PARTS = /^v?(\d+)\.(\d+)\.(\d+)/
 
+const SEMVER = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z.-]+)?$/
+
+/** Full prerelease string (`dev.2` in `1.6.9-dev.2`), null for a release, undefined if not a version. */
+export function prerelease(version: unknown): string | null | undefined {
+  if (typeof version !== 'string') return undefined
+  const m = SEMVER.exec(version.trim())
+  if (!m) return undefined
+  return m[4] ?? null
+}
+
+/** The first prerelease identifier (`preview` in `1.3.0-preview.2`), null for a release, undefined if not a version. */
+export function prereleaseTag(version: unknown): string | null | undefined {
+  const full = prerelease(version)
+  if (full === undefined) return undefined
+  return full === null ? null : full.split('.')[0]
+}
+
+/** Semver prerelease comparison (numeric identifiers by number; otherwise lexical). */
+function comparePrereleaseIds(a: string | null, b: string | null): number {
+  if (a === b) return 0
+  if (a === null) return 1
+  if (b === null) return -1
+  const pa = a.split('.')
+  const pb = b.split('.')
+  const n = Math.max(pa.length, pb.length)
+  for (let i = 0; i < n; i++) {
+    const x = pa[i]
+    const y = pb[i]
+    if (x === undefined) return -1
+    if (y === undefined) return 1
+    const nx = /^\d+$/.test(x)
+    const ny = /^\d+$/.test(y)
+    if (nx && ny) {
+      const d = Number(x) - Number(y)
+      if (d) return d
+    } else if (nx !== ny) return nx ? -1 : 1
+    else if (x !== y) return x < y ? -1 : 1
+  }
+  return 0
+}
+
 /** Compares two release versions numerically (major.minor.patch); a prerelease sorts before its release. NaN if either is not a version. */
 export function compareVersions(a: string, b: string): number {
   const pa = VERSION_PARTS.exec(a.trim())
   const pb = VERSION_PARTS.exec(b.trim())
   if (!pa || !pb) return NaN
   for (let i = 1; i <= 3; i++) if (pa[i] !== pb[i]) return Number(pa[i]) - Number(pb[i])
-  const ta = prereleaseTag(a)
-  const tb = prereleaseTag(b)
-  if (ta === tb) return 0
-  return ta === null ? 1 : tb === null ? -1 : 0
-}
-
-const SEMVER = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z.-]+)?$/
-
-/** The first prerelease identifier (`preview` in `1.3.0-preview.2`), null for a release, undefined if not a version. */
-export function prereleaseTag(version: unknown): string | null | undefined {
-  if (typeof version !== 'string') return undefined
-  const m = SEMVER.exec(version.trim())
-  if (!m) return undefined
-  return m[4] ? m[4].split('.')[0] : null
+  return comparePrereleaseIds(prerelease(a) ?? null, prerelease(b) ?? null)
 }
 
 /** Whether a published version belongs to this channel (other channels' releases are ignored, not offered). */
 export function belongsTo(channel: UpdateChannel, version: string): boolean {
   const tag = prereleaseTag(version)
   if (tag === undefined) return false
-  return channel === 'latest' ? tag === null : tag === 'preview'
+  if (channel === 'latest') return tag === null
+  if (channel === 'preview') return tag === 'preview'
+  // Development feed: milestones + private-dev builds (never the separate preview identity).
+  return tag === null || tag === 'dev'
 }
+
+/** A published release entry used when listing rollback / previous builds. */
+export interface PublishedBuild {
+  version: string
+  name?: string
+  publishedAt?: string
+  url?: string
+}
+
+/**
+ * Last N builds on the Development feed that the owner may explicitly install (including older than current).
+ * Newest first. Never includes preview-identity or draft-only names.
+ */
+export function listPreviousBuilds(releases: readonly PublishedBuild[], limit = 10): PublishedBuild[] {
+  const out: PublishedBuild[] = []
+  for (const r of releases) {
+    if (!belongsTo('development', r.version)) continue
+    out.push(r)
+  }
+  out.sort((a, b) => {
+    const c = compareVersions(b.version, a.version)
+    return Number.isNaN(c) ? 0 : c
+  })
+  return out.slice(0, Math.max(0, limit))
+}
+
+/** Explicit rollback is allowed only on the Development feed (never auto). */
+export const rollbackAllowed = (channel: UpdateChannel): boolean => channel === 'development'
 
 const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'", apos: "'", nbsp: ' ' }
 
@@ -408,10 +522,12 @@ export function statusFromResult(channel: UpdateChannel, result: CheckResultLike
   const version = typeof info?.version === 'string' ? info.version : ''
   if (!version || prereleaseTag(version) === undefined) return unable('malformed')
   if (!belongsTo(channel, version)) return channel === 'preview' ? unable('noReleases') : { state: 'upToDate' }
-  // Stable users are only ever offered a stable release, whatever the updater believes about it.
+  // Stable private users are only ever offered a stable release, whatever the updater believes about it.
   if (channel === 'latest' && info && !isStableRelease(info)) return { state: 'upToDate' }
-  // Never an older or equal version, even if the updater says otherwise.
-  if (channel === 'latest' && current && !(compareVersions(version, current) > 0)) return { state: 'upToDate', latest: version.replace(/^v/, '') }
+  // Normal check never offers an older or equal version (rollback uses listPreviousBuilds + explicit install).
+  if ((channel === 'latest' || channel === 'development') && current && !(compareVersions(version, current) > 0)) {
+    return { state: 'upToDate', latest: version.replace(/^v/, '') }
+  }
   if (!result.isUpdateAvailable) return { state: 'upToDate', latest: version.replace(/^v/, '') }
   return {
     state: 'available',

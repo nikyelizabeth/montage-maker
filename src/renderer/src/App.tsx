@@ -70,6 +70,11 @@ import { StatusStrip } from './components/StatusStrip'
 import type { StripSave } from '../../shared/statusStrip'
 import { HubView } from './components/HubView'
 import { FLAGS, resolveLaunch } from '../../shared/startup'
+import { runDetachedUiCommand, type DetachedUiDeps } from './components/appDetachedUiRun'
+import { resolveAppGate } from './store/appGate'
+import { AppStartupGate } from './components/AppStartupGate'
+import { recentProjectMenuItems } from './components/mediaLibraryToolbar'
+import { appLockTitle, hubContinueName, montageExportProps } from './store/appHubProps'
 import { touchRecentMeta } from '../../shared/recentMeta'
 import { normalizeDevicePrefs } from '../../shared/audioDevices'
 import { starterMusicSection, type StarterOptions } from '../../shared/music/starter'
@@ -80,7 +85,7 @@ import { CombinedAudioStatus } from './components/music/CombinedAudioStatus'
 import { readMusic } from '../../shared/music/model'
 import { CombinedPlayhead } from './components/CombinedPlayhead'
 import { pickAndImportAudio } from './store/musicImport'
-import { runClipEdit } from './store/musicEdits'
+import { runClipEdit, runDeleteSelectedClips } from './store/musicEdits'
 import { focusClipField, focusPanLaw } from './components/music/focusFields'
 import { RenderMixDialog } from './components/music/RenderMixDialog'
 import { MidiFileDialog } from './components/music/MidiFileDialog'
@@ -98,7 +103,6 @@ import { isProtectedAudioRef } from '../../shared/protectedAudio'
 import type { MenuItem } from './components/Menu'
 import { registerCommands, runCommand } from './store/commands'
 import { cancelInstrumentBounce, getBounceUi, subscribeBounceUi } from './store/instrumentBounce'
-import { EMPTY_STATE_COMMANDS } from '../../shared/emptyStates'
 import { useShortcuts } from './useShortcuts'
 import { APP_COMMAND_IDS, resolveMenu, type AppCommand } from './store/menuItems'
 import { MENU_MODEL } from '../../shared/menuModel'
@@ -688,19 +692,7 @@ export default function App(): React.JSX.Element {
   const needName =
     !!profile && !!settings && atHome !== true && needsNamePrompt({ hasName: !!profile.displayName, unlocked, setupOpen: showSetup, setupWillOpen: setupWillAsk })
   // What covers the app: the home page, the unlock screen or the name prompt (null: the app itself).
-  const gate: 'home' | 'unlock' | 'name' | 'wait' | null = !unlocked
-    ? atHome === false
-      ? 'unlock'
-      : atHome
-        ? 'home'
-        : 'wait'
-    : needName
-      ? 'name'
-      : atHome === false
-        ? null
-        : atHome
-          ? 'home'
-          : 'wait'
+  const gate = resolveAppGate(unlocked, atHome, needName)
   unlockedRef.current = unlocked && gate === null
 
   // Where the app starts, decided once the profile (and, without a lock, the settings) are known.
@@ -1472,88 +1464,30 @@ export default function App(): React.JSX.Element {
 
   // Pop-out windows share the editor's UI state (D3.6): a view's commands run the editor's own handlers (dialogs, import,
   // export, saved looks); selection, scenes, the preview clock, saved looks, import progress and jobs are published to it.
+  const detachedUiDeps = useRef<DetachedUiDeps | null>(null)
+  detachedUiDeps.current = {
+    importPaths,
+    setAssign,
+    openPanelAdd,
+    startRelink,
+    setPicker,
+    addAssets,
+    scanRef,
+    setRendering,
+    patchSettings,
+    applyPerformance: (perf) => {
+      if (settingsRef.current) patchSettings({ ...settingsRef.current, performance: perf })
+    },
+    useJobOutputs,
+    addJobOutputs,
+    setShowPerf,
+    openPage,
+    setUi
+  }
   const uiRun = useRef<(name: string, args: unknown) => void>(() => {})
   uiRun.current = (name, args) => {
-    const a = (args ?? {}) as Record<string, unknown>
-    const ids = Array.isArray(args) ? (args as string[]) : []
-    switch (name) {
-      case 'import':
-        void importPaths(a['paths'] as string[], a['recursive'] !== false)
-        break
-      case 'assign':
-        setAssign({ ids, title: `Assign ${ids.length.toLocaleString()} items to panels` })
-        break
-      case 'addToPanel':
-        openPanelAdd(a['panel'] as number, a['ids'] ? { ids: a['ids'] as string[] } : {})
-        break
-      case 'relink':
-        void startRelink(ids)
-        break
-      case 'fromLibrary':
-        setPicker(
-          args === 'music'
-            ? {
-                title: 'Add to music',
-                multiple: true,
-                accept: (x) => !!x.src && (x.kind === 'audio' || (x.kind === 'video' && !!x.hasAudio)),
-                onPick: (assets) => {
-                  setPicker(null)
-                  addAssets(assets, 'music')
-                },
-                onCancel: () => setPicker(null)
-              }
-            : {
-                title: 'Add to project',
-                multiple: true,
-                accept: (x) => x.kind !== 'audio' && !!x.src,
-                onPick: (assets) => {
-                  setPicker(null)
-                  addAssets(assets, 'media')
-                },
-                onCancel: () => setPicker(null)
-              }
-        )
-        break
-      case 'command':
-        // A pop-out's empty state asks the editor to run one of the few commands it offers.
-        if (typeof args === 'string' && EMPTY_STATE_COMMANDS.includes(args)) void runCommand(args)
-        break
-      case 'cancelScan':
-        if (scanRef.current.id > 0) void window.api.cancelScan(scanRef.current.id)
-        break
-      case 'reroll':
-        if (store.getState().project.arrangement.edited && !window.confirm('The timeline has hand edits. Reshuffling replaces them (Undo brings them back). Reshuffle anyway?')) break
-        store.regenerate('Reshuffle panels', true)
-        break
-      case 'export':
-        setRendering({ details: false })
-        break
-      case 'performance':
-        if (settingsRef.current) updateSettings({ ...settingsRef.current, performance: args as PerformanceSettings })
-        break
-      case 'jobOutputs':
-        if (a['use'] === true) void useJobOutputs(a['id'] as string)
-        else void addJobOutputs(a['id'] as string)
-        break
-      case 'openPerformance':
-        setShowPerf(true)
-        break
-      case 'openSplit':
-        openPage('split')
-        void openSplitFile(args as string)
-        break
-      case 'inspector':
-        setUi((u) => ({ ...u, inspector: args as InspectorPrefs }))
-        break
-      case 'presets': {
-        const list = a['list'] as never[]
-        if (a['kind'] === 'layout') patchSettings({ layoutPresets: list })
-        else if (a['kind'] === 'layer') patchSettings({ layerPresets: list })
-        else if (a['kind'] === 'text') patchSettings({ textPresets: list })
-        else if (a['kind'] === 'filter') patchSettings({ filterPresets: list })
-        break
-      }
-    }
+    const d = detachedUiDeps.current
+    if (d) runDetachedUiCommand(name, args, d)
   }
   const uiSync = useRef<UiSync | null>(null)
   // Declared before the early returns below (hooks must not be conditional). Used by toggleFocusMode (SE-7).
@@ -1586,24 +1520,23 @@ export default function App(): React.JSX.Element {
 
   if (!security) return <div className="loading">Loading…</div>
   const displayName = profile?.displayName ?? FALLBACK_NAME
-  const gateView =
-    gate === 'home' ? (
-      <HomePage name={displayName} hasLock={hasLock} autoOpen={!!profile?.autoOpen} onOpen={() => setAtHome(false)}
-        onAutoOpen={(on) => void saveProfile({ autoOpen: on })}
-        addMode={addMode}
-        onGuest={guestOn ? async () => { const r = await window.api.profiles.guestFromLock(); return r.ok ? null : r.error } : undefined}
-        onAddAccount={() => {
-          wantAdd.current = true
-          setAtHome(false)
-        }}
-      />
-    ) : gate === 'unlock' ? (
-      <LockScreen state={security} name={displayName} onHome={() => setAtHome(true)} />
-    ) : gate === 'name' ? (
-      <NamePrompt onSave={(name) => saveProfile({ displayName: name })} />
-    ) : gate === 'wait' ? (
-      <div className="lock-screen" />
-    ) : null
+  const gateView = (
+    <AppStartupGate
+      gate={gate}
+      displayName={displayName}
+      security={security}
+      hasLock={hasLock}
+      autoOpen={!!profile?.autoOpen}
+      onOpenHome={() => setAtHome(false)}
+      onAutoOpen={(on) => void saveProfile({ autoOpen: on })}
+      addMode={addMode}
+      guestOn={guestOn}
+      onHome={() => setAtHome(true)}
+      onSaveName={(name) => saveProfile({ displayName: name })}
+      wantAdd={wantAdd}
+      onLeaveHome={() => setAtHome(false)}
+    />
+  )
   if (!settings || !doc.ready) return gateView ?? <div className="loading">Loading…</div>
   const r = project.render
 
@@ -1668,10 +1601,9 @@ export default function App(): React.JSX.Element {
         .catch(() => {})
     })
   const projectName = doc.filePath ? projectNameOf(doc.filePath) : (doc.name ?? 'Untitled')
+  const montageExport = montageExportProps(media.length, rendering)
 
-  const recentItems: MenuItem[] = settings.ui.recent.length
-    ? settings.ui.recent.map((f) => ({ label: f.split(/[\\/]/).pop()!, title: f, picture: recentCovers[f], onSelect: () => openRecent(f) }))
-    : [{ label: 'No recent projects', disabled: true }]
+  const recentItems = recentProjectMenuItems(settings.ui.recent, recentCovers, openRecent)
   const setAllSections = (open: boolean): void => setModeLayout({ sections: Object.fromEntries(SECTION_IDS.map((id) => [id, open])) })
   // Focus mode (SE-7): hides the side/lower regions and the mixer; the snapshot is view state per mode, restored exactly on the second press.
   const toggleFocusMode = (): void => {
@@ -1693,8 +1625,9 @@ export default function App(): React.JSX.Element {
     'music.addAudio': { run: () => void pickAndImportAudio().then((m) => m && setNotice(m)) },
     'music.importMidi': { run: () => void importMidiFile().then((o) => o && setMidiFile({ title: 'Import MIDI', outcome: o })) },
     'music.exportMidi': { run: () => void exportMidiFile().then((o) => o && setMidiFile({ title: 'Export MIDI', outcome: o })) },
-    // Keys for these live in the Arrangement (local); these entries are the Command Search path to the same edit.
+    // Keys for these live in the Arrangement (local); App bindings are the menu + Command Search path to the same edit.
     'music.splitClip': { run: () => noticeIfRefused(runClipEdit('split')) },
+    'music.deleteClips': { run: () => noticeIfRefused(runDeleteSelectedClips()) },
     'music.duplicateClip': { run: () => noticeIfRefused(runClipEdit('duplicate')) },
     'music.clipSlip': { run: () => noticeIfRefused(focusClipField('insp-clip-slip')) },
     'music.clipGain': { run: () => noticeIfRefused(focusClipField('insp-clip-gain')) },
@@ -2004,9 +1937,9 @@ export default function App(): React.JSX.Element {
         onExport={() => setRendering({ details: false })}
         onEstimate={() => !rendering && setRendering({ details: true })}
         project={project}
-        exportDisabled={media.length === 0 || !!rendering}
-        exportTitle={media.length === 0 ? 'Add photos, GIFs or videos first' : 'Export the montage as a video'}
-        lockTitle={security.mode === 'off' ? 'Set up a PIN or password' : 'Lock now (Ctrl+L)'}
+        exportDisabled={montageExport.exportDisabled}
+        exportTitle={montageExport.exportTitle}
+        lockTitle={appLockTitle(security.mode)}
         onLock={lockNow}
         userName={profile?.displayName ?? null}
       />
@@ -2021,7 +1954,7 @@ export default function App(): React.JSX.Element {
           onOpenRecent={openRecent}
           onRevealRecent={(f) => void window.api.showItem(f)}
           onRemoveRecent={(f) => settings.ui && patchSettings({ ui: { ...settings.ui, recent: settings.ui.recent.filter((r) => r !== f) } })}
-          continueName={doc.filePath || doc.dirty || media.length > 0 || audio.length > 0 ? projectName || 'Open project' : null}
+          continueName={hubContinueName(doc.filePath, doc.dirty, media.length, audio.length, projectName)}
           continueCover={doc.filePath ? recentCovers[doc.filePath] ?? null : null}
           onContinue={() => openPage('montage')}
           userName={profile?.displayName ?? null}
@@ -2148,6 +2081,7 @@ export default function App(): React.JSX.Element {
                   project={project}
                   timeline={timeline}
                   editable
+                  hideTransport={!detached.includes('preview')}
                   linkAxis={studio === 'combined' && FLAGS.musicStudio}
                   songLanes={studio === 'combined' && FLAGS.musicStudio && (() => { const r = readMusic(project.music); return r.status === 'ok' && r.section.tracks.length > 0 })()}
                   scenes={sceneStrip}

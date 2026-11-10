@@ -2,20 +2,26 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 
-const header = readFileSync('src/renderer/src/components/Header.tsx', 'utf8')
+const header = [
+  readFileSync('src/renderer/src/components/Header.tsx', 'utf8'),
+  readFileSync('src/renderer/src/components/HeaderStudioBars.tsx', 'utf8'),
+  readFileSync('src/renderer/src/components/headerOverflow.ts', 'utf8')
+].join('\n')
 const css = readFileSync('src/renderer/src/styles.css', 'utf8')
 
 test('AI button exists only when the assistant is shown, toggles, and is pressed-aware', () => {
-  assert.match(header, /const aiButton = p\.assistantShown \? \(/)
+  assert.match(header, /function HeaderAiButton/)
+  assert.match(header, /if \(!shown\) return null/)
   assert.match(header, /aria-label="AI Assistant"/)
-  assert.match(header, /aria-pressed=\{!!p\.assistantOpen\}/)
+  assert.match(header, /aria-pressed=\{!!open\}/)
   assert.match(header, /title="Assistant \(AI\)"/)
-  assert.match(header, /onClick=\{p\.onAssistant\}/)
+  assert.match(header, /onClick=\{onClick\}/)
 })
 
 test('studio bars keep the estimate chip in the bar and collapse it to the short form when narrow', () => {
-  assert.match(header, /short=\{!wide\}/)
-  assert.match(header, /\{estimateChip\}/)
+  // F2: short form below 1440 (same threshold as before; studioBarLayout owns mode/AI give-way).
+  assert.match(header, /short=\{(?:p\.)?width < 1440\}/)
+  assert.match(header, /ToolbarEstimate/)
   assert.match(header, /label: 'Export estimate…'/)
 })
 

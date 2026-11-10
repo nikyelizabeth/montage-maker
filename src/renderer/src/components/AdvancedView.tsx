@@ -3,6 +3,7 @@ import { DEFAULT_ADVANCED_LAYOUT, type ModeLayout } from '../../../shared/types'
 import { PANEL_SECTIONS, VIEW_READY, windowKey, type PanelId, type WindowKey } from '../../../shared/workspace'
 import { CENTER_MIN, layoutTracks, trackStyle } from '../../../shared/advancedLayout'
 import { formatTime } from '../../../shared/timeline'
+import { commandCompactLabel } from '../../../shared/commands'
 import { runCommand } from '../store/commands'
 import { createScrollMemory } from '../scrollMemory'
 import { MixerDrawer, MixerDrawerBar } from './MixerDrawer'
@@ -38,13 +39,8 @@ interface Props {
   projectName?: string
 }
 
-const EDIT_TOOLS = [
-  { id: 'timeline.split', label: 'Split', key: 'S', hint: 'Split the selected item at the playhead' },
-  { id: 'timeline.bladeTool', label: 'Blade', key: 'C', hint: 'Click a clip on the timeline to split it there' },
-  { id: 'timeline.delete', label: 'Remove', key: 'Delete', hint: 'Remove the selected item from the timeline (never deletes media)' },
-  { id: 'timeline.rippleDelete', label: 'Ripple', key: 'Shift+Delete', hint: 'Remove the selected clips and close the gap (never deletes media)' },
-  { id: 'view.focusMode', label: 'Focus', key: 'F', hint: 'Hide the side and lower panels; press again to restore' }
-] as const
+/** Preview header view cluster (Focus only). Edit tools live on the timeline toolbar (audit F5). */
+const VIEW_TOOLS = [{ id: 'view.focusMode', key: 'F', hint: 'Hide the side and lower panels; press again to restore' }] as const
 
 /**
  * Whole-project overview: one thin row per panel lane, clips drawn to scale over the video length.
@@ -225,11 +221,11 @@ export function AdvancedView({ detached, ctx, layout, onLayout, inspector, onIns
           >
             {ctx.project.render.resolution.replace('x', '×')} · {ctx.project.render.fps} fps
           </span>
-          {/* Edit tools: run the same registered commands as the menu row and shortcuts (no second implementation). */}
-          <div className="region-tools" role="toolbar" aria-label="Edit tools">
-            {EDIT_TOOLS.map((t) => (
+          {/* View cluster: Focus only. Edit tools (Split/Blade/Remove/Ripple) live on the timeline toolbar (audit F5). */}
+          <div className="region-tools" role="toolbar" aria-label="View">
+            {VIEW_TOOLS.map((t) => (
               <Button key={t.id} kind="ghost" title={`${t.hint} (${t.key})`} onClick={() => void runCommand(t.id)}>
-                {t.label}
+                {commandCompactLabel(t.id) ?? t.id}
               </Button>
             ))}
           </div>

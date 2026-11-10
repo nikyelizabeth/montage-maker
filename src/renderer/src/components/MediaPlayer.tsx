@@ -67,6 +67,8 @@ import { mediaUrl } from '../util'
 import { NormalizeGraph } from './playerNormalize'
 import { Thumb } from './Thumb'
 import { PlayerCompareSide } from './PlayerCompareSide'
+import { usePlayerWindowKeys } from './usePlayerWindowKeys'
+import { MediaPlayerInfo } from './MediaPlayerInfo'
 
 interface Props {
   items: PlayerItem[]
@@ -207,7 +209,6 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
   const audioEl = useRef<HTMLAudioElement | null>(null)
   const pathNow = useRef('')
   const trackSeq = useRef(0)
-  const lastStep = useRef(0)
   const wantPlay = useRef(true)
   const triedAlt = useRef(false)
 
@@ -835,36 +836,7 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
     return registerCommands(Object.fromEntries(PLAYER_COMMAND_IDS.filter((id) => id !== 'player.detach' || !detached).map((id) => [id, { run: run(id) }])))
   }, [detached])
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent): void => {
-      const t = e.target as HTMLElement | null
-      const typing = !!t && (t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable || (t.tagName === 'INPUT' && (t as HTMLInputElement).type !== 'range'))
-      if (typing) return
-      // A dialog or chooser outside the player owns its own keys (Escape, Space on its buttons).
-      if (t?.closest?.('[role=dialog],[aria-modal=true]') && !t.closest('.player')) return
-      // The wipe divider owns Left/Right while it has the focus (they nudge it instead of seeking).
-      if (t?.dataset?.wipe && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) return
-      const hit = KEYS.find((k) => matchesEvent(k.acc, e, 'win32'))
-      if (!hit) return
-      if (hit.id === 'player.detach' && detached) return
-      // Holding , or . repeats the step, throttled and never queued behind a seek that is still running.
-      if (hit.id === 'player.stepBack' || hit.id === 'player.stepForward') {
-        const now = performance.now()
-        if (e.repeat && (now - lastStep.current < 60 || media.current?.seeking)) {
-          e.preventDefault()
-          e.stopPropagation()
-          return
-        }
-        lastStep.current = now
-      }
-      // A key the player owns while it is open: the Preview and the timeline must not also react to it.
-      e.preventDefault()
-      e.stopPropagation()
-      ;(live.current as Record<string, () => void>)[hit.id.slice('player.'.length)]?.()
-    }
-    window.addEventListener('keydown', onKey, true)
-    return () => window.removeEventListener('keydown', onKey, true)
-  }, [detached])
+  usePlayerWindowKeys(!!detached, live, media, KEYS)
 
   // Pan by dragging when zoomed.
   const drag = useRef<{ x: number; y: number; pan: { x: number; y: number } } | null>(null)
@@ -906,24 +878,7 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
 
   const compareNote = cmp ? sizeNote(natural, bSize) : null
   const sources = stopped ? undefined : src
-  const infoList = (
-    <dl className="player-info" aria-label="Media information">
-      <dt>Name</dt>
-      <dd>{title}</dd>
-      {!isProtectedPath(item.path) && baseName(item.path) !== item.title && (<><dt>File</dt><dd>{baseName(item.path)}</dd></>)}
-      {info?.folder && !isProtectedPath(item.path) && (<><dt>Folder</dt><dd title={info.folder}>{info.folder}</dd></>)}
-      {info?.size != null && (<><dt>File size</dt><dd>{formatBytes(info.size)}</dd></>)}
-      {info?.modified != null && (<><dt>Modified</dt><dd>{new Date(info.modified).toLocaleString()}</dd></>)}
-      <dt>Type</dt>
-      <dd>{kindName(kind)}{isProtectedPath(item.path) ? ' · protected' : ''}</dd>
-      {natural && natural.w > 0 && (<><dt>Resolution</dt><dd>{natural.w} × {natural.h}</dd></>)}
-      {dur > 0 && (<><dt>Duration</dt><dd>{formatClock(dur)}</dd></>)}
-      {info?.videoCodec && (<><dt>Video codec</dt><dd>{info.videoCodec}{info.alpha ? ' (with transparency)' : ''}</dd></>)}
-      {info?.audioCodec && (<><dt>Audio codec</dt><dd>{info.audioCodec}</dd></>)}
-      {info?.fps ? (<><dt>Frame rate</dt><dd>{info.fps} fps</dd></>) : null}
-      {isProtectedPath(item.path) && timed && <><dt>Codec</dt><dd className="muted">Not read for protected items</dd></>}
-    </dl>
-  )
+  const infoList = <MediaPlayerInfo title={title} itemPath={item.path} info={info} kind={kind} natural={natural} dur={dur} timed={timed} />
   return (
     <div className={`player ${detached ? 'detached' : ''} ${full ? 'is-full' : ''}`} role="region" aria-label="Media player">
       <div className="player-head">

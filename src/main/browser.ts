@@ -109,7 +109,7 @@ import {
 /** A thumbnail the main process fetched for one item of the page, or why it has none. */
 type ThumbResult = { thumb: string } | { why: NoThumb }
 import { EXTRACT_NOTICE } from '../shared/extract'
-import { testHooksOn } from '../shared/testHooks'
+import { testHooksOn, testWindowMode } from '../shared/testHooks'
 import { guardedHandle, registry, sendTo } from './ipcGuard'
 import { readStore, removeStore, storeAvailability, updateStore } from './passwords'
 import { readAppJson, writeAppJson } from './storage'
@@ -1413,7 +1413,8 @@ async function act(action: string, p: Record<string, unknown>, win: number): Pro
       if (!isPrivateWin(win)) return newWindow(d.prefs.homepage, { private: true })
       for (const t of tabsOf(win)) closeTab(t.id)
       const main = hostOf(MAIN_WINDOW)
-      if (main && !main.isDestroyed()) main.focus()
+      // Under test background/hidden mode, BrowserWindow.focus is a no-op (installed in index.ts).
+      if (main && !main.isDestroyed() && testWindowMode(process.env, app.isPackaged) !== 'hidden') main.focus()
       return { ok: true }
     }
     // History (per profile; private visits are never in it). Entries are told apart by address and time.

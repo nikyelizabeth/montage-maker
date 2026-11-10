@@ -9,6 +9,7 @@ import type { HdrSettings } from './color'
 import type { AudioQuality } from './audioQuality'
 import type { StageId } from './estimate'
 import type { DomainRecord, LibraryGroupBy, LibrarySort, PrepPolicy } from './library'
+import type { KnownLibrary } from './knownLibraries'
 import type { SetupState } from './setup'
 import type { TooltipPrefs } from './help'
 import type { Appearance } from './appearance'
@@ -585,6 +586,11 @@ export interface AppSettings {
   filterPresets?: FilterPreset[]
   /** Library folder; unset uses the default (Documents, or the test data folder). */
   libraryDir?: string
+  /**
+   * Libraries this profile has opened (path, display name, last opened).
+   * The active one is still `libraryDir`; missing folders stay listed until Locate or Remove.
+   */
+  knownLibraries?: KnownLibrary[]
   /** Background preparation of Library items; unset means Balanced. */
   preparation?: PrepPolicy
   /** Local media analysis of Library items: 'off', 'basic' (shots, loudness, silence) or 'smart' (adds model-based search). Unset means 'basic'. Older versions saved a boolean. */

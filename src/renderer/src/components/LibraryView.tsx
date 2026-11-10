@@ -199,6 +199,9 @@ function NoLibrary({ lib }: { lib: LibrarySnapshot }): React.JSX.Element {
   return (
     <div className="library-ws library-empty">
       <div className="library-intro">
+        <div className="panel-header lib-head">
+          <LibrarySwitcher lib={lib} onNotice={() => undefined} />
+        </div>
         <EmptyState
           model={LIBRARY_NONE}
           disabled={busy}
@@ -685,6 +688,7 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
       />
       <section className="lib-main" aria-label="Library items">
         <div className="panel-header lib-head">
+          {!picker && <LibrarySwitcher lib={lib} onNotice={onNotice} />}
           <h2>
             {placeTitle(lib, place)} <span className="muted">{list.length.toLocaleString()} item{list.length === 1 ? '' : 's'}</span>
           </h2>
@@ -1741,6 +1745,223 @@ function ImportStatus({ running, last, onRetry }: { running: BrowserProps['runni
   )
 }
 
+/** Active library name ▾ — known libraries, open another, new, close, and combine (files on disk are never deleted on close). */
+function LibrarySwitcher({ lib, onNotice }: { lib: LibrarySnapshot; onNotice: (m: string) => void }): React.JSX.Element {
+  type KnownRow = Awaited<ReturnType<typeof window.api.library.known>>[number]
+  const [known, setKnown] = useState<KnownRow[]>([])
+  const [closeAsk, setCloseAsk] = useState<KnownRow | null>(null)
+  const [combineAsk, setCombineAsk] = useState<KnownRow | null>(null)
+  const [combineHow, setCombineHow] = useState<'copy' | 'reference'>('copy')
+  const [combineClose, setCombineClose] = useState(false)
+  const reload = useCallback(() => {
+    void window.api.library
+      .known()
+      .then((rows) => setKnown(Array.isArray(rows) ? rows : []))
+      .catch(() => setKnown([]))
+  }, [])
+  useEffect(() => {
+    reload()
+  }, [lib.root, lib.exists, lib.assets.length, reload])
+
+  const active = known.find((k) => k.active) ?? known[0]
+  const others = known.filter((k) => !k.active && !k.missing)
+  const label = active ? `${active.name} ▾` : lib.exists ? `${lib.root.split(/[\\/]/).filter(Boolean).pop() ?? 'Library'} ▾` : 'Libraries ▾'
+
+  const items: MenuItem[] = [
+    ...known.map((k) => {
+      const count = k.itemCount !== undefined ? ` (${k.itemCount.toLocaleString()})` : ''
+      const suffix = k.missing ? ' — not found' : ''
+      if (k.missing) {
+        return {
+          label: `${k.name}${count}${suffix}`,
+          title: k.path,
+          items: [
+            {
+              label: 'Locate…',
+              title: 'Choose the folder that holds this Library',
+              onSelect: () => {
+                void window.api.library.locate(k.path).then(async (d) => {
+                  if (d) {
+                    await refreshLibrary()
+                    reload()
+                  }
+                })
+              }
+            },
+            {
+              label: 'Remove from list',
+              title: 'Forget this path. Files on disk are not deleted.',
+              onSelect: () => void window.api.library.removeKnown(k.path).then(reload)
+            }
+          ]
+        }
+      }
+      return {
+        label: `${k.name}${count}${suffix}`,
+        title: k.path,
+        checked: k.active,
+        radio: true,
+        disabled: k.active,
+        onSelect: () => {
+          if (k.active) return
+          void window.api.library.switchTo(k.path).then(async () => {
+            await refreshLibrary()
+            reload()
+          })
+        }
+      }
+    }),
+    ...(known.length > 0 ? [{ separator: true as const, label: '' }] : []),
+    {
+      label: 'Open another library folder…',
+      title: 'Pick a folder. A Library already there is opened; nothing is moved.',
+      onSelect: () => {
+        void window.api.library.chooseDir().then(async (d) => {
+          if (d) {
+            await refreshLibrary()
+            reload()
+          }
+        })
+      }
+    },
+    {
+      label: 'New library…',
+      title: 'Pick a folder and create an empty Library there.',
+      onSelect: () => {
+        void window.api.library.newLibrary().then(async (d) => {
+          if (d) {
+            await refreshLibrary()
+            reload()
+          }
+        })
+      }
+    },
+    ...(others.length > 0
+      ? [
+          { separator: true as const, label: '' },
+          {
+            label: 'Combine into…',
+            title: 'Merge another Library into this one (Jobs page). Protected Libraries are refused.',
+            items: others.map((k) => ({
+              label: k.name,
+              title: k.path,
+              onSelect: () => {
+                setCombineHow('copy')
+                setCombineClose(false)
+                setCombineAsk(k)
+              }
+            }))
+          }
+        ]
+      : []),
+    ...(active && !active.missing
+      ? [
+          { separator: true as const, label: '' },
+          {
+            label: 'Close library…',
+            title: 'Remove this Library from the list. Files on disk are not deleted.',
+            onSelect: () => setCloseAsk(active)
+          }
+        ]
+      : [])
+  ]
+
+  return (
+    <>
+      <Menu
+        label={label}
+        ariaLabel="Library switcher"
+        title={active?.path ?? lib.root}
+        className="library-switcher"
+        items={items}
+      />
+      {closeAsk && (
+        <Dialog
+          title={`Close “${closeAsk.name}”?`}
+          onClose={() => setCloseAsk(null)}
+          actions={
+            <>
+              <button
+                className="danger-btn"
+                title="Remove this Library from the remembered list. Files on disk are not deleted."
+                onClick={() => {
+                  const path = closeAsk.path
+                  setCloseAsk(null)
+                  void window.api.library.close(path).then(() => {
+                    onNotice('Library closed. Files on disk were not deleted.')
+                    return refreshLibrary().then(reload)
+                  })
+                }}
+              >
+                Close library
+              </button>
+              <button onClick={() => setCloseAsk(null)} autoFocus>
+                Cancel
+              </button>
+            </>
+          }
+        >
+          <p>
+            This removes “{closeAsk.name}” from your list of libraries. The files in{' '}
+            <code className="path">{closeAsk.path}</code> stay where they are.
+          </p>
+        </Dialog>
+      )}
+      {combineAsk && (
+        <Dialog
+          title={`Combine “${combineAsk.name}” into this Library?`}
+          onClose={() => setCombineAsk(null)}
+          actions={
+            <>
+              <button
+                className="primary"
+                title="Start a Jobs-page combine. The source Library is left unchanged unless Close source is ticked."
+                onClick={() => {
+                  const src = combineAsk.path
+                  const how = combineHow
+                  const closeSrc = combineClose
+                  setCombineAsk(null)
+                  void window.api.library.combine(src, how, closeSrc).then((r) => {
+                    if (!r.ok) {
+                      onNotice(r.error)
+                      return
+                    }
+                    onNotice('Combine started — see the Jobs page. You can cancel it there.')
+                    void refreshLibrary().then(reload)
+                  })
+                }}
+              >
+                Combine
+              </button>
+              <button onClick={() => setCombineAsk(null)} autoFocus>
+                Cancel
+              </button>
+            </>
+          }
+        >
+          <p>
+            Items from <code className="path">{combineAsk.path}</code> are added to this Library. The source folder is not
+            changed unless you tick the option below.
+          </p>
+          <label className="check">
+            <input type="radio" name="combine-how" checked={combineHow === 'copy'} onChange={() => setCombineHow('copy')} />
+            Copy files into this Library
+          </label>
+          <label className="check">
+            <input type="radio" name="combine-how" checked={combineHow === 'reference'} onChange={() => setCombineHow('reference')} />
+            Keep references where possible (leave files where they are)
+          </label>
+          <label className="check">
+            <input type="checkbox" checked={combineClose} onChange={(e) => setCombineClose(e.target.checked)} />
+            Close the source library afterwards (files stay on disk)
+          </label>
+          <p className="muted small">Protected Libraries are refused. Progress and cancel are on the Jobs page.</p>
+        </Dialog>
+      )}
+    </>
+  )
+}
+
 function StorageLine({ lib, onNotice }: { lib: LibrarySnapshot; onNotice: (m: string) => void }): React.JSX.Element {
   const [confirmEmpty, setConfirmEmpty] = useState(false)
   const [copy, setCopy] = useState<CopyKind | null>(null)
@@ -1752,7 +1973,7 @@ function StorageLine({ lib, onNotice }: { lib: LibrarySnapshot; onNotice: (m: st
       {lib.free != null && <span>· {formatBytes(lib.free)} free</span>}
       <button
         className="link small"
-        title="Use another folder. A Library already there is opened; this one stays where it is (nothing is moved)."
+        title="Use another folder. A Library already there is opened; this one stays where it is (nothing is moved). Same as Open another in the library switcher."
         onClick={async () => {
           if (await window.api.library.chooseDir()) await refreshLibrary()
         }}

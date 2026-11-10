@@ -250,9 +250,9 @@ export const SURFACES: Readonly<Record<string, readonly Surface[]>> = {
   ],
   'file.home': [{ kind: 'studio-bar', where: 'Studio bar page pill', label: 'Home', via: 'registry' }],
   'workspace.library': [{ kind: 'studio-bar', where: 'Studio bar page pill', label: 'Library', via: 'registry' }],
-  'player.open': [{ kind: 'studio-bar', where: 'Studio bar page pill', label: 'Player', via: 'registry' }],
+  'player.open': [{ kind: 'studio-bar', where: 'Studio bar page pill', label: 'Media Player', via: 'registry' }],
   'workspace.browser': [{ kind: 'studio-bar', where: 'Studio bar page pill', label: 'Browser', via: 'registry' }],
-  'workspace.split': [{ kind: 'studio-bar', where: 'Studio bar page pill', label: 'Split', via: 'registry' }],
+  'workspace.split': [{ kind: 'studio-bar', where: 'Studio bar page pill', label: 'Split / Trim', via: 'registry' }],
   'workspace.convert': [{ kind: 'studio-bar', where: 'Studio bar page pill', label: 'Convert', via: 'registry' }],
   'workspace.jobs': [
     { kind: 'studio-bar', where: 'Studio bar page pill', label: 'Jobs', via: 'registry' },
@@ -260,7 +260,6 @@ export const SURFACES: Readonly<Record<string, readonly Surface[]>> = {
   ],
   'search.open': [
     { kind: 'top-bar', where: 'Top bar (menu row)', label: 'Search Ctrl K', via: 'registry', shortcutText: 'Ctrl K' },
-    { kind: 'studio-bar', where: 'Music studio bar', label: 'Search Ctrl K', via: 'registry', shortcutText: 'Ctrl K' },
     { kind: 'top-bar', where: 'Home top bar', label: 'Search projects, media, commands…', via: 'registry', shortcutText: 'Ctrl K' }
   ],
   'security.lockNow': [
@@ -272,11 +271,13 @@ export const SURFACES: Readonly<Record<string, readonly Surface[]>> = {
     { kind: 'top-bar', where: 'Home top bar', label: 'Assistant', via: 'direct' }
   ],
   'file.export': [
-    { kind: 'studio-bar', where: 'Video / Music Video studio bar page tabs', label: 'Export', via: 'direct' },
-    { kind: 'studio-bar', where: 'Music Video studio bar primary button', label: 'Export video', via: 'direct' },
+    { kind: 'studio-bar', where: 'Video / Music Video studio bar primary button', label: 'Export video', via: 'registry' },
     { kind: 'studio-bar', where: 'Quick mode last step', label: 'Export video…', via: 'direct' }
   ],
-  'music.exportWav': [{ kind: 'studio-bar', where: 'Music studio bar estimate chip', label: '<estimate>', via: 'registry' }],
+  'music.exportWav': [
+    { kind: 'studio-bar', where: 'Music studio bar estimate chip', label: '<estimate>', via: 'registry' },
+    { kind: 'studio-bar', where: 'Music studio bar primary button', label: 'Export mix', via: 'registry' }
+  ],
   'file.rename': [{ kind: 'studio-bar', where: 'Studio bar project name', label: '<project name>', via: 'direct', shortcutText: 'F2' }],
   'view.modeQuick': [{ kind: 'studio-bar', where: 'Studio bar Quick | Advanced switch (More ▾ below 1100 px)', label: 'Quick', via: 'direct' }],
   'view.modeAdvanced': [{ kind: 'studio-bar', where: 'Studio bar Quick | Advanced switch (More ▾ below 1100 px)', label: 'Advanced', via: 'direct' }],
@@ -294,34 +295,26 @@ export const SURFACES: Readonly<Record<string, readonly Surface[]>> = {
   ],
   'section.text': [{ kind: 'toolbar', where: 'Montage toolbar (Quick)', label: 'Text', via: 'registry' }],
   'section.effects': [{ kind: 'toolbar', where: 'Montage toolbar (Quick)', label: 'Effects', via: 'registry' }],
-  'view.mixer': [{ kind: 'toolbar', where: 'Montage toolbar (Quick)', label: 'Audio', via: 'registry' }],
+  'view.mixer': [{ kind: 'toolbar', where: 'Montage toolbar (Quick)', label: 'Mixer', via: 'registry' }],
   'view.focusPreview': [{ kind: 'toolbar', where: 'Montage toolbar', label: 'Focus', via: 'registry' }],
-  // Video: Advanced-layout "Edit tools" strip over the preview (AdvancedView EDIT_TOOLS, registry) AND the timeline edit toolbar
-  // (TimelineView editItems, direct) both carry Split / Blade / Remove.
+  // Video: one edit group on the timeline toolbar (registry). Preview header keeps Focus in its view cluster (audit F5 / UX-one-edit-toolbar).
   'timeline.split': [
-    { kind: 'toolbar', where: 'Edit tools strip (Advanced, preview header)', label: 'Split', via: 'registry' },
-    { kind: 'toolbar', where: 'Timeline edit toolbar', label: 'Split', via: 'direct', shortcutText: 'S' },
+    { kind: 'toolbar', where: 'Timeline edit toolbar', label: 'Split', via: 'registry', shortcutText: 'S' },
     { kind: 'context-menu', where: 'Timeline text item menu', label: 'Split at the playhead', via: 'direct' }
   ],
-  'timeline.bladeAll': [{ kind: 'toolbar', where: 'Timeline edit toolbar', label: 'Blade all', via: 'direct', shortcutText: 'Ctrl+Shift+K' }],
-  'timeline.bladeTool': [
-    { kind: 'toolbar', where: 'Edit tools strip (Advanced, preview header)', label: 'Blade', via: 'registry' },
-    { kind: 'toolbar', where: 'Timeline edit toolbar', label: 'Blade', via: 'direct', shortcutText: 'C' }
-  ],
+  'timeline.bladeAll': [{ kind: 'toolbar', where: 'Timeline edit toolbar', label: 'Blade all', via: 'registry', shortcutText: 'Ctrl+Shift+K' }],
+  'timeline.bladeTool': [{ kind: 'toolbar', where: 'Timeline edit toolbar', label: 'Blade', via: 'registry', shortcutText: 'C' }],
   'timeline.handoffSend': [{ kind: 'context-menu', where: 'Timeline soundtrack piece menu', label: 'Edit audio in Music Studio', via: 'direct' }],
   'timeline.handoffUse': [{ kind: 'context-menu', where: 'Timeline soundtrack piece menu', label: 'Use edited audio from Music Studio', via: 'direct' }],
   'timeline.handoffRevert': [{ kind: 'context-menu', where: 'Timeline soundtrack piece menu', label: 'Back to the original audio', via: 'direct' }],
   'timeline.handoffUnlink': [{ kind: 'context-menu', where: 'Timeline soundtrack piece menu', label: 'Unlink from Music Studio', via: 'direct' }],
-  'timeline.duplicate': [{ kind: 'toolbar', where: 'Timeline edit toolbar', label: 'Duplicate', via: 'direct', shortcutText: 'Ctrl+D' }],
-  'timeline.delete': [
-    { kind: 'toolbar', where: 'Edit tools strip (Advanced, preview header)', label: 'Remove', via: 'registry' },
-    { kind: 'toolbar', where: 'Timeline edit toolbar', label: 'Remove', via: 'direct', shortcutText: 'Delete' }
-  ],
+  'timeline.duplicate': [{ kind: 'toolbar', where: 'Timeline edit toolbar', label: 'Duplicate', via: 'registry', shortcutText: 'Ctrl+D' }],
+  'timeline.delete': [{ kind: 'toolbar', where: 'Timeline edit toolbar', label: 'Remove', via: 'registry', shortcutText: 'Delete' }],
   'timeline.rippleDelete': [
-    { kind: 'toolbar', where: 'Edit tools strip (Advanced, preview header)', label: 'Ripple', via: 'registry' },
+    { kind: 'toolbar', where: 'Timeline edit toolbar', label: 'Ripple', via: 'registry', shortcutText: 'Shift+Delete' },
     { kind: 'context-menu', where: 'Timeline clip menu', label: 'Ripple delete', via: 'direct', shortcutText: 'Shift+Delete' }
   ],
-  'view.focusMode': [{ kind: 'toolbar', where: 'Edit tools strip (Advanced, preview header)', label: 'Focus', via: 'registry' }],
+  'view.focusMode': [{ kind: 'toolbar', where: 'Preview view cluster (Advanced)', label: 'Focus', via: 'registry' }],
   'timeline.copyAttributes': [{ kind: 'context-menu', where: 'Timeline clip menu', label: 'Copy Attributes', via: 'direct', shortcutText: 'Ctrl+Alt+C' }],
   'timeline.pasteAttributes': [{ kind: 'context-menu', where: 'Timeline clip menu', label: 'Paste Attributes…', via: 'direct', shortcutText: 'Ctrl+Alt+V' }],
   // Video transport (TransportBar.tsx, drawn by PreviewPlayer and by TimelineView)

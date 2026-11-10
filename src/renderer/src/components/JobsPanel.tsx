@@ -59,7 +59,8 @@ const JobRow = memo(function JobRow({
   onDeleteOutputs,
   onAddOutputs,
   onUseOutputs,
-  onOpenSplit
+  onOpenSplit,
+  onMessage
 }: {
   job: JobSummary
   selected: boolean
@@ -68,6 +69,7 @@ const JobRow = memo(function JobRow({
   onAddOutputs: (id: string) => void
   onUseOutputs: (id: string) => void
   onOpenSplit: (file: string) => void
+  onMessage: (m: string) => void
 }): React.JSX.Element {
   const [problems, setProblems] = useState<JobProblem[] | null>(null)
   const finished = job.done + job.failed + job.skipped
@@ -229,6 +231,20 @@ const JobRow = memo(function JobRow({
         {active && (
           <Button kind="danger" title="Stops the job for good; it can't be resumed afterwards. Use Pause to continue later." onClick={() => window.api.jobs.cancel(job.id)}>
             Cancel
+          </Button>
+        )}
+        {job.type === 'library-combine' && job.status === 'done' && (job.done > 0 || (job.stages ?? '').includes('Added')) && (
+          <Button
+            kind="danger"
+            title="Removes the items this combine added to the Library. The source Library is unchanged."
+            onClick={() =>
+              void window.api.library.combineRemoveAdded(job.id).then((r) => {
+                if (r.error) onMessage(r.error)
+                else onMessage(`Removed ${r.removed.toLocaleString()} item${r.removed === 1 ? '' : 's'} this combine added.`)
+              })
+            }
+          >
+            Remove what this combine added
           </Button>
         )}
         {!active && !gone && (job.failed > 0 || job.status === 'failed') && (
@@ -540,6 +556,7 @@ export function JobsPanel({ jobs, performance, onPerformance, onOpenPerformance,
             onAddOutputs={onAddOutputs}
             onUseOutputs={onUseOutputs}
             onOpenSplit={onOpenSplit}
+            onMessage={setMessage}
           />
         ))}
       </div>

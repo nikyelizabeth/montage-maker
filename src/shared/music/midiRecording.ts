@@ -117,22 +117,22 @@ export function buildMidiTake(packets: readonly RecordedMidiPacket[], window: Mi
         finish(note, sample, 0, reason)
       }
     }
-    for (let index = 0; index < packets.length; index++) {
-      const packet = packets[index], b = packet.bytes, kind = b[0] & 0xf0, channel = b[0] & 15
+    const ingestPacket = (index: number, packet: RecordedMidiPacket): void => {
+      const b = packet.bytes, kind = b[0] & 0xf0, channel = b[0] & 15
       if (packet.sample < window.startSample || packet.sample >= window.endSample) outsideWindow++
-      if (packet.sample > window.endSample) continue
+      if (packet.sample > window.endSample) return
       const key = JSON.stringify([packet.inputId, channel, b[1]])
       if (kind === 0x90 && b[2] > 0) {
-        if (packet.sample >= window.endSample) continue
+        if (packet.sample >= window.endSample) return
         const queue = pending.get(key) ?? { notes: [], head: 0 }
         queue.notes.push({ packet, index, channel, pitch: b[1], velocity: b[2] }); pending.set(key, queue)
-        continue
+        return
       }
       if (kind === 0x80 || (kind === 0x90 && b[2] === 0)) {
         const queue = pending.get(key)
         if (queue && queue.head < queue.notes.length) finish(queue.notes[queue.head++], packet.sample, kind === 0x80 ? b[2] : 0, 'noteOff')
         else if (packet.sample >= window.startSample && packet.sample <= window.endSample) unmatchedOffs++
-        continue
+        return
       }
       if (kind === 0xb0 && [120, 123].includes(b[1])) closeChannel(packet.inputId, channel, packet.sample, b[1] === 120 ? 'allSoundOff' : 'allNotesOff')
       const base = { id: `e-${index}`, tick: tickAt(packet.sample), channel, inputId: packet.inputId, recordedSample: packet.sample }
@@ -149,6 +149,7 @@ export function buildMidiTake(packets: readonly RecordedMidiPacket[], window: Mi
         if (event.type !== 'sysex') chased.set(JSON.stringify([packet.inputId, channel, event.type, event.number ?? 0]), { ...event, tick: 0, chased: true })
       } else if (packet.sample <= window.endSample) addControl(event)
     }
+    for (let index = 0; index < packets.length; index++) ingestPacket(index, packets[index])
     // Initial controller state precedes recorded events at the punch boundary, in original capture order.
     const initial = [...chased.values()].sort((a, b) => Number(a.recordedSample) - Number(b.recordedSample) || Number(a.id.slice(2)) - Number(b.id.slice(2)))
     requireValue(initial.length + events.length <= MIDI_DATA_CAPS.events, 'MIDI take controller chase exceeds cap')

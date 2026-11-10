@@ -1,20 +1,21 @@
 import { Dialog } from '../ui'
 import { AfterExportPicker } from './AfterExportPicker'
-import { changeAfter, defaultAfter, projectKey, rememberExport, type AfterExport } from '../store/afterExport'
+import { changeAfter, defaultAfter, type AfterExport } from '../store/afterExport'
 import { BackgroundControls } from './BackgroundControls'
 import { useEffect, useRef, useState } from 'react'
 import { ExportSetup } from './ExportSetup'
 import { shortDuration, timeRange } from './ExportEstimate'
 import { STAGE_LABELS } from '../../../shared/estimate'
 import { PerfStrip } from './PerfStrip'
-import { withoutFiles } from '../../../shared/montage/generate'
+import { enqueueRenderJob } from '../store/renderEnqueue'
+import { renderDialogQueuedTitle } from './renderDialogTitle'
 import * as store from '../store/project'
 import { formatTime } from '../../../shared/timeline'
 import type { ExportRequest } from '../../../shared/exportFormats'
 import type { JobSummary, RenderCheck } from '../../../shared/jobs'
 import type { ExportPreset, Project, RenderSettings } from '../../../shared/types'
 import { isProtectedPath } from '../../../shared/library'
-import { defaultTarget, libraryChoice, type OutputTarget } from './OutputDestination'
+import { defaultTarget, type OutputTarget } from './OutputDestination'
 import { useLibrary } from '../store/library'
 import { openThumbnailDialog } from '../store/thumbDialog'
 import { canEmbedCover } from '../../../shared/thumbCrop'
@@ -54,9 +55,6 @@ const STAGES: Record<string, string> = {
 
 const base = (p: string): string => p.split(/[\\/]/).pop() ?? p
 
-/** IPC errors arrive as "Error invoking remote method 'x': Error: message". */
-const errorText = (err: unknown): string => String((err as Error)?.message ?? err).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
-
 export function RenderDialog(props: Props): React.JSX.Element {
   const { project, jobs, outputDir, selectedScenes, presets, onRender, onPresets, onChooseOutputDir, onRelink, onClose } = props
   const [phase, setPhase] = useState<Phase>({ kind: 'setup' })
@@ -72,22 +70,12 @@ export function RenderDialog(props: Props): React.JSX.Element {
   const startedFrom = useRef('')
 
   const enqueue = async (skip: string[]): Promise<void> => {
-    const drop = new Set(skip)
-    // Skipping is only ever done after the user confirms it, and only for the listed files.
-    const p: Project = withoutFiles(project, drop)
-    if (!p.media.length) {
-      setPhase({ kind: 'error', message: 'Nothing left to render after skipping the missing files.' })
-      return
-    }
     setSkipped(skip)
-    try {
-      const { protection, filePath } = store.getState()
-      const id = await window.api.addRenderJob(p, skip, request.current ?? undefined, protection?.id ?? null, filePath, libraryChoice(shownTarget))
-      startedFrom.current = projectKey(filePath, protection?.id ?? null)
-      rememberExport(id, after, startedFrom.current)
-      setPhase({ kind: 'queued', id })
-    } catch (err) {
-      setPhase({ kind: 'error', message: errorText(err) })
+    const res = await enqueueRenderJob(project, skip, request.current, shownTarget, after)
+    if (!res.ok) setPhase({ kind: 'error', message: res.message })
+    else {
+      startedFrom.current = res.startedFrom
+      setPhase({ kind: 'queued', id: res.id })
     }
   }
 
@@ -205,19 +193,7 @@ export function RenderDialog(props: Props): React.JSX.Element {
   const prep = p ? (p.segmentsTotal ? p.segmentsDone / p.segmentsTotal : 1) : 0
   const encode = p ? (p.stage === 'compose' || p.stage === 'done' ? (p.encodeDuration ? p.encodeTime / p.encodeDuration : 0) : 0) : 0
   const stageFraction = p?.phase ? (p.phaseFraction ?? 0) : prep
-  const title = !job
-    ? 'Queued…'
-    : job.status === 'done'
-      ? 'Done!'
-      : job.status === 'failed'
-        ? 'Render failed'
-        : job.status === 'cancelled'
-          ? 'Cancelled'
-          : job.status === 'paused'
-            ? 'Paused'
-            : job.status === 'queued'
-              ? 'Waiting for other jobs…'
-              : 'Rendering…'
+  const title = renderDialogQueuedTitle(job)
 
   const actions = finished ? (
     job && (

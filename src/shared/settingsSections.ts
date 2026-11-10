@@ -18,7 +18,8 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
   { id: 'workspace', title: 'Workspace and windows', keywords: 'layout restore default detached windows place automatically toolbar tools reset panels monitor' },
   { id: 'help', title: 'Help and previews', keywords: 'tooltips tips hover preview play delay explanations info' },
   { id: 'projects', title: 'Projects and backups', keywords: 'recent projects clear list automatic backups keep restore' },
-  { id: 'updates', title: 'Updates', keywords: 'update version check download install release' },
+  { id: 'updates', title: 'Updates', keywords: 'update version check download install release development channel rollback previous build' },
+  { id: 'labs', title: 'Labs', keywords: 'labs experimental flags unfinished private-dev development profile risk' },
   { id: 'background', title: 'Background work', keywords: 'close window tray hide hidden jobs exports conversions downloads keep awake sleep locked queue' },
   { id: 'finish', title: 'When a job finishes', keywords: 'notify notification sound open folder library quit sleep countdown then finish done' },
   { id: 'assistant', title: 'Online assistant', keywords: 'online assistant cloud ai optional privacy' }

@@ -11,7 +11,7 @@ import { decodePng, diffImages } from '../../scripts/qa-ui/png.mjs'
 // @ts-expect-error plain .mjs helper
 import { blocks, renderReport, summarize } from '../../scripts/qa-ui/report.mjs'
 // @ts-expect-error plain .mjs helper
-import { scanControls, clickCountStage, splitCombos, mergeResults, reservePortRanges } from '../../scripts/qa-ui/run.mjs'
+import { scanControls, clickCountStage, splitCombos, mergeResults, reservePortRanges, resolveShardGroups, parseShard, plannedShardCheckCount, plannedAllShardsCheckCount, PR_CHECK_TOTAL, prComboCheckCount } from '../../scripts/qa-ui/run.mjs'
 
 function crc(buf: Buffer): number {
   let c = ~0
@@ -129,6 +129,38 @@ test('shards partition size/scale groups once, retaining the theme sequence', ()
   assert.equal(splitCombos('smoke', '', 4).length, 1)
   for (const n of [0, -1, 1.5, NaN]) assert.throws(() => splitCombos('pr', '', n))
   assert.throws(() => splitCombos('pr', 'bad', 4))
+})
+
+test('parseShard accepts K/N and rejects bad specs', () => {
+  assert.deepEqual(parseShard('1/4'), { index: 1, count: 4 })
+  assert.deepEqual(parseShard('4/4'), { index: 4, count: 4 })
+  for (const bad of ['', '1', '0/4', '5/4', '1/0', 'a/b', '1/4/5', '1.5/4']) assert.throws(() => parseShard(bad))
+})
+
+test('resolveShardGroups selects one CI shard and rejects --shard with --shards', () => {
+  const one = resolveShardGroups(['--shard=1/4'], 'pr')
+  assert.deepEqual(one.groups, [['1366x768@100']])
+  assert.equal(one.shardIndex, 1)
+  assert.equal(one.skipCommon, false)
+  const two = resolveShardGroups(['--shard=2/4'], 'pr')
+  assert.deepEqual(two.groups, [['1366x768@150']])
+  assert.equal(two.skipCommon, true)
+  const four = resolveShardGroups(['--shard=4/4'], 'pr')
+  assert.deepEqual(four.groups, [['1920x1080@150']])
+  assert.throws(() => resolveShardGroups(['--shard=1/4', '--shards=4'], 'pr'))
+  assert.throws(() => resolveShardGroups(['--shard=5/4'], 'pr'))
+})
+
+test('four pr shards planned check counts sum to exactly 730', () => {
+  assert.equal(prComboCheckCount(100), 198)
+  assert.equal(prComboCheckCount(150), 159)
+  const groups = splitCombos('pr', '', 4)
+  assert.equal(groups.length, 4)
+  const counts = [1, 2, 3, 4].map((i) => plannedShardCheckCount(i, 4, groups))
+  assert.deepEqual(counts, [214, 159, 198, 159])
+  assert.equal(counts.reduce((a, b) => a + b, 0), PR_CHECK_TOTAL)
+  assert.equal(plannedAllShardsCheckCount(groups), 730)
+  assert.equal(PR_CHECK_TOTAL, 730)
 })
 
 test('merge keeps all findings deterministically and rejects duplicate rows', () => {

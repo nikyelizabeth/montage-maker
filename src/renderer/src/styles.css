@@ -523,6 +523,12 @@ h3:first-child {
 .studio-bar-transport .timecode .counter-value { font-family: var(--font-family-counter); font-size: var(--font-xl); line-height: 22px; color: var(--accent-2); }
 .studio-bar-transport .timecode .counter-total { display: none; }
 .studio-bar-transport .transport-bar .icon-btn[aria-label="Play"], .studio-bar-transport .transport-bar .icon-btn[aria-label="Pause"] { background: var(--accent); color: var(--accent-fg); border-radius: 50%; }
+/* F2: at laptop widths the docked transport collapses to Play/Stop; timecode yields before AI/Export. */
+.studio-bar-transport[data-transport="playStop"] .transport-bar .icon-btn:not([aria-label="Play"]):not([aria-label="Pause"]):not([aria-label="Stop"]) { display: none; }
+.studio-bar-transport[data-transport="playStop"] .transport-bar select,
+.studio-bar-transport[data-transport="playStop"] .transport-bar .rate-readout { display: none; }
+.studio-bar-transport[data-timecode="off"] .timecode { display: none; }
+.studio-bar .studio-export-btn { flex-shrink: 0; white-space: nowrap; }
 .header-row1,
 .header-row2,
 .header-row3 {
@@ -962,6 +968,11 @@ h3:first-child {
 .arr-loop { position: absolute; top: 0; bottom: 0; background: var(--accent-2); opacity: 0.25; pointer-events: none; }
 .arr-loop[data-enabled='true'] { opacity: 0.45; }
 .arr-lane { position: relative; flex: none; }
+/* UX-music-add-audio-visible (F6): empty audio lane CTA + track-header ⋯ (reuse mx-menu tokens). */
+.arr-lane-empty { position: absolute; inset: 0; z-index: 1; display: flex; align-items: center; justify-content: center; pointer-events: none; }
+.arr-lane-empty .ui-btn { pointer-events: auto; }
+.arr-track-menu { position: relative; flex: none; width: auto; }
+.arr-track-menu[open] .mx-tools { position: absolute; left: 0; top: 100%; z-index: 6; min-width: 140px; padding: 6px; background: var(--panel, var(--bg)); border: 1px solid var(--border); border-radius: 6px; }
 .arr-track-db { flex: none; color: var(--muted); font-size: var(--font-xs); font-variant-numeric: tabular-nums; }
 .music-lane[data-compact='true'] .arr-track-db { display: none; }
 .arr-clip { border-color: var(--clip-tint, var(--accent-2)); background: color-mix(in srgb, var(--clip-tint, var(--accent-2)) 62%, var(--panel, var(--bg))); }

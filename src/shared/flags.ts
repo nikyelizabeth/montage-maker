@@ -1,0 +1,59 @@
+/**
+ * Labs / experimental feature flags for private DEV builds (PROC-dev-build-channel).
+ * Shipped unfinished work stays dark (default off). Milestone builds hide this list in Settings.
+ * Runtime FLAGS.musicStudio remains in startup.ts — that flag is shipped, not experimental.
+ */
+
+export type LabsRisk = 'low' | 'medium' | 'high'
+
+export interface LabsFlag {
+  /** Stable id stored in prefs when a Labs toggle exists (future); never a display string. */
+  id: string
+  /** Short name shown in Settings → Labs. */
+  name: string
+  /** What enabling it does. */
+  description: string
+  /** Honest risk for the owner. */
+  risk: LabsRisk
+  /** Default is always off for unfinished work. */
+  defaultEnabled: false
+}
+
+/**
+ * Experimental flags visible only on private-dev builds (and unpackaged develop runs).
+ * Add a row when unfinished work lands behind a flag; remove when it graduates to a milestone.
+ */
+export const LABS_FLAGS: readonly LabsFlag[] = [
+  {
+    id: 'labs.isolatedDevProfile',
+    name: 'Prefer separate development profile',
+    description:
+      'When on, the next private-dev launch can use a separate user-data folder so schema experiments do not touch the stable profile. Forced on automatically for Schema-risk: yes builds.',
+    risk: 'medium',
+    defaultEnabled: false
+  },
+  {
+    id: 'labs.showRollbackList',
+    name: 'Show previous-build list in Updates',
+    description: 'Lists the last private-dev builds for an explicit rollback install. Never auto-downgrades.',
+    risk: 'low',
+    defaultEnabled: false
+  }
+]
+
+export const labsFlagById = (id: string): LabsFlag | undefined => LABS_FLAGS.find((f) => f.id === id)
+
+/** True when this installed version is a private-dev prerelease (`x.y.z-dev.N`). */
+export function isPrivateDevVersion(version: string): boolean {
+  const m = /^v?\d+\.\d+\.\d+-dev(?:\.|$)/i.exec(version.trim())
+  return !!m
+}
+
+/**
+ * Settings → Labs is shown for private-dev installers and for unpackaged develop runs.
+ * Milestone / stable private builds hide unfinished flags.
+ */
+export function labsVisible(version: string, packaged: boolean): boolean {
+  if (!packaged) return true
+  return isPrivateDevVersion(version)
+}

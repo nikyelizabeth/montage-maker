@@ -72,6 +72,21 @@ export const MENU_MODEL: readonly TopMenu[] = [
         submenu: 'Playback',
         items: [c('preview.playPause'), c('playback.stop'), c('playback.reverse'), SEP, c('preview.stepBack'), c('preview.stepForward'), SEP, c('playback.slower'), c('playback.faster'), c('playback.normal')]
       },
+      // UX-music-add-audio-visible (F6/F7): Music clip + Arrangement hold existing music.* commands. Named "Music clip"
+      // (not a second "Clip") until UX-music-commands-studio-scope hides the video Clip submenu in Music context.
+      {
+        submenu: 'Music clip',
+        items: [
+          c('music.splitClip'),
+          c('music.deleteClips'),
+          c('music.duplicateClip'),
+          SEP,
+          c('music.clipGain'),
+          c('music.clipFades'),
+          c('music.clipEnvelopeClear')
+        ]
+      },
+      { submenu: 'Arrangement', items: [c('music.panLaw')] },
       SEP,
       c('prefs.open'),
       // Security lives under Preferences (was the top-level Security menu; same ids and shortcuts).
@@ -126,6 +141,9 @@ export const MENU_MODEL: readonly TopMenu[] = [
     items: [
       c('media.importFiles'),
       c('media.importFolder'),
+      SEP,
+      // UX-music-add-audio-visible (F6): visible Media path for music.addAudio (was Ctrl K only). Studio-scoped Media swap is F8.
+      c('music.addAudio'),
       SEP,
       c('workspace.library'),
       SEP,

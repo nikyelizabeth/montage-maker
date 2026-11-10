@@ -46,7 +46,8 @@ test('local commands in menus only apply in the Montage workspace', () => {
   for (const id of menuCommandIds()) {
     const d = commandById(id)
     // player.* keys are bound only while the media player is open (the menu omits rows without a binding), in any workspace.
-    if (d?.local && !id.startsWith('player.')) assert.ok(d.needs?.includes('workspace:montage'), id)
+    // music.* locals (Edit › Music clip) are scoped by music-studio / scope music, not workspace:montage.
+    if (d?.local && !id.startsWith('player.') && d.scope !== 'music') assert.ok(d.needs?.includes('workspace:montage'), id)
   }
 })
 
@@ -89,18 +90,27 @@ test('menu row: top level is File Edit View Media AI Tools Window Help; Trim, Ti
   for (const id of old) assert.ok(edit.includes(id), id)
   for (const id of ['view.expandSections', 'view.collapseSections']) assert.ok(view.includes(id), id)
   const subs = (MENU_MODEL.find((m) => m.id === 'edit')!.items).flatMap((n) => ('submenu' in n ? [n.submenu] : []))
-  for (const s of ['Trim', 'Timeline', 'Clip', 'Playback']) assert.ok(subs.includes(s), s)
+  for (const s of ['Trim', 'Timeline', 'Clip', 'Playback', 'Music clip', 'Arrangement']) assert.ok(subs.includes(s), s)
 })
 
 test('H7 menus: Media, Preferences sign-out and Help shortcuts resolve; import follows the project lock; AI follows the capability', () => {
   const menu = (id: string) => menuCommandIds(MENU_MODEL.filter((m) => m.id === id))
-  assert.deepEqual(menu('media').slice(0, 3), ['media.importFiles', 'media.importFolder', 'workspace.library'])
+  assert.deepEqual(menu('media').slice(0, 4), ['media.importFiles', 'media.importFolder', 'music.addAudio', 'workspace.library'])
   assert.ok(menu('edit').includes('security.signOut'))
   assert.ok(menu('help').includes('help.shortcuts'))
   assert.equal(state('media.importFiles', { projectLocked: true }).enabled, false)
   assert.equal(state('media.importFiles', { workspace: 'library' }).enabled, true)
   assert.equal(state('security.signOut', { locked: true }).visible, false)
   assert.equal(state('ai.openAssistant', { capabilities: { assistant: false, aiModels: false } }).visible, false)
+})
+
+test('UX-music-add-audio-visible (F6/F7): Media has Add audio; Edit has Music clip + Arrangement music commands', () => {
+  const menu = (id: string) => menuCommandIds(MENU_MODEL.filter((m) => m.id === id))
+  assert.ok(menu('media').includes('music.addAudio'))
+  for (const id of ['music.splitClip', 'music.deleteClips', 'music.duplicateClip', 'music.clipGain', 'music.clipFades', 'music.clipEnvelopeClear']) {
+    assert.ok(menu('edit').includes(id), id)
+  }
+  assert.ok(menu('edit').includes('music.panLaw'))
 })
 
 test('shortcut list is generated from the registry, formatted per platform, with no duplicates', () => {

@@ -2,10 +2,10 @@
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
     "commands": 201,
-    "menuEntries": 162,
+    "menuEntries": 170,
     "withShortcut": 91,
     "localShortcuts": 85,
-    "commandSearchOnly": 40,
+    "commandSearchOnly": 32,
     "dynamicMenus": 2,
     "keyConflictsSameScope": 6
   },
@@ -17,6 +17,7 @@
     {
       "id": "file.new",
       "label": "New project",
+      "shortLabel": null,
       "category": "File",
       "menus": [
         "File > New project"
@@ -73,6 +74,7 @@
     {
       "id": "file.newMusic",
       "label": "New Music Project",
+      "shortLabel": null,
       "category": "File",
       "menus": [
         "File > New > New Music Project"
@@ -129,6 +131,7 @@
     {
       "id": "file.open",
       "label": "Open…",
+      "shortLabel": null,
       "category": "File",
       "menus": [
         "File > Open…"
@@ -185,6 +188,7 @@
     {
       "id": "file.home",
       "label": "Home",
+      "shortLabel": null,
       "category": "File",
       "menus": [
         "File > Home"
@@ -247,6 +251,7 @@
     {
       "id": "file.newBrowserWindow",
       "label": "New Browser window",
+      "shortLabel": null,
       "category": "File",
       "menus": [
         "Tools > Browser > New Browser window"
@@ -310,6 +315,7 @@
     {
       "id": "browser.newPrivateWindow",
       "label": "New private window",
+      "shortLabel": null,
       "category": "File",
       "menus": [
         "Tools > Browser > New private window"
@@ -373,6 +379,7 @@
     {
       "id": "browser.privateToggle",
       "label": "Private Browsing",
+      "shortLabel": null,
       "category": "Tools",
       "menus": [
         "Tools > Browser > Private Browsing"
@@ -443,6 +450,7 @@
     {
       "id": "browser.history",
       "label": "Browser history",
+      "shortLabel": null,
       "category": "Tools",
       "menus": [
         "Tools > Browser > Browser history"
@@ -513,6 +521,7 @@
     {
       "id": "browser.bookmarks",
       "label": "Browser bookmarks",
+      "shortLabel": null,
       "category": "Tools",
       "menus": [
         "Tools > Browser > Browser bookmarks"
@@ -575,6 +584,7 @@
     {
       "id": "browser.settings",
       "label": "Browser settings",
+      "shortLabel": null,
       "category": "Tools",
       "menus": [
         "Tools > Browser > Browser settings"
@@ -637,6 +647,7 @@
     {
       "id": "browser.bookmarksBar",
       "label": "Show bookmarks bar",
+      "shortLabel": null,
       "category": "Tools",
       "menus": [
         "Tools > Browser > Show bookmarks bar"
@@ -700,6 +711,7 @@
     {
       "id": "browser.media",
       "label": "Media on this page",
+      "shortLabel": null,
       "category": "Tools",
       "menus": [
         "Tools > Browser > Media on this page"
@@ -762,6 +774,7 @@
     {
       "id": "browser.home",
       "label": "Browser home page",
+      "shortLabel": null,
       "category": "Tools",
       "menus": [
         "Tools > Browser > Browser home page"
@@ -824,6 +837,7 @@
     {
       "id": "browser.lock",
       "label": "Lock Browser",
+      "shortLabel": null,
       "category": "Tools",
       "menus": [
         "Tools > Browser > Lock Browser"
@@ -886,6 +900,7 @@
     {
       "id": "file.save",
       "label": "Save",
+      "shortLabel": null,
       "category": "File",
       "menus": [
         "File > Save"
@@ -943,6 +958,7 @@
     {
       "id": "file.saveAs",
       "label": "Save as…",
+      "shortLabel": null,
       "category": "File",
       "menus": [
         "File > Save as…"
@@ -990,6 +1006,7 @@
     {
       "id": "file.rename",
       "label": "Rename…",
+      "shortLabel": null,
       "category": "File",
       "menus": [
         "File > Rename…"
@@ -1048,6 +1065,7 @@
     {
       "id": "file.cover",
       "label": "Project cover…",
+      "shortLabel": null,
       "category": "File",
       "menus": [
         "File > Project cover…"
@@ -1094,6 +1112,7 @@
     {
       "id": "file.restoreBackup",
       "label": "Restore from backup…",
+      "shortLabel": null,
       "category": "File",
       "menus": [
         "File > Restore from backup…"
@@ -1139,6 +1158,7 @@
     {
       "id": "file.versionHistory",
       "label": "Version history…",
+      "shortLabel": null,
       "category": "File",
       "menus": [
         "File > Version history…"
@@ -1184,6 +1204,7 @@
     {
       "id": "file.saveUnencrypted",
       "label": "Save unencrypted copy…",
+      "shortLabel": null,
       "category": "File",
       "menus": [
         "File > Save unencrypted copy…"
@@ -1231,6 +1252,7 @@
     {
       "id": "file.export",
       "label": "Export…",
+      "shortLabel": "Export video",
       "category": "File",
       "menus": [
         "File > Export…"
@@ -1265,29 +1287,22 @@
         "player"
       ],
       "offeredOutsideOwner": [],
-      "primaryLocation": "Video / Music Video studio bar page tabs",
+      "primaryLocation": "Video / Music Video studio bar primary button",
       "secondaryAccess": [
         "menu",
         "studio-bar",
         "Ctrl K"
       ],
       "screenLabels": [
-        "Export",
         "Export video",
         "Export video…"
       ],
       "surfaces": [
         {
           "kind": "studio-bar",
-          "where": "Video / Music Video studio bar page tabs",
-          "label": "Export",
-          "via": "direct"
-        },
-        {
-          "kind": "studio-bar",
-          "where": "Music Video studio bar primary button",
+          "where": "Video / Music Video studio bar primary button",
           "label": "Export video",
-          "via": "direct"
+          "via": "registry"
         },
         {
           "kind": "studio-bar",
@@ -1301,6 +1316,7 @@
     {
       "id": "project.unlock",
       "label": "Unlock project…",
+      "shortLabel": null,
       "category": "Security",
       "menus": [
         "Edit > Security > Unlock project…"
@@ -1347,6 +1363,7 @@
     {
       "id": "project.lock",
       "label": "Lock project",
+      "shortLabel": null,
       "category": "Security",
       "menus": [
         "Edit > Security > Lock project"
@@ -1393,6 +1410,7 @@
     {
       "id": "project.changePassword",
       "label": "Change project password…",
+      "shortLabel": null,
       "category": "Security",
       "menus": [
         "Edit > Security > Change project password…"
@@ -1439,6 +1457,7 @@
     {
       "id": "project.recovery",
       "label": "Recovery key…",
+      "shortLabel": null,
       "category": "Security",
       "menus": [
         "Edit > Security > Recovery key…"
@@ -1485,6 +1504,7 @@
     {
       "id": "project.removePassword",
       "label": "Remove project password…",
+      "shortLabel": null,
       "category": "Security",
       "menus": [
         "Edit > Security > Remove project password…"
@@ -1531,6 +1551,7 @@
     {
       "id": "project.protect",
       "label": "Protect with password…",
+      "shortLabel": null,
       "category": "Security",
       "menus": [
         "Edit > Security > Protect with password…"
@@ -1577,6 +1598,7 @@
     {
       "id": "project.collect",
       "label": "Collect external sources…",
+      "shortLabel": null,
       "category": "Security",
       "menus": [
         "Edit > Security > Collect external sources…"
@@ -1623,6 +1645,7 @@
     {
       "id": "security.lockNow",
       "label": "Lock now",
+      "shortLabel": "Lock",
       "category": "Security",
       "menus": [
         "Edit > Security > Lock now"
@@ -1686,6 +1709,7 @@
     {
       "id": "security.open",
       "label": "Security…",
+      "shortLabel": null,
       "category": "Security",
       "menus": [
         "Edit > Security > Security…"
@@ -1731,6 +1755,7 @@
     {
       "id": "profile.open",
       "label": "Profile…",
+      "shortLabel": null,
       "category": "Security",
       "menus": [
         "Edit > Security > Profile…"
@@ -1776,6 +1801,7 @@
     {
       "id": "security.signOut",
       "label": "Sign out…",
+      "shortLabel": null,
       "category": "Security",
       "menus": [
         "Edit > Security > Sign out…"
@@ -1821,6 +1847,7 @@
     {
       "id": "edit.undo",
       "label": "Undo",
+      "shortLabel": null,
       "category": "Edit",
       "menus": [
         "Edit > Undo"
@@ -1877,6 +1904,7 @@
     {
       "id": "edit.redo",
       "label": "Redo",
+      "shortLabel": null,
       "category": "Edit",
       "menus": [
         "Edit > Redo"
@@ -1935,6 +1963,7 @@
     {
       "id": "prefs.open",
       "label": "Preferences…",
+      "shortLabel": null,
       "category": "Edit",
       "menus": [
         "Edit > Preferences…"
@@ -1980,6 +2009,7 @@
     {
       "id": "workspace.montage",
       "label": "Montage",
+      "shortLabel": null,
       "category": "View",
       "menus": [
         "View > Montage"
@@ -2031,6 +2061,7 @@
     {
       "id": "workspace.library",
       "label": "Library",
+      "shortLabel": null,
       "category": "View",
       "menus": [
         "View > Library",
@@ -2094,6 +2125,7 @@
     {
       "id": "workspace.convert",
       "label": "Convert",
+      "shortLabel": null,
       "category": "Tools",
       "menus": [
         "Tools > Convert"
@@ -2148,10 +2180,11 @@
     },
     {
       "id": "workspace.split",
-      "label": "Split/Trim",
+      "label": "Split / Trim",
+      "shortLabel": null,
       "category": "Tools",
       "menus": [
-        "Tools > Split/Trim"
+        "Tools > Split / Trim"
       ],
       "shortcut": null,
       "also": [],
@@ -2189,13 +2222,13 @@
         "Ctrl K"
       ],
       "screenLabels": [
-        "Split"
+        "Split / Trim"
       ],
       "surfaces": [
         {
           "kind": "studio-bar",
           "where": "Studio bar page pill",
-          "label": "Split",
+          "label": "Split / Trim",
           "via": "registry"
         }
       ],
@@ -2203,10 +2236,11 @@
     },
     {
       "id": "workspace.jobs",
-      "label": "Background jobs",
+      "label": "Jobs",
+      "shortLabel": null,
       "category": "Tools",
       "menus": [
-        "Tools > Background jobs"
+        "Tools > Jobs"
       ],
       "shortcut": null,
       "also": [],
@@ -2267,6 +2301,7 @@
     {
       "id": "workspace.browser",
       "label": "Browser",
+      "shortLabel": null,
       "category": "Tools",
       "menus": [
         "Tools > Browser > Browser"
@@ -2329,6 +2364,7 @@
     {
       "id": "studio.video",
       "label": "Video Studio",
+      "shortLabel": "Video",
       "category": "View",
       "menus": [
         "View > Video Studio"
@@ -2393,6 +2429,7 @@
     {
       "id": "studio.music",
       "label": "Music Studio",
+      "shortLabel": "Music",
       "category": "View",
       "menus": [
         "View > Music Studio"
@@ -2458,6 +2495,7 @@
     {
       "id": "studio.combined",
       "label": "Music Video Studio",
+      "shortLabel": "Music Video",
       "category": "View",
       "menus": [
         "View > Music Video Studio"
@@ -2523,6 +2561,7 @@
     {
       "id": "music.deviceSetup",
       "label": "Audio device setup…",
+      "shortLabel": null,
       "category": "View",
       "menus": [],
       "shortcut": null,
@@ -2573,6 +2612,7 @@
     {
       "id": "music.exportWav",
       "label": "Mix as audio file…",
+      "shortLabel": "Export mix",
       "category": "File",
       "menus": [
         "File > Export > Mix as audio file…"
@@ -2617,16 +2657,24 @@
       "primaryLocation": "Music studio bar estimate chip",
       "secondaryAccess": [
         "menu",
+        "studio-bar",
         "Ctrl K"
       ],
       "screenLabels": [
-        "<estimate>"
+        "<estimate>",
+        "Export mix"
       ],
       "surfaces": [
         {
           "kind": "studio-bar",
           "where": "Music studio bar estimate chip",
           "label": "<estimate>",
+          "via": "registry"
+        },
+        {
+          "kind": "studio-bar",
+          "where": "Music studio bar primary button",
+          "label": "Export mix",
           "via": "registry"
         }
       ],
@@ -2635,8 +2683,11 @@
     {
       "id": "music.addAudio",
       "label": "Add audio…",
+      "shortLabel": null,
       "category": "Edit",
-      "menus": [],
+      "menus": [
+        "Media > Add audio…"
+      ],
       "shortcut": null,
       "also": [],
       "scope": "global",
@@ -2647,7 +2698,7 @@
         "project-writable"
       ],
       "commandSearch": true,
-      "nativeMenu": false,
+      "nativeMenu": true,
       "handler": "App.addMusicAudio",
       "owner": "music",
       "tiers": {
@@ -2675,7 +2726,7 @@
         "browser",
         "player"
       ],
-      "primaryLocation": "Ctrl K only",
+      "primaryLocation": "Menu: Media > Add audio…",
       "secondaryAccess": [
         "Ctrl K"
       ],
@@ -2686,6 +2737,7 @@
     {
       "id": "music.importMidi",
       "label": "Import MIDI…",
+      "shortLabel": null,
       "category": "File",
       "menus": [
         "File > Import > Import MIDI…"
@@ -2739,6 +2791,7 @@
     {
       "id": "music.exportMidi",
       "label": "Export MIDI…",
+      "shortLabel": null,
       "category": "File",
       "menus": [
         "File > Export > Export MIDI…"
@@ -2791,6 +2844,7 @@
     {
       "id": "music.playStop",
       "label": "Play / stop music",
+      "shortLabel": null,
       "category": "Playback",
       "menus": [],
       "shortcut": "Space",
@@ -2859,6 +2913,7 @@
     {
       "id": "music.loopToggle",
       "label": "Music loop on/off",
+      "shortLabel": null,
       "category": "Playback",
       "menus": [],
       "shortcut": "L",
@@ -2919,6 +2974,7 @@
     {
       "id": "music.locateBack",
       "label": "Music playhead back one beat",
+      "shortLabel": null,
       "category": "Playback",
       "menus": [],
       "shortcut": "Left",
@@ -2970,6 +3026,7 @@
     {
       "id": "music.locateForward",
       "label": "Music playhead forward one beat",
+      "shortLabel": null,
       "category": "Playback",
       "menus": [],
       "shortcut": "Right",
@@ -3021,6 +3078,7 @@
     {
       "id": "music.metronomeToggle",
       "label": "Metronome on/off",
+      "shortLabel": null,
       "category": "Playback",
       "menus": [],
       "shortcut": "C",
@@ -3081,6 +3139,7 @@
     {
       "id": "music.tunerToggle",
       "label": "Tuner on/off",
+      "shortLabel": null,
       "category": "Playback",
       "menus": [],
       "shortcut": "Mod+Alt+U",
@@ -3141,8 +3200,11 @@
     {
       "id": "music.deleteClips",
       "label": "Delete selected clips",
+      "shortLabel": null,
       "category": "Edit",
-      "menus": [],
+      "menus": [
+        "Edit > Music clip > Delete selected clips"
+      ],
       "shortcut": "Delete",
       "also": [],
       "scope": "music",
@@ -3152,7 +3214,7 @@
         "music-studio"
       ],
       "commandSearch": true,
-      "nativeMenu": false,
+      "nativeMenu": true,
       "handler": "Arrangement.onKeyDown(Delete)",
       "owner": "music",
       "tiers": {
@@ -3176,8 +3238,11 @@
     {
       "id": "music.splitClip",
       "label": "Split clip at playhead",
+      "shortLabel": null,
       "category": "Edit",
-      "menus": [],
+      "menus": [
+        "Edit > Music clip > Split clip at playhead"
+      ],
       "shortcut": "S",
       "also": [],
       "scope": "music",
@@ -3188,7 +3253,7 @@
         "project-writable"
       ],
       "commandSearch": true,
-      "nativeMenu": false,
+      "nativeMenu": true,
       "handler": "Arrangement.onKeyDown(S)",
       "owner": "music",
       "tiers": {
@@ -3212,8 +3277,11 @@
     {
       "id": "music.duplicateClip",
       "label": "Duplicate clip",
+      "shortLabel": null,
       "category": "Edit",
-      "menus": [],
+      "menus": [
+        "Edit > Music clip > Duplicate clip"
+      ],
       "shortcut": "Mod+D",
       "also": [],
       "scope": "music",
@@ -3224,7 +3292,7 @@
         "project-writable"
       ],
       "commandSearch": true,
-      "nativeMenu": false,
+      "nativeMenu": true,
       "handler": "Arrangement.onKeyDown(Mod+D)",
       "owner": "music",
       "tiers": {
@@ -3248,6 +3316,7 @@
     {
       "id": "music.clipSlip",
       "label": "Clip source offset…",
+      "shortLabel": null,
       "category": "Edit",
       "menus": [],
       "shortcut": null,
@@ -3298,8 +3367,11 @@
     {
       "id": "music.clipGain",
       "label": "Clip gain…",
+      "shortLabel": null,
       "category": "Edit",
-      "menus": [],
+      "menus": [
+        "Edit > Music clip > Clip gain…"
+      ],
       "shortcut": null,
       "also": [],
       "scope": "global",
@@ -3309,7 +3381,7 @@
         "music-studio"
       ],
       "commandSearch": true,
-      "nativeMenu": false,
+      "nativeMenu": true,
       "handler": "MusicInspector.focusClipField(insp-clip-gain)",
       "owner": "music",
       "tiers": {
@@ -3337,7 +3409,7 @@
         "browser",
         "player"
       ],
-      "primaryLocation": "Ctrl K only",
+      "primaryLocation": "Menu: Edit > Music clip > Clip gain…",
       "secondaryAccess": [
         "Ctrl K"
       ],
@@ -3348,8 +3420,11 @@
     {
       "id": "music.clipEnvelopeClear",
       "label": "Remove clip gain envelope",
+      "shortLabel": null,
       "category": "Edit",
-      "menus": [],
+      "menus": [
+        "Edit > Music clip > Remove clip gain envelope"
+      ],
       "shortcut": null,
       "also": [],
       "scope": "global",
@@ -3360,7 +3435,7 @@
         "project-writable"
       ],
       "commandSearch": true,
-      "nativeMenu": false,
+      "nativeMenu": true,
       "handler": "musicEdits.runClipEdit(clearEnvelope)",
       "owner": "music",
       "tiers": {
@@ -3388,7 +3463,7 @@
         "browser",
         "player"
       ],
-      "primaryLocation": "Ctrl K only",
+      "primaryLocation": "Menu: Edit > Music clip > Remove clip gain envelope",
       "secondaryAccess": [
         "Ctrl K"
       ],
@@ -3399,8 +3474,11 @@
     {
       "id": "music.panLaw",
       "label": "Pan law…",
+      "shortLabel": null,
       "category": "Edit",
-      "menus": [],
+      "menus": [
+        "Edit > Arrangement > Pan law…"
+      ],
       "shortcut": null,
       "also": [],
       "scope": "global",
@@ -3411,7 +3489,7 @@
         "project-writable"
       ],
       "commandSearch": true,
-      "nativeMenu": false,
+      "nativeMenu": true,
       "handler": "Mixer.focusPanLaw(mixer-pan-law)",
       "owner": "music",
       "tiers": {
@@ -3441,6 +3519,7 @@
       ],
       "primaryLocation": "Mixer master strip ⋯ options",
       "secondaryAccess": [
+        "menu",
         "Ctrl K"
       ],
       "screenLabels": [
@@ -3459,8 +3538,11 @@
     {
       "id": "music.clipFades",
       "label": "Clip fades…",
+      "shortLabel": null,
       "category": "Edit",
-      "menus": [],
+      "menus": [
+        "Edit > Music clip > Clip fades…"
+      ],
       "shortcut": null,
       "also": [],
       "scope": "global",
@@ -3470,7 +3552,7 @@
         "music-studio"
       ],
       "commandSearch": true,
-      "nativeMenu": false,
+      "nativeMenu": true,
       "handler": "MusicInspector.focusClipField(insp-clip-fade-in)",
       "owner": "music",
       "tiers": {
@@ -3498,7 +3580,7 @@
         "browser",
         "player"
       ],
-      "primaryLocation": "Ctrl K only",
+      "primaryLocation": "Menu: Edit > Music clip > Clip fades…",
       "secondaryAccess": [
         "Ctrl K"
       ],
@@ -3509,6 +3591,7 @@
     {
       "id": "music.showKeyboard",
       "label": "Show keyboard",
+      "shortLabel": null,
       "category": "View",
       "menus": [],
       "shortcut": null,
@@ -3568,6 +3651,7 @@
     {
       "id": "music.toggleComputerKeys",
       "label": "Toggle computer keys",
+      "shortLabel": null,
       "category": "View",
       "menus": [],
       "shortcut": null,
@@ -3618,6 +3702,7 @@
     {
       "id": "music.freezeTrack",
       "label": "Freeze track",
+      "shortLabel": null,
       "category": "Edit",
       "menus": [],
       "shortcut": null,
@@ -3679,6 +3764,7 @@
     {
       "id": "music.bounceTrack",
       "label": "Bounce to audio",
+      "shortLabel": null,
       "category": "Edit",
       "menus": [],
       "shortcut": null,
@@ -3740,6 +3826,7 @@
     {
       "id": "music.cancelBounce",
       "label": "Cancel real-time bounce",
+      "shortLabel": null,
       "category": "Edit",
       "menus": [],
       "shortcut": null,
@@ -3800,6 +3887,7 @@
     {
       "id": "piano.addNote",
       "label": "Add MIDI note",
+      "shortLabel": null,
       "category": "Edit",
       "menus": [],
       "shortcut": "Insert",
@@ -3836,6 +3924,7 @@
     {
       "id": "piano.deleteNotes",
       "label": "Delete selected MIDI notes",
+      "shortLabel": null,
       "category": "Edit",
       "menus": [],
       "shortcut": "Delete",
@@ -3872,6 +3961,7 @@
     {
       "id": "piano.moveLeft",
       "label": "Move MIDI notes earlier",
+      "shortLabel": null,
       "category": "Edit",
       "menus": [],
       "shortcut": "Left",
@@ -3908,6 +3998,7 @@
     {
       "id": "piano.moveRight",
       "label": "Move MIDI notes later",
+      "shortLabel": null,
       "category": "Edit",
       "menus": [],
       "shortcut": "Right",
@@ -3944,6 +4035,7 @@
     {
       "id": "piano.pitchUp",
       "label": "Raise MIDI notes",
+      "shortLabel": null,
       "category": "Edit",
       "menus": [],
       "shortcut": "Up",
@@ -3980,6 +4072,7 @@
     {
       "id": "piano.pitchDown",
       "label": "Lower MIDI notes",
+      "shortLabel": null,
       "category": "Edit",
       "menus": [],
       "shortcut": "Down",
@@ -4016,6 +4109,7 @@
     {
       "id": "piano.shorten",
       "label": "Shorten MIDI notes",
+      "shortLabel": null,
       "category": "Edit",
       "menus": [],
       "shortcut": "Shift+Left",
@@ -4052,6 +4146,7 @@
     {
       "id": "piano.lengthen",
       "label": "Lengthen MIDI notes",
+      "shortLabel": null,
       "category": "Edit",
       "menus": [],
       "shortcut": "Shift+Right",
@@ -4088,6 +4183,7 @@
     {
       "id": "piano.selectAll",
       "label": "Select all MIDI notes",
+      "shortLabel": null,
       "category": "Edit",
       "menus": [],
       "shortcut": "Mod+A",
@@ -4123,6 +4219,7 @@
     {
       "id": "view.focusPreview",
       "label": "Focus preview",
+      "shortLabel": "Focus",
       "category": "View",
       "menus": [
         "View > Focus preview"
@@ -4169,6 +4266,7 @@
     {
       "id": "view.focusMode",
       "label": "Focus mode",
+      "shortLabel": "Focus",
       "category": "View",
       "menus": [],
       "shortcut": "F",
@@ -4192,7 +4290,7 @@
         "combined"
       ],
       "offeredOutsideOwner": [],
-      "primaryLocation": "Edit tools strip (Advanced, preview header)",
+      "primaryLocation": "Preview view cluster (Advanced)",
       "secondaryAccess": [
         "shortcut",
         "Ctrl K"
@@ -4203,7 +4301,7 @@
       "surfaces": [
         {
           "kind": "toolbar",
-          "where": "Edit tools strip (Advanced, preview header)",
+          "where": "Preview view cluster (Advanced)",
           "label": "Focus",
           "via": "registry"
         }
@@ -4213,6 +4311,7 @@
     {
       "id": "view.fullscreen",
       "label": "Fullscreen",
+      "shortLabel": null,
       "category": "View",
       "menus": [
         "View > Fullscreen"
@@ -4259,6 +4358,7 @@
     {
       "id": "view.expandSections",
       "label": "Expand all sections",
+      "shortLabel": null,
       "category": "View",
       "menus": [
         "View > Expand all sections"
@@ -4295,6 +4395,7 @@
     {
       "id": "view.collapseSections",
       "label": "Collapse all sections",
+      "shortLabel": null,
       "category": "View",
       "menus": [
         "View > Collapse all sections"
@@ -4331,6 +4432,7 @@
     {
       "id": "view.restoreWorkspace",
       "label": "Restore workspace",
+      "shortLabel": null,
       "category": "View",
       "menus": [
         "View > Restore workspace"
@@ -4367,6 +4469,7 @@
     {
       "id": "view.mixer",
       "label": "Mixer",
+      "shortLabel": null,
       "category": "View",
       "menus": [
         "View > Mixer"
@@ -4398,13 +4501,13 @@
         "Ctrl K"
       ],
       "screenLabels": [
-        "Audio"
+        "Mixer"
       ],
       "surfaces": [
         {
           "kind": "toolbar",
           "where": "Montage toolbar (Quick)",
-          "label": "Audio",
+          "label": "Mixer",
           "via": "registry"
         }
       ],
@@ -4413,6 +4516,7 @@
     {
       "id": "window.dockAll",
       "label": "Dock all windows",
+      "shortLabel": null,
       "category": "Window",
       "menus": [
         "Window > Dock all windows"
@@ -4459,6 +4563,7 @@
     {
       "id": "window.monitorsAtOnce",
       "label": "Monitor windows at once",
+      "shortLabel": null,
       "category": "Window",
       "menus": [
         "Window > Monitor windows at once"
@@ -4504,6 +4609,7 @@
     {
       "id": "window.arrange",
       "label": "Arrange detached windows",
+      "shortLabel": null,
       "category": "Window",
       "menus": [
         "Window > Arrange detached windows"
@@ -4550,6 +4656,7 @@
     {
       "id": "window.resetPositions",
       "label": "Reset detached window positions",
+      "shortLabel": null,
       "category": "Window",
       "menus": [
         "Window > Reset detached window positions"
@@ -4596,6 +4703,7 @@
     {
       "id": "window.reset",
       "label": "Reset workspace",
+      "shortLabel": null,
       "category": "Window",
       "menus": [
         "Window > Reset workspace"
@@ -4641,6 +4749,7 @@
     {
       "id": "window.savePreset",
       "label": "Save workspace layout…",
+      "shortLabel": null,
       "category": "Window",
       "menus": [
         "Window > Save workspace layout…"
@@ -4686,6 +4795,7 @@
     {
       "id": "window.managePresets",
       "label": "Manage presets…",
+      "shortLabel": null,
       "category": "Window",
       "menus": [
         "Window > Manage presets…"
@@ -4731,6 +4841,7 @@
     {
       "id": "window.restoreDefault",
       "label": "Restore default workspace",
+      "shortLabel": null,
       "category": "Window",
       "menus": [
         "Window > Restore default workspace"
@@ -4776,6 +4887,7 @@
     {
       "id": "window.popOutMusicMixer",
       "label": "Music mixer in its own window",
+      "shortLabel": null,
       "category": "Window",
       "menus": [
         "Window > Music mixer in its own window"
@@ -4822,6 +4934,7 @@
     {
       "id": "window.popOutPianoRoll",
       "label": "Piano roll in its own window",
+      "shortLabel": null,
       "category": "Window",
       "menus": [
         "Window > Piano roll in its own window"
@@ -4868,6 +4981,7 @@
     {
       "id": "window.popOutArrangement",
       "label": "Arrangement in its own window",
+      "shortLabel": null,
       "category": "Window",
       "menus": [
         "Window > Arrangement in its own window"
@@ -4914,6 +5028,7 @@
     {
       "id": "window.rememberPopouts",
       "label": "Remember pop-outs",
+      "shortLabel": null,
       "category": "Window",
       "menus": [
         "Window > Remember pop-outs"
@@ -4959,6 +5074,7 @@
     {
       "id": "perf.open",
       "label": "Performance…",
+      "shortLabel": null,
       "category": "Tools",
       "menus": [
         "Tools > Performance…"
@@ -5004,6 +5120,7 @@
     {
       "id": "storage.open",
       "label": "Storage and cache…",
+      "shortLabel": null,
       "category": "Tools",
       "menus": [
         "Tools > Storage and cache…"
@@ -5049,6 +5166,7 @@
     {
       "id": "media.importFiles",
       "label": "Import files…",
+      "shortLabel": "Import",
       "category": "Media",
       "menus": [
         "Media > Import files…"
@@ -5126,6 +5244,7 @@
     {
       "id": "media.importFolder",
       "label": "Import folder…",
+      "shortLabel": "Folder",
       "category": "Media",
       "menus": [
         "Media > Import folder…"
@@ -5196,6 +5315,7 @@
     {
       "id": "media.fromLibrary",
       "label": "Add from Library…",
+      "shortLabel": null,
       "category": "Media",
       "menus": [],
       "shortcut": null,
@@ -5255,6 +5375,7 @@
     {
       "id": "ai.openAssistant",
       "label": "Assistant",
+      "shortLabel": "AI",
       "category": "AI",
       "menus": [
         "AI > Assistant"
@@ -5318,6 +5439,7 @@
     {
       "id": "help.tutorial",
       "label": "Tutorial",
+      "shortLabel": null,
       "category": "Help",
       "menus": [
         "Help > Tutorial"
@@ -5364,6 +5486,7 @@
     {
       "id": "help.whatsNew",
       "label": "What's new…",
+      "shortLabel": null,
       "category": "Help",
       "menus": [
         "Help > What's new…"
@@ -5409,6 +5532,7 @@
     {
       "id": "search.open",
       "label": "Command Search…",
+      "shortLabel": null,
       "category": "Help",
       "menus": [
         "Help > Command Search…"
@@ -5446,7 +5570,6 @@
       "primaryLocation": "Top bar (menu row)",
       "secondaryAccess": [
         "menu",
-        "studio-bar",
         "top-bar",
         "shortcut"
       ],
@@ -5458,13 +5581,6 @@
         {
           "kind": "top-bar",
           "where": "Top bar (menu row)",
-          "label": "Search Ctrl K",
-          "via": "registry",
-          "shortcutText": "Ctrl K"
-        },
-        {
-          "kind": "studio-bar",
-          "where": "Music studio bar",
           "label": "Search Ctrl K",
           "via": "registry",
           "shortcutText": "Ctrl K"
@@ -5482,6 +5598,7 @@
     {
       "id": "help.shortcuts",
       "label": "Keyboard shortcuts",
+      "shortLabel": null,
       "category": "Help",
       "menus": [
         "Help > Keyboard shortcuts"
@@ -5527,6 +5644,7 @@
     {
       "id": "help.setup",
       "label": "Setup…",
+      "shortLabel": null,
       "category": "Help",
       "menus": [
         "Help > Setup…"
@@ -5572,6 +5690,7 @@
     {
       "id": "help.replayIntro",
       "label": "Replay intro",
+      "shortLabel": null,
       "category": "Help",
       "menus": [
         "Help > Replay intro"
@@ -5617,6 +5736,7 @@
     {
       "id": "help.checkUpdates",
       "label": "Check for updates",
+      "shortLabel": null,
       "category": "Help",
       "menus": [
         "Help > Check for updates"
@@ -5662,6 +5782,7 @@
     {
       "id": "help.reportProblem",
       "label": "Report a problem…",
+      "shortLabel": null,
       "category": "Help",
       "menus": [
         "Help > Report a problem…"
@@ -5707,6 +5828,7 @@
     {
       "id": "help.sendFeedback",
       "label": "Send feedback…",
+      "shortLabel": null,
       "category": "Help",
       "menus": [
         "Help > Send feedback…"
@@ -5753,6 +5875,7 @@
     {
       "id": "help.about",
       "label": "About and updates…",
+      "shortLabel": null,
       "category": "Help",
       "menus": [
         "Help > About and updates…"
@@ -5808,6 +5931,7 @@
     {
       "id": "text.addTitle",
       "label": "Add title",
+      "shortLabel": null,
       "category": "Edit",
       "menus": [
         "Edit > Clip > Add title"
@@ -5846,6 +5970,7 @@
     {
       "id": "clip.addTransition",
       "label": "Add transition to selected clips",
+      "shortLabel": null,
       "category": "Edit",
       "menus": [
         "Edit > Clip > Add transition to selected clips"
@@ -5885,6 +6010,7 @@
     {
       "id": "render.fitToMusic",
       "label": "Fit video to music",
+      "shortLabel": null,
       "category": "Edit",
       "menus": [
         "Edit > Clip > Fit video to music"
@@ -5923,6 +6049,7 @@
     {
       "id": "section.text",
       "label": "Text",
+      "shortLabel": null,
       "category": "View",
       "menus": [],
       "shortcut": null,
@@ -5966,6 +6093,7 @@
     {
       "id": "section.effects",
       "label": "Effects",
+      "shortLabel": null,
       "category": "View",
       "menus": [],
       "shortcut": null,
@@ -6009,6 +6137,7 @@
     {
       "id": "section.notes",
       "label": "Project notes",
+      "shortLabel": null,
       "category": "View",
       "menus": [],
       "shortcut": null,
@@ -6043,6 +6172,7 @@
     {
       "id": "view.modeQuick",
       "label": "Quick mode",
+      "shortLabel": "Quick",
       "category": "View",
       "menus": [
         "View > Quick mode"
@@ -6089,6 +6219,7 @@
     {
       "id": "view.modeAdvanced",
       "label": "Advanced mode",
+      "shortLabel": "Advanced",
       "category": "View",
       "menus": [
         "View > Advanced mode"
@@ -6135,6 +6266,7 @@
     {
       "id": "preview.playPause",
       "label": "Play / pause",
+      "shortLabel": null,
       "category": "Playback",
       "menus": [
         "Edit > Playback > Play / pause"
@@ -6182,6 +6314,7 @@
     {
       "id": "preview.stepBack",
       "label": "Previous frame",
+      "shortLabel": null,
       "category": "Playback",
       "menus": [
         "Edit > Playback > Previous frame"
@@ -6229,6 +6362,7 @@
     {
       "id": "preview.stepForward",
       "label": "Next frame",
+      "shortLabel": null,
       "category": "Playback",
       "menus": [
         "Edit > Playback > Next frame"
@@ -6276,6 +6410,7 @@
     {
       "id": "playback.stop",
       "label": "Stop",
+      "shortLabel": null,
       "category": "Playback",
       "menus": [
         "Edit > Playback > Stop"
@@ -6322,6 +6457,7 @@
     {
       "id": "playback.reverse",
       "label": "Play backwards",
+      "shortLabel": null,
       "category": "Playback",
       "menus": [
         "Edit > Playback > Play backwards"
@@ -6368,6 +6504,7 @@
     {
       "id": "playback.slower",
       "label": "Slower",
+      "shortLabel": null,
       "category": "Playback",
       "menus": [
         "Edit > Playback > Slower"
@@ -6414,6 +6551,7 @@
     {
       "id": "playback.faster",
       "label": "Faster",
+      "shortLabel": null,
       "category": "Playback",
       "menus": [
         "Edit > Playback > Faster"
@@ -6460,6 +6598,7 @@
     {
       "id": "playback.normal",
       "label": "Normal speed",
+      "shortLabel": null,
       "category": "Playback",
       "menus": [
         "Edit > Playback > Normal speed"
@@ -6506,6 +6645,7 @@
     {
       "id": "timeline.split",
       "label": "Split at playhead",
+      "shortLabel": "Split",
       "category": "Timeline",
       "menus": [
         "Edit > Clip > Split at playhead"
@@ -6531,10 +6671,9 @@
         "combined"
       ],
       "offeredOutsideOwner": [],
-      "primaryLocation": "Edit tools strip (Advanced, preview header)",
+      "primaryLocation": "Timeline edit toolbar",
       "secondaryAccess": [
         "menu",
-        "toolbar",
         "context-menu",
         "shortcut",
         "Ctrl K"
@@ -6546,15 +6685,9 @@
       "surfaces": [
         {
           "kind": "toolbar",
-          "where": "Edit tools strip (Advanced, preview header)",
-          "label": "Split",
-          "via": "registry"
-        },
-        {
-          "kind": "toolbar",
           "where": "Timeline edit toolbar",
           "label": "Split",
-          "via": "direct",
+          "via": "registry",
           "shortcutText": "S"
         },
         {
@@ -6569,6 +6702,7 @@
     {
       "id": "timeline.bladeSelected",
       "label": "Blade at playhead (selected clips)",
+      "shortLabel": null,
       "category": "Timeline",
       "menus": [
         "Edit > Trim > Blade at playhead (selected clips)"
@@ -6606,6 +6740,7 @@
     {
       "id": "timeline.bladeAll",
       "label": "Blade across all panels",
+      "shortLabel": "Blade all",
       "category": "Timeline",
       "menus": [
         "Edit > Trim > Blade across all panels"
@@ -6645,7 +6780,7 @@
           "kind": "toolbar",
           "where": "Timeline edit toolbar",
           "label": "Blade all",
-          "via": "direct",
+          "via": "registry",
           "shortcutText": "Ctrl+Shift+K"
         }
       ],
@@ -6654,6 +6789,7 @@
     {
       "id": "timeline.handoffSend",
       "label": "Edit audio in Music Studio",
+      "shortLabel": null,
       "category": "Timeline",
       "menus": [],
       "shortcut": null,
@@ -6697,6 +6833,7 @@
     {
       "id": "timeline.handoffUse",
       "label": "Use edited audio from Music Studio",
+      "shortLabel": null,
       "category": "Timeline",
       "menus": [],
       "shortcut": null,
@@ -6740,6 +6877,7 @@
     {
       "id": "timeline.handoffRevert",
       "label": "Back to the original audio",
+      "shortLabel": null,
       "category": "Timeline",
       "menus": [],
       "shortcut": null,
@@ -6783,6 +6921,7 @@
     {
       "id": "timeline.handoffUnlink",
       "label": "Unlink from Music Studio",
+      "shortLabel": null,
       "category": "Timeline",
       "menus": [],
       "shortcut": null,
@@ -6826,6 +6965,7 @@
     {
       "id": "timeline.bladeTool",
       "label": "Blade tool",
+      "shortLabel": "Blade",
       "category": "Timeline",
       "menus": [
         "Edit > Trim > Blade tool"
@@ -6851,10 +6991,9 @@
         "combined"
       ],
       "offeredOutsideOwner": [],
-      "primaryLocation": "Edit tools strip (Advanced, preview header)",
+      "primaryLocation": "Timeline edit toolbar",
       "secondaryAccess": [
         "menu",
-        "toolbar",
         "shortcut",
         "Ctrl K"
       ],
@@ -6864,15 +7003,9 @@
       "surfaces": [
         {
           "kind": "toolbar",
-          "where": "Edit tools strip (Advanced, preview header)",
-          "label": "Blade",
-          "via": "registry"
-        },
-        {
-          "kind": "toolbar",
           "where": "Timeline edit toolbar",
           "label": "Blade",
-          "via": "direct",
+          "via": "registry",
           "shortcutText": "C"
         }
       ],
@@ -6881,6 +7014,7 @@
     {
       "id": "timeline.selectRight",
       "label": "Select all to the right of the playhead",
+      "shortLabel": null,
       "category": "Timeline",
       "menus": [
         "Edit > Trim > Select all to the right of the playhead"
@@ -6917,6 +7051,7 @@
     {
       "id": "timeline.selectLeft",
       "label": "Select all to the left of the playhead",
+      "shortLabel": null,
       "category": "Timeline",
       "menus": [
         "Edit > Trim > Select all to the left of the playhead"
@@ -6953,6 +7088,7 @@
     {
       "id": "timeline.selectRightRow",
       "label": "Select this row to the right of the playhead",
+      "shortLabel": null,
       "category": "Timeline",
       "menus": [
         "Edit > Trim > Select this row to the right of the playhead"
@@ -6990,6 +7126,7 @@
     {
       "id": "timeline.selectLeftRow",
       "label": "Select this row to the left of the playhead",
+      "shortLabel": null,
       "category": "Timeline",
       "menus": [
         "Edit > Trim > Select this row to the left of the playhead"
@@ -7027,6 +7164,7 @@
     {
       "id": "timeline.delete",
       "label": "Remove from timeline",
+      "shortLabel": "Remove",
       "category": "Timeline",
       "menus": [
         "Edit > Remove from timeline"
@@ -7053,10 +7191,9 @@
         "combined"
       ],
       "offeredOutsideOwner": [],
-      "primaryLocation": "Edit tools strip (Advanced, preview header)",
+      "primaryLocation": "Timeline edit toolbar",
       "secondaryAccess": [
         "menu",
-        "toolbar",
         "shortcut",
         "Ctrl K"
       ],
@@ -7066,15 +7203,9 @@
       "surfaces": [
         {
           "kind": "toolbar",
-          "where": "Edit tools strip (Advanced, preview header)",
-          "label": "Remove",
-          "via": "registry"
-        },
-        {
-          "kind": "toolbar",
           "where": "Timeline edit toolbar",
           "label": "Remove",
-          "via": "direct",
+          "via": "registry",
           "shortcutText": "Delete"
         }
       ],
@@ -7083,6 +7214,7 @@
     {
       "id": "timeline.rippleDelete",
       "label": "Ripple delete",
+      "shortLabel": "Ripple",
       "category": "Timeline",
       "menus": [],
       "shortcut": "Shift+Delete",
@@ -7107,7 +7239,7 @@
         "combined"
       ],
       "offeredOutsideOwner": [],
-      "primaryLocation": "Edit tools strip (Advanced, preview header)",
+      "primaryLocation": "Timeline edit toolbar",
       "secondaryAccess": [
         "context-menu",
         "shortcut",
@@ -7120,9 +7252,10 @@
       "surfaces": [
         {
           "kind": "toolbar",
-          "where": "Edit tools strip (Advanced, preview header)",
+          "where": "Timeline edit toolbar",
           "label": "Ripple",
-          "via": "registry"
+          "via": "registry",
+          "shortcutText": "Shift+Delete"
         },
         {
           "kind": "context-menu",
@@ -7137,6 +7270,7 @@
     {
       "id": "timeline.duplicate",
       "label": "Duplicate",
+      "shortLabel": null,
       "category": "Timeline",
       "menus": [
         "Edit > Duplicate"
@@ -7177,7 +7311,7 @@
           "kind": "toolbar",
           "where": "Timeline edit toolbar",
           "label": "Duplicate",
-          "via": "direct",
+          "via": "registry",
           "shortcutText": "Ctrl+D"
         }
       ],
@@ -7186,6 +7320,7 @@
     {
       "id": "timeline.copyAttributes",
       "label": "Copy Attributes",
+      "shortLabel": null,
       "category": "Edit",
       "menus": [
         "Edit > Copy Attributes"
@@ -7235,6 +7370,7 @@
     {
       "id": "timeline.pasteAttributes",
       "label": "Paste Attributes…",
+      "shortLabel": null,
       "category": "Edit",
       "menus": [
         "Edit > Paste Attributes…"
@@ -7284,6 +7420,7 @@
     {
       "id": "timeline.selectAll",
       "label": "Select all",
+      "shortLabel": null,
       "category": "Timeline",
       "menus": [
         "Edit > Select all"
@@ -7321,6 +7458,7 @@
     {
       "id": "timeline.zoomIn",
       "label": "Zoom in",
+      "shortLabel": null,
       "category": "Timeline",
       "menus": [
         "Edit > Timeline > Zoom in"
@@ -7357,6 +7495,7 @@
     {
       "id": "timeline.zoomOut",
       "label": "Zoom out",
+      "shortLabel": null,
       "category": "Timeline",
       "menus": [
         "Edit > Timeline > Zoom out"
@@ -7393,6 +7532,7 @@
     {
       "id": "timeline.zoomFit",
       "label": "Fit to window",
+      "shortLabel": null,
       "category": "Timeline",
       "menus": [
         "Edit > Timeline > Fit to window"
@@ -7429,6 +7569,7 @@
     {
       "id": "timeline.addMarker",
       "label": "Add marker",
+      "shortLabel": null,
       "category": "Timeline",
       "menus": [
         "Edit > Timeline > Add marker"
@@ -7466,6 +7607,7 @@
     {
       "id": "timeline.nextMarker",
       "label": "Next marker",
+      "shortLabel": null,
       "category": "Timeline",
       "menus": [
         "Edit > Timeline > Next marker"
@@ -7503,6 +7645,7 @@
     {
       "id": "timeline.prevMarker",
       "label": "Previous marker",
+      "shortLabel": null,
       "category": "Timeline",
       "menus": [
         "Edit > Timeline > Previous marker"
@@ -7540,6 +7683,7 @@
     {
       "id": "timeline.markers",
       "label": "Markers…",
+      "shortLabel": null,
       "category": "Timeline",
       "menus": [
         "Edit > Timeline > Markers…"
@@ -7576,6 +7720,7 @@
     {
       "id": "timeline.addKeyframe",
       "label": "Add keyframe",
+      "shortLabel": null,
       "category": "Timeline",
       "menus": [
         "Edit > Clip > Add keyframe"
@@ -7613,6 +7758,7 @@
     {
       "id": "player.openFile",
       "label": "Play a file…",
+      "shortLabel": null,
       "category": "Media",
       "menus": [
         "Media > Play a file…"
@@ -7664,10 +7810,11 @@
     },
     {
       "id": "player.open",
-      "label": "Open Media Player",
+      "label": "Media Player",
+      "shortLabel": null,
       "category": "Media",
       "menus": [
-        "Media > Open Media Player"
+        "Media > Media Player"
       ],
       "shortcut": null,
       "also": [],
@@ -7712,13 +7859,13 @@
         "Ctrl K"
       ],
       "screenLabels": [
-        "Player"
+        "Media Player"
       ],
       "surfaces": [
         {
           "kind": "studio-bar",
           "where": "Studio bar page pill",
-          "label": "Player",
+          "label": "Media Player",
           "via": "registry"
         }
       ],
@@ -7727,6 +7874,7 @@
     {
       "id": "player.playPause",
       "label": "Player: play / pause",
+      "shortLabel": null,
       "category": "Playback",
       "menus": [
         "Media > Playback > Player: play / pause"
@@ -7773,6 +7921,7 @@
     {
       "id": "player.stop",
       "label": "Player: stop",
+      "shortLabel": null,
       "category": "Playback",
       "menus": [
         "Media > Playback > Player: stop"
@@ -7817,6 +7966,7 @@
     {
       "id": "player.next",
       "label": "Player: next item",
+      "shortLabel": null,
       "category": "Playback",
       "menus": [
         "Media > Playback > Player: next item"
@@ -7863,6 +8013,7 @@
     {
       "id": "player.previous",
       "label": "Player: previous item",
+      "shortLabel": null,
       "category": "Playback",
       "menus": [
         "Media > Playback > Player: previous item"
@@ -7909,6 +8060,7 @@
     {
       "id": "player.seekBack",
       "label": "Player: back 5 seconds",
+      "shortLabel": null,
       "category": "Playback",
       "menus": [
         "Media > Playback > Player: back 5 seconds"
@@ -7953,6 +8105,7 @@
     {
       "id": "player.seekForward",
       "label": "Player: forward 5 seconds",
+      "shortLabel": null,
       "category": "Playback",
       "menus": [
         "Media > Playback > Player: forward 5 seconds"
@@ -7997,6 +8150,7 @@
     {
       "id": "player.stepBack",
       "label": "Player: previous frame",
+      "shortLabel": null,
       "category": "Playback",
       "menus": [
         "Media > Playback > Player: previous frame"
@@ -8041,6 +8195,7 @@
     {
       "id": "player.stepForward",
       "label": "Player: next frame",
+      "shortLabel": null,
       "category": "Playback",
       "menus": [
         "Media > Playback > Player: next frame"
@@ -8085,6 +8240,7 @@
     {
       "id": "player.slower",
       "label": "Player: slower",
+      "shortLabel": null,
       "category": "Playback",
       "menus": [
         "Media > Playback > Player: slower"
@@ -8119,6 +8275,7 @@
     {
       "id": "player.faster",
       "label": "Player: faster",
+      "shortLabel": null,
       "category": "Playback",
       "menus": [
         "Media > Playback > Player: faster"
@@ -8153,6 +8310,7 @@
     {
       "id": "player.mute",
       "label": "Player: mute",
+      "shortLabel": null,
       "category": "Playback",
       "menus": [
         "Media > Audio > Player: mute"
@@ -8197,6 +8355,7 @@
     {
       "id": "player.volumeUp",
       "label": "Player: volume up",
+      "shortLabel": null,
       "category": "Playback",
       "menus": [
         "Media > Audio > Player: volume up"
@@ -8241,6 +8400,7 @@
     {
       "id": "player.volumeDown",
       "label": "Player: volume down",
+      "shortLabel": null,
       "category": "Playback",
       "menus": [
         "Media > Audio > Player: volume down"
@@ -8285,6 +8445,7 @@
     {
       "id": "player.loop",
       "label": "Player: loop",
+      "shortLabel": null,
       "category": "Playback",
       "menus": [
         "Media > Playback > Player: loop"
@@ -8329,6 +8490,7 @@
     {
       "id": "player.abRepeat",
       "label": "Player: A-B repeat",
+      "shortLabel": null,
       "category": "Playback",
       "menus": [
         "Media > Playback > Player: A-B repeat"
@@ -8373,6 +8535,7 @@
     {
       "id": "player.clearMarks",
       "label": "Player: clear In / Out marks",
+      "shortLabel": null,
       "category": "Playback",
       "menus": [
         "Media > Marks > Player: clear In / Out marks"
@@ -8417,6 +8580,7 @@
     {
       "id": "player.repeatAll",
       "label": "Player: repeat all",
+      "shortLabel": null,
       "category": "Playback",
       "menus": [
         "Media > Playback > Player: repeat all"
@@ -8461,6 +8625,7 @@
     {
       "id": "player.shuffle",
       "label": "Player: shuffle",
+      "shortLabel": null,
       "category": "Playback",
       "menus": [
         "Media > Playback > Player: shuffle"
@@ -8505,6 +8670,7 @@
     {
       "id": "player.queue",
       "label": "Player: queue",
+      "shortLabel": null,
       "category": "Playback",
       "menus": [
         "Media > Playback > Player: queue"
@@ -8549,6 +8715,7 @@
     {
       "id": "player.audioTrack",
       "label": "Player: next audio track",
+      "shortLabel": null,
       "category": "Playback",
       "menus": [
         "Media > Audio > Player: next audio track"
@@ -8583,6 +8750,7 @@
     {
       "id": "player.subtitles",
       "label": "Player: cycle subtitles",
+      "shortLabel": null,
       "category": "Playback",
       "menus": [
         "Media > Audio > Player: cycle subtitles"
@@ -8617,6 +8785,7 @@
     {
       "id": "player.normalize",
       "label": "Player: normalize volume",
+      "shortLabel": null,
       "category": "Playback",
       "menus": [
         "Media > Audio > Player: normalize volume"
@@ -8661,6 +8830,7 @@
     {
       "id": "player.compare",
       "label": "Player: compare with another item",
+      "shortLabel": null,
       "category": "Playback",
       "menus": [
         "Media > Compare > Player: compare with another item"
@@ -8705,6 +8875,7 @@
     {
       "id": "player.compareLayout",
       "label": "Player: compare layout",
+      "shortLabel": null,
       "category": "Playback",
       "menus": [
         "Media > Compare > Player: compare layout"
@@ -8739,6 +8910,7 @@
     {
       "id": "player.compareAudio",
       "label": "Player: compare sound A / B",
+      "shortLabel": null,
       "category": "Playback",
       "menus": [
         "Media > Compare > Player: compare sound A / B"
@@ -8773,6 +8945,7 @@
     {
       "id": "player.fullscreen",
       "label": "Player: fullscreen",
+      "shortLabel": null,
       "category": "Playback",
       "menus": [
         "Media > View > Player: fullscreen"
@@ -8817,6 +8990,7 @@
     {
       "id": "player.fit",
       "label": "Player: fit / fill",
+      "shortLabel": null,
       "category": "Playback",
       "menus": [
         "Media > View > Player: fit / fill"
@@ -8861,6 +9035,7 @@
     {
       "id": "player.zoomIn",
       "label": "Player: zoom in",
+      "shortLabel": null,
       "category": "Playback",
       "menus": [
         "Media > View > Player: zoom in"
@@ -8907,6 +9082,7 @@
     {
       "id": "player.zoomOut",
       "label": "Player: zoom out",
+      "shortLabel": null,
       "category": "Playback",
       "menus": [
         "Media > View > Player: zoom out"
@@ -8951,6 +9127,7 @@
     {
       "id": "player.info",
       "label": "Player: media info",
+      "shortLabel": null,
       "category": "Playback",
       "menus": [
         "Media > View > Player: media info"
@@ -9002,6 +9179,7 @@
     {
       "id": "player.detach",
       "label": "Player: open in its own window",
+      "shortLabel": null,
       "category": "Playback",
       "menus": [
         "Media > View > Player: open in its own window"
@@ -9045,6 +9223,7 @@
     {
       "id": "player.close",
       "label": "Player: close",
+      "shortLabel": null,
       "category": "Playback",
       "menus": [
         "Media > View > Player: close"
@@ -9089,6 +9268,7 @@
     {
       "id": "player.markIn",
       "label": "Player: mark In",
+      "shortLabel": null,
       "category": "Playback",
       "menus": [
         "Media > Marks > Player: mark In"
@@ -9133,6 +9313,7 @@
     {
       "id": "player.markOut",
       "label": "Player: mark Out",
+      "shortLabel": null,
       "category": "Playback",
       "menus": [
         "Media > Marks > Player: mark Out"
@@ -9177,6 +9358,7 @@
     {
       "id": "player.addToProject",
       "label": "Player: add to project",
+      "shortLabel": null,
       "category": "Media",
       "menus": [
         "Media > Send to > Player: add to project"
@@ -9210,6 +9392,7 @@
     {
       "id": "player.assignToPanel",
       "label": "Player: assign to selected panel",
+      "shortLabel": null,
       "category": "Media",
       "menus": [
         "Media > Send to > Player: assign to selected panel"
@@ -9243,6 +9426,7 @@
     {
       "id": "player.openInSplit",
       "label": "Player: open in Split / Trim",
+      "shortLabel": null,
       "category": "Media",
       "menus": [
         "Media > Send to > Player: open in Split / Trim"
@@ -9276,6 +9460,7 @@
     {
       "id": "player.sendRange",
       "label": "Player: send marked range to timeline",
+      "shortLabel": null,
       "category": "Media",
       "menus": [
         "Media > Send to > Player: send marked range to timeline"
@@ -9309,6 +9494,7 @@
     {
       "id": "player.captureFrame",
       "label": "Player: capture frame",
+      "shortLabel": null,
       "category": "Media",
       "menus": [
         "Media > Marks > Player: capture frame"
@@ -9343,6 +9529,7 @@
     {
       "id": "player.setThumbnail",
       "label": "Player: set as thumbnail",
+      "shortLabel": null,
       "category": "Media",
       "menus": [
         "Media > Marks > Player: set as thumbnail"
@@ -9376,6 +9563,7 @@
     {
       "id": "player.addToLibrary",
       "label": "Player: add to Library",
+      "shortLabel": null,
       "category": "Media",
       "menus": [
         "Media > Send to > Player: add to Library"
@@ -9409,6 +9597,7 @@
     {
       "id": "player.showInLibrary",
       "label": "Player: show in Library",
+      "shortLabel": null,
       "category": "Media",
       "menus": [
         "Media > Send to > Player: show in Library"
@@ -9442,6 +9631,7 @@
     {
       "id": "player.showInProjectMedia",
       "label": "Player: show in Project Media",
+      "shortLabel": null,
       "category": "Media",
       "menus": [
         "Media > Send to > Player: show in Project Media"
@@ -9475,6 +9665,7 @@
     {
       "id": "player.properties",
       "label": "Player: media properties",
+      "shortLabel": null,
       "category": "Media",
       "menus": [
         "Media > Send to > Player: media properties"

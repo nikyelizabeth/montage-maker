@@ -8,7 +8,8 @@ import { registerMusicShortcuts } from '../../store/musicShortcuts'
 import { metronomeExtra, useMetronome } from '../../store/musicMetronome'
 import { sectionRefs } from '../../../../shared/audioPlayback'
 import { panelsFor, useMusicViewMode } from './musicViewMode'
-import { Notice } from '../../ui'
+import { Button, Notice, Popover } from '../../ui'
+import { runCommand } from '../../store/commands'
 import { Detached } from '../PopOut'
 import { useDetached } from '../../store/workspace'
 import { Arrangement } from './Arrangement'
@@ -267,10 +268,16 @@ export function MusicWorkspace({ music, view }: { music: unknown; view: Workspac
         {section && clips === 0 && (
           <>
             <h2>Start your song</h2>
-            <p>
-              This project has {section.tracks.filter(t => t.type === 'audio').length} empty audio tracks and a master. Choose your audio device above, then use “Add audio…” (or drop
-              audio files on the tracks) to place sound at the playhead.
-            </p>
+            <div className="studio-actions" data-testid="music-empty-actions">
+              <Button kind="primary" data-testid="music-empty-add-audio" title="Choose audio files and place them at the playhead" onClick={() => void runCommand('music.addAudio')}>
+                Add audio…
+              </Button>
+              <Popover label="How to start your song" trigger="?">
+                <p className="muted small" data-testid="music-empty-help">
+                  This project has {section.tracks.filter((t) => t.type === 'audio').length} empty audio tracks and a master. Choose your audio device (Audio device setup…), then Add audio… or drop audio files on the tracks to place sound at the playhead.
+                </p>
+              </Popover>
+            </div>
           </>
         )}
         {!section && read.status === 'absent' && (

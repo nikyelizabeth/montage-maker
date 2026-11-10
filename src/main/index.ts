@@ -30,6 +30,7 @@ import {
   powerMonitor,
   protocol,
   safeStorage,
+  screen,
   shell,
   type IpcMainInvokeEvent
 } from 'electron'
@@ -51,7 +52,8 @@ import { closeBrowserViews, flushBrowser, forgetBrowser, freezeBrowserWindows, i
 import { arrangeWindows, resetPositions, editorStartup, trackEditor, detachedPanels, dock, focusWindow, panelWindow, dockAll, initWorkspaceWindows, popOut, projectLoaded, resetWorkspace, saveLayout, ensurePresets, listPresets, savePreset, renamePresetById, deletePresetById, applyPreset, type PresetSaveInput } from './workspaceWindows'
 import { chromeOptions, parseChromeMode, type WindowInfo, type WindowState } from '../shared/chrome'
 import { broadcast, closeOtherWindows, closeViews, createAppWindow, createSplashWindow, guardedHandle, integratedChrome, registry, setDecoyGate, onSessionEnd, onWindowGone } from './ipcGuard'
-import { existsSync, readdirSync } from 'node:fs'
+import { appendFileSync, existsSync, readdirSync } from 'node:fs'
+import { testWindowPlacement } from './windows'
 import { buildBundleEntries, bundlePreview, zipEntries, type BundleEntry, type FeedbackInput } from './diagnosticsBundle'
 import { readFile, rm, stat, statfs, writeFile } from 'node:fs/promises'
 import type { SystemStats } from '../shared/statusStrip'
@@ -61,7 +63,7 @@ import { BRAND_NAME } from '../shared/brand'
 import { APP_TITLE, DISPLAY_TITLE, CHANNEL, DATA_FOLDER, WORK_FOLDER } from './channel'
 import { initUpdates, startAutoChecks } from './updates'
 import { RELEASES_URL, testSaveAsPath } from '../shared/updates'
-import { devMusicStudioFlag, testBundleSavePath, testCrashTarget, testDeviceScale, testHooksOn, testOpenPath, testPickAudio, testPickMedia, testPickPatch, testPickSample, testWindowSize } from '../shared/testHooks'
+import { devMusicStudioFlag, testBundleSavePath, testCrashTarget, testDeviceScale, testHooksOn, testOpenPath, testPickAudio, testPickMedia, testPickPatch, testPickSample, testWindowMode, testWindowSize } from '../shared/testHooks'
 import { FLAGS } from '../shared/startup'
 import { galleryRequested } from '../shared/musicUi'
 import { flushMeta, forgetMeta, getMetaHash, setMetaHash } from './metaCache'
@@ -279,6 +281,7 @@ import { modelKey } from './index/semantic'
 import { starterSet } from '../shared/smart'
 import { assetSrc } from './library/service'
 import { createPackIndexer } from './library/samplePacks'
+import { configureCombine, defaultRemoveAdded, startCombineJob, removeCombineAdded, combineJobReport } from './library/combine'
 import { DEFAULT_AUTO_LOCK, PREP_POLICIES, isProtectedPath, type DomainRecord, type LibraryOp, type PrepPolicy, type TransferProgress } from '../shared/library'
 import {
   ackCloseProject,
@@ -370,7 +373,15 @@ import { INSTRUMENT_HOST_TRACK_TYPES, musicNeedsMigration } from '../shared/musi
 import type { ConvertSettings } from '../shared/convert'
 import type { ExportRequest } from '../shared/exportFormats'
 import { MAX_PARTS } from '../shared/parts'
-import { isProjectFileName, planRename, projectNameOf, projectNameProblem } from '../shared/projectName'
+import { isProjectFileName, planRename, projectNameOf, projectNameProblem, samePath } from '../shared/projectName'
+import {
+  libraryDisplayName,
+  nextLibraryAfterClose,
+  normalizeKnownLibraries,
+  removeKnownLibrary,
+  upsertKnownLibrary,
+  type KnownLibraryView
+} from '../shared/knownLibraries'
 import { renameRetrying } from './atomic'
 import type { ConvertRequestItem, EstimateReply, LibraryOutputChoice, RenderCheck, SampleReply } from '../shared/jobs'
 import type { OutputQuality, PerformanceSettings } from '../shared/perf'
@@ -730,10 +741,106 @@ function refreshAppMenu(): void {
   installAppMenu({ appName: BRAND_NAME, editor: () => win ?? null, locked: () => isLocked() })
 }
 
+/** Append one focus-steal line when MM_TEST_FOCUS_LOG is set (qa:ui before/after counts). */
+function logTestFocus(kind: string): void {
+  const file = process.env['MM_TEST_FOCUS_LOG']
+  if (!file || !testHooksOn(process.env, app.isPackaged)) return
+  try {
+    appendFileSync(file, `${Date.now()}\t${kind}\n`)
+  } catch {
+    /* best-effort logger only */
+  }
+}
+
+/**
+ * PROC-ui-tests-background-windows: under test hooks, keep harness windows visible but out of the owner's way.
+ * Packaged / normal dev: no-op (byte-for-byte same reveal behaviour).
+ */
+function installTestWindowBehaviour(): void {
+  const mode = testWindowMode(process.env, app.isPackaged)
+  if (!mode) return
+  const quiet = mode === 'background' || mode === 'hidden'
+  const proto = BrowserWindow.prototype
+  const origShow = proto.show
+  const origShowInactive = proto.showInactive
+  const origFocus = proto.focus
+  const origMoveTop = proto.moveTop
+  const origFlashFrame = proto.flashFrame
+  const origSetAlwaysOnTop = proto.setAlwaysOnTop
+
+  proto.show = function (this: BrowserWindow, ...args: Parameters<BrowserWindow['show']>) {
+    logTestFocus(quiet ? 'suppress:show' : 'steal:show')
+    if (mode === 'hidden') return
+    if (mode === 'background') {
+      origShowInactive.call(this)
+      return
+    }
+    return origShow.apply(this, args)
+  }
+  proto.showInactive = function (this: BrowserWindow, ...args: Parameters<BrowserWindow['showInactive']>) {
+    if (mode === 'hidden') return
+    if (quiet) logTestFocus('reveal:showInactive')
+    return origShowInactive.apply(this, args)
+  }
+  proto.focus = function (this: BrowserWindow, ...args: Parameters<BrowserWindow['focus']>) {
+    logTestFocus(quiet ? 'suppress:focus' : 'steal:focus')
+    if (quiet) return
+    return origFocus.apply(this, args)
+  }
+  proto.moveTop = function (this: BrowserWindow, ...args: Parameters<BrowserWindow['moveTop']>) {
+    logTestFocus(quiet ? 'suppress:moveTop' : 'steal:moveTop')
+    if (quiet) return
+    return origMoveTop.apply(this, args)
+  }
+  proto.flashFrame = function (this: BrowserWindow, flag: boolean) {
+    logTestFocus(quiet ? 'suppress:flashFrame' : 'steal:flashFrame')
+    if (quiet) return
+    return origFlashFrame.call(this, flag)
+  }
+  proto.setAlwaysOnTop = function (this: BrowserWindow, flag: boolean, ...rest: unknown[]) {
+    if (quiet && flag) {
+      logTestFocus('suppress:setAlwaysOnTop')
+      return
+    }
+    return (origSetAlwaysOnTop as (flag: boolean, ...rest: unknown[]) => void).call(this, flag, ...rest)
+  }
+
+  app.on('browser-window-created', (_e, created) => {
+    logTestFocus(quiet ? 'create:quiet' : 'create:foreground')
+    try {
+      created.webContents.setBackgroundThrottling(false)
+    } catch {
+      /* older Electron: ignore */
+    }
+    if (!quiet || created.isDestroyed()) return
+    created.setFocusable(false)
+    created.setSkipTaskbar(false)
+    const place = (): void => {
+      if (created.isDestroyed()) return
+      const [cw, ch] = created.getContentSize()
+      const displays = screen.getAllDisplays().map((d) => ({
+        bounds: d.bounds,
+        workArea: d.workArea,
+        primary: d.id === screen.getPrimaryDisplay().id
+      }))
+      const pos = testWindowPlacement({ width: cw, height: ch }, displays)
+      created.setPosition(pos.x, pos.y, false)
+    }
+    created.once('ready-to-show', place)
+    place()
+    if (mode === 'background' && !created.isVisible()) {
+      created.once('ready-to-show', () => {
+        if (!created.isDestroyed()) created.showInactive()
+      })
+    }
+  })
+}
+
 function createWindow(): void {
   // Startup plan (first run fullscreen, restore of the last state, Always options): bounds, maximize, fullscreen.
   const plan = editorStartup(settings?.ui.window?.startup, settings ? settings.ui.window?.restoreFullscreen === true : undefined)
   const testSize = testWindowSize(process.env, app.isPackaged)
+  const winMode = testWindowMode(process.env, app.isPackaged)
   if (testSize) {
     plan.fullscreen = false
     plan.maximize = false
@@ -742,10 +849,24 @@ function createWindow(): void {
   // until its first paint (or 10 s), then the splash closes, so nothing waits on it.
   const bg = windowBackground()
   const splash = testSize || testHooksOn(process.env, app.isPackaged) ? null : createSplashWindow(splashHtml(BRAND_NAME, bg), bg)
+  const quietStart = winMode === 'background' || winMode === 'hidden'
+  // Under any test window mode, start hidden then reveal through show()/showInactive so the focus log counts activations.
+  const deferredShow = !!winMode
+  const place =
+    quietStart || testSize
+      ? testWindowPlacement(
+          testSize ?? { width: plan.bounds.width, height: plan.bounds.height },
+          screen.getAllDisplays().map((d) => ({
+            bounds: d.bounds,
+            workArea: d.workArea,
+            primary: d.id === screen.getPrimaryDisplay().id
+          }))
+        )
+      : { x: 0, y: 0 }
   win = createAppWindow('editor', {
-    ...(splash ? { show: false } : {}),
+    ...(splash || deferredShow ? { show: false } : {}),
     ...plan.bounds,
-    ...(testSize ? { ...testSize, x: 0, y: 0, useContentSize: true } : {}),
+    ...(testSize ? { ...testSize, ...place, useContentSize: true } : quietStart ? place : {}),
     minWidth: 1100,
     minHeight: 700,
     ...(plan.fullscreen ? { fullscreen: true } : {}),
@@ -756,12 +877,22 @@ function createWindow(): void {
       preload: path.join(__dirname, '../preload/index.js'),
       contextIsolation: true,
       sandbox: false,
+      // Always off under test hooks (timers/rAF/audio must keep running while unfocused).
+      ...(winMode ? { backgroundThrottling: false } : {}),
       // The preview's muted video elements and music start from app controls, not page gestures.
       autoplayPolicy: 'no-user-gesture-required'
     }
   })
 
   win.on('page-title-updated', (e) => e.preventDefault())
+  if (deferredShow && !splash) {
+    const editor = win
+    editor.once('ready-to-show', () => {
+      if (editor.isDestroyed() || winMode === 'hidden') return
+      if (winMode === 'background') editor.showInactive()
+      else editor.show()
+    })
+  }
   if (splash) {
     const editor = win
     let revealed = false
@@ -1068,9 +1199,17 @@ function registerIpc(): void {
   handle('project:adopt', (event, request: unknown) => documentLifetime.adopt(event.sender.id, request))
   handle('settings:get', () => (isLocked() ? null : ensureSettings()), true)
   handle('settings:set', async (_e, incoming: AppSettings) => {
-    // The Library folder is only changed through library:chooseDir (the renderer's copy may be older).
+    // The Library folder / known list are only changed through library:* (the renderer's copy may be older).
     // The indexing level and "index protected items" are likewise only changed through their own channels.
-    const next = { ...incoming, libraryDir: settings?.libraryDir, preparation: settings?.preparation ?? incoming.preparation, indexing: settings?.indexing ?? incoming.indexing, indexProtected: settings?.indexProtected ?? incoming.indexProtected, sortNewSince: settings?.sortNewSince }
+    const next = {
+      ...incoming,
+      libraryDir: settings?.libraryDir,
+      knownLibraries: settings?.knownLibraries ?? incoming.knownLibraries,
+      preparation: settings?.preparation ?? incoming.preparation,
+      indexing: settings?.indexing ?? incoming.indexing,
+      indexProtected: settings?.indexProtected ?? incoming.indexProtected,
+      sortNewSince: settings?.sortNewSince
+    }
     // Only the known setup choices are kept (never anything typed into a password field).
     next.setup = normalizeSetup(incoming.setup, draftFrom(next, DEFAULT_AUTO_LOCK))
     next.background = normalizeBackground(incoming.background, isEncrypted())
@@ -1801,7 +1940,20 @@ function registerIpc(): void {
   handle('library:snapshot', () => librarySnapshot())
   handle('library:create', async () => {
     await createLibrary()
-    return librarySnapshot()
+    const snap = await librarySnapshot()
+    const current = await ensureSettings()
+    if (current && snap.exists) {
+      settings = {
+        ...current,
+        libraryDir: snap.root,
+        knownLibraries: upsertKnownLibrary(normalizeKnownLibraries(current.knownLibraries, snap.root), {
+          path: snap.root,
+          itemCount: snap.assets.length
+        })
+      }
+      await saveSettings(settings)
+    }
+    return snap
   })
   handle('library:chooseDir', async () => {
     const res = await dialog.showOpenDialog(win!, {
@@ -1810,14 +1962,7 @@ function registerIpc(): void {
       properties: ['openDirectory', 'createDirectory']
     })
     if (res.canceled || !res.filePaths[0]) return null
-    const current = await ensureSettings()
-    if (!current) return null
-    // A restored copy shares its areas' ids with the original: start the other folder locked.
-    await lockAllAreas()
-    settings = { ...current, libraryDir: res.filePaths[0] }
-    await saveSettings(settings)
-    stopPreparation()
-    libraryDirChanged()
+    await switchLibrary(res.filePaths[0])
     return res.filePaths[0]
   })
   handle('ops:audit', (_e, entry: unknown) => recordAudit(entry))
@@ -2209,23 +2354,157 @@ function registerIpc(): void {
     switchable.add(path.resolve(r.dir).toLowerCase())
     return r
   })
-  /** Uses a Library folder restored or copied in this session; the previous folder is left as it is. */
-  const switchLibrary = async (dir: string): Promise<void> => {
+  /**
+   * Opens another Library folder: locks areas, remembers it in the known list, stops preparation
+   * for the old folder, then starts preparation for the new one. Files in the previous folder stay.
+   */
+  const switchLibrary = async (dir: string, opts?: { requireKnownOrSwitchable?: boolean }): Promise<void> => {
     const current = await ensureSettings()
     if (!current) throw new Error('Settings are not available.')
+    const resolved = path.resolve(dir)
+    if (opts?.requireKnownOrSwitchable) {
+      const known = normalizeKnownLibraries(current.knownLibraries, current.libraryDir)
+      const ok =
+        switchable.has(resolved.toLowerCase()) || known.some((k) => samePath(k.path, resolved)) || samePath(resolved, libraryDir())
+      if (!ok) throw new Error('Only a known Library, or one just restored or moved here, can be opened this way.')
+    }
+    // A restored copy shares its areas' ids with the original: start the other folder locked.
     await lockAllAreas()
-    settings = { ...current, libraryDir: dir }
+    const known = upsertKnownLibrary(normalizeKnownLibraries(current.knownLibraries, current.libraryDir), {
+      path: resolved,
+      name: libraryDisplayName(resolved)
+    })
+    settings = { ...current, libraryDir: resolved, knownLibraries: known }
     await saveSettings(settings)
     stopPreparation()
     libraryDirChanged()
     kickPreparation()
+    // Refresh the remembered item count once the new Library is open (best-effort).
+    try {
+      const snap = await librarySnapshot()
+      if (snap.exists && settings) {
+        settings = {
+          ...settings,
+          knownLibraries: upsertKnownLibrary(settings.knownLibraries ?? known, {
+            path: resolved,
+            itemCount: snap.assets.length
+          })
+        }
+        await saveSettings(settings)
+      }
+    } catch {
+      /* ignore */
+    }
   }
   handle('library:switchTo', async (_e, dir: string) => {
     const d = str(dir)
-    if (!switchable.has(path.resolve(d).toLowerCase())) throw new Error('Only a Library just restored or moved here can be opened this way.')
-    await switchLibrary(d)
+    await switchLibrary(d, { requireKnownOrSwitchable: true })
     return d
   })
+  handle('library:known', async (): Promise<KnownLibraryView[]> => {
+    const current = await ensureSettings()
+    if (!current) return []
+    const active = current.libraryDir || libraryDir()
+    const list = normalizeKnownLibraries(current.knownLibraries, active)
+    return list.map((k) => ({
+      ...k,
+      missing: !existsSync(k.path),
+      active: samePath(k.path, active)
+    }))
+  })
+  handle('library:close', async (_e, dir: string) => {
+    const d = path.resolve(str(dir))
+    const current = await ensureSettings()
+    if (!current) throw new Error('Settings are not available.')
+    const known = normalizeKnownLibraries(current.knownLibraries, current.libraryDir)
+    if (!known.some((k) => samePath(k.path, d))) throw new Error('That Library is not on the list.')
+    const nextPath = nextLibraryAfterClose(known, d)
+    const remaining = removeKnownLibrary(known, d)
+    // Files are never deleted: closing only forgets the folder from this profile's list.
+    if (current.libraryDir && samePath(current.libraryDir, d)) {
+      if (nextPath) {
+        await switchLibrary(nextPath)
+        const after = await ensureSettings()
+        if (after) {
+          settings = { ...after, knownLibraries: removeKnownLibrary(normalizeKnownLibraries(after.knownLibraries, after.libraryDir), d) }
+          await saveSettings(settings)
+        }
+      } else {
+        await lockAllAreas()
+        // Point at a missing placeholder so the default Documents library is not reopened by accident.
+        const emptyRoot = path.join(app.getPath('userData'), 'closed-library-placeholder')
+        settings = { ...current, libraryDir: emptyRoot, knownLibraries: remaining }
+        await saveSettings(settings)
+        stopPreparation()
+        libraryDirChanged()
+      }
+    } else {
+      settings = { ...current, knownLibraries: remaining }
+      await saveSettings(settings)
+    }
+    return { closed: d, active: settings?.libraryDir ?? null }
+  })
+  handle('library:removeKnown', async (_e, dir: string) => {
+    const d = path.resolve(str(dir))
+    const current = await ensureSettings()
+    if (!current) throw new Error('Settings are not available.')
+    if (current.libraryDir && samePath(current.libraryDir, d)) {
+      throw new Error('Close the active Library instead of removing it from the list.')
+    }
+    const remaining = removeKnownLibrary(normalizeKnownLibraries(current.knownLibraries, current.libraryDir), d)
+    settings = { ...current, knownLibraries: remaining }
+    await saveSettings(settings)
+    return remaining
+  })
+  handle('library:locate', async (_e, dir: string) => {
+    const old = path.resolve(str(dir))
+    const current = await ensureSettings()
+    if (!current) return null
+    const res = await dialog.showOpenDialog(win!, {
+      title: 'Locate Library folder',
+      defaultPath: old,
+      properties: ['openDirectory']
+    })
+    if (res.canceled || !res.filePaths[0]) return null
+    const found = path.resolve(res.filePaths[0])
+    let known = removeKnownLibrary(normalizeKnownLibraries(current.knownLibraries, current.libraryDir), old)
+    known = upsertKnownLibrary(known, { path: found, name: libraryDisplayName(found) })
+    settings = { ...current, knownLibraries: known }
+    await saveSettings(settings)
+    await switchLibrary(found)
+    return found
+  })
+  handle('library:newLibrary', async () => {
+    const res = await dialog.showOpenDialog(win!, {
+      title: 'New Library folder',
+      defaultPath: libraryDir(),
+      properties: ['openDirectory', 'createDirectory']
+    })
+    if (res.canceled || !res.filePaths[0]) return null
+    const dir = path.resolve(res.filePaths[0])
+    await switchLibrary(dir)
+    await createLibrary()
+    const snap = await librarySnapshot()
+    const current = await ensureSettings()
+    if (current) {
+      settings = {
+        ...current,
+        libraryDir: dir,
+        knownLibraries: upsertKnownLibrary(normalizeKnownLibraries(current.knownLibraries, dir), {
+          path: dir,
+          itemCount: snap.assets.length
+        })
+      }
+      await saveSettings(settings)
+    }
+    return dir
+  })
+  handle('library:combine', async (_e, sourceRoot: string, how: string, closeSource: boolean) => {
+    const h = how === 'reference' ? 'reference' : 'copy'
+    return startCombineJob({ sourceRoot: str(sourceRoot), how: h, closeSource: !!closeSource })
+  })
+  handle('library:combineReport', (_e, id: string) => combineJobReport(str(id)))
+  handle('library:combineRemoveAdded', (_e, id: string) => removeCombineAdded(str(id)))
   handle('library:move', async (e) => {
     const s = await currentLibrary()
     if (!s) throw new Error('There is no Library to move.')
@@ -2784,6 +3063,7 @@ function registerIpc(): void {
 }
 
 app.whenReady().then(async () => {
+  installTestWindowBehaviour()
   // Second guard on the data folder (a junction, 8.3 name or drive-letter change can defeat Electron's path-keyed lock).
   if (lockEnabled()) {
     // The guard pipe also lets the picker reach a running profile: "open:<project>" (a path only, never a secret).
@@ -2846,6 +3126,19 @@ app.whenReady().then(async () => {
   setInterval(() => void syncQuitInstall(), 5000).unref()
   keyring.setAppKeySource(getDataKey)
   configureLibrary(() => settings?.libraryDir)
+  configureCombine({
+    removeAdded: defaultRemoveAdded,
+    closeSource: async (dir) => {
+      const current = await ensureSettings()
+      if (!current) return
+      // Source is never the active Library during combine; forget it from the list only.
+      settings = {
+        ...current,
+        knownLibraries: removeKnownLibrary(normalizeKnownLibraries(current.knownLibraries, current.libraryDir), dir)
+      }
+      await saveSettings(settings)
+    }
+  })
   onLibraryChange(() => {
     if (!isLocked()) broadcast('library:changed')
     if (!isLocked()) kickPreparation()

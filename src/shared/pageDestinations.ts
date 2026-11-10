@@ -2,8 +2,11 @@
  * The one list of app pages (owner 2026-11-08 23:09: ONE page selector, always on the LEFT of the studio bar).
  * Home's tab row (HomeTopBar) and the studio-bar pill (Header) both read this list, so a page is added or renamed once.
  * Every destination is a command of the registry (commands.ts), so Ctrl K lists the same destinations.
+ * Labels come from the registry (`shortLabel ?? label`) so pills and Home tiles stay aligned (UX audit F14).
  * Pure: no React, no I/O.
  */
+import { commandById } from './commands'
+
 export type PageId = 'home' | 'library' | 'player' | 'browser' | 'split' | 'convert' | 'jobs'
 
 export interface PageDestination {
@@ -14,14 +17,19 @@ export interface PageDestination {
   command: string
 }
 
+function page(id: PageId, command: string, title: string): PageDestination {
+  const c = commandById(command)
+  return { id, label: c?.shortLabel ?? c?.label ?? id, title, command }
+}
+
 export const PAGE_DESTINATIONS: readonly PageDestination[] = [
-  { id: 'home', label: 'Home', title: 'New and recent projects', command: 'file.home' },
-  { id: 'library', label: 'Library', title: 'Media kept for reuse in any project', command: 'workspace.library' },
-  { id: 'player', label: 'Player', title: 'Play videos, sounds and pictures, no project needed', command: 'player.open' },
-  { id: 'browser', label: 'Browser', title: 'Browse the web in an isolated window', command: 'workspace.browser' },
-  { id: 'split', label: 'Split', title: 'Cut a video into parts', command: 'workspace.split' },
-  { id: 'convert', label: 'Convert', title: 'Convert files to another format', command: 'workspace.convert' },
-  { id: 'jobs', label: 'Jobs', title: 'Exports and other background work', command: 'workspace.jobs' }
+  page('home', 'file.home', 'New and recent projects'),
+  page('library', 'workspace.library', 'Media kept for reuse in any project'),
+  page('player', 'player.open', 'Play videos, sounds and pictures, no project needed'),
+  page('browser', 'workspace.browser', 'Browse the web in an isolated window'),
+  page('split', 'workspace.split', 'Cut a video into parts'),
+  page('convert', 'workspace.convert', 'Convert files to another format'),
+  page('jobs', 'workspace.jobs', 'Exports and other background work')
 ]
 
 /** The page shown, or null when a studio (the montage view) is shown. */

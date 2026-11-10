@@ -32,7 +32,20 @@ export const HEADER_WIDTHS = {
   tabsWidth: { full: 504, compact: 408, menu: 120 } as Record<'full' | 'compact' | 'menu', number>,
   divider: 17,
   more: 40,
-  right: { undo: 64, mode: 152, estimate: 150, export: 72, assistant: 88 } as Record<RightItem, number>
+  /** Primary Export labels name the output (F3): "Export video" / "Export mix", not the short "Export" tab. */
+  right: { undo: 64, mode: 152, estimate: 150, export: 118, assistant: 48 } as Record<RightItem, number>,
+  /** Music Video docked transport (F2): full Reverse…Next, or Play+Stop only. */
+  transport: { full: 188, playStop: 72 } as Record<'full' | 'playStop', number>,
+  /** Timecode (and optional bar|beat|tick) beside the combined transport. */
+  transportTimecode: 118,
+  /** Studio-bar left cluster: mark + page pill + Video|Music|Music Video tabs. */
+  studioBarMark: 30,
+  studioBarPill: 168,
+  studioBarTabs: 268,
+  /** Music Arrange | Mix | Edit page tabs. */
+  musicPages: 220,
+  /** Music studio-bar Search (duplicate of the top-bar Ctrl K). */
+  studioSearch: 112
 } as const
 
 /** Width of a contextual tool button (icon + label, 12 px text, padding 8) in CSS px at zoom 1; an estimate, the real one is not measured per render. */
@@ -44,6 +57,97 @@ export function toolButtonWidth(label: string): number {
 export const RIGHT_HIDE_ORDER: readonly RightItem[] = ['mode', 'assistant', 'estimate']
 /** From this window width up the export-estimate chip is never moved into More. */
 export const ESTIMATE_MIN_WIDTH = 1024
+/** Studio-bar Quick|Advanced leaves the bar below this width (same threshold Header used before F2). */
+export const STUDIO_MODE_MIN_WIDTH = 1100
+
+/** Studio the Advanced/Music studio bar is drawing for (F2/F3). */
+export type StudioBarStudio = 'video' | 'music' | 'combined'
+export type StudioBarOverflow = 'mode' | 'timecode' | 'assistant' | 'search'
+export type StudioTransportFit = 'full' | 'playStop' | 'none'
+
+export interface StudioBarLayoutInput {
+  width: number
+  studio: StudioBarStudio
+  assistant: boolean
+  /** Measured project-name block width (0 = use nameMin). */
+  nameWidth: number
+}
+
+export interface StudioBarLayout {
+  /** Quick|Advanced on the bar (Video / Music Video only). */
+  mode: boolean
+  assistant: boolean
+  estimate: boolean
+  /** One primary export button ("Export video" / "Export mix"); never a second Export page tab. */
+  exportBtn: boolean
+  transport: StudioTransportFit
+  /** Timecode / bar counters beside the combined transport. */
+  timecode: boolean
+  /**
+   * Music studio-bar Search (F16: always false — top-bar Ctrl K only).
+   * Kept on the layout type so callers do not branch on a removed field.
+   */
+  search: boolean
+  /** Items moved into More (or simply omitted when Music has no More yet). */
+  overflow: StudioBarOverflow[]
+}
+
+/**
+ * Fit the Advanced / Music studio bar (F2 + F3). Pure: Export and the estimate stay Primary;
+ * the combined transport collapses (timecode first, then Play+Stop only) before AI leaves.
+ */
+export function studioBarLayout(inp: StudioBarLayoutInput): StudioBarLayout {
+  const W = HEADER_WIDTHS
+  const width = Math.max(0, inp.width)
+  const inner = width - W.padding
+  const name = Math.max(W.nameMin, inp.nameWidth)
+  const gap = W.gap
+  const overflow: StudioBarOverflow[] = []
+  let mode = inp.studio !== 'music'
+  let assistant = !!inp.assistant
+  let estimate = true
+  // F16: drop the Music bar's second Search; the top-bar Ctrl K stays on every screen.
+  let search = false
+  let transport: StudioTransportFit = inp.studio === 'combined' ? 'full' : 'none'
+  let timecode = inp.studio === 'combined'
+
+  const used = (): number => {
+    let n = W.studioBarMark + gap + W.studioBarPill + gap + W.studioBarTabs + gap + name + gap
+    if (inp.studio === 'music') n += W.musicPages + gap
+    if (transport === 'full') n += W.transport.full + gap
+    else if (transport === 'playStop') n += W.transport.playStop + gap
+    if (timecode) n += W.transportTimecode + gap
+    if (estimate) n += W.right.estimate + gap
+    // Export is always drawn for every studio bar that uses this layout.
+    n += W.right.export + gap
+    if (search) n += W.studioSearch + gap
+    if (mode) n += W.right.mode + gap
+    if (assistant) n += W.right.assistant + gap
+    if (overflow.length) n += W.more + gap
+    return n
+  }
+
+  if (mode && (width < STUDIO_MODE_MIN_WIDTH || used() > inner)) {
+    mode = false
+    overflow.push('mode')
+  }
+  if (timecode && used() > inner) {
+    timecode = false
+    overflow.push('timecode')
+  }
+  if (transport === 'full' && used() > inner) transport = 'playStop'
+  if (search && used() > inner) {
+    search = false
+    overflow.push('search')
+  }
+  if (assistant && used() > inner) {
+    assistant = false
+    overflow.push('assistant')
+  }
+  if (width < ESTIMATE_MIN_WIDTH && estimate && used() > inner) estimate = false
+
+  return { mode, assistant, estimate, exportBtn: true, transport, timecode, search, overflow }
+}
 
 export interface ToolWidth {
   id: string

@@ -28,3 +28,5 @@ The macOS job runs only when the repository variable `MM_CI_MACOS` is `'true'`. 
 ## Testing status
 
 Results are labelled **tested** only after a green run on the platform. Until the first run on GitHub, all three jobs are **unverified**. Any failure found by the first run is a portability fix to be made in a follow-up commit, not a reason to weaken a test.
+
+**Hosted registration (2026-11-10, re-checked):** repository Actions are enabled; local `develop` and `lane-b` already include `.github/workflows/ci.yml`, but that file is still **not** on `origin/develop` (only `architecture-contracts.yml` is registered remotely; local develop ~252 commits ahead of origin). Until `ci.yml` is on the remote default branch, the `CI` workflow cannot be listed or dispatched (`gh workflow run ci.yml` → 404). See `docs/process/CI-SETUP-CHECKLIST.md` status check and `planning/reports/PROC-ci-first-green-runs.md`.

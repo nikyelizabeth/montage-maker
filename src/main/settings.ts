@@ -24,6 +24,7 @@ import { parseStartupPref } from '../shared/startup'
 import { normalizeLayout, normalizeStudios } from '../shared/layoutPrefs'
 import { normalizeInspector } from '../shared/inspector'
 import { DEFAULT_WORKSPACE_MODE, parseWorkspaceMode } from '../shared/workspaceMode'
+import { normalizeKnownLibraries } from '../shared/knownLibraries'
 import {
   DEFAULT_ADVANCED_LAYOUT,
   DEFAULT_LIBRARY_PREFS,
@@ -171,6 +172,10 @@ export async function loadSettings(): Promise<AppSettings | null> {
           }))
       : [],
     ...(typeof saved.libraryDir === 'string' && saved.libraryDir ? { libraryDir: saved.libraryDir } : { libraryDir: undefined }),
+    knownLibraries: normalizeKnownLibraries(
+      saved.knownLibraries,
+      typeof saved.libraryDir === 'string' && saved.libraryDir ? saved.libraryDir : undefined
+    ),
     // Saved as a boolean by versions before the AI work (true/false), or as 'off' | 'basic' | 'smart'.
     indexing: normalizeIndexing(saved.indexing),
     indexProtected: typeof saved.indexProtected === 'boolean' ? saved.indexProtected : undefined,

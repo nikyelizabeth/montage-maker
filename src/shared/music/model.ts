@@ -275,24 +275,9 @@ function validateMixRefs(tracks: Record<string, unknown>[]): void {
   }
 }
 
-/** Throws `Invalid` with a specific reason. Only the shapes this build edits are checked deeply; other track types are kept untouched. */
-function validateSection(s: Record<string, unknown>): MusicSection {
-  if (!(SAMPLE_RATES as readonly number[]).includes(s.sampleRate as number)) bad('sampleRate is not a supported rate')
-  const tempo = s.tempoMap
-  const sig = s.timeSigMap
-  if (!Array.isArray(tempo) || tempo.length > MUSIC_CAPS.tempoEvents) bad('tempoMap is missing or has too many events')
-  if (!Array.isArray(sig) || sig.length > MUSIC_CAPS.sigEvents) bad('timeSigMap is missing or has too many events')
-  if (s.keySig !== undefined && s.keySig !== null && typeof s.keySig !== 'string') bad('keySig must be text')
-  try {
-    new TempoMap({ tempo: tempo as TempoEvent[], sig: sig as SigEvent[] }, s.sampleRate as number)
-  } catch (e) {
-    bad(`tempo/signature map: ${(e as Error).message}`)
-  }
-  if (!Array.isArray(s.tracks)) bad('tracks is missing')
-  const tracks = s.tracks as unknown[]
-  if (tracks.length > MUSIC_CAPS.tracks) bad(`more than ${MUSIC_CAPS.tracks} tracks`)
-  const ids = new Set<string>()
+function validateSectionTracks(tracks: unknown[]): number {
   let clipCount = 0
+  const ids = new Set<string>()
   for (const t of tracks) {
     if (!isObj(t)) bad('a track is not an object')
     const tr = t as Record<string, unknown>
@@ -319,6 +304,36 @@ function validateSection(s: Record<string, unknown>): MusicSection {
       if (JSON.stringify(ins).length > MUSIC_CAPS.instrumentBytes) bad(`track ${String(tr.id)}: instrument data is larger than ${MUSIC_CAPS.instrumentBytes} bytes`)
     }
   }
+  return clipCount
+}
+
+function validateSectionMarkers(markers: unknown[]): void {
+  const mids = new Set<string>()
+  for (const m of markers) {
+    if (!isObj(m) || !isMusicId(m.id) || mids.has(m.id) || !isSample(m.sample) || !isName(m.name)) bad('a marker is invalid')
+    const kind = (m as Record<string, unknown>).kind
+    if (kind !== undefined && kind !== 'marker' && kind !== 'memory') bad(`marker ${String((m as Record<string, unknown>).id)}: kind must be marker or memory`)
+    mids.add((m as { id: string }).id)
+  }
+}
+
+/** Throws `Invalid` with a specific reason. Only the shapes this build edits are checked deeply; other track types are kept untouched. */
+function validateSection(s: Record<string, unknown>): MusicSection {
+  if (!(SAMPLE_RATES as readonly number[]).includes(s.sampleRate as number)) bad('sampleRate is not a supported rate')
+  const tempo = s.tempoMap
+  const sig = s.timeSigMap
+  if (!Array.isArray(tempo) || tempo.length > MUSIC_CAPS.tempoEvents) bad('tempoMap is missing or has too many events')
+  if (!Array.isArray(sig) || sig.length > MUSIC_CAPS.sigEvents) bad('timeSigMap is missing or has too many events')
+  if (s.keySig !== undefined && s.keySig !== null && typeof s.keySig !== 'string') bad('keySig must be text')
+  try {
+    new TempoMap({ tempo: tempo as TempoEvent[], sig: sig as SigEvent[] }, s.sampleRate as number)
+  } catch (e) {
+    bad(`tempo/signature map: ${(e as Error).message}`)
+  }
+  if (!Array.isArray(s.tracks)) bad('tracks is missing')
+  const tracks = s.tracks as unknown[]
+  if (tracks.length > MUSIC_CAPS.tracks) bad(`more than ${MUSIC_CAPS.tracks} tracks`)
+  validateSectionTracks(tracks)
   validateMixRefs(tracks as Record<string, unknown>[])
   for (const t of tracks as Record<string, unknown>[]) {
     if (t.inserts === undefined) continue
@@ -342,13 +357,7 @@ function validateSection(s: Record<string, unknown>): MusicSection {
     if (p) bad(`master: ${p}`)
   }
   if (!Array.isArray(s.markers) || (s.markers as unknown[]).length > MUSIC_CAPS.markers) bad('markers is missing or has too many entries')
-  const mids = new Set<string>()
-  for (const m of s.markers as unknown[]) {
-    if (!isObj(m) || !isMusicId(m.id) || mids.has(m.id) || !isSample(m.sample) || !isName(m.name)) bad('a marker is invalid')
-    const kind = (m as Record<string, unknown>).kind
-    if (kind !== undefined && kind !== 'marker' && kind !== 'memory') bad(`marker ${String((m as Record<string, unknown>).id)}: kind must be marker or memory`)
-    mids.add((m as { id: string }).id)
-  }
+  validateSectionMarkers(s.markers as unknown[])
   if (s.loop !== undefined && !validRange(s.loop)) bad('loop is invalid')
   if (s.punch !== undefined && !validRange(s.punch)) bad('punch is invalid')
   if (s.sync !== undefined) {
@@ -773,48 +782,476 @@ export function drumPlaybackSeed(s: { drumSeed?: unknown }, patternId: string): 
   return `${typeof s.drumSeed === 'string' ? s.drumSeed : '0'}|${patternId}`
 }
 
+type MidiOpsCommand = Extract<MusicCommand, { op: 'addMidiTrack' | 'removeEmptyMidiTrack' | 'midi' | 'moveMidiClip' | 'duplicateMidiClip' }>
+function runMidiOps(s: MusicSection, cmd: MidiOpsCommand): MusicSection | Refusal {
+  if (cmd.op === 'addMidiTrack') {
+    if (findTrack(s, cmd.id)) return no('a track with this id exists')
+    if (s.tracks.length >= MUSIC_CAPS.tracks) return no(`a project holds at most ${MUSIC_CAPS.tracks} tracks`)
+    return { ...s, tracks: [...s.tracks, { id: cmd.id, type: 'midi', name: cmd.name, gainDb: 0, pan: 0, mute: false, solo: false }] }
+  }
+  if (cmd.op === 'removeEmptyMidiTrack') {
+    const track = findTrack(s, cmd.id)
+    if (!track || track.type !== 'midi') return no('no such MIDI track')
+    if (track.clips?.length || s.midi?.clips.some(c => c.trackId === cmd.id) || s.takeLanes?.some(l => l.trackId === cmd.id) || s.comps?.some(c => c.trackId === cmd.id)) return no('remove the MIDI track content explicitly first')
+    return { ...s, tracks: s.tracks.filter(t => t.id !== cmd.id).map(t => unlinkTrack(t, cmd.id)) }
+  }
+  if (cmd.op === 'midi') {
+    try { return { ...s, midi: applyMidiCommand(s.midi, cmd.command) } }
+    catch (e) { return no((e as Error).message) }
+  }
+  if (cmd.op === 'moveMidiClip') {
+    const clip = s.midi?.clips.find((c) => c.id === cmd.id)
+    if (!clip) return no('no such MIDI clip')
+    const target = findTrack(s, cmd.trackId ?? clip.trackId)
+    if (!target) return no('no such track')
+    if (clip.drumPatternId !== undefined && target.type !== 'drum') return no('a drum clip can only sit on a drum track')
+    if (clip.drumPatternId === undefined && target.type !== 'midi') return no('a MIDI clip can only sit on a MIDI track')
+    if (!Number.isSafeInteger(cmd.startTick) || cmd.startTick < 0 || cmd.startTick + clip.lengthTicks > MAX_TICKS) return no('the clip would end past the project limit')
+    try { return { ...s, midi: applyMidiCommand(s.midi, { op: 'putClip', clip: { ...clip, trackId: target.id, startTick: cmd.startTick } }) } }
+    catch (e) { return no((e as Error).message) }
+  }
+  const clip = s.midi?.clips.find((c) => c.id === cmd.id)
+  if (!clip) return no('no such MIDI clip')
+  if (s.midi?.clips.some((c) => c.id === cmd.newId)) return no('a MIDI clip with this id exists')
+  const target = findTrack(s, cmd.trackId ?? clip.trackId)
+  if (!target) return no('no such track')
+  if (clip.drumPatternId !== undefined && target.type !== 'drum') return no('a drum clip can only sit on a drum track')
+  if (clip.drumPatternId === undefined && target.type !== 'midi') return no('a MIDI clip can only sit on a MIDI track')
+  if (!Number.isSafeInteger(cmd.startTick) || cmd.startTick < 0 || cmd.startTick + clip.lengthTicks > MAX_TICKS) return no('the clip would end past the project limit')
+  try { return { ...s, midi: applyMidiCommand(s.midi, { op: 'putClip', clip: { ...clip, id: cmd.newId, trackId: target.id, startTick: cmd.startTick } }) } }
+  catch (e) { return no((e as Error).message) }
+}
+
+type TrackOpsCommand = Extract<MusicCommand, { op: 'addTrack' | 'removeTrack' | 'renameTrack' | 'reorderTrack' | 'setFrozen' | 'setTrack' | 'setInstrument' }>
+
+function runTrackStructure(s: MusicSection, cmd: Extract<TrackOpsCommand, { op: 'addTrack' | 'removeTrack' | 'renameTrack' | 'reorderTrack' | 'setFrozen' | 'setInstrument' }>): MusicSection | Refusal {
+  if (cmd.op === 'addTrack') {
+    const type = cmd.type ?? 'audio'
+    if (!(TRACK_TYPES as readonly string[]).includes(type)) return no(`unknown track type ${type}`)
+    if (!MIX_TRACK_TYPES.includes(type)) return no(unsupported({ type }))
+    if (findTrack(s, cmd.id)) return no('a track with this id exists')
+    if (s.tracks.length >= MUSIC_CAPS.tracks) return no(`a project holds at most ${MUSIC_CAPS.tracks} tracks`)
+    const base = { id: cmd.id, type, name: cmd.name, gainDb: 0, pan: 0, mute: false, solo: false }
+    return { ...s, tracks: [...s.tracks, type === 'audio' ? { ...base, clips: [] } : base] }
+  }
+  if (cmd.op === 'removeTrack') {
+    const t = findTrack(s, cmd.id)
+    if (!t) return no('no such track')
+    if (!MIX_TRACK_TYPES.includes(t.type)) return no(unsupported(t))
+    // Members of a removed folder or bus go to the top level; sends to a removed return are dropped.
+    const next: MusicSection = { ...s, tracks: s.tracks.filter((x) => x.id !== cmd.id).map((x) => unlinkTrack(x, cmd.id)) }
+    // REVIEW-1.6.6: take lanes, their takes and comps of the removed track go with it (else validation refused the removal).
+    if (s.takeLanes?.some((l) => l.trackId === cmd.id)) {
+      const gone = new Set(s.takeLanes.filter((l) => l.trackId === cmd.id).flatMap((l) => l.takeIds))
+      const kept = s.takeLanes.filter((l) => l.trackId !== cmd.id)
+      const shared = new Set(kept.flatMap((l) => l.takeIds))
+      next.takeLanes = kept
+      next.takes = (s.takes ?? []).filter((k) => !gone.has(k.id) || shared.has(k.id))
+    }
+    if (s.comps?.some((c) => c.trackId === cmd.id)) next.comps = s.comps.filter((c) => c.trackId !== cmd.id)
+    return next
+  }
+  if (cmd.op === 'renameTrack') {
+    const t = findTrack(s, cmd.id)
+    if (!t) return no('no such track')
+    if (!MIX_TRACK_TYPES.includes(t.type)) return no(unsupported(t))
+    return mapTrack(s, cmd.id, (x) => ({ ...x, name: cmd.name }))
+  }
+  if (cmd.op === 'reorderTrack') {
+    const from = s.tracks.findIndex((t) => t.id === cmd.id)
+    if (from < 0) return no('no such track')
+    if (!isInt(cmd.to) || cmd.to < 0 || cmd.to >= s.tracks.length) return no('position out of range')
+    const tracks = s.tracks.slice()
+    const [t] = tracks.splice(from, 1)
+    tracks.splice(cmd.to, 0, t)
+    return { ...s, tracks }
+  }
+  if (cmd.op === 'setFrozen') {
+    const t = findTrack(s, cmd.id)
+    if (!t) return no('no such track')
+    if (!INSTRUMENT_HOST_TRACK_TYPES.includes(t.type)) return no('only instrument tracks can be frozen')
+    if (cmd.frozen === null) {
+      const { frozen: _f, ...rest } = t
+      return mapTrack(s, cmd.id, () => rest as MusicTrack)
+    }
+    const f = cmd.frozen
+    if (typeof f?.audioTrackId !== 'string' || typeof f.clipId !== 'string') return no('frozen needs an audio track and clip id')
+    return mapTrack(s, cmd.id, (x) => ({ ...x, frozen: { audioTrackId: f.audioTrackId, clipId: f.clipId } }))
+  }
+  if (cmd.op === 'setInstrument') {
+    const t = findTrack(s, cmd.id)
+    if (!t) return no('no such track')
+    if (!INSTRUMENT_HOST_TRACK_TYPES.includes(t.type)) return no(`${t.type} tracks cannot have an instrument`)
+    // DAW-D10b cp3: optional `sources` registers audio sources a sampler plan names (no clip is added to the timeline).
+    const known = s.sources ?? []
+    const fresh = (cmd.sources ?? []).filter((n, i, a) => !known.some((x) => x.id === n.id) && a.findIndex((y) => y.id === n.id) === i)
+    const base: MusicSection = fresh.length ? { ...s, sources: [...known, ...fresh] } : s
+    return mapTrack(base, cmd.id, (x) => {
+      const { instrument: _old, ...rest } = x
+      return cmd.instrument === null ? rest : { ...rest, instrument: { ...cmd.instrument } }
+    })
+  }
+  return no('unsupported track command')
+}
+
+function runTrackMix(s: MusicSection, cmd: Extract<TrackOpsCommand, { op: 'setTrack' }>): MusicSection | Refusal {
+  const t = findTrack(s, cmd.id)
+  if (!t) return no('no such track')
+  const { op: _op, id: _id, ...changes } = cmd
+  const defined = Object.fromEntries(Object.entries(changes).filter(([, v]) => v !== undefined))
+  // Instrument tracks (MIDI): mute/solo (Freeze track mutes one) and, DAW-D18b, the strip's fader, pan and lock (the graph already
+  // applies a MIDI track's gainDb/pan to the built-in instrument). Trim, sends, output, invert stay audio-side.
+  const muteOnly = INSTRUMENT_HOST_TRACK_TYPES.includes(t.type) && Object.keys(defined).every((k) => INSTRUMENT_STRIP_FIELDS.includes(k))
+  if (muteOnly && cmd.gainDb !== undefined && !isDb(cmd.gainDb)) return no('gain out of range')
+  if (muteOnly && cmd.pan !== undefined && !(typeof cmd.pan === 'number' && Number.isFinite(cmd.pan) && cmd.pan >= -1 && cmd.pan <= 1)) return no('pan out of range')
+  if (!MIX_TRACK_TYPES.includes(t.type) && !muteOnly) return no(unsupported(t))
+  // MX-1c: colour and icon are validated; null clears them.
+  if (typeof cmd.color === 'string' && !/^#[0-9a-fA-F]{6}$/.test(cmd.color)) return no('colour must be #rrggbb')
+  if (typeof cmd.icon === 'string' && !TRACK_ICON_IDS.includes(cmd.icon)) return no('unknown track icon')
+  if (cmd.inputTrimDb !== undefined && !isTrimDb(cmd.inputTrimDb)) return no('input trim out of range (-24 to +24 dB)')
+  const { color: _c, icon: _i, inputTrimDb: _t, locked: _l, note: _nt, ...plain } = defined
+  return mapTrack(s, cmd.id, (x) => {
+    const out: MusicTrack = { ...x, ...plain }
+    // A note is cleaned and capped here; empty removes it. The refusal text never repeats the note.
+    if (cmd.note !== undefined) {
+      const clean = sanitiseNote(cmd.note)
+      if (clean) out.note = clean
+      else delete out.note
+    }
+    // `locked` is stored only while true.
+    if (cmd.locked === false) delete out.locked
+    else if (cmd.locked === true) out.locked = true
+    // 0 dB is the default and is not stored.
+    if (cmd.inputTrimDb === 0) delete out.inputTrimDb
+    else if (cmd.inputTrimDb !== undefined) out.inputTrimDb = cmd.inputTrimDb
+    if (cmd.color === null) delete out.color
+    else if (cmd.color !== undefined) out.color = cmd.color
+    if (cmd.icon === null) delete out.icon
+    else if (cmd.icon !== undefined) out.icon = cmd.icon
+    return out
+  })
+}
+
+function runTrackOps(s: MusicSection, cmd: TrackOpsCommand): MusicSection | Refusal {
+  switch (cmd.op) {
+    case 'addTrack':
+    case 'removeTrack':
+    case 'renameTrack':
+    case 'reorderTrack':
+    case 'setFrozen':
+    case 'setInstrument':
+      return runTrackStructure(s, cmd)
+    case 'setTrack':
+      return runTrackMix(s, cmd)
+  }
+}
+
+type RoutingOpsCommand = Extract<MusicCommand, { op: 'setParent' | 'setSend' | 'removeSend' | 'setOutput' }>
+function runRoutingOps(s: MusicSection, cmd: RoutingOpsCommand): MusicSection | Refusal {
+  if (cmd.op === 'setParent') {
+    const t = findTrack(s, cmd.id)
+    if (!t) return no('no such track')
+    if (!MIX_TRACK_TYPES.includes(t.type)) return no(unsupported(t))
+    if (cmd.parent !== null) {
+      const p = findTrack(s, cmd.parent)
+      if (!p || !MIX_PARENT_TYPES.includes(p.type)) return no('a track can only go in a folder or group bus')
+      if (cmd.parent === cmd.id || mixAncestors(s, cmd.parent).includes(cmd.id)) return no('a folder cannot hold itself')
+    }
+    return mapTrack(s, cmd.id, (x) => ({ ...x, parent: cmd.parent }))
+  }
+  if (cmd.op === 'setSend') {
+    const t = findTrack(s, cmd.trackId)
+    if (!t) return no('no such track')
+    if (!SEND_TRACK_TYPES.includes(t.type)) return no(`${t.type} tracks cannot send`)
+    const target = findTrack(s, cmd.send.to)
+    if (!target || target.type !== 'aux') return no('a send goes to an aux return')
+    if (!isDb(cmd.send.level)) return no('send level out of range')
+    if (feedsReach(s, cmd.send.to, t.id)) return no('that send would make a loop')
+    const sends = t.sends ?? []
+    const exists = sends.some((x) => x.id === cmd.send.id)
+    if (!exists && sends.length >= MUSIC_CAPS.sendsPerTrack) return no(`a track holds at most ${MUSIC_CAPS.sendsPerTrack} sends`)
+    const next = exists ? sends.map((x) => (x.id === cmd.send.id ? { ...x, ...cmd.send } : x)) : [...sends, { ...cmd.send }]
+    return mapTrack(s, t.id, (x) => ({ ...x, sends: next }))
+  }
+  if (cmd.op === 'removeSend') {
+    const t = findTrack(s, cmd.trackId)
+    if (!t) return no('no such track')
+    if (!(t.sends ?? []).some((x) => x.id === cmd.sendId)) return no('no such send')
+    return mapTrack(s, t.id, (x) => ({ ...x, sends: (x.sends ?? []).filter((y) => y.id !== cmd.sendId) }))
+  }
+  const t = findTrack(s, cmd.id)
+  if (!t) return no('no such track')
+  if (!OUTPUT_TRACK_TYPES.includes(t.type)) return no(`${t.type} tracks have no output`)
+  if (cmd.to !== MASTER_OUTPUT) {
+    const target = findTrack(s, cmd.to)
+    if (!target || !OUTPUT_TARGET_TYPES.includes(target.type)) return no('an output goes to master, a group bus or an aux return')
+    if (cmd.to === cmd.id || outputChain(s, cmd.to).includes(cmd.id) || feedsReach(s, cmd.to, cmd.id)) return no('that output would make a loop')
+  }
+  let matrix: RoutingMatrix
+  try {
+    matrix = parseRoutingMatrix(cmd.matrix ?? defaultRouting(defaultLayout(), defaultLayout()))
+  } catch (e) {
+    if (e instanceof ChannelLayoutError) return no(e.message)
+    throw e
+  }
+  return mapTrack(s, t.id, (x) => ({ ...x, output: { ...x.output, to: cmd.to, matrix } }))
+}
+
+type TransportOpsCommand = Extract<MusicCommand, { op: 'setLoop' | 'setPunch' | 'setInserts' | 'setMaster' | 'setPanLaw' | 'setTempo' | 'setTimeSig' | 'addMarker' }>
+function runTransportOps(s: MusicSection, cmd: TransportOpsCommand): MusicSection | Refusal {
+  if (cmd.op === 'setLoop') {
+    if (cmd.range === null) {
+      const { loop: _loop, ...rest } = s
+      return rest
+    }
+    return { ...s, loop: { ...cmd.range } }
+  }
+  if (cmd.op === 'setPunch') {
+    if (cmd.range === null) {
+      const { punch: _punch, ...rest } = s
+      return rest
+    }
+    return { ...s, punch: { ...cmd.range } }
+  }
+  if (cmd.op === 'setInserts') {
+    const p = chainProblem(cmd.inserts)
+    if (p) return no(p)
+    const list = cmd.inserts.map((x) => ({ ...x, params: x.params.slice() }))
+    if (cmd.target === '@master') return { ...s, master: { ...s.master, inserts: list } }
+    const t = findTrack(s, cmd.target)
+    if (!t) return no('no such track')
+    if (!MIX_TRACK_TYPES.includes(t.type)) return no(unsupported(t))
+    return mapTrack(s, t.id, (x) => ({ ...x, inserts: list }))
+  }
+  if (cmd.op === 'setMaster') {
+    if (!isDb(cmd.gainDb)) return no('master gain out of range')
+    return { ...s, master: { ...s.master, gainDb: cmd.gainDb } }
+  }
+  if (cmd.op === 'setPanLaw') {
+    if (!(PAN_LAWS_DB as readonly unknown[]).includes(cmd.panLawDb)) return no('pan law must be 0, -3, -4.5 or -6 dB')
+    const { panLawDb: _old, ...master } = s.master
+    return { ...s, master: cmd.panLawDb === DEFAULT_PAN_LAW_DB ? master : { ...master, panLawDb: cmd.panLawDb } }
+  }
+  if (cmd.op === 'setTempo') {
+    const tempoMap = s.tempoMap.filter((e) => e.tick !== cmd.tick).concat({ tick: cmd.tick, bpm: cmd.bpm }).sort((a, b) => a.tick - b.tick)
+    return { ...s, tempoMap }
+  }
+  if (cmd.op === 'setTimeSig') {
+    const timeSigMap = s.timeSigMap.filter((e) => e.bar !== cmd.bar).concat({ bar: cmd.bar, num: cmd.num, den: cmd.den }).sort((a, b) => a.bar - b.bar)
+    return { ...s, timeSigMap }
+  }
+  if (s.markers.some((m) => m.id === cmd.id)) return no('a marker with this id exists')
+  return { ...s, markers: [...s.markers, { id: cmd.id, sample: cmd.sample, name: cmd.name, ...(cmd.kind ? { kind: cmd.kind } : {}) }] }
+}
+
+type ClipOpsCommand = Extract<MusicCommand, { op: 'addClip' | 'moveClip' | 'trimClip' | 'removeClip' | 'splitClip' | 'slipClip' | 'duplicateClip' | 'setClipGain' | 'setClipFades' | 'setClipEnvelope' }>
+
+type ClipGeometryCommand = Extract<ClipOpsCommand, { op: 'addClip' | 'moveClip' | 'trimClip' | 'removeClip' | 'splitClip' | 'slipClip' | 'duplicateClip' }>
+
+function runClipPlace(s: MusicSection, cmd: Extract<ClipGeometryCommand, { op: 'addClip' | 'moveClip' | 'removeClip' | 'duplicateClip' }>): MusicSection | Refusal {
+  if (cmd.op === 'addClip') {
+    const t = findTrack(s, cmd.trackId)
+    if (!t) return no('no such track')
+    if (!EDITABLE_TRACK_TYPES.includes(t.type)) return no(unsupported(t))
+    if (allClips(s).some((c) => c.id === cmd.clip.id)) return no('a clip with this id exists')
+    const c = cmd.clip
+    const known = s.sources ?? []
+    const addSource = cmd.source !== undefined && !known.some((x) => x.id === cmd.source!.id)
+    if (c.media.kind === 'music' && !known.some((x) => x.id === c.media.id) && !(addSource && cmd.source!.id === c.media.id)) return no('that audio source is not in the project')
+    const withSource: MusicSection = addSource ? { ...s, sources: [...known, cmd.source!] } : s
+    const clip: MusicClip ={ id: c.id, media: { kind: c.media.kind, id: c.media.id }, sourceStart: c.sourceStart ?? 0, length: c.length, start: c.start, anchor: c.anchor ?? 'musical', gainDb: c.gainDb ?? 0, fadeIn: c.fadeIn ?? 0, fadeOut: c.fadeOut ?? 0 }
+    return mapTrack(withSource, cmd.trackId, (x) => ({ ...x, clips: [...(x.clips ?? []), clip] }))
+  }
+  if (cmd.op === 'moveClip') {
+    const at = locate(s, cmd.id)
+    if (!at) return no('no such clip')
+    const dest = cmd.trackId ? findTrack(s, cmd.trackId) : at.track
+    if (!dest) return no('no such track')
+    if (!EDITABLE_TRACK_TYPES.includes(dest.type)) return no(unsupported(dest))
+    const moved = { ...at.clip, start: cmd.start }
+    return {
+      ...s,
+      tracks: s.tracks.map((t) => {
+        if (t.id === at.track.id && t.id === dest.id) return { ...t, clips: (t.clips ?? []).map((c) => (c.id === cmd.id ? moved : c)) }
+        if (t.id === at.track.id) return { ...t, clips: (t.clips ?? []).filter((c) => c.id !== cmd.id) }
+        if (t.id === dest.id) return { ...t, clips: [...(t.clips ?? []), moved] }
+        return t
+      })
+    }
+  }
+  if (cmd.op === 'removeClip') {
+    const at = locate(s, cmd.id)
+    if (!at) return no('no such clip')
+    return mapTrack(s, at.track.id, (t) => ({ ...t, clips: (t.clips ?? []).filter((c) => c.id !== cmd.id) }))
+  }
+  if (cmd.op === 'duplicateClip') {
+    const at = locate(s, cmd.id)
+    if (!at) return no('no such clip')
+    if (allClips(s).some((x) => x.id === cmd.newId)) return no('a clip with this id exists')
+    const dest = cmd.trackId ? findTrack(s, cmd.trackId) : at.track
+    if (!dest) return no('no such track')
+    if (!EDITABLE_TRACK_TYPES.includes(dest.type)) return no(unsupported(dest))
+    if (!isInt(cmd.start)) return no('start out of range')
+    const copy: MusicClip = { ...at.clip, id: cmd.newId, start: cmd.start }
+    return mapTrack(s, dest.id, (t) => ({ ...t, clips: [...(t.clips ?? []), copy] }))
+  }
+  return no('unsupported clip command')
+}
+
+function runClipShape(s: MusicSection, cmd: Extract<ClipGeometryCommand, { op: 'trimClip' | 'splitClip' | 'slipClip' }>): MusicSection | Refusal {
+  if (cmd.op === 'trimClip') {
+    const at = locate(s, cmd.id)
+    if (!at) return no('no such clip')
+    const fadeIn = Math.min(at.clip.fadeIn, cmd.length)
+    const fadeOut = Math.min(at.clip.fadeOut, cmd.length - fadeIn)
+    // MX-3: the envelope follows the sound: re-based to the new start and cut to the new length.
+    const { gainEnv: _env, ...plain } = at.clip
+    const keep = sliceEnvelope(readEnvelope(at.clip.gainEnv, at.clip.length), cmd.start - at.clip.start, cmd.start - at.clip.start + cmd.length)
+    const hadEnv = at.clip.gainEnv !== undefined
+    return mapTrack(s, at.track.id, (t) => ({
+      ...t,
+      clips: (t.clips ?? []).map((c) => {
+        if (c.id !== cmd.id) return c
+        if (!hadEnv) return { ...c, sourceStart: cmd.sourceStart, length: cmd.length, start: cmd.start, fadeIn, fadeOut }
+        // A hand-edited (unreadable) envelope is kept untouched rather than silently dropped; a readable one is re-based.
+        return { ...plain, ...(keep ? { gainEnv: keep } : readEnvelope(at.clip.gainEnv, at.clip.length) ? {} : { gainEnv: at.clip.gainEnv }), sourceStart: cmd.sourceStart, length: cmd.length, start: cmd.start, fadeIn, fadeOut }
+      })
+    }))
+  }
+  if (cmd.op === 'splitClip') {
+    const at = locate(s, cmd.id)
+    if (!at) return no('no such clip')
+    const c = at.clip
+    if (allClips(s).some((x) => x.id === cmd.newId)) return no('a clip with this id exists')
+    if (!isInt(cmd.at)) return no('split point out of range')
+    const left = cmd.at - c.start
+    if (left <= 0 || left >= c.length) return no('split point is not inside the clip')
+    const right = c.length - left
+    const env = readEnvelope(c.gainEnv, c.length)
+    const { gainEnv: _env, ...plain } = c
+    const withEnv = (e: EnvPoint[] | undefined): { gainEnv?: EnvPoint[] } => (e ? { gainEnv: e } : {})
+    const leftClip: MusicClip = { ...plain, ...withEnv(sliceEnvelope(env, 0, left)), length: left, fadeIn: Math.min(c.fadeIn, left), fadeOut: 0 }
+    const rightClip: MusicClip = { ...plain, ...withEnv(sliceEnvelope(env, left, c.length)), id: cmd.newId, start: cmd.at, sourceStart: c.sourceStart + left, length: right, fadeIn: 0, fadeOut: Math.min(c.fadeOut, right) }
+    return mapTrack(s, at.track.id, (t) => ({ ...t, clips: (t.clips ?? []).flatMap((x) => (x.id === cmd.id ? [leftClip, rightClip] : [x])) }))
+  }
+  if (cmd.op === 'slipClip') {
+    const at = locate(s, cmd.id)
+    if (!at) return no('no such clip')
+    if (!isInt(cmd.sourceStart) || cmd.sourceStart < 0) return no('source offset out of range')
+    return mapTrack(s, at.track.id, (t) => ({ ...t, clips: (t.clips ?? []).map((x) => (x.id === cmd.id ? { ...x, sourceStart: cmd.sourceStart } : x)) }))
+  }
+  return no('unsupported clip command')
+}
+
+function runClipGeometry(s: MusicSection, cmd: ClipGeometryCommand): MusicSection | Refusal {
+  switch (cmd.op) {
+    case 'addClip':
+    case 'moveClip':
+    case 'removeClip':
+    case 'duplicateClip':
+      return runClipPlace(s, cmd)
+    case 'trimClip':
+    case 'splitClip':
+    case 'slipClip':
+      return runClipShape(s, cmd)
+  }
+}
+
+function runClipProperties(s: MusicSection, cmd: Extract<ClipOpsCommand, { op: 'setClipGain' | 'setClipFades' | 'setClipEnvelope' }>): MusicSection | Refusal {
+  if (cmd.op === 'setClipGain') {
+    const at = locate(s, cmd.id)
+    if (!at) return no('no such clip')
+    if (!isDb(cmd.gainDb)) return no('clip gain out of range')
+    return mapTrack(s, at.track.id, (t) => ({ ...t, clips: (t.clips ?? []).map((x) => (x.id === cmd.id ? { ...x, gainDb: cmd.gainDb } : x)) }))
+  }
+  if (cmd.op === 'setClipFades') {
+    const at = locate(s, cmd.id)
+    if (!at) return no('no such clip')
+    if (!isInt(cmd.fadeIn) || !isInt(cmd.fadeOut) || cmd.fadeIn < 0 || cmd.fadeOut < 0) return no('fade length out of range')
+    if (cmd.fadeIn + cmd.fadeOut > at.clip.length) return no('fades are longer than the clip')
+    return mapTrack(s, at.track.id, (t) => ({ ...t, clips: (t.clips ?? []).map((x) => (x.id === cmd.id ? { ...x, fadeIn: cmd.fadeIn, fadeOut: cmd.fadeOut } : x)) }))
+  }
+  const at = locate(s, cmd.id)
+  if (!at) return no('no such clip')
+  if (cmd.points !== null) {
+    const bad = checkEnvelope(cmd.points, at.clip.length)
+    if (bad) return no(bad)
+  }
+  return mapTrack(s, at.track.id, (t) => ({
+    ...t,
+    clips: (t.clips ?? []).map((x) => {
+      if (x.id !== cmd.id) return x
+      const { gainEnv: _old, ...rest } = x
+      return cmd.points === null ? rest : { ...rest, gainEnv: cmd.points.map((p) => ({ at: p.at, db: p.db })) }
+    })
+  }))
+}
+
+function runClipOps(s: MusicSection, cmd: ClipOpsCommand): MusicSection | Refusal {
+  switch (cmd.op) {
+    case 'addClip':
+    case 'moveClip':
+    case 'trimClip':
+    case 'removeClip':
+    case 'splitClip':
+    case 'slipClip':
+    case 'duplicateClip':
+      return runClipGeometry(s, cmd)
+    case 'setClipGain':
+    case 'setClipFades':
+    case 'setClipEnvelope':
+      return runClipProperties(s, cmd)
+  }
+}
+
+type CompOpsCommand = Extract<MusicCommand, { op: 'addTakes' | 'setComp' | 'clearComp' }>
+function runCompOps(s: MusicSection, cmd: CompOpsCommand): MusicSection | Refusal {
+  if (cmd.op === 'addTakes') {
+    const t = findTrack(s, cmd.trackId)
+    if (!t) return no('no such track')
+    if (!EDITABLE_TRACK_TYPES.includes(t.type)) return no(unsupported(t))
+    if (cmd.takes.length === 0) return no('no takes to add')
+    const lanes = s.takeLanes ?? []
+    const lane = lanes.find((l) => l.id === cmd.laneId)
+    if (lane && lane.trackId !== cmd.trackId) return no('that take lane belongs to another track')
+    const ids = cmd.takes.map((n) => n.id)
+    const takeLanes = lane
+      ? lanes.map((l) => (l.id === cmd.laneId ? { ...l, takeIds: [...l.takeIds, ...ids] } : l))
+      : [...lanes, { id: cmd.laneId, trackId: cmd.trackId, takeIds: ids }]
+    return { ...s, takes: [...(s.takes ?? []), ...cmd.takes.map(toTake)], takeLanes }
+  }
+  if (cmd.op === 'setComp') {
+    const t = findTrack(s, cmd.trackId)
+    if (!t) return no('no such track')
+    if (!EDITABLE_TRACK_TYPES.includes(t.type)) return no(unsupported(t))
+    let regions: CompRegion[]
+    try {
+      regions = compRegions(s.takes ?? [], cmd.picks)
+    } catch (e) {
+      if (e instanceof CompError) return no(e.message)
+      throw e
+    }
+    const comps = s.comps ?? []
+    const old = comps.find((c) => c.id === cmd.id)
+    const comp: Comp = { ...old, id: cmd.id, trackId: cmd.trackId, regions, fadeLength: cmd.fadeLength, fadeCurve: cmd.fadeCurve }
+    return { ...s, comps: old ? comps.map((c) => (c.id === cmd.id ? comp : c)) : [...comps, comp] }
+  }
+  if (!findTrack(s, cmd.trackId)) return no('no such track')
+  if (!s.comps?.some((c) => c.trackId === cmd.trackId)) return no('this track has no comp')
+  const comps = s.comps.filter((c) => c.trackId !== cmd.trackId)
+  const { comps: _old, ...rest } = s
+  return comps.length ? { ...rest, comps } : rest
+}
+
 function run(s: MusicSection, cmd: MusicCommand): MusicSection | Refusal {
   const locked = lockRefusal(s, cmd)
   if (locked) return locked
   switch (cmd.op) {
-    case 'addMidiTrack': {
-      if (findTrack(s, cmd.id)) return no('a track with this id exists')
-      if (s.tracks.length >= MUSIC_CAPS.tracks) return no(`a project holds at most ${MUSIC_CAPS.tracks} tracks`)
-      return { ...s, tracks: [...s.tracks, { id: cmd.id, type: 'midi', name: cmd.name, gainDb: 0, pan: 0, mute: false, solo: false }] }
-    }
-    case 'removeEmptyMidiTrack': {
-      const track = findTrack(s, cmd.id)
-      if (!track || track.type !== 'midi') return no('no such MIDI track')
-      if (track.clips?.length || s.midi?.clips.some(c => c.trackId === cmd.id) || s.takeLanes?.some(l => l.trackId === cmd.id) || s.comps?.some(c => c.trackId === cmd.id)) return no('remove the MIDI track content explicitly first')
-      return { ...s, tracks: s.tracks.filter(t => t.id !== cmd.id).map(t => unlinkTrack(t, cmd.id)) }
-    }
-    case 'midi': {
-      try { return { ...s, midi: applyMidiCommand(s.midi, cmd.command) } }
-      catch (e) { return no((e as Error).message) }
-    }
-    case 'moveMidiClip': {
-      const clip = s.midi?.clips.find((c) => c.id === cmd.id)
-      if (!clip) return no('no such MIDI clip')
-      const target = findTrack(s, cmd.trackId ?? clip.trackId)
-      if (!target) return no('no such track')
-      if (clip.drumPatternId !== undefined && target.type !== 'drum') return no('a drum clip can only sit on a drum track')
-      if (clip.drumPatternId === undefined && target.type !== 'midi') return no('a MIDI clip can only sit on a MIDI track')
-      if (!Number.isSafeInteger(cmd.startTick) || cmd.startTick < 0 || cmd.startTick + clip.lengthTicks > MAX_TICKS) return no('the clip would end past the project limit')
-      try { return { ...s, midi: applyMidiCommand(s.midi, { op: 'putClip', clip: { ...clip, trackId: target.id, startTick: cmd.startTick } }) } }
-      catch (e) { return no((e as Error).message) }
-    }
-    case 'duplicateMidiClip': {
-      const clip = s.midi?.clips.find((c) => c.id === cmd.id)
-      if (!clip) return no('no such MIDI clip')
-      if (s.midi?.clips.some((c) => c.id === cmd.newId)) return no('a MIDI clip with this id exists')
-      const target = findTrack(s, cmd.trackId ?? clip.trackId)
-      if (!target) return no('no such track')
-      if (clip.drumPatternId !== undefined && target.type !== 'drum') return no('a drum clip can only sit on a drum track')
-      if (clip.drumPatternId === undefined && target.type !== 'midi') return no('a MIDI clip can only sit on a MIDI track')
-      if (!Number.isSafeInteger(cmd.startTick) || cmd.startTick < 0 || cmd.startTick + clip.lengthTicks > MAX_TICKS) return no('the clip would end past the project limit')
-      try { return { ...s, midi: applyMidiCommand(s.midi, { op: 'putClip', clip: { ...clip, id: cmd.newId, trackId: target.id, startTick: cmd.startTick } }) } }
-      catch (e) { return no((e as Error).message) }
-    }
+    case 'addMidiTrack':
+    case 'removeEmptyMidiTrack':
+    case 'midi':
+    case 'moveMidiClip':
+    case 'duplicateMidiClip': return runMidiOps(s, cmd)
     case 'addDrumPattern':
     case 'addDrumRow':
     case 'setDrumStep':
@@ -822,356 +1259,38 @@ function run(s: MusicSection, cmd: MusicCommand): MusicSection | Refusal {
     case 'drumPatternToMidiClip':
     case 'midiClipToDrumPattern':
     case 'consolidateDrumClips': return runDrum(s, cmd)
-    case 'addTrack': {
-      const type = cmd.type ?? 'audio'
-      if (!(TRACK_TYPES as readonly string[]).includes(type)) return no(`unknown track type ${type}`)
-      if (!MIX_TRACK_TYPES.includes(type)) return no(unsupported({ type }))
-      if (findTrack(s, cmd.id)) return no('a track with this id exists')
-      if (s.tracks.length >= MUSIC_CAPS.tracks) return no(`a project holds at most ${MUSIC_CAPS.tracks} tracks`)
-      const base = { id: cmd.id, type, name: cmd.name, gainDb: 0, pan: 0, mute: false, solo: false }
-      return { ...s, tracks: [...s.tracks, type === 'audio' ? { ...base, clips: [] } : base] }
-    }
-    case 'removeTrack': {
-      const t = findTrack(s, cmd.id)
-      if (!t) return no('no such track')
-      if (!MIX_TRACK_TYPES.includes(t.type)) return no(unsupported(t))
-      // Members of a removed folder or bus go to the top level; sends to a removed return are dropped.
-      const next: MusicSection = { ...s, tracks: s.tracks.filter((x) => x.id !== cmd.id).map((x) => unlinkTrack(x, cmd.id)) }
-      // REVIEW-1.6.6: take lanes, their takes and comps of the removed track go with it (else validation refused the removal).
-      if (s.takeLanes?.some((l) => l.trackId === cmd.id)) {
-        const gone = new Set(s.takeLanes.filter((l) => l.trackId === cmd.id).flatMap((l) => l.takeIds))
-        const kept = s.takeLanes.filter((l) => l.trackId !== cmd.id)
-        const shared = new Set(kept.flatMap((l) => l.takeIds))
-        next.takeLanes = kept
-        next.takes = (s.takes ?? []).filter((k) => !gone.has(k.id) || shared.has(k.id))
-      }
-      if (s.comps?.some((c) => c.trackId === cmd.id)) next.comps = s.comps.filter((c) => c.trackId !== cmd.id)
-      return next
-    }
-    case 'renameTrack': {
-      const t = findTrack(s, cmd.id)
-      if (!t) return no('no such track')
-      if (!MIX_TRACK_TYPES.includes(t.type)) return no(unsupported(t))
-      return mapTrack(s, cmd.id, (x) => ({ ...x, name: cmd.name }))
-    }
-    case 'reorderTrack': {
-      const from = s.tracks.findIndex((t) => t.id === cmd.id)
-      if (from < 0) return no('no such track')
-      if (!isInt(cmd.to) || cmd.to < 0 || cmd.to >= s.tracks.length) return no('position out of range')
-      const tracks = s.tracks.slice()
-      const [t] = tracks.splice(from, 1)
-      tracks.splice(cmd.to, 0, t)
-      return { ...s, tracks }
-    }
-    case 'setFrozen': {
-      const t = findTrack(s, cmd.id)
-      if (!t) return no('no such track')
-      if (!INSTRUMENT_HOST_TRACK_TYPES.includes(t.type)) return no('only instrument tracks can be frozen')
-      if (cmd.frozen === null) {
-        const { frozen: _f, ...rest } = t
-        return mapTrack(s, cmd.id, () => rest as MusicTrack)
-      }
-      const f = cmd.frozen
-      if (typeof f?.audioTrackId !== 'string' || typeof f.clipId !== 'string') return no('frozen needs an audio track and clip id')
-      return mapTrack(s, cmd.id, (x) => ({ ...x, frozen: { audioTrackId: f.audioTrackId, clipId: f.clipId } }))
-    }
-    case 'setTrack': {
-      const t = findTrack(s, cmd.id)
-      if (!t) return no('no such track')
-      const { op: _op, id: _id, ...changes } = cmd
-      const defined = Object.fromEntries(Object.entries(changes).filter(([, v]) => v !== undefined))
-      // Instrument tracks (MIDI): mute/solo (Freeze track mutes one) and, DAW-D18b, the strip's fader, pan and lock (the graph already
-      // applies a MIDI track's gainDb/pan to the built-in instrument). Trim, sends, output, invert stay audio-side.
-      const muteOnly = INSTRUMENT_HOST_TRACK_TYPES.includes(t.type) && Object.keys(defined).every((k) => INSTRUMENT_STRIP_FIELDS.includes(k))
-      if (muteOnly && cmd.gainDb !== undefined && !isDb(cmd.gainDb)) return no('gain out of range')
-      if (muteOnly && cmd.pan !== undefined && !(typeof cmd.pan === 'number' && Number.isFinite(cmd.pan) && cmd.pan >= -1 && cmd.pan <= 1)) return no('pan out of range')
-      if (!MIX_TRACK_TYPES.includes(t.type) && !muteOnly) return no(unsupported(t))
-      // MX-1c: colour and icon are validated; null clears them.
-      if (typeof cmd.color === 'string' && !/^#[0-9a-fA-F]{6}$/.test(cmd.color)) return no('colour must be #rrggbb')
-      if (typeof cmd.icon === 'string' && !TRACK_ICON_IDS.includes(cmd.icon)) return no('unknown track icon')
-      if (cmd.inputTrimDb !== undefined && !isTrimDb(cmd.inputTrimDb)) return no('input trim out of range (-24 to +24 dB)')
-      const { color: _c, icon: _i, inputTrimDb: _t, locked: _l, note: _nt, ...plain } = defined
-      return mapTrack(s, cmd.id, (x) => {
-        const out: MusicTrack = { ...x, ...plain }
-        // A note is cleaned and capped here; empty removes it. The refusal text never repeats the note.
-        if (cmd.note !== undefined) {
-          const clean = sanitiseNote(cmd.note)
-          if (clean) out.note = clean
-          else delete out.note
-        }
-        // `locked` is stored only while true.
-        if (cmd.locked === false) delete out.locked
-        else if (cmd.locked === true) out.locked = true
-        // 0 dB is the default and is not stored.
-        if (cmd.inputTrimDb === 0) delete out.inputTrimDb
-        else if (cmd.inputTrimDb !== undefined) out.inputTrimDb = cmd.inputTrimDb
-        if (cmd.color === null) delete out.color
-        else if (cmd.color !== undefined) out.color = cmd.color
-        if (cmd.icon === null) delete out.icon
-        else if (cmd.icon !== undefined) out.icon = cmd.icon
-        return out
-      })
-    }
-    case 'setInstrument': {
-      const t = findTrack(s, cmd.id)
-      if (!t) return no('no such track')
-      if (!INSTRUMENT_HOST_TRACK_TYPES.includes(t.type)) return no(`${t.type} tracks cannot have an instrument`)
-      // DAW-D10b cp3: optional `sources` registers audio sources a sampler plan names (no clip is added to the timeline).
-      const known = s.sources ?? []
-      const fresh = (cmd.sources ?? []).filter((n, i, a) => !known.some((x) => x.id === n.id) && a.findIndex((y) => y.id === n.id) === i)
-      const base: MusicSection = fresh.length ? { ...s, sources: [...known, ...fresh] } : s
-      return mapTrack(base, cmd.id, (x) => {
-        const { instrument: _old, ...rest } = x
-        return cmd.instrument === null ? rest : { ...rest, instrument: { ...cmd.instrument } }
-      })
-    }
-    case 'setParent': {
-      const t = findTrack(s, cmd.id)
-      if (!t) return no('no such track')
-      if (!MIX_TRACK_TYPES.includes(t.type)) return no(unsupported(t))
-      if (cmd.parent !== null) {
-        const p = findTrack(s, cmd.parent)
-        if (!p || !MIX_PARENT_TYPES.includes(p.type)) return no('a track can only go in a folder or group bus')
-        if (cmd.parent === cmd.id || mixAncestors(s, cmd.parent).includes(cmd.id)) return no('a folder cannot hold itself')
-      }
-      return mapTrack(s, cmd.id, (x) => ({ ...x, parent: cmd.parent }))
-    }
-    case 'setSend': {
-      const t = findTrack(s, cmd.trackId)
-      if (!t) return no('no such track')
-      if (!SEND_TRACK_TYPES.includes(t.type)) return no(`${t.type} tracks cannot send`)
-      const target = findTrack(s, cmd.send.to)
-      if (!target || target.type !== 'aux') return no('a send goes to an aux return')
-      if (!isDb(cmd.send.level)) return no('send level out of range')
-      if (feedsReach(s, cmd.send.to, t.id)) return no('that send would make a loop')
-      const sends = t.sends ?? []
-      const exists = sends.some((x) => x.id === cmd.send.id)
-      if (!exists && sends.length >= MUSIC_CAPS.sendsPerTrack) return no(`a track holds at most ${MUSIC_CAPS.sendsPerTrack} sends`)
-      const next = exists ? sends.map((x) => (x.id === cmd.send.id ? { ...x, ...cmd.send } : x)) : [...sends, { ...cmd.send }]
-      return mapTrack(s, t.id, (x) => ({ ...x, sends: next }))
-    }
-    case 'removeSend': {
-      const t = findTrack(s, cmd.trackId)
-      if (!t) return no('no such track')
-      if (!(t.sends ?? []).some((x) => x.id === cmd.sendId)) return no('no such send')
-      return mapTrack(s, t.id, (x) => ({ ...x, sends: (x.sends ?? []).filter((y) => y.id !== cmd.sendId) }))
-    }
-    case 'setOutput': {
-      const t = findTrack(s, cmd.id)
-      if (!t) return no('no such track')
-      if (!OUTPUT_TRACK_TYPES.includes(t.type)) return no(`${t.type} tracks have no output`)
-      if (cmd.to !== MASTER_OUTPUT) {
-        const target = findTrack(s, cmd.to)
-        if (!target || !OUTPUT_TARGET_TYPES.includes(target.type)) return no('an output goes to master, a group bus or an aux return')
-        if (cmd.to === cmd.id || outputChain(s, cmd.to).includes(cmd.id) || feedsReach(s, cmd.to, cmd.id)) return no('that output would make a loop')
-      }
-      let matrix: RoutingMatrix
-      try {
-        matrix = parseRoutingMatrix(cmd.matrix ?? defaultRouting(defaultLayout(), defaultLayout()))
-      } catch (e) {
-        if (e instanceof ChannelLayoutError) return no(e.message)
-        throw e
-      }
-      return mapTrack(s, t.id, (x) => ({ ...x, output: { ...x.output, to: cmd.to, matrix } }))
-    }
-    case 'setLoop': {
-      if (cmd.range === null) {
-        const { loop: _loop, ...rest } = s
-        return rest
-      }
-      return { ...s, loop: { ...cmd.range } }
-    }
-    case 'setPunch': {
-      if (cmd.range === null) {
-        const { punch: _punch, ...rest } = s
-        return rest
-      }
-      return { ...s, punch: { ...cmd.range } }
-    }
-    case 'setInserts': {
-      const p = chainProblem(cmd.inserts)
-      if (p) return no(p)
-      const list = cmd.inserts.map((x) => ({ ...x, params: x.params.slice() }))
-      if (cmd.target === '@master') return { ...s, master: { ...s.master, inserts: list } }
-      const t = findTrack(s, cmd.target)
-      if (!t) return no('no such track')
-      if (!MIX_TRACK_TYPES.includes(t.type)) return no(unsupported(t))
-      return mapTrack(s, t.id, (x) => ({ ...x, inserts: list }))
-    }
-    case 'setMaster': {
-      if (!isDb(cmd.gainDb)) return no('master gain out of range')
-      return { ...s, master: { ...s.master, gainDb: cmd.gainDb } }
-    }
-    case 'setPanLaw': {
-      if (!(PAN_LAWS_DB as readonly unknown[]).includes(cmd.panLawDb)) return no('pan law must be 0, -3, -4.5 or -6 dB')
-      const { panLawDb: _old, ...master } = s.master
-      return { ...s, master: cmd.panLawDb === DEFAULT_PAN_LAW_DB ? master : { ...master, panLawDb: cmd.panLawDb } }
-    }
-    case 'addClip': {
-      const t = findTrack(s, cmd.trackId)
-      if (!t) return no('no such track')
-      if (!EDITABLE_TRACK_TYPES.includes(t.type)) return no(unsupported(t))
-      if (allClips(s).some((c) => c.id === cmd.clip.id)) return no('a clip with this id exists')
-      const c = cmd.clip
-      const known = s.sources ?? []
-      const addSource = cmd.source !== undefined && !known.some((x) => x.id === cmd.source!.id)
-      if (c.media.kind === 'music' && !known.some((x) => x.id === c.media.id) && !(addSource && cmd.source!.id === c.media.id)) return no('that audio source is not in the project')
-      const withSource: MusicSection = addSource ? { ...s, sources: [...known, cmd.source!] } : s
-      const clip: MusicClip ={ id: c.id, media: { kind: c.media.kind, id: c.media.id }, sourceStart: c.sourceStart ?? 0, length: c.length, start: c.start, anchor: c.anchor ?? 'musical', gainDb: c.gainDb ?? 0, fadeIn: c.fadeIn ?? 0, fadeOut: c.fadeOut ?? 0 }
-      return mapTrack(withSource, cmd.trackId, (x) => ({ ...x, clips: [...(x.clips ?? []), clip] }))
-    }
-    case 'moveClip': {
-      const at = locate(s, cmd.id)
-      if (!at) return no('no such clip')
-      const dest = cmd.trackId ? findTrack(s, cmd.trackId) : at.track
-      if (!dest) return no('no such track')
-      if (!EDITABLE_TRACK_TYPES.includes(dest.type)) return no(unsupported(dest))
-      const moved = { ...at.clip, start: cmd.start }
-      return {
-        ...s,
-        tracks: s.tracks.map((t) => {
-          if (t.id === at.track.id && t.id === dest.id) return { ...t, clips: (t.clips ?? []).map((c) => (c.id === cmd.id ? moved : c)) }
-          if (t.id === at.track.id) return { ...t, clips: (t.clips ?? []).filter((c) => c.id !== cmd.id) }
-          if (t.id === dest.id) return { ...t, clips: [...(t.clips ?? []), moved] }
-          return t
-        })
-      }
-    }
-    case 'trimClip': {
-      const at = locate(s, cmd.id)
-      if (!at) return no('no such clip')
-      const fadeIn = Math.min(at.clip.fadeIn, cmd.length)
-      const fadeOut = Math.min(at.clip.fadeOut, cmd.length - fadeIn)
-      // MX-3: the envelope follows the sound: re-based to the new start and cut to the new length.
-      const { gainEnv: _env, ...plain } = at.clip
-      const keep = sliceEnvelope(readEnvelope(at.clip.gainEnv, at.clip.length), cmd.start - at.clip.start, cmd.start - at.clip.start + cmd.length)
-      const hadEnv = at.clip.gainEnv !== undefined
-      return mapTrack(s, at.track.id, (t) => ({
-        ...t,
-        clips: (t.clips ?? []).map((c) => {
-          if (c.id !== cmd.id) return c
-          if (!hadEnv) return { ...c, sourceStart: cmd.sourceStart, length: cmd.length, start: cmd.start, fadeIn, fadeOut }
-          // A hand-edited (unreadable) envelope is kept untouched rather than silently dropped; a readable one is re-based.
-          return { ...plain, ...(keep ? { gainEnv: keep } : readEnvelope(at.clip.gainEnv, at.clip.length) ? {} : { gainEnv: at.clip.gainEnv }), sourceStart: cmd.sourceStart, length: cmd.length, start: cmd.start, fadeIn, fadeOut }
-        })
-      }))
-    }
-    case 'removeClip': {
-      const at = locate(s, cmd.id)
-      if (!at) return no('no such clip')
-      return mapTrack(s, at.track.id, (t) => ({ ...t, clips: (t.clips ?? []).filter((c) => c.id !== cmd.id) }))
-    }
-    case 'setTempo': {
-      const tempoMap = s.tempoMap.filter((e) => e.tick !== cmd.tick).concat({ tick: cmd.tick, bpm: cmd.bpm }).sort((a, b) => a.tick - b.tick)
-      return { ...s, tempoMap }
-    }
-    case 'setTimeSig': {
-      const timeSigMap = s.timeSigMap.filter((e) => e.bar !== cmd.bar).concat({ bar: cmd.bar, num: cmd.num, den: cmd.den }).sort((a, b) => a.bar - b.bar)
-      return { ...s, timeSigMap }
-    }
-    case 'addMarker': {
-      if (s.markers.some((m) => m.id === cmd.id)) return no('a marker with this id exists')
-      return { ...s, markers: [...s.markers, { id: cmd.id, sample: cmd.sample, name: cmd.name, ...(cmd.kind ? { kind: cmd.kind } : {}) }] }
-    }
-    case 'addTakes': {
-      const t = findTrack(s, cmd.trackId)
-      if (!t) return no('no such track')
-      if (!EDITABLE_TRACK_TYPES.includes(t.type)) return no(unsupported(t))
-      if (cmd.takes.length === 0) return no('no takes to add')
-      const lanes = s.takeLanes ?? []
-      const lane = lanes.find((l) => l.id === cmd.laneId)
-      if (lane && lane.trackId !== cmd.trackId) return no('that take lane belongs to another track')
-      const ids = cmd.takes.map((n) => n.id)
-      const takeLanes = lane
-        ? lanes.map((l) => (l.id === cmd.laneId ? { ...l, takeIds: [...l.takeIds, ...ids] } : l))
-        : [...lanes, { id: cmd.laneId, trackId: cmd.trackId, takeIds: ids }]
-      return { ...s, takes: [...(s.takes ?? []), ...cmd.takes.map(toTake)], takeLanes }
-    }
-    case 'setComp': {
-      const t = findTrack(s, cmd.trackId)
-      if (!t) return no('no such track')
-      if (!EDITABLE_TRACK_TYPES.includes(t.type)) return no(unsupported(t))
-      let regions: CompRegion[]
-      try {
-        regions = compRegions(s.takes ?? [], cmd.picks)
-      } catch (e) {
-        if (e instanceof CompError) return no(e.message)
-        throw e
-      }
-      const comps = s.comps ?? []
-      const old = comps.find((c) => c.id === cmd.id)
-      const comp: Comp = { ...old, id: cmd.id, trackId: cmd.trackId, regions, fadeLength: cmd.fadeLength, fadeCurve: cmd.fadeCurve }
-      return { ...s, comps: old ? comps.map((c) => (c.id === cmd.id ? comp : c)) : [...comps, comp] }
-    }
-    case 'clearComp': {
-      if (!findTrack(s, cmd.trackId)) return no('no such track')
-      if (!s.comps?.some((c) => c.trackId === cmd.trackId)) return no('this track has no comp')
-      const comps = s.comps.filter((c) => c.trackId !== cmd.trackId)
-      const { comps: _old, ...rest } = s
-      return comps.length ? { ...rest, comps } : rest
-    }
-    case 'splitClip': {
-      const at = locate(s, cmd.id)
-      if (!at) return no('no such clip')
-      const c = at.clip
-      if (allClips(s).some((x) => x.id === cmd.newId)) return no('a clip with this id exists')
-      if (!isInt(cmd.at)) return no('split point out of range')
-      const left = cmd.at - c.start
-      if (left <= 0 || left >= c.length) return no('split point is not inside the clip')
-      const right = c.length - left
-      const env = readEnvelope(c.gainEnv, c.length)
-      const { gainEnv: _env, ...plain } = c
-      const withEnv = (e: EnvPoint[] | undefined): { gainEnv?: EnvPoint[] } => (e ? { gainEnv: e } : {})
-      const leftClip: MusicClip = { ...plain, ...withEnv(sliceEnvelope(env, 0, left)), length: left, fadeIn: Math.min(c.fadeIn, left), fadeOut: 0 }
-      const rightClip: MusicClip = { ...plain, ...withEnv(sliceEnvelope(env, left, c.length)), id: cmd.newId, start: cmd.at, sourceStart: c.sourceStart + left, length: right, fadeIn: 0, fadeOut: Math.min(c.fadeOut, right) }
-      return mapTrack(s, at.track.id, (t) => ({ ...t, clips: (t.clips ?? []).flatMap((x) => (x.id === cmd.id ? [leftClip, rightClip] : [x])) }))
-    }
-    case 'slipClip': {
-      const at = locate(s, cmd.id)
-      if (!at) return no('no such clip')
-      if (!isInt(cmd.sourceStart) || cmd.sourceStart < 0) return no('source offset out of range')
-      return mapTrack(s, at.track.id, (t) => ({ ...t, clips: (t.clips ?? []).map((x) => (x.id === cmd.id ? { ...x, sourceStart: cmd.sourceStart } : x)) }))
-    }
-    case 'duplicateClip': {
-      const at = locate(s, cmd.id)
-      if (!at) return no('no such clip')
-      if (allClips(s).some((x) => x.id === cmd.newId)) return no('a clip with this id exists')
-      const dest = cmd.trackId ? findTrack(s, cmd.trackId) : at.track
-      if (!dest) return no('no such track')
-      if (!EDITABLE_TRACK_TYPES.includes(dest.type)) return no(unsupported(dest))
-      if (!isInt(cmd.start)) return no('start out of range')
-      const copy: MusicClip = { ...at.clip, id: cmd.newId, start: cmd.start }
-      return mapTrack(s, dest.id, (t) => ({ ...t, clips: [...(t.clips ?? []), copy] }))
-    }
-    case 'setClipGain': {
-      const at = locate(s, cmd.id)
-      if (!at) return no('no such clip')
-      if (!isDb(cmd.gainDb)) return no('clip gain out of range')
-      return mapTrack(s, at.track.id, (t) => ({ ...t, clips: (t.clips ?? []).map((x) => (x.id === cmd.id ? { ...x, gainDb: cmd.gainDb } : x)) }))
-    }
-    case 'setClipFades': {
-      const at = locate(s, cmd.id)
-      if (!at) return no('no such clip')
-      if (!isInt(cmd.fadeIn) || !isInt(cmd.fadeOut) || cmd.fadeIn < 0 || cmd.fadeOut < 0) return no('fade length out of range')
-      if (cmd.fadeIn + cmd.fadeOut > at.clip.length) return no('fades are longer than the clip')
-      return mapTrack(s, at.track.id, (t) => ({ ...t, clips: (t.clips ?? []).map((x) => (x.id === cmd.id ? { ...x, fadeIn: cmd.fadeIn, fadeOut: cmd.fadeOut } : x)) }))
-    }
-    case 'setClipEnvelope': {
-      const at = locate(s, cmd.id)
-      if (!at) return no('no such clip')
-      if (cmd.points !== null) {
-        const bad = checkEnvelope(cmd.points, at.clip.length)
-        if (bad) return no(bad)
-      }
-      return mapTrack(s, at.track.id, (t) => ({
-        ...t,
-        clips: (t.clips ?? []).map((x) => {
-          if (x.id !== cmd.id) return x
-          const { gainEnv: _old, ...rest } = x
-          return cmd.points === null ? rest : { ...rest, gainEnv: cmd.points.map((p) => ({ at: p.at, db: p.db })) }
-        })
-      }))
-    }
+    case 'addTrack':
+    case 'removeTrack':
+    case 'renameTrack':
+    case 'reorderTrack':
+    case 'setFrozen':
+    case 'setTrack':
+    case 'setInstrument': return runTrackOps(s, cmd)
+    case 'setParent':
+    case 'setSend':
+    case 'removeSend':
+    case 'setOutput': return runRoutingOps(s, cmd)
+    case 'setLoop':
+    case 'setPunch':
+    case 'setInserts':
+    case 'setMaster':
+    case 'setPanLaw':
+    case 'setTempo':
+    case 'setTimeSig':
+    case 'addMarker': return runTransportOps(s, cmd)
+    case 'addClip':
+    case 'moveClip':
+    case 'trimClip':
+    case 'removeClip':
+    case 'splitClip':
+    case 'slipClip':
+    case 'duplicateClip':
+    case 'setClipGain':
+    case 'setClipFades':
+    case 'setClipEnvelope': return runClipOps(s, cmd)
+    case 'addTakes':
+    case 'setComp':
+    case 'clearComp': return runCompOps(s, cmd)
     case 'batch': {
       let cur = s
       for (const c of cmd.commands) {

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { chooserMove, type ChooserTile } from '../../../shared/loginChooser'
-import { ProfileAvatar } from './HomePage'
+import { ProfileAvatar } from './ProfileAvatar'
 import { Button } from '../ui'
 
 /** The kind line under a tile: the signed-in profile knows its lock; for the others only the name and avatar are shown. */

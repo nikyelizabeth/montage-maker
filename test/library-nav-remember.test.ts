@@ -13,7 +13,7 @@ test('a studio tab leaves the open page for the editor (switchStudio goes throug
 })
 
 test('page pill and Home tabs both read the one shared page list', () => {
-  assert.match(src('src/renderer/src/components/Header.tsx'), /PAGE_DESTINATIONS\.map/)
+  assert.match(src('src/renderer/src/components/HeaderStudioBars.tsx'), /PAGE_DESTINATIONS\.map/)
   assert.match(src('src/renderer/src/components/HomeTopBar.tsx'), /const TABS = PAGE_DESTINATIONS/)
 })
 

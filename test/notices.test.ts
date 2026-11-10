@@ -22,6 +22,11 @@ test('JUCE notice text is present and the existing notices are kept', () => {
   assert.match(j.licence, /JUCE 9 End User Licence/)
   assert.match(j.source, /juce\.com/)
   assert.ok(NOTICES.some((n) => n.name === 'ffmpeg-static'))
+  const ff = NOTICES.find((n) => n.name === 'FFmpeg')
+  assert.ok(ff)
+  assert.match(ff.use, /Self-built ffmpeg\.exe and ffprobe\.exe/)
+  assert.match(ff.licence, /GPL-3\.0-or-later/)
+  assert.match(ff.source, /Corresponding source archive|FFMPEG-COMPLIANCE/)
   // no VST3 code ships yet (plugin hosting is 1.6.8), so no VST3 SDK notice
   assert.ok(!NOTICES.some((n) => /VST/.test(n.name)))
 })

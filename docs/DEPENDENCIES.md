@@ -56,3 +56,34 @@ Primary-source matrix: `planning/legal/G3-PLUGIN-FORMAT-LICENCES.md` (R12a-G3-li
 | Date | Change |
 |---|---|
 | 2026-11-10 | Agent: cursor (Lane C). G-3 licence matrix draft rows added from primary fetches; no packages installed; no product link yet. |
+
+## Optional external video I/O SDKs (not shipped until go)
+
+Packet: `planning/legal/VIDEO-IO-SDK.md` (LEGAL-video-io-sdk-licence-review, 2026-11-10). **No SDK files are committed.** Phase 2 backends stay optional (user-installed vendor runtime). Do not activate About/`notices.ts` rows until manager accepts the packet go/no-go and 3514j4 ships a backend.
+
+| Component | Licence | Fee | Redistributed today | Notice status |
+|---|---|---|---|---|
+| Blackmagic Design Desktop Video SDK (DeckLink / UltraStudio interfaces) | Blackmagic SDK EULA (royalty-free) | None identified | **No** — not shipped until go | Placeholder below; headers-only build against `MM_BLACKMAGIC_SDK_DIR` planned |
+| AJA libajantv2 (NTV2 open-source path) | MIT (Copyright (c) 2023 AJA Video Systems) | None (MIT); Developer Program enrollment terms untested | **No** — not shipped until go | Placeholder below; Win/macOS drivers stay user-installed retail (not MIT) |
+
+### Intended About / third-party notices text (do not wire until go)
+
+**Blackmagic** (not shipped until go):
+
+```text
+Name: Blackmagic Design Desktop Video SDK (DeckLink / UltraStudio interfaces)
+Use: Optional professional video output / capture via user-installed Desktop Video runtime
+Licence: Blackmagic Software Development Kit EULA (royalty-free). SDK headers used at build time only; runtime libraries come from the user's Desktop Video installation. DeckLink, UltraStudio and Blackmagic Design are trademarks of Blackmagic Design Pty. Ltd.
+Source: https://www.blackmagicdesign.com/developer/products/capture-and-playback/sdk-and-software
+Status: NOT SHIPPED until manager accepts planning/legal/VIDEO-IO-SDK.md go/no-go; no SDK files in Mirage packages.
+```
+
+**AJA** (not shipped until go):
+
+```text
+Name: AJA libajantv2 (NTV2 SDK, open-source path)
+Use: Optional professional video I/O via user-installed AJA desktop drivers (Windows/macOS retail installer)
+Licence: MIT License, Copyright (c) 2023 AJA Video Systems. Full permission notice retained in third-party notices when the library (or substantial portions) is redistributed. AJA drivers are not open-source and are not redistributed by Montage Mirage.
+Source: https://github.com/aja-video/libajantv2
+Status: NOT SHIPPED until manager accepts planning/legal/VIDEO-IO-SDK.md go/no-go; no proprietary AJA drivers in Mirage packages.
+```

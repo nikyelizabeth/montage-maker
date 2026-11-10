@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { headerLayout, rightItems, HEADER_WIDTHS, RIGHT_HIDE_ORDER, type HeaderLayoutInput, type HeaderWorkspace } from '../src/shared/headerLayout'
+import {
+  headerLayout,
+  rightItems,
+  studioBarLayout,
+  HEADER_WIDTHS,
+  RIGHT_HIDE_ORDER,
+  type HeaderLayoutInput,
+  type HeaderWorkspace,
+  type StudioBarStudio
+} from '../src/shared/headerLayout'
 
 const base = (o: Partial<HeaderLayoutInput> = {}): HeaderLayoutInput => ({
   width: 1280,
@@ -30,14 +39,16 @@ test('right cluster per workspace', () => {
 })
 
 test('wide windows keep everything on two rows', () => {
+  // Export video is wider than the old "Export" tab (F3); at 1280 a couple of tools may sit in More.
   for (const [width, n] of [[1280, 2], [1920, 7]]) {
     const l = headerLayout(base({ width, tools: tools(n) }))
     assert.equal(l.rows, 2)
     assert.equal(l.menu, 'full')
     assert.equal(l.showName, true)
     assert.deepEqual(l.rightOverflow, [])
-    assert.equal(l.tools.length, n)
+    assert.equal(l.tools.length + l.toolsOverflow.length, n)
     assert.equal(l.toolsRow, 2)
+    if (width >= 1920) assert.equal(l.tools.length, n)
   }
 })
 
@@ -117,4 +128,45 @@ test('every workspace at 800/1000/1280/1920 gives a sane result', () => {
       assert.equal(l.tools.length + l.toolsOverflow.length, 5)
       assert.equal(new Set([...l.right, ...l.rightOverflow]).size, l.right.length + l.rightOverflow.length)
     }
+})
+
+test('studio bar: Export and estimate stay at 1024/1366/1920 for Video, Music and Music Video (F2/F3)', () => {
+  for (const studio of ['video', 'music', 'combined'] as StudioBarStudio[]) {
+    for (const width of [1024, 1366, 1920]) {
+      const l = studioBarLayout({ width, studio, assistant: true, nameWidth: 120 })
+      assert.equal(l.exportBtn, true, `${studio} @${width}: export`)
+      assert.equal(l.estimate, true, `${studio} @${width}: estimate`)
+      assert.ok(l.assistant || l.overflow.includes('assistant'), `${studio} @${width}: AI on bar or in overflow`)
+      if (studio === 'combined') {
+        assert.notEqual(l.transport, 'none', `${studio} @${width}: transport`)
+        // Laptop: AI and Export stay; mode/timecode may yield first.
+        if (width >= 1366) assert.equal(l.assistant, true, `Music Video @${width}: AI visible`)
+      }
+      // Video has no transport: Quick|Advanced fits beside Export+AI at laptop widths.
+      if (studio === 'video' && width >= 1366) assert.equal(l.mode, true, `Video @${width}: Quick|Advanced`)
+      if (studio === 'music') assert.equal(l.transport, 'none')
+    }
+  }
+  // Combined at 1366: Export + AI fully visible (mode may sit in More after the transport).
+  const c1366 = studioBarLayout({ width: 1366, studio: 'combined', assistant: true, nameWidth: 120 })
+  assert.equal(c1366.exportBtn, true)
+  assert.equal(c1366.assistant, true)
+  assert.equal(HEADER_WIDTHS.right.export, 118)
+  assert.ok(HEADER_WIDTHS.transport.full > HEADER_WIDTHS.transport.playStop)
+})
+
+test('studio bar: combined transport collapses before AI leaves (F2)', () => {
+  const wide = studioBarLayout({ width: 1920, studio: 'combined', assistant: true, nameWidth: 180 })
+  assert.equal(wide.transport, 'full')
+  assert.equal(wide.timecode, true)
+  assert.equal(wide.mode, true)
+  assert.equal(wide.assistant, true)
+  const mid = studioBarLayout({ width: 1200, studio: 'combined', assistant: true, nameWidth: 180 })
+  assert.equal(mid.mode, false)
+  assert.ok(mid.overflow.includes('mode'))
+  assert.equal(mid.exportBtn, true)
+  assert.equal(mid.assistant, true)
+  const tight = studioBarLayout({ width: 900, studio: 'combined', assistant: true, nameWidth: 180 })
+  assert.equal(tight.exportBtn, true)
+  assert.ok(tight.transport === 'playStop' || tight.timecode === false)
 })

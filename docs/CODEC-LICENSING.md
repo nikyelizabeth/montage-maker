@@ -6,12 +6,11 @@ Audit2026-11-06 (CL-1/2). **Needs owner/legal review** before distribution decis
 
 | Component | Actual Windows binary evidence | Scope |
 |---|---|---|
-| ffmpeg-static wrapper5.3.0 |FFmpeg6.1.1 essentials_build-www.gyan.dev; GCC12.2.0; SHA256 `04e1307997530f9cf2fe35cba2ca7e8875ca91da02f89d6c7243df819c94ad00` |Separate executable spawned by main; not linked into JUCE |
-| ffprobe-static wrapper3.1.0 |ffprobe4.0.2; GCC7.3.1; SHA256 `4303ec85855340689b1f8aa5d9c1dc06ef3e3090682de3034edc3fca2b0798d5` |Separate probe executable; wrapper MIT does not determine binary licence |
+| Self-built `ffmpeg.exe` (3495f2) | FFmpeg **6.1.1-montage-mirage**; GCC 16.2.0 (MSYS2); `--enable-gpl --enable-version3`; product libs + NVENC/QSV/AMF hooks; built via `npm run build:ffmpeg` | Separate executable spawned by main; not linked into JUCE; preferred path `resources/ffmpeg/` / `vendor/ffmpeg/` / `artifacts/ffmpeg/bin/` |
+| Self-built `ffprobe.exe` (3495f2) | **Same** 6.1.1-montage-mirage tree as ffmpeg.exe | Probe executable; corresponding source is the same archive |
+| ffmpeg-static / ffprobe-static npm | Dev/fallback only when self-built binaries are absent | Must not be the packaged identity after 3495f2 |
 
-Both queried binaries report `--enable-gpl --enable-version3`, with x264/x265 and other libraries. FFmpeg configuration also includes static linking, libaom/libvpx/libopus/libmp3lame/libvorbis, libwebp/libopenjpeg, libass/freetype/fribidi/harfbuzz, libvmaf, librubberband and hardware/OS interface options. Exact unedited `-buildconf` and capability lists are retained under [codec evidence](codec-evidence/README.md); runtime capability listing is not proof all hardware/licences work.
-
-The installed ffmpeg.exe.README identifies upstream FFmpeg commit `e38092ef93`, GPLv3 and gyan build provenance. This is useful identity evidence, **not proof of complete corresponding source/build scripts/patches/dependency sources** for this exact static executable. ffprobe is a different older build; do not reuse the6.1.1 source reference as if it covered4.0.2. Other-platform binaries require independent inspection before release.
+Self-built binaries report `--enable-gpl --enable-version3` with libx264/libx265/libvpx/libaom/libopus/libmp3lame/libvorbis/libzimg and hardware hooks (ffnvcodec/nvenc/nvdec/cuvid, amf, libvpl, dxva2, d3d11va). Minimal enable list is in [legal/FFMPEG-COMPLIANCE.md](legal/FFMPEG-COMPLIANCE.md) and `scripts/ffmpeg/versions.json`. Corresponding source: `npm run ffmpeg:source` → attach archive per [LEGAL-ffmpeg-source-asset.md](../planning/reports/LEGAL-ffmpeg-source-asset.md). Other-platform binaries require independent inspection before release.
 
 ## Product encode/decode/container paths
 
@@ -45,8 +44,10 @@ Container registry: shared/exportFormats.ts offers MP4(H.264/HEVC/AV1),MKV(H.264
 | Binary provenance |Version/buildconf/hash and shipped README commit/source pointer captured |Archive exact correspondence/build recipes/patches/dependency sources and verified access or compliant offer; upstream homepage/commit alone may not suffice — needs legal review |
 | ffprobe source |Actual4.0.2 GPL/version3 binary differs from FFmpeg6.1.1 |Exact builder/dependency/source provenance not established; needs owner/legal remediation plan before claiming compliance |
 | Separation |main spawns FFmpeg/ffprobe; JUCE separately compiled into audio service |No conclusion that aggregation/process IPC resolves all licence interaction; review actual packaging, EULA and combined behavior |
-| Static external libraries |Buildconf enumerates many third-party components beyond x264/x265 |Complete component/source/licence/SBOM review outstanding; transitive native/image/model/installer components count too |
-| Distribution web/source offer |Current notice/source pointer and release pipeline evidence only |No newly created binding source offer or claim external hosting is complete; owner/legal determines required exact sources/offer/availability/retention |
+| Static external libraries |Buildconf enumerates many third-party components beyond x264/x265 |**Gap closed for inventory (2026-11-09):** full component SBOM + flags in [legal/SBOM.md](legal/SBOM.md) / `SBOM.json` (generator `scripts/legal/sbom.mjs`); owner actions in [legal/LICENCE-ACTIONS.md](legal/LICENCE-ACTIONS.md). Transitive native/image rows included; AI model weights none shipped. Counsel still decides obligations. |
+| Distribution web/source offer |Current notice/source pointer and release pipeline evidence only |No newly created binding source offer or claim external hosting is complete; owner/legal determines required exact sources/offer/availability/retention. Owner direction 2026-11-09: self-build FFmpeg + publish source archive (3495f2) before PUBLIC-RELEASE-OK. |
+| Electron/Chromium ffmpeg.dll |Packaged Electron 45.2.3 `ffmpeg.dll` probed 2026-11-09 (sha in SBOM); string-hit heuristic shows h264/aac/hevc/vp9/av1/opus/mp3 tokens; distinct from app `ffmpeg.exe`/`ffprobe.exe` |electron-builder can swap Electron’s no-proprietary-codecs ffmpeg build — feasibility/testing is 3514e, not done here. Patent questions for Chromium decode remain open. |
+| Codec patent programmes at distribution |Via LA AVC/AAC and Access Advance HEVC FAQ terms re-read 2026-11-09 into SBOM + [legal/LEGAL-REVIEW-PACKET.md](legal/LEGAL-REVIEW-PACKET.md) |Keep H.264/HEVC/AAC in plans; AV1/Opus/VP9 available without “risk-free” labelling. No clearance claimed. |
 
 This task fixes the concrete ambiguous ffprobe notice; it does not fabricate missing corresponding source, accept terms, create an offer or purchase a licence. No unproven allegation that a shipped licence text is absent: it was found inside app.asar. Existing1.6.6 release is not republished manually.
 

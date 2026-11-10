@@ -449,6 +449,107 @@ export const MAX_OFFLINE_FADES = 4
 const BUFFER_SIZES: readonly number[] = [16, 32, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384]
 const num = (v: unknown, lo: number, hi: number): v is number => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi
 const whole = (v: unknown, lo: number, hi: number): v is number => num(v, lo, hi) && Number.isInteger(v)
+const bad = (error: string): { ok: false; error: string } => ({ ok: false, error })
+const isPlain = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
+
+function validateWireInstrumentTrackList(list: unknown, err: string, sampleRate?: number): { ok: false; error: string } | null {
+  if (!Array.isArray(list) || list.length < 1 || list.length > MAX_INSTRUMENT_TRACKS) return bad(err)
+  const ids = new Set<string>(), numbers = new Set<number>()
+  for (const t of list) {
+    if (!isPlain(t) || Object.keys(t).some((k) => k !== 'id' && k !== 'track' && k !== 'voice' && k !== 'sampler') || !isValidId(t['id']) || !whole(t['track'], 1, 0xffffffff)) return bad(err)
+    if ('voice' in t && 'sampler' in t) return bad('an instrument track is a synth or a sampler, not both')
+    if ('voice' in t && !validWireVoice(t['voice'], sampleRate)) return bad('invalid instrument voice')
+    if ('sampler' in t && !validWireSampler(t['sampler'])) return bad('invalid instrument sampler')
+    if (ids.has(t['id'] as string) || numbers.has(t['track'] as number)) return bad('duplicate instrument track')
+    ids.add(t['id'] as string); numbers.add(t['track'] as number)
+  }
+  return null
+}
+
+function offlineRenderEvents(ev: unknown): { ok: false; error: string } | null {
+  if (!Array.isArray(ev) || ev.length > MAX_OFFLINE_EVENTS) return bad('too many events')
+  const keys = ['channel', 'source', 'atSample', 'inSample', 'lengthSamples', 'loopSamples', 'gain', 'fades', 'rate']
+  for (const e of ev) {
+    if (!isPlain(e) || Object.keys(e).some((k) => !keys.includes(k))) return bad('bad event')
+    if (!isValidId(e['channel']) || !isValidId(e['source'])) return bad('bad event id')
+    if (!whole(e['atSample'], 0, MAX_SAMPLE) || !whole(e['inSample'], 0, MAX_SAMPLE) || !whole(e['lengthSamples'], 1, MAX_SAMPLE)) return bad('event position out of range')
+    if (e['loopSamples'] !== undefined && !whole(e['loopSamples'], 1, MAX_SAMPLE)) return bad('bad loop length')
+    if (!num(e['gain'], 0, MAX_GAIN)) return bad('event gain out of range')
+    if (e['rate'] !== undefined && !num(e['rate'], 0.25, 4)) return bad('event rate out of range')
+    if (e['fades'] !== undefined) {
+      const f = e['fades']
+      if (!Array.isArray(f) || f.length > MAX_OFFLINE_FADES) return bad('too many fades')
+      for (const x of f) {
+        if (!isPlain(x) || Object.keys(x).some((k) => k !== 'type' && k !== 'startSample' && k !== 'lengthSamples')) return bad('bad fade')
+        if ((x['type'] !== 'in' && x['type'] !== 'out') || !whole(x['startSample'], 0, MAX_SAMPLE) || !whole(x['lengthSamples'], 1, MAX_SAMPLE)) return bad('bad fade')
+      }
+    }
+  }
+  return null
+}
+
+function engineReqMidiInputInject(m: Record<string, unknown>): { ok: false; error: string } | null {
+  if (!validMidiDeviceId(m['deviceId']) || !Array.isArray(m['messages']) || m['messages'].length > 128) return bad('invalid MIDI test input')
+  for (const bytes of m['messages']) {
+    if (!Array.isArray(bytes) || bytes.length < 1 || bytes.length > 4) return bad('invalid MIDI test input')
+    for (const byte of bytes) if (!whole(byte, 0, 255)) return bad('invalid MIDI test input')
+  }
+  return null
+}
+
+function engineReqSetInsert(m: Record<string, unknown>): { ok: false; error: string } | null {
+  if (m['track'] !== '@master' && !isValidId(m['track'])) return bad('bad track id')
+  if (!whole(m['pos'], 0, MAX_INSERTS - 1)) return bad('insert position out of range')
+  if (!whole(m['kind'], 0, 8)) return bad('unknown processor type')
+  if (typeof m['bypass'] !== 'boolean') return bad('bad bypass flag')
+  if (!num(m['mix'], 0, 1)) return bad('dry/wet out of range')
+  const p = m['params']
+  if (!Array.isArray(p) || p.length > MAX_INSERT_PARAMS || !p.every((x) => num(x, -1e6, 1e6))) return bad('parameter out of range')
+  return null
+}
+
+function engineReqSetTrack(m: Record<string, unknown>): { ok: false; error: string } | null {
+  if (!isValidId(m['track'])) return bad('bad track id')
+  if (m['gain'] !== undefined && !num(m['gain'], 0, MAX_GAIN)) return bad('gain out of range')
+  if (m['pan'] !== undefined && !num(m['pan'], -1, 1)) return bad('pan out of range')
+  if (m['trim'] !== undefined && !num(m['trim'], 0, MAX_TRIM)) return bad('trim out of range')
+  if (m['mute'] !== undefined && typeof m['mute'] !== 'boolean') return bad('bad mute flag')
+  if (m['solo'] !== undefined && typeof m['solo'] !== 'boolean') return bad('bad solo flag')
+  return ['gain', 'pan', 'trim', 'mute', 'solo'].some((k) => m[k] !== undefined) ? null : bad('nothing to change')
+}
+
+function engineReqTransport(m: Record<string, unknown>): { ok: false; error: string } | null {
+  const a = m['action']
+  if (a !== 'play' && a !== 'stop' && a !== 'locate' && a !== 'loop') return bad('bad transport action')
+  if (m['atSample'] !== undefined && !whole(m['atSample'], 0, MAX_SAMPLE)) return bad('sample position out of range')
+  if ((m['position'] !== undefined) !== (a === 'locate')) return bad(a === 'locate' ? 'locate needs a position' : 'unexpected field')
+  if (a === 'locate' && !whole(m['position'], -MAX_COUNT_IN_SAMPLES, MAX_SAMPLE)) return bad('position out of range')
+  const loopFields = ['start', 'end', 'enabled'].some((k) => m[k] !== undefined)
+  if (loopFields !== (a === 'loop')) return bad(a === 'loop' ? 'loop needs start, end and enabled' : 'unexpected field')
+  if (a === 'loop') {
+    if (!whole(m['start'], 0, MAX_SAMPLE) || !whole(m['end'], 1, MAX_SAMPLE) || m['end'] <= m['start']) return bad('bad loop range')
+    if (typeof m['enabled'] !== 'boolean') return bad('bad loop flag')
+  }
+  return null
+}
+
+function engineReqRecConfigure(m: Record<string, unknown>): { ok: false; error: string } | null {
+  const t = m['tracks']
+  if (!Array.isArray(t) || t.length > MAX_REC_TRACKS) return bad('bad or too many recording tracks')
+  for (const ch of t) {
+    if (!Array.isArray(ch) || ch.length < 1 || ch.length > MAX_REC_TRACK_CHANNELS) return bad('bad channel count')
+    if (!ch.every((x) => whole(x, 0, MAX_REC_DEVICE_INPUTS - 1))) return bad('bad input channel')
+  }
+  return null
+}
+
+function engineReqRecTrack(m: Record<string, unknown>): { ok: false; error: string } | null {
+  if (!whole(m['track'], 0, MAX_REC_TRACKS - 1)) return bad('bad recording track')
+  if (m['armed'] !== undefined && typeof m['armed'] !== 'boolean') return bad('bad arm flag')
+  if (m['gain'] !== undefined && !num(m['gain'], 0, 1e6)) return bad('gain out of range') // the service clamps to 0..4
+  if (m['monitor'] !== undefined && !REC_MONITORS.includes(m['monitor'] as never)) return bad('bad monitor mode')
+  return ['armed', 'gain', 'monitor'].some((k) => m[k] !== undefined) ? null : bad('nothing to change')
+}
 
 /** Range checks for the engine requests (the native side repeats them). */
 function validateEngineRequest(m: Record<string, unknown>): { ok: false; error: string } | null {
@@ -457,70 +558,18 @@ function validateEngineRequest(m: Record<string, unknown>): { ok: false; error: 
     case 'midiInputPull': case 'midiInputLease': case 'midiInputDisconnect': case 'midiOutputTestRead': case 'midiOutputDisconnect': return validMidiDeviceId(m['deviceId']) ? null : bad('invalid MIDI device id')
     case 'midiInputAck': return validMidiDeviceId(m['deviceId']) && whole(m['leaseId'], 1, 2 ** 40) ? null : bad('invalid MIDI input acknowledgement')
     case 'midiInputCapture': case 'midiOutputTestHold': return validMidiDeviceId(m['deviceId']) && typeof m['on'] === 'boolean' ? null : bad('invalid MIDI capture request')
-    case 'midiInputInject': {
-      if (!validMidiDeviceId(m['deviceId']) || !Array.isArray(m['messages']) || m['messages'].length > 128) return bad('invalid MIDI test input')
-      for (const bytes of m['messages']) {
-        if (!Array.isArray(bytes) || bytes.length < 1 || bytes.length > 4) return bad('invalid MIDI test input')
-        for (const byte of bytes) if (!whole(byte, 0, 255)) return bad('invalid MIDI test input')
-      }
-      return null
-    }
+    case 'midiInputInject': return engineReqMidiInputInject(m)
     case 'midiBatch': return validMidiBatch(m['events']) ? null : bad('invalid MIDI batch')
-    case 'instrumentPrepare': {
-      const list = m['tracks']
-      if (!Array.isArray(list) || list.length < 1 || list.length > MAX_INSTRUMENT_TRACKS) return bad('invalid instrument tracks')
-      const ids = new Set<string>(), numbers = new Set<number>()
-      for (const t of list) {
-        if (typeof t !== 'object' || t === null || Array.isArray(t)) return bad('invalid instrument tracks')
-        const o = t as Record<string, unknown>
-        if (Object.keys(o).some((k) => k !== 'id' && k !== 'track' && k !== 'voice' && k !== 'sampler') || !isValidId(o['id']) || !whole(o['track'], 1, 0xffffffff)) return bad('invalid instrument tracks')
-        if ('voice' in o && 'sampler' in o) return bad('an instrument track is a synth or a sampler, not both')
-        if ('voice' in o && !validWireVoice(o['voice'])) return bad('invalid instrument voice')
-        if ('sampler' in o && !validWireSampler(o['sampler'])) return bad('invalid instrument sampler')
-        if (ids.has(o['id']) || numbers.has(o['track'])) return bad('duplicate instrument track')
-        ids.add(o['id']); numbers.add(o['track'])
-      }
-      return null
-    }
+    case 'instrumentPrepare': return validateWireInstrumentTrackList(m['tracks'], 'invalid instrument tracks')
     case 'setGraph': {
       const g = validateGraphDescription(m['graph'])
       return g.ok ? null : bad(g.error)
     }
     case 'setMaster':
       return num(m['gain'], 0, MAX_GAIN) ? null : bad('master gain out of range')
-    case 'setInsert': {
-      if (m['track'] !== '@master' && !isValidId(m['track'])) return bad('bad track id')
-      if (!whole(m['pos'], 0, MAX_INSERTS - 1)) return bad('insert position out of range')
-      if (!whole(m['kind'], 0, 8)) return bad('unknown processor type')
-      if (typeof m['bypass'] !== 'boolean') return bad('bad bypass flag')
-      if (!num(m['mix'], 0, 1)) return bad('dry/wet out of range')
-      const p = m['params']
-      if (!Array.isArray(p) || p.length > MAX_INSERT_PARAMS || !p.every((x) => num(x, -1e6, 1e6))) return bad('parameter out of range')
-      return null
-    }
-    case 'setTrack': {
-      if (!isValidId(m['track'])) return bad('bad track id')
-      if (m['gain'] !== undefined && !num(m['gain'], 0, MAX_GAIN)) return bad('gain out of range')
-      if (m['pan'] !== undefined && !num(m['pan'], -1, 1)) return bad('pan out of range')
-      if (m['trim'] !== undefined && !num(m['trim'], 0, MAX_TRIM)) return bad('trim out of range')
-      if (m['mute'] !== undefined && typeof m['mute'] !== 'boolean') return bad('bad mute flag')
-      if (m['solo'] !== undefined && typeof m['solo'] !== 'boolean') return bad('bad solo flag')
-      return ['gain', 'pan', 'trim', 'mute', 'solo'].some((k) => m[k] !== undefined) ? null : bad('nothing to change')
-    }
-    case 'transport': {
-      const a = m['action']
-      if (a !== 'play' && a !== 'stop' && a !== 'locate' && a !== 'loop') return bad('bad transport action')
-      if (m['atSample'] !== undefined && !whole(m['atSample'], 0, MAX_SAMPLE)) return bad('sample position out of range')
-      if ((m['position'] !== undefined) !== (a === 'locate')) return bad(a === 'locate' ? 'locate needs a position' : 'unexpected field')
-      if (a === 'locate' && !whole(m['position'], -MAX_COUNT_IN_SAMPLES, MAX_SAMPLE)) return bad('position out of range')
-      const loopFields = ['start', 'end', 'enabled'].some((k) => m[k] !== undefined)
-      if (loopFields !== (a === 'loop')) return bad(a === 'loop' ? 'loop needs start, end and enabled' : 'unexpected field')
-      if (a === 'loop') {
-        if (!whole(m['start'], 0, MAX_SAMPLE) || !whole(m['end'], 1, MAX_SAMPLE) || m['end'] <= m['start']) return bad('bad loop range')
-        if (typeof m['enabled'] !== 'boolean') return bad('bad loop flag')
-      }
-      return null
-    }
+    case 'setInsert': return engineReqSetInsert(m)
+    case 'setTrack': return engineReqSetTrack(m)
+    case 'transport': return engineReqTransport(m)
     case 'renderBlocks':
       if (!SAMPLE_RATES.includes(m['sampleRate'] as never)) return bad('unsupported sample rate')
       if (!whole(m['frames'], 1, 10_000_000)) return bad('frames out of range')
@@ -546,21 +595,8 @@ function validateEngineRequest(m: Record<string, unknown>): { ok: false; error: 
       return whole(m['lengthSamples'], 0, MAX_BOUNCE_SAMPLES) ? null : bad('length out of range')
     case 'bounceRead':
       return whole(m['frames'], 1, MAX_RENDER_PULL_FRAMES) ? null : bad('frames out of range')
-    case 'recConfigure': {
-      const t = m['tracks']
-      if (!Array.isArray(t) || t.length > MAX_REC_TRACKS) return bad('bad or too many recording tracks')
-      for (const ch of t) {
-        if (!Array.isArray(ch) || ch.length < 1 || ch.length > MAX_REC_TRACK_CHANNELS) return bad('bad channel count')
-        if (!ch.every((x) => whole(x, 0, MAX_REC_DEVICE_INPUTS - 1))) return bad('bad input channel')
-      }
-      return null
-    }
-    case 'recTrack':
-      if (!whole(m['track'], 0, MAX_REC_TRACKS - 1)) return bad('bad recording track')
-      if (m['armed'] !== undefined && typeof m['armed'] !== 'boolean') return bad('bad arm flag')
-      if (m['gain'] !== undefined && !num(m['gain'], 0, 1e6)) return bad('gain out of range') // the service clamps to 0..4
-      if (m['monitor'] !== undefined && !REC_MONITORS.includes(m['monitor'] as never)) return bad('bad monitor mode')
-      return ['armed', 'gain', 'monitor'].some((k) => m[k] !== undefined) ? null : bad('nothing to change')
+    case 'recConfigure': return engineReqRecConfigure(m)
+    case 'recTrack': return engineReqRecTrack(m)
     case 'setNullInput':
       return whole(m['channels'], 0, MAX_REC_TRACK_CHANNELS) ? null : bad('bad channel count')
     case 'recStart': {
@@ -608,45 +644,14 @@ function validateOfflineSpec(m: Record<string, unknown>): { ok: false; error: st
     const ins = m['instruments']
     if (!isPlain(ins) || m['events'] !== undefined || Object.keys(ins).some((k) => k !== 'tracks' && k !== 'score')) return bad('invalid instruments')
     const list = ins['tracks']
-    if (!Array.isArray(list) || list.length < 1 || list.length > MAX_INSTRUMENT_TRACKS || !validMidiBatch(ins['score'], MAX_OFFLINE_SCORE, 0)) return bad('invalid instruments')
-    const ids = new Set<string>(), numbers = new Set<number>()
-    for (const t of list) {
-      if (!isPlain(t) || Object.keys(t).some((k) => k !== 'id' && k !== 'track' && k !== 'voice' && k !== 'sampler') || !isValidId(t['id']) || !whole(t['track'], 1, 0xffffffff)) return bad('invalid instruments')
-      if ('voice' in t && 'sampler' in t) return bad('an instrument track is a synth or a sampler, not both')
-      if ('voice' in t && !validWireVoice(t['voice'], m['sampleRate'] as number)) return bad('invalid instrument voice')
-      if ('sampler' in t && !validWireSampler(t['sampler'])) return bad('invalid instrument sampler')
-      if (ids.has(t['id'] as string) || numbers.has(t['track'] as number)) return bad('duplicate instrument track')
-      ids.add(t['id'] as string); numbers.add(t['track'] as number)
-    }
-    return null
+    if (!validMidiBatch(ins['score'], MAX_OFFLINE_SCORE, 0)) return bad('invalid instruments')
+    return validateWireInstrumentTrackList(list, 'invalid instruments', m['sampleRate'] as number)
   }
   if (m['events'] === undefined) return null
-  const ev = m['events']
-  if (!Array.isArray(ev) || ev.length > MAX_OFFLINE_EVENTS) return bad('too many events')
-  const keys = ['channel', 'source', 'atSample', 'inSample', 'lengthSamples', 'loopSamples', 'gain', 'fades', 'rate']
-  for (const e of ev) {
-    if (!isPlain(e) || Object.keys(e).some((k) => !keys.includes(k))) return bad('bad event')
-    if (!isValidId(e['channel']) || !isValidId(e['source'])) return bad('bad event id')
-    if (!whole(e['atSample'], 0, MAX_SAMPLE) || !whole(e['inSample'], 0, MAX_SAMPLE) || !whole(e['lengthSamples'], 1, MAX_SAMPLE)) return bad('event position out of range')
-    if (e['loopSamples'] !== undefined && !whole(e['loopSamples'], 1, MAX_SAMPLE)) return bad('bad loop length')
-    if (!num(e['gain'], 0, MAX_GAIN)) return bad('event gain out of range')
-    if (e['rate'] !== undefined && !num(e['rate'], 0.25, 4)) return bad('event rate out of range')
-    if (e['fades'] !== undefined) {
-      const f = e['fades']
-      if (!Array.isArray(f) || f.length > MAX_OFFLINE_FADES) return bad('too many fades')
-      for (const x of f) {
-        if (!isPlain(x) || Object.keys(x).some((k) => k !== 'type' && k !== 'startSample' && k !== 'lengthSamples')) return bad('bad fade')
-        if ((x['type'] !== 'in' && x['type'] !== 'out') || !whole(x['startSample'], 0, MAX_SAMPLE) || !whole(x['lengthSamples'], 1, MAX_SAMPLE)) return bad('bad fade')
-      }
-    }
-  }
-  return null
+  return offlineRenderEvents(m['events'])
 }
 
 export type Checked<T> = { ok: true; value: T } | { ok: false; error: string }
-const bad = (error: string): { ok: false; error: string } => ({ ok: false, error })
-
-const isPlain = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 const isId = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0
 
 /** True when every number anywhere inside is finite (NaN/Infinity are never valid) and nesting stays shallow. */

@@ -122,6 +122,7 @@ function organisation(c: (typeof COMMANDS)[number], menus: string[]) {
 const rows = COMMANDS.map((c) => ({
   id: c.id,
   label: c.label,
+  shortLabel: c.shortLabel ?? null,
   category: c.category,
   menus: menuPaths.get(c.id) ?? [],
   shortcut: c.shortcut ?? null,
@@ -254,7 +255,12 @@ m.push('## Shared systems: Advanced and Rare (every studio)', '', 'Window manage
 tableFor(sharedAdv, 'video')
 // Cross-checks the audit report ranks.
 const directs = rows.flatMap((r) => r.surfaces.filter((s) => s.via === 'direct').map((s) => `- ${r.id}: ${s.where} "${s.label}"`))
-const renamed = rows.flatMap((r) => r.surfaces.filter((s) => !s.label.startsWith('<') && s.label !== r.label).map((s) => `- ${r.id}: registry "${r.label}" vs ${s.where} "${s.label}"`))
+// Intended short labels (CommandDef.shortLabel) are not "differ" mismatches (UX audit F14).
+const renamed = rows.flatMap((r) =>
+  r.surfaces
+    .filter((s) => !s.label.startsWith('<') && s.label !== r.label && s.label !== (r.shortLabel ?? ''))
+    .map((s) => `- ${r.id}: registry "${r.label}" vs ${s.where} "${s.label}"`)
+)
 const handKeys = rows.flatMap((r) => r.surfaces.filter((s) => s.shortcutText).map((s) => `- ${r.id}: ${s.where} shows "${s.shortcutText}"; registry ${keysOf(r) || 'none'}`))
 const hiddenPrimary = rows.flatMap((r) => (Object.entries(r.tiers) as [OrgContext, Tier][]).filter(([, t]) => t === 'primary').length && !onScreen(r) ? [`- ${r.id} (${r.label}): today ${r.primaryLocation}`] : [])
 m.push('## Cross-checks (generated)', '')

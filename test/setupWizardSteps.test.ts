@@ -3,7 +3,10 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { MAKE_CHOICES, SETUP_STEPS } from '../src/shared/setup'
 
-const src = readFileSync(new URL('../src/renderer/src/components/SetupWizard.tsx', import.meta.url), 'utf8')
+const files = ['SetupWizard.tsx', 'SetupWizardStepContent.tsx', 'SetupWizardSteps.tsx'] as const
+const src = files
+  .map((f) => readFileSync(new URL(`../src/renderer/src/components/${f}`, import.meta.url), 'utf8'))
+  .join('\n')
 
 test('onboarding has the board’s six steps in order', () => {
   assert.deepEqual(
@@ -43,6 +46,6 @@ test('every option of the old seven steps is still in the wizard source, in a st
   for (const l of labels) assert.ok(src.includes(l), `missing option: ${l}`)
   // the welcome step is the hero (step === 0); the rest are bodies keyed by id
   assert.ok(src.includes('onb-hero'), 'step body missing: welcome')
-  for (const id of ['make', 'look', 'profile', 'quick', 'land']) assert.ok(src.includes(`id === '${id}'`), `step body missing: ${id}`)
+  for (const id of ['make', 'look', 'profile', 'quick', 'land']) assert.ok(src.includes(`case '${id}':`), `step body missing: ${id}`)
   for (const old of ['folders', 'protection', 'performance', 'outputs', 'interface', 'summary']) assert.ok(!src.includes(`id === '${old}'`), `old step still used: ${old}`)
 })

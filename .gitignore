@@ -8,3 +8,11 @@ dist-dev/
 planning/
 native/audio-service/build/
 native/audio-service/build-ninja/
+artifacts/
+vendor/ffmpeg/*.exe
+vendor/ffmpeg/*.dll
+
+# Steinberg ASIO SDK (proprietary; never commit) - owner 2026-11-09
+native/third_party/asiosdk*/
+asiosdk*/
+native/third_party/ASIO-SDK*/

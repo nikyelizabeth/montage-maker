@@ -99,14 +99,23 @@ export function UpdatesDialog({ onClose, onInstall }: Props): React.JSX.Element 
                 <tr>
                   <th scope="row">Build</th>
                   <td data-testid="updates-build">
-                    {v.build === 'stable' ? 'Stable' : 'Development (Montage Mirage Dev)'}
+                    {v.build === 'stable'
+                      ? v.version.includes('-dev.')
+                        ? 'Private development build'
+                        : 'Stable private'
+                      : 'Development (Montage Mirage Dev)'}
                     {v.packaged ? '' : ', running from a development folder'}
+                    {v.buildSha ? ` · ${v.buildSha.slice(0, 7)}` : ''}
                   </td>
                 </tr>
                 <tr>
                   <th scope="row">Update channel</th>
                   <td data-testid="updates-channel">
-                    {v.channel === 'latest' ? 'Stable releases' : 'Preview releases (never offered stable installers)'}
+                    {v.channel === 'latest'
+                      ? 'Stable private (milestones only)'
+                      : v.channel === 'development'
+                        ? 'Development (milestones + private-dev)'
+                        : 'Preview releases (never offered stable installers)'}
                   </td>
                 </tr>
                 <tr>
@@ -167,6 +176,12 @@ export function UpdatesDialog({ onClose, onInstall }: Props): React.JSX.Element 
               <input type="checkbox" checked={v.settings.auto} onChange={(e) => void window.api.updates.setSettings({ auto: e.target.checked }).then(setV)} />
               Check for updates automatically (more in Preferences → Updates)
             </label>
+            {v.channel === 'development' && (v.previousBuilds?.length ?? 0) > 0 ? (
+              <p className="hint" data-testid="updates-previous-hint">
+                {v.previousBuilds!.length} previous Development-feed build{v.previousBuilds!.length === 1 ? '' : 's'} listed under Preferences → Updates (explicit
+                rollback only; never automatic).
+              </p>
+            ) : null}
             <details data-testid="updates-notices">
               <summary>Licences and third-party software</summary>
               <p className="hint">

@@ -74,6 +74,7 @@ import type {
   CopyProgress,
   TransferResult
 } from '../shared/library'
+import type { KnownLibrary, KnownLibraryView } from '../shared/knownLibraries'
 import type { ConvertSettings } from '../shared/convert'
 import type { InstallResult, UpdateSettings, UpdatesView, WhatsNew } from '../shared/updates'
 import type { SplitEstimateReply, SplitSettings, SplitSource } from '../shared/split'
@@ -536,8 +537,27 @@ const api = {
     checkBackup: (): Promise<BackupCheck | null> => ipcRenderer.invoke('library:checkBackup'),
     restore: (dir: string): Promise<{ dir: string; files: number } | null> => ipcRenderer.invoke('library:restore', dir),
     move: (): Promise<{ dir: string; files: number; bytes: number; from: string } | null> => ipcRenderer.invoke('library:move'),
-    /** Opens a Library just restored or moved (the previous folder is left as it is). */
+    /** Opens a known Library, or one just restored or moved (the previous folder is left as it is). */
     switchTo: (dir: string): Promise<string> => ipcRenderer.invoke('library:switchTo', dir),
+    /** Remembered libraries for this profile (active + others; missing folders stay listed). */
+    known: (): Promise<KnownLibraryView[]> => ipcRenderer.invoke('library:known'),
+    /** Remove from the list only; files on disk are never deleted. Closing the active one switches or shows empty. */
+    close: (dir: string): Promise<{ closed: string; active: string | null }> => ipcRenderer.invoke('library:close', dir),
+    /** Drop a non-active (usually missing) entry from the remembered list. */
+    removeKnown: (dir: string): Promise<KnownLibrary[]> => ipcRenderer.invoke('library:removeKnown', dir),
+    /** Replace a missing remembered path with a located folder and open it. */
+    locate: (dir: string): Promise<string | null> => ipcRenderer.invoke('library:locate', dir),
+    /** Pick a folder and create an empty Library there (opens it). */
+    newLibrary: (): Promise<string | null> => ipcRenderer.invoke('library:newLibrary'),
+    /** Merge another known Library into the active one (Jobs page; cancellable). Protected libraries are refused. */
+    combine: (
+      sourceRoot: string,
+      how: 'reference' | 'copy',
+      closeSource: boolean
+    ): Promise<{ ok: true; id: string } | { ok: false; error: string }> => ipcRenderer.invoke('library:combine', sourceRoot, how, closeSource),
+    combineReport: (id: string): Promise<{ addedIds: string[]; duplicates: number; foldersAdded: number; collectionsAdded: number; smartAdded: number } | null> =>
+      ipcRenderer.invoke('library:combineReport', id),
+    combineRemoveAdded: (id: string): Promise<{ removed: number; error?: string }> => ipcRenderer.invoke('library:combineRemoveAdded', id),
     cancelCopy: (): Promise<void> => ipcRenderer.invoke('library:cancelCopy'),
     onCopyProgress: (cb: (p: CopyProgress) => void): (() => void) => listen('library:copyProgress', cb),
     protectSetup: (password: string, recovery: boolean): Promise<{ recoveryKey?: string }> => ipcRenderer.invoke('library:protectSetup', password, recovery),

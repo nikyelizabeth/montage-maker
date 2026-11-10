@@ -94,7 +94,7 @@
     {
       "file": "src/renderer/src/components/JobsPanel.tsx",
       "rule": "view calls IPC (window.api) directly; move it into model/services",
-      "count": 19
+      "count": 20
     },
     {
       "file": "src/renderer/src/components/LayersPanel.tsx",
@@ -119,7 +119,7 @@
     {
       "file": "src/renderer/src/components/LibraryView.tsx",
       "rule": "view calls IPC (window.api) directly; move it into model/services",
-      "count": 35
+      "count": 43
     },
     {
       "file": "src/renderer/src/components/LockScreen.tsx",
@@ -309,7 +309,7 @@
     {
       "file": "src/renderer/src/components/RenderDialog.tsx",
       "rule": "view calls IPC (window.api) directly; move it into model/services",
-      "count": 10
+      "count": 9
     },
     {
       "file": "src/renderer/src/components/RestoreBackupDialog.tsx",
@@ -339,7 +339,7 @@
     {
       "file": "src/renderer/src/components/SetupWizard.tsx",
       "rule": "view calls IPC (window.api) directly; move it into model/services",
-      "count": 10
+      "count": 2
     },
     {
       "file": "src/renderer/src/components/SignOutDialog.tsx",

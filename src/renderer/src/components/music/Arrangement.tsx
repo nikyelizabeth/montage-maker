@@ -5,30 +5,40 @@ import { musicSeekedLinked, setLinkSampleRate } from '../../store/combinedPlayhe
 import { useTimelineView } from '../../store/timelineView'
 import { combinedLabelW } from '../../../../shared/timelineView'
 import { Button } from '../../ui/Button'
+import { runCommand } from '../../store/commands'
 import { curvesForTrack, laneLine, propLabel } from '../../../../shared/music/automationLane'
 import type { MusicClip, MusicSection } from '../../../../shared/music/model'
 import { noteRects, trackIconGlyph } from '../../../../shared/musicUi'
 import { TempoMap } from '../../../../shared/music/timebase'
-import { isSnapGrid, snapSample, SNAP_GRIDS, type SnapGrid } from '../../../../shared/music/snap'
+import { snapSample, type SnapGrid } from '../../../../shared/music/snap'
 import {
-  barBeatLabel, clampPps, clipInRange, contentWidthPx, DEFAULT_PPS, dragClip, dragModeAt, EDGE_PX, pxToSample, rulerMarks, sampleToPx, selectClip, visibleRange, zoomAround,
+  barBeatLabel, clampPps, clipInRange, contentWidthPx, DEFAULT_PPS, dragClip, dragModeAt, EDGE_PX, pxToSample, rulerMarks, sampleToPx, visibleRange, zoomAround,
   type ClipGeom, type DragMode
 } from '../../../../shared/music/arrangementView'
 import { stripArm } from '../../../../shared/music/recording'
 import { useRecStrips } from '../../store/recStrips'
 import { importAudioRefs, libraryAudioRefs } from '../../store/musicImport'
 import { droppedItems, endDrag } from '../../store/dragPayload'
-import { clipEditKeyAction, clipEnvelopeCommand, musicCommand, runClipEdit } from '../../store/musicEdits'
+import { clipEnvelopeCommand, musicCommand } from '../../store/musicEdits'
 import { setSelectedClips, setSelectedTrack, useMusicSelection } from '../../store/musicSelection'
 import { commitMusicLoop, locateMusic, musicLoop, musicPlayhead, setMusicLoop, useMusicLoop, useMusicPlayhead } from '../../store/musicTransport'
 import { ClipWave, TakeLanesPanel } from './ArrangementLanes'
+import {
+  ArrangementOverviewRow,
+  ArrangementRulerRows,
+  ArrangementToolbarControls,
+  arrangementCornerLabel,
+  arrangementSectionsInner,
+  readArrangementOverviewPref
+} from './ArrangementUiParts'
+import { arrangementClipDownSelect, arrangementClipUp, arrangementDragOver, arrangementKeyDown, arrangementScrollerScroll } from './ArrangementHandlers'
 import * as projectStore from '../../store/project'
 import { getHeights, putHeights, useTrackHeights } from '../../store/trackHeights'
 import { RULER_H, TRACK_BAND_W, trackSlotVar } from '../../../../shared/timelineVisuals'
 import { OverviewStrip } from '../OverviewStrip'
-import { Popover, Playhead as PlayheadMark, usePlayheadScrub, LoopRange, InOutFlag, MarkerPin, HoverLine, TrimHandle, trimBubbleText, type PlayheadScrub } from '../../ui'
+import { Playhead as PlayheadMark, usePlayheadScrub, LoopRange, InOutFlag, MarkerPin, HoverLine, TrimHandle, trimBubbleText, type PlayheadScrub } from '../../ui'
 import { OPEN_LOWER_EVENT } from '../../store/lowerPanel'
-import { heightOf, isCompact, laneAtHeights, nextPreset, PRESETS, pruneHeights, setAllPreset, setTrackHeight, setTrackPreset, zoomHeights, type HeightPreset, type TrackHeights } from '../../../../shared/music/trackHeights'
+import { heightOf, isCompact, laneAtHeights, nextPreset, pruneHeights, setTrackHeight, setTrackPreset, type TrackHeights } from '../../../../shared/music/trackHeights'
 
 /**
  * Arrangement of the Music Studio (DAW-B9b): track headers (name, mute, solo), a ruler (bars/beats or seconds), virtualised
@@ -160,13 +170,7 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
   const previewRef = useRef<Preview | null>(null)
   const [over, setOver] = useState(false)
   const [note, setNote] = useState('')
-  const [overviewOn, setOverviewOn] = useState(() => {
-    try {
-      return localStorage.getItem('mm.timelineOverview') !== '0'
-    } catch {
-      return true
-    }
-  })
+  const [overviewOn, setOverviewOn] = useState(readArrangementOverviewPref)
   const loop = useMusicLoop()
   const scroller = useRef<HTMLDivElement>(null)
   const drag = useRef<Drag | null>(null)
@@ -285,7 +289,7 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
     if (e.button !== 0) return
     e.stopPropagation()
     scroller.current?.parentElement?.focus()
-    setSelected((s) => (s.includes(c.id) && !e.ctrlKey && !e.shiftKey ? s : selectClip(s, c.id, e.ctrlKey || e.shiftKey || e.metaKey)))
+    arrangementClipDownSelect(e, c, selected, setSelected)
     const box = e.currentTarget.getBoundingClientRect()
     const src = c.media.kind === 'music' ? sources.get(c.media.id) : undefined
     capture(e)
@@ -319,17 +323,7 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
     const p = previewRef.current
     previewRef.current = null
     setPreview(null)
-    if (!d || !p || !d.moved || p.id !== d.id) return
-    const same = p.start === d.origin.start && p.length === d.origin.length && p.sourceStart === d.origin.sourceStart
-    if (d.mode === 'move') {
-      if (same && p.trackIndex === d.trackIndex) return
-      const target = section.tracks[p.trackIndex]
-      const err = musicCommand({ op: 'moveClip', id: d.id, start: p.start, ...(p.trackIndex !== d.trackIndex && target ? { trackId: target.id } : {}) })
-      if (err) setNote(err)
-    } else if (!same) {
-      const err = musicCommand({ op: 'trimClip', id: d.id, sourceStart: p.sourceStart, length: p.length, start: p.start })
-      if (err) setNote(err)
-    }
+    arrangementClipUp(d, p, section, setNote)
   }
 
   // DAW-D14c: MIDI clips move on the tick grid (tempo independent: the clip start is stored in ticks); one undo step per drag.
@@ -375,31 +369,7 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
   }
 
   const onKeyDown = (e: React.KeyboardEvent): void => {
-    if ((e.target as HTMLElement).closest('input, select, textarea')) return
-    // S / Mod+D act on the one selected audio clip only; with no clip selected the key is left alone
-    const edit = clipEditKeyAction(e)
-    if (edit && selected.length === 1) {
-      e.preventDefault()
-      const err = runClipEdit(edit)
-      if (err) setNote(err)
-      return
-    }
-    if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
-      e.preventDefault()
-      editHeights(zoomHeights(heights, ids, e.key === 'ArrowUp' ? 1.25 : 0.8))
-    } else if ((e.key === 'Delete' || e.key === 'Backspace') && selected.length) {
-      e.preventDefault()
-      const gone = selected
-      setSelected([])
-      for (const id of gone) {
-        const err = musicCommand({ op: 'removeClip', id })
-        if (err) setNote(err)
-      }
-    } else if (e.key === 'Escape') setSelected([])
-    else if (e.key === 'a' && (e.ctrlKey || e.metaKey)) {
-      e.preventDefault()
-      setSelected(section.tracks.flatMap((t) => (t.clips ?? []).map((c) => c.id)))
-    }
+    arrangementKeyDown(e, { selected, section, heights, ids, editHeights, setNote, setSelected })
   }
 
   const onDrop = (e: React.DragEvent): void => {
@@ -416,55 +386,7 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
   // The toolbar controls: a row of their own in the Music Studio; in Combined they sit in the ruler's header corner so the
   // timeline has one toolbar (the video one) and one overview (the video OverviewStrip).
   const toolbarControls = (
-    <>
-        <span className="arr-height-label">Height</span>
-        <div role="group" aria-label="Track height, all tracks">
-          {PRESETS.map((p) => (
-            <button key={p} type="button" data-testid={`arr-height-${p}`} aria-pressed={heights.all === p && !Object.keys(heights.per).length} title={`${p[0].toUpperCase()}${p.slice(1)} track height (all tracks)`} onClick={() => editHeights(setAllPreset(heights, p))}>
-              {p === 'compact' ? 'S' : p === 'normal' ? 'M' : 'L'}
-            </button>
-          ))}
-        </div>
-        <Popover label="Arrangement options" trigger="More ▾">
-        <div className="arr-more">
-        <div role="group" aria-label="Ruler">
-          <button type="button" data-testid="arr-ruler-bars" aria-pressed={mode === 'bars'} onClick={() => setMode('bars')}>
-            Bars
-          </button>
-          <button type="button" data-testid="arr-ruler-seconds" aria-pressed={mode === 'seconds'} onClick={() => setMode('seconds')}>
-            Seconds
-          </button>
-        </div>
-        <label>
-          Snap{' '}
-          <select data-testid="arr-snap" value={grid} onChange={(e) => isSnapGrid(e.target.value) && setGrid(e.target.value)}>
-            {SNAP_GRIDS.map((g) => (
-              <option key={g} value={g}>
-                {g === 'off' ? 'Off' : g === 'bar' ? 'Bar' : g === 'beat' ? 'Beat' : g}
-              </option>
-            ))}
-          </select>
-        </label>
-        <div role="group" aria-label="Vertical zoom">
-          <button type="button" data-testid="arr-vzoom-out" aria-label="Shorter tracks" title="Shorter tracks (Alt+Down)" onClick={() => editHeights(zoomHeights(heights, ids, 0.8))}>
-            ↧
-          </button>
-          <button type="button" data-testid="arr-vzoom-in" aria-label="Taller tracks" title="Taller tracks (Alt+Up)" onClick={() => editHeights(zoomHeights(heights, ids, 1.25))}>
-            ↥
-          </button>
-        </div>
-        <div role="group" aria-label="Zoom">
-          <button type="button" data-testid="arr-zoom-out" aria-label="Zoom out" onClick={() => zoomBy(0.8)} disabled={pps <= clampPps(0)}>
-            −
-          </button>
-          <button type="button" data-testid="arr-zoom-in" aria-label="Zoom in" onClick={() => zoomBy(1.25)}>
-            +
-          </button>
-        </div>
-        <span className="arr-hint">Click the ruler to place the playhead · Shift-drag it for a loop · drag clip edges to trim</span>
-        </div>
-        </Popover>
-    </>
+    <ArrangementToolbarControls heights={heights} ids={ids} editHeights={editHeights} mode={mode} setMode={setMode} grid={grid} setGrid={setGrid} pps={pps} zoomBy={zoomBy} />
   )
   // Combined: Height and Zoom dock in the mixer summary bar (CombinedV5); the ruler corner keeps them only until that bar exists.
   const [barSlot, setBarSlot] = useState<HTMLElement | null>(null)
@@ -491,39 +413,24 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
     </div>
   )
   const overviewRow = (
-      <div className="tl-overview-row">
-        <Button
-          className="tl-overview-toggle"
-          data-testid="arr-overview-toggle"
-          aria-pressed={overviewOn}
-          title={overviewOn ? 'Hide the whole-edit overview' : 'Show the whole-edit overview'}
-          onClick={() => {
-            const next = !overviewOn
-            setOverviewOn(next)
-            try {
-              localStorage.setItem('mm.timelineOverview', next ? '1' : '0')
-            } catch {
-              /* memory only */
-            }
+    <ArrangementOverviewRow
+      overviewOn={overviewOn}
+      setOverviewOn={setOverviewOn}
+      overview={
+        <ArrangementOverview
+          section={section}
+          sr={sr}
+          pps={pps}
+          scrollPx={scrollPx}
+          viewW={viewW}
+          endSample={endSample}
+          onScrollTo={(px) => {
+            if (scroller.current) scroller.current.scrollLeft = Math.max(0, px)
           }}
-        >
-          Overview
-        </Button>
-        {overviewOn && (
-          <ArrangementOverview
-            section={section}
-            sr={sr}
-            pps={pps}
-            scrollPx={scrollPx}
-            viewW={viewW}
-            endSample={endSample}
-            onScrollTo={(px) => {
-              if (scroller.current) scroller.current.scrollLeft = Math.max(0, px)
-            }}
-            onZoom={(dir) => zoomBy(dir === 'in' ? 1.25 : 0.8)}
-          />
-        )}
-      </div>
+          onZoom={(dir) => zoomBy(dir === 'in' ? 1.25 : 0.8)}
+        />
+      }
+    />
   )
   // Combined: the SECTIONS row and bar ruler are the top of the ONE timeline (the video pane's ruler slot), scrolled with the lanes.
   const inSlot = linked && rulerSlot !== null
@@ -532,21 +439,7 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
       <div style={{ width: innerW, transform: `translateX(${-scrollPx}px)`, height: '100%', position: 'relative' }}>{inner}</div>
     </div>
   )
-  const sectionsInner =
-    (section.markers?.length ?? 0) > 0 ? (
-      <div className="arr-sections" style={{ width }}>
-        {[...section.markers].sort((a, b) => a.sample - b.sample).map((mk, i, all) => {
-          const next = all[i + 1]
-          const left = sampleToPx(mk.sample, sr, pps)
-          const w = next ? sampleToPx(next.sample - mk.sample, sr, pps) : Math.max(24, width - left)
-          return (
-            <div key={mk.id} className="arr-section" data-testid="arr-section" style={{ left, width: Math.max(2, w - 1), ['--sec' as string]: `var(${trackSlotVar(i)})` }} title={mk.name}>
-              <span>{mk.name}</span>
-            </div>
-          )
-        })}
-      </div>
-    ) : null
+  const sectionsInner = arrangementSectionsInner(section, sr, pps, width)
   const rulerInner = (
     <div className="arr-ruler" ref={rulerRef} data-testid="arr-ruler" role="slider" tabIndex={0} aria-label="Playhead position" aria-valuenow={0} onKeyDown={scrub.onKeyDown} onPointerDown={onRulerDown} onPointerMove={onRulerMove} onPointerLeave={() => setHoverPx(null)} onPointerUp={onRulerUp} style={{ width }}>
       {marks.map((k) => (
@@ -563,20 +456,9 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
       {inSlot && hoverPx !== null && <span className="arr-hover-time" data-testid="arr-hover-time" style={{ left: hoverPx + 6 }}>{mmss(pxToSample(hoverPx, sr, pps) / sr)}</span>}
     </div>
   )
-  const cornerLabel = linked ? (barSlot ? (m ? barBeatLabel(range.start, m) : '') : <div className="arr-corner-tools">{toolbarControls}</div>) : m ? barBeatLabel(range.start, m) : ''
+  const cornerLabel = arrangementCornerLabel(linked, barSlot, m, range.start, toolbarControls)
   const rulerRows = (
-    <>
-      {sectionsInner && (
-        <div className="arr-row arr-section-row" data-testid="arr-sections" style={{ height: 18 }}>
-          <div className="arr-head arr-head-corner" style={{ width: HEADER_W }}>Sections</div>
-          {inSlot ? clipRow(sectionsInner, width) : sectionsInner}
-        </div>
-      )}
-      <div className="arr-row arr-ruler-row" style={{ height: RULER_H }}>
-        <div className="arr-head arr-head-corner" style={{ width: HEADER_W }} title={typeof cornerLabel === 'string' && cornerLabel ? `Bar.beat at the left edge of the view: ${cornerLabel}` : undefined}>{cornerLabel}</div>
-        {inSlot ? clipRow(rulerInner, width) : rulerInner}
-      </div>
-    </>
+    <ArrangementRulerRows sectionsInner={sectionsInner} rulerInner={rulerInner} inSlot={inSlot} clipRow={clipRow} width={width} headerW={HEADER_W} cornerLabel={cornerLabel} />
   )
   return (
     <div className="arrangement" data-testid="arrangement" data-linked={linked ? 'true' : undefined} tabIndex={0} aria-label="Arrangement" onKeyDown={onKeyDown}>
@@ -593,18 +475,8 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
         ref={scroller}
         className={`arr-scroll${over ? ' dropping' : ''}`}
         data-testid="music-lanes"
-        onScroll={(e) => {
-          setScrollPx(e.currentTarget.scrollLeft)
-          if (linked) patchCombinedAxis({ scrollX: e.currentTarget.scrollLeft })
-        }}
-        onDragOver={(e) => {
-          // DAW-CARRY-5b: importing files is editor-only (pathForFile + audio:playback:import); the pop-out is no drop target.
-          if (inView) return
-          if (e.dataTransfer.types.includes('Files') || e.dataTransfer.types.includes('application/x-mm-assets')) {
-            e.preventDefault()
-            setOver(true)
-          }
-        }}
+        onScroll={(e) => arrangementScrollerScroll(e.currentTarget.scrollLeft, linked, setScrollPx)}
+        onDragOver={(e) => arrangementDragOver(e, inView, setOver)}
         onDragLeave={() => setOver(false)}
         onDrop={inView ? undefined : onDrop}
       >
@@ -634,6 +506,16 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
                   </button>
                   {!inView && arrangementArm(rec, section, ti) ? <ArmButton name={t.name} locked={t.locked === true} arm={arrangementArm(rec, section, ti)!} ordinal={section.tracks.slice(0, ti).filter((x) => x.type === 'audio').length} /> : null}</>}
                   <span className="arr-track-db" data-testid="arr-track-db" title={`${t.name} fader`}>{t.gainDb > 0 ? '+' : ''}{t.gainDb.toFixed(1)} dB</span>
+                  {t.type === 'audio' && !inView && (
+                    <details className="mx-menu arr-track-menu" data-testid="arr-track-menu">
+                      <summary className="mx-menu-sum" aria-label={`Track menu of ${t.name}`} title="Track actions">⋯</summary>
+                      <div className="mx-tools" role="group" aria-label={`${t.name} track actions`}>
+                        <Button kind="secondary" data-testid="arr-track-add-audio" title="Choose audio files and place them at the playhead" onClick={() => void runCommand('music.addAudio')}>
+                          Add audio…
+                        </Button>
+                      </div>
+                    </details>
+                  )}
                   <button type="button" data-testid="arr-track-height" aria-label={`Height of ${t.name}: ${laneHs[ti]} pixels. Click for the next size`} title="Track height (compact / normal / expanded)" onClick={() => editHeights(setTrackPreset(heights, t.id, nextPreset(laneHs[ti])))}>
                     ↕
                   </button>
@@ -659,6 +541,13 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
                   />
                 </div>
                 <div className="arr-lane" style={{ width }} onPointerDown={() => setSelected([])}>
+                  {t.type === 'audio' && !inView && (t.clips ?? []).length === 0 && (
+                    <div className="arr-lane-empty" data-testid="arr-lane-empty">
+                      <Button kind="secondary" data-testid="arr-lane-add-audio" title="Choose audio files and place them at the playhead" onClick={(e) => { e.stopPropagation(); void runCommand('music.addAudio') }}>
+                        Add audio…
+                      </Button>
+                    </div>
+                  )}
                   {linked && (section.markers?.length ?? 0) > 0 && (
                     <div className="arr-sec-tints" aria-hidden="true" data-testid="arr-sec-tints">
                       {[...section.markers].sort((a, b) => a.sample - b.sample).map((mk, i, all) => {

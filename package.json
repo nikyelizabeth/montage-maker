@@ -12,6 +12,11 @@
     "test": "node --import ./test/ts-hooks.mjs --test --test-timeout=60000 --test-concurrency=8 test/*.test.ts test/*.test.tsx test/ui/*.test.ts",
     "design:check": "node scripts/design-check.mjs",
     "qa:ui": "node scripts/qa-ui/run.mjs",
+    "qa:ui:serial": "node scripts/qa-ui/run.mjs --shards=1",
+    "qa:ui:1": "node scripts/qa-ui/run.mjs --shard=1/4",
+    "qa:ui:2": "node scripts/qa-ui/run.mjs --shard=2/4",
+    "qa:ui:3": "node scripts/qa-ui/run.mjs --shard=3/4",
+    "qa:ui:4": "node scripts/qa-ui/run.mjs --shard=4/4",
     "test:changed": "node scripts/test-changed.mjs",
     "drill:crash": "node --import ./test/ts-hooks.mjs scripts/drill/run.ts",
     "drill:restore": "node --import ./test/ts-hooks.mjs --test test/restoreDrill.test.ts",
@@ -24,6 +29,8 @@
     "help:shot":"node scripts/copy-help-shot.mjs",
     "icons:build": "node scripts/make-icons.mjs",
     "build:native": "node scripts/build-native.mjs",
+    "build:ffmpeg": "node scripts/ffmpeg/build.mjs",
+    "ffmpeg:source": "node scripts/ffmpeg/source-archive.mjs",
     "test:repeat": "node scripts/repeat-test.mjs",
     "test:native": "node --import ./test/ts-hooks.mjs --test --test-timeout=60000 test/native/audioServiceNative.test.ts test/native/audioEngineNative.test.ts test/native/audioServiceV2.test.ts test/native/audioClipNative.test.ts test/native/audioPlaybackNative.test.ts test/native/audioBusyProtectedNative.test.ts test/native/audioBufferSizesNative.test.ts test/native/audioRenderNative.test.ts test/native/audioStemsNative.test.ts",
     "test:rt": "native\\audio-service\\build\\Release\\mm-rt-test.exe",
@@ -41,8 +48,10 @@
     "soak:rt:legacy": "native\\audio-service\\build\\Release\\mm-rt-test.exe soak 60 legacy",
     "dist": "node scripts/dist.mjs dev",
     "dist:stable": "node scripts/dist.mjs stable",
+    "devbuild": "node scripts/devbuild/index.mjs",
     "lint:boundaries": "node scripts/check-boundaries.mjs",
     "lint:i18n": "node scripts/check-i18n-strings.mjs",
+    "task:lint": "node scripts/task-lint.mjs",
     "docs:map": "node scripts/docs-map.mjs",
     "docs:map:check": "node scripts/docs-map.mjs --check",
     "audit:release": "node scripts/audit-release.mjs",
@@ -56,6 +65,7 @@
     "health:check": "node scripts/health/check.mjs",
     "journeys": "node scripts/journeys.mjs",
     "health:update": "node scripts/health/check.mjs --update",
+    "scorecard": "node scripts/scorecard/index.mjs",
     "docs:copy-instrument-shots": "node -e \"const f=require('fs');const s='planning/app/shots/codex-instrument-';const d='docs/help/music/images/';f.copyFileSync(s+'picker-1280x800.png',d+'instrument-picker.png');f.copyFileSync(s+'bounce-1280x800.png',d+'instrument-bounce.png')\"",
     "verify:dev": "node scripts/verify-dev-env.mjs"
   },
@@ -110,6 +120,11 @@
       {
         "from": "native/audio-service/build/Release/mm-audio-service.exe",
         "to": "audio-service/mm-audio-service.exe"
+      },
+      {
+        "from": "vendor/ffmpeg",
+        "to": "ffmpeg",
+        "filter": ["**/*", "!README.md"]
       }
     ],
     "asarUnpack": [

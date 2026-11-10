@@ -6,6 +6,20 @@ export function testHooksOn(env: Record<string, string | undefined>, isPackaged:
   return !isPackaged && env['MM_TEST_HOOKS'] === '1' && !!env['MONTAGE_USER_DATA']
 }
 
+/** How test-launched windows interact with the owner's desktop (PROC-ui-tests-background-windows). Null outside test hooks. */
+export type TestWindowMode = 'background' | 'foreground' | 'hidden'
+
+/**
+ * MM_TEST_WINDOW_MODE: background (default under test hooks) | foreground | hidden.
+ * Packaged builds and runs without MM_TEST_HOOKS never honour it.
+ */
+export function testWindowMode(env: Record<string, string | undefined>, isPackaged: boolean): TestWindowMode | null {
+  if (!testHooksOn(env, isPackaged)) return null
+  const raw = (env['MM_TEST_WINDOW_MODE'] ?? 'background').trim().toLowerCase()
+  if (raw === 'foreground' || raw === 'hidden' || raw === 'background') return raw
+  return 'background'
+}
+
 /**
  * Dev override for the `musicStudio` flag (DAW-B6): on only where `testHooksOn` AND MM_FLAG_MUSIC_STUDIO=1. A packaged build never
  * honours it, so the shipped default (off) cannot be changed from outside.

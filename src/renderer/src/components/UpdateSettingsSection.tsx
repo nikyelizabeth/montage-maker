@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
-import { Switch } from '../ui'
-import { INTERVAL_CHOICES, type UpdateSettings, type UpdatesView } from '../../../shared/updates'
+import { Button, Switch } from '../ui'
+import { FEED_LABEL, INTERVAL_CHOICES, type FeedPreference, type UpdateSettings, type UpdatesView } from '../../../shared/updates'
+import { isPrivateDevVersion } from '../../../shared/flags'
+import { labsFlagEnabled } from './LabsSettingsSection'
 
 const when = (ms: number | null): string => (ms ? new Date(ms).toLocaleString() : 'Never')
 
@@ -29,16 +31,25 @@ const intervalLabel = (m: number): string => (m < 60 ? `${m} minutes` : m === 60
 /** Preferences → Updates (requirements §9). Values are saved by the main process; nothing else is sent anywhere. */
 export function UpdateSettingsSection(): React.JSX.Element {
   const [v, setV] = useState<UpdatesView | null>(null)
+  const [labsRollback, setLabsRollback] = useState(() => labsFlagEnabled('labs.showRollbackList'))
   useEffect(() => {
     void window.api.updates.get().then(setV)
-    return window.api.updates.onChanged(setV)
+    const off = window.api.updates.onChanged(setV)
+    const onLabs = (): void => setLabsRollback(labsFlagEnabled('labs.showRollbackList'))
+    window.addEventListener('montage-labs-changed', onLabs)
+    return () => {
+      off()
+      window.removeEventListener('montage-labs-changed', onLabs)
+    }
   }, [])
   if (!v) return <p className="hint">Loading update settings…</p>
   const s = v.settings
   const set = (patch: Partial<UpdateSettings>): void => void window.api.updates.setSettings(patch).then(setV)
-  const toggle = (key: 'auto' | 'autoDownload' | 'autoSave' | 'notify' | 'whatsNew', label: string, title: string): React.JSX.Element => (
+  const toggle = (key: 'auto' | 'autoDownload' | 'autoSave' | 'notify' | 'whatsNew' | 'isolatedDevProfile', label: string, title: string): React.JSX.Element => (
     <Switch className="field" label={label} checked={s[key]} title={title} onChange={(on) => set({ [key]: on })} />
   )
+  const sharedIdentity = v.build === 'stable'
+  const showRollback = sharedIdentity && (s.feed === 'development' || isPrivateDevVersion(v.version))
   return (
     <div data-testid="update-settings">
       <h3>Updates</h3>
@@ -48,6 +59,12 @@ export function UpdateSettingsSection(): React.JSX.Element {
             <th scope="row">Installed version</th>
             <td data-testid="upd-version">{v.version}</td>
           </tr>
+          {v.buildSha ? (
+            <tr>
+              <th scope="row">Build</th>
+              <td data-testid="upd-build-sha">{v.buildSha}</td>
+            </tr>
+          ) : null}
           <tr>
             <th scope="row">Last successful check</th>
             <td data-testid="upd-last">{when(v.lastCheck)}</td>
@@ -59,6 +76,25 @@ export function UpdateSettingsSection(): React.JSX.Element {
         </tbody>
       </table>
       {v.status.state === 'downloading' && <progress value={v.status.percent} max={100} aria-label="Download progress" />}
+      {sharedIdentity ? (
+        <div className="field" data-testid="upd-feed">
+          <span>Update channel</span>
+          <div className="row" title="Stable private offers milestone releases only. Development also offers private-dev builds.">
+            <Button
+              aria-pressed={s.feed === 'stablePrivate'}
+              onClick={() => set({ feed: 'stablePrivate' as FeedPreference })}
+            >
+              {FEED_LABEL.stablePrivate}
+            </Button>
+            <Button
+              aria-pressed={s.feed === 'development'}
+              onClick={() => set({ feed: 'development' as FeedPreference })}
+            >
+              {FEED_LABEL.development}
+            </Button>
+          </div>
+        </div>
+      ) : null}
       {toggle('auto', 'Automatically check for updates', 'Checks the public release page shortly after start-up and then at the interval below. Never blocks editing.')}
       <label className="field">
         <span>Check interval</span>
@@ -72,13 +108,17 @@ export function UpdateSettingsSection(): React.JSX.Element {
       </label>
       <div className="field">
         <span>Stable releases only</span>
-        {v.stableOnly ? (
-          <span data-testid="upd-stable-only" title="Stable builds are only ever offered published, stable releases (never alpha, beta, preview, release-candidate, draft or development builds). This cannot be turned off.">
-            ☑ On (enforced)
-          </span>
-        ) : (
+        {v.build === 'dev' ? (
           <span data-testid="upd-stable-only" title="This development build follows the separate preview channel and is never offered stable installers.">
             Not applicable: preview channel
+          </span>
+        ) : s.feed === 'stablePrivate' ? (
+          <span data-testid="upd-stable-only" title="Stable private only offers published milestone releases (never private-dev, preview, alpha, beta, draft).">
+            ☑ On (Stable private)
+          </span>
+        ) : (
+          <span data-testid="upd-stable-only" title="Development channel also offers private-dev builds. Rollback is explicit only.">
+            Off (Development channel)
           </span>
         )}
       </div>
@@ -93,6 +133,36 @@ export function UpdateSettingsSection(): React.JSX.Element {
       />
       {toggle('notify', 'Show update notifications', 'Shows the small notice when an update is available or downloading')}
       {toggle('whatsNew', 'Show What’s New after updating', 'Shows the release notes once after a new version is installed')}
+      {sharedIdentity
+        ? toggle(
+            'isolatedDevProfile',
+            'Use a separate development profile',
+            'Optional separate user-data folder for private-dev experiments. Forced on for Schema-risk builds.'
+          )
+        : null}
+      {showRollback ? (
+        <div className="field" data-testid="upd-previous-builds">
+          <span>Install a previous build…</span>
+          {!labsRollback ? (
+            <p className="hint">
+              Turn on <strong>Show previous-build list in Updates</strong> under Preferences → Labs to enable explicit rollback
+              installs (never automatic).
+            </p>
+          ) : v.previousBuilds && v.previousBuilds.length > 0 ? (
+            <ul>
+              {v.previousBuilds.map((b) => (
+                <li key={b.version} data-testid={`upd-previous-${b.version}`}>
+                  <span>{b.version}</span>
+                  {b.name ? ` — ${b.name}` : ''}
+                  <span className="hint"> (explicit rollback; Install via model/IPC follow-up — view must not call window.api)</span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="hint">Previous private-dev builds appear here once the Development feed lists them.</p>
+          )}
+        </div>
+      ) : null}
       <div className="row">
         <button onClick={() => void window.api.updates.check().then(setV)} disabled={v.status.state === 'checking' || v.status.state === 'downloading' || v.status.state === 'downloaded'}>
           Check now

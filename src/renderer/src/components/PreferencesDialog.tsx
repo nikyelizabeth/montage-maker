@@ -6,6 +6,7 @@ import { AppearanceSettings } from './AppearanceSettings'
 import { AccessibilitySettings } from './AccessibilitySettings'
 import { OnlineAssistantSettings } from './OnlineAssistantSettings'
 import { UpdateSettingsSection } from './UpdateSettingsSection'
+import { LabsSettingsSection } from './LabsSettingsSection'
 import type { UiPrefs } from '../../../shared/types'
 import { COUNTDOWN_MAX, COUNTDOWN_MIN, JOB_KINDS, KIND_LABEL, type BackgroundSettings, type FinishAction } from '../../../shared/background'
 import { optionalTools, setToolHidden } from '../../../shared/toolbarModel'
@@ -104,8 +105,8 @@ export function PreferencesDialog({ ui, onChange, onRestoreWorkspace, background
           </label>
         )}
         <label className="field">
-          <span>Open the Montage workspace in</span>
-          <select value={ui.startMode} title="Whether the Montage workspace starts in Quick or Advanced Mode when the app opens. Projects aren’t affected." onChange={(e) => onChange({ ...ui, startMode: e.target.value as UiPrefs['startMode'] })}>
+          <span>Open Video Studio in</span>
+          <select value={ui.startMode} title="Whether Video Studio starts in Quick or Advanced Mode when the app opens. Projects aren’t affected." onChange={(e) => onChange({ ...ui, startMode: e.target.value as UiPrefs['startMode'] })}>
             <option value="last">The mode I used last</option>
             <option value="quick">Quick Mode</option>
             <option value="advanced">Advanced Mode</option>
@@ -248,6 +249,9 @@ export function PreferencesDialog({ ui, onChange, onRestoreWorkspace, background
         </Group>
         <Group id="updates" show={show} heading={false}>
           <UpdateSettingsSection />
+        </Group>
+        <Group id="labs" show={show} heading={false}>
+          <LabsSettingsSection />
         </Group>
         <Group id="background" show={show}>
         <p className="hint">
