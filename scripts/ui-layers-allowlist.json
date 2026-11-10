@@ -397,11 +397,6 @@
       "count": 9
     },
     {
-      "file": "src/renderer/src/components/UpdateSettingsSection.tsx",
-      "rule": "view calls IPC (window.api) directly; move it into model/services",
-      "count": 5
-    },
-    {
       "file": "src/renderer/src/navigation/navState.ts",
       "rule": "model must not import view",
       "count": 1
