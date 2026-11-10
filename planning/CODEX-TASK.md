@@ -1,13 +1,14 @@
 ﻿## STATE (updated 2026-11-10 by claude-opus)
-Last commit: (this commit) 1.6.10 plugins: DAW-E2 cp3 native mm-plugin-scanner.exe (prev abdb043f cp1-2)
-Done: cp3 (native/audio-service/src/PluginScanner.cpp JUCE headless VST3, stdout answer channel, plugin stdio -> NUL; crash/hang stub DLLs test/scan_stub.cpp; CMake + build-native + extraResources + SBOM + test:native; test/native/pluginScanNative.test.ts 3/3 incl. real MUtility/TONEX), cp1 (src/shared/plugins/scan.ts: strict scanner-output parsing, cache doc, quarantine, browser rows; test/pluginScan.test.ts 5/5), cp2 (src/main/pluginScanner.ts: one child per file, 30 s timeout, 256 KiB output cap, allow-list env/no key material, crash/timeout/invalid -> quarantine, pool of 2, folder validation, bundle listing without following links, plugincache .json/.enc load/save with corrupt->rebuild and locked->nothing read; 'plugincache' added to AppFile; test/pluginScanRunner.test.ts 8/8 with test/fixtures/fake-plugin-scanner.mjs)
-Next action: cp4 IPC (musicStudio-gated) + Plugin Browser UI + help; RH-2 sandboxed scanner launch as follow-up if not reached.
+Last commit: (this commit) 1.6.10 plugins: DAW-E2 cp4 IPC + Plugin Browser + help + notices (prev daeb6ca8 cp3, abdb043f cp1-2)
+Done: ALL. cp4 (src/main/pluginScanIpc.ts musicStudio-gated editor-only IPC, lock cancels scan; preload api.plugins; store/plugins.ts; PluginBrowser.tsx dialog via Tools > Plugins... (music.pluginBrowser); help docs/help/music/plugins.md + image; VST3 SDK notice; harness:plugins 9/9; full npm test exit 0, typecheck, build OK), cp3 (native/audio-service/src/PluginScanner.cpp JUCE headless VST3, stdout answer channel, plugin stdio -> NUL; crash/hang stub DLLs test/scan_stub.cpp; CMake + build-native + extraResources + SBOM + test:native; test/native/pluginScanNative.test.ts 3/3 incl. real MUtility/TONEX), cp1 (src/shared/plugins/scan.ts: strict scanner-output parsing, cache doc, quarantine, browser rows; test/pluginScan.test.ts 5/5), cp2 (src/main/pluginScanner.ts: one child per file, 30 s timeout, 256 KiB output cap, allow-list env/no key material, crash/timeout/invalid -> quarantine, pool of 2, folder validation, bundle listing without following links, plugincache .json/.enc load/save with corrupt->rebuild and locked->nothing read; 'plugincache' added to AppFile; test/pluginScanRunner.test.ts 8/8 with test/fixtures/fake-plugin-scanner.mjs)
+Next action: none in this task. Follow-ups queued: planning/queue/35201-UIREVIEW-DAW-E2.md, planning/queue/3520b-DAW-E2b-sandboxed-scanner.md. Report planning/reports/DAW-E2.md.
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
+Output: abdb043f, daeb6ca8, final cp4 commit (see git log "DAW-E2 cp4")
 Model: opus
 Agents: claude-opus
 Id: DAW-E2

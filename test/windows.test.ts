@@ -173,6 +173,14 @@ test('shared UI state (D3.6): views read from the editor and send intents; the e
   for (const ch of ['session:set', 'project:save', 'settings:set', 'security:lock', 'library:op', 'library:protectLock', 'jobs:addRender', 'jobs:addConvert', 'scan:start', 'media:relink']) assert.ok(r.refusal(from(3), ch, 'invoke'), `${ch}: editor only`)
 })
 
+test('DAW-E2: plugin scan channels are editor-only', () => {
+  const r = setup()
+  for (const channel of ['plugins:list', 'plugins:scan', 'plugins:cancelScan', 'plugins:clearQuarantine', 'plugins:addFolder', 'plugins:removeFolder']) {
+    assert.equal(r.refusal(from(1), channel, 'invoke'), null)
+    for (const id of [2, 3, 4]) assert.ok(r.refusal(from(id), channel, 'invoke'), `${channel} stays editor-only`)
+  }
+})
+
 test('DAW-C10: a view may invoke audio:transport (play/stop/locate/loop only) and no other audio channel', () => {
   const r = setup()
   for (const role of [3, 4]) assert.equal(r.refusal(from(role), 'audio:transport', 'invoke'), null)

@@ -6,8 +6,8 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Counts
 
-- commands: 216
-- menuEntries: 170
+- commands: 217
+- menuEntries: 171
 - withShortcut: 91
 - localShortcuts: 85
 - commandSearchOnly: 47
@@ -133,6 +133,7 @@ New features must be added to the registry (so they appear here, in menus and in
 | Music Studio | studio.music | View > Music Studio | `Ctrl+Alt+2` | global | unlocked, music-studio | shared | P | Studio bar page pill |
 | Music Video Studio | studio.combined | View > Music Video Studio | `Ctrl+Alt+3` | global | unlocked, music-studio | shared | P | Studio bar page pill |
 | Audio device setup… | music.deviceSetup | Ctrl K only |  | global | unlocked, studio:music+combined | music | A | Ctrl K only |
+| Plugins… | music.pluginBrowser | Tools > Plugins… |  | global | unlocked, studio:music+combined | music | A | Menu: Tools > Plugins… |
 | Show keyboard | music.showKeyboard | Ctrl K only |  | global | unlocked, studio:music+combined | music | S | Lower panel tabs |
 | Toggle computer keys | music.toggleComputerKeys | Ctrl K only |  | global | unlocked, studio:music+combined | music | A | Ctrl K only |
 | Focus preview | view.focusPreview | View > Focus preview |  | global | unlocked, workspace:montage | video | A | Montage toolbar |
@@ -294,7 +295,7 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Reach summary
 
-- Every command is reachable by Ctrl K (Command Search). 47 of 216 have no menu entry:
+- Every command is reachable by Ctrl K (Command Search). 47 of 217 have no menu entry:
   - library.addToProject (Library: Add selection to project)
   - library.favorite (Library: Favourite selection)
   - browser.back (Browser: Back)

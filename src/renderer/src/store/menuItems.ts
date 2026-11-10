@@ -82,7 +82,7 @@ export const APP_COMMAND_IDS: readonly string[] = [
   'project.unlock', 'project.lock', 'project.changePassword', 'project.recovery', 'project.removePassword', 'project.protect', 'project.collect',
   'security.lockNow', 'security.open', 'profile.open', 'security.signOut', 'media.importFiles', 'media.importFolder', 'media.fromLibrary', 'player.openFile', 'player.open', 'help.shortcuts', 'search.open',
   'edit.undo', 'edit.redo', 'prefs.open',
-  'studio.video', 'studio.music', 'studio.combined', 'file.newMusic', 'music.deviceSetup', 'music.addAudio', 'music.exportWav', 'music.importMidi', 'music.exportMidi', 'music.cancelBounce',
+  'studio.video', 'studio.music', 'studio.combined', 'file.newMusic', 'music.deviceSetup', 'music.pluginBrowser', 'music.addAudio', 'music.exportWav', 'music.importMidi', 'music.exportMidi', 'music.cancelBounce',
   // UX-music-add-audio-visible (F7): bind Edit › Music clip / Arrangement rows (handlers already lived on App for Ctrl K).
   'music.splitClip', 'music.deleteClips', 'music.duplicateClip', 'music.clipGain', 'music.clipFades', 'music.clipEnvelopeClear', 'music.panLaw',
   'workspace.montage', 'workspace.library', 'workspace.convert', 'workspace.split', 'workspace.jobs', 'workspace.browser',

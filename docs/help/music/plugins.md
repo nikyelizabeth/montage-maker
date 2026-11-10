@@ -1,32 +1,40 @@
 # Plug-ins (VST3)
 
-Montage Mirage does **not** host third-party VST3 plug-ins in the current build. Built-in Music Studio processors (EQ, Comp, and the other insert chips the mixer already offers) are separate from VST3 hosting. Scan, load, editor windows and project recall for VST3 instruments/effects are planned work; they are not available here.
+Music Studio can **find and list** your VST3 plug-ins. It does **not yet load them into tracks**: inserting a VST3 instrument or effect, its editor window and project recall are later work (DAW-E3/E4). Built-in Music Studio processors (EQ, Comp and the other insert chips in the mixer) are separate and work as before.
 
 ## Use it
 
-There is nothing to enable yet. Do not look for a plug-in browser, VST3 scan folder or “VST compatible” badge in this version — those controls are not shipped.
+1. In Music or Music Video Studio, open **Tools › Plugins…** (or search "Plugins" with Ctrl K).
+2. Press **Scan**. Montage Mirage reads the standard VST3 folders (`C:\Program Files\Common Files\VST3` and your own `AppData\Local\Programs\Common\VST3`) plus any folders you added.
+3. The list shows each plug-in's name, vendor and type (Instrument or Effect). Type in the search box to filter by name, vendor or file; use **All / Instruments / Effects / Quarantined** to narrow the list.
+4. **Add folder…** picks another plug-in folder on a local drive. **Remove** takes it off the list; its plug-ins disappear at the next scan.
 
-When VST3 hosting ships in a later release:
+Scanning only happens when you press Scan: never when the app starts, never in Video Studio. Files that did not change since the last scan are not read again, so later scans are quick.
 
-1. About → **Licences and third-party software** will list the Steinberg VST 3 SDK (MIT) and keep its copyright notice.
-2. Credits / About will include the trademark line: **VST is a registered trademark of Steinberg Media Technologies GmbH.**
-3. Help and docs that mention VST will keep that attribution (see [VST3 notices](../../legal/VST3-NOTICES.md)).
+## Quarantine
+
+Each plug-in file is opened in a **separate, short-lived scanner program**, one file at a time (two at once at most). If a plug-in crashes the scanner, does not answer within 30 seconds, returns an invalid description or contains no plug-in, that file is **quarantined**: it stays in the list with a **Quarantined** badge and the reason, and it is not read again. The app and the rest of the scan carry on.
+
+- **Clear** on a quarantined row makes the next scan read that file again. If it still fails, it goes straight back into quarantine.
+- Updating a quarantined plug-in (a new file size or date) also lets the next scan try it again.
+
+![Plugins dialog with a quarantined plug-in and its reason](images/plugins-quarantine.png)
 
 ## Shortcuts
 
-None. No plug-in host commands are registered in this build.
+None of its own. **Tools › Plugins…** and Ctrl K reach it; **Stop** cancels a running scan.
 
 ## Limits and troubleshooting
 
-- Saying “VST3” here does **not** mean plug-ins run, scan or restore today.
-- Do not install a Steinberg licence or SDK for Mirage: the app does not ask you to.
-- ASIO device drivers are a separate topic ([audio devices](devices.md)); they are not VST3 plug-ins.
-- Protected projects never send private media into a plug-in host that does not exist yet; when hosting lands, protected rules stay in force.
+- "Listed" does **not** mean the plug-in runs. Hosting comes in a later release; until then nothing in a project uses a VST3 plug-in.
+- The scanner runs with your normal Windows rights but gets no Montage Mirage keys, passwords or project paths. It is not yet inside the plug-in sandbox described in the security notes; that is a planned follow-up.
+- Folders on network shares, whole drives, and folders inside Montage Mirage data, the Library or a project are refused.
+- The plug-in list is stored per profile. On a profile with encryption on it is stored encrypted; while the profile is locked nothing is read or shown.
+- If the saved list cannot be read (for example a damaged file), it starts empty with a notice; press Scan to fill it again.
+- Some plug-ins only report their channel layout when loaded; those show no layout detail yet.
+- Do not install a Steinberg licence or SDK for Mirage: the app does not ask you to. ASIO device drivers are a separate topic ([audio devices](devices.md)).
+- VST is a registered trademark of Steinberg Media Technologies GmbH. The VST 3 SDK licence (MIT) is listed in About › Licences and third-party software; see also [VST3 notices](../../legal/VST3-NOTICES.md).
 
 ## Interface levels
 
-Quick / Standard / Pro do not hide a secret plug-in host. The feature is absent for every level until the hosting release.
-
-## Evidence
-
-Docs task **DOCS-VST3-notices-and-sdk-pin** (2026-11-09): SDK pin **VST 3.8.0**, MIT obligations and Steinberg Usage Guidelines summarised in `docs/legal/VST3-NOTICES.md`. No in-app harness shot — there is no plug-in UI to capture.
+Quick / Standard / Pro show the same Plugins dialog; it is an Advanced-tier command (Tools menu and Ctrl K), hidden while Music Studio is off in this build.

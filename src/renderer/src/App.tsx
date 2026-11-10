@@ -92,6 +92,7 @@ import { MidiFileDialog } from './components/music/MidiFileDialog'
 import { exportMidiFile, importMidiFile, type MidiFileOutcome } from './store/midiFiles'
 import { NewMusicDialog } from './components/music/NewMusicDialog'
 import { AudioDeviceSetup } from './components/music/AudioDeviceSetup'
+import { PluginBrowser } from './components/music/PluginBrowser'
 import { MODE_LABEL, parseWorkspaceMode, studioWindowPlan, switchStudioLayouts, workspaceView, type WorkspaceMode } from '../../shared/workspaceMode'
 import { StudioNotice } from './components/StudioNotice'
 import { AudioOriginalsNotice } from './components/AudioOriginalsNotice'
@@ -289,6 +290,7 @@ export default function App(): React.JSX.Element {
   /** New Music Project: the first-run sheet is open (with the saved sample rate, if any). */
   const [newMusicAsk, setNewMusicAsk] = useState<{ sampleRate?: number } | null>(null)
   const [showAudioSetup, setShowAudioSetup] = useState(false)
+  const [showPlugins, setShowPlugins] = useState(false)
   const [showRenderMix, setShowRenderMix] = useState(false)
   const [midiFile, setMidiFile] = useState<{ title: string; outcome: MidiFileOutcome } | null>(null)
   const [showProfile, setShowProfile] = useState(false)
@@ -1651,6 +1653,7 @@ export default function App(): React.JSX.Element {
     'file.new': { run: newProject },
     'file.newMusic': { run: newMusicProject },
     'music.deviceSetup': { run: () => setShowAudioSetup(true) },
+    'music.pluginBrowser': { run: () => setShowPlugins(true) },
     'music.exportWav': { run: () => setShowRenderMix(true) },
     'music.addAudio': { run: () => void pickAndImportAudio().then((m) => m && setNotice(m)) },
     'music.importMidi': { run: () => void importMidiFile().then((o) => o && setMidiFile({ title: 'Import MIDI', outcome: o })) },
@@ -2374,6 +2377,11 @@ export default function App(): React.JSX.Element {
           <div data-testid="audio-setup-dialog">
             <AudioDeviceSetup />
           </div>
+        </UiDialog>
+      )}
+      {showPlugins && (
+        <UiDialog title="Plugins" size="L" onClose={() => setShowPlugins(false)} actions={<button onClick={() => setShowPlugins(false)}>Close</button>}>
+          <PluginBrowser />
         </UiDialog>
       )}
       {showPrefs && (

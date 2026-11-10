@@ -1,31 +1,22 @@
-# CODEX-REPORT: REVIEW-1.6.9
+# CODEX-REPORT: DAW-E2
 
 Agent: claude-opus
 Result: done
-Full report: planning/reports/REVIEW-1.6.9.md
-Follow-up: planning/queue/3496b-FIX-REVIEW-1.6.9-followups.md (medium/low; QA-1.6.9 does not wait for it)
+Full report: planning/reports/DAW-E2.md
+Follow-ups:
+- planning/queue/35201-UIREVIEW-DAW-E2.md: UI review in all themes.
+- planning/queue/3520b-DAW-E2b-sandboxed-scanner.md: RH-2 sandboxed scanner launch.
 
-Journey status: music journey 1 is unchanged; no passing stage regressed. The 3462i reference production is a public-release gate only and is not run here.
+Journey status: one new music stage is possible behind `musicStudio`: listing your VST3 plugins and seeing which ones are quarantined. Hosting plugins is still DAW-E3. No passing stage regressed: the full suite passed (exit 0, no failures), and video-only startup is unchanged.
 
-- Gates: FFmpeg own build plus source archive are met, the RT 128-frame bar is met (1 h: 0 misses, 0 overruns), and no lane B 1.6.9 work is left.
-- Fixed:
-  - high: `shell:openPath` and `shell:showItem` now validate the path in main (new src/main/shellOpen.ts);
-  - medium: restoring a plain snapshot seals it while encryption is on;
-  - low: MIDI tempo and signature lists are capped;
-  - low: MIDI export re-checks protection after the save dialog.
-- Queued (3496b):
-  - combine source and undo Library check;
-  - seal old plain snapshots when encryption is turned on;
-  - installPrevious guard;
-  - PQ-3 starter names;
-  - CARRY-5 video intent allowlist;
-  - FLAC duration;
-  - PQ-5 tracking rows.
-- Tests:
-  - typecheck clean;
-  - MIDI 14/14;
-  - snapshots and shell 19/19;
-  - full npm test 3264 tests, 3263 pass, 0 fail, 1 skipped;
-  - build OK;
-  - lint:i18n OK;
-  - MAP regenerated.
+- **Shipped:**
+  - Out-of-process `mm-plugin-scanner.exe`: one child per file, 30 s timeout, output cap, allow-list environment, no key material.
+  - Crash, hang, invalid output or no plugins puts the file in quarantine with the reason; the user can clear it.
+  - Per-profile cache: encrypted on encrypted profiles, a corrupt cache is rebuilt, nothing is read while locked.
+  - Plugin Browser dialog: Tools › Plugins…, searchable, filterable, with folders.
+  - Help page and the VST3 SDK notice.
+- **Tests:**
+  - pluginScan 6/6, pluginScanRunner 8/8, pluginScanNative 3/3 (crash, hang and non-plugin are quarantined; real MUtility and TONEX are listed).
+  - Command, menu and notice suites pass. Typecheck, build and build:native OK.
+  - In-app check `npm run harness:plugins` 9/9. Screenshot: docs/help/music/images/plugins-quarantine.png.
+- **Not done:** scanning inside the RH-2 sandbox. That moved to 3520b, which needs a design for a staging copy of each plugin plus a senior-engineer review.

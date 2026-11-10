@@ -1,4 +1,5 @@
 import type { BackgroundState } from '../shared/background'
+import type { PluginListResult } from '../shared/plugins/scan'
 import type { ProjectAdoption, ProjectAdoptionReply } from '../shared/projectLifetime'
 import type { CloudAskResult, CloudConfig, CloudStatus } from '../shared/assistant/cloud'
 import type { ChangeStatus, ChatExchange, ChatProject, ChatSummary, OpenChat } from '../shared/assistant/chats'
@@ -656,6 +657,21 @@ const api = {
     /** Editor to every monitor. */
     publish: (m: MonitorMessage): void => ipcRenderer.send('monitor:publish', m),
     onMessage: (cb: (m: MonitorMessage) => void): (() => void) => listen('monitor:message', cb)
+  },
+
+  /**
+   * Plugin Browser (DAW-E2, editor only, refused unless the Music Studio flag or the test hooks are on). A scan runs only
+   * when `scan()` is called; folders are picked in a main-process dialog. Every reply is `{ ok, ... }`.
+   */
+  plugins: {
+    list: (): Promise<PluginListResult> => ipcRenderer.invoke('plugins:list'),
+    scan: (): Promise<PluginListResult> => ipcRenderer.invoke('plugins:scan'),
+    cancelScan: (): Promise<{ ok: boolean }> => ipcRenderer.invoke('plugins:cancelScan'),
+    clearQuarantine: (file: string): Promise<PluginListResult> => ipcRenderer.invoke('plugins:clearQuarantine', file),
+    addFolder: (): Promise<PluginListResult> => ipcRenderer.invoke('plugins:addFolder'),
+    removeFolder: (folder: string): Promise<PluginListResult> => ipcRenderer.invoke('plugins:removeFolder', folder),
+    onProgress: (cb: (p: { done: number; total: number }) => void): (() => void) => listen('plugins:progress', cb),
+    onChanged: (cb: () => void): (() => void) => listen('plugins:changed', cb)
   },
 
   /** Audio device setup (DAW-B2, editor only, refused unless the Music Studio flag or the test hooks are on). Every reply is `{ ok, ... }`. */

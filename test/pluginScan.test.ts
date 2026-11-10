@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
-  MAX_PLUGINS_PER_FILE, MAX_SCANNER_OUTPUT, applyScanOutcome, clearQuarantine, emptyScanCache, needsScan, parseScanCache,
+  MAX_PLUGINS_PER_FILE, MAX_SCANNER_OUTPUT, addFolder, removeFolder, applyScanOutcome, clearQuarantine, emptyScanCache, needsScan, parseScanCache,
   parseScannerOutput, pluginRows, pruneMissing, quarantineForHostCrash, type PluginDescription,
 } from '../src/shared/plugins/scan'
 
@@ -95,6 +95,19 @@ test('corrupt or tampered cache documents are rejected as a whole', () => {
     (() => { const d = j(); d.entries.push(d.entries[0]); return d })(),
   ]
   for (const b of bad) assert.equal(parseScanCache(b), null, JSON.stringify(b)?.slice(0, 80))
+})
+
+test('user scan folders: kept in the cache, deduplicated, validated on load', () => {
+  let c = addFolder(emptyScanCache(), 'E:\\Audio\\VST3')
+  c = addFolder(c, 'e:/audio/vst3/')
+  assert.deepEqual(c.folders, ['E:\\Audio\\VST3'])
+  assert.throws(() => addFolder(c, 'E:\\'))
+  assert.throws(() => addFolder(c, '\\\\srv\\share'))
+  assert.deepEqual(parseScanCache(JSON.parse(JSON.stringify(c))), c)
+  assert.equal(parseScanCache({ ...c, folders: ['C:\\'] }), null)
+  assert.equal(parseScanCache({ ...c, folders: ['relative'] }), null)
+  assert.deepEqual(parseScanCache({ version: 1, entries: [] }), emptyScanCache(), 'older document without folders still loads')
+  assert.deepEqual(removeFolder(c, 'E:/AUDIO/VST3').folders, [])
 })
 
 test('browser rows: searchable, quarantined entries shown with reasons', () => {

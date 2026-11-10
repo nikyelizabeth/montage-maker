@@ -149,6 +149,7 @@ import { planMidiTake, sectionHasMidiTrack } from './midiCapturePlan'
 import { createHash, randomUUID } from 'node:crypto'
 import { projectGeneration } from './projectGeneration'
 import { currentRecordingProtection, selectedMidiInputs } from './audioIpc'
+import { cancelPluginScan, registerPluginScanIpc } from './pluginScanIpc'
 import { registerAudioIpc, setRecordingIdleListener, setRecordingProjectDomain, stopRecordingSafely, withIdleRecording, withStoppedRecording } from './audioIpc'
 import { ProjectLifetime } from './projectLifetime'
 import { audioMigrationFailure, audioOriginals, domainOwnsAudio, pendingAudioProjects, queueMusicAudio, removeAudioOriginals, serializeAudioProtection, setAudioMigrationGate } from './audioProtectionMigration'
@@ -1972,6 +1973,7 @@ function registerIpc(): void {
   if (devMusicStudioFlag(process.env, app.isPackaged)) FLAGS.musicStudio = true
   handle('flags:get', () => ({ musicStudio: FLAGS.musicStudio === true }))
   registerAudioIpc(handle)
+  registerPluginScanIpc(handle)
   registerAudioPlaybackIpc(handle)
   registerMidiFileIpc(handle)
   // DAW-D3 cp1c2b: the production MIDI capture host. Everything it needs (routes, tempo, clock position, project identity, lock
@@ -3169,6 +3171,7 @@ app.whenReady().then(async () => {
       void stopRecordingSafely('lock', recordingFlushKey).finally(() => stopAudioService()) // synchronous writer-only key copy; ordinary access is already denied
       freezeBrowserWindows() // the extra Browser windows are destroyed next; remember them first
       closeViews()
+      cancelPluginScan() // scanner children stop; the in-memory plugin list is dropped (DAW-E2)
       documentLifetime.invalidate() // The locked-first security gate already denies grants; invalidate in this same synchronous hook.
       resetPlayback()
       cancelRenders()

@@ -456,6 +456,15 @@
     "local": false,
     "menu": []
   },
+  "music.pluginBrowser": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "Tools"
+    ]
+  },
   "music.exportWav": {
     "shortcut": null,
     "also": [],

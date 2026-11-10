@@ -3,7 +3,7 @@
 // size caps before main stores it. The persistent cache and the quarantine list live in one per-profile document that is
 // validated as a whole on load; anything unexpected rejects the whole file, and the caller rebuilds it.
 
-import { normalizeWinPath } from '../sandbox/policy'
+import { isDriveRoot, normalizeWinPath } from '../sandbox/policy'
 
 export const SCAN_CACHE_VERSION = 1
 /** Bytes of scanner stdout accepted per plugin file; more is invalid output. */
@@ -50,9 +50,16 @@ export interface ScanCacheEntry {
   quarantine: ScanQuarantine | null
 }
 
-export interface ScanCache { version: typeof SCAN_CACHE_VERSION; entries: ScanCacheEntry[] }
+export interface ScanCache {
+  version: typeof SCAN_CACHE_VERSION
+  entries: ScanCacheEntry[]
+  /** User-added scan folders (validated by main when added), as chosen; the standard VST3 folders are implicit. */
+  folders: string[]
+}
 
-export const emptyScanCache = (): ScanCache => ({ version: SCAN_CACHE_VERSION, entries: [] })
+export const MAX_USER_FOLDERS = 32
+
+export const emptyScanCache = (): ScanCache => ({ version: SCAN_CACHE_VERSION, entries: [], folders: [] })
 
 export const QUARANTINE_TEXT: Record<QuarantineReason, string> = {
   crash: 'The scanner crashed while reading this plugin.',
@@ -170,8 +177,14 @@ function parseEntry(v: unknown): ScanCacheEntry | null {
 
 /** Whole-document validation: null means "corrupt, rebuild" (never a partial cache). */
 export function parseScanCache(raw: unknown): ScanCache | null {
-  if (!isPlainObject(raw) || !onlyKeys(raw, ['version', 'entries']) || raw.version !== SCAN_CACHE_VERSION) return null
+  if (!isPlainObject(raw) || !onlyKeys(raw, ['version', 'entries', 'folders']) || raw.version !== SCAN_CACHE_VERSION) return null
   if (!Array.isArray(raw.entries) || raw.entries.length > MAX_CACHE_ENTRIES) return null
+  const folders = raw.folders ?? []
+  if (!Array.isArray(folders) || folders.length > MAX_USER_FOLDERS) return null
+  for (const f of folders) {
+    const n = typeof f === 'string' ? normalizeWinPath(f) : null
+    if (n === null || isDriveRoot(n)) return null
+  }
   const entries: ScanCacheEntry[] = []
   const seen = new Set<string>()
   for (const e of raw.entries) {
@@ -180,7 +193,22 @@ export function parseScanCache(raw: unknown): ScanCache | null {
     seen.add(entry.path)
     entries.push(entry)
   }
-  return { version: SCAN_CACHE_VERSION, entries }
+  return { version: SCAN_CACHE_VERSION, entries, folders: folders as string[] }
+}
+
+/** Adds a folder main already validated (validateScanFolder); duplicates (same normalised path) are ignored. */
+export function addFolder(cache: ScanCache, folder: string): ScanCache {
+  const n = normalizeWinPath(folder)
+  if (n === null || isDriveRoot(n)) throw new Error('not a folder that can be scanned')
+  if (cache.folders.some((f) => normalizeWinPath(f) === n)) return cache
+  if (cache.folders.length >= MAX_USER_FOLDERS) throw new Error('too many plugin folders')
+  return { ...cache, folders: [...cache.folders, folder] }
+}
+
+/** Removes a user folder; its plugins are forgotten at the next scan (pruneMissing). */
+export function removeFolder(cache: ScanCache, folder: string): ScanCache {
+  const n = normalizeWinPath(folder)
+  return { ...cache, folders: cache.folders.filter((f) => normalizeWinPath(f) !== n) }
 }
 
 // ---- Cache operations (pure, return new documents) ----
@@ -216,7 +244,7 @@ export function applyScanOutcome(cache: ScanCache, stamp: FileStamp, outcome: Sc
   const entry: ScanCacheEntry = { path, displayPath: stamp.path, size: stamp.size, mtimeMs: stamp.mtimeMs, scannedAt: at, plugins, quarantine }
   const rest = cache.entries.filter((e) => e.path !== path)
   if (rest.length >= MAX_CACHE_ENTRIES) throw new Error('too many plugin files')
-  return { version: SCAN_CACHE_VERSION, entries: [...rest, entry] }
+  return { ...cache, entries: [...rest, entry] }
 }
 
 /** The plugin host crashed on this file: quarantine it, keeping what the scan knew. */
@@ -277,6 +305,19 @@ export function pluginRows(cache: ScanCache, query = '', filter: 'all' | 'instru
     .filter((r) => !q || r.name.toLowerCase().includes(q) || r.vendor.toLowerCase().includes(q) || r.file.toLowerCase().includes(q))
     .sort((a, b) => a.name.localeCompare(b.name) || a.file.localeCompare(b.file))
 }
+
+/** What the Plugin Browser IPC answers (src/main/pluginScanIpc.ts). */
+export interface PluginList {
+  ok: true
+  rows: PluginRow[]
+  /** Standard VST3 folders (always scanned) first, then the user's own. */
+  folders: { path: string; standard: boolean }[]
+  scanning: boolean
+  /** 'rebuilt' when an unreadable cache was replaced by an empty one. */
+  cacheState: 'ok' | 'new' | 'rebuilt' | 'locked'
+  lastScan: string | null
+}
+export type PluginListResult = PluginList | { ok: false; error: string }
 
 function isPlainObject(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v) && Object.getPrototypeOf(v) === Object.prototype

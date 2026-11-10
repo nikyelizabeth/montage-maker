@@ -3,7 +3,7 @@
 // cache rebuilt, protected (encrypted) profile writes no plaintext.
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { mkdtempSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { randomBytes } from 'node:crypto'
@@ -150,18 +150,23 @@ test('protected profile: cache is encrypted, no plaintext written, locked profil
   const key = randomBytes(32)
   let unlocked = true
   const crypto = { encrypted: () => true, key: () => (unlocked ? key : null) }
-  const started = Date.now()
-  await saveScanCache(dir, crypto, sample())
+  // No plaintext copy in the temp folder either: TEMP/TMP point at a private folder that must stay empty.
+  const temp = path.join(root, 'temp-protected')
+  mkdirSync(temp)
+  const saved = { TEMP: process.env.TEMP, TMP: process.env.TMP }
+  process.env.TEMP = temp
+  process.env.TMP = temp
+  try {
+    assert.equal(tmpdir(), temp)
+    await saveScanCache(dir, crypto, sample())
+  } finally {
+    process.env.TEMP = saved.TEMP
+    process.env.TMP = saved.TMP
+  }
+  assert.deepEqual(readdirSync(temp), [], 'nothing written to the temp folder')
   assert.deepEqual(readdirSync(dir), ['plugincache.enc'], 'only the encrypted file remains')
   const bytes = readFileSync(path.join(dir, 'plugincache.enc'))
   for (const s of ['Zebra', 'zebra', 'VST3', 'Unique']) assert.ok(!bytes.includes(Buffer.from(s)), `${s} not in plaintext`)
-  // No plaintext copy in the temp folder either (writes go beside the target, never to %TEMP%).
-  for (const n of readdirSync(tmpdir())) {
-    const full = path.join(tmpdir(), n)
-    const st = statSync(full, { throwIfNoEntry: false })
-    if (!st?.isFile() || st.mtimeMs < started - 1000 || st.size > 1 << 20) continue
-    assert.ok(!readFileSync(full).includes(Buffer.from('Unique Zebra Synth')), `plaintext found in ${full}`)
-  }
   assert.deepEqual((await loadScanCache(dir, crypto)).cache, sample())
   unlocked = false
   const locked = await loadScanCache(dir, crypto)

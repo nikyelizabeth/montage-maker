@@ -1,8 +1,8 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 216,
-    "menuEntries": 170,
+    "commands": 217,
+    "menuEntries": 171,
     "withShortcut": 91,
     "localShortcuts": 85,
     "commandSearchOnly": 47,
@@ -2938,6 +2938,43 @@
       ],
       "offeredOutsideOwner": [],
       "primaryLocation": "Ctrl K only",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "music.pluginBrowser",
+      "label": "Plugins…",
+      "shortLabel": null,
+      "category": "View",
+      "menus": [
+        "Tools > Plugins…"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:music+combined"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.setShowPlugins",
+      "owner": "music",
+      "tiers": {
+        "music": "advanced",
+        "combined": "advanced"
+      },
+      "availableIn": [
+        "music",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Menu: Tools > Plugins…",
       "secondaryAccess": [
         "Ctrl K"
       ],

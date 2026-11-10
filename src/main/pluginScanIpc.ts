@@ -1,0 +1,170 @@
+// DAW-E2 IPC for the Plugin Browser. Music Studio only: refused unless the `musicStudio` flag or test hooks are on.
+// Nothing here runs at startup: the first call loads this profile's cache, and a scan starts only from the Browser's
+// "Scan" action (plugins:scan). Paths never come from the renderer: folders are chosen in a main-process dialog and
+// validated; quarantine is cleared by naming a file that is already in the cache. Locked profile: the guarded handler
+// refuses every call, and a lock cancels a running scan before the key goes (beforeLock -> cancelPluginScan).
+// Decoy session: an empty list, nothing read or written.
+
+import { app, BrowserWindow, dialog, type IpcMainInvokeEvent } from 'electron'
+import { existsSync } from 'node:fs'
+import path from 'node:path'
+import { FLAGS } from '../shared/startup'
+import { testHooksOn } from '../shared/testHooks'
+import { normalizeWinPath } from '../shared/sandbox/policy'
+import { addFolder, clearQuarantine, findEntry, pluginRows, pruneMissing, removeFolder, type PluginList, type ScanCache } from '../shared/plugins/scan'
+import { broadcast, sendTo } from './ipcGuard'
+import { libraryDir } from './library/service'
+import { getDataKey, inDecoy, isEncrypted } from './security'
+import { userDir } from './storage'
+import { workRoot } from './work'
+import {
+  ScannerUnavailableError, listPluginFiles, loadScanCache, runScanner, saveScanCache, scanPluginFiles, standardVst3Folders,
+  validateScanFolder, type CacheCrypto, type ScannerCommand,
+} from './pluginScanner'
+
+type Handle = (channel: string, fn: (e: IpcMainInvokeEvent, ...args: any[]) => unknown) => void // eslint-disable-line @typescript-eslint/no-explicit-any
+
+type PluginListReply = PluginList
+type Fail = { ok: false; error: string }
+
+const enabled = (): boolean => FLAGS.musicStudio || testHooksOn(process.env, app.isPackaged)
+const NOT_ENABLED: Fail = { ok: false, error: 'Music Studio is not enabled in this build.' }
+const crypto: CacheCrypto = { encrypted: isEncrypted, key: getDataKey }
+
+let cache: ScanCache | null = null
+let cacheState: PluginListReply['cacheState'] = 'new'
+let scan: { abort: AbortController; done: Promise<unknown> } | null = null
+let lastScan: string | null = null
+
+function scannerCommand(): ScannerCommand | null {
+  const exe = 'mm-plugin-scanner.exe'
+  const candidates = [
+    path.join(app.getAppPath(), 'native', 'audio-service', 'build', 'Release', exe),
+    path.join(process.resourcesPath ?? '', 'audio-service', exe),
+  ]
+  const command = candidates.find((c) => existsSync(c))
+  return command ? { command, args: [] } : null
+}
+
+/**
+ * The standard VST3 folders. Test hooks only (never a packaged app): MM_TEST_PLUGIN_FOLDERS (";"-separated) replaces
+ * them, so the harness scans its stub folder instead of the machine's real plug-ins.
+ */
+function standardFolders(): string[] {
+  const test = process.env['MM_TEST_PLUGIN_FOLDERS']
+  if (test && testHooksOn(process.env, app.isPackaged)) return test.split(';').filter((p) => normalizeWinPath(p) !== null)
+  return standardVst3Folders()
+}
+
+/** Mirage data, the Library, the work/staging folder: a plugin folder may neither be inside nor contain them. */
+const denyRoots = (): string[] => [userDir(), libraryDir(), workRoot()].filter((p) => normalizeWinPath(p) !== null)
+
+async function current(): Promise<ScanCache> {
+  if (!cache) {
+    const loaded = await loadScanCache(userDir(), crypto)
+    cacheState = loaded.state
+    // Never keep a locked placeholder: the next unlocked call loads the real file.
+    if (loaded.state === 'locked') return loaded.cache
+    cache = loaded.cache
+  }
+  return cache
+}
+
+async function commit(next: ScanCache): Promise<void> {
+  await saveScanCache(userDir(), crypto, next)
+  cache = next
+  if (cacheState === 'rebuilt' || cacheState === 'new') cacheState = 'ok'
+}
+
+async function list(): Promise<PluginListReply> {
+  const c = await current()
+  const standard = standardFolders()
+  return {
+    ok: true,
+    rows: pluginRows(c),
+    folders: [...standard.map((p) => ({ path: p, standard: true })), ...c.folders.map((p) => ({ path: p, standard: false }))],
+    scanning: scan !== null,
+    cacheState,
+    lastScan,
+  }
+}
+
+async function runScan(e: IpcMainInvokeEvent): Promise<PluginListReply | Fail> {
+  if (scan) return { ok: false, error: 'A plugin scan is already running.' }
+  const cmd = scannerCommand()
+  if (!cmd) return { ok: false, error: 'The plugin scanner is not installed in this build.' }
+  const abort = new AbortController()
+  const job = (async (): Promise<PluginListReply | Fail> => {
+    const start = await current()
+    const folders = [...standardFolders(), ...start.folders.filter((f) => validateScanFolder(f, denyRoots()).ok)]
+    const files = await listPluginFiles(folders)
+    const present = new Set(files.map((f) => normalizeWinPath(f.path)).filter((p): p is string => p !== null))
+    const pruned = pruneMissing(start, present).cache
+    const senderId = e.sender.id
+    const { cache: next } = await scanPluginFiles(pruned, files, (file, signal) => runScanner(cmd, file, { signal }), {
+      signal: abort.signal,
+      onProgress: (p) => sendTo(senderId, 'plugins:progress', { done: p.done, total: p.total }),
+    })
+    if (abort.signal.aborted) return { ok: false, error: 'The plugin scan was stopped.' }
+    await commit(next)
+    lastScan = new Date().toISOString()
+    return list()
+  })()
+  scan = { abort, done: job.catch(() => {}) }
+  broadcast('plugins:changed')
+  try {
+    return await job
+  } catch (err) {
+    if (err instanceof ScannerUnavailableError) return { ok: false, error: err.message }
+    return { ok: false, error: 'The plugin scan failed. Your plugin list was kept unchanged.' }
+  } finally {
+    scan = null
+    broadcast('plugins:changed')
+  }
+}
+
+/** Called from security's beforeLock: stops the children and drops the in-memory list before the key goes. */
+export function cancelPluginScan(): void {
+  scan?.abort.abort()
+  cache = null
+  cacheState = 'new'
+  lastScan = null
+}
+
+export function registerPluginScanIpc(handle: Handle): void {
+  const guard = <A extends unknown[]>(fn: (e: IpcMainInvokeEvent, ...a: A) => Promise<unknown>) =>
+    async (e: IpcMainInvokeEvent, ...a: A): Promise<unknown> => {
+      if (!enabled()) return NOT_ENABLED
+      if (inDecoy()) return { ok: true, rows: [], folders: [], scanning: false, cacheState: 'new', lastScan: null } satisfies PluginListReply
+      try { return await fn(e, ...a) } catch (err) { return { ok: false, error: (err as Error).message } }
+    }
+  handle('plugins:list', guard(async () => list()))
+  handle('plugins:scan', guard(async (e) => runScan(e)))
+  handle('plugins:cancelScan', guard(async () => { scan?.abort.abort(); return { ok: true } }))
+  handle('plugins:clearQuarantine', guard(async (_e, file: unknown) => {
+    if (typeof file !== 'string' || file.length > 32767) return { ok: false, error: 'Unknown plugin file.' }
+    const c = await current()
+    if (!findEntry(c, file)?.quarantine) return { ok: false, error: 'That plugin is not quarantined.' }
+    if (scan) return { ok: false, error: 'Wait for the plugin scan to finish.' }
+    await commit(clearQuarantine(c, file))
+    return list()
+  }))
+  handle('plugins:addFolder', guard(async (e) => {
+    const win = BrowserWindow.fromWebContents(e.sender)
+    const pick = win ? await dialog.showOpenDialog(win, { title: 'Add a plugin folder', properties: ['openDirectory'] }) : await dialog.showOpenDialog({ title: 'Add a plugin folder', properties: ['openDirectory'] })
+    if (pick.canceled || !pick.filePaths[0]) return list()
+    const v = validateScanFolder(pick.filePaths[0], denyRoots())
+    if (!v.ok) return { ok: false, error: v.reason }
+    if (scan) return { ok: false, error: 'Wait for the plugin scan to finish.' }
+    await commit(addFolder(await current(), v.folder))
+    return list()
+  }))
+  handle('plugins:removeFolder', guard(async (_e, folder: unknown) => {
+    const c = await current()
+    const n = typeof folder === 'string' ? normalizeWinPath(folder) : null
+    if (n === null || !c.folders.some((f) => normalizeWinPath(f) === n)) return { ok: false, error: 'That folder is not in your plugin folders.' }
+    if (scan) return { ok: false, error: 'Wait for the plugin scan to finish.' }
+    await commit(removeFolder(c, folder as string))
+    return list()
+  }))
+}

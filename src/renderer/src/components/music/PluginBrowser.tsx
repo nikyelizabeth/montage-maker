@@ -1,0 +1,142 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Badge, Button, ErrorNotice, Notice, ProgressBar, SearchField, SegmentedControl } from '../../ui'
+import type { PluginList, PluginListResult, PluginRow } from '../../../../shared/plugins/scan'
+import { pluginService } from '../../store/plugins'
+
+/**
+ * Plugin Browser (DAW-E2). Lists the VST3 plugins found by the out-of-process scanner, searchable, with quarantined files
+ * and their reasons. Nothing is scanned until the user presses Scan; main refuses every call unless the Music Studio flag
+ * or the test hooks are on. Folders are chosen in a main-process dialog (no typed paths); a quarantined file is cleared
+ * explicitly and is read again at the next scan.
+ */
+type Filter = 'all' | 'instrument' | 'effect' | 'quarantined'
+
+const FILTERS: { id: Filter; label: string }[] = [
+  { id: 'all', label: 'All' },
+  { id: 'instrument', label: 'Instruments' },
+  { id: 'effect', label: 'Effects' },
+  { id: 'quarantined', label: 'Quarantined' },
+]
+
+function matches(r: PluginRow, q: string, f: Filter): boolean {
+  if (f === 'quarantined' ? r.status !== 'quarantined' : f !== 'all' && r.category !== f) return false
+  const s = q.trim().toLowerCase()
+  return !s || r.name.toLowerCase().includes(s) || r.vendor.toLowerCase().includes(s) || r.file.toLowerCase().includes(s)
+}
+
+export function PluginBrowser(): React.JSX.Element {
+  const [list, setList] = useState<PluginList | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [query, setQuery] = useState('')
+  const [filter, setFilter] = useState<Filter>('all')
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [rebuiltSeen, setRebuiltSeen] = useState(false)
+
+  const take = useCallback((r: PluginListResult): void => {
+    if (r.ok) { setList(r); setError(null) } else setError(r.error)
+  }, [])
+
+  useEffect(() => {
+    let live = true
+    void pluginService.list().then((r) => { if (live) take(r) })
+    const offProgress = pluginService.onProgress((p) => setProgress(p))
+    const offChanged = pluginService.onChanged(() => { void pluginService.list().then((r) => { if (live) take(r) }) })
+    return () => { live = false; offProgress(); offChanged() }
+  }, [take])
+
+  const scan = async (): Promise<void> => {
+    setBusy(true)
+    setProgress({ done: 0, total: 0 })
+    try { take(await pluginService.scan()) } finally { setBusy(false); setProgress(null) }
+  }
+  const act = async (run: () => Promise<PluginListResult>): Promise<void> => { take(await run()) }
+
+  const rows = useMemo(() => (list ? list.rows.filter((r) => matches(r, query, filter)) : []), [list, query, filter])
+  const quarantined = list ? list.rows.filter((r) => r.status === 'quarantined').length : 0
+  const scanning = busy || !!list?.scanning
+  const userFolders = list?.folders.filter((f) => !f.standard) ?? []
+
+  return (
+    <div className="mu-audio" data-testid="plugin-browser">
+      <div className="mu-audio-head">
+        <SearchField label="Search plugins" value={query} onChange={setQuery} placeholder="Search plugins" testId="plugin-search" />
+        <div className="mu-audio-test">
+          {scanning ? (
+            <Button kind="secondary" onClick={() => void pluginService.cancelScan()} data-testid="plugin-scan-stop">Stop</Button>
+          ) : null}
+          <Button kind="primary" loading={scanning} disabled={scanning} onClick={() => void scan()} data-testid="plugin-scan">Scan</Button>
+        </div>
+      </div>
+      <SegmentedControl
+        label="Show"
+        items={FILTERS.map((f) => ({ ...f, badge: f.id === 'quarantined' && quarantined ? quarantined : undefined, testId: `plugin-filter-${f.id}` }))}
+        value={filter}
+        onChange={setFilter}
+      />
+      {scanning && progress ? (
+        <div data-testid="plugin-scan-progress">
+          <ProgressBar label="Scanning plugins" value={progress.total ? progress.done / progress.total : undefined} />
+          <span className="mu-note">{progress.total ? `${progress.done} of ${progress.total} plugin files` : 'Looking for plugin files'}</span>
+        </div>
+      ) : null}
+      {error ? <ErrorNotice title="Plugins">{error}</ErrorNotice> : null}
+      {list?.cacheState === 'rebuilt' && !rebuiltSeen ? (
+        <Notice onDismiss={() => setRebuiltSeen(true)} testId="plugin-cache-rebuilt">The saved plugin list could not be read and was started again. Scan to fill it.</Notice>
+      ) : null}
+      {list && list.rows.length === 0 && !scanning ? (
+        <p className="mu-note" data-testid="plugin-empty">No plugins listed yet. Press Scan.</p>
+      ) : null}
+      {rows.length > 0 ? (
+        <table className="mu-audio-table" data-testid="plugin-list">
+          <thead>
+            <tr><th scope="col">Name</th><th scope="col">Vendor</th><th scope="col">Type</th><th scope="col">Status</th><th scope="col"><span className="sr-only">Actions</span></th></tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.key} data-testid={r.status === 'quarantined' ? 'plugin-row-quarantined' : 'plugin-row'} title={r.file}>
+                <td>{r.name}</td>
+                <td>{r.status === 'quarantined' ? '—' : r.vendor || <span className="mu-note">Unknown</span>}</td>
+                <td>{r.category === 'instrument' ? 'Instrument' : r.category === 'effect' ? 'Effect' : '—'}</td>
+                <td>
+                  {r.status === 'quarantined' ? (
+                    <>
+                      <Badge tone="warn">Quarantined</Badge> <span data-testid="plugin-reason">{r.reason}</span>
+                      {r.detail ? <span className="mu-note"> ({r.detail})</span> : null}
+                    </>
+                  ) : (
+                    <Badge tone="ok">Ready</Badge>
+                  )}
+                </td>
+                <td>
+                  {r.status === 'quarantined' ? (
+                    <Button kind="ghost" disabled={scanning} title="Read this file again at the next scan" onClick={() => void act(() => pluginService.clearQuarantine(r.file))} data-testid="plugin-clear-quarantine">
+                      Clear
+                    </Button>
+                  ) : null}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : list && list.rows.length > 0 ? (
+        <p className="mu-note">No plugin matches.</p>
+      ) : null}
+      <h3>Plugin folders</h3>
+      <table className="mu-audio-table" data-testid="plugin-folders">
+        <tbody>
+          {(list?.folders ?? []).map((f) => (
+            <tr key={`${f.standard ? 's' : 'u'}:${f.path}`}>
+              <td>{f.path}</td>
+              <td>{f.standard ? <span className="mu-note">Standard VST3 folder</span> : <Button kind="ghost" disabled={scanning} onClick={() => void act(() => pluginService.removeFolder(f.path))}>Remove</Button>}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div className="mu-audio-test">
+        <Button kind="secondary" disabled={scanning || userFolders.length >= 32} onClick={() => void act(() => pluginService.addFolder())} data-testid="plugin-add-folder">Add folder…</Button>
+        {list?.lastScan ? <span className="mu-note">Last scan {new Date(list.lastScan).toLocaleString()}</span> : null}
+      </div>
+    </div>
+  )
+}
