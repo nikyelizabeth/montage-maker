@@ -170,6 +170,18 @@ const api = {
   setProjectCover: (project: string, image: Uint8Array, sourceProtected: boolean): Promise<string | null> => ipcRenderer.invoke('cover:setProject', project, image, sourceProtected),
   resetProjectCover: (project: string): Promise<void> => ipcRenderer.invoke('cover:resetProject', project),
   embedCover: (file: string, image: Uint8Array, sourceProtected: boolean): Promise<void> => ipcRenderer.invoke('cover:embed', file, image, sourceProtected),
+  /** Home card preview (side cache; never inside the project file). */
+  projectPreview: (
+    project: string,
+    mode?: 'video' | 'music' | 'combined'
+  ): Promise<{ kind: 'video' | 'music' | 'combined'; stillUrl: string | null; playUrl: string | null; locked: boolean; videoClipId?: string | null }> =>
+    ipcRenderer.invoke('homePreview:resolve', project, mode),
+  refreshProjectPreview: (project: string, mode?: 'video' | 'music' | 'combined'): Promise<void> =>
+    ipcRenderer.invoke('homePreview:refresh', project, mode),
+  captureMusicHomePreview: (project: string): Promise<void> => ipcRenderer.invoke('homePreview:captureMusic', project),
+  deleteProjectPreview: (project: string): Promise<void> => ipcRenderer.invoke('homePreview:delete', project),
+  /** True while planning/QUIET exists (soak); Home must not hover-play. */
+  homePreviewQuiet: (): Promise<boolean> => ipcRenderer.invoke('homePreview:quiet'),
   saveCapture: (image: Uint8Array): Promise<string | null> => ipcRenderer.invoke('media:saveCapture', image),
   saveNotesText: (text: string): Promise<string | null> => ipcRenderer.invoke('notes:saveText', text),
   saveMarkerList:(kind: 'csv' | 'txt', text: string): Promise<string | null> => ipcRenderer.invoke('markers:saveList', kind, text),
@@ -602,6 +614,9 @@ const api = {
     get: (): Promise<BrowserSnapshot> => ipcRenderer.invoke('browser:get'),
     do: (action: string, payload?: Record<string, unknown>): Promise<{ ok: boolean; error?: string; [k: string]: unknown }> => ipcRenderer.invoke('browser:do', action, payload ?? {}),
     bounds: (rect: { x: number; y: number; width: number; height: number }, visible: boolean): Promise<void> => ipcRenderer.invoke('browser:bounds', rect, visible),
+    /** Chrome overlays (menus/tooltips/dialogs) above the page WebContentsView; does not hide the page. */
+    overlay: (payload: import('../shared/browserOverlay').OverlayRequest): Promise<import('../shared/browserOverlay').OverlayResult & { error?: string }> =>
+      ipcRenderer.invoke('browser:overlay', payload),
     onState: (cb: (s: BrowserSnapshot) => void): (() => void) => listen('browser:state', cb),
     onMenu: (cb: (e: BrowserMenuEvent) => void): (() => void) => listen('browser:menu', cb)
   },

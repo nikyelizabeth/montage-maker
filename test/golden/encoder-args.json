@@ -3501,153 +3501,99 @@
   "+faststart"
  ],
  "format/mp4-av1/null/high/veryfast": {
-  "pre": [
-   "-threads",
-   "4"
-  ],
+  "pre": [],
   "filterSuffix": "",
   "codec": [
    "-c:v",
-   "av1_nvenc",
-   "-gpu",
-   "0",
+   "libsvtav1",
    "-preset",
-   "p5",
-   "-tune",
-   "hq",
-   "-rc",
-   "vbr",
-   "-cq",
-   "28",
-   "-b:v",
-   "0",
+   "8",
+   "-crf",
+   "27",
    "-pix_fmt",
-   "yuv420p"
+   "yuv420p",
+   "-svtav1-params",
+   "lp=4"
   ]
  },
  "format/mp4-av1/null/high/medium": {
-  "pre": [
-   "-threads",
-   "4"
-  ],
+  "pre": [],
   "filterSuffix": "",
   "codec": [
    "-c:v",
-   "av1_nvenc",
-   "-gpu",
-   "0",
+   "libsvtav1",
    "-preset",
-   "p5",
-   "-tune",
-   "hq",
-   "-rc",
-   "vbr",
-   "-cq",
-   "28",
-   "-b:v",
-   "0",
+   "6",
+   "-crf",
+   "27",
    "-pix_fmt",
-   "yuv420p"
+   "yuv420p",
+   "-svtav1-params",
+   "lp=4"
   ]
  },
  "format/mp4-av1/null/standard/veryfast": {
-  "pre": [
-   "-threads",
-   "4"
-  ],
+  "pre": [],
   "filterSuffix": "",
   "codec": [
    "-c:v",
-   "av1_nvenc",
-   "-gpu",
-   "0",
+   "libsvtav1",
    "-preset",
-   "p5",
-   "-tune",
-   "hq",
-   "-rc",
-   "vbr",
-   "-cq",
-   "31",
-   "-b:v",
-   "0",
+   "8",
+   "-crf",
+   "32",
    "-pix_fmt",
-   "yuv420p"
+   "yuv420p",
+   "-svtav1-params",
+   "lp=4"
   ]
  },
  "format/mp4-av1/null/standard/medium": {
-  "pre": [
-   "-threads",
-   "4"
-  ],
+  "pre": [],
   "filterSuffix": "",
   "codec": [
    "-c:v",
-   "av1_nvenc",
-   "-gpu",
-   "0",
+   "libsvtav1",
    "-preset",
-   "p5",
-   "-tune",
-   "hq",
-   "-rc",
-   "vbr",
-   "-cq",
-   "31",
-   "-b:v",
-   "0",
+   "6",
+   "-crf",
+   "32",
    "-pix_fmt",
-   "yuv420p"
+   "yuv420p",
+   "-svtav1-params",
+   "lp=4"
   ]
  },
  "format/mp4-av1/null/small/veryfast": {
-  "pre": [
-   "-threads",
-   "4"
-  ],
+  "pre": [],
   "filterSuffix": "",
   "codec": [
    "-c:v",
-   "av1_nvenc",
-   "-gpu",
-   "0",
+   "libsvtav1",
    "-preset",
-   "p5",
-   "-tune",
-   "hq",
-   "-rc",
-   "vbr",
-   "-cq",
-   "35",
-   "-b:v",
-   "0",
+   "8",
+   "-crf",
+   "37",
    "-pix_fmt",
-   "yuv420p"
+   "yuv420p",
+   "-svtav1-params",
+   "lp=4"
   ]
  },
  "format/mp4-av1/null/small/medium": {
-  "pre": [
-   "-threads",
-   "4"
-  ],
+  "pre": [],
   "filterSuffix": "",
   "codec": [
    "-c:v",
-   "av1_nvenc",
-   "-gpu",
-   "0",
+   "libsvtav1",
    "-preset",
-   "p5",
-   "-tune",
-   "hq",
-   "-rc",
-   "vbr",
-   "-cq",
-   "35",
-   "-b:v",
-   "0",
+   "6",
+   "-crf",
+   "37",
    "-pix_fmt",
-   "yuv420p"
+   "yuv420p",
+   "-svtav1-params",
+   "lp=4"
   ]
  },
  "idr/mp4-av1/null": [
@@ -3809,153 +3755,99 @@
   "1"
  ],
  "format/mp4-av1/qsv:0/high/veryfast": {
-  "pre": [
-   "-threads",
-   "4"
-  ],
+  "pre": [],
   "filterSuffix": "",
   "codec": [
    "-c:v",
-   "av1_nvenc",
-   "-gpu",
-   "0",
+   "libsvtav1",
    "-preset",
-   "p5",
-   "-tune",
-   "hq",
-   "-rc",
-   "vbr",
-   "-cq",
-   "28",
-   "-b:v",
-   "0",
+   "8",
+   "-crf",
+   "27",
    "-pix_fmt",
-   "yuv420p"
+   "yuv420p",
+   "-svtav1-params",
+   "lp=4"
   ]
  },
  "format/mp4-av1/qsv:0/high/medium": {
-  "pre": [
-   "-threads",
-   "4"
-  ],
+  "pre": [],
   "filterSuffix": "",
   "codec": [
    "-c:v",
-   "av1_nvenc",
-   "-gpu",
-   "0",
+   "libsvtav1",
    "-preset",
-   "p5",
-   "-tune",
-   "hq",
-   "-rc",
-   "vbr",
-   "-cq",
-   "28",
-   "-b:v",
-   "0",
+   "6",
+   "-crf",
+   "27",
    "-pix_fmt",
-   "yuv420p"
+   "yuv420p",
+   "-svtav1-params",
+   "lp=4"
   ]
  },
  "format/mp4-av1/qsv:0/standard/veryfast": {
-  "pre": [
-   "-threads",
-   "4"
-  ],
+  "pre": [],
   "filterSuffix": "",
   "codec": [
    "-c:v",
-   "av1_nvenc",
-   "-gpu",
-   "0",
+   "libsvtav1",
    "-preset",
-   "p5",
-   "-tune",
-   "hq",
-   "-rc",
-   "vbr",
-   "-cq",
-   "31",
-   "-b:v",
-   "0",
+   "8",
+   "-crf",
+   "32",
    "-pix_fmt",
-   "yuv420p"
+   "yuv420p",
+   "-svtav1-params",
+   "lp=4"
   ]
  },
  "format/mp4-av1/qsv:0/standard/medium": {
-  "pre": [
-   "-threads",
-   "4"
-  ],
+  "pre": [],
   "filterSuffix": "",
   "codec": [
    "-c:v",
-   "av1_nvenc",
-   "-gpu",
-   "0",
+   "libsvtav1",
    "-preset",
-   "p5",
-   "-tune",
-   "hq",
-   "-rc",
-   "vbr",
-   "-cq",
-   "31",
-   "-b:v",
-   "0",
+   "6",
+   "-crf",
+   "32",
    "-pix_fmt",
-   "yuv420p"
+   "yuv420p",
+   "-svtav1-params",
+   "lp=4"
   ]
  },
  "format/mp4-av1/qsv:0/small/veryfast": {
-  "pre": [
-   "-threads",
-   "4"
-  ],
+  "pre": [],
   "filterSuffix": "",
   "codec": [
    "-c:v",
-   "av1_nvenc",
-   "-gpu",
-   "0",
+   "libsvtav1",
    "-preset",
-   "p5",
-   "-tune",
-   "hq",
-   "-rc",
-   "vbr",
-   "-cq",
-   "35",
-   "-b:v",
-   "0",
+   "8",
+   "-crf",
+   "37",
    "-pix_fmt",
-   "yuv420p"
+   "yuv420p",
+   "-svtav1-params",
+   "lp=4"
   ]
  },
  "format/mp4-av1/qsv:0/small/medium": {
-  "pre": [
-   "-threads",
-   "4"
-  ],
+  "pre": [],
   "filterSuffix": "",
   "codec": [
    "-c:v",
-   "av1_nvenc",
-   "-gpu",
-   "0",
+   "libsvtav1",
    "-preset",
-   "p5",
-   "-tune",
-   "hq",
-   "-rc",
-   "vbr",
-   "-cq",
-   "35",
-   "-b:v",
-   "0",
+   "6",
+   "-crf",
+   "37",
    "-pix_fmt",
-   "yuv420p"
+   "yuv420p",
+   "-svtav1-params",
+   "lp=4"
   ]
  },
  "idr/mp4-av1/qsv:0": [
@@ -3963,153 +3855,99 @@
   "1"
  ],
  "format/mp4-av1/qsv:-1/high/veryfast": {
-  "pre": [
-   "-threads",
-   "4"
-  ],
+  "pre": [],
   "filterSuffix": "",
   "codec": [
    "-c:v",
-   "av1_nvenc",
-   "-gpu",
-   "-1",
+   "libsvtav1",
    "-preset",
-   "p5",
-   "-tune",
-   "hq",
-   "-rc",
-   "vbr",
-   "-cq",
-   "28",
-   "-b:v",
-   "0",
+   "8",
+   "-crf",
+   "27",
    "-pix_fmt",
-   "yuv420p"
+   "yuv420p",
+   "-svtav1-params",
+   "lp=4"
   ]
  },
  "format/mp4-av1/qsv:-1/high/medium": {
-  "pre": [
-   "-threads",
-   "4"
-  ],
+  "pre": [],
   "filterSuffix": "",
   "codec": [
    "-c:v",
-   "av1_nvenc",
-   "-gpu",
-   "-1",
+   "libsvtav1",
    "-preset",
-   "p5",
-   "-tune",
-   "hq",
-   "-rc",
-   "vbr",
-   "-cq",
-   "28",
-   "-b:v",
-   "0",
+   "6",
+   "-crf",
+   "27",
    "-pix_fmt",
-   "yuv420p"
+   "yuv420p",
+   "-svtav1-params",
+   "lp=4"
   ]
  },
  "format/mp4-av1/qsv:-1/standard/veryfast": {
-  "pre": [
-   "-threads",
-   "4"
-  ],
+  "pre": [],
   "filterSuffix": "",
   "codec": [
    "-c:v",
-   "av1_nvenc",
-   "-gpu",
-   "-1",
+   "libsvtav1",
    "-preset",
-   "p5",
-   "-tune",
-   "hq",
-   "-rc",
-   "vbr",
-   "-cq",
-   "31",
-   "-b:v",
-   "0",
+   "8",
+   "-crf",
+   "32",
    "-pix_fmt",
-   "yuv420p"
+   "yuv420p",
+   "-svtav1-params",
+   "lp=4"
   ]
  },
  "format/mp4-av1/qsv:-1/standard/medium": {
-  "pre": [
-   "-threads",
-   "4"
-  ],
+  "pre": [],
   "filterSuffix": "",
   "codec": [
    "-c:v",
-   "av1_nvenc",
-   "-gpu",
-   "-1",
+   "libsvtav1",
    "-preset",
-   "p5",
-   "-tune",
-   "hq",
-   "-rc",
-   "vbr",
-   "-cq",
-   "31",
-   "-b:v",
-   "0",
+   "6",
+   "-crf",
+   "32",
    "-pix_fmt",
-   "yuv420p"
+   "yuv420p",
+   "-svtav1-params",
+   "lp=4"
   ]
  },
  "format/mp4-av1/qsv:-1/small/veryfast": {
-  "pre": [
-   "-threads",
-   "4"
-  ],
+  "pre": [],
   "filterSuffix": "",
   "codec": [
    "-c:v",
-   "av1_nvenc",
-   "-gpu",
-   "-1",
+   "libsvtav1",
    "-preset",
-   "p5",
-   "-tune",
-   "hq",
-   "-rc",
-   "vbr",
-   "-cq",
-   "35",
-   "-b:v",
-   "0",
+   "8",
+   "-crf",
+   "37",
    "-pix_fmt",
-   "yuv420p"
+   "yuv420p",
+   "-svtav1-params",
+   "lp=4"
   ]
  },
  "format/mp4-av1/qsv:-1/small/medium": {
-  "pre": [
-   "-threads",
-   "4"
-  ],
+  "pre": [],
   "filterSuffix": "",
   "codec": [
    "-c:v",
-   "av1_nvenc",
-   "-gpu",
-   "-1",
+   "libsvtav1",
    "-preset",
-   "p5",
-   "-tune",
-   "hq",
-   "-rc",
-   "vbr",
-   "-cq",
-   "35",
-   "-b:v",
-   "0",
+   "6",
+   "-crf",
+   "37",
    "-pix_fmt",
-   "yuv420p"
+   "yuv420p",
+   "-svtav1-params",
+   "lp=4"
   ]
  },
  "idr/mp4-av1/qsv:-1": [
@@ -4117,153 +3955,99 @@
   "1"
  ],
  "format/mp4-av1/amf:0/high/veryfast": {
-  "pre": [
-   "-threads",
-   "4"
-  ],
+  "pre": [],
   "filterSuffix": "",
   "codec": [
    "-c:v",
-   "av1_nvenc",
-   "-gpu",
-   "0",
+   "libsvtav1",
    "-preset",
-   "p5",
-   "-tune",
-   "hq",
-   "-rc",
-   "vbr",
-   "-cq",
-   "28",
-   "-b:v",
-   "0",
+   "8",
+   "-crf",
+   "27",
    "-pix_fmt",
-   "yuv420p"
+   "yuv420p",
+   "-svtav1-params",
+   "lp=4"
   ]
  },
  "format/mp4-av1/amf:0/high/medium": {
-  "pre": [
-   "-threads",
-   "4"
-  ],
+  "pre": [],
   "filterSuffix": "",
   "codec": [
    "-c:v",
-   "av1_nvenc",
-   "-gpu",
-   "0",
+   "libsvtav1",
    "-preset",
-   "p5",
-   "-tune",
-   "hq",
-   "-rc",
-   "vbr",
-   "-cq",
-   "28",
-   "-b:v",
-   "0",
+   "6",
+   "-crf",
+   "27",
    "-pix_fmt",
-   "yuv420p"
+   "yuv420p",
+   "-svtav1-params",
+   "lp=4"
   ]
  },
  "format/mp4-av1/amf:0/standard/veryfast": {
-  "pre": [
-   "-threads",
-   "4"
-  ],
+  "pre": [],
   "filterSuffix": "",
   "codec": [
    "-c:v",
-   "av1_nvenc",
-   "-gpu",
-   "0",
+   "libsvtav1",
    "-preset",
-   "p5",
-   "-tune",
-   "hq",
-   "-rc",
-   "vbr",
-   "-cq",
-   "31",
-   "-b:v",
-   "0",
+   "8",
+   "-crf",
+   "32",
    "-pix_fmt",
-   "yuv420p"
+   "yuv420p",
+   "-svtav1-params",
+   "lp=4"
   ]
  },
  "format/mp4-av1/amf:0/standard/medium": {
-  "pre": [
-   "-threads",
-   "4"
-  ],
+  "pre": [],
   "filterSuffix": "",
   "codec": [
    "-c:v",
-   "av1_nvenc",
-   "-gpu",
-   "0",
+   "libsvtav1",
    "-preset",
-   "p5",
-   "-tune",
-   "hq",
-   "-rc",
-   "vbr",
-   "-cq",
-   "31",
-   "-b:v",
-   "0",
+   "6",
+   "-crf",
+   "32",
    "-pix_fmt",
-   "yuv420p"
+   "yuv420p",
+   "-svtav1-params",
+   "lp=4"
   ]
  },
  "format/mp4-av1/amf:0/small/veryfast": {
-  "pre": [
-   "-threads",
-   "4"
-  ],
+  "pre": [],
   "filterSuffix": "",
   "codec": [
    "-c:v",
-   "av1_nvenc",
-   "-gpu",
-   "0",
+   "libsvtav1",
    "-preset",
-   "p5",
-   "-tune",
-   "hq",
-   "-rc",
-   "vbr",
-   "-cq",
-   "35",
-   "-b:v",
-   "0",
+   "8",
+   "-crf",
+   "37",
    "-pix_fmt",
-   "yuv420p"
+   "yuv420p",
+   "-svtav1-params",
+   "lp=4"
   ]
  },
  "format/mp4-av1/amf:0/small/medium": {
-  "pre": [
-   "-threads",
-   "4"
-  ],
+  "pre": [],
   "filterSuffix": "",
   "codec": [
    "-c:v",
-   "av1_nvenc",
-   "-gpu",
-   "0",
+   "libsvtav1",
    "-preset",
-   "p5",
-   "-tune",
-   "hq",
-   "-rc",
-   "vbr",
-   "-cq",
-   "35",
-   "-b:v",
-   "0",
+   "6",
+   "-crf",
+   "37",
    "-pix_fmt",
-   "yuv420p"
+   "yuv420p",
+   "-svtav1-params",
+   "lp=4"
   ]
  },
  "idr/mp4-av1/amf:0": [

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { MenuItem } from './Menu'
 import { Popup } from './Popup'
 import { placePopover } from '../../../shared/popover'
+import type { OverlayMenuRequest } from '../../../shared/browserOverlay'
 
 /** Keeps a popup at (x, y) inside the window. */
 function usePlaced(x: number, y: number): { ref: React.RefObject<HTMLDivElement | null>; style: React.CSSProperties } {
@@ -40,10 +41,22 @@ function useDismiss(ref: React.RefObject<HTMLElement | null>, onClose: () => voi
 }
 
 /** A right-click menu at a point (window coordinates). */
-export function ContextMenu({ x, y, items, onClose }: { x: number; y: number; items: MenuItem[]; onClose: () => void }): React.JSX.Element {
+export function ContextMenu({
+  x,
+  y,
+  items,
+  onClose,
+  overlayKind = 'context-menu'
+}: {
+  x: number
+  y: number
+  items: MenuItem[]
+  onClose: () => void
+  overlayKind?: OverlayMenuRequest['kind']
+}): React.JSX.Element {
   const anchor = useMemo(() => ({ left: x, top: y, width: 0, height: 0 }), [x, y])
   const close = useCallback(() => onClose(), [onClose])
-  return <Popup anchor={anchor} items={items} className="context-menu" onClose={close} />
+  return <Popup anchor={anchor} items={items} className="context-menu" onClose={close} overlayKind={overlayKind} />
 }
 
 interface PromptProps {

@@ -1,11 +1,11 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 217,
+    "commands": 218,
     "menuEntries": 173,
     "withShortcut": 91,
     "localShortcuts": 85,
-    "commandSearchOnly": 46,
+    "commandSearchOnly": 47,
     "dynamicMenus": 2,
     "keyConflictsSameScope": 6
   },
@@ -2042,7 +2042,8 @@
         "Ctrl K"
       ],
       "screenLabels": [
-        "Lock"
+        "Lock",
+        "Switch profile"
       ],
       "surfaces": [
         {
@@ -2056,6 +2057,12 @@
           "where": "Home top bar",
           "label": "Lock",
           "via": "direct"
+        },
+        {
+          "kind": "top-bar",
+          "where": "Account menu (Home + studio bars)",
+          "label": "Switch profile",
+          "via": "registry"
         }
       ],
       "permission": null
@@ -2098,12 +2105,22 @@
         "player"
       ],
       "offeredOutsideOwner": [],
-      "primaryLocation": "Menu: Edit > Security > Security…",
+      "primaryLocation": "Account menu (Home + studio bars)",
       "secondaryAccess": [
+        "menu",
         "Ctrl K"
       ],
-      "screenLabels": [],
-      "surfaces": [],
+      "screenLabels": [
+        "Security"
+      ],
+      "surfaces": [
+        {
+          "kind": "top-bar",
+          "where": "Account menu (Home + studio bars)",
+          "label": "Security",
+          "via": "registry"
+        }
+      ],
       "permission": null
     },
     {
@@ -2352,12 +2369,75 @@
         "player"
       ],
       "offeredOutsideOwner": [],
-      "primaryLocation": "Menu: Edit > Preferences…",
+      "primaryLocation": "Account menu (Home + studio bars)",
+      "secondaryAccess": [
+        "menu",
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Preferences"
+      ],
+      "surfaces": [
+        {
+          "kind": "top-bar",
+          "where": "Account menu (Home + studio bars)",
+          "label": "Preferences",
+          "via": "registry"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "account.saveAndExit",
+      "label": "Save and exit",
+      "shortLabel": null,
+      "category": "File",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "App.guard(window.close)",
+      "owner": "settings",
+      "tiers": {
+        "video": "rare",
+        "music": "rare",
+        "combined": "rare",
+        "home": "rare",
+        "library": "rare",
+        "browser": "rare",
+        "player": "rare"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Account menu (Home + studio bars)",
       "secondaryAccess": [
         "Ctrl K"
       ],
-      "screenLabels": [],
-      "surfaces": [],
+      "screenLabels": [
+        "Save and exit"
+      ],
+      "surfaces": [
+        {
+          "kind": "top-bar",
+          "where": "Account menu (Home + studio bars)",
+          "label": "Save and exit",
+          "via": "registry"
+        }
+      ],
       "permission": null
     },
     {
@@ -7145,7 +7225,7 @@
       ],
       "commandSearch": true,
       "nativeMenu": true,
-      "handler": "TimelineView.editKey(Mod+K)",
+      "handler": "TimelineView.editKey(Mod+B)",
       "owner": "video",
       "tiers": {
         "video": "secondary",

@@ -151,7 +151,7 @@ test('every theme: Home project-kind chips (page-coloured text on Music / Music 
   assert.match(css, /--hub-video-chip: var\(--track-5\);/)
   assert.match(css, new RegExp(`--hub-video-chip: ${HUB_VIDEO_CHIP.light};`))
   assert.equal(TRACK_PALETTE[4].toLowerCase(), HUB_VIDEO_CHIP.dark)
-  const hub = readSource(new URL('../src/renderer/src/components/HubView.tsx', import.meta.url))
+  const hub = readSource(new URL('../src/renderer/src/components/HubRecentCard.tsx', import.meta.url))
   assert.match(hub, /music: 'var\(--accent-2\)', combined: 'var\(--brand-text-violet\)', video: 'var\(--hub-video-chip\)'/)
   const bad = failures((v, out) => {
     const skin = v.skin

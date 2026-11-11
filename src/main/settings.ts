@@ -26,6 +26,7 @@ import { normalizeInspector } from '../shared/inspector'
 import { DEFAULT_WORKSPACE_MODE, parseWorkspaceMode } from '../shared/workspaceMode'
 import { normalizeKnownLibraries } from '../shared/knownLibraries'
 import { parseKeymapState } from '../shared/keymap'
+import { cleanBrowserDownload } from '../shared/extract'
 import {
   DEFAULT_ADVANCED_LAYOUT,
   DEFAULT_LIBRARY_PREFS,
@@ -55,6 +56,8 @@ export function normalizeUi(saved: Partial<UiPrefs> | undefined): UiPrefs {
   const recent = Array.isArray(saved?.recent) ? saved.recent.filter((p): p is string => typeof p === 'string').slice(0, 10) : [...DEFAULT_UI.recent]
   const recentMeta = normalizeRecentMeta(saved?.recentMeta, recent)
   const keymap = parseKeymapState(saved?.keymap)
+  // Absent / corrupt → omitted so callers apply DEFAULT_BROWSER_DOWNLOAD (Library on, Downloads off).
+  const browserDownload = cleanBrowserDownload(saved?.browserDownload)
   return {
     mode: startMode === 'last' ? last : startMode,
     startMode,
@@ -73,6 +76,7 @@ export function normalizeUi(saved: Partial<UiPrefs> | undefined): UiPrefs {
     ...(cleanTooltips(saved?.tips) ? { tips: cleanTooltips(saved?.tips) } : {}),
     ...(saved?.inspector ? { inspector: normalizeInspector(saved.inspector) } : {}),
     ...(saved?.hoverPreview === 'on' || saved?.hoverPreview === 'off' ? { hoverPreview: saved.hoverPreview } : {}),
+    ...(saved?.homeHoverPreview === 'on' || saved?.homeHoverPreview === 'off' ? { homeHoverPreview: saved.homeHoverPreview } : {}),
     ...(typeof saved?.rememberPopouts === 'boolean' ? { rememberPopouts: saved.rememberPopouts } : {}),
     ...(typeof saved?.maxMonitors === 'number' ? { maxMonitors: clampMaxMonitors(saved.maxMonitors) } : {}),
     ...(parseToolbarPrefs(saved?.toolbar) ? { toolbar: parseToolbarPrefs(saved?.toolbar) } : {}),
@@ -90,7 +94,8 @@ export function normalizeUi(saved: Partial<UiPrefs> | undefined): UiPrefs {
         }
       : {}),
     // Corrupt / wrong-version maps are refused (omitted); default Mirage applies.
-    ...(keymap ? { keymap } : {})
+    ...(keymap ? { keymap } : {}),
+    ...(browserDownload ? { browserDownload } : {})
   }
 }
 

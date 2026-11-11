@@ -514,6 +514,8 @@ export interface UiPrefs {
   inspector?: InspectorPrefs
   /** Muted previews when the pointer rests on a video or GIF card (unset: on). The ▶ button works either way. */
   hoverPreview?: 'on' | 'off'
+  /** Home project-card hover play (music / music video; unset: on). Delay is fixed at 700 ms. */
+  homeHoverPreview?: 'on' | 'off'
   /** Bring pop-out windows back at the next start (unset: yes). Bounds only, never project names. */
   rememberPopouts?: boolean
   /** Panel monitor windows open at once (unset: 4, at most 8). */
@@ -538,6 +540,21 @@ export interface UiPrefs {
    * Absent = Default (Mirage). Never read from renderer localStorage after migration.
    */
   keymap?: KeymapState
+  /**
+   * Remembered Browser download / Extract & Convert options (UX-download-options-defaults-sticky).
+   * Cleaned by `cleanBrowserDownload` in shared/extract.ts. Absent = Library on, Downloads off.
+   */
+  browserDownload?: BrowserDownloadPrefs
+}
+
+/** Per-profile sticky Browser download destination + optional convert format memory. */
+export interface BrowserDownloadPrefs {
+  keepFile: boolean
+  library: boolean
+  folderId: string | null
+  format?: string
+  quality?: OutputQuality
+  maxSize?: number | null
 }
 
 export interface LibraryPrefs {

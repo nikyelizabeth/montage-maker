@@ -112,7 +112,7 @@ export const VIEW_READ_INVOKE: readonly string[] = [
 // DAW-C10: `audio:transport` is the only audio invoke a view has. Its validator accepts play, stop, locate and loop only (pinned by a test);
 // `audio:transportReports`, `audio:rec:*`, `audio:playback:*`, open/close/devices and the rest stay editor-only.
 export const VIEW_AUDIO_INVOKE: readonly string[] = ['audio:transport']
-export const VIEW_INVOKE: ReadonlySet<string> = new Set<string>(['browser:get', 'browser:do', 'browser:bounds', 'appearance:get', ...VIEW_READ_INVOKE, ...VIEW_AUDIO_INVOKE])
+export const VIEW_INVOKE: ReadonlySet<string> = new Set<string>(['browser:get', 'browser:do', 'browser:bounds', 'browser:overlay', 'appearance:get', ...VIEW_READ_INVOKE, ...VIEW_AUDIO_INVOKE])
 
 /** Messages (`ipcRenderer.send`) the hidden text worker may send. It may invoke nothing. */
 export const WORKER_SEND: ReadonlySet<string> = new Set(['text:ready', 'text:done', 'overlay:done'])

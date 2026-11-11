@@ -115,6 +115,12 @@ import { readStore, removeStore, storeAvailability, updateStore } from './passwo
 import { readAppJson, writeAppJson } from './storage'
 import { browserHostTitle } from '../shared/browserTitle'
 import { browserWindowPlace, openBrowserWindow } from './workspaceWindows'
+import { clearAllBrowserChromeOverlays, clearBrowserChromeOverlay, runBrowserChromeOverlay } from './browserChromeOverlay'
+import {
+  BROWSER_OVERLAY_KINDS,
+  type OverlayMenuItem,
+  type OverlayRequest
+} from '../shared/browserOverlay'
 
 export interface BrowserHooks {
   /** The window that shows the main Browser: its pop-out when detached, else the editor. */
@@ -676,6 +682,8 @@ function forgetPrivate(id: number): void {
 /** The user (or the lock) closed an extra window: the pages in it close with it, like any browser. */
 function windowClosed(id: number): void {
   if (!extraHosts.has(id) && !wins.some((w) => w.id === id)) return
+  const host = extraHosts.get(id)
+  if (host && !host.isDestroyed()) clearBrowserChromeOverlay(host.id)
   extraHosts.delete(id)
   for (const t of tabsOf(id)) closeTab(t.id)
   geometry.delete(id)
@@ -775,6 +783,7 @@ let reopen = false
 
 /** Destroys every page now (lock, shutdown): nothing keeps playing, loading or holding page memory. */
 export function closeBrowserViews(): void {
+  clearAllBrowserChromeOverlays()
   mediaWins.clear()
   bulkClose = true
   try {
@@ -1868,4 +1877,91 @@ export function initBrowser(h: BrowserHooks): void {
     geometry.set(w, { rect: { x: n(o['x']), y: n(o['y']), width: n(o['width']), height: n(o['height']) }, shown: visible === true })
     layout()
   })
+  // Chrome overlays above the page WebContentsView (menus/tooltips/dialogs); never hides the page.
+  guardedHandle('browser:overlay', async (e, payload: unknown) => {
+    const w = resolve(e)
+    const host = hostOf(w)
+    if (!host || host.isDestroyed()) return { ok: false, error: 'The Browser window is not available.' }
+    const req = parseOverlayRequest(payload)
+    if (!req) return { ok: false, error: 'Invalid Browser overlay request.' }
+    return runBrowserChromeOverlay(host, req)
+  })
+}
+
+function parseOverlayMenuItems(raw: unknown, depth = 0): OverlayMenuItem[] | null {
+  if (!Array.isArray(raw) || depth > 4) return null
+  const out: OverlayMenuItem[] = []
+  for (const row of raw.slice(0, 80)) {
+    if (!row || typeof row !== 'object') return null
+    const o = row as Record<string, unknown>
+    const id = typeof o['id'] === 'string' ? o['id'].slice(0, 80) : ''
+    if (!id) return null
+    if (o['separator'] === true) {
+      out.push({ id, label: '', separator: true })
+      continue
+    }
+    const label = typeof o['label'] === 'string' ? o['label'].slice(0, 200) : ''
+    if (!label) return null
+    const nested = o['items'] !== undefined ? parseOverlayMenuItems(o['items'], depth + 1) : undefined
+    if (o['items'] !== undefined && !nested) return null
+    out.push({
+      id,
+      label,
+      enabled: o['enabled'] !== false,
+      ...(typeof o['shortcut'] === 'string' ? { shortcut: o['shortcut'].slice(0, 40) } : {}),
+      ...(typeof o['checked'] === 'boolean' ? { checked: o['checked'] } : {}),
+      ...(o['radio'] === true ? { radio: true } : {}),
+      ...(nested ? { items: nested } : {})
+    })
+  }
+  return out
+}
+
+function parseOverlayRequest(raw: unknown): OverlayRequest | null {
+  if (!raw || typeof raw !== 'object') return null
+  const o = raw as Record<string, unknown>
+  const action = o['action']
+  if (action === 'hide') return { action: 'hide' }
+  const kind = o['kind']
+  if (typeof kind !== 'string' || !(BROWSER_OVERLAY_KINDS as readonly string[]).includes(kind)) return null
+  const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? Math.max(-10000, Math.min(40000, v)) : null)
+  if (action === 'menu' && (kind === 'context-menu' || kind === 'bookmarks-panel')) {
+    const x = num(o['x'])
+    const y = num(o['y'])
+    const items = parseOverlayMenuItems(o['items'])
+    if (x === null || y === null || !items) return null
+    return { action: 'menu', kind, x, y, items }
+  }
+  if (action === 'bubble' && (kind === 'tooltip' || kind === 'hover-card')) {
+    const x = num(o['x'])
+    const y = num(o['y'])
+    const text = typeof o['text'] === 'string' ? o['text'].slice(0, 4000) : ''
+    if (x === null || y === null || !text) return null
+    const width = num(o['width']) ?? undefined
+    const height = num(o['height']) ?? undefined
+    return {
+      action: 'bubble',
+      kind,
+      x,
+      y,
+      text,
+      ...(width !== undefined ? { width } : {}),
+      ...(height !== undefined ? { height } : {}),
+      ...(o['html'] === true ? { html: true } : {})
+    }
+  }
+  if (action === 'confirm' && kind === 'confirm-dialog') {
+    const title = typeof o['title'] === 'string' ? o['title'].slice(0, 200) : ''
+    const body = typeof o['body'] === 'string' ? o['body'].slice(0, 2000) : ''
+    if (!title || !body) return null
+    return {
+      action: 'confirm',
+      kind,
+      title,
+      body,
+      ...(typeof o['confirmLabel'] === 'string' ? { confirmLabel: o['confirmLabel'].slice(0, 80) } : {}),
+      ...(typeof o['cancelLabel'] === 'string' ? { cancelLabel: o['cancelLabel'].slice(0, 80) } : {})
+    }
+  }
+  return null
 }

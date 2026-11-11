@@ -3,10 +3,9 @@ import { commandById } from '../../../shared/commands'
 import { RECENT_EMPTY } from '../../../shared/emptyStates'
 import { EmptyState } from './EmptyState'
 import { Icon } from './icons'
-import { Menu } from './Menu'
-import { Button, IconButton, Checkbox } from '../ui'
-import { RECENT_KIND_LABEL, recentKind, recentMetaLine, type RecentMeta } from '../../../shared/recentMeta'
-import { FLAGS, hubRecents, hubTiles, type HubTile } from '../../../shared/startup'
+import { Button, Checkbox } from '../ui'
+import type { RecentMeta } from '../../../shared/recentMeta'
+import { FLAGS, hubTiles, type HubTile } from '../../../shared/startup'
 import { STUDIO_ACCENT, type WorkspaceMode } from '../../../shared/workspaceMode'
 import { greetingFor } from '../../../shared/homeGreeting'
 import { favouritesFirst } from '../../../shared/hubFavourites'
@@ -14,6 +13,17 @@ import { HOME_PRESETS, HOME_SECTION_LABEL, moveSection, repairHomeLayout, toggle
 import { setHomeLayout, useHomeLayout } from '../store/homeLayout'
 import { setHomeCustomizing, useHomeCustomizing } from '../store/homeCustomize'
 import { toggleHubFavourite, useHubFavourites } from '../store/hubFavourites'
+import {
+  addProjectToHome,
+  removeProjectFromHome,
+  restoreProjectToHome,
+  useHomeHidden,
+  useHomeLibraryCandidates,
+  useHomeProjectFiles
+} from '../store/homeProjects'
+import { HubRecentCard, RecentThumb } from './HubRecentCard'
+
+export { RecentThumb }
 
 interface Props {
   /** Runs a command from the registry (the same handler the menu uses). */
@@ -22,13 +32,17 @@ interface Props {
   recent: readonly string[]
   /** Studio and last-opened time per recent file; missing = Video. */
   recentMeta?: RecentMeta
-  /** Cover pictures of unprotected recents. */
+  /** Cover / still pictures of unprotected (or unlocked) projects. */
   covers: Readonly<Record<string, string>>
+  /** Hover-play media paths keyed by project file (music / music video). */
+  playUrls?: Readonly<Record<string, string>>
+  /** Password-locked projects (plain black card; no preview / hover). */
+  lockedFiles?: ReadonlySet<string> | readonly string[]
   onOpenRecent: (file: string) => void
   /** Shows the project file in Explorer. */
   onRevealRecent: (file: string) => void
-  /** Takes the file off the recent list only (the file stays on disk). */
-  onRemoveRecent: (file: string) => void
+  /** Opens a project file from disk and pins it to Home (existing import/open path). */
+  onAddFromComputer?: () => void
   /** A project is open in the workspace: offers Continue. */
   continueName: string | null
   /** Saved cover of the open project, when it has one. */
@@ -40,6 +54,10 @@ interface Props {
   jobs?: readonly { status: string; title?: string; percent?: number | null }[]
   /** Cover pictures are still being read: cards without a cover show a skeleton instead of the blank tile. */
   coversLoading?: boolean
+  /** Preferences → Home hover play (unset: on). */
+  homeHoverPreview?: 'on' | 'off'
+  /** QUIET soak: never autoplay Home previews. */
+  quiet?: boolean
 }
 
 type RecentSort = 'recent' | 'name' | 'type'
@@ -60,7 +78,6 @@ function useNow(): Date {
 }
 
 /** Create cards: the studio each "New" tile opens, with its accent (top border) taken from the studio tokens. */
-const KIND_COLOR: Record<WorkspaceMode, string> = { music: 'var(--accent-2)', combined: 'var(--brand-text-violet)', video: 'var(--hub-video-chip)' }
 const CREATE_ACCENT: Record<string, WorkspaceMode> = { 'new-music': 'music', 'new-combined': 'combined', 'new-video': 'video' }
 const CREATE_CARD: Record<string, { label: string; hint: string }> = {
   'new-music': { label: 'Music', hint: 'Song, beat, mix' },
@@ -70,7 +87,26 @@ const CREATE_CARD: Record<string, { label: string; hint: string }> = {
 const CREATE_ORDER = ['new-music', 'new-combined', 'new-video']
 
 /** Customize mode: presets, move up/down and show/hide per section. Hidden sections stay reachable through menus and Ctrl K. */
-function CustomizePanel({ layout, onChange, onDone }: { layout: HomeLayout; onChange: (l: HomeLayout) => void; onDone: () => void }): React.JSX.Element {
+function CustomizePanel({
+  layout,
+  onChange,
+  onDone,
+  libraryCandidates,
+  hidden,
+  onRestore,
+  onAddFromComputer
+}: {
+  layout: HomeLayout
+  onChange: (l: HomeLayout) => void
+  onDone: () => void
+  libraryCandidates: readonly string[]
+  hidden: readonly string[]
+  onRestore: (file: string) => void
+  onAddFromComputer?: () => void
+}): React.JSX.Element {
+  const [addOpen, setAddOpen] = useState(false)
+  const stem = (f: string): string => (f.split(/[\\/]/).pop() ?? f).replace(/\.montage\.json$/i, '').replace(/\.[^.]+$/, '')
+  const hiddenSet = new Set(hidden)
   return (
     <section className="hub-customize" aria-label="Customize Home" data-hub="customize-panel" style={{ order: -1 }}>
       <div className="hub-section-head">
@@ -87,19 +123,59 @@ function CustomizePanel({ layout, onChange, onDone }: { layout: HomeLayout; onCh
         {layout.order.map((id, i) => (
           <li key={id}>
             <Checkbox label={HOME_SECTION_LABEL[id]} testId={`hub-show-${id}`} checked={!layout.hidden.includes(id)} onChange={() => onChange(toggleSectionHidden(layout, id))} />
-            <IconButton label={`Move ${HOME_SECTION_LABEL[id]} up`} disabled={i === 0} onClick={() => onChange(moveSection(layout, id, -1))}>↑</IconButton>
-            <IconButton label={`Move ${HOME_SECTION_LABEL[id]} down`} disabled={i === layout.order.length - 1} onClick={() => onChange(moveSection(layout, id, 1))}>↓</IconButton>
+            <Button disabled={i === 0} title={`Move ${HOME_SECTION_LABEL[id]} up`} onClick={() => onChange(moveSection(layout, id, -1))}>↑</Button>
+            <Button disabled={i === layout.order.length - 1} title={`Move ${HOME_SECTION_LABEL[id]} down`} onClick={() => onChange(moveSection(layout, id, 1))}>↓</Button>
           </li>
         ))}
       </ul>
+      <div className="hub-customize-projects" data-hub="customize-projects">
+        <h3>Projects</h3>
+        <p className="muted small">Add a project tile to Home without deleting anything on disk.</p>
+        <div className="hub-customize-add">
+          <Button data-hub="home-add" onClick={() => setAddOpen((v) => !v)}>
+            Add
+          </Button>
+          {addOpen && (
+            <div className="hub-customize-add-menu" role="menu" data-hub="home-add-menu">
+              <div className="hub-customize-add-group">
+                <span className="muted small">From library</span>
+                {libraryCandidates.length === 0 ? (
+                  <p className="muted small">No projects in the library yet.</p>
+                ) : (
+                  <ul className="hub-customize-lib">
+                    {libraryCandidates.map((f) => (
+                      <li key={f}>
+                        <Button
+                          data-hub="home-add-lib"
+                          title={f}
+                          onClick={() => {
+                            onRestore(f)
+                            setAddOpen(false)
+                          }}
+                        >
+                          {stem(f)}
+                          {hiddenSet.has(f) ? ' (restore)' : ''}
+                        </Button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+              <Button
+                data-hub="home-add-computer"
+                onClick={() => {
+                  onAddFromComputer?.()
+                  setAddOpen(false)
+                }}
+              >
+                From computer…
+              </Button>
+            </div>
+          )}
+        </div>
+      </div>
     </section>
   )
-}
-
-/** Cover of a recent project: the picture, a skeleton while covers are still being read, else the plain tile. */
-export function RecentThumb({ cover, loading }: { cover?: string; loading: boolean }): React.JSX.Element {
-  if (cover) return <img className="hub-recent-thumb" src={cover} alt="" />
-  return <span className={`hub-recent-thumb hub-recent-blank${loading ? ' hub-recent-loading' : ''}`} aria-hidden />
 }
 
 /** Time-of-day tint for the Home backdrop (CSS only; no data). */
@@ -111,7 +187,25 @@ export function daypartFor(hour: number): 'morning' | 'day' | 'evening' | 'night
 }
 
 /** Home / Project Hub: new and recent projects and the tools that need no project. Light: no media, no thumbnails but saved covers. */
-export function HubView({ onCommand, recent, recentMeta, covers, onOpenRecent, onRevealRecent, onRemoveRecent, continueName, continueCover = null, onContinue, userName, jobs = [], coversLoading = false }: Props): React.JSX.Element {
+export function HubView({
+  onCommand,
+  recent,
+  recentMeta,
+  covers,
+  playUrls = {},
+  lockedFiles,
+  onOpenRecent,
+  onRevealRecent,
+  onAddFromComputer,
+  continueName,
+  continueCover = null,
+  onContinue,
+  userName,
+  jobs = [],
+  coversLoading = false,
+  homeHoverPreview,
+  quiet = false
+}: Props): React.JSX.Element {
   const now = useNow()
   const running = jobs.filter((j) => j.status === 'running').length
   const waiting = jobs.filter((j) => j.status === 'queued' || j.status === 'paused').length
@@ -122,10 +216,13 @@ export function HubView({ onCommand, recent, recentMeta, covers, onOpenRecent, o
   const create = CREATE_ORDER.map(byId).filter((t): t is HubTile => !!t)
   const open = byId('open')
   const tools = tiles.filter((t) => t.group === 'tools')
-  const files = hubRecents(recent, 8)
+  const files = useHomeProjectFiles(userName, recent, 8)
+  const hidden = useHomeHidden(userName)
+  const libraryCandidates = useHomeLibraryCandidates(userName, recent)
   const favs = useHubFavourites(userName)
   const [onlyFavs, setOnlyFavs] = useState(false)
-  const sorted = sort === 'name' ? [...files].sort((a, b) => stem(a).localeCompare(stem(b))) : sort === 'type' ? [...files].sort((a, b) => extOf(a).localeCompare(extOf(b)) || stem(a).localeCompare(stem(b))) : files
+  const locked = lockedFiles instanceof Set ? lockedFiles : new Set(lockedFiles ?? [])
+  const sorted = sort === 'name' ? [...files].sort((a, b) => stem(a).localeCompare(stem(b))) : sort === 'type' ? [...files].sort((a, b) => extOf(a).localeCompare(extOf(b)) || stem(a).localeCompare(stem(b))) : [...files]
   const ordered = favouritesFirst(sorted, favs)
   const shown = onlyFavs ? ordered.filter((f) => favs.includes(f)) : ordered
   const layout = useHomeLayout(userName)
@@ -159,7 +256,20 @@ export function HubView({ onCommand, recent, recentMeta, covers, onOpenRecent, o
           </Button>
         </section>
       )}
-      {customizing && <CustomizePanel layout={layout} onChange={(l) => setHomeLayout(userName, l)} onDone={() => setHomeCustomizing(false)} />}
+      {customizing && (
+        <CustomizePanel
+          layout={layout}
+          onChange={(l) => setHomeLayout(userName, l)}
+          onDone={() => setHomeCustomizing(false)}
+          libraryCandidates={libraryCandidates}
+          hidden={hidden}
+          onRestore={(f) => {
+            restoreProjectToHome(userName, f)
+            addProjectToHome(userName, f)
+          }}
+          onAddFromComputer={onAddFromComputer}
+        />
+      )}
       {continueName !== null && (
         <section className="hub-continue-card" aria-label="Continue where you left off" style={place('continue')}>
           {continueCover ? <img className="hub-continue-cover" src={continueCover} alt="" /> : <span className="hub-continue-cover hub-continue-strip" aria-hidden />}
@@ -229,43 +339,22 @@ export function HubView({ onCommand, recent, recentMeta, covers, onOpenRecent, o
         ) : (
           <ul className="hub-recent">
             {shown.map((f) => (
-              <li key={f} className="hub-recent-item">
-                <button className="hub-recent-card" data-hub="recent" title={f} onClick={() => onOpenRecent(f)}>
-                  <span className="hub-recent-frame">
-                    <RecentThumb cover={covers[f]} loading={coversLoading} />
-                    {/* Kind chip: the studio the project was last saved/opened in (Music pink, Combined purple, Video blue); old entries are Video. */}
-                    <span className="hub-kind-badge" style={{ '--hub-kind': KIND_COLOR[recentKind(recentMeta, f)] } as React.CSSProperties}>
-                      {/\.montage\.json$/i.test(f) ? RECENT_KIND_LABEL[recentKind(recentMeta, f)] : baseName(f).split('.').pop()?.toUpperCase() ?? ''}
-                    </span>
-                  </span>
-                  <span className="hub-recent-name">{stem(f)}</span>
-                  <span className="hub-recent-meta">{recentMetaLine(recentMeta, f, Date.now())}</span>
-                </button>
-                <div className="hub-recent-actions" data-hub="recent-actions">
-                  <Button kind="primary" data-hub="recent-open" title={`Open ${stem(f)}`} onClick={() => onOpenRecent(f)}>Open</Button>
-                  {/* Rename and Duplicate are not offered here: renaming works on the open project only (File → Rename, F2) and Duplicate is not built yet. */}
-                  <Menu
-                    className="hub-recent-more"
-                    ariaLabel={`More actions for ${stem(f)}`}
-                    title="More actions"
-                    align="right"
-                    label="⋯"
-                    items={[
-                      { label: 'Reveal in folder', onSelect: () => onRevealRecent(f) },
-                      { label: 'Remove from recents', title: 'The project file is not deleted', onSelect: () => onRemoveRecent(f) }
-                    ]}
-                  />
-                </div>
-                <IconButton
-                  className={`hub-fav${favs.includes(f) ? ' on' : ''}`}
-                  data-hub="favourite"
-                  selected={favs.includes(f)}
-                  label={favs.includes(f) ? `Remove ${stem(f)} from favourites` : `Add ${stem(f)} to favourites`}
-                  onClick={() => toggleHubFavourite(userName, f)}
-                >
-                  {favs.includes(f) ? '★' : '☆'}
-                </IconButton>
-              </li>
+              <HubRecentCard
+                key={f}
+                file={f}
+                recentMeta={recentMeta}
+                cover={covers[f]}
+                playUrl={playUrls[f]}
+                locked={locked.has(f)}
+                coversLoading={coversLoading}
+                homeHoverPref={homeHoverPreview}
+                quiet={quiet}
+                onOpen={onOpenRecent}
+                onReveal={onRevealRecent}
+                onRemoveFromHome={(file) => removeProjectFromHome(userName, file)}
+                favourite={favs.includes(f)}
+                onToggleFavourite={() => toggleHubFavourite(userName, f)}
+              />
             ))}
           </ul>
         )}

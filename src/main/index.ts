@@ -49,6 +49,7 @@ import { unbindStore } from './passwords'
 import { auditList, configureAudit, forgetAudit, recordAudit } from './opsAudit'
 import { createApprovals, type ApprovalBinding } from './opsApproval'
 import { initExtract } from './extract'
+import { cleanBrowserDownload, extractOptionsFromDownloadPrefs, resolvedBrowserDownload } from '../shared/extract'
 import { closeBrowserViews, flushBrowser, forgetBrowser, freezeBrowserWindows, initBrowser, rehostBrowser, shutBrowser, wakeBrowser } from './browser'
 import { arrangeWindows, resetPositions, editorStartup, trackEditor, detachedPanels, dock, focusWindow, panelWindow, dockAll, initWorkspaceWindows, popOut, projectLoaded, resetWorkspace, saveLayout, ensurePresets, listPresets, savePreset, renamePresetById, deletePresetById, applyPreset, type PresetSaveInput } from './workspaceWindows'
 import { chromeOptions, parseChromeMode, type WindowInfo, type WindowState } from '../shared/chrome'
@@ -76,6 +77,7 @@ import { thumbnail } from './thumbs'
 import { frameOfFile, resetCustomThumbnail, setCustomThumbnail } from './customThumb'
 import { frameStrip } from './frameStrip'
 import { embedCover, projectCover, resetProjectCover, setProjectCover } from './covers'
+import { deleteProjectPreview, resolveProjectPreview, schedulePreviewRefresh, storeMusicWorkspaceStill } from './projectPreviews'
 import { decryptedHeaders, isInsideAny, serveFile, serveReader } from './mediaProtocol'
 import { cleanStaleStaging, clearStaging, configureAccess, openEncrypted, resolveProtected } from './library/access'
 import {
@@ -1229,6 +1231,7 @@ function registerIpc(): void {
       sortNewSince: settings?.sortNewSince
     }
     // UQ-3 keymap: refuse corrupt maps; keep the stored map when the renderer omitted the field (App debounce race).
+    // browserDownload: same race — preserve the last saved sticky download options when the patch omitted them.
     {
       const ui = { ...(incoming.ui ?? next.ui) }
       if (Object.prototype.hasOwnProperty.call(ui, 'keymap')) {
@@ -1237,6 +1240,13 @@ function registerIpc(): void {
         else delete ui.keymap
       } else if (settings?.ui?.keymap) {
         ui.keymap = settings.ui.keymap
+      }
+      if (!Object.prototype.hasOwnProperty.call(ui, 'browserDownload') && settings?.ui?.browserDownload) {
+        ui.browserDownload = settings.ui.browserDownload
+      } else if (Object.prototype.hasOwnProperty.call(ui, 'browserDownload')) {
+        const cleaned = cleanBrowserDownload(ui.browserDownload)
+        if (cleaned) ui.browserDownload = cleaned
+        else delete ui.browserDownload
       }
       next.ui = ui
     }
@@ -1926,6 +1936,32 @@ function registerIpc(): void {
   })
   handle('cover:resetProject', (_e, project: string) => resetProjectCover(str(project)))
   handle('cover:embed', (_e, file: string, image: Uint8Array, sourceProtected: boolean) => embedCover(str(file), Buffer.from(image), !!sourceProtected))
+  handle('homePreview:resolve', (_e, project: string, mode: unknown) => {
+    const m = mode === 'music' || mode === 'combined' || mode === 'video' ? mode : undefined
+    return resolveProjectPreview(str(project), m)
+  })
+  handle('homePreview:refresh', (_e, project: string, mode: unknown) => {
+    const m = mode === 'music' || mode === 'combined' || mode === 'video' ? mode : undefined
+    schedulePreviewRefresh(str(project), m)
+  })
+  handle('homePreview:captureMusic', async (_e, project: string) => {
+    const p = str(project)
+    if (!p || !win) return
+    try {
+      const img = await win.webContents.capturePage()
+      await storeMusicWorkspaceStill(p, img.toJPEG(82))
+    } catch {
+      /* best-effort; keep prior still */
+    }
+  })
+  handle('homePreview:delete', (_e, project: string) => deleteProjectPreview(str(project)))
+  handle('homePreview:quiet', () => {
+    try {
+      return existsSync(path.join(process.cwd(), 'planning', 'QUIET'))
+    } catch {
+      return false
+    }
+  })
   handle('media:saveCapture', async (_e, image: Uint8Array) => {
     const res = await dialog.showSaveDialog(win!, {
       title: 'Save the preview frame as a picture',
@@ -3414,7 +3450,8 @@ app.whenReady().then(async () => {
     downloadsDir: async () => {
       const cur = (await ensureSettings()) ?? defaultSettings()
       return cur.folders?.extract ?? path.join(cur.outputDir, 'Downloads')
-    }
+    },
+    savedDownloadOptions: () => extractOptionsFromDownloadPrefs(resolvedBrowserDownload(settings?.ui.browserDownload))
   })
   initWorkspaceWindows({ browserMoved: rehostBrowser, closing: freezeBrowserWindows, editor: () => win ?? null, isLocked, isDecoy: inDecoy, remember: () => settings?.ui.rememberPopouts !== false, autoPlace: () => settings?.ui.window?.autoPlace !== false })
   initMonitorWindows({ editor: () => win ?? null, isLocked, max: () => settings?.ui.maxMonitors })

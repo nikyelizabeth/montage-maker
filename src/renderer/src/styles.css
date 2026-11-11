@@ -7988,17 +7988,20 @@ html:has(.onb-screen) body {
  * caption buttons with env(titlebar-area-*) (zero when there is no overlay). Heights match the overlay (CHROME_H, STRIP_H).
  */
 html[data-chrome='integrated'] .header-row1,
+html[data-chrome='integrated'] .home-menu-row,
 html[data-chrome='integrated'] .view-head {
   -webkit-app-region: drag;
   box-sizing: border-box;
   padding-top: 0;
   padding-bottom: 0;
-  padding-right: max(12px, calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + 8px));
+  /* Keep content left of the OS caption buttons: WCO env when live, else --caption-reserve from windowChrome (CAPTION_RESERVE_PX). */
+  padding-right: max(12px, var(--caption-reserve, 12px), calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + 8px));
 }
 html[data-chrome='integrated'] .view-head { height: 32px; }
 /* FIX-UX-DAW-CARRY-5-review2 N1: header buttons sit inside the 32 px bar with a 4 px inset (full borders in every theme). */
 html[data-chrome='integrated'] .view-head button { box-sizing: border-box; block-size: calc(var(--space-8) - 2 * var(--space-2)); padding-block: 0; }
 html[data-chrome='integrated'] .header-row1 :is(button, input, select, textarea, a, nav, label, [role='radiogroup'], [role='menu'], [role='menubar'], .save-status),
+html[data-chrome='integrated'] .home-menu-row :is(button, input, select, textarea, a, nav, label, [role='radiogroup'], [role='menu'], [role='menubar'], .home-menu-hint),
 html[data-chrome='integrated'] .view-head :is(button, input, select, a) {
   -webkit-app-region: no-drag;
 }
@@ -8950,11 +8953,21 @@ html[data-chrome='integrated'] .view-head :is(button, input, select, a) {
 .hub-sort button.on { border-color: var(--accent); background: var(--accent-soft); }
 .hub-recent-card { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; width: 100%; padding: 8px; text-align: left; background: var(--panel-2); color: var(--text); border: 1px solid var(--border); border-radius: 10px; cursor: pointer; }
 .hub-recent-card:hover { border-color: var(--accent); }
+.hub-recent-locked .hub-recent-thumb,
+.hub-recent-locked .hub-recent-blank { background: #000; background-image: none; } /* design-check-allow: locked project cards stay plain black (owner) */
+.hub-recent-play { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: 6px; opacity: 0; pointer-events: none; }
+.hub-recent-play.on { opacity: 1; }
+.hub-customize-projects { margin-top: 8px; display: flex; flex-direction: column; gap: 6px; }
+.hub-customize-projects h3 { margin: 0; font-size: var(--font-md); font-weight: 600; }
+.hub-customize-add { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.hub-customize-add-menu { display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); min-width: 220px; }
+.hub-customize-add-group { display: flex; flex-direction: column; gap: 4px; }
+.hub-customize-lib { list-style: none; margin: 0; padding: 0; max-height: 160px; overflow: auto; display: flex; flex-direction: column; gap: 2px; }
 
 /* Home shell (UX-home-fidelity-rebuild CP1, HomeV2 + HomeMenuV1): 28 px menu row, then the top bar. Tokens only. */
 .header-home { overflow: visible; }
-.home-menu-row { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 12px; border-bottom: 1px solid var(--border); font-size: var(--font-sm); }
-.home-menu-hint { color: var(--muted); font-size: var(--font-sm); }
+.home-menu-row { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 12px; border-bottom: 1px solid var(--border); font-size: var(--font-sm); min-width: 0; }
+.home-menu-hint { color: var(--muted); font-size: var(--font-sm); min-width: 0; max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex-shrink: 1; }
 .home-top-row { display: flex; align-items: center; gap: 12px; height: 54px; padding: 0 16px; min-width: 0; }
 .home-top-row > * { flex-shrink: 0; }
 .home-tabs { display: flex; gap: 4px; margin-left: 8px; }
@@ -8966,7 +8979,37 @@ html[data-chrome='integrated'] .view-head :is(button, input, select, a) {
 .home-search kbd { font-size: var(--font-sm); color: var(--muted); }
 .home-top-row .home-search { flex-shrink: 1; }
 .home-avatar { display: inline-flex; align-items: center; gap: 8px; padding: 3px 12px 3px 4px; border: 1px solid var(--border); border-radius: 999px; background: var(--panel-2); }
+button.home-avatar.ui-btn {
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+  gap: 8px;
+  padding: 3px 12px 3px 4px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--panel-2);
+  min-height: 0;
+}
+button.home-avatar.ui-btn:hover:not(:disabled) { border-color: var(--accent); background: var(--hover-strong); }
+button.home-avatar.ui-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .home-avatar-dot { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%; font-weight: 700; color: var(--bg); background: linear-gradient(135deg, var(--accent), var(--accent-2)); }
+/* Account menu (UX-username-account-menu): avatar + name header, then actions. */
+.menu.account-menu { min-width: 220px; }
+.account-menu-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px 6px;
+  margin-bottom: 2px;
+  border-bottom: var(--border-thin) solid var(--border);
+}
+.account-menu-header-name {
+  font-weight: 600;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 @media (max-width: 1100px) {
   .home-menu-hint, .home-avatar-name, .home-search-text { display: none; }
   .home-top-row { gap: 8px; padding: 0 10px; }

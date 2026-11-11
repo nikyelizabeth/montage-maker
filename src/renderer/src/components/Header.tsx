@@ -4,6 +4,7 @@ import { readMusic } from '../../../shared/music/model'
 import { BrandLockup } from './BrandMark'
 import type { EditorMode, Project } from '../../../shared/types'
 import {
+  CAPTION_RESERVE_PX,
   headerLayout,
   studioBarLayout,
   toolButtonWidth,
@@ -42,14 +43,12 @@ import {
   HeaderWorkspaceStudioBar,
   headerStudioModes
 } from './HeaderStudioBars'
+import { AccountMenu } from './AccountMenu'
 
 import type { View } from './viewTypes'
 export type { View }
 
 export type { SaveStatus } from './headerSaveStatus'
-
-/** Room kept at the right of row 1 for the OS caption buttons when the window draws its own title bar. */
-const CAPTION_RESERVE = 140
 
 interface Props {
   view: View
@@ -89,8 +88,12 @@ interface Props {
   exportTitle: string
   lockTitle: string
   onLock: () => void
-  /** The profile's display name (Home's avatar). */
+  /** The profile's display name (Home's avatar / account menu). */
   userName?: string | null
+  /** Guest session: account menu disables Security. */
+  guest?: boolean
+  /** When false, username click goes to login instead of opening the menu. */
+  unlocked?: boolean
 }
 
 const ACTIVE = new Set(['running', 'queued', 'paused'])
@@ -227,7 +230,7 @@ export function Header(p: Props): React.JSX.Element {
     dev: chrome?.channel === 'dev',
     assistant: !!p.assistantShown,
     nameWidth,
-    reserveRight: chrome?.integrated ? CAPTION_RESERVE : 0,
+    reserveRight: chrome?.integrated ? CAPTION_RESERVE_PX : 0,
     // The Video | Music | Music Video switcher lives in the studio bar (row 2), not in row 1, so it must not push the menu row into the compact button.
     studioSwitch: false,
     tools: tools.map((t) => ({ id: t.def.id, width: toolButtonWidth(t.def.label), compact: TOOL_ICON_WIDTH }))
@@ -379,6 +382,8 @@ export function Header(p: Props): React.JSX.Element {
         menus={menus}
         onView={p.onView}
         userName={p.userName}
+        guest={p.guest}
+        unlocked={p.unlocked}
         dev={chrome?.channel === 'dev'}
         assistantShown={p.assistantShown}
         assistantOpen={p.assistantOpen}
@@ -419,6 +424,7 @@ export function Header(p: Props): React.JSX.Element {
         <button className="lock-btn" title={p.lockTitle} aria-label="Lock" onClick={p.onLock}>
           <Icon name="lock" /> Lock
         </button>
+        <AccountMenu userName={p.userName} guest={p.guest} unlocked={p.unlocked} />
         {chrome?.fullscreen && (
           <button className="exit-fullscreen" title="Leave fullscreen (F11)" onClick={() => void window.api.window.toggleFullscreen()}>
             <Icon name="exitFullscreen" /> Exit fullscreen (F11)

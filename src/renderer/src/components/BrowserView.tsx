@@ -34,11 +34,15 @@ type Reply = { ok: boolean; error?: string }
 
 const ASK = 'Some sites (for example ones that use passkeys or refuse embedded browsers) will not let you sign in here. Use "Open in external browser" for those.'
 
-/** True while an app dialog or menu is open: the page is a separate native view and would draw over it. */
+/**
+ * True while a full-area sheet/scrim still needs the page cleared (complex BrowserMediaDialog).
+ * Menus, tooltips and hover cards use the chrome overlay layer and must NOT hide the page
+ * (FIX-browser-all-bookmarks-overlay / owner 2026-11-10).
+ */
 function useCovered(): boolean {
   const [covered, setCovered] = useState(false)
   useEffect(() => {
-    const check = (): void => setCovered(!!document.querySelector('.modal-backdrop, .ui-scrim, .browser-sheet, .menu[role="menu"], .lock-screen'))
+    const check = (): void => setCovered(!!document.querySelector('.modal-backdrop, .ui-scrim, .browser-sheet, .lock-screen'))
     check()
     const mo = new MutationObserver(check)
     mo.observe(document.body, { childList: true, subtree: true })
@@ -751,14 +755,18 @@ export function BrowserView(): React.JSX.Element {
 
   const tab = snap?.state.tabs.find((t) => t.id === snap.state.active)
   const blank = !!tab && !tab.url && !tab.error
-  const pageVisible = !!snap && !snap.state.locked && !!tab && !blank && !tab.error && !covered
+  /** Page is ready to show; menus/tooltips never clear this (overlay layer). Sheets still do via `covered`. */
+  const pageReady = !!snap && !snap.state.locked && !!tab && !blank && !tab.error
+  const pageVisible = pageReady && !covered
 
   // The page is a native view: tell the main process where it goes and whether it shows.
   const report = useCallback(() => {
     const el = page.current
     if (!el) return
     const r = el.getBoundingClientRect()
-    void window.api.browser.bounds({ x: r.x, y: r.y, width: r.width, height: r.height }, pageVisible).catch(() => {})
+    // Never report zero-size while the page is ready and only a menu/tooltip is open.
+    const show = pageVisible
+    void window.api.browser.bounds({ x: r.x, y: r.y, width: r.width, height: r.height }, show).catch(() => {})
   }, [pageVisible])
   useEffect(() => {
     report()
@@ -800,6 +808,7 @@ export function BrowserView(): React.JSX.Element {
     <div
       className={`browser-view${isPrivate ? ' private' : ''}`}
       data-private={isPrivate ? 'true' : undefined}
+      data-page-live={pageReady ? 'true' : undefined}
       onKeyDown={(e) => {
         if (e.ctrlKey && !e.altKey && !e.metaKey && e.key.toLowerCase() === 'h') {
           e.preventDefault()

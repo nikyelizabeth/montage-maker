@@ -10,6 +10,7 @@
 
 import { DEFAULT_TOOLTIPS, type TooltipPrefs } from '../../../shared/help'
 import { placeTip } from '../../../shared/placement'
+import { browserPageLive, browserPageRect, hideBrowserOverlayBubble, rectsOverlap, showBrowserOverlayBubble } from '../store/browserChromeOverlay'
 
 const ATTR = 'data-tip'
 let prefs: TooltipPrefs = DEFAULT_TOOLTIPS
@@ -75,6 +76,7 @@ function hide(): void {
   timer = undefined
   current = null
   if (pop) pop.classList.remove('open')
+  void hideBrowserOverlayBubble()
 }
 
 function show(el: Element): void {
@@ -90,6 +92,19 @@ function show(el: Element): void {
   const pos = placeTip(r, t, { width: window.innerWidth, height: window.innerHeight })
   p.style.left = `${Math.round(pos.left)}px`
   p.style.top = `${Math.round(pos.top)}px`
+  const tipBox = p.getBoundingClientRect()
+  const page = browserPageRect()
+  if (browserPageLive() && page && rectsOverlap(tipBox, page)) {
+    p.classList.remove('open')
+    void showBrowserOverlayBubble({
+      kind: 'tooltip',
+      x: tipBox.left,
+      y: tipBox.top,
+      width: Math.ceil(tipBox.width) + 8,
+      height: Math.ceil(tipBox.height) + 8,
+      text
+    })
+  }
 }
 
 function schedule(el: Element, delay: number): void {

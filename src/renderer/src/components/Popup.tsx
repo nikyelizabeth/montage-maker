@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom'
 import type { MenuItem } from './Menu'
 import { placeFlyout, placePopover, type Box } from '../../../shared/popover'
 import { navKey, type NavRow } from '../../../shared/menuNav'
+import { browserPageLive, openBrowserOverlayMenu } from '../store/browserChromeOverlay'
+import type { OverlayMenuRequest } from '../../../shared/browserOverlay'
 
 export type PopupCloseReason = 'select' | 'escape' | 'outside' | 'tab'
 
@@ -15,10 +17,14 @@ interface PopupProps {
   id?: string
   ariaLabel?: string
   className?: string
+  /** Optional non-interactive block above the first row (e.g. account avatar + name). */
+  header?: React.ReactNode
   /** Called when a key the menu leaves alone (Left/Right at the top level) should move to a neighbouring menu. */
   onSibling?: (dir: 1 | -1) => void
   /** Elements that count as "inside" for outside-click detection (the button that opened it). */
   insideRefs?: React.RefObject<HTMLElement | null>[]
+  /** When the Browser page is live, menus open on the chrome overlay layer (above WebContentsView). */
+  overlayKind?: OverlayMenuRequest['kind']
 }
 
 const rowsOf = (items: MenuItem[]): NavRow[] =>
@@ -32,9 +38,26 @@ const readAnchor = (a: PopupProps['anchor']): Box => (typeof a === 'function' ? 
  * A menu panel in a portal at the document root (outside any drag region or clipped container).
  * Placed below its anchor (flipping up only when needed), re-placed on resize/zoom; submenus open as flyouts.
  */
-export function Popup({ anchor, items, onClose, align = 'left', id, ariaLabel, className, onSibling, insideRefs }: PopupProps): React.JSX.Element {
+export function Popup({ anchor, items, onClose, align = 'left', id, ariaLabel, className, header, onSibling, insideRefs, overlayKind = 'context-menu' }: PopupProps): React.JSX.Element | null {
   const root = useRef<HTMLDivElement>(null)
+  const live = browserPageLive()
   useEffect(() => {
+    if (!live) return
+    const a = typeof anchor === 'function' ? anchor() : anchor
+    const x = a.left + (align === 'right' ? a.width : 0)
+    const y = a.top + a.height
+    let gone = false
+    // Open once per mount: parent re-renders must not dismiss/reopen the OS menu.
+    void openBrowserOverlayMenu(overlayKind, x, y, items).then((reason) => {
+      if (!gone) onClose(reason === 'select' ? 'select' : 'escape')
+    })
+    return () => {
+      gone = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- mount-only while page-live
+  }, [live, overlayKind])
+  useEffect(() => {
+    if (live) return
     const down = (e: MouseEvent): void => {
       const t = e.target as Node
       if (root.current?.contains(t) || insideRefs?.some((r) => r.current?.contains(t))) return
@@ -53,7 +76,8 @@ export function Popup({ anchor, items, onClose, align = 'left', id, ariaLabel, c
       window.removeEventListener('blur', blur)
       window.removeEventListener('keydown', key)
     }
-  }, [onClose, insideRefs])
+  }, [live, onClose, insideRefs])
+  if (live) return null
   return createPortal(
     <div ref={root} className="popup-root" onContextMenu={(e) => e.preventDefault()}>
       <MenuPanel
@@ -64,6 +88,7 @@ export function Popup({ anchor, items, onClose, align = 'left', id, ariaLabel, c
         id={id}
         ariaLabel={ariaLabel}
         className={className}
+        header={header}
         focusFirst
         onClose={onClose}
         onSibling={onSibling}
@@ -81,6 +106,7 @@ interface PanelProps {
   id?: string
   ariaLabel?: string
   className?: string
+  header?: React.ReactNode
   /** Move focus to the first row once placed (keyboard open, or the top-level panel). */
   focusFirst?: boolean
   onClose: (reason: PopupCloseReason) => void
@@ -89,7 +115,7 @@ interface PanelProps {
   onSibling?: (dir: 1 | -1) => void
 }
 
-function MenuPanel({ items, depth, anchor, align, id, ariaLabel, className, focusFirst, onClose, onBack, onSibling }: PanelProps): React.JSX.Element {
+function MenuPanel({ items, depth, anchor, align, id, ariaLabel, className, header, focusFirst, onClose, onBack, onSibling }: PanelProps): React.JSX.Element {
   const panel = useRef<HTMLDivElement>(null)
   const [pos, setPos] = useState<{ left: number; top: number; maxHeight: number } | null>(null)
   const [openSub, setOpenSub] = useState<{ index: number; byKey: boolean } | null>(null)
@@ -188,6 +214,7 @@ function MenuPanel({ items, depth, anchor, align, id, ariaLabel, className, focu
       style={pos ? { left: pos.left, top: pos.top, maxHeight: pos.maxHeight } : { left: 0, top: 0, visibility: 'hidden' }}
       onKeyDown={onKeyDown}
     >
+      {depth === 0 && header}
       {items.map((it, i) => {
         if (it.separator) return <div key={i} data-i={i} className="menu-sep" role="separator" />
         const sub = !!it.items?.length

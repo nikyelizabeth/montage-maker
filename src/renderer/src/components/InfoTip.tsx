@@ -1,4 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { browserPageLive, browserPageRect, hideBrowserOverlayBubble, rectsOverlap, showBrowserOverlayBubble } from '../store/browserChromeOverlay'
 
 interface Props {
   /** What the tip is about; used for the button's accessible name. */
@@ -9,11 +10,13 @@ interface Props {
 /**
  * An "i" button with an explanation. Opens on hover or keyboard focus, stays open when clicked,
  * closes with Escape or a click elsewhere, and keeps itself inside the window.
+ * Over a live Browser page it uses the chrome overlay layer so the card is not under the page.
  */
 export function InfoTip({ topic, children }: Props): React.JSX.Element {
   const [open, setOpen] = useState(false)
   const [pinned, setPinned] = useState(false)
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null)
+  const [overlay, setOverlay] = useState(false)
   const btn = useRef<HTMLButtonElement>(null)
   const tip = useRef<HTMLDivElement>(null)
   const hoverTimer = useRef<number | undefined>(undefined)
@@ -22,6 +25,8 @@ export function InfoTip({ topic, children }: Props): React.JSX.Element {
   const hide = (): void => {
     setOpen(false)
     setPinned(false)
+    setOverlay(false)
+    void hideBrowserOverlayBubble()
   }
 
   useEffect(() => {
@@ -52,7 +57,26 @@ export function InfoTip({ topic, children }: Props): React.JSX.Element {
     let top = b.bottom + 6
     if (top + t.height > window.innerHeight - 6) top = Math.max(6, b.top - t.height - 6)
     setPos({ left, top })
+    const page = browserPageRect()
+    const tipBox = { left, top, right: left + t.width, bottom: top + t.height, width: t.width, height: t.height, x: left, y: top, toJSON: () => ({}) } as DOMRect
+    const useOverlay = browserPageLive() && !!page && rectsOverlap(tipBox, page)
+    setOverlay(useOverlay)
+    if (useOverlay) {
+      void showBrowserOverlayBubble({
+        kind: 'hover-card',
+        x: left,
+        y: top,
+        width: Math.ceil(t.width) + 4,
+        height: Math.ceil(t.height) + 4,
+        text: tip.current.innerHTML,
+        html: true
+      })
+    } else {
+      void hideBrowserOverlayBubble()
+    }
   }, [open])
+
+  useEffect(() => () => void hideBrowserOverlayBubble(), [])
 
   return (
     <>
@@ -69,10 +93,10 @@ export function InfoTip({ topic, children }: Props): React.JSX.Element {
         }}
         onMouseLeave={() => {
           window.clearTimeout(hoverTimer.current)
-          if (!pinned) hoverTimer.current = window.setTimeout(() => setOpen(false), 200)
+          if (!pinned) hoverTimer.current = window.setTimeout(() => hide(), 200)
         }}
         onFocus={() => setOpen(true)}
-        onBlur={() => !pinned && setOpen(false)}
+        onBlur={() => !pinned && hide()}
         onClick={(e) => {
           e.stopPropagation()
           e.preventDefault()
@@ -91,9 +115,10 @@ export function InfoTip({ topic, children }: Props): React.JSX.Element {
           id={id}
           role="tooltip"
           className="info-pop"
-          style={pos ? { left: pos.left, top: pos.top } : { visibility: 'hidden' }}
+          data-mm-overlay-layer={overlay ? 'browser-chrome-overlay' : undefined}
+          style={pos ? { left: pos.left, top: pos.top, ...(overlay ? { visibility: 'hidden' as const } : {}) } : { visibility: 'hidden' }}
           onMouseEnter={() => window.clearTimeout(hoverTimer.current)}
-          onMouseLeave={() => !pinned && setOpen(false)}
+          onMouseLeave={() => !pinned && hide()}
         >
           {children}
         </div>

@@ -31,7 +31,7 @@ export function BookmarksBar({ bookmarks, act, onOpen, onNewTab, onEdit }: { boo
   const row = useRef<HTMLDivElement>(null)
   const measure = useRef<HTMLDivElement>(null)
   const [fit, setFit] = useState(bar.length)
-  const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null)
+  const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[]; overlayKind?: 'context-menu' | 'bookmarks-panel' } | null>(null)
   const key = `${bar.map((b) => `${b.id}:${b.title}`).join('|')}#${rest.length > 0}`
 
   useLayoutEffect(() => {
@@ -114,7 +114,7 @@ export function BookmarksBar({ bookmarks, act, onOpen, onNewTab, onEdit }: { boo
           title="More bookmarks"
           onClick={(e) => {
             const r = e.currentTarget.getBoundingClientRect()
-            setMenu({ x: r.left, y: r.bottom, items: more.map((b) => ({ label: b.title, onSelect: () => onOpen(b.url) })) })
+            setMenu({ x: r.left, y: r.bottom, items: more.map((b) => ({ label: b.title, onSelect: () => onOpen(b.url) })), overlayKind: 'bookmarks-panel' })
           }}
         >
           »
@@ -129,13 +129,13 @@ export function BookmarksBar({ bookmarks, act, onOpen, onNewTab, onEdit }: { boo
           title="Bookmarks that are not on the bar"
           onClick={(e) => {
             const r = e.currentTarget.getBoundingClientRect()
-            setMenu({ x: r.left, y: r.bottom, items: rest.map((b) => ({ label: b.title, onSelect: () => onOpen(b.url) })) })
+            setMenu({ x: r.left, y: r.bottom, items: rest.map((b) => ({ label: b.title, onSelect: () => onOpen(b.url) })), overlayKind: 'bookmarks-panel' })
           }}
         >
           <span className="bm-title">All bookmarks ▾</span>
         </Button>
       )}
-      {menu && <ContextMenu {...menu} onClose={() => setMenu(null)} />}
+      {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} overlayKind={menu.overlayKind} onClose={() => setMenu(null)} />}
     </div>
   )
 }

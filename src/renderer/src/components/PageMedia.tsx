@@ -1,10 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { TabView } from '../../../shared/browser'
 import type { MediaDialogRequest } from '../../../shared/browserMenu'
-import { OutputDestination, NO_LIBRARY, targetProblem, type OutputTarget } from './OutputDestination'
+import { OutputDestination, targetProblem, type OutputTarget } from './OutputDestination'
 import { useLibrary } from '../store/library'
-import { parseClock, rangeProblem } from '../../../shared/extract'
+import {
+  DEFAULT_BROWSER_DOWNLOAD,
+  downloadPrefsFromTarget,
+  parseClock,
+  rangeProblem,
+  targetFromDownloadPrefs,
+  type BrowserDownloadPrefs
+} from '../../../shared/extract'
 import { describeMedia, filterMedia, groupMedia, previewNote, type MediaFilter, type MediaItem } from '../../../shared/pageMedia'
+import { loadBrowserDownloadPrefs, saveBrowserDownloadPrefs } from '../store/browserDownloadPrefs'
 import { InfoTip } from './InfoTip'
 import { Button, IconButton } from '../ui/Button'
 import { SegmentedControl } from '../ui/Tabs'
@@ -28,7 +36,8 @@ export function PageMedia({ tab, act, onDialog }: { tab: TabView | undefined; ac
   const [hideSmall, setHideSmall] = useState(true)
   const [chosen, setChosen] = useState<string[]>([])
   const [msg, setMsg] = useState('')
-  const [target, setTarget] = useState<OutputTarget>(NO_LIBRARY)
+  const [prefs, setPrefs] = useState<BrowserDownloadPrefs>(DEFAULT_BROWSER_DOWNLOAD)
+  const [target, setTarget] = useState<OutputTarget>(() => targetFromDownloadPrefs(DEFAULT_BROWSER_DOWNLOAD))
   const [fromText, setFromText] = useState('')
   const [toText, setToText] = useState('')
   const [precise, setPrecise] = useState(true)
@@ -44,6 +53,19 @@ export function PageMedia({ tab, act, onDialog }: { tab: TabView | undefined; ac
     void window.api.browser.do('mediaOpen', { open: true })
     return () => void window.api.browser.do('mediaOpen', { open: false }).catch(() => {})
   }, [])
+  // Per-profile sticky download options (Library on / Downloads off until the user changes them).
+  useEffect(() => {
+    void loadBrowserDownloadPrefs().then((p) => {
+      setPrefs(p)
+      setTarget(targetFromDownloadPrefs(p))
+    })
+  }, [])
+  const persistTarget = (t: OutputTarget): void => {
+    setTarget(t)
+    const next = downloadPrefsFromTarget(t, prefs)
+    setPrefs(next)
+    void saveBrowserDownloadPrefs(next)
+  }
   const load = useCallback(() => {
     if (id === undefined) return setItems([])
     void window.api.browser.do('mediaList', { id }).then((r) => setItems(Array.isArray(r['items']) ? (r['items'] as MediaItem[]) : []))
@@ -83,6 +105,9 @@ export function PageMedia({ tab, act, onDialog }: { tab: TabView | undefined; ac
     if (from === 'bad' || to === 'bad') return setMsg('Enter From and To as seconds (90) or minutes and seconds (1:30).')
     const rp = rangeProblem({ from, to })
     if (rp) return setMsg(rp)
+    const next = downloadPrefsFromTarget(target, prefs)
+    setPrefs(next)
+    void saveBrowserDownloadPrefs(next)
     const options = { from, to, precise, keepFile: target.keepFile, library: target.library ? { folderId: target.folderId } : null }
     pending.current = ids
     void act('mediaPick', { id, ids, mode: 'download', options }).then((r) => {
@@ -153,7 +178,7 @@ export function PageMedia({ tab, act, onDialog }: { tab: TabView | undefined; ac
           )}
           <details>
             <summary title="Where the files go, only part of a video or sound, and conversion">Download options</summary>
-            <OutputDestination value={target} onChange={setTarget} fileLabel="the Downloads folder" />
+            <OutputDestination value={target} onChange={persistTarget} fileLabel="the Downloads folder" />
             <p className="muted small">Extract &amp; Convert asks for the format, quality and file name in its own window.</p>
             <fieldset className="media-range">
               <legend className="muted small">Only part of the video or sound (optional)</legend>

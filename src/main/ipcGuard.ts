@@ -100,6 +100,57 @@ export function createAppWindow(role: WindowRole, options: BrowserWindowConstruc
 }
 
 /**
+ * Transparent chrome bubble above the Browser page (tooltips / hover cards). No preload, no script, no registry
+ * entry (same isolation pattern as the splash). Parent keeps it above the host's WebContentsView children.
+ */
+export function createChromeOverlayBubble(opts: {
+  parent: BrowserWindow
+  x: number
+  y: number
+  width: number
+  height: number
+  html: string
+  hasShadow?: boolean
+}): BrowserWindow {
+  const w = new BrowserWindow({
+    parent: opts.parent,
+    modal: false,
+    frame: false,
+    transparent: true,
+    resizable: false,
+    movable: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    skipTaskbar: true,
+    focusable: false,
+    hasShadow: opts.hasShadow !== false,
+    show: false,
+    width: opts.width,
+    height: opts.height,
+    x: opts.x,
+    y: opts.y,
+    backgroundColor: '#00000000',
+    webPreferences: {
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+      webSecurity: true,
+      javascript: false,
+      devTools: false
+    }
+  })
+  w.removeMenu()
+  w.setAlwaysOnTop(true, 'pop-up-menu')
+  w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  w.webContents.on('will-navigate', (e) => e.preventDefault())
+  void w.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(opts.html)).then(() => {
+    if (!w.isDestroyed()) w.showInactive()
+  })
+  return w
+}
+
+/**
  * Start-up splash: a small frameless window with no preload, no script, no IPC and no registry entry (it holds no data).
  * `html` is built by `splashHtml`. Centred in the primary display's work area, so a taskbar never covers it.
  */

@@ -1,18 +1,27 @@
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { BrandLockup } from './BrandMark'
 import { MenuBar, type BarMenu } from './MenuBar'
+import { Menu, type MenuItem } from './Menu'
 import { Icon } from './icons'
 import { Button } from '../ui/Button'
 import { runCommand } from '../store/commands'
 import { setHomeCustomizing, useHomeCustomizing } from '../store/homeCustomize'
+import { useWindowChrome } from '../store/windowChrome'
 import type { View } from './viewTypes'
 import { PAGE_DESTINATIONS } from '../../../shared/pageDestinations'
+import { CAPTION_RESERVE_PX, homeMenuRowLayout } from '../../../shared/headerLayout'
 import { HeaderAiButton } from './HeaderStudioBars'
+import { AccountMenu } from './AccountMenu'
 
 interface Props {
   menus: BarMenu[]
   /** Kept for callers; the tabs go through the command registry (PAGE_DESTINATIONS). */
   onView: (v: View) => void
   userName?: string | null
+  /** Guest session: account menu disables Security. */
+  guest?: boolean
+  /** When false, username click goes to login instead of opening the menu. */
+  unlocked?: boolean
   dev: boolean
   assistantShown?: boolean
   assistantOpen?: boolean
@@ -24,24 +33,73 @@ interface Props {
 /** Tabs of the Home top bar: the shared page list (the studio-bar pill lists the same pages); only destinations that exist. */
 const TABS = PAGE_DESTINATIONS
 
+const HINT = 'every command is also in Ctrl K'
+
 /**
  * Home's shell (HomeV2 / HomeMenuV1): a slim 28 px menu row (every menu and item stays), then the top bar with the brand lockup,
  * tabs, a centred search field (opens Ctrl K), Customize, Lock and the profile avatar. Only used while the Home view shows.
+ * The menu row uses the same caption-button reserve as studio `.header-row1` (CSS env(titlebar-area-*) + CAPTION_RESERVE_PX).
  */
-export function HomeTopBar({ menus, userName, dev, assistantShown, assistantOpen, onAssistant, lockTitle, onLock }: Props): React.JSX.Element {
+export function HomeTopBar({ menus, userName, guest = false, unlocked = true, dev, assistantShown, assistantOpen, onAssistant, lockTitle, onLock }: Props): React.JSX.Element {
   const customizing = useHomeCustomizing()
-  const initial = (userName?.trim()[0] ?? '·').toUpperCase()
+  const chrome = useWindowChrome()
+  const rowRef = useRef<HTMLDivElement>(null)
+  const [width, setWidth] = useState(1280)
+
+  useLayoutEffect(() => {
+    const el = rowRef.current
+    if (!el) return
+    setWidth(el.clientWidth)
+    const ro = new ResizeObserver(() => setWidth(el.clientWidth))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+
+  const layout = homeMenuRowLayout({
+    width,
+    menus: menus.length,
+    reserveRight: chrome?.integrated ? CAPTION_RESERVE_PX : 0
+  })
+
+  const barMenus: BarMenu[] = useMemo(() => {
+    if (layout.menu === 'compact') return menus
+    if (layout.menusShown >= menus.length) {
+      if (layout.showHint) return menus
+      // Hint does not clear the caption strip: keep it discoverable in the trailing "…" menu.
+      return [
+        ...menus,
+        { id: 'home-hint-overflow', label: '…', items: [{ label: HINT, disabled: true }] }
+      ]
+    }
+    const overflowItems: MenuItem[] = menus.slice(layout.menusShown).map((m) => ({
+      label: m.label.replace('&', ''),
+      items: m.items
+    }))
+    if (!layout.showHint) overflowItems.push({ label: HINT, disabled: true })
+    return [...menus.slice(0, layout.menusShown), { id: 'overflow', label: '…', items: overflowItems }]
+  }, [layout.menu, layout.menusShown, layout.showHint, menus])
+
+  const compactItems: MenuItem[] = useMemo(() => {
+    const items: MenuItem[] = menus.map((m) => ({ label: m.label.replace('&', ''), items: m.items }))
+    if (!layout.showHint) items.push({ label: HINT, disabled: true })
+    return items
+  }, [layout.showHint, menus])
+
   return (
     <header className="header header-home" data-rows="2" data-home-bar>
-      <div className="home-menu-row">
-        <MenuBar menus={menus} />
+      <div className="home-menu-row" ref={rowRef} data-testid="home-menu-row">
+        {layout.menu === 'full' ? (
+          <MenuBar menus={barMenus} />
+        ) : (
+          <Menu label={<Icon name="menu" />} ariaLabel="Menu" title="Menu" items={compactItems} />
+        )}
         {dev && (
           <span className="dev-badge" title="Development build">
             DEV
           </span>
         )}
         <div className="header-spacer" />
-        <span className="home-menu-hint">every command is also in Ctrl K</span>
+        {layout.showHint && <span className="home-menu-hint">{HINT}</span>}
       </div>
       <div className="home-top-row">
         <div className="brand" role="img" aria-label="Montage Mirage">
@@ -75,10 +133,7 @@ export function HomeTopBar({ menus, userName, dev, assistantShown, assistantOpen
         <Button className="lock-btn" aria-label="Lock" title={lockTitle} onClick={onLock}>
           <Icon name="lock" /> Lock
         </Button>
-        <span className="home-avatar" role="img" aria-label={userName ? `Profile ${userName}` : 'Profile'} title={userName ?? 'Profile'}>
-          <span className="home-avatar-dot">{initial}</span>
-          {userName && <span className="home-avatar-name">{userName}</span>}
-        </span>
+        <AccountMenu userName={userName} guest={guest} unlocked={unlocked} />
       </div>
     </header>
   )

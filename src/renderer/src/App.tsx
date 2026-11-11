@@ -81,6 +81,7 @@ import { markUnlockedOnce } from './store/lockSession'
 import { AppStartupGate } from './components/AppStartupGate'
 import { recentProjectMenuItems } from './components/mediaLibraryToolbar'
 import { appLockTitle, hubContinueName, montageExportProps } from './store/appHubProps'
+import { addProjectToHome } from './store/homeProjects'
 import { touchRecentMeta } from '../../shared/recentMeta'
 import { normalizeDevicePrefs } from '../../shared/audioDevices'
 import { starterMusicSection, type StarterOptions } from '../../shared/music/starter'
@@ -514,31 +515,56 @@ export default function App(): React.JSX.Element {
     [refreshAssistant]
   )
 
-  /** Project covers for the Open recent list. A protected project's cover (an in-memory data URL) is kept only while that project is open and unlocked. */
+  /** Home / Open-recent stills. Locked password projects stay without a still (plain black card). */
   const [recentCovers, setRecentCovers] = useState<Record<string, string>>({})
+  const [recentPlayUrls, setRecentPlayUrls] = useState<Record<string, string>>({})
+  const [lockedHomeFiles, setLockedHomeFiles] = useState<string[]>([])
+  const [homeQuiet, setHomeQuiet] = useState(false)
   const recentKey = settings?.ui.recent.join('|') ?? ''
+  const recentMetaKey = JSON.stringify(settings?.ui.recentMeta ?? {})
   const [coversLoading, setCoversLoading] = useState(true)
   useEffect(() => {
     let live = true
     setCoversLoading(true)
     const files = recentKey ? recentKey.split('|') : []
-    void Promise.all(files.map((f) => window.api.projectCover(f).catch(() => null))).then((urls) => {
+    const meta = settings?.ui.recentMeta
+    void Promise.all(
+      files.map((f) => {
+        const kind = meta?.[f]?.kind
+        return window.api.projectPreview(f, kind).catch(() => null)
+      })
+    ).then((rows) => {
       if (!live) return
       const next: Record<string, string> = {}
+      const plays: Record<string, string> = {}
+      const locked: string[] = []
       files.forEach((f, i) => {
-        const u = urls[i]
-        if (!u) return
-        if (u.startsWith('data:')) {
-          if (f === doc.filePath && !projectLock) next[f] = u
-        } else next[f] = mediaUrl(u)
+        const row = rows[i]
+        if (!row) return
+        if (row.locked) {
+          locked.push(f)
+          return
+        }
+        const u = row.stillUrl
+        if (u) {
+          if (u.startsWith('data:')) {
+            if (f === doc.filePath && !projectLock) next[f] = u
+          } else next[f] = mediaUrl(u)
+        }
+        if (row.playUrl) plays[f] = row.playUrl
       })
       setRecentCovers(next)
+      setRecentPlayUrls(plays)
+      setLockedHomeFiles(locked)
       setCoversLoading(false)
     })
     return () => {
       live = false
     }
-  }, [recentKey, doc.filePath, projectLock])
+  }, [recentKey, recentMetaKey, doc.filePath, projectLock, settings?.ui.recentMeta])
+  useEffect(() => {
+    void window.api.homePreviewQuiet().then((q) => setHomeQuiet(!!q)).catch(() => setHomeQuiet(false))
+  }, [view])
 
   // Items moved to differently protected Library folders keep their id; the project follows them.
   useEffect(() => {
@@ -1166,8 +1192,10 @@ export default function App(): React.JSX.Element {
       if (!ui) return
       const recent = [file, ...ui.recent.filter((f) => f !== file)].slice(0, 10)
       patchSettings({ ui: { ...ui, recent, recentMeta: touchRecentMeta(ui.recentMeta, recent, file, parseWorkspaceMode(ui.workspaceMode), Date.now()) } })
+      // Opening/saving a project restores it onto Home if it was removed (owner: Add / From computer).
+      addProjectToHome(profile?.displayName ?? null, file)
     },
-    [patchSettings]
+    [patchSettings, profile?.displayName]
   )
 
   /** Save: to the open file, or asks where (Save as / first save). Resolves true when written. */
@@ -1188,6 +1216,9 @@ export default function App(): React.JSX.Element {
         if (how !== 'plain') {
           store.markSaved(saved, s.project)
           addRecent(saved)
+          const mode = parseWorkspaceMode(settings?.ui.workspaceMode)
+          if (mode === 'music') void window.api.captureMusicHomePreview(saved).catch(() => {})
+          void window.api.refreshProjectPreview(saved, mode).catch(() => {})
         }
         setNotice(how === 'plain' ? `Saved unencrypted copy to ${saved}` : `Saved ${saved}`)
         return true
@@ -1199,7 +1230,7 @@ export default function App(): React.JSX.Element {
         setSaving(false)
       }
     },
-    [addRecent]
+    [addRecent, settings?.ui.workspaceMode]
   )
 
   /** The "Save Project & Update" save: the same saveProject, with the reason for a failure (none = cancelled). */
@@ -1785,6 +1816,12 @@ export default function App(): React.JSX.Element {
     'edit.undo': { run: store.undo, label: () => (doc.undoLabel ? `Undo ${doc.undoLabel}` : 'Undo') },
     'edit.redo': { run: store.redo, label: () => (doc.redoLabel ? `Redo ${doc.redoLabel}` : 'Redo') },
     'prefs.open': { run: () => setShowPrefs(true) },
+    'account.saveAndExit': {
+      run: () =>
+        guard('before exiting', () => {
+          window.close()
+        })
+    },
     'studio.video': { run: () => switchStudio('video'), checked: () => studio === 'video' },
     'studio.music': { run: () => switchStudio('music'), checked: () => studio === 'music' },
     'studio.combined': { run: () => switchStudio('combined'), checked: () => studio === 'combined' },
@@ -1996,6 +2033,8 @@ export default function App(): React.JSX.Element {
         lockTitle={appLockTitle(security.mode)}
         onLock={lockNow}
         userName={profile?.displayName ?? null}
+        guest={guest === true}
+        unlocked={unlocked}
       />
 
       {view === 'home' && (
@@ -2004,10 +2043,14 @@ export default function App(): React.JSX.Element {
           recent={settings.ui.recent}
           recentMeta={settings.ui.recentMeta}
           covers={recentCovers}
+          playUrls={recentPlayUrls}
+          lockedFiles={lockedHomeFiles}
           coversLoading={coversLoading}
+          homeHoverPreview={settings.ui.homeHoverPreview}
+          quiet={homeQuiet}
           onOpenRecent={openRecent}
           onRevealRecent={(f) => void window.api.showItem(f)}
-          onRemoveRecent={(f) => settings.ui && patchSettings({ ui: { ...settings.ui, recent: settings.ui.recent.filter((r) => r !== f) } })}
+          onAddFromComputer={() => void runCommand('file.open')}
           continueName={hubContinueName(doc.filePath, doc.dirty, media.length, audio.length, projectName)}
           continueCover={doc.filePath ? recentCovers[doc.filePath] ?? null : null}
           onContinue={() => openPage('montage')}

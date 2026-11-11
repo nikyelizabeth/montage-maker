@@ -52,6 +52,7 @@ DAW-D4 piano-focus local handlers: `piano.addNote` (Insert), `piano.deleteNotes`
 | File | Restore from backup… | `file.restoreBackup` | `RestoreBackupDialog` (lists rolling backups, restores as a new copy) |
 | File | Save unencrypted copy… | `file.saveUnencrypted` | `saveProject('plain')`, only when encrypted or protected |
 | File | Export… | `file.export` | `setRendering({ details: false })` (TopBar `onExport`) |
+| File / Account menu | Save and exit | `account.saveAndExit` | `App.guard('before exiting', window.close)` — dirty-project prompt first; on save failure stays open |
 | Edit | Undo / Redo | `edit.undo`, `edit.redo` | `store.undo` / `store.redo` (Ctrl+Z, Ctrl+Y, Ctrl+Shift+Z) |
 | Edit | Preferences… | `prefs.open` | `setShowPrefs` |
 | View | Video / Music / Combined Studio (SH-2, Ctrl+Alt+1/2/3; also the header switcher) | `studio.video`, `studio.music`, `studio.combined` | `App.switchStudio`: a view change plus the per-studio saved layout; Music/Combined show the "arrives in 1.6.5" notice while the `musicStudio` flag is off |

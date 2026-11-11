@@ -39,6 +39,7 @@ export const OWNER_RULES: readonly (readonly [string, Owner])[] = [
   ['security.', 'settings'],
   ['profile.', 'settings'],
   ['prefs.', 'settings'],
+  ['account.', 'settings'],
   ['perf.', 'settings'],
   ['storage.', 'settings'],
   ['edit.', 'shared'],
@@ -119,6 +120,7 @@ export const TIERS: Readonly<Record<string, TierSpec>> = {
   'edit.undo': 'primary',
   'edit.redo': 'primary',
   'prefs.open': 'rare',
+  'account.saveAndExit': 'rare',
   // Navigation
   'workspace.montage': 'secondary',
   'workspace.library': 'secondary',
@@ -280,8 +282,12 @@ export const SURFACES: Readonly<Record<string, readonly Surface[]>> = {
   ],
   'security.lockNow': [
     { kind: 'top-bar', where: 'Top bar (menu row)', label: 'Lock', via: 'direct' },
-    { kind: 'top-bar', where: 'Home top bar', label: 'Lock', via: 'direct' }
+    { kind: 'top-bar', where: 'Home top bar', label: 'Lock', via: 'direct' },
+    { kind: 'top-bar', where: 'Account menu (Home + studio bars)', label: 'Switch profile', via: 'registry' }
   ],
+  'prefs.open': [{ kind: 'top-bar', where: 'Account menu (Home + studio bars)', label: 'Preferences', via: 'registry' }],
+  'security.open': [{ kind: 'top-bar', where: 'Account menu (Home + studio bars)', label: 'Security', via: 'registry' }],
+  'account.saveAndExit': [{ kind: 'top-bar', where: 'Account menu (Home + studio bars)', label: 'Save and exit', via: 'registry' }],
   'ai.openAssistant': [
     { kind: 'studio-bar', where: 'Studio bar, right end', label: 'AI', via: 'direct' },
     { kind: 'top-bar', where: 'Home top bar', label: 'AI', via: 'direct' }

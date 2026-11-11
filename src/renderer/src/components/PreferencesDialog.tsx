@@ -199,6 +199,21 @@ export function PreferencesDialog({ ui, onChange, onRestoreWorkspace, background
           onChange={(on) => onChange({ ...ui, window: { ...ui.window, startup: ui.window?.startup ?? 'last', restoreFullscreen: on } })}
         />
         </Group>
+        <Group id="home" show={show} searching={searching}>
+        <label className="field">
+          <span>Hover play on project cards</span>
+          <select
+            value={ui.homeHoverPreview ?? 'on'}
+            title="After about 0.7 seconds on a Music or Music Video card, play a short preview. Stops when you leave the card. Never plays for locked projects, while recording, or with reduced motion."
+            data-pref="home-hover-preview"
+            onChange={(e) => onChange({ ...ui, homeHoverPreview: e.target.value as 'on' | 'off' })}
+          >
+            <option value="on">Play after a short hover</option>
+            <option value="off">Off</option>
+          </select>
+        </label>
+        <p className="hint">Only Music and Music Video cards play sound. Video cards stay still. One preview at a time; volume follows the app output at a lower level.</p>
+        </Group>
         <Group id="help" show={show} searching={searching}>
         <label className="field">
           <span>Tooltips</span>

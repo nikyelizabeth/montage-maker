@@ -169,7 +169,7 @@ test('IPC: extra Browser windows are Browser-only renderers; pages and unknown s
   const r = new WindowRegistry<string>()
   r.register(1, 'editor', 'editor')
   r.register(5, 'workspace', 'browser window 2') // an extra Browser window is registered like the Browser pop-out
-  for (const ch of ['browser:get', 'browser:do', 'browser:bounds']) assert.equal(r.refusal(from(5), ch, 'invoke'), null, ch)
+  for (const ch of ['browser:get', 'browser:do', 'browser:bounds', 'browser:overlay']) assert.equal(r.refusal(from(5), ch, 'invoke'), null, ch)
   for (const ch of ['session:set', 'project:save', 'security:setLock', 'workspace:popOut']) assert.ok(r.refusal(from(5), ch, 'invoke'), `${ch} stays editor-only`)
   assert.ok(r.refusal(from(77), 'browser:do', 'invoke'), 'a web page (not registered) is refused')
   assert.ok(r.refusal(from(5, { topFrame: false }), 'browser:do', 'invoke'), 'a sub-frame is refused')

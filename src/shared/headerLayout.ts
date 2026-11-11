@@ -388,3 +388,71 @@ export function headerLayout(inp: HeaderLayoutInput): HeaderLayout {
   }
   return { rows, menu, menusShown, studio, tabs, showName, right, rightOverflow, tools, toolsRow, toolLabels, toolsOverflow }
 }
+
+/**
+ * Windows caption-button strip width (CSS px at zoom 1) reserved on integrated-chrome title rows.
+ * Matches Electron's typical minimize/maximize/close strip (~138 px); the CSS env(titlebar-area-*)
+ * pad is preferred when the Window Controls Overlay API is live.
+ */
+export const CAPTION_RESERVE_PX = 140
+
+/** Home menu-row hint ("every command is also in Ctrl K") at zoom 1. */
+export const HOME_MENU_HINT_WIDTH = 220
+
+export interface HomeMenuRowLayoutInput {
+  /** Full window / header width in CSS px. */
+  width: number
+  /** Top-level menus after empty ones are dropped. */
+  menus: number
+  /** Caption-button strip (0 when the OS draws the frame). */
+  reserveRight: number
+  /** Measured hint width; defaults to HOME_MENU_HINT_WIDTH. */
+  hintWidth?: number
+}
+
+export interface HomeMenuRowLayout {
+  /** Hint stays on the row only when it clears the caption strip. */
+  showHint: boolean
+  menu: 'full' | 'compact'
+  /** Menus drawn before a trailing "…" overflow menu (0 when compact). */
+  menusShown: number
+  /** Max CSS px from the left that any item's right edge may reach. */
+  contentRightMax: number
+}
+
+/**
+ * Home's slim File/Edit/… row: same caption reserve as studio `.header-row1`. When the hint cannot
+ * sit left of the caption strip it is omitted (callers move its text into the "…" overflow menu).
+ * Menus that do not fit become a trailing "…" menu, never draw under the caption buttons.
+ */
+export function homeMenuRowLayout(inp: HomeMenuRowLayoutInput): HomeMenuRowLayout {
+  const W = HEADER_WIDTHS
+  const width = Math.max(0, inp.width)
+  const reserve = Math.max(0, inp.reserveRight)
+  const contentRightMax = Math.max(0, width - reserve)
+  const inner = Math.max(0, contentRightMax - W.padding)
+  const hintW = Math.max(0, inp.hintWidth ?? HOME_MENU_HINT_WIDTH)
+
+  let menu: 'full' | 'compact' = 'full'
+  let menusShown = Math.max(0, inp.menus)
+  const fullMenus = menusShown * W.menuButton
+  if (menusShown > 0 && fullMenus > inner) {
+    const fits = Math.floor(inner / W.menuButton)
+    if (fits < 2) {
+      menu = 'compact'
+      menusShown = 0
+    } else {
+      menusShown = Math.max(1, fits - 1)
+    }
+  }
+
+  const overflowChip = menu === 'full' && menusShown < inp.menus ? W.menuButton : 0
+  const menusW = menu === 'compact' ? W.compactMenu : menusShown * W.menuButton + overflowChip
+  const showHint = menusW + W.gap + hintW <= inner
+  return { showHint, menu, menusShown, contentRightMax }
+}
+
+/** True when a laid-out item's right edge stays clear of the caption-button strip. */
+export function clearsCaptionButtons(itemRight: number, windowWidth: number, reserveRight: number): boolean {
+  return itemRight <= Math.max(0, windowWidth - Math.max(0, reserveRight))
+}

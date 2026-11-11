@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import {
+  CAPTION_RESERVE_PX,
+  clearsCaptionButtons,
   headerLayout,
+  homeMenuRowLayout,
+  HOME_MENU_HINT_WIDTH,
   rightItems,
   studioBarLayout,
   HEADER_WIDTHS,
@@ -179,4 +184,35 @@ test('studio bar: combined transport collapses before AI leaves (F2)', () => {
   const tight = studioBarLayout({ width: 900, studio: 'combined', assistant: true, nameWidth: 180 })
   assert.equal(tight.exportBtn, true)
   assert.ok(tight.transport === 'playStop' || tight.timecode === false)
+})
+
+test('home menu row: last item clears caption buttons at 1024/1366/1920 × 100/150/200%', () => {
+  assert.equal(CAPTION_RESERVE_PX, 140)
+  for (const width of [1024, 1366, 1920]) {
+    for (const scale of [1, 1.5, 2]) {
+      // Interface zoom shrinks CSS layout width; caption strip stays ~fixed DIP — reserve the shared constant (safe upper bound, same as Header).
+      const cssWidth = width / scale
+      const reserve = CAPTION_RESERVE_PX
+      const l = homeMenuRowLayout({ width: cssWidth, menus: 8, reserveRight: reserve, hintWidth: HOME_MENU_HINT_WIDTH })
+      assert.equal(l.contentRightMax, Math.max(0, cssWidth - reserve), `${width}@${scale}`)
+      assert.ok(clearsCaptionButtons(l.contentRightMax, cssWidth, reserve), `${width}@${scale}: contentRightMax under captions`)
+      // Right-aligned hint (when shown) ends at contentRightMax; menus stay further left.
+      if (l.showHint) assert.ok(clearsCaptionButtons(l.contentRightMax, cssWidth, reserve), `${width}@${scale}: hint clears captions`)
+      else assert.ok(l.menusShown < 8 || cssWidth - reserve < 8 * HEADER_WIDTHS.menuButton + HEADER_WIDTHS.gap + HOME_MENU_HINT_WIDTH)
+    }
+  }
+  // Wide enough for menus + hint with reserve.
+  assert.equal(homeMenuRowLayout({ width: 1366, menus: 8, reserveRight: CAPTION_RESERVE_PX }).showHint, true)
+  // Too narrow for the hint: it yields (callers put it in the "…" overflow menu).
+  assert.equal(homeMenuRowLayout({ width: 700, menus: 8, reserveRight: CAPTION_RESERVE_PX }).showHint, false)
+})
+
+test('integrated chrome CSS reserves caption space on Home menu row and studio row 1', () => {
+  const css = readFileSync('src/renderer/src/styles.css', 'utf8')
+  assert.match(css, /html\[data-chrome='integrated'\][\s\S]*?\.home-menu-row[\s\S]*?env\(titlebar-area-width/)
+  assert.match(css, /html\[data-chrome='integrated'\][\s\S]*?\.header-row1[\s\S]*?env\(titlebar-area-width/)
+  assert.match(css, /--caption-reserve/)
+  const chrome = readFileSync('src/renderer/src/store/windowChrome.ts', 'utf8')
+  assert.match(chrome, /applyCaptionReserve/)
+  assert.match(chrome, /CAPTION_RESERVE_PX/)
 })

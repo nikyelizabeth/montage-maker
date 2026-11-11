@@ -59,6 +59,8 @@ import { checkSpace, workRoot } from './work'
 export interface ExtractHooks {
   /** The folder normal downloaded files go to. */
   downloadsDir: () => Promise<string>
+  /** Per-profile remembered download destination (Library / Downloads); used when options were omitted (silent context-menu download). */
+  savedDownloadOptions?: () => { keepFile: boolean; library: { folderId: string | null } | null }
 }
 
 type XStatus = 'queued' | 'running' | 'paused' | 'done' | 'failed' | 'cancelled'
@@ -1146,7 +1148,8 @@ async function startExtractionNow(sel: MediaSelection): Promise<{ ok: boolean; e
   if (!hooks) return { ok: false, error: 'Extraction is not available.' }
   if (!extractionSession()) return { ok: false, error: 'The Browser is locked.' }
   if (sel.items.length > MAX_ITEMS_PER_JOB) return { ok: false, error: `Pick at most ${MAX_ITEMS_PER_JOB} items at a time.` }
-  const opts = parseOptions(sel.options, sel.mode)
+  // Silent context-menu download sends no options: apply the profile's remembered destination (Library on / Downloads off by default).
+  const opts = parseOptions(sel.options ?? hooks.savedDownloadOptions?.(), sel.mode)
   const items = sel.items.filter((m) => /^https?:/i.test(m.url) && (m.kind === 'video' || m.kind === 'audio' || m.kind === 'image' || m.kind === 'gif' || m.kind === 'stream'))
   if (!items.length) return { ok: false, error: 'None of the picked items can be fetched by address.' }
   if (items.length !== 1) opts.name = ''
