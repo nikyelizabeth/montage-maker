@@ -191,7 +191,7 @@ export function createPickerWindow(
   bounds: { x: number; y: number; width: number; height: number },
   title: string,
   background: string,
-  opts: { maximize?: boolean; fullscreen?: boolean; onShown?: () => void } = {}
+  opts: { maximize?: boolean; fullscreen?: boolean; onShown?: () => void; holdUntil?: Promise<void> } = {}
 ): BrowserWindow {
   const w = newWindow('editor', {
     ...bounds,
@@ -203,12 +203,17 @@ export function createPickerWindow(
     webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, javascript: false }
   })
   w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
-  w.once('ready-to-show', () => {
+  const reveal = (): void => {
     if (w.isDestroyed()) return
     // maximize() shows the window too: one step, no restored-size frame first.
     if (opts.maximize && !opts.fullscreen) w.maximize()
     else w.show()
     opts.onShown?.()
+  }
+  // `holdUntil` (the start-up splash minimum) keeps the painted window hidden under the splash; never rejects the reveal.
+  w.once('ready-to-show', () => {
+    if (opts.holdUntil) void opts.holdUntil.then(reveal, reveal)
+    else reveal()
   })
   return w
 }

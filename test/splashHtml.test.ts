@@ -1,6 +1,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { splashHtml, SPLASH_SIZE } from '../src/main/splashHtml'
+import { splashHtml, splashRemainingMs, SPLASH_MIN_MS, SPLASH_SIZE } from '../src/main/splashHtml'
+
+test('splash minimum is 2 s and the remaining wait counts down to zero', () => {
+  assert.equal(SPLASH_MIN_MS, 2000)
+  assert.equal(splashRemainingMs(1000, 1000), 2000)
+  assert.equal(splashRemainingMs(1000, 1500), 1500)
+  assert.equal(splashRemainingMs(1000, 3000), 0)
+  assert.equal(splashRemainingMs(1000, 9000), 0)
+  assert.equal(splashRemainingMs(5000, 4000), 2000, 'a clock step backwards never waits longer than the minimum')
+})
 
 test('splash page is script-free, escapes the name and falls back on a bad colour', () => {
   const h = splashHtml('A<b>"x', 'red;}</style><script>')

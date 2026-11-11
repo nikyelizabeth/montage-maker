@@ -6,7 +6,10 @@
 // gets the window's placement (numbers only) over the one-shot hand-off pipe, opens its own window hidden at exactly that
 // place, and says "shown" on a pipe the picker holds once that window is painted and visible; only then is the picker window
 // hidden and closed. Separate processes stay separate; the user sees one login screen whose tiles give way to the keypad.
-import { app, dialog, nativeTheme, screen, type BrowserWindow } from 'electron'
+import { app, dialog, nativeTheme, screen, systemPreferences, type BrowserWindow } from 'electron'
+import { CHANNEL } from './channel'
+import { splashHtml, splashRemainingMs, SPLASH_MIN_MS } from './splashHtml'
+import { testHooksOn } from '../shared/testHooks'
 import { spawn } from 'node:child_process'
 import { isAlive, ask } from './ipcLock'
 import {
@@ -37,7 +40,7 @@ import { DEFAULT_PROCESS_CAP } from './runRegistry'
 import { signInByName } from './usernameSignIn'
 import { listedNow } from '../shared/privacy'
 import type { VisibleEntry } from '../shared/profiles'
-import { createPickerWindow } from './ipcGuard'
+import { closeSplashWindow, createPickerWindow, createSplashWindow } from './ipcGuard'
 import { getAppearance, nativeThemeSource, windowBackground } from './appearanceState'
 import { HANDOFF_SHOWN_TIMEOUT_MS, placementOf, pickerWindowBounds, profileWindowStart, type WindowPlacement } from './windowHandoff'
 
@@ -148,6 +151,30 @@ function leave(w: BrowserWindow): void {
   w.destroy()
 }
 
+/** Shows the start-up splash (same page as the profile process's) and a promise that resolves once it has been visible SPLASH_MIN_MS. */
+function startSplash(): { win: BrowserWindow; minElapsed: Promise<void> } {
+  const anim = systemPreferences.getAnimationSettings()
+  const bg = windowBackground()
+  const win = createSplashWindow(
+    splashHtml(BRAND_NAME, bg, {
+      version: app.getVersion(),
+      channelLabel: CHANNEL === 'dev' ? 'Development build' : '',
+      status: 'Starting…',
+      reducedMotion: anim.prefersReducedMotion || !anim.shouldRenderRichAnimation
+    }),
+    bg
+  )
+  const minElapsed = new Promise<void>((resolve) => {
+    // Counted from the splash's first visible frame; if it never shows, the picker is not held longer than the minimum + 1 s.
+    let timer = setTimeout(resolve, SPLASH_MIN_MS + 1000)
+    win.once('show', () => {
+      clearTimeout(timer)
+      timer = setTimeout(resolve, splashRemainingMs(Date.now(), Date.now()))
+    })
+  })
+  return { win, minElapsed }
+}
+
 /**
  * The picker window. Resolves when a profile was handed over (or reached) or the window was closed. It holds no script;
  * the username form is a plain GET form read in will-navigate. A failed start shows its message here and the picker stays.
@@ -168,12 +195,21 @@ function chooseInWindow(
   return new Promise((resolve) => {
     // Coming back from a profile window (Choose another profile / Switch user): open exactly where it is, then tell it to go.
     const start = back ? profileWindowStart(back.placement, screen.getAllDisplays().map((d) => d.workArea)) : null
+    // Real launches (not a return from a profile window, not under test hooks) show the splash for at least SPLASH_MIN_MS;
+    // the picker window is painted hidden meanwhile, then revealed over it and the splash fades out.
+    const splash = !back && !testHooksOn(process.env, app.isPackaged) ? startSplash() : null
     const w = createPickerWindow(
       start ? { x: start.x, y: start.y, width: start.width, height: start.height } : pickerWindowBounds(screen.getPrimaryDisplay().workArea),
       BRAND_NAME,
       windowBackground(),
-      { maximize: start?.maximize, fullscreen: start?.fullscreen, onShown: back ? () => void tellShown(back.from) : undefined }
+      {
+        maximize: start?.maximize,
+        fullscreen: start?.fullscreen,
+        onShown: back ? () => void tellShown(back.from) : splash ? () => closeSplashWindow(splash.win) : undefined,
+        holdUntil: splash?.minElapsed
+      }
     )
+    if (splash) w.once('closed', () => closeSplashWindow(splash.win, 0))
     const show = (html: string): void => void w.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html))
     let busy = false
     const home = (notice: string | null = null): void =>

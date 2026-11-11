@@ -8,6 +8,14 @@ import { CHANNEL } from './channel'
 /** Preferred BrowserWindow size (createSplashWindow may still be smaller until a follow-up). */
 export const SPLASH_SIZE = { width: 440, height: 270 } as const
 
+/** Every real launch shows the splash for at least this long (the one place this number lives). */
+export const SPLASH_MIN_MS = 2000
+
+/** Milliseconds still to wait so the splash has been up for SPLASH_MIN_MS (0 when already long enough). */
+export function splashRemainingMs(shownAt: number, now: number, minMs: number = SPLASH_MIN_MS): number {
+  return Math.max(0, minMs - Math.max(0, now - shownAt))
+}
+
 export type SplashHtmlOptions = {
   /** App version string (no "v" prefix). Omitted → status line has no version. */
   version?: string
