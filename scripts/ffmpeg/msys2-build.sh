@@ -259,6 +259,7 @@ build_svt_av1() {
       -DBUILD_APPS=OFF \
       -DBUILD_DEC=OFF \
       -DBUILD_TESTING=OFF \
+      -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
       -S . -B out
     cmake --build out --parallel "${JOBS}"
     cmake --install out
