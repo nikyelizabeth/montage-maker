@@ -4,7 +4,7 @@ Status: gated
 Model: sonnet
 Agents: claude-sonnet
 Id: MX5b-strip-stereo-width-model-native
-Release: 1.6.10
+Release: 1.6.11
 Lane: A
 Size: large
 Depends: MX5-strip-inserts-sends-gr
@@ -21,7 +21,7 @@ src/shared/music/stereoWidth.ts (`applyStereoWidth`, `widthBuffers`, `widthProbl
 
 ## Checkpoints
 1. Model: add optional `width?: number` to MusicTrack in model.ts; absent = 1. Validation via `widthProblem`. Project load/save round-trip test. Done when: a round-trip test passes and an absent field loads as 1 (no format version bump unless the manager's G4 decision says so).
-2. Native: stereo width stage in RtEngine after polarity and before the inserts' sends, one multiply per sample, no allocation, no lock. Done when: a native test compares the output buffer to the JS fixture within 1e-6 for width 0, 0.5, 1, 2 and inverted polarity.
+2. Native: stereo width stage in RtEngine after polarity, before the insert chain (pre-fader), one multiply per sample, no allocation, no lock. Done when: a native test compares the output buffer to the JS fixture within 1e-6 for width 0, 0.5, 1, 2 and inverted polarity.
 3. Protocol and command: `setTrack` carries width; the engine receives the new value through the existing parameter path. Done when: `node --import ./test/ts-hooks.mjs --test test/stereoWidth.test.ts test/musicMixer.test.ts` pass.
 4. Automation: width as an automation target if the automation lane system already supports per-track parameters; if not, record it as a follow-up and do not invent a lane system. Done when: the decision is in the report.
 5. Mixer UI: width knob next to the pan knob using the shared knob component (no new control style). Mockup check against planning/designs/concept/ and an in-app check at 1280x800. Done when: the UI review task (MX5b1) is queued.

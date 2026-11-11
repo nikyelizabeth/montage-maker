@@ -71,8 +71,9 @@ Source: [RELEASE-MAP.md](RELEASE-MAP.md). It supersedes old numeric mappings and
 | 1.6.7 | MIDI recording + piano roll + built-in synth; crash diagnostics; versioned files + rolling backups | tasks 3410-3428 |
 | 1.6.8 | Quantize/groove, chord pads/scale lock/arp, sampler, drum rack, sample browser, mixer strip basics, clip gain, pan law, tuner/metronome | tasks 3430-3448 |
 | 1.6.9 | Patterns/arrangement, MIDI files, freeze/bounce, song format + stems, i18n foundation, 3-platform CI, Send feedback, demo, music journey 1 | tasks 3450-3499 |
-| 1.6.10 | Plugins: VST3 scan/quarantine, hosting, state/missing recovery, editor windows, strip inserts/sends/GR/phase/width, Linux guard, Linux + macOS (beta) downloads | tasks 3520-3559 |
-| 1.6.11 | Plugins pro: latency/CPU/PDC, automation, MIDI learn, MPE, time-stretch/pitch, vocal comping, monitoring/cue mixes/talkback | tasks 3560-3599 |
+| 1.6.10 | Music Video timing + song mix/beat cuts (3500b/c), UI audit batch (3490a-h), small UX items (3505/3506/3508/3510/3511), accent/avatar (3511a), shortcut presets/help/notifications (3554b-d), Normal/Advanced export; lane B items | manager scope 2026-11-10 04:40 |
+| 1.6.11 | Plugins pro: latency/CPU/PDC, automation, MIDI learn, MPE, time-stretch/pitch, vocal comping, monitoring/cue mixes/talkback. Also (moved from 1.6.10, manager 2026-11-10 04:40): VST3 scan/hosting/state/editors (3520-3550 remainders), strip inserts/sends/GR/phase/width (MX5a-c, 3551d plugin-reported GR; MX-5 mapping), Linux + macOS beta downloads (3553a, 3554) | tasks 3560-3599 + 3520-3559 remainders |
+| (history, superseded by the two rows above) 1.6.10 | Plugins: VST3 scan/quarantine, hosting, state/missing recovery, editor windows, strip inserts/sends/GR/phase/width, Linux guard, Linux + macOS (beta) downloads | tasks 3520-3559 |
 | 1.6.12 | Mastering + music+video (Combined), key/chord/tempo detection, onboarding foundation, channel strip/multiband/snapshots/loudness targets/DME stems, loop library, stem exchange | PLAN 3600 |
 | (prototype) | GPU compositor feasibility (disabled; go/no-go before shared compositing) | PLAN 3650 |
 | 1.6.13 | Documents workspace + chord track/arranger + notation view | PLAN 3700 |

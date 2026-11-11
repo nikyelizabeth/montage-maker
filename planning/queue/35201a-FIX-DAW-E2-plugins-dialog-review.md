@@ -4,7 +4,7 @@ Status: queued
 Model: opus
 Agents: claude-opus
 Id: FIX-DAW-E2-plugins-dialog-review
-Release: 1.6.10
+Release: 1.6.11
 Lane: A
 Size: small
 Depends: UIREVIEW-DAW-E2

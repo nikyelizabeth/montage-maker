@@ -4,7 +4,7 @@ Status: queued
 Model: opus
 Agents: claude-opus
 Id: MX5c-strip-insert-send-slots-ui
-Release: 1.6.10
+Release: 1.6.11
 Lane: A
 Size: medium
 Depends: MX5-strip-inserts-sends-gr
@@ -19,7 +19,8 @@ MX-5 part 1 (UI): make the insert and send slots on each mixer strip real. Today
 2. Sends: replace the disabled placeholder slots with the real send list (`sendBars`) and open a send's level on click. Done when: send level edit is one undo step and sends to returns remain as today.
 3. Layout: the strip keeps its width and reserved rows at 1280x800 and 1366x768. Done when: harness screenshots at 1280x800 are committed (git add -f) and compared to the board in planning/designs/concept/ (fidelity table in the report).
 4. Shared components and tokens only (docs/design-system/); register new commands through src/shared/commands.ts; Ctrl K shows them.
-5. Help: update the mixer help page with a truthful description of inserts and sends (docs/help/).
+5. Plugin slot editor: a plugin insert slot opens its editor through the DAW-E5 broker (Depends 3550a for this checkpoint only; skip with a note in the report if 3550a is not done). Done when: a harness check (or a render test with a stub broker) shows the slot's open action calls the broker, or the report records the skip.
+6. Help: update the mixer help page with a truthful description of inserts and sends (docs/help/).
 
 ## Rules
 Model opus (mockup-matching UI). After this task, queue the review MX5c1-UIREVIEW-MX5c-strip-insert-send-slots-ui.md (template planning/templates/UIREVIEW-TEMPLATE.md). Full `npm test` and `npm run build` before the last commit. Taskbar-safe: menus and popovers stay inside the work area.

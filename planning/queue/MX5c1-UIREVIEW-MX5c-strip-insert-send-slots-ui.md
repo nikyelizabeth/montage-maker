@@ -4,7 +4,7 @@ Status: queued
 Model: opus
 Agents: claude-opus
 Id: MX5c1-UIREVIEW-MX5c-strip-insert-send-slots-ui
-Release: 1.6.10
+Release: 1.6.11
 Lane: A
 Size: small
 Depends: MX5c-strip-insert-send-slots-ui

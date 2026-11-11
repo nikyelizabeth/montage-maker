@@ -4,7 +4,7 @@ Status: queued
 Model: sonnet
 Agents: claude-sonnet
 Id: MX5a-strip-gain-reduction-meters
-Release: 1.6.10
+Release: 1.6.11
 Lane: A
 Size: medium
 Depends: MX5-strip-inserts-sends-gr
@@ -26,5 +26,5 @@ Reading an existing atomic on the audio thread is allowed. Any new status messag
 Reuse existing meters and design tokens (docs/design-system/). Model sonnet (native/audio). Keep finished checkpoints committed on develop with subject "1.6.10 mixer: MX5a ... (Claude)". Full `npm test` and `npm run build` once before the last commit.
 
 ## Manager decisions
-- Plugins that report GR (VST3 host) are NOT in this task; they wait for the DAW-E3 host surface. Built-in compressor and limiter only.
+- Plugins that report GR (VST3 host) are NOT in this task; they are owned by task 3551d-MX5d-plugin-reported-gain-reduction (Depends MX5a + 3530a), not "wait". Built-in compressor and limiter only.
 - The meter reads the existing grDb atomic; no new DSP.
