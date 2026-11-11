@@ -1,43 +1,52 @@
 ﻿## STATE (updated 2026-11-11 by claude-opus)
-Last commit: (this commit) UIREVIEW-FIX-UX-export-normal-and-advanced-review: verdict PASS
-Done: 1, 2, 3
-Next action: none (task done; low items in queue-hold/3511c1c)
+Last commit: dbf5b0ac UIREVIEW-FIX-UX-export-normal-and-advanced-review (before this task)
+Done: none (waiting: 3513 partial, real ASIO driver open is queue/3513b, still queued)
+Next action: after 3513b is done, run checkpoint 1 (ASIO 64-frame soak on Scarlett Solo 3rd gen, QUIET mode).
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: done
+Status: ready
 Model: opus
 Agents: claude-opus
-Id: UIREVIEW-FIX-UX-export-normal-and-advanced-review
-Release: 1.6.10
+Id: NATIVE-rt-64frame-asio-device-and-dpc-trace
+Release: 1.6.11 (moved 2026-11-10: 1.6.10 is now a smaller, faster checkpoint)
 Lane: A
-Size: small
-Depends: FIX-UX-export-normal-and-advanced-review
-Owns: planning/reports/UIREVIEW-FIX-UX-export-normal-and-advanced-review.md, planning/reports/fidelity (review images only), planning/queue-hold (polish file only)
-Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline
+Size: medium
+Depends: DAW-ASIO2-device-buffer-latency (3513), NATIVE-rt-64frame-preemption-gaps (done, report planning/reports/NATIVE-rt-64frame-preemption-gaps.md)
+Owns: native/audio-service/test/rt_test.cpp, test/native/audioRtDeviceSoak.test.ts, package.json (scripts only), docs/benchmarks/pro-readiness-1.6.10.md (new) or docs/benchmarks/pro-readiness-1.6.9.md, planning/reports
+Must-not-touch: RtEngine render path, export pipeline output (render hashes identical), IPC protocol, UI, release builds' JUCE_ASIO=0 (no ASIO-enabled build is published or shared)
+Tests: npm run typecheck, npm run test:rt; npm run test:native before the last commit
 
 # Goal
-UI reviewer (owner 2026-11-08 17:30 PT). You did NOT build this screen; review it strictly and independently. Screen: the export window (Video, Music Video: "Export video"; Music: "Mix as audio file"), Normal and Advanced views.
-Targets: planning/mockups/export-normal-advanced/01-normal.html, 02-advanced.html (PNG renders planning/app/shots/board-export-*.png); spec planning/design/EXPORT-DIALOG.md; previous review planning/reports/UIREVIEW-UX-export-normal-and-advanced-build.md.
-Evidence: planning/reports/fidelity/export-{normal,advanced}-{video,music}-1920.png, export-normal-combined-1920.png and the shots listed in planning/reports/FIX-UX-export-normal-and-advanced-review.md (planning/app/shots/ux-export-<studio>-<view>-<theme>-<size>.png, 7 themes x 1366x768 + 1920x1080). If a needed shot is missing, take it with `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-export-normal-advanced.mjs <size> [themes]` (after `npm run build`).
+Parent result (1.6.9): with the timer stand-in the 64-frame soak cannot reach <= 10 misses/h on this PC. The `gaps` recorder shows every > 2 ms gap is **wake-late**: the MMCSS thread is blocked and dispatched 3-9 ms after its timer expires (never preempted while running); pinning to one CPU made it worse (59 vs 1 miss in 600 s), excluding CPU 0 did not help (6). Get the real verdict on a real 64-frame device path (ASIO, from 3513) and, only if that also misses, identify the DPC/ISR source.
 
-UX check (owner philosophy 2026-11-08, planning/roadmap/ADDENDUM-UX-DESIGN-PHILOSOPHY-2026-11-08.md): beyond matching the board, also judge in a second table: duplicate controls; look-alike buttons with different behaviour; wrong priority tier; unclear labels; registry/Ctrl K access; next step obvious; clutter vs wasted space; 1366x768 usability; keyboard/focus. Deviations from the board are OK only if Flexible-tier and recorded with a reason; a Protected-tier deviation is high.
+# Checkpoints
+1. Real-device 64 frames via ASIO (internal build with MM_ASIO_SDK_DIR, only after 3513 is done; WASAPI stays supported): if an ASIO/USB device offering 64 frames is present, run the device soak at 64 frames for 600 s, then 1 h if clean. Done when: device, driver, frames, xruns, overruns, CPU peak in the benchmarks doc, or "untested: no device offering 64 frames" with the device list.
+2. Only if the real device misses > 10/h (or no device exists): kernel trace with the inbox Windows Performance Recorder (`wpr`, no installs) during a 600 s `soak:rt:buf -- 600 64 gaps` run, CPU usage (precise) + DPC/ISR profile; correlate the SOAKGAP wall times with the longest DPC/ISR on the waking CPU. If wpr is refused/unavailable in agent sessions: record "untested" and stop this checkpoint. Done when: the top DPC/ISR modules at the gap times are named in the doc (or "untested" with reason).
+3. Report + log; test:rt ALL PASSED, test:native.
 
-## Review-loop cap (manager 2026-11-10 04:20)
-This is the second and LAST review of this screen. Do NOT queue another fix task. Any remaining high difference: say so in the report as a release concern for the manager. Remaining medium/low differences: write ONE file `planning/queue-hold/3511c1c-POLISH-export-normal-and-advanced.md` (visual polish v5) listing them.
+# Quiet PC
+Soaks only on a quiet PC (create planning/QUIET, wait for planning/LANE-B-IDLE, end quiet mode afterwards; list QUIET under "Manager: delete" if moving is refused). A contaminated run is reported, never used as the verdict.
 
-## Checkpoints
-1. Read EVERY board PNG and the app shots yourself (Read the images; do not rely on the builder's report). Check the 5 medium findings of the previous review are fixed: (a) Normal|Advanced switch does not move (window coordinates) in any window/size; (b) summary line carries â‰ˆ size Â· time; (c) estimate is one footer line with "Estimate details"; (d) Advanced Video starts with nav + pane, no Quick choice; (e) Music footer Cancel left of the primary. Check standing owner rules (menu row; Music Video naming; estimate chip; honest UI; tokens; all themes). Done when: every item has a row with evidence.
-2. Write planning/reports/UIREVIEW-FIX-UX-export-normal-and-advanced-review.md: verdict PASS or FAIL, board | app | difference | severity table, UX table, MISSING items with reasons. Done when: report committed (git add -f).
-3. Per the cap above: polish file in queue-hold if anything medium/low remains; set Status: done.
+# Manager decisions (already made)
+- Pass bar stays: 64 frames <= 10 misses/h, 0 overruns; never loosened. 128 frames already met (0/0 in 1 h).
+- No engine/render-path change: engine busy <= 101 us in every recorded stall; all gaps are scheduling (wake-late).
+- Soak default unchanged: no affinity pinning (`affinity=last|not0` stay as options; neither was <= 1/3 of the default's misses). Spin margin stays 3/4 period under 2 ms.
+- Timer stand-in verdict (1.6.9): cause outside the process (DPC/ISR / timer-interrupt delivery); bar not reachable with a timer stand-in on this PC. Do not repeat timer/affinity soaks.
+- Never install software, buy hardware or publish an ASIO-enabled build; a missing device = "untested", logged for the owner.
 
-# Manager decisions already made
-- (3511c) Footer keeps Cancel + Export, no "Add to queue". Titles "Export video" / "Mix as audio file". Music Advanced one pane with headed groups. Music Video sound goals hand over to the Music mix window.
-- (3511c1a) Fixed window height per window (Video min(820px, work area), Music min(640px, work area)) keeps the header still; body scrolls.
-- (3511c1a) The YouTube / Phone / TV quick choice was removed from Advanced (Normal's goal cards + Where do that job).
-- (3511c1a) Music primary label stays "Choose file and renderâ€¦" (honest: a file dialog opens); only the order changed.
-- (3511c1a, builder decision) Music has no size/time estimate in its summary or footer: the audio engine has no estimate service yet; the footer shows the mix summary (recorded, not faked).
+## Platform fit
+- Reuses: rt_test soak `gaps` recorder, audioRtDeviceSoak.test.ts, ASIO device path from 3512/3513
+- Registers: none
+- Specialised: Windows-only
+- Tests: soak results in benchmarks doc
+- New shared pattern?: no
+- Workflow: music
+- Priority tier: n/a
+- Map: native audio rows
+- Deviations from the board: none
 
-Commit the report; subject ends with "(Claude)".
+## Manager 2026-11-09 23:05
+Real device: the owner's Focusrite Scarlett Solo (3rd gen) (see docs/hardware/scarlett-solo-3rd-gen.md from 3462i0 and planning/reports/HW-SCARLETT-TEST-PLAN.md from 3488). Checkpoint 1 runs on it via ASIO (and WASAPI exclusive for comparison). Real-device result decides; no engine change for synthetic numbers.
