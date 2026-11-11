@@ -208,7 +208,13 @@ planning/replan/proposed-tasks/FIX-sdr-colour-matrix-rgb-sources.md). **Item 39 
 doc §8c: no audio deadline misses with an H.264 preview, UT Video or DNxHR decode next to the engine; indicative
 only). Still **blocked: no web access** (no fetch tool, `curl` refused): the §7 primary-source quotes and the
 no-proprietary `ffmpeg.dll` swap; so every *(unverified)* marker keeps its stated reason and matrix row 9 keeps the
-prediction. Resolve/AME imports: still "could not automate" (no desktop control in the session). Original list:
+prediction. Resolve/AME imports: still "could not automate" (no desktop control in the session).
+
+3514ec3 status (2026-11-11): **item 39 re-measured with a loaded song** (benchmark doc §8c-2: 8- and 32-track WAV mixes
+with EQ/compressor/reverb loaded through the Music Studio's `playback.sync`; 0 overruns, 0 late commands, 0 xruns in every
+case, worst callback peak 7% of the budget; null clock, not quiet, indicative). The Scarlett/QUIET run and the two
+web-access items (§7 quotes, no-proprietary `ffmpeg.dll`) are still blocked in agent sessions (no fetch tool, `curl`
+refused, `hw.ps1` not runnable) and move to **3514ec3b**. No ranking or recommendation changes. Original list:
 
 Primary-source licence quotes with dates (items 1, 3, 13, 16, 20, 21, 27, 31, 35, 46); editor import tests
 (Resolve, AME, HandBrake, VLC installed; Premiere not installed); Chromium playback test of each output and

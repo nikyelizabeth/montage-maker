@@ -349,6 +349,41 @@ Isolated app (`lib/fresh.mjs`, `MONTAGE_USER_DATA` under `%TEMP%\mm-h1`, `MM_TES
   cost of an FFmpeg decode beside the engine, i.e. what a frame-server preview would add; that path does not exist.
 - To finish item 39: the same check with a real song loaded, on the Scarlett Solo 3rd gen in QUIET mode (hw.ps1).
 
+### 8c-2. With a loaded song (3514ec3 CP3, measured 2026-11-11, **NOT quiet, null clock**)
+
+```
+npm run codec:interop -- --headroom --seconds 60 --song 8  --tag headroom-song8-60s-notquiet
+npm run codec:interop -- --headroom --seconds 60 --song 32 --tag headroom-song32-60s-notquiet
+```
+
+`--song <n>` makes n stereo 48 kHz 16-bit WAV stems (moving tone + noise, 70 s) in `%TEMP%\mm-codec-headroom`, one audio
+track each with EQ + compressor and a reverb on every other track, and loads them through
+`window.api.audio.playback.sync(section, refs)` — the same call the Music Studio makes — before every case (reply: all stems
+`loaded`, 0 missing, 0 failed, in every case of both runs). Raw: `planning/reports/codec-headroom-song{8,32}-60s-notquiet.{md,json}`.
+
+| Song | Case (60 s each) | Played s | callbackOverruns | lateCommands | missingFrames | xruns | cpuPeak (of budget) | rAF gaps > 50 ms | worst rAF gap | `<video>` frames / dropped |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 8 tracks | none | 59.97 | 0 | 0 | 0 | 0 | 0.0099 | 0 / 14817 | 13 ms | - |
+| 8 tracks | H.264 720p proxy in a `<video>` | 59.98 | 0 | 0 | 0 | 0 | 0.0060 | 1 / 14898 | 67 ms | 1868 / 1 |
+| 8 tracks | UT Video 720p FFmpeg decode | 60.03 | 0 | 0 | 0 | 0 | 0.0043 | 0 / 14903 | 8 ms | - |
+| 8 tracks | DNxHR SQ 720p FFmpeg decode | 59.97 | 0 | 0 | 0 | 0 | 0.0042 | 0 / 14906 | 9 ms | - |
+| 32 tracks | none | 60.02 | 0 | 0 | 0 | 0 | 0.0167 | 0 / 14908 | 5 ms | - |
+| 32 tracks | H.264 720p proxy in a `<video>` | 60.02 | 0 | 0 | 0 | 0 | 0.0697 | 1 / 14893 | 79 ms | 1868 / 2 |
+| 32 tracks | UT Video 720p FFmpeg decode | 60.00 | 0 | 0 | 0 | 0 | 0.0136 | 0 / 14905 | 6 ms | - |
+| 32 tracks | DNxHR SQ 720p FFmpeg decode | 59.98 | 0 | 0 | 0 | 0 | 0.0688 | 0 / 14905 | 6 ms | - |
+
+Reading (indicative): with a real 8- or 32-track mix streaming from disk, no case lost a block (0 overruns, 0 late commands,
+0 missing frames, 0 xruns). The worst callback peak was 7% of the block budget (32 tracks with an H.264 preview or a DNxHR
+decode beside it); peaks are single worst callbacks, so they move with scheduler noise on a busy PC and do not rank the
+decoders. The renderer had one rAF gap > 50 ms per H.264 run (the `<video>` start), as in 8c.
+
+Still open for item 39 (follow-up 3514ec3b): the Scarlett Solo 3rd gen (WASAPI shared, 512 frames) instead of the null
+clock, in QUIET mode. The script supports it (`--real-device Focusrite [--real-backend wasapi-shared] [--real-buffer 512]`,
+device opened through `audio.devices` + `audio.open` as combined-e2e-journey does); this session could not run it:
+`powershell -File planning/hw.ps1` is not an allowed agent command, lane B held `planning/HW-LOCK`, and `planning/QUIET`
+cannot be created by an agent that cannot move it away again. Command for the runner/manager:
+`powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/codec-headroom.mjs --seconds 60 --song 8 --real-device Focusrite --tag headroom-song8-60s-scarlett-quiet`
+
 ## 9. Chromium without proprietary codecs (Electron's no-proprietary `ffmpeg.dll`)
 
 **Not tested (blocked, again in 3514ec2 on 2026-11-11: no fetch tool, `curl` refused).** The no-proprietary
