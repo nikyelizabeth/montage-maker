@@ -7,7 +7,7 @@ import { test } from 'node:test'
 import { codecEncoders, exportFormat, formatEncoderLabel, qualityDetail } from '../src/shared/exportFormats'
 import { checkOutput } from '../src/shared/outputLimits'
 import { CPU_ENCODER, type EncoderRef, type OutputQuality } from '../src/shared/perf'
-import { av1CpuArgs, formatEncodeArgs, getAv1CpuEncoder, setAv1CpuEncoder } from '../src/main/encoderArgs'
+import { av1CpuArgs, formatEncodeArgs, getAv1CpuEncoder, pickAv1CpuEncoder, setAv1CpuEncoder } from '../src/main/encoderArgs'
 import { FFMPEG, FFPROBE, runCapture } from '../src/main/ffmpeg'
 import { spawn } from 'node:child_process'
 
@@ -61,6 +61,65 @@ test('the CPU AV1 encoder can be switched to libaom and back (used by the format
     assert.equal(val(formatEncodeArgs(av1, CPU_ENCODER, { quality: 'standard', preset: 'medium', threads: 2 }, false).codec, '-c:v'), 'libaom-av1')
   } finally {
     setAv1CpuEncoder('libsvtav1')
+  }
+})
+
+test('encoder pick: SVT-AV1 first, libaom when the encoder list lacks libsvtav1, null when neither', () => {
+  assert.equal(pickAv1CpuEncoder(new Set(['libsvtav1', 'libaom-av1'])), 'libsvtav1')
+  assert.equal(pickAv1CpuEncoder(new Set(['libaom-av1'])), 'libaom-av1')
+  assert.equal(pickAv1CpuEncoder(new Set(['libx264'])), null)
+  assert.equal(pickAv1CpuEncoder(null), 'libsvtav1')
+})
+
+const CLIP = path.join(process.cwd(), 'planning', 'spikes', 'tm', 'videos', 'clip01.mp4')
+for (const ext of ['.mp4', '.webm']) {
+  test(`real encode: 3 s 1280x720 clip -> AV1 (libsvtav1 preset 8, CRF 32) in ${ext}, probes as av1 and decodes fully`, async (t) => {
+    const enc = await run(FFMPEG, ['-hide_banner', '-encoders'])
+    if (!/libsvtav1/.test(enc.out)) return t.skip('this FFmpeg build has no libsvtav1')
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'av1cpu3-'))
+    const out = path.join(dir, `x${ext}`)
+    try {
+      const a = formatEncodeArgs(av1, CPU_ENCODER, { quality: 'standard', preset: 'veryfast', threads: 4 }, false)
+      assert.equal(val(a.codec, '-preset'), '8')
+      assert.equal(val(a.codec, '-crf'), '32')
+      const t0 = Date.now()
+      const r = await run(FFMPEG, ['-hide_banner', '-y', '-i', CLIP, '-t', '3', '-an', '-vf', 'scale=1280:720', ...a.codec, out])
+      const ms = Date.now() - t0
+      console.log(`AV1 CPU encode ${ext}: 3 s 1280x720 in ${ms} ms`)
+      assert.equal(r.code, 0, r.out.slice(-600))
+      const probe = JSON.parse(await runCapture(FFPROBE, ['-v', 'error', '-show_entries', 'stream=codec_name,width,height:format=duration', '-of', 'json', out]))
+      assert.equal(probe.streams[0].codec_name, 'av1')
+      assert.equal(probe.streams[0].width, 1280)
+      assert.ok(Math.abs(Number(probe.format.duration) - 3) <= 0.1, `duration ${probe.format.duration}`)
+      const dec = await run(FFMPEG, ['-hide_banner', '-v', 'error', '-i', out, '-f', 'null', '-'])
+      assert.equal(dec.code, 0, dec.out.slice(-600))
+      assert.equal(dec.out.trim(), '', dec.out.slice(-600))
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+}
+
+test('real encode: libaom fallback (used when libsvtav1 is reported missing) makes a decodable AV1 clip', async (t) => {
+  const enc = await run(FFMPEG, ['-hide_banner', '-encoders'])
+  if (!/libaom-av1/.test(enc.out)) return t.skip('this FFmpeg build has no libaom-av1')
+  const picked = pickAv1CpuEncoder(new Set(['libaom-av1']))
+  assert.equal(picked, 'libaom-av1')
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'av1aom-'))
+  const out = path.join(dir, 'x.mp4')
+  setAv1CpuEncoder(picked!)
+  try {
+    const a = formatEncodeArgs(av1, CPU_ENCODER, { quality: 'standard', preset: 'veryfast', threads: 4 }, false)
+    assert.equal(val(a.codec, '-c:v'), 'libaom-av1')
+    const t0 = Date.now()
+    const r = await run(FFMPEG, ['-hide_banner', '-y', '-i', CLIP, '-t', '1', '-an', '-vf', 'scale=640:360', ...a.codec, out])
+    console.log(`AV1 libaom encode: 1 s 640x360 in ${Date.now() - t0} ms`)
+    assert.equal(r.code, 0, r.out.slice(-600))
+    const dec = await run(FFMPEG, ['-hide_banner', '-v', 'error', '-i', out, '-f', 'null', '-'])
+    assert.equal(dec.code, 0, dec.out.slice(-600))
+  } finally {
+    setAv1CpuEncoder('libsvtav1')
+    await rm(dir, { recursive: true, force: true })
   }
 })
 
