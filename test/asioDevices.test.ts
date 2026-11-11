@@ -4,7 +4,36 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { asioErrorFallsBack, asioFallbackChoice, parseDeviceState, xrunsPerMinute, PLATFORM_TABLE, type DeviceChoice, type DeviceList } from '../src/shared/audioDevices'
 import { requiredVersion, validateRequest, PROTOCOL_VERSION } from '../src/shared/audioProtocol'
-import { DeviceController } from '../src/main/audioDevices'
+import { DeviceController, parseDeviceList } from '../src/main/audioDevices'
+import { asioChannelSummary, parseChannelNames } from '../src/shared/audioDevices'
+
+test('§4 channel names: parsed for the open ASIO driver only, capped at 32 x 64, blank -> Channel N', () => {
+  const long = 'y'.repeat(90)
+  const raw = {
+    backend: 'asio',
+    outputs: [
+      { id: 'Focusrite USB ASIO', name: 'Focusrite USB ASIO', isDefault: false, channels: 2, sampleRates: [48000], bufferSizes: [512], channelNames: ['Output 1', 'Output 2'] },
+      { id: 'Realtek ASIO', name: 'Realtek ASIO', isDefault: false, channels: 0, sampleRates: [], bufferSizes: [] }
+    ],
+    inputs: [{ id: 'Focusrite USB ASIO', name: 'Focusrite USB ASIO', isDefault: false, channels: 2, sampleRates: [], bufferSizes: [], channelNames: ['Analogue 1', ' ', long, 7] }]
+  }
+  const l = parseDeviceList(raw)!
+  assert.deepEqual(l.outputs[0]!.channelNames, ['Output 1', 'Output 2'])
+  assert.equal('channelNames' in l.outputs[1]!, false, 'a driver that is not open has no names')
+  assert.deepEqual(l.inputs[0]!.channelNames, ['Analogue 1', 'Channel 2', 'y'.repeat(64), 'Channel 4'])
+  assert.equal(parseChannelNames(Array.from({ length: 40 }, (_, i) => `L${i}`))!.length, 32)
+  assert.equal(parseChannelNames('nope'), undefined)
+  // WASAPI lists carry no channelNames (native puts them only for asio).
+  assert.equal('channelNames' in parseDeviceList({ backend: 'wasapi-shared', outputs: [{ id: 'S', name: 'S', channels: 2 }], inputs: [] })!.outputs[0]!, false)
+})
+
+test('§4 channel summary: first two outputs in use, first input; others listed; none -> null', () => {
+  assert.deepEqual(asioChannelSummary(['O1', 'O2', 'O3', 'O4'], 'output'), { inUse: ['O1', 'O2'], others: ['O3', 'O4'] })
+  assert.deepEqual(asioChannelSummary(['Mono out'], 'output'), { inUse: ['Mono out'], others: [] })
+  assert.deepEqual(asioChannelSummary(['In 1', 'In 2'], 'input'), { inUse: ['In 1'], others: ['In 2'] })
+  assert.equal(asioChannelSummary([], 'input'), null)
+  assert.equal(asioChannelSummary(undefined, 'output'), null)
+})
 
 const dev = (id: string, isDefault = false, rates: number[] = [], sizes: number[] = []) => ({ id, name: id, isDefault, channels: 2, sampleRates: rates, bufferSizes: sizes })
 const wasapi: DeviceList = { backend: 'wasapi-shared', outputs: [dev('Speakers', true, [44100, 48000]), dev('Headphones', false, [48000])], inputs: [dev('Mic', true)] }

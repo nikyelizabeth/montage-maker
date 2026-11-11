@@ -31,6 +31,22 @@ inline juce::String asioPairRule (const juce::String& outputId, const juce::Stri
     return "ASIO uses one driver for input and output: choose the same driver for both";
 }
 
+// §4: channel names of the OPEN driver (ASIOGetChannelInfo via JUCE), for Settings › Audio. At most 32 names of at most
+// 64 characters each; an empty name becomes "Channel N" so the list always lines up with the channel index.
+constexpr int kMaxChannelNames = 32;
+constexpr int kMaxChannelNameChars = 64;
+
+inline juce::StringArray channelNameList (const juce::StringArray& names)
+{
+    juce::StringArray out;
+    for (int i = 0; i < names.size() && i < kMaxChannelNames; ++i)
+    {
+        const auto n = names[i].trim();
+        out.add (n.isEmpty() ? "Channel " + juce::String (i + 1) : n.substring (0, kMaxChannelNameChars));
+    }
+    return out;
+}
+
 // §8: single-client drivers fail in ASIOInit/createBuffers when another application holds them.
 inline juce::String asioOpenError (const juce::String& driver, const juce::String& err)
 {

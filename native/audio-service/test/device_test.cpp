@@ -169,6 +169,25 @@ void driverReset()
     watch.arm();
     check (! watch.takeRestart(), "own close is not a driver reset after re-arming");
 }
+
+// §4: channel names come from the open device, capped at 32 names x 64 chars; blank names get "Channel N".
+void channelNames()
+{
+    std::printf ("channel names\n");
+    FakeAsio d;
+    auto outs = mmdev::channelNameList (d.getOutputChannelNames());
+    check (outs.size() == 2 && outs[0] == "Out 1" && outs[1] == "Out 2", "output names from the device, in order");
+    check (mmdev::channelNameList (d.getInputChannelNames()).joinIntoString ("|") == "In 1|In 2", "input names from the device");
+    juce::StringArray many;
+    for (int i = 0; i < 40; ++i) many.add (i == 3 ? juce::String ("  ") : "Line " + juce::String (i + 1));
+    many.set (5, juce::String::repeatedString ("x", 100));
+    const auto capped = mmdev::channelNameList (many);
+    check (capped.size() == 32, "at most 32 channel names");
+    check (capped[3] == "Channel 4", "blank name -> 'Channel N' at its index");
+    check (capped[5].length() == 64, "names cut to 64 characters");
+    check (capped[31] == "Line 32", "order kept up to the cap");
+    check (mmdev::channelNameList ({}).isEmpty(), "no channels -> empty list");
+}
 } // namespace
 
 #if MM_ASIO_BUILD
@@ -202,6 +221,10 @@ int asioProbe (const juce::String& only)
         say ("asio-probe:   out " + juce::String (d->getOutputChannelNames().size()) + " ch, in " + juce::String (d->getInputChannelNames().size())
              + " ch, rates " + rates.joinIntoString ("/") + ", buffers " + sizes.joinIntoString ("/") + ", preferred " + juce::String (d->getDefaultBufferSize())
              + ", control panel " + (d->hasControlPanel() ? "yes" : "no"));
+        // Read-only: the rate the driver is set to now (DAW-ASIO2b opens at this rate so no device setting changes).
+        say ("asio-probe:   current rate " + juce::String ((int) std::lround (d->getCurrentSampleRate())));
+        say ("asio-probe:   out names " + mmdev::channelNameList (d->getOutputChannelNames()).joinIntoString (" | "));
+        say ("asio-probe:   in names " + mmdev::channelNameList (d->getInputChannelNames()).joinIntoString (" | "));
         d.reset();
         say ("asio-probe:   unloaded");
     }
@@ -221,6 +244,7 @@ int main (int argc, char** argv)
     negotiation();
     openAndRevert();
     driverReset();
+    channelNames();
     if (failures == 0) std::printf ("ALL PASSED\n");
     return failures == 0 ? 0 : 1;
 }

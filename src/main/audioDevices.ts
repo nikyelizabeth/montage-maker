@@ -18,7 +18,8 @@ import {
   type DeviceInfo,
   type DeviceList,
   type DeviceState,
-  type Resolved
+  type Resolved,
+  parseChannelNames
 } from '../shared/audioDevices'
 import type { AudioRequest } from '../shared/audioProtocol'
 import type { AudioService } from './audioService'
@@ -41,7 +42,8 @@ function parseDevice(v: unknown): DeviceInfo | null {
     isDefault: v['isDefault'] === true,
     channels: typeof v['channels'] === 'number' && Number.isFinite(v['channels']) ? v['channels'] : 0,
     sampleRates: nums(v['sampleRates']),
-    bufferSizes: nums(v['bufferSizes'])
+    bufferSizes: nums(v['bufferSizes']),
+    ...(Array.isArray(v['channelNames']) ? { channelNames: parseChannelNames(v['channelNames']) } : {})
   }
 }
 

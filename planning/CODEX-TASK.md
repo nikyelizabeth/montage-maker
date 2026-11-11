@@ -1,52 +1,38 @@
 ﻿## STATE (updated 2026-11-11 by claude-opus)
-Last commit: 5e76825d NATIVE-rt-64frame-asio-device-and-dpc-trace: waiting (session 1)
-Done: none (waiting twice: 3513 partial, real ASIO driver open is queue/3513b, still queued on 2026-11-11 session 2)
-Next action: after 3513b is done, run checkpoint 1 (ASIO 64-frame soak on Scarlett Solo 3rd gen, QUIET mode).
+Last commit: (this commit) DAW-ASIO2b cp2 + cp3 pure part
+Done: cp2 (channel names native + TS + Settings facts rows), cp3 pure (src/shared/audioRoundTrip.ts + test 5/5)
+Next action: cp1 real Focusrite USB ASIO open in QUIET mode (planning/QUIET created; wait for planning/LANE-B-IDLE, then `set MM_ASIO_OPEN=1` + test/native/audioAsioNative.test.ts; internal build in %TEMP%\mm-asio-build already rebuilt with the probe's "current rate" line); then move QUIET to planning/_to_delete/.
 Failing: none
-Files in progress (uncommitted): none
+Files in progress (uncommitted): none of this task's (runner's planning/ paths stay dirty, not ours)
 
 # Task
 
 Status: ready
 Model: opus
 Agents: claude-opus
-Id: NATIVE-rt-64frame-asio-device-and-dpc-trace
-Release: 1.6.11 (moved 2026-11-10: 1.6.10 is now a smaller, faster checkpoint)
+Id: DAW-ASIO2b-real-driver-roundtrip-channels-shots
+Release: 1.6.11
 Lane: A
 Size: medium
-Depends: DAW-ASIO2-device-buffer-latency (3513), NATIVE-rt-64frame-preemption-gaps (done, report planning/reports/NATIVE-rt-64frame-preemption-gaps.md)
-Owns: native/audio-service/test/rt_test.cpp, test/native/audioRtDeviceSoak.test.ts, package.json (scripts only), docs/benchmarks/pro-readiness-1.6.10.md (new) or docs/benchmarks/pro-readiness-1.6.9.md, planning/reports
-Must-not-touch: RtEngine render path, export pipeline output (render hashes identical), IPC protocol, UI, release builds' JUCE_ASIO=0 (no ASIO-enabled build is published or shared)
-Tests: npm run typecheck, npm run test:rt; npm run test:native before the last commit
+Depends: DAW-ASIO2-device-buffer-latency (3513, partial: report planning/reports/DAW-ASIO2-device-buffer-latency.md)
+Owns: native/audio-service/src/DeviceSession.h, native/audio-service/src/Main.cpp (ASIO paths only), native/audio-service/test/device_test.cpp, src/shared/audioDevices.ts, src/main/audioDevices.ts, src/renderer/src/components/music/AudioDeviceSetup.tsx, src/renderer/src/store/audioDriverSettings.ts, test/asioDevices.test.ts, test/native/audioAsioNative.test.ts, docs/spec/2026-11-09-asio-integration.md, docs/help/music/devices.md (+ images), planning/app/checks, planning/reports
+Must-not-touch: WASAPI behaviour (parity), release/publish scripts, saved project format (G4), RtEngine render path, release builds' JUCE_ASIO=0
+Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/asioDevices.test.ts test/native/audioDeviceSessionNative.test.ts test/native/audioAsioNative.test.ts; full npm test + npm run test:native + npm run build before the last commit
 
 # Goal
-Parent result (1.6.9): with the timer stand-in the 64-frame soak cannot reach <= 10 misses/h on this PC. The `gaps` recorder shows every > 2 ms gap is **wake-late**: the MMCSS thread is blocked and dispatched 3-9 ms after its timer expires (never preempted while running); pinning to one CPU made it worse (59 vs 1 miss in 600 s), excluding CPU 0 did not help (6). Get the real verdict on a real 64-frame device path (ASIO, from 3513) and, only if that also misses, identify the DPC/ISR source.
+Finish the parts of DAW-ASIO2 (spec docs/spec/2026-11-09-asio-integration.md Â§4, Â§5, Â§10, Â§11) that need the real driver or UI evidence. Internal only: never publish/share an ASIO build (planning/legal/ASIO-STATUS.md).
 
 # Checkpoints
-1. Real-device 64 frames via ASIO (internal build with MM_ASIO_SDK_DIR, only after 3513 is done; WASAPI stays supported): if an ASIO/USB device offering 64 frames is present, run the device soak at 64 frames for 600 s, then 1 h if clean. Done when: device, driver, frames, xruns, overruns, CPU peak in the benchmarks doc, or "untested: no device offering 64 frames" with the device list.
-2. Only if the real device misses > 10/h (or no device exists): kernel trace with the inbox Windows Performance Recorder (`wpr`, no installs) during a 600 s `soak:rt:buf -- 600 64 gaps` run, CPU usage (precise) + DPC/ISR profile; correlate the SOAKGAP wall times with the longest DPC/ISR on the waking CPU. If wpr is refused/unavailable in agent sessions: record "untested" and stop this checkpoint. Done when: the top DPC/ISR modules at the gap times are named in the doc (or "untested" with reason).
-3. Report + log; test:rt ALL PASSED, test:native.
+1. Real driver open (QUIET mode, owner's Focusrite Scarlett Solo 3rd gen, driver "Focusrite USB ASIO"): build the internal service into %TEMP%\mm-asio-build (cmake -DMM_ENABLE_ASIO=ON -DMM_ASIO_SDK_DIR=<repo>/native/third_party/ASIO-SDK_2.3.4_2025-10-15/ASIOSDK/common; never into native/audio-service/build), run test/native/audioAsioNative.test.ts with MM_ASIO_OPEN=1 at the driver's CURRENT rate and preferred buffer (no device-setting change), then add an open/tone/close + 60 s xrun count test. Done when: the matrix row "Focusrite USB ASIO" has opens / reported latency / xruns per minute from a real run, or "untested" with the reason. Driver version: ask the owner or read it from the driver's settings window; never install/change drivers.
+2. Channel names (Â§4): listDevices for the OPEN ASIO driver returns input/output channel names (JUCE getInputChannelNames/getOutputChannelNames, max 32, max 64 chars each); Settings â€º Audio shows them for ASIO (shared Select, existing bitmask rules; first two outputs + first input default). Done when: a fake-device native test + a TS parse test pass.
+3. Measured round trip (Â§5): an explicit "Measure round tripâ€¦" action (secondary tier) that plays a short impulse, records it through a physical loopback cable the person connects, cross-correlates, and stores the result per profile + backend + driver + buffer + rate; recording compensation prefers it over the reported value; shown as "Measured" vs "Reported". Without a loopback the action reports "no loopback signal found" and stores nothing. Done when: pure correlation/storage tests pass with synthetic delayed impulses (0, 37, 480 samples, noise) and the null-device path measures the injected delay; a real loopback measurement is "untested" unless the owner connects a cable.
+4. Shots (Read them): Settings â€º Audio in every theme (Mirage, Studio, Hardware, Light, Gray, Pink, High contrast) at 1366x768 and 1440x900 for WASAPI (default build) and, with a test-hook state, the ASIO fallback notice + "Use WASAPI" and "Driver settingsâ€¦" rows. Store under planning/app/shots/asio2b-*.png; help image for the fallback notice. Done when: the shots are listed in the report with a difference table (no board exists for this screen: compare against docs/spec/ux-guidelines.md and the existing Settings â€º Audio).
+5. Report + log; queue/3513b1 UI review runs next.
 
-# Quiet PC
-Soaks only on a quiet PC (create planning/QUIET, wait for planning/LANE-B-IDLE, end quiet mode afterwards; list QUIET under "Manager: delete" if moving is refused). A contaminated run is reported, never used as the verdict.
-
-# Manager decisions (already made)
-- Pass bar stays: 64 frames <= 10 misses/h, 0 overruns; never loosened. 128 frames already met (0/0 in 1 h).
-- No engine/render-path change: engine busy <= 101 us in every recorded stall; all gaps are scheduling (wake-late).
-- Soak default unchanged: no affinity pinning (`affinity=last|not0` stay as options; neither was <= 1/3 of the default's misses). Spin margin stays 3/4 period under 2 ms.
-- Timer stand-in verdict (1.6.9): cause outside the process (DPC/ISR / timer-interrupt delivery); bar not reachable with a timer stand-in on this PC. Do not repeat timer/affinity soaks.
-- Never install software, buy hardware or publish an ASIO-enabled build; a missing device = "untested", logged for the owner.
-
-## Platform fit
-- Reuses: rt_test soak `gaps` recorder, audioRtDeviceSoak.test.ts, ASIO device path from 3512/3513
-- Registers: none
-- Specialised: Windows-only
-- Tests: soak results in benchmarks doc
-- New shared pattern?: no
-- Workflow: music
-- Priority tier: n/a
-- Map: native audio rows
-- Deviations from the board: none
-
-## Manager 2026-11-09 23:05
-Real device: the owner's Focusrite Scarlett Solo (3rd gen) (see docs/hardware/scarlett-solo-3rd-gen.md from 3462i0 and planning/reports/HW-SCARLETT-TEST-PLAN.md from 3488). Checkpoint 1 runs on it via ASIO (and WASAPI exclusive for comparison). Real-device result decides; no engine change for synthetic numbers.
+# Manager decisions (already made in DAW-ASIO2)
+- Listing NEVER loads an ASIO driver (ASIO4ALL v2 crashes its host with an access violation on load on this PC). Rates/sizes/channels come only from the open driver.
+- A driver that crashed the engine is skipped for the rest of the session (in memory only); persisting that across restarts would need a profile setting: not done; decide in this task only if cheap and validated.
+- The saved choice stays "asio" after a fallback (spec Â§9); "Use WASAPI" switches for good.
+- The Win32 message queue is pumped only while an ASIO device is open (JUCE reset timer + driver); WASAPI sessions never pump.
+- `audio.backend` = the existing saved device choice's `backend` field (per profile, validated against BACKEND_IDS); no new setting key.
+- Recording compensation already uses the driver-reported input+output latency (src/shared/music/recording.ts); the measured value replaces it only when present.

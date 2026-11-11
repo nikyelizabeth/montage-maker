@@ -4,6 +4,7 @@ import { openAsioDriverSettings } from '../../store/audioDriverSettings'
 import {
   BACKEND_LABEL,
   CLOSED_STATE,
+  asioChannelSummary,
   DEFAULT_BUFFER_FRAMES,
   DEFAULT_RECORDING_PRESET,
   DEFAULT_SAMPLE_RATE,
@@ -310,6 +311,10 @@ export function AudioDeviceSetup(p: { testHooks?: boolean }): React.JSX.Element 
   const presetFrames = presetBuffers.includes(recPreset.frames) ? recPreset.frames : nearestBuffer(presetBuffers, recPreset.frames)
   const presetWarn = bufferNote(presetFrames, sampleRate)
   const open = state.state === 'open'
+  // §4: channel names exist only for the open ASIO driver.
+  const asioOpen = open && state.backend === 'asio'
+  const asioOuts = asioOpen ? asioChannelSummary(out?.channelNames, 'output') : null
+  const asioIns = asioOpen && state.inputId ? asioChannelSummary(list?.inputs.find((d) => d.id === state.inputId)?.channelNames, 'input') : null
   const statusText =
     state.state === 'open'
       ? `Open: ${state.sampleRate} Hz, ${state.bufferFrames} frames`
@@ -407,6 +412,18 @@ export function AudioDeviceSetup(p: { testHooks?: boolean }): React.JSX.Element 
         <dt>Round-trip latency</dt><dd>not measured</dd>
         <dt>Dropouts (xruns)</dt><dd data-testid="audio-xruns">{open ? state.xruns : '—'}</dd>
         <dt>Dropouts per minute</dt><dd data-testid="audio-xruns-rate">{open && xrunRate !== null ? xrunRate : '—'}</dd>
+        {asioOuts ? (
+          <>
+            <dt>Output channels</dt>
+            <dd data-testid="audio-asio-out-channels">{asioOuts.inUse.join(' + ')} (in use){asioOuts.others.length ? <span className="mu-note">; also on the driver: {asioOuts.others.join(', ')}</span> : null}</dd>
+          </>
+        ) : null}
+        {asioIns ? (
+          <>
+            <dt>Input channels</dt>
+            <dd data-testid="audio-asio-in-channels">{asioIns.inUse.join(', ')} (first input){asioIns.others.length ? <span className="mu-note">; also recordable: {asioIns.others.join(', ')}</span> : null}</dd>
+          </>
+        ) : null}
       </dl>
       {open && state.backend === 'asio' && state.controlPanel ? (
         <div className="mu-audio-test">

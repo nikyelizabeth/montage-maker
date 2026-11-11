@@ -48,6 +48,24 @@ export interface DeviceInfo {
   /** Output devices only; empty when the driver did not say. */
   sampleRates: number[]
   bufferSizes: number[]
+  /** ASIO only, and only for the driver that is open (spec §4): channel names in channel order, max 32 x 64 chars. */
+  channelNames?: string[]
+}
+
+/** Spec §4 defaults: the service opens the first two outputs (stereo pair) and the input channels from the first one. */
+export const ASIO_DEFAULT_OUTPUTS = 2
+
+/** Parses `channelNames` from the service: strings only, at most 32, each cut to 64 characters; blank -> "Channel N". */
+export function parseChannelNames(x: unknown): string[] | undefined {
+  if (!Array.isArray(x)) return undefined
+  return x.slice(0, 32).map((n, i) => (typeof n === 'string' && n.trim() ? n.trim().slice(0, 64) : `Channel ${i + 1}`))
+}
+
+/** Settings › Audio text for the open ASIO driver's channels: names in use first ("in use"), then the others. */
+export function asioChannelSummary(names: string[] | undefined, kind: 'output' | 'input'): { inUse: string[]; others: string[] } | null {
+  if (!names || names.length === 0) return null
+  const n = kind === 'output' ? Math.min(ASIO_DEFAULT_OUTPUTS, names.length) : 1
+  return { inUse: names.slice(0, n), others: names.slice(n) }
 }
 
 export interface DeviceList {

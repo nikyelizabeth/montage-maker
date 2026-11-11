@@ -1110,7 +1110,7 @@ juce::var describeBackendDevices (const juce::String& backend, juce::String& err
             put (o, "name", names[i]);
             put (o, "isDefault", i == def2);
             int channels = 0;
-            juce::Array<juce::var> rates, buffers;
+            juce::Array<juce::var> rates, buffers, channelNames;
             std::unique_ptr<juce::AudioIODevice> owned;
             juce::AudioIODevice* dev = nullptr;
             if (asio) dev = openAsio != nullptr && openAsio->getName() == names[i] ? openAsio : nullptr;
@@ -1121,7 +1121,10 @@ juce::var describeBackendDevices (const juce::String& backend, juce::String& err
             }
             if (dev != nullptr)
             {
-                channels = (input ? dev->getInputChannelNames() : dev->getOutputChannelNames()).size();
+                const auto rawNames = input ? dev->getInputChannelNames() : dev->getOutputChannelNames();
+                channels = rawNames.size();
+                // §4: names only for the open ASIO driver (WASAPI listing unchanged).
+                if (asio) for (auto& n : mmdev::channelNameList (rawNames)) channelNames.add (n);
                 if (! input)
                 {
                     for (auto r : dev->getAvailableSampleRates())
@@ -1133,6 +1136,7 @@ juce::var describeBackendDevices (const juce::String& backend, juce::String& err
             put (o, "channels", channels);
             put (o, "sampleRates", rates);
             put (o, "bufferSizes", buffers);
+            if (asio) put (o, "channelNames", channelNames);
             a.add (o);
         }
         return a;

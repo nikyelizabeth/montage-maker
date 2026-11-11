@@ -138,5 +138,13 @@ versions were not read (registry queries are refused in agent sessions): the own
 - Main (`src/main/audioDevices.ts`): §9 fallback to WASAPI (shared) on a driver failure or disappearance (never during an open
   take); the saved choice stays ASIO; a driver that crashed the engine is skipped for the rest of the session.
 - Settings › Audio: "Driver settings…" (open ASIO driver only), the fallback notice with "Use WASAPI", dropouts per minute.
-- Not done yet (follow-up): measured round trip (loopback impulse test, §5 — no loopback test exists in the app yet),
+- DAW-ASIO2b: §4 channel names for the OPEN ASIO driver only (`listDevices` `channelNames`, max 32 × 64 chars, blank →
+  "Channel N"; `mmdev::channelNameList`, fake-device test + `test/asioDevices.test.ts`). Settings › Audio shows them as
+  facts ("Output channels: … (in use)", "Input channels: … (first input)"). Choosing other channels is not offered yet: the
+  service opens the first two outputs and all inputs (up to the recorder limit), and a channel choice needs an `openDevice`
+  field + saved-choice field (follow-up). §5 pure part: `src/shared/audioRoundTrip.ts` (impulse, cross-correlation with a
+  confidence check → "no loopback signal found", storage per backend + driver + buffer + rate in the profile, Measured
+  preferred over Reported); tested with synthetic delays 0/37/480 + noise (`test/audioRoundTrip.test.ts`). The in-app action,
+  native impulse capture and the null-device path are the follow-up.
+- Not done yet (follow-up, earlier list): measured round trip (loopback impulse test, §5 — no loopback test exists in the app yet),
   channel names in the UI (§4), real-driver open/soak on the Scarlett in QUIET mode (§10), every-theme shots + UI review.
