@@ -77,6 +77,8 @@ export interface HomeBookmarkTile {
   name?: string
   /** Sealed favicon under thumbs (`home-fav-*`); letter chip when missing. */
   faviconKey?: string
+  /** Optional sealed custom image (same thumbs cache); overrides favicon when set. */
+  customImageKey?: string
 }
 
 export interface HomeLayout {
@@ -174,7 +176,9 @@ function repairBookmarks(v: unknown): HomeBookmarkTile[] {
     const name = typeof o.name === 'string' && o.name.trim() ? o.name.trim() : undefined
     const faviconKey =
       typeof o.faviconKey === 'string' && /^[a-zA-Z0-9_-]+$/.test(o.faviconKey) ? o.faviconKey : undefined
-    out.push({ id, url, title: title || url, name, faviconKey })
+    const customImageKey =
+      typeof o.customImageKey === 'string' && /^[a-zA-Z0-9_-]+$/.test(o.customImageKey) ? o.customImageKey : undefined
+    out.push({ id, url, title: title || url, name, faviconKey, customImageKey })
   }
   return out
 }
@@ -346,7 +350,8 @@ export function addBookmarkToHome(l: HomeLayout, tile: HomeBookmarkTile): HomeLa
               url: tile.url,
               title: tile.title,
               name: tile.name ?? b.name,
-              faviconKey: tile.faviconKey ?? b.faviconKey
+              faviconKey: tile.faviconKey ?? b.faviconKey,
+              customImageKey: tile.customImageKey ?? b.customImageKey
             }
           : b
       )
@@ -356,7 +361,8 @@ export function addBookmarkToHome(l: HomeLayout, tile: HomeBookmarkTile): HomeLa
           url: tile.url,
           title: tile.title || tile.url,
           name: tile.name,
-          faviconKey: tile.faviconKey
+          faviconKey: tile.faviconKey,
+          customImageKey: tile.customImageKey
         }
       ]
   const hidden = l.hidden.filter((h) => h !== 'bookmarks')
@@ -381,7 +387,35 @@ export function renameHomeBookmark(l: HomeLayout, id: string, name: string): Hom
   }
 }
 
+/** Sync a browser bookmark title onto a Home tile (clears a custom name so the new title shows). */
+export function syncHomeBookmarkTitle(l: HomeLayout, id: string, title: string): HomeLayout {
+  const t = title.trim()
+  return {
+    ...l,
+    bookmarks: l.bookmarks.map((b) => (b.id === id ? { ...b, title: t || b.url, name: undefined } : b))
+  }
+}
+
+/** Set or clear a Home tile custom image key (null clears). */
+export function setHomeBookmarkCustomImage(l: HomeLayout, id: string, customImageKey: string | null): HomeLayout {
+  return {
+    ...l,
+    bookmarks: l.bookmarks.map((b) => {
+      if (b.id !== id) return b
+      if (customImageKey === null) {
+        const next = { ...b }
+        delete next.customImageKey
+        return next
+      }
+      return /^[a-zA-Z0-9_-]+$/.test(customImageKey) ? { ...b, customImageKey } : b
+    })
+  }
+}
+
 export const homeBookmarkLabel = (b: HomeBookmarkTile): string => b.name?.trim() || b.title || b.url
+
+/** Preview image key for a Home tile: custom image wins over site favicon. */
+export const homeBookmarkPreviewKey = (b: HomeBookmarkTile): string | undefined => b.customImageKey || b.faviconKey
 
 /** Apply a preset's section order/hidden; keep boxes, bookmarks and background. */
 export function applyHomePreset(l: HomeLayout, preset: HomePresetId): HomeLayout {

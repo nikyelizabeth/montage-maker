@@ -18,7 +18,14 @@ import type { LockMode } from '../../../shared/types'
 import { BrowserMediaDialog } from './BrowserMediaDialog'
 import type { MediaDialogRequest } from '../../../shared/browserMenu'
 import { barVisible, blankBrowserSnapshot, DEFAULT_HOMEPAGE, groupHistoryByDay, HISTORY_RANGES, HISTORY_RETENTION, SEARCH_ENGINES, SEARCH_ENGINE_LABELS, searchBookmarks, siteOf, type Bookmark, type BrowserSnapshot, type HistoryEntry, type HistoryRange, type TabView } from '../../../shared/browser'
-import { addBrowserBookmarkToHome, applyBookmarkTileToHome, listBrowserBookmarks } from '../store/homeBookmarks'
+import {
+  addBrowserBookmarkToHome,
+  applyBookmarkTileToHome,
+  listBrowserBookmarks,
+  pickBookmarkCustomImage,
+  renameBrowserBookmark,
+  resetBookmarkCustomImage
+} from '../store/homeBookmarks'
 
 type Panel = null | 'bookmarks' | 'settings' | 'media' | 'history'
 /** Tooltip tail of a toolbar box button while its box is open (the button is pressed; clicking again closes the box). */
@@ -196,8 +203,10 @@ function Bookmarks({ snap, act, onOpen, startEdit }: { snap: BrowserSnapshot; ac
                     <Button
                       kind="primary"
                       onClick={() => {
-                        void act('bookmarkEdit', { id: b.id, patch: draft })
-                        setEdit(null)
+                        void renameBrowserBookmark(b.id, draft.title, b.title || b.url).then(() => {
+                          if (draft.url !== b.url) void act('bookmarkEdit', { id: b.id, patch: { url: draft.url } })
+                          setEdit(null)
+                        })
                       }}
                     >
                       Save
@@ -216,7 +225,22 @@ function Bookmarks({ snap, act, onOpen, startEdit }: { snap: BrowserSnapshot; ac
                       y: e.clientY,
                       items: [
                         { label: 'Open', onSelect: () => onOpen(b.url) },
-                        { label: 'Add to Home', onSelect: () => void addBrowserBookmarkToHome({ id: b.id, url: b.url, title: b.title || b.url }) },
+                        {
+                          label: 'Rename…',
+                          onSelect: () => {
+                            setEdit(b.id)
+                            setDraft({ title: b.title, url: b.url })
+                          }
+                        },
+                        {
+                          label: 'Change image…',
+                          items: [
+                            { label: 'From library', onSelect: () => void pickBookmarkCustomImage(b.id, 'library') },
+                            { label: 'From computer', onSelect: () => void pickBookmarkCustomImage(b.id, 'computer') },
+                            { label: 'Reset to site icon', onSelect: () => void resetBookmarkCustomImage(b.id) }
+                          ]
+                        },
+                        { label: 'Add to Home', onSelect: () => void addBrowserBookmarkToHome({ id: b.id, url: b.url, title: b.title || b.url, customImageKey: b.customImageKey }) },
                         b.showOnBar
                           ? { label: 'Move to bookmarks list only', onSelect: () => void act('bookmarkEdit', { id: b.id, patch: { showOnBar: false } }) }
                           : { label: 'Show on bookmarks bar', onSelect: () => void act('bookmarkEdit', { id: b.id, patch: { showOnBar: true } }) }
@@ -733,7 +757,7 @@ function useBrowserState(setSnap: (s: BrowserSnapshot) => void, setNote: (t: str
   }, [setSnap, setNote, setMediaEv])
 }
 
-export function BrowserView(): React.JSX.Element {
+export function BrowserView({ allowPreviewsWhileLocked = false }: { allowPreviewsWhileLocked?: boolean } = {}): React.JSX.Element {
   const [snap, setSnap] = useState<BrowserSnapshot | null>(null)
   const [panel, setPanel] = useState<Panel>(null)
   const [text, setText] = useState('')
@@ -741,6 +765,7 @@ export function BrowserView(): React.JSX.Element {
   const [note, setNote] = useState('')
   const [mediaEv, setMediaEv] = useState<MediaDialogRequest | null>(null)
   const [editBm, setEditBm] = useState<string | null>(null)
+  const [addBm, setAddBm] = useState<{ id: string; title: string; url: string } | null>(null)
   const [tabMenu, setTabMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null)
   const page = useRef<HTMLDivElement>(null)
   const covered = useCovered()
@@ -936,14 +961,42 @@ export function BrowserView(): React.JSX.Element {
             aria-pressed={bookmarked}
             disabled={!tab?.url}
             title={bookmarked ? 'Bookmark (right-click: Add to Home)' : 'Bookmark this page'}
-            onClick={() => void act('bookmark', { id: tab?.id })}
+            onClick={() => {
+              if (!tab?.url) return
+              if (bookmarked) {
+                setAddBm(null)
+                void act('bookmark', { id: tab.id })
+                return
+              }
+              // Add immediately (bar + list), then open the name dialog prefilled with the page title.
+              void act('bookmark', { id: tab.id }).then(async () => {
+                const rows = await listBrowserBookmarks()
+                const bm = rows.find((b) => b.url === tab.url)
+                if (bm) setAddBm({ id: bm.id, title: bm.title || tab.title || tab.url, url: bm.url })
+              })
+            }}
             onContextMenu={(e) => {
               e.preventDefault()
               if (!tab?.url) return
               const existing = data.bookmarks.find((b) => b.url === tab.url)
               const items: MenuItem[] = existing
                 ? [
-                    { label: 'Add to Home', onSelect: () => void addBrowserBookmarkToHome({ id: existing.id, url: existing.url, title: existing.title || existing.url }) },
+                    {
+                      label: 'Rename…',
+                      onSelect: () => {
+                        setEditBm(existing.id)
+                        setPanel('bookmarks')
+                      }
+                    },
+                    {
+                      label: 'Change image…',
+                      items: [
+                        { label: 'From library', onSelect: () => void pickBookmarkCustomImage(existing.id, 'library') },
+                        { label: 'From computer', onSelect: () => void pickBookmarkCustomImage(existing.id, 'computer') },
+                        { label: 'Reset to site icon', onSelect: () => void resetBookmarkCustomImage(existing.id) }
+                      ]
+                    },
+                    { label: 'Add to Home', onSelect: () => void addBrowserBookmarkToHome({ id: existing.id, url: existing.url, title: existing.title || existing.url, customImageKey: existing.customImageKey }) },
                     { label: 'Remove bookmark', onSelect: () => void act('bookmark', { id: tab.id }) }
                   ]
                 : [
@@ -1022,6 +1075,7 @@ export function BrowserView(): React.JSX.Element {
         <BookmarksBar
           bookmarks={data.bookmarks}
           act={act}
+          allowPreviewsWhileLocked={allowPreviewsWhileLocked}
           onOpen={(url) => void (tab ? act('go', { id: tab.id, text: url }) : act('open', { text: url }))}
           onNewTab={(url) => void act('open', { text: url })}
           onEdit={(id) => {
@@ -1029,6 +1083,39 @@ export function BrowserView(): React.JSX.Element {
             setPanel('bookmarks')
           }}
         />
+      )}
+      {addBm && (
+        <form
+          className="browser-add-bm"
+          data-testid="browser-add-bookmark"
+          onSubmit={(e) => {
+            e.preventDefault()
+            void renameBrowserBookmark(addBm.id, addBm.title, addBm.url).then(() => setAddBm(null))
+          }}
+        >
+          <strong>Bookmark name</strong>
+          <input /* qa-ui-allow: Add bookmark name field (prefilled page title) */
+            autoFocus
+            aria-label="Bookmark name"
+            value={addBm.title}
+            onChange={(e) => setAddBm({ ...addBm, title: e.target.value })}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') {
+                e.preventDefault()
+                setAddBm(null)
+              }
+            }}
+          />
+          <p className="muted small">{addBm.url}</p>
+          <div className="row">
+            <Button kind="primary" type="submit">
+              Save
+            </Button>
+            <Button type="button" onClick={() => setAddBm(null)}>
+              Cancel
+            </Button>
+          </div>
+        </form>
       )}
       {mediaEv && <BrowserMediaDialog key={`${mediaEv.mode}:${mediaEv.ids.join(',')}`} ev={mediaEv} act={act} onClose={() => setMediaEv(null)} />}
       {blocked.length > 0 && tab && (

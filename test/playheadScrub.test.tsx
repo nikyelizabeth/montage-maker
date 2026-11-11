@@ -64,6 +64,45 @@ test('dragging the head seeks, snaps to a beat within 8 px, and shows the bubble
   assert.equal(seeks.length, n, 'no seeks after release')
 })
 
+test('dragging the full-height hit strip at mid and lower heights scrubs with the same snap maths as the head', () => {
+  const hit = doc.querySelector('[data-testid="ph-hit"]') as HTMLElement
+  assert.ok(hit, 'full-height hit strip is present when scrubbing is enabled')
+  assert.equal(hit.className, 'ph-hit')
+  // JSDOM has no layout; heights are represented by successive pointerdowns on the same strip (top/mid/bottom all share .ph-hit).
+  for (const x of [300, 205, 100]) {
+    act(() => { hit.dispatchEvent(pointer('pointerdown', x)) })
+    act(() => { dom.window.dispatchEvent(pointer('pointerup', x)) })
+  }
+  assert.equal(seeks.at(-3), 3, 'mid-height hit at x=300 snaps to beat 3 like the head')
+  assert.equal(seeks.at(-2), 2, 'lower hit at x=205 snaps to beat 2')
+  assert.equal(seeks.at(-1), 1, 'hit at x=100 snaps to beat 1')
+})
+
+test('hit strip takes priority only on itself; a clip neighbour still receives its own pointerdown', () => {
+  // Contract: .ph is pointer-events:none in CSS; only .ph-hit / .ph-head are interactive. Structure + stopPropagation
+  // on scrub start keep clip/trim/box-select working everywhere outside the ~10 px strip.
+  const ph = doc.querySelector('[data-testid="ph"]') as HTMLElement
+  const hit = doc.querySelector('.ph-hit') as HTMLElement
+  const head = doc.querySelector('.ph-head') as HTMLElement
+  assert.ok(ph && hit && head)
+  assert.equal(ph.classList.contains('draggable'), true)
+  assert.equal(hit.getAttribute('aria-hidden'), 'true')
+  const clip = doc.createElement('div')
+  clip.className = 'clip-neighbour'
+  let clipHits = 0
+  clip.addEventListener('pointerdown', () => { clipHits += 1 })
+  ph.parentElement!.appendChild(clip)
+  act(() => { clip.dispatchEvent(pointer('pointerdown', 450)) })
+  assert.equal(clipHits, 1, 'pointer on clip space next to the playhead still reaches the clip')
+  const n = seeks.length
+  act(() => { hit.dispatchEvent(pointer('pointerdown', 450)) })
+  assert.equal(seeks.length, n + 1, 'pointerdown on the hit strip starts a scrub (same path as the head)')
+  assert.equal(seeks.at(-1), 4.5)
+  act(() => { dom.window.dispatchEvent(pointer('pointerup', 450)) })
+  assert.equal(clipHits, 1, 'clip was not hit by the playhead scrub')
+  clip.remove()
+})
+
 test('dragging beyond the ends clamps to 0 and the duration', () => {
   const head = doc.querySelector('.ph-head') as HTMLElement
   act(() => { head.dispatchEvent(pointer('pointerdown', -50)) })

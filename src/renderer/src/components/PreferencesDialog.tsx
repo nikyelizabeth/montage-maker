@@ -31,6 +31,8 @@ const SECTION_SUMMARY: Record<string, string> = {
   appearance: 'Theme, accent and DAW look',
   accessibility: 'Motion, UI scale and contrast',
   startup: 'How the app and Video Studio open',
+  home: 'Home project cards and hover play',
+  browser: 'Bookmarks and lock previews',
   workspace: 'Layout, detached windows and toolbar',
   help: 'Tooltips and hover previews',
   projects: 'Recents, autosave and backups',
@@ -213,6 +215,16 @@ export function PreferencesDialog({ ui, onChange, onRestoreWorkspace, background
           </select>
         </label>
         <p className="hint">Only Music and Music Video cards play sound. Video cards stay still. One preview at a time; volume follows the app output at a lower level.</p>
+        </Group>
+        <Group id="browser" show={show} searching={searching}>
+        <PrefsBooleanRow
+          testId="browser-previews-while-locked-pref"
+          label="Show previews while the browser is locked"
+          title="When the Browser is locked, show bookmark and Home tile favicons and custom images. Off (default): a neutral placeholder is shown instead. Locked or hidden profiles never show previews."
+          checked={ui.showBrowserPreviewsWhileLocked === true}
+          onChange={(on) => onChange({ ...ui, showBrowserPreviewsWhileLocked: on || undefined })}
+        />
+        <p className="hint">Bookmark names stay as you set them either way. This does not unlock the Browser or change its lock.</p>
         </Group>
         <Group id="help" show={show} searching={searching}>
         <label className="field">
