@@ -1,4 +1,5 @@
 # Codex work log (reviewed by Claude on return)
+2026-11-10 | UIREVIEW-UX-timeline-track-groups-collapsible-2 | Agent: claude | (this commit) | done | PASS: Video collapsed now differs from expanded, labels legible, Ctrl K collapse command, lone Music header removed; only low leftovers (hover affordance, chevron size, other themes) for polish v5; no fix round.
 2026-11-10 | FIX-encoder-golden-av1 | Agent: claude | (see git log) | done | Already fixed on develop by lane B 30e63ab9 (FIX-encoder-golden-after-av1-cpu); no code/golden change; encoderGolden+av1Cpu+codecBackends 21 pass, 0 fail, 1 skipped (no libsvtav1 in this build); report planning/reports/FIX-encoder-golden-av1.md
 2026-11-10 | QA-1.6.9b | Agent: claude | (not committed: tree dirty, no code change) | waiting | Depends 3497a (FIX-QA-1.6.9-qa-ui-baselines) not done: still queued in planning/queue; no checks run, no report written.
 2026-11-10 | PREP-1.6.9 | Agent: claude | (not committed: tree dirty, no code change) | waiting | second waiting: Depends QA-1.6.9b (3497b) not done; 3497a and 3497b still queued in planning/queue (runner promotes); no version or doc changes.
