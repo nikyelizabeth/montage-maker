@@ -39,7 +39,8 @@ export const HOME_BOX_LABEL: Record<string, string> = {
   'side:library': 'Library (sidebar)',
   'side:storage': 'Storage (sidebar)',
   continue: 'Continue card',
-  today: 'Today card'
+  today: 'Today card',
+  week: 'This week summary'
 }
 
 export type HomeBgFit = 'fill' | 'fit' | 'center'
@@ -197,7 +198,8 @@ export function repairHomeLayout(v: unknown): HomeLayout {
     ...HOME_TOOLS_BOXES,
     ...HOME_SIDE_BOXES,
     'continue',
-    'today'
+    'today',
+    'week'
   ])
   const hiddenBoxes = [
     ...new Set(

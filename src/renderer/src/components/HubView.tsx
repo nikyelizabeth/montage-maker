@@ -3,12 +3,16 @@ import { commandById } from '../../../shared/commands'
 import { RECENT_EMPTY } from '../../../shared/emptyStates'
 import { EmptyState } from './EmptyState'
 import { Icon } from './icons'
-import { Button, Checkbox, Select, Slider } from '../ui'
+import { Button, Checkbox, IconButton, Select, Slider } from '../ui'
 import type { RecentMeta } from '../../../shared/recentMeta'
 import { FLAGS, hubTiles, type HubTile } from '../../../shared/startup'
 import { STUDIO_ACCENT, type WorkspaceMode } from '../../../shared/workspaceMode'
 import { greetingFor } from '../../../shared/homeGreeting'
 import { favouritesFirst } from '../../../shared/hubFavourites'
+import { pinsFirst } from '../../../shared/hubToolPins'
+import { healthFromNextStep } from '../../../shared/projectHealth'
+import { resumeActionLabel, resumeStatusLine } from '../../../shared/resumePosition'
+import { summarizeWeek, weekSummaryLine } from '../../../shared/weekActivity'
 import {
   HOME_BOX_LABEL,
   HOME_PRESETS,
@@ -41,6 +45,9 @@ import {
 import { canUndoHomeLayout, setHomeLayout, undoHomeLayout, useHomeLayout } from '../store/homeLayout'
 import { setHomeCustomizing, useHomeCustomizing } from '../store/homeCustomize'
 import { toggleHubFavourite, useHubFavourites } from '../store/hubFavourites'
+import { toggleHubToolPin, useHubToolPins } from '../store/hubToolPins'
+import { useResumePosition } from '../store/resumePositions'
+import { useWeekEditMs } from '../store/weekEditTime'
 import {
   addProjectToHome,
   removeProjectFromHome,
@@ -84,13 +91,16 @@ interface Props {
   onAddFromComputer?: () => void
   /** A project is open in the workspace: offers Continue. */
   continueName: string | null
+  /** Absolute path of the open project (for resume position lookup). */
+  continueFile?: string | null
   /** Saved cover of the open project, when it has one. */
   continueCover?: string | null
-  onContinue: () => void
+  /** Resume into the open project; `atStored` seeks to the last recorded frame/bar when true. */
+  onContinue: (atStored?: boolean) => void
   /** The profile's display name for the greeting (null: greeting without a name). */
   userName?: string | null
-  /** The real job list (only the status is read): drives the "jobs running" strip. */
-  jobs?: readonly { status: string; title?: string; percent?: number | null }[]
+  /** The real job list: status strip + weekly export counts (finishedAt/type when known). */
+  jobs?: readonly { status: string; title?: string; percent?: number | null; finishedAt?: number; type?: string }[]
   /** Cover pictures are still being read: cards without a cover show a skeleton instead of the blank tile. */
   coversLoading?: boolean
   /** Preferences → Home hover play (unset: on). */
@@ -384,6 +394,12 @@ function CustomizePanel({
                 <span className={isBoxHidden(layout, 'today') ? 'muted' : undefined}>{HOME_BOX_LABEL.today}</span>
                 <Button title={isBoxHidden(layout, 'today') ? 'Show' : 'Hide'} onClick={() => onChange(toggleBoxHidden(layout, 'today'))}>
                   {isBoxHidden(layout, 'today') ? 'Show' : 'Hide'}
+                </Button>
+              </li>
+              <li data-hub-box="week">
+                <span className={isBoxHidden(layout, 'week') ? 'muted' : undefined}>{HOME_BOX_LABEL.week}</span>
+                <Button title={isBoxHidden(layout, 'week') ? 'Show' : 'Hide'} onClick={() => onChange(toggleBoxHidden(layout, 'week'))}>
+                  {isBoxHidden(layout, 'week') ? 'Show' : 'Hide'}
                 </Button>
               </li>
             </ul>
@@ -731,21 +747,27 @@ function HubTodayCard({
         </p>
       ) : (
         <ul className="hub-today-rows" role="list">
-          {rows.map((row) => (
-            <li key={row.file}>
-              <button
-                type="button"
-                className="hub-today-row"
-                data-hub="today-row"
-                data-kind={row.kind}
-                title={`${row.name}: ${row.label}. Open this project.`}
-                onClick={() => onOpen(row)}
-              >
-                <span className="hub-today-name">{row.name}</span>
-                <span className="hub-today-step muted">{row.label}</span>
-              </button>
-            </li>
-          ))}
+          {rows.map((row) => {
+            const health = healthFromNextStep(row.kind, row.label)
+            return (
+              <li key={row.file}>
+                <button
+                  type="button"
+                  className="hub-today-row"
+                  data-hub="today-row"
+                  data-kind={row.kind}
+                  title={`${row.name}: ${row.label}. Open this project.`}
+                  onClick={() => onOpen(row)}
+                >
+                  <span className="hub-today-name">{row.name}</span>
+                  <span className={`hub-health-badge tone-${health.tone}`} data-hub="health-badge" data-tone={health.tone}>
+                    {health.tone === 'ok' ? `✓ ${health.label}` : `⚠ ${health.label}`}
+                  </span>
+                  <span className="hub-today-step muted">{row.label}</span>
+                </button>
+              </li>
+            )
+          })}
         </ul>
       )}
     </section>
@@ -764,6 +786,7 @@ export function HubView({
   onRevealRecent,
   onAddFromComputer,
   continueName,
+  continueFile = null,
   continueCover = null,
   onContinue,
   userName,
@@ -787,6 +810,7 @@ export function HubView({
   const hidden = useHomeHidden(userName)
   const libraryCandidates = useHomeLibraryCandidates(userName, recent)
   const favs = useHubFavourites(userName)
+  const toolPins = useHubToolPins(userName)
   const [onlyFavs, setOnlyFavs] = useState(false)
   const locked = lockedFiles instanceof Set ? lockedFiles : new Set(lockedFiles ?? [])
   const sorted = sort === 'name' ? [...files].sort((a, b) => stem(a).localeCompare(stem(b))) : sort === 'type' ? [...files].sort((a, b) => extOf(a).localeCompare(extOf(b)) || stem(a).localeCompare(stem(b))) : [...files]
@@ -801,8 +825,21 @@ export function HubView({
   const bgUrl = useHomeBgUrl(layout.background.source === 'default' ? undefined : layout.background.cacheKey)
   const sideVisible = new Set(visibleSideBoxes(layout))
   const createIds = visibleCreateBoxes(layout)
-  const toolIds = visibleToolsBoxes(layout)
+  const toolIds = pinsFirst(visibleToolsBoxes(layout), toolPins)
   const todayRows = useTodaySteps(userName, recent, todayLive)
+  const todayByFile = new Map(todayRows.map((r) => [r.file, r]))
+  const resumePos = useResumePosition(userName, continueFile)
+  const resumeLabel = resumeActionLabel(resumePos)
+  const resumeLine = resumeStatusLine(resumePos)
+  const editMs = useWeekEditMs(userName)
+  const weekLine = weekSummaryLine(
+    summarizeWeek({
+      now: now.getTime(),
+      recentAts: Object.values(recentMeta ?? {}).map((e) => e.at),
+      jobs,
+      editMs
+    })
+  )
 
   const openBookmark = (url: string): void => {
     onCommand('workspace.browser')
@@ -839,6 +876,14 @@ export function HubView({
             <p className="muted hub-sub">Pick up where you left off, or start something new.</p>
           </div>
           <div className="hub-head-right">
+            {!isBoxHidden(layout, 'week') && (
+              <div className="hub-week-chip" aria-label="This week" data-hub="week">
+                <span className="hub-week-kicker">Editing this week</span>
+                <span className="hub-week-line" data-hub="week-line">
+                  {weekLine || 'No activity yet'}
+                </span>
+              </div>
+            )}
             <div className="hub-clock" aria-label="Date and time" data-hub="clock">
               <span className="hub-clock-date">{date}</span>
               <span className="hub-clock-time">{clock}</span>
@@ -877,16 +922,23 @@ export function HubView({
             <div className="hub-continue-body">
               <span className="hub-kicker">Continue where you left off</span>
               <strong className="hub-continue-name">{continueName}</strong>
-              <span className="muted small">The project that is open in the workspace</span>
+              <span className="muted small" data-hub="continue-status">
+                {resumeLine ? `Open in the workspace · ${resumeLine}` : 'The project that is open in the workspace'}
+              </span>
               <div className="hub-continue-sections" aria-hidden>
                 {[0, 1, 2, 3, 4, 5].map((i) => (
                   <span key={i} />
                 ))}
               </div>
               <div className="hub-continue-actions">
-                <Button kind="primary" data-hub="continue" title="Go back to the project that is open" onClick={onContinue}>
+                <Button kind="primary" data-hub="continue" title="Go back to the project that is open" onClick={() => onContinue(false)}>
                   Resume
                 </Button>
+                {resumeLabel && (
+                  <Button data-hub="continue-at" title={resumeLabel} onClick={() => onContinue(true)}>
+                    {resumeLabel}
+                  </Button>
+                )}
               </div>
             </div>
           </section>
@@ -954,45 +1006,75 @@ export function HubView({
             <EmptyState model={RECENT_EMPTY} compact handlers={{ new: () => onCommand('file.new'), open: () => onCommand('file.open') }} />
           ) : (
             <ul className="hub-recent">
-              {shown.map((f) => (
-                <HubRecentCard
-                  key={f}
-                  file={f}
-                  recentMeta={recentMeta}
-                  cover={covers[f]}
-                  playUrl={playUrls[f]}
-                  locked={locked.has(f)}
-                  coversLoading={coversLoading}
-                  homeHoverPref={homeHoverPreview}
-                  quiet={quiet}
-                  onOpen={onOpenRecent}
-                  onReveal={onRevealRecent}
-                  onRemoveFromHome={(file) => removeProjectFromHome(userName, file)}
-                  favourite={favs.includes(f)}
-                  onToggleFavourite={() => toggleHubFavourite(userName, f)}
-                />
-              ))}
+              {shown.map((f) => {
+                const step = todayByFile.get(f)
+                const health = step ? healthFromNextStep(step.kind, step.label) : undefined
+                return (
+                  <HubRecentCard
+                    key={f}
+                    file={f}
+                    recentMeta={recentMeta}
+                    cover={covers[f]}
+                    playUrl={playUrls[f]}
+                    locked={locked.has(f)}
+                    coversLoading={coversLoading}
+                    homeHoverPref={homeHoverPreview}
+                    quiet={quiet}
+                    onOpen={onOpenRecent}
+                    onReveal={onRevealRecent}
+                    onRemoveFromHome={(file) => removeProjectFromHome(userName, file)}
+                    favourite={favs.includes(f)}
+                    onToggleFavourite={() => toggleHubFavourite(userName, f)}
+                    health={health}
+                  />
+                )
+              })}
             </ul>
           )}
         </section>
         <section className="hub-section" aria-label="Tools" style={place('tools')}>
           <h2>Tools</h2>
-          <p className="muted small">These work without a project.</p>
+          <p className="muted small">These work without a project. Pin favourites to keep them first.</p>
+          {toolPins.length > 0 && (
+            <div className="hub-pinned-tools" data-hub="pinned-tools" aria-label="Pinned tools">
+              {toolPins.map((id) => {
+                const t = toolsById[id]
+                if (!t || isBoxHidden(layout, id)) return null
+                return (
+                  <Button key={`pin-${id}`} data-hub="pinned-tool" data-tool={id} title={t.hint} onClick={() => onCommand(t.command)}>
+                    ★ {t.label}
+                  </Button>
+                )
+              })}
+            </div>
+          )}
           <div className="hub-tiles">
             {toolIds.map((id) => {
               const t = toolsById[id]
               if (!t) return null
+              const pinned = toolPins.includes(id)
               return (
-                <button /* qa-ui-allow: Tools hub tile (layout surface) */
-                  key={t.id}
-                  className="hub-tile"
-                  data-hub={t.id}
-                  title={t.hint}
-                  onClick={() => onCommand(t.command)}
-                >
-                  <span className="hub-tile-label">{t.label}</span>
-                  <span className="muted small">{t.hint}</span>
-                </button>
+                <div key={t.id} className="hub-tile-wrap">
+                  <button /* qa-ui-allow: Tools hub tile (layout surface) */
+                    className={`hub-tile${pinned ? ' hub-tile-pinned' : ''}`}
+                    data-hub={t.id}
+                    title={t.hint}
+                    onClick={() => onCommand(t.command)}
+                  >
+                    <span className="hub-tile-label">{t.label}</span>
+                    <span className="muted small">{t.hint}</span>
+                  </button>
+                  <IconButton
+                    className={`hub-tool-pin${pinned ? ' on' : ''}`}
+                    data-hub="tool-pin"
+                    data-tool={t.id}
+                    selected={pinned}
+                    label={pinned ? `Unpin ${t.label}` : `Pin ${t.label} to Home`}
+                    onClick={() => toggleHubToolPin(userName, t.id)}
+                  >
+                    {pinned ? '★' : '☆'}
+                  </IconButton>
+                </div>
               )
             })}
           </div>
