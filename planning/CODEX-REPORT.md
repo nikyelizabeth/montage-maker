@@ -1,12 +1,12 @@
-# CODEX-REPORT: UIREVIEW-UX-home-card-menu-password-and-rename
+# CODEX-REPORT: FIX-UX-home-card-menu-password-final
 
 Agent: claude-opus
-Result: done (verdict FAIL, fix task queued, last review round)
-Full report: planning/reports/UIREVIEW-UX-home-card-menu-password-and-rename.md
+Result: done
+Full report: planning/reports/FIX-UX-home-card-menu-password-final.md
 
-Journey: unchanged (review only, no product code changed).
-- Pass: no tooltip on menu rows; the menu closes when Add password… opens its dialog; rows are correct for unprotected and protected projects; menu row present.
-- Medium: the Password field's native `title` tip covers the "same password again" input (`ProjectProtection.tsx:242`).
-- Medium: the protected-menu shot still shows the recovery-key dialog open under the menu (check dismiss step not verified; menu opened by script click through the modal).
-- Medium: no Light, High contrast or 1366x768 evidence.
-- Follow-up: planning/queue/3481a10b1b1a-FIX-UX-home-card-menu-password-final.md (Opus, Lane A). No further UIREVIEW (review-loop cap).
+Journey: Home → card ⋯ → Add password → recovery key → protected card menu works end to end in Mirage, Light, High contrast (1440x900) and Mirage 1366x768; no stage regressed.
+- Fixed: the Password field hint is now a `ui-hint` under the field (aria-describedby), no `title` tip over the confirm field (`ProjectProtection.tsx`).
+- Fixed: harness check uses real CDP pointer/keyboard input, dismisses the recovery key by its own "I've saved it" button and asserts no dialog/backdrop remains; 65/65 passed.
+- Probe: with the modal open, a real ⋯ click and Tab never reach the card menu; no change needed.
+- Tests: typecheck clean; homeCardMenu + hubRecentActions 13/13; new protectPasswordHint 1/1.
+- Not done (queue-hold): menu anchoring at the card's left edge, badge overlap → planning/queue-hold/3481a10b1b1a1-UX-home-card-menu-polish-v5.md.
