@@ -175,7 +175,7 @@ import {
 } from './components/ProjectProtection'
 import { displayTitle } from '../../shared/titles'
 import { startProjectLifetime } from './store/projectLifetime'
-import { projectNameOf, projectNameProblem, renamedRecent, samePath } from '../../shared/projectName'
+import { projectBaseName, projectNameOf, projectNameProblem, renamedRecent, samePath } from '../../shared/projectName'
 import { lockOpenProjectsWhenAppLocks as lockProjectsOnAppLockPref } from '../../shared/lockOpenProjectsWhenAppLocks'
 import { setMixerOpen, useMixerOpen } from './store/mixer'
 import { setAdvancedMode } from './store/editorMode'
@@ -1358,16 +1358,17 @@ export default function App(): React.JSX.Element {
       const s = store.getState()
       const problem = projectNameProblem(name)
       if (problem) return { error: problem }
+      const base = projectBaseName(name)
       if (projectLockRef.current) return { error: 'This project is locked. Unlock it first.' }
       if (!s.filePath) {
-        store.setName(name)
+        store.setName(base)
         return null
       }
-      if (name.trim() === projectNameOf(s.filePath)) return null
+      if (base === projectNameOf(s.filePath)) return null
       setSaving(true)
       try {
         const from = s.filePath
-        const res = await window.api.project.rename(from, name.trim(), s.project, s.protection)
+        const res = await window.api.project.rename(from, base, s.project, s.protection)
         if ('error' in res) return res
         store.markSaved(res.filePath, s.project)
         const ui = settingsRef.current?.ui
@@ -1659,10 +1660,11 @@ export default function App(): React.JSX.Element {
     async (file: string, name: string): Promise<{ error: string; suggestion?: string } | null> => {
       const problem = projectNameProblem(name)
       if (problem) return { error: problem }
+      const base = projectBaseName(name)
       const cur = store.getState().filePath
       if (cur && samePath(cur, file)) {
         if (projectLockRef.current) return { error: 'This project is locked. Unlock it first.' }
-        return renameProject(name)
+        return renameProject(base)
       }
       const s = store.getState()
       const unsaved = s.dirty || (!s.filePath && (s.project.media.length > 0 || s.project.audio.length > 0))
@@ -1670,7 +1672,7 @@ export default function App(): React.JSX.Element {
       const r = await loadHomeTarget(file)
       if (r === 'locked') return { error: 'This project is locked. Unlock it first.' }
       if (r !== 'ok') return { error: 'Could not open that project to rename it.' }
-      const out = await renameProject(name)
+      const out = await renameProject(base)
       setHomeCoversEpoch((n) => n + 1)
       return out
     },

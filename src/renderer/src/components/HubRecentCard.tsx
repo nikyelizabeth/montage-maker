@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'react'
 import { RECENT_KIND_LABEL, recentKind, recentMetaLine, type RecentMeta } from '../../../shared/recentMeta'
 import { HOME_HOVER_DELAY_MS, homeHoverAllowed, type HomePreviewKind } from '../../../shared/projectPreview'
 import { REMOVE_FROM_HOME_CONFIRM } from '../../../shared/homeProjects'
-import { projectNameProblem } from '../../../shared/projectName'
+import { projectBaseName, projectNameOf, projectNameProblem } from '../../../shared/projectName'
 import type { WorkspaceMode } from '../../../shared/workspaceMode'
 import { homeHoverController, type HoverTarget } from '../hover/hoverPreview'
 import { getMonitor, monitorGain } from '../preview/monitor'
@@ -19,7 +19,8 @@ import { homeCardMenuItems, homeCardProtectState, type HomeCardProtectState } fr
 
 const KIND_COLOR: Record<WorkspaceMode, string> = { music: 'var(--accent-2)', combined: 'var(--brand-text-violet)', video: 'var(--hub-video-chip)' }
 const baseName = (f: string): string => f.split(/[\\/]/).pop() ?? f
-const stem = (f: string): string => baseName(f).replace(/\.montage\.json$/i, '').replace(/\.[^.]+$/, '')
+/** Display / rename title: project files without extension; other paths keep a simple stem. */
+const stem = (f: string): string => (/\.(montage\.)?json$/i.test(baseName(f)) ? projectNameOf(f) : baseName(f).replace(/\.[^.]+$/, ''))
 
 /** Cover of a recent project: the picture, a skeleton while covers are still being read, else the plain tile. */
 export function RecentThumb({ cover, loading }: { cover?: string; loading: boolean }): React.JSX.Element {
@@ -170,7 +171,7 @@ export function HubRecentCard({
 
   const commitRename = async (): Promise<void> => {
     if (renameBusy) return
-    const next = renameText.trim()
+    const next = projectBaseName(renameText)
     if (next === stem(file)) {
       cancelRename()
       return
@@ -178,6 +179,7 @@ export function HubRecentCard({
     const local = projectNameProblem(next)
     if (local) {
       setRenameProblem(local)
+      setRenameText(next)
       renameRef.current?.focus()
       return
     }
@@ -186,6 +188,7 @@ export function HubRecentCard({
     setRenameBusy(false)
     if (res) {
       setRenameProblem(res.error)
+      setRenameText(next)
       renameRef.current?.focus()
       return
     }
@@ -268,7 +271,9 @@ export function HubRecentCard({
             readOnly={renameBusy}
             size={Math.max(8, Math.min(40, renameText.length + 1))}
             onChange={(e) => {
-              setRenameText(e.target.value)
+              const next = e.target.value
+              const stripped = projectBaseName(next)
+              setRenameText(stripped !== next.trim() ? stripped : next)
               setRenameProblem(null)
             }}
             onKeyDown={(e) => {

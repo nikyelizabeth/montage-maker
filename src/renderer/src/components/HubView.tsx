@@ -78,6 +78,7 @@ import {
   type BrowserBookmarkRow
 } from '../store/homeBookmarks'
 import { HubRecentCard, RecentThumb } from './HubRecentCard'
+import { projectNameOf } from '../../../shared/projectName'
 import { formatBytes } from './StorageDialog'
 import { useTodaySteps, type TodayStepEntry } from '../store/todaySteps'
 import { clearHomeStorage, readHomeStorageInfo } from '../store/homeStorage'
@@ -144,7 +145,7 @@ const SORT_LABEL: Record<RecentSort, string> = { recent: 'Recent', name: 'Name',
 
 const baseName = (f: string): string => f.split(/[\\/]/).pop() ?? f
 const extOf = (f: string): string => baseName(f).split('.').pop()?.toLowerCase() ?? ''
-const stem = (f: string): string => baseName(f).replace(/\.montage\.json$/i, '').replace(/\.[^.]+$/, '')
+const stem = (f: string): string => (/\.(montage\.)?json$/i.test(baseName(f)) ? projectNameOf(f) : baseName(f).replace(/\.[^.]+$/, ''))
 
 const DRAG_SECTION = 'application/x-mm-home-section'
 const DRAG_BOX = 'application/x-mm-home-box'
@@ -193,7 +194,7 @@ function CustomizePanel({
   const [bmList, setBmList] = useState<BrowserBookmarkRow[] | null>(null)
   const [bgBusy, setBgBusy] = useState(false)
   const [bgError, setBgError] = useState<string | null>(null)
-  const stemOf = (f: string): string => (f.split(/[\\/]/).pop() ?? f).replace(/\.montage\.json$/i, '').replace(/\.[^.]+$/, '')
+  const stemOf = (f: string): string => stem(f)
   const hiddenSet = new Set(hidden)
   const canUndo = canUndoHomeLayout(profile)
 

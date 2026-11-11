@@ -28,6 +28,7 @@ import { usePlayerQueue } from '../store/player'
 import { ToolbarEstimate } from './ToolbarEstimate'
 import { SplitToolbarEstimate } from './SplitToolbarEstimate'
 import { projectSaveStatus, type SaveStatus } from './headerSaveStatus'
+import { projectBaseName } from '../../../shared/projectName'
 import { resolveHeaderTools } from './headerTools'
 import { buildHeaderOverflowMore } from './headerOverflow'
 import {
@@ -116,12 +117,14 @@ function NameEdit({ name, onRename, onDone }: { name: string; onRename: Props['o
   }, [])
   const keep = async (value: string): Promise<void> => {
     if (busy) return
-    if (value.trim() === name) return onDone()
+    const base = projectBaseName(value)
+    if (base === name) return onDone()
     setBusy(true)
-    const res = await onRename(value).catch((err: Error) => ({ error: err.message }))
+    const res = await onRename(base).catch((err: Error) => ({ error: err.message }))
     setBusy(false)
     if (res) {
       setProblem(res)
+      setText(base)
       input.current?.focus()
     } else onDone()
   }
@@ -136,7 +139,10 @@ function NameEdit({ name, onRename, onDone }: { name: string; onRename: Props['o
         readOnly={busy}
         size={Math.max(8, Math.min(40, text.length + 1))}
         onChange={(e) => {
-          setText(e.target.value)
+          const next = e.target.value
+          const stripped = projectBaseName(next)
+          // Drop a completed trailing project extension as soon as it is typed (never show .montage).
+          setText(stripped !== next.trim() ? stripped : next)
           setProblem(null)
         }}
         onKeyDown={(e) => {
