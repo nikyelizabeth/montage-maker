@@ -244,17 +244,30 @@ export const PROBE_NAMES: Record<string, string> = { h264: 'h264', hevc: 'hevc',
 /**
  * The lossless reference/temp file encoder (benchmark quality reference, written as `.mkv`): x264 -qp 0, FFV1 in
  * public-safe (INTERNAL_ENCODER_USES: a public build has no x264). Private keeps its exact arguments.
- * Montage segments are NOT rerouted yet: FFV1 cannot be muxed into the `.mp4` segment/lane chain (verified), so that
- * needs the segment container moved to MKV first (follow-up task).
+ * Montage segments use `segmentEncodeArgs` (FFV1 in a `.mov` chain in public-safe).
  */
 export function losslessTempArgs(profile: BuildProfileId = resolveBuildProfile()): string[] {
   return profile === 'public-safe' ? ['-c:v', 'ffv1', '-level', '3'] : ['-c:v', 'libx264', '-preset', 'ultrafast', '-qp', '0']
 }
 
-/** Montage clip segments. The CPU arguments are exactly the ones used before hardware support existed. */
-export function segmentEncodeArgs(e: EncoderRef, threads: number, hdr?: HdrSettings | null): EncodeArgs {
+/**
+ * Container of every montage segment file (clip/transition segments, background pieces, joined backgrounds, lane files,
+ * concat chunks). FFV1 can't be muxed into MP4, so public-safe uses MOV: the same muxer family, so the 1/90000 track
+ * timescale and the frame-exact concat/overlay timing stay as they are (MKV's 1 ms timestamps duplicate frames after
+ * overlay; verified in test/segmentContainer.test.ts). Private keeps `.mp4`.
+ */
+export const segmentExt = (profile: BuildProfileId = resolveBuildProfile()): '.mp4' | '.mov' => (profile === 'public-safe' ? '.mov' : '.mp4')
+
+/** Montage clip segments. The CPU arguments are exactly the ones used before hardware support existed. Public-safe: FFV1 (lossless, CPU). */
+export function segmentEncodeArgs(e: EncoderRef, threads: number, hdr?: HdrSettings | null, profile: BuildProfileId = resolveBuildProfile()): EncodeArgs {
+  if (profile === 'public-safe') return { pre: [], filterSuffix: '', codec: ffv1SegmentCodec(threads, hdr) }
   const args = hdr ? hdrSegmentArgs(e, threads, hdr) : rawSegmentArgs(e, threads)
   return { ...args, codec: e.kind === 'x264' ? args.codec : injectFailure(e, args.codec) }
+}
+
+/** Public-safe segments: FFV1 level 3, 4 slices (threaded), 8-bit 4:2:0 or, for HDR, 10-bit with the output's colour tags. */
+function ffv1SegmentCodec(threads: number, hdr?: HdrSettings | null): string[] {
+  return ['-c:v', 'ffv1', '-level', '3', '-slices', '4', '-pix_fmt', hdr ? 'yuv420p10le' : 'yuv420p', ...(hdr ? hdrOutTags(hdr) : []), '-threads', String(threads)]
 }
 
 function rawSegmentArgs(e: EncoderRef, threads: number): EncodeArgs {
@@ -290,8 +303,12 @@ function hdrSegmentArgs(e: EncoderRef, threads: number, h: HdrSettings): EncodeA
 /** Segment encoder for HDR export: Quick Sync and AMF have no 10-bit path here, so they fall back to the CPU. */
 export const hdrSegmentEncoder = (e: EncoderRef): EncoderRef => (e.kind === 'qsv' || e.kind === 'amf' ? CPU_ENCODER : e)
 
-/** Cache tag for non-CPU segments, so segments from different encoders are never mixed. Empty for the CPU (and SDR). HDR export adds its settings. */
-export function segmentCacheTag(e: EncoderRef, hdr?: HdrSettings | null): string {
+/**
+ * Cache tag for non-CPU segments, so segments from different encoders are never mixed. Empty for the CPU (and SDR).
+ * HDR export adds its settings. Public-safe segments are FFV1 whatever encoder was asked for: tag `ffv1` (+ HDR part).
+ */
+export function segmentCacheTag(e: EncoderRef, hdr?: HdrSettings | null, profile: BuildProfileId = resolveBuildProfile()): string {
+  if (profile === 'public-safe') return ['ffv1', hdr ? hdrKeyPart(hdr) : ''].filter(Boolean).join('|')
   if (hdr) {
     const { codec } = hdrSegmentArgs(e, 1, hdr)
     const i = codec.indexOf('-gpu')

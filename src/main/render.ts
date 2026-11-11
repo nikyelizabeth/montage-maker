@@ -4,9 +4,9 @@ import { mkdir, readdir, rename, rm, stat, utimes, writeFile } from 'node:fs/pro
 import { mediaStat } from './protectedPaths'
 import path from 'node:path'
 import { chapterMetadata } from '../shared/montage/markers'
-import { audioOut, blockEncoder, containerArgs, forcedIdrArgs, formatEncodeArgs, hdrEncoderFor, hdrSegmentEncoder, isBlocked, losslessTempArgs, PROBE_NAMES, segmentCacheTag, segmentEncodeArgs, shortReason, withSuffix } from './encoders'
+import { audioOut, blockEncoder, containerArgs, forcedIdrArgs, formatEncodeArgs, hdrEncoderFor, hdrSegmentEncoder, isBlocked, losslessTempArgs, PROBE_NAMES, segmentCacheTag, segmentEncodeArgs, segmentExt, shortReason, withSuffix } from './encoders'
 import { formatTestsReady, getHardware } from './hardware'
-import { codecEncoders, DEFAULT_FORMAT, estimateOutputBytes, exportAudio, formatEncoderLabel, formatOf, formatTestId, hdrOf, hdrRefusal, type ExportFormat, type FormatTest, type VideoCodecId } from '../shared/exportFormats'
+import { codecEncoders, DEFAULT_FORMAT, estimateOutputBytes, exportAudio, formatEncoderLabel, formatOf, formatTestId, hdrOf, hdrRefusal, resolveBuildProfile, type ExportFormat, type FormatTest, type VideoCodecId } from '../shared/exportFormats'
 import { encoderMaxSide } from '../shared/outputLimits'
 import { audioBitrate, audioEncodeArgs, defaultAudio, MIX_SOURCE, probeCodec, type AudioQuality } from '../shared/audioQuality'
 import { emptyClasses, PART_WORKERS, SEG_KINDS, type BatchWorkload, type SegKind, type StageId, type WorkClass } from '../shared/estimate'
@@ -278,7 +278,7 @@ export function planScene(
       const pad = padFor(clip, at, count)
       const color = needsConversion(clipColor(clip, colors)) ? clipColor(clip, colors) : undefined
       const key = segmentKey(clip, frames, play, s, look, sig, tag, { skip, lead, count }, pad, color)
-      return { key, file: path.join(cache, `${key}.mp4`), clip, clipFrames: frames, play, look, frames: count, skip, lead, ...(pad ? { pad } : {}), ...(color ? { color } : {}) }
+      return { key, file: path.join(cache, `${key}${segmentExt()}`), clip, clipFrames: frames, play, look, frames: count, skip, lead, ...(pad ? { pad } : {}), ...(color ? { color } : {}) }
     }
     const at = (): number => segments.reduce((n, g) => n + g.frames, 0)
     const add = (clip: Clip, frames: number, play: number): void => {
@@ -300,7 +300,7 @@ export function planScene(
         const key = createHash('sha1')
           .update(['join', JOIN_VERSION, a.key, b.key, j.kind, j.before, j.after, j.color, tag, ...shapedKey(j)].join('\n'))
           .digest('hex')
-        segments.push({ ...a, key, file: path.join(cache, `${key}.mp4`), frames: n, join: { a, b, j } })
+        segments.push({ ...a, key, file: path.join(cache, `${key}${segmentExt()}`), frames: n, join: { a, b, j } })
       }
       const { head, tail } = trims(ci)
       segments.push(make(clip, frames, play, at(), head, 0, frames - head - tail))
@@ -319,7 +319,7 @@ export function planScene(
 
 async function encodeJoin(seg: Segment, s: RenderSettings, enc: EncoderRef, threads: number, signal: AbortSignal): Promise<void> {
   const { a, b, j } = seg.join!
-  const part = `${seg.file.slice(0, -4)}.part.mp4`
+  const part = partFile(seg.file)
   const e = segmentEncodeArgs(enc, threads, hdrOf(s))
   const mask = maskInput(j, seg.look.cw, seg.look.ch, s.fps)
   try {
@@ -349,7 +349,7 @@ async function encodeSegment(seg: Segment, s: RenderSettings, enc: EncoderRef, t
   if (seg.join) return encodeJoin(seg, s, enc, threads, signal)
   const F = s.fps
   const { cw, ch } = seg.look
-  const part = `${seg.file.slice(0, -4)}.part.mp4`
+  const part = partFile(seg.file)
   const e = segmentEncodeArgs(enc, threads, hdrOf(s))
   const out = ['-an', '-frames:v', String(seg.frames), ...e.codec, '-r', String(F), '-video_track_timescale', '90000', part]
   const item = seg.clip.item
@@ -414,7 +414,7 @@ async function encodeBgPiece(p: BgPiece, project: Project, enc: EncoderRef, thre
   // The picture's own size: the frame, or the cell of a panel background.
   const W = p.w
   const H = p.h
-  const part = `${p.file.slice(0, -4)}.part.mp4`
+  const part = partFile(p.file)
   const e = segmentEncodeArgs(enc, threads, hdrOf(s))
   const m = p.media
   try {
@@ -459,8 +459,10 @@ async function concatCopy(files: string[], out: string, work: string, tag: strin
     return
   }
   const chunks: string[] = []
+  // Segment chains keep their container (public-safe FFV1 needs `.mov`); everything else joins through `.mp4` as before.
+  const ext = path.extname(out) === segmentExt() ? segmentExt() : '.mp4'
   for (let i = 0; i < files.length; i += CONCAT_CHUNK) {
-    const chunk = path.join(work, `${tag}_c${chunks.length}.mp4`)
+    const chunk = path.join(work, `${tag}_c${chunks.length}${ext}`)
     await concatCopy(files.slice(i, i + CONCAT_CHUNK), chunk, work, `${tag}_c${chunks.length}`, signal)
     chunks.push(chunk)
   }
@@ -659,8 +661,9 @@ export function fitEncoder(video: VideoCodecId, e: EncoderRef, resolution: strin
   return Math.max(W, H) > encoderMaxSide(video, e.kind) && codecEncoders(video).includes('x264') ? CPU_ENCODER : e
 }
 
-/** The clip-segment (H.264) encoder for this montage's size. */
+/** The clip-segment (H.264) encoder for this montage's size. Public-safe segments are FFV1, made on the CPU. */
 const segmentEncoderFor = (planned: EncoderRef, s: RenderSettings): EncoderRef => {
+  if (resolveBuildProfile() === 'public-safe') return CPU_ENCODER
   const e = fitEncoder('h264', isBlocked(planned) ? CPU_ENCODER : planned, s.resolution)
   return hdrOf(s) ? hdrSegmentEncoder(e) : e
 }
@@ -1336,7 +1339,7 @@ export async function sampleBatch(
     const laneFiles = new Map<number, string>()
     for (const [p, list] of picked.lanes) {
       const name = `lane_${p.lane.panel}`
-      const file = path.join(dir, `${name}.mp4`)
+      const file = path.join(dir, `${name}${segmentExt()}`)
       await concatCopy(list.map((g) => g.file), file, dir, name, signal)
       laneFiles.set(p.lane.panel, file)
     }
@@ -1661,7 +1664,7 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
     if (seg && !seg.join) {
       const sig = seg.clip.item ? (hooks.signatures.get(seg.clip.item.path) ?? '') : ''
       const range = { skip: seg.skip, lead: seg.lead, count: seg.frames }
-      const cpuFile = path.join(dirs.cache, `${segmentKey(seg.clip, seg.clipFrames, seg.play, s, seg.look, sig, segmentCacheTag(CPU_ENCODER, hdrOf(s)), range, seg.pad, seg.color)}.mp4`)
+      const cpuFile = path.join(dirs.cache, `${segmentKey(seg.clip, seg.clipFrames, seg.play, s, seg.look, sig, segmentCacheTag(CPU_ENCODER, hdrOf(s)), range, seg.pad, seg.color)}${segmentExt()}`)
       if (!existsSync(cpuFile)) await encodeSegment({ ...seg, file: cpuFile }, s, CPU_ENCODER, plan.threadsPerSegment, signal)
     }
     blockEncoder(segEnc.testId!, reason)
@@ -1699,7 +1702,7 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
       for (const p of sc.lanes) {
         await hooks.waitIfPaused()
         const name = `lane_${sc.index}_${p.lane.panel}`
-        const laneFile = path.join(work, `${name}.mp4`)
+        const laneFile = path.join(work, `${name}${segmentExt()}`)
         if (!existsSync(laneFile)) {
           const l0 = Date.now()
           await concatCopy(p.segments.map((g) => g.file), laneFile, work, name, signal)

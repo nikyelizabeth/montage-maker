@@ -245,8 +245,7 @@ test('real FFV1 round trip on this PC: lossless temp (.mkv) pixel-exact; .mp4 se
     const decoded = md5s(['-i', mkv])
     assert.equal(decoded.length, 30)
     assert.deepEqual(decoded, md5s(['-f', 'lavfi', '-i', 'testsrc2=size=320x240:rate=30,format=yuv420p', '-t', '1']), 'FFV1 decode is pixel-exact')
-    // Why segments are not rerouted yet: the segment cache/lane chain writes .mp4, and FFV1 cannot be muxed there.
-    // When this starts passing (or the chain moves to MKV), route segments to FFV1 (follow-up task).
+    // Why public-safe segments use .mov (segmentExt): FFV1 cannot be muxed into .mp4 (test/segmentContainer.test.ts).
     const mp4 = join(dir, 'seg.mp4')
     assert.throws(() => execFileSync(vendorFfmpeg, [...src, '-c:v', 'ffv1', '-pix_fmt', 'yuv420p', mp4], { windowsHide: true, stdio: 'pipe' }))
   } finally {

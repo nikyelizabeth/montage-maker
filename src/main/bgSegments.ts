@@ -16,6 +16,7 @@ import type { HdrSettings } from '../shared/color'
 import { stillImageInput } from '../shared/stillGif'
 import { graphicsToOutput, needsConversion, segmentKeyPart, toSdr, type ColorInfo } from './hdr'
 import { sdrPrefix } from './segmentGraph'
+import { segmentExt } from './encoderArgs'
 import { ffColor, framedGraph, joinGraph, type Look, type SlicePad } from './graphs'
 import { maskInput, shapedKey } from './txgraph'
 
@@ -121,7 +122,7 @@ function piece(it: BgItem, from: number, count: number, ctx: BgContext): BgPiece
   const sdrIn = needsConversion(found) ? found : undefined
   if (sdrIn) parts.push(segmentKeyPart(sdrIn))
   const key = hash(parts)
-  return { key, file: path.join(ctx.cache, `bg_${key}.mp4`), item: it, w: ctx.W, h: ctx.H, media, color, from, count, lead, start, ...(sdrIn ? { sdrIn } : {}) }
+  return { key, file: path.join(ctx.cache, `bg_${key}${segmentExt()}`), item: it, w: ctx.W, h: ctx.H, media, color, from, count, lead, start, ...(sdrIn ? { sdrIn } : {}) }
 }
 
 /**
@@ -155,7 +156,7 @@ function planStack(scene: Scene, layers: BgLayer[], ctx: BgContext): BgPlan | un
   const { f0: S0, f1: S1 } = sceneFrames(scene, ctx.fps)
   const frames = S1 - S0
   const key = hash(['bgstack', BG_VERSION, ctx.W, ctx.H, ctx.fps, BG_CRF, ctx.tag, frames, ctx.base, ...subs.map((l) => (l.area ? [l.plan.key, alpha8(l.opacity), l.blend, l.area.x, l.area.y, l.area.w, l.area.h] : [l.plan.key, alpha8(l.opacity), l.blend]))])
-  const file = path.join(ctx.cache, `bg_${key}.mp4`)
+  const file = path.join(ctx.cache, `bg_${key}${segmentExt()}`)
   const first = layers[0].items[0]
   const comp: BgPiece = { key, file, item: first, w: ctx.W, h: ctx.H, media: null, color: ctx.base, from: S0, count: frames, lead: 0, start: 0, comp: { layers: subs } }
   return { key, file, frames, pieces: [comp] }
@@ -183,7 +184,7 @@ function planItems(items: BgItem[], scene: Scene, ctx: BgContext): BgPlan | unde
       const a = piece(items[i - 1], it.f0 - j.before, n, ctx)
       const b = piece(it, it.f0 - j.before, n, ctx)
       const key = hash(['bgjoin', BG_VERSION, a.key, b.key, j.kind, j.before, j.after, j.color, ctx.tag, ...shapedKey(j)])
-      pieces.push({ ...b, key, file: path.join(ctx.cache, `bg_${key}.mp4`), join: { a, b, j } })
+      pieces.push({ ...b, key, file: path.join(ctx.cache, `bg_${key}${segmentExt()}`), join: { a, b, j } })
     }
     const head = j?.after ?? 0
     const tail = into.get(i + 1)?.before ?? 0
@@ -193,7 +194,7 @@ function planItems(items: BgItem[], scene: Scene, ctx: BgContext): BgPlan | unde
   const frames = S1 - S0
   if (pieces.length === 1) return { key: pieces[0].key, file: pieces[0].file, frames, pieces }
   const key = hash(['bgscene', BG_VERSION, ...pieces.map((p) => p.key)])
-  return { key, file: path.join(ctx.cache, `bg_${key}.mp4`), frames, pieces }
+  return { key, file: path.join(ctx.cache, `bg_${key}${segmentExt()}`), frames, pieces }
 }
 
 /**
